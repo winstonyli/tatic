@@ -74,6 +74,8 @@ pub struct MeaningEnv<'a> {
     pub z: At,
     /// The module's dynamic sets by arity (`machine::dynamic_sets`): the positions a `CallIndirect` of that arity may enter.
     pub dynamic: &'a [Vec<usize>],
+    /// SPIKE: each position's entry, for a `CallIndirect` arm to enter directly.
+    pub direct: &'a [(usize, At)],
 }
 
 const F_TY: fn() -> Expr = || arrow(sort(2), sort(2));
@@ -349,7 +351,7 @@ impl Machine<'_> {
         sigrec(motive, step, c.at(st))
     }
     /// The constructors' meanings.
-    fn interp(&self, c: &mut Cx, r: At, ch: Option<At>, z: At, calls: At, restart: At, dynamic: &[Vec<usize>]) -> Vec<Expr> {
+    fn interp(&self, c: &mut Cx, r: At, ch: Option<At>, z: At, calls: At, restart: At, dynamic: &[Vec<usize>], direct: &[(usize, At)]) -> Vec<Expr> {
         let (v, v1) = (self.v(), bv_ty(1));
         let w = *self;
         let fr_ty = self.fr();
@@ -499,7 +501,10 @@ impl Machine<'_> {
                                                     let none = c.at(z);
                                                     let chain = dispatch_chain(c, set, none, &mut |c, p, rest_of_chain| {
                                                         let cond = app2(eq_bit(n), c.at(idx), lit(n, p as u128));
-                                                        let enter = app(app3(c.at(calls), lit(n, p as u128), c.at(fr2), c.at(mu)), kont);
+                                                        let enter = match direct.iter().find(|(q, _)| *q == p) {
+                                                            Some((_, f)) => app(app2(c.at(*f), c.at(fr2), c.at(mu)), kont),
+                                                            None => app(app3(c.at(calls), lit(n, p as u128), c.at(fr2), c.at(mu)), kont),
+                                                        };
                                                         pick(c, cond, enter, rest_of_chain)
                                                     });
                                                     acc = app3(app2(eq_bv(n), c.at(op), lit(n, arity as u128)), c.at(r), chain, acc);
@@ -542,7 +547,7 @@ impl Machine<'_> {
         let r = me.r;
         let gfam = c.lam(sort(2), |c, a| self.g(c, r, c.at(a)));
         let mut args = vec![gfam, c.at(k)];
-        args.extend(self.interp(c, r, me.ch, me.z, me.calls, me.restart, me.dynamic));
+        args.extend(self.interp(c, r, me.ch, me.z, me.calls, me.restart, me.dynamic, me.direct));
         apps(c.at(p), args)
     }
     /// `GoodNat N = Pi P:(Nat2 -> Sort3). P 0 -> (Pi j. P j -> P (S j)) -> P N`: induction over fuel, as a hypothesis.

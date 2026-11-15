@@ -453,7 +453,7 @@ mod tests {
                     c.lam(mem, |c, mu2| app3(c.at(x[2]), c.at(fr2), mkpair(c.at(x[0]), lit(n, 0), c.at(x[5])), c.at(mu2)))
                 });
                 let restart = c.mark(restart);
-                let me = MeaningEnv { r, ch: None, z: x[7], calls: none, restart, dynamic: &[] };
+                let me = MeaningEnv { r, ch: None, z: x[7], calls: none, restart, dynamic: &[], direct: &[] };
                 let l = app3(w.meaning(c, p, x[2], &me), fr, c.at(x[5]), c.at(x[6]));
                 let (p, q) = if b_minus_a { (x[4], x[3]) } else { (x[3], x[4]) };
                 let val = app2(sub(n), c.at(p), c.at(q));

@@ -198,7 +198,7 @@ impl<'t> G<'t> {
     /// `Bm = \env fr mu k. M (prog code) fr 0 mu`, the body's answer passed to `k`; `ch` is the generator's probe, and
     /// `table` builds the module's callee environment from `env` (the entry's own fuel-unrolled step).
     #[allow(clippy::too_many_arguments)]
-    pub fn bm(&self, c: &mut Cx, r: At, z: At, ch: Option<At>, code: &[Ins], arities: &[Option<usize>], dynamic: &[Vec<usize>], table: &dyn Fn(&mut Cx, At) -> Expr) -> Expr {
+    pub fn bm(&self, c: &mut Cx, r: At, z: At, ch: Option<At>, code: &[Ins], arities: &[Option<usize>], dynamic: &[Vec<usize>], table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
         let (w, n) = (self.w, self.w.n);
         let hm = self.hm(c, r);
         c.lam(hm, |c, env| {
@@ -218,7 +218,7 @@ impl<'t> G<'t> {
                             })
                         });
                         let kk = c.mark(kk);
-                        let tbl = table(c, env);
+                        let (tbl, direct) = table(c, env);
                         let tbl = c.mark(tbl);
                         // a `Br` continues into the entry's own previous-fuel step at a frame and memory, with this
                         // activation's `k`: a restart consumes one fuel, as `Call(own)` does
@@ -227,7 +227,7 @@ impl<'t> G<'t> {
                             c.lam(mem, |c, mu2| app3(c.at(env), c.at(fr2), c.at(mu2), c.at(k)))
                         });
                         let restart = c.mark(restart);
-                        let m = w.meaning(c, p, kk, &MeaningEnv { r, ch, z, calls: tbl, restart, dynamic });
+                        let m = w.meaning(c, p, kk, &MeaningEnv { r, ch, z, calls: tbl, restart, dynamic, direct: &direct });
                         app3(m, c.at(fr), lit(n, 0), c.at(mu))
                     })
                 })
@@ -355,7 +355,7 @@ impl<'a> Ctxt<'a> {
     pub fn bm_bs(&self, c: &mut Cx, k: usize, probe: Option<At>) -> (Expr, Expr) {
         let (e, g) = (self.entry(k), self.g(k));
         let cs: Vec<(usize, Real)> = callees(k, &e.entry.code, &self.dynamic).into_iter().map(|p| (p, self.real(c, p))).collect();
-        let bm = g.bm(c, self.r, self.z, probe, &e.entry.code, &self.arities, &self.dynamic, &|c, env| self.table(c, k, env, &cs));
+        let bm = g.bm(c, self.r, self.z, probe, &e.entry.code, &self.arities, &self.dynamic, &|c, env| (self.table(c, k, env, &cs), cs.iter().map(|(p, re)| (*p, re.hc)).chain([(k, env)]).collect()));
         let scs: Vec<(usize, At)> = cs.iter().map(|(p, re)| (*p, re.sc)).collect();
         let bs = g.bs(c, self.r, self.z, probe, e.src, self.fuel, k, &scs, &self.dynamic);
         (bm, bs)
