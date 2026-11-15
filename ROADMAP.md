@@ -2,7 +2,7 @@
 
 The project's goals, then ordered milestones, each the question it answers (format: `~/.claude/VERSIONING.md`).
 `kind: experiment`: a tag marks a step and its message is the milestone sentence; tagging moves the line out of this
-file. Only the user tags. Tagged so far: `v0.1.0`, `v0.2.0` (2026-10-22), `v0.3.0` (2026-10-23), `v0.4.0` (2026-10-26) `v0.5.0` (2026-10-31), `v0.6.0` (2026-10-31) `v0.7.0` (2026-11-10), `v0.8.0` (2026-11-11), `v0.9.0` (2026-11-12) and `v0.10.0` (2026-11-14; `git tag -n99`). Deferred work is in
+file. Only the user tags. Tagged so far: `v0.1.0`, `v0.2.0` (2026-10-22), `v0.3.0` (2026-10-23), `v0.4.0` (2026-10-26) `v0.5.0` (2026-10-31), `v0.6.0` (2026-10-31) `v0.7.0` (2026-11-10), `v0.8.0` (2026-11-11), `v0.9.0` (2026-11-12), `v0.10.0` (2026-11-14) and `v0.11.0` (2026-11-15; `git tag -n99`). Deferred work is in
 `PARKED.md`. The cleanup break from v0.5 (`docs/superpowers/plans/2026-10-26-cleanup.md`) is done (2026-10-27).
 
 ## Goals
@@ -67,5 +67,15 @@ says only that each closure call traps on both sides. Along the way one instanti
 `docs/superpowers/specs/2026-11-13-closures-through-the-gate-design.md` and their plans; findings in `docs/tier-cycle/`,
 "The proved loop form: measurements" (the memo), "The partial row and gcd through the gate" and "Closures through the
 gate".
+
+v0.11 (`git tag -n99 v0.11.0`; goal 1) closed with nested closure calls installing through the gate: a module whose
+closure values all take one argument builds a k-argument call as k one-argument calls, stays `Dispatch::Fast`, and the
+four `inconsistent_arity_*` rows go from `NotCovered` to `Accepted`. What showed it: `proof/tests/baseline.rs#VERDICTS`
+(31 `Accepted`, 9 `NotCovered`, none `Rejected`), `unary_live_sites_install_with_a_proof` in `proof/tests/gate.rs`, and
+the suite run `2026-11-15-bump-0.11-suite`. Along the way a kernel work cap replaced the source cost, two caches made the
+gate's work linear in a body's dispatches, and building the statement under the probe cut the census's gate work from
+1460 k to 897 k (counts, untimed). The goldens `crates/tatic/tests/golden/gate_work_census.txt` and `gate_work_shape.txt`
+now hold those counts in the suite, and `the_probe_built_statement_is_the_inline_one` checks that the proof's inferred
+type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nested".
 
 No milestone is open. Candidates are in `PARKED.md`.
