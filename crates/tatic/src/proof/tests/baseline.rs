@@ -364,10 +364,11 @@ fn verdicts_match() {
 /// Build and check work per `Accepted` census row (`census_work <name> <ok> <build> <check>`), the census rows'
 /// counterpart of `gate.rs`'s `gate_work_by_shape`: a change to the generator or kernel is read against these counts.
 /// Every such row compiles, its proof checks without the work cap, and the proof's inferred type is the statement
-/// itself (`==`); otherwise the test fails.
+/// itself (`==`); otherwise the test fails. The lines are checked against the golden `gate_work_census.txt`
+/// (`gate.rs#check_work_golden`).
 #[test]
-#[ignore]
 fn census_gate_work() {
+    let mut out = String::new();
     for (name, s, h) in census() {
         if VERDICTS.iter().find(|(n, _)| *n == name).map(|r| r.1) != Some(Kind::Accepted) {
             continue;
@@ -390,8 +391,12 @@ fn census_gate_work() {
             .join()
             .unwrap();
         let ((ok, b, k), stated) = row.unwrap_or_else(|| panic!("{name}: an Accepted row does not compile"));
-        println!("census_work {name} {ok} {b} {k}");
+        let line = format!("census_work {name} {ok} {b} {k}");
+        println!("{line}");
+        out += &line;
+        out += "\n";
         assert!(ok, "{name}: an Accepted row's proof does not check");
         assert!(stated, "{name}: the proof's inferred type is not the statement as built");
     }
+    super::gate::check_work_golden("gate_work_census", &out);
 }

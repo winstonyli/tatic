@@ -200,6 +200,25 @@ pub(super) fn gate_work(s: &TermStore, h: Hash, frag: &CompiledFragment) -> (boo
     })
 }
 
+/// Compares the work lines `got` with `crates/tatic/tests/golden/<name>.txt`, or writes them there under
+/// `UPDATE_GOLDEN=1`, as the WAT goldens are recorded. The counts are deterministic and the same in debug and release,
+/// so any change, a gain included, fails here and lands as a reviewed diff (decision u1).
+pub(super) fn check_work_golden(name: &str, got: &str) {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("golden").join(format!("{name}.txt"));
+    if std::env::var_os("UPDATE_GOLDEN").is_some() {
+        std::fs::write(&path, got).unwrap();
+        return;
+    }
+    let want = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}; run with UPDATE_GOLDEN=1 to record it", path.display()));
+    let want = want.replace("\r\n", "\n");
+    let moved: Vec<String> = want.lines().zip(got.lines()).filter(|(w, g)| w != g).map(|(w, g)| format!("  was {w}\n  now {g}")).collect();
+    assert!(
+        moved.is_empty() && want.lines().count() == got.lines().count(),
+        "{name}: gate work moved; review, then rerun with UPDATE_GOLDEN=1:\n{}",
+        moved.join("\n")
+    );
+}
+
 /// `(build ms, check ms, accepted)` for one gate run, best of `reps`.
 fn time_gate(s: &TermStore, h: Hash, frag: &CompiledFragment, reps: usize) -> (f64, f64, bool) {
     let mut best = (f64::MAX, f64::MAX, true);
@@ -872,19 +891,23 @@ fn an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit() {
 }
 /// The gate's kernel work (`tatic_kernel::work`, build then check, uncapped) for shapes whose work grows past linear in
 /// their size: `doubling(d)` (`MAX_GATE_WORK`'s anchor at 12), self-calls, self-calls before a tail, C4, and closure
-/// dispatches by count in sequence and by width. Prints `gate_work <name> ok tree build check` per row; the counts are
-/// deterministic, so this is the record without a quiet machine (doc 15, "Unary closure calls nested (2026-11-14)").
+/// dispatches by count in sequence and by width. Prints `gate_work <name> ok tree build check` per row and checks the
+/// lines against the golden `gate_work_shape.txt` (`check_work_golden`); the counts are deterministic, so this is the
+/// record without a quiet machine (doc 15, "Unary closure calls nested (2026-11-14)").
 #[test]
-#[ignore]
 fn gate_work_by_shape() {
-    fn row(name: String, mk: Box<dyn Fn(&mut TermStore) -> Hash + Send>) {
+    let mut out = String::new();
+    let mut row = |name: String, mk: Box<dyn Fn(&mut TermStore) -> Hash + Send>| {
         let r = big(move || {
             let (s, h, frag) = compiled(&*mk);
             let (ok, b, c) = gate_work(&s, h, &frag);
             (ok, crate::jit::compile::tree_size(&s, h), b, c)
         });
-        println!("gate_work {name} {} {} {} {}", r.0, r.1, r.2, r.3);
-    }
+        let line = format!("gate_work {name} {} {} {} {}", r.0, r.1, r.2, r.3);
+        println!("{line}");
+        out += &line;
+        out += "\n";
+    };
     for d in [8u32, 10, 11, 12] {
         row(format!("doubling_{d}"), Box::new(move |s| doubling(s, d)));
     }
@@ -905,4 +928,5 @@ fn gate_work_by_shape() {
     for w in [4usize, 8, 16, 32, 64] {
         row(format!("depth_1_width_{w}"), Box::new(move |s| source(s, &nested_dispatch_src(1, w - 3))));
     }
+    check_work_golden("gate_work_shape", &out);
 }
