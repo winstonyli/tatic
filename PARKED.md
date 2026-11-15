@@ -313,7 +313,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   locals (H0, the heap work) also removes it. Why parked: by decision; no known site needs k > 3, and the doubling is
   unmeasured. Trigger: a site with k > 3, a measured cost of the doubled calls, or a nested site over the work
   cap. Evidence: `proof/tests/gate.rs`, `a_unary_closure_call_past_max_nest_is_not_covered`,
-  `unary_live_sites_install_with_a_proof`, verified 2026-11-14. Status: parked.
+  `unary_live_sites_install_with_a_proof`, verified 2026-11-14. Status: held for v0.12 (decision i1, 2026-11-15:
+  the callee is lowered once into a scratch frame slot in `lower_wat.rs`'s `CallUnknown`, the path that doubles
+  here, so `MAX_NEST` can go with it).
 - **Curried dispatch whenever closures may differ in arity** (decision g1, 2026-11-14) — the JIT keeps `Fast` dispatch
   with its arity trap (`jit/ir.rs#Dispatch`): the gate's one-arity guard and the fallback prover keep such a fragment
   from installing (`prove_install` false on the guard's probe term), so the change would buy no soundness and would

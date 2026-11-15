@@ -89,6 +89,8 @@ type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nest
   - Decided 2026-11-15: the statement's premise is the allocation pointer at 0 (c1); the source reading allocates the
     records the lowering does, in its order, so a closure value is the same packed word on both sides (d1); scratch
     locals are frame slots past the parameters (e1); a `Params(k)` record of arity a is a record of arity k + a to the
-    machine (f1); a non-tail `If` is out (g1, `PARKED.md`). Open: the over-applied head lowered once or twice.
+    machine (f1); a non-tail `If` is out (g1, `PARKED.md`); a `Fast` closure call's callee is lowered once into a scratch frame
+    slot, not twice (i1; it halves the over-application rows' machine side, `docs/tier-cycle/`, "An over-application
+    row's heap under the work cap: a spike", and retires `PARKED.md`, "Nested closure calls double per argument").
 
 Candidates beyond it are in `PARKED.md`.
