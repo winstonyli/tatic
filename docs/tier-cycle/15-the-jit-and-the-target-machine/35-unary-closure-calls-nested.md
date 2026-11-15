@@ -194,6 +194,14 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     fastest. A stopped gate run unwinds at most one level per tick, so its stop costs at most about 0.1 µs per unit of
     work, under the 130 to 250 ns each unit cost to do (inference from the per-level cost; a gate run's depth was not
     measured).
+  - *What `table` costs static calls in real modules (decision j2, 2026-11-15).* Kernel work, build and check, for the
+    31 `Accepted` census rows with `machine/statement.rs#table` comparing all 64 bits and, on branch `spike-j2-table`,
+    only the low 8 (runs `2026-11-15-j2-census-work-full2` and `-low8`; rows in `docs/runs/2026-11-15/j2-table-chain.tsv`).
+    Scaled by 64/56, the chain costs a median 2.1% of a row's work and at most 16.5% (`fib`). Every row with a static
+    call reduces exactly one test, about 5200 work: the first test of the chain, a self call's own position. The other
+    rows reduce none and differ by 0.2 k to 0.7 k (the smaller term). A bit-trie (h2) would not help: the one test a row
+    pays is the chain's first, and a trie over 64 bits makes the same 64 bit tests. Only comparing fewer bits would save
+    it (`PARKED.md`, "Comparing fewer bits in `table`").
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4

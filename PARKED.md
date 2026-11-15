@@ -322,12 +322,17 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   that hit it are contrived. Trigger: a real term over `MAX_GATE_WORK` whose work is mostly `shift`, or the i1 spike
   showing flat `ks2` growth. Evidence: same section, the calls-times-tail sub-bullet, verified 2026-11-15. Status:
   parked (i1 spike open).
-- **A bit-trie for `table`'s static calls** (decision h3, 2026-11-15) - what: `machine/statement.rs#table` picks a
-  static `Call`'s callee by a chain of real `eq_bv` tests (about 2200 steps each), own position first, so a call to
-  the j-th callee reduces j tests; a trie on the position's bits would make it log-depth. Direct arms (h1) removed
-  the chain from `call_indirect` arms; static calls keep it. Why parked: unmeasured on real modules. Trigger: j2's
-  count shows the chain is a large share of a real module's gate work. Evidence: same section, the `w^2` sub-bullet,
-  verified 2026-11-15. Status: held for j2.
+- **A bit-trie for `table`'s static calls** - decided against (decision h3, by j2's count, 2026-11-15): in the 31
+  `Accepted` census rows a static call reduces one `eq_bv` test at most, the chain's first, which a trie over 64 bits
+  would test bit by bit all the same (`docs/tier-cycle/`, "Unary closure calls nested (2026-11-14)", the `table`
+  sub-bullet). Status: decided against.
+- **Comparing fewer bits in `table`** - what: `machine/statement.rs#table` compares a static `Call`'s 64-bit index
+  with each position in full (about 5200 work a test); the shape check already refuses a `Call` to a position outside
+  the module (`machine.rs#shape_check`, through `shape`), so a comparison of the low `ceil(log2(width))` bits would pick the same
+  callee for every code the gate reads. Saves the chain's share of gate work: median 2.1%, at most 16.5% of a census
+  row's (j2, same sub-bullet). Why parked: a change to the trusted statement for a small, bounded saving. Trigger: a
+  real module with many static callees, or gate work becoming the JIT path's cost. Evidence: same sub-bullet and
+  `docs/runs/2026-11-15/j2-table-chain.tsv`, verified 2026-11-15. Status: parked.
 - **A source-only gate budget** - the work cap counts the machine side too, so padded code can turn a `Rejected` into
   `NotCovered`, which `kernel_verify` then decides; a budget read from the source alone (the deleted `cost` and its
   `CALL_WEIGHT`) erred both ways by up to 3.5 times the anchor's work (same section). Status: decided against
