@@ -323,8 +323,11 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   and check (fewer concepts, but padded code could then turn `Rejected` into `NotCovered`, against the spec's
   source-only budget). Why parked: by decision (Decide c1, 2026-11-11); the stalling shapes are contrived and
   no corpus term is near them. Trigger: a real term that is covered and takes over 0.57 s in the gate, (the timed
-  rerun refit the weight to about 223, `docs/tier-cycle/`, "v0.8's build: measurements and checks"). Evidence: `crates/tatic/src/proof/gate.rs#cost`, `#CALL_WEIGHT`, verified
-  2026-11-11. Status: parked.
+  rerun refit the weight to about 223, `docs/tier-cycle/`, "v0.8's build: measurements and checks"). Nested closure
+  sites (decision m6′) miss the same way: a k=3 site at 1.01 times the budget took 2.2 times `doubling(12)`'s gate
+  time, contended (`docs/tier-cycle/`, "Unary closure calls nested"); a weight of `width^k` per nested site is the
+  candidate there, unfitted. Evidence: `crates/tatic/src/proof/gate.rs#cost`, `#CALL_WEIGHT`, verified
+  2026-11-11; nested rows 2026-11-14. Status: parked.
 - **A distinct `i32` kind** — why parked: no v0.8 target holds an `i32` value; v0.8 removes the env word from covered
   callees (`docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, D3). Trigger: the first `i32` arithmetic in a gate target. Evidence: same spec, "Departures from the
   decision file", verified 2026-11-11. Status: parked.

@@ -1,0 +1,63 @@
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index 9092467..cd35b69 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -443,7 +443,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+             },
+         });
+     }
+-    if module_cost(store, h, frag) > MAX_GATE_TREE {
++    if std::env::var_os("V2_NO_BUDGET").is_none() && module_cost(store, h, frag) > MAX_GATE_TREE {
+         return Err(Verdict::NotCovered(format!("over the budget of {MAX_GATE_TREE}")));
+     }
+     shape_check(table, &records).map_err(|m| Verdict::Rejected(Layer::Shape, m))?;
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index b43a3a4..f36daa2 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -891,3 +891,45 @@ fn an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit() {
+     let _ = jit.apply(&s, h, &[]);
+     assert_eq!((jit.stats.compiled, jit.stats.declined_ill_typed), (0, 1), "{:?}", jit.stats);
+ }
++
++/// PROBE (v2, throwaway): kernel work and wall time of the gate's build and check on nested closure sites, against
++/// `doubling(12)` (the budget's anchor). Run with `V2_NO_BUDGET=1`. One `V2 name status cost check_work build_work ms` line per row.
++#[test]
++#[ignore]
++fn v2_probe() {
++    let c = r"(\c. if 0 < c then (\d. d) else (\d. d + 1))";
++    let b2 = format!(r"(\b. if 0 < b then {c} else {c})");
++    let rows: Vec<(&str, String)> = vec![
++        ("C1", r"(\f. f 1 2) (\a. if 0 < a then (\b. b + 1) else (\b. b - 1))".into()),
++        ("C8u", r"(\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c))) 1 2 3".into()),
++        ("C4", r"(\f. f 1 2 3) (\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c)))".into()),
++        ("C4x2", r"\x. (\f. f x 2 3 + f 1 x 3) (\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c)))".into()),
++        ("K3w14", format!(r"(\f. f 1 2 3) (\a. if 0 < a then {b2} else {b2})")),
++    ];
++    let mut all: Vec<(String, Box<dyn Fn(&mut TermStore) -> Hash + Send>)> =
++        rows.into_iter().map(|(n, src)| (n.to_string(), Box::new(move |s: &mut TermStore| source(s, &src)) as Box<dyn Fn(&mut TermStore) -> Hash + Send>)).collect();
++    all.push(("doubling(12)".into(), Box::new(|s: &mut TermStore| doubling(s, 12))));
++    for (name, mk) in all {
++        let w = big(move || {
++            let (s, h, frag) = compiled(&*mk);
++            let cost = crate::proof::gate::module_cost(&s, h, &frag);
++            tatic_kernel::scoped(|| {
++                let t0 = std::time::Instant::now();
++                let b0 = tatic_kernel::work();
++                let r = build(tatic_wasm::wasm::table(), &s, h, &frag);
++                let b1 = tatic_kernel::work();
++                let out = match r {
++                    Ok((st, Ok(p))) => {
++                        let w0 = tatic_kernel::work();
++                        let ok = tatic_wasm::encoding::holds(&p, &st).is_ok();
++                        (if ok { 1u64 } else { 2 }, tatic_kernel::work() - w0)
++                    }
++                    Ok((_, Err(why))) => { println!("V2 {why}"); (3, 0) }
++                    Err(v) => { println!("V2 {v:?}"); (4, 0) }
++                };
++                (out.0, cost, out.1, b1 - b0, t0.elapsed().as_micros() as u64)
++            })
++        });
++        println!("V2 {name} {} cost={} check_work={} build_work={} us={}", ["", "accepted", "kernel-rejected", "walk-failed", "not-built"][w.0 as usize], w.1, w.2, w.3, w.4);
++    }
++}

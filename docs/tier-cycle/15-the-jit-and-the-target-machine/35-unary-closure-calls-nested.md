@@ -24,6 +24,26 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
   one live k=3 site tried, C4 (six one-argument closures, 7 calls), over `MAX_GATE_TREE`: 7 x width 6 x `CALL_WEIGHT`
   228 = 9576 against 8192, so it is `NotCovered` though it compiles (`unary_live_sites_install_with_a_proof`; the spike
   had costed the site as 1). C1, C8u, C7L and C6 install with a proof and agree with `apply_term`.
+- **The budget is not too strict for C4; it under-weights nested sites.** With the budget bypassed (probe
+  `docs/runs/2026-11-14/patches/v2-c4-gate-work.patch`, test `v2_probe`, run `2026-11-14-v2-c4-gate-work-b`, release,
+  pinned to `CFF`, machine at 69% CPU so the times are contended), the gate's kernel work (check / build) and wall time
+  per row, against `doubling(12)`, the budget's anchor:
+
+| row | cost | check work | build work | work / anchor | wall / anchor |
+|---|---|---|---|---|---|
+| `doubling(12)` | 8192 | 1347272 | 1074844 | 1 | 1 (2.78 s contended) |
+| C1 (k=2) | 2300 | 111377 | 189635 | 0.12 | 0.13 |
+| C8u (over-applied, k=3) | 4365 | 140243 | 392717 | 0.22 | 0.09 |
+| K3w14 (k=3, every closure body an `if`) | 8276 | 3546673 | 21130035 | 10.2 | 2.2 |
+| C4 (k=3) | 9840 | 10625328 | 76262648 | 35.9 | 5.7 |
+
+  All four nested rows are `Accepted` once built, so C4's `NotCovered` is the budget alone, and rightly: it costs about
+  six times the anchor's wall time. But the cost model grows far slower than the work: K3w14 is 1.01 times the budget
+  and 2.2 times the anchor's wall, so a nested site just under the budget can take about twice the anchor's gate time.
+  Inference, not checked: every nested level calls into the same arity-1 dynamic set, so the walk branches over it at
+  each level (about `width^k` paths) where `call_sites` charges `(2^k - 1) * width`. Recorded against the parked call
+  budget (`PARKED.md`, "A call budget that bounds gate time"). `C4x2` (two k=3 sites in one body) is outside the source
+  reading ("position 0 is outside what the source reading takes"), so it was not measured.
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the budget refuses any nested k=4 reading first: 15 calls over at least 4
