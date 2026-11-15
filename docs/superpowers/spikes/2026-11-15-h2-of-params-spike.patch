@@ -1,0 +1,2329 @@
+H2 spike (throwaway), 2026-11-15. Base commit: 29d7a99abd613bf4315e6328140c9f5c7565f830 (main tip, "docs: with hp0 = 0 the walk decides every address test by computation (a3)").
+Contains docs/superpowers/spikes/2026-11-15-a3-heap-work-spike.patch applied unchanged, plus the h2 work:
+  crates/tatic-wasm/src/machine/heap_tests/h2.rs (new: K1/K2/K3 laws, ch_same lemma, controls, witness)
+  crates/tatic-wasm/src/machine/heap_tests.rs (walker: data_choice / same-arm rule, counters, `mod h2;`)
+  crates/tatic/src/jit/compile/tests.rs (h2_dump_over_application_of_params_row)
+docs/runs.md rows (h2-*) are excluded. Apply with: git apply <this file> (text before the first "diff --git" line is ignored).
+
+diff --git a/crates/tatic-wasm/src/machine.rs b/crates/tatic-wasm/src/machine.rs
+index 1a5b323..a3f3de0 100644
+--- a/crates/tatic-wasm/src/machine.rs
++++ b/crates/tatic-wasm/src/machine.rs
+@@ -66,6 +66,12 @@ pub enum Class {
+     Set,
+     /// Pops one word and pushes one word, unguarded (no domain, no operand): `wrap`, `extend`.
+     Unary,
++    /// SPIKE (a3): pops an address, pushes the heap's word there (`Mem`'s heap component; no operand).
++    Load,
++    /// SPIKE (a3): pops a value then an address, writes the value to the heap there; pushes nothing.
++    Store,
++    /// SPIKE (a3): pops a size, pushes the allocation pointer, then adds the size to it.
++    Alloc,
+ }
+ 
+ impl Class {
+@@ -73,18 +79,22 @@ impl Class {
+     pub fn pops(self) -> usize {
+         match self {
+             Class::Const => 0,
+-            Class::Set | Class::Unary => 1,
+-            Class::Word | Class::Bit => 2,
++            Class::Set | Class::Unary | Class::Load | Class::Alloc => 1,
++            Class::Word | Class::Bit | Class::Store => 2,
+         }
+     }
+     /// What the row leaves on the stack, if anything.
+     pub fn push(self) -> Option<K> {
+         match self {
+-            Class::Const | Class::Word | Class::Unary => Some(K::W),
++            Class::Const | Class::Word | Class::Unary | Class::Load | Class::Alloc => Some(K::W),
+             Class::Bit => Some(K::B),
+-            Class::Set => None,
++            Class::Set | Class::Store => None,
+         }
+     }
++    /// Whether the constructor takes only the rest of the program (the spike's memory classes).
++    pub fn is_memory(self) -> bool {
++        matches!(self, Class::Load | Class::Store | Class::Alloc)
++    }
+     /// Whether the row reads its operand (a constant or a slot); the others take 0.
+     pub fn takes_operand(self) -> bool {
+         matches!(self, Class::Const | Class::Set)
+@@ -336,6 +346,11 @@ pub mod statement;
+ 
+ #[cfg(test)]
+ mod loop_tests;
++// SPIKE (a3): the address lemmas and the heap cases (throwaway)
++#[cfg(test)]
++mod addr;
++#[cfg(test)]
++mod heap_tests;
+ 
+ #[cfg(test)]
+ mod tests {
+diff --git a/crates/tatic-wasm/src/machine/addr.rs b/crates/tatic-wasm/src/machine/addr.rs
+new file mode 100644
+index 0000000..631813b
+--- /dev/null
++++ b/crates/tatic-wasm/src/machine/addr.rs
+@@ -0,0 +1,513 @@
++//! SPIKE (throwaway, 2026-11-10, i3): address lemmas for the heap spike, extracted unchanged from the frame-eta and region
++//! spikes' patches (bind_bits, bool_lemma, eq_refl_lemma, region_law, cancel_law), plus eq_comm_law.
++use super::*;
++
++/// Binds `a_0..a_(n-1) : Bool0` then `ga_i : GoodBool a_i` (the `GoodBv` step's binders) around `body(a, ga)`.
++fn bind_bits(c: &mut Cx, n: usize, acc: &mut Vec<At>, body: &mut dyn FnMut(&mut Cx, &[At], &[At]) -> Expr) -> Expr {
++    let k = acc.len();
++    if k == 2 * n {
++        let (a, ga) = acc.split_at(n);
++        let (a, ga) = (a.to_vec(), ga.to_vec());
++        return body(c, &a, &ga);
++    }
++    let ty = if k < n { bool0() } else { app(good_bool(), c.at(acc[k - n])) };
++    c.lam(ty, |c, v| {
++        acc.push(v);
++        let r = bind_bits(c, n, acc, body);
++        acc.pop();
++        r
++    })
++}
++
++/// `Pi x. GoodBv x -> Id(Bool0, lhs x, b0)`. `GoodBv`'s motive must land in Sort2 and `Id(Bool0, ..)` is in Sort1
++/// (no cumulativity), so the motive is the Leibniz form `Pi Q:(Bool0 -> Sort1). Q b0 -> Q (lhs y)`, instantiated at the
++/// end with `Q e = Id(Bool0, e, b0)`. `step(c, a, ga)` proves `Id(Bool0, lhs (mk a), b0)` under the step's binders.
++fn bool_lemma(n: usize, lhs: &dyn Fn(Expr) -> Expr, b0: Expr,
++              step: &mut dyn FnMut(&mut Cx, &[At], &[At]) -> Expr) -> (Expr, Expr) {
++    let tys: Vec<Ty> = vec![ty!(|_c, _x| bv_ty(n)), ty!(|c, x| app(good_bv(n), c.at(x[0])))];
++    let qty = arrow(bool0(), sort(1));
++    law(&tys, |c, xs| {
++        let (x, g) = (xs[0], xs[1]);
++        let motive = c.lam(bv_ty(n), |c, y| {
++            c.pi(qty, |c, q| arrow(app(c.at(q), b0), app(c.at(q), lhs(c.at(y)))))
++        });
++        let body = bind_bits(c, n, &mut vec![], &mut |c, a, ga| {
++            let p = step(c, a, ga);
++            let bits: Vec<Expr> = a.iter().map(|b| c.at(*b)).collect();
++            let l = lhs(church_tuple(&bits));
++            let (p, l) = (c.mark(p), c.mark(l));
++            c.lam(qty, |c, q| {
++                let qb = app(c.at(q), b0);
++                c.lam(qb, |c, hq| {
++                    // J at `\a b _. Q b -> Q a` takes `Q b0` to `Q (lhs (mk a))`
++                    let jm = c.lam(bool0(), |c, u| {
++                        c.lam(bool0(), |c, v| {
++                            let e = id(bool0(), c.at(u), c.at(v));
++                            c.lam(e, |c, _| arrow(app(c.at(q), c.at(v)), app(c.at(q), c.at(u))))
++                        })
++                    });
++                    let base = c.lam(bool0(), |c, u| c.lam(app(c.at(q), c.at(u)), |c, h| c.at(h)));
++                    app(jelim(jm, base, c.at(l), b0, c.at(p)), c.at(hq))
++                })
++            })
++        });
++        let qid = lam(bool0(), id(bool0(), var(0), b0));
++        let proof = apps(app2(c.at(g), motive, body), vec![qid, refl(b0)]);
++        (proof, id(bool0(), lhs(c.at(x)), b0))
++    })
++}
++
++/// `Pi x. GoodBv x -> Id(Bool0, eq x x, true)`: a bit split per bit, chained by `cong1` and `trans_proof`.
++pub fn eq_refl_lemma(n: usize) -> (Expr, Expr) {
++    let (q, _) = bit_lemma(id(bool0(), and(t(), not_(xor(var(0), var(0)))), t()), refl(t()), refl(t()));
++    bool_lemma(n, &|y| app2(eq_bv(n), y, y), t(), &mut |c, a, ga| {
++        let (mut acc, mut p) = (t(), refl(t()));
++        for i in 0..n {
++            let xi = not_(xor(c.at(a[i]), c.at(a[i])));
++            let next = and(acc, xi);
++            let fmap = lam(bool0(), and(var(0), shift(&xi, 0, 1)));
++            let cong = cong1(&bool0(), &bool0(), &fmap, acc, t(), p);
++            let qi = app2(q, c.at(a[i]), c.at(ga[i]));
++            p = trans_proof(&bool0(), &next, &and(t(), xi), &t(), cong, qi);
++            acc = next;
++        }
++        p
++    })
++}
++
++// ---- SPIKE d1/d3: the region lemma `eq (p + j) p = eq j 0` for symbolic p, j, and the literal offset 2.
++
++/// Closed `Pi v_0..v_(k-1). GoodBool v_0 -> .. -> GoodBool v_(k-1) -> body(v)`, by a nested bit split on every variable;
++/// each of the `2^k` leaves is `refl` of the literal `val(bits)` that both sides of `body` (an `Id` over `Bool0`) reach.
++fn lemma_k(k: usize, body: &dyn Fn(&[Expr]) -> Expr, val: &dyn Fn(&[bool]) -> bool) -> (Expr, Expr) {
++    let mut tys: Vec<Ty> = (0..k).map(|_| ty!(|_c, _x| bool0())).collect();
++    for i in 0..k {
++        tys.push(ty!(|c, x| app(good_bool(), c.at(x[i]))));
++    }
++    fn split(c: &mut Cx, xs: &[At], k: usize, i: usize, vals: &mut Vec<bool>, body: &dyn Fn(&[Expr]) -> Expr,
++             val: &dyn Fn(&[bool]) -> bool) -> Expr {
++        if i == k {
++            return refl(bit(val(vals)));
++        }
++        let motive = c.lam(bool0(), |c, y| {
++            let vs: Vec<Expr> = (0..k).map(|j| if j < i { bit(vals[j]) } else if j == i { c.at(y) } else { c.at(xs[j]) }).collect();
++            body(&vs)
++        });
++        vals.push(true);
++        let bt = split(c, xs, k, i + 1, vals, body, val);
++        vals.pop();
++        vals.push(false);
++        let bf = split(c, xs, k, i + 1, vals, body, val);
++        vals.pop();
++        app3(c.at(xs[k + i]), motive, bt, bf)
++    }
++    law(&tys, |c, xs| {
++        let vs: Vec<Expr> = (0..k).map(|j| c.at(xs[j])).collect();
++        (split(c, xs, k, 0, &mut vec![], body, val), body(&vs))
++    })
++}
++
++/// `[B, a, b, c]`: `and B (xnor (a^b^c) a) = and B (xnor b (and B c))`.
++fn region_s1() -> (Expr, Expr) {
++    lemma_k(
++        4,
++        &|v| {
++            let (bb, a, b, c) = (v[0], v[1], v[2], v[3]);
++            id(bool0(), and(bb, not_(xor(xor(xor(a, b), c), a))), and(bb, not_(xor(b, and(bb, c)))))
++        },
++        &|v| v[0] && (v[2] == v[3]),
++    )
++}
++/// `[B, a, b, c]`: `and (and B nb) (carry a b c) = and (and B c) (and a nb)`, `nb = not (xor b false)`.
++fn region_s2() -> (Expr, Expr) {
++    lemma_k(
++        4,
++        &|v| {
++            let (bb, a, b, c) = (v[0], v[1], v[2], v[3]);
++            let nb = not_(xor(b, f()));
++            let carry = or(and(a, b), and(c, xor(a, b)));
++            id(bool0(), and(and(bb, nb), carry), and(and(bb, c), and(a, nb)))
++        },
++        &|v| v[0] && !v[2] && ((v[1] && v[2]) || (v[3] && (v[1] != v[2]))),
++    )
++}
++
++/// `Lam Q. Lam (h: Q r). J p h` for `p : Id(Bool0, l, r)`: the Leibniz form that lands in Sort2 (see `bool_lemma`).
++fn leibniz(c: &mut Cx, p: Expr, l: Expr, r: Expr) -> Expr {
++    let qty = arrow(bool0(), sort(1));
++    let (p, l, r) = (c.mark(p), c.mark(l), c.mark(r));
++    c.lam(qty, |c, q| {
++        let qb = app(c.at(q), c.at(r));
++        c.lam(qb, |c, hq| {
++            let jm = c.lam(bool0(), |c, u| {
++                c.lam(bool0(), |c, v| {
++                    let e = id(bool0(), c.at(u), c.at(v));
++                    c.lam(e, |c, _| arrow(app(c.at(q), c.at(v)), app(c.at(q), c.at(u))))
++                })
++            });
++            let base = c.lam(bool0(), |c, u| c.lam(app(c.at(q), c.at(u)), |c, h| c.at(h)));
++            app(jelim(jm, base, c.at(l), c.at(r), c.at(p)), c.at(hq))
++        })
++    })
++}
++
++/// The chain proof of `Id(Bool0, eq (mk a + mk b) (mk a), eq (mk b) 0)` over the bits, by the invariant
++/// `A_i = B_i` and `and B_i c_i = false`: `A_i`, `B_i` the prefix conjunctions of the two sides, `c_i` the carry.
++fn region_chain(c: &mut Cx, a: &[At], ga: &[At], b: &[At], gb: &[At], s1: Expr, s2: Expr, stale: bool) -> Expr {
++    let n = a.len();
++    let (g_and, _) = good2(&|x, y| and(x, y), &and_truth);
++    let (g_or, _) = good2(&|x, y| or(x, y), &or_truth);
++    let (g_xor, _) = good2(&|x, y| xor(x, y), &xor_truth);
++    let (g_and_l, _) = good_and_lemma();
++    let (g_xn, _) = good_xnor_lit(false);
++    let bb0 = bool0();
++    let (mut aa, mut bb, mut cc) = (t(), t(), f());
++    let (mut gbb, mut gcc) = (good_bit(true), good_bit(false));
++    let (mut p1, mut p2) = (refl(t()), refl(f()));
++    for i in 0..n {
++        let (ai, bi, gai, gbi) = (c.at(a[i]), c.at(b[i]), c.at(ga[i]), c.at(gb[i]));
++        let x = xor(ai, bi);
++        let xi = not_(xor(xor(x, cc), ai));
++        let nb = not_(xor(bi, f()));
++        let args = vec![bb, ai, bi, cc, gbb, gai, gbi, gcc];
++        // P1: and A xi = and B xi = and B (xnor b (and B c)) = and B (xnor b false)
++        let f1 = lam(bb0, and(var(0), shift(&xi, 0, 1)));
++        let e1 = cong1(&bb0, &bb0, &f1, aa, bb, p1);
++        let e2 = apps(s1, args.clone());
++        let mid = and(bb, not_(xor(bi, and(bb, cc))));
++        let f3 = lam(bb0, and(shift(&bb, 0, 1), not_(xor(shift(&bi, 0, 1), var(0)))));
++        let e3 = cong1(&bb0, &bb0, &f3, and(bb, cc), f(), p2);
++        let t12 = trans_proof(&bb0, &and(aa, xi), &and(bb, xi), &mid, e1, e2);
++        let p1n = trans_proof(&bb0, &and(aa, xi), &mid, &and(bb, nb), t12, e3);
++        // P2: and (and B nb) c' = and (and B c) (and a nb) = and false (and a nb)
++        let w = and(ai, nb);
++        let cc1 = or(and(ai, bi), and(cc, x));
++        let e4 = apps(s2, args);
++        let f5 = lam(bb0, and(var(0), shift(&w, 0, 1)));
++        let e5 = cong1(&bb0, &bb0, &f5, and(bb, cc), f(), p2);
++        let p2n = trans_proof(&bb0, &and(and(bb, nb), cc1), &and(and(bb, cc), w), &and(f(), w), e4, e5);
++        let p2n = if stale { refl(f()) } else { p2n };
++        // the witnesses
++        let gnb = app2(g_xn, bi, gbi);
++        let gbn = apps(g_and_l, vec![bb, nb, gbb, gnb]);
++        let gx = apps(g_xor, vec![ai, bi, gai, gbi]);
++        let gab = apps(g_and, vec![ai, bi, gai, gbi]);
++        let gcx = apps(g_and, vec![cc, x, gcc, gx]);
++        let gcn = apps(g_or, vec![and(ai, bi), and(cc, x), gab, gcx]);
++        (aa, bb, cc, gbb, gcc, p1, p2) = (and(aa, xi), and(bb, nb), cc1, gbn, gcn, p1n, p2n);
++    }
++    p1
++}
++
++#[derive(Clone, Copy, PartialEq, Debug)]
++pub enum Rg {
++    Ok,
++    /// stated as `eq (p + j) p = false`
++    FalseRhs,
++    /// `sub` for `add`
++    SubStmt,
++    /// `eq (p + j) j`
++    SwapStmt,
++    /// `refl`
++    Refl,
++    /// the carry invariant not carried: `refl false` for `and B c = false` at every step
++    StaleCarry,
++}
++
++/// `Pi p j. GoodBv p -> GoodBv j -> Id(Bool0, eq (p + j) p, eq j 0)`: both vectors opened by `GoodBv` at the Leibniz motive,
++/// the bit chain `region_chain` inside.
++pub fn region_law(n: usize, ctl: Rg) -> (Expr, Expr) {
++    let add = add(n);
++    let (s1, s2) = (region_s1().0, region_s2().0);
++    let tys: Vec<Ty> = vec![
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|c, x| app(good_bv(n), c.at(x[0]))),
++        ty!(|c, x| app(good_bv(n), c.at(x[1]))),
++    ];
++    let lhs = move |x: Expr, y: Expr| app2(eq_bv(n), app2(add, x, y), x);
++    let rhs = move |y: Expr| app2(eq_bv(n), y, lit(n, 0));
++    let qty = arrow(bool0(), sort(1));
++    law(&tys, |c, xs| {
++        let (j, gp, gj) = (xs[1], xs[2], xs[3]);
++        let stmt = match ctl {
++            Rg::FalseRhs => id(bool0(), lhs(c.at(xs[0]), c.at(j)), f()),
++            Rg::SubStmt => id(bool0(), app2(eq_bv(n), app2(sub(n), c.at(xs[0]), c.at(j)), c.at(xs[0])), rhs(c.at(j))),
++            Rg::SwapStmt => id(bool0(), app2(eq_bv(n), app2(add, c.at(xs[0]), c.at(j)), c.at(j)), rhs(c.at(j))),
++            _ => id(bool0(), lhs(c.at(xs[0]), c.at(j)), rhs(c.at(j))),
++        };
++        if ctl == Rg::Refl {
++            return (refl(rhs(c.at(j))), stmt);
++        }
++        let motive_p = c.lam(bv_ty(n), |c, x| {
++            c.pi(qty, |c, q| arrow(app(c.at(q), rhs(c.at(j))), app(c.at(q), lhs(c.at(x), c.at(j)))))
++        });
++        let step_p = bind_bits(c, n, &mut vec![], &mut |c, a, ga| {
++            let mk = |c: &Cx, bits: &[At]| church_tuple(&bits.iter().map(|b| c.at(*b)).collect::<Vec<_>>());
++            let motive_j = c.lam(bv_ty(n), |c, y| {
++                c.pi(qty, |c, q| arrow(app(c.at(q), rhs(c.at(y))), app(c.at(q), lhs(mk(c, a), c.at(y)))))
++            });
++            let step_j = bind_bits(c, n, &mut vec![], &mut |c, b, gb| {
++                let pf = region_chain(c, a, ga, b, gb, s1, s2, ctl == Rg::StaleCarry);
++                let (l, r) = (lhs(mk(c, a), mk(c, b)), rhs(mk(c, b)));
++                leibniz(c, pf, l, r)
++            });
++            app2(c.at(gj), motive_j, step_j)
++        });
++        let body = app2(c.at(gp), motive_p, step_p);
++        let qid = lam(bool0(), id(bool0(), var(0), shift(&rhs(c.at(j)), 0, 1)));
++        (apps(body, vec![qid, refl(rhs(c.at(j)))]), stmt)
++    })
++}
++
++// ---- SPIKE d1 stretch: cancellation `eq (p + i) (p + j) = eq i j`.
++
++/// `[B, a, i, j, ci, cj]`: `and B (xnor (a^i^ci) (a^j^cj)) = and B (xnor (i ^ and B ci) (j ^ and B cj))`.
++fn cancel_t1() -> (Expr, Expr) {
++    lemma_k(
++        6,
++        &|v| {
++            let (bb, a, i, j, ci, cj) = (v[0], v[1], v[2], v[3], v[4], v[5]);
++            id(bool0(), and(bb, not_(xor(xor(xor(a, i), ci), xor(xor(a, j), cj)))),
++                and(bb, not_(xor(xor(i, and(bb, ci)), xor(j, and(bb, cj))))))
++        },
++        &|v| v[0] && ((v[2] != v[4]) == (v[3] != v[5])),
++    )
++}
++/// `[B, i, j, K]`: `and B (xnor (i^K) (j^K)) = and B (xnor i j)`.
++fn cancel_t2() -> (Expr, Expr) {
++    lemma_k(
++        4,
++        &|v| {
++            let (bb, i, j, k) = (v[0], v[1], v[2], v[3]);
++            id(bool0(), and(bb, not_(xor(xor(i, k), xor(j, k)))), and(bb, not_(xor(i, j))))
++        },
++        &|v| v[0] && (v[1] == v[2]),
++    )
++}
++/// `[B, a, i, j, c]`: `and (and B nx) (carry a i c) = and (and B nx) (carry a i (and B c))`, `nx = xnor i j`.
++fn cancel_u1() -> (Expr, Expr) {
++    lemma_k(
++        5,
++        &|v| {
++            let (bb, a, i, j, c) = (v[0], v[1], v[2], v[3], v[4]);
++            let bn = and(bb, not_(xor(i, j)));
++            id(bool0(), and(bn, or(and(a, i), and(c, xor(a, i)))), and(bn, or(and(a, i), and(and(bb, c), xor(a, i)))))
++        },
++        &|v| v[0] && (v[2] == v[3]) && ((v[1] && v[2]) || (v[4] && (v[1] != v[2]))),
++    )
++}
++/// `[B, a, i, j, c]`: `and (and B nx) (carry a i (and B c)) = and (and B nx) (carry a j c)`.
++fn cancel_u2() -> (Expr, Expr) {
++    lemma_k(
++        5,
++        &|v| {
++            let (bb, a, i, j, c) = (v[0], v[1], v[2], v[3], v[4]);
++            let bn = and(bb, not_(xor(i, j)));
++            id(bool0(), and(bn, or(and(a, i), and(and(bb, c), xor(a, i)))), and(bn, or(and(a, j), and(c, xor(a, j)))))
++        },
++        &|v| v[0] && (v[2] == v[3]) && ((v[1] && v[2]) || (v[4] && (v[1] != v[2]))),
++    )
++}
++
++/// The chain proof of `Id(Bool0, eq (mk p + mk i) (mk p + mk j), eq (mk i) (mk j))`, by the invariant `A_k = B_k` and
++/// `and B_k ci_k = and B_k cj_k`.
++fn cancel_chain(c: &mut Cx, pa: &[At], pga: &[At], ia: &[At], iga: &[At], ja: &[At], jga: &[At], ls: [Expr; 4]) -> Expr {
++    let [t1, t2, u1, u2] = ls;
++    let n = pa.len();
++    let (g_and, _) = good2(&|x, y| and(x, y), &and_truth);
++    let (g_or, _) = good2(&|x, y| or(x, y), &or_truth);
++    let (g_xor, _) = good2(&|x, y| xor(x, y), &xor_truth);
++    let (g_xnor, _) = good2(&|x, y| not_(xor(x, y)), &|x, y| x == y);
++    let (g_and_l, _) = good_and_lemma();
++    let bb0 = bool0();
++    let (mut aa, mut bb, mut ci, mut cj) = (t(), t(), f(), f());
++    let (mut gbb, mut gci, mut gcj) = (good_bit(true), good_bit(false), good_bit(false));
++    let (mut p1, mut p2) = (refl(t()), refl(f()));
++    for k in 0..n {
++        let (a, i, j) = (c.at(pa[k]), c.at(ia[k]), c.at(ja[k]));
++        let (ga, gi, gj) = (c.at(pga[k]), c.at(iga[k]), c.at(jga[k]));
++        let (xi_, xj_) = (xor(a, i), xor(a, j));
++        let (si, sj) = (xor(xi_, ci), xor(xj_, cj));
++        let xn = not_(xor(si, sj));
++        let nx = not_(xor(i, j));
++        let kk = and(bb, cj);
++        // P1: and A xn = and B xn = and B (xnor (i ^ B ci) (j ^ B cj)) = and B (xnor (i ^ K) (j ^ K)) = and B nx
++        let f1 = lam(bb0, and(var(0), shift(&xn, 0, 1)));
++        let e1 = cong1(&bb0, &bb0, &f1, aa, bb, p1);
++        let e2 = apps(t1, vec![bb, a, i, j, ci, cj, gbb, ga, gi, gj, gci, gcj]);
++        let m1 = and(bb, not_(xor(xor(i, and(bb, ci)), xor(j, and(bb, cj)))));
++        let f3 = lam(bb0, and(shift(&bb, 0, 1), not_(xor(xor(shift(&i, 0, 1), var(0)), shift(&xor(j, kk), 0, 1)))));
++        let e3 = cong1(&bb0, &bb0, &f3, and(bb, ci), kk, p2);
++        let m2 = and(bb, not_(xor(xor(i, kk), xor(j, kk))));
++        let gk = apps(g_and_l, vec![bb, cj, gbb, gcj]);
++        let e4 = apps(t2, vec![bb, i, j, kk, gbb, gi, gj, gk]);
++        let t12 = trans_proof(&bb0, &and(aa, xn), &and(bb, xn), &m1, e1, e2);
++        let t123 = trans_proof(&bb0, &and(aa, xn), &m1, &m2, t12, e3);
++        let p1n = trans_proof(&bb0, &and(aa, xn), &m2, &and(bb, nx), t123, e4);
++        // P2: and B' ci' = and B' (carry a i (B ci)) = and B' (carry a i K) = and B' cj'
++        let bn = and(bb, nx);
++        let ci1 = or(and(a, i), and(ci, xi_));
++        let cj1 = or(and(a, j), and(cj, xj_));
++        let args = vec![bb, a, i, j, ci, gbb, ga, gi, gj, gci];
++        let h1 = apps(u1, args);
++        let f5 = lam(bb0, and(shift(&bn, 0, 1), or(and(shift(&a, 0, 1), shift(&i, 0, 1)), and(var(0), shift(&xi_, 0, 1)))));
++        let h2 = cong1(&bb0, &bb0, &f5, and(bb, ci), kk, p2);
++        let mid1 = and(bn, or(and(a, i), and(and(bb, ci), xi_)));
++        let mid2 = and(bn, or(and(a, i), and(kk, xi_)));
++        let h3 = apps(u2, vec![bb, a, i, j, cj, gbb, ga, gi, gj, gcj]);
++        let h12 = trans_proof(&bb0, &and(bn, ci1), &mid1, &mid2, h1, h2);
++        let p2n = trans_proof(&bb0, &and(bn, ci1), &mid2, &and(bn, cj1), h12, h3);
++        // the witnesses
++        let gnx = apps(g_xnor, vec![i, j, gi, gj]);
++        let gbn = apps(g_and_l, vec![bb, nx, gbb, gnx]);
++        let carry = |c0: Expr, gc0: Expr, v: Expr, gv: Expr| {
++            let x = xor(a, v);
++            let gx = apps(g_xor, vec![a, v, ga, gv]);
++            let gab = apps(g_and, vec![a, v, ga, gv]);
++            let gcx = apps(g_and, vec![c0, x, gc0, gx]);
++            apps(g_or, vec![and(a, v), and(c0, x), gab, gcx])
++        };
++        let (gci1, gcj1) = (carry(ci, gci, i, gi), carry(cj, gcj, j, gj));
++        (aa, bb, ci, cj, gbb, gci, gcj, p1, p2) = (and(aa, xn), and(bb, nx), ci1, cj1, gbn, gci1, gcj1, p1n, p2n);
++    }
++    p1
++}
++
++/// `Pi p i j. GoodBv p -> GoodBv i -> GoodBv j -> Id(Bool0, eq (p + i) (p + j), eq i j)`; `Rg::SwapStmt` states `eq (p+i) (p+j) = eq i i`... see below.
++pub fn cancel_law(n: usize, ctl: Rg) -> (Expr, Expr) {
++    let add = add(n);
++    let ls = [cancel_t1().0, cancel_t2().0, cancel_u1().0, cancel_u2().0];
++    let tys: Vec<Ty> = vec![
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|c, x| app(good_bv(n), c.at(x[0]))),
++        ty!(|c, x| app(good_bv(n), c.at(x[1]))),
++        ty!(|c, x| app(good_bv(n), c.at(x[2]))),
++    ];
++    let lr = move |v: &[Expr]| {
++        (app2(eq_bv(n), app2(add, v[0], v[1]), app2(add, v[0], v[2])), app2(eq_bv(n), v[1], v[2]))
++    };
++    let qty = arrow(bool0(), sort(1));
++    type Opened = Vec<(Vec<At>, Vec<At>)>;
++    fn open(c: &mut Cx, n: usize, k: usize, xs: &[At], gs: &[At], got: &mut Opened, lr: &dyn Fn(&[Expr]) -> (Expr, Expr),
++            ls: [Expr; 4]) -> Expr {
++        let mk = |c: &Cx, bits: &[At]| church_tuple(&bits.iter().map(|b| c.at(*b)).collect::<Vec<_>>());
++        if k == 3 {
++            let vs: Vec<Expr> = got.iter().map(|(a, _)| mk(c, a)).collect();
++            let (l, r) = lr(&vs);
++            let pf = cancel_chain(c, &got[0].0, &got[0].1, &got[1].0, &got[1].1, &got[2].0, &got[2].1, ls);
++            return leibniz(c, pf, l, r);
++        }
++        let qty = arrow(bool0(), sort(1));
++        let motive = c.lam(bv_ty(n), |c, y| {
++            c.pi(qty, |c, q| {
++                let vs: Vec<Expr> = (0..3).map(|m| if m < k { mk(c, &got[m].0) } else if m == k { c.at(y) } else { c.at(xs[m]) }).collect();
++                let (l, r) = lr(&vs);
++                arrow(app(c.at(q), r), app(c.at(q), l))
++            })
++        });
++        let step = bind_bits(c, n, &mut vec![], &mut |c, a, ga| {
++            got.push((a.to_vec(), ga.to_vec()));
++            let r = open(c, n, k + 1, xs, gs, got, lr, ls);
++            got.pop();
++            r
++        });
++        app2(c.at(gs[k]), motive, step)
++    }
++    law(&tys, |c, xs| {
++        let (vs, gs) = (&xs[..3], &xs[3..]);
++        let ev: Vec<Expr> = vs.iter().map(|v| c.at(*v)).collect();
++        let (l, r) = lr(&ev);
++        let stmt = match ctl {
++            Rg::FalseRhs => id(bool0(), l, f()),
++            Rg::SwapStmt => id(bool0(), l, app2(eq_bv(n), ev[1], ev[1])),
++            _ => id(bool0(), l, r),
++        };
++        if ctl == Rg::Refl {
++            return (refl(r), stmt);
++        }
++        let _ = qty;
++        let body = open(c, n, 0, vs, gs, &mut vec![], &lr, ls);
++        let qid = lam(bool0(), id(bool0(), var(0), shift(&r, 0, 1)));
++        (apps(body, vec![qid, refl(r)]), stmt)
++    })
++}
++
++
++
++// ---- i3: commutativity of `eq`, `eq x y = eq y x`, so a store at `p` read at `p + j` reuses the region lemma.
++
++/// `[B, a, b]`: `and B (xnor a b) = and B (xnor b a)`.
++fn comm_s() -> (Expr, Expr) {
++    lemma_k(
++        3,
++        &|v| id(bool0(), and(v[0], not_(xor(v[1], v[2]))), and(v[0], not_(xor(v[2], v[1])))),
++        &|v| v[0] && (v[1] == v[2]),
++    )
++}
++
++/// The chain proof of `Id(Bool0, eq (mk a) (mk b), eq (mk b) (mk a))`, by the invariant `A_i = B_i` (the two prefix conjunctions).
++fn comm_chain(c: &mut Cx, a: &[At], ga: &[At], b: &[At], gb: &[At], s: Expr) -> Expr {
++    let n = a.len();
++    let (g_xnor, _) = good2(&|x, y| not_(xor(x, y)), &|x, y| x == y);
++    let (g_and_l, _) = good_and_lemma();
++    let bb0 = bool0();
++    let (mut aa, mut bb) = (t(), t());
++    let mut gbb = good_bit(true);
++    let mut p = refl(t());
++    for i in 0..n {
++        let (ai, bi, gai, gbi) = (c.at(a[i]), c.at(b[i]), c.at(ga[i]), c.at(gb[i]));
++        let xab = not_(xor(ai, bi));
++        let xba = not_(xor(bi, ai));
++        let f1 = lam(bb0, and(var(0), shift(&xab, 0, 1)));
++        let e1 = cong1(&bb0, &bb0, &f1, aa, bb, p);
++        let e2 = apps(s, vec![bb, ai, bi, gbb, gai, gbi]);
++        let pn = trans_proof(&bb0, &and(aa, xab), &and(bb, xab), &and(bb, xba), e1, e2);
++        let gx = apps(g_xnor, vec![bi, ai, gbi, gai]);
++        let gn = apps(g_and_l, vec![bb, xba, gbb, gx]);
++        (aa, bb, gbb, p) = (and(aa, xab), and(bb, xba), gn, pn);
++    }
++    p
++}
++
++/// `Pi x y. GoodBv x -> GoodBv y -> Id(Bool0, eq x y, eq y x)`.
++pub fn eq_comm_law(n: usize) -> (Expr, Expr) {
++    let s = comm_s().0;
++    let tys: Vec<Ty> = vec![
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|c, x| app(good_bv(n), c.at(x[0]))),
++        ty!(|c, x| app(good_bv(n), c.at(x[1]))),
++    ];
++    let lhs = move |x: Expr, y: Expr| app2(eq_bv(n), x, y);
++    let rhs = move |x: Expr, y: Expr| app2(eq_bv(n), y, x);
++    let qty = arrow(bool0(), sort(1));
++    law(&tys, |c, xs| {
++        let (x, y, gx, gy) = (xs[0], xs[1], xs[2], xs[3]);
++        let stmt = id(bool0(), lhs(c.at(x), c.at(y)), rhs(c.at(x), c.at(y)));
++        let motive_p = c.lam(bv_ty(n), |c, p| {
++            c.pi(qty, |c, q| arrow(app(c.at(q), rhs(c.at(p), c.at(y))), app(c.at(q), lhs(c.at(p), c.at(y)))))
++        });
++        let step_p = bind_bits(c, n, &mut vec![], &mut |c, a, ga| {
++            let mk = |c: &Cx, bits: &[At]| church_tuple(&bits.iter().map(|b| c.at(*b)).collect::<Vec<_>>());
++            let motive_j = c.lam(bv_ty(n), |c, yy| {
++                c.pi(qty, |c, q| arrow(app(c.at(q), rhs(mk(c, a), c.at(yy))), app(c.at(q), lhs(mk(c, a), c.at(yy)))))
++            });
++            let step_j = bind_bits(c, n, &mut vec![], &mut |c, b, gb| {
++                let pf = comm_chain(c, a, ga, b, gb, s);
++                let (l, r) = (lhs(mk(c, a), mk(c, b)), rhs(mk(c, a), mk(c, b)));
++                leibniz(c, pf, l, r)
++            });
++            app2(c.at(gy), motive_j, step_j)
++        });
++        let body = app2(c.at(gx), motive_p, step_p);
++        let r0 = rhs(c.at(x), c.at(y));
++        let qid = lam(bool0(), id(bool0(), var(0), shift(&r0, 0, 1)));
++        (apps(body, vec![qid, refl(r0)]), stmt)
++    })
++}
++
++mod assoc;
++pub use assoc::assoc_law;
+diff --git a/crates/tatic-wasm/src/machine/addr/assoc.rs b/crates/tatic-wasm/src/machine/addr/assoc.rs
+new file mode 100644
+index 0000000..bd80e74
+--- /dev/null
++++ b/crates/tatic-wasm/src/machine/addr/assoc.rs
+@@ -0,0 +1,196 @@
++//! SPIKE (throwaway, 2026-11-10, j2a): associativity of address sums under `eq`,
++//! `eq ((p + i) + j) t = eq (p + (i + j)) t`, so a nested sum (`alloc` bumps `hp` by `hp + k`, a later record's field is
++//! `(hp + k) + off`) normalises to one base and one literal offset, and the region and cancellation lemmas decide it.
++//!
++//! The two sides carry four ripple carries per bit (`c`, `d` for `(p + i) + j`; `e`, `f` for `i + j`, then `p + (i + j)`).
++//! The invariant is the integer equation `c + d = e + f`, written `Psi = (c ^ d = e ^ f) & (c d = e f)`. It is carried as
++//! `and B Psi = B` with `B` the prefix conjunction of the right side's compares, the way the other chains carry theirs
++//! (`and true x` is not `x` by conversion, so no step may rewrite a conjunction to its other operand).
++use super::*;
++
++fn sum3(a: Expr, b: Expr, c: Expr) -> Expr {
++    xor(xor(a, b), c)
++}
++fn carry3(a: Expr, b: Expr, c: Expr) -> Expr {
++    or(and(a, b), and(c, xor(a, b)))
++}
++fn psi(c: Expr, d: Expr, e: Expr, f: Expr) -> Expr {
++    and(not_(xor(xor(c, d), xor(e, f))), not_(xor(and(c, d), and(e, f))))
++}
++/// The next values from `[p, i, j, c, d, e, f]` as booleans: `(v, z, psi, psi')`.
++fn assoc_bits(v: &[bool]) -> (bool, bool, bool, bool) {
++    let (p, i, j, c, d, e, f) = (v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
++    let s = |a: bool, b: bool, c: bool| a ^ b ^ c;
++    let cy = |a: bool, b: bool, c: bool| (a && b) || (c && (a != b));
++    let ps = |c: bool, d: bool, e: bool, f: bool| ((c != d) == (e != f)) && ((c && d) == (e && f));
++    let u = s(p, i, c);
++    let w = s(i, j, e);
++    (s(u, j, d), s(p, w, f), ps(c, d, e, f), ps(cy(p, i, c), cy(u, j, d), cy(i, j, e), cy(p, w, f)))
++}
++/// The same over expressions: `(v, z, psi, psi')`.
++fn assoc_exprs(v: &[Expr]) -> (Expr, Expr, Expr, Expr) {
++    let (p, i, j, c, d, e, f) = (v[0], v[1], v[2], v[3], v[4], v[5], v[6]);
++    let u = sum3(p, i, c);
++    let w = sum3(i, j, e);
++    let (vv, zz) = (sum3(u, j, d), sum3(p, w, f));
++    let (c1, d1, e1, f1) = (carry3(p, i, c), carry3(u, j, d), carry3(i, j, e), carry3(p, w, f));
++    (vv, zz, psi(c, d, e, f), psi(c1, d1, e1, f1))
++}
++
++/// `[B, X, p, i, j, c, d, e, f]`: `and (and (and B Psi) X) Psi' = and (and B Psi) X` (`Psi` implies `Psi'`).
++fn assoc_l3() -> (Expr, Expr) {
++    lemma_k(
++        9,
++        &|v| {
++            let (_, _, ps, ps1) = assoc_exprs(&v[2..]);
++            let ab = and(v[0], ps);
++            id(bool0(), and(and(ab, v[1]), ps1), and(ab, v[1]))
++        },
++        &|v| {
++            let (_, _, ps, _) = assoc_bits(&v[2..]);
++            v[0] && ps && v[1]
++        },
++    )
++}
++/// `[B, t, p, i, j, c, d, e, f]`: `and (and B Psi) (xnor v t) = and (and B Psi) (xnor z t)`.
++fn assoc_m() -> (Expr, Expr) {
++    lemma_k(
++        9,
++        &|v| {
++            let (vv, zz, ps, _) = assoc_exprs(&v[2..]);
++            let ab = and(v[0], ps);
++            id(bool0(), and(ab, not_(xor(vv, v[1]))), and(ab, not_(xor(zz, v[1]))))
++        },
++        &|v| {
++            let (vv, _, ps, _) = assoc_bits(&v[2..]);
++            v[0] && ps && (vv == v[1])
++        },
++    )
++}
++
++type Bits<'a> = (&'a [At], &'a [At]);
++
++/// The chain proof of `Id(Bool0, eq (add (add (mk p) (mk i)) (mk j)) (mk t), eq (add (mk p) (add (mk i) (mk j))) (mk t))`.
++fn assoc_chain(c: &mut Cx, vs: [Bits; 4], lm: Expr, l3: Expr) -> Expr {
++    let [(pa, pga), (ia, iga), (ja, jga), (ta, tga)] = vs;
++    let n = pa.len();
++    let (g_and, _) = good2(&|x, y| and(x, y), &and_truth);
++    let (g_or, _) = good2(&|x, y| or(x, y), &or_truth);
++    let (g_xor, _) = good2(&|x, y| xor(x, y), &xor_truth);
++    let (g_xnor, _) = good2(&|x, y| not_(xor(x, y)), &|x, y| x == y);
++    let (g_and_l, _) = good_and_lemma();
++    let bb0 = bool0();
++    // the sum and the carry of `a + b + cin`, with their witnesses
++    let sum_g = |a: Expr, b: Expr, cin: Expr, ga: Expr, gb: Expr, gcin: Expr| {
++        let gx = apps(g_xor, vec![a, b, ga, gb]);
++        apps(g_xor, vec![xor(a, b), cin, gx, gcin])
++    };
++    let carry_g = |a: Expr, b: Expr, cin: Expr, ga: Expr, gb: Expr, gcin: Expr| {
++        let gx = apps(g_xor, vec![a, b, ga, gb]);
++        let gab = apps(g_and, vec![a, b, ga, gb]);
++        let gcx = apps(g_and, vec![cin, xor(a, b), gcin, gx]);
++        apps(g_or, vec![and(a, b), and(cin, xor(a, b)), gab, gcx])
++    };
++    let (mut aa, mut bb) = (t(), t());
++    let (mut cc, mut dd, mut ee, mut ff) = (f(), f(), f(), f());
++    let mut gbb = good_bit(true);
++    let (mut gcc, mut gdd, mut gee, mut gff) = (good_bit(false), good_bit(false), good_bit(false), good_bit(false));
++    let (mut p1, mut inv) = (refl(t()), refl(t()));
++    for k in 0..n {
++        let (p, i, j, tk) = (c.at(pa[k]), c.at(ia[k]), c.at(ja[k]), c.at(ta[k]));
++        let (gp, gi, gj, gt) = (c.at(pga[k]), c.at(iga[k]), c.at(jga[k]), c.at(tga[k]));
++        let base = [p, i, j, cc, dd, ee, ff];
++        let (vv, zz, psi0, psi1) = assoc_exprs(&base);
++        let (u, w) = (sum3(p, i, cc), sum3(i, j, ee));
++        let (gu, gw) = (sum_g(p, i, cc, gp, gi, gcc), sum_g(i, j, ee, gi, gj, gee));
++        let gz = sum_g(p, w, ff, gp, gw, gff);
++        let (xv, xz) = (not_(xor(vv, tk)), not_(xor(zz, tk)));
++        let gxz = apps(g_xnor, vec![zz, tk, gz, gt]);
++        let goods = [gp, gi, gj, gcc, gdd, gee, gff];
++        // P1: and A xv = and B xv = and (and B Psi) xv = and (and B Psi) xz = and B xz
++        let ab = and(bb, psi0);
++        let fv = lam(bb0, and(var(0), shift(&xv, 0, 1)));
++        let fz = lam(bb0, and(var(0), shift(&xz, 0, 1)));
++        let e1 = cong1(&bb0, &bb0, &fv, aa, bb, p1);
++        let mm = apps(lm, [vec![bb, tk], base.to_vec(), vec![gbb, gt], goods.to_vec()].concat());
++        let a1 = cong1(&bb0, &bb0, &fv, ab, bb, inv);
++        let a2 = cong1(&bb0, &bb0, &fz, ab, bb, inv);
++        let a1s = sym(&bb0, &and(ab, xv), &and(bb, xv), a1);
++        let t1 = trans_proof(&bb0, &and(aa, xv), &and(bb, xv), &and(ab, xv), e1, a1s);
++        let t2 = trans_proof(&bb0, &and(aa, xv), &and(ab, xv), &and(ab, xz), t1, mm);
++        let p1n = trans_proof(&bb0, &and(aa, xv), &and(ab, xz), &and(bb, xz), t2, a2);
++        // Inv: and (and B xz) Psi' = and B xz
++        let l3p = apps(l3, [vec![bb, xz], base.to_vec(), vec![gbb, gxz], goods.to_vec()].concat());
++        let fp = lam(bb0, and(and(var(0), shift(&xz, 0, 1)), shift(&psi1, 0, 1)));
++        let g1 = cong1(&bb0, &bb0, &fp, bb, ab, sym(&bb0, &ab, &bb, inv));
++        let (bxz, abx) = (and(bb, xz), and(ab, xz));
++        let t3 = trans_proof(&bb0, &and(bxz, psi1), &and(abx, psi1), &abx, g1, l3p);
++        let invn = trans_proof(&bb0, &and(bxz, psi1), &abx, &bxz, t3, a2);
++        // the next bit's carries and witnesses
++        let (c1, d1, e1c, f1) = (carry3(p, i, cc), carry3(u, j, dd), carry3(i, j, ee), carry3(p, w, ff));
++        let (gc1, gd1) = (carry_g(p, i, cc, gp, gi, gcc), carry_g(u, j, dd, gu, gj, gdd));
++        let (ge1, gf1) = (carry_g(i, j, ee, gi, gj, gee), carry_g(p, w, ff, gp, gw, gff));
++        gbb = apps(g_and_l, vec![bb, xz, gbb, gxz]);
++        (aa, bb, cc, dd, ee, ff) = (and(aa, xv), bxz, c1, d1, e1c, f1);
++        (gcc, gdd, gee, gff) = (gc1, gd1, ge1, gf1);
++        (p1, inv) = (p1n, invn);
++    }
++    p1
++}
++
++/// `Pi p i j t. GoodBv p -> GoodBv i -> GoodBv j -> GoodBv t -> Id(Bool0, eq ((p + i) + j) t, eq (p + (i + j)) t)`.
++pub fn assoc_law(n: usize) -> (Expr, Expr) {
++    let add = add(n);
++    let (lm, l3) = (assoc_m().0, assoc_l3().0);
++    let tys: Vec<Ty> = vec![
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|c, x| app(good_bv(n), c.at(x[0]))),
++        ty!(|c, x| app(good_bv(n), c.at(x[1]))),
++        ty!(|c, x| app(good_bv(n), c.at(x[2]))),
++        ty!(|c, x| app(good_bv(n), c.at(x[3]))),
++    ];
++    let lr = move |v: &[Expr]| {
++        (
++            app2(eq_bv(n), app2(add, app2(add, v[0], v[1]), v[2]), v[3]),
++            app2(eq_bv(n), app2(add, v[0], app2(add, v[1], v[2])), v[3]),
++        )
++    };
++    type Opened = Vec<(Vec<At>, Vec<At>)>;
++    fn open(c: &mut Cx, n: usize, k: usize, xs: &[At], gs: &[At], got: &mut Opened, lr: &dyn Fn(&[Expr]) -> (Expr, Expr), ls: (Expr, Expr)) -> Expr {
++        let mk = |c: &Cx, bits: &[At]| church_tuple(&bits.iter().map(|b| c.at(*b)).collect::<Vec<_>>());
++        if k == 4 {
++            let vs: Vec<Expr> = got.iter().map(|(a, _)| mk(c, a)).collect();
++            let (l, r) = lr(&vs);
++            let b = |m: usize| (&got[m].0[..], &got[m].1[..]);
++            let pf = assoc_chain(c, [b(0), b(1), b(2), b(3)], ls.0, ls.1);
++            return leibniz(c, pf, l, r);
++        }
++        let qty = arrow(bool0(), sort(1));
++        let motive = c.lam(bv_ty(n), |c, y| {
++            c.pi(qty, |c, q| {
++                let vs: Vec<Expr> = (0..4).map(|m| if m < k { mk(c, &got[m].0) } else if m == k { c.at(y) } else { c.at(xs[m]) }).collect();
++                let (l, r) = lr(&vs);
++                arrow(app(c.at(q), r), app(c.at(q), l))
++            })
++        });
++        let step = bind_bits(c, n, &mut vec![], &mut |c, a, ga| {
++            got.push((a.to_vec(), ga.to_vec()));
++            let r = open(c, n, k + 1, xs, gs, got, lr, ls);
++            got.pop();
++            r
++        });
++        app2(c.at(gs[k]), motive, step)
++    }
++    law(&tys, |c, xs| {
++        let (vs, gs) = (&xs[..4], &xs[4..]);
++        let ev: Vec<Expr> = vs.iter().map(|v| c.at(*v)).collect();
++        let (l, r) = lr(&ev);
++        let stmt = id(bool0(), l, r);
++        let body = open(c, n, 0, vs, gs, &mut vec![], &lr, (lm, l3));
++        let qid = lam(bool0(), id(bool0(), var(0), shift(&r, 0, 1)));
++        (apps(body, vec![qid, refl(r)]), stmt)
++    })
++}
+diff --git a/crates/tatic-wasm/src/machine/heap_tests.rs b/crates/tatic-wasm/src/machine/heap_tests.rs
+new file mode 100644
+index 0000000..bc58423
+--- /dev/null
++++ b/crates/tatic-wasm/src/machine/heap_tests.rs
+@@ -0,0 +1,979 @@
++//! SPIKE (a3, throwaway): the heap shape of `over_application_if_between_closures`, as hand-written laws.
++//!
++//! C1 is the record `pos0`'s code as emitted (allocate 16, two stores, return the closure word), C2 the record `pos1`'s
++//! (two loads off `$env`), C3 the entry's composition (two calls of `pos0`, then the `call_indirect` that reads the
++//! OLDER record). Each is a law `(\CH ht hf. \.. . refl-or-walked proof, Pi CH ht hf .. . L = R)` against a
++//! hand-written meaning, built under the probe `CH` (with its two behaviours at a literal bit, `ht` and `hf`) and
++//! closed by `choose_fn` and the real laws, as `sim.rs#closed` does. `tatic_kernel::work()` counts the build and the
++//! check of each, on a thread of its own so a count starts cold.
++use super::addr::{assoc_law, cancel_law, eq_comm_law, eq_refl_lemma, region_law, Rg};
++use super::tests::{konst, row};
++use super::*;
++use std::cell::RefCell;
++use std::time::Instant;
++
++// ---- the machine and the records' code
++
++fn mach(n: usize) -> Machine<'static> {
++    Machine { n, fw: 3, table: crate::wasm::table() }
++}
++fn lg(i: i64) -> Ins {
++    Ins::Row { name: "local.get", operand: i }
++}
++fn ls(i: i64) -> Ins {
++    Ins::Row { name: "local.set", operand: i }
++}
++fn i32c(v: i64) -> Ins {
++    Ins::Row { name: "i32.const", operand: v }
++}
++
++/// How the closure word is built: packed `(env << 32) | idx` as emitted (faithful at n = 64 only: `shl` asserts a
++/// power-of-two width and shifts mod n), or the bare env pointer (any n).
++#[derive(Clone, Copy, PartialEq, Debug)]
++enum Pack {
++    Packed,
++    Bare,
++}
++
++/// One arm of `pos0`: `i32.const 16; call $alloc; local.set $envtmp; $envtmp := b at +0; $envtmp+8 := a; the closure
++/// word`. `$envtmp` is frame slot 2 (the record has two parameters). `drop_store` omits the store of `a` (a control).
++fn arm(pack: Pack, idx: i64, drop_store: bool) -> Vec<Ins> {
++    let mut v = vec![i32c(16), row("alloc"), ls(2), lg(2), lg(1), row("store")];
++    if !drop_store {
++        v.extend([lg(2), konst(8), row("add"), lg(0), row("store")]);
++    }
++    v.push(lg(2));
++    if pack == Pack::Packed {
++        v.extend([row("extend"), konst(32), row("shl"), konst(idx), row("or")]);
++    }
++    v
++}
++/// `pos0`: `if 0 < a then arm 1 else arm 2`.
++fn pos0(pack: Pack, drop_store: bool) -> Vec<Ins> {
++    vec![konst(0), lg(0), row("lt"), Ins::If(arm(pack, 1, drop_store), arm(pack, 2, drop_store))]
++}
++/// `pos1` (`op` = "add") and `pos2` (`op` = "sub"): `$env` is frame slot 1 (after the one parameter); `a` is loaded at
++/// `$env + off_a` and `b` at `$env + off_b` (8 and 0 as emitted).
++fn load_at(off: i64) -> Vec<Ins> {
++    let mut v = vec![lg(1)];
++    if off != 0 {
++        v.extend([konst(off), row("add")]);
++    }
++    v.push(row("load"));
++    v
++}
++fn pos1(op: &'static str, off_a: i64, off_b: i64) -> Vec<Ins> {
++    let mut v = load_at(off_a);
++    v.extend(load_at(off_b));
++    v.extend([row(op), lg(0), row("add")]);
++    v
++}
++/// The entry `pos3`. Packed is the emitted code. Bare keeps the two allocations and the dispatch but not the packing:
++/// the first call's result is the env, the second call's result is dropped into slot 0, the index is the constant 1.
++/// `second` is the second call's `(a, b)` (the census row's are `(10, 3)`, as the first's); `newer` makes the
++/// call_indirect take its env from the SECOND call (a control: only observable when the two records differ).
++fn pos3(pack: Pack, second: (i64, i64), newer: bool) -> Vec<Ins> {
++    let call = |a: i64, b: i64| [konst(a), konst(b), Ins::Call(0)];
++    let mut v = vec![];
++    v.extend(call(10, 3));
++    match (pack, newer) {
++        (Pack::Packed, false) => {
++            v.extend([konst(32), row("shr_u"), row("wrap"), konst(100)]);
++            v.extend(call(second.0, second.1));
++            v.extend([row("wrap"), Ins::CallIndirect(1)]);
++        }
++        (Pack::Bare, false) => {
++            v.push(konst(100));
++            v.extend(call(second.0, second.1));
++            v.extend([ls(0), konst(1), Ins::CallIndirect(1)]);
++        }
++        (Pack::Packed, true) => unreachable!("the newer-record control is run bare only"),
++        (Pack::Bare, true) => {
++            // park the first closure in slot 0; the second's env goes under the argument, as the first's did
++            v.push(ls(0));
++            v.extend(call(second.0, second.1));
++            v.extend([konst(100), konst(1), Ins::CallIndirect(1)]);
++        }
++    }
++    v
++}
++
++fn entry(arity: usize, env: EnvAccess, code: Vec<Ins>) -> Entry {
++    Entry { arity, env, code }
++}
++/// The module `[pos0, pos1, pos2, pos3]` of the census row.
++fn module(pack: Pack, off_a: i64, off_b: i64, drop_store: bool, second: (i64, i64), newer: bool) -> [Entry; 4] {
++    [
++        entry(2, EnvAccess::Params(0), pos0(pack, drop_store)),
++        entry(1, EnvAccess::Pointer, pos1("add", off_a, off_b)),
++        entry(1, EnvAccess::Pointer, pos1("sub", off_a, off_b)),
++        entry(0, EnvAccess::Params(0), pos3(pack, second, newer)),
++    ]
++}
++fn arities(m: &[Entry; 4]) -> Vec<Option<usize>> {
++    m.iter().map(|e| Some(e.arity)).collect()
++}
++
++// ---- the probe
++
++/// `Pi R t e. Id(R, CH R lit1(b) t e, branch)`: the probe's behaviour at a literal bit (`ht` for true, `hf` for false).
++fn probe_ty(c: &mut Cx, ch: At, truth: bool) -> Expr {
++    c.pi(sort(0), |c, r| {
++        c.pi(c.at(r), |c, t| {
++            c.pi(c.at(r), |c, e| {
++                let pick = apps(c.at(ch), vec![c.at(r), lit(1, truth as u128), c.at(t), c.at(e)]);
++                id(c.at(r), pick, c.at(if truth { t } else { e }))
++            })
++        })
++    })
++}
++/// The real `choose`'s proof of it: `refl` of the branch (the choice reduces).
++fn probe_real(truth: bool) -> Expr {
++    Cx::default().lam(sort(0), |c, r| c.lam(c.at(r), |c, t| c.lam(c.at(r), |c, e| refl(c.at(if truth { t } else { e })))))
++}
++/// The telescope's first three binders: `CH`, `ht`, `hf`.
++fn head3() -> Vec<Ty<'static>> {
++    vec![ty!(|_c, _x| ch_ty()), ty!(|c, x| probe_ty(c, x[0], true)), ty!(|c, x| probe_ty(c, x[0], false))]
++}
++const CH: usize = 0;
++const HT: usize = 1;
++const HF: usize = 2;
++/// A law `Pi CH ht hf. body` and its proof, given `choose_fn` and the real laws (the statement mentions no `ht` or `hf`).
++fn close((proof, stmt): (Expr, Expr)) -> (Expr, Expr) {
++    let peel = |e: Expr| match e.node() {
++        tatic_kernel::Node::Pi(_, b) => b,
++        _ => panic!("a law starts with its three probe binders"),
++    };
++    let body = peel(peel(peel(stmt)));
++    let args = [choose_fn(), probe_real(true), probe_real(false)];
++    (apps(proof, args.to_vec()), tatic_kernel::instantiate_all(&body, &args))
++}
++
++fn spine(e: &Expr) -> (Expr, Vec<Expr>) {
++    let (mut args, mut cur) = (vec![], *e);
++    while let tatic_kernel::Node::App(f, a) = cur.node() {
++        args.push(a);
++        cur = f;
++    }
++    args.reverse();
++    (cur, args)
++}
++
++// ---- the callee environment
++
++/// `\i fr mu k. z`: a call answers `z` (no function is reachable).
++fn no_calls(c: &mut Cx, w: &Machine, r: At, z: At) -> At {
++    let none = c.lam(w.v(), |c, _i| {
++        c.lam(w.fr(), |c, _fr| {
++            let mem = w.mem(c, r);
++            c.lam(mem, |c, _mu| {
++                let ret = arrow(w.v(), arrow(w.mem(c, r), c.at(r)));
++                c.lam(ret, |c, _k| c.at(z))
++            })
++        })
++    });
++    c.mark(none)
++}
++/// `\fr mu. z`: the `restart` of code with no `Br`.
++fn no_restart(c: &mut Cx, w: &Machine, r: At, z: At) -> At {
++    let restart = c.lam(w.fr(), |c, _fr| {
++        let mem = w.mem(c, r);
++        c.lam(mem, |c, _mu| c.at(z))
++    });
++    c.mark(restart)
++}
++/// `H_p = \fr mu ret. M (prog code) kk fr 0 mu`, `kk` handing the top word and the final memory to `ret`: the record
++/// as `statement.rs#G::bm` builds it, over `calls` (no function is called by a callee here).
++fn callee_h(c: &mut Cx, w: &Machine, r: At, ch: At, z: At, code: &[Ins], ar: &[Option<usize>]) -> Expr {
++    let n = w.n;
++    let calls = no_calls(c, w, r, z);
++    let restart = no_restart(c, w, r, z);
++    c.lam(w.fr(), |c, fr| {
++        let mem = w.mem(c, r);
++        c.lam(mem, |c, mu| {
++            let ret = arrow(w.v(), arrow(w.mem(c, r), c.at(r)));
++            c.lam(ret, |c, k| {
++                let base = c.mark(w.v());
++                let p = w.prog(c, code, &[], base, ar);
++                let p = c.mark(p);
++                let st_ty = prod(w.v(), c.at(base));
++                let kk = c.lam(w.fr(), |c, _| {
++                    c.lam(st_ty, |c, st| {
++                        let mem = w.mem(c, r);
++                        c.lam(mem, |c, mu2| w.split(c, r, w.v(), base, st, |c, y, _| app2(c.at(k), c.at(y), c.at(mu2))))
++                    })
++                });
++                let kk = c.mark(kk);
++                let me = MeaningEnv { r, ch, z, calls, restart, dynamic: &[], direct: &[] };
++                let m = w.meaning(c, p, kk, &me);
++                app3(m, c.at(fr), lit(n, 0), c.at(mu))
++            })
++        })
++    })
++}
++/// The module's table `\i fr mu k. (i == 0) (H_0 fr mu k) ((i == 1) (H_1 ..) .. z)` over the records `0..entries`.
++fn table(c: &mut Cx, w: &Machine, r: At, ch: At, z: At, m: &[Entry; 4], upto: usize) -> At {
++    let n = w.n;
++    let ar = arities(m);
++    let hs: Vec<(usize, At)> = (0..upto)
++        .map(|p| {
++            let h = callee_h(c, w, r, ch, z, &m[p].code, &ar);
++            (p, c.mark(h))
++        })
++        .collect();
++    let t = c.lam(w.v(), |c, i| {
++        c.lam(w.fr(), |c, fr| {
++            let mem = w.mem(c, r);
++            c.lam(mem, |c, mu| {
++                let ret = arrow(w.v(), arrow(w.mem(c, r), c.at(r)));
++                c.lam(ret, |c, kont| {
++                    let mut acc = c.at(z);
++                    for (pos, f) in hs.iter().rev() {
++                        let cond = app2(eq_bv(n), c.at(i), lit(n, *pos as u128));
++                        acc = app3(cond, c.at(r), app3(c.at(*f), c.at(fr), c.at(mu), c.at(kont)), acc);
++                    }
++                    acc
++                })
++            })
++        })
++    });
++    c.mark(t)
++}
++
++/// `hupd` written out: `\b kk. CH R (eq_bit addr b) (kk val) (heap b kk)`.
++fn upd(c: &mut Cx, w: &Machine, r: At, ch: At, addr: Expr, val: Expr, heap: Expr) -> Expr {
++    let (a, v, h) = (c.mark(addr), c.mark(val), c.mark(heap));
++    let n = w.n;
++    c.lam(w.v(), |c, b| {
++        let kt = arrow(w.v(), c.at(r));
++        c.lam(kt, |c, kk| {
++            let eq = app2(eq_bit(n), c.at(a), c.at(b));
++            apps(c.at(ch), vec![c.at(r), eq, app(c.at(kk), c.at(v)), app2(c.at(h), c.at(b), c.at(kk))])
++        })
++    })
++}
++
++// ---- counting
++
++/// What one case cost, each on a thread of its own (a cold memo): the kernel's `work()` for the build (generator and
++/// statement) and for the check, and wall milliseconds as a side note.
++#[derive(Clone, Debug)]
++struct Cost {
++    build: u64,
++    check: u64,
++    build_ms: u128,
++    check_ms: u128,
++    /// `Ok`, or who refused: `generator: <why>` from the walk, `kernel: <why>` from the check.
++    verdict: Result<(), String>,
++    /// the walk's counts: choices decided by computation, by the address lemmas, and cell reads rewritten
++    note: String,
++}
++
++thread_local! {
++    static NOTE: RefCell<String> = const { RefCell::new(String::new()) };
++}
++
++/// Builds the law on its own thread (`CHECK_STACK`), checks it, and reports the cost of each.
++fn measure(build: impl FnOnce() -> Result<(Expr, Expr), String> + Send + 'static) -> Cost {
++    std::thread::Builder::new()
++        .stack_size(tatic_kernel::CHECK_STACK)
++        .spawn(move || {
++            let (w0, t0) = (tatic_kernel::work(), Instant::now());
++            let built = build();
++            let note = NOTE.with(|x| x.borrow().clone());
++            let (w1, t1) = (tatic_kernel::work(), Instant::now());
++            let (verdict, w2, t2) = match built {
++                Err(e) => (Err(format!("generator: {e}")), w1, t1),
++                Ok((p, s)) => {
++                    let v = holds(&p, &s).map_err(|e| format!("kernel: {}", e.chars().take(200).collect::<String>()));
++                    (v, tatic_kernel::work(), Instant::now())
++                }
++            };
++            Cost { build: w1 - w0, check: w2 - w1, build_ms: (t1 - t0).as_millis(), check_ms: (t2 - t1).as_millis(), verdict, note }
++        })
++        .expect("spawn")
++        .join()
++        .expect("a measured case panicked")
++}
++
++const MAX_GATE_WORK: u64 = 1 << 21;
++
++fn report(name: &str, n: usize, cost: &Cost) -> String {
++    let total = cost.build + cost.check;
++    format!(
++        "{name:<40} n={n:<3} build {:>10} check {:>10} total {:>10} ({:.3} of 1<<21) wall {}+{} ms  {}  [{}]",
++        cost.build,
++        cost.check,
++        total,
++        total as f64 / MAX_GATE_WORK as f64,
++        cost.build_ms,
++        cost.check_ms,
++        match &cost.verdict {
++            Ok(()) => "ACCEPTED".to_string(),
++            Err(e) => format!("REJECTED by {}", e.chars().take(90).collect::<String>()),
++        },
++        cost.note
++    )
++}
++
++// ---- C1: pos0
++
++/// `pos0` for any `a`, `b`, allocation pointer `hp` and heap `h`: `CH R (0 < a) K1 K2`, `K_i` handing the closure word
++/// and the memory with two more cells and `hp + 16`. `wrong` perturbs the hand-written meaning (a control).
++#[derive(Clone, Copy, PartialEq)]
++enum C1Wrong {
++    None,
++    /// the cell of `a` at +16 instead of +8
++    Offset,
++    /// the cell of `b` is not written
++    NoStoreB,
++}
++fn c1(n: usize, pack: Pack, drop_store: bool, wrong: C1Wrong) -> Result<(Expr, Expr), String> {
++    let w = mach(n);
++    let code = pos0(pack, drop_store);
++    let mut tys = head3();
++    tys.extend(vec![
++        ty!(|_c, _x| sort(2)),
++        ty!(|_c, _x| sort(0)),
++        ty!(|c, x| { let t = w.sty(c, &[K::W], x[3]); w.g(c, x[4], t) }),
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|c, x| w.heap(c, x[4])),
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|_c, _x| bv_ty(n)),
++        ty!(|c, x| c.at(x[3])),
++        ty!(|c, x| c.at(x[4])),
++    ]);
++    // x: CH ht hf S R k hp h a b s z
++    let open = law(&tys, |c, x| {
++        let (ch, s_ty, r, k, hp, h, a, b, s, z) = (x[CH], x[3], x[4], x[5], x[6], x[7], x[8], x[9], x[10], x[11]);
++        let p = w.prog(c, &code, &[], s_ty, &[]);
++        let p = c.mark(p);
++        let calls = no_calls(c, &w, r, z);
++        let restart = no_restart(c, &w, r, z);
++        let me = MeaningEnv { r, ch, z, calls, restart, dynamic: &[], direct: &[] };
++        let mu = w.mkmu(c, r, c.at(hp), c.at(h));
++        let fr = w.frame(&[c.at(a), c.at(b)]);
++        let l = app3(w.meaning(c, p, k, &me), fr, c.at(s), mu);
++        // the hand-written meaning
++        let (hpe, ae, be) = (c.at(hp), c.at(a), c.at(b));
++        let cell_a = if wrong == C1Wrong::Offset { 16 } else { 8 };
++        let he = c.at(h);
++        let h1 = if wrong == C1Wrong::NoStoreB { he } else { upd(c, &w, r, ch, hpe, be, he) };
++        let h2 = upd(c, &w, r, ch, app2(add(n), hpe, lit(n, cell_a)), ae, h1);
++        let mu2 = w.mkmu(c, r, app2(add(n), hpe, lit(n, 16)), h2);
++        let fr2 = w.frame(&[ae, be, hpe]);
++        let arm_i = |c: &mut Cx, i: u128| {
++            let word = match pack {
++                Pack::Packed => app2(or_bv(n), app2(shl(n), app(extend(n), hpe), lit(n, 32)), lit(n, i)),
++                Pack::Bare => hpe,
++            };
++            app3(c.at(k), fr2, mkpair(c.at(s_ty), word, c.at(s)), mu2)
++        };
++        let (k1, k2) = (arm_i(c, 1), arm_i(c, 2));
++        let bit = app2(lt_s(n), lit(n, 0), c.at(a));
++        let rhs = apps(c.at(ch), vec![c.at(r), bit, k1, k2]);
++        (refl(l), id(c.at(r), l, rhs))
++    });
++    Ok(close(open))
++}
++
++// ---- the walker (C2 and C3): the machine side put in weak head normal form, each stuck head rewritten
++
++/// `\u:Bool0. \C k. k u`: a bit as a one-bit word (`eq_bit x y` is this of `eq_bv x y`).
++fn fmap() -> Expr {
++    lam(bool0(), lam(sort(1), lam(karrow(1), app(var(0), var(2)))))
++}
++
++/// A cell of a heap variable: `hyp : Pi kk. Id(R, heap addr kk, kk val)`.
++#[derive(Clone, Copy)]
++struct Cell {
++    heap: Expr,
++    addr: Expr,
++    val: Expr,
++    hyp: Expr,
++}
++
++/// The address lemmas, each built the first time it is used.
++struct Lemmas {
++    n: usize,
++    refl: std::cell::OnceCell<Expr>,
++    region: std::cell::OnceCell<Expr>,
++    cancel: std::cell::OnceCell<Expr>,
++    comm: std::cell::OnceCell<Expr>,
++    assoc: std::cell::OnceCell<Expr>,
++    good_add: std::cell::OnceCell<Expr>,
++}
++impl Lemmas {
++    fn new(n: usize) -> Self {
++        Lemmas { n, refl: Default::default(), region: Default::default(), cancel: Default::default(), comm: Default::default(), assoc: Default::default(), good_add: Default::default() }
++    }
++    fn refl(&self) -> Expr {
++        *self.refl.get_or_init(|| eq_refl_lemma(self.n).0)
++    }
++    fn region(&self) -> Expr {
++        *self.region.get_or_init(|| region_law(self.n, Rg::Ok).0)
++    }
++    fn cancel(&self) -> Expr {
++        *self.cancel.get_or_init(|| cancel_law(self.n, Rg::Ok).0)
++    }
++    fn comm(&self) -> Expr {
++        *self.comm.get_or_init(|| eq_comm_law(self.n).0)
++    }
++    fn assoc(&self) -> Expr {
++        *self.assoc.get_or_init(|| assoc_law(self.n).0)
++    }
++    fn good_add(&self) -> Expr {
++        *self.good_add.get_or_init(|| good_add(self.n).0)
++    }
++}
++
++/// What a decided choice rests on: the bit is a closed term that computes to a literal (the probe's `ht`/`hf` apply by
++/// conversion), or it is `eq_bit s t` over symbolic addresses and `pe : Id(Bool0, eq_bv s t, true or false)`.
++enum Why {
++    Computed,
++    Addresses { s: Expr, t: Expr, pe: Expr },
++}
++
++struct Walk {
++    n: usize,
++    r: At,
++    ch: At,
++    ht: At,
++    hf: At,
++    /// The heap variables a read may stand on, and their cells.
++    heaps: Vec<Expr>,
++    cells: Vec<Cell>,
++    /// `(address variable, its GoodBv witness)`.
++    goods: Vec<(Expr, Expr)>,
++    lem: Lemmas,
++    /// How many choices were decided by computation, by the address lemmas, and how many cell hypotheses were used.
++    stats: RefCell<(usize, usize, usize)>,
++    /// H2: the same-arms lemma `ch_same` and the `GoodBv0` witness of the one symbolic data bit (None: a stuck data bit
++    /// is an error, as in a3). `data_stats` counts `(same-arm collapses, arm splits)`.
++    same: Option<(At, At)>,
++    data_stats: RefCell<(usize, usize)>,
++    /// the kernel work spent comparing the two arms of a symbolic-bit choice for equality (inside the build)
++    cmp_work: std::cell::Cell<u64>,
++    /// the kernel work spent in `decide_bit` calls that found the bit neither literal nor an address test
++    fail_work: std::cell::Cell<u64>,
++}
++
++impl Walk {
++    fn as_lit(&self, e: &Expr) -> Option<u128> {
++        let tatic_kernel::Node::Lam(_, b) = e.node() else { return None };
++        let tatic_kernel::Node::Lam(_, b) = b.node() else { return None };
++        let (h, bits) = spine(&b);
++        if h != var(0) || bits.len() != self.n {
++            return None;
++        }
++        let mut v = 0u128;
++        for (i, bt) in bits.iter().enumerate() {
++            if def_eq(bt, &t()) {
++                v |= 1 << i;
++            } else if !def_eq(bt, &f()) {
++                return None;
++            }
++        }
++        Some(v)
++    }
++    /// `base + off` as built, or the whole address with no offset.
++    fn addr_parts(&self, e: &Expr) -> (Expr, Option<Expr>) {
++        let (h, a) = spine(e);
++        if a.len() == 2 && h == add(self.n) { (a[0], Some(a[1])) } else { (*e, None) }
++    }
++    /// A proof of `GoodBv e` for an address built from the known variables, literals and `+`.
++    fn good_of(&self, e: &Expr) -> Result<Expr, String> {
++        if let Some((_, g)) = self.goods.iter().find(|(v, _)| v == e) {
++            return Ok(*g);
++        }
++        if let Some(v) = self.as_lit(e) {
++            return Ok(good_lit(self.n, v));
++        }
++        let (h, a) = spine(e);
++        if a.len() == 2 && h == add(self.n) {
++            let (ga, gb) = (self.good_of(&a[0])?, self.good_of(&a[1])?);
++            return Ok(apps(self.lem.good_add(), vec![a[0], a[1], ga, gb]));
++        }
++        Err("an address is not built from the allocation pointer, literals and +: no GoodBv witness".into())
++    }
++    /// `(b, o1, o2)` for `s = (b + o1) + o2` with both offsets literals.
++    fn nested(&self, s: &Expr) -> Option<(Expr, Expr, Expr)> {
++        let (x, o2) = self.addr_parts(s);
++        let o2 = o2?;
++        let (b, o1) = self.addr_parts(&x);
++        let o1 = o1?;
++        (self.as_lit(&o1).is_some() && self.as_lit(&o2).is_some()).then_some((b, o1, o2))
++    }
++    /// For a store at `s` read at `t`: whether they are the same address, and `Id(Bool0, eq s t, true or false)` (up to
++    /// conversion of the right side). A nested sum `(b + i) + j` on either side is first brought to `b + (i + j)`.
++    fn decide(&self, s: &Expr, t: &Expr) -> Result<(bool, Expr), String> {
++        let n = self.n;
++        let eq = |x: &Expr, y: &Expr| app2(eq_bv(n), *x, *y);
++        if let Some((b, o1, o2)) = self.nested(s) {
++            let (v1, v2) = (self.as_lit(&o1).unwrap(), self.as_lit(&o2).unwrap());
++            let s2 = app2(add(n), b, lit(n, v1.wrapping_add(v2) & low_bits(n)));
++            let (gb, g1, g2, gt) = (self.good_of(&b)?, self.good_of(&o1)?, self.good_of(&o2)?, self.good_of(t)?);
++            let law = apps(self.lem.assoc(), vec![b, o1, o2, *t, gb, g1, g2, gt]);
++            let (same, p) = self.decide(&s2, t)?;
++            return Ok((same, trans_proof(&bool0(), &eq(s, t), &eq(&s2, t), &bit(same), law, p)));
++        }
++        if self.nested(t).is_some() {
++            let (gs, gt) = (self.good_of(s)?, self.good_of(t)?);
++            let comm = apps(self.lem.comm(), vec![*s, *t, gs, gt]);
++            let (same, p) = self.decide(t, s)?;
++            return Ok((same, trans_proof(&bool0(), &eq(s, t), &eq(t, s), &bit(same), comm, p)));
++        }
++        self.decide_flat(s, t)
++    }
++    /// `decide` for addresses that are one base and at most one literal offset.
++    fn decide_flat(&self, s: &Expr, t: &Expr) -> Result<(bool, Expr), String> {
++        let n = self.n;
++        let eq = |x: &Expr, y: &Expr| app2(eq_bv(n), *x, *y);
++        if def_eq(s, t) {
++            let g = self.good_of(s)?;
++            return Ok((true, apps(self.lem.refl(), vec![*s, g])));
++        }
++        let ((bs, os), (bt, ot)) = (self.addr_parts(s), self.addr_parts(t));
++        let zero = lit(n, 0);
++        match (os, ot) {
++            // a store at `p`, a read at `p + j`: commute, then the region lemma `eq (p + j) p = eq j 0`
++            (None, Some(j)) if def_eq(&bs, &bt) => {
++                if !def_eq(&eq(&j, &zero), &f()) {
++                    return Err("a store at p and a read at p + j, with j not a nonzero literal".into());
++                }
++                let (gs, gt, gj) = (self.good_of(s)?, self.good_of(t)?, self.good_of(&j)?);
++                let comm = apps(self.lem.comm(), vec![*s, *t, gs, gt]);
++                let reg = apps(self.lem.region(), vec![*s, j, gs, gj]);
++                Ok((false, trans_proof(&bool0(), &eq(s, t), &eq(t, s), &eq(&j, &zero), comm, reg)))
++            }
++            // a store at `p + j`, a read at `p`: the region lemma as it stands
++            (Some(j), None) if def_eq(&bs, t) => {
++                if !def_eq(&eq(&j, &zero), &f()) {
++                    return Err("a store at p + j and a read at p, with j not a nonzero literal".into());
++                }
++                let (gt, gj) = (self.good_of(t)?, self.good_of(&j)?);
++                Ok((false, apps(self.lem.region(), vec![*t, j, gt, gj])))
++            }
++            // two offsets from one base: cancellation `eq (p + i) (p + j) = eq i j`
++            (Some(i), Some(j)) if def_eq(&bs, &bt) => {
++                if !def_eq(&eq(&i, &j), &f()) {
++                    return Err("two offsets from one base that are not distinct literals".into());
++                }
++                let (gp, gi, gj) = (self.good_of(&bs)?, self.good_of(&i)?, self.good_of(&j)?);
++                Ok((false, apps(self.lem.cancel(), vec![bs, i, j, gp, gi, gj])))
++            }
++            _ => {
++                let cut = |e: &Expr| format!("{e:?}").chars().take(240).collect::<String>();
++                Err(format!("cannot tell whether a store address and a read address are the same: store {} | read {}", cut(s), cut(t)))
++            }
++        }
++    }
++    /// The truth of a choice's bit and why.
++    fn decide_bit(&self, bit_: &Expr) -> Result<(bool, Why), String> {
++        let n = self.n;
++        let (h, a) = spine(bit_);
++        // an address test over a variable: decided by the lemmas
++        if a.len() == 2 && h == eq_bit(n) && (a[0].loose() > 0 || a[1].loose() > 0) {
++            let (same, pe) = self.decide(&a[0], &a[1])?;
++            return Ok((same, Why::Addresses { s: a[0], t: a[1], pe }));
++        }
++        // anything else (an address test over literals, a total word's domain) computes to a literal bit
++        if def_eq(bit_, &lit(1, 1)) {
++            return Ok((true, Why::Computed));
++        }
++        if def_eq(bit_, &lit(1, 0)) {
++            return Ok((false, Why::Computed));
++        }
++        Err("a choice on a bit that is neither a literal nor an address test".into())
++    }
++    /// `Id(R, CH R bit x y, x or y)`.
++    fn ch_step(&self, c: &mut Cx, truth: bool, _bit: Expr, x: Expr, y: Expr, why: Why) -> Expr {
++        let (r, n) = (self.r, self.n);
++        let probe = c.at(if truth { self.ht } else { self.hf });
++        let e3 = apps(probe, vec![c.at(r), x, y]);
++        match why {
++            // `bit` reduces to the literal the probe's law is about: conversion carries the proof over
++            Why::Computed => e3,
++            Why::Addresses { s, t, pe } => {
++                let w = app2(eq_bit(n), s, t);
++                let lit_b = lit(1, truth as u128);
++                let e1 = cong1(&bool0(), &bv_ty(1), &fmap(), app2(eq_bv(n), s, t), bit(truth), pe);
++                let (xm, ym) = (c.mark(x), c.mark(y));
++                let f2 = c.lam(bv_ty(1), |c, u| apps(c.at(self.ch), vec![c.at(r), c.at(u), c.at(xm), c.at(ym)]));
++                let rt = c.at(r);
++                let e2 = cong1(&bv_ty(1), &rt, &f2, w, lit_b, e1);
++                let pick = |w: Expr| apps(c.at(self.ch), vec![c.at(r), w, x, y]);
++                trans_proof(&rt, &pick(w), &pick(lit_b), &if truth { x } else { y }, e2, e3)
++            }
++        }
++    }
++    /// `eq_bit s t` over a variable: an address test.
++    fn is_address_test(&self, bit_: &Expr) -> bool {
++        let (h, a) = spine(bit_);
++        a.len() == 2 && h == eq_bit(self.n) && (a[0].loose() > 0 || a[1].loose() > 0)
++    }
++    /// H2: a choice `CH R bit x y` (`a`, in weak head normal form) on a symbolic data bit. Arms that are the same term
++    /// collapse by `ch_same` (the walk goes on in the arm); otherwise both arms are walked and the choice is kept,
++    /// rebuilt over their results by two congruences (the walk ends). `(next, proof, ends)`.
++    fn data_choice(&self, c: &mut Cx, a: &[Expr]) -> Result<(Expr, Expr, bool), String> {
++        let (same, gb) = self.same.unwrap();
++        let w_before = tatic_kernel::work();
++        let arms_equal = def_eq(&a[2], &a[3]);
++        self.cmp_work.set(self.cmp_work.get() + (tatic_kernel::work() - w_before));
++        if arms_equal {
++            self.data_stats.borrow_mut().0 += 1;
++            let p = apps(c.at(same), vec![c.at(self.r), a[2], a[1], c.at(gb)]);
++            return Ok((a[2], p, false));
++        }
++        self.data_stats.borrow_mut().1 += 1;
++        let (px, fx) = self.walk(c, a[2])?;
++        let (py, fy) = self.walk(c, a[3])?;
++        let rt2 = c.at(self.r);
++        let (bm, xm, ym, fxm, fym) = (c.mark(a[1]), c.mark(a[2]), c.mark(a[3]), c.mark(fx), c.mark(fy));
++        let f1 = c.lam(rt2, |c, u| apps(c.at(self.ch), vec![c.at(self.r), c.at(bm), c.at(u), c.at(ym)]));
++        let e1 = cong1(&rt2, &rt2, &f1, a[2], fx, px);
++        let f2 = c.lam(rt2, |c, u| apps(c.at(self.ch), vec![c.at(self.r), c.at(bm), c.at(fxm), c.at(u)]));
++        let e2 = cong1(&rt2, &rt2, &f2, a[3], fy, py);
++        let pick = |x: Expr, y: Expr| apps(c.at(self.ch), vec![c.at(self.r), a[1], x, y]);
++        let (s0, s1, s2) = (pick(c.at(xm), c.at(ym)), pick(c.at(fxm), c.at(ym)), pick(c.at(fxm), c.at(fym)));
++        Ok((s2, trans_proof(&rt2, &s0, &s1, &s2, e1, e2), true))
++    }
++    /// The cell a read `heap addr` stands on.
++    fn cell_for(&self, heap: &Expr, addr: &Expr) -> Option<Cell> {
++        self.cells.iter().find(|cl| cl.heap == *heap && def_eq(&cl.addr, addr)).copied()
++    }
++    /// A proof of `Id(R, start, fin)` and `fin`, the term after every choice and cell read at its head is rewritten.
++    fn walk(&self, c: &mut Cx, start: Expr) -> Result<(Expr, Expr), String> {
++        let rt = c.at(self.r);
++        let mut steps: Vec<(Expr, Expr, Expr)> = vec![];
++        let mut cur = start;
++        let mut last = false;
++        loop {
++            let wn = whnf(&cur);
++            let (h, a) = spine(&wn);
++            let is_ch = h == c.at(self.ch) && a.len() == 4;
++            let step = if is_ch {
++                let w_before = tatic_kernel::work();
++                let decided = self.decide_bit(&a[1]);
++                if decided.is_err() {
++                    self.fail_work.set(self.fail_work.get() + (tatic_kernel::work() - w_before));
++                }
++                match decided {
++                    Ok((truth, why)) => {
++                        {
++                            let mut s = self.stats.borrow_mut();
++                            if matches!(why, Why::Computed) { s.0 += 1 } else { s.1 += 1 }
++                        }
++                        let next = if truth { a[2] } else { a[3] };
++                        Some((next, self.ch_step(c, truth, a[1], a[2], a[3], why)))
++                    }
++                    // H2: a symbolic data bit (not an address test over variables, which decide_bit refused for its own
++                    // reason) that nothing decides
++                    Err(e) if self.same.is_some() && !self.is_address_test(&a[1]) => {
++                        let _ = e;
++                        let (next, p, ends) = self.data_choice(c, &a)?;
++                        last = ends;
++                        Some((next, p))
++                    }
++                    Err(e) => return Err(format!("step {}: {e}", steps.len())),
++                }
++            } else if a.len() == 2 && self.heaps.contains(&h) {
++                let cl = self.cell_for(&h, &a[0]).ok_or_else(|| format!("step {}: a read at an address the statement's cells do not fix", steps.len()))?;
++                self.stats.borrow_mut().2 += 1;
++                Some((app(a[1], cl.val), app(cl.hyp, a[1])))
++            } else {
++                None
++            };
++            let Some((next, p)) = step else { break };
++            steps.push((cur, next, p));
++            cur = next;
++            if last {
++                break;
++            }
++        }
++        let fin = cur;
++        let mut it = steps.into_iter();
++        let Some((from, mut y, mut acc)) = it.next() else { return Ok((refl(start), fin)) };
++        for (_, next, p) in it {
++            acc = trans_proof(&rt, &from, &y, &next, acc, p);
++            y = next;
++        }
++        Ok((acc, fin))
++    }
++}
++
++impl Walk {
++    #[allow(clippy::too_many_arguments)]
++    fn new(n: usize, r: At, ch: At, ht: At, hf: At, heaps: Vec<Expr>, cells: Vec<Cell>, goods: Vec<(Expr, Expr)>) -> Self {
++        Walk { n, r, ch, ht, hf, heaps, cells, goods, lem: Lemmas::new(n), stats: RefCell::new((0, 0, 0)), same: None, data_stats: RefCell::new((0, 0)), cmp_work: Default::default(), fail_work: Default::default() }
++    }
++}
++
++/// `Pi kk:(V -> R). Id(R, heap addr kk, kk val)`: the statement's hypothesis that the cell at `addr` holds `val`.
++fn cell_ty(c: &mut Cx, r: At, heap: At, addr: Expr, val: Expr, v: Expr) -> Expr {
++    let (a, x) = (c.mark(addr), c.mark(val));
++    c.pi(arrow(v, c.at(r)), |c, kk| {
++        let read = apps(c.at(heap), vec![c.at(a), c.at(kk)]);
++        id(c.at(r), read, app(c.at(kk), c.at(x)))
++    })
++}
++
++/// Runs a walk inside a law's body; a generator error is parked in `err` and a dummy `refl` returned in its place.
++fn walked(c: &mut Cx, wk: &Walk, l: Expr, want: Expr, err: &RefCell<Option<String>>) -> (Expr, Expr) {
++    let rt = c.at(wk.r);
++    let stmt = id(rt, l, want);
++    let walked = wk.walk(c, l);
++    let (comp, lem, cells) = *wk.stats.borrow();
++    let (same, split) = *wk.data_stats.borrow();
++    NOTE.with(|x| *x.borrow_mut() = format!("choices computed {comp}, by lemma {lem}, cell reads {cells}, same-arm {same}, split {split}, arm-compare work {}, bit-classify work {}", wk.cmp_work.get(), wk.fail_work.get()));
++    match walked {
++        Ok((p, _fin)) => (p, stmt),
++        Err(e) => {
++            *err.borrow_mut() = Some(e);
++            (refl(l), stmt)
++        }
++    }
++}
++
++// ---- C2: pos1
++
++/// `pos1` read at `$env + off_a` and `$env + off_b`, for an env pointer `p` whose cells hold `a` (at +8) and `b` (at
++/// +0): the word `a + b + c` (`swap` writes `b + a + c`, a control). The generator rejects a read the cells do not fix.
++fn c2(n: usize, off_a: i64, off_b: i64, swap: bool) -> Result<(Expr, Expr), String> {
++    let w = mach(n);
++    let code = pos1("add", off_a, off_b);
++    let err = RefCell::new(None);
++    let mut tys = head3();
++    tys.extend(vec![
++        ty!(|_c, _x| sort(2)),
++        ty!(|_c, _x| sort(0)),
++        ty!(|c, x| { let t = w.sty(c, &[K::W], x[3]); w.g(c, x[4], t) }),
++        ty!(|_c, _x| bv_ty(n)), // 6 p
++        ty!(|_c, _x| bv_ty(n)), // 7 hp
++        ty!(|c, x| w.heap(c, x[4])), // 8 h
++        ty!(|_c, _x| bv_ty(n)), // 9 a
++        ty!(|_c, _x| bv_ty(n)), // 10 b
++        ty!(|_c, _x| bv_ty(n)), // 11 c
++        ty!(|c, x| c.at(x[3])), // 12 s
++        ty!(|c, x| c.at(x[4])), // 13 z
++        ty!(|c, x| cell_ty(c, x[4], x[8], app2(add(n), c.at(x[6]), lit(n, 8)), c.at(x[9]), bv_ty(n))), // 14 ha
++        ty!(|c, x| cell_ty(c, x[4], x[8], c.at(x[6]), c.at(x[10]), bv_ty(n))), // 15 hb
++    ]);
++    let open = law(&tys, |c, x| {
++        let (ch, s_ty, r, k, p, hp, h, a, b, cc, s, z, ha, hb) = (x[CH], x[3], x[4], x[5], x[6], x[7], x[8], x[9], x[10], x[11], x[12], x[13], x[14], x[15]);
++        let pm = w.prog(c, &code, &[], s_ty, &[]);
++        let pm = c.mark(pm);
++        let calls = no_calls(c, &w, r, z);
++        let restart = no_restart(c, &w, r, z);
++        let me = MeaningEnv { r, ch, z, calls, restart, dynamic: &[], direct: &[] };
++        let mu = w.mkmu(c, r, c.at(hp), c.at(h));
++        let fr = w.frame(&[c.at(cc), c.at(p)]);
++        let l = app3(w.meaning(c, pm, k, &me), fr, c.at(s), mu);
++        let (ae, be, ce) = (c.at(a), c.at(b), c.at(cc));
++        let sum = if swap { app2(add(n), app2(add(n), be, ae), ce) } else { app2(add(n), app2(add(n), ae, be), ce) };
++        let want = app3(c.at(k), fr, mkpair(c.at(s_ty), sum, c.at(s)), mu);
++        let cells = vec![
++            Cell { heap: c.at(h), addr: app2(add(n), c.at(p), lit(n, 8)), val: ae, hyp: c.at(ha) },
++            Cell { heap: c.at(h), addr: c.at(p), val: be, hyp: c.at(hb) },
++        ];
++        let wk = Walk::new(n, r, ch, x[HT], x[HF], vec![c.at(h)], cells, vec![]);
++        walked(c, &wk, l, want, &err)
++    });
++    if let Some(e) = err.take() {
++        return Err(e);
++    }
++    Ok(close(open))
++}
++
++// ---- C3: the entry
++
++/// The entry's composition over the table of records 0..2: where the allocation pointer starts and what is perturbed.
++#[derive(Clone, Copy)]
++struct C3 {
++    pack: Pack,
++    /// `hp0` is a variable with a `GoodBv` witness (otherwise the literal 0: the entry's own reset)
++    sym: bool,
++    off_a: i64,
++    off_b: i64,
++    drop_store: bool,
++    second: (i64, i64),
++    newer: bool,
++    /// the word the law says `call_indirect` answers
++    want: u128,
++}
++impl C3 {
++    fn new(pack: Pack, sym: bool) -> Self {
++        C3 { pack, sym, off_a: 8, off_b: 0, drop_store: false, second: (10, 3), newer: false, want: 113 }
++    }
++}
++
++/// `heap` after the stores `(addr, val)` in order.
++fn stores(c: &mut Cx, w: &Machine, r: At, ch: At, heap: Expr, st: &[(Expr, Expr)]) -> Expr {
++    st.iter().fold(heap, |h, (a, v)| upd(c, w, r, ch, *a, *v, h))
++}
++
++fn c3(n: usize, cfg: C3) -> Result<(Expr, Expr), String> {
++    let w = mach(n);
++    let m = module(cfg.pack, cfg.off_a, cfg.off_b, cfg.drop_store, cfg.second, cfg.newer);
++    let ar = arities(&m);
++    let recs: Vec<Option<&Entry>> = m.iter().map(Some).collect();
++    let dyn_sets = dynamic_sets(&recs);
++    let err = RefCell::new(None);
++    let mut tys = head3();
++    tys.extend(vec![
++        ty!(|_c, _x| sort(2)),
++        ty!(|_c, _x| sort(0)),
++        ty!(|c, x| { let t = w.sty(c, &[K::W], x[3]); w.g(c, x[4], t) }), // 5 k
++    ]);
++    let base = if cfg.sym {
++        tys.extend(vec![ty!(|_c, _x| bv_ty(n)), ty!(|c, x| app(good_bv(n), c.at(x[6])))]); // 6 hp0, 7 gp
++        8
++    } else {
++        6
++    };
++    tys.extend(vec![
++        ty!(|c, x| w.heap(c, x[4])), // base: h0
++        ty!(|c, x| c.at(x[3])),      // s
++        ty!(|c, x| c.at(x[4])),      // z
++    ]);
++    let open = law(&tys, |c, x| {
++        let (ch, s_ty, r, k) = (x[CH], x[3], x[4], x[5]);
++        let (h0, s, z) = (x[base], x[base + 1], x[base + 2]);
++        let hp0 = if cfg.sym { c.at(x[6]) } else { lit(n, 0) };
++        let pm = w.prog(c, &m[3].code, &[], s_ty, &ar);
++        let pm = c.mark(pm);
++        let calls = table(c, &w, r, ch, z, &m, 3);
++        let restart = no_restart(c, &w, r, z);
++        let me = MeaningEnv { r, ch, z, calls, restart, dynamic: &dyn_sets, direct: &[] };
++        let mu = w.mkmu(c, r, hp0, c.at(h0));
++        let l = app3(w.meaning(c, pm, k, &me), w.frame(&[]), c.at(s), mu);
++        // the hand-written meaning: two allocations of 16, four stores, the older record's answer
++        let hp1 = app2(add(n), hp0, lit(n, 16));
++        let hp2 = app2(add(n), hp1, lit(n, 16));
++        let (a1, b1) = (10u128, 3u128);
++        let (a2, b2) = (cfg.second.0 as u128, cfg.second.1 as u128);
++        let st = [
++            (hp0, lit(n, b1)),
++            (app2(add(n), hp0, lit(n, 8)), lit(n, a1)),
++            (hp1, lit(n, b2)),
++            (app2(add(n), hp1, lit(n, 8)), lit(n, a2)),
++        ];
++        let he = c.at(h0);
++        let heap = stores(c, &w, r, ch, he, &st);
++        let mu2 = w.mkmu(c, r, hp2, heap);
++        let fr2 = match (cfg.pack, cfg.newer) {
++            (Pack::Packed, _) => w.frame(&[]),
++            (Pack::Bare, false) => w.frame(&[hp1]),
++            (Pack::Bare, true) => w.frame(&[hp0]),
++        };
++        let want = app3(c.at(k), fr2, mkpair(c.at(s_ty), lit(n, cfg.want), c.at(s)), mu2);
++        let goods = if cfg.sym { vec![(c.at(x[6]), c.at(x[7]))] } else { vec![] };
++        let wk = Walk::new(n, r, ch, x[HT], x[HF], vec![c.at(h0)], vec![], goods);
++        walked(c, &wk, l, want, &err)
++    });
++    if let Some(e) = err.take() {
++        return Err(e);
++    }
++    Ok(close(open))
++}
++
++#[test]
++fn a3_c1_smoke() {
++    for (pack, n) in [(Pack::Bare, 8), (Pack::Bare, 24), (Pack::Bare, 64), (Pack::Packed, 64)] {
++        let cost = measure(move || c1(n, pack, false, C1Wrong::None));
++        eprintln!("{}", report(&format!("C1 {pack:?}"), n, &cost));
++    }
++}
++
++/// One case measured twice, each on a fresh thread (a cold memo and a zeroed work counter): the counts must repeat.
++fn twice(name: &str, n: usize, f: impl Fn() -> Result<(Expr, Expr), String> + Send + Clone + 'static) -> Cost {
++    let f2 = f.clone();
++    let a = measure(move || f());
++    let b = measure(move || f2());
++    let rep = if (a.build, a.check) == (b.build, b.check) {
++        "repeat: same counts".to_string()
++    } else {
++        format!("repeat: DIFFERENT build {} check {}", b.build, b.check)
++    };
++    eprintln!("{}  {rep}", report(name, n, &a));
++    a
++}
++
++const NS: [usize; 3] = [8, 24, 64];
++
++#[test]
++fn a3_table_c1_c2() {
++    eprintln!("MAX_GATE_WORK = {MAX_GATE_WORK}");
++    for n in NS {
++        twice("C1 bare", n, move || c1(n, Pack::Bare, false, C1Wrong::None));
++        twice("C2", n, move || c2(n, 8, 0, false));
++    }
++    twice("C1 packed", 64, move || c1(64, Pack::Packed, false, C1Wrong::None));
++}
++
++#[test]
++fn a3_table_c3() {
++    for n in NS {
++        twice("C3 bare, hp0 = literal 0", n, move || c3(n, C3::new(Pack::Bare, false)));
++        twice("C3 bare, hp0 symbolic", n, move || c3(n, C3::new(Pack::Bare, true)));
++    }
++    twice("C3 packed, hp0 = literal 0", 64, move || c3(64, C3::new(Pack::Packed, false)));
++    twice("C3 packed, hp0 symbolic", 64, move || c3(64, C3::new(Pack::Packed, true)));
++    // the same entry with a second record that differs, so older and newer are told apart: must be accepted
++    for sym in [false, true] {
++        let mut cfg = C3::new(Pack::Bare, sym);
++        cfg.second = (10, 7);
++        twice(&format!("C3 bare older, second (10,7), sym={sym}"), 64, move || c3(64, cfg));
++    }
++}
++
++#[test]
++fn a3_controls() {
++    for n in NS {
++        twice("CTL C1 offset of a is 16", n, move || c1(n, Pack::Bare, false, C1Wrong::Offset));
++        twice("CTL C1 no store of b in the law", n, move || c1(n, Pack::Bare, false, C1Wrong::NoStoreB));
++        twice("CTL C1 code drops the store of a", n, move || c1(n, Pack::Bare, true, C1Wrong::None));
++        twice("CTL C2 loads a at +16", n, move || c2(n, 16, 0, false));
++        twice("CTL C2 loads b at +8", n, move || c2(n, 8, 8, false));
++        twice("CTL C2 law says b + a + c", n, move || c2(n, 8, 0, true));
++        for sym in [false, true] {
++            let s = if sym { "sym" } else { "lit" };
++            let mut off16 = C3::new(Pack::Bare, sym);
++            off16.off_a = 16;
++            twice(&format!("CTL C3 {s} loads a at +16"), n, move || c3(n, off16));
++            let mut off32 = C3::new(Pack::Bare, sym);
++            off32.off_a = 32;
++            twice(&format!("CTL C3 {s} loads a at +32"), n, move || c3(n, off32));
++            let mut nostore = C3::new(Pack::Bare, sym);
++            nostore.drop_store = true;
++            twice(&format!("CTL C3 {s} pos0 drops the store of a"), n, move || c3(n, nostore));
++            let mut newer = C3::new(Pack::Bare, sym);
++            newer.second = (10, 7);
++            newer.newer = true;
++            twice(&format!("CTL C3 {s} reads the NEWER record, second (10,7)"), n, move || c3(n, newer));
++        }
++    }
++}
++
++/// The packed entry over a symbolic `hp0`: the generator's full refusal.
++#[test]
++fn a3_packed_symbolic_failure() {
++    let c = measure(move || c3(64, C3::new(Pack::Packed, true)));
++    eprintln!("PACKED-SYM full verdict: {:?}", c.verdict);
++}
++
++/// What the address lemmas and `good_add` cost on their own (built once per proof; the walk builds each at most once).
++#[test]
++fn a3_lemma_cost() {
++    for n in NS {
++        twice("lemma eq_refl", n, move || Ok(eq_refl_lemma(n)));
++        twice("lemma region (eq (p+j) p)", n, move || Ok(region_law(n, Rg::Ok)));
++        twice("lemma cancel (eq (p+i) (p+j))", n, move || Ok(cancel_law(n, Rg::Ok)));
++        twice("lemma eq_comm", n, move || Ok(eq_comm_law(n)));
++        twice("lemma assoc ((b+i)+j = b+(i+j))", n, move || Ok(assoc_law(n)));
++        twice("lemma good_add", n, move || Ok(good_add(n)));
++    }
++}
++
++// SPIKE (h2): the `_of_params` row and the lowered-once variants
++mod h2;
+diff --git a/crates/tatic-wasm/src/machine/heap_tests/h2.rs b/crates/tatic-wasm/src/machine/heap_tests/h2.rs
+new file mode 100644
+index 0000000..00324a2
+--- /dev/null
++++ b/crates/tatic-wasm/src/machine/heap_tests/h2.rs
+@@ -0,0 +1,291 @@
++//! SPIKE (h2, throwaway): `over_application_if_between_closures_of_params` (symbolic arguments, both `If` arms stay) and
++//! the two over-application rows with the over-applied head lowered ONCE, as hand-written laws over the a3 machinery.
++//!
++//! K1: the entry as emitted (the head `pos0 p q` lowered twice: two allocations), over symbolic `p q r`, `hp0` = 0, the
++//! packed closure word. K2 and K3: the same two rows (K2 the literal `10 3 100`, K3 the params row) with the head's word
++//! computed once into a scratch frame slot and used twice (one allocation). The walker's new rule (`Walk::walk`) handles
++//! a choice on the symbolic data bit `0 < p`: two arms that are the same term collapse by `ch_same`; otherwise both arms
++//! are walked and the choice is kept.
++use super::*;
++
++#[derive(Clone, Copy, PartialEq, Debug)]
++pub enum Ctl {
++    None,
++    /// the law states the else arm's answer for the then arm and the reverse
++    SwapArms,
++    /// the code dispatches on the NEWER record (a second call with other arguments, its word used for env and index)
++    Newer,
++}
++
++#[derive(Clone, Copy, Debug)]
++pub struct KCfg {
++    /// symbolic entry parameters `p q r` (the `_of_params` row) or the literals `10 3 100`
++    pub params: bool,
++    /// the head lowered once (a scratch slot) or twice (as emitted)
++    pub once: bool,
++    pub fw: usize,
++    pub off_a: i64,
++    pub off_b: i64,
++    pub ctl: Ctl,
++    /// the collapse's witness of the data bit: a hypothesis `GoodBv0 (0 < p)` (false), or built from `gp : GoodBv p`
++    /// through `good_lt` (true)
++    pub built: bool,
++}
++impl KCfg {
++    pub fn new(params: bool, once: bool) -> Self {
++        KCfg { params, once, fw: if once && params { 4 } else { 3 }, off_a: 8, off_b: 0, ctl: Ctl::None, built: false }
++    }
++    fn scratch(&self) -> i64 {
++        if self.params { 3 } else { 0 }
++    }
++    fn arity(&self) -> usize {
++        if self.params { 3 } else { 0 }
++    }
++}
++
++/// `Machine` at width `n` with `fw` frame slots.
++fn machf(n: usize, fw: usize) -> Machine<'static> {
++    Machine { n, fw, table: crate::wasm::table() }
++}
++
++/// The entry's code. Twice (as emitted): `call; shr 32; wrap; arg; call; wrap; call_indirect`. Once: `call; set S; get S;
++/// shr 32; wrap; arg; get S; wrap; call_indirect`. `Newer` (params, twice-lowered shape): a first call `(p, q)` into S
++/// that is then ignored, and a second call `(p, r)` whose word gives both env and index.
++fn entry_code(cfg: KCfg) -> Vec<Ins> {
++    let (a_args, arg): (Vec<Ins>, Ins) = if cfg.params { (vec![lg(0), lg(1)], lg(2)) } else { (vec![konst(10), konst(3)], konst(100)) };
++    let mut v: Vec<Ins> = a_args.clone();
++    v.push(Ins::Call(0));
++    let s = cfg.scratch();
++    if cfg.ctl == Ctl::Newer {
++        v.push(ls(s));
++        v.extend([lg(0), lg(2), Ins::Call(0), ls(s)]);
++        v.extend([lg(s), konst(32), row("shr_u"), row("wrap"), arg, lg(s), row("wrap"), Ins::CallIndirect(1)]);
++    } else if cfg.once {
++        v.push(ls(s));
++        v.extend([lg(s), konst(32), row("shr_u"), row("wrap"), arg, lg(s), row("wrap"), Ins::CallIndirect(1)]);
++    } else {
++        v.extend([konst(32), row("shr_u"), row("wrap"), arg]);
++        v.extend(a_args);
++        v.extend([Ins::Call(0), row("wrap"), Ins::CallIndirect(1)]);
++    }
++    v
++}
++
++fn h2_module(cfg: KCfg) -> [Entry; 4] {
++    [
++        entry(2, EnvAccess::Params(0), pos0(Pack::Packed, false)),
++        entry(1, EnvAccess::Pointer, pos1("add", cfg.off_a, cfg.off_b)),
++        entry(1, EnvAccess::Pointer, pos1("sub", cfg.off_a, cfg.off_b)),
++        entry(cfg.arity(), EnvAccess::Params(0), entry_code(cfg)),
++    ]
++}
++
++/// `Pi R Z b. GoodBv0_1 b -> Id(R, CH R b Z Z, Z)`: a choice whose two arms are the same term is that term, for a bit
++/// with a `GoodBv0` witness: split the bit at Sort0 (`GoodBool0`) and use the probe's `ht` and `hf`.
++fn ch_same_term(c: &mut Cx, ch: At, ht: At, hf: At) -> Expr {
++    c.lam(sort(0), |c, r| {
++        let rt = c.at(r);
++        c.lam(rt, |c, z| {
++            c.lam(bv_ty(1), |c, b| {
++                let gty = app(good_bv0(1), c.at(b));
++                c.lam(gty, |c, g| {
++                    let motive = c.lam(bv_ty(1), |c, w| {
++                        id(c.at(r), apps(c.at(ch), vec![c.at(r), c.at(w), c.at(z), c.at(z)]), c.at(z))
++                    });
++                    let pm = c.mark(motive);
++                    let step = c.lam(bool0(), |c, a| {
++                        let gb = app(good_bool0(), c.at(a));
++                        c.lam(gb, |c, ga| {
++                            let q = c.lam(bool0(), |c, a2| app(c.at(pm), church_tuple(&[c.at(a2)])));
++                            let at = |h: At| apps(c.at(h), vec![c.at(r), c.at(z), c.at(z)]);
++                            apps(c.at(ga), vec![q, at(ht), at(hf)])
++                        })
++                    });
++                    apps(c.at(g), vec![c.at(pm), step])
++                })
++            })
++        })
++    })
++}
++
++/// `Pi x y. GoodBv x -> GoodBv y -> GoodBv (bitwise xor x y)`.
++fn good_xor_bv(n: usize) -> (Expr, Expr) {
++    let (g_xor, _) = good2(&|a, b| xor(a, b), &xor_truth);
++    good_vec(n, bitwise(n, &xor), &move |a, b, ga, gb| {
++        let s = (0..n).map(|i| xor(a[i], b[i])).collect();
++        let gs = (0..n).map(|i| apps(g_xor, vec![a[i], b[i], ga[i], gb[i]])).collect();
++        (s, gs)
++    })
++}
++
++/// `GoodBv0_1 (lt_s 0 p)` from `gp : GoodBv p`: `lt_s a b = lt_u (a ^ m) (b ^ m)` for the sign bit `m`, so
++/// `good_lt` over the two flipped operands, then `lower_bv` to the Sort0 motive the collapse needs.
++fn good_lt_s_zero(n: usize, p: Expr, gp: Expr) -> Expr {
++    let m = lit(n, 1u128 << (n - 1));
++    let (gx, _) = good_xor_bv(n);
++    let (gl, _) = good_lt(n);
++    let (lo, _) = lower_bv(1);
++    let xp = app2(bitwise(n, &xor), p, m);
++    let gxp = apps(gx, vec![p, m, gp, good_lit(n, 1u128 << (n - 1))]);
++    let g1 = apps(gl, vec![m, xp, good_lit(n, 1u128 << (n - 1)), gxp]);
++    let bit_ = app2(lt_s(n), lit(n, 0), p);
++    apps(lo, vec![bit_, g1])
++}
++
++/// A K law over the telescope `CH ht hf S R k [p q r] h0 s z [gb]`; `n` is 64 (the packed word is faithful there only).
++pub fn kc(cfg: KCfg) -> Result<(Expr, Expr), String> {
++    let n = 64usize;
++    let w = machf(n, cfg.fw);
++    let m = h2_module(cfg);
++    let ar = arities(&m);
++    let recs: Vec<Option<&Entry>> = m.iter().map(Some).collect();
++    let dyn_sets = dynamic_sets(&recs);
++    let err = RefCell::new(None);
++    let mut tys = head3();
++    tys.extend(vec![
++        ty!(|_c, _x| sort(2)),
++        ty!(|_c, _x| sort(0)),
++        ty!(|c, x| { let t = w.sty(c, &[K::W], x[3]); w.g(c, x[4], t) }), // 5 k
++    ]);
++    // the params are 6 7 8 when symbolic; then h0, s, z, and the witness of the one data bit for the collapse
++    let base = if cfg.params {
++        tys.extend(vec![ty!(|_c, _x| bv_ty(n)), ty!(|_c, _x| bv_ty(n)), ty!(|_c, _x| bv_ty(n))]);
++        9
++    } else {
++        6
++    };
++    tys.extend(vec![
++        ty!(|c, x| w.heap(c, x[4])), // h0
++        ty!(|c, x| c.at(x[3])),      // s
++        ty!(|c, x| c.at(x[4])),      // z
++    ]);
++    // the collapse is needed only where the head is lowered twice over symbolic params
++    let collapse = cfg.params && !cfg.once;
++    if collapse && cfg.built {
++        tys.push(ty!(|c, x| app(good_bv(n), c.at(x[6])))); // gp
++    } else if collapse {
++        tys.push(ty!(|c, x| app(good_bv0(1), app2(lt_s(n), lit(n, 0), c.at(x[6])))));
++    }
++    let open = law(&tys, |c, x| {
++        let (ch, s_ty, r, k) = (x[CH], x[3], x[4], x[5]);
++        let (h0, s, z) = (x[base], x[base + 1], x[base + 2]);
++        let hp0 = lit(n, 0);
++        let pm = w.prog(c, &m[3].code, &[], s_ty, &ar);
++        let pm = c.mark(pm);
++        let calls = table(c, &w, r, ch, z, &m, 3);
++        let restart = no_restart(c, &w, r, z);
++        let me = MeaningEnv { r, ch, z, calls, restart, dynamic: &dyn_sets, direct: &[] };
++        let mu = w.mkmu(c, r, hp0, c.at(h0));
++        let (pe, qe, re) = if cfg.params { (c.at(x[6]), c.at(x[7]), c.at(x[8])) } else { (lit(n, 10), lit(n, 3), lit(n, 100)) };
++        let fr0 = if cfg.params { w.frame(&[pe, qe, re]) } else { w.frame(&[]) };
++        let l = app3(w.meaning(c, pm, k, &me), fr0, c.at(s), mu);
++        // the hand-written meaning: the allocations and stores, then the answer(s) at the end state
++        let (hp1, hp2) = (app2(add(n), hp0, lit(n, 16)), app2(add(n), app2(add(n), hp0, lit(n, 16)), lit(n, 16)));
++        let q2 = if cfg.ctl == Ctl::Newer { re } else { qe };
++        let mut st = vec![(hp0, qe), (app2(add(n), hp0, lit(n, 8)), pe)];
++        let twice_alloc = !cfg.once || cfg.ctl == Ctl::Newer;
++        if twice_alloc {
++            st.push((hp1, q2));
++            st.push((app2(add(n), hp1, lit(n, 8)), pe));
++        }
++        let he = c.at(h0);
++        let heap = stores(c, &w, r, ch, he, &st);
++        let mu2 = w.mkmu(c, r, if twice_alloc { hp2 } else { hp1 }, heap);
++        // the word the scratch slot holds: the env of the record the dispatch used (`Newer`: the second one) and the index
++        let env_of = if cfg.ctl == Ctl::Newer { hp1 } else { hp0 };
++        let packed = |i: u128| app2(or_bv(n), app2(shl(n), app(extend(n), env_of), lit(n, 32)), lit(n, i));
++        let sum = app2(add(n), app2(add(n), pe, qe), re);
++        let dif = app2(add(n), app2(sub(n), pe, qe), re);
++        let (xa, ya) = if cfg.ctl == Ctl::SwapArms { (dif, sum) } else { (sum, dif) };
++        let arm = |c: &mut Cx, ans: Expr, word: u128| {
++            let fr = if cfg.params {
++                if cfg.once || cfg.ctl == Ctl::Newer {
++                    w.frame(&[pe, qe, re, packed(word)])
++                } else {
++                    w.frame(&[pe, qe, re])
++                }
++            } else {
++                w.frame(&[packed(word)])
++            };
++            app3(c.at(k), fr, mkpair(c.at(s_ty), ans, c.at(s)), mu2)
++        };
++        let want = if cfg.params {
++            // `CH R (0 < p) then else`; with the head lowered once each arm keeps its own word in the scratch slot, and
++            // with `Newer` the slot holds the second call's word, which is the index chosen by the same bit
++            let (w1, w2) = (1u128, 2u128);
++            let (a1, a2) = (arm(c, xa, w1), arm(c, ya, w2));
++            let bit = app2(lt_s(n), lit(n, 0), pe);
++            apps(c.at(ch), vec![c.at(r), bit, a1, a2])
++        } else {
++            arm(c, lit(n, 113), 1)
++        };
++        let mut wk = Walk::new(n, r, ch, x[HT], x[HF], vec![c.at(h0)], vec![], vec![]);
++        if cfg.params {
++            let term = ch_same_term(c, ch, x[HT], x[HF]);
++            let same = c.mark(term);
++            // no witness when nothing collapses (the stuck choice keeps both arms: a split); the lemma is never applied
++            let gb = if collapse && cfg.built {
++                let w0 = good_lt_s_zero(n, c.at(x[6]), c.at(x[base + 3]));
++                c.mark(w0)
++            } else if collapse {
++                x[base + 3]
++            } else {
++                same
++            };
++            wk.same = Some((same, gb));
++        }
++        walked(c, &wk, l, want, &err)
++    });
++    if let Some(e) = err.take() {
++        return Err(e);
++    }
++    Ok(close(open))
++}
++
++#[test]
++fn h2_k_smoke() {
++    for (name, cfg) in [("K2 literal, once", KCfg::new(false, true)), ("K3 params, once", KCfg::new(true, true)), ("K1 params, twice", KCfg::new(true, false))] {
++        let cost = measure(move || kc(cfg));
++        eprintln!("{}", report(name, 64, &cost));
++    }
++}
++
++#[test]
++fn h2_table() {
++    eprintln!("MAX_GATE_WORK = {MAX_GATE_WORK}");
++    twice("K1 params, twice (as emitted), fw 3", 64, || kc(KCfg::new(true, false)));
++    let mut k1w4 = KCfg::new(true, false);
++    k1w4.fw = 4;
++    twice("K1 params, twice (as emitted), fw 4", 64, move || kc(k1w4));
++    twice("C3 literal, twice (as emitted), fw 3", 64, || c3(64, C3::new(Pack::Packed, false)));
++    twice("K2 literal, once, fw 3", 64, || kc(KCfg::new(false, true)));
++    twice("K3 params, once, fw 4", 64, || kc(KCfg::new(true, true)));
++}
++
++/// K1 with the collapse's witness built from `gp : GoodBv p` (`good_lt` over the sign-flipped operands), and the
++/// closed lemmas it uses, each alone.
++#[test]
++fn h2_witness() {
++    let mut k1 = KCfg::new(true, false);
++    k1.built = true;
++    twice("K1 params, twice, witness built from GoodBv p", 64, move || kc(k1));
++    twice("lemma good_xor_bv", 64, || Ok(good_xor_bv(64)));
++    twice("lemma good_lt (lt_u)", 64, || Ok(good_lt(64)));
++    twice("lemma lower_bv(1)", 64, || Ok(lower_bv(1)));
++}
++
++#[test]
++fn h2_controls() {
++    for (name, cfg) in [
++        ("CTL K1 loads a at +16", { let mut c = KCfg::new(true, false); c.off_a = 16; c }),
++        ("CTL K1 loads b at +8", { let mut c = KCfg::new(true, false); c.off_b = 8; c }),
++        ("CTL K1 law swaps the arms' answers", { let mut c = KCfg::new(true, false); c.ctl = Ctl::SwapArms; c }),
++        ("CTL K1 dispatches on the NEWER record", { let mut c = KCfg::new(true, false); c.ctl = Ctl::Newer; c.fw = 4; c }),
++        ("CTL K3 loads a at +16", { let mut c = KCfg::new(true, true); c.off_a = 16; c }),
++        ("CTL K3 law swaps the arms' answers", { let mut c = KCfg::new(true, true); c.ctl = Ctl::SwapArms; c }),
++        ("CTL K2 loads a at +16", { let mut c = KCfg::new(false, true); c.off_a = 16; c }),
++        ("CTL K2 loads b at +8", { let mut c = KCfg::new(false, true); c.off_b = 8; c }),
++    ] {
++        twice(name, 64, move || kc(cfg));
++    }
++}
+diff --git a/crates/tatic-wasm/src/machine/prog.rs b/crates/tatic-wasm/src/machine/prog.rs
+index 43dd1f3..8616b26 100644
+--- a/crates/tatic-wasm/src/machine/prog.rs
++++ b/crates/tatic-wasm/src/machine/prog.rs
+@@ -31,7 +31,7 @@ enum Ctor {
+ 
+ /// The one list the constructor order is read from (`ctor_ty`, `interp`, `seq_step`, the count). Only `Word` takes the
+ /// row's domain circuit after its operator (`ctor_ty`).
+-fn ctor_list() -> [Ctor; 9] {
++fn ctor_list() -> [Ctor; 12] {
+     [
+         Ctor::Leaf(Class::Const),
+         Ctor::Leaf(Class::Word),
+@@ -42,6 +42,9 @@ fn ctor_list() -> [Ctor; 9] {
+         Ctor::CallIndirect,
+         Ctor::Leaf(Class::Set),
+         Ctor::Br,
++        Ctor::Leaf(Class::Load),
++        Ctor::Leaf(Class::Store),
++        Ctor::Leaf(Class::Alloc),
+     ]
+ }
+ 
+@@ -95,14 +98,43 @@ impl Machine<'_> {
+         let base = shift(&c.at(base), 0, ks.len() as i32);
+         ks.iter().rev().fold(base, |acc, k| sigma(self.word(*k), acc))
+     }
+-    /// The opaque memory `Mem = V -> (V -> R) -> R`; no instruction reads it.
++    /// SPIKE (a3): the memory `Mem = V x Heap`, the allocation pointer and the heap.
+     pub fn mem(&self, c: &mut Cx, r: At) -> Expr {
++        let h = self.heap(c, r);
++        prod(self.v(), h)
++    }
++    /// `Heap = V -> (V -> R) -> R`: a read hands the word at an address to its continuation.
++    pub fn heap(&self, c: &mut Cx, r: At) -> Expr {
+         let v = self.v();
+         c.pi(v, |c, _| {
+             let k = c.pi(v, |c, _| c.at(r));
+             c.pi(k, |c, _| c.at(r))
+         })
+     }
++    /// `sigrec` on a memory `mu : V x Heap` into `R`: `body(c, hp, heap)`.
++    pub fn split_mu(&self, c: &mut Cx, r: At, mu: At, body: impl FnOnce(&mut Cx, At, At) -> Expr) -> Expr {
++        let h = self.heap(c, r);
++        let hat = c.mark(h);
++        self.split(c, r, self.v(), hat, mu, body)
++    }
++    /// `(hp, heap)` as a memory.
++    pub fn mkmu(&self, c: &mut Cx, r: At, hp: Expr, heap: Expr) -> Expr {
++        let h = self.heap(c, r);
++        mkpair(h, hp, heap)
++    }
++    /// The heap `heap` after a store of `val` at `addr`: `\b kk. ch R (eq_bit addr b) (kk val) (heap b kk)`.
++    pub fn hupd(&self, c: &mut Cx, r: At, ch: At, addr: Expr, val: Expr, heap: Expr) -> Expr {
++        let (a, v, h) = (c.mark(addr), c.mark(val), c.mark(heap));
++        let n = self.n;
++        c.lam(self.v(), |c, b| {
++            let kt = c.pi(self.v(), |c, _| c.at(r));
++            c.lam(kt, |c, kk| {
++                let w = app2(eq_bit(n), c.at(a), c.at(b));
++                let (x, y) = (app(c.at(kk), c.at(v)), app2(c.at(h), c.at(b), c.at(kk)));
++                apps(c.at(ch), vec![c.at(r), w, x, y])
++            })
++        })
++    }
+     /// `G A = Fr -> A -> Mem -> R`, the meaning of `F A`.
+     pub fn g(&self, c: &mut Cx, r: At, a: Expr) -> Expr {
+         let m = self.mem(c, r);
+@@ -185,6 +217,8 @@ impl Machine<'_> {
+                 Ctor::Leaf(Class::Word) => arrow(arrow(v, arrow(v, v)), arrow(arrow(v, arrow(v, v1)), arrow(fa(va), fa(vva)))),
+                 Ctor::Leaf(Class::Bit) => arrow(arrow(v, arrow(v, v1)), arrow(fa(v1a), fa(vva))),
+                 Ctor::Leaf(Class::Unary) => arrow(arrow(v, v), arrow(fa(va), fa(va))),
++                Ctor::Leaf(Class::Load | Class::Alloc) => arrow(fa(va), fa(va)),
++                Ctor::Leaf(Class::Store) => arrow(fa(a), fa(vva)),
+                 Ctor::If => arrow(fa(a), arrow(fa(a), fa(v1a))),
+                 Ctor::Leaf(Class::Set) => arrow(self.setter_ty(), arrow(fa(a), fa(va))),
+                 Ctor::Br => arrow(fa(va), fa(a)),
+@@ -255,8 +289,11 @@ impl Machine<'_> {
+                     Some(k) => with(&[k], pops),
+                     None => below(pops),
+                 });
+-                let meaning = (row.meaning)(c, self, *operand);
+-                let mut args = vec![ty(c, &below(pops)), meaning];
++                let mut args = vec![ty(c, &below(pops))];
++                // the memory classes take no operand (SPIKE a3)
++                if !row.class.is_memory() {
++                    args.push((row.meaning)(c, self, *operand));
++                }
+                 // a Word row also carries its domain `V -> V -> Bv_1`, built at this site through `constant_n`
+                 if row.class == Class::Word {
+                     args.push(constant_n(row.dom.circuit, self.n));
+@@ -315,9 +352,14 @@ impl Machine<'_> {
+             let env_a = c.mark(prod(v, c.at(a_at)));
+             self.split(c, res, v, under_idx, s, |c, idx, s1| {
+                 self.split_args(c, res, env_a, m, s1, &mut |c, xs, rest| {
+-                    self.split(c, res, v, a_at, rest, |c, _env, below| {
++                    self.split(c, res, v, a_at, rest, |c, env, below| {
+                         // the marks `xs` are read here, under the binders of both splits
+-                        let vals: Vec<Expr> = xs.iter().map(|x| c.at(*x)).collect();
++                        let mut vals: Vec<Expr> = xs.iter().map(|x| c.at(*x)).collect();
++                        // SPIKE (a3): the environment word goes to slot `m` when the frame has room (`$env` is the
++                        // record's slot after its parameters); otherwise it is dropped, as before
++                        if m < self.fw {
++                            vals.push(c.at(env));
++                        }
+                         let inner = mkpair(c.at(a_at), self.frame(&vals), c.at(below));
+                         mkpair(prod(self.fr(), c.at(a_at)), c.at(idx), inner)
+                     })
+@@ -528,7 +570,42 @@ impl Machine<'_> {
+         });
+         // `\A rest fr st mu`: the activation's own entry again at the current frame (the stack and the rest are dropped)
+         let br = shape(c, &[], &|a| prod(v, a), &|a| a, &|c, _a, _ops, _rest, fr, _st, mu| app2(c.at(restart), c.at(fr), c.at(mu)));
++        // SPIKE (a3). `load`: pop the address, hand the heap's word there to a continuation that pushes it
++        let load = shape(c, &[], &|a| prod(v, a), &|a| prod(v, a), &|c, a, _ops, rest, fr, st, mu| {
++            w.split(c, r, v, a, st, |c, ad, s| {
++                w.split_mu(c, r, mu, |c, _hp, heap| {
++                    let k = c.lam(v, |c, x| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(x), c.at(s)), c.at(mu)));
++                    app2(c.at(heap), c.at(ad), k)
++                })
++            })
++        });
++        // `store`: pop the value, then the address; the heap after is the heap with the cell written (`hupd`)
++        let store = shape(c, &[], &|a| a, &|a| prod(v, prod(v, a)), &|c, a, _ops, rest, fr, st, mu| {
++            let below = c.mark(prod(v, c.at(a)));
++            w.split(c, r, v, below, st, |c, x, rs| {
++                w.split(c, r, v, a, rs, |c, ad, s| {
++                    w.split_mu(c, r, mu, |c, hp, heap| {
++                        let heap2 = w.hupd(c, r, ch, c.at(ad), c.at(x), c.at(heap));
++                        let mu2 = w.mkmu(c, r, c.at(hp), heap2);
++                        app3(c.at(rest), c.at(fr), c.at(s), mu2)
++                    })
++                })
++            })
++        });
++        // `alloc`: pop the size, push the allocation pointer, then add the size to it
++        let alloc = shape(c, &[], &|a| prod(v, a), &|a| prod(v, a), &|c, a, _ops, rest, fr, st, mu| {
++            w.split(c, r, v, a, st, |c, sz, s| {
++                w.split_mu(c, r, mu, |c, hp, heap| {
++                    let hp2 = app2(add(w.n), c.at(hp), c.at(sz));
++                    let mu2 = w.mkmu(c, r, hp2, c.at(heap));
++                    app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(hp), c.at(s)), mu2)
++                })
++            })
++        });
+         let built = [
++            (Ctor::Leaf(Class::Load), load),
++            (Ctor::Leaf(Class::Store), store),
++            (Ctor::Leaf(Class::Alloc), alloc),
+             (Ctor::Leaf(Class::Const), konst),
+             (Ctor::Leaf(Class::Word), bin),
+             (Ctor::Leaf(Class::Bit), cmp),
+diff --git a/crates/tatic-wasm/src/ops.rs b/crates/tatic-wasm/src/ops.rs
+index ab6e68d..ee7ec53 100644
+--- a/crates/tatic-wasm/src/ops.rs
++++ b/crates/tatic-wasm/src/ops.rs
+@@ -103,3 +103,18 @@ macro_rules! unary_row {
+     };
+ }
+ pub(crate) use unary_row;
++
++/// SPIKE (a3): a memory row (`Class::Load`, `Store`, `Alloc`): no operand and no meaning term (the interpreter's
++/// constructor reads the memory itself), only a line.
++macro_rules! mem_row {
++    ($name:literal, $class:expr, $line:literal) => {
++        machine::Row {
++            name: $name,
++            class: $class,
++            meaning: |_c, _m: &machine::Machine, _| unreachable!("a memory row has no operand term"),
++            dom: $crate::ops::Dom::TOTAL,
++            line: |_| $line.to_string(),
++        }
++    };
++}
++pub(crate) use mem_row;
+diff --git a/crates/tatic-wasm/src/wasm.rs b/crates/tatic-wasm/src/wasm.rs
+index a3424af..3b4cba6 100644
+--- a/crates/tatic-wasm/src/wasm.rs
++++ b/crates/tatic-wasm/src/wasm.rs
+@@ -1,7 +1,7 @@
+ //! The wasm table: the `i64` rows the lowering emits and the machine runs (`ops.rs` builds them).
+ use super::*;
+ use machine::{Class, Table};
+-use ops::{circuit_row, const_row, i32_const_row, local_get_row, local_set_row, unary_row, Dom};
++use ops::{circuit_row, const_row, i32_const_row, local_get_row, local_set_row, mem_row, unary_row, Dom};
+ 
+ /// The wasm rows: `const`, `local.get`, `local.set`, the word rows `add` `sub` `mul` `mod` (`mod` partial: `Dom::NONZERO_SECOND`), and the bit rows `lt` `le` `eq` `lt_u` (`lt_u` has no
+ /// source operator; it serves the `lt`-for-`lt_u` control only). Built once per process: every reader (the lowering,
+@@ -26,6 +26,9 @@ pub fn table() -> &'static Table {
+         unary_row!("wrap", wrap, "i32.wrap_i64"),
+         unary_row!("extend", extend, "i64.extend_i32_u"),
+         i32_const_row(),
++        mem_row!("load", Class::Load, "i64.load"),
++        mem_row!("store", Class::Store, "i64.store"),
++        mem_row!("alloc", Class::Alloc, "call $alloc"),
+     ]))
+ }
+ 
+@@ -43,7 +46,7 @@ mod tests {
+         let t = table();
+         let m = Machine { n, fw: 2, table: t };
+         let v = bv_ty(n);
+-        assert_eq!(t.names(), ["const", "local.get", "local.set", "add", "sub", "mul", "mod", "lt", "le", "eq", "lt_u", "shl", "shr_u", "or", "wrap", "extend", "i32.const"]);
++        assert_eq!(t.names(), ["const", "local.get", "local.set", "add", "sub", "mul", "mod", "lt", "le", "eq", "lt_u", "shl", "shr_u", "or", "wrap", "extend", "i32.const", "load", "store", "alloc"]);
+         let cases: [(&str, i64); 18] = [
+             ("const", 3), ("local.get", 0), ("local.get", 1), ("local.set", 1), ("add", 0), ("sub", 0), ("mul", 0), ("mod", 0), ("lt", 0), ("le", 0), ("eq", 0), ("lt_u", 0),
+             ("shl", 0), ("shr_u", 0), ("or", 0), ("wrap", 0), ("extend", 0), ("i32.const", 7),
+@@ -51,6 +54,7 @@ mod tests {
+         for (name, operand) in cases {
+             let row = t.row(name).unwrap_or_else(|| panic!("no row {name}"));
+             let want = match row.class {
++                Class::Load | Class::Store | Class::Alloc => unreachable!("not in `cases`"),
+                 Class::Const => m.operand_ty(),
+                 Class::Set => m.setter_ty(),
+                 Class::Word => arrow(v.clone(), arrow(v.clone(), v.clone())),
+diff --git a/crates/tatic/src/jit/compile/tests.rs b/crates/tatic/src/jit/compile/tests.rs
+index 06e1e33..790afff 100644
+--- a/crates/tatic/src/jit/compile/tests.rs
++++ b/crates/tatic/src/jit/compile/tests.rs
+@@ -882,3 +882,44 @@ fn a_closure_call_past_max_nest_stays_flat() {
+     assert!(m.unary(), "the cap, not a non-unary module, keeps the call flat: {m:?}");
+     assert_eq!(widest_unknown_call(&m), ir::MAX_NEST + 1, "{m:?}");
+ }
++
++/// A3 spike: print each record of `over_application_if_between_closures`.
++#[test]
++fn a3_dump_over_application_row() {
++    let (s, h) = corpus("over_application_if_between_closures");
++    let c = try_compile(&s, h).expect("compiles");
++    let mut out = String::new();
++    out.push_str(&format!("entry_pos {} arity {} curried {} needs_hp_reset {}\n", c.entry_pos, c.arity, c.curried, c.needs_hp_reset));
++    for item in &c.module {
++        if let Item::Func { pos, entry, source } = item {
++            out.push_str(&format!("== pos {pos} arity {} env {:?} source {:?}\n", entry.arity, entry.env, source.is_some()));
++            for ins in &entry.code {
++                out.push_str(&format!("   {ins:?}\n"));
++            }
++        }
++    }
++    out.push_str("---- WAT ----\n");
++    out.push_str(&c.wat());
++    std::fs::write(std::env::var("A3_OUT").unwrap(), out).unwrap();
++}
++
++/// H2 spike: print each record of `over_application_if_between_closures_of_params` (to `H2_OUT`).
++#[test]
++fn h2_dump_over_application_of_params_row() {
++    let mut s = TermStore::new();
++    let h = crate::testing::test_corpus::over_application_if_between_closures_of_params(&mut s);
++    let c = try_compile(&s, h).expect("compiles");
++    let mut out = String::new();
++    out.push_str(&format!("entry_pos {} arity {} curried {} needs_hp_reset {}\n", c.entry_pos, c.arity, c.curried, c.needs_hp_reset));
++    for item in &c.module {
++        if let Item::Func { pos, entry, source } = item {
++            out.push_str(&format!("== pos {pos} arity {} env {:?} source {:?}\n", entry.arity, entry.env, source.is_some()));
++            for ins in &entry.code {
++                out.push_str(&format!("   {ins:?}\n"));
++            }
++        }
++    }
++    out.push_str("---- WAT ----\n");
++    out.push_str(&c.wat());
++    std::fs::write(std::env::var("H2_OUT").unwrap(), out).unwrap();
++}
