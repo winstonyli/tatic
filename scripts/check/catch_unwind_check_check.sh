@@ -19,5 +19,8 @@ printf 'std::panic::catch_unwind(g);\n' > crates/a/src/plain.rs; git add -A; wan
 printf 'fn plain() {}\n' > crates/a/src/plain.rs; printf 'fn ok() {}\n' > crates/a/src/ok.rs; git add -A; want "a listed file without one fails" 1 'no longer'
 printf 'std::panic::catch_unwind(f);\n' > crates/a/src/ok.rs; printf '[profile.release]\npanic = "abort"\n' > Cargo.toml; git add -A
 want "panic = abort fails" 1 'Cargo.toml:2:'
+printf '[profile.release]\ndebug = true\n' > Cargo.toml; mkdir -p crates/a/.cargo
+printf "[env]\nCARGO_PROFILE_RELEASE_PANIC = 'abort'\n" > crates/a/.cargo/config.toml; git add -A
+want "an env-table abort in a nested .cargo fails" 1 'crates/a/.cargo/config.toml:2:'
 [ $fail = 0 ] && echo "catch_unwind_check_check: ok"
 exit $fail

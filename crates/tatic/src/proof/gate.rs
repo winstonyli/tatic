@@ -25,10 +25,10 @@ use crate::lang::term::{Hash, TermStore};
 const N: usize = 64;
 
 /// The most kernel work (`tatic_kernel::work`, build and check together) the gate spends on a term before it answers
-/// `NotCovered`: the largest power of two whose anchor runs under the JIT path's 0.4 s. `doubling(12)` (the anchor)
-/// does 1.66 M work in about 0.22 s; past the anchor a unit of work cost 130 to 250 ns at or under 1.66 M, so the cap
-/// bounds a gate run to about 0.3 to 0.5 s whatever the term's shape (doc 15, "Unary closure calls nested
-/// (2026-11-14)", decisions b1 and e1).
+/// `NotCovered`: the smallest power of two above the work of `doubling(12)` (the anchor), which runs under the JIT
+/// path's 0.4 s. The anchor does 1.66 M work in about 0.22 s; past it a unit of work cost 130 to 250 ns at or under
+/// 1.66 M, so the cap bounds a gate run to about 0.3 to 0.5 s whatever the term's shape (doc 15, "Unary closure calls
+/// nested (2026-11-14)", decisions b1 and e1).
 pub(crate) const MAX_GATE_WORK: u64 = 1 << 21;
 /// The layer that refused a covered term.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

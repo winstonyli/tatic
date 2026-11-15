@@ -174,8 +174,8 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
   - *The work cap replaces the cost (decisions e1, g1, h1, 2026-11-15).* Direct arms landed (h1): a `call_indirect`
     arm enters its callee directly (`machine/prog.rs#MeaningEnv`'s `direct`). Then `MAX_GATE_TREE`, `cost`,
     `call_sites`, `CALL_WEIGHT` and `module_cost` were deleted, with no tree pre-check; the gate runs build and check
-    under `tatic_kernel::within_work(MAX_GATE_WORK, ..)` (`proof/gate.rs#MAX_GATE_WORK`, 2^21, the largest power of
-    two over the anchor), and a run that ticks past it unwinds with `OverWork` and is `NotCovered`. C4 is `Accepted`
+    under `tatic_kernel::within_work(MAX_GATE_WORK, ..)` (`proof/gate.rs#MAX_GATE_WORK`, 2^21, the smallest power of
+    two above the anchor's work), and a run that ticks past it unwinds with `OverWork` and is `NotCovered`. C4 is `Accepted`
     (`unary_live_sites_install_with_a_proof`); `doubling(13)` and the 1920-term tail row are `NotCovered` by work,
     and a gate run after a stopped one counts the same work (`a_term_over_the_budget_is_not_covered`). The kernel's
     tests stop a call at exactly its budget, inside nested budgets and inside a stack segment
@@ -184,6 +184,16 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     clears `EQUAL`); `scripts/check/catch_unwind_check.sh` keeps `panic = "abort"` out of every profile. Accepted
     cost: the cap reads the machine side's work too, so padded code can turn a `Rejected` into `NotCovered`, which
     `kernel_verify` then decides (`PARKED.md`, "A source-only gate budget").
+  - *What a stop costs to unwind (decision j3, 2026-11-15).* `def_eq` on two `n`-deep chains, run whole against the same
+    call stopped one unit before its end, at its deepest point (`time_a_stop_through_stack_segments` in
+    `crates/tatic-kernel/src/tests/budget.rs`, best of 5, timed lease, run `2026-11-15-j3-unwind-segments-d`). The stop
+    adds about 0.1 µs per level it unwinds (0.07 to 0.19 µs on 9 of the 10 rows, from 25 k to 400 k levels; one row,
+    100 k levels on the 1 MB thread, added 0.5 ms), and stack segments add nothing visible: at 400 k levels it adds
+    39 ms with 388 segment entries on a 1 MB thread and 45 ms with none on a `CHECK_STACK` thread (full runs 135 ms and
+    104 ms). Against the call's own time it is 0.3 to 1.8 times, highest on the `CHECK_STACK` thread, where the call is
+    fastest. A stopped gate run unwinds at most one level per tick, so its stop costs at most about 0.1 µs per unit of
+    work, under the 130 to 250 ns each unit cost to do (inference from the per-level cost; a gate run's depth was not
+    measured).
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4

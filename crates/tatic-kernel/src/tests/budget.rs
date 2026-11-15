@@ -81,3 +81,33 @@ fn a_stop_inside_a_stack_segment_unwinds_through_it() {
         assert_eq!(scoped(|| query_work(DEEP)), need);
     });
 }
+
+/// What a stop costs to unwind through `k` stack segments (decision j3): `def_eq` on `chains(n)` run whole against the
+/// same call stopped one unit before its end, at its deepest point, best of 5 each, on a 1 MB thread (segments) and a
+/// `CHECK_STACK` thread. The stopped run's extra time is the unwind less an ordinary return of the same frames. `k` and
+/// `k_stopped` are segment entries per run (`segment_switches`), which vary from run to run by a few.
+/// Prints `stack depth k k_stopped full_us stopped_us extra_us`; asserts nothing beyond the stop.
+#[test]
+#[ignore = "timing; run by hand"]
+fn time_a_stop_through_stack_segments() {
+    fn best(f: &mut dyn FnMut()) -> f64 {
+        (0..5).map(|_| { let t = std::time::Instant::now(); f(); t.elapsed().as_secs_f64() * 1e6 }).fold(f64::MAX, f64::min)
+    }
+    println!("stack depth k k_stopped full_us stopped_us extra_us");
+    for (name, stack) in [("1MB", 1usize << 20), ("check", CHECK_STACK)] {
+        for depth in [25_000u32, 50_000, 100_000, 200_000, 400_000] {
+            let row = on_thread(stack, move || {
+                let need = scoped(|| query_work(depth));
+                let (a, b) = chains(depth);
+                let s0 = segment_switches();
+                let full = best(&mut || assert!(!scoped(|| def_eq(&a, &b))));
+                let k = (segment_switches() - s0) / 5;
+                let s1 = segment_switches();
+                let stopped = best(&mut || assert_eq!(scoped(|| within_work(need - 1, || def_eq(&a, &b))), Err(OverWork)));
+                let ks = (segment_switches() - s1) / 5;
+                format!("{name} {depth} {k} {ks} {full:.0} {stopped:.0} {:.0}", stopped - full)
+            });
+            println!("{row}");
+        }
+    }
+}

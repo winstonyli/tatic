@@ -74,7 +74,8 @@ pub struct MeaningEnv<'a> {
     pub z: At,
     /// The module's dynamic sets by arity (`machine::dynamic_sets`): the positions a `CallIndirect` of that arity may enter.
     pub dynamic: &'a [Vec<usize>],
-    /// SPIKE: each position's entry, for a `CallIndirect` arm to enter directly.
+    /// Each position's entry, for a `CallIndirect` arm to enter directly rather than through `calls`: the entry's own
+    /// position maps to its `env`, every other to its callee's entry, the same picks `statement.rs#table` makes.
     pub direct: &'a [(usize, At)],
 }
 
