@@ -211,12 +211,12 @@ pub(super) fn check_work_golden(name: &str, got: &str) {
     }
     let want = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}; run with UPDATE_GOLDEN=1 to record it", path.display()));
     let want = want.replace("\r\n", "\n");
-    let moved: Vec<String> = want.lines().zip(got.lines()).filter(|(w, g)| w != g).map(|(w, g)| format!("  was {w}\n  now {g}")).collect();
-    assert!(
-        moved.is_empty() && want.lines().count() == got.lines().count(),
-        "{name}: gate work moved; review, then rerun with UPDATE_GOLDEN=1:\n{}",
-        moved.join("\n")
-    );
+    let (w, g): (Vec<&str>, Vec<&str>) = (want.lines().collect(), got.lines().collect());
+    let moved: Vec<String> = (0..w.len().max(g.len()))
+        .filter(|&i| w.get(i) != g.get(i))
+        .map(|i| format!("  was {}\n  now {}", w.get(i).unwrap_or(&"(none)"), g.get(i).unwrap_or(&"(none)")))
+        .collect();
+    assert!(moved.is_empty(), "{name}: gate work moved; review, then rerun with UPDATE_GOLDEN=1:\n{}", moved.join("\n"));
 }
 
 /// `(build ms, check ms, accepted)` for one gate run, best of `reps`.
@@ -905,6 +905,8 @@ fn gate_work_by_shape() {
         });
         let line = format!("gate_work {name} {} {} {} {}", r.0, r.1, r.2, r.3);
         println!("{line}");
+        // so that `UPDATE_GOLDEN=1` never records a rejected row
+        assert!(r.0, "{name}: the proof does not check");
         out += &line;
         out += "\n";
     };
