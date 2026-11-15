@@ -14,7 +14,9 @@ NotCovered rows: a census".
   the 40 rows are `Accepted` (19 before), 13 `NotCovered` (21), none `Rejected`. The census counted 9 rows
   covered by its steps 1 and 2 (the closure word, then `call_indirect` and the table); the ninth,
   `oversized_source_with_a_shrinking_step`, is over the tree budget (its tree is 8196 against `MAX_GATE_TREE` 8192, `proof/tests/baseline.rs` `BASELINE`), so it stays `NotCovered`. The 13 that stay are the census's rows with scratch locals or the heap,
-  `open_redex_probe` (no fragment) and `oversized_source_with_a_shrinking_step` (over the tree budget).
+  `open_redex_probe` (no fragment) and `oversized_source_with_a_shrinking_step` (over the tree budget). Since the work
+  cap replaced the tree budget (j1), that row is refused by the source reading instead: its callee is open and its
+  env is read in a `Params(1)` record ("What blocks the last NotCovered rows", 2026-11-15).
 - **The empty-set rows.** `twice`, `iterate` and `iterate_creating_a_closure_over_g` have an empty dynamic set for every
   arity (checked on their gated fragments: `dynamic_sets` is `[[], [], []]`, `[[], [], [], []]` and
   `[[], [], [], []]`; no record is reached through `$env`), so on both sides every closure call answers `z`. Their

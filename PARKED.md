@@ -177,8 +177,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `SelfCall`). In the loop form the `local.set`s take only the arguments, and `br $top` drops the env words under
   them, so each iteration pushes words it never reads. Why parked: a stopgap of the loop-form pass, which rewrites the
   `Call` lowering after the fact (spec `2026-11-12-proved-loop-form-design.md`, B1) and must not decide tail position
-  itself. The pushes are dead under wasm's `br`, which drops the stack under it; that is tested, not proved, since
-  `shape_check` refuses a record whose env is not `Params(0)`, so these functions are `NotCovered`. Dropping them means
+  itself. The pushes are dead under wasm's `br`, which drops the stack under it; that is tested, not proved: `shape_check`
+  refuses a `Params(k)` record with `k > 0`, and a `Pointer` record's `local.get $env` is `Raw`, so these functions are
+  `NotCovered` (`docs/tier-cycle/`, "What blocks the last NotCovered rows"). Dropping them means
   the pass knowing `SelfCall`'s env prefix. Trigger: a profile showing the pushes in a hot loop. Evidence:
   `crates/tatic/src/jit/lower_wat.rs` (`env_word_loops_run_and_match_eval`; 2026-11-12). Status: parked.
 - **The straight-line gate's leftovers (v0.7 final review)** — what: the arm part is fixed (`shape` starts each `If` arm from an empty stack, `machine.rs#if_arms_start_empty_and_leave_one_word`, 2026-11-12; `Loop` is gone since v0.8); left: Goal 4's 8 table edges run ignored (`op_table_agrees_at_n64_on_all_edges`, 4-6 s, nearly all `Mul`; why parked: too slow for every run; trigger: a change to the operator table), and `negative_literals.wat` pins the printer's negative literals (both 2026-11-08). Nested `Mul` and the post-`grow` rerun were measured 2026-11-08 (doc 15, same section): no rule needed. The slow statement build was `karrow`'s nested shifts, fixed 2026-11-08 (doc 15, same section); the check is now the gate's cost. Evidence: doc 15, "The gate's costs, and the rules they triggered", verified 2026-11-08. Status: parked.
@@ -233,9 +234,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   form, 2026-11-12, `docs/superpowers/specs/2026-11-12-proved-loop-form-design.md`; the shape check bounds its operand by the arity), but no target writes a temporary.
   Trigger: the first gate target whose body writes a local past its parameters or emits `local.tee` (wrapping
   division, the closure environment). Of the 9 census rows still `NotCovered` (31 of 40 are `Accepted`; `open_redex_probe`
-  has no fragment and `oversized_source_with_a_shrinking_step` is over the tree budget), 7 write scratch locals, and
-  all 6 heap rows are among them (counted from the census's columns, `docs/tier-cycle/`, "What blocks the NotCovered
-  rows: a census", less the four rows of "Unary closure calls nested"). Evidence:
+  has no fragment, by design), 7 write scratch locals, and all 6 heap rows are among them (`docs/tier-cycle/`, "What
+  blocks the last NotCovered rows"; v0.12 takes the two `over_application` rows, decision z1). Evidence:
   `docs/tier-cycle/`, "Locals as a frame passed in, with and without the memory: a spike" (`local.set i` is a row that
   rebuilds the concrete frame; temporaries widen the frame), verified 2026-11-11; the law telescope then gains the
   temporaries binder (`docs/tier-cycle/`, "One call rule for self-calls and callees: a spike"). Status: parked.
@@ -262,10 +262,10 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **The heap relation on the frame (after v0.8)** — what: `Mem` becomes `V x Heap` and the `Store`/`Load` rows
   return; the machine's types, call row and interpreters stay as v0.8 leaves them, and the generator binds the memory's
   parts separately. Why parked: no v0.8 target allocates. Trigger: the first gate target that allocates or reads a
-  record (the 6 heap rows of `docs/tier-cycle/`, "What blocks the NotCovered rows: a census"; all 6 are still `NotCovered` after "Closures through the gate", which moved none of them). Evidence: `docs/tier-cycle/`, "The heap on the frame, behind one memory
+  record (the 6 heap rows of `docs/tier-cycle/`, "What blocks the NotCovered rows: a census"; all 6 are still `NotCovered` at v0.11; "What blocks the last NotCovered rows" maps them). Evidence: `docs/tier-cycle/`, "The heap on the frame, behind one memory
   argument: a spike" and "A caller's cell across a call to another function: a spike"; what is shown and open is in
   `docs/decisions/2026-11-10-v08-shape-and-any-backend.md`, "Open: a heap relation for callees", verified 2026-11-11.
-  Status: parked.
+  Status: held for v0.12 (decision z1, 2026-11-15; `ROADMAP.md`).
 - **Direct calls into `Pointer` records** (decision y1, 2026-11-13) — what: the gate takes a module whose lowering
   emits a direct `call $cK` into a record reached through `$env`, with the environment pushed first. Why parked: `Call`
   pops one word too few for such a record, and the fix (a `Call` that drops the environment word) needs the arity

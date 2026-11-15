@@ -78,4 +78,15 @@ gate's work linear in a body's dispatches, and building the statement under the 
 now hold those counts in the suite, and `the_probe_built_statement_is_the_inline_one` checks that the proof's inferred
 type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nested".
 
-No milestone is open. Candidates are in `PARKED.md`.
+- v0.12 **Capturing closures through the gate** (goal 1; decision z1, 2026-11-15) - a closure that captures variables
+  installs through the gate, its environment passed as leading parameters or allocated, stored and read by modelled
+  instructions. Why this one: `docs/tier-cycle/`, "What blocks the last NotCovered rows".
+  - Done when: `proof/tests/baseline.rs#VERDICTS` shows `oversized_source_with_a_shrinking_step`,
+    `over_application_if_between_closures` and `over_application_if_between_closures_of_params` `Accepted` (34
+    `Accepted`, 6 `NotCovered`, none `Rejected`).
+  - Open before building: the gate work of an `over_application` row with the heap modelled (a3), then the design
+    questions of how the source represents a captured closure word, scratch locals as frame slots or a compound record
+    instruction, what `EnvAccess::Params` becomes, the over-applied head lowered once or twice, and whether a non-tail
+    `If` is in scope.
+
+Candidates beyond it are in `PARKED.md`.
