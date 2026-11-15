@@ -306,13 +306,13 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     identical rule was not the first `def_eq` one (both are sound picks). The work falls on the dispatch rows (runs
     `2026-11-15-o1-gate_work_by_shape` and `-census_gate_work` against the n1 runs, deterministic counts, work in k,
     build plus check): width 64 2705 to 1730 (build 2134 to 1154), width 32 930 to 665, depth 3 width 8 533 to 408, C4
-    230 to 177; `doubling(12)`, the self-call and tail rows do not move; the 15 shape rows total 15443 to 13819 and
+    230 to 177; `doubling(12)`, the self-call and tail rows do not move; the 22 shape lines (21 rows, width 8 counted twice) total 15443 to 13819 and
     the census 1465 to 1462, every row still `ok` or `Accepted`. Check work rises 1% to 2.4% on the same rows (width 64
     571 to 576): the skipped `def_eq` calls had warmed state the check reuses, since the probe arm, which still runs the
     scan but uses the identical pick, checks in exactly n1's 571080. The fallback was then deleted (decision p1): a call
     whose `Bm` is not a rule's own term is not covered and runs on the unproved path. In the same change `sim_step`
     names what each side is doing (`kind`) only when it reports a reason, not on every step; build work falls again,
-    most on `doubling(12)` (1719 to 1662, build 1075 to 1018), the 15 shape rows 13819 to 13618 and the census 1462 to
+    most on `doubling(12)` (1719 to 1662, build 1075 to 1018), the 22 shape lines 13819 to 13618 and the census 1462 to
     1460, with check work unchanged (runs `2026-11-15-p1q1-gate_work_by_shape` and `-census_gate_work`).
   - *Where the small rows' constant goes (decision q4, 2026-11-15).* With the k3 counters ported onto main (branch
     `worktree-wf_79bbff3f-350-1`, de3d6b5, deleted after r1; an arm that turns `Cx::lift` off; runs `2026-11-15-q4-all-lift`,
@@ -346,7 +346,7 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     counts match the prototype's (runs `2026-11-15-r1-gate_work_by_shape` against `-p1qb-gate_work_by_shape`, and
     `-r1-census_gate_work` against `-p1q-census_gate_work`; work in k, build plus check): `fib` 61.1 to 21.7,
     `doubling(12)` 1662 to 1584, `self_calls_2` 52 to 22, `self_calls_64` 852 to 548, C4 175 to 128, width 64 1723 to
-    890, the 15 shape rows 13618 to 10586 and the census (31 rows) 1460 to 897, every row still `ok` or `Accepted`
+    890, the 22 shape lines 13618 to 10586 and the census (31 rows) 1460 to 897, every row still `ok` or `Accepted`
     (suites: run `2026-11-15-r1-suite`).
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
