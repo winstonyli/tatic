@@ -333,8 +333,13 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   squared), and the straight-line tail rows above are still admitted at 0.93 and 0.96 of the budget with 3.5 and 2.6
   times the anchor's work, so the kernel's `check` cache does not explain them. Evidence:
   `crates/tatic/src/proof/gate.rs#cost`, `#CALL_WEIGHT`, verified 2026-11-11; kernel work by shape 2026-11-15.
-  The work-cap option was spiked on 2026-11-15 (`docs/tier-cycle/`, "Unary closure calls nested"). Status: held
-  for decision d (2026-11-15).
+  The work-cap option was spiked on 2026-11-15 (`docs/tier-cycle/`, "Unary closure calls nested"), and decision e1
+  (2026-11-15) took it alone: `MAX_GATE_TREE`, `cost`, `call_sites`, `CALL_WEIGHT` and `module_cost` go, with no tree
+  pre-check. The two causes behind the superlinear rows are found (same section): a dispatch's `w^2` is
+  `machine/statement.rs#table`'s `eq_bv` chain (direct arms spiked on branch `spike-direct-arms`), and the tail's
+  `k m` is the source continuation re-shifted in `machine/sim.rs#cont_rel_walk` (fix options: lambda-lift the
+  statement's continuations, a lazy shift in the kernel, a fused shift-and-instantiate, or leave it to the cap).
+  Status: held for decision g, how the kernel stops at the cap (2026-11-15).
 - **A distinct `i32` kind** — why parked: no v0.8 target holds an `i32` value; v0.8 removes the env word from covered
   callees (`docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, D3). Trigger: the first `i32` arithmetic in a gate target. Evidence: same spec, "Departures from the
   decision file", verified 2026-11-11. Status: parked.

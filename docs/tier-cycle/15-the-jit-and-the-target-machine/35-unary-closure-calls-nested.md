@@ -147,16 +147,30 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
   - *Why a dispatch costs `w^2` (2026-11-15).* Neither the arity nor the extra arguments: the same call with the pads
     as numbers holds its work flat (175 k to 195 k from 5 to 61 pads), while closures as pads grow it about 3.4 times
     per doubling (run `2026-11-15-c1-int-pads4`). The proof's `whnf` steps grow fastest (107 k to 4.4 M from width 8
-    to 64). A dispatch is a chain of `eq_bit` tests (`machine/statement.rs#call_dyn`, and the machine's
-    `dispatch_chain`), and arm j sits behind j of them, so w arms reduce about `w^2/2` tests (inference: the per-arm
-    test count is not yet counted directly).
+    to 64). Counted per arm (decision f3, a throwaway count with `sim_step` instrumented, kept nowhere): the machine
+    side of arm j's step costs about 8000 + 2050 j work, almost all `whnf_step`, and the source side a constant 15. The
+    cost is in the arm's entry `calls (lit p) ...`: `machine/statement.rs#table` picks a callee by a chain of real
+    `eq_bv` tests (own position first, then the callees in order), each a 64-bit comparison of about 2200 steps, so
+    arm j reduces j of them and w arms about `w^2/2`. The `eq_bit` chains (`machine/statement.rs#call_dyn`, the
+    machine's `dispatch_chain`) are walked without reduction, so a bit-trie there would not help (it was the f2
+    proposal; its premise was wrong). Entering arm p's callee directly, as the source's `call_dyn` already does,
+    drops the per-arm cost to a constant 21 and halves the dispatch rows (width 64: build 12.7 M to 5.88 M, check
+    3.64 M to 2.80 M; c4: 519 k / 246 k to 302 k / 179 k; branch `spike-direct-arms`, 259 of 259 proof and JIT tests
+    pass, run `2026-11-15-f2-direct-arms-shape`). Width still grows about 3 times per doubling past 16; that rest is
+    `shift` (build: 4.8 M of 5.9 M at width 64, check 1.8 M of 2.8 M), the source-side copying of the next sub-bullet.
   - *Why the tail rows cost calls times tail (2026-11-15).* Check work is about `m (168 + 85 k)` for k self-calls and
     an m-term tail (16 calls: 408 k to 2.71 M from m = 240 to 1920; 8 calls with 3000 terms: 2.05 M), against 168 per
     term with no calls (run `2026-11-15-c1-int-pads4`). The proof term grows the same way and the statement does
     not: 41 distinct proof nodes per tail term with one call, 266 with 16, while the statement stays near 10 per
     term at both (a throwaway count on branch `spike-work-cap`, untimed). So the generator emits the tail several times over, and the kernel
-    checks what it is given; inference, not yet traced: once per call's continuation relation (`machine/sim.rs`'s
-    `cont_rel`).
+    checks what it is given. Traced (decision f1): `machine/sim.rs#cont_rel_walk` builds `\a mu. sim(k2 a mu, ks2 a)`,
+    and `c.at(ks2m)` shifts the source continuation, which holds the rest of the source with the tail, by 2 before
+    `whnf` instantiates it. The rest mentions variables bound outside, so under de Bruijn every call rebuilds it:
+    `ks2` grows about 20 nodes per tail term at each call, against 4 for the machine side `k2`, whose code list is
+    closed and shared. That gives the tail rows' `k m`, and the self-call rows' growth near `k^2/2` (`shift` is 490 k
+    of 520 k build work at k = 32). The generator alone cannot avoid it, since the proof must name the source
+    remainder at each depth and the kernel has no `let`; the options are in `PARKED.md` ("A call budget that bounds
+    gate time").
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the budget refuses any nested k=4 reading first: 15 calls over at least 4
