@@ -155,14 +155,14 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     machine's `dispatch_chain`) are walked without reduction, so a bit-trie there would not help (it was the f2
     proposal; its premise was wrong). Entering arm p's callee directly, as the source's `call_dyn` already does,
     drops the per-arm cost to a constant 21 and halves the dispatch rows (width 64: build 12.7 M to 5.88 M, check
-    3.64 M to 2.80 M; c4: 519 k / 246 k to 302 k / 179 k; branch `spike-direct-arms`, 259 of 259 proof and JIT tests
+    3.64 M to 2.80 M; c4: 519 k / 246 k to 302 k / 179 k; branch `spike-direct-arms` (7746f13, deleted), 259 of 259 proof and JIT tests
     pass, run `2026-11-15-f2-direct-arms-shape`). Width still grows about 3 times per doubling past 16; that rest is
-    `shift` (build: 4.8 M of 5.9 M at width 64, check 1.8 M of 2.8 M), which this sub-bullet first put down to the source-side copying of the next; the lifting spike below rules that out.
+    `shift` (build: 4.8 M of 5.9 M at width 64, check 1.8 M of 2.8 M), which this sub-bullet first put down to the source-side copying of the next; it is the module-wide pieces staying open (the m2 sub-bullet below).
   - *Why the tail rows cost calls times tail (2026-11-15).* Check work is about `m (168 + 85 k)` for k self-calls and
     an m-term tail (16 calls: 408 k to 2.71 M from m = 240 to 1920; 8 calls with 3000 terms: 2.05 M), against 168 per
     term with no calls (run `2026-11-15-c1-int-pads4`). The proof term grows the same way and the statement does
     not: 41 distinct proof nodes per tail term with one call, 266 with 16, while the statement stays near 10 per
-    term at both (a throwaway count on branch `spike-work-cap`, untimed). So the generator emits the tail several times over, and the kernel
+    term at both (a throwaway count on branch `spike-work-cap` (da73b8b, deleted), untimed). So the generator emits the tail several times over, and the kernel
     checks what it is given. Traced (decision f1): `machine/sim.rs#cont_rel_walk` builds `\a mu. sim(k2 a mu, ks2 a)`,
     and `c.at(ks2m)` shifts the source continuation, which holds the rest of the source with the tail, by 2 before
     `whnf` instantiates it. The rest mentions variables bound outside, so under de Bruijn every call rebuilds it:
@@ -224,12 +224,58 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
   - *What the spike shows.* Lifting removes most of the self-call rows' `k^2`: per doubling of the calls, work grows
     2.0 and 2.4 times from 16 to 64 (3.8 and 5.4 before), and the tail rows lose 41% to 60%. Build work falls on every
     row with a call (`self_calls_64` 3.02 M to 0.42 M); check work rises on the dispatch rows and on small ones
-    (`self_calls_2` 11 k to 31 k, C4 179 k to 334 k, width 64 2.80 M to 4.65 M). The likely cause, not measured: a
-    continuation's free variables have types that mention the telescope's early binders (`R`, the memory, the
-    relation), so the closure pulls in nearly every binder, and the kernel infers each `K`'s binder types once per
-    continuation. Dispatch build work does not move, so the width term past 16, which the `w^2` sub-bullet counted as
-    `shift` and put down to the source continuation, comes from some other shift; which one is open. Options
-    and status: `PARKED.md`, "The source continuation is re-shifted at every call".
+    (`self_calls_2` 11 k to 31 k, C4 179 k to 334 k, width 64 2.80 M to 4.65 M); the next sub-bullet finds why.
+    Options and status: `PARKED.md`, "The source continuation is re-shifted at every call".
+  - *Where the lift's check work goes, and a narrower lift (decision k3, 2026-11-15).* On branch `spike-k3m2-sites`
+    (3c8a1dc) the kernel charges each tick to its caller's `file:line`, per site kind, with the costliest call's term
+    kept (runs `2026-11-15-k3m2-arm-none`, `-arm-i1` and `-arm-used`, deterministic counts). At width 64 the i1 lift's
+    extra check work is in two places: `infer`'s application rule instantiating a spine's domains with the pending
+    arguments (`check.rs:539`, 0.66 M to 1.65 M) and the context lookup shifting a binder's type out to the use
+    (`check.rs:310`, 0.22 M to 0.92 M). `infer` itself does not move (0.27 M both), so the guess above that the kernel
+    re-infers each `K`'s binder types was wrong: `K`'s telescope closes over nearly every binder, those binders' types
+    are large (about 75 k nodes) and dependent, and each use copies them. Lifting over only the variables the
+    continuation uses (`Cx::lift_used` on the branch: `K u_1 .. u_m`, each binder's type pointing outward except for
+    the earlier used variables) keeps i1's gains and loses nothing on the dispatch rows (work in k, build plus check):
+
+| Row | Before | i1 lift | Used-variables lift |
+|---|---|---|---|
+| `doubling(12)` | 1660 | 1660 | 1660 |
+| `self_calls_2` | 31 | 51 | 50 |
+| `self_calls_64` | 4374 | 819 | 850 |
+| `self_calls_16_tail_1920` | 5868 | 2363 | 2417 |
+| `self_calls_8_tail_3000` | 4302 | 2524 | 2605 |
+| C4 | 481 | 627 | 469 |
+| depth 3, width 8 | 1286 | 1616 | 1162 |
+| depth 1, width 64 | 8678 | 10519 | 8675 |
+
+    Every row stays `ok`; the proof, JIT and wasm suites pass with it (run `2026-11-15-k3-suite-used`). The census rows
+    were not rerun.
+  - *Which shifts make the dispatch rows' width term (decision m2, 2026-11-15).* Same counters, width 64 (build
+    5.88 M, of it 4.82 M `shift`). Three generator-side places, each growing 3.3 to 3.6 times per doubling of the width:
+    the machine-side `whnf` in `machine/sim.rs#sim_step` (2.84 M over 844 calls, mostly beta instantiation of bodies up
+    to about 104 k nodes with 22 loose variables, 1.27 M of it shifting arguments); `Cx::at` moving the module-wide
+    terms into place (about 2.0 M: `machine/prog.rs` lines 465 and 507, `machine/statement.rs#table` and `#law`, three
+    sites in `machine/sim.rs`), each 58 k to 104 k nodes with 4 to 8 loose variables, copied once per depth; and the
+    rule scan in `machine/sim.rs#sim_step`, which compares every rule's `bm` by `def_eq` (0.98 M over 6241 calls, `w`
+    per call step; `kind()` scans the same way). The check side copies the same terms (`check.rs:544` 0.89 M,
+    `check.rs:539` 0.66 M). So the width term is not the source continuation but the module-wide pieces staying open.
+    Lifting those pieces too (`SEnv::real`'s `bm`, `bs`, `hc`, `sc` over the variables they use, when over 256 nodes;
+    runs `2026-11-15-k3m2-arm-real` and `2026-11-15-k3m2-real-{ms,hc,m,s}`) cuts width 64 from 8.68 M to 2.70 M and
+    C4 from 0.47 M to 0.23 M, but lifting `bs` raises `doubling(12)` from 1.66 M to 2.06 M, over the 2^21 cap: the
+    lifted `bs` becomes a closed prefix that `closed_prefix_spine` (`reduce.rs:99`) instantiates once per argument list
+    (24.6 k calls, 0.28 M). Lifting `bm` alone keeps the anchor at 1.72 M with the same width gain:
+
+| Row | Used-variables lift | Plus `bm` | Plus `bm`, `bs` |
+|---|---|---|---|
+| `doubling(12)` | 1660 | 1719 | 2120 |
+| `self_calls_64` | 850 | 853 | 854 |
+| C4 | 469 | 229 | 226 |
+| depth 3, width 8 | 1162 | 533 | 520 |
+| depth 1, width 16 | 968 | 384 | 383 |
+| depth 1, width 32 | 2678 | 930 | 927 |
+| depth 1, width 64 | 8675 | 2704 | 2700 |
+
+    Lifting every mark over 256 nodes instead ran out of memory (run `2026-11-15-k3m2-arm-marks`, 12 GB cap).
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4
