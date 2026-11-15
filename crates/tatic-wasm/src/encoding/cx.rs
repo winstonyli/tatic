@@ -5,37 +5,66 @@ use super::*;
 #[derive(Clone, Copy)]
 pub struct At(Expr, u32);
 
-/// The binder depth while a term is built. Binders give their variable as an `At`, so terms are written with names,
-/// not indices.
+/// The binders around a term while it is built: each one's type, built at the depth before it, outermost first.
+/// Binders give their variable as an `At`, so terms are written with names, not indices; the types are for `lift`.
 #[derive(Default)]
-pub struct Cx(u32);
+pub struct Cx(Vec<Expr>);
 
 impl Cx {
     /// The binder depth now: with a term, a key for "this term at this depth" (`machine/sim.rs`'s `conts`).
     pub fn depth(&self) -> u32 {
-        self.0
+        self.0.len() as u32
     }
     pub fn at(&self, a: At) -> Expr {
-        let d = self.0.checked_sub(a.1).expect("an At used below its birth depth");
+        let d = self.depth().checked_sub(a.1).expect("an At used below its birth depth");
         shift(&a.0, 0, d as i32)
     }
     /// `e`, built at the current depth.
     pub fn mark(&self, e: Expr) -> At {
-        At(e, self.0)
+        At(e, self.depth())
     }
-    /// `body` one binder deeper, with that binder's variable, and no binder emitted (the caller wraps the result).
-    pub fn under<R>(&mut self, body: impl FnOnce(&mut Cx, At) -> R) -> R {
-        self.0 += 1;
-        let x = At(var(0), self.0);
+    /// `body` under one more binder of type `ty` (built at the current depth), with that binder's variable, and no
+    /// binder emitted (the caller wraps the result).
+    pub fn under<R>(&mut self, ty: Expr, body: impl FnOnce(&mut Cx, At) -> R) -> R {
+        self.0.push(ty);
+        let x = At(var(0), self.depth());
         let b = body(self, x);
-        self.0 -= 1;
+        self.0.pop();
         b
     }
     pub fn lam(&mut self, ty: Expr, body: impl FnOnce(&mut Cx, At) -> Expr) -> Expr {
-        lam(ty, self.under(body))
+        lam(ty, self.under(ty, body))
     }
     pub fn pi(&mut self, ty: Expr, body: impl FnOnce(&mut Cx, At) -> Expr) -> Expr {
-        pi(ty, self.under(body))
+        pi(ty, self.under(ty, body))
+    }
+    /// `e` (built here) lambda-lifted over the variables it uses: `K u_1 .. u_m` with `K = \x_1:T_1 .. x_m:T_m.
+    /// e[u_i := x_i]`, `u_1` outermost, and `e` itself when it is closed. `K`'s body has no variable outside `K`, so a
+    /// shift of the result copies only the `T_j` and the `u_i`, not `e`: each `T_j` is `u_j`'s type with the earlier
+    /// `u_i` renamed to `x_i` and every other variable left pointing outside.
+    pub fn lift(&self, e: Expr) -> Expr {
+        let (d, l) = (self.depth(), e.loose());
+        if l == 0 {
+            return e;
+        }
+        assert!(l <= d, "a term with a variable outside its Cx");
+        let used: Vec<u32> = (0..l).rev().filter(|&k| tatic_kernel::mentions(&e, k)).collect();
+        // `t` (at depth d) under the first `jb` of K's binders, those of the used variables that come first: its
+        // variables from `l` up move past those binders, and each `k < l` becomes its binder or moves past them too
+        let rename = |t: Expr, jb: u32| -> Expr {
+            let t = shift(&t, l, (jb + l) as i32);
+            let args: Vec<Expr> = (0..l)
+                .rev()
+                .map(|k| match used[..jb as usize].iter().position(|&u| u == k) {
+                    Some(i) => var(jb - 1 - i as u32),
+                    None => var(k + jb),
+                })
+                .collect();
+            tatic_kernel::instantiate_all(&t, &args)
+        };
+        let tys: Vec<Expr> = used.iter().enumerate().map(|(j, &u)| rename(shift(&self.0[(d - 1 - u) as usize], 0, u as i32 + 1), j as u32)).collect();
+        let k = tys.into_iter().rev().fold(rename(e, used.len() as u32), |k, t| lam(t, k));
+        apps(k, used.iter().map(|&u| var(u)).collect())
     }
 }
 
@@ -49,7 +78,7 @@ pub fn tele<R>(c: &mut Cx, tys: &[Ty], xs: &mut Vec<At>, wrap: &dyn Fn(Expr, R) 
         return body(c, xs);
     }
     let ty = tys[xs.len()](c, xs);
-    let inner = c.under(|c, x| {
+    let inner = c.under(ty, |c, x| {
         xs.push(x);
         let b = tele(c, tys, xs, wrap, body);
         xs.pop();
@@ -79,9 +108,44 @@ mod tests {
     #[test]
     fn under_binds_a_variable_with_no_lambda() {
         let mut cx = Cx::default();
-        assert!(cx.under(|cx, x| cx.at(x)) == var(0));
-        let s = sigma(bool0(), Cx::default().under(|cx, x| id(bool0(), cx.at(x), t())));
+        assert!(cx.under(bool0(), |cx, x| cx.at(x)) == var(0));
+        let s = sigma(bool0(), Cx::default().under(bool0(), |cx, x| id(bool0(), cx.at(x), t())));
         assert!(tatic_kernel::typecheck(&s).is_ok());
+    }
+    /// Under `A : Type0, x : A, b : Bool, y : A`, `Id(A, x, y)` lifts to `K A x y`, `K` closed and over the three
+    /// variables it uses (not `b`), with `y`'s type renamed to `K`'s `A`; the lifted telescope checks and is equal to
+    /// the original.
+    #[test]
+    fn lift_closes_over_the_used_variables_only() {
+        let build = |lifted: bool| {
+            Cx::default().lam(sort(0), |c, a| {
+                let ta = c.at(a);
+                c.lam(ta, |c, x| {
+                    c.lam(bool0(), |c, _b| {
+                        let ta = c.at(a);
+                        c.lam(ta, |c, y| {
+                            let e = id(c.at(a), c.at(x), c.at(y));
+                            if lifted { c.lift(e) } else { e }
+                        })
+                    })
+                })
+            })
+        };
+        let (plain, lifted) = (build(false), build(true));
+        let body = (0..4).fold(lifted, |e, _| match e.node() { Node::Lam(_, b) => b, _ => panic!("a lambda") });
+        let mut args = vec![];
+        let mut k = body;
+        while let Node::App(f, x) = k.node() {
+            args.push(x);
+            k = f;
+        }
+        assert!(k.loose() == 0 && args == vec![var(0), var(2), var(3)], "K closed, applied to A x y");
+        let k_ty = |i: usize| (0..i).fold(k, |e, _| match e.node() { Node::Lam(_, b) => b, _ => panic!() });
+        assert!(matches!(k_ty(2).node(), Node::Lam(t, _) if t == var(1)), "y's type is K's own A");
+        assert!(tatic_kernel::typecheck(&lifted).is_ok());
+        assert!(tatic_kernel::def_eq(&lifted, &plain));
+        let closed = Cx::default().lam(sort(0), |c, _| c.lift(sort(0)));
+        assert!(closed == lam(sort(0), sort(0)), "a closed term is left as it is");
     }
     #[test]
     #[should_panic(expected = "below its birth depth")]

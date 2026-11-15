@@ -345,8 +345,8 @@ mod tests {
     fn sty_is_the_nested_prods() {
         let t = crate::wasm::table();
         let w = Machine { n: 64, fw: 0, table: t };
-        Cx::default().under(|c, base| {
-            c.under(|c, _| {
+        Cx::default().under(sort(2), |c, base| {
+            c.under(sort(2), |c, _| {
                 for ks in [vec![], vec![K::W], vec![K::B, K::W], vec![K::W, K::W, K::B, K::W, K::W]] {
                     let prods = ks.iter().rev().fold(c.at(base), |acc, k| prod(w.word(*k), acc));
                     assert!(prods == w.sty(c, &ks, base), "sty differs at {ks:?}");
@@ -469,7 +469,7 @@ mod tests {
         let out_of_range = std::panic::catch_unwind(|| {
             let t = crate::wasm::table();
             let w = Machine { n: 8, fw: 2, table: t };
-            Cx::default().under(|c, base| {
+            Cx::default().under(sort(2), |c, base| {
                 w.prog(c, &[Ins::Row { name: "local.get", operand: 2 }], &[], base, &[]);
                 sort(0)
             })

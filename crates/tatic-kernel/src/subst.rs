@@ -143,3 +143,14 @@ pub(super) fn is_var_free(s: &Spaces, e: &Expr, idx: u32) -> bool {
     })
 }
 
+
+/// [`instantiate_n`] at depth 0, for builders outside the kernel: `e` lives under `args.len()` binders and `args` are in
+/// application order (the last is `Var(0)`).
+pub fn instantiate_all(e: &Expr, args: &[Expr]) -> Expr {
+    with_spaces(|s| instantiate_n(s, e, &args.iter().collect::<Vec<_>>(), 0))
+}
+
+/// Whether `Var(k)` occurs free in `e` ([`hc::uses`] for one variable, so its bounds memo answers repeats).
+pub fn mentions(e: &Expr, k: u32) -> bool {
+    with_spaces(|s| hc::uses(s, e, k, 1))
+}

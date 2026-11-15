@@ -312,20 +312,13 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   with its arity trap (`jit/ir.rs#Dispatch`): the gate's one-arity guard and the fallback prover keep such a fragment
   from installing (`prove_install` false on the guard's probe term), so the change would buy no soundness and would
   move goldens and baseline rows. Status: decided against.
-- **The source continuation is re-shifted at every call** (decision f1, 2026-11-15) - what: the generator's
-  `machine/sim.rs#cont_rel_walk` shifts the source continuation, which holds the rest of the source with any tail, by
-  2 at every call, so check work is about `m (168 + 85 k)` for k calls and an m-term tail, and a body of k self-calls
-  grows near `k^2/2` (`docs/tier-cycle/`, "Unary closure calls nested (2026-11-14)"). Spiked (decision i1, branch
-  `spike-i1-lift`): lambda-lifting the two places the source reifies a continuation makes the self-call rows near
-  linear (`self_calls_64` 0.19 of its work) and cuts the tail rows by 41% to 60%, but raises the dispatch rows' check
-  work 21% to 30%, from copying the large binder types the closure takes in. Lifting over only the variables the
-  continuation uses (decision k3, branch `spike-k3m2-sites`) keeps the gains with no dispatch loss, all tests
-  passing, and lifting the module-wide `bm` the same way (decision m2) also cuts the dispatch rows' width term
-  (width 64 8.68 M to 2.70 M, C4 0.47 M to 0.23 M) with the anchor at 1.72 M; lifting `bs` too pushes the anchor
-  over the cap (same section, the k3 and m2 sub-bullets). Options left: land the used-variables lift for
-  continuations and `bm`; a lazy or fused shift in the kernel; or leave it to the work cap. Why parked: awaiting the
-  landing decision. Trigger: that decision. Evidence: same section, verified 2026-11-15. Status: held for the
-  landing decision (decision n, 2026-11-15).
+- **A lifted continuation costs small rows a constant** (decision n1, 2026-11-15) - what: since `Cx::lift` lifts the
+  source continuations and `bm`, small rows with a call gain 20 k to 38 k work each (`fib` 31 k to 61 k, `held_out_a`
+  34 k to 72 k, `self_calls_2` 31 k to 52 k), while every large row falls (`docs/tier-cycle/`, "Unary closure calls
+  nested (2026-11-14)", the landing sub-bullet). Not attributed; the likely place is the check of each `K`'s binder
+  types, which the unlifted continuation never had (inference, from the k3 counters' check sites). Why parked: about
+  2% of the cap per row, no verdict moves. Trigger: a census row near `MAX_GATE_WORK`, or a gate-time complaint on
+  small modules. Evidence: same section, verified 2026-11-15. Status: parked.
 - **A bit-trie for `table`'s static calls** - decided against (decision h3, by j2's count, 2026-11-15): in the 31
   `Accepted` census rows a static call reduces one `eq_bv` test at most, the chain's first, which a trie over 64 bits
   would test bit by bit all the same (`docs/tier-cycle/`, "Unary closure calls nested (2026-11-14)", the `table`

@@ -62,7 +62,9 @@ impl SEnv<'_> {
     /// the entry itself (`pos == own`), `S_N^pos args (\res. k res)` for a callee.
     pub fn call(&self, c: &mut Cx, pos: usize, args: &[At], k: &dyn Fn(&mut Cx, Expr) -> Expr) -> Expr {
         let f = self.callee(pos);
+        // lifted, so the rest of the source it holds is not copied each time the call is moved under more binders
         let kont = c.lam(bv_ty(self.n), |c, res| k(c, c.at(res)));
+        let kont = c.lift(kont);
         let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
         xs.push(kont);
         apps(c.at(f), xs)
@@ -73,6 +75,7 @@ impl SEnv<'_> {
     /// through `dispatch_chain`); an index outside the set answers `z`. `k` is bound once, outside the chain.
     pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], k: &dyn Fn(&mut Cx, Expr) -> Expr) -> Expr {
         let kont = c.lam(bv_ty(self.n), |c, res| k(c, c.at(res)));
+        let kont = c.lift(kont);
         let set = self.dynamic.get(args.len()).map_or(&[][..], |s| s.as_slice());
         let z = c.at(self.z);
         dispatch_chain(c, set, z, &mut |c, p, rest| {
@@ -373,7 +376,10 @@ impl<'a> Ctxt<'a> {
         self.building.borrow_mut().push(k);
         let g = self.g(k);
         let (bm, bs) = self.bm_bs(c, k, None);
-        let (bm, bs) = (c.mark(bm), c.mark(bs));
+        // `bm` is lifted: it grows with the module and every use moves it. `bs` is not: lifted, it becomes a closed
+        // prefix the kernel instantiates once per argument list (`docs/tier-cycle/`, "Unary closure calls nested
+        // (2026-11-14)").
+        let (bm, bs) = (c.mark(c.lift(bm)), c.mark(bs));
         let (hs, ts) = (g.hs(c, self.r), g.ts(c, self.r, self.z));
         let (hs, ts) = (c.mark(hs), c.mark(ts));
         let hc = c.mark(apps(c.at(self.fuel), vec![c.at(self.hm), c.at(self.tm), c.at(bm)]));

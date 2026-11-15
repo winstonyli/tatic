@@ -169,8 +169,8 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     `ks2` grows about 20 nodes per tail term at each call, against 4 for the machine side `k2`, whose code list is
     closed and shared. That gives the tail rows' `k m`, and the self-call rows' growth near `k^2/2` (`shift` is 490 k
     of 520 k build work at k = 32). The generator alone cannot avoid it, since the proof must name the source
-    remainder at each depth and the kernel has no `let`; the options are in `PARKED.md` ("The source continuation is
-    re-shifted at every call").
+    remainder at each depth and the kernel has no `let`; lambda-lifting the continuation fixes it (the
+    landing sub-bullet below, decision n1).
   - *The work cap replaces the cost (decisions e1, g1, h1, 2026-11-15).* Direct arms landed (h1): a `call_indirect`
     arm enters its callee directly (`machine/prog.rs#MeaningEnv`'s `direct`). Then `MAX_GATE_TREE`, `cost`,
     `call_sites`, `CALL_WEIGHT` and `module_cost` were deleted, with no tree pre-check; the gate runs build and check
@@ -225,7 +225,6 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     2.0 and 2.4 times from 16 to 64 (3.8 and 5.4 before), and the tail rows lose 41% to 60%. Build work falls on every
     row with a call (`self_calls_64` 3.02 M to 0.42 M); check work rises on the dispatch rows and on small ones
     (`self_calls_2` 11 k to 31 k, C4 179 k to 334 k, width 64 2.80 M to 4.65 M); the next sub-bullet finds why.
-    Options and status: `PARKED.md`, "The source continuation is re-shifted at every call".
   - *Where the lift's check work goes, and a narrower lift (decision k3, 2026-11-15).* On branch `spike-k3m2-sites`
     (3c8a1dc) the kernel charges each tick to its caller's `file:line`, per site kind, with the costliest call's term
     kept (runs `2026-11-15-k3m2-arm-none`, `-arm-i1` and `-arm-used`, deterministic counts). At width 64 the i1 lift's
@@ -276,6 +275,29 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
 | depth 1, width 64 | 8675 | 2704 | 2700 |
 
     Lifting every mark over 256 nodes instead ran out of memory (run `2026-11-15-k3m2-arm-marks`, 12 GB cap).
+  - *The lift landed (decision n1, 2026-11-15).* `Cx` records every binder's type (`under` takes it), and `Cx::lift`
+    lifts a term over the variables it uses. `SEnv::call` and `call_dyn` lift their continuation and `SEnv::real`
+    lifts `bm`, not `bs` (above). A threshold of 256 nodes below which nothing is lifted changed no row by more than
+    1 k and was dropped (runs `2026-11-15-n1-census_gate_work-th256` and `-gate_work_by_shape-th256`). Work in k,
+    build plus check, before and after (runs `2026-11-15-n1-gate_work_by_shape-base` and `-n1`, and for the 31
+    `Accepted` census rows `2026-11-15-n1-census-base` and `-n1`, deterministic counts; every row stays `Accepted`):
+
+| Rows | Before | After | Ratio |
+|---|---|---|---|
+| `doubling(12)` | 1661 | 1719 | 1.04 |
+| `self_calls_2` | 31 | 52 | 1.66 |
+| `self_calls_64` | 4375 | 854 | 0.20 |
+| `self_calls_16_tail_1920` | 5868 | 2446 | 0.42 |
+| C4 | 481 | 230 | 0.48 |
+| depth 1, width 64 | 8679 | 2705 | 0.31 |
+| census, all 31 rows | 1598 | 1465 | 0.92 |
+| census, largest row | 155 | 104 | 0.67 |
+| census, `fib` | 31 | 61 | 1.94 |
+| census, `held_out_a` | 34 | 72 | 2.08 |
+
+    Small rows with a call pay a constant: `fib`, `factorial`, `held_out_a` and `self_calls_2` gain 20 k to 38 k each,
+    about 2% of the cap, which is not yet attributed (`PARKED.md`, "A lifted continuation costs small rows a
+    constant"). The closure-carrying census rows fall 22% to 44%.
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4

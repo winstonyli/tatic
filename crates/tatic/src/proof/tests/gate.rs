@@ -892,7 +892,7 @@ fn gate_work_by_shape() {
         let src = format!("rec f n = if n <= 0 then 0 else {}", vec!["f (n - 1)"; k].join(" + "));
         row(format!("self_calls_{k}"), Box::new(move |s| source(s, &src)));
     }
-    // self-calls with a straight-line tail after them (`PARKED.md`, "The source continuation is re-shifted at every call")
+    // self-calls with a straight-line tail after them (`docs/tier-cycle/`, "Unary closure calls nested (2026-11-14)")
     for (k, m) in [(16usize, 1920usize), (8, 3000)] {
         let src = format!("rec f n = if n <= 0 then 0 else {} + {}", vec!["f (n - 1)"; k].join(" + "), vec!["n"; m].join(" + "));
         row(format!("self_calls_{k}_tail_{m}"), Box::new(move |s| source(s, &src)));

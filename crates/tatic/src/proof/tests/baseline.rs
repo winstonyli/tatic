@@ -360,3 +360,30 @@ fn verdicts_match() {
         assert_eq!(VERDICTS.iter().find(|(n, _)| n == name).unwrap().1, Kind::Accepted, "held-out row {name}");
     }
 }
+
+/// Build and check work per `Accepted` census row (`census_work <name> <ok> <build> <check>`), the census's
+/// `gate.rs`'s `gate_work_by_shape`: a change to the generator or kernel is read against these counts.
+#[test]
+#[ignore]
+fn census_gate_work() {
+    for (name, s, h) in census() {
+        if VERDICTS.iter().find(|(n, _)| *n == name).map(|r| r.1) != Some(Kind::Accepted) {
+            continue;
+        }
+        let row = std::thread::Builder::new()
+            .stack_size(tatic_kernel::CHECK_STACK)
+            .spawn(move || {
+                let c = compile::compile_specialised(&s, h)?;
+                Some(match &c.specialised {
+                    Some((s2, h2)) => super::gate::gate_work(s2, *h2, &c.frag),
+                    None => super::gate::gate_work(&s, h, &c.frag),
+                })
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        if let Some((ok, b, k)) = row {
+            println!("census_work {name} {ok} {b} {k}");
+        }
+    }
+}
