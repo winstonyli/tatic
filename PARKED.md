@@ -312,15 +312,6 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   with its arity trap (`jit/ir.rs#Dispatch`): the gate's one-arity guard and the fallback prover keep such a fragment
   from installing (`prove_install` false on the guard's probe term), so the change would buy no soundness and would
   move goldens and baseline rows. Status: decided against.
-- **A lifted continuation costs small rows a constant** (decision n1, 2026-11-15) - what: since `Cx::lift` lifts the
-  source continuations and `bm`, small rows with a call gain 20 k to 38 k work each (`fib` 31 k to 61 k, `held_out_a`
-  34 k to 72 k, `self_calls_2` 31 k to 52 k), while every large row falls (`docs/tier-cycle/`, "Unary closure calls
-  nested (2026-11-14)", the landing sub-bullet). Attributed (decision q4, same section, "Where the small rows'
-  constant goes"): the proof is built under the probe `CH` and the statement with `choose` inline, so their lifted
-  continuations differ and the check's final `def_eq` unfolds them. A probe-built statement removes it in a prototype
-  (branch `worktree-wf_79bbff3f-350-1`, de3d6b5), pending a decision. Why parked: about 2% of the cap per row, no
-  verdict moves. Trigger: that decision. Evidence: same section, verified 2026-11-15. Status: held for the
-  probe-built-statement decision.
 - **A bit-trie for `table`'s static calls** - decided against (decision h3, by j2's count, 2026-11-15): in the 31
   `Accepted` census rows a static call reduces one `eq_bv` test at most, the chain's first, which a trie over 64 bits
   would test bit by bit all the same (`docs/tier-cycle/`, "Unary closure calls nested (2026-11-14)", the `table`

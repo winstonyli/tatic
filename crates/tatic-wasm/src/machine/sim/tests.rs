@@ -1,7 +1,7 @@
 //! The generator on straight-line, `If` and self-call bodies: a mini source language mirrors what `tatic::proof::gate::source_fn`
 //! reads from a `Term`, so these tests need no term store.
 use super::*;
-use crate::machine::statement::{statement, statement_with, Clauses, SEnv, SrcFn, FIXED};
+use crate::machine::statement::{statement, statement_in, statement_with, Clauses, SEnv, SrcFn, FIXED};
 
 #[derive(Clone, Debug)]
 enum Src {
@@ -239,7 +239,8 @@ fn out_of_domain_answers_z() {
             ];
             let got = tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| {
                 let fuel = c.mark(nat2_lit(2));
-                let sc = Ctxt::new(c, w, &module, fuel, x[0], x[1]).real(c, 0).sc;
+                let ch = c.mark(choose_fn());
+                let sc = Ctxt::new(c, w, &module, ch, fuel, x[0], x[1]).real(c, 0).sc;
                 app3(c.at(sc), c.at(x[2]), lit(n, 0), c.at(x[3]))
             });
             let want = tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| c.at(x[1]));
@@ -414,6 +415,30 @@ fn a_unary_site_adds_no_branch() {
 /// One record of a module under test and the mirror source it must simulate; the position is the index.
 type Rec = (Entry, Src);
 
+/// The statement built under the probe and given `choose_fn` (`statement::through_probe`) is the one built with
+/// `choose_fn` in place of the probe: the probe changes how the terms lift, not what they say (decision r1). A choice
+/// that always takes the else branch states something else.
+#[test]
+fn the_probe_built_statement_is_the_inline_one() {
+    let mut modules: Vec<Vec<Rec>> =
+        [branch(), sum_loop(), factorial()].into_iter().map(|(_, arity, code, src)| vec![rec(arity, EnvAccess::Params(0), code, src)]).collect();
+    modules.push(dyn_records());
+    for recs in &modules {
+        let k = recs.len() - 1;
+        on_module(64, recs, |w, module| {
+            let probe = statement(w, module, k);
+            let inline_with = |ch: Expr| {
+                let mut c = Cx::default();
+                let ch = c.mark(ch);
+                statement_in(&mut c, ch, w, module, k, &FIXED)
+            };
+            assert!(def_eq(&probe, &inline_with(choose_fn())), "entry {k}: the probe-built statement is the inline one");
+            let else_only = Cx::default().lam(sort(0), |c, r| c.lam(bv_ty(1), |c, _| c.lam(c.at(r), |c, _| c.lam(c.at(r), |c, e| c.at(e)))));
+            assert!(!def_eq(&probe, &inline_with(else_only)), "entry {k}: a choice that ignores the condition states something else");
+        });
+    }
+}
+
 /// `f` over the module `recs`, on a `CHECK_STACK` thread, each record's source function built by `cps`.
 fn on_module<T: Send>(n: usize, recs: &[Rec], f: impl FnOnce(&Machine<'static>, &[Option<ModEntry>]) -> T + Send) -> T {
     std::thread::scope(|s| {
@@ -481,7 +506,8 @@ fn answers_z(recs: &[Rec], k: usize, head: u128) -> (bool, bool) {
         let side = |machine: bool| {
             let got = tele(&mut Cx::default(), &tys(), &mut vec![], &lam, &mut |c, x| {
                 let fuel = c.mark(nat2_lit(3));
-                let re = Ctxt::new(c, w, module, fuel, x[0], x[1]).real(c, k);
+                let ch = c.mark(choose_fn());
+                let re = Ctxt::new(c, w, module, ch, fuel, x[0], x[1]).real(c, k);
                 if machine {
                     app3(c.at(re.hc), w.frame(&[lit(n, head)]), c.at(x[2]), c.at(x[3]))
                 } else {

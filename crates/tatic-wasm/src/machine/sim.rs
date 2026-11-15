@@ -13,15 +13,11 @@
 //!     against 0. A callee's law enters its caller's proof only as a hypothesis; `closed` discharges it with the
 //!     callee's own proof.
 //!
-//! `CH` is a bound variable of the proof only: the statement uses the real `choose`, and `prove` applies the proof to it.
+//! The proof and the statement are both built under the probe `CH`: the statement puts `choose_fn` in for it
+//! (`machine/statement.rs#through_probe`), and `closed` applies the proof to `choose_fn`, so both lift alike.
 use super::statement::{call_cycle, head_tys, records_of, widen, Ctxt, ModEntry, G};
 use super::*;
 use std::cell::RefCell;
-
-/// `CH : Pi R:Sort0. Bv1 -> R -> R -> R`.
-fn ch_ty() -> Expr {
-    pi(sort(0), arrow(bv_ty(1), arrow(var(0), arrow(var(0), var(0)))))
-}
 
 /// The closed lemma `\R CH w t t' (pt : Id(R, t, t')) e e' (pe : Id(R, e, e')). Id(R, CH R w t e, CH R w t' e')`: J on each
 /// branch. It has no free variable, so applying it (`cong`) shifts none of its arguments under its binders: the proofs
@@ -118,11 +114,15 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
     let m = g.m;
     let cs = callees(k, &e.entry.code, &dynamic_sets(&records_of(module)));
     let err: RefCell<Option<String>> = RefCell::new(None);
-    let tys = head_tys(w, module, &cs, true);
     let proof = Cx::default().lam(ch_ty(), |c, ch| {
+        // the head telescope, then one hypothesis per callee: its law, stated under the same probe
+        let mut tys = head_tys(w);
+        for &p in &cs {
+            tys.push(ty!(|c, x| Ctxt::new(c, w, module, ch, x[0], x[2], x[3]).law(c, p)));
+        }
         tele(c, &tys, &mut vec![], &lam, &mut |c, x| {
             let (fuel, gn, r, z) = (x[0], x[1], x[2], x[3]);
-            let cx = Ctxt::new(c, w, module, fuel, r, z);
+            let cx = Ctxt::new(c, w, module, ch, fuel, r, z);
             let rules: Vec<CallRule> = cs
                 .iter()
                 .zip(&x[4..])
@@ -132,8 +132,8 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
                 })
                 .collect();
             let (hm, tm) = (cx.hm, cx.tm);
-            let (bm0, bs0) = cx.bm_bs(c, k, Some(ch));
-            let (bm, bs) = (c.mark(bm0), c.mark(bs0));
+            let own = cx.real(c, k);
+            let (bm, bs) = (own.bm, own.bs);
             let (hs0, ts0) = (g.hs(c, r), g.ts(c, r, z));
             let (hs, ts) = (c.mark(hs0), c.mark(ts0));
             g.binders(c, r, &lam, &mut |c, y| {
@@ -195,7 +195,7 @@ fn closed(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr, Str
     let e = module[k].as_ref().expect("proof_open found the entry");
     let cs = callees(k, &e.entry.code, &dynamic_sets(&records));
     let closed_callees: Vec<Expr> = cs.iter().map(|p| closed(w, module, *p)).collect::<Result<_, _>>()?;
-    let tys = head_tys(w, module, &cs, false);
+    let tys = head_tys(w);
     Ok(tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| {
         let nzs: Vec<At> = x.to_vec();
         let mut all: Vec<Expr> = nzs.iter().map(|a| c.at(*a)).collect();

@@ -25,7 +25,7 @@ use super::*;
 use std::cell::RefCell;
 
 /// What a source builder is given: the answer sort `r`, the entry's own fixpoint variable `g`, its parameters, the probe
-/// `ch` that stands for `choose` (the statement uses the real one: `None`), the outer fuel, the entry's own module
+/// `ch` that stands for `choose` (`Ctxt::ch`), the outer fuel, the entry's own module
 /// position, the callees' source functions (`S_N^c`, by module position) and the module's dynamic sets by arity
 /// (`machine::dynamic_sets`).
 pub struct SEnv<'a> {
@@ -35,7 +35,7 @@ pub struct SEnv<'a> {
     pub z: At,
     pub g: At,
     pub params: Vec<At>,
-    pub ch: Option<At>,
+    pub ch: At,
     pub fuel: At,
     pub own: usize,
     pub callees: Vec<(usize, At)>,
@@ -43,12 +43,9 @@ pub struct SEnv<'a> {
 }
 
 impl SEnv<'_> {
-    /// `choose R cond t e`, through the probe in the proof.
+    /// `choose R cond t e`, through the probe.
     pub fn choose(&self, c: &Cx, cond: Expr, t: Expr, e: Expr) -> Expr {
-        match self.ch {
-            Some(h) => apps(c.at(h), vec![c.at(self.r), cond, t, e]),
-            None => choose(c.at(self.r), cond, t, e),
-        }
+        apps(c.at(self.ch), vec![c.at(self.r), cond, t, e])
     }
     /// The function at module position `pos`: `g` for the entry itself (`pos == own`), else the callee's `S_N^pos`.
     pub fn callee(&self, pos: usize) -> At {
@@ -198,10 +195,10 @@ impl<'t> G<'t> {
             c.lam(rs, |c, _| c.at(z))
         })
     }
-    /// `Bm = \env fr mu k. M (prog code) fr 0 mu`, the body's answer passed to `k`; `ch` is the generator's probe, and
-    /// `table` builds the module's callee environment from `env` (the entry's own fuel-unrolled step).
+    /// `Bm = \env fr mu k. M (prog code) fr 0 mu`, the body's answer passed to `k`; `ch` is the probe, and `table`
+    /// builds the module's callee environment from `env` (the entry's own fuel-unrolled step).
     #[allow(clippy::too_many_arguments)]
-    pub fn bm(&self, c: &mut Cx, r: At, z: At, ch: Option<At>, code: &[Ins], arities: &[Option<usize>], dynamic: &[Vec<usize>], table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
+    pub fn bm(&self, c: &mut Cx, r: At, z: At, ch: At, code: &[Ins], arities: &[Option<usize>], dynamic: &[Vec<usize>], table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
         let (w, n) = (self.w, self.w.n);
         let hm = self.hm(c, r);
         c.lam(hm, |c, env| {
@@ -239,7 +236,7 @@ impl<'t> G<'t> {
     }
     /// `Bs = \g x.. ks. src`, `src` built by the entry's source closure; `fuel`, `callees` and `dynamic` are the module's.
     #[allow(clippy::too_many_arguments)]
-    pub fn bs(&self, c: &mut Cx, r: At, z: At, ch: Option<At>, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)], dynamic: &[Vec<usize>]) -> Expr {
+    pub fn bs(&self, c: &mut Cx, r: At, z: At, ch: At, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)], dynamic: &[Vec<usize>]) -> Expr {
         let n = self.w.n;
         let hs = self.hs(c, r);
         c.lam(hs, |c, g| {
@@ -267,22 +264,21 @@ impl<'t> G<'t> {
     }
 }
 
-/// The telescope `N gn R z`, then (for the proof and the closed composition) the laws of `callees`.
-pub(super) fn head_tys<'a>(w: Machine<'a>, module: &'a [Option<ModEntry<'a>>], callees: &[usize], with_laws: bool) -> Vec<Ty<'a>> {
-    let mut tys: Vec<Ty> = vec![ty!(|_c, _x| nat2()), ty!(|c, x| w.good_nat(c, x[0])), ty!(|_c, _x| sort(0)), ty!(|c, x| c.at(x[2]))];
-    if with_laws {
-        for &p in callees {
-            tys.push(ty!(|c, x| {
-                let cx = Ctxt::new(c, w, module, x[0], x[2], x[3]);
-                cx.law(c, p)
-            }));
-        }
-    }
-    tys
+/// The telescope `N gn R z` (the proof adds its callees' laws after it).
+pub(super) fn head_tys<'a>(w: Machine<'a>) -> Vec<Ty<'a>> {
+    vec![ty!(|_c, _x| nat2()), ty!(|c, x| w.good_nat(c, x[0])), ty!(|_c, _x| sort(0)), ty!(|c, x| c.at(x[2]))]
 }
 
-/// An entry's pieces as marks at the base depth of a statement or proof: its `Bm` and `Bs`, and the real (probe-free)
-/// fixpoints `N H timeout Bm` and `N Hs ts Bs`.
+/// `body` built under the probe `CH : ch_ty()`, then `choose_fn` put in for it: how the statement gets the real choice.
+/// The proof is built under the same probe and applied to `choose_fn` (`machine/sim.rs#closed`), so both state the
+/// same terms (`choose_fn`).
+pub(super) fn through_probe(body: impl FnOnce(&mut Cx, At) -> Expr) -> Expr {
+    let open = Cx::default().under(ch_ty(), body);
+    tatic_kernel::instantiate_all(&open, &[choose_fn()])
+}
+
+/// An entry's pieces as marks at the base depth of a statement or proof: its `Bm` and `Bs`, and the fixpoints
+/// `N H timeout Bm` and `N Hs ts Bs`, all through the probe.
 #[derive(Clone, Copy)]
 pub(super) struct Real {
     pub bm: At,
@@ -291,11 +287,13 @@ pub(super) struct Real {
     pub sc: At,
 }
 
-/// The module at one context: the fuel `N`, the answer sort `r` and `z`, with the real pieces of each entry built on
-/// demand at the depth this was made, so every mark is valid under all deeper binders.
+/// The module at one context: the probe `ch`, the fuel `N`, the answer sort `r` and `z`, with the pieces of each entry
+/// built on demand at the depth this was made, so every mark is valid under all deeper binders.
 pub(super) struct Ctxt<'a> {
     pub w: Machine<'a>,
     pub module: &'a [Option<ModEntry<'a>>],
+    /// The choice every piece is built through: the probe `CH` (`through_probe`), or a test's `choose_fn`.
+    pub ch: At,
     pub fuel: At,
     pub r: At,
     pub z: At,
@@ -312,7 +310,7 @@ pub(super) struct Ctxt<'a> {
 }
 
 impl<'a> Ctxt<'a> {
-    pub fn new(c: &mut Cx, w: Machine<'a>, module: &'a [Option<ModEntry<'a>>], fuel: At, r: At, z: At) -> Self {
+    pub fn new(c: &mut Cx, w: Machine<'a>, module: &'a [Option<ModEntry<'a>>], ch: At, fuel: At, r: At, z: At) -> Self {
         let g0 = G::fixed(w, 0);
         let hm = {
             let e = g0.hm(c, r);
@@ -324,7 +322,7 @@ impl<'a> Ctxt<'a> {
         };
         let arities = module.iter().map(|e| e.as_ref().map(|e| e.entry.arity)).collect();
         let dynamic = dynamic_sets(&records_of(module));
-        Ctxt { w, module, fuel, r, z, hm, tm, arities, dynamic, cl: &FIXED, memo: RefCell::new(vec![None; module.len()]), building: RefCell::new(vec![]) }
+        Ctxt { w, module, ch, fuel, r, z, hm, tm, arities, dynamic, cl: &FIXED, memo: RefCell::new(vec![None; module.len()]), building: RefCell::new(vec![]) }
     }
     pub fn entry(&self, k: usize) -> &'a ModEntry<'a> {
         self.module.get(k).and_then(|e| e.as_ref()).unwrap_or_else(|| panic!("no module entry at position {k}"))
@@ -353,20 +351,20 @@ impl<'a> Ctxt<'a> {
             })
         })
     }
-    /// `Bm_k` and `Bs_k`, through the probe `probe` if any; the callees' real pieces are those of `real`.
-    pub fn bm_bs(&self, c: &mut Cx, k: usize, probe: Option<At>) -> (Expr, Expr) {
+    /// `Bm_k` and `Bs_k`; the callees' pieces are those of `real`.
+    fn bm_bs(&self, c: &mut Cx, k: usize) -> (Expr, Expr) {
         let (e, g) = (self.entry(k), self.g(k));
         let cs: Vec<(usize, Real)> = callees(k, &e.entry.code, &self.dynamic).into_iter().map(|p| (p, self.real(c, p))).collect();
-        let bm = g.bm(c, self.r, self.z, probe, &e.entry.code, &self.arities, &self.dynamic, &|c, env| {
+        let bm = g.bm(c, self.r, self.z, self.ch, &e.entry.code, &self.arities, &self.dynamic, &|c, env| {
             // the entry's own position first, then its callees': the table's chain and the direct arms read this one list
             let picks: Vec<(usize, At)> = std::iter::once((k, env)).chain(cs.iter().map(|(p, re)| (*p, re.hc))).collect();
             (self.table(c, &picks), picks)
         });
         let scs: Vec<(usize, At)> = cs.iter().map(|(p, re)| (*p, re.sc)).collect();
-        let bs = g.bs(c, self.r, self.z, probe, e.src, self.fuel, k, &scs, &self.dynamic);
+        let bs = g.bs(c, self.r, self.z, self.ch, e.src, self.fuel, k, &scs, &self.dynamic);
         (bm, bs)
     }
-    /// Entry `k`'s real (probe-free) pieces, built once.
+    /// Entry `k`'s pieces, built once: the statement's and the proof's alike.
     pub fn real(&self, c: &mut Cx, k: usize) -> Real {
         let cached = self.memo.borrow()[k];
         if let Some(re) = cached {
@@ -375,7 +373,7 @@ impl<'a> Ctxt<'a> {
         assert!(!self.building.borrow().contains(&k), "the module's calls form a cycle through position {k} (call_cycle rules this out before a statement is built)");
         self.building.borrow_mut().push(k);
         let g = self.g(k);
-        let (bm, bs) = self.bm_bs(c, k, None);
+        let (bm, bs) = self.bm_bs(c, k);
         // `bm` is lifted: it grows with the module and every use moves it. `bs` is not: lifted, it becomes a closed
         // prefix the kernel instantiates once per argument list (`docs/tier-cycle/`, "Unary closure calls nested
         // (2026-11-14)").
@@ -441,17 +439,21 @@ pub fn statement(m: &Machine, module: &[Option<ModEntry>], entry: usize) -> Expr
 
 /// `statement` under the clauses `cl` (O3's seam; only `statement` passes anything but a test's weakening).
 pub(super) fn statement_with(m: &Machine, module: &[Option<ModEntry>], entry: usize, cl: &Clauses) -> Expr {
+    through_probe(|c, ch| statement_in(c, ch, m, module, entry, cl))
+}
+
+/// `statement_with` built in `c` through the choice `ch`.
+pub(super) fn statement_in(c: &mut Cx, ch: At, m: &Machine, module: &[Option<ModEntry>], entry: usize, cl: &Clauses) -> Expr {
     let w = widen(m, module);
     if !cl.quantify_fuel {
         // `Pi R z, law_entry` at the fuel numeral 2
         let tys = vec![ty!(|_c, _x| sort(0)), ty!(|c, x| c.at(x[0]))];
-        return tele(&mut Cx::default(), &tys, &mut vec![], &pi, &mut |c, x| {
+        return tele(c, &tys, &mut vec![], &pi, &mut |c, x| {
             let fuel = c.mark(nat2_lit(2));
-            Ctxt { cl, ..Ctxt::new(c, w, module, fuel, x[0], x[1]) }.law(c, entry)
+            Ctxt { cl, ..Ctxt::new(c, w, module, ch, fuel, x[0], x[1]) }.law(c, entry)
         });
     }
-    let tys = head_tys(w, module, &[], false);
-    tele(&mut Cx::default(), &tys, &mut vec![], &pi, &mut |c, x| {
-        Ctxt { cl, ..Ctxt::new(c, w, module, x[0], x[2], x[3]) }.law(c, entry)
+    tele(c, &head_tys(w), &mut vec![], &pi, &mut |c, x| {
+        Ctxt { cl, ..Ctxt::new(c, w, module, ch, x[0], x[2], x[3]) }.law(c, entry)
     })
 }

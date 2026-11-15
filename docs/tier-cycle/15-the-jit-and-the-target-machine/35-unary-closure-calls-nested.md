@@ -296,8 +296,8 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
 | census, `held_out_a` | 34 | 72 | 2.08 |
 
     Small rows with a call pay a constant: `fib`, `factorial`, `held_out_a` and `self_calls_2` gain 20 k to 38 k each,
-    about 2% of the cap, which is not yet attributed (`PARKED.md`, "A lifted continuation costs small rows a
-    constant"). The closure-carrying census rows fall 22% to 44%.
+    about 2% of the cap (attributed in decision q4 and removed in decision r1, both below). The closure-carrying
+    census rows fall 22% to 44%.
   - *The rule scan compares by identity first (decision o1, 2026-11-15).* The machine's `Bm` at a call is the rule's
     own term as built, so `machine/sim.rs#sim_step` now finds the called rule by `==`, at first falling back to
     `def_eq` when no rule matched that way. Across all 12 test binaries of the wasm, proof and kernel crates with ignored tests
@@ -315,7 +315,7 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     most on `doubling(12)` (1719 to 1662, build 1075 to 1018), the 15 shape rows 13819 to 13618 and the census 1462 to
     1460, with check work unchanged (runs `2026-11-15-p1q1-gate_work_by_shape` and `-census_gate_work`).
   - *Where the small rows' constant goes (decision q4, 2026-11-15).* With the k3 counters ported onto main (branch
-    `worktree-wf_79bbff3f-350-1`, de3d6b5; an arm that turns `Cx::lift` off; runs `2026-11-15-q4-all-lift`,
+    `worktree-wf_79bbff3f-350-1`, de3d6b5, deleted after r1; an arm that turns `Cx::lift` off; runs `2026-11-15-q4-all-lift`,
     `-all-nolift`, `-div-*`, `-t-*`), build work does not move (`fib` 20.0 k to 20.1 k) and the constant is all check:
     `fib` 11.4 k to 41.0 k, `self_calls_2` 11.4 k to 32.1 k, `factorial` 31.1 k to 51.9 k, `held_out_a` 12.1 k to
     49.1 k. Of `fib`'s, 29.7 k is one call: `check_node`'s final comparison of inferred against expected type, mostly
@@ -331,6 +331,16 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     `doubling(12)` 1662 to 1584, `self_calls_64` 852 to 548, C4 175 to 128, width 64 1723 to 890, and the census
     (30 rows) 1392 to 856, every row still checking (runs `2026-11-15-q4-all-probe-own`, `-census-probeown`,
     `-tests-tatic-probe`, `-tests-wasm-probe`). The per-site rows are inclusive and overlap; the by-kind totals add up.
+  - *The statement is built under the probe too (decision r1, 2026-11-15).* `machine/statement.rs#through_probe` builds
+    the statement under `CH` and then puts `choose_fn` in, and `machine/sim.rs#proof_open` takes the entry's own `bm`
+    and `bs` from `Ctxt::real`, so both sides lift the same pieces; one build path remains (the `Option` probe and the
+    inline `choose` are gone). `the_probe_built_statement_is_the_inline_one` checks that the statement is `def_eq` to
+    the one built with `choose_fn` in place of the probe, and differs under a choice that ignores its condition. The
+    counts match the prototype's (runs `2026-11-15-r1-gate_work_by_shape` against `-p1qb-gate_work_by_shape`, and
+    `-r1-census_gate_work` against `-p1q-census_gate_work`; work in k, build plus check): `fib` 61.1 to 21.7,
+    `doubling(12)` 1662 to 1584, `self_calls_2` 52 to 22, `self_calls_64` 852 to 548, C4 175 to 128, width 64 1723 to
+    890, the 15 shape rows 13618 to 10586 and the census (31 rows) 1460 to 897, every row still `ok` or `Accepted`
+    (suites: run `2026-11-15-r1-suite`).
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4

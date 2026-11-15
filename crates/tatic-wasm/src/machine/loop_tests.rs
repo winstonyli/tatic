@@ -3,8 +3,8 @@
 use super::tests::{konst, row};
 use super::*;
 
-/// The test's `MeaningEnv` at the answer type `r` with the guard's else answer `z`: no `choose`, the environment of no functions (a call answers 0 at
-/// the memory it was given), and `restart` as given.
+/// The test's `MeaningEnv` at the answer type `r` with the guard's else answer `z`: the real `choose_fn`, the
+/// environment of no functions (a call answers 0 at the memory it was given), and `restart` as given.
 fn meaning_env(c: &mut Cx, w: &Machine, r: At, z: At, restart: At) -> MeaningEnv<'static> {
     let n = w.n;
     let none = c.lam(w.v(), |c, _j| {
@@ -17,7 +17,8 @@ fn meaning_env(c: &mut Cx, w: &Machine, r: At, z: At, restart: At) -> MeaningEnv
         })
     });
     let none = c.mark(none);
-    MeaningEnv { r, ch: None, z, calls: none, restart, dynamic: &[], direct: &[] }
+    let ch = c.mark(choose_fn());
+    MeaningEnv { r, ch, z, calls: none, restart, dynamic: &[], direct: &[] }
 }
 
 /// A `restart` for tests whose code holds no `Br`, or whose `Br` is not taken: `\fr mu. kk fr (0, s) mu` (`R` is

@@ -15,19 +15,20 @@
 //! rest(op x y), z)`, with `z` the statement's out-of-fuel answer (`MeaningEnv::z`). Nothing is postulated.
 use super::*;
 
-/// `choose w x y = w (Lift R) (\c Y g. g (c R x y)) R id`, with `Lift R = Pi Y:Sort0. (R -> Y) -> Y`: a one-bit word
-/// opens only at Sort1, and `Lift R` carries the Sort0 answer through it.
-///
-/// It is the application of the closed `choose_fn` to its four arguments, never an unfolded copy: the arguments (a branch
-/// holds the rest of the program) are neither shifted under `choose`'s binders when built nor again when a conversion
-/// reduces it, and the proof, which takes the real choice as its probe `CH`, then states the very term the statement
-/// does, so the kernel's final comparison finds them equal without reducing a thing (a chain of `n` branches cost `n^2`
-/// shifts when it unfolded them).
-pub fn choose(r: Expr, w: Expr, x: Expr, y: Expr) -> Expr {
-    apps(choose_fn(), vec![r, w, x, y])
+/// `CH : Pi R:Sort0. Bv1 -> R -> R -> R`, the type of `choose_fn` and of the probe that stands for it.
+pub fn ch_ty() -> Expr {
+    pi(sort(0), arrow(bv_ty(1), arrow(var(0), arrow(var(0), var(0)))))
 }
 
-/// `\R w x y. choose R w x y`, closed: the one definition of the choice.
+/// `\R w x y. w (Lift R) (\c Y g. g (c R x y)) R id`, with `Lift R = Pi Y:Sort0. (R -> Y) -> Y`, closed: the one
+/// definition of the choice. A one-bit word opens only at Sort1, and `Lift R` carries the Sort0 answer through it.
+///
+/// A choice is built as the probe `CH R w x y`, never an unfolded copy: the arguments (a branch holds the rest of the
+/// program) are neither shifted under the choice's binders when built nor again when a conversion reduces it. The
+/// statement and the proof are both built under `CH` and get this term for it only at the end, so they state the very
+/// same terms and the kernel's final comparison finds them equal without reducing a thing (a chain of `n` branches
+/// cost `n^2` shifts when it unfolded them; `Cx::lift` would otherwise lift a continuation over `CH` on one side and not
+/// on the other, `docs/tier-cycle/`, "Unary closure calls nested (2026-11-14)").
 pub fn choose_fn() -> Expr {
     Cx::default().lam(sort(0), |c, r| {
         c.lam(bv_ty(1), |c, w| {
@@ -453,7 +454,8 @@ mod tests {
                     c.lam(mem, |c, mu2| app3(c.at(x[2]), c.at(fr2), mkpair(c.at(x[0]), lit(n, 0), c.at(x[5])), c.at(mu2)))
                 });
                 let restart = c.mark(restart);
-                let me = MeaningEnv { r, ch: None, z: x[7], calls: none, restart, dynamic: &[], direct: &[] };
+                let ch = c.mark(choose_fn());
+                let me = MeaningEnv { r, ch, z: x[7], calls: none, restart, dynamic: &[], direct: &[] };
                 let l = app3(w.meaning(c, p, x[2], &me), fr, c.at(x[5]), c.at(x[6]));
                 let (p, q) = if b_minus_a { (x[4], x[3]) } else { (x[3], x[4]) };
                 let val = app2(sub(n), c.at(p), c.at(q));

@@ -58,8 +58,9 @@ pub struct Machine<'t> {
     pub table: &'t Table,
 }
 
-/// What `meaning` is given beside the program and its continuation: the answer type `r`; for the generator's proofs,
-/// `ch`, an opaque `choose` (`Pi R:Sort0. Bv_1 -> R -> R -> R`) an `If` uses in place of the real one; and `calls`, the
+/// What `meaning` is given beside the program and its continuation: the answer type `r`; `ch`, the choice an `If` and a
+/// Word guard apply (`Pi R:Sort0. Bv_1 -> R -> R -> R`: the probe `CH` while a statement or proof is built, or
+/// `choose_fn` itself); and `calls`, the
 /// callee environment `V -> Fr -> Mem -> Ret -> R` (`Ret = V -> Mem -> R`) a `Call(j)` continues into at `j`, which the
 /// statement builder fills from the module fixpoint over fuel; and `restart`, `Fr -> Mem -> R`, what a `Br` continues
 /// into: the activation's own entry run again at a frame and memory with the activation's own return continuation
@@ -67,7 +68,7 @@ pub struct Machine<'t> {
 #[derive(Clone, Copy)]
 pub struct MeaningEnv<'a> {
     pub r: At,
-    pub ch: Option<At>,
+    pub ch: At,
     pub calls: At,
     pub restart: At,
     /// The `R`-typed answer a Word guard's else branch takes (the statement's out-of-fuel answer `z`).
@@ -352,7 +353,7 @@ impl Machine<'_> {
         sigrec(motive, step, c.at(st))
     }
     /// The constructors' meanings.
-    fn interp(&self, c: &mut Cx, r: At, ch: Option<At>, z: At, calls: At, restart: At, dynamic: &[Vec<usize>], direct: &[(usize, At)]) -> Vec<Expr> {
+    fn interp(&self, c: &mut Cx, r: At, ch: At, z: At, calls: At, restart: At, dynamic: &[Vec<usize>], direct: &[(usize, At)]) -> Vec<Expr> {
         let (v, v1) = (self.v(), bv_ty(1));
         let w = *self;
         let fr_ty = self.fr();
@@ -382,11 +383,8 @@ impl Machine<'_> {
                 })
             })
         };
-        // `choose R cond t e`, through the proof's opaque probe when there is one
-        let pick = |c: &Cx, cond: Expr, t: Expr, e: Expr| match ch {
-            Some(f) => apps(c.at(f), vec![c.at(r), cond, t, e]),
-            None => choose(c.at(r), cond, t, e),
-        };
+        // `choose R cond t e`, through the environment's choice
+        let pick = |c: &Cx, cond: Expr, t: Expr, e: Expr| apps(c.at(ch), vec![c.at(r), cond, t, e]);
         // a 0-to-1 row pushes its operand's value at the frame
         let konst = shape(c, &[self.operand_ty()], &|a| prod(v, a), &|a| a, &|c, a, ops, rest, fr, st, mu| {
             let kont = c.lam(v, |c, x| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(x), c.at(st)), c.at(mu)));
