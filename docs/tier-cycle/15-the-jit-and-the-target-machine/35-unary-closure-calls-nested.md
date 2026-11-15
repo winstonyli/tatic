@@ -314,6 +314,23 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     names what each side is doing (`kind`) only when it reports a reason, not on every step; build work falls again,
     most on `doubling(12)` (1719 to 1662, build 1075 to 1018), the 15 shape rows 13819 to 13618 and the census 1462 to
     1460, with check work unchanged (runs `2026-11-15-p1q1-gate_work_by_shape` and `-census_gate_work`).
+  - *Where the small rows' constant goes (decision q4, 2026-11-15).* With the k3 counters ported onto main (branch
+    `worktree-wf_79bbff3f-350-1`, de3d6b5; an arm that turns `Cx::lift` off; runs `2026-11-15-q4-all-lift`,
+    `-all-nolift`, `-div-*`, `-t-*`), build work does not move (`fib` 20.0 k to 20.1 k) and the constant is all check:
+    `fib` 11.4 k to 41.0 k, `self_calls_2` 11.4 k to 32.1 k, `factorial` 31.1 k to 51.9 k, `held_out_a` 12.1 k to
+    49.1 k. Of `fib`'s, 29.7 k is one call: `check_node`'s final comparison of inferred against expected type, mostly
+    instantiation in `closed_prefix_spine` (`reduce.rs:99`, 2 to 2437 calls). The cause is the probe: the proof is
+    built under a variable `CH` standing for `choose` and closed by applying it to `choose_fn()`, while the statement
+    is built with `choose` inline. `Cx::lift` makes `CH` a parameter of the proof's `K` but leaves `choose` inside the
+    statement's, so after substitution the two sides hold different closed lambdas that agree only after beta;
+    unlifted, the comparison was cheap (831 work over 1734 calls). The calls' continuations carry about 28 k of it and
+    `bm` about 1.3 k; lifting one side only does not help; a size threshold cannot separate small rows (their lifted
+    terms span the big rows' sizes; inferred from the logged sizes, no threshold run). A prototype builds the statement
+    under the same probe and then puts `choose_fn()` in, and takes the proof's own `bm` and `bs` from the same lifted
+    pieces: work in k, build plus check, `fib` 61.1 to 21.7 (31.4 unlifted), `factorial` 67.8 to 40.7,
+    `doubling(12)` 1662 to 1584, `self_calls_64` 852 to 548, C4 175 to 128, width 64 1723 to 890, and the census
+    (30 rows) 1392 to 856, every row still checking (runs `2026-11-15-q4-all-probe-own`, `-census-probeown`,
+    `-tests-tatic-probe`, `-tests-wasm-probe`). The per-site rows are inclusive and overlap; the by-kind totals add up.
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4
