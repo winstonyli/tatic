@@ -3,7 +3,7 @@
 The question: if every closure value in a module takes one argument, can a k-argument closure call be built as k
 one-argument calls, so the module stays `Dispatch::Fast` and the gate reads it with no mixed-arity guard, and what does
 that move? Decision m6′ (the deep survey's synthesis), with the cap of decision t1. Code: `jit/ir.rs#MAX_NEST`,
-`ir::Module::unary`, `compile.rs#nest_calls`; gate: `proof/gate.rs#nested`, `call_arities`, `apply`, `call_sites`.
+`ir::Module::unary`, `compile.rs#nest_calls`; gate: `proof/gate.rs#nested`, `call_arities`, `apply` (and `call_sites`, deleted with the cost in e1).
 
 - **Verdicts.** Four rows of `proof/tests/baseline.rs#VERDICTS` go from `NotCovered` to `Accepted`, and no other row
   moves: `inconsistent_arity_loop_carried_parameter_loop`, `inconsistent_arity_parameter`,
@@ -20,7 +20,7 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
   (`an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`), so soundness rests on `well_typed`
   running first, which `prove_install` enforces by taking its `WellTyped` (decision w1; `PARKED.md`, "Closures of more than one arity in one module").
 - **The cost model.** The `Fast` lowering evaluates a non-`Read` callee twice, so a nested k-argument call makes
-  `2^k - 1` `call_indirect`s; `call_sites` now weighs it so (`a_nested_closure_call_costs_its_doubling`). That puts the
+  `2^k - 1` `call_indirect`s; `call_sites` weighed it so, until the work cap replaced the cost (e1) (`a_nested_closure_call_costs_its_doubling`). That puts the
   one live k=3 site tried, C4 (six one-argument closures, 7 calls), over `MAX_GATE_TREE`: 7 x width 6 x `CALL_WEIGHT`
   228 = 9576 against 8192 (9840 with its tree, v2's table below; x1's width product, which made it 289596, was deleted in z1), so it is `NotCovered` though it compiles (`unary_live_sites_install_with_a_proof`; the spike
   had costed the site as 1). C1, C8u, C7L and C6 install with a proof and agree with `apply_term`.
