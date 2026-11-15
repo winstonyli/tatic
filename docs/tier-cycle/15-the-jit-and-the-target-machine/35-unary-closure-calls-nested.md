@@ -22,7 +22,7 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
 - **The cost model.** The `Fast` lowering evaluates a non-`Read` callee twice, so a nested k-argument call makes
   `2^k - 1` `call_indirect`s; `call_sites` now weighs it so (`a_nested_closure_call_costs_its_doubling`). That puts the
   one live k=3 site tried, C4 (six one-argument closures, 7 calls), over `MAX_GATE_TREE`: 7 x width 6 x `CALL_WEIGHT`
-  228 = 9576 against 8192 (9840 with its tree, v2's table below; 289596 since decision x1 adds the width product), so it is `NotCovered` though it compiles (`unary_live_sites_install_with_a_proof`; the spike
+  228 = 9576 against 8192 (9840 with its tree, v2's table below; x1's width product, which made it 289596, was deleted in z1), so it is `NotCovered` though it compiles (`unary_live_sites_install_with_a_proof`; the spike
   had costed the site as 1). C1, C8u, C7L and C6 install with a proof and agree with `apply_term`.
 - **The budget is not too strict for C4; it under-weighted nested sites.** With the budget bypassed (probe
   `docs/runs/2026-11-14/patches/v2-c4-gate-work.patch`, test `v2_probe`, run `2026-11-14-v2-c4-gate-work-b`, release,
@@ -42,7 +42,7 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
   and 2.2 times the anchor's wall, so a nested site just under the budget could take about twice the anchor's gate
   time (fixed by decision x1, next bullet). `C4x2` (two k=3 sites in one body) is outside the source reading
   ("position 0 is outside what the source reading takes"), so it was not measured.
-- **A nested site's gate work is the product of its calls' widths (decision x1).** Probe
+- **A nested site's gate work is the product of its calls' widths (decision x1; the charge was deleted in z1, last bullet of the next).** Probe
   `docs/runs/2026-11-14/patches/x1-nested-site-rows.patch` builds one-site rows (k = 2 or 3; widths 2 to 9; bodies
   plain or under `if`s) and runs the gate with the budget bypassed; their retired instructions (best of 3, CPU 4,
   repeating within 0.1%; `docs/runs/2026-11-14/x1-icount.txt`) less a compile-only row (30 M), in nodes at
@@ -61,9 +61,9 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
   At k = 2 the work is quadratic plus a fixed part, about `29 * width^2 + 470` nodes over the five widths (`x1_k2b2`
   to `x1_k2b8`, within 3%); at k = 3 it grows like `width^7` over four (`0.45 M * width^7` instructions within 10% from
   width 4 up; width 3 sits over it by a fixed part; the local exponent rises from 5.3 to 7.3, so past width 7 it may
-  outgrow the charge). So `call_sites` now adds, to a nested call's `2^k - 1` calls, the product of their widths,
+  outgrow the charge). So `call_sites` added (until z1), to a nested call's `2^k - 1` calls, the product of their widths,
   `width^(2^k - 1)` nodes, counted in sites of `CALL_WEIGHT` and rounded down: no new constant, and 0 at k = 2 up to
-  width 6 (`a_nested_closure_call_costs_the_product_of_its_widths`). It charges every row above at or over its work,
+  width 6 (`a_nested_closure_call_costs_the_product_of_its_widths`, deleted in z1). It charges every row above at or over its work,
   and nearly predicts v2's rows: K3w14 (width 5) 86252 against 10.2 times the anchor (83600 nodes), and C4 (width 6)
   289596 against 35.9 times (294000, so 1.5% under; v2 counted kernel work, not instructions, so these pairs are
   coarser). The k = 2 rows stay charged above their work (2.5 to 3.2 times over the five). No verdict moves: every
@@ -100,8 +100,40 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
   - *With both caches* every row is linear: k = 3 build work 0.29 M to 0.80 M and check work 0.17 M to 0.39 M from
     width 3 to 9 (`y_k3_p6`: about 1 s against 214 s); `f (g 1 2) 3` at width 8, 6551 s before, builds and checks in
     1.3 s. Every row stays `Accepted`; the `proof::` suite (137 passed, the 2 failures being the budget's own tests
-    with the budget bypassed) and the kernel and wasm suites pass with both caches. The fix is open (`PARKED.md`,
-    "Gate work multiplies across a body's dispatches").
+    with the budget bypassed) and the kernel and wasm suites pass with both caches.
+  - *Landed (decision z1, 2026-11-15).* Both caches are in the code: `machine/sim.rs`'s `conts` (keyed by
+    `Cx::depth` and the continuation pair) and `InferCache`'s `checked` in `crates/tatic-kernel/src/check.rs` (keyed
+    like `infer`'s memo, by both terms and the context windows each can depend on). x1's product term is deleted from
+    `call_sites`. `gate_work_is_linear_in_sequenced_dispatches` builds `f (.. (f 1 3) ..) 3` at depths 1 to 3 over 8
+    closures (3, 9, 21 dispatches in sequence) and holds build and check work under 1.1 times the growth in sites;
+    with the check cache off it fails at once (check work 11.8 times from 3 to 9 dispatches, run at width 3 so the exponential row ends; run `2026-11-15-z1-red2`).
+    `gate_work_by_shape` (ignored; run `2026-11-15-z1-shape-fit`, kernel work, deterministic) prints each shape the cost
+    weighs beside `doubling(12)`'s 1.66 M (build plus check):
+
+| Row | Cost | Work (M) | Work / anchor | Cost / budget |
+|---|---|---|---|---|
+| `self_calls_32` | 7494 | 0.80 | 0.48 | 0.91 |
+| `self_calls_64` | 14982 | 4.37 | 2.63 | 1.83 |
+| `self_calls_16_tail_1920` | 7590 | 5.87 | 3.53 | 0.93 |
+| `self_calls_8_tail_3000` | 7878 | 4.30 | 2.59 | 0.96 |
+| C4 (k = 3, width 6) | 9840 | 0.77 | 0.46 | 1.20 |
+| depth 1, width 8 (3 dispatches) | 5750 | 0.68 | 0.41 | 0.70 |
+| depth 2, width 8 (9) | 16698 | 1.18 | 0.71 | 2.04 |
+| depth 3, width 8 (21) | 38590 | 2.26 | 1.36 | 4.71 |
+| depth 1, width 16 | 11270 | 1.65 | 1.00 | 1.38 |
+| depth 1, width 32 | 22310 | 4.87 | 2.93 | 2.72 |
+| depth 1, width 64 | 44390 | 16.35 | 9.85 | 5.42 |
+
+  - *What the refit found.* Work is linear in the dispatches in sequence (an added dispatch over 8 closures costs
+    about 90 k, 55 nodes of the anchor per arm, against `CALL_WEIGHT`'s 228) but not in width: one dispatch's work per
+    doubling of width rises 1.9, 2.4, 2.9, 3.4 times from width 4 to 64, so a dispatch over w closures costs about
+    `w^2` at large w, and the self-call family grows faster than linear in its sites too (3.8 and 5.4 times per
+    doubling past 16). No single per-site weight fits both. The cost errs both ways: dispatch rows are charged
+    over their work (C4 at 0.46 of the anchor and depth 2 at 0.71 are refused), while the two self-call rows with a
+    straight-line tail, from the v0.8 review probe, are admitted at 0.93 and 0.96 of the budget with 3.5 and 2.6
+    times the anchor's work (their wall time, about 3 s, is in the `PARKED.md` entry below). The check cache does not
+    fix them: their check work is 2.7 M and 2.0 M with it. `CALL_WEIGHT` stays 228 until the
+    cost's shape is decided (`PARKED.md`, "A call budget that bounds gate time").
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the budget refuses any nested k=4 reading first: 15 calls over at least 4

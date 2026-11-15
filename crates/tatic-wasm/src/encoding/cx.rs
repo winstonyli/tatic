@@ -11,6 +11,10 @@ pub struct At(Expr, u32);
 pub struct Cx(u32);
 
 impl Cx {
+    /// The binder depth now: with a term, a key for "this term at this depth" (`machine/sim.rs`'s `conts`).
+    pub fn depth(&self) -> u32 {
+        self.0
+    }
     pub fn at(&self, a: At) -> Expr {
         let d = self.0.checked_sub(a.1).expect("an At used below its birth depth");
         shift(&a.0, 0, d as i32)

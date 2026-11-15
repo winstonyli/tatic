@@ -6,7 +6,7 @@ use tatic_wasm::machine::Ins;
 use crate::jit::compile::{compile_specialised, CompiledFragment};
 use crate::lang::term::{Hash, PrimOp, TermStore};
 use crate::jit::JitEngine;
-use crate::proof::gate::{build, gate, Layer, Verdict, CALL_WEIGHT, MAX_GATE_TREE};
+use crate::proof::gate::{build_within, gate, Layer, Verdict, CALL_WEIGHT, MAX_GATE_TREE};
 use crate::support::samples::{
     a_capturing_closure_call, a_pap_capturing, capturing_closure_loop, factorial, fib, inc, partial_application_loop,
     redundant_arithmetic_recursion, source, straight_line,
@@ -135,29 +135,33 @@ fn left_mod_chain(d: usize) -> String {
 /// `src` at depths 16, 32, 64 is accepted, and its check and build work (`tatic_kernel::work`) each grow under 2.2x per
 /// doubling of depth.
 fn assert_linear(name: &str, src: fn(usize) -> String) {
-    let w: Vec<(bool, u64, u64)> = [16, 32, 64]
-        .into_iter()
-        .map(|d| {
-            let src = src(d);
-            big(move || {
-                let (s, h, frag) = compiled(&move |s: &mut TermStore| crate::support::samples::source(s, &src));
-                tatic_kernel::scoped(|| {
-                    let b0 = tatic_kernel::work();
-                    let (p, st) = built(&s, h, &frag);
-                    let b1 = tatic_kernel::work();
-                    let ok = tatic_wasm::encoding::holds(&p, &st).is_ok();
-                    (ok, tatic_kernel::work() - b1, b1 - b0)
-                })
+    assert_linear_in(name, [16, 32, 64].map(|d| (d as u64, src(d))));
+}
+
+/// Each `(size, source)` row is accepted, and its check and build work grow under 1.1 times the growth of its size from
+/// the row before, asserted as each row is measured, so a superlinear walk fails at the first row it breaks.
+fn assert_linear_in<const R: usize>(name: &str, rows: [(u64, String); R]) {
+    let mut w: Vec<(u64, bool, u64, u64)> = vec![];
+    for (n, src) in rows {
+        let (ok, check, build) = big(move || {
+            let (s, h, frag) = compiled(&move |s: &mut TermStore| crate::support::samples::source(s, &src));
+            tatic_kernel::scoped(|| {
+                let b0 = tatic_kernel::work();
+                let (p, st) = built(&s, h, &frag);
+                let b1 = tatic_kernel::work();
+                let ok = tatic_wasm::encoding::holds(&p, &st).is_ok();
+                (ok, tatic_kernel::work() - b1, b1 - b0)
             })
-        })
-        .collect();
-    println!("{name} (accepted, check work, build work), depths 16, 32, 64: {w:?}");
-    assert!(w.iter().all(|x| x.0), "the {name} should check: {w:?}");
-    for i in 1..w.len() {
-        let (rc, rb) = (w[i].1 as f64 / w[i - 1].1 as f64, w[i].2 as f64 / w[i - 1].2 as f64);
-        assert!(rc < 2.2, "{name}: check work grew {rc:.2}x from depth {} to depth {}: {w:?}", 8 << i, 16 << i);
-        assert!(rb < 2.2, "{name}: build work grew {rb:.2}x from depth {} to depth {}: {w:?}", 8 << i, 16 << i);
+        });
+        w.push((n, ok, check, build));
+        assert!(ok, "the {name} should check: {w:?}");
+        if let [.., a, b] = w[..] {
+            let (rc, rb, cap) = (b.2 as f64 / a.2 as f64, b.3 as f64 / a.3 as f64, 1.1 * b.0 as f64 / a.0 as f64);
+            assert!(rc < cap, "{name}: check work grew {rc:.2}x from size {} to {}: {w:?}", a.0, b.0);
+            assert!(rb < cap, "{name}: build work grew {rb:.2}x from size {} to {}: {w:?}", a.0, b.0);
+        }
     }
+    println!("{name} (size, accepted, check work, build work): {w:?}");
 }
 
 /// A nested if-else chain's check and build work double with its depth. Three costs made each 2.3x to 3.6x per doubling
@@ -178,9 +182,10 @@ fn gate_work_is_linear_in_a_mod_chain() {
     assert_linear("left % chain", left_mod_chain);
 }
 
-/// `(proof, statement)` for a fragment term and its emitted body, built apart from the check.
+/// `(proof, statement)` for a fragment term and its emitted body, built apart from the check and past the budget, so
+/// the measurements can see work beyond it.
 pub(super) fn built(s: &TermStore, h: Hash, frag: &CompiledFragment) -> (tatic_kernel::Expr, tatic_kernel::Expr) {
-    let (st, p) = build(tatic_wasm::wasm::table(), s, h, frag).expect("a covered term with a well-formed body");
+    let (st, p) = build_within(tatic_wasm::wasm::table(), s, h, frag, u64::MAX).expect("a covered term with a well-formed body");
     (p.expect("the generator proves a fragment term"), st)
 }
 
@@ -790,19 +795,33 @@ fn a_nested_closure_call_costs_its_doubling() {
     assert_eq!(call_sites(&s, h, &|_| 1, false), 1 + 1);
 }
 
-/// Nested, a call's gate work grows with the product of its `2^k - 1` calls' widths (x1's instruction counts), which
-/// `call_sites` adds as `width^(2^k - 1)` nodes in sites of `CALL_WEIGHT`, rounded down: nothing at k = 2 and width 2,
-/// C4's shape (k = 3, width 6) far past `MAX_GATE_TREE`.
+/// `f (.. (f 1 3) ..) 3`, `depth` calls of `f` deep, where `f` returns one of two closures, so every call through its
+/// result is a `call_indirect`, with `pads` unused one-argument closures beside it: `3 + pads` closures in every
+/// dispatch. Each level lowers the head below it twice, so the body runs 3, 9, 21 dispatches in sequence at depths 1, 2, 3.
+fn nested_dispatch_src(depth: usize, pads: usize) -> String {
+    let body = (1..depth).fold("f 1 3".to_string(), |b, _| format!("f ({b}) 3"));
+    let names: Vec<String> = (1..=pads).map(|i| format!(" d{i}")).collect();
+    let values: Vec<String> = (1..=pads).map(|i| format!(r" (\x. x + {})", 500 + i)).collect();
+    format!(r"(\f{}. {body}) (\a. if 0 < a then (\b. b + 1) else (\b. b + 2)){}", names.concat(), values.concat())
+}
+
+/// Gate work is linear in the number of dispatches a body runs in sequence: every arm of a dispatch ends in the same
+/// continuation, and the proof generator (`machine/sim.rs`, `conts`) and the kernel (`check`'s memo) each handle it once.
+/// Without either, the work was the product of the dispatches' widths (`width^C` for C in sequence; doc 15, "Unary
+/// closure calls nested (2026-11-14)").
 #[test]
-fn a_nested_closure_call_costs_the_product_of_its_widths() {
-    use crate::proof::gate::call_sites;
-    let mut s = TermStore::new();
-    let h = source(&mut s, r"\f. f 1 2 3");
-    assert_eq!(call_sites(&s, h, &|_| 6, true), 7 * 6 + 6u64.pow(7) / CALL_WEIGHT);
-    assert_eq!(call_sites(&s, h, &|_| 6, false), 6, "flat calls carry no product");
-    assert!(CALL_WEIGHT * call_sites(&s, h, &|_| 5, true) > MAX_GATE_TREE, "K3w14's width");
-    let h = source(&mut s, r"\f. f 1 2");
-    assert_eq!(call_sites(&s, h, &|_| 9, true), 3 * 9 + 9u64.pow(3) / CALL_WEIGHT);
+fn gate_work_is_linear_in_sequenced_dispatches() {
+    let rows = [1, 2, 3].map(|d| {
+        let src = nested_dispatch_src(d, 5);
+        let (s, _, frag) = compiled(&|s: &mut TermStore| source(s, &src));
+        assert!(crate::proof::gate::nested(&s, &frag), "the module is unary, so the call is read nested");
+        let width = frag.records().iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
+        assert_eq!(width, 8, "every closure is in the dispatch");
+        let sites = frag.sources().into_iter().flatten().map(|t| crate::proof::gate::call_sites(&s, t, &|_| 1, true)).sum::<u64>();
+        (sites, src)
+    });
+    assert_eq!(rows.each_ref().map(|r| r.0), [4, 10, 22], "the dispatches in sequence, and the entry's call");
+    assert_linear_in("sequenced dispatches", rows);
 }
 
 /// `src` compiled with `Dispatch::Fast` forced, whatever the registry picks: the shape the gate must guard against
@@ -905,4 +924,47 @@ fn an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit() {
     let mut jit = JitEngine::new();
     let _ = jit.apply(&s, h, &[]);
     assert_eq!((jit.stats.compiled, jit.stats.declined_ill_typed), (0, 1), "{:?}", jit.stats);
+}
+/// The gate's kernel work (`tatic_kernel::work`, build then check, past the budget) beside `module_cost` for each shape
+/// the cost weighs: `doubling(d)` (the budget's anchor, 8192 nodes at 12), the self-call family of `time_call_family`,
+/// C4, and closure dispatches by count in sequence and by width. Prints `gate_work <name> ok tree cost build check` per
+/// row; the counts are deterministic, so this is the fit's record without a quiet machine (doc 15, "Unary closure calls
+/// nested (2026-11-14)", decision z1).
+#[test]
+#[ignore]
+fn gate_work_by_shape() {
+    fn row(name: String, mk: Box<dyn Fn(&mut TermStore) -> Hash + Send>) {
+        let r = big(move || {
+            let (s, h, frag) = compiled(&*mk);
+            let (cost, tree) = (crate::proof::gate::module_cost(&s, h, &frag), crate::jit::compile::tree_size(&s, h));
+            tatic_kernel::scoped(|| {
+                let b0 = tatic_kernel::work();
+                let (p, st) = built(&s, h, &frag);
+                let b1 = tatic_kernel::work();
+                let ok = tatic_wasm::encoding::holds(&p, &st).is_ok();
+                (ok, tree, cost, b1 - b0, tatic_kernel::work() - b1)
+            })
+        });
+        println!("gate_work {name} {} {} {} {} {}", r.0, r.1, r.2, r.3, r.4);
+    }
+    for d in [8u32, 10, 11, 12] {
+        row(format!("doubling_{d}"), Box::new(move |s| doubling(s, d)));
+    }
+    for k in [1usize, 2, 4, 8, 16, 32, 64] {
+        let src = format!("rec f n = if n <= 0 then 0 else {}", vec!["f (n - 1)"; k].join(" + "));
+        row(format!("self_calls_{k}"), Box::new(move |s| source(s, &src)));
+    }
+    // self-calls with a straight-line tail after them (`PARKED.md`, "A call budget that bounds gate time")
+    for (k, m) in [(16usize, 1920usize), (8, 3000)] {
+        let src = format!("rec f n = if n <= 0 then 0 else {} + {}", vec!["f (n - 1)"; k].join(" + "), vec!["n"; m].join(" + "));
+        row(format!("self_calls_{k}_tail_{m}"), Box::new(move |s| source(s, &src)));
+    }
+    let c4 = r"(\f. f 1 2 3) (\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c)))";
+    row("c4".into(), Box::new(move |s| source(s, c4)));
+    for d in [1usize, 2, 3] {
+        row(format!("depth_{d}_width_8"), Box::new(move |s| source(s, &nested_dispatch_src(d, 5))));
+    }
+    for w in [4usize, 8, 16, 32, 64] {
+        row(format!("depth_1_width_{w}"), Box::new(move |s| source(s, &nested_dispatch_src(1, w - 3))));
+    }
 }

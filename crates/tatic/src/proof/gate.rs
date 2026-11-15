@@ -235,10 +235,8 @@ pub(crate) fn source_fn<'s>(
 /// size). An over-application's head is lowered twice, so its call and its arguments count twice. Nested (`nest`, a
 /// unary module), a k-argument closure call is `2^k - 1` one-argument calls of `max(1, width(1))` each: every nesting
 /// level lowers the call below it twice, so the head counts `2^k` times and the `j`-th argument `2^(k-j)` times. The gate's
-/// work on such a call grows with the product of those calls' widths, not their sum: it adds `width(1)^(2^k - 1)` nodes
-/// (that product, in sites of `CALL_WEIGHT`, rounded down, so it is 0 at k = 2 up to width 6), fitted on instruction
-/// counts of k = 3 rows; an argument's own nested calls add to it rather than multiply, unmeasured (doc 15, "Unary
-/// closure calls nested (2026-11-14)").
+/// work is linear in these counts because the proof generator and the kernel each handle a dispatch's shared
+/// continuation once, not once per arm (doc 15, "Unary closure calls nested (2026-11-14)").
 pub(crate) fn call_sites(store: &TermStore, h: Hash, width: &dyn Fn(usize) -> u64, nest: bool) -> u64 {
     struct Walk<'a> {
         store: &'a TermStore,
@@ -259,9 +257,7 @@ pub(crate) fn call_sites(store: &TermStore, h: Hash, width: &dyn Fn(usize) -> u6
                 return head.saturating_mul(2).saturating_add(self.all(args)).saturating_add(call);
             }
             let call = (self.width)(1).max(1);
-            let calls = args.iter().fold(head, |below, a| below.saturating_mul(2).saturating_add(self.walk(*a)).saturating_add(call));
-            let paths = args.iter().fold(1u64, |below, _| below.saturating_mul(below).saturating_mul(call));
-            calls.saturating_add(paths / CALL_WEIGHT)
+            args.iter().fold(head, |below, a| below.saturating_mul(2).saturating_add(self.walk(*a)).saturating_add(call))
         }
         fn walk(&mut self, h: Hash) -> u64 {
             if let Some(n) = self.memo.get(&h) {
@@ -422,6 +418,11 @@ fn pairing(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
 /// take the term or one of the registry's callees, a record has no source term, or the cost is over the budget;
 /// `Rejected(Shape)` when the records fail the shape check; `Rejected(Pairing)` when the sources are not the records'.
 pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Result<(Expr, Result<Expr, String>), Verdict> {
+    build_within(table, store, h, frag, MAX_GATE_TREE)
+}
+
+/// `build` against a cost budget of `budget` (`MAX_GATE_TREE` in the gate; the work measurements pass `u64::MAX`).
+pub(crate) fn build_within(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment, budget: u64) -> Result<(Expr, Result<Expr, String>), Verdict> {
     let (sources, records) = (frag.sources(), frag.records());
     let pos_of = |x: Hash| sources.iter().position(|s| *s == Some(x));
     if sources[frag.entry_pos] != Some(h) {
@@ -449,8 +450,8 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
             },
         });
     }
-    if module_cost(store, h, frag) > MAX_GATE_TREE {
-        return Err(Verdict::NotCovered(format!("over the budget of {MAX_GATE_TREE}")));
+    if module_cost(store, h, frag) > budget {
+        return Err(Verdict::NotCovered(format!("over the budget of {budget}")));
     }
     shape_check(table, &records).map_err(|m| Verdict::Rejected(Layer::Shape, m))?;
     if let Some(p) = call_cycle(&records) {

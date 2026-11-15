@@ -40,11 +40,11 @@ pub(super) struct CtxBinder {
     pub(super) jump: u32,
 }
 
-/// `infer`'s memo for one public `infer` or `check` call (`docs/related-work/`
+/// `infer`'s and `check`'s memo for one public `infer` or `check` call (`docs/related-work/`
 /// §63). A context is named by an id: 0 is the caller's, and entering a
 /// binder whose type is the node `a` from context `cid` gives the id
 /// interned for `(cid, a)`. Equal ids then mean the same sequence of binder
-/// types, which, with the node, is all `infer`'s answer depends on within
+/// types, which, with the node (and for `check` the expected type), is all the answer depends on within
 /// one call -- it also depends on `g` and the caller's context, but that's
 /// sound because the cache is empty when a call starts and emptied when it
 /// ends ([`with_infer_cache`]), and both are fixed for that whole call. Keys
@@ -52,6 +52,11 @@ pub(super) struct CtxBinder {
 #[derive(Default)]
 pub(super) struct InferCache {
     types: IdMap<(Key, (u32, u32)), Key>,
+    /// `check`'s successes: (term, its window, expected type, the expected type's window), each window as
+    /// [`InferCache::memo_context`] gives it. A shared lambda checked against a Pi enters its binder rather than going
+    /// through `infer`, so without this a proof that shares one (a continuation's proof in every arm of a dispatch) is
+    /// checked once per parent, exponential in nested dispatches (`docs/tier-cycle/`, "Unary closure calls nested").
+    checked: IdMap<(Key, (u32, u32), Key, (u32, u32)), ()>,
     contexts: IdMap<(u32, Key), u32>,
     next: u32,
     /// For each context id, its innermost binder.
@@ -147,8 +152,10 @@ impl InferCache {
             path,
             lows,
             context_of,
+            checked,
         } = self;
         empty_map(types);
+        empty_map(checked);
         empty_map(contexts);
         empty_map(windows);
         empty_map(window_of);
@@ -610,7 +617,24 @@ impl Checker<'_> {
         })
     }
 
+    /// `check_node`, memoised for a shared `e` as `infer` is: by both terms and the windows of binders each can
+    /// depend on, which with reduction's independence of context is all the answer depends on within one call.
+    /// Only successes are stored: an error ends the whole check.
     fn check(&mut self, e: &Expr, expected: &Expr) -> Result<(), String> {
+        let s = self.s;
+        if !s.shared(e) {
+            return self.check_node(e, expected);
+        }
+        let key = (s.key(e), self.ic.memo_context(s, self.cid, e), s.key(expected), self.ic.memo_context(s, self.cid, expected));
+        if self.ic.checked.contains_key(&key) {
+            return Ok(());
+        }
+        self.check_node(e, expected)?;
+        self.ic.checked.insert(key, ());
+        Ok(())
+    }
+
+    fn check_node(&mut self, e: &Expr, expected: &Expr) -> Result<(), String> {
         let s = self.s;
         grow(|| {
             if let Node::Lam(a, body) = s.node(e)

@@ -298,9 +298,10 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   evaluates a non-`Read` callee twice (environment half, then table index), so the site makes `2^k - 1`
   `call_indirect`s and runs its `j`-th argument `2^(k-j)` times, in code size and at run time. `ir.rs#MAX_NEST` (3)
   caps it: past 3 arguments the module keeps its flat calls (and the gate does not read them nested,
-  `proof/gate.rs#nested`), and `proof/gate.rs#call_sites` weighs a nested site at its `2^k - 1` calls plus the product of
-  their widths (decision x1; it misses arguments and separate sites, see "Gate work multiplies across a body's dispatches"), which puts the one known k=3 live site (C4, 7 calls over 6 closures) far over
-  `MAX_GATE_TREE`; a k=3 site is covered up to width 3. The replacement that deletes
+  `proof/gate.rs#nested`), and `proof/gate.rs#call_sites` weighs a nested site at its `2^k - 1` calls of the dispatch's
+  width each, which puts the one known k=3 live site (C4, 7 calls over 6 closures, cost 9840) over `MAX_GATE_TREE`
+  though its gate work is 0.46 of `doubling(12)`'s (decision z1; see "A call budget that bounds gate time"); a k=3
+  site is covered up to width 5 (from the formula). The replacement that deletes
   the cap: a per-module helper `$app1(w, x)` (the compiled `\w x. w x`) so a site is `k` direct calls plus `k`
   `call_indirect`s, each intermediate closure word passed once as a parameter, needing no scratch local; open are
   the gate's source for a record with no term (`proof/gate.rs#build` refuses one) and whether the helper is added in
@@ -316,7 +317,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **A call budget that bounds gate time** - what: `proof/gate.rs#cost` is tree nodes plus `CALL_WEIGHT` (228) per
   call site, fitted only on `rec f n = if n <= 0 then 0 else f (n - 1) + .. + f (n - 1)` (a tiny tree). A term
   with 16 self-calls and a 1920-node straight-line tail costs 7590, under `MAX_GATE_TREE` (8192), and took about
-  3 s to build and check against 0.37 s for `doubling(12)` in the same run (untimed; review probe
+  3 s to build and check against 0.42 s for `doubling(12)` in the same run (untimed; review probe
   `2026-11-11-v08-final-review-probe-p3d`, verifier run `2026-11-11-v08-verify-callcost`): check time grows with
   call sites times the code after each call, which a per-site weight does not see. No verdict is wrong; the
   first `apply` of such a term stalls. Options weighed 2026-11-11: weight each site by the code after it and
@@ -325,21 +326,14 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   source-only budget). Why parked: by decision (Decide c1, 2026-11-11); the stalling shapes are contrived and
   no corpus term is near them. Trigger: a real term that is covered and takes over 0.57 s in the gate, (the timed
   rerun refit the weight to about 223, `docs/tier-cycle/`, "v0.8's build: measurements and checks"). Nested closure
-  sites (decision m6′) missed the same way and are fixed: `call_sites` adds the product of a nested call's widths,
-  fitted on instruction counts (decision x1, `docs/tier-cycle/`, "Unary closure calls nested"); this entry stays
-  for straight-line code after self-calls, which the kernel's uncached `check` of a shared continuation may also
-  explain (unmeasured; next entry). Evidence: `crates/tatic/src/proof/gate.rs#cost`, `#CALL_WEIGHT`, verified
-  2026-11-11; nested sites 2026-11-14. Status: parked.
-- **Gate work multiplies across a body's dispatches** (found 2026-11-14, y1 to y3) - what: the gate's work is about
-  `width^C` for a body that runs C `call_indirect`s in sequence, in nested sites, their arguments and separate sites
-  alike, because the proof generator walks each dispatch's shared continuation once per arm and the kernel's `check`
-  re-checks it once per arm; `call_sites` charges only one nested site's product (decision x1), so `f (g 1 2) 3` and
-  two sites in one body are under-charged. A memo of `cont_rel` in `machine/sim.rs` plus a cache of `check` successes
-  in `tatic-kernel`'s `InferCache` makes the work linear, all rows still `Accepted` (`docs/tier-cycle/`, "Unary
-  closure calls nested"). Why parked: the fix adds a cache to the trusted kernel and would replace x1's product
-  term and refit `CALL_WEIGHT`, a design decision (Decide z, 2026-11-14). Trigger: the decision. Evidence: probe
-  `docs/runs/2026-11-14/patches/y-linear-gate-work.patch`, counts `docs/runs/2026-11-14/y-counts.txt`, verified
-  2026-11-14. Status: held for decision z.
+  sites (decision m6′) cost the product of their dispatches' widths until two caches made that work linear
+  (decision z1); since then the per-site weight errs both ways, by kernel work against `doubling(12)`
+  (`gate_work_by_shape`; `docs/tier-cycle/`, "Unary closure calls nested"): dispatches are over-charged (C4 and a
+  9-dispatch body refused at 0.46 and 0.71 of the anchor's work, and a dispatch's work grows about as its width
+  squared), and the straight-line tail rows above are still admitted at 0.93 and 0.96 of the budget with 3.5 and 2.6
+  times the anchor's work, so the kernel's `check` cache does not explain them. Evidence:
+  `crates/tatic/src/proof/gate.rs#cost`, `#CALL_WEIGHT`, verified 2026-11-11; kernel work by shape 2026-11-15.
+  Status: held for decision b (2026-11-15).
 - **A distinct `i32` kind** — why parked: no v0.8 target holds an `i32` value; v0.8 removes the env word from covered
   callees (`docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, D3). Trigger: the first `i32` arithmetic in a gate target. Evidence: same spec, "Departures from the
   decision file", verified 2026-11-11. Status: parked.

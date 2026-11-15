@@ -157,7 +157,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
                             // the entry itself is a call like any callee's: through `j`, with the hypothesis for its law
                             let own = CallRule { head: j, g, bm, bs, law: ih };
                             let all_rules: Vec<CallRule> = std::iter::once(own).chain(rules.iter().copied()).collect();
-                            let sim = Sim { g: &g, r, ch, d: y[0], km: y[2 + m], ks: y[3 + m], rel: y[4 + m], rules: &all_rules };
+                            let sim = Sim { g: &g, r, ch, d: y[0], km: y[2 + m], ks: y[3 + m], rel: y[4 + m], rules: &all_rules, conts: RefCell::default() };
                             let ya: Vec<Expr> = y[1..1 + m].iter().map(|a| c.at(*a)).collect();
                             let fr = g.frame(&ya);
                             let mj = apps(c.at(j), vec![c.at(hm), c.at(tm), c.at(bm)]);
@@ -233,6 +233,10 @@ struct Sim<'g, 't> {
     rel: At,
     /// The functions the walk may meet called: the entry itself first, then its callees.
     rules: &'g [CallRule<'t>],
+    /// The continuation proofs walked so far: (binder depth, `k2`, `ks2`, proof). Every arm of a dispatch ends in the
+    /// same continuation, which holds the next dispatch, so without this the walk is the product of the widths of the
+    /// dispatches run in sequence (`docs/tier-cycle/`, "Unary closure calls nested").
+    conts: RefCell<Vec<(u32, Expr, Expr, Expr)>>,
 }
 
 impl Sim<'_, '_> {
@@ -267,8 +271,20 @@ impl Sim<'_, '_> {
         Ok(xs)
     }
 
-    /// `Pi a mu. Id(R, k2 a mu, ks2 a)`, from walking the two continuations under their binders.
+    /// `Pi a mu. Id(R, k2 a mu, ks2 a)`, from walking the two continuations under their binders, once per pair and
+    /// depth (`conts`).
     fn cont_rel(&self, c: &mut Cx, k2: Expr, ks2: Expr, path: &str) -> Result<Expr, String> {
+        let d = c.depth();
+        let seen = self.conts.borrow().iter().rev().find(|e| (e.0, e.1, e.2) == (d, k2, ks2)).map(|e| e.3);
+        if let Some(p) = seen {
+            return Ok(p);
+        }
+        let p = self.cont_rel_walk(c, k2, ks2, path)?;
+        self.conts.borrow_mut().push((d, k2, ks2, p));
+        Ok(p)
+    }
+
+    fn cont_rel_walk(&self, c: &mut Cx, k2: Expr, ks2: Expr, path: &str) -> Result<Expr, String> {
         let (k2m, ks2m) = (c.mark(k2), c.mark(ks2));
         let failed: RefCell<Option<String>> = RefCell::new(None);
         let w = self.g.w;
