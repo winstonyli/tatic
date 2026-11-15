@@ -361,8 +361,9 @@ fn verdicts_match() {
     }
 }
 
-/// Build and check work per `Accepted` census row (`census_work <name> <ok> <build> <check>`), the census's
-/// `gate.rs`'s `gate_work_by_shape`: a change to the generator or kernel is read against these counts.
+/// Build and check work per `Accepted` census row (`census_work <name> <ok> <build> <check>`), the census rows'
+/// counterpart of `gate.rs`'s `gate_work_by_shape`: a change to the generator or kernel is read against these counts.
+/// Every such row compiles and its proof checks without the work cap; otherwise the test fails.
 #[test]
 #[ignore]
 fn census_gate_work() {
@@ -382,8 +383,8 @@ fn census_gate_work() {
             .unwrap()
             .join()
             .unwrap();
-        if let Some((ok, b, k)) = row {
-            println!("census_work {name} {ok} {b} {k}");
-        }
+        let (ok, b, k) = row.unwrap_or_else(|| panic!("{name}: an Accepted row does not compile"));
+        println!("census_work {name} {ok} {b} {k}");
+        assert!(ok, "{name}: an Accepted row's proof does not check");
     }
 }

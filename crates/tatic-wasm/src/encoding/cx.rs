@@ -147,6 +147,41 @@ mod tests {
         let closed = Cx::default().lam(sort(0), |c, _| c.lift(sort(0)));
         assert!(closed == lam(sort(0), sort(0)), "a closed term is left as it is");
     }
+    /// Under `W : Type0, A : Type0, u : W, x : A, y : Id(W, u, u)`, `\_:Id(A, x, x). refl(y)` lifts over `A x y` only,
+    /// and `y`'s type keeps pointing outside `K`: at `u` (unused, inside the term's range) and at `W` (outside it).
+    #[test]
+    fn a_lifted_binder_type_points_outside_at_the_unused_variables() {
+        let build = |lifted: bool| {
+            Cx::default().lam(sort(0), |c, w| {
+                c.lam(sort(0), |c, a| {
+                    let tw = c.at(w);
+                    c.lam(tw, |c, u| {
+                        let ta = c.at(a);
+                        c.lam(ta, |c, x| {
+                            let ty = id(c.at(w), c.at(u), c.at(u));
+                            c.lam(ty, |c, y| {
+                                let e = lam(id(c.at(a), c.at(x), c.at(x)), refl(shift(&c.at(y), 0, 1)));
+                                if lifted { c.lift(e) } else { e }
+                            })
+                        })
+                    })
+                })
+            })
+        };
+        let (plain, lifted) = (build(false), build(true));
+        let body = (0..5).fold(lifted, |e, _| match e.node() { Node::Lam(_, b) => b, _ => panic!("a lambda") });
+        let (mut args, mut k) = (vec![], body);
+        while let Node::App(f, x) = k.node() {
+            args.push(x);
+            k = f;
+        }
+        assert!(args == vec![var(0), var(1), var(3)], "K applied to A x y, not u");
+        let k_ty = |i: usize| (0..i).fold(k, |e, _| match e.node() { Node::Lam(_, b) => b, _ => panic!() });
+        assert!(matches!(k_ty(1).node(), Node::Lam(t, _) if t == var(0)), "x's type is K's own A");
+        assert!(matches!(k_ty(2).node(), Node::Lam(t, _) if t == id(var(6), var(4), var(4))), "y's type is W and u, outside K");
+        assert!(tatic_kernel::typecheck(&lifted).is_ok());
+        assert!(tatic_kernel::def_eq(&lifted, &plain));
+    }
     #[test]
     #[should_panic(expected = "below its birth depth")]
     fn an_at_used_below_its_birth_depth_panics() {
