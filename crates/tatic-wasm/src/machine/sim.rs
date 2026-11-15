@@ -311,10 +311,12 @@ impl Sim<'_, '_> {
         let n = self.g.w.n;
         let (mw, sw) = (whnf(&m), whnf(&s));
         let ((mh, ma), (sh, sa)) = (spine(&mw), spine(&sw));
-        let (mk, sk) = (self.kind(c, &mh), self.kind(c, &sh));
+        // what each side is doing, for the reasons only
+        let kinds = |c: &Cx| (self.kind(c, &mh), self.kind(c, &sh));
 
         if mh == c.at(self.km) {
             if sh != c.at(self.ks) {
+                let (mk, sk) = kinds(c);
                 return Err(format!("{path}: the machine {mk} but the source {sk}"));
             }
             if ma.len() != 2 || sa.len() != 1 || !def_eq(&ma[0], &sa[0]) {
@@ -324,6 +326,7 @@ impl Sim<'_, '_> {
         }
         if mh == c.at(self.ch) {
             if sh != c.at(self.ch) || ma.len() != 4 || sa.len() != 4 {
+                let (mk, sk) = kinds(c);
                 return Err(format!("{path}: the machine {mk} but the source {sk}"));
             }
             if !def_eq(&ma[1], &sa[1]) {
@@ -338,15 +341,16 @@ impl Sim<'_, '_> {
         // answered by the law of `c` at the arguments read off the source
         if self.rules.iter().any(|rl| mh == c.at(rl.head)) {
             if ma.len() != 6 {
+                let mk = kinds(c).0;
                 return Err(format!("{path}: the machine {mk} with {} arguments", ma.len()));
             }
-            // the machine's `Bm` is the rule's own term as built, so compare by identity first; `def_eq` only if none is
-            let called = |eq: &dyn Fn(&Expr, &Expr) -> bool| self.rules.iter().find(|rl| mh == c.at(rl.head) && eq(&ma[2], &c.at(rl.bm)));
-            let Some(rule) = called(&|a, b| a == b).or_else(|| called(&|a, b| def_eq(a, b))) else {
+            // the machine's `Bm` is the called rule's own term as built, so the rule is found by identity
+            let Some(rule) = self.rules.iter().find(|rl| mh == c.at(rl.head) && ma[2] == c.at(rl.bm)) else {
                 return Err(format!("{path}: the machine calls a function that is neither this one nor one of its callees"));
             };
             let mc = rule.g.m;
             if sh != c.at(rule.head) || sa.len() != 3 + mc + 1 || !def_eq(&sa[2], &c.at(rule.bs)) {
+                let sk = kinds(c).1;
                 return Err(format!("{path}: the machine calls a function but the source {sk} (or another function, or another arity)"));
             }
             let (fr2, mu2, k2, ks2) = (ma[3], ma[4], ma[5], sa[sa.len() - 1]);
@@ -372,6 +376,7 @@ impl Sim<'_, '_> {
         if def_eq(&mw, &sw) {
             return Ok(refl(m));
         }
+        let (mk, sk) = kinds(c);
         Err(format!("{path}: the machine {mk} but the source {sk}"))
     }
 }

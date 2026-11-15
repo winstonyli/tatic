@@ -256,7 +256,7 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     terms into place (about 2.0 M: `machine/prog.rs` lines 465 and 507, `machine/statement.rs#table` and `#law`, three
     sites in `machine/sim.rs`), each 58 k to 104 k nodes with 4 to 8 loose variables, copied once per depth; and the
     rule scan in `machine/sim.rs#sim_step`, which compared every rule's `bm` by `def_eq` before decision o1, below (0.98 M over 6241 calls, `w`
-    per call step; `kind()` scans the same way). The check side copies the same terms (`check.rs:544` 0.89 M,
+    per call step; `kind()`, which names what each side is doing for the reasons, ran twice per step comparing heads). The check side copies the same terms (`check.rs:544` 0.89 M,
     `check.rs:539` 0.66 M). So the width term is not the source continuation but the module-wide pieces staying open.
     Lifting those pieces too (`SEnv::real`'s `bm`, `bs`, `hc`, `sc` over the variables they use, when over 256 nodes;
     runs `2026-11-15-k3m2-arm-real` and `2026-11-15-k3m2-real-{ms,hc,m,s}`) cuts width 64 from 8.68 M to 2.70 M and
@@ -299,8 +299,8 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     about 2% of the cap, which is not yet attributed (`PARKED.md`, "A lifted continuation costs small rows a
     constant"). The closure-carrying census rows fall 22% to 44%.
   - *The rule scan compares by identity first (decision o1, 2026-11-15).* The machine's `Bm` at a call is the rule's
-    own term as built, so `machine/sim.rs#sim_step` now finds the called rule by `==` and falls back to `def_eq` only
-    when no rule matches that way. Across all 12 test binaries of the wasm, proof and kernel crates with ignored tests
+    own term as built, so `machine/sim.rs#sim_step` now finds the called rule by `==`, at first falling back to
+    `def_eq` when no rule matched that way. Across all 12 test binaries of the wasm, proof and kernel crates with ignored tests
     (run `2026-11-15-o1-probe-2`, a temporary panic on the fallback, `--no-fail-fast`; the first probe,
     `2026-11-15-o1-fallback-probe`, stopped after one binary) the fallback was never taken, and in two calls the
     identical rule was not the first `def_eq` one (both are sound picks). The work falls on the dispatch rows (runs
@@ -309,7 +309,11 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     230 to 177; `doubling(12)`, the self-call and tail rows do not move; the 15 shape rows total 15443 to 13819 and
     the census 1465 to 1462, every row still `ok` or `Accepted`. Check work rises 1% to 2.4% on the same rows (width 64
     571 to 576): the skipped `def_eq` calls had warmed state the check reuses, since the probe arm, which still runs the
-    scan but uses the identical pick, checks in exactly n1's 571080.
+    scan but uses the identical pick, checks in exactly n1's 571080. The fallback was then deleted (decision p1): a call
+    whose `Bm` is not a rule's own term is not covered and runs on the unproved path. In the same change `sim_step`
+    names what each side is doing (`kind`) only when it reports a reason, not on every step; build work falls again,
+    most on `doubling(12)` (1719 to 1662, build 1075 to 1018), the 15 shape rows 13819 to 13618 and the census 1462 to
+    1460, with check work unchanged (runs `2026-11-15-p1q1-gate_work_by_shape` and `-census_gate_work`).
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4
