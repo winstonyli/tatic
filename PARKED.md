@@ -315,13 +315,16 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **The source continuation is re-shifted at every call** (decision f1, 2026-11-15) - what: the generator's
   `machine/sim.rs#cont_rel_walk` shifts the source continuation, which holds the rest of the source with any tail, by
   2 at every call, so check work is about `m (168 + 85 k)` for k calls and an m-term tail, and a body of k self-calls
-  grows near `k^2/2`; past width 16 the same `shift` is most of a dispatch row's work (`docs/tier-cycle/`, "Unary
-  closure calls nested (2026-11-14)"). Options: lambda-lift the statement's source continuations so they are closed
-  (shifting a closed term is free; decision i1, being spiked); a lazy shift in the kernel; a fused shift and
-  instantiate; or leave it to the work cap. Why parked: no verdict is wrong and the cap bounds gate time; the rows
-  that hit it are contrived. Trigger: a real term over `MAX_GATE_WORK` whose work is mostly `shift`, or the i1 spike
-  showing flat `ks2` growth. Evidence: same section, the calls-times-tail sub-bullet, verified 2026-11-15. Status:
-  parked (i1 spike open).
+  grows near `k^2/2` (`docs/tier-cycle/`, "Unary closure calls nested (2026-11-14)"). Spiked (decision i1, branch
+  `spike-i1-lift`): lambda-lifting the two places the source reifies a continuation makes the self-call rows near
+  linear (`self_calls_64` 0.19 of its work) and cuts the tail rows by 41% to 60%, all tests passing, but raises the
+  dispatch rows' check work 21% to 30% (C4, width 64), probably from inferring the binder types each lifted
+  continuation closes over (same section, the lifting sub-bullets). Options left: land the lift as spiked; lift over
+  fewer binders (a type-free closure, e.g. the free variables only, with types read from a smaller context); a lazy
+  or fused shift in the kernel; or leave it to the work cap. Why parked: no verdict is wrong, the cap bounds gate
+  time, the rows that gain are contrived and the live dispatch rows lose. Trigger: a real term over
+  `MAX_GATE_WORK` whose work is mostly self-call or tail `shift`, or a way to lift without the check cost. Evidence:
+  same section, verified 2026-11-15. Status: parked.
 - **A bit-trie for `table`'s static calls** - decided against (decision h3, by j2's count, 2026-11-15): in the 31
   `Accepted` census rows a static call reduces one `eq_bv` test at most, the chain's first, which a trie over 64 bits
   would test bit by bit all the same (`docs/tier-cycle/`, "Unary closure calls nested (2026-11-14)", the `table`

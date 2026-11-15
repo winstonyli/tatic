@@ -157,7 +157,7 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     drops the per-arm cost to a constant 21 and halves the dispatch rows (width 64: build 12.7 M to 5.88 M, check
     3.64 M to 2.80 M; c4: 519 k / 246 k to 302 k / 179 k; branch `spike-direct-arms`, 259 of 259 proof and JIT tests
     pass, run `2026-11-15-f2-direct-arms-shape`). Width still grows about 3 times per doubling past 16; that rest is
-    `shift` (build: 4.8 M of 5.9 M at width 64, check 1.8 M of 2.8 M), the source-side copying of the next sub-bullet.
+    `shift` (build: 4.8 M of 5.9 M at width 64, check 1.8 M of 2.8 M), which this sub-bullet first put down to the source-side copying of the next; the lifting spike below rules that out.
   - *Why the tail rows cost calls times tail (2026-11-15).* Check work is about `m (168 + 85 k)` for k self-calls and
     an m-term tail (16 calls: 408 k to 2.71 M from m = 240 to 1920; 8 calls with 3000 terms: 2.05 M), against 168 per
     term with no calls (run `2026-11-15-c1-int-pads4`). The proof term grows the same way and the statement does
@@ -202,6 +202,34 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     rows reduce none and differ by 0.2 k to 0.7 k (the smaller term). A bit-trie (h2) would not help: the one test a row
     pays is the chain's first, and a trie over 64 bits makes the same 64 bit tests. Only comparing fewer bits would save
     it (`PARKED.md`, "Comparing fewer bits in `table`").
+  - *Lambda-lifting the source continuations: spike (decision i1, 2026-11-15).* On branch `spike-i1-lift`, `Cx` records
+    each binder's type and `SEnv::call` and `call_dyn` (`machine/statement.rs`, the only places the source reifies a
+    continuation) pass theirs through `Cx::lift`: `K x_{L-1} .. x_0` with `K` closed, over the fewest innermost binders
+    that close the continuation and the types of those binders. A shift then copies the `L` variables, not the
+    remainder. Every test passes (the proof, JIT and wasm suites, run `2026-11-15-i1-suite-lift`) and every row stays
+    `Accepted`. Kernel work, build plus check (runs `2026-11-15-i1-shape-base` and `-lift`, deterministic):
+
+| Row | Before (M) | Lifted (M) | Ratio |
+|---|---|---|---|
+| `doubling(12)` | 1.66 | 1.66 | 1.00 |
+| `self_calls_16` | 0.21 | 0.16 | 0.77 |
+| `self_calls_32` | 0.80 | 0.34 | 0.42 |
+| `self_calls_64` | 4.37 | 0.82 | 0.19 |
+| `self_calls_16_tail_1920` | 5.87 | 2.36 | 0.40 |
+| `self_calls_8_tail_3000` | 4.30 | 2.52 | 0.59 |
+| C4 | 0.48 | 0.63 | 1.30 |
+| depth 3, width 8 | 1.29 | 1.62 | 1.26 |
+| depth 1, width 64 | 8.68 | 10.52 | 1.21 |
+
+  - *What the spike shows.* Lifting removes most of the self-call rows' `k^2`: per doubling of the calls, work grows
+    2.0 and 2.4 times from 16 to 64 (3.8 and 5.4 before), and the tail rows lose 41% to 60%. Build work falls on every
+    row with a call (`self_calls_64` 3.02 M to 0.42 M); check work rises on the dispatch rows and on small ones
+    (`self_calls_2` 11 k to 31 k, C4 179 k to 334 k, width 64 2.80 M to 4.65 M). The likely cause, not measured: a
+    continuation's free variables have types that mention the telescope's early binders (`R`, the memory, the
+    relation), so the closure pulls in nearly every binder, and the kernel infers each `K`'s binder types once per
+    continuation. Dispatch build work does not move, so the width term past 16, which the `w^2` sub-bullet counted as
+    `shift` and put down to the source continuation, comes from some other shift; which one is open. Options
+    and status: `PARKED.md`, "The source continuation is re-shifted at every call".
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4
