@@ -23,7 +23,9 @@ pos2 (arity 1, `Pointer`) load `a` and `b` back through `$env`; the entry calls 
 
 - **With `hp0` = 0 it fits**: 0.26 of the cap for the faithful program, against 64,373 for the largest `Accepted`
   census row (`gcd_with_two_base_cases`), so about 8 times the largest row, leaving about three quarters of the cap
-  for the source side, which this spike does not measure.
+  for the source side, which this spike does not measure. Every address is then a literal: the walk decides all 20
+  of the packed case's address tests by computation and uses no lemma (15 of 15 for the bare word; the run's `err.log`
+  prints the split), so the ported address lemmas are not needed.
 - **With `hp0` a variable it does not**: 2.9 times the cap for the simpler bare word, a lower bound. Lemma building is
   3.55 M of the 3.78 M build (associativity 1.96 M, cancellation 1.07 M, region 0.47 M), and the check alone, 2.30 M, is
   over the cap, so neither a lemma library shared across gate runs nor composing C3 from C1 and C2 would bring it under
