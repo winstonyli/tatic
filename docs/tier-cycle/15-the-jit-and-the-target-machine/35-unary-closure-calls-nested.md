@@ -300,12 +300,16 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     constant"). The closure-carrying census rows fall 22% to 44%.
   - *The rule scan compares by identity first (decision o1, 2026-11-15).* The machine's `Bm` at a call is the rule's
     own term as built, so `machine/sim.rs#sim_step` now finds the called rule by `==` and falls back to `def_eq` only
-    when no rule matches that way. Across the wasm, proof and kernel suites with ignored tests (run
-    `2026-11-15-o1-fallback-probe`, a temporary print on the fallback) the fallback was never taken. Only build work
-    moves, on the dispatch rows (runs `2026-11-15-o1-gate_work_by_shape` and `-census_gate_work` against the n1 runs,
-    deterministic counts, work in k, build plus check): width 64 2705 to 1730 (build 2134 to 1154), width 32 930 to
-    665, depth 3 width 8 533 to 408, C4 230 to 177; `doubling(12)`, the self-call and tail rows do not move; the 15
-    shape rows total 15443 to 13819 and the census 1465 to 1462, every row still `ok` or `Accepted`.
+    when no rule matches that way. Across all 12 test binaries of the wasm, proof and kernel crates with ignored tests
+    (run `2026-11-15-o1-probe-2`, a temporary panic on the fallback, `--no-fail-fast`; the first probe,
+    `2026-11-15-o1-fallback-probe`, stopped after one binary) the fallback was never taken, and in two calls the
+    identical rule was not the first `def_eq` one (both are sound picks). The work falls on the dispatch rows (runs
+    `2026-11-15-o1-gate_work_by_shape` and `-census_gate_work` against the n1 runs, deterministic counts, work in k,
+    build plus check): width 64 2705 to 1730 (build 2134 to 1154), width 32 930 to 665, depth 3 width 8 533 to 408, C4
+    230 to 177; `doubling(12)`, the self-call and tail rows do not move; the 15 shape rows total 15443 to 13819 and
+    the census 1465 to 1462, every row still `ok` or `Accepted`. Check work rises 1% to 2.4% on the same rows (width 64
+    571 to 576): the skipped `def_eq` calls had warmed state the check reuses, since the probe arm, which still runs the
+    scan but uses the identical pick, checks in exactly n1's 571080.
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4
