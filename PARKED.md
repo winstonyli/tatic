@@ -232,10 +232,10 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **Scratch locals (`local.set` past the parameters)** — why parked: `local.set` to a parameter slot is built (the loop
   form, 2026-11-12, `docs/superpowers/specs/2026-11-12-proved-loop-form-design.md`; the shape check bounds its operand by the arity), but no target writes a temporary.
   Trigger: the first gate target whose body writes a local past its parameters or emits `local.tee` (wrapping
-  division, the closure environment). Of the 13 census rows still `NotCovered` (27 of 40 are `Accepted`; `open_redex_probe`
-  has no fragment and `oversized_source_with_a_shrinking_step` is over the tree budget), 11 write scratch locals, and
+  division, the closure environment). Of the 9 census rows still `NotCovered` (31 of 40 are `Accepted`; `open_redex_probe`
+  has no fragment and `oversized_source_with_a_shrinking_step` is over the tree budget), 7 write scratch locals, and
   all 6 heap rows are among them (counted from the census's columns, `docs/tier-cycle/`, "What blocks the NotCovered
-  rows: a census", which "Closures through the gate" did not recount). Evidence:
+  rows: a census", less the four rows of "Unary closure calls nested"). Evidence:
   `docs/tier-cycle/`, "Locals as a frame passed in, with and without the memory: a spike" (`local.set i` is a row that
   rebuilds the concrete frame; temporaries widen the frame), verified 2026-11-11; the law telescope then gains the
   temporaries binder (`docs/tier-cycle/`, "One call rule for self-calls and callees: a spike"). Status: parked.
@@ -275,21 +275,39 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   "Closures through the gate (2026-11-14)", verified 2026-11-14. Status: parked.
 - **Closures of more than one arity in one module** (decision e1, 2026-11-14) — what: the gate reads closure values
   and calls only when every closure call and every `Pointer` record in the module has one arity (`proof/gate.rs#build`,
-  folded into `fast`); any other module is `NotCovered`. Why parked: dispatch is typed by arity, so under `Fast` a
+  folded into `fast`), counting a unary module's calls (every closure value of arity 1, nested by `compile::build`;
+  `proof/gate.rs#nested`, decision m6′, 2026-11-14) at arity 1; any other module is `NotCovered`. Why parked: dispatch is typed by arity, so under `Fast` a
   closure call that reaches a closure of another arity traps in the code while the term answers, and the reading,
   which dispatches over the module's set of the call's arity, answered `z` on both sides and accepted it (final
   review of the closures branch). A `Fast` module of mixed arity can never be `Accepted` (its code traps where the
   term answers), so the guard stays and its verdict stays `NotCovered`: reading it as `Rejected` was weighed and
   declined (decision n1, 2026-11-14: it moves goldens and buys no row). Only curried code can be `Accepted` at mixed
-  arity; that reading is the open v0.11 candidate (Decide m, 2026-11-14). Any such reading's soundness at a live
-  mixed site (`f 1 2` over a one-argument `f`) rests on `well_typed` running before the gate (`jit.rs#try_install`
-  order; `prove_install` has no other non-test caller): a well-typed `f 1` returns a real closure word, while an
-  ill-typed one would call an `Int`, which traps past the table where the reading answers `z`. That type-safety
-  argument is fuzzed, not proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); checked by reading,
-  2026-11-14 (p2). Trigger: a curried reading lands, or a
+  arity; Decide m (2026-11-14) took the unary nesting (m6′) instead and left it parked. The nested reading's soundness
+  at a live site (`f 1 2` over a one-argument `f`) rests on `well_typed` running before the gate
+  (`jit.rs#try_install` order; `prove_install` has no other non-test caller): a well-typed `f 1` returns a real
+  closure word, while an ill-typed one would call an `Int`, which traps past the table where the reading answers `z`
+  (the gate alone accepts `(\f. f 1 2) (\a. a + 1)`; `proof/tests/gate.rs`,
+  `an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`). That type-safety argument is fuzzed,
+  not proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); checked by reading, 2026-11-14 (p2).
+  Trigger: a curried reading lands, or a
   census row whose `Fast` closures differ in arity. Evidence: `proof/tests/gate.rs`,
   `a_closure_call_at_another_arity_is_not_covered`, verified 2026-11-14. Status: parked (the curried reading);
   decided against (`Rejected` for `Fast`).
+- **Nested closure calls double per argument** (stopgap, decision t1, 2026-11-14) — what: a unary module's
+  k-argument closure call is nested into k one-argument calls (`compile.rs#nest_calls`), and the `Fast` lowering
+  evaluates a non-`Read` callee twice (environment half, then table index), so the site makes `2^k - 1`
+  `call_indirect`s and runs its `j`-th argument `2^(k-j)` times, in code size and at run time. `ir.rs#MAX_NEST` (3)
+  caps it: past 3 arguments the module keeps its flat calls (and the gate does not read them nested,
+  `proof/gate.rs#nested`), and `proof/gate.rs#call_sites` weighs a nested site at its `2^k - 1` calls, which already
+  puts the one known k=3 live site (C4, 7 calls over 6 closures) over `MAX_GATE_TREE`. The replacement that deletes
+  the cap: a per-module helper `$app1(w, x)` (the compiled `\w x. w x`) so a site is `k` direct calls plus `k`
+  `call_indirect`s, each intermediate closure word passed once as a parameter, needing no scratch local; open are
+  the gate's source for a record with no term (`proof/gate.rs#build` refuses one) and whether the helper is added in
+  the IR (decompile must then inline it) or in the lowering (after translation validation). Head-once with scratch
+  locals (H0, the heap work) also removes it. Why parked: by decision; no known site needs k > 3, and the doubling is
+  unmeasured. Trigger: a site with k > 3, a measured cost of the doubled calls, or C4-like sites wanted under the
+  budget. Evidence: `proof/tests/gate.rs`, `a_unary_closure_call_past_max_nest_is_not_covered`,
+  `unary_live_sites_install_with_a_proof`, verified 2026-11-14. Status: parked.
 - **Curried dispatch whenever closures may differ in arity** (decision g1, 2026-11-14) — the JIT keeps `Fast` dispatch
   with its arity trap (`jit/ir.rs#Dispatch`): the gate's one-arity guard and the fallback prover keep such a fragment
   from installing (`prove_install` false on the guard's probe term), so the change would buy no soundness and would

@@ -102,7 +102,10 @@ pub fn closure_typed_loop_carried_parameter_loop(s: &mut TermStore, iters: i64) 
 /// has nothing to do with. This isolates exactly the cost
 /// `docs/related-work/` §9's own design discussion flagged but never measured:
 /// what a single, syntactically-present-but-never-taken inconsistent call
-/// site costs an otherwise fast-path loop.
+/// site costs an otherwise fast-path loop. Since unary nesting (decision m6′,
+/// 2026-11-14) its closures all take one argument, so `compile::build` nests
+/// the dead `g 1 2` and the fragment stays `Dispatch::Fast`: it now measures
+/// the nested form, not curried dispatch.
 pub fn inconsistent_arity_loop_carried_parameter_loop(s: &mut TermStore, iters: i64) -> Hash {
     source(
         s,

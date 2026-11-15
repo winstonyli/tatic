@@ -98,7 +98,7 @@ pub(super) fn emit_pap_wrapper(name: &str, root_idx: usize, root_arity: usize, s
 /// doesn't need an IR body for its own fixed-offset one).
 /// Called from `lower`'s stage-generation loop, once per combinator of a
 /// `Dispatch::Curried` module that is actually reached as a bare value
-/// (`used_as_bare_value` -- a combinator only ever called directly and
+/// (`ir::Module::used_as_bare_value` -- a combinator only ever called directly and
 /// saturated gets no stage chain, even in a fragment where generic
 /// dispatch is on) -- see "Generic closure dispatch" in the module docs
 /// for why that decision has to be made fragment-wide, before any call

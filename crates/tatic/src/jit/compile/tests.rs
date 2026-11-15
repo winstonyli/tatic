@@ -541,12 +541,14 @@ fn curried_application_is_indistinguishable_from_multi_arg_calls() {
     // without adding real arity-annotated types), so this compiles as
     // "call f with 2 args" -- which is what it actually gets treated
     // as by every other part of this module (`infer_closure_arities`
-    // included) too, not just an oversight in one place.
+    // included) too, not just an oversight in one place. No closure value
+    // reaches `f` here, so the module is unary (`ir::Module::unary`) and the
+    // call is emitted as two nested one-argument calls.
     let mut s = TermStore::new();
     let g = source(&mut s, r"\f x. f x x");
     let frag = try_compile(&s, g).expect("compiles as a 2-ary call to f");
     assert_eq!(frag.arity, 2);
-    assert!(frag.wat().contains("call_indirect (type $ty2)"));
+    assert!(frag.wat().contains("call_indirect (type $ty1)") && !frag.wat().contains("$ty2"), "{}", frag.wat());
 }
 
 #[test]
@@ -840,4 +842,39 @@ fn closure_lines_are_rows() {
     let last = ranges.last().unwrap();
     assert!(matches!(block[last.clone()], [_, _, Ins::Call(_), _]), "{:?}", &block[last.clone()]);
     assert_eq!((ranges[0].start, last.end), (0, at));
+}
+
+/// The widest closure call in `m`'s functions.
+fn widest_unknown_call(m: &ir::Module) -> usize {
+    fn go(n: &ir::Node) -> usize {
+        let own = if let ir::Node::CallUnknown { args, .. } = n { args.len() } else { 0 };
+        n.children().into_iter().map(go).fold(own, usize::max)
+    }
+    m.funcs().map(|f| go(&f.body)).max().unwrap_or(0)
+}
+
+/// Every closure value is arity 1, so `build` nests the 2- and 3-argument calls (an over-application among them) into
+/// one-argument ones and keeps `Fast`; `try_compile` then checks the nested IR against the term (translation validation).
+#[test]
+fn a_unary_module_nests_every_closure_call_in_the_ir() {
+    for src in [
+        r"(\f. f 1 2) (\a. if 0 < a then (\b. b + 1) else (\b. b - 1))",
+        r"(\f. f 1 2 3) (\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c)))",
+        r"(\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c))) 1 2 3",
+    ] {
+        let mut s = TermStore::new();
+        let h = source(&mut s, src);
+        let (m, _) = build(&s, h).expect("builds");
+        assert_eq!((m.dispatch, widest_unknown_call(&m)), (ir::Dispatch::Fast, 1), "{src}: {m:?}");
+        assert!(try_compile(&s, h).is_some(), "{src}");
+    }
+}
+
+/// Past `ir::MAX_NEST` arguments the nesting's `2^k - 1` calls are not taken: the call stays flat.
+#[test]
+fn a_closure_call_past_max_nest_stays_flat() {
+    let mut s = TermStore::new();
+    let h = source(&mut s, r"(\f. f 1 2 3 4) (\a. if 0 < a then (\b. if 0 < b then (\c. if 0 < c then (\d. d) else (\d. d + 1)) else (\c. (\d. d))) else (\b. (\c. (\d. d))))");
+    let (m, _) = build(&s, h).expect("builds");
+    assert_eq!(widest_unknown_call(&m), ir::MAX_NEST + 1, "{m:?}");
 }

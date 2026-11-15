@@ -17,6 +17,7 @@ use tatic_wasm::machine::statement::{call_cycle, statement, ModEntry, SEnv, SrcF
 use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, visit_ins, Class, EnvAccess, Ins, Machine, Table};
 
 use crate::jit::compile::{tree_size, CompiledFragment};
+use crate::jit::ir::MAX_NEST;
 use crate::jit::shape::{classify, free_vars, peel, Shape};
 use crate::lang::term::{Hash, TermStore};
 
@@ -78,7 +79,7 @@ enum Src {
 /// What `parse` reads a function body against: the table, the store, the function's parameter count and self-reference,
 /// the registry (a closed callee's term to its module position), and whether closure values and calls are read
 /// (`build`'s `fast`: positions are the closure words' table values, every closure call and closure has one arity, and the
-/// table has the rows that pack and unpack one).
+/// table has the rows that pack and unpack one), and whether closure calls are read nested (`nested`).
 struct Reading<'a> {
     table: &'a Table,
     store: &'a TermStore,
@@ -86,6 +87,7 @@ struct Reading<'a> {
     self_idx: Option<u32>,
     pos_of: &'a dyn Fn(Hash) -> Option<usize>,
     fast: bool,
+    nest: bool,
 }
 
 /// `h` as a `Src`: only a tail position admits an `If`. `None` outside what `cps` reads.
@@ -114,7 +116,7 @@ fn parse(rd: &Reading, h: Hash, tail: bool) -> Option<Src> {
         // a call of a parameter: a closure call
         Shape::VarCall { var, args: hs, .. } if rd.fast => {
             ((var as usize) < arity).then_some(())?;
-            Some(Src::Apply(Box::new(Src::Param(arity - 1 - var as usize)), all(hs)?))
+            Some(apply(Src::Param(arity - 1 - var as usize), all(hs)?, rd.nest))
         }
         // a saturated call of a closed literal combinator the registry holds; past its arity, the result is called
         Shape::CombinatorCall { root, arity: callee, args: mut hs } => {
@@ -127,7 +129,7 @@ fn parse(rd: &Reading, h: Hash, tail: bool) -> Option<Src> {
                 return Some(call);
             }
             rd.fast.then_some(())?;
-            Some(Src::Apply(Box::new(call), all(extra)?))
+            Some(apply(call, all(extra)?, rd.nest))
         }
         // a closed closure value, packed as the lowering packs it: `i32.const 0; extend; shl 32; or position`
         Shape::Combinator { is_rec: false } if rd.fast => {
@@ -137,6 +139,16 @@ fn parse(rd: &Reading, h: Hash, tail: bool) -> Option<Src> {
             Some(Src::Prim("or", Box::new(env), Box::new(Src::Lit((rd.pos_of)(h)? as u128))))
         }
         _ => None,
+    }
+}
+
+/// `head` applied to `args`: one `Apply`, or, when `nest`, one per argument (`(f a) b`), as `compile::build` nests a
+/// unary module's calls.
+fn apply(head: Src, args: Vec<Src>, nest: bool) -> Src {
+    if nest {
+        args.into_iter().fold(head, |f, a| Src::Apply(Box::new(f), vec![a]))
+    } else {
+        Src::Apply(Box::new(head), args)
     }
 }
 
@@ -200,17 +212,19 @@ fn cps(w: &Machine, e: &SEnv, c: &mut Cx, s: &Src, k: &dyn Fn(&mut Cx, Expr) -> 
 /// lowering bug cannot cancel itself.
 /// `fast` is `build`'s: whether the module's closure words are plain positions and its closures and closure calls share
 /// one arity. Closures are read only then, and only
-/// when the table has the rows that pack and unpack a closure word.
+/// when the table has the rows that pack and unpack a closure word. `nest` is `build`'s `nested`: each closure call is
+/// read as one-argument `Apply`s, as `compile::build` nests them.
 pub(crate) fn source_fn<'s>(
     table: &'s Table,
     store: &'s TermStore,
     h: Hash,
     pos_of: &dyn Fn(Hash) -> Option<usize>,
     fast: bool,
+    nest: bool,
 ) -> Option<(usize, Box<SrcFn<'s>>)> {
     let (arity, body, is_rec) = peel(store, h)?;
     let fast = fast && ["shl", "shr_u", "or", "wrap"].iter().all(|r| table.row(r).is_some());
-    let src = parse(&Reading { table, store, arity, self_idx: is_rec.then_some(arity as u32), pos_of, fast }, body, true)?;
+    let src = parse(&Reading { table, store, arity, self_idx: is_rec.then_some(arity as u32), pos_of, fast, nest }, body, true)?;
     let w = Machine { n: N, fw: 0, table };
     Some((arity, Box::new(move |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| cps(&w, e, c, &src, k))))
 }
@@ -218,44 +232,65 @@ pub(crate) fn source_fn<'s>(
 /// The call sites `classify` reads in `h`'s body (after the optional `Rec` and the `Abs` binders, the reading
 /// `source_fn` does), counted with multiplicity like the tree. A closure call weighs `max(1, width(its arguments'
 /// count))`: its dispatch is a chain over the dynamic set, as long as `width` says (`module_cost` passes the set's
-/// size). An over-application's head is lowered twice, so its call and its arguments count twice.
-pub(crate) fn call_sites(store: &TermStore, h: Hash, width: &dyn Fn(usize) -> u64) -> u64 {
-    fn walk(store: &TermStore, h: Hash, arity: usize, self_idx: Option<u32>, width: &dyn Fn(usize) -> u64, memo: &mut HashMap<Hash, u64>) -> u64 {
-        if let Some(n) = memo.get(&h) {
-            return *n;
+/// size). An over-application's head is lowered twice, so its call and its arguments count twice. Nested (`nest`, a
+/// unary module), a k-argument closure call is `2^k - 1` one-argument calls of `max(1, width(1))` each: every nesting
+/// level lowers the call below it twice, so the head counts `2^k` times and the `j`-th argument `2^(k-j)` times.
+pub(crate) fn call_sites(store: &TermStore, h: Hash, width: &dyn Fn(usize) -> u64, nest: bool) -> u64 {
+    struct Walk<'a> {
+        store: &'a TermStore,
+        arity: usize,
+        self_idx: Option<u32>,
+        width: &'a dyn Fn(usize) -> u64,
+        nest: bool,
+        memo: HashMap<Hash, u64>,
+    }
+    impl Walk<'_> {
+        fn all(&mut self, hs: &[Hash]) -> u64 {
+            hs.iter().fold(0u64, |n, a| n.saturating_add(self.walk(*a)))
         }
-        let n = tatic_kernel::grow(|| {
-            let mut all = |hs: &[Hash]| hs.iter().fold(0u64, |n, a| n.saturating_add(walk(store, *a, arity, self_idx, width, memo)));
-            match classify(store, h, arity, self_idx) {
-                Shape::SelfCall(args) => all(&args).saturating_add(1),
-                Shape::VarCall { args, .. } => all(&args).saturating_add(width(args.len()).max(1)),
+        /// A closure call of `args` on a head of cost `head` (counted twice, as the lowering evaluates it twice).
+        fn closure_call(&mut self, head: u64, args: &[Hash]) -> u64 {
+            if !self.nest {
+                let call = (self.width)(args.len()).max(1);
+                return head.saturating_mul(2).saturating_add(self.all(args)).saturating_add(call);
+            }
+            let call = (self.width)(1).max(1);
+            args.iter().fold(head, |below, a| below.saturating_mul(2).saturating_add(self.walk(*a)).saturating_add(call))
+        }
+        fn walk(&mut self, h: Hash) -> u64 {
+            if let Some(n) = self.memo.get(&h) {
+                return *n;
+            }
+            let n = tatic_kernel::grow(|| match classify(self.store, h, self.arity, self.self_idx) {
+                Shape::SelfCall(args) => self.all(&args).saturating_add(1),
+                Shape::VarCall { args, .. } => self.closure_call(0, &args),
                 Shape::CombinatorCall { arity: m, args, .. } if args.len() > m => {
                     let (head, extra) = args.split_at(m);
-                    let head = all(head).saturating_add(1).saturating_mul(2);
-                    head.saturating_add(all(extra)).saturating_add(width(extra.len()).max(1))
+                    let head = self.all(head).saturating_add(1);
+                    self.closure_call(head, extra)
                 }
-                Shape::CombinatorCall { args, .. } => all(&args).saturating_add(1),
-                Shape::If(c, t, e) => all(&[c, t, e]),
-                Shape::Prim(_, a, b) => all(&[a, b]),
+                Shape::CombinatorCall { args, .. } => self.all(&args).saturating_add(1),
+                Shape::If(c, t, e) => self.all(&[c, t, e]),
+                Shape::Prim(_, a, b) => self.all(&[a, b]),
                 _ => 0,
-            }
-        });
-        memo.insert(h, n);
-        n
+            });
+            self.memo.insert(h, n);
+            n
+        }
     }
     let Some((arity, body, is_rec)) = peel(store, h) else { return 0 };
-    walk(store, body, arity, is_rec.then_some(arity as u32), width, &mut HashMap::new())
+    Walk { store, arity, self_idx: is_rec.then_some(arity as u32), width, nest, memo: HashMap::new() }.walk(body)
 }
 
 /// A term's cost against `MAX_GATE_TREE`: its tree nodes plus `CALL_WEIGHT` per call site of `h` and of the registry's
 /// `callees`. Read from the source and the registry-derived module only, never from the emitted `Ins` list: padding the
 /// code with `Call`s must not move a term from `Rejected` to `NotCovered`.
-fn cost(store: &TermStore, h: Hash, callees: &[Hash], width: &dyn Fn(usize) -> u64) -> u64 {
+fn cost(store: &TermStore, h: Hash, callees: &[Hash], width: &dyn Fn(usize) -> u64, nest: bool) -> u64 {
     let tree = tree_size(store, h);
     if tree > MAX_GATE_TREE {
         return tree;
     }
-    let sites: u64 = std::iter::once(&h).chain(callees).map(|t| call_sites(store, *t, width)).fold(0, u64::saturating_add);
+    let sites: u64 = std::iter::once(&h).chain(callees).map(|t| call_sites(store, *t, width, nest)).fold(0, u64::saturating_add);
     tree.saturating_add(CALL_WEIGHT.saturating_mul(sites))
 }
 
@@ -292,7 +327,22 @@ pub(crate) fn module_cost(store: &TermStore, h: Hash, frag: &CompiledFragment) -
     let callees: Vec<Hash> = frag.sources().into_iter().enumerate().filter(|(p, _)| *p != frag.entry_pos).filter_map(|(_, t)| t).collect();
     // the set reads the records' `env` and `arity`, never their `Ins`, so padding the code still cannot move a verdict
     let records = frag.records();
-    cost(store, h, &callees, &|a| dynamic_set(&records, a).len() as u64)
+    cost(store, h, &callees, &|a| dynamic_set(&records, a).len() as u64, nested(store, frag))
+}
+
+/// Whether `compile::build` nested the module's closure calls (`ir::Module::unary`), read from the records and the
+/// sources: every closure value (a `Pointer` record) is arity 1 and no closure call takes more than `ir::MAX_NEST`
+/// arguments. A module with no closure value is unary too. Where this and `build`'s choice differ, the reading and the
+/// code differ, and the verdict is `Rejected` or `NotCovered`, never a wrong `Accepted`.
+pub(crate) fn nested(store: &TermStore, frag: &CompiledFragment) -> bool {
+    frag.records().iter().flatten().filter(|r| r.env == EnvAccess::Pointer).all(|r| r.arity == 1)
+        && frag.sources().iter().flatten().all(|t| closure_call_arities(store, *t).last().is_none_or(|&k| k <= MAX_NEST))
+}
+
+/// The arities `h`'s closure calls reach the code at: `closure_call_arities`, or only 1 when the calls are `nested`.
+fn call_arities(store: &TermStore, h: Hash, nest: bool) -> Vec<usize> {
+    let ks = closure_call_arities(store, h);
+    if nest && !ks.is_empty() { vec![1] } else { ks }
 }
 
 /// The argument counts of the closure calls in `h`'s body (a `VarCall`'s, an over-application's past its head's
@@ -338,6 +388,7 @@ fn pairing(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
     let (sources, records) = (frag.sources(), frag.records());
     let pos_of = |x: Hash| sources.iter().position(|s| *s == Some(x));
     let dynamic = dynamic_sets(&records);
+    let nest = nested(store, frag);
     for (p, (src, rec)) in sources.iter().zip(&records).enumerate() {
         let (Some(h), Some(rec)) = (src, rec) else {
             if src.is_some() != rec.is_some() {
@@ -350,7 +401,7 @@ fn pairing(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
             return Err(format!("position {p}: the record takes {} parameters, its source {arity:?}", rec.arity));
         }
         let mut from_source: BTreeSet<usize> = callee_heads(store, *h).into_iter().map(|c| pos_of(c).unwrap_or(usize::MAX)).collect();
-        from_source.extend(closure_call_arities(store, *h).into_iter().flat_map(|a| dynamic_set(&records, a)));
+        from_source.extend(call_arities(store, *h, nest).into_iter().flat_map(|a| dynamic_set(&records, a)));
         from_source.remove(&p);
         let from_code: BTreeSet<usize> = callees(p, &rec.code, &dynamic).into_iter().collect();
         if from_source != from_code {
@@ -375,16 +426,18 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     let mut raw = false;
     records.iter().flatten().for_each(|r| visit_ins(&r.code, &mut |i| raw |= matches!(i, Ins::Raw(_))));
     // and the dispatch is typed by arity, so a closure call reaching a closure of another arity traps in the code but
-    // answers in the term; with every closure call and every `Pointer` record at one arity no call can reach one
+    // answers in the term; with every closure call and every `Pointer` record at one arity no call can reach one (a
+    // nested module's calls are all at arity 1)
+    let nest = nested(store, frag);
     let mut arities: BTreeSet<usize> = records.iter().flatten().filter(|r| r.env == EnvAccess::Pointer).map(|r| r.arity).collect();
-    sources.iter().flatten().for_each(|t| arities.extend(closure_call_arities(store, *t)));
+    sources.iter().flatten().for_each(|t| arities.extend(call_arities(store, *t, nest)));
     let fast = !frag.curried && records[..frag.entry_pos].iter().all(|r| r.is_some()) && !raw && arities.len() <= 1;
     let mut fns = Vec::with_capacity(records.len());
     for (p, rec) in records.iter().enumerate() {
         fns.push(match (rec, sources[p]) {
             (None, _) => None,
             (Some(_), None) => return Err(Verdict::NotCovered(format!("the record at position {p} has no source term"))),
-            (Some(_), Some(t)) => match source_fn(table, store, t, &pos_of, fast) {
+            (Some(_), Some(t)) => match source_fn(table, store, t, &pos_of, fast, nest) {
                 Some((_, f)) => Some(f),
                 None => return Err(Verdict::NotCovered(format!("position {p} is outside what the source reading takes"))),
             },

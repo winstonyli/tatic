@@ -237,7 +237,10 @@ fn closure_typed_loop_carried_parameter_loop(c: &mut Criterion) {
 /// otherwise-fast-path-eligible hot loop, isolated from compile time
 /// (which `jit_cold_compile_and_verify` captures separately, and which the
 /// two-pass discovery/emit restructuring itself makes a fixed,
-/// per-compile cost, not a per-call one).
+/// per-compile cost, not a per-call one). Since unary nesting (decision m6′,
+/// 2026-11-14) this term's closures all take one argument, so it compiles
+/// `Dispatch::Fast` with the dead call nested: the pair now measures nesting,
+/// and curried dispatch has no bench until a non-unary sample takes this place.
 ///
 /// Why `PAIR_ITERS` rather than the other loop groups' 20,000: no
 /// universal strategy covers an inconsistently-called closure

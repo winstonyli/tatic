@@ -171,6 +171,10 @@
 //! `call_indirect (type $ty1)` (`Lowering::dynamic_apply`) instead of the
 //! ordinary per-arity `call_indirect (type $tyK)` fast path.
 //!
+//! A fragment whose every closure value takes one argument never gets here:
+//! `compile::build` nests its k-argument calls into one-argument ones (up to
+//! `ir::MAX_NEST`) and keeps it `Dispatch::Fast`.
+//!
 //! This is a *fragment-wide*, not per-call-site, decision (`ir::Dispatch`):
 //! there is no real type system, so once any variable anywhere in a
 //! compiled fragment is called inconsistently, no other closure value in
@@ -211,7 +215,7 @@ use templates::*;
 pub(crate) fn lower(m: &Module) -> CompiledFragment {
     let n = m.combinators.len();
     let curried = m.dispatch == Dispatch::Curried;
-    let bare = used_as_bare_value(m);
+    let bare = m.used_as_bare_value();
 
     // Stage chains exist only for a combinator that is packed into a value
     // somewhere. One only ever called directly and saturated never has its
@@ -339,30 +343,6 @@ fn env_len(m: &Module, idx: usize) -> usize {
         Combinator::Lifted(f) => f.env_len,
         Combinator::Pap { supplied, .. } => 1 + supplied,
     }
-}
-
-/// Every combinator that is packed into a closure value somewhere, as
-/// opposed to only ever being called directly.
-fn used_as_bare_value(m: &Module) -> HashSet<usize> {
-    fn go(n: &Node, out: &mut HashSet<usize>) {
-        match n {
-            Node::MakeClosure { f, .. } => {
-                out.insert(*f);
-            }
-            Node::MakePap { wrapper, .. } => {
-                out.insert(*wrapper);
-            }
-            _ => {}
-        }
-        for c in n.children() {
-            go(c, out);
-        }
-    }
-    let mut out = HashSet::new();
-    for f in m.funcs() {
-        go(&f.body, &mut out);
-    }
-    out
 }
 
 /// Every combinator that is only ever called directly: never packed into a

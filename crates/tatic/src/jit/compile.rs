@@ -143,7 +143,8 @@ enum PendingCombinator {
 ///
 /// `needs_generic_dispatch` is set once any function's
 /// `infer_closure_arities` finds an `ArityUse::Inconsistent` entry, and
-/// becomes the module's `ir::Dispatch` -- a fragment-wide decision (see
+/// becomes the module's `ir::Dispatch` unless the module is unary and nested
+/// (`build`, `ir::Module::unary`) -- a fragment-wide decision (see
 /// "Generic closure dispatch" in `lower_wat.rs`), since this compiler has
 /// no real type system to locally rule out a "well-behaved" value ever
 /// flowing into the one variable that isn't.
@@ -269,7 +270,6 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
             PendingCombinator::PartialApp { root, supplied } => ir::Combinator::Pap { root: reg.index[root], supplied: *supplied },
         })
         .collect();
-    let dispatch = if reg.needs_generic_dispatch { ir::Dispatch::Curried } else { ir::Dispatch::Fast };
     let sources = reg
         .kind
         .iter()
@@ -278,7 +278,32 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
             PendingCombinator::PartialApp { .. } => None,
         })
         .collect();
-    Some((ir::Module { entry, combinators, dispatch }, sources))
+    let mut module = ir::Module { entry, combinators, dispatch: ir::Dispatch::Fast };
+    if module.unary() && module.funcs().all(|f| widest_call(&f.body) <= ir::MAX_NEST) {
+        module.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
+    } else if reg.needs_generic_dispatch {
+        module.dispatch = ir::Dispatch::Curried;
+    }
+    Some((module, sources))
+}
+
+/// The most arguments any `CallUnknown` in `n` takes.
+fn widest_call(n: &ir::Node) -> usize {
+    let own = if let ir::Node::CallUnknown { args, .. } = n { args.len() } else { 0 };
+    n.children().into_iter().map(widest_call).fold(own, usize::max)
+}
+
+/// Every k-argument `CallUnknown` in `n` as k nested one-argument ones, `f a b` as `(f a) b`. Run only on a unary
+/// module (`ir::Module::unary`), where a call cannot reach a closure of another arity. The decompiler folds a call's
+/// arguments one application at a time, so the nested IR decompiles to the term the flat one did.
+fn nest_calls(n: &mut ir::Node) {
+    n.children_mut().into_iter().for_each(nest_calls);
+    if let ir::Node::CallUnknown { args, .. } = n
+        && args.len() > 1
+        && let ir::Node::CallUnknown { callee, args } = std::mem::replace(n, ir::Node::Lit(0))
+    {
+        *n = args.into_iter().fold(*callee, |f, a| ir::Node::CallUnknown { callee: Box::new(f), args: vec![a] });
+    }
 }
 
 /// Everything about the function being built that stays fixed across its

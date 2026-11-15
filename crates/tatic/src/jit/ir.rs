@@ -14,7 +14,7 @@
 //! validates. This is the spec's "field parity". It is what keeps the
 //! step-2 decompile check from being vacuous.
 
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 
 use crate::jit::shape::is_comparison;
 use crate::lang::term::PrimOp;
@@ -31,9 +31,11 @@ pub(crate) struct Module {
 /// How a `CallUnknown` is lowered. It is one choice for the whole module:
 /// `typing.rs`'s simple types don't record arity, so nothing here proves
 /// that a closure value never reaches a variable called at another arity.
-/// `Curried` is required as soon as any variable anywhere is. Under `Fast`
-/// a mismatch traps; `jit.rs` keeps such a fragment out through the
-/// universal-proof gate (`docs/related-work/` §40).
+/// `Curried` is required as soon as any variable anywhere is, unless the
+/// module is unary (`Module::unary`): then `compile::build` nests every
+/// closure call into one-argument calls (up to `MAX_NEST` arguments) and
+/// keeps `Fast`. Under `Fast` a mismatch traps; `jit.rs` keeps such a
+/// fragment out through the universal-proof gate (`docs/related-work/` §40).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Dispatch {
     Fast,
@@ -100,7 +102,25 @@ impl Node {
             Node::CallUnknown { callee, args } => std::iter::once(&**callee).chain(args).collect(),
         }
     }
+
+    /// `children`, mutably, in the same order.
+    pub(crate) fn children_mut(&mut self) -> Vec<&mut Node> {
+        match self {
+            Node::Lit(_) | Node::Read(_) | Node::MakeClosure { .. } => vec![],
+            Node::Arith(_, a, b) => vec![&mut **a, &mut **b],
+            Node::If { a, b, then, els, .. } => vec![&mut **a, &mut **b, &mut **then, &mut **els],
+            Node::SelfCall { args, .. } | Node::CallKnown { args, .. } | Node::MakePap { args, .. } => args.iter_mut().collect(),
+            Node::CallUnknown { callee, args } => std::iter::once(&mut **callee).chain(args.iter_mut()).collect(),
+        }
+    }
 }
+
+/// The most arguments a closure call of a unary module (`Module::unary`) is nested for. Under `Fast` the lowering
+/// evaluates a non-`Read` callee twice (once for the environment half of the closure word, once for the table index),
+/// so a k-argument call nested into k one-argument calls makes `2^k - 1` `call_indirect`s and runs its `j`-th argument
+/// `2^(k-j)` times. Past this a unary module keeps its flat calls (and the gate does not read them nested). A stopgap:
+/// PARKED "Nested closure calls double per argument".
+pub(crate) const MAX_NEST: usize = 3;
 
 impl Module {
     /// `$f`, then every `Lifted` combinator in index order.
@@ -109,6 +129,49 @@ impl Module {
             Combinator::Lifted(f) => Some(f),
             Combinator::Pap { .. } => None,
         }))
+    }
+
+    /// `funcs`, mutably, in the same order.
+    pub(crate) fn funcs_mut(&mut self) -> Vec<&mut Func> {
+        std::iter::once(&mut self.entry)
+            .chain(self.combinators.iter_mut().filter_map(|c| match c {
+                Combinator::Lifted(f) => Some(f),
+                Combinator::Pap { .. } => None,
+            }))
+            .collect()
+    }
+
+    /// Every combinator that is packed into a closure value somewhere, as
+    /// opposed to only ever being called directly.
+    pub(crate) fn used_as_bare_value(&self) -> HashSet<usize> {
+        fn go(n: &Node, out: &mut HashSet<usize>) {
+            match n {
+                Node::MakeClosure { f, .. } => {
+                    out.insert(*f);
+                }
+                Node::MakePap { wrapper, .. } => {
+                    out.insert(*wrapper);
+                }
+                _ => {}
+            }
+            for c in n.children() {
+                go(c, out);
+            }
+        }
+        let mut out = HashSet::new();
+        for f in self.funcs() {
+            go(&f.body, &mut out);
+        }
+        out
+    }
+
+    /// Every closure value is a lambda literal of arity 1 (there is no partial-application wrapper): a k-argument
+    /// `CallUnknown` is then the same as k nested one-argument ones (`compile::build` nests them), and no nested call
+    /// can reach a closure of another arity. A combinator only ever called directly is never a closure value, so its
+    /// arity does not count.
+    pub(crate) fn unary(&self) -> bool {
+        !self.combinators.iter().any(|c| matches!(c, Combinator::Pap { .. }))
+            && self.used_as_bare_value().into_iter().all(|i| matches!(&self.combinators[i], Combinator::Lifted(f) if f.arity == 1))
     }
 }
 
@@ -304,33 +367,6 @@ fn check_node(m: &Module, f: &Func, n: &Node, callee_arities: &mut HashMap<Read,
 /// builder's IR for the term, which overlaps
 /// `compile::tests::build_produces_the_hand_built_ir_for_each_fixture`;
 /// the independent pin on the lowering is `tests/golden_wat.rs`.
-#[cfg(test)]
-impl Node {
-    /// `children`, mutably, in the same order.
-    pub(crate) fn children_mut(&mut self) -> Vec<&mut Node> {
-        match self {
-            Node::Lit(_) | Node::Read(_) | Node::MakeClosure { .. } => vec![],
-            Node::Arith(_, a, b) => vec![&mut **a, &mut **b],
-            Node::If { a, b, then, els, .. } => vec![&mut **a, &mut **b, &mut **then, &mut **els],
-            Node::SelfCall { args, .. } | Node::CallKnown { args, .. } | Node::MakePap { args, .. } => args.iter_mut().collect(),
-            Node::CallUnknown { callee, args } => std::iter::once(&mut **callee).chain(args.iter_mut()).collect(),
-        }
-    }
-}
-
-#[cfg(test)]
-impl Module {
-    /// `funcs`, mutably, in the same order.
-    pub(crate) fn funcs_mut(&mut self) -> Vec<&mut Func> {
-        std::iter::once(&mut self.entry)
-            .chain(self.combinators.iter_mut().filter_map(|c| match c {
-                Combinator::Lifted(f) => Some(f),
-                Combinator::Pap { .. } => None,
-            }))
-            .collect()
-    }
-}
-
 #[cfg(test)]
 pub(crate) mod fixtures {
     use super::*;

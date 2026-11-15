@@ -560,7 +560,7 @@ fn a_term_over_the_budget_is_not_covered() {
         let src = format!("rec f n = if n <= 0 then 0 else {}", vec!["f (n - 1)"; k].join(" + "));
         let (s, h, frag) = compiled(&move |s: &mut TermStore| source(s, &src));
         let tree = crate::jit::compile::tree_size(&s, h);
-        let sites = crate::proof::gate::call_sites(&s, h, &|_| 0);
+        let sites = crate::proof::gate::call_sites(&s, h, &|_| 0, false);
         if tree <= MAX_GATE_TREE && tree + CALL_WEIGHT * sites > MAX_GATE_TREE {
             assert!(matches!(gate(tatic_wasm::wasm::table(), &s, h, &frag), Verdict::NotCovered(_)), "k={k}");
             found = true;
@@ -607,7 +607,7 @@ fn time_call_family() {
             .stack_size(tatic_kernel::CHECK_STACK)
             .spawn(move || {
                 let (s, h, frag) = compiled(&move |s: &mut TermStore| source(s, &src));
-                let (tree, sites) = (crate::jit::compile::tree_size(&s, h), crate::proof::gate::call_sites(&s, h, &|_| 0));
+                let (tree, sites) = (crate::jit::compile::tree_size(&s, h), crate::proof::gate::call_sites(&s, h, &|_| 0, false));
                 let covered = tree + crate::proof::gate::CALL_WEIGHT * sites <= MAX_GATE_TREE;
                 (tree, sites, covered.then(|| time_gate(&s, h, &frag, 1)))
             })
@@ -764,15 +764,30 @@ fn a_closure_call_costs_its_width_and_its_head_twice() {
     use crate::proof::gate::call_sites;
     let mut s = TermStore::new();
     let h = source(&mut s, r"\f. f 1");
-    assert_eq!(call_sites(&s, h, &|_| 3), 3);
-    assert_eq!(call_sites(&s, h, &|_| 0), 1, "max(1, 0)");
+    assert_eq!(call_sites(&s, h, &|_| 3, false), 3);
+    assert_eq!(call_sites(&s, h, &|_| 0, false), 1, "max(1, 0)");
     // rec f n = if n <= 0 then n else f ((\a b. if 0 < a then (\c. c) else (\c. c)) n n (n - 1))
     // the entry is `f`'s self-call (1 site) around an over-application: the head `\a b. ..` takes 2 of 3 arguments, the
     // extra argument `n - 1` is one closure call. At width 1:
     //   self-call 1 + [ 2 * (1 + 0 + 0) (head args `n`, `n`: no sites) + max(1, 1) + 0 (extra `n - 1`: none) ] = 1 + 3
     let mut s = TermStore::new();
     let h = tail_recursive_loop_with_if_between_closures_self_call_arg(&mut s);
-    assert_eq!(call_sites(&s, h, &|_| 1), 4);
+    assert_eq!(call_sites(&s, h, &|_| 1, false), 4);
+}
+
+/// Nested (m6), a k-argument closure call is `2^k - 1` one-argument calls, each `max(1, width(1))`, and its `j`-th
+/// argument is lowered `2^(k-j)` times (`lower_wat.rs` lowers a non-`Read` callee twice).
+#[test]
+fn a_nested_closure_call_costs_its_doubling() {
+    use crate::proof::gate::call_sites;
+    let mut s = TermStore::new();
+    let h = source(&mut s, r"\f. f 1 2");
+    assert_eq!(call_sites(&s, h, &|_| 2, true), 3 * 2);
+    assert_eq!(call_sites(&s, h, &|_| 2, false), 2);
+    // `g 1` is one call, in the first argument: lowered twice
+    let h = source(&mut s, r"\f g. f (g 1) 2");
+    assert_eq!(call_sites(&s, h, &|_| 1, true), 2 + 3);
+    assert_eq!(call_sites(&s, h, &|_| 1, false), 1 + 1);
 }
 
 /// `src` compiled with `Dispatch::Fast` forced, whatever the registry picks: the shape the gate must guard against
@@ -793,10 +808,11 @@ fn forced_fast(src: &str) -> (TermStore, Hash, CompiledFragment) {
 
 /// A closure called at another arity than the closure it reaches: under `Fast` the code's `call_indirect` traps on the
 /// type while the term answers, and both sides of the reading would answer `z` on the empty arity-2 set. The gate
-/// reads closures only when every closure call and every `Pointer` record has one arity, so this is `NotCovered`.
+/// reads closures only when every closure call and every `Pointer` record has one arity, so this is `NotCovered`. (The
+/// arity-2 closure `\a b. a + b` keeps the module from being unary, so `build` leaves `f 1 2` flat.)
 #[test]
 fn a_closure_call_at_another_arity_is_not_covered() {
-    let (s, h, frag) = forced_fast(r"\x. (\f. f 1 2) (\y. if 0 < y then (\z. z) else (\z. z + 1))");
+    let (s, h, frag) = forced_fast(r"\x. (\f g. f 1 2 + g 3 4) (\y. if 0 < y then (\z. z) else (\z. z + 1)) (\a b. a + b)");
     let shown = format!("{:?}", frag.module);
     let records = frag.records();
     assert!(!frag.curried, "{shown}");
@@ -804,4 +820,72 @@ fn a_closure_call_at_another_arity_is_not_covered() {
     assert!(records.iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.arity == 1), "no 1-ary closure in {shown}");
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::NotCovered(_)), "{v:?} for {shown}");
+}
+
+/// m6: with every closure value at arity 1, `build` nests `f 1 2` as `(f 1) 2` and the gate reads it as nested `Apply`s.
+/// The only closure call is at 2 while every closure is at 1, so this also pins `pairing` reading the nested arity.
+#[test]
+fn a_unary_module_reads_a_two_argument_call_as_nested() {
+    let (s, h, frag) = forced_fast(r"\x. (\f. f 1 2) (\y. if 0 < y then (\z. z) else (\z. z + 1))");
+    let shown = format!("{:?}", frag.module);
+    let records = frag.records();
+    assert!(!records.iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(2))), "a call_indirect 2 in {shown}");
+    let v = gate_big(s, h, frag);
+    assert!(matches!(&v, Verdict::Accepted), "{v:?} for {shown}");
+}
+
+/// Past `ir::MAX_NEST` arguments `build` leaves the call flat; under `Fast` it would reach arity-1 closures at 4, so the
+/// gate must not read it nested either (`nested` is false), and it is `NotCovered`. At 3 arguments both nest. (End to
+/// end the budget also refuses a nested reading at 4, by 15 calls over at least 4 closures, so `nested` is pinned here.)
+#[test]
+fn a_unary_closure_call_past_max_nest_is_not_covered() {
+    use crate::proof::gate::nested;
+    let c = r"(\c. if 0 < c then (\d. d) else (\d. d + 1))";
+    let b = format!(r"(\b. if 0 < b then {c} else {c})");
+    let (s, h, frag) = forced_fast(&format!(r"\x. (\f. f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
+    let shown = format!("{:?}", frag.module);
+    assert!(frag.records().iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(4))), "no call_indirect 4 in {shown}");
+    assert!(!nested(&s, &frag), "{shown}");
+    let v = gate_big(s, h, frag);
+    assert!(matches!(&v, Verdict::NotCovered(_)), "{v:?} for {shown}");
+    let (s, _, frag) = forced_fast(&format!(r"\x. (\f. f 1 2 3) {b}"));
+    assert!(nested(&s, &frag), "{:?}", frag.module);
+}
+
+/// Live sites whose closure values are all arity 1, called at 2 or over-applied (C8u): the gate proves them and the JIT
+/// installs them, with the interpreter's answers. Before m6 each was `NotCovered`, and C1's flat `Fast` code trapped
+/// where the term answers. C4 (a call at 3) nests too, but its 7 calls over 6 closures put it over the gate's budget.
+#[test]
+fn unary_live_sites_install_with_a_proof() {
+    let c4 = r"(\f. f 1 2 3) (\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c)))";
+    let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, c4));
+    assert_eq!(gate_big(s, h, frag), Verdict::NotCovered(format!("over the budget of {MAX_GATE_TREE}")), "C4");
+    for (name, src, args) in [
+        ("C1", r"(\f. f 1 2) (\a. if 0 < a then (\b. b + 1) else (\b. b - 1))", &[][..]),
+        ("C8u", r"(\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c))) 1 2 3", &[]),
+        ("C7L", r"\x. (\f. f 1 2) (\a. if 0 < a then (\b. b + 1) else (\b. b - 1)) + (\g. g 4) (\z. z)", &[5]),
+        ("C6", r"\p. if p < 1000000 then 0 else (\f. f 1 2) (\a. if 0 < a then (\b. b + 1) else (\b. b - 1))", &[5]),
+    ] {
+        let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, src));
+        assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "{name}");
+        let mut s = TermStore::new();
+        let h = source(&mut s, src);
+        let mut jit = JitEngine::new();
+        assert_eq!(jit.apply(&s, h, args), crate::lang::eval::apply_term(&s, h, args), "{name}");
+        assert_eq!(jit.stats.compiled, 1, "{name}: {:?}", jit.stats);
+    }
+}
+
+/// An ill-typed unary site (an arity-1 closure called at 2): both sides answer `z`, so the gate alone accepts it;
+/// installation is safe only because `well_typed` runs first (PARKED e1), and the JIT declines it.
+#[test]
+fn an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit() {
+    let src = r"(\f. f 1 2) (\a. a + 1)";
+    let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, src));
+    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
+    let mut s = TermStore::new();
+    let h = source(&mut s, src);
+    let mut jit = JitEngine::new();
+    let _ = jit.apply(&s, h, &[]);
+    assert_eq!((jit.stats.compiled, jit.stats.declined_ill_typed), (0, 1), "{:?}", jit.stats);
 }
