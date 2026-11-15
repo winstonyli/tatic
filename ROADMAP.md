@@ -86,8 +86,9 @@ type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nest
     `Accepted`, 6 `NotCovered`, none `Rejected`).
   - Measured (a3): the machine side fits under the work cap only with the allocation pointer the literal 0 the host
     resets it to (`docs/tier-cycle/`, "An over-application row's heap under the work cap: a spike").
-  - Open before building: the design questions of how the source represents a captured closure word, scratch locals as frame slots or a compound record
-    instruction, what `EnvAccess::Params` becomes, the over-applied head lowered once or twice, and whether a non-tail
-    `If` is in scope.
+  - Decided 2026-11-15: the statement's premise is the allocation pointer at 0 (c1); the source reading allocates the
+    records the lowering does, in its order, so a closure value is the same packed word on both sides (d1); scratch
+    locals are frame slots past the parameters (e1); a `Params(k)` record of arity a is a record of arity k + a to the
+    machine (f1); a non-tail `If` is out (g1, `PARKED.md`). Open: the over-applied head lowered once or twice.
 
 Candidates beyond it are in `PARKED.md`.

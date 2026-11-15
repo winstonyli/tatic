@@ -172,6 +172,12 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 
 ## Proof shapes and compiled evaluation
 
+- **A non-tail `If` in the source reading** (decision g1, 2026-11-15) — what: `proof/gate.rs#parse` takes an `If` only
+  in tail position, because the CPS step copies the continuation into both arms; an `If` in argument position would
+  need a join continuation. Why parked: by decision, to keep v0.12 to one mechanism; on its own it moves no row.
+  Trigger: v0.12 landing, after which it moves `calls_a_capturing_closure_picked_by_if` (and, with the curried
+  reading, `inconsistent_arity_runtime_chosen_instance`). Evidence: `docs/tier-cycle/`, "What blocks the last
+  NotCovered rows" (2026-11-15). Status: parked.
 - **Dead env pushes before a loop-form `br`** — what: a self call in a function with env words (`EnvAccess::Params(k)`,
   k > 0, or `Pointer`) still pushes `$e0..` or `$env` before its arguments (`lower_wat.rs#Lowering::node`,
   `SelfCall`). In the loop form the `local.set`s take only the arguments, and `br $top` drops the env words under
