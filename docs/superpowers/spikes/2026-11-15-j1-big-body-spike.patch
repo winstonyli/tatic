@@ -1,0 +1,34 @@
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index 1096264..08bd52c 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -933,3 +933,29 @@ fn gate_work_by_shape() {
+     }
+     check_work_golden("gate_work_shape", &out);
+ }
++
++/// j1 throwaway: the gate's work on `oversized`'s BIG body alone, `\y. sum(0..n)`.
++#[test]
++#[ignore]
++fn j1_big_body_work() {
++    fn sum(s: &mut TermStore, lo: i64, hi: i64) -> Hash {
++        if hi - lo == 1 {
++            return s.lit(lo);
++        }
++        let mid = lo + (hi - lo) / 2;
++        let (a, b) = (sum(s, lo, mid), sum(s, mid, hi));
++        s.prim(crate::lang::term::PrimOp::Add, a, b)
++    }
++    for n in [512i64, 1024, 2048, 4096] {
++        let r = big(move || {
++            let (s, h, frag) = compiled(&move |s: &mut TermStore| {
++                let b = sum(s, 0, n);
++                s.abs(b)
++            });
++            let lines = format!("{:?}", frag.module).len();
++            let (ok, b, c) = gate_work(&s, h, &frag);
++            (ok, crate::jit::compile::tree_size(&s, h), b, c, lines)
++        });
++        println!("j1 big_{n} ok={} tree={} build={} check={} total={} cap_frac={:.3} frag_dbg_len={}", r.0, r.1, r.2, r.3, r.2 + r.3, (r.2 + r.3) as f64 / (1u64 << 21) as f64, r.4);
++    }
++}
