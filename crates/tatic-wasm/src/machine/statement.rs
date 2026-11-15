@@ -329,9 +329,9 @@ impl<'a> Ctxt<'a> {
     pub fn g(&self, k: usize) -> G<'a> {
         G { w: self.w, m: self.entry(k).entry.arity, cl: self.cl }
     }
-    /// The table of entry `k`: `\i fr mu kont. (i == k) (env fr mu kont) ((i == c) (H_c fr mu kont) .. z)` over its
-    /// callees `cs`, with `env` its own fuel-unrolled step.
-    fn table(&self, c: &mut Cx, k: usize, env: At, cs: &[(usize, Real)]) -> Expr {
+    /// An entry's table: `\i fr mu kont. (i == p1) (f1 fr mu kont) ((i == p2) (f2 fr mu kont) .. z)` over its picks
+    /// `(p, f)` in order, the list `machine/prog.rs#MeaningEnv`'s `direct` also gets (`bm_bs`), so the two agree.
+    fn table(&self, c: &mut Cx, picks: &[(usize, At)]) -> Expr {
         let (w, r, z, n) = (self.w, self.r, self.z, self.w.n);
         c.lam(w.v(), |c, i| {
             c.lam(w.fr(), |c, fr| {
@@ -341,11 +341,10 @@ impl<'a> Ctxt<'a> {
                     c.lam(rm, |c, kont| {
                         let pick = |c: &Cx, pos: usize, yes: Expr, no: Expr| app3(app2(eq_bv(n), c.at(i), lit(n, pos as u128)), c.at(r), yes, no);
                         let mut acc = c.at(z);
-                        for (pos, re) in cs.iter().rev() {
-                            acc = pick(c, *pos, app3(c.at(re.hc), c.at(fr), c.at(mu), c.at(kont)), acc);
+                        for (pos, f) in picks.iter().rev() {
+                            acc = pick(c, *pos, app3(c.at(*f), c.at(fr), c.at(mu), c.at(kont)), acc);
                         }
-                        let own = app3(c.at(env), c.at(fr), c.at(mu), c.at(kont));
-                        pick(c, k, own, acc)
+                        acc
                     })
                 })
             })
@@ -355,7 +354,11 @@ impl<'a> Ctxt<'a> {
     pub fn bm_bs(&self, c: &mut Cx, k: usize, probe: Option<At>) -> (Expr, Expr) {
         let (e, g) = (self.entry(k), self.g(k));
         let cs: Vec<(usize, Real)> = callees(k, &e.entry.code, &self.dynamic).into_iter().map(|p| (p, self.real(c, p))).collect();
-        let bm = g.bm(c, self.r, self.z, probe, &e.entry.code, &self.arities, &self.dynamic, &|c, env| (self.table(c, k, env, &cs), cs.iter().map(|(p, re)| (*p, re.hc)).chain([(k, env)]).collect()));
+        let bm = g.bm(c, self.r, self.z, probe, &e.entry.code, &self.arities, &self.dynamic, &|c, env| {
+            // the entry's own position first, then its callees': the table's chain and the direct arms read this one list
+            let picks: Vec<(usize, At)> = std::iter::once((k, env)).chain(cs.iter().map(|(p, re)| (*p, re.hc))).collect();
+            (self.table(c, &picks), picks)
+        });
         let scs: Vec<(usize, At)> = cs.iter().map(|(p, re)| (*p, re.sc)).collect();
         let bs = g.bs(c, self.r, self.z, probe, e.src, self.fuel, k, &scs, &self.dynamic);
         (bm, bs)
