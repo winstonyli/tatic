@@ -84,8 +84,9 @@ type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nest
   - Done when: `proof/tests/baseline.rs#VERDICTS` shows `oversized_source_with_a_shrinking_step`,
     `over_application_if_between_closures` and `over_application_if_between_closures_of_params` `Accepted` (34
     `Accepted`, 6 `NotCovered`, none `Rejected`).
-  - Open before building: the gate work of an `over_application` row with the heap modelled (a3), then the design
-    questions of how the source represents a captured closure word, scratch locals as frame slots or a compound record
+  - Measured (a3): the machine side fits under the work cap only with the allocation pointer the literal 0 the host
+    resets it to (`docs/tier-cycle/`, "An over-application row's heap under the work cap: a spike").
+  - Open before building: the design questions of how the source represents a captured closure word, scratch locals as frame slots or a compound record
     instruction, what `EnvAccess::Params` becomes, the over-applied head lowered once or twice, and whether a non-tail
     `If` is in scope.
 
