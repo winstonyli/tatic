@@ -790,6 +790,21 @@ fn a_nested_closure_call_costs_its_doubling() {
     assert_eq!(call_sites(&s, h, &|_| 1, false), 1 + 1);
 }
 
+/// Nested, a call's gate work grows with the product of its `2^k - 1` calls' widths (x1's instruction counts), which
+/// `call_sites` adds as `width^(2^k - 1)` nodes in sites of `CALL_WEIGHT`, rounded down: nothing at k = 2 and width 2,
+/// C4's shape (k = 3, width 6) far past `MAX_GATE_TREE`.
+#[test]
+fn a_nested_closure_call_costs_the_product_of_its_widths() {
+    use crate::proof::gate::call_sites;
+    let mut s = TermStore::new();
+    let h = source(&mut s, r"\f. f 1 2 3");
+    assert_eq!(call_sites(&s, h, &|_| 6, true), 7 * 6 + 6u64.pow(7) / CALL_WEIGHT);
+    assert_eq!(call_sites(&s, h, &|_| 6, false), 6, "flat calls carry no product");
+    assert!(CALL_WEIGHT * call_sites(&s, h, &|_| 5, true) > MAX_GATE_TREE, "K3w14's width");
+    let h = source(&mut s, r"\f. f 1 2");
+    assert_eq!(call_sites(&s, h, &|_| 9, true), 3 * 9 + 9u64.pow(3) / CALL_WEIGHT);
+}
+
 /// `src` compiled with `Dispatch::Fast` forced, whatever the registry picks: the shape the gate must guard against
 /// whether or not the compiler ever emits it.
 fn forced_fast(src: &str) -> (TermStore, Hash, CompiledFragment) {

@@ -1,0 +1,103 @@
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index 9092467..b4a4788 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -443,7 +443,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+             },
+         });
+     }
+-    if module_cost(store, h, frag) > MAX_GATE_TREE {
++    if false && module_cost(store, h, frag) > MAX_GATE_TREE {
+         return Err(Verdict::NotCovered(format!("over the budget of {MAX_GATE_TREE}")));
+     }
+     shape_check(table, &records).map_err(|m| Verdict::Rejected(Layer::Shape, m))?;
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index 061c8ee..0fc568e 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -891,3 +891,85 @@ fn an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit() {
+     let _ = jit.apply(&s, h, &[]);
+     assert_eq!((jit.stats.compiled, jit.stats.declined_ill_typed), (0, 1), "{:?}", jit.stats);
+ }
++
++/// PROBE (x1, throwaway): one nested closure site per row, gated with the budget off, for instruction counts.
++/// `(\f. f 1 .. k) L1` where each level-`j` closure picks among `b` distinct level-`j+1` closures by an `if` chain.
++fn x1_src(k: usize, b: usize) -> String {
++    fn level(j: usize, k: usize, b: usize, id: &mut usize) -> String {
++        let v = format!("v{j}");
++        if j == k {
++            *id += 1;
++            return format!(r"(\{v}. {v} + {id})");
++        }
++        let kids: Vec<String> = (0..b).map(|_| level(j + 1, k, b, id)).collect();
++        let mut body = kids[b - 1].clone();
++        for (i, kid) in kids[..b - 1].iter().enumerate().rev() {
++            body = format!("if {i} < {v} then {kid} else {body}");
++        }
++        format!(r"(\{v}. {body})")
++    }
++    let args: Vec<String> = (1..=k).map(|i| i.to_string()).collect();
++    format!(r"(\f. f {}) {}", args.join(" "), level(1, k, b, &mut 0))
++}
++
++fn x1_row(k: usize, b: usize, gate_it: bool) {
++    let src = x1_src(k, b);
++    let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, &src));
++    let records = frag.records();
++    let width = records.iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
++    let cost = crate::proof::gate::module_cost(&s, h, &frag);
++    println!("X1 k={k} b={b} width={width} cost={cost} nested={}", crate::proof::gate::nested(&s, &frag));
++    if gate_it {
++        assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
++    }
++}
++
++macro_rules! x1_rows { ($($name:ident $k:literal $b:literal $g:literal;)*) => { $( #[test] #[ignore] fn $name() { x1_row($k, $b, $g) } )* } }
++x1_rows! {
++    x1_k2b1 2 1 true; x1_k2b2 2 2 true; x1_k2b3 2 3 true; x1_k2b4 2 4 true; x1_k2b6 2 6 true; x1_k2b8 2 8 true;
++    x1_k3b1 3 1 true; x1_k3b2 3 2 true; x1_k3b3 3 3 true;
++    x1_k2b8_compile 2 8 false; x1_k3b3_compile 3 3 false;
++}
++
++#[test]
++#[ignore]
++fn x1_doubling() {
++    for n in [6, 9, 12] {
++        let _ = n;
++    }
++}
++macro_rules! x1_dbl { ($($name:ident $n:literal;)*) => { $( #[test] #[ignore] fn $name() { let (s, h, f) = compiled(&|s: &mut TermStore| doubling(s, $n)); assert_eq!(gate_big(s, h, f), Verdict::Accepted); } )* } }
++x1_dbl! { x1_dbl6 6; x1_dbl9 9; x1_dbl12 12; }
++#[test]
++#[ignore]
++fn x1_dbl12_compile() { let _ = compiled(&|s: &mut TermStore| doubling(s, 12)); }
++
++/// x1: `bs[j]` is the branching at level `j + 1` (so `bs.len() + 1` is `k`).
++fn x1_src_v(bs: &[usize]) -> String {
++    fn level(j: usize, bs: &[usize], id: &mut usize) -> String {
++        let v = format!("v{j}");
++        if j == bs.len() {
++            *id += 1;
++            return format!(r"(\{v}. {v} + {id})");
++        }
++        let b = bs[j];
++        let kids: Vec<String> = (0..b).map(|_| level(j + 1, bs, id)).collect();
++        let mut body = kids[b - 1].clone();
++        for (i, kid) in kids[..b - 1].iter().enumerate().rev() {
++            body = format!("if {i} < {v} then {kid} else {body}");
++        }
++        format!(r"(\{v}. if 0 < {v} then {body} else {body})")
++    }
++    let args: Vec<String> = (1..=bs.len() + 1).map(|i| i.to_string()).collect();
++    format!(r"(\f. f {}) {}", args.join(" "), level(0, bs, &mut 0))
++}
++fn x1_row_v(bs: &[usize]) {
++    let src = x1_src_v(bs);
++    let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, &src));
++    let width = frag.records().iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
++    let cost = crate::proof::gate::module_cost(&s, h, &frag);
++    println!("X1 bs={bs:?} width={width} cost={cost} nested={}", crate::proof::gate::nested(&s, &frag));
++    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
++}
++macro_rules! x1_rows_v { ($($name:ident [$($b:literal),*];)*) => { $( #[test] #[ignore] fn $name() { x1_row_v(&[$($b),*]) } )* } }
++x1_rows_v! { x1_v1 [1]; x1_v2 [2]; x1_v11 [1,1]; x1_v12 [1,2]; x1_v21 [2,1]; x1_v111 [1,1,1]; }

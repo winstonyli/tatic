@@ -234,7 +234,11 @@ pub(crate) fn source_fn<'s>(
 /// count))`: its dispatch is a chain over the dynamic set, as long as `width` says (`module_cost` passes the set's
 /// size). An over-application's head is lowered twice, so its call and its arguments count twice. Nested (`nest`, a
 /// unary module), a k-argument closure call is `2^k - 1` one-argument calls of `max(1, width(1))` each: every nesting
-/// level lowers the call below it twice, so the head counts `2^k` times and the `j`-th argument `2^(k-j)` times.
+/// level lowers the call below it twice, so the head counts `2^k` times and the `j`-th argument `2^(k-j)` times. The gate's
+/// work on such a call grows with the product of those calls' widths, not their sum: it adds `width(1)^(2^k - 1)` nodes
+/// (that product, in sites of `CALL_WEIGHT`, rounded down, so it is 0 at k = 2 up to width 6), fitted on instruction
+/// counts of k = 3 rows; an argument's own nested calls add to it rather than multiply, unmeasured (doc 15, "Unary
+/// closure calls nested (2026-11-14)").
 pub(crate) fn call_sites(store: &TermStore, h: Hash, width: &dyn Fn(usize) -> u64, nest: bool) -> u64 {
     struct Walk<'a> {
         store: &'a TermStore,
@@ -255,7 +259,9 @@ pub(crate) fn call_sites(store: &TermStore, h: Hash, width: &dyn Fn(usize) -> u6
                 return head.saturating_mul(2).saturating_add(self.all(args)).saturating_add(call);
             }
             let call = (self.width)(1).max(1);
-            args.iter().fold(head, |below, a| below.saturating_mul(2).saturating_add(self.walk(*a)).saturating_add(call))
+            let calls = args.iter().fold(head, |below, a| below.saturating_mul(2).saturating_add(self.walk(*a)).saturating_add(call));
+            let paths = args.iter().fold(1u64, |below, _| below.saturating_mul(below).saturating_mul(call));
+            calls.saturating_add(paths / CALL_WEIGHT)
         }
         fn walk(&mut self, h: Hash) -> u64 {
             if let Some(n) = self.memo.get(&h) {

@@ -1,0 +1,18 @@
+# x1 (2026-11-14): retired instructions of the gate's probe rows, best of 3 on CPU 4 under icount.ps1, probe docs/runs/2026-11-14/patches/x1-nested-site-rows.patch at 2be2751 (budget bypassed), release test exe. *_compile rows compile only (the baseline to subtract). See doc 35 in docs/tier-cycle/15-the-jit-and-the-target-machine/.
+x1_dbl12_compile n 3  best 48,488,512  median 48,526,661  (median-best)/best 0.00079  max/best 1.00095
+x1_k2b8_compile n 3  best 30,342,412  median 30,380,024  (median-best)/best 0.00124  max/best 1.02463
+x1_k3b3_compile n 3  best 30,309,530  median 30,597,198  (median-best)/best 0.00949  max/best 5.23028
+x1_dbl6 n 3  best 112,762,252  median 112,831,244  (median-best)/best 0.00061  max/best 1.00402
+x1_dbl9 n 3  best 567,275,485  median 568,091,109  (median-best)/best 0.00144  max/best 1.06163
+x1_dbl12 n 3  best 4,209,294,732  median 4,209,850,413  (median-best)/best 0.00013  max/best 1.21174
+x1_v1 n 3  best 320,935,222  median 321,074,217  (median-best)/best 0.00043  max/best 1.00251
+x1_v2 n 3  best 411,057,120  median 411,333,110  (median-best)/best 0.00067  max/best 2.36246
+x1_v11 n 3  best 1,655,276,331  median 1,655,290,070  (median-best)/best 0.00001  max/best 1.00083
+x1_v12 n 3  best 7,555,855,633  median 7,556,042,989  (median-best)/best 0.00002  max/best 1.00008
+x1_v21 n 3  best 32,110,760,486  median 32,110,765,861  (median-best)/best 0.00000  max/best 1.00383
+x1_k2b2 n 3  best 403,945,648  median 403,947,263  (median-best)/best 0.00000  max/best 1.07681
+x1_k2b3 n 3  best 509,139,032  median 509,174,810  (median-best)/best 0.00007  max/best 1.00034
+x1_k2b4 n 3  best 642,697,341  median 642,934,522  (median-best)/best 0.00037  max/best 1.09199
+x1_k2b6 n 3  best 969,195,679  median 969,349,831  (median-best)/best 0.00016  max/best 1.05781
+x1_k2b8 n 3  best 1,472,583,628  median 1,472,682,539  (median-best)/best 0.00007  max/best 1.21857
+x1_k3b2 n 3  best 375,202,151,127  median 375,391,125,490  (median-best)/best 0.00050  max/best 1.00071

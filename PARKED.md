@@ -298,8 +298,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   evaluates a non-`Read` callee twice (environment half, then table index), so the site makes `2^k - 1`
   `call_indirect`s and runs its `j`-th argument `2^(k-j)` times, in code size and at run time. `ir.rs#MAX_NEST` (3)
   caps it: past 3 arguments the module keeps its flat calls (and the gate does not read them nested,
-  `proof/gate.rs#nested`), and `proof/gate.rs#call_sites` weighs a nested site at its `2^k - 1` calls, which already
-  puts the one known k=3 live site (C4, 7 calls over 6 closures) over `MAX_GATE_TREE`. The replacement that deletes
+  `proof/gate.rs#nested`), and `proof/gate.rs#call_sites` weighs a nested site at its `2^k - 1` calls plus the product of
+  their widths (decision x1), which puts the one known k=3 live site (C4, 7 calls over 6 closures) far over
+  `MAX_GATE_TREE`; a k=3 site is covered up to width 3. The replacement that deletes
   the cap: a per-module helper `$app1(w, x)` (the compiled `\w x. w x`) so a site is `k` direct calls plus `k`
   `call_indirect`s, each intermediate closure word passed once as a parameter, needing no scratch local; open are
   the gate's source for a record with no term (`proof/gate.rs#build` refuses one) and whether the helper is added in
@@ -324,10 +325,10 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   source-only budget). Why parked: by decision (Decide c1, 2026-11-11); the stalling shapes are contrived and
   no corpus term is near them. Trigger: a real term that is covered and takes over 0.57 s in the gate, (the timed
   rerun refit the weight to about 223, `docs/tier-cycle/`, "v0.8's build: measurements and checks"). Nested closure
-  sites (decision m6′) miss the same way: a k=3 site at 1.01 times the budget took 2.2 times `doubling(12)`'s gate
-  time, contended (`docs/tier-cycle/`, "Unary closure calls nested"); a weight of `width^k` per nested site is the
-  candidate there, unfitted. Evidence: `crates/tatic/src/proof/gate.rs#cost`, `#CALL_WEIGHT`, verified
-  2026-11-11; nested rows 2026-11-14. Status: parked.
+  sites (decision m6′) missed the same way and are fixed: `call_sites` adds the product of a nested call's widths,
+  fitted on instruction counts (decision x1, `docs/tier-cycle/`, "Unary closure calls nested"); this entry stays
+  for straight-line code after self-calls. Evidence: `crates/tatic/src/proof/gate.rs#cost`, `#CALL_WEIGHT`, verified
+  2026-11-11; nested sites 2026-11-14. Status: parked.
 - **A distinct `i32` kind** — why parked: no v0.8 target holds an `i32` value; v0.8 removes the env word from covered
   callees (`docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, D3). Trigger: the first `i32` arithmetic in a gate target. Evidence: same spec, "Departures from the
   decision file", verified 2026-11-11. Status: parked.
