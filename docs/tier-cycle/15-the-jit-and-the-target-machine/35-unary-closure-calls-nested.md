@@ -68,9 +68,40 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
   289596 against 35.9 times (294000, so 1.5% under; v2 counted kernel work, not instructions, so these pairs are
   coarser). The k = 2 rows stay charged above their work (2.5 to 3.2 times over the five). No verdict moves: every
   `VERDICTS` row and every live site is as it was (run `2026-11-14-x1-proof-tests-b`); a nested k = 3 site is now
-  covered up to width 3, and K3w14 is `NotCovered`. The product is the fitted law for k = 3 only: at k = 2 it would
-  predict `width^3`, the data say less, and why is open. Also unmeasured: a nested call inside a nested call's
-  argument adds its own product where the gate's walk may multiply them (every row has one site).
+  covered up to width 3, and K3w14 is `NotCovered`. The product was fitted on k = 3 only; why k = 2 looked
+  quadratic, and what an argument's nested call does, are answered in the next bullet.
+- **Gate work multiplies across every dispatch in a body, and two caches make it linear (y1 to y3).** Probe
+  `docs/runs/2026-11-14/patches/y-linear-gate-work.patch` counts the proof generator's steps
+  (`machine/sim.rs`, `sim_step` and `cont_rel` visits) on one- and two-site rows, with the budget bypassed; the
+  counts are in `docs/runs/2026-11-14/y-counts.txt`, sections A to D.
+  - *The law.* `cont_rel` visits are exactly `1 + w + ... + w^C`, with C the number of `call_indirect`s the body runs
+    in sequence and w the width: 40, 259, 820 at k = 2 (C = 3) for widths 3, 6, 9; 3280, 21845, 97656 at k = 3
+    (C = 7) for widths 3 to 5; 55987 for both `f 3 (g 1 2)` and `f 1 3 + g 1 2` at width 6 (C = 6). Each of a
+    dispatch's w arms ends in the same continuation, which holds the next dispatch, and the generator walks it once
+    per arm. So k = 2 is cubic too: at widths up to 9 its `w^3` is small next to the site's fixed work (2561 steps
+    at width 9 against 296033 for k = 3 at width 5), which is why x1's instruction counts read as quadratic.
+  - *Arguments and separate sites multiply too.* `f (g 1 2) 3` has C = 9 (the head `f (g 1 2)` is evaluated twice,
+    so g's three calls run twice): 425 s at width 6 and 6551 s at width 8 (wall, one run, machine shared), about
+    `w^9` at the k = 3 rows' speed. `call_sites` charges it 12579 and 18067. Two k = 2 sites in sequence (`f 1 3 +
+    g 1 2`, C = 6) are charged as two sites, 8477 at width 6, while a body with the same C (`f 3 (g 1 2)`) does 0.7
+    times the build work of k = 3 at width 5 (16.9 M against 23.6 M kernel work, section C), several times the
+    anchor; at width 5 the same charge would come to about 7100, under the budget (inference from the formula). x1's product is right only for one nested site alone in its body.
+  - *Wide k = 3 (y3).* Steps follow `w^7` exactly up to width 9; wall time rises a little faster (7.3, then 7.85 per
+    width step from 7 to 9) and depends on the closures' bodies too (width 9: 214 s with padding closures, 298 and
+    513 s with wider trees). Every such row costs over 2 million, so none is near the budget.
+  - *The cause is in two places.* A memo of `cont_rel` by (depth, continuation pair), per `Sim`, cuts the
+    generator's steps to linear (k = 3 width 5: 296033 to 137) and build work 55-fold (23.6 M to 0.43 M), but leaves
+    the kernel's check work unchanged to the unit (3091633): hash-consing already made the proof a DAG. The kernel
+    re-checks the shared proof once per arm, because `Checker::check` on a lambda against a Pi enters the binder and
+    checks the body directly; only `infer` is cached, and an application's arguments go through `check`. A profile
+    with the generator memo (`y_k3_p4`, run `2026-11-14-y-prof`) spent 0.8% in tatic's frames and the rest in
+    `infer`, `check` and instantiation. Adding a cache of `check` successes by (term, expected type, context id) to
+    `InferCache` makes check work linear too.
+  - *With both caches* every row is linear: k = 3 build work 0.29 M to 0.80 M and check work 0.17 M to 0.39 M from
+    width 3 to 9 (`y_k3_p6`: about 1 s against 214 s); `f (g 1 2) 3` at width 8, 6551 s before, builds and checks in
+    1.3 s. Every row stays `Accepted`; the `proof::` suite (137 passed, the 2 failures being the budget's own tests
+    with the budget bypassed) and the kernel and wasm suites pass with both caches. The fix is open (`PARKED.md`,
+    "Gate work multiplies across a body's dispatches").
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the budget refuses any nested k=4 reading first: 15 calls over at least 4

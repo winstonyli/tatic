@@ -1,0 +1,70 @@
+# y1-y3 probe (2026-11-14): one-site and two-site closure rows, gate run with the budget bypassed.
+# Probe: docs/runs/2026-11-14/patches/y-linear-gate-work.patch (rows y_*, y1_*; sim counters; sim cont_rel memo; kernel check cache).
+# Release test exe, pinned to CFF, one run per row, machine shared (walls contended; counts are deterministic).
+# Y: width (Pointer records), cost (module_cost since x1), tree. YC: sim_step visits, cont_rel visits, memo hits; build/check kernel work and ms.
+
+## A. Neither cache (code at fd50a94 plus rows), wall seconds per row (run 2026-11-14-y-rows)
+  y_k2_p0 Y width=3 cost=2300 nested=true tree=20 ok=1 secs=0
+  y_k2_p3 Y width=6 cost=4370 nested=true tree=38 ok=1 secs=0
+  y_k2_p6 Y width=9 cost=7124 nested=true tree=56 ok=1 secs=1
+  y_k3_p0 Y width=3 cost=7108 nested=true tree=40 ok=1 secs=1
+  y_k3_p1 Y width=4 cost=22846 nested=true tree=46 ok=1 secs=1
+  y_k3_p2 Y width=5 cost=86236 nested=true tree=52 ok=1 secs=3
+  y_k3_p4 Y width=7 cost=835000 nested=true tree=64 ok=1 secs=32
+  y_k3_p5 Y width=8 cost=2110210 nested=true tree=70 ok=1 secs=85
+  y_k3_p6 Y width=9 cost=4797424 nested=true tree=76 ok=1 secs=214
+  y1_f Y width=6 cost=4367 nested=true tree=35 ok=1 secs=0
+  y1_g Y width=6 cost=4367 nested=true tree=35 ok=1 secs=1
+  y1_fg1 Y width=6 cost=12579 nested=true tree=39 ok=1 secs=425
+  y1_fg2 Y width=6 cost=8475 nested=true tree=39 ok=1 secs=1
+  y1_both Y width=6 cost=8477 nested=true tree=41 ok=1 secs=2
+  y1_f_b3 Y width=8 cost=6207 nested=true tree=51 ok=1 secs=0
+  y1_g_b3 Y width=8 cost=6207 nested=true tree=51 ok=1 secs=1
+  y1_fg1_b3 Y width=8 cost=18067 nested=true tree=55 ok=1 secs=6551
+  y1_fg2_b3 Y width=8 cost=12139 nested=true tree=55 ok=1 secs=20
+  y_k3_s16 Y width=8 cost=2110340 nested=true tree=200 ok=1 secs=134
+  y_k3_s23 Y width=9 cost=4797550 nested=true tree=202 ok=1 secs=298
+  y_k3_s17 Y width=9 cost=4797580 nested=true tree=232 ok=1 secs=513
+
+## B. Sim counters, neither cache (run of the counter build 2026-11-14-y-memo-build)
+  y_k2_p0 Y width=3 cost=2300 nested=true tree=20 | YC steps=155 conts=40 hits=0 memo=false ms=393 ok=1 secs=4
+  y_k2_p3 Y width=6 cost=4370 nested=true tree=38 | YC steps=845 conts=259 hits=0 memo=false ms=881 ok=1 secs=8
+  y_k2_p6 Y width=9 cost=7124 nested=true tree=56 | YC steps=2561 conts=820 hits=0 memo=false ms=892 ok=1 secs=4
+  y_k3_p0 Y width=3 cost=7108 nested=true tree=40 | YC steps=10315 conts=3280 hits=0 memo=false ms=604 ok=1 secs=9
+  y_k3_p1 Y width=4 cost=22846 nested=true tree=46 | YC steps=66869 conts=21845 hits=0 memo=false ms=1783 ok=1 secs=9
+  y_k3_p2 Y width=5 cost=86236 nested=true tree=52 | YC steps=296033 conts=97656 hits=0 memo=false ms=6749 ok=1 secs=11
+  y1_f Y width=6 cost=4367 nested=true tree=35 | YC steps=845 conts=259 hits=0 memo=false ms=456 ok=1 secs=5
+  y1_fg2 Y width=6 cost=8475 nested=true tree=39 | YC steps=170765 conts=55987 hits=0 memo=false ms=4331 ok=1 secs=9
+  y1_both Y width=6 cost=8477 nested=true tree=41 | YC steps=266957 conts=55987 hits=0 memo=false ms=5195 ok=1 secs=10
+  y1_f_b3 Y width=8 cost=6207 nested=true tree=51 | YC steps=1849 conts=585 hits=0 memo=false ms=628 ok=1 secs=5
+  y1_fg2_b3 Y width=8 cost=12139 nested=true tree=55 | YC steps=907321 conts=299593 hits=0 memo=false ms=26085 ok=1 secs=32
+
+## C. Build/check split (2026-11-14-y-memo-build-b): first block neither cache, second block sim memo only
+  y_k2_p6 width=9 | steps=2561 conts=820 build_work=1002085 build_ms=348 check_work=280408 check_ms=253
+  y_k3_p1 width=4 | steps=66869 conts=21845 build_work=4559999 build_ms=692 check_work=858226 check_ms=684
+  y_k3_p2 width=5 | steps=296033 conts=97656 build_work=23604437 build_ms=2969 check_work=3091633 check_ms=2475
+  y1_fg2 width=6 | steps=170765 conts=55987 build_work=16903206 build_ms=2260 check_work=2225468 check_ms=1831
+  -- sim memo on --
+  y_k2_p6 width=9 | steps=129 conts=28 hits=24 build_work=545293 build_ms=354 check_work=280408 check_ms=844
+  y_k3_p1 width=4 | steps=116 conts=29 hits=21 build_work=358853 build_ms=207 check_work=858226 check_ms=724
+  y_k3_p2 width=5 | steps=137 conts=36 hits=28 build_work=430421 build_ms=277 check_work=3091633 check_ms=2461
+  y1_fg2 width=6 | steps=135 conts=37 hits=30 build_work=484196 build_ms=270 check_work=2225468 check_ms=1632
+  sim memo only, wall (memo-on run before the split): y_k3_p4 20.7 s, y1_fg1 348 s
+  profile of y_k3_p4, sim memo only (2026-11-14-y-prof, samply): 0.8% in tatic frames; kernel infer 20%, inst_args_id 10%,
+  infer_node 10%, check 7.5%, lowest_loose 6%, under 6%, inst_get 6%, whnf_in 5%, instantiate_n 4% (self shares)
+
+## D. Both caches (2026-11-14-y-checkmemo-build-b)
+  y_k2_p0 width=3 | steps=51 conts=10 hits=6 build_work=184217 build_ms=37 check_work=109113 check_ms=156
+  y_k2_p6 width=9 | steps=129 conts=28 hits=24 build_work=545293 build_ms=172 check_work=250919 check_ms=140
+  y_k3_p0 width=3 | steps=95 conts=22 hits=14 build_work=291413 build_ms=107 check_work=165408 check_ms=144
+  y_k3_p1 width=4 | steps=116 conts=29 hits=21 build_work=358853 build_ms=145 check_work=200850 check_ms=144
+  y_k3_p2 width=5 | steps=137 conts=36 hits=28 build_work=430421 build_ms=215 check_work=232130 check_ms=395
+  y_k3_p4 width=7 | steps=179 conts=50 hits=42 build_work=601916 build_ms=371 check_work=310043 check_ms=373
+  y_k3_p6 width=9 | steps=221 conts=64 hits=56 build_work=803440 build_ms=530 check_work=394945 check_ms=411
+  y1_fg2 width=6 | steps=135 conts=37 hits=30 build_work=484196 build_ms=232 check_work=249750 check_ms=257
+  y1_both width=6 | steps=137 conts=37 hits=30 build_work=485085 build_ms=220 check_work=251106 check_ms=388
+  y1_fg1 width=6 | steps=180 conts=55 hits=45 build_work=621649 build_ms=294 check_work=319392 check_ms=364
+  y1_fg1_b3 width=8 | steps=234 conts=73 hits=63 build_work=882718 build_ms=856 check_work=421922 check_ms=407
+  y_k3_s17 width=9 | steps=269 conts=64 hits=56 build_work=823254 build_ms=620 check_work=406243 check_ms=427
+  proof:: suite with both caches and the budget bypassed (2026-11-14-y-checkmemo-suites-b): 137 passed, 2 failed, both
+  the budget's own tests (C4 Accepted; a_term_over_the_budget_is_not_covered); kernel and wasm suites passed (2026-11-14-y-checkmemo-suites)

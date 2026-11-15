@@ -1,0 +1,296 @@
+diff --git a/crates/tatic-kernel/src/check.rs b/crates/tatic-kernel/src/check.rs
+index f5a9f25..32c07a4 100644
+--- a/crates/tatic-kernel/src/check.rs
++++ b/crates/tatic-kernel/src/check.rs
+@@ -52,6 +52,8 @@ pub(super) struct CtxBinder {
+ #[derive(Default)]
+ pub(super) struct InferCache {
+     types: IdMap<(Key, (u32, u32)), Key>,
++    /// PROBE (y, throwaway): `check` successes by (term, expected, context id).
++    checked: std::collections::HashSet<(Key, Key, u32)>,
+     contexts: IdMap<(u32, Key), u32>,
+     next: u32,
+     /// For each context id, its innermost binder.
+@@ -147,7 +149,9 @@ impl InferCache {
+             path,
+             lows,
+             context_of,
++            checked,
+         } = self;
++        checked.clear();
+         empty_map(types);
+         empty_map(contexts);
+         empty_map(windows);
+@@ -611,6 +615,22 @@ impl Checker<'_> {
+     }
+ 
+     fn check(&mut self, e: &Expr, expected: &Expr) -> Result<(), String> {
++        let s = self.s;
++        let memo = std::env::var("Y_NOCHECKMEMO").is_err() && s.shared(e) && s.shared(expected);
++        let key = if memo { Some((s.key(e), s.key(expected), self.cid)) } else { None };
++        if let Some(k) = &key {
++            if self.ic.checked.contains(k) {
++                return Ok(());
++            }
++        }
++        let r = self.check_node(e, expected);
++        if let (Some(k), Ok(())) = (key, &r) {
++            self.ic.checked.insert(k);
++        }
++        r
++    }
++
++    fn check_node(&mut self, e: &Expr, expected: &Expr) -> Result<(), String> {
+         let s = self.s;
+         grow(|| {
+             if let Node::Lam(a, body) = s.node(e)
+diff --git a/crates/tatic-wasm/src/encoding/cx.rs b/crates/tatic-wasm/src/encoding/cx.rs
+index 810fc7a..77e623e 100644
+--- a/crates/tatic-wasm/src/encoding/cx.rs
++++ b/crates/tatic-wasm/src/encoding/cx.rs
+@@ -11,6 +11,9 @@ pub struct At(Expr, u32);
+ pub struct Cx(u32);
+ 
+ impl Cx {
++    pub fn depth(&self) -> u32 {
++        self.0
++    }
+     pub fn at(&self, a: At) -> Expr {
+         let d = self.0.checked_sub(a.1).expect("an At used below its birth depth");
+         shift(&a.0, 0, d as i32)
+diff --git a/crates/tatic-wasm/src/machine/sim.rs b/crates/tatic-wasm/src/machine/sim.rs
+index d914b51..9337ebb 100644
+--- a/crates/tatic-wasm/src/machine/sim.rs
++++ b/crates/tatic-wasm/src/machine/sim.rs
+@@ -17,6 +17,14 @@
+ use super::statement::{call_cycle, head_tys, records_of, widen, Ctxt, ModEntry, G};
+ use super::*;
+ use std::cell::RefCell;
++use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
++pub static Y_STEPS: AtomicU64 = AtomicU64::new(0);
++pub static Y_CONTS: AtomicU64 = AtomicU64::new(0);
++pub static Y_HITS: AtomicU64 = AtomicU64::new(0);
++thread_local! { static Y_MEMO: RefCell<Vec<(u32, Expr, Expr, Expr)>> = const { RefCell::new(Vec::new()) }; }
++pub fn y_memo_clear() {
++    Y_MEMO.with(|m| m.borrow_mut().clear())
++}
+ 
+ /// `CH : Pi R:Sort0. Bv1 -> R -> R -> R`.
+ fn ch_ty() -> Expr {
+@@ -157,7 +165,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
+                             // the entry itself is a call like any callee's: through `j`, with the hypothesis for its law
+                             let own = CallRule { head: j, g, bm, bs, law: ih };
+                             let all_rules: Vec<CallRule> = std::iter::once(own).chain(rules.iter().copied()).collect();
+-                            let sim = Sim { g: &g, r, ch, d: y[0], km: y[2 + m], ks: y[3 + m], rel: y[4 + m], rules: &all_rules };
++                            let sim = Sim { g: &g, r, ch, d: y[0], km: y[2 + m], ks: y[3 + m], rel: y[4 + m], rules: &all_rules, memo: RefCell::new(Vec::new()) };
+                             let ya: Vec<Expr> = y[1..1 + m].iter().map(|a| c.at(*a)).collect();
+                             let fr = g.frame(&ya);
+                             let mj = apps(c.at(j), vec![c.at(hm), c.at(tm), c.at(bm)]);
+@@ -233,6 +241,7 @@ struct Sim<'g, 't> {
+     rel: At,
+     /// The functions the walk may meet called: the entry itself first, then its callees.
+     rules: &'g [CallRule<'t>],
++    memo: RefCell<Vec<(u32, Expr, Expr, Expr)>>,
+ }
+ 
+ impl Sim<'_, '_> {
+@@ -269,6 +278,22 @@ impl Sim<'_, '_> {
+ 
+     /// `Pi a mu. Id(R, k2 a mu, ks2 a)`, from walking the two continuations under their binders.
+     fn cont_rel(&self, c: &mut Cx, k2: Expr, ks2: Expr, path: &str) -> Result<Expr, String> {
++        Y_CONTS.fetch_add(1, Relaxed);
++        let on = std::env::var("Y_NOMEMO").is_err();
++        let d = c.depth();
++        if on {
++            if let Some(p) = self.memo.borrow().iter().find(|e| e.0 == d && e.1 == k2 && e.2 == ks2).map(|e| e.3) {
++                Y_HITS.fetch_add(1, Relaxed);
++                return Ok(p);
++            }
++        }
++        let r = self.cont_rel_walk(c, k2, ks2, path);
++        if let (true, Ok(p)) = (on, &r) {
++            self.memo.borrow_mut().push((d, k2, ks2, *p));
++        }
++        r
++    }
++    fn cont_rel_walk(&self, c: &mut Cx, k2: Expr, ks2: Expr, path: &str) -> Result<Expr, String> {
+         let (k2m, ks2m) = (c.mark(k2), c.mark(ks2));
+         let failed: RefCell<Option<String>> = RefCell::new(None);
+         let w = self.g.w;
+@@ -292,6 +317,7 @@ impl Sim<'_, '_> {
+     }
+ 
+     fn sim_step(&self, c: &mut Cx, m: Expr, s: Expr, path: &str) -> Result<Expr, String> {
++        Y_STEPS.fetch_add(1, Relaxed);
+         let n = self.g.w.n;
+         let (mw, sw) = (whnf(&m), whnf(&s));
+         let ((mh, ma), (sh, sa)) = (spine(&mw), spine(&sw));
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index 77fdc54..2ff7193 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -449,7 +449,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+             },
+         });
+     }
+-    if module_cost(store, h, frag) > MAX_GATE_TREE {
++    if false && module_cost(store, h, frag) > MAX_GATE_TREE {
+         return Err(Verdict::NotCovered(format!("over the budget of {MAX_GATE_TREE}")));
+     }
+     shape_check(table, &records).map_err(|m| Verdict::Rejected(Layer::Shape, m))?;
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index 92a29a3..60d7498 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -906,3 +906,151 @@ fn an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit() {
+     let _ = jit.apply(&s, h, &[]);
+     assert_eq!((jit.stats.compiled, jit.stats.declined_ill_typed), (0, 1), "{:?}", jit.stats);
+ }
++
++/// PROBE (x1, throwaway): one nested closure site per row, gated with the budget off, for instruction counts.
++/// `(\f. f 1 .. k) L1` where each level-`j` closure picks among `b` distinct level-`j+1` closures by an `if` chain.
++fn x1_src(k: usize, b: usize) -> String {
++    fn level(j: usize, k: usize, b: usize, id: &mut usize) -> String {
++        let v = format!("v{j}");
++        if j == k {
++            *id += 1;
++            return format!(r"(\{v}. {v} + {id})");
++        }
++        let kids: Vec<String> = (0..b).map(|_| level(j + 1, k, b, id)).collect();
++        let mut body = kids[b - 1].clone();
++        for (i, kid) in kids[..b - 1].iter().enumerate().rev() {
++            body = format!("if {i} < {v} then {kid} else {body}");
++        }
++        format!(r"(\{v}. {body})")
++    }
++    let args: Vec<String> = (1..=k).map(|i| i.to_string()).collect();
++    format!(r"(\f. f {}) {}", args.join(" "), level(1, k, b, &mut 0))
++}
++
++fn x1_row(k: usize, b: usize, gate_it: bool) {
++    let src = x1_src(k, b);
++    let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, &src));
++    let records = frag.records();
++    let width = records.iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
++    let cost = crate::proof::gate::module_cost(&s, h, &frag);
++    println!("X1 k={k} b={b} width={width} cost={cost} nested={}", crate::proof::gate::nested(&s, &frag));
++    if gate_it {
++        assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
++    }
++}
++
++macro_rules! x1_rows { ($($name:ident $k:literal $b:literal $g:literal;)*) => { $( #[test] #[ignore] fn $name() { x1_row($k, $b, $g) } )* } }
++x1_rows! {
++    x1_k2b1 2 1 true; x1_k2b2 2 2 true; x1_k2b3 2 3 true; x1_k2b4 2 4 true; x1_k2b6 2 6 true; x1_k2b8 2 8 true;
++    x1_k3b1 3 1 true; x1_k3b2 3 2 true; x1_k3b3 3 3 true;
++    x1_k2b8_compile 2 8 false; x1_k3b3_compile 3 3 false;
++}
++
++#[test]
++#[ignore]
++fn x1_doubling() {
++    for n in [6, 9, 12] {
++        let _ = n;
++    }
++}
++macro_rules! x1_dbl { ($($name:ident $n:literal;)*) => { $( #[test] #[ignore] fn $name() { let (s, h, f) = compiled(&|s: &mut TermStore| doubling(s, $n)); assert_eq!(gate_big(s, h, f), Verdict::Accepted); } )* } }
++x1_dbl! { x1_dbl6 6; x1_dbl9 9; x1_dbl12 12; }
++#[test]
++#[ignore]
++fn x1_dbl12_compile() { let _ = compiled(&|s: &mut TermStore| doubling(s, 12)); }
++
++/// x1: `bs[j]` is the branching at level `j + 1` (so `bs.len() + 1` is `k`).
++fn x1_src_v(bs: &[usize]) -> String {
++    fn level(j: usize, bs: &[usize], id: &mut usize) -> String {
++        let v = format!("v{j}");
++        if j == bs.len() {
++            *id += 1;
++            return format!(r"(\{v}. {v} + {id})");
++        }
++        let b = bs[j];
++        let kids: Vec<String> = (0..b).map(|_| level(j + 1, bs, id)).collect();
++        let mut body = kids[b - 1].clone();
++        for (i, kid) in kids[..b - 1].iter().enumerate().rev() {
++            body = format!("if {i} < {v} then {kid} else {body}");
++        }
++        format!(r"(\{v}. if 0 < {v} then {body} else {body})")
++    }
++    let args: Vec<String> = (1..=bs.len() + 1).map(|i| i.to_string()).collect();
++    format!(r"(\f. f {}) {}", args.join(" "), level(0, bs, &mut 0))
++}
++fn x1_row_v(bs: &[usize]) {
++    let src = x1_src_v(bs);
++    let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, &src));
++    let width = frag.records().iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
++    let cost = crate::proof::gate::module_cost(&s, h, &frag);
++    println!("X1 bs={bs:?} width={width} cost={cost} nested={}", crate::proof::gate::nested(&s, &frag));
++    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
++}
++macro_rules! x1_rows_v { ($($name:ident [$($b:literal),*];)*) => { $( #[test] #[ignore] fn $name() { x1_row_v(&[$($b),*]) } )* } }
++x1_rows_v! { x1_v1 [1]; x1_v2 [2]; x1_v11 [1,1]; x1_v12 [1,2]; x1_v21 [2,1]; x1_v111 [1,1,1]; }
++
++/// PROBE (y1-y3, throwaway): a closure tree for `bs` (level `j` picks among `bs[j]` children by an `if` chain; `wrap`
++/// puts each body under `if 0 < v`), ids from `id0`.
++fn y_tree(bs: &[usize], wrap: bool, id0: usize) -> String {
++    fn level(j: usize, bs: &[usize], wrap: bool, id: &mut usize) -> String {
++        let v = format!("v{j}");
++        if j == bs.len() {
++            *id += 1;
++            return format!(r"(\{v}. {v} + {id})");
++        }
++        let b = bs[j];
++        let kids: Vec<String> = (0..b).map(|_| level(j + 1, bs, wrap, id)).collect();
++        let mut body = kids[b - 1].clone();
++        for (i, kid) in kids[..b - 1].iter().enumerate().rev() {
++            body = format!("if {i} < {v} then {kid} else {body}");
++        }
++        if wrap { format!(r"(\{v}. if 0 < {v} then {body} else {body})") } else { format!(r"(\{v}. {body})") }
++    }
++    level(0, bs, wrap, &mut { id0 })
++}
++/// `(\f d1 .. dp. f 1 .. k) T D1 .. Dp`: the site of `y_tree(bs)` with `pads` unused closures in the dynamic set.
++fn y_pad_src(bs: &[usize], wrap: bool, pads: usize) -> String {
++    let args: Vec<String> = (1..=bs.len() + 1).map(|i| i.to_string()).collect();
++    let ds: Vec<String> = (1..=pads).map(|i| format!("d{i}")).collect();
++    let dv: Vec<String> = (1..=pads).map(|i| format!(r"(\x. x + {})", 500 + i)).collect();
++    format!(r"(\f {}. f {}) {} {}", ds.join(" "), args.join(" "), y_tree(bs, wrap, 0), dv.join(" ")).replace(r"(\f . ", r"(\f. ")
++}
++/// `(\f g. body) F G`, `F` and `G` two-argument trees of branching `b`.
++fn y_two_src(body: &str, b: usize) -> String {
++    format!(r"(\f g. {body}) {} {}", y_tree(&[b], false, 0), y_tree(&[b], false, 100))
++}
++fn y_run(src: &str, gate_it: bool) {
++    let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, src));
++    let width = frag.records().iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
++    let cost = crate::proof::gate::module_cost(&s, h, &frag);
++    println!("Y width={width} cost={cost} nested={} tree={}", crate::proof::gate::nested(&s, &frag), crate::jit::compile::tree_size(&s, h));
++    if gate_it {
++        use std::sync::atomic::Ordering::Relaxed;
++        use tatic_wasm::machine::sim::{Y_CONTS, Y_HITS, Y_STEPS};
++        tatic_wasm::machine::sim::y_memo_clear();
++        let (bw, bms, cw, cms) = big(move || {
++            tatic_kernel::scoped(|| {
++                let (t0, b0) = (std::time::Instant::now(), tatic_kernel::work());
++                let r = build(tatic_wasm::wasm::table(), &s, h, &frag);
++                let (t1, b1) = (std::time::Instant::now(), tatic_kernel::work());
++                let Ok((st, Ok(p))) = r else { panic!("not built") };
++                assert!(tatic_wasm::encoding::holds(&p, &st).is_ok(), "kernel rejected");
++                (b1 - b0, (t1 - t0).as_millis(), tatic_kernel::work() - b1, t1.elapsed().as_millis())
++            })
++        });
++        println!("YC steps={} conts={} hits={} memo={} build_work={bw} build_ms={bms} check_work={cw} check_ms={cms}", Y_STEPS.load(Relaxed), Y_CONTS.load(Relaxed), Y_HITS.load(Relaxed), std::env::var("Y_NOMEMO").is_err());
++    }
++}
++macro_rules! y_pad { ($($name:ident [$($b:literal),*] $w:literal $p:literal $g:literal;)*) => { $( #[test] #[ignore] fn $name() { y_run(&y_pad_src(&[$($b),*], $w, $p), $g) } )* } }
++y_pad! {
++    y_k2_p0 [2] false 0 true; y_k2_p3 [2] false 3 true; y_k2_p6 [2] false 6 true; y_k2_p6_compile [2] false 6 false;
++    y_k3_p0 [1,1] true 0 true; y_k3_p1 [1,1] true 1 true; y_k3_p2 [1,1] true 2 true; y_k3_p4 [1,1] true 4 true;
++    y_k3_p5 [1,1] true 5 true; y_k3_p6 [1,1] true 6 true; y_k3_p2_compile [1,1] true 2 false;
++    y_k3_s16 [1,6] true 0 true; y_k3_s17 [1,7] true 0 true; y_k3_s23 [2,3] true 0 true;
++}
++macro_rules! y_two { ($($name:ident $body:literal $b:literal $g:literal;)*) => { $( #[test] #[ignore] fn $name() { y_run(&y_two_src($body, $b), $g) } )* } }
++y_two! {
++    y1_f "f 1 3" 2 true; y1_g "g 1 2" 2 true; y1_fg1 "f (g 1 2) 3" 2 true; y1_fg2 "f 3 (g 1 2)" 2 true; y1_both "f 1 3 + g 1 2" 2 true;
++    y1_f_b3 "f 1 3" 3 true; y1_g_b3 "g 1 2" 3 true; y1_fg1_b3 "f (g 1 2) 3" 3 true; y1_fg2_b3 "f 3 (g 1 2)" 3 true;
++    y1_fg1_compile "f (g 1 2) 3" 2 false;
++}
