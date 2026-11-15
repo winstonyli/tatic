@@ -927,7 +927,8 @@ fn gate_work_by_shape() {
     for d in [1usize, 2, 3] {
         row(format!("depth_{d}_width_8"), Box::new(move |s| source(s, &nested_dispatch_src(d, 5))));
     }
-    for w in [4usize, 8, 16, 32, 64] {
+    // width 8 at depth 1 is the depth series' first row
+    for w in [4usize, 16, 32, 64] {
         row(format!("depth_1_width_{w}"), Box::new(move |s| source(s, &nested_dispatch_src(1, w - 3))));
     }
     check_work_golden("gate_work_shape", &out);

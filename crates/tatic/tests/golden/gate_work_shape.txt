@@ -16,7 +16,6 @@ gate_work depth_1_width_8 true 50 85561 31075
 gate_work depth_2_width_8 true 54 120133 52635
 gate_work depth_3_width_8 true 58 200646 105368
 gate_work depth_1_width_4 true 26 58011 21428
-gate_work depth_1_width_8 true 50 85561 31075
 gate_work depth_1_width_16 true 98 147364 50335
 gate_work depth_1_width_32 true 194 298817 90582
 gate_work depth_1_width_64 true 386 713069 177255
