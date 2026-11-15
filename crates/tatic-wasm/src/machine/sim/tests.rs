@@ -417,7 +417,9 @@ type Rec = (Entry, Src);
 
 /// The statement built under the probe and given `choose_fn` (`statement::through_probe`) is the one built with
 /// `choose_fn` in place of the probe: the probe changes how the terms lift, not what they say (decision r1). A choice
-/// that always takes the else branch states something else.
+/// that always takes the else branch states something else. The kernel's inferred type of the proof is the statement
+/// itself (`==`, not only `def_eq`), the terms the check's final comparison meets: built with `choose_fn` in place of
+/// the probe, the statement lifts apart from the proof and that comparison must unfold both (decision t2).
 #[test]
 fn the_probe_built_statement_is_the_inline_one() {
     let mut modules: Vec<Vec<Rec>> =
@@ -432,7 +434,12 @@ fn the_probe_built_statement_is_the_inline_one() {
                 let ch = c.mark(ch);
                 statement_in(&mut c, ch, w, module, k, &FIXED)
             };
-            assert!(def_eq(&probe, &inline_with(choose_fn())), "entry {k}: the probe-built statement is the inline one");
+            let inline = inline_with(choose_fn());
+            assert!(def_eq(&probe, &inline), "entry {k}: the probe-built statement is the inline one");
+            let proof = prove(w, module, k).unwrap_or_else(|e| panic!("entry {k}: {e}"));
+            let inferred = tatic_kernel::infer(&tatic_kernel::Ctx::new(), &proof).unwrap_or_else(|e| panic!("entry {k}: {e}"));
+            assert!(inferred == probe, "entry {k}: the proof's inferred type is the statement as built");
+            assert!(inferred != inline, "entry {k}: the inline statement lifts apart from the proof");
             let else_only = Cx::default().lam(sort(0), |c, r| c.lam(bv_ty(1), |c, _| c.lam(c.at(r), |c, _| c.lam(c.at(r), |c, e| c.at(e)))));
             assert!(!def_eq(&probe, &inline_with(else_only)), "entry {k}: a choice that ignores the condition states something else");
         });

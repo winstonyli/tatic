@@ -335,7 +335,10 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     the statement under `CH` and then puts `choose_fn` in, and `machine/sim.rs#proof_open` takes the entry's own `bm`
     and `bs` from `Ctxt::real`, so both sides lift the same pieces; one build path remains (the `Option` probe and the
     inline `choose` are gone). `the_probe_built_statement_is_the_inline_one` checks that the statement is `def_eq` to
-    the one built with `choose_fn` in place of the probe, and differs under a choice that ignores its condition. The
+    the one built with `choose_fn` in place of the probe, and differs under a choice that ignores its condition; it and
+    `census_gate_work` (all 31 `Accepted` rows) also check that the kernel's inferred type of the proof is the
+    statement itself, by `==` (decision t2): built the old way it is not, and both fail (checked by putting the inline
+    build back). The
     counts match the prototype's (runs `2026-11-15-r1-gate_work_by_shape` against `-p1qb-gate_work_by_shape`, and
     `-r1-census_gate_work` against `-p1q-census_gate_work`; work in k, build plus check): `fib` 61.1 to 21.7,
     `doubling(12)` 1662 to 1584, `self_calls_2` 52 to 22, `self_calls_64` 852 to 548, C4 175 to 128, width 64 1723 to

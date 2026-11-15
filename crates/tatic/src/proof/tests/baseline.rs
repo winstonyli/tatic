@@ -363,7 +363,8 @@ fn verdicts_match() {
 
 /// Build and check work per `Accepted` census row (`census_work <name> <ok> <build> <check>`), the census rows'
 /// counterpart of `gate.rs`'s `gate_work_by_shape`: a change to the generator or kernel is read against these counts.
-/// Every such row compiles and its proof checks without the work cap; otherwise the test fails.
+/// Every such row compiles, its proof checks without the work cap, and the proof's inferred type is the statement
+/// itself (`==`); otherwise the test fails.
 #[test]
 #[ignore]
 fn census_gate_work() {
@@ -375,16 +376,22 @@ fn census_gate_work() {
             .stack_size(tatic_kernel::CHECK_STACK)
             .spawn(move || {
                 let c = compile::compile_specialised(&s, h)?;
-                Some(match &c.specialised {
-                    Some((s2, h2)) => super::gate::gate_work(s2, *h2, &c.frag),
-                    None => super::gate::gate_work(&s, h, &c.frag),
-                })
+                let (s, h) = match &c.specialised {
+                    Some((s2, h2)) => (s2, *h2),
+                    None => (&s, h),
+                };
+                let work = super::gate::gate_work(s, h, &c.frag);
+                // the proof's inferred type is the statement as built, not only `def_eq` to it (decision t2)
+                let (p, st) = super::gate::built(s, h, &c.frag);
+                let stated = tatic_kernel::infer(&tatic_kernel::Ctx::new(), &p).is_ok_and(|t| t == st);
+                Some((work, stated))
             })
             .unwrap()
             .join()
             .unwrap();
-        let (ok, b, k) = row.unwrap_or_else(|| panic!("{name}: an Accepted row does not compile"));
+        let ((ok, b, k), stated) = row.unwrap_or_else(|| panic!("{name}: an Accepted row does not compile"));
         println!("census_work {name} {ok} {b} {k}");
         assert!(ok, "{name}: an Accepted row's proof does not check");
+        assert!(stated, "{name}: the proof's inferred type is not the statement as built");
     }
 }
