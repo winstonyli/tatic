@@ -278,3 +278,4 @@ mod worked;
 mod typing;
 mod rules;
 mod scopes;
+mod budget;

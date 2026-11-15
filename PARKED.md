@@ -298,48 +298,40 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   evaluates a non-`Read` callee twice (environment half, then table index), so the site makes `2^k - 1`
   `call_indirect`s and runs its `j`-th argument `2^(k-j)` times, in code size and at run time. `ir.rs#MAX_NEST` (3)
   caps it: past 3 arguments the module keeps its flat calls (and the gate does not read them nested,
-  `proof/gate.rs#nested`), and `proof/gate.rs#call_sites` weighs a nested site at its `2^k - 1` calls of the dispatch's
-  width each, which puts the one known k=3 live site (C4, 7 calls over 6 closures, cost 9840) over `MAX_GATE_TREE`
-  though its gate work is 0.46 of `doubling(12)`'s (decision z1; see "A call budget that bounds gate time"); a k=3
-  site is covered up to width 5 (from the formula). The replacement that deletes
+  `proof/gate.rs#nested`); the gate's work cap admits the one known k=3 live site (C4, 7 calls over 6 closures, 0.46
+  of `doubling(12)`'s work; decision e1). The replacement that deletes
   the cap: a per-module helper `$app1(w, x)` (the compiled `\w x. w x`) so a site is `k` direct calls plus `k`
   `call_indirect`s, each intermediate closure word passed once as a parameter, needing no scratch local; open are
   the gate's source for a record with no term (`proof/gate.rs#build` refuses one) and whether the helper is added in
   the IR (decompile must then inline it) or in the lowering (after translation validation). Head-once with scratch
   locals (H0, the heap work) also removes it. Why parked: by decision; no known site needs k > 3, and the doubling is
-  unmeasured. Trigger: a site with k > 3, a measured cost of the doubled calls, or C4-like sites wanted under the
-  budget. Evidence: `proof/tests/gate.rs`, `a_unary_closure_call_past_max_nest_is_not_covered`,
+  unmeasured. Trigger: a site with k > 3, a measured cost of the doubled calls, or a nested site over the work
+  cap. Evidence: `proof/tests/gate.rs`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   `unary_live_sites_install_with_a_proof`, verified 2026-11-14. Status: parked.
 - **Curried dispatch whenever closures may differ in arity** (decision g1, 2026-11-14) — the JIT keeps `Fast` dispatch
   with its arity trap (`jit/ir.rs#Dispatch`): the gate's one-arity guard and the fallback prover keep such a fragment
   from installing (`prove_install` false on the guard's probe term), so the change would buy no soundness and would
   move goldens and baseline rows. Status: decided against.
-- **A call budget that bounds gate time** - what: `proof/gate.rs#cost` is tree nodes plus `CALL_WEIGHT` (228) per
-  call site, fitted only on `rec f n = if n <= 0 then 0 else f (n - 1) + .. + f (n - 1)` (a tiny tree). A term
-  with 16 self-calls and a 1920-node straight-line tail costs 7590, under `MAX_GATE_TREE` (8192), and took about
-  3 s to build and check against 0.42 s for `doubling(12)` in the same run (untimed; review probe
-  `2026-11-11-v08-final-review-probe-p3d`, verifier run `2026-11-11-v08-verify-callcost`): check time grows with
-  call sites times the code after each call, which a per-site weight does not see. No verdict is wrong; the
-  first `apply` of such a term stalls. Options weighed 2026-11-11: weight each site by the code after it and
-  refit; or replace the weight and its fit with a cap on the kernel's deterministic work count during build
-  and check (fewer concepts, but padded code could then turn `Rejected` into `NotCovered`, against the spec's
-  source-only budget). Why parked: by decision (Decide c1, 2026-11-11); the stalling shapes are contrived and
-  no corpus term is near them. Trigger: a real term that is covered and takes over 0.57 s in the gate, (the timed
-  rerun refit the weight to about 223, `docs/tier-cycle/`, "v0.8's build: measurements and checks"). Nested closure
-  sites (decision m6′) cost the product of their dispatches' widths until two caches made that work linear
-  (decision z1); since then the per-site weight errs both ways, by kernel work against `doubling(12)`
-  (`gate_work_by_shape`; `docs/tier-cycle/`, "Unary closure calls nested"): dispatches are over-charged (C4 and a
-  9-dispatch body refused at 0.46 and 0.71 of the anchor's work, and a dispatch's work grows about as its width
-  squared), and the straight-line tail rows above are still admitted at 0.93 and 0.96 of the budget with 3.5 and 2.6
-  times the anchor's work, so the kernel's `check` cache does not explain them. Evidence:
-  `crates/tatic/src/proof/gate.rs#cost`, `#CALL_WEIGHT`, verified 2026-11-11; kernel work by shape 2026-11-15.
-  The work-cap option was spiked on 2026-11-15 (`docs/tier-cycle/`, "Unary closure calls nested"), and decision e1
-  (2026-11-15) took it alone: `MAX_GATE_TREE`, `cost`, `call_sites`, `CALL_WEIGHT` and `module_cost` go, with no tree
-  pre-check. The two causes behind the superlinear rows are found (same section): a dispatch's `w^2` is
-  `machine/statement.rs#table`'s `eq_bv` chain (direct arms spiked on branch `spike-direct-arms`), and the tail's
-  `k m` is the source continuation re-shifted in `machine/sim.rs#cont_rel_walk` (fix options: lambda-lift the
-  statement's continuations, a lazy shift in the kernel, a fused shift-and-instantiate, or leave it to the cap).
-  Status: held for decision g, how the kernel stops at the cap (2026-11-15).
+- **The source continuation is re-shifted at every call** (decision f1, 2026-11-15) - what: the generator's
+  `machine/sim.rs#cont_rel_walk` shifts the source continuation, which holds the rest of the source with any tail, by
+  2 at every call, so check work is about `m (168 + 85 k)` for k calls and an m-term tail, and a body of k self-calls
+  grows near `k^2/2`; past width 16 the same `shift` is most of a dispatch row's work (`docs/tier-cycle/`, "Unary
+  closure calls nested (2026-11-14)"). Options: lambda-lift the statement's source continuations so they are closed
+  (shifting a closed term is free; decision i1, being spiked); a lazy shift in the kernel; a fused shift and
+  instantiate; or leave it to the work cap. Why parked: no verdict is wrong and the cap bounds gate time; the rows
+  that hit it are contrived. Trigger: a real term over `MAX_GATE_WORK` whose work is mostly `shift`, or the i1 spike
+  showing flat `ks2` growth. Evidence: same section, the calls-times-tail sub-bullet, verified 2026-11-15. Status:
+  parked (i1 spike open).
+- **A bit-trie for `table`'s static calls** (decision h3, 2026-11-15) - what: `machine/statement.rs#table` picks a
+  static `Call`'s callee by a chain of real `eq_bv` tests (about 2200 steps each), own position first, so a call to
+  the j-th callee reduces j tests; a trie on the position's bits would make it log-depth. Direct arms (h1) removed
+  the chain from `call_indirect` arms; static calls keep it. Why parked: unmeasured on real modules. Trigger: j2's
+  count shows the chain is a large share of a real module's gate work. Evidence: same section, the `w^2` sub-bullet,
+  verified 2026-11-15. Status: held for j2.
+- **A source-only gate budget** - the work cap counts the machine side too, so padded code can turn a `Rejected` into
+  `NotCovered`, which `kernel_verify` then decides; a budget read from the source alone (the deleted `cost` and its
+  `CALL_WEIGHT`) erred both ways by up to 3.5 times the anchor's work (same section). Status: decided against
+  (decision e1, 2026-11-15).
 - **A distinct `i32` kind** — why parked: no v0.8 target holds an `i32` value; v0.8 removes the env word from covered
   callees (`docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, D3). Trigger: the first `i32` arithmetic in a gate target. Evidence: same spec, "Departures from the
   decision file", verified 2026-11-11. Status: parked.

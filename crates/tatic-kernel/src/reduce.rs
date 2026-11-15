@@ -294,7 +294,10 @@ thread_local! {
 /// subterms under a case tree that shares its tail (a borrow chain applied to
 /// continuations) were compared once per path, 2^n times for n bits
 /// (docs/tier-cycle/, "The countdown invariant was exponential"). Unequal
-/// pairs need no entry: the first one ends the call.
+/// pairs need no entry: the first one ends the call. Entered only through
+/// `def_eq_in`, which clears `EQUAL` first: a call stopped at the work cap
+/// (`within_work`) unwinds out with `EQUAL` half full, and that clear is what
+/// keeps its entries from answering the next call.
 fn conv(s: &Spaces, a: &Expr, b: &Expr) -> bool {
     if s.same(a, b) {
         return true;

@@ -132,8 +132,8 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     over their work (C4 at 0.46 of the anchor and depth 2 at 0.71 are refused), while the two self-call rows with a
     straight-line tail, from the v0.8 review probe, are admitted at 0.93 and 0.96 of the budget with 3.5 and 2.6
     times the anchor's work (their wall time, about 3 s, is in the `PARKED.md` entry below). The check cache does not
-    fix them: their check work is 2.7 M and 2.0 M with it. `CALL_WEIGHT` stays 228 until the
-    cost's shape is decided (`PARKED.md`, "A call budget that bounds gate time").
+    fix them: their check work is 2.7 M and 2.0 M with it. `CALL_WEIGHT` stayed 228 until the
+    cost was replaced by the work cap ("The work cap replaces the cost", below; decision e1).
   - *A work cap in place of the cost: spike (decision b1, 2026-11-15).* A limit on `tatic_kernel::work()` that unwinds
     out of the kernel (`resume_unwind`, caught at the gate) and refuses `NotCovered`, set at `doubling(12)`'s 1,660,612
     with the cost check off: 257 of the 259 proof and JIT tests pass, the mutant tests among them, so no `Rejected`
@@ -169,11 +169,24 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     `ks2` grows about 20 nodes per tail term at each call, against 4 for the machine side `k2`, whose code list is
     closed and shared. That gives the tail rows' `k m`, and the self-call rows' growth near `k^2/2` (`shift` is 490 k
     of 520 k build work at k = 32). The generator alone cannot avoid it, since the proof must name the source
-    remainder at each depth and the kernel has no `let`; the options are in `PARKED.md` ("A call budget that bounds
-    gate time").
+    remainder at each depth and the kernel has no `let`; the options are in `PARKED.md` ("The source continuation is
+    re-shifted at every call").
+  - *The work cap replaces the cost (decisions e1, g1, h1, 2026-11-15).* Direct arms landed (h1): a `call_indirect`
+    arm enters its callee directly (`machine/prog.rs#MeaningEnv`'s `direct`). Then `MAX_GATE_TREE`, `cost`,
+    `call_sites`, `CALL_WEIGHT` and `module_cost` were deleted, with no tree pre-check; the gate runs build and check
+    under `tatic_kernel::within_work(MAX_GATE_WORK, ..)` (`proof/gate.rs#MAX_GATE_WORK`, 2^21, the largest power of
+    two over the anchor), and a run that ticks past it unwinds with `OverWork` and is `NotCovered`. C4 is `Accepted`
+    (`unary_live_sites_install_with_a_proof`); `doubling(13)` and the 1920-term tail row are `NotCovered` by work,
+    and a gate run after a stopped one counts the same work (`a_term_over_the_budget_is_not_covered`). The kernel's
+    tests stop a call at exactly its budget, inside nested budgets and inside a stack segment
+    (`crates/tatic-kernel/src/tests/budget.rs`). Unwinding is safe because every kernel state a stop can leave half
+    built is reset on the next entry (`scoped` closes the region, `with_infer_cache` takes the cache out, `def_eq_in`
+    clears `EQUAL`); `scripts/check/catch_unwind_check.sh` keeps `panic = "abort"` out of every profile. Accepted
+    cost: the cap reads the machine side's work too, so padded code can turn a `Rejected` into `NotCovered`, which
+    `kernel_verify` then decides (`PARKED.md`, "A source-only gate budget").
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
-  which checks `nested` directly because the budget refuses any nested k=4 reading first: 15 calls over at least 4
+  which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4
   closures). The cap and its replacement are parked (`PARKED.md`, "Nested closure calls double per argument").
 - **The curried-dispatch bench changed meaning.** `samples::inconsistent_arity_loop_carried_parameter_loop` is unary, so
   its bench group now measures the nested form; curried dispatch has no bench until a non-unary sample replaces it.

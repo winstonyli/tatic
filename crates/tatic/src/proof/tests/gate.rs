@@ -6,11 +6,11 @@ use tatic_wasm::machine::Ins;
 use crate::jit::compile::{compile_specialised, CompiledFragment};
 use crate::lang::term::{Hash, PrimOp, TermStore};
 use crate::jit::JitEngine;
-use crate::proof::gate::{build_within, gate, Layer, Verdict, CALL_WEIGHT, MAX_GATE_TREE};
+use crate::proof::gate::{build, gate, Layer, Verdict, MAX_GATE_WORK};
 use crate::support::samples::{
     a_capturing_closure_call, a_pap_capturing, capturing_closure_loop, factorial, fib, inc, partial_application_loop,
     redundant_arithmetic_recursion, source, straight_line,
-    non_tail_closure_carrying_recursion, tail_recursive_loop_with_if_between_closures_self_call_arg,
+    non_tail_closure_carrying_recursion,
     tail_recursive_loop_with_pap_producing_root_self_call_arg, twice, twice_inc_5,
 };
 use crate::testing::ins_mutate::with_entry;
@@ -182,11 +182,22 @@ fn gate_work_is_linear_in_a_mod_chain() {
     assert_linear("left % chain", left_mod_chain);
 }
 
-/// `(proof, statement)` for a fragment term and its emitted body, built apart from the check and past the budget, so
-/// the measurements can see work beyond it.
+/// `(proof, statement)` for a fragment term and its emitted body, built apart from the check and outside the gate's
+/// work cap, so the measurements can see work beyond it.
 pub(super) fn built(s: &TermStore, h: Hash, frag: &CompiledFragment) -> (tatic_kernel::Expr, tatic_kernel::Expr) {
-    let (st, p) = build_within(tatic_wasm::wasm::table(), s, h, frag, u64::MAX).expect("a covered term with a well-formed body");
+    let (st, p) = build(tatic_wasm::wasm::table(), s, h, frag).expect("a covered term with a well-formed body");
     (p.expect("the generator proves a fragment term"), st)
+}
+
+/// `(accepted, build work, check work)` for one uncapped gate run in its own region: the counts `MAX_GATE_WORK` bounds.
+pub(super) fn gate_work(s: &TermStore, h: Hash, frag: &CompiledFragment) -> (bool, u64, u64) {
+    tatic_kernel::scoped(|| {
+        let b0 = tatic_kernel::work();
+        let (p, st) = built(s, h, frag);
+        let b1 = tatic_kernel::work();
+        let ok = tatic_wasm::encoding::holds(&p, &st).is_ok();
+        (ok, b1 - b0, tatic_kernel::work() - b1)
+    })
 }
 
 /// `(build ms, check ms, accepted)` for one gate run, best of `reps`.
@@ -205,7 +216,7 @@ fn time_gate(s: &TermStore, h: Hash, frag: &CompiledFragment, reps: usize) -> (f
     best
 }
 
-/// Section 8's measurements: `inc`, `doubling(d)` up to the tree cap (`MAX_GATE_TREE`, d = 12), and `Mul`. Prints
+/// Section 8's measurements: `inc`, `doubling(d)` up to the anchor (d = 12, `MAX_GATE_WORK`'s), and `Mul`. Prints
 /// `name build_ms check_ms ok` lines; run through the wrapper.
 #[test]
 #[ignore]
@@ -269,9 +280,9 @@ fn time_doubling_12() {
     println!("build_ms {b:.1} check_ms {k:.1}");
 }
 
-/// T13 step 3, T14 step 3: `name cost build_ms check_ms` for the Goal 1 and Goal 2 targets, the five, `doubling(12)` and the held-out terms,
-/// each best of 3 on a `CHECK_STACK` thread; `cost` is the gate's (tree plus `CALL_WEIGHT` per call site). Run timed,
-/// from a copied exe.
+/// T13 step 3, T14 step 3: `name work build_ms check_ms` for the Goal 1 and Goal 2 targets, the five, `doubling(12)` and the held-out terms,
+/// each best of 3 on a `CHECK_STACK` thread; `work` is the gate's kernel work, build and check (`MAX_GATE_WORK`). Run
+/// timed, from a copied exe.
 #[test]
 #[ignore]
 fn time_targets() {
@@ -296,19 +307,19 @@ fn time_targets() {
         ("tail_recursive_loop_with_pap_producing_root_self_call_arg", Box::new(tail_recursive_loop_with_pap_producing_root_self_call_arg)),
     ];
     for (name, b) in rows {
-        let (cost, bm, cm, ok) = big(move || {
+        let (work, bm, cm, ok) = big(move || {
             let (s, h, frag) = compiled(&*b);
-            let cost = crate::proof::gate::module_cost(&s, h, &frag);
+            let (_, bw, cw) = gate_work(&s, h, &frag);
             let (bm, cm, ok) = time_gate(&s, h, &frag, 3);
-            (cost, bm, cm, ok)
+            (bw + cw, bm, cm, ok)
         });
         assert!(ok, "{name} should check");
-        assert!(cost <= MAX_GATE_TREE, "{name}: cost {cost} is over the budget");
-        println!("{name} {cost} {bm:.1} {cm:.1}");
+        assert!(work <= MAX_GATE_WORK, "{name}: work {work} is over the budget");
+        println!("{name} {work} {bm:.1} {cm:.1}");
     }
 }
 
-/// `doubling(12)` (the tree cap, `MAX_GATE_TREE`) on a default-size 2 MB thread. Alone, since an overflow aborts the exe.
+/// `doubling(12)` (the work cap's anchor) on a default-size 2 MB thread. Alone, since an overflow aborts the exe.
 #[test]
 #[ignore]
 fn measure_stack_2mb() {
@@ -550,29 +561,28 @@ fn what_cps_cannot_take_is_not_covered() {
     }
 }
 
+/// Past `MAX_GATE_WORK` the gate stops and the term is `NotCovered`, for the chain to decide: `doubling(13)` (about twice
+/// the anchor's work), and 16 self-calls before a 1920-term tail, which the per-site weight the cap replaced admitted
+/// at 3.5 times the anchor's work (decision e1).
 #[test]
 fn a_term_over_the_budget_is_not_covered() {
-    let (s, h, frag) = compiled(&|s: &mut TermStore| doubling(s, 13));
-    assert!(crate::jit::compile::tree_size(&s, h) > MAX_GATE_TREE);
-    assert!(matches!(gate(tatic_wasm::wasm::table(), &s, h, &frag), Verdict::NotCovered(_)));
+    let tail = format!("rec f n = if n <= 0 then 0 else {} + {}", vec!["f (n - 1)"; 16].join(" + "), vec!["n"; 1920].join(" + "));
+    type Build = Box<dyn Fn(&mut TermStore) -> Hash + Send>;
+    let rows: [(&str, Build); 2] = [("doubling_13", Box::new(|s| doubling(s, 13))), ("self_calls_16_tail_1920", Box::new(move |s| source(s, &tail)))];
+    for (name, b) in rows {
+        let (ok, work, v, same_after) = big(move || {
+            let (s, h, frag) = compiled(&*b);
+            let first = gate_work(&s, h, &frag);
+            let v = gate(tatic_wasm::wasm::table(), &s, h, &frag);
+            (first.0, first.1 + first.2, v, gate_work(&s, h, &frag) == first)
+        });
+        assert!(ok && work > MAX_GATE_WORK, "{name}: a proof the kernel accepts, over the budget ({work})");
+        assert_eq!(v, Verdict::NotCovered(format!("over the work budget of {MAX_GATE_WORK}")), "{name}");
+        assert!(same_after, "{name}: a run after the stop counts the same work as one before it");
+    }
     let mut s = TermStore::new();
     let h = doubling(&mut s, 13);
     applies_like_eval(&s, h, &[&[3]]);
-    // the weight term of `cost`: a self-call term whose tree fits and whose tree plus the call weight does not
-    assert!(CALL_WEIGHT > 0, "the fitted weight is a finding for T13 if 0");
-    let mut found = false;
-    for k in 1..4000usize {
-        let src = format!("rec f n = if n <= 0 then 0 else {}", vec!["f (n - 1)"; k].join(" + "));
-        let (s, h, frag) = compiled(&move |s: &mut TermStore| source(s, &src));
-        let tree = crate::jit::compile::tree_size(&s, h);
-        let sites = crate::proof::gate::call_sites(&s, h, &|_| 0, false);
-        if tree <= MAX_GATE_TREE && tree + CALL_WEIGHT * sites > MAX_GATE_TREE {
-            assert!(matches!(gate(tatic_wasm::wasm::table(), &s, h, &frag), Verdict::NotCovered(_)), "k={k}");
-            found = true;
-            break;
-        }
-    }
-    assert!(found, "no call family member sits between the tree bound and the weighted one");
 }
 
 #[test]
@@ -595,38 +605,6 @@ fn extra_calls_in_covered_code_are_rejected_not_uncovered() {
         let v = gate(tatic_wasm::wasm::table(), &s, h, &f);
         assert!(matches!(v, Verdict::Rejected(..)), "{what}: {v:?}");
         assert!(!JitEngine::prove_install(&s, h, &f, crate::verify::typing::well_typed(&s, h, f.arity).unwrap()), "{what} was installed");
-    }
-}
-
-/// The `Call` weight's measurement (plan T12): `rec f n = if n <= 0 then 0 else f (n-1) + .. + f (n-1)` with `k` call
-/// sites, `k` in 1, 2, 4 .. 64; prints `k tree_size build_ms check_ms` per `k`. Run from a copied exe through
-/// `docs/runs/2026-11-11/scripts/v08-weight-fit.sh`. The fit ran at `CALL_WEIGHT` 0; with the fitted weight the
-/// members past the budget are not covered, so the probe stops at the first one and says so.
-#[test]
-#[ignore]
-fn time_call_family() {
-    let mut k = 1usize;
-    while k <= 64 {
-        let src = format!("rec f n = if n <= 0 then 0 else {}", vec!["f (n - 1)"; k].join(" + "));
-        let (tree, sites, timed) = std::thread::Builder::new()
-            .stack_size(tatic_kernel::CHECK_STACK)
-            .spawn(move || {
-                let (s, h, frag) = compiled(&move |s: &mut TermStore| source(s, &src));
-                let (tree, sites) = (crate::jit::compile::tree_size(&s, h), crate::proof::gate::call_sites(&s, h, &|_| 0, false));
-                let covered = tree + crate::proof::gate::CALL_WEIGHT * sites <= MAX_GATE_TREE;
-                (tree, sites, covered.then(|| time_gate(&s, h, &frag, 1)))
-            })
-            .unwrap()
-            .join()
-            .unwrap();
-        assert_eq!(sites, k as u64, "call_sites counts the f applications built");
-        let Some((b, c, ok)) = timed else {
-            println!("{k} {tree} over the budget of {MAX_GATE_TREE}; stopping");
-            break;
-        };
-        assert!(ok, "k={k} should check");
-        println!("{k} {tree} {b:.1} {c:.1}");
-        k *= 2;
     }
 }
 
@@ -762,39 +740,6 @@ fn a_pointer_record_calling_its_own_arity_pairs() {
     assert_eq!(v, Verdict::Accepted, "for {shown}");
 }
 
-/// The closure call's cost: `max(1, width)` for the call and the sites of its arguments, its head counted twice when
-/// the call is an over-application.
-#[test]
-fn a_closure_call_costs_its_width_and_its_head_twice() {
-    use crate::proof::gate::call_sites;
-    let mut s = TermStore::new();
-    let h = source(&mut s, r"\f. f 1");
-    assert_eq!(call_sites(&s, h, &|_| 3, false), 3);
-    assert_eq!(call_sites(&s, h, &|_| 0, false), 1, "max(1, 0)");
-    // rec f n = if n <= 0 then n else f ((\a b. if 0 < a then (\c. c) else (\c. c)) n n (n - 1))
-    // the entry is `f`'s self-call (1 site) around an over-application: the head `\a b. ..` takes 2 of 3 arguments, the
-    // extra argument `n - 1` is one closure call. At width 1:
-    //   self-call 1 + [ 2 * (1 + 0 + 0) (head args `n`, `n`: no sites) + max(1, 1) + 0 (extra `n - 1`: none) ] = 1 + 3
-    let mut s = TermStore::new();
-    let h = tail_recursive_loop_with_if_between_closures_self_call_arg(&mut s);
-    assert_eq!(call_sites(&s, h, &|_| 1, false), 4);
-}
-
-/// Nested (m6), a k-argument closure call is `2^k - 1` one-argument calls, each `max(1, width(1))`, and its `j`-th
-/// argument is lowered `2^(k-j)` times (`lower_wat.rs` lowers a non-`Read` callee twice).
-#[test]
-fn a_nested_closure_call_costs_its_doubling() {
-    use crate::proof::gate::call_sites;
-    let mut s = TermStore::new();
-    let h = source(&mut s, r"\f. f 1 2");
-    assert_eq!(call_sites(&s, h, &|_| 2, true), 3 * 2);
-    assert_eq!(call_sites(&s, h, &|_| 2, false), 2);
-    // `g 1` is one call, in the first argument: lowered twice
-    let h = source(&mut s, r"\f g. f (g 1) 2");
-    assert_eq!(call_sites(&s, h, &|_| 1, true), 2 + 3);
-    assert_eq!(call_sites(&s, h, &|_| 1, false), 1 + 1);
-}
-
 /// `f (.. (f 1 3) ..) 3`, `depth` calls of `f` deep, where `f` returns one of two closures, so every call through its
 /// result is a `call_indirect`, with `pads` unused one-argument closures beside it: `3 + pads` closures in every
 /// dispatch. Each level lowers the head below it twice, so the body runs 3, 9, 21 dispatches in sequence at depths 1, 2, 3.
@@ -817,8 +762,9 @@ fn gate_work_is_linear_in_sequenced_dispatches() {
         assert!(crate::proof::gate::nested(&s, &frag), "the module is unary, so the call is read nested");
         let width = frag.records().iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
         assert_eq!(width, 8, "every closure is in the dispatch");
-        let sites = frag.sources().into_iter().flatten().map(|t| crate::proof::gate::call_sites(&s, t, &|_| 1, true)).sum::<u64>();
-        (sites, src)
+        let mut calls = 0u64;
+        frag.records().iter().flatten().for_each(|r| tatic_wasm::machine::visit_ins(&r.code, &mut |i| calls += matches!(i, Ins::Call(_) | Ins::CallIndirect(_)) as u64));
+        (calls, src)
     });
     assert_eq!(rows.each_ref().map(|r| r.0), [4, 10, 22], "the dispatches in sequence, and the entry's call");
     assert_linear_in("sequenced dispatches", rows);
@@ -869,8 +815,8 @@ fn a_unary_module_reads_a_two_argument_call_as_nested() {
 }
 
 /// Past `ir::MAX_NEST` arguments `build` leaves the call flat; under `Fast` it would reach arity-1 closures at 4, so the
-/// gate must not read it nested either (`nested` is false), and it is `NotCovered`. At 3 arguments both nest. (End to
-/// end the budget also refuses a nested reading at 4, by 15 calls over at least 4 closures, so `nested` is pinned here.)
+/// gate must not read it nested either (`nested` is false), and it is `NotCovered`. At 3 arguments both nest. (`nested`
+/// is pinned directly: the verdict alone does not say which refusal gave it.)
 #[test]
 fn a_unary_closure_call_past_max_nest_is_not_covered() {
     use crate::proof::gate::nested;
@@ -890,13 +836,12 @@ fn a_unary_closure_call_past_max_nest_is_not_covered() {
 
 /// Live sites whose closure values are all arity 1, called at 2 or over-applied (C8u): the gate proves them and the JIT
 /// installs them, with the interpreter's answers. Before m6 each was `NotCovered`, and C1's flat `Fast` code trapped
-/// where the term answers. C4 (a call at 3) nests too, but its 7 calls over 6 closures put it over the gate's budget.
+/// where the term answers. C4 (a call at 3) nests too; the per-site weight refused it at under half the anchor's work,
+/// and the work cap takes it (decision e1).
 #[test]
 fn unary_live_sites_install_with_a_proof() {
-    let c4 = r"(\f. f 1 2 3) (\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c)))";
-    let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, c4));
-    assert_eq!(gate_big(s, h, frag), Verdict::NotCovered(format!("over the budget of {MAX_GATE_TREE}")), "C4");
     for (name, src, args) in [
+        ("C4", r"(\f. f 1 2 3) (\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c)))", &[][..]),
         ("C1", r"(\f. f 1 2) (\a. if 0 < a then (\b. b + 1) else (\b. b - 1))", &[][..]),
         ("C8u", r"(\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c))) 1 2 3", &[]),
         ("C7L", r"\x. (\f. f 1 2) (\a. if 0 < a then (\b. b + 1) else (\b. b - 1)) + (\g. g 4) (\z. z)", &[5]),
@@ -925,27 +870,20 @@ fn an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit() {
     let _ = jit.apply(&s, h, &[]);
     assert_eq!((jit.stats.compiled, jit.stats.declined_ill_typed), (0, 1), "{:?}", jit.stats);
 }
-/// The gate's kernel work (`tatic_kernel::work`, build then check, past the budget) beside `module_cost` for each shape
-/// the cost weighs: `doubling(d)` (the budget's anchor, 8192 nodes at 12), the self-call family of `time_call_family`,
-/// C4, and closure dispatches by count in sequence and by width. Prints `gate_work <name> ok tree cost build check` per
-/// row; the counts are deterministic, so this is the fit's record without a quiet machine (doc 15, "Unary closure calls
-/// nested (2026-11-14)", decision z1).
+/// The gate's kernel work (`tatic_kernel::work`, build then check, uncapped) for shapes whose work grows past linear in
+/// their size: `doubling(d)` (`MAX_GATE_WORK`'s anchor at 12), self-calls, self-calls before a tail, C4, and closure
+/// dispatches by count in sequence and by width. Prints `gate_work <name> ok tree build check` per row; the counts are
+/// deterministic, so this is the record without a quiet machine (doc 15, "Unary closure calls nested (2026-11-14)").
 #[test]
 #[ignore]
 fn gate_work_by_shape() {
     fn row(name: String, mk: Box<dyn Fn(&mut TermStore) -> Hash + Send>) {
         let r = big(move || {
             let (s, h, frag) = compiled(&*mk);
-            let (cost, tree) = (crate::proof::gate::module_cost(&s, h, &frag), crate::jit::compile::tree_size(&s, h));
-            tatic_kernel::scoped(|| {
-                let b0 = tatic_kernel::work();
-                let (p, st) = built(&s, h, &frag);
-                let b1 = tatic_kernel::work();
-                let ok = tatic_wasm::encoding::holds(&p, &st).is_ok();
-                (ok, tree, cost, b1 - b0, tatic_kernel::work() - b1)
-            })
+            let (ok, b, c) = gate_work(&s, h, &frag);
+            (ok, crate::jit::compile::tree_size(&s, h), b, c)
         });
-        println!("gate_work {name} {} {} {} {} {}", r.0, r.1, r.2, r.3, r.4);
+        println!("gate_work {name} {} {} {} {}", r.0, r.1, r.2, r.3);
     }
     for d in [8u32, 10, 11, 12] {
         row(format!("doubling_{d}"), Box::new(move |s| doubling(s, d)));
@@ -954,7 +892,7 @@ fn gate_work_by_shape() {
         let src = format!("rec f n = if n <= 0 then 0 else {}", vec!["f (n - 1)"; k].join(" + "));
         row(format!("self_calls_{k}"), Box::new(move |s| source(s, &src)));
     }
-    // self-calls with a straight-line tail after them (`PARKED.md`, "A call budget that bounds gate time")
+    // self-calls with a straight-line tail after them (`PARKED.md`, "The source continuation is re-shifted at every call")
     for (k, m) in [(16usize, 1920usize), (8, 3000)] {
         let src = format!("rec f n = if n <= 0 then 0 else {} + {}", vec!["f (n - 1)"; k].join(" + "), vec!["n"; m].join(" + "));
         row(format!("self_calls_{k}_tail_{m}"), Box::new(move |s| source(s, &src)));

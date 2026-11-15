@@ -1,0 +1,16 @@
+#!/bin/bash
+# catch_unwind_check.sh [root]: no tracked .rs file under crates/ outside test code (tests/ directories, tests.rs,
+# *_tests.rs, testing/) calls catch_unwind unless scripts/check/catch_unwind_allowlist.txt lists it, and every listed file
+# still does (the list only shrinks); and no Cargo.toml or .cargo/ file sets panic = "abort". The kernel's work cap
+# unwinds (tatic_kernel::within_work, decision g1).
+cd "${1:-$(dirname "$0")/../..}" || exit 2
+list=scripts/check/catch_unwind_allowlist.txt
+allowed=$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$list" | grep -v '^$' | sort)
+found=$(git ls-files 'crates/*.rs' | grep -vE '(^|/)tests(/|\.rs$)|_tests\.rs$|/testing/' | xargs -r grep -l 'catch_unwind' /dev/null | sort)
+new=$(comm -13 <(echo "$allowed") <(echo "$found") | grep -v '^$')
+gone=$(comm -23 <(echo "$allowed") <(echo "$found") | grep -v '^$')
+[ -z "$new" ] || { echo "catch_unwind_check: catch_unwind outside test code and the allowlist ($list):"; echo "$new"; exit 1; }
+[ -z "$gone" ] || { echo "catch_unwind_check: listed but no longer calls catch_unwind; remove it from $list:"; echo "$gone"; exit 1; }
+abort=$(git ls-files | grep -E '(^|/)Cargo\.toml$|^\.cargo/' | xargs -r grep -nE 'panic *= *"abort"|panic=abort' /dev/null)
+[ -z "$abort" ] || { echo "catch_unwind_check: the kernel's work cap needs unwinding, so no profile may abort on panic:"; echo "$abort"; exit 1; }
+echo "catch_unwind_check: ok"

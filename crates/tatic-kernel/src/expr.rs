@@ -280,6 +280,39 @@ pub fn work() -> u64 {
     with_spaces(|s| s.work())
 }
 
+/// [`within_work`]'s refusal: `f` did more than its budget of [`work`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OverWork;
+
+/// Unwinds out of the kernel to the innermost [`within_work`]; `resume_unwind` runs no panic hook.
+#[cold]
+#[inline(never)]
+pub(crate) fn over_work() -> ! {
+    std::panic::resume_unwind(Box::new(OverWork))
+}
+
+/// `f`'s result, or `OverWork` once it has done more than `budget` units of [`work`] (or an enclosing call's budget
+/// runs out first). The kernel stops mid-call by unwinding, which leaves its caches as a panic does: the region
+/// closes with [`scoped`] and the per-call caches start empty next time. Other panics pass through. Per thread.
+pub fn within_work<R>(budget: u64, f: impl FnOnce() -> R) -> Result<R, OverWork> {
+    struct Restore(u64);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            with_spaces(|s| s.limit.set(self.0));
+        }
+    }
+    let (outer, mine) = with_spaces(|s| (s.limit.get(), s.work().saturating_add(budget)));
+    let restore = Restore(outer);
+    with_spaces(|s| s.limit.set(outer.min(mine)));
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(f));
+    drop(restore);
+    match r {
+        Ok(v) => Ok(v),
+        Err(p) if p.is::<OverWork>() && outer >= mine => Err(OverWork),
+        Err(p) => std::panic::resume_unwind(p),
+    }
+}
+
 /// A map key naming a node: its resolved `Ref`'s bits.
 pub(crate) type Key = u32;
 
@@ -431,7 +464,7 @@ impl Escape for Expr {
 macro_rules! escape_as_is {
     ($($t:ty),*) => { $(impl Escape for $t { fn escape(self) -> Self { self } })* };
 }
-escape_as_is!(PExpr, (), bool, char, u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize, f32, f64, String, std::time::Duration);
+escape_as_is!(PExpr, OverWork, (), bool, char, u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize, f32, f64, String, std::time::Duration);
 
 impl<T: Escape> Escape for Option<T> {
     fn escape(self) -> Self {
@@ -539,4 +572,3 @@ pub fn sigrec(motive: Expr, step: Expr, target: Expr) -> Expr {
 pub fn arrow(a: Expr, b: Expr) -> Expr {
     pi(a, shift(&b, 0, 1))
 }
-

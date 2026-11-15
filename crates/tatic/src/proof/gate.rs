@@ -5,33 +5,31 @@
 //! cancel itself. Both sides read operators from the one table (`tatic_wasm::wasm::table`, the row's `meaning`), and both guard
 //! every Word site by the row's `dom` through the walk's probe (`choose(dom x y, K, z)`), so a wrong
 //! row is the table check's to catch (`jit/op_table_tests.rs`), not the gate's. The answer is a `Verdict`: what the
-//! source reading takes is `Accepted` or `Rejected` for good, the rest is `NotCovered` and goes to `kernel_verify`.
+//! source reading takes is `Accepted` or `Rejected` for good; the rest, and a run over `MAX_GATE_WORK` kernel work, is
+//! `NotCovered` and goes to `kernel_verify`.
 
 use std::collections::BTreeSet;
 
-use hashbrown::{HashMap, HashSet};
-use tatic_kernel::{app, app2, scoped, Expr};
+use hashbrown::HashSet;
+use tatic_kernel::{app, app2, scoped, within_work, Expr, OverWork};
 use tatic_wasm::encoding::{holds, lit, low_bits, At, Cx};
 use tatic_wasm::machine::sim::prove;
 use tatic_wasm::machine::statement::{call_cycle, statement, ModEntry, SEnv, SrcFn};
 use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, visit_ins, Class, EnvAccess, Ins, Machine, Table};
 
-use crate::jit::compile::{tree_size, CompiledFragment};
+use crate::jit::compile::CompiledFragment;
 use crate::jit::ir::MAX_NEST;
 use crate::jit::shape::{classify, free_vars, peel, Shape};
 use crate::lang::term::{Hash, TermStore};
 
 const N: usize = 64;
 
-/// The largest cost (`cost`) the gate takes: the largest power of two under the JIT path's 0.4 s, set in v0.7 when
-/// `doubling(12)` (8192 nodes) took 0.35-0.38 s and `doubling(13)` (16384) 0.74-0.88 s (doc 15, "Why the build grew
-/// 2.2x per doubling"). Under v0.8's relational statement `doubling(12)` stays near it, untimed (doc 15, "v0.8's build:
-/// measurements and checks (2026-11-11)").
-pub(crate) const MAX_GATE_TREE: u64 = 8192;
-
-/// What one `Call` site adds to a term's cost beyond its tree nodes, in nodes (fitted in T12, see its run record).
-pub const CALL_WEIGHT: u64 = 228;
-
+/// The most kernel work (`tatic_kernel::work`, build and check together) the gate spends on a term before it answers
+/// `NotCovered`: the largest power of two whose anchor runs under the JIT path's 0.4 s. `doubling(12)` (the anchor)
+/// does 1.66 M work in about 0.22 s; past the anchor a unit of work cost 130 to 250 ns at or under 1.66 M, so the cap
+/// bounds a gate run to about 0.3 to 0.5 s whatever the term's shape (doc 15, "Unary closure calls nested
+/// (2026-11-14)", decisions b1 and e1).
+pub(crate) const MAX_GATE_WORK: u64 = 1 << 21;
 /// The layer that refused a covered term.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Layer {
@@ -46,8 +44,9 @@ pub enum Layer {
     Kernel,
 }
 
-/// The gate's answer. `NotCovered` is decided from the source and the registry-derived module alone, never from the
-/// instruction list, and goes to `kernel_verify`; for a covered term the verdict is final.
+/// The gate's answer. `NotCovered` is decided from the source and the registry-derived module, never from the
+/// instruction list, or by the work cap (`MAX_GATE_WORK`, which counts the whole run, machine side too), and goes to
+/// `kernel_verify`; for a covered term the verdict is final.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Accepted,
@@ -229,73 +228,6 @@ pub(crate) fn source_fn<'s>(
     Some((arity, Box::new(move |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| cps(&w, e, c, &src, k))))
 }
 
-/// The call sites `classify` reads in `h`'s body (after the optional `Rec` and the `Abs` binders, the reading
-/// `source_fn` does), counted with multiplicity like the tree. A closure call weighs `max(1, width(its arguments'
-/// count))`: its dispatch is a chain over the dynamic set, as long as `width` says (`module_cost` passes the set's
-/// size). An over-application's head is lowered twice, so its call and its arguments count twice. Nested (`nest`, a
-/// unary module), a k-argument closure call is `2^k - 1` one-argument calls of `max(1, width(1))` each: every nesting
-/// level lowers the call below it twice, so the head counts `2^k` times and the `j`-th argument `2^(k-j)` times. The gate's
-/// work is linear in these counts because the proof generator and the kernel each handle a dispatch's shared
-/// continuation once, not once per arm (doc 15, "Unary closure calls nested (2026-11-14)").
-pub(crate) fn call_sites(store: &TermStore, h: Hash, width: &dyn Fn(usize) -> u64, nest: bool) -> u64 {
-    struct Walk<'a> {
-        store: &'a TermStore,
-        arity: usize,
-        self_idx: Option<u32>,
-        width: &'a dyn Fn(usize) -> u64,
-        nest: bool,
-        memo: HashMap<Hash, u64>,
-    }
-    impl Walk<'_> {
-        fn all(&mut self, hs: &[Hash]) -> u64 {
-            hs.iter().fold(0u64, |n, a| n.saturating_add(self.walk(*a)))
-        }
-        /// A closure call of `args` on a head of cost `head` (counted twice, as the lowering evaluates it twice).
-        fn closure_call(&mut self, head: u64, args: &[Hash]) -> u64 {
-            if !self.nest {
-                let call = (self.width)(args.len()).max(1);
-                return head.saturating_mul(2).saturating_add(self.all(args)).saturating_add(call);
-            }
-            let call = (self.width)(1).max(1);
-            args.iter().fold(head, |below, a| below.saturating_mul(2).saturating_add(self.walk(*a)).saturating_add(call))
-        }
-        fn walk(&mut self, h: Hash) -> u64 {
-            if let Some(n) = self.memo.get(&h) {
-                return *n;
-            }
-            let n = tatic_kernel::grow(|| match classify(self.store, h, self.arity, self.self_idx) {
-                Shape::SelfCall(args) => self.all(&args).saturating_add(1),
-                Shape::VarCall { args, .. } => self.closure_call(0, &args),
-                Shape::CombinatorCall { arity: m, args, .. } if args.len() > m => {
-                    let (head, extra) = args.split_at(m);
-                    let head = self.all(head).saturating_add(1);
-                    self.closure_call(head, extra)
-                }
-                Shape::CombinatorCall { args, .. } => self.all(&args).saturating_add(1),
-                Shape::If(c, t, e) => self.all(&[c, t, e]),
-                Shape::Prim(_, a, b) => self.all(&[a, b]),
-                _ => 0,
-            });
-            self.memo.insert(h, n);
-            n
-        }
-    }
-    let Some((arity, body, is_rec)) = peel(store, h) else { return 0 };
-    Walk { store, arity, self_idx: is_rec.then_some(arity as u32), width, nest, memo: HashMap::new() }.walk(body)
-}
-
-/// A term's cost against `MAX_GATE_TREE`: its tree nodes plus `CALL_WEIGHT` per call site of `h` and of the registry's
-/// `callees`. Read from the source and the registry-derived module only, never from the emitted `Ins` list: padding the
-/// code with `Call`s must not move a term from `Rejected` to `NotCovered`.
-fn cost(store: &TermStore, h: Hash, callees: &[Hash], width: &dyn Fn(usize) -> u64, nest: bool) -> u64 {
-    let tree = tree_size(store, h);
-    if tree > MAX_GATE_TREE {
-        return tree;
-    }
-    let sites: u64 = std::iter::once(&h).chain(callees).map(|t| call_sites(store, *t, width, nest)).fold(0, u64::saturating_add);
-    tree.saturating_add(CALL_WEIGHT.saturating_mul(sites))
-}
-
 /// The closed callees' terms `h`'s body calls statically (`Shape::CombinatorCall` roots), each once. A closure call
 /// adds no target here: its targets are a dynamic set (`closure_call_arities`).
 fn callee_heads(store: &TermStore, h: Hash) -> HashSet<Hash> {
@@ -322,14 +254,6 @@ fn callee_heads(store: &TermStore, h: Hash) -> HashSet<Hash> {
         walk(store, body, arity, is_rec.then_some(arity as u32), &mut HashSet::new(), &mut out);
     }
     out
-}
-
-/// `cost` of `h` with the call sites of the registry's callee terms in `frag` (the entry's own are `h`'s).
-pub(crate) fn module_cost(store: &TermStore, h: Hash, frag: &CompiledFragment) -> u64 {
-    let callees: Vec<Hash> = frag.sources().into_iter().enumerate().filter(|(p, _)| *p != frag.entry_pos).filter_map(|(_, t)| t).collect();
-    // the set reads the records' `env` and `arity`, never their `Ins`, so padding the code still cannot move a verdict
-    let records = frag.records();
-    cost(store, h, &callees, &|a| dynamic_set(&records, a).len() as u64, nested(store, frag))
 }
 
 /// Whether `compile::build` nested the module's closure calls (`ir::Module::unary`), read from the records and the
@@ -415,14 +339,9 @@ fn pairing(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
 
 /// `(statement, the generator's proof)` for `h` and the module `frag` it compiled to, apart (the measurements time
 /// them apart from the check). `Err` is the verdict when there is no statement to build: `NotCovered` when `cps` cannot
-/// take the term or one of the registry's callees, a record has no source term, or the cost is over the budget;
+/// take the term or one of the registry's callees, or a record has no source term;
 /// `Rejected(Shape)` when the records fail the shape check; `Rejected(Pairing)` when the sources are not the records'.
 pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Result<(Expr, Result<Expr, String>), Verdict> {
-    build_within(table, store, h, frag, MAX_GATE_TREE)
-}
-
-/// `build` against a cost budget of `budget` (`MAX_GATE_TREE` in the gate; the work measurements pass `u64::MAX`).
-pub(crate) fn build_within(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment, budget: u64) -> Result<(Expr, Result<Expr, String>), Verdict> {
     let (sources, records) = (frag.sources(), frag.records());
     let pos_of = |x: Hash| sources.iter().position(|s| *s == Some(x));
     if sources[frag.entry_pos] != Some(h) {
@@ -450,9 +369,6 @@ pub(crate) fn build_within(table: &Table, store: &TermStore, h: Hash, frag: &Com
             },
         });
     }
-    if module_cost(store, h, frag) > budget {
-        return Err(Verdict::NotCovered(format!("over the budget of {budget}")));
-    }
     shape_check(table, &records).map_err(|m| Verdict::Rejected(Layer::Shape, m))?;
     if let Some(p) = call_cycle(&records) {
         return Err(Verdict::NotCovered(format!("the module's calls form a cycle through position {p}")));
@@ -464,14 +380,18 @@ pub(crate) fn build_within(table: &Table, store: &TermStore, h: Hash, frag: &Com
 }
 
 /// The verdict on `frag`, the compiled form of `h`, at n = 64: `build`'s `Err` as it is; else the generator's refusal is
-/// `Rejected(Walk)`, the kernel's `Rejected(Kernel)`, and a proof the kernel accepts `Accepted`.
+/// `Rejected(Walk)`, the kernel's `Rejected(Kernel)`, and a proof the kernel accepts `Accepted`. A run that does more
+/// than `MAX_GATE_WORK` kernel work, building or checking, stops there and is `NotCovered`.
 pub fn gate(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
-    scoped(|| match build(table, store, h, frag) {
-        Err(v) => v,
-        Ok((_, Err(why))) => Verdict::Rejected(Layer::Walk, why),
-        Ok((stmt, Ok(proof))) => match holds(&proof, &stmt) {
-            Ok(()) => Verdict::Accepted,
-            Err(why) => Verdict::Rejected(Layer::Kernel, why),
-        },
+    scoped(|| {
+        within_work(MAX_GATE_WORK, || match build(table, store, h, frag) {
+            Err(v) => v,
+            Ok((_, Err(why))) => Verdict::Rejected(Layer::Walk, why),
+            Ok((stmt, Ok(proof))) => match holds(&proof, &stmt) {
+                Ok(()) => Verdict::Accepted,
+                Err(why) => Verdict::Rejected(Layer::Kernel, why),
+            },
+        })
+        .unwrap_or_else(|OverWork| Verdict::NotCovered(format!("over the work budget of {MAX_GATE_WORK}")))
     })
 }

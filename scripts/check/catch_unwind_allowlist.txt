@@ -1,0 +1,8 @@
+# Files outside test code that may call catch_unwind (catch_unwind_check.sh). The kernel stops at its work cap by
+# unwinding (tatic_kernel::within_work), so a new catch_unwind around kernel calls could swallow that stop: add a file
+# here only when its catch re-raises what is not its own. The list only shrinks.
+crates/church-bv/src/driver.rs  # worker_never_leaves_a_stale_log, a #[test] fn in the file
+crates/church-bv/src/job.rs  # or_reads_a_number_or_its_default_and_stops_at_a_typo, a #[test] fn in the file
+crates/church-bv/src/miner.rs  # relay: reports a worker's panic, then re-raises it
+crates/tatic-kernel/src/expr.rs  # within_work: catches only OverWork, re-raises the rest
+crates/tatic-wasm/src/machine.rs  # a test in the file's #[cfg(test)] module

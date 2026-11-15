@@ -247,6 +247,8 @@ pub(crate) struct Spaces {
     /// Calls to the kernel's six recursive workers on this thread (see [`tick`](Spaces::tick)): a deterministic count
     /// of its work, the same in every build.
     work: Cell<u64>,
+    /// The count past which [`tick`](Spaces::tick) unwinds with [`OverWork`](crate::OverWork); `u64::MAX` when unset.
+    pub(crate) limit: Cell<u64>,
 }
 
 impl Spaces {
@@ -263,6 +265,7 @@ impl Spaces {
             }),
             memos: RefCell::new(Memos::new()),
             work: Cell::new(0),
+            limit: Cell::new(u64::MAX),
         }
     }
 
@@ -270,7 +273,11 @@ impl Spaces {
     /// and `infer_node` (a type-cache miss). A memo hit, which skips the call, counts nothing.
     #[inline(always)]
     pub(crate) fn tick(&self) {
-        self.work.set(self.work.get() + 1);
+        let w = self.work.get() + 1;
+        self.work.set(w);
+        if w > self.limit.get() {
+            crate::over_work();
+        }
     }
 
     /// The count so far on this thread; callers take differences.

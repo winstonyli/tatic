@@ -157,8 +157,6 @@ pub(super) struct Member {
     name: &'static str,
     /// No `Raw` at any depth in any record of the specialised fragment.
     no_raw: bool,
-    /// The specialised term is at most `MAX_GATE_TREE` nodes as a tree.
-    under_cap: bool,
     /// `records()` holds only the entry.
     single_entry: bool,
     /// The stage whose statement is to cover it.
@@ -167,15 +165,10 @@ pub(super) struct Member {
 
 fn measure_member(name: &'static str, stage: &'static str, s: &TermStore, h: Hash) -> Member {
     let c = compile::compile_specialised(s, h).expect("a membership target compiles");
-    let tree = match &c.specialised {
-        Some((ss, t)) => compile::tree_size(ss, *t),
-        None => compile::tree_size(s, h),
-    };
     let records = c.frag.records();
     Member {
         name,
         no_raw: records.iter().flatten().all(|e| !has_raw(&e.code)),
-        under_cap: tree <= crate::proof::gate::MAX_GATE_TREE,
         single_entry: records.iter().flatten().count() == 1,
         stage,
     }
@@ -205,14 +198,14 @@ fn measure_members() -> Vec<Member> {
 }
 
 const MEMBERSHIP: &[Member] = &[
-    Member { name: "capturing_closure_loop", no_raw: true, under_cap: true, single_entry: true, stage: "S2c" },
-    Member { name: "partial_application_loop", no_raw: true, under_cap: true, single_entry: true, stage: "S2c" },
-    Member { name: "factorial", no_raw: true, under_cap: true, single_entry: true, stage: "S2c" },
-    Member { name: "redundant_arithmetic_recursion", no_raw: true, under_cap: true, single_entry: true, stage: "S2c" },
-    Member { name: "fib", no_raw: true, under_cap: true, single_entry: true, stage: "S2c" },
-    Member { name: "twice_inc_5", no_raw: true, under_cap: true, single_entry: false, stage: "S3" },
-    Member { name: "let_bound_factorial_10", no_raw: true, under_cap: true, single_entry: false, stage: "S3" },
-    Member { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", no_raw: true, under_cap: true, single_entry: false, stage: "S3" },
+    Member { name: "capturing_closure_loop", no_raw: true, single_entry: true, stage: "S2c" },
+    Member { name: "partial_application_loop", no_raw: true, single_entry: true, stage: "S2c" },
+    Member { name: "factorial", no_raw: true, single_entry: true, stage: "S2c" },
+    Member { name: "redundant_arithmetic_recursion", no_raw: true, single_entry: true, stage: "S2c" },
+    Member { name: "fib", no_raw: true, single_entry: true, stage: "S2c" },
+    Member { name: "twice_inc_5", no_raw: true, single_entry: false, stage: "S3" },
+    Member { name: "let_bound_factorial_10", no_raw: true, single_entry: false, stage: "S3" },
+    Member { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", no_raw: true, single_entry: false, stage: "S3" },
 ];
 
 #[test]
@@ -225,8 +218,8 @@ fn membership_matches() {
 fn print_membership_rows() {
     for m in measure_members() {
         println!(
-            "    Member {{ name: {:?}, no_raw: {}, under_cap: {}, single_entry: {}, stage: {:?} }},",
-            m.name, m.no_raw, m.under_cap, m.single_entry, m.stage
+            "    Member {{ name: {:?}, no_raw: {}, single_entry: {}, stage: {:?} }},",
+            m.name, m.no_raw, m.single_entry, m.stage
         );
     }
 }
