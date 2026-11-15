@@ -95,22 +95,38 @@ pub fn closure_typed_loop_carried_parameter_loop(s: &mut TermStore, iters: i64) 
 /// Identical to `closure_typed_loop_carried_parameter_loop` -- same loop,
 /// same `iters` iterations, same hot `g x` call each one -- with exactly
 /// one addition: a dead (never reached, `1 < 0` is always false) extra
-/// call site for `g` at arity 2. That's enough to make `g`
-/// `ArityUse::Inconsistent`, which -- per compile.rs's own docs on
-/// `Combinators::needs_generic_dispatch` -- switches the *whole* fragment
-/// to curried dispatch, including the hot, live `g x` call the dead branch
-/// has nothing to do with. This isolates exactly the cost
-/// `docs/related-work/` §9's own design discussion flagged but never measured:
-/// what a single, syntactically-present-but-never-taken inconsistent call
-/// site costs an otherwise fast-path loop. Since unary nesting (decision m6′,
-/// 2026-11-14) its closures all take one argument, so `compile::build` nests
-/// the dead `g 1 2` and the fragment stays `Dispatch::Fast`: it now measures
-/// the nested form, not curried dispatch.
+/// call site for `g` at arity 2, which makes `g` `ArityUse::Inconsistent`.
+/// That used to switch the whole fragment to curried dispatch; since unary
+/// nesting (decision m6′, 2026-11-14) its closures all take one argument, so
+/// `compile::build` nests the dead `g x 999` and the fragment stays
+/// `Dispatch::Fast`. `curried_dispatch_loop` is the curried case now.
 pub fn inconsistent_arity_loop_carried_parameter_loop(s: &mut TermStore, iters: i64) -> Hash {
     source(
         s,
         &format!(
             r"(rec f n g x = if 1 < 0 then g x 999 else if n <= 0 then x else f (n - 1) g (g x)) ({iters}) (\y. y + 1) 0"
+        ),
+    )
+}
+
+/// The loop of `closure_typed_loop_carried_parameter_loop` with a two-argument
+/// step: the hot call is `g x 1` over `\y z. y + z`, so the answer is the
+/// same. The baseline of `curried_dispatch_loop`.
+pub fn two_argument_closure_loop(s: &mut TermStore, iters: i64) -> Hash {
+    source(s, &format!(r"(rec f n g x = if n <= 0 then x else f (n - 1) g (g x 1)) ({iters}) (\y z. y + z) 0"))
+}
+
+/// `two_argument_closure_loop` plus one dead site (`1 < 0` never holds) that
+/// calls `g` with one argument and applies the closure it returns. `g` is then
+/// called at two arities, and its closure takes two arguments, so the module is
+/// not unary and the whole fragment, the hot `g x 1` included, dispatches
+/// through the curried stages (`ir::Dispatch::Curried`). The pair isolates what
+/// curried dispatch costs a loop that never takes the site.
+pub fn curried_dispatch_loop(s: &mut TermStore, iters: i64) -> Hash {
+    source(
+        s,
+        &format!(
+            r"(rec f n g x = if 1 < 0 then (\k. k 999) (g x) else if n <= 0 then x else f (n - 1) g (g x 1)) ({iters}) (\y z. y + z) 0"
         ),
     )
 }

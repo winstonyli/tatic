@@ -481,11 +481,11 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     // just above, with one addition: a dead (never-reached, since
     // `1 < 0` is always false) extra call site `g x 999` for `g` at
     // arity 2, alongside the live, tail-recursive arity-1
-    // call. `g` is now `ArityUse::Inconsistent`, which -- per
-    // compile.rs's own docs -- makes the *whole* fragment (not just
-    // this one dead call site) switch to curried dispatch, including
-    // the hot, tail-recursive `g(x)` call every iteration actually
-    // takes. `proof::eval_dyn_tail_recursive` now covers this too
+    // call. `g` is now `ArityUse::Inconsistent`, but `it` makes no
+    // closure value, so the module is unary: `compile::build` nests the
+    // dead call and the fragment stays `Fast` (decision m6′; the curried
+    // case is `the_curried_dispatch_bench_pair_is_curried_and_fast`).
+    // `proof::eval_dyn_tail_recursive` covers this too
     // (see its own docs): every call `g` actually takes, along this
     // one concrete trace, happens to be exactly saturated, so the
     // per-instance methodology proves it despite `g`'s own static
@@ -494,17 +494,17 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     let it = inconsistent_arity_iterate(&mut s);
     let top = inconsistent_arity_loop_carried_parameter_loop(&mut s, 10);
 
-    let frag = crate::jit::compile::try_compile(&s, it).expect("should compile via curried dispatch, per compile.rs alone");
-    assert!(frag.wat().contains("call_indirect (type $ty1)"), "the hot, consistent g(x) call should also go through the curried fallback:\n{}", frag.wat());
+    let frag = crate::jit::compile::try_compile(&s, it).expect("compiles");
+    assert!(!frag.curried, "a unary module is nested, not curried:\n{}", frag.wat());
+    assert!(!frag.wat().contains("call_indirect (type $ty2)"), "the dead g x 999 is nested:\n{}", frag.wat());
 
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, top, &[]).unwrap(), 10); // 0 incremented 10 times, same as the baseline shape
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
     // `prove_closure_expr_instance`'s own inlining (via
-    // `eval_dyn_tail_recursive`) now covers a recursive use of the
-    // curried-dispatch capability too -- previously the standing gap
-    // this whole test existed to document (see `docs/related-work/` §9).
+    // `eval_dyn_tail_recursive`) covers a recursive use of an
+    // inconsistently called closure (`docs/related-work/` §9).
     // `jit.rs`'s own sample-based `verify()` is still the actual
     // trust gate installing the compiled form regardless.
     assert!(jit.is_kernel_verified(top));
@@ -790,4 +790,23 @@ fn a_tail_loop_of_a_million_iterations_installs_and_runs() {
     let wat = crate::jit::compile::try_compile(&s, h).unwrap().wat();
     assert!(wat.contains("br $top"), "{wat}");
     assert!(!wat.contains("return_call $f"), "{wat}");
+}
+
+/// The curried-dispatch bench pair (`benches/execution.rs`, `curried_dispatch_loop`) measures what it claims: the
+/// sample compiles `Curried`, its baseline `Fast`, and both install with the interpreter's answer at the bench's length.
+#[test]
+fn the_curried_dispatch_bench_pair_is_curried_and_fast() {
+    use crate::support::samples::{curried_dispatch_loop, two_argument_closure_loop};
+    for (name, build, curried) in [
+        ("curried_dispatch_loop", curried_dispatch_loop as fn(&mut TermStore, i64) -> crate::lang::term::Hash, true),
+        ("two_argument_closure_loop", two_argument_closure_loop, false),
+    ] {
+        let mut s = TermStore::new();
+        let h = build(&mut s, 150);
+        assert_eq!(crate::jit::compile::try_compile(&s, h).expect(name).curried, curried, "{name}");
+        let mut jit = JitEngine::new();
+        assert_eq!(jit.apply(&s, h, &[]).unwrap(), 150, "{name}");
+        assert_eq!(jit.stats.compiled, 1, "{name} did not install");
+        assert!(jit.is_kernel_verified(h), "{name}");
+    }
 }

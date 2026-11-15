@@ -223,24 +223,19 @@ fn closure_typed_loop_carried_parameter_loop(c: &mut Criterion) {
 }
 
 /// Isolates the cost of the JIT's curried-dispatch fallback
-/// (`emit_curried_stages`/`Lowering::dynamic_apply`, see `docs/related-work/`
-/// §9's own "since implemented" note): the same loop, the same hot
-/// `g(x)` call each iteration, as `closure_typed_loop_carried_parameter_loop`,
-/// except one syntactically-present-but-dead call site elsewhere in the
-/// same function makes `g` `ArityUse::Inconsistent`, which switches the
-/// *whole* fragment (not just the dead call) to the curried,
-/// one-argument-at-a-time convention -- see
-/// `samples::inconsistent_arity_loop_carried_parameter_loop`'s own docs.
-/// `jit_warm_cache_hit` against `consistent_baseline_jit_warm_cache_hit`
-/// is the number that matters: everything else about the two terms is
-/// identical, so the difference *is* the curried-dispatch overhead on an
-/// otherwise-fast-path-eligible hot loop, isolated from compile time
-/// (which `jit_cold_compile_and_verify` captures separately, and which the
-/// two-pass discovery/emit restructuring itself makes a fixed,
-/// per-compile cost, not a per-call one). Since unary nesting (decision m6′,
-/// 2026-11-14) this term's closures all take one argument, so it compiles
-/// `Dispatch::Fast` with the dead call nested: the pair now measures nesting,
-/// and curried dispatch has no bench until a non-unary sample takes this place.
+/// (`emit_curried_stages`/`Lowering::dynamic_apply`, `docs/related-work/` §9):
+/// `samples::curried_dispatch_loop` is `samples::two_argument_closure_loop`
+/// plus one dead call site that makes `g` `ArityUse::Inconsistent` over a
+/// two-argument closure, so the whole fragment, the hot `g x 1` included,
+/// dispatches one argument at a time. `jit_warm_cache_hit` against
+/// `baseline_jit_warm_cache_hit` is the number that matters: the two terms
+/// differ only in the dead site, so the difference is the curried-dispatch
+/// overhead on a loop that could take the fast path, apart from compile time
+/// (`jit_cold_compile_and_verify`). Until 2026-11-14 this group ran
+/// `samples::inconsistent_arity_loop_carried_parameter_loop`, which unary
+/// nesting (decision m6′) made `Fast`; `jit/tests.rs`,
+/// `the_curried_dispatch_bench_pair_is_curried_and_fast`, pins that the pair
+/// stays curried and fast and that both install at `PAIR_ITERS`.
 ///
 /// Why `PAIR_ITERS` rather than the other loop groups' 20,000: no
 /// universal strategy covers an inconsistently-called closure
@@ -251,20 +246,16 @@ fn closure_typed_loop_carried_parameter_loop(c: &mut Criterion) {
 /// the installation gate (`docs/related-work/` 29) declines, and every bar
 /// measured the interpreter (`docs/related-work/` 30). The baseline is
 /// benched at the same length, in this same group, so the pair stays
-/// comparable; the companion group keeps 20,000 for its own comparison
-/// with `capturing_closure_loop`.
-fn inconsistent_arity_loop_carried_parameter_loop(c: &mut Criterion) {
-    /// Measured ceiling on this machine: 199 installs, 200 is declined.
-    /// 150 keeps margin under the budget while the loop still dominates
-    /// the warm call: fixed per-call overhead is ~220 ns (a 1-iteration
-    /// loop), the baseline ~730 ns. `warm` fails the run if either side
-    /// stops installing.
+/// comparable.
+fn curried_dispatch_loop(c: &mut Criterion) {
+    /// Under the 200-step trace budget with margin (the old sample's ceiling
+    /// was 199). `warm` fails the run if either side stops installing.
     const PAIR_ITERS: i64 = 150;
 
-    let mut group = c.benchmark_group("inconsistent_arity_loop_carried_parameter_loop");
+    let mut group = c.benchmark_group("curried_dispatch_loop");
 
     let mut store = TermStore::new();
-    let h = samples::inconsistent_arity_loop_carried_parameter_loop(&mut store, PAIR_ITERS);
+    let h = samples::curried_dispatch_loop(&mut store, PAIR_ITERS);
     let args: [i64; 0] = [];
 
     group.sample_size(20);
@@ -276,7 +267,7 @@ fn inconsistent_arity_loop_carried_parameter_loop(c: &mut Criterion) {
         b.iter_batched(
             || {
                 let mut store = TermStore::new();
-                let h = samples::inconsistent_arity_loop_carried_parameter_loop(&mut store, PAIR_ITERS);
+                let h = samples::curried_dispatch_loop(&mut store, PAIR_ITERS);
                 (store, h, JitEngine::new())
             },
             |(store, h, mut jit)| jit.apply(&store, h, black_box(&args)).unwrap(),
@@ -291,10 +282,10 @@ fn inconsistent_arity_loop_carried_parameter_loop(c: &mut Criterion) {
     });
 
     let mut base_store = TermStore::new();
-    let base = samples::closure_typed_loop_carried_parameter_loop(&mut base_store, PAIR_ITERS);
+    let base = samples::two_argument_closure_loop(&mut base_store, PAIR_ITERS);
     let mut base_jit = JitEngine::new();
     warm(&mut base_jit, &base_store, base, &args, true);
-    group.bench_function("consistent_baseline_jit_warm_cache_hit", |b| {
+    group.bench_function("baseline_jit_warm_cache_hit", |b| {
         b.iter(|| base_jit.apply(&base_store, base, black_box(&args)).unwrap())
     });
 
@@ -349,6 +340,6 @@ criterion_group!(
     capturing_closure_loop,
     partial_application_loop,
     closure_typed_loop_carried_parameter_loop,
-    inconsistent_arity_loop_carried_parameter_loop
+    curried_dispatch_loop
 );
 criterion_main!(benches);
