@@ -38,15 +38,15 @@ fn well_typed_arithmetic_and_closures_are_accepted() {
     let call = s.app(applier, f);
     let inner = s.abs(call);
     let h = s.abs(inner);
-    assert!(well_typed(&s, h, 2));
-    assert!(!well_typed(&s, h, 1), "at arity 1 the result is a function, not an Int");
+    assert!(well_typed(&s, h, 2).is_some());
+    assert!(well_typed(&s, h, 1).is_none(), "at arity 1 the result is a function, not an Int");
 }
 
 #[test]
 fn a_closure_used_as_an_int_is_declined() {
     let mut s = TermStore::new();
     let h = closure_plus_int(&mut s);
-    assert!(!well_typed(&s, h, 1));
+    assert!(well_typed(&s, h, 1).is_none());
 }
 
 #[test]
@@ -59,7 +59,7 @@ fn an_ill_typed_branch_is_ignored_only_when_the_condition_is_constant() {
         let bad = s.app(v0, one);
         let body = s.if_(cond, v0, bad);
         let h = s.abs(body);
-        assert_eq!(well_typed(&s, h, 1), expect, "constant condition: {cond_is_constant}");
+        assert_eq!(well_typed(&s, h, 1).is_some(), expect, "constant condition: {cond_is_constant}");
     }
     // A constant condition that fails to evaluate types both branches.
     let mut s = TermStore::new();
@@ -68,7 +68,7 @@ fn an_ill_typed_branch_is_ignored_only_when_the_condition_is_constant() {
     let bad = s.app(v0, one);
     let body = s.if_(cond, v0, bad);
     let h = s.abs(body);
-    assert!(!well_typed(&s, h, 1));
+    assert!(well_typed(&s, h, 1).is_none());
 }
 
 #[test]
@@ -81,7 +81,7 @@ fn rec_must_wrap_an_abs() {
     let body = s.prim(PrimOp::Add, r, v0);
     let h = s.abs(body);
     assert_eq!(eval::apply_term(&s, h, &[1]), Err(eval::EvalError::TypeError));
-    assert!(!well_typed(&s, h, 1));
+    assert!(well_typed(&s, h, 1).is_none());
 }
 
 #[test]
@@ -95,12 +95,12 @@ fn recursion_is_typed_through_its_self_reference() {
     let body = s.if_(cond, zero, call);
     let lam = s.abs(body);
     let h = s.rec(lam);
-    assert!(well_typed(&s, h, 1));
+    assert!(well_typed(&s, h, 1).is_some());
     // The same, but returning `f` itself on the base case.
     let bad = s.if_(cond, f, call);
     let lam = s.abs(bad);
     let h = s.rec(lam);
-    assert!(!well_typed(&s, h, 1));
+    assert!(well_typed(&s, h, 1).is_none());
 }
 
 #[test]
@@ -134,7 +134,7 @@ fn a_shared_lambda_can_still_be_used_at_two_types() {
     let body = s.prim(PrimOp::Add, a, b);
     let h = s.abs(body);
     assert_eq!(eval::apply_term(&s, h, &[4]), Ok(4));
-    assert!(well_typed(&s, h, 1));
+    assert!(well_typed(&s, h, 1).is_some());
 }
 
 /// A random term generator for the two fuzz tests below: every
@@ -293,7 +293,7 @@ fn well_typed_terms_never_go_wrong() {
         let mut s = TermStore::new();
         let arity = g.below(3) as usize;
         let h = g.program(&mut s, arity);
-        if !well_typed(&s, h, arity) {
+        if well_typed(&s, h, arity).is_none() {
             continue;
         }
         typed += 1;
@@ -337,7 +337,7 @@ fn the_memo_changes_no_answer() {
             shared += 1;
         }
         let no_memo = Types { no_memo: true, ..Types::default() };
-        assert_eq!(well_typed(&s, h, arity), well_typed_in(&s, h, arity, no_memo), "seed {seed}");
+        assert_eq!(well_typed(&s, h, arity).is_some(), well_typed_in(&s, h, arity, no_memo), "seed {seed}");
     }
     println!("the memo saved work on {shared} of {SEEDS} terms");
     // Most terms are ill-typed and stop early, so this floor is low.
@@ -356,7 +356,7 @@ fn an_infinite_type_through_two_arrows_is_declined() {
     let call = s.app(pick, const_f);
     let inner = s.abs(call);
     let h = s.abs(inner);
-    assert!(!well_typed(&s, h, 2));
+    assert!(well_typed(&s, h, 2).is_none());
 }
 
 #[test]
@@ -365,13 +365,13 @@ fn self_application_open_terms_and_closure_parameters_are_declined() {
     let v0 = s.var(0);
     let xx = s.app(v0, v0);
     let omega = s.abs(xx);
-    assert!(!well_typed(&s, omega, 1), "occurs check");
+    assert!(well_typed(&s, omega, 1).is_none(), "occurs check");
     let v1 = s.var(1);
     let open = s.abs(v1);
-    assert!(!well_typed(&s, open, 1));
+    assert!(well_typed(&s, open, 1).is_none());
     // \f x. f x takes a closure, which the JIT can't pass.
     let fx = s.app(v1, v0);
     let inner = s.abs(fx);
     let apply = s.abs(inner);
-    assert!(!well_typed(&s, apply, 2));
+    assert!(well_typed(&s, apply, 2).is_none());
 }

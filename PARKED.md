@@ -284,7 +284,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   declined (decision n1, 2026-11-14: it moves goldens and buys no row). Only curried code can be `Accepted` at mixed
   arity; Decide m (2026-11-14) took the unary nesting (m6′) instead and left it parked. The nested reading's soundness
   at a live site (`f 1 2` over a one-argument `f`) rests on `well_typed` running before the gate
-  (`jit.rs#try_install` order; `prove_install` has no other non-test caller): a well-typed `f 1` returns a real
+  (`prove_install` takes the `verify/typing.rs#WellTyped` that only `well_typed` makes, decision w1): a well-typed `f 1` returns a real
   closure word, while an ill-typed one would call an `Int`, which traps past the table where the reading answers `z`
   (the gate alone accepts `(\f. f 1 2) (\a. a + 1)`; `proof/tests/gate.rs`,
   `an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`). That type-safety argument is fuzzed,

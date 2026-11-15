@@ -243,10 +243,16 @@ fn infer_uncached(s: &TermStore, t: Hash, env: &mut Vec<usize>, tys: &mut Types)
     })
 }
 
+/// A term passed `well_typed`; only that function makes one. `JitEngine::prove_install` takes it because the gate's
+/// verdict is sound only for a well-typed term: a nested closure call assumes each one-argument call returns a closure,
+/// which an ill-typed term breaks (`PARKED.md`, "Closures of more than one arity in one module").
+#[derive(Debug, Clone, Copy)]
+pub struct WellTyped(());
+
 /// Whether the closed term `h` has type `Int -> ... -> Int`, with `arity`
 /// arguments. See the module docs for what that rules out.
-pub fn well_typed(s: &TermStore, h: Hash, arity: usize) -> bool {
-    well_typed_in(s, h, arity, Types::default())
+pub fn well_typed(s: &TermStore, h: Hash, arity: usize) -> Option<WellTyped> {
+    well_typed_in(s, h, arity, Types::default()).then_some(WellTyped(()))
 }
 
 fn well_typed_in(s: &TermStore, h: Hash, arity: usize, mut tys: Types) -> bool {

@@ -1083,7 +1083,7 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
             assert_eq!(c.frag.arity, arity, "seed={seed}");
         }
         let module = c.as_ref().map(|c| load_fragment(&engine, &c.frag));
-        let typed = tatic::verify::typing::well_typed(&s, h, arity);
+        let typed = tatic::verify::typing::well_typed(&s, h, arity).is_some();
         if c.is_some() && !typed {
             declined += 1;
         }

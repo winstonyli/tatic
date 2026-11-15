@@ -510,7 +510,7 @@ fn covered_code_with_raw_or_ill_formed_is_rejected_and_not_installed() {
         let f = with_entry(compiled(&factorial).2, |e| tatic_wasm::machine::Entry { code: bad, ..e });
         let v = gate(tatic_wasm::wasm::table(), &s, h, &f);
         assert!(matches!(v, Verdict::Rejected(Layer::Shape, _)), "{what}: {v:?}");
-        assert!(!JitEngine::prove_install(&s, h, &f), "{what} was installed");
+        assert!(!JitEngine::prove_install(&s, h, &f, crate::verify::typing::well_typed(&s, h, f.arity).unwrap()), "{what} was installed");
     }
 }
 
@@ -589,7 +589,7 @@ fn extra_calls_in_covered_code_are_rejected_not_uncovered() {
         let f = with_entry(compiled(&factorial).2, |e| tatic_wasm::machine::Entry { code: bad, ..e });
         let v = gate(tatic_wasm::wasm::table(), &s, h, &f);
         assert!(matches!(v, Verdict::Rejected(..)), "{what}: {v:?}");
-        assert!(!JitEngine::prove_install(&s, h, &f), "{what} was installed");
+        assert!(!JitEngine::prove_install(&s, h, &f, crate::verify::typing::well_typed(&s, h, f.arity).unwrap()), "{what} was installed");
     }
 }
 

@@ -18,7 +18,7 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
   calls at arity 1. The nested reading of `f 1 2` over a one-argument `f` assumes `f 1` returns a closure; an ill-typed
   term breaks that, and the gate alone accepts `(\f. f 1 2) (\a. a + 1)`
   (`an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`), so soundness rests on `well_typed`
-  running first (`PARKED.md`, "Closures of more than one arity in one module").
+  running first, which `prove_install` enforces by taking its `WellTyped` (decision w1; `PARKED.md`, "Closures of more than one arity in one module").
 - **The cost model.** The `Fast` lowering evaluates a non-`Read` callee twice, so a nested k-argument call makes
   `2^k - 1` `call_indirect`s; `call_sites` now weighs it so (`a_nested_closure_call_costs_its_doubling`). That puts the
   one live k=3 site tried, C4 (six one-argument closures, 7 calls), over `MAX_GATE_TREE`: 7 x width 6 x `CALL_WEIGHT`

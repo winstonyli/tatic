@@ -229,9 +229,9 @@ impl JitEngine {
         // types). So only a simply typed term is installed; see `typing.rs`
         // and `docs/related-work/` §38. The check is on `h`: a specialisation
         // `h'` is βv-equivalent to it, and βv preserves types.
-        if !crate::verify::typing::well_typed(terms, h, frag.arity) {
+        let Some(typed) = crate::verify::typing::well_typed(terms, h, frag.arity) else {
             return Err(Some(CacheEntry::IllTyped));
-        }
+        };
 
         let Some((module, func, hp_global)) = self.instantiate(&frag.wat()) else {
             return Err(Some(CacheEntry::NotCompilable));
@@ -252,7 +252,7 @@ impl JitEngine {
         // that alone goes on to serve arbitrary arguments no evidence
         // ever covered, so only a theorem covering every input earns
         // installation (`prove_install`).
-        if !Self::prove_install(proof_store, proof_term, &frag) {
+        if !Self::prove_install(proof_store, proof_term, &frag, typed) {
             return Err(Some(CacheEntry::NoUniversalProof));
         }
         self.cache.insert(
@@ -278,8 +278,10 @@ impl JitEngine {
     /// lists that run: its verdict is final, so a wrong body is refused even where a
     /// theorem about `h`'s model would hold. Every other term goes to
     /// `kernel_verify`, whose theorems are about `proof.rs`'s model of the
-    /// compiler, not the code that runs (`docs/related-work/` 28).
-    pub(crate) fn prove_install(terms: &TermStore, h: Hash, frag: &compile::CompiledFragment) -> bool {
+    /// compiler, not the code that runs (`docs/related-work/` 28). `_typed`
+    /// says `h`, or the term it was specialised from, passed `well_typed`,
+    /// which the gate's verdict assumes (`typing::WellTyped`).
+    pub(crate) fn prove_install(terms: &TermStore, h: Hash, frag: &compile::CompiledFragment, _typed: crate::verify::typing::WellTyped) -> bool {
         match proof::gate::gate(tatic_wasm::wasm::table(), terms, h, frag) {
             proof::gate::Verdict::Accepted => true,
             proof::gate::Verdict::Rejected(..) => false,

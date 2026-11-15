@@ -35,7 +35,7 @@ fn a_closure_of_the_wrong_arity_off_the_samples_is_not_installed() {
     // don't see arity, so typing.rs accepts it. What keeps it out is the
     // universal-proof gate: the kernel types a closure by its exact
     // arity (`Clo_k`), so no proof can exist (docs/related-work/ §40).
-    assert!(crate::verify::typing::well_typed(&s, h, 1));
+    assert!(crate::verify::typing::well_typed(&s, h, 1).is_some());
     let c = crate::jit::compile::compile_specialised(&s, h).unwrap();
     assert!(c.specialised.is_none());
     let mut raw = JitEngine::new();
@@ -125,7 +125,7 @@ fn the_installation_proof_is_about_the_specialised_term() {
     assert!(!JitEngine::kernel_verify(&s, h, 1));
     // `n + 1` is a fragment term: the gate proves its emitted body
     let c = crate::jit::compile::compile_specialised(&sp.store, sp.term).expect("n + 1 compiles");
-    assert!(JitEngine::prove_install(&sp.store, sp.term, &c.frag));
+    assert!(JitEngine::prove_install(&sp.store, sp.term, &c.frag, crate::verify::typing::well_typed(&sp.store, sp.term, c.frag.arity).unwrap()));
     for n in [0, 5, -7] {
         assert_eq!(jit.apply(&s, h, &[n]), Ok(n + 1));
     }
@@ -736,7 +736,7 @@ fn the_gates_verdict_is_final_for_covered_terms() {
         let crate::jit::compile::Compiled { frag, specialised } =
             crate::jit::compile::compile_specialised(&s, h).expect("compiles");
         let (s, h) = specialised.unwrap_or((s, h));
-        assert!(JitEngine::prove_install(&s, h, &frag));
+        assert!(JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()));
         let code = frag.entry().code.clone();
         let swapped = crate::testing::ins_mutate::mutate(&code, &|i| match i {
             Ins::If(t, e) => Some(Ins::If(e.clone(), t.clone())),
@@ -746,7 +746,7 @@ fn the_gates_verdict_is_final_for_covered_terms() {
         // the chain would accept the term; for a covered term it is not consulted
         assert!(JitEngine::kernel_verify(&s, h, frag.arity));
         let frag = crate::testing::ins_mutate::with_entry(frag, |e| tatic_wasm::machine::Entry { code: swapped, ..e });
-        assert!(!JitEngine::prove_install(&s, h, &frag));
+        assert!(!JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()));
     }
 }
 
