@@ -874,7 +874,11 @@ fn a_unary_module_nests_every_closure_call_in_the_ir() {
 #[test]
 fn a_closure_call_past_max_nest_stays_flat() {
     let mut s = TermStore::new();
-    let h = source(&mut s, r"(\f. f 1 2 3 4) (\a. if 0 < a then (\b. if 0 < b then (\c. if 0 < c then (\d. d) else (\d. d + 1)) else (\c. (\d. d))) else (\b. (\c. (\d. d))))");
+    // Every lambda's body is an `if`, so none merges with the one inside it into a wider combinator.
+    let c = r"(\c. if 0 < c then (\d. d) else (\d. d + 1))";
+    let b = format!(r"(\b. if 0 < b then {c} else {c})");
+    let h = source(&mut s, &format!(r"(\f. f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
     let (m, _) = build(&s, h).expect("builds");
+    assert!(m.unary(), "the cap, not a non-unary module, keeps the call flat: {m:?}");
     assert_eq!(widest_unknown_call(&m), ir::MAX_NEST + 1, "{m:?}");
 }

@@ -845,6 +845,8 @@ fn a_unary_closure_call_past_max_nest_is_not_covered() {
     let (s, h, frag) = forced_fast(&format!(r"\x. (\f. f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
     let shown = format!("{:?}", frag.module);
     assert!(frag.records().iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(4))), "no call_indirect 4 in {shown}");
+    let pointers = frag.records().into_iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).collect::<Vec<_>>();
+    assert!(!pointers.is_empty() && pointers.iter().all(|r| r.arity == 1), "the cap, not a wider record, must refuse the nesting: {shown}");
     assert!(!nested(&s, &frag), "{shown}");
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::NotCovered(_)), "{v:?} for {shown}");
