@@ -340,7 +340,9 @@ impl Sim<'_, '_> {
             if ma.len() != 6 {
                 return Err(format!("{path}: the machine {mk} with {} arguments", ma.len()));
             }
-            let Some(rule) = self.rules.iter().find(|rl| mh == c.at(rl.head) && def_eq(&ma[2], &c.at(rl.bm))) else {
+            // the machine's `Bm` is the rule's own term as built, so compare by identity first; `def_eq` only if none is
+            let called = |eq: &dyn Fn(&Expr, &Expr) -> bool| self.rules.iter().find(|rl| mh == c.at(rl.head) && eq(&ma[2], &c.at(rl.bm)));
+            let Some(rule) = called(&|a, b| a == b).or_else(|| called(&|a, b| def_eq(a, b))) else {
                 return Err(format!("{path}: the machine calls a function that is neither this one nor one of its callees"));
             };
             let mc = rule.g.m;

@@ -225,8 +225,8 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     2.0 and 2.4 times from 16 to 64 (3.8 and 5.4 before), and the tail rows lose 41% to 60%. Build work falls on every
     row with a call (`self_calls_64` 3.02 M to 0.42 M); check work rises on the dispatch rows and on small ones
     (`self_calls_2` 11 k to 31 k, C4 179 k to 334 k, width 64 2.80 M to 4.65 M); the next sub-bullet finds why.
-  - *Where the lift's check work goes, and a narrower lift (decision k3, 2026-11-15).* On branch `spike-k3m2-sites`
-    (3c8a1dc) the kernel charges each tick to its caller's `file:line`, per site kind, with the costliest call's term
+  - *Where the lift's check work goes, and a narrower lift (decision k3, 2026-11-15).* On branch `spike-k3m2-sites` (deleted;
+    3c8a1dc) the kernel charges each tick to its caller's `file:line`, per site kind, with the costliest call's term
     kept (runs `2026-11-15-k3m2-arm-none`, `-arm-i1` and `-arm-used`, deterministic counts). At width 64 the i1 lift's
     extra check work is in two places: `infer`'s application rule instantiating a spine's domains with the pending
     arguments (`check.rs:539`, 0.66 M to 1.65 M) and the context lookup shifting a binder's type out to the use
@@ -255,7 +255,7 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     to about 104 k nodes with 22 loose variables, 1.27 M of it shifting arguments); `Cx::at` moving the module-wide
     terms into place (about 2.0 M: `machine/prog.rs` lines 465 and 507, `machine/statement.rs#table` and `#law`, three
     sites in `machine/sim.rs`), each 58 k to 104 k nodes with 4 to 8 loose variables, copied once per depth; and the
-    rule scan in `machine/sim.rs#sim_step`, which compares every rule's `bm` by `def_eq` (0.98 M over 6241 calls, `w`
+    rule scan in `machine/sim.rs#sim_step`, which compared every rule's `bm` by `def_eq` before decision o1, below (0.98 M over 6241 calls, `w`
     per call step; `kind()` scans the same way). The check side copies the same terms (`check.rs:544` 0.89 M,
     `check.rs:539` 0.66 M). So the width term is not the source continuation but the module-wide pieces staying open.
     Lifting those pieces too (`SEnv::real`'s `bm`, `bs`, `hc`, `sc` over the variables they use, when over 256 nodes;
@@ -298,6 +298,14 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     Small rows with a call pay a constant: `fib`, `factorial`, `held_out_a` and `self_calls_2` gain 20 k to 38 k each,
     about 2% of the cap, which is not yet attributed (`PARKED.md`, "A lifted continuation costs small rows a
     constant"). The closure-carrying census rows fall 22% to 44%.
+  - *The rule scan compares by identity first (decision o1, 2026-11-15).* The machine's `Bm` at a call is the rule's
+    own term as built, so `machine/sim.rs#sim_step` now finds the called rule by `==` and falls back to `def_eq` only
+    when no rule matches that way. Across the wasm, proof and kernel suites with ignored tests (run
+    `2026-11-15-o1-fallback-probe`, a temporary print on the fallback) the fallback was never taken. Only build work
+    moves, on the dispatch rows (runs `2026-11-15-o1-gate_work_by_shape` and `-census_gate_work` against the n1 runs,
+    deterministic counts, work in k, build plus check): width 64 2705 to 1730 (build 2134 to 1154), width 32 930 to
+    665, depth 3 width 8 533 to 408, C4 230 to 177; `doubling(12)`, the self-call and tail rows do not move; the 15
+    shape rows total 15443 to 13819 and the census 1465 to 1462, every row still `ok` or `Accepted`.
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4
