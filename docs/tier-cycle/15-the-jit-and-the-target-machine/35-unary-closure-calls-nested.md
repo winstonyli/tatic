@@ -134,6 +134,29 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     times the anchor's work (their wall time, about 3 s, is in the `PARKED.md` entry below). The check cache does not
     fix them: their check work is 2.7 M and 2.0 M with it. `CALL_WEIGHT` stays 228 until the
     cost's shape is decided (`PARKED.md`, "A call budget that bounds gate time").
+  - *A work cap in place of the cost: spike (decision b1, 2026-11-15).* A limit on `tatic_kernel::work()` that unwinds
+    out of the kernel (`resume_unwind`, caught at the gate) and refuses `NotCovered`, set at `doubling(12)`'s 1,660,612
+    with the cost check off: 257 of the 259 proof and JIT tests pass, the mutant tests among them, so no `Rejected`
+    became `NotCovered`; the two that fail are the intended moves (C4 is `Accepted`; the `CALL_WEIGHT` test's k=35
+    self-call term is no longer refused; run `2026-11-15-b1-spike-cap2`). Time per unit of work, best of 3 untimed
+    (run `2026-11-15-b1-spike-tpw3`): 130 to 250 ns at or under the cap (the anchor 132 ns, 218 ms), rising to 350 ns
+    at 59 M work as the terms outgrow the caches. The slowest admitted row found is 16 self-calls with a 400-term tail,
+    1.39 M work in 344 ms, so the cap bounds gate time to about twice the anchor's, where the weight admitted 9 times
+    (the 1920-term tail, 1.9 s in that run). Build time per unit of work stays in the same band, so the generator's
+    uncounted work (`cont_rel`, `sim_step`) does not escape the count on these shapes.
+  - *Why a dispatch costs `w^2` (2026-11-15).* Neither the arity nor the extra arguments: the same call with the pads
+    as numbers holds its work flat (175 k to 195 k from 5 to 61 pads), while closures as pads grow it about 3.4 times
+    per doubling (run `2026-11-15-c1-int-pads4`). The proof's `whnf` steps grow fastest (107 k to 4.4 M from width 8
+    to 64). A dispatch is a chain of `eq_bit` tests (`machine/statement.rs#call_dyn`, and the machine's
+    `dispatch_chain`), and arm j sits behind j of them, so w arms reduce about `w^2/2` tests (inference: the per-arm
+    test count is not yet counted directly).
+  - *Why the tail rows cost calls times tail (2026-11-15).* Check work is about `m (168 + 85 k)` for k self-calls and
+    an m-term tail (16 calls: 408 k to 2.71 M from m = 240 to 1920; 8 calls with 3000 terms: 2.05 M), against 168 per
+    term with no calls (run `2026-11-15-c1-int-pads4`). The proof term grows the same way and the statement does
+    not: 41 distinct proof nodes per tail term with one call, 266 with 16, while the statement stays near 10 per
+    term at both (a throwaway count on branch `spike-work-cap`, untimed). So the generator emits the tail several times over, and the kernel
+    checks what it is given; inference, not yet traced: once per call's continuation relation (`machine/sim.rs`'s
+    `cont_rel`).
 - **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
   not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
   which checks `nested` directly because the budget refuses any nested k=4 reading first: 15 calls over at least 4

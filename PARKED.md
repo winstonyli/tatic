@@ -333,7 +333,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   squared), and the straight-line tail rows above are still admitted at 0.93 and 0.96 of the budget with 3.5 and 2.6
   times the anchor's work, so the kernel's `check` cache does not explain them. Evidence:
   `crates/tatic/src/proof/gate.rs#cost`, `#CALL_WEIGHT`, verified 2026-11-11; kernel work by shape 2026-11-15.
-  Status: held for decision b (2026-11-15).
+  The work-cap option was spiked on 2026-11-15 (`docs/tier-cycle/`, "Unary closure calls nested"). Status: held
+  for decision d (2026-11-15).
 - **A distinct `i32` kind** — why parked: no v0.8 target holds an `i32` value; v0.8 removes the env word from covered
   callees (`docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, D3). Trigger: the first `i32` arithmetic in a gate target. Evidence: same spec, "Departures from the
   decision file", verified 2026-11-11. Status: parked.
