@@ -9,6 +9,21 @@ pub fn prod(a: Expr, b: Expr) -> Expr {
 pub fn mkpair(b_ty: Expr, a: Expr, b: Expr) -> Expr {
     pair(shift(&b_ty, 0, 1), a, b)
 }
+/// A row applied to the words it popped: `k (op args..)`, guarded, when the row has a domain, by `pick (dom args..) <that>
+/// z` (`z`, the statement's no-value answer). The only place a row's meaning is applied to popped words: the machine's
+/// `bin`, `cmp` and `un` and the source reading's `Prim`, `If` comparator and `Apply` guard all call it.
+pub(super) fn apply_row(
+    c: &mut Cx, class: Class, op: Expr, dom: Option<Expr>, args: &[Expr],
+    pick: &dyn Fn(&Cx, Expr, Expr, Expr) -> Expr, z: Expr,
+    k: &dyn Fn(&mut Cx, Expr) -> Expr,
+) -> Expr {
+    assert_eq!(args.len(), class.pops(), "apply_row: {class:?} pops {} words", class.pops());
+    let kk = k(c, apps(op, args.to_vec()));
+    match dom {
+        Some(d) => pick(c, apps(d, args.to_vec()), kk, z),
+        None => kk,
+    }
+}
 /// Church numerals at Sort2, the fuel of the module fixpoint (`statement.rs`): `Pi C:Sort2. C -> (C -> C) -> C`.
 pub fn nat2() -> Expr {
     pi(sort(2), pi(var(0), pi(arrow(var(1), var(1)), var(2))))
@@ -392,7 +407,7 @@ impl Machine<'_> {
         });
         // a 2-to-1 row pops `y` then `x` and pushes `op x y`; a Word row first guards on its domain `dom x y`
         // (else branch `z`, the statement's no-value answer), through `pick`
-        let binop = |c: &mut Cx, out: Expr, guarded: bool| {
+        let binop = |c: &mut Cx, class: Class, out: Expr, guarded: bool| {
             let mut extras = vec![arrow(v, arrow(v, out))];
             if guarded {
                 extras.push(arrow(v, arrow(v, v1)));
@@ -401,23 +416,22 @@ impl Machine<'_> {
                 let below = c.mark(prod(v, c.at(a)));
                 w.split(c, r, v, below, st, |c, y, rs| {
                     w.split(c, r, v, a, rs, |c, x, s| {
-                        let val = app2(c.at(ops[0]), c.at(x), c.at(y));
-                        let kk = app3(c.at(rest), c.at(fr), mkpair(c.at(a), val, c.at(s)), c.at(mu));
-                        if !guarded {
-                            return kk;
-                        }
-                        pick(c, app2(c.at(ops[1]), c.at(x), c.at(y)), kk, c.at(z))
+                        let (op, dom, args) = (c.at(ops[0]), guarded.then(|| c.at(ops[1])), [c.at(x), c.at(y)]);
+                        let k = |c: &mut Cx, val: Expr| app3(c.at(rest), c.at(fr), mkpair(c.at(a), val, c.at(s)), c.at(mu));
+                        let zz = c.at(z);
+                        apply_row(c, class, op, dom, &args, &pick, zz, &k)
                     })
                 })
             })
         };
-        let bin = binop(c, v, true);
-        let cmp = binop(c, v1, false);
+        let bin = binop(c, Class::Word, v, true);
+        let cmp = binop(c, Class::Bit, v1, false);
         // a 1-to-1 row pops `x` and pushes `op x`, with no domain and no guard
         let un = shape(c, &[arrow(v, v)], &|a| prod(v, a), &|a| prod(v, a), &|c, a, ops, rest, fr, st, mu| {
             w.split(c, r, v, a, st, |c, x, s| {
-                let val = app(c.at(ops[0]), c.at(x));
-                app3(c.at(rest), c.at(fr), mkpair(c.at(a), val, c.at(s)), c.at(mu))
+                let k = |c: &mut Cx, val: Expr| app3(c.at(rest), c.at(fr), mkpair(c.at(a), val, c.at(s)), c.at(mu));
+                let (op, args, zz) = (c.at(ops[0]), [c.at(x)], c.at(z));
+                apply_row(c, Class::Unary, op, None, &args, &pick, zz, &k)
             })
         });
         let if_ = c.lam(sort(2), |c, a| {

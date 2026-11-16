@@ -49,6 +49,8 @@ fn cps_args(w: &Machine, e: &SEnv, c: &mut Cx, args: &[Src], done: Vec<At>, k: &
 /// `s` in continuation-passing form with the continuation `k`, evaluating operands left to right, as the lowering
 /// emits them. Total: `parse` has already kept out everything else.
 pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, s: &Src, k: &dyn Fn(&mut Cx, Expr) -> Expr) -> Expr {
+    // `choose R cond t e`, the guard `apply_row` applies, through the probe
+    let pick = |c: &Cx, cond: Expr, t: Expr, f: Expr| e.choose(c, cond, t, f);
     // one frame per node and continuation: run on the kernel's growable stack, as `Machine::seq` does
     tatic_kernel::grow(|| match s {
         Src::Param(i) => k(c, c.at(e.params[*i])),
@@ -58,17 +60,19 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, s: &Src, k: &dyn Fn(&mut Cx, Expr)
             cps(w, e, c, b, &|c, y| {
                 // the Word row's domain guard `choose(dom x y, K, z)`, as the machine's binop carries it
                 let y = c.mark(y);
-                let kk = k(c, app2(row_term(w, o), c.at(x), c.at(y)));
-                let dom = constant_n(w.table.row(o).expect("parse admits only table rows").dom.circuit, w.n);
-                e.choose(c, app2(dom, c.at(x), c.at(y)), kk, c.at(e.z))
+                let row = w.table.row(o).expect("parse admits only table rows");
+                let (dom, args, zz) = (constant_n(row.dom.circuit, w.n), [c.at(x), c.at(y)], c.at(e.z));
+                apply_row(c, row.class, row_term(w, o), Some(dom), &args, &pick, zz, k)
             })
         }),
         Src::If(o, a, b, t, f) => cps(w, e, c, a, &|c, x| {
             let x = c.mark(x);
             cps(w, e, c, b, &|c, y| {
-                let cond = app2(row_term(w, o), c.at(x), y);
-                let (t2, f2) = (cps(w, e, c, t, k), cps(w, e, c, f, k));
-                e.choose(c, cond, t2, f2)
+                let (args, zz) = ([c.at(x), y], c.at(e.z));
+                apply_row(c, Class::Bit, row_term(w, o), None, &args, &pick, zz, &|c, cond| {
+                    let (t2, f2) = (cps(w, e, c, t, k), cps(w, e, c, f, k));
+                    e.choose(c, cond, t2, f2)
+                })
             })
         }),
         Src::Call(to, args) => cps_args(w, e, c, args, vec![], &|c, xs| e.call(c, to.unwrap_or(e.own), xs, k)),
@@ -77,9 +81,11 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, s: &Src, k: &dyn Fn(&mut Cx, Expr)
         Src::Apply(head, args) => cps(w, e, c, head, &|c, x| {
             let x = c.mark(x);
             let y = c.mark(lit(e.n, 32));
-            let kk = cps_args(w, e, c, args, vec![], &|c, xs| cps(w, e, c, head, &|c, hw| e.call_dyn(c, app(row_term(w, "wrap"), hw), xs, k)));
-            let dom = constant_n(w.table.row("shr_u").expect("parse admits closures only with their rows").dom.circuit, w.n);
-            e.choose(c, app2(dom, c.at(x), c.at(y)), kk, c.at(e.z))
+            let row = w.table.row("shr_u").expect("parse admits closures only with their rows");
+            let (dom, xy, zz) = (constant_n(row.dom.circuit, w.n), [c.at(x), c.at(y)], c.at(e.z));
+            apply_row(c, row.class, row_term(w, "shr_u"), Some(dom), &xy, &pick, zz, &|c, _| {
+                cps_args(w, e, c, args, vec![], &|c, xs| cps(w, e, c, head, &|c, hw| e.call_dyn(c, app(row_term(w, "wrap"), hw), xs, k)))
+            })
         }),
     })
 }

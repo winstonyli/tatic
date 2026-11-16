@@ -60,3 +60,36 @@ binder. None changes what a later task builds beyond what the plan already says.
 
 Not measured: a source term that touches memory (no `Src` does until Task 5), the heap rows inside a closure-calling
 record, and the whole gate at v1 on the six loops (Task 10's Step 5 is where that STOP stays).
+
+### The row-application builder's deltas (v0.12 Task 3)
+
+One `apply_row` (`machine/prog.rs`) now builds the guard and the application for the machine's `bin`, `cmp`, `un` and
+the source reading's `Prim`, `If` comparator and `Apply`'s `shr_u` guard; the term is the same up to construction
+order, so only the build count moves, by a few units (the check counts, `Accepted` verdicts and every `.wat` golden are
+unchanged; sweep `builder` equals `u1`). `doubling_12` stays at 1,000,613 build + 583,481 check = 1,584,094 (0.755 of
+the cap, unchanged).
+
+| row | build before -> after |
+|---|---|
+| census: `gcd` | 4971 -> 4973 |
+| `gcd_with_two_base_cases` | 5534 -> 5538 |
+| `capturing_closure_loop`, `partial_application_loop` | 5200 -> 5202 |
+| `closure_typed_loop_carried_parameter_loop` | 36124 -> 36128 |
+| `inconsistent_arity_loop_carried_parameter_loop` | 43642 -> 43650 |
+| `straight_line` | 4226 -> 4228 |
+| `iterate` | 6468 -> 6470 |
+| `non_tail_closure_carrying_recursion` | 37176 -> 37180 |
+| `tail_recursive_loop_with_if_between_closures_self_call_arg` | 37572 -> 37578 |
+| `tail_recursive_loop_with_pap_producing_root_self_call_arg` | 20301 -> 20303 |
+| `inconsistent_arity_parameter` | 4520 -> 4518 |
+| `inconsistent_arity_saturating_instance` | 6353 -> 6355 |
+| `inconsistent_arity_under_applying_instance` | 38220 -> 38224 |
+| `inconsistent_arity_iterate` | 9066 -> 9070 |
+| `held_out_a`, `held_out_b` | 16711 -> 16713, 5487 -> 5489 |
+| shape: `self_calls_1` | 4328 -> 4330 |
+| `self_calls_4`, `_8`, `_16`, `_32`, `_64` | 19515 -> 19511, 29002 -> 28990, 51301 -> 51273, 109333 -> 109273, 279157 -> 279033 |
+| `self_calls_16_tail_1920`, `self_calls_8_tail_3000` | 1071336 -> 1071308, 1238453 -> 1238441 |
+| `c4` | 90085 -> 90103 |
+| `depth_{1,2,3}_width_8`, `depth_1_width_{4,16,32,64}` | each +6 |
+
+The largest move is `self_calls_64`, -124 (-0.04%); `c4` is the largest rise, +18.
