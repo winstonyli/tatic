@@ -44,11 +44,12 @@ Blockers:
   `j1_big_body_work` in `docs/superpowers/spikes/2026-11-15-j1-big-body-spike.patch`, applies to `b566c7f`; run
   `2026-11-15-j1-big-body`), costs build 949,078 + check 689,524 = 1,638,602, 0.78 of the
   work cap, and is `Accepted`; the code is not folded (the module grows with the sum). The cost is linear, about
-  200 per tree node: 210,198, 414,290 and 822,414 at 512, 1024 and 2048 literals (0.10, 0.20, 0.39). So the row has
-  about 0.22 of the cap for the rest of its module (the capturing `\x. n` record and the entry), against 0.015 to
-  0.03 for the machine side of one small capturing record in the a3 spike (inference: it fits if the source side
-  of that record is as small; unmeasured), and a reading that walks the closed record's body twice would
-  not fit. `doubling(12)`, the old anchor, is 1,584,094 by the same count.
+  200 per tree node: 210,198, 414,290 and 822,414 at 512, 1024 and 2048 literals (0.10, 0.20, 0.39). That is an upper
+  bound for the row, not its share: the entry calls only `$c0` and makes no `call_indirect`, and the statement and
+  proof are built from an entry's callees (`proof/gate.rs#pairing`, `callees`), so BIG's record is probably never
+  built and the row costs about its entry and `$c0` (inference from the code, found by the v0.12 spec's review; the
+  first build step that reads the row measures it). Were it built, about 0.22 of the cap would be left for the rest.
+  `doubling(12)`, the old anchor, is 1,584,094 by the same count.
 - L appears in 7 rows, not 5. `inconsistent_arity_runtime_chosen_instance` needs C and IF besides L: its closures are
   chosen by an `If` in argument position.
 - `inconsistent_arity_capturing_instance` is ill-typed but not out of scope: the gate takes ill-typed terms

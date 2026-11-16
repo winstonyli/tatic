@@ -86,8 +86,8 @@ type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nest
     `Accepted`, 6 `NotCovered`, none `Rejected`).
   - Measured (a3): the machine side fits under the work cap only with the allocation pointer the literal 0 the host
     resets it to (`docs/tier-cycle/`, "An over-application row's heap under the work cap: a spike"). Measured (j1):
-    `oversized`'s closed record alone takes 0.78 of the cap, leaving about 0.22 for the rest of that row
-    (`docs/tier-cycle/`, "What blocks the last NotCovered rows").
+    `oversized`'s closed record alone takes 0.78 of the cap; the row probably never builds it, since its
+    entry makes no closure call (inference; `docs/tier-cycle/`, "What blocks the last NotCovered rows").
   - Decided 2026-11-15: the statement's premise is the allocation pointer at 0 (c1); the source reading allocates the
     records the lowering does, in its order, so a closure value is the same packed word on both sides (d1); scratch
     locals are frame slots past the parameters (e1); a `Params(k)` record of arity a is a record of arity k + a to the
