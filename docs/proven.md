@@ -377,7 +377,7 @@ reported by `JitEngine::is_kernel_verified`):
     and the JIT passing `args` in order (guard: `verify`);
   - the machine as a model of wasm `if`, `call`, `local.get`, `local.set`,
     `br` and i64 arithmetic, with locals as a frame passed into every
-    interpreter and one opaque memory argument; the shape check bounds a
+    interpreter and the abstract memory `Mem al nx ld st` (bound by the statement, read by no row until the heap rows); the shape check bounds a
     `local.get` or `local.set` operand by the record's arity, since slot i
     prints as `$p{i}` and only `$p0..` up to the arity are declared (the
     `local.get` bound is older; the `local.set` one is since 2026-11-12,

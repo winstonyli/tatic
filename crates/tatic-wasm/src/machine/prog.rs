@@ -9,19 +9,60 @@ pub fn prod(a: Expr, b: Expr) -> Expr {
 pub fn mkpair(b_ty: Expr, a: Expr, b: Expr) -> Expr {
     pair(shift(&b_ty, 0, 1), a, b)
 }
-/// A row applied to the words it popped: `k (op args..)`, guarded, when the row has a domain, by `pick (dom args..) <that>
-/// z` (`z`, the statement's no-value answer). The only place a row's meaning is applied to popped words: the machine's
-/// `bin`, `cmp` and `un` and the source reading's `Prim`, `If` comparator and `Apply` guard all call it.
-pub(super) fn apply_row(
-    c: &mut Cx, class: Class, op: Expr, dom: Option<Expr>, args: &[Expr],
-    pick: &dyn Fn(&Cx, Expr, Expr, Expr) -> Expr, z: Expr,
-    k: &dyn Fn(&mut Cx, Expr) -> Expr,
-) -> Expr {
-    assert_eq!(args.len(), class.pops(), "apply_row: {class:?} pops {} words", class.pops());
-    let kk = k(c, apps(op, args.to_vec()));
-    match dom {
-        Some(d) => pick(c, apps(d, args.to_vec()), kk, z),
-        None => kk,
+/// The abstract memory's five binders `Mem al nx ld st` of the statement's head telescope, as marks at that depth: the
+/// sort, the allocator's address and next memory, a load and a store (`statement.rs#head_tys`).
+#[derive(Clone, Copy)]
+pub struct MemMarks {
+    pub mem: At,
+    pub al: At,
+    pub nx: At,
+    pub ld: At,
+    pub st: At,
+}
+
+impl MemMarks {
+    /// The marks of the five binders that start at index `at` of a telescope's variables `x`.
+    pub fn of(x: &[At], at: usize) -> MemMarks {
+        MemMarks { mem: x[at], al: x[at + 1], nx: x[at + 2], ld: x[at + 3], st: x[at + 4] }
+    }
+}
+
+/// A `Word` site's guard: the row's domain circuit, the choice `pick` (`choose R cond t e`) and `z`, the statement's
+/// no-value answer: `pick (dom args..) <the site> z`.
+pub(super) type Guard<'a> = (Expr, &'a dyn Fn(&Cx, Expr, Expr, Expr) -> Expr, Expr);
+
+impl Machine<'_> {
+    /// A row applied to the words it popped, in the answer sort `r`: `k` gets what the row pushes (a word, if the class
+    /// pushes one) and the memory it leaves (if the class is a memory class). An ordinary class gives `k` the word
+    /// `op args..`, guarded when `guard` is given: `pick (dom args..) (k ..) z`. A memory class applies the operator
+    /// to the marks `Mem al nx ld st`, the words and the memory `mu`; `Mem11` answers `(word, memory)`, whose parts it
+    /// splits, `Mem20` answers the memory. The only place a row's meaning is applied to popped words: the machine's
+    /// `bin`, `cmp`, `un` and memory constructors and the source reading's `Prim`, `If` comparator and `Apply` guard all
+    /// call it.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn apply_row(
+        &self, c: &mut Cx, r: At, class: Class, op: Expr, guard: Option<Guard>, args: &[Expr], mem: Option<(&MemMarks, Expr)>,
+        k: &dyn Fn(&mut Cx, Option<Expr>, Option<Expr>) -> Expr,
+    ) -> Expr {
+        assert_eq!(args.len(), class.pops(), "apply_row: {class:?} pops {} words", class.pops());
+        assert_eq!(mem.is_some(), class.is_memory(), "apply_row: {class:?} and the memory");
+        let Some((m, mu)) = mem else {
+            let kk = k(c, Some(apps(op, args.to_vec())), None);
+            return match guard {
+                Some((dom, pick, z)) => pick(c, apps(dom, args.to_vec()), kk, z),
+                None => kk,
+            };
+        };
+        assert!(guard.is_none(), "apply_row: a memory row has no domain");
+        let mut all: Vec<Expr> = [m.mem, m.al, m.nx, m.ld, m.st].iter().map(|a| c.at(*a)).collect();
+        all.extend_from_slice(args);
+        all.push(mu);
+        let res = apps(op, all);
+        if class.push().is_none() {
+            return k(c, None, Some(res));
+        }
+        let (pair, mem_ty) = (c.mark(res), c.mark(c.at(m.mem)));
+        self.split(c, r, self.v(), mem_ty, pair, |c, y, after| k(c, Some(c.at(y)), Some(c.at(after))))
     }
 }
 /// Church numerals at Sort2, the fuel of the module fixpoint (`statement.rs`): `Pi C:Sort2. C -> (C -> C) -> C`.
@@ -46,12 +87,14 @@ enum Ctor {
 
 /// The one list the constructor order is read from (`ctor_ty`, `interp`, `seq_step`, the count). Only `Word` takes the
 /// row's domain circuit after its operator (`ctor_ty`).
-fn ctor_list() -> [Ctor; 9] {
+fn ctor_list() -> [Ctor; 11] {
     [
         Ctor::Leaf(Class::Const),
         Ctor::Leaf(Class::Word),
         Ctor::Leaf(Class::Bit),
         Ctor::Leaf(Class::Unary),
+        Ctor::Leaf(Class::Mem11),
+        Ctor::Leaf(Class::Mem20),
         Ctor::If,
         Ctor::Call,
         Ctor::CallIndirect,
@@ -79,10 +122,11 @@ pub struct Machine<'t> {
 /// callee environment `V -> Fr -> Mem -> Ret -> R` (`Ret = V -> Mem -> R`) a `Call(j)` continues into at `j`, which the
 /// statement builder fills from the module fixpoint over fuel; and `restart`, `Fr -> Mem -> R`, what a `Br` continues
 /// into: the activation's own entry run again at a frame and memory with the activation's own return continuation
-/// (`\fr mu. env fr mu k`, filled in `G::bm`).
+/// (`\fr mu. env fr mu k`, filled in `G::bm`). `mem` is the statement's abstract memory `Mem al nx ld st`.
 #[derive(Clone, Copy)]
 pub struct MeaningEnv<'a> {
     pub r: At,
+    pub mem: MemMarks,
     pub ch: At,
     pub calls: At,
     pub restart: At,
@@ -110,18 +154,31 @@ impl Machine<'_> {
         let base = shift(&c.at(base), 0, ks.len() as i32);
         ks.iter().rev().fold(base, |acc, k| sigma(self.word(*k), acc))
     }
-    /// The opaque memory `Mem = V -> (V -> R) -> R`; no instruction reads it.
-    pub fn mem(&self, c: &mut Cx, r: At) -> Expr {
+    /// The abstract memory `Mem`, the statement's head binder `mem` (`MemMarks::mem`); no row reads it until the memory
+    /// rows.
+    pub fn mem(&self, c: &Cx, mem: At) -> Expr {
+        c.at(mem)
+    }
+    /// A memory row's operator type, closed: `Pi Mem:Sort0. (Mem -> V -> V) -> (Mem -> V -> Mem) -> (Mem -> V -> V -> V)
+    /// -> (Mem -> V -> V -> V -> Mem) -> V^p -> Mem -> V x Mem` (just `Mem` when the row pushes nothing, `pushes` false).
+    /// In `Sort1`, under `ctor_ty`'s `Pi A:Sort2`.
+    pub fn mem_op_ty(&self, p: usize, pushes: bool) -> Expr {
         let v = self.v();
-        c.pi(v, |c, _| {
-            let k = c.pi(v, |c, _| c.at(r));
-            c.pi(k, |c, _| c.at(r))
+        Cx::default().pi(sort(0), |c, m| {
+            let mm = || c.at(m);
+            let al = arrow(mm(), arrow(v, v));
+            let nx = arrow(mm(), arrow(v, mm()));
+            let ld = arrow(mm(), arrow(v, arrow(v, v)));
+            let st = arrow(mm(), arrow(v, arrow(v, arrow(v, mm()))));
+            // each argument type is built at the depth it sits at: `arrow` shifts its codomain, so build inside out
+            let out = if pushes { prod(v, mm()) } else { mm() };
+            let body = (0..p).fold(arrow(mm(), out), |acc, _| arrow(v, acc));
+            arrow(al, arrow(nx, arrow(ld, arrow(st, body))))
         })
     }
     /// `G A = Fr -> A -> Mem -> R`, the meaning of `F A`.
-    pub fn g(&self, c: &mut Cx, r: At, a: Expr) -> Expr {
-        let m = self.mem(c, r);
-        arrow(self.fr(), arrow(a, arrow(m, c.at(r))))
+    pub fn g(&self, c: &Cx, r: At, mem: At, a: Expr) -> Expr {
+        arrow(self.fr(), arrow(a, arrow(self.mem(c, mem), c.at(r))))
     }
     /// `V^m x a`.
     pub fn words(&self, m: usize, a: Expr) -> Expr {
@@ -200,7 +257,10 @@ impl Machine<'_> {
                 Ctor::Leaf(Class::Word) => arrow(arrow(v, arrow(v, v)), arrow(arrow(v, arrow(v, v1)), arrow(fa(va), fa(vva)))),
                 Ctor::Leaf(Class::Bit) => arrow(arrow(v, arrow(v, v1)), arrow(fa(v1a), fa(vva))),
                 Ctor::Leaf(Class::Unary) => arrow(arrow(v, v), arrow(fa(va), fa(va))),
-                Ctor::If => arrow(fa(a), arrow(fa(a), fa(v1a))),
+                // a memory row's operator is closed over the memory (`mem_op_ty`), so these types take no mark
+                Ctor::Leaf(Class::Mem11) => arrow(self.mem_op_ty(1, true), arrow(fa(va), fa(va))),
+                Ctor::Leaf(Class::Mem20) => arrow(self.mem_op_ty(2, false), arrow(fa(a), fa(vva))),
+                Ctor::If =>arrow(fa(a), arrow(fa(a), fa(v1a))),
                 Ctor::Leaf(Class::Set) => arrow(self.setter_ty(), arrow(fa(a), fa(va))),
                 Ctor::Br => arrow(fa(va), fa(a)),
                 // `Pi S. (S -> Fr x A) -> V -> F (V, A) -> F S`: the arguments over `A` are `S`, the callee's index
@@ -368,7 +428,9 @@ impl Machine<'_> {
         sigrec(motive, step, c.at(st))
     }
     /// The constructors' meanings.
-    fn interp(&self, c: &mut Cx, r: At, ch: At, z: At, calls: At, restart: At, dynamic: &[Vec<usize>], direct: &[(usize, At)]) -> Vec<Expr> {
+    fn interp(&self, c: &mut Cx, me: &MeaningEnv) -> Vec<Expr> {
+        let MeaningEnv { r, mem: ms, ch, z, calls, restart, dynamic, direct } = *me;
+        let mk = ms.mem;
         let (v, v1) = (self.v(), bv_ty(1));
         let w = *self;
         let fr_ty = self.fr();
@@ -386,11 +448,11 @@ impl Machine<'_> {
             }
             c.lam(sort(2), |c, a| {
                 bind(c, extras, &mut vec![], &mut |c, ops| {
-                    let rt = w.g(c, r, rest_ty(c.at(a)));
+                    let rt = w.g(c, r, mk, rest_ty(c.at(a)));
                     c.lam(rt, |c, rest| {
                         c.lam(fr_ty, |c, fr| {
                             c.lam(st_ty(c.at(a)), |c, st| {
-                                let m = w.mem(c, r);
+                                let m = w.mem(c, mk);
                                 c.lam(m, |c, mu| body(c, a, ops, rest, fr, st, mu))
                             })
                         })
@@ -417,9 +479,11 @@ impl Machine<'_> {
                 w.split(c, r, v, below, st, |c, y, rs| {
                     w.split(c, r, v, a, rs, |c, x, s| {
                         let (op, dom, args) = (c.at(ops[0]), guarded.then(|| c.at(ops[1])), [c.at(x), c.at(y)]);
-                        let k = |c: &mut Cx, val: Expr| app3(c.at(rest), c.at(fr), mkpair(c.at(a), val, c.at(s)), c.at(mu));
-                        let zz = c.at(z);
-                        apply_row(c, class, op, dom, &args, &pick, zz, &k)
+                        let k = |c: &mut Cx, val: Option<Expr>, _: Option<Expr>| {
+                            app3(c.at(rest), c.at(fr), mkpair(c.at(a), val.expect("a binary row pushes a word"), c.at(s)), c.at(mu))
+                        };
+                        let guard: Option<Guard> = dom.map(|d| (d, &pick as &dyn Fn(&Cx, Expr, Expr, Expr) -> Expr, c.at(z)));
+                        w.apply_row(c, r, class, op, guard, &args, None, &k)
                     })
                 })
             })
@@ -429,19 +493,45 @@ impl Machine<'_> {
         // a 1-to-1 row pops `x` and pushes `op x`, with no domain and no guard
         let un = shape(c, &[arrow(v, v)], &|a| prod(v, a), &|a| prod(v, a), &|c, a, ops, rest, fr, st, mu| {
             w.split(c, r, v, a, st, |c, x, s| {
-                let k = |c: &mut Cx, val: Expr| app3(c.at(rest), c.at(fr), mkpair(c.at(a), val, c.at(s)), c.at(mu));
-                let (op, args, zz) = (c.at(ops[0]), [c.at(x)], c.at(z));
-                apply_row(c, Class::Unary, op, None, &args, &pick, zz, &k)
+                let k = |c: &mut Cx, val: Option<Expr>, _: Option<Expr>| {
+                    app3(c.at(rest), c.at(fr), mkpair(c.at(a), val.expect("a unary row pushes a word"), c.at(s)), c.at(mu))
+                };
+                let (op, args) = (c.at(ops[0]), [c.at(x)]);
+                w.apply_row(c, r, Class::Unary, op, None, &args, None, &k)
+            })
+        });
+        // a memory row's operator takes the marks, the popped words and the memory (`apply_row`): `Mem11` pops `x` and pushes
+        // the word of `(y, mu') = op x mu`; `Mem20` pops `y` then `x`, pushes nothing, and runs `rest` at `mu' = op x y mu`
+        let mem11 = shape(c, &[self.mem_op_ty(1, true)], &|a| prod(v, a), &|a| prod(v, a), &|c, a, ops, rest, fr, st, mu| {
+            w.split(c, r, v, a, st, |c, x, s| {
+                let k = |c: &mut Cx, y: Option<Expr>, after: Option<Expr>| {
+                    let (y, after) = (y.expect("Mem11 pushes a word"), after.expect("a memory row leaves a memory"));
+                    app3(c.at(rest), c.at(fr), mkpair(c.at(a), y, c.at(s)), after)
+                };
+                let (op, args, mu) = (c.at(ops[0]), [c.at(x)], c.at(mu));
+                w.apply_row(c, r, Class::Mem11, op, None, &args, Some((&ms, mu)), &k)
+            })
+        });
+        let mem20 = shape(c, &[self.mem_op_ty(2, false)], &|a| a, &|a| prod(v, prod(v, a)), &|c, a, ops, rest, fr, st, mu| {
+            let below = c.mark(prod(v, c.at(a)));
+            w.split(c, r, v, below, st, |c, y, rs| {
+                w.split(c, r, v, a, rs, |c, x, s| {
+                    let k = |c: &mut Cx, _: Option<Expr>, after: Option<Expr>| {
+                        app3(c.at(rest), c.at(fr), c.at(s), after.expect("a memory row leaves a memory"))
+                    };
+                    let (op, args, mu) = (c.at(ops[0]), [c.at(x), c.at(y)], c.at(mu));
+                    w.apply_row(c, r, Class::Mem20, op, None, &args, Some((&ms, mu)), &k)
+                })
             })
         });
         let if_ = c.lam(sort(2), |c, a| {
-            let ga = w.g(c, r, c.at(a));
+            let ga = w.g(c, r, mk, c.at(a));
             c.lam(ga, |c, th| {
-                let ga = w.g(c, r, c.at(a));
+                let ga = w.g(c, r, mk, c.at(a));
                 c.lam(ga, |c, el| {
                     c.lam(fr_ty, |c, fr| {
                         c.lam(prod(v1, c.at(a)), |c, st| {
-                            let m = w.mem(c, r);
+                            let m = w.mem(c, mk);
                             c.lam(m, |c, mu| {
                                 w.split(c, r, v1, a, st, |c, b, s| {
                                     let (fr, s, mu) = (c.at(fr), c.at(s), c.at(mu));
@@ -462,17 +552,17 @@ impl Machine<'_> {
                 let up_ty = arrow(c.at(s), prod(fr_ty, c.at(a)));
                 c.lam(up_ty, |c, unp| {
                     c.lam(v, |c, idx| {
-                        let rt = w.g(c, r, prod(v, c.at(a)));
+                        let rt = w.g(c, r, mk, prod(v, c.at(a)));
                         c.lam(rt, |c, rest| {
                             c.lam(fr_ty, |c, fr| {
                                 c.lam(c.at(s), |c, st| {
-                                    let m = w.mem(c, r);
+                                    let m = w.mem(c, mk);
                                     c.lam(m, |c, mu| {
                                         let ua = c.mark(app(c.at(unp), c.at(st)));
                                         w.split(c, r, fr_ty, a, ua, |c, fr2, below| {
                                             let kont = c.lam(v, |c, y| {
-                                                let mm = w.mem(c, r);
-                                                c.lam(mm, |c, mu2| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(y), c.at(below)), c.at(mu2)))
+                                                let mt = w.mem(c, mk);
+                                                c.lam(mt, |c, mu2| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(y), c.at(below)), c.at(mu2)))
                                             });
                                             app(app3(c.at(calls), c.at(idx), c.at(fr2), c.at(mu)), kont)
                                         })
@@ -495,19 +585,19 @@ impl Machine<'_> {
                 let up_ty = arrow(c.at(s), prod(v, prod(fr_ty, c.at(a))));
                 c.lam(up_ty, |c, unp| {
                     c.lam(v, |c, op| {
-                        let rt = w.g(c, r, prod(v, c.at(a)));
+                        let rt = w.g(c, r, mk, prod(v, c.at(a)));
                         c.lam(rt, |c, rest| {
                             c.lam(fr_ty, |c, fr| {
                                 c.lam(c.at(s), |c, st| {
-                                    let m = w.mem(c, r);
+                                    let m = w.mem(c, mk);
                                     c.lam(m, |c, mu| {
                                         let ua = c.mark(app(c.at(unp), c.at(st)));
                                         let fa = c.mark(prod(fr_ty, c.at(a)));
                                         w.split(c, r, v, fa, ua, |c, idx, fa_pair| {
                                             w.split(c, r, fr_ty, a, fa_pair, |c, fr2, below| {
                                                 let kont = c.lam(v, |c, y| {
-                                                    let mm = w.mem(c, r);
-                                                    c.lam(mm, |c, mu2| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(y), c.at(below)), c.at(mu2)))
+                                                    let mt = w.mem(c, mk);
+                                                    c.lam(mt, |c, mu2| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(y), c.at(below)), c.at(mu2)))
                                                 });
                                                 let mut acc = c.at(z);
                                                 for (arity, set) in dynamic.iter().enumerate().rev().filter(|(_, s)| !s.is_empty()) {
@@ -547,6 +637,8 @@ impl Machine<'_> {
             (Ctor::Leaf(Class::Word), bin),
             (Ctor::Leaf(Class::Bit), cmp),
             (Ctor::Leaf(Class::Unary), un),
+            (Ctor::Leaf(Class::Mem11), mem11),
+            (Ctor::Leaf(Class::Mem20), mem20),
             (Ctor::If, if_),
             (Ctor::Call, call),
             (Ctor::CallIndirect, call_indirect),
@@ -558,9 +650,9 @@ impl Machine<'_> {
     /// `M p R k`, of type `G S` for `p : Prog S T` and `k : G T`.
     pub fn meaning(&self, c: &mut Cx, p: At, k: At, me: &MeaningEnv) -> Expr {
         let r = me.r;
-        let gfam = c.lam(sort(2), |c, a| self.g(c, r, c.at(a)));
+        let gfam = c.lam(sort(2), |c, a| self.g(c, r, me.mem.mem, c.at(a)));
         let mut args = vec![gfam, c.at(k)];
-        args.extend(self.interp(c, r, me.ch, me.z, me.calls, me.restart, me.dynamic, me.direct));
+        args.extend(self.interp(c, me));
         apps(c.at(p), args)
     }
     /// `GoodNat N = Pi P:(Nat2 -> Sort3). P 0 -> (Pi j. P j -> P (S j)) -> P N`: induction over fuel, as a hypothesis.
@@ -580,5 +672,17 @@ impl Machine<'_> {
                 c.pi(step, |c, _| app(c.at(p), c.at(fuel)))
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// One leaf constructor per row class (`Const`, `Word`, `Bit`, `Unary`, `Mem11`, `Mem20`, `Set`) and the four
+    /// structural ones (`If`, `Call`, `CallIndirect`, `Br`).
+    #[test]
+    fn ctor_list_has_the_eleven_constructors() {
+        assert_eq!(ctor_list().len(), 11);
     }
 }

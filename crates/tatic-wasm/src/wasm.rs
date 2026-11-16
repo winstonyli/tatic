@@ -56,6 +56,8 @@ mod tests {
                 Class::Word => arrow(v.clone(), arrow(v.clone(), v.clone())),
                 Class::Bit => arrow(v.clone(), arrow(v.clone(), bv_ty(1))),
                 Class::Unary => arrow(v.clone(), v.clone()),
+                Class::Mem11 => m.mem_op_ty(1, true),
+                Class::Mem20 => m.mem_op_ty(2, false),
             };
             let dom = infer(&Ctx::new(), &constant_n(row.dom.circuit, n)).unwrap_or_else(|e| panic!("{name} domain: {e}"));
             assert!(def_eq(&dom, &arrow(v.clone(), arrow(v.clone(), bv_ty(1)))), "{name}: domain has the wrong type");

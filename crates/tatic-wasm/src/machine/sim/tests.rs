@@ -46,7 +46,7 @@ fn branch() -> Case {
 fn run(n: usize, (_, arity, code, src): &Case) -> Result<(), String> {
     run_with(n, *arity, code, &|w| {
         let src = src.clone();
-        Box::new(move |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| cps(w, e, c, &src, k))
+        Box::new(move |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(w, e, c, mu, &src, k))
     })
 }
 
@@ -84,12 +84,12 @@ fn prove_accepts_straight_line_and_if() {
 /// `\a b. a % b`'s source with a wrong guard, built as `cps` builds it (`y` marked, `k(op x y)` first): the condition
 /// the literal 1 in place of `dom x y`, or (`vacuous`) the else `k(op x y)` in place of `z`.
 fn wrong_guard<'m>(w: &'m Machine<'static>, vacuous: bool) -> Box<SrcFn<'m>> {
-    Box::new(move |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| {
+    Box::new(move |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| {
         let row = w.table.row("mod").unwrap();
         let x = e.params[0];
         let y = c.mark(c.at(e.params[1]));
         let op = (row.meaning)(c, w, 0);
-        let kk = k(c, app2(op, c.at(x), c.at(y)));
+        let kk = k(c, app2(op, c.at(x), c.at(y)), mu);
         let dom = app2(constant_n(row.dom.circuit, w.n), c.at(x), c.at(y));
         if vacuous { e.choose(c, dom, kk, kk) } else { e.choose(c, lit(1, 1), kk, c.at(e.z)) }
     })
@@ -127,21 +127,22 @@ fn out_of_domain_answers_z() {
             let w0 = Machine { n, fw: 0, table: crate::wasm::table() };
             let (_, arity, code, src) = rem();
             let entry = Entry { arity, env: EnvAccess::Params(0), code };
-            let f = |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| cps(&w0, e, c, &src, k);
+            let f = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w0, e, c, mu, &src, k);
             let module = [Some(ModEntry { entry: &entry, src: &f })];
             let w = widen(&w0, &module);
-            // R z a ks
-            let tys = vec![
-                ty!(|_c, _x| sort(0)),
-                ty!(|c, x| c.at(x[0])),
+            // R z Mem al nx ld st a mu ks
+            let mut tys = vec![ty!(|_c, _x| sort(0)), ty!(|c, x| c.at(x[0]))];
+            tys.extend(statement::mem_tys(w, 2));
+            tys.extend(vec![
                 ty!(|_c, _x| bv_ty(n)),
-                ty!(|c, x| arrow(bv_ty(n), c.at(x[0]))),
-            ];
+                ty!(|c, x| w.mem(c, x[2])),
+                ty!(|c, x| arrow(bv_ty(n), arrow(w.mem(c, x[2]), c.at(x[0])))),
+            ]);
             let got = tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| {
                 let fuel = c.mark(nat2_lit(2));
                 let ch = c.mark(choose_fn());
-                let sc = Ctxt::new(c, w, &module, ch, fuel, x[0], x[1]).real(c, 0).sc;
-                app3(c.at(sc), c.at(x[2]), lit(n, 0), c.at(x[3]))
+                let sc = Ctxt::new(c, w, &module, ch, fuel, x[0], x[1], MemMarks::of(x, 2)).real(c, 0).sc;
+                app(app3(c.at(sc), c.at(x[7]), lit(n, 0), c.at(x[8])), c.at(x[9]))
             });
             let want = tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| c.at(x[1]));
             assert!(def_eq(&got, &want), "a % 0 does not answer z");
@@ -226,8 +227,8 @@ fn two_entries(n: usize, swap: bool) -> Result<(), String> {
                 let main = Entry { arity: 1, env: EnvAccess::Params(0), code: [args, vec![Ins::Call(0), konst(2), row("mul")]].concat() };
                 let g_src = Prim("sub", Box::new(Param(0)), Box::new(Param(1)));
                 let f_src = Prim("mul", Box::new(Call(Some(0), vec![Param(0), Lit(1)])), Box::new(Lit(2)));
-                let gf = |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| cps(&w, e, c, &g_src, k);
-                let ff = |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| cps(&w, e, c, &f_src, k);
+                let gf = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &g_src, k);
+                let ff = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &f_src, k);
                 let module = [Some(ModEntry { entry: &callee, src: &gf }), Some(ModEntry { entry: &main, src: &ff })];
                 let stmt = statement(&w, &module, 1);
                 let proof = prove(&w, &module, 1)?;
@@ -259,7 +260,7 @@ fn sum_loop_against(cl: &Clauses) -> Result<(), String> {
                 let w = Machine { n: 8, fw: 0, table: t };
                 let (_, arity, code, src) = sum_loop();
                 let entry = Entry { arity, env: EnvAccess::Params(0), code };
-                let f = |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| cps(&w, e, c, &src, k);
+                let f = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &src, k);
                 let module = [Some(ModEntry { entry: &entry, src: &f })];
                 holds(&prove(&w, &module, 0)?, &statement_with(&w, &module, 0, cl))
             })
@@ -270,8 +271,8 @@ fn sum_loop_against(cl: &Clauses) -> Result<(), String> {
 }
 
 /// A relation that never reads the machine's continuation: `ks a = ks a`.
-fn relate_ignores_k(c: &mut Cx, r: At, _km: At, ks: At, a: At, _mu: At) -> Expr {
-    id(c.at(r), app(c.at(ks), c.at(a)), app(c.at(ks), c.at(a)))
+fn relate_ignores_k(c: &mut Cx, r: At, _km: At, ks: At, a: At, mu: At) -> Expr {
+    id(c.at(r), app2(c.at(ks), c.at(a), c.at(mu)), app2(c.at(ks), c.at(a), c.at(mu)))
 }
 
 #[test]
@@ -293,11 +294,11 @@ fn an_unquantified_fuel_breaks_the_proof() {
 
 /// `\a. a` through `extend` then `wrap`, built as `cps` builds a site: `k(wrap(extend a))`, behind a `choose` when `guarded`.
 fn unary_source<'m>(w: &'m Machine<'static>, guarded: bool) -> Box<SrcFn<'m>> {
-    Box::new(move |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| {
+    Box::new(move |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| {
         let un = |c: &mut Cx, name: &str, x: Expr| app((w.table.row(name).unwrap().meaning)(c, w, 0), x);
         let inner = un(c, "extend", c.at(e.params[0]));
         let out = un(c, "wrap", inner);
-        let kk = k(c, out);
+        let kk = k(c, out, mu);
         if guarded { e.choose(c, lit(1, 1), kk, c.at(e.z)) } else { kk }
     })
 }
@@ -365,7 +366,7 @@ fn on_module<T: Send>(n: usize, recs: &[Rec], f: impl FnOnce(&Machine<'static>, 
                     .iter()
                     .map(|(_, src)| {
                         let (src, w) = (src.clone(), &w);
-                        Box::new(move |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| cps(w, e, c, &src, k)) as Box<SrcFn>
+                        Box::new(move |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(w, e, c, mu, &src, k)) as Box<SrcFn>
                     })
                     .collect();
                 let module: Vec<Option<ModEntry>> = recs.iter().zip(&fs).map(|((e, _), f)| Some(ModEntry { entry: e, src: &**f })).collect();
@@ -406,27 +407,25 @@ fn answers_z(recs: &[Rec], k: usize, head: u128) -> (bool, bool) {
     on_module(n, recs, |w0, module| {
         let w = widen(w0, module);
         let tys = || -> Vec<Ty> {
-            vec![
-                ty!(|_c, _x| sort(0)),
-                ty!(|c, x| c.at(x[0])),
-                ty!(|c, x| w.mem(c, x[0])),
-                ty!(|c, x| {
-                    let mem = w.mem(c, x[0]);
-                    arrow(bv_ty(n), arrow(mem, c.at(x[0])))
-                }),
-                ty!(|c, x| arrow(bv_ty(n), c.at(x[0]))),
-            ]
+            let mut tys = vec![ty!(|_c, _x| sort(0)), ty!(|c, x| c.at(x[0]))];
+            tys.extend(statement::mem_tys(w, 2));
+            tys.extend(vec![
+                ty!(|c, x| w.mem(c, x[2])),
+                ty!(|c, x| arrow(bv_ty(n), arrow(w.mem(c, x[2]), c.at(x[0])))),
+                ty!(|c, x| arrow(bv_ty(n), arrow(w.mem(c, x[2]), c.at(x[0])))),
+            ]);
+            tys
         };
         let want = tele(&mut Cx::default(), &tys(), &mut vec![], &lam, &mut |c, x| c.at(x[1]));
         let side = |machine: bool| {
             let got = tele(&mut Cx::default(), &tys(), &mut vec![], &lam, &mut |c, x| {
                 let fuel = c.mark(nat2_lit(3));
                 let ch = c.mark(choose_fn());
-                let re = Ctxt::new(c, w, module, ch, fuel, x[0], x[1]).real(c, k);
+                let re = Ctxt::new(c, w, module, ch, fuel, x[0], x[1], MemMarks::of(x, 2)).real(c, k);
                 if machine {
-                    app3(c.at(re.hc), w.frame(&[lit(n, head)]), c.at(x[2]), c.at(x[3]))
+                    app3(c.at(re.hc), w.frame(&[lit(n, head)]), c.at(x[7]), c.at(x[8]))
                 } else {
-                    app2(c.at(re.sc), lit(n, head), c.at(x[4]))
+                    app3(c.at(re.sc), lit(n, head), c.at(x[7]), c.at(x[9]))
                 }
             });
             def_eq(&got, &want)

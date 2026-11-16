@@ -93,3 +93,21 @@ the cap, unchanged).
 | `depth_{1,2,3}_width_8`, `depth_1_width_{4,16,32,64}` | each +6 |
 
 The largest move is `self_calls_64`, -124 (-0.04%); `c4` is the largest rise, +18.
+
+### The binders in the statement, the walk and the source reading (v0.12 Task 5)
+
+`Mem al nx ld st` is bound by the statement's head telescope and threaded through every call and return of the machine
+walk and the source reading (`Hs = V^m -> Mem -> Ret_s -> R`, `ks a mu`); the classes `Mem11` and `Mem20` exist, no row
+uses them. Runs `2026-11-16-v012-binders-census`, `-shape` (the moved numbers, exit 101 by design) and `-record`,
+`-record2`, `-green`, `-green2` (the goldens recorded and re-run green); `verdicts_match`, `golden_wat` and sweep
+`binders` (equal to `builder`) unchanged: no `.wat` golden moves, no verdict changes, every row stays `Accepted`.
+
+- `doubling_12`: 1,000,913 build + 583,528 check = 1,584,441 (0.7555 of the cap), from 1,584,094 (+347, +0.02%); the
+  spike measured 1,584,445 for the same shape.
+- The 31 `Accepted` census rows total 930,908 (build + check), from 897,003 (+33,905, +3.8%); the largest row is
+  `gcd_with_two_base_cases` at 65,097 (0.031 of the cap). Largest relative census rises: `gcd` +9.1% build (4,973 ->
+  5,428) and `gcd_with_two_base_cases` +8.2% build (5,538 -> 5,994); largest absolute: `inconsistent_arity_loop_carried_parameter_loop`
+  +2,537 build (43,650 -> 46,187), `closure_typed_loop_carried_parameter_loop` +2,353 (36,128 -> 38,481).
+- The call-heavy shapes move most, as the spike predicted: `depth_1_width_64` 890,330 -> 986,417 (+96,087, +10.8%,
+  0.470 of the cap in all), `depth_3_width_8` 306,020 -> 334,409, `c4` 128,081 -> 140,787; the self-call chains and the tail rows move by
+  less than 1% (some fall: `self_calls_64` build 279,033 -> 268,344).

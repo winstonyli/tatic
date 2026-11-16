@@ -2,15 +2,15 @@
 //! over a `Table` of rows (`wasm::table` is the wasm one).
 //!
 //! A program is a Church-encoded instruction tree typed by its start and end stacks,
-//! `Prog S T = Pi F:(Sort2 -> Sort2). F T -> const -> word -> bit -> unary -> if -> call -> call_indirect -> set -> br -> F S` (one leaf
+//! `Prog S T = Pi F:(Sort2 -> Sort2). F T -> const -> word -> bit -> unary -> mem11 -> mem20 -> if -> call -> call_indirect -> set -> br -> F S` (one leaf
 //! constructor per row class, in `ctor_list` order), where each
 //! constructor takes the rest of the program (`const : Pi A. Op -> F (V,A) -> F A`, with the operand
 //! `Op = Fr -> Pi R:Sort0. (V -> R) -> R` handing its word to a continuation; `word : Pi A. (V -> V -> V) ->
 //! (V -> V -> Bv_1) -> F (V,A) -> F (V,V,A)` also takes the row's domain). Its meaning `M p R k` interprets `F A` as `Fr -> A -> Mem -> R` for an answer type `R : Sort0`: words are width-n Church vectors
 //! (`encoding.rs`), stacks are nested `Sigma` pairs, the locals are a frame `Fr = V^fw x V` of nested word pairs
 //! passed into every interpreter and on to the rest of the program (a `const`-class operand projects it; a
-//! `set`-class operand rebuilds it with one slot replaced), memory is the opaque
-//! `Mem = V -> (V -> R) -> R` that nothing reads, and an `if` chooses between its two continuations by its one-bit
+//! `set`-class operand rebuilds it with one slot replaced), memory is the abstract
+//! `Mem` of the statement's binders `Mem al nx ld st` (`statement.rs`) that no row reads yet (`mem11` and `mem20` are classes without rows), and an `if` chooses between its two continuations by its one-bit
 //! condition (`choose`, as only the taken branch runs). A `word` site is guarded the same way: `choose(dom x y,
 //! rest(op x y), z)`, with `z` the statement's out-of-fuel answer (`MeaningEnv::z`). Nothing is postulated.
 use super::*;
@@ -66,6 +66,11 @@ pub enum Class {
     Set,
     /// Pops one word and pushes one word, unguarded (no domain, no operand): `wrap`, `extend`.
     Unary,
+    /// Pops one word and pushes one, over the abstract memory (the statement's `Mem al nx ld st`): the operator takes
+    /// the memory and answers a word and the memory after.
+    Mem11,
+    /// Pops two words and pushes none, over the abstract memory: the operator answers the memory after.
+    Mem20,
 }
 
 impl Class {
@@ -73,17 +78,21 @@ impl Class {
     pub fn pops(self) -> usize {
         match self {
             Class::Const => 0,
-            Class::Set | Class::Unary => 1,
-            Class::Word | Class::Bit => 2,
+            Class::Set | Class::Unary | Class::Mem11 => 1,
+            Class::Word | Class::Bit | Class::Mem20 => 2,
         }
     }
     /// What the row leaves on the stack, if anything.
     pub fn push(self) -> Option<K> {
         match self {
-            Class::Const | Class::Word | Class::Unary => Some(K::W),
+            Class::Const | Class::Word | Class::Unary | Class::Mem11 => Some(K::W),
             Class::Bit => Some(K::B),
-            Class::Set => None,
+            Class::Set | Class::Mem20 => None,
         }
+    }
+    /// Whether the row's operator reads and writes the abstract memory.
+    pub fn is_memory(self) -> bool {
+        matches!(self, Class::Mem11 | Class::Mem20)
     }
 }
 
@@ -387,6 +396,11 @@ mod tests {
         assert_eq!(out_stack(&t, &ok, vec![], &[]), vec![K::W, K::W], "the outer word stays under the arm's");
     }
 
+    /// A test telescope's variables with the five memory binders at `at` (`statement::mem_tys`) taken out: their marks,
+    /// and the rest in the positions they had before the memory joined the telescope.
+    pub(super) fn take_mem(x: &[At], at: usize) -> (MemMarks, Vec<At>) {
+        (MemMarks::of(x, at), x[..at].iter().chain(&x[at + 5..]).copied().collect())
+    }
     pub(super) fn konst(v: i64) -> Ins {
         Ins::Row { name: "const", operand: v }
     }
@@ -425,28 +439,30 @@ mod tests {
         let n = w.n;
         let get = |i| Ins::Row { name: "local.get", operand: i };
         let code = [get(1), get(0), row("sub")];
-        // S R k a b s mu Z
+        // S R Mem al nx ld st k a b s mu Z
         let law_for = |b_minus_a: bool| {
-            let tys: Vec<Ty> = vec![
-                ty!(|_c, _x| sort(2)),
-                ty!(|_c, _x| sort(0)),
-                ty!(|c, x| { let t = w.sty(c, &[K::W], x[0]); w.g(c, x[1], t) }),
+            let mut tys: Vec<Ty> = vec![ty!(|_c, _x| sort(2)), ty!(|_c, _x| sort(0))];
+            tys.extend(statement::mem_tys(w, 2));
+            tys.extend(vec![
+                ty!(|c, x| { let t = w.sty(c, &[K::W], x[0]); w.g(c, x[1], x[2], t) }),
                 ty!(|_c, _x| bv_ty(n)),
                 ty!(|_c, _x| bv_ty(n)),
                 ty!(|c, x| c.at(x[0])),
-                ty!(|c, x| w.mem(c, x[1])),
+                ty!(|c, x| w.mem(c, x[2])),
                 ty!(|c, x| c.at(x[1])),
-            ];
+            ]);
             law(&tys, |c, x| {
+                // the rest of the telescope is read as `S R k a b s mu Z`
+                let (ms, x) = take_mem(x, 2);
                 let p = w.prog(c, &code, &[], x[0], &[]);
                 let p = c.mark(p);
                 // the environment of no functions: a call answers 0 at the memory it was given
                 let r = x[1];
                 let none = c.lam(w.v(), |c, _j| {
                     c.lam(w.fr(), |c, _fr| {
-                        let mem = w.mem(c, r);
+                        let mem = w.mem(c, ms.mem);
                         c.lam(mem, |c, mu| {
-                            let ret = arrow(w.v(), arrow(w.mem(c, r), c.at(r)));
+                            let ret = arrow(w.v(), arrow(w.mem(c, ms.mem), c.at(r)));
                             c.lam(ret, |c, k| app2(c.at(k), lit(n, 0), c.at(mu)))
                         })
                     })
@@ -455,12 +471,12 @@ mod tests {
                 let fr = w.frame(&[c.at(x[3]), c.at(x[4])]);
                 // no `Br` here; `R` is abstract, so `restart` is built from the continuation
                 let restart = c.lam(w.fr(), |c, fr2| {
-                    let mem = w.mem(c, r);
+                    let mem = w.mem(c, ms.mem);
                     c.lam(mem, |c, mu2| app3(c.at(x[2]), c.at(fr2), mkpair(c.at(x[0]), lit(n, 0), c.at(x[5])), c.at(mu2)))
                 });
                 let restart = c.mark(restart);
                 let ch = c.mark(choose_fn());
-                let me = MeaningEnv { r, ch, z: x[7], calls: none, restart, dynamic: &[], direct: &[] };
+                let me = MeaningEnv { r, mem: ms, ch, z: x[7], calls: none, restart, dynamic: &[], direct: &[] };
                 let l = app3(w.meaning(c, p, x[2], &me), fr, c.at(x[5]), c.at(x[6]));
                 let (p, q) = if b_minus_a { (x[4], x[3]) } else { (x[3], x[4]) };
                 let val = app2(sub(n), c.at(p), c.at(q));

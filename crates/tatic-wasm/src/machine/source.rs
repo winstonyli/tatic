@@ -34,57 +34,67 @@ fn row_term(w: &Machine, name: &str) -> Expr {
     (w.table.row(name).expect("parse admits only table rows").meaning)(&mut Cx::default(), w, 0)
 }
 
-/// The arguments of a call evaluated left to right (each mark taken in turn), then `k` on all of them.
-fn cps_args(w: &Machine, e: &SEnv, c: &mut Cx, args: &[Src], done: Vec<At>, k: &dyn Fn(&mut Cx, &[At]) -> Expr) -> Expr {
+/// The arguments of a call evaluated left to right from the memory `mu` (each mark taken in turn), then `k` on all of
+/// them and the memory after the last.
+fn cps_args(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, args: &[Src], done: Vec<At>, k: &dyn Fn(&mut Cx, &[At], Expr) -> Expr) -> Expr {
     match args.split_first() {
-        None => k(c, &done),
-        Some((a, rest)) => cps(w, e, c, a, &|c, x| {
+        None => k(c, &done, mu),
+        Some((a, rest)) => cps(w, e, c, mu, a, &|c, x, after| {
             let mut d = done.clone();
             d.push(c.mark(x));
-            cps_args(w, e, c, rest, d, k)
+            cps_args(w, e, c, after, rest, d, k)
         }),
     }
 }
 
-/// `s` in continuation-passing form with the continuation `k`, evaluating operands left to right, as the lowering
-/// emits them. Total: `parse` has already kept out everything else.
-pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, s: &Src, k: &dyn Fn(&mut Cx, Expr) -> Expr) -> Expr {
+/// `s` from the memory `mu` in continuation-passing form with the continuation `k` (the answer and the memory after),
+/// evaluating operands left to right, as the lowering emits them. Total: `parse` has already kept out everything else.
+/// No source term reads or writes the memory yet: each node passes it on, and a call hands it to the callee.
+pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
     // `choose R cond t e`, the guard `apply_row` applies, through the probe
-    let pick = |c: &Cx, cond: Expr, t: Expr, f: Expr| e.choose(c, cond, t, f);
+    let pick: &dyn Fn(&Cx, Expr, Expr, Expr) -> Expr = &|c, cond, t, f| e.choose(c, cond, t, f);
     // one frame per node and continuation: run on the kernel's growable stack, as `Machine::seq` does
     tatic_kernel::grow(|| match s {
-        Src::Param(i) => k(c, c.at(e.params[*i])),
-        Src::Lit(v) => k(c, lit(e.n, *v)),
-        Src::Prim(o, a, b) => cps(w, e, c, a, &|c, x| {
-            let x = c.mark(x);
-            cps(w, e, c, b, &|c, y| {
+        Src::Param(i) => k(c, c.at(e.params[*i]), mu),
+        Src::Lit(v) => k(c, lit(e.n, *v), mu),
+        Src::Prim(o, a, b) => cps(w, e, c, mu, a, &|c, x, m1| {
+            let (x, m1) = (c.mark(x), c.mark(m1));
+            let mu1 = c.at(m1);
+            cps(w, e, c, mu1, b, &|c, y, m2| {
                 // the Word row's domain guard `choose(dom x y, K, z)`, as the machine's binop carries it
                 let y = c.mark(y);
                 let row = w.table.row(o).expect("parse admits only table rows");
                 let (dom, args, zz) = (constant_n(row.dom.circuit, w.n), [c.at(x), c.at(y)], c.at(e.z));
-                apply_row(c, row.class, row_term(w, o), Some(dom), &args, &pick, zz, k)
-            })
-        }),
-        Src::If(o, a, b, t, f) => cps(w, e, c, a, &|c, x| {
-            let x = c.mark(x);
-            cps(w, e, c, b, &|c, y| {
-                let (args, zz) = ([c.at(x), y], c.at(e.z));
-                apply_row(c, Class::Bit, row_term(w, o), None, &args, &pick, zz, &|c, cond| {
-                    let (t2, f2) = (cps(w, e, c, t, k), cps(w, e, c, f, k));
-                    e.choose(c, cond, t2, f2)
+                w.apply_row(c, e.r, row.class, row_term(w, o), Some((dom, pick, zz)), &args, None, &|c, val, _| {
+                    k(c, val.expect("a word row pushes a word"), m2)
                 })
             })
         }),
-        Src::Call(to, args) => cps_args(w, e, c, args, vec![], &|c, xs| e.call(c, to.unwrap_or(e.own), xs, k)),
+        Src::If(o, a, b, t, f) => cps(w, e, c, mu, a, &|c, x, m1| {
+            let (x, m1) = (c.mark(x), c.mark(m1));
+            let mu1 = c.at(m1);
+            cps(w, e, c, mu1, b, &|c, y, m2| {
+                let (args, m2) = ([c.at(x), y], c.mark(m2));
+                w.apply_row(c, e.r, Class::Bit, row_term(w, o), None, &args, None, &|c, cond, _| {
+                    let mu2 = c.at(m2);
+                    let (t2, f2) = (cps(w, e, c, mu2.clone(), t, k), cps(w, e, c, mu2, f, k));
+                    e.choose(c, cond.expect("a bit row pushes a bit"), t2, f2)
+                })
+            })
+        }),
+        Src::Call(to, args) => cps_args(w, e, c, mu, args, vec![], &|c, xs, m1| e.call(c, to.unwrap_or(e.own), xs, m1, k)),
         // the lowering's order: the head, its environment half (`shr_u` 32, guarded; the value is unused), the
         // arguments, the head again, then the dispatch on its table index (`wrap`)
-        Src::Apply(head, args) => cps(w, e, c, head, &|c, x| {
-            let x = c.mark(x);
+        Src::Apply(head, args) => cps(w, e, c, mu, head, &|c, x, m1| {
+            let (x, m1) = (c.mark(x), c.mark(m1));
             let y = c.mark(lit(e.n, 32));
             let row = w.table.row("shr_u").expect("parse admits closures only with their rows");
             let (dom, xy, zz) = (constant_n(row.dom.circuit, w.n), [c.at(x), c.at(y)], c.at(e.z));
-            apply_row(c, row.class, row_term(w, "shr_u"), Some(dom), &xy, &pick, zz, &|c, _| {
-                cps_args(w, e, c, args, vec![], &|c, xs| cps(w, e, c, head, &|c, hw| e.call_dyn(c, app(row_term(w, "wrap"), hw), xs, k)))
+            w.apply_row(c, e.r, row.class, row_term(w, "shr_u"), Some((dom, pick, zz)), &xy, None, &|c, _, _| {
+                let mu1 = c.at(m1);
+                cps_args(w, e, c, mu1, args, vec![], &|c, xs, m2| {
+                    cps(w, e, c, m2, head, &|c, hw, m3| e.call_dyn(c, app(row_term(w, "wrap"), hw), xs, m3, k))
+                })
             })
         }),
     })
@@ -92,5 +102,5 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, s: &Src, k: &dyn Fn(&mut Cx, Expr)
 
 /// `src` as the source function the statement and the proof take: `cps` on a machine `w`.
 pub fn src_fn<'t>(w: Machine<'t>, src: Src) -> Box<SrcFn<'t>> {
-    Box::new(move |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| cps(&w, e, c, &src, k))
+    Box::new(move |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &src, k))
 }

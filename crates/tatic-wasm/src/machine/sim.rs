@@ -118,14 +118,14 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
         // the head telescope, then one hypothesis per callee: its law, stated under the same probe
         let mut tys = head_tys(w);
         for &p in &cs {
-            tys.push(ty!(|c, x| Ctxt::new(c, w, module, ch, x[0], x[2], x[3]).law(c, p)));
+            tys.push(ty!(|c, x| Ctxt::new(c, w, module, ch, x[0], x[2], x[3], MemMarks::of(x, 4)).law(c, p)));
         }
         tele(c, &tys, &mut vec![], &lam, &mut |c, x| {
-            let (fuel, gn, r, z) = (x[0], x[1], x[2], x[3]);
-            let cx = Ctxt::new(c, w, module, ch, fuel, r, z);
+            let (fuel, gn, r, z, mem) = (x[0], x[1], x[2], x[3], MemMarks::of(x, 4));
+            let cx = Ctxt::new(c, w, module, ch, fuel, r, z, mem);
             let rules: Vec<CallRule> = cs
                 .iter()
-                .zip(&x[4..])
+                .zip(&x[9..])
                 .map(|(p, hc)| {
                     let re = cx.real(c, *p);
                     CallRule { head: fuel, g: cx.g(*p), bm: re.bm, bs: re.bs, law: *hc }
@@ -134,36 +134,36 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
             let (hm, tm) = (cx.hm, cx.tm);
             let own = cx.real(c, k);
             let (bm, bs) = (own.bm, own.bs);
-            let (hs0, ts0) = (g.hs(c, r), g.ts(c, r, z));
+            let (hs0, ts0) = (g.hs(c, r, mem.mem), g.ts(c, r, mem.mem, z));
             let (hs, ts) = (c.mark(hs0), c.mark(ts0));
-            g.binders(c, r, &lam, &mut |c, y| {
+            g.binders(c, r, mem.mem, &lam, &mut |c, y| {
                 // the motive at a fuel: the binders, then the two sides
                 let mot = |c: &mut Cx, mm: Expr| {
                     let mm = c.mark(mm);
-                    g.binders(c, r, &pi, &mut |c, y| {
+                    g.binders(c, r, mem.mem, &pi, &mut |c, y| {
                         let ya: Vec<Expr> = y[1..1 + m].iter().map(|a| c.at(*a)).collect();
                         let (mu, kmm, kss) = (y[1 + m], y[2 + m], y[3 + m]);
                         let l = app3(apps(c.at(mm), vec![c.at(hm), c.at(tm), c.at(bm)]), g.frame(&ya), c.at(mu), c.at(kmm));
-                        let rhs = apps(c.at(mm), [vec![c.at(hs), c.at(ts), c.at(bs)], ya, vec![c.at(kss)]].concat());
+                        let rhs = apps(c.at(mm), [vec![c.at(hs), c.at(ts), c.at(bs)], ya, vec![c.at(mu), c.at(kss)]].concat());
                         id(c.at(r), l, rhs)
                     })
                 };
                 let motive = c.lam(nat2(), |c, mm| mot(c, c.at(mm)));
-                let hz = g.binders(c, r, &lam, &mut |c, _| refl(c.at(z)));
+                let hz = g.binders(c, r, mem.mem, &lam, &mut |c, _| refl(c.at(z)));
                 let step = c.lam(nat2(), |c, j| {
                     let ih_ty = mot(c, c.at(j));
                     c.lam(ih_ty, |c, ih| {
-                        g.binders(c, r, &lam, &mut |c, y| {
+                        g.binders(c, r, mem.mem, &lam, &mut |c, y| {
                             // the entry itself is a call like any callee's: through `j`, with the hypothesis for its law
                             let own = CallRule { head: j, g, bm, bs, law: ih };
                             let all_rules: Vec<CallRule> = std::iter::once(own).chain(rules.iter().copied()).collect();
-                            let sim = Sim { g: &g, r, ch, d: y[0], km: y[2 + m], ks: y[3 + m], rel: y[4 + m], rules: &all_rules, conts: RefCell::default() };
+                            let sim = Sim { g: &g, r, mem, ch, d: y[0], km: y[2 + m], ks: y[3 + m], rel: y[4 + m], rules: &all_rules, conts: RefCell::default() };
                             let ya: Vec<Expr> = y[1..1 + m].iter().map(|a| c.at(*a)).collect();
                             let fr = g.frame(&ya);
                             let mj = apps(c.at(j), vec![c.at(hm), c.at(tm), c.at(bm)]);
                             let sj = apps(c.at(j), vec![c.at(hs), c.at(ts), c.at(bs)]);
                             let m0 = apps(c.at(bm), vec![mj, fr, c.at(y[1 + m]), c.at(y[2 + m])]);
-                            let s0 = apps(c.at(bs), [vec![sj], ya, vec![c.at(y[3 + m])]].concat());
+                            let s0 = apps(c.at(bs), [vec![sj], ya, vec![c.at(y[1 + m]), c.at(y[3 + m])]].concat());
                             match sim.sim(c, m0, s0, "body") {
                                 Ok(p) => p,
                                 Err(e) => {
@@ -201,7 +201,7 @@ fn closed(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr, Str
         let mut all: Vec<Expr> = nzs.iter().map(|a| c.at(*a)).collect();
         for (p, cl) in cs.iter().zip(&closed_callees) {
             let gc = G::fixed(w, module[*p].as_ref().expect("proof_open found the callee").entry.arity);
-            let law = gc.binders(c, nzs[2], &lam, &mut |c, y| {
+            let law = gc.binders(c, nzs[2], nzs[4], &lam, &mut |c, y| {
                 apps(*cl, [nzs.iter().map(|a| c.at(*a)).collect::<Vec<_>>(), y.iter().map(|a| c.at(*a)).collect()].concat())
             });
             all.push(law);
@@ -225,6 +225,7 @@ pub fn prove(m: &Machine, module: &[Option<ModEntry>], entry: usize) -> Result<E
 struct Sim<'g, 't> {
     g: &'g G<'t>,
     r: At,
+    mem: MemMarks,
     ch: At,
     /// The walk's own copy of the lifting numeral every law and the induction hypothesis take first.
     d: At,
@@ -271,7 +272,7 @@ impl Sim<'_, '_> {
         Ok(xs)
     }
 
-    /// `Pi a mu. Id(R, k2 a mu, ks2 a)`, from walking the two continuations under their binders, once per pair and
+    /// `Pi a mu. Id(R, k2 a mu, ks2 a mu)`, from walking the two continuations under their binders, once per pair and
     /// depth (`conts`).
     fn cont_rel(&self, c: &mut Cx, k2: Expr, ks2: Expr, path: &str) -> Result<Expr, String> {
         let d = c.depth();
@@ -289,9 +290,9 @@ impl Sim<'_, '_> {
         let failed: RefCell<Option<String>> = RefCell::new(None);
         let w = self.g.w;
         let rel2 = c.lam(self.g.v(), |c, a| {
-            let mem = w.mem(c, self.r);
+            let mem = w.mem(c, self.mem.mem);
             c.lam(mem, |c, mu| {
-                let (l, r) = (app2(c.at(k2m), c.at(a), c.at(mu)), app(c.at(ks2m), c.at(a)));
+                let (l, r) = (app2(c.at(k2m), c.at(a), c.at(mu)), app2(c.at(ks2m), c.at(a), c.at(mu)));
                 match self.sim(c, l, r, &format!("{path}/after")) {
                     Ok(p) => p,
                     Err(e) => {
@@ -319,7 +320,7 @@ impl Sim<'_, '_> {
                 let (mk, sk) = kinds(c);
                 return Err(format!("{path}: the machine {mk} but the source {sk}"));
             }
-            if ma.len() != 2 || sa.len() != 1 || !def_eq(&ma[0], &sa[0]) {
+            if ma.len() != 2 || sa.len() != 2 || !def_eq(&ma[0], &sa[0]) || !def_eq(&ma[1], &sa[1]) {
                 return Err(format!("{path}: both return, with different values"));
             }
             return Ok(apps(c.at(self.rel), vec![ma[0], ma[1]]));
@@ -349,11 +350,15 @@ impl Sim<'_, '_> {
                 return Err(format!("{path}: the machine calls a function that is neither this one nor one of its callees"));
             };
             let mc = rule.g.m;
-            if sh != c.at(rule.head) || sa.len() != 3 + mc + 1 || !def_eq(&sa[2], &c.at(rule.bs)) {
+            if sh != c.at(rule.head) || sa.len() != 3 + mc + 2 || !def_eq(&sa[2], &c.at(rule.bs)) {
                 let sk = kinds(c).1;
                 return Err(format!("{path}: the machine calls a function but the source {sk} (or another function, or another arity)"));
             }
             let (fr2, mu2, k2, ks2) = (ma[3], ma[4], ma[5], sa[sa.len() - 1]);
+            // the source's memory at the call, checked as the frame's slots are checked against the arguments
+            if !def_eq(&sa[3 + mc], &mu2) {
+                return Err(format!("{path}: at the call, the source's memory is not the machine's"));
+            }
             let src_args = &sa[3..3 + mc];
             // the frame: each parameter slot holds the source's argument, the padding 0
             let slots = self.slots(fr2, path)?;

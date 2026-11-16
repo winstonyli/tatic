@@ -1,23 +1,28 @@
 //! The one statement (D4; `docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`), trusted: what it means for
 //! the machine's code of a module entry to simulate the entry's source, for every fuel.
 //!
-//! For fuel `N` with `GoodNat N`, every answer sort `R`, out-of-fuel answer `z`, arguments `a_i`, memory `mu`, machine
-//! continuation `km` and source continuation `ks`, the LAW of an entry is
+//! For fuel `N` with `GoodNat N`, every answer sort `R`, the abstract memory `Mem al nx ld st` (a sort `Mem`, an
+//! allocator `al : Mem -> V -> V` with its next memory `nx : Mem -> V -> Mem`, a load `ld : Mem -> V -> V -> V` and a
+//! store `st : Mem -> V -> V -> V -> Mem`), out-of-fuel answer `z`, arguments `a_i`, memory `mu`, machine continuation
+//! `km` and source continuation `ks`, the LAW of an entry is
 //!
 //! ```text
-//! (Pi a mu. km a mu = ks a) -> N H timeout Bm (frame a..) mu km = N Hs ts Bs a.. ks
+//! (Pi a mu. km a mu = ks a mu) -> N H timeout Bm (frame a..) mu km = N Hs ts Bs a.. mu ks
 //! ```
 //!
 //! `Bm = \env fr mu k. M (prog code) fr 0 mu`, the body's answer passed to `k`, is the machine's step; `N H timeout Bm`
 //! unrolls it `N` times from `timeout` (`H = Fr -> Mem -> Ret -> R`, `Ret = V -> Mem -> R`). A `Call(j)` continues into
 //! the module's table `\i fr mu k. (i == own) (env fr mu k) ((i == c) (N H timeout Bm_c fr mu k) .. z)`: the entry's own
 //! position runs the `env` the fixpoint hands it, a callee its own fixpoint over the same fuel, anything else answers
-//! `z`. `Bs = \g x.. ks. src`,
-//! built by the entry's source closure (`SrcFn`) over the telescope's variables, is the source's step, unrolled the same
-//! way (`Hs = V^m -> (V -> R) -> R`). Every law, the motive, the step and the hypothesis of the generator's induction
-//! (`sim.rs`, untrusted) share ONE telescope `d, a.., mu, km, ks, rel`. `d` is a numeral binder that lifts the
+//! `z`. `Bs = \g x.. mu ks. src`,
+//! built by the entry's source closure (`SrcFn`, which takes the memory `mu` and a continuation of the answer and the
+//! memory after it) over the telescope's variables, is the source's step, unrolled the same way
+//! (`Hs = V^m -> Mem -> (V -> Mem -> R) -> R`). Every law, the motive, the step and the hypothesis of the generator's
+//! induction (`sim.rs`, untrusted) share ONE telescope `d, a.., mu, km, ks, rel` after the head `.. R z Mem al nx ld
+//! st` (`head_tys`). `d` is a numeral binder that lifts the
 //! induction motive to Sort3 (the kernel is not cumulative); it is vestigial in the statement. The frame is `Fr`, padded
-//! with zeros to the module's width (the widest entry's arity, or the widest `CallIndirect`'s).
+//! with zeros to the module's width (the widest entry's arity, or the widest `CallIndirect`'s). No row reads or writes
+//! the memory yet (`Mem11` and `Mem20` have none): the two sides pass it along, and a return compares the memory too.
 //!
 //! `statement` builds the proposition and `sim.rs` proves it; both take the same pieces from here, so the generator
 //! cannot prove another statement than the one the kernel checks it against.
@@ -31,6 +36,8 @@ use std::cell::RefCell;
 pub struct SEnv<'a> {
     pub n: usize,
     pub r: At,
+    /// The statement's abstract memory `Mem al nx ld st`.
+    pub mem: MemMarks,
     /// The `R`-typed answer a Word guard's else branch takes (the statement's out-of-fuel answer `z`).
     pub z: At,
     pub g: At,
@@ -55,28 +62,37 @@ impl SEnv<'_> {
             self.callees.iter().find(|(p, _)| *p == pos).unwrap_or_else(|| panic!("no callee at position {pos}")).1
         }
     }
-    /// The function at module position `pos` applied to `args`, its answer passed to `k`: `g args (\res. k res)` for
-    /// the entry itself (`pos == own`), `S_N^pos args (\res. k res)` for a callee.
-    pub fn call(&self, c: &mut Cx, pos: usize, args: &[At], k: &dyn Fn(&mut Cx, Expr) -> Expr) -> Expr {
+    /// The continuation `\res mu2. k res mu2` handed to a callee, lifted so the rest of the source it holds is not copied
+    /// each time the call is moved under more binders.
+    fn kont(&self, c: &mut Cx, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
+        let kont = c.lam(bv_ty(self.n), |c, res| {
+            let mem = c.at(self.mem.mem);
+            c.lam(mem, |c, mu2| k(c, c.at(res), c.at(mu2)))
+        });
+        c.lift(kont)
+    }
+    /// The function at module position `pos` applied to `args` at the memory `mu`, its answer and final memory passed
+    /// to `k`: `g args mu (\res mu2. k res mu2)` for the entry itself (`pos == own`), `S_N^pos args mu (..)` for a callee.
+    pub fn call(&self, c: &mut Cx, pos: usize, args: &[At], mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
         let f = self.callee(pos);
-        // lifted, so the rest of the source it holds is not copied each time the call is moved under more binders
-        let kont = c.lam(bv_ty(self.n), |c, res| k(c, c.at(res)));
-        let kont = c.lift(kont);
+        let kont = self.kont(c, k);
         let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
+        xs.push(mu);
         xs.push(kont);
         apps(c.at(f), xs)
     }
     /// A closure call: the function whose table index is the word `idx`, over the dynamic set for the arity of `args`,
-    /// applied to them, its answer passed to `k`. `(idx == p1) (call p1) ((idx == p2) (call p2) .. z)`, each `call p`
-    /// the static call at `p` and each test a `choose` on `eq_bit` (the machine's `CallIndirect` builds the same chain
-    /// through `dispatch_chain`); an index outside the set answers `z`. `k` is bound once, outside the chain.
-    pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], k: &dyn Fn(&mut Cx, Expr) -> Expr) -> Expr {
-        let kont = c.lam(bv_ty(self.n), |c, res| k(c, c.at(res)));
-        let kont = c.lift(kont);
+    /// applied to them at the memory `mu`, its answer and memory passed to `k`. `(idx == p1) (call p1) ((idx == p2) (call
+    /// p2) .. z)`, each `call p` the static call at `p` and each test a `choose` on `eq_bit` (the machine's `CallIndirect`
+    /// builds the same chain through `dispatch_chain`); an index outside the set answers `z`. `k` is bound once, outside
+    /// the chain.
+    pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
+        let kont = self.kont(c, k);
         let set = self.dynamic.get(args.len()).map_or(&[][..], |s| s.as_slice());
         let z = c.at(self.z);
         dispatch_chain(c, set, z, &mut |c, p, rest| {
             let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
+            xs.push(mu);
             xs.push(kont);
             let cond = app2(eq_bit(self.n), idx, lit(self.n, p as u128));
             self.choose(c, cond, apps(c.at(self.callee(p)), xs), rest)
@@ -84,8 +100,10 @@ impl SEnv<'_> {
     }
 }
 
-/// The source in continuation-passing form: given the environment and the final continuation, its meaning.
-pub type SrcFn<'a> = dyn Fn(&mut Cx, &SEnv, &dyn Fn(&mut Cx, Expr) -> Expr) -> Expr + 'a;
+/// The source in continuation-passing form: given the environment, the memory `mu` it starts at (an `Expr`: after a
+/// store or an allocation it is a computed term, not a mark) and the final continuation, which takes the answer and the
+/// memory after, its meaning.
+pub type SrcFn<'a> = dyn Fn(&mut Cx, &SEnv, Expr, &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr + 'a;
 
 /// One function of a module: its record and its source closure. Its table index is its position in the module's list.
 pub struct ModEntry<'a> {
@@ -118,14 +136,14 @@ pub(super) fn widen<'t>(m: &Machine<'t>, module: &[Option<ModEntry>]) -> Machine
 /// Deliberately not `cfg(test)`: the mutation tests then check the same compiled statement code that ships, rather than
 /// a test-only variant of the trusted builder (decided 2026-11-11, f1).
 pub(super) struct Clauses {
-    /// The relation's body for `r, km, ks, a, mu`: `Id(R, km a mu, ks a)` in `FIXED`.
+    /// The relation's body for `r, km, ks, a, mu`: `Id(R, km a mu, ks a mu)` in `FIXED`.
     pub relate: fn(&mut Cx, At, At, At, At, At) -> Expr,
     /// `Pi N (GoodNat N)` in the statement (and the proof); false states it at one fixed fuel numeral.
     pub quantify_fuel: bool,
 }
 
 fn relate_fixed(c: &mut Cx, r: At, km: At, ks: At, a: At, mu: At) -> Expr {
-    id(c.at(r), app2(c.at(km), c.at(a), c.at(mu)), app(c.at(ks), c.at(a)))
+    id(c.at(r), app2(c.at(km), c.at(a), c.at(mu)), app2(c.at(ks), c.at(a), c.at(mu)))
 }
 
 pub(super) const FIXED: Clauses = Clauses { relate: relate_fixed, quantify_fuel: true };
@@ -147,28 +165,28 @@ impl<'t> G<'t> {
         self.w.v()
     }
     /// `Ret = V -> Mem -> R`.
-    pub fn ret_m(&self, c: &mut Cx, r: At) -> Expr {
-        let mem = self.w.mem(c, r);
-        arrow(self.v(), arrow(mem, c.at(r)))
+    pub fn ret_m(&self, c: &Cx, r: At, mem: At) -> Expr {
+        arrow(self.v(), arrow(self.w.mem(c, mem), c.at(r)))
     }
     /// `H = Fr -> Mem -> Ret -> R`.
-    pub fn hm(&self, c: &mut Cx, r: At) -> Expr {
-        let (mem, ret) = (self.w.mem(c, r), self.ret_m(c, r));
-        arrow(self.w.fr(), arrow(mem, arrow(ret, c.at(r))))
+    pub fn hm(&self, c: &Cx, r: At, mem: At) -> Expr {
+        let (mt, ret) = (self.w.mem(c, mem), self.ret_m(c, r, mem));
+        arrow(self.w.fr(), arrow(mt, arrow(ret, c.at(r))))
     }
-    pub fn ret_s(&self, c: &Cx, r: At) -> Expr {
-        arrow(self.v(), c.at(r))
+    /// `Ret_s = V -> Mem -> R`: the source's answer and the memory it leaves.
+    pub fn ret_s(&self, c: &Cx, r: At, mem: At) -> Expr {
+        arrow(self.v(), arrow(self.w.mem(c, mem), c.at(r)))
     }
-    /// `Hs = V^m -> (V -> R) -> R`.
-    pub fn hs(&self, c: &Cx, r: At) -> Expr {
-        (0..self.m).fold(arrow(self.ret_s(c, r), c.at(r)), |acc, _| arrow(self.v(), acc))
+    /// `Hs = V^m -> Mem -> Ret_s -> R`.
+    pub fn hs(&self, c: &Cx, r: At, mem: At) -> Expr {
+        (0..self.m).fold(arrow(self.w.mem(c, mem), arrow(self.ret_s(c, r, mem), c.at(r))), |acc, _| arrow(self.v(), acc))
     }
-    /// `Pi a mu. Id(R, km a mu, ks a)`.
-    pub fn rel_ty(&self, c: &mut Cx, r: At, km: At, ks: At) -> Expr {
+    /// `Pi a mu. Id(R, km a mu, ks a mu)`.
+    pub fn rel_ty(&self, c: &mut Cx, r: At, mem: At, km: At, ks: At) -> Expr {
         let (w, relate) = (self.w, self.cl.relate);
         c.pi(self.v(), |c, a| {
-            let mem = w.mem(c, r);
-            c.pi(mem, |c, mu| relate(c, r, km, ks, a, mu))
+            let mt = w.mem(c, mem);
+            c.pi(mt, |c, mu| relate(c, r, km, ks, a, mu))
         })
     }
     /// The frame holding the parameters `args`, zeros after.
@@ -176,36 +194,39 @@ impl<'t> G<'t> {
         self.w.frame(args)
     }
     /// `timeout = \fr mu k. z`.
-    pub fn tm(&self, c: &mut Cx, r: At, z: At) -> Expr {
+    pub fn tm(&self, c: &mut Cx, r: At, mem: At, z: At) -> Expr {
         let w = self.w;
         c.lam(w.fr(), |c, _| {
-            let mem = w.mem(c, r);
-            c.lam(mem, |c, _| {
-                let ret = self.ret_m(c, r);
+            let mt = w.mem(c, mem);
+            c.lam(mt, |c, _| {
+                let ret = self.ret_m(c, r, mem);
                 c.lam(ret, |c, _| c.at(z))
             })
         })
     }
-    /// `ts = \x.. k. z`.
-    pub fn ts(&self, c: &mut Cx, r: At, z: At) -> Expr {
+    /// `ts = \x.. mu k. z`.
+    pub fn ts(&self, c: &mut Cx, r: At, mem: At, z: At) -> Expr {
         let n = self.w.n;
         let args: Vec<Ty> = (0..self.m).map(|_| ty!(|_c, _x| bv_ty(n))).collect();
         tele(c, &args, &mut vec![], &lam, &mut |c, _| {
-            let rs = self.ret_s(c, r);
-            c.lam(rs, |c, _| c.at(z))
+            let mt = self.w.mem(c, mem);
+            c.lam(mt, |c, _| {
+                let rs = self.ret_s(c, r, mem);
+                c.lam(rs, |c, _| c.at(z))
+            })
         })
     }
     /// `Bm = \env fr mu k. M (prog code) fr 0 mu`, the body's answer passed to `k`; `ch` is the probe, and `table`
     /// builds the module's callee environment from `env` (the entry's own fuel-unrolled step).
     #[allow(clippy::too_many_arguments)]
-    pub fn bm(&self, c: &mut Cx, r: At, z: At, ch: At, code: &[Ins], arities: &[Option<usize>], dynamic: &[Vec<usize>], table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
+    pub fn bm(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, code: &[Ins], arities: &[Option<usize>], dynamic: &[Vec<usize>], table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
         let (w, n) = (self.w, self.w.n);
-        let hm = self.hm(c, r);
+        let hm = self.hm(c, r, mem.mem);
         c.lam(hm, |c, env| {
             c.lam(w.fr(), |c, fr| {
-                let mem = w.mem(c, r);
-                c.lam(mem, |c, mu| {
-                    let rm = self.ret_m(c, r);
+                let mt = w.mem(c, mem.mem);
+                c.lam(mt, |c, mu| {
+                    let rm = self.ret_m(c, r, mem.mem);
                     c.lam(rm, |c, k| {
                         let base = c.mark(w.v());
                         let p = w.prog(c, code, &[], base, arities);
@@ -213,8 +234,8 @@ impl<'t> G<'t> {
                         let st_ty = prod(w.v(), c.at(base));
                         let kk = c.lam(w.fr(), |c, _| {
                             c.lam(st_ty, |c, st| {
-                                let mem = w.mem(c, r);
-                                c.lam(mem, |c, mu2| w.split(c, r, w.v(), base, st, |c, y, _| app2(c.at(k), c.at(y), c.at(mu2))))
+                                let mt = w.mem(c, mem.mem);
+                                c.lam(mt, |c, mu2| w.split(c, r, w.v(), base, st, |c, y, _| app2(c.at(k), c.at(y), c.at(mu2))))
                             })
                         });
                         let kk = c.mark(kk);
@@ -223,50 +244,69 @@ impl<'t> G<'t> {
                         // a `Br` continues into the entry's own previous-fuel step at a frame and memory, with this
                         // activation's `k`: a restart consumes one fuel, as `Call(own)` does
                         let restart = c.lam(w.fr(), |c, fr2| {
-                            let mem = w.mem(c, r);
-                            c.lam(mem, |c, mu2| app3(c.at(env), c.at(fr2), c.at(mu2), c.at(k)))
+                            let mt = w.mem(c, mem.mem);
+                            c.lam(mt, |c, mu2| app3(c.at(env), c.at(fr2), c.at(mu2), c.at(k)))
                         });
                         let restart = c.mark(restart);
-                        let m = w.meaning(c, p, kk, &MeaningEnv { r, ch, z, calls: tbl, restart, dynamic, direct: &direct });
+                        let m = w.meaning(c, p, kk, &MeaningEnv { r, mem, ch, z, calls: tbl, restart, dynamic, direct: &direct });
                         app3(m, c.at(fr), lit(n, 0), c.at(mu))
                     })
                 })
             })
         })
     }
-    /// `Bs = \g x.. ks. src`, `src` built by the entry's source closure; `fuel`, `callees` and `dynamic` are the module's.
+    /// `Bs = \g x.. mu ks. src`, `src` built by the entry's source closure at the memory `mu`; `fuel`, `callees` and
+    /// `dynamic` are the module's.
     #[allow(clippy::too_many_arguments)]
-    pub fn bs(&self, c: &mut Cx, r: At, z: At, ch: At, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)], dynamic: &[Vec<usize>]) -> Expr {
+    pub fn bs(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)], dynamic: &[Vec<usize>]) -> Expr {
         let n = self.w.n;
-        let hs = self.hs(c, r);
+        let hs = self.hs(c, r, mem.mem);
         c.lam(hs, |c, g| {
             let vs: Vec<Ty> = (0..self.m).map(|_| ty!(|_c, _x| bv_ty(n))).collect();
             tele(c, &vs, &mut vec![], &lam, &mut |c, xs| {
-                let rs = self.ret_s(c, r);
-                c.lam(rs, |c, ks| {
-                    let env = SEnv { n, r, z, g, params: xs.to_vec(), ch, fuel, own, callees: callees.to_vec(), dynamic };
-                    src(c, &env, &|c, v| app(c.at(ks), v))
+                let mt = self.w.mem(c, mem.mem);
+                c.lam(mt, |c, mu| {
+                    let rs = self.ret_s(c, r, mem.mem);
+                    c.lam(rs, |c, ks| {
+                        let env = SEnv { n, r, mem, z, g, params: xs.to_vec(), ch, fuel, own, callees: callees.to_vec(), dynamic };
+                        src(c, &env, c.at(mu), &|c, v, after| app2(c.at(ks), v, after))
+                    })
                 })
             })
         })
     }
-    /// The binders of an entry's law (after `N gn R z`) and of the induction's motive, step and hypothesis: ONE
-    /// telescope, the dummy numeral that lifts the motive to Sort3, then `d, a_0..a_{m-1}, mu, km, ks, rel`.
-    pub fn binders(&self, c: &mut Cx, r: At, wrap: &dyn Fn(Expr, Expr) -> Expr, body: &mut dyn FnMut(&mut Cx, &[At]) -> Expr) -> Expr {
+    /// The binders of an entry's law (after `N gn R z Mem al nx ld st`) and of the induction's motive, step and
+    /// hypothesis: ONE telescope, the dummy numeral that lifts the motive to Sort3, then `d, a_0..a_{m-1}, mu, km, ks, rel`.
+    pub fn binders(&self, c: &mut Cx, r: At, mem: At, wrap: &dyn Fn(Expr, Expr) -> Expr, body: &mut dyn FnMut(&mut Cx, &[At]) -> Expr) -> Expr {
         let (g, n, m) = (self, self.w.n, self.m);
         let mut tys: Vec<Ty> = vec![ty!(|_c, _x| nat2())];
         tys.extend((0..m).map(|_| ty!(|_c, _x| bv_ty(n))));
-        tys.push(ty!(|c, _x| g.w.mem(c, r)));
-        tys.push(ty!(|c, _x| g.ret_m(c, r)));
-        tys.push(ty!(|c, _x| g.ret_s(c, r)));
-        tys.push(ty!(|c, x| g.rel_ty(c, r, x[m + 2], x[m + 3])));
+        tys.push(ty!(|c, _x| g.w.mem(c, mem)));
+        tys.push(ty!(|c, _x| g.ret_m(c, r, mem)));
+        tys.push(ty!(|c, _x| g.ret_s(c, r, mem)));
+        tys.push(ty!(|c, x| g.rel_ty(c, r, mem, x[m + 2], x[m + 3])));
         tele(c, &tys, &mut vec![], wrap, body)
     }
 }
 
-/// The telescope `N gn R z` (the proof adds its callees' laws after it).
+/// The five binders `Mem al nx ld st` that follow `x[at - 1]` in a telescope: the abstract memory the statement
+/// quantifies, in `Sort0`, with an allocator's address and next memory, a load and a store.
+pub(super) fn mem_tys<'a>(w: Machine<'a>, at: usize) -> Vec<Ty<'a>> {
+    let v = w.v();
+    vec![
+        ty!(|_c, _x| sort(0)),
+        ty!(|c, x| arrow(c.at(x[at]), arrow(v, v))),
+        ty!(|c, x| arrow(c.at(x[at]), arrow(v, c.at(x[at])))),
+        ty!(|c, x| arrow(c.at(x[at]), arrow(v, arrow(v, v)))),
+        ty!(|c, x| arrow(c.at(x[at]), arrow(v, arrow(v, arrow(v, c.at(x[at])))))),
+    ]
+}
+
+/// The telescope `N gn R z Mem al nx ld st` (the proof adds its callees' laws after it).
 pub(super) fn head_tys<'a>(w: Machine<'a>) -> Vec<Ty<'a>> {
-    vec![ty!(|_c, _x| nat2()), ty!(|c, x| w.good_nat(c, x[0])), ty!(|_c, _x| sort(0)), ty!(|c, x| c.at(x[2]))]
+    let mut tys: Vec<Ty<'a>> = vec![ty!(|_c, _x| nat2()), ty!(|c, x| w.good_nat(c, x[0])), ty!(|_c, _x| sort(0)), ty!(|c, x| c.at(x[2]))];
+    tys.extend(mem_tys(w, 4));
+    tys
 }
 
 /// `body` built under the probe `CH : ch_ty()`, then `choose_fn` put in for it: how the statement gets the real choice.
@@ -297,6 +337,8 @@ pub(super) struct Ctxt<'a> {
     pub fuel: At,
     pub r: At,
     pub z: At,
+    /// The statement's abstract memory `Mem al nx ld st`.
+    pub mem: MemMarks,
     pub hm: At,
     pub tm: At,
     /// `arities[j]`: the words position `j` pops (`None`: no entry there).
@@ -310,19 +352,20 @@ pub(super) struct Ctxt<'a> {
 }
 
 impl<'a> Ctxt<'a> {
-    pub fn new(c: &mut Cx, w: Machine<'a>, module: &'a [Option<ModEntry<'a>>], ch: At, fuel: At, r: At, z: At) -> Self {
+    #[allow(clippy::too_many_arguments)]
+    pub fn new(c: &mut Cx, w: Machine<'a>, module: &'a [Option<ModEntry<'a>>], ch: At, fuel: At, r: At, z: At, mem: MemMarks) -> Self {
         let g0 = G::fixed(w, 0);
         let hm = {
-            let e = g0.hm(c, r);
+            let e = g0.hm(c, r, mem.mem);
             c.mark(e)
         };
         let tm = {
-            let e = g0.tm(c, r, z);
+            let e = g0.tm(c, r, mem.mem, z);
             c.mark(e)
         };
         let arities = module.iter().map(|e| e.as_ref().map(|e| e.entry.arity)).collect();
         let dynamic = dynamic_sets(&records_of(module));
-        Ctxt { w, module, ch, fuel, r, z, hm, tm, arities, dynamic, cl: &FIXED, memo: RefCell::new(vec![None; module.len()]), building: RefCell::new(vec![]) }
+        Ctxt { w, module, ch, fuel, r, z, mem, hm, tm, arities, dynamic, cl: &FIXED, memo: RefCell::new(vec![None; module.len()]), building: RefCell::new(vec![]) }
     }
     pub fn entry(&self, k: usize) -> &'a ModEntry<'a> {
         self.module.get(k).and_then(|e| e.as_ref()).unwrap_or_else(|| panic!("no module entry at position {k}"))
@@ -336,9 +379,9 @@ impl<'a> Ctxt<'a> {
         let (w, r, z, n) = (self.w, self.r, self.z, self.w.n);
         c.lam(w.v(), |c, i| {
             c.lam(w.fr(), |c, fr| {
-                let mem = w.mem(c, r);
-                c.lam(mem, |c, mu| {
-                    let rm = G::fixed(w, 0).ret_m(c, r);
+                let mt = w.mem(c, self.mem.mem);
+                c.lam(mt, |c, mu| {
+                    let rm = G::fixed(w, 0).ret_m(c, r, self.mem.mem);
                     c.lam(rm, |c, kont| {
                         let pick = |c: &Cx, pos: usize, yes: Expr, no: Expr| app3(app2(eq_bv(n), c.at(i), lit(n, pos as u128)), c.at(r), yes, no);
                         let mut acc = c.at(z);
@@ -355,13 +398,13 @@ impl<'a> Ctxt<'a> {
     fn bm_bs(&self, c: &mut Cx, k: usize) -> (Expr, Expr) {
         let (e, g) = (self.entry(k), self.g(k));
         let cs: Vec<(usize, Real)> = callees(k, &e.entry.code, &self.dynamic).into_iter().map(|p| (p, self.real(c, p))).collect();
-        let bm = g.bm(c, self.r, self.z, self.ch, &e.entry.code, &self.arities, &self.dynamic, &|c, env| {
+        let bm = g.bm(c, self.r, self.mem, self.z, self.ch, &e.entry.code, &self.arities, &self.dynamic, &|c, env| {
             // the entry's own position first, then its callees': the table's chain and the direct arms read this one list
             let picks: Vec<(usize, At)> = std::iter::once((k, env)).chain(cs.iter().map(|(p, re)| (*p, re.hc))).collect();
             (self.table(c, &picks), picks)
         });
         let scs: Vec<(usize, At)> = cs.iter().map(|(p, re)| (*p, re.sc)).collect();
-        let bs = g.bs(c, self.r, self.z, self.ch, e.src, self.fuel, k, &scs, &self.dynamic);
+        let bs = g.bs(c, self.r, self.mem, self.z, self.ch, e.src, self.fuel, k, &scs, &self.dynamic);
         (bm, bs)
     }
     /// Entry `k`'s pieces, built once: the statement's and the proof's alike.
@@ -378,7 +421,7 @@ impl<'a> Ctxt<'a> {
         // prefix the kernel instantiates once per argument list (`docs/tier-cycle/`, "Unary closure calls nested
         // (2026-11-14)").
         let (bm, bs) = (c.mark(c.lift(bm)), c.mark(bs));
-        let (hs, ts) = (g.hs(c, self.r), g.ts(c, self.r, self.z));
+        let (hs, ts) = (g.hs(c, self.r, self.mem.mem), g.ts(c, self.r, self.mem.mem, self.z));
         let (hs, ts) = (c.mark(hs), c.mark(ts));
         let hc = c.mark(apps(c.at(self.fuel), vec![c.at(self.hm), c.at(self.tm), c.at(bm)]));
         let sc = c.mark(apps(c.at(self.fuel), vec![c.at(hs), c.at(ts), c.at(bs)]));
@@ -387,17 +430,17 @@ impl<'a> Ctxt<'a> {
         self.memo.borrow_mut()[k] = Some(re);
         re
     }
-    /// The law of entry `k`: `Pi d x.. mu km ks rel. Id(R, N H timeout Bm_k (frame x..) mu km, N Hs ts Bs_k x.. ks)`.
+    /// The law of entry `k`: `Pi d x.. mu km ks rel. Id(R, N H timeout Bm_k (frame x..) mu km, N Hs ts Bs_k x.. mu ks)`.
     pub fn law(&self, c: &mut Cx, k: usize) -> Expr {
         let g = self.g(k);
         let re = self.real(c, k);
         let r = self.r;
-        g.binders(c, r, &pi, &mut |c, x| {
+        g.binders(c, r, self.mem.mem, &pi, &mut |c, x| {
             let m = g.m;
             let args: Vec<Expr> = x[1..1 + m].iter().map(|a| c.at(*a)).collect();
             let (mu, km, ks) = (x[1 + m], x[2 + m], x[3 + m]);
             let l = app3(c.at(re.hc), g.frame(&args), c.at(mu), c.at(km));
-            let rhs = apps(c.at(re.sc), [args, vec![c.at(ks)]].concat());
+            let rhs = apps(c.at(re.sc), [args, vec![c.at(mu), c.at(ks)]].concat());
             id(c.at(r), l, rhs)
         })
     }
@@ -447,13 +490,14 @@ pub(super) fn statement_in(c: &mut Cx, ch: At, m: &Machine, module: &[Option<Mod
     let w = widen(m, module);
     if !cl.quantify_fuel {
         // `Pi R z, law_entry` at the fuel numeral 2
-        let tys = vec![ty!(|_c, _x| sort(0)), ty!(|c, x| c.at(x[0]))];
+        let mut tys = vec![ty!(|_c, _x| sort(0)), ty!(|c, x| c.at(x[0]))];
+        tys.extend(mem_tys(w, 2));
         return tele(c, &tys, &mut vec![], &pi, &mut |c, x| {
             let fuel = c.mark(nat2_lit(2));
-            Ctxt { cl, ..Ctxt::new(c, w, module, ch, fuel, x[0], x[1]) }.law(c, entry)
+            Ctxt { cl, ..Ctxt::new(c, w, module, ch, fuel, x[0], x[1], MemMarks::of(x, 2)) }.law(c, entry)
         });
     }
     tele(c, &head_tys(w), &mut vec![], &pi, &mut |c, x| {
-        Ctxt { cl, ..Ctxt::new(c, w, module, ch, x[0], x[2], x[3]) }.law(c, entry)
+        Ctxt { cl, ..Ctxt::new(c, w, module, ch, x[0], x[2], x[3], MemMarks::of(x, 4)) }.law(c, entry)
     })
 }
