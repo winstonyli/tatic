@@ -396,6 +396,10 @@ reported by `JitEngine::is_kernel_verified`):
     header gives it (`read_var`, which the width check makes sound), and each record's source term calls the positions
     its code calls other than its own, so a swapped registry entry or a mismatched callee is refused before any
     statement exists (guards: `proof/tests/modules.rs`, `proof/tests/capturing.rs#a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`);
+  - the `Pointer` flag as dispatch semantics, and `CallIndirect`'s operand as the callee's width: the dynamic set of a
+    width is the `Pointer` records of that width, so a closure call enters exactly those, with the env word as the
+    first word of the frame (guards: `machine/sim/tests.rs#call_dyn_finds_a_pointer_record_with_its_env_word`,
+    `factorial_in_the_pointer_layout_is_proved`);
   - the statement builder (`machine/statement.rs`: the module fixpoint over
     fuel, the law telescope, the continuation relation, the restart that
     `Br` reads), `crates/tatic-wasm/src/machine/source.rs` (`cps`) and its source closure, `Call`'s and `Br`'s

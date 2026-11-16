@@ -11,8 +11,6 @@ Blockers:
 
 - **H** heap: `call $alloc`, `i64.store`, `i64.load`.
 - **L** scratch locals: `$envtmp`, `$papenv`, `local.tee`.
-- **Ep** a `local.get $e0` in a `Params(k)` record, `k > 0`; `shape_check` refused the record (gone at v0.12 step 1:
-  env words are leading frame slots and `EnvAccess` is `Direct | Pointer`).
 - **Ev** a `local.get $env` in a `Pointer` record. It is `Raw`, so the module is not fast.
 - **S** the source reading of a captured variable, a capturing closure value or an open direct callee: `parse` takes a
   variable only below the arity, and a combinator call or closure value only when closed.
@@ -38,7 +36,7 @@ Blockers:
 - `open_redex_probe` has a free variable, which the compiler declines to read (`jit/specialise.rs`, then
   `jit/compile.rs#build_read`); `jit/tests.rs` pins that, so it is not a coverage gap.
 - `oversized_source_with_a_shrinking_step` is not over a budget: the tree budget went with the work cap (j1), and
-  its tree of 8196 nodes is reported, not checked. What refuses it is S at position 0 and, behind it, Ep.
+  its tree of 8196 nodes is reported, not checked. What refused it was S at position 0.
   Its closed record alone, `\y. sum(0..4096)` gated as a term (2026-11-15, decision j1's measurement; throwaway test
   `j1_big_body_work` in `docs/superpowers/spikes/2026-11-15-j1-big-body-spike.patch`, applies to `b566c7f`; run
   `2026-11-15-j1-big-body`), costs build 949,078 + check 689,524 = 1,638,602, 0.78 of the
@@ -62,7 +60,6 @@ Mechanisms, ranked by rows moved:
 
 | mechanism | rows it moves |
 |---|---|
-| env words as leading parameters, and the open-callee reading | `oversized` (1; done at v0.12 step 1) |
 | the above, plus the heap on the frame and allocation in the source reading, with L | both `over_application` rows (+2) |
 | the above, plus a non-tail `If` through a join continuation | `picked_by_if` (+1) |
 | the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2) |

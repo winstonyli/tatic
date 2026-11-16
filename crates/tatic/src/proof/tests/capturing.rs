@@ -3,9 +3,10 @@
 
 use tatic_wasm::machine::{Entry, EnvAccess, Ins};
 
-use super::gate::{applies_like_eval, compiled, gate_big, uncompiled};
+use super::gate::{compiled, gate_big, uncompiled};
 use super::gate_mutants::{args_swapped, get, konst};
 use crate::jit::compile::CompiledFragment;
+use crate::jit::JitEngine;
 use crate::lang::term::TermStore;
 use crate::proof::gate::{Layer, Verdict};
 use crate::support::samples::factorial;
@@ -93,7 +94,7 @@ fn a_capture_gap_reads_by_free_vars_rank() {
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
     let mutant = with_entry(frag2, |e| Entry { code: swapped, ..e });
     let v = gate_big(s2, h2, mutant);
-    assert!(matches!(&v, Verdict::Rejected(..)), "{v:?}");
+    assert!(matches!(&v, Verdict::Rejected(Layer::Walk, _)), "{v:?}");
 }
 
 /// A loop `g` capturing `k`, called directly: `Accepted` with the `JIT`'s answers equal to the evaluator's. Not a census row.
@@ -105,8 +106,13 @@ fn a_capturing_direct_loop_is_accepted() {
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, src);
-    let argss: Vec<[i64; 2]> = [-3, 0, 7].iter().flat_map(|&k| [0, 5, 100_000].map(|n| [k, n])).collect();
-    applies_like_eval(&s, h, &argss.iter().map(|a| &a[..]).collect::<Vec<_>>());
+    let mut jit = JitEngine::new();
+    for k in [-3, 0, 7] {
+        for n in [0, 5, 100_000] {
+            assert_eq!(jit.apply(&s, h, &[k, n]), crate::lang::eval::apply_term(&s, h, &[k, n]), "k={k} n={n}");
+        }
+    }
+    assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0), "the loop runs as installed code: {:?}", jit.stats);
 }
 
 /// A direct `call` into a `Pointer` record (its env word pushed first, the record moved by hand) is `parse`'s refusal,
@@ -123,5 +129,18 @@ fn a_direct_call_into_a_pointer_record_is_refused() {
     });
     let frag: CompiledFragment = with_entry(frag, |e| Entry { code: caller, ..e });
     let v: Verdict = gate_big(s, h, frag);
-    assert!(matches!(&v, Verdict::NotCovered(_)), "{v:?}");
+    assert!(matches!(&v, Verdict::NotCovered(m) if m.contains("position 1 is outside what the source reading takes")), "{v:?}");
+}
+
+/// A record that forwards its own captures to a `Direct` callee: the callee's capture words are read in the caller by
+/// `read_var`, whether the caller is a lambda or a `rec` (a self binder between its parameters and its captures).
+#[test]
+fn a_record_forwarding_its_captures_to_a_direct_callee_is_accepted() {
+    for src in [r"\p q. (\r. (\x. x + p + q) r) 1", r"\p q. (rec g m = if m <= 0 then 0 else (\x. x + p + q) m) 3"] {
+        let (s, h, frag) = uncompiled(src);
+        let shapes: Vec<_> = frag.records().iter().flatten().map(|r| (r.env, r.width)).collect();
+        let wide = shapes.iter().filter(|&&(env, w)| env == EnvAccess::Direct && w == 3).count();
+        assert!(wide >= 2, "{src}: the caller and the callee are both Direct of width 3: {shapes:?}");
+        assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "{src}");
+    }
 }

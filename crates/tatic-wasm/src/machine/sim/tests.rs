@@ -461,12 +461,12 @@ fn a_dynamic_call_of_another_width_answers_z() {
     assert_eq!(answers_z(&recs, 2, 0), (true, true), "the set for width 2 is empty");
 }
 
-/// `call_dyn` finds a `Pointer` record and hands it the env word in slot 0: the record answers its env word plus its
+/// `call_dyn` finds a `Pointer` record and hands it the env word in slot 0: the record answers its env word minus its
 /// parameter, so a call that dropped the word, or put it in another slot, would part from the source.
 #[test]
 fn call_dyn_finds_a_pointer_record_with_its_env_word() {
     let mut recs = dyn_records();
-    recs[0] = rec(2, EnvAccess::Pointer, vec![get(0), get(1), row("add")], Prim("add", Box::new(Param(0)), Box::new(Param(1))));
+    recs[0] = rec(2, EnvAccess::Pointer, vec![get(0), get(1), row("sub")], Prim("sub", Box::new(Param(0)), Box::new(Param(1))));
     on_module(64, &recs, |w, module| {
         shape_check(w.table, &records_of(module))?;
         let proof = prove(w, module, 2)?;

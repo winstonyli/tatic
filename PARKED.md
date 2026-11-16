@@ -266,7 +266,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   lowering emits a direct `call $cK` into a record reached through an env pointer, pushing the env word first. Since
   step 1 `Call` pops the callee's width and `shape_check` takes it, so the machine is ready; what is left is `parse`:
   a `CombinatorCall` into a `Pointer` callee is refused (`NotCovered`; `proof/tests/capturing.rs#a_direct_call_into_a_pointer_record_is_refused`).
-  Why parked: reading the env word at the caller needs the heap rows (Task 12 of the v0.12 plan). Trigger: Task 12, or
+  Why parked: reading the env word at the caller needs the heap rows (step 4 of the v0.12 spec). Trigger: step 4, or
   a census row that calls a bare-value combinator directly. Evidence: `crates/tatic/src/proof/gate.rs` (`parse`,
   `CombinatorCall`), verified 2026-11-16. Status: parked.
 - **Closures of more than one arity in one module** (decision e1, 2026-11-14) — what: the gate reads closure values
