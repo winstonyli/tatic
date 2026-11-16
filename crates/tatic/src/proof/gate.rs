@@ -106,12 +106,18 @@ fn read_var<'t>(rd: &Reading<'_, 't>, v: u32) -> Option<Src<'t>> {
     }
 }
 
+/// The literal combinator `h`'s arity and its captures read in this scope, in `free_vars` order.
+fn captures<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<(usize, Vec<Src<'t>>)> {
+    let (a, body, is_rec) = peel(rd.store, h)?;
+    let caps = free_vars(rd.store, body, a, is_rec).into_iter().map(|v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
+    Some((a, caps))
+}
+
 /// The closure word of the combinator `h` (a `Pointer` record at module position `pos`): `or (shl (Record caps) 32) pos`,
 /// the lowering's `pack`. `caps` are `h`'s captures read in this scope; none is `Record([])`, `Lit 0`.
 fn closure_word<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
-    let (a, body, is_rec) = peel(rd.store, h)?;
+    let (a, caps) = captures(rd, h)?;
     (a > 0).then_some(())?;
-    let caps = free_vars(rd.store, body, a, is_rec).into_iter().map(|v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
     let pos = (rd.pos_of)(h)?;
     let env = Src::op(rd.table, "shl", 0, vec![Src::record(rd.table, caps)?, Src::Lit(32)])?;
     Src::op(rd.table, "or", 0, vec![env, Src::Lit(pos as u128)])
@@ -146,10 +152,9 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash, tail: bool) -> Option<Src<'t>> {
         // past its arity, the result is called. A `Pointer` callee takes one env word, `wrap(Record caps)`, as the lowering's
         // `push_closure_env` pushes it, where a `Direct` callee takes each capture
         Shape::CombinatorCall { root, arity: callee, args: mut hs } => {
-            let (a, body, is_rec) = peel(store, root)?;
+            let (_, caps) = captures(rd, root)?;
             let pos = (rd.pos_of)(root)?;
             let env = rd.records.get(pos).copied().flatten()?.env;
-            let caps = free_vars(store, body, a, is_rec).into_iter().map(|v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
             let lead = match env {
                 EnvAccess::Direct => caps,
                 EnvAccess::Pointer => vec![Src::op(rd.table, "wrap", 0, vec![Src::record(rd.table, caps)?])?],
