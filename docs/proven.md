@@ -418,7 +418,7 @@ reported by `JitEngine::is_kernel_verified`):
     `factorial_in_the_pointer_layout_is_proved`);
   - the statement builder (`machine/statement.rs`: the module fixpoint over
     fuel, the law telescope, the continuation relation, the restart that
-    `Br` reads; since v0.12 step 3 its head binders are `Mem al nx ld st` (`head_tys`), the memory is in `Hs`, the source
+    `Br` reads; since v0.12 step 0 its head binders are `Mem al nx ld st` (`head_tys`; the rows that read them came in step 3), the memory is in `Hs`, the source
     continuation and `rel`, `Entry.width` (once `Entry.arity`) is a record's width, and the law's frame is zero past the
     parameters), `crates/tatic-wasm/src/machine/source.rs` (`cps`) and its source closure, `Call`'s and `Br`'s
     meanings, the shape check and the budget

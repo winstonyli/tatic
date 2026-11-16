@@ -228,12 +228,7 @@ fn a_capturing_closure_value_is_accepted() {
 fn a_capturing_pointer_loop_stays_not_covered_at_its_rec_closure_value() {
     let src = r"\k n. (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k))";
     let (s, h, frag) = uncompiled(src);
-    let loops = |e: &Entry| {
-        let mut br = false;
-        tatic_wasm::machine::visit_ins(&e.code, &mut |i| br |= *i == Ins::Br);
-        br
-    };
-    assert!(frag.records().iter().flatten().any(|r| r.env == EnvAccess::Pointer && loops(r)), "{:?}", frag.module);
+    assert!(frag.records().iter().flatten().any(|r| r.env == EnvAccess::Pointer && tatic_wasm::machine::holds_br(&r.code)), "{:?}", frag.module);
     assert_eq!(gate_big(s, h, frag), Verdict::NotCovered("position 2 is outside what the source reading takes".into()));
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, src);

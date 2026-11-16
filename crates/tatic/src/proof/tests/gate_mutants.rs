@@ -562,21 +562,30 @@ fn step2_scratch_mutants_are_rejected() {
 
     // the carrying recursion's `$c0` holds its head in slot 3 (width 3)
     let carry = || compiled(&non_tail_closure_carrying_recursion);
-    // the head lowered twice against a source that reads it once, on a head that allocates (`5 |> c0` builds a
-    // closure): `set 0; get 0; shr; wrap; 3; get 0; wrap` becomes the head's node at both reads. (A head that is a bare
-    // `local.get` is no mutant: reading a parameter twice is the same word, and the gate rightly accepts it.)
+    // the head lowered twice against a source that reads it once, on `over_application_if_between_closures`, whose head
+    // `10 |> 3 |> c0` allocates a closure and is held in slot 0 (Accepted unmutated, so the verdict is the mutant's own;
+    // the `uncompiled` PAP-root term is refused `NotCovered` unmutated too, so it could not tell): `set 0; get 0; shr;
+    // wrap; 100; get 0; wrap` becomes the head's node at both reads. (A head that is a bare `local.get` is no mutant:
+    // reading a parameter twice is the same word, and the gate rightly accepts it.)
     let row = |name: &'static str| Ins::Row { name, operand: 0 };
-    let pap = || super::gate::uncompiled(r"(\a. (\x y. x * 10 + y) a) 5 3");
-    let held = [konst(5), Ins::Call(0), Ins::Row { name: "local.set", operand: 0 }, get(0), konst(32), row("shr_u"), row("wrap"), konst(3), get(0), row("wrap"), Ins::CallIndirect(2)];
-    let twice_head = [konst(5), Ins::Call(0), konst(32), row("shr_u"), row("wrap"), konst(3), konst(5), Ins::Call(0), row("wrap"), Ins::CallIndirect(2)];
-    let entry = pap().2.entry().code.clone();
-    assert!(entry.len() >= 11, "{entry:?}");
-    let twice = with_entry(pap().2, |e| Entry { code: splice_at(&entry, 0, &held, &twice_head), ..e });
-    // measured: the source reading takes the head once, so a head lowered twice is outside what it takes (`NotCovered`,
-    // never installed), not a proof attempt that fails; a pure head is accepted (same word twice) and so is no mutant
-    let (s, h, _) = pap();
-    let v = super::gate::big(move || gate(tatic_wasm::wasm::table(), &s, h, &twice));
-    assert!(matches!(&v, Verdict::NotCovered(m) if m.contains("outside what the source reading takes")), "head lowered twice: {v:?}");
+    let held_head = || compiled(&crate::support::samples::over_application_if_between_closures);
+    let head = [konst(10), konst(3), Ins::Call(0)];
+    let held = [Ins::Row { name: "local.set", operand: 0 }, get(0), konst(32), row("shr_u"), row("wrap"), konst(100), get(0), row("wrap"), Ins::CallIndirect(2)];
+    let twice_head = [konst(32), row("shr_u"), row("wrap"), konst(100), konst(10), konst(3), Ins::Call(0), row("wrap"), Ins::CallIndirect(2)];
+    let entry = held_head().2.entry().code.clone();
+    assert_eq!(&entry[..3], &head, "{entry:?}");
+    let twice = || with_entry(held_head().2, |e| Entry { code: splice_at(&entry, 3, &held, &twice_head), ..e });
+    // measured: the source reads the head once, so the walk meets a second call where it expects the branch (`Walk`)
+    let (s, h, base) = held_head();
+    let mutant = twice();
+    let (unmutated, mutated) = super::gate::big(move || (gate(tatic_wasm::wasm::table(), &s, h, &base), gate(tatic_wasm::wasm::table(), &s, h, &mutant)));
+    assert_eq!(unmutated, Verdict::Accepted, "the unmutated module is the baseline");
+    assert_eq!(
+        mutated,
+        Verdict::Rejected(Walk, "body/after/then: the machine calls a function but the source branches (or another function, or another arity)".into()),
+        "head lowered twice"
+    );
+    check_frag("the head lowered twice", &held_head, twice(), Walk);
     // (the dispatch's read, `get 3` at 12 of the else arm, reads parameter 0 instead)
     let other_word = with_record(carry().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 12, &[get(3)], &[get(0)])), ..e });
     check_frag("the call dispatching on another word than the head it shifted", &carry, other_word, Walk);
