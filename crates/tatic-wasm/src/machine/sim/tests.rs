@@ -478,7 +478,7 @@ fn prove_refuses_a_dynamic_call_against_a_static_one() {
     let mut recs = dyn_records();
     recs[2].0.code = vec![get(0), konst(32), row("shr_u"), set(0), konst(5), Ins::Call(0)];
     let err = on_module(64, &recs, |w, module| prove(w, module, 2).map(|_| ())).expect_err("the source dispatches, the code calls");
-    assert!(err.contains("branches") && err.contains("calls"), "{err}");
+    assert!(err.contains("the machine calls a function but the source branches"), "{err}");
 }
 
 /// Review Focus 5: the code evaluates the head through `call $c1` twice, as the shipped `Apply` does. A machine that
