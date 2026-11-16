@@ -143,14 +143,19 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash, tail: bool) -> Option<Src<'t>> {
         // a call of a parameter or a capture: a closure call
         Shape::VarCall { var, args: hs, .. } if rd.fast => Src::apply(rd.table, read_var(rd, var)?, all(hs)?, rd.nest),
         // a saturated call of a literal combinator the registry holds, its captures read in the caller and passed first;
-        // past its arity, the result is called. A callee reached through an env pointer is not read yet
+        // past its arity, the result is called. A `Pointer` callee takes one env word, `wrap(Record caps)`, as the lowering's
+        // `push_closure_env` pushes it, where a `Direct` callee takes each capture
         Shape::CombinatorCall { root, arity: callee, args: mut hs } => {
             let (a, body, is_rec) = peel(store, root)?;
             let pos = (rd.pos_of)(root)?;
-            (rd.records.get(pos).copied().flatten()?.env == EnvAccess::Direct).then_some(())?;
+            let env = rd.records.get(pos).copied().flatten()?.env;
             let caps = free_vars(store, body, a, is_rec).into_iter().map(|v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
+            let lead = match env {
+                EnvAccess::Direct => caps,
+                EnvAccess::Pointer => vec![Src::op(rd.table, "wrap", 0, vec![Src::record(rd.table, caps)?])?],
+            };
             let extra = hs.split_off(callee.min(hs.len()));
-            let call = Src::Call(Some(pos), caps.into_iter().chain(args(hs, callee)?).collect());
+            let call = Src::Call(Some(pos), lead.into_iter().chain(args(hs, callee)?).collect());
             if extra.is_empty() {
                 return Some(call);
             }

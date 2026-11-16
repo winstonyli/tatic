@@ -55,8 +55,8 @@ NotCovered rows: a census".
   beside a table slot with no record (`a_closure_call_beside_a_pap_slot_is_not_covered`), curried dispatch
   (`a_curried_closure_call_is_not_covered`; the test prints "curried census fragments: 6, of which call a closure: 6" and asserts each of those 6 is `NotCovered`), and a
   module whose calls, widened by the dynamic sets, form a cycle (`a_closure_cycle_is_not_covered`, a `NotCovered` from
-  `call_cycle` before any statement is built). Decision y1: a direct call into a `Pointer` record stays refused (`PARKED.md`,
-  "Direct calls into `Pointer` records").
+  `call_cycle` before any statement is built). Decision y1: a direct call into a `Pointer` record stays refused (parked then;
+  `parse` reads it since v0.12 step 4, y2).
 - **Cost.** The probe (`docs/runs/2026-11-13/patches/q2-cost.patch`, test `q2_probe`, run once at `15ad793` and at
   `53915a8` and removed; runs `2026-11-14-t6-q2-base` and `2026-11-14-t6-q2-head`) prints the kernel's work counts for the
   build and the check by the method of section 32's `p1_probe`. The base run, in a separate worktree, reproduces section

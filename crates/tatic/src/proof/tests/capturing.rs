@@ -115,10 +115,9 @@ fn a_capturing_direct_loop_is_accepted() {
     assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0), "the loop runs as installed code: {:?}", jit.stats);
 }
 
-/// A direct `call` into a `Pointer` record (its env word pushed first, the record moved by hand) is `parse`'s refusal,
-/// `NotCovered`, never `Rejected` (D1's table; Task 12 reads it).
-#[test]
-fn a_direct_call_into_a_pointer_record_is_refused() {
+/// `let_bound_factorial_10` with record 0 moved by hand to the `Pointer` layout and its one direct `call` pushing the env
+/// word, `wrap(Record [])` (`i32.const 0; i32.wrap_i64`), before its arguments.
+pub(super) fn pointer_called_directly() -> (TermStore, crate::lang::term::Hash, CompiledFragment) {
     let (s, h, frag) = compiled(&tc::let_bound_factorial_10);
     let ars = arities(&frag);
     let at = frag.entry().code.clone();
@@ -127,9 +126,31 @@ fn a_direct_call_into_a_pointer_record_is_refused() {
     let caller = edit_call_site(&at, 0, 0, &ars, tatic_wasm::wasm::table(), &|b, _i, args| {
         b.splice(args[0].start..args[0].start, [konst(0), Ins::Row { name: "wrap", operand: 0 }]);
     });
-    let frag: CompiledFragment = with_entry(frag, |e| Entry { code: caller, ..e });
-    let v: Verdict = gate_big(s, h, frag);
-    assert!(matches!(&v, Verdict::NotCovered(m) if m.contains("position 1 is outside what the source reading takes")), "{v:?}");
+    (s, h, with_entry(frag, |e| Entry { code: caller, ..e }))
+}
+
+/// A direct `call` into a `Pointer` record (its env word pushed first, the record moved by hand) is read by `parse` as
+/// `Call(pos, [wrap(Record [])] ++ args)` (step 4, y2): `Accepted`.
+#[test]
+fn a_direct_call_into_a_pointer_record_is_accepted() {
+    let (s, h, frag) = pointer_called_directly();
+    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
+}
+
+/// A capturing combinator `w` bound by `let` and also passed as a value. Measured at step 4 (Task 12): the lowering gives
+/// `w` the `Pointer` layout (records `Direct 2, Pointer 3, Direct 3, Direct 2`; `w` is `$c1`) but calls it through
+/// `call_indirect`, not `call $c1` (a `let`-bound variable's call is a closure call), so no lowered term reaches `parse`'s
+/// new `Pointer` arm (the hand-built fixture above does). The entry (position 3) still builds `w`'s `rec` closure value,
+/// so the verdict is the step-3 refusal, not `Accepted`; pinned (PARKED, "A `rec` closure value in the source reading").
+#[test]
+fn a_capturing_combinator_called_directly_and_as_a_value_stays_not_covered_at_its_rec_closure_value() {
+    let src = r"\k n. let w = rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k) in w n 0 + (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 w";
+    let (s, h, frag) = uncompiled(src);
+    let wat = frag.wat();
+    let layout: Vec<_> = frag.records().iter().map(|r| r.map(|e| (e.env, e.width))).collect();
+    assert_eq!(layout[1], Some((EnvAccess::Pointer, 3)), "{layout:?}\n{wat}");
+    assert!(wat.contains("call_indirect") && !wat.contains("call $c1"), "{wat}");
+    assert_eq!(gate_big(s, h, frag), Verdict::NotCovered("position 3 is outside what the source reading takes".into()));
 }
 
 /// A record that forwards its own captures to a `Direct` callee: the callee's capture words are read in the caller by

@@ -508,6 +508,20 @@ fn step1_capture_mutants_are_rejected() {
     check_frag("a CallIndirect operand one short", &carry, short, Shape);
 }
 
+/// Step 4's mutant (spec Checks): the env word (`i32.const 0; i32.wrap_i64`) dropped from the direct call into a
+/// `Pointer` record, leaving the call one operand short.
+#[test]
+fn step4_dropped_env_word_is_rejected() {
+    use super::capturing::pointer_called_directly;
+    let (_, _, frag) = pointer_called_directly();
+    let at = frag.entry().code.clone();
+    let dropped = edit_call_site(&at, 0, 0, &arities(&frag), tatic_wasm::wasm::table(), &|b, _i, args| {
+        b.drain(args[0].start..args[0].start + 2);
+    });
+    assert_ne!(dropped, at);
+    check_frag("the env word dropped from a direct call into a Pointer record", &pointer_called_directly, with_entry(frag, |e| Entry { code: dropped, ..e }), Shape);
+}
+
 /// `code` with every row `name` whose operand is `from` (at any depth) given the operand `to`.
 pub(super) fn retarget(code: &[Ins], name: &'static str, from: i64, to: i64) -> Vec<Ins> {
     code.iter()

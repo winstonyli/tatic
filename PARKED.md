@@ -255,17 +255,11 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   Status: parked.
 - **A `rec` closure value in the source reading** (v0.12 step 3) — what: `parse` reads a closure value only for a
   non-recursive combinator (`Shape::Combinator { is_rec: false }`), so a `Pointer` loop whose closure value is built
-  by its caller stays `NotCovered` (`proof/tests/capturing.rs#a_capturing_pointer_loop_stays_not_covered_at_its_rec_closure_value`).
+  by its caller stays `NotCovered` (`proof/tests/capturing.rs#a_capturing_pointer_loop_stays_not_covered_at_its_rec_closure_value`,
+  and at step 4 `#a_capturing_combinator_called_directly_and_as_a_value_stays_not_covered_at_its_rec_closure_value`).
   Why parked: the spec's D4 table leaves it out (a `rec` closure's self binder is no value); the memory rows are no
   longer the blocker. Trigger: a census row or JIT term that builds a `rec` closure value. Evidence:
   `crates/tatic/src/proof/gate.rs` (`parse`, `Shape::Combinator`), verified 2026-11-16. Status: parked.
-- **Direct calls into `Pointer` records** (decision y1, 2026-11-13; narrowed at v0.12 step 1) — what: a module whose
-  lowering emits a direct `call $cK` into a record reached through an env pointer, pushing the env word first. Since
-  step 1 `Call` pops the callee's width and `shape_check` takes it, so the machine is ready; what is left is `parse`:
-  a `CombinatorCall` into a `Pointer` callee is refused (`NotCovered`; `proof/tests/capturing.rs#a_direct_call_into_a_pointer_record_is_refused`).
-  Why parked: reading the env word at the caller is step 4 of the v0.12 spec (the heap rows landed at step 3). Trigger: step 4, or
-  a census row that calls a bare-value combinator directly. Evidence: `crates/tatic/src/proof/gate.rs` (`parse`,
-  `CombinatorCall`), verified 2026-11-16. Status: parked.
 - **Closures of more than one arity in one module** (decision e1, 2026-11-14) — what: the gate reads closure values
   and calls only when every closure call and every `Pointer` record in the module has one width (the callee's env word plus its arity; step 1, 2026-11-16) (`proof/gate.rs#build`,
   folded into `fast`), counting a unary module's calls (every closure value of arity 1, nested by `compile::build`;
