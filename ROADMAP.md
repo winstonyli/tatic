@@ -80,7 +80,8 @@ type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nest
 
 - v0.12 **Capturing closures through the gate** (goal 1; decision z1, 2026-11-15) - a closure that captures variables
   installs through the gate, its environment passed as leading parameters or allocated, stored and read by modelled
-  instructions. Why this one: `docs/tier-cycle/`, "What blocks the last NotCovered rows".
+  instructions. Why this one: `docs/tier-cycle/`, "What blocks the last NotCovered rows". Spec (draft):
+  `docs/superpowers/specs/2026-11-15-capturing-closures-through-the-gate-design.md`.
   - Done when: `proof/tests/baseline.rs#VERDICTS` shows `oversized_source_with_a_shrinking_step`,
     `over_application_if_between_closures` and `over_application_if_between_closures_of_params` `Accepted` (34
     `Accepted`, 6 `NotCovered`, none `Rejected`).
