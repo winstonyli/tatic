@@ -70,6 +70,7 @@ The tier-cycle findings log, one file per section (the two long sections are spl
 - [15-the-jit-and-the-target-machine/35-unary-closure-calls-nested.md](15-the-jit-and-the-target-machine/35-unary-closure-calls-nested.md): Unary closure calls nested (2026-11-14)
 - [15-the-jit-and-the-target-machine/36-what-blocks-the-last-notcovered-rows.md](15-the-jit-and-the-target-machine/36-what-blocks-the-last-notcovered-rows.md): What blocks the last NotCovered rows (2026-11-15)
 - [15-the-jit-and-the-target-machine/37-an-over-application-row-s-heap-under-the-work-cap.md](15-the-jit-and-the-target-machine/37-an-over-application-row-s-heap-under-the-work-cap.md): An over-application row's heap under the work cap: a spike (2026-11-15)
+- [15-the-jit-and-the-target-machine/38-the-abstract-memory-under-the-work-cap-a-spike.md](15-the-jit-and-the-target-machine/38-the-abstract-memory-under-the-work-cap-a-spike.md): The abstract memory under the work cap: a spike (2026-11-16)
 - [16-other-theories.md](16-other-theories.md): Other theories
 - [17-learned-and-fixed-parts.md](17-learned-and-fixed-parts.md): Learned and fixed parts
 - [18-related-work-surveyed-2026-10-10.md](18-related-work-surveyed-2026-10-10.md): Related work (surveyed 2026-10-10)

@@ -68,3 +68,5 @@ once into a scratch frame slot past the parameters (one allocation).
 So z1 can rely on the host's reset (`hp0` = 0 as a stated precondition of the statement) and should not plan on a
 symbolic allocation pointer; a row that allocates in a loop body would need a cheaper address reasoning than these
 lemmas.
+
+The abstract memory that replaces the opaque `Mem`, and v1 for the scratch slots, were then measured: "The abstract memory under the work cap: a spike" (the memory costs `doubling_12` 0.02% of the cap, and v1 is accepted).
