@@ -69,4 +69,22 @@ mod tests {
             assert!(def_eq(&got, &want), "{name} ({}) has the wrong type", (row.line)(operand));
         }
     }
+
+    /// A row admits an operand exactly where its printed line depends on it, and those are the rows whose meaning
+    /// depends on it too (definitional equality, not structural): the four that print one.
+    #[test]
+    fn the_operand_rule_admits_exactly_the_four_rows_that_print_it() {
+        let t = table();
+        let m = Machine { n: 8, fw: 2, table: t };
+        let names = t.names();
+        assert_eq!(names.len(), 17);
+        let mut reads: Vec<&str> = names.iter().copied().filter(|n| t.row(n).unwrap().reads_operand(1)).collect();
+        reads.sort();
+        assert_eq!(reads, ["const", "i32.const", "local.get", "local.set"]);
+        for name in names {
+            let row = t.row(name).unwrap();
+            let (a, b) = ((row.meaning)(&mut Cx::default(), &m, 0), (row.meaning)(&mut Cx::default(), &m, 1));
+            assert_eq!(def_eq(&a, &b), !row.reads_operand(1), "{name}: the meaning and the line disagree on the operand");
+        }
+    }
 }

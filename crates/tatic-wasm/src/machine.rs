@@ -85,10 +85,6 @@ impl Class {
             Class::Set => None,
         }
     }
-    /// Whether the row reads its operand (a constant or a slot); the others take 0.
-    pub fn takes_operand(self) -> bool {
-        matches!(self, Class::Const | Class::Set)
-    }
 }
 
 /// One leaf instruction: its name, class, kernel meaning and printed line. `meaning(c, m, operand)` is the
@@ -103,6 +99,14 @@ pub struct Row {
     pub meaning: fn(&mut Cx, &Machine, i64) -> Expr,
     pub dom: crate::ops::Dom,
     pub line: fn(i64) -> String,
+}
+
+impl Row {
+    /// Whether the row's printed line depends on its operand `k` (a constant or a slot); a row admits an operand
+    /// exactly where its line prints it, the others take 0.
+    pub fn reads_operand(&self, k: i64) -> bool {
+        (self.line)(k) != (self.line)(0)
+    }
 }
 
 /// A backend's leaf instructions, by name.
@@ -233,7 +237,7 @@ fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>])
         match ins {
             Ins::Row { name, operand } => {
                 let Some(row) = table.row(name) else { return Err(format!("unknown row {name:?}")) };
-                if !row.class.takes_operand() && *operand != 0 {
+                if !row.reads_operand(*operand) && *operand != 0 {
                     return Err(format!("row {name:?} takes no operand, got {operand}"));
                 }
                 pop(&mut st, &[K::W, K::W][..row.class.pops()])?;

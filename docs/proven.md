@@ -387,7 +387,10 @@ reported by `JitEngine::is_kernel_verified`):
     leaves one word, as the printed `if (result i64)` requires (since
     2026-11-12, `machine.rs#if_arms_start_empty_and_leave_one_word`), and
     the gate still runs after wasmtime has validated the module, as
-    `try_install` does;
+    `try_install` does; a row admits an operand exactly where its printed
+    line depends on it (`Row::reads_operand`, derived from the row's `line`,
+    not a per-class list; guard:
+    `wasm.rs#the_operand_rule_admits_exactly_the_four_rows_that_print_it`);
   - the registry pairing (`gate.rs#pairing`): each record's source term has the record's arity and calls the positions
     its code calls other than its own, so a swapped registry entry or a mismatched callee is refused before any
     statement exists (guard: `proof/tests/modules.rs`);
