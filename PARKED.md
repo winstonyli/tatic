@@ -260,6 +260,15 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   Why parked: the spec's D4 table leaves it out (a `rec` closure's self binder is no value); the memory rows are no
   longer the blocker; a spike that widened the guard turned two such terms `Accepted` without a full suite run (`docs/tier-cycle/`, "A rec's self as a value, and a PAP as a value: two spikes"). Trigger: a census row or JIT term that builds a `rec` closure value. Evidence:
   `crates/tatic/src/proof/gate.rs` (`parse`, `Shape::Combinator`), verified 2026-11-16. Status: parked.
+- **A once-used syntactic PAP of a literal `rec` as a value** (O5, decision o2, 2026-11-16) — what: let the βv
+  specialiser and `verify/spec_check.rs` treat `App(..App(Rec(Abs^k ..), v1).., vn)` with `0 < n < k` and value
+  arguments as a value, which moves both PAP census rows to `Accepted` (spike and its caveats: `docs/tier-cycle/`,
+  "A rec's self as a value, and a PAP as a value: two spikes"). Why parked: by decision; it erases the PAP before the
+  gate instead of solving the blockers (the partial-application wrapper as a record, mixed arity, linked records), so
+  a PAP built at run time stays `NotCovered`, and its soundness rests on argument, with no checker tests. Trigger:
+  the partial-application wrapper as a record is planned (then decide whether this still pays), or a workload whose
+  hot path is a syntactic PAP. Evidence: `docs/superpowers/spikes/2026-11-16-n2-pap-value-spike.patch`, applies to
+  `114a42e`, verified 2026-11-16. Status: parked.
 - **The entry record's width against the fragment's arity** (v0.12 step 1) — what: `width_check` checks each record
   against its source term, but nothing checks the entry record's width and `EnvAccess` against `frag.arity`, the
   argument count the host calls it with. Why parked: not a regression, and a mismatch fails wasm validation or the
