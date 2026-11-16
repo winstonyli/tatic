@@ -60,11 +60,11 @@ Mechanisms, ranked by rows moved:
 
 | mechanism | rows it moves |
 |---|---|
-| the above, plus the heap on the frame and allocation in the source reading, with L | both `over_application` rows (+2) |
+| the heap on the frame and allocation in the source reading, with L, on env words as leading parameters (v0.12 step 1) | both `over_application` rows (+2) |
 | the above, plus a non-tail `If` through a join continuation | `picked_by_if` (+1) |
 | the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2) |
 | the curried reading (stage chains as records) | both curried rows (+2; `runtime_chosen` also needs IF) |
 
-The first three are one mechanism, the closure environment as a modelled value, and the first is an additive step of
-it. The last two each need it underneath. Decision z1 (2026-11-15) takes it as the next goal-1 milestone; its design
+The first two, with v0.12 step 1 beneath them, are one mechanism, the closure environment as a modelled value; step 1
+was its first additive step. The last two each need it underneath. Decision z1 (2026-11-15) takes it as the next goal-1 milestone; its design
 questions and the cost measurement are tracked in `ROADMAP.md`.
