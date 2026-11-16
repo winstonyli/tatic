@@ -1,0 +1,168 @@
+diff --git a/crates/tatic-wasm/src/machine/source.rs b/crates/tatic-wasm/src/machine/source.rs
+index 35f79a2..2c2f9b0 100644
+--- a/crates/tatic-wasm/src/machine/source.rs
++++ b/crates/tatic-wasm/src/machine/source.rs
+@@ -134,7 +134,10 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
+         Src::If(cond, t, f) => cps(w, e, c, mu, cond, &|c, bit, after| {
+             let after = c.mark(after);
+             let mu1 = c.at(after);
+-            let (t2, f2) = (cps(w, e, c, mu1, t, k), cps(w, e, c, mu1, f, k));
++            let kont = e.kont(c, k);
++            let kont = c.mark(kont);
++            let k2 = |c: &mut Cx, v: Expr, m: Expr| app2(c.at(kont), v, m);
++            let (t2, f2) = (cps(w, e, c, mu1, t, &k2), cps(w, e, c, mu1, f, &k2));
+             e.choose(c, bit, t2, f2)
+         }),
+         Src::Call(to, args) => cps_args(w, e, c, mu, args, vec![], &|c, xs, m1| e.call(c, to.unwrap_or(e.own), xs, m1, k)),
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index c591365..b9d118b 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -65,7 +65,7 @@ impl SEnv<'_> {
+     }
+     /// The continuation `\res mu2. k res mu2` handed to a callee, lifted so the rest of the source it holds is not copied
+     /// each time the call is moved under more binders.
+-    fn kont(&self, c: &mut Cx, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
++    pub(super) fn kont(&self, c: &mut Cx, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
+         let kont = c.lam(bv_ty(self.n), |c, res| {
+             let mem = c.at(self.mem.mem);
+             c.lam(mem, |c, mu2| k(c, c.at(res), c.at(mu2)))
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index ac0e120..dcf5d1a 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -134,7 +134,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash, tail: bool) -> Option<Src<'t>> {
+         (args.len() == want).then_some(args)
+     };
+     match classify(store, h, arity, rd.self_idx) {
+-        Shape::If(c, t, e) if tail => {
++        Shape::If(c, t, e) => {
+             let Shape::Prim(p, a, b) = classify(store, c, arity, rd.self_idx) else { return None };
+             Src::cond(rd.table, p.name(), sub(a, false)?, sub(b, false)?, sub(t, true)?, sub(e, true)?)
+         }
+diff --git a/crates/tatic/src/proof/tests.rs b/crates/tatic/src/proof/tests.rs
+index eef02e5..03178f4 100644
+--- a/crates/tatic/src/proof/tests.rs
++++ b/crates/tatic/src/proof/tests.rs
+@@ -28,6 +28,7 @@ fn check_instance_proof(proof: &EquivalenceProof) {
+ 
+ mod basics;
+ mod gate;
++mod s1_sweep;
+ mod per_instance;
+ mod universal;
+ mod closures;
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index 5d8f026..1d22fa0 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -911,3 +911,7 @@ fn gate_work_by_shape() {
+     }
+     check_work_golden("gate_work_shape", &out);
+ }
++
++pub(super) fn gate_big_ref(s: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
++    gate(tatic_wasm::wasm::table(), s, h, frag)
++}
+diff --git a/crates/tatic/src/proof/tests/s1_sweep.rs b/crates/tatic/src/proof/tests/s1_sweep.rs
+new file mode 100644
+index 0000000..ecd49c7
+--- /dev/null
++++ b/crates/tatic/src/proof/tests/s1_sweep.rs
+@@ -0,0 +1,96 @@
++//! Throwaway spike s1: gate verdict and work of terms with non-tail Ifs.
++use super::gate::big;
++use crate::jit::compile::{compile_specialised, CompiledFragment};
++use crate::lang::term::{Hash, TermStore};
++
++const CAP: u64 = 1 << 26;
++
++fn work(s: &TermStore, h: Hash, frag: &CompiledFragment) -> String {
++    let r = tatic_kernel::scoped(|| {
++        tatic_kernel::within_work(CAP, || {
++            let b0 = tatic_kernel::work();
++            let (p, st) = super::gate::built(s, h, frag);
++            let b1 = tatic_kernel::work();
++            let ok = tatic_wasm::encoding::holds(&p, &st).is_ok();
++            (ok, b1 - b0, tatic_kernel::work() - b1)
++        })
++    });
++    match r {
++        Ok((ok, b, c)) => format!("ok={ok} build={b} check={c} total={} frac={:.4}", b + c, (b + c) as f64 / (1u64 << 21) as f64),
++        Err(_) => format!("work over {CAP}"),
++    }
++}
++
++fn report(tag: &str, spec: bool, src: String) {
++    let tag = tag.to_string();
++    big(move || {
++        let (s, h, frag) = if spec {
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, &src);
++            match compile_specialised(&s, h) {
++                Some(c) => match c.specialised {
++                    Some((s2, h2)) => (s2, h2, c.frag),
++                    None => (s, h, c.frag),
++                },
++                None => {
++                    println!("S1 {tag} does not compile (specialised)");
++                    return;
++                }
++            }
++        } else {
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, &src);
++            match crate::jit::compile::try_compile(&s, h) {
++                Some(f) => (s, h, f),
++                None => {
++                    println!("S1 {tag} does not compile");
++                    return;
++                }
++            }
++        };
++        let w = work(&s, h, &frag);
++        let v = super::gate::gate_big_ref(&s, h, &frag);
++        println!("S1 {tag} verdict={v:?} {w}");
++    });
++}
++
++fn seq(k: usize) -> String {
++    let terms: Vec<String> = (1..=k)
++        .map(|i| if i % 2 == 1 { format!("(if a < b then a + {i} else b - {i})") } else { format!("(if a < b then b + {i} else a - {i})") })
++        .collect();
++    format!(r"\a b. {}", terms.join(" + "))
++}
++
++fn nest(k: usize) -> String {
++    let mut t = "b".to_string();
++    for i in (1..=k).rev() {
++        t = format!("(if a < b then {i} + {t} else b - {i})");
++    }
++    format!(r"\a b. 1 + {t}")
++}
++
++fn args(k: usize) -> String {
++    let ps: Vec<String> = (0..k).map(|i| format!("p{i}")).collect();
++    let sum = ps.join(" + ");
++    let a: Vec<String> = (1..=k)
++        .map(|i| if i % 2 == 1 { format!("(if a < b then a + {i} else b - {i})") } else { format!("(if a < b then b + {i} else a - {i})") })
++        .collect();
++    format!(r"\a b. (\{}. {sum}) {}", ps.join(" "), a.join(" "))
++}
++
++#[test]
++fn s1_sweep() {
++    report("rowA_plain", false, r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))".into());
++    report("rowA_plain_spec", true, r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))".into());
++    report("rowA_census_spec", true, r"\x. (\g. g 5) ((\x. if 0 < x then (\y. x + y) else (\y. x - y)) x)".into());
++    report("rowA_census_plain", false, r"\x. (\g. g 5) ((\x. if 0 < x then (\y. x + y) else (\y. x - y)) x)".into());
++    for k in 1..=12 {
++        report(&format!("seq k={k}"), false, seq(k));
++    }
++    for k in 1..=10 {
++        report(&format!("nest k={k}"), false, nest(k));
++    }
++    for k in 1..=10 {
++        report(&format!("args k={k}"), false, args(k));
++    }
++}
