@@ -63,7 +63,7 @@ impl Decompiler<'_, '_> {
     /// The de Bruijn index `r` denotes inside `f`'s body.
     ///
     /// Parameters are numbered innermost-first, while Wasm locals are
-    /// numbered left to right after the env words, so parameter `li` (local `$p{env_len + li}`) is `Var(arity - 1 - li)`.
+    /// numbered left to right after the env words, so parameter `li` (local `env_len + li`) is `Var(arity - 1 - li)`.
     ///
     /// A body has no binders of its own, because every nested lambda is its
     /// own combinator. An environment slot's outer variable therefore sits

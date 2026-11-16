@@ -405,7 +405,7 @@ pub(crate) mod fixtures {
         (s, h, m)
     }
 
-    /// `\f x. f (f x)`: `f` is `Var(1)` (local `$p0`), `x` is `Var(0)` (`$p1`).
+    /// `\f x. f (f x)`: `f` is `Var(1)` (local 0), `x` is `Var(0)` (local 1).
     pub(crate) fn twice() -> (TermStore, Hash, Module) {
         let mut s = TermStore::new();
         let h = crate::support::samples::twice(&mut s);

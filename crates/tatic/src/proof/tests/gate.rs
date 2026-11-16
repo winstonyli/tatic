@@ -510,7 +510,7 @@ fn gate_accepts_mixed_tail_and_non_tail_calls() {
     applies_like_eval(&s, h, &[&[4, 1], &[0, 3]]);
 }
 
-/// A record reached through an environment pointer (a bare-value combinator, its env word in slot 0, printed `$p0`
+/// A record reached through an environment pointer (a bare-value combinator, its env word in slot 0, printed local 0
 /// as an `i32`) is a covered shape.
 #[test]
 fn a_pointer_record_passes_the_shape_check() {
@@ -726,7 +726,7 @@ fn a_dropped_closure_call_is_rejected_by_pairing() {
             hit.set(true);
         }
     });
-    assert!(hit.get(), "no `get $p1; wrap; call_indirect 1` in {shown}");
+    assert!(hit.get(), "no `local.get 1; wrap; call_indirect 2` in {shown}");
     let v = gate_big(s, h, bad);
     assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, _)), "{v:?} for {shown}");
 }

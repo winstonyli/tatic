@@ -678,7 +678,7 @@ impl<'a> ClosureCombinators<'a> {
     /// (`n` = `captures.len()`) if it does -- the environment, when
     /// present, is always the *first* parameter, ahead of `h`'s own
     /// call arguments, mirroring `lower_wat.rs`'s calling convention
-    /// (a combinator reachable through the table takes its env word, `$p0`, as its
+    /// (a combinator reachable through the table takes its env word, local 0, as its
     /// first Wasm parameter, whether or not its own body reads from it;
     /// a lambda-lifted one takes the same values as separate leading
     /// parameters). Each `T_j` (`j` in
