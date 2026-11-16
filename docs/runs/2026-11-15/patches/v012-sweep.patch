@@ -1,0 +1,31 @@
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 3624064..14796b2 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -282,11 +282,25 @@ impl JitEngine {
+     /// says `h`, or the term it was specialised from, passed `well_typed`,
+     /// which the gate's verdict assumes (`typing::WellTyped`).
+     pub(crate) fn prove_install(terms: &TermStore, h: Hash, frag: &compile::CompiledFragment, _typed: crate::verify::typing::WellTyped) -> bool {
+-        match proof::gate::gate(tatic_wasm::wasm::table(), terms, h, frag) {
++        let verdict = proof::gate::gate(tatic_wasm::wasm::table(), terms, h, frag);
++        let installed = match &verdict {
+             proof::gate::Verdict::Accepted => true,
+             proof::gate::Verdict::Rejected(..) => false,
+             proof::gate::Verdict::NotCovered(_) => Self::kernel_verify(terms, h, frag.arity),
++        };
++        if std::env::var_os("TATIC_SWEEP").is_some() {
++            let (kind, msg) = match &verdict {
++                proof::gate::Verdict::Accepted => ("Accepted".to_string(), String::new()),
++                proof::gate::Verdict::Rejected(l, _) => (format!("Rejected({l:?})"), String::new()),
++                proof::gate::Verdict::NotCovered(m) => ("NotCovered".to_string(), m.replace(['\t', '\n', '\r'], " ")),
++            };
++            let thread = std::thread::current().name().map(str::to_string).unwrap_or_default();
++            let dispatch = if frag.curried { "Curried" } else { "Fast" };
++            // one write, led by a newline: `--nocapture` interleaves libtest's own unfinished `test x ... ` text
++            let line = format!("\nsweep\t{thread}\t{h:?}\t{kind}\t{installed}\t{dispatch}\t{msg}\n");
++            std::io::Write::write_all(&mut std::io::stderr().lock(), line.as_bytes()).ok();
+         }
++        installed
+     }
+ 
+     /// Whether `proof.rs` proves `h` equivalent to the model of its compiled

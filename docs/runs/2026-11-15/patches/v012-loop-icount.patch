@@ -1,0 +1,32 @@
+diff --git a/crates/tatic/src/jit/tests.rs b/crates/tatic/src/jit/tests.rs
+index 922ab16..173277c 100644
+--- a/crates/tatic/src/jit/tests.rs
++++ b/crates/tatic/src/jit/tests.rs
+@@ -810,3 +810,27 @@ fn the_curried_dispatch_bench_pair_is_curried_and_fast() {
+         assert!(jit.is_kernel_verified(h), "{name}");
+     }
+ }
++
++/// The `Direct` loop of `lower_wat.rs#env_word_loops_run_and_match_eval` through `JitEngine::apply` once, so the
++/// count is the one the gate sees (probe for `docs/runs/2026-11-15/scripts/loop-icount.sh`).
++fn closure_loop_direct_icount(n: i64) {
++    let mut s = TermStore::new();
++    let h = source(&mut s, r"\k n. (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k)) n 0");
++    let wat = compile::try_compile(&s, h).expect("compiles").wat();
++    assert!(wat.matches("(func").count() > 1, "{wat}");
++    let mut jit = JitEngine::new();
++    assert_eq!(jit.apply(&s, h, &[7, n]), eval::apply_term(&s, h, &[7, n]));
++    println!("install: compiled={} interpreted={}", jit.stats.compiled, jit.stats.interpreted);
++}
++
++#[test]
++#[ignore]
++fn closure_loop_direct_icount_20k() {
++    closure_loop_direct_icount(20_000);
++}
++
++#[test]
++#[ignore]
++fn closure_loop_direct_icount_200k() {
++    closure_loop_direct_icount(200_000);
++}
