@@ -549,9 +549,9 @@ Printed locals are numeric operands with an unnamed header (t1). It lands in thr
 mechanical. The middle (wrapper) commit is this spec's sequencing, not part of t1, which decided the end state and the
 other two commits: the printer regex cannot renumber the wrapper, whose `$p{i}` is local i + 1.
 
-- in step 1, D1 with `$p{i}` names for every frame slot (env words first): 14 goldens renumber predictably (`$e{k}` to
-  `$p{k}`, `$env` to `$p0`, `$p{j}` to `$p{j + env}`), and two more (`iterate`, `twice`) rename only their
-  `$ty{a}` to `$ty{a + 1}` (x1);
+- in step 1, D1 with `$p{i}` names for every frame slot (env words first): 16 goldens change, the union of those holding `$e`/`$env` and those holding `$ty`: names renumber
+  predictably (`$e{k}` to `$p{k}`, `$env` to `$p0`, `$p{j}` to `$p{j + env}`) and `$ty{a}` becomes `$ty{a + 1}` (x1)
+  (the earlier split, 14 plus `iterate` and `twice`, miscounted; found by the plan's review);
 - then a wrapper commit: the partial-application wrapper that `templates.rs#emit_pap_wrapper` emits in five goldens
   (`a_pap_capturing`, `a_pap_non_capturing`, `over_application_pap_producing_root`, `partial_application_loop`,
   `tail_recursive_loop_with_pap_producing_root_self_call_arg`) is restyled to numeric locals with an unnamed header
@@ -888,9 +888,9 @@ shrunk to fit.
    count and the pad binders in `proof_open` (or D2's fallback), the deletion of the padding-zero check, `arg_ranges`'
    whole-argument ranges (D2), and the cap's deletion. Emitted code changes for every function and closure call, and for unary modules
    with a call wider than 3 the nesting too; no census verdict changes (the six loops of D2 stay `Accepted`; one over
-   the cap under v1 is a stop, and the fallback is the answer to bring). Under O3's recommended rule the gate-work diff
-   names at least one loopless record with scratch slots (every closure-calling record has D6's head slot) and shows it
-   gained no pad binder.
+   the cap under v1 is a stop, and the fallback is the answer to bring). Under O3's rule a unit test on `sim.rs`'s pad count shows a loopless record with scratch
+   slots (every closure-calling record has D6's head slot) gains no pad binder, since the gate-work goldens hold only
+   build + check; the step also reports one such row's work delta.
 3. The memory rows: `alloc`, `load`, `store` in the table (their classes and constructors landed in step 0), `$env`
    loads, `Record` and `Op`, in one change, O1's answer, and the `raw(` guard (Checks). This moves both `over_application` rows; each one's build
    + check is recorded, and over the cap is a stop. If a comparison is not syntactic (D3's "the walk never decides an
