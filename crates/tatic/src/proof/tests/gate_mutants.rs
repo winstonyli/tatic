@@ -600,7 +600,8 @@ fn step3_memory_mutants_are_rejected() {
         mutant(&mem_row("store"), &|i| matches!(i, Ins::Row { name: "store", operand: 8 }).then(|| store(16))),
         Walk,
     );
-    run("a dropped store", mutant(&mem_row("store"), &|i| matches!(i, Ins::Row { name: "store", operand: 8 }).then(|| row("add"))), Shape);
+    run("a store replaced by add", mutant(&mem_row("store"), &|i| matches!(i, Ins::Row { name: "store", operand: 8 }).then(|| row("add"))), Shape);
+    run("a dropped store group", { let pos = record_with(&mem_row("store")); with_record(subject().2, pos, |e| Entry { code: drop_store_group(&e.code, 8), ..e }) }, Walk);
     run("a store of another capture's value", mutant(&mem_row("store"), &|i| (i == &get(1)).then(|| get(0))), Walk);
     run(
         "a wrong load offset",
@@ -610,5 +611,54 @@ fn step3_memory_mutants_are_rejected() {
     run("an alloc size too small", mutant(&mem_row("alloc"), &|i| (i == &Ins::Row { name: "i32.const", operand: 16 }).then(|| Ins::Row { name: "i32.const", operand: 8 })), Walk);
     run("the pack's shift changed", mutant(&mem_row("shl"), &|i| (i == &konst(32)).then(|| konst(31))), Walk);
     run("an alloc with an operand", mutant(&mem_row("alloc"), &|i| (i == &row("alloc")).then(|| Ins::Row { name: "alloc", operand: 8 })), Shape);
-    assert_eq!(seen, 7);
+    assert_eq!(seen, 8);
+}
+
+/// The `store` groups of one instruction level, each `(start, end)` inclusive: `local.get rec`, `wrap`, the value's
+/// reads, `store`, as `push_closure_env` emits them.
+pub(super) fn store_groups(code: &[Ins]) -> Vec<(usize, usize)> {
+    let is = |i: &Ins, n: &str| matches!(i, Ins::Row { name, .. } if *name == n);
+    (0..code.len())
+        .filter(|&i| is(&code[i], "store"))
+        .filter_map(|i| (0..i).rev().find(|&j| is(&code[j], "wrap") && j > 0).map(|j| (j - 1, i)))
+        .collect()
+}
+
+/// `f` applied at the first level of `code` (outermost first, then each `if` arm) where it answers; the other levels are
+/// kept. `f` gets the level and its `store` groups.
+pub(super) fn edit_groups(code: &[Ins], f: &dyn Fn(&[Ins], &[(usize, usize)]) -> Option<Vec<Ins>>) -> Vec<Ins> {
+    fn go(code: &[Ins], f: &dyn Fn(&[Ins], &[(usize, usize)]) -> Option<Vec<Ins>>, done: &mut bool) -> Vec<Ins> {
+        if !*done {
+            if let Some(r) = f(code, &store_groups(code)) {
+                *done = true;
+                return r;
+            }
+        }
+        code.iter()
+            .map(|i| match i {
+                Ins::If(t, e) => {
+                    let t = go(t, f, done);
+                    Ins::If(t, go(e, f, done))
+                }
+                other => other.clone(),
+            })
+            .collect()
+    }
+    go(code, f, &mut false)
+}
+
+/// `code` without its first `store` group at offset `offset` (the whole group, so the stack stays balanced).
+pub(super) fn drop_store_group(code: &[Ins], offset: i64) -> Vec<Ins> {
+    edit_groups(code, &|level, groups| {
+        let (s, e) = *groups.iter().find(|(_, e)| matches!(level[*e], Ins::Row { operand, .. } if operand == offset))?;
+        Some([&level[..s], &level[e + 1..]].concat())
+    })
+}
+
+/// `code` with the first two `store` groups of a level exchanged (offsets kept: the stores execute in the other order).
+pub(super) fn swap_store_groups(code: &[Ins]) -> Vec<Ins> {
+    edit_groups(code, &|level, groups| {
+        let ((s1, e1), (s2, e2)) = (*groups.first()?, *groups.get(1)?);
+        (e1 < s2).then(|| [&level[..s1], &level[s2..=e2], &level[e1 + 1..s2], &level[s1..=e1], &level[e2 + 1..]].concat())
+    })
 }

@@ -12,7 +12,7 @@ pub const CELL_BYTES: u128 = 8;
 
 /// The source in a form `parse` has already checked: parameters by position, literals, rows applied to words (`Op`:
 /// the word, bit, unary and memory rows that push a value), `If`s on a comparison in tail position, and calls (an
-/// operand anywhere; their arguments are evaluated left to right): to the function itself (`None`) or to a closed callee
+/// operand anywhere; their arguments are evaluated left to right): to the function itself (`None`) or to a callee (its captures passed first)
 /// at its module position. `Apply` is a closure call, the head's word dispatched over the module's dynamic set for the
 /// width, the env half and the arguments (`SEnv::call_dyn`); `Record` is a block of captures, allocated and stored as
 /// the lowering's `push_closure_env` does, which answers its address word. A closure value is the `Op`s that pack that

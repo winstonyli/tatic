@@ -911,4 +911,3 @@ fn gate_work_by_shape() {
     }
     check_work_golden("gate_work_shape", &out);
 }
-

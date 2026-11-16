@@ -600,10 +600,10 @@ fn a_return_whose_memory_disagrees_is_rejected() {
     assert!(err.contains("both return, with different values"), "{err}");
 }
 
-/// A call hands the callee the memory and continues with the memory it answers: a caller whose source drops the callee's
-/// memory (continues with the memory from before the call) parts from the code, which stored in the callee.
+/// A call continues with the memory the callee answers: a caller whose source drops it (continues with the memory from
+/// before the call) parts from the code, which stored in the callee; the returns differ.
 #[test]
-fn a_call_whose_memory_argument_is_dropped_is_rejected() {
+fn a_call_whose_returned_memory_is_dropped_is_rejected() {
     let err = std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(tatic_kernel::CHECK_STACK)
@@ -627,4 +627,30 @@ fn a_call_whose_memory_argument_is_dropped_is_rejected() {
     })
     .expect_err("the caller's source continues with the memory from before the call");
     assert!(err.contains("both return, with different values"), "{err}");
+}
+
+/// A call hands the callee the memory: a caller whose code stores before the call and whose source calls with the memory
+/// from before the store is rejected at the call itself.
+#[test]
+fn a_call_whose_memory_argument_disagrees_is_rejected() {
+    let err = std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .stack_size(tatic_kernel::CHECK_STACK)
+            .spawn_scoped(s, || {
+                let w = Machine { n: 8, fw: 0, table: crate::wasm::table() };
+                let callee = Entry { width: 1, env: EnvAccess::Direct, code: vec![get(0)] };
+                // the code stores `a` at 0, then calls with `a`
+                let main = Entry { width: 1, env: EnvAccess::Direct, code: vec![konst(0), get(0), Ins::Row { name: "store", operand: 0 }, get(0), Ins::Call(0)] };
+                let gf = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| k(c, c.at(e.params[0]), mu);
+                // the source calls with the memory from before the store
+                let ff = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| e.call(c, 0, &[e.params[0]], mu, k);
+                let module = [Some(ModEntry { entry: &callee, src: &gf }), Some(ModEntry { entry: &main, src: &ff })];
+                prove(&w, &module, 1).map(|_| ())
+            })
+            .unwrap()
+            .join()
+            .unwrap()
+    })
+    .expect_err("the source calls with the memory from before the store");
+    assert!(err.contains("at the call, the source's memory is not the machine's"), "{err}");
 }

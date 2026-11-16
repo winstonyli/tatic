@@ -217,7 +217,7 @@ fn a_capturing_pointer_loop_stays_not_covered_at_its_rec_closure_value() {
 /// swapping the two stores' offsets parts from the source: `Accepted`, then `Rejected` by the walk.
 #[test]
 fn record_and_push_closure_env_store_captures_in_one_order() {
-    use super::gate_mutants::{check_frag, retarget};
+    use super::gate_mutants::{check_frag, retarget, swap_store_groups};
     let src = r"\a b g. g (\u. if u <= 0 then (\y. a + b + y) else (\y. a - b + y))";
     let stores = |e: &Entry| {
         let mut n = 0;
@@ -228,6 +228,8 @@ fn record_and_push_closure_env_store_captures_in_one_order() {
     let pos = frag.records().iter().position(|r| r.is_some_and(|e| e.env == EnvAccess::Pointer && stores(e) >= 2)).unwrap_or_else(|| panic!("a Pointer record that stores two captures: {:?}", frag.module));
     let subject = || uncompiled(src);
     assert_eq!(gate_big_of(&subject), Verdict::Accepted);
+    let reordered = with_record(subject().2, pos, |e| Entry { code: swap_store_groups(&e.code), ..e });
+    check_frag("the two stores executed in the other order", &subject, reordered, Layer::Walk);
     let swapped = with_record(subject().2, pos, |e| Entry { code: retarget(&retarget(&retarget(&e.code, "store", 0, 99), "store", 8, 0), "store", 99, 8), ..e });
     check_frag("the two stores' offsets swapped", &subject, swapped, Layer::Walk);
 }
@@ -236,5 +238,3 @@ fn gate_big_of(subject: &dyn Fn() -> (TermStore, crate::lang::term::Hash, Compil
     let (s, h, f) = subject();
     gate_big(s, h, f)
 }
-
-

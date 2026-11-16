@@ -406,7 +406,7 @@ reported by `JitEngine::is_kernel_verified`):
     `try_install` does; a row admits an operand exactly where its printed
     line depends on it (`Row::reads_operand`, derived from the row's `line`,
     not a per-class list; guard:
-    `wasm.rs#the_operand_rule_admits_exactly_the_rows_that_print_it`);
+    `wasm.rs#the_operand_rule_admits_exactly_the_rows_that_print_it`); so `load`'s type no longer confines it to reading (w1's con: `load` takes an operand);
   - the registry pairing (`gate.rs#width_check`, `gate.rs#pairing`): each record's width is its source's arity plus its
     captures (`Direct`: `|free_vars|`; `Pointer`: the env word), so a capture or parameter is read at the slot the printed
     header gives it (`read_var`, which the width check makes sound), and each record's source term calls the positions
@@ -418,7 +418,9 @@ reported by `JitEngine::is_kernel_verified`):
     `factorial_in_the_pointer_layout_is_proved`);
   - the statement builder (`machine/statement.rs`: the module fixpoint over
     fuel, the law telescope, the continuation relation, the restart that
-    `Br` reads), `crates/tatic-wasm/src/machine/source.rs` (`cps`) and its source closure, `Call`'s and `Br`'s
+    `Br` reads; since v0.12 step 3 its head binders are `Mem al nx ld st` (`head_tys`), the memory is in `Hs`, the source
+    continuation and `rel`, `Entry.width` (once `Entry.arity`) is a record's width, and the law's frame is zero past the
+    parameters), `crates/tatic-wasm/src/machine/source.rs` (`cps`) and its source closure, `Call`'s and `Br`'s
     meanings, the shape check and the budget
     check; the walk that proves the statement (`machine/sim.rs`) is not
     trusted, the kernel checks what it builds;
