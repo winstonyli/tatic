@@ -256,7 +256,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **A `rec` closure value in the source reading** (v0.12 step 3) — what: `parse` reads a closure value only for a
   non-recursive combinator (`Shape::Combinator { is_rec: false }`), so a `Pointer` loop whose closure value is built
   by its caller stays `NotCovered` (`proof/tests/capturing.rs#a_capturing_pointer_loop_stays_not_covered_at_its_rec_closure_value`,
-  and at step 4 `#a_capturing_combinator_called_directly_and_as_a_value_stays_not_covered_at_its_rec_closure_value`).
+  and at step 4 `#a_let_bound_rec_closure_value_stays_not_covered_at_its_rec_closure_value`).
   Why parked: the spec's D4 table leaves it out (a `rec` closure's self binder is no value); the memory rows are no
   longer the blocker. Trigger: a census row or JIT term that builds a `rec` closure value. Evidence:
   `crates/tatic/src/proof/gate.rs` (`parse`, `Shape::Combinator`), verified 2026-11-16. Status: parked.

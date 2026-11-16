@@ -137,13 +137,26 @@ fn a_direct_call_into_a_pointer_record_is_accepted() {
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
 }
 
-/// A capturing combinator `w` bound by `let` and also passed as a value. Measured at step 4 (Task 12): the lowering gives
-/// `w` the `Pointer` layout (records `Direct 2, Pointer 3, Direct 3, Direct 2`; `w` is `$c1`) but calls it through
-/// `call_indirect`, not `call $c1` (a `let`-bound variable's call is a closure call), so no lowered term reaches `parse`'s
-/// new `Pointer` arm (the hand-built fixture above does). The entry (position 3) still builds `w`'s `rec` closure value,
+/// Step 4 (y2), a lowered term: the capturing combinator `\x. x + k` is one hash-consed record, called directly
+/// (`call $c0`, its env word `wrap(Record [k])` pushed first) and passed as a value (`call_indirect`), so the record is
+/// `Pointer`. `Accepted`, for the unary term and an arity-2 one.
+#[test]
+fn a_capturing_combinator_called_directly_and_as_a_value_is_accepted() {
+    for src in [r"\k. (\x. x + k) 1 + (\f. f 2) (\x. x + k)", r"\k. (\x y. x + y + k) 1 2 + (\f. f 2 3) (\x y. x + y + k)"] {
+        let (s, h, frag) = uncompiled(src);
+        let wat = frag.wat();
+        assert_eq!(frag.records()[0].map(|r| r.env), Some(EnvAccess::Pointer), "{src}: {wat}");
+        assert!(wat.contains("call $c0") && wat.contains("call_indirect"), "{src}: {wat}");
+        assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "{src}");
+    }
+}
+
+/// A `let`-bound `rec` closure value `w`. Measured at step 4 (Task 12): the lowering gives `w` the `Pointer` layout
+/// (records `Direct 2, Pointer 3, Direct 3, Direct 2`; `w` is `$c1`) and calls `w n 0` through `call_indirect`, not
+/// `call $c1` (a `let`-bound variable's call is a closure call). The entry (position 3) builds `w`'s `rec` closure value,
 /// so the verdict is the step-3 refusal, not `Accepted`; pinned (PARKED, "A `rec` closure value in the source reading").
 #[test]
-fn a_capturing_combinator_called_directly_and_as_a_value_stays_not_covered_at_its_rec_closure_value() {
+fn a_let_bound_rec_closure_value_stays_not_covered_at_its_rec_closure_value() {
     let src = r"\k n. let w = rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k) in w n 0 + (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 w";
     let (s, h, frag) = uncompiled(src);
     let wat = frag.wat();
