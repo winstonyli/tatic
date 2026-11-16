@@ -2,7 +2,7 @@
 
 The project's goals, then ordered milestones, each the question it answers (format: `~/.claude/VERSIONING.md`).
 `kind: experiment`: a tag marks a step and its message is the milestone sentence; tagging moves the line out of this
-file. Only the user tags. Tagged so far: `v0.1.0`, `v0.2.0` (2026-10-22), `v0.3.0` (2026-10-23), `v0.4.0` (2026-10-26) `v0.5.0` (2026-10-31), `v0.6.0` (2026-10-31) `v0.7.0` (2026-11-10), `v0.8.0` (2026-11-11), `v0.9.0` (2026-11-12), `v0.10.0` (2026-11-14) and `v0.11.0` (2026-11-15; `git tag -n99`). Deferred work is in
+file. Only the user tags. Tagged so far: `v0.1.0`, `v0.2.0` (2026-10-22), `v0.3.0` (2026-10-23), `v0.4.0` (2026-10-26) `v0.5.0` (2026-10-31), `v0.6.0` (2026-10-31) `v0.7.0` (2026-11-10), `v0.8.0` (2026-11-11), `v0.9.0` (2026-11-12), `v0.10.0` (2026-11-14), `v0.11.0` (2026-11-15) and `v0.12.0` (2026-11-16; `git tag -n99`). Deferred work is in
 `PARKED.md`. The cleanup break from v0.5 (`docs/superpowers/plans/2026-10-26-cleanup.md`) is done (2026-10-27).
 
 ## Goals
@@ -78,34 +78,18 @@ gate's work linear in a body's dispatches, and building the statement under the 
 now hold those counts in the suite, and `the_probe_built_statement_is_the_inline_one` checks that the proof's inferred
 type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nested".
 
-- v0.12 **Capturing closures through the gate** (goal 1; decision z1, 2026-11-15) - a closure that captures variables
-  installs through the gate, its environment passed as leading parameters or allocated, stored and read by modelled
-  instructions. Why this one: `docs/tier-cycle/`, "What blocks the last NotCovered rows". Spec (done):
-  `docs/superpowers/specs/2026-11-15-capturing-closures-through-the-gate-design.md`; plan:
-  `docs/superpowers/plans/2026-11-15-capturing-closures-through-the-gate.md`.
-  - Done when: `proof/tests/baseline.rs#VERDICTS` shows `oversized_source_with_a_shrinking_step`,
-    `over_application_if_between_closures` and `over_application_if_between_closures_of_params` `Accepted` (34
-    `Accepted`, 6 `NotCovered`, none `Rejected`).
-  - Measured (a3): with the concrete heap that spike modelled, the machine side fits under the work cap only with the
-    allocation pointer the literal 0 the host resets it to; the abstract heap (s1) decides no address, so this no longer
-    binds (`docs/tier-cycle/`, "An over-application row's heap under the work cap: a spike"). Measured (j1):
-    `oversized`'s closed record alone takes 0.78 of the cap; the row never builds it, since its entry makes no closure
-    call (measured at step 1, 2026-11-16: 28,922, 0.014 of the cap; `docs/tier-cycle/`, "Env words as leading frame slots").
-  - Decided 2026-11-15: the source reading allocates the
-    records the lowering does, in its order, so a closure value is the same packed word on both sides (d1); scratch
-    locals are frame slots past the parameters (e1); a record's env words are its leading frame slots and its `arity`
-    is its width (f1); a non-tail `If` is out (g1, `PARKED.md`); a `Fast` closure call's callee is lowered once into a scratch frame
-    slot, not twice (i1; it halves the over-application rows' machine side, `docs/tier-cycle/`, "An over-application
-    row's heap under the work cap: a spike", and retires `PARKED.md`, "Nested closure calls double per argument").
-    Then, on the survey of the spec's open questions: the memory is one abstract carrier with allocation, load and
-    store as statement binders and no allocation pointer, which withdraws c1 (the premise hp = 0; s1); printed locals
-    are numeric with an unnamed header (t1); the source reader moves to `tatic-wasm`'s `machine/` as its own commit
-    (u1); a loop's restart passes its scratch slots to an induction hypothesis general in them, not zeroed (v1); the
-    memory rows are two classes keyed by stack effect with one memory-operator type (w1); `CallIndirect` counts the
-    env word with the arguments (x1). Then, folded into the spec as design: a direct call into a `Pointer` record is
-    read as a call with the packed record word first, which lifts that refusal and retires `PARKED.md`, "Direct calls
-    into `Pointer` records" (y2); `EnvAccess` keeps no capture count, the record's width giving its env words (y3).
-    The spec's open questions, answered as recommended: `Src`'s `Op` holds a row handle (O1); `Entry.arity` is renamed
-    `width` (O2); v1 pads only records whose code holds a `Br` (O3).
+v0.12 (`git tag -n99 v0.12.0`; goal 1) closed with capturing closures installing through the gate: a record's env words
+are its leading frame slots (`EnvAccess` `Direct` or `Pointer`, its `width` checked by `width_check`), a closure call
+lowers its head once into a scratch slot, and allocation, loads and stores are table rows over an abstract memory
+`Mem al nx ld st` that the source reading mirrors record for record; a direct call into a `Pointer` record reads its
+packed record word as a leading argument (y2). `oversized_source_with_a_shrinking_step` and both `over_application`
+rows go from `NotCovered` to `Accepted`. What showed it: `proof/tests/baseline.rs#VERDICTS` (34 `Accepted`, 6
+`NotCovered`, none `Rejected`), `a_capturing_combinator_called_directly_and_as_a_value_is_accepted` in
+`proof/tests/capturing.rs`, and the suite run `2026-11-16-bump-0.12-suite`. The rows' gate work: `oversized` 28,922,
+`over_application_if_between_closures` 60,824 and `_of_params` 64,247 (0.014, 0.029 and 0.031 of the cap; counts,
+untimed). The decisions (d1 to y3, O1 to O3) are in the spec,
+`docs/superpowers/specs/2026-11-15-capturing-closures-through-the-gate-design.md`; findings in `docs/tier-cycle/`, "Env
+words as leading frame slots" and "The abstract memory under the work cap: a spike". A `rec` closure value stays out
+(`PARKED.md`, "A `rec` closure value in the source reading").
 
-Candidates beyond it are in `PARKED.md`.
+No milestone is open. Candidates are in `PARKED.md`.
