@@ -8,7 +8,7 @@ use super::*;
 /// comparison in tail position, and calls (an operand anywhere; their arguments are evaluated left to right): to the
 /// function itself (`None`) or to a closed callee at its module position. A closed closure value is the `Prim`s that
 /// pack its word (`env 0 << 32 | position`); `Apply` is a closure call, the head's word dispatched over the module's
-/// dynamic set for the arguments' count (`SEnv::call_dyn`).
+/// dynamic set for the width, the env half and the arguments (`SEnv::call_dyn`).
 #[derive(Clone, Debug)]
 pub enum Src {
     Param(usize),
@@ -83,16 +83,17 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
             })
         }),
         Src::Call(to, args) => cps_args(w, e, c, mu, args, vec![], &|c, xs, m1| e.call(c, to.unwrap_or(e.own), xs, m1, k)),
-        // the lowering's order: the head, its environment half (`shr_u` 32, guarded; the value is unused), the
-        // arguments, the head again, then the dispatch on its table index (`wrap`)
+        // the lowering's order: the head, its environment half (`wrap` of `shr_u` 32, the shift guarded), which is the
+        // callee's first word, the arguments, the head again, then the dispatch on its table index (`wrap`)
         Src::Apply(head, args) => cps(w, e, c, mu, head, &|c, x, m1| {
             let (x, m1) = (c.mark(x), c.mark(m1));
             let y = c.mark(lit(e.n, 32));
             let row = w.table.row("shr_u").expect("parse admits closures only with their rows");
             let (dom, xy, zz) = (constant_n(row.dom.circuit, w.n), [c.at(x), c.at(y)], c.at(e.z));
-            w.apply_row(c, e.r, row.class, row_term(w, "shr_u"), Some((dom, pick, zz)), &xy, None, &|c, _, _| {
+            w.apply_row(c, e.r, row.class, row_term(w, "shr_u"), Some((dom, pick, zz)), &xy, None, &|c, hi, _| {
+                let env = c.mark(app(row_term(w, "wrap"), hi.expect("a word row pushes a word")));
                 let mu1 = c.at(m1);
-                cps_args(w, e, c, mu1, args, vec![], &|c, xs, m2| {
+                cps_args(w, e, c, mu1, args, vec![env], &|c, xs, m2| {
                     cps(w, e, c, m2, head, &|c, hw, m3| e.call_dyn(c, app(row_term(w, "wrap"), hw), xs, m3, k))
                 })
             })

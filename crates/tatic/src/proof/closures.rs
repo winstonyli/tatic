@@ -23,7 +23,7 @@ use super::*;
 // opaque-`Clo`-plus-`apply_k`-axiom design). Two different arities stay
 // genuinely distinct, definitionally-unequal kernel types on their own,
 // with no need to remember "which arity was already postulated" --
-// mirroring `compile.rs`'s own `(type $tyK ...)` declarations, one per
+// mirroring `compile.rs`'s own `(type $ty{w} ...)` declarations, one per
 // arity actually used at a `call_indirect` site, this part is unaffected
 // by whether the underlying closure happens to capture anything, the same
 // way `lower_wat.rs`'s own `call_indirect` dispatch doesn't need to know
@@ -47,7 +47,7 @@ use super::*;
 // `mk_clo_h : Env -> Clo_k` (a function of the environment, not a bare
 // constant) and `call_h : Env -> T_0 -> .. -> T_{k-1} -> Int` (the
 // environment prepended, mirroring `lower_wat.rs`'s calling convention
-// of `$env` as a combinator's first Wasm parameter -- a lambda-lifted
+// of the env word as a combinator's first Wasm parameter (slot 0, an `i32`) -- a lambda-lifted
 // (`direct_only`) one receives the same values as separate leading
 // parameters instead, which this one `Env` argument models equally), where `Env :
 // Sort(0)` is postulated once *per capture signature* (which of its
@@ -678,7 +678,7 @@ impl<'a> ClosureCombinators<'a> {
     /// (`n` = `captures.len()`) if it does -- the environment, when
     /// present, is always the *first* parameter, ahead of `h`'s own
     /// call arguments, mirroring `lower_wat.rs`'s calling convention
-    /// (a combinator reachable through the table takes `$env` as its
+    /// (a combinator reachable through the table takes its env word, `$p0`, as its
     /// first Wasm parameter, whether or not its own body reads from it;
     /// a lambda-lifted one takes the same values as separate leading
     /// parameters). Each `T_j` (`j` in

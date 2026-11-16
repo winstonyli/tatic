@@ -372,14 +372,14 @@ reported by `JitEngine::is_kernel_verified`):
     loop form (`local.set`s, then `Br` printed `br $top`), so `return_call`
     remains only for calls to other functions;
   - the function scaffolding outside the body: the header printed from the
-    record (parameters `$p0..` from its arity, the scratch locals), the
+    record (parameters `$p0..` from its width, env words first, slot 0 an `i32` for a `Pointer` record; the scratch locals), the
     `loop $top (result i64)` wrapper around a body holding `Br`, export,
     and the JIT passing `args` in order (guard: `verify`);
   - the machine as a model of wasm `if`, `call`, `local.get`, `local.set`,
     `br` and i64 arithmetic, with locals as a frame passed into every
     interpreter and the abstract memory `Mem al nx ld st` (bound by the statement, read by no row until the heap rows); the shape check bounds a
-    `local.get` or `local.set` operand by the record's arity, since slot i
-    prints as `$p{i}` and only `$p0..` up to the arity are declared (the
+    `local.get` or `local.set` operand by the record's width, since slot i
+    prints as `$p{i}` and only `$p0..` up to the width are declared (the
     `local.get` bound is older; the `local.set` one is since 2026-11-12,
     `docs/superpowers/specs/2026-11-12-proved-loop-form-design.md`,
     Constraints; guards: `machine/loop_tests.rs`, `proof/tests/loop_form.rs`);
@@ -391,9 +391,11 @@ reported by `JitEngine::is_kernel_verified`):
     line depends on it (`Row::reads_operand`, derived from the row's `line`,
     not a per-class list; guard:
     `wasm.rs#the_operand_rule_admits_exactly_the_four_rows_that_print_it`);
-  - the registry pairing (`gate.rs#pairing`): each record's source term has the record's arity and calls the positions
+  - the registry pairing (`gate.rs#width_check`, `gate.rs#pairing`): each record's width is its source's arity plus its
+    captures (`Direct`: `|free_vars|`; `Pointer`: the env word), so a capture or parameter is read at the slot the printed
+    header gives it (`read_var`, which the width check makes sound), and each record's source term calls the positions
     its code calls other than its own, so a swapped registry entry or a mismatched callee is refused before any
-    statement exists (guard: `proof/tests/modules.rs`);
+    statement exists (guards: `proof/tests/modules.rs`, `proof/tests/capturing.rs#a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`);
   - the statement builder (`machine/statement.rs`: the module fixpoint over
     fuel, the law telescope, the continuation relation, the restart that
     `Br` reads), `crates/tatic-wasm/src/machine/source.rs` (`cps`) and its source closure, `Call`'s and `Br`'s

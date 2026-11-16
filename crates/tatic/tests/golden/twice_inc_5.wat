@@ -1,5 +1,5 @@
 (module
-  (type $ty1 (func (param i32) (param i64) (result i64)))
+  (type $ty2 (func (param i32) (param i64) (result i64)))
   (table 2 funcref)
   (elem (i32.const 0) $c0 $c1)
   (func $c0 (param $p0 i64) (param $p1 i64) (result i64)
@@ -18,17 +18,17 @@
     local.get $p1
     local.get $p0
     i32.wrap_i64
-    call_indirect (type $ty1)
+    call_indirect (type $ty2)
     local.get $p0
     i32.wrap_i64
-    call_indirect (type $ty1)
+    call_indirect (type $ty2)
   )
-  (func $c1 (param $env i32) (param $p0 i64) (result i64)
+  (func $c1 (param $p0 i32) (param $p1 i64) (result i64)
     (local $envtmp i32)
     (local $papenv i64)
     (local $diva i64)
     (local $divb i64)
-    local.get $p0
+    local.get $p1
     i64.const 1
     i64.add
   )

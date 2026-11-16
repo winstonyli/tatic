@@ -102,12 +102,12 @@ pub(super) fn emit_pap_wrapper(name: &str, root_idx: usize, root_arity: usize, s
 /// saturated gets no stage chain, even in a fragment where generic
 /// dispatch is on) -- see "Generic closure dispatch" in the module docs
 /// for why that decision has to be made fragment-wide, before any call
-/// site can choose between the ordinary `call_indirect`/`$tyK` fast path
+/// site can choose between the ordinary `call_indirect`/`$ty{w}` fast path
 /// and this mechanism.
 ///
 /// Produces `arity` new one-argument-at-a-time functions, `$s{idx}_0 ..
 /// $s{idx}_{arity-1}`, each of the shape `(param $env i32) (param $arg
-/// i64) (result i64)` -- exactly `$ty1`'s own shape, so a call site
+/// i64) (result i64)` -- exactly `$ty2`'s own shape, so a call site
 /// dispatching through this mechanism can share that already-declared
 /// type rather than needing a new one. Returns their table indices,
 /// `base_table_index .. base_table_index + arity` (the caller is

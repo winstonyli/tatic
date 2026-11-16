@@ -8,17 +8,14 @@ fn label(pos: usize, entry_pos: usize) -> String {
     if pos == entry_pos { "$f".to_string() } else { format!("$c{pos}") }
 }
 
-/// Appends the function `e` at module position `pos` to `out`: its header (the label, the env access's parameters,
-/// `$p{i}` parameters, the result, the four scratch declarations), its body at depth 4 (the whole body is a tail
+/// Appends the function `e` at module position `pos` to `out`: its header (the label, one `$p{i}` parameter per frame
+/// slot, the result, the four scratch declarations), its body at depth 4 (the whole body is a tail
 /// position), then `  )`. A body that holds a `Br` is wrapped in `loop $top (result i64)` / `end` (the body then at
 /// depth 6), which `br $top` names.
 pub fn print_func(table: &Table, pos: usize, entry_pos: usize, e: &Entry, out: &mut String) {
     out.push_str(&format!("  (func {}", label(pos, entry_pos)));
-    match e.env {
-        EnvAccess::Params(k) => (0..k).for_each(|i| out.push_str(&format!(" (param $e{i} i64)"))),
-        EnvAccess::Pointer => out.push_str(" (param $env i32)"),
-    }
-    (0..e.width).for_each(|i| out.push_str(&format!(" (param $p{i} i64)")));
+    // every frame slot is a parameter `$p{i}`, the environment words first; a `Pointer` record's slot 0 is an `i32`
+    (0..e.width).for_each(|i| out.push_str(&format!(" (param $p{i} {})", if i == 0 && e.env == EnvAccess::Pointer { "i32" } else { "i64" })));
     out.push_str(" (result i64)\n");
     // Scratch locals, declared unconditionally (harmless if unused): `$envtmp` for closure environments, `$papenv`
     // for partial application and dynamic dispatch, `$diva`/`$divb` for wrapping div.
@@ -149,17 +146,17 @@ fn call_prints_by_the_tail_rule() {
     print_body(&t, &[Ins::Call(0), konst(1)], 0, true, 2, &mut out);
     assert!(out.starts_with("call $c0\n"), "{out}");
     let mut f = String::new();
-    let e = Entry { width: 2, env: EnvAccess::Params(1), code: vec![Ins::Call(1)] };
+    let e = Entry { width: 3, env: EnvAccess::Direct, code: vec![Ins::Call(1)] };
     print_func(&t, 1, 2, &e, &mut f);
     assert_eq!(
         f,
-        "  (func $c1 (param $e0 i64) (param $p0 i64) (param $p1 i64) (result i64)\n    (local $envtmp i32)\n    (local $papenv i64)\n    (local $diva i64)\n    (local $divb i64)\n    return_call $c1\n  )\n"
+        "  (func $c1 (param $p0 i64) (param $p1 i64) (param $p2 i64) (result i64)\n    (local $envtmp i32)\n    (local $papenv i64)\n    (local $diva i64)\n    (local $divb i64)\n    return_call $c1\n  )\n"
     );
 }
 
-/// A closure call prints `call_indirect (type $ty{arity})`, in tail position too (never `return_call_indirect`).
+/// A closure call prints `call_indirect (type $ty{width})`, in tail position too (never `return_call_indirect`).
 #[test]
-fn call_indirect_prints_its_arity_type() {
+fn call_indirect_prints_its_width_type() {
     let t = crate::wasm::table();
     for tail in [true, false] {
         let mut out = String::new();

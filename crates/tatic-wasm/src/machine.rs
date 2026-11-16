@@ -151,10 +151,10 @@ pub enum Ins {
     /// rewrites a tail call to the function's own position to the loop form, `Set`s then `Br`): pops the callee's
     /// width in words, pushes one. Its meaning continues into the callee environment's entry `j`, then the rest.
     Call(usize),
-    /// `call_indirect (type $ty{a})`, the field being the arity `a` (printed always as `call_indirect`, never the tail
-    /// form): pops the index word, then `a` argument words, then the environment word, and pushes one word. Its meaning
-    /// dispatches on the index over the module's dynamic set for the arity (`dynamic_set`); an index outside it answers
-    /// `z`, as wasm traps on it.
+    /// `call_indirect (type $ty{w})`, the field being the callee's width `w` (printed always as `call_indirect`, never
+    /// the tail form): pops the index word, then `w` words (the environment word deepest, then the arguments), which
+    /// become the callee's slots `0..w`, and pushes one word. Its meaning dispatches on the index over the module's
+    /// dynamic set for the width (`dynamic_set`); an index outside it answers `z`, as wasm traps on it.
     CallIndirect(usize),
     /// `br $top`: restart the function's own entry on the current frame with the activation's own return continuation.
     /// Typed like a `Call` with no arguments (pushes one word); its meaning ignores the stack under it and the code
@@ -163,15 +163,17 @@ pub enum Ins {
     Raw(String),
 }
 
-/// How a function reaches its captures: `Params(k)` as its leading parameters `$e0 .. $e{k-1}`; `Pointer` through
-/// `$env`, a pointer to its environment slots in linear memory.
+/// How a function reaches its captures: `Direct` as leading frame slots (its env words, then its parameters); `Pointer`
+/// through slot 0, a pointer to its environment slots in linear memory. The record's env-word count is not stated; the
+/// gate's registry pairing checks the width against the term.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnvAccess {
-    Params(usize),
+    Direct,
     Pointer,
 }
 
-/// A function of a module: its parameter count, how it reaches its captures, and its body.
+/// A function of a module: its width (the words it pops: its env words, then its parameters), how it reaches its
+/// captures, and its body.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
     pub width: usize,
@@ -181,11 +183,9 @@ pub struct Entry {
 
 /// The shape check (trusted; the gate runs it before any statement exists): every record's body runs from `[]` to
 /// `[word]`, holds no `Raw` and no unknown row, reads and writes (`local.get`, `local.set`) only slots below its own
-/// record's width, calls only
-/// positions that have a record, no `call` reaches a `Pointer` record (it would have to push the environment first;
-/// `CallIndirect` is how they are reached), and every record's env is `Params(0)` or `Pointer` (an env parameter
-/// would shift the printed parameter slots off the frame's). `records` is by module position; `None` is scaffolding
-/// with no body.
+/// record's width, and calls only positions that have a record. A `Call` pops the callee's whole width, its env word
+/// included, so a direct call into a `Pointer` record is shaped like any other. `records` is by module position;
+/// `None` is scaffolding with no body.
 pub fn shape_check(table: &Table, records: &[Option<&Entry>]) -> Result<(), String> {
     let arities: Vec<Option<usize>> = records.iter().map(|r| r.map(|e| e.width)).collect();
     fn gets(code: &[Ins], arity: usize) -> Result<(), String> {
@@ -207,22 +207,6 @@ pub fn shape_check(table: &Table, records: &[Option<&Entry>]) -> Result<(), Stri
     }
     for (pos, e) in records.iter().enumerate() {
         let Some(e) = e else { continue };
-        // `Params(k)` with `k > 0` would shift the printed parameter slots off the frame's; `Pointer` prints `$env i32`
-        // first and no modelled instruction reads it (D5)
-        if let EnvAccess::Params(k @ 1..) = e.env {
-            return Err(format!("position {pos}: env access Params({k}), not Params(0) or Pointer"));
-        }
-        let mut direct = None;
-        visit_ins(&e.code, &mut |i| {
-            if let Ins::Call(j) = i {
-                if matches!(records.get(*j), Some(Some(Entry { env: EnvAccess::Pointer, .. }))) {
-                    direct.get_or_insert(*j);
-                }
-            }
-        });
-        if let Some(j) = direct {
-            return Err(format!("position {pos}: a direct call into a record reached through an environment pointer (position {j})"));
-        }
         let end = shape(table, &e.code, vec![], &arities).map_err(|m| format!("position {pos}: {m}"))?;
         if end != vec![K::W] {
             return Err(format!("position {pos}: the body ends on {end:?}, not one word"));
@@ -274,7 +258,7 @@ fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>])
                 st.insert(0, K::W)
             }
             Ins::CallIndirect(a) => {
-                pop(&mut st, &vec![K::W; *a + 2])?;
+                pop(&mut st, &vec![K::W; *a + 1])?;
                 st.insert(0, K::W)
             }
             Ins::Raw(s) => return Err(format!("raw line {s:?}")),
@@ -294,23 +278,23 @@ pub fn visit_ins(code: &[Ins], f: &mut dyn FnMut(&Ins)) {
     }
 }
 
-/// The module's dynamic set for the arity `arity`: the positions `p` (ascending) whose record is reached through an
-/// environment pointer and takes `arity` parameters, which are the only ones a closure call of that arity can enter
-/// (a direct-only record is printed without `$env`, so its type is not `$ty{arity}` and wasm traps on the call). The one
-/// place the set is defined.
-pub fn dynamic_set(records: &[Option<&Entry>], arity: usize) -> Vec<usize> {
-    let hit = |r: &Option<&Entry>| r.is_some_and(|e| e.env == EnvAccess::Pointer && e.width == arity);
+/// The module's dynamic set for the width `width`: the positions `p` (ascending) whose record is reached through an
+/// environment pointer and has that width, which are the only ones a closure call of that width can enter (a `Direct`
+/// record's slot 0 is an `i64`, so its type is not `$ty{width}` and wasm traps on the call). The one place the set is
+/// defined.
+pub fn dynamic_set(records: &[Option<&Entry>], width: usize) -> Vec<usize> {
+    let hit = |r: &Option<&Entry>| r.is_some_and(|e| e.env == EnvAccess::Pointer && e.width == width);
     records.iter().enumerate().filter(|(_, r)| hit(r)).map(|(p, _)| p).collect()
 }
 
-/// `dynamic_set` for every arity up to the largest record width, indexed by arity.
+/// `dynamic_set` for every width up to the largest record width, indexed by width.
 pub fn dynamic_sets(records: &[Option<&Entry>]) -> Vec<Vec<usize>> {
     let widest = records.iter().flatten().map(|e| e.width).max().unwrap_or(0);
     (0..=widest).map(|a| dynamic_set(records, a)).collect()
 }
 
 /// The positions entry `k`'s code calls other than `k` itself, sorted and distinct: its static `Call` targets and, for
-/// each `CallIndirect(a)`, the dynamic set `dynamic[a]` (an arity past `dynamic` contributes nothing).
+/// each `CallIndirect(w)`, the dynamic set `dynamic[w]` (a width past `dynamic` contributes nothing).
 pub fn callees(k: usize, code: &[Ins], dynamic: &[Vec<usize>]) -> Vec<usize> {
     let mut out = vec![];
     visit_ins(code, &mut |i| match i {

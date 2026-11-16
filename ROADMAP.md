@@ -89,8 +89,8 @@ type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nest
   - Measured (a3): with the concrete heap that spike modelled, the machine side fits under the work cap only with the
     allocation pointer the literal 0 the host resets it to; the abstract heap (s1) decides no address, so this no longer
     binds (`docs/tier-cycle/`, "An over-application row's heap under the work cap: a spike"). Measured (j1):
-    `oversized`'s closed record alone takes 0.78 of the cap; the row probably never builds it, since its
-    entry makes no closure call (inference; `docs/tier-cycle/`, "What blocks the last NotCovered rows").
+    `oversized`'s closed record alone takes 0.78 of the cap; the row never builds it, since its entry makes no closure
+    call (measured at step 1, 2026-11-16: 28,922, 0.014 of the cap; `docs/tier-cycle/`, "Env words as leading frame slots").
   - Decided 2026-11-15: the source reading allocates the
     records the lowering does, in its order, so a closure value is the same packed word on both sides (d1); scratch
     locals are frame slots past the parameters (e1); a record's env words are its leading frame slots and its `arity`

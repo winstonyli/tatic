@@ -1,5 +1,5 @@
 (module
-  (type $ty1 (func (param i32) (param i64) (result i64)))
+  (type $ty2 (func (param i32) (param i64) (result i64)))
   (func $f (param $p0 i64) (param $p1 i64) (result i64)
     (local $envtmp i32)
     (local $papenv i64)
@@ -16,10 +16,10 @@
     local.get $p1
     local.get $p0
     i32.wrap_i64
-    call_indirect (type $ty1)
+    call_indirect (type $ty2)
     local.get $p0
     i32.wrap_i64
-    call_indirect (type $ty1)
+    call_indirect (type $ty2)
   )
   (export "f" (func $f))
 )

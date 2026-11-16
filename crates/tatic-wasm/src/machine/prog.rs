@@ -80,7 +80,7 @@ enum Ctor {
     Leaf(Class),
     If,
     Call,
-    /// `call_indirect`: `Call`'s shape, its operand the arity and its index popped from the stack.
+    /// `call_indirect`: `Call`'s shape, its operand the callee's width and its index popped from the stack.
     CallIndirect,
     Br,
 }
@@ -132,7 +132,7 @@ pub struct MeaningEnv<'a> {
     pub restart: At,
     /// The `R`-typed answer a Word guard's else branch takes (the statement's out-of-fuel answer `z`).
     pub z: At,
-    /// The module's dynamic sets by arity (`machine::dynamic_sets`): the positions a `CallIndirect` of that arity may enter.
+    /// The module's dynamic sets by width (`machine::dynamic_sets`): the positions a `CallIndirect` of that width may enter.
     pub dynamic: &'a [Vec<usize>],
     /// Each position's entry, for a `CallIndirect` arm to enter directly rather than through `calls`: the entry's own
     /// position maps to its `env`, every other to its callee's entry: the list `statement.rs#table` folds its chain from.
@@ -270,7 +270,7 @@ impl Machine<'_> {
                     arrow(arrow(sa, prod(self.fr(), a)), arrow(v, arrow(app(c.at(f), prod(v, a)), app(c.at(f), sa))))
                 }),
                 // `Pi S. (S -> V x (Fr x A)) -> V -> F (V, A) -> F S`: `Call`'s, the unpack also handing back the index
-                // word, and the `V` operand the arity (which module arities' dispatch chains the meaning enters)
+                // word, and the `V` operand the width (which module widths' dispatch chains the meaning enters)
                 Ctor::CallIndirect => c.pi(sort(2), |c, s| {
                     let (a, sa) = (c.at(a_at), c.at(s));
                     arrow(arrow(sa, prod(v, prod(self.fr(), a))), arrow(v, arrow(app(c.at(f), prod(v, a)), app(c.at(f), sa))))
@@ -352,9 +352,9 @@ impl Machine<'_> {
                 cons(c, ctor_idx(Ctor::Call), vec![a_ty, s_ty, unpack, lit(self.n, *j as u128), r])
             }
             Ins::CallIndirect(m) => {
-                let (s_ty, a_ty) = (ty(c, &st), ty(c, &below(m + 2)));
+                let (s_ty, a_ty) = (ty(c, &st), ty(c, &below(m + 1)));
                 let unpack = self.unpack_indirect(c, *m, s_ty.clone(), a_ty.clone());
-                let r = cont(c, with(&[K::W], m + 2));
+                let r = cont(c, with(&[K::W], m + 1));
                 cons(c, ctor_idx(Ctor::CallIndirect), vec![a_ty, s_ty, unpack, lit(self.n, *m as u128), r])
             }
             Ins::If(t, e) => {
@@ -376,26 +376,23 @@ impl Machine<'_> {
             })
         })
     }
-    /// The `CallIndirect` operand `unpack : S -> V x (Fr x A)` for `m` arguments: the index word (on top), the arguments
-    /// (the deepest is the first parameter) into the callee's slots `0..m`, every other slot 0, then the environment word,
-    /// dropped; the stack `A` below comes back.
+    /// The `CallIndirect` operand `unpack : S -> V x (Fr x A)` for a callee of width `m`: the index word (on top), then the
+    /// callee's `m` words (the environment word deepest, then the arguments) into its slots `0..m`, every other slot 0;
+    /// the stack `A` below comes back.
     fn unpack_indirect(&self, c: &mut Cx, m: usize, s_ty: Expr, a_ty: Expr) -> Expr {
         let v = self.v();
         let (s_at, a_at) = (c.mark(s_ty), c.mark(a_ty));
         c.lam(c.at(s_at), |c, s| {
             let fa = c.mark(prod(self.fr(), c.at(a_at)));
             let res = c.mark(prod(v, c.at(fa)));
-            // the stack under the index: `V^m x (V x A)`
-            let under_idx = c.mark(self.words(m, prod(v, c.at(a_at))));
-            let env_a = c.mark(prod(v, c.at(a_at)));
+            // the stack under the index: `V^m x A`
+            let under_idx = c.mark(self.words(m, c.at(a_at)));
             self.split(c, res, v, under_idx, s, |c, idx, s1| {
-                self.split_args(c, res, env_a, m, s1, &mut |c, xs, rest| {
-                    self.split(c, res, v, a_at, rest, |c, _env, below| {
-                        // the marks `xs` are read here, under the binders of both splits
-                        let vals: Vec<Expr> = xs.iter().map(|x| c.at(*x)).collect();
-                        let inner = mkpair(c.at(a_at), self.frame(&vals), c.at(below));
-                        mkpair(prod(self.fr(), c.at(a_at)), c.at(idx), inner)
-                    })
+                self.split_args(c, res, a_at, m, s1, &mut |c, xs, rest| {
+                    // the marks `xs` are read here, under the binders of the split
+                    let vals: Vec<Expr> = xs.iter().map(|x| c.at(*x)).collect();
+                    let inner = mkpair(c.at(a_at), self.frame(&vals), c.at(rest));
+                    mkpair(prod(self.fr(), c.at(a_at)), c.at(idx), inner)
                 })
             })
         })
@@ -575,8 +572,8 @@ impl Machine<'_> {
             })
         });
         // `\A S unp op rest fr st mu`: `call`'s, but the index is popped (`unp` hands it back with the callee's frame) and
-        // tested against each position of the dynamic set of the operand's arity: `(op == a1) chain_a1 ((op == a2) chain_a2
-        // .. z)`, `chain_a = (idx == p1) (call p1) ((idx == p2) (call p2) .. z)`. An index outside the set, and an arity
+        // tested against each position of the dynamic set of the operand's width: `(op == w1) chain_w1 ((op == w2) chain_w2
+        // .. z)`, `chain_w = (idx == p1) (call p1) ((idx == p2) (call p2) .. z)`. An index outside the set, and a width
         // outside the module's, answer `z`. The tests are `eq_bit`, the term the `eq` row is built from, used directly:
         // the table need not have an `eq` row. The continuation is bound once, outside every chain.
         let n = self.n;
@@ -600,7 +597,7 @@ impl Machine<'_> {
                                                     c.lam(mt, |c, mu2| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(y), c.at(below)), c.at(mu2)))
                                                 });
                                                 let mut acc = c.at(z);
-                                                for (arity, set) in dynamic.iter().enumerate().rev().filter(|(_, s)| !s.is_empty()) {
+                                                for (width, set) in dynamic.iter().enumerate().rev().filter(|(_, s)| !s.is_empty()) {
                                                     let none = c.at(z);
                                                     let chain = dispatch_chain(c, set, none, &mut |c, p, rest_of_chain| {
                                                         let cond = app2(eq_bit(n), c.at(idx), lit(n, p as u128));
@@ -610,7 +607,7 @@ impl Machine<'_> {
                                                         };
                                                         pick(c, cond, enter, rest_of_chain)
                                                     });
-                                                    acc = app3(app2(eq_bv(n), c.at(op), lit(n, arity as u128)), c.at(r), chain, acc);
+                                                    acc = app3(app2(eq_bv(n), c.at(op), lit(n, width as u128)), c.at(r), chain, acc);
                                                 }
                                                 acc
                                             })

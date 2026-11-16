@@ -11,8 +11,8 @@ Blockers:
 
 - **H** heap: `call $alloc`, `i64.store`, `i64.load`.
 - **L** scratch locals: `$envtmp`, `$papenv`, `local.tee`.
-- **Ep** a `local.get $e0` in a `Params(k)` record, `k > 0`; `shape_check` refuses the record
-  (`tatic-wasm` `machine.rs#shape_check`).
+- **Ep** a `local.get $e0` in a `Params(k)` record, `k > 0`; `shape_check` refused the record (gone at v0.12 step 1:
+  env words are leading frame slots and `EnvAccess` is `Direct | Pointer`).
 - **Ev** a `local.get $env` in a `Pointer` record. It is `Raw`, so the module is not fast.
 - **S** the source reading of a captured variable, a capturing closure value or an open direct callee: `parse` takes a
   variable only below the arity, and a combinator call or closure value only when closed.
@@ -26,7 +26,6 @@ Blockers:
 
 | row | blockers |
 |---|---|
-| `oversized_source_with_a_shrinking_step` | Ep, S (an open direct callee) |
 | `over_application_if_between_closures` | H, L, Ev, S |
 | `over_application_if_between_closures_of_params` | H, L, Ev, S |
 | `calls_a_capturing_closure_picked_by_if` | H, L, Ev, S, IF |
@@ -49,6 +48,8 @@ Blockers:
   proof are built from an entry's callees (`proof/gate.rs#pairing`, `callees`), so BIG's record is probably never
   built and the row costs about its entry and `$c0` (inference from the code, found by the v0.12 spec's review; the
   first build step that reads the row measures it). Were it built, about 0.22 of the cap would be left for the rest.
+  Measured at v0.12 step 1 (run `2026-11-16-v012-step1-oversized`): build 22,261 + check 6,661 = 28,922, 0.014 of the
+  cap, so the inference held: BIG's record is never built. The row is `Accepted` and installs (`VERDICTS` 32 / 8).
   `doubling(12)`, the old anchor, is 1,584,094 by the same count.
 - L appears in 7 rows, not 5. `inconsistent_arity_runtime_chosen_instance` needs C and IF besides L: its closures are
   chosen by an `If` in argument position.
@@ -61,7 +62,7 @@ Mechanisms, ranked by rows moved:
 
 | mechanism | rows it moves |
 |---|---|
-| env words as leading parameters, and the open-callee reading | `oversized` (1) |
+| env words as leading parameters, and the open-callee reading | `oversized` (1; done at v0.12 step 1) |
 | the above, plus the heap on the frame and allocation in the source reading, with L | both `over_application` rows (+2) |
 | the above, plus a non-tail `If` through a join continuation | `picked_by_if` (+1) |
 | the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2) |

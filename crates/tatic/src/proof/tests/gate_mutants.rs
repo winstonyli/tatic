@@ -445,19 +445,19 @@ fn closure_convention_mutants_are_rejected_on_the_carrying_recursion() {
     let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 9, &[get(2)], &[get(0)])), ..e });
     check_frag("argument replaced", &subject, c0, Walk);
 
-    // closure call dropped: in `$c0`'s else arm positions 10..13, `get 1; wrap; call_indirect 1`, become `add`
-    let drop = [get(1), row("wrap"), Ins::CallIndirect(1)];
+    // closure call dropped: in `$c0`'s else arm positions 10..13, `get 1; wrap; call_indirect 2`, become `add`
+    let drop = [get(1), row("wrap"), Ins::CallIndirect(2)];
     let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 10, &drop, &[row("add")])), ..e });
     check_frag("closure call dropped", &subject, c0, Layer::Pairing);
 }
 
-/// `twice` (`\f x. f (f x)`) with one of its two closure calls gone: the inner call's `get 0; wrap; call_indirect 1`
+/// `twice` (`\f x. f (f x)`) with one of its two closure calls gone: the inner call's `get 0; wrap; call_indirect 2`
 /// (entry positions 9..12) becomes `add`, folding the inner call's environment half and argument into one word.
 #[test]
 fn a_twice_with_one_closure_call_is_rejected() {
     let subject = || compiled(&twice);
     let entry = subject().2.entry().code.clone();
-    let inner = [get(0), row("wrap"), Ins::CallIndirect(1)];
+    let inner = [get(0), row("wrap"), Ins::CallIndirect(2)];
     let mutant = with_entry(subject().2, |e| Entry { code: splice_at(&entry, 9, &inner, &[row("add")]), ..e });
     let (s, h, _) = subject();
     // `twice`'s dynamic set is empty, so every closure call answers `z` on both sides and the mutant is unobservable in
@@ -483,4 +483,34 @@ fn an_argument_into_an_empty_set_is_unobserved() {
     let mutant = with_entry(compiled(&twice).2, |e| Entry { code: splice_at(&entry, 8, &[get(1)], &[get(0)]), ..e });
     let (s, h, _) = compiled(&twice);
     big(move || assert_eq!(gate(tatic_wasm::wasm::table(), &s, h, &mutant), Verdict::Accepted));
+}
+
+/// Step 1's convention mutants (spec D1): on `oversized`'s `Direct` closure `$c0` (capture in slot 0, argument in 1) and
+/// on factorial in the `Pointer` layout (env word in slot 0), each `Rejected` and never `NotCovered`.
+#[test]
+fn step1_capture_mutants_are_rejected() {
+    use super::capturing::pointer_layout;
+    use tatic_wasm::machine::EnvAccess;
+    // a `Direct` capture read one slot off: `$c0`'s `get 0` (the capture) reads the argument
+    let over = || compiled(&crate::testing::test_corpus::oversized_source_with_a_shrinking_step);
+    let c0 = over().2.records()[0].expect("$c0").code.clone();
+    assert_eq!(c0, [get(0)], "{c0:?}");
+    let off = with_record(over().2, 0, |e| Entry { code: vec![get(1)], ..e });
+    check_frag("a Direct capture read one slot off", &over, off, Walk);
+
+    // the env word in the wrong slot: factorial's self call pushes `get 1` (the parameter) where `get 0` is the env word
+    let fact = || {
+        let (s, h, frag) = compiled(&factorial);
+        let ars = arities(&frag);
+        (s, h, with_entry(frag, |e| pointer_layout(e, 0, &ars)))
+    };
+    let code = fact().2.entry().code.clone();
+    assert_eq!(fact().2.entry().env, EnvAccess::Pointer);
+    let wrong = edit_call_site(&code, 0, 0, &[2], tatic_wasm::wasm::table(), &|b, _i, args| b[args[0].start] = get(1));
+    check("the env word in the wrong slot", &fact, wrong, Walk);
+
+    // a `CallIndirect` operand one short: the carrying recursion's closure call at width 1 instead of 2
+    let carry = || compiled(&non_tail_closure_carrying_recursion);
+    let short = super::gate::rewrite_code(carry().2, &|code| code.iter_mut().for_each(|i| if *i == Ins::CallIndirect(2) { *i = Ins::CallIndirect(1) }));
+    check_frag("a CallIndirect operand one short", &carry, short, Shape);
 }

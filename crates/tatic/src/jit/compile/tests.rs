@@ -275,7 +275,7 @@ fn inconsistent_call_arity_for_a_parameter_now_compiles_via_curried_dispatch() {
     let g = inconsistent_arity_parameter(&mut s);
 
     let frag = try_compile(&s, g).expect("an inconsistently-called parameter should now compile");
-    assert!(frag.wat().contains("call_indirect (type $ty1)"), "should dispatch through the curried fallback:\n{}", frag.wat());
+    assert!(frag.wat().contains("call_indirect (type $ty2)"), "should dispatch through the curried fallback:\n{}", frag.wat());
 }
 
 #[test]
@@ -300,7 +300,7 @@ fn a_combinator_never_reached_as_a_bare_value_gets_no_stage_chain_even_when_the_
     let top = source(&mut s, r"(\f. (if 0 < 1 then f 1 2 else f 1) + (\x y. x * y) 3 4) (\a b. a + b)");
 
     let frag = try_compile(&s, top).expect("should compile via the curried fallback");
-    assert!(frag.wat().contains("call_indirect (type $ty1)"), "f should still dispatch through the curried fallback:\n{}", frag.wat());
+    assert!(frag.wat().contains("call_indirect (type $ty2)"), "f should still dispatch through the curried fallback:\n{}", frag.wat());
     // f_lit's own stage chain must exist (it's genuinely used as a
     // bare value) -- sanity check that the pruning isn't just
     // dropping every stage chain wholesale.
@@ -355,7 +355,7 @@ fn an_inconsistently_called_parameter_matching_its_own_saturating_arity_agrees_w
     let top = inconsistent_arity_saturating_instance(&mut s);
 
     let frag = try_compile(&s, top).expect("should compile via the curried fallback");
-    assert!(frag.wat().contains("call_indirect (type $ty1)"), "should dispatch through the curried fallback:\n{}", frag.wat());
+    assert!(frag.wat().contains("call_indirect (type $ty2)"), "should dispatch through the curried fallback:\n{}", frag.wat());
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<(), i64>(&mut store, "f").unwrap();
     let compiled = func.call(&mut store, ()).unwrap();
@@ -548,7 +548,7 @@ fn curried_application_is_indistinguishable_from_multi_arg_calls() {
     let g = source(&mut s, r"\f x. f x x");
     let frag = try_compile(&s, g).expect("compiles as a 2-ary call to f");
     assert_eq!(frag.arity, 2);
-    assert!(frag.wat().contains("call_indirect (type $ty1)") && !frag.wat().contains("$ty2"), "{}", frag.wat());
+    assert!(frag.wat().contains("call_indirect (type $ty2)") && !frag.wat().contains("$ty3"), "{}", frag.wat());
 }
 
 #[test]
@@ -788,7 +788,7 @@ fn call_indirects(code: &[tatic_wasm::machine::Ins], a: usize) -> usize {
 }
 
 /// The closure word is rows and the call through it is `CallIndirect`: no record of these fragments holds a `Raw`, and the
-/// `$tyK` lines the printer shows are derived from the `CallIndirect` arities.
+/// `$ty{w}` lines the printer shows are derived from the `CallIndirect` widths.
 #[test]
 fn closure_lines_are_rows() {
     use tatic_wasm::machine::Ins;
@@ -809,12 +809,12 @@ fn closure_lines_are_rows() {
     for row in [("shr_u", 0), ("wrap", 0)] {
         assert!(c0_rows.contains(&row), "$c0 lacks {row:?}: {c0_rows:?}");
     }
-    assert_eq!(call_indirects(&c0.code, 1), 1);
-    assert!(frag.wat().contains("call_indirect (type $ty1)") && frag.wat().contains("(type $ty1 (func (param i32) (param i64) (result i64)))"));
+    assert_eq!(call_indirects(&c0.code, 2), 1);
+    assert!(frag.wat().contains("call_indirect (type $ty2)") && frag.wat().contains("(type $ty2 (func (param i32) (param i64) (result i64)))"));
 
     let h = twice(&mut s);
     let twice_frag = try_compile(&s, h).expect("compiles");
-    assert_eq!(call_indirects(&twice_frag.entry().code, 1), 2);
+    assert_eq!(call_indirects(&twice_frag.entry().code, 2), 2);
 
     // the arguments of a `CallIndirect` are found whole, a nested `call` among them: the callee operand, lowered at the
     // last argument position, holds the over-application's saturated call
@@ -837,8 +837,8 @@ fn closure_lines_are_rows() {
     }
     let (block, at) = frag.records().iter().flatten().find_map(|r| find(&r.code)).expect("a CallIndirect");
     let Ins::CallIndirect(a) = block[at] else { unreachable!() };
-    let ranges = crate::testing::ins_mutate::arg_ranges(&block[..at], a + 2, &arities, tatic_wasm::wasm::table());
-    assert_eq!(ranges.len(), a + 2);
+    let ranges = crate::testing::ins_mutate::arg_ranges(&block[..at], a + 1, &arities, tatic_wasm::wasm::table());
+    assert_eq!(ranges.len(), a + 1);
     let last = ranges.last().unwrap();
     assert!(matches!(block[last.clone()], [_, _, Ins::Call(_), _]), "{:?}", &block[last.clone()]);
     assert_eq!((ranges[0].start, last.end), (0, at));

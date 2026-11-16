@@ -91,13 +91,13 @@ fn instantiate(wat: &str) -> (wasmtime::Store<()>, wasmtime::Instance) {
 #[test]
 fn tail_rule_matches_call_everywhere_under_wasmtime() {
     let t = tatic_wasm::wasm::table();
-    let callee = Entry { width: 1, env: EnvAccess::Params(0), code: vec![Ins::Row { name: "local.get", operand: 0 }, konst(100), row("add")] };
+    let callee = Entry { width: 1, env: EnvAccess::Direct, code: vec![Ins::Row { name: "local.get", operand: 0 }, konst(100), row("add")] };
     let mut wat = String::from("(module\n");
     print_func(t, 0, usize::MAX, &callee, &mut wat);
     let mut differing = 0;
     for (i, code) in bodies().into_iter().enumerate() {
         let mut tailed = String::new();
-        let e = Entry { width: 1, env: EnvAccess::Params(0), code: code.clone() };
+        let e = Entry { width: 1, env: EnvAccess::Direct, code: code.clone() };
         print_func(t, 1 + i, usize::MAX, &e, &mut tailed);
         let mut plain = String::new();
         print_body(t, &code, 4, false, usize::MAX, &mut plain);

@@ -59,7 +59,7 @@ fn run_with(n: usize, arity: usize, code: &[Ins], mk: &(dyn for<'m> Fn(&'m Machi
             .spawn_scoped(s, || {
                 let t = crate::wasm::table();
                 let w = Machine { n, fw: 0, table: t };
-                let entry = Entry { width: arity, env: EnvAccess::Params(0), code: code.to_vec() };
+                let entry = Entry { width: arity, env: EnvAccess::Direct, code: code.to_vec() };
                 let f = mk(&w);
                 let module = [Some(ModEntry { entry: &entry, src: &*f })];
                 let stmt = statement(&w, &module, 0);
@@ -126,7 +126,7 @@ fn out_of_domain_answers_z() {
             let n = 8;
             let w0 = Machine { n, fw: 0, table: crate::wasm::table() };
             let (_, arity, code, src) = rem();
-            let entry = Entry { width: arity, env: EnvAccess::Params(0), code };
+            let entry = Entry { width: arity, env: EnvAccess::Direct, code };
             let f = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w0, e, c, mu, &src, k);
             let module = [Some(ModEntry { entry: &entry, src: &f })];
             let w = widen(&w0, &module);
@@ -222,9 +222,9 @@ fn two_entries(n: usize, swap: bool) -> Result<(), String> {
             .spawn_scoped(s, || {
                 let t = crate::wasm::table();
                 let w = Machine { n, fw: 0, table: t };
-                let callee = Entry { width: 2, env: EnvAccess::Params(0), code: vec![get(0), get(1), row("sub")] };
+                let callee = Entry { width: 2, env: EnvAccess::Direct, code: vec![get(0), get(1), row("sub")] };
                 let args = if swap { vec![konst(1), get(0)] } else { vec![get(0), konst(1)] };
-                let main = Entry { width: 1, env: EnvAccess::Params(0), code: [args, vec![Ins::Call(0), konst(2), row("mul")]].concat() };
+                let main = Entry { width: 1, env: EnvAccess::Direct, code: [args, vec![Ins::Call(0), konst(2), row("mul")]].concat() };
                 let g_src = Prim("sub", Box::new(Param(0)), Box::new(Param(1)));
                 let f_src = Prim("mul", Box::new(Call(Some(0), vec![Param(0), Lit(1)])), Box::new(Lit(2)));
                 let gf = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &g_src, k);
@@ -259,7 +259,7 @@ fn sum_loop_against(cl: &Clauses) -> Result<(), String> {
                 let t = crate::wasm::table();
                 let w = Machine { n: 8, fw: 0, table: t };
                 let (_, arity, code, src) = sum_loop();
-                let entry = Entry { width: arity, env: EnvAccess::Params(0), code };
+                let entry = Entry { width: arity, env: EnvAccess::Direct, code };
                 let f = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &src, k);
                 let module = [Some(ModEntry { entry: &entry, src: &f })];
                 holds(&prove(&w, &module, 0)?, &statement_with(&w, &module, 0, cl))
@@ -332,7 +332,7 @@ type Rec = (Entry, Src);
 #[test]
 fn the_probe_built_statement_is_the_inline_one() {
     let mut modules: Vec<Vec<Rec>> =
-        [branch(), sum_loop(), factorial()].into_iter().map(|(_, arity, code, src)| vec![rec(arity, EnvAccess::Params(0), code, src)]).collect();
+        [branch(), sum_loop(), factorial()].into_iter().map(|(_, arity, code, src)| vec![rec(arity, EnvAccess::Direct, code, src)]).collect();
     modules.push(dyn_records());
     for recs in &modules {
         let k = recs.len() - 1;
@@ -382,22 +382,22 @@ fn rec(arity: usize, env: EnvAccess, code: Vec<Ins>, src: Src) -> Rec {
     (Entry { width: arity, env, code }, src)
 }
 
-/// `\f. f 5 .. 5` (`args` fives) as the lowering emits it: the head's environment half (`shr_u 32`), the arguments, the
-/// head again as an index (`wrap`), then the dispatch.
+/// `\f. f 5 .. 5` (`args` fives) as the lowering emits it: the head's environment half (`shr_u 32`, `wrap`), the
+/// arguments, the head again as an index (`wrap`), then the dispatch at the callee's width, the env word and the arguments.
 fn apply_code(args: usize) -> Vec<Ins> {
-    [vec![get(0), konst(32), row("shr_u")], vec![konst(5); args], vec![get(0), row("wrap"), Ins::CallIndirect(args)]].concat()
+    [vec![get(0), konst(32), row("shr_u"), row("wrap")], vec![konst(5); args], vec![get(0), row("wrap"), Ins::CallIndirect(args + 1)]].concat()
 }
 fn apply_fives(args: usize) -> Src {
     Apply(Box::new(Param(0)), vec![Lit(5); args])
 }
 
-/// The base module of the dynamic-call tests: `\x. x + 1` reached through an environment pointer (position 0), a
-/// direct-only `\a b c. a` (1), and the entry `\f. f 5` (2).
+/// The base module of the dynamic-call tests: `\x. x + 1` reached through an environment pointer (position 0: its env
+/// word in slot 0, width 2), a direct-only `\a b c. a` (1), and the entry `\f. f 5` (2).
 fn dyn_records() -> Vec<Rec> {
     vec![
-        rec(1, EnvAccess::Pointer, vec![get(0), konst(1), row("add")], Prim("add", Box::new(Param(0)), Box::new(Lit(1)))),
-        rec(3, EnvAccess::Params(0), vec![get(0)], Param(0)),
-        rec(1, EnvAccess::Params(0), apply_code(1), apply_fives(1)),
+        rec(2, EnvAccess::Pointer, vec![get(1), konst(1), row("add")], Prim("add", Box::new(Param(1)), Box::new(Lit(1)))),
+        rec(3, EnvAccess::Direct, vec![get(0)], Param(0)),
+        rec(1, EnvAccess::Direct, apply_code(1), apply_fives(1)),
     ]
 }
 
@@ -445,7 +445,7 @@ fn prove_takes_a_dynamic_call() {
     .unwrap_or_else(|e| panic!("{e}"));
 }
 
-/// A head outside the arity's set answers `z` on both sides, as wasm traps on it: position 1 is not reached through a
+/// A head outside the width's set answers `z` on both sides, as wasm traps on it: position 1 is not reached through a
 /// pointer, 2 is the entry itself, 9 is past the table.
 #[test]
 fn a_dynamic_call_outside_the_set_answers_z() {
@@ -455,27 +455,41 @@ fn a_dynamic_call_outside_the_set_answers_z() {
 }
 
 #[test]
-fn a_dynamic_call_of_another_arity_answers_z() {
+fn a_dynamic_call_of_another_width_answers_z() {
     let mut recs = dyn_records();
-    recs[0].0.width = 2;
-    assert_eq!(answers_z(&recs, 2, 0), (true, true), "the set for arity 1 is empty");
+    recs[0].0.width = 3;
+    assert_eq!(answers_z(&recs, 2, 0), (true, true), "the set for width 2 is empty");
+}
+
+/// `call_dyn` finds a `Pointer` record and hands it the env word in slot 0: the record answers its env word plus its
+/// parameter, so a call that dropped the word, or put it in another slot, would part from the source.
+#[test]
+fn call_dyn_finds_a_pointer_record_with_its_env_word() {
+    let mut recs = dyn_records();
+    recs[0] = rec(2, EnvAccess::Pointer, vec![get(0), get(1), row("add")], Prim("add", Box::new(Param(0)), Box::new(Param(1))));
+    on_module(64, &recs, |w, module| {
+        shape_check(w.table, &records_of(module))?;
+        let proof = prove(w, module, 2)?;
+        holds(&proof, &statement(w, module, 2))
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
 }
 
 /// A closure call wider than every record: the frame is widened to it, so building the callee's frame does not trip
-/// `frame`'s assert, and the arity past the table's answers `z`.
+/// `frame`'s assert, and the width past the table's answers `z`.
 #[test]
 fn a_closure_call_wider_than_every_record_answers_z() {
     let mut recs = dyn_records();
-    recs[2] = rec(1, EnvAccess::Params(0), apply_code(4), apply_fives(4));
+    recs[2] = rec(1, EnvAccess::Direct, apply_code(4), apply_fives(4));
     assert_eq!(answers_z(&recs, 2, 0), (true, true));
 }
 
 /// A machine-side mutant of the closure call: where the shipped `Apply` dispatches (`call_dyn` on the head's index), the
-/// code makes a static call of position 0 (the callee the dispatch would reach), after the environment half's site.
+/// code makes a static call of position 0 (the callee the dispatch would reach), with the environment half and the argument.
 #[test]
 fn prove_refuses_a_dynamic_call_against_a_static_one() {
     let mut recs = dyn_records();
-    recs[2].0.code = vec![get(0), konst(32), row("shr_u"), set(0), konst(5), Ins::Call(0)];
+    recs[2].0.code = vec![get(0), konst(32), row("shr_u"), row("wrap"), konst(5), Ins::Call(0)];
     let err = on_module(64, &recs, |w, module| prove(w, module, 2).map(|_| ())).expect_err("the source dispatches, the code calls");
     assert!(err.contains("the machine calls a function but the source branches"), "{err}");
 }
@@ -486,31 +500,51 @@ fn prove_refuses_a_dynamic_call_against_a_static_one() {
 #[test]
 fn a_closure_call_with_its_head_evaluated_once_is_rejected() {
     let head = || Call(Some(1), vec![Param(0)]);
-    let code = [vec![get(0), Ins::Call(1), konst(32), row("shr_u"), konst(5), get(0), Ins::Call(1), row("wrap"), Ins::CallIndirect(1)]].concat();
+    let code = [vec![get(0), Ins::Call(1), konst(32), row("shr_u"), row("wrap"), konst(5), get(0), Ins::Call(1), row("wrap"), Ins::CallIndirect(2)]].concat();
     let mut recs = dyn_records();
-    recs[1] = rec(1, EnvAccess::Params(0), vec![get(0)], Param(0));
-    recs[2] = rec(1, EnvAccess::Params(0), code, Apply(Box::new(head()), vec![Lit(5)]));
+    recs[1] = rec(1, EnvAccess::Direct, vec![get(0)], Param(0));
+    recs[2] = rec(1, EnvAccess::Direct, code, Apply(Box::new(head()), vec![Lit(5)]));
     on_module(64, &recs, |w, module| holds(&prove(w, module, 2)?, &statement(w, module, 2)))
         .unwrap_or_else(|e| panic!("the head evaluated twice on both sides: {e}"));
-    recs[2].0.code = vec![get(0), Ins::Call(1), set(0), get(0), konst(32), row("shr_u"), konst(5), get(0), row("wrap"), Ins::CallIndirect(1)];
+    recs[2].0.code = vec![get(0), Ins::Call(1), set(0), get(0), konst(32), row("shr_u"), row("wrap"), konst(5), get(0), row("wrap"), Ins::CallIndirect(2)];
     let err = on_module(64, &recs, |w, module| prove(w, module, 2).map(|_| ())).expect_err("the head is evaluated once");
     assert!(err.contains("but the source calls a function"), "{err}");
 }
 
 #[test]
 fn a_dynamic_cycle_is_found() {
-    let reach = vec![get(0), konst(32), row("shr_u"), konst(1), get(0), row("wrap"), Ins::CallIndirect(1)];
-    let (a, mut b) = (Entry { width: 1, env: EnvAccess::Pointer, code: reach.clone() }, Entry { width: 1, env: EnvAccess::Pointer, code: reach });
+    let reach = vec![get(1), konst(32), row("shr_u"), row("wrap"), konst(1), get(1), row("wrap"), Ins::CallIndirect(2)];
+    let (a, mut b) = (Entry { width: 2, env: EnvAccess::Pointer, code: reach.clone() }, Entry { width: 2, env: EnvAccess::Pointer, code: reach });
     assert!(call_cycle(&[Some(&a), Some(&b)]).is_some());
-    b.code = vec![get(0)];
+    b.code = vec![get(1)];
     assert_eq!(call_cycle(&[Some(&a), Some(&b)]), None, "a self-edge and an edge to 1 are no cycle");
 }
 
 /// `prove` refuses a cyclic module itself, in a release build too, for a caller that skipped the gate's `call_cycle`.
 #[test]
 fn prove_refuses_a_dynamic_cycle() {
-    let reach = vec![get(0), konst(32), row("shr_u"), konst(1), get(0), row("wrap"), Ins::CallIndirect(1)];
-    let recs = vec![rec(1, EnvAccess::Pointer, reach.clone(), Param(0)), rec(1, EnvAccess::Pointer, reach, Param(0))];
+    let reach = vec![get(1), konst(32), row("shr_u"), row("wrap"), konst(1), get(1), row("wrap"), Ins::CallIndirect(2)];
+    let recs = vec![rec(2, EnvAccess::Pointer, reach.clone(), Param(1)), rec(2, EnvAccess::Pointer, reach, Param(1))];
     let err = on_module(64, &recs, |w, module| prove(w, module, 0).map(|_| ())).expect_err("a cycle is refused");
     assert!(err.contains("cycle"), "{err}");
+}
+
+/// Factorial in the `Pointer` layout, by hand: the env word in slot 0 (width 2), the parameter read at slot 1, the
+/// non-tail self call pushing `local.get 0` first. The machine layer alone: `shape_check`, `prove` and the kernel's
+/// `holds` all pass, since a self call into a `Pointer` record pops its env word like any other (D1's table).
+#[test]
+fn factorial_in_the_pointer_layout_is_proved() {
+    let code = vec![
+        get(1), konst(1), row("le"),
+        Ins::If(vec![konst(1)], vec![get(1), get(0), get(1), konst(1), row("sub"), Ins::Call(0), row("mul")]),
+    ];
+    let again = Call(None, vec![Param(0), Prim("sub", Box::new(Param(1)), Box::new(Lit(1)))]);
+    let src = If("le", Box::new(Param(1)), Box::new(Lit(1)), Box::new(Lit(1)), Box::new(Prim("mul", Box::new(Param(1)), Box::new(again))));
+    let recs = vec![rec(2, EnvAccess::Pointer, code, src)];
+    on_module(64, &recs, |w, module| {
+        shape_check(w.table, &records_of(module))?;
+        let proof = prove(w, module, 0)?;
+        holds(&proof, &statement(w, module, 0))
+    })
+    .unwrap_or_else(|e| panic!("{e}"));
 }

@@ -312,7 +312,7 @@ fn dead_code_after_br_validates() {
         vec![get(0), konst(0), row("le"), Ins::If(vec![get(1)], vec![konst(1), Ins::Br, row("add")])],
     ];
     for code in lists {
-        let e = Entry { width: 2, env: tatic_wasm::machine::EnvAccess::Params(0), code: code.clone() };
+        let e = Entry { width: 2, env: tatic_wasm::machine::EnvAccess::Direct, code: code.clone() };
         let mut wat = String::from("(module\n");
         tatic_wasm::print::print_func(&tatic_wasm::wasm::table(), 0, 0, &e, &mut wat);
         wat.push_str("  (export \"f\" (func $f))\n)\n");

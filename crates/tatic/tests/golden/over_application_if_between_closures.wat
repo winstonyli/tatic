@@ -1,5 +1,5 @@
 (module
-  (type $ty1 (func (param i32) (param i64) (result i64)))
+  (type $ty2 (func (param i32) (param i64) (result i64)))
   (memory 1)
   (global $hp (mut i32) (i32.const 0))
   (func $alloc (param $n i32) (result i32)
@@ -79,30 +79,30 @@
       i64.or
     end
   )
-  (func $c1 (param $env i32) (param $p0 i64) (result i64)
+  (func $c1 (param $p0 i32) (param $p1 i64) (result i64)
     (local $envtmp i32)
     (local $papenv i64)
     (local $diva i64)
     (local $divb i64)
-    local.get $env
+    local.get $p0
     i64.load offset=8
-    local.get $env
+    local.get $p0
     i64.load offset=0
     i64.add
-    local.get $p0
+    local.get $p1
     i64.add
   )
-  (func $c2 (param $env i32) (param $p0 i64) (result i64)
+  (func $c2 (param $p0 i32) (param $p1 i64) (result i64)
     (local $envtmp i32)
     (local $papenv i64)
     (local $diva i64)
     (local $divb i64)
-    local.get $env
+    local.get $p0
     i64.load offset=8
-    local.get $env
+    local.get $p0
     i64.load offset=0
     i64.sub
-    local.get $p0
+    local.get $p1
     i64.add
   )
   (func $f (result i64)
@@ -121,7 +121,7 @@
     i64.const 3
     call $c0
     i32.wrap_i64
-    call_indirect (type $ty1)
+    call_indirect (type $ty2)
   )
   (export "f" (func $f))
 )

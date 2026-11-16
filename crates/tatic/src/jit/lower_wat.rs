@@ -24,16 +24,17 @@
 //! `emit_allocator`) at the point the closure is created. A
 //! *non-capturing* lambda ("known function"/"known call" in the compiler
 //! literature) still needs no environment at all -- its pointer half is
-//! just `0`, a constant, and its `$env` parameter goes unread -- so this
+//! just `0`, a constant, and its env word (slot 0) goes unread -- so this
 //! is one uniform representation, not two: every combinator that can be
-//! reached through the table takes an `$env: i32` parameter first,
+//! reached through the table takes an `i32` env word as slot 0,
 //! whether or not its own body ever reads from it, precisely so a
 //! `call_indirect` site never needs to know in advance whether the
 //! closure it's calling captures anything. The exception is a capturing
 //! combinator nothing reaches through the table -- never packed into a
 //! value, never a partial-application root (`direct_only`). It is lambda
-//! lifted: it takes its captures as leading `i64` parameters `$e0 ..`
-//! instead, so calling it allocates nothing.
+//! lifted: it takes its captures as leading `i64` parameters (frame slots
+//! `0 ..`, before its own parameters) instead, so calling it allocates
+//! nothing.
 //!
 //! `shape::free_vars` finds what a lambda literal captures, relative to
 //! its own parameter range, by walking its body (following *into* further
@@ -168,8 +169,9 @@
 //! fresh closure pointing at the next stage (`emit_curried_stages`). Every
 //! `CallUnknown` -- through a variable or at an over-application site --
 //! then dispatches one argument at a time through this chain via
-//! `call_indirect (type $ty1)` (`Lowering::dynamic_apply`) instead of the
-//! ordinary per-arity `call_indirect (type $tyK)` fast path.
+//! `call_indirect (type $ty2)` (`Lowering::dynamic_apply`: the env word and one
+//! argument) instead of the ordinary per-width `call_indirect (type $ty{w})`
+//! fast path.
 //!
 //! A fragment whose every closure value takes one argument never gets here:
 //! `compile::build` nests its k-argument calls into one-argument ones (up to
@@ -238,12 +240,12 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
     let direct = direct_only(m, &bare);
     let mut lw = Lowering { m, stage0, direct };
     // `$f` is lowered first (the module position order) but printed last.
-    let entry = lw.function(n, &m.entry, EnvAccess::Params(0));
+    let entry = lw.function(n, &m.entry, EnvAccess::Direct);
     let mut combinators = Vec::new();
     for (idx, c) in m.combinators.iter().enumerate() {
         combinators.push(match c {
             Combinator::Lifted(f) => {
-                let env = if lw.direct.contains(&idx) { EnvAccess::Params(f.env_len) } else { EnvAccess::Pointer };
+                let env = if lw.direct.contains(&idx) { EnvAccess::Direct } else { EnvAccess::Pointer };
                 lw.function(idx, f, env)
             }
             Combinator::Pap { root, supplied } => {
@@ -259,24 +261,24 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
 
     let mut w = String::new();
     w.push_str("(module\n");
-    let mut used_arities = Vec::new();
+    let mut used_widths = Vec::new();
     for item in combinators.iter().chain([&entry]) {
         if let Item::Func { entry, .. } = item {
             visit_ins(&entry.code, &mut |i| {
-                if let Ins::CallIndirect(a) = i {
-                    used_arities.push(*a);
+                if let Ins::CallIndirect(width) = i {
+                    used_widths.push(*width);
                 }
             });
         }
     }
-    used_arities.sort_unstable();
-    used_arities.dedup();
-    for k in &used_arities {
-        // Every combinator takes its environment pointer first, so every
-        // `call_indirect` type includes it. A curried stage's
-        // `call_indirect (type $ty1)` shares this family.
-        w.push_str(&format!("  (type $ty{k} (func (param i32)"));
-        for _ in 0..*k {
+    used_widths.sort_unstable();
+    used_widths.dedup();
+    for width in &used_widths {
+        // `$ty{w}` is a closure call's type, by the callee's width: the
+        // environment pointer first, then the arguments. A curried stage's
+        // `call_indirect (type $ty2)` shares this family.
+        w.push_str(&format!("  (type $ty{width} (func (param i32)"));
+        for _ in 1..*width {
             w.push_str(" (param i64)");
         }
         w.push_str(" (result i64)))\n");
@@ -348,7 +350,7 @@ fn env_len(m: &Module, idx: usize) -> usize {
 /// Every combinator that is only ever called directly: never packed into a
 /// value and never the root a partial-application wrapper calls. Nothing
 /// reaches one through the table, so it takes its captures (none, for a
-/// closed one) as `i64` parameters (`$e0`, `$e1`, ...) ahead of its
+/// closed one) as `i64` parameters (frame slots `0 ..`) ahead of its
 /// arguments instead of an environment pointer, and a call to it allocates
 /// nothing.
 fn direct_only(m: &Module, bare: &HashSet<usize>) -> HashSet<usize> {
@@ -384,16 +386,32 @@ struct FnCx {
     /// Its module position (`Ins::Call`'s operand).
     pos: usize,
     env: EnvAccess,
+    /// Its env words, the frame slots before its parameters: its captures for a `Direct` record, the one pointer
+    /// for a `Pointer` one.
+    env_len: usize,
+}
+
+/// The words a closure call passes to a callee of `args` arguments: the environment word, then the arguments
+/// (`CallIndirect`'s operand, the callee's width). The gate has its own (`proof/gate.rs#closure_width`); the two
+/// share no code.
+fn closure_width(args: usize) -> usize {
+    args + 1
 }
 
 impl Lowering<'_> {
-    /// A lowered function at module position `pos`: its record (arity, env access, body); the printer derives the header.
+    /// A lowered function at module position `pos`: its record (width, env access, body); the printer derives the header.
+    /// Its frame is its env words, then its parameters.
     fn function(&mut self, pos: usize, f: &Func, env: EnvAccess) -> Item {
-        let cx = FnCx { pos, env };
+        let env_len = match env {
+            EnvAccess::Direct => f.env_len,
+            EnvAccess::Pointer => 1,
+        };
+        let cx = FnCx { pos, env, env_len };
+        let width = env_len + f.arity;
         let mut code = Vec::new();
         self.node(&cx, &f.body, &mut code);
-        let code = loop_form(&code, pos, &rev_slots(f.arity));
-        Item::Func { pos, entry: Entry { width: f.arity, env, code }, source: None }
+        let code = loop_form(&code, pos, &rev_slots(width));
+        Item::Func { pos, entry: Entry { width, env, code }, source: None }
     }
 
     /// The table index a closure value of combinator `idx` is packed with.
@@ -427,15 +445,10 @@ impl Lowering<'_> {
             }
             Node::SelfCall { args } => {
                 // A real call back into this function. Recursion stays
-                // inside the running closure instance, so its captures are
-                // forwarded unchanged.
-                match cx.env {
-                    EnvAccess::Pointer => raw(w, "local.get $env"),
-                    EnvAccess::Params(env_len) => {
-                        for k in 0..env_len {
-                            raw(w, &format!("local.get $e{k}"));
-                        }
-                    }
+                // inside the running closure instance, so its env words
+                // (slots `0 .. env_len`) are forwarded unchanged.
+                for k in 0..cx.env_len {
+                    w.push(get(k));
                 }
                 for a in args {
                     self.node(cx, a, w);
@@ -475,7 +488,7 @@ impl Lowering<'_> {
                     }
                     self.node(cx, callee, w);
                     w.push(row("wrap"));
-                    w.push(Ins::CallIndirect(args.len()));
+                    w.push(Ins::CallIndirect(closure_width(args.len())));
                 }
                 Dispatch::Curried => {
                     self.node(cx, callee, w);
@@ -549,17 +562,24 @@ impl Lowering<'_> {
             raw(w, "local.set $envtmp");
             raw(w, "local.get $papenv");
             raw(w, "local.get $envtmp");
-            w.push(Ins::CallIndirect(1));
+            w.push(Ins::CallIndirect(closure_width(1)));
         }
     }
 }
 
+/// The `local.get` row of frame slot `i`.
+fn get(i: usize) -> Ins {
+    Ins::Row { name: "local.get", operand: i as i64 }
+}
+
+/// Reads `r`: a parameter is slot `env_len + li`; a capture is slot `k` of a `Direct` record, or a load at offset `8k`
+/// through the env word in slot 0 of a `Pointer` one.
 fn read(cx: &FnCx, r: Read, w: &mut Vec<Ins>) {
     match (r, cx.env) {
-        (Read::Param(li), _) => w.push(Ins::Row { name: "local.get", operand: i64::from(li) }),
-        (Read::Env(k), EnvAccess::Params(_)) => raw(w, &format!("local.get $e{k}")),
-        (Read::Env(k), _) => {
-            raw(w, "local.get $env");
+        (Read::Param(li), _) => w.push(get(cx.env_len + li as usize)),
+        (Read::Env(k), EnvAccess::Direct) => w.push(get(k as usize)),
+        (Read::Env(k), EnvAccess::Pointer) => {
+            w.push(get(0));
             raw(w, &format!("i64.load offset={}", k as usize * WORD_BYTES));
         }
     }
@@ -583,9 +603,10 @@ fn push_closure_env(cx: &FnCx, env: &[Read], w: &mut Vec<Ins>) {
     raw(w, "local.get $envtmp");
 }
 
-/// The slots a self call's arguments are written to, top of the stack first: the last argument first.
-pub(crate) fn rev_slots(arity: usize) -> Vec<i64> {
-    (0..arity as i64).rev().collect()
+/// The slots a self call's words are written to, top of the stack first: the last word first. `width` is the record's
+/// (its env words, then its parameters).
+pub(crate) fn rev_slots(width: usize) -> Vec<i64> {
+    (0..width as i64).rev().collect()
 }
 
 /// The loop form (spec 2026-11-12-proved-loop-form-design.md, B1): `code` with each tail `Call(own)` replaced by a
@@ -690,7 +711,8 @@ mod tests {
         let frag = crate::jit::compile::try_compile(&s, h).unwrap();
         assert!(!frag.needs_hp_reset, "{}", frag.wat());
         assert!(!frag.wat().contains("$alloc"), "{}", frag.wat());
-        assert!(frag.wat().contains("(func $c0 (param $e0 i64) (param $p0 i64)"), "{}", frag.wat());
+        let c0 = frag.records()[0].expect("$c0 is a record");
+        assert_eq!((c0.env, c0.width), (EnvAccess::Direct, 2), "{}", frag.wat());
         let (mut store, instance) = instantiate(&frag.wat());
         let f = instance.get_typed_func::<(i64, i64), i64>(&mut store, "f").unwrap();
         for (n, acc) in [(0, 0), (1, 0), (5, 3), (100, -7)] {
@@ -733,8 +755,9 @@ mod tests {
     }
 
     /// The loop form over env words: a loop `g` reading a capture `k`, called directly (its env as a parameter) and
-    /// through `call_indirect` (its env behind a pointer), runs its own body as `br $top` and agrees with `eval`. These
-    /// terms are `NotCovered`, so the text runs here rather than through `JitEngine::apply`.
+    /// through `call_indirect` (its env behind a pointer), runs its own body as `br $top` and agrees with `eval`. The
+    /// direct loop is `Accepted` since step 1 (`proof::tests::capturing`) and the pointer loop is `NotCovered` until
+    /// step 3, so the text runs here rather than through `JitEngine::apply`.
     #[test]
     fn env_word_loops_run_and_match_eval() {
         let terms = [
@@ -754,7 +777,7 @@ mod tests {
             } else {
                 0
             };
-            let want = if indirect { EnvAccess::Pointer } else { EnvAccess::Params(1) };
+            let want = if indirect { EnvAccess::Pointer } else { EnvAccess::Direct };
             assert_eq!(records[g].expect("g is a record").env, want, "{src}\n{wat}");
             let label = if g == frag.entry_pos { "$f".to_string() } else { format!("$c{g}") };
             let start = wat.find(&format!("(func {label} ")).unwrap_or_else(|| panic!("{src}: {label}\n{wat}"));

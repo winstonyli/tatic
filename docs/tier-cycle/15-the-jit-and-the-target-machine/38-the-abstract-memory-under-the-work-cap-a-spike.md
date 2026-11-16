@@ -111,3 +111,28 @@ uses them. Runs `2026-11-16-v012-binders-census`, `-shape` (the moved numbers, e
 - The call-heavy shapes move most, as the spike predicted: `depth_1_width_64` 890,330 -> 986,417 (+96,087, +10.8%,
   0.470 of the cap in all), `depth_3_width_8` 306,020 -> 334,409, `c4` 128,081 -> 140,787; the self-call chains and the tail rows move by
   less than 1% (some fall: `self_calls_64` build 279,033 -> 268,344).
+
+### Env words as leading frame slots (v0.12 step 1, Task 7)
+
+A `Direct` record's captures are its leading slots `0..k`, a `Pointer` record's env word is slot 0 (an `i32` in the
+header), `CallIndirect`'s operand is the callee's width (env word plus arguments), and the open direct call (a capturing
+`Direct` callee) is read: `parse` reads a capture by the rank of its variable in `free_vars`, a parameter at
+`width - 1 - v`, and `width_check` (`Rejected(Layer::Pairing)`) compares each record's width with `a + |free_vars|`
+(`Direct`) or `a + 1` (`Pointer`). `oversized_source_with_a_shrinking_step` is `Accepted` and installs, `VERDICTS` 32 / 8.
+Runs `2026-11-16-v012-step1-red` .. `-red3`, `-tests-b`, `-jit-d`, `-irfuzz`, `-fuzz`, `-oversized`, `-baseline`,
+`-golden-check`, `-golden-record`, `-golden-gw`, `sweep-step1`, `sweep-diff-step1`, `loop-icount-step1`.
+
+- `oversized`: build 22,261 + check 6,661 = 28,922 (0.014 of the cap). The inference of "What blocks the last NotCovered
+  rows" held: BIG's record is never built, the statement is made from the entry and `$c0`.
+- `doubling_12`: 1,000,913 build + 583,528 check = 1,584,441 (0.7555 of the cap), unchanged from the binders commit.
+- The 32 `Accepted` census rows total 962,994 (build + check), from 930,908 over 31 (+32,086, of which `oversized` is
+  28,922); the largest row is still `gcd_with_two_base_cases` at 65,097. The closure rows rise by a few hundred (the env
+  word is one more slot and one more `local.get`): `non_tail_closure_carrying_recursion` 54,002 -> 54,653,
+  `inconsistent_arity_under_applying_instance` 54,848 -> 55,855. The shapes with closure dispatch rise 2-3% (c4) and 1.8%
+  (`depth_1_width_64` 986,417 -> 1,004,294, 0.479 of the cap; `c4` 140,787 -> 144,865).
+- Goldens: the 16 `.wat` goldens that print a closure (the `$e`, `$env` and `$ty` ones) move, plus both gate-work goldens;
+  no other `.wat`. The sweep `step1` (76 lines) differs from `binders` in one line: `oversized`, `NotCovered false Fast`
+  -> `Accepted true Fast`. No `Rejected(Shape) -> NotCovered` move appeared.
+- `loop-icount.sh step1`: 6132.60 instructions per iteration, installed (base 6131.68, +0.92, +0.015%).
+- Machine twin: `machine/sim/tests.rs#factorial_in_the_pointer_layout_is_proved` (`shape_check`, `prove`, `holds` all
+  `Ok`) and `call_dyn_finds_a_pointer_record_with_its_env_word`; the gate's `factorial_in_the_pointer_layout_is_accepted`.

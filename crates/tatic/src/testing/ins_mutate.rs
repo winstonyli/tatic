@@ -48,9 +48,9 @@ pub(crate) fn with_entry(
     frag
 }
 
-/// The instruction ranges of the `arity` arguments a call at the end of `before` takes, in argument order: each range
+/// The instruction ranges of the `arity` words a call at the end of `before` takes, in argument order: each range
 /// is the shortest suffix that leaves one more word on the stack than it found (`Call(j)` pops `arities[j]` words,
-/// `CallIndirect(a)` the index, `a` arguments and the environment word, a row its class's pops, and every instruction
+/// `CallIndirect(w)` the index and `w` words (the environment word and the arguments), a row its class's pops, and every instruction
 /// here pushes one).
 pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &[usize], table: &tatic_wasm::machine::Table) -> Vec<std::ops::Range<usize>> {
     let mut out = vec![];
@@ -62,7 +62,7 @@ pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &[usize], table:
             let pops = match &before[start] {
                 Ins::Row { name, .. } => table.row(name).expect("a table row").class.pops(),
                 Ins::Call(j) => arities[*j],
-                Ins::CallIndirect(a) => a + 2,
+                Ins::CallIndirect(w) => w + 1,
                 other => panic!("{other:?} inside a call's argument"),
             };
             need += pops as i64 - 1;
@@ -74,7 +74,7 @@ pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &[usize], table:
     out
 }
 
-/// Each module position's arity, by its record (a partial-application wrapper has none and is never `Call`ed: 0).
+/// Each module position's width, by its record (a partial-application wrapper has none and is never `Call`ed: 0).
 pub(crate) fn arities(frag: &crate::jit::compile::CompiledFragment) -> Vec<usize> {
     frag.records().iter().map(|r| r.map_or(0, |e| e.width)).collect()
 }

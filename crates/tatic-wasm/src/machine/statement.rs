@@ -21,7 +21,7 @@
 //! induction (`sim.rs`, untrusted) share ONE telescope `d, a.., mu, km, ks, rel` after the head `.. R z Mem al nx ld
 //! st` (`head_tys`). `d` is a numeral binder that lifts the
 //! induction motive to Sort3 (the kernel is not cumulative); it is vestigial in the statement. The frame is `Fr`, padded
-//! with zeros to the module's width (the widest entry's arity, or the widest `CallIndirect`'s). No row reads or writes
+//! with zeros to the module's width (the widest entry's width, or the widest `CallIndirect`'s). No row reads or writes
 //! the memory yet (`Mem11` and `Mem20` have none): the two sides pass it along, and a return compares the memory too.
 //!
 //! `statement` builds the proposition and `sim.rs` proves it; both take the same pieces from here, so the generator
@@ -31,7 +31,7 @@ use std::cell::RefCell;
 
 /// What a source builder is given: the answer sort `r`, the entry's own fixpoint variable `g`, its parameters, the probe
 /// `ch` that stands for `choose` (`Ctxt::ch`), the outer fuel, the entry's own module
-/// position, the callees' source functions (`S_N^c`, by module position) and the module's dynamic sets by arity
+/// position, the callees' source functions (`S_N^c`, by module position) and the module's dynamic sets by width
 /// (`machine::dynamic_sets`).
 pub struct SEnv<'a> {
     pub n: usize,
@@ -81,9 +81,9 @@ impl SEnv<'_> {
         xs.push(kont);
         apps(c.at(f), xs)
     }
-    /// A closure call: the function whose table index is the word `idx`, over the dynamic set for the arity of `args`,
-    /// applied to them at the memory `mu`, its answer and memory passed to `k`. `(idx == p1) (call p1) ((idx == p2) (call
-    /// p2) .. z)`, each `call p` the static call at `p` and each test a `choose` on `eq_bit` (the machine's `CallIndirect`
+    /// A closure call: the function whose table index is the word `idx`, over the dynamic set for the width of `args` (the
+    /// env word among them), applied to them at the memory `mu`, its answer and memory passed to `k`. `(idx == p1)
+    /// (call p1) ((idx == p2) (call p2) .. z)`, each `call p` the static call at `p` and each test a `choose` on `eq_bit` (the machine's `CallIndirect`
     /// builds the same chain through `dispatch_chain`); an index outside the set answers `z`. `k` is bound once, outside
     /// the chain.
     pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
@@ -116,8 +116,8 @@ pub(super) fn records_of<'a>(module: &[Option<ModEntry<'a>>]) -> Vec<Option<&'a 
     module.iter().map(|e| e.as_ref().map(|e| e.entry)).collect()
 }
 
-/// The module's machine at its frame width: the widest record's arity, or the widest closure call's (a call of any
-/// arity builds its callee's frame, so its arity is a width even when no record takes that many).
+/// The module's machine at its frame width: the widest record's width, or the widest closure call's (a call of any
+/// width builds its callee's frame, so that width is a frame width even when no record has that many words).
 pub(super) fn widen<'t>(m: &Machine<'t>, module: &[Option<ModEntry>]) -> Machine<'t> {
     let mut fw = 0;
     for e in module.iter().flatten() {
@@ -343,7 +343,7 @@ pub(super) struct Ctxt<'a> {
     pub tm: At,
     /// `arities[j]`: the words position `j` pops (`None`: no entry there).
     pub arities: Vec<Option<usize>>,
-    /// The module's dynamic sets by arity (`machine::dynamic_sets`), built once from its records.
+    /// The module's dynamic sets by width (`machine::dynamic_sets`), built once from its records.
     pub dynamic: Vec<Vec<usize>>,
     /// The clauses the entries' telescopes are stated with (`FIXED` unless a test weakens them).
     cl: &'a Clauses,

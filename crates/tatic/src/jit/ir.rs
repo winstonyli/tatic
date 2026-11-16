@@ -62,8 +62,9 @@ pub(crate) struct Func {
     pub body: Node,
 }
 
-/// A value read: a Wasm parameter local (`$p{li}`, which is *not* the de
-/// Bruijn index -- see `shape::local_index`), or an environment slot.
+/// A value read: one of the function's own parameters (its `li`-th, counted after the env words: wasm local
+/// `env_len + li`, which is *not* the de Bruijn index -- see `shape::local_index`), or an environment slot (a leading
+/// local of a `Direct` record, a load from the env pointer in local 0 of a `Pointer` one).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Read {
     Param(u32),

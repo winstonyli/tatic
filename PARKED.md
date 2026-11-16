@@ -178,16 +178,6 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   Trigger: v0.12 landing, after which it moves `calls_a_capturing_closure_picked_by_if` (and, with the curried
   reading, `inconsistent_arity_runtime_chosen_instance`). Evidence: `docs/tier-cycle/`, "What blocks the last
   NotCovered rows" (2026-11-15). Status: parked.
-- **Dead env pushes before a loop-form `br`** — what: a self call in a function with env words (`EnvAccess::Params(k)`,
-  k > 0, or `Pointer`) still pushes `$e0..` or `$env` before its arguments (`lower_wat.rs#Lowering::node`,
-  `SelfCall`). In the loop form the `local.set`s take only the arguments, and `br $top` drops the env words under
-  them, so each iteration pushes words it never reads. Why parked: a stopgap of the loop-form pass, which rewrites the
-  `Call` lowering after the fact (spec `2026-11-12-proved-loop-form-design.md`, B1) and must not decide tail position
-  itself. The pushes are dead under wasm's `br`, which drops the stack under it; that is tested, not proved: `shape_check`
-  refuses a `Params(k)` record with `k > 0`, and a `Pointer` record's `local.get $env` is `Raw`, so these functions are
-  `NotCovered` (`docs/tier-cycle/`, "What blocks the last NotCovered rows"). Dropping them means
-  the pass knowing `SelfCall`'s env prefix. Trigger: a profile showing the pushes in a hot loop. Evidence:
-  `crates/tatic/src/jit/lower_wat.rs` (`env_word_loops_run_and_match_eval`; 2026-11-12). Status: parked.
 - **The straight-line gate's leftovers (v0.7 final review)** — what: the arm part is fixed (`shape` starts each `If` arm from an empty stack, `machine.rs#if_arms_start_empty_and_leave_one_word`, 2026-11-12; `Loop` is gone since v0.8); left: Goal 4's 8 table edges run ignored (`op_table_agrees_at_n64_on_all_edges`, 4-6 s, nearly all `Mul`; why parked: too slow for every run; trigger: a change to the operator table), and `negative_literals.wat` pins the printer's negative literals (both 2026-11-08). Nested `Mul` and the post-`grow` rerun were measured 2026-11-08 (doc 15, same section): no rule needed. The slow statement build was `karrow`'s nested shifts, fixed 2026-11-08 (doc 15, same section); the check is now the gate's cost. Evidence: doc 15, "The gate's costs, and the rules they triggered", verified 2026-11-08. Status: parked.
 
 - **The gate's time on an operator swap that changes nothing** — what: `redundant_arithmetic_recursion` (`n * 8 + 0 + f (n - 1)`) with its first `add` swapped for `sub` (`x + 0` to `x - 0`, the same function) neither settles nor fails inside 60 s (killed, not run to completion; whether the time is in the walk or the kernel check is not yet told apart); a swap that changes the function is refused in milliseconds. Why parked: found while pinning S2c's operator-swap carriers (T11), which therefore pin `fib` and `factorial` instead of "the first covered census term"; a gate with no deadline on an equivalent mutant is a time risk, not a soundness one (nothing is accepted). Trigger: a gate target whose lowering emits an identity operand, or a deadline on `kernel_verify`'s path. Evidence: `proof/tests/gate_mutants.rs#every_row_has_an_operator_swap_mutant` (2026-11-11). Status: parked.
@@ -272,15 +262,15 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   argument: a spike" and "A caller's cell across a call to another function: a spike"; what is shown and open is in
   `docs/decisions/2026-11-10-v08-shape-and-any-backend.md`, "Open: a heap relation for callees", verified 2026-11-11.
   Status: held for v0.12 (decision z1, 2026-11-15; `ROADMAP.md`).
-- **Direct calls into `Pointer` records** (decision y1, 2026-11-13) — what: the gate takes a module whose lowering
-  emits a direct `call $cK` into a record reached through `$env`, with the environment pushed first. Why parked: `Call`
-  pops one word too few for such a record, and the fix (a `Call` that drops the environment word) needs the arity
-  table to carry `(arity, env)` through `shape`, `seq_step`, `Ctxt.arities` and `check_code`, and changes `Call`'s
-  meaning for every statement; the gate refuses these modules today. Trigger: a census row that calls a bare-value
-  combinator directly. Evidence: `crates/tatic/src/jit/lower_wat.rs` (the known-call arm), `docs/tier-cycle/`,
-  "Closures through the gate (2026-11-14)", verified 2026-11-14. Status: parked.
+- **Direct calls into `Pointer` records** (decision y1, 2026-11-13; narrowed at v0.12 step 1) — what: a module whose
+  lowering emits a direct `call $cK` into a record reached through an env pointer, pushing the env word first. Since
+  step 1 `Call` pops the callee's width and `shape_check` takes it, so the machine is ready; what is left is `parse`:
+  a `CombinatorCall` into a `Pointer` callee is refused (`NotCovered`; `proof/tests/capturing.rs#a_direct_call_into_a_pointer_record_is_refused`).
+  Why parked: reading the env word at the caller needs the heap rows (Task 12 of the v0.12 plan). Trigger: Task 12, or
+  a census row that calls a bare-value combinator directly. Evidence: `crates/tatic/src/proof/gate.rs` (`parse`,
+  `CombinatorCall`), verified 2026-11-16. Status: parked.
 - **Closures of more than one arity in one module** (decision e1, 2026-11-14) — what: the gate reads closure values
-  and calls only when every closure call and every `Pointer` record in the module has one arity (`proof/gate.rs#build`,
+  and calls only when every closure call and every `Pointer` record in the module has one width (the callee's env word plus its arity; step 1, 2026-11-16) (`proof/gate.rs#build`,
   folded into `fast`), counting a unary module's calls (every closure value of arity 1, nested by `compile::build`;
   `proof/gate.rs#nested`, decision m6′, 2026-11-14) at arity 1; any other module is `NotCovered`. Why parked: dispatch is typed by arity, so under `Fast` a
   closure call that reaches a closure of another arity traps in the code while the term answers, and the reading,

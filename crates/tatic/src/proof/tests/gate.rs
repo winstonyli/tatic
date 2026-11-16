@@ -510,29 +510,13 @@ fn gate_accepts_mixed_tail_and_non_tail_calls() {
     applies_like_eval(&s, h, &[&[4, 1], &[0, 3]]);
 }
 
-#[test]
-fn a_record_with_an_env_parameter_is_rejected_by_the_shape_check() {
-    let (s, h, frag) = compiled(&factorial);
-    let frag = with_entry(frag, |e| tatic_wasm::machine::Entry { env: tatic_wasm::machine::EnvAccess::Params(1), ..e });
-    assert!(matches!(gate(tatic_wasm::wasm::table(), &s, h, &frag), Verdict::Rejected(Layer::Shape, _)));
-}
-
-/// A record reached through an environment pointer (a bare-value combinator, printed with `$env`) is a covered shape.
+/// A record reached through an environment pointer (a bare-value combinator, its env word in slot 0, printed `$p0`
+/// as an `i32`) is a covered shape.
 #[test]
 fn a_pointer_record_passes_the_shape_check() {
-    let get0 = Ins::Row { name: "local.get", operand: 0 };
-    let e = tatic_wasm::machine::Entry { width: 1, env: tatic_wasm::machine::EnvAccess::Pointer, code: vec![get0] };
+    let get1 = Ins::Row { name: "local.get", operand: 1 };
+    let e = tatic_wasm::machine::Entry { width: 2, env: tatic_wasm::machine::EnvAccess::Pointer, code: vec![get1] };
     assert_eq!(tatic_wasm::machine::shape_check(tatic_wasm::wasm::table(), &[Some(&e)]), Ok(()));
-}
-
-/// A direct `call` into such a record would have to push the environment first (decision y1): refused, `PARKED.md`.
-#[test]
-fn a_direct_call_into_a_pointer_record_is_refused() {
-    let (s, h, frag) = compiled(&factorial);
-    let frag = with_entry(frag, |e| tatic_wasm::machine::Entry { env: tatic_wasm::machine::EnvAccess::Pointer, ..e });
-    let v = gate(tatic_wasm::wasm::table(), &s, h, &frag);
-    let Verdict::Rejected(Layer::Shape, why) = &v else { panic!("{v:?}") };
-    assert!(why.contains("a direct call into a record reached through an environment pointer"), "{why}");
 }
 
 #[test]
@@ -628,7 +612,7 @@ fn extra_calls_in_covered_code_are_rejected_not_uncovered() {
 }
 
 /// `src`'s own (unspecialised) fragment, as `try_compile` makes it: the closures stay in it.
-fn uncompiled(src: &str) -> (TermStore, Hash, CompiledFragment) {
+pub(super) fn uncompiled(src: &str) -> (TermStore, Hash, CompiledFragment) {
     let mut s = TermStore::new();
     let h = source(&mut s, src);
     let frag = crate::jit::compile::try_compile(&s, h).expect("compiles");
@@ -636,7 +620,7 @@ fn uncompiled(src: &str) -> (TermStore, Hash, CompiledFragment) {
 }
 
 /// `frag` with `edit` applied to the code of every record at any depth, an `If`'s arms included.
-fn rewrite_code(frag: CompiledFragment, edit: &dyn Fn(&mut Vec<Ins>)) -> CompiledFragment {
+pub(super) fn rewrite_code(frag: CompiledFragment, edit: &dyn Fn(&mut Vec<Ins>)) -> CompiledFragment {
     use crate::jit::compile::Item;
     fn go(code: &mut Vec<Ins>, edit: &dyn Fn(&mut Vec<Ins>)) {
         for i in code.iter_mut() {
@@ -657,7 +641,7 @@ fn rewrite_code(frag: CompiledFragment, edit: &dyn Fn(&mut Vec<Ins>)) -> Compile
 }
 
 /// A verdict on `frag` on the checker's stack, with the fragment printed in the failure message.
-fn gate_big(s: TermStore, h: Hash, frag: CompiledFragment) -> Verdict {
+pub(super) fn gate_big(s: TermStore, h: Hash, frag: CompiledFragment) -> Verdict {
     big(move || gate(tatic_wasm::wasm::table(), &s, h, &frag))
 }
 
@@ -732,7 +716,7 @@ fn a_dropped_closure_call_is_rejected_by_pairing() {
     let tail = [
         Ins::Row { name: "local.get", operand: 1 },
         Ins::Row { name: "wrap", operand: 0 },
-        Ins::CallIndirect(1),
+        Ins::CallIndirect(2),
     ];
     let shown = format!("{:?}", frag.module);
     let hit = std::cell::Cell::new(false);
@@ -753,7 +737,7 @@ fn a_dropped_closure_call_is_rejected_by_pairing() {
 fn a_pointer_record_calling_its_own_arity_pairs() {
     let (s, h, frag) = uncompiled(r"\x. (\f. f (\z. z + 1)) (\y. y 1)");
     let shown = format!("{:?}", frag.module);
-    let own = frag.records().iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.width == 1 && r.code.contains(&Ins::CallIndirect(1)));
+    let own = frag.records().iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.width == 2 && r.code.contains(&Ins::CallIndirect(2)));
     assert!(own, "no Pointer record of arity 1 calls arity 1 in {shown}");
     let v = gate_big(s, h, frag);
     assert_eq!(v, Verdict::Accepted, "for {shown}");
@@ -815,8 +799,8 @@ fn a_closure_call_at_another_arity_is_not_covered() {
     let shown = format!("{:?}", frag.module);
     let records = frag.records();
     assert!(!frag.curried, "{shown}");
-    assert!(records.iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(2))), "no call_indirect 2 in {shown}");
-    assert!(records.iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.width == 1), "no 1-ary closure in {shown}");
+    assert!(records.iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(3))), "no call_indirect 3 in {shown}");
+    assert!(records.iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.width == 2), "no 1-ary closure in {shown}");
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::NotCovered(_)), "{v:?} for {shown}");
 }
@@ -828,7 +812,7 @@ fn a_unary_module_reads_a_two_argument_call_as_nested() {
     let (s, h, frag) = forced_fast(r"\x. (\f. f 1 2) (\y. if 0 < y then (\z. z) else (\z. z + 1))");
     let shown = format!("{:?}", frag.module);
     let records = frag.records();
-    assert!(!records.iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(2))), "a call_indirect 2 in {shown}");
+    assert!(!records.iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(3))), "a call_indirect 3 in {shown}");
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::Accepted), "{v:?} for {shown}");
 }
@@ -843,9 +827,9 @@ fn a_unary_closure_call_past_max_nest_is_not_covered() {
     let b = format!(r"(\b. if 0 < b then {c} else {c})");
     let (s, h, frag) = forced_fast(&format!(r"\x. (\f. f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
     let shown = format!("{:?}", frag.module);
-    assert!(frag.records().iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(4))), "no call_indirect 4 in {shown}");
+    assert!(frag.records().iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(5))), "no call_indirect 5 in {shown}");
     let pointers = frag.records().into_iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).collect::<Vec<_>>();
-    assert!(!pointers.is_empty() && pointers.iter().all(|r| r.width == 1), "the cap, not a wider record, must refuse the nesting: {shown}");
+    assert!(!pointers.is_empty() && pointers.iter().all(|r| r.width == 2), "the cap, not a wider record, must refuse the nesting: {shown}");
     assert!(!nested(&s, &frag), "{shown}");
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::NotCovered(_)), "{v:?} for {shown}");

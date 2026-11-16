@@ -496,7 +496,7 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
 
     let frag = crate::jit::compile::try_compile(&s, it).expect("compiles");
     assert!(!frag.curried, "a unary module is nested, not curried:\n{}", frag.wat());
-    assert!(!frag.wat().contains("call_indirect (type $ty2)"), "the dead g x 999 is nested:\n{}", frag.wat());
+    assert!(!frag.wat().contains("call_indirect (type $ty3)"), "the dead g x 999 is nested:\n{}", frag.wat());
 
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, top, &[]).unwrap(), 10); // 0 incremented 10 times, same as the baseline shape

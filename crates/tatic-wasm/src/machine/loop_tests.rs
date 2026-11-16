@@ -167,7 +167,7 @@ fn a_frame_write_flows_across_the_join() {
         row("add"),
     ];
     assert_eq!(out_stack(&t, &code, vec![], &[]), vec![K::W]);
-    assert!(shape_check(&t, &[Some(&Entry { width: 1, env: EnvAccess::Params(0), code: code.clone() })]).is_ok());
+    assert!(shape_check(&t, &[Some(&Entry { width: 1, env: EnvAccess::Direct, code: code.clone() })]).is_ok());
     // S R Mem al nx ld st k s mu Z (read through `take_mem`)
     let law_for = |answer: u128| {
         let mut tys: Vec<Ty> = vec![

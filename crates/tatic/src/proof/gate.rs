@@ -16,7 +16,7 @@ use tatic_wasm::encoding::{holds, low_bits};
 use tatic_wasm::machine::sim::prove;
 use tatic_wasm::machine::source::{apply, src_fn, Src};
 use tatic_wasm::machine::statement::{call_cycle, statement, ModEntry, SrcFn};
-use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, visit_ins, Class, EnvAccess, Ins, Machine, Table};
+use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, visit_ins, Class, EnvAccess, Entry, Ins, Machine, Table};
 
 use crate::jit::compile::CompiledFragment;
 use crate::jit::ir::MAX_NEST;
@@ -62,18 +62,45 @@ impl tatic_kernel::Escape for Verdict {
     }
 }
 
-/// What `parse` reads a function body against: the table, the store, the function's parameter count and self-reference,
-/// the registry (a closed callee's term to its module position), and whether closure values and calls are read
-/// (`build`'s `fast`: positions are the closure words' table values, every closure call and closure has one arity, and the
-/// table has the rows that pack and unpack one), and whether closure calls are read nested (`nested`).
+/// The words a closure call passes to a callee of `args` arguments: the environment word, then the arguments. The count
+/// of a call's arguments to the width of the record it enters (`CallIndirect`'s operand). The lowering has its own
+/// (`lower_wat.rs#closure_width`); the two share no code.
+fn closure_width(args: usize) -> usize {
+    args + 1
+}
+
+/// What `parse` reads a function body against: the table, the store, the function's parameter count `arity` and
+/// self-reference, its record's `width` and `env` (the width `width_check` has passed against the term) and the captures
+/// of its body (`free_vars`), the module's records (a callee's `EnvAccess`), the registry (a callee's term to its module
+/// position), whether closure values and calls are read (`build`'s `fast`: positions are the closure words' table
+/// values, every closure call and closure has one width, and the table has the rows that pack and unpack one), and
+/// whether closure calls are read nested (`nested`).
 struct Reading<'a> {
     table: &'a Table,
     store: &'a TermStore,
     arity: usize,
+    width: usize,
+    env: EnvAccess,
+    caps: Vec<u32>,
     self_idx: Option<u32>,
+    records: &'a [Option<&'a Entry>],
     pos_of: &'a dyn Fn(Hash) -> Option<usize>,
     fast: bool,
     nest: bool,
+}
+
+/// The variable `v` of the function's scope as a source: a parameter is slot `width - 1 - v` (de Bruijn 0 is the last
+/// parameter, written here, not taken from `shape::local_index`); a capture is the rank `j` of `v - base` among
+/// `free_vars` (`base` is the arity, or the arity + 1 under `Rec`), slot `j` in a `Direct` record. A capture of a
+/// `Pointer` record is a load through its env word, which is not read yet; the self binder is not a value.
+fn read_var(rd: &Reading, v: u32) -> Option<Src> {
+    let v = v as usize;
+    if v < rd.arity {
+        return Some(Src::Param(rd.width - 1 - v));
+    }
+    let rel = u32::try_from(v.checked_sub(rd.arity + usize::from(rd.self_idx.is_some()))?).ok()?;
+    let j = rd.caps.iter().position(|&c| c == rel)?;
+    (rd.env == EnvAccess::Direct).then_some(Src::Param(j))
 }
 
 /// `h` as a `Src`: only a tail position admits an `If`. `None` outside what `cps` reads.
@@ -91,26 +118,25 @@ fn parse(rd: &Reading, h: Hash, tail: bool) -> Option<Src> {
             rd.table.row(p.name()).is_some_and(|r| r.class == Class::Bit).then_some(())?;
             Some(Src::If(p.name(), sub(a, false)?, sub(b, false)?, sub(t, true)?, sub(e, true)?))
         }
-        // de Bruijn 0 is the last parameter; written here, not taken from `shape::local_index`
-        Shape::Var(i) => ((i as usize) < arity).then(|| Src::Param(arity - 1 - i as usize)),
+        Shape::Var(i) => read_var(rd, i),
         Shape::Lit(v) => Some(Src::Lit((v as u64 as u128) & low_bits(N))),
         Shape::Prim(p, a, b) => {
             rd.table.row(p.name()).is_some_and(|r| r.class == Class::Word).then_some(())?;
             Some(Src::Prim(p.name(), sub(a, false)?, sub(b, false)?))
         }
-        Shape::SelfCall(hs) => Some(Src::Call(None, args(hs, arity)?)),
-        // a call of a parameter: a closure call
-        Shape::VarCall { var, args: hs, .. } if rd.fast => {
-            ((var as usize) < arity).then_some(())?;
-            Some(apply(Src::Param(arity - 1 - var as usize), all(hs)?, rd.nest))
-        }
-        // a saturated call of a closed literal combinator the registry holds; past its arity, the result is called
+        // a self call passes its own env words, the slots before its parameters, then its arguments
+        Shape::SelfCall(hs) => Some(Src::Call(None, (0..rd.width - arity).map(Src::Param).chain(args(hs, arity)?).collect())),
+        // a call of a parameter or a capture: a closure call
+        Shape::VarCall { var, args: hs, .. } if rd.fast => Some(apply(read_var(rd, var)?, all(hs)?, rd.nest)),
+        // a saturated call of a literal combinator the registry holds, its captures read in the caller and passed first;
+        // past its arity, the result is called. A callee reached through an env pointer is not read yet
         Shape::CombinatorCall { root, arity: callee, args: mut hs } => {
             let (a, body, is_rec) = peel(store, root)?;
-            free_vars(store, body, a, is_rec).is_empty().then_some(())?;
             let pos = (rd.pos_of)(root)?;
+            (rd.records.get(pos).copied().flatten()?.env == EnvAccess::Direct).then_some(())?;
+            let caps = free_vars(store, body, a, is_rec).into_iter().map(|v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
             let extra = hs.split_off(callee.min(hs.len()));
-            let call = Src::Call(Some(pos), args(hs, callee)?);
+            let call = Src::Call(Some(pos), caps.into_iter().chain(args(hs, callee)?).collect());
             if extra.is_empty() {
                 return Some(call);
             }
@@ -128,24 +154,30 @@ fn parse(rd: &Reading, h: Hash, tail: bool) -> Option<Src> {
     }
 }
 
-/// `h`'s arity and its source function for the statement (D4's seam), or `None` when `cps` cannot take the term. The
-/// closure is built from the term, the table and the registry (`pos_of`) alone, never from the `Ins` list, so a
-/// lowering bug cannot cancel itself.
+/// `h`'s arity and its source function for the statement (D4's seam), or `None` when `cps` cannot take the term. `rec`
+/// is `h`'s record, whose width and `EnvAccess` (checked against the term by `width_check`) say where its parameters
+/// and captures sit; `records` is the module's, for a callee's `EnvAccess`. The closure is built from the term, the
+/// table and the registry (`pos_of`) alone, never from the `Ins` list, so a lowering bug cannot cancel itself.
 /// `fast` is `build`'s: whether the module's closure words are plain positions and its closures and closure calls share
-/// one arity. Closures are read only then, and only
+/// one width. Closures are read only then, and only
 /// when the table has the rows that pack and unpack a closure word. `nest` is `build`'s `nested`: each closure call is
 /// read as one-argument `Apply`s, as `compile::build` nests them.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn source_fn<'s>(
     table: &'s Table,
     store: &'s TermStore,
     h: Hash,
+    rec: &Entry,
+    records: &[Option<&Entry>],
     pos_of: &dyn Fn(Hash) -> Option<usize>,
     fast: bool,
     nest: bool,
 ) -> Option<(usize, Box<SrcFn<'s>>)> {
     let (arity, body, is_rec) = peel(store, h)?;
     let fast = fast && ["shl", "shr_u", "or", "wrap"].iter().all(|r| table.row(r).is_some());
-    let src = parse(&Reading { table, store, arity, self_idx: is_rec.then_some(arity as u32), pos_of, fast, nest }, body, true)?;
+    let caps = free_vars(store, body, arity, is_rec);
+    let rd = Reading { table, store, arity, width: rec.width, env: rec.env, caps, self_idx: is_rec.then_some(arity as u32), records, pos_of, fast, nest };
+    let src = parse(&rd, body, true)?;
     let w = Machine { n: N, fw: 0, table };
     Some((arity, src_fn(w, src)))
 }
@@ -179,22 +211,24 @@ fn callee_heads(store: &TermStore, h: Hash) -> HashSet<Hash> {
 }
 
 /// Whether `compile::build` nested the module's closure calls (`ir::Module::unary`), read from the records and the
-/// sources: every closure value (a `Pointer` record) is arity 1 and no closure call takes more than `ir::MAX_NEST`
-/// arguments. A module with no closure value is unary too. Where this and `build`'s choice differ, the reading and the
-/// code differ, and the verdict is `Rejected` or `NotCovered`, never a wrong `Accepted`.
+/// sources: every closure value (a `Pointer` record) is of one argument (width `closure_width(1)`) and no closure call
+/// takes more than `ir::MAX_NEST` arguments. A module with no closure value is unary too. Where this and `build`'s
+/// choice differ, the reading and the code differ, and the verdict is `Rejected` or `NotCovered`, never a wrong
+/// `Accepted`.
 pub(crate) fn nested(store: &TermStore, frag: &CompiledFragment) -> bool {
-    frag.records().iter().flatten().filter(|r| r.env == EnvAccess::Pointer).all(|r| r.width == 1)
-        && frag.sources().iter().flatten().all(|t| closure_call_arities(store, *t).last().is_none_or(|&k| k <= MAX_NEST))
+    frag.records().iter().flatten().filter(|r| r.env == EnvAccess::Pointer).all(|r| r.width == closure_width(1))
+        && frag.sources().iter().flatten().all(|t| closure_call_arities(store, *t).last().is_none_or(|&k| k <= closure_width(MAX_NEST)))
 }
 
-/// The arities `h`'s closure calls reach the code at: `closure_call_arities`, or only 1 when the calls are `nested`.
+/// The widths `h`'s closure calls reach the code at: `closure_call_arities`, or only a one-argument call's when the
+/// calls are `nested`.
 fn call_arities(store: &TermStore, h: Hash, nest: bool) -> Vec<usize> {
     let ks = closure_call_arities(store, h);
-    if nest && !ks.is_empty() { vec![1] } else { ks }
+    if nest && !ks.is_empty() { vec![closure_width(1)] } else { ks }
 }
 
-/// The argument counts of the closure calls in `h`'s body (a `VarCall`'s, an over-application's past its head's
-/// arity), each once, ascending: the arities whose dynamic sets the source calls into.
+/// The widths of the closure calls in `h`'s body (a `VarCall`'s, an over-application's past its head's arity: the
+/// argument count and the env word), each once, ascending: the widths whose dynamic sets the source calls into.
 fn closure_call_arities(store: &TermStore, h: Hash) -> Vec<usize> {
     fn walk(store: &TermStore, h: Hash, arity: usize, self_idx: Option<u32>, seen: &mut HashSet<Hash>, out: &mut BTreeSet<usize>) {
         if !seen.insert(h) {
@@ -204,12 +238,12 @@ fn closure_call_arities(store: &TermStore, h: Hash) -> Vec<usize> {
             let kids = match classify(store, h, arity, self_idx) {
                 Shape::SelfCall(args) => args,
                 Shape::VarCall { args, .. } => {
-                    out.insert(args.len());
+                    out.insert(closure_width(args.len()));
                     args
                 }
                 Shape::CombinatorCall { arity: m, args, .. } => {
                     if args.len() > m {
-                        out.insert(args.len() - m);
+                        out.insert(closure_width(args.len() - m));
                     }
                     args
                 }
@@ -227,11 +261,29 @@ fn closure_call_arities(store: &TermStore, h: Hash) -> Vec<usize> {
     out.into_iter().collect()
 }
 
-/// The registry pairing (trusted): each record's source term peels to the record's arity, and the callees the source
-/// calls (its closed heads, by the registry's positions, and the dynamic set of each closure call's arity) are the
+/// The registry pairing's width check (trusted), run first in `build`: each record that holds a source has the width the
+/// term gives it, `a + |free_vars|` for a `Direct` record and `a + 1` for a `Pointer` one (`a` the source's parameter
+/// count; the env words lead the frame). So `parse` reads a capture or a parameter at a slot of the record.
+fn width_check(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
+    for (p, (src, rec)) in frag.sources().iter().zip(frag.records()).enumerate() {
+        let (Some(h), Some(rec)) = (src, rec) else { continue };
+        let Some((a, body, is_rec)) = peel(store, *h) else { return Err(format!("position {p}: the source is not a function")) };
+        let want = a + match rec.env {
+            EnvAccess::Direct => free_vars(store, body, a, is_rec).len(),
+            EnvAccess::Pointer => 1,
+        };
+        if want != rec.width {
+            return Err(format!("position {p}: the record has width {}, its source needs {want}", rec.width));
+        }
+    }
+    Ok(())
+}
+
+/// The registry pairing (trusted): each position holds a source and a record or neither, and the callees the source
+/// calls (its closed heads, by the registry's positions, and the dynamic set of each closure call's width) are the
 /// positions the record's code calls (`callees`, which leaves out the record's own position, so the source side does too).
 /// So a statement built from the sources is about the functions the code calls, and `SEnv::call` and `SEnv::call_dyn`
-/// find each callee.
+/// find each callee. The widths are `width_check`'s.
 fn pairing(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
     let (sources, records) = (frag.sources(), frag.records());
     let pos_of = |x: Hash| sources.iter().position(|s| *s == Some(x));
@@ -244,10 +296,6 @@ fn pairing(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
             }
             continue;
         };
-        let arity = peel(store, *h).map(|t| t.0);
-        if arity != Some(rec.width) {
-            return Err(format!("position {p}: the record takes {} parameters, its source {arity:?}", rec.width));
-        }
         let mut from_source: BTreeSet<usize> = callee_heads(store, *h).into_iter().map(|c| pos_of(c).unwrap_or(usize::MAX)).collect();
         from_source.extend(call_arities(store, *h, nest).into_iter().flat_map(|a| dynamic_set(&records, a)));
         from_source.remove(&p);
@@ -273,19 +321,21 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     // partial-application wrapper is text); a `Raw` line anywhere leaves the term `NotCovered` here, not `Rejected(Shape)`
     let mut raw = false;
     records.iter().flatten().for_each(|r| visit_ins(&r.code, &mut |i| raw |= matches!(i, Ins::Raw(_))));
-    // and the dispatch is typed by arity, so a closure call reaching a closure of another arity traps in the code but
-    // answers in the term; with every closure call and every `Pointer` record at one arity no call can reach one (a
-    // nested module's calls are all at arity 1)
+    // and the dispatch is typed by width, so a closure call reaching a closure of another width traps in the code but
+    // answers in the term; with every closure call and every `Pointer` record at one width no call can reach one (a
+    // nested module's calls are all at the width of one argument)
     let nest = nested(store, frag);
     let mut arities: BTreeSet<usize> = records.iter().flatten().filter(|r| r.env == EnvAccess::Pointer).map(|r| r.width).collect();
     sources.iter().flatten().for_each(|t| arities.extend(call_arities(store, *t, nest)));
     let fast = !frag.curried && records[..frag.entry_pos].iter().all(|r| r.is_some()) && !raw && arities.len() <= 1;
+    // a wrong width is `Rejected(Pairing)` before `parse` reads at it; the rest of the pairing runs after the shape check
+    width_check(store, frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
     let mut fns = Vec::with_capacity(records.len());
     for (p, rec) in records.iter().enumerate() {
         fns.push(match (rec, sources[p]) {
             (None, _) => None,
             (Some(_), None) => return Err(Verdict::NotCovered(format!("the record at position {p} has no source term"))),
-            (Some(_), Some(t)) => match source_fn(table, store, t, &pos_of, fast, nest) {
+            (Some(r), Some(t)) => match source_fn(table, store, t, r, &records, &pos_of, fast, nest) {
                 Some((_, f)) => Some(f),
                 None => return Err(Verdict::NotCovered(format!("position {p} is outside what the source reading takes"))),
             },
