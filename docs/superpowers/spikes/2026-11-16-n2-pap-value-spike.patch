@@ -1,0 +1,167 @@
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index de43ce5..1577746 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -190,10 +190,27 @@ fn reducible(s: &TermStore, spine: Hash, memos: &mut Memos) -> bool {
+             let (n, under) = occurrences(s, body, param, false, &mut memos.occurrences);
+             !has_free(s, a, 0, &mut memos.has_free) || n == 0 || (n == 1 && !under)
+         }
++        // Spike O5: an under-applied literal `Rec` over plain values is a
++        // value too. It creates a closure, so it is judged like a capturing
++        // closure and never duplicated.
++        Term::App(..) if is_pap(s, a) => {
++            let param = (k - 1 - i) as u32;
++            let (n, under) = occurrences(s, body, param, false, &mut memos.occurrences);
++            n == 0 || (n == 1 && !under)
++        }
+         _ => false,
+     })
+ }
+ 
++/// `App(..App(Rec(Abs^k ..), v1).., vn)` with `0 < n < k`, every `vi` a
++/// `Var`, `Lit`, `Abs` or `Rec`.
++fn is_pap(s: &TermStore, a: Hash) -> bool {
++    let (head, args) = unwind(s, a);
++    let &Term::Rec(b) = s.resolve(head) else { return false };
++    let plain = |t: Hash| matches!(s.resolve(t), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_));
++    !args.is_empty() && args.len() < count_abs(s, b) && args.iter().all(|&t| plain(t))
++}
++
+ fn has_free(s: &TermStore, t: Hash, depth: u32, memo: &mut HashMap<(Hash, u32), bool>) -> bool {
+     if let Some(&r) = memo.get(&(t, depth)) {
+         return r;
+@@ -402,7 +419,7 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
+         }
+         let &Term::App(f, a) = s.resolve(redex) else { return None };
+         let &Term::Abs(body) = s.resolve(f) else { return None };
+-        if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
++        if !(matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) || is_pap(&s, a)) {
+             return None;
+         }
+         let contracted = instantiate(&mut s, body, a);
+@@ -450,6 +467,27 @@ mod tests {
+         assert_eq!(sp.term, w.rec(outer));
+     }
+ 
++    #[test]
++    fn spike_o5_a_pap_of_a_rec_is_substituted_and_means_the_same() {
++        use crate::testing::test_corpus as tc;
++        let mut s = TermStore::new();
++        let h = tc::a_pap_of_a_self_recursive_combinator(&mut s);
++        let sp = specialise_checked(&s, h);
++        assert_eq!(sp.trace.len(), 1, "{:?}", sp.trace);
++        assert_eq!(crate::lang::eval::apply_term(&sp.store, sp.term, &[]), crate::lang::eval::apply_term(&s, h, &[]));
++        let mut s = TermStore::new();
++        let h = tc::a_pap_of_a_capturing_self_recursive_combinator(&mut s);
++        let sp = specialise_checked(&s, h);
++        assert_eq!(sp.trace.len(), 1, "{:?}", sp.trace);
++        for z in [-3, 0, 1, 7] {
++            assert_eq!(crate::lang::eval::apply_term(&sp.store, sp.term, &[z]), crate::lang::eval::apply_term(&s, h, &[z]), "z={z}");
++        }
++        // Used under an unapplied lambda: the specialiser leaves it alone.
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, r"(\g. \x. g x 1) ((rec f n acc = if n <= 0 then acc else f (n - 1) (n * acc)) 3)");
++        assert!(specialise_checked(&s, h).trace.is_empty());
++    }
++
+     #[test]
+     fn a_parameter_used_exponentially_often_through_sharing_is_counted_without_overflow() {
+         // \x. (\g. t70) (\y. y + x), where t0 = g 1 and t(i+1) = t(i) + t(i):
+diff --git a/crates/tatic/src/proof/tests/baseline.rs b/crates/tatic/src/proof/tests/baseline.rs
+index 777b01a..55fdab3 100644
+--- a/crates/tatic/src/proof/tests/baseline.rs
++++ b/crates/tatic/src/proof/tests/baseline.rs
+@@ -100,8 +100,8 @@ const BASELINE: &[BaseRow] = &[
+     BaseRow { name: "iterate_creating_a_closure_over_g", installs: false, compiled: 0, specialised: 0, tree: 26 },
+     BaseRow { name: "let_bound_factorial_10", installs: true, compiled: 1, specialised: 1, tree: 16 },
+     BaseRow { name: "calls_a_capturing_closure_picked_by_if", installs: true, compiled: 1, specialised: 1, tree: 18 },
+-    BaseRow { name: "a_pap_of_a_self_recursive_combinator", installs: true, compiled: 1, specialised: 0, tree: 24 },
+-    BaseRow { name: "a_pap_of_a_capturing_self_recursive_combinator", installs: true, compiled: 1, specialised: 0, tree: 27 },
++    BaseRow { name: "a_pap_of_a_self_recursive_combinator", installs: true, compiled: 1, specialised: 1, tree: 21 },
++    BaseRow { name: "a_pap_of_a_capturing_self_recursive_combinator", installs: true, compiled: 1, specialised: 1, tree: 24 },
+     BaseRow { name: "over_application_if_between_closures_of_params", installs: true, compiled: 1, specialised: 0, tree: 27 },
+     BaseRow { name: "held_out_a", installs: true, compiled: 1, specialised: 0, tree: 28 },
+     BaseRow { name: "held_out_b", installs: true, compiled: 1, specialised: 0, tree: 19 },
+@@ -334,8 +334,8 @@ pub(super) const VERDICTS: &[(&'static str, Kind)] = &[
+     ("iterate_creating_a_closure_over_g", Kind::Accepted),
+     ("let_bound_factorial_10", Kind::Accepted),
+     ("calls_a_capturing_closure_picked_by_if", Kind::NotCovered),
+-    ("a_pap_of_a_self_recursive_combinator", Kind::NotCovered),
+-    ("a_pap_of_a_capturing_self_recursive_combinator", Kind::NotCovered),
++    ("a_pap_of_a_self_recursive_combinator", Kind::Accepted),
++    ("a_pap_of_a_capturing_self_recursive_combinator", Kind::Accepted),
+     ("over_application_if_between_closures_of_params", Kind::Accepted),
+     ("held_out_a", Kind::Accepted),
+     ("held_out_b", Kind::Accepted),
+diff --git a/crates/tatic/src/proof/tests/modules.rs b/crates/tatic/src/proof/tests/modules.rs
+index 6c4dde9..0706d2d 100644
+--- a/crates/tatic/src/proof/tests/modules.rs
++++ b/crates/tatic/src/proof/tests/modules.rs
+@@ -100,7 +100,7 @@ fn a_callee_tail_loop_runs_a_million_iterations() {
+ #[test]
+ fn a_partial_application_callee_is_not_covered() {
+     let (v, _) = verdict(tc::a_pap_of_a_self_recursive_combinator);
+-    assert!(matches!(v, Verdict::NotCovered(_)), "{v:?}");
++    assert!(matches!(v, Verdict::Accepted), "{v:?}"); // spike O5: was NotCovered
+ }
+ 
+ /// The pairing check: an entry that calls position 0 where its source calls positions 0 and 1 is `Rejected(Pairing)`,
+diff --git a/crates/tatic/src/verify/spec_check.rs b/crates/tatic/src/verify/spec_check.rs
+index cbbc403..e0c127f 100644
+--- a/crates/tatic/src/verify/spec_check.rs
++++ b/crates/tatic/src/verify/spec_check.rs
+@@ -78,7 +78,7 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
+             return fail(i, "redex head is not a lambda");
+         };
+         // A `Var` here is bound, since the source is closed.
+-        if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
++        if !is_value(&s, a) {
+             return fail(i, "redex argument is not a value");
+         }
+         let contracted = beta(&mut s, body, a);
+@@ -93,6 +93,32 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
+     Ok(())
+ }
+ 
++/// A value: a bound `Var`, `Lit`, `Abs`, `Rec`, or (spike O5) a partial
++/// application `App(..App(Rec(Abs^k ..), v1).., vn)` with `0 < n < k` and every
++/// `vi` a plain value. Evaluating it unrolls the `Rec` once and builds a
++/// closure: it neither fails nor loops, and reads nothing but its own values.
++fn is_value(s: &TermStore, a: Hash) -> bool {
++    let plain = |t: Hash| matches!(s.resolve(t), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_));
++    if plain(a) {
++        return true;
++    }
++    let (mut t, mut n) = (a, 0usize);
++    while let &Term::App(f, x) = s.resolve(t) {
++        if !plain(x) {
++            return false;
++        }
++        n += 1;
++        t = f;
++    }
++    let &Term::Rec(b) = s.resolve(t) else { return false };
++    let (mut k, mut u) = (0usize, b);
++    while let &Term::Abs(i) = s.resolve(u) {
++        k += 1;
++        u = i;
++    }
++    0 < n && n < k
++}
++
+ fn children(t: &Term) -> Vec<Hash> {
+     match *t {
+         Term::Var(_) | Term::Lit(_) => vec![],
+diff --git a/crates/tatic/tests/golden/gate_work_census.txt b/crates/tatic/tests/golden/gate_work_census.txt
+index 0f8da8d..0bd91ea 100644
+--- a/crates/tatic/tests/golden/gate_work_census.txt
++++ b/crates/tatic/tests/golden/gate_work_census.txt
+@@ -29,6 +29,8 @@ census_work inconsistent_arity_under_applying_instance true 37808 14379
+ census_work inconsistent_arity_iterate true 10452 7086
+ census_work iterate_creating_a_closure_over_g true 8577 6901
+ census_work let_bound_factorial_10 true 21061 29561
++census_work a_pap_of_a_self_recursive_combinator true 21412 29960
++census_work a_pap_of_a_capturing_self_recursive_combinator true 23218 30804
+ census_work over_application_if_between_closures_of_params true 47731 16516
+ census_work held_out_a true 16929 7378
+ census_work held_out_b true 5944 28024

@@ -1,0 +1,251 @@
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 3624064..e8bac40 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -477,3 +477,6 @@ fn sample_arg_vectors(arity: usize) -> Vec<Vec<i64>> {
+ 
+ #[cfg(test)]
+ mod tests;
++
++#[cfg(test)]
++pub(crate) mod n1_spike;
+diff --git a/crates/tatic/src/jit/n1_spike.rs b/crates/tatic/src/jit/n1_spike.rs
+new file mode 100644
+index 0000000..e67fbb3
+--- /dev/null
++++ b/crates/tatic/src/jit/n1_spike.rs
+@@ -0,0 +1,116 @@
++//! SPIKE n1 (throwaway): unfold a nested rec's self binder, where it is not a saturated self call, into a copy
++//! of the rec literal.
++use hashbrown::HashMap;
++
++use crate::jit::shape::peel;
++use crate::lang::term::{Hash, Term, TermStore};
++
++fn shift(s: &mut TermStore, t: Hash, cutoff: u32, d: u32, memo: &mut HashMap<(Hash, u32), Hash>) -> Hash {
++    if let Some(&r) = memo.get(&(t, cutoff)) {
++        return r;
++    }
++    let r = match s.resolve(t).clone() {
++        Term::Var(i) => if i >= cutoff { s.var(i + d) } else { t },
++        Term::Lit(_) => t,
++        Term::Prim(op, a, b) => {
++            let (a, b) = (shift(s, a, cutoff, d, memo), shift(s, b, cutoff, d, memo));
++            s.prim(op, a, b)
++        }
++        Term::If(c, a, b) => {
++            let (c, a, b) = (shift(s, c, cutoff, d, memo), shift(s, a, cutoff, d, memo), shift(s, b, cutoff, d, memo));
++            s.if_(c, a, b)
++        }
++        Term::Abs(b) => { let b = shift(s, b, cutoff + 1, d, memo); s.abs(b) }
++        Term::Rec(b) => { let b = shift(s, b, cutoff + 1, d, memo); s.rec(b) }
++        Term::App(f, a) => {
++            let (f, a) = (shift(s, f, cutoff, d, memo), shift(s, a, cutoff, d, memo));
++            s.app(f, a)
++        }
++    };
++    memo.insert((t, cutoff), r);
++    r
++}
++
++/// Replaces, in `t` (`d` binders below the rec body's start; self is `Var(k + d)`), every self occurrence that is
++/// not a saturated (or over-saturated) call at binder depth 0 by `lit` shifted to the occurrence.
++fn rw(s: &mut TermStore, t: Hash, k: u32, d: u32, lit: Hash, count: &mut usize) -> Hash {
++    let mut args = vec![];
++    let mut head = t;
++    while let Term::App(f, a) = s.resolve(head).clone() {
++        args.push(a);
++        head = f;
++    }
++    args.reverse();
++    if let Term::Var(i) = *s.resolve(head) {
++        if i == k + d {
++            let keep = d == 0 && args.len() == k as usize;
++            let mut h = if keep {
++                head
++            } else {
++                *count += 1;
++                shift(s, lit, 0, d + k + 1, &mut HashMap::new())
++            };
++            for a in args {
++                let a = rw(s, a, k, d, lit, count);
++                h = s.app(h, a);
++            }
++            return h;
++        }
++    }
++    match s.resolve(t).clone() {
++        Term::Var(_) | Term::Lit(_) => t,
++        Term::Prim(op, a, b) => {
++            let (a, b) = (rw(s, a, k, d, lit, count), rw(s, b, k, d, lit, count));
++            s.prim(op, a, b)
++        }
++        Term::If(c, a, b) => {
++            let (c, a, b) = (rw(s, c, k, d, lit, count), rw(s, a, k, d, lit, count), rw(s, b, k, d, lit, count));
++            s.if_(c, a, b)
++        }
++        Term::Abs(b) => { let b = rw(s, b, k, d + 1, lit, count); s.abs(b) }
++        Term::Rec(b) => { let b = rw(s, b, k, d + 1, lit, count); s.rec(b) }
++        Term::App(f, a) => {
++            let (f, a) = (rw(s, f, k, d, lit, count), rw(s, a, k, d, lit, count));
++            s.app(f, a)
++        }
++    }
++}
++
++/// One pass over `t`; the root (if a `Rec`) is the entry and is left alone, nested recs are rewritten.
++pub fn unfold(s: &mut TermStore, t: Hash, root: bool, count: &mut usize) -> Hash {
++    match s.resolve(t).clone() {
++        Term::Var(_) | Term::Lit(_) => t,
++        Term::Prim(op, a, b) => {
++            let (a, b) = (unfold(s, a, false, count), unfold(s, b, false, count));
++            s.prim(op, a, b)
++        }
++        Term::If(c, a, b) => {
++            let (c, a, b) = (unfold(s, c, false, count), unfold(s, a, false, count), unfold(s, b, false, count));
++            s.if_(c, a, b)
++        }
++        Term::Abs(b) => { let b = unfold(s, b, false, count); s.abs(b) }
++        Term::App(f, a) => {
++            let (f, a) = (unfold(s, f, false, count), unfold(s, a, false, count));
++            s.app(f, a)
++        }
++        Term::Rec(inner) => {
++            let inner = unfold(s, inner, false, count);
++            let lit = s.rec(inner);
++            if root {
++                return lit;
++            }
++            let (k, _, _) = peel(s, lit).expect("rec peels");
++            let mut n_abs = 0;
++            let mut cur = inner;
++            while let Term::Abs(b) = *s.resolve(cur) {
++                n_abs += 1;
++                cur = b;
++            }
++            let mut out = rw(s, cur, k as u32, 0, lit, count);
++            for _ in 0..n_abs {
++                out = s.abs(out);
++            }
++            s.rec(out)
++        }
++    }
++}
+diff --git a/crates/tatic/src/proof/tests.rs b/crates/tatic/src/proof/tests.rs
+index eef02e5..fa04e94 100644
+--- a/crates/tatic/src/proof/tests.rs
++++ b/crates/tatic/src/proof/tests.rs
+@@ -38,3 +38,4 @@ mod capturing;
+ mod modules;
+ mod loop_form;
+ mod toy_table;
++mod n1_spike;
+diff --git a/crates/tatic/src/proof/tests/n1_spike.rs b/crates/tatic/src/proof/tests/n1_spike.rs
+new file mode 100644
+index 0000000..29089ce
+--- /dev/null
++++ b/crates/tatic/src/proof/tests/n1_spike.rs
+@@ -0,0 +1,103 @@
++//! SPIKE n1 probes (throwaway).
++use super::gate::gate_big;
++use crate::jit::compile::try_compile;
++use crate::jit::n1_spike::unfold;
++use crate::jit::JitEngine;
++use crate::lang::term::{Hash, TermStore};
++use crate::proof::eval;
++use crate::support::samples::source;
++
++const TERMS: &[(&str, &str, usize)] = &[
++    ("a_arg", r"\k n. (rec f m = if m <= 0 then k else (\h. h (m - 1)) f) n", 2),
++    ("b_under", r"\k n. (rec f a b = if a <= 0 then b + k else (\g. g b) (f (a - 1))) n 0", 2),
++    ("b_over", r"\k n. (rec f a b = if a <= 0 then (\x. x + b + k) else (\z. \x. x + z) (f (a - 1) b 3)) n 1 2", 2),
++    ("c_capture", r"\k n. (rec f m = if m <= 0 then (\x. x + k) else (\x. f (m - 1) x + 1)) n 5", 2),
++    ("a2_recarg", r"\k n. (rec f m = if m <= 0 then k else (rec g h x = if x <= 0 then 1 else h (x - 1) + 1) f m) n", 2),
++    ("ctl_sat", r"\k n. (rec f m = if m <= 0 then k else f (m - 1)) n", 2),
++];
++
++fn show(tag: &str, s: &TermStore, h: Hash, arity: usize) {
++    let wt = crate::verify::typing::well_typed(s, h, arity).is_some();
++    let tc = try_compile(s, h).is_some();
++    let cs = crate::jit::compile::compile_specialised(s, h);
++    let (csb, sp) = (cs.is_some(), cs.as_ref().map_or(false, |c| c.specialised.is_some()));
++    println!("{tag}: well_typed={wt} try_compile={tc} compile_specialised={csb} (specialised={sp})");
++}
++
++#[test]
++fn n1_step1_today_they_decline() {
++    for (name, src, arity) in TERMS {
++        let mut s = TermStore::new();
++        let h = source(&mut s, src);
++        show(&format!("{name} src"), &s, h, *arity);
++        let mut jit = JitEngine::new();
++        let mut agree = true;
++        for (k, n) in [(3i64, 0i64), (3, 1), (3, 4), (-2, 6)] {
++            agree &= jit.apply(&s, h, &[k, n]) == eval::apply_term(&s, h, &[k, n]);
++        }
++        println!("{name}: jit==eval {agree}; stats compiled={} interpreted={} spec={} declined_noproof={} declined_illtyped={}",
++            jit.stats.compiled, jit.stats.interpreted, jit.stats.specialised, jit.stats.declined_no_universal_proof, jit.stats.declined_ill_typed);
++        println!("{name}: eval(3,4)={:?}", eval::apply_term(&s, h, &[3, 4]));
++    }
++}
++
++#[test]
++fn n1_step2_unfold_then_compile() {
++    for (name, src, arity) in TERMS {
++        let mut s = TermStore::new();
++        let h = source(&mut s, src);
++        let mut cur = h;
++        for round in 1..=3 {
++            let mut count = 0;
++            cur = unfold(&mut s, cur, false, &mut count);
++            show(&format!("{name} unfold#{round} (rewrote {count} occurrences, tree size {})", crate::jit::compile::tree_size(&s, cur)), &s, cur, *arity);
++            for (k, n) in [(3i64, 0i64), (3, 1), (3, 4), (-2, 6)] {
++                assert_eq!(eval::apply_term(&s, cur, &[k, n]), eval::apply_term(&s, h, &[k, n]), "{name} round {round} {k} {n}");
++            }
++        }
++        let mut s2 = TermStore::new();
++        let h2 = source(&mut s2, src);
++        let mut count = 0;
++        let u = unfold(&mut s2, h2, false, &mut count);
++        for (k, n) in [(3i64, 0i64), (3, 1), (3, 4), (-2, 6)] {
++            assert_eq!(eval::apply_term(&s2, u, &[k, n]), eval::apply_term(&s2, h2, &[k, n]), "{name} {k} {n}");
++        }
++        if let Some(frag) = try_compile(&s2, u) {
++            println!("{name}: unfold#1 compiled; gate verdict = {:?}", gate_big(s2, u, frag));
++        }
++    }
++}
++
++/// The copy that the rewrite puts in place of `f` is the rec literal itself, so it must compile as its own combinator:
++/// a closed copy declines for the same reason the source does, whatever the depth.
++#[test]
++fn n1_step3_the_copy_is_the_same_problem() {
++    for (name, src) in [
++        ("a_arg_closed", r"rec f m = if m <= 0 then 0 else (\h. h (m - 1)) f"),
++        ("c_capture_closed", r"rec f m = if m <= 0 then (\x. x) else (\x. f (m - 1) x + 1)"),
++    ] {
++        let mut s = TermStore::new();
++        let h = source(&mut s, src);
++        println!("{name}: top-level rec try_compile={} (entry rec has no table slot either way)", try_compile(&s, h).is_some());
++        // the unfolded literal: entry kept, so the copy is the nested rec, and it is the same literal
++        let wrapped = source(&mut s, &format!(r"\n. ({src}) n"));
++        let mut count = 0;
++        let u = unfold(&mut s, wrapped, false, &mut count);
++        println!("{name}: wrapped (rewrote {count}) try_compile={}", try_compile(&s, u).is_some());
++        if let Some(frag) = try_compile(&s, u) {
++            println!("{name}: gate {:?}", gate_big(s, u, frag));
++        }
++    }
++}
++
++/// k1 measure: a rec closure value that needs no self-as-value (a plain loop passed as an argument).
++#[test]
++fn n1_step4_rec_closure_value_through_the_gate() {
++    use super::gate::uncompiled;
++    let src = r"\k n. (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k))";
++    let (s, h, frag) = uncompiled(src);
++    println!("rec-closure-value term: gate verdict = {:?}", gate_big(s, h, frag));
++    let src2 = r"\n. (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + 1))";
++    let (s, h, frag) = uncompiled(src2);
++    println!("rec-closure-value term, no capture: gate verdict = {:?}", gate_big(s, h, frag));
++}

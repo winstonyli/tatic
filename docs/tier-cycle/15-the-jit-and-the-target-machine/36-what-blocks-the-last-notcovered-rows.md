@@ -61,7 +61,7 @@ Mechanisms, ranked by rows moved:
 | mechanism | rows it moves |
 |---|---|
 | the closure environment as a modelled value (v0.12 steps 1 to 3, done), plus a non-tail `If` through a join continuation | `picked_by_if` (+1) |
-| the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2) |
+| the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2; a specialiser that erases a once-used syntactic PAP also moves them, spike in "A rec's self as a value, and a PAP as a value: two spikes") |
 | the curried reading (stage chains as records) | both curried rows (+2; `runtime_chosen` also needs IF) |
 
 The closure environment as a modelled value moved the two `over_application` rows (steps 1 to 3); the other rows each need it underneath. Decision z1 (2026-11-15) takes it as the next goal-1 milestone; its design

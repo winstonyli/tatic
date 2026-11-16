@@ -258,7 +258,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   by its caller stays `NotCovered` (`proof/tests/capturing.rs#a_capturing_pointer_loop_stays_not_covered_at_its_rec_closure_value`,
   and at step 4 `#a_let_bound_rec_closure_value_stays_not_covered_at_its_rec_closure_value`).
   Why parked: the spec's D4 table leaves it out (a `rec` closure's self binder is no value); the memory rows are no
-  longer the blocker. Trigger: a census row or JIT term that builds a `rec` closure value. Evidence:
+  longer the blocker; a spike that widened the guard turned two such terms `Accepted` without a full suite run (`docs/tier-cycle/`, "A rec's self as a value, and a PAP as a value: two spikes"). Trigger: a census row or JIT term that builds a `rec` closure value. Evidence:
   `crates/tatic/src/proof/gate.rs` (`parse`, `Shape::Combinator`), verified 2026-11-16. Status: parked.
 - **The entry record's width against the fragment's arity** (v0.12 step 1) — what: `width_check` checks each record
   against its source term, but nothing checks the entry record's width and `EnvAccess` against `frag.arity`, the
