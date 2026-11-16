@@ -66,24 +66,26 @@ pub(super) fn emit_allocator(w: &mut String) {
 /// `Lowering::pap_env`, which builds exactly this layout at each creation
 /// site. Entirely self-contained (no IR body, unlike an ordinary
 /// combinator's): every value here is just a fixed offset into
-/// `$env`, or one of this function's own parameters, forwarded straight
-/// into a single, statically-known `call`.
+/// the environment pointer (local `0`), or one of this function's own
+/// parameters (local `i + 1`), forwarded straight into a single,
+/// statically-known `call`. Printed like every other body: numeric locals
+/// and an unnamed header (t1).
 pub(super) fn emit_pap_wrapper(name: &str, root_idx: usize, root_arity: usize, supplied: usize, w: &mut String) {
     let remaining = root_arity - supplied;
-    w.push_str(&format!("  (func ${name} (param $env i32)"));
-    for i in 0..remaining {
-        w.push_str(&format!(" (param $p{i} i64)"));
+    w.push_str(&format!("  (func ${name} (param i32)"));
+    for _ in 0..remaining {
+        w.push_str(" (param i64)");
     }
     w.push_str(" (result i64)\n");
-    push_line(w, 4, "local.get $env");
+    push_line(w, 4, "local.get 0");
     push_line(w, 4, "i64.load offset=0");
     push_line(w, 4, "i32.wrap_i64");
     for slot in 0..supplied {
-        push_line(w, 4, "local.get $env");
+        push_line(w, 4, "local.get 0");
         push_line(w, 4, &format!("i64.load offset={}", (slot + 1) * WORD_BYTES));
     }
     for i in 0..remaining {
-        push_line(w, 4, &format!("local.get $p{i}"));
+        push_line(w, 4, &format!("local.get {}", i + 1));
     }
     push_line(w, 4, &format!("call $c{root_idx}"));
     w.push_str("  )\n");

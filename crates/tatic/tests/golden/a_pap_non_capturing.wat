@@ -60,13 +60,13 @@
     local.get $p2
     i64.add
   )
-  (func $c2 (param $env i32) (param $p0 i64) (result i64)
-    local.get $env
+  (func $c2 (param i32) (param i64) (result i64)
+    local.get 0
     i64.load offset=0
     i32.wrap_i64
-    local.get $env
+    local.get 0
     i64.load offset=8
-    local.get $p0
+    local.get 1
     call $c1
   )
   (func $f (result i64)
