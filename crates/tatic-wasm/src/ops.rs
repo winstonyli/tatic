@@ -48,26 +48,26 @@ pub fn i32_const_row() -> Row {
 }
 
 /// The `local.get` row: operand `i` is the frame slot, the meaning is the frame's projection at `i` (it fails at or
-/// past the frame's width), and it prints `local.get $p{i}`.
+/// past the frame's width), and it prints `local.get {i}`.
 pub fn local_get_row() -> Row {
     Row {
         name: "local.get",
         class: machine::Class::Const,
         meaning: |c, m: &Machine, i| m.getter(c, i as usize),
         dom: Dom::TOTAL,
-        line: |i| format!("local.get $p{i}"),
+        line: |i| format!("local.get {i}"),
     }
 }
 
 /// The `local.set` row: operand `i` is the parameter slot written; the meaning is the frame rebuilt with slot `i`
-/// replaced (`Machine::setter`), and it prints `local.set $p{i}`.
+/// replaced (`Machine::setter`), and it prints `local.set {i}`.
 pub fn local_set_row() -> Row {
     Row {
         name: "local.set",
         class: machine::Class::Set,
         meaning: |c, m: &Machine, i| m.setter(c, i as usize),
         dom: Dom::TOTAL,
-        line: |i| format!("local.set $p{i}"),
+        line: |i| format!("local.set {i}"),
     }
 }
 

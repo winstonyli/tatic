@@ -8,14 +8,14 @@ fn label(pos: usize, entry_pos: usize) -> String {
     if pos == entry_pos { "$f".to_string() } else { format!("$c{pos}") }
 }
 
-/// Appends the function `e` at module position `pos` to `out`: its header (the label, one `$p{i}` parameter per frame
+/// Appends the function `e` at module position `pos` to `out`: its header (the label, one unnamed parameter per frame
 /// slot, the result, the four scratch declarations), its body at depth 4 (the whole body is a tail
 /// position), then `  )`. A body that holds a `Br` is wrapped in `loop $top (result i64)` / `end` (the body then at
 /// depth 6), which `br $top` names.
 pub fn print_func(table: &Table, pos: usize, entry_pos: usize, e: &Entry, out: &mut String) {
     out.push_str(&format!("  (func {}", label(pos, entry_pos)));
-    // every frame slot is a parameter `$p{i}`, the environment words first; a `Pointer` record's slot 0 is an `i32`
-    (0..e.width).for_each(|i| out.push_str(&format!(" (param $p{i} {})", if i == 0 && e.env == EnvAccess::Pointer { "i32" } else { "i64" })));
+    // every frame slot is an unnamed parameter (body operands are its index), the environment words first; a `Pointer` record's slot 0 is an `i32`
+    (0..e.width).for_each(|i| out.push_str(&format!(" (param {})", if i == 0 && e.env == EnvAccess::Pointer { "i32" } else { "i64" })));
     out.push_str(" (result i64)\n");
     // Scratch locals, declared unconditionally (harmless if unused): `$envtmp` for closure environments, `$papenv`
     // for partial application and dynamic dispatch, `$diva`/`$divb` for wrapping div.
@@ -114,7 +114,7 @@ fn print_body_shapes() {
     ];
     let mut out = String::new();
     print_body(crate::wasm::table(), &code, 4, true, 1, &mut out);
-    let want = "    local.get $p0
+    let want = "    local.get 0
     i64.const -1
     i64.add
     i64.const 0
@@ -150,7 +150,7 @@ fn call_prints_by_the_tail_rule() {
     print_func(&t, 1, 2, &e, &mut f);
     assert_eq!(
         f,
-        "  (func $c1 (param $p0 i64) (param $p1 i64) (param $p2 i64) (result i64)\n    (local $envtmp i32)\n    (local $papenv i64)\n    (local $diva i64)\n    (local $divb i64)\n    return_call $c1\n  )\n"
+        "  (func $c1 (param i64) (param i64) (param i64) (result i64)\n    (local $envtmp i32)\n    (local $papenv i64)\n    (local $diva i64)\n    (local $divb i64)\n    return_call $c1\n  )\n"
     );
 }
 

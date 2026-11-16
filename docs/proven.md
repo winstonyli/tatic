@@ -372,14 +372,14 @@ reported by `JitEngine::is_kernel_verified`):
     loop form (`local.set`s, then `Br` printed `br $top`), so `return_call`
     remains only for calls to other functions;
   - the function scaffolding outside the body: the header printed from the
-    record (parameters `$p0..` from its width, env words first, slot 0 an `i32` for a `Pointer` record; the scratch locals), the
+    record (unnamed parameters from its width, env words first, slot 0 an `i32` for a `Pointer` record; the scratch locals), the
     `loop $top (result i64)` wrapper around a body holding `Br`, export,
     and the JIT passing `args` in order (guard: `verify`);
   - the machine as a model of wasm `if`, `call`, `local.get`, `local.set`,
     `br` and i64 arithmetic, with locals as a frame passed into every
     interpreter and the abstract memory `Mem al nx ld st` (bound by the statement, read by no row until the heap rows); the shape check bounds a
     `local.get` or `local.set` operand by the record's width, since slot i
-    prints as `$p{i}` and only `$p0..` up to the width are declared (the
+    prints as an index into the header's unnamed parameters, of which only the width are declared (the
     `local.get` bound is older; the `local.set` one is since 2026-11-12,
     `docs/superpowers/specs/2026-11-12-proved-loop-form-design.md`,
     Constraints; guards: `machine/loop_tests.rs`, `proof/tests/loop_form.rs`);

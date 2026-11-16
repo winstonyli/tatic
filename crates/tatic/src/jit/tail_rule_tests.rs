@@ -109,7 +109,7 @@ fn tail_rule_matches_call_everywhere_under_wasmtime() {
         differing += 1;
         wat.push_str(&tailed.replace(&format!("$c{}", 1 + i), &format!("$a{i}")));
         wat.push_str(&format!(
-            "  (func $b{i} (param $p0 i64) (result i64)\n    (local $envtmp i32)\n    (local $papenv i64)\n    (local $diva i64)\n    (local $divb i64)\n{plain}  )\n"
+            "  (func $b{i} (param i64) (result i64)\n    (local $envtmp i32)\n    (local $papenv i64)\n    (local $diva i64)\n    (local $divb i64)\n{plain}  )\n"
         ));
         wat.push_str(&format!("  (export \"a{i}\" (func $a{i}))\n  (export \"b{i}\" (func $b{i}))\n"));
     }
