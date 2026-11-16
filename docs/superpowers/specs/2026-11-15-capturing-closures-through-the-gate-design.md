@@ -110,7 +110,7 @@ goes; the gate (`nested`, `build`'s arities) tests only `== Pointer`. Every `Par
 
   The step-1 commit ends with `grep -rn "Params(" crates/` empty.
 
-The design. Below, *width* is a record's word count, the field `Entry.arity` (named `width` if O2's rename is taken),
+The design. Below, *width* is a record's word count, the field `Entry.arity` (renamed `width` by O2, step 1's first commit; this spec uses the old name),
 and *a* or *arity* alone is the source's parameter count.
 
 - `Entry.arity` is the record's width, the words it pops: its env words, then the source's a parameters (f1).
@@ -177,8 +177,8 @@ would widen every frame before the work cap stops the build: kept, rebased); a c
 lowering and per-iteration rows in the walk: v1's fallback, below); the law quantifying every scratch slot (a4: one
 binder per slot in every law of a closure-calling record, in the trusted statement: not taken, v1 is the
 proof-internal form and a4 could replace it later); v1's pads on every record with scratch slots, as decided (only a
-`Br` reaches a self call with a dirty frame: pads only where the code holds a `Br`, a refinement put to the user as
-O3); a model whose `Br` clears scratch plus def-before-use in
+`Br` reaches a self call with a dirty frame: pads only where the code holds a `Br`, the refinement
+O3 took); a model whose `Br` clears scratch plus def-before-use in
 `shape_check` (a dataflow rule in the trusted check and a model change); `NotCovered` for a record with scratch slots
 and a `Br` (a stopgap that turns six `Accepted` loops `NotCovered`: removed); `local.tee` as its own row (it is `set`
 then `get`: removed); a typed pool of `i32` and `i64` slots (a slot-type enum and typed free lists to save one `extend`
@@ -213,7 +213,7 @@ header (wasm then rejects the module) and out of v1's pads.
   step of `proof_open` nest a telescope of p `V` binders inside `g.binders`' callbacks, the motive's frame is
   `frame(ya ++ pad)`, and `gn` is applied at the zeros, so the law the statement states (`frame(a..)`, zero past the
   parameters) is unchanged. The rule, stated once, is O3's answer: v1 as decided sets p = `locals()` - width on every
-  record; this spec's refinement (recommended in O3, not part of the decision) sets it only where the record's code
+  record; this spec's refinement, taken in O3, sets it only where the record's code
   holds a `Br` (at any depth, `visit_ins`), else 0. The refinement's reason: only a `Br` continues with the current
   frame (`restart`), so only there can a scratch slot be nonzero at a self call; a non-tail self call and every callee
   call get their frame from `prog.rs#unpack`, which zero-pads. Under it a loopless record keeps wasm's zero scratch and
@@ -872,7 +872,7 @@ shrunk to fit.
    `doubling_12`, the census total and every `Accepted` row against today. Stop: if `doubling_12` crosses the cap, the
    user decides between the cap and the design, since the cap is anchored to `doubling(12)`
    (`proof/gate.rs#MAX_GATE_WORK`, v0.11's decisions b1 and e1, not v0.12's e1); the commit is then reverted.
-1. If O2 is answered "rename", first a mechanical commit renaming `Entry.arity` to `width`, so steps 1 to 4 read
+1. First (O2) a mechanical commit renaming `Entry.arity` to `width`, so steps 1 to 4 read
    against the new name. Then f1, x1, y3 and the open direct call: `Entry.arity` as the width, `EnvAccess` as
    `Direct | Pointer` (D1's site list), `CallIndirect`'s operand as the width with its conversion sites and the type
    family by width, env and parameter reads as rows at their slots (`gets` bounded by the width until step 2 rebases
@@ -934,7 +934,9 @@ across milestones: a bare letter here is v0.12's, and an older one is cited with
 
 ## Open questions
 
-- **O1 How `Src` holds its rows at step 3** (open; u1's sub-choice, needed before step 3). u1's move is unaffected by
+All three were answered on 2026-11-15 with the recommended option; the alternatives stay as the record.
+
+- **O1 How `Src` holds its rows at step 3** (decided 2026-11-15: row handles, the recommended option; u1's sub-choice). u1's move is unaffected by
   the answer: it moves today's `Src`, whose rows are `&'static str` names, verbatim, with no lifetime and no new
   derive beyond `Clone`/`Debug`; the answer's changes land in step 3. The survey behind u1 put the opaque form (second
   bullet) to the user as its recommendation; this spec recommends the row handle instead, because it has one concept fewer (no private node type).
@@ -950,13 +952,12 @@ across milestones: a bare letter here is v0.12's, and an older one is cited with
     tests build sources only through the constructors; with row handles it buys only the count.
   - `Src` stays an open enum over row names. Con: anyone can write an `Op` of a missing row, so the contract stays a
     precondition that `cps` panics on.
-- **O2 The name `Entry.arity`** (open, low stakes; needed before step 1 starts, whose first commit is the rename if
-  taken).
+- **O2 The name `Entry.arity`** (decided 2026-11-15: renamed `width`; step 1's first commit is the rename).
   - (recommended) Rename it `width`: it now counts env words, while `ir::Func.arity` and `CompiledFragment.arity` count
     the source's parameters, and one word would mean two numbers. Con: about 70 mechanical edits.
   - Keep `arity`. Pro: `Ins::Call`'s doc ("pops the callee's
     arity") stay literal.
-- **O3 Which records v1 pads** (open; this spec's refinement of v1, needed before step 2).
+- **O3 Which records v1 pads** (decided 2026-11-15: only records whose code holds a `Br`; this spec's refinement of v1).
   - (recommended) Only records whose code holds a `Br`: p = `locals()` - width there, else 0 (D2). Only a `Br`
     continues with a dirty frame, so a loopless record, every non-looping closure caller included, gains no binder.
     Con: one derived predicate (`visit_ins` for `Br`) in untrusted `sim.rs`.

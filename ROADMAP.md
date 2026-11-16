@@ -104,5 +104,7 @@ type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nest
     env word with the arguments (x1). Then, folded into the spec as design: a direct call into a `Pointer` record is
     read as a call with the packed record word first, which lifts that refusal and retires `PARKED.md`, "Direct calls
     into `Pointer` records" (y2); `EnvAccess` keeps no capture count, the record's width giving its env words (y3).
+    The spec's open questions, answered as recommended: `Src`'s `Op` holds a row handle (O1); `Entry.arity` is renamed
+    `width` (O2); v1 pads only records whose code holds a `Br` (O3).
 
 Candidates beyond it are in `PARKED.md`.
