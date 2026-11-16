@@ -16,7 +16,8 @@ v1 (`locals()`, `widen` over it, pad binders after `rel` in the motive, `hz` and
 patch: the memory marks are found as `R`'s position plus 2..6 (`At::after`) instead of threaded; the derived operand rule
 replaces `takes_operand`; `machine/sim/tests.rs` and `loop_tests.rs` are switched off (they hand-build the old
 continuations); the spike's `cps` takes the memory and passes it along (no source term touches it); the pad rule is a
-static switch (`PAD_MODE`).
+static switch (`PAD_MODE`); `shape_check`'s `gets` bound is relaxed to the width plus the instruction count (the record
+names slot 2 at width 2).
 
 All counts are `tatic_kernel::work()`, deterministic; runs are in `docs/runs.md` (raw output in
 `%LOCALAPPDATA%\claude-runs\tatic`), n = 64, release, `CARGO_TARGET_DIR` the main tree's `target`. The run `2026-11-16-v012-spike-doubling`
@@ -32,7 +33,10 @@ matched no test and is void; `-doubling-2` exits 101 on the moved golden, by des
 | the same loop without the scratch write (`2026-11-16-v012-spike-loop-baseline`) | yes | 4,747 | 5,445 | 10,192 | 0.0049 |
 
 - The binders cost `doubling_12` 351 units (+0.022%); the smaller doublings move by 304 in build (`doubling_8`
-  65,245 to 65,549). The spike's `$c0`-shaped record is two parameters, `alloc 16`, `store b` at +0, `store a` at +8, and
+  65,245 to 65,549). That is the doubling family only, which has few call sites: across the same run's 21
+  `gate_work_shape` rows the call-heavy shapes move far more, `depth_1_width_64` most (890,324 to 987,197, +10.9%, +0.046
+  of the cap, 0.47 of it in all), then `depth_3_width_8` and `c4` by tens of thousands; every row stays `Accepted`. The 31
+  `Accepted` census rows were not measured here; Task 5's census is that check. The spike's `$c0`-shaped record is two parameters, `alloc 16`, `store b` at +0, `store a` at +8, and
   `(p << 32) | 1`, with a hand-built source; the walk matches every address term syntactically (both sides apply the same
   `al`, `nx`, `st` terms in the same order, D5). Swapping the two offsets is refused (`both return, with different values`),
   so the 11,240 is a law that bites.
@@ -44,8 +48,9 @@ matched no test and is void; `-doubling-2` exits 101 on the moved golden, by des
   applied at the zero pad through `gn`; the pad binders cost 274 units (+2.7%) against the loop without the scratch write.
   Without the pads (mode 2) the walk refuses it: `body/else/then: at the call, padding slot 1 is not 0`, the failure D2
   predicts. So Task 10 builds v1, not D2's fallback.
-- The `Unary` fold into `Mem11` (an operator that ignores the memory) stays deferred: the memory's whole cost is 0.022% of
-  the cap on the worst row, so folding the constructor away is a tidiness choice and not needed for room. The user may take
+- The `Unary` fold into `Mem11` (an operator that ignores the memory) stays deferred: the memory's largest cost seen is +0.046 of
+  the cap (`depth_1_width_64`, which stays at 0.47), so folding the constructor away is a tidiness choice and not needed
+  for room. The user may take
   it up when D3's row-application builder lands.
 
 Calls the spec left open, made here: the source continuation threads `(value, memory)` in `SrcFn` itself (so `Src` terms
