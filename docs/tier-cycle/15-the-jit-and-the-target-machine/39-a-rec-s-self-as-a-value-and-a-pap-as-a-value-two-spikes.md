@@ -26,8 +26,8 @@ first-class value? Method: a rewrite pass and five well-typed terms, one per sha
 - Side measurement (run `-i`): with the guard in `proof/gate.rs#parse` widened from
   `Shape::Combinator { is_rec: false }` to any combinator, two `rec` closure values without a self value, with and
   without a capture, went from `NotCovered` ("position 2 is outside what the source reading takes") to `Accepted`.
-  The full suite was not run, and the pinned test
-  `proof/tests/capturing.rs#a_capturing_pointer_loop_stays_not_covered_at_its_rec_closure_value` would flip.
+  Landed as decision q1: the guard reads any combinator, both pinned tests in `proof/tests/capturing.rs` now expect
+  `Accepted`, and the full suite passes with no census row moved (run `2026-11-16-q1-k1-suite`).
 
 So only a first-class self value in the IR covers the nested shapes; the rewrite removes none of them.
 

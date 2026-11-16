@@ -253,13 +253,15 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   Trigger: a row that allocates near the memory limit, or an allocator change. Evidence:
   `crates/tatic/src/jit/lower_wat/templates.rs#emit_allocator`; `docs/proven.md`, "Trusted base", verified 2026-11-16.
   Status: parked.
-- **A `rec` closure value in the source reading** (v0.12 step 3) — what: `parse` reads a closure value only for a
-  non-recursive combinator (`Shape::Combinator { is_rec: false }`), so a `Pointer` loop whose closure value is built
-  by its caller stays `NotCovered` (`proof/tests/capturing.rs#a_capturing_pointer_loop_stays_not_covered_at_its_rec_closure_value`,
-  and at step 4 `#a_let_bound_rec_closure_value_stays_not_covered_at_its_rec_closure_value`).
-  Why parked: the spec's D4 table leaves it out (a `rec` closure's self binder is no value); the memory rows are no
-  longer the blocker; a spike that widened the guard turned two such terms `Accepted` without a full suite run (`docs/tier-cycle/`, "A rec's self as a value, and a PAP as a value: two spikes"). Trigger: a census row or JIT term that builds a `rec` closure value. Evidence:
-  `crates/tatic/src/proof/gate.rs` (`parse`, `Shape::Combinator`), verified 2026-11-16. Status: parked.
+- **A `rec`'s self binder as a value** (k4, decision q1, 2026-11-16) — what: a nested `rec` whose body uses its self
+  binder other than as a saturated call (passed as an argument, under- or over-applied, captured by an inner lambda)
+  is declined by the compiler (`jit/compile.rs#build_read`: below `capture_base`) and runs interpreted. The shape that
+  would cover it is an `ir::Read::SelfRef` that rebuilds the self word in a `Pointer` record from its own env word and
+  table position; an unfold rewrite cannot stand in for it, and a top-level `rec` stays out either way, since the entry
+  has no table slot (`docs/tier-cycle/`, "A rec's self as a value, and a PAP as a value: two spikes"). Why parked: no
+  census row needs it, and a self value captured by a nested closure needs linked records. Trigger: a census row or
+  hot JIT term with such a nested self. Evidence: `crates/tatic/src/jit/compile.rs` (`build_read`), verified
+  2026-11-16. Status: parked.
 - **A once-used syntactic PAP of a literal `rec` as a value** (O5, decision o2, 2026-11-16) — what: let the βv
   specialiser and `verify/spec_check.rs` treat `App(..App(Rec(Abs^k ..), v1).., vn)` with `0 < n < k` and value
   arguments as a value, which moves both PAP census rows to `Accepted` (spike and its caveats: `docs/tier-cycle/`,

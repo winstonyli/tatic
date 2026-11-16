@@ -89,7 +89,7 @@ rows go from `NotCovered` to `Accepted`. What showed it: `proof/tests/baseline.r
 `over_application_if_between_closures` 60,824 and `_of_params` 64,247 (0.014, 0.029 and 0.031 of the cap; counts,
 untimed). The decisions (d1 to y3, O1 to O3) are in the spec,
 `docs/superpowers/specs/2026-11-15-capturing-closures-through-the-gate-design.md`; findings in `docs/tier-cycle/`, "Env
-words as leading frame slots" and "The abstract memory under the work cap: a spike". A `rec` closure value stays out
-(`PARKED.md`, "A `rec` closure value in the source reading").
+words as leading frame slots" and "The abstract memory under the work cap: a spike". A `rec` closure value stayed out;
+`parse` reads it since decision q1 (2026-11-16, `proof/tests/capturing.rs#a_let_bound_rec_closure_value_is_accepted`).
 
 No milestone is open. Candidates are in `PARKED.md`.

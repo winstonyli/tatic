@@ -154,16 +154,16 @@ fn a_capturing_combinator_called_directly_and_as_a_value_is_accepted() {
 /// A `let`-bound `rec` closure value `w`. Measured at step 4 (Task 12): the lowering gives `w` the `Pointer` layout
 /// (records `Direct 2, Pointer 3, Direct 3, Direct 2`; `w` is `$c1`) and calls `w n 0` through `call_indirect`, not
 /// `call $c1` (a `let`-bound variable's call is a closure call). The entry (position 3) builds `w`'s `rec` closure value,
-/// so the verdict is the step-3 refusal, not `Accepted`; pinned (PARKED, "A `rec` closure value in the source reading").
+/// which `parse` reads like a lambda's (decision q1, 2026-11-16).
 #[test]
-fn a_let_bound_rec_closure_value_stays_not_covered_at_its_rec_closure_value() {
+fn a_let_bound_rec_closure_value_is_accepted() {
     let src = r"\k n. let w = rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k) in w n 0 + (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 w";
     let (s, h, frag) = uncompiled(src);
     let wat = frag.wat();
     let layout: Vec<_> = frag.records().iter().map(|r| r.map(|e| (e.env, e.width))).collect();
     assert_eq!(layout[1], Some((EnvAccess::Pointer, 3)), "{layout:?}\n{wat}");
     assert!(wat.contains("call_indirect") && !wat.contains("call $c1"), "{wat}");
-    assert_eq!(gate_big(s, h, frag), Verdict::NotCovered("position 3 is outside what the source reading takes".into()));
+    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
 }
 
 /// A record that forwards its own captures to a `Direct` callee: the callee's capture words are read in the caller by
@@ -221,15 +221,15 @@ fn a_capturing_closure_value_is_accepted() {
 }
 
 /// A loop `g` capturing `k`, reached through `call_indirect` (its env behind a pointer, read by `load`). The second term
-/// of `lower_wat.rs#env_word_loops_run_and_match_eval`; not a census row. Measured at step 3: still `NotCovered`, at the
-/// entry that builds `g`'s closure value, because `parse` reads no `rec` closure value (`Shape::Combinator { is_rec: false }`,
-/// the spec's D4 table), not for want of the memory rows; pinned, with the `JIT`'s answers equal to the evaluator's.
+/// of `lower_wat.rs#env_word_loops_run_and_match_eval`; not a census row. `NotCovered` at step 3, at the entry that builds
+/// `g`'s closure value, until `parse` read a `rec` closure value (decision q1, 2026-11-16); the `JIT`'s answers equal the
+/// evaluator's.
 #[test]
-fn a_capturing_pointer_loop_stays_not_covered_at_its_rec_closure_value() {
+fn a_capturing_pointer_loop_built_as_a_rec_closure_value_is_accepted() {
     let src = r"\k n. (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k))";
     let (s, h, frag) = uncompiled(src);
     assert!(frag.records().iter().flatten().any(|r| r.env == EnvAccess::Pointer && tatic_wasm::machine::holds_br(&r.code)), "{:?}", frag.module);
-    assert_eq!(gate_big(s, h, frag), Verdict::NotCovered("position 2 is outside what the source reading takes".into()));
+    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, src);
     let mut jit = JitEngine::new();
