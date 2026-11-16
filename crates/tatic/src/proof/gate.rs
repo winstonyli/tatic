@@ -19,7 +19,6 @@ use tatic_wasm::machine::statement::{call_cycle, statement, ModEntry, SrcFn};
 use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, visit_ins, Class, EnvAccess, Entry, Ins, Machine, Table};
 
 use crate::jit::compile::CompiledFragment;
-use crate::jit::ir::MAX_NEST;
 use crate::jit::shape::{classify, free_vars, peel, Shape};
 use crate::lang::term::{Hash, TermStore};
 
@@ -211,13 +210,12 @@ fn callee_heads(store: &TermStore, h: Hash) -> HashSet<Hash> {
 }
 
 /// Whether `compile::build` nested the module's closure calls (`ir::Module::unary`), read from the records and the
-/// sources: every closure value (a `Pointer` record) is of one argument (width `closure_width(1)`) and no closure call
-/// takes more than `ir::MAX_NEST` arguments. A module with no closure value is unary too. Where this and `build`'s
+/// sources: every closure value (a `Pointer` record) is of one argument (width `closure_width(1)`). A module with no
+/// closure value is unary too. Where this and `build`'s
 /// choice differ, the reading and the code differ, and the verdict is `Rejected` or `NotCovered`, never a wrong
 /// `Accepted`.
-pub(crate) fn nested(store: &TermStore, frag: &CompiledFragment) -> bool {
+pub(crate) fn nested(frag: &CompiledFragment) -> bool {
     frag.records().iter().flatten().filter(|r| r.env == EnvAccess::Pointer).all(|r| r.width == closure_width(1))
-        && frag.sources().iter().flatten().all(|t| closure_call_arities(store, *t).last().is_none_or(|&k| k <= closure_width(MAX_NEST)))
 }
 
 /// The widths `h`'s closure calls reach the code at: `closure_call_arities`, or only a one-argument call's when the
@@ -288,7 +286,7 @@ fn pairing(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
     let (sources, records) = (frag.sources(), frag.records());
     let pos_of = |x: Hash| sources.iter().position(|s| *s == Some(x));
     let dynamic = dynamic_sets(&records);
-    let nest = nested(store, frag);
+    let nest = nested(frag);
     for (p, (src, rec)) in sources.iter().zip(&records).enumerate() {
         let (Some(h), Some(rec)) = (src, rec) else {
             if src.is_some() != rec.is_some() {
@@ -324,7 +322,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     // and the dispatch is typed by width, so a closure call reaching a closure of another width traps in the code but
     // answers in the term; with every closure call and every `Pointer` record at one width no call can reach one (a
     // nested module's calls are all at the width of one argument)
-    let nest = nested(store, frag);
+    let nest = nested(frag);
     let mut arities: BTreeSet<usize> = records.iter().flatten().filter(|r| r.env == EnvAccess::Pointer).map(|r| r.width).collect();
     sources.iter().flatten().for_each(|t| arities.extend(call_arities(store, *t, nest)));
     let fast = !frag.curried && records[..frag.entry_pos].iter().all(|r| r.is_some()) && !raw && arities.len() <= 1;

@@ -787,7 +787,7 @@ fn call_indirects(code: &[tatic_wasm::machine::Ins], a: usize) -> usize {
     n
 }
 
-/// The closure word is rows and the call through it is `CallIndirect`: no record of these fragments holds a `Raw`, and the
+/// The closure word is rows (an empty environment is `const 0`, extended nowhere) and the call through it is `CallIndirect`: no record of these fragments holds a `Raw`, and the
 /// `$ty{w}` lines the printer shows are derived from the `CallIndirect` widths.
 #[test]
 fn closure_lines_are_rows() {
@@ -801,7 +801,7 @@ fn closure_lines_are_rows() {
         assert!(no_raw(&r.code), "{r:?}");
     }
     let entry = rows(&frag.entry().code);
-    for row in [("i32.const", 0), ("extend", 0), ("shl", 0), ("or", 0)] {
+    for row in [("const", 0), ("shl", 0), ("or", 0)] {
         assert!(entry.contains(&row), "entry lacks {row:?}: {entry:?}");
     }
     let c0 = records[0].expect("$c0 is the recursive function");
@@ -816,8 +816,8 @@ fn closure_lines_are_rows() {
     let twice_frag = try_compile(&s, h).expect("compiles");
     assert_eq!(call_indirects(&twice_frag.entry().code, 2), 2);
 
-    // the arguments of a `CallIndirect` are found whole, a nested `call` among them: the callee operand, lowered at the
-    // last argument position, holds the over-application's saturated call
+    // the arguments of a `CallIndirect` are found whole, a nested `call` among them: the head (the over-application's
+    // saturated call) is lowered once, ahead of the env half, and read back at the last argument position
     let h = crate::support::samples::tail_recursive_loop_with_if_between_closures_self_call_arg(&mut s);
     let frag = try_compile(&s, h).expect("compiles");
     let arities = crate::testing::ins_mutate::arities(&frag);
@@ -839,8 +839,9 @@ fn closure_lines_are_rows() {
     let Ins::CallIndirect(a) = block[at] else { unreachable!() };
     let ranges = crate::testing::ins_mutate::arg_ranges(&block[..at], a + 1, &arities, tatic_wasm::wasm::table());
     assert_eq!(ranges.len(), a + 1);
-    let last = ranges.last().unwrap();
-    assert!(matches!(block[last.clone()], [_, _, Ins::Call(_), _]), "{:?}", &block[last.clone()]);
+    let (first, last) = (&ranges[0], ranges.last().unwrap());
+    assert!(block[first.clone()].iter().any(|i| matches!(i, Ins::Call(_))), "{:?}", &block[first.clone()]);
+    assert!(matches!(block[last.clone()], [Ins::Row { name: "local.get", .. }, Ins::Row { name: "wrap", .. }]), "{:?}", &block[last.clone()]);
     assert_eq!((ranges[0].start, last.end), (0, at));
 }
 
@@ -870,15 +871,17 @@ fn a_unary_module_nests_every_closure_call_in_the_ir() {
     }
 }
 
-/// Past `ir::MAX_NEST` arguments the nesting's `2^k - 1` calls are not taken: the call stays flat.
+/// The head is lowered once, so the nesting costs no `2^k - 1` calls and has no cap: a unary module whose variable is
+/// called at two arities (`needs_generic_dispatch`) nests a four-argument call too, and stays `Fast` rather than going
+/// `Curried`.
 #[test]
-fn a_closure_call_past_max_nest_stays_flat() {
+fn a_generic_unary_module_nests_a_four_argument_call_and_stays_fast() {
     let mut s = TermStore::new();
     // Every lambda's body is an `if`, so none merges with the one inside it into a wider combinator.
     let c = r"(\c. if 0 < c then (\d. d) else (\d. d + 1))";
     let b = format!(r"(\b. if 0 < b then {c} else {c})");
-    let h = source(&mut s, &format!(r"(\f. f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
+    let h = source(&mut s, &format!(r"(\f. f 1 + f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
     let (m, _) = build(&s, h).expect("builds");
-    assert!(m.unary(), "the cap, not a non-unary module, keeps the call flat: {m:?}");
-    assert_eq!(widest_unknown_call(&m), ir::MAX_NEST + 1, "{m:?}");
+    assert!(m.unary(), "{m:?}");
+    assert_eq!((m.dispatch, widest_unknown_call(&m)), (ir::Dispatch::Fast, 1), "{m:?}");
 }

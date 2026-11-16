@@ -111,11 +111,12 @@ fn gate_rejects_mutations() {
             }),
             &[("inc", Walk), ("straight_line", Walk), ("a_capturing_closure_call", Walk), ("a_pap_capturing", Walk), ("factorial", Walk)],
         ),
-        // a slot past the function's own width is a shape rejection (D2); on the two-parameter term it is another slot
+        // a slot past the function's own width is a scratch slot since step 2 (its read before any write is the walk's
+        // to refuse, not the shape check's); on the two-parameter term it is another slot
         (
             "local.get 0 -> 1",
             Box::new(|i| (i == &get(0)).then_some(get(1))),
-            &[("inc", Shape), ("doubling_4", Shape), ("straight_line", Walk), ("a_capturing_closure_call", Shape), ("a_pap_capturing", Shape), ("factorial", Shape)],
+            &[("inc", Walk), ("doubling_4", Walk), ("straight_line", Walk), ("a_capturing_closure_call", Walk), ("a_pap_capturing", Walk), ("factorial", Walk)],
         ),
         ("local.get 1 -> 0", Box::new(|i| (i == &get(1)).then_some(get(0))), &[("straight_line", Walk)]),
     ];
@@ -221,8 +222,9 @@ fn self_call_site_mutants_are_rejected() {
         let mut run = |what: &'static str, layer: Layer, edit: SiteEdit| {
             *applied.entry(what).or_default() += at_each_site(name, what, &subject, layer, edit);
         };
-        // slot 1 is past a one-parameter function's frame: a shape rejection; on two parameters it is another slot
-        run("an argument's local.get index changed", if *arity == 1 { Shape } else { Walk }, &arg_local_get_changed);
+        // slot 1 is past a one-parameter function's frame: a scratch slot (the walk refuses its stale read); on two
+        // parameters it is another slot
+        run("an argument's local.get index changed", Walk, &arg_local_get_changed);
         run("two arguments swapped", Walk, &args_swapped);
         // no statement exists for these two: the shape check refuses the stack they leave
         run("an argument instruction dropped", Shape, &arg_instruction_dropped);
@@ -278,7 +280,7 @@ fn no_loop_spike_controls_are_rejected() {
         let at = (0..cond_end).find(|j| matches!(&code[*j], Ins::Row { name: "local.get", .. })).unwrap();
         let mut wrong_cond = code.clone();
         wrong_cond[at] = get(1);
-        ctl("a wrong local.get in the condition", wrong_cond, if *arity == 1 { Shape } else { Walk });
+        ctl("a wrong local.get in the condition", wrong_cond, Walk);
         // a wrong base case
         let wrong_base = in_then_arm(&code, &|i| match i {
             Ins::Row { name: "const", operand } => Some(konst(operand + 1)),
@@ -298,8 +300,7 @@ fn no_loop_spike_controls_are_rejected() {
             };
             assert!(at_each_site(name, &format!("a call constant off by {by}"), &subject, Walk, &off) >= 1, "{name}: no call constant to move");
         }
-        let layer = if *arity == 1 { Shape } else { Walk };
-        assert!(at_each_site(name, "a wrong local.get in a call argument", &subject, layer, &arg_local_get_changed) >= 1);
+        assert!(at_each_site(name, "a wrong local.get in a call argument", &subject, Walk, &arg_local_get_changed) >= 1);
         let dropped = if *arity == 2 { Shape } else { Walk };
         assert!(at_each_site(name, "the call dropped", &subject, dropped, &call_dropped) >= 1);
     }
@@ -414,73 +415,65 @@ fn in_else(code: &[Ins], f: impl FnOnce(&[Ins]) -> Vec<Ins>) -> Vec<Ins> {
     [head, &[Ins::If(t.clone(), f(e))]].concat()
 }
 
-fn i32_const0() -> Ins {
-    Ins::Row { name: "i32.const", operand: 0 }
-}
-
 /// Mutants of the closure convention on `non_tail_closure_carrying_recursion` (entry `$c2`, the recursion `$c0`, the
-/// closure `$c1`; the entry packs the closure word as `i32.const 0; extend; konst 32; shl; konst 1; or`).
+/// closure `$c1`; the entry packs the closure word as `const 0; konst 32; shl; konst 1; or`).
 #[test]
 fn closure_convention_mutants_are_rejected_on_the_carrying_recursion() {
     let subject = || compiled(&non_tail_closure_carrying_recursion);
     let (_, _, frag) = subject();
     let entry = frag.entry().code.clone();
     assert_eq!(frag.entry_pos, 2);
-    let (pack, or, tail) = ([i32_const0(), row("extend"), konst(32), row("shl"), konst(1)], row("or"), 5);
+    let (pack, or, tail) = ([konst(0), konst(32), row("shl"), konst(1)], row("or"), 4);
 
-    // index off by one: the `konst 1` before `or` (entry position 5) becomes `konst 2`
+    // index off by one: the `konst 1` before `or` (entry position 4) becomes `konst 2`
     assert_eq!(entry[tail + 1], or);
     check("index off by one", &subject, splice_at(&entry, tail, &[konst(1)], &[konst(2)]), Walk);
 
-    // halves swapped: positions 1 and 5 exchanged (`konst 1` first as the environment half, `i32.const 0` the index)
-    assert_eq!(&entry[1..6], &pack);
-    let swapped = splice_at(&entry, 1, &pack, &[konst(1), row("extend"), konst(32), row("shl"), i32_const0()]);
+    // halves swapped: positions 1 and 4 exchanged (`konst 1` first as the environment half, `const 0` the index)
+    assert_eq!(&entry[1..5], &pack);
+    let swapped = splice_at(&entry, 1, &pack, &[konst(1), konst(32), row("shl"), konst(0)]);
     check("halves swapped", &subject, swapped, Walk);
 
     // closure body: `$c1`'s `konst 1` (position 1 of its code) becomes `konst 2`
     let c1 = with_record(subject().2, 1, |e| Entry { code: splice_at(&e.code, 1, &[konst(1)], &[konst(2)]), ..e });
     check_frag("closure body changed", &subject, c1, Walk);
 
-    // argument replaced: in `$c0`'s else arm the closure call's argument, position 9, `get 2` becomes `get 0`
-    let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 9, &[get(2)], &[get(0)])), ..e });
+    // argument replaced: in `$c0`'s else arm the closure call's argument, position 11, `get 2` becomes `get 0`
+    let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 11, &[get(2)], &[get(0)])), ..e });
     check_frag("argument replaced", &subject, c0, Walk);
 
-    // closure call dropped: in `$c0`'s else arm positions 10..13, `get 1; wrap; call_indirect 2`, become `add`
-    let drop = [get(1), row("wrap"), Ins::CallIndirect(2)];
-    let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 10, &drop, &[row("add")])), ..e });
+    // closure call dropped: in `$c0`'s else arm positions 12..15, `get 3; wrap; call_indirect 2` (the held head, slot 3),
+    // become `add`
+    let drop = [get(3), row("wrap"), Ins::CallIndirect(2)];
+    let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 12, &drop, &[row("add")])), ..e });
     check_frag("closure call dropped", &subject, c0, Layer::Pairing);
 }
 
-/// `twice` (`\f x. f (f x)`) with one of its two closure calls gone: the inner call's `get 0; wrap; call_indirect 2`
-/// (entry positions 9..12) becomes `add`, folding the inner call's environment half and argument into one word.
+/// `twice` (`\f x. f (f x)`) with one of its two closure calls gone: the inner call's `get 3; wrap; call_indirect 2`
+/// (the held head, slot 3; entry positions 13..16) becomes `add`, folding the inner call's environment half and argument into one word.
 #[test]
 fn a_twice_with_one_closure_call_is_rejected() {
     let subject = || compiled(&twice);
     let entry = subject().2.entry().code.clone();
-    let inner = [get(0), row("wrap"), Ins::CallIndirect(2)];
-    let mutant = with_entry(subject().2, |e| Entry { code: splice_at(&entry, 9, &inner, &[row("add")]), ..e });
+    let inner = [get(3), row("wrap"), Ins::CallIndirect(2)];
+    let mutant = with_entry(subject().2, |e| Entry { code: splice_at(&entry, 13, &inner, &[row("add")]), ..e });
     let (s, h, _) = subject();
-    // `twice`'s dynamic set is empty, so every closure call answers `z` on both sides and the mutant is unobservable in
-    // the closed module: its statement is `def_eq` to the positive one, so there is no forgery to refuse and the
-    // walk's lockstep refusal is the only layer here
+    // the held head's `local.set` stays in the mutant, so its statement is not convertible to the positive one (before
+    // step 2 it was, and the walk's lockstep refusal was the only layer): the positive proof is forged against it too
     big(move || {
         let table = tatic_wasm::wasm::table();
         rejected_by(gate(table, &s, h, &mutant), Walk, "one closure call of two");
-        scoped(|| {
-            let (pos, _) = build(table, &s, h, &subject().2).expect("the positive case builds");
-            let (neg, _) = build(table, &s, h, &mutant).expect("the mutant builds");
-            assert!(pos != neg && tatic_kernel::def_eq(&pos, &neg), "the mutant should differ only up to conversion");
-        })
+        forged_rejected(table, (&s, h, &subject().2), (&s, h, &mutant));
     });
 }
 
-/// What the empty set leaves unobserved, pinned: `twice`'s inner closure call's argument (`get 1`, at 8) read as
+/// What the empty set leaves unobserved, pinned: `twice`'s inner closure call's argument (`get 1`, at 12) read as
 /// `get 0` is `Accepted`, because on the empty set the inner call answers `z` whatever it is given, on both sides. So
 /// `twice`'s `Accepted` says only that each closure call traps.
 #[test]
 fn an_argument_into_an_empty_set_is_unobserved() {
     let entry = compiled(&twice).2.entry().code.clone();
-    let mutant = with_entry(compiled(&twice).2, |e| Entry { code: splice_at(&entry, 8, &[get(1)], &[get(0)]), ..e });
+    let mutant = with_entry(compiled(&twice).2, |e| Entry { code: splice_at(&entry, 12, &[get(1)], &[get(0)]), ..e });
     let (s, h, _) = compiled(&twice);
     big(move || assert_eq!(gate(tatic_wasm::wasm::table(), &s, h, &mutant), Verdict::Accepted));
 }
@@ -513,4 +506,51 @@ fn step1_capture_mutants_are_rejected() {
     let carry = || compiled(&non_tail_closure_carrying_recursion);
     let short = super::gate::rewrite_code(carry().2, &|code| code.iter_mut().for_each(|i| if *i == Ins::CallIndirect(2) { *i = Ins::CallIndirect(1) }));
     check_frag("a CallIndirect operand one short", &carry, short, Shape);
+}
+
+/// `code` with every row `name` whose operand is `from` (at any depth) given the operand `to`.
+fn retarget(code: &[Ins], name: &'static str, from: i64, to: i64) -> Vec<Ins> {
+    code.iter()
+        .map(|i| match i {
+            Ins::Row { name: n, operand } if *n == name && *operand == from => Ins::Row { name, operand: to },
+            Ins::If(t, e) => Ins::If(retarget(t, name, from, to), retarget(e, name, from, to)),
+            other => other.clone(),
+        })
+        .collect()
+}
+
+/// Step 2's scratch mutants (spec D2, D6), each `Rejected` by the walk: a scratch slot read before its write in a loop
+/// (the head's slot written to the next one), the closure call dispatching on another word than the head it shifted, and
+/// a scratch slot colliding with a parameter.
+#[test]
+fn step2_scratch_mutants_are_rejected() {
+    // a loop whose closure call holds its head in a scratch slot
+    let looped = || compiled(&crate::support::samples::tail_recursive_loop_with_if_between_closures_self_call_arg);
+    let (_, _, frag) = looped();
+    let recs = frag.records();
+    let (pos, e) = recs
+        .iter()
+        .enumerate()
+        .find_map(|(p, r)| {
+            let e = (*r)?;
+            let (mut br, mut scratch) = (false, false);
+            tatic_wasm::machine::visit_ins(&e.code, &mut |i| match i {
+                Ins::Br => br = true,
+                Ins::Row { name: "local.set", operand } if *operand as usize >= e.width => scratch = true,
+                _ => {}
+            });
+            (br && scratch).then(|| (p, e.clone()))
+        })
+        .expect("a record with a restart and a scratch slot");
+    let slot = e.locals() as i64 - 1;
+    let unwritten = with_record(looped().2, pos, |e| Entry { code: retarget(&e.code, "local.set", slot, slot + 1), ..e });
+    check_frag("a scratch slot read before its write in a loop", &looped, unwritten, Walk);
+
+    // the carrying recursion's `$c0` holds its head in slot 3 (width 3)
+    let carry = || compiled(&non_tail_closure_carrying_recursion);
+    // (the dispatch's read, `get 3` at 12 of the else arm, reads parameter 0 instead)
+    let other_word = with_record(carry().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 12, &[get(3)], &[get(0)])), ..e });
+    check_frag("the call dispatching on another word than the head it shifted", &carry, other_word, Walk);
+    let collides = with_record(carry().2, 0, |e| Entry { code: retarget(&retarget(&e.code, "local.set", 3, 2), "local.get", 3, 2), ..e });
+    check_frag("a scratch slot colliding with a parameter", &carry, collides, Walk);
 }

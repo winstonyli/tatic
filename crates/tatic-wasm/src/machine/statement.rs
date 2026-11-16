@@ -116,12 +116,12 @@ pub(super) fn records_of<'a>(module: &[Option<ModEntry<'a>>]) -> Vec<Option<&'a 
     module.iter().map(|e| e.as_ref().map(|e| e.entry)).collect()
 }
 
-/// The module's machine at its frame width: the widest record's width, or the widest closure call's (a call of any
+/// The module's machine at its frame width: the widest record's locals (its width and scratch slots), or the widest closure call's (a call of any
 /// width builds its callee's frame, so that width is a frame width even when no record has that many words).
 pub(super) fn widen<'t>(m: &Machine<'t>, module: &[Option<ModEntry>]) -> Machine<'t> {
     let mut fw = 0;
     for e in module.iter().flatten() {
-        fw = fw.max(e.entry.width);
+        fw = fw.max(e.entry.locals());
         visit_ins(&e.entry.code, &mut |i| {
             if let Ins::CallIndirect(a) = i {
                 fw = fw.max(*a)

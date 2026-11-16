@@ -48,24 +48,41 @@ pub(crate) fn with_entry(
     frag
 }
 
-/// The instruction ranges of the `arity` words a call at the end of `before` takes, in argument order: each range
-/// is the shortest suffix that leaves one more word on the stack than it found (`Call(j)` pops `arities[j]` words,
-/// `CallIndirect(w)` the index and `w` words (the environment word and the arguments), a row its class's pops, and every instruction
-/// here pushes one).
+/// The instruction ranges of the `arity` words a call at the end of `before` takes, in argument order: each range is the
+/// whole sequence that evaluates the argument, scanning back from where the next argument starts. It is the shortest
+/// suffix that nets one word (each instruction pops and pushes by its class: `Call(j)` pops `arities[j]` words and pushes
+/// one, `CallIndirect(w)` the index and `w` words (the environment word and the arguments) and pushes one, a row its
+/// class's pops and push), extended back over each zero-push row just before it (`local.set`, `store`) together with the
+/// words that feed it: such a row joins the argument that follows it, as the lowering emits it (a closure call's head slot).
 pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &[usize], table: &tatic_wasm::machine::Table) -> Vec<std::ops::Range<usize>> {
+    let effect = |i: &Ins| -> (i64, i64) {
+        match i {
+            Ins::Row { name, .. } => {
+                let class = table.row(name).expect("a table row").class;
+                (class.pops() as i64, i64::from(class.push().is_some()))
+            }
+            Ins::Call(j) => (arities[*j] as i64, 1),
+            Ins::CallIndirect(w) => (*w as i64 + 1, 1),
+            other => panic!("{other:?} inside a call's argument"),
+        }
+    };
     let mut out = vec![];
     let mut end = before.len();
     for _ in 0..arity {
         let (mut start, mut need) = (end, 1i64);
-        while need > 0 {
-            start -= 1;
-            let pops = match &before[start] {
-                Ins::Row { name, .. } => table.row(name).expect("a table row").class.pops(),
-                Ins::Call(j) => arities[*j],
-                Ins::CallIndirect(w) => w + 1,
-                other => panic!("{other:?} inside a call's argument"),
-            };
-            need += pops as i64 - 1;
+        loop {
+            while need > 0 {
+                start -= 1;
+                let (pops, pushes) = effect(&before[start]);
+                need += pops - pushes;
+            }
+            match start.checked_sub(1).map(|p| effect(&before[p])) {
+                Some((pops, 0)) => {
+                    start -= 1;
+                    need = pops;
+                }
+                _ => break,
+            }
         }
         out.push(start..end);
         end = start;
@@ -150,4 +167,52 @@ pub(crate) fn with_record(
     }
     assert!(f.is_none(), "no record at position {pos}");
     frag
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn row(name: &'static str, operand: i64) -> Ins {
+        Ins::Row { name, operand }
+    }
+
+    /// A D6 closure call as the lowering emits it: the head into scratch slot `s` and read back, the environment half, one
+    /// argument, the head again as an index, then the dispatch at width 2.
+    fn closure_call(head: Ins, s: i64) -> Vec<Ins> {
+        vec![
+            head,
+            row("local.set", s),
+            row("local.get", s),
+            row("const", 32),
+            row("shr_u", 0),
+            row("wrap", 0),
+            row("const", 1),
+            row("local.get", s),
+            row("wrap", 0),
+            Ins::CallIndirect(2),
+        ]
+    }
+
+    /// A `Call` argument that is a closure call is one range: the head's `local.set` and the words that feed it join the
+    /// argument that follows them, so a mutant that drops or swaps an argument takes the whole sequence.
+    #[test]
+    fn arg_ranges_takes_a_closure_call_argument_whole() {
+        let call = closure_call(row("local.get", 0), 5);
+        let before = [vec![row("const", 7)], call.clone()].concat();
+        assert_eq!(arg_ranges(&before, 2, &[2], tatic_wasm::wasm::table()), vec![0..1, 1..1 + call.len()]);
+        // the head fed by more than one instruction, and the closure call first
+        let head = [row("local.get", 0), row("local.get", 1), row("add", 0)];
+        let call = [&head[..], &closure_call(row("const", 3), 6)[1..]].concat();
+        let before = [call.clone(), vec![row("const", 7)]].concat();
+        assert_eq!(arg_ranges(&before, 2, &[2], tatic_wasm::wasm::table()), vec![0..call.len(), call.len()..call.len() + 1]);
+    }
+
+    /// The guard that a plain argument of several instructions is not cut in the middle, nor merged with the next: `a; b;
+    /// add` and `c` split `0..3`, `3..4` (the earlier "the stack never again holds fewer words" rule split it wrongly).
+    #[test]
+    fn arg_ranges_keeps_a_multi_instruction_plain_argument_split() {
+        let before = [row("local.get", 0), row("local.get", 1), row("add", 0), row("local.get", 2)];
+        assert_eq!(arg_ranges(&before, 2, &[2], tatic_wasm::wasm::table()), vec![0..3, 3..4]);
+    }
 }

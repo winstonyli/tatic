@@ -136,3 +136,35 @@ Runs `2026-11-16-v012-step1-red` .. `-red3`, `-tests-b`, `-jit-d`, `-irfuzz`, `-
 - `loop-icount.sh step1`: 6132.60 instructions per iteration, installed (base 6131.68, +0.92, +0.015%).
 - Machine twin: `machine/sim/tests.rs#factorial_in_the_pointer_layout_is_proved` (`shape_check`, `prove`, `holds` all
   `Ok`) and `call_dyn_finds_a_pointer_record_with_its_env_word`; the gate's `factorial_in_the_pointer_layout_is_accepted`.
+
+### Step 2: scratch slots past the width, the head lowered once, v1 pads (v0.12 Task 10)
+
+`Entry::locals()` is the width or one past the largest slot a `local.get` or `local.set` names, at any depth; the
+lowering's allocator (`lower_wat.rs#FnCx`) hands slots out in stack order; the closure call's head is lowered once
+into a slot (on the source side too: `Src::Apply` evaluates it once); a record that holds a `Br` takes its scratch
+slots as pad binders (`sim.rs#pad`); `MAX_NEST`, `widest_call` and `nested`'s width clause are gone. Runs
+`2026-11-16-v012-step2-red*`, `-tests-1`, `-tests-2`, `-tests-jit3`, `-tests-testing`, `-fuzz`, `-cap-census`, `-shape`,
+`-verdicts`, `-golden-red`, `-golden-update`, `-census-update`, `-shape-update`, `-sweep`, `v012-loop-icount-step2`.
+
+- The six loops of D2 stay `Accepted`, far under the cap (build + check, step 1 -> step 2): `iterate` 13,047 -> 13,964,
+  `closure_typed_loop_carried_parameter_loop` 53,148 -> 52,152, `inconsistent_arity_loop_carried_parameter_loop` 64,239 ->
+  60,950, `tail_recursive_loop_with_if_between_closures_self_call_arg` 53,713 -> 49,793, `inconsistent_arity_iterate`
+  16,497 -> 17,538, `iterate_creating_a_closure_over_g` 14,353 -> 15,478. The head once removes the second head
+  evaluation from the machine and from the source; a loop with a head slot pays the pad binders, a loopless one only
+  the wider frame.
+- A loopless closure-calling row: `twice` 9,469 -> 11,062 (+16.8%; the two head slots widen the frame and add four rows).
+  `inconsistent_arity_saturating_instance` falls 12,460 -> 10,098. The 32 `Accepted` census rows total 949,242 (962,994
+  before); the largest is still `gcd_with_two_base_cases` at 65,097.
+- `doubling_12` is unchanged at 1,584,441 (0.7555 of the cap): it has no closure call. `depth_1_width_64` 1,004,294 ->
+  1,147,235 (0.547 of the cap, +14%); `c4` falls
+  144,865 -> 110,510 and `depth_3_width_8` 345,027 -> 188,810, because the nested calls no longer evaluate the head
+  twice.
+- A nested site is now linear in its arguments: `proof::tests::gate::gate_work_is_linear_in_sequenced_dispatches` counts
+  `[3, 5, 7]` calls for one, two and three sequenced dispatches where it counted `[4, 10, 22]`.
+- Goldens: all 29 non-`REJECTED` `.wat` goldens move (the four locals go, `(local i64)` per scratch slot, the head slot,
+  `extend` right after `call $alloc`), and both gate-work goldens. The sweep `step2` (76 lines) equals `t1-printer`;
+  no `Curried -> Fast` move and no term moves through the nesting. `loop-icount.sh step2`: 6132.90 instructions per
+  iteration (step 1 6132.60, +0.30, +0.005%; the `Direct` loop has no scratch slot).
+- `shape_check`'s bound is the width plus the body's instruction count, so a read past the width is no longer a shape
+  rejection: the walk refuses a stale scratch read (`a_padding_slot_read_is_rejected` and the `local.get` index mutants of
+  `gate_mutants.rs` now expect `Walk`).

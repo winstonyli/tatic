@@ -9,7 +9,7 @@ fn label(pos: usize, entry_pos: usize) -> String {
 }
 
 /// Appends the function `e` at module position `pos` to `out`: its header (the label, one unnamed parameter per frame
-/// slot, the result, the four scratch declarations), its body at depth 4 (the whole body is a tail
+/// slot, the result, one `(local i64)` per scratch slot), its body at depth 4 (the whole body is a tail
 /// position), then `  )`. A body that holds a `Br` is wrapped in `loop $top (result i64)` / `end` (the body then at
 /// depth 6), which `br $top` names.
 pub fn print_func(table: &Table, pos: usize, entry_pos: usize, e: &Entry, out: &mut String) {
@@ -17,9 +17,8 @@ pub fn print_func(table: &Table, pos: usize, entry_pos: usize, e: &Entry, out: &
     // every frame slot is an unnamed parameter (body operands are its index), the environment words first; a `Pointer` record's slot 0 is an `i32`
     (0..e.width).for_each(|i| out.push_str(&format!(" (param {})", if i == 0 && e.env == EnvAccess::Pointer { "i32" } else { "i64" })));
     out.push_str(" (result i64)\n");
-    // Scratch locals, declared unconditionally (harmless if unused): `$envtmp` for closure environments, `$papenv`
-    // for partial application and dynamic dispatch, `$diva`/`$divb` for wrapping div.
-    out.push_str("    (local $envtmp i32)\n    (local $papenv i64)\n    (local $diva i64)\n    (local $divb i64)\n");
+    // the scratch slots past the width, one `i64` local each (`Entry::locals`)
+    (e.width..e.locals()).for_each(|_| out.push_str("    (local i64)\n"));
     if holds_br(&e.code) {
         out.push_str("    loop $top (result i64)\n");
         print_body(table, &e.code, 6, true, entry_pos, out);
@@ -148,10 +147,20 @@ fn call_prints_by_the_tail_rule() {
     let mut f = String::new();
     let e = Entry { width: 3, env: EnvAccess::Direct, code: vec![Ins::Call(1)] };
     print_func(&t, 1, 2, &e, &mut f);
-    assert_eq!(
-        f,
-        "  (func $c1 (param i64) (param i64) (param i64) (result i64)\n    (local $envtmp i32)\n    (local $papenv i64)\n    (local $diva i64)\n    (local $divb i64)\n    return_call $c1\n  )\n"
-    );
+    assert_eq!(f, "  (func $c1 (param i64) (param i64) (param i64) (result i64)\n    return_call $c1\n  )\n");
+}
+
+/// The header declares one `(local i64)` per slot in `width .. locals()`: the scratch slots the code names, even at depth.
+#[test]
+fn scratch_slots_print_as_locals() {
+    let get = |i: i64| Ins::Row { name: "local.get", operand: i };
+    let set = |i: i64| Ins::Row { name: "local.set", operand: i };
+    let t = crate::wasm::table();
+    let e = Entry { width: 1, env: EnvAccess::Direct, code: vec![get(0), set(1), Ins::If(vec![get(2)], vec![get(0)])] };
+    assert_eq!((e.locals(), e.width), (3, 1));
+    let mut f = String::new();
+    print_func(&t, 0, 1, &e, &mut f);
+    assert!(f.starts_with("  (func $c0 (param i64) (result i64)\n    (local i64)\n    (local i64)\n    local.get 0\n"), "{f}");
 }
 
 /// A closure call prints `call_indirect (type $ty{width})`, in tail position too (never `return_call_indirect`).

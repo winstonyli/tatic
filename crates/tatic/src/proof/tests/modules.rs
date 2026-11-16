@@ -255,7 +255,9 @@ fn case_13_controls_are_rejected() {
     }
 }
 
-/// A callee narrower than the module's width (D2) reading a padding slot: `local.get 1` in a one-parameter callee.
+/// A callee narrower than the module's width (D2) reading a padding slot: `local.get 1` in a one-parameter callee. Slot 1
+/// is a scratch slot of the callee now (`Entry::locals`), wasm's 0 in a loopless record, which the walk meets as `0 + 1`
+/// against the source's `x + 1`.
 #[test]
 fn a_padding_slot_read_is_rejected() {
     let b: Build = src(r"\a b. (\x. x + 1) (a + b)");
@@ -264,7 +266,20 @@ fn a_padding_slot_read_is_rejected() {
     assert_eq!(f.records()[0].unwrap().width, 1, "the callee is narrower than the entry");
     assert_eq!(f.entry().width, 2);
     let code = vec![get(1), konst(1), Ins::Row { name: "add", operand: 0 }];
-    check_frag("a callee reading local.get 1", &subject, with_record(f, 0, |e| Entry { code, ..e }), Layer::Shape);
+    check_frag("a callee reading local.get 1", &subject, with_record(f, 0, |e| Entry { code, ..e }), Layer::Walk);
+}
+
+/// `shape_check` bounds a slot by the width plus the body's instruction count (any depth), so a body naming a huge slot
+/// is refused before the frame is widened to it: `local.get` at that bound is `Rejected(Shape)`.
+#[test]
+fn a_local_get_past_width_plus_code_is_rejected_by_shape() {
+    let b: Build = src(r"\a b. (\x. x + 1) (a + b)");
+    let subject = subject_of(&b);
+    let f = subject().2;
+    let width = f.records()[0].unwrap().width;
+    let body = |slot: i64| vec![get(slot), konst(1), Ins::Row { name: "add", operand: 0 }];
+    let bound = width as i64 + body(0).len() as i64;
+    check_frag("a callee reading the slot at width + code", &subject, with_record(f, 0, |e| Entry { code: body(bound), ..e }), Layer::Shape);
 }
 
 /// The kernel negative for a call term: twice_inc_5's proof is not a proof of let_bound_factorial_10's statement, nor
@@ -377,11 +392,6 @@ fn a_callee_loop_form_is_accepted_and_its_mutants_rejected() {
     assert_eq!(v, Verdict::Accepted);
     check_frag("callee: [konst 1, add] after the If", &subject, with_g(&[1, 0], &[konst(1), Ins::Row { name: "add", operand: 0 }]), Layer::Walk);
     check_frag("callee: Sets in forward order", &subject, with_g(&[0, 1], &[]), Layer::Walk);
-    let past = with_g(&[2, 0], &[]);
-    check_frag("callee: Set 2 past the arity", &subject, dup(&past), Layer::Shape);
-    let (s, h, _) = subject();
-    match big(move || gate(tatic_wasm::wasm::table(), &s, h, &past)) {
-        Verdict::Rejected(Layer::Shape, why) => assert!(why.contains("local.set 2"), "{why}"),
-        other => panic!("Set 2: {other:?}"),
-    }
+    // slot 2 is a scratch slot of the callee now, and the loop leaves its parameter slot 1 unset
+    check_frag("callee: Set 2 past the arity", &subject, with_g(&[2, 0], &[]), Layer::Walk);
 }

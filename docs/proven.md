@@ -378,9 +378,10 @@ reported by `JitEngine::is_kernel_verified`):
   - the machine as a model of wasm `if`, `call`, `local.get`, `local.set`,
     `br` and i64 arithmetic, with locals as a frame passed into every
     interpreter and the abstract memory `Mem al nx ld st` (bound by the statement, read by no row until the heap rows); the shape check bounds a
-    `local.get` or `local.set` operand by the record's width, since slot i
-    prints as an index into the header's unnamed parameters, of which only the width are declared (the
-    `local.get` bound is older; the `local.set` one is since 2026-11-12,
+    `local.get` or `local.set` operand by the record's width plus its body's instruction count (any depth; since
+    v0.12 step 2: the slots past the width are scratch `i64`s, each set by an instruction, and the header declares
+    `width .. Entry::locals()` as `(local i64)`; before it the bound was the width alone, the `local.get` bound
+    older and the `local.set` one since 2026-11-12,
     `docs/superpowers/specs/2026-11-12-proved-loop-form-design.md`,
     Constraints; guards: `machine/loop_tests.rs`, `proof/tests/loop_form.rs`);
     each `if` arm runs from an empty stack and

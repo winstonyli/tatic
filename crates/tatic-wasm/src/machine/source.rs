@@ -83,8 +83,9 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
             })
         }),
         Src::Call(to, args) => cps_args(w, e, c, mu, args, vec![], &|c, xs, m1| e.call(c, to.unwrap_or(e.own), xs, m1, k)),
-        // the lowering's order: the head, its environment half (`wrap` of `shr_u` 32, the shift guarded), which is the
-        // callee's first word, the arguments, the head again, then the dispatch on its table index (`wrap`)
+        // the lowering's order: the head, once (held in a scratch slot), its environment half (`wrap` of `shr_u` 32, the
+        // shift guarded), which is the callee's first word, the arguments, then the dispatch on the held head's table
+        // index (`wrap`)
         Src::Apply(head, args) => cps(w, e, c, mu, head, &|c, x, m1| {
             let (x, m1) = (c.mark(x), c.mark(m1));
             let y = c.mark(lit(e.n, 32));
@@ -93,9 +94,8 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
             w.apply_row(c, e.r, row.class, row_term(w, "shr_u"), Some((dom, pick, zz)), &xy, None, &|c, hi, _| {
                 let env = c.mark(app(row_term(w, "wrap"), hi.expect("a word row pushes a word")));
                 let mu1 = c.at(m1);
-                cps_args(w, e, c, mu1, args, vec![env], &|c, xs, m2| {
-                    cps(w, e, c, m2, head, &|c, hw, m3| e.call_dyn(c, app(row_term(w, "wrap"), hw), xs, m3, k))
-                })
+                // the head is evaluated once and held: the dispatch reads the same word the shift did
+                cps_args(w, e, c, mu1, args, vec![env], &|c, xs, m2| e.call_dyn(c, app(row_term(w, "wrap"), c.at(x)), xs, m2, k))
             })
         }),
     })

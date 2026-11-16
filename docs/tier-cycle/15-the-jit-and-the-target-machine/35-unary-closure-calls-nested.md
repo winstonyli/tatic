@@ -2,8 +2,7 @@
 
 The question: if every closure value in a module takes one argument, can a k-argument closure call be built as k
 one-argument calls, so the module stays `Dispatch::Fast` and the gate reads it with no mixed-arity guard, and what does
-that move? Decision m6′ (the deep survey's synthesis), with the cap of decision t1. Code: `jit/ir.rs#MAX_NEST`,
-`ir::Module::unary`, `compile.rs#nest_calls`; gate: `proof/gate.rs#nested`, `call_arities`, `apply` (and `call_sites`, deleted with the cost in e1).
+that move? Decision m6′ (the deep survey's synthesis), with the cap of decision t1. Code: `ir::Module::unary`, `compile.rs#nest_calls`; gate: `proof/gate.rs#nested`, `call_arities`, `apply` (and `call_sites`, deleted with the cost in e1).
 
 - **Verdicts.** Four rows of `proof/tests/baseline.rs#VERDICTS` go from `NotCovered` to `Accepted`, and no other row
   moves: `inconsistent_arity_loop_carried_parameter_loop`, `inconsistent_arity_parameter`,
@@ -348,9 +347,10 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     `doubling(12)` 1662 to 1584, `self_calls_2` 52 to 22, `self_calls_64` 852 to 548, C4 175 to 128, width 64 1723 to
     890, the 22 shape lines 13618 to 10586 and the census (31 rows) 1460 to 897, every row still `ok` or `Accepted`
     (suites: run `2026-11-15-r1-suite`).
-- **The cap.** `MAX_NEST` is 3: a unary module with a wider call keeps its flat calls and today's rule, and the gate does
-  not read it nested (`a_closure_call_past_max_nest_stays_flat`, `a_unary_closure_call_past_max_nest_is_not_covered`,
-  which checks `nested` directly because the old cost budget refused any nested k=4 reading first: 15 calls over at least 4
-  closures). The cap and its replacement are parked (`PARKED.md`, "Nested closure calls double per argument").
+- **The cap.** Decision t1 capped the nesting at 3 arguments (`MAX_NEST`; a wider call kept its flat form and the gate did
+  not read it nested) because the `Fast` lowering evaluated a non-`Read` callee twice, so a k-argument call made
+  `2^k - 1` `call_indirect`s. Step 2 of v0.12 lowers the head once into a scratch slot (doc 38, "Step 2"), so a site is
+  k `call_indirect`s, and the cap, `widest_call` and `nested`'s clause are deleted: every unary module nests, at any
+  width (`a_generic_unary_module_nests_a_four_argument_call_and_stays_fast`, `a_unary_four_argument_closure_call_nests`).
 - **The curried-dispatch bench changed meaning.** `samples::inconsistent_arity_loop_carried_parameter_loop` is unary, so
   its bench group now measures the nested form; curried dispatch has no bench until a non-unary sample replaces it.

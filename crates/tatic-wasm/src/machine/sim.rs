@@ -9,8 +9,8 @@
 //!   - a fuel variable applied to a function's `H`, `timeout`, `Bm`, a frame, a memory and a continuation (a `Call`, tail
 //!     or not, of the entry itself or of a callee; ONE rule, through the induction's `j` for the entry and the outer fuel
 //!     `N` for a callee): that function's LAW (the induction hypothesis, or the callee's law, a hypothesis of this proof)
-//!     at the arguments read off the source side, the frame's slots having been checked against them and its padding
-//!     against 0. A callee's law enters its caller's proof only as a hypothesis; `closed` discharges it with the
+//!     at the arguments read off the source side, the frame's parameter slots having been checked against them; the
+//!     slots past them are the entry's own law's pad binders (a loop's restart), 0 for a callee. A callee's law enters its caller's proof only as a hypothesis; `closed` discharges it with the
 //!     callee's own proof.
 //!
 //! The proof and the statement are both built under the probe `CH`: the statement puts `choose_fn` in for it
@@ -102,6 +102,23 @@ struct CallRule<'t> {
     bm: At,
     bs: At,
     law: At,
+    /// The scratch slots the law takes after `rel`: `pad` of the entry for its own rule, 0 for a callee's.
+    pad: usize,
+}
+
+/// The pad binders a loop's law takes (v1): the scratch slots (`locals() - width`) of a record whose code holds a `Br`,
+/// where the restart's frame carries them; 0 for a record with no restart (its scratch is written before it is read)
+/// and for a callee (its law is the statement's, with no pad). `own` is whether `e` is the record being proved.
+fn pad(e: &Entry, own: bool) -> usize {
+    let mut br = false;
+    visit_ins(&e.code, &mut |i| br |= matches!(i, Ins::Br));
+    if own && br { e.locals() - e.width } else { 0 }
+}
+
+/// `p` binders of type `V`, nested inside a callback.
+fn pad_tele(c: &mut Cx, p: usize, n: usize, wrap: &dyn Fn(Expr, Expr) -> Expr, body: &mut dyn FnMut(&mut Cx, &[At]) -> Expr) -> Expr {
+    let tys: Vec<Ty> = (0..p).map(|_| ty!(|_c, _x| bv_ty(n))).collect();
+    tele(c, &tys, &mut vec![], wrap, body)
 }
 
 /// The proof of entry `k`'s law with the probe `CH` as its first parameter and the callees' laws as hypotheses:
@@ -112,6 +129,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
     check_code(w.table, &e.entry.code, &arities)?;
     let g = G::fixed(w, e.entry.width);
     let m = g.m;
+    let pads = pad(e.entry, true);
     let cs = callees(k, &e.entry.code, &dynamic_sets(&records_of(module)));
     let err: RefCell<Option<String>> = RefCell::new(None);
     let proof = Cx::default().lam(ch_ty(), |c, ch| {
@@ -128,7 +146,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
                 .zip(&x[9..])
                 .map(|(p, hc)| {
                     let re = cx.real(c, *p);
-                    CallRule { head: fuel, g: cx.g(*p), bm: re.bm, bs: re.bs, law: *hc }
+                    CallRule { head: fuel, g: cx.g(*p), bm: re.bm, bs: re.bs, law: *hc, pad: pad(module[*p].as_ref().expect("callee").entry, false) }
                 })
                 .collect();
             let (hm, tm) = (cx.hm, cx.tm);
@@ -141,25 +159,30 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
                 let mot = |c: &mut Cx, mm: Expr| {
                     let mm = c.mark(mm);
                     g.binders(c, r, mem.mem, &pi, &mut |c, y| {
-                        let ya: Vec<Expr> = y[1..1 + m].iter().map(|a| c.at(*a)).collect();
-                        let (mu, kmm, kss) = (y[1 + m], y[2 + m], y[3 + m]);
-                        let l = app3(apps(c.at(mm), vec![c.at(hm), c.at(tm), c.at(bm)]), g.frame(&ya), c.at(mu), c.at(kmm));
-                        let rhs = apps(c.at(mm), [vec![c.at(hs), c.at(ts), c.at(bs)], ya, vec![c.at(mu), c.at(kss)]].concat());
-                        id(c.at(r), l, rhs)
+                        pad_tele(c, pads, w.n, &pi, &mut |c, pd| {
+                            let ya: Vec<Expr> = y[1..1 + m].iter().map(|a| c.at(*a)).collect();
+                            let yp: Vec<Expr> = pd.iter().map(|a| c.at(*a)).collect();
+                            let (mu, kmm, kss) = (y[1 + m], y[2 + m], y[3 + m]);
+                            let l = app3(apps(c.at(mm), vec![c.at(hm), c.at(tm), c.at(bm)]), g.frame(&[ya.clone(), yp].concat()), c.at(mu), c.at(kmm));
+                            let rhs = apps(c.at(mm), [vec![c.at(hs), c.at(ts), c.at(bs)], ya, vec![c.at(mu), c.at(kss)]].concat());
+                            id(c.at(r), l, rhs)
+                        })
                     })
                 };
                 let motive = c.lam(nat2(), |c, mm| mot(c, c.at(mm)));
-                let hz = g.binders(c, r, mem.mem, &lam, &mut |c, _| refl(c.at(z)));
+                let hz = g.binders(c, r, mem.mem, &lam, &mut |c, _| pad_tele(c, pads, w.n, &lam, &mut |c, _| refl(c.at(z))));
                 let step = c.lam(nat2(), |c, j| {
                     let ih_ty = mot(c, c.at(j));
                     c.lam(ih_ty, |c, ih| {
                         g.binders(c, r, mem.mem, &lam, &mut |c, y| {
+                          pad_tele(c, pads, w.n, &lam, &mut |c, pd| {
                             // the entry itself is a call like any callee's: through `j`, with the hypothesis for its law
-                            let own = CallRule { head: j, g, bm, bs, law: ih };
+                            let own = CallRule { head: j, g, bm, bs, law: ih, pad: pads };
                             let all_rules: Vec<CallRule> = std::iter::once(own).chain(rules.iter().copied()).collect();
                             let sim = Sim { g: &g, r, mem, ch, d: y[0], km: y[2 + m], ks: y[3 + m], rel: y[4 + m], rules: &all_rules, conts: RefCell::default() };
                             let ya: Vec<Expr> = y[1..1 + m].iter().map(|a| c.at(*a)).collect();
-                            let fr = g.frame(&ya);
+                            let yp: Vec<Expr> = pd.iter().map(|a| c.at(*a)).collect();
+                            let fr = g.frame(&[ya.clone(), yp].concat());
                             let mj = apps(c.at(j), vec![c.at(hm), c.at(tm), c.at(bm)]);
                             let sj = apps(c.at(j), vec![c.at(hs), c.at(ts), c.at(bs)]);
                             let m0 = apps(c.at(bm), vec![mj, fr, c.at(y[1 + m]), c.at(y[2 + m])]);
@@ -171,11 +194,13 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
                                     refl(m0)
                                 }
                             }
+                          })
                         })
                     })
                 });
                 let mut all = vec![motive, hz, step];
                 all.extend(y.iter().map(|a| c.at(*a)));
+                all.extend((0..pads).map(|_| lit(w.n, 0)));
                 apps(c.at(gn), all)
             })
         })
@@ -309,7 +334,6 @@ impl Sim<'_, '_> {
     }
 
     fn sim_step(&self, c: &mut Cx, m: Expr, s: Expr, path: &str) -> Result<Expr, String> {
-        let n = self.g.w.n;
         let (mw, sw) = (whnf(&m), whnf(&s));
         let ((mh, ma), (sh, sa)) = (spine(&mw), spine(&sw));
         // what each side is doing, for the reasons only
@@ -360,21 +384,18 @@ impl Sim<'_, '_> {
                 return Err(format!("{path}: at the call, the source's memory is not the machine's"));
             }
             let src_args = &sa[3..3 + mc];
-            // the frame: each parameter slot holds the source's argument, the padding 0
+            // the frame: each parameter slot holds the source's argument; the slots past them are the law's pad binders
             let slots = self.slots(fr2, path)?;
             for (i, a) in src_args.iter().enumerate() {
                 if !def_eq(&slots[i], a) {
                     return Err(format!("{path}: at the call, local {i} does not hold the source's argument {i} (order or values)"));
                 }
             }
-            let zero = lit(n, 0);
-            if let Some(i) = (mc..slots.len()).find(|i| !def_eq(&slots[*i], &zero)) {
-                return Err(format!("{path}: at the call, padding slot {i} is not 0"));
-            }
             let rel2 = self.cont_rel(c, k2, ks2, path)?;
             let mut all = vec![c.at(self.d)];
             all.extend_from_slice(src_args);
             all.extend([mu2, k2, ks2, rel2]);
+            all.extend_from_slice(&slots[mc..mc + rule.pad]);
             return Ok(apps(c.at(rule.law), all));
         }
         // last resort: the two sides are the same term (a guard's else branch, `z` against `z`), closed by `refl`

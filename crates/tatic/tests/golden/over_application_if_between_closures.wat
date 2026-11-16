@@ -38,25 +38,24 @@
   (table 3 funcref)
   (elem (i32.const 0) $c0 $c1 $c2)
   (func $c0 (param i64) (param i64) (result i64)
-    (local $envtmp i32)
-    (local $papenv i64)
-    (local $diva i64)
-    (local $divb i64)
+    (local i64)
     i64.const 0
     local.get 0
     i64.lt_s
     if (result i64)
       i32.const 16
       call $alloc
-      local.set $envtmp
-      local.get $envtmp
+      i64.extend_i32_u
+      local.set 2
+      local.get 2
+      i32.wrap_i64
       local.get 1
       i64.store offset=0
-      local.get $envtmp
+      local.get 2
+      i32.wrap_i64
       local.get 0
       i64.store offset=8
-      local.get $envtmp
-      i64.extend_i32_u
+      local.get 2
       i64.const 32
       i64.shl
       i64.const 1
@@ -64,15 +63,17 @@
     else
       i32.const 16
       call $alloc
-      local.set $envtmp
-      local.get $envtmp
+      i64.extend_i32_u
+      local.set 2
+      local.get 2
+      i32.wrap_i64
       local.get 1
       i64.store offset=0
-      local.get $envtmp
+      local.get 2
+      i32.wrap_i64
       local.get 0
       i64.store offset=8
-      local.get $envtmp
-      i64.extend_i32_u
+      local.get 2
       i64.const 32
       i64.shl
       i64.const 2
@@ -80,10 +81,6 @@
     end
   )
   (func $c1 (param i32) (param i64) (result i64)
-    (local $envtmp i32)
-    (local $papenv i64)
-    (local $diva i64)
-    (local $divb i64)
     local.get 0
     i64.load offset=8
     local.get 0
@@ -93,10 +90,6 @@
     i64.add
   )
   (func $c2 (param i32) (param i64) (result i64)
-    (local $envtmp i32)
-    (local $papenv i64)
-    (local $diva i64)
-    (local $divb i64)
     local.get 0
     i64.load offset=8
     local.get 0
@@ -106,20 +99,17 @@
     i64.add
   )
   (func $f (result i64)
-    (local $envtmp i32)
-    (local $papenv i64)
-    (local $diva i64)
-    (local $divb i64)
+    (local i64)
     i64.const 10
     i64.const 3
     call $c0
+    local.set 0
+    local.get 0
     i64.const 32
     i64.shr_u
     i32.wrap_i64
     i64.const 100
-    i64.const 10
-    i64.const 3
-    call $c0
+    local.get 0
     i32.wrap_i64
     call_indirect (type $ty2)
   )

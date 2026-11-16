@@ -146,7 +146,7 @@ fn setbr_mutants_are_rejected() {
         add("(b2) one Set dropped (only slot 0)", Box::new(|c, o, _| loop_form(c, o, &[0])), Layer::Shape);
         add("(b3/g) Br with no Sets, args changed", Box::new(|c, o, _| loop_form(c, o, &[])), Layer::Shape);
         add("(h1) both Sets to slot 0", Box::new(|c, o, _| loop_form(c, o, &[0, 0])), Layer::Walk);
-        add("(d) Set to slot 2 >= arity 2", Box::new(|c, o, _| loop_form(c, o, &[2, 0])), Layer::Shape);
+        add("(d) Set to slot 2 >= arity 2 (a scratch slot; the loop leaves slot 1 unset)", Box::new(|c, o, _| loop_form(c, o, &[2, 0])), Layer::Walk);
         add("(d2) three Sets (underflow)", Box::new(|c, o, _| loop_form(c, o, &[2, 1, 0])), Layer::Shape);
         add(
             "(f) post-code `+1` after the if, Br in the else arm",
@@ -265,10 +265,10 @@ fn setbr_mutants_are_rejected() {
         Layer::Shape,
     ));
     ms.push((
-        "tail_pap: (d3) Set to slot 1, a padding slot of the width-2 frame (entry arity 1), then Br".into(),
+        "tail_pap: (d3) Set to slot 1, a scratch slot of the width-2 frame (entry arity 1), then Br (parameter slot 0 unset)".into(),
         tp(),
         Box::new(|c, o, _| loop_form(c, o, &[1])),
-        Layer::Shape,
+        Layer::Walk,
     ));
     assert_eq!(ms.len(), 54, "the O3 spike's mutants");
     let mut bad = vec![];

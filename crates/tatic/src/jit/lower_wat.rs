@@ -174,8 +174,8 @@
 //! fast path.
 //!
 //! A fragment whose every closure value takes one argument never gets here:
-//! `compile::build` nests its k-argument calls into one-argument ones (up to
-//! `ir::MAX_NEST`) and keeps it `Dispatch::Fast`.
+//! `compile::build` nests its k-argument calls into one-argument ones and
+//! keeps it `Dispatch::Fast`.
 //!
 //! This is a *fragment-wide*, not per-call-site, decision (`ir::Dispatch`):
 //! there is no real type system, so once any variable anywhere in a
@@ -199,6 +199,8 @@
 //! one leaf as in naive Fibonacci). See `docs/related-work/` §14 for what's
 //! still open: a universal (not just per-instance) proof for either
 //! shape needs a real dependent sum in the kernel's own type theory.
+
+use std::cell::Cell;
 
 use hashbrown::{HashMap, HashSet};
 
@@ -389,6 +391,24 @@ struct FnCx {
     /// Its env words, the frame slots before its parameters: its captures for a `Direct` record, the one pointer
     /// for a `Pointer` one.
     env_len: usize,
+    /// The next free scratch slot: the frame slots past the width are scratch `i64`s, handed out by `take` and given
+    /// back by `release` in stack order. The header declares the ones the body names (`Entry::locals`).
+    next: Cell<usize>,
+}
+
+impl FnCx {
+    /// A fresh scratch slot, above every one still held.
+    fn take(&self) -> usize {
+        let s = self.next.get();
+        self.next.set(s + 1);
+        s
+    }
+
+    /// Gives `s` back: it must be the last one taken.
+    fn release(&self, s: usize) {
+        assert_eq!(s + 1, self.next.get(), "scratch slots are released in stack order");
+        self.next.set(s);
+    }
 }
 
 /// The words a closure call passes to a callee of `args` arguments: the environment word, then the arguments
@@ -406,8 +426,8 @@ impl Lowering<'_> {
             EnvAccess::Direct => f.env_len,
             EnvAccess::Pointer => 1,
         };
-        let cx = FnCx { pos, env, env_len };
         let width = env_len + f.arity;
+        let cx = FnCx { pos, env, env_len, next: Cell::new(width) };
         let mut code = Vec::new();
         self.node(&cx, &f.body, &mut code);
         let code = loop_form(&code, pos, &rev_slots(width));
@@ -430,7 +450,7 @@ impl Lowering<'_> {
                 self.node(cx, a, w);
                 self.node(cx, b, w);
                 match *op {
-                    PrimOp::Div => emit_wrapping_div(w),
+                    PrimOp::Div => emit_wrapping_div(cx, w),
                     op => w.push(row_of(op, Class::Word, "ir::check: Arith carries an arithmetic op (wasm::table)")),
                 }
             }
@@ -461,7 +481,9 @@ impl Lowering<'_> {
                         read(cx, *r, w);
                     }
                 } else {
+                    // the callee's slot 0 is an `i32` pointer
                     push_closure_env(cx, env, w);
+                    w.push(row("wrap"));
                 }
                 for a in args {
                     self.node(cx, a, w);
@@ -470,25 +492,23 @@ impl Lowering<'_> {
             }
             Node::CallUnknown { callee, args } => match self.m.dispatch {
                 Dispatch::Fast => {
-                    // `call_indirect` needs the environment pointer (high 32
-                    // bits) before the arguments and the table index (low 32
-                    // bits) after them. Rather than hold `callee` in a local
-                    // across the arguments' own lowering, which may reuse
-                    // every scratch local (see `pap_env`), `callee` is
-                    // lowered twice. For a `Read` that is two local or
-                    // memory reads. For an over-application's saturated
-                    // `CallKnown` it is two pure calls, and the only side
-                    // effect is bump-allocator growth.
+                    // `call_indirect` needs the environment pointer (high 32 bits) before the arguments and the
+                    // table index (low 32 bits) after them, so the head is lowered once and held in a scratch slot
+                    // across the arguments (D6); the slot is below every one an argument's lowering takes.
                     self.node(cx, callee, w);
+                    let h = cx.take();
+                    w.push(set(h));
+                    w.push(get(h));
                     w.push(konst(32));
                     w.push(row("shr_u"));
                     w.push(row("wrap"));
                     for a in args {
                         self.node(cx, a, w);
                     }
-                    self.node(cx, callee, w);
+                    w.push(get(h));
                     w.push(row("wrap"));
                     w.push(Ins::CallIndirect(closure_width(args.len())));
+                    cx.release(h);
                 }
                 Dispatch::Curried => {
                     self.node(cx, callee, w);
@@ -506,9 +526,9 @@ impl Lowering<'_> {
         }
     }
 
-    /// Packs the environment pointer on the stack and combinator `f`'s table value into the closure word: `env << 32 | table_value`.
+    /// Packs the environment word on the stack (an `i64`, see `push_closure_env`) and combinator `f`'s table value into
+    /// the closure word: `env << 32 | table_value`.
     fn pack(&self, f: usize, w: &mut Vec<Ins>) {
-        w.push(row("extend"));
         w.push(konst(32));
         w.push(row("shl"));
         w.push(konst(self.table_value(f) as i64));
@@ -516,60 +536,65 @@ impl Lowering<'_> {
     }
 
     /// Builds a partial-application wrapper's environment: slot `0` is the
-    /// root's environment pointer, then one slot per supplied argument.
-    /// Every value is computed onto the Wasm value stack *before* this
-    /// allocation. An argument's own lowering may build more closures,
-    /// which reuse `$envtmp`/`$papenv` as scratch. A value on the stack
-    /// survives that; a value held in either local does not. A fuzz-found
-    /// regression once came from exactly this.
+    /// root's environment word, then one slot per supplied argument. The
+    /// record's value is an `i64` (its address, extended once).
+    /// Every value is computed onto the Wasm value stack *before* the
+    /// allocation, and the scratch slots are taken only then: an argument's
+    /// own lowering may build more closures, which take slots of their own.
     fn pap_env(&mut self, cx: &FnCx, root_env: &[Read], args: &[Node], w: &mut Vec<Ins>) {
         push_closure_env(cx, root_env, w);
-        w.push(row("extend"));
         for a in args {
             self.node(cx, a, w);
         }
-        // Nothing below recurses, so the scratch locals are safe again.
+        // Nothing below recurses, so the slots can be taken now.
+        let (rec, val) = (cx.take(), cx.take());
         raw(w, &format!("i32.const {}", (1 + args.len()) * WORD_BYTES));
         raw(w, "call $alloc");
-        raw(w, "local.set $envtmp");
+        w.push(row("extend"));
+        w.push(set(rec));
         // `i64.store` wants the address below the value, so each value is
-        // popped (last argument first) into `$papenv` and pushed again
+        // popped (last argument first) into a slot and pushed again
         // after a fresh address.
         for slot in (0..=args.len()).rev() {
-            raw(w, "local.set $papenv");
-            raw(w, "local.get $envtmp");
-            raw(w, "local.get $papenv");
+            w.push(set(val));
+            w.push(get(rec));
+            w.push(row("wrap"));
+            w.push(get(val));
             raw(w, &format!("i64.store offset={}", slot * WORD_BYTES));
         }
-        raw(w, "local.get $envtmp");
+        w.push(get(rec));
+        cx.release(val);
+        cx.release(rec);
     }
 
     /// Applies `args` one at a time, through the curried stage chains, to
-    /// the packed closure on top of the stack. The only things held across
-    /// an argument's own lowering are the current step's env-pointer half
-    /// and a raw copy of the packed value. Both live on the operand stack,
-    /// never in a scratch local (see `pap_env`).
+    /// the packed closure on top of the stack. The raw packed word is held in a
+    /// scratch slot across each argument's own lowering, and wrapped at the read.
     fn dynamic_apply(&mut self, cx: &FnCx, args: &[Node], w: &mut Vec<Ins>) {
+        let held = cx.take();
         for a in args {
-            raw(w, "local.tee $papenv");
+            w.push(set(held));
+            w.push(get(held));
             w.push(konst(32));
             w.push(row("shr_u"));
             w.push(row("wrap"));
-            raw(w, "local.get $papenv");
             self.node(cx, a, w);
-            raw(w, "local.set $papenv"); // this argument's value
-            w.push(row("wrap")); // the raw copy below it becomes the table index
-            raw(w, "local.set $envtmp");
-            raw(w, "local.get $papenv");
-            raw(w, "local.get $envtmp");
+            w.push(get(held));
+            w.push(row("wrap"));
             w.push(Ins::CallIndirect(closure_width(1)));
         }
+        cx.release(held);
     }
 }
 
 /// The `local.get` row of frame slot `i`.
 fn get(i: usize) -> Ins {
     Ins::Row { name: "local.get", operand: i as i64 }
+}
+
+/// The `local.set` row of frame slot `i`.
+fn set(i: usize) -> Ins {
+    Ins::Row { name: "local.set", operand: i as i64 }
 }
 
 /// Reads `r`: a parameter is slot `env_len + li`; a capture is slot `k` of a `Direct` record, or a load at offset `8k`
@@ -585,22 +610,26 @@ fn read(cx: &FnCx, r: Read, w: &mut Vec<Ins>) {
     }
 }
 
-/// Pushes an `i32` environment pointer holding `env`'s values in slot
-/// order, or `i32.const 0` (no allocation at all) for an empty environment.
+/// Pushes an `i64` environment word holding `env`'s values in slot order (the record's address, extended once and
+/// kept in a scratch slot; each store wraps it), or `const 0` (no allocation at all) for an empty environment.
 fn push_closure_env(cx: &FnCx, env: &[Read], w: &mut Vec<Ins>) {
     if env.is_empty() {
-        w.push(Ins::Row { name: "i32.const", operand: 0 });
+        w.push(konst(0));
         return;
     }
+    let rec = cx.take();
     raw(w, &format!("i32.const {}", env.len() * WORD_BYTES));
     raw(w, "call $alloc");
-    raw(w, "local.set $envtmp");
+    w.push(row("extend"));
+    w.push(set(rec));
     for (slot, r) in env.iter().enumerate() {
-        raw(w, "local.get $envtmp");
+        w.push(get(rec));
+        w.push(row("wrap"));
         read(cx, *r, w);
         raw(w, &format!("i64.store offset={}", slot * WORD_BYTES));
     }
-    raw(w, "local.get $envtmp");
+    w.push(get(rec));
+    cx.release(rec);
 }
 
 /// The slots a self call's words are written to, top of the stack first: the last word first. `width` is the record's
@@ -652,24 +681,24 @@ fn raw(w: &mut Vec<Ins>, s: &str) {
 /// would otherwise slip through `verify()` unnoticed.
 ///
 /// Needs the stack's top two values (`a`, `b`, already compiled) copied
-/// into scratch locals rather than duplicated in place, since Wasm's
-/// MVP instruction set has no stack-only "dup" -- `$diva`/`$divb`,
-/// declared unconditionally by the printer (harmless if unused,
-/// matching `$envtmp`/`$papenv`'s own convention).
-fn emit_wrapping_div(w: &mut Vec<Ins>) {
-    raw(w, "local.set $divb");
-    raw(w, "local.tee $diva");
+/// into scratch slots rather than duplicated in place, since Wasm's
+/// MVP instruction set has no stack-only "dup".
+fn emit_wrapping_div(cx: &FnCx, w: &mut Vec<Ins>) {
+    let (a, b) = (cx.take(), cx.take());
+    w.push(set(b));
+    w.push(set(a));
+    w.push(get(a));
     w.push(konst(i64::MIN));
     raw(w, "i64.eq");
-    raw(w, "local.get $divb");
+    w.push(get(b));
     w.push(konst(-1));
     raw(w, "i64.eq");
     raw(w, "i32.and");
-    let mut e = Vec::new();
-    raw(&mut e, "local.get $diva");
-    raw(&mut e, "local.get $divb");
+    let mut e = vec![get(a), get(b)];
     raw(&mut e, "i64.div_s");
     w.push(Ins::If(vec![konst(i64::MIN)], e));
+    cx.release(b);
+    cx.release(a);
 }
 
 #[cfg(test)]

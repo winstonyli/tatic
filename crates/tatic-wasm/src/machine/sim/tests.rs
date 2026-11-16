@@ -494,21 +494,49 @@ fn prove_refuses_a_dynamic_call_against_a_static_one() {
     assert!(err.contains("the machine calls a function but the source branches"), "{err}");
 }
 
-/// Review Focus 5: the code evaluates the head through `call $c1` twice, as the shipped `Apply` does. A machine that
-/// lowers the head once into parameter slot 0 (dead after the head's call) and reuses the word calls one function where
-/// the source calls two (each machine call needs a source call, and the reverse).
-#[test]
-fn a_closure_call_with_its_head_evaluated_once_is_rejected() {
-    let head = || Call(Some(1), vec![Param(0)]);
-    let code = [vec![get(0), Ins::Call(1), konst(32), row("shr_u"), row("wrap"), konst(5), get(0), Ins::Call(1), row("wrap"), Ins::CallIndirect(2)]].concat();
+/// The module of the head-once tests: the entry `\x. (g x) 5` over `\a. a` at position 1, whose head is a call (so
+/// evaluating it once or twice is observable), with the entry's code `code`; the source reads the head once (D6).
+fn head_once_module(code: Vec<Ins>) -> Vec<Rec> {
     let mut recs = dyn_records();
     recs[1] = rec(1, EnvAccess::Direct, vec![get(0)], Param(0));
-    recs[2] = rec(1, EnvAccess::Direct, code, Apply(Box::new(head()), vec![Lit(5)]));
-    on_module(64, &recs, |w, module| holds(&prove(w, module, 2)?, &statement(w, module, 2)))
-        .unwrap_or_else(|e| panic!("the head evaluated twice on both sides: {e}"));
-    recs[2].0.code = vec![get(0), Ins::Call(1), set(0), get(0), konst(32), row("shr_u"), row("wrap"), konst(5), get(0), row("wrap"), Ins::CallIndirect(2)];
-    let err = on_module(64, &recs, |w, module| prove(w, module, 2).map(|_| ())).expect_err("the head is evaluated once");
-    assert!(err.contains("but the source calls a function"), "{err}");
+    recs[2] = rec(1, EnvAccess::Direct, code, Apply(Box::new(Call(Some(1), vec![Param(0)])), vec![Lit(5)]));
+    recs
+}
+
+/// D6: the head is lowered once, into scratch slot 1 (past the entry's width 1), and read back for the environment half
+/// and for the index: the code calls the head's function where the source does, once.
+#[test]
+fn a_closure_call_with_its_head_evaluated_once_holds() {
+    let code = vec![get(0), Ins::Call(1), set(1), get(1), konst(32), row("shr_u"), row("wrap"), konst(5), get(1), row("wrap"), Ins::CallIndirect(2)];
+    let recs = head_once_module(code);
+    assert_eq!(recs[2].0.locals(), 2, "the head slot is a local of the entry");
+    on_module(64, &recs, |w, module| holds(&prove(w, module, 2)?, &statement(w, module, 2))).unwrap_or_else(|e| panic!("the head evaluated once: {e}"));
+}
+
+/// The same module with the head lowered twice, as before D6: the machine makes a call the source, which reads the head
+/// once, does not (each machine call needs a source call, and the reverse).
+#[test]
+fn a_closure_call_with_its_head_evaluated_twice_is_rejected() {
+    let code = vec![get(0), Ins::Call(1), konst(32), row("shr_u"), row("wrap"), konst(5), get(0), Ins::Call(1), row("wrap"), Ins::CallIndirect(2)];
+    let recs = head_once_module(code);
+    let err = on_module(64, &recs, |w, module| prove(w, module, 2).map(|_| ())).expect_err("the head is read once");
+    assert!(err.contains("the machine calls a function but the source"), "{err}");
+}
+
+/// O3: only a record whose code holds a `Br` (at any depth) gets pad binders, `locals() - width` of them, and only on its
+/// own restart rule (`own`, per record, never the module's entry): a callee's rule never does.
+#[test]
+fn call_rule_pads_only_records_holding_a_br() {
+    let head_slot = vec![get(0), set(1), get(1)];
+    let looping = vec![get(0), set(1), get(1), konst(0), row("lt"), Ins::If(vec![konst(1)], vec![get(1), set(0), Ins::Br])];
+    let loopless = Entry { width: 1, env: EnvAccess::Direct, code: head_slot };
+    let looping = Entry { width: 1, env: EnvAccess::Direct, code: looping };
+    assert_eq!((loopless.locals(), looping.locals()), (2, 2));
+    assert_eq!((pad(&loopless, true), pad(&loopless, false)), (0, 0), "a loopless record with a head slot pads nothing");
+    assert_eq!((pad(&looping, true), pad(&looping, false)), (1, 0), "a looping record pads its scratch slots, on its own rule only");
+    // a record with no scratch slot pads nothing, whatever its code
+    let plain = Entry { width: 2, env: EnvAccess::Direct, code: vec![get(1), set(0), Ins::Br] };
+    assert_eq!((plain.locals(), pad(&plain, true)), (2, 0));
 }
 
 #[test]

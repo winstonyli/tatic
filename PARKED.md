@@ -226,15 +226,6 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `rewrite/rules.rs`, `prove_rule`. Status: parked.
 - **Boolean combinations of comparisons (`lt` results under `and`/`or`/`not`)** — why: machine side is cheap (spike passed) but the gain is capped at about 17% of M in the head start (measured on the cmp3d families, deleted 2026-10-23, so the cap is not a current number) and the rule side is untouched. Trigger: the kernel extending its own vocabulary (goal 2, `ROADMAP.md`; its enumerator form was decided against: "Definitions as an enumerator vocabulary", under "Proposer and loop"); restart with a half-day `prove_rule` probe, porting the spike patch by hand (`docs/superpowers/spikes/2026-10-09-boolean-comparisons-spike.patch` targets `tests/church_bv/` files that no longer exist, so it does not apply; checked 2026-11-10). Evidence: `docs/superpowers/specs/2026-10-09-boolean-comparisons-spec.md`, "Spike result (2026-10-09): PASSED". Status: parked.
 
-- **Scratch locals (`local.set` past the parameters)** — why parked: `local.set` to a parameter slot is built (the loop
-  form, 2026-11-12, `docs/superpowers/specs/2026-11-12-proved-loop-form-design.md`; the shape check bounds its operand by the arity), but no target writes a temporary.
-  Trigger: the first gate target whose body writes a local past its parameters or emits `local.tee` (wrapping
-  division, the closure environment). Of the 9 census rows still `NotCovered` (31 of 40 are `Accepted`; `open_redex_probe`
-  has no fragment, by design), 7 write scratch locals, and all 6 heap rows are among them (`docs/tier-cycle/`, "What
-  blocks the last NotCovered rows"; v0.12 takes the two `over_application` rows, decision z1). Evidence:
-  `docs/tier-cycle/`, "Locals as a frame passed in, with and without the memory: a spike" (`local.set i` is a row that
-  rebuilds the concrete frame; temporaries widen the frame), verified 2026-11-11; the law telescope then gains the
-  temporaries binder (`docs/tier-cycle/`, "One call rule for self-calls and callees: a spike"). Status: parked.
 - **Div as a partial row** — what: a `div` row (`i64.div_s`, domain `y != 0`), so `/` is covered by the gate like
   `%`; with it, rows could carry each operator's concrete semantics and `lang/eval.rs#apply_prim`'s match go. Why
   parked: `MIN / -1` wraps in the source but traps in wasm, so the lowering emits a wrapping sequence
@@ -289,23 +280,6 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   census row whose `Fast` closures differ in arity. Evidence: `proof/tests/gate.rs`,
   `a_closure_call_at_another_arity_is_not_covered`, verified 2026-11-14. Status: parked (the curried reading);
   decided against (`Rejected` for `Fast`).
-- **Nested closure calls double per argument** (stopgap, decision t1, 2026-11-14) — what: a unary module's
-  k-argument closure call is nested into k one-argument calls (`compile.rs#nest_calls`), and the `Fast` lowering
-  evaluates a non-`Read` callee twice (environment half, then table index), so the site makes `2^k - 1`
-  `call_indirect`s and runs its `j`-th argument `2^(k-j)` times, in code size and at run time. `ir.rs#MAX_NEST` (3)
-  caps it: past 3 arguments the module keeps its flat calls (and the gate does not read them nested,
-  `proof/gate.rs#nested`); the gate's work cap admits the one known k=3 live site (C4, 7 calls over 6 closures, 0.46
-  of `doubling(12)`'s work; decision e1). The replacement that deletes
-  the cap: a per-module helper `$app1(w, x)` (the compiled `\w x. w x`) so a site is `k` direct calls plus `k`
-  `call_indirect`s, each intermediate closure word passed once as a parameter, needing no scratch local; open are
-  the gate's source for a record with no term (`proof/gate.rs#build` refuses one) and whether the helper is added in
-  the IR (decompile must then inline it) or in the lowering (after translation validation). Head-once with scratch
-  locals (H0, the heap work) also removes it. Why parked: by decision; no known site needs k > 3, and the doubling is
-  unmeasured. Trigger: a site with k > 3, a measured cost of the doubled calls, or a nested site over the work
-  cap. Evidence: `proof/tests/gate.rs`, `a_unary_closure_call_past_max_nest_is_not_covered`,
-  `unary_live_sites_install_with_a_proof`, verified 2026-11-14. Status: held for v0.12 (decision i1, 2026-11-15:
-  the callee is lowered once into a scratch frame slot in `lower_wat.rs`'s `CallUnknown`, the path that doubles
-  here, so `MAX_NEST` can go with it).
 - **Curried dispatch whenever closures may differ in arity** (decision g1, 2026-11-14) — the JIT keeps `Fast` dispatch
   with its arity trap (`jit/ir.rs#Dispatch`): the gate's one-arity guard and the fallback prover keep such a fragment
   from installing (`prove_install` false on the guard's probe term), so the change would buy no soundness and would

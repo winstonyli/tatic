@@ -33,7 +33,7 @@ pub(crate) struct Module {
 /// that a closure value never reaches a variable called at another arity.
 /// `Curried` is required as soon as any variable anywhere is, unless the
 /// module is unary (`Module::unary`): then `compile::build` nests every
-/// closure call into one-argument calls (up to `MAX_NEST` arguments) and
+/// closure call into one-argument calls and
 /// keeps `Fast`. Under `Fast` a mismatch traps; `jit.rs` keeps such a
 /// fragment out through the universal-proof gate (`docs/related-work/` §40).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -115,13 +115,6 @@ impl Node {
         }
     }
 }
-
-/// The most arguments a closure call of a unary module (`Module::unary`) is nested for. Under `Fast` the lowering
-/// evaluates a non-`Read` callee twice (once for the environment half of the closure word, once for the table index),
-/// so a k-argument call nested into k one-argument calls makes `2^k - 1` `call_indirect`s and runs its `j`-th argument
-/// `2^(k-j)` times. Past this a unary module keeps its flat calls (and the gate does not read them nested). A stopgap:
-/// PARKED "Nested closure calls double per argument".
-pub(crate) const MAX_NEST: usize = 3;
 
 impl Module {
     /// `$f`, then every `Lifted` combinator in index order.

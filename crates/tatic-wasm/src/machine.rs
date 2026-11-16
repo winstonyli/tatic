@@ -181,6 +181,20 @@ pub struct Entry {
     pub code: Vec<Ins>,
 }
 
+impl Entry {
+    /// The frame's slot count: the width, or one past the largest slot a `local.get` or `local.set` names, at any
+    /// depth. The slots past the width are scratch `i64`s; nothing stores this.
+    pub fn locals(&self) -> usize {
+        let mut n = self.width;
+        visit_ins(&self.code, &mut |i| {
+            if let Ins::Row { name: "local.get" | "local.set", operand } = i {
+                n = n.max(usize::try_from(*operand).map_or(0, |o| o + 1));
+            }
+        });
+        n
+    }
+}
+
 /// The shape check (trusted; the gate runs it before any statement exists): every record's body runs from `[]` to
 /// `[word]`, holds no `Raw` and no unknown row, reads and writes (`local.get`, `local.set`) only slots below its own
 /// record's width, and calls only positions that have a record. A `Call` pops the callee's whole width, its env word
@@ -188,30 +202,27 @@ pub struct Entry {
 /// `None` is scaffolding with no body.
 pub fn shape_check(table: &Table, records: &[Option<&Entry>]) -> Result<(), String> {
     let arities: Vec<Option<usize>> = records.iter().map(|r| r.map(|e| e.width)).collect();
-    fn gets(code: &[Ins], arity: usize) -> Result<(), String> {
-        for ins in code {
-            match ins {
-                Ins::Row { name: name @ ("local.get" | "local.set"), operand }
-                    if usize::try_from(*operand).map_or(true, |i| i >= arity) =>
-                {
-                    return Err(format!("{name} {operand} is out of the {arity} parameters"));
-                }
-                Ins::If(t, e) => {
-                    gets(t, arity)?;
-                    gets(e, arity)?
-                }
-                _ => {}
-            }
-        }
-        Ok(())
-    }
     for (pos, e) in records.iter().enumerate() {
         let Some(e) = e else { continue };
         let end = shape(table, &e.code, vec![], &arities).map_err(|m| format!("position {pos}: {m}"))?;
         if end != vec![K::W] {
             return Err(format!("position {pos}: the body ends on {end:?}, not one word"));
         }
-        gets(&e.code, e.width).map_err(|m| format!("position {pos}: {m}"))?;
+        // a scratch slot sits past the width, and a body of n instructions can name at most n of them
+        let mut n = 0;
+        visit_ins(&e.code, &mut |_| n += 1);
+        let bound = e.width + n;
+        let mut bad = None;
+        visit_ins(&e.code, &mut |i| {
+            if let Ins::Row { name: name @ ("local.get" | "local.set"), operand } = i {
+                if usize::try_from(*operand).map_or(true, |i| i >= bound) {
+                    bad.get_or_insert(format!("{name} {operand} is out of the {bound} slots (width {} and {n} instructions)", e.width));
+                }
+            }
+        });
+        if let Some(m) = bad {
+            return Err(format!("position {pos}: {m}"));
+        }
     }
     Ok(())
 }

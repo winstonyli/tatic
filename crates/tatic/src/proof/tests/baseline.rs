@@ -224,9 +224,10 @@ fn print_membership_rows() {
     }
 }
 
-/// Every `Func` of every census term's fragment prints with the four scratch locals, and `wat()` holds that text.
+/// Every `Func` of every census term's fragment declares exactly `locals() - width` `(local i64)` lines (its scratch
+/// slots, which the printer derives from the code), and `wat()` holds that text.
 #[test]
-fn every_function_header_declares_the_scratch_locals() {
+fn every_function_header_declares_exactly_its_scratch_locals() {
     let mut funcs = 0;
     for (name, s, h) in census() {
         for frag in compile::compile_specialised(&s, h).map(|c| c.frag).into_iter().chain(compile::try_compile(&s, h)) {
@@ -236,9 +237,8 @@ fn every_function_header_declares_the_scratch_locals() {
                 let mut text = String::new();
                 tatic_wasm::print::print_func(tatic_wasm::wasm::table(), pos, frag.entry_pos, e, &mut text);
                 assert!(wat.contains(&text), "{name}: wat() lacks the function at {pos}");
-                for local in ["(local $envtmp i32)", "(local $papenv i64)", "(local $diva i64)", "(local $divb i64)"] {
-                    assert!(text.contains(local), "{name}: the function at {pos} lacks {local}");
-                }
+                assert_eq!(text.matches("(local ").count(), e.locals() - e.width, "{name}: the function at {pos}");
+                assert_eq!(text.matches("(local i64)").count(), e.locals() - e.width, "{name}: the function at {pos}");
                 funcs += 1;
             }
         }

@@ -279,18 +279,12 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
         })
         .collect();
     let mut module = ir::Module { entry, combinators, dispatch: ir::Dispatch::Fast };
-    if module.unary() && module.funcs().all(|f| widest_call(&f.body) <= ir::MAX_NEST) {
+    if module.unary() {
         module.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
     } else if reg.needs_generic_dispatch {
         module.dispatch = ir::Dispatch::Curried;
     }
     Some((module, sources))
-}
-
-/// The most arguments any `CallUnknown` in `n` takes.
-fn widest_call(n: &ir::Node) -> usize {
-    let own = if let ir::Node::CallUnknown { args, .. } = n { args.len() } else { 0 };
-    n.children().into_iter().map(widest_call).fold(own, usize::max)
 }
 
 /// Every k-argument `CallUnknown` in `n` as k nested one-argument ones, `f a b` as `(f a) b`. Run only on a unary

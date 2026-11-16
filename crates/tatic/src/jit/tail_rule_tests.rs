@@ -94,6 +94,10 @@ fn tail_rule_matches_call_everywhere_under_wasmtime() {
     let callee = Entry { width: 1, env: EnvAccess::Direct, code: vec![Ins::Row { name: "local.get", operand: 0 }, konst(100), row("add")] };
     let mut wat = String::from("(module\n");
     print_func(t, 0, usize::MAX, &callee, &mut wat);
+    // the plain form's header is `print_func`'s: an empty body at the same width, without its closing line
+    let mut header = String::new();
+    print_func(t, 0, usize::MAX, &Entry { width: 1, env: EnvAccess::Direct, code: vec![] }, &mut header);
+    let header = header.strip_suffix("  )\n").expect("print_func ends with its closing line").to_string();
     let mut differing = 0;
     for (i, code) in bodies().into_iter().enumerate() {
         let mut tailed = String::new();
@@ -108,9 +112,7 @@ fn tail_rule_matches_call_everywhere_under_wasmtime() {
         }
         differing += 1;
         wat.push_str(&tailed.replace(&format!("$c{}", 1 + i), &format!("$a{i}")));
-        wat.push_str(&format!(
-            "  (func $b{i} (param i64) (result i64)\n    (local $envtmp i32)\n    (local $papenv i64)\n    (local $diva i64)\n    (local $divb i64)\n{plain}  )\n"
-        ));
+        wat.push_str(&format!("{}{plain}  )\n", header.replace("$c0", &format!("$b{i}"))));
         wat.push_str(&format!("  (export \"a{i}\" (func $a{i}))\n  (export \"b{i}\" (func $b{i}))\n"));
     }
     wat.push_str(")\n");

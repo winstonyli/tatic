@@ -713,20 +713,17 @@ fn a_closure_cycle_is_not_covered() {
 #[test]
 fn a_dropped_closure_call_is_rejected_by_pairing() {
     let (s, h, frag) = compiled(&non_tail_closure_carrying_recursion);
-    let tail = [
-        Ins::Row { name: "local.get", operand: 1 },
-        Ins::Row { name: "wrap", operand: 0 },
-        Ins::CallIndirect(2),
-    ];
+    // the head is held in a scratch slot (D6): the call reads it back as `local.get S; wrap; call_indirect 2`
+    let is_tail = |w: &[Ins]| matches!(w, [Ins::Row { name: "local.get", .. }, Ins::Row { name: "wrap", .. }, Ins::CallIndirect(2)]);
     let shown = format!("{:?}", frag.module);
     let hit = std::cell::Cell::new(false);
     let bad = rewrite_code(frag, &|code| {
-        if let Some(i) = code.windows(3).position(|w| w == tail) {
+        if let Some(i) = code.windows(3).position(is_tail) {
             code.splice(i..i + 3, [Ins::Row { name: "add", operand: 0 }]);
             hit.set(true);
         }
     });
-    assert!(hit.get(), "no `local.get 1; wrap; call_indirect 2` in {shown}");
+    assert!(hit.get(), "no `local.get S; wrap; call_indirect 2` in {shown}");
     let v = gate_big(s, h, bad);
     assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, _)), "{v:?} for {shown}");
 }
@@ -761,15 +758,15 @@ fn nested_dispatch_src(depth: usize, pads: usize) -> String {
 fn gate_work_is_linear_in_sequenced_dispatches() {
     let rows = [1, 2, 3].map(|d| {
         let src = nested_dispatch_src(d, 5);
-        let (s, _, frag) = compiled(&|s: &mut TermStore| source(s, &src));
-        assert!(crate::proof::gate::nested(&s, &frag), "the module is unary, so the call is read nested");
+        let (_, _, frag) = compiled(&|s: &mut TermStore| source(s, &src));
+        assert!(crate::proof::gate::nested(&frag), "the module is unary, so the call is read nested");
         let width = frag.records().iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
         assert_eq!(width, 8, "every closure is in the dispatch");
         let mut calls = 0u64;
         frag.records().iter().flatten().for_each(|r| tatic_wasm::machine::visit_ins(&r.code, &mut |i| calls += matches!(i, Ins::Call(_) | Ins::CallIndirect(_)) as u64));
         (calls, src)
     });
-    assert_eq!(rows.each_ref().map(|r| r.0), [4, 10, 22], "the dispatches in sequence, and the entry's call");
+    assert_eq!(rows.each_ref().map(|r| r.0), [3, 5, 7], "the dispatches in sequence, and the entry's call");
     assert_linear_in("sequenced dispatches", rows);
 }
 
@@ -817,24 +814,22 @@ fn a_unary_module_reads_a_two_argument_call_as_nested() {
     assert!(matches!(&v, Verdict::Accepted), "{v:?} for {shown}");
 }
 
-/// Past `ir::MAX_NEST` arguments `build` leaves the call flat; under `Fast` it would reach arity-1 closures at 4, so the
-/// gate must not read it nested either (`nested` is false), and it is `NotCovered`. At 3 arguments both nest. (`nested`
-/// is pinned directly: the verdict alone does not say which refusal gave it.)
+/// With the head lowered once there is no `2^k - 1` doubling to cap: a unary module's four-argument closure call nests
+/// like a three-argument one (`nested`), and is `Accepted`. (`nested` is pinned directly: the verdict alone does not say
+/// which reading gave it.)
 #[test]
-fn a_unary_closure_call_past_max_nest_is_not_covered() {
+fn a_unary_four_argument_closure_call_nests() {
     use crate::proof::gate::nested;
     let c = r"(\c. if 0 < c then (\d. d) else (\d. d + 1))";
     let b = format!(r"(\b. if 0 < b then {c} else {c})");
     let (s, h, frag) = forced_fast(&format!(r"\x. (\f. f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
     let shown = format!("{:?}", frag.module);
-    assert!(frag.records().iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(5))), "no call_indirect 5 in {shown}");
+    assert!(!frag.records().iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(5))), "a call_indirect 5 in {shown}");
     let pointers = frag.records().into_iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).collect::<Vec<_>>();
-    assert!(!pointers.is_empty() && pointers.iter().all(|r| r.width == 2), "the cap, not a wider record, must refuse the nesting: {shown}");
-    assert!(!nested(&s, &frag), "{shown}");
+    assert!(!pointers.is_empty() && pointers.iter().all(|r| r.width == 2), "{shown}");
+    assert!(nested(&frag), "{shown}");
     let v = gate_big(s, h, frag);
-    assert!(matches!(&v, Verdict::NotCovered(_)), "{v:?} for {shown}");
-    let (s, _, frag) = forced_fast(&format!(r"\x. (\f. f 1 2 3) {b}"));
-    assert!(nested(&s, &frag), "{:?}", frag.module);
+    assert_eq!(v, Verdict::Accepted, "{shown}");
 }
 
 /// Live sites whose closure values are all arity 1, called at 2 or over-applied (C8u): the gate proves them and the JIT

@@ -144,3 +144,33 @@ fn a_record_forwarding_its_captures_to_a_direct_callee_is_accepted() {
         assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "{src}");
     }
 }
+
+/// Step 2 (D6): `f (g 1 2) 3` holds two heads at once, `f`'s while its first argument evaluates `g`'s, so the allocator
+/// hands them different slots. The record that makes the calls has two `local.set`s of different slots, is `Accepted`,
+/// and the installed code answers as `eval` does.
+#[test]
+fn nested_head_slots_do_not_collide() {
+    let src = r"\x. (\f g. f (g 1 2) 3) (\a b. a + b) (\a b. a - b)";
+    let (s, h, frag) = uncompiled(src);
+    let mut sets = vec![];
+    for r in frag.records().iter().flatten() {
+        let mut here = vec![];
+        tatic_wasm::machine::visit_ins(&r.code, &mut |i| {
+            if let Ins::Row { name: "local.set", operand } = i {
+                here.push(*operand);
+            }
+        });
+        if here.len() == 2 {
+            sets.push(here);
+        }
+    }
+    assert_eq!(sets.len(), 1, "one record holds the two heads: {:?}", frag.module);
+    assert_ne!(sets[0][0], sets[0][1], "the two heads share a slot: {sets:?}");
+    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
+    let mut s = TermStore::new();
+    let h = crate::support::samples::source(&mut s, src);
+    let mut jit = JitEngine::new();
+    for x in [0, 5] {
+        assert_eq!(jit.apply(&s, h, &[x]), crate::lang::eval::apply_term(&s, h, &[x]), "x={x}");
+    }
+}
