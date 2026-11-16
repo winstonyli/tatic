@@ -92,8 +92,8 @@ type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nest
     entry makes no closure call (inference; `docs/tier-cycle/`, "What blocks the last NotCovered rows").
   - Decided 2026-11-15: the source reading allocates the
     records the lowering does, in its order, so a closure value is the same packed word on both sides (d1); scratch
-    locals are frame slots past the parameters (e1); a `Params(k)` record of arity a is a record of arity k + a to the
-    machine (f1); a non-tail `If` is out (g1, `PARKED.md`); a `Fast` closure call's callee is lowered once into a scratch frame
+    locals are frame slots past the parameters (e1); a record's env words are its leading frame slots and its `arity`
+    is its width (f1); a non-tail `If` is out (g1, `PARKED.md`); a `Fast` closure call's callee is lowered once into a scratch frame
     slot, not twice (i1; it halves the over-application rows' machine side, `docs/tier-cycle/`, "An over-application
     row's heap under the work cap: a spike", and retires `PARKED.md`, "Nested closure calls double per argument").
     Then, on the survey of the spec's open questions: the memory is one abstract carrier with allocation, load and
@@ -101,6 +101,8 @@ type is the statement. Findings in `docs/tier-cycle/`, "Unary closure calls nest
     are numeric with an unnamed header (t1); the source reader moves to `tatic-wasm`'s `machine/` as its own commit
     (u1); a loop's restart passes its scratch slots to an induction hypothesis general in them, not zeroed (v1); the
     memory rows are two classes keyed by stack effect with one memory-operator type (w1); `CallIndirect` counts the
-    env word with the arguments (x1).
+    env word with the arguments (x1). Then, folded into the spec as design: a direct call into a `Pointer` record is
+    read as a call with the packed record word first, which lifts that refusal and retires `PARKED.md`, "Direct calls
+    into `Pointer` records" (y2); `EnvAccess` keeps no capture count, the record's width giving its env words (y3).
 
 Candidates beyond it are in `PARKED.md`.
