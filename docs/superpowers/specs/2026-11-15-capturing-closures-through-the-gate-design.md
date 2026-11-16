@@ -247,9 +247,11 @@ suffix that leaves one more word and assumes every instruction pushes one (`need
 at step 3 `store`) rows sit inside an argument, the shortest suffix ends inside it: for D6's
 `node(callee); local.set S; local.get S; ..; call_indirect` it stops after the `local.set`, and for a `Record` at its
 final `local.get S`, so a mutant would cut the argument in the middle. From step 2 an argument is the whole sequence
-that evaluates it: with b the depth below the call's arguments, argument i starts at the earliest point from which the
-stack never again holds fewer than b + i words, so a zero-push row joins the argument that follows it, as the lowering
-emits it; each instruction counts pops minus pushes. Its test is in Checks (step 2).
+that evaluates it: scanning back from where argument i + 1 starts (from the call, for the last), argument i is the shortest suffix
+whose net push is one word, extended back over a zero-push row (`local.set`, `store`) just before it together with the words that feed
+it, so a zero-push row joins the argument that follows it, as the lowering emits it; each instruction counts pushes minus pops (the
+earlier wording, "the earliest point from which the stack never again holds fewer than b + i words", split
+`a; b; add; c` wrongly, found by the plan's review). Its test is in Checks (step 2).
 
 ### D3. The memory: one abstract carrier (s1, w1)
 
