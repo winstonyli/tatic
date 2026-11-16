@@ -1,124 +1,18 @@
-//! The generator on straight-line, `If` and self-call bodies: a mini source language mirrors what `tatic::proof::gate::source_fn`
-//! reads from a `Term`, so these tests need no term store.
+//! The generator on straight-line, `If` and self-call bodies, over the shipped source reading (`machine::source`): the
+//! tests build `Src` values by hand, so they need no term store.
 use super::*;
+use crate::machine::source::{cps, Src};
 use crate::machine::statement::{statement, statement_in, statement_with, Clauses, SEnv, SrcFn, FIXED};
-
-#[derive(Clone, Debug)]
-enum Src {
-    Param(usize),
-    Lit(u128),
-    /// A word row on two operands.
-    Prim(&'static str, Box<Src>, Box<Src>),
-    /// `If(cmp, a, b, then, else)`: the bit row `cmp a b` chooses.
-    If(&'static str, Box<Src>, Box<Src>, Box<Src>, Box<Src>),
-    /// A call of the function itself on its arguments, evaluated left to right.
-    SelfCall(Vec<Src>),
-    /// A call of the callee at a module position.
-    Callee(usize, Vec<Src>),
-    /// A closure call as the lowering emits it: the head's environment half (a guarded `shr_u` site, its word
-    /// dropped), the arguments, the head again, then `call_dyn` on the head's index word.
-    Apply(Box<Src>, Vec<Src>),
-    /// `Apply` with the head evaluated once and its word reused for the index (the walk is lockstep, so it must refuse it
-    /// against code that evaluates the head twice).
-    ApplyOnce(Box<Src>, Vec<Src>),
-    /// `Apply` that dispatches through a static call of the module position instead of `call_dyn`.
-    ApplyStatic(usize, Box<Src>, Vec<Src>),
-}
 use Src::*;
-
-fn pr(o: &'static str, a: Src, b: Src) -> Src {
-    Prim(o, Box::new(a), Box::new(b))
-}
-fn iff(o: &'static str, a: Src, b: Src, t: Src, e: Src) -> Src {
-    If(o, Box::new(a), Box::new(b), Box::new(t), Box::new(e))
-}
-
-/// The arguments of a self-call evaluated left to right, then `k` on their marks.
-fn cps_list(w: &Machine, e: &SEnv, c: &mut Cx, args: &[Src], done: Vec<At>, k: &dyn Fn(&mut Cx, &[At]) -> Expr) -> Expr {
-    match args.split_first() {
-        None => k(c, &done),
-        Some((a, rest)) => cps(w, e, c, a, &|c, x| {
-            let mut d = done.clone();
-            d.push(c.mark(x));
-            cps_list(w, e, c, rest, d, k)
-        }),
-    }
-}
-
-/// A word row's site on the marked operands `x`, `y`: `choose(dom x y, k(op x y), z)`.
-fn site(w: &Machine, e: &SEnv, c: &mut Cx, o: &str, x: At, y: At, k: &dyn Fn(&mut Cx, Expr) -> Expr) -> Expr {
-    let op = (w.table.row(o).unwrap().meaning)(c, w, 0);
-    let kk = k(c, app2(op, c.at(x), c.at(y)));
-    let dom = constant_n(w.table.row(o).unwrap().dom.circuit, w.n);
-    e.choose(c, app2(dom, c.at(x), c.at(y)), kk, c.at(e.z))
-}
-
-/// How a closure call's source side finishes after the head's environment half and the arguments.
-#[derive(Clone, Copy)]
-enum Dispatch {
-    Twice,
-    Once,
-    Static(usize),
-}
-
-/// `Apply`: read in the lowering's order (see `Src::Apply`).
-fn apply(w: &Machine, e: &SEnv, c: &mut Cx, head: &Src, args: &[Src], k: &dyn Fn(&mut Cx, Expr) -> Expr, how: Dispatch) -> Expr {
-    cps(w, e, c, head, &|c, h| {
-        let h = c.mark(h);
-        let shift = c.mark(lit(e.n, 32));
-        site(w, e, c, "shr_u", h, shift, &|c, _env| {
-            cps_list(w, e, c, args, vec![], &|c, xs| {
-                let index = |c: &mut Cx, h: At| app((w.table.row("wrap").unwrap().meaning)(c, w, 0), c.at(h));
-                match how {
-                    Dispatch::Once => {
-                        let idx = index(c, h);
-                        e.call_dyn(c, idx, xs, k)
-                    }
-                    Dispatch::Twice => cps(w, e, c, head, &|c, h2| {
-                        let h2 = c.mark(h2);
-                        let idx = index(c, h2);
-                        e.call_dyn(c, idx, xs, k)
-                    }),
-                    Dispatch::Static(pos) => e.call(c, pos, xs, k),
-                }
-            })
-        })
-    })
-}
-
-fn cps(w: &Machine, e: &SEnv, c: &mut Cx, s: &Src, k: &dyn Fn(&mut Cx, Expr) -> Expr) -> Expr {
-    tatic_kernel::grow(|| match s {
-        Param(i) => k(c, c.at(e.params[*i])),
-        Lit(v) => k(c, lit(e.n, *v)),
-        Prim(o, a, b) => cps(w, e, c, a, &|c, x| {
-            let x = c.mark(x);
-            cps(w, e, c, b, &|c, y| {
-                let y = c.mark(y);
-                site(w, e, c, o, x, y, k)
-            })
-        }),
-        Apply(head, args) => apply(w, e, c, head, args, k, Dispatch::Twice),
-        ApplyOnce(head, args) => apply(w, e, c, head, args, k, Dispatch::Once),
-        ApplyStatic(pos, head, args) => apply(w, e, c, head, args, k, Dispatch::Static(*pos)),
-        If(o, a, b, t, f) => cps(w, e, c, a, &|c, x| {
-            let x = c.mark(x);
-            cps(w, e, c, b, &|c, y| {
-                let op = (w.table.row(o).unwrap().meaning)(c, w, 0);
-                let cond = app2(op, c.at(x), y);
-                let (t2, f2) = (cps(w, e, c, t, k), cps(w, e, c, f, k));
-                e.choose(c, cond, t2, f2)
-            })
-        }),
-        SelfCall(args) => cps_list(w, e, c, args, vec![], &|c, xs| e.call(c, e.own, xs, k)),
-        Callee(pos, args) => cps_list(w, e, c, args, vec![], &|c, xs| e.call(c, *pos, xs, k)),
-    })
-}
 
 fn get(i: i64) -> Ins {
     Ins::Row { name: "local.get", operand: i }
 }
 fn konst(v: i64) -> Ins {
     Ins::Row { name: "const", operand: v }
+}
+fn set(i: i64) -> Ins {
+    Ins::Row { name: "local.set", operand: i }
 }
 fn row(name: &'static str) -> Ins {
     Ins::Row { name, operand: 0 }
@@ -129,16 +23,22 @@ type Case = (&'static str, usize, Vec<Ins>, Src);
 
 /// `\a b. a - b`
 fn minus() -> Case {
-    ("a - b", 2, vec![get(0), get(1), row("sub")], pr("sub", Param(0), Param(1)))
+    ("a - b", 2, vec![get(0), get(1), row("sub")], Prim("sub", Box::new(Param(0)), Box::new(Param(1))))
 }
 /// `\a b. a % b`: the one partial row, its site guarded by `y != 0`
 fn rem() -> Case {
-    ("a % b", 2, vec![get(0), get(1), row("mod")], pr("mod", Param(0), Param(1)))
+    ("a % b", 2, vec![get(0), get(1), row("mod")], Prim("mod", Box::new(Param(0)), Box::new(Param(1))))
 }
 /// `\a b. if a < b then a * 2 else b + 1`
 fn branch() -> Case {
     let code = vec![get(0), get(1), row("lt"), Ins::If(vec![get(0), konst(2), row("mul")], vec![get(1), konst(1), row("add")])];
-    let src = iff("lt", Param(0), Param(1), pr("mul", Param(0), Lit(2)), pr("add", Param(1), Lit(1)));
+    let src = If(
+        "lt",
+        Box::new(Param(0)),
+        Box::new(Param(1)),
+        Box::new(Prim("mul", Box::new(Param(0)), Box::new(Lit(2)))),
+        Box::new(Prim("add", Box::new(Param(1)), Box::new(Lit(1)))),
+    );
     ("branch", 2, code, src)
 }
 
@@ -270,7 +170,8 @@ fn sum_loop() -> Case {
         get(0), konst(0), row("le"),
         Ins::If(vec![get(1)], vec![get(0), konst(1), row("sub"), get(1), get(0), row("add"), Ins::Call(0)]),
     ];
-    let src = iff("le", Param(0), Lit(0), Param(1), SelfCall(vec![pr("sub", Param(0), Lit(1)), pr("add", Param(1), Param(0))]));
+    let again = Call(None, vec![Prim("sub", Box::new(Param(0)), Box::new(Lit(1))), Prim("add", Box::new(Param(1)), Box::new(Param(0)))]);
+    let src = If("le", Box::new(Param(0)), Box::new(Lit(0)), Box::new(Param(1)), Box::new(again));
     ("sum loop", 2, code, src)
 }
 /// `rec f n = if n <= 1 then 1 else n * f (n - 1)`: a non-tail self-call.
@@ -279,7 +180,14 @@ fn factorial() -> Case {
         get(0), konst(1), row("le"),
         Ins::If(vec![konst(1)], vec![get(0), get(0), konst(1), row("sub"), Ins::Call(0), row("mul")]),
     ];
-    let src = iff("le", Param(0), Lit(1), Lit(1), pr("mul", Param(0), SelfCall(vec![pr("sub", Param(0), Lit(1))])));
+    let again = Call(None, vec![Prim("sub", Box::new(Param(0)), Box::new(Lit(1)))]);
+    let src = If(
+        "le",
+        Box::new(Param(0)),
+        Box::new(Lit(1)),
+        Box::new(Lit(1)),
+        Box::new(Prim("mul", Box::new(Param(0)), Box::new(again))),
+    );
     ("factorial", 1, code, src)
 }
 
@@ -316,8 +224,8 @@ fn two_entries(n: usize, swap: bool) -> Result<(), String> {
                 let callee = Entry { arity: 2, env: EnvAccess::Params(0), code: vec![get(0), get(1), row("sub")] };
                 let args = if swap { vec![konst(1), get(0)] } else { vec![get(0), konst(1)] };
                 let main = Entry { arity: 1, env: EnvAccess::Params(0), code: [args, vec![Ins::Call(0), konst(2), row("mul")]].concat() };
-                let g_src = pr("sub", Param(0), Param(1));
-                let f_src = pr("mul", Callee(0, vec![Param(0), Lit(1)]), Lit(2));
+                let g_src = Prim("sub", Box::new(Param(0)), Box::new(Param(1)));
+                let f_src = Prim("mul", Box::new(Call(Some(0), vec![Param(0), Lit(1)])), Box::new(Lit(2)));
                 let gf = |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| cps(&w, e, c, &g_src, k);
                 let ff = |c: &mut Cx, e: &SEnv, k: &dyn Fn(&mut Cx, Expr) -> Expr| cps(&w, e, c, &f_src, k);
                 let module = [Some(ModEntry { entry: &callee, src: &gf }), Some(ModEntry { entry: &main, src: &ff })];
@@ -486,7 +394,7 @@ fn apply_fives(args: usize) -> Src {
 /// direct-only `\a b c. a` (1), and the entry `\f. f 5` (2).
 fn dyn_records() -> Vec<Rec> {
     vec![
-        rec(1, EnvAccess::Pointer, vec![get(0), konst(1), row("add")], pr("add", Param(0), Lit(1))),
+        rec(1, EnvAccess::Pointer, vec![get(0), konst(1), row("add")], Prim("add", Box::new(Param(0)), Box::new(Lit(1)))),
         rec(3, EnvAccess::Params(0), vec![get(0)], Param(0)),
         rec(1, EnvAccess::Params(0), apply_code(1), apply_fives(1)),
     ]
@@ -563,28 +471,31 @@ fn a_closure_call_wider_than_every_record_answers_z() {
     assert_eq!(answers_z(&recs, 2, 0), (true, true));
 }
 
+/// A machine-side mutant of the closure call: where the shipped `Apply` dispatches (`call_dyn` on the head's index), the
+/// code makes a static call of position 0 (the callee the dispatch would reach), after the environment half's site.
 #[test]
 fn prove_refuses_a_dynamic_call_against_a_static_one() {
     let mut recs = dyn_records();
-    recs[2].1 = ApplyStatic(0, Box::new(Param(0)), vec![Lit(5)]);
-    let err = on_module(64, &recs, |w, module| prove(w, module, 2).map(|_| ())).expect_err("the code dispatches, the source calls");
+    recs[2].0.code = vec![get(0), konst(32), row("shr_u"), set(0), konst(5), Ins::Call(0)];
+    let err = on_module(64, &recs, |w, module| prove(w, module, 2).map(|_| ())).expect_err("the source dispatches, the code calls");
     assert!(err.contains("branches") && err.contains("calls"), "{err}");
 }
 
-/// Review Focus 5: the code evaluates the head through `call $c1` twice; a source that calls it once and reuses the
-/// word is refused (each machine call needs a source call).
+/// Review Focus 5: the code evaluates the head through `call $c1` twice, as the shipped `Apply` does. A machine that
+/// lowers the head once into parameter slot 0 (dead after the head's call) and reuses the word calls one function where
+/// the source calls two (each machine call needs a source call, and the reverse).
 #[test]
 fn a_closure_call_with_its_head_evaluated_once_is_rejected() {
-    let head = || Callee(1, vec![Param(0)]);
+    let head = || Call(Some(1), vec![Param(0)]);
     let code = [vec![get(0), Ins::Call(1), konst(32), row("shr_u"), konst(5), get(0), Ins::Call(1), row("wrap"), Ins::CallIndirect(1)]].concat();
     let mut recs = dyn_records();
     recs[1] = rec(1, EnvAccess::Params(0), vec![get(0)], Param(0));
     recs[2] = rec(1, EnvAccess::Params(0), code, Apply(Box::new(head()), vec![Lit(5)]));
     on_module(64, &recs, |w, module| holds(&prove(w, module, 2)?, &statement(w, module, 2)))
         .unwrap_or_else(|e| panic!("the head evaluated twice on both sides: {e}"));
-    recs[2].1 = ApplyOnce(Box::new(head()), vec![Lit(5)]);
+    recs[2].0.code = vec![get(0), Ins::Call(1), set(0), get(0), konst(32), row("shr_u"), konst(5), get(0), row("wrap"), Ins::CallIndirect(1)];
     let err = on_module(64, &recs, |w, module| prove(w, module, 2).map(|_| ())).expect_err("the head is evaluated once");
-    assert!(err.contains("the machine calls a function but the source"), "{err}");
+    assert!(err.contains("but the source calls a function"), "{err}");
 }
 
 #[test]

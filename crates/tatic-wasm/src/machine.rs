@@ -332,6 +332,7 @@ mod prog;
 pub use prog::*;
 
 pub mod sim;
+pub mod source;
 pub mod statement;
 
 #[cfg(test)]

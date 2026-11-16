@@ -393,7 +393,7 @@ reported by `JitEngine::is_kernel_verified`):
     statement exists (guard: `proof/tests/modules.rs`);
   - the statement builder (`machine/statement.rs`: the module fixpoint over
     fuel, the law telescope, the continuation relation, the restart that
-    `Br` reads), `Source::cps` and its source closure, `Call`'s and `Br`'s
+    `Br` reads), `crates/tatic-wasm/src/machine/source.rs` (`cps`) and its source closure, `Call`'s and `Br`'s
     meanings, the shape check and the budget
     check; the walk that proves the statement (`machine/sim.rs`) is not
     trusted, the kernel checks what it builds;
