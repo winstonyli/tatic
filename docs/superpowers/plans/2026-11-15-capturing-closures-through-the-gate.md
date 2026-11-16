@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Capturing closures through the gate Implementation Plan
@@ -512,7 +512,7 @@ Spec: D2, D6; Checks, step 2 bullets; Left to the builder step 2.
   `BASELINE` moves, `docs/runs.md`.
 
 **Interfaces:**
-- Consumes: Task 1's v1 outcome; `EnvAccess`, `closure_width`, `FnCx.env_len` (Task 7).
+- Consumes: Task 1's v1 outcome (`v1`, accepted under the cap: section 38, "The abstract memory under the work cap: a spike"); `EnvAccess`, `closure_width`, `FnCx.env_len` (Task 7).
 - Produces:
   - `impl Entry { pub fn locals(&self) -> usize }`: max of the width and 1 + the largest slot any `local.get` or
     `local.set` row names, at any depth.

@@ -260,6 +260,12 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   Why parked: the spec's D4 table leaves it out (a `rec` closure's self binder is no value); the memory rows are no
   longer the blocker. Trigger: a census row or JIT term that builds a `rec` closure value. Evidence:
   `crates/tatic/src/proof/gate.rs` (`parse`, `Shape::Combinator`), verified 2026-11-16. Status: parked.
+- **The entry record's width against the fragment's arity** (v0.12 step 1) — what: `width_check` checks each record
+  against its source term, but nothing checks the entry record's width and `EnvAccess` against `frag.arity`, the
+  argument count the host calls it with. Why parked: not a regression, and a mismatch fails wasm validation or the
+  host's argument-count check before anything runs (inference, not tested). Trigger: an entry that validates but
+  mismatches its fragment's arity. Evidence: `crates/tatic/src/proof/gate.rs#width_check`, verified 2026-11-16.
+  Status: parked.
 - **Closures of more than one arity in one module** (decision e1, 2026-11-14) — what: the gate reads closure values
   and calls only when every closure call and every `Pointer` record in the module has one width (the callee's env word plus its arity; step 1, 2026-11-16) (`proof/gate.rs#build`,
   folded into `fast`), counting a unary module's calls (every closure value of arity 1, nested by `compile::build`;
