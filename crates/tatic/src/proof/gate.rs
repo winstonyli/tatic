@@ -183,7 +183,7 @@ fn callee_heads(store: &TermStore, h: Hash) -> HashSet<Hash> {
 /// arguments. A module with no closure value is unary too. Where this and `build`'s choice differ, the reading and the
 /// code differ, and the verdict is `Rejected` or `NotCovered`, never a wrong `Accepted`.
 pub(crate) fn nested(store: &TermStore, frag: &CompiledFragment) -> bool {
-    frag.records().iter().flatten().filter(|r| r.env == EnvAccess::Pointer).all(|r| r.arity == 1)
+    frag.records().iter().flatten().filter(|r| r.env == EnvAccess::Pointer).all(|r| r.width == 1)
         && frag.sources().iter().flatten().all(|t| closure_call_arities(store, *t).last().is_none_or(|&k| k <= MAX_NEST))
 }
 
@@ -245,8 +245,8 @@ fn pairing(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
             continue;
         };
         let arity = peel(store, *h).map(|t| t.0);
-        if arity != Some(rec.arity) {
-            return Err(format!("position {p}: the record takes {} parameters, its source {arity:?}", rec.arity));
+        if arity != Some(rec.width) {
+            return Err(format!("position {p}: the record takes {} parameters, its source {arity:?}", rec.width));
         }
         let mut from_source: BTreeSet<usize> = callee_heads(store, *h).into_iter().map(|c| pos_of(c).unwrap_or(usize::MAX)).collect();
         from_source.extend(call_arities(store, *h, nest).into_iter().flat_map(|a| dynamic_set(&records, a)));
@@ -277,7 +277,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     // answers in the term; with every closure call and every `Pointer` record at one arity no call can reach one (a
     // nested module's calls are all at arity 1)
     let nest = nested(store, frag);
-    let mut arities: BTreeSet<usize> = records.iter().flatten().filter(|r| r.env == EnvAccess::Pointer).map(|r| r.arity).collect();
+    let mut arities: BTreeSet<usize> = records.iter().flatten().filter(|r| r.env == EnvAccess::Pointer).map(|r| r.width).collect();
     sources.iter().flatten().for_each(|t| arities.extend(call_arities(store, *t, nest)));
     let fast = !frag.curried && records[..frag.entry_pos].iter().all(|r| r.is_some()) && !raw && arities.len() <= 1;
     let mut fns = Vec::with_capacity(records.len());

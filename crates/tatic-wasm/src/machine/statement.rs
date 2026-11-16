@@ -121,7 +121,7 @@ pub(super) fn records_of<'a>(module: &[Option<ModEntry<'a>>]) -> Vec<Option<&'a 
 pub(super) fn widen<'t>(m: &Machine<'t>, module: &[Option<ModEntry>]) -> Machine<'t> {
     let mut fw = 0;
     for e in module.iter().flatten() {
-        fw = fw.max(e.entry.arity);
+        fw = fw.max(e.entry.width);
         visit_ins(&e.entry.code, &mut |i| {
             if let Ins::CallIndirect(a) = i {
                 fw = fw.max(*a)
@@ -363,7 +363,7 @@ impl<'a> Ctxt<'a> {
             let e = g0.tm(c, r, mem.mem, z);
             c.mark(e)
         };
-        let arities = module.iter().map(|e| e.as_ref().map(|e| e.entry.arity)).collect();
+        let arities = module.iter().map(|e| e.as_ref().map(|e| e.entry.width)).collect();
         let dynamic = dynamic_sets(&records_of(module));
         Ctxt { w, module, ch, fuel, r, z, mem, hm, tm, arities, dynamic, cl: &FIXED, memo: RefCell::new(vec![None; module.len()]), building: RefCell::new(vec![]) }
     }
@@ -371,7 +371,7 @@ impl<'a> Ctxt<'a> {
         self.module.get(k).and_then(|e| e.as_ref()).unwrap_or_else(|| panic!("no module entry at position {k}"))
     }
     pub fn g(&self, k: usize) -> G<'a> {
-        G { w: self.w, m: self.entry(k).entry.arity, cl: self.cl }
+        G { w: self.w, m: self.entry(k).entry.width, cl: self.cl }
     }
     /// An entry's table: `\i fr mu kont. (i == p1) (f1 fr mu kont) ((i == p2) (f2 fr mu kont) .. z)` over its picks
     /// `(p, f)` in order, the list `machine/prog.rs#MeaningEnv`'s `direct` also gets (`bm_bs`), so the two agree.

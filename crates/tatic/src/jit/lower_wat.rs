@@ -393,7 +393,7 @@ impl Lowering<'_> {
         let mut code = Vec::new();
         self.node(&cx, &f.body, &mut code);
         let code = loop_form(&code, pos, &rev_slots(f.arity));
-        Item::Func { pos, entry: Entry { arity: f.arity, env, code }, source: None }
+        Item::Func { pos, entry: Entry { width: f.arity, env, code }, source: None }
     }
 
     /// The table index a closure value of combinator `idx` is packed with.

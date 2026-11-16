@@ -18,7 +18,7 @@ pub fn print_func(table: &Table, pos: usize, entry_pos: usize, e: &Entry, out: &
         EnvAccess::Params(k) => (0..k).for_each(|i| out.push_str(&format!(" (param $e{i} i64)"))),
         EnvAccess::Pointer => out.push_str(" (param $env i32)"),
     }
-    (0..e.arity).for_each(|i| out.push_str(&format!(" (param $p{i} i64)")));
+    (0..e.width).for_each(|i| out.push_str(&format!(" (param $p{i} i64)")));
     out.push_str(" (result i64)\n");
     // Scratch locals, declared unconditionally (harmless if unused): `$envtmp` for closure environments, `$papenv`
     // for partial application and dynamic dispatch, `$diva`/`$divb` for wrapping div.
@@ -149,7 +149,7 @@ fn call_prints_by_the_tail_rule() {
     print_body(&t, &[Ins::Call(0), konst(1)], 0, true, 2, &mut out);
     assert!(out.starts_with("call $c0\n"), "{out}");
     let mut f = String::new();
-    let e = Entry { arity: 2, env: EnvAccess::Params(1), code: vec![Ins::Call(1)] };
+    let e = Entry { width: 2, env: EnvAccess::Params(1), code: vec![Ins::Call(1)] };
     print_func(&t, 1, 2, &e, &mut f);
     assert_eq!(
         f,

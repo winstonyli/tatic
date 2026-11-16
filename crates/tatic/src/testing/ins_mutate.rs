@@ -76,7 +76,7 @@ pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &[usize], table:
 
 /// Each module position's arity, by its record (a partial-application wrapper has none and is never `Call`ed: 0).
 pub(crate) fn arities(frag: &crate::jit::compile::CompiledFragment) -> Vec<usize> {
-    frag.records().iter().map(|r| r.map_or(0, |e| e.arity)).collect()
+    frag.records().iter().map(|r| r.map_or(0, |e| e.width)).collect()
 }
 
 /// How many `Call(pos)` instructions `code` holds, nested ones included.

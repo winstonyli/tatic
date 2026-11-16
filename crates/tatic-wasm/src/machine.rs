@@ -149,7 +149,7 @@ pub enum Ins {
     If(Vec<Ins>, Vec<Ins>),
     /// `call`/`return_call` to the module position `j` (the printer picks by its tail rule; the JIT's lowering
     /// rewrites a tail call to the function's own position to the loop form, `Set`s then `Br`): pops the callee's
-    /// arity in words, pushes one. Its meaning continues into the callee environment's entry `j`, then the rest.
+    /// width in words, pushes one. Its meaning continues into the callee environment's entry `j`, then the rest.
     Call(usize),
     /// `call_indirect (type $ty{a})`, the field being the arity `a` (printed always as `call_indirect`, never the tail
     /// form): pops the index word, then `a` argument words, then the environment word, and pushes one word. Its meaning
@@ -174,20 +174,20 @@ pub enum EnvAccess {
 /// A function of a module: its parameter count, how it reaches its captures, and its body.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry {
-    pub arity: usize,
+    pub width: usize,
     pub env: EnvAccess,
     pub code: Vec<Ins>,
 }
 
 /// The shape check (trusted; the gate runs it before any statement exists): every record's body runs from `[]` to
 /// `[word]`, holds no `Raw` and no unknown row, reads and writes (`local.get`, `local.set`) only slots below its own
-/// record's arity, calls only
+/// record's width, calls only
 /// positions that have a record, no `call` reaches a `Pointer` record (it would have to push the environment first;
 /// `CallIndirect` is how they are reached), and every record's env is `Params(0)` or `Pointer` (an env parameter
 /// would shift the printed parameter slots off the frame's). `records` is by module position; `None` is scaffolding
 /// with no body.
 pub fn shape_check(table: &Table, records: &[Option<&Entry>]) -> Result<(), String> {
-    let arities: Vec<Option<usize>> = records.iter().map(|r| r.map(|e| e.arity)).collect();
+    let arities: Vec<Option<usize>> = records.iter().map(|r| r.map(|e| e.width)).collect();
     fn gets(code: &[Ins], arity: usize) -> Result<(), String> {
         for ins in code {
             match ins {
@@ -227,7 +227,7 @@ pub fn shape_check(table: &Table, records: &[Option<&Entry>]) -> Result<(), Stri
         if end != vec![K::W] {
             return Err(format!("position {pos}: the body ends on {end:?}, not one word"));
         }
-        gets(&e.code, e.arity).map_err(|m| format!("position {pos}: {m}"))?;
+        gets(&e.code, e.width).map_err(|m| format!("position {pos}: {m}"))?;
     }
     Ok(())
 }
@@ -299,13 +299,13 @@ pub fn visit_ins(code: &[Ins], f: &mut dyn FnMut(&Ins)) {
 /// (a direct-only record is printed without `$env`, so its type is not `$ty{arity}` and wasm traps on the call). The one
 /// place the set is defined.
 pub fn dynamic_set(records: &[Option<&Entry>], arity: usize) -> Vec<usize> {
-    let hit = |r: &Option<&Entry>| r.is_some_and(|e| e.env == EnvAccess::Pointer && e.arity == arity);
+    let hit = |r: &Option<&Entry>| r.is_some_and(|e| e.env == EnvAccess::Pointer && e.width == arity);
     records.iter().enumerate().filter(|(_, r)| hit(r)).map(|(p, _)| p).collect()
 }
 
-/// `dynamic_set` for every arity up to the largest record arity, indexed by arity.
+/// `dynamic_set` for every arity up to the largest record width, indexed by arity.
 pub fn dynamic_sets(records: &[Option<&Entry>]) -> Vec<Vec<usize>> {
-    let widest = records.iter().flatten().map(|e| e.arity).max().unwrap_or(0);
+    let widest = records.iter().flatten().map(|e| e.width).max().unwrap_or(0);
     (0..=widest).map(|a| dynamic_set(records, a)).collect()
 }
 

@@ -59,7 +59,7 @@ fn run_with(n: usize, arity: usize, code: &[Ins], mk: &(dyn for<'m> Fn(&'m Machi
             .spawn_scoped(s, || {
                 let t = crate::wasm::table();
                 let w = Machine { n, fw: 0, table: t };
-                let entry = Entry { arity, env: EnvAccess::Params(0), code: code.to_vec() };
+                let entry = Entry { width: arity, env: EnvAccess::Params(0), code: code.to_vec() };
                 let f = mk(&w);
                 let module = [Some(ModEntry { entry: &entry, src: &*f })];
                 let stmt = statement(&w, &module, 0);
@@ -126,7 +126,7 @@ fn out_of_domain_answers_z() {
             let n = 8;
             let w0 = Machine { n, fw: 0, table: crate::wasm::table() };
             let (_, arity, code, src) = rem();
-            let entry = Entry { arity, env: EnvAccess::Params(0), code };
+            let entry = Entry { width: arity, env: EnvAccess::Params(0), code };
             let f = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w0, e, c, mu, &src, k);
             let module = [Some(ModEntry { entry: &entry, src: &f })];
             let w = widen(&w0, &module);
@@ -222,9 +222,9 @@ fn two_entries(n: usize, swap: bool) -> Result<(), String> {
             .spawn_scoped(s, || {
                 let t = crate::wasm::table();
                 let w = Machine { n, fw: 0, table: t };
-                let callee = Entry { arity: 2, env: EnvAccess::Params(0), code: vec![get(0), get(1), row("sub")] };
+                let callee = Entry { width: 2, env: EnvAccess::Params(0), code: vec![get(0), get(1), row("sub")] };
                 let args = if swap { vec![konst(1), get(0)] } else { vec![get(0), konst(1)] };
-                let main = Entry { arity: 1, env: EnvAccess::Params(0), code: [args, vec![Ins::Call(0), konst(2), row("mul")]].concat() };
+                let main = Entry { width: 1, env: EnvAccess::Params(0), code: [args, vec![Ins::Call(0), konst(2), row("mul")]].concat() };
                 let g_src = Prim("sub", Box::new(Param(0)), Box::new(Param(1)));
                 let f_src = Prim("mul", Box::new(Call(Some(0), vec![Param(0), Lit(1)])), Box::new(Lit(2)));
                 let gf = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &g_src, k);
@@ -259,7 +259,7 @@ fn sum_loop_against(cl: &Clauses) -> Result<(), String> {
                 let t = crate::wasm::table();
                 let w = Machine { n: 8, fw: 0, table: t };
                 let (_, arity, code, src) = sum_loop();
-                let entry = Entry { arity, env: EnvAccess::Params(0), code };
+                let entry = Entry { width: arity, env: EnvAccess::Params(0), code };
                 let f = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &src, k);
                 let module = [Some(ModEntry { entry: &entry, src: &f })];
                 holds(&prove(&w, &module, 0)?, &statement_with(&w, &module, 0, cl))
@@ -379,7 +379,7 @@ fn on_module<T: Send>(n: usize, recs: &[Rec], f: impl FnOnce(&Machine<'static>, 
 }
 
 fn rec(arity: usize, env: EnvAccess, code: Vec<Ins>, src: Src) -> Rec {
-    (Entry { arity, env, code }, src)
+    (Entry { width: arity, env, code }, src)
 }
 
 /// `\f. f 5 .. 5` (`args` fives) as the lowering emits it: the head's environment half (`shr_u 32`), the arguments, the
@@ -457,7 +457,7 @@ fn a_dynamic_call_outside_the_set_answers_z() {
 #[test]
 fn a_dynamic_call_of_another_arity_answers_z() {
     let mut recs = dyn_records();
-    recs[0].0.arity = 2;
+    recs[0].0.width = 2;
     assert_eq!(answers_z(&recs, 2, 0), (true, true), "the set for arity 1 is empty");
 }
 
@@ -500,7 +500,7 @@ fn a_closure_call_with_its_head_evaluated_once_is_rejected() {
 #[test]
 fn a_dynamic_cycle_is_found() {
     let reach = vec![get(0), konst(32), row("shr_u"), konst(1), get(0), row("wrap"), Ins::CallIndirect(1)];
-    let (a, mut b) = (Entry { arity: 1, env: EnvAccess::Pointer, code: reach.clone() }, Entry { arity: 1, env: EnvAccess::Pointer, code: reach });
+    let (a, mut b) = (Entry { width: 1, env: EnvAccess::Pointer, code: reach.clone() }, Entry { width: 1, env: EnvAccess::Pointer, code: reach });
     assert!(call_cycle(&[Some(&a), Some(&b)]).is_some());
     b.code = vec![get(0)];
     assert_eq!(call_cycle(&[Some(&a), Some(&b)]), None, "a self-edge and an edge to 1 are no cycle");

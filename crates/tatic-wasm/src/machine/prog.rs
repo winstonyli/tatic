@@ -260,7 +260,7 @@ impl Machine<'_> {
                 // a memory row's operator is closed over the memory (`mem_op_ty`), so these types take no mark
                 Ctor::Leaf(Class::Mem11) => arrow(self.mem_op_ty(1, true), arrow(fa(va), fa(va))),
                 Ctor::Leaf(Class::Mem20) => arrow(self.mem_op_ty(2, false), arrow(fa(a), fa(vva))),
-                Ctor::If =>arrow(fa(a), arrow(fa(a), fa(v1a))),
+                Ctor::If => arrow(fa(a), arrow(fa(a), fa(v1a))),
                 Ctor::Leaf(Class::Set) => arrow(self.setter_ty(), arrow(fa(a), fa(va))),
                 Ctor::Br => arrow(fa(va), fa(a)),
                 // `Pi S. (S -> Fr x A) -> V -> F (V, A) -> F S`: the arguments over `A` are `S`, the callee's index

@@ -188,8 +188,8 @@ fn site_mutants(frag: &CompiledFragment) -> Vec<(&'static str, String, CompiledF
         }
         for (kind, edit) in [("two arguments swapped", &args_swapped as SiteEdit), ("an argument instruction dropped", &arg_instruction_dropped), ("an argument instruction added", &arg_instruction_added)] {
             let applies = match kind {
-                "two arguments swapped" => frag.records()[callee].unwrap().arity >= 2,
-                "an argument instruction dropped" => frag.records()[callee].unwrap().arity >= 1,
+                "two arguments swapped" => frag.records()[callee].unwrap().width >= 2,
+                "an argument instruction dropped" => frag.records()[callee].unwrap().width >= 1,
                 _ => true,
             };
             if applies {
@@ -261,8 +261,8 @@ fn a_padding_slot_read_is_rejected() {
     let b: Build = src(r"\a b. (\x. x + 1) (a + b)");
     let subject = subject_of(&b);
     let f = subject().2;
-    assert_eq!(f.records()[0].unwrap().arity, 1, "the callee is narrower than the entry");
-    assert_eq!(f.entry().arity, 2);
+    assert_eq!(f.records()[0].unwrap().width, 1, "the callee is narrower than the entry");
+    assert_eq!(f.entry().width, 2);
     let code = vec![get(1), konst(1), Ins::Row { name: "add", operand: 0 }];
     check_frag("a callee reading local.get 1", &subject, with_record(f, 0, |e| Entry { code, ..e }), Layer::Shape);
 }
@@ -366,7 +366,7 @@ fn a_callee_loop_form_is_accepted_and_its_mutants_rejected() {
         (s, h, call_form_frag(frag))
     };
     let (s, h, frag) = subject();
-    assert_eq!(frag.records()[0].unwrap().arity, 2, "the callee g at position 0 takes n and acc");
+    assert_eq!(frag.records()[0].unwrap().width, 2, "the callee g at position 0 takes n and acc");
     let with_g = |slots: &[i64], post: &[Ins]| {
         with_record(dup(&frag), 0, |e| Entry { code: [loop_form(&e.code, 0, slots), post.to_vec()].concat(), ..e })
     };
