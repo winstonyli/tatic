@@ -851,7 +851,7 @@ changing kind (one of the 31 `Accepted` rows leaving `Accepted` among them), a t
 does not, or a golden moving outside the step's expected list (Checks). A stop is reported with the number; no row is
 shrunk to fit.
 
-0. Before anything, the Docs check's ROADMAP commit (y2, y3, f1's wording). Then a throwaway spike in a scratch
+0. A throwaway spike (the Docs check's ROADMAP edit landed with this spec) in a scratch
    worktree (as a3 was), not committed: the least of D3 and D5 that gates one
    record under the abstract memory (the `Mem al nx ld st` binders, the two memory classes and their constructors, the
    three rows, the source's memory continuation), and a hand-built `$c0`-shaped record (two parameters, allocate 16
