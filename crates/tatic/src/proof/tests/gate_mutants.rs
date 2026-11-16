@@ -509,7 +509,7 @@ fn step1_capture_mutants_are_rejected() {
 }
 
 /// `code` with every row `name` whose operand is `from` (at any depth) given the operand `to`.
-fn retarget(code: &[Ins], name: &'static str, from: i64, to: i64) -> Vec<Ins> {
+pub(super) fn retarget(code: &[Ins], name: &'static str, from: i64, to: i64) -> Vec<Ins> {
     code.iter()
         .map(|i| match i {
             Ins::Row { name: n, operand } if *n == name && *operand == from => Ins::Row { name, operand: to },
@@ -568,4 +568,47 @@ fn step2_scratch_mutants_are_rejected() {
     check_frag("the call dispatching on another word than the head it shifted", &carry, other_word, Walk);
     let collides = with_record(carry().2, 0, |e| Entry { code: retarget(&retarget(&e.code, "local.set", 3, 2), "local.get", 3, 2), ..e });
     check_frag("a scratch slot colliding with a parameter", &carry, collides, Walk);
+}
+
+/// Step 3's memory mutants (spec D3, D4), on `over_application_if_between_closures` (a callee whose two arms each build
+/// a closure of its two captures): each `Rejected`, never `NotCovered`. A wrong store or load offset, a dropped store,
+/// another capture's value stored, an allocation too small and the pack's shift changed part the code from the source's
+/// term; an `alloc` with an operand is the derived operand rule's refusal.
+#[test]
+fn step3_memory_mutants_are_rejected() {
+    use crate::support::samples::over_application_if_between_closures;
+    let subject = || compiled(&over_application_if_between_closures);
+    let holds = |e: &Entry, r: &dyn Fn(&Ins) -> bool| {
+        let mut found = false;
+        tatic_wasm::machine::visit_ins(&e.code, &mut |i| found |= r(i));
+        found
+    };
+    let mem_row = |name: &'static str| move |i: &Ins| matches!(i, Ins::Row { name: n, .. } if *n == name);
+    let store = |k: i64| Ins::Row { name: "store", operand: k };
+    let record_with = |r: &dyn Fn(&Ins) -> bool| subject().2.records().iter().position(|e| e.is_some_and(|e| holds(e, r))).expect("a record holds the row");
+    let mutant = |at: &dyn Fn(&Ins) -> bool, f: &dyn Fn(&Ins) -> Option<Ins>| {
+        let pos = record_with(at);
+        with_record(subject().2, pos, |e| Entry { code: mutate(&e.code, f), ..e })
+    };
+    let mut seen = 0;
+    let mut run = |label: &str, m: CompiledFragment, layer: Layer| {
+        seen += 1;
+        check_frag(label, &subject, m, layer)
+    };
+    run(
+        "a wrong store offset",
+        mutant(&mem_row("store"), &|i| matches!(i, Ins::Row { name: "store", operand: 8 }).then(|| store(16))),
+        Walk,
+    );
+    run("a dropped store", mutant(&mem_row("store"), &|i| matches!(i, Ins::Row { name: "store", operand: 8 }).then(|| row("add"))), Shape);
+    run("a store of another capture's value", mutant(&mem_row("store"), &|i| (i == &get(1)).then(|| get(0))), Walk);
+    run(
+        "a wrong load offset",
+        mutant(&mem_row("load"), &|i| matches!(i, Ins::Row { name: "load", operand: 8 }).then(|| Ins::Row { name: "load", operand: 0 })),
+        Walk,
+    );
+    run("an alloc size too small", mutant(&mem_row("alloc"), &|i| (i == &Ins::Row { name: "i32.const", operand: 16 }).then(|| Ins::Row { name: "i32.const", operand: 8 })), Walk);
+    run("the pack's shift changed", mutant(&mem_row("shl"), &|i| (i == &konst(32)).then(|| konst(31))), Walk);
+    run("an alloc with an operand", mutant(&mem_row("alloc"), &|i| (i == &row("alloc")).then(|| Ins::Row { name: "alloc", operand: 8 })), Shape);
+    assert_eq!(seen, 7);
 }

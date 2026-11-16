@@ -154,8 +154,8 @@ impl Machine<'_> {
         let base = shift(&c.at(base), 0, ks.len() as i32);
         ks.iter().rev().fold(base, |acc, k| sigma(self.word(*k), acc))
     }
-    /// The abstract memory `Mem`, the statement's head binder `mem` (`MemMarks::mem`); no row reads it until the memory
-    /// rows.
+    /// The abstract memory `Mem`, the statement's head binder `mem` (`MemMarks::mem`); the `alloc`, `load` and `store` rows
+    /// read and write it.
     pub fn mem(&self, c: &Cx, mem: At) -> Expr {
         c.at(mem)
     }

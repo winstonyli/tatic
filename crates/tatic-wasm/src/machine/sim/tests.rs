@@ -18,26 +18,39 @@ fn row(name: &'static str) -> Ins {
     Ins::Row { name, operand: 0 }
 }
 
+/// `a op b` over the wasm table (`Src::op`; the hand-built sources of these tests use only table rows).
+fn prim(op: &str, a: Box<Src<'static>>, b: Box<Src<'static>>) -> Src<'static> {
+    Src::op(crate::wasm::table(), op, 0, vec![*a, *b]).unwrap()
+}
+/// `if a cmp b then t else f` (`Src::cond`).
+fn iff(cmp: &str, a: Box<Src<'static>>, b: Box<Src<'static>>, t: Box<Src<'static>>, f: Box<Src<'static>>) -> Src<'static> {
+    Src::cond(crate::wasm::table(), cmp, *a, *b, *t, *f).unwrap()
+}
+/// `head args` as one closure call (`Src::apply`, not nested).
+fn app_(head: Box<Src<'static>>, args: Vec<Src<'static>>) -> Src<'static> {
+    Src::apply(crate::wasm::table(), *head, args, false).unwrap()
+}
+
 /// name, arity, code, source
-type Case = (&'static str, usize, Vec<Ins>, Src);
+type Case = (&'static str, usize, Vec<Ins>, Src<'static>);
 
 /// `\a b. a - b`
 fn minus() -> Case {
-    ("a - b", 2, vec![get(0), get(1), row("sub")], Prim("sub", Box::new(Param(0)), Box::new(Param(1))))
+    ("a - b", 2, vec![get(0), get(1), row("sub")], prim("sub", Box::new(Param(0)), Box::new(Param(1))))
 }
 /// `\a b. a % b`: the one partial row, its site guarded by `y != 0`
 fn rem() -> Case {
-    ("a % b", 2, vec![get(0), get(1), row("mod")], Prim("mod", Box::new(Param(0)), Box::new(Param(1))))
+    ("a % b", 2, vec![get(0), get(1), row("mod")], prim("mod", Box::new(Param(0)), Box::new(Param(1))))
 }
 /// `\a b. if a < b then a * 2 else b + 1`
 fn branch() -> Case {
     let code = vec![get(0), get(1), row("lt"), Ins::If(vec![get(0), konst(2), row("mul")], vec![get(1), konst(1), row("add")])];
-    let src = If(
+    let src = iff(
         "lt",
         Box::new(Param(0)),
         Box::new(Param(1)),
-        Box::new(Prim("mul", Box::new(Param(0)), Box::new(Lit(2)))),
-        Box::new(Prim("add", Box::new(Param(1)), Box::new(Lit(1)))),
+        Box::new(prim("mul", Box::new(Param(0)), Box::new(Lit(2)))),
+        Box::new(prim("add", Box::new(Param(1)), Box::new(Lit(1)))),
     );
     ("branch", 2, code, src)
 }
@@ -171,8 +184,8 @@ fn sum_loop() -> Case {
         get(0), konst(0), row("le"),
         Ins::If(vec![get(1)], vec![get(0), konst(1), row("sub"), get(1), get(0), row("add"), Ins::Call(0)]),
     ];
-    let again = Call(None, vec![Prim("sub", Box::new(Param(0)), Box::new(Lit(1))), Prim("add", Box::new(Param(1)), Box::new(Param(0)))]);
-    let src = If("le", Box::new(Param(0)), Box::new(Lit(0)), Box::new(Param(1)), Box::new(again));
+    let again = Call(None, vec![prim("sub", Box::new(Param(0)), Box::new(Lit(1))), prim("add", Box::new(Param(1)), Box::new(Param(0)))]);
+    let src = iff("le", Box::new(Param(0)), Box::new(Lit(0)), Box::new(Param(1)), Box::new(again));
     ("sum loop", 2, code, src)
 }
 /// `rec f n = if n <= 1 then 1 else n * f (n - 1)`: a non-tail self-call.
@@ -181,13 +194,13 @@ fn factorial() -> Case {
         get(0), konst(1), row("le"),
         Ins::If(vec![konst(1)], vec![get(0), get(0), konst(1), row("sub"), Ins::Call(0), row("mul")]),
     ];
-    let again = Call(None, vec![Prim("sub", Box::new(Param(0)), Box::new(Lit(1)))]);
-    let src = If(
+    let again = Call(None, vec![prim("sub", Box::new(Param(0)), Box::new(Lit(1)))]);
+    let src = iff(
         "le",
         Box::new(Param(0)),
         Box::new(Lit(1)),
         Box::new(Lit(1)),
-        Box::new(Prim("mul", Box::new(Param(0)), Box::new(again))),
+        Box::new(prim("mul", Box::new(Param(0)), Box::new(again))),
     );
     ("factorial", 1, code, src)
 }
@@ -225,8 +238,8 @@ fn two_entries(n: usize, swap: bool) -> Result<(), String> {
                 let callee = Entry { width: 2, env: EnvAccess::Direct, code: vec![get(0), get(1), row("sub")] };
                 let args = if swap { vec![konst(1), get(0)] } else { vec![get(0), konst(1)] };
                 let main = Entry { width: 1, env: EnvAccess::Direct, code: [args, vec![Ins::Call(0), konst(2), row("mul")]].concat() };
-                let g_src = Prim("sub", Box::new(Param(0)), Box::new(Param(1)));
-                let f_src = Prim("mul", Box::new(Call(Some(0), vec![Param(0), Lit(1)])), Box::new(Lit(2)));
+                let g_src = prim("sub", Box::new(Param(0)), Box::new(Param(1)));
+                let f_src = prim("mul", Box::new(Call(Some(0), vec![Param(0), Lit(1)])), Box::new(Lit(2)));
                 let gf = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &g_src, k);
                 let ff = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &f_src, k);
                 let module = [Some(ModEntry { entry: &callee, src: &gf }), Some(ModEntry { entry: &main, src: &ff })];
@@ -322,7 +335,7 @@ fn a_unary_site_adds_no_branch() {
 }
 
 /// One record of a module under test and the mirror source it must simulate; the position is the index.
-type Rec = (Entry, Src);
+type Rec = (Entry, Src<'static>);
 
 /// The statement built under the probe and given `choose_fn` (`statement::through_probe`) is the one built with
 /// `choose_fn` in place of the probe: the probe changes how the terms lift, not what they say (decision r1). A choice
@@ -378,7 +391,7 @@ fn on_module<T: Send>(n: usize, recs: &[Rec], f: impl FnOnce(&Machine<'static>, 
     })
 }
 
-fn rec(arity: usize, env: EnvAccess, code: Vec<Ins>, src: Src) -> Rec {
+fn rec(arity: usize, env: EnvAccess, code: Vec<Ins>, src: Src<'static>) -> Rec {
     (Entry { width: arity, env, code }, src)
 }
 
@@ -387,15 +400,15 @@ fn rec(arity: usize, env: EnvAccess, code: Vec<Ins>, src: Src) -> Rec {
 fn apply_code(args: usize) -> Vec<Ins> {
     [vec![get(0), konst(32), row("shr_u"), row("wrap")], vec![konst(5); args], vec![get(0), row("wrap"), Ins::CallIndirect(args + 1)]].concat()
 }
-fn apply_fives(args: usize) -> Src {
-    Apply(Box::new(Param(0)), vec![Lit(5); args])
+fn apply_fives(args: usize) -> Src<'static> {
+    app_(Box::new(Param(0)), vec![Lit(5); args])
 }
 
 /// The base module of the dynamic-call tests: `\x. x + 1` reached through an environment pointer (position 0: its env
 /// word in slot 0, width 2), a direct-only `\a b c. a` (1), and the entry `\f. f 5` (2).
 fn dyn_records() -> Vec<Rec> {
     vec![
-        rec(2, EnvAccess::Pointer, vec![get(1), konst(1), row("add")], Prim("add", Box::new(Param(1)), Box::new(Lit(1)))),
+        rec(2, EnvAccess::Pointer, vec![get(1), konst(1), row("add")], prim("add", Box::new(Param(1)), Box::new(Lit(1)))),
         rec(3, EnvAccess::Direct, vec![get(0)], Param(0)),
         rec(1, EnvAccess::Direct, apply_code(1), apply_fives(1)),
     ]
@@ -466,7 +479,7 @@ fn a_dynamic_call_of_another_width_answers_z() {
 #[test]
 fn call_dyn_finds_a_pointer_record_with_its_env_word() {
     let mut recs = dyn_records();
-    recs[0] = rec(2, EnvAccess::Pointer, vec![get(0), get(1), row("sub")], Prim("sub", Box::new(Param(0)), Box::new(Param(1))));
+    recs[0] = rec(2, EnvAccess::Pointer, vec![get(0), get(1), row("sub")], prim("sub", Box::new(Param(0)), Box::new(Param(1))));
     on_module(64, &recs, |w, module| {
         shape_check(w.table, &records_of(module))?;
         let proof = prove(w, module, 2)?;
@@ -499,7 +512,7 @@ fn prove_refuses_a_dynamic_call_against_a_static_one() {
 fn head_once_module(code: Vec<Ins>) -> Vec<Rec> {
     let mut recs = dyn_records();
     recs[1] = rec(1, EnvAccess::Direct, vec![get(0)], Param(0));
-    recs[2] = rec(1, EnvAccess::Direct, code, Apply(Box::new(Call(Some(1), vec![Param(0)])), vec![Lit(5)]));
+    recs[2] = rec(1, EnvAccess::Direct, code, app_(Box::new(Call(Some(1), vec![Param(0)])), vec![Lit(5)]));
     recs
 }
 
@@ -566,8 +579,8 @@ fn factorial_in_the_pointer_layout_is_proved() {
         get(1), konst(1), row("le"),
         Ins::If(vec![konst(1)], vec![get(1), get(0), get(1), konst(1), row("sub"), Ins::Call(0), row("mul")]),
     ];
-    let again = Call(None, vec![Param(0), Prim("sub", Box::new(Param(1)), Box::new(Lit(1)))]);
-    let src = If("le", Box::new(Param(1)), Box::new(Lit(1)), Box::new(Lit(1)), Box::new(Prim("mul", Box::new(Param(1)), Box::new(again))));
+    let again = Call(None, vec![Param(0), prim("sub", Box::new(Param(1)), Box::new(Lit(1)))]);
+    let src = iff("le", Box::new(Param(1)), Box::new(Lit(1)), Box::new(Lit(1)), Box::new(prim("mul", Box::new(Param(1)), Box::new(again))));
     let recs = vec![rec(2, EnvAccess::Pointer, code, src)];
     on_module(64, &recs, |w, module| {
         shape_check(w.table, &records_of(module))?;
@@ -575,4 +588,43 @@ fn factorial_in_the_pointer_layout_is_proved() {
         holds(&proof, &statement(w, module, 0))
     })
     .unwrap_or_else(|e| panic!("{e}"));
+}
+
+/// Spec deviation 3 (D3): a return answers the memory too, so a body that `store`s and returns, against a source that
+/// returns the memory unchanged, is refused where the two returns are compared.
+#[test]
+fn a_return_whose_memory_disagrees_is_rejected() {
+    let code = [konst(0), konst(7), Ins::Row { name: "store", operand: 0 }, konst(1)];
+    let err = run_with(8, 1, &code, &|w| Box::new(move |c: &mut Cx, _e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| k(c, lit(w.n, 1), mu)))
+        .expect_err("the code's memory after the store is not the source's");
+    assert!(err.contains("both return, with different values"), "{err}");
+}
+
+/// A call hands the callee the memory and continues with the memory it answers: a caller whose source drops the callee's
+/// memory (continues with the memory from before the call) parts from the code, which stored in the callee.
+#[test]
+fn a_call_whose_memory_argument_is_dropped_is_rejected() {
+    let err = std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .stack_size(tatic_kernel::CHECK_STACK)
+            .spawn_scoped(s, || {
+                let w = Machine { n: 8, fw: 0, table: crate::wasm::table() };
+                // the callee `\a. (store a at 0 := a; a)`
+                let callee = Entry { width: 1, env: EnvAccess::Direct, code: vec![konst(0), get(0), Ins::Row { name: "store", operand: 0 }, get(0)] };
+                let main = Entry { width: 1, env: EnvAccess::Direct, code: vec![get(0), Ins::Call(0)] };
+                let gf = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| {
+                    let a = c.at(e.params[0]);
+                    let after = apps(c.at(e.mem.st), vec![mu, lit(w.n, 0), lit(w.n, 0), a]);
+                    k(c, a, after)
+                };
+                let ff = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| e.call(c, 0, &[e.params[0]], mu, &|c, v, _after| k(c, v, mu));
+                let module = [Some(ModEntry { entry: &callee, src: &gf }), Some(ModEntry { entry: &main, src: &ff })];
+                prove(&w, &module, 1).map(|_| ())
+            })
+            .unwrap()
+            .join()
+            .unwrap()
+    })
+    .expect_err("the caller's source continues with the memory from before the call");
+    assert!(err.contains("both return, with different values"), "{err}");
 }

@@ -215,3 +215,42 @@ fn closure_word_rows_agree_with_u64_at_n64() {
         assert_eq!((row.line)(operand), format!("i32.const {operand}"));
     }
 }
+
+/// The memory rows on the real `$alloc`, under wasmtime: `alloc` answers the pointer and bumps it by the size; a `store`
+/// then a `load` at one address and offset answers the word; stores at offsets 0 and 8 of one block do not interfere.
+/// This is the instance the layout argument uses (spec D3, Trusted base), not a kernel-visible axiom. Each instruction
+/// is the table row's own printed line.
+#[test]
+fn memory_rows_agree_with_wasmtime_on_alloc() {
+    let t = tatic_wasm::wasm::table();
+    let line = |name: &str, k: i64| (t.row(name).unwrap_or_else(|| panic!("no row {name}")).line)(k);
+    let mut w = String::from("(module\n");
+    crate::jit::lower_wat::templates::emit_allocator(&mut w);
+    w.push_str(&format!("  (func (export \"bump\") (param i32) (result i32) local.get 0 {})\n", line("alloc", 0)));
+    w.push_str(&format!(
+        "  (func (export \"cells\") (param i64) (result i64 i64 i64) (local $p i32)
+    i32.const 16 {alloc} local.set $p
+    local.get $p local.get 0 {s0}
+    local.get $p local.get 0 i64.const 1 i64.add {s8}
+    local.get $p {l0} local.get $p {l8} local.get $p {l8} local.get 0 i64.sub)\n)\n",
+        alloc = line("alloc", 0),
+        s0 = line("store", 0),
+        s8 = line("store", 8),
+        l0 = line("load", 0),
+        l8 = line("load", 8),
+    ));
+    let engine = wasmtime::Engine::default();
+    let module = wasmtime::Module::new(&engine, wat::parse_str(&w).expect("the memory rows' lines parse")).expect("validates");
+    let mut store = wasmtime::Store::new(&engine, ());
+    let instance = wasmtime::Instance::new(&mut store, &module, &[]).expect("instantiates");
+    let bump = instance.get_typed_func::<i32, i32>(&mut store, "bump").expect("exports bump");
+    let cells = instance.get_typed_func::<i64, (i64, i64, i64)>(&mut store, "cells").expect("exports cells");
+    // the first block is at 0, the next at the size before it: the pointer bumped by each size
+    assert_eq!([24, 8, 8].map(|n| bump.call(&mut store, n).unwrap()), [0, 24, 32]);
+    // then each call takes a 16-byte block: the word stored at offset 0 reads back at 0, offset 8 holds the next word, so the
+    // two cells did not interfere, and a load reads what a store wrote (`i64.load offset=8` is `x + 1`, minus `x` is 1)
+    for x in [0, 7, -1, i64::MAX] {
+        assert_eq!(cells.call(&mut store, x).unwrap(), (x, x.wrapping_add(1), 1), "x = {x}");
+    }
+    assert_eq!((line("alloc", 5), line("load", 8), line("store", 16)), ("call $alloc".into(), "i64.load offset=8".into(), "i64.store offset=16".into()));
+}

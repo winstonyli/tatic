@@ -22,10 +22,10 @@ Blockers:
 - **M** mixed arity: the `Pointer` records and closure calls take more than one arity.
 - **N** linked records: one record's cell holds another record's pointer.
 
+Both `over_application` rows left the table at v0.12 step 3 (`Accepted`; measured work in "An over-application row's heap under the work cap: a spike"); `VERDICTS` reads 34 / 6 / 0.
+
 | row | blockers |
 |---|---|
-| `over_application_if_between_closures` | H, L, Ev, S |
-| `over_application_if_between_closures_of_params` | H, L, Ev, S |
 | `calls_a_capturing_closure_picked_by_if` | H, L, Ev, S, IF |
 | `inconsistent_arity_runtime_chosen_instance` | L, C, IF, H (in the stage chains) |
 | `inconsistent_arity_capturing_instance` | H, L, Ev, S, C |
@@ -60,11 +60,9 @@ Mechanisms, ranked by rows moved:
 
 | mechanism | rows it moves |
 |---|---|
-| the heap on the frame and allocation in the source reading, with L, on env words as leading parameters (v0.12 step 1) | both `over_application` rows (+2) |
-| the above, plus a non-tail `If` through a join continuation | `picked_by_if` (+1) |
+| the closure environment as a modelled value (v0.12 steps 1 to 3, done), plus a non-tail `If` through a join continuation | `picked_by_if` (+1) |
 | the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2) |
 | the curried reading (stage chains as records) | both curried rows (+2; `runtime_chosen` also needs IF) |
 
-The first two, with v0.12 step 1 beneath them, are one mechanism, the closure environment as a modelled value; step 1
-was its first additive step. The last two each need it underneath. Decision z1 (2026-11-15) takes it as the next goal-1 milestone; its design
+The closure environment as a modelled value moved the two `over_application` rows (steps 1 to 3); the other rows each need it underneath. Decision z1 (2026-11-15) takes it as the next goal-1 milestone; its design
 questions and the cost measurement are tracked in `ROADMAP.md`.

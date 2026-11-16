@@ -211,7 +211,7 @@ use crate::jit::compile::{CompiledFragment, Item};
 use crate::jit::ir::{Combinator, Dispatch, Func, Module, Node, Read};
 use crate::lang::term::PrimOp;
 
-mod templates;
+pub(super) mod templates;
 use templates::*;
 
 /// Lowers a well-formed module (`ir::check`) to WAT. It cannot fail: every
@@ -548,8 +548,7 @@ impl Lowering<'_> {
         }
         // Nothing below recurses, so the slots can be taken now.
         let (rec, val) = (cx.take(), cx.take());
-        raw(w, &format!("i32.const {}", (1 + args.len()) * WORD_BYTES));
-        raw(w, "call $alloc");
+        alloc(w, (1 + args.len()) * WORD_BYTES);
         w.push(row("extend"));
         w.push(set(rec));
         // `i64.store` wants the address below the value, so each value is
@@ -560,7 +559,7 @@ impl Lowering<'_> {
             w.push(get(rec));
             w.push(row("wrap"));
             w.push(get(val));
-            raw(w, &format!("i64.store offset={}", slot * WORD_BYTES));
+            w.push(at("store", slot * WORD_BYTES));
         }
         w.push(get(rec));
         cx.release(val);
@@ -605,7 +604,7 @@ fn read(cx: &FnCx, r: Read, w: &mut Vec<Ins>) {
         (Read::Env(k), EnvAccess::Direct) => w.push(get(k as usize)),
         (Read::Env(k), EnvAccess::Pointer) => {
             w.push(get(0));
-            raw(w, &format!("i64.load offset={}", k as usize * WORD_BYTES));
+            w.push(at("load", k as usize * WORD_BYTES));
         }
     }
 }
@@ -618,15 +617,14 @@ fn push_closure_env(cx: &FnCx, env: &[Read], w: &mut Vec<Ins>) {
         return;
     }
     let rec = cx.take();
-    raw(w, &format!("i32.const {}", env.len() * WORD_BYTES));
-    raw(w, "call $alloc");
+    alloc(w, env.len() * WORD_BYTES);
     w.push(row("extend"));
     w.push(set(rec));
     for (slot, r) in env.iter().enumerate() {
         w.push(get(rec));
         w.push(row("wrap"));
         read(cx, *r, w);
-        raw(w, &format!("i64.store offset={}", slot * WORD_BYTES));
+        w.push(at("store", slot * WORD_BYTES));
     }
     w.push(get(rec));
     cx.release(rec);
@@ -659,6 +657,18 @@ fn row_of(op: PrimOp, class: Class, what: &str) -> Ins {
 /// The table row `name`, operand 0.
 fn row(name: &'static str) -> Ins {
     Ins::Row { name, operand: 0 }
+}
+
+/// A row that prints an operand: `load` or `store` at byte offset `offset`.
+fn at(name: &'static str, offset: usize) -> Ins {
+    Ins::Row { name, operand: offset as i64 }
+}
+
+/// `alloc` of `bytes` bytes: the size as an `i32.const` row, then the `alloc` row (the pointer, the bump applied to the
+/// memory).
+fn alloc(w: &mut Vec<Ins>, bytes: usize) {
+    w.push(Ins::Row { name: "i32.const", operand: bytes as i64 });
+    w.push(row("alloc"));
 }
 
 /// A line the machine does not model (`Ins::Raw`), printed as given.
@@ -785,8 +795,9 @@ mod tests {
 
     /// The loop form over env words: a loop `g` reading a capture `k`, called directly (its env as a parameter) and
     /// through `call_indirect` (its env behind a pointer), runs its own body as `br $top` and agrees with `eval`. The
-    /// direct loop is `Accepted` since step 1 (`proof::tests::capturing`) and the pointer loop is `NotCovered` until
-    /// step 3, so the text runs here rather than through `JitEngine::apply`.
+    /// direct loop is `Accepted` since step 1 (`proof::tests::capturing`) and the pointer loop is `NotCovered` still
+    /// (`parse` reads no `rec` closure value, pinned by `proof::tests::capturing`), so the text runs here rather than
+    /// through `JitEngine::apply`.
     #[test]
     fn env_word_loops_run_and_match_eval() {
         let terms = [

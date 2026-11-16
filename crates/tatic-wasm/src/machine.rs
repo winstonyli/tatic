@@ -10,7 +10,7 @@
 //! (`encoding.rs`), stacks are nested `Sigma` pairs, the locals are a frame `Fr = V^fw x V` of nested word pairs
 //! passed into every interpreter and on to the rest of the program (a `const`-class operand projects it; a
 //! `set`-class operand rebuilds it with one slot replaced), memory is the abstract
-//! `Mem` of the statement's binders `Mem al nx ld st` (`statement.rs`) that no row reads yet (`mem11` and `mem20` are classes without rows), and an `if` chooses between its two continuations by its one-bit
+//! `Mem` of the statement's binders `Mem al nx ld st` (`statement.rs`) that the `alloc`, `load` and `store` rows read and write (`Mem11` and `Mem20`), and an `if` chooses between its two continuations by its one-bit
 //! condition (`choose`, as only the taken branch runs). A `word` site is guarded the same way: `choose(dom x y,
 //! rest(op x y), z)`, with `z` the statement's out-of-fuel answer (`MeaningEnv::z`). Nothing is postulated.
 use super::*;
@@ -108,6 +108,13 @@ pub struct Row {
     pub meaning: fn(&mut Cx, &Machine, i64) -> Expr,
     pub dom: crate::ops::Dom,
     pub line: fn(i64) -> String,
+}
+
+/// A row prints as its name (its meaning and line are functions): a `Src` holding a row handle derives `Debug`.
+impl std::fmt::Debug for Row {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name)
+    }
 }
 
 impl Row {

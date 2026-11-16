@@ -175,3 +175,66 @@ fn nested_head_slots_do_not_collide() {
     }
     assert!(jit.stats.compiled >= 1 && jit.stats.interpreted == 0, "the applies run as installed code: {:?}", jit.stats);
 }
+
+/// Step 3 (D4): a capturing closure value, `\x g. g (\y. x + y)`, passes a record's address through the `$alloc`/`store`
+/// rows and is `Accepted`.
+#[test]
+fn a_capturing_closure_value_is_accepted() {
+    let (s, h, frag) = uncompiled(r"\x g. g (\y. x + y)");
+    let code = format!("{:?}", frag.module);
+    assert!(code.contains("\"store\"") && code.contains("\"alloc\""), "the closure value is built by rows: {code}");
+    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
+}
+
+/// A loop `g` capturing `k`, reached through `call_indirect` (its env behind a pointer, read by `load`). The second term
+/// of `lower_wat.rs#env_word_loops_run_and_match_eval`; not a census row. Measured at step 3: still `NotCovered`, at the
+/// entry that builds `g`'s closure value, because `parse` reads no `rec` closure value (`Shape::Combinator { is_rec: false }`,
+/// the spec's D4 table), not for want of the memory rows; pinned, with the `JIT`'s answers equal to the evaluator's.
+#[test]
+fn a_capturing_pointer_loop_stays_not_covered_at_its_rec_closure_value() {
+    let src = r"\k n. (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k))";
+    let (s, h, frag) = uncompiled(src);
+    let loops = |e: &Entry| {
+        let mut br = false;
+        tatic_wasm::machine::visit_ins(&e.code, &mut |i| br |= *i == Ins::Br);
+        br
+    };
+    assert!(frag.records().iter().flatten().any(|r| r.env == EnvAccess::Pointer && loops(r)), "{:?}", frag.module);
+    assert_eq!(gate_big(s, h, frag), Verdict::NotCovered("position 2 is outside what the source reading takes".into()));
+    let mut s = TermStore::new();
+    let h = crate::support::samples::source(&mut s, src);
+    let mut jit = JitEngine::new();
+    for k in [-3, 0, 7] {
+        for n in [0, 5, 100] {
+            assert_eq!(jit.apply(&s, h, &[k, n]), crate::lang::eval::apply_term(&s, h, &[k, n]), "k={k} n={n}");
+        }
+    }
+    assert!(jit.stats.compiled >= 1 && jit.stats.interpreted == 0, "the loop runs as installed code: {:?}", jit.stats);
+}
+
+/// Step 3 (D4): `Record` and the lowering's `push_closure_env` store captures in one order. A `Pointer` record whose body
+/// makes a closure of two of its own captures reads the second capture through the memory after the first store, so
+/// swapping the two stores' offsets parts from the source: `Accepted`, then `Rejected` by the walk.
+#[test]
+fn record_and_push_closure_env_store_captures_in_one_order() {
+    use super::gate_mutants::{check_frag, retarget};
+    let src = r"\a b g. g (\u. if u <= 0 then (\y. a + b + y) else (\y. a - b + y))";
+    let stores = |e: &Entry| {
+        let mut n = 0;
+        tatic_wasm::machine::visit_ins(&e.code, &mut |i| n += usize::from(matches!(i, Ins::Row { name: "store", .. })));
+        n
+    };
+    let (_, _, frag) = uncompiled(src);
+    let pos = frag.records().iter().position(|r| r.is_some_and(|e| e.env == EnvAccess::Pointer && stores(e) >= 2)).unwrap_or_else(|| panic!("a Pointer record that stores two captures: {:?}", frag.module));
+    let subject = || uncompiled(src);
+    assert_eq!(gate_big_of(&subject), Verdict::Accepted);
+    let swapped = with_record(subject().2, pos, |e| Entry { code: retarget(&retarget(&retarget(&e.code, "store", 0, 99), "store", 8, 0), "store", 99, 8), ..e });
+    check_frag("the two stores' offsets swapped", &subject, swapped, Layer::Walk);
+}
+
+fn gate_big_of(subject: &dyn Fn() -> (TermStore, crate::lang::term::Hash, CompiledFragment)) -> Verdict {
+    let (s, h, f) = subject();
+    gate_big(s, h, f)
+}
+
+

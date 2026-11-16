@@ -15,7 +15,7 @@ use super::*;
 /// (`push_closure_env`), a partial-application wrapper (`Lowering::pap_env`)
 /// or a stage chain that accumulates arguments -- a compiled fragment with
 /// none of those gets no memory section.
-pub(super) fn emit_allocator(w: &mut String) {
+pub(in crate::jit) fn emit_allocator(w: &mut String) {
     w.push_str("  (memory 1)\n");
     w.push_str("  (global $hp (mut i32) (i32.const 0))\n");
     w.push_str("  (func $alloc (param $n i32) (result i32)\n");

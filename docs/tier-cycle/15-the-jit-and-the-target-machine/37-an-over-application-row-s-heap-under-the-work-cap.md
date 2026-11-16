@@ -70,3 +70,9 @@ symbolic allocation pointer; a row that allocates in a loop body would need a ch
 lemmas.
 
 The abstract memory that replaces the opaque `Mem`, and v1 for the scratch slots, were then measured: "The abstract memory under the work cap: a spike" (the memory costs `doubling_12` 0.02% of the cap and the most call-heavy shape row 0.046 of it, and v1 is accepted).
+
+Measured at v0.12 step 3 (the memory rows, `Record` and `Op` in the source reading; runs `2026-11-16-v012-step3-cap-census`
+and `-cap-shape`): `over_application_if_between_closures` is `Accepted` at build 44,982 + check 15,842 = 60,824 (0.029 of the
+2,097,152 cap) and `over_application_if_between_closures_of_params` at 47,731 + 16,516 = 64,247 (0.031), against the
+spike's 0.15 and 0.28 (lowered once, a hand-written entry); `doubling_12` stays 1,000,913 + 583,528 = 1,584,441
+(0.7555), the shape golden unmoved.

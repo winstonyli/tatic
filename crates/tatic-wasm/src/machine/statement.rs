@@ -21,8 +21,9 @@
 //! induction (`sim.rs`, untrusted) share ONE telescope `d, a.., mu, km, ks, rel` after the head `.. R z Mem al nx ld
 //! st` (`head_tys`). `d` is a numeral binder that lifts the
 //! induction motive to Sort3 (the kernel is not cumulative); it is vestigial in the statement. The frame is `Fr`, padded
-//! with zeros to the module's width (the widest entry's width, or the widest `CallIndirect`'s). No row reads or writes
-//! the memory yet (`Mem11` and `Mem20` have none): the two sides pass it along, and a return compares the memory too.
+//! with zeros to the module's width (the widest entry's width, or the widest `CallIndirect`'s). Only the `alloc`, `load` and
+//! `store` rows (`Mem11` and `Mem20`) read or write the memory: every other row passes it along, and a return compares the
+//! memory too.
 //!
 //! `statement` builds the proposition and `sim.rs` proves it; both take the same pieces from here, so the generator
 //! cannot prove another statement than the one the kernel checks it against.

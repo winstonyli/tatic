@@ -365,6 +365,21 @@ reported by `JitEngine::is_kernel_verified`):
     mnemonic, and the one `PrimOp -> Op` map both sides read, so the gate
     cannot see a wrong row (guard: `jit/op_table_tests.rs`, against eval
     and wasmtime; n = 8 exhaustive is an ignored test);
+  - the meanings of `alloc`, `load` and `store` over the abstract memory, and that wasm's memory with `$alloc` is one
+    instance of `Mem al nx ld st` (`al` the bump pointer, `nx` the memory after the bump, `ld` and `st` the `i64` cell
+    at wasm's own effective address `a + off`; guard: `jit/op_table_tests.rs#memory_rows_agree_with_wasmtime_on_alloc`,
+    which covers that instance's bump and read-after-write only);
+  - the source reading's layout (`machine/source.rs`: `Record`, `CELL_BYTES`): captures in `free_vars` order, capture j at
+    byte offset 8j of a block of 8 times the capture count, records allocated where the lowering allocates them. The
+    source's answer depends on loads, so its faithfulness to the term rests on a semantic argument the kernel does not
+    check: in an instance where each allocation is fresh and a load reads the last store to its cell (wasm's, with a
+    bump allocator, from any allocation state), each record's cells hold its captures when they are read. A record's
+    `EnvAccess` only picks the layout the reading predicts, which the walk checks against the machine's, so a wrong
+    value yields `Rejected` or `NotCovered`, never `Accepted` (guards: `proof/tests/capturing.rs`,
+    `proof/tests/gate_mutants.rs#step3_memory_mutants_are_rejected`);
+  - out of memory is outside the proof: `$alloc` drops `memory.grow`'s result, so a refused grow goes unnoticed and the
+    next store past the memory traps; a trap is no answer, not a wrong one (`PARKED.md`, "Allocator bounds and the
+    32-bit allocation pointer");
   - the body printer, `Ins` to WAT one-to-one (guard: the golden WAT),
     and its tail rule: a `Call` followed by nothing prints `return_call`,
     any other `Call` prints `call` (guard: the exhaustive tail-rule test
@@ -377,7 +392,7 @@ reported by `JitEngine::is_kernel_verified`):
     and the JIT passing `args` in order (guard: `verify`);
   - the machine as a model of wasm `if`, `call`, `local.get`, `local.set`,
     `br` and i64 arithmetic, with locals as a frame passed into every
-    interpreter and the abstract memory `Mem al nx ld st` (bound by the statement, read by no row until the heap rows); the shape check bounds a
+    interpreter and the abstract memory `Mem al nx ld st` (bound by the statement; the `alloc`, `load` and `store` rows read and write it); the shape check bounds a
     `local.get` or `local.set` operand by the record's width plus its body's instruction count (any depth; since
     v0.12 step 2: the slots past the width are scratch `i64`s, each set by an instruction, and the header declares
     `width .. Entry::locals()` as `(local i64)`; before it the bound was the width alone, the `local.get` bound
@@ -391,7 +406,7 @@ reported by `JitEngine::is_kernel_verified`):
     `try_install` does; a row admits an operand exactly where its printed
     line depends on it (`Row::reads_operand`, derived from the row's `line`,
     not a per-class list; guard:
-    `wasm.rs#the_operand_rule_admits_exactly_the_four_rows_that_print_it`);
+    `wasm.rs#the_operand_rule_admits_exactly_the_rows_that_print_it`);
   - the registry pairing (`gate.rs#width_check`, `gate.rs#pairing`): each record's width is its source's arity plus its
     captures (`Direct`: `|free_vars|`; `Pointer`: the env word), so a capture or parameter is read at the slot the printed
     header gives it (`read_var`, which the width check makes sound), and each record's source term calls the positions

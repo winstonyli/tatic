@@ -318,7 +318,7 @@ pub(super) const VERDICTS: &[(&'static str, Kind)] = &[
     ("iterate", Kind::Accepted),
     ("non_tail_closure_carrying_recursion", Kind::Accepted),
     ("branching_non_tail_closure_carrying_recursion", Kind::Accepted),
-    ("over_application_if_between_closures", Kind::NotCovered),
+    ("over_application_if_between_closures", Kind::Accepted),
     ("over_application_pap_producing_root", Kind::Accepted),
     ("tail_recursive_loop_with_if_between_closures_self_call_arg", Kind::Accepted),
     ("tail_recursive_loop_with_pap_producing_root_self_call_arg", Kind::Accepted),
@@ -336,7 +336,7 @@ pub(super) const VERDICTS: &[(&'static str, Kind)] = &[
     ("calls_a_capturing_closure_picked_by_if", Kind::NotCovered),
     ("a_pap_of_a_self_recursive_combinator", Kind::NotCovered),
     ("a_pap_of_a_capturing_self_recursive_combinator", Kind::NotCovered),
-    ("over_application_if_between_closures_of_params", Kind::NotCovered),
+    ("over_application_if_between_closures_of_params", Kind::Accepted),
     ("held_out_a", Kind::Accepted),
     ("held_out_b", Kind::Accepted),
 ];
@@ -350,7 +350,7 @@ fn verdicts_match() {
         assert_eq!(*kind, want, "{name}");
         assert_ne!(*kind, Kind::Rejected, "{name}: a census row must not be Rejected");
         if *raw {
-            assert_eq!(*kind, Kind::NotCovered, "{name}: a Raw or heap line is NotCovered (Goal 5)");
+            assert_eq!(*kind, Kind::NotCovered, "{name}: a Raw line is NotCovered (Goal 5)");
         }
     }
     for (name, _) in TARGETS.iter().filter(|(_, stage)| *stage == "S2c") {
@@ -399,4 +399,29 @@ fn census_gate_work() {
         assert!(stated, "{name}: the proof's inferred type is not the statement as built");
     }
     super::gate::check_work_golden("gate_work_census", &out);
+}
+
+/// The positions of `src`'s compiled module whose record has no source reading (`source_fn` is `None`), as the gate's
+/// `build` reads them (`fast`, the module's own `nested`).
+fn unread_positions(src: &str) -> Vec<usize> {
+    let (s, _, frag) = super::gate::uncompiled(src);
+    let (sources, records) = (frag.sources(), frag.records());
+    let pos_of = |x: Hash| sources.iter().position(|t| *t == Some(x));
+    let nest = crate::proof::gate::nested(&frag);
+    (0..records.len())
+        .filter(|&p| match (records[p], sources[p]) {
+            (Some(r), Some(t)) => crate::proof::gate::source_fn(tatic_wasm::wasm::table(), &s, t, r, &records, &pos_of, true, nest).is_none(),
+            _ => false,
+        })
+        .collect()
+}
+
+/// A capturing closure picked by an `if` that is not in tail position stays outside the source reading (`parse` takes an
+/// `If` only in tail position): the same term with the `if` removed is read.
+#[test]
+fn the_capturing_if_row_is_refused_at_its_non_tail_if() {
+    let with_if = unread_positions(r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))");
+    assert!(!with_if.is_empty(), "a position is outside what the source reading takes");
+    let without = unread_positions(r"\x. (\g. g 5) (\y. x + y)");
+    assert!(without.is_empty(), "{without:?}");
 }

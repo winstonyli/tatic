@@ -210,6 +210,33 @@ mod tests {
         assert_eq!(arg_ranges(&before, 2, &[2], tatic_wasm::wasm::table()), vec![0..call.len(), call.len()..call.len() + 1]);
     }
 
+    /// A `Call` argument that is a closure record (the lowering's `push_closure_env`: the allocation into a scratch slot, each
+    /// capture stored through it, the slot read last) is one range: the `local.set` and the `store`s, which push nothing,
+    /// join the argument that follows them with the words that feed them.
+    #[test]
+    fn arg_ranges_takes_a_record_argument_whole() {
+        let record = vec![
+            row("i32.const", 16),
+            row("alloc", 0),
+            row("extend", 0),
+            row("local.set", 5),
+            row("local.get", 5),
+            row("wrap", 0),
+            row("local.get", 0),
+            row("store", 0),
+            row("local.get", 5),
+            row("wrap", 0),
+            row("local.get", 1),
+            row("store", 8),
+            row("local.get", 5),
+        ];
+        let table = tatic_wasm::wasm::table();
+        let before = [vec![row("const", 7)], record.clone()].concat();
+        assert_eq!(arg_ranges(&before, 2, &[2], table), vec![0..1, 1..1 + record.len()]);
+        let before = [record.clone(), vec![row("const", 7)]].concat();
+        assert_eq!(arg_ranges(&before, 2, &[2], table), vec![0..record.len(), record.len()..record.len() + 1]);
+    }
+
     /// An `If` or a `Br` before the arguments ends the look-back instead of reaching `effect` (which panics on them).
     #[test]
     fn arg_ranges_stops_at_an_if_or_a_br_before_the_arguments() {

@@ -246,18 +246,24 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **Guard Bit sites** — what: carry the row's domain at Bit (comparison) sites as at Word sites. Why parked: every Bit
   row is total today, so the guard would always be taken. Trigger: the first partial Bit row (`tatic-wasm/src/wasm.rs#wasm_rows_are_closed_and_typed` fails on one). Evidence:
   `tatic-wasm/src/machine.rs#interp` (its `binop` guards only Word rows), verified 2026-11-13. Status: parked.
-- **The heap relation on the frame (after v0.8)** — what: `Mem` becomes `V x Heap` and the `Store`/`Load` rows
-  return; the machine's types, call row and interpreters stay as v0.8 leaves them, and the generator binds the memory's
-  parts separately. Why parked: no v0.8 target allocates. Trigger: the first gate target that allocates or reads a
-  record (the 6 heap rows of `docs/tier-cycle/`, "What blocks the NotCovered rows: a census"; all 6 are still `NotCovered` at v0.11; "What blocks the last NotCovered rows" maps them). Evidence: `docs/tier-cycle/`, "The heap on the frame, behind one memory
-  argument: a spike" and "A caller's cell across a call to another function: a spike"; what is shown and open is in
-  `docs/decisions/2026-11-10-v08-shape-and-any-backend.md`, "Open: a heap relation for callees", verified 2026-11-11.
-  Status: held for v0.12 (decision z1, 2026-11-15; `ROADMAP.md`).
+- **Allocator bounds and the 32-bit allocation pointer** (v0.12 step 3) — what: out of memory is outside the proof.
+  `$alloc` drops `memory.grow`'s result, so a refused grow goes unnoticed and the next store past the memory traps;
+  wasm's allocation pointer is an `i32` and wraps only past 2^32, after that a trap (inference). A trap is no answer,
+  not a wrong one; the abstract memory `Mem al nx ld st` has no bound. Why parked: no target allocates near the limit.
+  Trigger: a row that allocates near the memory limit, or an allocator change. Evidence:
+  `crates/tatic/src/jit/lower_wat/templates.rs#emit_allocator`; `docs/proven.md`, "Trusted base", verified 2026-11-16.
+  Status: parked.
+- **A `rec` closure value in the source reading** (v0.12 step 3) — what: `parse` reads a closure value only for a
+  non-recursive combinator (`Shape::Combinator { is_rec: false }`), so a `Pointer` loop whose closure value is built
+  by its caller stays `NotCovered` (`proof/tests/capturing.rs#a_capturing_pointer_loop_stays_not_covered_at_its_rec_closure_value`).
+  Why parked: the spec's D4 table leaves it out (a `rec` closure's self binder is no value); the memory rows are no
+  longer the blocker. Trigger: a census row or JIT term that builds a `rec` closure value. Evidence:
+  `crates/tatic/src/proof/gate.rs` (`parse`, `Shape::Combinator`), verified 2026-11-16. Status: parked.
 - **Direct calls into `Pointer` records** (decision y1, 2026-11-13; narrowed at v0.12 step 1) — what: a module whose
   lowering emits a direct `call $cK` into a record reached through an env pointer, pushing the env word first. Since
   step 1 `Call` pops the callee's width and `shape_check` takes it, so the machine is ready; what is left is `parse`:
   a `CombinatorCall` into a `Pointer` callee is refused (`NotCovered`; `proof/tests/capturing.rs#a_direct_call_into_a_pointer_record_is_refused`).
-  Why parked: reading the env word at the caller needs the heap rows (step 4 of the v0.12 spec). Trigger: step 4, or
+  Why parked: reading the env word at the caller is step 4 of the v0.12 spec (the heap rows landed at step 3). Trigger: step 4, or
   a census row that calls a bare-value combinator directly. Evidence: `crates/tatic/src/proof/gate.rs` (`parse`,
   `CombinatorCall`), verified 2026-11-16. Status: parked.
 - **Closures of more than one arity in one module** (decision e1, 2026-11-14) — what: the gate reads closure values

@@ -1,9 +1,9 @@
 //! The wasm table: the `i64` rows the lowering emits and the machine runs (`ops.rs` builds them).
 use super::*;
 use machine::{Class, Table};
-use ops::{circuit_row, const_row, i32_const_row, local_get_row, local_set_row, unary_row, Dom};
+use ops::{alloc_row, circuit_row, const_row, i32_const_row, load_row, local_get_row, local_set_row, store_row, unary_row, Dom};
 
-/// The wasm rows: `const`, `local.get`, `local.set`, the word rows `add` `sub` `mul` `mod` (`mod` partial: `Dom::NONZERO_SECOND`), and the bit rows `lt` `le` `eq` `lt_u` (`lt_u` has no
+/// The wasm rows: `const`, `local.get`, `local.set`, the memory rows `alloc` `load` `store` (over the abstract memory, `ops.rs`), the word rows `add` `sub` `mul` `mod` (`mod` partial: `Dom::NONZERO_SECOND`), and the bit rows `lt` `le` `eq` `lt_u` (`lt_u` has no
 /// source operator; it serves the `lt`-for-`lt_u` control only). Built once per process: every reader (the lowering,
 /// the gate's two sides, the fragment predicate, eval) shares this one table.
 pub fn table() -> &'static Table {
@@ -26,6 +26,9 @@ pub fn table() -> &'static Table {
         unary_row!("wrap", wrap, "i32.wrap_i64"),
         unary_row!("extend", extend, "i64.extend_i32_u"),
         i32_const_row(),
+        alloc_row(),
+        load_row(),
+        store_row(),
     ]))
 }
 
@@ -43,10 +46,10 @@ mod tests {
         let t = table();
         let m = Machine { n, fw: 2, table: t };
         let v = bv_ty(n);
-        assert_eq!(t.names(), ["const", "local.get", "local.set", "add", "sub", "mul", "mod", "lt", "le", "eq", "lt_u", "shl", "shr_u", "or", "wrap", "extend", "i32.const"]);
-        let cases: [(&str, i64); 18] = [
+        assert_eq!(t.names(), ["const", "local.get", "local.set", "add", "sub", "mul", "mod", "lt", "le", "eq", "lt_u", "shl", "shr_u", "or", "wrap", "extend", "i32.const", "alloc", "load", "store"]);
+        let cases: [(&str, i64); 21] = [
             ("const", 3), ("local.get", 0), ("local.get", 1), ("local.set", 1), ("add", 0), ("sub", 0), ("mul", 0), ("mod", 0), ("lt", 0), ("le", 0), ("eq", 0), ("lt_u", 0),
-            ("shl", 0), ("shr_u", 0), ("or", 0), ("wrap", 0), ("extend", 0), ("i32.const", 7),
+            ("shl", 0), ("shr_u", 0), ("or", 0), ("wrap", 0), ("extend", 0), ("i32.const", 7), ("alloc", 0), ("load", 8), ("store", 8),
         ];
         for (name, operand) in cases {
             let row = t.row(name).unwrap_or_else(|| panic!("no row {name}"));
@@ -73,16 +76,16 @@ mod tests {
     }
 
     /// A row admits an operand exactly where its printed line depends on it, and those are the rows whose meaning
-    /// depends on it too (definitional equality, not structural): the four that print one.
+    /// depends on it too (definitional equality, not structural): the six that print one (`alloc` prints none).
     #[test]
-    fn the_operand_rule_admits_exactly_the_four_rows_that_print_it() {
+    fn the_operand_rule_admits_exactly_the_rows_that_print_it() {
         let t = table();
         let m = Machine { n: 8, fw: 2, table: t };
         let names = t.names();
-        assert_eq!(names.len(), 17);
+        assert_eq!(names.len(), 20);
         let mut reads: Vec<&str> = names.iter().copied().filter(|n| t.row(n).unwrap().reads_operand(1)).collect();
         reads.sort();
-        assert_eq!(reads, ["const", "i32.const", "local.get", "local.set"]);
+        assert_eq!(reads, ["const", "i32.const", "load", "local.get", "local.set", "store"]);
         for name in names {
             let row = t.row(name).unwrap();
             let (a, b) = ((row.meaning)(&mut Cx::default(), &m, 0), (row.meaning)(&mut Cx::default(), &m, 1));

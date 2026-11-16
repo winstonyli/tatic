@@ -2,7 +2,7 @@
 //! `wasm::table` lists them). The lowering prints a row's line and the machine runs its meaning, so a row is the one
 //! place the two meet; `wasm_rows_are_closed_and_typed` and tatic's table check guard it.
 use super::*;
-use machine::{Machine, Row};
+use machine::{mkpair, Machine, Row};
 
 /// Where a row has a value. `holds` decides it on the source's `i64` operands (eval and the table test read it);
 /// `circuit` is the same as a closed `V -> V -> Bv_1` at width `n`, which the machine and the source side both put in
@@ -103,3 +103,70 @@ macro_rules! unary_row {
     };
 }
 pub(crate) use unary_row;
+
+/// A memory row's operator: `\Mem al nx ld st (x_1..x_p : V) (mu : Mem). body`, `body` given those binders as
+/// `[Mem, al, nx, ld, st, x.., mu]`. Its type is `Machine::mem_op_ty`.
+fn mem_operator(m: &Machine, p: usize, body: &dyn Fn(&mut Cx, &Machine, &[At]) -> Expr) -> Expr {
+    let v = m.v();
+    let mut tys: Vec<Ty> = vec![
+        ty!(|_c, _x| sort(0)),
+        ty!(|c, x| arrow(c.at(x[0]), arrow(v, v))),
+        ty!(|c, x| arrow(c.at(x[0]), arrow(v, c.at(x[0])))),
+        ty!(|c, x| arrow(c.at(x[0]), arrow(v, arrow(v, v)))),
+        ty!(|c, x| arrow(c.at(x[0]), arrow(v, arrow(v, arrow(v, c.at(x[0])))))),
+    ];
+    tys.extend((0..p).map(|_| ty!(|_c, _x| v)));
+    tys.push(ty!(|c, x| c.at(x[0])));
+    tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| body(c, m, x))
+}
+
+/// The `alloc` row (`call $alloc`, no operand): pops a size `n`, pushes the address of a fresh block and the memory
+/// after it, `\n mu. (al mu n, nx mu n)`.
+pub fn alloc_row() -> Row {
+    Row {
+        name: "alloc",
+        class: machine::Class::Mem11,
+        meaning: |_c, m: &Machine, _| {
+            mem_operator(m, 1, &|c, _, x| {
+                let (n, mu) = (c.at(x[5]), c.at(x[6]));
+                mkpair(c.at(x[0]), app2(c.at(x[1]), mu, n), app2(c.at(x[2]), mu, n))
+            })
+        },
+        dom: Dom::TOTAL,
+        line: |_| "call $alloc".to_string(),
+    }
+}
+
+/// The `load` row (`i64.load offset=k`, the operand the byte offset): pops an address, pushes the word at offset `k`
+/// and leaves the memory, `\a mu. (ld mu a k, mu)`.
+pub fn load_row() -> Row {
+    Row {
+        name: "load",
+        class: machine::Class::Mem11,
+        meaning: |_c, m: &Machine, k| {
+            mem_operator(m, 1, &|c, m, x| {
+                let (a, mu) = (c.at(x[5]), c.at(x[6]));
+                mkpair(c.at(x[0]), apps(c.at(x[3]), vec![mu, a, lit(m.n, k as u128)]), mu)
+            })
+        },
+        dom: Dom::TOTAL,
+        line: |k| format!("i64.load offset={k}"),
+    }
+}
+
+/// The `store` row (`i64.store offset=k`, the operand the byte offset): pops a value (on top) and an address, writes
+/// the value at offset `k`, `\a v mu. st mu a k v`.
+pub fn store_row() -> Row {
+    Row {
+        name: "store",
+        class: machine::Class::Mem20,
+        meaning: |_c, m: &Machine, k| {
+            mem_operator(m, 2, &|c, m, x| {
+                let (a, v, mu) = (c.at(x[5]), c.at(x[6]), c.at(x[7]));
+                apps(c.at(x[4]), vec![mu, a, lit(m.n, k as u128), v])
+            })
+        },
+        dom: Dom::TOTAL,
+        line: |k| format!("i64.store offset={k}"),
+    }
+}

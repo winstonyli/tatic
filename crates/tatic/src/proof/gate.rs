@@ -14,7 +14,7 @@ use hashbrown::HashSet;
 use tatic_kernel::{scoped, within_work, Expr, OverWork};
 use tatic_wasm::encoding::{holds, low_bits};
 use tatic_wasm::machine::sim::prove;
-use tatic_wasm::machine::source::{apply, src_fn, Src};
+use tatic_wasm::machine::source::{src_fn, Src, CELL_BYTES};
 use tatic_wasm::machine::statement::{call_cycle, statement, ModEntry, SrcFn};
 use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, visit_ins, Class, EnvAccess, Entry, Ins, Machine, Table};
 
@@ -74,8 +74,8 @@ fn closure_width(args: usize) -> usize {
 /// position), whether closure values and calls are read (`build`'s `fast`: positions are the closure words' table
 /// values, every closure call and closure has one width, and the table has the rows that pack and unpack one), and
 /// whether closure calls are read nested (`nested`).
-struct Reading<'a> {
-    table: &'a Table,
+struct Reading<'a, 't> {
+    table: &'t Table,
     store: &'a TermStore,
     arity: usize,
     width: usize,
@@ -90,43 +90,58 @@ struct Reading<'a> {
 
 /// The variable `v` of the function's scope as a source: a parameter is slot `width - 1 - v` (de Bruijn 0 is the last
 /// parameter, written here, not taken from `shape::local_index`); a capture is the rank `j` of `v - base` among
-/// `free_vars` (`base` is the arity, or the arity + 1 under `Rec`), slot `j` in a `Direct` record. A capture of a
-/// `Pointer` record is a load through its env word, which is not read yet; the self binder is not a value.
-fn read_var(rd: &Reading, v: u32) -> Option<Src> {
+/// `free_vars` (`base` is the arity, or the arity + 1 under `Rec`): slot `j` in a `Direct` record, and in a `Pointer`
+/// record the load at byte offset `CELL_BYTES * j` through its env word, slot 0, which reads the memory as it stands
+/// (D4's `Record` stores at the same offsets). The self binder is not a value.
+fn read_var<'t>(rd: &Reading<'_, 't>, v: u32) -> Option<Src<'t>> {
     let v = v as usize;
     if v < rd.arity {
         return Some(Src::Param(rd.width - 1 - v));
     }
     let rel = u32::try_from(v.checked_sub(rd.arity + usize::from(rd.self_idx.is_some()))?).ok()?;
     let j = rd.caps.iter().position(|&c| c == rel)?;
-    (rd.env == EnvAccess::Direct).then_some(Src::Param(j))
+    match rd.env {
+        EnvAccess::Direct => Some(Src::Param(j)),
+        EnvAccess::Pointer => Src::op(rd.table, "load", (CELL_BYTES * j as u128) as i64, vec![Src::Param(0)]),
+    }
 }
 
-/// `h` as a `Src`: only a tail position admits an `If`. `None` outside what `cps` reads.
-fn parse(rd: &Reading, h: Hash, tail: bool) -> Option<Src> {
+/// The closure word of the combinator `h` (a `Pointer` record at module position `pos`): `or (shl (Record caps) 32) pos`,
+/// the lowering's `pack`. `caps` are `h`'s captures read in this scope; none is `Record([])`, `Lit 0`.
+fn closure_word<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+    let (a, body, is_rec) = peel(rd.store, h)?;
+    (a > 0).then_some(())?;
+    let caps = free_vars(rd.store, body, a, is_rec).into_iter().map(|v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
+    let pos = (rd.pos_of)(h)?;
+    let env = Src::op(rd.table, "shl", 0, vec![Src::record(rd.table, caps)?, Src::Lit(32)])?;
+    Src::op(rd.table, "or", 0, vec![env, Src::Lit(pos as u128)])
+}
+
+/// `h` as a `Src`: only a tail position admits an `If`. `None` outside what `cps` reads, and where `rd.table` lacks a
+/// row the reading needs (each constructor looks its rows up).
+fn parse<'t>(rd: &Reading<'_, 't>, h: Hash, tail: bool) -> Option<Src<'t>> {
     let (arity, store) = (rd.arity, rd.store);
-    let sub = |h, tail| parse(rd, h, tail).map(Box::new);
-    let all = |hs: Vec<Hash>| -> Option<Vec<Src>> { hs.into_iter().map(|a| parse(rd, a, false)).collect() };
-    let args = |hs: Vec<Hash>, want: usize| -> Option<Vec<Src>> {
+    let sub = |h, tail| parse(rd, h, tail);
+    let all = |hs: Vec<Hash>| -> Option<Vec<Src<'t>>> { hs.into_iter().map(|a| parse(rd, a, false)).collect() };
+    let args = |hs: Vec<Hash>, want: usize| -> Option<Vec<Src<'t>>> {
         let args = all(hs)?;
         (args.len() == want).then_some(args)
     };
     match classify(store, h, arity, rd.self_idx) {
         Shape::If(c, t, e) if tail => {
             let Shape::Prim(p, a, b) = classify(store, c, arity, rd.self_idx) else { return None };
-            rd.table.row(p.name()).is_some_and(|r| r.class == Class::Bit).then_some(())?;
-            Some(Src::If(p.name(), sub(a, false)?, sub(b, false)?, sub(t, true)?, sub(e, true)?))
+            Src::cond(rd.table, p.name(), sub(a, false)?, sub(b, false)?, sub(t, true)?, sub(e, true)?)
         }
         Shape::Var(i) => read_var(rd, i),
         Shape::Lit(v) => Some(Src::Lit((v as u64 as u128) & low_bits(N))),
         Shape::Prim(p, a, b) => {
             rd.table.row(p.name()).is_some_and(|r| r.class == Class::Word).then_some(())?;
-            Some(Src::Prim(p.name(), sub(a, false)?, sub(b, false)?))
+            Src::op(rd.table, p.name(), 0, vec![sub(a, false)?, sub(b, false)?])
         }
         // a self call passes its own env words, the slots before its parameters, then its arguments
         Shape::SelfCall(hs) => Some(Src::Call(None, (0..rd.width - arity).map(Src::Param).chain(args(hs, arity)?).collect())),
         // a call of a parameter or a capture: a closure call
-        Shape::VarCall { var, args: hs, .. } if rd.fast => Some(apply(read_var(rd, var)?, all(hs)?, rd.nest)),
+        Shape::VarCall { var, args: hs, .. } if rd.fast => Src::apply(rd.table, read_var(rd, var)?, all(hs)?, rd.nest),
         // a saturated call of a literal combinator the registry holds, its captures read in the caller and passed first;
         // past its arity, the result is called. A callee reached through an env pointer is not read yet
         Shape::CombinatorCall { root, arity: callee, args: mut hs } => {
@@ -140,15 +155,11 @@ fn parse(rd: &Reading, h: Hash, tail: bool) -> Option<Src> {
                 return Some(call);
             }
             rd.fast.then_some(())?;
-            Some(apply(call, all(extra)?, rd.nest))
+            Src::apply(rd.table, call, all(extra)?, rd.nest)
         }
-        // a closed closure value, packed as the lowering packs it: `i32.const 0; extend; shl 32; or position`
-        Shape::Combinator { is_rec: false } if rd.fast => {
-            let (a, body, is_rec) = peel(store, h)?;
-            (a > 0 && free_vars(store, body, a, is_rec).is_empty()).then_some(())?;
-            let env = Src::Prim("shl", Box::new(Src::Lit(0)), Box::new(Src::Lit(32)));
-            Some(Src::Prim("or", Box::new(env), Box::new(Src::Lit((rd.pos_of)(h)? as u128))))
-        }
+        // a closure value, packed as the lowering packs it: its captures stored in a record, `extend`ed and shifted into
+        // the high half, the position in the low half
+        Shape::Combinator { is_rec: false } if rd.fast => closure_word(rd, h),
         _ => None,
     }
 }
@@ -158,8 +169,8 @@ fn parse(rd: &Reading, h: Hash, tail: bool) -> Option<Src> {
 /// and captures sit; `records` is the module's, for a callee's `EnvAccess`. The closure is built from the term, the
 /// table and the registry (`pos_of`) alone, never from the `Ins` list, so a lowering bug cannot cancel itself.
 /// `fast` is `build`'s: whether the module's closure words are plain positions and its closures and closure calls share
-/// one width. Closures are read only then, and only
-/// when the table has the rows that pack and unpack a closure word. `nest` is `build`'s `nested`: each closure call is
+/// one width. Closures are read only then (a row a constructor needs that the table lacks makes the term unread).
+/// `nest` is `build`'s `nested`: each closure call is
 /// read as one-argument `Apply`s, as `compile::build` nests them.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn source_fn<'s>(
@@ -173,7 +184,6 @@ pub(crate) fn source_fn<'s>(
     nest: bool,
 ) -> Option<(usize, Box<SrcFn<'s>>)> {
     let (arity, body, is_rec) = peel(store, h)?;
-    let fast = fast && ["shl", "shr_u", "or", "wrap"].iter().all(|r| table.row(r).is_some());
     let caps = free_vars(store, body, arity, is_rec);
     let rd = Reading { table, store, arity, width: rec.width, env: rec.env, caps, self_idx: is_rec.then_some(arity as u32), records, pos_of, fast, nest };
     let src = parse(&rd, body, true)?;

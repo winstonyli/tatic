@@ -536,7 +536,6 @@ fn covered_code_with_raw_or_ill_formed_is_rejected_and_not_installed() {
 #[test]
 fn what_cps_cannot_take_is_not_covered() {
     let cases: Vec<(&str, Box<dyn Fn(&mut TermStore) -> Hash>)> = vec![
-        ("a capturing closure", Box::new(|s: &mut TermStore| source(s, r"\x g. g (\y. x + y)"))),
         ("a partial application", Box::new(|s: &mut TermStore| source(s, r"\x. (\a b. a + b) x"))),
         ("an If in an operand", Box::new(|s: &mut TermStore| source(s, r"\a b. 1 + (if a < b then a else b)"))),
         (
@@ -912,3 +911,4 @@ fn gate_work_by_shape() {
     }
     check_work_golden("gate_work_shape", &out);
 }
+
