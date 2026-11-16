@@ -522,6 +522,24 @@ fn step4_dropped_env_word_is_rejected() {
     check_frag("the env word dropped from a direct call into a Pointer record", &pointer_called_directly, with_entry(frag, |e| Entry { code: dropped, ..e }), Shape);
 }
 
+/// Mutants of a `rec` closure value (decision q1): the entry of `proof/tests/capturing.rs#a_capturing_pointer_loop_built_as_a_rec_closure_value_is_accepted`
+/// packs `g`'s word as `.. local.get 0; store; local.get 2; const 32; shl; const 1; or`. Storing the other parameter as
+/// the capture, dropping the shift, or naming another position each part from the source.
+#[test]
+fn rec_closure_value_mutants_are_rejected() {
+    let subject = || super::gate::uncompiled(r"\k n. (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k))");
+    let code = subject().2.entry().code.clone();
+    let store = [get(0), row("store")];
+    let pack = [get(2), konst(32), row("shl"), konst(1), row("or")];
+    for (label, mutant) in [
+        ("the other parameter stored as the rec closure's capture", splice_at(&code, 8, &store, &[get(1), row("store")])),
+        ("the rec closure word's shift dropped", splice_at(&code, 10, &pack, &[get(2), konst(1), row("or")])),
+        ("the rec closure word naming another position", splice_at(&code, 10, &pack, &[get(2), konst(32), row("shl"), konst(0), row("or")])),
+    ] {
+        check(label, &subject, mutant, Walk);
+    }
+}
+
 /// `code` with every row `name` whose operand is `from` (at any depth) given the operand `to`.
 pub(super) fn retarget(code: &[Ins], name: &'static str, from: i64, to: i64) -> Vec<Ins> {
     code.iter()
