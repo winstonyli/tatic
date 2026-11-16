@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Capturing closures through the gate Implementation Plan

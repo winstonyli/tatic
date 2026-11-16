@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Capturing closures through the gate: env words as parameters, and the memory mirrored in the source
