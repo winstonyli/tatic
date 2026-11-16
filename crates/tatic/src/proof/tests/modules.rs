@@ -282,6 +282,25 @@ fn a_local_get_past_width_plus_code_is_rejected_by_shape() {
     check_frag("a callee reading the slot at width + code", &subject, with_record(f, 0, |e| Entry { code: body(bound), ..e }), Layer::Shape);
 }
 
+/// The neighbour just inside the bound (width + code - 1, past the old width-only bound): the shape check lets it
+/// through (a later layer may still refuse it).
+#[test]
+fn a_local_get_just_inside_width_plus_code_is_not_a_shape_error() {
+    let b: Build = src(r"\a b. (\x. x + 1) (a + b)");
+    let subject = subject_of(&b);
+    let f = subject().2;
+    let width = f.records()[0].unwrap().width;
+    let body = |slot: i64| vec![get(slot), konst(1), Ins::Row { name: "add", operand: 0 }];
+    let inside = width as i64 + body(0).len() as i64 - 1;
+    assert!(inside as usize >= width);
+    let (s, h, _) = subject();
+    let mutant = with_record(f, 0, |e| Entry { code: body(inside), ..e });
+    big(move || {
+        let v = gate(tatic_wasm::wasm::table(), &s, h, &mutant);
+        assert!(!matches!(v, Verdict::Rejected(Layer::Shape, _)), "{v:?}");
+    });
+}
+
 /// The kernel negative for a call term: twice_inc_5's proof is not a proof of let_bound_factorial_10's statement, nor
 /// the reverse (each is a proof of its own).
 #[test]

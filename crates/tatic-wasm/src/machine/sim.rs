@@ -110,9 +110,7 @@ struct CallRule<'t> {
 /// where the restart's frame carries them; 0 for a record with no restart (its scratch is written before it is read)
 /// and for a callee (its law is the statement's, with no pad). `own` is whether `e` is the record being proved.
 fn pad(e: &Entry, own: bool) -> usize {
-    let mut br = false;
-    visit_ins(&e.code, &mut |i| br |= matches!(i, Ins::Br));
-    if own && br { e.locals() - e.width } else { 0 }
+    if own && holds_br(&e.code) { e.locals() - e.width } else { 0 }
 }
 
 /// `p` binders of type `V`, nested inside a callback.

@@ -173,4 +173,5 @@ fn nested_head_slots_do_not_collide() {
     for x in [0, 5] {
         assert_eq!(jit.apply(&s, h, &[x]), crate::lang::eval::apply_term(&s, h, &[x]), "x={x}");
     }
+    assert!(jit.stats.compiled >= 1 && jit.stats.interpreted == 0, "the applies run as installed code: {:?}", jit.stats);
 }

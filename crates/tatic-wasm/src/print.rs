@@ -1,7 +1,7 @@
 //! WAT text for a function body: each `Ins` prints one fixed line shape at its depth (spec
 //! 2026-11-08-v07-straight-line-gate-design.md, section 5). Module scaffolding stays with the lowering in tatic.
 use super::*;
-use machine::{EnvAccess, Entry, Ins, Table};
+use machine::{holds_br, EnvAccess, Entry, Ins, Table};
 
 /// The label of module position `pos`: `$f` for the entry, `$c{pos}` otherwise.
 fn label(pos: usize, entry_pos: usize) -> String {
@@ -27,15 +27,6 @@ pub fn print_func(table: &Table, pos: usize, entry_pos: usize, e: &Entry, out: &
         print_body(table, &e.code, 4, true, entry_pos, out);
     }
     out.push_str("  )\n");
-}
-
-/// Whether `code` holds a `Br` at any depth.
-fn holds_br(code: &[Ins]) -> bool {
-    code.iter().any(|i| match i {
-        Ins::Br => true,
-        Ins::If(t, e) => holds_br(t) || holds_br(e),
-        _ => false,
-    })
 }
 
 /// The tail rule: instruction `i` of a sequence of `len` is in tail position when the sequence is (`tail`) and it is

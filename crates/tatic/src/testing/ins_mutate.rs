@@ -76,10 +76,12 @@ pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &[usize], table:
                 let (pops, pushes) = effect(&before[start]);
                 need += pops - pushes;
             }
-            match start.checked_sub(1).map(|p| effect(&before[p])) {
-                Some((pops, 0)) => {
+            // an argument's value may follow rows that push nothing (a `local.set` of the head, a `store`): they belong to it
+            // (only a row is looked at: an `If`, `Br` or `Raw` before the argument ends it)
+            match start.checked_sub(1).map(|p| &before[p]) {
+                Some(row @ Ins::Row { .. }) if effect(row).1 == 0 => {
                     start -= 1;
-                    need = pops;
+                    need = effect(row).0;
                 }
                 _ => break,
             }
@@ -206,6 +208,16 @@ mod tests {
         let call = [&head[..], &closure_call(row("const", 3), 6)[1..]].concat();
         let before = [call.clone(), vec![row("const", 7)]].concat();
         assert_eq!(arg_ranges(&before, 2, &[2], tatic_wasm::wasm::table()), vec![0..call.len(), call.len()..call.len() + 1]);
+    }
+
+    /// An `If` or a `Br` before the arguments ends the look-back instead of reaching `effect` (which panics on them).
+    #[test]
+    fn arg_ranges_stops_at_an_if_or_a_br_before_the_arguments() {
+        let table = tatic_wasm::wasm::table();
+        for fence in [Ins::If(vec![row("const", 1)], vec![row("const", 2)]), Ins::Br] {
+            let before = vec![fence, row("local.get", 0), row("local.get", 1)];
+            assert_eq!(arg_ranges(&before, 2, &[2], table), vec![1..2, 2..3]);
+        }
     }
 
     /// The guard that a plain argument of several instructions is not cut in the middle, nor merged with the next: `a; b;

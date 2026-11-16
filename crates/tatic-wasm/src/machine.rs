@@ -289,6 +289,13 @@ pub fn visit_ins(code: &[Ins], f: &mut dyn FnMut(&Ins)) {
     }
 }
 
+/// Whether `code` holds a `Br` at any depth (the loop form's restart).
+pub fn holds_br(code: &[Ins]) -> bool {
+    let mut br = false;
+    visit_ins(code, &mut |i| br |= matches!(i, Ins::Br));
+    br
+}
+
 /// The module's dynamic set for the width `width`: the positions `p` (ascending) whose record is reached through an
 /// environment pointer and has that width, which are the only ones a closure call of that width can enter (a `Direct`
 /// record's slot 0 is an `i64`, so its type is not `$ty{width}` and wasm traps on the call). The one place the set is
