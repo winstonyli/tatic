@@ -152,3 +152,17 @@ fn tail_rule_prints_both_forms_in_one_body() {
         assert_eq!(jit.apply(&s, h, &[n]), want, "n={n}");
     }
 }
+
+#[test]
+fn a_call_in_a_non_tail_if_arm_prints_call() {
+    // the `If` is under `1 +`, so its arms are not in tail position and the self call in one stays a `call`
+    let mut s = crate::lang::term::TermStore::new();
+    let h = crate::support::samples::source(&mut s, "rec f n = 1 + (if n <= 0 then 0 else f (n - 1))");
+    let wat = crate::jit::compile::try_compile(&s, h).unwrap().wat();
+    assert_eq!(wat.matches("return_call $f").count(), 0, "{wat}");
+    assert_eq!(wat.matches("call $f").count(), 1, "{wat}");
+    let at_if = wat.find("if (result").expect("a value-producing if");
+    let at_end = at_if + wat[at_if..].find("end").expect("its end");
+    let at_call = wat.find("call $f").unwrap();
+    assert!(at_if < at_call && at_call < at_end, "{wat}");
+}

@@ -582,6 +582,51 @@ fn a_term_over_the_budget_is_not_covered() {
     applies_like_eval(&s, h, &[&[3]]);
 }
 
+/// An `If` outside tail position is read: in a condition's comparison, before a call's continuation in an arm, in a
+/// self call's argument, and nested in another non-tail `If`'s arm. The JIT agrees with eval on each.
+#[test]
+fn non_tail_ifs_are_read() {
+    let texts = [
+        r"\a b. if (if a < b then a else b) < 1 then 1 else 0",
+        "rec f n = 1 + (if n <= 0 then 0 else f (n - 1))",
+        "rec f n = if n <= 0 then 0 else f (if n < 5 then n - 1 else n - 2)",
+        r"\a b. 1 + (if a < b then 2 * (if b < a then a else b) else b)",
+    ];
+    for text in texts {
+        big(move || {
+            let mut s = TermStore::new();
+            let h = source(&mut s, text);
+            let frag = crate::jit::compile::try_compile(&s, h).expect(text);
+            assert_eq!(gate(tatic_wasm::wasm::table(), &s, h, &frag), Verdict::Accepted, "{text}");
+            let arity = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
+            applies_like_eval(&s, h, &[&vec![12; arity], &vec![5; arity], &vec![-3; arity]]);
+        });
+    }
+}
+
+/// k `If`s summed as operands, `a` and `b` swapping places every other `If`.
+fn seq(k: usize) -> String {
+    let terms: Vec<String> = (1..=k)
+        .map(|i| if i % 2 == 1 { format!("(if a < b then a + {i} else b - {i})") } else { format!("(if a < b then b + {i} else a - {i})") })
+        .collect();
+    format!(r"\a b. {}", terms.join(" + "))
+}
+
+/// Each sequential non-tail `If` copies the continuation after it into both arms, so the work doubles per `If`: 9 are
+/// `Accepted` (0.46 of the cap), 11 are over it (doc 15, "A non-tail If in the source reading: a spike").
+#[test]
+fn sequential_non_tail_ifs_meet_the_work_cap() {
+    for (k, want) in [(9, Verdict::Accepted), (11, Verdict::NotCovered(format!("over the work budget of {MAX_GATE_WORK}")))] {
+        let v = big(move || {
+            let mut s = TermStore::new();
+            let h = source(&mut s, &seq(k));
+            let frag = crate::jit::compile::try_compile(&s, h).unwrap();
+            gate(tatic_wasm::wasm::table(), &s, h, &frag)
+        });
+        assert_eq!(v, want, "k={k}");
+    }
+}
+
 #[test]
 fn a_closed_straight_line_term_takes_the_gate() {
     let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, "3 + 4"));
