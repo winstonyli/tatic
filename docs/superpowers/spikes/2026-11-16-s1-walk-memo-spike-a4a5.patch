@@ -1,0 +1,351 @@
+diff --git a/crates/tatic-wasm/src/machine/prog.rs b/crates/tatic-wasm/src/machine/prog.rs
+index f6c0451..86d9eae 100644
+--- a/crates/tatic-wasm/src/machine/prog.rs
++++ b/crates/tatic-wasm/src/machine/prog.rs
+@@ -358,8 +358,20 @@ impl Machine<'_> {
+                 cons(c, ctor_idx(Ctor::CallIndirect), vec![a_ty, s_ty, unpack, lit(self.n, *m as u128), r])
+             }
+             Ins::If(t, e) => {
+-                let th = self.seq(c, f, ct, base, t, below(1), ar, &cont);
+-                let el = self.seq(c, f, ct, base, e, below(1), ar, &cont);
++                // both arms end in the same rest at the same stack and depth: build it once (hash-consing makes the term the same)
++                let memo: std::cell::RefCell<Option<(Vec<K>, u32, Expr)>> = std::cell::RefCell::new(None);
++                let once = |c: &mut Cx, st: Vec<K>| {
++                    if let Some((s0, d0, e0)) = &*memo.borrow() {
++                        if *s0 == st && *d0 == c.depth() {
++                            return *e0;
++                        }
++                    }
++                    let r = cont(c, st.clone());
++                    *memo.borrow_mut() = Some((st, c.depth(), r));
++                    r
++                };
++                let th = self.seq(c, f, ct, base, t, below(1), ar, &once);
++                let el = self.seq(c, f, ct, base, e, below(1), ar, &once);
+                 cons(c, ctor_idx(Ctor::If), vec![ty(c, &below(1)), th, el])
+             }
+         }
+diff --git a/crates/tatic-wasm/src/machine/sim.rs b/crates/tatic-wasm/src/machine/sim.rs
+index 22364ad..7ee21f4 100644
+--- a/crates/tatic-wasm/src/machine/sim.rs
++++ b/crates/tatic-wasm/src/machine/sim.rs
+@@ -177,7 +177,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
+                             // the entry itself is a call like any callee's: through `j`, with the hypothesis for its law
+                             let own = CallRule { head: j, g, bm, bs, law: ih, pad: pads };
+                             let all_rules: Vec<CallRule> = std::iter::once(own).chain(rules.iter().copied()).collect();
+-                            let sim = Sim { g: &g, r, mem, ch, d: y[0], km: y[2 + m], ks: y[3 + m], rel: y[4 + m], rules: &all_rules, conts: RefCell::default() };
++                            let sim = Sim { g: &g, r, mem, ch, d: y[0], km: y[2 + m], ks: y[3 + m], rel: y[4 + m], rules: &all_rules, conts: RefCell::default(), joins: RefCell::default(), fresh: std::cell::Cell::new(1 << 20) };
+                             let ya: Vec<Expr> = y[1..1 + m].iter().map(|a| c.at(*a)).collect();
+                             let yp: Vec<Expr> = pd.iter().map(|a| c.at(*a)).collect();
+                             let fr = g.frame(&[ya.clone(), yp].concat());
+@@ -244,6 +244,107 @@ pub fn prove(m: &Machine, module: &[Option<ModEntry>], entry: usize) -> Result<E
+     closed(w, module, entry)
+ }
+ 
++/// A join being walked (`Sim::join`): the stand-ins for the machine's continuation (`x`) and the source's (`y`), the
++/// placeholder for the proof of their relation (`p`), the binder depth they were made at, and the frame and stack the
++/// arms reached `x` with.
++#[derive(Clone)]
++struct Join {
++    x: Expr,
++    y: Expr,
++    p: Expr,
++    depth: u32,
++    seen: Option<(Expr, Expr)>,
++}
++
++/// The machine's rest-of-program terms inside an arm `ctor .. rest fr st mu`: its `rest`, then that one's own last argument,
++/// and so on to the program's end.
++fn rest_chain(arm: &Expr) -> Vec<Expr> {
++    let (_, args) = spine(arm);
++    let mut out = vec![];
++    if args.len() < 4 {
++        return out;
++    }
++    let mut cur = args[args.len() - 4];
++    loop {
++        out.push(cur);
++        match spine(&cur).1.last() {
++            Some(l) => cur = *l,
++            None => break,
++        }
++    }
++    out
++}
++
++/// The terms `N` in `N v m` in `e`, away from binders: a continuation applied to a value and a memory (as `cps` ends an arm).
++fn kont_candidates(e: &Expr) -> Vec<Expr> {
++    fn go(e: &Expr, seen: &mut std::collections::HashSet<u64>, out: &mut Vec<Expr>) {
++        if !seen.insert(tatic_kernel::node_key(e)) {
++            return;
++        }
++        if let tatic_kernel::Node::App(f, _) = e.node() {
++            if let tatic_kernel::Node::App(n, _) = f.node() {
++                if !out.contains(&n) {
++                    out.push(n);
++                }
++            }
++        }
++        e.node().for_kids(|k, under| {
++            if !under {
++                go(k, seen, out)
++            }
++        });
++    }
++    let mut out = vec![];
++    go(e, &mut Default::default(), &mut out);
++    out
++}
++
++/// `e` with every occurrence of the term `from` (as built at `e`'s own depth) replaced by `to`, a term built at that depth
++/// too (shifted under the binders crossed).
++fn replace(e: &Expr, from: &Expr, to: &Expr) -> Expr {
++    fn go(e: &Expr, d: u32, from: &Expr, to: &Expr, memo: &mut std::collections::HashMap<(u64, u32), Expr>) -> Expr {
++        let key = (tatic_kernel::node_key(e), d);
++        if let Some(r) = memo.get(&key) {
++            return *r;
++        }
++        let r = if *e == shift(from, 0, d as i32) {
++            shift(to, 0, d as i32)
++        } else {
++            match e.node() {
++                tatic_kernel::Node::Var(_) | tatic_kernel::Node::Sort(_) | tatic_kernel::Node::Const(_) | tatic_kernel::Node::Free(_) => *e,
++                n => tatic_kernel::grow(|| tatic_kernel::mk(n.map_kids(|x, under| if under { x } else { go(&x, d, from, to, memo) }))),
++            }
++        };
++        memo.insert(key, r);
++        r
++    }
++    go(e, 0, from, to, &mut Default::default())
++}
++
++/// `e` with each `Free` level of `subs` replaced by its term (built at `e`'s depth), shifted under the binders crossed.
++fn subst_free(e: &Expr, subs: &[(u32, Expr)]) -> Expr {
++    fn go(e: &Expr, d: u32, subs: &[(u32, Expr)], memo: &mut std::collections::HashMap<(u64, u32), Expr>) -> Expr {
++        if e.free() == 0 {
++            return *e;
++        }
++        let key = (tatic_kernel::node_key(e), d);
++        if let Some(r) = memo.get(&key) {
++            return *r;
++        }
++        let r = match e.node() {
++            tatic_kernel::Node::Free(l) => match subs.iter().find(|(k, _)| *k == l) {
++                Some((_, t)) => shift(t, 0, d as i32),
++                None => *e,
++            },
++            tatic_kernel::Node::Var(_) | tatic_kernel::Node::Sort(_) | tatic_kernel::Node::Const(_) => *e,
++            n => tatic_kernel::grow(|| tatic_kernel::mk(n.map_kids(|x, under| go(&x, d + under as u32, subs, memo)))),
++        };
++        memo.insert(key, r);
++        r
++    }
++    go(e, 0, subs, &mut Default::default())
++}
++
+ /// One walk's fixed names.
+ struct Sim<'g, 't> {
+     g: &'g G<'t>,
+@@ -261,6 +362,10 @@ struct Sim<'g, 't> {
+     /// same continuation, which holds the next dispatch, so without this the walk is the product of the widths of the
+     /// dispatches run in sequence (`docs/tier-cycle/`, "Unary closure calls nested").
+     conts: RefCell<Vec<(u32, Expr, Expr, Expr)>>,
++    /// The joins being walked (a non-tail `If`'s common continuation, held out as a hypothesis while its arms are walked).
++    joins: RefCell<Vec<Join>>,
++    /// The next level handed to a join's stand-ins.
++    fresh: std::cell::Cell<u32>,
+ }
+ 
+ impl Sim<'_, '_> {
+@@ -331,6 +436,102 @@ impl Sim<'_, '_> {
+         }
+     }
+ 
++
++    /// A non-tail `If`'s common continuation (spike a4): the two arms of a branch on each side end in one continuation (the
++    /// machine's `rest`, one term in both arms; the source's `K`, applied to a different value in each), so the walk
++    /// holds it out as a hypothesis (the stand-ins `x` for the machine's, `y` for the source's), walks each arm to the
++    /// point where it reaches it, and walks the continuation once, under a value and a memory (`p`). Untrusted like the
++    /// rest of the walk: the proof it builds is checked by the kernel. `None` when the shape is not there or any step
++    /// fails; the caller then walks the arms as before.
++    fn join(&self, c: &mut Cx, ma: &[Expr], sa: &[Expr], path: &str) -> Option<Expr> {
++        let (cm2, cm3) = (rest_chain(&ma[2]), rest_chain(&ma[3]));
++        let rm = *cm2.iter().find(|x| cm3.contains(x))?;
++        if Some(&rm) == cm2.last() {
++            return None;
++        }
++        let (k2, k3) = (kont_candidates(&sa[2]), kont_candidates(&sa[3]));
++        let Some(ks) = k2.iter().filter(|k| k3.contains(k)).max_by_key(|k| spine(k).1.len()).copied() else {
++            return None;
++        };
++        if ks == c.at(self.ks) {
++            return None;
++        }
++        let base = self.fresh.get();
++        self.fresh.set(base + 3);
++        let fr = |l: u32| tatic_kernel::mk(tatic_kernel::Node::Free(l));
++        let (x, y, p) = (fr(base), fr(base + 1), fr(base + 2));
++        let (m2, m3) = (replace(&ma[2], &rm, &x), replace(&ma[3], &rm, &x));
++        let (s2, s3) = (replace(&sa[2], &ks, &y), replace(&sa[3], &ks, &y));
++        self.joins.borrow_mut().push(Join { x, y, p, depth: c.depth(), seen: None });
++        let arms = (|| {
++            let pt = self.sim(c, m2, s2, &format!("{path}/then")).ok()?;
++            let pe = self.sim(c, m3, s3, &format!("{path}/else")).ok()?;
++            Some((pt, pe))
++        })();
++        let join = self.joins.borrow_mut().pop()?;
++        let (pt, pe) = arms?;
++        let (frame, pair) = join.seen?;
++        let (rmm, ksm, frm, prm) = (c.mark(rm), c.mark(ks), c.mark(frame), c.mark(pair));
++        let w = self.g.w;
++        let failed: RefCell<bool> = RefCell::new(false);
++        let pp = c.lam(self.g.v(), |c, v| {
++            let mem = w.mem(c, self.mem.mem);
++            c.lam(mem, |c, mu| {
++                let pr = c.at(prm);
++                let tatic_kernel::Node::Pair(fam, _, rest) = pr.node() else {
++                    *failed.borrow_mut() = true;
++                    return refl(pr);
++                };
++                let st = tatic_kernel::mk(tatic_kernel::Node::Pair(fam, c.at(v), rest));
++                let l = apps(c.at(rmm), vec![c.at(frm), st, c.at(mu)]);
++                let r = app2(c.at(ksm), c.at(v), c.at(mu));
++                match self.sim(c, l, r, &format!("{path}/join")) {
++                    Ok(p) => p,
++                    Err(_) => {
++                        *failed.borrow_mut() = true;
++                        refl(l)
++                    }
++                }
++            })
++        });
++        if failed.into_inner() {
++            return None;
++        }
++        let subs = [(base, rm), (base + 1, ks), (base + 2, pp)];
++        let cd = c.mark(ma[1]);
++        Some(cong(c, self.r, self.ch, cd, (ma[2], sa[2], subst_free(&pt, &subs)), (ma[3], sa[3], subst_free(&pe, &subs))))
++    }
++
++    /// The walk reached a join's stand-in `x` on the machine side and `y` on the source side: `x fr (v :: below) mu`
++    /// against `y v mu`, answered by the join's proof `p` at `v` and `mu`. The frame and the stack below are recorded (the
++    /// first time) or checked against the record, for the continuation's own walk.
++    fn stuck_join(&self, c: &Cx, mh: &Expr, ma: &[Expr], sh: &Expr, sa: &[Expr], path: &str) -> Option<Result<Expr, String>> {
++        let (i, j) = {
++            let js = self.joins.borrow();
++            let i = js.iter().rposition(|j| *mh == j.x)?;
++            (i, js[i].clone())
++        };
++        if *sh != j.y || ma.len() != 3 || sa.len() != 2 || c.depth() != j.depth {
++            return Some(Err(format!("{path}: a join's continuation is reached in another shape or under other binders")));
++        }
++        let st = whnf(&ma[1]);
++        let tatic_kernel::Node::Pair(_, top, rest) = st.node() else { return Some(Err(format!("{path}: the join's stack is not a pair"))) };
++        if !def_eq(&top, &sa[0]) || !def_eq(&ma[2], &sa[1]) {
++            return Some(Err(format!("{path}: at the join, the value or the memory differs")));
++        }
++        let mut js = self.joins.borrow_mut();
++        match js[i].seen {
++            None => js[i].seen = Some((ma[0], st)),
++            Some((fr, prev)) => {
++                let tatic_kernel::Node::Pair(_, _, prest) = prev.node() else { unreachable!("recorded as a pair") };
++                if !def_eq(&fr, &ma[0]) || !def_eq(&prest, &rest) {
++                    return Some(Err(format!("{path}: the arms reach the join with different frames or stacks")));
++                }
++            }
++        }
++        Some(Ok(apps(j.p, vec![sa[0], sa[1]])))
++    }
++
+     fn sim_step(&self, c: &mut Cx, m: Expr, s: Expr, path: &str) -> Result<Expr, String> {
+         let (mw, sw) = (whnf(&m), whnf(&s));
+         let ((mh, ma), (sh, sa)) = (spine(&mw), spine(&sw));
+@@ -355,11 +556,17 @@ impl Sim<'_, '_> {
+             if !def_eq(&ma[1], &sa[1]) {
+                 return Err(format!("{path}: the branch conditions differ"));
+             }
++            if let Some(p) = self.join(c, &ma, &sa, path) {
++                return Ok(p);
++            }
+             let pt = self.sim(c, ma[2], sa[2], &format!("{path}/then"))?;
+             let pe = self.sim(c, ma[3], sa[3], &format!("{path}/else"))?;
+             let cd = c.mark(ma[1]);
+             return Ok(cong(c, self.r, self.ch, cd, (ma[2], sa[2], pt), (ma[3], sa[3], pe)));
+         }
++        if let Some(p) = self.stuck_join(c, &mh, &ma, &sh, &sa, path) {
++            return p;
++        }
+         // a call (of the entry itself or of a callee): `F H timeout Bm_c frame mu kont` against `F Hs ts Bs_c args ks'`,
+         // answered by the law of `c` at the arguments read off the source
+         if self.rules.iter().any(|rl| mh == c.at(rl.head)) {
+@@ -407,3 +614,4 @@ impl Sim<'_, '_> {
+ 
+ #[cfg(test)]
+ mod tests;
++
+diff --git a/crates/tatic-wasm/src/machine/source.rs b/crates/tatic-wasm/src/machine/source.rs
+index 35f79a2..2c2f9b0 100644
+--- a/crates/tatic-wasm/src/machine/source.rs
++++ b/crates/tatic-wasm/src/machine/source.rs
+@@ -134,7 +134,10 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
+         Src::If(cond, t, f) => cps(w, e, c, mu, cond, &|c, bit, after| {
+             let after = c.mark(after);
+             let mu1 = c.at(after);
+-            let (t2, f2) = (cps(w, e, c, mu1, t, k), cps(w, e, c, mu1, f, k));
++            let kont = e.kont(c, k);
++            let kont = c.mark(kont);
++            let k2 = |c: &mut Cx, v: Expr, m: Expr| app2(c.at(kont), v, m);
++            let (t2, f2) = (cps(w, e, c, mu1, t, &k2), cps(w, e, c, mu1, f, &k2));
+             e.choose(c, bit, t2, f2)
+         }),
+         Src::Call(to, args) => cps_args(w, e, c, mu, args, vec![], &|c, xs, m1| e.call(c, to.unwrap_or(e.own), xs, m1, k)),
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index c591365..b9d118b 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -65,7 +65,7 @@ impl SEnv<'_> {
+     }
+     /// The continuation `\res mu2. k res mu2` handed to a callee, lifted so the rest of the source it holds is not copied
+     /// each time the call is moved under more binders.
+-    fn kont(&self, c: &mut Cx, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
++    pub(super) fn kont(&self, c: &mut Cx, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
+         let kont = c.lam(bv_ty(self.n), |c, res| {
+             let mem = c.at(self.mem.mem);
+             c.lam(mem, |c, mu2| k(c, c.at(res), c.at(mu2)))
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index ac0e120..dcf5d1a 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -134,7 +134,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash, tail: bool) -> Option<Src<'t>> {
+         (args.len() == want).then_some(args)
+     };
+     match classify(store, h, arity, rd.self_idx) {
+-        Shape::If(c, t, e) if tail => {
++        Shape::If(c, t, e) => {
+             let Shape::Prim(p, a, b) = classify(store, c, arity, rd.self_idx) else { return None };
+             Src::cond(rd.table, p.name(), sub(a, false)?, sub(b, false)?, sub(t, true)?, sub(e, true)?)
+         }
+diff --git a/crates/tatic/src/proof/tests.rs b/crates/tatic/src/proof/tests.rs
+index eef02e5..03178f4 100644
+--- a/crates/tatic/src/proof/tests.rs
++++ b/crates/tatic/src/proof/tests.rs
+@@ -28,6 +28,7 @@ fn check_instance_proof(proof: &EquivalenceProof) {
+ 
+ mod basics;
+ mod gate;
++mod s1_sweep;
+ mod per_instance;
+ mod universal;
+ mod closures;
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index 5d8f026..1d22fa0 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -911,3 +911,7 @@ fn gate_work_by_shape() {
+     }
+     check_work_golden("gate_work_shape", &out);
+ }
++
++pub(super) fn gate_big_ref(s: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
++    gate(tatic_wasm::wasm::table(), s, h, frag)
++}

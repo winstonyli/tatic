@@ -1,0 +1,338 @@
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 3624064..e77f996 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -65,6 +65,7 @@ mod op_table_tests;
+ mod tail_rule_tests;
+ pub(crate) mod shape;
+ pub mod specialise;
++pub mod s1d;
+ 
+ use hashbrown::HashMap;
+ use wasmtime::{Engine, Instance, Module, Store, Val};
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index 0c3b5fd..b0b0aa7 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -519,6 +519,7 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
+     if tree_size(store, h) > MAX_TREE_NODES {
+         return None;
+     }
++    crate::jit::s1d::log(store, h, "compile");
+     let (m, sources) = build(store, h)?;
+     if let Err(e) = ir::check(&m) {
+         builder_bug(BuilderBug::IllFormed, || format!("the IR builder produced an ill-formed module for {h:?}: {e}"));
+diff --git a/crates/tatic/src/jit/s1d.rs b/crates/tatic/src/jit/s1d.rs
+new file mode 100644
+index 0000000..40622a8
+--- /dev/null
++++ b/crates/tatic/src/jit/s1d.rs
+@@ -0,0 +1,127 @@
++//! THROWAWAY probe (s1d corpus survey): per-term counts of non-tail `If`s, logged to `$S1D_LOG`.
++use crate::jit::shape::{classify, peel, Shape};
++use crate::lang::term::{Hash, Term, TermStore};
++use std::io::Write;
++
++#[derive(Default, Clone, Copy)]
++struct Acc {
++    p: u128,
++    sreg: usize,
++    spath: usize,
++    nt: usize,
++    t: usize,
++}
++
++fn r(store: &TermStore, h: Hash, tail: bool, arity: usize, si: Option<u32>, region: &mut usize, acc: &mut Acc) -> (u128, usize) {
++    tatic_kernel::grow(|| {
++        let prod = |hs: Vec<Hash>, region: &mut usize, acc: &mut Acc| {
++            let (mut p, mut s) = (1u128, 0usize);
++            for a in hs {
++                let (pa, sa) = r(store, a, false, arity, si, region, acc);
++                p = p.saturating_mul(pa);
++                s += sa;
++            }
++            (p, s)
++        };
++        match classify(store, h, arity, si) {
++            Shape::If(c, t, e) => {
++                let ops = match classify(store, c, arity, si) {
++                    Shape::Prim(_, a, b) => vec![a, b],
++                    _ => vec![c],
++                };
++                let (po, so) = prod(ops, region, acc);
++                if !tail {
++                    *region += 1;
++                    acc.nt += 1;
++                } else {
++                    acc.t += 1;
++                }
++                let mut arms = [(0u128, 0usize); 2];
++                for (i, arm) in [t, e].into_iter().enumerate() {
++                    let mut r2 = 0usize;
++                    arms[i] = r(store, arm, tail, arity, si, &mut r2, acc);
++                    acc.sreg = acc.sreg.max(r2);
++                }
++                (po.saturating_mul(arms[0].0.saturating_add(arms[1].0)), so + usize::from(!tail) + arms[0].1.max(arms[1].1))
++            }
++            Shape::SelfCall(args) | Shape::VarCall { args, .. } | Shape::CombinatorCall { args, .. } => prod(args, region, acc),
++            Shape::Prim(_, a, b) => prod(vec![a, b], region, acc),
++            _ => (1, 0),
++        }
++    })
++}
++
++fn analyze_fn(store: &TermStore, body: Hash, arity: usize, si: Option<u32>, out: &mut Acc) {
++    let mut acc = Acc::default();
++    let mut reg = 0usize;
++    let (p, s) = r(store, body, true, arity, si, &mut reg, &mut acc);
++    acc.sreg = acc.sreg.max(reg);
++    out.p = out.p.max(p);
++    out.spath = out.spath.max(s);
++    out.sreg = out.sreg.max(acc.sreg);
++    out.nt += acc.nt;
++    out.t += acc.t;
++}
++
++fn visit(store: &TermStore, h: Hash, out: &mut Acc) {
++    tatic_kernel::grow(|| match store.resolve(h) {
++        Term::Abs(_) | Term::Rec(_) => {
++            if let Some((a, body, is_rec)) = peel(store, h) {
++                analyze_fn(store, body, a, is_rec.then_some(a as u32), out);
++                visit_children(store, body, out);
++            }
++        }
++        _ => visit_children(store, h, out),
++    })
++}
++fn visit_children(store: &TermStore, h: Hash, out: &mut Acc) {
++    match *store.resolve(h) {
++        Term::Prim(_, a, b) | Term::App(a, b) => {
++            visit(store, a, out);
++            visit(store, b, out);
++        }
++        Term::If(c, t, e) => {
++            visit(store, c, out);
++            visit(store, t, out);
++            visit(store, e, out);
++        }
++        Term::Abs(b) | Term::Rec(b) => visit(store, b, out),
++        _ => {}
++    }
++}
++
++pub fn measure(store: &TermStore, h: Hash) -> (u128, usize, usize, usize, usize) {
++    let mut out = Acc::default();
++    if let Some((a, body, is_rec)) = peel(store, h) {
++        analyze_fn(store, body, a, is_rec.then_some(a as u32), &mut out);
++        visit(store, body, &mut out);
++    } else {
++        visit(store, h, &mut out);
++    }
++    (out.p.max(1), out.sreg, out.spath, out.nt, out.t)
++}
++
++pub fn log(store: &TermStore, h: Hash, tag: &str) {
++    let Ok(path) = std::env::var("S1D_LOG") else { return };
++    let (p, sreg, spath, nt, t) = measure(store, h);
++    let th = std::thread::current().name().unwrap_or("?").to_string();
++    let line = format!("{tag}:{th}\t{p}\t{sreg}\t{spath}\t{nt}\t{t}\t{}\n", crate::lang::syntax::print(store, h).replace('\n', " "));
++    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++        let _ = f.write_all(line.as_bytes());
++    }
++}
++
++pub fn log_verdict(store: &TermStore, h: Hash, v: &crate::proof::gate::Verdict, wd: u64) {
++    let Ok(path) = std::env::var("S1D_LOG") else { return };
++    let (p, sreg, spath, nt, t) = measure(store, h);
++    let th = std::thread::current().name().unwrap_or("?").to_string();
++    let vs = match v {
++        crate::proof::gate::Verdict::Accepted => "Accepted".to_string(),
++        crate::proof::gate::Verdict::Rejected(l, _) => format!("Rejected({l:?})"),
++        crate::proof::gate::Verdict::NotCovered(m) => format!("NotCovered:{}", m.chars().take(30).collect::<String>()),
++    };
++    let line = format!("{vs}:{th}	{wd}\t{p}\t{sreg}\t{spath}\t{nt}\t{t}\t{}\n", crate::lang::syntax::print(store, h).replace('\n', " "));
++    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++        let _ = f.write_all(line.as_bytes());
++    }
++}
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index ac0e120..6d516fd 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -134,7 +134,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash, tail: bool) -> Option<Src<'t>> {
+         (args.len() == want).then_some(args)
+     };
+     match classify(store, h, arity, rd.self_idx) {
+-        Shape::If(c, t, e) if tail => {
++        Shape::If(c, t, e) => {
+             let Shape::Prim(p, a, b) = classify(store, c, arity, rd.self_idx) else { return None };
+             Src::cond(rd.table, p.name(), sub(a, false)?, sub(b, false)?, sub(t, true)?, sub(e, true)?)
+         }
+@@ -374,6 +374,13 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+ /// `Rejected(Walk)`, the kernel's `Rejected(Kernel)`, and a proof the kernel accepts `Accepted`. A run that does more
+ /// than `MAX_GATE_WORK` kernel work, building or checking, stops there and is `NotCovered`.
+ pub fn gate(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
++    let w0 = tatic_kernel::work();
++    let v = gate0(table, store, h, frag);
++    let wd = tatic_kernel::work().saturating_sub(w0);
++    crate::jit::s1d::log_verdict(store, h, &v, wd);
++    v
++}
++fn gate0(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
+     scoped(|| {
+         within_work(MAX_GATE_WORK, || match build(table, store, h, frag) {
+             Err(v) => v,
+diff --git a/crates/tatic/src/proof/tests.rs b/crates/tatic/src/proof/tests.rs
+index eef02e5..03178f4 100644
+--- a/crates/tatic/src/proof/tests.rs
++++ b/crates/tatic/src/proof/tests.rs
+@@ -28,6 +28,7 @@ fn check_instance_proof(proof: &EquivalenceProof) {
+ 
+ mod basics;
+ mod gate;
++mod s1_sweep;
+ mod per_instance;
+ mod universal;
+ mod closures;
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index 5d8f026..1d22fa0 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -911,3 +911,7 @@ fn gate_work_by_shape() {
+     }
+     check_work_golden("gate_work_shape", &out);
+ }
++
++pub(super) fn gate_big_ref(s: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
++    gate(tatic_wasm::wasm::table(), s, h, frag)
++}
+diff --git a/crates/tatic/src/proof/tests/s1_sweep.rs b/crates/tatic/src/proof/tests/s1_sweep.rs
+new file mode 100644
+index 0000000..ecd49c7
+--- /dev/null
++++ b/crates/tatic/src/proof/tests/s1_sweep.rs
+@@ -0,0 +1,96 @@
++//! Throwaway spike s1: gate verdict and work of terms with non-tail Ifs.
++use super::gate::big;
++use crate::jit::compile::{compile_specialised, CompiledFragment};
++use crate::lang::term::{Hash, TermStore};
++
++const CAP: u64 = 1 << 26;
++
++fn work(s: &TermStore, h: Hash, frag: &CompiledFragment) -> String {
++    let r = tatic_kernel::scoped(|| {
++        tatic_kernel::within_work(CAP, || {
++            let b0 = tatic_kernel::work();
++            let (p, st) = super::gate::built(s, h, frag);
++            let b1 = tatic_kernel::work();
++            let ok = tatic_wasm::encoding::holds(&p, &st).is_ok();
++            (ok, b1 - b0, tatic_kernel::work() - b1)
++        })
++    });
++    match r {
++        Ok((ok, b, c)) => format!("ok={ok} build={b} check={c} total={} frac={:.4}", b + c, (b + c) as f64 / (1u64 << 21) as f64),
++        Err(_) => format!("work over {CAP}"),
++    }
++}
++
++fn report(tag: &str, spec: bool, src: String) {
++    let tag = tag.to_string();
++    big(move || {
++        let (s, h, frag) = if spec {
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, &src);
++            match compile_specialised(&s, h) {
++                Some(c) => match c.specialised {
++                    Some((s2, h2)) => (s2, h2, c.frag),
++                    None => (s, h, c.frag),
++                },
++                None => {
++                    println!("S1 {tag} does not compile (specialised)");
++                    return;
++                }
++            }
++        } else {
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, &src);
++            match crate::jit::compile::try_compile(&s, h) {
++                Some(f) => (s, h, f),
++                None => {
++                    println!("S1 {tag} does not compile");
++                    return;
++                }
++            }
++        };
++        let w = work(&s, h, &frag);
++        let v = super::gate::gate_big_ref(&s, h, &frag);
++        println!("S1 {tag} verdict={v:?} {w}");
++    });
++}
++
++fn seq(k: usize) -> String {
++    let terms: Vec<String> = (1..=k)
++        .map(|i| if i % 2 == 1 { format!("(if a < b then a + {i} else b - {i})") } else { format!("(if a < b then b + {i} else a - {i})") })
++        .collect();
++    format!(r"\a b. {}", terms.join(" + "))
++}
++
++fn nest(k: usize) -> String {
++    let mut t = "b".to_string();
++    for i in (1..=k).rev() {
++        t = format!("(if a < b then {i} + {t} else b - {i})");
++    }
++    format!(r"\a b. 1 + {t}")
++}
++
++fn args(k: usize) -> String {
++    let ps: Vec<String> = (0..k).map(|i| format!("p{i}")).collect();
++    let sum = ps.join(" + ");
++    let a: Vec<String> = (1..=k)
++        .map(|i| if i % 2 == 1 { format!("(if a < b then a + {i} else b - {i})") } else { format!("(if a < b then b + {i} else a - {i})") })
++        .collect();
++    format!(r"\a b. (\{}. {sum}) {}", ps.join(" "), a.join(" "))
++}
++
++#[test]
++fn s1_sweep() {
++    report("rowA_plain", false, r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))".into());
++    report("rowA_plain_spec", true, r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))".into());
++    report("rowA_census_spec", true, r"\x. (\g. g 5) ((\x. if 0 < x then (\y. x + y) else (\y. x - y)) x)".into());
++    report("rowA_census_plain", false, r"\x. (\g. g 5) ((\x. if 0 < x then (\y. x + y) else (\y. x - y)) x)".into());
++    for k in 1..=12 {
++        report(&format!("seq k={k}"), false, seq(k));
++    }
++    for k in 1..=10 {
++        report(&format!("nest k={k}"), false, nest(k));
++    }
++    for k in 1..=10 {
++        report(&format!("args k={k}"), false, args(k));
++    }
++}
+diff --git a/crates/tatic/src/testing/ir_fuzz.rs b/crates/tatic/src/testing/ir_fuzz.rs
+index a5a1197..de7ba78 100644
+--- a/crates/tatic/src/testing/ir_fuzz.rs
++++ b/crates/tatic/src/testing/ir_fuzz.rs
+@@ -45,6 +45,7 @@ fn run_wasm(m: &Module, args: &[i64]) -> Result<i64, ()> {
+ fn run_reference(m: &Module, args: &[i64]) -> Result<i64, EvalError> {
+     let mut s = TermStore::new();
+     let h = decompile(m, &mut s).expect("a well-formed module decompiles");
++    crate::jit::s1d::log(&s, h, "irfuzz");
+     apply_term(&s, h, args)
+ }
+ 
+diff --git a/docs/runs.md b/docs/runs.md
+index 2b799ba..66f5420 100644
+--- a/docs/runs.md
++++ b/docs/runs.md
+@@ -2125,3 +2125,11 @@
+ | 2026-11-16-s1-sweep-j | probe | cd /d "%WT%" && set "CARGO_TARGET_DIR=C:\Users\Winston Li\Documents\GitHub\tatic\target" && cargo test -j 10 -p tatic --lib s1_sweep -- --nocapture --test-threads=1 | 01874f1-dirty | 2026-11-16T14:02:52 | 2026-11-16T14:03:04 | 0 | cpu 9%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB | test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 378 filtered out; finished in 4.53s | %LOCALAPPDATA%\claude-runs\tatic\2026-11-16-s1-sweep-j | 0 | wrapper pid 35372, child pid 39344 |
+ | 2026-11-16-s1-j-suite | probe | cd /d "%WT%" && set "CARGO_TARGET_DIR=C:\Users\Winston Li\Documents\GitHub\tatic\target" && cargo test -j 10 -p tatic --no-fail-fast | 01874f1-dirty | 2026-11-16T14:03:13 | 2026-11-16T14:03:42 | 101 | cpu 9%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB | test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s | %LOCALAPPDATA%\claude-runs\tatic\2026-11-16-s1-j-suite | 0 | wrapper pid 29764, child pid 42952 |
+ | 2026-11-16-s1-cond-probe | probe | cargo test -j 10 -p tatic --lib -- --ignored s1_cond_probe --nocapture | 01874f1-dirty | 2026-11-16T14:12:45 | 2026-11-16T14:13:08 | 0 | cpu 14%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB | test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 379 filtered out; finished in 0.02s | %LOCALAPPDATA%\claude-runs\tatic\2026-11-16-s1-cond-probe | 0 | wrapper pid 20492, child pid 46260 |
++| 2026-11-16-s1d-corpus-check | probe | cargo check -j 10 --tests -p tatic | e4b744d-dirty | 2026-11-16T15:38:32 | 2026-11-16T15:38:55 | 101 | cpu 84%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB | warning: build failed, waiting for other jobs to finish... | %LOCALAPPDATA%\claude-runs\tatic\2026-11-16-s1d-corpus-check | 0 | wrapper pid 46104, child pid 46300 |
++| 2026-11-16-s1d-corpus-check2 | probe | cargo check -j 10 --tests -p tatic | e4b744d-dirty | 2026-11-16T15:39:16 | 2026-11-16T15:40:35 | 0 | cpu 78%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB |     Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 19s | %LOCALAPPDATA%\claude-runs\tatic\2026-11-16-s1d-corpus-check2 | 0 | wrapper pid 44176, child pid 18692 |
++| 2026-11-16-s1d-corpus-suite | probe | cargo test -j 10 -p tatic --no-fail-fast | e4b744d-dirty | 2026-11-16T15:40:48 | 2026-11-16T15:47:53 | 0 | cpu 52%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB | test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s | %LOCALAPPDATA%\claude-runs\tatic\2026-11-16-s1d-corpus-suite | 0 | wrapper pid 40136, child pid 19648 |
++| 2026-11-16-s1d-corpus-suite2 | probe | cargo test -j 10 -p tatic --no-fail-fast | e4b744d-dirty | 2026-11-16T15:48:28 | 2026-11-16T15:48:54 | 0 | cpu 29%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB | test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s | %LOCALAPPDATA%\claude-runs\tatic\2026-11-16-s1d-corpus-suite2 | 0 | wrapper pid 44496, child pid 34408 |
++| 2026-11-16-s1d-corpus-suite3 | probe | cargo test -j 10 -p tatic --no-fail-fast | e4b744d-dirty | 2026-11-16T15:49:21 | 2026-11-16T15:49:22 | 101 | cpu 8%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB | error: could not compile `tatic` (lib test) due to 1 previous error | %LOCALAPPDATA%\claude-runs\tatic\2026-11-16-s1d-corpus-suite3 | 0 | wrapper pid 46044, child pid 49728 |
++| 2026-11-16-s1d-corpus-suite3-2 | probe | cargo test -j 10 -p tatic --no-fail-fast | e4b744d-dirty | 2026-11-16T15:49:39 | 2026-11-16T15:50:08 | 0 | cpu 17%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB | test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s | %LOCALAPPDATA%\claude-runs\tatic\2026-11-16-s1d-corpus-suite3-2 | 0 | wrapper pid 34048, child pid 26164 |
++| 2026-11-16-s1d-corpus-j0-suite | probe | cargo test -j 10 -p tatic --no-fail-fast | e4b744d-dirty | 2026-11-16T15:51:07 | 2026-11-16T15:51:55 | 101 | cpu 21%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB | test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s | %LOCALAPPDATA%\claude-runs\tatic\2026-11-16-s1d-corpus-j0-suite | 0 | wrapper pid 41388, child pid 51136 |
++| 2026-11-16-s1d-corpus-j0-suite2 | probe | cargo test -j 10 -p tatic --no-fail-fast | e4b744d-dirty | 2026-11-16T15:53:11 | 2026-11-16T15:53:52 | 101 | cpu 15%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB | test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s | %LOCALAPPDATA%\claude-runs\tatic\2026-11-16-s1d-corpus-j0-suite2 | 0 | wrapper pid 37864, child pid 48076 |
