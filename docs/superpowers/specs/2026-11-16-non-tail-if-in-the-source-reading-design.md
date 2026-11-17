@@ -121,9 +121,15 @@ when it is itself last, so a call in a non-tail `If`'s arm prints `call`. The pr
   - the walk memo plus build memo (about k², by shape recognition with a silent fallback; runs `2026-11-16-wm-*`);
   - a3, the real join (no cliff to k = 32, but check work about ×3.5 per doubling, cause not found, and a `tail` copy
     branch kept in the trusted `seq_step` and `cps`; runs `2026-11-16-a3-sweep4`, `-final`);
+  - a3k, a3 lifting the join only when the continuation is not atomic (no `tail` flag, but a rest-emptiness test in
+    `seq_step` and a probe-shape test in `cps` that must agree; about 60 net trusted lines). The quadratic check was the
+    applied proof's inferred type carrying the remaining chain; a typed apply in the walk makes seq and args about ×2 per
+    doubling to k = 64, but nested `If`s become about ×3 to ×3.5 (the join relation is proved once per path, 2080 walks
+    at k = 64), where J0 keeps them linear (runs `2026-11-16-a3k-diag1`, `-final1`, `-suite1`);
   - k1b, the proved `ReturnCall` (the walk unchanged, every census row `Accepted`, a non-tail `ReturnCall` `Rejected`
     at the Walk layer on 3 of 3 terms, the printer's tail rule deleted; runs `2026-11-16-k1b-*`); its open points
-    link to the PARKED entry.- Doc 36 ("What blocks the last NotCovered rows"):
+    link to the PARKED entry.
+- Doc 36 ("What blocks the last NotCovered rows"):
   - row A's line leaves the blockers table, as the `over_application` rows did;
   - the IF legend entry is marked resolved by the new section;
   - the sentence ending "`VERDICTS` reads 34 / 6 / 0" keeps its date, and a new sentence gives 35 / 5 / 0 as of

@@ -1,0 +1,765 @@
+diff --git a/crates/tatic-wasm/src/machine.rs b/crates/tatic-wasm/src/machine.rs
+index 6bf8efc..5aa719d 100644
+--- a/crates/tatic-wasm/src/machine.rs
++++ b/crates/tatic-wasm/src/machine.rs
+@@ -15,6 +15,17 @@
+ //! rest(op x y), z)`, with `z` the statement's out-of-fuel answer (`MeaningEnv::z`). Nothing is postulated.
+ use super::*;
+ 
++/// `JN : Pi R:Sort0. R -> R`, the type of `join_fn` and of the probe that stands for it (spike a3: the join point).
++pub fn jn_ty() -> Expr {
++    pi(sort(0), arrow(var(0), var(0)))
++}
++
++/// `\R x. x`: what the join probe stands for in a statement. The machine ends each arm of an `If` at `JN R (rest fr st mu)`
++/// and the source at `JN R (k v mu)`, so a walk meets the join by its head, not by its shape.
++pub fn join_fn() -> Expr {
++    Cx::default().lam(sort(0), |c, r| c.lam(c.at(r), |c, x| c.at(x)))
++}
++
+ /// `CH : Pi R:Sort0. Bv1 -> R -> R -> R`, the type of `choose_fn` and of the probe that stands for it.
+ pub fn ch_ty() -> Expr {
+     pi(sort(0), arrow(bv_ty(1), arrow(var(0), arrow(var(0), var(0)))))
+@@ -485,7 +496,8 @@ mod tests {
+                 });
+                 let restart = c.mark(restart);
+                 let ch = c.mark(choose_fn());
+-                let me = MeaningEnv { r, mem: ms, ch, z: x[7], calls: none, restart, dynamic: &[], direct: &[] };
++                let jn = c.mark(join_fn());
++                let me = MeaningEnv { r, mem: ms, ch, jn, z: x[7], calls: none, restart, dynamic: &[], direct: &[] };
+                 let l = app3(w.meaning(c, p, x[2], &me), fr, c.at(x[5]), c.at(x[6]));
+                 let (p, q) = if b_minus_a { (x[4], x[3]) } else { (x[3], x[4]) };
+                 let val = app2(sub(n), c.at(p), c.at(q));
+diff --git a/crates/tatic-wasm/src/machine/loop_tests.rs b/crates/tatic-wasm/src/machine/loop_tests.rs
+index 2a9258a..5b0030e 100644
+--- a/crates/tatic-wasm/src/machine/loop_tests.rs
++++ b/crates/tatic-wasm/src/machine/loop_tests.rs
+@@ -18,7 +18,8 @@ fn meaning_env(c: &mut Cx, w: &Machine, r: At, ms: MemMarks, z: At, restart: At)
+     });
+     let none = c.mark(none);
+     let ch = c.mark(choose_fn());
+-    MeaningEnv { r, mem: ms, ch, z, calls: none, restart, dynamic: &[], direct: &[] }
++    let jn = c.mark(join_fn());
++    MeaningEnv { r, mem: ms, ch, jn, z, calls: none, restart, dynamic: &[], direct: &[] }
+ }
+ 
+ /// A `restart` for tests whose code holds no `Br`, or whose `Br` is not taken: `\fr mu. kk fr (0, s) mu` (`R` is
+diff --git a/crates/tatic-wasm/src/machine/prog.rs b/crates/tatic-wasm/src/machine/prog.rs
+index f6c0451..0dd2a0d 100644
+--- a/crates/tatic-wasm/src/machine/prog.rs
++++ b/crates/tatic-wasm/src/machine/prog.rs
+@@ -79,6 +79,9 @@ pub fn nat2_lit(k: usize) -> Expr {
+ enum Ctor {
+     Leaf(Class),
+     If,
++    /// `Pi A. F A -> F A`: continue at the rest of the code after an `If`, built once and shared by both arms; its meaning
++    /// is the rest's, behind the join probe (`MeaningEnv::jn`).
++    Join,
+     Call,
+     /// `call_indirect`: `Call`'s shape, its operand the callee's width and its index popped from the stack.
+     CallIndirect,
+@@ -87,7 +90,7 @@ enum Ctor {
+ 
+ /// The one list the constructor order is read from (`ctor_ty`, `interp`, `seq_step`, the count). Only `Word` takes the
+ /// row's domain circuit after its operator (`ctor_ty`).
+-fn ctor_list() -> [Ctor; 11] {
++fn ctor_list() -> [Ctor; 12] {
+     [
+         Ctor::Leaf(Class::Const),
+         Ctor::Leaf(Class::Word),
+@@ -96,6 +99,7 @@ fn ctor_list() -> [Ctor; 11] {
+         Ctor::Leaf(Class::Mem11),
+         Ctor::Leaf(Class::Mem20),
+         Ctor::If,
++        Ctor::Join,
+         Ctor::Call,
+         Ctor::CallIndirect,
+         Ctor::Leaf(Class::Set),
+@@ -128,6 +132,8 @@ pub struct MeaningEnv<'a> {
+     pub r: At,
+     pub mem: MemMarks,
+     pub ch: At,
++    /// The join probe `JN : Pi R:Sort0. R -> R` (`jn_ty`): the rest of the code after an `If`, entered from an arm.
++    pub jn: At,
+     pub calls: At,
+     pub restart: At,
+     /// The `R`-typed answer a Word guard's else branch takes (the statement's out-of-fuel answer `z`).
+@@ -261,6 +267,7 @@ impl Machine<'_> {
+                 Ctor::Leaf(Class::Mem11) => arrow(self.mem_op_ty(1, true), arrow(fa(va), fa(va))),
+                 Ctor::Leaf(Class::Mem20) => arrow(self.mem_op_ty(2, false), arrow(fa(a), fa(vva))),
+                 Ctor::If => arrow(fa(a), arrow(fa(a), fa(v1a))),
++                Ctor::Join => arrow(fa(a), fa(a)),
+                 Ctor::Leaf(Class::Set) => arrow(self.setter_ty(), arrow(fa(a), fa(va))),
+                 Ctor::Br => arrow(fa(va), fa(a)),
+                 // `Pi S. (S -> Fr x A) -> V -> F (V, A) -> F S`: the arguments over `A` are `S`, the callee's index
+@@ -358,8 +365,22 @@ impl Machine<'_> {
+                 cons(c, ctor_idx(Ctor::CallIndirect), vec![a_ty, s_ty, unpack, lit(self.n, *m as u128), r])
+             }
+             Ins::If(t, e) => {
+-                let th = self.seq(c, f, ct, base, t, below(1), ar, &cont);
+-                let el = self.seq(c, f, ct, base, e, below(1), ar, &cont);
++                // an empty rest: the continuation is atomic (the function's end, or the join of an enclosing `If`), so both arms
++                // end in it directly and there is nothing to share
++                if rest.is_empty() {
++                    let th = self.seq(c, f, ct, base, t, below(1), ar, &cont);
++                    let el = self.seq(c, f, ct, base, e, below(1), ar, &cont);
++                    return cons(c, ctor_idx(Ctor::If), vec![ty(c, &below(1)), th, el]);
++                }
++                // else the rest of the code is built once, after the arms' common stack (one word over what is below the
++                // condition: `shape` checks it), lifted over the variables it uses (`Cx::lift`: the rest of a long chain of
++                // `If`s is one closed prefix applied to them, not copied each time it is moved under a binder), and each arm
++                // ends at a `Join` of it
++                let rest_prog = cont(c, with(&[K::W], 1));
++                let rest_prog = c.lift(rest_prog);
++                let join = |c: &mut Cx, st: Vec<K>| cons(c, ctor_idx(Ctor::Join), vec![ty(c, &st), rest_prog]);
++                let th = self.seq(c, f, ct, base, t, below(1), ar, &join);
++                let el = self.seq(c, f, ct, base, e, below(1), ar, &join);
+                 cons(c, ctor_idx(Ctor::If), vec![ty(c, &below(1)), th, el])
+             }
+         }
+@@ -426,7 +447,7 @@ impl Machine<'_> {
+     }
+     /// The constructors' meanings.
+     fn interp(&self, c: &mut Cx, me: &MeaningEnv) -> Vec<Expr> {
+-        let MeaningEnv { r, mem: ms, ch, z, calls, restart, dynamic, direct } = *me;
++        let MeaningEnv { r, mem: ms, ch, jn, z, calls, restart, dynamic, direct } = *me;
+         let mk = ms.mem;
+         let (v, v1) = (self.v(), bv_ty(1));
+         let w = *self;
+@@ -541,6 +562,10 @@ impl Machine<'_> {
+                 })
+             })
+         });
++        // `\A rest fr st mu`: the rest of the code after an `If`, entered from an arm, behind the join probe: `JN R (rest fr st mu)`
++        let join = shape(c, &[], &|a| a, &|a| a, &|c, _a, _ops, rest, fr, st, mu| {
++            apps(c.at(jn), vec![c.at(r), app3(c.at(rest), c.at(fr), c.at(st), c.at(mu))])
++        });
+         // `\A S unp idx rest fr st mu`: unpack the arguments into the callee's frame, run entry `idx` of the environment
+         // there at the memory as it is, and continue with the callee's final memory, the caller's own frame and the
+         // callee's answer pushed. With an empty `rest` that continuation is the activation's own, up to the relation.
+@@ -637,6 +662,7 @@ impl Machine<'_> {
+             (Ctor::Leaf(Class::Mem11), mem11),
+             (Ctor::Leaf(Class::Mem20), mem20),
+             (Ctor::If, if_),
++            (Ctor::Join, join),
+             (Ctor::Call, call),
+             (Ctor::CallIndirect, call_indirect),
+             (Ctor::Leaf(Class::Set), set),
+@@ -679,7 +705,7 @@ mod tests {
+     /// One leaf constructor per row class (`Const`, `Word`, `Bit`, `Unary`, `Mem11`, `Mem20`, `Set`) and the four
+     /// structural ones (`If`, `Call`, `CallIndirect`, `Br`).
+     #[test]
+-    fn ctor_list_has_the_eleven_constructors() {
+-        assert_eq!(ctor_list().len(), 11);
++    fn ctor_list_has_the_twelve_constructors() {
++        assert_eq!(ctor_list().len(), 12);
+     }
+ }
+diff --git a/crates/tatic-wasm/src/machine/sim.rs b/crates/tatic-wasm/src/machine/sim.rs
+index 22364ad..eaa7151 100644
+--- a/crates/tatic-wasm/src/machine/sim.rs
++++ b/crates/tatic-wasm/src/machine/sim.rs
+@@ -72,8 +72,32 @@ fn cong(c: &Cx, r: At, ch: At, cd: At, (t, t2, pt): (Expr, Expr, Expr), (e, e2,
+     apps(cong_lemma(), vec![c.at(r), c.at(ch), c.at(cd), t, t2, pt, e, e2, pe])
+ }
+ 
++/// The closed lemma `\R JN a b (p : Id(R, a, b)). Id(R, JN R a, JN R b)`: J on `p` (a probe applied to equal arguments).
++fn join_cong_lemma() -> Expr {
++    Cx::default().lam(sort(0), |c, r| {
++        c.lam(jn_ty(), |c, jn| {
++            c.lam(c.at(r), |c, a| {
++                c.lam(c.at(r), |c, b| {
++                    let ty = id(c.at(r), c.at(a), c.at(b));
++                    c.lam(ty, |c, p| {
++                        let jn_of = |c: &Cx, x: At| apps(c.at(jn), vec![c.at(r), c.at(x)]);
++                        let m = c.lam(c.at(r), |c, x| {
++                            c.lam(c.at(r), |c, y| {
++                                let ty = id(c.at(r), c.at(x), c.at(y));
++                                c.lam(ty, |c, _| id(c.at(r), jn_of(c, x), jn_of(c, y)))
++                            })
++                        });
++                        let base = c.lam(c.at(r), |c, x| refl(jn_of(c, x)));
++                        jelim(m, base, c.at(a), c.at(b), c.at(p))
++                    })
++                })
++            })
++        })
++    })
++}
++
+ /// `e` as a head and its arguments.
+-fn spine(e: &Expr) -> (Expr, Vec<Expr>) {
++pub(super) fn spine(e: &Expr) -> (Expr, Vec<Expr>) {
+     let (mut args, mut cur) = (vec![], *e);
+     while let tatic_kernel::Node::App(f, a) = cur.node() {
+         args.push(a);
+@@ -130,15 +154,15 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
+     let pads = pad(e.entry, true);
+     let cs = callees(k, &e.entry.code, &dynamic_sets(&records_of(module)));
+     let err: RefCell<Option<String>> = RefCell::new(None);
+-    let proof = Cx::default().lam(ch_ty(), |c, ch| {
++    let proof = Cx::default().lam(ch_ty(), |c, ch| c.lam(jn_ty(), |c, jn| {
+         // the head telescope, then one hypothesis per callee: its law, stated under the same probe
+         let mut tys = head_tys(w);
+         for &p in &cs {
+-            tys.push(ty!(|c, x| Ctxt::new(c, w, module, ch, x[0], x[2], x[3], MemMarks::of(x, 4)).law(c, p)));
++            tys.push(ty!(|c, x| Ctxt::new(c, w, module, ch, jn, x[0], x[2], x[3], MemMarks::of(x, 4)).law(c, p)));
+         }
+         tele(c, &tys, &mut vec![], &lam, &mut |c, x| {
+             let (fuel, gn, r, z, mem) = (x[0], x[1], x[2], x[3], MemMarks::of(x, 4));
+-            let cx = Ctxt::new(c, w, module, ch, fuel, r, z, mem);
++            let cx = Ctxt::new(c, w, module, ch, jn, fuel, r, z, mem);
+             let rules: Vec<CallRule> = cs
+                 .iter()
+                 .zip(&x[9..])
+@@ -177,7 +201,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
+                             // the entry itself is a call like any callee's: through `j`, with the hypothesis for its law
+                             let own = CallRule { head: j, g, bm, bs, law: ih, pad: pads };
+                             let all_rules: Vec<CallRule> = std::iter::once(own).chain(rules.iter().copied()).collect();
+-                            let sim = Sim { g: &g, r, mem, ch, d: y[0], km: y[2 + m], ks: y[3 + m], rel: y[4 + m], rules: &all_rules, conts: RefCell::default() };
++                            let sim = Sim { g: &g, r, mem, ch, jn, d: y[0], km: y[2 + m], ks: y[3 + m], rel: y[4 + m], rules: &all_rules, conts: RefCell::default() };
+                             let ya: Vec<Expr> = y[1..1 + m].iter().map(|a| c.at(*a)).collect();
+                             let yp: Vec<Expr> = pd.iter().map(|a| c.at(*a)).collect();
+                             let fr = g.frame(&[ya.clone(), yp].concat());
+@@ -202,7 +226,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
+                 apps(c.at(gn), all)
+             })
+         })
+-    });
++    }));
+     match err.into_inner() {
+         Some(e) => Err(e),
+         None => Ok(proof),
+@@ -214,7 +238,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
+ /// dynamic alike, form no cycle: `prove` has refused one.
+ fn closed(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr, String> {
+     let records = records_of(module);
+-    let open = app(proof_open(w, module, k)?, choose_fn());
++    let open = apps(proof_open(w, module, k)?, vec![choose_fn(), join_fn()]);
+     let e = module[k].as_ref().expect("proof_open found the entry");
+     let cs = callees(k, &e.entry.code, &dynamic_sets(&records));
+     let closed_callees: Vec<Expr> = cs.iter().map(|p| closed(w, module, *p)).collect::<Result<_, _>>()?;
+@@ -250,6 +274,8 @@ struct Sim<'g, 't> {
+     r: At,
+     mem: MemMarks,
+     ch: At,
++    /// The join probe.
++    jn: At,
+     /// The walk's own copy of the lifting numeral every law and the induction hypothesis take first.
+     d: At,
+     km: At,
+@@ -268,6 +294,8 @@ impl Sim<'_, '_> {
+     fn kind(&self, c: &Cx, head: &Expr) -> &'static str {
+         if *head == c.at(self.km) || *head == c.at(self.ks) {
+             "returns"
++        } else if *head == c.at(self.jn) {
++            "joins"
+         } else if *head == c.at(self.ch) {
+             "branches"
+         } else if self.rules.iter().any(|rl| *head == c.at(rl.head)) {
+@@ -360,6 +388,45 @@ impl Sim<'_, '_> {
+             let cd = c.mark(ma[1]);
+             return Ok(cong(c, self.r, self.ch, cd, (ma[2], sa[2], pt), (ma[3], sa[3], pe)));
+         }
++        // a join: both sides enter the rest of an `If`'s code from the end of an arm, `JN R (rest fr (y, s) mu)` against
++        // `JN R (kont y mu)`. The rest is related to the source's continuation once (`cont_rel`, at the frame and the stack
++        // below the arm left), and each arm's end applies it at its word and memory.
++        if mh == c.at(self.jn) {
++            if sh != c.at(self.jn) || ma.len() != 2 || sa.len() != 2 {
++                let (mk, sk) = kinds(c);
++                return Err(format!("{path}: the machine {mk} but the source {sk}"));
++            }
++            let ((fh, fa), (kh, ka)) = (spine(&ma[1]), spine(&sa[1]));
++            if fa.len() < 3 || ka.len() < 2 {
++                return Err(format!("{path}: a join whose rest is not applied to a frame, a stack and a memory"));
++            }
++            let (nf, nk) = (fa.len(), ka.len());
++            let tatic_kernel::Node::Pair(sty, y, below) = whnf(&fa[nf - 2]).node() else {
++                return Err(format!("{path}: the join's stack is not a word over the stack below"));
++            };
++            if !def_eq(&y, &ka[nk - 2]) || !def_eq(&fa[nf - 1], &ka[nk - 1]) {
++                return Err(format!("{path}: the arm's word or memory at the join is not the source's"));
++            }
++            let (rest, fr, sty, below) = (c.mark(apps(fh, fa[..nf - 3].to_vec())), c.mark(fa[nf - 3]), c.mark(sty), c.mark(below));
++            let w = self.g.w;
++            let k2 = c.lam(w.v(), |c, yy| {
++                let mem = w.mem(c, self.mem.mem);
++                c.lam(mem, |c, mm| app3(c.at(rest), c.at(fr), pair(c.at(sty), c.at(yy), c.at(below)), c.at(mm)))
++            });
++            let ks2 = apps(kh, ka[..nk - 2].to_vec());
++            let rel = self.cont_rel(c, k2, ks2, path)?;
++            // the memoised proof is applied through a binder of its declared type, so the kernel's inferred type of the
++            // application is that type and not the type of the proof's body (which holds the rest of the code, and costs
++            // work in proportion to it at every use)
++            let (k2m, ks2m) = (c.mark(k2), c.mark(ks2));
++            let hty = c.pi(w.v(), |c, a| {
++                let mem = w.mem(c, self.mem.mem);
++                c.pi(mem, |c, mu| id(c.at(self.r), app2(c.at(k2m), c.at(a), c.at(mu)), app2(c.at(ks2m), c.at(a), c.at(mu))))
++            });
++            let rel = app(c.lam(hty, |c, h| c.at(h)), rel);
++            let pa = app2(rel, y, ka[nk - 1]);
++            return Ok(apps(join_cong_lemma(), vec![c.at(self.r), c.at(self.jn), ma[1], sa[1], pa]));
++        }
+         // a call (of the entry itself or of a callee): `F H timeout Bm_c frame mu kont` against `F Hs ts Bs_c args ks'`,
+         // answered by the law of `c` at the arguments read off the source
+         if self.rules.iter().any(|rl| mh == c.at(rl.head)) {
+diff --git a/crates/tatic-wasm/src/machine/sim/tests.rs b/crates/tatic-wasm/src/machine/sim/tests.rs
+index a2dcd13..7026816 100644
+--- a/crates/tatic-wasm/src/machine/sim/tests.rs
++++ b/crates/tatic-wasm/src/machine/sim/tests.rs
+@@ -154,7 +154,8 @@ fn out_of_domain_answers_z() {
+             let got = tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| {
+                 let fuel = c.mark(nat2_lit(2));
+                 let ch = c.mark(choose_fn());
+-                let sc = Ctxt::new(c, w, &module, ch, fuel, x[0], x[1], MemMarks::of(x, 2)).real(c, 0).sc;
++                let jn = c.mark(join_fn());
++                let sc = Ctxt::new(c, w, &module, ch, jn, fuel, x[0], x[1], MemMarks::of(x, 2)).real(c, 0).sc;
+                 app(app3(c.at(sc), c.at(x[7]), lit(n, 0), c.at(x[8])), c.at(x[9]))
+             });
+             let want = tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| c.at(x[1]));
+@@ -354,7 +355,8 @@ fn the_probe_built_statement_is_the_inline_one() {
+             let inline_with = |ch: Expr| {
+                 let mut c = Cx::default();
+                 let ch = c.mark(ch);
+-                statement_in(&mut c, ch, w, module, k, &FIXED)
++                let jn = c.mark(join_fn());
++                statement_in(&mut c, ch, jn, w, module, k, &FIXED)
+             };
+             let inline = inline_with(choose_fn());
+             assert!(def_eq(&probe, &inline), "entry {k}: the probe-built statement is the inline one");
+@@ -434,7 +436,8 @@ fn answers_z(recs: &[Rec], k: usize, head: u128) -> (bool, bool) {
+             let got = tele(&mut Cx::default(), &tys(), &mut vec![], &lam, &mut |c, x| {
+                 let fuel = c.mark(nat2_lit(3));
+                 let ch = c.mark(choose_fn());
+-                let re = Ctxt::new(c, w, module, ch, fuel, x[0], x[1], MemMarks::of(x, 2)).real(c, k);
++                let jn = c.mark(join_fn());
++                let re = Ctxt::new(c, w, module, ch, jn, fuel, x[0], x[1], MemMarks::of(x, 2)).real(c, k);
+                 if machine {
+                     app3(c.at(re.hc), w.frame(&[lit(n, head)]), c.at(x[7]), c.at(x[8]))
+                 } else {
+diff --git a/crates/tatic-wasm/src/machine/source.rs b/crates/tatic-wasm/src/machine/source.rs
+index 35f79a2..26a8633 100644
+--- a/crates/tatic-wasm/src/machine/source.rs
++++ b/crates/tatic-wasm/src/machine/source.rs
+@@ -134,7 +134,24 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
+         Src::If(cond, t, f) => cps(w, e, c, mu, cond, &|c, bit, after| {
+             let after = c.mark(after);
+             let mu1 = c.at(after);
+-            let (t2, f2) = (cps(w, e, c, mu1, t, k), cps(w, e, c, mu1, f, k));
++            // `k` atomic (the function's return, or the join of an enclosing `If`, a variable applied to the word and the
++            // memory): each arm ends in it directly, as the machine's `If` with an empty rest does. Else the rest `k` is
++            // lifted once and each arm ends at a join of it, as the machine's `If` does after its `Join`.
++            let atom = std::cell::Cell::new(false);
++            let probe = |c: &mut Cx, v: Expr, m: Expr| {
++                let body = k(c, v, m);
++                let (head, args) = super::sim::spine(&body);
++                atom.set(head == c.at(e.jn) || (matches!(head.node(), tatic_kernel::Node::Var(_)) && args.len() == 2 && args[0] == v && args[1] == m));
++                body
++            };
++            let kont = e.kont(c, &probe);
++            if atom.get() {
++                let (t2, f2) = (cps(w, e, c, mu1, t, k), cps(w, e, c, mu1, f, k));
++                return e.choose(c, bit, t2, f2);
++            }
++            let kont = c.mark(kont);
++            let k2 = |c: &mut Cx, v: Expr, m: Expr| e.join(c, app2(c.at(kont), v, m));
++            let (t2, f2) = (cps(w, e, c, mu1, t, &k2), cps(w, e, c, mu1, f, &k2));
+             e.choose(c, bit, t2, f2)
+         }),
+         Src::Call(to, args) => cps_args(w, e, c, mu, args, vec![], &|c, xs, m1| e.call(c, to.unwrap_or(e.own), xs, m1, k)),
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index c591365..8cc9e4f 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -44,6 +44,8 @@ pub struct SEnv<'a> {
+     pub g: At,
+     pub params: Vec<At>,
+     pub ch: At,
++    /// The join probe (`jn_ty`).
++    pub jn: At,
+     pub fuel: At,
+     pub own: usize,
+     pub callees: Vec<(usize, At)>,
+@@ -55,6 +57,10 @@ impl SEnv<'_> {
+     pub fn choose(&self, c: &Cx, cond: Expr, t: Expr, e: Expr) -> Expr {
+         apps(c.at(self.ch), vec![c.at(self.r), cond, t, e])
+     }
++    /// `JN R a`, through the probe: `a` (an arm's rest) entered from the end of an arm of an `If`.
++    pub fn join(&self, c: &Cx, a: Expr) -> Expr {
++        apps(c.at(self.jn), vec![c.at(self.r), a])
++    }
+     /// The function at module position `pos`: `g` for the entry itself (`pos == own`), else the callee's `S_N^pos`.
+     pub fn callee(&self, pos: usize) -> At {
+         if pos == self.own {
+@@ -65,7 +71,7 @@ impl SEnv<'_> {
+     }
+     /// The continuation `\res mu2. k res mu2` handed to a callee, lifted so the rest of the source it holds is not copied
+     /// each time the call is moved under more binders.
+-    fn kont(&self, c: &mut Cx, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
++    pub(super) fn kont(&self, c: &mut Cx, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
+         let kont = c.lam(bv_ty(self.n), |c, res| {
+             let mem = c.at(self.mem.mem);
+             c.lam(mem, |c, mu2| k(c, c.at(res), c.at(mu2)))
+@@ -220,7 +226,7 @@ impl<'t> G<'t> {
+     /// `Bm = \env fr mu k. M (prog code) fr 0 mu`, the body's answer passed to `k`; `ch` is the probe, and `table`
+     /// builds the module's callee environment from `env` (the entry's own fuel-unrolled step).
+     #[allow(clippy::too_many_arguments)]
+-    pub fn bm(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, code: &[Ins], arities: &[Option<usize>], dynamic: &[Vec<usize>], table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
++    pub fn bm(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, jn: At, code: &[Ins], arities: &[Option<usize>], dynamic: &[Vec<usize>], table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
+         let (w, n) = (self.w, self.w.n);
+         let hm = self.hm(c, r, mem.mem);
+         c.lam(hm, |c, env| {
+@@ -249,7 +255,7 @@ impl<'t> G<'t> {
+                             c.lam(mt, |c, mu2| app3(c.at(env), c.at(fr2), c.at(mu2), c.at(k)))
+                         });
+                         let restart = c.mark(restart);
+-                        let m = w.meaning(c, p, kk, &MeaningEnv { r, mem, ch, z, calls: tbl, restart, dynamic, direct: &direct });
++                        let m = w.meaning(c, p, kk, &MeaningEnv { r, mem, ch, jn, z, calls: tbl, restart, dynamic, direct: &direct });
+                         app3(m, c.at(fr), lit(n, 0), c.at(mu))
+                     })
+                 })
+@@ -259,7 +265,7 @@ impl<'t> G<'t> {
+     /// `Bs = \g x.. mu ks. src`, `src` built by the entry's source closure at the memory `mu`; `fuel`, `callees` and
+     /// `dynamic` are the module's.
+     #[allow(clippy::too_many_arguments)]
+-    pub fn bs(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)], dynamic: &[Vec<usize>]) -> Expr {
++    pub fn bs(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, jn: At, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)], dynamic: &[Vec<usize>]) -> Expr {
+         let n = self.w.n;
+         let hs = self.hs(c, r, mem.mem);
+         c.lam(hs, |c, g| {
+@@ -269,7 +275,7 @@ impl<'t> G<'t> {
+                 c.lam(mt, |c, mu| {
+                     let rs = self.ret_s(c, r, mem.mem);
+                     c.lam(rs, |c, ks| {
+-                        let env = SEnv { n, r, mem, z, g, params: xs.to_vec(), ch, fuel, own, callees: callees.to_vec(), dynamic };
++                        let env = SEnv { n, r, mem, z, g, params: xs.to_vec(), ch, jn, fuel, own, callees: callees.to_vec(), dynamic };
+                         src(c, &env, c.at(mu), &|c, v, after| app2(c.at(ks), v, after))
+                     })
+                 })
+@@ -313,9 +319,9 @@ pub(super) fn head_tys<'a>(w: Machine<'a>) -> Vec<Ty<'a>> {
+ /// `body` built under the probe `CH : ch_ty()`, then `choose_fn` put in for it: how the statement gets the real choice.
+ /// The proof is built under the same probe and applied to `choose_fn` (`machine/sim.rs#closed`), so both state the
+ /// same terms (`choose_fn`).
+-pub(super) fn through_probe(body: impl FnOnce(&mut Cx, At) -> Expr) -> Expr {
+-    let open = Cx::default().under(ch_ty(), body);
+-    tatic_kernel::instantiate_all(&open, &[choose_fn()])
++pub(super) fn through_probe(body: impl FnOnce(&mut Cx, At, At) -> Expr) -> Expr {
++    let open = Cx::default().under(ch_ty(), |c, ch| c.under(jn_ty(), |c, jn| body(c, ch, jn)));
++    tatic_kernel::instantiate_all(&open, &[choose_fn(), join_fn()])
+ }
+ 
+ /// An entry's pieces as marks at the base depth of a statement or proof: its `Bm` and `Bs`, and the fixpoints
+@@ -335,6 +341,7 @@ pub(super) struct Ctxt<'a> {
+     pub module: &'a [Option<ModEntry<'a>>],
+     /// The choice every piece is built through: the probe `CH` (`through_probe`), or a test's `choose_fn`.
+     pub ch: At,
++    pub jn: At,
+     pub fuel: At,
+     pub r: At,
+     pub z: At,
+@@ -354,7 +361,7 @@ pub(super) struct Ctxt<'a> {
+ 
+ impl<'a> Ctxt<'a> {
+     #[allow(clippy::too_many_arguments)]
+-    pub fn new(c: &mut Cx, w: Machine<'a>, module: &'a [Option<ModEntry<'a>>], ch: At, fuel: At, r: At, z: At, mem: MemMarks) -> Self {
++    pub fn new(c: &mut Cx, w: Machine<'a>, module: &'a [Option<ModEntry<'a>>], ch: At, jn: At, fuel: At, r: At, z: At, mem: MemMarks) -> Self {
+         let g0 = G::fixed(w, 0);
+         let hm = {
+             let e = g0.hm(c, r, mem.mem);
+@@ -366,7 +373,7 @@ impl<'a> Ctxt<'a> {
+         };
+         let arities = module.iter().map(|e| e.as_ref().map(|e| e.entry.width)).collect();
+         let dynamic = dynamic_sets(&records_of(module));
+-        Ctxt { w, module, ch, fuel, r, z, mem, hm, tm, arities, dynamic, cl: &FIXED, memo: RefCell::new(vec![None; module.len()]), building: RefCell::new(vec![]) }
++        Ctxt { w, module, ch, jn, fuel, r, z, mem, hm, tm, arities, dynamic, cl: &FIXED, memo: RefCell::new(vec![None; module.len()]), building: RefCell::new(vec![]) }
+     }
+     pub fn entry(&self, k: usize) -> &'a ModEntry<'a> {
+         self.module.get(k).and_then(|e| e.as_ref()).unwrap_or_else(|| panic!("no module entry at position {k}"))
+@@ -399,13 +406,13 @@ impl<'a> Ctxt<'a> {
+     fn bm_bs(&self, c: &mut Cx, k: usize) -> (Expr, Expr) {
+         let (e, g) = (self.entry(k), self.g(k));
+         let cs: Vec<(usize, Real)> = callees(k, &e.entry.code, &self.dynamic).into_iter().map(|p| (p, self.real(c, p))).collect();
+-        let bm = g.bm(c, self.r, self.mem, self.z, self.ch, &e.entry.code, &self.arities, &self.dynamic, &|c, env| {
++        let bm = g.bm(c, self.r, self.mem, self.z, self.ch, self.jn, &e.entry.code, &self.arities, &self.dynamic, &|c, env| {
+             // the entry's own position first, then its callees': the table's chain and the direct arms read this one list
+             let picks: Vec<(usize, At)> = std::iter::once((k, env)).chain(cs.iter().map(|(p, re)| (*p, re.hc))).collect();
+             (self.table(c, &picks), picks)
+         });
+         let scs: Vec<(usize, At)> = cs.iter().map(|(p, re)| (*p, re.sc)).collect();
+-        let bs = g.bs(c, self.r, self.mem, self.z, self.ch, e.src, self.fuel, k, &scs, &self.dynamic);
++        let bs = g.bs(c, self.r, self.mem, self.z, self.ch, self.jn, e.src, self.fuel, k, &scs, &self.dynamic);
+         (bm, bs)
+     }
+     /// Entry `k`'s pieces, built once: the statement's and the proof's alike.
+@@ -483,11 +490,11 @@ pub fn statement(m: &Machine, module: &[Option<ModEntry>], entry: usize) -> Expr
+ 
+ /// `statement` under the clauses `cl` (O3's seam; only `statement` passes anything but a test's weakening).
+ pub(super) fn statement_with(m: &Machine, module: &[Option<ModEntry>], entry: usize, cl: &Clauses) -> Expr {
+-    through_probe(|c, ch| statement_in(c, ch, m, module, entry, cl))
++    through_probe(|c, ch, jn| statement_in(c, ch, jn, m, module, entry, cl))
+ }
+ 
+ /// `statement_with` built in `c` through the choice `ch`.
+-pub(super) fn statement_in(c: &mut Cx, ch: At, m: &Machine, module: &[Option<ModEntry>], entry: usize, cl: &Clauses) -> Expr {
++pub(super) fn statement_in(c: &mut Cx, ch: At, jn: At, m: &Machine, module: &[Option<ModEntry>], entry: usize, cl: &Clauses) -> Expr {
+     let w = widen(m, module);
+     if !cl.quantify_fuel {
+         // `Pi R z, law_entry` at the fuel numeral 2
+@@ -495,10 +502,10 @@ pub(super) fn statement_in(c: &mut Cx, ch: At, m: &Machine, module: &[Option<Mod
+         tys.extend(mem_tys(w, 2));
+         return tele(c, &tys, &mut vec![], &pi, &mut |c, x| {
+             let fuel = c.mark(nat2_lit(2));
+-            Ctxt { cl, ..Ctxt::new(c, w, module, ch, fuel, x[0], x[1], MemMarks::of(x, 2)) }.law(c, entry)
++            Ctxt { cl, ..Ctxt::new(c, w, module, ch, jn, fuel, x[0], x[1], MemMarks::of(x, 2)) }.law(c, entry)
+         });
+     }
+     tele(c, &head_tys(w), &mut vec![], &pi, &mut |c, x| {
+-        Ctxt { cl, ..Ctxt::new(c, w, module, ch, x[0], x[2], x[3], MemMarks::of(x, 4)) }.law(c, entry)
++        Ctxt { cl, ..Ctxt::new(c, w, module, ch, jn, x[0], x[2], x[3], MemMarks::of(x, 4)) }.law(c, entry)
+     })
+ }
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index ac0e120..dcf5d1a 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -134,7 +134,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash, tail: bool) -> Option<Src<'t>> {
+         (args.len() == want).then_some(args)
+     };
+     match classify(store, h, arity, rd.self_idx) {
+-        Shape::If(c, t, e) if tail => {
++        Shape::If(c, t, e) => {
+             let Shape::Prim(p, a, b) = classify(store, c, arity, rd.self_idx) else { return None };
+             Src::cond(rd.table, p.name(), sub(a, false)?, sub(b, false)?, sub(t, true)?, sub(e, true)?)
+         }
+diff --git a/crates/tatic/src/proof/tests.rs b/crates/tatic/src/proof/tests.rs
+index eef02e5..03178f4 100644
+--- a/crates/tatic/src/proof/tests.rs
++++ b/crates/tatic/src/proof/tests.rs
+@@ -28,6 +28,7 @@ fn check_instance_proof(proof: &EquivalenceProof) {
+ 
+ mod basics;
+ mod gate;
++mod s1_sweep;
+ mod per_instance;
+ mod universal;
+ mod closures;
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index 5d8f026..1d22fa0 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -911,3 +911,7 @@ fn gate_work_by_shape() {
+     }
+     check_work_golden("gate_work_shape", &out);
+ }
++
++pub(super) fn gate_big_ref(s: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
++    gate(tatic_wasm::wasm::table(), s, h, frag)
++}
+diff --git a/crates/tatic/src/proof/tests/s1_sweep.rs b/crates/tatic/src/proof/tests/s1_sweep.rs
+new file mode 100644
+index 0000000..dd1dd08
+--- /dev/null
++++ b/crates/tatic/src/proof/tests/s1_sweep.rs
+@@ -0,0 +1,202 @@
++//! Throwaway spike s1: gate verdict and work of terms with non-tail Ifs.
++use super::gate::big;
++use crate::jit::compile::{compile_specialised, CompiledFragment};
++use crate::lang::term::{Hash, TermStore};
++
++const CAP: u64 = 1 << 26;
++
++fn work(s: &TermStore, h: Hash, frag: &CompiledFragment) -> String {
++    let r = tatic_kernel::scoped(|| {
++        tatic_kernel::within_work(CAP, || {
++            let b0 = tatic_kernel::work();
++            let (p, st) = super::gate::built(s, h, frag);
++            let b1 = tatic_kernel::work();
++            let ok = tatic_wasm::encoding::holds(&p, &st).is_ok();
++            (ok, b1 - b0, tatic_kernel::work() - b1)
++        })
++    });
++    match r {
++        Ok((ok, b, c)) => format!("ok={ok} build={b} check={c} total={} frac={:.4}", b + c, (b + c) as f64 / (1u64 << 21) as f64),
++        Err(_) => format!("work over {CAP}"),
++    }
++}
++
++fn report(tag: &str, spec: bool, src: String) {
++    let tag = tag.to_string();
++    big(move || {
++        let (s, h, frag) = if spec {
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, &src);
++            match compile_specialised(&s, h) {
++                Some(c) => match c.specialised {
++                    Some((s2, h2)) => (s2, h2, c.frag),
++                    None => (s, h, c.frag),
++                },
++                None => {
++                    println!("S1 {tag} does not compile (specialised)");
++                    return;
++                }
++            }
++        } else {
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, &src);
++            match crate::jit::compile::try_compile(&s, h) {
++                Some(f) => (s, h, f),
++                None => {
++                    println!("S1 {tag} does not compile");
++                    return;
++                }
++            }
++        };
++        let w = work(&s, h, &frag);
++        let v = super::gate::gate_big_ref(&s, h, &frag);
++        println!("S1 {tag} verdict={v:?} {w}");
++    });
++}
++
++fn seq(k: usize) -> String {
++    let terms: Vec<String> = (1..=k)
++        .map(|i| if i % 2 == 1 { format!("(if a < b then a + {i} else b - {i})") } else { format!("(if a < b then b + {i} else a - {i})") })
++        .collect();
++    format!(r"\a b. {}", terms.join(" + "))
++}
++
++fn nest(k: usize) -> String {
++    let mut t = "b".to_string();
++    for i in (1..=k).rev() {
++        t = format!("(if a < b then {i} + {t} else b - {i})");
++    }
++    format!(r"\a b. 1 + {t}")
++}
++
++fn args(k: usize) -> String {
++    let ps: Vec<String> = (0..k).map(|i| format!("p{i}")).collect();
++    let sum = ps.join(" + ");
++    let a: Vec<String> = (1..=k)
++        .map(|i| if i % 2 == 1 { format!("(if a < b then a + {i} else b - {i})") } else { format!("(if a < b then b + {i} else a - {i})") })
++        .collect();
++    format!(r"\a b. (\{}. {sum}) {}", ps.join(" "), a.join(" "))
++}
++
++#[test]
++fn s1_sweep() {
++    report("rowA_plain", false, r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))".into());
++    report("rowA_plain_spec", true, r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))".into());
++    report("rowA_census_spec", true, r"\x. (\g. g 5) ((\x. if 0 < x then (\y. x + y) else (\y. x - y)) x)".into());
++    report("rowA_census_plain", false, r"\x. (\g. g 5) ((\x. if 0 < x then (\y. x + y) else (\y. x - y)) x)".into());
++    for k in (1..=12).chain([14, 16, 20, 24, 32, 48, 64]) {
++        report(&format!("seq k={k}"), false, seq(k));
++    }
++    for k in (1..=10).chain([12, 16, 24, 32, 48, 64]) {
++        report(&format!("nest k={k}"), false, nest(k));
++    }
++    for k in (1..=12).chain([14, 16, 20, 24, 32, 48, 64]) {
++        report(&format!("args k={k}"), false, args(k));
++    }
++}
++
++#[test]
++fn s1_join_mutants() {
++    use crate::proof::gate::Verdict;
++    use crate::testing::ins_mutate::with_entry;
++    use tatic_wasm::machine::{Entry, Ins};
++    let src = r"\a b. (if a < b then a + 1 else b - 1) + (if a < b then b + 2 else a - 2)";
++    let row = |n: &'static str| Ins::Row { name: n, operand: 0 };
++    let subject = || {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, src);
++        let f = crate::jit::compile::try_compile(&s, h).expect("compiles");
++        (s, h, f)
++    };
++    let code = subject().2.entry().code.clone();
++    println!("S1M code {code:?}");
++    let swap_arms = |c: &[Ins]| -> Vec<Ins> {
++        let mut done = false;
++        c.iter().map(|i| match i { Ins::If(t, e) if !done => { done = true; Ins::If(e.clone(), t.clone()) } o => o.clone() }).collect()
++    };
++    let last_add_to_sub = |c: &[Ins]| -> Vec<Ins> {
++        let p = c.iter().rposition(|i| i == &row("add")).expect("top add");
++        let mut v = c.to_vec(); v[p] = row("sub"); v
++    };
++    let arm_end_changed = |c: &[Ins]| -> Vec<Ins> {
++        let mut done = false;
++        c.iter().map(|i| match i {
++            Ins::If(t, e) if !done => { done = true; let mut e = e.clone(); if let Some(p) = e.iter().rposition(|x| x == &row("sub")) { e[p] = row("add"); } Ins::If(t.clone(), e) }
++            o => o.clone(),
++        }).collect()
++    };
++    for (name, m) in [("swap_arms", swap_arms(&code)), ("last_add_to_sub", last_add_to_sub(&code)), ("arm_end_sub_to_add", arm_end_changed(&code))] {
++        let (s, h, f) = subject();
++        let frag = with_entry(f, |e| Entry { code: m, ..e });
++        let v = big(move || super::gate::gate_big_ref(&s, h, &frag));
++        println!("S1M {name} verdict={v:?}");
++        assert!(matches!(v, Verdict::Rejected(..)), "{name}");
++    }
++    let (s, h, f) = subject();
++    let v = big(move || super::gate::gate_big_ref(&s, h, &f));
++    println!("S1M unmutated verdict={v:?}");
++    assert_eq!(v, Verdict::Accepted);
++}
++
++/// Mutants of an `If` whose continuation is the function's return (the atomic case: no join): `\a b. if a < b then (if a < b
++/// then a + 1 else b - 1) else a - 2` has two, the inner one in the outer's arm.
++#[test]
++fn s1_atomic_mutants() {
++    use crate::proof::gate::Verdict;
++    use crate::testing::ins_mutate::with_entry;
++    use std::cell::Cell;
++    use tatic_wasm::machine::{Entry, Ins};
++    let src = r"\a b. if a < b then (if a < b then a + 1 else b - 1) else a - 2";
++    let row = |n: &'static str| Ins::Row { name: n, operand: 0 };
++    let subject = || {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, src);
++        let f = crate::jit::compile::try_compile(&s, h).expect("compiles");
++        (s, h, f)
++    };
++    let code = subject().2.entry().code.clone();
++    println!("S1A code {code:?}");
++    // rewrite the `target`-th `If` in preorder
++    fn rw(code: &[Ins], target: usize, n: &Cell<usize>, f: &dyn Fn(&[Ins], &[Ins]) -> (Vec<Ins>, Vec<Ins>)) -> Vec<Ins> {
++        code.iter()
++            .map(|i| match i {
++                Ins::If(t, e) => {
++                    let this = n.get();
++                    n.set(this + 1);
++                    if this == target {
++                        let (t2, e2) = f(t, e);
++                        Ins::If(t2, e2)
++                    } else {
++                        Ins::If(rw(t, target, n, f), rw(e, target, n, f))
++                    }
++                }
++                o => o.clone(),
++            })
++            .collect()
++    }
++    let swap = |t: &[Ins], e: &[Ins]| (e.to_vec(), t.to_vec());
++    let else_end_flip = |t: &[Ins], e: &[Ins]| {
++        let mut e = e.to_vec();
++        if let Some(p) = e.iter().rposition(|x| x == &row("sub") || x == &row("add")) {
++            e[p] = if e[p] == row("sub") { row("add") } else { row("sub") };
++        }
++        (t.to_vec(), e)
++    };
++    let cases: Vec<(&str, Vec<Ins>)> = vec![
++        ("swap_outer_arms", rw(&code, 0, &Cell::new(0), &swap)),
++        ("swap_inner_arms", rw(&code, 1, &Cell::new(0), &swap)),
++        ("inner_else_end_flipped", rw(&code, 1, &Cell::new(0), &else_end_flip)),
++    ];
++    for (name, m) in cases {
++        let (s, h, f) = subject();
++        assert_ne!(m, code, "{name} changed nothing");
++        let frag = with_entry(f, |e| Entry { code: m, ..e });
++        let v = big(move || super::gate::gate_big_ref(&s, h, &frag));
++        println!("S1A {name} verdict={v:?}");
++        assert!(matches!(v, Verdict::Rejected(..)), "{name}");
++    }
++    let (s, h, f) = subject();
++    let v = big(move || super::gate::gate_big_ref(&s, h, &f));
++    println!("S1A unmutated verdict={v:?}");
++    assert_eq!(v, Verdict::Accepted);
++}
