@@ -397,6 +397,10 @@ fn census_gate_work() {
         out += "\n";
         assert!(ok, "{name}: an Accepted row's proof does not check");
         assert!(stated, "{name}: the proof's inferred type is not the statement as built");
+        // headroom under the work cap, whatever the cause (the trigger of PARKED's "A join continuation at a non-tail
+        // `If`"): a row past a quarter of it fails here before it would be `NotCovered`
+        let cap = crate::proof::gate::MAX_GATE_WORK;
+        assert!(b + k <= cap / 4, "{name}: build {b} + check {k} is past a quarter of the work cap {cap}");
     }
     super::gate::check_work_golden("gate_work_census", &out);
 }

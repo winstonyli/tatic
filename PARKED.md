@@ -177,8 +177,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   about 2^k (in the sweep's shape, 11 are `NotCovered` over the work budget); a join shared by the arms would make it
   linear. Why parked: decision g1 (2026-11-16): no term in the repo comes near the cliff, and the joins tried kept a
   trusted branch or made nested `If`s superlinear. Trigger: a census row or hot JIT term with about 8 or more
-  sequential non-tail `If`s in one function, or one that comes back `NotCovered` over the work budget. Evidence:
-  `docs/tier-cycle/`, "A non-tail If in the source reading: a spike" (2026-11-16). Status: parked.
+  sequential non-tail `If`s in one function, or one that comes back `NotCovered` over the work budget (a census row
+  past a quarter of the cap fails `proof/tests/baseline.rs#census_gate_work` first). Evidence: `docs/tier-cycle/`,
+  "A non-tail If in the source reading: a spike" (2026-11-16). Status: parked.
 - **A proved tail call** (n1's option k1) — what: an `Ins::ReturnCall` with its own meaning, `calls idx fr2 mu ret`
   where `ret` is the activation's continuation, in place of the printer's tail rule (k2). Why parked: decision e1
   (2026-11-16), to keep s1 to one change; k2 fails safe. Trigger: s1 landed (met 2026-11-16): revisit as its own
