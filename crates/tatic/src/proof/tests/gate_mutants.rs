@@ -703,3 +703,24 @@ pub(super) fn swap_store_groups(code: &[Ins]) -> Vec<Ins> {
         (e1 < s2).then(|| [&level[..s1], &level[s2..=e2], &level[e1 + 1..s2], &level[s1..=e1], &level[e2 + 1..]].concat())
     })
 }
+
+/// Mutants of `calls_a_capturing_closure_picked_by_if`'s specialised entry, whose `If` is not in tail position:
+/// `0 < x; if <alloc, store x, pack position 1> else <alloc, store x, pack position 2> end; call $c0`. The module's
+/// arities are `[1, 2, 2, 1]`, so the only other position `call $c0` can be aimed at with the same arity is the entry
+/// itself (3).
+#[test]
+fn the_capturing_if_rows_mutants_are_rejected() {
+    let i = census().iter().position(|(n, ..)| *n == "calls_a_capturing_closure_picked_by_if").unwrap();
+    let subject: Subject = &|| census_subject(i).unwrap();
+    let code = code_of(subject);
+    let Ins::If(t, e) = &code[3] else { panic!("the entry's If moved: {code:?}") };
+    assert_eq!((&code[..3], &code[4..]), (&[konst(0), get(0), row("lt")][..], &[Ins::Call(0)][..]), "{code:?}");
+    let with_if = |t: Vec<Ins>, e: Vec<Ins>| [&code[..3], &[Ins::If(t, e)], &code[4..]].concat();
+    check("arms swapped", subject, with_if(e.clone(), t.clone()), Walk);
+    check("lt -> le", subject, splice_at(&code, 2, &[row("lt")], &[row("le")]), Walk);
+    check("the then arm stores 7, not x", subject, with_if(splice_at(t, 6, &[get(0)], &[konst(7)]), e.clone()), Walk);
+    // dropped, or aimed at the entry (a self call, no callee), the entry calls nothing where the source calls `$c0`:
+    // pairing refuses both first
+    check("the call dropped", subject, code[..4].to_vec(), Layer::Pairing);
+    check("the call aimed at the entry", subject, splice_at(&code, 4, &[Ins::Call(0)], &[Ins::Call(3)]), Layer::Pairing);
+}
