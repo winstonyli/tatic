@@ -26,8 +26,8 @@ Both `over_application` rows left the table at v0.12 step 3 (`Accepted`; measure
 
 | row | blockers |
 |---|---|
-| `inconsistent_arity_runtime_chosen_instance` | L, C, H (in the stage chains) |
-| `inconsistent_arity_capturing_instance` | H, L, Ev, S, C |
+| `inconsistent_arity_runtime_chosen_instance` | L, C, H (in the stage chains), M |
+| `inconsistent_arity_capturing_instance` | H, L, Ev, S, C, M |
 | `a_pap_of_a_self_recursive_combinator` | H, L, Ev, P, M |
 | `a_pap_of_a_capturing_self_recursive_combinator` | H, L, Ev, P, M, S, N |
 | `open_redex_probe` | no fragment, by design |
@@ -50,6 +50,10 @@ Both `over_application` rows left the table at v0.12 step 3 (`Accepted`; measure
   `doubling(12)`, the old anchor, is 1,584,094 by the same count.
 - L appeared in 7 of the 9 rows at v0.11, not the 5 the older census gave; it is in all 4 rows left besides
   `open_redex_probe`. `inconsistent_arity_runtime_chosen_instance` needs C besides L.
+- Both curried rows also need M (found 2026-11-17 by the s2 survey): `proof/gate.rs#build` sets `fast` only when
+  `arities` has one width, and `nested` holds only when every `Pointer` record has width 2, while these rows call a
+  closure at widths 2 and 3; so lifting C alone leaves `fast` false. Their H, L and Ev are in the stage chains' text
+  only, and the capturing row's S is probably gone since v0.12 reads captures (inference, not run).
 - `inconsistent_arity_capturing_instance` is ill-typed but not out of scope: the gate takes ill-typed terms
   (`inconsistent_arity_under_applying_instance` is `Accepted`; `PARKED.md`, "Mixed arity").
 - No smaller step moves a row on its own: every row with H or L also has S, C or P, and the source reading refuses
@@ -63,5 +67,5 @@ Mechanisms, ranked by rows moved:
 | the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2; a specialiser that erases a once-used syntactic PAP also moves them, spike in "A rec's self as a value, and a PAP as a value: two spikes") |
 | the curried reading (stage chains as records) | both curried rows (+2) |
 
-The closure environment as a modelled value moved the two `over_application` rows (steps 1 to 3); the other rows each need it underneath. Decision z1 (2026-11-15) takes it as the next goal-1 milestone; its design
-questions and the cost measurement are tracked in `ROADMAP.md`.
+The closure environment as a modelled value moved the two `over_application` rows (steps 1 to 3); the other rows each need it underneath. Decision z1 (2026-11-15) took it as the next goal-1
+milestone; it landed as v0.12 (`git tag -n99 v0.12.0`).
