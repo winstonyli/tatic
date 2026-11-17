@@ -51,7 +51,7 @@ machine has to model the lines below.
   still need more (the closure convention against its source, `docs/tier-cycle/`, "Calling a closure parameter: the
   closure convention against its source, a spike"). Both did (2026-11-15, "What blocks the last NotCovered rows"):
   `oversized_source_with_a_shrinking_step` also reads its env in a `Params(1)` record, and
-  `inconsistent_arity_runtime_chosen_instance` also needs the curried reading and a non-tail `If`.
+  `inconsistent_arity_runtime_chosen_instance` also needs the curried reading.
 - **Against the v0.8 census** (`docs/decisions/2026-11-10-v08-shape-and-any-backend.md`, "Where the code stands",
   run `2026-11-08-b1-census`, over a different row set): it counted 11 table-call rows with no memory and 7 with closure
   records in memory; here 12 rows call through the table without the heap and 6 use the heap. The Bit rows it tied to

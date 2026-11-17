@@ -90,6 +90,7 @@ rows go from `NotCovered` to `Accepted`. What showed it: `proof/tests/baseline.r
 untimed). The decisions (d1 to y3, O1 to O3) are in the spec,
 `docs/superpowers/specs/2026-11-15-capturing-closures-through-the-gate-design.md`; findings in `docs/tier-cycle/`, "Env
 words as leading frame slots" and "The abstract memory under the work cap: a spike". A `rec` closure value stayed out;
-`parse` reads it since decision q1 (2026-11-16, `proof/tests/capturing.rs#a_let_bound_rec_closure_value_is_accepted`).
+`parse` reads it since decision q1 (2026-11-16, `proof/tests/capturing.rs#a_let_bound_rec_closure_value_is_accepted`). It reads an `If` in any position since s1 (2026-11-16; `docs/tier-cycle/`, "A non-tail If in the source reading: a
+spike"): `calls_a_capturing_closure_picked_by_if` is `Accepted`, and `VERDICTS` reads 35 / 5 / 0.
 
 No milestone is open. Candidates are in `PARKED.md`.

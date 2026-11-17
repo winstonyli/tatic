@@ -238,7 +238,7 @@ its shapes went to the user and were surveyed again, each checked by a second re
   deletes `SelfCall.tail` with its check and tests (`ir.rs`, `compile.rs`, `testing/ir_fuzz.rs`,
   `verify/decompile/tests.rs`), which the draft misses. Rejected: a tail flag in `Call`'s meaning, a tail fact in the
   IR emitted as `ReturnCall`, a call-then-return pair fused by the printer. Revisit k1 if `cps` comes to cover an `if`
-  in operand position.
+  in operand position. (Met by s1, 2026-11-16: k1 is revisited as its own spec, `PARKED.md`, "A proved tail call".)
 - **State shape (decided: u1).** Locals are a frame of nested word pairs, padded to the module's widest function,
   passed into every class interpreter and never returned; beside it, one opaque memory argument
   (`G A = Fr -> A -> Mem -> R`, `Ret = V -> Mem -> R`). v0.8 deletes the `Store`, `Load` and `upd` rows, since nothing

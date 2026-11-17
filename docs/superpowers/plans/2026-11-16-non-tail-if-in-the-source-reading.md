@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # A non-tail `If` in the source reading: implementation plan

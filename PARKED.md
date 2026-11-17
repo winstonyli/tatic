@@ -172,12 +172,20 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 
 ## Proof shapes and compiled evaluation
 
-- **A non-tail `If` in the source reading** (decision g1, 2026-11-15) — what: `proof/gate.rs#parse` takes an `If` only
-  in tail position, because the CPS step copies the continuation into both arms; an `If` in argument position would
-  need a join continuation. Why parked: by decision, to keep v0.12 to one mechanism; on its own it moves no row.
-  Trigger: v0.12 landing, after which it moves `calls_a_capturing_closure_picked_by_if` (and, with the curried
-  reading, `inconsistent_arity_runtime_chosen_instance`). Evidence: `docs/tier-cycle/`, "What blocks the last
-  NotCovered rows" (2026-11-15). Status: parked.
+- **A join continuation at a non-tail `If`** — what: `proof/gate.rs#parse` reads an `If` in any position, and the
+  source and the machine both copy the continuation into each arm, so k sequential non-tail `If`s in one function cost
+  about 2^k (in the sweep's shape, 11 are `NotCovered` over the work budget); a join shared by the arms would make it
+  linear. Why parked: decision g1 (2026-11-16): no term in the repo comes near the cliff, and the joins tried kept a
+  trusted branch or made nested `If`s superlinear. Trigger: a census row or hot JIT term with about 8 or more
+  sequential non-tail `If`s in one function, or one that comes back `NotCovered` over the work budget. Evidence:
+  `docs/tier-cycle/`, "A non-tail If in the source reading: a spike" (2026-11-16). Status: parked.
+- **A proved tail call** (n1's option k1) — what: an `Ins::ReturnCall` with its own meaning, `calls idx fr2 mu ret`
+  where `ret` is the activation's continuation, in place of the printer's tail rule (k2). Why parked: decision e1
+  (2026-11-16), to keep s1 to one change; k2 fails safe. Trigger: s1 landed (met 2026-11-16): revisit as its own
+  spec. Open points from the k1b spike: a `ret = k` field could replace `MeaningEnv.restart`, which is
+  `\fr mu. env fr mu k` (`machine/statement.rs`); a tail `ReturnCall` turned into `Call` is still `Accepted`; the two
+  work goldens move by up to about 4%, and the call-site mutant helpers must cover `ReturnCall`. Evidence:
+  `docs/tier-cycle/`, "A non-tail If in the source reading: a spike" (2026-11-16). Status: parked.
 - **The straight-line gate's leftovers (v0.7 final review)** — what: the arm part is fixed (`shape` starts each `If` arm from an empty stack, `machine.rs#if_arms_start_empty_and_leave_one_word`, 2026-11-12; `Loop` is gone since v0.8); left: Goal 4's 8 table edges run ignored (`op_table_agrees_at_n64_on_all_edges`, 4-6 s, nearly all `Mul`; why parked: too slow for every run; trigger: a change to the operator table), and `negative_literals.wat` pins the printer's negative literals (both 2026-11-08). Nested `Mul` and the post-`grow` rerun were measured 2026-11-08 (doc 15, same section): no rule needed. The slow statement build was `karrow`'s nested shifts, fixed 2026-11-08 (doc 15, same section); the check is now the gate's cost. Evidence: doc 15, "The gate's costs, and the rules they triggered", verified 2026-11-08. Status: parked.
 
 - **The gate's time on an operator swap that changes nothing** — what: `redundant_arithmetic_recursion` (`n * 8 + 0 + f (n - 1)`) with its first `add` swapped for `sub` (`x + 0` to `x - 0`, the same function) neither settles nor fails inside 60 s (killed, not run to completion; whether the time is in the walk or the kernel check is not yet told apart); a swap that changes the function is refused in milliseconds. Why parked: found while pinning S2c's operator-swap carriers (T11), which therefore pin `fib` and `factorial` instead of "the first covered census term"; a gate with no deadline on an equivalent mutant is a time risk, not a soundness one (nothing is accepted). Trigger: a gate target whose lowering emits an identity operand, or a deadline on `kernel_verify`'s path. Evidence: `proof/tests/gate_mutants.rs#every_row_has_an_operator_swap_mutant` (2026-11-11). Status: parked.

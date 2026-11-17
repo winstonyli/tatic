@@ -14,20 +14,19 @@ Blockers:
 - **Ev** a `local.get $env` in a `Pointer` record. It is `Raw`, so the module is not fast.
 - **S** the source reading of a captured variable, a capturing closure value or an open direct callee: `parse` takes a
   variable only below the arity, and a combinator call or closure value only when closed.
-- **IF** an `If` outside tail position: `parse` takes `If` only in tail position, since the CPS step copies the
-  continuation into both arms.
+- **IF** an `If` outside tail position. Resolved: `parse` reads an `If` in any position (s1; "A non-tail If in the
+  source reading: a spike").
 - **C** curried dispatch: `fast` requires `!frag.curried`, and the stage chains are text, not records.
 - **P** the partial-application wrapper: text with no record or source, which makes a direct `call` into a `Pointer`
   record; an under-applied recursive value is not read.
 - **M** mixed arity: the `Pointer` records and closure calls take more than one arity.
 - **N** linked records: one record's cell holds another record's pointer.
 
-Both `over_application` rows left the table at v0.12 step 3 (`Accepted`; measured work in "An over-application row's heap under the work cap: a spike"); `VERDICTS` reads 34 / 6 / 0.
+Both `over_application` rows left the table at v0.12 step 3 (`Accepted`; measured work in "An over-application row's heap under the work cap: a spike"); `VERDICTS` reads 34 / 6 / 0. `calls_a_capturing_closure_picked_by_if` left it with s1 (`Accepted`; "A non-tail If in the source reading: a spike"), so `VERDICTS` reads 35 / 5 / 0.
 
 | row | blockers |
 |---|---|
-| `calls_a_capturing_closure_picked_by_if` | H, L, Ev, S, IF |
-| `inconsistent_arity_runtime_chosen_instance` | L, C, IF, H (in the stage chains) |
+| `inconsistent_arity_runtime_chosen_instance` | L, C, H (in the stage chains) |
 | `inconsistent_arity_capturing_instance` | H, L, Ev, S, C |
 | `a_pap_of_a_self_recursive_combinator` | H, L, Ev, P, M |
 | `a_pap_of_a_capturing_self_recursive_combinator` | H, L, Ev, P, M, S, N |
@@ -49,8 +48,7 @@ Both `over_application` rows left the table at v0.12 step 3 (`Accepted`; measure
   Measured at v0.12 step 1 (run `2026-11-16-v012-step1-oversized`): build 22,261 + check 6,661 = 28,922, 0.014 of the
   cap, so the inference held: BIG's record is never built. The row is `Accepted` and installs (`VERDICTS` 32 / 8).
   `doubling(12)`, the old anchor, is 1,584,094 by the same count.
-- L appears in 7 rows, not 5. `inconsistent_arity_runtime_chosen_instance` needs C and IF besides L: its closures are
-  chosen by an `If` in argument position.
+- L appears in 7 rows, not 5. `inconsistent_arity_runtime_chosen_instance` needs C besides L.
 - `inconsistent_arity_capturing_instance` is ill-typed but not out of scope: the gate takes ill-typed terms
   (`inconsistent_arity_under_applying_instance` is `Accepted`; `PARKED.md`, "Mixed arity").
 - No smaller step moves a row on its own: every row with H or L also has S, C or P, and the source reading refuses
@@ -60,9 +58,9 @@ Mechanisms, ranked by rows moved:
 
 | mechanism | rows it moves |
 |---|---|
-| the closure environment as a modelled value (v0.12 steps 1 to 3, done), plus a non-tail `If` through a join continuation | `picked_by_if` (+1) |
+| the closure environment as a modelled value (v0.12 steps 1 to 3, done), plus a non-tail `If` (done by s1: "A non-tail If in the source reading: a spike") | `picked_by_if` (+1, done) |
 | the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2; a specialiser that erases a once-used syntactic PAP also moves them, spike in "A rec's self as a value, and a PAP as a value: two spikes") |
-| the curried reading (stage chains as records) | both curried rows (+2; `runtime_chosen` also needs IF) |
+| the curried reading (stage chains as records) | both curried rows (+2) |
 
 The closure environment as a modelled value moved the two `over_application` rows (steps 1 to 3); the other rows each need it underneath. Decision z1 (2026-11-15) takes it as the next goal-1 milestone; its design
 questions and the cost measurement are tracked in `ROADMAP.md`.
