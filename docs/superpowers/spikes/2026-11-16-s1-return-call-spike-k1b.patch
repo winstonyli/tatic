@@ -1,0 +1,800 @@
+diff --git a/crates/tatic-wasm/src/machine.rs b/crates/tatic-wasm/src/machine.rs
+index 6bf8efc..32cb5aa 100644
+--- a/crates/tatic-wasm/src/machine.rs
++++ b/crates/tatic-wasm/src/machine.rs
+@@ -154,10 +154,14 @@ pub enum Ins {
+     /// A table row; a 2-to-1 row carries operand 0.
+     Row { name: &'static str, operand: i64 },
+     If(Vec<Ins>, Vec<Ins>),
+-    /// `call`/`return_call` to the module position `j` (the printer picks by its tail rule; the JIT's lowering
+-    /// rewrites a tail call to the function's own position to the loop form, `Set`s then `Br`): pops the callee's
++    /// `call` to the module position `j` (always printed `call`; the JIT's lowering rewrites a tail call to the
++    /// function's own position to the loop form, `Set`s then `Br`, and any other to `ReturnCall`): pops the callee's
+     /// width in words, pushes one. Its meaning continues into the callee environment's entry `j`, then the rest.
+     Call(usize),
++    /// `return_call` to the module position `j`: typed like `Call(j)` (pops the callee's width, pushes one word). Its
++    /// meaning enters the callee's entry `j` with the activation's own return continuation, ignoring the rest of the
++    /// code and the stack under the arguments (the printed function never reaches them), as `Br` ignores them.
++    ReturnCall(usize),
+     /// `call_indirect (type $ty{w})`, the field being the callee's width `w` (printed always as `call_indirect`, never
+     /// the tail form): pops the index word, then `w` words (the environment word deepest, then the arguments), which
+     /// become the callee's slots `0..w`, and pushes one word. Its meaning dispatches on the index over the module's
+@@ -270,7 +274,7 @@ fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>])
+             // typed like a 0-argument `Call` (pushes one word); `br $top` never falls through, so the code after it is
+             // dead in the printed function and its meaning ignores it
+             Ins::Br => st.insert(0, K::W),
+-            Ins::Call(j) => {
++            Ins::Call(j) | Ins::ReturnCall(j) => {
+                 let Some(Some(n)) = arities.get(*j) else { return Err(format!("call to position {j}, which has no arity")) };
+                 pop(&mut st, &vec![K::W; *n])?;
+                 st.insert(0, K::W)
+@@ -323,7 +327,7 @@ pub fn dynamic_sets(records: &[Option<&Entry>]) -> Vec<Vec<usize>> {
+ pub fn callees(k: usize, code: &[Ins], dynamic: &[Vec<usize>]) -> Vec<usize> {
+     let mut out = vec![];
+     visit_ins(code, &mut |i| match i {
+-        Ins::Call(j) => out.push(*j),
++        Ins::Call(j) | Ins::ReturnCall(j) => out.push(*j),
+         Ins::CallIndirect(a) => out.extend(dynamic.get(*a).into_iter().flatten()),
+         _ => {}
+     });
+@@ -485,7 +489,12 @@ mod tests {
+                 });
+                 let restart = c.mark(restart);
+                 let ch = c.mark(choose_fn());
+-                let me = MeaningEnv { r, mem: ms, ch, z: x[7], calls: none, restart, dynamic: &[], direct: &[] };
++                let ret = c.lam(w.v(), |c, _y| {
++                    let mem = w.mem(c, ms.mem);
++                    c.lam(mem, |c, _mu2| c.at(x[7]))
++                });
++                let ret = c.mark(ret);
++                let me = MeaningEnv { r, mem: ms, ch, z: x[7], calls: none, restart, ret, dynamic: &[], direct: &[] };
+                 let l = app3(w.meaning(c, p, x[2], &me), fr, c.at(x[5]), c.at(x[6]));
+                 let (p, q) = if b_minus_a { (x[4], x[3]) } else { (x[3], x[4]) };
+                 let val = app2(sub(n), c.at(p), c.at(q));
+diff --git a/crates/tatic-wasm/src/machine/loop_tests.rs b/crates/tatic-wasm/src/machine/loop_tests.rs
+index 2a9258a..66efb52 100644
+--- a/crates/tatic-wasm/src/machine/loop_tests.rs
++++ b/crates/tatic-wasm/src/machine/loop_tests.rs
+@@ -18,7 +18,12 @@ fn meaning_env(c: &mut Cx, w: &Machine, r: At, ms: MemMarks, z: At, restart: At)
+     });
+     let none = c.mark(none);
+     let ch = c.mark(choose_fn());
+-    MeaningEnv { r, mem: ms, ch, z, calls: none, restart, dynamic: &[], direct: &[] }
++    let ret = c.lam(w.v(), |c, _y| {
++        let mem = w.mem(c, ms.mem);
++        c.lam(mem, |c, _mu2| c.at(z))
++    });
++    let ret = c.mark(ret);
++    MeaningEnv { r, mem: ms, ch, z, calls: none, restart, ret, dynamic: &[], direct: &[] }
+ }
+ 
+ /// A `restart` for tests whose code holds no `Br`, or whose `Br` is not taken: `\fr mu. kk fr (0, s) mu` (`R` is
+diff --git a/crates/tatic-wasm/src/machine/prog.rs b/crates/tatic-wasm/src/machine/prog.rs
+index f6c0451..4144108 100644
+--- a/crates/tatic-wasm/src/machine/prog.rs
++++ b/crates/tatic-wasm/src/machine/prog.rs
+@@ -80,6 +80,8 @@ enum Ctor {
+     Leaf(Class),
+     If,
+     Call,
++    /// `return_call`: `Call`'s type, its meaning entering the callee with the activation's own return continuation.
++    ReturnCall,
+     /// `call_indirect`: `Call`'s shape, its operand the callee's width and its index popped from the stack.
+     CallIndirect,
+     Br,
+@@ -87,7 +89,7 @@ enum Ctor {
+ 
+ /// The one list the constructor order is read from (`ctor_ty`, `interp`, `seq_step`, the count). Only `Word` takes the
+ /// row's domain circuit after its operator (`ctor_ty`).
+-fn ctor_list() -> [Ctor; 11] {
++fn ctor_list() -> [Ctor; 12] {
+     [
+         Ctor::Leaf(Class::Const),
+         Ctor::Leaf(Class::Word),
+@@ -97,6 +99,7 @@ fn ctor_list() -> [Ctor; 11] {
+         Ctor::Leaf(Class::Mem20),
+         Ctor::If,
+         Ctor::Call,
++        Ctor::ReturnCall,
+         Ctor::CallIndirect,
+         Ctor::Leaf(Class::Set),
+         Ctor::Br,
+@@ -130,6 +133,8 @@ pub struct MeaningEnv<'a> {
+     pub ch: At,
+     pub calls: At,
+     pub restart: At,
++    /// The activation's own return continuation `V -> Mem -> R` (`k` of `G::bm`), what a `ReturnCall` hands its callee.
++    pub ret: At,
+     /// The `R`-typed answer a Word guard's else branch takes (the statement's out-of-fuel answer `z`).
+     pub z: At,
+     /// The module's dynamic sets by width (`machine::dynamic_sets`): the positions a `CallIndirect` of that width may enter.
+@@ -265,7 +270,7 @@ impl Machine<'_> {
+                 Ctor::Br => arrow(fa(va), fa(a)),
+                 // `Pi S. (S -> Fr x A) -> V -> F (V, A) -> F S`: the arguments over `A` are `S`, the callee's index
+                 // a word, the rest of the program continues with the callee's answer pushed
+-                Ctor::Call => c.pi(sort(2), |c, s| {
++                Ctor::Call | Ctor::ReturnCall => c.pi(sort(2), |c, s| {
+                     let (a, sa) = (c.at(a_at), c.at(s));
+                     arrow(arrow(sa, prod(self.fr(), a)), arrow(v, arrow(app(c.at(f), prod(v, a)), app(c.at(f), sa))))
+                 }),
+@@ -344,12 +349,12 @@ impl Machine<'_> {
+                 let r = cont(c, with(&[K::W], 0));
+                 cons(c, ctor_idx(Ctor::Br), vec![ty(c, &st), r])
+             }
+-            Ins::Call(j) => {
++            Ins::Call(j) | Ins::ReturnCall(j) => {
+                 let m = ar.get(*j).copied().flatten().unwrap_or_else(|| panic!("prog's out_stack rejects Call({j})"));
+                 let (s_ty, a_ty) = (ty(c, &st), ty(c, &below(m)));
+                 let unpack = self.unpack(c, m, s_ty.clone(), a_ty.clone());
+                 let r = cont(c, with(&[K::W], m));
+-                cons(c, ctor_idx(Ctor::Call), vec![a_ty, s_ty, unpack, lit(self.n, *j as u128), r])
++                cons(c, ctor_idx(if matches!(ins, Ins::Call(_)) { Ctor::Call } else { Ctor::ReturnCall }), vec![a_ty, s_ty, unpack, lit(self.n, *j as u128), r])
+             }
+             Ins::CallIndirect(m) => {
+                 let (s_ty, a_ty) = (ty(c, &st), ty(c, &below(m + 1)));
+@@ -426,7 +431,7 @@ impl Machine<'_> {
+     }
+     /// The constructors' meanings.
+     fn interp(&self, c: &mut Cx, me: &MeaningEnv) -> Vec<Expr> {
+-        let MeaningEnv { r, mem: ms, ch, z, calls, restart, dynamic, direct } = *me;
++        let MeaningEnv { r, mem: ms, ch, z, calls, restart, ret, dynamic, direct } = *me;
+         let mk = ms.mem;
+         let (v, v1) = (self.v(), bv_ty(1));
+         let w = *self;
+@@ -571,6 +576,29 @@ impl Machine<'_> {
+                 })
+             })
+         });
++        // `\A S unp idx rest fr st mu`: `call`'s, but the callee gets the activation's own return continuation `ret`; the
++        // rest of the code is dropped, as `br`'s is
++        let return_call = c.lam(sort(2), |c, a| {
++            c.lam(sort(2), |c, s| {
++                let up_ty = arrow(c.at(s), prod(fr_ty, c.at(a)));
++                c.lam(up_ty, |c, unp| {
++                    c.lam(v, |c, idx| {
++                        let rt = w.g(c, r, mk, prod(v, c.at(a)));
++                        c.lam(rt, |c, _rest| {
++                            c.lam(fr_ty, |c, _fr| {
++                                c.lam(c.at(s), |c, st| {
++                                    let m = w.mem(c, mk);
++                                    c.lam(m, |c, mu| {
++                                        let ua = c.mark(app(c.at(unp), c.at(st)));
++                                        w.split(c, r, fr_ty, a, ua, |c, fr2, _below| app(app3(c.at(calls), c.at(idx), c.at(fr2), c.at(mu)), c.at(ret)))
++                                    })
++                                })
++                            })
++                        })
++                    })
++                })
++            })
++        });
+         // `\A S unp op rest fr st mu`: `call`'s, but the index is popped (`unp` hands it back with the callee's frame) and
+         // tested against each position of the dynamic set of the operand's width: `(op == w1) chain_w1 ((op == w2) chain_w2
+         // .. z)`, `chain_w = (idx == p1) (call p1) ((idx == p2) (call p2) .. z)`. An index outside the set, and a width
+@@ -638,6 +666,7 @@ impl Machine<'_> {
+             (Ctor::Leaf(Class::Mem20), mem20),
+             (Ctor::If, if_),
+             (Ctor::Call, call),
++            (Ctor::ReturnCall, return_call),
+             (Ctor::CallIndirect, call_indirect),
+             (Ctor::Leaf(Class::Set), set),
+             (Ctor::Br, br),
+@@ -679,7 +708,7 @@ mod tests {
+     /// One leaf constructor per row class (`Const`, `Word`, `Bit`, `Unary`, `Mem11`, `Mem20`, `Set`) and the four
+     /// structural ones (`If`, `Call`, `CallIndirect`, `Br`).
+     #[test]
+-    fn ctor_list_has_the_eleven_constructors() {
+-        assert_eq!(ctor_list().len(), 11);
++    fn ctor_list_has_the_twelve_constructors() {
++        assert_eq!(ctor_list().len(), 12);
+     }
+ }
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index c591365..c89b2ee 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -249,7 +249,7 @@ impl<'t> G<'t> {
+                             c.lam(mt, |c, mu2| app3(c.at(env), c.at(fr2), c.at(mu2), c.at(k)))
+                         });
+                         let restart = c.mark(restart);
+-                        let m = w.meaning(c, p, kk, &MeaningEnv { r, mem, ch, z, calls: tbl, restart, dynamic, direct: &direct });
++                        let m = w.meaning(c, p, kk, &MeaningEnv { r, mem, ch, z, calls: tbl, restart, ret: k, dynamic, direct: &direct });
+                         app3(m, c.at(fr), lit(n, 0), c.at(mu))
+                     })
+                 })
+diff --git a/crates/tatic-wasm/src/print.rs b/crates/tatic-wasm/src/print.rs
+index 53fa8fc..018b0ab 100644
+--- a/crates/tatic-wasm/src/print.rs
++++ b/crates/tatic-wasm/src/print.rs
+@@ -21,28 +21,22 @@ pub fn print_func(table: &Table, pos: usize, entry_pos: usize, e: &Entry, out: &
+     (e.width..e.locals()).for_each(|_| out.push_str("    (local i64)\n"));
+     if holds_br(&e.code) {
+         out.push_str("    loop $top (result i64)\n");
+-        print_body(table, &e.code, 6, true, entry_pos, out);
++        print_body(table, &e.code, 6, entry_pos, out);
+         out.push_str("    end\n");
+     } else {
+-        print_body(table, &e.code, 4, true, entry_pos, out);
++        print_body(table, &e.code, 4, entry_pos, out);
+     }
+     out.push_str("  )\n");
+ }
+ 
+-/// The tail rule: instruction `i` of a sequence of `len` is in tail position when the sequence is (`tail`) and it is
+-/// the last. A body is a tail sequence (inside the loop wrapper too: the loop's result is the function's), and an `If`
+-/// in tail position passes it to both arms.
+-fn tail_at(tail: bool, i: usize, len: usize) -> bool {
+-    tail && i + 1 == len
+-}
+-
+-/// `code` (a body) with each `Call(j)` in tail position replaced by `f(j)` where that returns `Some`; the rest is
++/// `code` (a body; a body is a tail sequence, inside the loop wrapper too, and an `If` in tail position passes it to both
++/// arms; an instruction is in tail position when it is the last of a tail sequence) with each `Call(j)` in tail position replaced by `f(j)` where that returns `Some`; the rest is
+ /// unchanged. The loop form's rewrite (`loop_form`) is this with `f` picking the function's own position.
+ pub fn map_tail_calls(code: &[Ins], f: &mut dyn FnMut(usize) -> Option<Vec<Ins>>) -> Vec<Ins> {
+     fn walk(code: &[Ins], tail: bool, f: &mut dyn FnMut(usize) -> Option<Vec<Ins>>) -> Vec<Ins> {
+         let mut out = Vec::with_capacity(code.len());
+         for (i, ins) in code.iter().enumerate() {
+-            let last_tail = tail_at(tail, i, code.len());
++            let last_tail = tail && i + 1 == code.len();
+             match ins {
+                 Ins::If(t, e) if last_tail => out.push(Ins::If(walk(t, true, f), walk(e, true, f))),
+                 Ins::Call(j) if last_tail => match f(*j) {
+@@ -58,16 +52,15 @@ pub fn map_tail_calls(code: &[Ins], f: &mut dyn FnMut(usize) -> Option<Vec<Ins>>
+ }
+ 
+ /// Appends `code`'s lines to `out`, each indented `depth` spaces: a row as its `line`, `If` flat (`if (result i64)` / `else` / `end`) with
+-/// its arms at +2, `Br` as `br $top`, `Raw` as given. A `Call(j)` prints `return_call` in tail position (`tail_at`),
+-/// `call` otherwise; `entry_pos` is the position printed `$f`.
+-pub fn print_body(table: &Table, code: &[Ins], depth: usize, tail: bool, entry_pos: usize, out: &mut String) {
++/// its arms at +2, `Br` as `br $top`, `Raw` as given. `Call(j)` prints `call`, `ReturnCall(j)` `return_call`; `entry_pos`
++/// is the position printed `$f`.
++pub fn print_body(table: &Table, code: &[Ins], depth: usize, entry_pos: usize, out: &mut String) {
+     let line = |out: &mut String, s: &str| {
+         out.extend(std::iter::repeat_n(' ', depth));
+         out.push_str(s);
+         out.push('\n');
+     };
+-    for (i, ins) in code.iter().enumerate() {
+-        let last_tail = tail_at(tail, i, code.len());
++    for ins in code {
+         match ins {
+             Ins::Row { name, operand } => {
+                 let row = table.row(name).unwrap_or_else(|| panic!("print_body: no row {name:?}"));
+@@ -75,12 +68,13 @@ pub fn print_body(table: &Table, code: &[Ins], depth: usize, tail: bool, entry_p
+             }
+             Ins::If(t, e) => {
+                 line(out, "if (result i64)");
+-                print_body(table, t, depth + 2, last_tail, entry_pos, out);
++                print_body(table, t, depth + 2, entry_pos, out);
+                 line(out, "else");
+-                print_body(table, e, depth + 2, last_tail, entry_pos, out);
++                print_body(table, e, depth + 2, entry_pos, out);
+                 line(out, "end");
+             }
+-            Ins::Call(j) => line(out, &format!("{} {}", if last_tail { "return_call" } else { "call" }, label(*j, entry_pos))),
++            Ins::Call(j) => line(out, &format!("call {}", label(*j, entry_pos))),
++            Ins::ReturnCall(j) => line(out, &format!("return_call {}", label(*j, entry_pos))),
+             // never the tail form: the lowering prints `call_indirect` in tail position too
+             Ins::CallIndirect(a) => line(out, &format!("call_indirect (type $ty{a})")),
+             Ins::Br => line(out, "br $top"),
+@@ -103,7 +97,7 @@ fn print_body_shapes() {
+         Ins::If(vec![konst(1)], vec![konst(2)]),
+     ];
+     let mut out = String::new();
+-    print_body(crate::wasm::table(), &code, 4, true, 1, &mut out);
++    print_body(crate::wasm::table(), &code, 4, 1, &mut out);
+     let want = "    local.get 0
+     i64.const -1
+     i64.add
+@@ -119,26 +113,28 @@ fn print_body_shapes() {
+     assert_eq!(out, want);
+ }
+ 
+-/// A call prints `return_call` only as the last instruction of a tail position, and labels by module position.
++/// `Call` prints `call` and `ReturnCall` `return_call`, labelled by module position.
+ #[test]
+-fn call_prints_by_the_tail_rule() {
++fn calls_print_by_their_instruction() {
+     let konst = |v: i64| Ins::Row { name: "const", operand: v };
+     let t = crate::wasm::table();
+-    let both = [konst(1), konst(2), Ins::Row { name: "lt", operand: 0 }, Ins::If(vec![Ins::Call(0)], vec![Ins::Call(2), Ins::Call(2)])];
+-    let mut out = String::new();
+-    print_body(&t, &both, 0, true, 2, &mut out);
+-    assert!(out.contains("else\n  call $f\n  return_call $f\nend"), "{out}");
+-    assert!(out.contains("if (result i64)\n  return_call $c0\n"), "{out}");
++    let both = [konst(1), konst(2), Ins::Row { name: "lt", operand: 0 }, Ins::If(vec![Ins::ReturnCall(0)], vec![Ins::Call(2), Ins::ReturnCall(2)])];
+     let mut out = String::new();
+-    print_body(&t, &both, 0, false, 2, &mut out);
+-    assert!(!out.contains("return_call"), "{out}");
+-    let mut out = String::new();
+-    print_body(&t, &[Ins::Call(0), konst(1)], 0, true, 2, &mut out);
+-    assert!(out.starts_with("call $c0\n"), "{out}");
++    print_body(&t, &both, 0, 2, &mut out);
++    assert!(out.contains("else
++  call $f
++  return_call $f
++end"), "{out}");
++    assert!(out.contains("if (result i64)
++  return_call $c0
++"), "{out}");
+     let mut f = String::new();
+-    let e = Entry { width: 3, env: EnvAccess::Direct, code: vec![Ins::Call(1)] };
++    let e = Entry { width: 3, env: EnvAccess::Direct, code: vec![Ins::ReturnCall(1)] };
+     print_func(&t, 1, 2, &e, &mut f);
+-    assert_eq!(f, "  (func $c1 (param i64) (param i64) (param i64) (result i64)\n    return_call $c1\n  )\n");
++    assert_eq!(f, "  (func $c1 (param i64) (param i64) (param i64) (result i64)
++    return_call $c1
++  )
++");
+ }
+ 
+ /// The header declares one `(local i64)` per slot in `width .. locals()`: the scratch slots the code names, even at depth.
+@@ -158,9 +154,8 @@ fn scratch_slots_print_as_locals() {
+ #[test]
+ fn call_indirect_prints_its_width_type() {
+     let t = crate::wasm::table();
+-    for tail in [true, false] {
+-        let mut out = String::new();
+-        print_body(&t, &[Ins::CallIndirect(2)], 2, tail, 0, &mut out);
+-        assert_eq!(out, "  call_indirect (type $ty2)\n");
+-    }
++    let mut out = String::new();
++    print_body(&t, &[Ins::CallIndirect(2)], 2, 0, &mut out);
++    assert_eq!(out, "  call_indirect (type $ty2)
++");
+ }
+diff --git a/crates/tatic/src/jit/lower_wat.rs b/crates/tatic/src/jit/lower_wat.rs
+index 7dd4a10..fe5f4c0 100644
+--- a/crates/tatic/src/jit/lower_wat.rs
++++ b/crates/tatic/src/jit/lower_wat.rs
+@@ -430,7 +430,7 @@ impl Lowering<'_> {
+         let cx = FnCx { pos, env, env_len, next: Cell::new(width) };
+         let mut code = Vec::new();
+         self.node(&cx, &f.body, &mut code);
+-        let code = loop_form(&code, pos, &rev_slots(width));
++        let code = tail_form(&code, pos, &rev_slots(width));
+         Item::Func { pos, entry: Entry { width, env, code }, source: None }
+     }
+ 
+@@ -643,6 +643,13 @@ pub(crate) fn loop_form(code: &[Ins], own: usize, slots: &[i64]) -> Vec<Ins> {
+     map_tail_calls(code, &mut |j| (j == own).then(|| slots.iter().map(set).chain([Ins::Br]).collect()))
+ }
+ 
++/// The tail form, one pass: each tail `Call(own)` becomes the loop form (`Set`s then `Br`), every other tail `Call(j)`
++/// a `ReturnCall(j)`; a `Call` that is not in tail position stays.
++pub(crate) fn tail_form(code: &[Ins], own: usize, slots: &[i64]) -> Vec<Ins> {
++    let set = |i: &i64| Ins::Row { name: "local.set", operand: *i };
++    map_tail_calls(code, &mut |j| Some(if j == own { slots.iter().map(set).chain([Ins::Br]).collect() } else { vec![Ins::ReturnCall(j)] }))
++}
++
+ /// The `const` row with operand `v`.
+ fn konst(v: i64) -> Ins {
+     Ins::Row { name: "const", operand: v }
+diff --git a/crates/tatic/src/jit/tail_rule_tests.rs b/crates/tatic/src/jit/tail_rule_tests.rs
+index ea56aa1..3420167 100644
+--- a/crates/tatic/src/jit/tail_rule_tests.rs
++++ b/crates/tatic/src/jit/tail_rule_tests.rs
+@@ -2,7 +2,7 @@
+ //! tail position and `call` otherwise, and the two forms answer alike wherever both run.
+ 
+ use tatic_wasm::machine::{out_stack, well_formed, Entry, EnvAccess, Ins, K};
+-use tatic_wasm::print::{print_body, print_func};
++use tatic_wasm::print::{map_tail_calls, print_body, print_func};
+ 
+ fn konst(v: i64) -> Ins {
+     Ins::Row { name: "const", operand: v }
+@@ -101,13 +101,12 @@ fn tail_rule_matches_call_everywhere_under_wasmtime() {
+     let mut differing = 0;
+     for (i, code) in bodies().into_iter().enumerate() {
+         let mut tailed = String::new();
+-        let e = Entry { width: 1, env: EnvAccess::Direct, code: code.clone() };
++        let tail_code = map_tail_calls(&code, &mut |j| Some(vec![Ins::ReturnCall(j)]));
++        let e = Entry { width: 1, env: EnvAccess::Direct, code: tail_code.clone() };
+         print_func(t, 1 + i, usize::MAX, &e, &mut tailed);
+         let mut plain = String::new();
+-        print_body(t, &code, 4, false, usize::MAX, &mut plain);
+-        let mut tail_body = String::new();
+-        print_body(t, &code, 4, true, usize::MAX, &mut tail_body);
+-        if plain == tail_body {
++        print_body(t, &code, 4, usize::MAX, &mut plain);
++        if tail_code == code {
+             continue;
+         }
+         differing += 1;
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index ac0e120..dcf5d1a 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -134,7 +134,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash, tail: bool) -> Option<Src<'t>> {
+         (args.len() == want).then_some(args)
+     };
+     match classify(store, h, arity, rd.self_idx) {
+-        Shape::If(c, t, e) if tail => {
++        Shape::If(c, t, e) => {
+             let Shape::Prim(p, a, b) = classify(store, c, arity, rd.self_idx) else { return None };
+             Src::cond(rd.table, p.name(), sub(a, false)?, sub(b, false)?, sub(t, true)?, sub(e, true)?)
+         }
+diff --git a/crates/tatic/src/proof/tests.rs b/crates/tatic/src/proof/tests.rs
+index eef02e5..d7538ad 100644
+--- a/crates/tatic/src/proof/tests.rs
++++ b/crates/tatic/src/proof/tests.rs
+@@ -28,6 +28,7 @@ fn check_instance_proof(proof: &EquivalenceProof) {
+ 
+ mod basics;
+ mod gate;
++mod s1_sweep;
+ mod per_instance;
+ mod universal;
+ mod closures;
+@@ -38,3 +39,4 @@ mod capturing;
+ mod modules;
+ mod loop_form;
+ mod toy_table;
++mod k1b_mutants;
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index 5d8f026..a4a239b 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -762,7 +762,7 @@ fn gate_work_is_linear_in_sequenced_dispatches() {
+         let width = frag.records().iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
+         assert_eq!(width, 8, "every closure is in the dispatch");
+         let mut calls = 0u64;
+-        frag.records().iter().flatten().for_each(|r| tatic_wasm::machine::visit_ins(&r.code, &mut |i| calls += matches!(i, Ins::Call(_) | Ins::CallIndirect(_)) as u64));
++        frag.records().iter().flatten().for_each(|r| tatic_wasm::machine::visit_ins(&r.code, &mut |i| calls += matches!(i, Ins::Call(_) | Ins::ReturnCall(_) | Ins::CallIndirect(_)) as u64));
+         (calls, src)
+     });
+     assert_eq!(rows.each_ref().map(|r| r.0), [3, 5, 7], "the dispatches in sequence, and the entry's call");
+@@ -911,3 +911,7 @@ fn gate_work_by_shape() {
+     }
+     check_work_golden("gate_work_shape", &out);
+ }
++
++pub(super) fn gate_big_ref(s: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
++    gate(tatic_wasm::wasm::table(), s, h, frag)
++}
+diff --git a/crates/tatic/src/proof/tests/k1b_mutants.rs b/crates/tatic/src/proof/tests/k1b_mutants.rs
+new file mode 100644
+index 0000000..a365dbe
+--- /dev/null
++++ b/crates/tatic/src/proof/tests/k1b_mutants.rs
+@@ -0,0 +1,47 @@
++//! Throwaway spike k1b: Call/ReturnCall confusion mutants.
++use super::gate::big;
++use crate::jit::compile::try_compile;
++use crate::lang::term::TermStore;
++use crate::testing::ins_mutate::{mutate, with_entry};
++use tatic_wasm::machine::{Entry, Ins};
++
++fn run(tag: &str, src: &'static str, f: fn(&Ins) -> Option<Ins>) {
++    let tag = tag.to_string();
++    big(move || {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, src);
++        let frag = try_compile(&s, h).expect("compiles");
++        let base = super::gate::gate_big_ref(&s, h, &frag);
++        println!("K1B {tag} base={base:?}");
++        for (p, r) in frag.records().iter().enumerate() {
++            if let Some(r) = r {
++                println!("K1B {tag} record {p}: {:?}", r.code);
++            }
++        }
++        println!("K1B {tag} entry: {:?}", frag.entry().code);
++        let m = with_entry(frag, |e| Entry { code: mutate(&e.code, &f), ..e });
++        let v = super::gate::gate_big_ref(&s, h, &m);
++        println!("K1B {tag} mutant entry: {:?}", m.entry().code);
++        println!("K1B {tag} mutant verdict={v:?}");
++    });
++}
++
++fn rc_to_call(i: &Ins) -> Option<Ins> {
++    if let Ins::ReturnCall(j) = i { Some(Ins::Call(*j)) } else { None }
++}
++fn call_to_rc(i: &Ins) -> Option<Ins> {
++    if let Ins::Call(j) = i { Some(Ins::ReturnCall(*j)) } else { None }
++}
++
++#[test]
++fn k1b_mutants() {
++    // combinator call in an arm of an operand If (non-tail): the lowering emits Call
++    run("operand-if-comb-call: Call->ReturnCall", r"\x. 1 + (if 0 < x then (\a. a + 1) x else 5)", call_to_rc);
++    run("operand-if-comb-call2: Call->ReturnCall", r"\x. (if 0 < x then (\a. a * 2) x else 5) + (\b. b + 7) x", call_to_rc);
++    // self call in an arm of an operand If
++    run("operand-if-self-call: Call->ReturnCall", "rec f n = if n <= 0 then 0 else 1 + (if n < 5 then f (n - 1) else 2)", call_to_rc);
++    // tail combinator call: ReturnCall -> Call
++    run("tail-comb-call: ReturnCall->Call", r"\x. (\a. a + 1) ((\b. b * 2) x)", rc_to_call);
++    run("tail-comb-call-in-if: ReturnCall->Call", r"\x. if 0 < x then (\a. a + 1) x else (\b. b * 2) x", rc_to_call);
++    // a tail self call is the loop form: not a ReturnCall
++}
+diff --git a/crates/tatic/src/proof/tests/modules.rs b/crates/tatic/src/proof/tests/modules.rs
+index 6c4dde9..88070de 100644
+--- a/crates/tatic/src/proof/tests/modules.rs
++++ b/crates/tatic/src/proof/tests/modules.rs
+@@ -114,7 +114,7 @@ fn code_that_calls_another_position_than_its_source_is_rejected_by_the_pairing()
+         let h = source(&mut s, r"\x. (\a. a + 1) ((\b. b * 2) x)");
+         let frag = crate::jit::compile::try_compile(&s, h).expect("compiles");
+         let frag = crate::testing::ins_mutate::with_entry(frag, |e| Entry {
+-            code: e.code.iter().map(|i| if let Ins::Call(_) = i { Ins::Call(0) } else { i.clone() }).collect(),
++            code: e.code.iter().map(|i| match i { Ins::Call(_) => Ins::Call(0), Ins::ReturnCall(_) => Ins::ReturnCall(0), _ => i.clone() }).collect(),
+             ..e
+         });
+         gate(tatic_wasm::wasm::table(), &s, h, &frag)
+@@ -181,7 +181,7 @@ fn site_mutants(frag: &CompiledFragment) -> Vec<(&'static str, String, CompiledF
+         let at = format!("site {k} of Call({callee}) in position {caller}");
+         for &other in positions.iter().filter(|o| **o != callee) {
+             let wrong = |b: &mut Vec<Ins>, i: usize, _: &[std::ops::Range<usize>]| {
+-                b[i] = Ins::Call(other);
++                b[i] = if matches!(b[i], Ins::ReturnCall(_)) { Ins::ReturnCall(other) } else { Ins::Call(other) };
+                 true
+             };
+             out.extend(edit_site(frag, site, &wrong).map(|m| ("a wrong callee index", format!("{at} -> Call({other})"), m)));
+@@ -249,7 +249,7 @@ fn case_13_controls_are_rejected() {
+     for (name, b) in call_terms().into_iter().take(2) {
+         let subject = subject_of(&b);
+         let n = subject().2.entry_pos;
+-        let mutant = with_record(subject().2, n, |e| Entry { code: mutate(&e.code, &|i| (i == &Ins::Call(0)).then_some(Ins::Call(n))), ..e });
++        let mutant = with_record(subject().2, n, |e| Entry { code: mutate(&e.code, &|i| match i { Ins::Call(0) => Some(Ins::Call(n)), Ins::ReturnCall(0) => Some(Ins::ReturnCall(n)), _ => None }), ..e });
+         assert_ne!(mutant.entry().code, subject().2.entry().code, "{name}: the entry holds a Call(0)");
+         check_frag(&format!("{name}: call $c0 -> call $f"), &subject, mutant, Layer::Shape);
+     }
+@@ -335,6 +335,7 @@ fn swap_calls(code: &[Ins], a: usize, b: usize) -> Vec<Ins> {
+     code.iter()
+         .map(|i| match i {
+             Ins::Call(p) => Ins::Call(sw(*p)),
++            Ins::ReturnCall(p) => Ins::ReturnCall(sw(*p)),
+             Ins::If(t, e) => Ins::If(swap_calls(t, a, b), swap_calls(e, a, b)),
+             other => other.clone(),
+         })
+@@ -379,7 +380,7 @@ fn a_cyclic_registry_is_never_accepted() {
+     for (name, b) in m2_terms() {
+         let (s, h, mut frag) = compiled(&*b);
+         for (pos, to) in [(0, 1), (1, 0)] {
+-            frag = with_record(frag, pos, |e| Entry { code: vec![get(0), Ins::Call(to)], ..e });
++            frag = with_record(frag, pos, |e| Entry { code: vec![get(0), Ins::ReturnCall(to)], ..e });
+         }
+         let v = big(move || gate(tatic_wasm::wasm::table(), &s, h, &frag));
+         assert!(matches!(v, Verdict::NotCovered(_) | Verdict::Rejected(..)), "{name}: {v:?}");
+diff --git a/crates/tatic/src/proof/tests/s1_sweep.rs b/crates/tatic/src/proof/tests/s1_sweep.rs
+new file mode 100644
+index 0000000..ecd49c7
+--- /dev/null
++++ b/crates/tatic/src/proof/tests/s1_sweep.rs
+@@ -0,0 +1,96 @@
++//! Throwaway spike s1: gate verdict and work of terms with non-tail Ifs.
++use super::gate::big;
++use crate::jit::compile::{compile_specialised, CompiledFragment};
++use crate::lang::term::{Hash, TermStore};
++
++const CAP: u64 = 1 << 26;
++
++fn work(s: &TermStore, h: Hash, frag: &CompiledFragment) -> String {
++    let r = tatic_kernel::scoped(|| {
++        tatic_kernel::within_work(CAP, || {
++            let b0 = tatic_kernel::work();
++            let (p, st) = super::gate::built(s, h, frag);
++            let b1 = tatic_kernel::work();
++            let ok = tatic_wasm::encoding::holds(&p, &st).is_ok();
++            (ok, b1 - b0, tatic_kernel::work() - b1)
++        })
++    });
++    match r {
++        Ok((ok, b, c)) => format!("ok={ok} build={b} check={c} total={} frac={:.4}", b + c, (b + c) as f64 / (1u64 << 21) as f64),
++        Err(_) => format!("work over {CAP}"),
++    }
++}
++
++fn report(tag: &str, spec: bool, src: String) {
++    let tag = tag.to_string();
++    big(move || {
++        let (s, h, frag) = if spec {
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, &src);
++            match compile_specialised(&s, h) {
++                Some(c) => match c.specialised {
++                    Some((s2, h2)) => (s2, h2, c.frag),
++                    None => (s, h, c.frag),
++                },
++                None => {
++                    println!("S1 {tag} does not compile (specialised)");
++                    return;
++                }
++            }
++        } else {
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, &src);
++            match crate::jit::compile::try_compile(&s, h) {
++                Some(f) => (s, h, f),
++                None => {
++                    println!("S1 {tag} does not compile");
++                    return;
++                }
++            }
++        };
++        let w = work(&s, h, &frag);
++        let v = super::gate::gate_big_ref(&s, h, &frag);
++        println!("S1 {tag} verdict={v:?} {w}");
++    });
++}
++
++fn seq(k: usize) -> String {
++    let terms: Vec<String> = (1..=k)
++        .map(|i| if i % 2 == 1 { format!("(if a < b then a + {i} else b - {i})") } else { format!("(if a < b then b + {i} else a - {i})") })
++        .collect();
++    format!(r"\a b. {}", terms.join(" + "))
++}
++
++fn nest(k: usize) -> String {
++    let mut t = "b".to_string();
++    for i in (1..=k).rev() {
++        t = format!("(if a < b then {i} + {t} else b - {i})");
++    }
++    format!(r"\a b. 1 + {t}")
++}
++
++fn args(k: usize) -> String {
++    let ps: Vec<String> = (0..k).map(|i| format!("p{i}")).collect();
++    let sum = ps.join(" + ");
++    let a: Vec<String> = (1..=k)
++        .map(|i| if i % 2 == 1 { format!("(if a < b then a + {i} else b - {i})") } else { format!("(if a < b then b + {i} else a - {i})") })
++        .collect();
++    format!(r"\a b. (\{}. {sum}) {}", ps.join(" "), a.join(" "))
++}
++
++#[test]
++fn s1_sweep() {
++    report("rowA_plain", false, r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))".into());
++    report("rowA_plain_spec", true, r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))".into());
++    report("rowA_census_spec", true, r"\x. (\g. g 5) ((\x. if 0 < x then (\y. x + y) else (\y. x - y)) x)".into());
++    report("rowA_census_plain", false, r"\x. (\g. g 5) ((\x. if 0 < x then (\y. x + y) else (\y. x - y)) x)".into());
++    for k in 1..=12 {
++        report(&format!("seq k={k}"), false, seq(k));
++    }
++    for k in 1..=10 {
++        report(&format!("nest k={k}"), false, nest(k));
++    }
++    for k in 1..=10 {
++        report(&format!("args k={k}"), false, args(k));
++    }
++}
+diff --git a/crates/tatic/src/testing/ins_mutate.rs b/crates/tatic/src/testing/ins_mutate.rs
+index 2f1cc1f..8f84d40 100644
+--- a/crates/tatic/src/testing/ins_mutate.rs
++++ b/crates/tatic/src/testing/ins_mutate.rs
+@@ -102,7 +102,7 @@ pub(crate) fn arities(frag: &crate::jit::compile::CompiledFragment) -> Vec<usize
+ pub(crate) fn count_call_sites(code: &[Ins], pos: usize) -> usize {
+     code.iter()
+         .map(|i| match i {
+-            Ins::Call(p) => usize::from(*p == pos),
++            Ins::Call(p) | Ins::ReturnCall(p) => usize::from(*p == pos),
+             Ins::If(t, e) => count_call_sites(t, pos) + count_call_sites(e, pos),
+             _ => 0,
+         })
+@@ -131,7 +131,7 @@ pub(crate) fn edit_call_site(
+         let mut out = block.to_vec();
+         for (i, ins) in block.iter().enumerate() {
+             match ins {
+-                Ins::Call(p) if *p == pos => {
++                Ins::Call(p) | Ins::ReturnCall(p) if *p == pos => {
+                     if *seen == site {
+                         let args = arg_ranges(&block[..i], arities[pos], arities, table);
+                         edit(&mut out, i, &args);
+diff --git a/crates/tatic/tests/golden/gate_work_census.txt b/crates/tatic/tests/golden/gate_work_census.txt
+index 0f8da8d..b660f61 100644
+--- a/crates/tatic/tests/golden/gate_work_census.txt
++++ b/crates/tatic/tests/golden/gate_work_census.txt
+@@ -1,34 +1,34 @@
+-census_work factorial true 13542 27495
+-census_work redundant_arithmetic_recursion true 14072 28213
+-census_work fib true 15316 6595
+-census_work gcd true 5428 58678
+-census_work gcd_with_two_base_cases true 5994 59103
+-census_work capturing_closure_loop true 5657 6011
+-census_work partial_application_loop true 5657 6011
+-census_work closure_typed_loop_carried_parameter_loop true 37478 14674
+-census_work inconsistent_arity_loop_carried_parameter_loop true 43920 17030
+-census_work straight_line true 4564 27261
+-census_work twice true 6179 4883
+-census_work inc true 2881 3636
+-census_work twice_inc_5 true 19050 5859
+-census_work a_capturing_closure_call true 2881 3636
+-census_work a_pap_non_capturing true 2580 3579
+-census_work a_pap_capturing true 3299 3914
+-census_work iterate true 7697 6267
+-census_work non_tail_closure_carrying_recursion true 38501 15222
+-census_work branching_non_tail_closure_carrying_recursion true 38929 15411
+-census_work over_application_if_between_closures true 44982 15842
+-census_work over_application_pap_producing_root true 3145 25986
+-census_work tail_recursive_loop_with_if_between_closures_self_call_arg true 36859 12934
+-census_work tail_recursive_loop_with_pap_producing_root_self_call_arg true 21631 8014
+-census_work oversized_source_with_a_shrinking_step true 19899 6744
+-census_work doubling_d4 true 6777 5864
+-census_work inconsistent_arity_parameter true 5155 4933
+-census_work inconsistent_arity_saturating_instance true 4257 5841
+-census_work inconsistent_arity_under_applying_instance true 37808 14379
+-census_work inconsistent_arity_iterate true 10452 7086
+-census_work iterate_creating_a_closure_over_g true 8577 6901
+-census_work let_bound_factorial_10 true 21061 29561
+-census_work over_application_if_between_closures_of_params true 47731 16516
+-census_work held_out_a true 16929 7378
+-census_work held_out_b true 5944 28024
++census_work factorial true 13635 27532
++census_work redundant_arithmetic_recursion true 14165 28250
++census_work fib true 15409 6632
++census_work gcd true 5522 58715
++census_work gcd_with_two_base_cases true 6088 59140
++census_work capturing_closure_loop true 5751 6180
++census_work partial_application_loop true 5751 6180
++census_work closure_typed_loop_carried_parameter_loop true 37918 14736
++census_work inconsistent_arity_loop_carried_parameter_loop true 44363 17094
++census_work straight_line true 4658 27431
++census_work twice true 6273 5116
++census_work inc true 2974 3806
++census_work twice_inc_5 true 19239 5891
++census_work a_capturing_closure_call true 2974 3806
++census_work a_pap_non_capturing true 2673 3752
++census_work a_pap_capturing true 3392 4084
++census_work iterate true 7791 6441
++census_work non_tail_closure_carrying_recursion true 38951 15295
++census_work branching_non_tail_closure_carrying_recursion true 39389 15480
++census_work over_application_if_between_closures true 45639 15961
++census_work over_application_pap_producing_root true 3238 26158
++census_work tail_recursive_loop_with_if_between_closures_self_call_arg true 37326 13030
++census_work tail_recursive_loop_with_pap_producing_root_self_call_arg true 21914 8077
++census_work oversized_source_with_a_shrinking_step true 20091 6774
++census_work doubling_d4 true 6870 6034
++census_work inconsistent_arity_parameter true 5248 5104
++census_work inconsistent_arity_saturating_instance true 4350 5879
++census_work inconsistent_arity_under_applying_instance true 38269 14444
++census_work inconsistent_arity_iterate true 10546 7260
++census_work iterate_creating_a_closure_over_g true 8671 7075
++census_work let_bound_factorial_10 true 21239 29615
++census_work over_application_if_between_closures_of_params true 48388 16630
++census_work held_out_a true 17023 7416
++census_work held_out_b true 6038 28193
+diff --git a/crates/tatic/tests/golden/gate_work_shape.txt b/crates/tatic/tests/golden/gate_work_shape.txt
+index df859e0..39dee17 100644
+--- a/crates/tatic/tests/golden/gate_work_shape.txt
++++ b/crates/tatic/tests/golden/gate_work_shape.txt
+@@ -1,21 +1,21 @@
+-gate_work doubling_8 true 512 65545 39996
+-gate_work doubling_10 true 2048 252717 148754
+-gate_work doubling_11 true 4096 502143 293693
+-gate_work doubling_12 true 8192 1000913 583528
+-gate_work self_calls_1 true 12 4738 5235
+-gate_work self_calls_2 true 18 15299 6620
+-gate_work self_calls_4 true 30 19463 8851
+-gate_work self_calls_8 true 54 28496 14590
+-gate_work self_calls_16 true 102 49704 30771
+-gate_work self_calls_32 true 198 105176 83278
+-gate_work self_calls_64 true 390 268344 268990
+-gate_work self_calls_16_tail_1920 true 3942 1069681 1063764
+-gate_work self_calls_8_tail_3000 true 6054 1237888 1004622
+-gate_work c4 true 36 80975 29535
+-gate_work depth_1_width_8 true 50 94636 31506
+-gate_work depth_2_width_8 true 54 116186 39527
+-gate_work depth_3_width_8 true 58 141039 47771
+-gate_work depth_1_width_4 true 26 60282 21304
+-gate_work depth_1_width_16 true 98 174024 51106
+-gate_work depth_1_width_32 true 194 378049 92226
+-gate_work depth_1_width_64 true 386 966609 180626
++gate_work doubling_8 true 512 65638 40166
++gate_work doubling_10 true 2048 252810 148924
++gate_work doubling_11 true 4096 502236 293863
++gate_work doubling_12 true 8192 1001006 583698
++gate_work self_calls_1 true 12 4831 5406
++gate_work self_calls_2 true 18 15392 6657
++gate_work self_calls_4 true 30 19556 8890
++gate_work self_calls_8 true 54 28589 14625
++gate_work self_calls_16 true 102 49797 30806
++gate_work self_calls_32 true 198 105269 83313
++gate_work self_calls_64 true 390 268437 269025
++gate_work self_calls_16_tail_1920 true 3942 1069774 1063799
++gate_work self_calls_8_tail_3000 true 6054 1237981 1004656
++gate_work c4 true 36 82817 29736
++gate_work depth_1_width_8 true 50 97032 31758
++gate_work depth_2_width_8 true 54 118582 39778
++gate_work depth_3_width_8 true 58 143438 48021
++gate_work depth_1_width_4 true 26 61576 21448
++gate_work depth_1_width_16 true 98 178639 51573
++gate_work depth_1_width_32 true 194 387096 93125
++gate_work depth_1_width_64 true 386 984520 182389
