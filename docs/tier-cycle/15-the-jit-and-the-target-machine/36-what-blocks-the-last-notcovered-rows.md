@@ -48,7 +48,8 @@ Both `over_application` rows left the table at v0.12 step 3 (`Accepted`; measure
   Measured at v0.12 step 1 (run `2026-11-16-v012-step1-oversized`): build 22,261 + check 6,661 = 28,922, 0.014 of the
   cap, so the inference held: BIG's record is never built. The row is `Accepted` and installs (`VERDICTS` 32 / 8).
   `doubling(12)`, the old anchor, is 1,584,094 by the same count.
-- L appears in 7 rows, not 5. `inconsistent_arity_runtime_chosen_instance` needs C besides L.
+- L appeared in 7 of the 9 rows at v0.11, not the 5 the older census gave; it is in all 4 rows left besides
+  `open_redex_probe`. `inconsistent_arity_runtime_chosen_instance` needs C besides L.
 - `inconsistent_arity_capturing_instance` is ill-typed but not out of scope: the gate takes ill-typed terms
   (`inconsistent_arity_under_applying_instance` is `Accepted`; `PARKED.md`, "Mixed arity").
 - No smaller step moves a row on its own: every row with H or L also has S, C or P, and the source reading refuses
