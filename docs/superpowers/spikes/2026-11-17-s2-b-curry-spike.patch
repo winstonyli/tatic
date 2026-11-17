@@ -1,0 +1,176 @@
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index 0c3b5fd..f8f8c53 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -577,6 +577,11 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
+             // holds, and the checker accepted that hash.
+             Ok(()) => {
+                 if let Some(frag) = try_compile(&sp.store, sp.term) {
++                    if frag.curried {
++                        if let Some(c) = curry_retry(&sp.store, sp.term) {
++                            return Some(c);
++                        }
++                    }
+                     return Some(Compiled { frag, specialised: Some((sp.store, sp.term)) });
+                 }
+             }
+@@ -585,7 +590,21 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
+             }),
+         }
+     }
+-    try_compile(store, h).map(|frag| Compiled { frag, specialised: None })
++    let frag = try_compile(store, h)?;
++    if frag.curried {
++        if let Some(c) = curry_retry(store, h) {
++            return Some(c);
++        }
++    }
++    Some(Compiled { frag, specialised: None })
++}
++
++/// SPIKE (s2-b): a `Curried` module's term, curried in the source (`specialise::curry`) and compiled again; kept only
++/// if the result is no longer `Curried`.
++fn curry_retry(store: &TermStore, h: Hash) -> Option<Compiled> {
++    let (s2, h2) = crate::jit::specialise::curry(store, h);
++    let frag = try_compile(&s2, h2).filter(|f| !f.curried)?;
++    Some(Compiled { frag, specialised: Some((s2, h2)) })
+ }
+ 
+ #[cfg(test)]
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index de43ce5..2b8c947 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -381,6 +381,80 @@ fn size(s: &TermStore, t: Hash) -> usize {
+ /// checker; this gives the test a way to confirm the claim independently.
+ /// `None` if any step fails to replay (the redex is absent, isn't
+ /// `App(Abs(_), _)`, or its argument isn't a value).
++
++/// SPIKE (s2-b): rewrite every multi-binder lambda below the entry's own binders, `\a b. e`, as
++/// `\a. (\z. z) (\b. e)`: a unary lambda whose body is a call of the identity on a unary closure. `peel` stops at the
++/// call, so every closure value is arity 1 and the module is `unary`. De Bruijn indices are unchanged (the inner lambda
++/// is an argument, not under the identity's binder). A `Rec` chain is left alone (only its body is rewritten).
++pub(crate) fn curry(from: &TermStore, h: Hash) -> (TermStore, Hash) {
++    let mut to = TermStore::new();
++    let id = {
++        let v = to.var(0);
++        to.abs(v)
++    };
++    fn go(from: &TermStore, to: &mut TermStore, h: Hash, id: Hash, entry: bool, memo: &mut HashMap<(Hash, bool), Hash>) -> Hash {
++        if let Some(&c) = memo.get(&(h, entry)) {
++            return c;
++        }
++        let c = match from.resolve(h).clone() {
++            t @ (Term::Var(_) | Term::Lit(_)) => to.intern(t),
++            Term::Prim(op, a, b) => {
++                let (a, b) = (go(from, to, a, id, false, memo), go(from, to, b, id, false, memo));
++                to.prim(op, a, b)
++            }
++            Term::If(c, x, y) => {
++                let (c, x, y) = (go(from, to, c, id, false, memo), go(from, to, x, id, false, memo), go(from, to, y, id, false, memo));
++                to.if_(c, x, y)
++            }
++            Term::App(f, a) => {
++                let (f, a) = (go(from, to, f, id, false, memo), go(from, to, a, id, false, memo));
++                to.app(f, a)
++            }
++            Term::Rec(b) => {
++                // peel the Abs chain, leave it flat, rewrite the body
++                let mut k = 0;
++                let mut cur = b;
++                while let Term::Abs(i) = from.resolve(cur) {
++                    k += 1;
++                    cur = *i;
++                }
++                let mut r = go(from, to, cur, id, false, memo);
++                for _ in 0..k {
++                    r = to.abs(r);
++                }
++                to.rec(r)
++            }
++            Term::Abs(_) => {
++                let mut k = 0;
++                let mut cur = h;
++                while let Term::Abs(i) = from.resolve(cur) {
++                    k += 1;
++                    cur = *i;
++                }
++                let body = go(from, to, cur, id, false, memo);
++                if entry {
++                    let mut r = body;
++                    for _ in 0..k {
++                        r = to.abs(r);
++                    }
++                    r
++                } else {
++                    let mut r = to.abs(body);
++                    for _ in 1..k {
++                        let a = to.app(id, r);
++                        r = to.abs(a);
++                    }
++                    r
++                }
++            }
++        };
++        memo.insert((h, entry), c);
++        c
++    }
++    let out = go(from, &mut to, h, id, true, &mut HashMap::new());
++    (to, out)
++}
++
+ #[cfg(test)]
+ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(TermStore, Hash)> {
+     fn contains(s: &TermStore, t: Hash, target: Hash) -> bool {
+diff --git a/crates/tatic/src/proof/tests/baseline.rs b/crates/tatic/src/proof/tests/baseline.rs
+index 0fb5a1c..5ffc3e6 100644
+--- a/crates/tatic/src/proof/tests/baseline.rs
++++ b/crates/tatic/src/proof/tests/baseline.rs
+@@ -427,3 +427,47 @@ fn the_capturing_if_row_is_read() {
+     let unread = unread_positions(r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))");
+     assert!(unread.is_empty(), "{unread:?}");
+ }
++
++/// SPIKE (s2-b): the curried census rows through the curry rewrite.
++#[test]
++fn spike_s2b_rows() {
++    for (name, s, h) in census() {
++        if !name.starts_with("inconsistent_arity_") && name != "iterate_creating_a_closure_over_g" {
++            continue;
++        }
++        let out = std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn(move || {
++                let Some(c) = compile::compile_specialised(&s, h) else { return format!("{name}: no fragment") };
++                let (s2, h2, rew) = match &c.specialised {
++                    Some((s2, h2)) => (s2, *h2, true),
++                    None => (&s, h, false),
++                };
++                let v = crate::proof::gate::gate(tatic_wasm::wasm::table(), s2, h2, &c.frag);
++                let work = super::gate::gate_work(s2, h2, &c.frag);
++                let wat = c.frag.wat();
++                let mut res = format!(
++                    "{name}: specialised={rew} curried={} verdict={v:?} work={work:?} call_indirect={} alloc={}",
++                    c.frag.curried,
++                    wat.matches("call_indirect").count(),
++                    wat.matches("call $alloc").count()
++                );
++                let arity = shape::peel(&s, h).map(|p| p.0).unwrap_or(0);
++                let mut jit = JitEngine::new();
++                for a in [-3i64, 0, 1, 5, 100] {
++                    let args = vec![a; arity];
++                    let (j, e) = (jit.apply(&s, h, &args), crate::lang::eval::apply_term(&s, h, &args));
++                    res += &format!("\n   arg {a}: jit={j:?} eval={e:?} {}", if j == e { "ok" } else { "MISMATCH" });
++                }
++                res += &format!("\n   stats compiled={} interpreted={} declined={}", jit.stats.compiled, jit.stats.interpreted, jit.stats.declined_no_universal_proof);
++                if name.contains("runtime_chosen") {
++                    res += &format!("\n{wat}");
++                }
++                res
++            })
++            .unwrap()
++            .join()
++            .unwrap();
++        println!("SPIKE {out}");
++    }
++}
