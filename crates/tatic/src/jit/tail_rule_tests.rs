@@ -162,7 +162,15 @@ fn a_call_in_a_non_tail_if_arm_prints_call() {
     assert_eq!(wat.matches("return_call $f").count(), 0, "{wat}");
     assert_eq!(wat.matches("call $f").count(), 1, "{wat}");
     let at_if = wat.find("if (result").expect("a value-producing if");
-    let at_end = at_if + wat[at_if..].find("end").expect("its end");
+    // the `If`'s `end` is the first line after it that is `end` alone, not an `end` inside another word
+    let mut at_end = at_if;
+    for line in wat[at_if..].split_inclusive('\n') {
+        if line.trim() == "end" {
+            break;
+        }
+        at_end += line.len();
+    }
+    assert!(at_end < wat.len(), "its end: {wat}");
     let at_call = wat.find("call $f").unwrap();
     assert!(at_if < at_call && at_call < at_end, "{wat}");
 }

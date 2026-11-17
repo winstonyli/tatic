@@ -598,8 +598,12 @@ fn non_tail_ifs_are_read() {
             let h = source(&mut s, text);
             let frag = crate::jit::compile::try_compile(&s, h).expect(text);
             assert_eq!(gate(tatic_wasm::wasm::table(), &s, h, &frag), Verdict::Accepted, "{text}");
-            let arity = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
-            applies_like_eval(&s, h, &[&vec![12; arity], &vec![5; arity], &vec![-3; arity]]);
+            // arguments that run every reachable arm: both orders and a tie for two, both sides of 0 and 5 for one
+            match crate::jit::shape::peel(&s, h).map_or(0, |p| p.0) {
+                2 => applies_like_eval(&s, h, &[&vec![-3, 2], &vec![2, -3], &vec![5, 5]]),
+                1 => applies_like_eval(&s, h, &[&vec![0], &vec![3], &vec![7]]),
+                n => panic!("{text}: arity {n}"),
+            }
         });
     }
 }
