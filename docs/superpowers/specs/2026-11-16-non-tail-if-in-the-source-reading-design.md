@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # A non-tail `If` in the source reading

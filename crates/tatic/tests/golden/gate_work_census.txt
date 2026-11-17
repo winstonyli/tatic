@@ -29,6 +29,7 @@ census_work inconsistent_arity_under_applying_instance true 37808 14379
 census_work inconsistent_arity_iterate true 10452 7086
 census_work iterate_creating_a_closure_over_g true 8577 6901
 census_work let_bound_factorial_10 true 21061 29561
+census_work calls_a_capturing_closure_picked_by_if true 45445 16953
 census_work over_application_if_between_closures_of_params true 47731 16516
 census_work held_out_a true 16929 7378
 census_work held_out_b true 5944 28024

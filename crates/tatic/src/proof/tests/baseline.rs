@@ -333,7 +333,7 @@ pub(super) const VERDICTS: &[(&'static str, Kind)] = &[
     ("inconsistent_arity_iterate", Kind::Accepted),
     ("iterate_creating_a_closure_over_g", Kind::Accepted),
     ("let_bound_factorial_10", Kind::Accepted),
-    ("calls_a_capturing_closure_picked_by_if", Kind::NotCovered),
+    ("calls_a_capturing_closure_picked_by_if", Kind::Accepted),
     ("a_pap_of_a_self_recursive_combinator", Kind::NotCovered),
     ("a_pap_of_a_capturing_self_recursive_combinator", Kind::NotCovered),
     ("over_application_if_between_closures_of_params", Kind::Accepted),
@@ -416,12 +416,10 @@ fn unread_positions(src: &str) -> Vec<usize> {
         .collect()
 }
 
-/// A capturing closure picked by an `if` that is not in tail position stays outside the source reading (`parse` takes an
-/// `If` only in tail position): the same term with the `if` removed is read.
+/// A capturing closure picked by an `if` that is not in tail position is read like any other position: no position of
+/// the row's module is outside the source reading.
 #[test]
-fn the_capturing_if_row_is_refused_at_its_non_tail_if() {
-    let with_if = unread_positions(r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))");
-    assert!(!with_if.is_empty(), "a position is outside what the source reading takes");
-    let without = unread_positions(r"\x. (\g. g 5) (\y. x + y)");
-    assert!(without.is_empty(), "{without:?}");
+fn the_capturing_if_row_is_read() {
+    let unread = unread_positions(r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))");
+    assert!(unread.is_empty(), "{unread:?}");
 }

@@ -123,26 +123,26 @@ fn closure_word<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
     Src::op(rd.table, "or", 0, vec![env, Src::Lit(pos as u128)])
 }
 
-/// `h` as a `Src`: only a tail position admits an `If`. `None` outside what `cps` reads, and where `rd.table` lacks a
-/// row the reading needs (each constructor looks its rows up).
-fn parse<'t>(rd: &Reading<'_, 't>, h: Hash, tail: bool) -> Option<Src<'t>> {
+/// `h` as a `Src`. `None` outside what `cps` reads, and where `rd.table` lacks a row the reading needs (each constructor
+/// looks its rows up).
+fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
     let (arity, store) = (rd.arity, rd.store);
-    let sub = |h, tail| parse(rd, h, tail);
-    let all = |hs: Vec<Hash>| -> Option<Vec<Src<'t>>> { hs.into_iter().map(|a| parse(rd, a, false)).collect() };
+    let sub = |h| parse(rd, h);
+    let all = |hs: Vec<Hash>| -> Option<Vec<Src<'t>>> { hs.into_iter().map(|a| parse(rd, a)).collect() };
     let args = |hs: Vec<Hash>, want: usize| -> Option<Vec<Src<'t>>> {
         let args = all(hs)?;
         (args.len() == want).then_some(args)
     };
     match classify(store, h, arity, rd.self_idx) {
-        Shape::If(c, t, e) if tail => {
+        Shape::If(c, t, e) => {
             let Shape::Prim(p, a, b) = classify(store, c, arity, rd.self_idx) else { return None };
-            Src::cond(rd.table, p.name(), sub(a, false)?, sub(b, false)?, sub(t, true)?, sub(e, true)?)
+            Src::cond(rd.table, p.name(), sub(a)?, sub(b)?, sub(t)?, sub(e)?)
         }
         Shape::Var(i) => read_var(rd, i),
         Shape::Lit(v) => Some(Src::Lit((v as u64 as u128) & low_bits(N))),
         Shape::Prim(p, a, b) => {
             rd.table.row(p.name()).is_some_and(|r| r.class == Class::Word).then_some(())?;
-            Src::op(rd.table, p.name(), 0, vec![sub(a, false)?, sub(b, false)?])
+            Src::op(rd.table, p.name(), 0, vec![sub(a)?, sub(b)?])
         }
         // a self call passes its own env words, the slots before its parameters, then its arguments
         Shape::SelfCall(hs) => Some(Src::Call(None, (0..rd.width - arity).map(Src::Param).chain(args(hs, arity)?).collect())),
@@ -197,7 +197,7 @@ pub(crate) fn source_fn<'s>(
     let (arity, body, is_rec) = peel(store, h)?;
     let caps = free_vars(store, body, arity, is_rec);
     let rd = Reading { table, store, arity, width: rec.width, env: rec.env, caps, self_idx: is_rec.then_some(arity as u32), records, pos_of, fast, nest };
-    let src = parse(&rd, body, true)?;
+    let src = parse(&rd, body)?;
     let w = Machine { n: N, fw: 0, table };
     Some((arity, src_fn(w, src)))
 }

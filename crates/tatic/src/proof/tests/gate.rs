@@ -537,11 +537,6 @@ fn covered_code_with_raw_or_ill_formed_is_rejected_and_not_installed() {
 fn what_cps_cannot_take_is_not_covered() {
     let cases: Vec<(&str, Box<dyn Fn(&mut TermStore) -> Hash>)> = vec![
         ("a partial application", Box::new(|s: &mut TermStore| source(s, r"\x. (\a b. a + b) x"))),
-        ("an If in an operand", Box::new(|s: &mut TermStore| source(s, r"\a b. 1 + (if a < b then a else b)"))),
-        (
-            "an If in a condition",
-            Box::new(|s: &mut TermStore| source(s, r"\a b. if (if a < b then a else b) < 1 then 1 else 0")),
-        ),
         ("a / b (no table row)", Box::new(|s: &mut TermStore| source(s, r"\a b. a / b"))),
         ("a / 0", Box::new(|s: &mut TermStore| source(s, r"\a. a / 0"))),
     ];

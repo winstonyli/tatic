@@ -763,14 +763,24 @@ fn fragment_terms_install() {
 }
 
 #[test]
-fn an_operand_if_installs_through_the_chain() {
+fn an_operand_if_installs_through_the_gate() {
+    const TEXT: &str = r"\a b. 1 + (if a < b then a else b)";
+    // the gate's check needs the big stack; the store and fragment are built on that thread
+    let verdict = std::thread::Builder::new()
+        .stack_size(tatic_kernel::CHECK_STACK)
+        .spawn(|| {
+            let mut s = TermStore::new();
+            let h = crate::support::samples::source(&mut s, TEXT);
+            let c = crate::jit::compile::compile_specialised(&s, h).unwrap();
+            crate::proof::gate::gate(tatic_wasm::wasm::table(), &s, h, &c.frag)
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    // the kernel fallback installs either way, so the verdict is what pins the gate reading the operand `If`
+    assert!(matches!(verdict, crate::proof::gate::Verdict::Accepted), "{verdict:?}");
     let mut s = TermStore::new();
-    let h = crate::support::samples::source(&mut s, r"\a b. 1 + (if a < b then a else b)");
-    let c = crate::jit::compile::compile_specialised(&s, h).unwrap();
-    assert!(matches!(
-        crate::proof::gate::gate(tatic_wasm::wasm::table(), &s, h, &c.frag),
-        crate::proof::gate::Verdict::NotCovered(_)
-    ));
+    let h = crate::support::samples::source(&mut s, TEXT);
     let mut jit = JitEngine::new();
     for args in [[1, 2], [5, 3], [-4, -4]] {
         assert_eq!(jit.apply(&s, h, &args), eval::apply_term(&s, h, &args), "args={args:?}");
