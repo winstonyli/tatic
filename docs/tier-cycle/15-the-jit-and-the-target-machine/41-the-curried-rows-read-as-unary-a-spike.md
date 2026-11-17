@@ -35,5 +35,5 @@ no longer curried; it changes nothing in `proof/`, `jit/shape.rs` or `tatic-wasm
 **Not covered.** A `rec` chain is left flat, so a module with a multi-arity `rec` closure value stays curried (the
 verifier's probe: still curried, interpreted, agreeing with `eval`). Deleting `Dispatch::Curried`, the stage chains and
 `dynamic_apply` needs an encoding for those or a decision to leave them to the interpreter. No timing was taken; the
-1.56x of `docs/related-work/09-the-arity-polymorphism-investigation-compile-rs-findings.md` compares curried with
+1.56x of `docs/related-work/` §9 compares curried with
 ordinary dispatch, not this rewrite with the stage chains.

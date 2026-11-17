@@ -65,7 +65,7 @@ Mechanisms, ranked by rows moved:
 |---|---|
 | the closure environment as a modelled value (v0.12 steps 1 to 3, done), plus a non-tail `If` (done by s1: "A non-tail If in the source reading: a spike") | `picked_by_if` (+1, done) |
 | the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2; a specialiser that erases a once-used syntactic PAP also moves them, spike in "A rec's self as a value, and a PAP as a value: two spikes") |
-| the curried reading (stage chains as records) | both curried rows (+2) |
+| the curried reading (stage chains as records, or the module made unary: "The curried rows read as unary: a spike") | both curried rows (+2) |
 
 The closure environment as a modelled value moved the two `over_application` rows (steps 1 to 3); the other rows each need it underneath. Decision z1 (2026-11-15) took it as the next goal-1
 milestone; it landed as v0.12 (`git tag -n99 v0.12.0`).
