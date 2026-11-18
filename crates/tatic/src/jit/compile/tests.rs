@@ -724,6 +724,31 @@ fn a_term_is_compiled_only_up_to_a_tree_size() {
 }
 
 #[test]
+fn a_curried_term_still_over_the_tree_size_is_declined() {
+    // \x. (\f. T) (\a b. a + b + x), T the 14-fold doubling of `f x x`: the capturing argument is used too often to be
+    // substituted, so the tree stays over the cap; the curry rewrites it, and the second attempt declines too.
+    let mut s = TermStore::new();
+    let (f, x) = (s.var(0), s.var(1));
+    let mut t = s.app2(f, x, x);
+    for _ in 0..14 {
+        t = s.prim(crate::lang::term::PrimOp::Add, t, t);
+    }
+    let fun = s.abs(t);
+    let (a, b, xx) = (s.var(1), s.var(0), s.var(2));
+    let ab = s.prim(crate::lang::term::PrimOp::Add, a, b);
+    let body = s.prim(crate::lang::term::PrimOp::Add, ab, xx);
+    let inner = s.abs(body);
+    let lam = s.abs(inner);
+    let app = s.app(fun, lam);
+    let h = s.abs(app);
+    assert!(tree_size(&s, h) > MAX_TREE_NODES);
+    assert!(try_compile(&s, h).is_none());
+    assert!(crate::jit::specialise::curry(&s, h).is_some());
+    // A `BadTrace` would panic here.
+    assert!(compile_specialised(&s, h).is_none());
+}
+
+#[test]
 fn an_oversized_source_compiles_without_consulting_the_checker() {
     // Before the specialiser's early size test, this got a one-step
     // trace the checker rejects, a debug panic here.

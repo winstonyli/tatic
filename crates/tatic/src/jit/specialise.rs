@@ -373,6 +373,101 @@ fn size(s: &TermStore, t: Hash) -> usize {
     seen.len()
 }
 
+/// The curry rewrite, the second untrusted rewrite beside `specialise`. Every `Abs` chain of k ≥ 2 binders below the
+/// entry's own binders, `\a1 .. ak. e`, becomes `\a1. I (\a2. I (.. \ak. e))` with `I = \z. z` one shared node. The
+/// entry's chain and every `Rec` chain stay flat (a `Rec`'s body is rewritten), so `peel` stops at each `I` call, every
+/// closure value has arity 1 and the module can be `unary`. No de Bruijn shift is needed: each inner lambda is `I`'s
+/// argument, not under its binder.
+///
+/// The returned trace runs the other way from `specialise`'s: from the rewritten `term` back to `base`, one `BetaV`
+/// per distinct inserted redex `App(I, Abs ..)`, parents first, so `check(&c.store, c.term, &c.trace, base)` certifies
+/// it. `None` when the base is over `MAX_NODES` or open (the checker would reject it whatever the trace), when the base
+/// already applies `I` (its contraction could not be told from an inserted one), when nothing is inserted, or when the
+/// result needs more than `MAX_STEPS` steps or is over `MAX_NODES`.
+pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+    // `specialise`'s own entry test; it also bounds the recursion below at `MAX_NODES` deep.
+    if size(from, base) > MAX_NODES || has_free(from, base, 0, &mut HashMap::new()) {
+        return None;
+    }
+    let mut to = TermStore::new();
+    let id = {
+        let v = to.var(0);
+        to.abs(v)
+    };
+    /// Rebuilds `h` into `to`; `None` if `from` already applies `id`. Memoised by `(h, entry)`: only the root is the
+    /// entry, and the entry's and each `Rec`'s chain are peeled by a loop, never memoised, so a plain lambda equal to a
+    /// `Rec`'s body is still rewritten.
+    fn go(from: &TermStore, to: &mut TermStore, h: Hash, id: Hash, entry: bool, memo: &mut HashMap<(Hash, bool), Hash>) -> Option<Hash> {
+        if let Some(&c) = memo.get(&(h, entry)) {
+            return Some(c);
+        }
+        let c = match from.resolve(h).clone() {
+            t @ (Term::Var(_) | Term::Lit(_)) => to.intern(t),
+            Term::Prim(op, a, b) => {
+                let (a, b) = (go(from, to, a, id, false, memo)?, go(from, to, b, id, false, memo)?);
+                to.prim(op, a, b)
+            }
+            Term::If(c, x, y) => {
+                let (c, x, y) = (go(from, to, c, id, false, memo)?, go(from, to, x, id, false, memo)?, go(from, to, y, id, false, memo)?);
+                to.if_(c, x, y)
+            }
+            Term::App(f, _) if f == id => return None,
+            Term::App(f, a) => {
+                let (f, a) = (go(from, to, f, id, false, memo)?, go(from, to, a, id, false, memo)?);
+                to.app(f, a)
+            }
+            Term::Rec(b) => {
+                let k = count_abs(from, b);
+                let mut r = go(from, to, peel(from, b, k), id, false, memo)?;
+                for _ in 0..k {
+                    r = to.abs(r);
+                }
+                to.rec(r)
+            }
+            Term::Abs(_) => {
+                let k = count_abs(from, h);
+                let body = go(from, to, peel(from, h, k), id, false, memo)?;
+                let mut r = to.abs(body);
+                for _ in 1..k {
+                    r = if entry { r } else { to.app(id, r) };
+                    r = to.abs(r);
+                }
+                r
+            }
+        };
+        memo.insert((h, entry), c);
+        Some(c)
+    }
+    let term = go(from, &mut to, base, id, true, &mut HashMap::new())?;
+    // Every node once, children before parents; reversed, parents come first, so contracting one inserted redex
+    // leaves every later one's hash intact.
+    let mut order = Vec::new();
+    let mut seen = HashSet::new();
+    let mut stack = vec![(term, false)];
+    while let Some((t, done)) = stack.pop() {
+        if done {
+            order.push(t);
+            continue;
+        }
+        if !seen.insert(t) {
+            continue;
+        }
+        stack.push((t, true));
+        match *to.resolve(t) {
+            Term::Var(_) | Term::Lit(_) => {}
+            Term::Prim(_, a, b) | Term::App(a, b) => stack.extend([(a, false), (b, false)]),
+            Term::If(c, x, y) => stack.extend([(c, false), (x, false), (y, false)]),
+            Term::Abs(b) | Term::Rec(b) => stack.push((b, false)),
+        }
+    }
+    let trace: Vec<Step> =
+        order.into_iter().rev().filter(|&t| matches!(*to.resolve(t), Term::App(f, _) if f == id)).map(|redex| Step::BetaV { redex }).collect();
+    if trace.is_empty() || trace.len() > MAX_STEPS || size(&to, term) > MAX_NODES {
+        return None;
+    }
+    Some(Specialised { store: to, term, trace })
+}
+
 /// A second, independent replay of `trace` from `h`, using the
 /// specialiser's own substitution (`import`, `instantiate`, `replace`) --
 /// never `spec_check`'s. Used only as `spec_check.rs`'s mutation test's

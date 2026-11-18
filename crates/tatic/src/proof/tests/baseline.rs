@@ -427,3 +427,19 @@ fn the_capturing_if_row_is_read() {
     let unread = unread_positions(r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))");
     assert!(unread.is_empty(), "{unread:?}");
 }
+
+/// The curry's construction, beyond the terms that reach it in the pipeline: every census term (which holds every
+/// `samples::corpus()` term) curries to `None` or to a trace the checker accepts, whether or not the term compiles.
+#[test]
+fn every_census_term_curries_to_none_or_a_checked_trace() {
+    let mut curried = Vec::new();
+    for (name, s, h) in census() {
+        if let Some(c) = crate::jit::specialise::curry(&s, h) {
+            assert_eq!(crate::verify::spec_check::check(&c.store, c.term, &c.trace, h), Ok(()), "{name}");
+            curried.push(name);
+        }
+    }
+    for row in ["inconsistent_arity_capturing_instance", "inconsistent_arity_runtime_chosen_instance"] {
+        assert!(curried.contains(&row), "{row} is not curried: {curried:?}");
+    }
+}

@@ -198,3 +198,108 @@ fn every_corpus_term_specialises_to_something_the_checker_accepts_and_that_evalu
         }
     }
 }
+
+/// Curries `base`, requires the reverse trace to check back to `base`, the entry's arity to be unchanged, and `well_typed`
+/// to answer the same on the result as on `base`.
+fn curried_checked(s: &TermStore, base: Hash) -> Specialised {
+    let c = curry(s, base).expect("curry rewrites it");
+    assert_eq!(check(&c.store, c.term, &c.trace, base), Ok(()), "the checker rejected the curry's own trace");
+    // The full path: the bare `peel` here is this module's own.
+    let arity = crate::jit::shape::peel(s, base).map(|p| p.0);
+    assert_eq!(crate::jit::shape::peel(&c.store, c.term).map(|p| p.0), arity, "the entry's arity changed");
+    let k = arity.unwrap_or(0);
+    let typed = |st: &TermStore, h| crate::verify::typing::well_typed(st, h, k).is_some();
+    assert_eq!(typed(&c.store, c.term), typed(s, base), "typing differs on the curried term");
+    c
+}
+
+fn parsed(src: &str) -> (TermStore, Hash) {
+    let mut s = TermStore::new();
+    let h = crate::lang::syntax::parse(&mut s, src).expect("parses");
+    (s, h)
+}
+
+#[test]
+fn curry_rewrites_check_and_are_unary() {
+    let built: Vec<(TermStore, Hash)> = [
+        crate::testing::test_corpus::inconsistent_arity_runtime_chosen_instance as fn(&mut TermStore) -> Hash,
+        crate::testing::test_corpus::inconsistent_arity_capturing_instance,
+        |s| crate::support::samples::curried_dispatch_loop(s, 150),
+    ]
+    .into_iter()
+    .map(|f| {
+        let mut s = TermStore::new();
+        let h = f(&mut s);
+        (s, h)
+    })
+    .collect();
+    let sources = [
+        // a shared lambda: the App-headed root's `\f g` is not the entry, so it gets its own redex; the two `\a b`
+        // copies share one
+        (r"(\f g. f 1 2 + g 3 4) (\a b. a + b) (\a b. a + b)", Some(2)),
+        // a plain lambda equal to a link of another chain
+        (r"(\f g. f 1 2 3 + g 4 5) (\p a b. a + b) (\a b. a + b)", None),
+        // a `Rec` body equal to a plain lambda; the rec is called directly, so the module stays unary
+        (r"(\h. h 3 4 + (rec f a b = a + b) 1 2) (\a b. a + b)", None),
+        // the one shared `I` wraps `\b. a + b : Int -> Int` and `\h. h a : (Int -> Int) -> Int`
+        (r"(\f g. f 1 2 + g 3 (\x. x + 1)) (\a b. a + b) (\a h. h a)", Some(3)),
+    ];
+    let typed_twice = sources[3].0;
+    for (s, h, steps) in built.into_iter().map(|(s, h)| (s, h, None)).chain(sources.into_iter().map(|(src, n)| {
+        let (s, h) = parsed(src);
+        (s, h, n)
+    })) {
+        let c = curried_checked(&s, h);
+        if let Some(n) = steps {
+            assert_eq!(c.trace.len(), n, "{:?}", c.trace);
+        }
+        assert!(crate::jit::compile::build(&c.store, c.term).expect("builds").0.unary());
+    }
+    let (s, h) = parsed(typed_twice);
+    assert!(crate::verify::typing::well_typed(&s, h, 0).is_some(), "the base is typable");
+}
+
+#[test]
+fn curry_declines_what_it_cannot_certify() {
+    // nothing to insert: the entry's own chain stays flat
+    let (s, h) = parsed(r"\a b. a + b");
+    assert!(curry(&s, h).is_none());
+    // the base already holds an application of `I`, so a contracted trace could not tell it from an inserted one
+    let (s, h) = parsed(r"(\f g. f 1 2 3 + g 4 5) (\p a b. a + b) ((\z. z) (\a b. a + b))");
+    assert!(curry(&s, h).is_none());
+}
+
+#[test]
+fn curry_declines_an_open_or_oversized_base() {
+    // \x. (\f. f 1 2) (\a b. a + b + v9), with v9 free
+    let mut s = TermStore::new();
+    let (a, b, v, one, two, f) = (s.var(1), s.var(0), s.var(9), s.lit(1), s.lit(2), s.var(0));
+    let ab = s.prim(PrimOp::Add, a, b);
+    let body = s.prim(PrimOp::Add, ab, v);
+    let inner = s.abs(body);
+    let lam = s.abs(inner);
+    let call = s.app2(f, one, two);
+    let fun = s.abs(call);
+    let app = s.app(fun, lam);
+    let h = s.abs(app);
+    assert!(curry(&s, h).is_none(), "an open base");
+    // \x. P0 + .. + P256 with Pi = (\a b. a + b + i) x x: one more distinct redex than the step cap
+    let mut s = TermStore::new();
+    let (a, b, x) = (s.var(1), s.var(0), s.var(0));
+    let ab = s.prim(PrimOp::Add, a, b);
+    let mut sum = None;
+    for i in 0..=MAX_STEPS as i64 {
+        let n = s.lit(i);
+        let body = s.prim(PrimOp::Add, ab, n);
+        let inner = s.abs(body);
+        let lam = s.abs(inner);
+        let p = s.app2(lam, x, x);
+        sum = Some(match sum {
+            None => p,
+            Some(t) => s.prim(PrimOp::Add, t, p),
+        });
+    }
+    let h = s.abs(sum.unwrap());
+    assert!(size(&s, h) <= MAX_NODES, "the base is under the node cap, so the decline is the step cap's");
+    assert!(curry(&s, h).is_none(), "more redexes than MAX_STEPS");
+}

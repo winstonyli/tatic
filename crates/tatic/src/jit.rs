@@ -6,9 +6,9 @@
 //!
 //! 1. First call: try to compile the term into the target-machine
 //!    fragment (`compile::compile_specialised`, which specialises `h`
-//!    first, then compiles with `try_compile` — the certificate-checked
-//!    specialisation `h' ≡ h` itself is not kernel-checked, see
-//!    `docs/related-work/` §37). If that fails, the term simply isn't in the
+//!    first, then compiles with `try_compile`, currying a base that
+//!    declines; its claim, by checked βv traces and not kernel-checked, is
+//!    stated there). If that fails, the term simply isn't in the
 //!    compilable fragment — fall back to the interpreter and remember not
 //!    to try again.
 //! 2. If it compiles, don't trust it blindly. Three things must hold before
@@ -121,8 +121,8 @@ pub struct Stats {
     /// also count toward `interpreted` on every call.
     pub declined_ill_typed: u64,
     /// Of `compiled`, how many were compiled from a certificate-checked
-    /// specialisation (`compile::compile_specialised`) rather than from the
-    /// term itself.
+    /// rewrite of the term (see `compile::compile_specialised`) rather than
+    /// from the term itself.
     pub specialised: u64,
 }
 
@@ -227,8 +227,12 @@ impl JitEngine {
         // and neither half of the gate below sees it unless a sample reaches
         // that code (the kernel theorem is over postulated symbols with no
         // types). So only a simply typed term is installed; see `typing.rs`
-        // and `docs/related-work/` §38. The check is on `h`: a specialisation
-        // `h'` is βv-equivalent to it, and βv preserves types.
+        // and `docs/related-work/` §38. The check is on `h`: the compiled
+        // term is βv-equivalent to it (see `compile::compile_specialised`),
+        // and βv preserves types. A curried term is typable whenever its base
+        // is: each `I` takes the type of the lambda it wraps, and `typing.rs`'s
+        // `infer` memoises only ground types, so the one shared `I` can take
+        // two (`specialise::tests::curry_rewrites_check_and_are_unary`).
         let Some(typed) = crate::verify::typing::well_typed(terms, h, frag.arity) else {
             return Err(Some(CacheEntry::IllTyped));
         };
@@ -242,9 +246,9 @@ impl JitEngine {
             return Err(Some(CacheEntry::FailedVerification));
         }
         // The kernel theorems are about the term that was compiled, so for
-        // a specialised fragment they are proved about `h'`. `h' ≡ h`
-        // itself is certificate-checked, not kernel-checked
-        // (docs/related-work/ §37).
+        // a rewritten fragment they are proved about that term; its
+        // equivalence to `h` is certificate-checked, not kernel-checked (see
+        // `compile::compile_specialised`).
         let (proof_store, proof_term) = specialised.as_ref().map_or((terms, h), |(s, t)| (s, *t));
         // The installation gate. `verify()` agreeing on the sample
         // battery is necessary but not sufficient: it is a finite

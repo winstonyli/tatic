@@ -451,8 +451,8 @@ pub enum BuilderBug {
     /// back to the source term (`decompile::decompile`): a builder bug, or a
     /// false alarm in the decompiler, and either way a bug.
     Untranslated,
-    /// `compile_specialised` discarded a specialisation because
-    /// `spec_check::check` rejected its trace: a specialiser bug.
+    /// `compile_specialised` discarded a rewrite because `spec_check::check`
+    /// rejected its trace: a specialiser or curry bug.
     BadTrace,
 }
 
@@ -548,8 +548,8 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
 /// What `compile_specialised` compiled.
 pub struct Compiled {
     pub frag: CompiledFragment,
-    /// `Some((store, h'))` when the fragment was compiled from `h'`, a
-    /// specialisation of `h` that `spec_check::check` accepted. `None` when
+    /// `Some((store, t))` when the fragment was compiled from `t`, a rewrite
+    /// of `h` by checked βv traces (see `compile_specialised`). `None` when
     /// it was compiled from `h` itself.
     pub specialised: Option<(TermStore, Hash)>,
 }
@@ -558,13 +558,16 @@ pub struct Compiled {
 /// check the certificate (`spec_check.rs`, trusted and independent), and
 /// compile the result with `try_compile`. The passes stay separate:
 /// `try_compile` is a pure translation whose module decompiles to exactly
-/// the term it was given. This function adds only the certificate-checked
-/// step from `h` to that term. If the specialised term does not compile,
-/// `h` is tried instead.
+/// the term it was given. This function adds only certificate-checked steps
+/// from `h` to that term. Each base in turn (the checked specialisation,
+/// then `h`) is compiled as it is, or, if that declines, curried
+/// (`specialise.rs#curry`), its reverse trace checked, and compiled once
+/// more.
 ///
-/// The claim for a specialised result: its module decompiles to `h'`, and
-/// `h' ≡ h` by a checked βv trace. That equivalence is not kernel-checked
-/// (docs/related-work/ §37).
+/// The claim, stated here once: the installed module decompiles to `t`, and
+/// `t ≡ h` by at most two checked βv traces, `h → sp.term` and
+/// `t → sp.term`, or `t → h` alone when no specialisation applied. That
+/// equivalence is not kernel-checked (docs/related-work/ §37).
 pub fn compile_specialised(store: &TermStore, h: Hash) -> Option<Compiled> {
     compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
 }
@@ -579,13 +582,31 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
                 if let Some(frag) = try_compile(&sp.store, sp.term) {
                     return Some(Compiled { frag, specialised: Some((sp.store, sp.term)) });
                 }
+                if let Some(c) = compile_curried(&sp.store, sp.term) {
+                    return Some(c);
+                }
             }
             Err(e) => builder_bug(BuilderBug::BadTrace, || {
                 format!("the specialiser produced a trace the checker rejects for {h:?}: step {}: {}", e.step, e.reason)
             }),
         }
     }
-    try_compile(store, h).map(|frag| Compiled { frag, specialised: None })
+    try_compile(store, h).map(|frag| Compiled { frag, specialised: None }).or_else(|| compile_curried(store, h))
+}
+
+/// Curries `base` (`specialise.rs#curry`) and compiles the result once its
+/// reverse trace checks back to `base`. The order, specialise then curry, is
+/// fixed: `specialise.rs#reducible` would contract every inserted `I` redex.
+fn compile_curried(store: &TermStore, base: Hash) -> Option<Compiled> {
+    let c = crate::jit::specialise::curry(store, base)?;
+    if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &c.trace, base) {
+        builder_bug(BuilderBug::BadTrace, || {
+            format!("the curry produced a trace the checker rejects for {base:?}: step {}: {}", e.step, e.reason)
+        });
+        return None;
+    }
+    let frag = try_compile(&c.store, c.term)?;
+    Some(Compiled { frag, specialised: Some((c.store, c.term)) })
 }
 
 #[cfg(test)]
