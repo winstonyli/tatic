@@ -93,7 +93,7 @@ application, record the argument count `k` at that call site. Two rules:
   on `compile.rs`'s own side, entirely outside this type system: an
   `Inconsistent` entry compiles in a unary module (every closure value
   of one argument, calls nested), and a term that would otherwise
-  decline is curried in the source first, its reverse trace checked
+  decline is then curried in the source, its reverse trace checked
   (s2, 2026-11-18; until then a curried dispatch mechanism in the
   lowering did this). This started as a purely operational
   fallback with no kernel-checked proof counterpart; `proof::

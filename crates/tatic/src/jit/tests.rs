@@ -686,8 +686,9 @@ fn a_runtime_chosen_literals_own_instance_installs_curried() {
     installs_curried(&mut jit, &s, top);
 }
 
-/// `top` installed from a specialised (curried) term, proved, and agreeing with the interpreter.
+/// `top` installed from its curried term, proved, and agreeing with the interpreter.
 fn installs_curried(jit: &mut JitEngine, s: &TermStore, top: Hash) {
+    compiled_from_the_curry(s, top);
     for a in [-3, 0, 1, 5, 100] {
         assert_eq!(jit.apply(s, top, &[a]), eval::apply_term(s, top, &[a]), "a={a}");
     }
@@ -853,8 +854,8 @@ fn a_specialised_term_that_needs_the_curry_installs() {
     assert!(!sp.trace.is_empty());
     let c = crate::jit::compile::compile_specialised(&s, h).expect("compiles");
     let (_, t) = c.specialised.expect("compiled from a rewrite");
-    assert_ne!(t, h);
-    assert_ne!(t, sp.term);
+    let curried = crate::jit::specialise::curry(&sp.store, sp.term).expect("the specialised term curries");
+    assert_eq!(t, curried.term, "the compiled term is not the specialised term's curry");
     let mut jit = JitEngine::new();
     for k in [100, -7] {
         assert_eq!(jit.apply(&s, h, &[k]), eval::apply_term(&s, h, &[k]), "k={k}");
@@ -870,12 +871,19 @@ fn an_ill_typed_mixed_arity_term_is_declined_after_the_curry() {
     const TEXT: &str = r"\k. (\f. f 1 + f 1 2) (\a b. a + b + k)";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
-    let c = crate::jit::compile::compile_specialised(&s, h).expect("the typing gate is not what declines it");
-    let (_, t) = c.specialised.expect("compiled from a rewrite");
-    let sp = crate::jit::specialise::specialise(&s, h);
-    let curried = [crate::jit::specialise::curry(&sp.store, sp.term), crate::jit::specialise::curry(&s, h)];
-    assert!(curried.iter().flatten().any(|cu| cu.term == t), "the compiled term is not the curry's");
+    compiled_from_the_curry(&s, h);
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[3]), eval::apply_term(&s, h, &[3]));
     assert_eq!((jit.stats.declined_ill_typed, jit.stats.compiled), (1, 0));
+}
+
+/// Compiles `h` and asserts the installed term is the curry of one of `compile_candidate`'s bases (the checked
+/// specialisation or `h`), not either base itself; returns the fragment. The typing gate is not consulted.
+pub(crate) fn compiled_from_the_curry(s: &TermStore, h: Hash) -> crate::jit::compile::CompiledFragment {
+    let c = crate::jit::compile::compile_specialised(s, h).expect("compiles");
+    let (_, t) = c.specialised.as_ref().expect("compiled from a rewrite");
+    let sp = crate::jit::specialise::specialise(s, h);
+    let curried = [crate::jit::specialise::curry(&sp.store, sp.term), crate::jit::specialise::curry(s, h)];
+    assert!(curried.iter().flatten().any(|cu| cu.term == *t), "the compiled term is not the curry's");
+    c.frag
 }

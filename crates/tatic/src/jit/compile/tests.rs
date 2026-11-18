@@ -266,16 +266,21 @@ fn calling_a_closure_reached_through_a_captured_free_variable_compiles() {
 /// branches structurally, regardless of which one a constant condition
 /// will take at runtime), but only the one, well-typed branch ever
 /// *executes*. A module whose closure values take two arguments is not
-/// unary, so `build` declines it and `compile_specialised` compiles the
-/// curry rewrite's unary term (`specialise.rs#curry`); one whose closure
-/// takes one argument is unary already and compiles as it is.
+/// unary, so `build` declines it. A closed literal is inlined by
+/// `specialise`, which leaves no closure value; a capturing one is not,
+/// and `compile_specialised` compiles the curry rewrite's unary term
+/// (`specialise.rs#curry`). One whose closure takes one argument is unary
+/// already and compiles as it is.
 #[test]
 fn an_inconsistently_called_parameter_matching_its_own_saturating_arity_agrees_with_the_interpreter() {
     // f's own real arity (2) matches the *taken* branch's own call exactly.
     let mut s = TermStore::new();
     let top = inconsistent_arity_saturating_instance(&mut s);
 
-    let frag = compile_specialised(&s, top).expect("compiles curried").frag;
+    let c = compile_specialised(&s, top).expect("compiles specialised");
+    let (_, t) = c.specialised.as_ref().expect("compiled from a rewrite");
+    assert_eq!(*t, crate::jit::specialise::specialise(&s, top).term, "the closed literal is inlined, not curried");
+    let frag = c.frag;
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<(), i64>(&mut store, "f").unwrap();
     let compiled = func.call(&mut store, ()).unwrap();
@@ -309,7 +314,7 @@ fn a_capturing_closure_reached_through_an_inconsistently_called_parameter_agrees
     let mut s = TermStore::new();
     let top = inconsistent_arity_capturing_instance(&mut s);
 
-    let frag = compile_specialised(&s, top).expect("compiles curried").frag;
+    let frag = crate::jit::tests::compiled_from_the_curry(&s, top);
     assert!(frag.wat().contains("call $alloc"), "creating the capturing closure should need the allocator");
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<i64, i64>(&mut store, "f").unwrap();
@@ -329,7 +334,7 @@ fn a_parameters_own_value_arriving_via_an_if_between_two_literals_still_agrees_o
     let mut s = TermStore::new();
     let top = inconsistent_arity_runtime_chosen_instance(&mut s);
 
-    let frag = compile_specialised(&s, top).expect("compiles curried").frag;
+    let frag = crate::jit::tests::compiled_from_the_curry(&s, top);
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<i64, i64>(&mut store, "f").unwrap();
 

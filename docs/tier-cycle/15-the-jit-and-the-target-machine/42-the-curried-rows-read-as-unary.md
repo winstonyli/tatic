@@ -29,15 +29,16 @@ printed one line per `build` decline and per curry outcome over `cargo test -p t
 | line | distinct terms | meaning |
 |---|---|---|
 | `build` declines (mixed arity, not unary) | 7 | the new refusal |
-| curry: none | 692 | the base declined and has no multi-binder lambda to rewrite |
+| curry: none | 692 | the base declined and `curry` returned nothing: no multi-binder lambda below the entry, an open base, one over a cap, or one that already applies `I` |
 | curry: bad | 0 | a trace the checker rejects |
 | curry: declined | 1,425 | curried, still out of the fragment |
 | curry: compiled | 4 | curried and compiled |
 
 Most of the 2,121 bases that reach the curry are the fuzzers' terms, built to fall outside the fragment; the curry
-rescues four bases. Tests pin four terms that install curried (the two rows, the bench pair and
-`jit/tests.rs`, `a_specialised_term_that_needs_the_curry_installs`), but a term can reach the curry as both its
-specialised and its plain base, so the four were not matched to terms by hash. No trace was rejected.
+rescues four bases. Separately, tests pin four terms that install curried (the two rows, the bench pair and
+`jit/tests.rs`, `a_specialised_term_that_needs_the_curry_installs`). The two fours are unrelated counts: a term can
+reach the curry as both its specialised and its plain base, and the bases were not matched to terms by hash. No trace
+was rejected.
 
 **Checks.** The full suite passes (run `2026-11-18-s2-t2-suite`: 464 passed, 0 failed), and so do the release fuzzers
 `random_well_typed_modules_agree` (and its `_long` form) and `a_trace_the_checker_rejects_falls_back_to_h_and_is_counted_in_release`

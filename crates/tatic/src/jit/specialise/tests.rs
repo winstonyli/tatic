@@ -207,10 +207,33 @@ fn curried_checked(s: &TermStore, base: Hash) -> Specialised {
     // The full path: the bare `peel` here is this module's own.
     let arity = crate::jit::shape::peel(s, base).map(|p| p.0);
     assert_eq!(crate::jit::shape::peel(&c.store, c.term).map(|p| p.0), arity, "the entry's arity changed");
+    assert_eq!(rec_arities(&c.store, c.term), rec_arities(s, base), "a `Rec`'s arity changed");
     let k = arity.unwrap_or(0);
     let typed = |st: &TermStore, h| crate::verify::typing::well_typed(st, h, k).is_some();
     assert_eq!(typed(&c.store, c.term), typed(s, base), "typing differs on the curried term");
     c
+}
+
+/// The binder count of every distinct `Rec` below `t`, sorted: the curry leaves each `Rec`'s chain flat.
+fn rec_arities(s: &TermStore, t: Hash) -> Vec<usize> {
+    let (mut seen, mut stack, mut out) = (HashSet::new(), vec![t], Vec::new());
+    while let Some(u) = stack.pop() {
+        if !seen.insert(u) {
+            continue;
+        }
+        match *s.resolve(u) {
+            Term::Var(_) | Term::Lit(_) => {}
+            Term::Prim(_, a, b) | Term::App(a, b) => stack.extend([a, b]),
+            Term::If(c, x, y) => stack.extend([c, x, y]),
+            Term::Abs(b) => stack.push(b),
+            Term::Rec(b) => {
+                out.push(count_abs(s, b));
+                stack.push(b);
+            }
+        }
+    }
+    out.sort();
+    out
 }
 
 fn parsed(src: &str) -> (TermStore, Hash) {

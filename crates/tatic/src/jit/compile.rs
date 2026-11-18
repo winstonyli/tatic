@@ -564,7 +564,8 @@ pub struct Compiled {
 ///
 /// The claim, stated here once: the installed module decompiles to `t`, and
 /// `t ≡ h` by at most two checked βv traces, `h → sp.term` and
-/// `t → sp.term`, or `t → h` alone when no specialisation applied. That
+/// `t → sp.term`, or `t → h` alone when `t` comes from `h` (no specialisation
+/// applied, or the specialised term and its curry both declined). That
 /// equivalence is not kernel-checked (docs/related-work/ §37).
 pub fn compile_specialised(store: &TermStore, h: Hash) -> Option<Compiled> {
     compile_candidate(store, h, crate::jit::specialise::specialise(store, h))

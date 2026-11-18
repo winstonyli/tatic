@@ -303,14 +303,18 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   declined (decision n1, 2026-11-14: it moves goldens and buys no row). Curried dispatch was deleted in s2
   (2026-11-18): `compile::build` declines a non-unary module with a closure called at two arities, and the curry
   rewrite makes such a term unary in the source (`docs/tier-cycle/`, "The curried rows read as unary (s2, 2026-11-18)").
-  The nested reading's soundness
+  What still reaches this verdict: a well-typed module whose closures differ in arity but whose every `Read` callee is
+  called at one arity is not declined, so it compiles flat. The curry would make it unary, but it runs only on a term
+  that would otherwise decline; running it on every non-unary module would nest the calls of modules that install
+  today, unmeasured. The nested reading's soundness
   at a live site (`f 1 2` over a one-argument `f`) rests on `well_typed` running before the gate
   (`prove_install` takes the `verify/typing.rs#WellTyped` that only `well_typed` makes, decision w1): a well-typed `f 1` returns a real
   closure word, while an ill-typed one would call an `Int`, which traps past the table where the reading answers `z`
   (the gate alone accepts `(\f. f 1 2) (\a. a + 1)`; `proof/tests/gate.rs`,
   `an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`). That type-safety argument is fuzzed,
   not proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); checked by reading, 2026-11-14 (p2).
-  Trigger: a census row whose closures differ in arity. Evidence: `proof/tests/gate.rs`,
+  Trigger: a census row whose closures differ in arity, a decision to curry every non-unary module, or a timing of
+  nested calls on modules that install today. Evidence: `proof/tests/gate.rs`,
   `a_closure_call_at_another_arity_is_not_covered`, verified 2026-11-18. Status: parked; decided against (`Rejected`
   for a mixed-arity module).
 - **A multi-arity `rec` closure value** — what: a module whose `rec` closure value is called at two arities is declined
@@ -318,13 +322,6 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   parked: the curried `rec`'s reverse trace needs an eta step, which `verify/spec_check.rs` does not have. Trigger: an
   eta step in `spec_check`. Evidence: `docs/tier-cycle/`, "The curried rows read as unary: a spike", and
   `jit/tests.rs`, `a_rec_value_called_at_two_arities_is_interpreted`, verified 2026-11-18. Status: parked.
-- **Cross-function mixed widths under `Fast`** — what: a well-typed module whose closures differ in arity but whose
-  every `Read` callee is called at one arity is not declined, so it compiles flat; a closure call that reaches a
-  closure of another arity traps where `eval` answers, and the gate leaves it `NotCovered`. The curry rewrite would
-  make it unary. Why parked: the rewrite runs only on a term that would otherwise decline; running it on every
-  non-unary module would nest the calls of modules that install today. Trigger: a decision to rewrite every
-  non-unary module, or a timing of nested calls on modules that install today. Evidence: `proof/tests/gate.rs`,
-  `a_closure_call_at_another_arity_is_not_covered`, verified 2026-11-18. Status: parked.
 - **Curried dispatch whenever closures may differ in arity** (decision g1, 2026-11-14) — the JIT kept `Fast` dispatch
   with its arity trap; s2 (2026-11-18) deleted curried dispatch altogether, and such a module is now declined or
   curried in the source. Status: decided against.
