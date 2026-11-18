@@ -50,7 +50,8 @@ Inputs the spec implies but its Checks do not name, most likely first; each is p
 
 1. A term that specialises and then needs the curry (base `sp.term`, two traces): installs specialised, agrees with
    `eval`. Task 2, `a_specialised_term_that_needs_the_curry_installs`.
-2. A mixed-arity term that is ill typed (`(\f. f 1 + f 1 2) (\a b. a + b)`): the curry makes it compile, `well_typed`
+2. A mixed-arity term that is ill typed (`\k. (\f. f 1 + f 1 2) (\a b. a + b + k)`; the final review replaced the
+   closed `(\f. f 1 + f 1 2) (\a b. a + b)`, which `specialise` inlines so the curry never ran): the curry makes it compile, `well_typed`
    on `h` declines it, the interpreter answers. Task 2, `an_ill_typed_mixed_arity_term_is_declined_after_the_curry`.
 3. The shared `I` at two types (wrapping an `Int -> Int` lambda and a closure-taking one): `well_typed` answers the same
    on `c.term` as on the base. Task 1, in `curry_rewrites_check_and_are_unary`.

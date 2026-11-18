@@ -863,14 +863,19 @@ fn a_specialised_term_that_needs_the_curry_installs() {
 }
 
 /// Review Focus 2: an ill-typed mixed-arity term (`f 1` is a closure added to an `Int`) compiles after the curry
-/// and is declined by the typing gate, never run compiled.
+/// and is declined by the typing gate, never run compiled. The lambda captures `k`, so `specialise` keeps `f`
+/// abstract (a closed `\a b. a + b` is inlined and the term compiles with no curry).
 #[test]
 fn an_ill_typed_mixed_arity_term_is_declined_after_the_curry() {
-    const TEXT: &str = r"(\f. f 1 + f 1 2) (\a b. a + b)";
+    const TEXT: &str = r"\k. (\f. f 1 + f 1 2) (\a b. a + b + k)";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
-    assert!(crate::jit::compile::compile_specialised(&s, h).is_some(), "the typing gate is not what declines it");
+    let c = crate::jit::compile::compile_specialised(&s, h).expect("the typing gate is not what declines it");
+    let (_, t) = c.specialised.expect("compiled from a rewrite");
+    let sp = crate::jit::specialise::specialise(&s, h);
+    let curried = [crate::jit::specialise::curry(&sp.store, sp.term), crate::jit::specialise::curry(&s, h)];
+    assert!(curried.iter().flatten().any(|cu| cu.term == t), "the compiled term is not the curry's");
     let mut jit = JitEngine::new();
-    assert_eq!(jit.apply(&s, h, &[]), eval::apply_term(&s, h, &[]));
+    assert_eq!(jit.apply(&s, h, &[3]), eval::apply_term(&s, h, &[3]));
     assert_eq!((jit.stats.declined_ill_typed, jit.stats.compiled), (1, 0));
 }
