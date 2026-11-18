@@ -22,8 +22,8 @@
 //!   otherwise type as `Int` and fail at runtime.
 //! - An `If` whose condition is closed arithmetic over literals only types
 //!   the branch that condition picks. `eval` can never take the other one,
-//!   so its types don't matter, and dead ill-typed branches (used in tests
-//!   and benches to exercise curried dispatch) stay compilable. The
+//!   so its types don't matter, and dead ill-typed branches (used in tests)
+//!   stay compilable. The
 //!   condition is evaluated with `eval` itself; if it fails, both branches
 //!   are typed.
 //!

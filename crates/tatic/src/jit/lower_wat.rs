@@ -1,8 +1,7 @@
 //! Lowers `ir::Module` to WebAssembly text (WAT), one template per IR node
 //! (`Lowering::node`). Also home to wrapping div and the comparison and
 //! arithmetic instruction tables; the module-level templates (the bump
-//! allocator, the partial-application wrapper and the curried stage chain)
-//! are in `lower_wat/templates.rs`. Every representation choice lives here;
+//! allocator and the partial-application wrapper) are in `lower_wat/templates.rs`. Every representation choice lives here;
 //! `compile.rs` decides only term shape and builds the IR.
 //!
 //! Every call (`SelfCall`, `CallKnown`) lowers to `Ins::Call(position)`; then
@@ -104,8 +103,7 @@
 //!
 //! A variable (not a literal lambda) applied with inconsistent arities has
 //! no fixed arity to compare against, so there's no missing-argument count
-//! to desugar around this way; that case is handled by a separate,
-//! fragment-wide fallback -- see "Generic closure dispatch" below.
+//! to desugar around this way -- see "Mixed-arity closure calls" below.
 //! Over-application of a literal lambda is a different, *narrower*
 //! problem: `root`'s own identity and arity are still statically known
 //! (it's *what its body computes* that isn't) -- see "Over-application"
@@ -141,7 +139,7 @@
 //! happening in between). Rather than stash that value in a local across
 //! the extra arguments' own lowering (exactly the hazard
 //! `Lowering::pap_env`'s docs describe, and that bit its predecessor for
-//! real once), the `Fast`-mode `CallUnknown` template lowers its callee
+//! real once), the `CallUnknown` template lowers its callee
 //! twice, once for each half. For a saturated call that is a pure,
 //! deterministic Wasm function call with no observable side effect beyond
 //! bump-allocator growth (which doesn't affect the result), so recomputing
@@ -154,61 +152,26 @@
 //! arguments in order after popping them off to reach the callee
 //! underneath.
 //!
-//! ## Generic closure dispatch: a curried fallback for inconsistent arities
+//! ## Mixed-arity closure calls
 //!
-//! A closure-typed variable called with a genuinely different number of
-//! arguments at different call sites has no single fixed arity to desugar
-//! around (`ArityUse::Consistent(k)`/`ArityUse::Inconsistent`,
-//! `infer_closure_arities`'s widened classification). Rather than reject
-//! such a term outright, every combinator (literal or PAP wrapper) reached
-//! as a bare value additionally gets a curried "stage chain" -- `n`
-//! further functions `stage_0..stage_{n-1}`, all of one shared type
-//! `(func (param $env i32) (param $arg i64) (result i64))`, each taking
-//! exactly one more argument and either forwarding to the combinator's own
-//! ordinary, fixed-arity entry (once all `n` are collected) or returning a
-//! fresh closure pointing at the next stage (`emit_curried_stages`). Every
-//! `CallUnknown` -- through a variable or at an over-application site --
-//! then dispatches one argument at a time through this chain via
-//! `call_indirect (type $ty2)` (`Lowering::dynamic_apply`: the env word and one
-//! argument) instead of the ordinary per-width `call_indirect (type $ty{w})`
-//! fast path.
-//!
-//! A fragment whose every closure value takes one argument never gets here:
-//! `compile::build` nests its k-argument calls into one-argument ones and
-//! keeps it `Dispatch::Fast`.
-//!
-//! This is a *fragment-wide*, not per-call-site, decision (`ir::Dispatch`):
-//! there is no real type system, so once any variable anywhere in a
-//! compiled fragment is called inconsistently, no other closure value in
-//! that same fragment can be locally proven safe from also reaching it.
-//! The dispatch mode is known once the IR is built, before any WAT is
-//! written, so there is no discovery pass. Under `Dispatch::Fast` (every
-//! term that doesn't use this capability) lowering is the ordinary fast
-//! path -- this is an additive fallback, not a replacement, and its real
-//! per-call cost (roughly 1.5x on an otherwise fast-path-eligible hot
-//! loop) is paid only by a fragment that actually needs it -- see
-//! `docs/related-work/` §9 for the measured numbers.
-//!
-//! A *recursive* (`Rec`-wrapped) use of this mechanism gets kernel-proof
-//! backing too, per instance rather than universally (the loop-carried
-//! parameter still has no honest static type across iterations) --
-//! `proof::eval_dyn_tail_recursive` for a *tail*-recursive shape, and
-//! `proof::eval_dyn`'s own `self_ctx`-threaded recursion (mutually with
-//! `eval_dyn_tail_recursive`) for a *non*-tail-recursive one, including
-//! branching (e.g. an embedded self-call inside `1 + f(n-1)`, or two in
-//! one leaf as in naive Fibonacci). See `docs/related-work/` §14 for what's
-//! still open: a universal (not just per-instance) proof for either
-//! shape needs a real dependent sum in the kernel's own type theory.
+//! A closure-typed variable called with a different number of arguments at
+//! different call sites (`ArityUse::Inconsistent`) has no single width to
+//! lower against: a `call_indirect (type $ty{w})` at the wrong width traps.
+//! `compile::build` declines such a module unless it is unary
+//! (`ir::Module::unary`): every closure value then takes one argument, and
+//! `build` nests each k-argument call into k one-argument ones. The curry
+//! rewrite (`specialise.rs#curry`) makes such a source unary, with a checked
+//! trace back to the original.
 
 use std::cell::Cell;
 
-use hashbrown::{HashMap, HashSet};
+use hashbrown::HashSet;
 
 use tatic_wasm::machine::{visit_ins, Class, EnvAccess, Entry, Ins};
 use tatic_wasm::print::map_tail_calls;
 
 use crate::jit::compile::{CompiledFragment, Item};
-use crate::jit::ir::{Combinator, Dispatch, Func, Module, Node, Read};
+use crate::jit::ir::{Combinator, Func, Module, Node, Read};
 use crate::lang::term::PrimOp;
 
 pub(super) mod templates;
@@ -218,29 +181,9 @@ use templates::*;
 /// rejection happens in `compile::build` or `ir::check`, never here.
 pub(crate) fn lower(m: &Module) -> CompiledFragment {
     let n = m.combinators.len();
-    let curried = m.dispatch == Dispatch::Curried;
     let bare = m.used_as_bare_value();
-
-    // Stage chains exist only for a combinator that is packed into a value
-    // somewhere. One only ever called directly and saturated never has its
-    // index packed. Table indices are allocated densely after the
-    // combinators' own slots, in index order.
-    let mut stage0 = HashMap::new();
-    let mut stage_wat = String::new();
-    if curried {
-        let mut next_table_index = n;
-        for idx in 0..n {
-            if !bare.contains(&idx) {
-                continue;
-            }
-            let indices = emit_curried_stages(idx, comb_arity(m, idx), env_len(m, idx), next_table_index, &mut stage_wat);
-            next_table_index += indices.len();
-            stage0.insert(idx, indices[0]);
-        }
-    }
-
     let direct = direct_only(m, &bare);
-    let mut lw = Lowering { m, stage0, direct };
+    let mut lw = Lowering { direct };
     // `$f` is lowered first (the module position order) but printed last.
     let entry = lw.function(n, &m.entry, EnvAccess::Direct);
     let mut combinators = Vec::new();
@@ -256,9 +199,6 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
                 Item::Text(t)
             }
         });
-    }
-    if !stage_wat.is_empty() {
-        combinators.push(Item::Text(stage_wat));
     }
 
     let mut w = String::new();
@@ -277,19 +217,17 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
     used_widths.dedup();
     for width in &used_widths {
         // `$ty{w}` is a closure call's type, by the callee's width: the
-        // environment pointer first, then the arguments. A curried stage's
-        // `call_indirect (type $ty2)` shares this family.
+        // environment pointer first, then the arguments.
         w.push_str(&format!("  (type $ty{width} (func (param i32)"));
         for _ in 1..*width {
             w.push_str(" (param i64)");
         }
         w.push_str(" (result i64)))\n");
     }
-    let stage_needs_alloc = curried && bare.iter().any(|&idx| comb_arity(m, idx) > 1);
     let needs_alloc = m.combinators.iter().enumerate().any(|(idx, c)| match c {
         Combinator::Lifted(f) => f.env_len > 0 && !lw.direct.contains(&idx),
         Combinator::Pap { .. } => true,
-    }) || stage_needs_alloc;
+    });
     if needs_alloc {
         emit_allocator(&mut w);
         // Exported so `jit.rs` can reset it before every top-level call.
@@ -300,22 +238,11 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
         // Exported only so tests can watch memory stay bounded.
         w.push_str("  (export \"memory\" (memory 0))\n");
     }
-    let total_table_len = n + if curried { bare.iter().map(|&idx| comb_arity(m, idx)).sum() } else { 0 };
-    if total_table_len > 0 {
-        w.push_str(&format!("  (table {total_table_len} funcref)\n"));
+    if n > 0 {
+        w.push_str(&format!("  (table {n} funcref)\n"));
         w.push_str("  (elem (i32.const 0)");
         for i in 0..n {
             w.push_str(&format!(" $c{i}"));
-        }
-        if curried {
-            for idx in 0..n {
-                if !bare.contains(&idx) {
-                    continue;
-                }
-                for i in 0..comb_arity(m, idx) {
-                    w.push_str(&format!(" $s{idx}_{i}"));
-                }
-            }
         }
         w.push_str(")\n");
     }
@@ -324,7 +251,7 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
     module.push(entry);
     module.push(Item::Text("  (export \"f\" (func $f))\n)\n".to_string()));
 
-    CompiledFragment { arity: m.entry.arity, module, needs_hp_reset: needs_alloc, entry_pos: n, curried }
+    CompiledFragment { arity: m.entry.arity, module, needs_hp_reset: needs_alloc, entry_pos: n }
 }
 
 /// A combinator's own arity. A wrapper takes whatever its root still needs.
@@ -337,15 +264,6 @@ fn comb_arity(m: &Module, idx: usize) -> usize {
     match &m.combinators[idx] {
         Combinator::Lifted(f) => f.arity,
         Combinator::Pap { root, supplied } => comb_arity(m, *root) - supplied,
-    }
-}
-
-/// A combinator's environment length in `i64` slots. A wrapper's is
-/// `[root's env pointer, each supplied argument]` (see `Lowering::pap_env`).
-fn env_len(m: &Module, idx: usize) -> usize {
-    match &m.combinators[idx] {
-        Combinator::Lifted(f) => f.env_len,
-        Combinator::Pap { supplied, .. } => 1 + supplied,
     }
 }
 
@@ -372,12 +290,7 @@ fn direct_only(m: &Module, bare: &HashSet<usize>) -> HashSet<usize> {
         .collect()
 }
 
-struct Lowering<'m> {
-    m: &'m Module,
-    /// A combinator's `stage_0` table index. It is filled only under
-    /// `Dispatch::Curried`, where every bare value is packed with it
-    /// instead of the combinator's own index.
-    stage0: HashMap<usize, usize>,
+struct Lowering {
     /// The combinators that take their captures as parameters
     /// (`direct_only`).
     direct: HashSet<usize>,
@@ -418,7 +331,7 @@ fn closure_width(args: usize) -> usize {
     args + 1
 }
 
-impl Lowering<'_> {
+impl Lowering {
     /// A lowered function at module position `pos`: its record (width, env access, body); the printer derives the header.
     /// Its frame is its env words, then its parameters.
     fn function(&mut self, pos: usize, f: &Func, env: EnvAccess) -> Item {
@@ -432,14 +345,6 @@ impl Lowering<'_> {
         self.node(&cx, &f.body, &mut code);
         let code = loop_form(&code, pos, &rev_slots(width));
         Item::Func { pos, entry: Entry { width, env, code }, source: None }
-    }
-
-    /// The table index a closure value of combinator `idx` is packed with.
-    fn table_value(&self, idx: usize) -> usize {
-        match self.m.dispatch {
-            Dispatch::Curried => self.stage0[&idx],
-            Dispatch::Fast => idx,
-        }
     }
 
     fn node(&mut self, cx: &FnCx, n: &Node, w: &mut Vec<Ins>) {
@@ -490,31 +395,25 @@ impl Lowering<'_> {
                 }
                 w.push(Ins::Call(*f));
             }
-            Node::CallUnknown { callee, args } => match self.m.dispatch {
-                Dispatch::Fast => {
-                    // `call_indirect` needs the environment pointer (high 32 bits) before the arguments and the
-                    // table index (low 32 bits) after them, so the head is lowered once and held in a scratch slot
-                    // across the arguments (D6); the slot is below every one an argument's lowering takes.
-                    self.node(cx, callee, w);
-                    let h = cx.take();
-                    w.push(set(h));
-                    w.push(get(h));
-                    w.push(konst(32));
-                    w.push(row("shr_u"));
-                    w.push(row("wrap"));
-                    for a in args {
-                        self.node(cx, a, w);
-                    }
-                    w.push(get(h));
-                    w.push(row("wrap"));
-                    w.push(Ins::CallIndirect(closure_width(args.len())));
-                    cx.release(h);
+            Node::CallUnknown { callee, args } => {
+                // `call_indirect` needs the environment pointer (high 32 bits) before the arguments and the
+                // table index (low 32 bits) after them, so the head is lowered once and held in a scratch slot
+                // across the arguments (D6); the slot is below every one an argument's lowering takes.
+                self.node(cx, callee, w);
+                let h = cx.take();
+                w.push(set(h));
+                w.push(get(h));
+                w.push(konst(32));
+                w.push(row("shr_u"));
+                w.push(row("wrap"));
+                for a in args {
+                    self.node(cx, a, w);
                 }
-                Dispatch::Curried => {
-                    self.node(cx, callee, w);
-                    self.dynamic_apply(cx, args, w);
-                }
-            },
+                w.push(get(h));
+                w.push(row("wrap"));
+                w.push(Ins::CallIndirect(closure_width(args.len())));
+                cx.release(h);
+            }
             Node::MakeClosure { f, env } => {
                 push_closure_env(cx, env, w);
                 self.pack(*f, w);
@@ -526,12 +425,12 @@ impl Lowering<'_> {
         }
     }
 
-    /// Packs the environment word on the stack (an `i64`, see `push_closure_env`) and combinator `f`'s table value into
-    /// the closure word: `env << 32 | table_value`.
+    /// Packs the environment word on the stack (an `i64`, see `push_closure_env`) and combinator `f`'s table index into
+    /// the closure word: `env << 32 | f`.
     fn pack(&self, f: usize, w: &mut Vec<Ins>) {
         w.push(konst(32));
         w.push(row("shl"));
-        w.push(konst(self.table_value(f) as i64));
+        w.push(konst(f as i64));
         w.push(row("or"));
     }
 
@@ -566,24 +465,6 @@ impl Lowering<'_> {
         cx.release(rec);
     }
 
-    /// Applies `args` one at a time, through the curried stage chains, to
-    /// the packed closure on top of the stack. The raw packed word is held in a
-    /// scratch slot across each argument's own lowering, and wrapped at the read.
-    fn dynamic_apply(&mut self, cx: &FnCx, args: &[Node], w: &mut Vec<Ins>) {
-        let held = cx.take();
-        for a in args {
-            w.push(set(held));
-            w.push(get(held));
-            w.push(konst(32));
-            w.push(row("shr_u"));
-            w.push(row("wrap"));
-            self.node(cx, a, w);
-            w.push(get(held));
-            w.push(row("wrap"));
-            w.push(Ins::CallIndirect(closure_width(1)));
-        }
-        cx.release(held);
-    }
 }
 
 /// The `local.get` row of frame slot `i`.

@@ -300,22 +300,34 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   which dispatches over the module's set of the call's arity, answered `z` on both sides and accepted it (final
   review of the closures branch). A `Fast` module of mixed arity can never be `Accepted` (its code traps where the
   term answers), so the guard stays and its verdict stays `NotCovered`: reading it as `Rejected` was weighed and
-  declined (decision n1, 2026-11-14: it moves goldens and buys no row). Only curried code can be `Accepted` at mixed
-  arity; Decide m (2026-11-14) took the unary nesting (m6′) instead and left it parked. The nested reading's soundness
+  declined (decision n1, 2026-11-14: it moves goldens and buys no row). Curried dispatch was deleted in s2
+  (2026-11-18): `compile::build` declines a non-unary module with a closure called at two arities, and the curry
+  rewrite makes such a term unary in the source (`docs/tier-cycle/`, "The curried rows read as unary (s2, 2026-11-18)").
+  The nested reading's soundness
   at a live site (`f 1 2` over a one-argument `f`) rests on `well_typed` running before the gate
   (`prove_install` takes the `verify/typing.rs#WellTyped` that only `well_typed` makes, decision w1): a well-typed `f 1` returns a real
   closure word, while an ill-typed one would call an `Int`, which traps past the table where the reading answers `z`
   (the gate alone accepts `(\f. f 1 2) (\a. a + 1)`; `proof/tests/gate.rs`,
   `an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`). That type-safety argument is fuzzed,
   not proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); checked by reading, 2026-11-14 (p2).
-  Trigger: a curried reading lands, or a
-  census row whose `Fast` closures differ in arity. Evidence: `proof/tests/gate.rs`,
-  `a_closure_call_at_another_arity_is_not_covered`, verified 2026-11-14. Status: parked (the curried reading);
-  decided against (`Rejected` for `Fast`).
-- **Curried dispatch whenever closures may differ in arity** (decision g1, 2026-11-14) — the JIT keeps `Fast` dispatch
-  with its arity trap (`jit/ir.rs#Dispatch`): the gate's one-arity guard and the fallback prover keep such a fragment
-  from installing (`prove_install` false on the guard's probe term), so the change would buy no soundness and would
-  move goldens and baseline rows. Status: decided against.
+  Trigger: a census row whose closures differ in arity. Evidence: `proof/tests/gate.rs`,
+  `a_closure_call_at_another_arity_is_not_covered`, verified 2026-11-18. Status: parked; decided against (`Rejected`
+  for a mixed-arity module).
+- **A multi-arity `rec` closure value** — what: a module whose `rec` closure value is called at two arities is declined
+  by `compile::build`, and the curry rewrite leaves a `rec` binder alone, so the term runs in the interpreter. Why
+  parked: the curried `rec`'s reverse trace needs an eta step, which `verify/spec_check.rs` does not have. Trigger: an
+  eta step in `spec_check`. Evidence: `docs/tier-cycle/`, "The curried rows read as unary: a spike", and
+  `jit/tests.rs`, `a_rec_value_called_at_two_arities_is_interpreted`, verified 2026-11-18. Status: parked.
+- **Cross-function mixed widths under `Fast`** — what: a well-typed module whose closures differ in arity but whose
+  every `Read` callee is called at one arity is not declined, so it compiles flat; a closure call that reaches a
+  closure of another arity traps where `eval` answers, and the gate leaves it `NotCovered`. The curry rewrite would
+  make it unary. Why parked: the rewrite runs only on a term that would otherwise decline; running it on every
+  non-unary module would nest the calls of modules that install today. Trigger: a decision to rewrite every
+  non-unary module, or a timing of nested calls on modules that install today. Evidence: `proof/tests/gate.rs`,
+  `a_closure_call_at_another_arity_is_not_covered`, verified 2026-11-18. Status: parked.
+- **Curried dispatch whenever closures may differ in arity** (decision g1, 2026-11-14) — the JIT kept `Fast` dispatch
+  with its arity trap; s2 (2026-11-18) deleted curried dispatch altogether, and such a module is now declined or
+  curried in the source. Status: decided against.
 - **A bit-trie for `table`'s static calls** - decided against (decision h3, by j2's count, 2026-11-15): in the 31
   `Accepted` census rows a static call reduces one `eq_bv` test at most, the chain's first, which a trie over 64 bits
   would test bit by bit all the same (`docs/tier-cycle/`, "Unary closure calls nested (2026-11-14)", the `table`

@@ -163,13 +163,11 @@ fn inconsistent_call_arity_for_a_parameter_is_still_out_of_scope_for_the_closure
     // be at runtime, not on term shape alone -- still can't make
     // sense of either call site here.
     //
-    // `compile::try_compile` no longer agrees this is out of scope,
-    // though: it now compiles this exact shape via a curried,
-    // one-argument-at-a-time dispatch mechanism (see
-    // `compile::tests::inconsistent_call_arity_for_a_parameter_now_compiles_via_curried_dispatch`
-    // and the runnable capability tests alongside it). That's an
-    // intentional, expected gap, not a regression -- extending
-    // kernel-checked proof coverage to this new capability is
+    // `compile::try_compile` does not agree this is out of scope,
+    // though: the shape holds no closure value, so its module is unary
+    // and compiles with the calls nested. That's an intentional,
+    // expected gap, not a regression -- extending kernel-checked proof
+    // coverage to it is
     // separately scoped future work (see `docs/related-work/` §9's own
     // notes on why it doesn't fit this file's existing, purely
     // structural methodology), not a byproduct of compile.rs alone

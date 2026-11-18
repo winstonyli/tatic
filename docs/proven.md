@@ -440,7 +440,8 @@ reported by `JitEngine::is_kernel_verified`):
   is the whole reason the gate exists.
 
 The price is real and worth stating plainly: the JIT is now withdrawn
-from the inconsistent-arity curried-dispatch shapes the `Samples`
+from the inconsistent-arity shapes (curried in the source or declined
+since s2, 2026-11-18) the `Samples`
 certificates exist for — the capability `compile.rs` went to genuine
 trouble to support — whenever they take arguments. A closed (arity-0)
 one still installs, since its one certificate covers its one input, but
@@ -510,8 +511,9 @@ inconsistent-arity checks (`scan_for_closure_calls`'s and
 `compile_node`'s, now `build_node`'s, own per-call-site check) together, which immediately
 failed the test on the first seed, as expected. The inconsistent-arity
 case moved out once `try_compile` stopped rejecting that shape
-altogether (see the curried-dispatch mechanism, "Generic closure
-dispatch" in `lower_wat.rs`'s module docs) — its own soundness property (jit.rs's
+altogether (it compiled through curried dispatch until s2, 2026-11-18,
+and is now curried in the source or declined: "Mixed-arity closure
+calls" in `lower_wat.rs`'s module docs) — its own soundness property (jit.rs's
 verification/fallback still agrees with the interpreter for whatever
 garbage value such a call site is actually fed) is checked instead by
 `inconsistently_called_parameters_still_agree_with_the_interpreter`,

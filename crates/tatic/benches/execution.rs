@@ -222,76 +222,6 @@ fn closure_typed_loop_carried_parameter_loop(c: &mut Criterion) {
     group.finish();
 }
 
-/// Isolates the cost of the JIT's curried-dispatch fallback
-/// (`emit_curried_stages`/`Lowering::dynamic_apply`, `docs/related-work/` §9):
-/// `samples::curried_dispatch_loop` is `samples::two_argument_closure_loop`
-/// plus one dead call site that makes `g` `ArityUse::Inconsistent` over a
-/// two-argument closure, so the whole fragment, the hot `g x 1` included,
-/// dispatches one argument at a time. `jit_warm_cache_hit` against
-/// `baseline_jit_warm_cache_hit` is the number that matters: the two terms
-/// differ only in the dead site, so the difference is the curried-dispatch
-/// overhead on a loop that could take the fast path, apart from compile time
-/// (`jit_cold_compile_and_verify`). Until 2026-11-14 this group ran
-/// `samples::inconsistent_arity_loop_carried_parameter_loop`, which unary
-/// nesting (decision m6′) made `Fast`; `jit/tests.rs`,
-/// `the_curried_dispatch_bench_pair_is_curried_and_fast`, pins that the pair
-/// stays curried and fast and that both install at `PAIR_ITERS`.
-///
-/// Why `PAIR_ITERS` rather than the other loop groups' 20,000: no
-/// universal strategy covers an inconsistently-called closure
-/// (`param_types_for` declines it), so the only proof is
-/// `prove_closure_expr_instance`'s per-execution trace -- `Universal`
-/// here because the term is closed (arity 0), but one trace step per
-/// iteration against a 200-step budget. At 20,000 the budget runs out,
-/// the installation gate (`docs/related-work/` 29) declines, and every bar
-/// measured the interpreter (`docs/related-work/` 30). The baseline is
-/// benched at the same length, in this same group, so the pair stays
-/// comparable.
-fn curried_dispatch_loop(c: &mut Criterion) {
-    /// Under the 200-step trace budget with margin (the old sample's ceiling
-    /// was 199). `warm` fails the run if either side stops installing.
-    const PAIR_ITERS: i64 = 150;
-
-    let mut group = c.benchmark_group("curried_dispatch_loop");
-
-    let mut store = TermStore::new();
-    let h = samples::curried_dispatch_loop(&mut store, PAIR_ITERS);
-    let args: [i64; 0] = [];
-
-    group.sample_size(20);
-    group.bench_function("interpreter", |b| {
-        b.iter(|| eval::apply_term(&store, h, black_box(&args)).unwrap())
-    });
-
-    group.bench_function("jit_cold_compile_and_verify", |b| {
-        b.iter_batched(
-            || {
-                let mut store = TermStore::new();
-                let h = samples::curried_dispatch_loop(&mut store, PAIR_ITERS);
-                (store, h, JitEngine::new())
-            },
-            |(store, h, mut jit)| jit.apply(&store, h, black_box(&args)).unwrap(),
-            BatchSize::PerIteration,
-        )
-    });
-
-    let mut jit = JitEngine::new();
-    warm(&mut jit, &store, h, &args, true);
-    group.bench_function("jit_warm_cache_hit", |b| {
-        b.iter(|| jit.apply(&store, h, black_box(&args)).unwrap())
-    });
-
-    let mut base_store = TermStore::new();
-    let base = samples::two_argument_closure_loop(&mut base_store, PAIR_ITERS);
-    let mut base_jit = JitEngine::new();
-    warm(&mut base_jit, &base_store, base, &args, true);
-    group.bench_function("baseline_jit_warm_cache_hit", |b| {
-        b.iter(|| base_jit.apply(&base_store, base, black_box(&args)).unwrap())
-    });
-
-    group.finish();
-}
-
 fn partial_application_loop(c: &mut Criterion) {
     let mut group = c.benchmark_group("partial_application_loop");
 
@@ -339,7 +269,6 @@ criterion_group!(
     redundant_arithmetic_10,
     capturing_closure_loop,
     partial_application_loop,
-    closure_typed_loop_carried_parameter_loop,
-    curried_dispatch_loop
+    closure_typed_loop_carried_parameter_loop
 );
 criterion_main!(benches);

@@ -483,8 +483,7 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     // arity 2, alongside the live, tail-recursive arity-1
     // call. `g` is now `ArityUse::Inconsistent`, but `it` makes no
     // closure value, so the module is unary: `compile::build` nests the
-    // dead call and the fragment stays `Fast` (decision m6′; the curried
-    // case is `the_curried_dispatch_bench_pair_is_curried_and_fast`).
+    // dead call (decision m6′).
     // `proof::eval_dyn_tail_recursive` covers this too
     // (see its own docs): every call `g` actually takes, along this
     // one concrete trace, happens to be exactly saturated, so the
@@ -495,7 +494,6 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     let top = inconsistent_arity_loop_carried_parameter_loop(&mut s, 10);
 
     let frag = crate::jit::compile::try_compile(&s, it).expect("compiles");
-    assert!(!frag.curried, "a unary module is nested, not curried:\n{}", frag.wat());
     assert!(!frag.wat().contains("call_indirect (type $ty3)"), "the dead g x 999 is nested:\n{}", frag.wat());
 
     let mut jit = JitEngine::new();
@@ -666,43 +664,35 @@ fn an_inconsistently_called_parameters_under_applying_instance_is_kernel_verifie
 }
 
 #[test]
-fn a_captured_value_through_an_inconsistently_called_parameter_is_declined_for_want_of_a_universal_proof() {
+fn a_captured_value_through_an_inconsistently_called_parameter_installs_curried() {
+    // The curry rewrite (`specialise.rs#curry`) makes the module unary, so `build` nests every closure call and the
+    // gate proves the curried term; before s2 it compiled to curried dispatch and was declined for want of a proof.
     let mut s = TermStore::new();
     let top = inconsistent_arity_capturing_instance(&mut s);
-
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, top, &[100]).unwrap(), 103);
     assert_eq!(jit.apply(&s, top, &[-7]).unwrap(), -4);
-    // Those answers came from the interpreter. `prove_closure_expr_
-    // instance` is a per-call certificate, and at arity 1 the battery
-    // it runs on is a finite probe of `i64`, so the installation gate
-    // declines this term outright and every call falls back. `100`
-    // isn't even in `SAMPLE_ARGS`: before the gate it was served by
-    // compiled code on the strength of `verify()`'s agreement at nine
-    // *other* points, which is exactly what the gate exists to stop.
-    assert!(!jit.is_kernel_verified(top));
-    assert_eq!(jit.stats.declined_no_universal_proof, 1);
-    assert_eq!(jit.stats.compiled, 0);
-    assert_eq!(jit.stats.interpreted, 2);
+    installs_curried(&mut jit, &s, top);
 }
 
 #[test]
-fn a_runtime_chosen_literals_own_instance_is_declined_for_want_of_a_universal_proof() {
+fn a_runtime_chosen_literals_own_instance_installs_curried() {
+    // As above: the curry makes the module unary, and the gate proves it.
     let mut s = TermStore::new();
     let top = inconsistent_arity_runtime_chosen_instance(&mut s);
-
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, top, &[1]).unwrap(), 3);
     assert_eq!(jit.apply(&s, top, &[-1]).unwrap(), -1);
-    // Per-call certificates at arity 1, so the gate declines it and
-    // the interpreter answers both calls -- see the sibling test
-    // above for why that's `Samples` rather than `Universal`. Note
-    // both arguments here *are* in `SAMPLE_ARGS`; the gate is a
-    // property of the term, not of which arguments happen to show up.
-    assert!(!jit.is_kernel_verified(top));
-    assert_eq!(jit.stats.declined_no_universal_proof, 1);
-    assert_eq!(jit.stats.compiled, 0);
-    assert_eq!(jit.stats.interpreted, 2);
+    installs_curried(&mut jit, &s, top);
+}
+
+/// `top` installed from a specialised (curried) term, proved, and agreeing with the interpreter.
+fn installs_curried(jit: &mut JitEngine, s: &TermStore, top: Hash) {
+    for a in [-3, 0, 1, 5, 100] {
+        assert_eq!(jit.apply(s, top, &[a]), eval::apply_term(s, top, &[a]), "a={a}");
+    }
+    assert_eq!((jit.stats.compiled, jit.stats.specialised, jit.stats.interpreted), (1, 1, 0));
+    assert!(jit.is_kernel_verified(top));
 }
 
 #[test]
@@ -802,21 +792,85 @@ fn a_tail_loop_of_a_million_iterations_installs_and_runs() {
     assert!(!wat.contains("return_call $f"), "{wat}");
 }
 
-/// The curried-dispatch bench pair (`benches/execution.rs`, `curried_dispatch_loop`) measures what it claims: the
-/// sample compiles `Curried`, its baseline `Fast`, and both install with the interpreter's answer at the bench's length.
+
+/// `samples::mixed_arity_closure_loop` at the old bench length: a two-binder closure called at two arities, so `build`
+/// declines `h` and the curry makes the module unary: it installs specialised and the gate proves it (run `2026-11-18-s2-bench-pair`).
 #[test]
-fn the_curried_dispatch_bench_pair_is_curried_and_fast() {
-    use crate::support::samples::{curried_dispatch_loop, two_argument_closure_loop};
-    for (name, build, curried) in [
-        ("curried_dispatch_loop", curried_dispatch_loop as fn(&mut TermStore, i64) -> crate::lang::term::Hash, true),
-        ("two_argument_closure_loop", two_argument_closure_loop, false),
-    ] {
-        let mut s = TermStore::new();
-        let h = build(&mut s, 150);
-        assert_eq!(crate::jit::compile::try_compile(&s, h).expect(name).curried, curried, "{name}");
-        let mut jit = JitEngine::new();
-        assert_eq!(jit.apply(&s, h, &[]).unwrap(), 150, "{name}");
-        assert_eq!(jit.stats.compiled, 1, "{name} did not install");
-        assert!(jit.is_kernel_verified(h), "{name}");
+fn the_mixed_arity_closure_loop_installs_curried_through_the_gate() {
+    use crate::support::samples::mixed_arity_closure_loop;
+    // the gate's check needs the big stack; the store and fragment are built on that thread
+    let (specialised, verdict) = std::thread::Builder::new()
+        .stack_size(tatic_kernel::CHECK_STACK)
+        .spawn(|| {
+            let mut s = TermStore::new();
+            let h = mixed_arity_closure_loop(&mut s, 150);
+            let c = crate::jit::compile::compile_specialised(&s, h).expect("compiles");
+            let verdict = match &c.specialised {
+                Some((st, t)) => crate::proof::gate::gate(tatic_wasm::wasm::table(), st, *t, &c.frag),
+                None => crate::proof::gate::gate(tatic_wasm::wasm::table(), &s, h, &c.frag),
+            };
+            (c.specialised.is_some(), verdict)
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+    let mut s = TermStore::new();
+    let h = mixed_arity_closure_loop(&mut s, 150);
+    let mut jit = JitEngine::new();
+    assert_eq!(jit.apply(&s, h, &[]).unwrap(), 150);
+    let installs = jit.stats.compiled == 1 && jit.is_kernel_verified(h);
+    println!("installs={installs} specialised={specialised} verdict={verdict:?}");
+    assert!(installs);
+    assert!(specialised);
+    assert_eq!(jit.stats.specialised, 1);
+    assert!(matches!(verdict, crate::proof::gate::Verdict::Accepted), "{verdict:?}");
+}
+
+/// A `rec` closure value called at two arities: its curry would need an eta step in the reverse trace, so `curry`
+/// declines it and `build` declines the mixed-arity module; the interpreter answers (PARKED "A multi-arity `rec`
+/// closure value").
+#[test]
+fn a_rec_value_called_at_two_arities_is_interpreted() {
+    const TEXT: &str = r"\pick. (\f. if 0 < pick then f 100 2 else (\h. h 3) (f 1)) (if 0 < pick then (rec g a b = if a <= 0 then b else g (a - 1) (b + 1)) else (rec g a b = if a <= 0 then b else g (a - 1) (b + 2)))";
+    let mut s = TermStore::new();
+    let h = crate::support::samples::source(&mut s, TEXT);
+    assert!(crate::jit::compile::compile_specialised(&s, h).is_none());
+    let mut jit = JitEngine::new();
+    for pick in [1, -1] {
+        assert_eq!(jit.apply(&s, h, &[pick]), eval::apply_term(&s, h, &[pick]), "pick={pick}");
     }
+    assert_eq!((jit.stats.compiled, jit.stats.interpreted), (0, 2));
+}
+
+/// Review Focus 1: `specialise` contracts `(\u. ..) 5`, and its `sp.term` is still mixed-arity, so the curry runs
+/// on the specialised term, not on `h`.
+#[test]
+fn a_specialised_term_that_needs_the_curry_installs() {
+    const TEXT: &str = r"\k. (\u. (\f. if 0 < 1 then f 1 2 else f 1) (\a b. k + a + b + u)) 5";
+    let mut s = TermStore::new();
+    let h = crate::support::samples::source(&mut s, TEXT);
+    let sp = crate::jit::specialise::specialise(&s, h);
+    assert!(!sp.trace.is_empty());
+    let c = crate::jit::compile::compile_specialised(&s, h).expect("compiles");
+    let (_, t) = c.specialised.expect("compiled from a rewrite");
+    assert_ne!(t, h);
+    assert_ne!(t, sp.term);
+    let mut jit = JitEngine::new();
+    for k in [100, -7] {
+        assert_eq!(jit.apply(&s, h, &[k]), eval::apply_term(&s, h, &[k]), "k={k}");
+    }
+    assert_eq!(jit.stats.compiled, 1);
+}
+
+/// Review Focus 2: an ill-typed mixed-arity term (`f 1` is a closure added to an `Int`) compiles after the curry
+/// and is declined by the typing gate, never run compiled.
+#[test]
+fn an_ill_typed_mixed_arity_term_is_declined_after_the_curry() {
+    const TEXT: &str = r"(\f. f 1 + f 1 2) (\a b. a + b)";
+    let mut s = TermStore::new();
+    let h = crate::support::samples::source(&mut s, TEXT);
+    assert!(crate::jit::compile::compile_specialised(&s, h).is_some(), "the typing gate is not what declines it");
+    let mut jit = JitEngine::new();
+    assert_eq!(jit.apply(&s, h, &[]), eval::apply_term(&s, h, &[]));
+    assert_eq!((jit.stats.declined_ill_typed, jit.stats.compiled), (1, 0));
 }

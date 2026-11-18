@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # The curried rows read as unary: implementation plan

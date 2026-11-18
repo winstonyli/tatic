@@ -336,7 +336,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     if sources[frag.entry_pos] != Some(h) {
         return Err(Verdict::Rejected(Layer::Pairing, "the entry's source is not the term".into()));
     }
-    // a closure word is a plain position only in a Fast module whose every slot below the entry is a record (a
+    // a closure word is a plain position only when every slot below the entry is a record (a
     // partial-application wrapper is text); a `Raw` line anywhere leaves the term `NotCovered` here, not `Rejected(Shape)`
     let mut raw = false;
     records.iter().flatten().for_each(|r| visit_ins(&r.code, &mut |i| raw |= matches!(i, Ins::Raw(_))));
@@ -346,7 +346,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     let nest = nested(frag);
     let mut arities: BTreeSet<usize> = records.iter().flatten().filter(|r| r.env == EnvAccess::Pointer).map(|r| r.width).collect();
     sources.iter().flatten().for_each(|t| arities.extend(call_arities(store, *t, nest)));
-    let fast = !frag.curried && records[..frag.entry_pos].iter().all(|r| r.is_some()) && !raw && arities.len() <= 1;
+    let fast = records[..frag.entry_pos].iter().all(|r| r.is_some()) && !raw && arities.len() <= 1;
     // a wrong width is `Rejected(Pairing)` before `parse` reads at it; the rest of the pairing runs after the shape check
     width_check(store, frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
     let mut fns = Vec::with_capacity(records.len());

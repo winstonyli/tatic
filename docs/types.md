@@ -90,11 +90,12 @@ application, record the argument count `k` at that call site. Two rules:
   there is still no way to assign `i` a single `Γ(i)` correct at two
   different arities, and this type system still has no notion of arity
   polymorphism to reconcile them (see section 6.3). What changed is only
-  on `compile.rs`'s own side, entirely outside this type system: once any
-  `Inconsistent` entry is found anywhere in a compiled fragment, that
-  fragment gets a separate, additive, compile-time-only widening (a
-  curried dispatch mechanism, `emit_curried_stages`/`Lowering::dynamic_apply`)
-  that lets it compile anyway. This started as a purely operational
+  on `compile.rs`'s own side, entirely outside this type system: an
+  `Inconsistent` entry compiles in a unary module (every closure value
+  of one argument, calls nested), and a term that would otherwise
+  decline is curried in the source first, its reverse trace checked
+  (s2, 2026-11-18; until then a curried dispatch mechanism in the
+  lowering did this). This started as a purely operational
   fallback with no kernel-checked proof counterpart; `proof::
   prove_closure_expr_instance`/`eval_dyn` (§6.3) now cover a real slice
   of it too, but *not* by extending `Γ` or this section's own typing

@@ -26,6 +26,8 @@ census_work doubling_d4 true 6777 5864
 census_work inconsistent_arity_parameter true 5155 4933
 census_work inconsistent_arity_saturating_instance true 4257 5841
 census_work inconsistent_arity_under_applying_instance true 37808 14379
+census_work inconsistent_arity_capturing_instance true 68002 25578
+census_work inconsistent_arity_runtime_chosen_instance true 89972 30737
 census_work inconsistent_arity_iterate true 10452 7086
 census_work iterate_creating_a_closure_over_g true 8577 6901
 census_work let_bound_factorial_10 true 21061 29561

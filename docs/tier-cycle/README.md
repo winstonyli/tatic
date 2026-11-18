@@ -74,6 +74,7 @@ The tier-cycle findings log, one file per section (the two long sections are spl
 - [15-the-jit-and-the-target-machine/39-a-rec-s-self-as-a-value-and-a-pap-as-a-value-two-spikes.md](15-the-jit-and-the-target-machine/39-a-rec-s-self-as-a-value-and-a-pap-as-a-value-two-spikes.md): A rec's self as a value, and a PAP as a value: two spikes (2026-11-16)
 - [15-the-jit-and-the-target-machine/40-a-non-tail-if-in-the-source-reading-a-spike.md](15-the-jit-and-the-target-machine/40-a-non-tail-if-in-the-source-reading-a-spike.md): A non-tail If in the source reading: a spike (2026-11-16)
 - [15-the-jit-and-the-target-machine/41-the-curried-rows-read-as-unary-a-spike.md](15-the-jit-and-the-target-machine/41-the-curried-rows-read-as-unary-a-spike.md): The curried rows read as unary: a spike (2026-11-17)
+- [15-the-jit-and-the-target-machine/42-the-curried-rows-read-as-unary.md](15-the-jit-and-the-target-machine/42-the-curried-rows-read-as-unary.md): The curried rows read as unary (s2, 2026-11-18)
 - [16-other-theories.md](16-other-theories.md): Other theories
 - [17-learned-and-fixed-parts.md](17-learned-and-fixed-parts.md): Learned and fixed parts
 - [18-related-work-surveyed-2026-10-10.md](18-related-work-surveyed-2026-10-10.md): Related work (surveyed 2026-10-10)

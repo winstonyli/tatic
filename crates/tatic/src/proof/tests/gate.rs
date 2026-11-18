@@ -705,41 +705,6 @@ fn a_closure_call_beside_a_pap_slot_is_not_covered() {
     assert!(matches!(&v, Verdict::NotCovered(m) if m.contains("outside what the source reading takes")), "{v:?}");
 }
 
-/// `twice` read as a curried module is `NotCovered` (the reading takes positions, a curried module packs stage
-/// indices), and so is every census row whose fragment is curried and calls a closure, never `Rejected`.
-#[test]
-fn a_curried_closure_call_is_not_covered() {
-    let (s, h, frag) = compiled(&twice);
-    assert!(!frag.curried);
-    let curried = CompiledFragment { curried: true, ..frag };
-    let v = gate_big(s, h, curried);
-    assert!(matches!(&v, Verdict::NotCovered(_)), "{v:?}");
-    let (mut curried_rows, mut reading) = (0, 0);
-    for (name, s, h) in super::baseline::census() {
-        let Some(c) = crate::jit::compile::compile_specialised(&s, h) else { continue };
-        if !c.frag.curried {
-            continue;
-        }
-        curried_rows += 1;
-        let mut calls = false;
-        for r in c.frag.records().iter().flatten() {
-            tatic_wasm::machine::visit_ins(&r.code, &mut |i| calls |= matches!(i, Ins::CallIndirect(_)));
-        }
-        let (s2, h2) = match c.specialised {
-            Some((s2, h2)) => (s2, h2),
-            None => (s, h),
-        };
-        let v = gate_big(s2, h2, c.frag);
-        assert!(!matches!(v, Verdict::Rejected(..)), "{name}: {v:?}");
-        if calls {
-            reading += 1;
-            assert!(matches!(v, Verdict::NotCovered(_)), "{name}: a curried closure call is {v:?}");
-        }
-    }
-    println!("curried census fragments: {curried_rows}, of which call a closure: {reading}");
-    assert!(curried_rows > 0, "no census fragment is curried: `curried == true` is not exercised by a real fragment");
-}
-
 /// `call_cycle` runs before `pairing`: a closure that calls closures of its own arity reaches itself through the set.
 #[test]
 fn a_closure_cycle_is_not_covered() {
@@ -813,13 +778,11 @@ fn gate_work_is_linear_in_sequenced_dispatches() {
     assert_linear_in("sequenced dispatches", rows);
 }
 
-/// `src` compiled with `Dispatch::Fast` forced, whatever the registry picks: the shape the gate must guard against
-/// whether or not the compiler ever emits it.
-fn forced_fast(src: &str) -> (TermStore, Hash, CompiledFragment) {
+/// `src` built and lowered without translation validation, its sources filled in as `try_compile` fills them.
+fn lowered(src: &str) -> (TermStore, Hash, CompiledFragment) {
     let mut s = TermStore::new();
     let h = source(&mut s, src);
-    let (mut m, sources) = crate::jit::compile::build(&s, h).expect("builds");
-    m.dispatch = crate::jit::ir::Dispatch::Fast;
+    let (m, sources) = crate::jit::compile::build(&s, h).expect("builds");
     let mut frag = crate::jit::lower_wat::lower(&m);
     for item in &mut frag.module {
         if let crate::jit::compile::Item::Func { pos, source, .. } = item {
@@ -829,16 +792,15 @@ fn forced_fast(src: &str) -> (TermStore, Hash, CompiledFragment) {
     (s, h, frag)
 }
 
-/// A closure called at another arity than the closure it reaches: under `Fast` the code's `call_indirect` traps on the
+/// A closure called at another arity than the closure it reaches: the code's `call_indirect` traps on the
 /// type while the term answers, and both sides of the reading would answer `z` on the empty arity-2 set. The gate
 /// reads closures only when every closure call and every `Pointer` record has one arity, so this is `NotCovered`. (The
 /// arity-2 closure `\a b. a + b` keeps the module from being unary, so `build` leaves `f 1 2` flat.)
 #[test]
 fn a_closure_call_at_another_arity_is_not_covered() {
-    let (s, h, frag) = forced_fast(r"\x. (\f g. f 1 2 + g 3 4) (\y. if 0 < y then (\z. z) else (\z. z + 1)) (\a b. a + b)");
+    let (s, h, frag) = lowered(r"\x. (\f g. f 1 2 + g 3 4) (\y. if 0 < y then (\z. z) else (\z. z + 1)) (\a b. a + b)");
     let shown = format!("{:?}", frag.module);
     let records = frag.records();
-    assert!(!frag.curried, "{shown}");
     assert!(records.iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(3))), "no call_indirect 3 in {shown}");
     assert!(records.iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.width == 2), "no 1-ary closure in {shown}");
     let v = gate_big(s, h, frag);
@@ -849,7 +811,7 @@ fn a_closure_call_at_another_arity_is_not_covered() {
 /// The only closure call is at 2 while every closure is at 1, so this also pins `pairing` reading the nested arity.
 #[test]
 fn a_unary_module_reads_a_two_argument_call_as_nested() {
-    let (s, h, frag) = forced_fast(r"\x. (\f. f 1 2) (\y. if 0 < y then (\z. z) else (\z. z + 1))");
+    let (s, h, frag) = lowered(r"\x. (\f. f 1 2) (\y. if 0 < y then (\z. z) else (\z. z + 1))");
     let shown = format!("{:?}", frag.module);
     let records = frag.records();
     assert!(!records.iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(3))), "a call_indirect 3 in {shown}");
@@ -865,7 +827,7 @@ fn a_unary_four_argument_closure_call_nests() {
     use crate::proof::gate::nested;
     let c = r"(\c. if 0 < c then (\d. d) else (\d. d + 1))";
     let b = format!(r"(\b. if 0 < b then {c} else {c})");
-    let (s, h, frag) = forced_fast(&format!(r"\x. (\f. f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
+    let (s, h, frag) = lowered(&format!(r"\x. (\f. f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
     let shown = format!("{:?}", frag.module);
     assert!(!frag.records().iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(5))), "a call_indirect 5 in {shown}");
     let pointers = frag.records().into_iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).collect::<Vec<_>>();

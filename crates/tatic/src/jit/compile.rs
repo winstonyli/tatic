@@ -12,9 +12,10 @@
 //! closure, an *under*-applied literal lambda (real partial application),
 //! and an *over*-applied literal lambda (calling whatever its saturated
 //! call returns with more arguments). A variable applied with inconsistent
-//! arities across call sites is also in the fragment, via a curried
-//! single-argument dispatch fallback (`ArityUse::Inconsistent`, which makes
-//! the module `ir::Dispatch::Curried`). Anything else (a genuinely
+//! arities across call sites (`ArityUse::Inconsistent`) is in the fragment
+//! only in a unary module, where every closure call nests into one-argument
+//! calls; the curry rewrite (`specialise.rs#curry`) makes such a source
+//! unary. Anything else (a genuinely
 //! free/unbound variable, ...) is rejected by returning `None`, and the
 //! caller falls back to the interpreter — the JIT never has to be
 //! complete, only sound about what it accepts.
@@ -22,8 +23,8 @@
 //! This module holds the combinator registry and the builder (`build`); term
 //! shape (`classify`, `free_vars`, closure-arity inference, shared with
 //! `proof.rs`) is in `shape.rs`. How the IR becomes Wasm --
-//! the closure representation, partial application, over-application and
-//! generic dispatch -- is documented where it is implemented, in
+//! the closure representation, partial application and over-application --
+//! is documented where it is implemented, in
 //! `lower_wat.rs`'s module docs.
 
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -68,9 +69,6 @@ pub struct CompiledFragment {
     pub needs_hp_reset: bool,
     /// The entry function `$f`'s module position: the combinator count.
     pub entry_pos: usize,
-    /// Whether the module dispatches closure calls through the curried stage chains (`ir::Dispatch::Curried`, the
-    /// registry's `needs_generic_dispatch`) rather than one `call_indirect` per arity.
-    pub curried: bool,
 }
 
 impl CompiledFragment {
@@ -141,13 +139,13 @@ enum PendingCombinator {
 /// `register_partial_app`'s own bookkeeping, kept separate from `index`
 /// since a wrapper's identity (`root`, `supplied`) isn't a `Hash` at all.
 ///
-/// `needs_generic_dispatch` is set once any function's
-/// `infer_closure_arities` finds an `ArityUse::Inconsistent` entry, and
-/// becomes the module's `ir::Dispatch` unless the module is unary and nested
-/// (`build`, `ir::Module::unary`) -- a fragment-wide decision (see
-/// "Generic closure dispatch" in `lower_wat.rs`), since this compiler has
-/// no real type system to locally rule out a "well-behaved" value ever
-/// flowing into the one variable that isn't.
+/// `mixed_arity` is set once any function's `infer_closure_arities` finds an
+/// `ArityUse::Inconsistent` entry, and makes `build` decline the module
+/// unless it is unary and nested (`ir::Module::unary`) -- a fragment-wide
+/// decision, since this compiler has no real type system to locally rule
+/// out a value of another arity ever flowing into the one variable that is
+/// called at two. `compile_specialised` then gives the term to the curry
+/// rewrite (`specialise.rs#curry`), which makes it unary.
 struct Combinators<'a> {
     store: &'a TermStore,
     index: HashMap<Hash, usize>,
@@ -156,7 +154,7 @@ struct Combinators<'a> {
     arities: Vec<usize>,
     captures: Vec<Vec<u32>>,
     pap_index: HashMap<(Hash, usize), usize>,
-    needs_generic_dispatch: bool,
+    mixed_arity: bool,
 }
 
 impl<'a> Combinators<'a> {
@@ -169,7 +167,7 @@ impl<'a> Combinators<'a> {
             arities: Vec::new(),
             captures: Vec::new(),
             pap_index: HashMap::new(),
-            needs_generic_dispatch: false,
+            mixed_arity: false,
         }
     }
 
@@ -278,11 +276,11 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
             PendingCombinator::PartialApp { .. } => None,
         })
         .collect();
-    let mut module = ir::Module { entry, combinators, dispatch: ir::Dispatch::Fast };
+    let mut module = ir::Module { entry, combinators };
     if module.unary() {
         module.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
-    } else if reg.needs_generic_dispatch {
-        module.dispatch = ir::Dispatch::Curried;
+    } else if reg.mixed_arity {
+        return None;
     }
     Some((module, sources))
 }
@@ -315,10 +313,10 @@ struct BuildCtx<'a, 'b> {
 fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], reg: &mut Combinators) -> Option<ir::Func> {
     let self_idx = is_rec.then_some(arity as u32);
     let closure_arities = infer_closure_arities(store, body, arity, self_idx)?;
-    // One variable called at two arities anywhere makes the whole module
-    // `Curried` (see `ir::Dispatch`).
+    // One variable called at two arities anywhere makes `build` decline the
+    // whole module unless it is unary (see `Combinators`).
     if closure_arities.values().any(|u| matches!(u, ArityUse::Inconsistent)) {
-        reg.needs_generic_dispatch = true;
+        reg.mixed_arity = true;
     }
     let ctx = BuildCtx { store, arity, self_idx, closure_arities: &closure_arities, captures };
     let body = build_node(&ctx, reg, body)?;
@@ -524,9 +522,9 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
         builder_bug(BuilderBug::IllFormed, || format!("the IR builder produced an ill-formed module for {h:?}: {e}"));
         return None;
     }
-    // Translation validation: the IR must mean exactly `h`, up to a
-    // `Dispatch::Fast` arity trap (a `call_indirect` type mismatch on a
-    // closure applied at the wrong arity) -- a real runtime distinction the
+    // Translation validation: the IR must mean exactly `h`, up to an
+    // arity trap (a `call_indirect` type mismatch on a closure applied at
+    // the wrong arity) -- a real runtime distinction the
     // term semantics doesn't model as separate from ordinary evaluation.
     // `jit.rs` doesn't install such a fragment: the kernel types closures by
     // exact arity, so it gets no universal proof (`docs/related-work/` §40).

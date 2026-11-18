@@ -55,7 +55,6 @@ fn an_environment_slot_resolves_through_the_building_sites_environment() {
             env_len: 1,
             body: Node::Arith(PrimOp::Sub, Box::new(Node::Read(Read::Env(0))), Box::new(Node::Read(Read::Param(0)))),
         })],
-        dispatch: crate::jit::ir::Dispatch::Fast,
     };
     assert!(roundtrips(&m, h));
 }
@@ -100,7 +99,6 @@ fn an_environment_slot_in_a_recursive_combinator_is_offset_past_its_self_binder(
                 }),
             },
         })],
-        dispatch: crate::jit::ir::Dispatch::Fast,
     };
     assert!(roundtrips(&m, h));
     // The fixture is real: it is exactly what `compile::build` produces

@@ -601,10 +601,10 @@ fn inconsistently_called_parameters_still_agree_with_the_interpreter() {
     // gen_inconsistent_arity leaves `f` as a genuinely free parameter,
     // so whatever value it's called with is essentially always garbage
     // as a closure (the interpreter type-errors calling a plain `Int`;
-    // the compiled form, now that this shape goes through the curried
-    // dispatch mechanism instead of being rejected outright, either
-    // traps or -- vanishingly unlikely -- coincidentally produces some
-    // value through a garbage `call_indirect` target). Same soundness
+    // its modules hold no closure value, so they are unary and
+    // `compile::build` nests the calls, which would either trap or --
+    // vanishingly unlikely -- produce some value through a garbage
+    // `call_indirect` target). Same soundness
     // property, and same reasoning, as
     // `over_applied_ill_typed_terms_still_agree_with_the_interpreter`
     // just above: jit.rs's typing gate must decline it, so
@@ -664,8 +664,7 @@ fn gen_outer_leaf(rng: &mut Rng, s: &mut TermStore, skip: u32, scope: u32) -> Ha
 /// ```
 ///
 /// where `body` captures a parameter, so the specialiser keeps `g` (used
-/// twice) abstract. `eval` gives an `Int`; the compiled fragment, under
-/// `Dispatch::Fast`, traps.
+/// twice) abstract. `eval` gives an `Int`; the compiled fragment traps.
 fn gen_goes_wrong(rng: &mut Rng, s: &mut TermStore, scope: u32) -> (Hash, usize) {
     let kind = rng.below(WRONG_KINDS.len() as u32) as usize;
     let h = match kind {

@@ -224,7 +224,7 @@ fn curry_rewrites_check_and_are_unary() {
     let built: Vec<(TermStore, Hash)> = [
         crate::testing::test_corpus::inconsistent_arity_runtime_chosen_instance as fn(&mut TermStore) -> Hash,
         crate::testing::test_corpus::inconsistent_arity_capturing_instance,
-        |s| crate::support::samples::curried_dispatch_loop(s, 150),
+        |s| crate::support::samples::mixed_arity_closure_loop(s, 150),
     ]
     .into_iter()
     .map(|f| {

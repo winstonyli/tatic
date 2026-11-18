@@ -1,0 +1,37 @@
+# s2 Step 10 corpus-count instrument (throwaway). Applies on top of s2 commit 2's crates/tatic/src/jit/compile.rs.
+# Run 2026-11-18-s2-corpus-count: cargo test -j 10 -p tatic --no-fail-fast -- --nocapture; distinct hashes per S2 line kind.
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -280,6 +280,7 @@
+     if module.unary() {
+         module.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
+     } else if reg.mixed_arity {
++        eprintln!("S2 decline {h:?}");
+         return None;
+     }
+     Some((module, sources))
+@@ -596,14 +597,22 @@
+ /// reverse trace checks back to `base`. The order, specialise then curry, is
+ /// fixed: `specialise.rs#reducible` would contract every inserted `I` redex.
+ fn compile_curried(store: &TermStore, base: Hash) -> Option<Compiled> {
+-    let c = crate::jit::specialise::curry(store, base)?;
++    let Some(c) = crate::jit::specialise::curry(store, base) else {
++        eprintln!("S2 curry none {base:?}");
++        return None;
++    };
+     if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &c.trace, base) {
++        eprintln!("S2 curry bad {base:?}");
+         builder_bug(BuilderBug::BadTrace, || {
+             format!("the curry produced a trace the checker rejects for {base:?}: step {}: {}", e.step, e.reason)
+         });
+         return None;
+     }
+-    let frag = try_compile(&c.store, c.term)?;
++    let Some(frag) = try_compile(&c.store, c.term) else {
++        eprintln!("S2 curry declined {base:?}");
++        return None;
++    };
++    eprintln!("S2 curry compiled {base:?}");
+     Some(Compiled { frag, specialised: Some((c.store, c.term)) })
+ }
+ 

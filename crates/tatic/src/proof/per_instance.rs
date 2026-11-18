@@ -2,7 +2,7 @@ use super::*;
 
 // ---------------------------------------------------------------------
 // Per-instance closure proof: covers a genuinely inconsistent closure-
-// typed parameter (compile.rs's curried-dispatch capability), which
+// typed parameter (one called at two arities), which
 // `denote_closure` above can never cover -- it assigns one *static* type
 // to each parameter, valid at *every* occurrence, which is precisely
 // what an inconsistently-called parameter has none of.
@@ -231,9 +231,8 @@ impl DynBudget {
 /// that's itself self-recursive: the *inconsistent*-arity closure
 /// parameter this whole per-instance methodology exists for is exactly
 /// as likely to be threaded, unchanged, through a tail-recursive loop as
-/// to sit in a straight-line callee -- and `docs/related-work/` §9's own
-/// "recursive use of curried dispatch has no kernel-proof coverage"
-/// gap is precisely this case.
+/// to sit in a straight-line callee -- and the recursive-use gap
+/// `docs/related-work/` §9 names is precisely this case.
 ///
 /// A *non*-tail self-call (embedded inside a larger expression, not
 /// recognized by `classify_step`'s own `match_self_call`, which only

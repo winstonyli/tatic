@@ -5,14 +5,13 @@
 //!
 //! The results must agree. An interpreter `DivByZero` must match a Wasm
 //! trap. The per-template tests cover each template at edge values. The
-//! generator produces random well-typed, non-recursive modules under both
-//! dispatch modes.
+//! generator produces random well-typed, non-recursive modules.
 
 use std::sync::OnceLock;
 
 use crate::verify::decompile::decompile;
 use crate::lang::eval::{apply_term, EvalError};
-use crate::jit::ir::{check, Combinator, Dispatch, Func, Module, Node, Read};
+use crate::jit::ir::{check, Combinator, Func, Module, Node, Read};
 use crate::jit::lower_wat::lower;
 use crate::lang::term::{PrimOp, TermStore};
 
@@ -71,8 +70,8 @@ fn p(li: u32) -> Node {
 fn e(k: u32) -> Node {
     Node::Read(Read::Env(k))
 }
-fn entry(arity: usize, is_rec: bool, body: Node, combinators: Vec<Combinator>, dispatch: Dispatch) -> Module {
-    Module { entry: Func { arity, is_rec, env_len: 0, body }, combinators, dispatch }
+fn entry(arity: usize, is_rec: bool, body: Node, combinators: Vec<Combinator>) -> Module {
+    Module { entry: Func { arity, is_rec, env_len: 0, body }, combinators }
 }
 fn lifted(arity: usize, env_len: usize, body: Node) -> Combinator {
     Combinator::Lifted(Func { arity, is_rec: false, env_len, body })
@@ -81,7 +80,7 @@ fn lifted(arity: usize, env_len: usize, body: Node) -> Combinator {
 #[test]
 fn arithmetic_templates_agree_at_edge_values() {
     for op in [PrimOp::Add, PrimOp::Sub, PrimOp::Mul, PrimOp::Div, PrimOp::Mod] {
-        let m = entry(2, false, Node::Arith(op, b(p(0)), b(p(1))), vec![], Dispatch::Fast);
+        let m = entry(2, false, Node::Arith(op, b(p(0)), b(p(1))), vec![]);
         for x in EDGES {
             for y in EDGES {
                 agree(&m, &[x, y], &format!("{op:?}"));
@@ -93,7 +92,7 @@ fn arithmetic_templates_agree_at_edge_values() {
 #[test]
 fn comparison_templates_agree_at_edge_values() {
     for cmp in [PrimOp::Lt, PrimOp::Le, PrimOp::Eq] {
-        let m = entry(2, false, Node::If { cmp, a: b(p(0)), b: b(p(1)), then: b(Node::Lit(1)), els: b(Node::Lit(0)) }, vec![], Dispatch::Fast);
+        let m = entry(2, false, Node::If { cmp, a: b(p(0)), b: b(p(1)), then: b(Node::Lit(1)), els: b(Node::Lit(0)) }, vec![]);
         for x in EDGES {
             for y in EDGES {
                 agree(&m, &[x, y], &format!("{cmp:?}"));
@@ -116,7 +115,6 @@ fn tail_and_non_tail_self_call_templates_agree() {
             els: b(Node::SelfCall { args: vec![Node::Arith(PrimOp::Sub, b(p(0)), b(Node::Lit(1))), Node::Arith(PrimOp::Add, b(p(1)), b(p(0)))] }),
         },
         vec![],
-        Dispatch::Fast,
     );
     // rec f n = if n <= 0 then 0 else n + f (n - 1), a real call.
     let non_tail = entry(
@@ -130,7 +128,6 @@ fn tail_and_non_tail_self_call_templates_agree() {
             els: b(Node::Arith(PrimOp::Add, b(p(0)), b(Node::SelfCall { args: vec![Node::Arith(PrimOp::Sub, b(p(0)), b(Node::Lit(1)))] }))),
         },
         vec![],
-        Dispatch::Fast,
     );
     for n in [i64::MIN, -1, 0, 1, 2, 10, 100] {
         for acc in EDGES {
@@ -145,56 +142,51 @@ fn tail_and_non_tail_self_call_templates_agree() {
 /// environment pointer. These cover the slot order, recursion that
 /// forwards the captures, and closures built from them.
 #[test]
-fn direct_only_combinator_templates_agree_under_both_dispatch_modes() {
+fn direct_only_combinator_templates_agree() {
     let rec_capturing = |tail: bool| {
         // c0 = rec g n = if n <= 0 then e0 else (e0 + g (n - 1)) or g (n - 1).
         let call = Node::SelfCall { args: vec![Node::Arith(PrimOp::Sub, b(p(0)), b(Node::Lit(1)))] };
         let els = if tail { call } else { Node::Arith(PrimOp::Add, b(e(0)), b(call)) };
         Combinator::Lifted(Func { arity: 1, is_rec: true, env_len: 1, body: Node::If { cmp: PrimOp::Le, a: b(p(0)), b: b(Node::Lit(0)), then: b(e(0)), els: b(els) } })
     };
-    for dispatch in [Dispatch::Fast, Dispatch::Curried] {
-        let cases = [
-            // Two captures, where swapping them changes the result.
-            (
-                "two captures",
-                entry(
-                    2,
-                    false,
-                    Node::CallKnown { f: 0, env: vec![Read::Param(0), Read::Param(1)], args: vec![Node::Lit(7)] },
-                    vec![lifted(1, 2, Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(e(0)), b(e(1)))), b(p(0))))],
-                    dispatch,
-                ),
+    let cases = [
+        // Two captures, where swapping them changes the result.
+        (
+            "two captures",
+            entry(
+                2,
+                false,
+                Node::CallKnown { f: 0, env: vec![Read::Param(0), Read::Param(1)], args: vec![Node::Lit(7)] },
+                vec![lifted(1, 2, Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(e(0)), b(e(1)))), b(p(0))))],
             ),
-            ("non-tail recursion", entry(2, false, Node::CallKnown { f: 0, env: vec![Read::Param(0)], args: vec![Node::Lit(10)] }, vec![rec_capturing(false)], dispatch)),
-            ("tail recursion", entry(2, false, Node::CallKnown { f: 0, env: vec![Read::Param(0)], args: vec![Node::Lit(10)] }, vec![rec_capturing(true)], dispatch)),
-            // A direct call made from inside one, forwarding its capture.
-            (
-                "direct inside direct",
-                entry(
-                    2,
-                    false,
-                    Node::CallKnown { f: 0, env: vec![Read::Param(1)], args: vec![p(0)] },
-                    vec![lifted(1, 1, Node::CallKnown { f: 1, env: vec![Read::Env(0)], args: vec![p(0)] }), minus_closure()],
-                    dispatch,
-                ),
+        ),
+        ("non-tail recursion", entry(2, false, Node::CallKnown { f: 0, env: vec![Read::Param(0)], args: vec![Node::Lit(10)] }, vec![rec_capturing(false)])),
+        ("tail recursion", entry(2, false, Node::CallKnown { f: 0, env: vec![Read::Param(0)], args: vec![Node::Lit(10)] }, vec![rec_capturing(true)])),
+        // A direct call made from inside one, forwarding its capture.
+        (
+            "direct inside direct",
+            entry(
+                2,
+                false,
+                Node::CallKnown { f: 0, env: vec![Read::Param(1)], args: vec![p(0)] },
+                vec![lifted(1, 1, Node::CallKnown { f: 1, env: vec![Read::Env(0)], args: vec![p(0)] }), minus_closure()],
             ),
-            // An escaping closure built from one's capture.
-            (
-                "closure inside direct",
-                entry(
-                    2,
-                    false,
-                    Node::CallKnown { f: 0, env: vec![Read::Param(1)], args: vec![p(0)] },
-                    vec![lifted(1, 1, Node::CallUnknown { callee: b(Node::MakeClosure { f: 1, env: vec![Read::Env(0)] }), args: vec![p(0)] }), minus_closure()],
-                    dispatch,
-                ),
+        ),
+        // An escaping closure built from one's capture.
+        (
+            "closure inside direct",
+            entry(
+                2,
+                false,
+                Node::CallKnown { f: 0, env: vec![Read::Param(1)], args: vec![p(0)] },
+                vec![lifted(1, 1, Node::CallUnknown { callee: b(Node::MakeClosure { f: 1, env: vec![Read::Env(0)] }), args: vec![p(0)] }), minus_closure()],
             ),
-        ];
-        for (what, m) in &cases {
-            for x in EDGES {
-                agree(m, &[x, 3], &format!("{what} ({dispatch:?})"));
-                agree(m, &[3, x], &format!("{what} ({dispatch:?})"));
-            }
+        ),
+    ];
+    for (what, m) in &cases {
+        for x in EDGES {
+            agree(m, &[x, 3], what);
+            agree(m, &[3, x], what);
         }
     }
 }
@@ -205,78 +197,69 @@ fn minus_closure() -> Combinator {
 }
 
 #[test]
-fn closure_templates_agree_under_both_dispatch_modes() {
-    for dispatch in [Dispatch::Fast, Dispatch::Curried] {
-        // A known call with an environment.
-        let known = entry(1, false, Node::CallKnown { f: 0, env: vec![Read::Param(0)], args: vec![Node::Lit(5)] }, vec![minus_closure()], dispatch);
-        // An unknown call on a freshly built closure.
-        let unknown = entry(
+fn closure_templates_agree() {
+    // A known call with an environment.
+    let known = entry(1, false, Node::CallKnown { f: 0, env: vec![Read::Param(0)], args: vec![Node::Lit(5)] }, vec![minus_closure()]);
+    // An unknown call on a freshly built closure.
+    let unknown = entry(
+        1,
+        false,
+        Node::CallUnknown { callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }), args: vec![Node::Lit(3)] },
+        vec![minus_closure()],
+    );
+    // A partial application: (\a b c. (a + b) * c) with `a` captured,
+    // `b` supplied, `c` applied later.
+    let pap = entry(
+        1,
+        false,
+        Node::CallUnknown { callee: b(Node::MakePap { wrapper: 1, root_env: vec![Read::Param(0)], args: vec![Node::Lit(2)] }), args: vec![Node::Lit(10)] },
+        vec![lifted(2, 1, Node::Arith(PrimOp::Mul, b(Node::Arith(PrimOp::Add, b(e(0)), b(p(0)))), b(p(1)))), Combinator::Pap { root: 0, supplied: 1 }],
+    );
+    // Over-application: $c0 returns the closure $c1 over its argument.
+    let over = entry(
+        1,
+        false,
+        Node::CallUnknown { callee: b(Node::CallKnown { f: 0, env: vec![], args: vec![p(0)] }), args: vec![Node::Lit(4)] },
+        vec![lifted(1, 0, Node::MakeClosure { f: 1, env: vec![Read::Param(0)] }), minus_closure()],
+    );
+    // A three-argument closure.
+    let three = entry(
+        1,
+        false,
+        Node::CallUnknown {
+            callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }),
+            args: vec![Node::Lit(1), Node::Lit(20), Node::Lit(300)],
+        },
+        vec![lifted(3, 1, Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(e(0)), b(p(0)))), b(p(1)))), b(p(2))))],
+    );
+    // A four-argument closure, the top of the spec's 1-4 arity range.
+    let four = entry(
+        1,
+        false,
+        Node::CallUnknown {
+            callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }),
+            args: vec![Node::Lit(1), Node::Lit(20), Node::Lit(300), Node::Lit(4000)],
+        },
+        vec![lifted(
+            4,
             1,
-            false,
-            Node::CallUnknown { callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }), args: vec![Node::Lit(3)] },
-            vec![minus_closure()],
-            dispatch,
-        );
-        // A partial application: (\a b c. (a + b) * c) with `a` captured,
-        // `b` supplied, `c` applied later.
-        let pap = entry(
-            1,
-            false,
-            Node::CallUnknown { callee: b(Node::MakePap { wrapper: 1, root_env: vec![Read::Param(0)], args: vec![Node::Lit(2)] }), args: vec![Node::Lit(10)] },
-            vec![lifted(2, 1, Node::Arith(PrimOp::Mul, b(Node::Arith(PrimOp::Add, b(e(0)), b(p(0)))), b(p(1)))), Combinator::Pap { root: 0, supplied: 1 }],
-            dispatch,
-        );
-        // Over-application: $c0 returns the closure $c1 over its argument.
-        let over = entry(
-            1,
-            false,
-            Node::CallUnknown { callee: b(Node::CallKnown { f: 0, env: vec![], args: vec![p(0)] }), args: vec![Node::Lit(4)] },
-            vec![lifted(1, 0, Node::MakeClosure { f: 1, env: vec![Read::Param(0)] }), minus_closure()],
-            dispatch,
-        );
-        // A three-argument closure, which under Curried goes through a
-        // three-stage chain.
-        let three = entry(
-            1,
-            false,
-            Node::CallUnknown {
-                callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }),
-                args: vec![Node::Lit(1), Node::Lit(20), Node::Lit(300)],
-            },
-            vec![lifted(3, 1, Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(e(0)), b(p(0)))), b(p(1)))), b(p(2))))],
-            dispatch,
-        );
-        // A four-argument closure, the top of the spec's 1-4 arity range,
-        // which under Curried goes through a four-stage chain.
-        let four = entry(
-            1,
-            false,
-            Node::CallUnknown {
-                callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }),
-                args: vec![Node::Lit(1), Node::Lit(20), Node::Lit(300), Node::Lit(4000)],
-            },
-            vec![lifted(
-                4,
-                1,
-                Node::Arith(
-                    PrimOp::Sub,
-                    b(Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(e(0)), b(p(0)))), b(p(1)))), b(p(2)))),
-                    b(p(3)),
-                ),
-            )],
-            dispatch,
-        );
-        for x in EDGES {
-            for (m, what) in [
-                (&known, "known call"),
-                (&unknown, "unknown call"),
-                (&pap, "partial application"),
-                (&over, "over-application"),
-                (&three, "three-stage chain"),
-                (&four, "four-stage chain"),
-            ] {
-                agree(m, &[x], &format!("{what} ({dispatch:?})"));
-            }
+            Node::Arith(
+                PrimOp::Sub,
+                b(Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(e(0)), b(p(0)))), b(p(1)))), b(p(2)))),
+                b(p(3)),
+            ),
+        )],
+    );
+    for x in EDGES {
+        for (m, what) in [
+            (&known, "known call"),
+            (&unknown, "unknown call"),
+            (&pap, "partial application"),
+            (&over, "over-application"),
+            (&three, "three-argument call"),
+            (&four, "four-argument call"),
+        ] {
+            agree(m, &[x], what);
         }
     }
 }
@@ -348,8 +331,7 @@ impl Gen<'_> {
                 }
             }
             2 => {
-                // Up to the spec's arity-4 ceiling, so `Dispatch::Curried`
-                // exercises every stage-chain length, not just 1-3.
+                // Up to the spec's arity-4 ceiling.
                 let k = 1 + self.rng.below(4);
                 let callee = self.clo(sc, k, depth - 1);
                 let args = (0..k).map(|_| self.int(sc, depth - 1)).collect();
@@ -448,11 +430,10 @@ impl Gen<'_> {
 
 fn random_module(rng: &mut Rng) -> Module {
     let arity = rng.below(3);
-    let dispatch = if rng.chance(50) { Dispatch::Fast } else { Dispatch::Curried };
     let mut g = Gen { rng, combinators: Vec::new() };
     let sc = Scope { reads: (0..arity).map(|li| (Read::Param(li as u32), Ty::Int)).collect() };
     let body = g.int(&sc, 4);
-    Module { entry: Func { arity, is_rec: false, env_len: 0, body }, combinators: g.combinators, dispatch }
+    Module { entry: Func { arity, is_rec: false, env_len: 0, body }, combinators: g.combinators }
 }
 
 fn fuzz(seeds: u64) {

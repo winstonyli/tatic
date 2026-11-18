@@ -16,18 +16,21 @@ Blockers:
   variable only below the arity, and a combinator call or closure value only when closed.
 - **IF** an `If` outside tail position. Resolved: `parse` reads an `If` in any position (s1; "A non-tail If in the
   source reading: a spike").
-- **C** curried dispatch: `fast` requires `!frag.curried`, and the stage chains are text, not records.
+- **C** curried dispatch: `fast` requires `!frag.curried`, and the stage chains are text, not records. Resolved with M
+  for the curried rows (s2, 2026-11-18): curried dispatch is deleted and the rows are curried in the source ("The
+  curried rows read as unary (s2, 2026-11-18)").
 - **P** the partial-application wrapper: text with no record or source, which makes a direct `call` into a `Pointer`
   record; an under-applied recursive value is not read.
 - **M** mixed arity: the `Pointer` records and closure calls take more than one arity.
 - **N** linked records: one record's cell holds another record's pointer.
 
-Both `over_application` rows left the table at v0.12 step 3 (`Accepted`; measured work in "An over-application row's heap under the work cap: a spike"); `VERDICTS` reads 34 / 6 / 0. `calls_a_capturing_closure_picked_by_if` left it with s1 (`Accepted`; "A non-tail If in the source reading: a spike"), so `VERDICTS` reads 35 / 5 / 0.
+Both `over_application` rows left the table at v0.12 step 3 (`Accepted`; measured work in "An over-application row's heap under the work cap: a spike"); `VERDICTS` reads 34 / 6 / 0. `calls_a_capturing_closure_picked_by_if` left it with s1 (`Accepted`; "A non-tail If in the source reading: a spike"), so `VERDICTS` reads 35 / 5 / 0. Both `inconsistent_arity_*_instance` rows left it with s2 (`Accepted`; "The curried
+rows read as unary (s2, 2026-11-18)"), so `VERDICTS` reads 37 / 3 / 0.
 
 | row | blockers |
 |---|---|
-| `inconsistent_arity_runtime_chosen_instance` | L, C, H (in the stage chains), M |
-| `inconsistent_arity_capturing_instance` | H, L, Ev, S, C, M |
+| `inconsistent_arity_runtime_chosen_instance` | L, C, H (in the stage chains), M; resolved by s2 |
+| `inconsistent_arity_capturing_instance` | H, L, Ev, S, C, M; resolved by s2 |
 | `a_pap_of_a_self_recursive_combinator` | H, L, Ev, P, M |
 | `a_pap_of_a_capturing_self_recursive_combinator` | H, L, Ev, P, M, S, N |
 | `open_redex_probe` | no fragment, by design |
@@ -65,7 +68,7 @@ Mechanisms, ranked by rows moved:
 |---|---|
 | the closure environment as a modelled value (v0.12 steps 1 to 3, done), plus a non-tail `If` (done by s1: "A non-tail If in the source reading: a spike") | `picked_by_if` (+1, done) |
 | the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2; a specialiser that erases a once-used syntactic PAP also moves them, spike in "A rec's self as a value, and a PAP as a value: two spikes") |
-| the curried reading (stage chains as records, or the module made unary: "The curried rows read as unary: a spike") | both curried rows (+2) |
+| the curried reading (stage chains as records, or the module made unary: "The curried rows read as unary: a spike") | both curried rows (+2, done by s2: "The curried rows read as unary (s2, 2026-11-18)") |
 
 The closure environment as a modelled value moved the two `over_application` rows (steps 1 to 3); the other rows each need it underneath. Decision z1 (2026-11-15) took it as the next goal-1
 milestone; it landed as v0.12 (`git tag -n99 v0.12.0`).

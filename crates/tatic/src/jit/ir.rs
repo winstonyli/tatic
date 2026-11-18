@@ -25,21 +25,6 @@ pub(crate) struct Module {
     pub entry: Func,
     /// Position is table index is the `$c{idx}` name.
     pub combinators: Vec<Combinator>,
-    pub dispatch: Dispatch,
-}
-
-/// How a `CallUnknown` is lowered. It is one choice for the whole module:
-/// `typing.rs`'s simple types don't record arity, so nothing here proves
-/// that a closure value never reaches a variable called at another arity.
-/// `Curried` is required as soon as any variable anywhere is, unless the
-/// module is unary (`Module::unary`): then `compile::build` nests every
-/// closure call into one-argument calls and
-/// keeps `Fast`. Under `Fast` a mismatch traps; `jit.rs` keeps such a
-/// fragment out through the universal-proof gate (`docs/related-work/` §40).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Dispatch {
-    Fast,
-    Curried,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -180,9 +165,7 @@ pub(crate) fn check(m: &Module) -> Result<(), String> {
     for (idx, c) in m.combinators.iter().enumerate() {
         match c {
             Combinator::Lifted(f) => {
-                // A lambda literal binds at least one argument. The curried
-                // dispatch's stage chain (`emit_curried_stages`) has no
-                // stage 0 for a nullary combinator.
+                // A lambda literal binds at least one argument.
                 if f.arity == 0 {
                     return Err(format!("$c{idx}: a lambda of arity 0"));
                 }
@@ -295,8 +278,8 @@ fn check_env(f: &Func, expected_len: usize, env: &[Read]) -> Result<(), String> 
 }
 
 /// `callee_arities` records, for this function, how many arguments each
-/// `Read` callee has been applied to so far. Under `Dispatch::Fast` they
-/// must all agree.
+/// `Read` callee has been applied to so far. They must all agree: a
+/// `call_indirect` at another width traps.
 fn check_node(m: &Module, f: &Func, n: &Node, callee_arities: &mut HashMap<Read, usize>) -> Result<(), String> {
     match n {
         Node::Lit(_) => {}
@@ -332,12 +315,10 @@ fn check_node(m: &Module, f: &Func, n: &Node, callee_arities: &mut HashMap<Read,
             if args.is_empty() {
                 return Err("an unknown call with no arguments".into());
             }
-            if m.dispatch == Dispatch::Fast
-                && let Node::Read(r) = **callee
-            {
+            if let Node::Read(r) = **callee {
                 let k = *callee_arities.entry(r).or_insert(args.len());
                 if k != args.len() {
-                    return Err(format!("{r:?} called with both {k} and {} arguments under Fast dispatch", args.len()));
+                    return Err(format!("{r:?} called with both {k} and {} arguments", args.len()));
                 }
             }
         }
@@ -393,7 +374,6 @@ pub(crate) mod fixtures {
                 },
             },
             combinators: vec![],
-            dispatch: Dispatch::Fast,
         };
         (s, h, m)
     }
@@ -411,7 +391,6 @@ pub(crate) mod fixtures {
                 body: Node::CallUnknown { callee: f(), args: vec![Node::CallUnknown { callee: f(), args: vec![Node::Read(Read::Param(1))] }] },
             },
             combinators: vec![],
-            dispatch: Dispatch::Fast,
         };
         (s, h, m)
     }
@@ -438,7 +417,6 @@ pub(crate) mod fixtures {
                     body: Node::Arith(PrimOp::Add, b(Node::Read(Read::Param(0))), b(Node::Lit(1))),
                 }),
             ],
-            dispatch: Dispatch::Fast,
         };
         (s, h, m)
     }
@@ -454,7 +432,7 @@ mod tests {
     }
 
     fn with_entry(body: Node, arity: usize, is_rec: bool) -> Module {
-        Module { entry: Func { arity, is_rec, env_len: 0, body }, combinators: vec![], dispatch: Dispatch::Fast }
+        Module { entry: Func { arity, is_rec, env_len: 0, body }, combinators: vec![] }
     }
 
     fn rejects(m: &Module, needle: &str) {
@@ -542,7 +520,6 @@ mod tests {
     fn a_lambda_binds_at_least_one_argument() {
         let (_, _, mut m) = twice_inc();
         m.combinators[1] = Combinator::Lifted(Func { arity: 0, is_rec: false, env_len: 0, body: Node::Lit(1) });
-        m.dispatch = Dispatch::Curried;
         rejects(&m, "a lambda of arity 0");
     }
 
@@ -586,14 +563,12 @@ mod tests {
     }
 
     #[test]
-    fn fast_dispatch_needs_one_arity_per_callee() {
+    fn an_unknown_callee_is_called_at_one_arity() {
         let p0 = || Box::new(Node::Read(Read::Param(0)));
         let one = Node::CallUnknown { callee: p0(), args: vec![Node::Lit(1)] };
         let two = Node::CallUnknown { callee: p0(), args: vec![Node::Lit(1), Node::Lit(2)] };
-        let mut m = with_entry(Node::Arith(PrimOp::Add, Box::new(one), Box::new(two)), 1, false);
-        rejects(&m, "under Fast dispatch");
-        m.dispatch = Dispatch::Curried;
-        check(&m).unwrap();
+        let m = with_entry(Node::Arith(PrimOp::Add, Box::new(one), Box::new(two)), 1, false);
+        rejects(&m, "called with both 1 and 2 arguments");
     }
 
     #[test]

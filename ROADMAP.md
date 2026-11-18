@@ -69,7 +69,7 @@ says only that each closure call traps on both sides. Along the way one instanti
 gate".
 
 v0.11 (`git tag -n99 v0.11.0`; goal 1) closed with nested closure calls installing through the gate: a module whose
-closure values all take one argument builds a k-argument call as k one-argument calls, stays `Dispatch::Fast`, and the
+closure values all take one argument builds a k-argument call as k one-argument calls, stays off curried dispatch, and the
 four `inconsistent_arity_*` rows go from `NotCovered` to `Accepted`. What showed it: `proof/tests/baseline.rs#VERDICTS`
 (31 `Accepted`, 9 `NotCovered`, none `Rejected`), `unary_live_sites_install_with_a_proof` in `proof/tests/gate.rs`, and
 the suite run `2026-11-15-bump-0.11-suite`. Along the way a kernel work cap replaced the source cost, two caches made the
@@ -93,6 +93,9 @@ words as leading frame slots" and "The abstract memory under the work cap: a spi
 `parse` reads it since decision q1 (2026-11-16, `proof/tests/capturing.rs#a_let_bound_rec_closure_value_is_accepted`).
 
 After v0.12, `parse` reads an `If` in any position (s1, 2026-11-16; `docs/tier-cycle/`, "A non-tail If in the source
-reading: a spike"): `calls_a_capturing_closure_picked_by_if` is `Accepted`, and `VERDICTS` reads 35 / 5 / 0.
+reading: a spike"): `calls_a_capturing_closure_picked_by_if` is `Accepted`, and `VERDICTS` reads 35 / 5 / 0. Then
+the curried rows read as unary (s2, 2026-11-18; `docs/tier-cycle/`, "The curried rows read as unary (s2, 2026-11-18)"):
+a declined term is curried in the source, its reverse trace checked, curried dispatch is deleted, both
+`inconsistent_arity_*_instance` rows are `Accepted`, and `VERDICTS` reads 37 / 3 / 0.
 
 No milestone is open. Candidates are in `PARKED.md`.

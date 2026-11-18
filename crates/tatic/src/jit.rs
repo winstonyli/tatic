@@ -310,7 +310,7 @@ impl JitEngine {
     ///    space, a per-execution certificate for that call,
     ///    `prove_closure_expr_instance` (recursive shapes step 2 doesn't
     ///    cover, such as a closure-typed parameter called with inconsistent arities across call sites,
-    ///    `compile.rs`'s curried-dispatch capability, including one threaded
+    ///    which `compile.rs` compiles in a unary module, including one threaded
     ///    through a recursive loop). Above arity 0 such certificates reach
     ///    only `verify()`'s own samples, so they aren't built
     ///    (`docs/related-work/` 28).

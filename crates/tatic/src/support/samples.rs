@@ -96,10 +96,8 @@ pub fn closure_typed_loop_carried_parameter_loop(s: &mut TermStore, iters: i64) 
 /// same `iters` iterations, same hot `g x` call each one -- with exactly
 /// one addition: a dead (never reached, `1 < 0` is always false) extra
 /// call site for `g` at arity 2, which makes `g` `ArityUse::Inconsistent`.
-/// That used to switch the whole fragment to curried dispatch; since unary
-/// nesting (decision m6′, 2026-11-14) its closures all take one argument, so
-/// `compile::build` nests the dead `g x 999` and the fragment stays
-/// `Dispatch::Fast`. `curried_dispatch_loop` is the curried case now.
+/// Its closures all take one argument, so `compile::build` nests the dead
+/// `g x 999` (unary nesting, decision m6′, 2026-11-14).
 pub fn inconsistent_arity_loop_carried_parameter_loop(s: &mut TermStore, iters: i64) -> Hash {
     source(
         s,
@@ -109,20 +107,14 @@ pub fn inconsistent_arity_loop_carried_parameter_loop(s: &mut TermStore, iters: 
     )
 }
 
-/// The loop of `closure_typed_loop_carried_parameter_loop` with a two-argument
-/// step: the hot call is `g x 1` over `\y z. y + z`, so the answer is the
-/// same. The baseline of `curried_dispatch_loop`.
-pub fn two_argument_closure_loop(s: &mut TermStore, iters: i64) -> Hash {
-    source(s, &format!(r"(rec f n g x = if n <= 0 then x else f (n - 1) g (g x 1)) ({iters}) (\y z. y + z) 0"))
-}
-
-/// `two_argument_closure_loop` plus one dead site (`1 < 0` never holds) that
-/// calls `g` with one argument and applies the closure it returns. `g` is then
-/// called at two arities, and its closure takes two arguments, so the module is
-/// not unary and the whole fragment, the hot `g x 1` included, dispatches
-/// through the curried stages (`ir::Dispatch::Curried`). The pair isolates what
-/// curried dispatch costs a loop that never takes the site.
-pub fn curried_dispatch_loop(s: &mut TermStore, iters: i64) -> Hash {
+/// The loop of `closure_typed_loop_carried_parameter_loop` with a two-binder
+/// step `\y z. y + z`, called as `g x 1` by the loop and, at one dead site
+/// (`1 < 0` never holds), as `g x` with the closure it returns applied: `g`
+/// is called at two arities over a two-argument closure, so the module is
+/// mixed-arity and `compile::build` declines it, and the curry rewrite
+/// (`specialise.rs#curry`) makes it unary. Pinned by `jit/tests.rs`,
+/// `the_mixed_arity_closure_loop_installs_curried_through_the_gate`.
+pub fn mixed_arity_closure_loop(s: &mut TermStore, iters: i64) -> Hash {
     source(
         s,
         &format!(

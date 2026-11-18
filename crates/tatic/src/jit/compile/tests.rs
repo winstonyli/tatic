@@ -4,7 +4,7 @@ use crate::support::samples::{
     a_pap_capturing, a_pap_non_capturing, capturing_closure_loop, factorial, gcd, source, twice, twice_inc_5,
 };
 use crate::testing::test_corpus::{
-    calls_a_capturing_closure_picked_by_if, inconsistent_arity_capturing_instance, inconsistent_arity_parameter,
+    calls_a_capturing_closure_picked_by_if, inconsistent_arity_capturing_instance,
     inconsistent_arity_runtime_chosen_instance, inconsistent_arity_saturating_instance,
     inconsistent_arity_under_applying_instance, let_bound_factorial_10,
 };
@@ -256,106 +256,26 @@ fn calling_a_closure_reached_through_a_captured_free_variable_compiles() {
     assert_eq!(compiled, interpreted);
 }
 
-#[test]
-fn inconsistent_call_arity_for_a_parameter_now_compiles_via_curried_dispatch() {
-    // `f`, a *parameter*, called with
-    // inconsistent arities (1 then 2) at different call sites.
-    // Unlike a literal lambda (see
-    // `partial_application_of_a_literal_lambda_compiles` below),
-    // compile.rs has no fixed arity for a parameter to compare
-    // against in the first place -- this used to mean rejection
-    // outright; it now means every closure-typed-variable call site
-    // in this fragment (not just this one -- see `Combinators`'s own
-    // docs for why) goes through the curried, one-argument-at-a-time
-    // fallback instead. See
-    // `an_inconsistently_called_parameter_of_a_bound_closure_still_agrees_with_the_interpreter`
-    // below for the fully closed, runnable version of this same
-    // shape.
-    let mut s = TermStore::new();
-    let g = inconsistent_arity_parameter(&mut s);
-
-    let frag = try_compile(&s, g).expect("an inconsistently-called parameter should now compile");
-    assert!(frag.wat().contains("call_indirect (type $ty2)"), "should dispatch through the curried fallback:\n{}", frag.wat());
-}
-
-#[test]
-fn a_combinator_never_reached_as_a_bare_value_gets_no_stage_chain_even_when_the_fragment_needs_generic_dispatch() {
-    // `helper` (`\x y. x * y`) is a *distinct* literal from `f_lit`
-    // (`\a b. a + b`), so it gets its own combinator index, not
-    // `f_lit`'s -- confirmed via `Mul` vs `Add` rather than two
-    // structurally identical, and therefore hash-consing-deduplicated,
-    // bodies. `f`'s own inconsistent call sites make this whole
-    // fragment need generic dispatch (same shape as the acceptance test
-    // just above), and `f_lit` genuinely needs a stage chain -- it's
-    // passed as `top`'s own argument, a bare value. `helper`, though,
-    // is *only* ever called directly and saturated (`helper 3 4`, never
-    // passed around, never under-applied) -- it never gets its own index
-    // packed into an `i64` anywhere in this fragment, so it should
-    // never get a `stage_0` to pack instead. Regression guard for
-    // `lower_wat`'s `used_as_bare_value`: reverting the `0..n` filter
-    // back to unconditional makes this assertion fail (`helper`'s own
-    // `$s{idx}_0`/`$s{idx}_1` show up in the generated WAT even though
-    // nothing ever calls through them).
-    let mut s = TermStore::new();
-    let top = source(&mut s, r"(\f. (if 0 < 1 then f 1 2 else f 1) + (\x y. x * y) 3 4) (\a b. a + b)");
-
-    let frag = try_compile(&s, top).expect("should compile via the curried fallback");
-    assert!(frag.wat().contains("call_indirect (type $ty2)"), "f should still dispatch through the curried fallback:\n{}", frag.wat());
-    // f_lit's own stage chain must exist (it's genuinely used as a
-    // bare value) -- sanity check that the pruning isn't just
-    // dropping every stage chain wholesale.
-    assert!(frag.wat().contains("(func $s"), "f_lit should still get a stage chain:\n{}", frag.wat());
-    // helper is only ever called directly and saturated -- its own
-    // combinator index must not have a matching `$s{idx}_` stage
-    // chain anywhere in the output. Find helper's own `$c{idx}` block
-    // (the one whose body contains `i64.mul`, unlike f_lit's `i64.add`)
-    // to learn its index directly, rather than inferring it indirectly.
-    let mut helper_idx = None;
-    for block in frag.wat().split("  (func $c").skip(1) {
-        let idx_str: String = block.chars().take_while(|c| c.is_ascii_digit()).collect();
-        let end = block.find("\n  )").unwrap_or(block.len());
-        if block[..end].contains("i64.mul") {
-            helper_idx = Some(idx_str);
-            break;
-        }
-    }
-    let helper_idx = helper_idx.expect("helper's own $c{idx} function should exist in the output");
-    assert!(
-        !frag.wat().contains(&format!("$s{helper_idx}_")),
-        "helper is never used as a bare value and should get no stage chain:\n{}",
-        frag.wat()
-    );
-
-    let (mut store, instance) = instantiate(&frag.wat());
-    let func = instance.get_typed_func::<(), i64>(&mut store, "f").unwrap();
-    let compiled = func.call(&mut store, ()).unwrap();
-    assert_eq!(compiled, apply_term(&s, top, &[]).unwrap());
-}
-
 /// A single, fixed real closure value has exactly one true arity, so
 /// a term where the *same* call site pair (`f(1)`/`f(1,2)`) is well-
 /// typed no matter which one gets called is structurally impossible
-/// (confirmed while designing these tests: `f(1)` under-applying a
-/// real 2-ary `f` gives a `Clo`, never an `Int`, so summing it with
-/// `f(1,2)` the way the acceptance test above does can never itself
-/// be well-typed for any single value of `f`). Every runnable test
-/// below instead wraps both calls in an `if` whose condition is a
-/// *constant* (`0 < 1` or its negation) -- `f` still gets classified
-/// `ArityUse::Inconsistent` (the scan walks both branches
-/// structurally, unconditionally, regardless of which one a constant
-/// condition will actually take at runtime), so the curried fallback
-/// still gets exercised in full, but only the one, well-typed branch
-/// ever actually *executes* -- exactly the same "only one branch's
-/// instructions run" laziness this compiler's `if`/`else` codegen
-/// (and the interpreter's own `If` evaluation) already has.
+/// (`f(1)` under-applying a real 2-ary `f` gives a `Clo`, never an
+/// `Int`). Every runnable test below instead wraps both calls in an `if`
+/// whose condition is a *constant* (`0 < 1` or its negation) -- `f`
+/// still gets classified `ArityUse::Inconsistent` (the scan walks both
+/// branches structurally, regardless of which one a constant condition
+/// will take at runtime), but only the one, well-typed branch ever
+/// *executes*. A module whose closure values take two arguments is not
+/// unary, so `build` declines it and `compile_specialised` compiles the
+/// curry rewrite's unary term (`specialise.rs#curry`); one whose closure
+/// takes one argument is unary already and compiles as it is.
 #[test]
 fn an_inconsistently_called_parameter_matching_its_own_saturating_arity_agrees_with_the_interpreter() {
     // f's own real arity (2) matches the *taken* branch's own call exactly.
     let mut s = TermStore::new();
     let top = inconsistent_arity_saturating_instance(&mut s);
 
-    let frag = try_compile(&s, top).expect("should compile via the curried fallback");
-    assert!(frag.wat().contains("call_indirect (type $ty2)"), "should dispatch through the curried fallback:\n{}", frag.wat());
+    let frag = compile_specialised(&s, top).expect("compiles curried").frag;
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<(), i64>(&mut store, "f").unwrap();
     let compiled = func.call(&mut store, ()).unwrap();
@@ -372,7 +292,7 @@ fn an_inconsistently_called_parameter_matching_its_own_under_applying_arity_agre
     let mut s = TermStore::new();
     let top = inconsistent_arity_under_applying_instance(&mut s);
 
-    let frag = try_compile(&s, top).expect("should compile via the curried fallback");
+    let frag = try_compile(&s, top).expect("a unary module compiles as it is");
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<(), i64>(&mut store, "f").unwrap();
     let compiled = func.call(&mut store, ()).unwrap();
@@ -383,15 +303,13 @@ fn an_inconsistently_called_parameter_matching_its_own_under_applying_arity_agre
 #[test]
 fn a_capturing_closure_reached_through_an_inconsistently_called_parameter_agrees_with_the_interpreter() {
     // f's own captured value (`k`, from the enclosing scope) has to survive
-    // being packed as a `stage_0`-addressed value and read back
-    // through a curried dispatch step, not just an ordinary one.
-    // Checked at two different `k` values so a stale/wrong capture
-    // offset would show up as a k-independent (wrong) result, not
-    // just a rejection.
+    // the curry's `I`-wrapped stages. Checked at two different `k` values
+    // so a stale/wrong capture offset would show up as a k-independent
+    // (wrong) result, not just a rejection.
     let mut s = TermStore::new();
     let top = inconsistent_arity_capturing_instance(&mut s);
 
-    let frag = try_compile(&s, top).expect("should compile via the curried fallback");
+    let frag = compile_specialised(&s, top).expect("compiles curried").frag;
     assert!(frag.wat().contains("call $alloc"), "creating the capturing closure should need the allocator");
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<i64, i64>(&mut store, "f").unwrap();
@@ -404,18 +322,14 @@ fn a_capturing_closure_reached_through_an_inconsistently_called_parameter_agrees
 
 #[test]
 fn a_parameters_own_value_arriving_via_an_if_between_two_literals_still_agrees_once_dispatched_generically() {
-    // The sharpest regression guard against silently
-    // reverting to a mechanism that only covers a *traced*, single
-    // literal root: `f`'s own concrete identity here isn't known
-    // until runtime at all, chosen by an ordinary `If` between two
-    // *different* literal lambdas, exactly the case a call-site-
-    // traced "pre-generate every (root,k) wrapper" mechanism could
-    // never have covered (see `docs/related-work/` §9's own discussion of
-    // why that narrower alternative was rejected).
+    // `f`'s own concrete identity here isn't known until runtime at all,
+    // chosen by an ordinary `If` between two *different* literal lambdas,
+    // the case a call-site-traced "pre-generate every (root,k) wrapper"
+    // mechanism could never have covered (see `docs/related-work/` §9).
     let mut s = TermStore::new();
     let top = inconsistent_arity_runtime_chosen_instance(&mut s);
 
-    let frag = try_compile(&s, top).expect("should compile via the curried fallback");
+    let frag = compile_specialised(&s, top).expect("compiles curried").frag;
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<i64, i64>(&mut store, "f").unwrap();
 
@@ -494,11 +408,11 @@ fn a_pap_wrappers_own_supplied_argument_creating_more_closures_does_not_corrupt_
     //
     // `Lowering::pap_env`'s docs explain the mechanism: it (then
     // `push_pap_env`) used to stash the newly-allocated environment's
-    // own address in `$envtmp` across the whole loop building it,
+    // own address in a scratch local across the whole loop building it,
     // relying on that local surviving each supplied argument's own
     // lowering -- but a supplied argument is an arbitrary expression,
     // so that can itself recurse into more `push_closure_env`/
-    // `pap_env` emission, which reuses `$envtmp` as scratch too,
+    // `pap_env` emission, which reused that same local as scratch,
     // silently corrupting the *outer* wrapper's own remembered
     // address. Fixed by keeping every value the environment needs on
     // the Wasm value stack instead of round-tripping any of it
@@ -820,7 +734,6 @@ fn closure_lines_are_rows() {
     let mut s = TermStore::new();
     let h = crate::support::samples::non_tail_closure_carrying_recursion(&mut s);
     let frag = try_compile(&s, h).expect("compiles");
-    assert!(!frag.curried);
     let records = frag.records();
     for r in records.iter().flatten() {
         assert!(no_raw(&r.code), "{r:?}");
@@ -880,7 +793,7 @@ fn widest_unknown_call(m: &ir::Module) -> usize {
 }
 
 /// Every closure value is arity 1, so `build` nests the 2- and 3-argument calls (an over-application among them) into
-/// one-argument ones and keeps `Fast`; `try_compile` then checks the nested IR against the term (translation validation).
+/// one-argument ones; `try_compile` then checks the nested IR against the term (translation validation).
 #[test]
 fn a_unary_module_nests_every_closure_call_in_the_ir() {
     for src in [
@@ -891,16 +804,15 @@ fn a_unary_module_nests_every_closure_call_in_the_ir() {
         let mut s = TermStore::new();
         let h = source(&mut s, src);
         let (m, _) = build(&s, h).expect("builds");
-        assert_eq!((m.dispatch, widest_unknown_call(&m)), (ir::Dispatch::Fast, 1), "{src}: {m:?}");
+        assert_eq!(widest_unknown_call(&m), 1, "{src}: {m:?}");
         assert!(try_compile(&s, h).is_some(), "{src}");
     }
 }
 
 /// The head is lowered once, so the nesting costs no `2^k - 1` calls and has no cap: a unary module whose variable is
-/// called at two arities (`needs_generic_dispatch`) nests a four-argument call too, and stays `Fast` rather than going
-/// `Curried`.
+/// called at two arities (`mixed_arity`) nests a four-argument call too, and `build` does not decline it.
 #[test]
-fn a_generic_unary_module_nests_a_four_argument_call_and_stays_fast() {
+fn a_mixed_arity_unary_module_nests_a_four_argument_call() {
     let mut s = TermStore::new();
     // Every lambda's body is an `if`, so none merges with the one inside it into a wider combinator.
     let c = r"(\c. if 0 < c then (\d. d) else (\d. d + 1))";
@@ -908,5 +820,5 @@ fn a_generic_unary_module_nests_a_four_argument_call_and_stays_fast() {
     let h = source(&mut s, &format!(r"(\f. f 1 + f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
     let (m, _) = build(&s, h).expect("builds");
     assert!(m.unary(), "{m:?}");
-    assert_eq!((m.dispatch, widest_unknown_call(&m)), (ir::Dispatch::Fast, 1), "{m:?}");
+    assert_eq!(widest_unknown_call(&m), 1, "{m:?}");
 }
