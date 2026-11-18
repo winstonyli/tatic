@@ -77,7 +77,8 @@ judgment in section 4, but its precondition.
 
 This is a **use-site scan**, not unification: walk a combinator's body
 once, and for every `Var(i)`, `i < arity`, that's ever the callee of an
-application, record the argument count `k` at that call site. Two rules:
+application, record the argument count `k` at that call site. Two rules, and a third
+at saturated calls:
 
 - **Consistency.** Every call site for the same `i` must agree on `k`, or
   `i`'s own classification becomes `ArityUse::Inconsistent` rather than
@@ -110,6 +111,17 @@ application, record the argument count `k` at that call site. Two rules:
   only escapes that at actual use sites that denote it directly as `Γ(i)`
   regardless (see the `Var` rule in section 4 — the *typing judgment*
   trusts `Γ` as ground truth once computed, it doesn't re-derive it).
+- **What flows in.** At a saturated call (`LitLambda-Sat`, §4.5), a
+  parameter that only flows out — every occurrence is the body itself or
+  a branch of an `If` in such a position, as in `\k. k` — takes its
+  argument's type instead (`param_types_at`). Its value reaches nothing
+  but the result, so the identity is an ordinary combinator: `(\k. k) f`
+  has `f`'s type. A parameter read anywhere else (an operand, an
+  argument, a capture) keeps the default, so `(\x. x + 1) (\z. z)` stays
+  out of scope. When an instantiated closure type then leaves the call's
+  type undetermined (`\c k. if c < 0 then k else 3` at `\z. z`), the call
+  declines: reading undetermined as `Int` is sound only while every
+  parameter keeps its default.
 
 The scan recurses into `If` branches, a self-call's own arguments, and an
 ordinary application's own arguments; it does **not** recurse into a
@@ -199,14 +211,19 @@ uniformly-typed constructors.
 
 ```
 h a literal lambda (or self-recursive value), own arity k > 0
+m = combinator_return_type(h) as Clo_m, else 0   (§4.6)
 ───────────────────────────────────────────────────────────── (Abs/Rec-value)
-Γ ⊢ h : Clo_k
+Γ ⊢ h : Clo_{k+m}
 ```
 
-Always accepted regardless of what `h`'s own body does (`register`/
+`Int^k -> Clo_m` is `Clo_{k+m}`, arrow for arrow (`value_arity`; the
+curry's `\y. (\k. k) (\z. y + z)` is a `Clo_2`). Otherwise accepted
+regardless of what `h`'s own body does (`register`/
 `mk_clo_ref`/`combinator_value` never denote it) — a call *through* this
 value is what's actually typed, at whichever later use-site applies it,
-by the rules below.
+by the rules below. Every site that types a value from its root
+(`return_type_of`, `register`, `eval_dyn`) uses `value_arity`, so they
+cannot disagree.
 
 ### 4.4 Calling a variable
 
@@ -240,15 +257,17 @@ because anything computes it as such.
 
 ```
 h peels to (n, body, _)   Γ ⊢ a_1 : T_1  ...  Γ ⊢ a_n : T_n
-(T_i from param_types_for(h), h's own i-th declared parameter's type)
-ρ = combinator_return_type(h)   (§4.6; None defaults to Int)
+(T_i from param_types_at(h, a), h's own i-th parameter's type, §3.1)
+ρ = return_type_at(h, T)   (§4.6; None defaults to Int)
 ──────────────────────────────────────────────────────────── (LitLambda-Sat)
 Γ ⊢ h(a_1,...,a_n) : ρ
 ```
 
-`call_ref(h)`'s own postulated type is `T_1 -> .. -> T_n -> R` (`R = Clo`
-iff `combinator_return_type(h)` says so, `Int` otherwise — this is new;
-`R` used to be hardcoded `Int` always, see section 6.2's own history).
+`call_ref(h, T)`'s own postulated type is `T_1 -> .. -> T_n -> R` (`R = Clo`
+iff `return_type_at(h, T)` says so, `Int` otherwise; `R` used to be
+hardcoded `Int` always, see section 6.2's own history), one postulate per
+`(h, T)`: `\k. k` called on an `Int` and on a `Clo_1` is two monomorphic
+constants.
 
 ```
 h peels to (n, body, _)   0 < k < n
@@ -284,7 +303,7 @@ the fragment (`compile.rs` itself has no such check at all, see 6.1).
 combinator's own *result*, only for its parameters) — it's *derived*, by
 a structurally separate judgment, `combinator_return_type`/
 `return_type_of` (`proof/closures.rs`), over `h`'s own peeled body, in `h`'s own
-freshly-computed `Γ_h = param_types_for(h)`:
+freshly-computed `Γ_h = param_types_for(h)` (or `param_types_at` at a call, §3.1):
 
 ```
 Γ_h ⊢ n : Int                                            (Lit)
@@ -294,10 +313,10 @@ i out of range for Γ_h                 ⟹  undetermined    (Var, capture/self)
 Γ_h ⊢ t = Γ_h ⊢ e = τ                  ⟹  τ               (If)
 a self-call, any arity                 ⟹  Int             (Self-App)
 calling a Var (parameter or capture)   ⟹  Int             (Var-App)
-h' a literal lambda, exactly saturated ⟹  combinator_return_type(h')
+h' a literal lambda, exactly saturated ⟹  return_type_at(h', param_types_at(h', a))
 h' a literal lambda, under-applied     ⟹  Clo             (PAP value)
 h' a literal lambda, over-applied      ⟹  Int             (dispatched result)
-h' bare, as a value (Abs/Rec)          ⟹  Clo
+h' bare, as a value (Abs/Rec)          ⟹  Clo_{value_arity(h')}
 ```
 
 This mirrors section 4's own rules almost exactly (deliberately — it's

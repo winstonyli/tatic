@@ -114,12 +114,13 @@ fn an_open_redex_is_not_contracted_away_by_the_jit() {
 
 #[test]
 fn the_installation_proof_is_about_the_specialised_term() {
-    // No `kernel_verify` strategy proves `(\g. g) (\x. x + 1) n`
-    // universally (asserted below), but its specialisation `n + 1` is
+    // No `kernel_verify` strategy proves `(\g. (\k. k) g) (\x. x + 1) n`
+    // universally (asserted below: `g` is passed to a call, so it does not
+    // take its argument's closure type), but its specialisation `n + 1` is
     // plain arithmetic. So installing it at all depends on proving
     // `h'`, not `h`.
     let mut s = TermStore::new();
-    let h = crate::lang::syntax::parse(&mut s, r"\n. (\g. g) (\x. x + 1) n").unwrap();
+    let h = crate::lang::syntax::parse(&mut s, r"\n. (\g. (\k. k) g) (\x. x + 1) n").unwrap();
     let sp = crate::jit::specialise::specialise(&s, h);
     let mut jit = JitEngine::new();
     assert!(!JitEngine::kernel_verify(&s, h, 1));

@@ -151,16 +151,17 @@ pub(super) fn denote_closure(
                 }
                 all_args.extend(arg_exprs.iter().cloned());
                 let applied = apply_n(pap_fn, all_args);
-                let clo_ty = combinators.cp.clo_ty(arity - k + pap_extra_arity(store, root));
+                let clo_ty = combinators.cp.clo_ty(value_arity(store, root)? - k);
                 debug_assert_has_type(&combinators.cp.arith.p, &applied, &clo_ty, "denote_closure: partial application");
                 Some(Denoted::Clo(applied))
             }
             AppShape::LitLambdaExact { root, args, callee_param_types } | AppShape::LitLambdaOver { root, args, callee_param_types } => {
                 let arity = callee_param_types.len();
                 let sat_args = &args[..arity];
+                let callee_param_types = param_types_at(store, root, |i| return_type_of(store, sat_args[arity - 1 - i], ret_arity, ret_idx, param_types))?;
                 let (c_arity, c_body, c_is_rec) = shape::peel(store, root)?;
                 let captures = shape::free_vars(store, c_body, c_arity, c_is_rec);
-                let call_fn = combinators.call_ref(root, &captures, param_types)?;
+                let call_fn = combinators.call_ref(root, &captures, param_types, &callee_param_types)?;
                 let env_expr = if captures.is_empty() {
                     None
                 } else {
@@ -179,7 +180,7 @@ pub(super) fn denote_closure(
                 }
                 all_args.extend(arg_exprs.iter().cloned());
                 let sat_applied = apply_n(call_fn, all_args);
-                let return_ty = combinator_return_type(store, root).unwrap_or(None);
+                let return_ty = return_type_at(store, root, &callee_param_types).unwrap_or(None);
                 let returns_clo = return_ty.is_some();
                 let sat_ty = match return_ty {
                     Some(k) => combinators.cp.clo_ty(k),
@@ -284,7 +285,7 @@ pub(super) fn denote_closure(
             }
             let env = build_env_expr(combinators, &captures, params, param_types)?;
             let applied = kernel::app(sym, env);
-            let clo_ty = combinators.cp.clo_ty(arity);
+            let clo_ty = combinators.cp.clo_ty(value_arity(store, h)?);
             debug_assert_has_type(&combinators.cp.arith.p, &applied, &clo_ty, "denote_closure: capturing closure value");
             Some(Denoted::Clo(applied))
         }

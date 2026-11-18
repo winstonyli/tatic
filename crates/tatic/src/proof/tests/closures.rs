@@ -264,8 +264,8 @@ fn if_branches_with_different_pap_extra_arity_are_not_conflated_into_a_false_pro
     // Clo_1, not Int, so `root`'s 1-of-2 partial application `root x`
     // (p supplied, a still missing) genuinely has remaining shape
     // Clo_2 (`a`, then `b`) -- not Clo_1, which is what every call
-    // site of `combinator_return_type` assumed before `pap_extra_arity`
-    // was folded in (see the doc comment on `pap_extra_arity` itself).
+    // site of `combinator_return_type` assumed before `value_arity` folded the
+    // returned closure's arity in (the fold was once `pap_extra_arity`).
     //
     // The top term puts that genuinely-Clo_2 value in one arm of an `If` whose other
     // arm, `\y. y + 1`, is a genuine, unrelated Clo_1 -- and then calls
@@ -677,4 +677,63 @@ fn a_nested_if_choosing_among_three_closures_gets_a_closure_proof() {
         );
         check_closed_closure_proof(&s, h, &[], expected);
     }
+}
+
+// A parameter that only flows out (`\k. k`, the curry's `I`) takes the type of what flows in, and a closure value's
+// type is its own arity plus that of the closure its body returns.
+
+#[test]
+fn a_closure_returned_through_an_identity_is_typed_by_its_argument() {
+    let mut s = TermStore::new();
+    let h = source(&mut s, r"\w. (\k. k) (\z. z + w) 3");
+    check_closed_closure_proof(&s, h, &[5], 8);
+}
+
+#[test]
+fn a_closure_whose_body_returns_a_closure_has_both_arities() {
+    // `\y. (\k. k) (\z. y + z)` is the curry's form of `\y z. y + z`: a `Clo_2` value, called with two arguments.
+    let mut s = TermStore::new();
+    let h = source(&mut s, r"\w. (\g. g w 2) (\y. (\k. k) (\z. y + z))");
+    check_closed_closure_proof(&s, h, &[5], 7);
+}
+
+#[test]
+fn a_parameter_used_as_an_int_takes_no_closure_type_from_its_argument() {
+    let mut s = TermStore::new();
+    let h = source(&mut s, r"\w. (\x. x + 1) (\z. z) + w");
+    assert!(prove_closure_expr(&s, h).is_none());
+}
+
+#[test]
+fn a_curried_closure_over_applied_through_an_if_agrees_with_the_interpreter() {
+    // Found by the s3 spike's fuzzing: the curried branches were typed `Clo_1`, the call site `Clo_2`, and
+    // composing them panicked in a debug build (`debug_assert_has_type`).
+    let mut s = TermStore::new();
+    let h = source(
+        &mut s,
+        r"\w v. (\x. if -4 < 0 then (\y z. (\a b. (\c d. 0) 1 0) 0 0) else (\y z. 0)) w v (0 - 23) + (\q. if 0 < 1 then q 1 2 else q 1) (\a b. a + b)",
+    );
+    let mut jit = crate::jit::JitEngine::new();
+    assert_eq!(jit.apply(&s, h, &[1, 2]), eval::apply_term(&s, h, &[1, 2]));
+}
+
+#[test]
+fn a_pass_through_parameter_instantiated_as_a_closure_is_declined_when_the_call_type_is_undetermined() {
+    // `k` only flows out, so it takes `\z. z`'s `Clo_1`; the `If` then mixes `Clo_1` with `Int`, which leaves the
+    // call's type undetermined. That default reads as `Int`, which is only sound while every parameter keeps its own
+    // declared type: here the call returns a closure at `w < 0`, so the proof must decline.
+    let mut s = TermStore::new();
+    let f = source(&mut s, r"\w. (\c k. if c < 0 then k else 3) w (\z. z)");
+
+    assert!(prove_closure_expr(&s, f).is_none(), "an undetermined call type over an instantiated parameter must decline, not default to Int");
+}
+
+#[test]
+fn one_combinator_called_at_two_parameter_types_gets_one_postulate_per_type() {
+    // `\k. k` is called once at `Int` and once (over-applied) at `Clo_1`: `call_ref` must key its postulate by the
+    // parameter types too, or the second call would reuse the `Int -> Int` one.
+    let mut s = TermStore::new();
+    let f = source(&mut s, r"\w. (\k. k) w + (\k. k) (\z. z + 1) w");
+
+    check_closed_closure_proof(&s, f, &[5], 11);
 }

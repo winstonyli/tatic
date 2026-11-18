@@ -37,7 +37,7 @@ use super::*;
 // referenced only by postulated symbols. For a *non-capturing* combinator
 // this is one `Clo_k`-typed constant (`combinator_value`, for `h` used as
 // a bare value) and one `call_h : T_0 -> .. -> T_{k-1} -> Int` (for a
-// direct call), each memoized by hash: faithful on both readings, since a
+// direct call), memoized by hash (`call_h` by its parameter types too): faithful on both readings, since a
 // non-capturing closure really is the same value everywhere it's
 // referenced, and calling it really doesn't need anything beyond its own
 // definition. For a *capturing* combinator, one fixed value per
@@ -277,50 +277,74 @@ pub(super) fn app_shape(store: &TermStore, shape: Shape, param_types: &[Option<u
 /// *own* declared parameters' types (`param_types_for`), never a
 /// capture's.
 pub(super) fn combinator_return_type(store: &TermStore, h: Hash) -> Option<Option<usize>> {
-    let (arity, body, is_rec) = shape::peel(store, h)?;
-    let self_idx = is_rec.then_some(arity as u32);
-    let param_types = param_types_for(store, h)?;
-    return_type_of(store, body, arity, self_idx, &param_types)
+    return_type_at(store, h, &param_types_for(store, h)?)
 }
 
-/// The extra arity a `k`-of-`arity` partial application of `root`
-/// contributes *beyond* its own `arity - k` still-undeclared parameters,
-/// once every remaining parameter is finally supplied: `0` when `root`'s
-/// own saturated call denotes `Int` (the common case, and also this
-/// fragment's historical default when `combinator_return_type` can't
-/// confidently classify `root` at all -- consistent with every other
-/// structural classifier here, "undetermined" conservatively means
-/// "assume no widening", not "assume the widening is definitely there"),
-/// `m` when it denotes a further `Clo_m`. Folding this into a flat
-/// "remaining arity" figure is sound, not approximate: `Clo_j`/`Clo_m`
-/// are both literal, associative Pi-type chains
-/// (`ClosurePostulates::clo_ty`/`curried_int_ty`), so `Int^(arity-k) ->
-/// Clo_m` is *definitionally the same term*, arrow for arrow, as
-/// `Clo_{(arity-k)+m}` -- not merely isomorphic to it -- whenever every
-/// one of those `arity - k` remaining parameters is itself plain `Int`
-/// (never itself `Clo`-typed; every call site below already restricts to
-/// that case independently).
-///
-/// Missing before this was added: every one of this function's own call
-/// sites silently assumed a `k`-of-`arity` partial application's
-/// remaining shape is always `Clo_{arity-k}`, with no extra arity ever
-/// folded in -- correct only when `root`'s own saturated call happens to
-/// return `Int`. When it instead returns a further `Clo_m` (e.g. `root =
-/// \p a. if a==0 then id else add_something`, whose own saturated result
-/// is itself a one-argument closure), the old formula built a
-/// `pap_ref` postulate -- and every downstream structural classification
-/// derived from it -- claiming the partial application's remaining shape
-/// was `Clo_{arity-k}` when the honest type is `Clo_{(arity-k)+m}`. Since
-/// `Clo_k` is a literal kernel Pi type (not an opaque postulate), the
-/// kernel had no way to catch the mismatch on its own: `prove_closure_expr`
-/// built a `refl`-based proof the kernel happily checked, `jit.rs` marked
-/// the term `is_kernel_verified`, and the compiled code -- genuinely
-/// dispatching one argument short of what the runtime value needed --
-/// returned whatever raw bits its own extra `call_indirect` produced
-/// (garbage, not a trap) at an input outside `verify()`'s own finite
-/// sample battery.
-pub(super) fn pap_extra_arity(store: &TermStore, root: Hash) -> usize {
-    combinator_return_type(store, root).flatten().unwrap_or(0)
+/// `h`'s saturated call's type when its parameters have types `param_types` (`param_types_for`, or
+/// `param_types_at` for a call whose arguments are known).
+pub(super) fn return_type_at(store: &TermStore, h: Hash, param_types: &[Option<usize>]) -> Option<Option<usize>> {
+    let (arity, body, is_rec) = shape::peel(store, h)?;
+    return_type_of(store, body, arity, is_rec.then_some(arity as u32), param_types)
+}
+
+/// `h`'s parameter types at a call: `param_types_for`, except that a parameter that only flows out (each occurrence
+/// is the body itself or a branch of an `If` in such a position, as in `\k. k`) takes the type of what flows in,
+/// `arg_ty(i)` for `Var(i)`, `Int` when that is undetermined. Its value reaches nothing but the result, so it needs
+/// no type of its own. `None` (decline) when a parameter took a closure type and the call's type is then undetermined:
+/// the callers' "undetermined reads as `Int`" default holds only while every parameter keeps its declared type.
+pub(super) fn param_types_at(store: &TermStore, h: Hash, mut arg_ty: impl FnMut(usize) -> Option<Option<usize>>) -> Option<Vec<Option<usize>>> {
+    let (arity, body, _) = shape::peel(store, h)?;
+    let mut types = param_types_for(store, h)?;
+    let mut used = vec![false; arity];
+    mark_non_output_uses(store, body, 0, true, &mut used);
+    let mut took_clo = false;
+    for (i, ty) in types.iter_mut().enumerate() {
+        if !used[i] {
+            *ty = arg_ty(i).unwrap_or(None);
+            took_clo |= ty.is_some();
+        }
+    }
+    if took_clo && return_type_at(store, h, &types).is_none() {
+        return None;
+    }
+    Some(types)
+}
+
+/// Marks each parameter (`Var(i - depth)`, `i - depth < used.len()`) that occurs anywhere but an output position: the
+/// body itself (`out` at depth 0) or a branch of an `If` in one.
+fn mark_non_output_uses(store: &TermStore, h: Hash, depth: u32, out: bool, used: &mut [bool]) {
+    match store.resolve(h) {
+        Term::Var(i) => {
+            if !out && *i >= depth {
+                if let Some(u) = used.get_mut((*i - depth) as usize) {
+                    *u = true;
+                }
+            }
+        }
+        Term::Lit(_) => {}
+        Term::If(c, t, e) => {
+            let (c, t, e) = (*c, *t, *e);
+            mark_non_output_uses(store, c, depth, false, used);
+            mark_non_output_uses(store, t, depth, out, used);
+            mark_non_output_uses(store, e, depth, out, used);
+        }
+        Term::Abs(b) | Term::Rec(b) => mark_non_output_uses(store, *b, depth + 1, false, used),
+        Term::App(a, b) | Term::Prim(_, a, b) => {
+            let (a, b) = (*a, *b);
+            mark_non_output_uses(store, a, depth, false, used);
+            mark_non_output_uses(store, b, depth, false, used);
+        }
+    }
+}
+
+/// The arity of `h` as a closure value: its own arity plus that of the closure its body returns, if any. `Clo_k` is a
+/// literal Pi chain (`ClosurePostulates::clo_ty`), so `Int^k -> Clo_m` is the same term as `Clo_{k+m}`, arrow for
+/// arrow; a partial application of `k` of them is `value_arity - k`. An undetermined body type counts as `Int`, the
+/// conservative default every structural classifier here uses. Without the `m`, a closure-returning value was typed
+/// short: the kernel checked that self-consistent proof and the compiled dispatch returned garbage at unsampled inputs.
+pub(super) fn value_arity(store: &TermStore, h: Hash) -> Option<usize> {
+    let (own, _, _) = shape::peel(store, h)?;
+    Some(own + combinator_return_type(store, h).flatten().unwrap_or(0))
 }
 
 /// `combinator_return_type`'s own recursive walk over one combinator's
@@ -354,14 +378,12 @@ pub(super) fn return_type_of(store: &TermStore, h: Hash, arity: usize, self_idx:
         Shape::CombinatorCall { root, arity: callee_arity, args } => {
             param_types_for(store, root)?;
             match args.len().cmp(&callee_arity) {
-                std::cmp::Ordering::Equal => combinator_return_type(store, root),
-                // A partial-application value is always Clo, of the
-                // *remaining* arity (the wrapper still expects
-                // `callee_arity - args.len()` more arguments) plus whatever
-                // extra arity `root`'s own saturated call itself
-                // contributes -- see `pap_extra_arity`'s own docs for why
-                // folding it in this way is exact, not approximate.
-                std::cmp::Ordering::Less => Some(Some(callee_arity - args.len() + pap_extra_arity(store, root))),
+                std::cmp::Ordering::Equal => {
+                    let types = param_types_at(store, root, |i| return_type_of(store, args[callee_arity - 1 - i], arity, self_idx, param_types))?;
+                    return_type_at(store, root, &types)
+                }
+                // A partial-application value: `root`'s value arity less the arguments supplied (`value_arity`).
+                std::cmp::Ordering::Less => Some(Some(value_arity(store, root)? - args.len())),
                 std::cmp::Ordering::Greater => Some(None), // over-application's own dispatch is always Int
             }
         }
@@ -380,11 +402,8 @@ pub(super) fn return_type_of(store: &TermStore, h: Hash, arity: usize, self_idx:
             let de = return_type_of(store, e, arity, self_idx, param_types)?;
             (dt == de).then_some(dt)
         }
-        // A fresh closure value, of its own peeled arity.
-        Shape::Combinator { .. } => {
-            let (own_arity, _, _) = shape::peel(store, h)?;
-            Some(Some(own_arity))
-        }
+        // A fresh closure value.
+        Shape::Combinator { .. } => Some(Some(value_arity(store, h)?)),
     }
 }
 
@@ -407,7 +426,7 @@ pub(super) fn arg_denotation(d: Denoted, want: Option<usize>, actual: impl FnOnc
 pub(super) struct ClosurePostulates {
     pub(super) arith: ArithPostulates,
     pub(super) combinator_value_pos: HashMap<Hash, usize>,
-    pub(super) combinator_call_pos: HashMap<Hash, usize>,
+    pub(super) combinator_call_pos: HashMap<(Hash, Vec<Option<usize>>), usize>,
     pub(super) env_ty_pos: HashMap<Vec<Option<usize>>, usize>,
     pub(super) mk_env_pos: HashMap<Vec<Option<usize>>, usize>,
     pub(super) mk_clo_pos: HashMap<Hash, usize>,
@@ -640,7 +659,7 @@ impl<'a> ClosureCombinators<'a> {
     }
 
     /// The postulated `Clo`-typed value for combinator `h` used as a bare
-    /// value: `combinator_value(h)` (one fixed constant) if `h` doesn't
+    /// value, of type `Clo_{value_arity(h)}`: `combinator_value(h)` (one fixed constant) if `h` doesn't
     /// capture anything, or `mk_clo_ref(h, sig)` (a function from
     /// environment to `Clo`, applied to its own environment by
     /// `denote_closure` -- this only returns the bare, unapplied
@@ -658,10 +677,10 @@ impl<'a> ClosureCombinators<'a> {
     /// constant/function either way, since a call is never denoted by
     /// looking inside `h`'s own body regardless of whether it recurses.
     pub(super) fn register(&mut self, h: Hash, captures: &[u32], caller_param_types: &[Option<usize>]) -> Option<Expr> {
-        let (arity, _, _) = shape::peel(self.store, h)?;
-        if arity == 0 {
+        if shape::peel(self.store, h)?.0 == 0 {
             return None;
         }
+        let arity = value_arity(self.store, h)?;
         if captures.is_empty() {
             Some(self.cp.combinator_value(h, arity))
         } else {
@@ -672,7 +691,7 @@ impl<'a> ClosureCombinators<'a> {
 
     /// A postulated function for *directly calling* combinator `h` (a
     /// static Wasm `call`, not dispatched through any `Clo` value at all
-    /// -- no leading `Clo` argument here), memoized by hash:
+    /// -- no leading `Clo` argument here), memoized by hash and parameter types:
     /// `T_0 -> T_1 -> .. -> T_{k-1} -> R` if `h`
     /// doesn't capture anything, or `Env -> T_0 -> .. -> T_{k-1} -> R`
     /// (`n` = `captures.len()`) if it does -- the environment, when
@@ -683,13 +702,13 @@ impl<'a> ClosureCombinators<'a> {
     /// a lambda-lifted one takes the same values as separate leading
     /// parameters). Each `T_j` (`j` in
     /// application order, i.e. `T_0` is the *first*-applied argument's
-    /// type) is `Clo_k` (some arity `k`) or `Int` matching `h`'s own
-    /// `param_types` at that position -- this is what lets a combinator
+    /// type) is `Clo_k` (some arity `k`) or `Int` matching `param_types` (`param_types_for(h)`, or
+    /// `param_types_at` at a call whose arguments are known) at that position -- this is what lets a combinator
     /// like `twice` (`Clo_1 -> Int -> Int`, since its own `f` parameter is
     /// itself closure-typed) be called with a mix of closure and
     /// plain-`Int` arguments, which a single uniform signature per arity
     /// couldn't express. `R` itself
-    /// is `Clo` when `combinator_return_type(h)` says so (over-application
+    /// is `Clo` when `return_type_at(h, param_types)` says so (over-application
     /// dispatches on it, or a caller elsewhere treats a directly-called
     /// combinator's own result as a value -- see either use site), `Int`
     /// otherwise, including whenever the classifier can't tell -- the
@@ -700,12 +719,12 @@ impl<'a> ClosureCombinators<'a> {
     /// `param_types`, distinct from `h`'s own `param_types` used for
     /// `T_0..T_{k-1}` above) resolves each capture's own `Clo`/`Int`
     /// signature the same way `register` does.
-    pub(super) fn call_ref(&mut self, h: Hash, captures: &[u32], caller_param_types: &[Option<usize>]) -> Option<Expr> {
-        if let Some(&pos) = self.cp.combinator_call_pos.get(&h) {
+    pub(super) fn call_ref(&mut self, h: Hash, captures: &[u32], caller_param_types: &[Option<usize>], param_types: &[Option<usize>]) -> Option<Expr> {
+        let key = (h, param_types.to_vec());
+        if let Some(&pos) = self.cp.combinator_call_pos.get(&key) {
             return Some(self.cp.arith.p.get(pos));
         }
-        let param_types = param_types_for(self.store, h)?;
-        let return_ty = combinator_return_type(self.store, h).unwrap_or(None);
+        let return_ty = return_type_at(self.store, h, param_types).unwrap_or(None);
         let sig = capture_sig(captures, caller_param_types)?;
         // `env_ty` may lazily push its own postulate on first use; the
         // return type's and each parameter's `clo_ty` is pure and never
@@ -733,7 +752,7 @@ impl<'a> ClosureCombinators<'a> {
             ty = kernel::arrow(env_ty, ty);
         }
         let pos = self.cp.arith.p.push(ty);
-        self.cp.combinator_call_pos.insert(h, pos);
+        self.cp.combinator_call_pos.insert(key, pos);
         Some(self.cp.arith.p.get(pos))
     }
 
@@ -788,17 +807,8 @@ impl<'a> ClosureCombinators<'a> {
         // `env_ty` may lazily push its own postulate; every `clo_ty`
         // below is pure and never pushes.
         let env_ty = (!sig.is_empty()).then(|| self.cp.env_ty(&sig));
-        // `ret` -- the type of the *value* this wrapper produces once its
-        // own `k` supplied arguments are given -- is `Clo_{arity-k}` only
-        // when `h`'s own saturated call denotes `Int`; when it instead
-        // denotes a further `Clo_m`, the produced value still needs
-        // `arity - k` more plain arguments *and then* whatever `Clo_m`
-        // itself still needs, which is the same value as `Clo_{(arity-k)+m}`
-        // (`pap_extra_arity`'s own docs explain why this fold is exact,
-        // not approximate). Previously always `clo_ty(arity - k)`,
-        // silently assuming `Int` regardless of what `h` itself returns --
-        // see `pap_extra_arity`'s own docs for the bug this fixes.
-        let ret = self.cp.clo_ty(arity - k + pap_extra_arity(self.store, h));
+        // `ret`, the value this wrapper produces from its `k` arguments: `h`'s value arity less `k` (`value_arity`).
+        let ret = self.cp.clo_ty(value_arity(self.store, h)? - k);
         let doms: Vec<Expr> = param_types[arity - k..]
             .iter()
             .map(|pt| match pt {

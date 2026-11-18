@@ -158,7 +158,7 @@ pub(super) fn dyn_frame_param_types(store: &TermStore, frame: &[DynVal]) -> Opti
         .iter()
         .map(|v| match v {
             DynVal::Int(..) => Some(None),
-            DynVal::Clo(_, cc) => shape::peel(store, cc.root).map(|(a, _, _)| Some(a)),
+            DynVal::Clo(_, cc) => value_arity(store, cc.root).map(Some),
         })
         .collect()
 }
@@ -243,8 +243,8 @@ impl DynBudget {
 /// followed -- each of which re-enters this loop, and so costs a
 /// `budget.steps` step like any other iteration.
 ///
-/// `combinators`' `register`/`call_ref` memoization is keyed by `Hash`
-/// alone (see `eval_dyn_direct_call`'s own docs on this) -- safe here as
+/// `combinators`' `register`/`call_ref` memoization is keyed by `Hash` (`call_ref`'s also by parameter types), never by frame
+/// (see `eval_dyn_direct_call`'s own docs on this) -- safe here as
 /// long as any one literal reached from more than one iteration is
 /// always denoted from the same frame each time, true whenever a
 /// closure-typed parameter is simply threaded through the loop unchanged
@@ -318,8 +318,8 @@ pub(super) fn eval_dyn_tail_recursive(
 /// One more constraint worth being explicit about, found while verifying
 /// this by deliberately feeding `call_ref` the wrong frame here and
 /// confirming a test caught it (only one of two attempts actually did):
-/// `call_ref`/`register`'s own memoization is keyed by `root`'s `Hash`
-/// *alone*, never by which frame its captures resolve against -- sound
+/// `call_ref`/`register`'s own memoization is keyed by `root`'s `Hash` (`call_ref`'s also by parameter types)
+/// never by which frame its captures resolve against -- sound
 /// in `denote_closure`'s own world, where a single `param_types` is
 /// fixed for one whole proof attempt, so every call site for the same
 /// `root` necessarily agrees on it anyway. `eval_dyn`'s own frame
@@ -384,7 +384,7 @@ pub(super) fn eval_dyn_direct_call(
     // `LitLambdaExact` construction exactly, just resolving `root`'s own
     // captures against `root_frame` instead of `params`.
     let root_frame_types = dyn_frame_param_types(store, root_frame)?;
-    let call_fn = combinators.call_ref(root, &captures, &root_frame_types)?;
+    let call_fn = combinators.call_ref(root, &captures, &root_frame_types, &root_param_types)?;
     let env_expr = if captures.is_empty() {
         None
     } else {
@@ -397,7 +397,7 @@ pub(super) fn eval_dyn_direct_call(
         let e = match (root_param_types[pos], v) {
             // A closure of another arity can't be passed where a `Clo_k` is
             // expected (see `arg_denotation`).
-            (Some(k), DynDenoted::Clo(e, cc)) if shape::peel(store, cc.root).map(|(a, _, _)| a) == Some(k) => e,
+            (Some(k), DynDenoted::Clo(e, cc)) if value_arity(store, cc.root) == Some(k) => e,
             (None, DynDenoted::Int(e)) => e,
             // An `Int` parameter given a `Clo` was inlined above.
             _ => return None,
@@ -618,7 +618,7 @@ pub(super) fn eval_dyn_node( h: Hash, combinators: &mut ClosureCombinators, self
             }
             let env = build_env_expr_dyn(combinators, &captures, frame)?;
             let applied = kernel::app(sym, env);
-            let clo_ty = combinators.cp.clo_ty(arity);
+            let clo_ty = combinators.cp.clo_ty(value_arity(store, h)?);
             debug_assert_has_type(&combinators.cp.arith.p, &applied, &clo_ty, "eval_dyn: capturing closure value");
             Some(DynDenoted::Clo(applied, cc))
         }
@@ -682,7 +682,7 @@ pub fn prove_closure_expr_instance(store: &TermStore, h: Hash, args: &[i64]) -> 
     let (result_ty, denotation) = match denoted {
         DynDenoted::Int(e) => (combinators.cp.arith.int_ty(), e),
         DynDenoted::Clo(e, cc) => {
-            let (k, _, _) = shape::peel(store, cc.root)?;
+            let k = value_arity(store, cc.root)?;
             let ty = combinators.cp.clo_ty(k);
             (ty, e)
         }

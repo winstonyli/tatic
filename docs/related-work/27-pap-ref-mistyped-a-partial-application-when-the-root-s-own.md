@@ -1,5 +1,7 @@
 ## 27. pap_ref mistyped a partial application when the root's own saturated call itself returns a closure -- found and fixed
 
+*Since 2026-11-18 the fold below is `value_arity` (`proof/closures.rs`): `pap_extra_arity` is gone, its arity read as `value_arity(h) - k`.*
+
 A fresh, from-scratch audit (independent of the prior 26-section punch
 list) surfaced a genuine soundness bug in how `proof.rs` types a partial
 application. `pap_ref` builds the postulated Pi type for `mk_pap_h_k`,
