@@ -37,3 +37,26 @@ verifier's probe: still curried, interpreted, agreeing with `eval`). Deleting `D
 `dynamic_apply` needs an encoding for those or a decision to leave them to the interpreter. No timing was taken; the
 1.56x of `docs/related-work/` §9 compares curried with
 ordinary dispatch, not this rewrite with the stage chains.
+
+**A rec value, and how many modules stay curried** (p1 and p2, patch
+`docs/superpowers/spikes/2026-11-17-s2-p1p2-rec-curry-spike.patch`, on `83a9a9d`, the first patch included; runs
+`2026-11-17-s2-p1-*`, `-p2-*`, `-p2s-*`, and a second agent's reruns `-verify-s2-*`). Six hand-written terms use a
+multi-arity `rec` as a closure value at two arities (2 and 3 parameters, tail and non-tail self calls, a capture, an
+`if` choosing between two recs); all compile curried.
+
+- *Nested,* `rec g a. I (\b. body)`: `try_compile` declines all six, since the inner closure captures the rec's own
+  self-reference (`jit/compile.rs#build_read`). Its reverse trace checks, because it contracts to the flat rec.
+- *Wrapped,* the flat rec called directly under a unary wrapper `\x1. I (\x2. (rec g a b = body) x1 x2)` (free
+  variables lifted): all six compile unary, are `Accepted` (build 119,641 to 287,853, check 32,871 to 78,150), agree
+  with `eval`, and keep the rec's `loop $top`; a saturating call adds one 8-byte allocation and two `call_indirect`s at
+  the wrapper. Its reverse trace fails on all six ("replay does not end at the claimed term"): contracting the `I`s
+  leaves `\x. \y. R x y`, not `R`, an eta step `spec_check` does not have (the reason is an inference).
+- *Corpus:* across the non-ignored suite, 3 distinct terms end curried in `compile_specialised` without the retry and
+  0 with it, the rec extension changing nothing (no suite term is a curried rec value). Of the 3, two run in the
+  interpreter today and one, the bench pair `(rec v0 v1 v2 v3 = ..) 150 (\v0. \v1. v0+v1) 0`, installs through the
+  fallback prover. 5 further terms are curried only in tests that call `try_compile` directly. The 15 ignored tests
+  were not run.
+- *The link is unchecked in both patches:* `jit/compile.rs#curry_retry` returns the rewritten term as `specialised`,
+  and `try_install` proves it with nothing checking `h` against `h'`, so every retried install above rests on a
+  certificate that is not run (the second agent's finding). Building B means running the reverse trace before the
+  retry is kept, and an eta step, or no wrapped recs, for a rec value.
