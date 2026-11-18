@@ -73,7 +73,7 @@ The rewrite set is the spike's:
 - the entry's chain and every `Rec` chain stay flat, though a `Rec`'s body is rewritten;
 - `I` is one shared node, `\z. z`;
 - as in the spike, the memo is keyed by (hash, is-entry), and the entry's and each `Rec`'s chain are peeled by a loop,
-  not memoised, so a plain lambda equal to an entry link or a `Rec` body is still rewritten;
+  not memoised, so a plain lambda equal to a `Rec` body is still rewritten;
 - a smaller set, only the chains that block `unary()`, is parked (Docs).
 
 No de Bruijn shift is needed: each inner lambda is `I`'s argument, not under its binder.
@@ -234,8 +234,9 @@ Searched:
 The quickest check that can fail each claim:
 
 1. **`curry` unit tests**, in `specialise.rs`'s tests. Terms: the two curried rows, the bench pair (an `App`-headed
-   entry), a hand-made term with a shared multi-binder lambda, and two that share a chain with a flat one: an entry
-   link reused as a plain lambda, and a `Rec` body equal to a plain lambda (the entry's arity and the `Rec`'s `peel`
+   entry), a hand-made term with a shared multi-binder lambda, and two that share a chain with another: a plain
+   lambda equal to a link of another chain, and a `Rec` body equal to a plain lambda (an entry link cannot recur: it
+   would be a subterm of itself) (the entry's arity and the `Rec`'s `peel`
    are unchanged).
    - `check(&c.store, c.term, &c.trace, base)` is `Ok`.
    - `compile::build(&c.store, c.term)` is unary.
