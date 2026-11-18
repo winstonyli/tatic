@@ -31,10 +31,19 @@ rows read as unary (s2, 2026-11-18)"), so `VERDICTS` reads 37 / 3 / 0.
 |---|---|
 | `inconsistent_arity_runtime_chosen_instance` | L, C, H (in the stage chains), M; resolved by s2 |
 | `inconsistent_arity_capturing_instance` | H, L, Ev, S, C, M; resolved by s2 |
-| `a_pap_of_a_self_recursive_combinator` | H, L, Ev, P, M |
-| `a_pap_of_a_capturing_self_recursive_combinator` | H, L, Ev, P, M, S, N |
+| `a_pap_of_a_self_recursive_combinator` | P, M (H, L, Ev only in the wrapper's text; refreshed 2026-11-18) |
+| `a_pap_of_a_capturing_self_recursive_combinator` | P, M, N (H, L, Ev only in the wrapper's text; S gone; refreshed 2026-11-18) |
 | `open_redex_probe` | no fragment, by design |
 
+- The PAP rows, refreshed 2026-11-18 by the s3 survey (read from the code at `2eb0753`, not run). `specialise`
+  leaves both alone (the argument `R 3` is an `App`) and they compile as they are, so the curry never runs. Since
+  v0.12 the heap, scratch locals and env reads of the entry and both combinators are modelled table rows; they remain
+  only in the wrapper (`jit/lower_wat/templates.rs#emit_pap_wrapper`), the one text function, which is P. The first
+  refusal is at position 0: `\g. g 1` holds a closure call, read only when `fast`, and `fast` is false twice over,
+  since the wrapper has no record and the widths are {2, 3} (the `rec`'s `Pointer` record against `g 1`), which is M.
+  Past that, `parse` has no arm for an under-applied `CombinatorCall` (P), and, inferred, `pairing` would reject the
+  entry, since the source names the root as its callee while only the wrapper calls it. The capturing row's PAP
+  record holds in cell 0 a pointer to the record of `z` (N); its S is gone (v0.12 reads the captures).
 - `open_redex_probe` has a free variable, which the compiler declines to read (`jit/specialise.rs`, then
   `jit/compile.rs#build_read`); `jit/tests.rs` pins that, so it is not a coverage gap.
 - `oversized_source_with_a_shrinking_step` is not over a budget: the tree budget went with the work cap (j1), and
@@ -67,7 +76,7 @@ Mechanisms, ranked by rows moved:
 | mechanism | rows it moves |
 |---|---|
 | the closure environment as a modelled value (v0.12 steps 1 to 3, done), plus a non-tail `If` (done by s1: "A non-tail If in the source reading: a spike") | `picked_by_if` (+1, done) |
-| the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2; a specialiser that erases a once-used syntactic PAP also moves them, spike in "A rec's self as a value, and a PAP as a value: two spikes") |
+| the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2; a specialiser that erases a once-used syntactic PAP also moves them, spike in "A rec's self as a value, and a PAP as a value: two spikes"); decision x1 (2026-11-18) takes neither: an eta step expands every PAP into a closure and the PAP machinery is deleted (s3) |
 | the curried reading (stage chains as records, or the module made unary: "The curried rows read as unary: a spike") | both curried rows (+2, done by s2: "The curried rows read as unary (s2, 2026-11-18)") |
 
 The closure environment as a modelled value moved the two `over_application` rows (steps 1 to 3); the other rows each need it underneath. Decision z1 (2026-11-15) took it as the next goal-1
