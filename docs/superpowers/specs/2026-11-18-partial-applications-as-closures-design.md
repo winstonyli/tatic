@@ -156,8 +156,9 @@ steps. Contracting an expansion's `I`s leaves `\x1 .. xn. R↑ x1 .. xn`. The et
 `R e1 .. ek`. Curry repeatedly contracts an occurring expansion that contains no other occurring one, until
 none occur; this covers an inner expansion inside an outer one's `R↑`, and a redex can appear twice in the trace when
 a contraction re-exposes it. The eta preconditions (D2) hold by construction (curry rebuilds a `Rec` with its binder
-count and lifts R past the new binders); curry's `lower` of a contracted expansion returns `None` rather than
-asserting if one ever fails. A base that already holds an expansion's eta redex declines.
+count and lifts R past the new binders); curry's `lower` of a contracted expansion checks them with `debug_assert!`
+(decision c2 of 2026-11-19), and `check` rejects a release-build trace that breaks them (D2). A base that
+already holds an expansion's eta redex declines.
 
 Searched:
 
@@ -311,7 +312,7 @@ At C5 these fail or stop compiling; each is handled by name.
   moves to installed and is renamed `..._installs_curried`;
   `curry_keeps_a_base_identity_redex_over_a_rec_partial_application`;
   `curry_declines_a_base_that_holds_an_expansions_eta_redex` (beside a control that curries);
-  `lower_declines_a_head_that_uses_a_removed_binder`; and a mutation test over every curry trace of the census
+  and a mutation test over every curry trace of the census
   and the curry tests (drop, swap, retarget an `Eta`), which `check` must reject unless the mutant is a reordering of
   the same steps. C5, in `proof/tests/closures.rs`: the prover declines a raw root ending in a `Rec` PAP, on the
   seven shapes D3 names, and proves the saturated one.
