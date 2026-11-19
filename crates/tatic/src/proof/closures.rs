@@ -377,14 +377,22 @@ pub(super) fn return_type_of(store: &TermStore, h: Hash, arity: usize, self_idx:
         Shape::VarCall { .. } => Some(None),
         Shape::CombinatorCall { root, arity: callee_arity, args } => {
             param_types_for(store, root)?;
-            match args.len().cmp(&callee_arity) {
-                std::cmp::Ordering::Equal => {
-                    let types = param_types_at(store, root, |i| return_type_of(store, args[callee_arity - 1 - i], arity, self_idx, param_types))?;
-                    return_type_at(store, root, &types)
-                }
-                // A partial-application value: `root`'s value arity less the arguments supplied (`value_arity`).
-                std::cmp::Ordering::Less => Some(Some(value_arity(store, root)? - args.len())),
-                std::cmp::Ordering::Greater => Some(None), // over-application's own dispatch is always Int
+            // A partial-application value: `root`'s value arity less the arguments supplied (`value_arity`).
+            if args.len() < callee_arity {
+                return Some(Some(value_arity(store, root)? - args.len()));
+            }
+            let sat_args = &args[..callee_arity];
+            let types = param_types_at(store, root, |i| return_type_of(store, sat_args[callee_arity - 1 - i], arity, self_idx, param_types))?;
+            let sat = return_type_at(store, root, &types)?;
+            // Each extra `Int` argument peels one arrow of the saturated result's flat `Clo_m` (`Int` at zero); an
+            // `Int` result, or more extra arguments than arrows, has no type.
+            match args.len() - callee_arity {
+                0 => Some(sat),
+                extra => match sat? {
+                    m if extra < m => Some(Some(m - extra)),
+                    m if extra == m => Some(None),
+                    _ => None,
+                },
             }
         }
         Shape::OtherCall => None,

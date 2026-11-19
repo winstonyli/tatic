@@ -192,19 +192,24 @@ pub(super) fn denote_closure(
                     return Some(if returns_clo { Denoted::Clo(sat_applied) } else { Denoted::Int(sat_applied) });
                 }
 
-                if !returns_clo {
-                    return None; // over-application of a plain Int result: genuinely out of scope
-                }
+                // Each extra `Int` argument peels one arrow of the saturated `Clo_m`, so `Clo_{m-extra}` is left, `Int`
+                // at zero; an `Int` result, or more extras than arrows, is out of scope (`return_type_of`).
                 let extra_args = &args[arity..];
+                let left = return_ty?.checked_sub(extra_args.len())?;
                 let mut extra_arg_exprs = Vec::with_capacity(extra_args.len());
                 for &a in extra_args {
                     let e = denote_closure(a, self_calls, param_types, combinators, params)?.int()?;
                     extra_arg_exprs.push(e);
                 }
                 let applied = apply_n(sat_applied, extra_arg_exprs);
-                let int_ty = combinators.cp.arith.int_ty();
-                debug_assert_has_type(&combinators.cp.arith.p, &applied, &int_ty, "denote_closure: over-application dispatch");
-                Some(Denoted::Int(applied))
+                if left == 0 {
+                    let int_ty = combinators.cp.arith.int_ty();
+                    debug_assert_has_type(&combinators.cp.arith.p, &applied, &int_ty, "denote_closure: over-application dispatch");
+                    return Some(Denoted::Int(applied));
+                }
+                let clo_ty = combinators.cp.clo_ty(left);
+                debug_assert_has_type(&combinators.cp.arith.p, &applied, &clo_ty, "denote_closure: over-application dispatch");
+                Some(Denoted::Clo(applied))
             }
         },
         Shape::OtherCall => None,

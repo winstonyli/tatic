@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Partial applications as closures

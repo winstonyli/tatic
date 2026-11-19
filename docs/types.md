@@ -283,17 +283,19 @@ the counterpart of `compile.rs`'s `register_partial_app` and
 
 ```
 h peels to (n, body, _)   m > 0
-Γ ⊢ h(a_1,...,a_n) : Clo     (LitLambda-Sat, §4.5, must derive Clo)
+Γ ⊢ h(a_1,...,a_n) : Clo_k, m <= k     (LitLambda-Sat, §4.5, must derive Clo)
 Γ ⊢ a_{n+1} : Int  ...  Γ ⊢ a_{n+m} : Int
 ──────────────────────────────────────────  (LitLambda-Over)
-Γ ⊢ h(a_1,...,a_{n+m}) : Int
+Γ ⊢ h(a_1,...,a_{n+m}) : Clo_{k-m}   (Int when m = k)
 ```
 
 Over-application: `h`'s own saturated call is typed first (exactly the
 rule above), and only when it derives `Clo` is the result called directly
 on the extra `m` arguments — the *same* rule as `Var-App`, just with the
 callee freshly computed rather than read from
-`Γ`. A saturated call that derives `Int` makes `LitLambda-Over` simply
+`Γ`. The saturated result is `Clo_k`, a flat `Int -> .. -> Int` chain, so each
+extra argument peels one arrow and `m ≤ k` is required: the result is `Clo_{k-m}`,
+or `Int` at `m = k` (`return_type_of`, `denote_closure`). A saturated call that derives `Int` makes `LitLambda-Over` simply
 not apply — `h(a_1,...,a_{n+m})` has no derivation, the term is outside
 the fragment (`compile.rs` itself has no such check at all, see 6.1).
 
@@ -315,7 +317,8 @@ a self-call, any arity                 ⟹  Int             (Self-App)
 calling a Var (parameter or capture)   ⟹  Int             (Var-App)
 h' a literal lambda, exactly saturated ⟹  return_type_at(h', param_types_at(h', a))
 h' a literal lambda, under-applied     ⟹  Clo             (PAP value)
-h' a literal lambda, over-applied      ⟹  Int             (dispatched result)
+h' a literal lambda, over-applied      ⟹  the saturated Clo_m less the extras (Int at zero;
+                                          none for an Int result or more extras than arrows)
 h' bare, as a value (Abs/Rec)          ⟹  Clo_{value_arity(h')}
 ```
 

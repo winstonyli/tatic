@@ -737,3 +737,45 @@ fn one_combinator_called_at_two_parameter_types_gets_one_postulate_per_type() {
 
     check_closed_closure_proof(&s, f, &[5], 11);
 }
+
+// --- over-applications whose result still has arrows left (spec D4) ------------------------------------------
+//
+// `(\k. k)` hands back a closure, so the saturated call returns a `Clo_m` and the extra arguments peel only some of its
+// arrows. Typing the over-application `Int` made the root's value arity too short and the debug type check panic.
+
+#[test]
+fn an_over_application_returning_a_closure_with_arrows_left_gets_a_closure_proof() {
+    let mut s = TermStore::new();
+    let h = source(
+        &mut s,
+        r"(\x. (\k. k) (\y. (\p. (\k. k) (\q. (\k. k) (\r. p * 100 + q * 10 + r + y))) x y)) 5 7 3",
+    );
+    check_closed_closure_proof(&s, h, &[], 580);
+}
+
+#[test]
+fn an_over_application_returning_a_closure_with_arrows_left_with_a_computed_argument_gets_a_closure_proof() {
+    let mut s = TermStore::new();
+    let h = source(
+        &mut s,
+        r"(\x. (\k. k) (\y. (\p. (\k. k) (\q. (\k. k) (\r. p * 100 + q * 10 + r + y))) (x + 1) y)) 5 7 3",
+    );
+    check_closed_closure_proof(&s, h, &[], 680);
+}
+
+#[test]
+fn an_over_application_returning_a_closure_with_arrows_left_with_a_capture_gets_a_closure_proof() {
+    let mut s = TermStore::new();
+    let h = source(
+        &mut s,
+        r"\n. (\x. (\k. k) (\y. (\p. (\k. k) (\q. (\k. k) (\r. p * 100 + q * 10 + r + y + n))) x y)) 5 7 3",
+    );
+    check_closed_closure_proof(&s, h, &[1], 581);
+}
+
+#[test]
+fn an_over_applications_closure_result_used_as_a_value_gets_a_closure_proof() {
+    let mut s = TermStore::new();
+    let h = source(&mut s, r"\n. (\f. f 5) ((\a b. (\k. k) (\c d. a + b + c + d)) n 1 2)");
+    check_closed_closure_proof(&s, h, &[10], 18);
+}
