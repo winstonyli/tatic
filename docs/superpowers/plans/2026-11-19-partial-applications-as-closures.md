@@ -35,6 +35,19 @@ the order, the test terms and the plan-level choices. The Prototype section hold
 - In tests, `R2` is `rec f n acc = if n <= 0 then acc else f (n - 1) (n * acc)` (the census rec), `R3` is
   `rec g b c d = if b <= 0 then c + d else g (b - 1) (c + 1) d`, and `I` is written `(\k. k)` in source. `H` is
   `\n. if n == 1000 then (\g. g 9) ((\a. (\k. k) (rec f b c = if b <= 0 then c else f (b - 1) (c + a))) (n + 1) 5) else n * 2`.
+- Before a task's first recorded run, `(Get-PSDrive C).Free/1GB` is at least 5; under that, stop and report (LONG_RUNS.md).
+
+## Review Focus
+
+Shapes no task's tests name, most likely first. C5 Step 1 pins each as agreement only (`jit.apply == eval::apply_term`
+for every listed input, no `stats` assertion), so a decline is fine and a wrong value is not:
+1. A partial application of the rec's own self-reference (not a literal `Rec`, so curry leaves it):
+   `rec f a b = if a <= 0 then b else (\h. h b) (f (a - 1))`, inputs `[3, 1]`, `[0, 5]`.
+2. A partial application picked by an `If`: `\c. (\g. g 1) (if c > 0 then R2 3 else R2 4)`, c in `[-1, 1]`.
+3. One expansion called twice: `\z. (\g. g 1 + g 2) (R2 z)`, z in `[0, 3]`.
+4. A partial application made inside a lambda and returned: `\z. (\mk. (mk z) 5) (\u. R2 u)`, z in `[0, 3]`.
+5. An R that captures the variable it is also applied to: `\x. (\h. h 1) ((rec f n acc = if n <= 0 then acc + x else f (n - 1) (n * acc)) x)`,
+   x in `[-2, 0, 3]` (the lift of a captured `Var` past the new binders).
 
 ---
 
@@ -141,8 +154,10 @@ the order, the test terms and the plan-level choices. The Prototype section hold
 - Test: `crates/tatic/src/jit/specialise/tests.rs`, `crates/tatic/src/proof/tests/baseline.rs`,
   `crates/tatic/src/jit/tests.rs`, `crates/tatic/src/jit/over_application_tests.rs`
 
-- [ ] **Step 1: The shapes list**, `pub(crate) const REC_EXPANSIONS: &[(&str, &str, usize)]` (name, source, `Step::Eta`
-  count in curry's trace; read by Steps 2 and 3), closed unless stated otherwise. An eta redex depends only on
+- [ ] **Step 1: The shapes list**, `pub(crate) fn rec_expansions() -> Vec<(&'static str, String, usize)>` (name,
+  source, `Step::Eta` count in curry's trace; read by Steps 2 and 3), closed unless stated otherwise. The table is
+  written with the shorthand; the function replaces each `R2` and `R3` with its source in parentheses
+  (`str::replace`), and the Review Focus test reuses it through a `pub(crate) fn expand_shorthand(&str) -> String`. An eta redex depends only on
   R and n, so the count is the number of distinct (R, n) pairs, and two expansions of one R share a step:
 
   | name | source | Eta |
@@ -164,7 +179,7 @@ the order, the test terms and the plan-level choices. The Prototype section hold
   The last row uses a different R for the spine so that a wrongly expanded saturated `R3 3 4 5` would add a second
   Eta and fail the count. A 1-binder `Rec` value is never expanded (n ≥ 2 only).
 - [ ] **Step 2: Write the failing curry tests** in `specialise/tests.rs`:
-  - `curry_expands_every_rec_under_application`: for each `REC_EXPANSIONS` row, `curried_checked`. Then the count
+  - `curry_expands_every_rec_under_application`: for each `rec_expansions()` row, `curried_checked`. Then the count
     of `Step::Eta` in `c.trace` equals the row's count, and `eval::apply_term` agrees on base and `c.term` (args
     `[3]` where the source has an entry binder, `[]` otherwise).
   - `curry_leaves_what_is_not_an_under_application`: `curry` returns `None` for the entry rec `R2` as the base, for
@@ -186,7 +201,7 @@ the order, the test terms and the plan-level choices. The Prototype section hold
     `compile_specialised(&s, h)` returns without a panic.
 - [ ] **Step 3: Write the mutation test** in `baseline.rs`,
   `every_mutated_curry_trace_is_rejected_unless_it_reorders_the_same_steps`. For every `census()` term and every
-  `REC_EXPANSIONS` source whose curry is `Some(c)`, build these mutants:
+  `rec_expansions()` source whose curry is `Some(c)`, build these mutants:
   - drop each step;
   - swap each adjacent pair;
   - retarget each `Eta` to every other node hash of the trace's redexes and to `c.term`.
@@ -208,6 +223,10 @@ the order, the test terms and the plan-level choices. The Prototype section hold
     test it). Only a redex of a recorded `(R*, n)` is contracted, by hash with replace-all as the checker does
   (`spec_check.rs#replace_all`), so a base-resident `\a b. R a b` of the same hash is contracted too, the comparison
   with `base` fails and curry declines (`curry_declines_a_base_that_holds_an_expansions_eta_redex`).
+  - The contraction is a new `fn lower(s: &mut TermStore, r: Hash, by: u32, depth: u32, memo: &mut HashMap<(Hash, u32), Hash>) -> Hash`
+    beside `lift` in `specialise.rs` (its inverse: R* shifted down by n). Its caller `debug_assert!`s the D2
+    preconditions before calling it (n leading binders, the `App`^n spine in order, a literal `Rec` of n binders, R*
+    free of the xi), per decision c2.
   - The C2 comparison runs on the term after the loop; the `MAX_STEPS` and `MAX_NODES` declines count the whole trace.
   - Expect the Step 4 filter and `cargo test -j 10 -p tatic --lib -- spec_check baseline` to pass. The full suite
     moves no `BASELINE` or `VERDICTS` row (the arm still compiles the PAP rows first).
@@ -233,9 +252,11 @@ the order, the test terms and the plan-level choices. The Prototype section hold
       `[0, 2]`, `got == want || (got.is_err() && want.is_err())` (the rule of `proof/tests/gate.rs#applies_like_eval`: the JIT
       traps where eval says `DivByZero`; the x-chain must evaluate `ei'` once, before the closure is made), then
       `compiled == 1`.
+  - In `jit/tests.rs`, `the_review_focus_shapes_agree_with_eval`: the five Review Focus shapes through `expand_shorthand`, one `JitEngine` each,
+    agreement only. They pass before the cut too; the cut must keep them passing.
 - [ ] **Step 2: Cut** per spec D3, plus the `testing/ir_fuzz.rs` fixture and generator branch.
 - [ ] **Step 3: Rewrite the tests** in the spec's Tests section (Rewritten, Renamed, Deleted). The decompile mutation
-  floor becomes `applied >= 190` (the spec says only "under the 194 that remain").
+  floor becomes `applied >= 190`.
 - [ ] **Step 4: Rows, then goldens,** per spec Tests, "Regenerated and renamed".
   - First the pins: flip the two PAP `VERDICTS` rows to `Accepted` and regenerate the two PAP `BASELINE` rows
     (`tree` from `print_baseline_rows`), because `census_gate_work` skips other rows. These are expected pin moves.
@@ -268,6 +289,6 @@ the order, the test terms and the plan-level choices. The Prototype section hold
 ## End-state fit
 
 As the spec's End-state fit, one row per task: C0 D4, C1 D2, C2 D0a, C3 D0b, C4 D1, C5 D3 (prover, compiler, the
-one-variant enums). Plan-only placements: `REC_EXPANSIONS` in `testing/test_corpus.rs` (C4),
+one-variant enums). Plan-only placements: `rec_expansions` and `expand_shorthand` in `testing/test_corpus.rs` (C4),
 `over_application_tests.rs` (C0). Guards: none, see the spec; C5's one-off `rg` is the check.
 

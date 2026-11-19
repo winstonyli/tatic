@@ -119,7 +119,8 @@ while a closure flows in; the nested lambda's capture is typed `Int` and `arg_de
 
 The scan also walks lambdas (in value position and as call roots) and `Rec`s, with a binder depth (the dual of
 `free_vars`), and records a call `Var(j) a1 .. ak` with j ≥ depth as a call of outer variable j - depth at arity k;
-like `free_vars` it skips the enclosing `rec`'s self-reference at every depth. It memoises on (hash, depth), as the
+it skips the enclosing `rec`'s self-reference at depth > 0, while a non-saturated self-call at depth 0 stays a
+`VarCall` of `self_idx`, as today (decision e1 of 2026-11-19). It memoises on (hash, depth), as the
 checker's helpers do, so a shared doubling chain inside a nested lambda costs linear work. Its readers are unchanged, and what
 they read is now right:
 
@@ -288,7 +289,7 @@ At C5 these fail or stop compiling; each is handled by name.
   injected slot's label stops naming a wrapper, still pinning the gate's refusal of an unread `Item::Text` slot (the
   deleted "a partial application" case above passes vacuously once `try_compile` declines it).
 - **Corpus-wide.** `verify/decompile/tests.rs`'s two corpus tests build each term through `compile_specialised`; the
-  `MakePap` mutation kind and its helpers go, and the `applied >= 200` floor drops under the 194 mutants that remain.
+  `MakePap` mutation kind and its helpers go, and the `applied >= 200` floor becomes `applied >= 190`, under the 194 mutants that remain (decision f1 of 2026-11-19).
 - **Fuzz.** `compiled_and_interpreted_agree_on_random_terms` proves a generated sub-term with
   `prove_tail_recursive_universal` directly, and its generator emits raw PAPs (one failure off by flag). The test
   proves `compile_specialised`'s term for it instead (the raw term when nothing was specialised), the term the JIT
