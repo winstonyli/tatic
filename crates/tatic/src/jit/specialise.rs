@@ -321,6 +321,43 @@ fn lift(s: &mut TermStore, t: Hash, by: u32, depth: u32, memo: &mut HashMap<(Has
     r
 }
 
+/// `t` with every variable free at `depth` (index `>= depth`) lowered by `by`: the inverse of `lift`, and the checker's
+/// η contraction `R↑ -> R`. Every such variable must be at least `by` past `depth` (R mentions no eta binder).
+fn lower(s: &mut TermStore, t: Hash, by: u32, depth: u32, memo: &mut HashMap<(Hash, u32), Hash>) -> Hash {
+    if let Some(&r) = memo.get(&(t, depth)) {
+        return r;
+    }
+    let r = match s.resolve(t).clone() {
+        Term::Var(i) if i >= depth => {
+            debug_assert!(i >= depth + by, "an eta redex's rec mentions one of its binders");
+            s.var(i - by)
+        }
+        Term::Var(_) | Term::Lit(_) => t,
+        Term::Prim(op, a, b) => {
+            let (a, b) = (lower(s, a, by, depth, memo), lower(s, b, by, depth, memo));
+            s.prim(op, a, b)
+        }
+        Term::If(c, x, y) => {
+            let (c, x, y) = (lower(s, c, by, depth, memo), lower(s, x, by, depth, memo), lower(s, y, by, depth, memo));
+            s.if_(c, x, y)
+        }
+        Term::Abs(b) => {
+            let b = lower(s, b, by, depth + 1, memo);
+            s.abs(b)
+        }
+        Term::App(f, a) => {
+            let (f, a) = (lower(s, f, by, depth, memo), lower(s, a, by, depth, memo));
+            s.app(f, a)
+        }
+        Term::Rec(b) => {
+            let b = lower(s, b, by, depth + 1, memo);
+            s.rec(b)
+        }
+    };
+    memo.insert((t, depth), r);
+    r
+}
+
 /// `t` with every occurrence of `target` replaced by `with`, in one pass.
 fn replace(s: &mut TermStore, t: Hash, target: Hash, with: Hash, memo: &mut HashMap<Hash, Hash>) -> Hash {
     if t == target {
@@ -379,12 +416,17 @@ fn size(s: &TermStore, t: Hash) -> usize {
 /// closure value has arity 1 and the module can be `unary`. No de Bruijn shift is needed: each inner lambda is `I`'s
 /// argument, not under its binder.
 ///
+/// A `Rec` of n ≥ 2 binders under-applied to k < n arguments, or standing bare (k = 0, never the entry), is expanded
+/// (spec D1): `R e1 .. ek` becomes `(\x1 .. xk. I (\y1. I (.. I (\ym. R↑ x1 .. xk y1 .. ym)))) e1 .. ek`, so every
+/// call the module makes is exact. A `Rec` in head position, and any saturated call, is left as it is.
+///
 /// The returned trace runs the other way from `specialise`'s: from the rewritten `term` back to `base`, one `BetaV`
-/// per distinct inserted redex `App(I, Abs ..)`, parents first, so `check(&c.store, c.term, &c.trace, base)` certifies
-/// it. `None` when the base is over `MAX_NODES` or open (the checker would reject it whatever the trace), when
-/// stripping the inserted redexes does not give the base back (it holds an `I (\..)` of its own, which the replay would
-/// contract too; a base `I e` with `e` not a lambda is kept and certifies), when nothing is inserted, or when the
-/// result needs more than `MAX_STEPS` steps or is over `MAX_NODES`.
+/// per distinct inserted redex `App(I, Abs ..)`, parents first, then one `Eta` per contraction of an expansion's
+/// `\x1 .. xn. R x1 .. xn`, innermost first, so `check(&c.store, c.term, &c.trace, base)` certifies it. `None` when
+/// the base is over `MAX_NODES` or open (the checker would reject it whatever the trace), when that replay does not
+/// give the base back (it holds an `I (\..)` of its own, or an expansion's eta redex, which the replay would contract
+/// too; a base `I e` with `e` not a lambda is kept and certifies), when nothing is inserted, or when the result needs
+/// more than `MAX_STEPS` steps or is over `MAX_NODES`.
 pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
     // `specialise`'s own entry test; it also bounds the recursion below at `MAX_NODES` deep.
     if size(from, base) > MAX_NODES || has_free(from, base, 0, &mut HashMap::new()) {
@@ -395,47 +437,147 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
         let v = to.var(0);
         to.abs(v)
     };
-    /// Rebuilds `h` into `to`. Memoised by `(h, entry)`: only the root is the entry, and the entry's and each `Rec`'s
-    /// chain are peeled by a loop, never memoised, so a plain lambda equal to a `Rec`'s body is still rewritten.
-    fn go(from: &TermStore, to: &mut TermStore, h: Hash, id: Hash, entry: bool, memo: &mut HashMap<(Hash, bool), Hash>) -> Hash {
-        if let Some(&c) = memo.get(&(h, entry)) {
+    /// What the rebuild carries: the rewritten term's store `to`; `out`, where the replay's terms (`strip`ped, then
+    /// eta-contracted) live, with `strip`'s memo; the shared `I`; `go`'s memo; and each expansion's `R*` (`expand`).
+    struct Cx {
+        to: TermStore,
+        out: TermStore,
+        id: Hash,
+        memo: HashMap<(Hash, bool), Hash>,
+        smemo: HashMap<Hash, Hash>,
+        rs: Vec<Hash>,
+    }
+    let mut cx = Cx { to, out: TermStore::new(), id, memo: HashMap::new(), smemo: HashMap::new(), rs: Vec::new() };
+    fn rec_binders(s: &TermStore, t: Hash) -> Option<usize> {
+        match *s.resolve(t) {
+            Term::Rec(b) => Some(count_abs(s, b)),
+            _ => None,
+        }
+    }
+    /// Rebuilds `h` into `cx.to`. Memoised by `(h, entry)`: only the root is the entry, and the entry's and each `Rec`'s
+    /// chain are peeled by a loop, never memoised, so a plain lambda equal to a `Rec`'s body is still rewritten. A
+    /// `Rec` of n >= 2 binders that is not the entry and not a spine head is expanded (k = 0), and so is a spine headed
+    /// by one with fewer than n arguments.
+    fn go(from: &TermStore, cx: &mut Cx, h: Hash, entry: bool) -> Hash {
+        if let Some(&c) = cx.memo.get(&(h, entry)) {
             return c;
         }
         let c = match from.resolve(h).clone() {
-            t @ (Term::Var(_) | Term::Lit(_)) => to.intern(t),
+            t @ (Term::Var(_) | Term::Lit(_)) => cx.to.intern(t),
             Term::Prim(op, a, b) => {
-                let (a, b) = (go(from, to, a, id, false, memo), go(from, to, b, id, false, memo));
-                to.prim(op, a, b)
+                let (a, b) = (go(from, cx, a, false), go(from, cx, b, false));
+                cx.to.prim(op, a, b)
             }
             Term::If(c, x, y) => {
-                let (c, x, y) = (go(from, to, c, id, false, memo), go(from, to, x, id, false, memo), go(from, to, y, id, false, memo));
-                to.if_(c, x, y)
+                let (c, x, y) = (go(from, cx, c, false), go(from, cx, x, false), go(from, cx, y, false));
+                cx.to.if_(c, x, y)
             }
-            Term::App(f, a) => {
-                let (f, a) = (go(from, to, f, id, false, memo), go(from, to, a, id, false, memo));
-                to.app(f, a)
-            }
-            Term::Rec(b) => {
-                let k = count_abs(from, b);
-                let mut r = go(from, to, peel(from, b, k), id, false, memo);
-                for _ in 0..k {
-                    r = to.abs(r);
+            Term::App(..) => {
+                let (head, args) = unwind(from, h);
+                match rec_binders(from, head) {
+                    Some(n) if n >= 2 && args.len() < n => expand(from, cx, head, &args),
+                    // A spine head is never a bare value, so a `Rec` there is rebuilt as it is.
+                    heads => {
+                        let mut f = if heads.is_some() { rec(from, cx, head) } else { go(from, cx, head, false) };
+                        for a in args {
+                            let a = go(from, cx, a, false);
+                            f = cx.to.app(f, a);
+                        }
+                        f
+                    }
                 }
-                to.rec(r)
             }
+            Term::Rec(_) => match rec_binders(from, h) {
+                Some(n) if n >= 2 && !entry => expand(from, cx, h, &[]),
+                _ => rec(from, cx, h),
+            },
             Term::Abs(_) => {
                 let k = count_abs(from, h);
-                let body = go(from, to, peel(from, h, k), id, false, memo);
-                let mut r = to.abs(body);
+                let body = go(from, cx, peel(from, h, k), false);
+                let mut r = cx.to.abs(body);
                 for _ in 1..k {
-                    r = if entry { r } else { to.app(id, r) };
-                    r = to.abs(r);
+                    r = if entry { r } else { cx.to.app(cx.id, r) };
+                    r = cx.to.abs(r);
                 }
                 r
             }
         };
-        memo.insert((h, entry), c);
+        cx.memo.insert((h, entry), c);
         c
+    }
+    /// A `Rec` rebuilt with its binder count (its body rewritten).
+    fn rec(from: &TermStore, cx: &mut Cx, h: Hash) -> Hash {
+        let Term::Rec(b) = *from.resolve(h) else { unreachable!("`rec` takes a `Rec`") };
+        let k = count_abs(from, b);
+        let mut r = go(from, cx, peel(from, b, k), false);
+        for _ in 0..k {
+            r = cx.to.abs(r);
+        }
+        cx.to.rec(r)
+    }
+    /// The expansion of `R e1 .. ek` (R the `Rec` `r` of n binders, k = `args.len()` < n, possibly 0):
+    /// `(\x1 .. xk. I (\y1. I (.. I (\ym. R↑ x1 .. xk y1 .. ym)))) e1' .. ek'`, m = n - k, `R↑` = R rewritten and lifted
+    /// past the n new binders. Records the expansion's `R*`: R rewritten, its `I`s and its own inner expansions contracted
+    /// (`go` runs innermost first, so those are recorded already), which is what R is when `contract` reaches this
+    /// expansion's redex.
+    fn expand(from: &TermStore, cx: &mut Cx, r: Hash, args: &[Hash]) -> Hash {
+        let n = rec_binders(from, r).expect("`expand` takes a `Rec`") as u32;
+        let rewritten = rec(from, cx, r);
+        let stripped = strip(&cx.to, &mut cx.out, cx.id, rewritten, &mut cx.smemo);
+        let r_star = contract(&mut cx.out, stripped, &cx.rs, &mut Vec::new());
+        if !cx.rs.contains(&r_star) {
+            cx.rs.push(r_star);
+        }
+        let mut t = lift(&mut cx.to, rewritten, n, 0, &mut HashMap::new());
+        for j in (0..n).rev() {
+            let x = cx.to.var(j);
+            t = cx.to.app(t, x);
+        }
+        for _ in args.len()..n as usize {
+            t = cx.to.abs(t);
+            t = cx.to.app(cx.id, t);
+        }
+        for _ in args {
+            t = cx.to.abs(t);
+        }
+        for &a in args {
+            let a = go(from, cx, a, false);
+            t = cx.to.app(t, a);
+        }
+        t
+    }
+    /// `t` with the eta redex of every recorded `R*` contracted, one `Eta` step per contraction. Only a redex built
+    /// from a recorded `R*` is contracted, by hash everywhere it occurs, as the checker does, so an outer redex waits
+    /// until the inner ones in it are gone, and a base that holds one of these redexes is contracted too (and then
+    /// misses the base).
+    fn contract(out: &mut TermStore, mut t: Hash, rs: &[Hash], steps: &mut Vec<Step>) -> Hash {
+        loop {
+            let before = steps.len();
+            for &r in rs {
+                let n = rec_binders(out, r).expect("a recorded `R*` is a `Rec`") as u32;
+                // The D2 shape, by construction: n leading binders, `App`^n(R↑, Var(n-1), .., Var(0)), R a literal
+                // `Rec` of n binders (`rec_binders`), R free of the binders (`lower` asserts it).
+                let lifted = lift(out, r, n, 0, &mut HashMap::new());
+                let mut redex = lifted;
+                for j in (0..n).rev() {
+                    let x = out.var(j);
+                    redex = out.app(redex, x);
+                }
+                for _ in 0..n {
+                    redex = out.abs(redex);
+                }
+                let contracted = lower(out, lifted, n, 0, &mut HashMap::new());
+                debug_assert_eq!(contracted, r, "lower inverts lift");
+                let next = replace(out, t, redex, contracted, &mut HashMap::new());
+                if next != t {
+                    steps.push(Step::Eta { redex });
+                    t = next;
+                }
+            }
+            if steps.len() == before || steps.len() > MAX_STEPS {
+                return t;
+            }
+        }
     }
     /// An inserted redex: `I` applied to a lambda. The only `App(I, _)` curry makes, and the only one `strip` removes.
     fn inserted(to: &TermStore, id: Hash, t: Hash) -> bool {
@@ -474,10 +616,14 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
         memo.insert(t, c);
         c
     }
-    let term = go(from, &mut to, base, id, true, &mut HashMap::new());
-    // The replay: the `BetaV` steps below contract exactly the inserted redexes, so the trace ends at `base` only if
-    // stripping them gives `base` back (it does not when `base` holds an `I (\..)` of its own).
-    if strip(&to, &mut TermStore::new(), id, term, &mut HashMap::new()) != base {
+    let term = go(from, &mut cx, base, true);
+    let Cx { to, mut out, id, mut smemo, rs, .. } = cx;
+    // The replay: the `BetaV` steps below contract exactly the inserted redexes, then the `Eta` steps contract each
+    // expansion's eta redex. The trace ends at `base` only if that gives `base` back (it does not when `base` holds an
+    // `I (\..)` of its own, or an expansion's eta redex).
+    let stripped = strip(&to, &mut out, id, term, &mut smemo);
+    let mut etas = Vec::new();
+    if contract(&mut out, stripped, &rs, &mut etas) != base {
         return None;
     }
     // Every node once, children before parents; reversed, parents come first, so contracting one inserted redex
@@ -501,8 +647,9 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
             Term::Abs(b) | Term::Rec(b) => stack.push((b, false)),
         }
     }
-    let trace: Vec<Step> =
+    let mut trace: Vec<Step> =
         order.into_iter().rev().filter(|&t| inserted(&to, id, t)).map(|redex| Step::BetaV { redex }).collect();
+    trace.extend(etas);
     if trace.is_empty() || trace.len() > MAX_STEPS || size(&to, term) > MAX_NODES {
         return None;
     }

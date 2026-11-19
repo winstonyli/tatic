@@ -829,20 +829,19 @@ fn the_mixed_arity_closure_loop_installs_curried_through_the_gate() {
     assert!(matches!(verdict, crate::proof::gate::Verdict::Accepted), "{verdict:?}");
 }
 
-/// A `rec` closure value called at two arities: its curry would need an eta step in the reverse trace, so `curry`
-/// declines it and `build` declines the mixed-arity module; the interpreter answers (PARKED "A multi-arity `rec`
-/// closure value").
+/// A `rec` closure value called at two arities: curry expands it at both (k = 0 and k = 1) with one eta step, so the
+/// module is unary and installs.
 #[test]
-fn a_rec_value_called_at_two_arities_is_interpreted() {
+fn a_rec_value_called_at_two_arities_installs_curried() {
     const TEXT: &str = r"\pick. (\f. if 0 < pick then f 100 2 else (\h. h 3) (f 1)) (if 0 < pick then (rec g a b = if a <= 0 then b else g (a - 1) (b + 1)) else (rec g a b = if a <= 0 then b else g (a - 1) (b + 2)))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
-    assert!(crate::jit::compile::compile_specialised(&s, h).is_none());
+    assert!(crate::jit::compile::compile_specialised(&s, h).is_some());
     let mut jit = JitEngine::new();
     for pick in [1, -1] {
         assert_eq!(jit.apply(&s, h, &[pick]), eval::apply_term(&s, h, &[pick]), "pick={pick}");
     }
-    assert_eq!((jit.stats.compiled, jit.stats.interpreted), (0, 2));
+    assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0));
 }
 
 /// Review Focus 1: `specialise` contracts `(\u. ..) 5`, and its `sp.term` is still mixed-arity, so the curry runs

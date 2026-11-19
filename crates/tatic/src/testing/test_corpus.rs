@@ -139,3 +139,41 @@ pub(crate) fn held_out_a(s: &mut TermStore) -> Hash {
 pub(crate) fn held_out_b(s: &mut TermStore) -> Hash {
     source(s, "rec f k acc = if k <= 0 then acc else f (k - 2) ((acc * 3) - k)")
 }
+
+/// `R2` and `R3` of the s3 tests' shorthand, replaced by their sources in parentheses.
+pub(crate) fn expand_shorthand(src: &str) -> String {
+    src.replace("R2", "(rec f n acc = if n <= 0 then acc else f (n - 1) (n * acc))")
+        .replace("R3", "(rec g b c d = if b <= 0 then c + d else g (b - 1) (c + 1) d)")
+}
+
+/// Every shape of a `Rec` under-application curry expands (spec D1): name, source, and the number of `Step::Eta` in
+/// curry's trace. An eta redex depends only on R and its arity, so the count is the number of distinct Rs, and two
+/// expansions of one R share a step.
+pub(crate) fn rec_expansions() -> Vec<(&'static str, String, usize)> {
+    [
+        ("value_argument", r"(\h. h 1) (R2 3)", 1),
+        ("computed_argument", r"\z. (\h. h 1) (R2 (z + 1))", 1),
+        ("capture", r"\z. (\h. h 1) ((rec f n acc = if n <= 0 then acc + z else f (n - 1) (n * acc)) 3)", 1),
+        (
+            "capture_of_an_outer_rec_parameter",
+            r"(rec o a b = if a <= 0 then (\h. h 1) ((rec f n acc = if n <= 0 then acc + b else f (n - 1) (n * acc)) a) else o (a - 1) b) 2 7",
+            1,
+        ),
+        ("nested", r"(\h. h 1) ((rec f n acc = if n <= 0 then (\k. k 2) (R2 acc) else f (n - 1) (n * acc)) 3)", 2),
+        ("closed_inner", r"(\h. h 1) ((rec f n acc = if n <= 0 then (\k. k 2) (R2 3) + acc else f (n - 1) (n * acc)) 3)", 2),
+        ("r3_k1", r"(\h. h 5 6) (R3 4)", 1),
+        ("r3_k2", r"(\h. h 6) (R3 4 5)", 1),
+        ("k0_lambda_body", r"(\g. g 0 3 4) (\u. R2)", 1),
+        ("k0_inside_an_expansions_r", r"(\h. h 1) ((rec f n acc = if n <= 0 then (\k. k acc 1 2) R3 else f (n - 1) (n * acc)) 3)", 2),
+        (
+            "k0_base_identity",
+            r"\n. (\g. g 9) ((\a. (\k. k) (rec f b c = if b <= 0 then c else f (b - 1) (c + a))) (n + 1) 5)",
+            1,
+        ),
+        ("k0_and_k1_of_one_rec", r"(\f g. f 1 2 + g 3) R2 (R2 4)", 1),
+        ("a_saturated_spine_beside_one", r"(\h. h 1 + R3 3 4 5) (R2 2)", 1),
+    ]
+    .into_iter()
+    .map(|(name, src, etas)| (name, expand_shorthand(src), etas))
+    .collect()
+}

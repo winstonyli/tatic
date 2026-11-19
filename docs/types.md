@@ -475,6 +475,21 @@ one place that used to skip it. See `proof.rs`'s
 `a_whole_functions_result_being_a_closure_now_gets_a_closure_proof` and
 `a_bare_closure_typed_parameter_read_gets_a_closure_proof`.
 
+### 6.4 A curried term is typable whenever its base is
+
+The HM gate (`jit.rs#compile_verify_and_apply`) checks the base `h`, not the term the module was compiled from, which
+is its curry (`jit/specialise.rs#curry`). The two agree because each rewrite replaces a typed subterm by one of the
+same type:
+
+- an inserted `I = \z. z` wraps one lambda and takes that lambda's type (`infer` memoises only ground types, so the one
+  shared `I` can take several);
+- an expansion of a `Rec` under-application `R e1 .. ek` (D1 of the s3 spec) eta-expands one occurrence of R, applied
+  or bare: `(\x1 .. xk. I (\y1. .. R↑ x1 .. xk y1 .. ym)) e1 .. ek`. It replaces R and never copies it, so R is typed
+  once, at the type it had; the new lambdas are R's own arrows, and the `ei` keep their types.
+
+`jit/specialise/tests.rs#curry_output_is_typed_whenever_its_base_is` runs `well_typed` on a `Rec` partial application,
+a bare `Rec` under a base `I` (entry arity 1), and a bare `Rec` as a lambda's body, each on the base and on its curry.
+
 ## 7. Arity-indexed `Clo` (implemented)
 
 *This section originally proposed the change described here as future

@@ -334,3 +334,91 @@ fn curry_declines_an_open_or_oversized_base() {
     assert!(size(&s, h) <= MAX_NODES, "the base is under the node cap, so the decline is the step cap's");
     assert!(curry(&s, h).is_none(), "more redexes than MAX_STEPS");
 }
+
+fn eta_count(c: &Specialised) -> usize {
+    c.trace.iter().filter(|t| matches!(t, Step::Eta { .. })).count()
+}
+
+#[test]
+fn curry_expands_every_rec_under_application() {
+    for (name, src, etas) in crate::testing::test_corpus::rec_expansions() {
+        let (s, h) = parsed(&src);
+        let c = curried_checked(&s, h);
+        assert_eq!(eta_count(&c), etas, "{name}: {:?}", c.trace);
+        let args: &[i64] = if crate::jit::shape::peel(&s, h).is_some() { &[3] } else { &[] };
+        assert_eq!(crate::lang::eval::apply_term(&c.store, c.term, args), crate::lang::eval::apply_term(&s, h, args), "{name}");
+    }
+}
+
+#[test]
+fn curry_leaves_what_is_not_an_under_application() {
+    for src in [
+        // the entry rec itself
+        "R2",
+        // saturated
+        r"\z. R2 z 4",
+        // one binder: never expanded
+        r"(\h. h 3) (rec f n = if n <= 0 then 0 else f (n - 1))",
+    ] {
+        let (s, h) = parsed(&crate::testing::test_corpus::expand_shorthand(src));
+        assert!(curry(&s, h).is_none(), "{src}");
+    }
+}
+
+#[test]
+fn curry_keeps_a_base_identity_redex_over_a_rec_partial_application() {
+    let src = crate::testing::test_corpus::expand_shorthand;
+    let (s, h) = parsed(&src(r"\n. (\g. g 9) ((\k. k) (R2 (n + 1)))"));
+    assert_eq!(eta_count(&curried_checked(&s, h)), 1);
+    let (s, h) = parsed(&src(r"(\k. k) R2"));
+    assert_eq!(eta_count(&curried_checked(&s, h)), 1);
+}
+
+#[test]
+fn curry_declines_a_base_that_holds_an_expansions_eta_redex() {
+    let src = crate::testing::test_corpus::expand_shorthand;
+    // `\a b. R2 a b` is the redex the expansion of the bare `R2` makes: contracting it too misses the base
+    let (s, h) = parsed(&src(r"\p. (\h. h 1 2) (\a b. R2 a b) + (\h. h 3 4) R2"));
+    assert!(curry(&s, h).is_none());
+    let (s, h) = parsed(&src(r"\p. (\h. h 1 2) (\a b. R2 b a) + (\h. h 3 4) R2"));
+    assert_eq!(eta_count(&curried_checked(&s, h)), 1);
+    // an eta shape and no expansion: curried with `BetaV` steps only
+    let (s, h) = parsed(&src(r"\p. (\h. h 1 2) (\a b. R2 a b)"));
+    let c = curried_checked(&s, h);
+    assert!(!c.trace.is_empty() && eta_count(&c) == 0, "{:?}", c.trace);
+}
+
+#[test]
+fn curry_output_is_typed_whenever_its_base_is() {
+    use crate::testing::test_corpus as tc;
+    let mut s = TermStore::new();
+    let pap = tc::a_pap_of_a_self_recursive_combinator(&mut s);
+    let mut rows = vec![(s, pap, 0)];
+    for (name, src, _) in tc::rec_expansions() {
+        if name == "k0_base_identity" || name == "k0_lambda_body" {
+            let (s, h) = parsed(&src);
+            rows.push((s, h, usize::from(name == "k0_base_identity")));
+        }
+    }
+    assert_eq!(rows.len(), 3);
+    for (s, h, arity) in rows {
+        let c = curry(&s, h).expect("curries");
+        let typed = |st: &TermStore, t| crate::verify::typing::well_typed(st, t, arity).is_some();
+        assert!(typed(&s, h), "the base is typable");
+        assert!(typed(&c.store, c.term), "the curried term is typable");
+    }
+}
+
+#[test]
+fn curry_declines_expansions_past_the_step_cap() {
+    // \x. P0 + .. + P128, Pi = (\h. h 1) (Ri x) with Ri a rec of two binders whose base case is `acc + i`: each
+    // expansion is one `BetaV` and one `Eta`, so 129 of them need more than MAX_STEPS
+    let sum = (0..=128)
+        .map(|i| format!(r"(\h. h 1) ((rec f n acc = if n <= 0 then acc + {i} else f (n - 1) (n * acc)) x)"))
+        .collect::<Vec<_>>()
+        .join(" + ");
+    let (s, h) = parsed(&format!(r"\x. {sum}"));
+    assert!(size(&s, h) <= MAX_NODES, "the base is under the node cap, so the decline is the step cap's");
+    assert!(curry(&s, h).is_none());
+    let _ = crate::jit::compile::compile_specialised(&s, h);
+}

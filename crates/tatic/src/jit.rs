@@ -7,7 +7,7 @@
 //! 1. First call: try to compile the term into the target-machine
 //!    fragment (`compile::compile_specialised`, which specialises `h`
 //!    first, then compiles with `try_compile`, currying a base that
-//!    declines; its claim, by checked βv traces and not kernel-checked, is
+//!    declines; its claim, by checked βv and η traces and not kernel-checked, is
 //!    stated there). If that fails, the term simply isn't in the
 //!    compilable fragment — fall back to the interpreter and remember not
 //!    to try again.
@@ -236,7 +236,10 @@ impl JitEngine {
         // and βv preserves types. A curried term is typable whenever its base
         // is: each `I` takes the type of the lambda it wraps, and `typing.rs`'s
         // `infer` memoises only ground types, so the one shared `I` can take
-        // two (`specialise::tests::curry_rewrites_check_and_are_unary`).
+        // two (`specialise::tests::curry_rewrites_check_and_are_unary`); an
+        // expansion of a `Rec` under-application eta-expands one occurrence
+        // of R and never copies it (`docs/types.md` §6.4,
+        // `specialise::tests::curry_output_is_typed_whenever_its_base_is`).
         let Some(typed) = crate::verify::typing::well_typed(terms, h, frag.arity) else {
             return Err(Some(CacheEntry::IllTyped));
         };

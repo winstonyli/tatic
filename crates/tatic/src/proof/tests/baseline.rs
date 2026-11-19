@@ -439,7 +439,68 @@ fn every_census_term_curries_to_none_or_a_checked_trace() {
             curried.push(name);
         }
     }
-    for row in ["inconsistent_arity_capturing_instance", "inconsistent_arity_runtime_chosen_instance"] {
+    for row in [
+        "inconsistent_arity_capturing_instance",
+        "inconsistent_arity_runtime_chosen_instance",
+        "a_pap_of_a_self_recursive_combinator",
+        "a_pap_of_a_capturing_self_recursive_combinator",
+    ] {
         assert!(curried.contains(&row), "{row} is not curried: {curried:?}");
     }
+}
+
+/// Whether `a` and `b` hold the same steps in any order.
+fn is_permutation(a: &[crate::verify::spec_check::Step], b: &[crate::verify::spec_check::Step]) -> bool {
+    let mut rest = b.to_vec();
+    a.len() == b.len() && a.iter().all(|x| rest.iter().position(|y| y == x).map(|i| rest.swap_remove(i)).is_some())
+}
+
+/// Every curry trace of the census and of the expansion shapes: a trace with a step dropped, or an `Eta` retargeted at
+/// another redex of the trace or at the result, is rejected by `check` unless it is a permutation of the trace; two
+/// adjacent steps swapped are tolerated only when `check` accepts them (a valid reordering).
+#[test]
+fn every_mutated_curry_trace_is_rejected_unless_it_reorders_the_same_steps() {
+    use crate::verify::spec_check::{check, Step};
+    let expansions = tc::rec_expansions().into_iter().map(|(name, src, _)| {
+        let mut s = TermStore::new();
+        let h = crate::support::samples::source(&mut s, &src);
+        (name, s, h)
+    });
+    let (mut mutants, mut reorderings) = (0, 0);
+    for (name, s, base) in census().into_iter().chain(expansions) {
+        let Some(c) = crate::jit::specialise::curry(&s, base) else { continue };
+        let t = &c.trace;
+        let mut must_reject = Vec::new();
+        for i in 0..t.len() {
+            let mut m = t.clone();
+            m.remove(i);
+            must_reject.push((m, format!("dropping step {i}")));
+        }
+        for i in 0..t.len().saturating_sub(1) {
+            let mut m = t.clone();
+            m.swap(i, i + 1);
+            mutants += 1;
+            if m != *t && check(&c.store, c.term, &m, base).is_ok() {
+                reorderings += 1;
+            }
+        }
+        let targets: Vec<_> = t.iter().map(|&(Step::BetaV { redex } | Step::Eta { redex })| redex).chain([c.term]).collect();
+        for (i, step) in t.iter().enumerate() {
+            let Step::Eta { redex } = *step else { continue };
+            for &other in targets.iter().filter(|&&u| u != redex) {
+                let mut m = t.clone();
+                m[i] = Step::Eta { redex: other };
+                must_reject.push((m, format!("retargeting step {i}")));
+            }
+        }
+        for (m, what) in must_reject {
+            mutants += 1;
+            if check(&c.store, c.term, &m, base).is_ok() {
+                assert!(is_permutation(&m, t), "{name}: {what} was accepted: {m:?}");
+                reorderings += 1;
+            }
+        }
+    }
+    eprintln!("curry trace mutants: {mutants}, accepted reorderings: {reorderings}");
+    assert!(mutants > 0);
 }
