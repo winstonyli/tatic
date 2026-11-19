@@ -779,3 +779,18 @@ fn an_over_applications_closure_result_used_as_a_value_gets_a_closure_proof() {
     let h = source(&mut s, r"\n. (\f. f 5) ((\a b. (\k. k) (\c d. a + b + c + d)) n 1 2)");
     check_closed_closure_proof(&s, h, &[10], 18);
 }
+
+#[test]
+fn a_parameter_called_only_through_a_capture_gets_a_closure_proof() {
+    // `g` is called only inside the nested `\x.`: the scan follows the capture, so `g` is typed as a closure.
+    let mut s = TermStore::new();
+    let h = source(&mut s, r"\y. (\g. (\k. k) (\x. g x)) (\z. z) y");
+    check_closed_closure_proof(&s, h, &[4], 4);
+}
+
+#[test]
+fn a_parameter_called_through_a_capture_at_the_wrong_arity_is_declined() {
+    let mut s = TermStore::new();
+    let h = source(&mut s, r"\y. (\g. (\k. k) (\x. g x 1)) (\z. z) y");
+    assert!(prove_closure_expr(&s, h).is_none());
+}

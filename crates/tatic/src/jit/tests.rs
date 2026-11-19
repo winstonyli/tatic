@@ -518,10 +518,9 @@ fn a_closure_created_in_a_self_call_argument_capturing_a_closure_typed_loop_para
     // a_closure_created_in_a_self_call_argument_capturing_a_closure_typed_loop_parameter_gets_a_universal_proof,
     // run for real here: each iteration creates a
     // fresh closure that captures `g` itself (a Clo-typed value, not
-    // an Int). `g x` (a direct call) is what makes `it`'s own scan
-    // classify `g` as Clo-typed in the first place -- `infer_closure_arities`
-    // never looks inside the wrapper's own body, matching
-    // `denote_closure`'s own "never look inside a body" discipline.
+    // an Int). `g x` (a direct call) classifies `g` as Clo-typed at
+    // `it`'s own top level; the scan also follows captures, so the call
+    // inside the nested lambda would count too.
     let mut s = TermStore::new();
     let it = iterate_creating_a_closure_over_g(&mut s);
     let inc = inc(&mut s);

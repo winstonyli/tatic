@@ -5,7 +5,7 @@
 //! inference. None of it emits IR or WAT, so the prover depends on this file,
 //! not on the code generator.
 
-use hashbrown::HashMap;
+use hashbrown::{HashMap, HashSet};
 
 use tatic_wasm::machine::Class;
 
@@ -266,18 +266,33 @@ pub(crate) enum ArityUse {
 /// (neither a variable nor a literal lambda/combinator).
 pub(crate) fn infer_closure_arities(store: &TermStore, h: Hash, arity: usize, self_idx: Option<u32>) -> Option<HashMap<u32, ArityUse>> {
     let mut found = HashMap::new();
-    scan_for_closure_calls(store, h, arity, self_idx, &mut found)?;
+    scan_for_closure_calls(store, h, arity, self_idx, 0, &mut found, &mut HashSet::new())?;
     Some(found)
 }
 
+/// `depth` is the number of binders entered below the scanned body: lambdas and `Rec`s nested in it are
+/// walked, so a call through a capture counts as a call of the outer variable `j - depth`. The enclosing
+/// `rec`'s self-reference is skipped at depth > 0 (its call at another arity is the nested function's own
+/// business); at depth 0 a non-saturated self-call stays a `VarCall` of `self_idx`. `seen` memoises on
+/// (hash, depth), so a shared chain inside a nested lambda costs linear work.
 fn scan_for_closure_calls(
     store: &TermStore,
     h: Hash,
     arity: usize,
     self_idx: Option<u32>,
+    depth: u32,
     found: &mut HashMap<u32, ArityUse>,
+    seen: &mut HashSet<(Hash, u32)>,
 ) -> Option<()> {
-    let args = match classify(store, h, arity, self_idx) {
+    if !seen.insert((h, depth)) {
+        return Some(());
+    }
+    if let Term::Abs(inner) | Term::Rec(inner) = store.resolve(h) {
+        return scan_for_closure_calls(store, *inner, arity, self_idx, depth + 1, found, seen);
+    }
+    let self_here = self_idx.map(|i| i + depth);
+    let mut root = None;
+    let args = match classify(store, h, arity, self_here) {
         Shape::If(c, t, e) => vec![c, t, e],
         Shape::SelfCall(args) => args,
         // A parameter *or* a captured free variable used as a callee --
@@ -285,32 +300,35 @@ fn scan_for_closure_calls(
         // (`build_read`), so both get tracked here uniformly;
         // whether `i` actually resolves to anything at all is checked
         // later, by `build_read`.
-        Shape::VarCall { var: i, args, .. } => {
-            match found.get(&i) {
-                None => {
-                    found.insert(i, ArityUse::Consistent(args.len()));
+        Shape::VarCall { var, args, .. } => {
+            if var >= depth && (depth == 0 || Some(var) != self_here) {
+                let i = var - depth;
+                match found.get(&i) {
+                    None => {
+                        found.insert(i, ArityUse::Consistent(args.len()));
+                    }
+                    Some(ArityUse::Consistent(k)) if *k == args.len() => {}
+                    Some(ArityUse::Consistent(_)) => {
+                        found.insert(i, ArityUse::Inconsistent);
+                    }
+                    Some(ArityUse::Inconsistent) => {} // already marked; nothing new to record
                 }
-                Some(ArityUse::Consistent(k)) if *k == args.len() => {}
-                Some(ArityUse::Consistent(_)) => {
-                    found.insert(i, ArityUse::Inconsistent);
-                }
-                Some(ArityUse::Inconsistent) => {} // already marked; nothing new to record
             }
             args
         }
-        // A literal redex callee (possibly self-recursive) -- fine,
-        // checked again at build.
-        Shape::CombinatorCall { args, .. } => args,
+        // A literal redex callee (possibly self-recursive): its body is walked too, since it may call
+        // outer variables.
+        Shape::CombinatorCall { root: r, args, .. } => {
+            root = Some(r);
+            args
+        }
         Shape::OtherCall => return None,
         Shape::Prim(_, a, b) => vec![a, b],
-        // A lambda -- or a named self-recursive value, e.g. one bound by
-        // `let fact = rec f n = .. in ..` and later called through that
-        // binding -- used as a plain value (an argument, a branch
-        // result, ...).
-        Shape::Var(_) | Shape::Lit(_) | Shape::Combinator { .. } => vec![],
+        Shape::Var(_) | Shape::Lit(_) => vec![],
+        Shape::Combinator { .. } => unreachable!("an Abs or Rec is walked above"),
     };
-    for a in args {
-        scan_for_closure_calls(store, a, arity, self_idx, found)?;
+    for a in root.into_iter().chain(args) {
+        scan_for_closure_calls(store, a, arity, self_idx, depth, found, seen)?;
     }
     Some(())
 }
@@ -349,5 +367,56 @@ mod tests {
         let id = s.abs(id_body);
         let good_call = s.app(id, a);
         assert!(matches!(classify(&s, good_call, arity, None), Shape::CombinatorCall { arity: 1, .. }));
+    }
+
+    fn scan_of(s: &mut TermStore, src: &str) -> HashMap<u32, ArityUse> {
+        let h = crate::lang::syntax::parse(s, src).unwrap();
+        let (arity, body, _) = peel(s, h).unwrap();
+        assert_eq!(arity, 1);
+        infer_closure_arities(s, body, 1, None).unwrap()
+    }
+
+    /// D0b: a parameter called only inside a nested lambda is seen at that call's arity.
+    #[test]
+    fn the_scan_records_a_call_through_a_capture() {
+        let mut s = TermStore::new();
+        let found = scan_of(&mut s, r"\g. (\k. k) (\x. g x)");
+        assert_eq!(found.get(&0), Some(&ArityUse::Consistent(1)));
+    }
+
+    #[test]
+    fn the_scan_records_a_call_through_a_capture_inside_a_nested_rec() {
+        let mut s = TermStore::new();
+        let found = scan_of(&mut s, r"\g. (\k. k) (rec f a b = g a b)");
+        assert_eq!(found.get(&0), Some(&ArityUse::Consistent(2)));
+    }
+
+    /// The enclosing `rec`'s self-reference at depth > 0 is no call of an outer variable.
+    #[test]
+    fn the_scan_skips_the_self_reference_inside_a_nested_lambda() {
+        let mut s = TermStore::new();
+        let h = crate::lang::syntax::parse(&mut s, r"rec f a b = (\h. h 1) (\x. f x 1 + f x)").unwrap();
+        let (arity, body, is_rec) = peel(&s, h).unwrap();
+        assert_eq!((arity, is_rec), (2, true));
+        let found = infer_closure_arities(&s, body, 2, Some(2)).unwrap();
+        assert!(!found.contains_key(&2), "{found:?}");
+    }
+
+    /// A shared doubling chain under a nested lambda is walked once per (hash, depth).
+    #[test]
+    fn the_scan_through_a_nested_lambda_is_prompt_on_a_shared_doubling_chain() {
+        let mut s = TermStore::new();
+        // Inside `\x.` within `\g.`: x is Var(0), g is Var(1).
+        let (g, x) = (s.var(1), s.var(0));
+        let mut t = s.app(g, x);
+        for _ in 0..40 {
+            t = s.prim(PrimOp::Add, t, t);
+        }
+        let lam = s.abs(t);
+        let k_body = s.var(0);
+        let k = s.abs(k_body);
+        let body = s.app(k, lam);
+        let found = infer_closure_arities(&s, body, 1, None).unwrap();
+        assert_eq!(found.get(&0), Some(&ArityUse::Consistent(1)));
     }
 }

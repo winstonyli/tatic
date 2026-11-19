@@ -283,15 +283,11 @@ fn a_closure_created_in_a_self_call_argument_capturing_a_closure_typed_loop_para
     // Same closure-typed loop-carried parameter as `iterate`, but
     // each iteration *also* creates a fresh closure (`\y. g y + 1`)
     // that captures `g` itself (a `Clo`-typed value, not an `Int`).
-    // The direct call `g x` is still needed here, unrelated to the
-    // capture itself: `infer_closure_arities` never looks inside a
-    // nested `Abs`'s own body (a lambda used as a plain value is
-    // opaque to it, matching `denote_closure`'s own "a call is never
-    // denoted by looking inside a body" discipline one level up), so
-    // without *some* direct call to `g` at `it`'s own top level, `g`
-    // would never be classified `Clo`-typed at all and this wouldn't
-    // exercise the capture-typing question -- it would just be
-    // rejected (or silently misclassified) for an unrelated reason.
+    // The direct call `g x` is kept here, unrelated to the capture
+    // itself, so the term still has a call of `g` at `it`'s own top
+    // level (`infer_closure_arities` also sees a call through a
+    // capture, inside the nested `\y.`, since the scan follows
+    // captures).
     //
     // Exercises `denote_closure`'s own value-leaf registration
     // with a `Clo`-typed capture, inside `prove_tail_recursive_universal`'s full

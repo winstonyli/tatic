@@ -76,7 +76,7 @@ judgment in section 4, but its precondition.
 `proof/closures.rs`'s `param_types_for`.)
 
 This is a **use-site scan**, not unification: walk a combinator's body
-once, and for every `Var(i)`, `i < arity`, that's ever the callee of an
+once (nested lambdas included), and for every `Var(i)` (a parameter or a capture) that's ever the callee of an
 application, record the argument count `k` at that call site. Two rules, and a third
 at saturated calls:
 
@@ -123,14 +123,17 @@ at saturated calls:
   declines: reading undetermined as `Int` is sound only while every
   parameter keeps its default.
 
-The scan recurses into `If` branches, a self-call's own arguments, and an
-ordinary application's own arguments; it does **not** recurse into a
-registered combinator's own body (a literal lambda or self-recursive
-value found as a plain value, or a callee position it doesn't recognize,
-stops the walk without failing it) — one of the two structural reasons
-(with `shape::peel`'s own folding, section 3.2) that "a capture that's
-itself a capture" never arises; see `proof.rs`'s own module docs for the
-full argument.
+The scan recurses into `If` branches, a self-call's own arguments, an
+ordinary application's own arguments, and the lambdas and nested `Rec`s it
+meets (as a value or as a call's root), with a binder depth: a call
+`Var(j) a1 .. ak` with `j >= depth` is a call of outer variable `j - depth`
+at arity `k`, so a parameter called only through a capture is seen at its
+real arity. It skips the enclosing `rec`'s own self-reference at depth > 0,
+and memoises on (hash, depth). It builds and denotes no nested body, so
+"a capture that's itself a capture" still never arises (with `shape::peel`'s
+own folding, section 3.2): the walk only reads call sites, and a capture is
+typed in its capturing scope's `Γ`. A callee position it doesn't recognize
+still stops the walk without failing it.
 
 ### 3.2 `shape::peel`
 
@@ -349,7 +352,7 @@ combinator that captures it — it's looked up against the *capturing*
 scope's own `Γ` (`capture_sig(captures, Γ)`, `proof/closures.rs`), since a
 captured index is always relative to "the one flat ambient scope
 currently being denoted" (its own module docs) — never, transitively, to
-that scope's *own* captures (architecturally impossible, section 3.1).
+that scope's *own* captures (the scan denotes no nested body, section 3.1).
 `γ_i = Γ(captures[i])`, and the environment type `Env_γ` (with
 constructor `mk_env_γ : T_1 -> .. -> T_n -> Env_γ`, `T_i = Clo` iff `γ_i`)
 is postulated once per distinct signature `γ` — not per combinator, not
