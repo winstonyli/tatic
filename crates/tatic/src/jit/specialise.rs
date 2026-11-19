@@ -321,43 +321,6 @@ fn lift(s: &mut TermStore, t: Hash, by: u32, depth: u32, memo: &mut HashMap<(Has
     r
 }
 
-/// `t` with every variable free at `depth` (index `>= depth`) lowered by `by`: the inverse of `lift`, and the checker's
-/// η contraction `R↑ -> R`. Every such variable must be at least `by` past `depth` (R mentions no eta binder).
-fn lower(s: &mut TermStore, t: Hash, by: u32, depth: u32, memo: &mut HashMap<(Hash, u32), Hash>) -> Hash {
-    if let Some(&r) = memo.get(&(t, depth)) {
-        return r;
-    }
-    let r = match s.resolve(t).clone() {
-        Term::Var(i) if i >= depth => {
-            debug_assert!(i >= depth + by, "an eta redex's rec mentions one of its binders");
-            s.var(i - by)
-        }
-        Term::Var(_) | Term::Lit(_) => t,
-        Term::Prim(op, a, b) => {
-            let (a, b) = (lower(s, a, by, depth, memo), lower(s, b, by, depth, memo));
-            s.prim(op, a, b)
-        }
-        Term::If(c, x, y) => {
-            let (c, x, y) = (lower(s, c, by, depth, memo), lower(s, x, by, depth, memo), lower(s, y, by, depth, memo));
-            s.if_(c, x, y)
-        }
-        Term::Abs(b) => {
-            let b = lower(s, b, by, depth + 1, memo);
-            s.abs(b)
-        }
-        Term::App(f, a) => {
-            let (f, a) = (lower(s, f, by, depth, memo), lower(s, a, by, depth, memo));
-            s.app(f, a)
-        }
-        Term::Rec(b) => {
-            let b = lower(s, b, by, depth + 1, memo);
-            s.rec(b)
-        }
-    };
-    memo.insert((t, depth), r);
-    r
-}
-
 /// `t` with every occurrence of `target` replaced by `with`, in one pass.
 fn replace(s: &mut TermStore, t: Hash, target: Hash, with: Hash, memo: &mut HashMap<Hash, Hash>) -> Hash {
     if t == target {
@@ -555,10 +518,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
             let before = steps.len();
             for &r in rs {
                 let n = rec_binders(out, r).expect("a recorded `R*` is a `Rec`") as u32;
-                // The D2 shape, by construction: n leading binders, `App`^n(R↑, Var(n-1), .., Var(0)), R a literal
-                // `Rec` of n binders (`rec_binders`), R free of the binders (`lower` asserts it).
-                let lifted = lift(out, r, n, 0, &mut HashMap::new());
-                let mut redex = lifted;
+                let mut redex = lift(out, r, n, 0, &mut HashMap::new());
                 for j in (0..n).rev() {
                     let x = out.var(j);
                     redex = out.app(redex, x);
@@ -566,10 +526,10 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
                 for _ in 0..n {
                     redex = out.abs(redex);
                 }
-                let contracted = lower(out, lifted, n, 0, &mut HashMap::new());
-                debug_assert_eq!(contracted, r, "lower inverts lift");
-                let next = replace(out, t, redex, contracted, &mut HashMap::new());
+                // The contraction of `\x1 .. xn. R↑ x1 .. xn` is R*: R↑ is R* lifted past the n binders.
+                let next = replace(out, t, redex, r, &mut HashMap::new());
                 if next != t {
+                    debug_assert!(eta_shape(out, redex, n), "the redex to contract breaks a D2 precondition");
                     steps.push(Step::Eta { redex });
                     t = next;
                 }
@@ -578,6 +538,27 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
                 return t;
             }
         }
+    }
+    /// The D2 preconditions of `redex`, as `verify/spec_check.rs#eta` reads them (debug assertions only): exactly n
+    /// leading binders, then `App`^n(R, Var(n-1), .., Var(0)), R a literal `Rec` of exactly n binders mentioning none
+    /// of them.
+    fn eta_shape(s: &TermStore, redex: Hash, n: u32) -> bool {
+        let (mut binders, mut t) = (0, redex);
+        while let &Term::Abs(b) = s.resolve(t) {
+            binders += 1;
+            t = b;
+        }
+        for j in 0..n {
+            let &Term::App(f, a) = s.resolve(t) else { return false };
+            if *s.resolve(a) != Term::Var(j) {
+                return false;
+            }
+            t = f;
+        }
+        n >= 1
+            && binders == n
+            && rec_binders(s, t) == Some(n as usize)
+            && !crate::verify::spec_check::mentions_binders(s, t, 0, n, &mut HashMap::new())
     }
     /// An inserted redex: `I` applied to a lambda. The only `App(I, _)` curry makes, and the only one `strip` removes.
     fn inserted(to: &TermStore, id: Hash, t: Hash) -> bool {

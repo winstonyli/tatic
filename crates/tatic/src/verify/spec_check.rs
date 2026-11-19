@@ -155,7 +155,7 @@ fn eta(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
 /// Whether `t`, under `depth` binders of its own, has a variable that points
 /// at one of the `n` binders just outside it. Memoised per (node, depth), so a
 /// shared term costs its distinct nodes, not its paths.
-fn mentions_binders(s: &TermStore, t: Hash, depth: u32, n: u32, memo: &mut HashMap<(Hash, u32), bool>) -> bool {
+pub(crate) fn mentions_binders(s: &TermStore, t: Hash, depth: u32, n: u32, memo: &mut HashMap<(Hash, u32), bool>) -> bool {
     if let Some(&r) = memo.get(&(t, depth)) {
         return r;
     }
