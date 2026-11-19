@@ -37,15 +37,17 @@ fn a_closure_of_the_wrong_arity_off_the_samples_is_not_installed() {
     // arity (`Clo_k`), so no proof can exist (docs/related-work/ §40).
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_some());
     let c = crate::jit::compile::compile_specialised(&s, h).unwrap();
-    assert!(c.specialised.is_none());
+    // Moved by `ir::Module::flow_widths_agree`: the width-2 closure reaches `g`'s width-1 calls, so `build` declines
+    // the module and the curry compiles it; the code no longer traps at 777 (this pin used to assert the trap).
+    assert!(c.specialised.is_some());
     let mut raw = JitEngine::new();
     let (_module, f, hp) = raw.instantiate(&c.frag.wat()).unwrap();
-    assert_eq!(raw.invoke(f, hp, &[777]), Err(EvalError::Trap));
+    assert_eq!(raw.invoke(f, hp, &[777]), eval::apply_term(&s, h, &[777]));
     let mut jit = JitEngine::new();
     for n in [0, 1, 776, 777, 778] {
         assert_eq!(jit.apply(&s, h, &[n]), eval::apply_term(&s, h, &[n]), "n={n}");
     }
-    assert_eq!((jit.stats.compiled, jit.stats.declined_no_universal_proof), (0, 1));
+    assert_eq!((jit.stats.compiled, jit.stats.declined_no_universal_proof), (1, 0), "{:?}", jit.stats);
 }
 
 #[test]
@@ -876,6 +878,22 @@ fn an_ill_typed_mixed_arity_term_is_declined_after_the_curry() {
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[3]), eval::apply_term(&s, h, &[3]));
     assert_eq!((jit.stats.declined_ill_typed, jit.stats.compiled), (1, 0));
+}
+
+/// A width-2 closure reaches a width-1 `CallUnknown` through a `let` (a `CallKnown` argument) in a module that is not
+/// unary: it used to compile flat and trap at `n = 1000`, which the gate cannot see (PARKED, fixed with
+/// `ir::Module::flow_widths_agree`). It now compiles curried (or is interpreted) and agrees with `eval` on every input.
+#[test]
+fn a_width_two_closure_reaching_a_width_one_call_through_a_flow_does_not_trap() {
+    const TEXT: &str = r"\n. (rec f k m = if k <= 0 then 0 else (if m == 1000 then (\g. (\r. r 2) (g 1)) (if m == 5 then (\x y. x + y) else (\x y. x * y)) else m) + f (k - 1) m) 3 n";
+    let mut s = TermStore::new();
+    let h = crate::support::samples::source(&mut s, TEXT);
+    let mut jit = JitEngine::new();
+    for n in (0..17).chain([1000]) {
+        let got = jit.apply(&s, h, &[n]);
+        assert!(got.is_ok(), "n={n}: {got:?}");
+        assert_eq!(got, eval::apply_term(&s, h, &[n]), "n={n}");
+    }
 }
 
 /// Compiles `h` and asserts the installed term is the curry of one of `compile_candidate`'s bases (the checked

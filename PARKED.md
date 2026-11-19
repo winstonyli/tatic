@@ -301,10 +301,11 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   review of the closures branch). A `Fast` module of mixed arity can never be `Accepted` (its code traps where the
   term answers), so the guard stays and its verdict stays `NotCovered`: reading it as `Rejected` was weighed and
   declined (decision n1, 2026-11-14: it moves goldens and buys no row). Curried dispatch was deleted in s2
-  (2026-11-18): `compile::build` declines a non-unary module with a closure called at two arities, and the curry
+  (2026-11-18): `compile::build` declines a module in which a closure of one width reaches a call of another (per
+  variable until 2026-11-19, then along the value flow: `ir::Module::flow_widths_agree`), and the curry
   rewrite makes such a term unary in the source (`docs/tier-cycle/`, "The curried rows read as unary (s2, 2026-11-18)").
-  What still reaches this verdict: a well-typed module whose closures differ in arity but whose every `Read` callee is
-  called at one arity is not declined, so it compiles flat. The curry would make it unary, but it runs only on a term
+  What still reaches this verdict: a well-typed module whose closures differ in arity but where no closure meets a call of
+  another width (every flow keeps one) is not declined, so it compiles flat. The curry would make it unary, but it runs only on a term
   that would otherwise decline; running it on every non-unary module would nest the calls of modules that install
   today, unmeasured. The nested reading's soundness
   at a live site (`f 1 2` over a one-argument `f`) rests on `well_typed` running before the gate
@@ -315,8 +316,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   not proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); checked by reading, 2026-11-14 (p2).
   Trigger: a census row whose closures differ in arity, a decision to curry every non-unary module, or a timing of
   nested calls on modules that install today. Evidence: `proof/tests/gate.rs`,
-  `a_closure_call_at_another_arity_is_not_covered`, verified 2026-11-18. Status: parked; decided against (`Rejected`
-  for a mixed-arity module).
+  `a_closure_call_at_another_arity_is_not_covered` (ignored since 2026-11-19: `build` now declines its premise, a module where a
+  closure of one width reaches a call of another, `ir::Module::flow_widths_agree`), verified 2026-11-19. Status: parked; decided
+  against (`Rejected` for a mixed-arity module).
 - **A multi-arity `rec` closure value** — what: a module whose `rec` closure value is called at two arities is declined
   by `compile::build`, and the curry rewrite leaves a `rec` binder alone, so the term runs in the interpreter. Why
   parked: the curried `rec`'s reverse trace needs an eta step, which `verify/spec_check.rs` does not have. Trigger: an
@@ -343,19 +345,6 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **A distinct `i32` kind** — why parked: no v0.8 target holds an `i32` value; v0.8 removes the env word from covered
   callees (`docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, D3). Trigger: the first `i32` arithmetic in a gate target. Evidence: same spec, "Departures from the
   decision file", verified 2026-11-11. Status: parked.
-- **A closure reaches an unknown call of another width through a flow (live bug)** — what: in a module that is not
-  unary, a closure of width 2 that reaches a width-1 `CallUnknown` through a parameter, capture, `If` result or
-  let-bound value compiles flat, traps in the code and answers in the term. The width checks (`mixed_arity` and the
-  `VarCall` check in `crates/tatic/src/jit/compile.rs`) compare widths per variable, not along a flow, and
-  `calls_a_parameter` (`crates/tatic/src/jit.rs`) does not look inside a nested lambda. The gate reads the module as
-  `NotCovered`, `kernel_verify` proves the term, and only the sample battery stands before the install. At main 6bdf3f8
-  one of 43 probe shapes installs trapping code:
-  `\n. (rec f k m = if k <= 0 then 0 else (if m == 1000 then (\g. (\r. r 2) (g 1)) (if m == 5 then (\x y. x + y) else (\x y. x * y)) else m) + f (k - 1) m) 3 n`
-  (n = 1000: JIT `Err(Trap)`, eval `Ok(6)`); 13 sibling shapes are kept out only because no prover covers them. Why
-  parked: the fix is the width rule chosen in s3 (one width per module, or per-flow width classes); either one deletes
-  `mixed_arity` and the `VarCall` check. Trigger: that decision, then land the rule on main with this term as its
-  regression test. Evidence: spike reports of 2026-11-19 (s3 rounds s1, s2; scratchpad, not in the repo; the term and
-  the at-main outcome are restated here), verified 2026-11-19. Status: held for the s3 width-rule decision (t).
 - **Renaming `tatic-wasm`** (the crate holds the backend-independent machine after v0.8) — why parked: a rename has no
   consumer yet. Trigger: a second real backend. Evidence: `docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, "End-state fit", verified 2026-11-11. Status: parked.
 

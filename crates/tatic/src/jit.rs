@@ -63,6 +63,8 @@ pub(crate) mod lower_wat;
 mod op_table_tests;
 #[cfg(test)]
 mod tail_rule_tests;
+#[cfg(test)]
+mod flow_probe;
 pub(crate) mod shape;
 pub mod specialise;
 

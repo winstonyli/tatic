@@ -152,6 +152,232 @@ impl Module {
         !self.combinators.iter().any(|c| matches!(c, Combinator::Pap { .. }))
             && self.used_as_bare_value().into_iter().all(|i| matches!(&self.combinators[i], Combinator::Lifted(f) if f.arity == 1))
     }
+
+    /// Whether every closure value and every call in the module agree on a width *along the value flow*, so no call
+    /// can reach a closure of another width (a `call_indirect` at the wrong width traps). A unary module nests its
+    /// calls (`compile::build`) and is always fine. Otherwise: a union-find over value slots (every node's result, every
+    /// function's parameters, environment slots and return); each `MakeClosure` or `MakePap` seeds its result slot with
+    /// the width of the closure it makes, each `CallUnknown` demands `args.len()` of its callee's slot; every construct
+    /// that moves a value unions the two slots (see `Flow::walk` for the edge of each `Node` variant). Accepted when no
+    /// class holds two widths. A value reaches a class only through these edges, so a call at width `w` sees only
+    /// closures of width `w`.
+    ///
+    /// The calls through an unknown callee are the one place the edges are not exact: the arguments of every
+    /// `CallUnknown` and the parameters of every closure value's function are one class, and the results of every
+    /// `CallUnknown` and the returns of every closure value's function another. A node that does not move a value
+    /// (`Lit`, `Arith`, an `If`'s comparison operands) has no edge. A module the edges cannot be drawn for (an index
+    /// out of range, a wrapper where a lambda is expected) is declined.
+    pub(crate) fn flow_widths_agree(&self) -> bool {
+        self.unary() || Flow::agree(self) == Some(true)
+    }
+}
+
+/// The slots of one function of a module (`Flow::fns`: `$f` first, then combinator `c` at `c + 1`). A `Pap` wrapper
+/// has parameters and a return but no environment slots: see `Flow::walk`, `MakePap`.
+struct FnSlots {
+    arity: usize,
+    env_len: usize,
+    params: usize,
+    envs: usize,
+    ret: usize,
+}
+
+/// The union-find behind `Module::flow_widths_agree`.
+struct Flow {
+    parent: Vec<usize>,
+    /// `(slot, width)`: a closure of that width is in the slot, or a call of that width is made on it.
+    seeds: Vec<(usize, usize)>,
+    fns: Vec<FnSlots>,
+    /// The slots every unknown call's arguments (results) share with every closure value's parameters (return).
+    any_args: usize,
+    any_ret: usize,
+}
+
+impl Flow {
+    /// `Some(whether every class holds one width)`, or `None` when the module is malformed.
+    fn agree(m: &Module) -> Option<bool> {
+        let mut fl = Flow { parent: vec![], seeds: vec![], fns: vec![], any_args: 0, any_ret: 0 };
+        let shapes = std::iter::once(Some((m.entry.arity, m.entry.env_len))).chain(m.combinators.iter().map(|c| match c {
+            Combinator::Lifted(f) => Some((f.arity, f.env_len)),
+            Combinator::Pap { root, supplied } => match m.combinators.get(*root) {
+                Some(Combinator::Lifted(r)) if r.arity > *supplied => Some((r.arity - supplied, 0)),
+                _ => None,
+            },
+        }));
+        for shape in shapes {
+            let (arity, env_len) = shape?;
+            let (params, envs, ret) = (fl.fresh_n(arity), fl.fresh_n(env_len), fl.fresh());
+            fl.fns.push(FnSlots { arity, env_len, params, envs, ret });
+        }
+        (fl.any_args, fl.any_ret) = (fl.fresh(), fl.fresh());
+        // A wrapper's parameters are the root's last ones and its return is the root's (`emit_pap_wrapper` forwards them
+        // into one `call`). What it was given at creation is joined to the root at the `MakePap` (`walk`).
+        for (c, comb) in m.combinators.iter().enumerate() {
+            if let Combinator::Pap { root, supplied } = comb {
+                let (w, r) = (&fl.fns[c + 1], &fl.fns[root + 1]);
+                let (wp, wa, wr, rp, rr) = (w.params, w.arity, w.ret, r.params, r.ret);
+                (0..wa).for_each(|i| fl.union(wp + i, rp + supplied + i));
+                fl.union(wr, rr);
+            }
+        }
+        // Whatever calls a closure value's function through a closure reaches it with an unknown call's arguments.
+        for c in m.used_as_bare_value() {
+            let f = fl.fns.get(c + 1)?;
+            let (params, arity, ret) = (f.params, f.arity, f.ret);
+            (0..arity).for_each(|i| fl.union(params + i, fl.any_args));
+            fl.union(ret, fl.any_ret);
+        }
+        let bodies = std::iter::once(&m.entry).chain(m.combinators.iter().filter_map(|c| if let Combinator::Lifted(f) = c { Some(f) } else { None }));
+        let fis = std::iter::once(0).chain(m.combinators.iter().enumerate().filter(|(_, c)| matches!(c, Combinator::Lifted(_))).map(|(c, _)| c + 1));
+        for (fi, f) in fis.zip(bodies) {
+            let body = fl.walk(m, fi, &f.body)?;
+            fl.union(body, fl.fns[fi].ret);
+        }
+        let mut width_of: HashMap<usize, usize> = HashMap::new();
+        for (slot, w) in std::mem::take(&mut fl.seeds) {
+            let root = fl.find(slot);
+            if *width_of.entry(root).or_insert(w) != w {
+                return Some(false);
+            }
+        }
+        Some(true)
+    }
+
+    fn fresh_n(&mut self, n: usize) -> usize {
+        let base = self.parent.len();
+        self.parent.extend(base..base + n.max(1));
+        base
+    }
+
+    fn fresh(&mut self) -> usize {
+        self.fresh_n(1)
+    }
+
+    fn find(&mut self, mut s: usize) -> usize {
+        while self.parent[s] != s {
+            self.parent[s] = self.parent[self.parent[s]];
+            s = self.parent[s];
+        }
+        s
+    }
+
+    fn union(&mut self, a: usize, b: usize) {
+        let (a, b) = (self.find(a), self.find(b));
+        self.parent[a] = b;
+    }
+
+    /// The slot of `r` in function `fi`, `None` if it is out of range.
+    fn read(&self, fi: usize, r: Read) -> Option<usize> {
+        let f = self.fns.get(fi)?;
+        match r {
+            Read::Param(i) if (i as usize) < f.arity => Some(f.params + i as usize),
+            Read::Env(k) if (k as usize) < f.env_len => Some(f.envs + k as usize),
+            _ => None,
+        }
+    }
+
+    /// `reads` (slots of `fi`) flow to the environment slots of function `g`, in order.
+    fn union_env(&mut self, fi: usize, g: usize, reads: &[Read]) -> Option<()> {
+        if self.fns.get(g)?.env_len != reads.len() {
+            return None;
+        }
+        for (k, r) in reads.iter().enumerate() {
+            let (s, e) = (self.read(fi, *r)?, self.read(g, Read::Env(k as u32))?);
+            self.union(s, e);
+        }
+        Some(())
+    }
+
+    /// `n`'s value slot in function `fi`, with every edge its subtree adds. `None` (decline) on anything out of range.
+    /// There is no wildcard arm: a new `Node` variant must say how it moves a value.
+    fn walk(&mut self, m: &Module, fi: usize, n: &Node) -> Option<usize> {
+        Some(match n {
+            // No value moves: a literal is a fresh int slot.
+            Node::Lit(_) => self.fresh(),
+            // A read is the parameter's or environment slot itself.
+            Node::Read(r) => self.read(fi, *r)?,
+            // Operands are ints; the result is a fresh int slot. (A closure used as an int is ill-typed.)
+            Node::Arith(_, a, b) => {
+                self.walk(m, fi, a)?;
+                self.walk(m, fi, b)?;
+                self.fresh()
+            }
+            // The comparison operands are ints; the result is one slot with both branches.
+            Node::If { a, b, then, els, .. } => {
+                self.walk(m, fi, a)?;
+                self.walk(m, fi, b)?;
+                let (t, e) = (self.walk(m, fi, then)?, self.walk(m, fi, els)?);
+                self.union(t, e);
+                t
+            }
+            // Each argument flows to the same function's parameter; the result is its return.
+            Node::SelfCall { args } => {
+                if args.len() != self.fns[fi].arity {
+                    return None;
+                }
+                for (i, a) in args.iter().enumerate() {
+                    let (s, p) = (self.walk(m, fi, a)?, self.read(fi, Read::Param(i as u32))?);
+                    self.union(s, p);
+                }
+                self.fns[fi].ret
+            }
+            // Arguments flow to the callee's parameters, captured reads to its environment slots, its return to the result.
+            Node::CallKnown { f, env, args } => {
+                let g = *f + 1;
+                if !matches!(m.combinators.get(*f), Some(Combinator::Lifted(_))) || args.len() != self.fns[g].arity {
+                    return None;
+                }
+                for (i, a) in args.iter().enumerate() {
+                    let (s, p) = (self.walk(m, fi, a)?, self.read(g, Read::Param(i as u32))?);
+                    self.union(s, p);
+                }
+                self.union_env(fi, g, env)?;
+                self.fns[g].ret
+            }
+            // The callee's slot demands this width; arguments and result go through the shared unknown-call slots.
+            Node::CallUnknown { callee, args } => {
+                let c = self.walk(m, fi, callee)?;
+                self.seeds.push((c, args.len()));
+                for a in args {
+                    let s = self.walk(m, fi, a)?;
+                    self.union(s, self.any_args);
+                }
+                let r = self.fresh();
+                self.union(r, self.any_ret);
+                r
+            }
+            // The result holds a closure of this arity; captured reads flow to the combinator's environment slots.
+            Node::MakeClosure { f, env } => {
+                let g = *f + 1;
+                if !matches!(m.combinators.get(*f), Some(Combinator::Lifted(_))) {
+                    return None;
+                }
+                self.union_env(fi, g, env)?;
+                let s = self.fresh();
+                self.seeds.push((s, self.fns[g].arity));
+                s
+            }
+            // A closure of the wrapper's arity (`root`'s, less what is supplied). The lowering (`Lowering::pap_env`)
+            // stores `root_env`'s values as the root's environment record, which the root reads through its own
+            // environment slots, and the supplied arguments in order, which the wrapper passes as the root's first
+            // parameters: so `root_env[k]` flows to `root`'s slot `k` and `args[j]` to its parameter `j`.
+            Node::MakePap { wrapper, root_env, args } => {
+                let Some(Combinator::Pap { root, supplied }) = m.combinators.get(*wrapper) else { return None };
+                if args.len() != *supplied {
+                    return None;
+                }
+                let g = *root + 1;
+                for (j, a) in args.iter().enumerate() {
+                    let (s, p) = (self.walk(m, fi, a)?, self.read(g, Read::Param(j as u32))?);
+                    self.union(s, p);
+                }
+                self.union_env(fi, g, root_env)?;
+                let s = self.fresh();
+                self.seeds.push((s, self.fns[*wrapper + 1].arity));
+                s
+            }
+        })
+    }
 }
 
 /// Checks the spec's well-formedness rules. The lowering assumes every one
@@ -587,5 +813,51 @@ mod tests {
         let mut self_cycle = with_entry(Node::Lit(0), 0, false);
         self_cycle.combinators = vec![Combinator::Lifted(Func { arity: 1, is_rec: false, env_len: 0, body: Node::MakeClosure { f: 0, env: vec![] } })];
         rejects(&self_cycle, "refers to itself");
+    }
+
+    /// Widths are compared along the value flow, not module-wide.
+    #[test]
+    fn closures_of_two_widths_that_never_meet_are_accepted_and_ones_that_meet_are_declined() {
+        let b = |n: Node| Box::new(n);
+        let lam = |arity, body| Combinator::Lifted(Func { arity, is_rec: false, env_len: 0, body });
+        let call_with = |g: Node| Node::CallKnown { f: 2, env: vec![], args: vec![g] };
+        // $c0: width 1; $c1: width 2; $c2: `\g. g 1`.
+        let combinators = || {
+            vec![
+                lam(1, Node::Lit(1)),
+                lam(2, Node::Lit(2)),
+                lam(1, Node::CallUnknown { callee: b(Node::Read(Read::Param(0))), args: vec![Node::Lit(1)] }),
+            ]
+        };
+        let entry = |body: Node| Func { arity: 0, is_rec: false, env_len: 0, body };
+        let mk = |f| Node::MakeClosure { f, env: vec![] };
+        let call = |callee: Node, args: Vec<Node>| Node::CallUnknown { callee: b(callee), args };
+        // Each closure is called at its own width on its own value: no class holds two widths.
+        let apart = Node::Arith(PrimOp::Add, b(call(mk(0), vec![Node::Lit(1)])), b(call(mk(1), vec![Node::Lit(1), Node::Lit(2)])));
+        let m = Module { entry: entry(apart), combinators: combinators() };
+        check(&m).unwrap();
+        assert!(!m.unary() && m.flow_widths_agree());
+        // Both reach the one parameter `g` of $c2, which calls it at width 1.
+        let through_param = Node::Arith(PrimOp::Add, b(call_with(mk(0))), b(call_with(mk(1))));
+        let m = Module { entry: entry(through_param), combinators: combinators() };
+        check(&m).unwrap();
+        assert!(!m.flow_widths_agree());
+        // Both are the two branches of one `If` whose result is called.
+        let branches = Node::If { cmp: PrimOp::Lt, a: lit(0), b: lit(1), then: b(mk(0)), els: b(mk(1)) };
+        let m = Module { entry: entry(call(branches, vec![Node::Lit(1)])), combinators: combinators() };
+        check(&m).unwrap();
+        assert!(!m.flow_widths_agree());
+        // A partial application of a 3-argument root supplying one is a closure of width 2: it meets the width-1 call
+        // through $c2's parameter just as `$c1` does.
+        let make_pap = || Node::MakePap { wrapper: 4, root_env: vec![], args: vec![Node::Lit(7)] };
+        let mut pap = Module { entry: entry(call_with(make_pap())), combinators: combinators() };
+        pap.combinators.push(lam(3, Node::Lit(3)));
+        pap.combinators.push(Combinator::Pap { root: 3, supplied: 1 });
+        check(&pap).unwrap();
+        assert!(!pap.flow_widths_agree());
+        // Called at its own width it is fine.
+        pap.entry = entry(call(make_pap(), vec![Node::Lit(1), Node::Lit(2)]));
+        check(&pap).unwrap();
+        assert!(pap.flow_widths_agree());
     }
 }

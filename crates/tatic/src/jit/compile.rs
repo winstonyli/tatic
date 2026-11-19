@@ -11,11 +11,11 @@
 //! literal lambda value ("combinator" below, *capturing* or not) holding a
 //! closure, an *under*-applied literal lambda (real partial application),
 //! and an *over*-applied literal lambda (calling whatever its saturated
-//! call returns with more arguments). A variable applied with inconsistent
-//! arities across call sites (`ArityUse::Inconsistent`) is in the fragment
-//! only in a unary module, where every closure call nests into one-argument
-//! calls; the curry rewrite (`specialise.rs#curry`) makes such a source
-//! unary. Anything else (a genuinely
+//! call returns with more arguments). A module is in the fragment only if its closure
+//! values and closure calls agree on a width along every value flow
+//! (`ir::Module::flow_widths_agree`), so no call can reach a closure of another;
+//! a module of one-argument closures nests every call into one-argument calls.
+//! The curry rewrite (`specialise.rs#curry`) makes a source unary. Anything else (a genuinely
 //! free/unbound variable, ...) is rejected by returning `None`, and the
 //! caller falls back to the interpreter — the JIT never has to be
 //! complete, only sound about what it accepts.
@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use hashbrown::HashMap;
 
 use crate::jit::ir;
-use crate::jit::shape::{ArityUse, Shape, classify, free_vars, infer_closure_arities, is_comparison, local_index, peel};
+use crate::jit::shape::{Shape, classify, free_vars, is_comparison, local_index, peel};
 use crate::lang::term::{Hash, Term, TermStore};
 use tatic_wasm::machine::Entry;
 use tatic_wasm::print::print_func;
@@ -138,14 +138,6 @@ enum PendingCombinator {
 /// yet walked (to find what they themselves reference). `pap_index` is
 /// `register_partial_app`'s own bookkeeping, kept separate from `index`
 /// since a wrapper's identity (`root`, `supplied`) isn't a `Hash` at all.
-///
-/// `mixed_arity` is set once any function's `infer_closure_arities` finds an
-/// `ArityUse::Inconsistent` entry, and makes `build` decline the module
-/// unless it is unary and nested (`ir::Module::unary`) -- a fragment-wide
-/// decision, since this compiler has no real type system to locally rule
-/// out a value of another arity ever flowing into the one variable that is
-/// called at two. `compile_specialised` then gives the term to the curry
-/// rewrite (`specialise.rs#curry`), which makes it unary.
 struct Combinators<'a> {
     store: &'a TermStore,
     index: HashMap<Hash, usize>,
@@ -154,7 +146,6 @@ struct Combinators<'a> {
     arities: Vec<usize>,
     captures: Vec<Vec<u32>>,
     pap_index: HashMap<(Hash, usize), usize>,
-    mixed_arity: bool,
 }
 
 impl<'a> Combinators<'a> {
@@ -167,7 +158,6 @@ impl<'a> Combinators<'a> {
             arities: Vec::new(),
             captures: Vec::new(),
             pap_index: HashMap::new(),
-            mixed_arity: false,
         }
     }
 
@@ -277,10 +267,14 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
         })
         .collect();
     let mut module = ir::Module { entry, combinators };
+    // One width per class of value flow (`ir::Module::flow_widths_agree`): no call can reach a closure of another
+    // width, wherever the closure flows. A module of one-argument closures nests its calls, one whose flows each keep
+    // one width stays flat, and a flow that meets two widths is declined for `compile_specialised`'s curry to make unary.
+    if !module.flow_widths_agree() {
+        return None;
+    }
     if module.unary() {
         module.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
-    } else if reg.mixed_arity {
-        return None;
     }
     Some((module, sources))
 }
@@ -304,7 +298,6 @@ struct BuildCtx<'a, 'b> {
     store: &'a TermStore,
     arity: usize,
     self_idx: Option<u32>,
-    closure_arities: &'b HashMap<u32, ArityUse>,
     /// This function's environment layout (from `free_vars`): slot `j`
     /// holds the enclosing scope's relative variable `captures[j]`.
     captures: &'b [u32],
@@ -312,13 +305,7 @@ struct BuildCtx<'a, 'b> {
 
 fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], reg: &mut Combinators) -> Option<ir::Func> {
     let self_idx = is_rec.then_some(arity as u32);
-    let closure_arities = infer_closure_arities(store, body, arity, self_idx)?;
-    // One variable called at two arities anywhere makes `build` decline the
-    // whole module unless it is unary (see `Combinators`).
-    if closure_arities.values().any(|u| matches!(u, ArityUse::Inconsistent)) {
-        reg.mixed_arity = true;
-    }
-    let ctx = BuildCtx { store, arity, self_idx, closure_arities: &closure_arities, captures };
+    let ctx = BuildCtx { store, arity, self_idx, captures };
     let body = build_node(&ctx, reg, body)?;
     Some(ir::Func { arity, is_rec, env_len: captures.len(), body })
 }
@@ -349,17 +336,6 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
         }
         Shape::SelfCall(args) => Node::SelfCall { args: build_args(ctx, reg, &args)? },
         Shape::VarCall { var, args, .. } => {
-            // Under `Consistent(k)` every call site has `k` arguments, so
-            // the length check cannot fail. It stays as defence in depth:
-            // a future change to arity inference cannot then silently
-            // produce a `CallUnknown` with the wrong argument count.
-            let expected = match ctx.closure_arities.get(&var)? {
-                ArityUse::Consistent(k) => *k,
-                ArityUse::Inconsistent => args.len(),
-            };
-            if args.len() != expected {
-                return None;
-            }
             let callee = Node::Read(build_read(ctx, var)?);
             Node::CallUnknown { callee: Box::new(callee), args: build_args(ctx, reg, &args)? }
         }

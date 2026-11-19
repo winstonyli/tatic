@@ -815,7 +815,8 @@ fn a_unary_module_nests_every_closure_call_in_the_ir() {
 }
 
 /// The head is lowered once, so the nesting costs no `2^k - 1` calls and has no cap: a unary module whose variable is
-/// called at two arities (`mixed_arity`) nests a four-argument call too, and `build` does not decline it.
+/// called at two arities nests a four-argument call too, and `build` does not decline it (`flow_widths_agree` accepts a
+/// unary module at once).
 #[test]
 fn a_mixed_arity_unary_module_nests_a_four_argument_call() {
     let mut s = TermStore::new();

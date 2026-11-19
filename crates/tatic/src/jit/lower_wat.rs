@@ -154,14 +154,18 @@
 //!
 //! ## Mixed-arity closure calls
 //!
-//! A closure-typed variable called with a different number of arguments at
-//! different call sites (`ArityUse::Inconsistent`) has no single width to
-//! lower against: a `call_indirect (type $ty{w})` at the wrong width traps.
-//! `compile::build` declines such a module unless it is unary
-//! (`ir::Module::unary`): every closure value then takes one argument, and
-//! `build` nests each k-argument call into k one-argument ones. The curry
-//! rewrite (`specialise.rs#curry`) makes such a source unary, with a checked
-//! trace back to the original.
+//! A closure call at a width other than its closure's has no single width to
+//! lower against: a `call_indirect (type $ty{w})` at the wrong width traps. A
+//! closure-typed variable called with a different number of arguments at
+//! different call sites is one such case, a closure of another width flowing
+//! into a call through a parameter, a capture, an `If` result or an argument
+//! is another. `compile::build` declines a module in which a closure of one
+//! width can reach a call of another (`ir::Module::flow_widths_agree`: one
+//! width per class of value flow) unless it is unary (`ir::Module::unary`):
+//! every closure value then takes one argument, and `build` nests each
+//! k-argument call into k one-argument ones. The curry rewrite
+//! (`specialise.rs#curry`) makes such a source unary, with a checked trace
+//! back to the original.
 
 use std::cell::Cell;
 
