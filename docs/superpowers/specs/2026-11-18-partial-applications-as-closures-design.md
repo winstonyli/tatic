@@ -63,7 +63,7 @@ compile, of 300.
 |---|---|---|---|
 | arm kept, C1 to C4 code | 0 | 7 / 7 | 300 / 0 / 0 |
 | PAP arm and prover arms off by flag, before the Tests rewrites | 17 | 6 / 7 | 300 / 0 / 0 |
-| D3 deleted, Tests applied (C5), D4, the width rule, k = 0 (branch `s3-q2`, runs `s3-a1-*`) | 0 (392 pass) | 7 / 7 | 300 / 0 / 0 |
+| D3 deleted, Tests applied (C5), D4, the width rule, k = 0 (spike branch `s3-q2` at 9fa48d4, deleted 2026-11-19; runs `s3-a1-*`) | 0 (392 pass) | 7 / 7 | 300 / 0 / 0 |
 
 - With the arm kept no `BASELINE` or `VERDICTS` row moves: the arm compiles these terms before curry runs. With it
   off exactly the two PAP rows move, every census curry trace checks, no fuzz trace is rejected, and z1's tests pass.
