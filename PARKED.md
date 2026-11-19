@@ -343,6 +343,19 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **A distinct `i32` kind** — why parked: no v0.8 target holds an `i32` value; v0.8 removes the env word from covered
   callees (`docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, D3). Trigger: the first `i32` arithmetic in a gate target. Evidence: same spec, "Departures from the
   decision file", verified 2026-11-11. Status: parked.
+- **A closure reaches an unknown call of another width through a flow (live bug)** — what: in a module that is not
+  unary, a closure of width 2 that reaches a width-1 `CallUnknown` through a parameter, capture, `If` result or
+  let-bound value compiles flat, traps in the code and answers in the term. The width checks (`mixed_arity` and the
+  `VarCall` check in `crates/tatic/src/jit/compile.rs`) compare widths per variable, not along a flow, and
+  `calls_a_parameter` (`crates/tatic/src/jit.rs`) does not look inside a nested lambda. The gate reads the module as
+  `NotCovered`, `kernel_verify` proves the term, and only the sample battery stands before the install. At main 6bdf3f8
+  one of 43 probe shapes installs trapping code:
+  `\n. (rec f k m = if k <= 0 then 0 else (if m == 1000 then (\g. (\r. r 2) (g 1)) (if m == 5 then (\x y. x + y) else (\x y. x * y)) else m) + f (k - 1) m) 3 n`
+  (n = 1000: JIT `Err(Trap)`, eval `Ok(6)`); 13 sibling shapes are kept out only because no prover covers them. Why
+  parked: the fix is the width rule chosen in s3 (one width per module, or per-flow width classes); either one deletes
+  `mixed_arity` and the `VarCall` check. Trigger: that decision, then land the rule on main with this term as its
+  regression test. Evidence: spike reports of 2026-11-19 (s3 rounds s1, s2; scratchpad, not in the repo; the term and
+  the at-main outcome are restated here), verified 2026-11-19. Status: held for the s3 width-rule decision (t).
 - **Renaming `tatic-wasm`** (the crate holds the backend-independent machine after v0.8) — why parked: a rename has no
   consumer yet. Trigger: a second real backend. Evidence: `docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, "End-state fit", verified 2026-11-11. Status: parked.
 
