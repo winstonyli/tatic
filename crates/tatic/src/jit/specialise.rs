@@ -491,7 +491,8 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
     }
     let mut s = TermStore::new();
     let mut cur = import(store, &mut s, h, &mut HashMap::new());
-    for &Step::BetaV { redex } in trace {
+    for step in trace {
+        let &Step::BetaV { redex } = step else { return None };
         if !contains(&s, cur, redex) {
             return None;
         }

@@ -3,7 +3,7 @@
 //! is a real βv contraction and the replay ends at exactly the claimed
 //! term. See `docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`.
 //!
-//! Why βv and nothing more: `eval` is call-by-value, with errors
+//! Why βv and η, and nothing more: `eval` is call-by-value, with errors
 //! (`DivByZero`, `TypeError`, ...) and unbounded `Rec`, so full β is
 //! unsound (`(\x. 0) (1/0)` fails; `0` doesn't). For a value `V` (a bound
 //! `Var`, `Lit`, `Abs`, `Rec`), `(\. M) V = M[0 := V]` is an observational
@@ -11,6 +11,12 @@
 //! rewrite anywhere, including under binders. Because an equal subterm
 //! may be replaced in any context, a step also rewrites every occurrence
 //! at once. `App(Rec, V)` is never a redex: `Rec` is never unfolded.
+//! The one other step is η on a literal `Rec`: `\x1 .. xn. R x1 .. xn` and `R`
+//! (a `Rec` whose inner term has n leading binders, mentioning none of the xi)
+//! are closures made with no effect that bind the same n parameters and run
+//! the same body, so they are equal in every context. It is not a βv step, and
+//! the head must be a literal `Rec` (an `Abs` is never expanded, a `Var` may
+//! hold an `Int`).
 //! The source must be closed, so that every `Var` is bound and so a value
 //! (see `check`).
 //!
@@ -36,6 +42,12 @@ pub enum Step {
     /// rewritten in one pass; occurrences the contraction itself creates
     /// are not rewritten.
     BetaV { redex: Hash },
+    /// Contract the η redex `redex`, `\x1 .. xn. R x1 .. xn` (exactly n leading
+    /// binders, then `App^n(R, Var(n-1), .., Var(0))`, R a literal `Rec` whose
+    /// inner term has exactly n leading binders, n >= 1, and R mentions none
+    /// of the n binders), to R shifted down by n. Every occurrence is
+    /// rewritten in one pass, as for `BetaV`.
+    Eta { redex: Hash },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,21 +79,29 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
     let mut s = TermStore::new();
     let mut cur = copy(store, &mut s, h, &mut HashMap::new());
     for (i, step) in trace.iter().enumerate() {
-        let Step::BetaV { redex } = *step;
+        let (Step::BetaV { redex } | Step::Eta { redex }) = *step;
         if !occurs(&s, cur, redex) {
             return fail(i, "redex does not occur in the current term");
         }
-        let &Term::App(f, a) = s.resolve(redex) else {
-            return fail(i, "redex is not an application");
+        let contracted = match *step {
+            Step::BetaV { .. } => {
+                let &Term::App(f, a) = s.resolve(redex) else {
+                    return fail(i, "redex is not an application");
+                };
+                let &Term::Abs(body) = s.resolve(f) else {
+                    return fail(i, "redex head is not a lambda");
+                };
+                // A `Var` here is bound, since the source is closed.
+                if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
+                    return fail(i, "redex argument is not a value");
+                }
+                beta(&mut s, body, a)
+            }
+            Step::Eta { .. } => match eta(&mut s, redex) {
+                Ok(r) => r,
+                Err(reason) => return fail(i, reason),
+            },
         };
-        let &Term::Abs(body) = s.resolve(f) else {
-            return fail(i, "redex head is not a lambda");
-        };
-        // A `Var` here is bound, since the source is closed.
-        if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
-            return fail(i, "redex argument is not a value");
-        }
-        let contracted = beta(&mut s, body, a);
         cur = replace_all(&mut s, cur, redex, contracted, &mut HashMap::new());
         if node_count(&s, cur) > MAX_NODES {
             return fail(i, "term larger than MAX_NODES");
@@ -91,6 +111,62 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
         return fail(trace.len(), "replay does not end at the claimed term");
     }
     Ok(())
+}
+
+/// The η contraction of `\x1 .. xn. R x1 .. xn` to `R` shifted down by n, or
+/// why `redex` is not that shape.
+fn eta(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
+    let (mut n, mut t) = (0u32, redex);
+    while let &Term::Abs(b) = s.resolve(t) {
+        n += 1;
+        t = b;
+    }
+    if n == 0 {
+        return Err("eta redex has no binders");
+    }
+    // The outermost application takes the last parameter, `Var(0)`.
+    for j in 0..n {
+        let &Term::App(f, a) = s.resolve(t) else {
+            return Err("eta redex body is not n applications");
+        };
+        if *s.resolve(a) != Term::Var(j) {
+            return Err("eta arguments are not the binders in order");
+        }
+        t = f;
+    }
+    let &Term::Rec(inner) = s.resolve(t) else {
+        return Err("eta head is not a literal rec");
+    };
+    let mut arity = 0u32;
+    let mut b = inner;
+    while let &Term::Abs(next) = s.resolve(b) {
+        arity += 1;
+        b = next;
+    }
+    if arity != n {
+        return Err("rec arity differs from the binder count");
+    }
+    if mentions_binders(s, t, 0, n, &mut HashMap::new()) {
+        return Err("rec mentions an eta binder");
+    }
+    Ok(shift(s, t, 0, -i64::from(n), &mut HashMap::new()))
+}
+
+/// Whether `t`, under `depth` binders of its own, has a variable that points
+/// at one of the `n` binders just outside it. Memoised per (node, depth), so a
+/// shared term costs its distinct nodes, not its paths.
+fn mentions_binders(s: &TermStore, t: Hash, depth: u32, n: u32, memo: &mut HashMap<(Hash, u32), bool>) -> bool {
+    if let Some(&r) = memo.get(&(t, depth)) {
+        return r;
+    }
+    let term = s.resolve(t);
+    let r = match *term {
+        Term::Var(i) => i >= depth && i - depth < n,
+        Term::Abs(b) | Term::Rec(b) => mentions_binders(s, b, depth + 1, n, memo),
+        _ => children(term).into_iter().any(|c| mentions_binders(s, c, depth, n, memo)),
+    };
+    memo.insert((t, depth), r);
+    r
 }
 
 fn children(t: &Term) -> Vec<Hash> {

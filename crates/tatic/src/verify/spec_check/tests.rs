@@ -268,7 +268,7 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
         // retargeted trace itself reaches the claim.
         let subs = subterms(&s, h);
         for i in 0..t.len() {
-            let Step::BetaV { redex } = t[i];
+            let Step::BetaV { redex } = t[i] else { continue };
             for &other in subs.iter().filter(|&&u| u != redex).take(8) {
                 let mut m = t.clone();
                 m[i] = Step::BetaV { redex: other };
@@ -298,4 +298,135 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
     }
     eprintln!("mutation counts: {counts:?}, tolerated: {tolerated:?}");
     assert!(counts.iter().all(|&c| c > 0), "every mutation kind must run at least once: {counts:?}");
+}
+
+fn one_eta(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
+    check(s, h, &[Step::Eta { redex }], claimed)
+}
+
+/// `rec f n acc = if n <= 0 then acc else f (n - 1) (n * acc)`, with `extra` added to the base case's `acc` when given
+/// (a `Var` index the caller picks, so a test can point it outside the rec).
+fn r2_with(s: &mut TermStore, extra: Option<u32>) -> Hash {
+    let (f, n, acc, zero, one) = (s.var(2), s.var(1), s.var(0), s.lit(0), s.lit(1));
+    let c = s.prim(PrimOp::Le, n, zero);
+    let base = match extra {
+        Some(i) => {
+            let v = s.var(i);
+            s.prim(PrimOp::Add, acc, v)
+        }
+        None => acc,
+    };
+    let n1 = s.prim(PrimOp::Sub, n, one);
+    let na = s.prim(PrimOp::Mul, n, acc);
+    let call = s.app2(f, n1, na);
+    let body = s.if_(c, base, call);
+    let inner = s.abs(body);
+    let inner = s.abs(inner);
+    s.rec(inner)
+}
+
+/// `\x1 .. xn. head x1 .. xn`, the arguments in the order given (each a `Var` index under the n binders).
+fn lam_apps(s: &mut TermStore, n: usize, head: Hash, args: &[Hash]) -> Hash {
+    let mut t = head;
+    for &a in args {
+        t = s.app(t, a);
+    }
+    for _ in 0..n {
+        t = s.abs(t);
+    }
+    t
+}
+
+#[test]
+fn accepts_an_eta_step_on_its_exact_shape() {
+    // (\h. h 1 2) (\x y. R2 x y)  ->  (\h. h 1 2) R2
+    let mut s = TermStore::new();
+    let r2 = r2_with(&mut s, None);
+    let (v0, v1, one, two) = (s.var(0), s.var(1), s.lit(1), s.lit(2));
+    let redex = lam_apps(&mut s, 2, r2, &[v1, v0]);
+    let call = s.app2(v0, one, two);
+    let user = s.abs(call);
+    let h = s.app(user, redex);
+    let want = s.app(user, r2);
+    assert_eq!(one_eta(&s, h, redex, want), Ok(()));
+}
+
+#[test]
+fn rejects_an_eta_step_off_its_shape() {
+    let mut s = TermStore::new();
+    let r2 = r2_with(&mut s, None);
+    let (v0, v1, v2, one) = (s.var(0), s.var(1), s.var(2), s.lit(1));
+    let reason = |s: &TermStore, redex: Hash, claimed: Hash| one_eta(s, redex, redex, claimed).unwrap_err().reason;
+    // A redex that does not occur: the step names a term the source lacks.
+    let good = lam_apps(&mut s, 2, r2, &[v1, v0]);
+    let err = one_eta(&s, r2, good, r2).unwrap_err();
+    assert_eq!((err.step, err.reason), (0, "redex does not occur in the current term"));
+    // n = 0: the redex is the rec itself.
+    assert_eq!(reason(&s, r2, r2), "eta redex has no binders");
+    // Fewer applications than binders: \x y. R2 y.
+    let short = lam_apps(&mut s, 2, r2, &[v0]);
+    assert_eq!(reason(&s, short, short), "eta redex body is not n applications");
+    // Arguments out of order: \x y. R2 y x.
+    let swapped = lam_apps(&mut s, 2, r2, &[v0, v1]);
+    assert_eq!(reason(&s, swapped, r2), "eta arguments are not the binders in order");
+    // An argument that is not a binder: \x y. R2 x 1.
+    let lit = lam_apps(&mut s, 2, r2, &[v1, one]);
+    assert_eq!(reason(&s, lit, r2), "eta arguments are not the binders in order");
+    // A lambda head is never expanded: \x y. (\a b. a) x y.
+    let k = {
+        let a = s.var(1);
+        let b = s.abs(a);
+        s.abs(b)
+    };
+    let abs_head = lam_apps(&mut s, 2, k, &[v1, v0]);
+    assert_eq!(reason(&s, abs_head, k), "eta head is not a literal rec");
+    // Nor is a variable (it may hold an Int): \h x y. h x y.
+    let h_xy = lam_apps(&mut s, 2, v2, &[v1, v0]);
+    let var_head = s.abs(h_xy);
+    let err = one_eta(&s, var_head, h_xy, r2).unwrap_err();
+    assert_eq!(err.reason, "eta head is not a literal rec");
+    // A rec of another arity than the binder count: R3 under two, R2 under three.
+    let r3 = {
+        let (c, d, b, g) = (s.var(0), s.var(1), s.var(2), s.var(3));
+        let zero = s.lit(0);
+        let cond = s.prim(PrimOp::Le, b, zero);
+        let base = s.prim(PrimOp::Add, c, d);
+        let b1 = s.prim(PrimOp::Sub, b, one);
+        let c1 = s.prim(PrimOp::Add, c, one);
+        let call = s.app(g, b1);
+        let call = s.app2(call, c1, d);
+        let body = s.if_(cond, base, call);
+        let i1 = s.abs(body);
+        let i2 = s.abs(i1);
+        let i3 = s.abs(i2);
+        s.rec(i3)
+    };
+    let wide = lam_apps(&mut s, 2, r3, &[v1, v0]);
+    assert_eq!(reason(&s, wide, r2), "rec arity differs from the binder count");
+    let narrow = lam_apps(&mut s, 3, r2, &[v2, v1, v0]);
+    assert_eq!(reason(&s, narrow, r3), "rec arity differs from the binder count");
+    // The rec mentions an outer binder: \x y. (rec f n acc = if n <= 0 then acc + x else ...) x y. Under the rec's
+    // three binders, x is Var(4).
+    let uses_x = r2_with(&mut s, Some(4));
+    let xi = lam_apps(&mut s, 2, uses_x, &[v1, v0]);
+    assert_eq!(reason(&s, xi, uses_x), "rec mentions an eta binder");
+    // A control: the exact shape is accepted.
+    assert_eq!(one_eta(&s, good, good, r2), Ok(()));
+}
+
+#[test]
+fn an_eta_step_over_a_shared_doubling_chain_is_prompt() {
+    // rec f a b = t_40, t_0 = a + b, t_{i+1} = t_i + t_i: 2^40 paths, 41 nodes.
+    let mut s = TermStore::new();
+    let (a, b) = (s.var(1), s.var(0));
+    let mut t = s.prim(PrimOp::Add, a, b);
+    for _ in 0..40 {
+        t = s.prim(PrimOp::Add, t, t);
+    }
+    let inner = s.abs(t);
+    let inner = s.abs(inner);
+    let r = s.rec(inner);
+    let (v0, v1) = (s.var(0), s.var(1));
+    let redex = lam_apps(&mut s, 2, r, &[v1, v0]);
+    assert_eq!(one_eta(&s, redex, redex, r), Ok(()));
 }

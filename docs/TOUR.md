@@ -123,6 +123,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Batch**: B consecutive laws of a loop's window, served before they are mined. `crates/church-bv/src/driver.rs#run_loop`
 - **Corpus**: a fixed, named list of expressions from one source, measured by the table and the rewriter. `crates/church-bv/src/corpus.rs#read_cases`
 - **Beta-v**: contracting an application of a lambda to a value only; full beta is unsound under call-by-value with errors and `Rec`. `crates/tatic/src/verify/spec_check.rs#check`
+- **Eta step**: contracting `\x1 .. xn. R x1 .. xn` to `R`, for a literal `Rec` R of n binders that mentions none of the xi; the checker's one step that is not a beta-v contraction. `crates/tatic/src/verify/spec_check.rs#eta`
 - **Br**: the instruction `br $top`, which restarts the function on the current frame; typed like a `Call` with no arguments, it is how a tail self-call is printed as a loop. `crates/tatic-wasm/src/machine.rs#Ins`
 - **Bounded join**: bounded two-sided search that rewrites both sides with the rules plus assoc/comm until they meet. `crates/church-bv/src/rewrite/join.rs#join_eq`
 - **CacheEntry**: the per-hash JIT outcome; every variant but `Compiled` is served by the interpreter. `crates/tatic/src/jit.rs#CacheEntry`
