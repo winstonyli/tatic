@@ -287,9 +287,17 @@ fn curry_declines_what_it_cannot_certify() {
     // nothing to insert: the entry's own chain stays flat
     let (s, h) = parsed(r"\a b. a + b");
     assert!(curry(&s, h).is_none());
-    // the base already holds an application of `I`, so a contracted trace could not tell it from an inserted one
+    // the base holds `I (\..)`, which the replay contracts with the inserted ones, so it misses the base
     let (s, h) = parsed(r"(\f g. f 1 2 3 + g 4 5) (\p a b. a + b) ((\z. z) (\a b. a + b))");
     assert!(curry(&s, h).is_none());
+}
+
+#[test]
+fn curry_keeps_a_base_identity_redex_whose_argument_is_not_a_lambda() {
+    // `(\k. k) (x + 1)` is the base's own `I e` with `e` not a lambda: kept, and only `\a b` is curried
+    let (s, h) = parsed(r"\x. (\k. k) (x + 1) + (\f. f 1 2) (\a b. a + b)");
+    let c = curried_checked(&s, h);
+    assert_eq!(c.trace.len(), 1);
 }
 
 #[test]
