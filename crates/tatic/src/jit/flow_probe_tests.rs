@@ -1,4 +1,4 @@
-//! An off-sample probe of the closure width rule (`ir::Module::flow_widths_agree`): 43 shapes where a closure of one
+//! An off-sample probe of the closure width rule (`ir::Module::flow_widths_agree`): 38 shapes where a closure of one
 //! width may reach a call of another through a parameter, a capture, an `If` result, a loop-carried parameter or an
 //! over-application. Each runs on 18 inputs (1000 is where the planted call is made) and must agree with `eval`. Run it by
 //! name with `--ignored --nocapture`: one line per shape says whether it installed, and curried or flat.

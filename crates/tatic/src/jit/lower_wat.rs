@@ -55,10 +55,9 @@
 //!
 //! A closure value can then be *applied* two ways. `CallUnknown` calls one
 //! through a `Read` (a parameter *or* a captured free variable, the same
-//! either way) that's always called with the same number of arguments
-//! everywhere in its own function (`shape::infer_closure_arities` finds
-//! these, keyed by absolute `Var` index so it doesn't need to distinguish
-//! the two); its template is Wasm's `call_indirect` through the shared
+//! either way) with as many arguments as every closure that can flow
+//! there takes (`ir::Module::flow_widths_agree`, checked by
+//! `compile::build`); its template is Wasm's `call_indirect` through the shared
 //! table, unpacking the environment pointer and table index back out of
 //! the packed `i64` first. `CallKnown` calls a literal lambda appearing
 //! directly in function position (the builder's registry gives it a table

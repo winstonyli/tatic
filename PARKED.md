@@ -316,8 +316,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   not proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); checked by reading, 2026-11-14 (p2).
   Trigger: a census row whose closures differ in arity, a decision to curry every non-unary module, or a timing of
   nested calls on modules that install today. Evidence: `proof/tests/gate.rs`,
-  `a_closure_call_at_another_arity_is_not_covered` (ignored since 2026-11-19: `build` now declines its premise, a module where a
-  closure of one width reaches a call of another, `ir::Module::flow_widths_agree`), verified 2026-11-19. Status: parked; decided
+  `a_closure_call_at_another_arity_is_not_covered` (deleted 2026-11-19 with the flow width rule: `build` now declines
+  its premise, a module where a closure of one width reaches a call of another, `ir::Module::flow_widths_agree`),
+  verified 2026-11-19. Status: parked; decided
   against (`Rejected` for a mixed-arity module).
 - **A multi-arity `rec` closure value** — what: a module whose `rec` closure value is called at two arities is declined
   by `compile::build`, and the curry rewrite leaves a `rec` binder alone, so the term runs in the interpreter. Why

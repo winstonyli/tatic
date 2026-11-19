@@ -792,22 +792,6 @@ fn lowered(src: &str) -> (TermStore, Hash, CompiledFragment) {
     (s, h, frag)
 }
 
-/// A closure called at another arity than the closure it reaches: the code's `call_indirect` traps on the
-/// type while the term answers, and both sides of the reading would answer `z` on the empty arity-2 set. The gate
-/// reads closures only when every closure call and every `Pointer` record has one arity, so this is `NotCovered`. (The
-/// arity-2 closure `\a b. a + b` keeps the module from being unary, so `build` used to leave `f 1 2` flat; `ir::Module::flow_widths_agree` now declines the module, see the ignore reason.)
-#[test]
-#[ignore = "the premise is `f`'s width-1 closure called at width 2, which `build` now declines (the curry compiles it instead)"]
-fn a_closure_call_at_another_arity_is_not_covered() {
-    let (s, h, frag) = lowered(r"\x. (\f g. f 1 2 + g 3 4) (\y. if 0 < y then (\z. z) else (\z. z + 1)) (\a b. a + b)");
-    let shown = format!("{:?}", frag.module);
-    let records = frag.records();
-    assert!(records.iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(3))), "no call_indirect 3 in {shown}");
-    assert!(records.iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.width == 2), "no 1-ary closure in {shown}");
-    let v = gate_big(s, h, frag);
-    assert!(matches!(&v, Verdict::NotCovered(_)), "{v:?} for {shown}");
-}
-
 /// m6: with every closure value at arity 1, `build` nests `f 1 2` as `(f 1) 2` and the gate reads it as nested `Apply`s.
 /// The only closure call is at 2 while every closure is at 1, so this also pins `pairing` reading the nested arity.
 #[test]
