@@ -78,8 +78,7 @@ fn every_benchmark_term_lowers_to_its_golden_wat() {
         // So that `UPDATE_GOLDEN=1` cannot quietly record one as accepted.
         assert!(!name.starts_with("rejects_") || got == "REJECTED\n", "{name} should be rejected, but compiled to:\n{got}");
         // Exactly the partial applications are declined.
-        assert_eq!(got == "REJECTED
-" && !name.starts_with("rejects_"), RAW_PAPS.contains(&name), "{name}: {got}");
+        assert_eq!(got == "REJECTED\n" && !name.starts_with("rejects_"), RAW_PAPS.contains(&name), "{name}: {got}");
         check_golden(&dir, name, &got, update, &mut changed);
     }
     assert!(changed.is_empty(), "emitted WAT changed for {changed:?}; if intended, rerun with UPDATE_GOLDEN=1 and review the diff");

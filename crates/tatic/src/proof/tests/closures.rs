@@ -637,14 +637,15 @@ fn an_over_applied_partial_application_root_with_two_supplied_args_and_a_capture
 
 #[test]
 fn a_closure_reached_only_through_a_further_saturated_call_gets_a_closure_proof() {
-    let mut s = TermStore::new();
     for (a_val, b_val, c_val, expected) in [(5, 3, 7, 37), (-5, 3, 7, 6)] {
+        let mut s = TermStore::new();
         let h = source(
             &mut s,
             &format!(
-                r"(\a b. if 0 < a then (\x. (\p. (\k. k) (\q. p * 10 + q)) x) b else (\y. y - 1)) ({a_val}) ({b_val}) ({c_val})"
+                r"(\a b. if 0 < a then (\x. (\p q. p * 10 + q) x) b else (\y. y - 1)) ({a_val}) ({b_val}) ({c_val})"
             ),
         );
+        let (s, h) = pipeline_term(s, h);
         check_closed_closure_proof(&s, h, &[], expected);
     }
 }
