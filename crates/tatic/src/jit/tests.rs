@@ -897,21 +897,42 @@ pub(crate) fn compiled_from_the_curry(s: &TermStore, h: Hash) -> crate::jit::com
 
 #[test]
 fn the_review_focus_shapes_agree_with_eval() {
-    // Agreement only: a decline is fine, a wrong value is not.
-    let shapes: [(&str, &[&[i64]]); 5] = [
-        (r"rec f a b = if a <= 0 then b else (\h. h b) (f (a - 1))", &[&[3, 1], &[0, 5]]),
-        (r"\c. (\g. g 1) (if c > 0 then R2 3 else R2 4)", &[&[-1], &[1]]),
-        (r"\z. (\g. g 1 + g 2) (R2 z)", &[&[0], &[3]]),
-        (r"\z. (\mk. (mk z) 5) (\u. R2 u)", &[&[0], &[3]]),
+    // Agreement with eval, and the path each shape takes today (checked 2026-11-19): shape 1 is declined (no
+    // fragment compiles), shape 4 is saturated by `specialise` (no curry), shapes 2, 3 and 5 install the curry of a
+    // base. A regression that stops currying fails the path assert, not only the agreement one.
+    #[derive(Clone, Copy)]
+    enum Path {
+        Declined,
+        Saturated,
+        Curried,
+    }
+    use Path::*;
+    let shapes: [(&str, Path, &[&[i64]]); 5] = [
+        (r"rec f a b = if a <= 0 then b else (\h. h b) (f (a - 1))", Declined, &[&[3, 1], &[0, 5]]),
+        (r"\c. (\g. g 1) (if c > 0 then R2 3 else R2 4)", Curried, &[&[-1], &[1]]),
+        (r"\z. (\g. g 1 + g 2) (R2 z)", Curried, &[&[0], &[3]]),
+        (r"\z. (\mk. (mk z) 5) (\u. R2 u)", Saturated, &[&[0], &[3]]),
         (
             r"\x. (\h. h 1) ((rec f n acc = if n <= 0 then acc + x else f (n - 1) (n * acc)) x)",
+            Curried,
             &[&[-2], &[0], &[3]],
         ),
     ];
-    for (src, inputs) in shapes {
+    for (src, path, inputs) in shapes {
         let src = crate::testing::test_corpus::expand_shorthand(src);
         let mut s = TermStore::new();
         let h = source(&mut s, &src);
+        match path {
+            Declined => assert!(crate::jit::compile::compile_specialised(&s, h).is_none(), "{src} now compiles"),
+            Curried => {
+                compiled_from_the_curry(&s, h);
+            }
+            Saturated => {
+                let c = crate::jit::compile::compile_specialised(&s, h).expect("compiles");
+                let (_, t) = c.specialised.as_ref().expect("compiled from a rewrite");
+                assert_eq!(*t, crate::jit::specialise::specialise(&s, h).term, "{src}: not the specialised term");
+            }
+        }
         let mut jit = JitEngine::new();
         for args in inputs {
             assert_eq!(jit.apply(&s, h, args).unwrap(), eval::apply_term(&s, h, args).unwrap(), "{src} at {args:?}");
