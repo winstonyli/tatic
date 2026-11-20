@@ -67,9 +67,10 @@ Both gaps predate s3; the PAP arm hid them, since the terms it compiled never re
 
 **D0a. Curry declines exactly when its own replay misses `base`.**
 
-With the arm off and s2's guard kept, 111 of the block fuzz's 300 terms do not compile (189 install). They fail at
-`compile_candidate`'s last fallback, the curried source: their specialised term does not compile (97 put an `if` in
-head position, `(if c (\..) (\..)) x`; 14 keep `I e` with `e` not a value, which no βv step contracts), the source
+With the arm off and s2's guard kept, many of the block fuzz's 300 terms do not compile (counts: finding 43, "The
+prototype"). They fail at `compile_candidate`'s last fallback, the curried source: their specialised term does not
+compile (some put an `if` in head position, `(if c (\..) (\..)) x`; some keep `I e` with `e` not a value, which no βv
+step contracts), the source
 holds a PAP, and curry refuses the source because it applies `I`. That guard exists because a base node sharing a
 hash with an inserted redex would be contracted too, so the trace would not end at `base`.
 
@@ -95,7 +96,7 @@ Searched:
 
 **D0b. The closure-call scan follows captures.**
 
-With the arm off, D0a in and D0b out, 220 of the 300 compile but get no proof (80 install). Minimal case:
+With the arm off, D0a in and D0b out, most of the 300 compile but get no proof (counts: finding 43). Minimal case:
 `\y. (\g. I (\x. g x)) (\z. z) y`. The scan stops at the lambda `\x. g x`, so `g` has no call site and is typed `Int`
 while a closure flows in; the nested lambda's capture is typed `Int` and `arg_denotation` declines.
 

@@ -151,16 +151,19 @@ impl Denoted {
 /// classification on `h`'s *own* body/arity (already keyed by absolute
 /// `Var` index, the same convention `denote_closure` uses -- see its own
 /// docs) -- shared by `prove_closure_expr`'s top-level call and
-/// `ClosureCombinators::call_ref`'s per-combinator call signature. Only
-/// ever looks up indices `0..arity` (this fragment's own params), so a
-/// captured-free-variable entry `infer_closure_arities` might also carry
-/// (calling a closure reached that way is compile.rs-only territory,
-/// still out of `prove_closure_expr`'s own scope) is never consulted.
-/// Works for a self-recursive `h` too (`Term::Rec`, not just `Term::Abs`)
-/// -- `infer_closure_arities` already excludes the self-binder from this
-/// classification when given `self_idx` (same as `prove_tail_recursive_universal`'s own
-/// call), so a self-recursive combinator's *own* parameters classify the
-/// same way a non-recursive one's do.
+/// `ClosureCombinators::call_ref`'s per-combinator call signature. The
+/// scan (`shape::scan_for_closure_calls`) is depth-aware: it walks nested
+/// lambdas and `Rec`s, so a parameter called only inside a nested lambda
+/// (through a capture) is classified by those calls, and `OtherCall` (a
+/// callee that is neither a variable nor a literal lambda/combinator)
+/// makes the whole scan `None`. Only ever looks up indices `0..arity`
+/// (this fragment's own params), so the entries it also carries for
+/// captured free variables, and for the self-binder at depth 0 (a
+/// non-saturated self-call stays a `VarCall` of `self_idx`), are never
+/// consulted; the self-reference is skipped at depth > 0. The scan is
+/// memoised on (hash, depth). Works for a self-recursive `h` too
+/// (`Term::Rec`, not just `Term::Abs`), so a self-recursive combinator's
+/// *own* parameters classify the same way a non-recursive one's do.
 pub(super) fn param_types_for(store: &TermStore, h: Hash) -> Option<Vec<Option<usize>>> {
     let (arity, body, is_rec) = shape::peel(store, h)?;
     let self_idx = is_rec.then_some(arity as u32);

@@ -49,11 +49,12 @@ fuzz is `over_application_block_terms_..` per seed: installed / compiles without
   and its own tests.
 - Before D0a, with the arm off and s2's guard kept, 111 of the block fuzz's 300 terms did not compile (97 put an `if` in
   head position, 14 kept `I e` with `e` not a value); with D0a in and D0b out, 220 compiled but got no proof (80
-  installed). The minimal D0b case is `\y. (\g. I (\x. g x)) (\z. z) y`.
+  installed). The minimal D0b case is in the spec's D0b.
 - The largest curry trace over every fuzz term is 49 steps and 502 nodes, against `MAX_STEPS` 256 and `MAX_NODES`
   4096. The random-term fuzz, proving `compile_specialised`'s term, gives 255 universal proofs over 1000 seeds, none
-  missing, and compiles one seed (703) the arm declined. The curry-trace mutation test makes 180 mutants; `check`
-  accepts 6, all reorderings of the same steps.
+  missing, and compiles one seed (703) the arm declined. The curry-trace mutation test
+  (`proof/tests/baseline.rs`) prints "curry trace mutants: 144, accepted reorderings: 3"; the prototype's run of it made
+  180 mutants and accepted 6.
 
 **The suite rows of the six tasks** (`docs/runs.md`; every run is `cargo test -j 10` with `--no-fail-fast` unless
 noted, on the working tree of the task's commit before it was committed, so the recorded commit is its parent, with
@@ -77,9 +78,9 @@ others; the full runs go 495 at C4 to 494 at C5, the deleted wrapper tests again
 
 **Width-rule alternatives** (decisions x1 and y1, 2026-11-19; fuzz terms moved from flat to curried, of 3,331): making
 every module unary moved 739 terms and grew the WAT 1.71x; one width per module moved 594, 1.67x; the width classes
-over flow that `ir::flow_widths_agree` computes moved 97. It is the third that is on main. The runs that took these
-counts are among the `s3-q2*` and `s3-a1-*` rows without a per-count label; the counts here are quoted from the spec's
-review, not re-run.
+over flow that `ir::flow_widths_agree` computes moved 97. It is the third that is on main. No run row carries these
+counts (a search of `docs/runs.md` and the `2026-11-18-s3-*` `out.log` files finds none); they are quoted from the
+spec's C6 Docs bullet, not re-run.
 
 **Parked from this work.** "Curry declines a base its replay cannot reach" (a base `I (\..)`, or one holding an
 expansion's eta redex; the fix is a marker absent from the base) is in `PARKED.md`. "A once-used syntactic PAP of a

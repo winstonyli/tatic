@@ -496,7 +496,8 @@ fn a_whole_functions_result_being_a_closure_now_gets_a_closure_proof() {
 #[test]
 fn a_bare_closure_typed_parameter_read_gets_a_closure_proof() {
     // `f`'s own arity is inferred as 1
-    // only because `infer_closure_arities` needs *some* use-site call
+    // only because the scan (`shape::scan_for_closure_calls`, depth-aware,
+    // `OtherCall` -> `None`) needs *some* use-site call
     // to assign it one at all (see `docs/types.md` section 3.1's own
     // "Default" rule), supplied here by the condition `f 0` (its own
     // value otherwise unused); both branches then read `f` itself as

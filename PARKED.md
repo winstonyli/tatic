@@ -284,7 +284,12 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   census row needs it, and a self value captured by a nested closure needs linked records. Trigger: a census row or
   hot JIT term with such a nested self. Evidence: `crates/tatic/src/jit/compile.rs` (`build_read`), verified
   2026-11-16. Status: parked.
-- **A once-used syntactic PAP of a literal `rec` as a value** (O5, decision o2, 2026-11-16) — what: let the βv specialiser and `verify/spec_check.rs` treat a once-used syntactic PAP of a literal `rec` as a value (spike n2, `docs/superpowers/spikes/2026-11-16-n2-pap-value-spike.patch`). Why: decided against (x1, 2026-11-18): it left a run-time PAP `NotCovered` and put validity in the specialiser; s3 expands every PAP in curry instead, with a checked eta step (`docs/tier-cycle/`, "Partial applications as closures (s3, 2026-11-19)"), and both PAP rows are `Accepted`. Status: decided against.
+- **A once-used syntactic PAP of a literal `rec` as a value** (O5, decision o2, 2026-11-16) — what: let the βv
+  specialiser and `verify/spec_check.rs` treat a once-used syntactic PAP of a literal `rec` as a value (spike n2,
+  `docs/superpowers/spikes/2026-11-16-n2-pap-value-spike.patch`). Why: decided against (x1, 2026-11-18): it left a
+  run-time PAP `NotCovered` and put validity in the specialiser; s3 expands every PAP in curry instead, with a checked
+  eta step (`docs/tier-cycle/`, "Partial applications as closures (s3, 2026-11-19)"), and both PAP rows are
+  `Accepted`. Status: decided against.
 - **The entry record's width against the fragment's arity** (v0.12 step 1) — what: `width_check` checks each record
   against its source term, but nothing checks the entry record's width and `EnvAccess` against `frag.arity`, the
   argument count the host calls it with. Why parked: not a regression, and a mismatch fails wasm validation or the

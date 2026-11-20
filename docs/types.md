@@ -276,7 +276,9 @@ There is no `LitLambda-Under` rule: a literal lambda applied to fewer arguments 
 (`0 < k < n`) is outside the fragment. `jit/specialise.rs#curry` rewrites every such partial
 application into nested one-argument lambdas before the prover or the lowering sees the term, so
 `AppShape` returns `None` for an under-application and the prover declines a raw one; the curried
-form is a `Clo_1` value whose body returns a closure, typed by `value_arity`.
+form is a lambda whose body returns a closure, typed by `value_arity`, which counts arrows: the
+binders of its own lambda chain plus the arity of the closure its body returns (§4.6), so a curried
+`\x. I (\y. e)` is a `Clo_2` like `\x. \y. e`, not a `Clo_1`.
 
 ```
 h peels to (n, body, _)   m > 0
