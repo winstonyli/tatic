@@ -15,8 +15,10 @@ Every milestone serves at least one of these; work that serves none needs a stat
    exploration (an untrusted proposer, as in goal 3). How that stays inside "proof or interpreter":
    `docs/decisions/2026-11-10-v08-shape-and-any-backend.md`.
 2. **A kernel that improves itself.** It mines rewrite rules from the laws it proves, so later proofs are cheaper, and
-   grows its own vocabulary through checked definitions, since a fixed vocabulary saturates (`docs/tier-cycle/`,
-   "Idea" and "Risks"; the miner in `crates/church-bv/src/`).
+   grows its own vocabulary through checked definitions, on the premise that a fixed vocabulary saturates (`docs/tier-cycle/`,
+   "Idea" and "Risks"; the miner in `crates/church-bv/src/`). That premise is unmeasured: on the fixed vocabulary,
+   held-out M still falls with mining count, with no plateau by 9900 laws, so the limit found so far is CPU, not
+   saturation (`docs/tier-cycle/`, "Count and slicing").
 3. **The KR&R tier of a cycle with a GPU model.** A learned model on the GPU tier (nothing
    built; the idea came from the tiered-AI direction of the inactive scratchtape repo, which this repo does not rely on) proposes what to explore; the kernel checks and proves it, and returns rules and signals.
    The model's output is untrusted (`docs/tier-cycle/`, "Idea").

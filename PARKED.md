@@ -12,7 +12,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 
 ## Proposer and loop
 
-- **Proposer targets beyond ranking: laws beyond 5 nodes, and new definitions** — why: the floor turned out not to be about size; (c) waits on a way to check conservative definitions. Trigger: (a) when larger laws are shown to teach rules the loops miss: met 2026-10-26, mining fresh laws of the held-out sizes (bands 13-17; the loops serve up to 13) cuts held-out M by up to 28% ("Fresh laws of the held-out sizes do as well"); (c) when conservative definitions can be checked and add expressiveness (the enumerator vocabulary did not pay: "Definitions as an enumerator vocabulary", entry below). Evidence: `docs/tier-cycle/` ("The proposer model's target: ranking"). Status: (a) held for v0.5, which feeds those laws to the mines as large extras rather than serving them (`ROADMAP.md` v0.5; the two other routes are the entries below); (c) its enumerator form decided against 2026-10-26 (entry below), the rest parked.
+- **Proposer targets beyond ranking: laws beyond 5 nodes, and new definitions** — why: the floor turned out not to be about size; (c) waits on a way to check conservative definitions. Trigger: (a) when larger laws are shown to teach rules the loops miss: met 2026-10-26, mining fresh laws of the held-out sizes (bands 13-17; the loops serve up to 13) cuts held-out M by up to 28% ("Fresh laws of the held-out sizes do as well"); (c) when conservative definitions can be checked and add expressiveness (the enumerator vocabulary did not pay: "Definitions as an enumerator vocabulary", entry below). Evidence: `docs/tier-cycle/` ("The proposer model's target: ranking"). Status: (a) done in v0.5, which feeds those laws to the mines as large extras rather than serving them (`git tag -n99 v0.5.0`; the two other routes are the entries below); (c) its enumerator form decided against 2026-10-26 (entry below), the rest parked.
 - **Mine large laws after the loop (v0.5)** — what: after a loop's last batch, mine fresh laws of the held-out sizes in
   chained batches of 250, as the probe did (-27.7% held-out M at 1000 per band). Why: a second way of feeding the miner
   laws the loop does not serve, beside the extras, which already do that inside each mine; mixed into the mines they
@@ -29,8 +29,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   (2026-10-25, v0.4 design): definitions, one of v0.4's levers, were to be tested per loop
   on the gate's A/B as it stands; a library needs a stored format, a keep-and-forget policy and an order across
   loops, and makes the gate's A/A path-dependent. Trigger: per-loop definitions shown to pay (the enumerator
-  vocabulary does not: entry below), and v0.6 (closing the cycle) needs vocabulary to
-  compound across iterations. Evidence: `docs/tier-cycle/`, "They do not transfer"; `ROADMAP.md` v0.6. Status: parked.
+  vocabulary does not: entry below), and a consumer that needs vocabulary to compound across loops (v0.6 was to be
+  that consumer but closed as a selection milestone, and the cycle is goal 3, which is held). Evidence:
+  `docs/tier-cycle/`, "They do not transfer"; `ROADMAP.md` (v0.6, goal 3). Status: parked.
 - **Defined operators inside `Term`, and normal forms that fold them** — what: (a) a defined operator as a real `Term`
   operator (index 8 and up in a run-time operator table), unfolded at the prover boundary, so rules print and weigh in
   the defined vocabulary; (b) on top of (a), the rewriter folding a definition's body back into its operator, so normal
