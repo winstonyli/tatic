@@ -114,10 +114,7 @@ Everything lives in a spike branch in a worktree (`.worktrees/lt-word`), never o
    no table-only rows, and clears and writes `s<salt>_P/`. The `ARM_CACHE` hash input adds
    `held_lt.txt` beside `bands()`'s files, and `test_gate.sh`'s `hfiles` mirrors it, with a case that a changed lt file
    changes the key and one that the control total is unchanged with the lt file present. All of this lands in stage 0,
-   before A runs, so A's cached run supplies P's rules. A loop's lt straggler count is the number of distinct
-   normalized pairs with an `lt` below a root in its mines' loud `RULEMINER straggler` lines (`miner/laws.rs`): laws the
-   screen or carry cap skip print nothing, and with the default `POOL=1` (the gate sets none) each printed law is one a
-   mine reads. Control-band M in this branch is compared only within it (the 63-stream sequence moves the served
+   before A runs, so A's cached run supplies P's rules. Control-band M in this branch is compared only within it (the 63-stream sequence moves the served
    windows). A panic in the first `table()` step, or in `Prover::holds` on a proposed rule with an `lt` below its root,
    is a finding to fix in the spike, not a reason to stop.
 
@@ -201,7 +198,11 @@ All in the spike branch, on top of arm A. Items 1-4 are the verdict build; item 
 - Reported beside it: `held_lt` M for A, P and B (9-loop sums; A to P is the interpreter's effect, context, not a
   trigger), A to P on the control bands (must be 0: lt-free laws, the same rules; else the one-sort change disturbed
   lt-free scoring and the run is a finding), P's control M and both relative cuts per salt (signed), the lt straggler
-  counts, and B's chosen rules with an `lt` below a root (from the `RULEMINER chosen` lines).
+  counts, and B's chosen rules with an `lt` below a root (from the `RULEMINER chosen` lines). A loop's lt straggler count
+  is the number of distinct normalized pairs with an `lt` below a root in its mines' loud `RULEMINER straggler` lines
+  (`miner/laws.rs`): laws the screen or carry cap skip print nothing, and with the default `POOL=1` (the gate sets none)
+  each printed law is one a mine reads. Its reader is written in stage 1 and reads A's persisted run and B's; nothing in
+  stage 0 reads it.
 
 ### What a no means
 
