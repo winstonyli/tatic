@@ -6,7 +6,7 @@ every non-entry, non-`rec` lambda of two or more binders into the unary `I`-wrap
 not compile is curried and compiled once more (`jit/compile.rs#compile_candidate`, `compile_curried`). Curried dispatch
 is deleted: `ir::Dispatch`, the stage chains, `dynamic_apply` and `CompiledFragment.curried` are gone, and
 `compile::build` declines a non-unary module that calls a closure at two arities. A multi-arity `rec` closure value is
-left to the interpreter (`PARKED.md`, "A multi-arity `rec` closure value").
+left to the interpreter at s2 (s3 compiles it: "Partial applications as closures (s3, 2026-11-19)").
 
 **The two rows.** Both are `Accepted` and install (`proof/tests/baseline.rs#VERDICTS` reads 37 / 3 / 0). Their gate
 work, from the census golden (run `2026-11-18-s2-golden`), is the spike's to the unit:
@@ -29,7 +29,7 @@ printed one line per `build` decline and per curry outcome over `cargo test -p t
 | line | distinct terms | meaning |
 |---|---|---|
 | `build` declines (mixed arity, not unary) | 7 | the new refusal |
-| curry: none | 692 | the base declined and `curry` returned nothing: no multi-binder lambda below the entry, an open base, one over a cap, or one that already applies `I` |
+| curry: none | 692 | the base declined and `curry` returned nothing: no multi-binder lambda below the entry, an open base, one over a cap, or one whose own replay misses the base (s2 declined any base that applied `I`; s3 replaced that guard: "Partial applications as closures (s3, 2026-11-19)") |
 | curry: bad | 0 | a trace the checker rejects |
 | curry: declined | 1,425 | curried, still out of the fragment |
 | curry: compiled | 4 | curried and compiled |

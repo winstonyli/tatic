@@ -25,7 +25,8 @@ bench`, or `cargo bench --bench execution` / `--bench proofs` for one):
   calls this cache makes to one compiled instance (`README.md`, the `jit.rs` row
   of "Architecture") — fixed, and now warm calls (20,000 iterations each) run at
   ~87µs total with memory staying bounded regardless of call count
-  (about 7µs since closure specialisation, `docs/related-work/` §37). Also
+  (about 7µs since closure specialisation, `docs/related-work/` §37). Also (history: s3, 2026-11-19, deleted the partial-application wrapper this paragraph measures; that bench now
+  compiles the curried form, and the wrapper numbers below are as measured then)
   `partial_application_loop`
   — the same idea for the compile-time partial-application desugaring
   (`register_partial_app`/`Lowering::pap_env`): each iteration partially

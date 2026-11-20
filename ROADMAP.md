@@ -98,4 +98,11 @@ the curried rows read as unary (s2, 2026-11-18; `docs/tier-cycle/`, "The curried
 a declined term is curried in the source, its reverse trace checked, curried dispatch is deleted, both
 `inconsistent_arity_*_instance` rows are `Accepted`, and `VERDICTS` reads 37 / 3 / 0.
 
+Then partial applications as closures (s3, 2026-11-19;
+`docs/tier-cycle/`, "Partial applications as closures (s3, 2026-11-19)"): `curry` expands every under-application of a `rec` into an exact call, a new `Step::Eta` in the certificate
+checker proves the rewrite, the partial-application wrapper and its prover arm are deleted, an over-application is typed
+by the arrows its result has left, and both `a_pap_of_a_*` rows are `Accepted`, so `VERDICTS` reads 39 / 1 / 0 (the
+one left, `open_redex_probe`, has a free variable by design). The spec is
+`docs/superpowers/specs/2026-11-18-partial-applications-as-closures-design.md`.
+
 No milestone is open. Candidates are in `PARKED.md`.

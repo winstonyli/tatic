@@ -132,8 +132,8 @@ real arity. It skips the enclosing `rec`'s own self-reference at depth > 0,
 and memoises on (hash, depth). It builds and denotes no nested body, so
 "a capture that's itself a capture" still never arises (with `shape::peel`'s
 own folding, section 3.2): the walk only reads call sites, and a capture is
-typed in its capturing scope's `Γ`. A callee position it doesn't recognize
-still stops the walk without failing it.
+typed in its capturing scope's `Γ`. A callee position it does not recognize (`Shape::OtherCall`, for example a `Rec` that does not peel to a
+function) fails the whole scan: `infer_closure_arities` returns `None` and the term is declined.
 
 ### 3.2 `shape::peel`
 

@@ -184,6 +184,11 @@ This is stated precisely because it would be easy to overclaim here.
   scope stopped panicking, and `clo_ty` no longer pushes, so there is no
   memo entry left to go stale, `docs/related-work/` §72).
 
+  History: s3 (2026-11-19) deleted the partial-application wrapper (`pap_ref`, `register_partial_app`,
+  `emit_pap_wrapper`, `LitLambdaPartial`). Every partial application now compiles curried, and the prover declines an
+  under-application (`docs/tier-cycle/`, "Partial applications as closures (s3, 2026-11-19)"); the `pap_ref` and
+  PAP-wrapper passages in this paragraph describe the code as it was.
+
   A self-call *argument* may also genuinely *create* a closure and call it
   right there, e.g. `f(n-1, (\y. acc+y)(n))` — exactly the shape
   `compile.rs`'s own `self_recursion_creating_a_fresh_capturing_closure_every_iteration_compiles`

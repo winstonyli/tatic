@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Partial applications as closures: implementation plan
@@ -227,6 +227,8 @@ for every listed input, no `stats` assertion), so a decline is fine and a wrong 
     beside `lift` in `specialise.rs` (its inverse: R* shifted down by n). Its caller `debug_assert!`s the D2
     preconditions before calling it (n leading binders, the `App`^n spine in order, a literal `Rec` of n binders, R*
     free of the xi), per decision c2.
+    As built (history; a C4 fix round deleted `lower`): `jit/specialise.rs#contract` replaces the redex by R* itself,
+    and its `debug_assert!(eta_shape(..))` carries the D2 check; a release build has no lowering function.
   - The C2 comparison runs on the term after the loop; the `MAX_STEPS` and `MAX_NODES` declines count the whole trace.
   - Expect the Step 4 filter and `cargo test -j 10 -p tatic --lib -- spec_check baseline` to pass. The full suite
     moves no `BASELINE` or `VERDICTS` row (the arm still compiles the PAP rows first).

@@ -52,7 +52,7 @@ NotCovered rows: a census".
   to `Fast`); the 8 rows are all 1-ary and stay `Accepted`. The general fix is parked (`PARKED.md`, "Closures of more
   than one arity in one module").
 - **The reading refuses what it cannot yet model**, each pinned by a test in `proof/tests/gate.rs`: a closure call
-  beside a table slot with no record (`a_closure_call_beside_a_pap_slot_is_not_covered`), curried dispatch
+  beside a table slot with no record (`a_closure_call_beside_a_pap_slot_is_not_covered`, renamed `a_closure_call_beside_a_text_slot_is_not_covered` when s3 deleted the partial-application wrapper), curried dispatch
   (`a_curried_closure_call_is_not_covered`; the test prints "curried census fragments: 6, of which call a closure: 6" and asserts each of those 6 is `NotCovered`), and a
   module whose calls, widened by the dynamic sets, form a cycle (`a_closure_cycle_is_not_covered`, a `NotCovered` from
   `call_cycle` before any statement is built). Decision y1: a direct call into a `Pointer` record stays refused (parked then;

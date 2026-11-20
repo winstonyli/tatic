@@ -26,6 +26,7 @@ Blockers:
 
 Both `over_application` rows left the table at v0.12 step 3 (`Accepted`; measured work in "An over-application row's heap under the work cap: a spike"); `VERDICTS` reads 34 / 6 / 0. `calls_a_capturing_closure_picked_by_if` left it with s1 (`Accepted`; "A non-tail If in the source reading: a spike"), so `VERDICTS` reads 35 / 5 / 0. Both `inconsistent_arity_*_instance` rows left it with s2 (`Accepted`; "The curried
 rows read as unary (s2, 2026-11-18)"), so `VERDICTS` reads 37 / 3 / 0.
+Both `a_pap_of_a_*` rows left it with s3 (`Accepted`; "Partial applications as closures (s3, 2026-11-19)"), so `VERDICTS` reads 39 / 1 / 0, and blockers P, M and N below are history: s3 deleted the wrapper, so no PAP reaches the gate.
 
 | row | blockers |
 |---|---|
@@ -35,7 +36,7 @@ rows read as unary (s2, 2026-11-18)"), so `VERDICTS` reads 37 / 3 / 0.
 | `a_pap_of_a_capturing_self_recursive_combinator` | P, M, N (H, L, Ev only in the wrapper's text; S gone; refreshed 2026-11-18) |
 | `open_redex_probe` | no fragment, by design |
 
-- The PAP rows, refreshed 2026-11-18 by the s3 survey (read from the code at `2eb0753`, not run). `specialise`
+- The PAP rows (history, resolved by s3), refreshed 2026-11-18 by the s3 survey (read from the code at `2eb0753`, not run). `specialise`
   leaves both alone (the argument `R 3` is an `App`) and they compile as they are, so the curry never runs. Since
   v0.12 the heap, scratch locals and env reads of the entry and both combinators are modelled table rows; they remain
   only in the wrapper (`jit/lower_wat/templates.rs#emit_pap_wrapper`), the one text function, which is P. The first
@@ -76,7 +77,7 @@ Mechanisms, ranked by rows moved:
 | mechanism | rows it moves |
 |---|---|
 | the closure environment as a modelled value (v0.12 steps 1 to 3, done), plus a non-tail `If` (done by s1: "A non-tail If in the source reading: a spike") | `picked_by_if` (+1, done) |
-| the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2; a specialiser that erases a once-used syntactic PAP also moves them, spike in "A rec's self as a value, and a PAP as a value: two spikes"); decision x1 (2026-11-18) takes neither: an eta step expands every PAP into a closure and the PAP machinery is deleted (s3) |
+| the partial-application wrapper as a record, mixed arity for its roots, linked records | both PAP rows (+2, done by s3: "Partial applications as closures (s3, 2026-11-19)"; a specialiser that erases a once-used syntactic PAP also moves them, spike in "A rec's self as a value, and a PAP as a value: two spikes"); decision x1 (2026-11-18) took neither: an eta step expands every PAP into a closure and the PAP machinery was deleted (s3) |
 | the curried reading (stage chains as records, or the module made unary: "The curried rows read as unary: a spike") | both curried rows (+2, done by s2: "The curried rows read as unary (s2, 2026-11-18)") |
 
 The closure environment as a modelled value moved the two `over_application` rows (steps 1 to 3); the other rows each need it underneath. Decision z1 (2026-11-15) took it as the next goal-1

@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Partial applications as closures
@@ -55,27 +55,9 @@ Decisions x1 and y1 of 2026-11-19 (a later list than the x1 above) moved the clo
 
 ## Prototype (2026-11-18)
 
-Measured in a throwaway worktree rebased onto `6bdf3f8`, as flag-toggled states of one tree, not as built commits
-(runs `2026-11-18-s3-*`). This section is their home until C6's finding section takes them over (Docs). The block fuzz is `over_application_block_terms_..` per seed: installed / compiles without a proof / does not
-compile, of 300.
-
-| state | lib failures | `compile_fuzz` | block fuzz |
-|---|---|---|---|
-| arm kept, C1 to C4 code | 0 | 7 / 7 | 300 / 0 / 0 |
-| PAP arm and prover arms off by flag, before the Tests rewrites | 17 | 6 / 7 | 300 / 0 / 0 |
-| D3 deleted, Tests applied (C5), D4, the width rule, k = 0 (spike branch `s3-q2` at 9fa48d4, deleted 2026-11-19; runs `s3-a1-*`) | 0 (392 pass) | 7 / 7 | 300 / 0 / 0 |
-
-- With the arm kept no `BASELINE` or `VERDICTS` row moves: the arm compiles these terms before curry runs. With it
-  off exactly the two PAP rows move, every census curry trace checks, no fuzz trace is rejected, and z1's tests pass.
-  The block fuzz holds no `Rec` PAP, so its 300 / 0 / 0 is D0a's and D0b's; the expansion is exercised by the two PAP
-  rows and its own tests.
-- At C5 every rewritten test in Tests keeps a kernel-checked closure proof; the golden specialised list holds five
-  terms and the bench build passes. The deletion was 579 non-test lines, 96 added (mostly the `Combinator` collapse),
-  measured before the width rule (whose `Pap` arms D3 also deletes).
-- The largest curry trace over every fuzz term is 49 steps and 502 nodes, against `MAX_STEPS` 256 and `MAX_NODES`
-  4096. The random-term fuzz, proving `compile_specialised`'s term (Tests), gives 255 universal proofs over 1000
-  seeds, none missing, and compiles one seed (703) the arm declined. The curry-trace mutation test (Tests) makes 180
-  mutants; `check` accepts 6, all reorderings of the same steps.
+The measurements of the throwaway prototype (flag-toggled states of one tree, runs `2026-11-18-s3-*` and `2026-11-19-s3-a1-*`),
+the suite rows of C0 to C5 and the width-rule alternatives are in `docs/tier-cycle/`, "Partial applications as closures
+(s3, 2026-11-19)", their one home. Sections of this spec cite them as "Prototype".
 
 ## Design
 
@@ -149,7 +131,7 @@ flat and saturated by its k arguments; the y-chain is the curried closure, one `
 the prover and the gate already read. At k = 0 there is no x-chain: the expansion is `I (\y1. ..)` (decision a1 of
 2026-11-19: without that `I`, `peel` would merge `\y1` into an enclosing lambda or `Rec` chain). Without
 k = 0 a width-n `Rec` value sits beside curry's width-1 calls, the width rule declines the module and it is
-interpreted (`jit/tests.rs#a_rec_value_called_at_two_arities_is_interpreted`); in the spike, k = 0 moved no fuzz or
+interpreted (until C4, when `jit/tests.rs#a_rec_value_called_at_two_arities_installs_curried` replaced the interpreted pin); in the spike, k = 0 moved no fuzz or
 census term.
 
 The trace: the `BetaV` steps on every inserted `I` redex (parents first, deduplicated, as today), then `Step::Eta`
@@ -157,8 +139,9 @@ steps. Contracting an expansion's `I`s leaves `\x1 .. xn. R↑ x1 .. xn`. The et
 `R e1 .. ek`. Curry repeatedly contracts an occurring expansion that contains no other occurring one, until
 none occur; this covers an inner expansion inside an outer one's `R↑`, and a redex can appear twice in the trace when
 a contraction re-exposes it. The eta preconditions (D2) hold by construction (curry rebuilds a `Rec` with its binder
-count and lifts R past the new binders); curry's `lower` of a contracted expansion checks them with `debug_assert!`
-(decision c2 of 2026-11-19), and `check` rejects a release-build trace that breaks them (D2). A base that
+count and lifts R past the new binders); curry's `contract` checks them with `debug_assert!(eta_shape(..))` before each `Eta` step (decision c2 of
+2026-11-19; there is no separate lowering function, a release build uses R itself as the contraction), and `check`
+rejects a release-build trace that breaks them (D2). A base that
 already holds an expansion's eta redex declines.
 
 Searched:

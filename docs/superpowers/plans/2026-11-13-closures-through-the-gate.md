@@ -4,6 +4,10 @@ status: done
 
 # Closures through the gate Implementation Plan
 
+> History: s3 (2026-11-19) deleted the partial-application wrapper (`Combinator::Pap`, `Node::MakePap`, `emit_pap_wrapper`);
+> the PAP and wrapper names below name code as it was, and `a_closure_call_beside_a_pap_slot_is_not_covered` is now
+> `a_closure_call_beside_a_text_slot_is_not_covered`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** the 8 in-scope census rows go from `NotCovered` to `Accepted`. The gate reads closed closure values and closure calls as words, and the machine models the closure word's rows and `call_indirect` through the table.

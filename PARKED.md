@@ -188,7 +188,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   work goldens move by up to about 4%, and the call-site mutant helpers must cover `ReturnCall`. Evidence:
   `docs/tier-cycle/`, "A non-tail If in the source reading: a spike" (2026-11-16). Status: parked.
 - **The minimal curry rewrite set** — what: `jit/specialise.rs#curry` rewrites every non-entry lambda of two or more
-  binders; it could rewrite only the chains that block `unary()` (closure values and partial applications), leaving a
+  binders; it could rewrite only the chains that block `unary()` (closure values), leaving a
   saturated head flat, so a saturated call stays one `call` instead of an over-application through an `I` closure. Why
   parked: the rewrite runs only on terms that would otherwise decline, and choosing the chains would duplicate
   `jit/shape.rs#classify`. Trigger: a timing that shows a rewritten module's saturated calls matter. Evidence: the s2
@@ -284,15 +284,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   census row needs it, and a self value captured by a nested closure needs linked records. Trigger: a census row or
   hot JIT term with such a nested self. Evidence: `crates/tatic/src/jit/compile.rs` (`build_read`), verified
   2026-11-16. Status: parked.
-- **A once-used syntactic PAP of a literal `rec` as a value** (O5, decision o2, 2026-11-16) — what: let the βv
-  specialiser and `verify/spec_check.rs` treat `App(..App(Rec(Abs^k ..), v1).., vn)` with `0 < n < k` and value
-  arguments as a value, which moves both PAP census rows to `Accepted` (spike and its caveats: `docs/tier-cycle/`,
-  "A rec's self as a value, and a PAP as a value: two spikes"). Why parked: by decision; it erases the PAP before the
-  gate instead of solving the blockers (the partial-application wrapper as a record, mixed arity, linked records), so
-  a PAP built at run time stays `NotCovered`, and its soundness rests on argument, with no checker tests. Trigger:
-  the partial-application wrapper as a record is planned (then decide whether this still pays), or a workload whose
-  hot path is a syntactic PAP. Evidence: `docs/superpowers/spikes/2026-11-16-n2-pap-value-spike.patch`, applies to
-  `114a42e`, verified 2026-11-16. Status: parked.
+- **A once-used syntactic PAP of a literal `rec` as a value** (O5, decision o2, 2026-11-16) — what: let the βv specialiser and `verify/spec_check.rs` treat a once-used syntactic PAP of a literal `rec` as a value (spike n2, `docs/superpowers/spikes/2026-11-16-n2-pap-value-spike.patch`). Why: decided against (x1, 2026-11-18): it left a run-time PAP `NotCovered` and put validity in the specialiser; s3 expands every PAP in curry instead, with a checked eta step (`docs/tier-cycle/`, "Partial applications as closures (s3, 2026-11-19)"), and both PAP rows are `Accepted`. Status: decided against.
 - **The entry record's width against the fragment's arity** (v0.12 step 1) — what: `width_check` checks each record
   against its source term, but nothing checks the entry record's width and `EnvAccess` against `frag.arity`, the
   argument count the host calls it with. Why parked: not a regression, and a mismatch fails wasm validation or the

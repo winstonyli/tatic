@@ -2,6 +2,9 @@
 
 Step 2 and 3 of the IR design (§34; `docs/superpowers/specs/2026-09-23-jit-ir-design.md`).
 
+History: s3 (2026-11-19) deleted the partial-application wrapper, so the `MakePap` and `Pap` mentions below, the
+"PAP slot order" template bug and the `partial_application_loop` timing describe the code as measured then.
+
 **The gate.** `try_compile` now accepts a module only if
 `decompile::decompile` rebuilds, from the IR alone, a term with the
 source's content hash -- meaning it exactly, up to a `Dispatch::Fast`
