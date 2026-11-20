@@ -36,7 +36,7 @@ fn a_capturing_partial_application_created_inside_a_self_call_argument_gets_a_un
     let mut s = TermStore::new();
     let h = source(
         &mut s,
-        r"rec f n acc = if n <= 0 then acc else f (n - 1) ((\g. g 4) ((\x y. x + y + acc) n))",
+        r"rec f n acc = if n <= 0 then acc else f (n - 1) ((\g. g 4) ((\x. (\k. k) (\y. x + y + acc)) n))",
     );
 
     let proof = prove_tail_recursive_universal(&s, h)

@@ -1,5 +1,15 @@
 use super::*;
 
+/// The term the JIT proves for `h`: what `compile_specialised` compiled (its curried or specialised form), else `h`
+/// itself. A raw partial application has no closure proof (the prover declines it, spec D3), so the tests that took one
+/// prove the pipeline's term instead.
+fn pipeline_term(s: TermStore, h: Hash) -> (TermStore, Hash) {
+    match compile::compile_specialised(&s, h).expect("the pipeline should compile this term").specialised {
+        Some(st) => st,
+        None => (s, h),
+    }
+}
+
 #[test]
 fn twice_inc_5_gets_a_kernel_checked_closure_proof() {
     // The higher-order demo term main.rs uses: a
@@ -92,20 +102,13 @@ fn a_self_recursive_combinator_used_as_a_value_gets_a_closure_proof() {
 
 #[test]
 fn a_partially_applied_self_recursive_combinator_used_as_a_value_gets_a_closure_proof() {
-    // fact(1) supplied as a 1-of-1 partial application isn't a
-    // meaningful example on its own (fact's arity is already 1), so
-    // use a 2-ary self-recursive combinator instead, applied to 3
-    // (under-applied by one arg) and passed to `\g. g 1`.
-    // pap_ref no longer rejects a recursive root -- shape::peel/
-    // shape::free_vars/param_types_for were already generic over
-    // is_rec (a call is always postulated opaque regardless), and
-    // compile.rs's register_partial_app/lower_wat.rs's emit_pap_wrapper
-    // never special-cased it either (a PAP wrapper only ever forwards a
-    // static call to its root, indifferent to whether that root's own
-    // codegen happens to loop), so the only thing standing in the way
-    // was pap_ref's own extra is_rec check.
+    // A 2-ary self-recursive combinator applied to 3 (under-applied by one
+    // arg) and passed to `\g. g 1`. The prover declines the raw partial
+    // application, so this proves the term the pipeline compiles: the
+    // curried form `compile_specialised` hands `try_compile`.
     let mut s = TermStore::new();
     let top = a_pap_of_a_self_recursive_combinator(&mut s);
+    let (s, top) = pipeline_term(s, top);
 
     let proof = prove_closure_expr(&s, top)
         .expect("a partially applied self-recursive combinator used as a value should get a closure proof");
@@ -123,15 +126,12 @@ fn a_partially_applied_self_recursive_combinator_used_as_a_value_gets_a_closure_
 
 #[test]
 fn partial_application_of_a_capturing_self_recursive_combinator_gets_a_closure_proof() {
-    // The two pap_ref restrictions lifted independently this session
-    // (a capturing root, then a self-recursive root) combined in one
-    // term, to confirm they actually compose rather than each having
-    // only been checked in isolation: the combinator captures z from
-    // the *enclosing* scope (not one of its own parameters), and is
-    // itself partially applied (one arg short) -- passed to `\g. g 1`
-    // as before.
+    // The combinator captures z from the *enclosing* scope (not one of its
+    // own parameters) and is itself partially applied (one arg short),
+    // passed to `\g. g 1` as before; the pipeline's term is proved.
     let mut s = TermStore::new();
     let top = a_pap_of_a_capturing_self_recursive_combinator(&mut s);
+    let (s, top) = pipeline_term(s, top);
 
     let proof = prove_closure_expr(&s, top).expect(
         "a partially applied self-recursive combinator that also captures an outer variable should get a closure proof",
@@ -181,11 +181,13 @@ fn inconsistent_call_arity_for_a_parameter_is_still_out_of_scope_for_the_closure
 #[test]
 fn a_partially_applied_literal_lambda_used_as_a_value_gets_a_closure_proof() {
     // `(\x y. x + y) 3` is under-applied by one argument, then passed to
-    // `\g. g 4`. It is denoted via pap_ref's new `Less`-arity branch (a
-    // Clo-typed value), then completed through the caller's own
-    // call_indirect the same way any other Clo-typed argument would be.
+    // `\g. g 4`. The specialiser reduces the pipeline's term to arithmetic,
+    // so this proves the hand-written curried form: `\x. I (\y. ..)` is
+    // denoted as a Clo-typed value, then completed through the caller's own
+    // call_indirect like any other Clo-typed argument.
     let mut s = TermStore::new();
-    let top = a_pap_non_capturing(&mut s);
+    let top = source(&mut s, r"(\g. g 4) ((\x. (\k. k) (\y. x + y)) 3)");
+    assert_eq!(eval::apply_term(&s, top, &[]).unwrap(), 7);
 
     let proof = prove_closure_expr(&s, top).expect("a partially applied literal lambda used as a value should get a closure proof");
     assert_eq!(proof.arity, 0);
@@ -203,18 +205,13 @@ fn a_partially_applied_literal_lambda_used_as_a_value_gets_a_closure_proof() {
 
 #[test]
 fn a_partially_applied_literal_lambda_with_mixed_parameter_types_gets_a_closure_proof() {
-    // `twice`'s own param_types are
-    // [None(x), Some(1)(f)] (mixed: x plain Int, f closure-typed),
-    // unlike the add-based test above where both parameters happen to
-    // be Int and so can't distinguish a correct `pap_ref` type slice
-    // from an incorrectly-shifted one. Supplying only `f` (`inc`) is a
-    // 1-of-2 partial application, so pap_ref's type must be built from
-    // param_types[arity-k..] = param_types[1..2] = [Some(1)] (f's own
-    // Clo type) -- not param_types[..k] = param_types[0..1] (x's Int
-    // type, wrong parameter entirely). `\h. h 5` then
-    // completes the wrapper with the missing `x` argument.
+    // `twice`'s own param_types are [None(x), Some(1)(f)] (mixed: x plain
+    // Int, f closure-typed), unlike the add-based test above where both
+    // parameters happen to be Int. Supplying only `f` (`inc`) leaves the
+    // closure `\x. ..`, written curried; `\h. h 5` then completes it with `x`.
     let mut s = TermStore::new();
-    let top = source(&mut s, r"(\h. h 5) ((\f x. f (f x)) (\y. y + 1))");
+    let top = source(&mut s, r"(\h. h 5) ((\f. (\k. k) (\x. f (f x))) (\y. y + 1))");
+    assert_eq!(eval::apply_term(&s, top, &[]).unwrap(), 7);
 
     let proof = prove_closure_expr(&s, top).expect("a partially applied combinator with mixed parameter types should get a closure proof");
     assert_eq!(proof.arity, 0);
@@ -231,18 +228,16 @@ fn a_partially_applied_literal_lambda_with_mixed_parameter_types_gets_a_closure_
 
 #[test]
 fn a_partially_applied_capturing_literal_lambda_used_as_a_value_gets_a_closure_proof() {
-    // The same shape as
+    // The shape of
     // compile::tests::partial_application_of_a_capturing_literal_lambda_compiles,
-    // which compiles via Lowering::pap_env composing the wrapper's own
-    // environment with a copy of the (capturing) root's own
-    // environment. pap_ref now mirrors that: when the root captures,
-    // its postulated type takes the root's own Env as a leading
-    // parameter (the same convention call_ref already uses), and every
-    // PAP call site builds that environment via build_env_expr and
-    // prepends it to the wrapper's own arguments -- so this now gets a
-    // kernel-checked proof too, not just empirical sample verification.
+    // written curried (the specialiser reduces the pipeline's term to
+    // arithmetic): the closure `\y. x + y + z` captures `z` from the
+    // enclosing scope.
     let mut s = TermStore::new();
-    let g = a_pap_capturing(&mut s);
+    let g = source(&mut s, r"\z. (\g2. g2 4) ((\x. (\k. k) (\y. x + y + z)) 3)");
+    for z in [-5, 0, 100] {
+        assert_eq!(eval::apply_term(&s, g, &[z]).unwrap(), 7 + z);
+    }
 
     let proof = prove_closure_expr(&s, g).expect("a partially applied capturing literal lambda used as a value should get a closure proof");
     assert_eq!(proof.arity, 1);
@@ -259,15 +254,12 @@ fn a_partially_applied_capturing_literal_lambda_used_as_a_value_gets_a_closure_p
 
 #[test]
 fn if_branches_with_different_pap_extra_arity_are_not_conflated_into_a_false_proof() {
-    // `root`, the two-parameter literal `\p a. ..`, has its
-    // own saturated call (both p and a supplied) denoting a further
-    // Clo_1, not Int, so `root`'s 1-of-2 partial application `root x`
-    // (p supplied, a still missing) genuinely has remaining shape
-    // Clo_2 (`a`, then `b`) -- not Clo_1, which is what every call
-    // site of `combinator_return_type` assumed before `value_arity` folded the
-    // returned closure's arity in (the fold was once `pap_extra_arity`).
+    // `(\p. I (\a. ..)) x`, the curried form of the two-parameter literal
+    // `\p a. ..` under-applied by one argument, has remaining shape Clo_2
+    // (`a`, then `b`: its saturated call is itself a Clo_1, not Int, and
+    // `value_arity` folds that arity in) -- not Clo_1.
     //
-    // The top term puts that genuinely-Clo_2 value in one arm of an `If` whose other
+    // The top term puts that Clo_2 value in one arm of an `If` whose other
     // arm, `\y. y + 1`, is a genuine, unrelated Clo_1 -- and then calls
     // the result with a single argument, as if it were uniformly
     // Clo_1. Before the fix this compiled to a claimed *universal*
@@ -279,7 +271,7 @@ fn if_branches_with_different_pap_extra_arity_are_not_conflated_into_a_false_pro
     let mut s = TermStore::new();
     let top = source(
         &mut s,
-        r"\x. (\g. g 5) (if x == 0 then (\p a. if a == 0 then (\b. b) else (\b. a + b)) x else (\y. y + 1))",
+        r"\x. (\g. g 5) (if x == 0 then (\p. (\k. k) (\a. if a == 0 then (\b. b) else (\b. a + b))) x else (\y. y + 1))",
     );
 
     assert!(
@@ -287,6 +279,10 @@ fn if_branches_with_different_pap_extra_arity_are_not_conflated_into_a_false_pro
         "the two If branches genuinely differ in arity (Clo_2 vs Clo_1); \
          claiming a universal proof here would be unsound"
     );
+
+    // The same term with a Clo_1 in the first branch proves, so the decline above is the branch comparison.
+    let twin = source(&mut s, r"\x. (\g. g 5) (if x == 0 then (\p. (\k. k) (\a. a + p)) x else (\y. y + 1))");
+    check_closed_closure_proof(&s, twin, &[0], 5);
 }
 
 #[test]
@@ -622,11 +618,12 @@ fn an_inner_closures_captures_resolve_against_its_roots_own_frame_in_a_closure_p
 #[test]
 fn an_over_applied_partial_application_root_gets_a_closure_proof() {
     let mut s = TermStore::new();
-    let h = over_application_pap_producing_root(&mut s);
+    // Curried, as curry leaves it: `(\x y. ..) a` is `(\x. I (\y. ..)) a`.
+    let h = source(&mut s, r"(\a. (\k. k) (\x. (\k. k) (\y. x * 10 + y)) a) 5 3");
     check_closed_closure_proof(&s, h, &[], 53);
 
     // The same through two more levels of saturated calls that each return a closure.
-    let h_term = source(&mut s, r"(\r. (\o. (\m. (\p q. p - q) m) o) r) 11 4");
+    let h_term = source(&mut s, r"(\r. (\o. (\m. (\p. (\k. k) (\q. p - q)) m) o) r) 11 4");
     check_closed_closure_proof(&s, h_term, &[], 7);
 }
 
@@ -634,7 +631,7 @@ fn an_over_applied_partial_application_root_gets_a_closure_proof() {
 fn an_over_applied_partial_application_root_with_two_supplied_args_and_a_capture_gets_a_closure_proof() {
     // The inner lambda captures `y` from the wrapper, so it is only ever built inside it.
     let mut s = TermStore::new();
-    let h = source(&mut s, r"(\x y. (\p q r. p * 100 + q * 10 + r + y) x y) 5 7 3");
+    let h = source(&mut s, r"(\x. (\k. k) (\y. (\p. (\k. k) (\q. (\k. k) (\r. p * 100 + q * 10 + r + y))) x y)) 5 7 3");
     check_closed_closure_proof(&s, h, &[], 580);
 }
 
@@ -645,7 +642,7 @@ fn a_closure_reached_only_through_a_further_saturated_call_gets_a_closure_proof(
         let h = source(
             &mut s,
             &format!(
-                r"(\a b. if 0 < a then (\x. (\p q. p * 10 + q) x) b else (\y. y - 1)) ({a_val}) ({b_val}) ({c_val})"
+                r"(\a b. if 0 < a then (\x. (\p. (\k. k) (\q. p * 10 + q)) x) b else (\y. y - 1)) ({a_val}) ({b_val}) ({c_val})"
             ),
         );
         check_closed_closure_proof(&s, h, &[], expected);
@@ -793,4 +790,30 @@ fn a_parameter_called_through_a_capture_at_the_wrong_arity_is_declined() {
     let mut s = TermStore::new();
     let h = source(&mut s, r"\y. (\g. (\k. k) (\x. g x 1)) (\z. z) y");
     assert!(prove_closure_expr(&s, h).is_none());
+}
+
+#[test]
+fn the_prover_declines_a_raw_root_ending_in_a_rec_partial_application() {
+    // Called directly on a raw root whose result is a `Rec` partial application, the prover declines: no wrapper
+    // slot denotes it (spec D3; the shapes of the `s3-r8-final-attack` run). The JIT reaches the same terms curried.
+    let mut s = TermStore::new();
+    let r2 = "rec f n acc = if n <= 0 then acc else f (n - 1) (n * acc)";
+    let r3 = "rec g b c d = if b <= 0 then c + d else g (b - 1) (c + 1) d";
+    let mut shapes = vec![a_pap_of_a_self_recursive_combinator(&mut s), a_pap_of_a_capturing_self_recursive_combinator(&mut s)];
+    for src in [
+        format!(r"(\g. g 1) (({r2}) 3)"),
+        format!(r"(\g. g 5 6) (({r3}) 4)"),
+        format!(r"(\g. g 6) (({r3}) 4 5)"),
+        format!(r"(\g. g 9) (({r3}) 4)"),
+        format!(r"\z. (\g. g 1) (({r2}) z)"),
+    ] {
+        shapes.push(source(&mut s, &src));
+    }
+    for (i, h) in shapes.into_iter().enumerate() {
+        assert!(prove_closure_expr(&s, h).is_none(), "shape {i} should be declined");
+    }
+
+    // The saturated one proves.
+    let h = source(&mut s, &format!(r"(\g. g 1 2) ({r2})"));
+    check_closed_closure_proof(&s, h, &[], 2);
 }

@@ -89,8 +89,8 @@ impl CompiledFragment {
         self.records()[self.entry_pos].expect("every module has an entry function $f")
     }
 
-    /// Every function's record by module position (a combinator's index, the entry last); `None` for a
-    /// partial-application wrapper, which is scaffolding text.
+    /// Every function's record by module position (a combinator's index, the entry last); `None` for a position
+    /// no `Item::Func` holds.
     pub fn records(&self) -> Vec<Option<&Entry>> {
         let mut out = vec![None; self.entry_pos + 1];
         for item in &self.module {
@@ -101,8 +101,8 @@ impl CompiledFragment {
         out
     }
 
-    /// The registered term at each module position (the entry's is the compiled term); `None` for a
-    /// partial-application wrapper, which has no record.
+    /// The registered term at each module position (the entry's is the compiled term); `None` where no term is
+    /// recorded (a text slot has no source).
     pub fn sources(&self) -> Vec<Option<Hash>> {
         let mut out = vec![None; self.entry_pos + 1];
         for item in &self.module {
@@ -114,38 +114,19 @@ impl CompiledFragment {
     }
 }
 
-/// One entry of `Combinators::pending`/`Combinators::kind` -- either an
-/// ordinary lambda literal (`register`), or a synthesized
-/// partial-application wrapper (`register_partial_app`, see its own docs
-/// and `emit_pap_wrapper`). Both share the same
-/// `arities`/`captures`/table-index space; this only distinguishes *how*
-/// `build` treats each one once dequeued (a wrapper has no body to
-/// walk).
-#[derive(Clone)]
-enum PendingCombinator {
-    Literal(Hash),
-    PartialApp { root: Hash, supplied: usize },
-}
-
 /// The registry of lambda values found while building a function.
-/// `index`/`arities`/`captures`/`kind` describe every combinator
+/// `index`/`arities`/`captures`/`hashes` describe every combinator
 /// registered so far (in registration order, parallel to a combinator's
 /// assigned index -- `captures[idx]` is that combinator's own environment
-/// slot layout, from `free_vars`, meaningless for a partial-application
-/// wrapper, which never reads it -- see `emit_pap_wrapper`/
-/// `lower_wat`'s `Lowering::pap_env` instead; `kind[idx]` is which of the
-/// two `PendingCombinator` shapes this index is); `pending` holds ones not
-/// yet walked (to find what they themselves reference). `pap_index` is
-/// `register_partial_app`'s own bookkeeping, kept separate from `index`
-/// since a wrapper's identity (`root`, `supplied`) isn't a `Hash` at all.
+/// slot layout, from `free_vars`; `hashes[idx]` is its term); `pending`
+/// holds ones not yet walked (to find what they themselves reference).
 struct Combinators<'a> {
     store: &'a TermStore,
     index: HashMap<Hash, usize>,
-    pending: Vec<PendingCombinator>,
-    kind: Vec<PendingCombinator>,
+    pending: Vec<Hash>,
+    hashes: Vec<Hash>,
     arities: Vec<usize>,
     captures: Vec<Vec<u32>>,
-    pap_index: HashMap<(Hash, usize), usize>,
 }
 
 impl<'a> Combinators<'a> {
@@ -154,10 +135,9 @@ impl<'a> Combinators<'a> {
             store,
             index: HashMap::new(),
             pending: Vec::new(),
-            kind: Vec::new(),
+            hashes: Vec::new(),
             arities: Vec::new(),
             captures: Vec::new(),
-            pap_index: HashMap::new(),
         }
     }
 
@@ -184,44 +164,8 @@ impl<'a> Combinators<'a> {
         self.index.insert(h, idx);
         self.arities.push(arity);
         self.captures.push(captures);
-        self.kind.push(PendingCombinator::Literal(h));
-        self.pending.push(PendingCombinator::Literal(h));
-        Some(idx)
-    }
-
-    /// Registers a synthesized wrapper for `root` (a literal combinator,
-    /// already registered at `root_idx`) applied to only `supplied` of
-    /// its own `arities[root_idx]` arguments -- the compile-time
-    /// desugaring of partial application (see `build_node`'s
-    /// under-application handling in its `Shape::CombinatorCall` arm).
-    /// `None` if this isn't actually a partial
-    /// application (`supplied` is `0`, i.e. no arguments were supplied at
-    /// all -- already handled as a plain value -- or `>=` `root`'s own
-    /// arity -- fully saturated or over-applied, handled elsewhere).
-    ///
-    /// Deduplicated by `(root, supplied)` alone, *not* by the actual
-    /// argument values supplied at any particular call site: the
-    /// wrapper's own compiled body (`emit_pap_wrapper`) only depends on
-    /// which function is being partially applied and how many of its
-    /// arguments are already fixed, never on what those arguments
-    /// actually evaluate to -- that happens at each creation site
-    /// instead (`MakePap`, lowered by `Lowering::pap_env`), the same way any other closure's
-    /// captured *values* are filled in fresh at its own creation site
-    /// while its *code* is compiled once.
-    fn register_partial_app(&mut self, root: Hash, root_idx: usize, supplied: usize) -> Option<usize> {
-        if let Some(&idx) = self.pap_index.get(&(root, supplied)) {
-            return Some(idx);
-        }
-        let root_arity = self.arities[root_idx];
-        if supplied == 0 || supplied >= root_arity {
-            return None;
-        }
-        let idx = self.arities.len();
-        self.arities.push(root_arity - supplied);
-        self.captures.push(Vec::new()); // unused by a PAP wrapper -- see struct docs
-        self.pap_index.insert((root, supplied), idx);
-        self.kind.push(PendingCombinator::PartialApp { root, supplied });
-        self.pending.push(PendingCombinator::PartialApp { root, supplied });
+        self.hashes.push(h);
+        self.pending.push(h);
         Some(idx)
     }
 }
@@ -232,40 +176,21 @@ impl<'a> Combinators<'a> {
 /// the LIFO order the registry fills, so each combinator's index (and
 /// therefore its table slot) is its registration order. `None` exactly
 /// where the fragment rejects a term. The registry is read out beside the module: the source term registered at each
-/// combinator index, `None` for a partial-application wrapper.
+/// combinator index.
 pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>)> {
     let (arity, body, is_rec) = peel(store, h)?;
     let mut reg = Combinators::new(store);
     let entry = build_function(store, arity, body, is_rec, &[], &mut reg)?;
     let mut lifted: HashMap<usize, ir::Func> = HashMap::new();
-    while let Some(pc) = reg.pending.pop() {
-        // A partial-application wrapper's body is a fixed lowering
-        // template; there is nothing in it to walk.
-        if let PendingCombinator::Literal(h_c) = pc {
-            let idx = reg.index[&h_c];
-            let (c_arity, c_body, c_is_rec) = peel(store, h_c)?;
-            let captures = reg.captures[idx].clone();
-            let func = build_function(store, c_arity, c_body, c_is_rec, &captures, &mut reg)?;
-            lifted.insert(idx, func);
-        }
+    while let Some(h_c) = reg.pending.pop() {
+        let idx = reg.index[&h_c];
+        let (c_arity, c_body, c_is_rec) = peel(store, h_c)?;
+        let captures = reg.captures[idx].clone();
+        let func = build_function(store, c_arity, c_body, c_is_rec, &captures, &mut reg)?;
+        lifted.insert(idx, func);
     }
-    let combinators = reg
-        .kind
-        .iter()
-        .enumerate()
-        .map(|(idx, kind)| match kind {
-            PendingCombinator::Literal(_) => ir::Combinator::Lifted(lifted.remove(&idx).expect("every registered literal was dequeued and built")),
-            PendingCombinator::PartialApp { root, supplied } => ir::Combinator::Pap { root: reg.index[root], supplied: *supplied },
-        })
-        .collect();
-    let sources = reg
-        .kind
-        .iter()
-        .map(|k| match k {
-            PendingCombinator::Literal(h) => Some(*h),
-            PendingCombinator::PartialApp { .. } => None,
-        })
-        .collect();
+    let combinators = (0..reg.hashes.len()).map(|idx| lifted.remove(&idx).expect("every registered literal was dequeued and built")).collect();
+    let sources = reg.hashes.iter().map(|h| Some(*h)).collect();
     let mut module = ir::Module { entry, combinators };
     // One width per class of value flow (`ir::Module::flow_widths_agree`): no call can reach a closure of another
     // width, wherever the closure flows. A module of one-argument closures nests its calls, one whose flows each keep
@@ -356,14 +281,8 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
                     let extra = build_args(ctx, reg, &args[root_arity..])?;
                     Node::CallUnknown { callee: Box::new(sat), args: extra }
                 }
-                std::cmp::Ordering::Less => {
-                    // The wrapper is registered *before* the supplied
-                    // arguments are walked, so its index comes before any combinator those
-                    // arguments register.
-                    let wrapper = reg.register_partial_app(root, idx, args.len())?;
-                    let root_env = build_env(ctx, &captures)?;
-                    Node::MakePap { wrapper, root_env, args: build_args(ctx, reg, &args)? }
-                }
+                // An under-application is declined: curry (`specialise.rs`) leaves none.
+                std::cmp::Ordering::Less => return None,
             }
         }
         Shape::OtherCall => return None,

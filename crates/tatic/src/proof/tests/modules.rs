@@ -97,12 +97,6 @@ fn a_callee_tail_loop_runs_a_million_iterations() {
     assert_eq!(jit.stats.compiled, 1);
 }
 
-#[test]
-fn a_partial_application_callee_is_not_covered() {
-    let (v, _) = verdict(tc::a_pap_of_a_self_recursive_combinator);
-    assert!(matches!(v, Verdict::NotCovered(_)), "{v:?}");
-}
-
 /// The pairing check: an entry that calls position 0 where its source calls positions 0 and 1 is `Rejected(Pairing)`,
 /// not `NotCovered` and not a panic in the statement (`SEnv::call` finds no callee at the position the source names).
 #[test]

@@ -13,12 +13,21 @@ fn each_fixture_decompiles_to_its_source_term() {
     }
 }
 
+/// The module the pipeline compiles for a corpus term, and the term it was built from: the specialised or curried
+/// form `compile_specialised` compiled (a partial application is curried there), else the corpus term itself.
+fn pipeline_module(name: &str, s: TermStore, h: Hash) -> (TermStore, Hash, Module) {
+    let c = crate::jit::compile::compile_specialised(&s, h).unwrap_or_else(|| panic!("{name} compiles"));
+    let (s, h) = c.specialised.unwrap_or((s, h));
+    let m = crate::jit::compile::build(&s, h).unwrap_or_else(|| panic!("{name} builds")).0;
+    (s, h, m)
+}
+
 #[test]
 fn every_built_corpus_module_decompiles_to_its_source_hash() {
     // No false alarms on the real corpus: a correct compilation must
     // always pass the gate.
     for (name, s, h) in crate::support::samples::corpus() {
-        let m = crate::jit::compile::build(&s, h).unwrap_or_else(|| panic!("{name} builds")).0;
+        let (_, h, m) = pipeline_module(name, s, h);
         assert!(roundtrips(&m, h), "{name} does not decompile to its source hash");
     }
 }
@@ -31,8 +40,6 @@ fn a_dangling_reference_decompiles_to_nothing() {
     m.entry.body = Node::Read(Read::Param(0)); // entry arity is 0
     assert_eq!(decompile(&m, &mut TermStore::new()), None);
     m.entry.body = Node::SelfCall { args: vec![] }; // entry is not recursive
-    assert_eq!(decompile(&m, &mut TermStore::new()), None);
-    m.entry.body = Node::MakePap { wrapper: 0, root_env: vec![], args: vec![Node::Lit(1)] }; // $c0 is Lifted, not Pap
     assert_eq!(decompile(&m, &mut TermStore::new()), None);
 }
 
@@ -49,12 +56,12 @@ fn an_environment_slot_resolves_through_the_building_sites_environment() {
     let h = s.abs(call);
     let m = Module {
         entry: Func { arity: 1, is_rec: false, env_len: 0, body: Node::CallKnown { f: 0, env: vec![Read::Param(0)], args: vec![Node::Lit(5)] } },
-        combinators: vec![Combinator::Lifted(Func {
+        combinators: vec![Func {
             arity: 1,
             is_rec: false,
             env_len: 1,
             body: Node::Arith(PrimOp::Sub, Box::new(Node::Read(Read::Env(0))), Box::new(Node::Read(Read::Param(0)))),
-        })],
+        }],
     };
     assert!(roundtrips(&m, h));
 }
@@ -85,7 +92,7 @@ fn an_environment_slot_in_a_recursive_combinator_is_offset_past_its_self_binder(
     let h = s.abs(applied);
     let m = Module {
         entry: Func { arity: 1, is_rec: false, env_len: 0, body: Node::CallKnown { f: 0, env: vec![Read::Param(0)], args: vec![Node::Lit(3)] } },
-        combinators: vec![Combinator::Lifted(Func {
+        combinators: vec![Func {
             arity: 1,
             is_rec: true,
             env_len: 1,
@@ -98,7 +105,7 @@ fn an_environment_slot_in_a_recursive_combinator_is_offset_past_its_self_binder(
                     args: vec![Node::Arith(PrimOp::Sub, Box::new(Node::Read(Read::Param(0))), Box::new(Node::Lit(1)))],
                 }),
             },
-        })],
+        }],
     };
     assert!(roundtrips(&m, h));
     // The fixture is real: it is exactly what `compile::build` produces
@@ -121,7 +128,7 @@ fn the_decompiler_imports_nothing_from_the_compiler() {
 use crate::jit::ir::check;
 use hashbrown::HashSet;
 
-const KINDS: [&str; 12] = [
+const KINDS: [&str; 11] = [
     "swap arguments 0,1",
     "swap arguments 1,2",
     "swap environment slots",
@@ -133,13 +140,7 @@ const KINDS: [&str; 12] = [
     "change an operator",
     "retarget a combinator up",
     "retarget a combinator down",
-    "retarget a Pap's root",
 ];
-/// The index into `KINDS` of "retarget a Pap's root". Handled outside
-/// `mutate` because it changes `Module::combinators`, not the node
-/// `mutate` is given -- a `MakePap` node names its *wrapper*, and the
-/// wrapper's `root` field lives one level away, in the combinator table.
-const PAP_ROOT_VARIANT: usize = 11;
 
 fn next_arith(op: PrimOp) -> PrimOp {
     use PrimOp::*;
@@ -190,7 +191,7 @@ fn shift(r: &mut Read, up: bool) -> bool {
 /// Moves index `i` to a neighbouring combinator that exists and is
 /// *different*. Retargeting to a structurally identical combinator
 /// would not change the meaning, so it is not a mutation.
-fn retarget(i: &mut usize, up: bool, combinators: &[Combinator]) -> bool {
+fn retarget(i: &mut usize, up: bool, combinators: &[Func]) -> bool {
     let j = if up { *i + 1 } else if *i > 0 { *i - 1 } else { return false };
     if j >= combinators.len() || combinators[j] == combinators[*i] {
         return false;
@@ -201,17 +202,16 @@ fn retarget(i: &mut usize, up: bool, combinators: &[Combinator]) -> bool {
 
 /// Applies mutation `variant` (an index into `KINDS`) to `n`. Returns
 /// whether it applied and changed something.
-fn mutate(n: &mut Node, variant: usize, combinators: &[Combinator]) -> bool {
+fn mutate(n: &mut Node, variant: usize, combinators: &[Func]) -> bool {
     fn args(n: &mut Node) -> Option<&mut Vec<Node>> {
         match n {
-            Node::SelfCall { args, .. } | Node::CallKnown { args, .. } | Node::CallUnknown { args, .. } | Node::MakePap { args, .. } => Some(args),
+            Node::SelfCall { args, .. } | Node::CallKnown { args, .. } | Node::CallUnknown { args, .. } => Some(args),
             _ => None,
         }
     }
     fn env(n: &mut Node) -> Option<&mut Vec<Read>> {
         match n {
             Node::CallKnown { env, .. } | Node::MakeClosure { env, .. } => Some(env),
-            Node::MakePap { root_env, .. } => Some(root_env),
             _ => None,
         }
     }
@@ -251,7 +251,6 @@ fn mutate(n: &mut Node, variant: usize, combinators: &[Combinator]) -> bool {
         },
         9 | 10 => match n {
             Node::CallKnown { f, .. } | Node::MakeClosure { f, .. } => retarget(f, variant == 9, combinators),
-            Node::MakePap { wrapper, .. } => retarget(wrapper, variant == 9, combinators),
             _ => false,
         },
         _ => false,
@@ -276,52 +275,6 @@ fn nth_mut<'a>(n: &'a mut Node, k: &mut usize) -> Option<&'a mut Node> {
     None
 }
 
-/// Like `nth_mut`, read-only: used to find the `MakePap` at node `k`
-/// without borrowing `mutant.funcs_mut()`, which would collide with the
-/// separate mutable borrow of `mutant.combinators` that
-/// `retarget_pap_root` needs.
-fn nth<'a>(n: &'a Node, k: &mut usize) -> Option<&'a Node> {
-    if *k == 0 {
-        return Some(n);
-    }
-    *k -= 1;
-    for c in n.children() {
-        if let Some(found) = nth(c, k) {
-            return Some(found);
-        }
-    }
-    None
-}
-
-/// Moves a `MakePap` wrapper's `Combinator::Pap.root` to a neighbouring
-/// combinator, the same up-then-down, skip-if-identical shape as
-/// `retarget`. `root` names a *lambda*, not the wrapper itself, so this
-/// mutation is a different injectivity check from variants 9-10 (which
-/// retarget the wrapper index a `MakeClosure`/`CallKnown`/`MakePap`
-/// node holds): it catches a decompiler that reads `combinators[wrapper]`
-/// correctly but rebuilds the wrong lambda for its `root`. An
-/// out-of-range or non-`Lifted` candidate is left for `check` to reject,
-/// same as every other mutation here.
-fn retarget_pap_root(m: &mut Module, wrapper: usize) -> bool {
-    let Some(Combinator::Pap { root, .. }) = m.combinators.get(wrapper) else {
-        return false;
-    };
-    let root = *root;
-    // Try down first: a Pap wrapper is built right after its root (see
-    // `compile::build`), so `root + 1` is usually the wrapper itself --
-    // not `Lifted`, so `check` always rejects it -- while `root - 1` is
-    // usually a distinct lambda and often well-formed.
-    for cand in [root.checked_sub(1), root.checked_add(1)].into_iter().flatten() {
-        if cand >= m.combinators.len() || m.combinators[cand] == m.combinators[root] {
-            continue;
-        }
-        let Combinator::Pap { root: r, .. } = &mut m.combinators[wrapper] else { unreachable!() };
-        *r = cand;
-        return true;
-    }
-    false
-}
-
 #[test]
 fn every_single_point_mutation_of_a_built_module_is_rejected() {
     // For every real module, every node, and every mutation kind that
@@ -331,19 +284,13 @@ fn every_single_point_mutation_of_a_built_module_is_rejected() {
     let mut applied = 0usize;
     let mut kinds_seen = HashSet::new();
     for (name, s, h) in crate::support::samples::corpus() {
-        let m = crate::jit::compile::build(&s, h).unwrap().0;
+        let (_, h, m) = pipeline_module(name, s, h);
         for fi in 0..m.funcs().count() {
             let nodes = preorder_len(&m.funcs().nth(fi).unwrap().body);
             for k in 0..nodes {
                 for (variant, kind) in KINDS.iter().enumerate() {
                     let mut mutant = m.clone();
-                    let changed = if variant == PAP_ROOT_VARIANT {
-                        let mut kk = k;
-                        match nth(&m.funcs().nth(fi).unwrap().body, &mut kk) {
-                            Some(Node::MakePap { wrapper, .. }) => retarget_pap_root(&mut mutant, *wrapper),
-                            _ => false,
-                        }
-                    } else {
+                    let changed = {
                         let mut fs = mutant.funcs_mut();
                         let mut kk = k;
                         let node = nth_mut(&mut fs[fi].body, &mut kk).unwrap();
@@ -364,7 +311,7 @@ fn every_single_point_mutation_of_a_built_module_is_rejected() {
         }
     }
     // Not vacuous: many mutants were actually tried, of every kind.
-    assert!(applied >= 200, "only {applied} well-formed mutants were tried");
+    assert!(applied >= 190, "only {applied} well-formed mutants were tried");
     for kind in KINDS {
         assert!(kinds_seen.contains(kind), "no well-formed mutant of kind `{kind}` was produced");
     }

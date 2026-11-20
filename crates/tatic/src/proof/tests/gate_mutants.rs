@@ -581,8 +581,7 @@ fn step2_scratch_mutants_are_rejected() {
     // the carrying recursion's `$c0` holds its head in slot 3 (width 3)
     let carry = || compiled(&non_tail_closure_carrying_recursion);
     // the head lowered twice against a source that reads it once, on `over_application_if_between_closures`, whose head
-    // `10 |> 3 |> c0` allocates a closure and is held in slot 0 (Accepted unmutated, so the verdict is the mutant's own;
-    // the `uncompiled` PAP-root term is refused `NotCovered` unmutated too, so it could not tell): `set 0; get 0; shr;
+    // `10 |> 3 |> c0` allocates a closure and is held in slot 0 (Accepted unmutated, so the verdict is the mutant's own): `set 0; get 0; shr;
     // wrap; 100; get 0; wrap` becomes the head's node at both reads. (A head that is a bare `local.get` is no mutant:
     // reading a parameter twice is the same word, and the gate rightly accepts it.)
     let row = |name: &'static str| Ins::Row { name, operand: 0 };

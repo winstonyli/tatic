@@ -543,7 +543,7 @@ fn what_cps_cannot_take_is_not_covered() {
     for (name, b) in cases {
         let mut s = TermStore::new();
         let h = b(&mut s);
-        // the term's own fragment: a partial application or a capture the specialiser would reduce away still counts
+        // the term's own fragment: a capture the specialiser would reduce away still counts
         let frag = crate::jit::compile::try_compile(&s, h);
         // a term that does not compile has no fragment to gate: it goes to the chain on its own
         if let Some(frag) = frag {
@@ -689,12 +689,12 @@ pub(super) fn gate_big(s: TermStore, h: Hash, frag: CompiledFragment) -> Verdict
 }
 
 #[test]
-fn a_closure_call_beside_a_pap_slot_is_not_covered() {
+fn a_closure_call_beside_a_text_slot_is_not_covered() {
     use crate::jit::compile::Item;
     let (s0, h0, f0) = compiled(&twice);
     assert_eq!(gate_big(s0, h0, f0), Verdict::Accepted, "twice, before the slot");
     let (s, h, mut frag) = compiled(&twice);
-    frag.module.insert(0, Item::Text("(; a partial-application wrapper ;)".into()));
+    frag.module.insert(0, Item::Text("(; a text slot ;)".into()));
     frag.entry_pos += 1;
     for item in &mut frag.module[1..] {
         if let Item::Func { pos, .. } = item {

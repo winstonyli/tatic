@@ -15,13 +15,12 @@
 
 use hashbrown::HashMap;
 
-use crate::jit::ir::{Combinator, Func, Module, Node, Read};
+use crate::jit::ir::{Func, Module, Node, Read};
 use crate::lang::term::{Hash, TermStore};
 
 /// The term `m` implements, built into `s`. `None` if `m` refers to
 /// something that does not exist: a combinator index out of range, a read
-/// out of range, a self-call in a non-recursive function, or a
-/// partial-application wrapper that isn't one.
+/// out of range, or a self-call in a non-recursive function.
 ///
 /// `ir::check(m).is_ok()` is a precondition, not something this function
 /// re-derives: `compile::try_compile` only ever calls it on a checked
@@ -113,16 +112,6 @@ impl Decompiler<'_, '_> {
                 self.apply(f, env, callee, args)?
             }
             Node::MakeClosure { f: g, env: reads } => self.closure(f, env, *g, reads)?,
-            // A partial application is the root lambda applied to the
-            // supplied arguments. `supplied` is class 3 and not read.
-            Node::MakePap { wrapper, root_env, args } => {
-                let Some(Combinator::Pap { root, .. }) = self.m.combinators.get(*wrapper) else {
-                    return None;
-                };
-                let root = *root;
-                let callee = self.closure(f, env, root, root_env)?;
-                self.apply(f, env, callee, args)?
-            }
         })
     }
 
@@ -146,9 +135,7 @@ impl Decompiler<'_, '_> {
         // Copied out from `&mut self` so the borrow below doesn't have to
         // live across the `&mut self.s` borrows inside `self.func`.
         let m = self.m;
-        let Some(Combinator::Lifted(gf)) = m.combinators.get(g) else {
-            return None;
-        };
+        let gf = m.combinators.get(g)?;
         let h = self.func(gf, &outer)?;
         self.memo.insert((g, outer), h);
         Some(h)

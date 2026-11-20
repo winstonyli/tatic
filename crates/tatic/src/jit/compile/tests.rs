@@ -9,6 +9,12 @@ use crate::testing::test_corpus::{
     inconsistent_arity_under_applying_instance, let_bound_factorial_10,
 };
 
+/// The fragment the pipeline compiles for `h`: a partial application has no node of its own, so `try_compile` declines
+/// it and `compile_specialised` compiles its curried (or specialised) form.
+fn compile_pipeline(s: &TermStore, h: Hash) -> CompiledFragment {
+    compile_specialised(s, h).expect("the pipeline should compile this term").frag
+}
+
 fn instantiate(wat: &str) -> (wasmtime::Store<()>, wasmtime::Instance) {
     let bytes = wat::parse_str(wat).expect("valid wat");
     let engine = wasmtime::Engine::default();
@@ -355,15 +361,15 @@ fn partial_application_of_a_literal_lambda_compiles() {
     // collapse it into a single 2-ary call the way curried
     // application normally would -- see
     // `curried_application_is_indistinguishable_from_multi_arg_calls`)
-    // is a genuine under-application: exercises the compile-time
-    // desugaring into a synthesized wrapper (`register_partial_app`),
-    // creating one closure value that, once called with the
-    // remaining argument through the caller's own `call_indirect`,
-    // completes the call.
+    // is a genuine under-application: `try_compile` declines it and
+    // the pipeline compiles its curried form, creating one closure value
+    // that, once called with the remaining argument through the caller's
+    // own `call_indirect`, completes the call.
     let mut s = TermStore::new();
     let top = a_pap_non_capturing(&mut s);
+    assert!(try_compile(&s, top).is_none(), "an under-application has no node of its own");
 
-    let frag = try_compile(&s, top).expect("a partially applied literal lambda should compile");
+    let frag = compile_pipeline(&s, top);
     assert_eq!(frag.arity, 0);
 
     let (mut store, instance) = instantiate(&frag.wat());
@@ -377,16 +383,13 @@ fn partial_application_of_a_literal_lambda_compiles() {
 #[test]
 fn partial_application_of_a_capturing_literal_lambda_compiles() {
     // The literal lambda being partially applied (`\x y. x + y + z`)
-    // itself captures `z`, from the enclosing function's own scope -- exercises the trickiest
-    // part of `Lowering::pap_env`: the wrapper's own environment needs
-    // both the already-supplied argument (`3`) *and* a copy of
-    // `root`'s own environment (holding `z`), computed at the
-    // partial-application site and forwarded to `root`'s own call
-    // once the wrapper is completed.
+    // itself captures `z`, from the enclosing function's own scope -- the
+    // curried closure's environment holds both the already-supplied
+    // argument (`3`) and `z`.
     let mut s = TermStore::new();
     let g = a_pap_capturing(&mut s);
 
-    let frag = try_compile(&s, g).expect("a partially applied capturing lambda should compile");
+    let frag = compile_pipeline(&s, g);
     assert_eq!(frag.arity, 1);
 
     let (mut store, instance) = instantiate(&frag.wat());
@@ -401,27 +404,15 @@ fn partial_application_of_a_capturing_literal_lambda_compiles() {
 }
 
 #[test]
-fn a_pap_wrappers_own_supplied_argument_creating_more_closures_does_not_corrupt_its_environment() {
+fn a_nested_closure_argument_to_a_partial_application_compiles_to_the_interpreters_value() {
     // Regression test for a real bug `tests/compile_fuzz.rs` found when
     // stress-tested well past its own default seed count (250; this
     // reproduces at seed 2117, only reachable at 3,000+): a partially-
     // applied literal lambda whose *supplied* argument itself creates
-    // more closures/partial applications -- exactly the general shape
-    // `partial_application_of_a_capturing_literal_lambda_compiles`
-    // above already covers for the *root*'s own captures, but not
-    // for an arbitrary supplied-argument expression.
-    //
-    // `Lowering::pap_env`'s docs explain the mechanism: it (then
-    // `push_pap_env`) used to stash the newly-allocated environment's
-    // own address in a scratch local across the whole loop building it,
-    // relying on that local surviving each supplied argument's own
-    // lowering -- but a supplied argument is an arbitrary expression,
-    // so that can itself recurse into more `push_closure_env`/
-    // `pap_env` emission, which reused that same local as scratch,
-    // silently corrupting the *outer* wrapper's own remembered
-    // address. Fixed by keeping every value the environment needs on
-    // the Wasm value stack instead of round-tripping any of it
-    // through a local.
+    // more closures/partial applications. The deleted partial-application
+    // wrapper's environment builder once corrupted its own scratch local
+    // there. Every partial application now compiles curried, and the term
+    // stays as the nested-argument regression: its value is -370.
     //
     // The term at seed 2117 (a tail-recursive loop whose payload is a
     // closure block under-applying a literal lambda whose own supplied
@@ -442,7 +433,7 @@ fn a_pap_wrappers_own_supplied_argument_creating_more_closures_does_not_corrupt_
         "interpreter itself should still agree with this hand-derivation"
     );
 
-    let frag = try_compile(&s, h).expect("this term should still compile");
+    let frag = compile_pipeline(&s, h);
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<(i64, i64), i64>(&mut store, "f").unwrap();
     let compiled = func.call(&mut store, (10, -20)).unwrap();

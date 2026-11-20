@@ -540,10 +540,8 @@ fn a_closure_created_in_a_self_call_argument_capturing_a_closure_typed_loop_para
 
 #[test]
 fn partial_application_of_a_non_capturing_root_compiles_and_is_kernel_verified() {
-    // compile.rs desugars this at compile time (a synthesized wrapper
-    // combinator), and proof.rs's own denote_closure now covers a
-    // partial application of a *non-capturing* literal too (pap_ref),
-    // so this gets a kernel-checked proof, not just empirical sample
+    // `curry` rewrites this partial application into nested one-argument lambdas, which proof.rs's own
+    // denote_closure covers, so this gets a kernel-checked proof, not just empirical sample
     // verification -- see proof::tests::
     // a_partially_applied_literal_lambda_used_as_a_value_gets_a_closure_proof
     // for the same shape checked directly against proof.rs.
@@ -559,11 +557,8 @@ fn partial_application_of_a_non_capturing_root_compiles_and_is_kernel_verified()
 
 #[test]
 fn partial_application_of_a_capturing_root_compiles_and_is_kernel_verified() {
-    // lower_wat.rs's Lowering::pap_env composes the wrapper's own environment
-    // with a copy of the (capturing) root's environment, and proof.rs's
-    // pap_ref now mirrors that (a leading Env_n parameter when the root
-    // captures, built at every call site via build_env_expr) -- see
-    // proof::tests::a_partially_applied_capturing_literal_lambda_used_as_a_value_gets_a_closure_proof
+    // The curried form's inner lambda captures the root's variable and the outer's argument, a closure
+    // proof.rs covers -- see proof::tests::a_partially_applied_capturing_literal_lambda_used_as_a_value_gets_a_closure_proof
     // for the same shape checked directly against proof.rs -- so this
     // now gets a kernel-checked proof, not just empirical sample
     // verification.
@@ -580,10 +575,7 @@ fn partial_application_of_a_capturing_root_compiles_and_is_kernel_verified() {
 #[test]
 fn partial_application_of_a_self_recursive_root_compiles_and_is_kernel_verified() {
     // The combinator is partially applied: under-applied by one argument.
-    // compile.rs's register_partial_app/lower_wat.rs's emit_pap_wrapper
-    // never special-cased is_rec (a PAP wrapper only ever forwards a static
-    // call to its root, indifferent to whether that root's own codegen
-    // happens to loop), and now neither does proof.rs's pap_ref, so
+    // `curry` expands the rec's under-application (its eta steps checked), so
     // this gets a kernel-checked proof too.
     let mut s = TermStore::new();
     let top = a_pap_of_a_self_recursive_combinator(&mut s);
@@ -597,9 +589,7 @@ fn partial_application_of_a_self_recursive_root_compiles_and_is_kernel_verified(
 
 #[test]
 fn partial_application_of_a_capturing_self_recursive_root_compiles_and_is_kernel_verified() {
-    // Combines the two pap_ref restrictions lifted independently this
-    // session (a capturing root, then a self-recursive root) in one
-    // term, run for real. The combinator at n=3, acc=1 unrolls to
+    // A capturing root and a self-recursive root in one term, run for real. The combinator at n=3, acc=1 unrolls to
     // acc=6+4z, so top(z) = 6 + 4*z.
     let mut s = TermStore::new();
     let top = a_pap_of_a_capturing_self_recursive_combinator(&mut s);
@@ -903,4 +893,28 @@ pub(crate) fn compiled_from_the_curry(s: &TermStore, h: Hash) -> crate::jit::com
     let curried = [crate::jit::specialise::curry(&sp.store, sp.term), crate::jit::specialise::curry(s, h)];
     assert!(curried.iter().flatten().any(|cu| cu.term == *t), "the compiled term is not the curry's");
     c.frag
+}
+
+#[test]
+fn the_review_focus_shapes_agree_with_eval() {
+    // Agreement only: a decline is fine, a wrong value is not.
+    let shapes: [(&str, &[&[i64]]); 5] = [
+        (r"rec f a b = if a <= 0 then b else (\h. h b) (f (a - 1))", &[&[3, 1], &[0, 5]]),
+        (r"\c. (\g. g 1) (if c > 0 then R2 3 else R2 4)", &[&[-1], &[1]]),
+        (r"\z. (\g. g 1 + g 2) (R2 z)", &[&[0], &[3]]),
+        (r"\z. (\mk. (mk z) 5) (\u. R2 u)", &[&[0], &[3]]),
+        (
+            r"\x. (\h. h 1) ((rec f n acc = if n <= 0 then acc + x else f (n - 1) (n * acc)) x)",
+            &[&[-2], &[0], &[3]],
+        ),
+    ];
+    for (src, inputs) in shapes {
+        let src = crate::testing::test_corpus::expand_shorthand(src);
+        let mut s = TermStore::new();
+        let h = source(&mut s, &src);
+        let mut jit = JitEngine::new();
+        for args in inputs {
+            assert_eq!(jit.apply(&s, h, args).unwrap(), eval::apply_term(&s, h, args).unwrap(), "{src} at {args:?}");
+        }
+    }
 }

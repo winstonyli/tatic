@@ -107,25 +107,11 @@ use super::*;
 // own per-iteration frame), which is exactly what `captures`'s own
 // relative indices are computed against in the first place.
 //
-// A literal lambda applied to *fewer* arguments than its own arity mirrors
-// `compile.rs`'s own compile-time desugaring (`register_partial_app`): a
-// `Clo`-typed value, `mk_pap_h_k : T_0 -> .. -> T_{k-1} -> Clo`, postulated
-// once per `(h, k)` pair (`pap_ref`, memoized the same way `register_partial_app`
-// dedups by `(root, supplied)` alone, since the wrapper's own compiled body
-// depends only on that shape, not on the actual argument *values*). Unlike a
-// capturing combinator's environment, the `k` supplied arguments here are
-// ordinary call-site subexpressions -- denoted the normal recursive way, not
-// resolved through any `Env`/`build_env_expr`-style machinery -- so this
-// piece is structurally simpler than the capturing-closures one above.
-// Now covers a *capturing* root too, mirroring `lower_wat.rs`'s
-// `Lowering::pap_env`: when `h`'s own body captures anything, `pap_ref`'s
-// postulated type takes an extra leading `Env` parameter (the same
-// environment-first convention `call_ref` already uses for a direct call),
-// and every call site builds that environment via `build_env_expr` and
-// prepends it to the wrapper's own supplied arguments -- composing the
-// wrapper's own environment with a copy of the root's, exactly the way
-// `Lowering::pap_env` composes them at the compiled-code level. Over-application
-// (more arguments than arity) stays rejected exactly as before.
+// A literal lambda applied to *fewer* arguments than its own arity has no denotation of its own: `curry`
+// (`jit/specialise.rs`) has already turned it into nested one-argument lambdas, so the prover sees only
+// saturated calls and closure values (`AppShape` returns `None` for an under-application, and the prover
+// declines a raw one). A curried closure's type is its own arity plus that of the closure its body returns
+// (`value_arity`).
 //
 // A combinator (called or used as a bare value) may itself be
 // self-recursive (`Term::Rec`, e.g. a named `let fact = rec f n = .. in
@@ -136,14 +122,7 @@ use super::*;
 // site to also accept `Term::Rec` needed no new proof machinery -- just the
 // wider pattern, since `shape::peel`/`shape::free_vars`/
 // `shape::infer_closure_arities` were already generic over `is_rec`
-// (`prove_tail_recursive_universal`'s own fragment already relied on that). `pap_ref` now
-// covers a self-recursive root too, the same way: `shape::peel`/
-// `shape::free_vars`/`param_types_for` were already generic over
-// `is_rec`, and `compile.rs`'s `register_partial_app`/`lower_wat.rs`'s
-// `emit_pap_wrapper` never special-cased it either (a PAP wrapper only ever forwards a static
-// call to its root, indifferent to whether that root's own codegen happens
-// to loop) -- `pap_ref`'s own extra `is_rec` check was the only thing left
-// standing in the way.
+// (`prove_tail_recursive_universal`'s own fragment already relied on that).
 
 /// Either an `Int`-typed or a `Clo`-typed denotation -- `denote_closure`
 /// needs to track which, since an application's arguments and an `If`'s
@@ -212,9 +191,6 @@ pub(super) enum AppShape {
     /// `Var(i)` (`root`, its own `Hash`) with `param_types[i] = Some(k)`,
     /// called with exactly `k` arguments.
     ParamCall { root: Hash, k: usize, args: Vec<Hash> },
-    /// `root` (a literal lambda or named self-recursive combinator)
-    /// applied to fewer arguments than its own arity.
-    LitLambdaPartial { root: Hash, args: Vec<Hash>, callee_param_types: Vec<Option<usize>> },
     /// `root` applied to exactly its own arity.
     LitLambdaExact { root: Hash, args: Vec<Hash>, callee_param_types: Vec<Option<usize>> },
     /// `root` applied to more arguments than its own arity -- `args` holds
@@ -237,7 +213,9 @@ pub(super) fn app_shape(store: &TermStore, shape: Shape, param_types: &[Option<u
         Shape::CombinatorCall { root, arity, args } => {
             let callee_param_types = param_types_for(store, root)?;
             Some(match args.len().cmp(&arity) {
-                std::cmp::Ordering::Less => AppShape::LitLambdaPartial { root, args, callee_param_types },
+                // An under-application has no shape here: curry (`specialise.rs`) leaves none to the JIT, and a raw root
+                // ending in one is declined.
+                std::cmp::Ordering::Less => return None,
                 std::cmp::Ordering::Equal => AppShape::LitLambdaExact { root, args, callee_param_types },
                 std::cmp::Ordering::Greater => AppShape::LitLambdaOver { root, args, callee_param_types },
             })
@@ -377,9 +355,8 @@ pub(super) fn return_type_of(store: &TermStore, h: Hash, arity: usize, self_idx:
         Shape::VarCall { .. } => Some(None),
         Shape::CombinatorCall { root, arity: callee_arity, args } => {
             param_types_for(store, root)?;
-            // A partial-application value: `root`'s value arity less the arguments supplied (`value_arity`).
             if args.len() < callee_arity {
-                return Some(Some(value_arity(store, root)? - args.len()));
+                return None;
             }
             let sat_args = &args[..callee_arity];
             let types = param_types_at(store, root, |i| return_type_of(store, sat_args[callee_arity - 1 - i], arity, self_idx, param_types))?;
@@ -438,7 +415,6 @@ pub(super) struct ClosurePostulates {
     pub(super) env_ty_pos: HashMap<Vec<Option<usize>>, usize>,
     pub(super) mk_env_pos: HashMap<Vec<Option<usize>>, usize>,
     pub(super) mk_clo_pos: HashMap<Hash, usize>,
-    pub(super) pap_pos: HashMap<(Hash, usize), usize>,
     pub(super) ite_clo_pos: HashMap<usize, usize>,
 }
 
@@ -472,7 +448,6 @@ impl ClosurePostulates {
             env_ty_pos: HashMap::new(),
             mk_env_pos: HashMap::new(),
             mk_clo_pos: HashMap::new(),
-            pap_pos: HashMap::new(),
             ite_clo_pos: HashMap::new(),
         }
     }
@@ -763,78 +738,6 @@ impl<'a> ClosureCombinators<'a> {
         self.cp.combinator_call_pos.insert(key, pos);
         Some(self.cp.arith.p.get(pos))
     }
-
-    /// A postulated `Clo`-typed value for the `compile.rs`-synthesized
-    /// wrapper combinator that partially applies `h` to its first `k`
-    /// arguments (`register_partial_app`'s own `(root,
-    /// supplied)` shape): `T_0 -> .. -> T_{k-1} -> Clo`, memoized by
-    /// `(h, k)` -- like `register_partial_app` itself, the wrapper's
-    /// compiled body only depends on the *shape* `(h, k)`, never on the
-    /// actual supplied argument values, so those are denoted normally by
-    /// the caller and applied here, not folded into the postulate's own
-    /// identity the way a captured value is folded into `Env`.
-    ///
-    /// Each `T_j` is `h`'s own `param_types` at the position `args[j]`
-    /// (application order) actually fills: for a `k`-of-`arity` partial
-    /// application, that's the *first* `k`-applied positions, i.e. the
-    /// **last** `k` entries of `param_types` (`param_types[arity-k..]`,
-    /// not the first `k` -- `param_types[i]` describes `Var(i)`, and
-    /// `Var(arity-1)` is first-applied, `Var(arity-k)` is `k`-th-applied,
-    /// matching `call_ref`'s own `Var(0)`-innermost/`Var(arity-1)`-outermost
-    /// convention and this function's own ascending iteration order below).
-    ///
-    /// If `h` itself captures (`lower_wat.rs`'s `Lowering::pap_env` composes
-    /// the wrapper's own environment with a copy of `h`'s -- see its own
-    /// docs), `mk_pap_h_k` takes `h`'s own `Env` first, ahead of the `k`
-    /// supplied arguments, mirroring `call_h`'s own environment-first
-    /// convention: `Env -> T_0 -> .. -> T_{k-1} -> Clo`. `caller_param_types`
-    /// (the *calling* scope's own `param_types`) resolves `h`'s own
-    /// captures' `Clo`/`Int` signature, the same way `register`/`call_ref`
-    /// do. `env_ty` below may lazily push a fresh postulate on its own
-    /// first use; `clo_ty` is pure and never pushes.
-    ///
-    /// `None` for a zero-`k` or over-`k` (`k >= arity`) root -- `h` may
-    /// itself be self-recursive (`Term::Rec`, not just `Term::Abs`):
-    /// `shape::peel`/`shape::free_vars`/`param_types_for` are all
-    /// already generic over that (a call is always postulated opaque
-    /// regardless), and `compile.rs`'s `register_partial_app`/
-    /// `lower_wat.rs`'s `emit_pap_wrapper` never special-cased it either -- a static
-    /// forwarding call to `root`'s own table entry, indifferent to
-    /// whether that entry's *own* codegen happens to loop.
-    pub(super) fn pap_ref(&mut self, h: Hash, k: usize, caller_param_types: &[Option<usize>]) -> Option<Expr> {
-        if let Some(&pos) = self.cp.pap_pos.get(&(h, k)) {
-            return Some(self.cp.arith.p.get(pos));
-        }
-        let (arity, body, is_rec) = shape::peel(self.store, h)?;
-        if k == 0 || k >= arity {
-            return None;
-        }
-        let captures = shape::free_vars(self.store, body, arity, is_rec);
-        let param_types = param_types_for(self.store, h)?;
-        let sig = capture_sig(&captures, caller_param_types)?;
-        // `env_ty` may lazily push its own postulate; every `clo_ty`
-        // below is pure and never pushes.
-        let env_ty = (!sig.is_empty()).then(|| self.cp.env_ty(&sig));
-        // `ret`, the value this wrapper produces from its `k` arguments: `h`'s value arity less `k` (`value_arity`).
-        let ret = self.cp.clo_ty(value_arity(self.store, h)? - k);
-        let doms: Vec<Expr> = param_types[arity - k..]
-            .iter()
-            .map(|pt| match pt {
-                Some(j) => self.cp.clo_ty(*j),
-                None => self.cp.arith.int_ty(),
-            })
-            .collect();
-        let mut ty = ret;
-        for dom in &doms {
-            ty = kernel::arrow(*dom, ty);
-        }
-        if let Some(env_ty) = env_ty {
-            ty = kernel::arrow(env_ty, ty);
-        }
-        let pos = self.cp.arith.p.push(ty);
-        self.cp.pap_pos.insert((h, k), pos);
-        Some(self.cp.arith.p.get(pos))
-    }
 }
 
 /// The `Clo_k`/`Int` signature of a capture list, relative to the *calling*
@@ -842,7 +745,7 @@ impl<'a> ClosureCombinators<'a> {
 /// resolves to a `Clo_k`-typed value there, `None` for an `Int`-typed one.
 /// `Env`/`mk_env` are keyed by this signature rather than by
 /// `captures.len()` alone, the same way
-/// `call_ref`/`pap_ref` already vary their own call-argument types by
+/// `call_ref` already varies their own call-argument types by
 /// `param_types` at each position: two combinators that happen to
 /// capture the same *number* of values still share one `Env` postulate
 /// as long as the *types* also match (the common, all-`Int` case), and

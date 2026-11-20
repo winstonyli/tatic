@@ -61,12 +61,7 @@ pub fn capturing_closure_loop(s: &mut TermStore) -> Hash {
 
 /// `add = \x y. x + y`, `caller = \g z. g z`: tail-recursive, and each
 /// iteration partially applies `add` to `acc` (one argument short), then
-/// completes that partial application through `caller`. The wrapper
-/// combinator `register_partial_app` synthesizes for `(add, 1)` compiles
-/// once and is shared across every iteration -- only its environment
-/// (holding `add`'s own, empty, environment plus the current `acc`) gets
-/// allocated fresh each time, via `Lowering::pap_env` -- so this isolates
-/// the partial-application path's own per-iteration allocation cost. (A
+/// completes that partial application through `caller`. (A
 /// partial application escapes into `caller`, so unlike
 /// `capturing_closure_loop`'s directly called closure it is not lambda
 /// lifted.) `compile_specialised` βv-reduces the whole spine -- `caller
@@ -151,15 +146,13 @@ pub fn a_capturing_closure_call(s: &mut TermStore) -> Hash {
     source(s, r"\x. (\y. x + y) 5")
 }
 
-/// Partial application of a non-capturing literal lambda (`pap_ref`'s
-/// simplest case).
+/// Partial application of a non-capturing literal lambda (the simplest case).
 pub fn a_pap_non_capturing(s: &mut TermStore) -> Hash {
     source(s, r"(\g. g 4) ((\x y. x + y) 3)")
 }
 
 /// Partial application of a *capturing* literal lambda (`\x y. x + y + z`
-/// captures `z` and is under-applied by one argument), exercising
-/// `pap_ref`'s leading-`Env_n` path on top of the plain PAP case above.
+/// captures `z` and is under-applied by one argument), on top of the plain PAP case above.
 pub fn a_pap_capturing(s: &mut TermStore) -> Hash {
     source(s, r"\z. (\g2. g2 4) ((\x y. x + y + z) 3)")
 }

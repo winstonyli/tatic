@@ -15,6 +15,16 @@ use tatic::jit::compile::try_compile;
 use tatic::support::samples;
 use tatic::lang::term::{Hash, TermStore};
 
+/// The corpus terms whose raw form ends in a partial application: `try_compile` declines them (the curry in
+/// `compile_specialised` compiles their curried form instead, see `specialised_benchmark_terms_..`).
+const RAW_PAPS: [&str; 5] = [
+    "partial_application_loop",
+    "a_pap_non_capturing",
+    "a_pap_capturing",
+    "over_application_pap_producing_root",
+    "tail_recursive_loop_with_pap_producing_root_self_call_arg",
+];
+
 /// Terms the fragment must reject, each in its own store. Nothing else
 /// pins "identical rejections" now that the legacy emitter is gone.
 fn rejects() -> Vec<(&'static str, TermStore, Hash)> {
@@ -67,6 +77,9 @@ fn every_benchmark_term_lowers_to_its_golden_wat() {
         };
         // So that `UPDATE_GOLDEN=1` cannot quietly record one as accepted.
         assert!(!name.starts_with("rejects_") || got == "REJECTED\n", "{name} should be rejected, but compiled to:\n{got}");
+        // Exactly the partial applications are declined.
+        assert_eq!(got == "REJECTED
+" && !name.starts_with("rejects_"), RAW_PAPS.contains(&name), "{name}: {got}");
         check_golden(&dir, name, &got, update, &mut changed);
     }
     assert!(changed.is_empty(), "emitted WAT changed for {changed:?}; if intended, rerun with UPDATE_GOLDEN=1 and review the diff");
@@ -77,8 +90,16 @@ fn specialised_benchmark_terms_lower_to_their_golden_wat() {
     let update = std::env::var_os("UPDATE_GOLDEN").is_some();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("golden");
     let mut changed = Vec::new();
-    let terms: [(&str, fn(&mut TermStore) -> Hash); 2] =
-        [("partial_application_loop", samples::partial_application_loop), ("capturing_closure_loop", samples::capturing_closure_loop)];
+    let terms: [(&str, fn(&mut TermStore) -> Hash); 5] = [
+        ("partial_application_loop", samples::partial_application_loop),
+        ("capturing_closure_loop", samples::capturing_closure_loop),
+        ("a_pap_non_capturing", samples::a_pap_non_capturing),
+        ("over_application_pap_producing_root", samples::over_application_pap_producing_root),
+        (
+            "tail_recursive_loop_with_pap_producing_root_self_call_arg",
+            samples::tail_recursive_loop_with_pap_producing_root_self_call_arg,
+        ),
+    ];
     for (name, build) in terms {
         let mut s = TermStore::new();
         let h = build(&mut s);

@@ -26,7 +26,7 @@ The JIT (`crates/tatic/src/`):
 - `crates/tatic/src/jit/shape.rs`: term-shape analysis the builder and the prover share (`peel`, `classify`, `free_vars`, closure-arity inference); it emits nothing.
 - `crates/tatic/src/jit/specialise.rs` and `crates/tatic/src/verify/spec_check.rs`: the untrusted specialiser and curry rewrite (`crates/tatic/src/jit/specialise.rs#curry`) and their trusted replay checker.
 - `crates/tatic/src/verify/typing.rs`: the type check that keeps closures out of the entry point.
-- `crates/tatic/src/jit/ir.rs`, `crates/tatic/src/verify/decompile.rs`, `crates/tatic/src/jit/lower_wat.rs`: the IR, its validation, its WAT (the module-level templates, allocator, partial-application wrapper, in `crates/tatic/src/jit/lower_wat/templates.rs`). "How is a closure represented?" (`crates/tatic/src/jit/lower_wat.rs#Lowering`)
+- `crates/tatic/src/jit/ir.rs`, `crates/tatic/src/verify/decompile.rs`, `crates/tatic/src/jit/lower_wat.rs`: the IR, its validation, its WAT (the module-level template, the allocator, in `crates/tatic/src/jit/lower_wat/templates.rs`). "How is a closure represented?" (`crates/tatic/src/jit/lower_wat.rs#Lowering`)
 - `crates/tatic/src/lang/term.rs`, `crates/tatic/src/lang/eval.rs`, `crates/tatic/src/lang/syntax.rs`: terms, the interpreter that defines correct behavior (`crates/tatic/src/lang/eval.rs#eval`), and the parser.
 - `crates/tatic/src/support/samples.rs`, `crates/tatic-rng/src/lib.rs`, `crates/tatic/src/testing/test_corpus.rs`, `crates/tatic/src/testing/ir_fuzz.rs`: the sample inputs, a seeded generator, shared test terms and a fuzzer for the IR. `crates/tatic/src/bin/repl.rs`: an interactive REPL. `crates/tatic/src/bin/demo.rs#main`: the demo.
 
@@ -133,7 +133,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Church bit-vector**: a continuation over n Bools, least significant bit first. `crates/tatic-wasm/src/encoding/gates.rs#bv_ty`
 - **Class table**: a learned map from the value signature of a term to its smallest representative, used as a rewriting step; a replacement is used only if it is provable. `crates/church-bv/src/classes.rs#Classes`
 - **Classify / Shape**: the one case analysis of a body node shared by the IR builder and the proof walkers. `crates/tatic/src/jit/shape.rs#classify`
-- **Combinator**: a lambda or `Rec` lifted out as its own function (or a partial-application wrapper) in the IR. `crates/tatic/src/jit/ir.rs#Combinator`
+- **Combinator**: a lambda or `Rec` lifted out as its own function in the IR (`Module.combinators`, each a `Func`). `crates/tatic/src/jit/ir.rs#Func`
 - **Compiler (Plan to proof)**: turns a rewriter `Plan` into a checked kernel proof on demand. `crates/church-bv/src/rewrite/plan.rs#Compiler`
 - **Const (postulate)**: a kernel constant typed by the `Globals` list; it never unfolds, so it acts as an axiom. `crates/tatic-kernel/src/check.rs#const_type`
 - **Content hash**: BLAKE3 of a node's tag and payload; equal structure gives equal hash in any store. `crates/tatic/src/lang/term.rs#content_hash`

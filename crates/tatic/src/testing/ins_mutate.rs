@@ -93,7 +93,7 @@ pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &[usize], table:
     out
 }
 
-/// Each module position's width, by its record (a partial-application wrapper has none and is never `Call`ed: 0).
+/// Each module position's width, by its record (a position with no record is never `Call`ed: 0).
 pub(crate) fn arities(frag: &crate::jit::compile::CompiledFragment) -> Vec<usize> {
     frag.records().iter().map(|r| r.map_or(0, |e| e.width)).collect()
 }

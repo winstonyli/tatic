@@ -337,7 +337,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
         return Err(Verdict::Rejected(Layer::Pairing, "the entry's source is not the term".into()));
     }
     // a closure word is a plain position only when every slot below the entry is a record (a
-    // partial-application wrapper is text); a `Raw` line anywhere leaves the term `NotCovered` here, not `Rejected(Shape)`
+    // text slot has none); a `Raw` line anywhere leaves the term `NotCovered` here, not `Rejected(Shape)`
     let mut raw = false;
     records.iter().flatten().for_each(|r| visit_ins(&r.code, &mut |i| raw |= matches!(i, Ins::Raw(_))));
     // and the dispatch is typed by width, so a closure call reaching a closure of another width traps in the code but

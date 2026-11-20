@@ -1,7 +1,7 @@
 //! Lowers `ir::Module` to WebAssembly text (WAT), one template per IR node
 //! (`Lowering::node`). Also home to wrapping div and the comparison and
-//! arithmetic instruction tables; the module-level templates (the bump
-//! allocator and the partial-application wrapper) are in `lower_wat/templates.rs`. Every representation choice lives here;
+//! arithmetic instruction tables; the module-level template (the bump
+//! allocator) is in `lower_wat/templates.rs`. Every representation choice lives here;
 //! `compile.rs` decides only term shape and builds the IR.
 //!
 //! Every call (`SelfCall`, `CallKnown`) lowers to `Ins::Call(position)`; then
@@ -78,35 +78,15 @@
 //! catches a mismatch as a trap, caught safely by `jit.rs`'s sample
 //! verification the same way any other compiler bug would be.
 //!
-//! ## Partial application: compile-time desugaring, not a runtime object
+//! ## Partial application: curried before it gets here
 //!
-//! An *under*-applied literal lambda (`root`, own arity `n`, applied to
-//! only `k < n` arguments) is a genuine partial application: the
-//! expression's value is a fresh closure of arity `n - k`, waiting for
-//! the rest. Since every call site in this fragment has a statically
-//! known argument count, there's never a need for a fully general runtime
-//! mechanism that dispatches on arity dynamically (the way, say, GHC's
-//! PAP objects do) -- the missing argument count is always known at
-//! compile time, so it's resolved then: the builder registers a
-//! synthesized wrapper combinator (`ir::Combinator::Pap`), keyed by
-//! `(root, k)` alone (*not* the actual argument values supplied -- those
-//! only matter at each creation site, not to the wrapper's own compiled
-//! code, which every call site with the same `(root, k)` shares), and
-//! `MakePap`'s template creates a value of it (`Lowering::pap_env`)
-//! exactly the way any other closure value is created. `emit_pap_wrapper`
-//! needs no IR body at all for the wrapper's own code -- its environment
-//! layout is entirely fixed by `(root, k)` (slot `0` is `root`'s own
-//! environment pointer, slots `1..=k` are the already-supplied
-//! arguments), so it's just a handful of fixed loads forwarded into one
-//! statically-known `call`.
-//!
-//! A variable (not a literal lambda) applied with inconsistent arities has
-//! no fixed arity to compare against, so there's no missing-argument count
-//! to desugar around this way -- see "Mixed-arity closure calls" below.
-//! Over-application of a literal lambda is a different, *narrower*
-//! problem: `root`'s own identity and arity are still statically known
-//! (it's *what its body computes* that isn't) -- see "Over-application"
-//! below.
+//! An *under*-applied literal lambda has no node of its own: the builder declines it (`compile::build_node`), and
+//! `specialise.rs#curry` has already rewritten every partial application into nested one-argument lambdas, with a
+//! checked trace, so a module reaches this lowering holding only saturated calls and closure values. A variable (not
+//! a literal lambda) applied with inconsistent arities has no fixed arity to compare against -- see "Mixed-arity
+//! closure calls" below. Over-application of a literal lambda is a different, *narrower* problem: `root`'s own
+//! identity and arity are still statically known (it's *what its body computes* that isn't) -- see
+//! "Over-application" below.
 //!
 //! ## Over-application: dispatching a saturated call's own result
 //!
@@ -134,22 +114,10 @@
 //! `call_indirect`'s own operand order needs the callee's packed value
 //! split across *both* ends of the call (environment pointer first, table
 //! index last, with the `k - n` extra arguments' own lowering -- and any
-//! nested closure/PAP construction it might trigger -- necessarily
-//! happening in between). Rather than stash that value in a local across
-//! the extra arguments' own lowering (exactly the hazard
-//! `Lowering::pap_env`'s docs describe, and that bit its predecessor for
-//! real once), the `CallUnknown` template lowers its callee
-//! twice, once for each half. For a saturated call that is a pure,
-//! deterministic Wasm function call with no observable side effect beyond
-//! bump-allocator growth (which doesn't affect the result), so recomputing
-//! it is correct, if not free: a deeply left-nested chain of
-//! over-applications recomputes its own innermost saturated call once per
-//! enclosing over-application. Left as a known, documented tradeoff
-//! rather than a `pap_env`-style stack-based reordering, which would need
-//! `O(k - n)` dedicated scratch storage per call site (not just the one or
-//! two locals a fixed-shape wrapper needs) to reassemble the extra
-//! arguments in order after popping them off to reach the callee
-//! underneath.
+//! nested closure construction it might trigger -- necessarily
+//! happening in between). The `CallUnknown` template lowers its callee
+//! once and holds it in a scratch slot across the arguments, a slot below
+//! every one an argument's own lowering takes.
 //!
 //! ## Mixed-arity closure calls
 //!
@@ -174,7 +142,7 @@ use tatic_wasm::machine::{visit_ins, Class, EnvAccess, Entry, Ins};
 use tatic_wasm::print::map_tail_calls;
 
 use crate::jit::compile::{CompiledFragment, Item};
-use crate::jit::ir::{Combinator, Func, Module, Node, Read};
+use crate::jit::ir::{Func, Module, Node, Read};
 use crate::lang::term::PrimOp;
 
 pub(super) mod templates;
@@ -190,18 +158,9 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
     // `$f` is lowered first (the module position order) but printed last.
     let entry = lw.function(n, &m.entry, EnvAccess::Direct);
     let mut combinators = Vec::new();
-    for (idx, c) in m.combinators.iter().enumerate() {
-        combinators.push(match c {
-            Combinator::Lifted(f) => {
-                let env = if lw.direct.contains(&idx) { EnvAccess::Direct } else { EnvAccess::Pointer };
-                lw.function(idx, f, env)
-            }
-            Combinator::Pap { root, supplied } => {
-                let mut t = String::new();
-                emit_pap_wrapper(&format!("c{idx}"), *root, comb_arity(m, *root), *supplied, &mut t);
-                Item::Text(t)
-            }
-        });
+    for (idx, f) in m.combinators.iter().enumerate() {
+        let env = if lw.direct.contains(&idx) { EnvAccess::Direct } else { EnvAccess::Pointer };
+        combinators.push(lw.function(idx, f, env));
     }
 
     let mut w = String::new();
@@ -227,10 +186,7 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
         }
         w.push_str(" (result i64)))\n");
     }
-    let needs_alloc = m.combinators.iter().enumerate().any(|(idx, c)| match c {
-        Combinator::Lifted(f) => f.env_len > 0 && !lw.direct.contains(&idx),
-        Combinator::Pap { .. } => true,
-    });
+    let needs_alloc = m.combinators.iter().enumerate().any(|(idx, f)| f.env_len > 0 && !lw.direct.contains(&idx));
     if needs_alloc {
         emit_allocator(&mut w);
         // Exported so `jit.rs` can reset it before every top-level call.
@@ -257,40 +213,19 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
     CompiledFragment { arity: m.entry.arity, module, needs_hp_reset: needs_alloc, entry_pos: n }
 }
 
-/// A combinator's own arity. A wrapper takes whatever its root still needs.
 /// Bytes per value slot (an `i64`): the stride of environments and call frames in linear memory.
 const WORD_BYTES: usize = 8;
 /// A WebAssembly memory page.
 const PAGE_BYTES: usize = 65536;
 
-fn comb_arity(m: &Module, idx: usize) -> usize {
-    match &m.combinators[idx] {
-        Combinator::Lifted(f) => f.arity,
-        Combinator::Pap { root, supplied } => comb_arity(m, *root) - supplied,
-    }
-}
-
 /// Every combinator that is only ever called directly: never packed into a
-/// value and never the root a partial-application wrapper calls. Nothing
+/// value. Nothing
 /// reaches one through the table, so it takes its captures (none, for a
 /// closed one) as `i64` parameters (frame slots `0 ..`) ahead of its
 /// arguments instead of an environment pointer, and a call to it allocates
 /// nothing.
 fn direct_only(m: &Module, bare: &HashSet<usize>) -> HashSet<usize> {
-    let pap_roots: HashSet<usize> = m
-        .combinators
-        .iter()
-        .filter_map(|c| match c {
-            Combinator::Pap { root, .. } => Some(*root),
-            Combinator::Lifted(_) => None,
-        })
-        .collect();
-    m.combinators
-        .iter()
-        .enumerate()
-        .filter(|(idx, c)| matches!(c, Combinator::Lifted(_)) && !bare.contains(idx) && !pap_roots.contains(idx))
-        .map(|(idx, _)| idx)
-        .collect()
+    m.combinators.iter().enumerate().filter(|(idx, _)| !bare.contains(idx)).map(|(idx, _)| idx).collect()
 }
 
 struct Lowering {
@@ -421,10 +356,6 @@ impl Lowering {
                 push_closure_env(cx, env, w);
                 self.pack(*f, w);
             }
-            Node::MakePap { wrapper, root_env, args } => {
-                self.pap_env(cx, root_env, args, w);
-                self.pack(*wrapper, w);
-            }
         }
     }
 
@@ -435,37 +366,6 @@ impl Lowering {
         w.push(row("shl"));
         w.push(konst(f as i64));
         w.push(row("or"));
-    }
-
-    /// Builds a partial-application wrapper's environment: slot `0` is the
-    /// root's environment word, then one slot per supplied argument. The
-    /// record's value is an `i64` (its address, extended once).
-    /// Every value is computed onto the Wasm value stack *before* the
-    /// allocation, and the scratch slots are taken only then: an argument's
-    /// own lowering may build more closures, which take slots of their own.
-    fn pap_env(&mut self, cx: &FnCx, root_env: &[Read], args: &[Node], w: &mut Vec<Ins>) {
-        push_closure_env(cx, root_env, w);
-        for a in args {
-            self.node(cx, a, w);
-        }
-        // Nothing below recurses, so the slots can be taken now.
-        let (rec, val) = (cx.take(), cx.take());
-        alloc(w, (1 + args.len()) * WORD_BYTES);
-        w.push(row("extend"));
-        w.push(set(rec));
-        // `i64.store` wants the address below the value, so each value is
-        // popped (last argument first) into a slot and pushed again
-        // after a fresh address.
-        for slot in (0..=args.len()).rev() {
-            w.push(set(val));
-            w.push(get(rec));
-            w.push(row("wrap"));
-            w.push(get(val));
-            w.push(at("store", slot * WORD_BYTES));
-        }
-        w.push(get(rec));
-        cx.release(val);
-        cx.release(rec);
     }
 
 }

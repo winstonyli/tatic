@@ -85,7 +85,7 @@ use super::*;
 // for the one thing still out of scope here (a captured free variable).
 // `params_and_close_typed`'s scope locals are `Free`s (`docs/related-work/`
 // §70), never pushed onto `globals`; a lazily-memoized postulate
-// (`ClosureCombinators::register`/`call_ref`/`pap_ref`,
+// (`ClosureCombinators::register`/`call_ref`,
 // `ClosurePostulates::mk_env_ref`/`env_ty`/`ite_clo_ref`) may be pushed from
 // inside one.
 //
@@ -98,8 +98,7 @@ use super::*;
 // the self-call-argument denotation `new_params_for` uses) handles them as it
 // does for `prove_closure_expr`, now that `arith` is a full
 // `ClosureCombinators` (not just `ClosurePostulates`) -- registering a
-// combinator, calling one directly, or partially applying one (still never
-// a *recursive* root, per `pap_ref`'s own restriction) all reuse the exact
+// combinator or calling one directly reuses the exact
 // same methods `prove_closure_expr` does. A leaf's own *top-level*
 // expression gets the identical treatment: `denote_closure` in
 // `SelfCalls::Placeholders` mode (what `combine_i`'s body uses) and
@@ -108,7 +107,7 @@ use super::*;
 // already does) -- e.g. `(\y. n+y)(5) + f(n-1)`, a
 // closure-call's result combined arithmetically with the recursive call
 // directly, not nested inside any self-call's own argument list.
-// `register`/`call_ref`/`pap_ref`, and transitively `mk_env_ref`/`env_ty`
+// `register`/`call_ref`, and transitively `mk_env_ref`/`env_ty`
 // for a capturing one, are all lazily memoized; `denote_closure`'s first
 // real call in either mode (from inside a temporary scope) may trigger any of them for the first time. (The concrete-witness instance prover that once
 // rejected `App`/`Abs` here, `prove_tail_recursive_instance`, was deleted

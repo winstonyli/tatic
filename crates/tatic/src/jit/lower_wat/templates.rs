@@ -1,5 +1,4 @@
-//! The module-level templates of the lowering: the bump allocator and the
-//! partial-application wrapper. Each is fixed text with no IR body, so it
+//! The module-level template of the lowering: the bump allocator. It is fixed text with no IR body, so it
 //! stays text when function bodies become `Ins` lists (`lower_wat.rs` emits the bodies).
 use super::*;
 
@@ -11,8 +10,7 @@ use super::*;
 /// `jit.rs`), so there's no GC here, just like there's no GC in the
 /// combinator table above. `lower` emits this only when something
 /// allocates: a combinator with a non-empty environment
-/// (`push_closure_env`) or a partial-application wrapper (`Lowering::pap_env`);
-/// a compiled fragment with neither gets no memory section.
+/// (`push_closure_env`); a compiled fragment with none gets no memory section.
 pub(in crate::jit) fn emit_allocator(w: &mut String) {
     w.push_str("  (memory 1)\n");
     w.push_str("  (global $hp (mut i32) (i32.const 0))\n");
@@ -48,44 +46,6 @@ pub(in crate::jit) fn emit_allocator(w: &mut String) {
     push_line(w, 4, "local.get $need");
     push_line(w, 4, "global.set $hp");
     push_line(w, 4, "local.get $base");
-    w.push_str("  )\n");
-}
-
-/// Emits a synthesized partial-application wrapper (`name` = `$c{idx}`,
-/// its assigned table index) -- `root` (a literal combinator, already
-/// registered at `root_idx` with its own arity `root_arity`) was applied
-/// to only `supplied` of its arguments (an `ir::Combinator::Pap`, built
-/// from an under-application); this wrapper takes the remaining
-/// `root_arity - supplied` arguments and completes the call. Its own
-/// environment layout is fixed by `(root_idx, supplied)` alone -- slot `0`
-/// is `root`'s own environment pointer (as an `i64`, zero-extended, for
-/// slot uniformity with every other slot), slots `1..=supplied` are the
-/// values of the arguments `root` was already applied to -- see
-/// `Lowering::pap_env`, which builds exactly this layout at each creation
-/// site. Entirely self-contained (no IR body, unlike an ordinary
-/// combinator's): every value here is just a fixed offset into
-/// the environment pointer (local `0`), or one of this function's own
-/// parameters (local `i + 1`), forwarded straight into a single,
-/// statically-known `call`. Printed like every other body: numeric locals
-/// and an unnamed header (t1).
-pub(super) fn emit_pap_wrapper(name: &str, root_idx: usize, root_arity: usize, supplied: usize, w: &mut String) {
-    let remaining = root_arity - supplied;
-    w.push_str(&format!("  (func ${name} (param i32)"));
-    for _ in 0..remaining {
-        w.push_str(" (param i64)");
-    }
-    w.push_str(" (result i64)\n");
-    push_line(w, 4, "local.get 0");
-    push_line(w, 4, "i64.load offset=0");
-    push_line(w, 4, "i32.wrap_i64");
-    for slot in 0..supplied {
-        push_line(w, 4, "local.get 0");
-        push_line(w, 4, &format!("i64.load offset={}", (slot + 1) * WORD_BYTES));
-    }
-    for i in 0..remaining {
-        push_line(w, 4, &format!("local.get {}", i + 1));
-    }
-    push_line(w, 4, &format!("call $c{root_idx}"));
     w.push_str("  )\n");
 }
 

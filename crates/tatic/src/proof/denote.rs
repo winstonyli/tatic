@@ -79,7 +79,7 @@ impl SelfCalls<'_> {
 /// A nested `If` takes both branches `Int` (via `ite_ref`) or both `Clo` of one arity (via `ite_clo_ref`); a mismatch
 /// is rejected. `params[i]`/`param_types[i]` describe `Var(i)`: `param_types[i] = Some(k)` for a closure-typed
 /// parameter always called with `k` arguments (`shape::infer_closure_arities`, reindexed by `Var`), `None` for an
-/// `Int`. `params` are postulates as `Const`s, which no later push shifts; `register`/`call_ref`/`pap_ref` may each push
+/// `Int`. `params` are postulates as `Const`s, which no later push shifts; `register`/`call_ref` may each push
 /// a postulate on first use. With a self-call in scope, a bare `Term::Rec` (a self-recursive combinator nested inside
 /// another's body) stays out of scope: proving one induction while assuming another is a different problem.
 pub(super) fn denote_closure(
@@ -122,39 +122,10 @@ pub(super) fn denote_closure(
             // created and (fully or partially) called right here, in a
             // self-call argument position: mirrors `denote_closure`'s own
             // `AppShape::LitLambda*` arms exactly (same
-            // direct-call/partial-application/over-application 3-way,
-            // same `pap_ref`-still-rejects-a-recursive-root narrowing,
+            // direct-call/over-application split,
             // same `combinator_return_type`-gated over-application
             // dispatch), just against `combinators` directly instead of
             // through a wrapper.
-            AppShape::LitLambdaPartial { root, args, callee_param_types } => {
-                let arity = callee_param_types.len();
-                let k = args.len();
-                let (root_arity, root_body, root_is_rec) = shape::peel(store, root)?;
-                let root_captures = shape::free_vars(store, root_body, root_arity, root_is_rec);
-                let pap_fn = combinators.pap_ref(root, k, param_types)?;
-                let env_expr = if root_captures.is_empty() {
-                    None
-                } else {
-                    let e = build_env_expr(combinators, &root_captures, params, param_types)?;
-                    Some(e)
-                };
-                let mut arg_exprs = Vec::with_capacity(k);
-                for (j, &a) in args.iter().enumerate() {
-                    let d = denote_closure(a, self_calls, param_types, combinators, params)?;
-                    let e = arg_denotation(d, callee_param_types[arity - 1 - j], || return_type_of(store, a, ret_arity, ret_idx, param_types))?;
-                    arg_exprs.push(e);
-                }
-                let mut all_args = Vec::with_capacity(1 + arg_exprs.len());
-                if let Some(env_expr) = &env_expr {
-                    all_args.push(*env_expr);
-                }
-                all_args.extend(arg_exprs.iter().cloned());
-                let applied = apply_n(pap_fn, all_args);
-                let clo_ty = combinators.cp.clo_ty(value_arity(store, root)? - k);
-                debug_assert_has_type(&combinators.cp.arith.p, &applied, &clo_ty, "denote_closure: partial application");
-                Some(Denoted::Clo(applied))
-            }
             AppShape::LitLambdaExact { root, args, callee_param_types } | AppShape::LitLambdaOver { root, args, callee_param_types } => {
                 let arity = callee_param_types.len();
                 let sat_args = &args[..arity];

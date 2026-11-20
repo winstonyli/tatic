@@ -80,7 +80,7 @@ fn per_execution_scaling_vs_universal(c: &mut Criterion) {
 /// involve `prove_tail_recursive_universal`'s induction machinery at all (the top-level
 /// term must be non-recursive for this fragment), so this isolates
 /// `denote_closure`'s own cost: registering/calling a combinator,
-/// building an `Env_n` value, and the PAP wrapper postulate, each
+/// building an `Env_n` value, and a curried partial application, each
 /// against the non-capturing baseline (`twice_inc_5`, the same term
 /// `main.rs`'s own demo uses).
 fn closures_fragment_proof(c: &mut Criterion) {
@@ -99,13 +99,13 @@ fn closures_fragment_proof(c: &mut Criterion) {
     });
 
     let mut store3 = TermStore::new();
-    let h3 = samples::a_pap_non_capturing(&mut store3);
+    let h3 = samples::source(&mut store3, r"(\g. g 4) ((\x. (\k. k) (\y. x + y)) 3)");
     group.bench_function("partial_application_non_capturing", |b| {
         b.iter(|| tatic_kernel::scoped(|| { black_box(prove_closure_expr(&store3, black_box(h3)).unwrap()); }))
     });
 
     let mut store4 = TermStore::new();
-    let h4 = samples::a_pap_capturing(&mut store4);
+    let h4 = samples::source(&mut store4, r"\z. (\g2. g2 4) ((\x. (\k. k) (\y. x + y + z)) 3)");
     group.bench_function("partial_application_capturing", |b| {
         b.iter(|| tatic_kernel::scoped(|| { black_box(prove_closure_expr(&store4, black_box(h4)).unwrap()); }))
     });

@@ -11,7 +11,7 @@ use std::sync::OnceLock;
 
 use crate::verify::decompile::decompile;
 use crate::lang::eval::{apply_term, EvalError};
-use crate::jit::ir::{check, Combinator, Func, Module, Node, Read};
+use crate::jit::ir::{check, Func, Module, Node, Read};
 use crate::jit::lower_wat::lower;
 use crate::lang::term::{PrimOp, TermStore};
 
@@ -70,11 +70,11 @@ fn p(li: u32) -> Node {
 fn e(k: u32) -> Node {
     Node::Read(Read::Env(k))
 }
-fn entry(arity: usize, is_rec: bool, body: Node, combinators: Vec<Combinator>) -> Module {
+fn entry(arity: usize, is_rec: bool, body: Node, combinators: Vec<Func>) -> Module {
     Module { entry: Func { arity, is_rec, env_len: 0, body }, combinators }
 }
-fn lifted(arity: usize, env_len: usize, body: Node) -> Combinator {
-    Combinator::Lifted(Func { arity, is_rec: false, env_len, body })
+fn lifted(arity: usize, env_len: usize, body: Node) -> Func {
+    Func { arity, is_rec: false, env_len, body }
 }
 
 #[test]
@@ -147,7 +147,7 @@ fn direct_only_combinator_templates_agree() {
         // c0 = rec g n = if n <= 0 then e0 else (e0 + g (n - 1)) or g (n - 1).
         let call = Node::SelfCall { args: vec![Node::Arith(PrimOp::Sub, b(p(0)), b(Node::Lit(1)))] };
         let els = if tail { call } else { Node::Arith(PrimOp::Add, b(e(0)), b(call)) };
-        Combinator::Lifted(Func { arity: 1, is_rec: true, env_len: 1, body: Node::If { cmp: PrimOp::Le, a: b(p(0)), b: b(Node::Lit(0)), then: b(e(0)), els: b(els) } })
+        Func { arity: 1, is_rec: true, env_len: 1, body: Node::If { cmp: PrimOp::Le, a: b(p(0)), b: b(Node::Lit(0)), then: b(e(0)), els: b(els) } }
     };
     let cases = [
         // Two captures, where swapping them changes the result.
@@ -192,7 +192,7 @@ fn direct_only_combinator_templates_agree() {
 }
 
 /// `\x. (\y. x - y)` as `$c0`, capturing `x` in slot 0.
-fn minus_closure() -> Combinator {
+fn minus_closure() -> Func {
     lifted(1, 1, Node::Arith(PrimOp::Sub, b(e(0)), b(p(0))))
 }
 
@@ -206,14 +206,6 @@ fn closure_templates_agree() {
         false,
         Node::CallUnknown { callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }), args: vec![Node::Lit(3)] },
         vec![minus_closure()],
-    );
-    // A partial application: (\a b c. (a + b) * c) with `a` captured,
-    // `b` supplied, `c` applied later.
-    let pap = entry(
-        1,
-        false,
-        Node::CallUnknown { callee: b(Node::MakePap { wrapper: 1, root_env: vec![Read::Param(0)], args: vec![Node::Lit(2)] }), args: vec![Node::Lit(10)] },
-        vec![lifted(2, 1, Node::Arith(PrimOp::Mul, b(Node::Arith(PrimOp::Add, b(e(0)), b(p(0)))), b(p(1)))), Combinator::Pap { root: 0, supplied: 1 }],
     );
     // Over-application: $c0 returns the closure $c1 over its argument.
     let over = entry(
@@ -254,7 +246,6 @@ fn closure_templates_agree() {
         for (m, what) in [
             (&known, "known call"),
             (&unknown, "unknown call"),
-            (&pap, "partial application"),
             (&over, "over-application"),
             (&three, "three-argument call"),
             (&four, "four-argument call"),
@@ -296,7 +287,7 @@ struct Scope {
 
 struct Gen<'r> {
     rng: &'r mut Rng,
-    combinators: Vec<Combinator>,
+    combinators: Vec<Func>,
 }
 
 impl Gen<'_> {
@@ -365,20 +356,10 @@ impl Gen<'_> {
         if !own.is_empty() && self.rng.chance(50) {
             return Node::Read(own[self.rng.below(own.len())]);
         }
-        match self.rng.below(3) {
+        match self.rng.below(2) {
             0 => {
                 let (f, env) = self.fresh_lambda(sc, &vec![Ty::Int; k], depth);
                 Node::MakeClosure { f, env }
-            }
-            1 => {
-                // A partial application: a root of arity k + s with s
-                // arguments supplied.
-                let s = 1 + self.rng.below(2);
-                let (root, root_env) = self.fresh_lambda(sc, &vec![Ty::Int; k + s], depth);
-                let wrapper = self.combinators.len();
-                self.combinators.push(Combinator::Pap { root, supplied: s });
-                let args = (0..s).map(|_| self.int(sc, depth.saturating_sub(1))).collect();
-                Node::MakePap { wrapper, root_env, args }
             }
             _ => {
                 // Over-application's callee: a known call returning a
@@ -410,7 +391,7 @@ impl Gen<'_> {
 
     fn open(&mut self, sc: &Scope, params: &[Ty]) -> (usize, Vec<Read>, Scope) {
         let idx = self.combinators.len();
-        self.combinators.push(Combinator::Lifted(Func { arity: 0, is_rec: false, env_len: 0, body: Node::Lit(0) })); // placeholder, filled by `close`
+        self.combinators.push(Func { arity: 0, is_rec: false, env_len: 0, body: Node::Lit(0) }); // placeholder, filled by `close`
         let captured: Vec<(Read, Ty)> = sc.reads.iter().copied().filter(|_| self.rng.chance(50)).collect();
         let env: Vec<Read> = captured.iter().map(|(r, _)| *r).collect();
         let mut inner = Scope { reads: Vec::new() };
@@ -424,7 +405,7 @@ impl Gen<'_> {
     }
 
     fn close(&mut self, idx: usize, arity: usize, env_len: usize, body: Node) {
-        self.combinators[idx] = Combinator::Lifted(Func { arity, is_rec: false, env_len, body });
+        self.combinators[idx] = Func { arity, is_rec: false, env_len, body };
     }
 }
 

@@ -24,17 +24,8 @@ pub(crate) struct Module {
     /// `$f`. It never has an environment.
     pub entry: Func,
     /// Position is table index is the `$c{idx}` name.
-    pub combinators: Vec<Combinator>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Combinator {
-    /// A lambda literal, closure-converted.
-    Lifted(Func),
-    /// A partial-application wrapper for combinator `root` with `supplied`
-    /// of its arguments already given. Its body is a fixed lowering
-    /// template (`emit_pap_wrapper`), so the IR holds none.
-    Pap { root: usize, supplied: usize },
+    /// The lambda literals, closure-converted.
+    pub combinators: Vec<Func>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -71,9 +62,6 @@ pub(crate) enum Node {
     /// `CallUnknown { callee: CallKnown{..}, .. }`, not a node of its own.
     CallUnknown { callee: Box<Node>, args: Vec<Node> },
     MakeClosure { f: usize, env: Vec<Read> },
-    /// A partial application: the wrapper's closure over `root`'s
-    /// environment plus the supplied arguments.
-    MakePap { wrapper: usize, root_env: Vec<Read>, args: Vec<Node> },
 }
 
 impl Node {
@@ -84,7 +72,7 @@ impl Node {
             Node::Lit(_) | Node::Read(_) | Node::MakeClosure { .. } => vec![],
             Node::Arith(_, a, b) => vec![&**a, &**b],
             Node::If { a, b, then, els, .. } => vec![&**a, &**b, &**then, &**els],
-            Node::SelfCall { args, .. } | Node::CallKnown { args, .. } | Node::MakePap { args, .. } => args.iter().collect(),
+            Node::SelfCall { args, .. } | Node::CallKnown { args, .. } => args.iter().collect(),
             Node::CallUnknown { callee, args } => std::iter::once(&**callee).chain(args).collect(),
         }
     }
@@ -95,29 +83,21 @@ impl Node {
             Node::Lit(_) | Node::Read(_) | Node::MakeClosure { .. } => vec![],
             Node::Arith(_, a, b) => vec![&mut **a, &mut **b],
             Node::If { a, b, then, els, .. } => vec![&mut **a, &mut **b, &mut **then, &mut **els],
-            Node::SelfCall { args, .. } | Node::CallKnown { args, .. } | Node::MakePap { args, .. } => args.iter_mut().collect(),
+            Node::SelfCall { args, .. } | Node::CallKnown { args, .. } => args.iter_mut().collect(),
             Node::CallUnknown { callee, args } => std::iter::once(&mut **callee).chain(args.iter_mut()).collect(),
         }
     }
 }
 
 impl Module {
-    /// `$f`, then every `Lifted` combinator in index order.
+    /// `$f`, then every combinator in index order.
     pub(crate) fn funcs(&self) -> impl Iterator<Item = &Func> {
-        std::iter::once(&self.entry).chain(self.combinators.iter().filter_map(|c| match c {
-            Combinator::Lifted(f) => Some(f),
-            Combinator::Pap { .. } => None,
-        }))
+        std::iter::once(&self.entry).chain(self.combinators.iter())
     }
 
     /// `funcs`, mutably, in the same order.
     pub(crate) fn funcs_mut(&mut self) -> Vec<&mut Func> {
-        std::iter::once(&mut self.entry)
-            .chain(self.combinators.iter_mut().filter_map(|c| match c {
-                Combinator::Lifted(f) => Some(f),
-                Combinator::Pap { .. } => None,
-            }))
-            .collect()
+        std::iter::once(&mut self.entry).chain(self.combinators.iter_mut()).collect()
     }
 
     /// Every combinator that is packed into a closure value somewhere, as
@@ -127,9 +107,6 @@ impl Module {
             match n {
                 Node::MakeClosure { f, .. } => {
                     out.insert(*f);
-                }
-                Node::MakePap { wrapper, .. } => {
-                    out.insert(*wrapper);
                 }
                 _ => {}
             }
@@ -144,19 +121,18 @@ impl Module {
         out
     }
 
-    /// Every closure value is a lambda literal of arity 1 (there is no partial-application wrapper): a k-argument
+    /// Every closure value is a lambda literal of arity 1: a k-argument
     /// `CallUnknown` is then the same as k nested one-argument ones (`compile::build` nests them), and no nested call
     /// can reach a closure of another arity. A combinator only ever called directly is never a closure value, so its
     /// arity does not count.
     pub(crate) fn unary(&self) -> bool {
-        !self.combinators.iter().any(|c| matches!(c, Combinator::Pap { .. }))
-            && self.used_as_bare_value().into_iter().all(|i| matches!(&self.combinators[i], Combinator::Lifted(f) if f.arity == 1))
+        self.used_as_bare_value().into_iter().all(|i| self.combinators[i].arity == 1)
     }
 
     /// Whether every closure value and every call in the module agree on a width *along the value flow*, so no call
     /// can reach a closure of another width (a `call_indirect` at the wrong width traps). A unary module nests its
     /// calls (`compile::build`) and is always fine. Otherwise: a union-find over value slots (every node's result, every
-    /// function's parameters, environment slots and return); each `MakeClosure` or `MakePap` seeds its result slot with
+    /// function's parameters, environment slots and return); each `MakeClosure` seeds its result slot with
     /// the width of the closure it makes, each `CallUnknown` demands `args.len()` of its callee's slot; every construct
     /// that moves a value unions the two slots (see `Flow::walk` for the edge of each `Node` variant). Accepted when no
     /// class holds two widths. A value reaches a class only through these edges, so a call at width `w` sees only
@@ -166,14 +142,13 @@ impl Module {
     /// `CallUnknown` and the parameters of every closure value's function are one class, and the results of every
     /// `CallUnknown` and the returns of every closure value's function another. A node that does not move a value
     /// (`Lit`, `Arith`, an `If`'s comparison operands) has no edge. A module the edges cannot be drawn for (an index
-    /// out of range, a wrapper where a lambda is expected) is declined.
+    /// out of range) is declined.
     pub(crate) fn flow_widths_agree(&self) -> bool {
         self.unary() || Flow::agree(self) == Some(true)
     }
 }
 
-/// The slots of one function of a module (`Flow::fns`: `$f` first, then combinator `c` at `c + 1`). A `Pap` wrapper
-/// has parameters and a return but no environment slots: see `Flow::walk`, `MakePap`.
+/// The slots of one function of a module (`Flow::fns`: `$f` first, then combinator `c` at `c + 1`).
 struct FnSlots {
     arity: usize,
     env_len: usize,
@@ -197,29 +172,12 @@ impl Flow {
     /// `Some(whether every class holds one width)`, or `None` when the module is malformed.
     fn agree(m: &Module) -> Option<bool> {
         let mut fl = Flow { parent: vec![], seeds: vec![], fns: vec![], any_args: 0, any_ret: 0 };
-        let shapes = std::iter::once(Some((m.entry.arity, m.entry.env_len))).chain(m.combinators.iter().map(|c| match c {
-            Combinator::Lifted(f) => Some((f.arity, f.env_len)),
-            Combinator::Pap { root, supplied } => match m.combinators.get(*root) {
-                Some(Combinator::Lifted(r)) if r.arity > *supplied => Some((r.arity - supplied, 0)),
-                _ => None,
-            },
-        }));
-        for shape in shapes {
-            let (arity, env_len) = shape?;
+        for f in m.funcs() {
+            let (arity, env_len) = (f.arity, f.env_len);
             let (params, envs, ret) = (fl.fresh_n(arity), fl.fresh_n(env_len), fl.fresh());
             fl.fns.push(FnSlots { arity, env_len, params, envs, ret });
         }
         (fl.any_args, fl.any_ret) = (fl.fresh(), fl.fresh());
-        // A wrapper's parameters are the root's last ones and its return is the root's (`emit_pap_wrapper` forwards them
-        // into one `call`). What it was given at creation is joined to the root at the `MakePap` (`walk`).
-        for (c, comb) in m.combinators.iter().enumerate() {
-            if let Combinator::Pap { root, supplied } = comb {
-                let (w, r) = (&fl.fns[c + 1], &fl.fns[root + 1]);
-                let (wp, wa, wr, rp, rr) = (w.params, w.arity, w.ret, r.params, r.ret);
-                (0..wa).for_each(|i| fl.union(wp + i, rp + supplied + i));
-                fl.union(wr, rr);
-            }
-        }
         // Whatever calls a closure value's function through a closure reaches it with an unknown call's arguments.
         for c in m.used_as_bare_value() {
             let f = fl.fns.get(c + 1)?;
@@ -227,9 +185,7 @@ impl Flow {
             (0..arity).for_each(|i| fl.union(params + i, fl.any_args));
             fl.union(ret, fl.any_ret);
         }
-        let bodies = std::iter::once(&m.entry).chain(m.combinators.iter().filter_map(|c| if let Combinator::Lifted(f) = c { Some(f) } else { None }));
-        let fis = std::iter::once(0).chain(m.combinators.iter().enumerate().filter(|(_, c)| matches!(c, Combinator::Lifted(_))).map(|(c, _)| c + 1));
-        for (fi, f) in fis.zip(bodies) {
+        for (fi, f) in m.funcs().enumerate() {
             let body = fl.walk(m, fi, &f.body)?;
             fl.union(body, fl.fns[fi].ret);
         }
@@ -324,7 +280,7 @@ impl Flow {
             // Arguments flow to the callee's parameters, captured reads to its environment slots, its return to the result.
             Node::CallKnown { f, env, args } => {
                 let g = *f + 1;
-                if !matches!(m.combinators.get(*f), Some(Combinator::Lifted(_))) || args.len() != self.fns[g].arity {
+                if m.combinators.get(*f).is_none() || args.len() != self.fns[g].arity {
                     return None;
                 }
                 for (i, a) in args.iter().enumerate() {
@@ -349,31 +305,12 @@ impl Flow {
             // The result holds a closure of this arity; captured reads flow to the combinator's environment slots.
             Node::MakeClosure { f, env } => {
                 let g = *f + 1;
-                if !matches!(m.combinators.get(*f), Some(Combinator::Lifted(_))) {
+                if m.combinators.get(*f).is_none() {
                     return None;
                 }
                 self.union_env(fi, g, env)?;
                 let s = self.fresh();
                 self.seeds.push((s, self.fns[g].arity));
-                s
-            }
-            // A closure of the wrapper's arity (`root`'s, less what is supplied). The lowering (`Lowering::pap_env`)
-            // stores `root_env`'s values as the root's environment record, which the root reads through its own
-            // environment slots, and the supplied arguments in order, which the wrapper passes as the root's first
-            // parameters: so `root_env[k]` flows to `root`'s slot `k` and `args[j]` to its parameter `j`.
-            Node::MakePap { wrapper, root_env, args } => {
-                let Some(Combinator::Pap { root, supplied }) = m.combinators.get(*wrapper) else { return None };
-                if args.len() != *supplied {
-                    return None;
-                }
-                let g = *root + 1;
-                for (j, a) in args.iter().enumerate() {
-                    let (s, p) = (self.walk(m, fi, a)?, self.read(g, Read::Param(j as u32))?);
-                    self.union(s, p);
-                }
-                self.union_env(fi, g, root_env)?;
-                let s = self.fresh();
-                self.seeds.push((s, self.fns[*wrapper + 1].arity));
                 s
             }
         })
@@ -388,53 +325,33 @@ pub(crate) fn check(m: &Module) -> Result<(), String> {
         return Err("$f has an environment".into());
     }
     check_func(m, &m.entry).map_err(|e| format!("$f: {e}"))?;
-    for (idx, c) in m.combinators.iter().enumerate() {
-        match c {
-            Combinator::Lifted(f) => {
-                // A lambda literal binds at least one argument.
-                if f.arity == 0 {
-                    return Err(format!("$c{idx}: a lambda of arity 0"));
-                }
-                check_func(m, f).map_err(|e| format!("$c{idx}: {e}"))?
-            }
-            Combinator::Pap { root, supplied } => {
-                let r = lifted(m, *root)?;
-                if *supplied == 0 || *supplied >= r.arity {
-                    return Err(format!("$c{idx}: a partial application supplying {supplied} of {} arguments", r.arity));
-                }
-            }
+    for (idx, f) in m.combinators.iter().enumerate() {
+        // A lambda literal binds at least one argument.
+        if f.arity == 0 {
+            return Err(format!("$c{idx}: a lambda of arity 0"));
         }
+        check_func(m, f).map_err(|e| format!("$c{idx}: {e}"))?
     }
     check_acyclic(m)?;
     Ok(())
 }
 
 /// Every combinator index a node directly closes over: `CallKnown`/
-/// `MakeClosure`'s `f`, or (through a `Pap` wrapper) its `root`. `SelfCall`
+/// `MakeClosure`'s `f`. `SelfCall`
 /// is not an edge here: it denotes the enclosing function through a bound
 /// variable, never a fresh closure over it.
-fn combinator_targets(m: &Module, n: &Node, out: &mut Vec<usize>) {
+fn combinator_targets(n: &Node, out: &mut Vec<usize>) {
     match n {
         Node::CallKnown { f, .. } | Node::MakeClosure { f, .. } => out.push(*f),
-        Node::MakePap { wrapper, .. } => {
-            // `check_node` (run by `check_func`, above `check_acyclic` in
-            // `check`) already rejects a `wrapper` that isn't a `Pap`, so
-            // this `if let` never actually skips on check-passing input --
-            // it stays an `if let` rather than an unwrap because this
-            // function has no way to fail, and isn't itself the check.
-            if let Some(Combinator::Pap { root, .. }) = m.combinators.get(*wrapper) {
-                out.push(*root);
-            }
-        }
         _ => {}
     }
     for c in n.children() {
-        combinator_targets(m, c, out);
+        combinator_targets(c, out);
     }
 }
 
 /// The combinator reference graph -- `Lifted` bodies, followed through
-/// `CallKnown`/`MakeClosure`/`MakePap` -- must be acyclic. `SelfCall` is the
+/// `CallKnown`/`MakeClosure` -- must be acyclic. `SelfCall` is the
 /// only way a function refers to itself, so a lambda literal's own term
 /// never contains itself, and the builder can never produce a cycle here.
 /// `decompile`'s `closure` only memoises a combinator's hash *after*
@@ -454,9 +371,9 @@ fn check_acyclic(m: &Module) -> Result<(), String> {
             Color::White => {}
         }
         color[i] = Color::Grey;
-        if let Some(Combinator::Lifted(f)) = m.combinators.get(i) {
+        if let Some(f) = m.combinators.get(i) {
             let mut targets = vec![];
-            combinator_targets(m, &f.body, &mut targets);
+            combinator_targets(&f.body, &mut targets);
             for j in targets {
                 if j < color.len() {
                     visit(m, j, color)?;
@@ -471,11 +388,7 @@ fn check_acyclic(m: &Module) -> Result<(), String> {
 }
 
 fn lifted(m: &Module, idx: usize) -> Result<&Func, String> {
-    match m.combinators.get(idx) {
-        Some(Combinator::Lifted(f)) => Ok(f),
-        Some(Combinator::Pap { .. }) => Err(format!("$c{idx} is a partial-application wrapper, not a lambda")),
-        None => Err(format!("there is no $c{idx}")),
-    }
+    m.combinators.get(idx).ok_or_else(|| format!("there is no $c{idx}"))
 }
 
 fn check_func(m: &Module, f: &Func) -> Result<(), String> {
@@ -549,15 +462,6 @@ fn check_node(m: &Module, f: &Func, n: &Node, callee_arities: &mut HashMap<Read,
             }
         }
         Node::MakeClosure { f: g, env } => check_env(f, lifted(m, *g)?.env_len, env)?,
-        Node::MakePap { wrapper, root_env, args } => {
-            let Some(Combinator::Pap { root, supplied }) = m.combinators.get(*wrapper) else {
-                return Err(format!("$c{wrapper} is not a partial-application wrapper"));
-            };
-            if *supplied != args.len() {
-                return Err(format!("a partial application of $c{wrapper} with {} arguments, but it supplies {supplied}", args.len()));
-            }
-            check_env(f, lifted(m, *root)?.env_len, root_env)?;
-        }
     }
     n.children().into_iter().try_for_each(|c| check_node(m, f, c, callee_arities))
 }
@@ -635,13 +539,13 @@ pub(crate) mod fixtures {
                 body: Node::CallKnown { f: 0, env: vec![], args: vec![Node::MakeClosure { f: 1, env: vec![] }, Node::Lit(5)] },
             },
             combinators: vec![
-                Combinator::Lifted(twice_ir.entry),
-                Combinator::Lifted(Func {
+                twice_ir.entry,
+                Func {
                     arity: 1,
                     is_rec: false,
                     env_len: 0,
                     body: Node::Arith(PrimOp::Add, b(Node::Read(Read::Param(0))), b(Node::Lit(1))),
-                }),
+                },
             ],
         };
         (s, h, m)
@@ -667,15 +571,13 @@ mod tests {
     }
 
     #[test]
-    fn funcs_enumerates_the_entry_then_every_lifted_combinator_in_order() {
+    fn funcs_enumerates_the_entry_then_every_combinator_in_order() {
         let (_, _, m) = twice_inc();
         let funcs: Vec<&Func> = m.funcs().collect();
         assert_eq!(funcs.len(), 3);
         assert!(std::ptr::eq(funcs[0], &m.entry));
-        let Combinator::Lifted(c0) = &m.combinators[0] else { panic!("expected $c0 to be lifted") };
-        let Combinator::Lifted(c1) = &m.combinators[1] else { panic!("expected $c1 to be lifted") };
-        assert!(std::ptr::eq(funcs[1], c0));
-        assert!(std::ptr::eq(funcs[2], c1));
+        assert!(std::ptr::eq(funcs[1], &m.combinators[0]));
+        assert!(std::ptr::eq(funcs[2], &m.combinators[1]));
     }
 
     #[test]
@@ -724,28 +626,14 @@ mod tests {
         m.entry.body = Node::MakeClosure { f: 1, env: vec![Read::Param(0)] };
         m.entry.arity = 1;
         rejects(&m, "environment of 1 slots");
-        m.combinators.push(Combinator::Pap { root: 0, supplied: 1 });
         m.entry.body = Node::CallKnown { f: 2, env: vec![], args: vec![Node::Lit(1)] };
-        rejects(&m, "not a lambda");
-    }
-
-    #[test]
-    fn a_partial_application_must_match_its_wrapper() {
-        let (_, _, mut m) = twice_inc();
-        m.combinators.push(Combinator::Pap { root: 0, supplied: 1 });
-        m.entry.body = Node::MakePap { wrapper: 2, root_env: vec![], args: vec![Node::Lit(1), Node::Lit(2)] };
-        rejects(&m, "it supplies 1");
-        m.entry.body = Node::MakePap { wrapper: 1, root_env: vec![], args: vec![Node::Lit(1)] };
-        rejects(&m, "not a partial-application wrapper");
-        m.entry.body = Node::Lit(0);
-        m.combinators[2] = Combinator::Pap { root: 0, supplied: 2 };
-        rejects(&m, "supplying 2 of 2");
+        rejects(&m, "there is no $c2");
     }
 
     #[test]
     fn a_lambda_binds_at_least_one_argument() {
         let (_, _, mut m) = twice_inc();
-        m.combinators[1] = Combinator::Lifted(Func { arity: 0, is_rec: false, env_len: 0, body: Node::Lit(1) });
+        m.combinators[1] = Func { arity: 0, is_rec: false, env_len: 0, body: Node::Lit(1) };
         rejects(&m, "a lambda of arity 0");
     }
 
@@ -764,31 +652,6 @@ mod tests {
     }
 
     #[test]
-    fn a_partial_application_wrapper_needs_a_lambda_root() {
-        let (_, _, mut m) = twice_inc();
-        m.combinators.push(Combinator::Pap { root: 0, supplied: 1 });
-        m.combinators.push(Combinator::Pap { root: 2, supplied: 1 });
-        rejects(&m, "$c2 is a partial-application wrapper, not a lambda");
-    }
-
-    #[test]
-    fn a_partial_application_carries_its_roots_environment() {
-        let (_, _, mut m) = twice_inc();
-        m.combinators.push(Combinator::Pap { root: 0, supplied: 1 });
-        m.entry.arity = 1;
-        m.entry.body = Node::MakePap { wrapper: 2, root_env: vec![Read::Param(0)], args: vec![Node::Lit(1)] };
-        rejects(&m, "environment of 1 slots for a function expecting 0");
-    }
-
-    #[test]
-    fn a_closure_points_at_a_lambda() {
-        let (_, _, mut m) = twice_inc();
-        m.combinators.push(Combinator::Pap { root: 0, supplied: 1 });
-        m.entry.body = Node::MakeClosure { f: 2, env: vec![] };
-        rejects(&m, "$c2 is a partial-application wrapper, not a lambda");
-    }
-
-    #[test]
     fn an_unknown_callee_is_called_at_one_arity() {
         let p0 = || Box::new(Node::Read(Read::Param(0)));
         let one = Node::CallUnknown { callee: p0(), args: vec![Node::Lit(1)] };
@@ -804,14 +667,14 @@ mod tests {
         // since `decompile`'s `closure` cannot terminate on it.
         let mut two_cycle = with_entry(Node::Lit(0), 0, false);
         two_cycle.combinators = vec![
-            Combinator::Lifted(Func { arity: 1, is_rec: false, env_len: 0, body: Node::MakeClosure { f: 1, env: vec![] } }),
-            Combinator::Lifted(Func { arity: 1, is_rec: false, env_len: 0, body: Node::MakeClosure { f: 0, env: vec![] } }),
+            Func { arity: 1, is_rec: false, env_len: 0, body: Node::MakeClosure { f: 1, env: vec![] } },
+            Func { arity: 1, is_rec: false, env_len: 0, body: Node::MakeClosure { f: 0, env: vec![] } },
         ];
         rejects(&two_cycle, "refers to itself");
 
         // A combinator whose own body closes directly over itself.
         let mut self_cycle = with_entry(Node::Lit(0), 0, false);
-        self_cycle.combinators = vec![Combinator::Lifted(Func { arity: 1, is_rec: false, env_len: 0, body: Node::MakeClosure { f: 0, env: vec![] } })];
+        self_cycle.combinators = vec![Func { arity: 1, is_rec: false, env_len: 0, body: Node::MakeClosure { f: 0, env: vec![] } }];
         rejects(&self_cycle, "refers to itself");
     }
 
@@ -819,7 +682,7 @@ mod tests {
     #[test]
     fn closures_of_two_widths_that_never_meet_are_accepted_and_ones_that_meet_are_declined() {
         let b = |n: Node| Box::new(n);
-        let lam = |arity, body| Combinator::Lifted(Func { arity, is_rec: false, env_len: 0, body });
+        let lam = |arity, body| Func { arity, is_rec: false, env_len: 0, body };
         let call_with = |g: Node| Node::CallKnown { f: 2, env: vec![], args: vec![g] };
         // $c0: width 1; $c1: width 2; $c2: `\g. g 1`.
         let combinators = || {
@@ -847,17 +710,5 @@ mod tests {
         let m = Module { entry: entry(call(branches, vec![Node::Lit(1)])), combinators: combinators() };
         check(&m).unwrap();
         assert!(!m.flow_widths_agree());
-        // A partial application of a 3-argument root supplying one is a closure of width 2: it meets the width-1 call
-        // through $c2's parameter just as `$c1` does.
-        let make_pap = || Node::MakePap { wrapper: 4, root_env: vec![], args: vec![Node::Lit(7)] };
-        let mut pap = Module { entry: entry(call_with(make_pap())), combinators: combinators() };
-        pap.combinators.push(lam(3, Node::Lit(3)));
-        pap.combinators.push(Combinator::Pap { root: 3, supplied: 1 });
-        check(&pap).unwrap();
-        assert!(!pap.flow_widths_agree());
-        // Called at its own width it is fine.
-        pap.entry = entry(call(make_pap(), vec![Node::Lit(1), Node::Lit(2)]));
-        check(&pap).unwrap();
-        assert!(pap.flow_widths_agree());
     }
 }

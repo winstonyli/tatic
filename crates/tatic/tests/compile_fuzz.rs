@@ -373,8 +373,8 @@ fn assert_no_ir_failures() {
 
 #[test]
 fn compiled_and_interpreted_agree_on_random_terms() {
-    // Raised from 250: that default silently missed a real push_pap_env
-    // clobbering bug (then in src/compile.rs; now Lowering::pap_env) for the entire time it was in the
+    // Raised from 250: that default silently missed a real environment-clobbering bug in the
+    // (since deleted) partial-application lowering for the entire time it was in the
     // tree -- only a background stress run at 3,000 seeds caught it. The
     // bug itself is now permanently pinned by its own regression test in
     // compile.rs, but this bump is about future, still-unknown bugs: a
@@ -392,18 +392,15 @@ fn compiled_and_interpreted_agree_on_random_terms() {
         let mut s = TermStore::new();
         let (h, arity, closure_typed_recursive) = gen_program(&mut rng, &mut s);
 
-        // Fuzzes proof.rs's own closure-typed-parameter pipeline directly:
-        // jit.rs's kernel_verify cascade never reaches
-        // prove_tail_recursive_universal for `h` itself here (see
-        // gen_closure_typed_recursive's own docs for why), so this is the
-        // only way this generator's random bodies ever exercise it.
-        // prove_tail_recursive_universal already gates its own result on
-        // kernel::check internally (see proof.rs), so `is_some()` here is
-        // already a real, independently re-typechecked proof, not just a
-        // "didn't crash" check.
+        // Fuzzes proof.rs's own closure-typed-parameter pipeline directly (the JIT's cascade never reaches
+        // prove_tail_recursive_universal for `h` itself, see gen_closure_typed_recursive), on the term the JIT
+        // proves: compile_specialised's (curried), or the raw one when nothing was specialised. The prover gates
+        // its result on kernel::check, so `is_some()` is a real, re-typechecked proof.
         if let Some(it) = closure_typed_recursive {
+            let sp = compile::compile_specialised(&s, it).and_then(|c| c.specialised);
+            let (ps, ph) = sp.as_ref().map_or((&s, it), |(s2, h2)| (s2, *h2));
             assert!(
-                proof::prove_tail_recursive_universal(&s, it).is_some(),
+                proof::prove_tail_recursive_universal(ps, ph).is_some(),
                 "seed={seed}: a closure-typed loop-carried parameter recursion should always get a universal proof"
             );
             universal_proof_count += 1;
@@ -907,8 +904,8 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
     }
 
     assert!(
-        compiled_count > SEEDS as u32 / 2,
-        "well-typed over-application terms should mostly compile ({compiled_count}/{SEEDS}) -- check compile.rs's own over-application support, not just this generator"
+        compiled_count == SEEDS as u32,
+        "well-typed over-application terms should all compile ({compiled_count}/{SEEDS}) -- check compile.rs's own over-application support, not just this generator"
     );
     assert!(
         kernel_verified_count > 0,

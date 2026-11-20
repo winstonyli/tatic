@@ -272,17 +272,11 @@ hardcoded `Int` always, see section 6.2's own history), one postulate per
 `(h, T)`: `\k. k` called on an `Int` and on a `Clo_1` is two monomorphic
 constants.
 
-```
-h peels to (n, body, _)   0 < k < n
-Γ ⊢ a_1 : T_1  ...  Γ ⊢ a_k : T_k       (T_i from h's own first k params)
-─────────────────────────────────────── (LitLambda-Under)
-Γ ⊢ h(a_1,...,a_k) : Clo_{n-k}
-```
-
-Real partial application, resolved at compile time (`pap_ref`, `k == 0 ||
-k >= n` rejected outright — `pap_ref`'s own guard, section 3 above) —
-the counterpart of `compile.rs`'s `register_partial_app` and
-`lower_wat.rs`'s `emit_pap_wrapper`.
+There is no `LitLambda-Under` rule: a literal lambda applied to fewer arguments than its arity
+(`0 < k < n`) is outside the fragment. `jit/specialise.rs#curry` rewrites every such partial
+application into nested one-argument lambdas before the prover or the lowering sees the term, so
+`AppShape` returns `None` for an under-application and the prover declines a raw one; the curried
+form is a `Clo_1` value whose body returns a closure, typed by `value_arity`.
 
 ```
 h peels to (n, body, _)   m > 0
@@ -319,7 +313,7 @@ i out of range for Γ_h                 ⟹  undetermined    (Var, capture/self)
 a self-call, any arity                 ⟹  Int             (Self-App)
 calling a Var (parameter or capture)   ⟹  Int             (Var-App)
 h' a literal lambda, exactly saturated ⟹  return_type_at(h', param_types_at(h', a))
-h' a literal lambda, under-applied     ⟹  Clo             (PAP value)
+h' a literal lambda, under-applied     ⟹  undetermined    (curry removes these)
 h' a literal lambda, over-applied      ⟹  the saturated Clo_m less the extras (Int at zero;
                                           none for an Int result or more extras than arrows)
 h' bare, as a value (Abs/Rec)          ⟹  Clo_{value_arity(h')}
@@ -513,7 +507,7 @@ returns" — that undersold the actual scope. `capture_sig`/`env_ty`/
 `mk_env_ref` also discarded arity (a `Vec<bool>` "is this capture `Clo`
 at all" signature, not "which `Clo_k`"), and every function building a
 composite postulate type from more than one lazily-postulated piece
-(`mk_env_ref`, `mk_clo_ref`, `call_ref`, `pap_ref`) needed the same
+(`mk_env_ref`, `mk_clo_ref`, `call_ref`, and the since-deleted partial-application postulate) needed the same
 `Anchored`-based staleness discipline `denote_closure`'s own recursive
 calls already used, extended to cover a *lazy postulate push* (not just a
 recursive call) invalidating an already-resolved sibling `Expr` — because
@@ -548,7 +542,7 @@ calling a `Clo_k`-typed value is ordinary Pi-application, needing no
 axiom to mediate it, and the arity-rejection property this section
 credits to `apply_ref(k)`'s own postulated domain now follows instead
 from ordinary Pi-type structural inequality. `ite_clo_ref` (this
-section's own `mk_clo_ref`/`call_ref`/`pap_ref`, and the whole
+section's own `mk_clo_ref`/`call_ref`, and the whole
 `Env_γ`/capture-signature apparatus this section already describes as
 needing the same treatment) stay genuinely postulated — see
 `docs/related-work/` section 11 for exactly which pieces survive and why.
