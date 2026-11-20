@@ -1,0 +1,56 @@
+screen fails (repo Term::refute, k = 3):
+  law 432 (line 434): refuted at Some((1, [0, 0, 0])); all 4096 width-4 inputs agree: true
+    sub(and(shr1(sub(-1, z), 0), sub(0, -1)), x) = sub(and(sub(0, -1), sub(y, sub(sub(-1, shr1(z, 0)), y))), x)
+  law 530 (line 532): refuted at Some((1, [0, 0, 0])); all 4096 width-4 inputs agree: true
+    or(x, shr1(-1, 0)) = or(or(x, shr1(-1, 0)), or(shr1(sub(z, y), 0), sub(0, -1)))
+  law 555 (line 557): refuted at Some((1, [0, 0, 0])); all 4096 width-4 inputs agree: true
+    sub(y, sub(z, or(shr1(-1, 0), sub(0, -1)))) = sub(shr1(or(sub(-1, shr1(x, 0)), shr1(-1, 0)), 0), sub(z, y))
+repo exhaustive width-4 check: 1000 / 1000 laws hold on all 4096 inputs
+
+runs: 4985; laws: 997
+W   unsat  sat  timeout  other  median_ms  max_ms
+4     997    0        0      0       90.8  1486.7
+8     997    0        0      0       91.9  5550.9
+16    989    0        8      0       91.9 10272.3
+32    980    0       17      0      103.2 10246.3
+64    964    0       33      0      110.2 10612.0
+
+width-4 agreement with the repo's exhaustive check: 997 unsat of 997
+
+sat at W >= 8: 0 runs, 0 laws
+
+timeouts (8 jobs): 58 runs, 33 laws
+  law 5: W [32, 64]; rerun alone: W32: unsat 8286 ms, W64: timeout 10030 ms
+  law 28: W [64]; rerun alone: W64: unsat 3166 ms
+  law 29: W [64]; rerun alone: W64: unsat 3864 ms
+  law 132: W [64]; rerun alone: W64: unsat 7290 ms
+  law 151: W [64]; rerun alone: W64: timeout 11788 ms
+  law 157: W [64]; rerun alone: W64: timeout 11576 ms
+  law 172: W [32, 64]; rerun alone: W32: timeout 10687 ms, W64: timeout 16873 ms
+  law 254: W [32, 64]; rerun alone: W32: timeout 15743 ms, W64: timeout 19034 ms
+  law 300: W [32, 64]; rerun alone: W32: timeout 11197 ms, W64: timeout 17276 ms
+  law 307: W [16, 32, 64]; rerun alone: W16: timeout 12830 ms, W32: timeout 14269 ms, W64: timeout 10119 ms
+  law 339: W [32, 64]; rerun alone: W32: timeout 10015 ms, W64: timeout 10016 ms
+  law 443: W [32, 64]; rerun alone: W32: unsat 3173 ms, W64: timeout 10019 ms
+  law 488: W [32, 64]; rerun alone: W32: unsat 4075 ms, W64: timeout 10011 ms
+  law 516: W [64]; rerun alone: W64: unsat 2772 ms
+  law 525: W [64]; rerun alone: W64: unsat 4134 ms
+  law 539: W [16, 32, 64]; rerun alone: W16: unsat 1959 ms, W32: unsat 9360 ms, W64: timeout 10012 ms
+  law 564: W [32, 64]; rerun alone: W32: unsat 2904 ms, W64: unsat 7700 ms
+  law 590: W [64]; rerun alone: W64: unsat 4989 ms
+  law 605: W [64]; rerun alone: W64: unsat 6464 ms
+  law 673: W [16, 32, 64]; rerun alone: W16: unsat 1701 ms, W32: unsat 6575 ms, W64: timeout 10016 ms
+  law 724: W [16, 32, 64]; rerun alone: W16: unsat 1633 ms, W32: unsat 5972 ms, W64: timeout 10017 ms
+  law 749: W [64]; rerun alone: W64: unsat 1348 ms
+  law 775: W [64]; rerun alone: W64: unsat 1533 ms
+  law 788: W [64]; rerun alone: W64: unsat 3698 ms
+  law 795: W [32, 64]; rerun alone: W32: unsat 5359 ms, W64: timeout 10018 ms
+  law 805: W [16, 32, 64]; rerun alone: W16: unsat 3569 ms, W32: timeout 10018 ms, W64: timeout 10014 ms
+  law 808: W [16, 32, 64]; rerun alone: W16: unsat 936 ms, W32: unsat 3304 ms, W64: unsat 4300 ms
+  law 822: W [64]; rerun alone: W64: unsat 2180 ms
+  law 864: W [16, 32, 64]; rerun alone: W16: unsat 1320 ms, W32: unsat 4404 ms, W64: timeout 10019 ms
+  law 920: W [16, 32, 64]; rerun alone: W16: unsat 2822 ms, W32: unsat 7652 ms, W64: timeout 10024 ms
+  law 952: W [64]; rerun alone: W64: unsat 4711 ms
+  law 998: W [64]; rerun alone: W64: timeout 10013 ms
+  law 999: W [64]; rerun alone: W64: unsat 3275 ms
+rerun alone: 58 runs; still timeout 25; unsat 33; sat 0

@@ -1,0 +1,11 @@
+law 0: 64/64 inputs read, 0 disagreements
+law 1: 64/64 inputs read, 0 disagreements
+law 2: 64/64 inputs read, 0 disagreements
+law 3: 64/64 inputs read, 0 disagreements
+law 4: 64/64 inputs read, 0 disagreements
+law 5: 64/64 inputs read, 0 disagreements
+law 6: 64/64 inputs read, 0 disagreements
+law 7: 64/64 inputs read, 0 disagreements
+law 8: 64/64 inputs read, 0 disagreements
+law 9: 64/64 inputs read, 0 disagreements
+laws checked 10, laws with a disagreement 0

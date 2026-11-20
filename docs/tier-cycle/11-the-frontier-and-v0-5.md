@@ -253,7 +253,9 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
   under 0.01 s; k 2, 27, 0.02 s; k 3, 160, mean 0.41 s, max 0.74; k 4, 2, mean 7.1 s (about 16x per variable, as the
   2^(4k) leaves predict). False rules fail (two hand cases). The mines prove only their winners, lazily (`400 provable
   candidates of 400 proposed`, filter 0.0 s), so as `Prover`'s fallback it would cost about 0.4 s per `shr1` winner
-  over three variables. It proves at width 4 only: the loops' width, not the JIT's.
+  over three variables. It proves at width 4 only: the loops' width, not the JIT's. (An SMT solver later found no
+  counterexample to the band-15 held-out laws at widths 4 to 64: `docs/tier-cycle/`, "The held-out laws under an SMT
+  solver (2026-11-19)".)
 - **Kept: the every-input fallback (ab6f4a7; run `2026-10-26-everyinput-ab`, 32 min untimed, JOBS=3, arm A from
   `ARM_CACHE`).** `prove_rule` (`rewrite/rules.rs`) tries its routes, then, for a rule of at most `EVERY_INPUT_BITS` = 12
   input bits (three variables at width 4), the spike's every-input proof (`every_input_law`). Against 411aacf: M 1665
