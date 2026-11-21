@@ -55,7 +55,7 @@ Claude` trailer, and the design notes in `docs/related-work/README.md` were writ
 same way. Treat the measurements and proofs as claims to re-run, not as
 audited results. The design specs and implementation plans behind the work are
 in `docs/superpowers/` (each starts with its `status:`); the experiment scripts
-that some commits and `docs/related-work/README.md` refer to (`scripts/experiments/`) are
+that some commits and `docs/related-work/README.md` refer to (`scripts/experiments/`, gitignored) are
 not part of this repository.
 
 ## Quick start

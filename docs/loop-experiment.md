@@ -39,6 +39,6 @@ and cross-family libraries) were in `docs/loop-result.md`, deleted on 2026-10-26
 with the families (tag `v0.2.0` has it).
 
 The planning notes are in `docs/superpowers/` and the dated run scripts in
-`docs/runs/`; only `scripts/experiments/`, with its logs, is not part of the
+`docs/runs/`; only `scripts/experiments/` (gitignored), with its logs, is not part of the
 repository (`README.md`, "License and development notes").
 

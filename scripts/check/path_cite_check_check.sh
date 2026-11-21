@@ -30,5 +30,12 @@ ok "the history and the guards are not scanned" "$([ $rc = 0 ] && echo "$out" | 
 printf 'see `scripts/gone.sh`\n' > "$t/new.md"; git -C "$t" add new.md
 out=$(perl "$here/path_cite_check.pl" "$t" 2>&1); rc=$?
 ok "a tracked doc is scanned by default" "$([ $rc = 1 ] && echo "$out" | grep -q 'new.md' && echo ok)"
+rm "$t/new.md" && git -C "$t" rm -q --cached new.md
+mkdir -p "$t/scripts/local" && : > "$t/scripts/local/y.sh" && printf 'scripts/local/\n' > "$t/.gitignore"
+printf 'see `scripts/local/y.sh` and `scripts/local/`\n' > "$t/NOTES.md"
+out=$(perl "$here/path_cite_check.pl" "$t" 2>&1); rc=$?
+ok "a gitignored path counts as missing (it exists on one machine only)" "$([ $rc = 1 ] && echo "$out" | grep -q '2 broken' && echo ok)"
+out=$(run 'run `tools/x/target/release/x.exe` after the build.'); rc=$?
+ok "a build output under target/ is skipped" "$([ $rc = 0 ] && echo "$out" | grep -q '^0 path cites checked' && echo ok)"
 [ $fail = 0 ] && echo "path_cite_check_check: ok"
 exit $fail

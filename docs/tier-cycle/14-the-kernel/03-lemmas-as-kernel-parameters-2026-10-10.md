@@ -12,7 +12,7 @@ closes the scopes innermost first, `(\r_0. .. ((\r_m. body) P_m) ..) P_0`, givin
 This is the only path: the `LEMMA_PARAMS` switch that kept inlined proofs as the default was removed, and every check in the miner and
 the tests goes through `holds`/`ck` (`Job` in `crates/church-bv/src/job.rs`, and `crates/tatic-wasm/src/encoding/good.rs`), which check against the parameters bound so far. The "off" columns below were
 measured before the removal and are kept as the record of what inlining cost. The salt-1 cold and own-seeded loops (18 cells,
-`scripts/experiments/cross_run.sh` with `CHECK_FAST=0`, so every served law is built and kernel-checked against the parameters) give
+`scripts/experiments/cross_run.sh` (gitignored) with `CHECK_FAST=0`, so every served law is built and kernel-checked against the parameters) give
 the same per-batch M and rule counts as the earlier count-only runs in every cell.
 
 Kernel work (`law_work_report`, same windows and `record-defeq` caveat as above). `law_work_report` now also counts kernel visits
