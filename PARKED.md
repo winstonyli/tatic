@@ -44,8 +44,10 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `witnessed`, `Compiler::ty` and the class table's key header; a missed site misproves silently. (b) adds a fold rule
   per definition and a confluence argument, and pays only for expressiveness, which abbreviations do not add. Trigger:
   (a) when a consumer needs the named form (the GPU model reading rules, or a rule order that should weigh a defined
-  operator as 1); (b) when a definition must appear in normal forms. Evidence: operator-site survey, 2026-10-25
-  (`crates/church-bv/src/rewrite/term.rs` shape bits and `rewrite/rewriter.rs` `rewrite_uncached`, `machine.rs` `Machine::step`). Status: parked.
+  operator as 1), or the lt-word spike's yes once its item 5 sample passes (the yes is count-only so far:
+  `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)"); (b) when a
+  definition must appear in normal forms. Evidence: operator-site survey, 2026-10-25
+  (`crates/church-bv/src/rewrite/term.rs` shape bits and `rewrite/rewriter.rs` `rewrite_uncached`, `machine.rs` `Machine::step`). Status: (a) held for the lt-word item 5 sample; (b) parked.
 - **Definitions as an enumerator vocabulary (v0.4's definitions lever)** — what: definitions the miner's enumerators
   build terms from, expanded to base operators, so a candidate reaches larger terms within the same size caps. Why
   decided against (2026-10-26): an abbreviation adds only reach past the size caps, and that reach does not transfer.
@@ -170,6 +172,20 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **One rule per left side within a mine (drop, or replace on a second)** — what: `RULEMINER_NODUPLHS` drops candidates whose left side has a base rule, but a mine may still choose a second right side for a left side it chose this mine (a rival's sibling stays a candidate). Either drop such candidates or let the second replace the first. Why: 30 of gen-warm-fix's 2320 mines did it (24 at +0 fixed, a size gain, mostly `add(0, x) -> xor(0, x)` then `-> x`; 6 at +1), so dropping them would lose real gains. In all 6 +1 cases the second rule's right side sorts first in `run_order`, so it shadows the first in rewriting and the first only gives join steps. Serving each loop's later batches without the shadowed rule changes M in none of 12 batches (join reach -1.7% to +1.5%). So replacing would cost nothing measured and gain only tidier libraries, at the price of a swap move in `pick`. The exact-duplicate guard (`by_bound`, `best_rival`) closes the hang route either way. Trigger: library size or readability matters, say a proposer trains on mined libraries. Evidence: run `2026-10-22-gen-warm-fix`, mine logs and an A/B of `search::rule_set_kernel_check` (2026-10-22). Status: decided against.
 - **Runner-up lookahead failed on sweeps; why is a guess** — why: it changed nothing on the cmp3d loop and lost on most sweeps; the explanation (a runner-up is a different rule) is untested. Trigger: none. Evidence: `docs/tier-cycle/` ("Lookahead over runners-up too (negative, removed)"). Status: decided against (its explanation untested).
 - **Derivability prune on the mined library (Ruler/Enumo style)** — why: tried, negative. Trigger: none. Evidence: `docs/tier-cycle/` ("Derivability prune (negative, 2026-10-10)"). Status: decided against.
+- **The counting screen is weak on 0/1-valued pairs** — what: in scoring mode `machine_fallback`
+  (`crates/church-bv/src/rewrite/join.rs`) counts a pair the machine can parse as proved unless `differs_in` finds a
+  difference among the screen's first 16 inputs. That is enough for words, which differ almost everywhere when unequal,
+  but two `lt` roots are 0/1 values and can differ on few inputs, so an unequal pair can be counted. Why parked:
+  count-only credit is followed by a full check (the lt-word spike's item 5 sample), and the screen's miss rate on such
+  pairs is unmeasured. Trigger: item 5's sample finds a counted law that fails its full check, or a count verdict that
+  rests on `lt`-rooted pairs. Evidence: the lt-word branch's final review (2026-11-20); `docs/tier-cycle/`, "`lt` as a
+  word pays on its own laws, counted only (the lt-word spike, 2026-11-20)". Status: parked.
+- **The class table's `lt` sort, and table steps over a nested `lt`** — what: the class table (`classes.rs`) keeps its
+  `lt` sort flag and gives a term with an `lt` below its root no usable step; with `lt` as a word the flag can go and
+  the table can step over a nested `lt`. Why parked: changing the flag moves the table's key, every held file's header
+  and `the_full_table_is_pinned`; the lt-word spike measured without it. Trigger: the lt-word yes still standing after
+  item 5's sample, or any key regeneration. Evidence: `docs/superpowers/specs/2026-11-19-lt-word-spike-design.md`,
+  "End-state fit" on branch `lt-word` (2026-11-20). Status: held for the lt-word item 5 sample.
 
 ## Proof shapes and compiled evaluation
 

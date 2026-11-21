@@ -562,3 +562,45 @@ top of PROMOTED, 157 to 142) is not a substitute for it.
 Not run: pooled loops on the held-out mix3 across iterations (`pooled:mix3`). Not tested by any of this: the promoted rules' precedence (they are tried before
 the run-time rules, which a warm base is).
 
+
+### `lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)
+
+The question under goal 2 (`ROADMAP.md`, "Goals"): does one extension of the vocabulary, added by hand, pay on the laws
+that need it? The extension is `lt` below a root, as a word (a 0/1 value zero-extended to n bits), so a comparison can
+sit under `and`/`or`/`xor`. Design and the pre-registered rule: `docs/superpowers/specs/2026-11-19-lt-word-spike-design.md`
+(on branch `lt-word` it carries the r1/s1 decisions; main's copy is the approved draft). The code is on branch `lt-word`,
+not merged.
+
+- **The laws.** Seven streams over the pairs `{LT, op}` grow laws with `lt` under other operators. A class test keeps
+  the ones that need a fact about `lt` below a root, and the band is the first 1000 kept laws of size 11
+  (`held_lt.txt` on the branch). At root-only `lt` (arm A) the rules free 22 of the 1000 in every loop: held-out M 978
+  a loop, 2934 a salt (run `2026-11-20-ltw-arm-a`).
+- **The A/B.** B is `lt` as a word: every term has the one sort `bv n`, the machine's root-`lt` proofs are lifted to n
+  bits, and the miner's pool builds terms over `LT` (46,105 terms in 4,757 classes, against a planned 16-17k, because
+  `lt` joins the operator loop at every size). P is B's executable on A's rules, so B against P is the effect of mining
+  under B. Salts 1-3, 3 loops each, every cell count-only (`CHECK_FAST=1`). Runs `2026-11-20-ltw-gate-ab` (A, B) and
+  `2026-11-20-ltw-cell-p` (P); A reran and reproduced its stage-0 rules byte for byte, and P equals A on every count.
+
+| salt | `held_lt` M, P | `held_lt` M, B | cut | control held-out M, P | control held-out M, B | control cut |
+|---|---|---|---|---|---|---|
+| 1 | 2934 | 2369 | 19.3% | 1849 | 1855 | -0.3% |
+| 2 | 2934 | 2123 | 27.6% | 1721 | 1709 | +0.7% |
+| 3 | 2934 | 1948 | 33.6% | 1706 | 1818 | -6.6% |
+| all | 8802 | 6440 | 26.8% | 5276 | 5382 | -2.0% |
+
+- **Verdict: yes, by the pre-registered rule.** The cut is positive in each salt, larger than the control cut over the
+  9 loops, and at least 8%. The three signs are three rule-set draws on one fixed law set, a noise read, not evidence of
+  generality over laws. The control moved the other way: B's rules hold back more lt-free laws, most in salt 3, likely because of
+  the larger pool under the same budget (an inference: nothing here separates the two).
+- **What the rules are.** B chose 166 distinct rules with an `lt` below a root, for example
+  `and(lt(x, y), lt(y, x)) -> 0`. The branch's final review checked each by evaluating every input (width 4, and width 5
+  for rules of three variables or fewer), and all hold. Each B loop read 44-53 distinct straggler pairs with an `lt`
+  below a root (A's: 50-59), above the 20 that would have made a no unanswered.
+- **Limits.** The credit is a count, not proofs: the cells use the counting screen, and a built proof through an `lt`
+  below a root needs `witnessed`'s `lt` arm, which does not exist yet. The screen itself is weak on such laws
+  (`PARKED.md`, "The counting screen is weak on 0/1-valued pairs"). The spike's item 5, a full check of 30 sampled laws
+  that B frees and P does not, turns the count into proved credit. The defined-operator table waits on it
+  (`PARKED.md`, "Defined operators inside `Term`, and normal forms that fold them").
+
+The verdict reader is scripts/study/ltw_verdict.sh on the branch (its check, ltw_verdict_check.sh, has 16 fixture
+cases), and its output is docs/runs/2026-11-20/ltw-verdict.txt there.
