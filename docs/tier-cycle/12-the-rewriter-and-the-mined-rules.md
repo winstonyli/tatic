@@ -577,7 +577,10 @@ not merged.
   a loop, 2934 a salt (run `2026-11-20-ltw-arm-a`).
 - **The A/B.** B is `lt` as a word: every term has the one sort `bv n`, the machine's root-`lt` proofs are lifted to n
   bits, and the miner's pool builds terms over `LT` (46,105 terms in 4,757 classes, against a planned 16-17k, because
-  `lt` joins the operator loop at every size). P is B's executable on A's rules, so B against P is the effect of mining
+  `lt` joins the operator loop at every size; it costs about 0.08 s of candidate generation per mine (5.4 s against A's
+  4.0 s over 18 mines) and 192 MB of commit, one 4096-byte value vector a term, beside about 4.8 GB of peak commit per
+  gate job, so it needs no cap: runs
+  `2026-11-21-ltw-y2-pool` and `2026-11-21-ltw-y2-empty`). P is B's executable on A's rules, so B against P is the effect of mining
   under B. Salts 1-3, 3 loops each, every cell count-only (`CHECK_FAST=1`). Runs `2026-11-20-ltw-gate-ab` (A, B) and
   `2026-11-20-ltw-cell-p` (P); A reran and reproduced its stage-0 rules byte for byte, and P equals A on every count.
 
