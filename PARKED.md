@@ -44,10 +44,10 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `witnessed`, `Compiler::ty` and the class table's key header; a missed site misproves silently. (b) adds a fold rule
   per definition and a confluence argument, and pays only for expressiveness, which abbreviations do not add. Trigger:
   (a) when a consumer needs the named form (the GPU model reading rules, or a rule order that should weigh a defined
-  operator as 1), or the lt-word spike's yes once its item 5 sample passes (the yes is count-only so far:
-  `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)"); (b) when a
+  operator as 1), or the lt-word spike's yes once its item 5 sample passes (it passed, 30 of 30 built:
+  `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)", "Item 5"); (b) when a
   definition must appear in normal forms. Evidence: operator-site survey, 2026-10-25
-  (`crates/church-bv/src/rewrite/term.rs` shape bits and `rewrite/rewriter.rs` `rewrite_uncached`, `machine.rs` `Machine::step`). Status: (a) held for the lt-word item 5 sample; (b) parked.
+  (`crates/church-bv/src/rewrite/term.rs` shape bits and `rewrite/rewriter.rs` `rewrite_uncached`, `machine.rs` `Machine::step`). Status: (a) trigger met 2026-11-21 (item 5 passed), a decision for the user, unstarted; (b) parked.
 - **Definitions as an enumerator vocabulary (v0.4's definitions lever)** — what: definitions the miner's enumerators
   build terms from, expanded to base operators, so a candidate reaches larger terms within the same size caps. Why
   decided against (2026-10-26): an abbreviation adds only reach past the size caps, and that reach does not transfer.
@@ -178,14 +178,14 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   but two `lt` roots are 0/1 values and can differ on few inputs, so an unequal pair can be counted. Why parked:
   count-only credit is followed by a full check (the lt-word spike's item 5 sample), and the screen's miss rate on such
   pairs is unmeasured. Trigger: item 5's sample finds a counted law that fails its full check, or a count verdict that
-  rests on `lt`-rooted pairs. Evidence: the lt-word branch's final review (2026-11-20); `docs/tier-cycle/`, "`lt` as a
-  word pays on its own laws, counted only (the lt-word spike, 2026-11-20)". Status: parked.
+  rests on `lt`-rooted pairs. Evidence: the lt-word branch's final review (2026-11-20); `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)",
+  "Item 5" (all 30 sampled counted laws built, 2026-11-21). Status: parked, trigger not met.
 - **The class table's `lt` sort, and table steps over a nested `lt`** — what: the class table (`classes.rs`) keeps its
   `lt` sort flag and gives a term with an `lt` below its root no usable step; with `lt` as a word the flag can go and
   the table can step over a nested `lt`. Why parked: changing the flag moves the table's key, every held file's header
   and `the_full_table_is_pinned`; the lt-word spike measured without it. Trigger: the lt-word yes still standing after
   item 5's sample, or any key regeneration. Evidence: `docs/superpowers/specs/2026-11-19-lt-word-spike-design.md`,
-  "End-state fit" on branch `lt-word` (2026-11-20). Status: held for the lt-word item 5 sample.
+  "End-state fit" on branch `lt-word` (2026-11-20); `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)", "Item 5". Status: trigger met 2026-11-21 (the yes stands after item 5), unstarted.
 
 ## Proof shapes and compiled evaluation
 
@@ -583,9 +583,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `_ => panic!`). Why parked: by decision 2026-10-29, typed rows alone landed (`7637e88`) and this was surveyed as a
   separate change. The
   dispatchers today: `witnessed` (`rewrite/plan.rs`) sends every operator but `add`, `sub`, `shl1` and `shr1` to an
-  `and`/`or`/`xor` match ending in `_ => xor`, so an `lt` there would be witnessed as `xor`; not reached as far as
-  checked, since `lt` terms occur only at roots (`miner.rs`, the pool's doc comment) and a law's arguments are subterms
-  below its match. `Machine::step` (`machine.rs`) treats every operator but 1, 2, 3 and 6 as an adder, a subtractor
+  `and`/`or`/`xor` match ending in `_ => xor`, so an `lt` there would be witnessed as `xor`; not reached on main, where
+  `lt` terms occur only at roots. On branch `lt-word`, where `lt` nests, `witnessed` has an `lt` arm and names all eight
+  operators (lt-word item 5). `Machine::step` (`machine.rs`) treats every operator but 1, 2, 3 and 6 as an adder, a subtractor
   when `o >= 4` (`lt` is `sub`'s borrow; `parse` rejects `shr1`); `Machine::last` and `shift_k` use bare 5, 6 and 7;
   `classes::OPS: [usize; 8]` is not tied to `OP_INFO.len()`. A one-byte `Op` would make `Node` 24 bytes instead of 32
   (its size is asserted in `rewrite/tests.rs`) and each interned node 8 bytes smaller, which moves the addresses terms hash

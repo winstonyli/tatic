@@ -599,10 +599,18 @@ not merged.
   `and(lt(x, y), lt(y, x)) -> 0`. The branch's final review checked each by evaluating every input (width 4, and width 5
   for rules of three variables or fewer), and all hold. Each B loop read 44-53 distinct straggler pairs with an `lt`
   below a root (A's: 50-59), above the 20 that would have made a no unanswered.
-- **Limits.** The credit is a count, not proofs: the cells use the counting screen, and a built proof through an `lt`
-  below a root needs `witnessed`'s `lt` arm, which does not exist yet. The screen itself is weak on such laws
-  (`PARKED.md`, "The counting screen is weak on 0/1-valued pairs"). The spike's item 5, a full check of 30 sampled laws
-  that B frees and P does not, turns the count into proved credit. The defined-operator table waits on it
+- **Limits.** The cells count, using the counting screen, which is weak on 0/1-valued pairs (`PARKED.md`, "The counting
+  screen is weak on 0/1-valued pairs"), and a built proof through an `lt` below a root needed `witnessed`'s `lt` arm
+  (the `good_lt_word` witness), which item 5 added on the branch.
+- **Item 5: the counted laws build (2026-11-21).** Per salt, the sample walked the 1000 held `lt` laws at stride 7 and
+  checked each in its own process, under B's loop-3 rules and then P's, until it had 10 that B frees and P does not.
+  Each of those 30 was then fully checked under B, with proofs built and kernel-checked, and all 30 passed (pass rule:
+  at least 30 found and 90% built). Salts 1, 2 and 3 visited 84, 77 and 60 laws, and 2 laws per salt were freed by P
+  too. B freed 12 of 84, 12 of 77 and 12 of 60 visited laws (14%, 16%, 20%), against 176, 237 and 216 of 1000 in the
+  gate's batch check. Pooled, that is 16% against 21%, about 1.7 standard errors apart. A process that checks one law
+  may free fewer than the batch, which shares memos and join state across laws (an inference, not tested). So the
+  count verdict's yes now has proofs behind a sample of it: run `2026-11-21-ltw-item5-sample`, exe `b5.exe` built at
+  `f7a4d64` on the branch, script scripts/study/ltw_sample.sh there. The defined-operator table's trigger is met
   (`PARKED.md`, "Defined operators inside `Term`, and normal forms that fold them").
 
 The verdict reader is scripts/study/ltw_verdict.sh on the branch (its check, ltw_verdict_check.sh, has 16 fixture
