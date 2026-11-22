@@ -572,8 +572,10 @@ sit under `and`/`or`/`xor`. Design and the pre-registered rule: `docs/superpower
 (`docs/superpowers/plans/2026-11-21-lt-word-kernel-port.md`, 2026-11-22). On main's arms it moved no result: rules
 same in 9 of 9 loops, equal M, held-out M per band and `walk` per salt, and every mining log line the same as a set (run
 `2026-11-21-ltk-gate-ab2`). Only the miner's speculative `match` and `op` counts moved, by at most 14 and 6 ppm per
-task, against an A/A of the base exe at 16 and 1.4 ppm (run `2026-11-22-ltk-gate-aa`), under the gate's 1% floor for
-mining counts. The miner half stays on branch `lt-word` (`PARKED.md`, "`lt` as a word in the miner").
+task, against an A/A of the base exe at 16 and 1.4 ppm (run `2026-11-22-ltk-gate-aa`): `match` sits inside that noise,
+`op` about four times above it (985 against 447 summed over the 18 mining tasks, one A/A), unattributed; a likely cause,
+untested, is `join_usable` and `every_input_law` now admitting `lt`-rooted rules. Both stay under the gate's 1% floor
+for mining counts. The miner half stays on branch `lt-word` (`PARKED.md`, "`lt` as a word in the miner").
 
 - **The laws.** Seven streams over the pairs `{LT, op}` grow laws with `lt` under other operators. A class test keeps
   the ones that need a fact about `lt` below a root, and the band is the first 1000 kept laws of size 11
