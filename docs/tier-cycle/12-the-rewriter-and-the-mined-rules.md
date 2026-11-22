@@ -573,9 +573,12 @@ sit under `and`/`or`/`xor`. Design and the pre-registered rule: `docs/superpower
 same in 9 of 9 loops, equal M, held-out M per band and `walk` per salt, and every mining log line the same as a set (run
 `2026-11-21-ltk-gate-ab2`). Only the miner's speculative `match` and `op` counts moved, by at most 14 and 6 ppm per
 task, against an A/A of the base exe at 16 and 1.4 ppm (run `2026-11-22-ltk-gate-aa`): `match` sits inside that noise,
-`op` about four times above it (985 against 447 summed over the 18 mining tasks, one A/A), unattributed; a likely cause,
-untested, is `join_usable` and `every_input_law` now admitting `lt`-rooted rules. Both stay under the gate's 1% floor
-for mining counts. The miner half stays on branch `lt-word` (`PARKED.md`, "`lt` as a word in the miner").
+`op` above it at first sight (985 against 447 summed over the 18 mining tasks). A second A/A and a B/B (runs
+`2026-11-22-ltk-gate-aa3`, `2026-11-22-ltk-gate-bb`) put the same-exe spread at 615 and 651 summed, 2.3 and 4.6 ppm at
+most per task. Over all eight arms, pooled mining `op` was 699893086-699893409 for A's five and 699893347-699893561 for
+B's three: B's mean about 0.3 ppm higher, the ranges overlapping, and A alone moving 0.5 ppm between runs. `match`
+shows no shift either. So no work change is separable from the miner's speculative noise, and both stay under the
+gate's 1% floor for mining counts. The miner half stays on branch `lt-word` (`PARKED.md`, "`lt` as a word in the miner").
 
 - **The laws.** Seven streams over the pairs `{LT, op}` grow laws with `lt` under other operators. A class test keeps
   the ones that need a fact about `lt` below a root, and the band is the first 1000 kept laws of size 11
