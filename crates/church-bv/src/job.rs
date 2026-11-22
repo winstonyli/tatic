@@ -35,16 +35,17 @@ pub struct Setup {
     pub lemmas: crate::lemma_cache::TaskCache,
 }
 
+/// `purge_delay` in mimalloc v3's option list: `libmimalloc-sys` 0.1.49 names no constant for it (its list after id 13 is
+/// v2's), so the id is written here once.
+pub(crate) const MI_OPTION_PURGE_DELAY: libmimalloc_sys::mi_option_t = 15;
+
 /// Turns mimalloc's purge off (`purge_delay`, option 15 in v3's list, to -1: freed pages stay mapped) unless `setup` names
 /// `MIMALLOC_PURGE_DELAY`: -7.3% job CPU at one pinned thread, 8 of 8 rounds, peak memory unchanged (docs/tier-cycle/,
 /// "P1 timed"). Set here, not by a compile-time define as `.cargo/config.toml` does for the large-page options, because v3's
 /// default is a literal with no define; the purge expiry is read as pages are freed, so a set after load takes effect.
 fn purge_off_unless_set(setup: &Setup) {
-    unsafe extern "C" {
-        fn mi_option_set(option: std::ffi::c_int, value: std::ffi::c_long);
-    }
     if setup.var("MIMALLOC_PURGE_DELAY").is_none() {
-        unsafe { mi_option_set(15, -1) };
+        unsafe { libmimalloc_sys::mi_option_set(MI_OPTION_PURGE_DELAY, -1) };
     }
 }
 

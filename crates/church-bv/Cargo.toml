@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 hashbrown.workspace = true
+libmimalloc-sys.workspace = true
 mimalloc.workspace = true
 tatic-kernel.workspace = true
 tatic-rng.workspace = true

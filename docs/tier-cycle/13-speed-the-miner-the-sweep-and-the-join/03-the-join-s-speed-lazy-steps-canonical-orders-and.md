@@ -1215,7 +1215,7 @@ delay and measured memory. Options:
   decommits nothing, so `mi_collect(true)` returns no memory either), through a typed binding for the functions:
   `libmimalloc-sys` as a direct dependency with its `extended` feature, replacing the hand-declared `mi_collect`
   (`classes.rs`) and `mi_option_get` (`machine.rs`), which a third declaration would otherwise join (`PARKED.md`,
-  "Class-table loose ends"). The crate has no constant for `purge_delay` (or `arena_reserve`), so its id, 15 in v3's
+  "Class-table loose end"; the binding landed 2026-11-22). The crate has no constant for `purge_delay` (or `arena_reserve`), so its id, 15 in v3's
   enum, stays a literal, while its `mi_option_large_os_pages` replaces `machine.rs`'s `6`. Memory is no longer
   returned after the class build, so it stays out of the product. Estimated before the spike at up to 4.95 points of
   time and, in instructions, the sweep's 0.1-0.5% plus the decommits' and refaults' kernel work; measured in the "P1

@@ -339,10 +339,7 @@ impl Classes {
             println!("CLASSES {} classes ({} lt) to size {SIZE} under {} key inputs, built in {} ms", c.len(), st.lts, key.len(), st.millis);
             // the build's values go back to the system (spec §1, plan R9: commit 191 MB to 72 MB with large OS pages off,
             // as sweep children run; none returned with them on, 257 MB; run 2026-10-23-class-commit)
-            unsafe extern "C" {
-                fn mi_collect(force: bool);
-            }
-            unsafe { mi_collect(true) };
+            unsafe { libmimalloc_sys::mi_collect(true) };
             c
         })
     }

@@ -36,11 +36,8 @@ pub fn machine_state() -> String {
 /// mimalloc's `allow_large_os_pages` option in this process: the build's default (`.cargo/config.toml`) unless
 /// `MIMALLOC_ALLOW_LARGE_OS_PAGES` overrides it.
 pub fn large_pages_option() -> bool {
-    unsafe extern "C" {
-        fn mi_option_get(option: std::ffi::c_int) -> std::ffi::c_long;
-    }
-    // `mi_option_allow_large_os_pages` in mimalloc v3's option list
-    unsafe { mi_option_get(6) != 0 }
+    // `mi_option_allow_large_os_pages` in mimalloc v3's option list, under its v2 name in the binding
+    unsafe { libmimalloc_sys::mi_option_get(libmimalloc_sys::mi_option_large_os_pages) != 0 }
 }
 
 /// The build turns large pages on: fails if `.cargo/config.toml`'s define stops reaching mimalloc.
@@ -58,12 +55,9 @@ pub fn mimalloc_defaults_to_large_pages() {
 #[test]
 #[cfg(all(windows, target_env = "msvc"))]
 pub fn mimalloc_defaults_to_no_purge() {
-    unsafe extern "C" {
-        fn mi_option_get(option: std::ffi::c_int) -> std::ffi::c_long;
-    }
     let job = &Job::new(Setup::process());
     if job.setup().var("MIMALLOC_PURGE_DELAY").is_none() {
-        assert_eq!(unsafe { mi_option_get(15) }, -1);
+        assert_eq!(unsafe { libmimalloc_sys::mi_option_get(crate::job::MI_OPTION_PURGE_DELAY) }, -1);
     }
 }
 
