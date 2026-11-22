@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 ---
 
 # lt as a word on main, the kernel half Implementation Plan

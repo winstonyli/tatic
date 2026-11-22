@@ -41,7 +41,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   below). (a) touches six subsystems: the shape and `PatIndex` bit layout
   (`1 << o`, `CLASSES`), `rewrite_uncached`'s per-operator branches (an unknown operator falls into the bitwise one),
   the machine prover (`Machine::step` compiles an operator index of 4 or more as a subtractor, `machine.rs`),
-  `witnessed`, `Compiler::ty` and the class table's key header; a missed site misproves silently. (b) adds a fold rule
+  `witnessed` and the class table's key header; a missed site misproves silently. (b) adds a fold rule
   per definition and a confluence argument, and pays only for expressiveness, which abbreviations do not add. Trigger:
   (a) when a consumer needs the named form (the GPU model reading rules, or a rule order that should weigh a defined
   operator as 1); (b) when a definition must appear in normal forms. The lt-word spike's yes was a trigger until
@@ -185,11 +185,19 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   rests on `lt`-rooted pairs. Evidence: the lt-word branch's final review (2026-11-20); `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)",
   "Item 5" (all 30 sampled counted laws built, 2026-11-21). Status: parked, trigger not met.
 - **The class table's `lt` sort, and table steps over a nested `lt`** — what: the class table (`classes.rs`) keeps its
-  `lt` sort flag and gives a term with an `lt` below its root no usable step; with `lt` as a word the flag can go and
-  the table can step over a nested `lt`. Why parked: changing the flag moves the table's key, every held file's header
-  and `the_full_table_is_pinned`; the lt-word spike measured without it. Trigger: the lt-word yes still standing after
-  item 5's sample, or any key regeneration. Evidence: `docs/superpowers/specs/2026-11-19-lt-word-spike-design.md`,
-  "End-state fit" on branch `lt-word` (2026-11-20); `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)", "Item 5". Status: trigger met 2026-11-21 (the yes stands after item 5), unstarted.
+  `lt` sort flag and gives a term with an `lt` below its root no usable step. With `lt` as a word the kernel no longer
+  needs the flag; what it still does is keep `lt` classes out of the operand representatives, so the enumeration never
+  puts an `lt` under another operator. The machine prover keeps its root kind for good: its `lt` outputs the borrow
+  into each position, so the comparison exists only after the last bit, while `lt_word`'s bit 0 is that comparison
+  (LSB-first, it is not causal). So `Machine::parse` rejects an `lt` below the root, `moore_encoding` refuses an `lt` root
+  against a word root (`Machine::comparable`; a stream-equal word such as `xor(xor(x, y), sub(x, y))` is not word-equal),
+  and the only mixed laws a latch construction could add are ones whose comparison reads bit 0 alone. Why parked: by
+  decision i1 (2026-11-22, survey f1, machine survey j1): dropping the flag moves the table's key, every held file and
+  `the_full_table_is_pinned` and invalidates every recorded held-out M, and its one effect, `lt` operands in the
+  enumeration, is the miner half's question. Trigger: the miner half (below, "`lt` as a word in the miner") is taken up,
+  or a key regeneration is needed anyway. Evidence: `crates/church-bv/src/machine.rs` (`Machine::step`'s `lt` arm,
+  `tree_proof`, `Machine::parse`, `moore_encoding`) and `crates/church-bv/src/classes.rs` (the `reps` push), verified
+  2026-11-22; `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)". Status: parked.
 
 ## Proof shapes and compiled evaluation
 
@@ -267,7 +275,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   fallback could not. Evidence: `docs/tier-cycle/`, "At the loops' width, every-input proofs" and "Kept: the
   every-input fallback" (2026-10-26);
   `rewrite/rules.rs`, `prove_rule`. Status: parked.
-- **Boolean combinations of comparisons (`lt` results under `and`/`or`/`not`)** — why: machine side is cheap (spike passed) but the gain is capped at about 17% of M in the head start (measured on the cmp3d families, deleted 2026-10-23, so the cap is not a current number) and the rule side is untouched. Trigger: the kernel extending its own vocabulary (goal 2, `ROADMAP.md`; its enumerator form was decided against: "Definitions as an enumerator vocabulary", under "Proposer and loop"); restart with a half-day `prove_rule` probe, porting the spike patch by hand (`docs/superpowers/spikes/2026-10-09-boolean-comparisons-spike.patch` targets `tests/church_bv/` files that no longer exist, so it does not apply; checked 2026-11-10). Evidence: `docs/superpowers/specs/2026-10-09-boolean-comparisons-spec.md`, "Spike result (2026-10-09): PASSED". Status: parked.
+- **Boolean combinations of comparisons (`lt` results under `and`/`or`/`not`)** — why: machine side is cheap (spike passed) but the gain is capped at about 17% of M in the head start (measured on the cmp3d families, deleted 2026-10-23, so the cap is not a current number) and the rule side is untouched (`lt` as a word is in the kernel since 2026-11-21; its miner half is parked: "`lt` as a word in the miner (lt-word's miner half)", below). Trigger: the kernel extending its own vocabulary (goal 2, `ROADMAP.md`; its enumerator form was decided against: "Definitions as an enumerator vocabulary", under "Proposer and loop"); restart with a half-day `prove_rule` probe, porting the spike patch by hand (`docs/superpowers/spikes/2026-10-09-boolean-comparisons-spike.patch` targets `tests/church_bv/` files that no longer exist, so it does not apply; checked 2026-11-10). Evidence: `docs/superpowers/specs/2026-10-09-boolean-comparisons-spec.md`, "Spike result (2026-10-09): PASSED". Status: parked.
+- **`lt` as a word in the miner (lt-word's miner half)** — what: the miner half of branch `lt-word` (`git diff --stat main...lt-word`): the 7 `lt` stream sets, the pool over `lt`, the `lt` held band and the gate's held-only mode; the kernel half is on main (`docs/superpowers/plans/2026-11-21-lt-word-kernel-port.md`). Why parked: by decision e1 (2026-11-21): it moves every lt-free baseline, and its control held-out M was 2.0% higher pooled. Trigger: a goal-2 milestone that needs `lt` under `and`/`or`/`xor` in the mined rules. Evidence: `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)". Status: parked.
 
 - **Div as a partial row** — what: a `div` row (`i64.div_s`, domain `y != 0`), so `/` is covered by the gate like
   `%`; with it, rows could carry each operator's concrete semantics and `lang/eval.rs#apply_prim`'s match go. Why
@@ -579,17 +588,14 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   dispatchers become exhaustive matches and a new operator is a compile error wherever it needs handling; and derive
   from the rows what is now restated beside them. Bit-level forms: `OpInfo::truth`, `Term::bit`, `machine::term_gb`,
   `machine::BIT_OPS` (`pos_bit`), `Machine::step`'s `and`, `or` and `xor` arms, and the `good2(.., &OP_INFO[k].truth)`
-  calls (`witnessed`'s three arms; and/or/xor triples in `encoding/good.rs`'s `good_ripple` and `good_lt` and `encoding/tables.rs`'s `GoodOps::new`;
+  calls (`witnessed`'s three arms; and/or/xor triples in `encoding/good.rs`'s `good_ripple` and `good_lt_word` and `encoding/tables.rs`'s `GoodOps::new`;
   `good_or_bv`'s lone `or`). Kernel forms, the Church-encoded operators and their witness lemmas: `ops_for` (an
-  `[Expr; 8]` in `Node::Op` order, held as `Compiler::ops`) and `witnessed`'s `good_add`, `good_sub`, `good_shl1` and
-  `good_shr1` arms. Also in `Node::Op` order by hand: `zip_op`'s eight `zip_word::<W, k>` entries (its length is tied to
+  `[Expr; 8]` in `Node::Op` order, held as `Compiler::ops`) and `witnessed`'s `good_add`, `good_sub`, `good_shl1`,
+  `good_shr1` and `good_lt_word` arms. Also in `Node::Op` order by hand: `zip_op`'s eight `zip_word::<W, k>` entries (its length is tied to
   `OP_INFO.len()`, the order is not) and the test `operators_match_a_bit_at_a_time`'s `by_bits` (by name, ending in
   `_ => panic!`). Why parked: by decision 2026-10-29, typed rows alone landed (`7637e88`) and this was surveyed as a
   separate change. The
-  dispatchers today: `witnessed` (`rewrite/plan.rs`) sends every operator but `add`, `sub`, `shl1` and `shr1` to an
-  `and`/`or`/`xor` match ending in `_ => xor`, so an `lt` there would be witnessed as `xor`; not reached on main, where
-  `lt` terms occur only at roots. On branch `lt-word`, where `lt` nests, `witnessed` has an `lt` arm and names all eight
-  operators (lt-word item 5). `Machine::step` (`machine.rs`) treats every operator but 1, 2, 3 and 6 as an adder, a subtractor
+  dispatchers today: `witnessed` (`rewrite/plan.rs`) names all eight operators and ends in `unreachable!`. `Machine::step` (`machine.rs`) treats every operator but 1, 2, 3 and 6 as an adder, a subtractor
   when `o >= 4` (`lt` is `sub`'s borrow; `parse` rejects `shr1`); `Machine::last` and `shift_k` use bare 5, 6 and 7;
   `classes::OPS: [usize; 8]` is not tied to `OP_INFO.len()`. A one-byte `Op` would make `Node` 24 bytes instead of 32
   (its size is asserted in `rewrite/tests.rs`) and each interned node 8 bytes smaller, which moves the addresses terms hash
