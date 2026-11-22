@@ -465,9 +465,11 @@ pub fn every_input_law(n: usize, k: usize, t1: &Term, t2: &Term) -> (Expr, Expr)
 }
 
 /// Proof of the rule `l -> r` over `k` variables at width `n`: by its own route (the bitwise case split, `shr1` roots by
-/// rewriting, the carry encoding), and past them over every input, up to `EVERY_INPUT_BITS` input bits.
+/// rewriting, the carry encoding), and past them over every input, up to `EVERY_INPUT_BITS` input bits. `ABLATE=routes`
+/// skips the routes (PARKED "The every-input proof as the only rule prover").
 pub fn prove_rule(job: &mut Job, n: usize, k: usize, l: &Term, r: &Term) -> Option<(Expr, Expr)> {
-    routed_rule(job, n, k, l, r).or_else(|| {
+    let routed = if job.setup().ablated("routes") { None } else { routed_rule(job, n, k, l, r) };
+    routed.or_else(|| {
         let law = (n * k <= EVERY_INPUT_BITS).then(|| every_input_law(n, k, l, r))?;
         job.lemmas.holds(&law.0, &law.1).ok().map(|_| law)
     })

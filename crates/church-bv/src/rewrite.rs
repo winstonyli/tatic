@@ -12,6 +12,8 @@ mod laws;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
+mod every_input_tests;
+#[cfg(test)]
 mod lt_word_tests;
 
 pub use term::*;

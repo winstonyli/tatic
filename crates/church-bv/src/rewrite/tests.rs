@@ -86,23 +86,6 @@ fn rule_order_does_not_change_rewriting() {
     assert!(ia.last().unwrap().starts_with("sub(x, y)"), "the general rule goes after the specific ones: {ia:?}");
 }
 
-/// A rule no other route proves, with `shr1` under `add` (a carry machine refuses `shr1`), is proved over every input
-/// when it has at most `EVERY_INPUT_BITS` input bits; a false one is not, nor a true one past the cap (docs/tier-cycle/,
-/// "At the loops' width, every-input proofs").
-#[test]
-fn a_rule_past_every_route_is_proved_over_every_input() {
-    let job = &mut Job::new(Setup::process());
-    let rule = |l: &str, r: &str| (parse_term(l), parse_term(r));
-    let k = |(l, r): &(Term, Term)| l.max_var().max(r.max_var()) + 1;
-    let shr = rule("add(and(add(x, shr1(-1, 0)), shr1(y, 0)), z)", "add(z, and(add(x, -1), shr1(y, 0)))");
-    assert!(prove_rule(job, 4, k(&shr), &shr.0, &shr.1).is_some());
-    let lt = rule("lt(shr1(x, 0), x)", "lt(0, x)");
-    assert!(prove_rule(job, 4, k(&lt), &lt.0, &lt.1).is_some());
-    let wrong = rule("add(and(add(x, shr1(-1, 0)), shr1(y, 0)), z)", "add(z, and(add(x, -1), shr1(z, 0)))");
-    assert!(prove_rule(job, 4, k(&wrong), &wrong.0, &wrong.1).is_none());
-    let wide = rule("add(and(add(x, shr1(-1, 0)), shr1(y, 0)), add(z, u))", "add(add(z, u), and(add(x, -1), shr1(y, 0)))");
-    assert!(prove_rule(job, 4, k(&wide), &wide.0, &wide.1).is_none(), "16 input bits is past the cap");
-}
 
 /// A proof neither sees nor changes the caller's `rewrote` (Q4): before, it took the list over, so the terms the proof
 /// took up joined it, or the proof's last rewrite cleared it.
