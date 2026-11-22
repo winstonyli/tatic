@@ -278,7 +278,7 @@ pub const SUB: usize = 4;
 pub const LT: usize = 5;
 pub const SHL1: usize = 6;
 pub const SHR1: usize = 7;
-/// `lt` (index 5) returns a one-bit vector (zero-extended to the width) and may appear anywhere in a term; `shl1` (index 6) is `a << 1`
+/// `lt` (index 5) returns a 0/1 word (the comparison in bit 0) and may appear anywhere in a term; `shl1` (index 6) is `a << 1`
 /// and ignores its second operand (a delay cell in the machine); `shr1` (index 7) is `a >> 1`, also unary, and not a machine.
 pub struct OpInfo {
     pub name: &'static str,
