@@ -614,8 +614,9 @@ not merged.
   count verdict's yes now has proofs behind a sample of it: run `2026-11-21-ltw-item5-sample`, exe `b5.exe` built at
   `f7a4d64` on the branch, script scripts/study/ltw_sample.sh there. The builds rest on `witnessed`'s `lt` arm: B's
   gate exe, built before it, builds 4 of the 30 (1, 2 and 1 a salt); each of the other 26 fails the kernel's type
-  check on its witness and panics (same run, scripts/study/ltw_followup.sh on the branch). The defined-operator table's trigger
-  is met (`PARKED.md`, "Defined operators inside `Term`, and normal forms that fold them").
+  check on its witness and panics (same run, scripts/study/ltw_followup.sh on the branch). This yes does not
+  count toward the defined-operator table (`PARKED.md`, "Defined operators inside `Term`, and normal forms that fold
+  them"): it measured a base operator added by hand.
 
 The verdict reader is scripts/study/ltw_verdict.sh on the branch (its check, ltw_verdict_check.sh, has 16 fixture
 cases), and its output is docs/runs/2026-11-20/ltw-verdict.txt there.

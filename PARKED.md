@@ -44,10 +44,14 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `witnessed`, `Compiler::ty` and the class table's key header; a missed site misproves silently. (b) adds a fold rule
   per definition and a confluence argument, and pays only for expressiveness, which abbreviations do not add. Trigger:
   (a) when a consumer needs the named form (the GPU model reading rules, or a rule order that should weigh a defined
-  operator as 1), or the lt-word spike's yes once its item 5 sample passes (it passed, 30 of 30 built:
-  `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)", "Item 5"); (b) when a
-  definition must appear in normal forms. Evidence: operator-site survey, 2026-10-25
-  (`crates/church-bv/src/rewrite/term.rs` shape bits and `rewrite/rewriter.rs` `rewrite_uncached`, `machine.rs` `Machine::step`). Status: (a) trigger met 2026-11-21 (item 5 passed), a decision for the user, unstarted; (b) parked.
+  operator as 1); (b) when a definition must appear in normal forms. The lt-word spike's yes was a trigger until
+  2026-11-21: its item 5 passed (30 of 30 built: `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only
+  (the lt-word spike, 2026-11-20)", "Item 5"), but it measured `lt` added by hand as a base operator, which cannot be a
+  definition (a root-only borrow stream in the machine, a second sort in the class table), and the only definitions a
+  table could hold today are abbreviations, decided against in the entry below; so it no longer counts. Evidence:
+  operator-site survey, 2026-10-25 (`crates/church-bv/src/rewrite/term.rs` shape bits and `rewrite/rewriter.rs`
+  `rewrite_uncached`, `machine.rs` `Machine::step`), re-surveyed 2026-11-21 (about 14 per-operator sites). Status: (a)
+  parked, by decision 2026-11-21 (no consumer, no member); (b) parked.
 - **Definitions as an enumerator vocabulary (v0.4's definitions lever)** — what: definitions the miner's enumerators
   build terms from, expanded to base operators, so a candidate reaches larger terms within the same size caps. Why
   decided against (2026-10-26): an abbreviation adds only reach past the size caps, and that reach does not transfer.
