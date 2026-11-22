@@ -327,16 +327,16 @@ pub fn two_var_law(n: usize, t1: &Term, t2: &Term, per_bit: &dyn Fn(BitFn, BitFn
 /// witness, as variables) for the per-bit equalities `(s1, s2, proofs)`; the result is `Pi x_1..x_k.
 /// GoodBv x_1 -> .. -> GoodBv x_k -> Id(Bv_n, t1, t2)`.
 pub fn k_var_law(n: usize, k: usize, t1: &Term, t2: &Term, per_bit: &dyn Fn(VarBitFn, VarBitFn) -> BitTriple) -> (Expr, Expr) {
-    k_var_law_to(n, k, &bv_ty(n), &|args| (t1.eval(&ops_for(n), n, args), t2.eval(&ops_for(n), n, args)), &|bits, goods| {
+    k_var_law_to(n, k, &|args| (t1.eval(&ops_for(n), n, args), t2.eval(&ops_for(n), n, args)), &|bits, goods| {
         let (s1, s2, e) = per_bit(bits, goods);
         let fbody = bits_to_bv(n);
         cong_n(&bool0(), &bv_ty(n), &fbody, &s1, &s2, e)
     })
 }
 
-/// As `k_var_law` for a claim `Id(ty, l, r)` with `(l, r) = sides(vectors)` (`ty` is `Bv_n`, or `Bv_1` for a root
-/// `lt`): `finish(bits, goods)` proves it for the bit variables (the vectors are rebuilt by the witness eliminations).
-pub fn k_var_law_to(n: usize, k: usize, ty: &Expr, sides: &dyn Fn(&[Expr]) -> (Expr, Expr), finish: &dyn Fn(VarBitFn, VarBitFn) -> Expr) -> (Expr, Expr) {
+/// As `k_var_law` for a claim `Id(Bv_n, l, r)` with `(l, r) = sides(vectors)`: `finish(bits, goods)` proves it for the
+/// bit variables (the vectors are rebuilt by the witness eliminations).
+pub fn k_var_law_to(n: usize, k: usize, sides: &dyn Fn(&[Expr]) -> (Expr, Expr), finish: &dyn Fn(VarBitFn, VarBitFn) -> Expr) -> (Expr, Expr) {
     // ctx: x_0..x_(k-1), g_0..g_(k-1), then level j adds a_j.. (n bits) and their witnesses (n)
     let level = |j: usize| 2 * k + 2 * n * j;
     let depth = |j: usize| 2 * k + 2 * n * (j + 1);
@@ -345,7 +345,7 @@ pub fn k_var_law_to(n: usize, k: usize, ty: &Expr, sides: &dyn Fn(&[Expr]) -> (E
     let done = finish(&|v, i| at(last, level(v) + i), &|v, i| at(last, level(v) + n + i));
     let claim = |args: Vec<Expr>| {
         let (l, r) = sides(&args);
-        id(*ty, l, r)
+        id(bv_ty(n), l, r)
     };
     // the motive for eliminating vector `j` at depth `d` (inside the previous level's binders), under its own binder
     let motive = |j: usize, d: usize| {

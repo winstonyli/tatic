@@ -69,7 +69,8 @@ pub fn witnessed(job: &mut Job, t: &Term, n: usize, goods: &[(Expr, Expr)]) -> (
                 4 => (sub(n), shared_lemma(job, format!("good_sub{n}"), |_| good_sub(n)).0),
                 6 => (shl1_op(n), shared_lemma(job, format!("good_shl1{n}"), |_| good_shl1(n)).0),
                 7 => (shr1_op(n), shared_lemma(job, format!("good_shr1{n}"), |_| good_shr1(n)).0),
-                _ => memo(format!("gbit{n}_{o}"), || {
+                LT => (lt_word(n), shared_lemma(job, format!("good_lt_word{n}"), |_| good_lt_word(n)).0),
+                1 | 2 | 3 => memo(format!("gbit{n}_{o}"), || {
                     let opf = move |p: Expr, q: Expr| match o {
                         1 => and(p, q),
                         2 => or(p, q),
@@ -88,6 +89,7 @@ pub fn witnessed(job: &mut Job, t: &Term, n: usize, goods: &[(Expr, Expr)]) -> (
                     });
                     (vec, gp)
                 }),
+                _ => unreachable!("no witness for operator {o}"),
             };
             (app2(op, av, bv), apps(good_op, vec![av, bv, aw, bw]))
         }
@@ -176,11 +178,6 @@ impl Compiler {
         t.eval(&self.ops, self.n, &self.vals)
     }
 
-    /// The type of `t`'s value: one bit under an `lt` root, else `n` bits.
-    fn ty(&self, t: &Term) -> Expr {
-        bv_ty(if matches!(*t.node(), Node::Op(LT, ..)) { 1 } else { self.n })
-    }
-
     /// The plan's two sides and the proof of `Id(lhs, rhs)`.
     pub fn proof(&self, job: &mut Job, plan: &Plan) -> (Term, Term, Expr) {
         let n = self.n;
@@ -191,17 +188,17 @@ impl Compiler {
                 let ((a1, a2, pa), (b1, b2, pb)) = (self.proof(job, a), self.proof(job, b));
                 let (xs, ys) = ([self.ev(&a1), self.ev(&b1)], [self.ev(&a2), self.ev(&b2)]);
                 let (l, r) = (Term::op(*o, a1, b1), Term::op(*o, a2, b2));
-                let p = cong_n(&bv_ty(n), &self.ty(&l), &self.ops[*o], &xs, &ys, vec![pa, pb]);
+                let p = cong_n(&bv_ty(n), &bv_ty(n), &self.ops[*o], &xs, &ys, vec![pa, pb]);
                 (l, r, p)
             }
             Plan::Trans(a, b) => {
                 let ((x, y, p), (_, z, q)) = (self.proof(job, a), self.proof(job, b));
-                let p = trans_proof(&self.ty(&x), &self.ev(&x), &self.ev(&y), &self.ev(&z), p, q);
+                let p = trans_proof(&bv_ty(n), &self.ev(&x), &self.ev(&y), &self.ev(&z), p, q);
                 (x, z, p)
             }
             Plan::Sym(a) => {
                 let (x, y, p) = self.proof(job, a);
-                let p = sym(&self.ty(&x), &self.ev(&x), &self.ev(&y), p);
+                let p = sym(&bv_ty(n), &self.ev(&x), &self.ev(&y), p);
                 (y, x, p)
             }
             Plan::Law(kind, l, r, args) => {

@@ -42,8 +42,8 @@ pub fn shr_mask_eq(job: &mut Job, n: usize, k: usize, a: &Term, b: &Term) -> Opt
 
 /// The plan of `t1 = t2` over `k` variables: both sides rewritten, then closed with `prove_eq`; `None` when that cannot.
 pub fn rewrite_plan(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term) -> Option<PlanRc> {
-    // an `lt` root (a one-bit result) is rewritten under its operands, then closed by congruence or, failing that,
-    // by the `lt` machine proof for the rewritten pair; `lt` occurs only at the root
+    // two `lt` roots are rewritten under their operands, then closed by congruence or, failing that, by the `lt` machine
+    // proof for the rewritten pair; an `lt` below other operators is rewritten like any other node
     let lt_roots = matches!((*t1.node(), *t2.node()), (Node::Op(LT, ..), Node::Op(LT, ..)));
     // each side gets the whole `RewriteState::budget`, so a side that cycles cannot leave the other half-normalized; afterwards the
     // budget is what the hungrier side left, so `job.rw.budget <= 0` still says some side used it up
@@ -91,8 +91,7 @@ pub fn rewrite_law(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term) -> O
 pub fn law_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, plan: &Plan) -> (Expr, Expr) {
     let c = Compiler::new(n, k);
     let bv = bv_ty(n);
-    let root = if matches!((*t1.node(), *t2.node()), (Node::Op(LT, ..), Node::Op(LT, ..))) { bv_ty(1) } else { bv };
-    let (mut proof, mut stmt) = (c.proof(job, plan).2, id(root, c.ev(t1), c.ev(t2)));
+    let (mut proof, mut stmt) = (c.proof(job, plan).2, id(bv, c.ev(t1), c.ev(t2)));
     for _ in 0..k {
         let g = app(good_bv(n), var(k as u32 - 1));
         (proof, stmt) = (lam(g, proof), pi(g, stmt));

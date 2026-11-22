@@ -278,7 +278,7 @@ pub const SUB: usize = 4;
 pub const LT: usize = 5;
 pub const SHL1: usize = 6;
 pub const SHR1: usize = 7;
-/// `lt` (index 5) returns a one-bit vector and only appears at the root of a term; `shl1` (index 6) is `a << 1`
+/// `lt` (index 5) returns a one-bit vector (zero-extended to the width) and may appear anywhere in a term; `shl1` (index 6) is `a << 1`
 /// and ignores its second operand (a delay cell in the machine); `shr1` (index 7) is `a >> 1`, also unary, and not a machine.
 pub struct OpInfo {
     pub name: &'static str,
@@ -348,9 +348,9 @@ pub fn good_shl1(n: usize) -> (Expr, Expr) {
         (s, gs)
     })
 }
-/// The Church operators, indexed as `Node::Op`.
+/// The Church operators, indexed as `Node::Op`; `lt` is a 0/1 word (`lt_word`).
 pub fn ops_for(n: usize) -> [Expr; 8] {
-    [add(n), bitwise(n, &|a, b| and(a, b)), bitwise(n, &|a, b| or(a, b)), bitwise(n, &|a, b| xor(a, b)), sub(n), lt_u(n), shl1_op(n), shr1_op(n)]
+    [add(n), bitwise(n, &|a, b| and(a, b)), bitwise(n, &|a, b| or(a, b)), bitwise(n, &|a, b| xor(a, b)), sub(n), lt_word(n), shl1_op(n), shr1_op(n)]
 }
 pub const VARS: [&str; 8] = ["x", "y", "z", "u", "v", "w", "p", "q"];
 impl Term {

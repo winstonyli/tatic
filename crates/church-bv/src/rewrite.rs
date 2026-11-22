@@ -11,6 +11,8 @@ mod join;
 mod laws;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod lt_word_tests;
 
 pub use term::*;
 pub use values::*;
