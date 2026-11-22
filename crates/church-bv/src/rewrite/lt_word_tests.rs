@@ -60,3 +60,21 @@ fn a_three_variable_nested_lt_rule_proves() {
     let (l, r) = (parse_term("and(lt(x, y), z)"), parse_term("and(lt(x, y), and(z, sub(0, -1)))"));
     assert!(prove_rule(job, 4, 3, &l, &r).is_some());
 }
+
+/// A mined rule from an `lt` root to a word root, used as a rewrite step: the sides' roots differ in kind, so
+/// `rewrite_plan` skips its `lt_roots` path, the rule fires as `Plan::Law` at the `lt` root and the law compiles at
+/// `bv n`. Without the rule nothing closes it: the machine refuses the mixed pair (`Machine::comparable`).
+#[test]
+fn a_mined_rule_steps_an_lt_root_to_a_word() {
+    let job = &mut Job::new(Setup::process());
+    tatic_kernel::scoped(|| {
+        let p = parse_term;
+        let (l, r) = (p("lt(and(x, sub(0, -1)), sub(0, -1))"), p("xor(and(x, sub(0, -1)), sub(0, -1))"));
+        assert!(rewrite_law(job, 4, 1, &l, &r).is_none(), "proved without the mined rule");
+        // the rule over the sides' rewriter normal forms, as the miner states its rules
+        let rule = (p("lt(x, or(x, add(x, -1)))"), p("xor(x, or(x, sub(0, -1)))"));
+        let (pf, s) = job.with_mined(vec![rule], |job| rewrite_law(job, 4, 1, &l, &r)).expect("proved");
+        job.lemmas.ck("lt(and(x,1),1) = xor(and(x,1),1)", &pf, &s);
+    })
+}
+
