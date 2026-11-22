@@ -80,9 +80,6 @@ impl<'a> Scorer<'a> {
         }
     }
 
-    /// cumulative greedy: each round adds the candidate that, on top of the rules chosen so far, fixes the most
-    /// stragglers (no whole-term machine proof) and then shrinks the normalized terms most; a straggler often needs two
-    /// rules together, which a one-rule-at-a-time score cannot see
     /// `score_laws` rewrites the scored laws `which` under the base rules plus `extra`: per law, whether it needs fewer machine proofs
     /// than under the built-in rules alone, the size of its normalized terms (stragglers only) and, with `record`, every term
     /// `rule_step` was asked about with the rule that fired on it, and every term the join examined. A candidate whose left side
@@ -160,7 +157,9 @@ struct Open {
 }
 
 /// The greedy rounds over the provable candidates and the proofs of their winners (P6-P8), all on this
-/// thread; the scoring workers share only the `Scorer`.
+/// thread; the scoring workers share only the `Scorer`. The rounds are cumulative greedy: each round adds the candidate
+/// that, on top of the rules chosen so far, fixes the most stragglers (no whole-term machine proof) and then shrinks the
+/// normalized terms most; a straggler often needs two rules together, which a one-rule-at-a-time score cannot see.
 pub(super) struct Rounds<'a> {
     scorer: &'a Scorer<'a>,
     prover: &'a Prover,

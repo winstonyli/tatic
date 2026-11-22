@@ -72,7 +72,7 @@ impl Machine {
         Some(m)
     }
 
-    /// The number of carries: one per add or sub node.
+    /// The number of carries: one per node whose operator carries (add, sub, lt and shl1; `OP_INFO`).
     pub fn carries(&self) -> usize {
         self.nodes.iter().filter(|n| OP_INFO[n.2].carries).count()
     }

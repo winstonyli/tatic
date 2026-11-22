@@ -307,8 +307,7 @@ impl JitEngine {
     /// 1. `prove_closure_expr` -- a closed, non-recursive term built from
     ///    non-capturing ("known-call") closures gets one proof covering
     ///    every input -- see its own docs for what's in and out of
-    ///    scope (an `If` between two closures, self-recursion combined with
-    ///    closures, ...).
+    ///    scope.
     /// 2. `prove_tail_recursive_universal` -- a recursive term whose shape
     ///    it covers gets one universal theorem, via real induction rather
     ///    than per-sample checking. Branching recursion (e.g. naive

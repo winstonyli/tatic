@@ -228,11 +228,9 @@ impl Default for Postulates {
 // --- reusable proof-term builders ---------------------------------------
 //
 // Generic lemmas, built once via `J`, for composing equality proofs.
-// Not yet used by the straight-line proof in `proof.rs` (that fragment's
-// correctness happens to hold by `refl` alone), but they're exactly the
-// building blocks an inductive proof of the tail-call-to-loop compilation
-// (a genuinely nontrivial equivalence) will need, so they belong here as
-// kernel infrastructure rather than being reinvented ad hoc later.
+// The inductive proof of the tail-call-to-loop compilation uses them
+// (`cong_n`, in `crates/tatic/src/proof/universal.rs`), so they belong here as
+// kernel infrastructure rather than being reinvented ad hoc.
 
 /// `sym a_ty x y p : Id(A, y, x)`, given `p : Id(A, x, y)` -- propositional
 /// symmetry of equality.

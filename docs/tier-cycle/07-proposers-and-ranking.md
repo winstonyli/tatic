@@ -254,7 +254,7 @@ read-only survey of five sources, each finding re-checked by a second reader aga
 - **Vocabulary growth** (checked definitions, boolean combinations of comparisons): the one expensive and uncertain
   label is a definition's usefulness (a mine per candidate), on about 5 candidates per loop; its abbreviation form was
   decided against on a measured null (`PARKED.md`, "Definitions as an enumerator vocabulary"), and boolean combinations are capped
-  at about 17% of head-start M (`PARKED.md`, "Boolean combinations of comparisons").
+  at about 17% of head-start M (`PARKED.md`, "`lt` as a word in the miner (lt-word's miner half)").
 - **External corpora.** Souper's `test/Infer` gives 14 cases in the term language, at most two variables, which cost
   milliseconds by the loop's per-law costs (inference, not run); its other 25 files have no encoding here, and the
   InstCombine corpus is unread (`PARKED.md`, "LLVM InstCombine tests as a corpus").

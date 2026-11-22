@@ -152,9 +152,8 @@ pub fn replace_term(t: &Term, x: &Term, with: &Term) -> Term {
 }
 
 /// The plan of `a = b` (over `k` variables) for rewritten terms: `refl`; the bitwise law over atoms (when it holds on all
-/// bit values, so the kernel check cannot fail); the per-position law; the class table's normal forms (when both sides
-/// meet); the bit-0 mask reduction; or the whole-term machine
-/// proof. `None` otherwise.
+/// bit values, so the kernel check cannot fail); the per-position law; the bit-0 mask reduction;
+/// or the whole-term machine proof. `None` otherwise.
 pub fn prove_eq(job: &mut Job, n: usize, k: usize, a: &Term, b: &Term) -> Option<PlanRc> {
     if a == b {
         return Some(Plan::refl(job, a));

@@ -221,4 +221,4 @@ One home per fact; link instead of restating.
 
 ## Known doc/code disagreements
 
-Moved to `PARKED.md`, "Stale comments and doc lines found by the tour survey". Two terms are doc measures with no code of their own: the redraw spread and the frontier (the gate computes them from `GEN_DRAW` arms and the held-out bands).
+None open (the tour survey's list of 2026-10-31 was fixed 2026-11-22). Two terms are doc measures with no code of their own: the redraw spread and the frontier (the gate computes them from `GEN_DRAW` arms and the held-out bands).

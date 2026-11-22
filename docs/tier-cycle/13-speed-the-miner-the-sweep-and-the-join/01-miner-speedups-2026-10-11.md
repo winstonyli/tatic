@@ -177,7 +177,7 @@ gates on four machines. Pair sweep against 2bf9c7a, same load (CPU 36% at launch
 a `Plan` (`Refl`, `Cong(op, ..)`, `Trans`, `Sym`, `Law(kind, lhs, rhs, args)`), with no `Expr` built. Every lemma instance
 was `law` applied to the values and witnesses of some terms, so one `Law` node covers them all; its `LawKind` names the prover:
 `Rule(name)` (`prove_rule`, as a shared lemma; `shr_mask_eq`'s side is `Rule("shrmask")`), `Assoc`, `Comm`, `Bitwise`
-(`bitwise_law_k`: collapse, the swap, `eq_truth`, `eq_pos`), `Chain` (`carry_chain_law`), `Tree` (`add_tree_law`).
+(`bitwise_law_k`: collapse, the swap, `eq_truth`, `eq_pos`), `Chain` (`carry_chain_law`; removed 2026-10-24), `Tree` (`add_tree_law`).
 `rewrite_plan(n, k, t1, t2)` decides; `rewrite_law` is `rewrite_plan` plus `law_proof`, whose `Compiler` holds one width's
 operator circuits, goods and their values and builds the proof bottom up. Callers that only ask whether a law holds (the base
 pass, `score_laws`, `law_cost`, the borrow probes, `rule_set_kernel_check` under `CHECK_FAST`) call `rewrite_plan`; serving
