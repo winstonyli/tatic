@@ -264,6 +264,14 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
   counts (interp) 0.74x; job CPU 5206 to 3860 s; final rules 1660 to 1904, those with `shr1` 93 to 350; peak working
   set per process 437-452 MB, unchanged. 0 of 20 arms failed. Making it the only rule prover is parked on cost
   (`PARKED.md`, "The every-input proof as the only rule prover").
+  - *The routes ablated (2026-11-22; `ABLATE=routes`, e736c2d; run `2026-11-22-routes-ablation`, its gate
+    `2026-11-22-abl-routes`, untimed, 4 arms at a time).* With the routes off, a rule of at most 12 input bits is proved over
+    every input and any other is refused. Salt 2: M 153 to 154, held-out M 1668 to 1657, job CPU 280 to 527 s (+88%),
+    work counts walk +17%, match +12%, op +12%, the rules different in all 3 loops; salt 3 (stopped before its held-out
+    check) job CPU 223 to 363 s (+63%). The driver stops at the first M rise, here one law on one salt, so the M side rests
+    on one salt; the cost does not: the every-input proof nearly doubles mining CPU, as the 0.4 s against 87 ms estimate
+    said. Salt 1 failed in both arms: a mining thread could not spawn (OS error 1455, the paging file too small) with
+    four arms committing about 4-6 GB each. The routes stay.
   - *What it leaves unproved, and what false rules cost (2026-10-26, from the same run's mine logs and the admission
     test).* Lazy proofs of winners over the 60 mines: arm A 1664 proved and 1119 failed (554 rollbacks), arm B 1890
     proved and 2 failed (2 rollbacks), so the fallback also removes nearly all rollbacks. Both of B's failures are
