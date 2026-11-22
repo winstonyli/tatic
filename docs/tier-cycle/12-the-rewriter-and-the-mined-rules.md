@@ -607,11 +607,15 @@ not merged.
   Each of those 30 was then fully checked under B, with proofs built and kernel-checked, and all 30 passed (pass rule:
   at least 30 found and 90% built). Salts 1, 2 and 3 visited 84, 77 and 60 laws, and 2 laws per salt were freed by P
   too. B freed 12 of 84, 12 of 77 and 12 of 60 visited laws (14%, 16%, 20%), against 176, 237 and 216 of 1000 in the
-  gate's batch check. Pooled, that is 16% against 21%, about 1.7 standard errors apart. A process that checks one law
-  may free fewer than the batch, which shares memos and join state across laws (an inference, not tested). So the
+  gate's batch check: 16% against 21% pooled. That gap is which laws the walk visited, not how they were checked: the
+  221 visited laws freed 36 one law a process and 36 in one process, under B's gate exe and `b5.exe` alike, and
+  `b5.exe` freed the gate's 176, 237 and 216 of 1000 exactly (run `2026-11-21-ltw-followup`). The salts share one
+  walk, so their samples overlap: the 30 found are 18 distinct laws, five of them found in all three salts. So the
   count verdict's yes now has proofs behind a sample of it: run `2026-11-21-ltw-item5-sample`, exe `b5.exe` built at
-  `f7a4d64` on the branch, script scripts/study/ltw_sample.sh there. The defined-operator table's trigger is met
-  (`PARKED.md`, "Defined operators inside `Term`, and normal forms that fold them").
+  `f7a4d64` on the branch, script scripts/study/ltw_sample.sh there. The builds rest on `witnessed`'s `lt` arm: B's
+  gate exe, built before it, builds 4 of the 30 (1, 2 and 1 a salt); each of the other 26 fails the kernel's type
+  check on its witness and panics (same run, scripts/study/ltw_followup.sh on the branch). The defined-operator table's trigger
+  is met (`PARKED.md`, "Defined operators inside `Term`, and normal forms that fold them").
 
 The verdict reader is scripts/study/ltw_verdict.sh on the branch (its check, ltw_verdict_check.sh, has 16 fixture
 cases), and its output is docs/runs/2026-11-20/ltw-verdict.txt there.
