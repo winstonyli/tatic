@@ -240,7 +240,7 @@ impl Classes {
         let mut st = BuildStats { merges: 0, sample: vec![], displaced: 0, lts: 0, millis: 0 };
         // representatives a later member displaced, to the member: the sample's pairs are fixed up from it at the end
         let mut moved: hashbrown::HashMap<Term, Term> = Default::default();
-        // per size, the bit-vector representatives and their values (an `lt` is a sort no operator takes)
+        // per size, the bit-vector representatives and their values (no `lt`: the table keeps it out of the operands, PARKED "The class table's `lt` sort")
         let mut reps: Vec<Vec<(Term, Vec<u8>)>> = vec![vec![]; size + 1];
         for t in [Term::v(0), Term::v(1), Term::v(2), Term::ZERO, Term::ONES] {
             let (v, h) = (leaf(&t), class_hash(&leaf(&t), false));

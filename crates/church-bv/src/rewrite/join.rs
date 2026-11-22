@@ -190,11 +190,14 @@ pub fn prove_eq(job: &mut Job, n: usize, k: usize, a: &Term, b: &Term) -> Option
 /// The whole-term machine proof of `a = b` (the carry-encoding proof for the two terms as bit-serial machines), counted in
 /// `RewriteState::fallbacks`; `None` when there is none.
 fn machine_fallback(job: &mut Job, n: usize, k: usize, a: &Term, b: &Term) -> Option<PlanRc> {
-    let cost = |t: &Term| Machine::parse(t).map_or(0, |m| m.carries());
+    let cost = |m: &Option<Machine>| m.as_ref().map_or(0, |m| m.carries());
     // scoring mode: only whether the rewriting needed this fallback matters, so count it without searching for the encoding (the
     // plan may then not compile); a pair that is not equal fails here as it would in `tree_encoding` (else congruence on unequal
-    // operands would count two proofs); a few tuples suffice to tell, since unequal pairs differ almost everywhere
-    let screened = job.rules().score_only && Machine::parse(a).is_some() && Machine::parse(b).is_some() && cost(a).max(cost(b)) <= carry_cap(job);
+    // operands would count two proofs); a few tuples suffice to tell, since unequal pairs differ almost everywhere; a pair
+    // that is not `Machine::comparable` fails too, as in `moore_encoding`
+    let (ma, mb) = (Machine::parse(a), Machine::parse(b));
+    let comparable = matches!((&ma, &mb), (Some(x), Some(y)) if x.comparable(y));
+    let screened = job.rules().score_only && comparable && cost(&ma).max(cost(&mb)) <= carry_cap(job);
     if screened && a.differs_in(b, n, k, 16) || !screened && tree_encoding(job, n, k, a, b).is_none() {
         return None;
     }
@@ -251,11 +254,9 @@ impl JoinEq {
     }
 }
 
-/// Whether `from -> to` can be a join step: `from` is not a bare variable, binds every variable of `to`, and keeps `lt` at the
-/// root (`lt` occurs nowhere else).
+/// Whether `from -> to` can be a join step: `from` is not a bare variable and binds every variable of `to`.
 pub(super) fn join_usable(from: &Term, to: &Term) -> bool {
-    let is_lt = |t: &Term| matches!(*t.node(), Node::Op(LT, ..));
-    !matches!(*from.node(), Node::V(_)) && (0..RULE_VARS).all(|v| !to.has_var(v) || from.has_var(v)) && is_lt(from) == is_lt(to)
+    !matches!(*from.node(), Node::V(_)) && (0..RULE_VARS).all(|v| !to.has_var(v) || from.has_var(v))
 }
 
 /// The join's steps: every rule not ablated (built-in, promoted and mined), add's associativity and commutativity and those of
@@ -775,4 +776,20 @@ fn fallback_counts_no_nested_lt_pair() {
     });
     assert_eq!(found, [false, false], "proving, counting");
     assert_eq!(job.rw.fallbacks, 0);
+}
+
+/// An `lt` root against a word root, equal as words: `moore_encoding` refuses roots that differ in `Machine::last`, so the
+/// screen counts no fallback either; a rule between them is still a join step.
+#[test]
+fn fallback_counts_no_mixed_root_pair() {
+    let job = &mut Job::new(Setup::process());
+    let (a, b) = (parse_term("lt(x, x)"), Term::ZERO);
+    assert!(!a.differs_in(&b, 4, 2, 16), "the pair is equal on the screen's tuples");
+    let found = [false, true].map(|counting| {
+        let rules = job.rules().counting(counting);
+        job.with_rules(rules, |job| machine_fallback(job, 4, 2, &a, &b)).is_some()
+    });
+    assert_eq!(found, [false, false], "proving, counting");
+    assert_eq!(job.rw.fallbacks, 0);
+    assert!(join_usable(&a, &b), "a rule between lt and a word is a join step");
 }

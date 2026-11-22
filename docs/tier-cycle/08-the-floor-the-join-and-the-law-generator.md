@@ -171,7 +171,7 @@ inputs, the equation of a one-step join).
 is the probe's search building plans. Where `prove_eq` or the `lt` path of `rewrite_plan` would fall back to the whole-term
 machine proof, it searches breadth-first from both normal forms at once over these steps:
 - every rule in force (built-in, promoted, mined, not ablated, not being proved), in both directions where a direction
-  introduces no variable and keeps `lt` at the root;
+  introduces no variable and keeps `lt` at the root (dropped with the single sort, 2026-11-21);
 - associativity and commutativity of add, and, or, xor.
 
 Terms stay within the larger side's size plus 2 nodes, and the search stops after `JOIN_VISIT` (1000) reached terms. A

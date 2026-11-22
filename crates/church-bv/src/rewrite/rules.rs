@@ -430,23 +430,22 @@ pub fn shr_not_law(job: &mut Job, n: usize) -> Option<(Expr, Expr)> {
 /// and check, and 16x that for each 4 bits more (docs/tier-cycle/, "At the loops' width, every-input proofs").
 pub const EVERY_INPUT_BITS: usize = 12;
 
-/// Proof of `t1 = t2` over `k` vectors at width `n` for any operators, by every input: per output position (`n`, or one
-/// for a root `lt`), a case split over all `n * k` input bits whose leaves the kernel checks by evaluation (a Bool claim:
+/// Proof of `t1 = t2` over `k` vectors at width `n` for any operators, by every input: per output position, a case split over
+/// all `n * k` input bits whose leaves the kernel checks by evaluation (a Bool claim:
 /// the split's motive is Type1, and a vector equality is Type2), then `cong_n` joins the positions.
 pub fn every_input_law(n: usize, k: usize, t1: &Term, t2: &Term) -> (Expr, Expr) {
-    let m = if matches!(*t1.node(), Node::Op(LT, ..)) { 1 } else { n };
     let ops = ops_for(n);
     let sides = |args: &[Expr]| (t1.eval(&ops, n, args), t2.eval(&ops, n, args));
     let tuples = |vs: &[Expr]| (0..k).map(|v| church_tuple(&vs[v * n..(v + 1) * n])).collect::<Vec<_>>();
     // bit `i` of a vector: the vector applied to Bool and the `i`th projection
     let proj = |v: Expr, i: usize| {
-        let mut f = var((m - 1 - i) as u32);
-        for _ in 0..m {
+        let mut f = var((n - 1 - i) as u32);
+        for _ in 0..n {
             f = lam(bool0(), f);
         }
         app2(v, bool0(), f)
     };
-    let lemmas: Vec<Expr> = (0..m)
+    let lemmas: Vec<Expr> = (0..n)
         .map(|i| {
             let body = |vs: &[Expr]| {
                 let (l, r) = sides(&tuples(vs));
@@ -455,13 +454,13 @@ pub fn every_input_law(n: usize, k: usize, t1: &Term, t2: &Term) -> (Expr, Expr)
             lemma_n(n * k, &body, &|bits| refl(proj(sides(&tuples(&bits.iter().map(|b| bit(*b)).collect::<Vec<_>>())).0, i))).0
         })
         .collect();
-    k_var_law_to(n, k, &bv_ty(m), &sides, &|bits, goods| {
+    k_var_law_to(n, k, &sides, &|bits, goods| {
         let at: Vec<(usize, usize)> = (0..k).flat_map(|v| (0..n).map(move |i| (v, i))).collect();
         let vs: Vec<Expr> = at.iter().map(|&(v, i)| bits(v, i)).collect();
         let args: Vec<Expr> = vs.iter().cloned().chain(at.iter().map(|&(v, i)| goods(v, i))).collect();
         let (l, r) = sides(&tuples(&vs));
-        let (s1, s2): (Vec<Expr>, Vec<Expr>) = (0..m).map(|i| (proj(l, i), proj(r, i))).unzip();
-        cong_n(&bool0(), &bv_ty(m), &bits_to_bv(m), &s1, &s2, lemmas.iter().map(|lm| apps(*lm, args.clone())).collect())
+        let (s1, s2): (Vec<Expr>, Vec<Expr>) = (0..n).map(|i| (proj(l, i), proj(r, i))).unzip();
+        cong_n(&bool0(), &bv_ty(n), &bits_to_bv(n), &s1, &s2, lemmas.iter().map(|lm| apps(*lm, args.clone())).collect())
     })
 }
 

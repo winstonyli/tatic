@@ -112,8 +112,8 @@ pub(super) fn candidates(laws: &Laws, no_dup_lhs: bool, base: &[(Term, Term)], e
 const POOL_VARS: usize = 3;
 
 /// The pool route's terms: every term of up to 5 nodes over `POOL_VARS` variables and the constants, by their values on every
-/// width-n input (4096 bytes a term over three variables at width 4); `lt` terms (one-bit values) only as roots over two terms
-/// of up to 3 nodes, indexed apart so their 0/1 values never meet the n-bit constants.
+/// width-n input (4096 bytes a term over three variables at width 4); `lt` terms (0/1 words) only as roots over two terms
+/// of up to 3 nodes, indexed apart so the miner proposes no rule between an `lt` and a word (its miner half is parked).
 pub(super) struct Pool {
     memo: ValueMemo<u8>,
     /// The terms by value class (`ValueMemo::class`), comparisons apart.

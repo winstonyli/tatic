@@ -77,9 +77,14 @@ impl Machine {
         self.nodes.iter().filter(|n| OP_INFO[n.2].carries).count()
     }
 
-    /// Whether the root is `lt`: the result is one bit, the output at position `n` (the borrow into it), not a vector.
+    /// Whether the root is `lt`: the result is one bit, the output at position `n` (the borrow into it), which `tree_proof` pads to the 0/1 word.
     pub fn last(&self) -> bool {
         matches!(self.root, Src::Node(i) if self.nodes[i].2 == LT)
+    }
+
+    /// Whether `moore_encoding` can relate the two machines: both or neither root is an `lt` (one output bit, not a vector).
+    pub fn comparable(&self, other: &Machine) -> bool {
+        self.last() == other.last()
     }
 
     /// One position: `(output bit, next carries)` from the operand bits `u` and the carries `s`.
@@ -171,7 +176,7 @@ pub fn try_encoding(raw: &[Vec<Vec<bool>>; 2], k: usize, phi: &[Vec<Vec<bool>>; 
 /// some width, or when only one root is an `lt`. Unreachable vectors change no answer: whether the start states share a
 /// class depends only on what they reach.
 pub fn moore_encoding(m1: &Machine, m2: &Machine, k: usize) -> Option<Encoding> {
-    if m1.last() != m2.last() {
+    if !m1.comparable(m2) {
         return None;
     }
     let raw = [raw_table(m1, k), raw_table(m2, k)];
@@ -397,17 +402,15 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
                 st[side] = machines[side].step(&sp.gops, &ug, &st[side]).1;
             }
         }
+        // `lt` is a 0/1 word (`lt_word`): the result bit is bit 0, and bits 1..n are false on both sides
+        if last {
+            for _ in 1..n {
+                (s1.push(f()), s2.push(f()), e.push(refl(f())));
+            }
+        }
         (s1, s2, e)
     };
-    if !last {
-        return k_var_law(n, k, t1, t2, &core);
-    }
-    k_var_law_to(n, k, &bv_ty(1), &|args| (t1.eval(&ops_for(n), n, args), t2.eval(&ops_for(n), n, args)), &|bits, goods| {
-        let (s1, s2, e) = core(bits, goods);
-        let bl = bool0();
-        let fbody = lam(bl, lam(sort(1), lam(karrow(1), app(var(0), var(2)))));
-        cong_n(&bl, &bv_ty(1), &fbody, &s1, &s2, e)
-    })
+    k_var_law(n, k, t1, t2, &core)
 }
 
 #[test]
@@ -594,10 +597,9 @@ pub fn pool_conjectures(pool: impl IntoIterator<Item = (usize, Term)>, n: usize,
     use hashbrown::hash_map::Entry;
     let mut memo = ValueMemo::exhaustive(n, nv);
     // per group: its head and the rest (a Vec that stays unallocated for a singleton)
-    let mut groups: hashbrown::HashMap<(u32, bool), ((usize, Term), Vec<Term>)> = Default::default();
+    let mut groups: hashbrown::HashMap<u32, ((usize, Term), Vec<Term>)> = Default::default();
     for (rank, t) in pool {
-        // a comparison (one-bit result) never equals an n-bit term, even when their signatures coincide
-        match groups.entry((memo.class(&t), matches!(*t.node(), Node::Op(LT, ..)))) {
+        match groups.entry(memo.class(&t)) {
             Entry::Vacant(e) => {
                 e.insert(((rank, t), vec![]));
             }
@@ -640,16 +642,25 @@ pub fn pool_conjecture_heads_are_the_least_whatever_the_pool_order() {
     assert!(base.iter().any(|(h, t)| h.cmp(t) == Greater), "no rank put a head above its partner's text");
 }
 
+/// A root `lt` and a word of the same values group: the pool's key is the value class alone.
+#[test]
+fn a_root_lt_groups_with_a_same_valued_word() {
+    let (lt, word) = (parse_term("lt(x, y)"), parse_term("and(lt(x, y), sub(0, -1))"));
+    let got = pool_conjectures([(0, lt), (1, word)], 4, 3);
+    assert_eq!(got.len(), 1);
+    assert!(got[0] == (lt, word) || got[0] == (word, lt));
+}
+
 #[test]
 pub fn lt_computes_and_its_laws_are_found_by_the_encoding_search() {
     let job = &mut Job::new(Setup::process());
     tatic_kernel::scoped(|| {
         let n = 4usize;
-        // `lt_u` computes `a < b`
+        // `lt_word` computes `a < b` as a word
         let ops = ops_for(n);
         for (a, b) in [(0u128, 0u128), (3, 5), (5, 3), (7, 7), (0, 15), (15, 0), (8, 9)] {
             let e = app2(ops[5], lit(n, a), lit(n, b));
-            assert_eq!(normalize(&e), normalize(&lit(1, (a < b) as u128)), "lt {a} {b}");
+            assert_eq!(normalize(&e), normalize(&lit(n, (a < b) as u128)), "lt {a} {b}");
         }
         let v = Term::v;
         let lt = |a: Term, b: Term| Term::op(LT, a, b);
@@ -755,7 +766,7 @@ impl PosTerm for Term {
 /// Proof of `t1 = t2` over `k` good vectors: per position, case analysis over the bits both sides read.
 pub fn pos_law<T: PosTerm>(n: usize, k: usize, t1: &T, t2: &T) -> (Expr, Expr) {
     let sides = |args: &[Expr]| (t1.pos_eval(n, args), t2.pos_eval(n, args));
-    k_var_law_to(n, k, &bv_ty(n), &sides, &|bits, goods| {
+    k_var_law_to(n, k, &sides, &|bits, goods| {
         let (mut s1, mut s2, mut e) = (vec![], vec![], vec![]);
         for i in 0..n {
             let mut atoms = vec![];

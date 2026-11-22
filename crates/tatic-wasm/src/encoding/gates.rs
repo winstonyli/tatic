@@ -158,6 +158,11 @@ pub fn lt_u(n: usize) -> Expr {
     let outer = app2(var(3), var(1), inner);
     lam(bv_ty(n), lam(bv_ty(n), lam(sort(1), lam(karrow(1), outer))))
 }
+/// `lt` on words: `lt_u(n)`'s one-bit result zero-extended to `n` bits (bit 0 the comparison, bits 1..n false).
+pub fn lt_word(n: usize) -> Expr {
+    let zext = lam(bool0(), apps(var(1), std::iter::once(var(0)).chain((1..n).map(|_| f())).collect()));
+    lam(bv_ty(n), lam(bv_ty(n), lam(sort(1), lam(karrow(n), app2(app2(lt_u(n), var(3), var(2)), var(1), zext)))))
+}
 /// Signed `a < b`: `lt_u` on the operands with bit n-1 flipped, `\x y. lt_u (x ^ m) (y ^ m)` for `m` the sign bit.
 pub fn lt_s(n: usize) -> Expr {
     let xorv = bitwise(n, &xor);

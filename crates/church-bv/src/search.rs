@@ -368,7 +368,7 @@ pub fn circuit_law_k(n: usize, k: usize, sides: &dyn Fn(&[Expr]) -> (Expr, Expr)
             .0
         })
         .collect();
-    k_var_law_to(n, k, &bv_ty(n), sides, &|bits, goods| {
+    k_var_law_to(n, k, sides, &|bits, goods| {
         let vb: Vec<Vec<Expr>> = (0..k).map(|v| (0..n).map(|i| bits(v, i)).collect()).collect();
         let (s1, s2) = (l(&vb), r(&vb));
         let witnesses: Vec<Expr> = (0..k).flat_map(|v| (0..n).map(move |i| (v, i))).map(|(v, i)| goods(v, i)).collect();

@@ -330,8 +330,8 @@ pub fn lowering_and_lt_witnesses_check() {
         ck(&format!("lower_bv n={n}"), &p, &ty);
         let (p, ty) = lower_bv_bits(n, false);
         assert!(holds(&p, &ty).is_err(), "unlowered bit witnesses must be rejected at n={n}");
-        let (p, ty) = good_lt(n);
-        ck(&format!("good_lt n={n}"), &p, &ty);
+        let (p, ty) = good_lt_word(n);
+        ck(&format!("good_lt_word n={n}"), &p, &ty);
     }
 }
 

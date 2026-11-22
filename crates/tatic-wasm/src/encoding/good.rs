@@ -230,12 +230,13 @@ pub fn good_vec(n: usize, vec: Expr, bits: Bits4) -> (Expr, Expr) {
     (proof, ty)
 }
 
-/// `Pi a b. GoodBv a -> GoodBv b -> GoodBv_1 (lt_u a b)`: `good_sub`'s borrow chain, keeping only the last borrow.
-pub fn good_lt(n: usize) -> (Expr, Expr) {
+/// `Pi a b. GoodBv a -> GoodBv b -> GoodBv_n (lt_word a b)`: `good_sub`'s borrow chain, keeping only the last borrow, then
+/// `n - 1` false bits.
+pub fn good_lt_word(n: usize) -> (Expr, Expr) {
     let (g_and, _) = good2(&|a, b| and(a, b), &and_truth);
     let (g_or, _) = good2(&|a, b| or(a, b), &or_truth);
     let (g_xor, _) = good2(&|a, b| xor(a, b), &xor_truth);
-    good_vec(n, lt_u(n), &move |a, b, ga, gb| {
+    good_vec(n, lt_word(n), &move |a, b, ga, gb| {
         let (mut c, mut gc) = (f(), good_bit(false));
         for i in 0..n {
             let p = xor(a[i], t());
@@ -247,7 +248,10 @@ pub fn good_lt(n: usize) -> (Expr, Expr) {
             gc = apps(g_or, vec![ab, cx, g_ab, g_cx]);
             c = or(ab, cx);
         }
-        (vec![c], vec![gc])
+        let (mut bits, mut goods) = (vec![c], vec![gc]);
+        bits.resize(n, f());
+        goods.resize(n, good_bit(false));
+        (bits, goods)
     })
 }
 
