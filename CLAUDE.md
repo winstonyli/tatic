@@ -26,3 +26,6 @@ the history (`git tag -n99`).
   in `docs/runs/<date>/`. Pin a recorded run with `run.ps1 -Affinity CFF`, not `start /wait /affinity` in `-Command`;
   rows before 2026-10-30 launched that way (about 130 of them, e.g. `2026-10-29-s1-suite`) can show a false exit 0, so
   read the headline.
+- Before rerunning an exe built at an older commit (a saved arm, a worktree build), read `git log <commit>..main` for
+  fixes to the code it runs, and build with them when they keep answers. The b1 arm on 8482070's exes hung in
+  `embeds` for 12 h after a5cb874 had fixed it (`docs/tier-cycle/`, "A join budget for the mines alone").
