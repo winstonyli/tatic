@@ -270,9 +270,9 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
     work counts walk +17%, match +12%, op +12%, the rules different in all 3 loops; salt 3 (stopped before its held-out
     check) job CPU 223 to 363 s (+63%). The driver stops at the first M rise, here one law on one salt, so the M side rests
     on one salt; the cost does not: the every-input proof nearly doubles mining CPU, as the 0.4 s against 87 ms estimate
-    said. Salt 1 failed in both arms: a mining thread could not spawn (OS error 1455, the paging file too small) with
-    four arms committing about 4-6 GB each, with about 72 of 88 GB committed machine-wide before any arm (measured
-    after the run; the driver now runs 3 arms). What the routes add is the rules over four variables (16 input bits, past
+    said. Salt 1 failed in both arms: a mining thread could not spawn (OS error 1455, "the paging file is too small"),
+    because the gate's run had the wrapper's default 12 GB cap (peak 12643 MB) for four arms of 4-6 GB each, and a job
+    object at its limit fails an allocation with that error; the driver now runs 3 arms under a 24 GB cap. What the routes add is the rules over four variables (16 input bits, past
     `EVERY_INPUT_BITS`): on salt 2 arm A chose 22 of them and B none, and all 19 of B's rollbacks (25 failed lazy proofs
     against 0 in A) are winners over four variables, so the extra CPU is the every-input proofs plus the rounds rescored after
     each rollback. Held-out M did not suffer from their loss (1668 to 1657). The routes stay.
