@@ -568,7 +568,7 @@ the run-time rules, which a warm base is).
 The question under goal 2 (`ROADMAP.md`, "Goals"): does one extension of the vocabulary, added by hand, pay on the laws
 that need it? The extension is `lt` below a root, as a word (a 0/1 value zero-extended to n bits), so a comparison can
 sit under `and`/`or`/`xor`. Design and the pre-registered rule: `docs/superpowers/specs/2026-11-19-lt-word-spike-design.md`
-(on branch `lt-word` it carries the r1/s1 decisions; main's copy is the approved draft). The kernel half is on main
+(with the r1/s1 decisions). The kernel half is on main
 (`docs/superpowers/plans/2026-11-21-lt-word-kernel-port.md`, 2026-11-22). On main's arms it moved no result: rules
 same in 9 of 9 loops, equal M, held-out M per band and `walk` per salt, and every mining log line the same as a set (run
 `2026-11-21-ltk-gate-ab2`). Only the miner's speculative `match` and `op` counts moved, by at most 14 and 6 ppm per
@@ -579,6 +579,10 @@ most per task. Over all eight arms, pooled mining `op` was 699893086-699893409 f
 B's three: B's mean about 0.3 ppm higher, the ranges overlapping, and A alone moving 0.5 ppm between runs. `match`
 shows no shift either. So no work change is separable from the miner's speculative noise, and both stay under the
 gate's 1% floor for mining counts. The miner half stays on branch `lt-word` (`PARKED.md`, "`lt` as a word in the miner").
+One same-run gate of main against the miner half's gate exe (`b.exe`, built at `fecbb0e`), salts 1-6, put its control
+held-out M at 10533 against main's 10240 (+2.9%), higher on 5 of 6 salts (salt 5 lower by 32), with training M 1055
+against 890, the mining walk 1.40x and job CPU +33% (run `2026-11-22-ltf-gate`; main's arm repeated its salts 1-3
+held-out M exactly).
 
 - **The laws.** Seven streams over the pairs `{LT, op}` grow laws with `lt` under other operators. A class test keeps
   the ones that need a fact about `lt` below a root, and the band is the first 1000 kept laws of size 11
@@ -621,11 +625,11 @@ gate's 1% floor for mining counts. The miner half stays on branch `lt-word` (`PA
   `b5.exe` freed the gate's 176, 237 and 216 of 1000 exactly (run `2026-11-21-ltw-followup`). The salts share one
   walk, so their samples overlap: the 30 found are 18 distinct laws, five of them found in all three salts. So the
   count verdict's yes now has proofs behind a sample of it: run `2026-11-21-ltw-item5-sample`, exe `b5.exe` built at
-  `f7a4d64` on the branch, script scripts/study/ltw_sample.sh there. The builds rest on `witnessed`'s `lt` arm: B's
+  `f7a4d64` on branch `lt-word`, script `scripts/study/ltw_sample.sh`. The builds rest on `witnessed`'s `lt` arm: B's
   gate exe, built before it, builds 4 of the 30 (1, 2 and 1 a salt); each of the other 26 fails the kernel's type
-  check on its witness and panics (same run, scripts/study/ltw_followup.sh on the branch). This yes does not
+  check on its witness and panics (same run, `scripts/study/ltw_followup.sh`). This yes does not
   count toward the defined-operator table (`PARKED.md`, "Defined operators inside `Term`, and normal forms that fold
   them"): it measured a base operator added by hand.
 
-The verdict reader is scripts/study/ltw_verdict.sh on the branch (its check, ltw_verdict_check.sh, has 16 fixture
-cases), and its output is docs/runs/2026-11-20/ltw-verdict.txt there.
+The verdict reader is `scripts/study/ltw_verdict.sh` (its check, `scripts/study/ltw_verdict_check.sh`, has 16 fixture
+cases), and its output is `docs/runs/2026-11-20/ltw-verdict.txt`.

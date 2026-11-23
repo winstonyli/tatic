@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 ---
 
 # lt as a word: the defined-operator spike for goal 2
@@ -38,6 +38,10 @@ its own vocabulary" and doesn't test saturation.
 - **k1 (2026-11-19): interpreter first.** Stage 0 is everything that needs no kernel change; its gate run is the
   cheapest check that lt laws reach the loops, and it supplies A's rules. Rejected: unify first (the largest edit before knowing there is anything to mine); two forms of
   `lt`, root `lt_u` and nested `lt_word` (contradicts j1).
+- **r1, s1 (2026-11-20): no one-bit case.** A root-`lt` machine law is lifted to n positions in `machine.rs#tree_proof`
+  (the one output bit padded with zero bits), so it keeps its machine proof over any number of variables under
+  `lt_word`; `every_input_law` drops `m`. This replaces the one-bit swap this spec first chose (stage 1 plan,
+  `docs/superpowers/plans/2026-11-20-lt-word-stage-1.md`).
 
 ## Stage 0: lt laws in, measured at root-only lt (arm A)
 
@@ -79,7 +83,8 @@ Everything lives in a spike branch in a worktree (`.worktrees/lt-word`), never o
 4. **Held laws.** A new module `crates/church-bv/src/held_lt.rs` (`classes.rs` is near the size limit). Its path
    function and reader are non-test (`scope_extras` reads the file); the generator is an ignored test, as
    `regenerate_held` is; the header comes from a `pub(crate)` header function in `classes.rs` taking a label (today's
-   `held_header` is private). It runs its own 7-stream round-robin at `HELD_SALT`, built at `held_levels(17)` (the
+   `held_header` is private). It runs its own 7-stream round-robin at `HELD_SALT`, then `HELD_SALT + 1` and on (at most 8 salts, o1 2026-11-20) until one
+   size has 1000 (c) laws, the keep-one-per-key set spanning the salts, each built at `held_levels(17)` (the
    control bands' top), so every size up to 17 is reached (each level is a budgeted sample, so the histogram, not the growth count,
    decides the band), with the existing filters (`width8`, normal forms differ, all 3 variables) plus `is_law`
    (widths 1 to 6, as `check_laws` screens, so every file law is scored) and the class test below. Drop the laws that
@@ -135,12 +140,22 @@ yes is recorded as count-only credit and the table stays parked.
 **Stage 0 passes** if `held_lt.txt` exists (a size with 1000 (c) laws). Otherwise the sequence must weight the lt
 streams before the question can be asked.
 
+**Stage 0 supply (measured 2026-11-20).** One held salt fell short: run `2026-11-20-ltw-t5-held`, 120649 sequence laws,
+kept per size 7:28, 9:269, 11:545, 13:563, 15:384, 17:148, so the generator draws more salts (item 4). Three salts
+pass: run `2026-11-20-ltw-t5-held-b` (salts 7777777-7777779, about 121k laws each, 14.0 GB peak commit, the memo keeps
+every sequence) kept 7:32, 9:459, 11:1229, 13:1336, 15:1052, 17:405, so the band is size 11. The 2-fresh-variable cap
+drops most (199984 laws over it, against 4513 kept); the other drops were 52001 not `is_law`, 52607 no twin key, 27581
+served twins, 13416 duplicate keys, 3904 no `lt` below a root and 9395 that hold without an `lt` fact. The supply per
+salt is nearly additive (545 kept at size 11 from one salt, 1229 from three), so salts overlap little. The 7 `lt`
+streams also grow the served sequence: about 3.9k laws each against about 1k per control stream, +47% at 2 growths
+(58125 to 85220 laws at salt 1), which moves the loops' phase windows (stage 1 sizing).
+
 ## Stage 1: lt as a word (arm B, after stage 0 passes)
 
 Searched: tried a whole-term every-input fallback in `prove_eq` (removed: held-out M = proved - free + none counts a
 machine-proved law and an unproved one the same; `docs/tier-cycle/`, "Metrics"); tried a new kernel primitive (removed:
-a closed Church lambda in `ops_for` is conservative); tried dropping the one-bit case (kept: the machine proves its
-rules over any number of variables, every input stops at 3); tried folding `index_lt` alone, and leaving the miner's
+a closed Church lambda in `ops_for` is conservative); tried dropping the one-bit case (kept at first: the machine proves its
+rules over any number of variables, every input stops at 3; then dropped by r1, s1, since the lift keeps those proofs); tried folding `index_lt` alone, and leaving the miner's
 subterm filter (removed: the pool builds no term with an `lt` inside, and the filter takes no add- and sub-free and-rooted left side with
 an `lt` below, so B's pool route would mine almost nothing A's can't; A's cross-side route can already propose rules
 with an `lt` below, though A has no proof path for them); tried building the proofs on the verdict path (removed: the
@@ -150,29 +165,25 @@ All in the spike branch, on top of arm A. Items 1-4 are the verdict build; item 
 
 1. **The operator.** `lt_word(n)` in `ops_for(n)` (`crates/church-bv/src/rewrite/term.rs`): a closed Church lambda, the
    zero-extension of `lt_u(n)` (defined in `crates/tatic-wasm/src/encoding/gates.rs`). Nothing goes into `Postulates`.
-2. **One sort.** Every term types as `bv n`, except the one-bit case (item 3). The sites (grep of `LT` and `ops_for` in
+2. **One sort.** Every term types as `bv n` (r1, s1). The sites (grep of `LT` and `ops_for` in
    the crate, 2026-11-19): `Compiler::ty` (`rewrite/plan.rs`), `lt_roots` and `law_proof` (`rewrite/laws.rs`),
    `every_input_law` (`rewrite/rules.rs`), `tree_proof` (`machine.rs`, with `values.rs`'s `ops_for` call under it), the
-   other `ops_for` callers (`Compiler::new` in `rewrite/plan.rs`, two in `machine.rs`: the one-bit table exactly when
-   both roots are `lt` with no `lt` below, else the word table), and `join_usable`'s `is_lt` guard (`rewrite/join.rs`, goes). The rewriter's stopper and atom cases (`rewrite/rewriter.rs`)
+   other `ops_for` callers (`Compiler::new` in `rewrite/plan.rs`, two in `machine.rs`, both on the word table), and `join_usable`'s `is_lt` guard (`rewrite/join.rs`, goes). The rewriter's stopper and atom cases (`rewrite/rewriter.rs`)
    are checked once `lt` can nest.
-3. **The one-bit case.** A rule with both sides `lt`-rooted and no `lt` below either root is proved as today on
-   the one-bit `lt_u`, by the machine or by every input at one position, under `ops_for` with its `LT` slot swapped to
-   `lt_u`; `every_input_law`'s `m` is 1 on that predicate, not on the left root alone. Every other rule with an `lt` is
+3. **Root-only rules (r1, s1).** A rule with both sides `lt`-rooted and no `lt` below either root is proved by the
+   machine as before, its one-bit result lifted to n positions in `tree_proof`. Every other rule with an `lt` is
    proved by every input over n positions under `lt_word`; the miner proves at n = 4 with `EVERY_INPUT_BITS` = 12, so
    such a rule needs at most 3 variables (the cross-side route makes 4-variable ones; they fail and are counted).
    `Machine::parse` still refuses an `lt` below a root (it is bit-serial and can't see bit n-1 at bit 0).
-   The swap is a proof device for root-only rules (it keeps their machine proofs over 4 or more variables), not a
-   second operator in terms, which is what k1 rejects.
 4. **The miner.** `Pool::new` (`miner/candidates.rs`) builds its size-5 terms over `LT` as well as operators 0-4, and
    `index_lt`'s `lt` roots (operands up to size 3) merge into the main index without duplicates; `Pool::equal` loses its
    `LT` branch. The straggler filter becomes `t.contains_op(LT) || t.uses_add() && t.size() >= 3`, with
    `contains_op` a new recursive `Term` method beside `uses_add`, so an and-rooted subterm with an `lt` below is a left
    side; the cross-side route stays as is (it needs `add` or `sub`, `uses_add`).
-5. **Buildability, after the verdict.** The lift through zero-extension at the `Plan::Law` compile site; `witnessed`
+5. **Buildability, after the verdict.** The lift for root-`lt` machine laws is already in `tree_proof` (r1, s1); `witnessed`
    (`rewrite/plan.rs`) gets a `good_lt_word(n)` arm in place of its `xor` default for `LT` (`PARKED.md`, the `witnessed`
    entry); unit tests (a three-variable rule with an `lt` below its root proves at n = 4; a mixed-root rule proves over
-   n positions and is refused at one); and a sample of the closures behind the cut: for the third loop of each salt, walk
+   n positions); and a sample of the closures behind the cut: for the third loop of each salt, walk
    `held_lt.txt` at a stride of 7 (wrapping), one law per process, count-only, until 10 laws are free under B's rules
    (the `CHECKED` line's free count is 1; machine-proved laws are skipped, since the machine refuses a nested `lt`)
    and not free under P's rules for that loop, or the file is used up; check each of the 30 again under B's rules
@@ -224,14 +235,14 @@ comes before closing the question.
 | grouping key without the `lt` flag | `machine.rs#pool_conjectures` | `(class, root is LT)` | the flag and its comment |
 | `bands()` and `held()` by pattern, `held_lt_bands.txt`, the lt file in the cache key, held-only mode (P), extras twin filter | `streams_ab.sh`, `test_gate.sh`, `driver.rs` | digit-only bands, sweep-only arms | nothing |
 | `lt_word(n)`, `good_lt_word(n)` | `rewrite/term.rs#ops_for`, `rewrite/plan.rs` | `lt_u` as `LT`'s only meaning | the `xor` default for `LT` in `witnessed` |
-| one sort with the one-bit case | `plan.rs`, `laws.rs`, `rules.rs`, `machine.rs`, `join.rs` | root-only `lt` cases | the `is_lt` guard, `m` keyed on one root |
+| one sort, the lift in `tree_proof` (r1, s1) | `plan.rs`, `laws.rs`, `rules.rs`, `machine.rs`, `values.rs`, `join.rs` | root-only `lt` cases | the `is_lt` guard, `m`, `Compiler::ty`, `k_var_law_to`'s `ty` |
 | one pool over `LT`, the straggler filter | `miner/candidates.rs` | `index_lt` | `index_lt`, `Pool::equal`'s branch |
 
-`lt_u` stays (the one-bit case uses it). The class table's `lt` flag stays: changing it moves the key, every held header
+`lt_u` stays (`lt_word` zero-extends it, and `tree_proof` runs on it). The class table's `lt` flag stays: changing it moves the key, every held header
 and `the_full_table_is_pinned`. Leftovers go to `PARKED.md` when the spike closes: the table's `lt` sort and table steps
 over a nested `lt` (trigger: a yes, or a key regeneration); the defined-operator table's trigger becomes this verdict.
 
 ## Left to the builder
 
-- The zero-extension lambda, the `LT`-slot swap's form (a parameter on `ops_for` or a second table) and the lift's exact
-  place in `Compiler::proof`.
+- The zero-extension lambda, and (item 5) the compile-site lift's exact place in `Compiler::proof`; the `LT`-slot swap
+  is gone (r1, s1).
