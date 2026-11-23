@@ -1,0 +1,240 @@
+diff --git a/crates/church-bv/src/search.rs b/crates/church-bv/src/search.rs
+index bf318bb..9aacab7 100644
+--- a/crates/church-bv/src/search.rs
++++ b/crates/church-bv/src/search.rs
+@@ -795,6 +795,7 @@ pub fn run_proof_cost_split() {
+             println!("COST not-proved={none}");
+         })
+     });
++    println!("{}", tatic_kernel::probe_inst_report());
+ }
+ 
+ /// Closed terms equal to 0, -1 or 1 normalize to `0`, `-1`, `sub(0, -1)` with no machine proof (by the rules and the class table; a
+diff --git a/crates/tatic-kernel/src/expr.rs b/crates/tatic-kernel/src/expr.rs
+index 46074d2..83f51be 100644
+--- a/crates/tatic-kernel/src/expr.rs
++++ b/crates/tatic-kernel/src/expr.rs
+@@ -333,6 +333,10 @@ impl Spaces {
+         self.node_at(self.res(e)).map_kids(|r, _| Expr::at(r, g))
+     }
+ 
++    pub(crate) fn probe_ref(&self, e: &Expr) -> Ref {
++        self.res(e)
++    }
++
+     pub(crate) fn mk(&self, n: Node<Expr>) -> Expr {
+         let r = self.build(n.map_kids(|c, _| self.res(&c)));
+         Expr::at(r, self.epoch())
+diff --git a/crates/tatic-kernel/src/lib.rs b/crates/tatic-kernel/src/lib.rs
+index e1328d2..eb14b07 100644
+--- a/crates/tatic-kernel/src/lib.rs
++++ b/crates/tatic-kernel/src/lib.rs
+@@ -42,6 +42,8 @@ use std::fmt;
+ use spaces::{IdMap, IdSet, Ref, Spaces};
+ 
+ mod spaces;
++mod probe;
++pub use probe::probe_inst_report;
+ mod postulates;
+ mod expr;
+ mod stack;
+diff --git a/crates/tatic-kernel/src/probe.rs b/crates/tatic-kernel/src/probe.rs
+new file mode 100644
+index 0000000..e6a8dcb
+--- /dev/null
++++ b/crates/tatic-kernel/src/probe.rs
+@@ -0,0 +1,88 @@
++//! Throwaway probe (y2, 2026-11-22): of the work instantiation does, how much builds results the checker never reads afterwards?
++//! An event is one `inst_rec` or `shift_unchecked` call (one tick each), stamped when the call returns; a check read is a node
++//! read outside substitution, or a `persist`, stamped when it happens. At region close an event whose result has no check
++//! read stamped after it is unread.
++use std::cell::{Cell, RefCell};
++
++#[derive(Default)]
++struct P {
++    ev: u64,
++    last_check: Vec<u64>,          // per region index: stamp of the latest check read, 0 = none
++    log: Vec<(u32, u64, u8)>,      // (region index, stamp, kind) per event with a region result
++    made_new: Vec<bool>,           // per region index: built new by inst_rec (for the node tally)
++    tot: [u64; 16],
++}
++// tot: 0..3 calls by kind (0 inst found, 1 inst new, 2 shift under inst, 3 shift by checker); 4..7 unread by kind;
++// 8 events with a persistent result; 9 new inst nodes; 10 of them ever check-read after being built
++
++thread_local! {
++    static PR: RefCell<P> = RefCell::new(P::default());
++    static DEPTH: Cell<u32> = const { Cell::new(0) };
++    static NEW: Cell<bool> = const { Cell::new(false) };
++}
++
++pub(crate) fn enter() -> bool { DEPTH.with(|d| { let v = d.get(); d.set(v + 1); v > 0 }) }
++pub(crate) fn leave() { DEPTH.with(|d| d.set(d.get() - 1)); }
++
++fn stamp_check(p: &mut P, k: usize) {
++    p.ev += 1;
++    if p.last_check.len() <= k { p.last_check.resize(k + 1, 0); }
++    p.last_check[k] = p.ev;
++}
++
++/// A node read of region index `k`.
++pub(crate) fn read(k: usize) {
++    if DEPTH.with(|d| d.get()) > 0 { return; }
++    PR.with(|p| stamp_check(&mut p.borrow_mut(), k));
++}
++pub(crate) fn persisted(k: usize) {
++    PR.with(|p| stamp_check(&mut p.borrow_mut(), k));
++}
++pub(crate) fn reused(_k: usize) {}
++
++/// inst_rec's mk built a new node at region index `k`.
++pub(crate) fn inst_new(k: usize) {
++    NEW.with(|n| n.set(true));
++    PR.with(|p| { let p = &mut *p.borrow_mut(); if p.made_new.len() <= k { p.made_new.resize(k + 1, false); } p.made_new[k] = true; });
++}
++
++/// A call returned with result `(in_region, k)`. `kind`: 0 inst (1 if it built new), 2 shift under inst, 3 shift by the checker.
++pub(crate) fn call_end(mut kind: u8, in_region: bool, k: usize) {
++    if kind == 0 && NEW.with(|n| n.replace(false)) { kind = 1; }
++    PR.with(|p| {
++        let p = &mut *p.borrow_mut();
++        p.tot[kind as usize] += 1;
++        p.ev += 1;
++        if in_region { let ev = p.ev; p.log.push((k as u32, ev, kind)); } else { p.tot[8] += 1; }
++    });
++}
++
++/// Region close: tally the region's events.
++pub(crate) fn close() {
++    PR.with(|p| {
++        let p = &mut *p.borrow_mut();
++        let log = std::mem::take(&mut p.log);
++        for (k, ev, kind) in log {
++            let last = p.last_check.get(k as usize).copied().unwrap_or(0);
++            if last < ev { p.tot[4 + kind as usize] += 1; }
++        }
++        for k in 0..p.made_new.len() {
++            if !p.made_new[k] { continue; }
++            p.tot[9] += 1;
++            if p.last_check.get(k).copied().unwrap_or(0) > 0 { p.tot[10] += 1; }
++        }
++        p.last_check.clear(); p.made_new.clear();
++    });
++}
++
++/// The totals so far, one line.
++pub fn probe_inst_report() -> String {
++    PR.with(|p| {
++        let t = p.borrow().tot;
++        let w = crate::work();
++        let pw = |a: u64| 100.0 * a as f64 / w as f64;
++        let unread_inst = t[4] + t[5];
++        format!("probe_inst: work {w} | inst calls found {} new {} (unread after: {} / {}) | shifts under inst {} (unread {}) by checker {} (unread {}) | persistent results {} | unread inst calls {:.1}% of work, plus shifts under inst {:.1}% | new nodes {} ever check-read {}",
++            t[0], t[1], t[4], t[5], t[2], t[6], t[3], t[7], t[8], pw(unread_inst), pw(unread_inst + t[6]), t[9], t[10])
++    })
++}
+diff --git a/crates/tatic-kernel/src/spaces.rs b/crates/tatic-kernel/src/spaces.rs
+index 38f452d..d0a867d 100644
+--- a/crates/tatic-kernel/src/spaces.rs
++++ b/crates/tatic-kernel/src/spaces.rs
+@@ -34,7 +34,7 @@ impl Ref {
+         self.0 & REGION_BIT != 0
+     }
+     #[inline(always)]
+-    fn index(self) -> usize {
++    pub(crate) fn index(self) -> usize {
+         (self.0 & INDEX_MASK) as usize
+     }
+ }
+@@ -334,6 +334,7 @@ impl Spaces {
+     /// The node `r` (resolved) names.
+     #[inline(always)]
+     pub(crate) fn node_at(&self, r: Ref) -> Node<Ref> {
++        if r.in_region() { crate::probe::read(r.index()) }
+         self.cols(r).nodes[r.index()]
+     }
+     #[inline(always)]
+@@ -393,7 +394,7 @@ impl Spaces {
+                 None
+             } else {
+                 match table.entry(spread(h), |&(g, r)| g == h && cols.nodes[r.index()] == n, |&(g, _)| spread(g)) {
+-                    Entry::Occupied(e) => return e.get().1,
++                    Entry::Occupied(e) => { crate::probe::reused(e.get().1.index()); return e.get().1 }
+                     Entry::Vacant(v) => Some(v),
+                 }
+             };
+@@ -423,6 +424,7 @@ impl Spaces {
+             {
+                 return Ref(p);
+             }
++            crate::probe::persisted(k);
+             i.region.cols.nodes[k]
+         };
+         let m = super::grow(|| n.map_kids(|c, _| self.persist(c)));
+@@ -439,6 +441,10 @@ impl Spaces {
+         p
+     }
+ 
++    pub(crate) fn probe_region_len(&self) -> usize {
++        self.get().region.cols.nodes.len()
++    }
++
+     /// Opens a region unless one is open; true when this call opened it.
+     pub(crate) fn open(&self) -> bool {
+         let i = self.inner();
+@@ -453,6 +459,7 @@ impl Spaces {
+ 
+     /// Closes the open region: its nodes, `copies`, twins and memos are emptied, and every handle into it is dead.
+     pub(crate) fn close(&self) {
++        crate::probe::close();
+         let i = self.inner();
+         i.epoch = 0;
+         i.w = u32::MAX;
+diff --git a/crates/tatic-kernel/src/subst.rs b/crates/tatic-kernel/src/subst.rs
+index 880a416..2a74aee 100644
+--- a/crates/tatic-kernel/src/subst.rs
++++ b/crates/tatic-kernel/src/subst.rs
+@@ -23,11 +23,15 @@ pub(super) fn shift_in(s: &Spaces, e: &Expr, cutoff: u32, amount: i32) -> Expr {
+ /// `cutoff` (and `amount != 0`).
+ fn shift_unchecked(s: &Spaces, e: &Expr, cutoff: u32, amount: i32) -> Expr {
+     s.tick();
+-    grow(|| match s.node(e) {
++    let under = crate::probe::enter();
++    let out = grow(|| match s.node(e) {
+         Node::Var(k) if k >= cutoff => var((k as i32 + amount) as u32),
+         Node::Var(_) | Node::Sort(_) | Node::Const(_) | Node::Free(_) => *e,
+         n => s.mk(n.map_kids(|x, under| shift_child(s, &x, cutoff + under as u32, amount))),
+-    })
++    });
++    crate::probe::leave();
++    { let rr = s.probe_ref(&out); crate::probe::call_end(if under { 2 } else { 3 }, rr.in_region(), rr.index()); }
++    out
+ }
+ 
+ /// `shift` of one child: the child itself when it has nothing to shift, else memoised, shared or not (see [`hc`]).
+@@ -88,6 +92,7 @@ pub(super) fn instantiate_n(s: &Spaces, e: &Expr, args: &[&Expr], d: u32) -> Exp
+ /// later call with the same list finds this one's entries.
+ fn inst_rec(s: &Spaces, e: &Expr, args: &[&Expr], d: u32, id: u32) -> Expr {
+     s.tick();
++    let _ = crate::probe::enter();
+     let m = args.len() as u32;
+     let go = |x: Expr, under: bool| {
+         let d = d + under as u32;
+@@ -107,12 +112,15 @@ fn inst_rec(s: &Spaces, e: &Expr, args: &[&Expr], d: u32, id: u32) -> Expr {
+         }
+         r
+     };
+-    grow(|| match s.node(e) {
++    let out = grow(|| match s.node(e) {
+         Node::Var(k) if k >= d + m => var(k - m),
+         Node::Var(k) if k >= d => shift_in(s, args[(m - 1 - (k - d)) as usize], 0, d as i32),
+         Node::Var(_) | Node::Sort(_) | Node::Const(_) | Node::Free(_) => *e,
+-        n => s.mk(n.map_kids(&go)),
+-    })
++        n => { let kids = n.map_kids(&go); let before = s.probe_region_len(); let r = s.mk(kids); let rr = s.probe_ref(&r); if rr.in_region() && rr.index() >= before { crate::probe::inst_new(rr.index()) } r }
++    });
++    crate::probe::leave();
++    { let rr = s.probe_ref(&out); crate::probe::call_end(0, rr.in_region(), rr.index()); }
++    out
+ }
+ 
+ /// Whether `Var(idx)` occurs free in `e`, tracking binder depth through

@@ -594,6 +594,38 @@ probe weighting each `inst_rec` result (new or found) by the work below it and c
 read by the checker in the same scope; reopen only if it is over about 15% of busy samples, and then prototype B
 behind a feature with `kernel_soundness_fuzz` and the scoped `instantiate_n` test as the checks.
 
+**The gate's probe: unread instantiation work is 15-18% of the work count, an upper bound sitting at the gate (probe,
+reverted, 2026-11-22).** At 6ef236d, with `docs/runs/2026-11-22/patches/y2-inst-never-read-probe.patch`. An event is one
+`inst_rec` or `shift_unchecked` call (one `work()` tick each), stamped when it returns; a check read is a node read
+outside substitution, or a `persist`, stamped when it happens. An event is unread when no check read of its result
+comes after it in the same region. Ticks stand in for busy samples here: substitution's calls are 48% of the work count,
+close to `instantiate_n`'s 44% of busy samples in October. The probe takes no ticks, and `work()` was identical with and
+without it. Two `proof_cost_split` workloads were run. m2 is the 100 served cmp3d laws in `docs/runs/2026-11-07/m2-inputs`,
+14.57 M ticks (`2026-11-23-instprobe-ev-m2`). held13 is the ltf gate's salt-1 loop-3 mined rules against `held_13.txt`,
+77.75 M ticks (`2026-11-23-instprobe-ev-held`):
+
+| | m2 | held13 |
+|---|---|---|
+| `inst_rec` calls that found a node / unread after | 3.04 M / 0.80 M | 17.97 M / 5.49 M |
+| `inst_rec` calls that built a node / unread after | 3.63 M / 1.59 M | 19.30 M / 6.22 M |
+| ... of those built, never read by the checker at all | 0.91 M (25%) | 3.39 M (18%) |
+| shifts under instantiation / unread | 1.15 M / 0.19 M | 5.33 M / 1.32 M |
+| unread `inst_rec` calls, share of all ticks | 16.4% | 15.1% |
+| ... with the unread shifts under them | 17.7% | 16.8% |
+
+Of the new nodes, 25% (m2) and 18% (held13) are never read. In October it was 44%, before the instantiation memo
+became region-wide (389bf27). The node tally repeats exactly (two m2 runs, `2026-11-22-instprobe-m2`; held15 gives 18%,
+`2026-11-22-instprobe-held`).
+
+The 15-18% overstates the saving in three ways:
+- It takes every unread call as fully saved. Each suspension left at the frontier still costs an allocation and a memo
+  lookup, which the note above estimated close to the cost of building the node.
+- It counts as unread a node that only a later instantiation reads. Avoiding that work needs the delayed substitutions
+  to compose; without composition the later instantiation forces them.
+- It leaves out the canonicity losses above.
+
+So the realistic saving is below the gate.
+
 **What `conv` reduces, and the type checker's own substitution (probe, reverted, no patch kept, 2026-10-13).** The
 profile at 8334948, by caller: `whnf_rc`'s 35.0% of busy samples is all `check_rc` -> `def_eq` -> `conv_rc` (34.0%
 through `def_eq` from `check_rc`, 1.5% through `same_shape`), and 34.1 of `beta_spine`'s 44.3 points are inside it, so
@@ -736,7 +768,7 @@ lookup 9.7%, `inst_get` 8.8%, rehashing 5.2%, `Rc::drop_slow` 4.4%. The const `T
 **Kernel speed-up thread: closed (2026-10-13).** Every lead that avoids work has been measured and closed above: the
 head-first `conv` shortcut, interning `whnf`'s reduct, pre-sizing the table, any memo across scopes (no `whnf` miss
 repeats), leaves stated evaluated, one tree per side (at most about 7%, parked), a cheaper table encoding (at most the
-statement side's 46% of the leaf work, only in part), and delayed substitution (parked behind its gate). What remains is
+statement side's 46% of the leaf work, only in part), and delayed substitution (its probe, 2026-11-22, put an upper bound right at the gate; PARKED). What remains is
 the proof by computation itself: 72% of the reduction work under `conv` is gate terms evaluated on concrete bits, once
 per case-tree leaf, and every such evaluation is distinct. Reopen only for a new proof shape (fewer leaves, for example
 a symbolic per-gate lemma in place of `lemma_n`'s 2^k trees; "Decision diagrams deleted" and the parked closed
