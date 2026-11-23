@@ -609,7 +609,7 @@ without it. Two `proof_cost_split` workloads were run. m2 is the 100 served cmp3
 | `inst_rec` calls that found a node / unread after | 3.04 M / 0.80 M | 17.97 M / 5.49 M |
 | `inst_rec` calls that built a node / unread after | 3.63 M / 1.59 M | 19.30 M / 6.22 M |
 | ... of those built, never read by the checker at all | 0.91 M (25%) | 3.39 M (18%) |
-| shifts under instantiation / unread | 1.15 M / 0.19 M | 5.33 M / 1.32 M |
+| shifts nested in a substitution or a shift (see the next paragraph) / unread | 1.15 M / 0.19 M | 5.33 M / 1.32 M |
 | unread `inst_rec` calls, share of all ticks | 16.4% | 15.1% |
 | ... with the unread shifts under them | 17.7% | 16.8% |
 
@@ -625,6 +625,33 @@ The 15-18% overstates the saving in three ways:
 - It leaves out the canonicity losses above.
 
 So the realistic saving is below the gate.
+
+**Net of the suspensions it would build, delayed substitution saves under 9% of the work count, and nothing at half a
+call per suspension (probe, reverted, 2026-11-23).** This is the gate's probe with each call's parent (the call it
+ran inside, none at top level), using `docs/runs/2026-11-22/patches/a3-inst-net-saving-probe.patch`. Calls are grouped
+by their root, so shifts the checker started are left out. The previous table's shift row counted the shifts nested
+inside those too: only 0.49 M (m2) and 2.27 M (held13) shifts hang under an `instantiate_n`. A forced node hands its
+reader its children, so each child of a read call (and each top-level call) needs a suspension, read or not. Call that
+set S. A suspension costs c calls, so net = unread - c S (runs `2026-11-23-instprobe-net2-m2`, `-net2-held`):
+
+| | m2 | held13 |
+|---|---|---|
+| instantiation calls (`inst_rec` + shifts under them) | 7.16 M | 39.54 M |
+| unread, share of ticks | 2.53 M (17.3%) | 12.57 M (16.2%) |
+| S: children of read calls, and top-level calls | 5.03 M (34.5%) | 29.62 M (38.1%) |
+| net at c = 1/4, 1/2, 1 | 8.7%, 0.1%, -17.2% | 6.6%, -2.9%, -21.9% |
+
+A first version charged a suspension only to the unread children of read calls. It gave 12.6% and 10.7%. Two
+reviewers then saw that a read child pays for its suspension too (workflow `a3-probe-review`). The design note above
+estimates a suspension close to building the node, which puts c near 1. Even at c = 1/4 the net is well under the
+15% gate, and the reviewers name more costs that push it lower:
+- Results used without a node read (`loose`, height and bounds, keys, pointer equality) count as unread.
+- Memo hits make the call tree a graph, so a child built under an unread parent but reached from a read one gets no
+  suspension charged.
+- Inputs that a later, read substitution reads count as unread.
+- The canonicity losses above.
+
+The bookkeeping itself checked sound: no calls were left open at a close, and no results fell outside the region.
 
 **What `conv` reduces, and the type checker's own substitution (probe, reverted, no patch kept, 2026-10-13).** The
 profile at 8334948, by caller: `whnf_rc`'s 35.0% of busy samples is all `check_rc` -> `def_eq` -> `conv_rc` (34.0%
