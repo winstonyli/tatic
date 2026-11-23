@@ -271,7 +271,11 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
     check) job CPU 223 to 363 s (+63%). The driver stops at the first M rise, here one law on one salt, so the M side rests
     on one salt; the cost does not: the every-input proof nearly doubles mining CPU, as the 0.4 s against 87 ms estimate
     said. Salt 1 failed in both arms: a mining thread could not spawn (OS error 1455, the paging file too small) with
-    four arms committing about 4-6 GB each. The routes stay.
+    four arms committing about 4-6 GB each, with about 72 of 88 GB committed machine-wide before any arm (measured
+    after the run; the driver now runs 3 arms). What the routes add is the rules over four variables (16 input bits, past
+    `EVERY_INPUT_BITS`): on salt 2 arm A chose 22 of them and B none, and all 19 of B's rollbacks (25 failed lazy proofs
+    against 0 in A) are winners over four variables, so the extra CPU is the every-input proofs plus the rounds rescored after
+    each rollback. Held-out M did not suffer from their loss (1668 to 1657). The routes stay.
   - *What it leaves unproved, and what false rules cost (2026-10-26, from the same run's mine logs and the admission
     test).* Lazy proofs of winners over the 60 mines: arm A 1664 proved and 1119 failed (554 rollbacks), arm B 1890
     proved and 2 failed (2 rollbacks), so the fallback also removes nearly all rollbacks. Both of B's failures are

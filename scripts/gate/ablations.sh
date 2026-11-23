@@ -4,7 +4,7 @@
 #                                          scripts/gate/streams_ab.sh in one run; pays at an M or held-out rise on any salt, the gate
 #                                          stopped at the first; else by the work counts: costs goes on, mixed and free exit
 #   scripts/gate/ablations.sh <deleted exe> check <ablated-from exe> <switch>   salts 1-2, deleted against ablated: identical or differs
-# Every run is untimed through run.ps1, pinned to CFF at below-normal priority, 4 arms at a time: no verdict reads job
+# Every run is untimed through run.ps1, pinned to CFF at below-normal priority, 3 arms at a time (4 ran out of machine commit on 2026-11-22, run 2026-11-22-abl-routes salt 1): no verdict reads job
 # CPU. Arms are kept in $runs_root/arm-cache (streams_ab.sh's ARM_CACHE): A runs once per build, and a rerun after a
 # stopped driver reuses every arm that finished.
 # Tests: scripts/gate/test_gate.sh. POLL_S (default 30): seconds between looks at a running gate's log.
@@ -29,7 +29,7 @@ gate() { # <name> <A exe> <B exe> <salts...>: the "salt N:" and streams_ab lines
   # run.ps1 names the folder <date>-<name>, adding -2, -3 to a name an earlier driver run already used: ours is the new one
   folders() { ls -d "$runs_root"/*-"$name" "$runs_root"/*-"$name"-[0-9]* 2>/dev/null; }
   before=$(folders)
-  ARM_CACHE=$(cygpath -w "$runs_root/arm-cache") JOBS=4 powershell -NoProfile -File "$wrap" -Kind gate -Name "$name" -Affinity CFF \
+  ARM_CACHE=$(cygpath -w "$runs_root/arm-cache") JOBS=3 powershell -NoProfile -File "$wrap" -Kind gate -Name "$name" -Affinity CFF \
     -Command "bash scripts/gate/streams_ab.sh $a $b $*" < /dev/null > /dev/null 2>&1 &
   pid=$!
   while kill -0 $pid 2>/dev/null; do
