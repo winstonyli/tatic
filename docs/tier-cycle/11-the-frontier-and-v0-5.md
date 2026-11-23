@@ -434,6 +434,13 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
     Peak process 5.1-6.7 GB (the 4-growth sequence built on 4 threads). The probe exes read the held-out files from
     the worktree path compiled into them: run `2026-10-27-xgrid-f9900h` failed at once on every salt after that
     worktree was removed, and `-f9900h2` is its rerun.
+    - *No floor in reach of these seven arms (z1, 2026-11-22; `docs/runs/2026-11-22/scripts/count_floor_fit.py`,
+      no run).* Against the log law (M = 10165 - 772 ln d + 155 for fresh slicing, chi2 1.29 on 4 degrees of freedom
+      at an arm noise of 100), a model that levels off, M = M_inf + A d^-p, fits no better (best chi2 1.32 with M_inf
+      far below 0), and any floor from below 0 up to about 3650 fits within 95% (delta chi2 3.84); a floor of 4000 or
+      more is excluded. So the arms leave at least about 900 held-out M below shared 9900's 4567 unexplained by a
+      floor. The arms that would tell the two apart: at d 5504 (fresh n 2752) the log law predicts 3512 on the shared
+      line, a floor of 3500 predicts 4152, a gap of 640 against a two-arm noise of 140; at d 2752 the gap is 326.
   - *Landed: fresh slices of n = 319* (66a9810, `EXTRAS_N`; run `2026-10-28-land-n319`, gate salts 1-3, `R.exe` against
     `L319.exe` in `2026-10-28-land-exes`, JOBS=2, 39 min). The deep source and fresh slices of the grid's probe, with n
     set directly; shared slices, `STREAM_EXTRAS` and `GEN_F` are gone. Held-out M 5340 against 6400 (-16.6%), loop M
