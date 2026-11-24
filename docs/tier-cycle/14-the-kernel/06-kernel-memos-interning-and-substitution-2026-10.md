@@ -567,21 +567,26 @@ were cheap ones. Kept from it: `instantiate_n_matches_sequential_substitution_in
 `instantiate_n` against one `subst_top` per argument inside one scope with arguments from a small pool, so the memo
 answers across lists; it fails when the memo key ignores the argument list.
 
-**Design note: delayed substitution (no code, 2026-10-13).** The question was whether `instantiate_n` could build a
-child only when something reads it (the 44% of new nodes no one reads, above). Two shapes:
+**Design note: delayed substitution (no code, 2026-10-13; restated for the id arena 2026-11-23).** The question was whether `instantiate_n` could build a
+child only when something reads it (the 44% of new nodes no one reads, above). Two shapes, as they apply to today's
+kernel, where a node is a row in a space's columns (`nodes`, `loose`, `free`, `bounds`, `parents`, `height`), every
+node is hash-consed through `build`, and equality and the memos go by resolved id:
 
-| | A: a new constructor `Subst(body, args, d)` | B: a node whose value is computed on first `Deref` |
+| | A: a new constructor `Subst(body, args, d)` in `Node` | B: a region slot whose node is built on first read |
 |---|---|---|
-| Readers | every `match` on `Expr` gains an arm that forces (238 `Expr::` uses in `kernel.rs`, 204 in its tests, 78 in `kernel_soundness_fuzz.rs`); exhaustive matches make the compiler list them, but any of the 10 `_ =>` arms in `kernel.rs` that match an `Expr` would take `Subst` silently | none change: the kernel's `Rc::deref` forces |
-| Cost on every read | only where `Subst` is matched | a check on every `Deref` of every node, the kernel's hottest path |
-| Missed force | through a `_ =>` arm: a wrong shape, so `same_shape` answers unequal and `infer` errors; incomplete rather than unsound only if each such arm is audited | impossible, but the suspension and its value have different addresses, so address-keyed memos see two nodes |
-| Header (`loose`, `free`) | must be known unforced: an upper bound from the body and the arguments is safe (it only skips less) | the same |
+| Readers | every `match` on `Node` gains an arm that forces; exhaustive matches make the compiler list them, but any of the 16 `_ =>` arms in `check.rs`, `reduce.rs`, `expr.rs` and `bin.rs` would take `Subst` silently (`whnf_step`'s would read it as already in weak head normal form) | no `match` changes if `node_at` forces, but reads do not all go through it: `persist`, `build`, `derive`, `Space::find` and the column readers (`loose_at`, `free_at`, `height_at`, `parents_at`, `bounds_at`) read the columns directly, so each must force or be audited |
+| Cost on every read | only where `Subst` is matched | a check in `node_at` and the column readers, the kernel's hottest path |
+| Missed force | through a `_ =>` arm: a wrong shape, so `same_shape` answers unequal and `infer` errors; incomplete rather than unsound only if each such arm is audited | none through `node_at`, but the slot and its value have different ids, so `same` and the id-keyed memos see two nodes |
+| Header (`loose`, `free`) | must be known unforced: an upper bound from the body and the arguments only skips less in `instantiate_n`, but `hc::uses` answers from `loose` without a walk, so every reader of the header needs an audit | the same |
+| Arguments | the argument list must be stored: `inst_args` maps a list to its id with no way back | the same, in the slot |
 
 Both lose to hash-consing, which is what the kernel's speed now rests on. A node is canonical only if everything under it
 was interned; a suspension can't be interned (its children are unknown until forced), so every term holding one is
-non-canonical. That turns off the pointer shortcuts for all its ancestors: `==` and `eq_noting` compare canonical
-pairs by address and stop, `conv_rc` and the per-scope memos key by address, and the 75% of instantiation interns that
-find an existing node are the sharing that lets later comparisons stop at an address. Forcing could intern the result
+non-canonical. That turns off the id shortcuts for all its ancestors: `same` compares resolved ids and stops, `conv`
+and the region's memos key by id, and the instantiation interns that find an existing node (75% in October, 46-48% on
+the 2026-11-22 workloads below) are the sharing that lets later comparisons stop at an id. Forcing the slot gives it a
+forward to the built node, but an ancestor built over the slot stays a different node from one built over its value.
+Forcing could intern the result
 only by forcing all of its children too, which is eager substitution again. The closure-based evaluator was measured on
 2026-09-30, level with a kernel that had none of today's tables (hash-consing came on 2026-10-01).
 
@@ -652,6 +657,53 @@ estimates a suspension close to building the node, which puts c near 1. Even at 
 - The canonicity losses above.
 
 The bookkeeping itself checked sound: no calls were left open at a close, and no results fell outside the region.
+
+**A suspension costs 330-360 instructions; that is 0.15 to 0.70 of a call, which straddles the kill line, and about
+half a call by inference, which is past it (f1, tax patch, reverted, 2026-11-23).** The question was the c in the net
+above, measured before building any delayed substitution. `docs/runs/2026-11-23/patches/ctax.patch` charges, at every
+`inst_rec` call (the 6.67 M and 37.27 M calls of the probe above, the places a suspension would be made), what the
+cheapest suspension would do, by `TAXMODE` read from `<exe>.env`:
+- mode 1 pushes a region slot with the body's header (no parent bump) and its payload (body, depth, argument id);
+- mode 2 also inserts an `inst` memo entry keyed by the slot where the memo applies;
+- mode 3 also forces: it reads the payload back and writes a forward entry.
+
+Nothing ticks, and on both workloads the `COST` lines and `work()` are identical in every mode. Retired instructions
+for the whole `proof_cost_split` process (`ctax_count.sh`, large OS pages compiled off), m2 12 runs per mode in 3
+rotated batches, held13 4 in 2 (`2026-11-23-ctax-count-m2c`, `-count-held`; m2's mode 0 batch medians agree to
+0.013%, held13's runs to 1.1%):
+
+| | m2 | held13 |
+|---|---|---|
+| mode 0 | 31.73 G | 184.19 G |
+| create, per call | 214 | 235 |
+| memo insert, per memo site | 164 | 221 |
+| force, per call | 136 | 145 |
+| a suspension: create, plus force when read ((S - frontier) / S of them) | 332 | 360 |
+
+The memo insert is left out of a suspension's cost: a real one makes it in place of today's `inst_put` at the same
+site, not in addition (with it, 373 and 428). It is also not free in memory: mode 2's held13 run peaked at 12.9 GB
+against 7.0 GB.
+
+c is that cost over the cost of a call, and the call's cost is the part not measured directly:
+- Over the whole process's instructions per tick (2178, 2369), c is 0.15 and the net is 12.1% and 10.4% of ticks. That
+  divides start-up, parsing and the rewrite search by ticks, so it is a lower bound on c and carries little weight.
+- Mode 4 (no charges) reruns each top-level `inst_rec` with the memo off and the work count and limit restored, and
+  counts its ticks (17.93 M, 92.33 M). At 519 and 513 instructions per rerun tick, c is 0.64 and 0.70, and the net is
+  -4.8% and -10.6% (`2026-11-23-ctax-count-b2-m2`, `-b2-held`, against the same build's mode 0). Every build in a
+  rerun finds its node and its shifts hit the shift memo, so this tick is cheaper than a real one and c is an upper
+  bound.
+- A real call adds to the rerun's tick the builds that make a new node (54% and 52% of `inst_rec` calls, "The gate's
+  probe" above), at about the cost of the slot push, and the memo get and put at the 25-31% of calls where it applies:
+  about 650-700 instructions. c is then 0.47-0.51 (m2) and 0.51-0.55 (held13), past the hard kill of 0.40 and at or
+  past break-even (0.50, 0.42). This is an inference: a call that nets positive needs 664 (m2) and 849 (held13)
+  instructions, and one that clears the kill lines needs over 830 and 900.
+
+Every cost the tax leaves out raises c: the check on every node read that a lazy slot needs, the audit of the
+header's exactness for `hc::uses`, storing the argument lists, the forward's cache misses (the tax forces on a hot
+entry) and the canonicity loss. Two could lower it: unread calls may cost more than the average call, and a count is
+not time; the saved calls are table probes that miss the cache, so the time saving may be larger than the count says.
+Measured and reviewed (workflow `ctax-verdict-review`: patch, arithmetic and verdict lenses); runs, scripts and the
+patch are in `docs/runs/2026-11-23/`.
 
 **What `conv` reduces, and the type checker's own substitution (probe, reverted, no patch kept, 2026-10-13).** The
 profile at 8334948, by caller: `whnf_rc`'s 35.0% of busy samples is all `check_rc` -> `def_eq` -> `conv_rc` (34.0%

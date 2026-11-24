@@ -1,0 +1,202 @@
+diff --git a/crates/church-bv/src/search.rs b/crates/church-bv/src/search.rs
+index bf318bb..1960356 100644
+--- a/crates/church-bv/src/search.rs
++++ b/crates/church-bv/src/search.rs
+@@ -758,6 +758,7 @@ pub fn proof_cost_split() {
+ pub fn run_proof_cost_split() {
+     let job = &mut Job::new(Setup::process());
+     use std::time::{Duration, Instant};
++    if let Some(m) = job.setup().var("TAXMODE") { tatic_kernel::set_tax_mode(m.parse().unwrap()) }
+     tatic_kernel::scoped(|| {
+         let (installed, rules, kv, laws) = check_laws(job);
+         job.with_rules(installed, |job| {
+@@ -793,6 +794,7 @@ pub fn run_proof_cost_split() {
+                 println!("COST {what}: n={} build={:.1}ms check={:.1}ms nodes={} occurrences={}", a.n, a.build.as_secs_f64() * 1e3, a.check.as_secs_f64() * 1e3, a.nodes, a.occ);
+             }
+             println!("COST not-proved={none}");
++            println!("{}", tatic_kernel::tax_report());
+         })
+     });
+ }
+diff --git a/crates/tatic-kernel/src/expr.rs b/crates/tatic-kernel/src/expr.rs
+index 46074d2..77d33d9 100644
+--- a/crates/tatic-kernel/src/expr.rs
++++ b/crates/tatic-kernel/src/expr.rs
+@@ -322,6 +322,10 @@ const BOUND_CAP: u64 = (1 << 24) - 1;
+ 
+ /// The kernel's handle-level reads and builds (`spaces.rs` works on `Ref`s).
+ impl Spaces {
++    pub(crate) fn tax_res(&self, e: &Expr) -> Ref {
++        self.res(e)
++    }
++
+     #[inline(always)]
+     fn res(&self, e: &Expr) -> Ref {
+         self.resolve(e.r, e.epoch)
+diff --git a/crates/tatic-kernel/src/lib.rs b/crates/tatic-kernel/src/lib.rs
+index e1328d2..5f261de 100644
+--- a/crates/tatic-kernel/src/lib.rs
++++ b/crates/tatic-kernel/src/lib.rs
+@@ -42,6 +42,8 @@ use std::fmt;
+ use spaces::{IdMap, IdSet, Ref, Spaces};
+ 
+ mod spaces;
++mod tax;
++pub use tax::{set_tax_mode, tax_report};
+ mod postulates;
+ mod expr;
+ mod stack;
+diff --git a/crates/tatic-kernel/src/spaces.rs b/crates/tatic-kernel/src/spaces.rs
+index 38f452d..102d9f0 100644
+--- a/crates/tatic-kernel/src/spaces.rs
++++ b/crates/tatic-kernel/src/spaces.rs
+@@ -451,8 +451,31 @@ impl Spaces {
+         true
+     }
+ 
++    /// f1 tax mode 4: the work count and limit, the limit lifted so a rerun cannot trip it.
++    pub(crate) fn tax_save(&self) -> (u64, u64) {
++        let s = (self.work.get(), self.limit.get());
++        self.limit.set(u64::MAX);
++        s
++    }
++    pub(crate) fn tax_restore(&self, (w, l): (u64, u64)) {
++        self.work.set(w);
++        self.limit.set(l);
++    }
++
++    /// f1 tax: a region slot carrying `x`'s header (no parent bump); its key bits, or None with no region open.
++    pub(crate) fn tax_slot(&self, x: &crate::Expr) -> Option<u32> {
++        let x = self.tax_res(x);
++        let i = self.inner();
++        if i.epoch == 0 { return None }
++        let c = if x.in_region() { &i.region.cols } else { &i.persistent.cols };
++        let k = x.index();
++        let (n, lo, fr, h) = (c.nodes[k], c.loose[k], c.free[k], c.height[k]);
++        Some(i.region.cols.push(true, n, (lo, fr), 0, h).0)
++    }
++
+     /// Closes the open region: its nodes, `copies`, twins and memos are emptied, and every handle into it is dead.
+     pub(crate) fn close(&self) {
++        crate::tax::close();
+         let i = self.inner();
+         i.epoch = 0;
+         i.w = u32::MAX;
+diff --git a/crates/tatic-kernel/src/subst.rs b/crates/tatic-kernel/src/subst.rs
+index 880a416..c57fcfa 100644
+--- a/crates/tatic-kernel/src/subst.rs
++++ b/crates/tatic-kernel/src/subst.rs
+@@ -79,7 +79,9 @@ pub(super) fn instantiate_n(s: &Spaces, e: &Expr, args: &[&Expr], d: u32) -> Exp
+     if let Some(r) = hc::inst_get(s, e, d, id) {
+         return r;
+     }
++    crate::tax::site(s, e, d, id, true);
+     let r = inst_rec(s, e, args, d, id);
++    crate::tax::rerun(s, || { let _ = inst_rec(s, e, args, d, id); });
+     hc::inst_put(s, e, d, id, &r);
+     r
+ }
+@@ -97,10 +99,11 @@ fn inst_rec(s: &Spaces, e: &Expr, args: &[&Expr], d: u32, id: u32) -> Expr {
+         if s.loose(&x) != u32::MAX && !hc::uses(s, &x, d, m) {
+             return shift_child(s, &x, d + m, -(m as i32));
+         }
+-        let memo = s.shared(&x) && !hc::low(s, &x);
++        let memo = s.shared(&x) && !hc::low(s, &x) && !crate::tax::rerunning();
+         if memo && let Some(r) = hc::inst_get(s, &x, d, id) {
+             return r;
+         }
++        crate::tax::site(s, &x, d, id, memo);
+         let r = inst_rec(s, &x, args, d, id);
+         if memo {
+             hc::inst_put(s, &x, d, id, &r);
+diff --git a/crates/tatic-kernel/src/tax.rs b/crates/tatic-kernel/src/tax.rs
+new file mode 100644
+index 0000000..52aad2c
+--- /dev/null
++++ b/crates/tatic-kernel/src/tax.rs
+@@ -0,0 +1,85 @@
++//! Throwaway f1 tax (2026-11-23): the cost c of one delayed-substitution suspension, charged at every place one would be
++//! made (an `inst_rec` call: `go`'s miss path and `instantiate_n`'s top-level call) without building delayed substitution.
++//! Modes (`TAXMODE` in `<exe>.env`, set by church-bv's `proof-cost-split`), each adding to the one before:
++//! 0 none (the branch and the site counter only); 1 create: a region slot with the body's header (no parent bump) and its
++//! pending payload (body, depth, argument id); 2 also an `inst`-memo insert keyed by the slot where the memo applies;
++//! 3 also the force: the payload read back and a forward entry written. Mode 4 charges nothing but reruns each top-level `inst_rec`
++//! (memo off, work count and limit saved and restored): instructions per rerun tick, an under-estimate of a call's cost (its
++//! builds all find nodes, its shifts hit the shift memo), so c from it reads high. Nothing ticks, so `work()` and answers match mode 0.
++use std::cell::{Cell, RefCell};
++use std::sync::atomic::{AtomicU8, Ordering::Relaxed};
++
++static MODE: AtomicU8 = AtomicU8::new(0);
++
++thread_local! {
++    static SITES: Cell<[u64; 3]> = const { Cell::new([0; 3]) };
++    pub(crate) static PEND: RefCell<Vec<(u32, u32, u32)>> = const { RefCell::new(Vec::new()) };
++    pub(crate) static FWD: RefCell<Vec<u32>> = const { RefCell::new(Vec::new()) };
++    static SINK: Cell<u64> = const { Cell::new(0) };
++    static RERUN: Cell<bool> = const { Cell::new(false) };
++    static RTICKS: Cell<u64> = const { Cell::new(0) };
++}
++
++pub fn set_tax_mode(m: u8) {
++    MODE.store(m, Relaxed);
++}
++
++/// One site: `x` is the child (or top-level term) whose instantiation would be suspended; `memo` whether the memo applies.
++#[inline(never)]
++pub(crate) fn site(s: &crate::Spaces, x: &crate::Expr, d: u32, id: u32, memo: bool) {
++    let m = MODE.load(Relaxed);
++    if RERUN.get() {
++        return;
++    }
++    SITES.with(|c| { let mut a = c.get(); a[0] += 1; a[1] += memo as u64; c.set(a) });
++    if m == 0 || m == 4 {
++        return;
++    }
++    let Some(slot) = s.tax_slot(x) else {
++        SITES.with(|c| { let mut a = c.get(); a[2] += 1; c.set(a) });
++        return;
++    };
++    let body = s.key(x);
++    PEND.with(|p| p.borrow_mut().push((body, d, id)));
++    if m >= 2 && memo {
++        s.memos.borrow_mut().inst.insert((slot, d, id), slot);
++    }
++    if m >= 3 {
++        let k = (slot & 0x7fff_ffff) as usize;
++        let (b, dd, ii) = PEND.with(|p| *p.borrow().last().unwrap());
++        FWD.with(|f| {
++            let f = &mut *f.borrow_mut();
++            if f.len() <= k { f.resize(k + 1, u32::MAX) }
++            f[k] = b ^ dd ^ ii;
++        });
++        SINK.with(|c| c.set(c.get().wrapping_add(k as u64)));
++    }
++}
++
++pub(crate) fn rerunning() -> bool {
++    RERUN.get()
++}
++
++/// Mode 4: run `f` (a repeat of a top-level `inst_rec`) with no work counted and no limit.
++pub(crate) fn rerun(s: &crate::Spaces, f: impl FnOnce()) {
++    if MODE.load(Relaxed) != 4 || RERUN.get() {
++        return;
++    }
++    let saved = s.tax_save();
++    RERUN.set(true);
++    f();
++    RERUN.set(false);
++    RTICKS.set(RTICKS.get() + s.work() - saved.0);
++    s.tax_restore(saved);
++}
++
++/// Region close: the slots' side tables die with the region.
++pub(crate) fn close() {
++    PEND.with(|p| p.borrow_mut().clear());
++    FWD.with(|f| f.borrow_mut().clear());
++}
++
++pub fn tax_report() -> String {
++    let a = SITES.with(|c| c.get());
++    format!("tax: mode {} work {} sites {} memo-sites {} no-region {} rerun-ticks {} sink {}", MODE.load(Relaxed), crate::work(), a[0], a[1], a[2], RTICKS.get(), SINK.with(|c| c.get()) & 1)
++}
