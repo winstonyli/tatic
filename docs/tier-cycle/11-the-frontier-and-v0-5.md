@@ -459,6 +459,13 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
       calls itself from four sites, as `embeds` does, about 400 frames deep. Salts 1 and 3 were rerun on 8482070 with
       xgrid.patch and both fix commits, built on nightly 2026-11-10 (`floor4x_build.sh`, exe `F39600hfix.exe`):
       salt 1 gives the old build's rules, held-out lines and bands exactly, and salt 3 finished in 36 min.
+      The earlier arms on the same exes show no such hang (e4, 2026-11-23): within each of the 2026-10-27 xgrid arms
+      B's job CPU varies at most 23% across salts, and the ladder's per-loop mine seconds (fresh 9900, f 0.08) stay in
+      166-622 s. Salt 1 took 18% less job CPU on the fixed build (11900 s against 14432) with the same rules; the
+      nightly changed too, so that share is not attributed to `embeds`.
+      A nearer arm would not narrow the floor (e3, 2026-11-23, from the eight-arm fits): at 19800 extras (d about
+      2900) floors of 1800 and 4000 predict fresh M 4448 and 4545, 0.7 two-arm sigma apart; at 59400 and 79200, 2.6
+      and 3.1. Only a farther arm discriminates, and its job CPU grows about linearly with the extras.
   - *Landed: fresh slices of n = 319* (66a9810, `EXTRAS_N`; run `2026-10-28-land-n319`, gate salts 1-3, `R.exe` against
     `L319.exe` in `2026-10-28-land-exes`, JOBS=2, 39 min). The deep source and fresh slices of the grid's probe, with n
     set directly; shared slices, `STREAM_EXTRAS` and `GEN_F` are gone. Held-out M 5340 against 6400 (-16.6%), loop M
