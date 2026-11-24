@@ -1,5 +1,5 @@
 diff --git a/crates/church-bv/src/search.rs b/crates/church-bv/src/search.rs
-index bf318bb..1960356 100644
+index bf318bb..db61d5d 100644
 --- a/crates/church-bv/src/search.rs
 +++ b/crates/church-bv/src/search.rs
 @@ -758,6 +758,7 @@ pub fn proof_cost_split() {
@@ -14,7 +14,7 @@ index bf318bb..1960356 100644
                  println!("COST {what}: n={} build={:.1}ms check={:.1}ms nodes={} occurrences={}", a.n, a.build.as_secs_f64() * 1e3, a.check.as_secs_f64() * 1e3, a.nodes, a.occ);
              }
              println!("COST not-proved={none}");
-+            println!("{}", tatic_kernel::tax_report());
++            println!("{}", tatic_kernel::tax_report());            println!("{}", tatic_kernel::inst_report());
          })
      });
  }
@@ -34,7 +34,7 @@ index 46074d2..77d33d9 100644
      fn res(&self, e: &Expr) -> Ref {
          self.resolve(e.r, e.epoch)
 diff --git a/crates/tatic-kernel/src/lib.rs b/crates/tatic-kernel/src/lib.rs
-index e1328d2..5f261de 100644
+index e1328d2..5744f5d 100644
 --- a/crates/tatic-kernel/src/lib.rs
 +++ b/crates/tatic-kernel/src/lib.rs
 @@ -42,6 +42,8 @@ use std::fmt;
@@ -42,7 +42,7 @@ index e1328d2..5f261de 100644
  
  mod spaces;
 +mod tax;
-+pub use tax::{set_tax_mode, tax_report};
++pub use tax::{inst_report, set_tax_mode, tax_report};
  mod postulates;
  mod expr;
  mod stack;
@@ -83,20 +83,26 @@ index 38f452d..102d9f0 100644
          i.epoch = 0;
          i.w = u32::MAX;
 diff --git a/crates/tatic-kernel/src/subst.rs b/crates/tatic-kernel/src/subst.rs
-index 880a416..c57fcfa 100644
+index 880a416..ac418da 100644
 --- a/crates/tatic-kernel/src/subst.rs
 +++ b/crates/tatic-kernel/src/subst.rs
-@@ -79,7 +79,9 @@ pub(super) fn instantiate_n(s: &Spaces, e: &Expr, args: &[&Expr], d: u32) -> Exp
+@@ -79,8 +79,13 @@ pub(super) fn instantiate_n(s: &Spaces, e: &Expr, args: &[&Expr], d: u32) -> Exp
      if let Some(r) = hc::inst_get(s, e, d, id) {
          return r;
      }
+-    let r = inst_rec(s, e, args, d, id);
+-    hc::inst_put(s, e, d, id, &r);
 +    crate::tax::site(s, e, d, id, true);
-     let r = inst_rec(s, e, args, d, id);
-+    crate::tax::rerun(s, || { let _ = inst_rec(s, e, args, d, id); });
-     hc::inst_put(s, e, d, id, &r);
++    let r = crate::tax::inst_span(s, || {
++        let r = inst_rec(s, e, args, d, id);
++        crate::tax::rerun(s, || { let _ = inst_rec(s, e, args, d, id); });
++        hc::inst_put(s, e, d, id, &r);
++        r
++    });
      r
  }
-@@ -97,10 +99,11 @@ fn inst_rec(s: &Spaces, e: &Expr, args: &[&Expr], d: u32, id: u32) -> Expr {
+ 
+@@ -97,10 +102,11 @@ fn inst_rec(s: &Spaces, e: &Expr, args: &[&Expr], d: u32, id: u32) -> Expr {
          if s.loose(&x) != u32::MAX && !hc::uses(s, &x, d, m) {
              return shift_child(s, &x, d + m, -(m as i32));
          }
@@ -111,10 +117,10 @@ index 880a416..c57fcfa 100644
              hc::inst_put(s, &x, d, id, &r);
 diff --git a/crates/tatic-kernel/src/tax.rs b/crates/tatic-kernel/src/tax.rs
 new file mode 100644
-index 0000000..52aad2c
+index 0000000..1eb6dd1
 --- /dev/null
 +++ b/crates/tatic-kernel/src/tax.rs
-@@ -0,0 +1,85 @@
+@@ -0,0 +1,110 @@
 +//! Throwaway f1 tax (2026-11-23): the cost c of one delayed-substitution suspension, charged at every place one would be
 +//! made (an `inst_rec` call: `go`'s miss path and `instantiate_n`'s top-level call) without building delayed substitution.
 +//! Modes (`TAXMODE` in `<exe>.env`, set by church-bv's `proof-cost-split`), each adding to the one before:
@@ -199,4 +205,29 @@ index 0000000..52aad2c
 +pub fn tax_report() -> String {
 +    let a = SITES.with(|c| c.get());
 +    format!("tax: mode {} work {} sites {} memo-sites {} no-region {} rerun-ticks {} sink {}", MODE.load(Relaxed), crate::work(), a[0], a[1], a[2], RTICKS.get(), SINK.with(|c| c.get()) & 1)
++}
++
++thread_local! {
++    static INST: Cell<(u64, u64, u64, bool)> = const { Cell::new((0, 0, 0, false)) };   // top-level calls, ticks, ns, inside
++}
++
++/// Mode 5 (g2): count the ticks and wall time inside each outermost `instantiate_n` recursion and memo insert, for the
++/// cost of an instantiation tick; nothing else changes.
++pub(crate) fn inst_span<R>(s: &crate::Spaces, f: impl FnOnce() -> R) -> R {
++    let (c, t, ns, inside) = INST.get();
++    if MODE.load(Relaxed) != 5 || inside {
++        return f();
++    }
++    INST.set((c, t, ns, true));
++    let w = s.work();
++    let t0 = std::time::Instant::now();
++    let r = f();
++    let dt = t0.elapsed().as_nanos() as u64;
++    INST.set((c + 1, t + s.work() - w, ns + dt, false));
++    r
++}
++
++pub fn inst_report() -> String {
++    let (c, t, ns, _) = INST.get();
++    format!("inst: calls {c} ticks {t} ns {ns}")
 +}

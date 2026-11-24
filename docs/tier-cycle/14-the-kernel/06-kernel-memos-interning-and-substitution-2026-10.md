@@ -696,7 +696,7 @@ c is that cost over the cost of a call, and the call's cost is the part not meas
   probe" above), at about the cost of the slot push, and the memo get and put at the 25-31% of calls where it applies:
   about 650-700 instructions. c is then 0.47-0.51 (m2) and 0.51-0.55 (held13), past the hard kill of 0.40 and at or
   past break-even (0.50, 0.42). This is an inference: a call that nets positive needs 664 (m2) and 849 (held13)
-  instructions, and one that clears the kill lines needs over 830 and 900.
+  instructions, and one that clears the kill lines needs over 830 and 900. The next section measured it: 841 and 837, on a build where a suspension costs 281.
 
 Every cost the tax leaves out raises c: the check on every node read that a lazy slot needs, the audit of the
 header's exactness for `hc::uses`, storing the argument lists, the forward's cache misses (the tax forces on a hot
@@ -704,6 +704,41 @@ entry) and the canonicity loss. Two could lower it: unread calls may cost more t
 not time; the saved calls are table probes that miss the cache, so the time saving may be larger than the count says.
 Measured and reviewed (workflow `ctax-verdict-review`: patch, arithmetic and verdict lenses); runs, scripts and the
 patch are in `docs/runs/2026-11-23/`.
+
+**A call costs 840 instructions, so c is 0.37-0.39: past the kill line on both workloads, under the hard kill, and the
+net is 1-4% of ticks (g2, callgrind, tax patch, reverted, 2026-11-23).** The previous section's inference of 650-700
+instructions per call was wrong. Here the cost is counted directly, with both sides of c on one build, so the platform
+cancels. The tax patch (`docs/runs/2026-11-23/patches/ctax.patch`) gained mode 5, which counts the ticks inside each
+outermost `instantiate_n`'s `inst_rec` and memo insert: 7,158,458 ticks over 1,207,832 calls on m2, 39,542,079 over
+8,120,237 on held13. These are the probe's instantiation calls above, and the `COST` lines and `work()` match mode 0.
+Under callgrind in WSL (`ctax_cg.sh`, `ctax_cgparse.py`; runs `2026-11-23-ctax-cg-modes`, `-ctax-inst5`), those calls
+are the edges from `instantiate_n` into `inst_rec` and `hc::inst_put`. Their inclusive instruction counts, less the
+harness's own site counter inside them (35 per site), are the cost. The same build's modes 0-3 give the tax. Mode 0
+repeats to 30 instructions in 29.8 G, and answers are identical in all four modes:
+
+| | m2 | held13 |
+|---|---|---|
+| instructions, whole process (mode 0) | 29.80 G | 168.80 G |
+| outermost instantiation, share of them | 6.02 G (20.2%) | 33.11 G (19.6%) |
+| per instantiation tick | 841 | 837 |
+| tax per site: create, memo insert, force | 182, 34, 115 | 183, 44, 115 |
+| a suspension: create plus force when read | 281 | 281 |
+| c with the memo insert (the pre-registered form) | 0.374: net 4.4% | 0.389: net 1.4% |
+| c without it | 0.334: net 5.8% | 0.336: net 3.4% |
+
+Against the pre-registered lines (kill at 0.36 on m2 and 0.29 on held13, hard kill at 0.40), c is past the kill line
+on both workloads in the pre-registered form, and on held13 in either form. It is under the hard kill and under
+break-even (0.50, 0.42). The net is 1-6% of ticks: unread work bounds it at 16-17% of ticks even at c = 0, and
+instantiation is a fifth of the instructions, so in instructions the gain is 0.5-2.4% of the process. Every cost the
+tax leaves out (previous section) raises c; 0.01-0.03 more crosses the hard kill.
+
+Two things the counts do not settle. A count is not time: a samply profile of the same build on Windows
+(`ctax_prof.sh`, run `2026-11-23-ctax-prof`) puts the outermost instantiations at 27% (m2) and 25% (held13) of busy
+samples, against 20% of instructions, so instantiation runs at a lower IPC than the rest. If the suspension's
+instructions ran at the program's average IPC, c in time would be about 0.25. That is unmeasured, and memo inserts that
+miss the cache would push the other way. Also, leaves and shift-only children count in S and in unread alike; a design
+that never suspends them changes both sides, by an amount no probe here splits. Reviewed (workflow `g2-verify`:
+measurement, model and refutation lenses; the harness correction came from it).
 
 **What `conv` reduces, and the type checker's own substitution (probe, reverted, no patch kept, 2026-10-13).** The
 profile at 8334948, by caller: `whnf_rc`'s 35.0% of busy samples is all `check_rc` -> `def_eq` -> `conv_rc` (34.0%
