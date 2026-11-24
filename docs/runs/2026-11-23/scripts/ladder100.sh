@@ -5,7 +5,10 @@
 # arm, S1650 at MINE_JOIN_VISIT=1000, which should give xgrid-s1650's salt-1 held-out M exactly. Each arm runs
 # streams_ab.sh against R.exe on the given salts into $RUN_DIR/<arm>, with R's arms reused through a run-private
 # ARM_CACHE. Prints "ARM <name> held <B's held-out M> jobcpu <B's job CPU>" per arm. Needs RUN_DIR (run.ps1).
-# Usage: ladder100.sh <salts...>   (ARMS="..." picks arms; default all, cheapest first)
+# Usage: ladder100.sh <salts...>   (ARMS="..." picks arms; default all, cheapest first; an arm named <arm>@<n> runs
+# that arm at MINE_JOIN_VISIT=n, as o2 ran F9900h@30)
+# The worktree was removed after o2 (2026-11-24); to rerun, `git worktree add --detach .claude/worktrees/xgrid 8482070`,
+# apply docs/runs/2026-11-23/patches/ladder100-worktree.patch (the whole tree), build tools/runs, then J100 (floor4x_build.sh).
 cd "$USERPROFILE/Documents/GitHub/tatic/.claude/worktrees/xgrid" || exit 2
 X="$LOCALAPPDATA/claude-runs/tatic/2026-10-27-xgrid-exes"
 E="$LOCALAPPDATA/claude-runs/tatic/2026-11-23-floor4x-exes"
@@ -14,6 +17,7 @@ mkdir -p "$L"
 export JOBS=1 ARM_MB=${ARM_MB:-14336} ARM_CACHE="$(cygpath -w "$RUN_DIR/arm-cache")"
 envof() { # <arm>: the arm's .exe.env as the 2026-10-27 or 2026-11-23 grid ran it
   case $1 in
+    *@*) envof ${1%@*}; echo "MINE_JOIN_VISIT=${1#*@}" ;;
     check) printf 'PROBE_EXTRAS=1650\nMINE_JOIN_VISIT=1000\n' ;;
     F39600h) cat "$E/F39600hfix.exe.env" ;;
     F79200h) cat "$E/F79200hfix.exe.env" ;;

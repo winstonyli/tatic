@@ -448,7 +448,7 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
       1489) against R's 6400 (2037, 2133, 2230), loop M 406 against 477. Of z1's fits, the log law predicts 3623, so the
       arm sits 699 above it, 4.9 two-arm sigma; a floor of 3500 predicts 4263 (+59) and one of 3650 predicts 4303
       (+19). Refitted with all eight arms, the log law goes to chi2 20.4 on 5 degrees of freedom (from 1.29 on 4), and
-      the levelling model fits at chi2 4.64 on 4 with M_inf 3400 on the shared line (p 0.40; any M_inf from 1800 to
+      the levelling model fits at chi2 4.64 on 4 with M_inf 3400 on the shared line (exponent p 0.40; any M_inf from 1800 to
       4000 within 95%), the fresh line 155 above it. So held-out M levels off as the extras grow: the best fit's fresh
       floor, 3555, is 44% below R, where fresh 9900's 4690 is 27% below and this arm's 4322 is 32% below. The cost is
       about 50 times R's job CPU per salt (11150-11900 s against 186-235 s on the fixed build).
@@ -482,7 +482,7 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
       `R.exe`, 1 h 44 min; `docs/runs/2026-11-23/scripts/ladder100.sh`, `ladder100_fit.py`).* All nine arms rerun on one
       exe, the floor build with main's 448782f ported (`docs/runs/2026-11-23/patches/ladder100-mine-join-visit.patch`),
       each with its old arm settings; R is unchanged (held-out M 6400). A check arm at `MINE_JOIN_VISIT=1000` gave
-      xgrid-s1650's salt 1 exactly (held-out M 1900, loop M 155, job CPU 403 s). Held-out M by arm, budget 1000 then
+      xgrid-s1650's salt 1 exactly in held-out M (1900), loop M (155) and work counts (job CPU 403 s against 454). Held-out M by arm, budget 1000 then
       100: shared 1650 6112, 5943; shared 3300 5564, 5366; fresh 4950 f 0.08 5291, 5180; shared 4950 5167, 4998; fresh
       4950 f 0.16 4885, 4579; fresh 9900 f 0.08 4690, 4408; shared 9900 4567, 4435; fresh 39600 4322, 4094; fresh
       79200 (none), 3965. So the smaller budget lowers every arm, by 111-306 (mean 199, against a two-arm noise of 141),
@@ -491,10 +491,16 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
       the mines), and the arm noise of 100 is assumed to carry over. Fitted to the eight arms short of 79200, the log
       law predicts 3400 for it and the arm sits 565 above, 4.0 two-arm sigma; floors of 3400-3650 predict it within
       0.4 sigma, one of 2000 is 2.3 sigma off and one of 0 3.1. With all nine arms the log law is at chi2 38.0 on 6
-      degrees of freedom and the levelling model at 7.90 on 5, M_inf 3400 on the shared line (p 0.44; consistent
+      degrees of freedom and the levelling model at 7.90 on 5, M_inf 3400 on the shared line (exponent p 0.44; consistent
       2700-3800, from 1800-4000 at budget 1000), the fresh line 91 above it. So held-out M levels off: the fresh
       floor, 3491, is 45% below R (3555 and 44% at budget 1000), and the budget of 100 moves the arms down without
       moving the floor.
+      Below 100 the gain stops (o2, run `2026-11-24-ladder100-b30`, `ladder100.sh` with `ARMS=F9900h@30`): fresh
+      9900, f 0.08, at a mine budget of 30 gives held-out M 4556 (by salt 1577, 1430, 1549) against 4408 at 100 and
+      4690 at 1000, 148 worse than at 100 (1.0 two-arm sigma) for 26% less job CPU (768 s against 1039). R's arm,
+      rerun rather than reused, repeated exactly (held-out M 6400, loop M 477). So of the three budgets 100 is best,
+      and one arm cannot place the optimum between 30 and 1000 more closely. The worktree behind these runs was then
+      removed; `docs/runs/2026-11-23/patches/ladder100-worktree.patch` is its whole tree on 8482070.
   - *Landed: fresh slices of n = 319* (66a9810, `EXTRAS_N`; run `2026-10-28-land-n319`, gate salts 1-3, `R.exe` against
     `L319.exe` in `2026-10-28-land-exes`, JOBS=2, 39 min). The deep source and fresh slices of the grid's probe, with n
     set directly; shared slices, `STREAM_EXTRAS` and `GEN_F` are gone. Held-out M 5340 against 6400 (-16.6%), loop M

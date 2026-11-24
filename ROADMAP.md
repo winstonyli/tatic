@@ -16,9 +16,13 @@ Every milestone serves at least one of these; work that serves none needs a stat
    `docs/decisions/2026-11-10-v08-shape-and-any-backend.md`.
 2. **A kernel that improves itself.** It mines rewrite rules from the laws it proves, so later proofs are cheaper, and
    grows its own vocabulary through checked definitions, on the premise that a fixed vocabulary saturates (`docs/tier-cycle/`,
-   "Idea" and "Risks"; the miner in `crates/church-bv/src/`). That premise is unmeasured: on the fixed vocabulary,
-   held-out M still falls with mining count, with no plateau by 9900 laws, so the limit found so far is CPU, not
-   saturation (`docs/tier-cycle/`, "Count and slicing").
+   "Idea" and "Risks"; the miner in `crates/church-bv/src/`). That premise now has its first measurement: on the
+   fixed vocabulary, held-out M falls with distinct mined laws, and a levelling fit beats the log law at the mines'
+   budget of 1000 (eight arms, extras up to 39600) and of 100 (the same arms plus one at 79200). The fitted fresh
+   floor is about 45% below the base R (held-out M 6400; the shared-line floor is consistent from 2700 to 3800 at
+   budget 100), and the lowest arm measured is 38% below (`docs/tier-cycle/`, "A floor, at four times the extras";
+   `docs/tier-cycle/`, "The floor holds at the mines' budget of 100"). Whether the floor belongs to the vocabulary,
+   rather than to the law generator or the miner, is not yet tested.
 3. **The KR&R tier of a cycle with a GPU model.** A learned model on the GPU tier (nothing
    built; the idea came from the tiered-AI direction of the inactive scratchtape repo, which this repo does not rely on) proposes what to explore; the kernel checks and proves it, and returns rules and signals.
    The model's output is untrusted (`docs/tier-cycle/`, "Idea").

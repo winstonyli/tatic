@@ -7,6 +7,7 @@
 # docs/runs/2026-11-23/patches/floor4x-worktree.patch and (for the fix build) cherry-pick -n a5cb874 9c09edf; i1's
 # F79200hfix also applies patches/floor8x-stack-floor.patch (main's 94ad5f4, ported). Build tools/runs there first
 # (cargo build --release in tools/runs), or streams_ab stops at once.
+# Removed again after m1 and o2 (2026-11-24): patches/ladder100-worktree.patch is the whole tree then, on 8482070.
 # Usage: [B=<exe name>] floor4x.sh <salts...>
 cd "$USERPROFILE/Documents/GitHub/tatic/.claude/worktrees/xgrid" || exit 2
 E="$LOCALAPPDATA/claude-runs/tatic/2026-11-23-floor4x-exes"

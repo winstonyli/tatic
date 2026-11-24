@@ -88,7 +88,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   held-out laws and their twins, each mine its own n = `EXTRAS_N` (319) in fresh slices, drawn at the salt (`GEN_DRAW`
   moves the draw). Before it: the first 1650 laws of phase 0 of the 2-growth sequence, n = ⌊0.16 L⌋ in shared slices.
   One entry per knob:
-  (a) *Count n.* Held-out M falls about 770 per e-fold of n with no knee, and walk grows about linearly in n, so n is
+  (a) *Count n.* Held-out M falls about 770 per e-fold of n with no knee up to 9900 extras (farther arms bend it
+  to a floor: "A floor, at four times the extras"), and walk grows about linearly in n, so n is
   a price, not an optimum ("Count and slicing", runs `2026-10-27-xgrid-*`); 319 bought most of the gain at a fraction
   of 9900's CPU (the landing gate: "Count and slicing", run `2026-10-28-land-n319`). The share f (`GEN_F`) went with
   it: n is set directly. Cheaper ways to the same held-out M (2026-10-28, "Cutting a mine short" and "A join budget
