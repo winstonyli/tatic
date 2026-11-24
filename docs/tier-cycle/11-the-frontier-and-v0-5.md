@@ -478,6 +478,23 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
       join's own (`eq` 9%, `match_in` 8%, `Cells::find` 6%, `subst_sig` 5%). So the extras' cost is the mines' failed
       joins, as in "A join budget for the mines alone", and the ladder was rerun at main's mine budget of 100 (m1, run
       `2026-11-24-ladder100`) rather than at 1000.
+    - *The floor holds at the mines' budget of 100 (m1, 2026-11-24; run `2026-11-24-ladder100`, gate salts 1-3 against
+      `R.exe`, 1 h 44 min; `docs/runs/2026-11-23/scripts/ladder100.sh`, `ladder100_fit.py`).* All nine arms rerun on one
+      exe, the floor build with main's 448782f ported (`docs/runs/2026-11-23/patches/ladder100-mine-join-visit.patch`),
+      each with its old arm settings; R is unchanged (held-out M 6400). A check arm at `MINE_JOIN_VISIT=1000` gave
+      xgrid-s1650's salt 1 exactly (held-out M 1900, loop M 155, job CPU 403 s). Held-out M by arm, budget 1000 then
+      100: shared 1650 6112, 5943; shared 3300 5564, 5366; fresh 4950 f 0.08 5291, 5180; shared 4950 5167, 4998; fresh
+      4950 f 0.16 4885, 4579; fresh 9900 f 0.08 4690, 4408; shared 9900 4567, 4435; fresh 39600 4322, 4094; fresh
+      79200 (none), 3965. So the smaller budget lowers every arm, by 111-306 (mean 199, against a two-arm noise of 141),
+      and costs far less: the 39600 arm's B took 2870 s of job CPU over three salts against 11150-11900 s per salt, the
+      79200 arm 6037 s (peak job 10.0 GB). The d values are the budget-1000 arms' (the extras generator sets them, not
+      the mines), and the arm noise of 100 is assumed to carry over. Fitted to the eight arms short of 79200, the log
+      law predicts 3400 for it and the arm sits 565 above, 4.0 two-arm sigma; floors of 3400-3650 predict it within
+      0.4 sigma, one of 2000 is 2.3 sigma off and one of 0 3.1. With all nine arms the log law is at chi2 38.0 on 6
+      degrees of freedom and the levelling model at 7.90 on 5, M_inf 3400 on the shared line (p 0.44; consistent
+      2700-3800, from 1800-4000 at budget 1000), the fresh line 91 above it. So held-out M levels off: the fresh
+      floor, 3491, is 45% below R (3555 and 44% at budget 1000), and the budget of 100 moves the arms down without
+      moving the floor.
   - *Landed: fresh slices of n = 319* (66a9810, `EXTRAS_N`; run `2026-10-28-land-n319`, gate salts 1-3, `R.exe` against
     `L319.exe` in `2026-10-28-land-exes`, JOBS=2, 39 min). The deep source and fresh slices of the grid's probe, with n
     set directly; shared slices, `STREAM_EXTRAS` and `GEN_F` are gone. Held-out M 5340 against 6400 (-16.6%), loop M
