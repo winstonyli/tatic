@@ -441,6 +441,24 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
       more is excluded. So the arms leave at least about 900 held-out M below shared 9900's 4567 unexplained by a
       floor. The arms that would tell the two apart: at d 5504 (fresh n 2752) the log law predicts 3512 on the shared
       line, a floor of 3500 predicts 4152, a gap of 640 against a two-arm noise of 140; at d 2752 the gap is 326.
+      The eighth arm, next, ran on the fresh line and finds the floor.
+    - *A floor, at four times the extras (b1, 2026-11-23; runs `2026-11-23-floor4x-s1b`, `-floor4x-s23` and
+      `-floor4x-fix-s13`, gate salts 1-3 against `R.exe`; `docs/runs/2026-11-23/scripts/floor4x.sh`, `floor_test.py`).*
+      Fresh slicing, f 0.08, 39600 extras: n 2914-2919 per mine, d about 5828. Held-out M 4322 (by salt 1417, 1416,
+      1489) against R's 6400 (2037, 2133, 2230), loop M 406 against 477. Of z1's fits, the log law predicts 3623, so the
+      arm sits 699 above it, 4.9 two-arm sigma; a floor of 3500 predicts 4263 (+59) and one of 3650 predicts 4303
+      (+19). Refitted with all eight arms, the log law goes to chi2 20.4 on 5 degrees of freedom (from 1.29 on 4), and
+      the levelling model fits at chi2 4.64 on 4 with M_inf 3400 on the shared line (p 0.40; any M_inf from 1800 to
+      4000 within 95%), the fresh line 155 above it. So held-out M levels off as the extras grow: the best fit's fresh
+      floor, 3555, is 44% below R, where fresh 9900's 4690 is 27% below and this arm's 4322 is 32% below. The cost is
+      about 50 times R's job CPU per salt (11150-11900 s against 186-235 s on the fixed build).
+      The arm ran on the 2026-10-27 exes (8482070), which predate the `embeds` fix (a5cb874 and 9c09edf; "A join
+      budget for the mines alone"), and hit that hang. Salt 2's two slowest mine rounds took 6674 s and 10141 s with
+      ordinary work counts; salt 3 stalled 12 h in one round, one thread busy and the other scoring workers idle.
+      40 stack samples of that thread (`stack_sample.ps1` of 2026-10-28, no PDB) all fell in one function that
+      calls itself from four sites, as `embeds` does, about 400 frames deep. Salts 1 and 3 were rerun on 8482070 with
+      xgrid.patch and both fix commits, built on nightly 2026-11-10 (`floor4x_build.sh`, exe `F39600hfix.exe`):
+      salt 1 gives the old build's rules, held-out lines and bands exactly, and salt 3 finished in 36 min.
   - *Landed: fresh slices of n = 319* (66a9810, `EXTRAS_N`; run `2026-10-28-land-n319`, gate salts 1-3, `R.exe` against
     `L319.exe` in `2026-10-28-land-exes`, JOBS=2, 39 min). The deep source and fresh slices of the grid's probe, with n
     set directly; shared slices, `STREAM_EXTRAS` and `GEN_F` are gone. Held-out M 5340 against 6400 (-16.6%), loop M

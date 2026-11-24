@@ -1,0 +1,34 @@
+# b1 (2026-11-23): the xgrid worktree's edits at 8482070 beyond xgrid.patch and the embeds fix (a5cb874, 9c09edf): ARM_MB in streams_ab.sh, [workspace] in both Cargo.toml files.
+diff --git a/Cargo.toml b/Cargo.toml
+index 87ca899..7b76d85 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -34,3 +34,5 @@ harness = false
+ [[bench]]
+ name = "proofs"
+ harness = false
++
++[workspace]
+diff --git a/scripts/streams_ab.sh b/scripts/streams_ab.sh
+index 300e5f7..4442aaa 100644
+--- a/scripts/streams_ab.sh
++++ b/scripts/streams_ab.sh
+@@ -141,7 +141,7 @@ arm() { # <salt> <A|B>: one arm into $RUN_DIR/s<salt>_<arm>, its sweep then its
+   ( "$runs" run "$(cygpath -w "$o")" -- "${e[@]}" "$exe" driver::sweep --exact --ignored --nocapture < /dev/null > "$o/result.txt" 2>&1; echo $? > "$o/exit" ) &
+   while [ ! -f "$o/exit" ]; do
+     mb=$(powershell -NoProfile -File "$(cygpath -w "$root/scripts/tree_mem.ps1")" -Match "$(cygpath -w "$o")" < /dev/null | tr -d '\r')
+-    [ "${mb:-0}" -gt 8192 ] && { echo "salt $s $arm: over 8 GB ($mb MB), stopped"; powershell -NoProfile -File "$(cygpath -w "$root/scripts/tree_mem.ps1")" -Match "$(cygpath -w "$o")" -Kill < /dev/null > /dev/null; }
++    [ "${mb:-0}" -gt ${ARM_MB:-8192} ] && { echo "salt $s $arm: over ${ARM_MB:-8192} MB ($mb MB), stopped"; powershell -NoProfile -File "$(cygpath -w "$root/scripts/tree_mem.ps1")" -Match "$(cygpath -w "$o")" -Kill < /dev/null > /dev/null; }
+     ping -n 6 127.0.0.1 > /dev/null
+   done
+   echo "salt $s $arm: exit $(cat "$o/exit") $(tail -1 "$o/result.txt")"
+diff --git a/tools/runs/Cargo.toml b/tools/runs/Cargo.toml
+index 79f9ff3..1d84cfc 100644
+--- a/tools/runs/Cargo.toml
++++ b/tools/runs/Cargo.toml
+@@ -22,3 +22,5 @@ windows-sys = { version = "0.61", features = [
+     "Win32_System_ProcessStatus",
+     "Win32_System_Threading",
+ ] }
++
++[workspace]
