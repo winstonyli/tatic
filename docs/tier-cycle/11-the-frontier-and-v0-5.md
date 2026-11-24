@@ -466,6 +466,18 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
       A nearer arm would not narrow the floor (e3, 2026-11-23, from the eight-arm fits): at 19800 extras (d about
       2900) floors of 1800 and 4000 predict fresh M 4448 and 4545, 0.7 two-arm sigma apart; at 59400 and 79200, 2.6
       and 3.1. Only a farther arm discriminates, and its job CPU grows about linearly with the extras.
+    - *Where the farther arm's time goes (i1, l1, 2026-11-23/24; runs `2026-11-23-floor8x-r2`, `-floor8x-sample`,
+      `2026-11-24-floor8x-build-lt2`; `docs/runs/2026-11-23/scripts/floor8x_sample.sh`, `floor8x_hot.py`).* The
+      79200-extras arm (fresh, f 0.08, d about 11660) at the mines' budget of 1000, on the 8482070 build with the
+      `embeds` fix and main's stack-floor fix 94ad5f4 ported (`docs/runs/2026-11-23/patches/floor8x-stack-floor.patch`),
+      was stopped in salt 1's B arm by a guard on free commit (`floor8x_guard.sh`, at 1.8 GB free; the arm's job had
+      reached 10.4 GB, other sessions most of the rest). A 30 s system-wide xperf sample of its two lanes, taken in
+      place (275k samples, about 8 cores), named through a rebuild with line tables whose functions were matched to the
+      traced exe's by `.pdata` size alignment (9226 of 9306; 3-4% of samples in unmatched ones): 92% inclusive in
+      `score_laws` and `rewrite_plan`, 85% in `prove_eq`, 73% in `join_search` (55% in `join_walk`), the leaves the
+      join's own (`eq` 9%, `match_in` 8%, `Cells::find` 6%, `subst_sig` 5%). So the extras' cost is the mines' failed
+      joins, as in "A join budget for the mines alone", and the ladder was rerun at main's mine budget of 100 (m1, run
+      `2026-11-24-ladder100`) rather than at 1000.
   - *Landed: fresh slices of n = 319* (66a9810, `EXTRAS_N`; run `2026-10-28-land-n319`, gate salts 1-3, `R.exe` against
     `L319.exe` in `2026-10-28-land-exes`, JOBS=2, 39 min). The deep source and fresh slices of the grid's probe, with n
     set directly; shared slices, `STREAM_EXTRAS` and `GEN_F` are gone. Held-out M 5340 against 6400 (-16.6%), loop M

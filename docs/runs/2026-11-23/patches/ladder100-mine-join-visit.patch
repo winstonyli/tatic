@@ -1,0 +1,12 @@
+--- a/tests/church_bv/driver.rs	2026-11-24 00:48:22.535167900 -0800
++++ b/tests/church_bv/driver.rs	2026-11-24 00:48:23.441049400 -0800
+@@ -741,6 +741,9 @@
+             ("RULEMINER_LAWS", s(laws)),
+             ("RULEMINER_BASE", rules.display().to_string()),
+         ]);
++        // m1 port of main's 448782f: the mines alone join with a budget of 100 (MINE_JOIN_VISIT overrides); before the
++        // law file, since the extras below append to `env.last()`
++        env.push(("JOIN_VISIT".into(), setup.or("MINE_JOIN_VISIT", 100u32).to_string()));
+         env.push(write_laws(setup, &env, &out.join(format!("laws_mine_{name}.txt")), "RULEMINER_LAWFILE"));
+         if let Some(at) = cfg.extra_at.get(slot) {
+             let extra: String = cfg.extras[at.clone()].iter().map(|l| law_text(l) + "\n").collect();
