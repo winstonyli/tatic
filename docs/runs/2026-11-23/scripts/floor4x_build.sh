@@ -6,7 +6,7 @@
 cd "$USERPROFILE/Documents/GitHub/tatic/.claude/worktrees/xgrid" || exit 2
 export CARGO_TARGET_DIR="$LOCALAPPDATA/cargo-targets/tatic-floor4x"
 E="$LOCALAPPDATA/claude-runs/tatic/2026-11-23-floor4x-exes"
-cargo test --profile sweep --test church_bv --no-run -j 10 > "$RUN_DIR/cargo.log" 2>&1 || { tail -n 5 "$RUN_DIR/cargo.log" | cut -c1-300; exit 1; }
+cargo test --profile sweep --test church_bv --no-run -j ${BUILD_J:-10} > "$RUN_DIR/cargo.log" 2>&1 || { tail -n 5 "$RUN_DIR/cargo.log" | cut -c1-300; exit 1; }
 exe=$(sed -n 's/.*Executable .*(\(.*church_bv-[0-9a-f]*\.exe\)).*/\1/p' "$RUN_DIR/cargo.log" | tail -1)
 [ -n "$exe" ] || { echo "no exe in cargo output"; exit 1; }
 cp "$exe" "$E/$1.exe" || exit 1

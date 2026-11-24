@@ -4,7 +4,9 @@
 # gate at 8482070 from the worktree .claude/worktrees/xgrid (the exes read held-out files from that path), arm watchdog
 # raised by ARM_MB. B=F39600hfix runs the build with the embeds fix (floor4x_build.sh), for the salt that hung.
 # The worktree was removed after b1; to rerun, add it at 8482070 and apply the exes folder's xgrid.patch,
-# docs/runs/2026-11-23/patches/floor4x-worktree.patch and (for the fix build) cherry-pick -n a5cb874 9c09edf.
+# docs/runs/2026-11-23/patches/floor4x-worktree.patch and (for the fix build) cherry-pick -n a5cb874 9c09edf; i1's
+# F79200hfix also applies patches/floor8x-stack-floor.patch (main's 94ad5f4, ported). Build tools/runs there first
+# (cargo build --release in tools/runs), or streams_ab stops at once.
 # Usage: [B=<exe name>] floor4x.sh <salts...>
 cd "$USERPROFILE/Documents/GitHub/tatic/.claude/worktrees/xgrid" || exit 2
 E="$LOCALAPPDATA/claude-runs/tatic/2026-11-23-floor4x-exes"

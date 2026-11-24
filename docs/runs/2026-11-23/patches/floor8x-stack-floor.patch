@@ -1,0 +1,46 @@
+diff --git a/src/kernel.rs b/src/kernel.rs
+index 6b48151..32def13 100644
+--- a/src/kernel.rs
++++ b/src/kernel.rs
+@@ -466,18 +466,23 @@ pub(crate) fn grow<R>(f: impl FnOnce() -> R) -> R {
+ #[cold]
+ #[inline(never)]
+ fn grow_slow<R>(f: impl FnOnce() -> R) -> R {
+-    fn floor_here() -> Option<usize> {
+-        stacker::remaining_stack().map(|left| stack_addr().saturating_sub(left) + RED_ZONE)
+-    }
++    learn_floor();
++    if stack_ok() { f() } else { on_segment(STACK_PER_RECURSION, f) }
++}
++
++/// The floor of the stack we are on, as stacker measures it.
++fn floor_here() -> Option<usize> {
++    stacker::remaining_stack().map(|left| stack_addr().saturating_sub(left) + RED_ZONE)
++}
++
++/// Port of main's 94ad5f4: runs before a thread's first segment too, since stacker reads a
++/// thread's limit lazily and a first read on a segment leaves the segment's limit as the thread's.
++fn learn_floor() {
+     if FLOOR.with(|f| f.get()) == usize::MAX
+         && let Some(floor) = floor_here()
+     {
+         FLOOR.with(|f| f.set(floor));
+-        if stack_ok() {
+-            return f();
+-        }
+     }
+-    on_segment(STACK_PER_RECURSION, f)
+ }
+ 
+ thread_local! {
+@@ -494,9 +499,7 @@ pub fn segment_switches() -> u64 {
+ /// Runs `f` on a new stack segment of `size` bytes, with `FLOOR` describing it meanwhile.
+ fn on_segment<R>(size: usize, f: impl FnOnce() -> R) -> R {
+     SEGMENT_SWITCHES.with(|c| c.set(c.get() + 1));
+-    fn floor_here() -> Option<usize> {
+-        stacker::remaining_stack().map(|left| stack_addr().saturating_sub(left) + RED_ZONE)
+-    }
++    learn_floor();
+     struct Restore(usize);
+     impl Drop for Restore {
+         fn drop(&mut self) {
