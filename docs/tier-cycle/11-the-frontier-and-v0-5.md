@@ -574,6 +574,28 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         998 / 1076 / 1438 to 263 / 354 / 500, no rules 307 / 364 / 396 to 106 / 123 / 163 (60-74% lower everywhere). The
         extras keep their share under the larger table (the arm against R over bands 13-17: 0.59 at size 9, 0.59 at 11),
         so the two levers compose rather than overlap.
+        In the loops' serving too (v1, gate `2026-11-24-v1-table11-serving2`, salts 1-3, main 8130fd6's `b.exe` of
+        `2026-11-24-t1-exes` against `b11.exe` of `2026-11-24-v1-exes`, `docs/runs/2026-11-24/patches/table11-main.patch`):
+        held-out M 3495 to 1002 (-71%, every salt), band 11's M per arm 36.9 to 5.1, job CPU 452 to 802 s, wall 106 to
+        375 s, peak process 3.3 to 7.8 GB (arms need `streams_ab.sh`'s `ARM_MB=16384`). Loop M rises 345 to 491, which is
+        not a cost: the streams drop every law the table closes (`streams.rs#stream_sequence`), so a size-11 table serves
+        the loops other, larger laws (batch 0 differs; mean text 107 against 92 characters), while the held-out files
+        stay on the size-9 key.
+      - *Why the 3 `shr1` laws stay unproved (v3, a research pass, read against the code; no build).* Each is true at
+        every width checked exhaustively (1-8 or 1-10), each has a short proof by hand, and each needs a fact about
+        `shr1` that no prover can state: (1) `x & (x + shr1 y) & shr1 z = x & shr1(z & (y + 2x))` needs `shr1(a +
+        2b) = shr1 a + b` below the top bit, the top bit masked by the context's `shr1 z`; (2) `x | y | (z + shr1 -1)
+        = x | y | (z + (x | shr1 -1))` needs `shr1 -1` to be ones below the top bit and zero at it (with a free atom in
+        its place the law is false); (3) `shl1(shr1(x - y) - (x - z)) = shl1(shr1(y - x) - (y - z))` needs
+        `shl1(shr1 u) = u & shl1 -1`. Every prover that takes carries refuses `shr1` (`machine.rs#Machine::parse`) or
+        makes it a free atom (`classes.rs#verdict`'s atomize, `rewriter.rs#abstract_atoms`); the per-position prover
+        takes no `add`; `laws.rs#shr_mask_eq` needs `shr1` at the root of a side. The table already merges the right
+        terms (its `CLASS_UNUSABLE` lines for law 1 name the left side's inner node as the right side's representative),
+        but `verdict` cannot prove the step; that is why size 11 does not help. In the s1 flip run's band 11 at size 11,
+        all 121 `CLASS_UNUSABLE` lines and all 12 unproved laws have `shr1`. Three general mechanisms were weighed
+        (a `shr1`-aware carry machine, a shift normal form, the table's replacement proved as a rule); the open
+        decision and its prototype are in `PARKED.md`, "A prover that knows what `shr1` means". Its size is bounded
+        by the 2026-10-25 oracle (M 1718 to 1620, same entry).
       So of the owners named so far the check's join budget is a lever as large as the extras (R at 100000, with no
       extras, is at 4300, below every arm short of 39600 extras at the check's 1000), and the unprovable `shr1` laws
       are a part that levels like the rest. The floor stays

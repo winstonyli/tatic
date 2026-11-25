@@ -1,0 +1,31 @@
+diff --git a/crates/church-bv/src/classes.rs b/crates/church-bv/src/classes.rs
+index 3f5ec19..4fc7ece 100644
+--- a/crates/church-bv/src/classes.rs
++++ b/crates/church-bv/src/classes.rs
+@@ -12,7 +12,7 @@ use crate::task::SharedMemo;
+ /// The operators in enumeration order; `shl1` and `shr1` are unary, enumerated with the second operand `0`.
+ pub const OPS: [usize; 8] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT];
+ /// The largest term size the table enumerates (decision 4).
+-pub const SIZE: usize = 9;
++pub const SIZE: usize = 11;
+ /// The key, learned by `regenerate_key` and baked in, so the table depends only on the source.
+ pub const KEY_FILE: &str = include_str!("../data/class_key.txt");
+ const REGENERATE: &str = "<exe> classes::regenerate_key --exact --ignored --nocapture, then rebuild";
+@@ -26,7 +26,7 @@ pub struct Key {
+ impl Key {
+     /// The header the build expects: its operators in order and its size.
+     fn header() -> String {
+-        format!("ops {} size {SIZE}", OPS.map(|o| OP_INFO[o].name).join(" "))
++        format!("ops {} size 9", OPS.map(|o| OP_INFO[o].name).join(" "))
+     }
+ 
+     /// A key file's inputs; an error when its header is not this build's (it was learned for another table) or a line is
+@@ -598,7 +598,7 @@ fn text_hash(text: &str) -> u64 {
+ }
+ 
+ fn held_header(band: usize) -> String {
+-    format!("held laws of size {band}, class key fnv {:016x}, table size {SIZE}", text_hash(KEY_FILE))
++    format!("held laws of size {band}, class key fnv {:016x}, table size 9", text_hash(KEY_FILE))
+ }
+ 
+ /// A held-out file's text: its header, then `lhs = rhs` lines.
