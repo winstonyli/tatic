@@ -662,7 +662,17 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         - rules differ in 4 of 9 loops.
 
         The rest of the CPU rise beyond the work counts is the proofs of the newly accepted `shr1` rules (`tree_proof`,
-        above), which no work-count site counts.
+        above), which no work-count site counts. Where those proofs go (j1, read from f2's lag profile by a survey and
+        recounted by a skeptic): of `tree_proof`'s 34.2k samples (18.5% of the arm), the kernel's check of the case-tree
+        lemmas (`Lemmas::ck`, mostly `def_eq_in` and `instantiate_n` reducing table bodies at every leaf) is 53.5%,
+        building them (`StepProof::lemma`) 41% and the law's own per-position proof about 1%. Most of the build is the
+        leaves: each of a lemma's 2^(inputs + carries) leaves builds the step, `phi` and `g` as expressions (about 12.1k),
+        and `table_app` rebuilds every row of the same table at each call (7.4k); copying each proof out of its region
+        for `discharge`, which only tests call, was 1.2k (dropped in l2). A lag adds a carry per latch and delay, so a
+        lagged lemma has 2^(added carries) times the leaves of its unlagged form. Proofs are not wasted (only the rules
+        the miner chooses are proved, 55 with 0 failures in one task's log) and lemmas rarely repeat across candidates
+        (93 hits in 2025 lookups). The candidates for a cheaper proof are in PARKED, "Cheaper case-tree lemmas for
+        `tree_proof`".
       - *The floor's share holds on the new base (v2, run `2026-11-24-v2-refloor2`, salts 1-3;
         `docs/runs/2026-11-24/scripts/refloor.sh`; `RF.exe`, the xgrid tree with t1's one spelling of not ported,
         `docs/runs/2026-11-24/patches/refloor-worktree.patch`, the check at r1's 20000 and the mines at 100).* R 4160,
