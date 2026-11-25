@@ -559,7 +559,7 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
     in `2026-11-24-r1-exes`, `docs/runs/2026-11-24/scripts/r1_build.sh`). The mined rules are the same in 9 of 9
     loops; held-out M 3780 against 5166 (-26.8%, every salt 24-29%), loop M 385 against 447 (every salt lower), job CPU
     557 s against 553. The gate's peak commit rose to 14.8 GB (JOBS=3), past the wrapper's default cap of 12: the first
-    run (`2026-11-24-r1-serving-20000`) died at it in both sides' arms, so later gates take `-MaxMemGB 15`.
+    run (`2026-11-24-r1-serving-20000`) died at it in both sides' arms (the launch cap now lives in `scripts/gate/gate.sh`).
   - *Landed: fresh slices of n = 319* (66a9810, `EXTRAS_N`; run `2026-10-28-land-n319`, gate salts 1-3, `R.exe` against
     `L319.exe` in `2026-10-28-land-exes`, JOBS=2, 39 min). The deep source and fresh slices of the grid's probe, with n
     set directly; shared slices, `STREAM_EXTRAS` and `GEN_F` are gone. Held-out M 5340 against 6400 (-16.6%), loop M
