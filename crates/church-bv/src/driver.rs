@@ -233,7 +233,7 @@ fn the_filter_drops_twins_skeletons_and_trivial_laws() {
 }
 
 /// The `JOIN_VISIT` each mine runs with, as text for its env: 100 unless `MINE_JOIN_VISIT` says otherwise. Serving and the
-/// held-out check keep the process's own (1000); a mine's search time is 99% failed joins, so a lower budget there
+/// held-out check keep the process's own (`rewrite/join.rs#join_visit`, 20000); a mine's search time is 99% failed joins, so a lower budget there
 /// saves CPU at level held-out M (docs/tier-cycle/, "A join budget for the mines alone").
 fn mine_join_visit(setup: &Setup) -> String {
     setup.or("MINE_JOIN_VISIT", 100u32).to_string()
@@ -328,8 +328,8 @@ fn loop_modes_schedule_their_mines() {
     assert_eq!(at("none"), []);
 }
 
-/// `JOIN_VISIT` for the mines alone: 100 (landed 2026-10-30; serving and the held-out check keep 1000, `MINE_JOIN_VISIT`
-/// overrides). At n 319 it keeps held-out M (5166 against 5340) at 21% of the job CPU (docs/tier-cycle/, "A join budget
+/// `JOIN_VISIT` for the mines alone: 100 (landed 2026-10-30, when serving and the held-out check ran at 1000, now 20000;
+/// `MINE_JOIN_VISIT` overrides). At n 319 it keeps held-out M (5166 against 5340) at 21% of the job CPU (docs/tier-cycle/, "A join budget
 /// for the mines alone").
 #[test]
 fn mines_join_with_a_budget_of_100_unless_overridden() {

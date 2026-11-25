@@ -282,17 +282,18 @@ pub(super) fn join_eqs(setup: &Setup, rules: &[TableRule]) -> Vec<JoinEq> {
     eqs
 }
 
-/// How many terms the join reaches at most, `JOIN_VISIT` (1000): its searches and `JoinStore`'s queries.
+/// How many terms the join reaches at most, `JOIN_VISIT` (20000; the mines run at 100, `driver.rs#mine_join_visit`): its
+/// searches and `JoinStore`'s queries. The held-out check alone at 20000 gave held-out M 24-31% lower than at 1000 in every
+/// arm of the count-floor ladder, no law harder, at the same wall time (docs/tier-cycle/, "What the floor is made of").
 fn join_visit(job: &Job) -> usize {
-    job.setup().or("JOIN_VISIT", 1000)
+    job.setup().or("JOIN_VISIT", 20000)
 }
 
 /// The plan of `a = b` by joining them: from both at once over `join_eqs`, the side with fewer pending terms expanding its
 /// one with the least depth plus size (a step that grows the term by a node costs 2, a same-size one 1, one that shrinks
 /// it by a node 0; against breadth-first, a lower stream M for about a third less CPU: docs/tier-cycle/, "Depth plus
 /// size on the sweep"), through terms of at most the larger side's size plus 2 nodes, until the two reached sets meet or
-/// more than `JOIN_VISIT` (1000) terms are reached (5000 left a few laws fewer to the machine proof for 2-3 times the sweep time:
-/// docs/tier-cycle/, "The bounded join removes the floor"). Only pairs equal on random inputs are searched, so an unequal
+/// more than `join_visit` terms are reached. Only pairs equal on random inputs are searched, so an unequal
 /// pair costs no search. `ABLATE=join` switches it off. With the memo on, a pair the job's `JoinStore` has a path for
 /// is served from it without a search (77% of a cold:cmp3d mine's searches: docs/tier-cycle/, "Spike of the join store").
 /// The terms it examined go to `RewriteState::trace` (`Fired::Join`) and, with the result, to `RewriteState::memo`'s `joins`, so the rule
@@ -791,4 +792,12 @@ fn fallback_counts_no_mixed_root_pair() {
     assert_eq!(found, [false, false], "proving, counting");
     assert_eq!(job.rw.fallbacks, 0);
     assert!(join_usable(&a, &b), "a rule between lt and a word is a join step");
+}
+
+/// Serving and the held-out check join with a budget of 20000 unless `JOIN_VISIT` says otherwise (the mines set their
+/// own, `driver.rs#mine_join_visit`).
+#[test]
+fn serving_joins_with_a_budget_of_20000_unless_overridden() {
+    assert_eq!(join_visit(&Job::new(Setup::with_env(vec![]))), 20000);
+    assert_eq!(join_visit(&Job::new(Setup::with_env(vec![("JOIN_VISIT".into(), "100".into())]))), 100);
 }
