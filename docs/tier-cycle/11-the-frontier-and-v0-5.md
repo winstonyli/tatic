@@ -649,7 +649,8 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
           same rules does 41% or more extra work: the cost is proving, not learning differently (which worker ran which
           loop is not known; the traces are deleted). Screening lagged pairs in scoring as unlagged ones are screened
           (h2; `docs/runs/2026-11-25/patches/h2-pair-screen.patch`: `machine_fallback` reads the pair with
-          `Pair::parse`, so a lagged pair is decided by `differs_in` instead of an encoding search) changes nothing
+          `Pair::parse`, so a lagged pair is decided by `differs_in` instead of an encoding search; landed as i1,
+          `machine/lag.rs#counting_screens_a_lagged_pair_without_an_encoding_search`) changes nothing
           counted: run `2026-11-25-screen-ab` (`lag_ab.sh` with the lag exe as its first arm and the patch as its
           second) gives identical per-law lines on all 4 held-out bands, the same M (346) and held-out M (3486), and
           the same rules in 9 of 9 loops. It saves 3% of the lag's instructions (run `2026-11-25-screen-icount`,

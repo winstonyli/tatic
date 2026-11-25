@@ -239,6 +239,21 @@ mod tests {
         })
     }
 
+    /// Counting mode screens a lagged pair as it screens an unlagged one: the fallback is counted from `differs_in`, and no
+    /// encoding is searched (`TREE_ENCS` gets no entry). At n = 3, which no other test proves L2 at, so the memo starts empty.
+    #[test]
+    fn counting_screens_a_lagged_pair_without_an_encoding_search() {
+        let job = &mut Job::new(Setup::process());
+        let (t1, t2) = law(L2);
+        let key = (3, 3, t1, t2);
+        let rules = job.rules().counting(true);
+        let fallbacks = job.rw.fallbacks;
+        let plan = job.with_rules(rules, |job| crate::rewrite::prove_eq(job, 3, 3, &t1, &t2));
+        assert!(plan.is_some(), "L2 is counted as proved");
+        assert_eq!(job.rw.fallbacks, fallbacks + 1, "as one machine fallback");
+        assert!(TREE_ENCS.get(&key).is_none(), "no encoding was searched");
+    }
+
     fn mk(rng: &mut Rng, d: usize) -> Term {
         if d == 0 || rng.next() % 5 == 0 {
             return match rng.next() % 5 {
