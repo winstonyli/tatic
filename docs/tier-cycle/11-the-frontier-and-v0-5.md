@@ -530,11 +530,36 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         arm's) moves R's and the 79200 arm's pure-boolean misses by 3 and 0 (the other arms' by 19 at most) and raises
         every arm's M by 22-151. Dropping every rule with a pure-boolean left side (`bool`, 60 and 400 rules) lowers the 79200 arm's pure-boolean misses only to 284, with
         the bad loops still at 47-48 each, and raises M by 555 (R) and 1632 (the 79200 arm). Those rules earn their
-        place; the bimodal loss has another cause, not found.
+        place; the bimodal loss has another cause, found in the next bullet.
+      - *One rule carries the pure-boolean laws (r2, runs `2026-11-24-r2-bool-bisect2`, `-r2-bool-harm2`,
+        `-r2-bool-help2`, `-r2-bool-helpr2`; `docs/runs/2026-11-24/scripts/bool_bisect.py`, a ddmin over one loop's
+        rules on the 221 laws alone).* Every one of the 221 laws has a `-1` (a not). With no rules the check misses 48 of
+        them. In a good loop of the 79200 arm (salt 2 loop 1, 191 rules, 0 missed) a single rule,
+        `sub(-1, xor(x, y)) -> xor(xor(x, -1), y)`, proves all 221 alone, and without it the loop misses 61. A bad loop
+        (salt 1 loop 1, 178 rules, 66 missed) lacks it; given it, the loop misses 19, and 0 once
+        `xor(x, xor(-1, y)) -> xor(-1, xor(x, y))` is also dropped (that rule alone misses 99: it moves the not the
+        other way). R's loop (55 rules, 9 missed) has two larger rules of the same kind, `sub(-1, xor(x, ...))` to a
+        `xor` with the not moved inward, and misses 28-29 without either and 48 without both. The rule that carries
+        them has `sub` on its left side, so `bool` above kept it. So the bimodal loss is whether a loop mined one
+        not-moving rule in the right direction; the miner's draw decides it.
+      - *Band 11 is held by the same loss (r3, `docs/runs/2026-11-24/scripts/band11_shapes.py` on the q1 outputs).* Of
+        the 165 band-11 laws missed anywhere, 14 are missed in all nine loops of all ten arms (126 misses per arm, 26%
+        of R's 478: 11 needing a machine proof with `sub` and `or` mixed, 3 unproved `shr1` laws). The other 151 vary by
+        loop. On those, R against the 79200 arm: mixed 184 against 118, arithmetic 57 against 28, `shr1` 74 against 40,
+        pure boolean 37 against 141. Without the pure-boolean part the 79200 arm would sit 27% under R in band 11
+        (bands 13-17: 41% under). The class table's size cap (9) does not bound the rules: R and the arms up to 9900
+        extras mine sides up to size 13 (operators plus leaves), the 39600 and 79200 arms up to 11; whether the 14 always-missed laws need a larger table is
+        untested.
       So of the owners named so far the check's join budget is a lever as large as the extras (R at 100000, with no
       extras, is at 4300, below every arm short of 39600 extras at the check's 1000), and the unprovable `shr1` laws
       are a part that levels like the rest. The floor stays
       about half of R under both. Whether the vocabulary owns it is still untested: the held-out laws have no `lt`.
+  - *Landed: serving and the held-out check join at 20000* (r1, `rewrite/join.rs#join_visit`; the mines keep 100,
+    `driver.rs#mine_join_visit`; run `2026-11-24-r1-serving-20000b`, gate salts 1-3, `a.exe` (4c9895d) against `b.exe`
+    in `2026-11-24-r1-exes`, `docs/runs/2026-11-24/scripts/r1_build.sh`). The mined rules are the same in 9 of 9
+    loops; held-out M 3780 against 5166 (-26.8%, every salt 24-29%), loop M 385 against 447 (every salt lower), job CPU
+    557 s against 553. The gate's peak commit rose to 14.8 GB (JOBS=3), past the wrapper's default cap of 12: the first
+    run (`2026-11-24-r1-serving-20000`) died at it in both sides' arms, so later gates take `-MaxMemGB 15`.
   - *Landed: fresh slices of n = 319* (66a9810, `EXTRAS_N`; run `2026-10-28-land-n319`, gate salts 1-3, `R.exe` against
     `L319.exe` in `2026-10-28-land-exes`, JOBS=2, 39 min). The deep source and fresh slices of the grid's probe, with n
     set directly; shared slices, `STREAM_EXTRAS` and `GEN_F` are gone. Held-out M 5340 against 6400 (-16.6%), loop M

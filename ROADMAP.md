@@ -24,7 +24,8 @@ Every milestone serves at least one of these; work that serves none needs a stat
    `docs/tier-cycle/`, "The floor holds at the mines' budget of 100"). The floor has no single owner yet: its
    machine-proof part and its unprovable-`shr1` part level off alike, and the held-out check's own join budget lowers
    every arm by about 30% while the floor stays about half of R (`docs/tier-cycle/`, "What the floor is made of").
-   Whether the vocabulary owns part of it is untested: the held-out laws have no `lt`.
+   One part is the miner's draw: a single rule that moves a not through `xor` decides a loop's pure-boolean laws, and
+   its absence is what holds band 11 level (same section). Whether the vocabulary owns part of it is untested: the held-out laws have no `lt`.
 3. **The KR&R tier of a cycle with a GPU model.** A learned model on the GPU tier (nothing
    built; the idea came from the tiered-AI direction of the inactive scratchtape repo, which this repo does not rely on) proposes what to explore; the kernel checks and proves it, and returns rules and signals.
    The model's output is untrusted (`docs/tier-cycle/`, "Idea").
