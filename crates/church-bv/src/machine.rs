@@ -275,17 +275,22 @@ pub(crate) struct StepProof<'a> {
     pub(crate) k: usize,
     pub(crate) gops: GoodOps,
     steps: std::cell::RefCell<hashbrown::HashMap<(usize, Vec<bool>), Step>>,
+    // the encoding's tables as closed lambdas (`table_body`), built once: each leaf of a lemma applies them (m1)
+    phi_body: [Vec<Expr>; 2],
+    g_body: Vec<Expr>,
 }
 
 impl<'a> StepProof<'a> {
     pub(crate) fn new(machines: &'a [Machine; 2], enc: &'a Encoding, k: usize) -> Self {
-        StepProof { machines, enc, k, gops: GoodOps::new(), steps: Default::default() }
+        let bodies = |tabs: &[Vec<bool>]| tabs.iter().map(|rows| table_body(rows.clone())).collect();
+        let (phi_body, g_body) = (enc.phi.each_ref().map(|p| bodies(p)), bodies(&enc.g));
+        StepProof { machines, enc, k, gops: GoodOps::new(), steps: Default::default(), phi_body, g_body }
     }
     pub(crate) fn phi(&self, side: usize, j: usize, s: &[Expr]) -> Expr {
-        table_app(s, &|b| self.enc.phi[side][j][index_of(b)])
+        apps(self.phi_body[side][j], s.to_vec())
     }
     fn g(&self, j: usize, v: &[Expr]) -> Expr {
-        table_app(v, &|b| self.enc.g[j][index_of(b)])
+        apps(self.g_body[j], v.to_vec())
     }
     /// A side's step at (operand bits, carries): (output, next carries).
     pub(crate) fn step_of(&self, side: usize, v: &[Expr]) -> (Expr, Vec<Expr>) {

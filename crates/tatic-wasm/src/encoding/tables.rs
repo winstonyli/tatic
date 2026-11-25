@@ -79,12 +79,8 @@ pub fn tab_bdd(nv: usize, tab: &dyn Fn(&[bool]) -> bool) -> TabBdd {
 }
 
 /// A truth table over `vars` as a closed lambda applied to them (so large argument expressions are not duplicated
-/// once per row), whose body is the table's reduced decision diagram as nested `mux`es. The closed lambda is built once per
-/// truth table (`gen_memo`): a case tree states the same tables at every leaf.
+/// once per row): [`table_body`] of its rows.
 pub fn table_app(vars: &[Expr], tab: &dyn Fn(&[bool]) -> bool) -> Expr {
-    thread_local! {
-        static BODIES: GenMemo<Vec<bool>, Expr> = Default::default();
-    }
     let k = vars.len();
     // rows in `index_of` order (first variable most significant)
     let mut b = vec![false; k];
@@ -96,7 +92,20 @@ pub fn table_app(vars: &[Expr], tab: &dyn Fn(&[bool]) -> bool) -> Expr {
             tab(&b)
         })
         .collect();
-    let body = gen_memo(&BODIES, rows, |rows| {
+    apps(table_body(rows), vars.to_vec())
+}
+
+/// The closed lambda of a truth table given as its `2^k` rows (`index_of` order, first variable most significant), whose
+/// body is the table's reduced decision diagram as nested `mux`es. Built once per truth table (`gen_memo`): a case tree
+/// states the same tables at every leaf. The memo's key is every row, so a caller that applies one table many times keeps
+/// the lambda (`StepProof`).
+pub fn table_body(rows: Vec<bool>) -> Expr {
+    thread_local! {
+        static BODIES: GenMemo<Vec<bool>, Expr> = Default::default();
+    }
+    let k = rows.len().trailing_zeros() as usize;
+    debug_assert_eq!(rows.len(), 1 << k, "a truth table has 2^k rows");
+    gen_memo(&BODIES, rows, |rows| {
         let d = tab_bdd(k, &|b| rows[b.iter().fold(0, |a, x| a * 2 + *x as usize)]);
         let bv: Vec<Expr> = (0..k).map(|i| var((k - 1 - i) as u32)).collect();
         let mut exprs: Vec<Expr> = vec![f(), t()];
@@ -108,8 +117,7 @@ pub fn table_app(vars: &[Expr], tab: &dyn Fn(&[bool]) -> bool) -> Expr {
             body = lam(bool0(), body);
         }
         body
-    });
-    apps(body, vars.to_vec())
+    })
 }
 
 /// The Shannon expansion of a truth table over `vars`.
