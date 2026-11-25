@@ -645,9 +645,12 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
           samples). The encoding search on lagged pairs during scoring (`machine_fallback` → `tree_encoding`, 0.1% to
           1.9%) adds about 1.8 points. With one process per loop (h1; run `2026-11-25-lag-icount-lanes3`, the same
           script at 3 lanes, A B): 525.8 G against 662.4 G (+26%); one worker retires the same in both (154.5 and 154.4
-          G), the other two gain 81 G and 50 G (+66% and +41%). Only loop 1's rules differ, so a loop that learns the
-          same rules does 41% or more extra work: the cost is proving, not learning differently (which worker ran which
-          loop is not known; the traces are deleted). Screening lagged pairs in scoring as unlagged ones are screened
+          G), the other two gain 81 G and 50 G (+66% and +41%). The +81 G worker is loop 2's (j2): g1's 2 lanes give
+          loop 2 a worker of its own (lane 1) at 122.8 and 122.7 G on main and 204.2 and 204.6 G on the lag, and h1's
+          lag worker reads 204.4 G; loops 1 and 3 share the flat worker and the +50 G one, in an order the counts do not
+          settle (pids appear in start order, and the lanes start their workers in a race). Loop 2 learns the same rules
+          and does the same counted work in both arms (`WORK` walk equal, match and op within 0.07%), so the 66% is proving, not learning
+          differently. Screening lagged pairs in scoring as unlagged ones are screened
           (h2; `docs/runs/2026-11-25/patches/h2-pair-screen.patch`: `machine_fallback` reads the pair with
           `Pair::parse`, so a lagged pair is decided by `differs_in` instead of an encoding search; landed as i1,
           `machine/lag.rs#counting_screens_a_lagged_pair_without_an_encoding_search`) changes nothing
