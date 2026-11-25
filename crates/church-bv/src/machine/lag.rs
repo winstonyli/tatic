@@ -1,0 +1,298 @@
+//! A pair of terms as carry machines, with `shr1` read as a one-step lag (`Pair::parse`).
+use super::*;
+use crate::rewrite::Node;
+use hashbrown::HashMap;
+
+/// The two sides of `t1 = t2` as machines over the same inputs. With no `shr1`, they are `Machine::parse`'s (lag 0). With
+/// one, a side's output at step `p` is its term's bit `p - lag` for `lag <= p < n + lag`, and false elsewhere: a right
+/// shift reads a later position, so each `shr1` delays the rest of the term one step instead. The extra input `f`
+/// (`Term::v(k)`), fed `[p >= n - 1]`, lets a latch mark the end of the operand bits.
+pub struct Pair {
+    pub sides: [Machine; 2],
+    /// 0 iff neither term has a `shr1`.
+    pub lag: usize,
+    /// `k`, or `k + 1` (the input `f`) when `lag > 0`.
+    pub inputs: usize,
+    bare: bool,
+}
+
+/// The term under its outer shifts.
+fn strip(t: &Term) -> Term {
+    match *t.node() {
+        Node::Op(SHL1 | SHR1, a, _) => strip(&a),
+        _ => *t,
+    }
+}
+
+fn has(t: &Term, op: usize) -> bool {
+    match *t.node() {
+        Node::Op(o, a, b) => o == op || has(&a, op) || has(&b, op),
+        _ => false,
+    }
+}
+
+/// One side's machine as it is built: shared delays per source, and the valid chain `vs[l] = [l <= p < n + l]`.
+struct Build {
+    m: Machine,
+    leaf_ix: HashMap<Term, usize>,
+    delays: HashMap<(bool, usize), Src>,
+    memo: HashMap<Term, (Src, usize)>,
+    vs: Vec<Src>,
+}
+
+impl Build {
+    fn new(k: usize) -> Build {
+        let mut b = Build { m: Machine { leaves: vec![], nodes: vec![], root: Src::Leaf(0) }, leaf_ix: HashMap::new(), delays: HashMap::new(), memo: HashMap::new(), vs: vec![] };
+        let (zero, f, ones) = (b.leaf(Term::ZERO), b.leaf(Term::v(k)), b.leaf(Term::ONES));
+        // `lt(0, f)`: its borrow is `f | borrow`, and it outputs the stored borrow, `[f true at some step < p]` = `[p >= n]`
+        let latch = b.node(zero, f, LT);
+        let v0 = b.node(latch, ones, XOR);
+        b.vs.push(v0);
+        b
+    }
+    fn leaf(&mut self, t: Term) -> Src {
+        let len = self.m.leaves.len();
+        let i = *self.leaf_ix.entry(t).or_insert(len);
+        if i == len {
+            self.m.leaves.push(t);
+        }
+        Src::Leaf(i)
+    }
+    fn node(&mut self, a: Src, b: Src, o: usize) -> Src {
+        self.m.nodes.push((a, b, o));
+        Src::Node(self.m.nodes.len() - 1)
+    }
+    fn delay(&mut self, mut s: Src, d: usize) -> Src {
+        for _ in 0..d {
+            let key = match s {
+                Src::Leaf(i) => (false, i),
+                Src::Node(i) => (true, i),
+            };
+            s = match self.delays.get(&key) {
+                Some(x) => *x,
+                None => {
+                    let x = self.node(s, s, SHL1);
+                    self.delays.insert(key, x);
+                    x
+                }
+            };
+        }
+        s
+    }
+    fn valid(&mut self, l: usize) -> Src {
+        while self.vs.len() <= l {
+            let x = self.delay(*self.vs.last().unwrap(), 1);
+            self.vs.push(x);
+        }
+        self.vs[l]
+    }
+    /// The term's source and its lag.
+    fn go(&mut self, t: &Term) -> (Src, usize) {
+        if let Some(r) = self.memo.get(t) {
+            return *r;
+        }
+        let r = match *t.node() {
+            Node::Op(o, a, b) => {
+                let (sa, la) = self.go(&a);
+                match o {
+                    SHR1 => {
+                        let (v1, v0) = (self.valid(la + 1), self.valid(la));
+                        let window = self.node(v1, v0, AND);
+                        (self.node(window, sa, AND), la + 1)
+                    }
+                    SHL1 => (self.node(sa, sa, SHL1), la),
+                    _ => {
+                        let (sb, lb) = self.go(&b);
+                        let l = la.max(lb);
+                        let (sa, sb) = (self.delay(sa, l - la), self.delay(sb, l - lb));
+                        (self.node(sa, sb, o), l)
+                    }
+                }
+            }
+            _ => (self.leaf(*t), 0),
+        };
+        self.memo.insert(*t, r);
+        r
+    }
+}
+
+impl Pair {
+    /// `None` when a side is no machine: an `lt` below the root, or with a `shr1` an `lt` anywhere, a variable at index
+    /// `k` or more (it would be `f`), or no name for `f` (`k + 1 > VARS.len()`).
+    pub fn parse(t1: &Term, t2: &Term, k: usize) -> Option<Pair> {
+        if !has(t1, SHR1) && !has(t2, SHR1) {
+            return Some(Pair { sides: [Machine::parse(t1)?, Machine::parse(t2)?], lag: 0, inputs: k, bare: false });
+        }
+        if [t1, t2].iter().any(|t| has(t, LT) || t.max_var() >= k) || k + 1 > VARS.len() {
+            return None;
+        }
+        let mut builds = [Build::new(k), Build::new(k)];
+        let roots = [builds[0].go(t1), builds[1].go(t2)];
+        let lag = roots[0].1.max(roots[1].1);
+        let sides = [0, 1].map(|side| {
+            let b = &mut builds[side];
+            let r = b.delay(roots[side].0, lag - roots[side].1);
+            let v = b.valid(lag);
+            b.m.root = b.node(v, r, AND);
+            std::mem::replace(&mut b.m, Machine { leaves: vec![], nodes: vec![], root: Src::Leaf(0) })
+        });
+        let bare = [t1, t2].iter().any(|t| matches!(strip(t).node(), Node::V(_)));
+        Some(Pair { sides, lag, inputs: k + 1, bare })
+    }
+
+    /// Whether a lagged side outputs a variable's bit itself (the term, under its outer shifts, is a variable): the
+    /// output `and(true, x)` does not convert to `x` (there is no eta), so no proof of the pair converts.
+    pub fn bare_root(&self) -> bool {
+        self.bare
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Rng(u64);
+    impl Rng {
+        fn next(&mut self) -> u64 {
+            self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
+            let mut z = self.0;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+            z ^ (z >> 31)
+        }
+    }
+
+    fn law(s: &str) -> (Term, Term) {
+        let (a, b) = s.split_once(" = ").unwrap();
+        (parse_term(a), parse_term(b))
+    }
+
+    const L1: &str = "and(x, and(add(x, shr1(y, 0)), shr1(z, 0))) = and(x, shr1(and(z, add(y, add(x, x))), 0))";
+    const L2: &str = "or(x, or(y, add(z, shr1(-1, 0)))) = or(or(x, y), add(z, or(x, shr1(-1, 0))))";
+    const L3: &str = "shl1(sub(shr1(sub(x, y), 0), sub(x, z)), 0) = shl1(sub(shr1(sub(y, x), 0), sub(y, z)), 0)";
+
+    #[test]
+    fn lagged_laws_are_proved() {
+        let job = &mut Job::new(Setup::process());
+        tatic_kernel::scoped(|| {
+            let proved = [
+                ("L1", L1),
+                ("L2", L2),
+                ("L3", L3),
+                ("shr1 of a shl1 under or", "or(y, shr1(shl1(x, 0), 0)) = or(y, and(x, shr1(-1, 0)))"),
+                ("shr1 of a sum", "shr1(add(x, y), 0) = shr1(add(y, x), 0)"),
+            ];
+            for n in [1, 2, 4] {
+                for (name, s) in proved {
+                    let (t1, t2) = law(s);
+                    let (p, ty) = add_tree_law(job, n, 3, &t1, &t2).unwrap_or_else(|| panic!("no proof: {name} at n = {n}"));
+                    job.lemmas.ck(name, &p, &ty);
+                }
+            }
+            // a rule over 16 input bits at n = 4, past the every-input proof's cap, which nothing proved before the lag
+            let (t1, t2) = law("add(and(add(x, shr1(-1, 0)), shr1(y, 0)), add(z, u)) = add(add(z, u), and(add(x, -1), shr1(y, 0)))");
+            let (p, ty) = add_tree_law(job, 4, 4, &t1, &t2).expect("a proof past the every-input cap");
+            job.lemmas.ck("past the every-input cap", &p, &ty);
+            let refused = [
+                ("C2", "shl1(sub(shr1(sub(x, y), 0), sub(x, z)), 0) = shl1(sub(shr1(sub(y, x), 0), sub(x, z)), 0)"),
+                ("C3", "shr1(shr1(shr1(shr1(x, 0), 0), 0), 0) = 0"),
+                ("L2 with z for shr1(-1)", "or(x, or(y, add(z, z))) = or(or(x, y), add(z, or(x, z)))"),
+            ];
+            for (name, s) in refused {
+                let (t1, t2) = law(s);
+                assert!(add_tree_law(job, 4, 3, &t1, &t2).is_none(), "a proof of {name}");
+            }
+        })
+    }
+
+    #[test]
+    fn lagged_refusals() {
+        let job = &mut Job::new(Setup::process());
+        tatic_kernel::scoped(|| {
+            // true laws whose lagged output is a bare variable: no proof of them converts
+            for s in ["shr1(x, 0) = shr1(or(x, x), 0)", "x = or(x, and(x, shr1(-1, 0)))"] {
+                let (t1, t2) = law(s);
+                assert!(Pair::parse(&t1, &t2, 1).expect("a pair").bare_root(), "{s}");
+                assert!(add_tree_law(job, 4, 1, &t1, &t2).is_none(), "a proof of {s}");
+            }
+            let (a, b) = law("lt(shr1(x, 0), y) = lt(x, y)");
+            assert!(Pair::parse(&a, &b, 2).is_none(), "an lt with a shr1");
+            let (a, b) = law("shr1(add(x, y), 0) = shr1(add(y, x), 0)");
+            assert!(Pair::parse(&a, &b, 8).is_none(), "f past VARS");
+            // six nested shr1 under adds: over the carry cap, refused without a panic
+            let (x, y) = (Term::v(0), Term::v(1));
+            let (mut t1, mut t2) = (x, x);
+            for _ in 0..6 {
+                t1 = Term::op(ADD, Term::op(SHR1, t1, Term::ZERO), y);
+                t2 = Term::op(ADD, y, Term::op(SHR1, t2, Term::ZERO));
+            }
+            let pair = Pair::parse(&t1, &t2, 2).expect("a pair");
+            assert!(pair.sides[0].carries() > carry_cap(job), "{} carries", pair.sides[0].carries());
+            assert!(add_tree_law(job, 4, 2, &t1, &t2).is_none());
+            // lag 0 is today's machine
+            let t = parse_term("add(x, shl1(sub(y, x), 0))");
+            let pair = Pair::parse(&t, &t, 2).expect("a pair");
+            assert_eq!((pair.lag, pair.inputs), (0, 2));
+            assert_eq!(pair.sides[0].key(), Machine::parse(&t).unwrap().key());
+        })
+    }
+
+    fn mk(rng: &mut Rng, d: usize) -> Term {
+        if d == 0 || rng.next() % 5 == 0 {
+            return match rng.next() % 5 {
+                0 => Term::ZERO,
+                1 => Term::ONES,
+                i => Term::v(i as usize - 2),
+            };
+        }
+        let o = [ADD, SUB, AND, OR, XOR, SHL1, SHR1, SHR1, LT][(rng.next() % 9) as usize];
+        let a = mk(rng, d - 1);
+        let b = if o == SHL1 || o == SHR1 { Term::ZERO } else { mk(rng, d - 1) };
+        Term::op(o, a, b)
+    }
+
+    /// Each lagged side, fed `f = [p >= n - 1]`, outputs the term's bit `p - lag` at steps `lag..n + lag` and false
+    /// after, whatever the operand bits past `n`.
+    #[test]
+    fn lagged_matches_interp() {
+        let mut rng = Rng(777);
+        let (mut bad, mut done, mut refused) = (0, 0, 0);
+        while done < 2000 {
+            let t = mk(&mut rng, 4);
+            if !has(&t, SHR1) {
+                continue;
+            }
+            let Some(pair) = Pair::parse(&t, &t, 3) else {
+                refused += 1;
+                continue;
+            };
+            done += 1;
+            let (m, l) = (&pair.sides[0], pair.lag);
+            for n in 1..=6usize {
+                let mask = (1u128 << n) - 1;
+                for _ in 0..20 {
+                    let vals: Vec<u128> = (0..3).map(|_| rng.next() as u128 & mask).collect();
+                    let want = t.interp(n, &vals);
+                    let mut s = vec![false; m.carries()];
+                    for p in 0..n + l + 3 {
+                        let mut u: Vec<bool> = (0..3).map(|i| if p < n { vals[i] >> p & 1 == 1 } else { rng.next() & 1 == 1 }).collect();
+                        u.push(p + 1 >= n);
+                        let (o, nx) = m.step(&Bools, &u, &s);
+                        s = nx;
+                        let exp = p >= l && p < n + l && want >> (p - l) & 1 == 1;
+                        if o != exp {
+                            bad += 1;
+                            if bad <= 10 {
+                                println!("MISMATCH {} n={n} vals={vals:?} step={p} L={l} got={o} want={exp}", t.show());
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        println!("lagged_matches_interp: {done} terms, {refused} lt refusals, {bad} mismatches");
+        assert!(refused > 0, "no lt term was tried");
+        assert_eq!(bad, 0);
+    }
+}

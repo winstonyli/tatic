@@ -1,6 +1,9 @@
 use super::rewrite::Node;
 use super::*;
 
+mod lag;
+pub use lag::Pair;
+
 /// The value of an add-free bitwise term at one bit position, with its `GoodBool` witness, given the operand bits.
 pub fn term_gb<G: Gates>(g: &G, tm: &Term, u: &[G::S]) -> G::S {
     match *tm.node() {
@@ -231,8 +234,11 @@ pub fn tree_encoding(job: &Job, n: usize, k: usize, t1: &Term, t2: &Term) -> Opt
     if !t1.plausibly_equals(t2, n, k) {
         return None;
     }
-    let (m1, m2) = (Machine::parse(t1)?, Machine::parse(t2)?);
-    let cs = [m1.carries(), m2.carries()];
+    let pair = Pair::parse(t1, t2, k)?;
+    if pair.bare_root() {
+        return None;
+    }
+    let cs = pair.sides.each_ref().map(Machine::carries);
     if cs[0].max(cs[1]) > carry_cap(job) || cs[0] + cs[1] == 0 {
         return None;
     }
@@ -241,7 +247,7 @@ pub fn tree_encoding(job: &Job, n: usize, k: usize, t1: &Term, t2: &Term) -> Opt
         return hit;
     }
     // the search runs unlocked: two threads may both search a pair, and find the same encoding
-    let found = moore_encoding(&m1, &m2, k).map(std::sync::Arc::new);
+    let found = moore_encoding(&pair.sides[0], &pair.sides[1], pair.inputs).map(std::sync::Arc::new);
     TREE_ENCS.insert(key, found.clone());
     found
 }
@@ -359,20 +365,19 @@ impl<'a> StepProof<'a> {
 }
 
 fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Encoding) -> (Expr, Expr) {
-    let (m1, m2) = (Machine::parse(t1).expect("a machine"), Machine::parse(t2).expect("a machine"));
-    let last = m1.last();
-    let cs = [m1.carries(), m2.carries()];
+    let Pair { sides: machines, lag, inputs, .. } = Pair::parse(t1, t2, k).expect("a machine");
+    let last = machines[0].last();
+    let cs = machines.each_ref().map(Machine::carries);
     let m = enc.phi[0].len();
-    let machines = [m1, m2];
-    let sp = StepProof::new(&machines, enc, k);
+    let sp = StepProof::new(&machines, enc, inputs);
     // lemmas Id(F_j, G_j(operand bits, phi(carries))), shared across conjectures: keyed on the side machine, the
     // encoding tables and the lemma
     let lemmas: Vec<Vec<Expr>> = (0..2)
         .map(|side| {
             (0..=m)
                 .map(|j| {
-                    let nv = k + cs[side];
-                    let key = format!("tree|{}|{k}|{nv}|F{j}|{:?}|{:?}", machines[side].key(), enc.g[j], enc.phi[side]);
+                    let nv = inputs + cs[side];
+                    let key = format!("tree|{}|{inputs}|{nv}|F{j}|{:?}|{:?}", machines[side].key(), enc.g[j], enc.phi[side]);
                     shared_lemma(job, key, |_| sp.lemma(side, j)).0
                 })
                 .collect()
@@ -384,17 +389,23 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
         // the initial phi values agree by evaluation (both are the constant false)
         let mut ip: Vec<Expr> = (0..m).map(|j| refl(sp.phi(0, j, &vec![f(); cs[0]]))).collect();
         let (mut s1, mut s2, mut e) = (vec![], vec![], vec![]);
-        // a root `lt`'s result is its output at position `n`, past the operand bits (any bits: it outputs a carry)
-        for i in 0..n + last as usize {
-            let ug: Vec<Gb> = (0..k).map(|v| if i < n { Gb { e: bits(v, i), g: goods(v, i) } } else { zero.clone() }).collect();
+        // a root `lt`'s result is its output at position `n`, past the operand bits (any bits: it outputs a carry); a
+        // lagged side's word is its outputs at `lag..n + lag`
+        let (first, end) = (if last { n } else { lag }, n + lag + last as usize);
+        for i in 0..end {
+            let mut ug: Vec<Gb> = (0..k).map(|v| if i < n { Gb { e: bits(v, i), g: goods(v, i) } } else { zero.clone() }).collect();
+            if inputs > k {
+                // `f`, which the latch reads: `[i >= n - 1]`
+                ug.push(Gb { e: bit(i + 1 >= n), g: good_bit(i + 1 >= n) });
+            }
             let eq = |j: usize| sp.eq(j, [&lemmas[0][j], &lemmas[1][j]], &ug, [&st[0], &st[1]], &ip);
-            if !last || i == n {
+            if i >= first {
                 let (l, r, p) = eq(0);
                 s1.push(l);
                 s2.push(r);
                 e.push(p);
             }
-            if i == n {
+            if i + 1 == end {
                 break;
             }
             ip = (1..=m).map(|j| eq(j).2).collect();
