@@ -1,0 +1,14 @@
+diff --git a/crates/church-bv/src/driver.rs b/crates/church-bv/src/driver.rs
+index 72b173c..4b269cb 100644
+--- a/crates/church-bv/src/driver.rs
++++ b/crates/church-bv/src/driver.rs
+@@ -443,6 +443,9 @@ impl Worker {
+             Self::stop(slot.take().unwrap());
+         }
+         let p = slot.get_or_insert_with(|| Self::spawn(start));
++        // l4 (2026-11-25, throwaway): which worker process ran the task, beside its log
++        let pids = log.parent().unwrap().join("worker_pid.txt");
++        writeln!(std::fs::OpenOptions::new().create(true).append(true).open(&pids).unwrap(), "{}\t{name}", p.child.id()).unwrap();
+         let fields: Vec<String> = [name.to_string(), log.display().to_string()].into_iter().chain(env.iter().map(|(k, v)| format!("{k}={v}"))).collect();
+         assert!(fields.iter().all(|f| !f.contains(['\t', '\n', '\r'])), "a task field holds a tab or a newline: {fields:?}");
+         let sent = writeln!(p.stdin, "{}", fields.join("\t")).and_then(|_| p.stdin.flush()).is_ok();

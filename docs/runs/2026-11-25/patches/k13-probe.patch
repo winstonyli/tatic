@@ -1,0 +1,299 @@
+diff --git a/crates/church-bv/src/machine.rs b/crates/church-bv/src/machine.rs
+index 5259f90..b41224f 100644
+--- a/crates/church-bv/src/machine.rs
++++ b/crates/church-bv/src/machine.rs
+@@ -2,6 +2,8 @@ use super::rewrite::Node;
+ use super::*;
+ 
+ mod lag;
++#[cfg(test)]
++mod probe;
+ pub use lag::Pair;
+ 
+ /// The value of an add-free bitwise term at one bit position, with its `GoodBool` witness, given the operand bits.
+diff --git a/crates/church-bv/src/machine/probe.rs b/crates/church-bv/src/machine/probe.rs
+new file mode 100644
+index 0000000..26338f5
+--- /dev/null
++++ b/crates/church-bv/src/machine/probe.rs
+@@ -0,0 +1,280 @@
++// k1/k3 probe (scratch copy only, never in the repo): kernel and builder cost of tree_proof's lemmas, per variant.
++use super::*;
++use std::cell::Cell;
++use std::time::Instant;
++use tatic_kernel::{pair, sigma};
++
++fn law(s: &str) -> (Term, Term) {
++    let (a, b) = s.split_once(" = ").unwrap();
++    (parse_term(a), parse_term(b))
++}
++
++#[derive(Clone, Copy, PartialEq, Debug)]
++enum Mode {
++    Base,     // today's leaf: refl(F_j(lits)) with g and s.2 built per leaf
++    Lazy,     // leaf refl(F_j(lits)): no g, no s.2 (same kernel term)
++    Vals,     // k1: leaf refl(bit v)
++    Skeleton, // trivial body, same case tree
++    SameSide, // real body, leaf refl(a) with a = B': no reduction needed, so internal nodes + infer only
++}
++
++thread_local! {
++    static NOCHECK: Cell<bool> = const { Cell::new(false) };
++    static STEPS: std::cell::RefCell<hashbrown::HashMap<(usize, Vec<bool>), (Expr, Vec<Expr>)>> = Default::default();
++}
++
++fn single(sp: &StepProof, side: usize, j: usize, mode: Mode, vals: &[Vec<bool>]) -> (Expr, Expr) {
++    if mode == Mode::Base {
++        return sp.lemma(side, j);
++    }
++    let nv = sp.k + sp.machines[side].carries();
++    let body = |v: &[Expr]| {
++        if mode == Mode::Skeleton {
++            return id(bool0(), v[0], v[0]);
++        }
++        if mode == Mode::SameSide {
++            let s = sp.step_at(side, v, None);
++            let key: Vec<Expr> = v[..sp.k].iter().chain(&s.2).cloned().collect();
++            let b = sp.g(j, &key);
++            return id(bool0(), b, b);
++        }
++        let s = sp.step_at(side, v, None);
++        let key: Vec<Expr> = v[..sp.k].iter().chain(&s.2).cloned().collect();
++        id(bool0(), if j == 0 { s.0.clone() } else { sp.phi(side, j - 1, &s.1) }, sp.g(j, &key))
++    };
++    let leaf = |bits: &[bool]| {
++        let lits: Vec<Expr> = bits.iter().map(|b| bit(*b)).collect();
++        match mode {
++            Mode::Skeleton => refl(bit(bits[0])),
++            Mode::SameSide => {
++                let s = sp.step_at(side, &lits, Some(bits));
++                let key: Vec<Expr> = lits[..sp.k].iter().chain(&s.2).cloned().collect();
++                refl(sp.g(j, &key))
++            }
++            Mode::Vals => refl(bit(vals[index_of(bits)][j])),
++            _ => {
++                let (o, next) = STEPS.with(|m| {
++                    if let Some(h) = m.borrow().get(&(side, bits.to_vec())) {
++                        return h.clone();
++                    }
++                    let r = sp.step_of(side, &lits);
++                    m.borrow_mut().insert((side, bits.to_vec()), r.clone());
++                    r
++                });
++                refl(if j == 0 { o } else { sp.phi(side, j - 1, &next) })
++            }
++        }
++    };
++    lemma_n(nv, &body, &leaf)
++}
++
++/// One tree for all j of a side: a nested Sigma of the m + 1 Ids.
++fn tupled(sp: &StepProof, side: usize, vals: Option<&[Vec<bool>]>) -> (Expr, Expr) {
++    let m = sp.enc.phi[0].len();
++    let nv = sp.k + sp.machines[side].carries();
++    let ids = |v: &[Expr]| -> Vec<Expr> {
++        let s = sp.step_at(side, v, None);
++        let key: Vec<Expr> = v[..sp.k].iter().chain(&s.2).cloned().collect();
++        (0..=m).map(|j| id(bool0(), if j == 0 { s.0.clone() } else { sp.phi(side, j - 1, &s.1) }, sp.g(j, &key))).collect()
++    };
++    let chain = |ts: &[Expr]| {
++        let mut acc = *ts.last().unwrap();
++        for t in ts[..ts.len() - 1].iter().rev() {
++            acc = sigma(*t, shift(&acc, 0, 1));
++        }
++        acc
++    };
++    let body = |v: &[Expr]| chain(&ids(v));
++    let leaf = |bits: &[bool]| {
++        let lits: Vec<Expr> = bits.iter().map(|b| bit(*b)).collect();
++        let ty = ids(&lits);
++        let s = sp.step_of(side, &lits);
++        let proofs: Vec<Expr> = (0..=m)
++            .map(|j| {
++                if let Some(vals) = vals {
++                    refl(bit(vals[index_of(bits)][j]))
++                } else {
++                    refl(if j == 0 { s.0 } else { sp.phi(side, j - 1, &s.1) })
++                }
++            })
++            .collect();
++        let mut acc = *proofs.last().unwrap();
++        let mut acc_ty = *ty.last().unwrap();
++        for j in (0..m).rev() {
++            let fam = shift(&acc_ty, 0, 1);
++            acc = pair(fam, proofs[j], acc);
++            acc_ty = sigma(ty[j], fam);
++        }
++        acc
++    };
++    lemma_n(nv, &body, &leaf)
++}
++
++type Job1 = Box<dyn Fn(&StepProof) -> (Expr, Expr)>;
++
++/// (build ms, check ms, check work) over `jobs`, in one shared region or one region per job; best of `reps`.
++fn run(machines: &[Machine; 2], enc: &Encoding, inputs: usize, jobs: &[Job1], shared: bool, reps: usize) -> (f64, f64, u64, usize) {
++    let do_check = std::env::var("K13_NOCHECK").is_err() && !NOCHECK.with(|c| c.get());
++    let job = Job::new(Setup::process());
++    let mut best = (f64::MAX, f64::MAX, 0u64, 0usize);
++    for _ in 0..reps {
++        let (b, c, w, sz) = (Cell::new(0f64), Cell::new(0f64), Cell::new(0u64), Cell::new(0usize));
++        let one = |sp: &StepProof, f: &Job1| {
++            let t = Instant::now();
++            let (p, ty) = f(sp);
++            b.set(b.get() + t.elapsed().as_secs_f64() * 1e3);
++            sz.set(sz.get() + tatic_kernel::term_sizes(&p).0);
++            let (t, w0) = (Instant::now(), tatic_kernel::work());
++            if do_check {
++                job.lemmas.ck("probe", &p, &ty);
++            }
++            c.set(c.get() + t.elapsed().as_secs_f64() * 1e3);
++            w.set(w.get() + tatic_kernel::work() - w0);
++            if std::env::var("K13_PERJ").is_ok() {
++                println!("      lemma: check work so far {}", w.get());
++            }
++        };
++        if shared {
++            tatic_kernel::scoped(|| {
++                STEPS.with(|m| m.borrow_mut().clear());
++                let sp = StepProof::new(machines, enc, inputs);
++                jobs.iter().for_each(|f| one(&sp, f))
++            });
++        } else {
++            jobs.iter().for_each(|f| tatic_kernel::scoped(|| {
++                STEPS.with(|m| m.borrow_mut().clear());
++                one(&StepProof::new(machines, enc, inputs), f)
++            }));
++        }
++        if c.get() < best.1 {
++            best = (b.get(), c.get(), w.get(), sz.get());
++        }
++    }
++    best
++}
++
++fn bdd(k: usize, f: &dyn Fn(&[bool]) -> bool) -> usize {
++    tatic_wasm::encoding::tab_bdd(k, f).nodes.len()
++}
++
++#[test]
++fn k13_probe() {
++    let laws = std::env::var("K13_LAWS").unwrap_or("L1,L2,L3,P1,P4".into());
++    let reps: usize = std::env::var("K13_REPS").ok().and_then(|s| s.parse().ok()).unwrap_or(2);
++    let all = [
++        ("L1", "and(x, and(add(x, shr1(y, 0)), shr1(z, 0))) = and(x, shr1(and(z, add(y, add(x, x))), 0))", 3),
++        ("L2", "or(x, or(y, add(z, shr1(-1, 0)))) = or(or(x, y), add(z, or(x, shr1(-1, 0))))", 3),
++        ("L3", "shl1(sub(shr1(sub(x, y), 0), sub(x, z)), 0) = shl1(sub(shr1(sub(y, x), 0), sub(y, z)), 0)", 3),
++        ("P1", "shr1(add(z, z), 0) = and(z, shr1(-1, 0))", 3),
++        ("P4", "sub(shr1(-1, 0), sub(x, sub(z, shr1(y, 0)))) = sub(z, sub(x, shr1(xor(y, -1), 0)))", 3),
++        ("U1", "add(add(x, y), y) = add(x, add(y, y))", 2),
++    ];
++    for (name, s, k) in all {
++        if !laws.split(',').any(|l| l == name) {
++            continue;
++        }
++        let (t1, t2) = law(s);
++        let Pair { sides: machines, inputs, lag, .. } = Pair::parse(&t1, &t2, k).unwrap();
++        let enc = moore_encoding(&machines[0], &machines[1], inputs).expect("encoding");
++        let m = enc.phi[0].len();
++        let cs = [machines[0].carries(), machines[1].carries()];
++        println!("== {name}: inputs {inputs} carries {cs:?} lag {lag} m {m} nv {:?}", [inputs + cs[0], inputs + cs[1]]);
++        for side in 0..2 {
++            let phis: Vec<usize> = (0..m).map(|q| bdd(cs[side], &|b| enc.phi[side][q][index_of(b)])).collect();
++            println!("   side {side} phi bdd nodes {phis:?}");
++        }
++        let gs: Vec<usize> = (0..=m).map(|j| bdd(inputs + m, &|b| enc.g[j][index_of(b)])).collect();
++        println!("   g bdd nodes {gs:?}");
++        for side in 0..2 {
++            let tv = Instant::now();
++            let nv = inputs + cs[side];
++            let vals: std::rc::Rc<Vec<Vec<bool>>> = std::rc::Rc::new((0..1usize << nv).map(|r| {
++                let bits: Vec<bool> = (0..nv).map(|pos| r >> (nv - 1 - pos) & 1 == 1).collect();
++                let (o, next) = machines[side].step(&Bools, &bits[..inputs], &bits[inputs..]);
++                std::iter::once(o).chain((0..m).map(|q| enc.phi[side][q][index_of(&next)])).collect()
++            }).collect());
++            println!("   side {side} leaf value table (once per side): {:.2} ms", tv.elapsed().as_secs_f64() * 1e3);
++            let vv = vals.clone();
++            let mkv = |mode: Mode| -> Vec<Job1> { (0..=m).map(|j| { let vv = vv.clone(); Box::new(move |sp: &StepProof| single(sp, side, j, mode, &vv)) as Job1 }).collect() };
++            let vv2 = vals.clone();
++            let tup = |use_vals: bool| -> Vec<Job1> { let vv2 = vv2.clone(); vec![Box::new(move |sp: &StepProof| tupled(sp, side, if use_vals { Some(&vv2[..]) } else { None }))] };
++            let row = |label: &str, jobs: Vec<Job1>, shared: bool| {
++                let (b, c, w, sz) = run(&machines, &enc, inputs, &jobs, shared, reps);
++                println!("   side {side} {label:<22} build {b:9.1} ms  check {c:9.1} ms  work {w:>11}  proof nodes {sz}");
++            };
++            row("base warm(shared)", mkv(Mode::Base), true);
++            row("base cold(per-lemma)", mkv(Mode::Base), false);
++            row("lazy+cache warm", mkv(Mode::Lazy), true);
++            row("sameside warm", mkv(Mode::SameSide), true);
++            row("k1 vals warm", mkv(Mode::Vals), true);
++            row("k1 vals cold", mkv(Mode::Vals), false);
++            row("skeleton x(m+1) warm", mkv(Mode::Skeleton), true);
++            row("k3 (Sigma) refl(F)", tup(false), true);
++            row("k3 + k1 vals", tup(true), true);
++        }
++    }
++}
++
++// one variant per process, for icount (the Samply task passes no environment): `k13_<law>_<variant>_<build|both>`
++fn one_variant(name: &str, variant: &str, check: bool) {
++    let all = [
++        ("L2", "or(x, or(y, add(z, shr1(-1, 0)))) = or(or(x, y), add(z, or(x, shr1(-1, 0))))", 3),
++        ("L3", "shl1(sub(shr1(sub(x, y), 0), sub(x, z)), 0) = shl1(sub(shr1(sub(y, x), 0), sub(y, z)), 0)", 3),
++    ];
++    let (_, s, k) = all.iter().find(|a| a.0 == name).unwrap();
++    let (t1, t2) = law(s);
++    let Pair { sides: machines, inputs, .. } = Pair::parse(&t1, &t2, *k).unwrap();
++    let enc = moore_encoding(&machines[0], &machines[1], inputs).expect("encoding");
++    let m = enc.phi[0].len();
++    NOCHECK.with(|c| c.set(!check));
++    if variant == "none" {
++        return;
++    }
++    let mut tot = 0u64;
++    for side in 0..2 {
++        let cs = machines[side].carries();
++        let nv = inputs + cs;
++        let vals: std::rc::Rc<Vec<Vec<bool>>> = std::rc::Rc::new((0..1usize << nv).map(|r| {
++            let bits: Vec<bool> = (0..nv).map(|pos| r >> (nv - 1 - pos) & 1 == 1).collect();
++            let (o, next) = machines[side].step(&Bools, &bits[..inputs], &bits[inputs..]);
++            std::iter::once(o).chain((0..m).map(|q| enc.phi[side][q][index_of(&next)])).collect()
++        }).collect());
++        let singles = |mode: Mode| -> Vec<Job1> { (0..=m).map(|j| { let vv = vals.clone(); Box::new(move |sp: &StepProof| single(sp, side, j, mode, &vv)) as Job1 }).collect() };
++        let jobs: Vec<Job1> = match variant {
++            "base" => singles(Mode::Base),
++            "lazy" => singles(Mode::Lazy),
++            "k1" => singles(Mode::Vals),
++            "k3" => { let vv = vals.clone(); let _ = &vv; vec![Box::new(move |sp: &StepProof| tupled(sp, side, None))] }
++            "k3k1" => { let vv = vals.clone(); vec![Box::new(move |sp: &StepProof| tupled(sp, side, Some(&vv[..])))] }
++            _ => panic!("variant"),
++        };
++        tot += run(&machines, &enc, inputs, &jobs, true, 1).2;
++    }
++    println!("K13 {name} {variant} check={check} work {tot}");
++}
++
++macro_rules! variants {
++    ($($t:ident $law:literal $v:literal $c:literal;)*) => { $( #[test] fn $t() { one_variant($law, $v, $c); } )* };
++}
++variants! {
++    k13_L3_none_build "L3" "none" false;
++    k13_L3_base_build "L3" "base" false;
++    k13_L3_base_both "L3" "base" true;
++    k13_L3_lazy_build "L3" "lazy" false;
++    k13_L3_k1_build "L3" "k1" false;
++    k13_L3_k1_both "L3" "k1" true;
++    k13_L3_k3_build "L3" "k3" false;
++    k13_L3_k3_both "L3" "k3" true;
++    k13_L3_k3k1_build "L3" "k3k1" false;
++    k13_L3_k3k1_both "L3" "k3k1" true;
++    k13_L2_none_build "L2" "none" false;
++    k13_L2_base_build "L2" "base" false;
++    k13_L2_base_both "L2" "base" true;
++    k13_L2_lazy_build "L2" "lazy" false;
++    k13_L2_k1_build "L2" "k1" false;
++    k13_L2_k1_both "L2" "k1" true;
++    k13_L2_k3_build "L2" "k3" false;
++    k13_L2_k3_both "L2" "k3" true;
++    k13_L2_k3k1_build "L2" "k3k1" false;
++    k13_L2_k3k1_both "L2" "k3k1" true;
++}

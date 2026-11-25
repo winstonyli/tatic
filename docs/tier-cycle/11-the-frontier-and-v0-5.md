@@ -644,12 +644,12 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
           of about +2 points; the kernel check itself is the same size in both (`Checker::check` 19.2k against 18.3k
           samples). The encoding search on lagged pairs during scoring (`machine_fallback` → `tree_encoding`, 0.1% to
           1.9%) adds about 1.8 points. With one process per loop (h1; run `2026-11-25-lag-icount-lanes3`, the same
-          script at 3 lanes, A B): 525.8 G against 662.4 G (+26%); one worker retires the same in both (154.5 and 154.4
-          G), the other two gain 81 G and 50 G (+66% and +41%). The +81 G worker is loop 2's (j2): g1's 2 lanes give
-          loop 2 a worker of its own (lane 1) at 122.8 and 122.7 G on main and 204.2 and 204.6 G on the lag, and h1's
-          lag worker reads 204.4 G; loops 1 and 3 share the flat worker and the +50 G one, in an order the counts do not
-          settle (pids appear in start order, and the lanes start their workers in a race). Loop 2 learns the same rules
-          and does the same counted work in both arms (`WORK` walk equal, match and op within 0.07%), so the 66% is proving, not learning
+          script at 3 lanes, A B): 525.8 G against 662.4 G (+26%). Each worker's loop, read from a log of
+          worker pids (l4; `docs/runs/2026-11-25/patches/l4-worker-pid.patch` on both arms, run `2026-11-25-l2-l4-icount`,
+          `docs/runs/2026-11-25/scripts/l2_l4_icount.sh`; 525.7 G against 657.7 G): loop 1 120.5 to 154.3 G (+28%), loop 2
+          122.8 to 204.4 G (+66%), loop 3 154.0 to 170.7 G (+11%), so no loop is flat (h1's equal 154.5 and 154.4 G were
+          main's loop 3 and the lag's loop 1). Loops 2 and 3 learn the same rules and do the same counted work in both
+          arms (loop 2: `WORK` walk equal, match and op within 0.07%), so their rise is proving, not learning
           differently. Screening lagged pairs in scoring as unlagged ones are screened
           (h2; `docs/runs/2026-11-25/patches/h2-pair-screen.patch`: `machine_fallback` reads the pair with
           `Pair::parse`, so a lagged pair is decided by `differs_in` instead of an encoding search; landed as i1,
@@ -668,7 +668,8 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         building them (`StepProof::lemma`) 41% and the law's own per-position proof about 1%. Most of the build is the
         leaves: each of a lemma's 2^(inputs + carries) leaves builds the step, `phi` and `g` as expressions (about 12.1k),
         and `table_app` rebuilds every row of the same table at each call (7.4k); copying each proof out of its region
-        for `discharge`, which only tests call, was 1.2k (dropped in l2). A lag adds a carry per latch and delay, so a
+        for `discharge`, which only tests call, was 1.2k (dropped in l2; counted A B A B in run `2026-11-25-l2-l4-icount`, its workers retire 503.5 and 504.5 G
+        before and 503.8 and 500.2 G after, no change beyond the runs' spread against the 0.6% the share predicts). A lag adds a carry per latch and delay, so a
         lagged lemma has 2^(added carries) times the leaves of its unlagged form. Proofs are not wasted (only the rules
         the miner chooses are proved, 55 with 0 failures in one task's log) and lemmas rarely repeat across candidates
         (93 hits in 2025 lookups). The candidates for a cheaper proof are in PARKED, "Cheaper case-tree lemmas for
