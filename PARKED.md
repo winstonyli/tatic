@@ -283,7 +283,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   leaves unproved"). Status: parked (by decision, 2026-10-23); its width-4 part done 2026-10-26.
 - **Cheaper case-tree lemmas for `tree_proof`** (j1, 2026-11-25): the lag's proofs of newly accepted `shr1` rules are
   18.5% of a salt-1 sweep, 53.5% of it the kernel's check of the per-(side, j) case-tree lemmas and 41% building them.
-  Candidates, surveyed 2026-11-25 (each report recounted by a skeptic; a throwaway probe at opt-level 1 on 5 laws):
+  Candidates, surveyed 2026-11-25 (each report recounted by a skeptic; a throwaway probe at opt-level 1 on 5 laws,
+  `docs/runs/2026-11-25/patches/k13-probe.patch` on b1ed76b):
   (t) each table's body built once in `StepProof` and applied to its variables (`table_app` rebuilds and hashes every
   row on each call: 10.1k of the build's 14.0k samples; no term change, about 5% of the sweep); (k1) a leaf is
   `refl` of a bit read from the tables (the probe cut the build 78-90% and left the kernel's work within 1.2%; over
