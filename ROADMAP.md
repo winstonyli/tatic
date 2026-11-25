@@ -25,8 +25,10 @@ Every milestone serves at least one of these; work that serves none needs a stat
    machine-proof part and its unprovable-`shr1` part level off alike, and the held-out check's own join budget lowers
    every arm by about 30% while the floor stays about half of R (`docs/tier-cycle/`, "What the floor is made of").
    One part was a seam, not the miner: the kernel spelled a not two ways, and one spelling (`xor(t, -1)`) has now
-   landed, lowering held-out M by 7.5% on the gate (same section). Another part is the class table's size: a table to
-   size 11 lowers every band 60-74% in the check alone, and the extras keep their share under it (same section).
+   landed, lowering held-out M by 7.5% on the gate; on that base the extras' share is unchanged (the 79200 arm 0.60 of
+   R; same section). Another part is the class table's size: a table to
+   size 11 lowers every band 60-74% in the check alone, and the extras keep their share under it; in serving too it
+   lowers the gate's held-out M 71%, at 1.8x the job CPU (same section).
    Whether the vocabulary owns part of it is untested: the held-out laws have no `lt`.
 3. **The KR&R tier of a cycle with a GPU model.** A learned model on the GPU tier (nothing
    built; the idea came from the tiered-AI direction of the inactive scratchtape repo, which this repo does not rely on) proposes what to explore; the kernel checks and proves it, and returns rules and signals.

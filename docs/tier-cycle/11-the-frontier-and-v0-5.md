@@ -596,6 +596,13 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         (a `shr1`-aware carry machine, a shift normal form, the table's replacement proved as a rule); the open
         decision and its prototype are in `PARKED.md`, "A prover that knows what `shr1` means". Its size is bounded
         by the 2026-10-25 oracle (M 1718 to 1620, same entry).
+      - *The floor's share holds on the new base (v2, run `2026-11-24-v2-refloor2`, salts 1-3;
+        `docs/runs/2026-11-24/scripts/refloor.sh`; `RF.exe`, the xgrid tree with t1's one spelling of not ported,
+        `docs/runs/2026-11-24/patches/refloor-worktree.patch`, the check at r1's 20000 and the mines at 100).* R 4160,
+        the 79200 arm 2510: 0.60 of R, against 0.61 before t1 at the same budgets (q2: 4568 and 2800) and 0.62 at the
+        check's 1000 (6400 and 3965). t1 lowers them 9% and 10% (its mines relearn too), so it takes off part of what both share, not part of
+        the extras' gain. Band 11's M per arm 44.2 and 28.9. The arm's job CPU is 7964 s against 449 (17.7x). The
+        levelling fit was not rerun (two arms only).
       So of the owners named so far the check's join budget is a lever as large as the extras (R at 100000, with no
       extras, is at 4300, below every arm short of 39600 extras at the check's 1000), and the unprovable `shr1` laws
       are a part that levels like the rest. The floor stays

@@ -1,0 +1,375 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 87ca899..7b76d85 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -34,3 +34,5 @@ harness = false
+ [[bench]]
+ name = "proofs"
+ harness = false
++
++[workspace]
+diff --git a/scripts/streams_ab.sh b/scripts/streams_ab.sh
+index 300e5f7..4442aaa 100644
+--- a/scripts/streams_ab.sh
++++ b/scripts/streams_ab.sh
+@@ -141,7 +141,7 @@ arm() { # <salt> <A|B>: one arm into $RUN_DIR/s<salt>_<arm>, its sweep then its
+   ( "$runs" run "$(cygpath -w "$o")" -- "${e[@]}" "$exe" driver::sweep --exact --ignored --nocapture < /dev/null > "$o/result.txt" 2>&1; echo $? > "$o/exit" ) &
+   while [ ! -f "$o/exit" ]; do
+     mb=$(powershell -NoProfile -File "$(cygpath -w "$root/scripts/tree_mem.ps1")" -Match "$(cygpath -w "$o")" < /dev/null | tr -d '\r')
+-    [ "${mb:-0}" -gt 8192 ] && { echo "salt $s $arm: over 8 GB ($mb MB), stopped"; powershell -NoProfile -File "$(cygpath -w "$root/scripts/tree_mem.ps1")" -Match "$(cygpath -w "$o")" -Kill < /dev/null > /dev/null; }
++    [ "${mb:-0}" -gt ${ARM_MB:-8192} ] && { echo "salt $s $arm: over ${ARM_MB:-8192} MB ($mb MB), stopped"; powershell -NoProfile -File "$(cygpath -w "$root/scripts/tree_mem.ps1")" -Match "$(cygpath -w "$o")" -Kill < /dev/null > /dev/null; }
+     ping -n 6 127.0.0.1 > /dev/null
+   done
+   echo "salt $s $arm: exit $(cat "$o/exit") $(tail -1 "$o/result.txt")"
+diff --git a/src/kernel.rs b/src/kernel.rs
+index 6b48151..32def13 100644
+--- a/src/kernel.rs
++++ b/src/kernel.rs
+@@ -466,18 +466,23 @@ pub(crate) fn grow<R>(f: impl FnOnce() -> R) -> R {
+ #[cold]
+ #[inline(never)]
+ fn grow_slow<R>(f: impl FnOnce() -> R) -> R {
+-    fn floor_here() -> Option<usize> {
+-        stacker::remaining_stack().map(|left| stack_addr().saturating_sub(left) + RED_ZONE)
+-    }
++    learn_floor();
++    if stack_ok() { f() } else { on_segment(STACK_PER_RECURSION, f) }
++}
++
++/// The floor of the stack we are on, as stacker measures it.
++fn floor_here() -> Option<usize> {
++    stacker::remaining_stack().map(|left| stack_addr().saturating_sub(left) + RED_ZONE)
++}
++
++/// Port of main's 94ad5f4: runs before a thread's first segment too, since stacker reads a
++/// thread's limit lazily and a first read on a segment leaves the segment's limit as the thread's.
++fn learn_floor() {
+     if FLOOR.with(|f| f.get()) == usize::MAX
+         && let Some(floor) = floor_here()
+     {
+         FLOOR.with(|f| f.set(floor));
+-        if stack_ok() {
+-            return f();
+-        }
+     }
+-    on_segment(STACK_PER_RECURSION, f)
+ }
+ 
+ thread_local! {
+@@ -494,9 +499,7 @@ pub fn segment_switches() -> u64 {
+ /// Runs `f` on a new stack segment of `size` bytes, with `FLOOR` describing it meanwhile.
+ fn on_segment<R>(size: usize, f: impl FnOnce() -> R) -> R {
+     SEGMENT_SWITCHES.with(|c| c.set(c.get() + 1));
+-    fn floor_here() -> Option<usize> {
+-        stacker::remaining_stack().map(|left| stack_addr().saturating_sub(left) + RED_ZONE)
+-    }
++    learn_floor();
+     struct Restore(usize);
+     impl Drop for Restore {
+         fn drop(&mut self) {
+diff --git a/tests/church_bv/driver.rs b/tests/church_bv/driver.rs
+index c5685c4..e2a014e 100644
+--- a/tests/church_bv/driver.rs
++++ b/tests/church_bv/driver.rs
+@@ -673,12 +673,36 @@ fn scope_extras(setup: &Setup, scope: &mut [LoopCfg]) -> Result<(), String> {
+     let c = scope[0].clone();
+     let salt = num(&|k| cfg_var(&c, k), "RULEMINER_SHUFFLE", 0) + 1000 * setup.or("GEN_DRAW", 0usize);
+     // the sequence is built once per process (its `STREAMS` line gives the time); the loops' windows usually built it first
+-    let source = residue(&stream_sequence(salt, STREAM_LEVELS), 0, 0, STREAM_EXTRAS);
+-    println!("GEN_LAWS streams: {} laws", source.len());
++    // PROBE (throwaway, deep extras): the first PROBE_EXTRAS (default STREAM_EXTRAS) laws of the sequence at
++    // held_levels(17) growths, every size, minus every held-out law and its twins
++    let held: Vec<(Term, Term)> = crate::classes::HELD_BANDS.into_iter().flat_map(crate::classes::held_laws).collect();
++    let keys: hashbrown::HashSet<String> = held.iter().filter_map(|(a, b)| twin_key(a, b)).collect();
++    let held: hashbrown::HashSet<(Term, Term)> = held.into_iter().collect();
++    let leak = |l: &(Term, Term)| held.contains(l) || twin_key(&l.0, &l.1).is_some_and(|k| keys.contains(&k));
++    let deep = stream_sequence(salt, crate::classes::held_levels(17));
++    let want = setup.or("PROBE_EXTRAS", STREAM_EXTRAS);
++    let (mut source, mut dropped) = (vec![], 0usize);
++    for l in deep.iter() {
++        if source.len() == want {
++            break;
++        }
++        if leak(l) { dropped += 1 } else { source.push(*l) }
++    }
++    let size = |(a, b): &(Term, Term)| a.size().max(b.size());
++    let per = [(0, 11), (13, 13), (15, 15), (17, 17)].map(|(lo, hi)| source.iter().filter(|l| (lo..=hi).contains(&size(l))).count());
++    println!("GEN_LAWS streams: {} laws (deep extras: sizes <=11/13/15/17 {per:?}, {dropped} held-out laws or twins dropped)", source.len());
+     let laws = filtered(&source, &served);
+     let n = (setup.or("GEN_F", GEN_F) * laws.len() as f64) as usize;
+     let mines = c.mines.len();
+-    let at = extra_slices(laws.len(), scope.len(), mines, n)
++    // PROBE (throwaway): PROBE_SLICES=fresh gives each mine its own disjoint n-law slice
++    let fresh = setup.or("PROBE_SLICES", String::from("shared")) == "fresh";
++    println!("PROBE_SLICES {}", if fresh { "fresh" } else { "shared" });
++    let at = if fresh {
++        let (k, len) = (scope.len() * mines, laws.len());
++        if k * n > len { Err(k * n - len) } else { Ok((0..k).map(|j| j * n..(j + 1) * n).collect()) }
++    } else {
++        extra_slices(laws.len(), scope.len(), mines, n)
++    }
+         .map_err(|short| format!("{}: extras list of {} laws is {short} short of {} loops x {n}", c.out.display(), laws.len(), scope.len()))?;
+     println!("GEN {}: L {} n {n}", c.out.display(), laws.len());
+     let laws = std::sync::Arc::new(laws);
+@@ -717,6 +741,9 @@ fn run_loop(setup: &Setup, cfg: &LoopCfg, lemmas: &Path, worker: &Worker) -> Sum
+             ("RULEMINER_LAWS", s(laws)),
+             ("RULEMINER_BASE", rules.display().to_string()),
+         ]);
++        // m1 port of main's 448782f: the mines alone join with a budget of 100 (MINE_JOIN_VISIT overrides); before the
++        // law file, since the extras below append to `env.last()`
++        env.push(("JOIN_VISIT".into(), setup.or("MINE_JOIN_VISIT", 100u32).to_string()));
+         env.push(write_laws(setup, &env, &out.join(format!("laws_mine_{name}.txt")), "RULEMINER_LAWFILE"));
+         if let Some(at) = cfg.extra_at.get(slot) {
+             let extra: String = cfg.extras[at.clone()].iter().map(|l| law_text(l) + "\n").collect();
+diff --git a/tests/church_bv/rewrite.rs b/tests/church_bv/rewrite.rs
+index 69c574c..f9365ae 100644
+--- a/tests/church_bv/rewrite.rs
++++ b/tests/church_bv/rewrite.rs
+@@ -1366,8 +1366,7 @@ pub fn build_fixed_rules() -> Vec<Rule> {
+         Rule { name: "shldistand", lhs: shl(op(1, v(0), v(1))), rhs: op(1, shl(v(0)), shl(v(1))) },
+         Rule { name: "shldistor", lhs: shl(op(2, v(0), v(1))), rhs: op(2, shl(v(0)), shl(v(1))) },
+         Rule { name: "shldistxor", lhs: shl(op(3, v(0), v(1))), rhs: op(3, shl(v(0)), shl(v(1))) },
+-        Rule { name: "notsub", lhs: op(3, v(0), Term::ONES), rhs: op(4, Term::ONES, v(0)) },
+-        Rule { name: "notsubl", lhs: op(3, Term::ONES, v(0)), rhs: op(4, Term::ONES, v(0)) },
++        Rule { name: "subnot", lhs: op(4, Term::ONES, v(0)), rhs: op(3, v(0), Term::ONES) },
+         // lt is false when the right side is 0, the left side is -1, or the sides are equal (mined, section 43)
+         Rule { name: "ltself", lhs: lt(v(0), v(0)), rhs: lt(Term::ONES, Term::ONES) },
+         Rule { name: "ltzero", lhs: lt(v(0), Term::ZERO), rhs: lt(Term::ONES, Term::ONES) },
+@@ -1376,7 +1375,6 @@ pub fn build_fixed_rules() -> Vec<Rule> {
+         Rule { name: "shrdistand", lhs: shr(op(1, v(0), v(1))), rhs: op(1, shr(v(0)), shr(v(1))) },
+         Rule { name: "shrdistor", lhs: shr(op(2, v(0), v(1))), rhs: op(2, shr(v(0)), shr(v(1))) },
+         Rule { name: "shrdistxor", lhs: shr(op(3, v(0), v(1))), rhs: op(3, shr(v(0)), shr(v(1))) },
+-        Rule { name: "shrnot", lhs: shrnot_rule().0, rhs: shrnot_rule().1 },
+         Rule { name: "shlzero", lhs: shl(Term::ZERO), rhs: Term::ZERO },
+         Rule { name: "double", lhs: op(0, v(0), v(0)), rhs: shl(v(0)) },
+         Rule { name: "doublechain", lhs: op(0, v(0), op(0, v(0), v(1))), rhs: op(0, shl(v(0)), v(1)) },
+@@ -1402,8 +1400,8 @@ pub const PROMOTED: &[(&str, &str)] = &[
+     ("lt(sub(x, y), x)", "lt(add(-1, y), x)"),
+     ("lt(0, xor(x, -1))", "lt(x, -1)"),
+     ("lt(xor(x, -1), -1)", "lt(0, x)"),
+-    ("lt(add(x, y), x)", "lt(sub(-1, x), y)"),
+-    ("lt(add(x, y), y)", "lt(sub(-1, x), y)"),
++    ("lt(add(x, y), x)", "lt(xor(x, -1), y)"),
++    ("lt(add(x, y), y)", "lt(xor(x, -1), y)"),
+     ("lt(xor(x, -1), sub(y, x))", "lt(y, x)"),
+     ("lt(xor(x, -1), xor(y, -1))", "lt(y, x)"),
+     ("lt(0, sub(x, -1))", "lt(x, -1)"),
+@@ -1419,15 +1417,15 @@ pub const PROMOTED: &[(&str, &str)] = &[
+     ("add(sub(0, x), y)", "sub(y, x)"),
+     ("sub(0, xor(x, -1))", "sub(x, -1)"),
+     ("add(sub(x, y), x)", "sub(shl1(x, 0), y)"),
+-    ("sub(xor(x, -1), x)", "sub(-1, shl1(x, 0))"),
++    ("sub(xor(x, -1), x)", "xor(shl1(x, 0), -1)"),
+     ("sub(sub(x, -1), -1)", "sub(x, shl1(-1, 0))"),
+     ("sub(x, add(y, x))", "sub(0, y)"),
+     ("add(-1, xor(x, -1))", "sub(shl1(-1, 0), x)"),
+     ("sub(xor(x, -1), -1)", "sub(0, x)"),
+-    ("sub(or(x, y), x)", "and(sub(-1, x), y)"),
+-    ("sub(or(x, y), y)", "and(sub(-1, y), x)"),
++    ("sub(or(x, y), x)", "and(xor(x, -1), y)"),
++    ("sub(or(x, y), y)", "and(xor(y, -1), x)"),
+     ("sub(sub(0, x), x)", "sub(0, shl1(x, 0))"),
+-    ("sub(-1, sub(x, -1))", "sub(shl1(-1, 0), x)"),
++    ("xor(sub(x, -1), -1)", "sub(shl1(-1, 0), x)"),
+ ];
+ 
+ /// The rules of a rule file: one `lhs -> rhs` per line, repeats once, other lines ignored.
+@@ -1495,35 +1493,6 @@ impl Term {
+     }
+ }
+ 
+-/// `shr1(sub(-1, x)) -> xor(shr1(x), shr1(-1))`: a shift of a bitwise not (`sub(-1, x)` is what `notsub` makes of
+-/// `xor(x, -1)`) distributes like the other bitwise operators; without it the not blocks `shrdistxor`.
+-pub fn shrnot_rule() -> (Term, Term) {
+-    let b = |o: usize, x: Term, y: Term| Term::op(o, x, y);
+-    let shr = |x: Term| b(SHR1, x, Term::ZERO);
+-    (shr(b(SUB, Term::ONES, Term::v(0))), b(XOR, shr(Term::v(0)), shr(Term::ONES)))
+-}
+-
+-/// Proof of the `shrnot` rule through the middle term `shr1(xor(x, -1))`: the rewriter proves it equal to the left side
+-/// (with `notsub` on) and to the right side (with `notsub` off, so `shrdistxor` sees the xor), neither using `shrnot`.
+-pub fn shr_not_law(job: &mut Job, n: usize) -> Option<(Expr, Expr)> {
+-    let b = |o: usize, x: Term, y: Term| Term::op(o, x, y);
+-    let (l, r) = shrnot_rule();
+-    let m = b(SHR1, b(XOR, Term::v(0), Term::ONES), Term::ZERO);
+-    let own = (l, r);
+-    let notsub = job.setup().fixed_rules().iter().find(|x| x.name == "notsub").map(|x| (x.lhs, x.rhs))?;
+-    let prove = |job: &mut Job, blocked: &[RuleKey], t1: &Term, t2: &Term| proving(job, blocked, |job| rewrite_law(job, n, 1, t1, t2));
+-    let to_left = prove(job, std::slice::from_ref(&own), &m, &l)?;
+-    let to_right = prove(job, &[own, notsub], &m, &r)?;
+-    let (ops, bv) = (ops_for(n), bv_ty(n));
+-    let vals = vec![var(1)];
+-    let ev = |t: &Term| t.eval(&ops, n, &vals);
+-    let args = vec![var(1), var(0)];
+-    let (p1, p2) = (apps(to_left.0, args.clone()), apps(to_right.0, args));
+-    let body = trans_proof(&bv, &ev(&l), &ev(&m), &ev(&r), sym(&bv, &ev(&m), &ev(&l), p1), p2);
+-    let g = app(good_bv(n), var(0));
+-    let stmt = pi(g, id(bv, ev(&l), ev(&r)));
+-    Some((lam(bv, lam(g, body)), pi(bv, stmt)))
+-}
+ 
+ /// The law behind a rule: bitwise/shift rules by the per-position prover, the rest by the carry machines.
+ /// The most input bits (`n * k`) an every-input proof takes on: at 12, 4096 cases a position, about 0.4 s a rule to build
+@@ -1575,9 +1544,7 @@ pub fn prove_rule(job: &mut Job, n: usize, k: usize, l: &Term, r: &Term) -> Opti
+ }
+ 
+ fn routed_rule(job: &mut Job, n: usize, k: usize, l: &Term, r: &Term) -> Option<(Expr, Expr)> {
+-    if (l, r) == (&shrnot_rule().0, &shrnot_rule().1) {
+-        shr_not_law(job, n)
+-    } else if l.add_free() && r.add_free() {
++    if l.add_free() && r.add_free() {
+         let law = bitwise_law_k(n, k, l, r);
+         job.lemmas.holds(&law.0, &law.1).ok().map(|_| law)
+     } else if matches!(*l.node(), Node::Op(SHR1, ..)) && matches!(*r.node(), Node::Op(SHR1, ..) | Node::Zero) || matches!(*r.node(), Node::Op(SHR1, ..)) && matches!(*l.node(), Node::Zero) {
+@@ -2062,15 +2029,29 @@ impl Default for RewriteState {
+     }
+ }
+ 
+-/// `s` homeomorphically embeds in `t`: `t` is `s` with nodes inserted (Kruskal). Between terms of equal size it is equality.
++/// `s` homeomorphically embeds in `t`: `t` is `s` with nodes inserted (Kruskal). Between terms of equal size it is equality,
++/// and a larger term never embeds. Each pair of subterms is decided once (`seen`), so a call takes at most |subterms of `s`|
++/// x |subterms of `t`| steps; the plain recursion took exponentially many on chains of one operator
++/// (`embedding_long_chains_finishes`).
+ fn embeds(s: &Term, t: &Term) -> bool {
+-    let couple = match (*s.node(), *t.node()) {
+-        (Node::V(i), Node::V(j)) => i == j,
+-        (Node::Zero, Node::Zero) | (Node::Ones, Node::Ones) => true,
+-        (Node::Op(f, s1, s2), Node::Op(g, t1, t2)) => f == g && embeds(&s1, &t1) && embeds(&s2, &t2),
+-        _ => false,
+-    };
+-    couple || matches!(*t.node(), Node::Op(_, t1, t2) if embeds(s, &t1) || embeds(s, &t2))
++    fn go(s: Term, t: Term, seen: &mut hashbrown::HashMap<(Term, Term), bool>) -> bool {
++        if s.size() >= t.size() {
++            return s == t;
++        }
++        if let Some(&e) = seen.get(&(s, t)) {
++            return e;
++        }
++        let Node::Op(g, t1, t2) = *t.node() else { unreachable!("a term larger than another is an Op") };
++        let e = matches!(*s.node(), Node::Op(f, s1, s2) if f == g && go(s1, t1, seen) && go(s2, t2, seen)) || go(s, t1, seen) || go(s, t2, seen);
++        seen.insert((s, t), e);
++        e
++    }
++    // the cut's path holds mostly terms larger than `t`, settled here without a map: with a map (and its hasher's seed)
++    // for every call `embeds` was 1.64% of a sweep, without 0.51% (runs `2026-10-28-embeds-prof` and `-embeds-prof2`)
++    if s.size() >= t.size() {
++        return s == t;
++    }
++    go(*s, *t, &mut hashbrown::HashMap::new())
+ }
+ 
+ /// `t` (over `k` variables) rewritten bottom-up, with the plan of `t = t'` (`Compiler` proves it). Rewriting is deterministic apart from
+@@ -2103,8 +2084,63 @@ fn cut_by(path: &[Term], t: &Term) -> bool {
+ 
+ /// The index of the innermost term on `path` that cuts `t`.
+ fn cut_at(path: &[Term], t: &Term) -> Option<usize> {
+-    let size = t.size();
+-    path.iter().rposition(|s| s.size() <= size && embeds(s, t))
++    path.iter().rposition(|s| embeds(s, t))
++}
++
++/// `embeds` on chains of one operator: `s` is y under 50 `add(_, x)` nodes and `t` is z under 60, so `s` does not embed,
++/// and the plain recursion tries every way to place `s`'s 50 nodes among `t`'s 60 (about C(60, 10) = 7.5e10 calls). A
++/// sweep's mine spun on such a pair for hours (docs/tier-cycle.md, "The hang"). With y at the bottom of both, `s` embeds.
++#[test]
++fn embedding_long_chains_finishes() {
++    let chain = |leaf, n| (0..n).fold(Term::v(leaf), |c, _| Term::op(ADD, c, Term::v(0)));
++    let (tx, rx) = std::sync::mpsc::channel();
++    std::thread::spawn(move || {
++        let s = chain(1, 50);
++        let _ = tx.send((embeds(&s, &chain(2, 60)), embeds(&s, &chain(1, 60))));
++    });
++    assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(10)), Ok((false, true)), "an answer within 10 s");
++}
++
++/// `embeds` gives the plain recursion's answer (Kruskal's definition, kept here as the reference) on every pair of terms over
++/// `add`, `and`, x, y, 0 and -1: those of up to 5 nodes against those of up to 7.
++#[test]
++fn embedding_matches_the_plain_recursion() {
++    fn plain(s: &Term, t: &Term) -> bool {
++        let couple = match (*s.node(), *t.node()) {
++            (Node::V(i), Node::V(j)) => i == j,
++            (Node::Zero, Node::Zero) | (Node::Ones, Node::Ones) => true,
++            (Node::Op(f, s1, s2), Node::Op(g, t1, t2)) => f == g && plain(&s1, &t1) && plain(&s2, &t2),
++            _ => false,
++        };
++        couple || matches!(*t.node(), Node::Op(_, t1, t2) if plain(s, &t1) || plain(s, &t2))
++    }
++    // the terms by size: sized[n] holds those of n nodes
++    let mut sized: Vec<Vec<Term>> = vec![vec![], vec![Term::v(0), Term::v(1), Term::ZERO, Term::ONES]];
++    for n in 2..=7 {
++        let mut ts = vec![];
++        for a in 1..n - 1 {
++            for x in &sized[a] {
++                for y in &sized[n - 1 - a] {
++                    ts.extend([ADD, AND].map(|o| Term::op(o, *x, *y)));
++                }
++            }
++        }
++        sized.push(ts);
++    }
++    let (small, all) = (sized[..=5].concat(), sized.concat());
++    let (mut pairs, mut yes, mut differ) = (0, 0, vec![]);
++    for s in &small {
++        for t in &all {
++            let e = embeds(s, t);
++            if e != plain(s, t) {
++                differ.push(format!("{} in {}: {e}", s.show(), t.show()));
++            }
++            (pairs, yes) = (pairs + 1, yes + e as usize);
++        }
++    }
++    println!("{pairs} pairs, {yes} embed");
++    assert!(differ.is_empty(), "{} of {pairs} differ, first: {:?}", differ.len(), &differ[..differ.len().min(5)]);
++    assert!(yes > 0 && yes < pairs, "both answers occur");
+ }
+ 
+ fn rewrite_memo(job: &mut Job, t: &Term, n: usize, k: usize) -> (Term, PlanRc) {
+diff --git a/tests/church_bv/search.rs b/tests/church_bv/search.rs
+index c10a7e3..29863af 100644
+--- a/tests/church_bv/search.rs
++++ b/tests/church_bv/search.rs
+@@ -158,9 +158,9 @@ pub fn notsub_rule_is_provable() {
+     tatic::kernel::scoped(|| {
+         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
+         for n in [3, 4] {
+-            let r = prove_rule(job, n, 1, &op(3, Term::v(0), Term::ONES), &op(4, Term::ONES, Term::v(0)));
+-            let (p, s) = r.expect("xor(x, -1) = sub(-1, x)");
+-            job.lemmas.ck("notsub", &p, &s);
++            let r = prove_rule(job, n, 1, &op(4, Term::ONES, Term::v(0)), &op(3, Term::v(0), Term::ONES));
++            let (p, s) = r.expect("sub(-1, x) = xor(x, -1)");
++            job.lemmas.ck("subnot", &p, &s);
+         }
+     })
+ }
+@@ -841,11 +841,6 @@ pub fn normal_forms() {
+ pub fn shrnot_rule_is_provable_and_closes_the_shr_not_laws() {
+     let job = &mut Job::new(Setup::process());
+     tatic::kernel::scoped(|| {
+-        for n in [4usize, 8] {
+-            let (l, r) = shrnot_rule();
+-            let (p, s) = prove_rule(job, n, 1, &l, &r).expect("shrnot");
+-            job.lemmas.ck(&format!("shrnot n={n}"), &p, &s);
+-        }
+         for (a, b) in [
+             ("shr1(sub(-1, xor(x, y)), 0)", "xor(shr1(y, 0), xor(shr1(-1, 0), shr1(x, 0)))"),
+             ("shr1(xor(xor(x, y), -1), 0)", "shr1(xor(sub(-1, x), y), 0)"),
+@@ -924,7 +919,7 @@ pub fn rule_set_kernel_check_task(setup: &Arc<Setup>) {
+                             println!("MACHINE {machine} {name}");
+                         }
+                     }
+-                    None => none += 1,
++                    None => { none += 1; println!("NOTPROVED {name}"); }
+                 }
+             }
+             println!("CHECKED {proved} laws kernel-checked ({free} with no whole-term machine proof), {none} not proved, {exhausted} used up the rule budget");
+diff --git a/tools/runs/Cargo.toml b/tools/runs/Cargo.toml
+index 79f9ff3..1d84cfc 100644
+--- a/tools/runs/Cargo.toml
++++ b/tools/runs/Cargo.toml
+@@ -22,3 +22,5 @@ windows-sys = { version = "0.61", features = [
+     "Win32_System_ProcessStatus",
+     "Win32_System_Threading",
+ ] }
++
++[workspace]
