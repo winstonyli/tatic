@@ -302,8 +302,8 @@ M over cmp3d, add3 and sbo3, with the salt-1 pooled library and with no library:
 
 Nine parts never decide a law on these streams, with or without mined rules; all names are wired (`eq_truth` and the others move
 M). With no library they also change nothing on mix3, cmp3, u3 and u3w (111, 5, 299, 327). But the unit tests need two of them for
-`shr1` laws, which these streams never send through them: without `eq_pos` the built-in `shrnot` rule's laws need a machine
-proof (`shrnot_rule_is_provable_and_closes_the_shr_not_laws`), and without `shrmask` that test and
+`shr1` laws, which these streams never send through them: without `eq_pos` the shift-of-a-not laws need a machine
+proof (`shifts_of_a_not_distribute_without_a_machine_proof`; measured with the built-in `shrnot`, deleted in t1, 2026-11-24), and without `shrmask` that test and
 `shr_mask_proves_root_shift_laws_over_arithmetic_and_rejects_false_ones` fail. The other seven (`zero`, `not`, `chain`, `fold`,
 `eq_cong`, `eq_bitcong`, `generalize`) can each be off with every unit test passing. The two-variable families (shl, shr, lt,
 mul) were not served.

@@ -215,15 +215,22 @@ pub fn bitwise_law_proves_shift_laws_and_rejects_false_ones() {
     })
 }
 
+/// A not has one spelling, the class table's `xor(t, -1)`: the built-in `subnot` (`sub(-1, x) -> xor(x, -1)`) is provable,
+/// and both spellings rewrite to `xor(x, -1)` (docs/tier-cycle/, "Two spellings of not are the seam").
 #[test]
-pub fn notsub_rule_is_provable() {
+pub fn subnot_rule_is_provable_and_nots_have_one_spelling() {
     let job = &mut Job::new(Setup::process());
     tatic_kernel::scoped(|| {
-        let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
+        let (l, r) = (parse_term("sub(-1, x)"), parse_term("xor(x, -1)"));
+        let rule = job.setup().fixed_rules().iter().find(|x| x.name == "subnot").map(|x| (x.lhs.show(), x.rhs.show()));
+        assert_eq!(rule, Some((l.show(), r.show())), "the built-in subnot is sub(-1, x) -> xor(x, -1)");
         for n in [3, 4] {
-            let r = prove_rule(job, n, 1, &op(3, Term::v(0), Term::ONES), &op(4, Term::ONES, Term::v(0)));
-            let (p, s) = r.expect("xor(x, -1) = sub(-1, x)");
-            job.lemmas.ck("notsub", &p, &s);
+            let (p, s) = prove_rule(job, n, 1, &l, &r).expect("sub(-1, x) = xor(x, -1)");
+            job.lemmas.ck("subnot", &p, &s);
+            for t in [&l, &r] {
+                let nf = job.measured(LAW_STEPS, |job| rewrite(job, t, n, 1).0).0;
+                assert_eq!(nf.show(), r.show(), "{} rewrites to the not's one spelling", t.show());
+            }
         }
     })
 }
@@ -627,17 +634,12 @@ pub fn normal_forms() {
     })
 }
 
-/// The `shrnot` rule and the laws it closes: a shift of a bitwise not distributes over xor, so both sides reach the same
-/// xor of shifted atoms without a whole-term machine proof.
+/// A shift of a bitwise not distributes over xor (`subnot` makes the not an xor, then `shrdistxor`), so both sides reach the
+/// same xor of shifted atoms without a whole-term machine proof.
 #[test]
-pub fn shrnot_rule_is_provable_and_closes_the_shr_not_laws() {
+pub fn shifts_of_a_not_distribute_without_a_machine_proof() {
     let job = &mut Job::new(Setup::process());
     tatic_kernel::scoped(|| {
-        for n in [4usize, 8] {
-            let (l, r) = shrnot_rule();
-            let (p, s) = prove_rule(job, n, 1, &l, &r).expect("shrnot");
-            job.lemmas.ck(&format!("shrnot n={n}"), &p, &s);
-        }
         for (a, b) in [
             ("shr1(sub(-1, xor(x, y)), 0)", "xor(shr1(y, 0), xor(shr1(-1, 0), shr1(x, 0)))"),
             ("shr1(xor(xor(x, y), -1), 0)", "shr1(xor(sub(-1, x), y), 0)"),

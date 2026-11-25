@@ -568,12 +568,25 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         is proved).* Of the 14 always-missed laws it proves 11 with no rules; the 3 left are `shr1` laws nothing proves.
         On all of band 11: no rules 238 to 44, R's nine loops 478 to 91, the 79200 arm's 453 to 62. A check takes about
         30 s and 4.9 GB of commit (against about 2 s). Band 11's laws are one growth past the size-9 table
-        (`classes.rs#held_levels`), so a size-11 table holds most of them by construction; bands 13-17 under it are
-        unmeasured.
+        (`classes.rs#held_levels`), so a size-11 table holds most of them by construction. Bands 13-17, two growths and
+        more past the table, fall about as far (u1, run `2026-11-24-u1-table11-bands`, the same exes, rules and script):
+        misses summed over the nine loops, bands 13 / 15 / 17, R 1592 / 1872 / 2458 to 435 / 558 / 887, the 79200 arm
+        998 / 1076 / 1438 to 263 / 354 / 500, no rules 307 / 364 / 396 to 106 / 123 / 163 (60-74% lower everywhere). The
+        extras keep their share under the larger table (the arm against R over bands 13-17: 0.59 at size 9, 0.59 at 11),
+        so the two levers compose rather than overlap.
       So of the owners named so far the check's join budget is a lever as large as the extras (R at 100000, with no
       extras, is at 4300, below every arm short of 39600 extras at the check's 1000), and the unprovable `shr1` laws
       are a part that levels like the rest. The floor stays
       about half of R under both. Whether the vocabulary owns it is still untested: the held-out laws have no `lt`.
+  - *Landed: one spelling of not* (t1, `rewrite/rules.rs#build_fixed_rules`: the built-in `subnot`, `sub(-1, x) ->
+    xor(x, -1)`, replaces `notsub` and `notsubl`; run `2026-11-24-t1-subnot-ab2`, gate salts 1-3, `a.exe` (115950a)
+    against `b.exe` in `2026-11-24-t1-exes`, built by `docs/runs/2026-11-24/scripts/r1_build.sh`). The promoted rules
+    with `sub(-1, ...)` sides are respelled, and the built-in `shrnot` with its own proof route is deleted: `subnot`
+    then `shrdistxor` close its laws (`search.rs#shifts_of_a_not_distribute_without_a_machine_proof`). The mines relearn
+    (rules differ in 9 of 9 loops); held-out M 3495 against 3780 (-7.5%, every salt lower), loop M 345 against 385
+    (every salt lower), every band lower (band 11's M per arm 36.9 against 50.1); work counts 7-9% lower (walk, match,
+    op), job CPU 559 s against 519 within its noise (an A/A of `b.exe`, run `2026-11-24-t1-subnot`: 540 and 559, M and
+    work equal to a few ppm).
   - *Landed: serving and the held-out check join at 20000* (r1, `rewrite/join.rs#join_visit`; the mines keep 100,
     `driver.rs#mine_join_visit`; run `2026-11-24-r1-serving-20000b`, gate salts 1-3, `a.exe` (4c9895d) against `b.exe`
     in `2026-11-24-r1-exes`, `docs/runs/2026-11-24/scripts/r1_build.sh`). The mined rules are the same in 9 of 9

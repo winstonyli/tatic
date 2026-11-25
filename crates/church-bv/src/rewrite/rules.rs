@@ -266,8 +266,8 @@ pub fn build_fixed_rules() -> Vec<Rule> {
         Rule { name: "shldistand", lhs: shl(op(1, v(0), v(1))), rhs: op(1, shl(v(0)), shl(v(1))) },
         Rule { name: "shldistor", lhs: shl(op(2, v(0), v(1))), rhs: op(2, shl(v(0)), shl(v(1))) },
         Rule { name: "shldistxor", lhs: shl(op(3, v(0), v(1))), rhs: op(3, shl(v(0)), shl(v(1))) },
-        Rule { name: "notsub", lhs: op(3, v(0), Term::ONES), rhs: op(4, Term::ONES, v(0)) },
-        Rule { name: "notsubl", lhs: op(3, Term::ONES, v(0)), rhs: op(4, Term::ONES, v(0)) },
+        // a not has one spelling, the class table's `xor(t, -1)` (docs/tier-cycle/, "Two spellings of not are the seam")
+        Rule { name: "subnot", lhs: op(4, Term::ONES, v(0)), rhs: op(3, v(0), Term::ONES) },
         // lt is false when the right side is 0, the left side is -1, or the sides are equal (mined, section 43)
         Rule { name: "ltself", lhs: lt(v(0), v(0)), rhs: lt(Term::ONES, Term::ONES) },
         Rule { name: "ltzero", lhs: lt(v(0), Term::ZERO), rhs: lt(Term::ONES, Term::ONES) },
@@ -276,7 +276,6 @@ pub fn build_fixed_rules() -> Vec<Rule> {
         Rule { name: "shrdistand", lhs: shr(op(1, v(0), v(1))), rhs: op(1, shr(v(0)), shr(v(1))) },
         Rule { name: "shrdistor", lhs: shr(op(2, v(0), v(1))), rhs: op(2, shr(v(0)), shr(v(1))) },
         Rule { name: "shrdistxor", lhs: shr(op(3, v(0), v(1))), rhs: op(3, shr(v(0)), shr(v(1))) },
-        Rule { name: "shrnot", lhs: shrnot_rule().0, rhs: shrnot_rule().1 },
         Rule { name: "shlzero", lhs: shl(Term::ZERO), rhs: Term::ZERO },
         Rule { name: "double", lhs: op(0, v(0), v(0)), rhs: shl(v(0)) },
         Rule { name: "doublechain", lhs: op(0, v(0), op(0, v(0), v(1))), rhs: op(0, shl(v(0)), v(1)) },
@@ -302,8 +301,8 @@ pub const PROMOTED: &[(&str, &str)] = &[
     ("lt(sub(x, y), x)", "lt(add(-1, y), x)"),
     ("lt(0, xor(x, -1))", "lt(x, -1)"),
     ("lt(xor(x, -1), -1)", "lt(0, x)"),
-    ("lt(add(x, y), x)", "lt(sub(-1, x), y)"),
-    ("lt(add(x, y), y)", "lt(sub(-1, x), y)"),
+    ("lt(add(x, y), x)", "lt(xor(x, -1), y)"),
+    ("lt(add(x, y), y)", "lt(xor(x, -1), y)"),
     ("lt(xor(x, -1), sub(y, x))", "lt(y, x)"),
     ("lt(xor(x, -1), xor(y, -1))", "lt(y, x)"),
     ("lt(0, sub(x, -1))", "lt(x, -1)"),
@@ -319,15 +318,15 @@ pub const PROMOTED: &[(&str, &str)] = &[
     ("add(sub(0, x), y)", "sub(y, x)"),
     ("sub(0, xor(x, -1))", "sub(x, -1)"),
     ("add(sub(x, y), x)", "sub(shl1(x, 0), y)"),
-    ("sub(xor(x, -1), x)", "sub(-1, shl1(x, 0))"),
+    ("sub(xor(x, -1), x)", "xor(shl1(x, 0), -1)"),
     ("sub(sub(x, -1), -1)", "sub(x, shl1(-1, 0))"),
     ("sub(x, add(y, x))", "sub(0, y)"),
     ("add(-1, xor(x, -1))", "sub(shl1(-1, 0), x)"),
     ("sub(xor(x, -1), -1)", "sub(0, x)"),
-    ("sub(or(x, y), x)", "and(sub(-1, x), y)"),
-    ("sub(or(x, y), y)", "and(sub(-1, y), x)"),
+    ("sub(or(x, y), x)", "and(xor(x, -1), y)"),
+    ("sub(or(x, y), y)", "and(xor(y, -1), x)"),
     ("sub(sub(0, x), x)", "sub(0, shl1(x, 0))"),
-    ("sub(-1, sub(x, -1))", "sub(shl1(-1, 0), x)"),
+    ("xor(sub(x, -1), -1)", "sub(shl1(-1, 0), x)"),
 ];
 
 /// The rules of a rule file: one `lhs -> rhs` per line, repeats once, other lines ignored.
@@ -395,36 +394,6 @@ impl Term {
     }
 }
 
-/// `shr1(sub(-1, x)) -> xor(shr1(x), shr1(-1))`: a shift of a bitwise not (`sub(-1, x)` is what `notsub` makes of
-/// `xor(x, -1)`) distributes like the other bitwise operators; without it the not blocks `shrdistxor`.
-pub fn shrnot_rule() -> (Term, Term) {
-    let b = |o: usize, x: Term, y: Term| Term::op(o, x, y);
-    let shr = |x: Term| b(SHR1, x, Term::ZERO);
-    (shr(b(SUB, Term::ONES, Term::v(0))), b(XOR, shr(Term::v(0)), shr(Term::ONES)))
-}
-
-/// Proof of the `shrnot` rule through the middle term `shr1(xor(x, -1))`: the rewriter proves it equal to the left side
-/// (with `notsub` on) and to the right side (with `notsub` off, so `shrdistxor` sees the xor), neither using `shrnot`.
-pub fn shr_not_law(job: &mut Job, n: usize) -> Option<(Expr, Expr)> {
-    let b = |o: usize, x: Term, y: Term| Term::op(o, x, y);
-    let (l, r) = shrnot_rule();
-    let m = b(SHR1, b(XOR, Term::v(0), Term::ONES), Term::ZERO);
-    let own = (l, r);
-    let notsub = job.setup().fixed_rules().iter().find(|x| x.name == "notsub").map(|x| (x.lhs, x.rhs))?;
-    let prove = |job: &mut Job, blocked: &[RuleKey], t1: &Term, t2: &Term| proving(job, blocked, |job| rewrite_law(job, n, 1, t1, t2));
-    let to_left = prove(job, std::slice::from_ref(&own), &m, &l)?;
-    let to_right = prove(job, &[own, notsub], &m, &r)?;
-    let (ops, bv) = (ops_for(n), bv_ty(n));
-    let vals = vec![var(1)];
-    let ev = |t: &Term| t.eval(&ops, n, &vals);
-    let args = vec![var(1), var(0)];
-    let (p1, p2) = (apps(to_left.0, args.clone()), apps(to_right.0, args));
-    let body = trans_proof(&bv, &ev(&l), &ev(&m), &ev(&r), sym(&bv, &ev(&m), &ev(&l), p1), p2);
-    let g = app(good_bv(n), var(0));
-    let stmt = pi(g, id(bv, ev(&l), ev(&r)));
-    Some((lam(bv, lam(g, body)), pi(bv, stmt)))
-}
-
 /// The law behind a rule: bitwise/shift rules by the per-position prover, the rest by the carry machines.
 /// The most input bits (`n * k`) an every-input proof takes on: at 12, 4096 cases a position, about 0.4 s a rule to build
 /// and check, and 16x that for each 4 bits more (docs/tier-cycle/, "At the loops' width, every-input proofs").
@@ -476,9 +445,7 @@ pub fn prove_rule(job: &mut Job, n: usize, k: usize, l: &Term, r: &Term) -> Opti
 }
 
 fn routed_rule(job: &mut Job, n: usize, k: usize, l: &Term, r: &Term) -> Option<(Expr, Expr)> {
-    if (l, r) == (&shrnot_rule().0, &shrnot_rule().1) {
-        shr_not_law(job, n)
-    } else if l.add_free() && r.add_free() {
+    if l.add_free() && r.add_free() {
         let law = bitwise_law_k(n, k, l, r);
         job.lemmas.holds(&law.0, &law.1).ok().map(|_| law)
     } else if matches!(*l.node(), Node::Op(SHR1, ..)) && matches!(*r.node(), Node::Op(SHR1, ..) | Node::Zero) || matches!(*r.node(), Node::Op(SHR1, ..)) && matches!(*l.node(), Node::Zero) {

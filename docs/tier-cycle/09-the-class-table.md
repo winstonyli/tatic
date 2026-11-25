@@ -7,13 +7,13 @@ cannot reach at any budget ("What the join can't reach") need pure-bitwise ident
 The miner cannot propose the first kind: its candidates come from subterms that use add or sub
 (`miner.rs`, `candidates`), and the bitwise collapse (`rewrite.rs`, `abstract_atoms` and the `LawKind::Bitwise` step)
 maps a bitwise node only to 0, -1 or one of its atoms. One normal form for a whole region of add, sub, shl1 and bitwise
-operators over atoms (subterms rooted at `lt` or `shr1`) would replace the collapse, `notsub`, the root-only operand order
+operators over atoms (subterms rooted at `lt` or `shr1`) would replace the collapse, `notsub` (now `subnot`), the root-only operand order
 and the hand rules, each rewrite one law the kernel proves (`bitwise_law_k`, or `add_tree_law` within `CARRY_CAP`).
 Options, by end state:
 
 | option | covers | learned or fixed | limit |
 |---|---|---|---|
-| a. linear-MBA form: coefficients over conjunctions of atoms (SiMBA) | pure-bitwise laws, bridges, `notsub`, operand order | fixed theory | 2^k in atoms; laws across carry-sensitive atoms |
+| a. linear-MBA form: coefficients over conjunctions of atoms (SiMBA) | pure-bitwise laws, bridges, `notsub` (now `subnot`), operand order | fixed theory | 2^k in atoms; laws across carry-sensitive atoms |
 | b. smallest term per truth table | pure-bitwise laws only | fixed | no bridges; a subset of c's table |
 | c. learned table: enumerate terms over k ≤ 3 atoms, group by values at several widths (`pool_conjectures`), the smallest member of each class is its representative, rewrite each node bottom-up to it | what a and b cover, within the enumerated sizes, and every mined rule inside that range | classes and representatives learned; evaluation and the order fixed | classes past the enumeration, unless children reduce into range; small-width collisions fail their proofs and are dropped |
 | d. learned structure on c: integer relations among the class values mod 2^n, a basis of smallest terms as coordinates | a without coding it, past c's sizes | learned | speculative; needs a solver mod 2^n; carry cap |
