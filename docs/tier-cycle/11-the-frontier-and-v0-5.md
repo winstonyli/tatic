@@ -623,10 +623,22 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         ordering effect: `machine_fallback` runs inside the rewriter, so a sub-pair the lag now proves counts as a fallback where
         main's later free route won (inference; main prints no per-law free line). On band 11 with CHECK_FAST=0, the
         kernel accepts all 994 proofs and 6 laws stay unproved. `ABLATE=shrmask` changes one law (band 15, missed 290
-        against 289). In the loops (salts 1-3, JOBS=2, untimed, other sessions at 43-55% load):
+        against 289): `shr1(xor(-1, add(xor(x, -1), add(add(y, y), x))), 0) = shr1(xor(-1, add(add(-1, y), add(xor(-1, z),
+        add(z, y)))), 0)`, whose operands differ only in bit 0 (`-2y` against `1 - 2y`). It stays proved either way: the mask
+        law turns it into `A & M = B & M`, which the rewriter closes with no whole-term machine proof, while without it the
+        lag proves the pair as one machine fallback, so M counts it (f1, read from the run's per-law lines). In the loops (salts 1-3, JOBS=2, untimed, other sessions at 43-55% load):
         - M goes from 345 to 346 and held-out M from 3495 to 3486;
         - work counts rise 0.8-1.3%;
-        - job CPU goes from 489 to 550 s (+12%, every salt: +10%, +10% and +17%) and wall from 133 to 163 s;
+        - job CPU goes from 489 to 550 s (+12%, every salt: +10%, +10% and +17%) and wall from 133 to 163 s. A samply
+          profile of salt 1 per arm (f2; `%LOCALAPPDATA%\claude-runs\tatic\2026-11-25-lag-prof`, exes rebuilt with line
+          tables at the same commits, all 3 processes covered, 26% machine load) did not reproduce a total: busy samples
+          rose 1.7% in one profile pair and 18% in another, and main alone moved 25% between them, so a total needs a
+          count (an icount of both arms). The shares are steady: proving the newly accepted `shr1` rules
+          (`routed_rule` → `add_tree_law` → `tree_proof`) goes from 3.5% to 18.5% of the arm, which replaces main's
+          kernel check of the same candidates by the old route (whose deepest stacks samply cuts at 256 frames) at a net
+          of about +2 points; the kernel check itself is the same size in both (`Checker::check` 19.2k against 18.3k
+          samples). The encoding search on lagged pairs during scoring (`machine_fallback` → `tree_encoding`, 0.1% to
+          1.9%) adds about 1.8 points;
         - rules differ in 4 of 9 loops.
 
         The CPU rise beyond the counts is the encoding searches and machine proofs of the newly machine laws
