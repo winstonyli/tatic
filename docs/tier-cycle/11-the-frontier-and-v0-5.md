@@ -643,11 +643,22 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
           kernel check of the same candidates by the old route (whose deepest stacks samply cuts at 256 frames) at a net
           of about +2 points; the kernel check itself is the same size in both (`Checker::check` 19.2k against 18.3k
           samples). The encoding search on lagged pairs during scoring (`machine_fallback` → `tree_encoding`, 0.1% to
-          1.9%) adds about 1.8 points;
+          1.9%) adds about 1.8 points. With one process per loop (h1; run `2026-11-25-lag-icount-lanes3`, the same
+          script at 3 lanes, A B): 525.8 G against 662.4 G (+26%); one worker retires the same in both (154.5 and 154.4
+          G), the other two gain 81 G and 50 G (+66% and +41%). Only loop 1's rules differ, so a loop that learns the
+          same rules does 41% or more extra work: the cost is proving, not learning differently (which worker ran which
+          loop is not known; the traces are deleted). Screening lagged pairs in scoring as unlagged ones are screened
+          (h2; `docs/runs/2026-11-25/patches/h2-pair-screen.patch`: `machine_fallback` reads the pair with
+          `Pair::parse`, so a lagged pair is decided by `differs_in` instead of an encoding search) changes nothing
+          counted: run `2026-11-25-screen-ab` (`lag_ab.sh` with the lag exe as its first arm and the patch as its
+          second) gives identical per-law lines on all 4 held-out bands, the same M (346) and held-out M (3486), and
+          the same rules in 9 of 9 loops. It saves 3% of the lag's instructions (run `2026-11-25-screen-icount`,
+          `docs/runs/2026-11-25/scripts/screen_icount.sh`: 630.5 G against 649.3 and 651.1 G), 15% of what the lag
+          added; job CPU 496 against 492 s;
         - rules differ in 4 of 9 loops.
 
-        The CPU rise beyond the counts is the encoding searches and machine proofs of the newly machine laws
-        (inference: neither is a work-count site).
+        The rest of the CPU rise beyond the work counts is the proofs of the newly accepted `shr1` rules (`tree_proof`,
+        above), which no work-count site counts.
       - *The floor's share holds on the new base (v2, run `2026-11-24-v2-refloor2`, salts 1-3;
         `docs/runs/2026-11-24/scripts/refloor.sh`; `RF.exe`, the xgrid tree with t1's one spelling of not ported,
         `docs/runs/2026-11-24/patches/refloor-worktree.patch`, the check at r1's 20000 and the mines at 100).* R 4160,

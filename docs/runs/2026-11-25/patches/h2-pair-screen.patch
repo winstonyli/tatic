@@ -1,0 +1,40 @@
+From bdb9be08133226bf76a10b1527412fa917f6bc24 Mon Sep 17 00:00:00 2001
+From: Winston Li <92236815+winstonyli@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 09:33:31 -0800
+Subject: [PATCH] proto(h2): machine_fallback's scoring screen reads the pair
+ with Pair::parse
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ crates/church-bv/src/rewrite/join.rs | 13 +++++++------
+ 1 file changed, 7 insertions(+), 6 deletions(-)
+
+diff --git a/crates/church-bv/src/rewrite/join.rs b/crates/church-bv/src/rewrite/join.rs
+index 710a1ca..0b343c1 100644
+--- a/crates/church-bv/src/rewrite/join.rs
++++ b/crates/church-bv/src/rewrite/join.rs
+@@ -189,14 +189,15 @@ pub fn prove_eq(job: &mut Job, n: usize, k: usize, a: &Term, b: &Term) -> Option
+ /// The whole-term machine proof of `a = b` (the carry-encoding proof for the two terms as bit-serial machines), counted in
+ /// `RewriteState::fallbacks`; `None` when there is none.
+ fn machine_fallback(job: &mut Job, n: usize, k: usize, a: &Term, b: &Term) -> Option<PlanRc> {
+-    let cost = |m: &Option<Machine>| m.as_ref().map_or(0, |m| m.carries());
+     // scoring mode: only whether the rewriting needed this fallback matters, so count it without searching for the encoding (the
+     // plan may then not compile); a pair that is not equal fails here as it would in `tree_encoding` (else congruence on unequal
+-    // operands would count two proofs); a few tuples suffice to tell, since unequal pairs differ almost everywhere; a pair
+-    // that is not `Machine::comparable` fails too, as in `moore_encoding`
+-    let (ma, mb) = (Machine::parse(a), Machine::parse(b));
+-    let comparable = matches!((&ma, &mb), (Some(x), Some(y)) if x.comparable(y));
+-    let screened = job.rules().score_only && comparable && cost(&ma).max(cost(&mb)) <= carry_cap(job);
++    // operands would count two proofs); a few tuples suffice to tell, since unequal pairs differ almost everywhere; the pair
++    // is read as `tree_encoding` reads it (`Pair::parse`, lagged when it has a `shr1`), and one it refuses (a bare root, not
++    // `Machine::comparable` as in `moore_encoding`, past the carry cap) goes to `tree_encoding`, which refuses it too
++    let screened = job.rules().score_only
++        && crate::Pair::parse(a, b, k).is_some_and(|p| {
++            !p.bare_root() && p.sides[0].comparable(&p.sides[1]) && p.sides.iter().map(Machine::carries).max().unwrap() <= carry_cap(job)
++        });
+     if screened && a.differs_in(b, n, k, 16) || !screened && tree_encoding(job, n, k, a, b).is_none() {
+         return None;
+     }
+-- 
+2.43.0.windows.1
+
