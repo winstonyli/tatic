@@ -673,7 +673,13 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         lagged lemma has 2^(added carries) times the leaves of its unlagged form. Proofs are not wasted (only the rules
         the miner chooses are proved, 55 with 0 failures in one task's log) and lemmas rarely repeat across candidates
         (93 hits in 2025 lookups). The candidates for a cheaper proof are in PARKED, "Cheaper case-tree lemmas for
-        `tree_proof`".
+        `tree_proof`". Landed from them (m1, 2fc61ca): `StepProof` builds each table's closed lambda once
+        (`tables.rs#table_body`) where `table_app` rebuilt and hashed every row at each leaf. Counted A B A B (run
+        `2026-11-25-m1-ab-icount`, `docs/runs/2026-11-25/scripts/m1_ab.sh`, salt 1, 2 lanes): 632.5 and 632.5 G before,
+        520.0 and 519.1 G after (-17.9%; the workers 502.6 to 390.7 G, -22%), with the same rules, M and results in every
+        loop and the same terms (`tree_proof_terms_are_pinned`). That is over three times the 5% the profile's share
+        predicted, so the shares above predate m1; that the profile undercounted `table_app` (as SAMPLY.md warns for
+        stacks rooted on a fiber) is an inference, not checked.
       - *The floor's share holds on the new base (v2, run `2026-11-24-v2-refloor2`, salts 1-3;
         `docs/runs/2026-11-24/scripts/refloor.sh`; `RF.exe`, the xgrid tree with t1's one spelling of not ported,
         `docs/runs/2026-11-24/patches/refloor-worktree.patch`, the check at r1's 20000 and the mines at 100).* R 4160,
