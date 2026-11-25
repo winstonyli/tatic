@@ -42,7 +42,8 @@ pub fn shared_lemma(job: &mut Job, key: String, build: impl FnOnce(&mut Job) -> 
     let (ps, scopes) = job.lemmas.params.get_or_insert_with(|| (Postulates::new(), Vec::new()));
     let sc = ps.open();
     let r = ps.bind(s);
-    scopes.push((sc, p.map(tatic_kernel::persist)));
+    // only `discharge` (tests) reads a proof back; copying every proof out of its region cost 3.5% of `tree_proof` (j1)
+    scopes.push((sc, p.filter(|_| cfg!(test)).map(tatic_kernel::persist)));
     job.lemmas.bound.insert(key, (tatic_kernel::persist(r), tatic_kernel::persist(s)));
     (r, s)
 }
