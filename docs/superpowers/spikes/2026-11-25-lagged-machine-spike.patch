@@ -1,0 +1,344 @@
+diff --git a/crates/church-bv/src/lagged.rs b/crates/church-bv/src/lagged.rs
+new file mode 100644
+index 0000000..12ba472
+--- /dev/null
++++ b/crates/church-bv/src/lagged.rs
+@@ -0,0 +1,289 @@
++//! THROWAWAY prototype: shr1 as a one-step lag, so `moore_encoding` can decide laws with shr1 at every width.
++use super::rewrite::Node;
++use super::*;
++use hashbrown::HashMap;
++
++fn has(t: &Term, op: usize) -> bool {
++    match *t.node() {
++        Node::Op(o, a, b) => o == op || has(&a, op) || (o != SHL1 && o != SHR1 && has(&b, op)),
++        _ => false,
++    }
++}
++
++fn key(s: Src) -> (bool, usize) {
++    match s {
++        Src::Leaf(i) => (false, i),
++        Src::Node(i) => (true, i),
++    }
++}
++
++struct B {
++    m: Machine,
++    leaf_ix: HashMap<Term, usize>,
++    dl: HashMap<(bool, usize), Src>,
++    memo: HashMap<Term, (Src, usize)>,
++    vs: Vec<Src>,
++}
++
++impl B {
++    fn new(k: usize) -> B {
++        let mut b = B { m: Machine { leaves: vec![], nodes: vec![], root: Src::Leaf(0) }, leaf_ix: HashMap::new(), dl: HashMap::new(), memo: HashMap::new(), vs: vec![] };
++        let f = b.leaf(Term::v(k));
++        let ones = b.leaf(Term::ONES);
++        let latch = b.node(f, f, LATCH);
++        let v0 = b.node(latch, ones, XOR);
++        b.vs.push(v0);
++        b
++    }
++    fn leaf(&mut self, t: Term) -> Src {
++        if let Some(i) = self.leaf_ix.get(&t) {
++            return Src::Leaf(*i);
++        }
++        self.m.leaves.push(t);
++        self.leaf_ix.insert(t, self.m.leaves.len() - 1);
++        Src::Leaf(self.m.leaves.len() - 1)
++    }
++    fn node(&mut self, a: Src, b: Src, o: usize) -> Src {
++        self.m.nodes.push((a, b, o));
++        Src::Node(self.m.nodes.len() - 1)
++    }
++    fn delay(&mut self, mut s: Src, d: usize) -> Src {
++        for _ in 0..d {
++            s = match self.dl.get(&key(s)) {
++                Some(x) => *x,
++                None => {
++                    let n = self.node(s, s, SHL1);
++                    self.dl.insert(key(s), n);
++                    n
++                }
++            };
++        }
++        s
++    }
++    /// The valid chain `[l <= p < n + l]`.
++    fn v(&mut self, l: usize) -> Src {
++        while self.vs.len() <= l {
++            let p = *self.vs.last().unwrap();
++            let n = self.delay(p, 1);
++            self.vs.push(n);
++        }
++        self.vs[l]
++    }
++    fn go(&mut self, t: &Term) -> Option<(Src, usize)> {
++        if let Some(r) = self.memo.get(t) {
++            return Some(*r);
++        }
++        let r = match *t.node() {
++            Node::Op(o, a, b) => {
++                if o == LT {
++                    return None;
++                }
++                let (sa, la) = self.go(&a)?;
++                match o {
++                    SHR1 => {
++                        let (v1, v0) = (self.v(la + 1), self.v(la));
++                        let mask = self.node(v1, v0, AND);
++                        (self.node(mask, sa, AND), la + 1)
++                    }
++                    SHL1 => (self.node(sa, sa, SHL1), la),
++                    _ => {
++                        let (sb, lb) = self.go(&b)?;
++                        let l = la.max(lb);
++                        let (sa, sb) = (self.delay(sa, l - la), self.delay(sb, l - lb));
++                        (self.node(sa, sb, o), l)
++                    }
++                }
++            }
++            _ => (self.leaf(*t), 0),
++        };
++        self.memo.insert(*t, r);
++        Some(r)
++    }
++}
++
++pub fn parse_lagged(t1: &Term, t2: &Term, k: usize) -> Option<(Machine, Machine, usize)> {
++    if !has(t1, SHR1) && !has(t2, SHR1) {
++        return Some((Machine::parse(t1)?, Machine::parse(t2)?, 0));
++    }
++    if has(t1, LT) || has(t2, LT) {
++        return None;
++    }
++    let mut bs = [B::new(k), B::new(k)];
++    let mut roots = vec![];
++    for (b, t) in bs.iter_mut().zip([t1, t2]) {
++        roots.push(b.go(t)?);
++    }
++    let big_l = roots[0].1.max(roots[1].1);
++    let mut ms = vec![];
++    for (mut b, (s, l)) in bs.into_iter().zip(roots) {
++        let r = b.delay(s, big_l - l);
++        let v = b.v(big_l);
++        b.m.root = b.node(v, r, AND);
++        ms.push(b.m);
++    }
++    let m2 = ms.pop().unwrap();
++    let m1 = ms.pop().unwrap();
++    Some((m1, m2, big_l))
++}
++
++struct Rng(u64);
++impl Rng {
++    fn next(&mut self) -> u64 {
++        self.0 = self.0.wrapping_add(0x9e3779b97f4a7c15);
++        let mut z = self.0;
++        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
++        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
++        z ^ (z >> 31)
++    }
++}
++
++fn max_var(t: &Term) -> Option<usize> {
++    match *t.node() {
++        Node::V(i) => Some(i),
++        Node::Op(_, a, b) => max_var(&a).max(max_var(&b)),
++        _ => None,
++    }
++}
++
++/// `None` if equal on every tried tuple at widths 1..=8, else the first width that differs.
++fn first_false(a: &Term, b: &Term, k: usize) -> Option<usize> {
++    let mut rng = Rng(12345);
++    for n in 1..=8usize {
++        let mask = (1u128 << n) - 1;
++        let tuples: Vec<Vec<u128>> = if k * n <= 18 {
++            (0..1u64 << (k * n)).map(|idx| (0..k).map(|i| ((idx >> (i * n)) as u128) & mask).collect()).collect()
++        } else {
++            (0..3000).map(|_| (0..k).map(|_| rng.next() as u128 & mask).collect()).collect()
++        };
++        if tuples.iter().any(|v| a.interp(n, v) != b.interp(n, v)) {
++            return Some(n);
++        }
++    }
++    None
++}
++
++#[test]
++#[ignore]
++fn lagged_census() {
++    let laws = [
++        ("L1", "and(x, and(add(x, shr1(y, 0)), shr1(z, 0))) = and(x, shr1(and(z, add(y, add(x, x))), 0))"),
++        ("L2", "or(x, or(y, add(z, shr1(-1, 0)))) = or(or(x, y), add(z, or(x, shr1(-1, 0))))"),
++        ("L3", "shl1(sub(shr1(sub(x, y), 0), sub(x, z)), 0) = shl1(sub(shr1(sub(y, x), 0), sub(y, z)), 0)"),
++        ("C1", "or(x, or(y, add(z, u))) = or(or(x, y), add(z, or(x, u)))"),
++        ("C2", "shl1(sub(shr1(sub(x, y), 0), sub(x, z)), 0) = shl1(sub(shr1(sub(y, x), 0), sub(x, z)), 0)"),
++        ("C3", "shr1(shr1(shr1(shr1(x, 0), 0), 0), 0) = 0"),
++    ];
++    let path = std::env::var("LAG_PAIRS").unwrap_or("C:/Users/Winston Li/AppData/Local/claude-runs/tatic/2026-11-24-s1-flip/R/s3_l1_11.txt".into());
++    let text = std::fs::read_to_string(&path).unwrap();
++    let mut pairs: Vec<(String, String)> = laws.iter().map(|(n, s)| (n.to_string(), s.to_string())).collect();
++    let mut seen = std::collections::HashSet::new();
++    for line in text.lines() {
++        if let Some(rest) = line.strip_prefix("CLASS_UNUSABLE ") {
++            let rest = rest.trim().to_string();
++            if seen.insert(rest.clone()) {
++                pairs.push((format!("P{}", seen.len()), rest));
++            }
++        }
++    }
++    println!("pairs: {} ({} deduplicated file lines)", pairs.len(), seen.len());
++    let mut tot: std::collections::BTreeMap<&str, usize> = Default::default();
++    let (mut sound, mut missed) = (vec![], vec![]);
++    for (name, s) in &pairs {
++        let (u, r) = s.split_once(" = ").unwrap();
++        let (t1, t2) = (parse_term(u), parse_term(r));
++        let k = (max_var(&t1).max(max_var(&t2)).map_or(0, |m| m + 1)).max(1);
++        let ff = first_false(&t1, &t2, k);
++        let truth = match ff {
++            None => "true 1-8".to_string(),
++            Some(n) => format!("false at n={n}"),
++        };
++        let shr = has(&t1, SHR1) || has(&t2, SHR1);
++        let (class, carries, extra) = match parse_lagged(&t1, &t2, k) {
++            None => ("refused", String::new(), String::new()),
++            Some((m1, m2, l)) => {
++                let cs = (m1.carries(), m2.carries());
++                let c = cs.0.max(cs.1);
++                let cstr = format!("{},{}", cs.0, cs.1);
++                if c > 10 {
++                    ("over_cap", cstr, format!("L={l}"))
++                } else {
++                    match moore_encoding(&m1, &m2, if shr { k + 1 } else { k }) {
++                        None => ("no_encoding", cstr, format!("L={l}")),
++                        Some(e) => ("encoded", cstr, format!("L={l} m={}", e.phi[0].len())),
++                    }
++                }
++            }
++        };
++        *tot.entry(class).or_default() += 1;
++        if class == "encoded" && ff.is_some() {
++            sound.push(s.clone());
++        }
++        if ff.is_none() && matches!(class, "refused" | "no_encoding") {
++            missed.push(format!("{class}: {s}"));
++        }
++        println!("{name} {class} carries={carries} {extra} {truth} :: {s}");
++    }
++    println!("TOTALS {:?} of {}", tot, pairs.len());
++    println!("SOUNDNESS {}", sound.len());
++    for s in &sound {
++        println!("  UNSOUND {s}");
++    }
++    println!("MISSED {}", missed.len());
++    for s in &missed {
++        println!("  MISSED {s}");
++    }
++}
++
++fn mk(rng: &mut Rng, d: usize) -> Term {
++    if d == 0 || rng.next() % 5 == 0 {
++        return match rng.next() % 5 {
++            0 => Term::ZERO,
++            1 => Term::ONES,
++            i => Term::v(i as usize - 2),
++        };
++    }
++    let o = [ADD, SUB, AND, OR, XOR, SHL1, SHR1, SHR1][(rng.next() % 8) as usize];
++    let a = mk(rng, d - 1);
++    let b = if o == SHL1 || o == SHR1 { Term::ZERO } else { mk(rng, d - 1) };
++    Term::op(o, a, b)
++}
++
++#[test]
++#[ignore]
++fn lagged_matches_interp() {
++    let mut rng = Rng(777);
++    let mut bad = 0;
++    let mut done = 0;
++    while done < 2000 {
++        let t = mk(&mut rng, 4);
++        if !has(&t, SHR1) {
++            continue;
++        }
++        done += 1;
++        let (m, _, l) = parse_lagged(&t, &t, 3).unwrap();
++        for n in 1..=6usize {
++            let mask = (1u128 << n) - 1;
++            for _ in 0..20 {
++                let vals: Vec<u128> = (0..3).map(|_| rng.next() as u128 & mask).collect();
++                let want = t.interp(n, &vals);
++                let mut s = vec![false; m.carries()];
++                for p in 0..n + l + 3 {
++                    let mut u: Vec<bool> = (0..3).map(|i| if p < n { vals[i] >> p & 1 == 1 } else { rng.next() & 1 == 1 }).collect();
++                    u.push(p >= n);
++                    let (o, nx) = m.step(&Bools, &u, &s);
++                    s = nx;
++                    let exp = if p >= l && p < n + l { want >> (p - l) & 1 == 1 } else { false };
++                    if o != exp {
++                        bad += 1;
++                        if bad <= 10 {
++                            println!("MISMATCH {} n={n} vals={vals:?} step={p} L={l} got={o} want={exp}", t.show());
++                        }
++                        break;
++                    }
++                }
++            }
++        }
++    }
++    println!("lagged_matches_interp: {done} terms, {bad} mismatches");
++    assert_eq!(bad, 0);
++}
+diff --git a/crates/church-bv/src/lib.rs b/crates/church-bv/src/lib.rs
+index b64f7fd..551794f 100644
+--- a/crates/church-bv/src/lib.rs
++++ b/crates/church-bv/src/lib.rs
+@@ -21,6 +21,8 @@ mod job;
+ mod lemma_cache;
+ mod rewrite;
+ mod machine;
++#[cfg(test)]
++mod lagged;
+ mod miner;
+ mod search;
+ mod streams;
+diff --git a/crates/church-bv/src/machine.rs b/crates/church-bv/src/machine.rs
+index bd7508f..f9b3728 100644
+--- a/crates/church-bv/src/machine.rs
++++ b/crates/church-bv/src/machine.rs
+@@ -14,6 +14,9 @@ pub fn term_gb<G: Gates>(g: &G, tm: &Term, u: &[G::S]) -> G::S {
+     }
+ }
+ 
++/// Prototype: a latch (set-once) cell; not a `Term` op.
++pub const LATCH: usize = 8;
++
+ #[derive(Clone, Copy, Debug)]
+ pub enum Src {
+     Leaf(usize),
+@@ -74,7 +77,7 @@ impl Machine {
+ 
+     /// The number of carries: one per node whose operator carries (add, sub, lt and shl1; `OP_INFO`).
+     pub fn carries(&self) -> usize {
+-        self.nodes.iter().filter(|n| OP_INFO[n.2].carries).count()
++        self.nodes.iter().filter(|n| OP_INFO.get(n.2).map_or(true, |i| i.carries)).count()
+     }
+ 
+     /// Whether the root is `lt`: the result is one bit, the output at position `n` (the borrow into it), which `tree_proof` pads to the 0/1 word.
+@@ -99,6 +102,12 @@ impl Machine {
+             };
+             let (x, y) = (src(a), src(b));
+             let v = match o {
++                &LATCH => {
++                    let c = s[next.len()].clone();
++                    let v = g.or(&c, &x);
++                    next.push(v.clone());
++                    v
++                }
+                 1 => g.and(&x, &y),
+                 2 => g.or(&x, &y),
+                 3 => g.xor(&x, &y),

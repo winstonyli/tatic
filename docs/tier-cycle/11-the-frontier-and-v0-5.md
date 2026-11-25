@@ -596,6 +596,14 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         (a `shr1`-aware carry machine, a shift normal form, the table's replacement proved as a rule); the open
         decision and its prototype are in `PARKED.md`, "A prover that knows what `shr1` means". Its size is bounded
         by the 2026-10-25 oracle (M 1718 to 1620, same entry).
+        A prototype of the first (w1, 2026-11-25, `docs/superpowers/spikes/2026-11-25-lagged-machine-spike.patch`, no
+        proof; runs `2026-11-25-lagproto-census`, `-lagproto-b-4`, `-verif-*`) makes `shr1` a one-step lag: an extra input
+        f marks the positions past the word, a latch holds it, a chain of delays on not-latch gives each lag's valid
+        window, and each `shr1` and the root are masked by it. `moore_encoding` then decides all 3 laws (4-7 carries per
+        side, lag 1) and all 121 band-11 `CLASS_UNUSABLE` pairs of `2026-11-24-s1-flip` (120 at lag 1, one at 2, at most
+        9 carries, under the cap of 10), and refuses the 3 false controls, among them `shr1` four times `= 0`, true only to
+        width 4; a Bools simulation matches `interp` on 2000 random `shr1` terms at widths 1-6. Mutating the end mask
+        breaks the simulation but not the census, so the simulation is the guard for the masks.
       - *The floor's share holds on the new base (v2, run `2026-11-24-v2-refloor2`, salts 1-3;
         `docs/runs/2026-11-24/scripts/refloor.sh`; `RF.exe`, the xgrid tree with t1's one spelling of not ported,
         `docs/runs/2026-11-24/patches/refloor-worktree.patch`, the check at r1's 20000 and the mines at 100).* R 4160,

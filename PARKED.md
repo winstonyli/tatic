@@ -255,8 +255,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `Machine::parse` (an extra input, a latch and a valid chain; would delete `shr_mask_eq` and `verdict`'s atomize
   after an A/B; open: how the root gate type-checks), (b) `verdict` falls back to `every_input_law` (additive, width
   4 only, and counting it free brings back the whole-term fallback the lt-word spec removed), (c) a shift normal
-  form (two rules and a pass; misses law 2). Prototype for (a): the lagged parse alone, run on the 3 laws and the
-  121 band-11 `CLASS_UNUSABLE` pairs of `2026-11-24-s1-flip`, against eval at widths 1-6. The end state of the class table's representative choice (spec
+  form (two rules and a pass; misses law 2). The prototype for (a) (2026-11-25, same section) encodes all 3 laws and all 121
+  band-11 `CLASS_UNUSABLE` pairs, refuses the false controls and matches `interp`; (a) chosen (w1), the build waits
+  on its design decisions. The end state of the class table's representative choice (spec
   `docs/superpowers/specs/2026-10-22-class-table-normal-form-design.md`, decision 7). Why parked: its own project; the
   table's parse-first representatives already prove every held-out replacement. Trigger: the table's serve logs report
   unusable `shr1` replacements that cost laws (about 12% of sampled `shr1` merges are unusable). Evidence:
