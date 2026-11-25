@@ -632,8 +632,13 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         - job CPU goes from 489 to 550 s (+12%, every salt: +10%, +10% and +17%) and wall from 133 to 163 s. A samply
           profile of salt 1 per arm (f2; `%LOCALAPPDATA%\claude-runs\tatic\2026-11-25-lag-prof`, exes rebuilt with line
           tables at the same commits, all 3 processes covered, 26% machine load) did not reproduce a total: busy samples
-          rose 1.7% in one profile pair and 18% in another, and main alone moved 25% between them, so a total needs a
-          count (an icount of both arms). The shares are steady: proving the newly accepted `shr1` rules
+          rose 1.7% in one profile pair and 18% in another, and main alone moved 25% between them. A count settles the
+          total (g1; run `2026-11-25-lag-icount`, `docs/runs/2026-11-25/scripts/lag_icount.sh`, the same exes, A B A B
+          pinned to one CPU): a salt-1 sweep retires 520.3 and 518.4 G instructions on main against 649.3 and 651.1 G on
+          the lag, +25% (A/A 0.37% and 0.28%). The parent process is flat (129.2 and 127.8 G against 126.6 and 127.8 G);
+          the two scoring workers carry it all (391 G against 523 G, +34%). The count says the lag does more work, not
+          that the loops run 25% slower: the arms learn different rules at salt 1, and the timed +10% at that salt
+          was taken at 43-55% machine load. The profile shares say where: proving the newly accepted `shr1` rules
           (`routed_rule` → `add_tree_law` → `tree_proof`) goes from 3.5% to 18.5% of the arm, which replaces main's
           kernel check of the same candidates by the old route (whose deepest stacks samply cuts at 256 frames) at a net
           of about +2 points; the kernel check itself is the same size in both (`Checker::check` 19.2k against 18.3k
