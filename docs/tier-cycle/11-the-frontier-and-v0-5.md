@@ -581,6 +581,15 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         not a cost: the streams drop every law the table closes (`streams.rs#stream_sequence`), so a size-11 table serves
         the loops other, larger laws (batch 0 differs; mean text 107 against 92 characters), while the held-out files
         stay on the size-9 key.
+        A key learned at size 11 does not converge in `regenerate_key`'s 30 rounds (b1, run `2026-11-25-b1-key11-2`,
+        6f590a9 with `table11-main.patch` and the header at `{SIZE}`; 17 min, peak 10.7 GB). Refuted merges per 20000
+        sampled fall 13045, 1440, 274, 117, 61 over rounds 0-4, then flatten at 4-18 from round 10 on (4 in rounds 28 and
+        29), while the key grows from 8 to 761 inputs (the size-9 key has 432); most builds take 22-30 s from round 1 on
+        (five rounds 34-71 s, during other sessions' load). The
+        size-9 key at size 11 refutes 46 of 19982 sampled merges (0.23%, about rounds 5-6 of the relearning), with
+        7963275 classes against 7973923 at round 29. The s3, u1 and v1 numbers above used that key. Since `verdict`
+        proves every replacement, a false merge can cost a usable replacement but cannot count a law (inference; no
+        rerun with a learned key).
       - *Why the 3 `shr1` laws stay unproved (v3, a research pass, read against the code; no build).* Each is true at
         every width checked exhaustively (1-8 or 1-10), each has a short proof by hand, and each needs a fact about
         `shr1` that no prover can state: (1) `x & (x + shr1 y) & shr1 z = x & shr1(z & (y + 2x))` needs `shr1(a +

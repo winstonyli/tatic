@@ -1,0 +1,45 @@
+diff --git a/crates/church-bv/src/classes.rs b/crates/church-bv/src/classes.rs
+index 3f5ec19..e4c5bef 100644
+--- a/crates/church-bv/src/classes.rs
++++ b/crates/church-bv/src/classes.rs
+@@ -12,7 +12,7 @@ use crate::task::SharedMemo;
+ /// The operators in enumeration order; `shl1` and `shr1` are unary, enumerated with the second operand `0`.
+ pub const OPS: [usize; 8] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT];
+ /// The largest term size the table enumerates (decision 4).
+-pub const SIZE: usize = 9;
++pub const SIZE: usize = 11;
+ /// The key, learned by `regenerate_key` and baked in, so the table depends only on the source.
+ pub const KEY_FILE: &str = include_str!("../data/class_key.txt");
+ const REGENERATE: &str = "<exe> classes::regenerate_key --exact --ignored --nocapture, then rebuild";
+@@ -598,7 +598,7 @@ fn text_hash(text: &str) -> u64 {
+ }
+ 
+ fn held_header(band: usize) -> String {
+-    format!("held laws of size {band}, class key fnv {:016x}, table size {SIZE}", text_hash(KEY_FILE))
++    format!("held laws of size {band}, class key fnv {:016x}, table size 9", text_hash(KEY_FILE))
+ }
+ 
+ /// A held-out file's text: its header, then `lhs = rhs` lines.
+@@ -945,3 +945,22 @@ fn rewrite_replaces_a_node_past_the_table_only_with_a_proof() {
+         job.lemmas.ck("past the table's size", &p, &s);
+     });
+ }
++
++/// Survey (key11): the old size-9 key's merges at size 11, sampled and refuted.
++#[test]
++#[ignore]
++fn old_key_at_size() {
++    let key = Key::parse(&KEY_FILE.replacen("size 9", &format!("size {SIZE}"), 1)).unwrap();
++    let (c, st) = Classes::build(&key, SIZE, 20000, 0x51ed_270b_27a3_c1f5);
++    let mut refuter = Refuter::new();
++    let mut refuted = 0usize;
++    for (i, (u, r)) in st.sample.iter().enumerate() {
++        if i % 1000 == 999 {
++            refuter = Refuter::new();
++        }
++        if refuter.refute(u, r).is_some() {
++            refuted += 1;
++        }
++    }
++    println!("OLDKEY {} inputs, {} classes ({} lt), {} merges, {} displaced, refuted {refuted} of {}, build {} ms", key.len(), c.len(), st.lts, st.merges, st.displaced, st.sample.len(), st.millis);
++}
