@@ -501,6 +501,40 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
       rerun rather than reused, repeated exactly (held-out M 6400, loop M 477). So of the three budgets 100 is best,
       and one arm cannot place the optimum between 30 and 1000 more closely. The worktree behind these runs was then
       removed; `docs/runs/2026-11-23/patches/ladder100-worktree.patch` is its whole tree on 8482070.
+    - *What the floor is made of (q1-q3, 2026-11-24; runs `2026-11-24-q1-floor-parts`, `-q2-join-visit-20000`,
+      `-q2-join-visit-100000`, `-q3-leave`, `-q3-bool`; `docs/runs/2026-11-24/scripts/floor_parts.sh`, `floor_parts.py`,
+      `rules_ablate.sh`).* The held-out check alone, rerun on the saved rules of every arm of `2026-11-24-ladder100`
+      and of R, with an exe of the same tree plus a `NOTPROVED <law>` print (`CHK.exe`, run `2026-11-24-q1-chk-build`, tree `docs/runs/2026-11-24/patches/chk-worktree.patch`;
+      the worktree was re-created from the patch above), reproduces all ten held-out M totals exactly. Each part's noise
+      comes from the salt sums (the whole M's is 110, against the 100 assumed). Three findings:
+      - *Both parts level off.* Held-out M is laws proved only with a whole-term machine proof plus laws not proved, and
+        the second is `shr1` laws all but a few (R 1424 of 1426, the 79200 arm 855 of 865; see "A third of the gate's
+        M is `shr1` laws nothing proves"). R against the 79200 arm: machine 4974 against 3100, not proved 1426 against
+        865. Fitted alone, the machine part has its floor at 2700 (54% of R's part; consistent 1860-3060, log law chi2
+        21.6 on 6 against 6.7 on 5), the not-proved part at 670 (47%; 130-850). Their sum is the whole M's floor
+        (3400, consistent 2620-3820). So the floor is not one part's: the mined rules bring the `shr1` laws the machine
+        cannot prove into reach about as far as they free the others. Band 11 barely moves: R 478, the smallest
+        arm 578 and the largest 453, floor 420 (88% of R). Bands 13-17 hold the gain (floor 49% of R).
+      - *The check's join budget moves every arm, and the floor with them.* At `JOIN_VISIT` 20000 (the check alone; the
+        mines' rules unchanged) every arm falls 24-31% and no law gets harder: R 6400 to 4568, the 79200 arm 3965 to
+        2800. Join terms reached go from 55 M to 428 M, at the same wall time (7 min for 360 checks; start-up bound).
+        The levelling fit holds (log law chi2 44.3 on 6, floor 9.1 on 5), with the floor at 2360 (1900-2720), still
+        52% of R. At 100000 (R and the 79200 arm) M is 4300 and 2647, so the budget's own gain levels off too. The
+        79200 arm stays at 0.62, 0.61 and 0.62 of R at 1000, 20000 and 100000: the extras take off the same share of
+        whatever the check leaves. The not-proved part falls as well (R 1426, 1020, 964), as the join closes more `shr1`
+        laws.
+      - *The pure-boolean regression does not come from rules that fire on pure-boolean terms.* Of the 221 held-out
+        laws with only and/or/xor, R misses 129 over nine loops and the arms 204-466, per loop in two modes: the 79200
+        arm misses 58-68 in six loops and 0 in three, R 6-12 in eight and 53 in one. Dropping the rules whose left side
+        is pure boolean and whose right side has arithmetic (`leave`, 4 of R's rules over nine loops, 38 of the 79200
+        arm's) moves R's and the 79200 arm's pure-boolean misses by 3 and 0 (the other arms' by 19 at most) and raises
+        every arm's M by 22-151. Dropping every rule with a pure-boolean left side (`bool`, 60 and 400 rules) lowers the 79200 arm's pure-boolean misses only to 284, with
+        the bad loops still at 47-48 each, and raises M by 555 (R) and 1632 (the 79200 arm). Those rules earn their
+        place; the bimodal loss has another cause, not found.
+      So of the owners named so far the check's join budget is a lever as large as the extras (R at 100000, with no
+      extras, is at 4300, below every arm short of 39600 extras at the check's 1000), and the unprovable `shr1` laws
+      are a part that levels like the rest. The floor stays
+      about half of R under both. Whether the vocabulary owns it is still untested: the held-out laws have no `lt`.
   - *Landed: fresh slices of n = 319* (66a9810, `EXTRAS_N`; run `2026-10-28-land-n319`, gate salts 1-3, `R.exe` against
     `L319.exe` in `2026-10-28-land-exes`, JOBS=2, 39 min). The deep source and fresh slices of the grid's probe, with n
     set directly; shared slices, `STREAM_EXTRAS` and `GEN_F` are gone. Held-out M 5340 against 6400 (-16.6%), loop M

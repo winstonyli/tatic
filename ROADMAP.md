@@ -21,8 +21,10 @@ Every milestone serves at least one of these; work that serves none needs a stat
    budget of 1000 (eight arms, extras up to 39600) and of 100 (the same arms plus one at 79200). The fitted fresh
    floor is about 45% below the base R (held-out M 6400; the shared-line floor is consistent from 2700 to 3800 at
    budget 100), and the lowest arm measured is 38% below (`docs/tier-cycle/`, "A floor, at four times the extras";
-   `docs/tier-cycle/`, "The floor holds at the mines' budget of 100"). Whether the floor belongs to the vocabulary,
-   rather than to the law generator or the miner, is not yet tested.
+   `docs/tier-cycle/`, "The floor holds at the mines' budget of 100"). The floor has no single owner yet: its
+   machine-proof part and its unprovable-`shr1` part level off alike, and the held-out check's own join budget lowers
+   every arm by about 30% while the floor stays about half of R (`docs/tier-cycle/`, "What the floor is made of").
+   Whether the vocabulary owns part of it is untested: the held-out laws have no `lt`.
 3. **The KR&R tier of a cycle with a GPU model.** A learned model on the GPU tier (nothing
    built; the idea came from the tiered-AI direction of the inactive scratchtape repo, which this repo does not rely on) proposes what to explore; the kernel checks and proves it, and returns rules and signals.
    The model's output is untrusted (`docs/tier-cycle/`, "Idea").

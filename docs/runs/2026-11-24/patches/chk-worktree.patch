@@ -1,0 +1,254 @@
+diff --git a/Cargo.toml b/Cargo.toml
+index 87ca899..7b76d85 100644
+--- a/Cargo.toml
++++ b/Cargo.toml
+@@ -34,3 +34,5 @@ harness = false
+ [[bench]]
+ name = "proofs"
+ harness = false
++
++[workspace]
+diff --git a/scripts/streams_ab.sh b/scripts/streams_ab.sh
+index 300e5f7..4442aaa 100644
+--- a/scripts/streams_ab.sh
++++ b/scripts/streams_ab.sh
+@@ -141,7 +141,7 @@ arm() { # <salt> <A|B>: one arm into $RUN_DIR/s<salt>_<arm>, its sweep then its
+   ( "$runs" run "$(cygpath -w "$o")" -- "${e[@]}" "$exe" driver::sweep --exact --ignored --nocapture < /dev/null > "$o/result.txt" 2>&1; echo $? > "$o/exit" ) &
+   while [ ! -f "$o/exit" ]; do
+     mb=$(powershell -NoProfile -File "$(cygpath -w "$root/scripts/tree_mem.ps1")" -Match "$(cygpath -w "$o")" < /dev/null | tr -d '\r')
+-    [ "${mb:-0}" -gt 8192 ] && { echo "salt $s $arm: over 8 GB ($mb MB), stopped"; powershell -NoProfile -File "$(cygpath -w "$root/scripts/tree_mem.ps1")" -Match "$(cygpath -w "$o")" -Kill < /dev/null > /dev/null; }
++    [ "${mb:-0}" -gt ${ARM_MB:-8192} ] && { echo "salt $s $arm: over ${ARM_MB:-8192} MB ($mb MB), stopped"; powershell -NoProfile -File "$(cygpath -w "$root/scripts/tree_mem.ps1")" -Match "$(cygpath -w "$o")" -Kill < /dev/null > /dev/null; }
+     ping -n 6 127.0.0.1 > /dev/null
+   done
+   echo "salt $s $arm: exit $(cat "$o/exit") $(tail -1 "$o/result.txt")"
+diff --git a/src/kernel.rs b/src/kernel.rs
+index 6b48151..32def13 100644
+--- a/src/kernel.rs
++++ b/src/kernel.rs
+@@ -466,18 +466,23 @@ pub(crate) fn grow<R>(f: impl FnOnce() -> R) -> R {
+ #[cold]
+ #[inline(never)]
+ fn grow_slow<R>(f: impl FnOnce() -> R) -> R {
+-    fn floor_here() -> Option<usize> {
+-        stacker::remaining_stack().map(|left| stack_addr().saturating_sub(left) + RED_ZONE)
+-    }
++    learn_floor();
++    if stack_ok() { f() } else { on_segment(STACK_PER_RECURSION, f) }
++}
++
++/// The floor of the stack we are on, as stacker measures it.
++fn floor_here() -> Option<usize> {
++    stacker::remaining_stack().map(|left| stack_addr().saturating_sub(left) + RED_ZONE)
++}
++
++/// Port of main's 94ad5f4: runs before a thread's first segment too, since stacker reads a
++/// thread's limit lazily and a first read on a segment leaves the segment's limit as the thread's.
++fn learn_floor() {
+     if FLOOR.with(|f| f.get()) == usize::MAX
+         && let Some(floor) = floor_here()
+     {
+         FLOOR.with(|f| f.set(floor));
+-        if stack_ok() {
+-            return f();
+-        }
+     }
+-    on_segment(STACK_PER_RECURSION, f)
+ }
+ 
+ thread_local! {
+@@ -494,9 +499,7 @@ pub fn segment_switches() -> u64 {
+ /// Runs `f` on a new stack segment of `size` bytes, with `FLOOR` describing it meanwhile.
+ fn on_segment<R>(size: usize, f: impl FnOnce() -> R) -> R {
+     SEGMENT_SWITCHES.with(|c| c.set(c.get() + 1));
+-    fn floor_here() -> Option<usize> {
+-        stacker::remaining_stack().map(|left| stack_addr().saturating_sub(left) + RED_ZONE)
+-    }
++    learn_floor();
+     struct Restore(usize);
+     impl Drop for Restore {
+         fn drop(&mut self) {
+diff --git a/tests/church_bv/driver.rs b/tests/church_bv/driver.rs
+index c5685c4..e2a014e 100644
+--- a/tests/church_bv/driver.rs
++++ b/tests/church_bv/driver.rs
+@@ -673,12 +673,36 @@ fn scope_extras(setup: &Setup, scope: &mut [LoopCfg]) -> Result<(), String> {
+     let c = scope[0].clone();
+     let salt = num(&|k| cfg_var(&c, k), "RULEMINER_SHUFFLE", 0) + 1000 * setup.or("GEN_DRAW", 0usize);
+     // the sequence is built once per process (its `STREAMS` line gives the time); the loops' windows usually built it first
+-    let source = residue(&stream_sequence(salt, STREAM_LEVELS), 0, 0, STREAM_EXTRAS);
+-    println!("GEN_LAWS streams: {} laws", source.len());
++    // PROBE (throwaway, deep extras): the first PROBE_EXTRAS (default STREAM_EXTRAS) laws of the sequence at
++    // held_levels(17) growths, every size, minus every held-out law and its twins
++    let held: Vec<(Term, Term)> = crate::classes::HELD_BANDS.into_iter().flat_map(crate::classes::held_laws).collect();
++    let keys: hashbrown::HashSet<String> = held.iter().filter_map(|(a, b)| twin_key(a, b)).collect();
++    let held: hashbrown::HashSet<(Term, Term)> = held.into_iter().collect();
++    let leak = |l: &(Term, Term)| held.contains(l) || twin_key(&l.0, &l.1).is_some_and(|k| keys.contains(&k));
++    let deep = stream_sequence(salt, crate::classes::held_levels(17));
++    let want = setup.or("PROBE_EXTRAS", STREAM_EXTRAS);
++    let (mut source, mut dropped) = (vec![], 0usize);
++    for l in deep.iter() {
++        if source.len() == want {
++            break;
++        }
++        if leak(l) { dropped += 1 } else { source.push(*l) }
++    }
++    let size = |(a, b): &(Term, Term)| a.size().max(b.size());
++    let per = [(0, 11), (13, 13), (15, 15), (17, 17)].map(|(lo, hi)| source.iter().filter(|l| (lo..=hi).contains(&size(l))).count());
++    println!("GEN_LAWS streams: {} laws (deep extras: sizes <=11/13/15/17 {per:?}, {dropped} held-out laws or twins dropped)", source.len());
+     let laws = filtered(&source, &served);
+     let n = (setup.or("GEN_F", GEN_F) * laws.len() as f64) as usize;
+     let mines = c.mines.len();
+-    let at = extra_slices(laws.len(), scope.len(), mines, n)
++    // PROBE (throwaway): PROBE_SLICES=fresh gives each mine its own disjoint n-law slice
++    let fresh = setup.or("PROBE_SLICES", String::from("shared")) == "fresh";
++    println!("PROBE_SLICES {}", if fresh { "fresh" } else { "shared" });
++    let at = if fresh {
++        let (k, len) = (scope.len() * mines, laws.len());
++        if k * n > len { Err(k * n - len) } else { Ok((0..k).map(|j| j * n..(j + 1) * n).collect()) }
++    } else {
++        extra_slices(laws.len(), scope.len(), mines, n)
++    }
+         .map_err(|short| format!("{}: extras list of {} laws is {short} short of {} loops x {n}", c.out.display(), laws.len(), scope.len()))?;
+     println!("GEN {}: L {} n {n}", c.out.display(), laws.len());
+     let laws = std::sync::Arc::new(laws);
+@@ -717,6 +741,9 @@ fn run_loop(setup: &Setup, cfg: &LoopCfg, lemmas: &Path, worker: &Worker) -> Sum
+             ("RULEMINER_LAWS", s(laws)),
+             ("RULEMINER_BASE", rules.display().to_string()),
+         ]);
++        // m1 port of main's 448782f: the mines alone join with a budget of 100 (MINE_JOIN_VISIT overrides); before the
++        // law file, since the extras below append to `env.last()`
++        env.push(("JOIN_VISIT".into(), setup.or("MINE_JOIN_VISIT", 100u32).to_string()));
+         env.push(write_laws(setup, &env, &out.join(format!("laws_mine_{name}.txt")), "RULEMINER_LAWFILE"));
+         if let Some(at) = cfg.extra_at.get(slot) {
+             let extra: String = cfg.extras[at.clone()].iter().map(|l| law_text(l) + "\n").collect();
+diff --git a/tests/church_bv/rewrite.rs b/tests/church_bv/rewrite.rs
+index 69c574c..21e88c5 100644
+--- a/tests/church_bv/rewrite.rs
++++ b/tests/church_bv/rewrite.rs
+@@ -2062,15 +2062,29 @@ impl Default for RewriteState {
+     }
+ }
+ 
+-/// `s` homeomorphically embeds in `t`: `t` is `s` with nodes inserted (Kruskal). Between terms of equal size it is equality.
++/// `s` homeomorphically embeds in `t`: `t` is `s` with nodes inserted (Kruskal). Between terms of equal size it is equality,
++/// and a larger term never embeds. Each pair of subterms is decided once (`seen`), so a call takes at most |subterms of `s`|
++/// x |subterms of `t`| steps; the plain recursion took exponentially many on chains of one operator
++/// (`embedding_long_chains_finishes`).
+ fn embeds(s: &Term, t: &Term) -> bool {
+-    let couple = match (*s.node(), *t.node()) {
+-        (Node::V(i), Node::V(j)) => i == j,
+-        (Node::Zero, Node::Zero) | (Node::Ones, Node::Ones) => true,
+-        (Node::Op(f, s1, s2), Node::Op(g, t1, t2)) => f == g && embeds(&s1, &t1) && embeds(&s2, &t2),
+-        _ => false,
+-    };
+-    couple || matches!(*t.node(), Node::Op(_, t1, t2) if embeds(s, &t1) || embeds(s, &t2))
++    fn go(s: Term, t: Term, seen: &mut hashbrown::HashMap<(Term, Term), bool>) -> bool {
++        if s.size() >= t.size() {
++            return s == t;
++        }
++        if let Some(&e) = seen.get(&(s, t)) {
++            return e;
++        }
++        let Node::Op(g, t1, t2) = *t.node() else { unreachable!("a term larger than another is an Op") };
++        let e = matches!(*s.node(), Node::Op(f, s1, s2) if f == g && go(s1, t1, seen) && go(s2, t2, seen)) || go(s, t1, seen) || go(s, t2, seen);
++        seen.insert((s, t), e);
++        e
++    }
++    // the cut's path holds mostly terms larger than `t`, settled here without a map: with a map (and its hasher's seed)
++    // for every call `embeds` was 1.64% of a sweep, without 0.51% (runs `2026-10-28-embeds-prof` and `-embeds-prof2`)
++    if s.size() >= t.size() {
++        return s == t;
++    }
++    go(*s, *t, &mut hashbrown::HashMap::new())
+ }
+ 
+ /// `t` (over `k` variables) rewritten bottom-up, with the plan of `t = t'` (`Compiler` proves it). Rewriting is deterministic apart from
+@@ -2103,8 +2117,63 @@ fn cut_by(path: &[Term], t: &Term) -> bool {
+ 
+ /// The index of the innermost term on `path` that cuts `t`.
+ fn cut_at(path: &[Term], t: &Term) -> Option<usize> {
+-    let size = t.size();
+-    path.iter().rposition(|s| s.size() <= size && embeds(s, t))
++    path.iter().rposition(|s| embeds(s, t))
++}
++
++/// `embeds` on chains of one operator: `s` is y under 50 `add(_, x)` nodes and `t` is z under 60, so `s` does not embed,
++/// and the plain recursion tries every way to place `s`'s 50 nodes among `t`'s 60 (about C(60, 10) = 7.5e10 calls). A
++/// sweep's mine spun on such a pair for hours (docs/tier-cycle.md, "The hang"). With y at the bottom of both, `s` embeds.
++#[test]
++fn embedding_long_chains_finishes() {
++    let chain = |leaf, n| (0..n).fold(Term::v(leaf), |c, _| Term::op(ADD, c, Term::v(0)));
++    let (tx, rx) = std::sync::mpsc::channel();
++    std::thread::spawn(move || {
++        let s = chain(1, 50);
++        let _ = tx.send((embeds(&s, &chain(2, 60)), embeds(&s, &chain(1, 60))));
++    });
++    assert_eq!(rx.recv_timeout(std::time::Duration::from_secs(10)), Ok((false, true)), "an answer within 10 s");
++}
++
++/// `embeds` gives the plain recursion's answer (Kruskal's definition, kept here as the reference) on every pair of terms over
++/// `add`, `and`, x, y, 0 and -1: those of up to 5 nodes against those of up to 7.
++#[test]
++fn embedding_matches_the_plain_recursion() {
++    fn plain(s: &Term, t: &Term) -> bool {
++        let couple = match (*s.node(), *t.node()) {
++            (Node::V(i), Node::V(j)) => i == j,
++            (Node::Zero, Node::Zero) | (Node::Ones, Node::Ones) => true,
++            (Node::Op(f, s1, s2), Node::Op(g, t1, t2)) => f == g && plain(&s1, &t1) && plain(&s2, &t2),
++            _ => false,
++        };
++        couple || matches!(*t.node(), Node::Op(_, t1, t2) if plain(s, &t1) || plain(s, &t2))
++    }
++    // the terms by size: sized[n] holds those of n nodes
++    let mut sized: Vec<Vec<Term>> = vec![vec![], vec![Term::v(0), Term::v(1), Term::ZERO, Term::ONES]];
++    for n in 2..=7 {
++        let mut ts = vec![];
++        for a in 1..n - 1 {
++            for x in &sized[a] {
++                for y in &sized[n - 1 - a] {
++                    ts.extend([ADD, AND].map(|o| Term::op(o, *x, *y)));
++                }
++            }
++        }
++        sized.push(ts);
++    }
++    let (small, all) = (sized[..=5].concat(), sized.concat());
++    let (mut pairs, mut yes, mut differ) = (0, 0, vec![]);
++    for s in &small {
++        for t in &all {
++            let e = embeds(s, t);
++            if e != plain(s, t) {
++                differ.push(format!("{} in {}: {e}", s.show(), t.show()));
++            }
++            (pairs, yes) = (pairs + 1, yes + e as usize);
++        }
++    }
++    println!("{pairs} pairs, {yes} embed");
++    assert!(differ.is_empty(), "{} of {pairs} differ, first: {:?}", differ.len(), &differ[..differ.len().min(5)]);
++    assert!(yes > 0 && yes < pairs, "both answers occur");
+ }
+ 
+ fn rewrite_memo(job: &mut Job, t: &Term, n: usize, k: usize) -> (Term, PlanRc) {
+diff --git a/tests/church_bv/search.rs b/tests/church_bv/search.rs
+index c10a7e3..81abe31 100644
+--- a/tests/church_bv/search.rs
++++ b/tests/church_bv/search.rs
+@@ -924,7 +924,7 @@ pub fn rule_set_kernel_check_task(setup: &Arc<Setup>) {
+                             println!("MACHINE {machine} {name}");
+                         }
+                     }
+-                    None => none += 1,
++                    None => { none += 1; println!("NOTPROVED {name}"); }
+                 }
+             }
+             println!("CHECKED {proved} laws kernel-checked ({free} with no whole-term machine proof), {none} not proved, {exhausted} used up the rule budget");
+diff --git a/tools/runs/Cargo.toml b/tools/runs/Cargo.toml
+index 79f9ff3..1d84cfc 100644
+--- a/tools/runs/Cargo.toml
++++ b/tools/runs/Cargo.toml
+@@ -22,3 +22,5 @@ windows-sys = { version = "0.61", features = [
+     "Win32_System_ProcessStatus",
+     "Win32_System_Threading",
+ ] }
++
++[workspace]
