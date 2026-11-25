@@ -261,7 +261,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   only (a1), with deleting `shr_mask_eq` and `routed_rule`'s `shr1` branch after an A/B, and `verdict` dropping atomize
   a later step with its own A/B; plan `docs/superpowers/plans/2026-11-25-lagged-machine.md`. The first cut landed
   2026-11-25 (f228f5f, run `2026-11-25-lag-ab`, same section): held-out NOT PROVED with no mined rules falls 80 to 6
-  at band 11 and the kernel accepts all of band 11. The A/B shows `shr_mask_eq` still closes one held-out law at band 15 that the lag does not,
+  at band 11, and with every proof built the kernel accepts all 994 it is given (6 laws stay unproved). The A/B shows `shr_mask_eq` still closes one held-out law at band 15 that the lag does not,
   so deleting it, and `routed_rule`'s `shr1` branch (not ablated), waits for a decision. Still parked: those deletions,
   `verdict` dropping atomize, and a `shr1` pair with an `lt`, which `Pair::parse` refuses. The end state of the class table's representative choice (spec
   `docs/superpowers/specs/2026-10-22-class-table-normal-form-design.md`, decision 7). Why parked: its own project; the

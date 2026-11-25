@@ -23,7 +23,8 @@ Every milestone serves at least one of these; work that serves none needs a stat
    budget 100), and the lowest arm measured is 38% below (`docs/tier-cycle/`, "A floor, at four times the extras";
    `docs/tier-cycle/`, "The floor holds at the mines' budget of 100"). The floor has no single owner yet: its
    machine-proof part and its unprovable-`shr1` part level off alike, and the held-out check's own join budget lowers
-   every arm by about 30% while the floor stays about half of R (`docs/tier-cycle/`, "What the floor is made of").
+   every arm by about 30% while the floor stays about half of R (`docs/tier-cycle/`, "What the floor is made of"; measured
+   before the lagged machine, which since 2026-11-25 proves most of the `shr1` part: PARKED "A prover that knows what `shr1` means").
    One part was a seam, not the miner: the kernel spelled a not two ways, and one spelling (`xor(t, -1)`) has now
    landed, lowering held-out M by 7.5% on the gate; on that base the extras' share is unchanged (the 79200 arm 0.60 of
    R; same section). Another part is the class table's size: a table to

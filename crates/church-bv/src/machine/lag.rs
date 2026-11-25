@@ -251,48 +251,53 @@ mod tests {
         Term::op(o, a, b)
     }
 
-    /// Each lagged side, fed `f = [p >= n - 1]`, outputs the term's bit `p - lag` at steps `lag..n + lag` and false
-    /// after, whatever the operand bits past `n`.
+    /// Each lagged side, fed `f = [p >= n - 1]`, outputs its term's bit `p - lag` at steps `lag..n + lag` and false
+    /// after, whatever the operand bits past `n`; the two sides are random terms, so their own lags differ and the
+    /// shallower side is aligned to the pair's lag.
     #[test]
     fn lagged_matches_interp() {
         let mut rng = Rng(777);
-        let (mut bad, mut done, mut refused) = (0, 0, 0);
+        let (mut bad, mut done, mut refused, mut unequal) = (0, 0, 0, 0);
         while done < 2000 {
-            let t = mk(&mut rng, 4);
+            let (t, u) = (mk(&mut rng, 4), mk(&mut rng, 3));
             if !has(&t, SHR1) {
                 continue;
             }
-            let Some(pair) = Pair::parse(&t, &t, 3) else {
+            let Some(pair) = Pair::parse(&t, &u, 3) else {
                 refused += 1;
                 continue;
             };
             done += 1;
-            let (m, l) = (&pair.sides[0], pair.lag);
-            for n in 1..=6usize {
-                let mask = (1u128 << n) - 1;
-                for _ in 0..20 {
-                    let vals: Vec<u128> = (0..3).map(|_| rng.next() as u128 & mask).collect();
-                    let want = t.interp(n, &vals);
-                    let mut s = vec![false; m.carries()];
-                    for p in 0..n + l + 3 {
-                        let mut u: Vec<bool> = (0..3).map(|i| if p < n { vals[i] >> p & 1 == 1 } else { rng.next() & 1 == 1 }).collect();
-                        u.push(p + 1 >= n);
-                        let (o, nx) = m.step(&Bools, &u, &s);
-                        s = nx;
-                        let exp = p >= l && p < n + l && want >> (p - l) & 1 == 1;
-                        if o != exp {
-                            bad += 1;
-                            if bad <= 10 {
-                                println!("MISMATCH {} n={n} vals={vals:?} step={p} L={l} got={o} want={exp}", t.show());
+            unequal += (Pair::parse(&t, &t, 3).unwrap().lag != Pair::parse(&u, &u, 3).map_or(0, |p| p.lag)) as usize;
+            let l = pair.lag;
+            for (m, t) in pair.sides.iter().zip([&t, &u]) {
+                for n in 1..=6usize {
+                    let mask = (1u128 << n) - 1;
+                    for _ in 0..20 {
+                        let vals: Vec<u128> = (0..3).map(|_| rng.next() as u128 & mask).collect();
+                        let want = t.interp(n, &vals);
+                        let mut s = vec![false; m.carries()];
+                        for p in 0..n + l + 3 {
+                            let mut u: Vec<bool> = (0..3).map(|i| if p < n { vals[i] >> p & 1 == 1 } else { rng.next() & 1 == 1 }).collect();
+                            u.push(p + 1 >= n);
+                            let (o, nx) = m.step(&Bools, &u, &s);
+                            s = nx;
+                            let exp = p >= l && p < n + l && want >> (p - l) & 1 == 1;
+                            if o != exp {
+                                bad += 1;
+                                if bad <= 10 {
+                                    println!("MISMATCH {} n={n} vals={vals:?} step={p} L={l} got={o} want={exp}", t.show());
+                                }
+                                break;
                             }
-                            break;
                         }
                     }
                 }
             }
         }
-        println!("lagged_matches_interp: {done} terms, {refused} lt refusals, {bad} mismatches");
+        println!("lagged_matches_interp: {done} pairs ({unequal} of unequal lag), {refused} lt refusals, {bad} mismatches");
         assert!(refused > 0, "no lt term was tried");
+        assert!(unequal > done / 4, "{unequal} of {done} pairs of unequal lag");
         assert_eq!(bad, 0);
     }
 }
