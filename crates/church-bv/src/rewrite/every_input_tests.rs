@@ -11,8 +11,16 @@ fn a_rule_past_every_route_is_proved_over_every_input() {
     let k = |(l, r): &(Term, Term)| l.max_var().max(r.max_var()) + 1;
     let shr = rule("lt(shr1(add(x, y), 0), z)", "lt(shr1(add(y, x), 0), z)");
     assert!(prove_rule(job, 4, k(&shr), &shr.0, &shr.1).is_some());
+    // no other route proves it: the lagged machine refuses the pair, the add-tree law finds none, and with the routes
+    // ablated the every-input proof is what remains
+    assert!(crate::Pair::parse(&shr.0, &shr.1, k(&shr)).is_none());
+    assert!(add_tree_law(job, 4, k(&shr), &shr.0, &shr.1).is_none());
     let lt = rule("lt(shr1(x, 0), x)", "lt(0, x)");
     assert!(prove_rule(job, 4, k(&lt), &lt.0, &lt.1).is_some());
+    let job = &mut Job::new(Setup::with_env(vec![("ABLATE".into(), "routes".into())]));
+    assert!(prove_rule(job, 4, k(&shr), &shr.0, &shr.1).is_some(), "the every-input proof survives the ablation");
+    assert!(prove_rule(job, 4, k(&lt), &lt.0, &lt.1).is_some());
+    let job = &mut Job::new(Setup::process());
     let wrong = rule("lt(shr1(add(x, y), 0), z)", "lt(shr1(add(y, z), 0), x)");
     assert!(prove_rule(job, 4, k(&wrong), &wrong.0, &wrong.1).is_none());
     let wide = rule("lt(shr1(add(x, y), 0), add(z, u))", "lt(shr1(add(y, x), 0), add(u, z))");

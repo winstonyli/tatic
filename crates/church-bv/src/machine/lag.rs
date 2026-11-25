@@ -219,6 +219,8 @@ mod tests {
             assert!(Pair::parse(&a, &b, 2).is_none(), "an lt with a shr1");
             let (a, b) = law("shr1(add(x, y), 0) = shr1(add(y, x), 0)");
             assert!(Pair::parse(&a, &b, 8).is_none(), "f past VARS");
+            assert!(Pair::parse(&a, &b, 7).is_some_and(|p| p.inputs == 8), "k = 7 is the last that parses");
+            assert!(Pair::parse(&a, &b, 1).is_none(), "a term using variable k");
             // six nested shr1 under adds: over the carry cap, refused without a panic
             let (x, y) = (Term::v(0), Term::v(1));
             let (mut t1, mut t2) = (x, x);
