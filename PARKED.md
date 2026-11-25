@@ -252,14 +252,18 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **A prover that knows what `shr1` means** (a right-shift-aware carry encoding: `Machine::parse` refuses `shr1`, since a
   right shift reads a later position) — v3 (2026-11-24) found it is what the size-11 table's last 3 band-11 misses
   need (`docs/tier-cycle/`, "What the floor is made of"); candidates, for a decision: (a) `shr1` as a one-step lag in
-  `Machine::parse` (an extra input, a latch and a valid chain; would delete `shr_mask_eq` and `verdict`'s atomize
+  `Pair::parse` (an extra input, a latch and a valid chain; would delete `shr_mask_eq` and `verdict`'s atomize
   after an A/B; open: how the root gate type-checks), (b) `verdict` falls back to `every_input_law` (additive, width
   4 only, and counting it free brings back the whole-term fallback the lt-word spec removed), (c) a shift normal
   form (two rules and a pass; misses law 2). The prototype for (a) (2026-11-25, same section) encodes all 3 laws and all 121
   band-11 `CLASS_UNUSABLE` pairs, refuses the false controls and matches `interp`; (a) chosen (w1); its masks
   reuse `g.and`, and a lagged pair whose root is a bare variable bit is refused (z1); the first cut is parse and proof
   only (a1), with deleting `shr_mask_eq` and `routed_rule`'s `shr1` branch after an A/B, and `verdict` dropping atomize
-  a later step with its own A/B; plan `docs/superpowers/plans/2026-11-25-lagged-machine.md`. The end state of the class table's representative choice (spec
+  a later step with its own A/B; plan `docs/superpowers/plans/2026-11-25-lagged-machine.md`. The first cut landed
+  2026-11-25 (f228f5f, run `2026-11-25-lag-ab`, same section): held-out NOT PROVED with no mined rules falls 80 to 6
+  at band 11 and the kernel accepts all of band 11. The A/B shows `shr_mask_eq` still closes one held-out law at band 15 that the lag does not,
+  so deleting it, and `routed_rule`'s `shr1` branch (not ablated), waits for a decision. Still parked: those deletions,
+  `verdict` dropping atomize, and a `shr1` pair with an `lt`, which `Pair::parse` refuses. The end state of the class table's representative choice (spec
   `docs/superpowers/specs/2026-10-22-class-table-normal-form-design.md`, decision 7). Why parked: its own project; the
   table's parse-first representatives already prove every held-out replacement. Trigger: the table's serve logs report
   unusable `shr1` replacements that cost laws (about 12% of sampled `shr1` merges are unusable). Evidence:

@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 # Lagged machine, first cut: implementation plan
 

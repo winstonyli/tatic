@@ -613,6 +613,24 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         9 carries, under the cap of 10), and refuses the 3 false controls, among them `shr1` four times `= 0`, true only to
         width 4; a Bools simulation matches `interp` on 2000 random `shr1` terms at widths 1-6. Mutating the end mask
         breaks the simulation but not the census, so the simulation is the guard for the masks.
+        The first cut (c1, 2026-11-25; plan `docs/superpowers/plans/2026-11-25-lagged-machine.md`; run
+        `2026-11-25-lag-ab`, `docs/runs/2026-11-25/scripts/lag_ab.sh`, main a03b66a against f228f5f) builds those
+        machines in `machine/lag.rs#Pair`, with the latch an `lt` of zero against f. `tree_proof` proves the 3 laws,
+        and the kernel accepts the proofs at widths 1, 2 and 4. A lagged side whose output is a bare variable bit fails the kernel on an
+        eta-expanded bit, so `tree_encoding` refuses that pair (`Pair::bare_root`). With no mined rules (CHECK_FAST=1),
+        held-out NOT PROVED falls from 80, 100, 104 and 97 to 6, 3, 12 and 18 at bands 11, 13, 15 and 17. Those laws become MACHINE, so missed
+        holds: 212, 260 to 261, 289, and 329 to 331. Every newly MACHINE law has a `shr1`. The 1-2 extra misses read as an
+        ordering effect: `machine_fallback` runs inside the rewriter, so a sub-pair the lag now proves counts as a fallback where
+        main's later free route won (inference; main prints no per-law free line). On band 11 with CHECK_FAST=0, the
+        kernel accepts all 994 proofs and 6 laws stay unproved. `ABLATE=shrmask` changes one law (band 15, missed 290
+        against 289). In the loops (salts 1-3, JOBS=2, untimed, other sessions at 43-55% load):
+        - M goes from 345 to 346 and held-out M from 3495 to 3486;
+        - work counts rise 0.8-1.3%;
+        - job CPU goes from 489 to 550 s (+12%, every salt: +10%, +10% and +17%) and wall from 133 to 163 s;
+        - rules differ in 4 of 9 loops.
+
+        The CPU rise beyond the counts is the encoding searches and machine proofs of the newly machine laws
+        (inference: neither is a work-count site).
       - *The floor's share holds on the new base (v2, run `2026-11-24-v2-refloor2`, salts 1-3;
         `docs/runs/2026-11-24/scripts/refloor.sh`; `RF.exe`, the xgrid tree with t1's one spelling of not ported,
         `docs/runs/2026-11-24/patches/refloor-worktree.patch`, the check at r1's 20000 and the mines at 100).* R 4160,
