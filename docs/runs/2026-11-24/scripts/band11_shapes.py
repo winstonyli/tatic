@@ -5,7 +5,8 @@ ladder's rules (2026-11-24-ladder100). Per band-11 law: in how many of an arm's 
 NOTPROVED), split by shape (operators, shr1, constants). A law missed in all 9 loops of every arm is held by something
 the mined rules never supply; one missed in only some loops is the miner's variance. Also prints the largest rule side
 per arm, against the class table's size cap (9, the held files' header).
-Run: python -P band11_shapes.py <q1 run dir> <ladder dir> < /dev/null
+With a third argument, writes the always-missed laws there as a law file (s3 checks them with a larger table).
+Run: python -P band11_shapes.py <q1 run dir> <ladder dir> [<law file out>] < /dev/null
 """
 import collections
 import os
@@ -13,6 +14,7 @@ import re
 import sys
 
 RUN, LAD = sys.argv[1:3]
+OUT = sys.argv[3] if len(sys.argv) > 3 else None
 ARMS = ["R", "S1650", "S3300", "F4950h", "S4950", "F4950", "F9900h", "S9900", "F39600h", "F79200h"]
 LOOPS = [(s, l) for s in (1, 2, 3) for l in (1, 2, 3)]
 OPS = ("add", "sub", "shl1", "shr1", "and", "or", "xor")
@@ -43,6 +45,9 @@ print(f"{len(laws)} band-11 laws missed somewhere; misses per arm: " +
       ", ".join(f"{a} {sum(miss[a].values())}" for a in ARMS))
 always = {w for w in laws if all(miss[a][w] == 9 for a in ARMS)}
 print(f"missed in all 9 loops of all 10 arms: {len(always)} laws = {9 * len(always)} misses per arm")
+if OUT:
+    open(OUT, "w", encoding="utf8").write("band-11 laws missed in every loop of every arm\n" +
+                                          "".join(w + "\n" for w in sorted(always)))
 by = collections.Counter(shape(w) for w in always)
 print("  by shape: " + ", ".join(f"{k} {v}" for k, v in sorted(by.items())))
 print("  by kind: " + ", ".join(f"{k} {v}" for k, v in sorted(collections.Counter(

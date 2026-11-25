@@ -548,8 +548,28 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         loop. On those, R against the 79200 arm: mixed 184 against 118, arithmetic 57 against 28, `shr1` 74 against 40,
         pure boolean 37 against 141. Without the pure-boolean part the 79200 arm would sit 27% under R in band 11
         (bands 13-17: 41% under). The class table's size cap (9) does not bound the rules: R and the arms up to 9900
-        extras mine sides up to size 13 (operators plus leaves), the 39600 and 79200 arms up to 11; whether the 14 always-missed laws need a larger table is
-        untested.
+        extras mine sides up to size 13 (operators plus leaves), the 39600 and 79200 arms up to 11; the 14 always-missed
+        laws are the table's (next bullet but one).
+      - *Two spellings of not are the seam (s1 survey, 2026-11-24; runs `2026-11-24-s1-ablate-notsub`, `-s1-flip`;
+        `docs/runs/2026-11-24/scripts/parts_ab.py`).* The class table spells a not `xor(t, -1)` (its representative of
+        `sub(-1, x)`), but past the table's size the built-in rules `notsub` and `notsubl` rewrite `xor(t, -1)` and
+        `xor(-1, t)` to `sub(-1, t)`, which the truth-table step and the join's `eq_truth` read as an opaque atom
+        (`rewrite/rewriter.rs#abstract_atoms`). The rule r2 found bridges the two spellings, and the rule order gives the
+        miner no preference between the not's positions inside a `xor` (`rewrite/rules.rs#tie_greater`), so whether a loop
+        mines it is a race of gains. With no rules the 48 misses stay at `JOIN_VISIT` 20000, and with `notsub` and `notsubl`
+        ablated they fall to 0. On every band of R and the 79200 arm (the check alone, mines unchanged): ablating both
+        takes pure-boolean misses to 0 (R 129, the 79200 arm 382) but raises R's other laws from 4785 to 5303 (M 6751
+        against 6400; the arm 3552 against 3965). Ablating both and adding the one rule `sub(-1, x) -> xor(x, -1)` (the
+        table's direction at every size) lowers every part in both: R 6193, the arm 3559 (0.57 of R, from 0.62), band 11
+        438 and 311, pure boolean 0 in both, no band higher.
+      - *A table to size 11 takes band 11 almost whole (s3, runs `2026-11-24-s3-table11-probe2`, `-s3-table11-band11`;
+        `docs/runs/2026-11-24/scripts/table11.sh`; exe `CHK11.exe`, `CHK.exe`'s tree plus
+        `docs/runs/2026-11-24/patches/table11-classes.patch`: `SIZE` 11 on the size-9 key, safe since every replacement
+        is proved).* Of the 14 always-missed laws it proves 11 with no rules; the 3 left are `shr1` laws nothing proves.
+        On all of band 11: no rules 238 to 44, R's nine loops 478 to 91, the 79200 arm's 453 to 62. A check takes about
+        30 s and 4.9 GB of commit (against about 2 s). Band 11's laws are one growth past the size-9 table
+        (`classes.rs#held_levels`), so a size-11 table holds most of them by construction; bands 13-17 under it are
+        unmeasured.
       So of the owners named so far the check's join budget is a lever as large as the extras (R at 100000, with no
       extras, is at 4300, below every arm short of 39600 extras at the check's 1000), and the unprovable `shr1` laws
       are a part that levels like the rest. The floor stays
