@@ -668,7 +668,7 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         building them (`StepProof::lemma`) 41% and the law's own per-position proof about 1%. Most of the build is the
         leaves: each of a lemma's 2^(inputs + carries) leaves builds the step, `phi` and `g` as expressions (about 12.1k),
         and `table_app` rebuilds every row of the same table at each call (7.4k); copying each proof out of its region
-        for `discharge`, which only tests call, was 1.2k (dropped in l2; counted A B A B in run `2026-11-25-l2-l4-icount`, its workers retire 503.5 and 504.5 G
+        for `discharge`, which only tests call, was 1.2k (dropped in l2 and restored in n1, since it bought nothing measurable: counted A B A B in run `2026-11-25-l2-l4-icount`, its workers retire 503.5 and 504.5 G
         before and 503.8 and 500.2 G after, no change beyond the runs' spread against the 0.6% the share predicts). A lag adds a carry per latch and delay, so a
         lagged lemma has 2^(added carries) times the leaves of its unlagged form. Proofs are not wasted (only the rules
         the miner chooses are proved, 55 with 0 failures in one task's log) and lemmas rarely repeat across candidates

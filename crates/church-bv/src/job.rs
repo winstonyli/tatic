@@ -276,8 +276,7 @@ pub struct Job {
 pub struct Lemmas {
     /// `shared_lemma`'s (parameter, statement) by key.
     pub bound: hashbrown::HashMap<String, (PExpr, PExpr)>,
-    /// The parameters' builder and, per lemma, its scope and proof (`None`: a statement loaded from `LEMMA_CACHE`, or any lemma
-    /// outside tests, where nothing reads it back). A
+    /// The parameters' builder and, per lemma, its scope and proof (`None`: a statement loaded from `LEMMA_CACHE`). A
     /// proof may use the lemmas bound before it (a mined rule proved through a machine proof uses its case lemmas).
     pub params: Option<(Postulates, Vec<(Scope, Option<PExpr>)>)>,
     /// `machine::add_tree_law` results (a proof over the parameters, or none) by width, variable count and the two terms:
