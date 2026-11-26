@@ -294,9 +294,11 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   Ids type-checks with no kernel change, but saves 5-14% of the kernel's work, 0.5-1.5% of the sweep, and adds
   concepts). A third candidate, l3 (case-split only on reachable carry vectors), landed with reachable-only Moore classes
   (x2): -5.5% of a salt-1 sweep's retired instructions over m1 (`docs/tier-cycle/`, "What the floor is made of").
-  Why parked: k1 and k3 by decision (on m1 k1 is bounded by the build's 2.9%, since its probe left the check's work
-  unchanged). Trigger: `tree_proof` growing past a fifth of a sweep. Evidence: `docs/tier-cycle/`, "What the floor is
-  made of" (j1, m1, p1, r2, s1, x1), 2026-11-25. Status: parked.
+  On l3 `tree_proof` is 9.2% of the sweep, its check 6.5% and its build 1.9% (y2).
+  Why parked: k1 and k3 by decision (k1 is bounded by the build's 1.9%, since its probe left the check's work
+  unchanged; k3's 5-14% of the check's work is 0.3-0.9% of the sweep). Trigger: `tree_proof` growing past a fifth of a
+  sweep. Evidence: `docs/tier-cycle/`, "What the floor is made of" (j1, m1, p1, r2, s1, x1, y2), 2026-11-26. Status:
+  parked.
 - **The every-input proof as the only rule prover** (`prove_rule` would keep `every_input_law` alone and delete its other
   routes: the bitwise case split, `shr_not_law`, the `shr1`-root rewriting, the carry encoding) — why parked: by
   decision, 2026-10-26, on cost: about 0.4 s a rule at 12 input bits against about 87 ms for a winner's proof on cmp3d (`miner.rs`, `play`), and

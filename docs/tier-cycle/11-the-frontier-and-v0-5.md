@@ -717,6 +717,10 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         (23.7-24.6) against 27.9 s (25.3-29.2), best against best -6%. A's runs spread more than C's, so the median's
         -13% overstates it; read the win in time as 6-13% (an earlier A C A C, run `2026-11-26-l3-ab-time-9`, spread 31-37
         s within A and did not resolve the direction). Unlike m1, the time win is not smaller than the count's.
+        Profiled on l3 (y2: run `2026-11-26-l3-prof`, `docs/runs/2026-11-26/scripts/l3_prof.sh`, one salt-1 sweep at
+        default lanes as p1; 99.7% of stacks rooted at the thread's start): `tree_proof` is 9.2% of the sweep (14.7% on
+        m1), the kernel's check of its lemmas 6.5% (10.8%), their build (`StepProof::lemma`) 1.9% (2.9%); shares within
+        each profile, since the totals do not compare. `moore_encoding` is 3.0% (2.8%) with the reachable search added.
       - *The floor's share holds on the new base (v2, run `2026-11-24-v2-refloor2`, salts 1-3;
         `docs/runs/2026-11-24/scripts/refloor.sh`; `RF.exe`, the xgrid tree with t1's one spelling of not ported,
         `docs/runs/2026-11-24/patches/refloor-worktree.patch`, the check at r1's 20000 and the mines at 100).* R 4160,
