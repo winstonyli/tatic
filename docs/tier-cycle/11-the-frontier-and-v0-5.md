@@ -678,8 +678,15 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         `2026-11-25-m1-ab-icount`, `docs/runs/2026-11-25/scripts/m1_ab.sh`, salt 1, 2 lanes): 632.5 and 632.5 G before,
         520.0 and 519.1 G after (-17.9%; the workers 502.6 to 390.7 G, -22%), with the same rules, M and results in every
         loop and the same terms (`tree_proof_terms_are_pinned`). That is over three times the 5% the profile's share
-        predicted, so the shares above predate m1; that the profile undercounted `table_app` (as SAMPLY.md warns for
-        stacks rooted on a fiber) is an inference, not checked.
+        predicted, and the profile was not undercounting (p1: samply profiles of both arms, run `2026-11-25-m1-prof`,
+        `docs/runs/2026-11-25/scripts/m1_prof.sh`, salt 1, the same rules; 99.6-99.8% of stacks rooted at the thread's
+        start, none cut). Read within each arm (B's run was slower throughout, 4.27 against 2.53 G instructions per
+        sample, so totals do not compare): the lemma build fell from 8.2% to 2.9% of the sweep, and every other share
+        rose 1.05-1.07x, which is what a saving of about 5% of time looks like. The removed row loop retired about 20% of
+        the instructions in about 8% of the time, so the count overstates the time win (an inference from the shares and a
+        skeptic's recount; no timed A/B). What `tree_proof` costs on m1 (14.7% of the sweep): the kernel's check of the
+        case-tree lemmas 10.8%, their build 2.9% (the step 2.0, `g` and `phi` 0.8), the rest 1.1%; the check runs
+        under `tree_proof` alone.
       - *The floor's share holds on the new base (v2, run `2026-11-24-v2-refloor2`, salts 1-3;
         `docs/runs/2026-11-24/scripts/refloor.sh`; `RF.exe`, the xgrid tree with t1's one spelling of not ported,
         `docs/runs/2026-11-24/patches/refloor-worktree.patch`, the check at r1's 20000 and the mines at 100).* R 4160,

@@ -286,16 +286,18 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   Candidates, surveyed 2026-11-25 (each report recounted by a skeptic; a throwaway probe at opt-level 1 on 5 laws,
   `docs/runs/2026-11-25/patches/k13-probe.patch` on b1ed76b):
   (t) landed as m1 (2fc61ca, each table's lambda built once in `StepProof`: -17.9% of a salt-1 sweep's retired
-  instructions against the profile's 5%, so the shares here predate it; `docs/tier-cycle/`, "What the floor is made
-  of"); (k1) a leaf is
+  instructions, about 5% of its time by the profile's shares). On m1 `tree_proof` is 14.7% of the sweep: the kernel's
+  check 10.8%, the build 2.9% (p1; `docs/tier-cycle/`, "What the floor is made of"). The shares below are from before
+  m1. (k1) a leaf is
   `refl` of a bit read from the tables (the probe cut the build 78-90% and left the kernel's work within 1.2%; over
   (t) it adds only 1-2% of the sweep and changes the pinned terms); (k3) one case tree for all j (a nested Sigma of the
   Ids type-checks with no kernel change, but saves 5-14% of the kernel's work, 0.5-1.5% of the sweep, and adds
   concepts); (l3) case-split only on reachable carry vectors, with an invariant lemma per side (a guarded lemma like
   the one deleted in e862ede, which never pruned): lagged rules reach 0.43-0.52 of their leaves, unlagged ones nearly
   all, so a guard for lagged pairs only, est. 4-7% of the sweep and the only lever on the kernel's share; reachable-only
-  Moore classes would lower m on 16 of 52 lagged rules. Why parked: by decision (pick pending; after m1 k1, k3 and l3 wait
-  for a profile of `tree_proof` on 2fc61ca). Trigger: that profile, or `tree_proof` growing past a fifth of a sweep. Evidence: `docs/tier-cycle/`, "What the floor is made of" (j1),
+  Moore classes would lower m on 16 of 52 lagged rules. Why parked: by decision (pick pending: on m1, k1 is bounded by the
+  build's 2.9%, since the probe left the check's work unchanged, and only l3 reaches the check's 10.8%). Trigger: the
+  pick, or `tree_proof` growing past a fifth of a sweep. Evidence: `docs/tier-cycle/`, "What the floor is made of" (j1),
   2026-11-25. Status: parked.
 - **The every-input proof as the only rule prover** (`prove_rule` would keep `every_input_law` alone and delete its other
   routes: the bitwise case split, `shr_not_law`, the `shr1`-root rewriting, the carry encoding) — why parked: by
