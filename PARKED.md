@@ -292,14 +292,23 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `refl` of a bit read from the tables (the probe cut the build 78-90% and left the kernel's work within 1.2%; over
   (t) it adds only 1-2% of the sweep and changes the pinned terms); (k3) one case tree for all j (a nested Sigma of the
   Ids type-checks with no kernel change, but saves 5-14% of the kernel's work, 0.5-1.5% of the sweep, and adds
-  concepts); (l3) case-split only on reachable carry vectors, with an invariant lemma per side (a guarded lemma like
-  the one deleted in e862ede, which never pruned): lagged rules reach 0.43-0.52 of their leaves, unlagged ones nearly
-  all, so a guard for lagged pairs only, est. 4-7% of the sweep and the only lever on the kernel's share; reachable-only
-  Moore classes would lower m on 16 of 52 lagged rules. Why parked: by decision (pick pending: on m1, k1 is bounded by the
-  build's 2.9%, since the probe left the check's work unchanged, and only l3 reaches the check's 10.8%, of which lagged lemmas take 72% (r2), so pruning half their leaves is about
-  5% of the sweep before the invariant's own cost). Trigger: the
-  pick, or `tree_proof` growing past a fifth of a sweep. Evidence: `docs/tier-cycle/`, "What the floor is made of" (j1),
-  2026-11-25. Status: parked.
+  concepts); (l3) case-split only on reachable carry vectors: lagged rules reach 0.43-0.52 of their leaves, unlagged
+  ones nearly all, and lagged lemmas take 72% of the check's work and 79% of the build (r2). Its design (q1, 2026-11-25:
+  three designs, each cut and refuted, then merged; decided t1 u1 v1): R, the carry vectors reachable from all-false
+  over every input bit including the lag's `f`, and its table I, built once in `StepProof::new` (not on `Encoding`, so
+  the Moore search is unchanged); lemma j states `Id(I(carries), true) -> Id(F_j, G_j)`, and a preservation lemma of
+  the same family, keyed on the machine and inputs alone (u1), proves `I(next carries) = true`, threaded by
+  `tree_proof` from `refl(true)`; the case tree splits carries first and closes a carry prefix with no reachable
+  completion by one shared `absurd` lemma; one `lemma_n` core with order and dead parameters, today's `lemma_n` a wrapper
+  over it (v1); the guard is uniform, on wherever R is not every vector (t1), so a side with full R keeps today's terms.
+  Est. 1.5-3.5% of the sweep (the lagged 10.1% kept at about 0.76: 0.475 live, x1.2 for the hypothesis in each node's
+  motive, a guess, x1.33 for the preservation lemma at m = 2), about 0 if R is nearly full once `f` counts. The older
+  4-7% left those costs out. Reachable-only Moore classes would lower m on 16 of 52 lagged rules, a separate follow-on.
+  Why parked: k1 and k3 by decision (on m1 k1 is bounded by the build's 2.9%, since its probe left the check's work
+  unchanged); l3 held for its falsifying probe (s1: the pruned node fraction over a sweep's lagged rules, then the
+  guarded lemma and its preservation lemma counted through the kernel on the stream-1 nv = 13 rule, then one unlagged
+  pair that barely prunes). Trigger: the probe passing, or `tree_proof` growing past a fifth of a sweep. Evidence:
+  `docs/tier-cycle/`, "What the floor is made of" (j1, m1, p1, r2), 2026-11-25. Status: held for the s1 probe.
 - **The every-input proof as the only rule prover** (`prove_rule` would keep `every_input_law` alone and delete its other
   routes: the bitwise case split, `shr_not_law`, the `shr1`-root rewriting, the carry encoding) — why parked: by
   decision, 2026-10-26, on cost: about 0.4 s a rule at 12 input bits against about 87 ms for a winner's proof on cmp3d (`miner.rs`, `play`), and
