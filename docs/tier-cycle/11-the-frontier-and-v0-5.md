@@ -690,6 +690,23 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         `docs/runs/2026-11-25/scripts/r2_ckprobe.sh` with `docs/runs/2026-11-25/patches/r2-ckprobe.patch` on cd9a9d8, one
         salt-1 sweep, kernel `work` and time per lemma built): 316 lagged lemmas of 1913 take 72% of the check's kernel
         work (37.8 M of 52.3 M) and 75% of its time (9.8 of 13.1 s), and 79% of the build's time (3.0 of 3.8 s).
+        A guard on reachable carries passes its falsifier (s1: `docs/runs/2026-11-25/patches/l3-probe.patch` on ac607e9,
+        one salt-1 sweep each). Run `2026-11-25-l3-count` (`docs/runs/2026-11-25/scripts/l3_count.sh`) counted the case
+        trees: split carries first and close a carry prefix with no reachable completion in one node, and the 67 lagged
+        lemma sets keep 0.438 of their nodes (the kill line was 0.7). The 445 unlagged sets keep 0.823, and 266 of them
+        reach every carry vector. Run `2026-11-25-l3-measure` (`docs/runs/2026-11-25/scripts/l3_measure.sh`) then built
+        and checked each arm in a fresh thread, so no arm reused another's caches, on every set with unreachable carries.
+        All arms type-check. Lagged, the hypothesis form (`Id(I(c), true) -> Id(F_j, G_j)` plus the preservation lemma,
+        dead prefixes closed by a shared `absurd` through `J`) takes 0.86 of the unguarded lemmas' check work but 0.48 of
+        their build and check time (10.2 of 21.2 s). F_0 plus preservation takes 0.59 of two unguarded F_0 (the probe's
+        pass line was 0.8). A mux form (`Id(mux(I, F, true), mux(I, G, true))`, dead prefixes `refl(true)`) checks too,
+        but costs more: 0.995 of the work and 0.54 of the time. It is decided against. Unlagged sets break even (1.05 of
+        the time). By pruned fraction, sets below 0.6 take 0.28-0.74 of the time, 0.6-0.8 about 0.97, and above 0.8
+        1.18-1.38. A threshold at 0.6 would save 11.2 s of the 25.2 s, against 10.9 s for the uniform guard, so the
+        uniform guard (t1) stands. The times are unpinned, from cold threads beside a sweep at 38% CPU, and they diverge
+        from the work count as m1's did. Est. 3-5% of the sweep: the lagged lemmas' 10.4% at about 0.48, less the use
+        sites' cost (the guard threaded through each position), which was not measured. An inference until the build's
+        counted and timed A/B.
       - *The floor's share holds on the new base (v2, run `2026-11-24-v2-refloor2`, salts 1-3;
         `docs/runs/2026-11-24/scripts/refloor.sh`; `RF.exe`, the xgrid tree with t1's one spelling of not ported,
         `docs/runs/2026-11-24/patches/refloor-worktree.patch`, the check at r1's 20000 and the mines at 100).* R 4160,

@@ -301,14 +301,14 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `tree_proof` from `refl(true)`; the case tree splits carries first and closes a carry prefix with no reachable
   completion by one shared `absurd` lemma; one `lemma_n` core with order and dead parameters, today's `lemma_n` a wrapper
   over it (v1); the guard is uniform, on wherever R is not every vector (t1), so a side with full R keeps today's terms.
-  Est. 1.5-3.5% of the sweep (the lagged 10.1% kept at about 0.76: 0.475 live, x1.2 for the hypothesis in each node's
-  motive, a guess, x1.33 for the preservation lemma at m = 2), about 0 if R is nearly full once `f` counts. The older
-  4-7% left those costs out. Reachable-only Moore classes would lower m on 16 of 52 lagged rules, a separate follow-on.
+  The s1 probe passed (2026-11-25): lagged sets keep 0.438 of their nodes, and the guarded lemmas plus preservation
+  take 0.48 of the unguarded ones' time (0.86 of the check's work), unlagged ones break even. Est. 3-5% of the sweep,
+  less the unmeasured use-site cost; the mux form of the guard is decided against (same section). Reachable-only
+  Moore classes would lower m on 16 of 52 lagged rules, a separate follow-on.
   Why parked: k1 and k3 by decision (on m1 k1 is bounded by the build's 2.9%, since its probe left the check's work
-  unchanged); l3 held for its falsifying probe (s1: the pruned node fraction over a sweep's lagged rules, then the
-  guarded lemma and its preservation lemma counted through the kernel on the stream-1 nv = 13 rule, then one unlagged
-  pair that barely prunes). Trigger: the probe passing, or `tree_proof` growing past a fifth of a sweep. Evidence:
-  `docs/tier-cycle/`, "What the floor is made of" (j1, m1, p1, r2), 2026-11-25. Status: held for the s1 probe.
+  unchanged); l3 by its order in the queue, its probe passed. Trigger: a go-ahead to build l3, or `tree_proof` growing
+  past a fifth of a sweep. Evidence: `docs/tier-cycle/`, "What the floor is made of" (j1, m1, p1, r2, s1),
+  2026-11-25. Status: held for a go-ahead to build l3.
 - **The every-input proof as the only rule prover** (`prove_rule` would keep `every_input_law` alone and delete its other
   routes: the bitwise case split, `shr_not_law`, the `shr1`-root rewriting, the carry encoding) — why parked: by
   decision, 2026-10-26, on cost: about 0.4 s a rule at 12 input bits against about 87 ms for a winner's proof on cmp3d (`miner.rs`, `play`), and
