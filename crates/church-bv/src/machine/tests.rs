@@ -51,11 +51,13 @@ fn tree_proof_terms_are_pinned() {
             pin.push((tatic_kernel::term_sizes(&p), whole, bound.len(), digest));
         })
     }
-    // sizes recorded at 05f2ea6, before the extraction; digests at its key format, which the extraction kept byte for byte
+    // sizes recorded at 05f2ea6, before the extraction; digests at its key format, which the extraction kept byte for byte.
+    // Laws 2 and 3 re-pinned at l3: a side over `-1` reaches only some carry vectors, so it is guarded (with `absurd` and
+    // a preservation lemma); law 1 reaches every vector and kept its terms
     assert_eq!(pin, vec![
         ((2396, 1447648), (3640, 1642684), 6, 11236109484798696133),
-        ((2362, 1349132), (3418, 1522472), 6, 13125981487344984836),
-        ((2312, 1410596), (3345, 1591424), 6, 5829766498591714046),
+        ((2401, 1390172), (3639, 1586669), 8, 8080592821741657510),
+        ((2351, 1453340), (3569, 1657193), 8, 1867070640860154661),
     ]);
 }
 

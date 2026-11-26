@@ -171,6 +171,24 @@ mod tests {
     const L2: &str = "or(x, or(y, add(z, shr1(-1, 0)))) = or(or(x, y), add(z, or(x, shr1(-1, 0))))";
     const L3: &str = "shl1(sub(shr1(sub(x, y), 0), sub(x, z)), 0) = shl1(sub(shr1(sub(y, x), 0), sub(y, z)), 0)";
 
+    // l3: a side that cannot reach every carry vector gets guarded lemmas and a preservation lemma, and its law still
+    // checks: L1 runs positions past n; the `lt` and `shl1` roots output a bare carry, so a dead carry prefix shorter than
+    // c cannot close there by `absurd` (no eta) and must split on
+    #[test]
+    fn a_side_with_unreachable_carries_is_guarded() {
+        for (s, n, k) in [(L1, 4, 3), ("lt(sub(x, 0), y) = lt(x, y)", 4, 2), ("shl1(sub(x, 0), 0) = shl1(x, 0)", 4, 1)] {
+            let job = &mut Job::new(Setup::process());
+            tatic_kernel::scoped(|| {
+                let (t1, t2) = law(s);
+                let enc = tree_encoding(job, n, k, &t1, &t2).unwrap_or_else(|| panic!("no encoding: {s}"));
+                assert!(enc.reach.iter().any(|r| r.contains(&false)), "every carry vector reachable: {s}");
+                let (p, ty) = add_tree_law(job, n, k, &t1, &t2).unwrap();
+                assert!(job.lemmas.bound.keys().any(|key| key.ends_with("|keeps")), "no preservation lemma: {s}");
+                job.lemmas.ck(s, &p, &ty);
+            })
+        }
+    }
+
     #[test]
     fn lagged_laws_are_proved() {
         let job = &mut Job::new(Setup::process());

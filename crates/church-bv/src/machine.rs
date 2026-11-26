@@ -133,6 +133,36 @@ pub struct Encoding {
     pub phi: [Vec<Vec<bool>>; 2],
     /// `g[0]` output, `g[1 + j]` next `phi_j`, indexed by (the `k` operand bits, then the `m` phi values), first most significant.
     pub g: Vec<Vec<bool>>,
+    /// `reach[side][s]`: whether the side reaches carries `s` from all-false (`reachable`).
+    pub reach: [Vec<bool>; 2],
+}
+
+/// The carry vectors a machine reaches from all-false over every input, from its `raw_table` (`c` carries, `k` inputs).
+pub fn reachable(raw: &[Vec<bool>], c: usize, k: usize) -> Vec<bool> {
+    let mut seen = vec![false; 1 << c];
+    seen[0] = true;
+    let mut todo = vec![0];
+    while let Some(s) = todo.pop() {
+        for u in 0..1usize << k {
+            let next = index_of(&raw[u << c | s][1..]);
+            if !std::mem::replace(&mut seen[next], true) {
+                todo.push(next);
+            }
+        }
+    }
+    seen
+}
+
+/// `Pi F G. Id(f, t) -> Id(mux(f, G, F), mux(t, G, F))`, which converts to `Id(F, G)` where `F` and `G` reduce to
+/// lambdas: a guarded lemma's case at carries it cannot reach (l3).
+fn absurd() -> (Expr, Expr) {
+    let bl = bool0();
+    // ctx [F, G, H, x, y, p]
+    let motive = lam(bl, lam(bl, lam(id(bl, var(1), var(0)), id(bl, mux(var(2), var(4), var(5)), mux(var(1), var(4), var(5))))));
+    let base = lam(bl, refl(mux(var(0), var(2), var(3))));
+    let proof = lam(bl, lam(bl, lam(id(bl, f(), t()), jelim(motive, base, f(), t(), var(0)))));
+    let ty = pi(bl, pi(bl, pi(id(bl, f(), t()), id(bl, mux(f(), var(1), var(2)), mux(t(), var(1), var(2))))));
+    (proof, ty)
 }
 
 /// The number with bits `bits`, first most significant.
@@ -214,7 +244,8 @@ pub fn moore_encoding(m1: &Machine, m2: &Machine, k: usize) -> Option<Encoding> 
     }
     let m = (count.max(2) - 1).ilog2() as usize + 1;
     let phi: [Vec<Vec<bool>>; 2] = [0, 1].map(|side| (0..m).map(|j| class[side].iter().map(|c| c >> (m - 1 - j) & 1 == 1).collect()).collect());
-    try_encoding(&raw, k, &phi).map(|g| Encoding { phi, g })
+    let reach = [0, 1].map(|side| reachable(&raw[side], cs[side], k));
+    try_encoding(&raw, k, &phi).map(|g| Encoding { phi, g, reach })
 }
 
 /// The most carries per side `add_tree_law` takes on (its lemmas are case trees over `k + carries` bits); env `CARRY_CAP`.
@@ -268,7 +299,8 @@ pub fn add_tree_law(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term) -> 
 type Step = std::rc::Rc<(Expr, Vec<Expr>, Vec<Expr>)>;
 
 /// One bit position's step proof over two machines and an encoding: the lemmas `Id(F_j, G_j(operand bits, phi(carries)))`
-/// and the position's equations from them. Shared by `tree_proof` and the width-free fold.
+/// and the position's equations from them. On a side that cannot reach every carry vector each lemma is guarded by
+/// `Id(I(carries), true)` (I its `reach` table), and slot m + 1 is preservation: `Id(I(carries), true) -> Id(I(next), true)`.
 pub(crate) struct StepProof<'a> {
     pub(crate) machines: &'a [Machine; 2],
     pub(crate) enc: &'a Encoding,
@@ -278,13 +310,19 @@ pub(crate) struct StepProof<'a> {
     // the encoding's tables as closed lambdas (`table_body`), built once: each leaf of a lemma applies them (m1)
     phi_body: [Vec<Expr>; 2],
     g_body: Vec<Expr>,
+    // a side's I, where it does not reach every carry vector
+    guard: [Option<Expr>; 2],
 }
 
 impl<'a> StepProof<'a> {
     pub(crate) fn new(machines: &'a [Machine; 2], enc: &'a Encoding, k: usize) -> Self {
         let bodies = |tabs: &[Vec<bool>]| tabs.iter().map(|rows| table_body(rows.clone())).collect();
         let (phi_body, g_body) = (enc.phi.each_ref().map(|p| bodies(p)), bodies(&enc.g));
-        StepProof { machines, enc, k, gops: GoodOps::new(), steps: Default::default(), phi_body, g_body }
+        let guard = enc.reach.each_ref().map(|r| r.contains(&false).then(|| table_body(r.clone())));
+        StepProof { machines, enc, k, gops: GoodOps::new(), steps: Default::default(), phi_body, g_body, guard }
+    }
+    pub(crate) fn guarded(&self, side: usize) -> bool {
+        self.guard[side].is_some()
     }
     pub(crate) fn phi(&self, side: usize, j: usize, s: &[Expr]) -> Expr {
         apps(self.phi_body[side][j], s.to_vec())
@@ -321,28 +359,62 @@ impl<'a> StepProof<'a> {
     }
     /// `Id(F_j, G_j(operand bits, phi(carries)))` for a side's `k + carries` bits by case analysis, closed, and its type.
     /// Decision-diagram proofs lost to the case tree at nv = 9 and 11 (docs/tier-cycle/, "Decision diagrams deleted").
-    pub(crate) fn lemma(&self, side: usize, j: usize) -> (Expr, Expr) {
-        let nv = self.k + self.machines[side].carries();
+    /// On a guarded side (`absurd` its bound lemma) the statement is `Id(I(carries), true) -> ..`, the case tree splits
+    /// the carries first, and a node no reachable carries complete closes by `absurd` where both sides reduce to lambdas
+    /// (no eta: a bare carry output splits on to its literal leaves).
+    pub(crate) fn lemma(&self, side: usize, j: usize, absurd: Option<Expr>) -> (Expr, Expr) {
+        let (k, m) = (self.k, self.enc.phi[0].len());
+        let (bl, c) = (bool0(), self.machines[side].carries());
+        let nv = k + c;
         // the leaf's bits too at a leaf (`Some`), the symbolic ones in the statement (`None`)
         let ab = |v: &[Expr], bits: Option<&[bool]>| {
             let s = self.step_at(side, v, bits);
-            let key: Vec<Expr> = v[..self.k].iter().chain(&s.2).cloned().collect();
+            if j > m {
+                return (apps(self.guard[side].unwrap(), s.1.clone()), t());
+            }
+            let key: Vec<Expr> = v[..k].iter().chain(&s.2).cloned().collect();
             (if j == 0 { s.0 } else { self.phi(side, j - 1, &s.1) }, self.g(j, &key))
         };
+        let lits = |bits: &[bool]| bits.iter().map(|b| bit(*b)).collect::<Vec<_>>();
+        let Some(i) = self.guard[side] else {
+            let body = |v: &[Expr]| {
+                let (a, b) = ab(v, None);
+                id(bl, a, b)
+            };
+            return lemma_n(nv, &body, &|bits: &[bool]| refl(ab(&lits(bits), Some(bits)).0));
+        };
+        let absurd = absurd.expect("a guarded side's absurd lemma");
+        let hyp = |v: &[Expr]| id(bl, apps(i, v[k..].to_vec()), t());
         let body = |v: &[Expr]| {
             let (a, b) = ab(v, None);
-            id(bool0(), a, b)
+            arrow(hyp(v), id(bl, a, b))
         };
-        let ty = lemma_n_ty(nv, &body);
         let leaf = |bits: &[bool]| {
-            let lits: Vec<Expr> = bits.iter().map(|b| bit(*b)).collect();
-            refl(ab(&lits, Some(bits)).0)
+            let l = lits(bits);
+            lam(hyp(&l), refl(ab(&l, Some(bits)).0))
         };
-        (lemma_n(nv, &body, &leaf).0, ty)
+        let reach = &self.enc.reach[side];
+        let lambda = |e: &Expr| matches!(tatic_kernel::whnf(e).node(), tatic_kernel::Node::Lam(..));
+        let cut = |vals: &[Option<bool>], v: &[Expr]| {
+            let d = vals[k..].iter().take_while(|x| x.is_some()).count();
+            let lo = index_of(&vals[k..k + d].iter().map(|x| x.unwrap()).collect::<Vec<_>>()) << (c - d);
+            if reach[lo..lo + (1 << (c - d))].contains(&true) {
+                return None;
+            }
+            let (a, b) = ab(v, None);
+            (lambda(&a) && lambda(&b)).then(|| lam(hyp(v), apps(absurd, vec![shift(&a, 0, 1), shift(&b, 0, 1), var(0)])))
+        };
+        (lemma_tree(nv, k, &body, &leaf, Some(&cut)), lemma_n_ty(nv, &body))
+    }
+    /// A side's lemma `lem` at one position: the operand bits and goods `ug`, the carries `st`, then `extra` (a guarded
+    /// side's hypothesis).
+    pub(crate) fn inst(&self, lem: &Expr, ug: &[Gb], st: &[Gb], extra: &[Expr]) -> Expr {
+        let args = ug.iter().chain(st).map(|g| g.e).chain(ug.iter().chain(st).map(|g| g.g)).chain(extra.iter().copied());
+        apps(*lem, args.collect())
     }
     /// `(F_j left, F_j right, their equality)` at one position, from the sides' lemmas `lem`, the operand bits and goods
-    /// `ug`, the sides' carries `st` and the proofs `ip` that the sides' phi values agree.
-    pub(crate) fn eq(&self, j: usize, lem: [&Expr; 2], ug: &[Gb], st: [&[Gb]; 2], ip: &[Expr]) -> (Expr, Expr, Expr) {
+    /// `ug`, the sides' carries `st`, the proofs `ip` that the sides' phi values agree and the sides' `extra` lemma arguments.
+    pub(crate) fn eq(&self, j: usize, lem: [&Expr; 2], ug: &[Gb], st: [&[Gb]; 2], ip: &[Expr], extra: [&[Expr]; 2]) -> (Expr, Expr, Expr) {
         let m = self.enc.phi[0].len();
         let bl = bool0();
         let tr = |x: &Expr, y: &Expr, w: &Expr, p: Expr, q: Expr| trans_proof(&bl, x, y, w, p, q);
@@ -354,10 +426,7 @@ impl<'a> StepProof<'a> {
         let (fl, fr) = (self.side_f(0, j, &vs(0)), self.side_f(1, j, &vs(1)));
         let (pl, pr) = (pq(0), pq(1));
         let (gl, gr) = (self.g(j, &key(&pl)), self.g(j, &key(&pr)));
-        let inst = |side: usize| {
-            let args = vs(side).into_iter().chain(ug.iter().map(|g| g.g)).chain(st[side].iter().map(|g| g.g));
-            apps(*lem[side], args.collect())
-        };
+        let inst = |side: usize| self.inst(lem[side], ug, st[side], extra[side]);
         let mut fmap = self.g(j, &ub.iter().map(|e| shift(e, 0, m as i32)).chain((0..m).map(|q| var((m - 1 - q) as u32))).collect::<Vec<_>>());
         for _ in 0..m {
             fmap = lam(bl, fmap);
@@ -375,15 +444,20 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
     let cs = machines.each_ref().map(Machine::carries);
     let m = enc.phi[0].len();
     let sp = StepProof::new(&machines, enc, inputs);
+    // bound only for a guarded side, so a pair whose sides reach every carry vector binds today's lemmas
+    let absurd = (sp.guarded(0) || sp.guarded(1)).then(|| shared_lemma(job, "tree|absurd".into(), |_| absurd()).0);
     // lemmas Id(F_j, G_j(operand bits, phi(carries))), shared across conjectures: keyed on the side machine, the
-    // encoding tables and the lemma
+    // encoding tables and the lemma; a guarded side's preservation lemma (slot m + 1) on the machine and inputs alone (u1)
     let lemmas: Vec<Vec<Expr>> = (0..2)
         .map(|side| {
-            (0..=m)
+            (0..=m + sp.guarded(side) as usize)
                 .map(|j| {
                     let nv = inputs + cs[side];
-                    let key = format!("tree|{}|{inputs}|{nv}|F{j}|{:?}|{:?}", machines[side].key(), enc.g[j], enc.phi[side]);
-                    shared_lemma(job, key, |_| sp.lemma(side, j)).0
+                    let key = match j > m {
+                        true => format!("tree|{}|{inputs}|{nv}|keeps", machines[side].key()),
+                        false => format!("tree|{}|{inputs}|{nv}|F{j}|{:?}|{:?}", machines[side].key(), enc.g[j], enc.phi[side]),
+                    };
+                    shared_lemma(job, key, |_| sp.lemma(side, j, absurd)).0
                 })
                 .collect()
         })
@@ -393,6 +467,8 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
         let mut st: Vec<Vec<Gb>> = (0..2).map(|side| vec![zero.clone(); cs[side]]).collect();
         // the initial phi values agree by evaluation (both are the constant false)
         let mut ip: Vec<Expr> = (0..m).map(|j| refl(sp.phi(0, j, &vec![f(); cs[0]]))).collect();
+        // a guarded side's `Id(I(carries), true)`: at all-false by evaluation, then by its preservation lemma
+        let mut hp: Vec<Vec<Expr>> = (0..2).map(|side| if sp.guarded(side) { vec![refl(t())] } else { vec![] }).collect();
         let (mut s1, mut s2, mut e) = (vec![], vec![], vec![]);
         // a root `lt`'s result is its output at position `n`, past the operand bits (any bits: it outputs a carry); a
         // lagged side's word is its outputs at `lag..n + lag`
@@ -403,7 +479,7 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
                 // `f`, which the latch reads: `[i >= n - 1]`
                 ug.push(Gb { e: bit(i + 1 >= n), g: good_bit(i + 1 >= n) });
             }
-            let eq = |j: usize| sp.eq(j, [&lemmas[0][j], &lemmas[1][j]], &ug, [&st[0], &st[1]], &ip);
+            let eq = |j: usize| sp.eq(j, [&lemmas[0][j], &lemmas[1][j]], &ug, [&st[0], &st[1]], &ip, [&hp[0], &hp[1]]);
             if i >= first {
                 let (l, r, p) = eq(0);
                 s1.push(l);
@@ -415,6 +491,9 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
             }
             ip = (1..=m).map(|j| eq(j).2).collect();
             for side in 0..2 {
+                if let Some(keeps) = lemmas[side].get(m + 1) {
+                    hp[side] = vec![sp.inst(keeps, &ug, &st[side], &hp[side])];
+                }
                 st[side] = machines[side].step(&sp.gops, &ug, &st[side]).1;
             }
         }
