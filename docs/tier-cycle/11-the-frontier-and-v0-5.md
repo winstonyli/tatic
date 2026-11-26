@@ -707,6 +707,16 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         from the work count as m1's did. Est. 3-5% of the sweep: the lagged lemmas' 10.4% at about 0.48, less the use
         sites' cost (the guard threaded through each position), which was not measured. An inference until the build's
         counted and timed A/B.
+        Built (x1 and x2, branch l3; run `2026-11-25-l3-ab-icount`, `docs/runs/2026-11-25/scripts/l3_ab.sh`, one salt-1
+        sweep at 2 lanes per run, A = d0dd636, B = 2d796b0 the guard, C = cb93428 with Moore classes over reachable
+        carries only, which lowers m on the lagged laws where unreachable vectors had split a class; laws and `m.tsv` but
+        its serve seconds identical in all six runs). Retired instructions, A B C A B C on CPU 4: A 520.5 and 519.6 G, B
+        502.8 and 501.8, C 491.6 and 491.6 (A/A 0.17%). The guard takes 3.4% off the sweep (B/A, inside the 3-5%
+        estimated) and reachable classes 2.1% more (C/B), 5.5% in all. Timed (run `2026-11-26-l3-ab-time12-4`, A C C A
+        A C C A A C C A, total CPU 12%, CPUs 8 and 9 under 3%): every C run is faster than every A run, medians 24.3 s
+        (23.7-24.6) against 27.9 s (25.3-29.2), best against best -6%. A's runs spread more than C's, so the median's
+        -13% overstates it; read the win in time as 6-13% (an earlier A C A C, run `2026-11-26-l3-ab-time-9`, spread 31-37
+        s within A and did not resolve the direction). Unlike m1, the time win is not smaller than the count's.
       - *The floor's share holds on the new base (v2, run `2026-11-24-v2-refloor2`, salts 1-3;
         `docs/runs/2026-11-24/scripts/refloor.sh`; `RF.exe`, the xgrid tree with t1's one spelling of not ported,
         `docs/runs/2026-11-24/patches/refloor-worktree.patch`, the check at r1's 20000 and the mines at 100).* R 4160,
