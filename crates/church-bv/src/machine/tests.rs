@@ -52,12 +52,12 @@ fn tree_proof_terms_are_pinned() {
         })
     }
     // sizes recorded at 05f2ea6, before the extraction; digests at its key format, which the extraction kept byte for byte.
-    // Laws 2 and 3 re-pinned at l3: a side over `-1` reaches only some carry vectors, so it is guarded (with `absurd` and
-    // a preservation lemma); law 1 reaches every vector and kept its terms
+    // Laws 2 and 3 re-pinned at l3 and its reachable-only classes: a side over `-1` reaches only some carry vectors, so
+    // it is guarded (with `absurd` and a preservation lemma); law 1 reaches every vector and kept its terms
     assert_eq!(pin, vec![
         ((2396, 1447648), (3640, 1642684), 6, 11236109484798696133),
-        ((2401, 1390172), (3639, 1586669), 8, 8080592821741657510),
-        ((2351, 1453340), (3569, 1657193), 8, 1867070640860154661),
+        ((2412, 1381952), (3652, 1574369), 8, 7341305222612602438),
+        ((2361, 1445120), (3581, 1644893), 8, 11138411357742404317),
     ]);
 }
 

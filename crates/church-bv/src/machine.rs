@@ -182,8 +182,9 @@ pub fn raw_table(mach: &Machine, k: usize) -> Vec<Vec<bool>> {
         .collect()
 }
 
-/// The functions `g` for which both machines factor through the encodings `phi` (one set per side), if any.
-pub fn try_encoding(raw: &[Vec<Vec<bool>>; 2], k: usize, phi: &[Vec<Vec<bool>>; 2]) -> Option<Vec<Vec<bool>>> {
+/// The functions `g` for which both machines factor through the encodings `phi` (one set per side) at the carries
+/// each side reaches (`reach`), if any.
+pub fn try_encoding(raw: &[Vec<Vec<bool>>; 2], k: usize, phi: &[Vec<Vec<bool>>; 2], reach: &[Vec<bool>; 2]) -> Option<Vec<Vec<bool>>> {
     let m = phi[0].len();
     let mut g: Vec<Vec<Option<bool>>> = vec![vec![None; 1 << (k + m)]; 1 + m];
     for side in 0..2 {
@@ -191,6 +192,9 @@ pub fn try_encoding(raw: &[Vec<Vec<bool>>; 2], k: usize, phi: &[Vec<Vec<bool>>; 
         let ph = |s: usize| -> Vec<bool> { phi[side].iter().map(|t| t[s]).collect() };
         for (r, row) in raw[side].iter().enumerate() {
             let (u, s) = (r >> c, r & ((1 << c) - 1));
+            if !reach[side][s] {
+                continue;
+            }
             let key = u << m | index_of(&ph(s));
             for (j, v) in std::iter::once(row[0]).chain(ph(index_of(&row[1..]))).enumerate() {
                 match g[j][key] {
@@ -203,17 +207,18 @@ pub fn try_encoding(raw: &[Vec<Vec<bool>>; 2], k: usize, phi: &[Vec<Vec<bool>>; 
     Some(g.into_iter().map(|t| t.into_iter().map(|v| v.unwrap_or(false)).collect()).collect())
 }
 
-/// The coarsest consistent encoding, by Moore partition refinement over the carry vectors of both machines: two vectors
-/// share a class iff no input sequence tells them apart (the same outputs; a root `lt` outputs its borrow). The
-/// class number, in binary, is the phi value. `None` when the two start states (all-false) differ, i.e. the terms differ at
-/// some width, or when only one root is an `lt`. Unreachable vectors change no answer: whether the start states share a
-/// class depends only on what they reach.
+/// The coarsest consistent encoding, by Moore partition refinement over the carry vectors both machines reach from
+/// all-false: two vectors share a class iff no input sequence tells them apart (the same outputs; a root `lt` outputs its
+/// borrow). The class number, in binary, is the phi value; a vector a side does not reach is in class 0, and only a
+/// guarded lemma reads it (`StepProof`). `None` when the two start states differ, i.e. the terms differ at some width,
+/// or when only one root is an `lt`; whether the start states share a class depends only on what they reach.
 pub fn moore_encoding(m1: &Machine, m2: &Machine, k: usize) -> Option<Encoding> {
     if !m1.comparable(m2) {
         return None;
     }
     let raw = [raw_table(m1, k), raw_table(m2, k)];
     let cs = [m1.carries(), m2.carries()];
+    let reach = [0, 1].map(|side| reachable(&raw[side], cs[side], k));
     // class[side][s]
     let mut class: [Vec<usize>; 2] = [0, 1].map(|side| vec![0; 1 << cs[side]]);
     let mut count = 0;
@@ -221,7 +226,7 @@ pub fn moore_encoding(m1: &Machine, m2: &Machine, k: usize) -> Option<Encoding> 
         let mut ids: hashbrown::HashMap<Vec<(usize, bool, usize)>, usize> = Default::default();
         let mut next: [Vec<usize>; 2] = [vec![0; class[0].len()], vec![0; class[1].len()]];
         for side in 0..2 {
-            for s in 0..1usize << cs[side] {
+            for s in (0..1usize << cs[side]).filter(|&s| reach[side][s]) {
                 let sig: Vec<(usize, bool, usize)> = std::iter::once((class[side][s], false, 0))
                     .chain((0..1usize << k).map(|u| {
                         let row = &raw[side][u << cs[side] | s];
@@ -244,8 +249,7 @@ pub fn moore_encoding(m1: &Machine, m2: &Machine, k: usize) -> Option<Encoding> 
     }
     let m = (count.max(2) - 1).ilog2() as usize + 1;
     let phi: [Vec<Vec<bool>>; 2] = [0, 1].map(|side| (0..m).map(|j| class[side].iter().map(|c| c >> (m - 1 - j) & 1 == 1).collect()).collect());
-    let reach = [0, 1].map(|side| reachable(&raw[side], cs[side], k));
-    try_encoding(&raw, k, &phi).map(|g| Encoding { phi, g, reach })
+    try_encoding(&raw, k, &phi, &reach).map(|g| Encoding { phi, g, reach })
 }
 
 /// The most carries per side `add_tree_law` takes on (its lemmas are case trees over `k + carries` bits); env `CARRY_CAP`.

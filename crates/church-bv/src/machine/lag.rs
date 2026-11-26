@@ -189,6 +189,18 @@ mod tests {
         }
     }
 
+    // x2: classes over the reachable carry vectors only; L3's sides reach 76 of 128 vectors, and m falls from 5
+    #[test]
+    fn reachable_classes_lower_m() {
+        let job = &mut Job::new(Setup::process());
+        tatic_kernel::scoped(|| {
+            let (t1, t2) = law(L3);
+            assert_eq!(tree_encoding(job, 4, 3, &t1, &t2).expect("an encoding").phi[0].len(), 4);
+            let (p, ty) = add_tree_law(job, 4, 3, &t1, &t2).expect("a proof");
+            job.lemmas.ck("L3", &p, &ty);
+        })
+    }
+
     #[test]
     fn lagged_laws_are_proved() {
         let job = &mut Job::new(Setup::process());
