@@ -1,0 +1,35 @@
+diff --git a/crates/church-bv/src/machine.rs b/crates/church-bv/src/machine.rs
+index cd6572a..736e290 100644
+--- a/crates/church-bv/src/machine.rs
++++ b/crates/church-bv/src/machine.rs
+@@ -369,8 +369,10 @@ impl<'a> StepProof<'a> {
+     }
+ }
+ 
++thread_local! { pub(crate) static CK_LAG: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
+ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Encoding) -> (Expr, Expr) {
+     let Pair { sides: machines, lag, inputs, .. } = Pair::parse(t1, t2, k).expect("a machine");
++    CK_LAG.set(lag);
+     let last = machines[0].last();
+     let cs = machines.each_ref().map(Machine::carries);
+     let m = enc.phi[0].len();
+diff --git a/crates/church-bv/src/rewrite/plan.rs b/crates/church-bv/src/rewrite/plan.rs
+index 74b4769..8c75fab 100644
+--- a/crates/church-bv/src/rewrite/plan.rs
++++ b/crates/church-bv/src/rewrite/plan.rs
+@@ -30,8 +30,15 @@ pub fn shared_lemma(job: &mut Job, key: String, build: impl FnOnce(&mut Job) ->
+     let (p, s) = match lemma_cache::lookup(&setup, &key) {
+         Some(s) if !lemma_cache::recheck(&setup) => (None, s),
+         cached => {
++            let (w0, t0) = (tatic_kernel::work(), std::time::Instant::now());
+             let (p, s) = build(job);
++            let (w1, t1) = (tatic_kernel::work(), std::time::Instant::now());
+             job.lemmas.ck(&format!("lemma {key}"), &p, &s);
++            if key.starts_with("tree|") {
++                let nv = key.split('|').nth(3).unwrap_or("?");
++                let f = key.split('|').nth(4).unwrap_or("?");
++                println!("CKPROBE lag={} nv={nv} {f} build_work={} build_us={} ck_work={} ck_us={}", crate::machine::CK_LAG.get(), w1 - w0, (t1 - t0).as_micros(), tatic_kernel::work() - w1, t1.elapsed().as_micros());
++            }
+             match cached {
+                 Some(c) => assert!(c == s, "LEMMA_RECHECK: the cached statement of {key} is not the one built"),
+                 None => lemma_cache::record(&setup, &key, &s),

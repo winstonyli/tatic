@@ -686,7 +686,10 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         the instructions in about 8% of the time, so the count overstates the time win (an inference from the shares and a
         skeptic's recount; no timed A/B). What `tree_proof` costs on m1 (14.7% of the sweep): the kernel's check of the
         case-tree lemmas 10.8%, their build 2.9% (the step 2.0, `g` and `phi` 0.8), the rest 1.1%; the check runs
-        under `tree_proof` alone.
+        under `tree_proof` alone. The lagged pairs own most of it (r2: run `2026-11-25-r2-ckprobe-2`,
+        `docs/runs/2026-11-25/scripts/r2_ckprobe.sh` with `docs/runs/2026-11-25/patches/r2-ckprobe.patch` on cd9a9d8, one
+        salt-1 sweep, kernel `work` and time per lemma built): 316 lagged lemmas of 1913 take 72% of the check's kernel
+        work (37.8 M of 52.3 M) and 75% of its time (9.8 of 13.1 s), and 79% of the build's time (3.0 of 3.8 s).
       - *The floor's share holds on the new base (v2, run `2026-11-24-v2-refloor2`, salts 1-3;
         `docs/runs/2026-11-24/scripts/refloor.sh`; `RF.exe`, the xgrid tree with t1's one spelling of not ported,
         `docs/runs/2026-11-24/patches/refloor-worktree.patch`, the check at r1's 20000 and the mines at 100).* R 4160,

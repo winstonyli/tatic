@@ -296,7 +296,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   the one deleted in e862ede, which never pruned): lagged rules reach 0.43-0.52 of their leaves, unlagged ones nearly
   all, so a guard for lagged pairs only, est. 4-7% of the sweep and the only lever on the kernel's share; reachable-only
   Moore classes would lower m on 16 of 52 lagged rules. Why parked: by decision (pick pending: on m1, k1 is bounded by the
-  build's 2.9%, since the probe left the check's work unchanged, and only l3 reaches the check's 10.8%). Trigger: the
+  build's 2.9%, since the probe left the check's work unchanged, and only l3 reaches the check's 10.8%, of which lagged lemmas take 72% (r2), so pruning half their leaves is about
+  5% of the sweep before the invariant's own cost). Trigger: the
   pick, or `tree_proof` growing past a fifth of a sweep. Evidence: `docs/tier-cycle/`, "What the floor is made of" (j1),
   2026-11-25. Status: parked.
 - **The every-input proof as the only rule prover** (`prove_rule` would keep `every_input_law` alone and delete its other
