@@ -189,6 +189,24 @@ mod tests {
         }
     }
 
+    // l3: on L1's guarded side the cut closes dead carry prefixes by `absurd`, so the lemmas depend on it (a cut that
+    // never fired would still check, and only the pinned hashes would show it)
+    #[test]
+    fn the_cut_closes_dead_carry_prefixes_by_absurd() {
+        let job = &mut Job::new(Setup::process());
+        tatic_kernel::scoped(|| {
+            let (t1, t2) = law(L1);
+            let enc = tree_encoding(job, 4, 3, &t1, &t2).expect("an encoding");
+            let Pair { sides, inputs, .. } = Pair::parse(&t1, &t2, 3).expect("a machine");
+            let sp = StepProof::new(&sides, &enc, inputs);
+            let m = enc.phi[0].len();
+            let uses = |side: usize, j: usize| sp.lemma(side, j, Some(absurd().0)).0 != sp.lemma(side, j, Some(t())).0;
+            let guarded: Vec<usize> = (0..2).filter(|&s| sp.guarded(s)).collect();
+            assert!(!guarded.is_empty(), "L1 has a guarded side");
+            assert!(guarded.iter().any(|&s| (0..=m + 1).any(|j| uses(s, j))), "no guarded lemma closes a node by absurd");
+        })
+    }
+
     // x2: classes over the reachable carry vectors only; L3's sides reach 76 of 128 vectors, and m falls from 5
     #[test]
     fn reachable_classes_lower_m() {

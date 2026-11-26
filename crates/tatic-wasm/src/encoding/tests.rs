@@ -504,3 +504,21 @@ pub fn rem_s_computes_on_literals_n64_edges_and_random() {
         }
     })
 }
+
+// v1: `lemma_tree` splits the lead bits first, then wraps to 0, and stops below a node its cut closes
+#[test]
+fn lemma_tree_splits_the_lead_first_and_stops_at_a_cut() {
+    let seen = std::cell::RefCell::new(vec![]);
+    let cut = |vals: &[Option<bool>], _: &[Expr]| {
+        seen.borrow_mut().push(vals.to_vec());
+        (vals[2] == Some(false)).then(t)
+    };
+    let body = |v: &[Expr]| id(bool0(), v[0], v[0]);
+    lemma_tree(3, 2, &body, &|_| t(), Some(&cut));
+    let seen = seen.into_inner();
+    let (n, s, f) = (None, Some(true), Some(false));
+    // the root, then bit 2, then bit 0 (the lead wraps), then bit 1
+    assert_eq!(seen[..4], [vec![n, n, n], vec![n, n, s], vec![s, n, s], vec![s, s, s]]);
+    // the false branch of bit 2 is cut at once: one visit there, nothing below it
+    assert_eq!(seen.iter().filter(|v| v[2] == f).collect::<Vec<_>>(), [&vec![n, n, f]]);
+}
