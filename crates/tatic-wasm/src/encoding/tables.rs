@@ -4,8 +4,24 @@ use super::*;
 /// bits; `leaf(values)` proves `body(literal bits)`. Every node's motive applies one closed `P = \v. body(v)`, so the
 /// kernel types `body` once rather than at each of the 2^k - 1 nodes (docs/tier-cycle/, "One motive for a case tree").
 pub fn lemma_n(k: usize, body: &dyn Fn(&[Expr]) -> Expr, leaf: &dyn Fn(&[bool]) -> Expr) -> (Expr, Expr) {
-    fn elim(k: usize, p: &Expr, leaf: &dyn Fn(&[bool]) -> Expr, vals: &mut Vec<Option<bool>>) -> Expr {
-        let Some(j) = vals.iter().position(|v| v.is_none()) else {
+    (lemma_tree(k, 0, body, leaf, None), lemma_n_ty(k, body))
+}
+
+/// A `lemma_tree` cut: from a node's values and its bits in the proof's context (a literal, or the proof's variable for an open bit), a proof of the node, if any.
+pub type Cut<'a> = &'a dyn Fn(&[Option<bool>], &[Expr]) -> Option<Expr>;
+
+/// `lemma_n`'s proof, splitting the bits `lead..k` first, then `0..lead`; where `cut(values, bits)` is `Some` it proves
+/// that node's `body(bits)` outright, with no split below.
+pub fn lemma_tree(k: usize, lead: usize, body: &dyn Fn(&[Expr]) -> Expr, leaf: &dyn Fn(&[bool]) -> Expr, cut: Option<Cut>) -> Expr {
+    fn elim(k: usize, lead: usize, p: &Expr, leaf: &dyn Fn(&[bool]) -> Expr, cut: Option<Cut>, vals: &mut Vec<Option<bool>>) -> Expr {
+        if let Some(cut) = cut {
+            // outside the motive binder, v_m is var(2k - 1 - m)
+            let bits: Vec<Expr> = (0..k).map(|m| vals[m].map_or_else(|| var((2 * k - 1 - m) as u32), bit)).collect();
+            if let Some(done) = cut(vals, &bits) {
+                return done;
+            }
+        }
+        let Some(j) = (lead..k).chain(0..lead).find(|&m| vals[m].is_none()) else {
             return leaf(&vals.iter().map(|v| v.unwrap()).collect::<Vec<_>>());
         };
         // inside the motive binder, v_m is var(2k - m) (shifted once)
@@ -14,9 +30,9 @@ pub fn lemma_n(k: usize, body: &dyn Fn(&[Expr]) -> Expr, leaf: &dyn Fn(&[bool]) 
             .collect();
         let motive = lam(bool0(), apps(*p, args));
         vals[j] = Some(true);
-        let on_true = elim(k, p, leaf, vals);
+        let on_true = elim(k, lead, p, leaf, cut, vals);
         vals[j] = Some(false);
-        let on_false = elim(k, p, leaf, vals);
+        let on_false = elim(k, lead, p, leaf, cut, vals);
         vals[j] = None;
         app3(var((k - 1 - j) as u32), motive, on_true, on_false)
     }
@@ -24,14 +40,14 @@ pub fn lemma_n(k: usize, body: &dyn Fn(&[Expr]) -> Expr, leaf: &dyn Fn(&[bool]) 
     for _ in 0..k {
         p = lam(bool0(), p);
     }
-    let mut proof = elim(k, &p, leaf, &mut vec![None; k]);
+    let mut proof = elim(k, lead, &p, leaf, cut, &mut vec![None; k]);
     for _ in 0..k {
         proof = lam(app(good_bool(), var(k as u32 - 1)), proof);
     }
     for _ in 0..k {
         proof = lam(bool0(), proof);
     }
-    (proof, lemma_n_ty(k, body))
+    proof
 }
 
 /// `lemma_n`'s statement alone: `Pi v_0..v_(k-1). GoodBool v_0 -> .. -> GoodBool v_(k-1) -> body(v)`.
