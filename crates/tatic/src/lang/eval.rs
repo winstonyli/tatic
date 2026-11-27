@@ -134,7 +134,7 @@ fn apply_step(store: &TermStore, f: Value, arg: Value) -> Result<(Env, Hash), Ev
 fn apply_prim(op: PrimOp, x: i64, y: i64) -> Result<Value, EvalError> {
     // An op with a row runs the row's value, `None` outside its domain (`%` needs `y != 0`); `Div` has no row.
     match op.row() {
-        Some(r) => r.value.expect("a 2-to-1 row has a value")(x, y).map(Value::Int).ok_or(EvalError::DivByZero),
+        Some(r) => r.value.expect("a 2-to-1 row has a value")(64, x, y).map(Value::Int).ok_or(EvalError::DivByZero),
         None if y == 0 => Err(EvalError::DivByZero),
         None => Ok(Value::Int(x.wrapping_div(y))),
     }

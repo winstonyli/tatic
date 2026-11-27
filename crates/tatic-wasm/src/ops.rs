@@ -70,7 +70,7 @@ pub fn local_set_row() -> Row {
 }
 
 /// A 2-to-1 row whose meaning is the closed circuit `$build` at the machine's width (built once per width and
-/// generation, `constant_n`) and whose line is the fixed `$line`; its value on `i64` operands is `$value`, and its
+/// generation, `constant_n`) and whose line is the fixed `$line`; its value (`Row::value`) is `$value`, and its
 /// domain is `$dom`, or `Dom::TOTAL` when omitted.
 macro_rules! circuit_row {
     ($name:literal, $class:expr, $build:expr, $line:literal, $value:expr) => {

@@ -25,8 +25,9 @@ suite fails in four places:
 - **`op_table_agrees_at_n8_exhaustive`** fails with "shl at n = 8: (0x1, 0x8): circuit is not 0x0". This is a limit of
   the check, not a fault in the gate. The n-bit circuit takes the count mod n, which is wasm's rule at n = 64. The
   narrow check compares against the 64-bit value masked to n bits, which takes the count mod 64. A shift does not
-  commute with narrowing. `op_table_agrees_at_n64_on_all_edges` passes. If the operator is built, the narrow check
-  needs an n-bit reference value for a shift, or it checks shifts at n = 64 only.
+  commute with narrowing. `op_table_agrees_at_n64_on_all_edges` passes. Since 2026-11-27 (l1) a row's
+  `value` takes the width, and the narrow check holds every row's circuit to its value at n, so a shift checks narrow
+  as it is (`op_table_tests.rs#agree_catches_a_shift_value_that_ignores_the_width`).
 - **`crates/tatic/src/proof/tests/gate_mutants.rs`** fails with "shl has a PrimOp now: give it a carrier". This is the
   guard working as intended: a real `Shl` needs an operator-swap carrier.
 - **`crates/tatic/src/proof/tests/basics.rs`** fails because the prelude has 11 globals, not 10; the count moves with
@@ -36,7 +37,7 @@ suite fails in four places:
   expected no specialisation where the curry is one; fixed 2026-11-27 (k1; the release lib suite passes, run
   `2026-11-27-k1-release-lib`).
 
-Reading: building `Shl` for real takes a carrier, a narrow check for shifts, and a spelling. None of these is
-blocked. It is half of the first condition in the trigger of `PARKED.md`, "Compile hot transformations, with learned
+Reading: building `Shl` for real takes a carrier and a spelling (the narrow check for shifts is on main since
+l1). Neither is blocked. It is half of the first condition in the trigger of `PARKED.md`, "Compile hot transformations, with learned
 compilations (lowering rules mined by target cost)". The other half is the bitwise operators. That trigger also needs a
 workload with arithmetic depth, so the operator alone does not meet it.

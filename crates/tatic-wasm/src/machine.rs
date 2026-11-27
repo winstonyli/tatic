@@ -100,16 +100,17 @@ impl Class {
 /// constructor's operand: for `Const` a function of the frame that hands its word (a constant, or a projection of the
 /// frame) to a continuation (`Machine::operand_ty`; a plain `Fr -> V` left the redex `op fr` in every stack value, and
 /// conversion blew up), for `Set` the frame with the operand's slot replaced (`Machine::setter`), for `Word`/`Bit` the
-/// closed circuit (`operand` is 0). `dom` is the domain's circuit, read only at Word sites (`ops::Dom`). `value` is a
-/// `Word`/`Bit` row's meaning on `i64` operands (a bit row answers 0 or 1), `None` outside its domain: the interpreter
-/// runs it, and tatic's table check holds it to the circuit, the domain circuit and wasmtime. Other rows have none.
+/// closed circuit (`operand` is 0). `dom` is the domain's circuit, read only at Word sites (`ops::Dom`). `value(n, x, y)` is a
+/// `Word`/`Bit` row's meaning at width `n` on `n`-bit operands held sign-extended in `i64`, read mod 2^n (a bit row
+/// answers 0 or 1), `None` outside its domain: the interpreter runs it at 64 bits, and tatic's table check holds it to
+/// the circuit at every width it checks, and to the domain circuit and wasmtime. Other rows have none.
 #[derive(Clone, Copy)]
 pub struct Row {
     pub name: &'static str,
     pub class: Class,
     pub meaning: fn(&mut Cx, &Machine, i64) -> Expr,
     pub dom: crate::ops::Dom,
-    pub value: Option<fn(i64, i64) -> Option<i64>>,
+    pub value: Option<fn(usize, i64, i64) -> Option<i64>>,
     pub line: fn(i64) -> String,
 }
 
@@ -118,6 +119,11 @@ impl std::fmt::Debug for Row {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(self.name)
     }
+}
+
+/// The low `n` bits of `x`, unsigned: an `n`-bit operand of a row's `value` read without its sign.
+pub fn low(n: usize, x: i64) -> u64 {
+    if n == 64 { x as u64 } else { x as u64 & ((1u64 << n) - 1) }
 }
 
 impl Row {

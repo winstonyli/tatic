@@ -2,12 +2,14 @@
 //! the interpreter (`eval::apply_term`), the production lowering run under
 //! wasmtime, and the row's kernel circuit (its `meaning`) by `def_eq`. A row
 //! that prints the wrong line, or whose circuit means something else,
-//! fails here. Eval runs a row's `value`; out of its domain (`value` is `None`)
+//! fails here. Eval runs a row's `value` at 64 bits and is held to wasmtime;
+//! every 2-to-1 row's circuit is held to its `value` at the check's width, so
+//! a row whose meaning depends on the width (a shift count, an unsigned
+//! compare) is checked narrow too. Out of its domain (`value` is `None`)
 //! wasmtime must trap and eval must fail, and every row's domain circuit must
 //! equal the value's domain: both sides of the gate read the one table, so
-//! these are the domain's only checks. The `lt_u` row has no source operator,
-//! so its circuit is checked against its value, and its value against Rust's
-//! unsigned `<`.
+//! these are the domain's only checks. Rows with no source operator have their
+//! values held to `u64` at 64 bits (`closure_word_rows_agree_with_u64_at_n64`).
 
 use std::time::Instant;
 
@@ -54,9 +56,10 @@ fn source(s: &mut TermStore, p: PrimOp, kind: K) -> crate::lang::term::Hash {
     s.abs(inner)
 }
 
-/// Runs every pair through each row of `t` at width `n`, then every row's domain circuit against its value's domain; prints
-/// each row's time. The lowering and eval read the global table, so a modified `t` changes only the circuit and
-/// domain checks.
+/// Runs every pair through each source operator's row at width `n`, eval against wasmtime (both at 64 bits, operands
+/// sign-extended from `n`), then every row's circuit against its value at `n` and its domain circuit against its
+/// value's domain; prints each row's time. The lowering and eval read the global table, so a modified `t` changes only
+/// the circuit and domain checks.
 fn agree(t: &Table, n: usize, pairs: &dyn Fn() -> Box<dyn Iterator<Item = (u64, u64)>>) {
     let engine = wasmtime::Engine::default();
     for p in PrimOp::ALL {
@@ -71,51 +74,42 @@ fn agree(t: &Table, n: usize, pairs: &dyn Fn() -> Box<dyn Iterator<Item = (u64, 
         let mut store = wasmtime::Store::new(&engine, ());
         let instance = wasmtime::Instance::new(&mut store, &module, &[]).expect("instantiates");
         let f = instance.get_typed_func::<(i64, i64), i64>(&mut store, "f").expect("exports f");
-        let term = circuit(t, o, n);
-        let out_w = match pushed {
-            K::W => n,
-            K::B => 1,
-        };
         for (x, y) in pairs() {
             let (x, y) = (mask(n, x), mask(n, y));
             let (sx, sy) = (sign_extend(n, x), sign_extend(n, y));
             // wasmtime first: it is the independent check of the domain
             let wasm = f.call(&mut store, (sx, sy));
-            if (o.value.expect("a 2-to-1 row has a value"))(sx, sy).is_none() {
+            if (o.value.expect("a 2-to-1 row has a value"))(64, sx, sy).is_none() {
                 let trap = wasm.expect_err("wasm should trap out of the domain").downcast::<wasmtime::Trap>();
                 assert_eq!(trap.ok(), Some(wasmtime::Trap::IntegerDivisionByZero), "{} at ({x:#x}, {y:#x})", o.name);
                 assert_eq!(apply_term(&s, h, &[sx, sy]), Err(EvalError::DivByZero), "{} at ({x:#x}, {y:#x})", o.name);
                 continue;
             }
             let wasm = wasm.unwrap_or_else(|e| panic!("{} at ({x:#x}, {y:#x}): wasm disagrees with the domain: {e}", o.name));
-            let r_wasm = mask(n, wasm as u64);
-            let r_eval = mask(n, apply_term(&s, h, &[sx, sy]).expect("in the domain") as u64);
-            assert_eq!(r_eval, r_wasm, "{} at n = {n}: ({x:#x}, {y:#x}): eval {r_eval:#x} vs wasm {r_wasm:#x}", o.name);
-            let got = app2(term.clone(), lit(n, x as u128), lit(n, y as u128));
-            assert!(def_eq(&got, &lit(out_w, r_eval as u128)), "{} at n = {n}: ({x:#x}, {y:#x}): circuit is not {r_eval:#x}", o.name);
+            let r_eval = apply_term(&s, h, &[sx, sy]).expect("in the domain");
+            assert_eq!(r_eval, wasm, "{} at ({x:#x}, {y:#x}): eval {r_eval:#x} vs wasm {wasm:#x}", o.name);
         }
-        println!("row {} done {} ms", o.name, start.elapsed().as_millis());
+        println!("row {} eval and wasm done {} ms", o.name, start.elapsed().as_millis());
     }
-    let start = Instant::now();
-    let lt_u = t.row("lt_u").expect("lt_u row");
-    let term = circuit(t, lt_u, n);
-    for (x, y) in pairs() {
-        let (x, y) = (mask(n, x), mask(n, y));
-        let v = (lt_u.value.expect("lt_u has a value"))(sign_extend(n, x), sign_extend(n, y));
-        assert_eq!(v, Some((x < y) as i64), "LtU's value at n = {n}: ({x:#x}, {y:#x})");
-        let got = app2(term.clone(), lit(n, x as u128), lit(n, y as u128));
-        assert!(def_eq(&got, &lit(1, (x < y) as u128)), "LtU at n = {n}: ({x:#x}, {y:#x})");
-    }
-    println!("row LtU done {} ms", start.elapsed().as_millis());
     for name in t.names() {
         let r = t.row(name).expect("a listed row");
-        let term = constant_n(r.dom.circuit, n);
+        let start = Instant::now();
+        let dom = constant_n(r.dom.circuit, n);
+        let term = r.value.map(|_| circuit(t, r, n));
+        let out_w = if r.class == Class::Bit { 1 } else { n };
         for (x, y) in pairs() {
             let (x, y) = (mask(n, x), mask(n, y));
-            let want = r.value.map_or(true, |f| f(sign_extend(n, x), sign_extend(n, y)).is_some());
-            let got = app2(term.clone(), lit(n, x as u128), lit(n, y as u128));
+            let v = r.value.map(|f| f(n, sign_extend(n, x), sign_extend(n, y)));
+            let want = v.map_or(true, |v| v.is_some());
+            let got = app2(dom.clone(), lit(n, x as u128), lit(n, y as u128));
             assert!(def_eq(&got, &lit(1, want as u128)), "{name} at n = {n}: ({x:#x}, {y:#x}): domain circuit is not the value's domain ({want})");
+            if let (Some(term), Some(Some(v))) = (&term, v) {
+                let v = mask(out_w, v as u64);
+                let got = app2(term.clone(), lit(n, x as u128), lit(n, y as u128));
+                assert!(def_eq(&got, &lit(out_w, v as u128)), "{name} at n = {n}: ({x:#x}, {y:#x}): circuit is not its value {v:#x}");
+            }
         }
+        println!("row {name} circuit done {} ms", start.elapsed().as_millis());
     }
 }
 
@@ -162,12 +156,12 @@ fn op_table_agrees_at_n8_exhaustive() {
     agree(tatic_wasm::wasm::table(), 8, &|| Box::new((0..256u64).flat_map(|x| (0..256u64).map(move |y| (x, y)))));
 }
 
-/// `table()`'s rows with `mod`'s row replaced by `f` of it.
-fn with_mod(f: impl Fn(Row) -> Row) -> Table {
+/// `table()`'s rows with the row `name` replaced by `f` of it.
+fn with_row(name: &str, f: impl Fn(Row) -> Row) -> Table {
     let t = tatic_wasm::wasm::table();
     Table::new(t.names().into_iter().map(|n| {
         let r = *t.row(n).expect("a listed row");
-        if n == "mod" { f(r) } else { r }
+        if n == name { f(r) } else { r }
     }).collect())
 }
 
@@ -175,7 +169,7 @@ fn with_mod(f: impl Fn(Row) -> Row) -> Table {
 #[test]
 #[should_panic(expected = "wasm disagrees with the domain")]
 fn agree_catches_a_domain_on_the_wrong_operand() {
-    let t = with_mod(|r| Row { value: Some(|x, _| (x != 0).then_some(0)), ..r });
+    let t = with_row("mod", |r| Row { value: Some(|_, x, _| (x != 0).then_some(0)), ..r });
     agree(&t, 8, &|| Box::new([(5u64, 0u64)].into_iter()));
 }
 
@@ -183,13 +177,13 @@ fn agree_catches_a_domain_on_the_wrong_operand() {
 #[test]
 #[should_panic(expected = "domain circuit is not the value's domain")]
 fn agree_catches_a_domain_circuit_that_is_not_the_values() {
-    let t = with_mod(|r| Row { dom: Dom { circuit: dom_true }, ..r });
+    let t = with_row("mod", |r| Row { dom: Dom { circuit: dom_true }, ..r });
     agree(&t, 8, &|| Box::new([(5u64, 0u64)].into_iter()));
 }
 
 /// The closure word's rows at n = 64 on the edges, against `u64`: the shifts shift by the amount's low 6 bits, `or` is
 /// `|`, `wrap` keeps the low 32 bits, `extend` is the identity (the rows have no source operator, so no wasmtime
-/// check), and `i32.const` pushes its operand as an unsigned 32-bit word. Each equality is paired with its value + 1.
+/// check), `lt_u` is unsigned `<`, and `i32.const` pushes its operand as an unsigned 32-bit word. Each circuit equality is paired with its value + 1.
 #[test]
 fn closure_word_rows_agree_with_u64_at_n64() {
     use tatic_kernel::{app, app3, lam, var};
@@ -211,9 +205,15 @@ fn closure_word_rows_agree_with_u64_at_n64() {
         let term = circuit(t, row, n);
         for &a in &edges {
             for &b in &edges {
-                assert_eq!((row.value.expect("a word row has a value"))(a as i64, b as i64), Some(f(a, b) as i64), "{name}'s value {a:#x} {b:#x}");
+                assert_eq!((row.value.expect("a word row has a value"))(64, a as i64, b as i64), Some(f(a, b) as i64), "{name}'s value {a:#x} {b:#x}");
                 same(app2(term.clone(), l(a), l(b)), f(a, b), &format!("{name} {a:#x} {b:#x}"));
             }
+        }
+    }
+    let lt_u = t.row("lt_u").expect("lt_u row").value.expect("lt_u has a value");
+    for &a in &edges {
+        for &b in &edges {
+            assert_eq!(lt_u(n, a as i64, b as i64), Some((a < b) as i64), "lt_u's value {a:#x} {b:#x}");
         }
     }
     let wrap = circuit(t, t.row("wrap").expect("wrap row"), n);
@@ -270,4 +270,13 @@ fn memory_rows_agree_with_wasmtime_on_alloc() {
         assert_eq!(cells.call(&mut store, x).unwrap(), (x, x.wrapping_add(1), 1), "x = {x}");
     }
     assert_eq!((line("alloc", 5), line("load", 8), line("store", 16)), ("call $alloc".into(), "i64.load offset=8".into(), "i64.store offset=16".into()));
+}
+
+/// `shl`'s value with its count taken mod 64 at every width, as it was before `value` took one: at n = 8, `1 << 8` is 0
+/// mod 2^8 where the circuit, taking the count mod 8, gives 1.
+#[test]
+#[should_panic(expected = "circuit is not its value")]
+fn agree_catches_a_shift_value_that_ignores_the_width() {
+    let t = with_row("shl", |r| Row { value: Some(|_, x, y| Some(x.wrapping_shl(y as u32))), ..r });
+    agree(&t, 8, &|| Box::new([(1u64, 8u64)].into_iter()));
 }
