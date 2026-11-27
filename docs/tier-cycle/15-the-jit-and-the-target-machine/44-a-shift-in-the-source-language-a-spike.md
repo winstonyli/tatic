@@ -32,7 +32,9 @@ suite fails in four places:
 - **`crates/tatic/src/proof/tests/basics.rs`** fails because the prelude has 11 globals, not 10; the count moves with
   `PrimOp`.
 - **`a_trace_the_checker_rejects_falls_back_to_h_and_is_counted_in_release`** fails on main as well (9911d55), so the
-  spike did not cause it (`PARKED.md`, "A release-only test expects no specialisation after the curry fallback").
+  spike did not cause it. Since 698d0ab (s2) the fallback for a term `try_compile` declines is its curry, so the test
+  expected no specialisation where the curry is one; fixed 2026-11-27 (k1; the release lib suite passes, run
+  `2026-11-27-k1-release-lib`).
 
 Reading: building `Shl` for real takes a carrier, a narrow check for shifts, and a spelling. None of these is
 blocked. It is half of the first condition in the trigger of `PARKED.md`, "Compile hot transformations, with learned

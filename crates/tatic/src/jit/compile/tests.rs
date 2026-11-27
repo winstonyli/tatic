@@ -614,8 +614,11 @@ fn a_trace_the_checker_rejects_falls_back_to_h_and_is_counted_in_release() {
     let before = builder_bugs(BuilderBug::BadTrace);
     let c = compile_candidate(&s, h, sp).expect("h itself compiles");
     assert_eq!(builder_bugs(BuilderBug::BadTrace), before + 1);
-    assert!(c.specialised.is_none());
-    assert_eq!(c.frag.wat(), try_compile(&s, h).unwrap().wat());
+    // `h` is a PAP loop `try_compile` declines, so its own compile is its curry (`compile_curried`), not the candidate
+    assert!(try_compile(&s, h).is_none());
+    let own = compile_curried(&s, h).expect("h compiles curried");
+    assert_eq!(c.specialised.map(|(_, t)| t), own.specialised.map(|(_, t)| t));
+    assert_eq!(c.frag.wat(), own.frag.wat());
 }
 
 #[test]
