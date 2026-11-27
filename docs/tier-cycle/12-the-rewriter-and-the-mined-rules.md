@@ -665,12 +665,42 @@ are byte-identical to those builds (md5 `410afd66…` for A, `3fbb6cc6…` for B
   mines.
 - **More extras widen both effects.** From E0 to E1 the cut grows from 30.8% to 76.2% (B frees 578-828 of each loop's
   1000 `lt` laws at E1, against A's 22), and the control gap grows from +2.0% to +16.9%. A's control gains more from
-  the extras (3486 to 2476, -29%) than B's (3555 to 2894, -19%). An inference, not separated here: B's extras are drawn
-  from a pool that has `LT` in its operator loop and serve 63 streams instead of 56, so fewer of them go to the
-  lt-free laws. This is the objection the miner half was parked on (decision e1 of 2026-11-21, not the E1 arm: it moves every
+  the extras (3486 to 2476, -29%) than B's (3555 to 2894, -19%). The inference here, that B's lt-free inputs differ (a pool with
+  `LT` in it, 63 streams sharing the window), was tested by j1 and does not hold: with A's inputs kept and `lt` laws
+  added on top, the control loss stays (next section). This is the objection the miner half was parked on (decision e1 of 2026-11-21, not the E1 arm: it moves every
   lt-free baseline), here about eight times larger at E1 than at this run's E0.
 - **Cost.** Training M 447 against 346 at E0 and 390 against 299 at E1; job CPU +32% at E0 (1025 s against 778 s)
   and +16% at E1 (6736 s against 5825 s). CPU is the weak number here: E0 ran 3 jobs at once and E1 one, other
   sessions' load was 20-37%, and at E1 salt 2 B used less than A (1919 s against 1958 s).
 - **Limits.** Counts only, using the counting screen, which is weak on 0/1-valued pairs (`PARKED.md`, "The counting
   screen is weak on 0/1-valued pairs"); no proofs were built in this run. One law set, three salts.
+
+### `lt` served on top of main's laws: the control still rises (j1, 2026-11-27)
+
+The question: c1's control loss (above) could come from B's lt-free inputs differing from A's (an extras pool with
+`LT` in it, 63 streams sharing the served window), or from mining with `lt` laws present at all. j1 separates the
+two. A is c1's main exe (md5 `410afd66…`); C0 and C1 are one ltminer exe (`806d44a`, md5 `6658bea9…`). C0 has the
+`lt` pool only and serves the 56 lt-free streams; C1 sets `LT_ON_TOP=1`, which keeps A's window and adds a window from
+the 7 `lt` streams' own sequence after it (ltminer's `served_window`), and adds 728 `lt` extras a mine (7 of
+56 of 5828) after A's 5828 (its `scope_extras`). All at `EXTRAS_N` 5828, salts 1-3, 3 loops each, counts
+only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the branch's tests), script
+`docs/runs/2026-11-27/scripts/ltontop.sh`, numbers `docs/runs/2026-11-27/ltontop-summary.txt`.
+
+| arm | training M | control held-out M by salt | control, all | change | `held_lt` M by salt | `held_lt`, all | cut |
+|---|---|---|---|---|---|---|---|
+| A | 299 | 808 / 830 / 838 | 2476 | | 2934 / 2934 / 2934 | 8802 | |
+| C0 (`lt` pool) | 302 | 818 / 841 / 833 | 2492 | +0.6% | 2925 / 2932 / 2933 | 8790 | 0.1% |
+| C1 (`lt` on top) | 438 | 989 / 1004 / 959 | 2952 | +19.2% | 563 / 574 / 839 | 1976 | 77.6% |
+
+- **A reproduces c1's A exactly** (M 299, held 2476, `held_lt` 8802), so the two runs compare.
+- **The pool alone is neutral.** C0 moves the control by +0.6% and `held_lt` by 0.1%; it mines 0-1 `lt` rules a loop.
+- **On top, the control loss stays.** C1's lt-free inputs are A's to 0.06%: of A's 107604 served and extra laws over
+  the 9 loops, 60 are missing from C1's (the filter drops a few lt-free extras that are twins or skeletons of a served
+  `lt` law). Yet the control is +19.2% worse, on every salt, as c1's B was (+16.9%), with the same `held_lt` cut. So
+  c1's control loss is not its inputs: it comes from mining with `lt` laws present.
+- **The likely cause, an inference:** C1 keeps 144-172 rules a loop, of which 44-61 are `lt` rules, so 96-118 lt-free
+  ones against A's 146-188. The miner's rounds are unlimited, so no cap forces this; the `lt` rules are chosen in place
+  of lt-free ones. Not separated here: C1's rules with the `lt` rules dropped, scored on the control, would test it.
+- **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
+- **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
+  set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
