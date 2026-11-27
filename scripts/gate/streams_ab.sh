@@ -11,38 +11,44 @@
 # Untimed gates (the verdict is counts) run JOBS=3 with ARM_CACHE=%LOCALAPPDATA%\claude-runs\tatic\arm-cache, so an unchanged arm
 # (HEAD) is copied, not rerun; JOBS=4 gave 1.85x the throughput of one at a time with the counts unchanged (docs/tier-cycle/,
 # "Under load too"). Timed gates keep JOBS=1 and no cache.
-a=$1; b=$2; shift 2
+# crates/church-bv/data/held_lt.txt, when present, is scored in a wave of its own after the control bands, per loop to
+# the arm's held_lt_bands.txt and its sum to held_lt_total.txt; the salt, total and bands lines read the control bands only.
+# streams_ab.sh --held-only <exe> <source run dir> <source arm letter> <salts...>: cell P, no sweep and no table: per
+# salt, <exe>'s held-out M (control bands and held_lt.txt) under the rules of <source run dir>/s<salt>_<arm> into
+# $RUN_DIR/s<salt>_P (`held_only`); exits 1 if any cell failed.
+if [ "${1:-}" = --held-only ]; then mode=P; a=$2; src=$(cygpath -u "$3"); srcarm=$4; shift 4; else mode=; a=$1; b=$2; shift 2; fi
 root="$(cd "$(dirname "$0")/../.." && pwd)"
 runs="$root/tools/runs/target/release/runs.exe"
 [ -x "$runs" ] || { echo "streams_ab: $runs not built (cargo build --release in tools/runs)"; exit 1; }
 # the environments the gate sets (`sweep_env`, `held_env`); `changed` skips their names
 recipe="$root/scripts/gate/arm_env.sh"
 . "$recipe"
-# the held-out files in band order (crates/church-bv/data/held_<band>.txt; the bands are HELD_BANDS in classes.rs)
-bands() { local b; for b in $(ls "$root/crates/church-bv/data" | sed -nE 's/^held_([0-9]+)\.txt$/\1/p' | sort -n); do echo "$root/crates/church-bv/data/held_$b.txt"; done; }
-held() { # <exe> <rules file> <arm dir> <label>: held-out M over every band, the bands checked at once; per band `<label> <band> <laws> <free> <M>` to <arm dir>/held_bands.txt, the check's ABLATED and ENV lines to <arm dir>/held_lines.txt
-  local m=0 hf band out line p f n e t="$3/held_out.$4"
+# <ERE>: the held-out files whose band token matches, in band order (crates/church-bv/data/held_<band>.txt; the control
+# bands, '[0-9]+', are HELD_BANDS in classes.rs; `lt` is held_lt.txt)
+bands() { local b; for b in $(ls "$root/crates/church-bv/data" | sed -nE "s/^held_($1)\.txt\$/\1/p" | sort -n); do echo "$root/crates/church-bv/data/held_$b.txt"; done; }
+held() { # <exe> <rules file> <arm dir> <label> <ERE> <rows file>: held-out M over the bands `bands <ERE>` lists, checked at once; per band `<label> <band> <laws> <free> <M>` to <arm dir>/<rows file>, the check's ABLATED and ENV lines to <arm dir>/held_lines.txt
+  local m=0 hf band out line p f n e t="$3/held_out.${6%.txt}.$4"
   rm -rf "$t"; mkdir -p "$t"
   while read -r hf; do
     band=${hf##*held_}; band=${band%.txt}
     mapfile -t e < <(held_env "$(cygpath -w "$2")" "$(cygpath -w "$hf")")
     env "${e[@]}" "$1" rule-set-kernel-check < /dev/null > "$t/$band" 2>&1 &
-  done < <(bands)
+  done < <(bands "$5")
   wait
   while read -r hf; do
     band=${hf##*held_}; band=${band%.txt}; out=$(cat "$t/$band")
     grep -E '^(ABLATED|ENV) ' <<< "$out" >> "$3/held_lines.txt"; line=$(grep '^CHECKED ' <<< "$out")
     [ -n "$line" ] || { echo "held: no CHECKED line for $2 band $band" >&2; rm -rf "$t"; echo x; return; }
     p=$(echo "$line" | sed -E 's/^CHECKED ([0-9]+) .*/\1/'); f=$(echo "$line" | sed -E 's/.*\(([0-9]+) with.*/\1/'); n=$(echo "$line" | sed -E 's/.*\), ([0-9]+) not proved.*/\1/')
-    echo "$4 $band $((p + n)) $f $((p - f + n))" >> "$3/held_bands.txt"; m=$((m + p - f + n))
-  done < <(bands)
+    echo "$4 $band $((p + n)) $f $((p - f + n))" >> "$3/$6"; m=$((m + p - f + n))
+  done < <(bands "$5")
   rm -rf "$t"; echo $m
 }
 table() { # <A|B> <exe>: the table alone's held-out check (no mined rules), the same in every arm of an exe, so checked
   # once per exe into $RUN_DIR/table_<A|B> (its held_bands.txt and held_lines.txt, and `failed` holding 0 or 1)
   local d="$RUN_DIR/table_$1"
   rm -rf "$d"; mkdir -p "$d"; : > "$d/no_rules.txt"
-  [ "$(held "$2" "$d/no_rules.txt" "$d" none)" = x ] && echo 1 > "$d/failed" || echo 0 > "$d/failed"
+  [ "$(held "$2" "$d/no_rules.txt" "$d" none '[0-9]+' held_bands.txt)" = x ] && echo 1 > "$d/failed" || echo 0 > "$d/failed"
 }
 work() { # <dirs...>: their WORK lines summed per counter, `walk=<n> match=<n> op=<n>`; empty if none
   grep -rh '^WORK ' "$@" 2>/dev/null | awk '{for (i = 2; i <= NF; i++) {split($i, kv, "="); if (!(kv[1] in t)) o[++n] = kv[1]; t[kv[1]] += kv[2]}} END {for (i = 1; i <= n; i++) printf "%s%s=%.0f", (i > 1 ? " " : ""), o[i], t[o[i]]}'
@@ -115,27 +121,40 @@ tally() {
   echo "streams_ab: rules same in $same of $loops loops; $n of $(($# * 2)) arms failed"
   [ $n = 0 ]
 }
+held_only() { # <salt>: cell P, $a's held-out M under the rules of $src/s<salt>_$srcarm, no sweep and no table, into $RUN_DIR/s<salt>_P
+  local s=$1 o="$RUN_DIR/s$1_P" l r v h=0 g=0 f=0
+  rm -rf "$o"; mkdir -p "$o"
+  passed "$src/s${s}_$srcarm" || f=1
+  for l in 1 2 3; do
+    r="$src/s${s}_$srcarm/cold_streams_streams_${l}_none/rules.txt"
+    [ -f "$r" ] || { f=1; continue; }
+    v=$(held "$a" "$r" "$o" $l '[0-9]+' held_bands.txt); [ "$v" = x ] && f=1 || h=$((h + v))
+    v=$(held "$a" "$r" "$o" $l lt held_lt_bands.txt); [ "$v" = x ] && f=1 || g=$((g + v))
+  done
+  echo $h > "$o/held.txt"; echo $g > "$o/held_lt_total.txt"; echo $f > "$o/failed"
+  echo "salt $s P: held $h; held_lt $g; failed $f"
+}
 arm() { # <salt> <A|B>: one arm into $RUN_DIR/s<salt>_<arm>, its sweep then its held-out M; $o/failed holds 1 if it failed
-  local s=$1 arm=$2 exe o h l v= f=0 c= long e hf
+  local s=$1 arm=$2 exe o h g l v= f=0 c= long e hf
   [ $arm = A ] && exe=$a || exe=$b
   o="$RUN_DIR/s${s}_$arm"
   # ARM_CACHE=<dir>: an arm that ran without failing is kept under the hash of its exe, the exe's .exe.env, this
-  # script, arm_env.sh, runs.exe and the held-out laws, and an arm with the same hash and salt is copied, not run, if the environment
+  # script, arm_env.sh, runs.exe and the held-out files (by name and content), and an arm with the same hash and salt is copied, not run, if the environment
   # it read is unchanged (`changed`): the gate's results repeat (counts to a few ppm, docs/tier-cycle/, "Work counts
   # as the gate's cost"). Off by default: an A/A of one exe would otherwise run once.
   # The exe by its long name (here and in the ABLATED check below): the .exe.env of a short (8.3) name like
   # B_COLL~1.EXE does not exist, so B hashed as A (the exe itself reads `<its canonical path>.env`).
   long=$(cygpath -u "$(cygpath -w -l "$exe")")
   if [ -n "${ARM_CACHE:-}" ]; then
-    mapfile -t hf < <(bands)
-    c="$(cygpath "$ARM_CACHE")/$(cat "$long" "$long.env" "$0" "$recipe" "$runs" "${hf[@]}" 2>/dev/null | sha256sum | cut -c1-16)/s$s"
+    mapfile -t hf < <(bands '[0-9]+|lt')
+    c="$(cygpath "$ARM_CACHE")/$({ cat "$long" "$long.env" "$0" "$recipe" "$runs" "${hf[@]}" 2>/dev/null; printf '%s\n' "${hf[@]##*/}"; } | sha256sum | cut -c1-16)/s$s"
     passed "$c" && v=$(changed "$long.env" "$c") && [ -n "$v" ] && echo "salt $s $arm: cached arm read $v"
     if passed "$c" && [ -z "$v" ]; then
       # through a temporary copy, so the other arm never sees this one's `failed` before the rest of it
       rm -rf "$o" "$o.$BASHPID"; cp -r "$c" "$o.$BASHPID" && mv -T "$o.$BASHPID" "$o"; echo "salt $s $arm: reused from $(cat "$o/from")"; salt_line $s; return
     fi
   fi
-  mkdir -p "$o"; rm -f "$o/exit" "$o/failed" "$o/held_lines.txt" "$o/held_bands.txt"
+  mkdir -p "$o"; rm -f "$o/exit" "$o/failed" "$o/held_lines.txt" "$o/held_bands.txt" "$o/held_lt_bands.txt" "$o/held_lt_total.txt"
   mapfile -t e < <(sweep_env $s "$(cygpath -w "$o")")
   "$runs" run "$(cygpath -w "$o")" --max-mem-mb ${ARM_MB:-8192} -- "${e[@]}" "$exe" sweep < /dev/null > "$o/result.txt" 2>&1
   echo $? > "$o/exit"
@@ -143,7 +162,9 @@ arm() { # <salt> <A|B>: one arm into $RUN_DIR/s<salt>_<arm>, its sweep then its 
   echo "salt $s $arm: exit $(cat "$o/exit") $(tail -1 "$o/result.txt")"
   [ "$(cat "$o/exit")" = 0 ] && cut -f4 "$o/cold_streams.tsv" 2>/dev/null | grep -qE '^[0-9]+$' || f=1
   h=0
-  for l in 1 2 3; do v=$(held "$exe" "$o/cold_streams_streams_${l}_none/rules.txt" "$o" $l); [ "$v" = x ] && f=1 || h=$((h + v)); done
+  for l in 1 2 3; do v=$(held "$exe" "$o/cold_streams_streams_${l}_none/rules.txt" "$o" $l '[0-9]+' held_bands.txt); [ "$v" = x ] && f=1 || h=$((h + v)); done
+  # held_lt.txt apart, after the control bands (none: no rows, a total of 0)
+  g=0; for l in 1 2 3; do v=$(held "$exe" "$o/cold_streams_streams_${l}_none/rules.txt" "$o" $l lt held_lt_bands.txt); [ "$v" = x ] && f=1 || g=$((g + v)); done; echo $g > "$o/held_lt_total.txt"
   # the table alone, checked once per exe (`table`)
   cat "$RUN_DIR/table_$arm/held_bands.txt" >> "$o/held_bands.txt" 2>/dev/null; cat "$RUN_DIR/table_$arm/held_lines.txt" >> "$o/held_lines.txt" 2>/dev/null
   [ "$(cat "$RUN_DIR/table_$arm/failed" 2>/dev/null)" = 0 ] || f=1
@@ -154,6 +175,11 @@ arm() { # <salt> <A|B>: one arm into $RUN_DIR/s<salt>_<arm>, its sweep then its 
   [ -n "$c" ] && [ $f = 0 ] && cache_put "$o" "$c"
   salt_line $s
 }
+# --held-only: the P cells alone, then exit
+if [ "$mode" = P ]; then
+  n=0; for s in "$@"; do held_only $s; [ "$(cat "$RUN_DIR/s${s}_P/failed")" = 0 ] || n=$((n + 1)); done
+  echo "streams_ab: $n of $# P cells failed"; [ $n = 0 ]; exit
+fi
 # JOBS arms at a time (default 1: an arm's job CPU is then clean enough to compare, timed runs keep it); in the order A
 # first on odd salts, B first on even ones
 table A "$a" & table B "$b" & wait

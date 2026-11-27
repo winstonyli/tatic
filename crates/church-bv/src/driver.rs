@@ -727,7 +727,7 @@ fn scope_extras(setup: &Setup, scope: &mut [LoopCfg]) -> Result<(), String> {
     let plan = crate::miner::ExtrasPlan::from_vars(setup, EXTRAS_N)?;
     let deep = extras_sequence(&plan, salt, shuffle);
     let served: Vec<(Term, Term)> = scope.iter().flat_map(served_laws).collect();
-    let held: Vec<(Term, Term)> = HELD_BANDS.into_iter().flat_map(held_laws).collect();
+    let held: Vec<(Term, Term)> = HELD_BANDS.into_iter().flat_map(held_laws).chain(crate::held_lt::held_lt_laws()).collect();
     let (n, pool, mines) = (plan.n, plan.pool, c.mines.len());
     let keep = filter(&served, &held);
     // with `EXTRAS_SELECT` each mine gets its whole pool and the miner keeps n (`ExtrasPlan::child_env`, `run_loop`)

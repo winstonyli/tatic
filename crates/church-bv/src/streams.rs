@@ -61,6 +61,16 @@ pub fn stream_sets() -> Vec<Vec<usize>> {
     (1u32..128).filter(|m| matches!(m.count_ones(), 2 | 3)).map(|m| (0..7).filter(|i| m >> i & 1 == 1).map(|i| ops[i]).collect()).collect()
 }
 
+/// The 7 `lt` streams: `lt` paired with each bit-vector operator, in `stream_sets`' operator order.
+pub fn lt_stream_sets() -> Vec<Vec<usize>> {
+    [ADD, AND, OR, XOR, SUB, SHL1, SHR1].iter().map(|&op| vec![LT, op]).collect()
+}
+
+/// The served sequence's set list: the 56 pairs and triples (`stream_sets`), then the 7 `lt` pairs (`lt_stream_sets`).
+fn all_stream_sets() -> Vec<Vec<usize>> {
+    [stream_sets(), lt_stream_sets()].concat()
+}
+
 /// Terms grown per level of a stream (the probe's budget, docs/tier-cycle/ "Triples match pairs per grown term").
 pub const STREAM_BUDGET: usize = 20000;
 
@@ -208,7 +218,7 @@ pub fn at_depth(laws: &[((Term, Term), usize)], d: usize) -> Vec<(Term, Term)> {
 }
 
 /// The law sequence for `salt` with the table's representatives grown `levels` times (spec §9; the loops use
-/// `STREAM_LEVELS`): the 56 streams (`stream_sets`, `STREAM_BUDGET`) interleaved round-robin, a law kept at its first
+/// `STREAM_LEVELS`): the 63 streams (`all_stream_sets`, `STREAM_BUDGET`) interleaved round-robin, a law kept at its first
 /// appearance. One growth count of `stream_sequences`.
 pub fn stream_sequence(salt: usize, levels: usize) -> std::sync::Arc<Vec<(Term, Term)>> {
     stream_sequences(salt, &[levels]).pop().unwrap()
@@ -219,23 +229,30 @@ pub fn stream_sequence(salt: usize, levels: usize) -> std::sync::Arc<Vec<(Term, 
 /// lower depth, `at_depth`). Each is built once per process, salt and growth count, on `STREAM_THREADS` threads
 /// (default 4, so three gate processes fill the 12-core cap; clamped to 1..=12; 4 threads: 5.4 s and 2.8 GB against
 /// 15.4 s and 1.4 GB serial, run `2026-10-27-cu18-seqmem-b`).
+/// The served sequence is the 63 streams' round-robin (`all_stream_sets`).
 pub fn stream_sequences(salt: usize, levels: &[usize]) -> Vec<std::sync::Arc<Vec<(Term, Term)>>> {
-    static MEMO: crate::task::SharedMemo<(usize, usize), std::sync::Arc<Vec<(Term, Term)>>> = crate::task::SharedMemo::new();
+    stream_sequences_over(&all_stream_sets(), salt, levels)
+}
+
+/// `stream_sequences` over the streams of `sets`; the set list is part of the memo key.
+pub fn stream_sequences_over(sets: &[Vec<usize>], salt: usize, levels: &[usize]) -> Vec<std::sync::Arc<Vec<(Term, Term)>>> {
+    type Key = (Vec<Vec<usize>>, usize, usize);
+    static MEMO: crate::task::SharedMemo<Key, std::sync::Arc<Vec<(Term, Term)>>> = crate::task::SharedMemo::new();
     let threads = Setup::process().or("STREAM_THREADS", 4).clamp(1, 12);
-    let deepest = levels.iter().copied().filter(|&l| MEMO.get(&(salt, l)).is_none()).max();
+    let key = |l: usize| (sets.to_vec(), salt, l);
+    let deepest = levels.iter().copied().filter(|&l| MEMO.get(&key(l)).is_none()).max();
     let streams = std::cell::OnceCell::new();
     levels
         .iter()
-        .map(|&l| MEMO.with((salt, l), || std::sync::Arc::new(merge_streams(streams.get_or_init(|| build_streams(salt, STREAM_BUDGET, deepest.unwrap(), threads)), salt, l)), |s| s.clone()))
+        .map(|&l| MEMO.with(key(l), || std::sync::Arc::new(merge_streams(streams.get_or_init(|| build_streams(sets, salt, STREAM_BUDGET, deepest.unwrap(), threads)), salt, l)), |s| s.clone()))
         .collect()
 }
 
-/// The streams on `threads` threads, each taking the next stream when free (their costs differ), in `stream_sets` order.
+/// The streams of `sets` on `threads` threads, each taking the next stream when free (their costs differ), in `sets` order.
 /// A stream is a pure function of its operators, salt, budget and growth count, so the result is the same at any thread
 /// count (`a_stream_sequence_is_the_same_on_any_thread_count`).
-fn build_streams(salt: usize, budget: usize, levels: usize, threads: usize) -> Vec<Vec<((Term, Term), usize)>> {
+fn build_streams(sets: &[Vec<usize>], salt: usize, budget: usize, levels: usize, threads: usize) -> Vec<Vec<((Term, Term), usize)>> {
     let t0 = std::time::Instant::now();
-    let sets = stream_sets();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let mut streams: Vec<Vec<((Term, Term), usize)>> = vec![vec![]; sets.len()];
     std::thread::scope(|sc| {
@@ -280,8 +297,16 @@ fn merge_streams(streams: &[Vec<((Term, Term), usize)>], salt: usize, levels: us
 /// process allows, and an order-dependent fill would show.
 #[test]
 fn a_stream_sequence_is_the_same_on_any_thread_count() {
-    let parallel = merge_streams(&build_streams(1, 2000, 2, 4), 1, 2);
-    assert!(parallel == merge_streams(&build_streams(1, 2000, 2, 1), 1, 2));
+    let parallel = merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 4), 1, 2);
+    assert!(parallel == merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 1), 1, 2));
+}
+
+/// The set list is part of the sequence memo's key: two one-stream lists at one salt and growth count give two sequences.
+#[test]
+fn the_set_list_joins_the_sequence_memo() {
+    let a = stream_sequences_over(&[vec![LT, ADD]], 1, &[STREAM_LEVELS]);
+    let b = stream_sequences_over(&[vec![LT, AND]], 1, &[STREAM_LEVELS]);
+    assert!(!a[0].is_empty() && a[0] != b[0]);
 }
 
 /// A stream grown deeper and restricted to depth 2 is the stream grown twice, law for law in order (`stream_laws`' note),
@@ -297,7 +322,7 @@ fn a_deeper_stream_restricted_is_the_shallow_one() {
             assert!(at_depth(&deep, 2) == shallow, "salt {salt}, {} ops: restricted differs", ops.len());
         }
     }
-    assert!(merge_streams(&build_streams(1, 2000, 3, 4), 1, 2) == merge_streams(&build_streams(1, 2000, 2, 4), 1, 2));
+    assert!(merge_streams(&build_streams(&stream_sets(), 1, 2000, 3, 4), 1, 2) == merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 4), 1, 2));
 }
 
 /// FNV-1a 64 of the laws' text, one `lhs = rhs` line each: what the pinned sequences are pinned by.
@@ -341,7 +366,7 @@ fn assert_sequences_pinned(salt: usize, pinned: [(usize, usize, u64); 2]) {
 #[ignore]
 pub fn stream_sequences_are_pinned() {
     let deep = crate::classes::held_levels(crate::classes::HELD_BANDS.into_iter().max().unwrap());
-    assert_sequences_pinned(1, [(STREAM_LEVELS, 58125, 0x7703_133d_0c24_dbb2), (deep, 230801, 0x4bb4_78c5_da79_675b)]);
+    assert_sequences_pinned(1, [(STREAM_LEVELS, 85220, 0x6180_39d7_756b_1a92), (deep, 352176, 0xf430_c103_9efa_7db0)]);
 }
 
 /// The same two sequences at salt 0, the order a bare `loop_stream` or `rule_miner` run (`RULEMINER_SHUFFLE` unset) gets.
@@ -349,7 +374,7 @@ pub fn stream_sequences_are_pinned() {
 #[ignore]
 pub fn stream_sequences_are_pinned_at_salt_0() {
     let deep = crate::classes::held_levels(crate::classes::HELD_BANDS.into_iter().max().unwrap());
-    assert_sequences_pinned(0, [(STREAM_LEVELS, 58440, 0x4a7d_c226_0672_672b), (deep, 230399, 0x8966_904d_38ac_dd30)]);
+    assert_sequences_pinned(0, [(STREAM_LEVELS, 85425, 0xb94c_1123_dfc4_d0c3), (deep, 351892, 0x07f3_b384_5589_23ca)]);
 }
 
 /// Small streams (a pair, 2000 terms a level over 2 levels; a triple, 4000 over 3) at salts 0, 1 and the held salt, pinned
