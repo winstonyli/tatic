@@ -1,0 +1,12 @@
+K: salt 1 P: held 989; held_lt 563; failed 0 salt 2 P: held 1004; held_lt 574; failed 0 salt 3 P: held 959; held_lt 839; failed 0 
+D: salt 1 P: held 987; held_lt 2934; failed 0 salt 2 P: held 1001; held_lt 2934; failed 0 salt 3 P: held 955; held_lt 2934; failed 0 
+A: salt 1 P: held 808; held_lt 2934; failed 0 salt 2 P: held 830; held_lt 2934; failed 0 salt 3 P: held 838; held_lt 2934; failed 0 
+rules s1 l1: K 161 D 107
+rules s1 l2: K 172 D 122
+rules s1 l3: K 168 D 107
+rules s2 l1: K 153 D 106
+rules s2 l2: K 144 D 100
+rules s2 l3: K 156 D 95
+rules s3 l1: K 151 D 103
+rules s3 l2: K 156 D 100
+rules s3 l3: K 153 D 96

@@ -698,9 +698,16 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
   the 9 loops, 60 are missing from C1's (the filter drops a few lt-free extras that are twins or skeletons of a served
   `lt` law). Yet the control is +19.2% worse, on every salt, as c1's B was (+16.9%), with the same `held_lt` cut. So
   c1's control loss is not its inputs: it comes from mining with `lt` laws present.
-- **The likely cause, an inference:** C1 keeps 144-172 rules a loop, of which 44-61 are `lt` rules, so 96-118 lt-free
-  ones against A's 146-188. The miner's rounds are unlimited, so no cap forces this; the `lt` rules are chosen in place
-  of lt-free ones. Not separated here: C1's rules with the `lt` rules dropped, scored on the control, would test it.
+- **The `lt` rules cost the control nothing; the lt-free rules are the loss (m1).** C1 keeps 144-172 rules a loop, of
+  which 44-61 name `lt`, leaving 95-122 lt-free ones against A's 146-188. Scored held-only with C0's exe (run
+  `2026-11-27-m1-ltdrop`, script `docs/runs/2026-11-27/scripts/ltdrop.sh`, numbers
+  `docs/runs/2026-11-27/ltdrop-summary.txt`): C1's rules as they are give 989 / 1004 / 959 (C1's own numbers, so the
+  scoring repeats), C1's rules with every rule naming `lt` dropped give 987 / 1001 / 955 (2943, 0.3% better), and A's
+  rules give 808 / 830 / 838. So dropping the `lt` rules does not recover the control: the lt-free rules C1 mines are
+  fewer and different (salt 1 loop 1: 42 of A's 176 rules are among C1's 107 lt-free ones). Nine `lt` rules have an
+  lt-free left side (`sub(0, -1) -> lt(0, -1)`, which rewrites lt-free terms into `lt` terms); dropping them changed
+  nothing either. Why the miner keeps fewer lt-free rules with `lt` laws beside them is not separated: its rounds are
+  unlimited, so no rule cap forces it.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
