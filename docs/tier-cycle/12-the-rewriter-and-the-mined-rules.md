@@ -721,9 +721,19 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
 
   The control is recovered, a little better than A on every salt, and the `held_lt` cut deepens from C1's 77.6% to
   90.3%. C2 keeps 336-383 rules a loop, 170-210 of them naming `lt`, so 164-202 lt-free against A's 146-188.
-  Training M rises (402 against 299): the training set has lt-free laws only, and the inference that the extra `lt`
-  rules spend steps there is not separated. Cost: job CPU 13861 s against A's 6324 s (2.2x; each mine scores up to
+  Training M rises (402 against 299) only because the training set grows: with `lt` on top each served window adds
+  11-13 `lt` laws to its 100-101 lt-free ones. Re-checked law by law with each window's rules (p2, run
+  `2026-11-27-p2-trainsplit`, script `docs/runs/2026-11-27/scripts/trainsplit.sh`; all 54 windows repeat the arms'
+  M), C2's lt-free laws give 299, A's own number, and its `lt` laws the other 103. Cost: job CPU 13861 s against A's 6324 s (2.2x; each mine scores up to
   800 candidates), wall 1864 s against 1038 s; CPU load 12% at launch.
+- **A joint cap of 800 does better than the cap apart (p1).** C3 is C2's exe with one cap of 800 over all candidates
+  (`RULEMINER_CANDIDATES=800`, no `RULEMINER_LT_APART`; run `2026-11-27-p1-cap800`, script
+  `docs/runs/2026-11-27/scripts/cap800.sh`, numbers `docs/runs/2026-11-27/cap800-summary.txt`). Its mines score 800
+  candidates, 276-368 of them naming `lt`, so more lt-free ones than C2's (up to 400) are scored. Control held-out M
+  758 / 773 / 809 = 2340 (-5.5% against A, better on every salt; C2 -1.3%), `held_lt` 261 / 288 / 300 = 849 (90.4%),
+  training M 400, job CPU 15797 s (2.5x A's). So n1's recovery comes from scoring the lt-free candidates C1's cap left
+  out, not from grouping. A at a cap of 800 is not run (main's cap is a constant), so how much of the -5.5% is the
+  bigger cap alone, not `lt`, is not separated.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
