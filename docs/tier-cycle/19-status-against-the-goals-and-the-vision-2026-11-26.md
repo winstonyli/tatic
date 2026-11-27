@@ -45,6 +45,8 @@ The largest gap is the premise (builtin Int operators and a fixed target), not t
 
 ### What would move it
 Ranked candidates, each with its own entry: the vocabulary test (`PARKED.md`, "`lt` as a word in the miner
-(lt-word's miner half)", run as floor arms on the `held_lt` band); the JIT's `PrimOp` gaining the loop's bitwise
+(lt-word's miner half)", run as floor arms on the `held_lt` band; run the same day, it failed on its control:
+`docs/tier-cycle/`, "`lt` as a word in the miner on main's base: `held_lt` M falls, the control rises (c1,
+2026-11-26)"); the JIT's `PrimOp` gaining the loop's bitwise
 operators and shifts, the first half of the hot-transformations trigger; the proved tail call (`PARKED.md`, its
 trigger met 2026-11-16); a design note for the sequent formulation, which has no entry yet.
