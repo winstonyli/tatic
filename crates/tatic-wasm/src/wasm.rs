@@ -4,7 +4,8 @@ use machine::{Class, Table};
 use ops::{alloc_row, circuit_row, const_row, i32_const_row, load_row, local_get_row, local_set_row, store_row, unary_row, Dom};
 
 /// The wasm rows: `const`, `local.get`, `local.set`, the memory rows `alloc` `load` `store` (over the abstract memory, `ops.rs`), the word rows `add` `sub` `mul` `mod` (`mod` partial: `Dom::NONZERO_SECOND`), and the bit rows `lt` `le` `eq` `lt_u` (`lt_u` has no
-/// source operator; it serves the `lt`-for-`lt_u` control only). Built once per process: every reader (the lowering,
+/// source operator; it serves the `lt`-for-`lt_u` control only). Each 2-to-1 row carries its value on `i64` operands
+/// (shift counts taken mod 64, as wasm does), which eval runs. Built once per process: every reader (the lowering,
 /// the gate's two sides, the fragment predicate, eval) shares this one table.
 pub fn table() -> &'static Table {
     static TABLE: std::sync::OnceLock<Table> = std::sync::OnceLock::new();
@@ -12,17 +13,17 @@ pub fn table() -> &'static Table {
         const_row(),
         local_get_row(),
         local_set_row(),
-        circuit_row!("add", Class::Word, add, "i64.add"),
-        circuit_row!("sub", Class::Word, sub, "i64.sub"),
-        circuit_row!("mul", Class::Word, mul, "i64.mul"),
-        circuit_row!("mod", Class::Word, rem_s, "i64.rem_s", Dom::NONZERO_SECOND),
-        circuit_row!("lt", Class::Bit, lt_s, "i64.lt_s"),
-        circuit_row!("le", Class::Bit, le_s, "i64.le_s"),
-        circuit_row!("eq", Class::Bit, eq_bit, "i64.eq"),
-        circuit_row!("lt_u", Class::Bit, lt_u, "i64.lt_u"),
-        circuit_row!("shl", Class::Word, shl, "i64.shl"),
-        circuit_row!("shr_u", Class::Word, shr_u, "i64.shr_u"),
-        circuit_row!("or", Class::Word, or_bv, "i64.or"),
+        circuit_row!("add", Class::Word, add, "i64.add", |x, y| Some(x.wrapping_add(y))),
+        circuit_row!("sub", Class::Word, sub, "i64.sub", |x, y| Some(x.wrapping_sub(y))),
+        circuit_row!("mul", Class::Word, mul, "i64.mul", |x, y| Some(x.wrapping_mul(y))),
+        circuit_row!("mod", Class::Word, rem_s, "i64.rem_s", |x, y| (y != 0).then(|| x.wrapping_rem(y)), Dom::NONZERO_SECOND),
+        circuit_row!("lt", Class::Bit, lt_s, "i64.lt_s", |x, y| Some((x < y) as i64)),
+        circuit_row!("le", Class::Bit, le_s, "i64.le_s", |x, y| Some((x <= y) as i64)),
+        circuit_row!("eq", Class::Bit, eq_bit, "i64.eq", |x, y| Some((x == y) as i64)),
+        circuit_row!("lt_u", Class::Bit, lt_u, "i64.lt_u", |x, y| Some(((x as u64) < (y as u64)) as i64)),
+        circuit_row!("shl", Class::Word, shl, "i64.shl", |x, y| Some(x.wrapping_shl(y as u32))),
+        circuit_row!("shr_u", Class::Word, shr_u, "i64.shr_u", |x, y| Some((x as u64).wrapping_shr(y as u32) as i64)),
+        circuit_row!("or", Class::Word, or_bv, "i64.or", |x, y| Some(x | y)),
         unary_row!("wrap", wrap, "i32.wrap_i64"),
         unary_row!("extend", extend, "i64.extend_i32_u"),
         i32_const_row(),

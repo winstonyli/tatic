@@ -4,24 +4,19 @@
 use super::*;
 use machine::{mkpair, Machine, Row};
 
-/// Where a row has a value. `holds` decides it on the source's `i64` operands (eval and the table test read it);
-/// `circuit` is the same as a closed `V -> V -> Bv_1` at width `n`, which the machine and the source side both put in
-/// front of every Word site (`choose(dom x y, rest(op x y), z)`). Read only at Word sites.
+/// Where a row has a value, as a closed `V -> V -> Bv_1` at width `n`, which the machine and the source side both put
+/// in front of every Word site (`choose(dom x y, rest(op x y), z)`). Read only at Word sites. On `i64` operands the
+/// row's `value` says the same by answering `None` (tatic's table check holds the two together).
 #[derive(Clone, Copy)]
 pub struct Dom {
-    pub holds: fn(i64, i64) -> bool,
     pub circuit: fn(usize) -> Expr,
-}
-
-fn always(_: i64, _: i64) -> bool {
-    true
 }
 
 impl Dom {
     /// A total row's domain: everywhere.
-    pub const TOTAL: Dom = Dom { holds: always, circuit: dom_true };
+    pub const TOTAL: Dom = Dom { circuit: dom_true };
     /// A divisor's domain: the second operand is not 0 (`mod`; `i64.rem_s` traps there, and the source errors).
-    pub const NONZERO_SECOND: Dom = Dom { holds: |_, y| y != 0, circuit: nonzero_second };
+    pub const NONZERO_SECOND: Dom = Dom { circuit: nonzero_second };
 }
 
 /// The `const` row: operand `v` is the word, masked to the machine's width, constant in the frame (`\_:Fr. v`), and
@@ -32,6 +27,7 @@ pub fn const_row() -> Row {
         class: machine::Class::Const,
         meaning: |c, m: &Machine, v| m.handing(c, &|_, _| lit(m.n, (v as u64 as u128) & low_bits(m.n))),
         dom: Dom::TOTAL,
+        value: None,
         line: |v| format!("i64.const {v}"),
     }
 }
@@ -55,6 +51,7 @@ pub fn local_get_row() -> Row {
         class: machine::Class::Const,
         meaning: |c, m: &Machine, i| m.getter(c, i as usize),
         dom: Dom::TOTAL,
+        value: None,
         line: |i| format!("local.get {i}"),
     }
 }
@@ -67,22 +64,25 @@ pub fn local_set_row() -> Row {
         class: machine::Class::Set,
         meaning: |c, m: &Machine, i| m.setter(c, i as usize),
         dom: Dom::TOTAL,
+        value: None,
         line: |i| format!("local.set {i}"),
     }
 }
 
 /// A 2-to-1 row whose meaning is the closed circuit `$build` at the machine's width (built once per width and
-/// generation, `constant_n`) and whose line is the fixed `$line`; its domain is `$dom`, or `Dom::TOTAL` when omitted.
+/// generation, `constant_n`) and whose line is the fixed `$line`; its value on `i64` operands is `$value`, and its
+/// domain is `$dom`, or `Dom::TOTAL` when omitted.
 macro_rules! circuit_row {
-    ($name:literal, $class:expr, $build:expr, $line:literal) => {
-        circuit_row!($name, $class, $build, $line, $crate::ops::Dom::TOTAL)
+    ($name:literal, $class:expr, $build:expr, $line:literal, $value:expr) => {
+        circuit_row!($name, $class, $build, $line, $value, $crate::ops::Dom::TOTAL)
     };
-    ($name:literal, $class:expr, $build:expr, $line:literal, $dom:expr) => {
+    ($name:literal, $class:expr, $build:expr, $line:literal, $value:expr, $dom:expr) => {
         machine::Row {
             name: $name,
             class: $class,
             meaning: |_c, m: &machine::Machine, _| constant_n($build, m.n),
             dom: $dom,
+            value: Some($value),
             line: |_| $line.to_string(),
         }
     };
@@ -98,6 +98,7 @@ macro_rules! unary_row {
             class: machine::Class::Unary,
             meaning: |_c, m: &machine::Machine, _| constant_n($build, m.n),
             dom: $crate::ops::Dom::TOTAL,
+            value: None,
             line: |_| $line.to_string(),
         }
     };
@@ -133,6 +134,7 @@ pub fn alloc_row() -> Row {
             })
         },
         dom: Dom::TOTAL,
+        value: None,
         line: |_| "call $alloc".to_string(),
     }
 }
@@ -150,6 +152,7 @@ pub fn load_row() -> Row {
             })
         },
         dom: Dom::TOTAL,
+        value: None,
         line: |k| format!("i64.load offset={k}"),
     }
 }
@@ -167,6 +170,7 @@ pub fn store_row() -> Row {
             })
         },
         dom: Dom::TOTAL,
+        value: None,
         line: |k| format!("i64.store offset={k}"),
     }
 }

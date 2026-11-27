@@ -24,6 +24,7 @@ fn toy() -> Table {
             name: "sub",
             class: Class::Word,
             dom: Dom::TOTAL,
+            value: Some(|x, y| Some(y.wrapping_sub(x).wrapping_add(1))),
             meaning: |_c, m, _| lam(m.v(), lam(m.v(), app2(constant_n(add, m.n), app2(constant_n(sub, m.n), tatic_kernel::var(0), tatic_kernel::var(1)), lit(m.n, 1)))),
             line: |_| "toy.sub".to_string(),
         },

@@ -132,28 +132,12 @@ fn apply_step(store: &TermStore, f: Value, arg: Value) -> Result<(Env, Hash), Ev
 }
 
 fn apply_prim(op: PrimOp, x: i64, y: i64) -> Result<Value, EvalError> {
-    use PrimOp::*;
-    // A row's domain decides where its op is defined (`%` needs `y != 0`); `Div` has no row and keeps its own check.
-    if let Some(r) = op.row() {
-        if !(r.dom.holds)(x, y) {
-            return Err(EvalError::DivByZero);
-        }
+    // An op with a row runs the row's value, `None` outside its domain (`%` needs `y != 0`); `Div` has no row.
+    match op.row() {
+        Some(r) => r.value.expect("a 2-to-1 row has a value")(x, y).map(Value::Int).ok_or(EvalError::DivByZero),
+        None if y == 0 => Err(EvalError::DivByZero),
+        None => Ok(Value::Int(x.wrapping_div(y))),
     }
-    Ok(match op {
-        Add => Value::Int(x.wrapping_add(y)),
-        Sub => Value::Int(x.wrapping_sub(y)),
-        Mul => Value::Int(x.wrapping_mul(y)),
-        Div => {
-            if y == 0 {
-                return Err(EvalError::DivByZero);
-            }
-            Value::Int(x.wrapping_div(y))
-        }
-        Mod => Value::Int(x.wrapping_rem(y)),
-        Lt => Value::Int((x < y) as i64),
-        Le => Value::Int((x <= y) as i64),
-        Eq => Value::Int((x == y) as i64),
-    })
 }
 
 fn apply_value(store: &TermStore, f: Value, arg: Value) -> Result<Value, EvalError> {
