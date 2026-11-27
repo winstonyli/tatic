@@ -2,7 +2,7 @@
 
 The project's goals, then ordered milestones, each the question it answers (format: `~/.claude/VERSIONING.md`).
 `kind: experiment`: a tag marks a step and its message is the milestone sentence; tagging moves the line out of this
-file. Only the user tags. Tagged so far: `v0.1.0`, `v0.2.0` (2026-10-22), `v0.3.0` (2026-10-23), `v0.4.0` (2026-10-26) `v0.5.0` (2026-10-31), `v0.6.0` (2026-10-31) `v0.7.0` (2026-11-10), `v0.8.0` (2026-11-11), `v0.9.0` (2026-11-12), `v0.10.0` (2026-11-14), `v0.11.0` (2026-11-15) and `v0.12.0` (2026-11-16; `git tag -n99`). Deferred work is in
+file. Only the user tags. Tagged so far: `v0.1.0`, `v0.2.0` (2026-10-22), `v0.3.0` (2026-10-23), `v0.4.0` (2026-10-26) `v0.5.0` (2026-10-31), `v0.6.0` (2026-10-31) `v0.7.0` (2026-11-10), `v0.8.0` (2026-11-11), `v0.9.0` (2026-11-12), `v0.10.0` (2026-11-14), `v0.11.0` (2026-11-15), `v0.12.0` (2026-11-16) and `v0.13.0` (2026-11-26; `git tag -n99`). Deferred work is in
 `PARKED.md`. The cleanup break from v0.5 (`docs/superpowers/plans/2026-10-26-cleanup.md`) is done (2026-10-27).
 
 ## Goals
@@ -108,7 +108,13 @@ untimed). The decisions (d1 to y3, O1 to O3) are in the spec,
 words as leading frame slots" and "The abstract memory under the work cap: a spike". A `rec` closure value stayed out;
 `parse` reads it since decision q1 (2026-11-16, `proof/tests/capturing.rs#a_let_bound_rec_closure_value_is_accepted`).
 
-After v0.12, `parse` reads an `If` in any position (s1, 2026-11-16; `docs/tier-cycle/`, "A non-tail If in the source
+v0.13 (`git tag -n99 v0.13.0`; goals 1 and 2) closed with partial applications, non-tail `If`s, `rec` closure
+values and curried rows installing through the gate, taking the census from 34 to 39 rows `Accepted` with none
+`Rejected`, and with the mined-law check proving `shr1` laws through a lagged machine (held-out NOT PROVED 80 to 6 at
+band 11; `docs/tier-cycle/`, "What the floor is made of"). What showed it: `proof/tests/baseline.rs#VERDICTS` (39
+`Accepted`, 1 `NotCovered`, none `Rejected`) and the suite run `2026-11-26-bump-0.13-suite`. Its steps, in order:
+
+`parse` reads a `rec` closure value like a lambda's (decision q1, 2026-11-16). Then it reads an `If` in any position (s1, 2026-11-16; `docs/tier-cycle/`, "A non-tail If in the source
 reading: a spike"): `calls_a_capturing_closure_picked_by_if` is `Accepted`, and `VERDICTS` reads 35 / 5 / 0. Then
 the curried rows read as unary (s2, 2026-11-18; `docs/tier-cycle/`, "The curried rows read as unary (s2, 2026-11-18)"):
 a declined term is curried in the source, its reverse trace checked, curried dispatch is deleted, both
@@ -119,6 +125,9 @@ Then partial applications as closures (s3, 2026-11-19;
 checker proves the rewrite, the partial-application wrapper and its prover arm are deleted, an over-application is typed
 by the arrows its result has left, and both `a_pap_of_a_*` rows are `Accepted`, so `VERDICTS` reads 39 / 1 / 0 (the
 one left, `open_redex_probe`, has a free variable by design). The spec is
-`docs/superpowers/specs/2026-11-18-partial-applications-as-closures-design.md`.
+`docs/superpowers/specs/2026-11-18-partial-applications-as-closures-design.md`. On goal 2 in the same span: `lt` is
+a word in the kernel (2026-11-22), not has one spelling (2026-11-24), and `shr1` is a one-step lag in the machine
+(2026-11-25), whose proofs m1 and l3/x2 made 17.9% and 5.5% cheaper in retired instructions (same section); where
+that leaves the goals: `docs/tier-cycle/`, "Status against the goals and the vision (2026-11-26)".
 
 No milestone is open. Candidates are in `PARKED.md`.
