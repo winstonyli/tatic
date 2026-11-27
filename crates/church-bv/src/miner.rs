@@ -20,9 +20,6 @@ pub(crate) use laws::*;
 use candidates::*;
 use rounds::*;
 
-/// The most candidates a mine scores.
-const CANDIDATE_CAP: usize = 400;
-
 /// The variable cap of the cross-side rules.
 const CROSS_VARS: usize = 4;
 
@@ -62,8 +59,20 @@ fn cover(job: &mut Job, laws: &Laws, cfg: &MinerConfig, base: &[(Term, Term)], c
     clock.phase("candidate generation");
     // keep candidates whose left side matches a subterm of some straggler's normalized terms
     let applicable = |l: &Term| laws.stragglers.iter().any(|s| reaches(l, s));
-    let cands: Vec<(Term, Term)> = cands.into_iter().filter(|(l, _)| applicable(l)).take(CANDIDATE_CAP).collect();
-    println!("RULEMINER {} applicable candidates (cap {CANDIDATE_CAP})", cands.len());
+    let names_lt = |(l, r): &(Term, Term)| l.contains_op(LT) || r.contains_op(LT);
+    let cands: Vec<(Term, Term)> = cands.into_iter().filter(|(l, _)| applicable(l)).collect();
+    let joint = cands.iter().take(cfg.candidates).filter(|c| names_lt(c)).count();
+    // `RULEMINER_LT_APART=1` (m1's probe): the cap applies to the candidates naming `lt` and to the others apart, so the `lt`
+    // ones cannot take the others' places; the two lists merge back in the candidates' order
+    let cands: Vec<(Term, Term)> = if cfg.lt_apart {
+        let (lt, free): (Vec<_>, Vec<_>) = cands.into_iter().partition(|c| names_lt(c));
+        let mut both: Vec<_> = free.into_iter().take(cfg.candidates).chain(lt.into_iter().take(cfg.candidates)).collect();
+        both.sort_by_key(|(l, r)| (l.size(), *l, r.size(), *r));
+        both
+    } else {
+        cands.into_iter().take(cfg.candidates).collect()
+    };
+    println!("RULEMINER {} applicable candidates (cap {}, {} naming lt; {joint} naming lt in the first {} together)", cands.len(), cfg.candidates, cands.iter().filter(|c| names_lt(c)).count(), cfg.candidates);
     // each candidate is proved independently, on `RULEMINER_THREADS` workers; the proving reads the base rules of
     // this thread, so the workers copy them. `RULEMINER_FAST` scores without rule proofs (`shared_lemma`), so there only a
     // round's winner is proved (`proved_lazily`), and an unprovable one gives way to the next best
