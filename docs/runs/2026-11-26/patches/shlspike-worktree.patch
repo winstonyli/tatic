@@ -1,0 +1,139 @@
+diff --git a/crates/tatic/src/lang/syntax.rs b/crates/tatic/src/lang/syntax.rs
+index c85a06b..4cef1b3 100644
+--- a/crates/tatic/src/lang/syntax.rs
++++ b/crates/tatic/src/lang/syntax.rs
+@@ -624,6 +624,7 @@ fn op_symbol(op: PrimOp) -> &'static str {
+         Lt => "<",
+         Le => "<=",
+         Eq => "==",
++        Shl => "<<",
+     }
+ }
+ 
+@@ -636,7 +637,7 @@ fn op_prec(op: PrimOp) -> u8 {
+     use PrimOp::*;
+     match op {
+         Lt | Le | Eq => 1,
+-        Add | Sub => 2,
++        Add | Sub | Shl => 2,
+         Mul | Div | Mod => 3,
+     }
+ }
+diff --git a/crates/tatic/src/lang/term.rs b/crates/tatic/src/lang/term.rs
+index 66a70f4..8883390 100644
+--- a/crates/tatic/src/lang/term.rs
++++ b/crates/tatic/src/lang/term.rs
+@@ -21,17 +21,18 @@ pub enum PrimOp {
+     Lt = 5,
+     Le = 6,
+     Eq = 7,
++    Shl = 8,
+ }
+ 
+ impl PrimOp {
+     /// Every operator, in discriminant order (`row` indexes by it).
+-    pub const ALL: [PrimOp; 8] =
+-        [PrimOp::Add, PrimOp::Sub, PrimOp::Mul, PrimOp::Div, PrimOp::Mod, PrimOp::Lt, PrimOp::Le, PrimOp::Eq];
++    pub const ALL: [PrimOp; 9] =
++        [PrimOp::Add, PrimOp::Sub, PrimOp::Mul, PrimOp::Div, PrimOp::Mod, PrimOp::Lt, PrimOp::Le, PrimOp::Eq, PrimOp::Shl];
+ 
+     /// The `tatic_wasm::wasm::table` row that runs this operator (`None` for `div`): the row `name` finds, looked up
+     /// once for every operator, so eval's per-operator value is an index rather than a search.
+     pub fn row(self) -> Option<&'static tatic_wasm::machine::Row> {
+-        static ROWS: std::sync::OnceLock<[Option<&'static tatic_wasm::machine::Row>; 8]> = std::sync::OnceLock::new();
++        static ROWS: std::sync::OnceLock<[Option<&'static tatic_wasm::machine::Row>; 9]> = std::sync::OnceLock::new();
+         ROWS.get_or_init(|| PrimOp::ALL.map(|p| tatic_wasm::wasm::table().row(p.name())))[self as usize]
+     }
+ 
+@@ -46,6 +47,7 @@ impl PrimOp {
+             PrimOp::Eq => "eq",
+             PrimOp::Div => "div",
+             PrimOp::Mod => "mod",
++            PrimOp::Shl => "shl",
+         }
+     }
+ }
+diff --git a/crates/tatic/src/proof.rs b/crates/tatic/src/proof.rs
+index 483ac06..8a57b86 100644
+--- a/crates/tatic/src/proof.rs
++++ b/crates/tatic/src/proof.rs
+@@ -165,7 +165,7 @@ use crate::lang::term::{Hash, PrimOp, Term, TermStore};
+ pub struct ArithPostulates {
+     pub p: Postulates,
+     int_pos: usize,
+-    op_pos: [usize; 8],
++    op_pos: [usize; 9],
+     ite_pos: usize,
+     literal_pos: HashMap<i64, usize>,
+ }
+@@ -199,6 +199,7 @@ impl ArithPostulates {
+             push_binop(&mut p), // Lt
+             push_binop(&mut p), // Le
+             push_binop(&mut p), // Eq
++            push_binop(&mut p), // Shl
+         ];
+ 
+         let int_ty = p.get(int_pos);
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index 8e040d4..4fc0c0a 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -901,3 +901,58 @@ fn gate_work_by_shape() {
+     }
+     check_work_golden("gate_work_shape", &out);
+ }
++
++/// Spike (h3, throwaway): the gate on a variable-count `shl` beside the same shapes in `mul`, at n = 64. Prints
++/// `name build_ms check_ms ok verdict work`.
++#[test]
++#[ignore]
++fn spike_shl_gate_costs() {
++    type Mk = fn(&mut TermStore, PrimOp) -> Hash;
++    let ab = |s: &mut TermStore| (s.var(1), s.var(0));
++    let lam2 = |s: &mut TermStore, body: Hash| {
++        let i = s.abs(body);
++        s.abs(i)
++    };
++    let shapes: [(&str, Mk); 4] = [
++        ("a op b", |s, p| {
++            let (a, b) = (s.var(1), s.var(0));
++            let e = s.prim(p, a, b);
++            let i = s.abs(e);
++            s.abs(i)
++        }),
++        ("in an arm", |s, p| {
++            let (a, b) = (s.var(1), s.var(0));
++            let c = s.prim(PrimOp::Lt, a, b);
++            let e = s.prim(p, a, b);
++            let f = s.if_(c, e, a);
++            let i = s.abs(f);
++            s.abs(i)
++        }),
++        ("square shared", |s, p| {
++            let (a, b) = (s.var(1), s.var(0));
++            let e = s.prim(p, a, b);
++            let f = s.prim(p, e, e);
++            let i = s.abs(f);
++            s.abs(i)
++        }),
++        ("chain 8", |s, p| {
++            let (a, b) = (s.var(1), s.var(0));
++            let mut e = a;
++            for _ in 0..8 {
++                e = s.prim(p, e, b);
++            }
++            let i = s.abs(e);
++            s.abs(i)
++        }),
++    ];
++    let _ = (ab, lam2);
++    for p in [PrimOp::Mul, PrimOp::Shl] {
++        for (name, mk) in shapes {
++            let (s, h, frag) = compiled(&move |s: &mut TermStore| mk(s, p));
++            let (b, k, ok) = time_gate(&s, h, &frag, 3);
++            let w0 = tatic_kernel::work();
++            let v = gate(tatic_wasm::wasm::table(), &s, h, &frag);
++            println!("{p:?} {name}: {b:.2} {k:.2} {ok} {v:?} work {}", tatic_kernel::work() - w0);
++        }
++    }
++}

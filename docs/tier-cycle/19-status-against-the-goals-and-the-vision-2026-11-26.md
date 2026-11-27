@@ -48,5 +48,5 @@ Ranked candidates, each with its own entry: the vocabulary test (`PARKED.md`, "`
 (lt-word's miner half)", run as floor arms on the `held_lt` band; run the same day, it failed on its control:
 `docs/tier-cycle/`, "`lt` as a word in the miner on main's base: `held_lt` M falls, the control rises (c1,
 2026-11-26)"); the JIT's `PrimOp` gaining the loop's bitwise
-operators and shifts, the first half of the hot-transformations trigger; the proved tail call (`PARKED.md`, its
+operators and shifts, the first half of the hot-transformations trigger (a shift spiked the same day: `docs/tier-cycle/`, "A shift in the source language, a spike (h3, 2026-11-26)"); the proved tail call (`PARKED.md`, its
 trigger met 2026-11-16); a design note for the sequent formulation, which has no entry yet.
