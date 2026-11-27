@@ -63,7 +63,7 @@ ok "every band checked: the arm passes" "$(cat "$T/okF/s1_B/failed")" 0
 ok "a band with no CHECKED line fails the arm" "$(cat "$T/okG/s1_B/failed")" 1
 # an arm stopped at the memory cap says so and fails: a runs.exe that reports the cap, then back to the sweep that succeeds
 r="$T/root/tools/runs/target/release/runs.exe"; cp "$r" "$T/runs.ok"; printf '#!/bin/bash\necho "x wall=1s exit=3 memcap=hit"; exit 3\n' > "$r"
-ok "an arm at the memory cap is reported" "$(gate capped "$(cygpath -w "$T/F.exe")" 1 | grep -c '^salt 1 B: over 8 GB, stopped$')" 1
+ok "an arm at the memory cap is reported" "$(gate capped "$(cygpath -w "$T/F.exe")" 1 | grep -c '^salt 1 B: over 8192 MB, stopped$')" 1
 ok "an arm at the memory cap fails" "$(cat "$T/capped/s1_B/failed")" 1
 cp "$T/runs.ok" "$r"
 # the total and bands lines count only the arms that passed: a failed arm's files would count a salt it never finished
