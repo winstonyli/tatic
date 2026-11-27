@@ -1,0 +1,31 @@
+C2: salt 1: M A 90 B 125; held A 808 B 793; jobcpu A 2216.45 B 4568.78; work A walk=1746740925 match=11047491341 op=4258083424 B walk=6164780684 match=35590885443 op=12856488338 salt 2: M A 108 B 140; held A 830 B 825; jobcpu A 2037.50 B 4661.41; work A walk=1627000733 match=11335580791 op=4560933348 B walk=6109963962 match=34931123186 op=12802907018 salt 3: M A 101 B 137; held A 838 B 827; jobcpu A 2069.77 B 4630.89; work A walk=1681702495 match=10978063659 op=4287508492 B walk=5855866101 match=35389373023 op=12691538245  lt B 854
+total A: M 299; held 2476; wall 1038 s, job cpu 6324 s; memo peak 545171 terms; peakproc max 4548; work walk=5055444153 match=33361135791 op=13106525264
+total B: M 402; held 2445; wall 1864 s, job cpu 13861 s; memo peak 600518 terms; peakproc max 5426; work walk=18130610747 match=105911381652 op=38350933601
+RULEMINER 800 applicable candidates (cap 400, 400 naming lt; 120 naming lt in the first 400 together)
+RULEMINER 759 applicable candidates (cap 400, 359 naming lt; 134 naming lt in the first 400 together)
+RULEMINER 800 applicable candidates (cap 400, 400 naming lt; 126 naming lt in the first 400 together)
+RULEMINER 700 applicable candidates (cap 400, 300 naming lt; 147 naming lt in the first 400 together)
+RULEMINER 800 applicable candidates (cap 400, 400 naming lt; 121 naming lt in the first 400 together)
+RULEMINER 756 applicable candidates (cap 400, 356 naming lt; 141 naming lt in the first 400 together)
+RULEMINER 800 applicable candidates (cap 400, 400 naming lt; 132 naming lt in the first 400 together)
+RULEMINER 721 applicable candidates (cap 400, 321 naming lt; 119 naming lt in the first 400 together)
+RULEMINER 800 applicable candidates (cap 400, 400 naming lt; 124 naming lt in the first 400 together)
+RULEMINER 797 applicable candidates (cap 400, 397 naming lt; 127 naming lt in the first 400 together)
+RULEMINER 800 applicable candidates (cap 400, 400 naming lt; 125 naming lt in the first 400 together)
+RULEMINER 723 applicable candidates (cap 400, 323 naming lt; 174 naming lt in the first 400 together)
+RULEMINER 800 applicable candidates (cap 400, 400 naming lt; 118 naming lt in the first 400 together)
+RULEMINER 752 applicable candidates (cap 400, 352 naming lt; 153 naming lt in the first 400 together)
+RULEMINER 800 applicable candidates (cap 400, 400 naming lt; 128 naming lt in the first 400 together)
+RULEMINER 740 applicable candidates (cap 400, 340 naming lt; 152 naming lt in the first 400 together)
+RULEMINER 800 applicable candidates (cap 400, 400 naming lt; 124 naming lt in the first 400 together)
+RULEMINER 790 applicable candidates (cap 400, 390 naming lt; 156 naming lt in the first 400 together)
+     18 ENV RULEMINER_LT_APART=1
+rules 378 lt 198
+rules 372 lt 170
+rules 350 lt 179
+rules 366 lt 175
+rules 383 lt 210
+rules 336 lt 172
+rules 371 lt 187
+rules 359 lt 177
+rules 377 lt 201

@@ -706,8 +706,24 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
   rules give 808 / 830 / 838. So dropping the `lt` rules does not recover the control: the lt-free rules C1 mines are
   fewer and different (salt 1 loop 1: 42 of A's 176 rules are among C1's 107 lt-free ones). Nine `lt` rules have an
   lt-free left side (`sub(0, -1) -> lt(0, -1)`, which rewrites lt-free terms into `lt` terms); dropping them changed
-  nothing either. Why the miner keeps fewer lt-free rules with `lt` laws beside them is not separated: its rounds are
-  unlimited, so no rule cap forces it.
+  nothing either. Its rounds are unlimited, so no rule cap forces the fewer lt-free rules; n1 finds the cap that does.
+- **The candidate cap is the cause (n1).** A mine scores only the first 400 applicable candidates in candidate order
+  (smallest left side first), and with `lt` laws present 118-174 of those 400 name `lt`, so as many small lt-free
+  candidates never get scored. C2 is C1 plus `RULEMINER_LT_APART=1` (ltminer `f5cfa6f`, md5 `26889311…`): the cap of 400
+  applies to the candidates naming `lt` and to the others apart, and the two lists merge back in candidate order. Run
+  `2026-11-27-n1-ltapart`, script `docs/runs/2026-11-27/scripts/ltapart.sh`, numbers
+  `docs/runs/2026-11-27/ltapart-summary.txt`; A is j1's A (cached, same exe).
+
+  | arm | training M | control held-out M by salt | control, all | change | `held_lt` M by salt | `held_lt`, all | cut |
+  |---|---|---|---|---|---|---|---|
+  | A | 299 | 808 / 830 / 838 | 2476 | | 2934 / 2934 / 2934 | 8802 | |
+  | C2 (`lt` apart) | 402 | 793 / 825 / 827 | 2445 | -1.3% | 243 / 305 / 306 | 854 | 90.3% |
+
+  The control is recovered, a little better than A on every salt, and the `held_lt` cut deepens from C1's 77.6% to
+  90.3%. C2 keeps 336-383 rules a loop, 170-210 of them naming `lt`, so 164-202 lt-free against A's 146-188.
+  Training M rises (402 against 299): the training set has lt-free laws only, and the inference that the extra `lt`
+  rules spend steps there is not separated. Cost: job CPU 13861 s against A's 6324 s (2.2x; each mine scores up to
+  800 candidates), wall 1864 s against 1038 s; CPU load 12% at launch.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
