@@ -66,9 +66,43 @@ pub fn lt_stream_sets() -> Vec<Vec<usize>> {
     [ADD, AND, OR, XOR, SUB, SHL1, SHR1].iter().map(|&op| vec![LT, op]).collect()
 }
 
-/// The served sequence's set list: the 56 pairs and triples (`stream_sets`), then the 7 `lt` pairs (`lt_stream_sets`).
-fn all_stream_sets() -> Vec<Vec<usize>> {
-    [stream_sets(), lt_stream_sets()].concat()
+/// The `lt` share of a window of `laws` from `skip`: the window of the `lt` streams' own sequence that serves them at the
+/// 56 streams' rate per stream (7 laws on top of every 56), as `(skip, laws)`. Consecutive windows tile, since each end is
+/// the share of the end below it.
+pub fn lt_share(skip: usize, laws: usize) -> (usize, usize) {
+    let at = |i: usize| i * lt_stream_sets().len() / stream_sets().len();
+    (at(skip), at(skip + laws) - at(skip))
+}
+
+/// A served window (phase `phase`'s residue of `stream_sequence(salt)`, `laws` of them from `skip`), with `lt_on_top`
+/// the `lt` streams' own sequence's window at `lt_share` after it: the 56 streams' laws are the same with or without.
+pub fn served_window(salt: usize, phase: usize, skip: usize, laws: usize, lt_on_top: bool) -> Vec<(Term, Term)> {
+    let mut w = residue(&stream_sequence(salt, STREAM_LEVELS), phase, skip, laws);
+    if lt_on_top {
+        let (s, n) = lt_share(skip, laws);
+        w.extend(residue(&stream_sequences_over(&lt_stream_sets(), salt, &[STREAM_LEVELS])[0], phase, s, n));
+    }
+    w
+}
+
+/// `lt_share` gives 7 of every 56, and windows that tile keep tiling.
+#[test]
+fn lt_share_tiles() {
+    assert_eq!(lt_share(0, 56), (0, 7));
+    assert_eq!(lt_share(0, 300), (0, 37));
+    let (a, b) = (lt_share(0, 100), lt_share(100, 100));
+    assert_eq!(a.0 + a.1, b.0);
+    assert_eq!(b.0 + b.1, lt_share(0, 200).1);
+}
+
+/// With `lt` on top a window is the plain one, then laws that all hold `lt`.
+#[test]
+fn lt_on_top_keeps_the_plain_window_first() {
+    let plain = served_window(1, 1, 0, 40, false);
+    let top = served_window(1, 1, 0, 40, true);
+    assert!(top[..plain.len()] == plain[..]);
+    assert_eq!(top.len(), plain.len() + 5);
+    assert!(top[plain.len()..].iter().all(|(a, b)| a.contains_op(LT) || b.contains_op(LT)));
 }
 
 /// Terms grown per level of a stream (the probe's budget, docs/tier-cycle/ "Triples match pairs per grown term").
@@ -218,7 +252,7 @@ pub fn at_depth(laws: &[((Term, Term), usize)], d: usize) -> Vec<(Term, Term)> {
 }
 
 /// The law sequence for `salt` with the table's representatives grown `levels` times (spec §9; the loops use
-/// `STREAM_LEVELS`): the 63 streams (`all_stream_sets`, `STREAM_BUDGET`) interleaved round-robin, a law kept at its first
+/// `STREAM_LEVELS`): the 56 streams (`stream_sets`, `STREAM_BUDGET`) interleaved round-robin, a law kept at its first
 /// appearance. One growth count of `stream_sequences`.
 pub fn stream_sequence(salt: usize, levels: usize) -> std::sync::Arc<Vec<(Term, Term)>> {
     stream_sequences(salt, &[levels]).pop().unwrap()
@@ -229,9 +263,8 @@ pub fn stream_sequence(salt: usize, levels: usize) -> std::sync::Arc<Vec<(Term, 
 /// lower depth, `at_depth`). Each is built once per process, salt and growth count, on `STREAM_THREADS` threads
 /// (default 4, so three gate processes fill the 12-core cap; clamped to 1..=12; 4 threads: 5.4 s and 2.8 GB against
 /// 15.4 s and 1.4 GB serial, run `2026-10-27-cu18-seqmem-b`).
-/// The served sequence is the 63 streams' round-robin (`all_stream_sets`).
 pub fn stream_sequences(salt: usize, levels: &[usize]) -> Vec<std::sync::Arc<Vec<(Term, Term)>>> {
-    stream_sequences_over(&all_stream_sets(), salt, levels)
+    stream_sequences_over(&stream_sets(), salt, levels)
 }
 
 /// `stream_sequences` over the streams of `sets`; the set list is part of the memo key.
@@ -366,7 +399,7 @@ fn assert_sequences_pinned(salt: usize, pinned: [(usize, usize, u64); 2]) {
 #[ignore]
 pub fn stream_sequences_are_pinned() {
     let deep = crate::classes::held_levels(crate::classes::HELD_BANDS.into_iter().max().unwrap());
-    assert_sequences_pinned(1, [(STREAM_LEVELS, 85220, 0x6180_39d7_756b_1a92), (deep, 352176, 0xf430_c103_9efa_7db0)]);
+    assert_sequences_pinned(1, [(STREAM_LEVELS, 58125, 0x7703_133d_0c24_dbb2), (deep, 230801, 0x4bb4_78c5_da79_675b)]);
 }
 
 /// The same two sequences at salt 0, the order a bare `loop_stream` or `rule_miner` run (`RULEMINER_SHUFFLE` unset) gets.
@@ -374,7 +407,7 @@ pub fn stream_sequences_are_pinned() {
 #[ignore]
 pub fn stream_sequences_are_pinned_at_salt_0() {
     let deep = crate::classes::held_levels(crate::classes::HELD_BANDS.into_iter().max().unwrap());
-    assert_sequences_pinned(0, [(STREAM_LEVELS, 85425, 0xb94c_1123_dfc4_d0c3), (deep, 351892, 0x07f3_b384_5589_23ca)]);
+    assert_sequences_pinned(0, [(STREAM_LEVELS, 58440, 0x4a7d_c226_0672_672b), (deep, 230399, 0x8966_904d_38ac_dd30)]);
 }
 
 /// Small streams (a pair, 2000 terms a level over 2 levels; a triple, 4000 over 3) at salts 0, 1 and the held salt, pinned

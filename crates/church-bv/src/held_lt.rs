@@ -114,6 +114,23 @@ fn class_test(a: &Term, b: &Term) -> ClassTest {
     if ValueMemo::exhaustive(4, STREAM_VARS + fresh.len()).agree(&a, &b) { ClassTest::Holds } else { ClassTest::Kept }
 }
 
+/// The twin keys of the laws salts 1-3's loops serve with `lt` on top (`streams::served_window`; phases 1-3, their first
+/// 300 laws): the laws a held-out `lt` law may not be a twin of.
+#[cfg(test)]
+fn served_keys() -> hashbrown::HashSet<(Term, Term)> {
+    (1..=3).flat_map(|s| (1..=3).flat_map(move |p| crate::streams::served_window(s, p, 0, 300, true))).filter_map(|(a, b)| crate::search::twin_key(&a, &b)).collect()
+}
+
+/// The committed file was drawn against the 63-stream served sequence (c1); with `lt` served on top instead, count its
+/// laws that are twins of a served law (the arm's leak into the held-out set).
+#[test]
+#[ignore]
+fn held_lt_twins_of_lt_on_top() {
+    let served = served_keys();
+    let twins = held_lt_laws().iter().filter(|(a, b)| crate::search::twin_key(a, b).is_some_and(|k| served.contains(&k))).count();
+    println!("HELD_LT twins of laws served with lt on top: {twins} of 1000");
+}
+
 /// Regenerates `data/held_lt.txt` (spec items 4 and 6): the 7 `lt` streams at `HELD_SALT`, then `HELD_SALT + 1` and on
 /// (at most `HELD_LT_SALTS` salts) until one size has 1000 kept laws, each grown as the deepest control band's; each law
 /// that is open, has a twin key no loop of salts 1-3 serves (phases 1-3, their first 300 laws) and no kept law shares,
@@ -124,17 +141,11 @@ fn class_test(a: &Term, b: &Term) -> ClassTest {
 fn regenerate_held_lt() {
     use crate::classes::{held_levels, held_text, HELD_SALT};
     use crate::search::twin_key;
-    use crate::streams::{lt_stream_sets, residue, stream_sequence, stream_sequences_over, STREAM_LEVELS};
+    use crate::streams::{lt_stream_sets, stream_sequences_over};
     use std::collections::BTreeMap;
     /// The most held salts the generator draws before it gives up.
     const HELD_LT_SALTS: usize = 8;
-    let served: hashbrown::HashSet<(Term, Term)> = (1..=3)
-        .flat_map(|s| {
-            let seq = stream_sequence(s, STREAM_LEVELS);
-            (1..=3).flat_map(|p| residue(&seq, p, 0, 300)).collect::<Vec<_>>()
-        })
-        .filter_map(|(a, b)| twin_key(&a, &b))
-        .collect();
+    let served = served_keys();
     let (mut kept_keys, mut kept, mut over) = (hashbrown::HashSet::new(), BTreeMap::<usize, Vec<(Term, Term)>>::new(), BTreeMap::<usize, usize>::new());
     let (mut notlaw, mut nokey, mut twin, mut dup, mut nolt, mut holds) = (0, 0, 0, 0, 0, 0);
     let mut salts = 0;

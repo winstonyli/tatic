@@ -654,10 +654,11 @@ fn write_laws(setup: &Setup, env: &[(String, String)], path: &Path, var: &str) -
 }
 
 /// The law window `get`'s `RULEMINER_*` variables select: phase `RULEMINER_PHASE`'s residue class of
-/// `stream_sequence(RULEMINER_SHUFFLE)` (spec §9, plan R1).
+/// `stream_sequence(RULEMINER_SHUFFLE)` (spec §9, plan R1), with `LT_ON_TOP=1` the `lt` streams' share after it
+/// (`streams::served_window`).
 fn window(get: &dyn Fn(&str) -> Option<String>) -> Vec<(Term, Term)> {
-    let seq = stream_sequence(num(get, "RULEMINER_SHUFFLE", 0), STREAM_LEVELS);
-    residue(&seq, num(get, "RULEMINER_PHASE", 0), num(get, "RULEMINER_SKIP", 0), num(get, "RULEMINER_LAWS", 250))
+    let n = |k, d| num(get, k, d);
+    crate::streams::served_window(n("RULEMINER_SHUFFLE", 0), n("RULEMINER_PHASE", 0), n("RULEMINER_SKIP", 0), n("RULEMINER_LAWS", 250), n("LT_ON_TOP", 0) == 1)
 }
 
 /// `cfg`'s value of the child variable `k`: its `env`, then this process's, as `run_loop`'s children read it.
@@ -732,10 +733,25 @@ fn scope_extras(setup: &Setup, scope: &mut [LoopCfg]) -> Result<(), String> {
     let keep = filter(&served, &held);
     // with `EXTRAS_SELECT` each mine gets its whole pool and the miner keeps n (`ExtrasPlan::child_env`, `run_loop`)
     let per_mine = plan.per_mine();
-    let laws: Vec<(Term, Term)> = deep.iter().filter(|l| keep(l)).take(scope.len() * mines * per_mine).copied().collect();
-    let at = extra_slices(laws.len(), scope.len(), mines, per_mine).map_err(|short| {
-        format!("{}: the extras sequence of {} laws keeps {}, {short} short of {} loops x {mines} mines x POOL {pool} x n {n}", c.out.display(), deep.len(), laws.len(), scope.len())
-    })?;
+    let mut laws: Vec<(Term, Term)> = deep.iter().filter(|l| keep(l)).take(scope.len() * mines * per_mine).copied().collect();
+    let short = |laws: &[(Term, Term)], per: usize, what: &str, of: usize| {
+        extra_slices(laws.len(), scope.len(), mines, per).map_err(|short| {
+            format!("{}: the {what}extras sequence of {of} laws keeps {}, {short} short of {} loops x {mines} mines x POOL {pool} x n {n}", c.out.display(), laws.len(), scope.len())
+        })
+    };
+    let mut at = short(&laws, per_mine, "", deep.len())?;
+    // `LT_ON_TOP=1`: each mine's slice, then its `lt_share` of the `lt` streams' own deep sequence, filtered alike
+    if num(&|k| cfg_var(&c, k), "LT_ON_TOP", 0) == 1 && per_mine > 0 {
+        if plan.by.is_some() {
+            return Err("LT_ON_TOP: the lt share is added to each mine's laws, so it needs EXTRAS_SELECT unset".into());
+        }
+        let m = crate::streams::lt_share(0, per_mine).1;
+        let deep_lt = &crate::streams::stream_sequences_over(&crate::streams::lt_stream_sets(), salt, &[crate::classes::held_levels(HELD_BANDS.into_iter().max().unwrap())])[0];
+        let lt: Vec<(Term, Term)> = deep_lt.iter().filter(|l| keep(l)).take(scope.len() * mines * m).copied().collect();
+        let lt_at = short(&lt, m, "lt ", deep_lt.len())?;
+        laws = at.iter().zip(&lt_at).flat_map(|(a, b)| laws[a.clone()].iter().chain(&lt[b.clone()]).copied().collect::<Vec<_>>()).collect();
+        at = extra_slices(laws.len(), scope.len(), mines, per_mine + m).expect("the blocks fit by construction");
+    }
     println!("GEN {}: n {n}, pool {pool}, select {:?}, {} laws from a sequence of {}", c.out.display(), plan.by, laws.len(), deep.len());
     let laws = std::sync::Arc::new(laws);
     for (i, cfg) in scope.iter_mut().enumerate() {
