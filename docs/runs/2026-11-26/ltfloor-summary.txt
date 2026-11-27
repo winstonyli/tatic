@@ -1,0 +1,23 @@
+# c1 floor test, run 2026-11-26-ltfloor-e1 (e0 copied from 2026-11-26-ltfloor); script docs/runs/2026-11-26/scripts/ltfloor.sh
+e0: salt 1: M A 114 B 137; held A 1201 B 1205; jobcpu A 255.34 B 350.89; work A walk=110809185 match=577761237 op=231809091 B walk=161512024 match=712204921 op=302505880 salt 2: M A 117 B 151; held A 1140 B 1165; jobcpu A 238.72 B 348.92; work A walk=117864054 match=654957465 op=264928677 B walk=157242477 match=745817228 op=306089700 salt 3: M A 115 B 159; held A 1145 B 1185; jobcpu A 284.31 B 325.33; work A walk=119472743 match=645809793 op=255332156 B walk=146675718 match=711288021 op=297230638  lt A 8802 B 6090
+e1: salt 1: M A 90 B 121; held A 808 B 963; jobcpu A 1720.70 B 2233.50; work A walk=1746740925 match=11047494306 op=4258085277 B walk=2652409389 match=13316550239 op=4856210239 salt 2: M A 108 B 129; held A 830 B 969; jobcpu A 1958.50 B 1919.22; work A walk=1627000733 match=11335587853 op=4560934259 B walk=2538197141 match=12272459513 op=4649681710 salt 3: M A 101 B 140; held A 838 B 962; jobcpu A 2145.56 B 2583.25; work A walk=1681702495 match=10978061052 op=4287509672 B walk=2670248972 match=12939230022 op=5032043366  lt A 8802 B 2095
+salt 1 P: held 808; held_lt 2934; failed 0
+salt 2 P: held 830; held_lt 2934; failed 0
+salt 3 P: held 838; held_lt 2934; failed 0
+# held_lt bands per salt and arm (loop, band, laws, freed, held-out M)
+e0 s1 A total 2934 | 1 lt 1000 22 978 2 lt 1000 22 978 3 lt 1000 22 978 
+e0 s1 B total 2319 | 1 lt 1000 217 783 2 lt 1000 273 727 3 lt 1000 191 809 
+e0 s2 A total 2934 | 1 lt 1000 22 978 2 lt 1000 22 978 3 lt 1000 22 978 
+e0 s2 B total 1808 | 1 lt 1000 193 807 2 lt 1000 751 249 3 lt 1000 248 752 
+e0 s3 A total 2934 | 1 lt 1000 22 978 2 lt 1000 22 978 3 lt 1000 22 978 
+e0 s3 B total 1963 | 1 lt 1000 593 407 2 lt 1000 275 725 3 lt 1000 169 831 
+e1 s1 A total 2934 | 1 lt 1000 22 978 2 lt 1000 22 978 3 lt 1000 22 978 
+e1 s1 B total 552 | 1 lt 1000 828 172 2 lt 1000 810 190 3 lt 1000 810 190 
+e1 s2 A total 2934 | 1 lt 1000 22 978 2 lt 1000 22 978 3 lt 1000 22 978 
+e1 s2 B total 831 | 1 lt 1000 782 218 2 lt 1000 809 191 3 lt 1000 578 422 
+e1 s3 A total 2934 | 1 lt 1000 22 978 2 lt 1000 22 978 3 lt 1000 22 978 
+e1 s3 B total 712 | 1 lt 1000 662 338 2 lt 1000 812 188 3 lt 1000 814 186 
+total A: M 346; held 3486; wall 359 s, job cpu 778 s; memo peak 40838 terms; peakproc max 4105; work walk=348145982 match=1878528495 op=752069924
+total B: M 447; held 3555; wall 517 s, job cpu 1025 s; memo peak 42593 terms; peakproc max 3593; work walk=465430219 match=2169310170 op=905826218
+total A: M 299; held 2476; wall 893 s, job cpu 5825 s; memo peak 545171 terms; peakproc max 4571; work walk=5055444153 match=33361143211 op=13106529208
+total B: M 390; held 2894; wall 1088 s, job cpu 6736 s; memo peak 482486 terms; peakproc max 4486; work walk=7860855502 match=38528239774 op=14537935315

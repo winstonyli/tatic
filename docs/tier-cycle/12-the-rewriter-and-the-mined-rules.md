@@ -633,3 +633,44 @@ held-out M exactly).
 
 The verdict reader is `scripts/study/ltw_verdict.sh` (its check, `scripts/study/ltw_verdict_check.sh`, has 16 fixture
 cases), and its output is `docs/runs/2026-11-20/ltw-verdict.txt`.
+
+### `lt` as a word in the miner on main's base: `held_lt` M falls, the control rises (c1, 2026-11-26)
+
+The question: does `lt` as a word own part of the floor once the miner mines it, with more extras than main's
+default? A is main (`acd20bd`, which has the kernel half), B is main plus lt-word's miner half (branch `ltminer`,
+`2967a15`). Each arm ran at `EXTRAS_N` 319 (E0, main's default) and 5828 (E1, the old 79200-extras arm), salts 1-3,
+3 loops each, counts only. Then P1 ran B's exe on A's E1 rules, held-out bands only. Pre-registered rule: pass when
+the pooled `held_lt` cut at E1 is at least 20% and the control held-out M at E1 is no more than 3% worse; a cut
+under 8% fails. Runs `2026-11-26-ltfloor` (E0; the machine crashed after it) and `2026-11-26-ltfloor-e1` (E1 and P1,
+with E0 copied from the first run), script `docs/runs/2026-11-26/scripts/ltfloor.sh`, numbers
+`docs/runs/2026-11-26/ltfloor-summary.txt`. The exes are release builds of church-bv in their own target dirs (run
+`2026-11-26-ltm-build`, whose exit 101 is its `tools/runs` step failing after both exes were built); the copies run
+are byte-identical to those builds (md5 `410afd66…` for A, `3fbb6cc6…` for B, checked after the run).
+
+| arm | `held_lt` M, A | `held_lt` M, B | cut | control held-out M, A | control held-out M, B | control change |
+|---|---|---|---|---|---|---|
+| E0, salt 1 | 2934 | 2319 | 21.0% | 1201 | 1205 | +0.3% |
+| E0, salt 2 | 2934 | 1808 | 38.4% | 1140 | 1165 | +2.2% |
+| E0, salt 3 | 2934 | 1963 | 33.1% | 1145 | 1185 | +3.5% |
+| E0, all | 8802 | 6090 | 30.8% | 3486 | 3555 | +2.0% |
+| E1, salt 1 | 2934 | 552 | 81.2% | 808 | 963 | +19.2% |
+| E1, salt 2 | 2934 | 831 | 71.7% | 830 | 969 | +16.7% |
+| E1, salt 3 | 2934 | 712 | 75.7% | 838 | 962 | +14.8% |
+| E1, all | 8802 | 2095 | 76.2% | 2476 | 2894 | +16.9% |
+
+- **Verdict: fail, on the control.** The `held_lt` cut at E1 is 76.2%, well past 20%, but the control is 16.9% worse,
+  on every salt, against the 3% allowed. Rules were the same in 0 of 9 loops at either size.
+- **P1 equals A.** B's exe on A's E1 rules gives A's numbers exactly (held-out M 808, 830 and 838; `held_lt` 2934 a
+  salt), so the kernel and checker side of B changes nothing here: both the cut and the control loss come from what B
+  mines.
+- **More extras widen both effects.** From E0 to E1 the cut grows from 30.8% to 76.2% (B frees 578-828 of each loop's
+  1000 `lt` laws at E1, against A's 22), and the control gap grows from +2.0% to +16.9%. A's control gains more from
+  the extras (3486 to 2476, -29%) than B's (3555 to 2894, -19%). An inference, not separated here: B's extras are drawn
+  from a pool that has `LT` in its operator loop and serve 63 streams instead of 56, so fewer of them go to the
+  lt-free laws. This is the objection the miner half was parked on (decision e1 of 2026-11-21, not the E1 arm: it moves every
+  lt-free baseline), here about eight times larger at E1 than at this run's E0.
+- **Cost.** Training M 447 against 346 at E0 and 390 against 299 at E1; job CPU +32% at E0 (1025 s against 778 s)
+  and +16% at E1 (6736 s against 5825 s). CPU is the weak number here: E0 ran 3 jobs at once and E1 one, other
+  sessions' load was 20-37%, and at E1 salt 2 B used less than A (1919 s against 1958 s).
+- **Limits.** Counts only, using the counting screen, which is weak on 0/1-valued pairs (`PARKED.md`, "The counting
+  screen is weak on 0/1-valued pairs"); no proofs were built in this run. One law set, three salts.
