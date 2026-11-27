@@ -726,14 +726,31 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
   `2026-11-27-p2-trainsplit`, script `docs/runs/2026-11-27/scripts/trainsplit.sh`; all 54 windows repeat the arms'
   M), C2's lt-free laws give 299, A's own number, and its `lt` laws the other 103. Cost: job CPU 13861 s against A's 6324 s (2.2x; each mine scores up to
   800 candidates), wall 1864 s against 1038 s; CPU load 12% at launch.
-- **A joint cap of 800 does better than the cap apart (p1).** C3 is C2's exe with one cap of 800 over all candidates
+- **A joint cap of 800 beats A at 400, not A at 800 (p1).** C3 is C2's exe with one cap of 800 over all candidates
   (`RULEMINER_CANDIDATES=800`, no `RULEMINER_LT_APART`; run `2026-11-27-p1-cap800`, script
   `docs/runs/2026-11-27/scripts/cap800.sh`, numbers `docs/runs/2026-11-27/cap800-summary.txt`). Its mines score 800
   candidates, 276-368 of them naming `lt`, so more lt-free ones than C2's (up to 400) are scored. Control held-out M
   758 / 773 / 809 = 2340 (-5.5% against A, better on every salt; C2 -1.3%), `held_lt` 261 / 288 / 300 = 849 (90.4%),
-  training M 400, job CPU 15797 s (2.5x A's). So n1's recovery comes from scoring the lt-free candidates C1's cap left
-  out, not from grouping. A at a cap of 800 is not run (main's cap is a constant), so how much of the -5.5% is the
-  bigger cap alone, not `lt`, is not separated.
+  training M 400, job CPU 15797 s (2.5x A's). q1 runs A at 800 and finds the -5.5% is the bigger cap, not `lt`.
+- **The bigger cap alone gains more, and at equal caps `lt` still costs the control (q1).** A8 is main (`6649bb5` with
+  the cap made a knob, `RULEMINER_CANDIDATES`, default 400) at a cap of 800, `lt` not served; run
+  `2026-11-27-q1-cap800main`, script `docs/runs/2026-11-27/scripts/cap800main.sh`, numbers
+  `docs/runs/2026-11-27/cap800main-summary.txt`; A cached from j1. Every mine of both arms fills its cap (A's 18 at
+  400, A8's 18 at 800).
+
+  | arm | cap | training M | control held-out M by salt | control, all | change | job CPU |
+  |---|---|---|---|---|---|---|
+  | A | 400 | 299 | 808 / 830 / 838 | 2476 | | 6324 s |
+  | A8 | 800 | 285 | 676 / 693 / 699 | 2068 | -16.5% | 12601 s (2.0x) |
+  | C3 (`lt` on top, joint) | 800 | 400 | 758 / 773 / 809 | 2340 | -5.5% (+13.2% against A8) | 15797 s |
+
+  A8 keeps 338-422 rules a loop against A's 146-188; its `held_lt` M is A's 8802 (no `lt` rules). So C3's gain over A
+  is the cap's, and against A8 `lt` on top still costs 13.2%: a joint cap of 800 leaves 432-524 slots to lt-free
+  candidates against A8's 800, the displacement n1 found at 400. Capped apart at 400 (C2, up to 400 lt-free candidates
+  as A scores) the cost is about nothing (-1.3%); capped apart at 800 is not run.
+- **o1 repeats n1 (q2).** C4 (ltminer `ac05c62`: the cap applies to each group of candidates naming the same words on
+  top, `miner::capped`; `LT_ON_TOP=1`) against C2 (cached), same run: rules the same in 9 of 9 loops, training M 402,
+  control 2445 and `held_lt` 854 in both, walk counts equal. Its mines score 700-800 candidates, 300-400 naming `lt`.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.

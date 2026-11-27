@@ -1,0 +1,37 @@
+A8: salt 1: M A 90 B 87; held A 808 B 676; jobcpu A 2216.45 B 4630.45; work A walk=1746740925 match=11047491341 op=4258083424 B walk=3445025217 match=30413217613 op=11290044424 salt 2: M A 108 B 105; held A 830 B 693; jobcpu A 2037.50 B 3812.17; work A walk=1627000733 match=11335580791 op=4560933348 B walk=3214384555 match=30736095321 op=10993218799 salt 3: M A 101 B 93; held A 838 B 699; jobcpu A 2069.77 B 4158.39; work A walk=1681702495 match=10978063659 op=4287508492 B walk=3643500342 match=33435906110 op=11829599910  lt A 8802 B 8802
+total A: M 299; held 2476; wall 1038 s, job cpu 6324 s; memo peak 545171 terms; peakproc max 4548; work walk=5055444153 match=33361135791 op=13106525264
+total B: M 285; held 2068; wall 1757 s, job cpu 12601 s; memo peak 672790 terms; peakproc max 5213; work walk=10302910114 match=94585219044 op=34112863133
+     18 RULEMINER 800 applicable candidates (cap 800)
+rules 348 lt 0
+rules 382 lt 0
+rules 376 lt 0
+rules 392 lt 0
+rules 382 lt 0
+rules 338 lt 0
+rules 422 lt 0
+rules 414 lt 0
+rules 344 lt 0
+C4: salt 1: M A 125 B 125; held A 793 B 793; jobcpu A 4568.78 B 4513.00; work A walk=6164780684 match=35590885443 op=12856488338 B walk=6164780684 match=35590909380 op=12856490243 salt 2: M A 140 B 140; held A 825 B 825; jobcpu A 4661.41 B 4585.83; work A walk=6109963962 match=34931123186 op=12802907018 B walk=6109963962 match=34931084249 op=12802906221 salt 3: M A 137 B 137; held A 827 B 827; jobcpu A 4630.89 B 4333.19; work A walk=5855866101 match=35389373023 op=12691538245 B walk=5855866101 match=35389366135 op=12691538971  lt A 854 B 854
+total A: M 402; held 2445; wall 1864 s, job cpu 13861 s; memo peak 600518 terms; peakproc max 5426; work walk=18130610747 match=105911381652 op=38350933601
+total B: M 402; held 2445; wall 1795 s, job cpu 13432 s; memo peak 600518 terms; peakproc max 5470; work walk=18130610747 match=105911359764 op=38350935435
+      1 RULEMINER 700 applicable candidates (cap 400 a group, 300 naming a word on top)
+      1 RULEMINER 721 applicable candidates (cap 400 a group, 321 naming a word on top)
+      1 RULEMINER 723 applicable candidates (cap 400 a group, 323 naming a word on top)
+      1 RULEMINER 740 applicable candidates (cap 400 a group, 340 naming a word on top)
+      1 RULEMINER 752 applicable candidates (cap 400 a group, 352 naming a word on top)
+      1 RULEMINER 756 applicable candidates (cap 400 a group, 356 naming a word on top)
+      1 RULEMINER 759 applicable candidates (cap 400 a group, 359 naming a word on top)
+      1 RULEMINER 790 applicable candidates (cap 400 a group, 390 naming a word on top)
+      1 RULEMINER 797 applicable candidates (cap 400 a group, 397 naming a word on top)
+      9 RULEMINER 800 applicable candidates (cap 400 a group, 400 naming a word on top)
+rules 378 lt 198
+rules 372 lt 170
+rules 350 lt 179
+rules 366 lt 175
+rules 383 lt 210
+rules 336 lt 172
+rules 371 lt 187
+rules 359 lt 177
+rules 377 lt 201
+streams_ab: rules same in 9 of 9 loops; 0 of 6 arms failed
+streams_ab: rules same in 0 of 9 loops; 0 of 6 arms failed
