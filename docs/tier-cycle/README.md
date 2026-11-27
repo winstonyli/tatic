@@ -80,3 +80,4 @@ The tier-cycle findings log, one file per section (the two long sections are spl
 - [16-other-theories.md](16-other-theories.md): Other theories
 - [17-learned-and-fixed-parts.md](17-learned-and-fixed-parts.md): Learned and fixed parts
 - [18-related-work-surveyed-2026-10-10.md](18-related-work-surveyed-2026-10-10.md): Related work (surveyed 2026-10-10)
+- [19-status-against-the-goals-and-the-vision-2026-11-26.md](19-status-against-the-goals-and-the-vision-2026-11-26.md): Status against the goals and the vision (2026-11-26)
