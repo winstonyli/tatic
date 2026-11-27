@@ -107,6 +107,19 @@ pub(super) fn candidates(laws: &Laws, no_dup_lhs: bool, base: &[(Term, Term)], e
     (cands, rivals)
 }
 
+/// The first `cap` candidates of each group naming the same of the `words` on top (a bit set over `words`), in the
+/// candidates' order: with no words, one cap over all; with `lt` on top, the `lt` candidates take no lt-free one's place
+/// (docs/tier-cycle/, "`lt` served on top of main's laws: the control still rises (j1, 2026-11-27)", its n1 bullet).
+pub(super) fn capped(cands: Vec<(Term, Term)>, words: &[usize], cap: usize) -> Vec<(Term, Term)> {
+    let group = |(l, r): &(Term, Term)| words.iter().enumerate().filter(|&(_, &w)| l.contains_op(w) || r.contains_op(w)).fold(0usize, |m, (i, _)| m | 1 << i);
+    let mut taken: hashbrown::HashMap<usize, usize> = Default::default();
+    cands.into_iter().filter(|c| {
+        let n = taken.entry(group(c)).or_default();
+        *n += 1;
+        *n <= cap
+    }).collect()
+}
+
 /// The pool route's variables: over three the miner finds small rules that carry to unseen laws (held-out M -6.9% against
 /// two, docs/tier-cycle/, "A pool route over three variables finds them").
 const POOL_VARS: usize = 3;

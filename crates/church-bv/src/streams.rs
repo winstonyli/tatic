@@ -74,6 +74,12 @@ pub fn lt_share(skip: usize, laws: usize) -> (usize, usize) {
     (at(skip), at(skip + laws) - at(skip))
 }
 
+/// The words served on top of the plain window: `lt` with `lt_on_top`. The miner caps the candidates naming each set of
+/// them apart (`miner::capped`).
+pub fn top_words(lt_on_top: bool) -> &'static [usize] {
+    if lt_on_top { &[LT] } else { &[] }
+}
+
 /// A served window (phase `phase`'s residue of `stream_sequence(salt)`, `laws` of them from `skip`), with `lt_on_top`
 /// the `lt` streams' own sequence's window at `lt_share` after it: the 56 streams' laws are the same with or without.
 pub fn served_window(salt: usize, phase: usize, skip: usize, laws: usize, lt_on_top: bool) -> Vec<(Term, Term)> {

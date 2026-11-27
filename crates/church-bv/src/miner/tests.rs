@@ -298,3 +298,14 @@ fn the_extras_plan_round_trips_through_the_miner_config() {
         assert_eq!((k.from, k.n, Some(k.by)), (11, 7, p.by), "{select}");
     }
 }
+
+/// The cap applies to each group of candidates naming the same words on top: with no words it is one cap over all, and with
+/// `lt` on top the `lt` candidates cannot take the others' places; the candidates keep their order.
+#[test]
+fn the_cap_applies_to_each_group_of_words_on_top() {
+    let r = |l: &str, rhs: &str| (parse_term(l), parse_term(rhs));
+    let cands = vec![r("lt(x, 0)", "0"), r("add(x, 0)", "x"), r("lt(x, x)", "0"), r("sub(x, x)", "0"), r("xor(x, x)", "0")];
+    assert!(capped(cands.clone(), &[], 2) == cands[..2]);
+    assert!(capped(cands.clone(), &[LT], 2) == [cands[0], cands[1], cands[2], cands[3]]);
+    assert!(capped(cands.clone(), &[LT], 1) == [cands[0], cands[1]]);
+}
