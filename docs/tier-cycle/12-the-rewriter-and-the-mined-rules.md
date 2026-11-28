@@ -788,9 +788,30 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
 
   The `lt` share a mine is served is the `lt` streams' share of its extras (`streams::lt_share`, 7 of every 56, so 39 laws
   at 319 against 728 at 5828), which is why the cut is 28% here and 91% at 5828. No mine fills its `lt` group
-  (96-122 `lt` candidates at either cap), so the cap is not what costs the control here; the 0.9% is the lt-free
-  rules C4 mines with `lt` laws present (inference: rules differ in all 9 loops; a run without `lt` candidates scored
-  would confirm it). 147-201 rules a loop, 28-43 naming `lt`.
+  (96-122 `lt` candidates at either cap), so the cap is not what costs the control here; the 0.9% comes from
+  scoring `lt` candidates (w2 below: with none scored it goes). 147-201 rules a loop, 28-43 naming `lt`.
+- **After the merge (v1): scoring `lt` candidates is the 0.9%, and 728 `lt` extras give the 5828 cut at 319 for 26x the
+  work (w1, w2).** Main `328a604` at 319 extras and a cap of 800; run `2026-11-27-w1w2-ltextras`, script
+  `docs/runs/2026-11-27/scripts/ltextras.sh`, numbers `docs/runs/2026-11-27/ltextras-summary.txt`:
+
+  | arm | against | control held-out M by salt | control, all | change | `held_lt` | matches |
+  |---|---|---|---|---|---|---|
+  | AD8 (main `29be459`) | | 1230 / 1140 / 1132 | 3502 | | 8802 | 2.12 G |
+  | M0 (no switch) | AD8 | 1230 / 1142 / 1132 | 3504 | +0.06% | 8802 | 2.26 G (1.07x) |
+  | MC (`LT_ON_TOP=1`) | CD8 (C4) | 1241 / 1150 / 1141 | 3532 | identical | 6301 | 3.37 G |
+  | MW2 (`LT_ON_TOP=1`, `RULEMINER_TOP_CANDIDATES=0`) | AD8 | 1230 / 1137 / 1129 | 3496 | -0.2% | 8774 | 2.61 G (1.23x) |
+  | MW1 (`LT_ON_TOP=1`, `LT_EXTRAS_N=728`) | AD8 | 1185 / 1119 / 1169 | 3473 | -0.8% | 828 (-90.6%) | 54.4 G (25.7x) |
+
+  - **The merge is not fully opt-in.** M0 differs from AD8 in 6 of 9 loops: the merged pool has `lt` among its
+    operators and `lt` roots whatever `LT_ON_TOP` says (`miner/candidates.rs`, `Pool`), so a plain run mines 0-2 `lt`
+    rules a loop (`sub(0, -1) -> lt(0, -1)` and the like, `lt(0, -1)` as the constant 1). Control +0.06%, matches 1.07x.
+  - **MC repeats C4 exactly** (rules same in 9 of 9): the merge and w1/w2's defaults keep o1's code.
+  - **w2: the 0.9% comes from scoring `lt` candidates.** With the `lt` laws served and no candidate naming `lt` scored,
+    the control is -0.2% (better on 2 of 3 salts, equal on 1), `held_lt` is unchanged and training M rises to 535 (the
+    `lt` laws stay unsolved). No mine fills either cap, so the `lt` rules hurt by what they rewrite, not by slots.
+  - **w1: the cut transfers, the cost does not shrink.** 728 `lt` extras a mine at 319 plain extras cut `held_lt` 90.6%
+    (5828's 91.1%) with the control -0.8% (better on 2 of 3), but 321-375 `lt` candidates a mine and 212-267 `lt` rules
+    a loop (of 362-453) cost 25.7x AD8's matches, walk 33.8x, job cpu 10908 s against 578 s, against C5's 2.6x at 5828.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
