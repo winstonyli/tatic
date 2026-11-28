@@ -114,6 +114,7 @@ impl ExtrasPlan {
 
 impl MinerConfig {
     pub fn new(s: &Setup) -> Self {
+        let candidates = s.or("RULEMINER_CANDIDATES", 800);
         MinerConfig {
             rounds: s.or("RULEMINER_ROUNDS", usize::MAX),
             threads: s.or("RULEMINER_THREADS", 1).clamp(1, 12),
@@ -122,8 +123,8 @@ impl MinerConfig {
             lawfile: s.var("RULEMINER_LAWFILE").expect("RULEMINER_LAWFILE: the laws to mine").to_string(),
             guard: s.or("RULEMINER_GUARD", 120),
             no_dup_lhs: s.flag("RULEMINER_NODUPLHS", true),
-            candidates: s.or("RULEMINER_CANDIDATES", 800),
-            top_candidates: s.or("RULEMINER_TOP_CANDIDATES", s.or("RULEMINER_CANDIDATES", 800)),
+            candidates,
+            top_candidates: s.or("RULEMINER_TOP_CANDIDATES", candidates),
             top_words: crate::streams::top_words(s.flag("LT_ON_TOP", false)),
             extras: s.var("RULEMINER_EXTRAS_FROM").map(|from| {
                 let need = |k: &str| s.var(k).unwrap_or_else(|| panic!("RULEMINER_EXTRAS_FROM needs {k}"));
