@@ -816,11 +816,13 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     `top_words`). Run `2026-11-27-x1-ltpool` (main `161880b`, script `docs/runs/2026-11-27/scripts/ltpool.sh`, numbers
     `docs/runs/2026-11-27/ltpool-summary.txt`): with no switch, X0 against AD8 has the rules the same in 9 of 9 loops,
     control 3502 and no rule naming `lt`; with `LT_ON_TOP=1`, XC against MC has the rules the same in 9 of 9 loops.
-  - **y2: w1's 26x is the mine's greedy loop, not the served rules.** Matches while serving rise only 35.3 M to 38.8 M
-    (+10%); while mining they rise 2.08 G to 54.3 G. A mine's work is about rounds x candidates scored a round x
-    stragglers: rounds 73 to 208 (2.85x, one rule a round), candidates scored a round 279 to 648 (2.32x), stragglers
-    175 to 644 (3.7x, salt 1 mine 0); the product 24.5x matches the 25.2x in matches a mine. No few rules carry the
-    cost: it grows with every `lt` law served, and two of its factors (rounds, candidates) follow from the third.
+  - **y2: w1's 26x is the mine's scoring, not the served rules.** Matches while serving rise only 35.3 M to 38.8 M
+    (+10%); while mining they rise 2.08 G to 54.3 G. A candidate is already scored only on the laws whose trace it can
+    touch (`affected`, `miner/rounds.rs`), so the cost is scorings x laws a scoring x work a law, per mine (18 mines
+    an arm): rounds 73 to 208 (2.85x, one rule a round) at 279 to 648 scorings a round (2.32x), so 20 k to 135 k
+    scorings (6.7x); 10.7 to 29.4 laws a scoring (2.75x), so 216 k to 3.97 M law evaluations (18.4x); and 556 to 760
+    matches a law evaluation (1.37x). Join searches rise 25x (0.15 M to 3.82 M a mine) and 463 of the 466 s they take
+    are failed searches. No few rules carry the cost: it grows with every `lt` law served.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
