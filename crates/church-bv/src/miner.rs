@@ -55,7 +55,7 @@ fn mine(setup: &Arc<Setup>, extra: &[(Term, Term)]) -> (Vec<String>, usize) {
 
 /// The rounds of a mine over `laws`: the chosen rules and how many winners failed their proofs and rolled the rounds back.
 fn cover(job: &mut Job, laws: &Laws, cfg: &MinerConfig, base: &[(Term, Term)], clock: &Clock, extra: &[(Term, Term)]) -> (Vec<(Term, Term)>, usize) {
-    let (cands, rivals) = candidates(laws, cfg.no_dup_lhs, base, extra);
+    let (cands, rivals) = candidates(laws, cfg.top_words, cfg.no_dup_lhs, base, extra);
     clock.phase("candidate generation");
     // keep candidates whose left side matches a subterm of some straggler's normalized terms
     let applicable = |l: &Term| laws.stragglers.iter().any(|s| reaches(l, s));

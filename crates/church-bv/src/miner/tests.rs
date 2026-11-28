@@ -34,7 +34,7 @@ fn a_provers_rules_ignore_the_callers_switches() {
 /// every input (docs/tier-cycle/, "A pool route over three variables finds them").
 #[test]
 fn the_pool_finds_terms_over_three_variables() {
-    let mut pool = Pool::new(4);
+    let mut pool = Pool::new(4, &[LT]);
     let p = parse_term;
     assert!(pool.equal(&p("sub(add(x, z), add(y, z))")).contains(&p("sub(x, y)")));
     assert!(!pool.equal(&p("sub(add(x, z), add(y, z))")).contains(&p("sub(x, z)")));

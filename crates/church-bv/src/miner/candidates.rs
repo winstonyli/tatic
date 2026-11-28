@@ -9,14 +9,14 @@ pub(super) fn reaches(l: &Term, s: &Scored) -> bool {
 }
 
 /// The candidate rules for the stragglers (P3, P4), one per left side, and the other right sides of each left side (`rivals`).
-pub(super) fn candidates(laws: &Laws, no_dup_lhs: bool, base: &[(Term, Term)], extra: &[(Term, Term)]) -> (Vec<(Term, Term)>, hashbrown::HashMap<Term, Vec<(Term, Term)>>) {
+pub(super) fn candidates(laws: &Laws, words: &[usize], no_dup_lhs: bool, base: &[(Term, Term)], extra: &[(Term, Term)]) -> (Vec<(Term, Term)>, hashbrown::HashMap<Term, Vec<(Term, Term)>>) {
     let (n, kv, stragglers) = (laws.n, laws.kv, &laws.stragglers);
     // the pool's rules go down in the rule order, ties broken by `tie_greater` (reassociation rules; section 70); the step
     // budget and the same-term check in `rule_step` still back up termination, and soundness is unaffected
     // goal-directed candidates: abstract each arithmetic or `lt`-holding subterm of a straggler's normalized terms into a pattern over
     // at most `POOL_VARS` variables (cutting subterms into variables), and look for a smaller term over the same variables
     // with the same values (`Pool`)
-    let mut pool = Pool::new(n);
+    let mut pool = Pool::new(n, words);
     println!("RULEMINER pool of {} terms, {} distinct functions", pool.terms, pool.index.len());
     // patterns seen (`None`), and cross-side rules seen (`Some(rhs)`)
     let mut seen_pat: hashbrown::HashSet<(Term, Option<Term>)> = Default::default();
@@ -126,19 +126,20 @@ pub(super) fn capped(cands: Vec<(Term, Term)>, words: &[usize], cap: usize, top_
 /// two, docs/tier-cycle/, "A pool route over three variables finds them").
 const POOL_VARS: usize = 3;
 
-/// The pool route's terms: every term of up to 5 nodes over `POOL_VARS` variables and the constants, `lt` (a 0/1 word)
-/// among the operators, and the `lt` roots over two terms of up to 3 nodes past that, by their values on every width-n
-/// input (4096 bytes a term over three variables at width 4), all in one index.
+/// The pool route's terms: every term of up to 5 nodes over `POOL_VARS` variables and the constants, the words on top
+/// (`lt`, a 0/1 word, with `LT_ON_TOP`) among the operators, and those words' roots over two terms of up to 3 nodes past
+/// that, by their values on every width-n input (4096 bytes a term over three variables at width 4), all in one index. With
+/// no word on top it holds no `lt` term, so a plain mine proposes no rule naming one (x1, 2026-11-27).
 pub(super) struct Pool {
     memo: ValueMemo<u8>,
     /// The terms by value class (`ValueMemo::class`).
     index: hashbrown::HashMap<u32, Vec<Term>>,
-    /// The terms indexed, `lt` terms included (more than stage 0's pool, which kept `lt` roots apart).
+    /// The terms indexed.
     terms: usize,
 }
 
 impl Pool {
-    pub(super) fn new(n: usize) -> Pool {
+    pub(super) fn new(n: usize, words: &[usize]) -> Pool {
         let size = 5;
         let mut by_size: Vec<Vec<Term>> = vec![vec![]; size + 1];
         by_size[1] = (0..POOL_VARS).map(Term::v).chain([Term::ZERO, Term::ONES]).collect();
@@ -151,7 +152,7 @@ impl Pool {
             for i in 1..sz - 1 {
                 for l in &by_size[i] {
                     for r in &by_size[sz - 1 - i] {
-                        for o in [0usize, 1, 2, 3, 4, LT] {
+                        for o in (0usize..5).chain(words.iter().copied()) {
                             level.push(Term::op(o, *l, *r));
                         }
                     }
@@ -159,9 +160,9 @@ impl Pool {
             }
             by_size[sz] = level;
         }
-        // the `lt` roots over operands of up to 3 nodes whose sizes sum to 5 or more (the smaller ones are in `by_size`)
-        let big_lt = (1..=3).flat_map(|i| (1..=3).filter(move |j| i + j >= 5).map(move |j| (i, j)));
-        let lts: Vec<Term> = big_lt.flat_map(|(i, j)| by_size[i].iter().flat_map(|a| by_size[j].iter().map(|b| Term::op(LT, *a, *b))).collect::<Vec<_>>()).collect();
+        // the words' roots over operands of up to 3 nodes whose sizes sum to 5 or more (the smaller ones are in `by_size`)
+        let big = (1..=3).flat_map(|i| (1..=3).filter(move |j| i + j >= 5).map(move |j| (i, j)));
+        let lts: Vec<Term> = words.iter().flat_map(|&w| big.clone().flat_map(|(i, j)| by_size[i].iter().flat_map(|a| by_size[j].iter().map(|b| Term::op(w, *a, *b))).collect::<Vec<_>>()).collect::<Vec<_>>()).collect();
         let mut pool = Pool { memo: ValueMemo::exhaustive(n, POOL_VARS), index: Default::default(), terms: 0 };
         for t in by_size.iter().flatten().chain(&lts) {
             pool.index.entry(pool.memo.class(t)).or_default().push(*t);
@@ -244,7 +245,7 @@ mod tests {
     /// is found, and no class lists a term twice (the `lt` roots past 5 nodes join the operator loop's without overlap).
     #[test]
     fn the_pool_over_lt_meets_words_without_duplicates() {
-        let mut pool = Pool::new(4);
+        let mut pool = Pool::new(4, &[LT]);
         let p = parse_term;
         assert!(pool.equal(&p("and(lt(x, y), sub(0, -1))")).contains(&p("lt(x, y)")), "a word meets an lt");
         assert!(pool.equal(&p("lt(x, x)")).contains(&Term::ZERO), "an lt meets a constant");
@@ -253,5 +254,14 @@ mod tests {
             let set: hashbrown::HashSet<&Term> = g.iter().collect();
             assert_eq!(set.len(), g.len(), "a class lists a term twice");
         }
+    }
+
+    /// With no word on top the pool holds no `lt` term (x1): a plain mine proposes no rule naming `lt`.
+    #[test]
+    fn the_pool_offers_lt_only_on_top() {
+        let p = parse_term;
+        assert!(!Pool::new(4, &[]).equal(&p("sub(0, -1)")).contains(&p("lt(0, -1)")), "lt off: no lt term");
+        assert!(Pool::new(4, &[LT]).equal(&p("sub(0, -1)")).contains(&p("lt(0, -1)")), "lt on top: lt terms");
+        assert!(Pool::new(4, &[]).index.values().flatten().all(|t| !t.contains_op(LT)));
     }
 }
