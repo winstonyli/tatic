@@ -774,6 +774,23 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
   extras are large, and from 800 to 1200 it buys 5.4% more for 1.6x the work, from 1200 to 1600 0.6%.
   So the default cap is 800 from t1 (2026-11-27, `the_candidate_cap_defaults_to_800`): main's baselines at 319 extras move
   by about 0.5% of control M and 13% of matches; runs before it at the default mined at 400.
+- **At main's default extras, `lt` on top costs the control about 1% and cuts `held_lt` 28% (u1).** C4's exe with
+  `LT_ON_TOP=1` and no `EXTRAS_N` (319 a mine), at caps of 400 (CD) and 800 (CD8) a group, against main at the same
+  caps (AD, AD8, cached from s1); run `2026-11-27-u1-lt319`, script `docs/runs/2026-11-27/scripts/lt319.sh`, numbers
+  `docs/runs/2026-11-27/lt319-summary.txt`:
+
+  | cap | arm | control held-out M by salt | control, all | change | `held_lt` | matches |
+  |---|---|---|---|---|---|---|
+  | 400 | AD | 1201 / 1140 / 1145 | 3486 | | 8802 | 1.88 G |
+  | 400 | CD | 1221 / 1183 / 1131 | 3535 | +1.4% (worse on 2 of 3) | 6288 (-28.6%) | 3.03 G (1.61x) |
+  | 800 | AD8 | 1230 / 1140 / 1132 | 3502 | | 8802 | 2.12 G |
+  | 800 | CD8 | 1241 / 1150 / 1141 | 3532 | +0.9% (worse on 3 of 3) | 6301 (-28.4%) | 3.37 G (1.59x) |
+
+  The `lt` share a mine is served is the `lt` streams' share of its extras (`streams::lt_share`, 7 of 63, so about 35 laws
+  at 319 against about 650 at 5828), which is why the cut is 28% here and 91% at 5828. No mine fills its `lt` group
+  (96-122 `lt` candidates at either cap), so the cap is not what costs the control here; the 0.9% is the lt-free
+  rules C4 mines with `lt` laws present (inference: rules differ in all 9 loops; a run without `lt` candidates scored
+  would confirm it). 147-201 rules a loop, 28-43 naming `lt`.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.

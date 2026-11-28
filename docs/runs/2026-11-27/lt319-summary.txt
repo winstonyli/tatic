@@ -1,0 +1,36 @@
+CD: salt 1: M A 114 B 165; held A 1201 B 1221; jobcpu A 191.53 B 243.94; work A walk=110809185 match=577759350 op=231809138 B walk=214622844 match=979890406 op=379352173 salt 2: M A 117 B 157; held A 1140 B 1183; jobcpu A 214.58 B 241.89; work A walk=117864054 match=654955970 op=264928875 B walk=199719134 match=972697024 op=393659838 salt 3: M A 115 B 161; held A 1145 B 1131; jobcpu A 235.80 B 219.80; work A walk=119472743 match=645810235 op=255332355 B walk=224967209 match=1077436044 op=418702248  lt A 8802 B 6288
+total A: M 346; held 3486; wall 181 s, job cpu 642 s; memo peak 40838 terms; peakproc max 3586; work walk=348145982 match=1878525555 op=752070368
+total B: M 483; held 3535; wall 169 s, job cpu 706 s; memo peak 46305 terms; peakproc max 3330; work walk=639309187 match=3030023474 op=1191714259
+     10 RULEMINER 400 applicable candidates (cap 400)
+      1 RULEMINER 522 applicable candidates (cap 400 a group, 122 naming a word on top)
+      1 RULEMINER 516 applicable candidates (cap 400 a group, 116 naming a word on top)
+      1 RULEMINER 514 applicable candidates (cap 400 a group, 114 naming a word on top)
+      1 RULEMINER 510 applicable candidates (cap 400 a group, 110 naming a word on top)
+      1 RULEMINER 509 applicable candidates (cap 400 a group, 109 naming a word on top)
+rules 147 lt 41
+rules 139 lt 32
+rules 163 lt 29
+rules 155 lt 33
+rules 173 lt 36
+rules 147 lt 28
+rules 150 lt 29
+rules 174 lt 37
+rules 168 lt 35
+CD8: salt 2: M A 115 B 156; held A 1140 B 1150; jobcpu A 254.80 B 255.22; work A walk=126420427 match=744185725 op=291635411 B walk=217271703 match=1101677658 op=426875178 salt 1: M A 113 B 163; held A 1230 B 1241; jobcpu A 221.03 B 256.14; work A walk=124574143 match=657948985 op=252203254 B walk=236685006 match=1095590329 op=408033139 salt 3: M A 116 B 162; held A 1132 B 1141; jobcpu A 267.14 B 267.52; work A walk=127328347 match=714049623 op=273225158 B walk=238869537 match=1173572596 op=447099406  lt A 8802 B 6301
+total A: M 344; held 3502; wall 203 s, job cpu 743 s; memo peak 42081 terms; peakproc max 3330; work walk=378322917 match=2116184333 op=817063823
+total B: M 481; held 3532; wall 172 s, job cpu 779 s; memo peak 45018 terms; peakproc max 3330; work walk=692826246 match=3370840583 op=1282007723
+      2 RULEMINER 537 applicable candidates (cap 800)
+      1 RULEMINER 692 applicable candidates (cap 800 a group, 105 naming a word on top)
+      1 RULEMINER 671 applicable candidates (cap 800 a group, 114 naming a word on top)
+      1 RULEMINER 669 applicable candidates (cap 800 a group, 96 naming a word on top)
+      1 RULEMINER 660 applicable candidates (cap 800 a group, 109 naming a word on top)
+      1 RULEMINER 657 applicable candidates (cap 800 a group, 116 naming a word on top)
+rules 175 lt 43
+rules 153 lt 32
+rules 177 lt 30
+rules 174 lt 33
+rules 198 lt 36
+rules 162 lt 28
+rules 159 lt 29
+rules 192 lt 36
+rules 201 lt 35
