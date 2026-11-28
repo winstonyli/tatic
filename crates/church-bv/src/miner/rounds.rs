@@ -223,6 +223,8 @@ pub(super) fn disjoint_batch(first: usize, gains: &[(i64, usize)], affected: &[V
     order.into_iter().filter(|(_, j)| affected[*j].iter().all(|s| !taken.contains(s)) && { taken.extend(&affected[*j]); true }).map(|(_, j)| j).collect()
 }
 
+
+
 impl<'a> Rounds<'a> {
     pub(super) fn new(scorer: &'a Scorer<'a>, prover: &'a Prover, provable: &'a [(Term, Term)], rivals: &'a hashbrown::HashMap<Term, Vec<(Term, Term)>>, cfg: &'a MinerConfig, clock: &'a Clock) -> Self {
         let (proof_tx, proof_rx) = std::sync::mpsc::channel::<(usize, Result<bool, WorkerPanicked>)>();
@@ -505,7 +507,8 @@ impl<'a> Rounds<'a> {
                 };
                 let next = self.state(job, s.chosen.iter().chain(&rules).cloned().collect());
                 let shown: Vec<String> = rules.iter().map(|r| format!("{} -> {}", r.0.show(), r.1.show())).collect();
-                let line = format!("RULEMINER chosen (+{} fixed, -{} size): {}", self.scorer.count(&next.covered) - self.scorer.count(&s.covered), s.size - next.size, shown.join("\nRULEMINER chosen (batch): "));
+                let line = format!("RULEMINER chosen (+{} fixed, -{} size): {}", self.scorer.count(&next.covered) - self.scorer.count(&s.covered), s.size - next.size, shown.join("
+RULEMINER chosen (batch): "));
                 self.phase("rule-set evaluation");
                 open.push(Open { before: s, round, proof, line, rules: rules.iter().map(rule_show).collect() });
                 (s, round) = (next, round + 1);
