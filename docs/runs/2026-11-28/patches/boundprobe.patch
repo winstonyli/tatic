@@ -1,0 +1,58 @@
+diff --git a/crates/church-bv/src/entry.rs b/crates/church-bv/src/entry.rs
+index 5e3e22f..469bc07 100644
+--- a/crates/church-bv/src/entry.rs
++++ b/crates/church-bv/src/entry.rs
+@@ -5,7 +5,9 @@
+ use std::process::ExitCode;
+ 
+ /// The subcommands and what they run.
+-const TABLE: [(&str, fn()); 5] = [
++const TABLE: [(&str, fn()); 6] = [
++    // PROBE (boundprobe worktree only): one mine in this process
++    ("mine", || crate::miner::run(&crate::job::Setup::process())),
+     ("sweep", crate::driver::run_sweep),
+     ("worker", crate::driver::run_worker),
+     ("loop-stream", crate::driver::run_loop_stream),
+diff --git a/crates/church-bv/src/miner/rounds.rs b/crates/church-bv/src/miner/rounds.rs
+index 43933db..5fe26fd 100644
+--- a/crates/church-bv/src/miner/rounds.rs
++++ b/crates/church-bv/src/miner/rounds.rs
+@@ -309,6 +309,19 @@ impl<'a> Rounds<'a> {
+             let gain = |si: usize, w: i64| if covered[si] { 0 } else { w };
+             affected[i].iter().map(|&si| if si < stragglers.len() { gain(si, 1000) + base_eval[si].1 } else { gain(si, guard_w) }).sum()
+         };
++        // BPROBE: R(C), the laws whose rewriting (not join) trace C's lhs matches where C comes first
++        let rewrites: Vec<hashbrown::HashSet<usize>> = provable.iter().map(|c| {
++            let before = |fired: &(Term, Term)| rank.get(fired).is_none_or(|&f| rank[c] < f);
++            index.touched(c, |f| !matches!(f, Fired::Join) && f.preempted_by(before)).into_iter().collect()
++        }).collect();
++        let tight = |i: usize| -> i64 {
++            let gain = |si: usize, w: i64| if covered[si] { 0 } else { w };
++            affected[i].iter().map(|&si| if si < stragglers.len() { gain(si, 1000) + if rewrites[i].contains(&si) { base_eval[si].1 } else { 0 } } else { gain(si, guard_w) }).sum()
++        };
++        let nosize = |i: usize| -> i64 {
++            let gain = |si: usize, w: i64| if covered[si] { 0 } else { w };
++            affected[i].iter().map(|&si| if si < stragglers.len() { gain(si, 1000) } else { gain(si, guard_w) }).sum()
++        };
+         let order = by_bound(provable, chosen, bound);
+         self.bound_time += t0.elapsed();
+         // the candidates are scored on `RULEMINER_THREADS` workers (default 1; keep at most 12), each with its own intern
+@@ -419,6 +432,18 @@ impl<'a> Rounds<'a> {
+             }
+             (winner, gains)
+         });
++        {
++            let f = winner.map_or(i64::MAX, |w| results[w].as_ref().unwrap().0);
++            let (mut n, mut viol, mut l) = ([0usize; 3], 0usize, [0usize; 3]);
++            let mut maxdiff = 0i64;
++            for &(_, i) in &order {
++                let bs = [bound(i), tight(i), nosize(i)];
++                for k in 0..3 { if bs[k] >= f { n[k] += 1; l[k] += affected[i].len(); } }
++                if let Some(r) = &results[i] { if r.0 > bs[1] { viol += 1; maxdiff = maxdiff.max(r.0 - bs[1]); } }
++            }
++            let ls: usize = order[..next].iter().map(|&(_, i)| affected[i].len()).sum();
++            println!("BPROBE F={f} scored={next} laws={ls} nB={} nT={} n0={} lB={} lT={} l0={} viol={viol} maxdiff={maxdiff}", n[0], n[1], n[2], l[0], l[1], l[2]);
++        }
+         self.scorings += next;
+         self.skipped += order.len() - next;
+         self.phase(&format!("round over {} of {} candidates", next, provable.len()));

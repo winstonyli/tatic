@@ -844,6 +844,21 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     index 5.8%; `rewrite` under `rewrite_plan` is 17.5%, `RuleTable::new` (a rule table built per scoring,
     `Rules::with_mined`) 4.9%, and the winners' proofs (`Prover::holds`) 7.0%. With 99% of searches failing (98.6% of
     the count, 99.5% of their time), failed searches are about half the mine's CPU.
+  - **e1: a tighter gain bound cuts 4.5% of the candidates that reach the winner's gain, and 0.3% of their laws.** A
+    read-only survey (each claim checked by two skeptics) found one tightening argued to keep every winner: a straggler
+    that a candidate reaches only through a join step (its left side matches no rewriting item it would come before)
+    cannot change size, since size comes from `normal`'s rewrites alone and the join neither rewrites nor spends their
+    budget, so its size drops out of the bound and its 1000 stays. The argument is read from the code, not tested. A replay
+    of c1's mine (run `2026-11-28-e1-boundprobe3`, patch `docs/runs/2026-11-28/patches/boundprobe.patch` on b576155,
+    script `docs/runs/2026-11-28/scripts/boundprobe.sh`) counts, in each round with a winner (259 of 260), the candidates
+    not yet chosen whose bound reaches the winner's gain. No scored gain exceeds the tightened bound (0 of 197084; the
+    candidates it newly excludes are never scored, so this checks only the others), and the chosen rules equal the saved
+    log's. 196211 candidates reach the gain with today's bound and 187337 with the tightened one (-4.5%), touching 5790665
+    and 5771154 laws (-0.3%). With every size term dropped, which is no bound but a ceiling for any size tightening (a lower
+    bound on normal forms, a size pass before the join), 145662 (-25.8%) and 5704429 laws (-1.5%). The candidates cut touch
+    2.2 laws each (1.7 at the ceiling) against 29.5 on average; probably the 1000 per affected uncovered straggler keeps the
+    costly ones above the winner, so only knowing which stragglers a candidate cannot fix, or a cheaper scoring, would
+    reach them (inference; laws touched stand in for cost, not timed). Not built.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
