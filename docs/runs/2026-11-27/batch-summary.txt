@@ -1,0 +1,45 @@
+Z0: salt 1: M A 113 B 113; held A 1230 B 1230; jobcpu A 183.55 B 188.47; work A walk=124574143 match=657949292 op=252230999 B walk=124574143 match=657947525 op=252231144 salt 2: M A 115 B 115; held A 1140 B 1140; jobcpu A 204.67 B 207.62; work A walk=126420427 match=744184889 op=291663295 B walk=126420427 match=744185873 op=291663267 salt 3: M A 116 B 116; held A 1132 B 1132; jobcpu A 173.56 B 180.14; work A walk=127328347 match=714046644 op=273253086 B walk=127328347 match=714044874 op=273253290  lt A 8802 B 8802
+total A: M 344; held 3502; wall 135 s, job cpu 562 s; memo peak 42081 terms; peakproc max 3330; work walk=378322917 match=2116180825 op=817147380
+total B: M 344; held 3502; wall 143 s, job cpu 576 s; memo peak 42081 terms; peakproc max 3330; work walk=378322917 match=2116178272 op=817147701
+streams_ab: rules same in 9 of 9 loops; 0 of 6 arms failed
+ A rounds 1306 batch 0 mine match 2080855567
+ B rounds 1306 batch 0 mine match 2080853014
+rules 130 lt 0
+rules 116 lt 0
+rules 148 lt 0
+rules 142 lt 0
+rules 173 lt 0
+rules 132 lt 0
+rules 120 lt 0
+rules 163 lt 0
+rules 164 lt 0
+ZB: salt 1: M A 113 B 112; held A 1230 B 1222; jobcpu A 183.55 B 165.09; work A walk=124574143 match=657949292 op=252230999 B walk=115077894 match=623610680 op=237938263 salt 2: M A 115 B 117; held A 1140 B 1130; jobcpu A 204.67 B 188.72; work A walk=126420427 match=744184889 op=291663295 B walk=122570891 match=718881333 op=282174765 salt 3: M A 116 B 116; held A 1132 B 1138; jobcpu A 173.56 B 211.28; work A walk=127328347 match=714046644 op=273253086 B walk=126922582 match=711456795 op=272140921  lt A 8802 B 8802
+total A: M 344; held 3502; wall 135 s, job cpu 562 s; memo peak 42081 terms; peakproc max 3330; work walk=378322917 match=2116180825 op=817147380
+total B: M 345; held 3490; wall 142 s, job cpu 565 s; memo peak 41973 terms; peakproc max 3586; work walk=364571367 match=2053948808 op=792253949
+streams_ab: rules same in 1 of 9 loops; 0 of 6 arms failed
+ A rounds 1306 batch 0 mine match 2080855567
+ B rounds 1275 batch 11 mine match 2018245219
+rules 117 lt 0
+rules 120 lt 0
+rules 148 lt 0
+rules 144 lt 0
+rules 160 lt 0
+rules 132 lt 0
+rules 120 lt 0
+rules 163 lt 0
+rules 164 lt 0
+ZW: salt 1: M A 146 B 143; held A 1185 B 1164; jobcpu A 3458.80 B 4125.56; work A walk=4021082730 match=17772693413 op=5094201183 B walk=3820058265 match=16761973561 op=4855388037 salt 2: M A 148 B 146; held A 1119 B 1088; jobcpu A 3665.20 B 4564.92; work A walk=4409511272 match=18403534820 op=5396197966 B walk=4434556533 match=18714763581 op=5426487514 salt 3: M A 151 B 152; held A 1169 B 1164; jobcpu A 3784.22 B 3513.73; work A walk=4340106114 match=18196747524 op=5365630348 B walk=4308664835 match=18254096952 op=5320856782  lt A 828 B 993
+total A: M 445; held 3473; wall 2540 s, job cpu 10908 s; memo peak 95515 terms; peakproc max 3330; work walk=12770700116 match=54372975757 op=15856029497
+total B: M 441; held 3416; wall 3417 s, job cpu 12204 s; memo peak 95651 terms; peakproc max 3330; work walk=12563279633 match=53730834094 op=15602732333
+streams_ab: rules same in 0 of 9 loops; 0 of 6 arms failed
+ A rounds 3753 batch 0 mine match 54334206214
+ B rounds 3672 batch 46 mine match 53691906058
+rules 389 lt 257
+rules 392 lt 237
+rules 390 lt 225
+rules 374 lt 214
+rules 453 lt 267
+rules 395 lt 233
+rules 415 lt 261
+rules 398 lt 233
+rules 422 lt 243

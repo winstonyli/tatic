@@ -823,6 +823,13 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     scorings (6.7x); 10.7 to 29.4 laws a scoring (2.75x), so 216 k to 3.97 M law evaluations (18.4x); and 556 to 760
     matches a law evaluation (1.37x). Join searches rise 25x (0.15 M to 3.82 M a mine) and 463 of the 466 s they take
     are failed searches. No few rules carry the cost: it grows with every `lt` law served.
+  - **z1: taking several rules a round does not cut the cost.** `RULEMINER_BATCH` adds, after a round's winner, every
+    scored candidate with a gain on laws none taken touches (`miner/rounds.rs`, `disjoint_batch`). Run `2026-11-27-z1-batch`
+    (main `0846a32`, script `docs/runs/2026-11-27/scripts/batch.sh`, numbers `docs/runs/2026-11-27/batch-summary.txt`):
+    off, Z0 has the rules of X0 in 9 of 9 loops. On, a round rarely has a second taker: 11 batch rules in 1275 rounds on
+    a plain run (ZB, control 3490 against 3502, matches -2.9%) and 46 in 3672 on w1's `lt` extras (ZW: rounds -2.2%,
+    matches -1.2%, control 3416 against 3473, `held_lt` 993 against 828). A round scores only the candidates whose bound
+    reaches the best gain so far, and those that gain mostly touch the winner's laws, so the rounds factor stays.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
