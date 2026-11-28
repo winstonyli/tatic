@@ -143,14 +143,18 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **Learn which rule wins at each overlapping pair, or complete overlaps Knuth-Bendix style so order stops mattering** — why: needs a critical-pair finder, or is "most work"; the pooled library had about 1000 critical pairs (overlaps are still found by `rule_overlaps`, `crates/church-bv/src/rewrite/rules.rs`). Trigger: none stated. Evidence: `docs/tier-cycle/` ("Rule order"). Status: parked (joinability units and the critical-pair finder were built, then deleted with the pooled library on 2026-10-23; tag `v0.2.0` has them).
 - **On a cycle cut, return a canonical cycle member (for example the `show()`-least term visited)** — why: it would let both sides of 59 of 101 floor laws meet, but the bounded join removed the whole floor, including the 37 cmp3d permutation laws a canonical member would not reach. Trigger: none. Evidence: `docs/tier-cycle/` ("Completion on the floor"), `docs/tier-cycle/` ("The bounded join removes the floor"). Status: decided against (superseded by the join). A learned table of class representatives does the canonical job differently: each class's smallest enumerated term, not a cycle member ("A learned table of representatives: the probe"; candidate 4 in `docs/learned-vs-fixed.md`).
 - **Cheaper join searches: an early cut of failing searches, and a two-level match index** — what: the two levers left
-  of the 2026-10-18 join survey. Why parked: each is bounded. Failed searches were 26% of salt 6's cmp3d mine's search
-  time (23-48% in mines with extras), so an early cut saves at most about a quarter (the gain bound saves no time); a
-  two-level match index saves at most about 10%. Built from the same survey: the interner's per-thread cache, lazy join
+  of the 2026-10-18 join survey. Why parked: each was bounded. Failed searches were 26% of salt 6's cmp3d mine's search
+  time (23-48% in mines with extras), so an early cut saved at most about a quarter (the gain bound saves no time); a
+  two-level match index saves at most about 10%. That bound no longer holds with `lt` on top: on w1's 728 `lt` extras
+  failed searches are 463 of a mine's 466 s of searches (99%), at 25x the searches (`docs/tier-cycle/`, "`lt` served on top of
+  main's laws: the control still rises (j1, 2026-11-27)", y2), so a cut that fails a search early bounds that time,
+  not a quarter of it: at most about half of such a mine's CPU, `join_search` being 49.9% of the profile of one w1 mine
+  (same section, c1). Built from the same survey: the interner's per-thread cache, lazy join
   steps (7ee55b3), the stages' loops in lanes (397dcf2), lock-free interner reads, the size bound before matching and
   the interner's hash tags (8de04c1, 2de4854), and the spine deferral (eabd8d5). The operator-invariant cut fired 0
   times (run `2026-10-18-join-count`), and join memos shared by a loop's two mines run in separate processes: both
   decided against. Trigger: join cost becomes the limit; at 4950 large extras the join is 67% of a sweep's busy samples
-  (run `2026-10-26-cu14-d3-prof`). Evidence: `docs/tier-cycle/`, "The miner sees the join", "The interner's
+  (run `2026-10-26-cu14-d3-prof`); met with `lt` on top (w1: job CPU 10908 s against 578 s). Evidence: `docs/tier-cycle/`, "The miner sees the join", "The interner's
   per-thread cache", "Where an extras mine's time goes", "Lazy join steps, and sweeps in lanes", "Counts behind those
   levers". Status: parked (not built). The join levers tried and decided against, each exact:
   (a) *the step's whole term made only when expanded* (branch `lazy-view` on origin, a7eccef and 984bde2; patches

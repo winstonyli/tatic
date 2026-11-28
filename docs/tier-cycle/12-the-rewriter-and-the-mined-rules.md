@@ -830,6 +830,20 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     a plain run (ZB, control 3490 against 3502, matches -2.9%) and 46 in 3672 on w1's `lt` extras (ZW: rounds -2.2%,
     matches -1.2%, control 3416 against 3473, `held_lt` 993 against 828). A round scores only the candidates whose bound
     reaches the best gain so far, and those that gain mostly touch the winner's laws, so the rounds factor stays.
+  - **c1: most scorings gain nothing, a seeded memo does not pay, and the failed searches are half the mine.** A probe
+    (run `2026-11-28-c1-joinprobe`, patch `docs/runs/2026-11-28/patches/joinprobe.patch` on c4d4962, script
+    `docs/runs/2026-11-28/scripts/joinprobe.sh`) reruns MW1's salt 1 mine 0 (243 rules) alone: with the probe off and on,
+    the chosen rules and the join's counts (6355049 searches, 90469 met) equal the saved log's. 154175 of its 197084
+    scorings (78%) gain nothing and take 4.55 M of its 6.52 M scored law evaluations (70%); rescored on the main thread
+    (every 16th, 12441), they take 84% of the scoring time and 81% of the searches. Seeding each scoring with the last
+    evaluation's memo, cut to what the candidate cannot touch (`RewriteMemo::filtered`), gives every gain unchanged (12441
+    of 12441) but cuts searches only 5.7% and scoring time 18%, and the cut costs 9.4 s to save 4.3 s; that suggests (not measured) a candidate's searches are mostly new pairs, made by its
+    own rewriting. A samply profile with debug info of the mine with the probe off (826 k busy samples; 7.6% of stacks cut
+    at the frame limit, so callers read up to that low) puts `join_search` at 49.9% of the mine: `join_walk` 46.2%, of it
+    the step callback 24.4% (`subst_pat` 7.5%, `subst_sig` 4.2%, its own code 9.5%), `match_pat` 5.3% and the pattern
+    index 5.8%; `rewrite` under `rewrite_plan` is 17.5%, `RuleTable::new` (a rule table built per scoring,
+    `Rules::with_mined`) 4.9%, and the winners' proofs (`Prover::holds`) 7.0%. With 99% of searches failing (98.6% of
+    the count, 99.5% of their time), failed searches are about half the mine's CPU.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.

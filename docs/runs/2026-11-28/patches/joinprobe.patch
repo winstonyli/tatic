@@ -1,0 +1,157 @@
+diff --git a/crates/church-bv/src/entry.rs b/crates/church-bv/src/entry.rs
+index 5e3e22f..74553a2 100644
+--- a/crates/church-bv/src/entry.rs
++++ b/crates/church-bv/src/entry.rs
+@@ -5,7 +5,9 @@
+ use std::process::ExitCode;
+ 
+ /// The subcommands and what they run.
+-const TABLE: [(&str, fn()); 5] = [
++const TABLE: [(&str, fn()); 6] = [
++    // PROBE (joinprobe worktree only): one mine in this process, for samply
++    ("mine", || crate::miner::run(&crate::job::Setup::process())),
+     ("sweep", crate::driver::run_sweep),
+     ("worker", crate::driver::run_worker),
+     ("loop-stream", crate::driver::run_loop_stream),
+diff --git a/crates/church-bv/src/miner/rounds.rs b/crates/church-bv/src/miner/rounds.rs
+index 43933db..1043011 100644
+--- a/crates/church-bv/src/miner/rounds.rs
++++ b/crates/church-bv/src/miner/rounds.rs
+@@ -188,6 +188,20 @@ pub(super) struct Rounds<'a> {
+     /// rivals' proofs (`best_rival`), proved and failed, and their time: unlike a winner's, on this thread
+     rival_proofs: [usize; 2],
+     rival_time: std::time::Duration,
++    probe: Probe,
++}
++
++/// PROBE (joinprobe worktree only): `PROBE_EVERY=k` rescoring every kth scoring on the main thread; `[arm][zero gain]`.
++#[derive(Default)]
++struct Probe {
++    every: usize,
++    zero: [usize; 2],
++    n: [usize; 2],
++    same: [usize; 2],
++    diffs: [usize; 2],
++    filter_nanos: [u64; 2],
++    nanos: [[u64; 2]; 2],
++    join: [[JoinCost; 2]; 2],
+ }
+ 
+ /// The candidates a round scores, by their gain's bound, largest first, ties to the earlier: those not chosen already. A
+@@ -235,6 +249,7 @@ impl<'a> Rounds<'a> {
+             skipped: 0,
+             rival_proofs: [0; 2],
+             rival_time: std::time::Duration::ZERO,
++            probe: Probe { every: std::env::var("PROBE_EVERY").ok().and_then(|v| v.parse().ok()).unwrap_or(0), ..Default::default() },
+         }
+     }
+ 
+@@ -321,10 +336,10 @@ impl<'a> Rounds<'a> {
+         // store"). Expressions are per thread, so each worker grows its own (1.5x
+         // faster scoring on cmp3d, docs/tier-cycle/, "Miner speedups")
+         // a rule's gain on top of the rules chosen so far; it changes only the laws `aff` it can touch
+-        let score_rule = |job: &mut Job, rule: &(Term, Term), aff: &[usize]| -> (i64, Vec<bool>, i64) {
++        let score_seeded = |job: &mut Job, rule: &(Term, Term), aff: &[usize], seed: Option<RewriteMemo>| -> (i64, Vec<bool>, i64) {
+             let mut with = chosen.clone();
+             with.push(*rule);
+-            let (fresh, _) = scorer.score_laws(job, &with, aff, true, None);
++            let (fresh, _) = scorer.score_laws(job, &with, aff, true, seed);
+             scorer.law_evals.fetch_add(scorer.all_laws.len(), std::sync::atomic::Ordering::Relaxed);
+             scorer.law_reuses.fetch_add(scorer.all_laws.len() - aff.len(), std::sync::atomic::Ordering::Relaxed);
+             let mut ev: Vec<(bool, i64)> = base_eval.iter().map(|e| (e.0, e.1)).collect();
+@@ -334,6 +349,7 @@ impl<'a> Rounds<'a> {
+             let (f, sz) = (ev.iter().map(|e| e.0).collect::<Vec<bool>>(), ev.iter().map(|e| e.1).sum::<i64>());
+             ((scorer.count(&f) - scorer.count(covered)) * 1000 + (scorer.guarded(&f) - scorer.guarded(covered)) * guard_w + (size - sz), f, sz)
+         };
++        let score_rule = |job: &mut Job, rule: &(Term, Term), aff: &[usize]| score_seeded(job, rule, aff, None);
+         // the winner's left side with another right side: same affected laws, proved only if it would win
+         // rivals are not proved before scoring, so they are scored by counting only (`Rules::counting`); scoring compiles no plans, so an
+         // unprovable rival (`sub(x, shl1(x, 0)) -> sub(shr1(0, 0), x)` once the promoted rules are out) is never proved
+@@ -350,6 +366,7 @@ impl<'a> Rounds<'a> {
+         // candidates whose bound reaches the next best
+         let mut results: Vec<Option<(i64, Vec<bool>, i64)>> = vec![None; provable.len()];
+         let mut next = 0;
++        let frozen = job.join_store.as_ref().and_then(JoinStoreUse::frozen);
+         let (winner, rival_gains) = std::thread::scope(|sc| {
+             // one queue for all workers: each takes the next candidate when it is free, so a chunk ends when its last
+             // candidate is scored rather than when the slowest worker's fixed share is; the winner's rivals go through it too,
+@@ -357,8 +374,6 @@ impl<'a> Rounds<'a> {
+             let (done_tx, done_rx) = std::sync::mpsc::channel();
+             let (work, queue) = std::sync::mpsc::channel::<(usize, Option<usize>)>();
+             let queue = std::sync::Arc::new(std::sync::Mutex::new(queue));
+-            // the join store as this round starts, for the workers
+-            let frozen = job.join_store.as_ref().and_then(JoinStoreUse::frozen);
+             for _ in 0..threads {
+                 let (done_tx, score_job, queue, join_workers, frozen, setup) = (done_tx.clone(), &score_job, queue.clone(), &scorer.join_workers, frozen.clone(), job.setup().clone());
+                 let worker = move || {
+@@ -421,6 +436,53 @@ impl<'a> Rounds<'a> {
+         });
+         self.scorings += next;
+         self.skipped += order.len() - next;
++        // PROBE (joinprobe worktree only): the scorings that gained nothing, and every `every`th scoring rescored here, on a
++        // fresh job reading the frozen store as a worker does, from an empty memo (arm 0) and seeded with the last
++        // evaluation's memo cut to what the rules in or out cannot touch (arm 1)
++        for &(_, i) in &order[..next] {
++            if results[i].as_ref().unwrap().0 <= 0 {
++                self.probe.zero[0] += 1;
++                self.probe.zero[1] += affected[i].len();
++            }
++        }
++        if self.probe.every > 0 {
++            let sm = self.state_memo.take();
++            let jobs = &mut [Job::new(job.setup().clone()), Job::new(job.setup().clone())];
++            for pj in jobs.iter_mut() {
++                pj.join_store = frozen.clone().map(JoinStoreUse::Read);
++            }
++            for &(_, i) in order[..next].iter().step_by(self.probe.every) {
++                let want = results[i].as_ref().unwrap().0;
++                let z = (want <= 0) as usize;
++                let rule = &provable[i];
++                let mut with = chosen.clone();
++                with.push(*rule);
++                self.probe.n[z] += 1;
++                for (arm, pj) in jobs.iter_mut().enumerate() {
++                    let t = Instant::now();
++                    let seed = if arm == 0 {
++                        None
++                    } else {
++                        sm.as_ref().map(|(was, m)| {
++                            let changed: Vec<&(Term, Term)> = was.iter().chain(&with).filter(|r| was.contains(*r) != with.contains(*r)).collect();
++                            m.filtered(|tr| !changed.iter().any(|r| tr.touched_by(r, |_| true)))
++                        })
++                    };
++                    self.probe.filter_nanos[arm] += t.elapsed().as_nanos() as u64;
++                    let t = Instant::now();
++                    let (g, spent) = pj.spent(|pj| score_seeded(pj, rule, &affected[i], seed).0);
++                    self.probe.nanos[arm][z] += t.elapsed().as_nanos() as u64;
++                    self.probe.join[arm][z].add(spent.join);
++                    if g == want {
++                        self.probe.same[arm] += 1;
++                    } else if self.probe.diffs[arm] < 20 {
++                        self.probe.diffs[arm] += 1;
++                        println!("PROBE arm {arm} gain {g} != {want}: {}", rule_show(rule));
++                    }
++                }
++            }
++            self.state_memo = sm;
++        }
+         self.phase(&format!("round over {} of {} candidates", next, provable.len()));
+         let Some(i) = winner else { return None };
+         let g = results[i].as_ref().unwrap().0;
+@@ -513,6 +575,16 @@ impl<'a> Rounds<'a> {
+         j.add(join_main);
+         println!("RULEMINER join: {} searches reaching {} terms, {} met, {} memo hits, {:.1}s searching ({:.1}s in failed searches)", j.searches, j.reached, j.met, j.hits, j.nanos as f64 / 1e9, j.failed_nanos as f64 / 1e9);
+         println!("RULEMINER join store: {} joins served, {:.1}s querying", j.stored, j.store_nanos as f64 / 1e9);
++        let p = &self.probe;
++        println!("PROBE zero-gain scorings {} of {}, their affected laws {}", p.zero[0], self.scorings, p.zero[1]);
++        println!("PROBE every {}: sampled {} zero-gain, {} gaining", p.every, p.n[1], p.n[0]);
++        for arm in 0..2 {
++            println!("PROBE arm {arm}: same gain {} of {}, filter {:.2}s", p.same[arm], p.n[0] + p.n[1], p.filter_nanos[arm] as f64 / 1e9);
++            for z in 0..2 {
++                let j = p.join[arm][z];
++                println!("PROBE arm {arm} zero {z}: {:.2}s scoring, {} searches, {} met, {} memo hits, {:.2}s searching ({:.2}s failed)", p.nanos[arm][z] as f64 / 1e9, j.searches, j.met, j.hits, j.nanos as f64 / 1e9, j.failed_nanos as f64 / 1e9);
++            }
++        }
+         println!("RULEMINER {} of {} stragglers covered by the chosen rules", covered.iter().take(stragglers.len()).filter(|c| **c).count(), stragglers.len());
+         for (st, _) in stragglers.iter().zip(covered).filter(|(_, c)| !**c) {
+             println!("RULEMINER uncovered: {}", st.0);
