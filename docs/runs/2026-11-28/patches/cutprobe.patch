@@ -1,0 +1,196 @@
+diff --git a/crates/church-bv/src/entry.rs b/crates/church-bv/src/entry.rs
+index 5e3e22f..d91131e 100644
+--- a/crates/church-bv/src/entry.rs
++++ b/crates/church-bv/src/entry.rs
+@@ -5,7 +5,9 @@
+ use std::process::ExitCode;
+ 
+ /// The subcommands and what they run.
+-const TABLE: [(&str, fn()); 5] = [
++const TABLE: [(&str, fn()); 6] = [
++    // PROBE (cutprobe worktree only): one mine in this process
++    ("mine", || crate::miner::run(&crate::job::Setup::process())),
+     ("sweep", crate::driver::run_sweep),
+     ("worker", crate::driver::run_worker),
+     ("loop-stream", crate::driver::run_loop_stream),
+diff --git a/crates/church-bv/src/miner/rounds.rs b/crates/church-bv/src/miner/rounds.rs
+index 43933db..13bccb2 100644
+--- a/crates/church-bv/src/miner/rounds.rs
++++ b/crates/church-bv/src/miner/rounds.rs
+@@ -87,6 +87,7 @@ impl<'a> Scorer<'a> {
+     /// not in the order added), and that is a join step at none of the join's terms (`Trace::touched_by`), cannot change a law's
+     /// rewriting or join, so its laws keep the result under the rules chosen so far.
+     fn score_laws(&self, job: &mut Job, extra: &[(Term, Term)], which: &[usize], record: bool, seed: Option<RewriteMemo>) -> (Vec<(bool, i64, Trace)>, RewriteMemo) {
++        LAWREACH.with(|v| v.borrow_mut().clear());
+         let (n, kv, cfg) = (self.laws.n, self.laws.kv, self.cfg);
+         job.rw.memo = Some(seed.unwrap_or_else(|| RewriteMemo::new(kv)));
+         let steps = LAW_STEPS;
+@@ -105,6 +106,7 @@ impl<'a> Scorer<'a> {
+                     }
+                     let (ok, spent) = job.measured(steps, |job| rewrite_plan(job, n, kv, &s.1, &s.2).is_some());
+                     let fixed = ok && spent.fallbacks < s.4;
++                    LAWREACH.with(|v| v.borrow_mut().push(spent.join.reached));
+                     // the rule order's own measure: operator nodes first, then variable occurrences
+                     let measure = |t: &Term| {
+                         let mut occ = [0usize; 8];
+@@ -321,12 +323,61 @@ impl<'a> Rounds<'a> {
+         // store"). Expressions are per thread, so each worker grows its own (1.5x
+         // faster scoring on cmp3d, docs/tier-cycle/, "Miner speedups")
+         // a rule's gain on top of the rules chosen so far; it changes only the laws `aff` it can touch
+-        let score_rule = |job: &mut Job, rule: &(Term, Term), aff: &[usize]| -> (i64, Vec<bool>, i64) {
++        let score_rule = |job: &mut Job, rule: &(Term, Term), aff: &[usize], sim: bool| -> (i64, Vec<bool>, i64) {
+             let mut with = chosen.clone();
+             with.push(*rule);
+             let (fresh, _) = scorer.score_laws(job, &with, aff, true, None);
+             scorer.law_evals.fetch_add(scorer.all_laws.len(), std::sync::atomic::Ordering::Relaxed);
+             scorer.law_reuses.fetch_add(scorer.all_laws.len() - aff.len(), std::sync::atomic::Ordering::Relaxed);
++            if sim {
++                use std::sync::atomic::Ordering::Relaxed;
++                let reach: Vec<u64> = LAWREACH.with(|v| v.borrow().clone());
++                assert_eq!(reach.len(), aff.len());
++                let floor = FLOOR.load(Relaxed);
++                let w = |si: usize| if si < stragglers.len() { 1000 } else { guard_w };
++                let fixpot = |si: usize| if covered[si] { 0 } else { w(si) };
++                let pot = |si: usize| fixpot(si) + if si < stragglers.len() { base_eval[si].1 } else { 0 };
++                let fd: Vec<i64> = aff.iter().zip(&fresh).map(|(&si, f)| (f.0 as i64 - covered[si] as i64) * w(si)).collect();
++                let sd: Vec<i64> = aff.iter().zip(&fresh).map(|(&si, f)| base_eval[si].1 - f.1).collect();
++                let gain: i64 = fd.iter().sum::<i64>() + sd.iter().sum::<i64>();
++                let n = aff.len();
++                // 1a: after k laws, their deltas plus the bound's potentials of the rest
++                let (mut done, mut rest): (i64, i64) = (0, aff.iter().map(|&si| pot(si)).sum());
++                let mut ka = n;
++                for k in 1..=n {
++                    done += fd[k - 1] + sd[k - 1];
++                    rest -= pot(aff[k - 1]);
++                    if done + rest < floor {
++                        ka = k;
++                        break;
++                    }
++                }
++                // 1b: every size delta known first, then the fix deltas
++                let (mut doneb, mut restb): (i64, i64) = (sd.iter().sum(), aff.iter().map(|&si| fixpot(si)).sum());
++                let mut kb = if doneb + restb < floor { 0 } else { n };
++                if kb == n {
++                    for k in 1..=n {
++                        doneb += fd[k - 1];
++                        restb -= fixpot(aff[k - 1]);
++                        if doneb + restb < floor {
++                            kb = k;
++                            break;
++                        }
++                    }
++                }
++                let tail = |k: usize| reach[k..].iter().sum::<u64>();
++                let st = &ABORT;
++                st[0].fetch_add(1, Relaxed);
++                st[1].fetch_add(reach.iter().sum::<u64>(), Relaxed);
++                st[2].fetch_add(tail(ka), Relaxed);
++                st[3].fetch_add(tail(kb), Relaxed);
++                st[4].fetch_add((ka < n) as u64, Relaxed);
++                st[5].fetch_add((kb < n) as u64, Relaxed);
++                st[6].fetch_add(((ka < n || kb < n) && gain >= floor) as u64, Relaxed);
++                st[7].fetch_add(n as u64, Relaxed);
++                st[8].fetch_add((n - ka) as u64, Relaxed);
++                st[9].fetch_add((n - kb) as u64, Relaxed);
++            }
+             let mut ev: Vec<(bool, i64)> = base_eval.iter().map(|e| (e.0, e.1)).collect();
+             for (&si, f) in aff.iter().zip(&fresh) {
+                 ev[si] = (f.0, f.1);
+@@ -340,10 +391,10 @@ impl<'a> Rounds<'a> {
+         let rivals_of = |i: usize| rivals.get(&provable[i].0).map_or(&[][..], |v| &v[..]);
+         // a job: candidate `i`, or with `Some(k)` the `k`th rival of the winner `i`
+         let score_job = |job: &mut Job, (i, k): (usize, Option<usize>)| match k {
+-            None => score_rule(job, &provable[i], &affected[i]),
++            None => score_rule(job, &provable[i], &affected[i], true),
+             Some(k) => {
+                 let counting = job.rules().counting(true);
+-                job.with_rules(counting, |job| score_rule(job, &rivals_of(i)[k], &affected[i]))
++                job.with_rules(counting, |job| score_rule(job, &rivals_of(i)[k], &affected[i], false))
+             }
+         };
+         // best gain first, ties to the earlier candidate; the first one that is proved wins, and an unprovable one reopens the
+@@ -400,6 +451,7 @@ impl<'a> Rounds<'a> {
+                     }
+                     continue;
+                 }
++                FLOOR.store(floor, std::sync::atomic::Ordering::Relaxed);
+                 next += chunk.len();
+                 for &i in &chunk {
+                     work.send((i, None)).unwrap();
+@@ -512,6 +564,18 @@ impl<'a> Rounds<'a> {
+         let mut j = *scorer.join_workers.lock().unwrap();
+         j.add(join_main);
+         println!("RULEMINER join: {} searches reaching {} terms, {} met, {} memo hits, {:.1}s searching ({:.1}s in failed searches)", j.searches, j.reached, j.met, j.hits, j.nanos as f64 / 1e9, j.failed_nanos as f64 / 1e9);
++        {
++            use std::sync::atomic::Ordering::Relaxed;
++            let c: Vec<u64> = crate::rewrite::CUT.iter().map(|a| a.load(Relaxed)).collect();
++            for wk in 0..2 {
++                for (k, cap) in crate::rewrite::CUT_CAPS.iter().enumerate() {
++                    let b = (wk * 6 + k) * 3;
++                    println!("CUTPROBE cap worker={wk} cap={cap} failed_reached={} met_reached={} met={}", c[b], c[b + 1], c[b + 2]);
++                }
++            }
++            let a: Vec<u64> = ABORT.iter().map(|a| a.load(Relaxed)).collect();
++            println!("CUTPROBE abort cands={} reached={} saved_1a={} saved_1b={} aborted_1a={} aborted_1b={} viol={} laws={} laws_cut_1a={} laws_cut_1b={}", a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9]);
++        }
+         println!("RULEMINER join store: {} joins served, {:.1}s querying", j.stored, j.store_nanos as f64 / 1e9);
+         println!("RULEMINER {} of {} stragglers covered by the chosen rules", covered.iter().take(stragglers.len()).filter(|c| **c).count(), stragglers.len());
+         for (st, _) in stragglers.iter().zip(covered).filter(|(_, c)| !**c) {
+@@ -520,3 +584,10 @@ impl<'a> Rounds<'a> {
+     }
+ }
+ 
++
++// CUTPROBE statics
++thread_local! {
++    static LAWREACH: std::cell::RefCell<Vec<u64>> = const { std::cell::RefCell::new(Vec::new()) };
++}
++static FLOOR: std::sync::atomic::AtomicI64 = std::sync::atomic::AtomicI64::new(1);
++static ABORT: [std::sync::atomic::AtomicU64; 10] = [const { std::sync::atomic::AtomicU64::new(0) }; 10];
+diff --git a/crates/church-bv/src/rewrite/join.rs b/crates/church-bv/src/rewrite/join.rs
+index 0b343c1..9b95455 100644
+--- a/crates/church-bv/src/rewrite/join.rs
++++ b/crates/church-bv/src/rewrite/join.rs
+@@ -3,6 +3,11 @@ use super::*;
+ /// The join's searches run (`join_search`), the terms they reached, how many met, the memo hits that ran none, and the
+ /// time in the searches, of it in those that failed; the joins `JoinStore` served, and the time in its queries (served
+ /// or not).
++/// CUTPROBE: per [scoring worker or not][cap CUT_CAPS, the last the job's own][reached by searches failing at the job's cap,
++/// reached by searches met at it, searches met]: what each search would have done at a lower cap (a prefix of it)
++pub static CUT: [std::sync::atomic::AtomicU64; 36] = [const { std::sync::atomic::AtomicU64::new(0) }; 36];
++pub const CUT_CAPS: [usize; 6] = [10, 20, 30, 50, 70, 100];
++
+ #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+ pub struct JoinCost {
+     pub searches: u64,
+@@ -678,9 +683,11 @@ fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrow
+     let mut pending: [BinaryHeap<Reverse<(usize, usize)>>; 2] = [BinaryHeap::from([Reverse((a.size(), 0))]), BinaryHeap::from([Reverse((b.size(), 0))])];
+     let table = &*job.rules().table;
+     let mut met_path: Vec<(Term, StoredStep)> = vec![];
++    let mut starts: Vec<usize> = vec![];
+     let found = (|| {
+         let mut up = vec![];
+         while !pending[0].is_empty() && !pending[1].is_empty() && seen[0].len() + seen[1].len() <= visit {
++            starts.push(seen[0].len() + seen[1].len());
+             let s = (pending[0].len() > pending[1].len()) as usize;
+             let Reverse((_, i)) = pending[s].pop().expect("pending");
+             let (r, depth) = store[s][i];
+@@ -751,6 +758,18 @@ fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrow
+         None
+     })();
+     let (reached, nanos) = ((seen[0].len() + seen[1].len()) as u64, t0.elapsed().as_nanos() as u64);
++    {
++        use std::sync::atomic::Ordering::Relaxed;
++        let w = matches!(job.join_store, Some(JoinStoreUse::Read(_))) as usize;
++        let (fin, sm) = (reached as usize, *starts.last().unwrap_or(&0));
++        for (k, &c) in CUT_CAPS.iter().enumerate() {
++            let c = if k == 5 { visit } else { c };
++            let rc = starts.iter().copied().chain([fin]).find(|&v| v > c).unwrap_or(fin) as u64;
++            let base = (w * 6 + k) * 3;
++            CUT[base + found.is_some() as usize].fetch_add(rc, Relaxed);
++            CUT[base + 2].fetch_add((found.is_some() && sm <= c) as u64, Relaxed);
++        }
++    }
+     if let Some(JoinStoreUse::Feed(st)) = job.join_store.as_mut() {
+         for (to, step) in met_path {
+             st.add(to, step);

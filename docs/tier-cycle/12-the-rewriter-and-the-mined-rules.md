@@ -859,6 +859,23 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     2.2 laws each (1.7 at the ceiling) against 29.5 on average; probably the 1000 per affected uncovered straggler keeps the
     costly ones above the winner, so only knowing which stragglers a candidate cannot fix, or a cheaper scoring, would
     reach them (inference; laws touched stand in for cost, not timed). Not built.
+  - **g1: an exact early cut saves 2-4% of the scorings' join terms; a lower visit cap saves far more and loses meets.** A
+    probe (run `2026-11-28-g1-cutprobe`, patch `docs/runs/2026-11-28/patches/cutprobe.patch` on 06dbeff, script
+    `docs/runs/2026-11-28/scripts/cutprobe.sh`) on the same mine, its chosen rules and join counts equal to the saved log's,
+    counts two cuts without making either. The exact one, the floor abort, stops a candidate's scoring once its laws
+    scored so far plus the bound's potentials of the rest fall below the chunk's floor: simulated on all 197084 scorings,
+    no aborted candidate had a gain at the floor, and the terms its joins reach after the abort point are 9.7 M of 510.4 M
+    (1.9%), or 19.3 M (3.8%) with every size known first, although it aborts 40% (74%) of the candidates: it fires only near
+    their last laws. The inexact one is a lower visit cap for scoring. The join's visit cap enters only its loop test,
+    so a search at a lower cap is a prefix of the search at 100, and the counts follow from one run. On the scoring workers
+    (552 M terms reached by failed searches, 90309 met) a cap of 70 cuts the failed searches' terms 24% and loses 11.5% of
+    the meets; 50 cuts 42% and loses 22%; 30 cuts 61% and loses 50%. The meets lost are what makes it inexact: a candidate
+    whose gain needs one is missed, so it needs the held-out and loop gate, not an A/A.
+  - **g3: no cheap exact test that a candidate cannot fix a straggler.** A read-only survey (two skeptics) found only
+    narrow exact tests. A test that reads only the base trace sees where a candidate first diverges, which is `affected`,
+    not whether the diverged rewriting closes the law, which is what scoring computes. The two broader ideas are inexact.
+    Reusing a law's verdict across rounds misses joins the grown store would now serve. A candidate touching one failing
+    operand can still fix the law, because a shorter rewriting leaves step budget for the other operand.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
