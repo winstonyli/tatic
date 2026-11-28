@@ -21,6 +21,16 @@ fn a_round_never_offers_a_chosen_rival() {
     assert!(best_rival(&rivals, &[9, 2, 1], 3, &chosen, |_| true) == None);
 }
 
+/// A batch round (z1) adds, after the winner, each candidate with a gain, best gain first (ties to the earlier), whose laws
+/// none taken so far touches: overlapping, zero-gain and the winner itself stay out.
+#[test]
+fn a_batch_takes_the_gaining_candidates_on_untouched_laws() {
+    let affected = vec![vec![0, 1], vec![2], vec![1, 3], vec![4], vec![2, 5], vec![6]];
+    let gains = [(7, 1), (7, 4), (3, 2), (2, 3), (0, 5), (9, 0)];
+    assert_eq!(disjoint_batch(0, &gains, &affected), vec![1, 3]);
+    assert_eq!(disjoint_batch(0, &[], &affected), Vec::<usize>::new());
+}
+
 #[test]
 fn a_provers_rules_ignore_the_callers_switches() {
     let prover = Prover { rules: vec![], n: 4 };

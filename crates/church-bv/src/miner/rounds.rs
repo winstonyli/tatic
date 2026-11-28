@@ -147,13 +147,14 @@ pub(super) struct Chosen {
     size: i64,
 }
 
-/// rounds not yet committed, oldest first: the state before each, its round, its winner's pending proof and its `chosen` line
+/// rounds not yet committed, oldest first: the state before each, its round, its winner's pending proof, its `chosen` lines
+/// and its rules (the winner's, then a batch's)
 struct Open {
     before: Chosen,
     round: usize,
     proof: Option<usize>,
     line: String,
-    rule: String,
+    rules: Vec<String>,
 }
 
 /// The greedy rounds over the provable candidates and the proofs of their winners (P6-P8), all on this
@@ -210,6 +211,18 @@ pub(super) fn best_rival(rivals: &[(Term, Term)], gains: &[i64], g: i64, chosen:
     }
     rival
 }
+
+/// The candidates a batch round (`RULEMINER_BATCH`, z1) adds after its winner `first`: of the scored `gains` (gain,
+/// candidate), each with a positive gain, best first and ties to the earlier, whose `affected` laws no candidate taken so
+/// far (the winner first) touches. A rule changes only the laws it touches, so each one's gain was scored on laws the
+/// others leave as they were; the rules can still meet on terms one of them makes, which the next state's evaluation counts.
+pub(super) fn disjoint_batch(first: usize, gains: &[(i64, usize)], affected: &[Vec<usize>]) -> Vec<usize> {
+    let mut taken: hashbrown::HashSet<usize> = affected[first].iter().copied().collect();
+    let mut order: Vec<(i64, usize)> = gains.iter().copied().filter(|&(g, j)| g > 0 && j != first).collect();
+    order.sort_by_key(|&(g, j)| (std::cmp::Reverse(g), j));
+    order.into_iter().filter(|(_, j)| affected[*j].iter().all(|s| !taken.contains(s)) && { taken.extend(&affected[*j]); true }).map(|(_, j)| j).collect()
+}
+
 
 
 impl<'a> Rounds<'a> {
@@ -271,9 +284,10 @@ impl<'a> Rounds<'a> {
         Chosen { chosen, eval, covered, size }
     }
 
-    /// one round on top of `s`: the rule it takes, with its gain: the winner, or a rival orientation of it that gains more and
-    /// proves (docs/tier-cycle/, "With small rules, the lookahead buys nothing: take the rival")
-    fn pick(&mut self, job: &mut Job, s: &Chosen) -> Option<((Term, Term), i64)> {
+    /// one round on top of `s`: the rules it takes, with the first's gain: the winner, or a rival orientation of it that gains
+    /// more and proves (docs/tier-cycle/, "With small rules, the lookahead buys nothing: take the rival"), then under
+    /// `RULEMINER_BATCH` the proved candidates `disjoint_batch` adds
+    fn pick(&mut self, job: &mut Job, s: &Chosen) -> Option<(Vec<(Term, Term)>, i64)> {
         let (scorer, provable, rivals, cfg) = (self.scorer, self.provable, self.rivals, self.cfg);
         let (stragglers, guard_w) = (&scorer.laws.stragglers, scorer.laws.guard_w);
         let (chosen, base_eval, covered, size) = (&s.chosen, &s.eval, &s.covered, s.size);
@@ -436,7 +450,14 @@ impl<'a> Rounds<'a> {
         });
         (self.rival_proofs[0], self.rival_proofs[1]) = (self.rival_proofs[0] + proved[0], self.rival_proofs[1] + proved[1]);
         self.rival_time += t.elapsed();
-        Some(rival.unwrap_or((provable[i], g)))
+        let (first, g) = rival.unwrap_or((provable[i], g));
+        let batch = if cfg.batch {
+            let gains: Vec<(i64, usize)> = results.iter().enumerate().filter(|&(j, _)| self.proofs[j] == Some(true)).filter_map(|(j, r)| r.as_ref().map(|r| (r.0, j))).collect();
+            disjoint_batch(i, &gains, &affected)
+        } else {
+            vec![]
+        };
+        Some((std::iter::once(first).chain(batch.into_iter().map(|j| provable[j])).collect(), g))
     }
 
     /// commits the open rounds whose proofs hold, oldest first, until `keep` are left; at a failed proof, voids the rounds built
@@ -446,7 +467,9 @@ impl<'a> Rounds<'a> {
             let o = open.remove(0);
             if o.proof.is_none_or(|i| self.resolve(i)) {
                 println!("{}", o.line);
-                job.setup().result("chosen", &o.rule);
+                for r in &o.rules {
+                    job.setup().result("chosen", r);
+                }
                 continue;
             }
             println!("RULEMINER rolled back to round {}: its winner {} is not provable", o.round, o.proof.map_or(String::new(), |i| rule_show(&self.provable[i])));
@@ -475,17 +498,19 @@ impl<'a> Rounds<'a> {
                 self.speculate = false;
                 let proof = self.spawn_req.take();
                 proof.map(spawn);
-                let Some((rule, _)) = picked else {
+                let Some((rules, _)) = picked else {
                     match self.settle(job, &mut open, 0) {
                         Some(o) => (s, round) = (o.before, o.round),
                         None => break s,
                     }
                     continue;
                 };
-                let next = self.state(job, s.chosen.iter().chain([&rule]).cloned().collect());
-                let line = format!("RULEMINER chosen (+{} fixed, -{} size): {} -> {}", self.scorer.count(&next.covered) - self.scorer.count(&s.covered), s.size - next.size, rule.0.show(), rule.1.show());
+                let next = self.state(job, s.chosen.iter().chain(&rules).cloned().collect());
+                let shown: Vec<String> = rules.iter().map(|r| format!("{} -> {}", r.0.show(), r.1.show())).collect();
+                let line = format!("RULEMINER chosen (+{} fixed, -{} size): {}", self.scorer.count(&next.covered) - self.scorer.count(&s.covered), s.size - next.size, shown.join("
+RULEMINER chosen (batch): "));
                 self.phase("rule-set evaluation");
-                open.push(Open { before: s, round, proof, line, rule: rule_show(&rule) });
+                open.push(Open { before: s, round, proof, line, rules: rules.iter().map(rule_show).collect() });
                 (s, round) = (next, round + 1);
                 // the newest three rounds stay open: a winner's proof (about 87 ms on cmp3d) runs while the next three rounds are
                 // scored (about 60 ms each at 6 threads); docs/tier-cycle/, "Why six threads gave little"
