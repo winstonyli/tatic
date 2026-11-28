@@ -74,6 +74,12 @@ pub fn lt_share(skip: usize, laws: usize) -> (usize, usize) {
     (at(skip), at(skip + laws) - at(skip))
 }
 
+/// The `lt` extras a mine is served on top of its `per_mine` extras with `LT_ON_TOP=1`: `LT_EXTRAS_N` if set, else their
+/// `lt_share` (w1, 2026-11-27: so a run at main's extras can get the `lt` laws a large-extras run gets).
+pub fn lt_extras(env: &dyn Fn(&str) -> Option<String>, per_mine: usize) -> usize {
+    crate::search::num(env, "LT_EXTRAS_N", lt_share(0, per_mine).1)
+}
+
 /// The words served on top of the plain window: `lt` with `lt_on_top`. The miner caps the candidates naming each set of
 /// them apart (`miner::capped`).
 pub fn top_words(lt_on_top: bool) -> &'static [usize] {
@@ -99,6 +105,13 @@ fn lt_share_tiles() {
     let (a, b) = (lt_share(0, 100), lt_share(100, 100));
     assert_eq!(a.0 + a.1, b.0);
     assert_eq!(b.0 + b.1, lt_share(0, 200).1);
+}
+
+/// A mine's `lt` extras are its extras' `lt_share` unless `LT_EXTRAS_N` names a count.
+#[test]
+fn lt_extras_default_to_the_share() {
+    assert_eq!(lt_extras(&|_| None, 319), 39);
+    assert_eq!(lt_extras(&|k| (k == "LT_EXTRAS_N").then(|| "728".to_string()), 319), 728);
 }
 
 /// With `lt` on top a window is the plain one, then laws that all hold `lt`.

@@ -745,7 +745,7 @@ fn scope_extras(setup: &Setup, scope: &mut [LoopCfg]) -> Result<(), String> {
         if plan.by.is_some() {
             return Err("LT_ON_TOP: the lt share is added to each mine's laws, so it needs EXTRAS_SELECT unset".into());
         }
-        let m = crate::streams::lt_share(0, per_mine).1;
+        let m = crate::streams::lt_extras(&|k| cfg_var(&c, k), per_mine);
         let deep_lt = &crate::streams::stream_sequences_over(&crate::streams::lt_stream_sets(), salt, &[crate::classes::held_levels(HELD_BANDS.into_iter().max().unwrap())])[0];
         let lt: Vec<(Term, Term)> = deep_lt.iter().filter(|l| keep(l)).take(scope.len() * mines * m).copied().collect();
         let lt_at = short(&lt, m, "lt ", deep_lt.len())?;
