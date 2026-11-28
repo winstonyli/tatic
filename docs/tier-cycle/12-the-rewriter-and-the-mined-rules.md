@@ -751,6 +751,27 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
 - **o1 repeats n1 (q2).** C4 (ltminer `ac05c62`: the cap applies to each group of candidates naming the same words on
   top, `miner::capped`; `LT_ON_TOP=1`) against C2 (cached), same run: rules the same in 9 of 9 loops, training M 402,
   control 2445 and `held_lt` 854 in both, walk counts equal. Its mines score 700-800 candidates, 300-400 naming `lt`.
+- **Capped apart at equal caps, `lt` costs the control nothing (s1).** C5 is C4's exe at a cap of 800 a group (up to
+  800 lt-free and 800 `lt` candidates), against A8 (main at 800, cached from q1); run `2026-11-27-s1-capsweep`, script
+  `docs/runs/2026-11-27/scripts/capsweep.sh`, numbers `docs/runs/2026-11-27/capsweep-summary.txt`. Control held-out M
+  696 / 657 / 711 = 2064 against A8's 2068 (-0.2%, better on 1 of 3 salts), `held_lt` 781 against 8802 (a 91.1% cut),
+  training M 386 (its `lt` laws included) against 285. The cost is work: 242.2 G matches against A8's 94.6 G (2.6x;
+  7.3x A's), walk 3.4x; 600-659 rules a loop, 217-278 naming `lt`. Job CPU is not compared: C5 ran 2 arms at once, A8 one.
+- **Main's cap binds at 5828 extras and levels off by 1200 (r1).** Main (`29be459`) against A, same run, 2 arms at
+  once, so work counts stand in for CPU:
+
+  | extras a mine | cap | training M | control held-out M by salt | control, all | change | matches |
+  |---|---|---|---|---|---|---|
+  | 5828 | 400 (A) | 299 | 808 / 830 / 838 | 2476 | | 33.4 G |
+  | 5828 | 800 (A8, q1) | 285 | 676 / 693 / 699 | 2068 | -16.5% | 94.6 G (2.8x) |
+  | 5828 | 1200 | 281 | 670 / 620 / 667 | 1957 | -21.0% | 152.9 G (4.6x) |
+  | 5828 | 1600 | 281 | 649 / 631 / 666 | 1946 | -21.4% | 198.1 G (5.9x) |
+  | 319 (main's default) | 400 | 346 | 1201 / 1140 / 1145 | 3486 | | 1.88 G |
+  | 319 | 800 | 344 | 1230 / 1140 / 1132 | 3502 | +0.5% | 2.12 G (1.13x) |
+
+  At 5828 every mine fills a cap of 400 or 800, 15 of 18 fill 1200 and 9 of 18 fill 1600. At 319, 10 of 18 mines fill 400 and none
+  passes 585 at 800, so the larger cap scores a few more candidates and changes nothing. The cap matters only once
+  extras are large, and from 800 to 1200 it buys 5.4% more for 1.6x the work, from 1200 to 1600 0.6%.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
