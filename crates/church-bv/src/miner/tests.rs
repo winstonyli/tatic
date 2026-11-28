@@ -313,7 +313,17 @@ fn the_extras_plan_round_trips_through_the_miner_config() {
 fn the_cap_applies_to_each_group_of_words_on_top() {
     let r = |l: &str, rhs: &str| (parse_term(l), parse_term(rhs));
     let cands = vec![r("lt(x, 0)", "0"), r("add(x, 0)", "x"), r("lt(x, x)", "0"), r("sub(x, x)", "0"), r("xor(x, x)", "0")];
-    assert!(capped(cands.clone(), &[], 2) == cands[..2]);
-    assert!(capped(cands.clone(), &[LT], 2) == [cands[0], cands[1], cands[2], cands[3]]);
-    assert!(capped(cands.clone(), &[LT], 1) == [cands[0], cands[1]]);
+    assert!(capped(cands.clone(), &[], 2, 0) == cands[..2]);
+    assert!(capped(cands.clone(), &[LT], 2, 2) == [cands[0], cands[1], cands[2], cands[3]]);
+    assert!(capped(cands.clone(), &[LT], 1, 1) == [cands[0], cands[1]]);
+    // `RULEMINER_TOP_CANDIDATES` caps the groups naming a word on top apart: 0 scores none of them (w2)
+    assert!(capped(cands.clone(), &[LT], 2, 0) == [cands[1], cands[3]]);
+}
+
+/// `RULEMINER_TOP_CANDIDATES` defaults to the main cap.
+#[test]
+fn the_top_cap_defaults_to_the_cap() {
+    let cfg = |vars: &[(&str, &str)]| MinerConfig::new(&Setup::with_env(vars.iter().chain(&[("RULEMINER_LAWFILE", "unused")]).map(|(k, v)| (k.to_string(), v.to_string())).collect()));
+    assert_eq!(cfg(&[("RULEMINER_CANDIDATES", "500")]).top_candidates, 500);
+    assert_eq!(cfg(&[("RULEMINER_TOP_CANDIDATES", "0")]).top_candidates, 0);
 }

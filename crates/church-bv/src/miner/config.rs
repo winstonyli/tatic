@@ -33,6 +33,9 @@ pub struct MinerConfig {
     /// `RULEMINER_CANDIDATES`: the most candidates a mine scores from each group naming the same words on top, the first
     /// applicable ones in the candidates' order (smallest left side first; default 800, t1 2026-11-27; `capped`).
     pub candidates: usize,
+    /// `RULEMINER_TOP_CANDIDATES`: the same cap for each group naming a word on top (default `candidates`; 0 serves the
+    /// words on top as laws but scores no candidate naming them, w2 2026-11-27).
+    pub top_candidates: usize,
     /// `LT_ON_TOP=1`: the words served on top (`streams::top_words`), whose groups the cap counts apart.
     pub top_words: &'static [usize],
 }
@@ -120,6 +123,7 @@ impl MinerConfig {
             guard: s.or("RULEMINER_GUARD", 120),
             no_dup_lhs: s.flag("RULEMINER_NODUPLHS", true),
             candidates: s.or("RULEMINER_CANDIDATES", 800),
+            top_candidates: s.or("RULEMINER_TOP_CANDIDATES", s.or("RULEMINER_CANDIDATES", 800)),
             top_words: crate::streams::top_words(s.flag("LT_ON_TOP", false)),
             extras: s.var("RULEMINER_EXTRAS_FROM").map(|from| {
                 let need = |k: &str| s.var(k).unwrap_or_else(|| panic!("RULEMINER_EXTRAS_FROM needs {k}"));
