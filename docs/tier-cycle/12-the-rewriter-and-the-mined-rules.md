@@ -812,6 +812,15 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
   - **w1: the cut transfers, the cost does not shrink.** 728 `lt` extras a mine at 319 plain extras cut `held_lt` 90.6%
     (5828's 91.1%) with the control -0.8% (better on 2 of 3), but 321-375 `lt` candidates a mine and 212-267 `lt` rules
     a loop (of 362-453) cost 25.7x AD8's matches, walk 33.8x, job cpu 10908 s against 578 s, against C5's 2.6x at 5828.
+  - **x1 makes the merge opt-in.** The pool now offers the words on top only (`miner/candidates.rs`, `Pool`, built from
+    `top_words`). Run `2026-11-27-x1-ltpool` (main `161880b`, script `docs/runs/2026-11-27/scripts/ltpool.sh`, numbers
+    `docs/runs/2026-11-27/ltpool-summary.txt`): with no switch, X0 against AD8 has the rules the same in 9 of 9 loops,
+    control 3502 and no rule naming `lt`; with `LT_ON_TOP=1`, XC against MC has the rules the same in 9 of 9 loops.
+  - **y2: w1's 26x is the mine's greedy loop, not the served rules.** Matches while serving rise only 35.3 M to 38.8 M
+    (+10%); while mining they rise 2.08 G to 54.3 G. A mine's work is about rounds x candidates scored a round x
+    stragglers: rounds 73 to 208 (2.85x, one rule a round), candidates scored a round 279 to 648 (2.32x), stragglers
+    175 to 644 (3.7x, salt 1 mine 0); the product 24.5x matches the 25.2x in matches a mine. No few rules carry the
+    cost: it grows with every `lt` law served, and two of its factors (rounds, candidates) follow from the third.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.

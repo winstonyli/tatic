@@ -31,7 +31,7 @@ Every milestone serves at least one of these; work that serves none needs a stat
    size 11 lowers every band 60-74% in the check alone, and the extras keep their share under it; in serving too it
    lowers the gate's held-out M 71%, at 1.8x the job CPU (same section).
    Whether the vocabulary owns part of it is measured only on its own held-out set (`held_lt`): the bands have no `lt`. `lt` as a word pays on its own
-   laws (`docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only"), and its miner half is on main, off by default (`LT_ON_TOP`; the pool offers `lt` either way): at 5828 extras a mine it cuts `held_lt` M 91% for no control
+   laws (`docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only"), and its miner half is on main, off by default (`LT_ON_TOP`): at 5828 extras a mine it cuts `held_lt` M 91% for no control
    cost, at main's 319 only 28% for +0.9%, or 90.6% with `LT_EXTRAS_N=728` at 26x the work (`PARKED.md`, "Serve `lt` on top by default").
 3. **The KR&R tier of a cycle with a GPU model.** A learned model on the GPU tier (nothing
    built; the idea came from the tiered-AI direction of the inactive scratchtape repo, which this repo does not rely on) proposes what to explore; the kernel checks and proves it, and returns rules and signals.
