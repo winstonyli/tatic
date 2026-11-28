@@ -772,6 +772,8 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
   At 5828 every mine fills a cap of 400 or 800, 15 of 18 fill 1200 and 9 of 18 fill 1600. At 319, 10 of 18 mines fill 400 and none
   passes 585 at 800, so the larger cap scores a few more candidates and changes nothing. The cap matters only once
   extras are large, and from 800 to 1200 it buys 5.4% more for 1.6x the work, from 1200 to 1600 0.6%.
+  So the default cap is 800 from t1 (2026-11-27, `the_candidate_cap_defaults_to_800`): main's baselines at 319 extras move
+  by about 0.5% of control M and 13% of matches; runs before it at the default mined at 400.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.

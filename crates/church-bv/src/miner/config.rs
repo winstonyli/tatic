@@ -31,7 +31,7 @@ pub struct MinerConfig {
     /// pool of extras and the mine keeps `n` of them (`kept_indices`); the laws before `i` are always read.
     pub extras: Option<ExtrasKeep>,
     /// `RULEMINER_CANDIDATES`: the most candidates a mine scores, the first applicable ones in the candidates' order
-    /// (smallest left side first; default 400).
+    /// (smallest left side first; default 800, t1 2026-11-27).
     pub candidates: usize,
 }
 
@@ -117,7 +117,7 @@ impl MinerConfig {
             lawfile: s.var("RULEMINER_LAWFILE").expect("RULEMINER_LAWFILE: the laws to mine").to_string(),
             guard: s.or("RULEMINER_GUARD", 120),
             no_dup_lhs: s.flag("RULEMINER_NODUPLHS", true),
-            candidates: s.or("RULEMINER_CANDIDATES", 400),
+            candidates: s.or("RULEMINER_CANDIDATES", 800),
             extras: s.var("RULEMINER_EXTRAS_FROM").map(|from| {
                 let need = |k: &str| s.var(k).unwrap_or_else(|| panic!("RULEMINER_EXTRAS_FROM needs {k}"));
                 let num = |k: &str| need(k).parse::<usize>().unwrap_or_else(|_| panic!("{k}={} is not a count", need(k)));

@@ -177,6 +177,14 @@ fn the_extras_env_becomes_the_config() {
     assert_eq!((k.from, k.n, k.by), (0, 5, Keep::First));
 }
 
+/// The candidate cap defaults to 800 (t1, 2026-11-27: at 5828 extras a mine it cuts the control 16.5% against 400, at 319
+/// it changes nothing; docs/tier-cycle/ "`lt` served on top of main's laws: the control still rises (j1, 2026-11-27)").
+#[test]
+fn the_candidate_cap_defaults_to_800() {
+    let cap = |vars: &[(&str, &str)]| MinerConfig::new(&Setup::with_env(vars.iter().chain(&[("RULEMINER_LAWFILE", "unused")]).map(|(k, v)| (k.to_string(), v.to_string())).collect())).candidates;
+    assert_eq!((cap(&[]), cap(&[("RULEMINER_CANDIDATES", "400")])), (800, 400));
+}
+
 /// `FROM` without `KEEP` and `BY` fails loudly, not as a half-set config.
 #[test]
 #[should_panic(expected = "RULEMINER_EXTRAS_KEEP")]
