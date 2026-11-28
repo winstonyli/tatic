@@ -448,6 +448,13 @@ impl Term {
             _ => false,
         }
     }
+    /// Whether operator `op` occurs anywhere in the term.
+    pub fn contains_op(&self, op: usize) -> bool {
+        match *self.node() {
+            Node::Op(o, a, b) => o == op || a.contains_op(op) || b.contains_op(op),
+            _ => false,
+        }
+    }
     /// The term's value at one bit position, a `Bool0`, given the variables' bits (`bits[v]`); bitwise ops only.
     pub fn bit(&self, bits: &[Expr]) -> Expr {
         match *self.node() {

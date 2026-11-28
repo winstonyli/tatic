@@ -20,7 +20,6 @@ pub(crate) use laws::*;
 use candidates::*;
 use rounds::*;
 
-
 /// The variable cap of the cross-side rules.
 const CROSS_VARS: usize = 4;
 
@@ -60,8 +59,9 @@ fn cover(job: &mut Job, laws: &Laws, cfg: &MinerConfig, base: &[(Term, Term)], c
     clock.phase("candidate generation");
     // keep candidates whose left side matches a subterm of some straggler's normalized terms
     let applicable = |l: &Term| laws.stragglers.iter().any(|s| reaches(l, s));
-    let cands: Vec<(Term, Term)> = cands.into_iter().filter(|(l, _)| applicable(l)).take(cfg.candidates).collect();
-    println!("RULEMINER {} applicable candidates (cap {})", cands.len(), cfg.candidates);
+    let cands = capped(cands.into_iter().filter(|(l, _)| applicable(l)).collect(), cfg.top_words, cfg.candidates);
+    let on_top = cands.iter().filter(|(l, r)| cfg.top_words.iter().any(|&w| l.contains_op(w) || r.contains_op(w))).count();
+    println!("RULEMINER {} applicable candidates (cap {} a group, {on_top} naming a word on top)", cands.len(), cfg.candidates);
     // each candidate is proved independently, on `RULEMINER_THREADS` workers; the proving reads the base rules of
     // this thread, so the workers copy them. `RULEMINER_FAST` scores without rule proofs (`shared_lemma`), so there only a
     // round's winner is proved (`proved_lazily`), and an unprovable one gives way to the next best

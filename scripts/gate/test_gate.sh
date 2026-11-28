@@ -15,10 +15,10 @@ mkdir -p "$T/root/scripts/gate" "$T/root/tools/runs/target/release" "$T/root/cra
 cp scripts/gate/streams_ab.sh scripts/gate/arm_env.sh "$T/root/scripts/gate/"; echo fake > "$T/root/tools/runs/target/release/runs.exe"
 for b in 11 13 15 17; do echo $b > "$T/root/crates/church-bv/data/held_$b.txt"; done
 echo fake > "$T/A.exe"; echo fake > "$T/B.exe"; echo ABLATE=x > "$T/B.exe.env"
-# the key streams_ab.sh gives an exe: its bytes, its .exe.env, the script, arm_env.sh, runs.exe and the held-out laws (in band
-# order, as streams_ab.sh's `bands` lists them)
-hfiles() { local b; for b in $(ls "$T/root/crates/church-bv/data" | sed -nE 's/^held_([0-9]+)\.txt$/\1/p' | sort -n); do echo "$T/root/crates/church-bv/data/held_$b.txt"; done; }
-key() { { cat "$1" "$1.env" "$T/root/scripts/gate/streams_ab.sh" "$T/root/scripts/gate/arm_env.sh" "$T/root/tools/runs/target/release/runs.exe"; hfiles | while read -r f; do cat "$f"; done; } 2>/dev/null | sha256sum | cut -c1-16; }
+# the key streams_ab.sh gives an exe: its bytes, its .exe.env, the script, arm_env.sh, runs.exe and the held-out files, held_lt.txt
+# among them (in the order streams_ab.sh's `bands` lists them), then those files' names
+hfiles() { local b; for b in $(ls "$T/root/crates/church-bv/data" | sed -nE 's/^held_([0-9]+|lt)\.txt$/\1/p' | sort -n); do echo "$T/root/crates/church-bv/data/held_$b.txt"; done; }
+key() { { cat "$1" "$1.env" "$T/root/scripts/gate/streams_ab.sh" "$T/root/scripts/gate/arm_env.sh" "$T/root/tools/runs/target/release/runs.exe"; hfiles | while read -r f; do cat "$f"; done; hfiles | sed 's|.*/||'; } 2>/dev/null | sha256sum | cut -c1-16; }
 mkarm() { # <dir> <M> <held> <jobcpu> <from>: a finished arm
   local l; mkdir -p "$1"
   for l in 1 2 3; do mkdir -p "$1/cold_streams_streams_${l}_none"; echo "rule $l" > "$1/cold_streams_streams_${l}_none/rules.txt"; done
@@ -49,6 +49,26 @@ gate fake "$(cygpath -w "$T/F.exe")" 1 > /dev/null
 ok "held: a line per rule set and band, bands in numeric order" "$(paste -sd'|' "$T/fake/s1_B/held_bands.txt" 2>/dev/null)" \
   "1 9 1000 90 910|1 11 1000 110 890|1 15 1000 150 850|1 17 1000 170 830|2 9 1000 90 910|2 11 1000 110 890|2 15 1000 150 850|2 17 1000 170 830|3 9 1000 90 910|3 11 1000 110 890|3 15 1000 150 850|3 17 1000 170 830|none 9 1000 9 991|none 11 1000 11 989|none 15 1000 15 985|none 17 1000 17 983"
 ok "held: the total is the loops' M" "$(cat "$T/fake/s1_B/held.txt")" $((3 * (910 + 890 + 850 + 830)))
+# held_lt.txt is scored apart: the control rows and total stay, its rows and total go to their own files; the held-only
+# cell (P) scores one exe under another run's rules
+echo 5 > "$T/root/crates/church-bv/data/held_lt.txt"
+for l in 1 2 3; do mkdir -p "$T/fakelt/s1_B/cold_streams_streams_${l}_none"; echo "rule $l" > "$T/fakelt/s1_B/cold_streams_streams_${l}_none/rules.txt"; done
+gate fakelt "$(cygpath -w "$T/F.exe")" 1 > /dev/null
+ok "held lt: the control rows are unchanged" "$(paste -sd'|' "$T/fakelt/s1_B/held_bands.txt")" "$(paste -sd'|' "$T/fake/s1_B/held_bands.txt")"
+ok "held lt: the control total is unchanged" "$(cat "$T/fakelt/s1_B/held.txt")" "$(cat "$T/fake/s1_B/held.txt")"
+ok "held lt: a row per loop, apart" "$(paste -sd'|' "$T/fakelt/s1_B/held_lt_bands.txt")" "1 lt 1000 50 950|2 lt 1000 50 950|3 lt 1000 50 950"
+ok "held lt: its total" "$(cat "$T/fakelt/s1_B/held_lt_total.txt")" 2850
+# F.exe has no sweep, so the gate failed both source arms; the cell cases mark them passed, all but the last
+cp "$T/fake/s1_B/failed" "$T/fake_b_failed"; echo 0 > "$T/fake/s1_B/failed"; mkdir -p "$T/fake/s1_A"; cp "$T/fake/s1_A/failed" "$T/fake_a_failed" 2>/dev/null; echo 0 > "$T/fake/s1_A/failed"
+out=$(cd "$T/root" && RUN_DIR=$(cygpath -w "$T/p") bash scripts/gate/streams_ab.sh --held-only "$(cygpath -w "$T/F.exe")" "$(cygpath -w "$T/fake")" B 1 < /dev/null 2>/dev/null)
+ok "held-only: the salt line" "$(echo "$out" | grep '^salt 1 P:')" "salt 1 P: held $(cat "$T/fake/s1_B/held.txt"); held_lt 2850; failed 0"
+out=$(cd "$T/root" && RUN_DIR=$(cygpath -w "$T/p2") bash scripts/gate/streams_ab.sh --held-only "$(cygpath -w "$T/F.exe")" "$(cygpath -w "$T/fake")" A 1 < /dev/null 2>/dev/null)
+ok "held-only: a missing rules file fails the cell" "$(echo "$out" | grep -c '^salt 1 P: .*failed 1')" 1
+echo 1 > "$T/fake/s1_B/failed"
+out=$(cd "$T/root" && RUN_DIR=$(cygpath -w "$T/p3") bash scripts/gate/streams_ab.sh --held-only "$(cygpath -w "$T/F.exe")" "$(cygpath -w "$T/fake")" B 1 < /dev/null 2>/dev/null)
+ok "held-only: a failed source arm fails the cell" "$(echo "$out" | grep -c '^salt 1 P: .*failed 1')" 1
+cp "$T/fake_b_failed" "$T/fake/s1_B/failed"; if [ -f "$T/fake_a_failed" ]; then cp "$T/fake_a_failed" "$T/fake/s1_A/failed"; else rm "$T/fake/s1_A/failed"; fi
+rm "$T/root/crates/church-bv/data/held_lt.txt"
 mv "$T/root/crates/church-bv/data/held_9.txt" "$T/root/crates/church-bv/data/held_13.txt"; echo 13 > "$T/root/crates/church-bv/data/held_13.txt"
 # an arm with no band lines (cached before the bands) leaves the summary readable
 rm "$T/cache/$(key "$T/A.exe")/s1/held_bands.txt"
@@ -95,7 +115,10 @@ ok "a changed variable misses" "$(GATE_T_X=2 hitb envx)" "salt 1 B: cached arm r
 ok "an unset variable now set misses" "$(GATE_T_U=0 hitb envu)" "salt 1 B: cached arm read GATE_T_U unset, now 0"
 ok "a variable read now unset misses" "$(unset GATE_T_X; hitb envgone)" "salt 1 B: cached arm read GATE_T_X=1, now unset"
 echo 11b > "$T/root/crates/church-bv/data/held_11.txt"; ok "changed held-out laws miss" "$(hitb envheld | grep -c reused)" 0
-echo 11 > "$T/root/crates/church-bv/data/held_11.txt"; echo fake2 > "$T/root/tools/runs/target/release/runs.exe"
+echo 11 > "$T/root/crates/church-bv/data/held_11.txt"
+echo 5 > "$T/root/crates/church-bv/data/held_lt.txt"; ok "a changed lt file misses" "$(hitb envlt | grep -c reused)" 0; rm "$T/root/crates/church-bv/data/held_lt.txt"
+: > "$T/root/crates/church-bv/data/held_lt.txt"; ok "an empty lt file misses a missing one" "$(hitb envltempty | grep -c reused)" 0; rm "$T/root/crates/church-bv/data/held_lt.txt"
+echo fake2 > "$T/root/tools/runs/target/release/runs.exe"
 ok "a changed runs.exe misses" "$(hitb envruns | grep -c reused)" 0; echo fake > "$T/root/tools/runs/target/release/runs.exe"
 echo '# changed' >> "$T/root/scripts/gate/arm_env.sh"; ok "a changed recipe misses" "$(hitb envrecipe | grep -c reused)" 0; cp scripts/gate/arm_env.sh "$T/root/scripts/gate/"
 # a name its .exe.env sets is read from there (trimmed, and upper-cased as on Windows), where the process doesn't set it

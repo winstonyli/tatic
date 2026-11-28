@@ -30,9 +30,11 @@ pub struct MinerConfig {
     /// `RULEMINER_EXTRAS_FROM=<i>`, `_KEEP=<n>`, `_BY=first|small` (all three or none): the lawfile's laws from line `i` are a
     /// pool of extras and the mine keeps `n` of them (`kept_indices`); the laws before `i` are always read.
     pub extras: Option<ExtrasKeep>,
-    /// `RULEMINER_CANDIDATES`: the most candidates a mine scores, the first applicable ones in the candidates' order
-    /// (smallest left side first; default 800, t1 2026-11-27).
+    /// `RULEMINER_CANDIDATES`: the most candidates a mine scores from each group naming the same words on top, the first
+    /// applicable ones in the candidates' order (smallest left side first; default 800, t1 2026-11-27; `capped`).
     pub candidates: usize,
+    /// `LT_ON_TOP=1`: the words served on top (`streams::top_words`), whose groups the cap counts apart.
+    pub top_words: &'static [usize],
 }
 
 /// How a mine picks its extras from the pool: `First` the first `n`, `Small` the stragglers the base rules leave, fewest
@@ -118,6 +120,7 @@ impl MinerConfig {
             guard: s.or("RULEMINER_GUARD", 120),
             no_dup_lhs: s.flag("RULEMINER_NODUPLHS", true),
             candidates: s.or("RULEMINER_CANDIDATES", 800),
+            top_words: crate::streams::top_words(s.flag("LT_ON_TOP", false)),
             extras: s.var("RULEMINER_EXTRAS_FROM").map(|from| {
                 let need = |k: &str| s.var(k).unwrap_or_else(|| panic!("RULEMINER_EXTRAS_FROM needs {k}"));
                 let num = |k: &str| need(k).parse::<usize>().unwrap_or_else(|_| panic!("{k}={} is not a count", need(k)));

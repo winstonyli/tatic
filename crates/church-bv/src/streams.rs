@@ -61,6 +61,56 @@ pub fn stream_sets() -> Vec<Vec<usize>> {
     (1u32..128).filter(|m| matches!(m.count_ones(), 2 | 3)).map(|m| (0..7).filter(|i| m >> i & 1 == 1).map(|i| ops[i]).collect()).collect()
 }
 
+/// The 7 `lt` streams: `lt` paired with each bit-vector operator, in `stream_sets`' operator order.
+pub fn lt_stream_sets() -> Vec<Vec<usize>> {
+    [ADD, AND, OR, XOR, SUB, SHL1, SHR1].iter().map(|&op| vec![LT, op]).collect()
+}
+
+/// The `lt` share of a window of `laws` from `skip`: the window of the `lt` streams' own sequence that serves them at the
+/// 56 streams' rate per stream (7 laws on top of every 56), as `(skip, laws)`. Consecutive windows tile, since each end is
+/// the share of the end below it.
+pub fn lt_share(skip: usize, laws: usize) -> (usize, usize) {
+    let at = |i: usize| i * lt_stream_sets().len() / stream_sets().len();
+    (at(skip), at(skip + laws) - at(skip))
+}
+
+/// The words served on top of the plain window: `lt` with `lt_on_top`. The miner caps the candidates naming each set of
+/// them apart (`miner::capped`).
+pub fn top_words(lt_on_top: bool) -> &'static [usize] {
+    if lt_on_top { &[LT] } else { &[] }
+}
+
+/// A served window (phase `phase`'s residue of `stream_sequence(salt)`, `laws` of them from `skip`), with `lt_on_top`
+/// the `lt` streams' own sequence's window at `lt_share` after it: the 56 streams' laws are the same with or without.
+pub fn served_window(salt: usize, phase: usize, skip: usize, laws: usize, lt_on_top: bool) -> Vec<(Term, Term)> {
+    let mut w = residue(&stream_sequence(salt, STREAM_LEVELS), phase, skip, laws);
+    if lt_on_top {
+        let (s, n) = lt_share(skip, laws);
+        w.extend(residue(&stream_sequences_over(&lt_stream_sets(), salt, &[STREAM_LEVELS])[0], phase, s, n));
+    }
+    w
+}
+
+/// `lt_share` gives 7 of every 56, and windows that tile keep tiling.
+#[test]
+fn lt_share_tiles() {
+    assert_eq!(lt_share(0, 56), (0, 7));
+    assert_eq!(lt_share(0, 300), (0, 37));
+    let (a, b) = (lt_share(0, 100), lt_share(100, 100));
+    assert_eq!(a.0 + a.1, b.0);
+    assert_eq!(b.0 + b.1, lt_share(0, 200).1);
+}
+
+/// With `lt` on top a window is the plain one, then laws that all hold `lt`.
+#[test]
+fn lt_on_top_keeps_the_plain_window_first() {
+    let plain = served_window(1, 1, 0, 40, false);
+    let top = served_window(1, 1, 0, 40, true);
+    assert!(top[..plain.len()] == plain[..]);
+    assert_eq!(top.len(), plain.len() + 5);
+    assert!(top[plain.len()..].iter().all(|(a, b)| a.contains_op(LT) || b.contains_op(LT)));
+}
+
 /// Terms grown per level of a stream (the probe's budget, docs/tier-cycle/ "Triples match pairs per grown term").
 pub const STREAM_BUDGET: usize = 20000;
 
@@ -220,22 +270,28 @@ pub fn stream_sequence(salt: usize, levels: usize) -> std::sync::Arc<Vec<(Term, 
 /// (default 4, so three gate processes fill the 12-core cap; clamped to 1..=12; 4 threads: 5.4 s and 2.8 GB against
 /// 15.4 s and 1.4 GB serial, run `2026-10-27-cu18-seqmem-b`).
 pub fn stream_sequences(salt: usize, levels: &[usize]) -> Vec<std::sync::Arc<Vec<(Term, Term)>>> {
-    static MEMO: crate::task::SharedMemo<(usize, usize), std::sync::Arc<Vec<(Term, Term)>>> = crate::task::SharedMemo::new();
+    stream_sequences_over(&stream_sets(), salt, levels)
+}
+
+/// `stream_sequences` over the streams of `sets`; the set list is part of the memo key.
+pub fn stream_sequences_over(sets: &[Vec<usize>], salt: usize, levels: &[usize]) -> Vec<std::sync::Arc<Vec<(Term, Term)>>> {
+    type Key = (Vec<Vec<usize>>, usize, usize);
+    static MEMO: crate::task::SharedMemo<Key, std::sync::Arc<Vec<(Term, Term)>>> = crate::task::SharedMemo::new();
     let threads = Setup::process().or("STREAM_THREADS", 4).clamp(1, 12);
-    let deepest = levels.iter().copied().filter(|&l| MEMO.get(&(salt, l)).is_none()).max();
+    let key = |l: usize| (sets.to_vec(), salt, l);
+    let deepest = levels.iter().copied().filter(|&l| MEMO.get(&key(l)).is_none()).max();
     let streams = std::cell::OnceCell::new();
     levels
         .iter()
-        .map(|&l| MEMO.with((salt, l), || std::sync::Arc::new(merge_streams(streams.get_or_init(|| build_streams(salt, STREAM_BUDGET, deepest.unwrap(), threads)), salt, l)), |s| s.clone()))
+        .map(|&l| MEMO.with(key(l), || std::sync::Arc::new(merge_streams(streams.get_or_init(|| build_streams(sets, salt, STREAM_BUDGET, deepest.unwrap(), threads)), salt, l)), |s| s.clone()))
         .collect()
 }
 
-/// The streams on `threads` threads, each taking the next stream when free (their costs differ), in `stream_sets` order.
+/// The streams of `sets` on `threads` threads, each taking the next stream when free (their costs differ), in `sets` order.
 /// A stream is a pure function of its operators, salt, budget and growth count, so the result is the same at any thread
 /// count (`a_stream_sequence_is_the_same_on_any_thread_count`).
-fn build_streams(salt: usize, budget: usize, levels: usize, threads: usize) -> Vec<Vec<((Term, Term), usize)>> {
+fn build_streams(sets: &[Vec<usize>], salt: usize, budget: usize, levels: usize, threads: usize) -> Vec<Vec<((Term, Term), usize)>> {
     let t0 = std::time::Instant::now();
-    let sets = stream_sets();
     let next = std::sync::atomic::AtomicUsize::new(0);
     let mut streams: Vec<Vec<((Term, Term), usize)>> = vec![vec![]; sets.len()];
     std::thread::scope(|sc| {
@@ -280,8 +336,16 @@ fn merge_streams(streams: &[Vec<((Term, Term), usize)>], salt: usize, levels: us
 /// process allows, and an order-dependent fill would show.
 #[test]
 fn a_stream_sequence_is_the_same_on_any_thread_count() {
-    let parallel = merge_streams(&build_streams(1, 2000, 2, 4), 1, 2);
-    assert!(parallel == merge_streams(&build_streams(1, 2000, 2, 1), 1, 2));
+    let parallel = merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 4), 1, 2);
+    assert!(parallel == merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 1), 1, 2));
+}
+
+/// The set list is part of the sequence memo's key: two one-stream lists at one salt and growth count give two sequences.
+#[test]
+fn the_set_list_joins_the_sequence_memo() {
+    let a = stream_sequences_over(&[vec![LT, ADD]], 1, &[STREAM_LEVELS]);
+    let b = stream_sequences_over(&[vec![LT, AND]], 1, &[STREAM_LEVELS]);
+    assert!(!a[0].is_empty() && a[0] != b[0]);
 }
 
 /// A stream grown deeper and restricted to depth 2 is the stream grown twice, law for law in order (`stream_laws`' note),
@@ -297,7 +361,7 @@ fn a_deeper_stream_restricted_is_the_shallow_one() {
             assert!(at_depth(&deep, 2) == shallow, "salt {salt}, {} ops: restricted differs", ops.len());
         }
     }
-    assert!(merge_streams(&build_streams(1, 2000, 3, 4), 1, 2) == merge_streams(&build_streams(1, 2000, 2, 4), 1, 2));
+    assert!(merge_streams(&build_streams(&stream_sets(), 1, 2000, 3, 4), 1, 2) == merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 4), 1, 2));
 }
 
 /// FNV-1a 64 of the laws' text, one `lhs = rhs` line each: what the pinned sequences are pinned by.

@@ -161,6 +161,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Good witness (GoodBool, GoodBv)**: hypotheses that let a proof split a symbolic bit. `crates/tatic-wasm/src/encoding/gates.rs#binders`
 - **Guard laws**: machine-free laws scored along with stragglers so a regressing candidate is visible. `crates/church-bv/src/miner/laws.rs#Laws`
 - **Held-out bands**: committed law files of sizes 11, 13, 15, 17 that no loop serves. `crates/church-bv/src/classes.rs#HELD_BANDS`
+- **`lt` held-out set** (`held_lt`): committed open laws from the `lt` streams that need a fact about `lt` to hold, scored beside the bands. `crates/church-bv/src/held_lt.rs#held_lt_laws`
 - **Held-out M**: M of a loop's final rules on the held-out bands. `docs/tier-cycle/#Metrics`
 - **hp reset**: the host zeroes the bump-allocator pointer before every compiled call. `crates/tatic/src/jit.rs#invoke`
 - **Independence**: a test that restricts which modules a trusted file may use. `crates/tatic/src/testing/independence.rs#assert_independent`
@@ -197,6 +198,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Stragglers**: laws still needing a machine proof, or not closing, after the base rules. `crates/church-bv/src/miner/laws.rs#laws_of`
 - **Straggler-first selection**: with `EXTRAS_SELECT=small` the miner classifies a pool of extras under the mine's base rules and keeps the n stragglers with the fewest rewrite steps, ties (and every straggler of a mine with no mined rules, where steps are all 0) by the smaller normal form; `first` keeps the pool's first n unclassified. `crates/church-bv/src/miner/laws.rs#kept_indices`
 - **Stream / salt**: operator-set law streams, interleaved round-robin; the salt reshuffles. `crates/church-bv/src/streams.rs#stream_sequence`
+- **Words on top** (`LT_ON_TOP=1`, off by default): the `lt` streams served after the plain window, their share of each mine's extras; the miner caps the candidates naming them apart. `crates/church-bv/src/streams.rs#top_words`, `crates/church-bv/src/miner/candidates.rs#capped`
 - **Sweep**: three cold loops for one salt and build. `crates/church-bv/src/driver.rs#run_sweep`
 - **TermStore**: the hash-consing store of terms. `crates/tatic/src/lang/term.rs#TermStore`
 - **Transfer**: whether rules mined on one set of laws help laws they never saw (the held-out bands). `docs/tier-cycle/#Held-out M and transfer for v0.5`

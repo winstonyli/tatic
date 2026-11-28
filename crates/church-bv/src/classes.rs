@@ -597,14 +597,14 @@ fn text_hash(text: &str) -> u64 {
     })
 }
 
-fn held_header(band: usize) -> String {
-    format!("held laws of size {band}, class key fnv {:016x}, table size {SIZE}", text_hash(KEY_FILE))
+fn held_header(what: &str, band: usize) -> String {
+    format!("held {what} of size {band}, class key fnv {:016x}, table size {SIZE}", text_hash(KEY_FILE))
 }
 
 /// A held-out file's text: its header, then `lhs = rhs` lines.
 #[cfg(test)]
-pub fn held_text(band: usize, laws: &[(Term, Term)]) -> String {
-    let mut s = held_header(band) + "\n";
+pub fn held_text(what: &str, band: usize, laws: &[(Term, Term)]) -> String {
+    let mut s = held_header(what, band) + "\n";
     for (a, b) in laws {
         s += &format!("{} = {}\n", a.show(), b.show());
     }
@@ -616,12 +616,13 @@ pub fn held_path(band: usize) -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("data/held_{band}.txt"))
 }
 
-/// A held-out file's laws; an error when its header is not this build's (another key, size or band).
-pub fn parse_held(band: usize, text: &str) -> Result<Vec<(Term, Term)>, String> {
+/// A held-out file's laws (`what` names them in the header); an error when its header is not this build's (another
+/// key, size or band). The error states only the mismatch: each reader adds its own regenerate command.
+pub fn parse_held(what: &str, band: usize, text: &str) -> Result<Vec<(Term, Term)>, String> {
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
     let head = lines.next().unwrap_or("");
-    if head != held_header(band) {
-        return Err(format!("held-out header {head:?} is not {:?}: regenerate the held-out files ({REGENERATE_HELD})", held_header(band)));
+    if head != held_header(what, band) {
+        return Err(format!("held-out header {head:?} is not {:?}", held_header(what, band)));
     }
     Ok(lines.filter_map(|l| l.split_once(" = ")).map(|(a, b)| (parse_term(a), parse_term(b))).collect())
 }
@@ -629,7 +630,7 @@ pub fn parse_held(band: usize, text: &str) -> Result<Vec<(Term, Term)>, String> 
 /// The committed held-out laws of `band`; a file for another key fails the process.
 pub fn held_laws(band: usize) -> Vec<(Term, Term)> {
     let text = std::fs::read_to_string(held_path(band)).unwrap_or_else(|e| panic!("{}: {e} ({REGENERATE_HELD})", held_path(band).display()));
-    parse_held(band, &text).unwrap_or_else(|e| panic!("{e}"))
+    parse_held("laws", band, &text).unwrap_or_else(|e| panic!("{e} ({REGENERATE_HELD})"))
 }
 
 /// Regenerates the `held_<band>.txt` files (spec decision 10): each band from the stream sequence at `HELD_SALT` grown
@@ -647,7 +648,7 @@ fn regenerate_held() {
         let overlap = all.iter().filter(|l| served.contains(*l)).count();
         let laws: Vec<(Term, Term)> = all.iter().filter(|l| !served.contains(*l)).take(HELD_PER_BAND).cloned().collect();
         assert_eq!(laws.len(), HELD_PER_BAND, "band {band}: {} laws in the band", all.len());
-        std::fs::write(held_path(band), held_text(band, &laws)).unwrap();
+        std::fs::write(held_path(band), held_text("laws", band, &laws)).unwrap();
         println!("HELD {band}: {} of {} laws in the band from {} growths; {overlap} served by salt 1's loops, dropped", laws.len(), all.len(), held_levels(band));
     }
 }
@@ -656,17 +657,18 @@ fn regenerate_held() {
 #[test]
 fn held_text_round_trips() {
     let laws = vec![(parse_term("add(x, y)"), parse_term("add(y, x)"))];
-    let back = parse_held(11, &held_text(11, &laws)).unwrap();
+    let back = parse_held("laws", 11, &held_text("laws", 11, &laws)).unwrap();
     assert_eq!(back.len(), 1);
     assert!(back[0] == laws[0]);
 }
 
-/// Review Focus 2: a header for another key, size or band fails with the regeneration message.
+/// Review Focus 2: a header for another key, size, band or label fails, naming the mismatch.
 #[test]
 fn a_held_header_for_another_key_fails() {
-    let e = parse_held(11, "held laws of size 11, class key fnv 0000000000000000, table size 9\n").err().expect("another key's header read");
-    assert!(e.contains("regenerate_held"), "{e}");
-    assert!(parse_held(13, &held_text(11, &[])).is_err());
+    let e = parse_held("laws", 11, "held laws of size 11, class key fnv 0000000000000000, table size 9\n").err().expect("another key's header read");
+    assert!(e.contains("is not"), "{e}");
+    assert!(parse_held("laws", 13, &held_text("laws", 11, &[])).is_err());
+    assert!(parse_held("laws", 11, &held_text("lt laws", 11, &[])).is_err());
 }
 
 /// Review Focus 2: the key's hash ignores line endings, so a CRLF checkout of the same key reads the same files.
