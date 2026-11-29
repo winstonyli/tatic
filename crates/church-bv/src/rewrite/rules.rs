@@ -493,20 +493,26 @@ pub fn rule_weight(t: &Term) -> (i64, [i64; 8]) {
     }
 }
 
-/// Whether `l -> r` goes down in the rule order: `l` outweighs `r` for every substitution (each variable's coefficient
-/// no smaller, and the weight at all variables = 1 larger by at least 1), or ties there and `r` has fewer variable
-/// occurrences (a tie-break, not a termination proof: `RewriteState::budget` backs it up, and `rule_step` skips a rewrite that
-/// returns the same term).
+/// Whether `l -> r` goes down in the rule order (`weigh`'s first half), for tests.
+#[cfg(test)]
 pub fn rule_order_ok(l: &Term, r: &Term) -> bool {
+    weigh(l, r).0
+}
+
+/// The rule order of `l -> r` from one weighing of each side. First, whether it goes down: `l` outweighs `r` for every
+/// substitution (each variable's coefficient no smaller, and the weight at all variables = 1 larger by at least 1), or
+/// ties there and `r` has fewer variable occurrences (a tie-break, not a termination proof: `RewriteState::budget` backs
+/// it up, and `rule_step` skips a rewrite that returns the same term). Second, whether the sides tie (same weight and
+/// same number of variable occurrences, so it does not go down).
+fn weigh(l: &Term, r: &Term) -> (bool, bool) {
     let ((cl, al), (cr, ar)) = (rule_weight(l), rule_weight(r));
-    if (0..8).any(|v| ar[v] > al[v]) {
-        return false;
-    }
-    let diff = cl - cr + (0..8).map(|v| al[v] - ar[v]).sum::<i64>();
     let (mut lo, mut ro) = ([0usize; 8], [0usize; 8]);
     l.occurrences(&mut lo);
     r.occurrences(&mut ro);
-    diff >= 1 || (diff == 0 && ro.iter().sum::<usize>() < lo.iter().sum::<usize>())
+    let (ls, rs) = (lo.iter().sum::<usize>(), ro.iter().sum::<usize>());
+    let diff = cl - cr + (0..8).map(|v| al[v] - ar[v]).sum::<i64>();
+    let down = (0..8).all(|v| ar[v] <= al[v]) && (diff >= 1 || (diff == 0 && rs < ls));
+    (down, cl == cr && al == ar && ls == rs)
 }
 
 /// The tie-break of the rule order (search note section 70), for patterns of equal weight and equal variable counts: `l`
@@ -531,25 +537,18 @@ pub fn tie_greater(l: &Term, r: &Term) -> bool {
     }
 }
 
-/// Whether `l` and `r` tie in the rule order: same weight and same variable occurrences.
-pub fn rule_tied(l: &Term, r: &Term) -> bool {
-    let ((cl, al), (cr, ar)) = (rule_weight(l), rule_weight(r));
-    let (mut lo, mut ro) = ([0usize; 8], [0usize; 8]);
-    l.occurrences(&mut lo);
-    r.occurrences(&mut ro);
-    cl == cr && al == ar && lo.iter().sum::<usize>() == ro.iter().sum::<usize>()
-}
-
 /// A permutative rule: tied in the rule order and not oriented by `tie_greater` either way (`add(sub(x, y), z) ->
 /// add(sub(z, y), x)`). `rule_step` applies it only when the instance's right side is smaller than its left side by
 /// `show()`, a total order on the instances (ordered rewriting), so it cannot undo itself.
 pub fn rule_permutative(l: &Term, r: &Term) -> bool {
-    !rule_order_ok(l, r) && rule_tied(l, r) && !tie_greater(l, r) && !tie_greater(r, l)
+    weigh(l, r).1 && !tie_greater(l, r) && !tie_greater(r, l)
 }
 
-/// `rule_order_ok`, or a tie in it broken by `tie_greater`, or a permutative rule.
+/// `rule_order_ok`, or a tie in it broken by `tie_greater`, or a permutative rule (a tie oriented by `tie_greater`
+/// neither way).
 pub fn rule_order_or_tie(l: &Term, r: &Term) -> bool {
-    rule_order_ok(l, r) || (rule_tied(l, r) && (tie_greater(l, r) || rule_permutative(l, r)))
+    let (down, tied) = weigh(l, r);
+    down || (tied && (tie_greater(l, r) || !tie_greater(r, l)))
 }
 
 /// Whether rule pattern `p` matches `t`, bindings on the stack: the rule miner asks this tens of millions of times a sweep
@@ -717,3 +716,44 @@ pub struct Trace {
     pub(super) shapes: u64,
 }
 
+
+#[cfg(test)]
+mod order_tests {
+    use super::*;
+
+    /// `weigh`'s predicates against their definitions before it (one weighing per predicate, 32789ed), over every pair of
+    /// subterms of the promoted rules' sides.
+    #[test]
+    fn the_order_predicates_keep_their_definitions() {
+        let sums = |t: &Term| {
+            let mut o = [0usize; 8];
+            t.occurrences(&mut o);
+            o.iter().sum::<usize>()
+        };
+        let ok = |l: &Term, r: &Term| {
+            let ((cl, al), (cr, ar)) = (rule_weight(l), rule_weight(r));
+            let diff = cl - cr + (0..8).map(|v| al[v] - ar[v]).sum::<i64>();
+            !(0..8).any(|v| ar[v] > al[v]) && (diff >= 1 || (diff == 0 && sums(r) < sums(l)))
+        };
+        let tied = |l: &Term, r: &Term| rule_weight(l) == rule_weight(r) && sums(l) == sums(r);
+        let perm = |l: &Term, r: &Term| !ok(l, r) && tied(l, r) && !tie_greater(l, r) && !tie_greater(r, l);
+        let mut terms = vec![];
+        for (l, r) in promoted_rules() {
+            l.subterms(&mut terms);
+            r.subterms(&mut terms);
+        }
+        terms.sort();
+        terms.dedup();
+        let mut ties = 0;
+        for l in &terms {
+            for r in &terms {
+                assert_eq!(rule_order_ok(l, r), ok(l, r), "{} -> {}", l.show(), r.show());
+                assert_eq!(rule_permutative(l, r), perm(l, r), "{} -> {}", l.show(), r.show());
+                let or_tie = ok(l, r) || (tied(l, r) && (tie_greater(l, r) || perm(l, r)));
+                assert_eq!(rule_order_or_tie(l, r), or_tie, "{} -> {}", l.show(), r.show());
+                ties += tied(l, r) as usize;
+            }
+        }
+        assert!(terms.len() > 50 && ties > terms.len(), "{} terms, {ties} ties", terms.len());
+    }
+}
