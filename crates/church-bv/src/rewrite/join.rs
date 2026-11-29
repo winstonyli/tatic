@@ -214,6 +214,7 @@ pub(super) fn join_or_machine(job: &mut Job, n: usize, k: usize, a: &Term, b: &T
 /// One step the join may take: `from -> to` over the pattern variables `V(0..vars)`, an instance of the proved law
 /// `lhs = rhs` of `kind` (read right to left when `backward`).
 #[derive(Clone, Copy)]
+#[cfg_attr(test, derive(PartialEq))]
 pub(super) struct JoinEq {
     pub(super) from: Term,
     pub(super) to: Term,
@@ -231,6 +232,7 @@ pub(super) struct JoinEq {
 /// above `size(t)`. Otherwise each variable binds at least one node, so it needs `size(to)` of the cap (`of_cap`). 43% of
 /// the join's matcher calls have a bound over the cap (docs/tier-cycle/, "How much the size bound would skip").
 #[derive(Clone, Copy, Debug)]
+#[cfg_attr(test, derive(PartialEq))]
 pub(super) struct Need {
     nodes: isize,
     of_cap: bool,
@@ -259,28 +261,36 @@ pub(super) fn join_usable(from: &Term, to: &Term) -> bool {
     !matches!(*from.node(), Node::V(_)) && (0..RULE_VARS).all(|v| !to.has_var(v) || from.has_var(v))
 }
 
-/// The join's steps: every rule not ablated (built-in, promoted and mined), add's associativity and commutativity and those of
-/// and, or and xor, each rule and associativity both ways where `join_usable`.
-pub(super) fn join_eqs(setup: &Setup, rules: &[TableRule]) -> Vec<JoinEq> {
-    let (x, y, z) = (Term::v(0), Term::v(1), Term::v(2));
-    let op = Term::op;
-    let mut laws: Vec<(LawKind, Term, Term, bool)> = rules.iter().filter(|r| !setup.ablated(r.name)).map(|r| (LawKind::Rule(r.name), r.lhs, r.rhs, true)).collect();
-    laws.push((LawKind::Assoc, op(ADD, op(ADD, x, y), z), op(ADD, x, op(ADD, y, z)), true));
-    laws.push((LawKind::Comm, op(ADD, x, y), op(ADD, y, x), false));
-    for o in [AND, OR, XOR] {
-        laws.push((LawKind::Bitwise, op(o, op(o, x, y), z), op(o, x, op(o, y, z)), true));
-        laws.push((LawKind::Bitwise, op(o, x, y), op(o, y, x), false));
-    }
-    let mut eqs = vec![];
-    for (kind, lhs, rhs, both) in laws {
-        let vars = lhs.max_var().max(rhs.max_var()) + 1;
-        for (from, to, backward) in [(lhs, rhs, false), (rhs, lhs, true)] {
-            if (both || !backward) && join_usable(&from, &to) {
-                eqs.push(JoinEq::new(from, to, vars, kind, lhs, rhs, backward));
-            }
+/// The join's steps: every rule not ablated (built-in, promoted and mined), then add's associativity and commutativity and
+/// those of and, or and xor (`law_eqs`); and where each rule's steps begin, then where those laws' begin.
+pub(super) fn join_eqs(setup: &Setup, rules: &[TableRule]) -> (Vec<JoinEq>, Vec<u32>) {
+    let (mut eqs, mut from) = (vec![], vec![]);
+    for r in rules {
+        from.push(eqs.len() as u32);
+        if !setup.ablated(r.name) {
+            law_eqs(LawKind::Rule(r.name), r.lhs, r.rhs, true, &mut eqs);
         }
     }
-    eqs
+    from.push(eqs.len() as u32);
+    let (x, y, z) = (Term::v(0), Term::v(1), Term::v(2));
+    let op = Term::op;
+    law_eqs(LawKind::Assoc, op(ADD, op(ADD, x, y), z), op(ADD, x, op(ADD, y, z)), true, &mut eqs);
+    law_eqs(LawKind::Comm, op(ADD, x, y), op(ADD, y, x), false, &mut eqs);
+    for o in [AND, OR, XOR] {
+        law_eqs(LawKind::Bitwise, op(o, op(o, x, y), z), op(o, x, op(o, y, z)), true, &mut eqs);
+        law_eqs(LawKind::Bitwise, op(o, x, y), op(o, y, x), false, &mut eqs);
+    }
+    (eqs, from)
+}
+
+/// The join steps of the law `lhs = rhs` of `kind`: forward, and backward when `both`, each where `join_usable`.
+pub(super) fn law_eqs(kind: LawKind, lhs: Term, rhs: Term, both: bool, eqs: &mut Vec<JoinEq>) {
+    let vars = lhs.max_var().max(rhs.max_var()) + 1;
+    for (from, to, backward) in [(lhs, rhs, false), (rhs, lhs, true)] {
+        if (both || !backward) && join_usable(&from, &to) {
+            eqs.push(JoinEq::new(from, to, vars, kind, lhs, rhs, backward));
+        }
+    }
 }
 
 /// How many terms the join reaches at most, `JOIN_VISIT` (20000; the mines run at 100, `driver.rs#mine_join_visit`, their scorings at 50,

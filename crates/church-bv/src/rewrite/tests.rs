@@ -256,7 +256,7 @@ fn a_join_steps_path_holds_past_depth_64() {
 fn join_need_skips_only_steps_over_the_cap() {
     let job = &Job::new(Setup::process());
     let rule = |l: &str, r: &str| TableRule { name: "t", lhs: parse_term(l), rhs: parse_term(r), vars: 2, permutative: false };
-    let eqs = join_eqs(job.setup(), &[rule("and(x, or(x, y))", "x"), rule("add(x, x)", "shl1(x, 0)"), rule("xor(x, y)", "xor(y, xor(x, 0))")]);
+    let (eqs, _) = join_eqs(job.setup(), &[rule("and(x, or(x, y))", "x"), rule("add(x, x)", "shl1(x, 0)"), rule("xor(x, y)", "xor(y, xor(x, 0))")]);
     let mut terms = vec![Term::v(0), Term::v(1), Term::ZERO];
     for _ in 0..2 {
         let level: Vec<Term> = terms.iter().flat_map(|&a| terms.iter().flat_map(move |&b| [ADD, AND, OR, XOR, SHL1].map(|o| Term::op(o, a, b)))).collect();

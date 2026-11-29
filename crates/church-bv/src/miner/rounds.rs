@@ -80,20 +80,22 @@ impl<'a> Scorer<'a> {
         }
     }
 
-    /// `score_laws` rewrites the scored laws `which` under the base rules plus `extra`: per law, whether it needs fewer machine proofs
+    /// The rules a round scores on top of: the built-in ones, then the base rules and `chosen` as mined rules.
+    fn round_rules(&self, job: &Job, chosen: &[(Term, Term)]) -> Rules {
+        job.rules().with_mined(job.setup(), self.base.iter().chain(chosen).cloned().collect())
+    }
+
+    /// `score_laws` rewrites the scored laws `which` under `rules` (`round_rules`, or a scoring's one rule more): per law, whether it needs fewer machine proofs
     /// than under the built-in rules alone, the size of its normalized terms (stragglers only) and, with `record`, every term
     /// `rule_step` was asked about with the rule that fired on it, and every term the join examined. A candidate whose left side
     /// matches none of the terms where it would come first (`Fired::preempted_by`: the run-time rules are tried most specific first,
     /// not in the order added), and that is a join step at none of the join's terms (`Trace::touched_by`), cannot change a law's
     /// rewriting or join, so its laws keep the result under the rules chosen so far.
-    fn score_laws(&self, job: &mut Job, extra: &[(Term, Term)], which: &[usize], record: bool, seed: Option<RewriteMemo>) -> (Vec<(bool, i64, Trace)>, RewriteMemo) {
+    fn score_laws(&self, job: &mut Job, rules: Rules, which: &[usize], record: bool, seed: Option<RewriteMemo>) -> (Vec<(bool, i64, Trace)>, RewriteMemo) {
         let (n, kv, cfg) = (self.laws.n, self.laws.kv, self.cfg);
         job.rw.memo = Some(seed.unwrap_or_else(|| RewriteMemo::new(kv)));
         let steps = LAW_STEPS;
-        // counting only under `RULEMINER_FAST`, or when the caller asked for it (rivals, below). Carry-over: the old code
-        // installed these rules and left them installed, which nothing read: every later rewrite on this thread
-        // is another `score_laws` or a `Prover::prove`, and each installs its own
-        let rules = job.rules().with_mined(job.setup(), self.base.iter().chain(extra).cloned().collect());
+        // counting only under `RULEMINER_FAST`, or when the caller asked for it (rivals, below)
         let rules = rules.counting(cfg.fast || rules.score_only());
         let out = job.with_rules(rules, |job| {
             which
@@ -264,7 +266,8 @@ impl<'a> Rounds<'a> {
             let changed: Vec<&(Term, Term)> = was.iter().chain(&chosen).filter(|r| was.contains(*r) != chosen.contains(*r)).collect();
             memo.filtered(|tr| !changed.iter().any(|r| tr.touched_by(r, |_| true)))
         });
-        let (eval, grown) = self.scorer.score_laws(job, &chosen, &self.scorer.all_laws, true, seed);
+        let rules = self.scorer.round_rules(job, &chosen);
+        let (eval, grown) = self.scorer.score_laws(job, rules, &self.scorer.all_laws, true, seed);
         self.state_memo = Some((chosen.clone(), grown));
         let (covered, size) = Scorer::summarize(&eval);
         self.state_time += t0.elapsed();
@@ -320,11 +323,13 @@ impl<'a> Rounds<'a> {
         // the copy frozen as the round starts, which only this thread's searches fed (docs/tier-cycle/, "Spike of the join
         // store"). Expressions are per thread, so each worker grows its own (1.5x
         // faster scoring on cmp3d, docs/tier-cycle/, "Miner speedups")
-        // a rule's gain on top of the rules chosen so far; it changes only the laws `aff` it can touch
+        // a rule's gain on top of the rules chosen so far; it changes only the laws `aff` it can touch. The worker has the
+        // round's rules installed (`round_rules`), so the scoring's table is that table with the one rule inserted
+        // (docs/tier-cycle/, "A scoring's table as the round's table plus one rule")
         let score_rule = |job: &mut Job, rule: &(Term, Term), aff: &[usize]| -> (i64, Vec<bool>, i64) {
-            let mut with = chosen.clone();
-            with.push(*rule);
-            let (fresh, _) = scorer.score_laws(job, &with, aff, true, None);
+            assert_eq!(job.rules().mined().len(), scorer.base.len() + chosen.len(), "the round's rules are not installed");
+            let rules = job.rules().plus(job.setup(), *rule);
+            let (fresh, _) = scorer.score_laws(job, rules, aff, true, None);
             scorer.law_evals.fetch_add(scorer.all_laws.len(), std::sync::atomic::Ordering::Relaxed);
             scorer.law_reuses.fetch_add(scorer.all_laws.len() - aff.len(), std::sync::atomic::Ordering::Relaxed);
             let mut ev: Vec<(bool, i64)> = base_eval.iter().map(|e| (e.0, e.1)).collect();
@@ -365,10 +370,13 @@ impl<'a> Rounds<'a> {
                     let job = &mut Job::new(setup);
                     job.join_store = frozen.map(JoinStoreUse::Read);
                     job.visit = Some(score_visit(job));
+                    let round = scorer.round_rules(job, chosen);
                     let ((), spent) = job.spent(|job| {
-                        tatic_kernel::scoped(|| loop {
-                            let Ok(item) = queue.lock().unwrap().recv() else { break };
-                            relay(|| score_job(job, item), |r| done_tx.send((item, r)).unwrap());
+                        job.with_rules(round, |job| {
+                            tatic_kernel::scoped(|| loop {
+                                let Ok(item) = queue.lock().unwrap().recv() else { break };
+                                relay(|| score_job(job, item), |r| done_tx.send((item, r)).unwrap());
+                            })
                         })
                     });
                     join_workers.lock().unwrap().add(spent.join);

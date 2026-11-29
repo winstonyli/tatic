@@ -117,6 +117,7 @@ pub type PlanRc = std::rc::Rc<Plan>;
 
 /// The prover of a `Plan::Law`.
 #[derive(Clone, Copy)]
+#[cfg_attr(test, derive(PartialEq))]
 pub enum LawKind {
     /// a library rule, by name (`prove_rule`)
     Rule(&'static str),

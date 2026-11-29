@@ -28,6 +28,11 @@ impl Rules {
         Rules { table: Rc::new(RuleTable::sorted(setup, mined)), ..self.clone() }
     }
 
+    /// These rules with `rule` added to the run-time rules (`RuleTable::plus`); the switches stay.
+    pub fn plus(&self, setup: &Setup, rule: RuleKey) -> Rules {
+        Rules { table: Rc::new(self.table.plus(setup, rule)), ..self.clone() }
+    }
+
     /// These rules, counting only (`score_only`) or not.
     pub fn counting(&self, on: bool) -> Rules {
         Rules { score_only: on, ..self.clone() }
@@ -65,6 +70,7 @@ pub fn rule_show((l, r): &RuleKey) -> String {
 /// A rule as `rule_step` tries it, with what does not depend on the term decided when the rule set is installed (deciding
 /// it per term, and building the rule list per term, were about 10% of a sweep: docs/tier-cycle/, "Profile at f447a57").
 #[derive(Clone, Copy)]
+#[cfg_attr(test, derive(PartialEq))]
 pub(crate) struct TableRule {
     pub(super) name: &'static str,
     pub(super) lhs: Term,
@@ -110,6 +116,8 @@ pub(super) fn class(t: &Term) -> usize {
 /// join's matcher calls failed at the grandchildren and 8.5% at a leaf ("Why the join's matches fail"), and with the shape
 /// alone, 48% on a repeated variable within depth 2 ("Which repeated-variable failures the index could reject"). The
 /// join's index carries each step's `Need`, so a step over the cap is skipped without loading the step.
+#[derive(Clone)]
+#[cfg_attr(test, derive(PartialEq))]
 pub(super) struct PatIndex<K = ()> {
     by_class: [Vec<Entry<K>>; CLASSES],
 }
@@ -149,18 +157,42 @@ impl<K: Copy> PatIndex<K> {
     pub(super) fn new<'a>(pats: impl Iterator<Item = (usize, &'a Term, K)>) -> PatIndex<K> {
         let mut ix = PatIndex { by_class: std::array::from_fn(|_| vec![]) };
         for (i, p, k) in pats {
-            match *p.node() {
-                Node::Op(_, a, b) => {
-                    let at = shallow(p);
-                    let same = |&(x, y): &(usize, usize)| matches!((at[x], at[y]), (Some(u), Some(v)) if u == v);
-                    let pairs = PAIRS.iter().enumerate().filter(|(_, q)| same(q)).fold(0, |m, (b, _)| m | 1 << b);
-                    ix.by_class[class(p)].push((i as u32, [a.needs(), b.needs()], pairs, k));
-                }
-                Node::V(_) => ix.by_class.iter_mut().for_each(|c| c.push((i as u32, [0; 2], 0, k))),
-                Node::Zero | Node::Ones => ix.by_class[class(p)].push((i as u32, [0; 2], 0, k)),
-            }
+            let (c, e) = Self::entry(i as u32, p, k);
+            ix.classes(c).for_each(|b| b.push(e));
         }
         ix
+    }
+
+    /// Pattern `p`'s entry as index `i`, with the class whose bucket holds it (None: every class, for a bare variable).
+    fn entry(i: u32, p: &Term, k: K) -> (Option<usize>, Entry<K>) {
+        match *p.node() {
+            Node::Op(_, a, b) => {
+                let at = shallow(p);
+                let same = |&(x, y): &(usize, usize)| matches!((at[x], at[y]), (Some(u), Some(v)) if u == v);
+                let pairs = PAIRS.iter().enumerate().filter(|(_, q)| same(q)).fold(0, |m, (b, _)| m | 1 << b);
+                (Some(class(p)), (i, [a.needs(), b.needs()], pairs, k))
+            }
+            Node::V(_) => (None, (i, [0; 2], 0, k)),
+            Node::Zero | Node::Ones => (Some(class(p)), (i, [0; 2], 0, k)),
+        }
+    }
+
+    /// The buckets of class `c` (all of them for None).
+    fn classes(&mut self, c: Option<usize>) -> impl Iterator<Item = &mut Vec<Entry<K>>> {
+        self.by_class.iter_mut().enumerate().filter(move |(j, _)| c.is_none_or(|c| c == *j)).map(|(_, b)| b)
+    }
+
+    /// Room for `n` patterns at index `at`: every entry from `at` on moves up by `n`.
+    fn shift(&mut self, at: u32, n: u32) {
+        if n > 0 {
+            self.by_class.iter_mut().flatten().filter(|e| e.0 >= at).for_each(|e| e.0 += n);
+        }
+    }
+
+    /// Pattern `p` as index `i`, in order among the entries (after `shift` made room for it).
+    fn insert(&mut self, i: u32, p: &Term, k: K) {
+        let (c, e) = Self::entry(i, p, k);
+        self.classes(c).for_each(|b| b.insert(b.partition_point(|x| x.0 < i), e));
     }
 
     /// The patterns that can match `t`, in order, each with its entry's `K`.
@@ -190,11 +222,14 @@ impl<K: Copy> PatIndex<K> {
 
 /// The rules `rule_step` tries, in order: the built-in ones, then the run-time ones (`mined`), indexed by their left sides
 /// when not ablated; and the steps `join_eq` takes (`join_eqs`), indexed by the side each step rewrites.
+#[derive(Clone)]
 pub struct RuleTable {
     pub mined: Vec<(Term, Term)>,
     pub(super) rules: Vec<TableRule>,
     index: PatIndex,
     pub(super) join: Vec<JoinEq>,
+    /// where each rule's steps begin in `join`, then where the laws after the rules begin (`join_eqs`)
+    join_from: Vec<u32>,
     pub(super) join_index: PatIndex<Need>,
     /// `join`'s steps by their law and direction (`lhs`, `rhs`, `backward`), the first of each, for `JoinStore`
     pub(super) join_key: hashbrown::HashMap<(Term, Term, bool), u32>,
@@ -210,13 +245,51 @@ impl RuleTable {
     pub(super) fn new(setup: &Setup, mined: Vec<(Term, Term)>) -> RuleTable {
         let rules: Vec<TableRule> = setup.fixed_table().iter().copied().chain(mined.iter().map(|&(l, r)| TableRule::new("mined", l, r))).collect();
         let index = PatIndex::new(rules.iter().enumerate().filter(|(_, r)| !setup.ablated(r.name)).map(|(i, r)| (i, &r.lhs, ())));
-        let join = join_eqs(setup, &rules);
+        let (join, join_from) = join_eqs(setup, &rules);
         let join_index = PatIndex::new(join.iter().enumerate().map(|(i, e)| (i, &e.from, e.need)));
         let mut join_key = hashbrown::HashMap::new();
         for (i, e) in join.iter().enumerate() {
             join_key.entry((e.lhs, e.rhs, e.backward)).or_insert(i as u32);
         }
-        RuleTable { mined, rules, index, join, join_index, join_key }
+        RuleTable { mined, rules, index, join, join_from, join_index, join_key }
+    }
+
+    /// This table with `rule` among its run-time rules, as `sorted` builds it over them and `rule` (after any rule with the
+    /// same `run_order`, as a stable sort puts it): a copy with the rule's entries put in and the positions after them moved
+    /// up, for a scoring's table (the round's rules and one candidate, `Rules::plus`) without rebuilding the round's rules,
+    /// which was 7.6% of a mine's samples at scoring cap 50 (docs/tier-cycle/, "A scoring's table as the round's table plus
+    /// one rule"). Lookups are those of a built table.
+    pub(super) fn plus(&self, setup: &Setup, (l, r): RuleKey) -> RuleTable {
+        let mut t = self.clone();
+        let key = run_order(&l, &r);
+        let p = t.mined.partition_point(|(a, b)| run_order(a, b) <= key);
+        let at = self.rules.len() - self.mined.len() + p;
+        t.mined.insert(p, (l, r));
+        let rule = TableRule::new("mined", l, r);
+        t.rules.insert(at, rule);
+        let on = !setup.ablated(rule.name);
+        t.index.shift(at as u32, 1);
+        if on {
+            t.index.insert(at as u32, &l, ());
+        }
+        // its join steps go where the rule after it had its own (or the laws after the rules); a step's key keeps the first
+        // step that holds it
+        let j = t.join_from[at];
+        let mut eqs = vec![];
+        if on {
+            law_eqs(LawKind::Rule(rule.name), l, r, true, &mut eqs);
+        }
+        let n = eqs.len() as u32;
+        t.join_from.insert(at, j);
+        t.join_from[at + 1..].iter_mut().for_each(|f| *f += n);
+        t.join_index.shift(j, n);
+        t.join_key.values_mut().filter(|v| **v >= j).for_each(|v| *v += n);
+        for (i, e) in (j..).zip(&eqs) {
+            t.join_index.insert(i, &e.from, e.need);
+            t.join_key.entry((e.lhs, e.rhs, e.backward)).and_modify(|v| *v = (*v).min(i)).or_insert(i);
+        }
+        t.join.splice(j as usize..j as usize, eqs);
+        t
     }
 
     /// The rules that can match `t`, in order.
@@ -755,5 +828,51 @@ mod order_tests {
             }
         }
         assert!(terms.len() > 50 && ties > terms.len(), "{} terms, {ties} ties", terms.len());
+    }
+}
+
+#[cfg(test)]
+mod table_tests {
+    use super::*;
+
+    impl RuleTable {
+        /// The first part where this table and `other` differ, if any.
+        fn differs(&self, other: &RuleTable) -> Option<&'static str> {
+            let parts = [
+                ("mined", self.mined == other.mined),
+                ("rules", self.rules == other.rules),
+                ("index", self.index == other.index),
+                ("join", self.join == other.join),
+                ("join_from", self.join_from == other.join_from),
+                ("join_index", self.join_index == other.join_index),
+                ("join_key", self.join_key == other.join_key),
+            ];
+            parts.iter().find(|p| !p.1).map(|p| p.0)
+        }
+    }
+
+    /// `RuleTable::plus` builds what `sorted` builds over the same rules, field by field: for each promoted rule and some odd
+    /// ones (add's commutativity, whose join key a fixed law holds; bare-variable left sides, one with no join step; a rule
+    /// with one), into a base of every other promoted rule (whose keys the fixed rules hold too), once and twice in a row,
+    /// with mined rules on and ablated.
+    #[test]
+    fn a_rule_added_to_a_table_gives_the_table_built_with_it() {
+        let odd = [("add(x, y)", "add(y, x)"), ("x", "and(x, x)"), ("x", "y"), ("and(x, 0)", "0"), ("sub(x, sub(y, z))", "sub(z, sub(y, x))")];
+        let odd: Vec<RuleKey> = odd.iter().map(|(l, r)| (parse_term(l), parse_term(r))).collect();
+        let base: Vec<RuleKey> = promoted_rules().iter().step_by(2).copied().collect();
+        let extra: Vec<RuleKey> = promoted_rules().iter().chain(&odd).copied().collect();
+        for env in [vec![], vec![("ABLATE".to_string(), "mined".to_string())]] {
+            let setup = Setup::with_env(env);
+            let with = |rules: &[RuleKey]| RuleTable::sorted(&setup, base.iter().chain(rules).copied().collect());
+            let table = with(&[]);
+            for &a in &extra {
+                let once = table.plus(&setup, a);
+                assert_eq!(once.differs(&with(&[a])), None, "{} -> {}", a.0.show(), a.1.show());
+                for &b in &odd {
+                    assert_eq!(once.plus(&setup, b).differs(&with(&[a, b])), None, "{} -> {}, then {} -> {}", a.0.show(), a.1.show(), b.0.show(), b.1.show());
+                }
+            }
+            assert_eq!(RuleTable::sorted(&setup, vec![]).plus(&setup, odd[0]).differs(&RuleTable::sorted(&setup, vec![odd[0]])), None);
+        }
     }
 }
