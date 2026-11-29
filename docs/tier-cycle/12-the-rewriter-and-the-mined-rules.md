@@ -927,8 +927,17 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     alternated rounds on a quiet machine, every run's rules equal to the gate's) splits it: job CPU 1620 s at cap 50
     against 2208 s (median; B won 3/3, B/A 0.734), wall 229 s against 293 s (0.781). Per instruction that is 0.236
     against 0.217 ns, 9% more at cap 50 alone, against 14% in the gate's salt 4 (0.320 against 0.281 ns): about 3/5 of
-    the gap is cap 50's lower IPC and 2/5 the JOBS=2 contention, which also cost both arms about 30% more CPU per
-    instruction than running alone.
+    the gap is cap 50 alone and 2/5 the JOBS=2 contention, which also cost both arms about 30% more CPU per
+    instruction than running alone. That 9% is not cycles per instruction, at least in w1's mine 0: sampling its
+    retired instructions and cycles per function (u2, run `2026-11-29-u2-ipcprof`, script
+    `docs/runs/2026-11-29/scripts/ipcprof.sh`; the Samply task's `pmcprof` mode, a stack every 4e6 instructions and
+    every 4e6 cycles, CPUs 0-5, both arms' rules equal to j1's and m3's) gives cap 50 0.63 of the instructions and
+    0.61 of the cycles, CPI 0.994 against 1.028 (3% lower). Split by function (`ipc_split.py`), the mix moves +0.118
+    CPI (`join_walk`, the highest-IPC function at 1.67, falls from 31% to 21% of instructions, and the table rebuild,
+    allocation and term building grow) and every function's own rate moves -0.152 (mostly allocation, `rewrite_memo`
+    and term interning, at higher IPC). So r1's extra CPU per instruction is time per cycle (clock frequency,
+    unmeasured here) or the sweep's other mines, not a worse instruction mix (inference; a `pmcprof` of salt 4's sweep
+    would tell).
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
