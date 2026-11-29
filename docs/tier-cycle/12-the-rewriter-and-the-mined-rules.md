@@ -891,6 +891,17 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     (`mem::replace` 1.2%, `rules::class` 0.9%, `PatIndex::get` 0.5%): the merged lookups cost more per step than the
     rebuild costs per scoring. The two profiles' sample totals do not compare (main's ran beside builds). Not merged;
     `PARKED.md`, "Scoring's rule table as one rule over the worker's table".
+  - **i1: a scoring visit cap of 50 halves the mine's join steps with w1's env and holds M; held-out M moves 1.5% or
+    less.** `RULEMINER_SCORE_VISIT` (branch `scorecap`, 1e0c730 on f126bf5: `Job::visit`, set on the scoring workers only;
+    the round's evaluation and the winners' proofs keep 100) was gated against main's exe (run `2026-11-28-i1-scgate2`,
+    script `docs/runs/2026-11-28/scripts/scgate.sh`, salts 1-3, JOBS=2). At 100 it is main: rules same in 9 of 9 loops.
+    Without env, cap 70 gave M 342 and held-out M 3557 against 344 and 3502 (walk -30%, match -23%, op -16%); cap 50 gave
+    343 and 3562 (walk -49%, match -37%, op -27%). With w1's env (`LT_ON_TOP=1`, `LT_EXTRAS_N=728`), cap 70 gave M 446 and
+    held-out M 3432 against 445 and 3473 (walk -35%, match -27%, op -22%); cap 50 gave 444 and 3421 (walk -57%, match
+    -45%, op -38%), held-out lower in all three salts (by 11-26). So g1's lost meets do not reach the result: the rules
+    change, M holds within 2 and held-out M within 1.7% either way, against per-salt swings of up to 4%. Job CPU fell from
+    22780 s to 9632 s at cap 50, but the controls were cached from earlier runs and the arms ran at 72% machine load, so
+    that ratio is direction only; the work counts carry the verdict.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.

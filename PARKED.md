@@ -172,7 +172,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   per-thread cache", "Where an extras mine's time goes", "Lazy join steps, and sweeps in lanes", "Counts behind those
   levers". Measured with `lt` on top (`docs/tier-cycle/`, "`lt` served on top of main's laws: the control still rises (j1,
   2026-11-27)", g1): an exact floor abort of a scoring saves 2-4% of its join terms; a lower visit cap for scoring cuts
-  the failed searches' terms 24-61% at caps 70-30, but loses 11.5-50% of the meets. Status: parked (not built). The join
+  the failed searches' terms 24-61% at caps 70-30, but loses 11.5-50% of the meets. Gated (i1, same section): a scoring
+  cap of 50 (branch `scorecap`, not merged) cuts walk 49-57% and holds M and held-out M within 1.7%. Status: parked (not built). The join
   levers tried and decided against, each exact:
   (a) *the step's whole term made only when expanded* (branch `lazy-view` on origin, a7eccef and 984bde2; patches
   `docs/runs/2026-10-18/patches/lazy_reach.patch` and `lazy_at.patch`, applying on d7cf8b9 in turn): slower than
