@@ -42,9 +42,10 @@ if [ "$1" = prof ]; then # prof [<earlier prof run dir>]: rebuild both with debu
   done
   echo "$(tr '\n' ' ' < "$RUN_DIR/summary.txt") profiled ${ARMS:-C P}" > "$RUN_DIR/headline.txt"
 fi
-if [ "$1" = count ]; then # count <arm order, e.g. CPPC>: one icount run per letter on CPU 4, its trace deleted once counted
+if [ "$1" = count ]; then # count <arm order, e.g. CPPC>: RUNS (default 1) icount runs per letter on CPUS (default 4; p1, 2026-11-28:
+  # a list such as 0,1,2,3,4,5 runs the mine's 6 threads on 6 cores), its trace deleted once counted
   for n in $(echo "$2" | grep -o .); do
-    powershell -NoProfile -File "$(cygpath -w "$HOME/.claude/samply/icount.ps1")" -Exe "$(cygpath -d "$I/$n.exe")" -Runs 1 -Cpu 4 \
+    powershell -NoProfile -File "$(cygpath -w "$HOME/.claude/samply/icount.ps1")" -Exe "$(cygpath -d "$I/$n.exe")" -Runs "${RUNS:-1}" -Cpu "${CPUS:-4}" \
       -ExeArgs "mine,$(cygpath -d "$I/env.txt")" > "$RUN_DIR/ic_$n.$(date +%H%M%S).txt" 2>&1 || exit 1
     echo "$n $(awk -F'\t' '$1 ~ /^[0-9]+$/ {print $3}' "$(ls -t "$RUN_DIR"/ic_$n.*.txt | head -1)")" | tee -a "$RUN_DIR/summary.txt"
   done

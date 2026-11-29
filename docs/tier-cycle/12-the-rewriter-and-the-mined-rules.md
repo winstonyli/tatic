@@ -913,8 +913,13 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     shares a little lower and the per-scoring table rebuild's (`rule_weight`, `occurrences`) 3.2% against 2.4%. So walk
     falls further than work because a join step is only part of a scoring's cost, and the gate's smaller CPU drop is not
     explained by this mine: its mines ran two arms at a time (JOBS=2, about 12 busy threads), and mine 0's wall on the same loop-1
-    input went -20%, +22% and -20% between arms in salts 4-6 (inference: contention; a JOBS=1 timed gate or icount of the
-    gate's own mines would confirm).
+    input went -20%, +22% and -20% between arms in salts 4-6. Counting the gate's own loop-1 W50 mines (p2, run
+    `2026-11-29-p2-icgate`, script `docs/runs/2026-11-28/scripts/icgate.sh`; each mine rebuilt from the gate's saved law
+    file and base, one exe with `RULEMINER_SCORE_VISIT=100` for the control, both arms' s4 mine 1 reproducing the saved
+    rules) gives 7290 G at cap 50 against 10133 G, 28% fewer: mine 0 -32%, -22%, -33% and mine 1 -33%, -19%, -26% over
+    salts 4-6, on CPUs 0-5 (A/A spread 0.10%, run `2026-11-28-p1-icount-aa`). So the gate's mines do 28% less work, not
+    37% (w1's mine 0 saves more than these), and the rest of the gap to the 19% CPU drop is loops 2-3 (not counted), the
+    serves in job CPU, or the JOBS=2 contention; unmeasured.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
