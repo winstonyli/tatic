@@ -938,6 +938,23 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     and term interning, at higher IPC). So r1's extra CPU per instruction is time per cycle (clock frequency,
     unmeasured here) or the sweep's other mines, not a worse instruction mix (inference; a `pmcprof` of salt 4's sweep
     would tell).
+  - **x1: one scoring's table build over a mean scoring's 133 mined rules retires 0.53 M instructions.** An ignored test
+    (run `2026-11-29-x1-tableprobe3`, patch `docs/runs/2026-11-29/patches/tableprobe.patch` on afb9e4c, script
+    `docs/runs/2026-11-29/scripts/x1probe.sh`; icount, 3 runs an arm on CPU 4, spread at most 0.04%) builds
+    `Rules::with_mined` 1000 times over the first k of j1's 243 chosen rules: 0.098 M a build at k 0 (the 54 fixed rules
+    and the join's tail laws), 0.532 M at 133 and 0.942 M at 243, so about 3.3-3.5 k per mined rule, rising a little with
+    k. That is the survey's estimate (0.58 M) from the cap-50 profile's 7.6% `with_mined` share.
+  - **A scoring's table as the round's table plus one rule: 8.2% less work, rules unchanged (w1).** Each scoring
+    worker installs the round's table once a pick (`miner/rounds.rs#round_rules`, the base and chosen rules), and a
+    candidate's scoring gets that table with its one rule inserted (`rewrite/rules.rs#plus`): the rule at its stable
+    `run_order` place, its rule and join index entries added and the later ones shifted, its join steps spliced in at
+    the place `join_from` keeps for it. The table is the one `with_mined` builds, field for field
+    (`a_rule_added_to_a_table_gives_the_table_built_with_it`, with and without ablation), so unlike j1's overlay the
+    lookups are main's and cost the same per step. Gate (run `2026-11-29-w1-gate`, script
+    `docs/runs/2026-11-29/scripts/w1gate.sh`; B = afb9e4c, W = B with the change, both with `icmine.patch` and large
+    pages off): w1's mine 0 chooses the same rules as m3's mine at cap 50 (242) and j1's at cap 100 (243) in both arms,
+    and at cap 50 W retires 1391.0-1392.5 G instructions against B's 1515.4-1515.7 G (order B W W B, CPUs 0-5), 8.2%
+    fewer: a little more than the profile's 7.6% `with_mined` share, the allocation of a whole table included.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.

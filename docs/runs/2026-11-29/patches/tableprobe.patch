@@ -1,0 +1,33 @@
+diff --git a/crates/church-bv/src/rewrite/rules.rs b/crates/church-bv/src/rewrite/rules.rs
+index 502579b..d156943 100644
+--- a/crates/church-bv/src/rewrite/rules.rs
++++ b/crates/church-bv/src/rewrite/rules.rs
+@@ -757,3 +757,28 @@ mod order_tests {
+         assert!(terms.len() > 50 && ties > terms.len(), "{} terms, {ties} ties", terms.len());
+     }
+ }
++
++#[cfg(test)]
++mod probe_tests {
++    use super::*;
++
++    /// x1 (2026-11-29): a scoring's rule table built `reps` times over the first `k` rules of `rules.txt` beside the exe
++    /// (a rule file, or `RULEMINER chosen` lines), with `k reps` read from `probe.txt` beside it, for icount: one build is
++    /// (count at `reps` - count at 0) / `reps`.
++    #[test]
++    #[ignore]
++    fn table_build_probe() {
++        let dir = std::env::current_exe().unwrap().parent().unwrap().to_path_buf();
++        let cfg = std::fs::read_to_string(dir.join("probe.txt")).unwrap();
++        let [k, reps]: [usize; 2] = cfg.split_whitespace().map(|x| x.parse().unwrap()).collect::<Vec<usize>>().try_into().unwrap();
++        let text = std::fs::read_to_string(dir.join("rules.txt")).unwrap();
++        let rules = parse_rules(&text.lines().map(|l| l.rsplit_once("): ").map_or(l, |x| x.1)).collect::<Vec<_>>().join("\n"));
++        assert!(rules.len() >= k, "{} rules", rules.len());
++        let job = Job::new(Setup::with_env(vec![]));
++        let mut n = 0;
++        for _ in 0..reps {
++            n += job.rules().with_mined(job.setup(), rules[..k].to_vec()).table.join.len();
++        }
++        println!("k {k} reps {reps} join steps {n}");
++    }
++}
