@@ -364,9 +364,7 @@ impl<'a> Rounds<'a> {
                 let worker = move || {
                     let job = &mut Job::new(setup);
                     job.join_store = frozen.map(JoinStoreUse::Read);
-                    // scoring joins at `RULEMINER_SCORE_VISIT` (default the job's `JOIN_VISIT`); the round's evaluation
-                    // and the winners' proofs keep `JOIN_VISIT`
-                    job.visit = Some(job.setup().or("RULEMINER_SCORE_VISIT", crate::rewrite::join_visit(job)));
+                    job.visit = Some(score_visit(job));
                     let ((), spent) = job.spent(|job| {
                         tatic_kernel::scoped(|| loop {
                             let Ok(item) = queue.lock().unwrap().recv() else { break };
@@ -523,3 +521,18 @@ impl<'a> Rounds<'a> {
     }
 }
 
+
+/// A scoring's join visit cap: 50 (`RULEMINER_SCORE_VISIT` overrides), never above the job's own `JOIN_VISIT`. Over salts
+/// 1-6 it held M and held-out M against 100 at 50-57% fewer join steps (docs/tier-cycle/, "`lt` served on top of main's
+/// laws: the control still rises (j1, 2026-11-27)", i1). The round's evaluation and the winners' proofs keep `JOIN_VISIT`.
+fn score_visit(job: &Job) -> usize {
+    job.setup().or("RULEMINER_SCORE_VISIT", 50.min(crate::rewrite::join_visit(job)))
+}
+
+#[test]
+fn scoring_joins_with_a_budget_of_50_unless_overridden() {
+    let job = |env: &[(&str, &str)]| Job::new(Setup::with_env(env.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect()));
+    assert_eq!(score_visit(&job(&[("JOIN_VISIT", "100")])), 50);
+    assert_eq!(score_visit(&job(&[("JOIN_VISIT", "30")])), 30, "never above the job's own cap");
+    assert_eq!(score_visit(&job(&[("JOIN_VISIT", "100"), ("RULEMINER_SCORE_VISIT", "70")])), 70);
+}

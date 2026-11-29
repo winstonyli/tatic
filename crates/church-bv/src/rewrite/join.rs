@@ -283,8 +283,8 @@ pub(super) fn join_eqs(setup: &Setup, rules: &[TableRule]) -> Vec<JoinEq> {
     eqs
 }
 
-/// How many terms the join reaches at most, `JOIN_VISIT` (20000; the mines run at 100, `driver.rs#mine_join_visit`): its
-/// searches and `JoinStore`'s queries. The held-out check alone at 20000 gave held-out M 24-31% lower than at 1000 in every
+/// How many terms the join reaches at most, `JOIN_VISIT` (20000; the mines run at 100, `driver.rs#mine_join_visit`, their scorings at 50,
+/// `miner/rounds.rs#score_visit`): its searches and `JoinStore`'s queries. The held-out check alone at 20000 gave held-out M 24-31% lower than at 1000 in every
 /// arm of the count-floor ladder, no law harder, at the same wall time (docs/tier-cycle/, "What the floor is made of").
 /// A job's own cap (`Job::visit`) comes first.
 pub fn join_visit(job: &Job) -> usize {
