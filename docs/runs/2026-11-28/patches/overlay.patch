@@ -1,0 +1,489 @@
+diff --git a/crates/church-bv/src/miner/rounds.rs b/crates/church-bv/src/miner/rounds.rs
+index 43933db..21ca9f8 100644
+--- a/crates/church-bv/src/miner/rounds.rs
++++ b/crates/church-bv/src/miner/rounds.rs
+@@ -80,20 +80,24 @@ impl<'a> Scorer<'a> {
+         }
+     }
+ 
+-    /// `score_laws` rewrites the scored laws `which` under the base rules plus `extra`: per law, whether it needs fewer machine proofs
++    /// The base rules plus `extra`, with the job's switches (`score_laws`).
++    fn rules_with(&self, job: &Job, extra: &[(Term, Term)]) -> Rules {
++        job.rules().with_mined(job.setup(), self.base.iter().chain(extra).cloned().collect())
++    }
++
++    /// `score_laws` rewrites the scored laws `which` under `rules` (the base rules plus some: `rules_with`): per law, whether it needs fewer machine proofs
+     /// than under the built-in rules alone, the size of its normalized terms (stragglers only) and, with `record`, every term
+     /// `rule_step` was asked about with the rule that fired on it, and every term the join examined. A candidate whose left side
+     /// matches none of the terms where it would come first (`Fired::preempted_by`: the run-time rules are tried most specific first,
+     /// not in the order added), and that is a join step at none of the join's terms (`Trace::touched_by`), cannot change a law's
+     /// rewriting or join, so its laws keep the result under the rules chosen so far.
+-    fn score_laws(&self, job: &mut Job, extra: &[(Term, Term)], which: &[usize], record: bool, seed: Option<RewriteMemo>) -> (Vec<(bool, i64, Trace)>, RewriteMemo) {
++    fn score_laws(&self, job: &mut Job, rules: Rules, which: &[usize], record: bool, seed: Option<RewriteMemo>) -> (Vec<(bool, i64, Trace)>, RewriteMemo) {
+         let (n, kv, cfg) = (self.laws.n, self.laws.kv, self.cfg);
+         job.rw.memo = Some(seed.unwrap_or_else(|| RewriteMemo::new(kv)));
+         let steps = LAW_STEPS;
+-        // counting only under `RULEMINER_FAST`, or when the caller asked for it (rivals, below). Carry-over: the old code
++        // counting only under `RULEMINER_FAST`, or when `rules` count (rivals, below). Carry-over: the old code
+         // installed these rules and left them installed, which nothing read: every later rewrite on this thread
+         // is another `score_laws` or a `Prover::prove`, and each installs its own
+-        let rules = job.rules().with_mined(job.setup(), self.base.iter().chain(extra).cloned().collect());
+         let rules = rules.counting(cfg.fast || rules.score_only());
+         let out = job.with_rules(rules, |job| {
+             which
+@@ -264,7 +268,7 @@ impl<'a> Rounds<'a> {
+             let changed: Vec<&(Term, Term)> = was.iter().chain(&chosen).filter(|r| was.contains(*r) != chosen.contains(*r)).collect();
+             memo.filtered(|tr| !changed.iter().any(|r| tr.touched_by(r, |_| true)))
+         });
+-        let (eval, grown) = self.scorer.score_laws(job, &chosen, &self.scorer.all_laws, true, seed);
++        let (eval, grown) = self.scorer.score_laws(job, self.scorer.rules_with(job, &chosen), &self.scorer.all_laws, true, seed);
+         self.state_memo = Some((chosen.clone(), grown));
+         let (covered, size) = Scorer::summarize(&eval);
+         self.state_time += t0.elapsed();
+@@ -320,11 +324,10 @@ impl<'a> Rounds<'a> {
+         // the copy frozen as the round starts, which only this thread's searches fed (docs/tier-cycle/, "Spike of the join
+         // store"). Expressions are per thread, so each worker grows its own (1.5x
+         // faster scoring on cmp3d, docs/tier-cycle/, "Miner speedups")
+-        // a rule's gain on top of the rules chosen so far; it changes only the laws `aff` it can touch
+-        let score_rule = |job: &mut Job, rule: &(Term, Term), aff: &[usize]| -> (i64, Vec<bool>, i64) {
+-            let mut with = chosen.clone();
+-            with.push(*rule);
+-            let (fresh, _) = scorer.score_laws(job, &with, aff, true, None);
++        // a rule's gain on top of the rules chosen so far (`core`: the base rules and those, each worker's own for the round,
++        // with the rule over it, `Rules::plus`); it changes only the laws `aff` it can touch
++        let score_rule = |job: &mut Job, core: &Rules, rule: &(Term, Term), aff: &[usize]| -> (i64, Vec<bool>, i64) {
++            let (fresh, _) = scorer.score_laws(job, core.plus(job.setup(), *rule), aff, true, None);
+             scorer.law_evals.fetch_add(scorer.all_laws.len(), std::sync::atomic::Ordering::Relaxed);
+             scorer.law_reuses.fetch_add(scorer.all_laws.len() - aff.len(), std::sync::atomic::Ordering::Relaxed);
+             let mut ev: Vec<(bool, i64)> = base_eval.iter().map(|e| (e.0, e.1)).collect();
+@@ -339,12 +342,9 @@ impl<'a> Rounds<'a> {
+         // unprovable rival (`sub(x, shl1(x, 0)) -> sub(shr1(0, 0), x)` once the promoted rules are out) is never proved
+         let rivals_of = |i: usize| rivals.get(&provable[i].0).map_or(&[][..], |v| &v[..]);
+         // a job: candidate `i`, or with `Some(k)` the `k`th rival of the winner `i`
+-        let score_job = |job: &mut Job, (i, k): (usize, Option<usize>)| match k {
+-            None => score_rule(job, &provable[i], &affected[i]),
+-            Some(k) => {
+-                let counting = job.rules().counting(true);
+-                job.with_rules(counting, |job| score_rule(job, &rivals_of(i)[k], &affected[i]))
+-            }
++        let score_job = |job: &mut Job, core: &Rules, (i, k): (usize, Option<usize>)| match k {
++            None => score_rule(job, core, &provable[i], &affected[i]),
++            Some(k) => score_rule(job, &core.counting(true), &rivals_of(i)[k], &affected[i]),
+         };
+         // best gain first, ties to the earlier candidate; the first one that is proved wins, and an unprovable one reopens the
+         // candidates whose bound reaches the next best
+@@ -365,9 +365,12 @@ impl<'a> Rounds<'a> {
+                     let job = &mut Job::new(setup);
+                     job.join_store = frozen.map(JoinStoreUse::Read);
+                     let ((), spent) = job.spent(|job| {
+-                        tatic_kernel::scoped(|| loop {
+-                            let Ok(item) = queue.lock().unwrap().recv() else { break };
+-                            relay(|| score_job(job, item), |r| done_tx.send((item, r)).unwrap());
++                        tatic_kernel::scoped(|| {
++                            let core = scorer.rules_with(job, chosen);
++                            loop {
++                                let Ok(item) = queue.lock().unwrap().recv() else { break };
++                                relay(|| score_job(job, &core, item), |r| done_tx.send((item, r)).unwrap());
++                            }
+                         })
+                     });
+                     join_workers.lock().unwrap().add(spent.join);
+diff --git a/crates/church-bv/src/rewrite/join.rs b/crates/church-bv/src/rewrite/join.rs
+index 0b343c1..548c694 100644
+--- a/crates/church-bv/src/rewrite/join.rs
++++ b/crates/church-bv/src/rewrite/join.rs
+@@ -110,7 +110,7 @@ impl JoinStore {
+         while !front.is_empty() && prev.len() <= visit {
+             for t in std::mem::take(&mut front) {
+                 for &StoredEdge { to: u, step, back } in self.edges.get(&t).into_iter().flatten() {
+-                    let Some(&eq) = table.join_key.get(&step.law) else { continue };
++                    let Some(eq) = table.join_key(&step.law) else { continue };
+                     if u.size() > cap || prev.contains_key(&u) {
+                         continue;
+                     }
+@@ -260,27 +260,41 @@ pub(super) fn join_usable(from: &Term, to: &Term) -> bool {
+ }
+ 
+ /// The join's steps: every rule not ablated (built-in, promoted and mined), add's associativity and commutativity and those of
+-/// and, or and xor, each rule and associativity both ways where `join_usable`.
+-pub(super) fn join_eqs(setup: &Setup, rules: &[TableRule]) -> Vec<JoinEq> {
++/// and, or and xor, each rule and associativity both ways where `join_usable`; with each rule's first step, then the first
++/// built-in law's (`CoreTable::join_start`).
++pub(super) fn join_eqs(setup: &Setup, rules: &[TableRule]) -> (Vec<JoinEq>, Vec<usize>) {
+     let (x, y, z) = (Term::v(0), Term::v(1), Term::v(2));
+     let op = Term::op;
+-    let mut laws: Vec<(LawKind, Term, Term, bool)> = rules.iter().filter(|r| !setup.ablated(r.name)).map(|r| (LawKind::Rule(r.name), r.lhs, r.rhs, true)).collect();
+-    laws.push((LawKind::Assoc, op(ADD, op(ADD, x, y), z), op(ADD, x, op(ADD, y, z)), true));
+-    laws.push((LawKind::Comm, op(ADD, x, y), op(ADD, y, x), false));
++    let (mut eqs, mut starts) = (vec![], Vec::with_capacity(rules.len() + 1));
++    for r in rules {
++        starts.push(eqs.len());
++        rule_eqs(setup, r, &mut eqs);
++    }
++    starts.push(eqs.len());
++    law_eqs(LawKind::Assoc, op(ADD, op(ADD, x, y), z), op(ADD, x, op(ADD, y, z)), true, &mut eqs);
++    law_eqs(LawKind::Comm, op(ADD, x, y), op(ADD, y, x), false, &mut eqs);
+     for o in [AND, OR, XOR] {
+-        laws.push((LawKind::Bitwise, op(o, op(o, x, y), z), op(o, x, op(o, y, z)), true));
+-        laws.push((LawKind::Bitwise, op(o, x, y), op(o, y, x), false));
+-    }
+-    let mut eqs = vec![];
+-    for (kind, lhs, rhs, both) in laws {
+-        let vars = lhs.max_var().max(rhs.max_var()) + 1;
+-        for (from, to, backward) in [(lhs, rhs, false), (rhs, lhs, true)] {
+-            if (both || !backward) && join_usable(&from, &to) {
+-                eqs.push(JoinEq::new(from, to, vars, kind, lhs, rhs, backward));
+-            }
++        law_eqs(LawKind::Bitwise, op(o, op(o, x, y), z), op(o, x, op(o, y, z)), true, &mut eqs);
++        law_eqs(LawKind::Bitwise, op(o, x, y), op(o, y, x), false, &mut eqs);
++    }
++    (eqs, starts)
++}
++
++/// A rule's join steps (none if ablated), onto `eqs`.
++pub(super) fn rule_eqs(setup: &Setup, r: &TableRule, eqs: &mut Vec<JoinEq>) {
++    if !setup.ablated(r.name) {
++        law_eqs(LawKind::Rule(r.name), r.lhs, r.rhs, true, eqs);
++    }
++}
++
++/// The steps of the law `lhs = rhs` of `kind`: forwards, and backwards if `both`, each where `join_usable`.
++fn law_eqs(kind: LawKind, lhs: Term, rhs: Term, both: bool, eqs: &mut Vec<JoinEq>) {
++    let vars = lhs.max_var().max(rhs.max_var()) + 1;
++    for (from, to, backward) in [(lhs, rhs, false), (rhs, lhs, true)] {
++        if (both || !backward) && join_usable(&from, &to) {
++            eqs.push(JoinEq::new(from, to, vars, kind, lhs, rhs, backward));
+         }
+     }
+-    eqs
+ }
+ 
+ /// How many terms the join reaches at most, `JOIN_VISIT` (20000; the mines run at 100, `driver.rs#mine_join_visit`): its
+@@ -401,7 +415,7 @@ impl StepPath {
+     }
+ }
+ 
+-/// A join step from the reached term `from`: the step `table.join[eq]` at the subterm at `path`. The search keeps these
++/// A join step from the reached term `from`: the step `table.join_eq(eq)` at the subterm at `path`. The search keeps these
+ /// and makes plans only on the path that meets.
+ #[derive(Clone, Copy)]
+ pub(super) struct JoinStep {
+@@ -509,7 +523,7 @@ impl Spine {
+ /// went right.
+ type JoinPlace = [(usize, Term, Term, bool)];
+ 
+-/// `t`'s join steps of at most `cap` nodes in all, in order: those at the root by `table.join`, then those in the left
++/// `t`'s join steps of at most `cap` nodes in all, in order: those at the root by `table.join_steps`, then those in the left
+ /// child, then the right; each passed to `visit` with its place, subterm, step index and match, while `visit` returns
+ /// true; a rule whose `Need` is over the cap, or that is `blocked` (being proved), is skipped unmatched. Adds the subterms it walks to `examined`.
+ /// After a step (`order`), only one order of two steps at disjoint places is walked: the subtrees left of the step's path
+@@ -534,11 +548,11 @@ pub(super) fn join_walk(
+     }
+     let size = t.size();
+     let room = cap as isize - size as isize;
+-    for (i, need) in table.join_index.get(&t) {
++    for (i, need) in table.join_steps(&t) {
+         if need.skips(room, cap as isize) {
+             continue;
+         }
+-        let e = &table.join[i];
++        let e = table.join_eq(i);
+         let mut sub = [None; RULE_VARS];
+         if match_pat(&e.from, &t, &mut sub) && !blocked.iter().any(|&(l, r)| (l, r) == (e.lhs, e.rhs)) && !visit(up, t, i, &sub, cap) {
+             return false;
+@@ -606,7 +620,7 @@ fn step_plan(job: &Job, step: &JoinStep) -> PlanRc {
+         up.push((o, a, b, right));
+         x = if right { b } else { a };
+     }
+-    let e = &job.rules().table.join[step.eq as usize];
++    let e = job.rules().table.join_eq(step.eq as usize);
+     let mut sub = [None; RULE_VARS];
+     assert!(match_pat(&e.from, &x, &mut sub), "a step's law matches where it was found");
+     let law = Plan::law(job, e.kind, e.lhs, e.rhs, sub[..e.vars].iter().map(|s| s.unwrap_or(Term::v(0))).collect());
+@@ -690,7 +704,7 @@ fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrow
+             let (mine, other) = if s == 0 { (&mut here[0], &there[0]) } else { (&mut there[0], &here[0]) };
+             let order = r.step().and_then(|s| s.order(t));
+             join_walk(t, order, table, &job.blocked, cap, &mut up, examined, &mut |up, x, eq, sub, cap| {
+-                let e = &table.join[eq];
++                let e = table.join_eq(eq);
+                 let (h, size) = subst_sig(&e.to, sub);
+                 if size > cap || h == x.sh() && is_subst(x, &e.to, sub) {
+                     return true;
+@@ -714,7 +728,7 @@ fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrow
+             // the path's steps, for the store the job feeds
+             if feed {
+                 let kept = |s: &JoinStep| {
+-                    let e = &table.join[s.eq as usize];
++                    let e = table.join_eq(s.eq as usize);
+                     StoredStep { from: s.from, path: s.path, law: (e.lhs, e.rhs, e.backward) }
+                 };
+                 met_path.push((u, kept(&step)));
+diff --git a/crates/church-bv/src/rewrite/rules.rs b/crates/church-bv/src/rewrite/rules.rs
+index bffd5af..1eddef9 100644
+--- a/crates/church-bv/src/rewrite/rules.rs
++++ b/crates/church-bv/src/rewrite/rules.rs
+@@ -28,6 +28,14 @@ impl Rules {
+         Rules { table: Rc::new(RuleTable::sorted(setup, mined)), ..self.clone() }
+     }
+ 
++    /// These rules with one more run-time rule, over this table rather than a rebuilt one (`RuleTable::plus`): it serves
++    /// as `with_mined` of these mined rules and `rule` would. A scoring's rebuild of the whole table was 4.9% of a w1
++    /// mine (docs/tier-cycle/, "`lt` served on top of main's laws: the control still rises (j1, 2026-11-27)"). The
++    /// switches stay.
++    pub fn plus(&self, setup: &Setup, rule: (Term, Term)) -> Rules {
++        Rules { table: Rc::new(self.table.plus(setup, rule)), ..self.clone() }
++    }
++
+     /// These rules, counting only (`score_only`) or not.
+     pub fn counting(&self, on: bool) -> Rules {
+         Rules { score_only: on, ..self.clone() }
+@@ -189,15 +197,44 @@ impl<K: Copy> PatIndex<K> {
+ }
+ 
+ /// The rules `rule_step` tries, in order: the built-in ones, then the run-time ones (`mined`), indexed by their left sides
+-/// when not ablated; and the steps `join_eq` takes (`join_eqs`), indexed by the side each step rewrites.
++/// when not ablated; and the steps `join_eq` takes (`join_eqs`), indexed by the side each step rewrites. Built whole
++/// (`core`), or as one rule over a shared core (`plus`, the rule miner's scorings): the rule and its steps are merged into
++/// the core's in order, so each lookup gives what the whole table of the same rules would, under other indices.
+ pub struct RuleTable {
+     pub mined: Vec<(Term, Term)>,
++    pub(super) core: Rc<CoreTable>,
++    plus: Option<PlusRule>,
++}
++
++/// A table built whole. Its indices are positions: rule `i` is tried before rule `i + 1`, join step `i` before `i + 1`.
++pub(super) struct CoreTable {
+     pub(super) rules: Vec<TableRule>,
+     index: PatIndex,
+     pub(super) join: Vec<JoinEq>,
+-    pub(super) join_index: PatIndex<Need>,
++    join_index: PatIndex<Need>,
+     /// `join`'s steps by their law and direction (`lhs`, `rhs`, `backward`), the first of each, for `JoinStore`
+     pub(super) join_key: hashbrown::HashMap<(Term, Term, bool), u32>,
++    /// where each rule's join steps start (`join_eqs`)
++    join_start: Vec<usize>,
++}
++
++/// One rule over a core: tried after the core's rules before `at`, and before the rest; its join steps after the core's
++/// steps of those rules. Its index is the core's rule count, its steps' the core's step count and up.
++struct PlusRule {
++    rule: TableRule,
++    at: usize,
++    index: PatIndex,
++    join: Vec<JoinEq>,
++    join_index: PatIndex<Need>,
++}
++
++/// `core`'s entries (ascending positions) with `plus`'s placed before the first core entry at or after `at`.
++fn merged<K>(core: impl Iterator<Item = (usize, K)>, mut plus: impl Iterator<Item = (usize, K)>, at: usize) -> impl Iterator<Item = (usize, K)> {
++    let mut core = core.peekable();
++    std::iter::from_fn(move || match core.peek() {
++        Some(&(i, _)) if i < at => core.next(),
++        _ => plus.next().or_else(|| core.next()),
++    })
+ }
+ 
+ impl RuleTable {
+@@ -210,18 +247,70 @@ impl RuleTable {
+     pub(super) fn new(setup: &Setup, mined: Vec<(Term, Term)>) -> RuleTable {
+         let rules: Vec<TableRule> = setup.fixed_table().iter().copied().chain(mined.iter().map(|&(l, r)| TableRule::new("mined", l, r))).collect();
+         let index = PatIndex::new(rules.iter().enumerate().filter(|(_, r)| !setup.ablated(r.name)).map(|(i, r)| (i, &r.lhs, ())));
+-        let join = join_eqs(setup, &rules);
++        let (join, join_start) = join_eqs(setup, &rules);
+         let join_index = PatIndex::new(join.iter().enumerate().map(|(i, e)| (i, &e.from, e.need)));
+         let mut join_key = hashbrown::HashMap::new();
+         for (i, e) in join.iter().enumerate() {
+             join_key.entry((e.lhs, e.rhs, e.backward)).or_insert(i as u32);
+         }
+-        RuleTable { mined, rules, index, join, join_index, join_key }
++        RuleTable { mined, core: Rc::new(CoreTable { rules, index, join, join_index, join_key, join_start }), plus: None }
++    }
++
++    /// This table's rules and `(l, r)`, over this table's core: `(l, r)` goes where `sorted` would put it among the
++    /// run-time rules (after equal keys, as a stable sort of these rules then it does).
++    fn plus(&self, setup: &Setup, (l, r): (Term, Term)) -> RuleTable {
++        assert!(self.plus.is_none(), "one rule over a whole table");
++        let core = &self.core;
++        let key = run_order(&l, &r);
++        let m = self.mined.partition_point(|(a, b)| run_order(a, b) <= key);
++        let at = core.rules.len() - self.mined.len() + m;
++        let rule = TableRule::new("mined", l, r);
++        let index = PatIndex::new([(core.rules.len(), &rule.lhs, ())].into_iter().filter(|_| !setup.ablated(rule.name)));
++        let mut join = vec![];
++        rule_eqs(setup, &rule, &mut join);
++        let join_index = PatIndex::new(join.iter().enumerate().map(|(k, e)| (core.join.len() + k, &e.from, e.need)));
++        let mut mined = self.mined.clone();
++        mined.insert(m, (l, r));
++        let plus = PlusRule { rule, at, index, join, join_index };
++        RuleTable { mined, core: core.clone(), plus: Some(plus) }
++    }
++
++    /// Rule `i`.
++    pub(super) fn rule(&self, i: usize) -> &TableRule {
++        match &self.plus {
++            Some(p) if i == self.core.rules.len() => &p.rule,
++            _ => &self.core.rules[i],
++        }
++    }
++
++    /// Join step `i`.
++    pub(super) fn join_eq(&self, i: usize) -> &JoinEq {
++        match &self.plus {
++            Some(p) if i >= self.core.join.len() => &p.join[i - self.core.join.len()],
++            _ => &self.core.join[i],
++        }
+     }
+ 
+     /// The rules that can match `t`, in order.
+     pub(super) fn candidates(&self, t: &Term) -> impl Iterator<Item = (usize, &TableRule)> {
+-        self.index.get(t).map(|(i, ())| (i, &self.rules[i]))
++        let (plus, at) = (self.plus.iter().flat_map(|p| p.index.get(t)), self.plus.as_ref().map_or(usize::MAX, |p| p.at));
++        merged(self.core.index.get(t), plus, at).map(|(i, ())| (i, self.rule(i)))
++    }
++
++    /// The join steps that can start at `t`'s root, in order, each with its `Need`.
++    pub(super) fn join_steps(&self, t: &Term) -> impl Iterator<Item = (usize, Need)> {
++        let (plus, at) = (self.plus.iter().flat_map(|p| p.join_index.get(t)), self.plus.as_ref().map_or(usize::MAX, |p| self.core.join_start[p.at]));
++        merged(self.core.join_index.get(t), plus, at)
++    }
++
++    /// The first join step of the law `lhs = rhs` read in direction `backward`, for `JoinStore`.
++    pub(super) fn join_key(&self, law: &(Term, Term, bool)) -> Option<u32> {
++        let core = self.core.join_key.get(law).copied();
++        let Some(p) = &self.plus else { return core };
++        match p.join.iter().position(|e| (e.lhs, e.rhs, e.backward) == *law) {
++            Some(k) if core.is_none_or(|c| c as usize >= self.core.join_start[p.at]) => Some((self.core.join.len() + k) as u32),
++            _ => core,
++        }
+     }
+ }
+ 
+@@ -661,7 +750,6 @@ pub fn subst_pat(p: &Term, sub: &[Option<Term>]) -> Term {
+ pub fn rule_step(job: &mut Job, t: &Term) -> Option<(Term, PlanRc)> {
+     let rules = job.rules().clone();
+     let table = &*rules.table;
+-    let all = &table.rules;
+     let fires = |r: &TableRule| -> Option<[Option<Term>; RULE_VARS]> {
+         let mut sub = [None; RULE_VARS];
+         if !match_pat(&r.lhs, t, &mut sub) {
+@@ -689,13 +777,13 @@ pub fn rule_step(job: &mut Job, t: &Term) -> Option<(Term, PlanRc)> {
+             *t,
+             match first {
+                 None => Fired::None,
+-                Some((i, _)) if all[i].name == "mined" => Fired::Mined(all[i].lhs, all[i].rhs),
++                Some((i, _)) if table.rule(i).name == "mined" => Fired::Mined(table.rule(i).lhs, table.rule(i).rhs),
+                 Some(_) => Fired::Fixed,
+             },
+         ));
+     }
+     let (i, sub) = first?;
+-    let r = &all[i];
++    let r = table.rule(i);
+     if rules.trace_rules {
+         println!("TRACE {} -> {}   on {}", r.lhs.show(), r.rhs.show(), t.show());
+     }
+@@ -717,3 +805,62 @@ pub struct Trace {
+     pub(super) shapes: u64,
+ }
+ 
++
++/// `Rules::plus` serves as rebuilding the whole table: for each added rule (first, last and between in `run_order`, one
++/// equal to a rule already there, one with a variable left side, one that is no join step backwards), the same mined
++/// rules, the same rules offered at each term in the same order, the same join steps in the same order, and the same
++/// step for every law `JoinStore` looks up.
++#[test]
++fn a_rule_over_a_table_serves_as_the_rebuilt_table() {
++    let setup = Setup::process();
++    let base = parse_rules(
++        "sub(add(x, y), add(x, z)) -> sub(y, z)\nlt(x, add(x, y)) -> lt(x, sub(0, y))\nand(x, or(x, y)) -> x\n\
++         xor(x, xor(x, y)) -> y\nor(x, and(x, y)) -> x\nadd(x, sub(y, x)) -> y\nlt(0, sub(x, -1)) -> lt(x, -1)\n",
++    );
++    let core = Rules::new(&setup, base.clone());
++    let adds = parse_rules(
++        "sub(add(add(x, y), z), add(x, add(y, z))) -> 0\nand(x, x) -> x\nxor(x, y) -> xor(y, x)\nx -> or(x, 0)\n\
++         and(x, or(x, y)) -> x\nlt(x, sub(x, y)) -> lt(add(-1, y), x)\nor(x, -1) -> -1\nxor(x, 0) -> and(x, or(x, y))\n\
++         and(x, or(x, y)) -> and(x, x)\nand(x, or(x, y)) -> or(x, and(x, y))\nand(x, or(y, z)) -> and(or(y, z), x)\n\
++         xor(x, xor(x, y)) -> xor(y, 0)\n",
++    );
++    // the added rule's rules and steps offered before a core one at some term: what an error in the merge would move
++    let (mut rule_before, mut step_before) = (0, 0);
++    let kind = |k: LawKind| match k {
++        LawKind::Rule(n) => n.to_string(),
++        LawKind::Assoc => "assoc".into(),
++        LawKind::Comm => "comm".into(),
++        LawKind::Bitwise => "bitwise".into(),
++        LawKind::Tree => "tree".into(),
++    };
++    let step = |e: &JoinEq| format!("{} => {} by {} = {} {} {} {:?}", e.from.show(), e.to.show(), e.lhs.show(), e.rhs.show(), e.backward, kind(e.kind), e.need);
++    let mut ts: Vec<Term> = super::values::terms(3, true);
++    let sides: Vec<Term> = base.iter().chain(&adds).flat_map(|&(l, r)| [l, r]).collect();
++    for &s in &sides {
++        for o in [ADD, AND, SUB, LT, XOR] {
++            ts.extend([s, Term::op(o, s, Term::v(1)), Term::op(o, Term::ONES, s)]);
++        }
++    }
++    for &rule in &adds {
++        let over = core.plus(&setup, rule);
++        let rebuilt = core.with_mined(&setup, base.iter().copied().chain([rule]).collect());
++        let (o, w) = (&*over.table, &*rebuilt.table);
++        assert!(o.mined == w.mined, "{}", rule_show(&rule));
++        for t in &ts {
++            let offered = |tb: &RuleTable| tb.candidates(t).map(|(_, r)| format!("{} {} -> {}", r.name, r.lhs.show(), r.rhs.show())).collect::<Vec<_>>();
++            assert_eq!(offered(o), offered(w), "{} at {}", rule_show(&rule), t.show());
++            let steps = |tb: &RuleTable| tb.join_steps(t).map(|(i, need)| format!("{} {need:?}", step(tb.join_eq(i)))).collect::<Vec<_>>();
++            assert_eq!(steps(o), steps(w), "{} at {}", rule_show(&rule), t.show());
++            let ids: Vec<usize> = o.candidates(t).map(|(i, _)| i).collect();
++            rule_before += ids.iter().position(|&i| i == o.core.rules.len()).is_some_and(|k| k + 1 < ids.len()) as usize;
++            let ids: Vec<usize> = o.join_steps(t).map(|(i, _)| i).collect();
++            step_before += ids.iter().position(|&i| i >= o.core.join.len()).is_some_and(|k| ids[k..].iter().any(|&i| i < o.core.join.len())) as usize;
++        }
++        for (law, &i) in &w.core.join_key {
++            assert_eq!(o.join_key(law).map(|j| step(o.join_eq(j as usize))), Some(step(w.join_eq(i as usize))), "{}", rule_show(&rule));
++        }
++        let (x, y) = (Term::v(0), Term::v(1));
++        assert_eq!(o.join_key(&(x, y, false)), None, "a law neither holds");
++    }
++    assert!(rule_before > 0 && step_before > 0, "{rule_before} terms offer the added rule before a core rule, {step_before} its step");
++}
+diff --git a/crates/church-bv/src/rewrite/tests.rs b/crates/church-bv/src/rewrite/tests.rs
+index 975bcfd..49f9d50 100644
+--- a/crates/church-bv/src/rewrite/tests.rs
++++ b/crates/church-bv/src/rewrite/tests.rs
+@@ -256,7 +256,7 @@ fn a_join_steps_path_holds_past_depth_64() {
+ fn join_need_skips_only_steps_over_the_cap() {
+     let job = &Job::new(Setup::process());
+     let rule = |l: &str, r: &str| TableRule { name: "t", lhs: parse_term(l), rhs: parse_term(r), vars: 2, permutative: false };
+-    let eqs = join_eqs(job.setup(), &[rule("and(x, or(x, y))", "x"), rule("add(x, x)", "shl1(x, 0)"), rule("xor(x, y)", "xor(y, xor(x, 0))")]);
++    let (eqs, _) = join_eqs(job.setup(), &[rule("and(x, or(x, y))", "x"), rule("add(x, x)", "shl1(x, 0)"), rule("xor(x, y)", "xor(y, xor(x, 0))")]);
+     let mut terms = vec![Term::v(0), Term::v(1), Term::ZERO];
+     for _ in 0..2 {
+         let level: Vec<Term> = terms.iter().flat_map(|&a| terms.iter().flat_map(move |&b| [ADD, AND, OR, XOR, SHL1].map(|o| Term::op(o, a, b)))).collect();
+@@ -904,10 +904,10 @@ fn join_store_serves_paths_backwards_through_several_steps_and_moved_laws() {
+             }
+             let (c, d) = &pairs[1];
+             assert!(stored_join(job, *d, *c).expect("stored").1.len() > 2, "the xor pair's path has several steps");
+-            job.rules().table.join_key.clone()
++            job.rules().table.core.join_key.clone()
+         });
+         job.with_mined(vec![other, rule], |job| {
+-            let after = &job.rules().table.join_key;
++            let after = &job.rules().table.core.join_key;
+             assert!(before.iter().any(|(law, i)| after.get(law).is_some_and(|j| j != i)), "a law moved");
+             for (a, b) in &pairs {
+                 assert_eq!((served(job, b, a), served(job, a, b)), (1, 1), "served backwards and forwards, the rule moved");
+@@ -1064,13 +1064,13 @@ fn rule_table_lists_every_matching_rule_in_order() {
+     for t in &leaves {
+         let ids: Vec<usize> = table.candidates(t).map(|(i, _)| i).collect();
+         assert!(ids.windows(2).all(|w| w[0] < w[1]), "{}: out of order", t.show());
+-        for (i, r) in table.rules.iter().enumerate().filter(|(_, r)| !job.setup().ablated(r.name)) {
++        for (i, r) in table.core.rules.iter().enumerate().filter(|(_, r)| !job.setup().ablated(r.name)) {
+             if match_pat(&r.lhs, t, &mut [None; RULE_VARS]) {
+                 assert!(ids.contains(&i), "{}: {} matches but is not a candidate", t.show(), r.lhs.show());
+             }
+         }
+         tried += ids.len();
+-        skipped += table.rules.len() - ids.len();
++        skipped += table.core.rules.len() - ids.len();
+     }
+     assert!(skipped > 0 && tried > 0, "{tried} tried, {skipped} skipped");
+ }

@@ -149,6 +149,13 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   any cheap exact bound on the fix term found (same section, g3). Trigger: scoring cost per law becomes uneven
   enough that the cut candidates are the costly ones (a timed replay shows it). Evidence: `docs/tier-cycle/`, "`lt` served
   on top of main's laws: the control still rises (j1, 2026-11-27)", e1. Status: parked (measured, not built).
+- **Scoring's rule table as one rule over the worker's table** — what: serve a candidate's scoring as its worker's table
+  for the round plus the one rule (`Rules::plus`, `docs/runs/2026-11-28/patches/overlay.patch` on f126bf5), not a table
+  rebuilt per scoring (4.9% of a w1 mine). Why: exact, but it retired 7.6% more instructions on w1's mine 0; the
+  merged lookups cost more per step than the rebuild per scoring. Trigger: the rebuild's share grows well past 5% (more
+  rules per table), or a lookup shape whose per-step cost equals the plain table's. Evidence: `docs/tier-cycle/`, "`lt`
+  served on top of main's laws: the control still rises (j1, 2026-11-27)", j1 (the 2026-11-28 bullet). Status: decided
+  against.
 - **Cheaper join searches: an early cut of failing searches, and a two-level match index** — what: the two levers left
   of the 2026-10-18 join survey. Why parked: each was bounded. Failed searches were 26% of salt 6's cmp3d mine's search
   time (23-48% in mines with extras), so an early cut saved at most about a quarter (the gain bound saves no time); a

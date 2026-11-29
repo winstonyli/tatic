@@ -876,6 +876,21 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     not whether the diverged rewriting closes the law, which is what scoring computes. The two broader ideas are inexact.
     Reusing a law's verdict across rounds misses joins the grown store would now serve. A candidate touching one failing
     operand can still fix the law, because a shorter rewriting leaves step budget for the other operand.
+  - **j1: serving a scoring's table as one rule over its worker's table for the round, not a rebuild, does 7.6% more
+    work.** `Rules::plus` (branch `overlay`, kept as `docs/runs/2026-11-28/patches/overlay.patch` on f126bf5) builds each
+    scoring worker's table once a round and gives a candidate that table plus its one rule, merged at its `run_order`
+    position, where main builds a whole `RuleTable` per scoring (`Rules::with_mined`, 4.9% of the mine in c1's profile).
+    It is exact: the gate (run `2026-11-28-j1-ovgate2`, script `docs/runs/2026-11-28/scripts/ovgate.sh`, salts 1-3) gave
+    rules same in 9 of 9 loops with and without w1's env, walk counts equal and op counts (term construction) 1.07% and
+    0.62% lower. On w1's mine 0 as one process (script `docs/runs/2026-11-28/scripts/icmine.sh`, patch
+    `docs/runs/2026-11-28/patches/icmine.patch`, large pages off, pinned to one CPU; run `2026-11-28-j1-icmine-count`) it
+    retired 2578.7-2579.0 G instructions against main's 2396.3-2396.7 G (order C P P C): 7.6% more, against a 0.02%
+    spread. Samply profiles of both (runs `2026-11-28-j1-icmine-prof`, `2026-11-28-j1-icmine-prof2`) show the rebuild's
+    frames gone (`rule_weight`, `occurrences`: 2.4% of main's samples) and more in `join_walk` (3.3% of samples against
+    2.0%), in an unresolved frame `fun_1c010` (3.2% against 1.2%) and in lookup frames not in main's top 40
+    (`mem::replace` 1.2%, `rules::class` 0.9%, `PatIndex::get` 0.5%): the merged lookups cost more per step than the
+    rebuild costs per scoring. The two profiles' sample totals do not compare (main's ran beside builds). Not merged;
+    `PARKED.md`, "Scoring's rule table as one rule over the worker's table".
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.

@@ -1,0 +1,23 @@
+diff --git a/crates/church-bv/src/entry.rs b/crates/church-bv/src/entry.rs
+index 5e3e22f..9255732 100644
+--- a/crates/church-bv/src/entry.rs
++++ b/crates/church-bv/src/entry.rs
+@@ -5,7 +5,17 @@
+ use std::process::ExitCode;
+ 
+ /// The subcommands and what they run.
+-const TABLE: [(&str, fn()); 5] = [
++const TABLE: [(&str, fn()); 6] = [
++    // PROBE (j1 icount only): one mine in this process, its settings read from the `K=V` file named by the next argument
++    ("mine", || {
++        let f = std::env::args().nth(2).expect("env file");
++        for l in std::fs::read_to_string(f).expect("read env file").lines() {
++            if let Some((k, v)) = l.split_once('=') {
++                unsafe { std::env::set_var(k.trim(), v.trim()) }
++            }
++        }
++        crate::miner::run(&crate::job::Setup::process())
++    }),
+     ("sweep", crate::driver::run_sweep),
+     ("worker", crate::driver::run_worker),
+     ("loop-stream", crate::driver::run_loop_stream),
