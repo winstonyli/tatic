@@ -922,8 +922,13 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     script `docs/runs/2026-11-28/scripts/icsweep.sh`; main with large pages off, the gate's sweep recipe, every loop's
     rules equal to the gate's) gives 21288 G at cap 50 against 31263 G, 32% fewer (salts 4-6: -32%, -33%, -30%), against
     job CPU's -23%, -19%, -17%. So the gap is not work, which falls more over the whole sweep than in loop 1: cap 50's
-    CPU time per retired instruction was 18% higher in the gate (0.394 against 0.333 ns). Whether that is the JOBS=2
-    contention or a lower IPC of cap 50's work mix is unmeasured; a timed A/B of one sweep per arm would split them.
+    CPU time per retired instruction was 18% higher in the gate (0.394 against 0.333 ns). Timing salt 4's sweep one arm
+    at a time (r1, run `2026-11-29-r1-timesweep3`, script `docs/runs/2026-11-29/scripts/timesweep.sh`; q2's exe, 3
+    alternated rounds on a quiet machine, every run's rules equal to the gate's) splits it: job CPU 1620 s at cap 50
+    against 2208 s (median; B won 3/3, B/A 0.734), wall 229 s against 293 s (0.781). Per instruction that is 0.236
+    against 0.217 ns, 9% more at cap 50 alone, against 14% in the gate's salt 4 (0.320 against 0.281 ns): about 3/5 of
+    the gap is cap 50's lower IPC and 2/5 the JOBS=2 contention, which also cost both arms about 30% more CPU per
+    instruction than running alone.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
