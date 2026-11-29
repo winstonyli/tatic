@@ -286,8 +286,9 @@ pub(super) fn join_eqs(setup: &Setup, rules: &[TableRule]) -> Vec<JoinEq> {
 /// How many terms the join reaches at most, `JOIN_VISIT` (20000; the mines run at 100, `driver.rs#mine_join_visit`): its
 /// searches and `JoinStore`'s queries. The held-out check alone at 20000 gave held-out M 24-31% lower than at 1000 in every
 /// arm of the count-floor ladder, no law harder, at the same wall time (docs/tier-cycle/, "What the floor is made of").
-fn join_visit(job: &Job) -> usize {
-    job.setup().or("JOIN_VISIT", 20000)
+/// A job's own cap (`Job::visit`) comes first.
+pub fn join_visit(job: &Job) -> usize {
+    job.visit.unwrap_or_else(|| job.setup().or("JOIN_VISIT", 20000))
 }
 
 /// The plan of `a = b` by joining them: from both at once over `join_eqs`, the side with fewer pending terms expanding its
@@ -801,4 +802,8 @@ fn fallback_counts_no_mixed_root_pair() {
 fn serving_joins_with_a_budget_of_20000_unless_overridden() {
     assert_eq!(join_visit(&Job::new(Setup::with_env(vec![]))), 20000);
     assert_eq!(join_visit(&Job::new(Setup::with_env(vec![("JOIN_VISIT".into(), "100".into())]))), 100);
+    // a job's own cap (the miner's scoring workers, `RULEMINER_SCORE_VISIT`) comes before the environment's
+    let mut job = Job::new(Setup::with_env(vec![("JOIN_VISIT".into(), "100".into())]));
+    job.visit = Some(50);
+    assert_eq!(join_visit(&job), 50);
 }

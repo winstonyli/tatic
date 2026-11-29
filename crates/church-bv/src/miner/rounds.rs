@@ -364,6 +364,9 @@ impl<'a> Rounds<'a> {
                 let worker = move || {
                     let job = &mut Job::new(setup);
                     job.join_store = frozen.map(JoinStoreUse::Read);
+                    // scoring joins at `RULEMINER_SCORE_VISIT` (default the job's `JOIN_VISIT`); the round's evaluation
+                    // and the winners' proofs keep `JOIN_VISIT`
+                    job.visit = Some(job.setup().or("RULEMINER_SCORE_VISIT", crate::rewrite::join_visit(job)));
                     let ((), spent) = job.spent(|job| {
                         tatic_kernel::scoped(|| loop {
                             let Ok(item) = queue.lock().unwrap().recv() else { break };
