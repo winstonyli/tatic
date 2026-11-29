@@ -918,8 +918,12 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     file and base, one exe with `RULEMINER_SCORE_VISIT=100` for the control, both arms' s4 mine 1 reproducing the saved
     rules) gives 7290 G at cap 50 against 10133 G, 28% fewer: mine 0 -32%, -22%, -33% and mine 1 -33%, -19%, -26% over
     salts 4-6, on CPUs 0-5 (A/A spread 0.10%, run `2026-11-28-p1-icount-aa`). So the gate's mines do 28% less work, not
-    37% (w1's mine 0 saves more than these), and the rest of the gap to the 19% CPU drop is loops 2-3 (not counted), the
-    serves in job CPU, or the JOBS=2 contention; unmeasured.
+    37% (w1's mine 0 saves more than these). Counting the gate's whole W50 sweeps (q2, run `2026-11-29-q2-icsweep2`,
+    script `docs/runs/2026-11-28/scripts/icsweep.sh`; main with large pages off, the gate's sweep recipe, every loop's
+    rules equal to the gate's) gives 21288 G at cap 50 against 31263 G, 32% fewer (salts 4-6: -32%, -33%, -30%), against
+    job CPU's -23%, -19%, -17%. So the gap is not work, which falls more over the whole sweep than in loop 1: cap 50's
+    CPU time per retired instruction was 18% higher in the gate (0.394 against 0.333 ns). Whether that is the JOBS=2
+    contention or a lower IPC of cap 50's work mix is unmeasured; a timed A/B of one sweep per arm would split them.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
