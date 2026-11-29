@@ -154,7 +154,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   but it retired 7.6% more instructions on w1's mine 0, the merged lookups costing more per step than a rebuild; the
   per-scoring rebuild is gone anyway, replaced by inserting the rule into a copy of the round table (`docs/tier-cycle/`,
   "A scoring's table as the round's table plus one rule"), 8.2% less work. Trigger: none left while the copy is
-  cheap; the copy's clone of the round table if it shows in a profile. Evidence: `docs/tier-cycle/`, "j1: serving a
+  cheap; the copy of the round table is 1.1% of a mine's samples (y2), so a shared or copy-on-write table only if that
+  share grows. Evidence: `docs/tier-cycle/`, "j1: serving a
   scoring's table as one rule over its worker's table for the round". Status:
   decided against.
 - **Cheaper join searches: an early cut of failing searches, and a two-level match index** — what: the two levers left

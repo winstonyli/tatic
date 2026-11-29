@@ -918,7 +918,9 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     file and base, one exe with `RULEMINER_SCORE_VISIT=100` for the control, both arms' s4 mine 1 reproducing the saved
     rules) gives 7290 G at cap 50 against 10133 G, 28% fewer: mine 0 -32%, -22%, -33% and mine 1 -33%, -19%, -26% over
     salts 4-6, on CPUs 0-5 (A/A spread 0.10%, run `2026-11-28-p1-icount-aa`). So the gate's mines do 28% less work, not
-    37% (w1's mine 0 saves more than these). Counting the gate's whole W50 sweeps (q2, run `2026-11-29-q2-icsweep2`,
+    37% (w1's mine 0 saves more than these). Loop 2's mines save more (y4, run `2026-11-29-y4-loop2count`, script
+    `docs/runs/2026-11-29/scripts/loop2count.sh`, the same recipe with s4's loop-2 mines 0 and 1 reproducing the saved
+    rules): 6408 G against 9713 G, 34% fewer; mine 0 -40%, -41%, -34% and mine 1 -20%, -29%, -15% over salts 4-6. Counting the gate's whole W50 sweeps (q2, run `2026-11-29-q2-icsweep2`,
     script `docs/runs/2026-11-28/scripts/icsweep.sh`; main with large pages off, the gate's sweep recipe, every loop's
     rules equal to the gate's) gives 21288 G at cap 50 against 31263 G, 32% fewer (salts 4-6: -32%, -33%, -30%), against
     job CPU's -23%, -19%, -17%. So the gap is not work, which falls more over the whole sweep than in loop 1: cap 50's
@@ -954,7 +956,14 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     `docs/runs/2026-11-29/scripts/w1gate.sh`; B = afb9e4c, W = B with the change, both with `icmine.patch` and large
     pages off): w1's mine 0 chooses the same rules as m3's mine at cap 50 (242) and j1's at cap 100 (243) in both arms,
     and at cap 50 W retires 1391.0-1392.5 G instructions against B's 1515.4-1515.7 G (order B W W B, CPUs 0-5), 8.2%
-    fewer: a little more than the profile's 7.6% `with_mined` share, the allocation of a whole table included.
+    fewer: a little more than the profile's 7.6% `with_mined` share, the allocation of a whole table included. A samply
+    profile of W's mine (y2, run `2026-11-29-y2-w1prof`, script `docs/runs/2026-11-29/scripts/w1prof.sh`, rules as m3's;
+    exact frame shares from a rebuild of the same exe whose self table matched, run `2026-11-29-y2-frames`) has no new hot
+    frame: `rule_weight` and `occurrences` (3.2% before) are gone, and `RuleTable::plus` is 1.74% of the samples, 1.1% of
+    it the copy of the round table (`clone`) and 0.2% the index insert and shift. Of the leaves, allocation rises most
+    (`_mi_page_malloc_zero` 4.6% against 2.7%), then hash probes (`_mm_movemask_epi8` 5.0% against 3.8%) and term `eq`
+    (3.8% against 2.7%), while `match_in` falls (3.8% against 4.3%); the two profiles' sample totals do not compare (other
+    sessions' load).
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
