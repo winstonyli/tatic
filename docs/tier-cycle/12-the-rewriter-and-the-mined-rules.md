@@ -892,7 +892,7 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     rebuild costs per scoring. The two profiles' sample totals do not compare (main's ran beside builds). Not merged;
     `PARKED.md`, "Scoring's rule table as one rule over the worker's table".
   - **i1: a scoring visit cap of 50 halves the mine's join steps with w1's env and holds M and held-out M (salts 1-6),
-    for 7-19% less job CPU.** `RULEMINER_SCORE_VISIT` (branch `scorecap`, 1e0c730 on f126bf5: `Job::visit`, set on the scoring workers only;
+    for 7-19% less job CPU.** `RULEMINER_SCORE_VISIT` (merged as the default in 44b0c00 by decision m1, `miner/rounds.rs#score_visit`; gated as 1e0c730 on f126bf5: `Job::visit`, set on the scoring workers only;
     the round's evaluation and the winners' proofs keep 100) was gated against main's exe (run `2026-11-28-i1-scgate2`,
     script `docs/runs/2026-11-28/scripts/scgate.sh`, salts 1-3, JOBS=2). At 100 it is main: rules same in 9 of 9 loops.
     Without env, cap 70 gave M 342 and held-out M 3557 against 344 and 3502 (walk -30%, match -23%, op -16%); cap 50 gave
