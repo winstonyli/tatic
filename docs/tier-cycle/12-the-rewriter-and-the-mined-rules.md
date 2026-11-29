@@ -906,8 +906,15 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     453 against 449; without env 3559 against 3359, M 349 against 345. Over salts 1-6, cap 50 gives held-out M 6840
     against 6788 (+0.8%) with w1's env and 7121 against 6861 (+3.8%) without, so the earlier -1.5% was salt noise. Job CPU
     on the quiet run fell only 19% with w1's env (8395 s against 10415 s) and 7% without (450 s against 485 s), against
-    walk cuts of 57% and 50%: most of a scoring's time is outside the join's failed searches (inference from the gap; not
-    profiled).
+    walk cuts of 57% and 50%. On one mine alone the gap shrinks (m3, run `2026-11-28-m3-icmine`, script
+    `docs/runs/2026-11-28/scripts/icmine_m3.sh`): w1's mine 0 at cap 50 (main at 21623f5) retired 1511.7-1512.0 G
+    instructions against cap 100's 2397.3-2397.9 G (order C N N C, spread 0.02%), 37% fewer, near the op and match cuts
+    (38%, 45%), in 78 s of wall against j1's 112 s. Its samply profile is flat like cap 100's: no new hot frame, the join's
+    shares a little lower and the per-scoring table rebuild's (`rule_weight`, `occurrences`) 3.2% against 2.4%. So walk
+    falls further than work because a join step is only part of a scoring's cost, and the gate's smaller CPU drop is not
+    explained by this mine: its mines ran two arms at a time (JOBS=2, about 12 busy threads), and mine 0's wall on the same loop-1
+    input went -20%, +22% and -20% between arms in salts 4-6 (inference: contention; a JOBS=1 timed gate or icount of the
+    gate's own mines would confirm).
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
