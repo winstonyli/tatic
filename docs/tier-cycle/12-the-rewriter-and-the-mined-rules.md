@@ -1003,9 +1003,14 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     CPU 0.879), so CPI rises 0.8311 to 0.8505, mix +0.0112 and rate +0.0083. Mix is positive in all six mines: the work
     w1 removes (`RuleTable::sorted`, `Term::occurrences`, `rule_weight`, term `cmp`) was cheaper per instruction than
     what remains. The rate term changes sign between mines except for one function, `vcruntime140.dll` (memory copies),
-    whose IPC falls in every mine (0.72-0.79 to 0.50-0.66), +0.0055 of the summed rate. That is likely the element shift
-    of `RuleTable::plus`'s `Vec::insert`s (inference: unsymbolized, no stacks kept; a stack trace of one mine would
-    confirm it).
+    whose IPC falls in every mine (0.72-0.79 to 0.50-0.66), +0.0055 of the summed rate. The copies' callers (l2, run
+    `2026-11-30-l2-memmove`, scripts `docs/runs/2026-11-30/scripts/memmove.sh` and `callers.sh`: W's l2m1 under pmcprof
+    with stacks, each copy sample's first four church-bv frames; copies are 3.7% of its cycles) are mostly not the
+    insert's shift: `RuleTable::plus`'s `self.clone()` of the round's table takes 1180 of 4767 copy cycles on 153 of 1929
+    copy instructions (about 7.7 cycles per instruction against 2.5 for all copies), its `Vec::insert`s 92, and the
+    reallocation of the cloned rule vector the insert then grows (a clone has no spare capacity) 137 more; together about
+    1.1% of the mine's cycles. The other copies are spread: `JoinEq` splices in the join (442 counting their
+    reallocations), hash-table probes, `ValueMemo::first_difference` and vector growth elsewhere.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
