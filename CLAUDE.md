@@ -26,8 +26,9 @@ the history (`git tag -n99`).
   in `docs/runs/<date>/`. Pin a recorded run with `run.ps1 -Affinity CFF`, not `start /wait /affinity` in `-Command`;
   rows before 2026-10-30 launched that way (about 130 of them, e.g. `2026-10-29-s1-suite`) can show a false exit 0, so
   read the headline. `bash scripts/check/runs_table_check.sh` fails on a non-blank line of `docs/runs.md` that does not
-  start and end with `|` (a row split by a CR or newline in a cell, or pasted with a diff's `+`; no allowlist;
-  `runs_table_check_check.sh` tests it). About 30 legacy rows hold unescaped `|` in their command and are not checked.
+  start and end with `|` (a row split by a CR or newline in a cell, or pasted with a diff's `+`), or whose cell count
+  differs from the header's (a `|` left unescaped in a cell; `run.ps1` writes `\|`) (no allowlist;
+  `runs_table_check_check.sh` tests it).
 - An exe reads no file from its build tree, so a copied exe runs anywhere: data it needs is baked in (`include_str!`, as
   church-bv's held-out files are). `bash scripts/check/manifest_dir_check.sh` fails on `env!("CARGO_MANIFEST_DIR")` in a
   tracked `crates/` `.rs` file outside test files and `#[cfg(test)]` items (no allowlist; `manifest_dir_check_check.sh` tests it).
