@@ -709,7 +709,7 @@ fn hidden_state_is_classified() {
         ("../tatic-wasm/src/wasm.rs", "TABLE", "the wasm table: built once, pure"),
     ];
     // the encodings' memos live in tatic-wasm, which church-bv runs on: its files are keyed `../tatic-wasm/src/<file>`
-    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let dir = crate::crate_dir().join("src");
     let wasm_dir = dir.join("../../tatic-wasm/src");
     let (mut bad, mut seen) = (vec![], vec![]);
     let mut todo = vec![dir.clone(), wasm_dir.clone()];

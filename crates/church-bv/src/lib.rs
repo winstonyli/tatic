@@ -39,6 +39,14 @@ use search::*;
 #[allow(unused_imports)]
 use streams::*;
 
+/// The package directory, for tests and regenerators only: an exe reads no file from its build tree, so the data it
+/// needs is baked in (`classes::KEY_FILE`, `classes::HELD_FILES`) and a copied exe runs anywhere
+/// (`scripts/check/manifest_dir_check.sh`).
+#[cfg(test)]
+pub(crate) fn crate_dir() -> &'static std::path::Path {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
 type BitTriple = (Vec<Expr>, Vec<Expr>, Vec<Expr>);
 /// Output bits of a circuit from the two operands' bits.
 #[cfg(test)]

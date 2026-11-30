@@ -62,7 +62,7 @@ pub fn measure(cases: &[Case], mined: Vec<(Term, Term)>) -> Vec<Row> {
 /// A path from the environment, relative to the repo root (two levels above the package directory, whatever the working
 /// directory; `cargo test` runs from the package directory); an absolute path is unchanged.
 fn from_repo_root(p: &str) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..").join(p)
+    crate::crate_dir().join("../..").join(p)
 }
 
 /// Prints the per-case and total counts of a corpus file (env `CORPUS`; optional mined rules in `CORPUS_RULES`).

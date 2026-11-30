@@ -11,7 +11,7 @@
 # Untimed gates (the verdict is counts) run JOBS=3 with ARM_CACHE=%LOCALAPPDATA%\claude-runs\tatic\arm-cache, so an unchanged arm
 # (HEAD) is copied, not rerun; JOBS=4 gave 1.85x the throughput of one at a time with the counts unchanged (docs/tier-cycle/,
 # "Under load too"). Timed gates keep JOBS=1 and no cache.
-# crates/church-bv/data/held_lt.txt, when present, is scored in a wave of its own after the control bands, per loop to
+# The lt held-out laws (crates/church-bv/data/held_lt.txt, baked into the exe) are scored in a wave of their own after the control bands, per loop to
 # the arm's held_lt_bands.txt and its sum to held_lt_total.txt; the salt, total and bands lines read the control bands only.
 # streams_ab.sh --held-only <exe> <source run dir> <source arm letter> <salts...>: cell P, no sweep and no table: per
 # salt, <exe>'s held-out M (control bands and held_lt.txt) under the rules of <source run dir>/s<salt>_<arm> into

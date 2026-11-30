@@ -27,17 +27,12 @@ fn the_held_lt_file_reads() {
     assert!(laws.iter().all(|(a, b)| a.size().max(b.size()) == band));
 }
 
-/// `data/held_lt.txt`.
-fn held_lt_path() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/held_lt.txt")
-}
-
 /// How to rebuild `data/held_lt.txt`, named in the reader's panics.
-const REGENERATE_HELD_LT: &str = "cargo test -p church-bv --lib held_lt::regenerate_held_lt -- --exact --ignored --nocapture (it peaks near 14 GB: launch it through run.ps1 -MaxMemGB 16)";
+const REGENERATE_HELD_LT: &str = "cargo test -p church-bv --lib held_lt::regenerate_held_lt -- --exact --ignored --nocapture (it peaks near 14 GB: launch it through run.ps1 -MaxMemGB 16), then rebuild";
 
-/// The `lt` held-out laws (`data/held_lt.txt`), read with the band its header names; a read or header failure panics.
+/// The `lt` held-out laws (`data/held_lt.txt`, baked in), read with the band its header names; a header failure panics.
 pub(crate) fn held_lt_laws() -> Vec<(Term, Term)> {
-    let text = std::fs::read_to_string(held_lt_path()).unwrap_or_else(|e| panic!("{}: {e} ({REGENERATE_HELD_LT})", held_lt_path().display()));
+    let text = crate::classes::held_file("held_lt.txt");
     let band = text
         .lines()
         .next()
@@ -45,7 +40,7 @@ pub(crate) fn held_lt_laws() -> Vec<(Term, Term)> {
         .and_then(|r| r.split(',').next())
         .and_then(|n| n.parse().ok())
         .unwrap_or(0);
-    parse_held("lt laws", band, &text).unwrap_or_else(|e| panic!("{e} ({REGENERATE_HELD_LT})"))
+    parse_held("lt laws", band, text).unwrap_or_else(|e| panic!("{e} ({REGENERATE_HELD_LT})"))
 }
 
 /// The class test's verdict on a law (spec item 5).
@@ -190,6 +185,6 @@ fn regenerate_held_lt() {
     }
     println!("HELD_LT dropped: {notlaw} not is_law, {nokey} no twin key, {twin} served twins, {dup} duplicate keys, {nolt} no lt below a root, {holds} hold without lt facts");
     let (&band, laws) = kept.iter().find(|(_, l)| l.len() >= 1000).expect("no size has 1000 kept lt laws");
-    std::fs::write(held_lt_path(), held_text("lt laws", band, &laws[..1000])).unwrap();
+    std::fs::write(crate::classes::data_path("held_lt.txt"), held_text("lt laws", band, &laws[..1000])).unwrap();
     println!("HELD_LT band {band}: 1000 of {} kept laws", laws.len());
 }

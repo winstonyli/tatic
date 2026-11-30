@@ -561,7 +561,7 @@ fn regenerate_key() {
             st.millis
         );
         if refuted == 0 {
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/class_key.txt");
+            let path = data_path("class_key.txt");
             std::fs::write(&path, key.text()).unwrap();
             println!("WROTE {} ({} inputs: {})", path.display(), key.len(), key.sets.iter().map(|(w, i)| format!("{} at width {w}", i.len())).collect::<Vec<_>>().join(", "));
             return;
@@ -581,7 +581,29 @@ pub const HELD_BANDS: [usize; 4] = [11, 13, 15, 17];
 pub const HELD_PER_BAND: usize = 1000;
 #[cfg(test)]
 pub const HELD_SALT: usize = 7_777_777;
-const REGENERATE_HELD: &str = "<exe> classes::regenerate_held --exact --ignored --nocapture";
+const REGENERATE_HELD: &str = "<exe> classes::regenerate_held --exact --ignored --nocapture, then rebuild";
+
+/// The committed held-out files (`data/<name>`), baked in like the key so a copied exe reads nothing from its build
+/// tree: the bands' files (`held_laws`) and the `lt` set's (`held_lt::held_lt_laws`). `held_files_are_the_bands` keeps
+/// this list equal to the files present and to `HELD_BANDS`.
+const HELD_FILES: [(&str, &str); 5] = [
+    ("held_11.txt", include_str!("../data/held_11.txt")),
+    ("held_13.txt", include_str!("../data/held_13.txt")),
+    ("held_15.txt", include_str!("../data/held_15.txt")),
+    ("held_17.txt", include_str!("../data/held_17.txt")),
+    ("held_lt.txt", include_str!("../data/held_lt.txt")),
+];
+
+/// The baked text of the held-out file `name` (one of `HELD_FILES`).
+pub fn held_file(name: &str) -> &'static str {
+    HELD_FILES.iter().find(|f| f.0 == name).unwrap_or_else(|| panic!("no baked held-out file {name}")).1
+}
+
+/// `data/<name>`, written by the regenerators.
+#[cfg(test)]
+pub fn data_path(name: &str) -> std::path::PathBuf {
+    crate::crate_dir().join("data").join(name)
+}
 
 /// The growths of the table's representatives (size `SIZE`, two nodes per growth) a band's laws come from: the fewest
 /// that reach it, and at least the loops' `STREAM_LEVELS` (phase 3 plan, R1).
@@ -611,11 +633,6 @@ pub fn held_text(what: &str, band: usize, laws: &[(Term, Term)]) -> String {
     s
 }
 
-/// `data/held_<band>.txt`.
-pub fn held_path(band: usize) -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("data/held_{band}.txt"))
-}
-
 /// A held-out file's laws (`what` names them in the header); an error when its header is not this build's (another
 /// key, size or band). The error states only the mismatch: each reader adds its own regenerate command.
 pub fn parse_held(what: &str, band: usize, text: &str) -> Result<Vec<(Term, Term)>, String> {
@@ -629,8 +646,7 @@ pub fn parse_held(what: &str, band: usize, text: &str) -> Result<Vec<(Term, Term
 
 /// The committed held-out laws of `band`; a file for another key fails the process.
 pub fn held_laws(band: usize) -> Vec<(Term, Term)> {
-    let text = std::fs::read_to_string(held_path(band)).unwrap_or_else(|e| panic!("{}: {e} ({REGENERATE_HELD})", held_path(band).display()));
-    parse_held("laws", band, &text).unwrap_or_else(|e| panic!("{e} ({REGENERATE_HELD})"))
+    parse_held("laws", band, held_file(&format!("held_{band}.txt"))).unwrap_or_else(|e| panic!("{e} ({REGENERATE_HELD})"))
 }
 
 /// Regenerates the `held_<band>.txt` files (spec decision 10): each band from the stream sequence at `HELD_SALT` grown
@@ -648,7 +664,7 @@ fn regenerate_held() {
         let overlap = all.iter().filter(|l| served.contains(*l)).count();
         let laws: Vec<(Term, Term)> = all.iter().filter(|l| !served.contains(*l)).take(HELD_PER_BAND).cloned().collect();
         assert_eq!(laws.len(), HELD_PER_BAND, "band {band}: {} laws in the band", all.len());
-        std::fs::write(held_path(band), held_text("laws", band, &laws)).unwrap();
+        std::fs::write(data_path(&format!("held_{band}.txt")), held_text("laws", band, &laws)).unwrap();
         println!("HELD {band}: {} of {} laws in the band from {} growths; {overlap} served by salt 1's loops, dropped", laws.len(), all.len(), held_levels(band));
     }
 }
@@ -694,16 +710,20 @@ fn held_bands_take_the_fewest_growths() {
     assert_eq!(HELD_BANDS.map(held_levels), [2, 2, 3, 4]);
 }
 
-/// The held-out files present are `HELD_BANDS`' exactly: the gate reads whatever `held_*.txt` exist.
+/// The held-out files present are `HELD_BANDS`' exactly, plus `lt`'s (the gate reads whatever `held_*.txt` exist), and
+/// they are the ones baked in (`HELD_FILES`).
 #[test]
 fn held_files_are_the_bands() {
-    let dir = held_path(HELD_BANDS[0]).parent().unwrap().to_path_buf();
-    let mut found: Vec<usize> = std::fs::read_dir(&dir)
-        .unwrap()
-        .filter_map(|e| e.ok()?.file_name().to_str()?.strip_prefix("held_")?.strip_suffix(".txt")?.parse().ok())
-        .collect();
+    let dir = data_path("");
+    let mut found: Vec<String> =
+        std::fs::read_dir(&dir).unwrap().filter_map(|e| Some(e.ok()?.file_name().to_str()?.to_string())).filter(|n| n.starts_with("held_") && n.ends_with(".txt")).collect();
     found.sort();
-    assert_eq!(found, HELD_BANDS.to_vec(), "held_*.txt in {}: regenerate ({REGENERATE_HELD})", dir.display());
+    let mut want: Vec<String> = HELD_BANDS.iter().map(|b| format!("held_{b}.txt")).chain(["held_lt.txt".to_string()]).collect();
+    want.sort();
+    assert_eq!(found, want, "held_*.txt in {}: regenerate ({REGENERATE_HELD})", dir.display());
+    let mut baked: Vec<String> = HELD_FILES.iter().map(|f| f.0.to_string()).collect();
+    baked.sort();
+    assert_eq!(baked, want, "HELD_FILES bakes other files than data/ holds");
 }
 
 /// A step's replacement has a plan that compiles to a kernel-checked proof at width 4: an `add` law (`Tree`), a bitwise
