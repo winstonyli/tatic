@@ -36,7 +36,7 @@ for a in A B; do awk -F'\t' 'FNR == 1 { split($0, h, " "); I += h[4]; C += h[6];
   END { printf "pid all instr %d cycles %d ipc %.4f\n", I, C, I / C; for (n in i) printf "%d\t%d\t%s\n", i[n], c[n], n }' "$RUN_DIR"/ipc_l?m?$a.tsv > "$RUN_DIR/ipc_all$a.tsv" || exit 1; done
 for m in l1m0 l1m1 l2m0 l2m1 all; do
   python -P "$here/ipc_split.py" "$RUN_DIR/ipc_${m}A.tsv" "$RUN_DIR/ipc_${m}B.tsv" < /dev/null > "$RUN_DIR/split_$m.txt" 2>&1 || exit 1
-  echo "$m: $(head -3 "$RUN_DIR/split_$m.txt" | tr '\n' ' ')" | tee -a "$RUN_DIR/summary.txt"
+  echo "$m: $(head -3 "$RUN_DIR/split_$m.txt" | tr -d '\r' | tr '\n' ' ')" | tee -a "$RUN_DIR/summary.txt"
 done
 (cd "$root" && git worktree remove --force "$wt") && rm -rf "$T" "$RUN_DIR/symcache"
 tail -5 "$RUN_DIR/summary.txt" | tr '\n' ' ' > "$RUN_DIR/headline.txt"
