@@ -25,7 +25,9 @@ the history (`git tag -n99`).
   `docs/runs.md`); `runs dir` (and `docs/runs/2026-10-12/scripts/kk.sh`, kept in place as the record the dated scripts source) then write into that run's folder. Curated rows behind the doc's sections are
   in `docs/runs/<date>/`. Pin a recorded run with `run.ps1 -Affinity CFF`, not `start /wait /affinity` in `-Command`;
   rows before 2026-10-30 launched that way (about 130 of them, e.g. `2026-10-29-s1-suite`) can show a false exit 0, so
-  read the headline.
+  read the headline. `bash scripts/check/runs_table_check.sh` fails on a non-blank line of `docs/runs.md` that does not
+  start and end with `|` (a row split by a CR or newline in a cell, or pasted with a diff's `+`; no allowlist;
+  `runs_table_check_check.sh` tests it). About 30 legacy rows hold unescaped `|` in their command and are not checked.
 - Before rerunning an exe built at an older commit (a saved arm, a worktree build), read `git log <commit>..main` for
   fixes to the code it runs, and build with them when they keep answers. The b1 arm on 8482070's exes hung in
   `embeds` for 12 h after a5cb874 had fixed it (`docs/tier-cycle/`, "A join budget for the mines alone").
