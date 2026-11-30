@@ -1,5 +1,5 @@
 #!/bin/bash
-# a1 (2026-11-29): ipc_tally.awk's table (less the pid line) from a pmcprof trace with one church-bv.exe run, in seconds:
+# a1 (2026-11-29): ipc_tally.awk's table from a pmcprof trace with one church-bv.exe run, in seconds:
 # xperf dumps only PerfInfo, KernelTraceControl and Image events, unsymbolized (no stack lines); each in-image program
 # counter is named once by llvm-symbolizer against the exe's PDB, other modules keep `Image!Unknown`. 24 s + 11 s against
 # 1860 s for the symbolized full dump, identical table (runs 2026-11-29-a1-dumpfilter2; 96 s end to end in
@@ -25,6 +25,8 @@ awk -F'\t' -v b="$b" 'function h(x) { return strtonum(x) } FNR == NR { m[$1] = $
   { split($0, f, ","); n = length(f); src = f[n - 1]; gsub(/ /, "", src); pc = f[5]; gsub(/ /, "", pc)
     k = sprintf("0x%x", h(pc) - h(b) + 0x140000000)
     if (k in m) fn = "church-bv.exe!" m[k]; else { fn = f[7]; for (i = 8; i <= n - 2; i++) fn = fn "," f[i]; gsub(/^ +| +$/, "", fn) }
-    if (src == "InstructionRetired") { ins[fn]++; ti++ } else if (src == "TotalCycles") { cyc[fn]++; tc++ }; seen[fn] = 1 }
-  END { printf "instr %d cycles %d ipc %.4f\n", ti, tc, ti / tc; for (k in seen) printf "%d\t%d\t%s\n", ins[k], cyc[k], k | "sort -t\"\t\" -k1,1nr" }' \
-  "$tmp.map" <(awk -F, '$1 ~ /PmcInterrupt/' "$in")
+    if (src == "InstructionRetired") { ins[fn]++; ti++ } else if (src == "TotalCycles") { cyc[fn]++; tc++ }; seen[fn] = 1
+    p = f[3]; sub(/.*\( */, "", p); sub(/ *\).*/, "", p) }
+  END { printf "pid %s instr %d cycles %d ipc %.4f\n", p, ti, tc, ti / tc; for (k in seen) printf "%d\t%d\t%s\n", ins[k], cyc[k], k | "sort -t\"\t\" -k1,1nr" }' \
+  "$tmp.map" <(awk -F, '$1 ~ /PmcInterrupt/' "$in") || exit 1
+rm -f "${tmp:?}.exe.txt" "${tmp:?}.addrs" "${tmp:?}.names" "${tmp:?}.link" "${tmp:?}.map"
