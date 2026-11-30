@@ -957,8 +957,9 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     from other sessions arriving mid-run. Its mix terms are again positive in every mine (+0.07 to +0.11, +0.089
     summed), and each rate term follows which arm recorded under more load: +0.13 and +0.49 where cap 50's recording
     was the busier (79 against 53%, 89 against 72%), -0.08 where cap 100's was (90 against 74%), and +0.006 in the one
-    pair at near-equal load (58 against 49%), where the whole rise (+0.090) is mix. The two outliers cancel in y3's
-    sum. So cap 50's extra CPU per instruction is the work it keeps: it cuts the
+    pair at near-equal load (58 against 49%), where the whole rise (+0.090) is mix. So per-function rates are read
+    from pairs at near-equal load, not from a quiet window, which other sessions fill within minutes. The two outliers
+    cancel in y3's sum. So cap 50's extra CPU per instruction is the work it keeps: it cuts the
     join's cheap walking more than the rest. That also reconciles w1's mine 0 (u2), where a lower rate outweighed the
     same mix shift.
   - **x1: one scoring's table build over a mean scoring's 133 mined rules retires 0.53 M instructions.** An ignored test
