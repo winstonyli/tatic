@@ -1,0 +1,24 @@
+diff --git a/crates/church-bv/src/entry.rs b/crates/church-bv/src/entry.rs
+index 5e3e22f..c88a8f3 100644
+--- a/crates/church-bv/src/entry.rs
++++ b/crates/church-bv/src/entry.rs
+@@ -5,7 +5,18 @@
+ use std::process::ExitCode;
+ 
+ /// The subcommands and what they run.
+-const TABLE: [(&str, fn()); 5] = [
++const TABLE: [(&str, fn()); 6] = [
++    // PROBE (i1 icount only): sets the `K=V` lines of the file named by the next argument, then runs the subcommand after it
++    // (workers inherit the settings), since the counting task starts the exe with its own environment
++    ("env", || {
++        let f = std::env::args().nth(2).expect("env file");
++        for l in std::fs::read_to_string(f).expect("read env file").lines() {
++            if let Some((k, v)) = l.split_once('=') {
++                unsafe { std::env::set_var(k.trim(), v.trim()) }
++            }
++        }
++        lookup(&std::env::args().nth(3).expect("subcommand")).expect("known subcommand")()
++    }),
+     ("sweep", crate::driver::run_sweep),
+     ("worker", crate::driver::run_worker),
+     ("loop-stream", crate::driver::run_loop_stream),
