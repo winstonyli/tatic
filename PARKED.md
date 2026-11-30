@@ -155,7 +155,10 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   per-scoring rebuild is gone anyway, replaced by inserting the rule into a copy of the round table (`docs/tier-cycle/`,
   "A scoring's table as the round's table plus one rule"), 8.2% less work. Trigger: none left while the copy is
   cheap; the copy of the round table is 1.1% of a mine's samples (y2), so a shared or copy-on-write table only if that
-  share grows. Evidence: `docs/tier-cycle/`, "j1: serving a
+  share grows; then first try applying the rule to a per-worker copy and undoing it after scoring (lookups untouched,
+  about 1.0 of the 1.1%; needs `with_rules` to check identity by pointer and an exact `join_key` undo log), decided by a
+  timed pair, since the copy's cost is memory stalls, not instructions. Re-surveyed 2026-11-30 (m1): three more overlay
+  shapes, gapped order keys among them, all pay j1's per-lookup merge. Evidence: `docs/tier-cycle/`, "j1: serving a
   scoring's table as one rule over its worker's table for the round". Status:
   decided against.
 - **Cheaper join searches: an early cut of failing searches, and a two-level match index** — what: the two levers left
