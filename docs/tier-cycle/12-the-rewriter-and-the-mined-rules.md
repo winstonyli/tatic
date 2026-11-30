@@ -952,7 +952,13 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     mine-0 runs supports that (b3, run `2026-11-29-b3-pmcmines0`, same script with each recording's total CPU load
     logged, the run's own 37.5% included). At 77-90% load, all four read CPI 1.25-1.65. The mix terms stayed positive
     (+0.17 and +0.24), while the rate terms moved (-0.21 and -0.12). So on this machine a mine's CPI moves by up to 75%
-    with load, the mix term holds its sign, and per-function rates need a quiet machine. The two cancel in the sum. So cap 50's extra CPU per instruction is the work it keeps: it cuts the
+    with load, the mix term holds its sign, and per-function rates need a quiet machine. A third run of all eight (d1,
+    run `2026-11-30-d1-pmcmines-quiet`, started once total load had stayed under 15% for 30 s) met 49-90% load again
+    from other sessions arriving mid-run. Its mix terms are again positive in every mine (+0.07 to +0.11, +0.089
+    summed), and each rate term follows which arm recorded under more load: +0.13 and +0.49 where cap 50's recording
+    was the busier (79 against 53%, 89 against 72%), -0.08 where cap 100's was (90 against 74%), and +0.006 in the one
+    pair at near-equal load (58 against 49%), where the whole rise (+0.090) is mix. The two outliers cancel in y3's
+    sum. So cap 50's extra CPU per instruction is the work it keeps: it cuts the
     join's cheap walking more than the rest. That also reconciles w1's mine 0 (u2), where a lower rate outweighed the
     same mix shift.
   - **x1: one scoring's table build over a mean scoring's 133 mined rules retires 0.53 M instructions.** An ignored test
