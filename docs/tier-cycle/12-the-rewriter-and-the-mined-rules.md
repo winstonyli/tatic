@@ -948,8 +948,11 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     positive in every mine (+0.08 to +0.21). The per-mine rate terms are not: two runs read about 0.5 CPI high, cap
     100's loop-1 mine 0 and cap 50's loop-2 mine 0 (CPI 1.46 and 1.68 against 0.88-1.01 for the other mine-0 runs),
     with the extra cycles spread over allocation, thread-locals, `memcpy`, `Cells::find` and the kernel. Since that hit
-    one run in each arm, it reads as load from other sessions rather than the cap (inference; rerunning those two
-    would confirm). The two cancel in the sum. So cap 50's extra CPU per instruction is the work it keeps: it cuts the
+    one run in each arm, it reads as load from other sessions rather than the cap (inference). A rerun of the four
+    mine-0 runs supports that (b3, run `2026-11-29-b3-pmcmines0`, same script with each recording's total CPU load
+    logged, the run's own 37.5% included). At 77-90% load, all four read CPI 1.25-1.65. The mix terms stayed positive
+    (+0.17 and +0.24), while the rate terms moved (-0.21 and -0.12). So on this machine a mine's CPI moves by up to 75%
+    with load, the mix term holds its sign, and per-function rates need a quiet machine. The two cancel in the sum. So cap 50's extra CPU per instruction is the work it keeps: it cuts the
     join's cheap walking more than the rest. That also reconciles w1's mine 0 (u2), where a lower rate outweighed the
     same mix shift.
   - **x1: one scoring's table build over a mean scoring's 133 mined rules retires 0.53 M instructions.** An ignored test
