@@ -1,6 +1,6 @@
 """ipc_split.py <ipc_A.tsv> <ipc_B.tsv>: from two tallies (ipc_nosym.sh, or ipc_tally.awk before a1), total cycles per
-instruction (CPI) of each arm and B - A split exactly into mix (instruction shares moving between functions at A's per-function CPI) and rate (each
-function's CPI changing, at B's shares): sum (sB - sA) * cA + sum sB * (cB - cA). A function with no instruction samples
+instruction (CPI) of each arm and B - A split exactly into mix (instruction shares moving between functions at A's
+per-function CPI) and rate (each function's CPI changing, at B's shares): sum (sB - sA) * cA + sum sB * (cB - cA). A function with no instruction samples
 in an arm takes that arm's total CPI. Then the top contributors to each term and the largest functions by B's cycles."""
 import sys
 
