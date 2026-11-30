@@ -985,7 +985,11 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     it the copy of the round table (`clone`) and 0.2% the index insert and shift. Of the leaves, allocation rises most
     (`_mi_page_malloc_zero` 4.6% against 2.7%), then hash probes (`_mm_movemask_epi8` 5.0% against 3.8%) and term `eq`
     (3.8% against 2.7%), while `match_in` falls (3.8% against 4.3%); the two profiles' sample totals do not compare (other
-    sessions' load).
+    sessions' load). Timed (y1, run `2026-11-30-e2-y1-w1time2`, script `docs/runs/2026-11-29/scripts/w1time.sh`: salt
+    4's W50 sweep at cap 50, P = afb9e4c, W = 3446fd0, large pages off, one round, P then W, under `run.ps1 -Timed` at
+    10.5% load, every loop's rules equal to the gate's), W's job CPU is 1350 s against P's 1541 s (-12.4%) and its wall
+    196 s against 216 s (-9.4%). That is one round with W second, so the order is not balanced, and it is more than the
+    8.2% fewer instructions counted on w1's mine 0, a different workload (the sweep's own count was not taken).
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
