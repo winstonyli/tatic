@@ -939,7 +939,19 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     allocation and term building grow) and every function's own rate moves -0.152 (mostly allocation, `rewrite_memo`
     and term interning, at higher IPC). So r1's extra CPU per instruction is time per cycle (clock frequency,
     unmeasured here) or the sweep's other mines, not a worse instruction mix (inference; a `pmcprof` of salt 4's sweep
-    would tell).
+    would tell). In salt 4's own mines it is the mix (y3, run `2026-11-29-y3-pmcmines`, script
+    `docs/runs/2026-11-29/scripts/pmcmines.sh`: the same sampling on r1's code, f6b3d89, over loops 1 and 2, mines 0
+    and 1, all eight runs' rules equal to the gate's). Summed over the four mines, cap 50 retires 0.674 of the
+    instructions in 0.758 of the cycles, CPI 1.190 against 1.057 (+12.5%), and the split is all mix (+0.133, rate
+    -0.001). Again `join_walk` (IPC 1.79) falls from 31% to 20% of instructions, while allocation, term building and
+    the table rebuild (`rule_weight`, `occurrences`, `RuleTable::sorted`, which w1 removes) grow. The mix term is
+    positive in every mine (+0.08 to +0.21). The per-mine rate terms are not: two runs read about 0.5 CPI high, cap
+    100's loop-1 mine 0 and cap 50's loop-2 mine 0 (CPI 1.46 and 1.68 against 0.88-1.01 for the other mine-0 runs),
+    with the extra cycles spread over allocation, thread-locals, `memcpy`, `Cells::find` and the kernel. Since that hit
+    one run in each arm, it reads as load from other sessions rather than the cap (inference; rerunning those two
+    would confirm). The two cancel in the sum. So cap 50's extra CPU per instruction is the work it keeps: it cuts the
+    join's cheap walking more than the rest. That also reconciles w1's mine 0 (u2), where a lower rate outweighed the
+    same mix shift.
   - **x1: one scoring's table build over a mean scoring's 133 mined rules retires 0.53 M instructions.** An ignored test
     (run `2026-11-29-x1-tableprobe3`, patch `docs/runs/2026-11-29/patches/tableprobe.patch` on afb9e4c, script
     `docs/runs/2026-11-29/scripts/x1probe.sh`; icount, 3 runs an arm on CPU 4, spread at most 0.04%) builds
