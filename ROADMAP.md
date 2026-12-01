@@ -2,7 +2,7 @@
 
 The project's goals, then ordered milestones, each the question it answers (format: `~/.claude/VERSIONING.md`).
 `kind: experiment`: a tag marks a step and its message is the milestone sentence; tagging moves the line out of this
-file. Only the user tags. Tagged so far: `v0.1.0`, `v0.2.0` (2026-10-22), `v0.3.0` (2026-10-23), `v0.4.0` (2026-10-26) `v0.5.0` (2026-10-31), `v0.6.0` (2026-10-31) `v0.7.0` (2026-11-10), `v0.8.0` (2026-11-11), `v0.9.0` (2026-11-12), `v0.10.0` (2026-11-14), `v0.11.0` (2026-11-15), `v0.12.0` (2026-11-16) and `v0.13.0` (2026-11-26; `git tag -n99`). Deferred work is in
+file. Only the user tags. Tagged so far: `v0.1.0`, `v0.2.0` (2026-10-22), `v0.3.0` (2026-10-23), `v0.4.0` (2026-10-26) `v0.5.0` (2026-10-31), `v0.6.0` (2026-10-31) `v0.7.0` (2026-11-10), `v0.8.0` (2026-11-11), `v0.9.0` (2026-11-12), `v0.10.0` (2026-11-14), `v0.11.0` (2026-11-15), `v0.12.0` (2026-11-16), `v0.13.0` (2026-11-26) and `v0.14.0` (2026-12-01; `git tag -n99`). Deferred work is in
 `PARKED.md`. The cleanup break from v0.5 (`docs/superpowers/plans/2026-10-26-cleanup.md`) is done (2026-10-27).
 
 ## Goals
@@ -129,5 +129,12 @@ one left, `open_redex_probe`, has a free variable by design). The spec is
 a word in the kernel (2026-11-22), not has one spelling (2026-11-24), and `shr1` is a one-step lag in the machine
 (2026-11-25), whose proofs m1 and l3/x2 made 17.9% and 5.5% cheaper in retired instructions (same section); where
 that leaves the goals: `docs/tier-cycle/`, "Status against the goals and the vision (2026-11-26)".
+
+v0.14 (`git tag -n99 v0.14.0`; goal 2) closed with the mined-law check proving all 250 laws of its held-out check
+(246 at the old carry cap), with church-bv's lemmas as checked theorem entries of one table rather than `Free`
+parameters, and with the miner's scorings joining at a visit cap of 50. What showed it: the decisions in
+`docs/decisions/2026-11-30-a-more-novel-kernel.md` ("Adopted: the lemma table (w1, 2026-11-30)", "A leaf budget for
+the carry cap (j2, 2026-11-30)") and the suite run `2026-12-01-bump-0.14-suite`. The kernel also lost W, Sup and
+WRec (r2).
 
 No milestone is open. Candidates are in `PARKED.md`.
