@@ -366,10 +366,22 @@ pub fn k_var_law_to(n: usize, k: usize, sides: &dyn Fn(&[Expr]) -> (Expr, Expr),
     for j in (0..k - 1).rev() {
         step = binders(n, app2(at(depth(j), k + j + 1), motive(j + 1, depth(j)), step));
     }
-    let body = app2(at(2 * k, k), motive(0, 2 * k), step);
+    close_law(n, k, app2(at(2 * k, k), motive(0, 2 * k), step), claim((0..k).map(|v| var((2 * k - 1 - v) as u32)).collect()))
+}
+
+/// `l = r` over `k` vectors by conversion alone: `Pi x_1..x_k. GoodBv x_1 -> .. -> GoodBv x_k -> Id(Bv_n, l, r)` (the
+/// statement every rule law has) proved by `Refl(l)`, which checks only when the kernel identifies the two sides
+/// (docs/decisions/2026-11-30-a-more-novel-kernel.md, "Rules that hold by conversion (x1, 2026-11-30)").
+pub fn refl_law(n: usize, k: usize, l: &Term, r: &Term) -> (Expr, Expr) {
+    let (ops, args): ([Expr; 8], Vec<Expr>) = (ops_for(n), (0..k).map(|v| var((2 * k - 1 - v) as u32)).collect());
+    let (le, re) = (l.eval(&ops, n, &args), r.eval(&ops, n, &args));
+    close_law(n, k, refl(le), id(bv_ty(n), le, re))
+}
+
+/// Binds the `k` vectors and their `GoodBv` witnesses around a rule law's proof and claim, which are in context
+/// `[x_1..x_k, g_1..g_k]`.
+fn close_law(n: usize, k: usize, mut proof: Expr, mut stmt: Expr) -> (Expr, Expr) {
     let g = || app(good_bv(n), var((k - 1) as u32));
-    let mut proof = body;
-    let mut stmt = claim((0..k).map(|v| var((2 * k - 1 - v) as u32)).collect());
     for _ in 0..k {
         proof = lam(g(), proof);
         stmt = pi(g(), stmt);

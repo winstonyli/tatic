@@ -506,8 +506,9 @@ pub fn every_input_law(n: usize, k: usize, t1: &Term, t2: &Term) -> (Expr, Expr)
     })
 }
 
-/// Proof of the rule `l -> r` over `k` variables at width `n`: by its own route (the bitwise case split, `shr1` roots by
-/// rewriting, the carry encoding), and past them over every input, up to `EVERY_INPUT_BITS` input bits. `ABLATE=routes`
+/// Proof of the rule `l -> r` over `k` variables at width `n`: by conversion (`refl_law`) when the kernel already
+/// identifies the sides, else by its own route (the bitwise case split, `shr1` roots by rewriting, the carry encoding),
+/// and past them over every input, up to `EVERY_INPUT_BITS` input bits. `ABLATE=routes`
 /// skips the routes (PARKED "The every-input proof as the only rule prover").
 pub fn prove_rule(job: &mut Job, n: usize, k: usize, l: &Term, r: &Term) -> Option<(Expr, Expr)> {
     let routed = if job.setup().ablated("routes") { None } else { routed_rule(job, n, k, l, r) };
@@ -518,7 +519,10 @@ pub fn prove_rule(job: &mut Job, n: usize, k: usize, l: &Term, r: &Term) -> Opti
 }
 
 fn routed_rule(job: &mut Job, n: usize, k: usize, l: &Term, r: &Term) -> Option<(Expr, Expr)> {
-    if l.add_free() && r.add_free() {
+    let by_conversion = refl_law(n, k, l, r);
+    if job.lemmas.holds(&by_conversion.0, &by_conversion.1).is_ok() {
+        Some(by_conversion)
+    } else if l.add_free() && r.add_free() {
         let law = bitwise_law_k(n, k, l, r);
         job.lemmas.holds(&law.0, &law.1).ok().map(|_| law)
     } else if matches!(*l.node(), Node::Op(SHR1, ..)) && matches!(*r.node(), Node::Op(SHR1, ..) | Node::Zero) || matches!(*r.node(), Node::Op(SHR1, ..)) && matches!(*l.node(), Node::Zero) {
