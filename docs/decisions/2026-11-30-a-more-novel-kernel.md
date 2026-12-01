@@ -423,4 +423,6 @@ screen of a machine pair: `tree_encoding`, the join's scoring-mode screen and th
   batch medians 73.7 G and 72.2 G, 16 has 135.3 G and 134.0 G, so 16 does 1.84x the work (spread 0.2-0.6% within a
   batch, 2% between batches of one arm). Most of it is the 4 newly proved laws' case trees, an inference from the
   gate's +1.6% job CPU, where those laws are absent. The confirming timed pair was refused twice (machine busy,
-  `2026-12-01-q1-timed14`, `-timed16`), so the wall ratio is still n2's loaded reading of about 2x.
+  `2026-12-01-q1-timed14`, `-timed16`), and 4 times more after a wait for a quiet machine (`2026-12-01-r1-1-t14` to
+  `-r1-4-t16`). Timing it was then dropped (s2): the count is the verdict, and the wall ratio stays n2's loaded reading
+  of about 2x.
