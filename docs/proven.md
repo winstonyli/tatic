@@ -92,8 +92,8 @@ This is stated precisely because it would be easy to overclaim here.
   between two `Clo`-typed values (e.g. a self-call argument
   `f(n-1, if c then g else h)`, via `ite_clo`, same as `prove_closure_expr`
   below) —
-  together with a recursor obeying the same universal-motive shape as
-  `kernel::WRec`, and uses real induction on that recursor to prove
+  together with a postulated recursor obeying a universal-motive shape
+  (the kernel has no built-in recursor for it), and uses real induction on that recursor to prove
   `loop_val(params, v, e) = v` once, for every `params` and `v`, not per
   call. Each leaf's constructor is gated by the *conjunction* of
   hypotheses that `cond` denotes to whichever value selects that branch at

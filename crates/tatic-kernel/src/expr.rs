@@ -4,7 +4,7 @@ use super::*;
 //
 // A term is a handle (`Expr`) to its outermost node, and the node holds its children as handles, so every subterm is
 // a node and a term is a DAG. Each node caches its loose-variable and free-level ranges, computed from its children
-// when it is built: `shift`, `instantiate` and `is_var_free` read them to skip the subterms they would leave
+// when it is built: `shift` and `instantiate` read them to skip the subterms they would leave
 // unchanged, and keep those as they are (`docs/related-work/` §64).
 
 /// A term's outermost constructor over children of type `C`. `Node<Expr>` is what [`Expr::node`] hands out.
@@ -37,67 +37,39 @@ pub enum Node<C> {
     /// `base` is `c : Pi x : A. C x x (refl x)`, `p : Id(A, a, b)`.
     /// Result type: `C a b p`. Reduces to `base a` when `p` reduces to a `Refl`.
     J { motive: C, base: C, a: C, b: C, p: C },
-    /// `W(A, B)`: `B` one binder deeper than `A`, i.e. `B` is the family
-    /// `B(x)` for `x : A` giving the arity/shape of the children at tag `x`.
-    W(C, C),
-    /// `Sup(a, f) : W(A,B)` where `a : A` and `f : B(a) -> W(A,B)`.
-    Sup(C, C),
-    /// Eliminator (recursor) for `W`. `motive : W(A,B) -> Sort(k)`,
-    /// `step : Pi a:A. Pi f:(B a -> W). (Pi y:B a. motive (f y)) -> motive (sup a f)`.
-    /// Reduces on a `Sup` target by recursing into every child.
-    ///
-    /// `children_ty` is `B` itself, in the *same* representation `W(A,B)`'s
-    /// own second field already uses (written one binder deeper than `A`,
-    /// i.e. `B(x)` with the ambient `x:A` as `Var(0)`) -- carried here,
-    /// redundantly with `target`'s own real type `W(A,B)`, purely so
-    /// `whnf_in`'s own automatic reduction (which has no typing context
-    /// at all, by design) can give its induction-hypothesis closure an
-    /// honest domain (`subst_top(children_ty, a)`, i.e. `B(a)`) instead of
-    /// an inert placeholder. `infer` independently re-derives `B` from
-    /// `target`'s own real inferred type and checks it against this field
-    /// via `def_eq` -- a term built with a *wrong* `children_ty` (whether
-    /// by mistake or by a hostile caller) is rejected outright, never
-    /// silently trusted, so this redundancy can't become a soundness hole.
-    WRec { motive: C, children_ty: C, step: C, target: C },
     /// `Sigma(A, B)`: `B` one binder deeper than `A`, i.e. `B` is the
     /// family `B(x)` for `x : A` -- the type of dependent pairs `(a, b)`
-    /// with `a : A` and `b : B(a)`. See this module's own top-level docs
-    /// for why this is a genuinely separate primitive, not derivable from
-    /// `W` here.
+    /// with `a : A` and `b : B(a)`.
     Sigma(C, C),
     /// `Pair(fam, a, b) : Sigma(A, B)` where `a : A`, `b : B(a)`. `fam` is
     /// `B` itself, in the *same* representation `Sigma`'s own second field
     /// already uses (one binder deeper than the ambient context) --
-    /// carried explicitly because, unlike `Sup`'s own second argument
-    /// (whose `Pi`-type already reveals the whole `W(A,B)` it targets), a
-    /// pair's own two components alone don't determine which family `B`
-    /// was intended (many different families agree at one concrete `a`)
-    /// -- the same reason `Lam` carries its own domain annotation.
+    /// carried explicitly because a pair's own two components alone don't
+    /// determine which family `B` was intended (many different families
+    /// agree at one concrete `a`) -- the same reason `Lam` carries its own
+    /// domain annotation.
     Pair(C, C, C),
     /// Eliminator (recursor) for `Sigma`. `motive : Sigma(A,B) -> Sort(k)`,
     /// `step : Pi a:A. Pi b:B(a). motive (pair(fam,a,b))`. Reduces on a
-    /// `Pair` target to `step a b`. Unlike `WRec`, needs no extra
-    /// `children_ty`-style redundant field: a pair isn't recursive, so
-    /// there's no induction-hypothesis closure to give an honest domain to
-    /// -- `target`'s own real type alone is enough context for both
-    /// `infer` and `whnf_in`.
+    /// `Pair` target to `step a b`. `target`'s own real type is enough
+    /// context for both `infer` and `whnf_in`.
     SigRec { motive: C, step: C, target: C },
 }
 
 impl<C> Node<C> {
     /// Calls `f` on each child in field order, with whether the child sits under a binder of this node (the second
-    /// field of `Pi`/`Lam`/`W`/`Sigma`, `WRec`'s `children_ty`, `Pair`'s `fam`).
+    /// field of `Pi`/`Lam`/`Sigma`, `Pair`'s `fam`).
     #[inline(always)]
     pub fn for_kids<'a>(&'a self, mut f: impl FnMut(&'a C, bool)) {
         use Node::*;
         match self {
             Var(_) | Sort(_) | Const(_) | Free(_) => {}
             Refl(a) => f(a, false),
-            Pi(a, b) | Lam(a, b) | W(a, b) | Sigma(a, b) => {
+            Pi(a, b) | Lam(a, b) | Sigma(a, b) => {
                 f(a, false);
                 f(b, true);
             }
-            App(a, b) | Sup(a, b) => {
+            App(a, b) => {
                 f(a, false);
                 f(b, false);
             }
@@ -115,12 +87,6 @@ impl<C> Node<C> {
                 for c in [motive, base, a, b, p] {
                     f(c, false);
                 }
-            }
-            WRec { motive, children_ty, step, target } => {
-                f(motive, false);
-                f(children_ty, true);
-                f(step, false);
-                f(target, false);
             }
         }
     }
@@ -140,11 +106,6 @@ impl<C> Node<C> {
             Id(a, b, c) => Id(f(a, false), f(b, false), f(c, false)),
             Refl(a) => Refl(f(a, false)),
             J { motive, base, a, b, p } => J { motive: f(motive, false), base: f(base, false), a: f(a, false), b: f(b, false), p: f(p, false) },
-            W(a, b) => W(f(a, false), f(b, true)),
-            Sup(a, b) => Sup(f(a, false), f(b, false)),
-            WRec { motive, children_ty, step, target } => {
-                WRec { motive: f(motive, false), children_ty: f(children_ty, true), step: f(step, false), target: f(target, false) }
-            }
             Sigma(a, b) => Sigma(f(a, false), f(b, true)),
             Pair(fam, a, b) => Pair(f(fam, true), f(a, false), f(b, false)),
             SigRec { motive, step, target } => SigRec { motive: f(motive, false), step: f(step, false), target: f(target, false) },
@@ -165,12 +126,9 @@ impl<C> Node<C> {
             Id(..) => (7, 0),
             Refl(..) => (8, 0),
             J { .. } => (9, 0),
-            W(..) => (10, 0),
-            Sup(..) => (11, 0),
-            WRec { .. } => (12, 0),
-            Sigma(..) => (13, 0),
-            Pair(..) => (14, 0),
-            SigRec { .. } => (15, 0),
+            Sigma(..) => (10, 0),
+            Pair(..) => (11, 0),
+            SigRec { .. } => (12, 0),
         }
     }
 
@@ -549,15 +507,6 @@ pub fn refl(a: Expr) -> Expr {
 }
 pub fn jelim(motive: Expr, base: Expr, a: Expr, b: Expr, p: Expr) -> Expr {
     mk(Node::J { motive, base, a, b, p })
-}
-pub fn wty(a: Expr, b: Expr) -> Expr {
-    mk(Node::W(a, b))
-}
-pub fn sup(a: Expr, f: Expr) -> Expr {
-    mk(Node::Sup(a, f))
-}
-pub fn wrec(motive: Expr, children_ty: Expr, step: Expr, target: Expr) -> Expr {
-    mk(Node::WRec { motive, children_ty, step, target })
 }
 pub fn sigma(a: Expr, b: Expr) -> Expr {
     mk(Node::Sigma(a, b))

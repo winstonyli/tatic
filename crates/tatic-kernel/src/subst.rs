@@ -115,35 +115,6 @@ fn inst_rec(s: &Spaces, e: &Expr, args: &[&Expr], d: u32, id: u32) -> Expr {
     })
 }
 
-/// Whether `Var(idx)` occurs free in `e`, tracking binder depth through
-/// every variant exactly as `shift`/`subst` do (one more binder crosses
-/// under `Pi`/`Lam`/`W`'s second field/`WRec`'s `children_ty`/`Sigma`'s
-/// second field/`Pair`'s `fam`, none elsewhere). Used by `Sup`'s typing
-/// rule (see its own doc and the `infer` arm below) to *enforce*, not
-/// merely assume, the documented requirement that a `Sup`'s codomain not
-/// actually depend on `f`'s own bound argument: without this check,
-/// `subst_top(cod, a)` is only ever validated at the one concrete `a`
-/// this particular `Sup` term happens to use, silently trusting -- with
-/// nothing to back it up -- that every other point of `f`'s domain
-/// agrees on the same `W(A,B)`.
-///
-/// A subterm whose cached range shows no variable at or above idx isn't
-/// walked.
-pub(super) fn is_var_free(s: &Spaces, e: &Expr, idx: u32) -> bool {
-    if s.loose(e) <= idx {
-        return false;
-    }
-    grow(|| match s.node(e) {
-        Node::Var(k) => k == idx,
-        n => {
-            let mut f = false;
-            n.for_kids(|c, under| f = f || is_var_free(s, c, idx + under as u32));
-            f
-        }
-    })
-}
-
-
 /// [`instantiate_n`] at depth 0, for builders outside the kernel: `e` lives under `args.len()` binders and `args` are in
 /// application order (the last is `Var(0)`).
 pub fn instantiate_all(e: &Expr, args: &[Expr]) -> Expr {

@@ -28,23 +28,18 @@
   argument only where used (`docs/related-work/` §53), the cache cost more
   to fill and drop than it saved on every term measured, so it was
   removed (§54), along with its hidden state in the kernel.
-- **Why a predicative kernel with exactly these five primitives**: see
-  `tatic-kernel`'s module docs for the full argument, but briefly — `W`-types
-  are load-bearing (not derivable from `Pi`/`Sort`/`Id` alone with
-  definitional computation, which an interpreter's hot path needs).
-  Base types like `Int` are postulated, the same approach real kernels
-  take. An earlier version of this note called deriving them a wall (a
-  "vacuous eliminator" needing a witness-extractor one universe up); that
-  holds only for an eliminator built from `Pi`. `W` derives `Empty` with
-  no postulate, and a tag that carries its own witness computes
-  (`docs/tier-cycle/`, "The level wall is Church's"). `Sigma` is
-  the fifth, added separately: `W`'s own children function maps back into
-  `W` itself, so it can only stand in for a payload that's *another
-  instance of the same inductive type*, not an arbitrary, independently-
-  chosen one — a genuine dependent sum needs its own primitive, and a
-  Church/impredicative encoding of one from `Pi` alone was rejected for
-  the same computation-preserving reason `W` itself was chosen over that
-  route.
+- **Why a predicative kernel with exactly these four primitives**: see
+  `tatic-kernel`'s module docs. `Pi`/`Sort`/`Id`/`Sigma` and their
+  eliminators are the whole former set; there is no primitive inductive
+  type former. Base types like `Int` and `Bool` are postulated, the same
+  approach real kernels take, and Church encodings of Bool/Nat compute by
+  `def_eq` (`crates/tatic-kernel/tests/church_encoding.rs`). A
+  `W`/`Sup`/`WRec` former was once the fifth primitive (it derived `Empty`
+  with no postulate and gave recursors that computed by `refl`), and was
+  removed because nothing in the pipeline built a W term; its rationale is
+  in the history indexed by `docs/tier-cycle/README.md`. `Sigma` is primitive
+  because a Church/impredicative encoding of a dependent sum from `Pi`
+  alone does not reduce by `refl`.
 - **Why sample verification never goes away**: it is the only check in
   the system that touches the WAT wasmtime actually executes. Every
   kernel proof is stated over `proof.rs`'s `denote`, which models

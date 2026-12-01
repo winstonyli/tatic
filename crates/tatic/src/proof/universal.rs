@@ -34,7 +34,7 @@ use super::*;
 // with the self-call as the whole leaf reduces to passing the one `ih`
 // through unchanged (the old tail-recursion shape), anything else
 // genuinely recombines them. Since a postulated eliminator has no built-in
-// reduction rule the way `WRec` does, `loop_val`'s computation rule for
+// reduction rule, `loop_val`'s computation rule for
 // *this specific* `loop_val` is postulated directly as a propositional
 // (`Id`-typed) axiom per leaf (`loop_val_leaf_eq_i`) -- not a fully
 // generic "for any motive" schema, since `loop_val` is the only thing that

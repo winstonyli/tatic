@@ -1,14 +1,5 @@
 use super::*;
 
-/// `infer`'s own `Sup` arm's error-message formatting, out of line and
-/// `#[cold]` -- an error path, kept off `infer`'s hot frame (see
-/// `infer_sigma`).
-#[cold]
-#[inline(never)]
-fn sup_codomain_depends_on_own_argument(cod_nf: &Expr) -> String {
-    format!("sup: children function's codomain must not depend on its own argument: {}", brief(cod_nf))
-}
-
 /// The error for a `Free` reaching the type checker, out of line and
 /// `#[cold]` (see `infer_sigma`).
 #[cold]
@@ -338,14 +329,6 @@ fn expect_pi(s: &Spaces, e: &Expr) -> Result<(Expr, Expr), String> {
     }
 }
 
-fn expect_w(s: &Spaces, e: &Expr) -> Result<(Expr, Expr), String> {
-    let w = whnf_in(s, e);
-    match s.node(&w) {
-        Node::W(a, b) => Ok((a, b)),
-        _ => Err(format!("expected a W type, got {}", brief(&w))),
-    }
-}
-
 fn expect_sigma(s: &Spaces, e: &Expr) -> Result<(Expr, Expr), String> {
     let w = whnf_in(s, e);
     match s.node(&w) {
@@ -418,8 +401,7 @@ impl Checker<'_> {
 
         // step : Pi a:A. Pi b:B(a). motive (pair(B,a,b))
         // `sb` already assumes exactly one binder (`Sigma`'s own convention)
-        // -- b's own domain under binder `a` (depth1) is `sb` unchanged, the
-        // same way `WRec`'s own `f_dom_d1` reuses `wb` unchanged.
+        // -- b's own domain under binder `a` (depth1) is `sb` unchanged.
         let b_dom_d1 = sb;
         // under binders a(Var1), b(Var0) -- depth2:
         let motive_d2 = shift_in(s, motive, 0, 2);
@@ -434,40 +416,6 @@ impl Checker<'_> {
         self.check(step, &expected_step_ty)?;
 
         Ok(app(*motive, *target))
-    }
-
-    /// `infer`'s own `Sup` arm, out of line: `ta`/`dom`/`cod`/`w_candidate`/
-    /// `wa`/`wb` would otherwise sit in `infer`'s frame on every call (see
-    /// `infer_sigma`).
-    #[inline(never)]
-    fn infer_sup(&mut self, a: &Expr, f: &Expr) -> Result<Expr, String> {
-        let s = self.s;
-        let ta = self.infer(a)?;
-        let (dom, cod) = expect_pi(s, &self.infer(f)?)?;
-        // `cod` is written one binder deeper than `f`'s own domain binder; a
-        // `Sup`'s codomain must not actually depend on it -- enforced here
-        // (not just documented), by an occurs-check on `cod`'s own normal
-        // form, since `subst_top` just below would otherwise only ever be
-        // validated at this one concrete `a`, silently trusting every other
-        // point of `f`'s domain agrees.
-        let cod_nf = nf_in(s, &cod);
-        if is_var_free(s, &cod_nf, 0) {
-            return Err(sup_codomain_depends_on_own_argument(&cod_nf));
-        }
-        let w_candidate = subst_top(s, &cod, a);
-        let (wa, wb) = expect_w(s, &w_candidate)?;
-        if !def_eq_in(s, &wa, &ta) {
-            return Err(format!("sup: element type mismatch: {} vs {}", brief(&wa), brief(&ta)));
-        }
-        let expected_dom = subst_top(s, &wb, a);
-        if !def_eq_in(s, &dom, &expected_dom) {
-            return Err(format!(
-                "sup: children-function domain mismatch: {} vs {}",
-                brief(&dom),
-                brief(&expected_dom)
-            ));
-        }
-        Ok(wty(wa, wb))
     }
 
     /// `infer` on a child. A node with two or more parents is memoised by
@@ -562,55 +510,6 @@ impl Checker<'_> {
                 self.check(&base, &expected_base_ty)?;
                 Ok(app3(motive, a, b, p))
             }
-            Node::W(a, b) => {
-                let i = expect_sort(s, &self.infer(&a)?)?;
-                let cid2 = self.ic.enter(s, self.cid, &a);
-                let j = self.under(a, cid2, |c| c.infer(&b));
-                let j = expect_sort(s, &j?)?;
-                Ok(sort(i.max(j)))
-            }
-            Node::Sup(a, f) => self.infer_sup(&a, &f),
-            Node::WRec { motive, children_ty, step, target } => {
-                let (wa, wb) = expect_w(s, &self.infer(&target)?)?;
-                // Soundness gate for `whnf_in`'s own use of `children_ty`
-                // (see `Node::WRec`'s own doc): `target`'s *real* children-type
-                // family, independently re-derived here from its own inferred
-                // type, must match the field a `WRec` term carries exactly --
-                // otherwise a term built with a wrong `children_ty` would
-                // reduce its own induction-hypothesis closure to a domain that
-                // lies about what's actually being recursed into, letting an
-                // otherwise-untyped step function's body get away with
-                // anything at that domain.
-                if !def_eq_in(s, &children_ty, &wb) {
-                    return Err(wrec_children_ty_mismatch(&children_ty, &wb));
-                }
-                self.infer(&motive)?;
-                let w_ty0 = wty(wa, wb);
-
-                // f : B(a) -> W(A,B), formed under binder `a` (depth 1).
-                let f_dom_d1 = wb; // wb already assumes exactly one binder
-                let f_ty_d1 = pi(f_dom_d1, shift_in(s, &w_ty0, 0, 2));
-
-                // under binders a (Var1), f (Var0) — depth 2:
-                // ih_ty : Pi y : B(a). motive (f y)      [formed at depth2, body at depth3]
-                let ih_dom_d2 = shift_in(s, &wb, 0, 1); // B(a) reindexed for depth-2 frame
-                let motive_d3 = shift_in(s, &motive, 0, 3);
-                let f_at_d3 = var(1); // f, seen from depth3 (a=2,f=1,y=0)
-                let y_at_d3 = var(0);
-                let ih_body_d3 = app(motive_d3, app(f_at_d3, y_at_d3));
-                let ih_ty_d2 = pi(ih_dom_d2, ih_body_d3);
-
-                // concl_ty : motive (sup a f), at depth2 (a=1, f=0)
-                let motive_d2 = shift_in(s, &motive, 0, 2);
-                let concl_ty_d2 = app(motive_d2, sup(var(1), var(0)));
-
-                let arrow_ty_d2 = pi(ih_ty_d2, shift_in(s, &concl_ty_d2, 0, 1));
-
-                let expected_step_ty = pi(wa, pi(f_ty_d1, arrow_ty_d2));
-                self.check(&step, &expected_step_ty)?;
-
-                Ok(app(motive, target))
-            }
             Node::Sigma(a, b) => self.infer_sigma(&a, &b),
             Node::Pair(fam, a, b) => self.infer_pair(&fam, &a, &b),
             Node::SigRec { motive, step, target } => self.infer_sigrec(&motive, &step, &target),
@@ -666,15 +565,6 @@ impl Checker<'_> {
 
 
 
-/// `infer`'s own `WRec` mismatch error, out of line and `#[cold]` so its
-/// own locals (two `nf` calls, a `format!`) stay off `infer`'s hot frame
-/// (see `infer_sigma`).
-#[cold]
-#[inline(never)]
-fn wrec_children_ty_mismatch(children_ty: &Expr, wb: &Expr) -> String {
-    format!("wrec: children_ty doesn't match target's own real children-type: {} vs {}", brief_nf(children_ty), brief_nf(wb))
-}
-
 
 /// `e`'s type, with constants typed by `globals` and variables by `ctx`.
 /// A `Free` anywhere in `e` is an error; so is one in a `ctx` entry, when
@@ -683,9 +573,8 @@ fn wrec_children_ty_mismatch(children_ty: &Expr, wb: &Expr) -> String {
 /// Checked here, not only at the leaf: `infer` hands some children to
 /// `Checker::check` (an `App`'s argument, `Id`'s sides, `J`'s fields), whose
 /// `Lam` rule against a `Pi` compares the domain by `def_eq` and never
-/// infers it, and `WRec`'s `children_ty` is only compared, so a `Free`
-/// under a redex in any of them would reduce away unseen. `free` is
-/// O(1).
+/// infers it, so a `Free` under a redex in any of them would reduce away
+/// unseen. `free` is O(1).
 pub fn infer_in(globals: &Globals, ctx: &Ctx, e: &Expr) -> Result<Expr, String> {
     if e.free() > 0 {
         return Err(free_escaped(e.free() - 1));
@@ -710,9 +599,8 @@ pub fn infer(ctx: &Ctx, e: &Expr) -> Result<Expr, String> {
 /// caller's to bound; `proof.rs`'s step budgets do that.
 pub fn check_in(globals: &Globals, ctx: &Ctx, e: &Expr, expected: &Expr) -> Result<(), String> {
     // Checked here, not only at the leaf: `check`'s `Lam` rule never
-    // infers the lambda's domain, `WRec`'s `children_ty` is only compared,
-    // and nothing infers `expected`, so a `Free` under a redex in any of
-    // them would reduce away unseen. `free` is O(1).
+    // infers the lambda's domain, and nothing infers `expected`, so a
+    // `Free` under a redex in either would reduce away unseen. `free` is O(1).
     for t in [e, expected] {
         if t.free() > 0 {
             return Err(free_escaped(t.free() - 1));

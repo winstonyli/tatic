@@ -10,9 +10,6 @@ fn instantiate_n(e: &Expr, args: &[&Expr], d: u32) -> Expr {
 fn subst_top(body: &Expr, a: &Expr) -> Expr {
     with_spaces(|s| super::subst_top(s, body, a))
 }
-fn is_var_free(e: &Expr, idx: u32) -> bool {
-    with_spaces(|s| super::is_var_free(s, e, idx))
-}
 fn nf(e: &Expr) -> Expr {
     normalize(e)
 }
@@ -122,7 +119,7 @@ fn random_term(next: &mut impl FnMut() -> usize) -> Expr {
         .chain([sort(0), mk(Node::Const(0)), mk(Node::Const(1)), mk(Node::Free(0)), mk(Node::Free(2))])
         .collect();
     for _ in 0..12 {
-        let kind = next() % 14;
+        let kind = next() % 11;
         let mut c = || pool[next() % pool.len()];
         let node = match kind {
             0 => Node::Pi(c(), c()),
@@ -131,12 +128,9 @@ fn random_term(next: &mut impl FnMut() -> usize) -> Expr {
             4 => Node::Id(c(), c(), c()),
             5 => Node::Refl(c()),
             6 => Node::J { motive: c(), base: c(), a: c(), b: c(), p: c() },
-            7 => Node::W(c(), c()),
-            8 => Node::Sup(c(), c()),
-            9 => Node::WRec { motive: c(), children_ty: c(), step: c(), target: c() },
-            10 => Node::Sigma(c(), c()),
-            11 => Node::Pair(c(), c(), c()),
-            12 => Node::SigRec { motive: c(), step: c(), target: c() },
+            7 => Node::Sigma(c(), c()),
+            8 => Node::Pair(c(), c(), c()),
+            9 => Node::SigRec { motive: c(), step: c(), target: c() },
             _ => Node::Sort(1),
         };
         pool.push(mk(node));
@@ -144,8 +138,8 @@ fn random_term(next: &mut impl FnMut() -> usize) -> Expr {
     *pool.last().unwrap()
 }
 
-/// The pre-§64 `is_var_free`, kept as the reference for the new one and for
-/// `loose`. It walks the whole term and reads no cached range.
+/// The pre-§64 `is_var_free`, kept as the reference for `loose`. It walks the
+/// whole term and reads no cached range.
 fn is_var_free_ref(e: &Expr, idx: u32) -> bool {
     grow(|| match e.node() {
         Node::Var(k) => k == idx,
@@ -214,19 +208,16 @@ fn random_expr(seed: &mut tatic_rng::SplitMix64, fuel: u32) -> Expr {
         return if pick % 8 == 0 { sort(k % 2) } else { var(k) };
     }
     let mut sub = || random_expr(seed, fuel - 1);
-    match (pick >> 3) % 13 {
+    match (pick >> 3) % 10 {
         0 => pi(sub(), sub()),
         1 => lam(sub(), sub()),
         2 => app(sub(), sub()),
         3 => id(sub(), sub(), sub()),
         4 => refl(sub()),
         5 => jelim(sub(), sub(), sub(), sub(), sub()),
-        6 => wty(sub(), sub()),
-        7 => sup(sub(), sub()),
-        8 => wrec(sub(), sub(), sub(), sub()),
-        9 => sigma(sub(), sub()),
-        10 => pair(sub(), sub(), sub()),
-        11 => sigrec(sub(), sub(), sub()),
+        6 => sigma(sub(), sub()),
+        7 => pair(sub(), sub(), sub()),
+        8 => sigrec(sub(), sub(), sub()),
         _ => app(sub(), sub()),
     }
 }
@@ -274,7 +265,6 @@ fn two_globals() -> Globals {
 mod substitution;
 mod conversion;
 mod memo;
-mod worked;
 mod typing;
 mod rules;
 mod scopes;

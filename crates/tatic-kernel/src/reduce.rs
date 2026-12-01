@@ -174,36 +174,6 @@ fn whnf_step(s: &Spaces, e: &Expr) -> Option<Expr> {
                 _ => (!s.same(&wp, &p)).then(|| jelim(motive, base, a, b, wp)),
             }
         }
-        Node::WRec { motive, children_ty, step, target } => {
-            let wt = whnf_in(s, &target);
-            match s.node(&wt) {
-                Node::Sup(a, f) => {
-                    // step a f (\y:B(a). wrec(motive, children_ty, step, f y))
-                    // -- `subst_top(children_ty, a)` gives the induction-
-                    // hypothesis closure its *honest* domain (`B(a)`, the same
-                    // `Sup`'s own typing rule requires of `f`'s domain), not
-                    // an inert placeholder -- see `Node::WRec`'s own doc for
-                    // why this field exists at all.
-                    let rec_step = lam(
-                        subst_top(s, &children_ty, &a),
-                        wrec(
-                            shift_in(s, &motive, 0, 1),
-                            // `children_ty` is already "one binder deeper" than
-                            // `motive`/`step`/`target` (`W`'s own convention for
-                            // its second field) -- inserting the new `y` binder
-                            // below that existing one needs `cutoff + 1`, the
-                            // same bump `Node::W`'s own `shift`/`subst` arms use
-                            // for their own second field.
-                            shift_in(s, &children_ty, 1, 1),
-                            shift_in(s, &step, 0, 1),
-                            app(shift_in(s, &f, 0, 1), var(0)),
-                        ),
-                    );
-                    Some(whnf_in(s, &app(app(app(step, a), f), rec_step)))
-                }
-                _ => (!s.same(&wt, &target)).then(|| wrec(motive, children_ty, step, wt)),
-            }
-        }
         Node::SigRec { motive, step, target } => whnf_sigrec(s, motive, step, target),
         _ => None,
     })
@@ -226,7 +196,7 @@ fn whnf_sigrec(s: &Spaces, motive: Expr, step: Expr, target: Expr) -> Option<Exp
 /// with a reducible tag is one `whnf_step` that finds it stuck and stores its own entry (unless a
 /// recursive call already did), and later asks hit that.
 pub(super) fn whnf_in(s: &Spaces, e: &Expr) -> Expr {
-    if !matches!(s.node(e), Node::App(..) | Node::J { .. } | Node::WRec { .. } | Node::SigRec { .. }) {
+    if !matches!(s.node(e), Node::App(..) | Node::J { .. } | Node::SigRec { .. }) {
         return *e;
     }
     if let Some(hit) = hc::whnf_get(s, e) {

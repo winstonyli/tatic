@@ -89,23 +89,6 @@ fn church_bool_nat_and_good_subtype_compute_by_conv() {
     let p0 = pair(good_body, zero, good_zero);
     ck("(zero, good_zero) : Sigma", &p0, &nat_good);
 
-    // ---- The W tag: Bool at Sort1 so its eliminator reaches Sort0
-    let bool1 = pi(sort(2), arrow(var(0), arrow(var(0), var(0))));
-    let t1 = lam(sort(2), lam(var(0), lam(var(1), var(1))));
-    let f1 = lam(sort(2), lam(var(0), lam(var(1), var(0))));
-    let unit = id(nat, zero, zero);
-    tc("bool1", &bool1);
-    tc("unit", &unit);
-    let empty = wty(unit, unit);
-    tc("empty = W(unit, \\_.unit)", &empty);
-    // ChildTy = \b:Bool1. b Sort0 unit empty
-    let child_ty = lam(bool1, app3(var(0), sort(1), unit, empty));
-    tc("ChildTy", &child_ty);
-    assert!(def_eq(&app(child_ty, t1), &unit), "ChildTy true1 == unit");
-    assert!(def_eq(&app(child_ty, f1), &empty), "ChildTy false1 == empty");
-    let nat_w = wty(bool1, app(child_ty, var(0)));
-    tc("W(Bool1, ChildTy)", &nat_w);
-
     // ---- Pair equality: two routes to Good 1 agree definitionally (beta only)...
     let good1_a = app2(good_succ, num(0), good_zero);
     let good1_b = lam(arrow(nat, sort(0)), lam(app(var(0), zero), lam(steptys,
@@ -120,12 +103,4 @@ fn church_bool_nat_and_good_subtype_compute_by_conv() {
         lam(arrow(nat, sort(0)), lam(app(var(0), zero), lam(steptys,
             app3(var(3), var(2), var(1), var(0)))))));
     assert!(!def_eq(&ident, &eta), "no eta: a symbolic Good proof differs from its expansion");
-
-    // ---- Empty -> Nat by WRec with a constant motive (empty = W(unit, \_.unit)).
-    let motive = lam(empty, nat);
-    // step u f ih = ih tt   ctx [u,f,ih]: ih = var0
-    let step = lam(unit, lam(arrow(unit, empty), lam(pi(unit, nat),
-        app(var(0), refl(zero)))));
-    let elim = lam(empty, wrec(motive, unit, step, var(0)));
-    ck("empty elim : empty -> nat", &elim, &arrow(empty, nat));
 }

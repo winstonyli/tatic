@@ -10,7 +10,7 @@
 //! `Int` (and its arithmetic/comparison operators, and every literal that
 //! appears in a given term) is *postulated* in the kernel, not derived --
 //! same rationale as `kernel::Postulates`' docs: getting real machine
-//! integers from `Pi`/`Sort`/`Id`/`W` alone isn't the point here, and
+//! integers from `Pi`/`Sort`/`Id` alone isn't the point here, and
 //! doing it properly (e.g. via a genuine numeral encoding) buys nothing
 //! for what's being checked, which is purely *compositional structure*.
 //!
@@ -72,16 +72,13 @@
 //! compiled reading agree", not just at the sampled/traced points) needs
 //! real induction on the call depth. At the time this was built, there
 //! was no bare inductive `Nat` to induct on in this predicative kernel
-//! (see `kernel`'s docs) -- `kernel::tests::
-//! nat_via_w_is_a_genuinely_computing_inductive_type` has since shown a
-//! real one is buildable from the kernel's own existing primitives alone
-//! (predicativity was never actually the obstacle -- `WRec` already
-//! supports eliminating into any `Sort(k)`), but wiring it in as a
-//! replacement for the postulated family below is a separate, not yet
-//! attempted follow-on (see `docs/related-work/` §3) -- `Ev` itself is also an
+//! (see `kernel`'s docs), and the kernel has none now: it once had a
+//! W-type former (`W`/`Sup`/`WRec`) from which one was buildable, removed
+//! because no production code used it (see `docs/related-work/` §3
+//! for the earlier accounting). `Ev` itself is also an
 //! *indexed* family (depends on `params`/`v`), which a plain `Nat`'s own
-//! structural recursor doesn't directly hand you either way. So, for
-//! now, `prove_tail_recursive_universal` postulates a
+//! structural recursor doesn't directly hand you either way. So
+//! `prove_tail_recursive_universal` postulates a
 //! family `Ev(params, v) : Sort(0)`, "unrolling from `params` reaches
 //! `v`", with one constructor per leaf of `body`'s decision tree (`body`
 //! may be an arbitrary tree of nested `If`s, matching what `build_node`
@@ -90,9 +87,8 @@
 //! historically-first case this covered, or several combined arithmetically,
 //! e.g. `f(n-1) + f(n-2)`, for genuinely non-tail recursion) and a
 //! postulated recursor (`ev_rec`) obeying the same universal-motive shape
-//! `kernel::WRec` uses, just for this specific inductive family instead of
-//! a derived `W`-type (same "postulated inductive family" pattern as
-//! `kernel::Postulates`' docs). Each leaf's constructor takes extra
+//! a W-type recursor would have, just for this specific inductive family
+//! (the "postulated inductive family" pattern of `kernel::Postulates`' docs). Each leaf's constructor takes extra
 //! hypothesis arguments tying it to the *whole path* of `If`s that reaches
 //! it (`cond_i(params) = 1` or `= 0` at each ancestor, one premise per
 //! ancestor) -- without that, a zero-self-call leaf's constructor would

@@ -69,7 +69,6 @@ fn a_curried_int_arrow_can_stand_in_for_clo_k_with_zero_new_postulates() {
     }
 
     let mut arith = ArithPostulates::new();
-    let nat = kernel::NatPostulates::new(&mut arith.p);
 
     // Push every postulate this prototype needs first -- two opaque
     // arity-2 closure values (f, g, exactly like
@@ -82,6 +81,39 @@ fn a_curried_int_arrow_can_stand_in_for_clo_k_with_zero_new_postulates() {
     let a_pos = arith.p.push(arith.int_ty());
     let b_pos = arith.p.push(arith.int_ty());
     let h_pos = arith.p.push(curried_arrow(&arith.int_ty(), 3));
+
+    // A postulated `Bool` with its recursor and the `true` computation rule
+    // (`Const` levels never move, so no shifting is needed for them):
+    // `bool_rec : Pi C:(Bool->Type0). C true -> C false -> Pi b:Bool. C b`,
+    // `bool_rec_true_eq : Pi C ct cf. Id(C true, bool_rec C ct cf true, ct)`.
+    let bool_pos = arith.p.push(kernel::sort(0));
+    let true_pos = arith.p.push(arith.p.get(bool_pos));
+    let false_pos = arith.p.push(arith.p.get(bool_pos));
+    let (bool_c, true_c, false_c) = (arith.p.get(bool_pos), arith.p.get(true_pos), arith.p.get(false_pos));
+    let bool_rec_ty = kernel::pi(
+        kernel::arrow(bool_c, kernel::sort(0)),
+        kernel::pi(
+            kernel::app(kernel::var(0), true_c),
+            kernel::pi(kernel::app(kernel::var(1), false_c), kernel::pi(bool_c, kernel::app(kernel::var(3), kernel::var(0)))),
+        ),
+    );
+    let bool_rec_pos = arith.p.push(bool_rec_ty);
+    let bool_rec_c = arith.p.get(bool_rec_pos);
+    let true_eq_ty = kernel::pi(
+        kernel::arrow(bool_c, kernel::sort(0)),
+        kernel::pi(
+            kernel::app(kernel::var(0), true_c),
+            kernel::pi(
+                kernel::app(kernel::var(1), false_c),
+                kernel::id(
+                    kernel::app(kernel::var(2), true_c),
+                    kernel::app(kernel::app3(bool_rec_c, kernel::var(2), kernel::var(1), kernel::var(0)), true_c),
+                    kernel::var(1),
+                ),
+            ),
+        ),
+    );
+    let bool_rec_true_eq_pos = arith.p.push(true_eq_ty);
 
     let int_ty = arith.int_ty();
     let clo2_ty = curried_arrow(&int_ty, 2);
@@ -96,13 +128,8 @@ fn a_curried_int_arrow_can_stand_in_for_clo_k_with_zero_new_postulates() {
 
     // A generic `ite`, derived (not postulated) from `bool_rec`
     // instantiated at the constant motive `\_:Bool. Clo2`.
-    let bool_ty = nat.bool_ty(&arith.p);
-    let const_motive = kernel::lam(bool_ty, kernel::shift(&clo2_ty, 0, 1));
-    let cond = nat.true_(&arith.p);
-    let chosen = kernel::app(
-        kernel::app3(nat.bool_rec(&arith.p), const_motive, f, g),
-        cond,
-    );
+    let const_motive = kernel::lam(bool_c, kernel::shift(&clo2_ty, 0, 1));
+    let chosen = kernel::app(kernel::app3(bool_rec_c, const_motive, f, g), true_c);
     arith.p.check(&chosen, &clo2_ty).expect("ite(Clo2, true, f, g) should typecheck at Clo2");
 
     // Calling it directly through ordinary `App` -- no `apply_ref`
@@ -114,7 +141,7 @@ fn a_curried_int_arrow_can_stand_in_for_clo_k_with_zero_new_postulates() {
     // The computation rule (`ite(true) = f`) is already derivable from
     // `bool_rec_true_eq` at this instantiation -- no new `ite_true_eq`
     // postulate needed either.
-    let true_eq_generic = nat.bool_rec_true_eq(&arith.p);
+    let true_eq_generic = arith.p.get(bool_rec_true_eq_pos);
     let instantiated = kernel::app3(true_eq_generic, const_motive, f, g);
     let expected_ty = kernel::id(clo2_ty, chosen, f);
     arith.p.check(&instantiated, &expected_ty)

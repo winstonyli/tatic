@@ -61,11 +61,6 @@ fn whnf_keeps_the_stuck_part_it_was_given() {
     let Node::J { p: got, .. } = r.node() else { panic!("not a J") };
     assert!(node_key(&got) == node_key(&stuck));
 
-    let w = wrec(var(0), var(1), var(2), stuck);
-    let r = whnf(&w);
-    let Node::WRec { target: got, .. } = r.node() else { panic!("not a WRec") };
-    assert!(node_key(&got) == node_key(&stuck));
-
     let s = sigrec(var(0), var(1), stuck);
     let r = whnf(&s);
     let Node::SigRec { target: got, .. } = r.node() else { panic!("not a SigRec") };

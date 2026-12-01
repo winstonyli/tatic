@@ -83,7 +83,7 @@ fn gen_leaf(rng: &mut Rng, scope: u32) -> Expr {
 }
 
 /// `scope` tracks how many binders actually enclose the expression being
-/// built (only `Pi`/`Lam`/`W`'s own second child sees one more than its
+/// built (only `Pi`/`Lam`'s own second child sees one more than its
 /// parent -- matching `tatic-kernel`'s own `shift`/`subst` cutoff
 /// convention exactly), so `gen_leaf`'s "genuinely in scope" `Var` case
 /// picks an index that's actually bound somewhere, not just plausible.
@@ -92,22 +92,19 @@ fn gen_expr(rng: &mut Rng, scope: u32, depth: u32) -> Expr {
         return gen_leaf(rng, scope);
     }
     let d = depth - 1;
-    match rng.below(9) {
+    match rng.below(6) {
         0 => kernel::pi(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d)),
         1 => kernel::lam(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d)),
         2 => kernel::app(gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
         3 => kernel::id(gen_expr(rng, scope, d), gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
         4 => kernel::refl(gen_expr(rng, scope, d)),
-        5 => kernel::wty(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d)),
-        6 => kernel::sup(gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
-        7 => kernel::jelim(
+        _ => kernel::jelim(
             gen_expr(rng, scope, d),
             gen_expr(rng, scope, d),
             gen_expr(rng, scope, d),
             gen_expr(rng, scope, d),
             gen_expr(rng, scope, d),
         ),
-        _ => kernel::wrec(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d), gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
     }
 }
 

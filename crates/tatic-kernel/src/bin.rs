@@ -23,9 +23,7 @@ fn tag(n: &Node<Expr>) -> u8 {
         Node::Id(..) => 5,
         Node::Refl(_) => 6,
         Node::J { .. } => 7,
-        Node::W(..) => 8,
-        Node::Sup(..) => 9,
-        Node::WRec { .. } => 10,
+        // Tags 8, 9 and 10 were W, Sup and WRec and are retired: the rest keep their numbers so old files still read.
         Node::Sigma(..) => 11,
         Node::Pair(..) => 12,
         Node::SigRec { .. } => 13,
@@ -114,14 +112,12 @@ pub fn read(b: &[u8]) -> Result<Expr, String> {
                 if t == 0 { var(k) } else { sort(k) }
             }
             6 => refl(kid()?),
-            2 | 3 | 4 | 8 | 9 | 11 => {
+            2 | 3 | 4 | 11 => {
                 let (x, y) = (kid()?, kid()?);
                 match t {
                     2 => pi(x, y),
                     3 => lam(x, y),
                     4 => app(x, y),
-                    8 => wty(x, y),
-                    9 => sup(x, y),
                     _ => sigma(x, y),
                 }
             }
@@ -132,10 +128,6 @@ pub fn read(b: &[u8]) -> Result<Expr, String> {
                     12 => pair(x, y, z),
                     _ => sigrec(x, y, z),
                 }
-            }
-            10 => {
-                let (m, c, s, g) = (kid()?, kid()?, kid()?, kid()?);
-                wrec(m, c, s, g)
             }
             7 => {
                 let (m, base, x, y, p) = (kid()?, kid()?, kid()?, kid()?, kid()?);
@@ -161,8 +153,8 @@ mod tests {
         let x = lam(sort(0), lam(var(0), var(0)));
         let eq = id(ty, x, x);
         let j = jelim(var(0), var(1), x, x, refl(x));
-        let w = wrec(var(0), var(1), var(2), sup(var(3), var(4)));
-        let s = sigrec(var(0), pair(var(1), var(2), var(3)), sigma(sort(1), wty(var(0), var(1))));
+        let w = sigrec(var(0), var(1), pair(var(2), var(3), var(4)));
+        let s = sigrec(var(0), pair(var(1), var(2), var(3)), sigma(sort(1), pi(var(0), var(1))));
         lam(eq, app(app(j, w), s))
     }
 
@@ -188,6 +180,9 @@ mod tests {
         extra.push(0);
         assert!(read(&extra).is_err(), "trailing byte");
         assert!(read(&[1, 99]).is_err(), "bad tag");
+        for retired in 8..=10 {
+            assert!(read(&[1, retired]).is_err(), "retired tag {retired}");
+        }
         assert!(read(&[1, 6, 1]).is_err(), "child before the first node");
         assert!(read(&[]).is_err(), "empty");
         assert!(write(&app(mk(Node::Free(0)), sort(0))).is_err(), "a Free is not closed");

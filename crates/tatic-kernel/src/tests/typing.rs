@@ -84,7 +84,7 @@ fn a_global_whose_type_is_open_is_rejected() {
 /// only) and the expected type, each under a redex that reduces the
 /// `Free` away. `infer_in` faces the same trap: `infer` hands an
 /// `App`'s argument to `Checker::check`, so a `Free` hidden in that
-/// argument's own lambda domain (or, for `WRec`, in `children_ty`)
+/// argument's own lambda domain
 /// reduces away under `def_eq` and is never itself inferred -- this is
 /// the case the final review's counterexample found with the door
 /// removed (`docs/related-work/` §67).
@@ -120,30 +120,6 @@ fn a_free_is_rejected_everywhere() {
         lam(unhide(mk(Node::Const(0))), mk(Node::Const(1))),
     );
     assert_eq!(infer_in(&g, &none, &arg_unhidden_dom), Ok(mk(Node::Const(0))));
-
-    // Same trap in `WRec`: `children_ty` is only compared by `def_eq`
-    // against the target's own inferred children type, never inferred
-    // itself. Build a well-typed `W(A,Bc)` recursor entirely from
-    // globals, so `children_ty` can hide a `Free` behind a redex.
-    let a_ty = mk(Node::Const(0)); // A : Type0 (g[0])
-    let bc_ty = mk(Node::Const(1)); // Bc : Type0 (g[1])
-    let mut gw = Globals::new();
-    gw.push_back(persist(sort(0))); // 0: A : Type0
-    gw.push_back(persist(sort(0))); // 1: Bc : Type0
-    gw.push_back(persist(a_ty)); // 2: a0 : A
-    gw.push_back(persist(arrow(bc_ty, wty(a_ty, bc_ty)))); // 3: f0 : Bc -> W(A,Bc)
-    let a0 = mk(Node::Const(2));
-    let f0 = mk(Node::Const(3));
-    let w_ty = wty(a_ty, bc_ty);
-    let motive = lam(w_ty, w_ty); // constant motive
-    let f_ty = pi(bc_ty, w_ty);
-    let ih_ty = pi(bc_ty, app(motive, app(var(1), var(0))));
-    let step = lam(a_ty, lam(f_ty, lam(ih_ty, sup(var(2), var(1)))));
-    let target = sup(a0, f0);
-    let wrec_good = wrec(motive, bc_ty, step, target);
-    assert_eq!(infer_in(&gw, &none, &wrec_good), Ok(app(motive, target)), "unhidden children_ty");
-    let wrec_hidden_children_ty = wrec(motive, hide(bc_ty), step, target);
-    assert!(infer_in(&gw, &none, &wrec_hidden_children_ty).is_err(), "a Free hidden under a redex in children_ty");
 
     // The same terms without the `Free` are fine, so the rejections
     // above are the `Free`'s doing.
@@ -181,104 +157,3 @@ fn a_checked_lambdas_annotation_must_be_a_type() {
     let fine = app(lam(mk(Node::Const(0)), mk(Node::Const(0))), mk(Node::Const(1)));
     assert_eq!(check_in(&g, &none, &lam(fine, var(0)), &claim), Ok(()));
 }
-
-#[test]
-fn w_recursor_computes_definitionally() {
-    // Postulate a base type A with a witness a0, a (tag-independent)
-    // children-index type Bc, and a children function
-    // f0 : Bc -> W(A, Bc). See `Postulates` docs above for why this is
-    // postulated rather than derived.
-    let mut p = Postulates::new();
-    let a_pos = p.push(sort(0)); // A : Type0
-    let a0_pos = p.push(p.get(a_pos)); // a0 : A
-    let bc_pos = p.push(sort(0)); // Bc : Type0
-    let w_ty_pre = wty(p.get(a_pos), shift(&p.get(bc_pos), 0, 1));
-    let f0_pos = p.push(arrow(p.get(bc_pos), w_ty_pre)); // f0 : Bc -> W(A,Bc)
-
-    // p.globals now has 4 entries; re-fetch references at this depth.
-    let a_ref = p.get(a_pos);
-    let bc_ref = p.get(bc_pos);
-    let w_ty = wty(a_ref, shift(&bc_ref, 0, 1));
-    let target = sup(p.get(a0_pos), p.get(f0_pos));
-    assert!(def_eq(&p.infer(&target).unwrap(), &w_ty));
-
-    // motive := \_ : W(A,Bc). W(A,Bc)   (constant motive)
-    let motive = lam(w_ty, shift(&w_ty, 0, 1));
-
-    // step := \a:A. \f:(Bc->W). \ih:(Pi y:Bc. motive (f y)). sup(a, f)
-    // i.e. "reconstruct the node, ignoring the induction hypothesis" —
-    // this makes `wrec(motive, step, _)` the identity on W, defined via
-    // its own recursor rather than as a primitive.
-    // Note: `pi`, not `arrow` -- `shift(&w_ty, 0, 2)` already lands the
-    // codomain at the right depth (one deeper than this Pi's own
-    // placement at depth1); wrapping it in `arrow` would shift it twice.
-    let f_ty_d1 = pi(shift(&bc_ref, 0, 1), shift(&w_ty, 0, 2));
-    let ih_ty_d2 = pi(
-        shift(&bc_ref, 0, 2),
-        app(shift(&motive, 0, 3), app(var(1), var(0))), // motive (f y)
-    );
-    let step = lam(a_ref, lam(f_ty_d1, lam(ih_ty_d2, sup(var(2), var(1)))));
-
-    let reduced = wrec(motive, shift(&bc_ref, 0, 1), step, target);
-    p.check(&reduced, &w_ty).expect("wrec application should typecheck");
-    // The payoff of choosing W over an impredicative/Church encoding:
-    // this holds by `refl` alone — the recursor genuinely *computes*,
-    // it doesn't just make the equation provable with extra work.
-    p.check(&refl(target), &id(w_ty, reduced, target))
-        .expect("wrec(motive, step, sup(a,f)) should reduce definitionally to sup(a,f)");
-}
-
-#[test]
-fn sup_rejects_a_children_function_whose_codomain_genuinely_depends_on_its_own_argument() {
-    // `Sup(a, f)`'s own typing rule (see its doc) requires `f`'s
-    // codomain to be a constant `W(A,B)`, independent of `f`'s own
-    // bound argument -- otherwise `subst_top(cod, a)` is only ever
-    // validated at this one concrete `a`, silently trusting every
-    // other point of `f`'s domain agrees. Build a minimal witness
-    // where that's structurally false: `g : D -> Type0` postulated
-    // opaque (so its result genuinely varies per input, as far as the
-    // kernel can tell -- no reduction could ever prove otherwise),
-    // and `mk : Pi x:D. g(x)`, so `mk` itself has exactly the
-    // offending shape `Pi x:D. cod` with `cod = g(x)` mentioning `x`.
-    let mut p = Postulates::new();
-    let a_pos = p.push(sort(0)); // A : Type0
-    let a0_pos = p.push(p.get(a_pos)); // a0 : A
-    let d_pos = p.push(sort(0)); // D : Type0
-    let g_pos = p.push(arrow(p.get(d_pos), sort(0))); // g : D -> Type0
-    let mk_ty = pi(p.get(d_pos), app(shift(&p.get(g_pos), 0, 1), var(0))); // Pi x:D. g(x)
-    let mk_pos = p.push(mk_ty);
-
-    let target = sup(p.get(a0_pos), p.get(mk_pos));
-    let err = p.infer(&target).expect_err("a dependent codomain must be rejected, not silently trusted");
-    assert!(
-        err.contains("must not depend"),
-        "expected the dependent-codomain error, got: {err}"
-    );
-}
-
-#[test]
-fn is_var_free_tracks_binder_depth_and_is_checked_against_normal_form_not_raw_syntax() {
-    // `Sup`'s new occurs-check (above) runs `is_var_free` on `cod`'s
-    // *normal form*, not its raw syntax, precisely so a codomain that
-    // only syntactically mentions its own argument -- but beta-
-    // reduces free of it -- is still accepted rather than wrongly
-    // rejected. Exercise `is_var_free` itself directly, including
-    // that specific reduces-away shape, rather than through the
-    // fragile nested-W-type indexing a full `Sup` witness would need.
-    assert!(is_var_free(&var(0), 0));
-    assert!(!is_var_free(&var(1), 0));
-    // `\_:Sort0. (outer Var(0))`, written under one more binder as
-    // `Var(1)` -- does this Lam depend on the *outer* Var(0)? Yes.
-    assert!(is_var_free(&lam(sort(0), var(1)), 0));
-    // `\_:Sort0. Var(0)` (the lambda's *own* argument) -- does this
-    // depend on something *outside* the lambda at outer-index 0? No.
-    assert!(!is_var_free(&lam(sort(0), var(0)), 0));
-
-    // `(\_:Sort0. Sort(1)) (Var 0)` mentions `Var(0)` syntactically as
-    // the application's argument, but beta-reduces to plain
-    // `Sort(1)`, genuinely independent of it.
-    let redex = app(lam(sort(0), sort(1)), var(0));
-    assert!(is_var_free(&redex, 0), "the raw syntax does mention Var(0)");
-    assert!(!is_var_free(&nf(&redex), 0), "but it reduces away");
-}
-

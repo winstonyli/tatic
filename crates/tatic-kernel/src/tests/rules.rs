@@ -30,9 +30,8 @@ fn sigma_pairing_typechecks_and_projects_by_refl() {
     let step = lam(a_ref, lam(fam, var(1)));
     let reduced = sigrec(motive, step, target);
     p.check(&reduced, &a_ref).expect("sigrec application should typecheck");
-    // The same payoff `w_recursor_computes_definitionally` already
-    // established for `W`: this holds by `refl` alone -- the
-    // recursor genuinely *computes*, not just propositionally.
+    // This holds by `refl` alone -- the recursor genuinely *computes*,
+    // not just propositionally.
     p.check(&refl(a0_ref), &id(a_ref, reduced, a0_ref))
         .expect("sigrec(motive, step, pair(fam,a0,b0)) should reduce definitionally to a0");
 }
@@ -72,45 +71,6 @@ fn pair_with_a_mismatched_second_component_is_rejected() {
     // second component should be B-typed, not A-typed
     let bad = pair(fam, a0_ref, a0_ref);
     assert!(p.infer(&bad).is_err(), "pair's own second component must check against fam(a), not anything else");
-}
-
-/// The soundness gate `infer`'s own `WRec` case now needs (see
-/// `Node::WRec`'s own doc): a term whose `children_ty` field doesn't
-/// match `target`'s own real children-type family must be rejected
-/// outright, not silently trusted. Without this check, `whnf_in`
-/// would honestly (per its own, now-correct reduction rule) type an
-/// induction-hypothesis closure at whatever *wrong* domain a
-/// maliciously- or accidentally-constructed `children_ty` names --
-/// letting a step function's own body get away with treating that
-/// closure's argument as something it isn't.
-#[test]
-fn wrec_with_a_mismatched_children_ty_is_rejected() {
-    let mut p = Postulates::new();
-    let a_pos = p.push(sort(0)); // A : Type0
-    let a0_pos = p.push(p.get(a_pos)); // a0 : A
-    let bc_pos = p.push(sort(0)); // Bc : Type0
-    let w_ty_pre = wty(p.get(a_pos), shift(&p.get(bc_pos), 0, 1));
-    let f0_pos = p.push(arrow(p.get(bc_pos), w_ty_pre));
-
-    let a_ref = p.get(a_pos);
-    let bc_ref = p.get(bc_pos);
-    let w_ty = wty(a_ref, shift(&bc_ref, 0, 1));
-    let target = sup(p.get(a0_pos), p.get(f0_pos));
-    let motive = lam(w_ty, shift(&w_ty, 0, 1));
-    let f_ty_d1 = pi(shift(&bc_ref, 0, 1), shift(&w_ty, 0, 2));
-    let ih_ty_d2 = pi(shift(&bc_ref, 0, 2), app(shift(&motive, 0, 3), app(var(1), var(0))));
-    let step = lam(a_ref, lam(f_ty_d1, lam(ih_ty_d2, sup(var(2), var(1)))));
-
-    // The real, matching children_ty (`shift(&bc_ref, 0, 1)`) is
-    // exactly what `w_recursor_computes_definitionally` above uses,
-    // and typechecks fine -- substituted here for a wrong one
-    // (`Sort(0)`, `Bc`'s own type, one universe too high to even be
-    // `def_eq` to `Bc` itself) that names the wrong children family.
-    let wrong = wrec(motive, sort(0), step, target);
-    assert!(
-        p.infer(&wrong).is_err(),
-        "a WRec term whose children_ty doesn't match target's own real children-type should be rejected, not silently trusted"
-    );
 }
 
 #[test]

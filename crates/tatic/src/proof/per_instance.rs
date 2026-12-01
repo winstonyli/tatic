@@ -429,8 +429,8 @@ pub(super) fn eval_dyn_direct_call(
 /// (`eval_dyn_inline_call` -> `eval_dyn`/`eval_dyn_tail_recursive` ->
 /// `eval_dyn_direct_call` -> back into `eval_dyn_inline_call`, one real
 /// native-stack round trip per inlined level). This extraction alone
-/// turned out not to be sufficient, unlike `infer_sup`'s own precedent
-/// (`tatic-kernel`) it was modeled on: `eval_dyn_direct_call`'s own prologue
+/// turned out not to be sufficient, unlike the out-of-line arms of
+/// `tatic-kernel`'s `infer` it was modeled on: `eval_dyn_direct_call`'s own prologue
 /// (`param_types_for`, `combinator_return_type`, and each argument's own
 /// `eval_dyn` call, all before dispatch is even decided) stays live on
 /// the stack for the whole nested call regardless of what's extracted out

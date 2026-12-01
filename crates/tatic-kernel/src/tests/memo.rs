@@ -190,10 +190,6 @@ fn whnf_keeps_the_arguments_it_was_given() {
     // `SigRec` on a pair reduces to `step a b`.
     let s = sigrec(var(0), var(1), pair(var(2), x, y));
     assert!(same(&spine_args(&whnf(&s)), &[&y, &x]));
-
-    // `WRec` on `sup a f` reduces to `step a f rec`.
-    let w = wrec(var(0), var(1), var(2), sup(x, y));
-    assert!(same(&spine_args(&whnf(&w))[1..], &[&y, &x]));
 }
 
 /// Every recursive traversal `check` reaches -- `infer`, `whnf`

@@ -31,7 +31,7 @@ fn loose_matches_a_walk() {
     }
 }
 
-/// The new `shift`, `instantiate` and `is_var_free` agree with today's
+/// The new `shift` and `instantiate` agree with today's
 /// on random terms, at several cutoffs and depths, and a shift up and
 /// back down is the identity.
 #[test]
@@ -53,9 +53,6 @@ fn shift_and_instantiate_match_a_reference() {
             }
             assert_eq!(shift(&shift(&e, c, 1), c, -1), e, "shift back ({e:?}, {c})");
             assert_eq!(instantiate(&e, &s, c), instantiate_ref(&e, &s, c), "instantiate({e:?}, {s:?}, {c})");
-        }
-        for i in 0..6 {
-            assert_eq!(is_var_free(&e, i), is_var_free_ref(&e, i), "is_var_free({e:?}, {i})");
         }
     }
 }
@@ -302,7 +299,7 @@ fn subst_top_is_substituting_then_shifting() {
         let s = random_expr(&mut seed, 3);
         let reference = shift(&subst(&body, 0, &shift(&s, 0, 1)), 0, -1);
         assert_eq!(subst_top(&body, &s), reference,"body {body:?}, s {s:?}");
-        if is_var_free(&body, 0) { used += 1 } else { unused += 1 }
+        if is_var_free_ref(&body, 0) { used += 1 } else { unused += 1 }
     }
     assert!(used > 2_000 && unused > 2_000, "used {used}, unused {unused}");
 }
@@ -527,7 +524,7 @@ fn subst_top_shifts_a_used_argument_once() {
 #[test]
 fn shift_by_zero_is_the_identity_including_through_binders() {
     // Exercises every variant, including ones whose subterms sit under
-    // an extra binder (Pi/Lam/W bump `cutoff` for their second field) --
+    // an extra binder (Pi/Lam/Sigma bump `cutoff` for their second field) --
     // shift's `amount == 0` fast path returns `e.clone()` without
     // recursing at all, so this confirms that's equivalent to the full
     // structural recursion for a term where it'd actually matter if the
@@ -535,11 +532,11 @@ fn shift_by_zero_is_the_identity_including_through_binders() {
     let e = pi(
         sort(0),
         jelim(
-            lam(var(0), wty(var(1), sup(var(0), var(2)))),
+            lam(var(0), sigma(var(1), pair(var(0), var(2), var(1)))),
             refl(var(0)),
             var(1),
             var(2),
-            wrec(var(0), var(1), var(2), var(3)),
+            sigrec(var(0), var(1), var(2)),
         ),
     );
     assert_eq!(shift(&e, 0, 0), e);

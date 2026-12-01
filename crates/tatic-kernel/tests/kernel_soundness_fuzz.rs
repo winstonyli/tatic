@@ -86,22 +86,19 @@ fn gen_expr(rng: &mut Rng, scope: u32, depth: u32) -> Expr {
         return gen_leaf(rng, scope);
     }
     let d = depth - 1;
-    match rng.below(9) {
+    match rng.below(6) {
         0 => kernel::pi(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d)),
         1 => kernel::lam(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d)),
         2 => kernel::app(gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
         3 => kernel::id(gen_expr(rng, scope, d), gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
         4 => kernel::refl(gen_expr(rng, scope, d)),
-        5 => kernel::wty(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d)),
-        6 => kernel::sup(gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
-        7 => kernel::jelim(
+        _ => kernel::jelim(
             gen_expr(rng, scope, d),
             gen_expr(rng, scope, d),
             gen_expr(rng, scope, d),
             gen_expr(rng, scope, d),
             gen_expr(rng, scope, d),
         ),
-        _ => kernel::wrec(gen_expr(rng, scope, d), gen_expr(rng, scope + 1, d), gen_expr(rng, scope, d), gen_expr(rng, scope, d)),
     }
 }
 
@@ -324,8 +321,8 @@ fn kernel_never_accepts_a_random_term_as_proving_an_unrelated_equality() {
 /// *other*, actually-related claim, and re-check it against `Id(A, a,
 /// b)`. Starting from a well-typed skeleton is far more likely to land
 /// near a real checker bug (a missed shift, a substitution applied at
-/// the wrong depth, `J`'s motive-substitution logic, `WRec`'s own
-/// reduction) than blind random generation, which almost always produces
+/// the wrong depth, `J`'s motive-substitution logic) than blind random
+/// generation, which almost always produces
 /// something `infer` rejects immediately on totally unrelated grounds.
 #[test]
 fn mutating_a_genuinely_valid_proof_never_fools_the_kernel_into_an_unrelated_equality() {
