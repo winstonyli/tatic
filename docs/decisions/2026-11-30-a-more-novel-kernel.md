@@ -418,3 +418,9 @@ screen of a machine pair: `tree_encoding`, the join's scoring-mode screen and th
   `TREE_BITS=16`): rules the same in 9 of 9 loops, M 343 and held 3562 in both arms, job CPU 1030 s against 1047 s
   (+1.6%), peak commit 14.5 GB at a 20 GB cap. The gate's held-out bands do not see the 4 laws; the kernel check does.
   The default is 16.
+- **What 16 costs the kernel check (q1, 2026-12-01):** on the same 250 laws, retired instructions rotated 14, 16, 16,
+  14, 2 runs a batch on CPUs 0-5 (run `2026-12-01-q1-icount`, `docs/runs/2026-12-01/scripts/q1_icount.sh`): 14 has
+  batch medians 73.7 G and 72.2 G, 16 has 135.3 G and 134.0 G, so 16 does 1.84x the work (spread 0.2-0.6% within a
+  batch, 2% between batches of one arm). Most of it is the 4 newly proved laws' case trees, an inference from the
+  gate's +1.6% job CPU, where those laws are absent. The confirming timed pair was refused twice (machine busy,
+  `2026-12-01-q1-timed14`, `-timed16`), so the wall ratio is still n2's loaded reading of about 2x.
