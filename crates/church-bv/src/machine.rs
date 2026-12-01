@@ -2,6 +2,7 @@ use super::rewrite::Node;
 use super::*;
 
 mod lag;
+use lag::bare_bit;
 pub use lag::Pair;
 
 /// The value of an add-free bitwise term at one bit position, with its `GoodBool` witness, given the operand bits.
@@ -270,9 +271,6 @@ pub fn tree_encoding(job: &Job, n: usize, k: usize, t1: &Term, t2: &Term) -> Opt
         return None;
     }
     let pair = Pair::parse(t1, t2, k)?;
-    if pair.bare_root() {
-        return None;
-    }
     let cs = pair.sides.each_ref().map(Machine::carries);
     if cs[0].max(cs[1]) > carry_cap(job) || cs[0] + cs[1] == 0 {
         return None;
@@ -450,6 +448,9 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
     let sp = StepProof::new(&machines, enc, inputs);
     // bound only for a guarded side, so a pair whose sides reach every carry vector binds today's lemmas
     let absurd = (sp.guarded(0) || sp.guarded(1)).then(|| shared_lemma(job, "tree|absurd".into(), |_| absurd()).0);
+    // a side that is a variable under shifts outputs the eta-expansion of the statement's bit: bound only for such a side
+    let terms = [t1, t2];
+    let eta = (lag > 0 && terms.iter().any(|t| bare_bit(t, n, 0).is_some())).then(|| shared_lemma(job, "tree|eta".into(), |_| eta_lemma()).0);
     // lemmas Id(F_j, G_j(operand bits, phi(carries))), shared across conjectures: keyed on the side machine, the
     // encoding tables and the lemma; a guarded side's preservation lemma (slot m + 1) on the machine and inputs alone (u1)
     let lemmas: Vec<Vec<Expr>> = (0..2)
@@ -485,7 +486,20 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
             }
             let eq = |j: usize| sp.eq(j, [&lemmas[0][j], &lemmas[1][j]], &ug, [&st[0], &st[1]], &ip, [&hp[0], &hp[1]]);
             if i >= first {
-                let (l, r, p) = eq(0);
+                let (mut l, mut r, mut p) = eq(0);
+                // `x = eta x` by `GoodBool x`, where `eta x` converts to a bare side's output `and(true, x)`
+                if let Some(eta) = eta {
+                    for side in 0..2 {
+                        if let Some(Some((v, j))) = bare_bit(terms[side], n, i - first) {
+                            let (x, bl) = (bits(v, j), bool0());
+                            let h = app2(eta, x, goods(v, j));
+                            (p, l, r) = match side {
+                                0 => (trans_proof(&bl, &x, &l, &r, h, p), x, r),
+                                _ => (trans_proof(&bl, &l, &r, &x, p, sym(&bl, &x, &r, h)), l, x),
+                            };
+                        }
+                    }
+                }
                 s1.push(l);
                 s2.push(r);
                 e.push(p);

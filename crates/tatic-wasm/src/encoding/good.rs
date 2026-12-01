@@ -13,6 +13,14 @@ pub fn bit_lemma(motive_body: Expr, at_true: Expr, at_false: Expr) -> (Expr, Exp
     let ty = pi(bool0(), arrow(app(good_bool(), var(0)), motive_body));
     (proof, ty)
 }
+/// `\C t f. x C t f`, the eta-expansion of the bit `x`, which conversion does not identify with `x`.
+pub fn eta_bit(x: &Expr) -> Expr {
+    lam(sort(0), lam(var(0), lam(var(1), app3(shift(x, 0, 3), var(2), var(1), var(0)))))
+}
+/// `Pi x:Bool0. GoodBool x -> Id(x, eta x)`, by cases on the witness: closes an eta gap bit by bit.
+pub fn eta_lemma() -> (Expr, Expr) {
+    bit_lemma(id(bool0(), var(0), eta_bit(&var(0))), refl(t()), refl(f()))
+}
 pub fn church_tuple(args: &[Expr]) -> Expr {
     let n = args.len();
     lam(sort(1), lam(karrow(n), apps(var(0), args.iter().map(|a| shift(a, 0, 2)).collect())))

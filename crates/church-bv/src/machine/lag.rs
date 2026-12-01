@@ -13,15 +13,6 @@ pub struct Pair {
     pub lag: usize,
     /// `k`, or `k + 1` (the input `f`) when `lag > 0`.
     pub inputs: usize,
-    bare: bool,
-}
-
-/// The term under its outer shifts.
-fn strip(t: &Term) -> Term {
-    match *t.node() {
-        Node::Op(SHL1 | SHR1, a, _) => strip(&a),
-        _ => *t,
-    }
 }
 
 fn has(t: &Term, op: usize) -> bool {
@@ -121,7 +112,7 @@ impl Pair {
     /// `k` or more (it would be `f`), or no name for `f` (`k + 1 > VARS.len()`).
     pub fn parse(t1: &Term, t2: &Term, k: usize) -> Option<Pair> {
         if !has(t1, SHR1) && !has(t2, SHR1) {
-            return Some(Pair { sides: [Machine::parse(t1)?, Machine::parse(t2)?], lag: 0, inputs: k, bare: false });
+            return Some(Pair { sides: [Machine::parse(t1)?, Machine::parse(t2)?], lag: 0, inputs: k });
         }
         if [t1, t2].iter().any(|t| has(t, LT) || t.max_var() >= k) || k + 1 > VARS.len() {
             return None;
@@ -136,15 +127,23 @@ impl Pair {
             b.m.root = b.node(v, r, AND);
             std::mem::replace(&mut b.m, Machine { leaves: vec![], nodes: vec![], root: Src::Leaf(0) })
         });
-        let bare = [t1, t2].iter().any(|t| matches!(strip(t).node(), Node::V(_)));
-        Some(Pair { sides, lag, inputs: k + 1, bare })
+        Some(Pair { sides, lag, inputs: k + 1 })
     }
+}
 
-    /// Whether a lagged side outputs a variable's bit itself (the term, under its outer shifts, is a variable): the
-    /// output `and(true, x)` does not convert to `x` (there is no eta), so no proof of the pair converts.
-    pub fn bare_root(&self) -> bool {
-        self.bare
-    }
+/// For a term that is a variable under shifts, bit `i` of its width-`n` value: `Some(Some((v, j)))` for bit `j` of
+/// variable `v`, `Some(None)` for a shifted-in false; `None` for any other term. A lagged side of this shape outputs
+/// `and(true, x_v_j)`, the eta-expansion of the statement's bit, which `tree_proof` closes by `eta_lemma`.
+pub(crate) fn bare_bit(t: &Term, n: usize, i: usize) -> Option<Option<(usize, usize)>> {
+    // every node's value is `n` bits wide: a bit at `i >= n` is false wherever it falls, not only at the variable
+    let bit = match *t.node() {
+        Node::V(v) => Some((v, i)),
+        Node::Op(SHL1, a, _) if i == 0 => bare_bit(&a, n, 0).map(|_| None)?,
+        Node::Op(SHL1, a, _) => bare_bit(&a, n, i - 1)?,
+        Node::Op(SHR1, a, _) => bare_bit(&a, n, i + 1)?,
+        _ => return None,
+    };
+    Some(bit.filter(|_| i < n))
 }
 
 #[cfg(test)]
@@ -253,16 +252,36 @@ mod tests {
         })
     }
 
+    // g2: a side that is a variable under shifts outputs `and(true, x_i)`, the eta-expansion of the statement's bit `x_i`;
+    // each such bit is closed by `x_i = eta x_i` on its `GoodBool` witness (the last two are f1's held-out laws)
+    #[test]
+    fn bare_variable_sides_are_proved() {
+        let job = &mut Job::new(Setup::process());
+        tatic_kernel::scoped(|| {
+            for (s, k) in [
+                ("shr1(x, 0) = shr1(or(x, x), 0)", 1),
+                ("x = or(x, and(x, shr1(-1, 0)))", 1),
+                ("shl1(shr1(x, 0), 0) = and(x, shl1(shr1(-1, 0), 0))", 1),
+                // the top bit is shl1's bit n, past the width: false, not x's bit n - 1
+                ("shr1(shl1(x, 0), 0) = and(x, shr1(shl1(-1, 0), 0))", 1),
+                ("z = sub(z, and(y, shr1(and(sub(x, and(z, y)), sub(0, -1)), 0)))", 3),
+                ("z = xor(sub(y, sub(y, x)), sub(xor(z, x), shr1(sub(0, -1), 0)))", 3),
+            ] {
+                let (t1, t2) = law(s);
+                for (a, b) in [(t1, t2), (t2, t1)] {
+                    for n in [1, 4] {
+                        let (p, ty) = add_tree_law(job, n, k, &a, &b).unwrap_or_else(|| panic!("no proof: {s} at n = {n}"));
+                        job.lemmas.ck(s, &p, &ty);
+                    }
+                }
+            }
+        })
+    }
+
     #[test]
     fn lagged_refusals() {
         let job = &mut Job::new(Setup::process());
         tatic_kernel::scoped(|| {
-            // true laws whose lagged output is a bare variable: no proof of them converts
-            for s in ["shr1(x, 0) = shr1(or(x, x), 0)", "x = or(x, and(x, shr1(-1, 0)))"] {
-                let (t1, t2) = law(s);
-                assert!(Pair::parse(&t1, &t2, 1).expect("a pair").bare_root(), "{s}");
-                assert!(add_tree_law(job, 4, 1, &t1, &t2).is_none(), "a proof of {s}");
-            }
             let (a, b) = law("lt(shr1(x, 0), y) = lt(x, y)");
             assert!(Pair::parse(&a, &b, 2).is_none(), "an lt with a shr1");
             let (a, b) = law("shr1(add(x, y), 0) = shr1(add(y, x), 0)");

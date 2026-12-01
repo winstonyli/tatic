@@ -284,7 +284,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   4 only, and counting it free brings back the whole-term fallback the lt-word spec removed), (c) a shift normal
   form (two rules and a pass; misses law 2). The prototype for (a) (2026-11-25, same section) encodes all 3 laws and all 121
   band-11 `CLASS_UNUSABLE` pairs, refuses the false controls and matches `interp`; (a) chosen (w1); its masks
-  reuse `g.and`, and a lagged pair whose root is a bare variable bit is refused (z1); the first cut is parse and proof
+  reuse `g.and`, and a lagged pair whose root is a bare variable bit, refused at first (z1), is proved by an eta step since g2 (2026-11-30); the first cut is parse and proof
   only (a1), with deleting `shr_mask_eq` and `routed_rule`'s `shr1` branch after an A/B, and `verdict` dropping atomize
   a later step with its own A/B; plan `docs/superpowers/plans/2026-11-25-lagged-machine.md`. The first cut landed
   2026-11-25 (f228f5f, run `2026-11-25-lag-ab`, same section): held-out NOT PROVED with no mined rules falls 80 to 6

@@ -293,9 +293,16 @@ first 250 laws of `held_15.txt` with no mined rules, as z1.
     - Four exceed the carry cap: 7-12 carries per side against `CARRY_CAP` 10. With `CARRY_CAP=12` all four are
       proved and kernel-checked (CHECKED 248 of 250), at 6 min 8 s against 2 min 43 s and 7.2 against 4.3 GB peak
       commit (one run each, at machine load, so the time is a wall reading only).
-    - Two have a bare variable side (`z = ...`), which `Pair::bare_root` refuses because the lagged side's output
+    - Two have a bare variable side (`z = ...`), which `Pair::bare_root` refused because the lagged side's output
       `and(true, z)` does not convert to `z` (no eta; doc 11's lagged machine notes this). A bit-by-bit eta step on
-      `GoodBool`, as `division.rs` already takes, would close it (inference, untried).
+      `GoodBool`, as `division.rs` already takes, closes it: g2 (2026-11-30) adds that step to `tree_proof` and drops the
+      refusal, and both laws are proved and kernel-checked at widths 1 and 4, either way round (test
+      `bare_variable_sides_are_proved`).
+- **Raising the cap in the mining loop changes nothing (g1, 2026-11-30):** the counted gate (run
+  `2026-11-30-g1-carrycap`, salts 1-3, both arms the f87d183 build, B with `CARRY_CAP=12`) gives M 343 and held-out
+  3562 in both arms, the same rules in 9 of 9 loops, and walk counts equal; match and op counts differ by under 0.02%.
+  Job CPU is 752 against 739 s (+1.8%, at 92-95% machine load, so a wall reading only). With mined rules the four
+  over-cap laws are reached otherwise or are outside the gate's held-out sets (not separated), so the cap stays 10.
 - **For the BDD question:** existing machinery reaches all 6, so a native check (c2) proves no held-out law here that
   a cap or an eta step does not.
 

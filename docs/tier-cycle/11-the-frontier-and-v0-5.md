@@ -616,8 +616,9 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         The first cut (c1, 2026-11-25; plan `docs/superpowers/plans/2026-11-25-lagged-machine.md`; run
         `2026-11-25-lag-ab`, `docs/runs/2026-11-25/scripts/lag_ab.sh`, main a03b66a against f228f5f) builds those
         machines in `machine/lag.rs#Pair`, with the latch an `lt` of zero against f. `tree_proof` proves the 3 laws,
-        and the kernel accepts the proofs at widths 1, 2 and 4. A lagged side whose output is a bare variable bit fails the kernel on an
-        eta-expanded bit, so `tree_encoding` refuses that pair (`Pair::bare_root`). With no mined rules (CHECK_FAST=1),
+        and the kernel accepts the proofs at widths 1, 2 and 4. A lagged side whose output is a bare variable bit outputs its
+        eta-expansion, which conversion does not identify with the bit; the cut refused that pair, and g2 (2026-11-30) proves it by
+        closing each such bit with `x = eta x` on its `GoodBool` witness (`machine/lag.rs#bare_bit`). With no mined rules (CHECK_FAST=1),
         held-out NOT PROVED falls from 80, 100, 104 and 97 to 6, 3, 12 and 18 at bands 11, 13, 15 and 17. Those laws become MACHINE, so missed
         holds: 212, 260 to 261, 289, and 329 to 331. Every newly MACHINE law has a `shr1`. The 1-2 extra misses read as an
         ordering effect: `machine_fallback` runs inside the rewriter, so a sub-pair the lag now proves counts as a fallback where

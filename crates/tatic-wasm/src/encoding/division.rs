@@ -247,8 +247,8 @@ pub fn wrap_div_keeps_r(n: usize, claimed: bool) -> (Expr, Expr) {
     let to_f = cong1(&bool0(), &bv_ty(n), &ff, guard_ab, f(), h);
     // With the guard false each bit is `mux f m r_i`, which computes to the eta-expansion of `r_i` (and
     // conversion has no eta), so close the gap bit by bit: `r_i = eta r_i` by cases on `GoodBool r_i`.
-    let eta = |x: Expr| lam(sort(0), lam(var(0), lam(var(1), app3(shift(&x, 0, 3), var(2), var(1), var(0)))));
-    let (e_lemma, _) = bit_lemma(id(bool0(), var(0), eta(var(0))), refl(t()), refl(f()));
+    let eta = |x: Expr| eta_bit(&x);
+    let (e_lemma, _) = eta_lemma();
     let gr_at = |i: usize| var((d - 1 - (5 + n + i)) as u32);
     let ps: Vec<Expr> = (0..n)
         .map(|i| sym(&bool0(), &r_at(i, d), &eta(r_at(i, d)), app2(e_lemma, r_at(i, d), gr_at(i))))
