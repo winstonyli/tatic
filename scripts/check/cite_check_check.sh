@@ -54,7 +54,21 @@ ok "a title cut mid-word fails" "$([ $rc = 1 ] && echo ok)"
 out=$(run 'see `docs/tier-cycle/`, "A heading and a stray quote
 then docs/tier-cycle/ bare, and much later on '"$long$long"' a "tail'); rc=$?
 ok "an unclosed quote does not swallow what follows" "$([ $rc = 1 ] && [ "$(echo "$out" | grep -c 'no section')" = 2 ] && echo ok)"
-rm -f "$t"/x.sh "$t"/x.toml "$t"/crates/x.rs; mkdir -p "$t/docs/runs" "$t/docs/superpowers" "$t/scripts/check"
+mkdir -p "$t/docs/decisions"; printf '# D\n\n## Finding\n\nbody "Mid line"\n### Rules that hold (x1, 2026-11-30)\n- **Bold lead-in: more** text\n- **`Coded`**: a code-marked lead-in\n' > "$t/docs/decisions/d.md"
+out=$(run 'see `docs/decisions/d.md`, "Finding" and docs/decisions/d.md, section "Rules that hold (x1, 2026-11-30)" and docs/decisions/d.md, "Bold lead-in" and docs/decisions/d.md, "Coded".'); rc=$?
+ok "a section cite to one doc resolves against its headings and lead-ins" "$([ $rc = 0 ] && echo "$out" | grep -q '^4 section cites checked, 0 unresolved' && echo ok)"
+out=$(run 'see `docs/decisions/d.md`, "Mid line".'); rc=$?
+ok "a one-doc title must start a line" "$([ $rc = 1 ] && echo "$out" | grep -q 'Mid line' && echo ok)"
+out=$(run 'see `docs/decisions/gone.md`, "Finding".'); rc=$?
+ok "a cite to a missing doc fails" "$([ $rc = 1 ] && echo "$out" | grep -q 'gone.md' && echo ok)"
+out=$(run 'see `docs/decisions/d.md`,
+  "Finding",
+  "Rules that hold (x1, 2026-11-30)" and
+  "No such rule", verified.'); rc=$?
+ok "every title of a listed cite is checked" "$([ $rc = 1 ] && echo "$out" | grep -q '^3 section cites checked, 1 unresolved' && echo "$out" | grep -q 'No such rule' && echo ok)"
+out=$(run 'see `docs/tier-cycle/`, "A heading" and "No such section".'); rc=$?
+ok "a listed cite to a long doc checks every title" "$([ $rc = 1 ] && echo "$out" | grep -q 'No such section' && echo ok)"
+rm -f "$t"/x.sh "$t"/x.toml "$t"/crates/x.rs; rm -rf "$t/docs/decisions"; mkdir -p "$t/docs/runs" "$t/docs/superpowers" "$t/scripts/check"
 for f in docs/runs/r.md docs/runs.md docs/superpowers/s.md scripts/check/c.sh; do printf '# in docs/tier-cycle/ somewhere\n' > "$t/$f"; done
 printf 'in `docs/tier-cycle/`, "A heading".\n' > "$t/PARKED.md"; printf 'in docs/tier-cycle/ alone\n' > "$t/new.md"
 git -C "$t" init -q . && git -C "$t" add -A 2>/dev/null

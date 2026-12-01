@@ -363,8 +363,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   wasm's allocation pointer is an `i32` and wraps only past 2^32, after that a trap (inference). A trap is no answer,
   not a wrong one; the abstract memory `Mem al nx ld st` has no bound. Why parked: no target allocates near the limit.
   Trigger: a row that allocates near the memory limit, or an allocator change. Evidence:
-  `crates/tatic/src/jit/lower_wat/templates.rs#emit_allocator`; `docs/proven.md`, "Trusted base", verified 2026-11-16.
-  Status: parked.
+  `crates/tatic/src/jit/lower_wat/templates.rs#emit_allocator`; `docs/proven.md`, "What's actually proven, and what
+  isn't", verified 2026-11-16. Status: parked.
 - **A `rec`'s self binder as a value** (k4, decision q1, 2026-11-16) — what: a nested `rec` whose body uses its self
   binder other than as a saturated call (passed as an argument, under- or over-applied, captured by an inner lambda)
   is declined by the compiler (`jit/compile.rs#build_read`: below `capture_base`) and runs interpreted. The shape that
