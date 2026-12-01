@@ -410,3 +410,8 @@ screen of a machine pair: `tree_encoding`, the join's scoring-mode screen and th
   MB); a mine thread then failed to commit stack pages, which Windows reports as a stack overflow, so all three B arms
   died. Salt 3 alone peaked at 4.9 GB with the same rules (`2026-11-30-l1-overflow-repro`); the rerun at 22 GB peaked
   at 13.7 GB. Three-salt gates sit near the default cap (j2's peaked at 13.4 GB).
+- **16 bits prove the last 4 (n2, 2026-12-01):** the 250-law held-out check at HEAD 0997d4f (the first 250 laws of
+  `held_15.txt`) checks 246 at `TREE_BITS=14` (the 4 left are the over-cap laws of f1), and 250 at 16 and at 18.
+  The cost is large for 4 laws: wall 69 s to 135 s (18: 169 s; one run each at 88-100% machine load, so a reading)
+  and peak commit 4.0 to 7.2 GB (runs `2026-12-01-n2-bits14`, `-bits16`, `-bits18`). Not gated: three such checks at once (JOBS=3)
+  could pass the gate's 15 GB cap (an inference: whether the gate runs its checks at once is unchecked).
