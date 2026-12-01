@@ -444,10 +444,14 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   needs native `Bool` and `Bv` with eta or projections. A rule also needs a head to match, and beta erases it: the
   normal form of every left side tried is one bit circuit stuck on `x`'s eliminator, with no operator left in it, so a
   rule must match a bodiless operator constant (a theorem-table entry tied to its circuit by a bridge theorem) before
-  normalisation. Width is not a blocker: every shipped rule proves at width 64. Trigger: a consumer that needs an
-  equation the kernel cannot derive by proof. Evidence: `docs/decisions/2026-11-30-a-more-novel-kernel.md`, "What
-  blocks q2: the guard, not the width (t2, 2026-11-30)" and "Matching under beta (v2, 2026-11-30)", verified
-  2026-11-30. Status: parked.
+  normalisation; a higher-order pattern does not avoid it (x3), and 17 of the 54 shipped rules need no rule at all,
+  since `Refl` proves them (x1). Width is not a blocker: every shipped rule proves at width 64. Trigger: a consumer
+  that needs an equation the kernel cannot derive by proof. Evidence:
+  `docs/decisions/2026-11-30-a-more-novel-kernel.md`,
+  "What blocks q2: the guard, not the width (t2, 2026-11-30)",
+  "Matching under beta (v2, 2026-11-30)",
+  "Rules that hold by conversion (x1, 2026-11-30)" and
+  "A higher-order matcher (x3, survey, 2026-11-30)", verified 2026-11-30. Status: parked.
 - **A statement digest as the lemma cache's key (w3)** — what: key `lemma_cache`'s file by blake3 over a statement's
   `bin::write` bytes, not by the builder's request key, so entries could be shared across builds and merged from
   concurrent writers (a degenerate content-addressed table; positions stay inside a job). Why parked: no consumer: loops

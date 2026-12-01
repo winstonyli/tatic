@@ -135,8 +135,8 @@ and `y` as `Free` words, built through `Term::eval` and `ops_for` as a plan buil
   opens `y`. No normal form of an inner operator occurs verbatim inside the outer one, because beta substitutes the
   outer operator's continuation for the inner one's. A conversion rule keyed on a left side would never fire on a
   normalised term; it must match a bodiless operator constant before normalisation (a theorem-table entry, tied to its
-  circuit by a bridge theorem: inference, not built). Only first-order verbatim matching was tried; a higher-order
-  pattern with the continuation as a metavariable was not.
+  circuit by a bridge theorem: inference, not built). Only first-order verbatim matching was tried here; a higher-order
+  pattern with the continuation as a metavariable was surveyed in x3 and rejected.
 - **Some rules need no rule:** `shldist`, `shldistxor` and `shrdistand` have equal normal forms on both sides at
   widths 4 and 8; checked by the kernel for every shipped rule in the next section (x1).
 
@@ -156,6 +156,33 @@ accepting everything.
 - **The rules that need reasoning grow with width:** `cancelr`'s left side is 428 DAG nodes at width 4 and 4004 at
   width 8 (a 4.4e9-node tree at width 4) against a right side of 1, so a matcher on the circuit would face shapes that
   grow with n.
+
+### A higher-order matcher (x3, survey, 2026-11-30)
+
+Can a rule fire on the beta-normal circuit if its left side is a higher-order pattern, with the continuation as a
+metavariable, so q2 needs no operator constants? By reading and hand derivation (a survey workflow; no matcher built,
+no normal form run through `nf` beyond v2's): practically no, and it would not unblock q2 if it worked.
+- **It is not pattern matching.** A pattern `?K S0 S1` applies a metavariable to compound arguments, outside Miller's
+  fragment, so it is beta-matching with an unknown continuation; it needs a tie-break for the maximal abstraction, and
+  no standard confluence criterion covers such left sides. Matching under beta is undecidable in general (Loader) and
+  decidable with eta (Stirling), but the kernel has no eta, so neither result transfers (from search summaries, not
+  read).
+- **Beta erases what it would match.** In `shl1(add x y)` the inner `add` loses a bit, so no instance of `add`'s
+  pattern is left to find, the same erasure v2 saw for first-order matching.
+- **The decisive point:** the rules whose sides differ after normalisation are the ones that need canonical words
+  (`and(a0, F)` normalises to `a0` applied to a continuation, not to `F`), which no matcher supplies; the rules that do
+  not need it are already `Refl` (x1). A matcher covers neither set.
+- **Cost, had it worked (guesses):** full normalisation of every candidate subterm, losing `conv`'s laziness; left
+  sides growing with width (x1's `cancelr`); 300-500 trusted lines.
+- **Every surveyed system (Dedukti, Agda, Rocq, Lean, Isabelle) keys a rule on a rigid head symbol,** which is the
+  bodiless-constant route; Lean and Isabelle keep simp rules outside the kernel as untrusted proof producers, which is
+  what church-bv does now.
+- **One novel shape survived, unbuilt:** decide the 8 operators' identities by conversion on canonical bits, reducing
+  each output bit to a reduced ordered BDD so equal circuits get equal forms. It would delete rules for those operators
+  entirely, but it needs eta for bits (binder types `conv` does not carry), puts canonicity in the trusted base, and
+  makes mined rules over the 8 operators redundant, against Goal 2. An offline probe (BDD per output bit for the 54
+  rules at widths 4-32, with the deepest shift recorded, since `add(shl_k x, y)` may blow up) would test its cost, not
+  its soundness.
 
 ### The table at the JIT gate (v3, 2026-11-30)
 
