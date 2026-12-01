@@ -1,0 +1,48 @@
+# A more novel kernel than a small dependent type theory? (survey, 2026-11-30)
+
+Question (from the user, p4): not a commitment to a sequent core, but whether a more novel kernel would serve the
+goals better than one built on prior work. Read-only survey: a grounding pass over the kernel and its consumers, three
+designs derived from tatic's own data, a web survey of eleven rival systems, one adversarial judge per design and a
+completeness critic (workflow `wf_737c3bf6-dc0`). Nothing was built or measured; every cost below is an inference.
+
+## Finding
+
+- **No new core earns its migration yet.** All four reviewers reached this independently. Each design re-claims the
+  lemma speedup the current kernel already has (lemmas as `Free` parameters, `docs/tier-cycle/`, "Lemmas as kernel
+  parameters"), none has a "current kernel plus definitions" control arm, and none was tested at width 64, on closures
+  or on the heap relation.
+- **The one missing mechanism is checked definitions.** A `Const` is a postulate and never reduces
+  (`crates/tatic-kernel/src/reduce.rs`, `Node::Const` is returned as is), so goal 2's vocabulary growth has no kernel
+  mechanism (`PARKED.md`, "Proposer targets beyond ranking": "waits on a way to check conservative definitions").
+- **What the goals use:** Pi/Lam/App, `Sort` 0-3, `Id`/`Refl`/`J`, `Sigma` (machine frames), `Free` parameters with
+  `check_open`, and the deterministic work count (`within_work`). W/Sup/WRec had no consumer outside the kernel's own
+  tests, so they are deleted on their own (r2), whichever extension follows.
+- **Where a conventional type theory costs tatic:** bits are Church terms, so case splits and induction are restated as
+  hypotheses (`GoodBool`, `GoodNat`, and `GoodBool0` because the kernel is not cumulative); one target operation is
+  spelled four times in a `Row` (kernel meaning, `Dom`, Rust `value`, printed line); `PrimOp` is a builtin operator set;
+  rule proofs run at width 4 while the JIT runs at 64. Doc 19 names the premise (builtin `Int` operators and a fixed
+  target) as the largest gap (`docs/tier-cycle/`, "Status against the goals and the vision (2026-11-26)").
+
+## Designs weighed
+
+| design | closest rival | verdict |
+|---|---|---|
+| Equational sequents, `Θ ; Δ ⊢ s = t` with `def`, `split`, `ind`, `compute`, theory morphisms | ACL2/Nqthm; Specware, Maude views | unsound as written: a recursive `def` such as `f(x) = f(x) + 1` proves `0 = 1`, and every fuel loop is recursive; `Δ` is not a resource logic |
+| Proofs as runs (K1): first-order theories with oriented rules, a proof a case tree closed by evaluation | ACL2; OBJ/CafeOBJ | sound with a measure checker it does not count in its trusted lines; loses types, `Sigma` frames and higher-order terms; per-op morphisms prove template compilation, not the gate's optimised equivalence |
+| Graded sequent, `Δ ⊢ e : A @ r` with usage 0/1/ω and a work grade | QTT (Idris 2), Granule; calf (unverified) | linear bits cannot state `x & x = x`; the tick count measures reduction order, not the target's cost; no induction over all fuel, so the per-fuel statement does not vanish |
+
+The rival survey (Metamath Zero, Dedukti, K and matching logic, Andromeda 2, Lean 4, CompCert and CakeML, ACL2 and
+Isabelle code generation, QTT and Granule, Abella, egg, Coq's `vm_compute` and reflection) found no system that covers
+the vision. Dedukti and Andromeda give "no builtins" and vocabulary by rules, MM0 and K the machine as a theory, QTT and
+Granule resources as grades, egg learned equalities; none gives one process that computes, compiles and verifies. A
+sequent core is justified only if resource grades must be checked by the kernel itself; an indexed type at term level
+would not need a new core. calf, MMT, Milawa and OBJ were judged from memory, not fetched.
+
+## Decision (pending)
+
+The user's next step was to compare two extensions of the current kernel before any new core (q1 against q2, surveyed
+next): checked non-recursive definitions with unfolding, and an open rule set admitted by checks for typing
+preservation and termination or confluence (Dedukti's shape). A new core is reconsidered only if both fall short, and
+then at width 64 with a fuel loop, a partial row and a soundness fuzz, judged against the definitions arm. The cheapest
+kill for the two novel sequent designs is a paper check: state the all-fuel simulation statement and `x & x = x` in the
+calculus.
