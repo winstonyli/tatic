@@ -129,6 +129,11 @@ impl Pair {
         });
         Some(Pair { sides, lag, inputs: k + 1 })
     }
+
+    /// The bits a side's lemma splits on, the larger side's: its inputs and its carries (`tree_bits` bounds it).
+    pub fn bits(&self) -> usize {
+        self.inputs + self.sides.iter().map(Machine::carries).max().unwrap()
+    }
 }
 
 /// For a term that is a variable under shifts, bit `i` of its width-`n` value: `Some(Some((v, j)))` for bit `j` of
@@ -288,7 +293,7 @@ mod tests {
             assert!(Pair::parse(&a, &b, 8).is_none(), "f past VARS");
             assert!(Pair::parse(&a, &b, 7).is_some_and(|p| p.inputs == 8), "k = 7 is the last that parses");
             assert!(Pair::parse(&a, &b, 1).is_none(), "a term using variable k");
-            // six nested shr1 under adds: over the carry cap, refused without a panic
+            // six nested shr1 under adds: over the bit budget, refused without a panic
             let (x, y) = (Term::v(0), Term::v(1));
             let (mut t1, mut t2) = (x, x);
             for _ in 0..6 {
@@ -296,13 +301,40 @@ mod tests {
                 t2 = Term::op(ADD, y, Term::op(SHR1, t2, Term::ZERO));
             }
             let pair = Pair::parse(&t1, &t2, 2).expect("a pair");
-            assert!(pair.sides[0].carries() > carry_cap(job), "{} carries", pair.sides[0].carries());
+            assert!(pair.bits() > tree_bits(job), "{} bits", pair.bits());
             assert!(add_tree_law(job, 4, 2, &t1, &t2).is_none());
             // lag 0 is today's machine
             let t = parse_term("add(x, shl1(sub(y, x), 0))");
             let pair = Pair::parse(&t, &t, 2).expect("a pair");
             assert_eq!((pair.lag, pair.inputs), (0, 2));
             assert_eq!(pair.sides[0].key(), Machine::parse(&t).unwrap().key());
+        })
+    }
+
+    /// The screen bounds a lemma's bits (inputs plus carries), not carries alone: nested `shr1`s over one variable give
+    /// many carries over two inputs, and such a pair is searched while its case trees stay within the budget.
+    #[test]
+    fn the_screen_bounds_bits_not_carries() {
+        let job = &mut Job::new(Setup::process());
+        tatic_kernel::scoped(|| {
+            let x = Term::v(0);
+            let (mut t1, mut t2) = (x, x);
+            let mut seen = vec![];
+            for _ in 0..12 {
+                t1 = Term::op(ADD, Term::op(SHR1, t1, Term::ZERO), x);
+                t2 = Term::op(ADD, x, Term::op(SHR1, t2, Term::ZERO));
+                // and with one more `add` on top, one more carry
+                for (u1, u2) in [(t1, t2), (Term::op(ADD, t1, x), Term::op(ADD, x, t2))] {
+                    let pair = Pair::parse(&u1, &u2, 1).expect("a pair");
+                    let c = pair.sides.iter().map(Machine::carries).max().unwrap();
+                    seen.push((pair.inputs, c));
+                    if c > 10 && pair.inputs + c <= 14 {
+                        assert!(tree_encoding(job, 4, 1, &u1, &u2).is_some(), "{} inputs, {c} carries", pair.inputs);
+                        return;
+                    }
+                }
+            }
+            panic!("no pair with over 10 carries within 14 bits: {seen:?}");
         })
     }
 

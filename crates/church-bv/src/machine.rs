@@ -253,14 +253,16 @@ pub fn moore_encoding(m1: &Machine, m2: &Machine, k: usize) -> Option<Encoding> 
     try_encoding(&raw, k, &phi, &reach).map(|g| Encoding { phi, g, reach })
 }
 
-/// The most carries per side `add_tree_law` takes on (its lemmas are case trees over `k + carries` bits); env `CARRY_CAP`.
-pub fn carry_cap(job: &Job) -> usize {
-    job.setup().or("CARRY_CAP", 10)
+/// The most bits a lemma of `add_tree_law` splits on (`Pair::bits`: its case trees have 2^bits leaves); env `TREE_BITS`.
+/// 14 is the largest any pair reached under the carry cap of 10 it replaced, on the held-out check and a gate sweep
+/// (docs/decisions/2026-11-30-a-more-novel-kernel.md, "A leaf budget for the carry cap (j2, 2026-11-30)").
+pub fn tree_bits(job: &Job) -> usize {
+    job.setup().or("TREE_BITS", 14)
 }
 
 /// `tree_encoding` results past its cheap screens, by the same key, shared by a process's threads behind one lock: per thread,
 /// 87.6% of a sweep's searches redid another thread's (docs/tier-cycle/, "Survey: long-lived sweep workers"). Pure in its key;
-/// `carry_cap()` is a screen before the lookup.
+/// `tree_bits()` is a screen before the lookup.
 static TREE_ENCS: crate::task::SharedMemo<(usize, usize, Term, Term), Option<std::sync::Arc<Encoding>>> = crate::task::SharedMemo::new();
 
 /// Whether `t1 = t2` (two sum trees of add-free leaves over `k` good vectors) has a carry encoding, and which: found by
@@ -272,7 +274,7 @@ pub fn tree_encoding(job: &Job, n: usize, k: usize, t1: &Term, t2: &Term) -> Opt
     }
     let pair = Pair::parse(t1, t2, k)?;
     let cs = pair.sides.each_ref().map(Machine::carries);
-    if cs[0].max(cs[1]) > carry_cap(job) || cs[0] + cs[1] == 0 {
+    if pair.bits() > tree_bits(job) || cs[0] + cs[1] == 0 {
         return None;
     }
     let key = (n, k, *t1, *t2);

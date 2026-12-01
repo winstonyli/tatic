@@ -68,6 +68,20 @@ fn classify_orders_outcomes_like_the_input() {
     assert!(out[2..].contains('s'), "the stream mine's laws leave stragglers: {out}");
 }
 
+/// A law over the machine proof's bit budget (`tree_bits`) is classified like any other, not skipped: six nested `shr1`s
+/// under `add`s, the pair `lagged_refusals` shows over the budget.
+#[test]
+fn a_law_over_the_bit_budget_is_not_skipped() {
+    let (mut s1, mut s2) = ("x".to_string(), "x".to_string());
+    for _ in 0..6 {
+        (s1, s2) = (format!("add(shr1({s1}, 0), y)"), format!("add(y, shr1({s2}, 0))"));
+    }
+    let (t1, t2) = (parse_term(&s1), parse_term(&s2));
+    let job = &mut Job::new(Setup::process());
+    let skipped = tatic_kernel::scoped(|| matches!(classify(job, &[("deep".into(), t1, t2)], UNBOUNDED, false, false)[0], Outcome::Skipped));
+    assert!(!skipped, "an over-budget law is a straggler or clean, not skipped");
+}
+
 #[test]
 fn kept_indices_keeps_the_served_laws_and_n_of_the_pool() {
     let none = |_: usize| None;

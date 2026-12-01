@@ -400,8 +400,8 @@ pub(crate) struct Verdict {
     args: Vec<Term>,
 }
 
-/// Replacements' verdicts by (width, carry cap, u, r). Pure: a verdict depends only on its key (`tree_encoding` reads the
-/// carry cap before its own memo).
+/// Replacements' verdicts by (width, `tree_bits`, u, r). Pure: a verdict depends only on its key (`tree_encoding` reads the
+/// bit budget before its own memo).
 static VERDICTS: SharedMemo<(usize, usize, Term, Term), Option<Arc<Verdict>>> = SharedMemo::new();
 
 /// The verdict on `u -> r` at width `n`: `Bitwise` when neither side has `add`, `sub` or `lt` and they agree at widths
@@ -441,7 +441,7 @@ impl Classes {
         if r.max_var() >= k {
             return None;
         }
-        let key = (n, carry_cap(job), *t, r);
+        let key = (n, tree_bits(job), *t, r);
         let v = match VERDICTS.get(&key) {
             Some(v) => v,
             None => {
@@ -847,7 +847,7 @@ fn held_out_replacements_prove() {
                 continue;
             };
             assert!(r1 == *r, "step's representative is rep's");
-            let v = VERDICTS.get(&(4, carry_cap(job), *u, *r)).flatten().unwrap();
+            let v = VERDICTS.get(&(4, tree_bits(job), *u, *r)).flatten().unwrap();
             *by_prover.entry(match v.kind { LawKind::Bitwise => "bitwise", LawKind::Tree => "tree", _ => "other" }).or_default() += 1;
             let (p, s) = law_proof(job, 4, 3, u, r, &plan);
             job.lemmas.ck(&format!("{} = {}", u.show(), r.show()), &p, &s);

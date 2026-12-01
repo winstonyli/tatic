@@ -65,7 +65,7 @@ pub(super) fn laws_of(job: &mut Job, laws: Vec<(String, Term, Term)>, guard_k: u
     assemble(classify(job, &laws, budget, fast, loud), guard_k, loud, clock)
 }
 
-/// What the base rules do to one law: `Skipped` (no law, or over the carry cap), `Clean` (no machine proof needed; it feeds the
+/// What the base rules do to one law: `Skipped` (no law; one over `tree_bits` is a straggler the machine proof refuses), `Clean` (no machine proof needed; it feeds the
 /// guard sample) or a `Straggler`, whose flag says the rewriter could not close it at all and whose count is the rewrite steps
 /// the classification spent on it (a deterministic cost; `Keep::Small`).
 #[derive(Clone)]
@@ -85,7 +85,7 @@ pub(super) fn classify(job: &mut Job, laws: &[(String, Term, Term)], budget: i64
     let counting = job.rules().counting(fast);
     job.with_rules(counting, |job| {
         for (name, t1, t2) in laws.iter().cloned() {
-            if !t1.is_law(&t2, kv) || [&t1, &t2].iter().any(|t| Machine::parse(t).is_some_and(|m| m.carries() > carry_cap(job))) {
+            if !t1.is_law(&t2, kv) {
                 out.push(Outcome::Skipped);
                 continue;
             }

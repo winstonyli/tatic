@@ -93,7 +93,7 @@ impl Setup {
     /// The environment variable `k`, or `None` when unset. The first read of a name the task's pairs do not set prints
     /// `ENV <name>=<value>` or `ENV <name> unset`, once per setup: `streams_ab.sh`'s arm cache reuses an arm only where
     /// the environment it read is unchanged. A repeated read costs an atomic load, or a shared lock when unset: some
-    /// readers run once per join or per lookup (`JOIN_VISIT`, `CARRY_CAP`).
+    /// readers run once per join or per lookup (`JOIN_VISIT`, `TREE_BITS`).
     pub fn var(&self, k: &str) -> Option<&str> {
         let name = env_name(k);
         match self.env.get(&*name) {

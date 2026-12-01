@@ -127,7 +127,6 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Br**: the instruction `br $top`, which restarts the function on the current frame; typed like a `Call` with no arguments, it is how a tail self-call is printed as a loop. `crates/tatic-wasm/src/machine.rs#Ins`
 - **Bounded join**: bounded two-sided search that rewrites both sides with the rules plus assoc/comm until they meet. `crates/church-bv/src/rewrite/join.rs#join_eq`
 - **CacheEntry**: the per-hash JIT outcome; every variant but `Compiled` is served by the interpreter. `crates/tatic/src/jit.rs#CacheEntry`
-- **Carry cap**: the most carries per side the machine proof takes on. `crates/church-bv/src/machine.rs#carry_cap`
 - **Carry vector**: a machine's state between bit positions, one bit per carrying node. `crates/church-bv/src/machine.rs#carries`
 - **Church Bool**: the kernel type `Pi C. C -> C -> C`; true picks the first branch. `crates/tatic-wasm/src/encoding/gates.rs#bool0`
 - **Church bit-vector**: a continuation over n Bools, least significant bit first. `crates/tatic-wasm/src/encoding/gates.rs#bv_ty`
@@ -203,6 +202,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Sweep**: three cold loops for one salt and build. `crates/church-bv/src/driver.rs#run_sweep`
 - **TermStore**: the hash-consing store of terms. `crates/tatic/src/lang/term.rs#TermStore`
 - **Transfer**: whether rules mined on one set of laws help laws they never saw (the held-out bands). `docs/tier-cycle/#Held-out M and transfer for v0.5`
+- **Tree bits**: the most bits (inputs plus the larger side's carries) a machine proof's case lemmas split on; every screen of a machine pair reads it. `crates/church-bv/src/machine.rs#tree_bits`
 - **Twin**: an extra whose normalized key equals a served or held-out law's; the extras filter drops it. `docs/tier-cycle/#Metrics`
 - **Valid chain**: in a lagged machine, the cells `V_l` that are true at steps `l..n + l`, the window where a node at lag `l` outputs its term's bits; `V_0` is the negated latch, each next one a delay of the last. `crates/church-bv/src/machine/lag.rs#Pair`
 - **Verdict (gate)**: the installation gate's answer for a term: `Accepted`, `Rejected(Layer, why)` (shape check, walk or kernel) or `NotCovered` (decided from the source alone or by the work cap, then `kernel_verify`). `crates/tatic/src/proof/gate.rs#Verdict`

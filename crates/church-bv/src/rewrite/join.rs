@@ -193,10 +193,10 @@ fn machine_fallback(job: &mut Job, n: usize, k: usize, a: &Term, b: &Term) -> Op
     // plan may then not compile); a pair that is not equal fails here as it would in `tree_encoding` (else congruence on unequal
     // operands would count two proofs); a few tuples suffice to tell, since unequal pairs differ almost everywhere; the pair
     // is read as `tree_encoding` reads it (`Pair::parse`, lagged when it has a `shr1`), and one it refuses (not
-    // `Machine::comparable` as in `moore_encoding`, past the carry cap) goes to `tree_encoding`, which refuses it too
+    // `Machine::comparable` as in `moore_encoding`, past `tree_bits`) goes to `tree_encoding`, which refuses it too
     let screened = job.rules().score_only
         && crate::Pair::parse(a, b, k)
-            .is_some_and(|p| p.sides[0].comparable(&p.sides[1]) && p.sides.iter().map(Machine::carries).max().unwrap() <= carry_cap(job));
+            .is_some_and(|p| p.sides[0].comparable(&p.sides[1]) && p.bits() <= tree_bits(job));
     if screened && a.differs_in(b, n, k, 16) || !screened && tree_encoding(job, n, k, a, b).is_none() {
         return None;
     }

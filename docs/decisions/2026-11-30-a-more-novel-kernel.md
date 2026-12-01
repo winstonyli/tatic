@@ -386,3 +386,27 @@ guarded sides keep lead k and their `absurd` cut in both.
   nothing in the repo approaches, `Job::replay` refuses postulates, and the cost it would remove (the guard plumbing)
   was never measured apart from the gate evaluation at the leaves that this probe shows is the real cost. The
   conversion cut itself is decided against. Entries: `PARKED.md`, "BDD checks and cuts in the case lemmas".
+
+### A leaf budget for the carry cap (j2, 2026-11-30)
+
+A case lemma of `add_tree_law` has 2^(inputs + carries) leaves per side, so its cost is set by the sum, not by the
+carries alone. j2 replaced the per-side carry cap (`CARRY_CAP`, default 10) with one budget on that sum:
+`tree_bits` (env `TREE_BITS`, default 14), read through `Pair::bits` (inputs plus the larger side's carries) by every
+screen of a machine pair: `tree_encoding`, the join's scoring-mode screen and the class table's verdict key.
+- **Why 14:** it is the largest `Pair::bits` any accepted pair reached under the carry cap of 10, over the 460 pairs
+  of the 250-law held-out check and 270,888 pair events of a salt-1 gate sweep (run `2026-11-30-j2-nvp-sweep`). The
+  two screens disagreed on 8 of those events, all one shape (width 4, 3 inputs, 9 and 11 carries): the bit budget
+  admits them.
+- **The screen alone is neutral:** gate `2026-11-30-j2-screen-only` (salts 1-3, the miner's `classify` keeping its
+  old per-side carry check) has rules the same in 9 of 9 loops, M 343 and held 3562 as cap 10. The 250-law held-out
+  check (`2026-11-30-j2-held250`) checks 246, as at cap 10: the 4 laws that need `CARRY_CAP=12` (f1, h2) need more
+  than 14 bits too.
+- **`classify`'s screen is dropped (l1):** `classify` skipped any law with a side over the carry cap, so it never
+  became a straggler or a guard. Screening it on pair bits instead (l2, gate `2026-11-30-j2-treebits`) changed the
+  laws the mine saw: rules the same in 0 of 9, M 345 and held 3622 against 343 and 3562, work -11 to -16%. Deleting
+  the screen (l1), so an over-budget law becomes an unproved straggler, gives rules the same in 9 of 9, M 343 and
+  held 3562 (gate `2026-11-30-l1-noscreen-22g`). Kept l1: the lower held-out, and one screen fewer.
+- **The gate's memory:** l1's first gate (`2026-11-30-l1-noscreen`) hit the wrapper's 14 GB commit cap (peak 14,349
+  MB); a mine thread then failed to commit stack pages, which Windows reports as a stack overflow, so all three B arms
+  died. Salt 3 alone peaked at 4.9 GB with the same rules (`2026-11-30-l1-overflow-repro`); the rerun at 22 GB peaked
+  at 13.7 GB. Three-salt gates sit near the default cap (j2's peaked at 13.4 GB).

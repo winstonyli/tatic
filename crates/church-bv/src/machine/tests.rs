@@ -306,7 +306,7 @@ pub fn large_sums_with_shared_subterms_stay_provable() {
         let v = |i: usize| Term::v(i);
         let add = |a: Term, b: Term| Term::op(ADD, a, b);
         let s = add(add(v(0), v(1)), v(2)); // two carries
-        // 8 carries on each side, under `CARRY_CAP` (a step generalizing S to a variable was removed as redundant)
+        // 8 carries on each side, within `TREE_BITS` (a step generalizing S to a variable was removed as redundant)
         let t1 = add(s, add(s, s));
         let t2 = add(add(s, s), s);
         let (p, st) = rewrite_law(job, 2, 3, &t1, &t2).expect("proved");
