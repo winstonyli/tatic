@@ -211,8 +211,57 @@ workflow with an adversarial pass per angle; the sizes are computed (`docs/runs/
   JIT gate gains nothing: it builds both sides from one row's meaning and has no algebraic step.
 - **Shapes that survive:** BDDs as an untrusted oracle for the miner (no trusted code); a reflected checker (a
   Church-coded circuit syntax and a theorem `check s1 s2 = T -> eval s1 = eval s2` in the lemma table, sound without
-  canonicity, cost per BDD node unmeasured); a postulate `Pi b: Bool0. GoodBool b`, which would make the 37 rules
+  canonicity; its cost and typing are in "The reflected checker's cost (b1, 2026-11-30)"); a postulate `Pi b: Bool0. GoodBool b`, which would make the 37 rules
   unguarded theorems with no kernel change but rests on the same unbuilt model and is a postulate without a proof.
+
+### The reflected checker's cost (b1, 2026-11-30)
+
+What would the reflected checker cost per BDD node if conversion ran it? A workflow modelled the kernel in Python
+(`docs/runs/2026-11-30/scripts/b1/`: `kern.py` mirrors `reduce.rs` and `hc.rs`, untyped, with node-keyed memos in one
+region and `tick` as the work counter; tables in `docs/runs/2026-11-30/b1/`), with an adversarial review that reran it.
+- **The model is calibrated.** At widths 4 and 8 its `Refl` check proves exactly the 17 rules x1 proved. It counts no
+  `infer` and memoises slightly more than `hc.rs`, so it undercounts a little. Fitted to x1's log, a tick costs 82-137 ns.
+- **The kernel's memo as the computed table (M1): ruled out.** Church-coded apply on Scott-coded levelled BDDs grows
+  4x per bit (`cancelr`: 11.8k, 51.9k, 210k, 839k ticks at widths 2-5, rerun), 20k-58k ticks per BDD node by width 6,
+  against a budget of about 10^3. The memo keys on syntactic thunks, not BDD values (inference, not isolated).
+- **Explicit tables in Church code (M3): ruled out.** Persistent tries for the unique and computed tables cost 3.4k-23k
+  ticks per apply entry, rising with id width; a cheaper-table variant failed its control and was not debugged.
+- **A certificate (M2) fits in ticks only.** When the proof supplies every intermediate node as a literal and the
+  kernel checks each gate call, the check costs 54-88 ticks per apply entry at every width (rerun at 4 and 8). At
+  width 64: `cancelr` 7.18M ticks (about 1.0 s), `doublechain` 10.0M (about 1.4 s), `subdist` about 70M (5.5-9.9 s,
+  extrapolated from 16 and 32 at 4.2x per doubling). Not counted: the bridge from `eval s1 = eval s2` to the law's
+  form, type checking, the soundness proof, and a certificate of 96k-182k nodes per law. On the 17 rules `Refl` already
+  proves M2 is worse (`shldistand` 414k ticks against 4.1k), so it could only pay on the other 37.
+- **Typing blocks all three.** The models are untyped. The kernel is predicative and non-cumulative, so a fold that
+  returns a BDD eliminates into `BDD_i`, one universe up; each gate level lowers a universe, and a circuit of depth
+  about 3n needs about 3n universes, against the Sort 0-3 in use. The soundness fold into `Assign -> Bool` hits the
+  same wall. Read and reasoned, never built.
+- **Verdict:** the reflected checker as specified is ruled out at width 64. It would need an encoding that never
+  eliminates into BDDs, or a new universe mechanism; neither is known.
+
+### Kernel acceleration elsewhere (b2, survey, 2026-11-30)
+
+Is there precedent for a decision procedure inside conversion? A survey with an adversarial review; Lean's source was
+fetched and read, the rest is marked.
+- **Lean 4** computes `Nat` natively: `reduce_nat` in `type_checker.cpp` covers succ, add, sub, mul, pow, gcd, mod,
+  div, beq, ble, land, lor, xor and both shifts, firing only when both operands whnf to literals (read). Literals are
+  bignum nodes. `nat_lit_to_constructor` expands one to `Nat.zero` or `Nat.succ` one step at a time, only when a
+  recursor needs it, and `is_def_eq_offset` relates `n` to `succ x` (read). The kernel trusts that the native functions
+  agree with the prelude's definitions; lean4lean checks this (summary). The trusted addition is about 250 lines plus
+  GMP (inference). Known issues: a 2021 proof of False through a division-by-zero mismatch (summary); Lean 4.34's
+  numeral cap and the GMP 6.3.0 floor after older GMP gave unsound results (#14849, #14833, read).
+- **`bv_decide`** bit-blasts, has an external SAT solver emit an LRAT proof, and checks it with a verified checker run
+  as compiled code, because the reference manual calls kernel reduction of it infeasible (read). The result enters as
+  an axiom per proof: the untrusted-oracle shape plus trust in the compiler, not a checker run by conversion.
+- **Coq/Rocq** primitive `int63`, `float64` and arrays come with specification axioms that `Print Assumptions` lists
+  (summary). **Agda** checks that a builtin's definition really defines the primitive (doc summary).
+- **What they share:** native work on closed values of one base type, with trusted agreement to a logical definition.
+  None decides an open, universally quantified equality (inference).
+- **For tatic:** native `Bv` literals alone decide only closed instances, and every shipped law has free variables, so
+  they buy nothing. The form that would decide laws is a native BDD equality on reflected circuit syntax, with a
+  postulated soundness theorem: about 300-500 trusted Rust lines (inference). `reduce.rs` cannot see the global table
+  and `Const` never unfolds, so the hook needs a reserved `Const` range or a new `Node` variant (about 15 match sites in
+  the kernel crate, counted only).
 
 ### The table at the JIT gate (v3, 2026-11-30)
 

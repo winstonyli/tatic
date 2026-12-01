@@ -1,0 +1,60 @@
+rule n d res equal ticks beta allocs | apply_entries qr_nodes gate_calls | ticks/apply ticks/qrnode sec
+shldistand 2 5 T True 158335 17993 110949 | 22 22 3 | 7197.0 7197.0 0.5
+shldistand 3 6 T True 399326 46973 303569 | 37 42 4 | 10792.6 9507.8 1.1
+shldistand 4 7 T True 826182 107920 689756 | 54 68 5 | 15299.7 12149.7 1.9
+shldistand 6 8 T True 2000279 310001 1898106 | 94 138 7 | 21279.6 14494.8 6.5
+shldistand 8 8 T True 3281473 549809 3367079 | 142 232 9 | 23109.0 14144.3 13.0
+double 2 5 T True 97397 12780 73443 | 29 7 10 | 3358.5 13913.9 0.2
+double 3 5 T True 219099 43926 209270 | 50 12 15 | 4382.0 18258.2 0.5
+double 4 5 T True 377991 106182 446094 | 76 18 20 | 4973.6 20999.5 1.3
+double 6 6 T True 1012393 467770 1775164 | 143 33 30 | 7079.7 30678.6 6.6
+double 8 6 T True 1842675 1194591 4254311 | 230 52 40 | 8011.6 35436.1 22.1
+shldist 2 6 T True 541499 118394 548645 | 84 36 13 | 6446.4 15041.6 1.4
+shldist 3 7 T True 1517848 529307 2128358 | 159 84 18 | 9546.2 18069.6 7.0
+shldist 4 8 T True 3303927 1606550 6033408 | 253 155 23 | 13059.0 21315.7 23.5
+Exception in thread Thread-14 (<lambda>):
+Traceback (most recent call last):
+  File "C:\Users\Winston Li\scoop\apps\python\current\Lib\threading.py", line 1219, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "C:\Users\Winston Li\scoop\apps\python\current\Lib\threading.py", line 1161, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\bddc.py", line 59, in <lambda>
+    t = threading.Thread(target=lambda: out.append(fn(*a))); t.start(); t.join()
+                                                   ~~^^^^
+  File "C:\Users\Winston Li\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\m3.py", line 216, in run
+    r = K.nf_in(p)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 327, in nf_in
+    w = whnf_in(e)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 207, in whnf_in
+    r = whnf_step(e)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 306, in whnf_step
+    r = closed_prefix_spine(e, closed)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 260, in closed_prefix_spine
+    return whnf_in(r)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 207, in whnf_in
+    r = whnf_step(e)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 306, in whnf_step
+    r = closed_prefix_spine(e, closed)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 260, in closed_prefix_spine
+    return whnf_in(r)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 207, in whnf_in
+    r = whnf_step(e)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 306, in whnf_step
+    r = closed_prefix_spine(e, closed)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 260, in closed_prefix_spine
+    return whnf_in(r)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 207, in whnf_in
+    r = whnf_step(e)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 306, in whnf_step
+    r = closed_prefix_spine(e, closed)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 260, in closed_prefix_spine
+    return whnf_in(r)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 207, in whnf_in
+    r = whnf_step(e)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 306, in whnf_step
+    r = closed_prefix_spine(e, closed)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 260, in closed_prefix_spine
+    return whnf_in(r)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 207, in whnf_in

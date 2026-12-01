@@ -1,0 +1,818 @@
+rule n eq kernel_ok ticks beta | gate_calls apply_entries qr_nodes_total qr_final | ticks/apply ticks/qrnode ratio sec
+shldistand 64 True True 414140 53561 | 65 4734 12608 4286 | 87.5 32.8 0 0.6
+double 64 True True 660480 85161 | 320 10786 2208 2143 | 61.2 299.1 0 1.0
+shldist 64 True True 2647106 357830 | 323 40663 46505 10146 | 65.1 56.9 0 4.3
+p24 64 True True 1262335 161873 | 577 23456 10336 4222 | 53.8 122.1 0 2.2
+cancelr 64 True True 7175336 997242 | 767 110986 95904 4350 | 64.7 74.8 0 14.4
+doublechain 64 True True 10044400 1397040 | 957 181546 162901 16134 | 55.3 61.7 0 16.7
+Exception in thread Thread-7 (<lambda>):
+Traceback (most recent call last):
+  File "C:\Users\Winston Li\scoop\apps\python\current\Lib\threading.py", line 1219, in _bootstrap_inner
+    self._context.run(self.run)
+    ~~~~~~~~~~~~~~~~~^^^^^^^^^^
+  File "C:\Users\Winston Li\scoop\apps\python\current\Lib\threading.py", line 1161, in run
+    self._target(*self._args, **self._kwargs)
+    ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\bddc.py", line 59, in <lambda>
+    t = threading.Thread(target=lambda: out.append(fn(*a))); t.start(); t.join()
+                                                   ~~^^^^
+  File "C:\Users\Winston Li\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\m2.py", line 103, in run
+    ok = K.def_eq(a, b) and ok
+         ~~~~~~~~^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 367, in def_eq
+    return conv(a, b)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 357, in conv
+    eq = conv(A[x], A[y])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+         ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 359, in conv
+    eq = conv(A[x], A[y]) and conv(B[x], B[y])
+                              ~~~~^^^^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 346, in conv
+    x, y = whnf_in(a), whnf_in(b)
+           ~~~~~~~^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 207, in whnf_in
+    r = whnf_step(e)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 306, in whnf_step
+    r = closed_prefix_spine(e, closed)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 240, in closed_prefix_spine
+    body = hnf_rc(p)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 276, in hnf_rc
+    r = under_lams(w)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 291, in under_lams
+    wb = whnf_step(b)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 306, in whnf_step
+    r = closed_prefix_spine(e, closed)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 260, in closed_prefix_spine
+    return whnf_in(r)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 207, in whnf_in
+    r = whnf_step(e)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 310, in whnf_step
+    r = beta_spine(e, spine(f)[0])
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 233, in beta_spine
+    r = instantiate_n(body, args[:taken], 0)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 140, in instantiate_n
+    r = inst_rec(e, args, d, aid)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 175, in inst_rec
+    return app(go(A[e], d), go(B[e], d))
+                            ~~^^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 169, in go
+    r = inst_rec(x, args, dd, aid)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 174, in inst_rec
+    return lam(go(A[e], d + 1))
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 62, in lam
+    def lam(b): return mk(LAM, b)
+                       ~~^^^^^^^^
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\kern.py", line 46, in mk
+    raise MemoryError("node cap")
+MemoryError: node cap
+Traceback (most recent call last):
+  File "C:\Users\Winston Li\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\m2.py", line 114, in <module>
+    r = bddc.big(run, *rules[nm], n)
+  File "C:\Users\WINSTO~1\AppData\Local\Temp\claude\27cb72438f7e3ef4\d8825919-238b-4ff2-8936-4befd526fedc\scratchpad\b1\bddc.py", line 60, in big
+    return out[0]
+           ~~~^^^
+IndexError: list index out of range
