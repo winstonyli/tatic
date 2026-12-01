@@ -263,6 +263,24 @@ fetched and read, the rest is marked.
   and `Const` never unfolds, so the hook needs a reserved `Const` range or a new `Node` variant (about 15 match sites in
   the kernel crate, counted only).
 
+### Whether a native check could drop the guards (2026-11-30)
+
+Could c2 (the native BDD check of b2's last bullet) prove the 37 non-`Refl` rules without `GoodBv`? Read, with an
+adversarial review; one probe in b1's model.
+- **No, by any route.** An unguarded law `Pi x y. Id(Bv_n, l, r)` specialised at `x := mk a` (free `a_i : Bool0`) and
+  projected at one bit gives an unguarded case equation such as `a C (a C u v) v = a C u v`, which conversion does not
+  decide. So every unguarded proof of such a rule contains a Boolean case-equation postulate, whatever the checker or
+  encoding (inference). Nothing in the repo implies it; it is consistent only relative to the parametric model y2 names,
+  and `Job::replay` rejects a postulate in the table. It is plausibly weaker than c3 (`Pi b. GoodBool b`): c3 implies
+  it, but the converse would need `b` at a `Sort1` motive (inference).
+- **The bridge is the lesser guard.** Turning `eval s` into `l x y` for an opaque `x` needs product eta, which
+  `GoodBv` gives; function extensionality would also do. The case equations are the guard that cannot be avoided.
+- **Product eta alone buys one rule.** With each word built as `mk` of free bits, conversion proves 18 rules at widths
+  4 and 8 against 17 for opaque words; the one gained is `ltmax` (`scripts/b1/mk_refl.py` in
+  `docs/runs/2026-11-30/`, untyped model). The other 36 need the case equations.
+- **So c2's laws stay guarded,** and its gain over `prove_rule` is at most the 6 of 250 held-out laws z1 left unproved
+  (cause unknown: false, capped by `EVERY_INPUT_BITS`, or outside the 8 operators) plus speed.
+
 ### The table at the JIT gate (v3, 2026-11-30)
 
 Not worth extending, by reading (no gate row was run with and without a table).
