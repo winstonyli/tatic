@@ -474,3 +474,42 @@ impl Term {
     }
 }
 
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// `OP_INFO`'s words against the wasm rows the JIT runs (`tatic_wasm::wasm::table`, `Row::value`), so the two copies of
+    /// an operator's meaning cannot drift: every pair of inputs at widths 2 to 8 (at width 1 wasm takes a shift count of 1
+    /// mod 1, so `shl1` and `shr1` would shift by 0). `and` and `xor` have no row; a new operator fails until it names its
+    /// row, or none.
+    #[test]
+    fn op_info_words_match_the_wasm_rows() {
+        // (operator, its row and the row's second operand: `None` the operator's own, `Some(k)` the constant `k`)
+        let rows: [(&str, Option<(&str, Option<i64>)>); 8] = [
+            ("add", Some(("add", None))),
+            ("and", None),
+            ("or", Some(("or", None))),
+            ("xor", None),
+            ("sub", Some(("sub", None))),
+            ("lt", Some(("lt_u", None))),
+            ("shl1", Some(("shl", Some(1)))),
+            ("shr1", Some(("shr_u", Some(1)))),
+        ];
+        assert_eq!(OP_INFO.map(|o| o.name), rows.map(|r| r.0), "name each operator's wasm row, or none");
+        for (o, &(op, row)) in rows.iter().enumerate() {
+            let Some((row, k)) = row else { continue };
+            let value = tatic_wasm::wasm::table().row(row).and_then(|r| r.value).unwrap_or_else(|| panic!("no value for row {row}"));
+            for n in 2..=8 {
+                let m = ((1u16 << n) - 1) as u8;
+                for x in 0..=m {
+                    for y in 0..=m {
+                        let want = (OP_INFO[o].words.w8)(x, y, m) as u64;
+                        let got = value(n, x as i64, k.unwrap_or(y as i64)).map(|v| tatic_wasm::machine::low(n, v));
+                        assert_eq!(got, Some(want), "{op} {x} {y} at width {n} against the row {row}");
+                    }
+                }
+            }
+        }
+    }
+}
