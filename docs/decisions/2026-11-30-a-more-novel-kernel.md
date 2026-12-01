@@ -72,3 +72,43 @@ built or measured.
   gate row, counting retired instructions over the check phase only, kernel ticks and proof bytes, in rotated A/A
   batches of at least 4. Kill on an unsound step 0; narrow to "deletion only" if the count gain is within the A/A
   spread.
+
+### The theorem table spike (s1, 2026-11-30)
+
+Branch `spike-s1`, not merged. `Postulates::prove(statement, proof)` checks a closed proof against the globals as they
+stand and pushes the statement as an entry; `LEMMA_TABLE=1` makes `shared_lemma` add each lemma that way (a `Const`)
+instead of binding it as a scope parameter (a `Free`).
+
+- **Step 0: no hole.** With theorems stored in `Globals` itself, the G1/G2 worry above does not arise: each builder reads
+  a `Const` as its own entry, every entry was checked against the entries before it, and `Globals` only grows. Five
+  kernel tests pin it (a wrong proof, a forward or self citation and an open statement or proof are refused; a theorem
+  proved in one clone gives nothing in a diverged clone). The hole belongs to a table kept apart from `Globals` (the
+  Spaces design), which is not needed.
+- **Step 1: 3.5% fewer instructions.** `church-bv proof-cost-split` on the first 60 laws of `held_15` (58 proved),
+  icount pinned to CPU 4, batches of 4 rotated A B B A: the `Free` arm's medians 19.97 G and 19.95 G, the table arm's
+  19.26 G and 19.25 G; each batch spread at most 0.25% (max/best). Both arms prove the same laws with the same proof
+  node counts. The law-check phase is about 1% of the run (50 ms of 4.5 s in both arms), so the saving lies in building
+  (inference, not profiled: `check_open` rebuilds the context of every live parameter at each call, and abstracts the
+  term over them).
+- **Not measured:** an Accepted gate row, kernel ticks per phase, and proof bytes after closing. A closed proof that
+  cites the table needs the table shipped beside it, and `bin.rs` writes no `Const`; with the cache path (`p = None`)
+  the entry is a postulate, not a theorem.
+
+### What blocks q2: the guard, not the width (t2, 2026-11-30)
+
+- **Width is plumbing.** Every shipped rule (19 built-in, 35 promoted) is proved by `prove_rule` and checked at n = 64,
+  the slowest in 389 ms (run `2026-11-30-t2-all-at-64`; a bitwise and a carry rule at 4 to 64 in
+  `2026-11-30-t2-prove-widths`, the carry rule's proof growing from 2 k to 38 k nodes). A plan already proves a rule at
+  its own width (`prove_rule` with the plan's n, keyed by width in `shared_lemma`), so one instance per width the JIT
+  uses closes the gap. A sampled evaluation (`2026-11-30-w64-probe`: edge values and seeded random inputs, widths 1 to
+  64) found no shipped or mined rule false at any width from 2, and no held-out law false at 16, 32 or 64. Two held-out
+  laws are false at widths 2 and 3 and true from 4 (shift-depth constants), so admission at widths 3 and 4 alone could
+  pass a rule that needs a larger width; none was found.
+- **The guard is real.** All 35 promoted rules are proved through the `GoodBv` skeleton (the two closed ones too, with one
+  unused variable). The kernel has no eta (`conversion_has_no_eta`) and a Church bit has no case principle, so an
+  equation is justified only for canonical words; admitting it as conversion at a neutral `x` would assume canonicity
+  the kernel cannot prove. Removing the guard needs a native `Bool` with a case eliminator and a native `Bv` with eta
+  or projections (a native `Bool` alone leaves `GoodBv`), or trusting canonicity from the metatheory (inferences, not
+  built).
+- **Unexamined, possibly larger:** a rule's left side is a Church term, and beta under a neutral `x` may leave no redex
+  to match; confluence of the rules with beta is untouched.
