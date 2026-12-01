@@ -1,0 +1,213 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index f8a42d7..eb815d1 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -169,6 +169,7 @@ checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
+ name = "church-bv"
+ version = "0.10.0"
+ dependencies = [
++ "blake3",
+  "hashbrown 0.16.1",
+  "mimalloc",
+  "tatic-kernel",
+diff --git a/crates/church-bv/Cargo.toml b/crates/church-bv/Cargo.toml
+index d561175..a62e418 100644
+--- a/crates/church-bv/Cargo.toml
++++ b/crates/church-bv/Cargo.toml
+@@ -10,3 +10,4 @@ mimalloc.workspace = true
+ tatic-kernel.workspace = true
+ tatic-rng.workspace = true
+ tatic-wasm.workspace = true
++blake3 = "1.8.3"
+diff --git a/crates/church-bv/src/lib.rs b/crates/church-bv/src/lib.rs
+index b64f7fd..3579adc 100644
+--- a/crates/church-bv/src/lib.rs
++++ b/crates/church-bv/src/lib.rs
+@@ -23,6 +23,8 @@ mod rewrite;
+ mod machine;
+ mod miner;
+ mod search;
++#[cfg(test)]
++mod spike;
+ mod streams;
+ mod task;
+ mod work;
+diff --git a/crates/church-bv/src/rewrite/term.rs b/crates/church-bv/src/rewrite/term.rs
+index c5a9f4d..b598e9d 100644
+--- a/crates/church-bv/src/rewrite/term.rs
++++ b/crates/church-bv/src/rewrite/term.rs
+@@ -139,6 +139,8 @@ impl Term {
+     pub fn op(o: usize, a: Term, b: Term) -> Term {
+         crate::work::count(crate::work::Site::Op);
+         let (h, n) = (op_hash(o, a, b), Node::Op(o, a, b));
++        #[cfg(test)]
++        crate::spike::LOG.with(|l| if let Some(v) = l.borrow_mut().as_mut() { v.push((o, a, b)) });
+         OP_CACHE.with(|c| {
+             let slot = &c[(h >> 44) as usize % OP_CACHE_SLOTS];
+             if let Some(m) = untag(slot.get(), h & 0xffff).filter(|m| m.node == n) {
+diff --git a/crates/church-bv/src/spike.rs b/crates/church-bv/src/spike.rs
+new file mode 100644
+index 0000000..bb4cf74
+--- /dev/null
++++ b/crates/church-bv/src/spike.rs
+@@ -0,0 +1,160 @@
++//! THROWAWAY spike (w3): cost of blake3 hash-consing vs the interner's `Term::op`, on replayed `Term::op` call logs.
++use crate::rewrite::*;
++use std::cell::RefCell;
++use std::time::Instant;
++
++thread_local! {
++    pub static LOG: RefCell<Option<Vec<(usize, Term, Term)>>> = const { RefCell::new(None) };
++}
++
++fn addr(t: Term) -> usize {
++    t.node() as *const Node as usize
++}
++
++fn best<F: FnMut() -> u64>(label: &str, n: usize, mut f: F) -> f64 {
++    let mut b = f64::MAX;
++    let mut sink = 0;
++    for _ in 0..7 {
++        let t = Instant::now();
++        sink ^= f();
++        b = b.min(t.elapsed().as_secs_f64());
++    }
++    println!("  {label:<34} best {:8.2} ms  {:6.1} ns/call  (sink {})", b * 1e3, b * 1e9 / n as f64, sink & 1);
++    b
++}
++
++fn leaf_hash(a: usize) -> [u8; 32] {
++    *blake3::hash(&a.to_le_bytes()).as_bytes()
++}
++
++fn replay(name: &str, log: Vec<(usize, Term, Term)>, total_s: f64, total_s_warm: f64) {
++    use hashbrown::HashMap;
++    let n = log.len();
++    // ids: every distinct term address seen as child or as result
++    let mut ids: HashMap<usize, u32> = HashMap::new();
++    let mut id = |t: Term, ids: &mut HashMap<usize, u32>| {
++        let l = ids.len() as u32;
++        *ids.entry(addr(t)).or_insert(l)
++    };
++    let mut ops: Vec<(u8, u32, u32, u32)> = Vec::with_capacity(n);
++    for &(o, a, b) in &log {
++        let (ia, ib) = (id(a, &mut ids), id(b, &mut ids));
++        let r = Term::op(o, a, b);
++        let ir = id(r, &mut ids);
++        ops.push((o as u8, ia, ib, ir));
++    }
++    let distinct: std::collections::HashSet<(u8, u32, u32)> = ops.iter().map(|&(o, a, b, _)| (o, a, b)).collect();
++    println!("[{name}] op calls {n}, distinct (o,a,b) {} ({:.2}%), distinct terms {}", distinct.len(), 100.0 * distinct.len() as f64 / n as f64, ids.len());
++    // initial hashes: leaves (ids never produced by an op) get a leaf hash; op results get theirs during replay
++    let produced: std::collections::HashSet<u32> = ops.iter().map(|o| o.3).collect();
++    let mut init: Vec<[u8; 32]> = vec![[0; 32]; ids.len()];
++    for (&a, &i) in &ids {
++        if !produced.contains(&i) {
++            init[i as usize] = leaf_hash(a);
++        }
++    }
++    let r0 = best("R0 Term::op (today, replay)", n, || log.iter().fold(0u64, |s, &(o, a, b)| s ^ Term::op(o, a, b).size() as u64));
++    let r1 = best("R1 blake3 of 66 bytes only", n, || {
++        let mut hs = init.clone();
++        let mut s = 0u64;
++        for &(o, ia, ib, ir) in &ops {
++            let mut buf = [0u8; 66];
++            buf[0] = 2;
++            buf[1] = o;
++            buf[2..34].copy_from_slice(&hs[ia as usize]);
++            buf[34..].copy_from_slice(&hs[ib as usize]);
++            let h = *blake3::hash(&buf).as_bytes();
++            s ^= h[0] as u64;
++            hs[ir as usize] = h;
++        }
++        s
++    });
++    let r2 = best("R2 blake3 + hashbrown lookup/ins", n, || {
++        let mut hs = init.clone();
++        let mut table: HashMap<[u8; 32], u32> = HashMap::new();
++        let mut s = 0u64;
++        for &(o, ia, ib, ir) in &ops {
++            let mut buf = [0u8; 66];
++            buf[0] = 2;
++            buf[1] = o;
++            buf[2..34].copy_from_slice(&hs[ia as usize]);
++            buf[34..].copy_from_slice(&hs[ib as usize]);
++            let h = *blake3::hash(&buf).as_bytes();
++            s ^= *table.entry(h).or_insert(ir) as u64;
++            hs[ir as usize] = h;
++        }
++        s
++    });
++    let r3 = best("R3 id-keyed cache, blake3 on miss", n, || {
++        let mut hs = init.clone();
++        let mut table: HashMap<[u8; 32], u32> = HashMap::new();
++        let mut cache = vec![(u8::MAX, 0u32, 0u32, 0u32); 1 << 16];
++        let mut s = 0u64;
++        for &(o, ia, ib, ir) in &ops {
++            let k = ((o as u64) ^ (ia as u64).rotate_left(21) ^ (ib as u64).rotate_left(43)).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 48;
++            let c = &mut cache[k as usize];
++            if c.0 == o && c.1 == ia && c.2 == ib {
++                s ^= c.3 as u64;
++                continue;
++            }
++            let mut buf = [0u8; 66];
++            buf[0] = 2;
++            buf[1] = o;
++            buf[2..34].copy_from_slice(&hs[ia as usize]);
++            buf[34..].copy_from_slice(&hs[ib as usize]);
++            let h = *blake3::hash(&buf).as_bytes();
++            let r = *table.entry(h).or_insert(ir);
++            hs[ir as usize] = h;
++            *c = (o, ia, ib, r);
++            s ^= r as u64;
++        }
++        s
++    });
++    // R3's miss count
++    let mut cache = vec![(u8::MAX, 0u32, 0u32); 1 << 16];
++    let mut miss = 0usize;
++    for &(o, ia, ib, _) in &ops {
++        let k = ((o as u64) ^ (ia as u64).rotate_left(21) ^ (ib as u64).rotate_left(43)).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 48;
++        if cache[k as usize] != (o, ia, ib) {
++            miss += 1;
++            cache[k as usize] = (o, ia, ib);
++        }
++    }
++    println!("  cache misses {miss} ({:.2}%)", 100.0 * miss as f64 / n as f64);
++    println!("  workload wall: cold {:.1} ms, warm {:.1} ms", total_s * 1e3, total_s_warm * 1e3);
++    for (l, r) in [("R1", r1), ("R2", r2), ("R3", r3)] {
++        let extra = r - r0;
++        println!("  {l} minus R0 = {:.2} ms = {:.1}% of cold wall, {:.1}% of warm wall", extra * 1e3, 100.0 * extra / total_s, 100.0 * extra / total_s_warm);
++    }
++}
++
++fn logged<T>(f: impl FnOnce() -> T) -> (T, Vec<(usize, Term, Term)>, f64, [u64; 3]) {
++    crate::work::take();
++    LOG.with(|l| *l.borrow_mut() = Some(Vec::new()));
++    let t = Instant::now();
++    let r = f();
++    let s = t.elapsed().as_secs_f64();
++    let log = LOG.with(|l| l.borrow_mut().take().unwrap());
++    (r, log, s, crate::work::take())
++}
++
++#[test]
++#[ignore]
++pub fn spike_blake3_cost() {
++    const TRIPLE: (&[usize], usize, usize) = (&[ADD, SUB, SHL1], 4000, 3);
++    println!("classes warmup");
++    let _ = crate::classes::Classes::get();
++    let (laws, log, cold, work) = logged(|| crate::streams::stream_laws(TRIPLE.0, 1, TRIPLE.1, TRIPLE.2));
++    println!("stream_laws triple: {} laws, thread op calls {}, work counts (all threads) {:?}", laws.len(), log.len(), work);
++    let t = Instant::now();
++    let _ = crate::streams::stream_laws(TRIPLE.0, 1, TRIPLE.1, TRIPLE.2);
++    let warm = t.elapsed().as_secs_f64();
++    replay("stream_laws triple", log, cold, warm);
++    let path = crate::classes::held_path(11);
++    let (laws, log, cold, work) = logged(|| crate::search::read_laws(path.to_str().unwrap()));
++    println!("read_laws held_11: {} laws, work {:?}", laws.len(), work);
++    let t = Instant::now();
++    let _ = crate::search::read_laws(path.to_str().unwrap());
++    let warm = t.elapsed().as_secs_f64();
++    replay("read_laws held_11", log, cold, warm);
++}

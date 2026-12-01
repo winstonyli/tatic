@@ -1,0 +1,266 @@
+diff --git a/crates/tatic/src/lang.rs b/crates/tatic/src/lang.rs
+index 84a2d0e..aad1d5d 100644
+--- a/crates/tatic/src/lang.rs
++++ b/crates/tatic/src/lang.rs
+@@ -3,3 +3,6 @@
+ pub mod eval;
+ pub mod syntax;
+ pub mod term;
++
++#[cfg(test)]
++mod prefix_spike;
+diff --git a/crates/tatic/src/lang/prefix_spike.rs b/crates/tatic/src/lang/prefix_spike.rs
+new file mode 100644
+index 0000000..a23c93f
+--- /dev/null
++++ b/crates/tatic/src/lang/prefix_spike.rs
+@@ -0,0 +1,249 @@
++//! THROWAWAY spike (w2): a prefix-core-text reader and printer over the 7 core `Term` forms.
++//! Not for main. Test-only module.
++use crate::lang::term::{Hash, PrimOp, Term, TermStore};
++
++enum S {
++    A(String),
++    L(Vec<S>),
++}
++
++fn sexp(src: &str) -> Result<S, String> {
++    let mut stack: Vec<Vec<S>> = vec![Vec::new()];
++    let mut cur = String::new();
++    let flush = |cur: &mut String, stack: &mut Vec<Vec<S>>| {
++        if !cur.is_empty() {
++            stack.last_mut().unwrap().push(S::A(std::mem::take(cur)));
++        }
++    };
++    for c in src.chars() {
++        match c {
++            '(' => {
++                flush(&mut cur, &mut stack);
++                stack.push(Vec::new());
++            }
++            ')' => {
++                flush(&mut cur, &mut stack);
++                if stack.len() < 2 {
++                    return Err("unbalanced )".into());
++                }
++                let l = stack.pop().unwrap();
++                stack.last_mut().unwrap().push(S::L(l));
++            }
++            c if c.is_whitespace() => flush(&mut cur, &mut stack),
++            c => cur.push(c),
++        }
++    }
++    flush(&mut cur, &mut stack);
++    if stack.len() != 1 {
++        return Err("unbalanced (".into());
++    }
++    let mut top = stack.pop().unwrap();
++    if top.len() != 1 {
++        return Err("expected exactly one expression".into());
++    }
++    Ok(top.pop().unwrap())
++}
++
++struct Reader<'a> {
++    s: &'a mut TermStore,
++    scope: Vec<String>,
++}
++
++fn names(x: &S) -> Result<Vec<String>, String> {
++    match x {
++        S::L(v) => v.iter().map(|n| if let S::A(a) = n { Ok(a.clone()) } else { Err("binder must be a name".to_string()) }).collect(),
++        _ => Err("expected a binder list".into()),
++    }
++}
++
++impl Reader<'_> {
++    fn chain(&mut self, params: &[String], body: &S) -> Result<Hash, String> {
++        self.scope.extend(params.iter().cloned());
++        let h = self.term(body);
++        self.scope.truncate(self.scope.len() - params.len());
++        let mut h = h?;
++        for _ in params {
++            h = self.s.abs(h);
++        }
++        Ok(h)
++    }
++    fn term(&mut self, x: &S) -> Result<Hash, String> {
++        match x {
++            S::A(a) => {
++                if let Ok(n) = a.parse::<i64>() {
++                    return Ok(self.s.lit(n));
++                }
++                let pos = self.scope.iter().rposition(|n| n == a).ok_or(format!("unbound `{a}`"))?;
++                Ok(self.s.var((self.scope.len() - 1 - pos) as u32))
++            }
++            S::L(v) => {
++                let (head, rest) = v.split_first().ok_or("empty list")?;
++                if let S::A(h) = head {
++                    match (h.as_str(), rest) {
++                        ("lam", [ps, b]) => return self.chain(&names(ps)?, b),
++                        ("rec", [S::A(f), ps, b]) => {
++                            self.scope.push(f.clone());
++                            let inner = self.chain(&names(ps)?, b);
++                            self.scope.pop();
++                            return Ok(self.s.rec(inner?));
++                        }
++                        ("if", [c, t, e]) => {
++                            let (c, t, e) = (self.term(c)?, self.term(t)?, self.term(e)?);
++                            return Ok(self.s.if_(c, t, e));
++                        }
++                        ("lam" | "rec" | "if", _) => return Err(format!("bad `{h}` form")),
++                        _ => {}
++                    }
++                    if let Some(op) = PrimOp::ALL.iter().find(|o| o.name() == h) {
++                        let [a, b] = rest else { return Err(format!("`{h}` takes 2 args")) };
++                        let (a, b) = (self.term(a)?, self.term(b)?);
++                        return Ok(self.s.prim(*op, a, b));
++                    }
++                }
++                if rest.is_empty() {
++                    return Err("application needs an argument".into());
++                }
++                let mut f = self.term(head)?;
++                for a in rest {
++                    let a = self.term(a)?;
++                    f = self.s.app(f, a);
++                }
++                Ok(f)
++            }
++        }
++    }
++}
++
++pub fn read(s: &mut TermStore, src: &str) -> Result<Hash, String> {
++    let x = sexp(src)?;
++    Reader { s, scope: Vec::new() }.term(&x)
++}
++
++fn chain_params(s: &TermStore, mut h: Hash, names: &mut Vec<String>, out: &mut Vec<String>) -> Hash {
++    while let Term::Abs(b) = s.resolve(h) {
++        let n = format!("v{}", names.len());
++        names.push(n.clone());
++        out.push(n);
++        h = *b;
++    }
++    h
++}
++
++pub fn print(s: &TermStore, h: Hash, names: &mut Vec<String>) -> String {
++    match s.resolve(h).clone() {
++        Term::Var(i) => names[names.len() - 1 - i as usize].clone(),
++        Term::Lit(n) => n.to_string(),
++        Term::Prim(op, a, b) => format!("({} {} {})", op.name(), print(s, a, names), print(s, b, names)),
++        Term::If(c, t, e) => format!("(if {} {} {})", print(s, c, names), print(s, t, names), print(s, e, names)),
++        Term::Abs(_) => {
++            let (base, mut ps) = (names.len(), Vec::new());
++            let body = chain_params(s, h, names, &mut ps);
++            let b = print(s, body, names);
++            names.truncate(base);
++            format!("(lam ({}) {})", ps.join(" "), b)
++        }
++        Term::Rec(inner) => {
++            let base = names.len();
++            let f = format!("v{base}");
++            names.push(f.clone());
++            let mut ps = Vec::new();
++            let body = chain_params(s, inner, names, &mut ps);
++            let b = print(s, body, names);
++            names.truncate(base);
++            format!("(rec {f} ({}) {b})", ps.join(" "))
++        }
++        Term::App(..) => {
++            let mut args = Vec::new();
++            let mut f = h;
++            while let Term::App(g, a) = s.resolve(f) {
++                args.push(*a);
++                f = *g;
++            }
++            let mut out = print(s, f, names);
++            for a in args.into_iter().rev() {
++                out.push(' ');
++                out.push_str(&print(s, a, names));
++            }
++            format!("({out})")
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::support::samples::source;
++
++    const CASES: &[(&str, &str)] = &[
++        ("0", "0"),
++        ("5", "5"),
++        ("42", "42"),
++        ("1 / 0", "(div 1 0)"),
++        ("3 + 4", "(add 3 4)"),
++        ("-5 + 3", "(add -5 3)"),
++        (r"\f. f 1", "(lam (f) (f 1))"),
++        ("1 + 2 * 3", "(add 1 (mul 2 3))"),
++        (r"\a b c. c", "(lam (a b c) c)"),
++        (r"\a. a / 0", "(lam (a) (div a 0))"),
++        (r"\y. y + 1", "(lam (y) (add y 1))"),
++        ("rec f = 5", "(rec f () 5)"),
++        (r"\x. \x. x", "(lam (x) (lam (x) x))"),
++        (r"\a b. a % b", "(lam (a b) (mod a b))"),
++        (r"\a b. a - b", "(lam (a b) (sub a b))"),
++        (r"\a b. a / b", "(lam (a b) (div a b))"),
++        (r"\f x. f x x", "(lam (f x) (f x x))"),
++        (r"\x y. x - y", "(lam (x y) (sub x y))"),
++        (r"\f x. f (f x)", "(lam (f x) (f (f x)))"),
++        (r"\x. -(3) - -x", "(lam (x) (sub -3 (sub 0 x)))"),
++        // extras: sugar, gcd, fib and friends
++        ("let x = 5 in x + 1", "((lam (x) (add x 1)) 5)"),
++        ("if 1 < 2 then 10 else 20", "(if (lt 1 2) 10 20)"),
++        (r"\a b. if a % b == 0 then a else b", "(lam (a b) (if (eq (mod a b) 0) a b))"),
++        ("rec f a b = if b == 0 then a else f b (a % b)", "(rec f (a b) (if (eq b 0) a (f b (mod a b))))"),
++        ("rec f n = if n < 2 then n else f (n - 1) + f (n - 2)", "(rec f (n) (if (lt n 2) n (add (f (sub n 1)) (f (sub n 2)))))"),
++        ("rec f n = if n <= 1 then 1 else n * f (n - 1)", "(rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))"),
++        (r"\a b. a >= b && a != 0", "(lam (a b) (if (eq (le b a) 0) 0 (if (eq (sub 1 (eq a 0)) 0) 0 1)))"),
++        (r"\a b. a || !b", "(lam (a b) (if (eq a 0) (if (eq (eq b 0) 0) 0 1) 1))"),
++        (
++            r"rec f n acc = if n <= 0 then acc else f (n - 1) ((\y. acc + y) n)",
++            "(rec f (n acc) (if (le n 0) acc (f (sub n 1) ((lam (y) (add acc y)) n))))",
++        ),
++        (
++            r"rec f n acc = if n <= 0 then acc else f (n - 1) ((\g z. g z) ((\x y. x + y) acc) n)",
++            "(rec f (n acc) (if (le n 0) acc (f (sub n 1) ((lam (g z) (g z)) ((lam (x y) (add x y)) acc) n))))",
++        ),
++        (
++            r"(\r. (\o. (\m. (\p q. p - q) m) o) r) 11 4",
++            "((lam (r) ((lam (o) ((lam (m) ((lam (p q) (sub p q)) m)) o)) r)) 11 4)",
++        ),
++    ];
++
++    #[test]
++    fn prefix_reads_to_same_hash_and_round_trips() {
++        let mut s = TermStore::new();
++        let mut bad = Vec::new();
++        for (i, (src, pre)) in CASES.iter().enumerate() {
++            let want = source(&mut s, src);
++            let got = read(&mut s, pre);
++            let hash_ok = got.as_ref().is_ok_and(|g| *g == want);
++            let printed = print(&s, want, &mut Vec::new());
++            let rt = read(&mut s, &printed).is_ok_and(|g| g == want);
++            // print is a fixed point of read-then-print
++            let again = read(&mut s, &printed).unwrap();
++            let fp = print(&s, again, &mut Vec::new()) == printed;
++            println!("{:2} {} hash={} roundtrip={} fixpoint={} surf={} prefix={}", i + 1, if i < 20 { "core20" } else { "extra " }, hash_ok, rt, fp, src.len(), pre.len());
++            if !(hash_ok && rt && fp) {
++                bad.push((i + 1, src, pre, got.err()));
++            }
++        }
++        assert!(bad.is_empty(), "{bad:?}");
++    }
++
++    #[test]
++    fn rejects_malformed() {
++        let mut s = TermStore::new();
++        for t in ["(add 1)", "(lam x x)", "(f)", "(if 1 2)", "x", "(add 1 2", "1 2", ")"] {
++            assert!(read(&mut s, t).is_err(), "{t}");
++        }
++    }
++}
