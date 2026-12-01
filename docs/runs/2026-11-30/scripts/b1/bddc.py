@@ -1,3 +1,4 @@
+# b1 model M1 (see the docstring): levelled Scott BDD apply with the kernel memo as computed table.
 r"""Reflected BDD checker, model M1: quasi-reduced levelled Scott-coded BDDs.
 Node at level i (0 <= i < Lv): N lo hi = \C k. k lo hi, children at level i+1; level Lv holds a Church Bool.
 apply A_i op u w (closed, levelled, unrolled: types would make A_i : BDD_i -> BDD_i -> BDD_i) recurses on both cofactors in lockstep.

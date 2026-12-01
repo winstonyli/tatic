@@ -276,8 +276,8 @@ adversarial review; one probe in b1's model.
 - **The bridge is the lesser guard.** Turning `eval s` into `l x y` for an opaque `x` needs product eta, which
   `GoodBv` gives; function extensionality would also do. The case equations are the guard that cannot be avoided.
 - **Product eta alone buys one rule.** With each word built as `mk` of free bits, conversion proves 18 rules at widths
-  4 and 8 against 17 for opaque words; the one gained is `ltmax` (`scripts/b1/mk_refl.py` in
-  `docs/runs/2026-11-30/`, untyped model). The other 36 need the case equations.
+  4 and 8 against 17 for opaque words; the one gained is `ltmax`
+  (`docs/runs/2026-11-30/scripts/b1/mk_refl.py`, untyped model). The other 36 need the case equations.
 - **So c2's laws stay guarded,** and its gain over `prove_rule` is at most the 6 of 250 held-out laws z1 left unproved
   (cause unknown: false, capped by `EVERY_INPUT_BITS`, or outside the 8 operators) plus speed.
 

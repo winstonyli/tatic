@@ -1,3 +1,4 @@
+# b1 model M3 (see the docstring): a pure Church-coded BDD package with its own tables.
 r"""M3: a self-contained pure BDD package in Church/Scott lambda terms: quasi-reduced levelled BDDs with node ids (d-bit Church tuples),
 a node store (id -> (lo,hi)), a unique table ((lo,hi) -> id) and a computed table ((op,u,w) -> id), each a persistent binary trie of
 Scott pairs keyed by the key's bits (path-copying insert), all threaded through a state S = (N,U,Cm,next) in continuation-passing style.
