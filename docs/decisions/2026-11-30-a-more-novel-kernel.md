@@ -353,3 +353,36 @@ The test-only `replay` proves every kept proof again into a fresh table and refu
 discharge tests, and the machine's tree-proof pins keep their outer sizes and digests, losing only the closed-term size
 (`whole`). Suite: church-bv 205 passed, kernel 119 (run `2026-11-30-w1-tests`); a `rule-set-kernel-check` on 60 laws
 checks the same 58 with no cache, writing one and loading it (`2026-11-30-w1-cache60`).
+
+### A conversion cut in the case tree (k1, 2026-11-30)
+
+The BDD direction's last live idea: before splitting a node of a case lemma (`lemma_tree`), ask the kernel's own
+conversion whether `F_j` and `G_j` already agree with the remaining bits unknown, and close the node with `Refl` if so.
+No trusted code; a miss costs only time. Probe (patch `docs/runs/2026-11-30/patches/k1-j2-probe.patch`, reverted):
+`tatic_kernel::def_eq` at every inner node, on the first 250 laws of `held_15.txt` with no mined rules, as h2; runs
+`2026-11-30-k1-cut0` (off), `-cut1` (cut, split order lead 0 on unguarded sides) and `-cut2` (lead k, carries first);
+guarded sides keep lead k and their `absurd` cut in both.
+- **The cut fires but does not pay.** All three check the same 246 laws with otherwise identical output. Leaves fall
+  from 397,626 to 237,978 (lead 0, -40%) or 249,944 (lead k, -37%), on 347k-350k conversion tests; lemma build time
+  rises from 9.6 s to 63.6 s and 55.5 s, and wall from 52 s to 115 s and 96 s (one run each at about 90% machine load,
+  so wall is a reading; the build delta accounts for the wall delta within about 9 s).
+- **Unguarded sides cut well, guarded sides do not:** unguarded leaves fall 74% (46,068 to 12,060, 34% of tests
+  cut) but build time still goes 1.15 to 3.14 s; guarded leaves fall 36% with 12.8% of tests cutting, at 8.4 to
+  60.5 s. A test costs about 83 µs on an unguarded side and 176 µs on a guarded one, against about 25 µs a leaf.
+- **The ceiling is small whatever the order or depth limit:** all leaf work is 9.6 s of a 52 s run, and the leaves
+  the cut closes are worth about 3.9 s (7.5% of wall) even with tests that cost nothing. The logs carry no per-depth
+  data, so a depth-limited test was not measured; it can recover at most that ceiling.
+- **Split order (a ruling made mid-probe):** the decision named "an order chosen by a BDD". A BDD of the lemma's
+  equation is constant true under every order (each lemma is a true equation on every cofactor), so it cannot rank
+  orders; the probe compared the two orders `lemma_tree` already supports instead. Order does matter (unguarded cuts
+  11,719 at lead 0 against 7,137 at lead k), through syntax, not semantics. A BDD of each side as a proxy for when
+  cofactors become convertible is untested; the ceiling above bounds what it could buy.
+- **Dispositions of the BDD direction (k1):** the untrusted BDD oracle for the miner is held behind the triggers of
+  `PARKED.md`, "A width-free decider for the loop's eight operators" (a served width above 4, or goal 3 wanting a
+  width-free truth signal): the miner proves rules at width 4 only and the pool route already tests truth
+  exhaustively there. The native BDD check in conversion (c2) is decided against for now: it cannot drop the guards
+  ("Whether a native check could drop the guards (2026-11-30)") and existing machinery reaches the 6 held-out laws
+  that motivated it (f1, h2). The case-equation postulate is decided against for now: it rests on a parametric model
+  nothing in the repo approaches, `Job::replay` refuses postulates, and the cost it would remove (the guard plumbing)
+  was never measured apart from the gate evaluation at the leaves that this probe shows is the real cost. The
+  conversion cut itself is decided against. Entries: `PARKED.md`, "BDD checks and cuts in the case lemmas".

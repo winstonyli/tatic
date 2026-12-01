@@ -1,0 +1,119 @@
+diff --git a/crates/church-bv/src/machine.rs b/crates/church-bv/src/machine.rs
+index 13d71dc..57009cd 100644
+--- a/crates/church-bv/src/machine.rs
++++ b/crates/church-bv/src/machine.rs
+@@ -261,6 +261,7 @@ pub fn carry_cap(job: &Job) -> usize {
+ /// `tree_encoding` results past its cheap screens, by the same key, shared by a process's threads behind one lock: per thread,
+ /// 87.6% of a sweep's searches redid another thread's (docs/tier-cycle/, "Survey: long-lived sweep workers"). Pure in its key;
+ /// `carry_cap()` is a screen before the lookup.
++static NVP_SEEN: crate::task::SharedMemo<(usize, usize, Term, Term), ()> = crate::task::SharedMemo::new();
+ static TREE_ENCS: crate::task::SharedMemo<(usize, usize, Term, Term), Option<std::sync::Arc<Encoding>>> = crate::task::SharedMemo::new();
+ 
+ /// Whether `t1 = t2` (two sum trees of add-free leaves over `k` good vectors) has a carry encoding, and which: found by
+@@ -272,7 +273,10 @@ pub fn tree_encoding(job: &Job, n: usize, k: usize, t1: &Term, t2: &Term) -> Opt
+     }
+     let pair = Pair::parse(t1, t2, k)?;
+     let cs = pair.sides.each_ref().map(Machine::carries);
++    let pk = (n, k, *t1, *t2);
++    let fresh = cs[0] + cs[1] > 0 && NVP_SEEN.insert(pk, ());
+     if cs[0].max(cs[1]) > carry_cap(job) || cs[0] + cs[1] == 0 {
++        if fresh { println!("NVP {n} {} {} {} cap", pair.inputs, cs[0], cs[1]); }
+         return None;
+     }
+     let key = (n, k, *t1, *t2);
+@@ -281,6 +285,7 @@ pub fn tree_encoding(job: &Job, n: usize, k: usize, t1: &Term, t2: &Term) -> Opt
+     }
+     // the search runs unlocked: two threads may both search a pair, and find the same encoding
+     let found = moore_encoding(&pair.sides[0], &pair.sides[1], pair.inputs).map(std::sync::Arc::new);
++    if fresh { println!("NVP {n} {} {} {} {}", pair.inputs, cs[0], cs[1], found.is_some() as u8); }
+     TREE_ENCS.insert(key, found.clone());
+     found
+ }
+@@ -314,6 +319,7 @@ pub(crate) struct StepProof<'a> {
+     g_body: Vec<Expr>,
+     // a side's I, where it does not reach every carry vector
+     guard: [Option<Expr>; 2],
++    pub(crate) probe: usize,
+ }
+ 
+ impl<'a> StepProof<'a> {
+@@ -321,7 +327,7 @@ impl<'a> StepProof<'a> {
+         let bodies = |tabs: &[Vec<bool>]| tabs.iter().map(|rows| table_body(rows.clone())).collect();
+         let (phi_body, g_body) = (enc.phi.each_ref().map(|p| bodies(p)), bodies(&enc.g));
+         let guard = enc.reach.each_ref().map(|r| r.contains(&false).then(|| table_body(r.clone())));
+-        StepProof { machines, enc, k, gops: GoodOps::new(), steps: Default::default(), phi_body, g_body, guard }
++        StepProof { machines, enc, k, gops: GoodOps::new(), steps: Default::default(), phi_body, g_body, guard, probe: 0 }
+     }
+     pub(crate) fn guarded(&self, side: usize) -> bool {
+         self.guard[side].is_some()
+@@ -378,12 +384,34 @@ impl<'a> StepProof<'a> {
+             (if j == 0 { s.0 } else { self.phi(side, j - 1, &s.1) }, self.g(j, &key))
+         };
+         let lits = |bits: &[bool]| bits.iter().map(|b| bit(*b)).collect::<Vec<_>>();
++        let (tests, cuts, leaves) = (std::cell::Cell::new(0usize), std::cell::Cell::new(0usize), std::cell::Cell::new(0usize));
++        let t0 = Instant::now();
++        let conv = |vals: &[Option<bool>], v: &[Expr]| -> Option<Expr> {
++            if self.probe == 0 || vals.iter().all(|x| x.is_some()) {
++                return None;
++            }
++            let (a, b) = ab(v, None);
++            tests.set(tests.get() + 1);
++            tatic_kernel::def_eq(&a, &b).then(|| {
++                cuts.set(cuts.get() + 1);
++                a
++            })
++        };
++        let report = |g: bool| println!("CUTP {side} {nv} {} {} {} {} {} {}", g as u8, self.probe, tests.get(), cuts.get(), leaves.get(), t0.elapsed().as_micros());
+         let Some(i) = self.guard[side] else {
+             let body = |v: &[Expr]| {
+                 let (a, b) = ab(v, None);
+                 id(bl, a, b)
+             };
+-            return lemma_n(nv, &body, &|bits: &[bool]| refl(ab(&lits(bits), Some(bits)).0));
++            let leaf = |bits: &[bool]| {
++                leaves.set(leaves.get() + 1);
++                refl(ab(&lits(bits), Some(bits)).0)
++            };
++            let lead = if self.probe == 2 { k } else { 0 };
++            let cut = |vals: &[Option<bool>], v: &[Expr]| conv(vals, v).map(refl);
++            let r = (lemma_tree(nv, lead, &body, &leaf, (self.probe > 0).then_some(&cut as Cut)), lemma_n_ty(nv, &body));
++            report(false);
++            return r;
+         };
+         let absurd = absurd.expect("a guarded side's absurd lemma");
+         let hyp = |v: &[Expr]| id(bl, apps(i, v[k..].to_vec()), t());
+@@ -392,6 +420,7 @@ impl<'a> StepProof<'a> {
+             arrow(hyp(v), id(bl, a, b))
+         };
+         let leaf = |bits: &[bool]| {
++            leaves.set(leaves.get() + 1);
+             let l = lits(bits);
+             lam(hyp(&l), refl(ab(&l, Some(bits)).0))
+         };
+@@ -401,12 +430,14 @@ impl<'a> StepProof<'a> {
+             let d = vals[k..].iter().take_while(|x| x.is_some()).count();
+             let lo = index_of(&vals[k..k + d].iter().map(|x| x.unwrap()).collect::<Vec<_>>()) << (c - d);
+             if reach[lo..lo + (1 << (c - d))].contains(&true) {
+-                return None;
++                return conv(vals, v).map(|a| lam(hyp(v), refl(shift(&a, 0, 1))));
+             }
+             let (a, b) = ab(v, None);
+             (lambda(&a) && lambda(&b)).then(|| lam(hyp(v), apps(absurd, vec![shift(&a, 0, 1), shift(&b, 0, 1), var(0)])))
+         };
+-        (lemma_tree(nv, k, &body, &leaf, Some(&cut)), lemma_n_ty(nv, &body))
++        let r = (lemma_tree(nv, k, &body, &leaf, Some(&cut)), lemma_n_ty(nv, &body));
++        report(true);
++        r
+     }
+     /// A side's lemma `lem` at one position: the operand bits and goods `ug`, the carries `st`, then `extra` (a guarded
+     /// side's hypothesis).
+@@ -445,7 +476,8 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
+     let last = machines[0].last();
+     let cs = machines.each_ref().map(Machine::carries);
+     let m = enc.phi[0].len();
+-    let sp = StepProof::new(&machines, enc, inputs);
++    let mut sp = StepProof::new(&machines, enc, inputs);
++    sp.probe = job.setup().or("PROBE_CUT", 0usize);
+     // bound only for a guarded side, so a pair whose sides reach every carry vector binds today's lemmas
+     let absurd = (sp.guarded(0) || sp.guarded(1)).then(|| shared_lemma(job, "tree|absurd".into(), |_| absurd()).0);
+     // a side that is a variable under shifts outputs the eta-expansion of the statement's bit: bound only for such a side
