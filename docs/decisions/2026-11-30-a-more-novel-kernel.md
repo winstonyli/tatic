@@ -97,6 +97,12 @@ instead of binding it as a scope parameter (a `Free`).
   (run `2026-11-30-v3-icount250`): the `Free` arm's medians 76.79 G and 76.62 G, the table arm's 71.38 G and 71.40 G;
   each batch spread at most 0.6% (max/best). Single runs took 23 s against 18 s wall and peaked at 4.9 against 4.3 GB
   (`2026-11-30-v3-pcs250-a`, `-b`). 1000 laws hit the 14 GB cap in the `Free` arm (`2026-11-30-v3-pcs1000-once`).
+- **About 30% of it is not keeping the proofs (x2).** A `Free` arm that drops only the `persist` of each lemma proof
+  (the one thing the table arm skipped besides the scopes), against the `Free` arm, rotated A C C A on the same 250
+  laws (run `2026-11-30-x2-icount250`; `docs/runs/2026-11-30/scripts/x2_icount250.sh`, patch
+  `docs/runs/2026-11-30/patches/x2-no-persist-probe.patch`): medians 76.73 G and 76.53 G against 74.98 G and
+  75.07 G, 2.1% fewer; each batch spread at most 0.7%. The table saves 6.9%, so about 4.8 points come from the scopes
+  and `check_open` (inference: the two effects are taken as additive). The adopted table keeps no proof outside tests.
 - **Not measured:** an Accepted gate row, kernel ticks per phase, and proof bytes after closing. A closed proof that
   cites the table needs the table shipped beside it, and `bin.rs` writes no `Const`; with the cache path (`p = None`)
   the entry is a postulate, not a theorem.
@@ -131,9 +137,22 @@ and `y` as `Free` words, built through `Term::eval` and `ops_for` as a plan buil
   normalised term; it must match a bodiless operator constant before normalisation (a theorem-table entry, tied to its
   circuit by a bridge theorem: inference, not built). Only first-order verbatim matching was tried; a higher-order
   pattern with the continuation as a metavariable was not.
-- **Lead, not a finding:** `shldist`, `shldistxor` and `shrdistand` have equal normal forms on both sides at widths 4
-  and 8 (99, 74 and 68 DAG nodes at width 4), so the kernel may already prove them by `Refl`. Not checked: `check` on
-  such a proof, and width 64.
+- **Some rules need no rule:** `shldist`, `shldistxor` and `shrdistand` have equal normal forms on both sides at
+  widths 4 and 8; checked by the kernel for every shipped rule in the next section (x1).
+
+### Rules that hold by conversion (x1, 2026-11-30)
+
+17 of the 54 shipped rules (11 built-in, 6 promoted) are proved by `Refl` alone, for every word, with no `GoodBv` guard:
+the kernel checks `λx y. Refl(lhs) : Pi x y : Bv n. Id Bv lhs rhs` under an empty context at widths 4, 8 and 64 alike
+(run `2026-11-30-x1-refl-b`, probe `docs/runs/2026-11-30/patches/x1-refl-probe.patch`). They are the ten shift
+distributions over `add`, `sub`, `and`, `or` and `xor`, `shl1(0)` and `shr1(0)`, `sub(-1, x) = xor(x, -1)`, and six
+promoted rules over constants, `lt` against `0` or `-1` and `sub` against `xor(x, -1)`. At width 64 each checks in
+under 125 ms, the bitwise ones in under 1 ms. The other 37, true rules among them, are refused, so `Refl` is not
+accepting everything.
+- **For q2:** these 17 need no conversion rule; the kernel already identifies their sides, guard or no guard. What q2
+  would add is the other 37.
+- **For the prover:** `prove_rule` proves all 54 through the `GoodBv` skeleton; a `Refl` attempt first would give these
+  17 a proof with no guard and no case split (inference: proof sizes not compared).
 - **The rules that need reasoning grow with width:** `cancelr`'s left side is 428 DAG nodes at width 4 and 4004 at
   width 8 (a 4.4e9-node tree at width 4) against a right side of 1, so a matcher on the circuit would face shapes that
   grow with n.

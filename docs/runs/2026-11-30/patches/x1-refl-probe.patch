@@ -1,0 +1,34 @@
+diff --git a/crates/church-bv/src/search.rs b/crates/church-bv/src/search.rs
+index fc97285..1d00de0 100644
+--- a/crates/church-bv/src/search.rs
++++ b/crates/church-bv/src/search.rs
+@@ -928,3 +928,29 @@ pub fn read_laws(path: &str) -> Vec<(Term, Term)> {
+ pub fn read_named_laws(path: &str) -> Vec<(String, Term, Term)> {
+     read_laws(path).into_iter().map(|(a, b)| (format!("{} = {}", a.show(), b.show()), a, b)).collect()
+ }
++
++/// PROBE x1 (throwaway): which shipped rules hold by `Refl` alone (conversion), for every word and with no `GoodBv` guard.
++#[test]
++#[ignore]
++pub fn probe_x1_rules_by_refl() {
++    use tatic_kernel::{id, lam, pi, refl, var};
++    let job = &mut Job::new(Setup::process());
++    tatic_kernel::scoped(|| {
++        let rules: Vec<_> = job.setup().fixed_rules().iter().map(|x| (x.name.to_string(), x.lhs.clone(), x.rhs.clone())).collect();
++        for n in [4usize, 8, 64] {
++            let (ops, bv) = (crate::rewrite::ops_for(n), tatic_wasm::encoding::bv_ty(n));
++            let mut yes = vec![];
++            for (name, l, r) in &rules {
++                let k = l.max_var().max(r.max_var()) + 1;
++                let vals: Vec<_> = (0..k).map(|i| var((k - 1 - i) as u32)).collect();
++                let (le, re) = (l.eval(&ops, n, &vals), r.eval(&ops, n, &vals));
++                let (stmt, proof) = (0..k).fold((id(bv, le, re), refl(le)), |(s, p), _| (pi(bv, s), lam(bv, p)));
++                let t = std::time::Instant::now();
++                let ok = tatic_wasm::encoding::holds(&proof, &stmt);
++                println!("X1 n={n} {name} {} -> {} refl={} {:?}", l.show(), r.show(), ok.is_ok(), t.elapsed());
++                if ok.is_ok() { yes.push(name.clone()) }
++            }
++            println!("X1 SUMMARY n={n} {}/{} by refl: {yes:?}", yes.len(), rules.len());
++        }
++    })
++}

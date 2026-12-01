@@ -1,0 +1,6 @@
+x2 probe (applied to be5175f for one release build, then reverted): the Free arm without keeping lemma proofs.
+--- a/crates/church-bv/src/rewrite/plan.rs
++++ b/crates/church-bv/src/rewrite/plan.rs
+@@ -45 +45 @@
+-    scopes.push((sc, p.map(tatic_kernel::persist)));
++    let _ = p; scopes.push((sc, None)); // X2 PROBE: no proof persist
