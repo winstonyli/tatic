@@ -40,9 +40,35 @@ would not need a new core. calf, MMT, Milawa and OBJ were judged from memory, no
 
 ## Decision (pending)
 
-The user's next step was to compare two extensions of the current kernel before any new core (q1 against q2, surveyed
-next): checked non-recursive definitions with unfolding, and an open rule set admitted by checks for typing
-preservation and termination or confluence (Dedukti's shape). A new core is reconsidered only if both fall short, and
-then at width 64 with a fuel loop, a partial row and a soundness fuzz, judged against the definitions arm. The cheapest
-kill for the two novel sequent designs is a paper check: state the all-fuel simulation statement and `x & x = x` in the
-calculus.
+The user's next step was to compare two extensions of the current kernel before any new core (q1 against q2): checked
+non-recursive definitions with unfolding, and an open rule set admitted by checks for typing preservation and
+termination or confluence (Dedukti's shape). A new core is reconsidered only if both fall short, and then at width 64
+with a fuel loop, a partial row and a soundness fuzz, judged against the definitions arm. The cheapest kill for the two
+novel sequent designs is a paper check: state the all-fuel simulation statement and `x & x = x` in the calculus.
+
+### q1 against q2 (survey, 2026-11-30)
+
+Read-only: a grounding pass, one design per option plus a novel one, a judge each and a completeness critic. Nothing was
+built or measured.
+
+- **They are ordered steps, not rivals.** A rule needs a named head, and the kernel has none: operators are inlined
+  lambda circuits. A definition is a rule with no pattern arguments, so q2 presupposes q1. q2 also meets two costs q1
+  does not: the `GoodBv` guards (a neutral `x` has no witness to rewrite under) and width (rules are proved at widths
+  3 and 4, the JIT runs at 64). q2 is parked until a consumer needs equations the kernel cannot derive.
+- **q1's unfolding has no consumer.** Production lemmas are opaque theorems used as `Free` parameters
+  (`crates/church-bv/src/rewrite/plan.rs`, `shared_lemma`); nothing would unfold them. What q1 reduces to is a closed
+  theorem table: bodiless checked entries that replace `Free` lemma parameters and let `discharge` (test-only today) and
+  the scope stack go. Delta is added only when a computational definition has a consumer.
+- **Soundness hole to close first:** an entry checked under one set of postulates and used under another with a
+  different `Const` of the same index. Admission needs a closure rule (entries mention only entries) or entries keyed by
+  their `Globals` prefix. The cache path binds a cached statement with no proof, so admission there means a recheck.
+- **It does not serve goal 2's vocabulary:** a theorem table is trivially conservative. The PARKED gap ("Proposer targets
+  beyond ranking") stays open.
+- **Weighed and rejected (novel):** a certificate map of closed proved instances keyed by normal form. It needs closed
+  proofs (so q1 first), closed Church terms already meet by beta, and it adds order-dependent state to an append-only
+  kernel.
+- **Deciding spike (3-4 h, not run):** step 0, a kernel unit test of the closure hole; step 1, `define(statement, proof)`
+  with an env switch in `shared_lemma` between the `Free` and table paths, on the median `held_15` law and one Accepted
+  gate row, counting retired instructions over the check phase only, kernel ticks and proof bytes, in rotated A/A
+  batches of at least 4. Kill on an unsound step 0; narrow to "deletion only" if the count gain is within the A/A
+  spread.
