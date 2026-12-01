@@ -78,7 +78,9 @@ built or measured.
 
 ### The theorem table spike (s1, 2026-11-30)
 
-Branch `spike-s1`, not merged. `Postulates::prove(statement, proof)` checks a closed proof against the globals as they
+Branch `spike-s1` (517fa32, deleted; its diff is `docs/superpowers/spikes/2026-11-30-s1-theorem-table-spike.patch`,
+and the exe copies the run scripts name were deleted with it). Its kernel half is on main (7064a87); its `LEMMA_TABLE`
+switch was superseded by w1. `Postulates::prove(statement, proof)` checks a closed proof against the globals as they
 stand and pushes the statement as an entry; `LEMMA_TABLE=1` makes `shared_lemma` add each lemma that way (a `Const`)
 instead of binding it as a scope parameter (a `Free`).
 
@@ -151,8 +153,11 @@ under 125 ms, the bitwise ones in under 1 ms. The other 37, true rules among the
 accepting everything.
 - **For q2:** these 17 need no conversion rule; the kernel already identifies their sides, guard or no guard. What q2
   would add is the other 37.
-- **For the prover:** `prove_rule` proves all 54 through the `GoodBv` skeleton; a `Refl` attempt first would give these
-  17 a proof with no guard and no case split (inference: proof sizes not compared).
+- **For the prover:** `prove_rule` now tries `refl_law` before its other routes (z1, 2026-11-30), so these 17 get a
+  proof with no case split, under the same statement as every rule law. On the 250-law kernel check it changes no
+  answer (244 checked, 6 not proved) and no work beyond the noise: new against old was -0.6% and -0.06% in rotated
+  batches whose level wandered 2.3% between the two old ones (run `2026-11-30-z1-icount250`, about 72 G each), since
+  each rule lemma is built once per width.
 - **The rules that need reasoning grow with width:** `cancelr`'s left side is 428 DAG nodes at width 4 and 4004 at
   width 8 (a 4.4e9-node tree at width 4) against a right side of 1, so a matcher on the circuit would face shapes that
   grow with n.
@@ -183,6 +188,31 @@ no normal form run through `nf` beyond v2's): practically no, and it would not u
   makes mined rules over the 8 operators redundant, against Goal 2. An offline probe (BDD per output bit for the 54
   rules at widths 4-32, with the deepest shift recorded, since `add(shl_k x, y)` may blow up) would test its cost, not
   its soundness.
+
+### Canonical bits in conversion (y2, survey, 2026-11-30)
+
+Could conversion decide the 8 operators' identities by reducing each output bit to a reduced ordered BDD? A survey
+workflow with an adversarial pass per angle; the sizes are computed (`docs/runs/2026-11-30/scripts/rules_bdd.py` and
+`shift_stress.py`, tables in `docs/runs/2026-11-30/y2/`), the rest is reading and inference.
+- **Size is not the blocker.** Under an interleaved order (x0, y0, x1, ...) all 54 shipped rules have equal per-bit
+  BDDs at widths 4 to 64, the 37 non-`Refl` ones included, and the negative controls differ. Bitwise and shift rules
+  grow about 2n nodes, `add` about 1.5n^2 (6240 nodes per side at 64), `subdist` is the largest (35,737 per side at
+  64). The concatenated order blows up (`add` 262,124 nodes at 16; 12 of 54 rules past a 1.5M cap at 16).
+- **The order cannot suit every term.** `add(shl_k x, y)` grows 1.6-1.85x per shift step (753,696 nodes for both
+  sides at width 32, k = 12); an order skewed for k fixes one such term but not a shared word at spread shifts. A
+  multiplier from the 8 operators grows about 2.4x per bit. The shipped rules nest `shl1` at most 2 deep.
+- **Soundness is the blocker.** The rules need the Boolean case equations (`b C a a = a`, two tests commuted) and
+  product eta for words, not just function eta; these hold only in a parametric model of this theory (predicative, with
+  `Id`/`J`, `Sigma` and postulates), which the repo does not have. Conversion carries no types, so matching a `Bool0`
+  case by its shape would also fire on a term of another type with the same spine; making it typed amounts to a native
+  `Bool`. Decidable eta for sums is known for simply typed calculi only.
+- **Goal 2:** a conversion that decides every fixed-width law over the 8 operators leaves held-out M nothing to
+  measure there; the miner would keep width-free rules, rewrite direction, other operators and vocabulary (q1). The
+  JIT gate gains nothing: it builds both sides from one row's meaning and has no algebraic step.
+- **Shapes that survive:** BDDs as an untrusted oracle for the miner (no trusted code); a reflected checker (a
+  Church-coded circuit syntax and a theorem `check s1 s2 = T -> eval s1 = eval s2` in the lemma table, sound without
+  canonicity, cost per BDD node unmeasured); a postulate `Pi b: Bool0. GoodBool b`, which would make the 37 rules
+  unguarded theorems with no kernel change but rests on the same unbuilt model and is a postulate without a proof.
 
 ### The table at the JIT gate (v3, 2026-11-30)
 

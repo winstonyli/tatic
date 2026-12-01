@@ -1,0 +1,42 @@
+== A. add(shl_k x, y) vs add(y, shl_k x), interleaved bit-major order; n=32 and 64: nodes(l+r), time
+n=32 k=0: equal=True nodes=3168 0.0s
+n=32 k=1: equal=True nodes=4778 0.0s
+n=32 k=2: equal=True nodes=7668 0.0s
+n=32 k=3: equal=True nodes=12718 0.0s
+n=32 k=4: equal=True nodes=21360 0.1s
+n=32 k=6: equal=True nodes=59724 0.3s
+n=32 k=8: equal=True nodes=157896 0.8s
+n=32 k=10: equal=True nodes=376932 2.5s
+n=32 k=12: equal=True nodes=753696 5.3s
+n=32 k=14: equal=True nodes=1048572 7.2s
+n=32 k=16: equal=True nodes=524280 2.9s
+n=64 k=0: equal=True nodes=12480 0.1s
+n=64 k=1: equal=True nodes=19786 0.1s
+n=64 k=2: equal=True nodes=33684 0.2s
+n=64 k=3: equal=True nodes=59854 0.3s
+n=64 k=4: equal=True nodes=108816 0.6s
+n=64 k=6: equal=True nodes=369132 2.4s
+n=64 k=8: equal=True nodes=1257576 10.2s
+n=64 k=10: equal=BLOWUP nodes=None 12.0s
+n=64 k=12: equal=BLOWUP nodes=None 11.7s
+n=64 k=14: equal=BLOWUP nodes=None 11.5s
+n=64 k=16: equal=BLOWUP nodes=None 11.6s
+== A2. same, but the variable order is shifted to suit k (x bit j placed with y bit j+k): shows the order is term-dependent
+n=32 k=8: shifted-order nodes=908
+n=32 k=12: shifted-order nodes=642
+n=32 k=16: shifted-order nodes=424
+== B. add(add(x,y),z) vs add(x,add(y,z)) (3 vars interleaved)
+n=8: True nodes=504 0.0s
+n=16: True nodes=2144 0.0s
+n=32: True nodes=8880 0.2s
+n=64: True nodes=36176 0.8s
+== C. shift-add multiplier x*y built from the 8 ops (bit j of y -> mask via sub(0, shr_{n-1}(shl_{n-1-j} y)); and with shl_j x)
+n=4: nodes=52 0.0s
+n=5: nodes=115 0.0s
+n=6: nodes=262 0.0s
+n=7: nodes=601 0.0s
+n=8: nodes=1424 0.0s
+n=9: nodes=3375 0.1s
+n=10: nodes=7991 0.3s
+n=11: nodes=18827 0.8s
+n=12: nodes=44507 2.6s
