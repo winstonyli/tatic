@@ -254,10 +254,10 @@ pub fn moore_encoding(m1: &Machine, m2: &Machine, k: usize) -> Option<Encoding> 
 }
 
 /// The most bits a lemma of `add_tree_law` splits on (`Pair::bits`: its case trees have 2^bits leaves); env `TREE_BITS`.
-/// 14 is the largest any pair reached under the carry cap of 10 it replaced, on the held-out check and a gate sweep
-/// (docs/decisions/2026-11-30-a-more-novel-kernel.md, "A leaf budget for the carry cap (j2, 2026-11-30)").
+/// 16 proves 4 held-out laws that 14 (the most any pair reached under the carry cap of 10 it replaced) leaves, with the gate
+/// unchanged (docs/decisions/2026-11-30-a-more-novel-kernel.md, "A leaf budget for the carry cap (j2, 2026-11-30)").
 pub fn tree_bits(job: &Job) -> usize {
-    job.setup().or("TREE_BITS", 14)
+    job.setup().or("TREE_BITS", 16)
 }
 
 /// `tree_encoding` results past its cheap screens, by the same key, shared by a process's threads behind one lock: per thread,

@@ -391,7 +391,7 @@ guarded sides keep lead k and their `absurd` cut in both.
 
 A case lemma of `add_tree_law` has 2^(inputs + carries) leaves per side, so its cost is set by the sum, not by the
 carries alone. j2 replaced the per-side carry cap (`CARRY_CAP`, default 10) with one budget on that sum:
-`tree_bits` (env `TREE_BITS`, default 14), read through `Pair::bits` (inputs plus the larger side's carries) by every
+`tree_bits` (env `TREE_BITS`, default 14, then 16 by p1 below), read through `Pair::bits` (inputs plus the larger side's carries) by every
 screen of a machine pair: `tree_encoding`, the join's scoring-mode screen and the class table's verdict key.
 - **Why 14:** it is the largest `Pair::bits` any accepted pair reached under the carry cap of 10, over the 460 pairs
   of the 250-law held-out check and 270,888 pair events of a salt-1 gate sweep (run `2026-11-30-j2-nvp-sweep`). The
@@ -413,5 +413,8 @@ screen of a machine pair: `tree_encoding`, the join's scoring-mode screen and th
 - **16 bits prove the last 4 (n2, 2026-12-01):** the 250-law held-out check at HEAD 0997d4f (the first 250 laws of
   `held_15.txt`) checks 246 at `TREE_BITS=14` (the 4 left are the over-cap laws of f1), and 250 at 16 and at 18.
   The cost is large for 4 laws: wall 69 s to 135 s (18: 169 s; one run each at 88-100% machine load, so a reading)
-  and peak commit 4.0 to 7.2 GB (runs `2026-12-01-n2-bits14`, `-bits16`, `-bits18`). Not gated: three such checks at once (JOBS=3)
-  could pass the gate's 15 GB cap (an inference: whether the gate runs its checks at once is unchecked).
+  and peak commit 4.0 to 7.2 GB (runs `2026-12-01-n2-bits14`, `-bits16`, `-bits18`).
+- **Adopted: 16 (p1, 2026-12-01):** gate `2026-12-01-p1-bits16` (salts 1-3, one HEAD eb5dd94 exe, B with
+  `TREE_BITS=16`): rules the same in 9 of 9 loops, M 343 and held 3562 in both arms, job CPU 1030 s against 1047 s
+  (+1.6%), peak commit 14.5 GB at a 20 GB cap. The gate's held-out bands do not see the 4 laws; the kernel check does.
+  The default is 16.
