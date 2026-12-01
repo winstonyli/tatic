@@ -279,7 +279,25 @@ adversarial review; one probe in b1's model.
   4 and 8 against 17 for opaque words; the one gained is `ltmax`
   (`docs/runs/2026-11-30/scripts/b1/mk_refl.py`, untyped model). The other 36 need the case equations.
 - **So c2's laws stay guarded,** and its gain over `prove_rule` is at most the 6 of 250 held-out laws z1 left unproved
-  (cause unknown: false, capped by `EVERY_INPUT_BITS`, or outside the 8 operators) plus speed.
+  plus speed; the 6 are below.
+
+### The 6 held-out laws z1 left unproved (f1, 2026-11-30)
+
+Which laws are they, and why does nothing prove them? `rule_set_kernel_check` now prints `NONE <law>`; runs
+`2026-11-30-f1-unproved-b`, `-why` (a reverted per-law print of the normal forms and `Pair::parse`) and `-cap12`, on the
+first 250 laws of `held_15.txt` with no mined rules, as z1.
+- **All 6 are true and over the 8 operators:** exhaustive at width 4, 20,000 random points at 8 and 64
+  (`docs/runs/2026-11-30/scripts/truth6.py`). None used up the rule budget. Every one has a `shr1` beside `add` or `sub`.
+- **The whole-term machine proof refuses them for two reasons, neither the prover's reach.** Their normal forms all
+  parse as lagged pairs (lag 1, one at 2) and pass the cheap screen.
+    - Four exceed the carry cap: 7-12 carries per side against `CARRY_CAP` 10. With `CARRY_CAP=12` all four are
+      proved and kernel-checked (CHECKED 248 of 250), at 6 min 8 s against 2 min 43 s and 7.2 against 4.3 GB peak
+      commit (one run each, at machine load, so the time is a wall reading only).
+    - Two have a bare variable side (`z = ...`), which `Pair::bare_root` refuses because the lagged side's output
+      `and(true, z)` does not convert to `z` (no eta; doc 11's lagged machine notes this). A bit-by-bit eta step on
+      `GoodBool`, as `division.rs` already takes, would close it (inference, untried).
+- **For the BDD question:** existing machinery reaches all 6, so a native check (c2) proves no held-out law here that
+  a cap or an eta step does not.
 
 ### The table at the JIT gate (v3, 2026-11-30)
 

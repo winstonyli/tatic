@@ -674,7 +674,7 @@ fn check_laws(job: &Job) -> (Rules, Vec<(Term, Term)>, usize, Vec<(String, Term,
 /// Kernel check of a rule set (search note section 75): every law of `CHECK_LAWFILE`
 /// that `rewrite_law` proves under the built-in rules (less `ABLATE`) plus the rules in `CHECK_RULES` is
 /// checked by the kernel at width 4; prints how many were proved, how many without a whole-term machine proof, and per law
-/// `MACHINE <count> <law>` for the others and `EXHAUSTED <law>` for one that used up the step budget.
+/// `MACHINE <count> <law>` for the others, `NONE <law>` for one not proved and `EXHAUSTED <law>` for one that used up the step budget.
 #[test]
 #[ignore]
 pub fn rule_set_kernel_check() {
@@ -722,7 +722,10 @@ pub fn rule_set_kernel_check_task(setup: &Arc<Setup>) {
                             println!("MACHINE {machine} {name}");
                         }
                     }
-                    None => none += 1,
+                    None => {
+                        none += 1;
+                        println!("NONE {name}");
+                    }
                 }
             }
             println!("CHECKED {proved} laws kernel-checked ({free} with no whole-term machine proof), {none} not proved, {exhausted} used up the rule budget");
