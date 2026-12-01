@@ -90,6 +90,10 @@ instead of binding it as a scope parameter (a `Free`).
   node counts. The law-check phase is about 1% of the run (50 ms of 4.5 s in both arms), so the saving lies in building
   (inference, not profiled: `check_open` rebuilds the context of every live parameter at each call, and abstracts the
   term over them).
+- **The saving grows with the job: 6.9% at 250 laws.** The same A B B A rotation on the first 250 laws, 3 runs a batch
+  (run `2026-11-30-v3-icount250`): the `Free` arm's medians 76.79 G and 76.62 G, the table arm's 71.38 G and 71.40 G;
+  each batch spread at most 0.6% (max/best). Single runs took 23 s against 18 s wall and peaked at 4.9 against 4.3 GB
+  (`2026-11-30-v3-pcs250-a`, `-b`). 1000 laws hit the 14 GB cap in the `Free` arm (`2026-11-30-v3-pcs1000-once`).
 - **Not measured:** an Accepted gate row, kernel ticks per phase, and proof bytes after closing. A closed proof that
   cites the table needs the table shipped beside it, and `bin.rs` writes no `Const`; with the cache path (`p = None`)
   the entry is a postulate, not a theorem.
@@ -110,5 +114,57 @@ instead of binding it as a scope parameter (a `Free`).
   the kernel cannot prove. Removing the guard needs a native `Bool` with a case eliminator and a native `Bv` with eta
   or projections (a native `Bool` alone leaves `GoodBv`), or trusting canonicity from the metatheory (inferences, not
   built).
-- **Unexamined, possibly larger:** a rule's left side is a Church term, and beta under a neutral `x` may leave no redex
-  to match; confluence of the rules with beta is untouched.
+- **Matching** is examined in the next section (v2); confluence of the rules with beta is untouched.
+
+### Matching under beta (v2, 2026-11-30)
+
+A throwaway probe (deleted; nothing kept) normalised the left and right sides of 7 rules at widths 4 and 8, with `x`
+and `y` as `Free` words, built through `Term::eval` and `ops_for` as a plan builds them.
+
+- **No operator survives normalisation.** Every operator opens its operands' Church tuples, so beta fuses a left side
+  into one bit circuit stuck on `x`'s eliminator: two lambdas, then `x` applied to a motive and a continuation that
+  opens `y`. No normal form of an inner operator occurs verbatim inside the outer one, because beta substitutes the
+  outer operator's continuation for the inner one's. A conversion rule keyed on a left side would never fire on a
+  normalised term; it must match a bodiless operator constant before normalisation (a theorem-table entry, tied to its
+  circuit by a bridge theorem: inference, not built). Only first-order verbatim matching was tried; a higher-order
+  pattern with the continuation as a metavariable was not.
+- **Lead, not a finding:** `shldist`, `shldistxor` and `shrdistand` have equal normal forms on both sides at widths 4
+  and 8 (99, 74 and 68 DAG nodes at width 4), so the kernel may already prove them by `Refl`. Not checked: `check` on
+  such a proof, and width 64.
+- **The rules that need reasoning grow with width:** `cancelr`'s left side is 428 DAG nodes at width 4 and 4004 at
+  width 8 (a 4.4e9-node tree at width 4) against a right side of 1, so a matcher on the circuit would face shapes that
+  grow with n.
+
+### The table at the JIT gate (v3, 2026-11-30)
+
+Not worth extending, by reading (no gate row was run with and without a table).
+- The gate has no lemma parameters to replace: `gate` checks a closed term with `holds` (`check` under an empty
+  context) inside `within_work`, and no gate file calls `check_open`, whose rebuild of live parameters is the inferred
+  source of s1's saving.
+- Its lemma-shaped terms (`cong_lemma`, `choose_fn`) are already closed, and closedness is what made the gate's check
+  cheap (`docs/tier-cycle/`, "The gate's branch step made linear (2026-11-13)": check at depth 128 fell from 4.64M to
+  113k). A `Const` citation would need non-empty globals at every check and give up the closed proof the gate ships.
+- The one place a table might pay is the fallback's lemmas that inline `J` per use (`cong1`, `trans_proof`, `cong_n`,
+  `transport` in the gate's postulates), which serve only the NotCovered tail.
+
+### u1 against u3: positions or content hashes (2026-11-30)
+
+- **u1, the positional table, at its smallest:** keep `Postulates::prove`; `Lemmas` holds one `Postulates` (not an
+  `Option`: an empty one checks as `holds` does); a built lemma is `prove`d, a cached one `push`ed as a postulate under
+  today's exe-identity trust. Deleted: the scope stack, `bind`/`open` in church-bv, the `LEMMA_TABLE` switch and the
+  test-only `discharge`; about 15-25 lines, not counting test rewrites. The checker gains no line (the `Const` rule
+  exists), and the kernel loses nothing: `crates/tatic`'s universal proofs keep scopes, `Free` and `check_open`.
+- **Weighed and cut from u1:** a kernel `lam_const` and a `close` that fold the table back into one closed term (about
+  22 builder lines), and a `postulated` set with a job flag (nothing would read it). A test that replays the table,
+  `prove`ing each stored proof in order into a fresh `Postulates`, audits every entry with no kernel code; it gives up
+  only the closed-term size pin (`whole`) in the machine's tree-proof test.
+- **u3, a content-addressed table, not now.** The workable shape names a theorem by a hash of its statement alone
+  (statements are closed Church terms: `bin::write` refuses `Const` and `Free`), resolves hash to position in
+  `Postulates`, and leaves the checker positional. It pays for sharing across builds and concurrent writers, which
+  nothing needs: loops share `lemmas.bin` in turn and sweeps keep one file per lane. A hash is a name and a checksum,
+  not evidence; rechecking imported proofs would give back most of the cache's saving, since kernel checks are 73-77%
+  of serving lemma time (`docs/tier-cycle/`, "Miner speedups (2026-10-11)"). It would add a second namespace (key to
+  hash) and delete nothing.
+- **Additive later, if a consumer appears:** key the persistent cache by a digest of the statement (blake3 over
+  `bin::write` bytes; no stable content hash exists today, and `exe_identity`'s `DefaultHasher` is not stable across
+  Rust releases). No change to u1 is needed first.

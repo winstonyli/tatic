@@ -437,6 +437,17 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   decision file", verified 2026-11-11. Status: parked.
 - **Renaming `tatic-wasm`** (the crate holds the backend-independent machine after v0.8) — why parked: a rename has no
   consumer yet. Trigger: a second real backend. Evidence: `docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, "End-state fit", verified 2026-11-11. Status: parked.
+- **Mined rules as kernel conversion rules (q2)** — what: admit a mined rule as a conversion rule of the kernel
+  (Dedukti's shape), with checks for typing preservation and confluence, so `refl` closes what the rule rewrites. Why
+  parked: a rule is justified only for canonical words (every promoted rule is proved through the `GoodBv` guard, and
+  the kernel has no eta), so admitting it at a neutral word assumes what the kernel cannot prove; removing the guard
+  needs native `Bool` and `Bv` with eta or projections. A rule also needs a head to match, and beta erases it: the
+  normal form of every left side tried is one bit circuit stuck on `x`'s eliminator, with no operator left in it, so a
+  rule must match a bodiless operator constant (a theorem-table entry tied to its circuit by a bridge theorem) before
+  normalisation. Width is not a blocker: every shipped rule proves at width 64. Trigger: a consumer that needs an
+  equation the kernel cannot derive by proof. Evidence: `docs/decisions/2026-11-30-a-more-novel-kernel.md`, "What
+  blocks q2: the guard, not the width (t2, 2026-11-30)" and "Matching under beta (v2, 2026-11-30)", verified
+  2026-11-30. Status: parked.
 
 ## Kernel memos, footprint and allocation
 
