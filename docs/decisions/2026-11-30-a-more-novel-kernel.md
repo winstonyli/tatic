@@ -297,7 +297,9 @@ first 250 laws of `held_15.txt` with no mined rules, as z1.
       `and(true, z)` does not convert to `z` (no eta; doc 11's lagged machine notes this). A bit-by-bit eta step on
       `GoodBool`, as `division.rs` already takes, closes it: g2 (2026-11-30) adds that step to `tree_proof` and drops the
       refusal, and both laws are proved and kernel-checked at widths 1 and 4, either way round (test
-      `bare_variable_sides_are_proved`).
+      `bare_variable_sides_are_proved`). Rerun on the same 250 laws at ab834a4 (h2, runs `2026-11-30-h2-cap10b` and
+      `2026-11-30-h2-cap12`): CHECKED 246, the 4 unproved being the over-cap laws, and 250 of 250 with `CARRY_CAP=12`
+      (39 against 76 s wall, 4.1 against 7.2 GB peak commit, one run each).
 - **Raising the cap in the mining loop changes nothing (g1, 2026-11-30):** the counted gate (run
   `2026-11-30-g1-carrycap`, salts 1-3, both arms the f87d183 build, B with `CARRY_CAP=12`) gives M 343 and held-out
   3562 in both arms, the same rules in 9 of 9 loops, and walk counts equal; match and op counts differ by under 0.02%.
