@@ -147,8 +147,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   Why parked: exact (argued from the code, one mine checked) but small: on w1's mine 0 it cuts 4.5% of the candidates
   reaching the winner's gain and 0.3% of their laws, and no size tightening can cut more than 1.5% of the laws; nor was
   any cheap exact bound on the fix term found (same section, g3). Trigger: scoring cost per law becomes uneven
-  enough that the cut candidates are the costly ones (a timed replay shows it). Evidence: `docs/tier-cycle/`, "`lt` served
-  on top of main's laws: the control still rises (j1, 2026-11-27)", e1. Status: parked (measured, not built).
+  enough that the cut candidates are the costly ones (a timed replay shows it). Evidence: `docs/tier-cycle/`, "Where a mine's
+  scoring work goes, and how much of it is cut", e1. Status: parked (measured, not built).
 - **Scoring's rule table as an overlay of one rule on the worker's table** — what: look a candidate's one rule up beside
   its worker's round table, merged at each lookup (`docs/runs/2026-11-28/patches/overlay.patch` on f126bf5). Why: exact,
   but it retired 7.6% more instructions on w1's mine 0, the merged lookups costing more per step than a rebuild; the
@@ -165,8 +165,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   of the 2026-10-18 join survey. Why parked: each was bounded. Failed searches were 26% of salt 6's cmp3d mine's search
   time (23-48% in mines with extras), so an early cut saved at most about a quarter (the gain bound saves no time); a
   two-level match index saves at most about 10%. That bound no longer holds with `lt` on top: on w1's 728 `lt` extras
-  failed searches are 463 of a mine's 466 s of searches (99%), at 25x the searches (`docs/tier-cycle/`, "`lt` served on top of
-  main's laws: the control still rises (j1, 2026-11-27)", y2), so a cut that fails a search early bounds that time,
+  failed searches are 463 of a mine's 466 s of searches (99%), at 25x the searches (`docs/tier-cycle/`, "Where a mine's scoring
+  work goes, and how much of it is cut", y2), so a cut that fails a search early bounds that time,
   not a quarter of it: at most about half of such a mine's CPU, `join_search` being 49.9% of the profile of one w1 mine
   (same section, c1). Built from the same survey: the interner's per-thread cache, lazy join
   steps (7ee55b3), the stages' loops in lanes (397dcf2), lock-free interner reads, the size bound before matching and
@@ -175,8 +175,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   decided against. Trigger: join cost becomes the limit; at 4950 large extras the join is 67% of a sweep's busy samples
   (run `2026-10-26-cu14-d3-prof`); met with `lt` on top (w1: job CPU 10908 s against 578 s). Evidence: `docs/tier-cycle/`, "The miner sees the join", "The interner's
   per-thread cache", "Where an extras mine's time goes", "Lazy join steps, and sweeps in lanes", "Counts behind those
-  levers". Measured with `lt` on top (`docs/tier-cycle/`, "`lt` served on top of main's laws: the control still rises (j1,
-  2026-11-27)", g1): an exact floor abort of a scoring saves 2-4% of its join terms; a lower visit cap for scoring cuts
+  levers". Measured with `lt` on top (`docs/tier-cycle/`, "Where a mine's scoring work goes, and how much of it is
+  cut", g1): an exact floor abort of a scoring saves 2-4% of its join terms; a lower visit cap for scoring cuts
   the failed searches' terms 24-61% at caps 70-30, but loses 11.5-50% of the meets. Gated (i1, same section): a scoring
   cap of 50 (the default since 44b0c00, decision m1; `miner/rounds.rs#score_visit`) cuts walk 49-57%, job CPU 7-19% (salts 4-6, quiet), and over salts 1-6 raises held-out M 0.8-3.8%. Status: parked (not built). The join
   levers tried and decided against, each exact:

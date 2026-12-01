@@ -816,201 +816,207 @@ only. Run `2026-11-27-j1-ltontop` (and `2026-11-27-j1-ltontop-tests` for the bra
     `top_words`). Run `2026-11-27-x1-ltpool` (main `161880b`, script `docs/runs/2026-11-27/scripts/ltpool.sh`, numbers
     `docs/runs/2026-11-27/ltpool-summary.txt`): with no switch, X0 against AD8 has the rules the same in 9 of 9 loops,
     control 3502 and no rule naming `lt`; with `LT_ON_TOP=1`, XC against MC has the rules the same in 9 of 9 loops.
-  - **y2: w1's 26x is the mine's scoring, not the served rules.** Matches while serving rise only 35.3 M to 38.8 M
-    (+10%); while mining they rise 2.08 G to 54.3 G. A candidate is already scored only on the laws whose trace it can
-    touch (`affected`, `miner/rounds.rs`), so the cost is scorings x laws a scoring x work a law, per mine (18 mines
-    an arm): rounds 73 to 208 (2.85x, one rule a round) at 279 to 648 scorings a round (2.32x), so 20 k to 135 k
-    scorings (6.7x); 10.7 to 29.4 laws a scoring (2.75x), so 216 k to 3.97 M law evaluations (18.4x); and 556 to 760
-    matches a law evaluation (1.37x). Join searches rise 25x (0.15 M to 3.82 M a mine) and 463 of the 466 s they take
-    are failed searches. No few rules carry the cost: it grows with every `lt` law served.
-  - **z1: taking several rules a round does not cut the cost.** `RULEMINER_BATCH` adds, after a round's winner, every
-    scored candidate with a gain on laws none taken touches (`miner/rounds.rs`, `disjoint_batch`, deleted in 21e7694 by decision a1). Run `2026-11-27-z1-batch`
-    (main `0846a32`, script `docs/runs/2026-11-27/scripts/batch.sh`, numbers `docs/runs/2026-11-27/batch-summary.txt`):
-    off, Z0 has the rules of X0 in 9 of 9 loops. On, a round rarely has a second taker: 11 batch rules in 1275 rounds on
-    a plain run (ZB, control 3490 against 3502, matches -2.9%) and 46 in 3672 on w1's `lt` extras (ZW: rounds -2.2%,
-    matches -1.2%, control 3416 against 3473, `held_lt` 993 against 828). A round scores only the candidates whose bound
-    reaches the best gain so far, and those that gain mostly touch the winner's laws, so the rounds factor stays.
-  - **c1: most scorings gain nothing, a seeded memo does not pay, and the failed searches are half the mine.** A probe
-    (run `2026-11-28-c1-joinprobe`, patch `docs/runs/2026-11-28/patches/joinprobe.patch` on c4d4962, script
-    `docs/runs/2026-11-28/scripts/joinprobe.sh`) reruns MW1's salt 1 mine 0 (243 rules) alone: with the probe off and on,
-    the chosen rules and the join's counts (6355049 searches, 90469 met) equal the saved log's. 154175 of its 197084
-    scorings (78%) gain nothing and take 4.55 M of its 6.52 M scored law evaluations (70%); rescored on the main thread
-    (every 16th, 12441), they take 84% of the scoring time and 81% of the searches. Seeding each scoring with the last
-    evaluation's memo, cut to what the candidate cannot touch (`RewriteMemo::filtered`), gives every gain unchanged (12441
-    of 12441) but cuts searches only 5.7% and scoring time 18%, and the cut costs 9.4 s to save 4.3 s; that suggests (not measured) a candidate's searches are mostly new pairs, made by its
-    own rewriting. A samply profile with debug info of the mine with the probe off (826 k busy samples; 7.6% of stacks cut
-    at the frame limit, so callers read up to that low) puts `join_search` at 49.9% of the mine: `join_walk` 46.2%, of it
-    the step callback 24.4% (`subst_pat` 7.5%, `subst_sig` 4.2%, its own code 9.5%), `match_pat` 5.3% and the pattern
-    index 5.8%; `rewrite` under `rewrite_plan` is 17.5%, `RuleTable::new` (a rule table built per scoring,
-    `Rules::with_mined`) 4.9%, and the winners' proofs (`Prover::holds`) 7.0%. With 99% of searches failing (98.6% of
-    the count, 99.5% of their time), failed searches are about half the mine's CPU.
-  - **e1: a tighter gain bound cuts 4.5% of the candidates that reach the winner's gain, and 0.3% of their laws.** A
-    read-only survey (each claim checked by two skeptics) found one tightening argued to keep every winner: a straggler
-    that a candidate reaches only through a join step (its left side matches no rewriting item it would come before)
-    cannot change size, since size comes from `normal`'s rewrites alone and the join neither rewrites nor spends their
-    budget, so its size drops out of the bound and its 1000 stays. The argument is read from the code, not tested. A replay
-    of c1's mine (run `2026-11-28-e1-boundprobe3`, patch `docs/runs/2026-11-28/patches/boundprobe.patch` on b576155,
-    script `docs/runs/2026-11-28/scripts/boundprobe.sh`) counts, in each round with a winner (259 of 260), the candidates
-    not yet chosen whose bound reaches the winner's gain. No scored gain exceeds the tightened bound (0 of 197084; the
-    candidates it newly excludes are never scored, so this checks only the others), and the chosen rules equal the saved
-    log's. 196211 candidates reach the gain with today's bound and 187337 with the tightened one (-4.5%), touching 5790665
-    and 5771154 laws (-0.3%). With every size term dropped, which is no bound but a ceiling for any size tightening (a lower
-    bound on normal forms, a size pass before the join), 145662 (-25.8%) and 5704429 laws (-1.5%). The candidates cut touch
-    2.2 laws each (1.7 at the ceiling) against 29.5 on average; probably the 1000 per affected uncovered straggler keeps the
-    costly ones above the winner, so only knowing which stragglers a candidate cannot fix, or a cheaper scoring, would
-    reach them (inference; laws touched stand in for cost, not timed). Not built.
-  - **g1: an exact early cut saves 2-4% of the scorings' join terms; a lower visit cap saves far more and loses meets.** A
-    probe (run `2026-11-28-g1-cutprobe`, patch `docs/runs/2026-11-28/patches/cutprobe.patch` on 06dbeff, script
-    `docs/runs/2026-11-28/scripts/cutprobe.sh`) on the same mine, its chosen rules and join counts equal to the saved log's,
-    counts two cuts without making either. The exact one, the floor abort, stops a candidate's scoring once its laws
-    scored so far plus the bound's potentials of the rest fall below the chunk's floor: simulated on all 197084 scorings,
-    no aborted candidate had a gain at the floor, and the terms its joins reach after the abort point are 9.7 M of 510.4 M
-    (1.9%), or 19.3 M (3.8%) with every size known first, although it aborts 40% (74%) of the candidates: it fires only near
-    their last laws. The inexact one is a lower visit cap for scoring. The join's visit cap enters only its loop test,
-    so a search at a lower cap is a prefix of the search at 100, and the counts follow from one run. On the scoring workers
-    (552 M terms reached by failed searches, 90309 met) a cap of 70 cuts the failed searches' terms 24% and loses 11.5% of
-    the meets; 50 cuts 42% and loses 22%; 30 cuts 61% and loses 50%. The meets lost are what makes it inexact: a candidate
-    whose gain needs one is missed, so it needs the held-out and loop gate, not an A/A.
-  - **g3: no cheap exact test that a candidate cannot fix a straggler.** A read-only survey (two skeptics) found only
-    narrow exact tests. A test that reads only the base trace sees where a candidate first diverges, which is `affected`,
-    not whether the diverged rewriting closes the law, which is what scoring computes. The two broader ideas are inexact.
-    Reusing a law's verdict across rounds misses joins the grown store would now serve. A candidate touching one failing
-    operand can still fix the law, because a shorter rewriting leaves step budget for the other operand.
-  - **j1: serving a scoring's table as one rule over its worker's table for the round, not a rebuild, does 7.6% more
-    work.** `Rules::plus` (branch `overlay`, kept as `docs/runs/2026-11-28/patches/overlay.patch` on f126bf5) builds each
-    scoring worker's table once a round and gives a candidate that table plus its one rule, merged at its `run_order`
-    position, where main builds a whole `RuleTable` per scoring (`Rules::with_mined`, 4.9% of the mine in c1's profile).
-    It is exact: the gate (run `2026-11-28-j1-ovgate2`, script `docs/runs/2026-11-28/scripts/ovgate.sh`, salts 1-3) gave
-    rules same in 9 of 9 loops with and without w1's env, walk counts equal and op counts (term construction) 1.07% and
-    0.62% lower. On w1's mine 0 as one process (script `docs/runs/2026-11-28/scripts/icmine.sh`, patch
-    `docs/runs/2026-11-28/patches/icmine.patch`, large pages off, pinned to one CPU; run `2026-11-28-j1-icmine-count`) it
-    retired 2578.7-2579.0 G instructions against main's 2396.3-2396.7 G (order C P P C): 7.6% more, against a 0.02%
-    spread. Samply profiles of both (runs `2026-11-28-j1-icmine-prof`, `2026-11-28-j1-icmine-prof2`) show the rebuild's
-    frames gone (`rule_weight`, `occurrences`: 2.4% of main's samples) and more in `join_walk` (3.3% of samples against
-    2.0%), in an unresolved frame `fun_1c010` (3.2% against 1.2%) and in lookup frames not in main's top 40
-    (`mem::replace` 1.2%, `rules::class` 0.9%, `PatIndex::get` 0.5%): the merged lookups cost more per step than the
-    rebuild costs per scoring. The two profiles' sample totals do not compare (main's ran beside builds). Not merged;
-    `PARKED.md`, "Scoring's rule table as one rule over the worker's table".
-  - **i1: a scoring visit cap of 50 halves the mine's join steps with w1's env and holds M and held-out M (salts 1-6),
-    for 7-19% less job CPU.** `RULEMINER_SCORE_VISIT` (merged as the default in 44b0c00 by decision m1, `miner/rounds.rs#score_visit`; gated as 1e0c730 on f126bf5: `Job::visit`, set on the scoring workers only;
-    the round's evaluation and the winners' proofs keep 100) was gated against main's exe (run `2026-11-28-i1-scgate2`,
-    script `docs/runs/2026-11-28/scripts/scgate.sh`, salts 1-3, JOBS=2). At 100 it is main: rules same in 9 of 9 loops.
-    Without env, cap 70 gave M 342 and held-out M 3557 against 344 and 3502 (walk -30%, match -23%, op -16%); cap 50 gave
-    343 and 3562 (walk -49%, match -37%, op -27%). With w1's env (`LT_ON_TOP=1`, `LT_EXTRAS_N=728`), cap 70 gave M 446 and
-    held-out M 3432 against 445 and 3473 (walk -35%, match -27%, op -22%); cap 50 gave 444 and 3421 (walk -57%, match
-    -45%, op -38%), held-out lower in all three salts (by 11-26). So g1's lost meets do not reach the result: the rules
-    change, M holds within 2 and held-out M within 1.7% either way, against per-salt swings of up to 4%. Job CPU fell from
-    22780 s to 9632 s at cap 50, but the controls were cached from earlier runs and the arms ran at 72% machine load, so
-    that ratio is direction only; the work counts carry the verdict. Salts 4-6 (run `2026-11-28-l3-scgate`, cap 50 only,
-    fresh controls at 6% machine load) reversed the w1 sign: held-out M 3419 against 3315 (higher in all three salts), M
-    453 against 449; without env 3559 against 3359, M 349 against 345. Over salts 1-6, cap 50 gives held-out M 6840
-    against 6788 (+0.8%) with w1's env and 7121 against 6861 (+3.8%) without, so the earlier -1.5% was salt noise. Job CPU
-    on the quiet run fell only 19% with w1's env (8395 s against 10415 s) and 7% without (450 s against 485 s), against
-    walk cuts of 57% and 50%. On one mine alone the gap shrinks (m3, run `2026-11-28-m3-icmine`, script
-    `docs/runs/2026-11-28/scripts/icmine_m3.sh`): w1's mine 0 at cap 50 (main at 21623f5) retired 1511.7-1512.0 G
-    instructions against cap 100's 2397.3-2397.9 G (order C N N C, spread 0.02%), 37% fewer, near the op and match cuts
-    (38%, 45%), in 78 s of wall against j1's 112 s. Its samply profile is flat like cap 100's: no new hot frame, the join's
-    shares a little lower and the per-scoring table rebuild's (`rule_weight`, `occurrences`) 3.2% against 2.4%. So walk
-    falls further than work because a join step is only part of a scoring's cost, and the gate's smaller CPU drop is not
-    explained by this mine: its mines ran two arms at a time (JOBS=2, about 12 busy threads), and mine 0's wall on the same loop-1
-    input went -20%, +22% and -20% between arms in salts 4-6. Counting the gate's own loop-1 W50 mines (p2, run
-    `2026-11-29-p2-icgate`, script `docs/runs/2026-11-28/scripts/icgate.sh`; each mine rebuilt from the gate's saved law
-    file and base, one exe with `RULEMINER_SCORE_VISIT=100` for the control, both arms' s4 mine 1 reproducing the saved
-    rules) gives 7290 G at cap 50 against 10133 G, 28% fewer: mine 0 -32%, -22%, -33% and mine 1 -33%, -19%, -26% over
-    salts 4-6, on CPUs 0-5 (A/A spread 0.10%, run `2026-11-28-p1-icount-aa`). So the gate's mines do 28% less work, not
-    37% (w1's mine 0 saves more than these). Loop 2's mines save more (y4, run `2026-11-29-y4-loop2count`, script
-    `docs/runs/2026-11-29/scripts/loop2count.sh`, the same recipe with s4's loop-2 mines 0 and 1 reproducing the saved
-    rules): 6408 G against 9713 G, 34% fewer; mine 0 -40%, -41%, -34% and mine 1 -20%, -29%, -15% over salts 4-6. Counting the gate's whole W50 sweeps (q2, run `2026-11-29-q2-icsweep2`,
-    script `docs/runs/2026-11-28/scripts/icsweep.sh`; main with large pages off, the gate's sweep recipe, every loop's
-    rules equal to the gate's) gives 21288 G at cap 50 against 31263 G, 32% fewer (salts 4-6: -32%, -33%, -30%), against
-    job CPU's -23%, -19%, -17%. So the gap is not work, which falls more over the whole sweep than in loop 1: cap 50's
-    CPU time per retired instruction was 18% higher in the gate (0.394 against 0.333 ns). Timing salt 4's sweep one arm
-    at a time (r1, run `2026-11-29-r1-timesweep3`, script `docs/runs/2026-11-29/scripts/timesweep.sh`; q2's exe, 3
-    alternated rounds on a quiet machine, every run's rules equal to the gate's) splits it: job CPU 1620 s at cap 50
-    against 2208 s (median; B won 3/3, B/A 0.734), wall 229 s against 293 s (0.781). Per instruction that is 0.236
-    against 0.217 ns, 9% more at cap 50 alone, against 14% in the gate's salt 4 (0.320 against 0.281 ns): about 3/5 of
-    the gap is cap 50 alone and 2/5 the JOBS=2 contention, which also cost both arms about 30% more CPU per
-    instruction than running alone. That 9% is not cycles per instruction, at least in w1's mine 0: sampling its
-    retired instructions and cycles per function (u2, run `2026-11-29-u2-ipcprof`, script
-    `docs/runs/2026-11-29/scripts/ipcprof.sh`; the Samply task's `pmcprof` mode, a stack every 4e6 instructions and
-    every 4e6 cycles, CPUs 0-5, both arms' rules equal to j1's and m3's) gives cap 50 0.63 of the instructions and
-    0.61 of the cycles, CPI 0.994 against 1.028 (3% lower). Split by function (`ipc_split.py`), the mix moves +0.118
-    CPI (`join_walk`, the highest-IPC function at 1.67, falls from 31% to 21% of instructions, and the table rebuild,
-    allocation and term building grow) and every function's own rate moves -0.152 (mostly allocation, `rewrite_memo`
-    and term interning, at higher IPC). So r1's extra CPU per instruction is time per cycle (clock frequency,
-    unmeasured here) or the sweep's other mines, not a worse instruction mix (inference; a `pmcprof` of salt 4's sweep
-    would tell). In salt 4's own mines it is the mix (y3, run `2026-11-29-y3-pmcmines`, script
-    `docs/runs/2026-11-29/scripts/pmcmines.sh`: the same sampling on r1's code, f6b3d89, over loops 1 and 2, mines 0
-    and 1, all eight runs' rules equal to the gate's). Summed over the four mines, cap 50 retires 0.674 of the
-    instructions in 0.758 of the cycles, CPI 1.190 against 1.057 (+12.5%), and the split is all mix (+0.133, rate
-    -0.001). Again `join_walk` (IPC 1.79) falls from 31% to 20% of instructions, while allocation, term building and
-    the table rebuild (`rule_weight`, `occurrences`, `RuleTable::sorted`, which w1 removes) grow. The mix term is
-    positive in every mine (+0.08 to +0.21). The per-mine rate terms are not: two runs read about 0.5 CPI high, cap
-    100's loop-1 mine 0 and cap 50's loop-2 mine 0 (CPI 1.46 and 1.68 against 0.88-1.01 for the other mine-0 runs),
-    with the extra cycles spread over allocation, thread-locals, `memcpy`, `Cells::find` and the kernel. Since that hit
-    one run in each arm, it reads as load from other sessions rather than the cap (inference). A rerun of the four
-    mine-0 runs supports that (b3, run `2026-11-29-b3-pmcmines0`, same script with each recording's total CPU load
-    logged, the run's own 37.5% included). At 77-90% load, all four read CPI 1.25-1.65. The mix terms stayed positive
-    (+0.17 and +0.24), while the rate terms moved (-0.21 and -0.12). So on this machine a mine's CPI moves by up to 75%
-    with load, the mix term holds its sign, and per-function rates need a quiet machine. A third run of all eight (d1,
-    run `2026-11-30-d1-pmcmines-quiet`, started once total load had stayed under 15% for 30 s) met 49-90% load again
-    from other sessions arriving mid-run. Its mix terms are again positive in every mine (+0.07 to +0.11, +0.089
-    summed), and each rate term follows which arm recorded under more load: +0.13 and +0.49 where cap 50's recording
-    was the busier (79 against 53%, 89 against 72%), -0.08 where cap 100's was (90 against 74%), and +0.006 in the one
-    pair at near-equal load (58 against 49%), where the whole rise (+0.090) is mix. So per-function rates are read
-    from pairs at near-equal load, not from a quiet window, which other sessions fill within minutes. The two outliers
-    cancel in y3's sum. So cap 50's extra CPU per instruction is the work it keeps: it cuts the
-    join's cheap walking more than the rest. That also reconciles w1's mine 0 (u2), where a lower rate outweighed the
-    same mix shift.
-  - **x1: one scoring's table build over a mean scoring's 133 mined rules retires 0.53 M instructions.** An ignored test
-    (run `2026-11-29-x1-tableprobe3`, patch `docs/runs/2026-11-29/patches/tableprobe.patch` on afb9e4c, script
-    `docs/runs/2026-11-29/scripts/x1probe.sh`; icount, 3 runs an arm on CPU 4, spread at most 0.04%) builds
-    `Rules::with_mined` 1000 times over the first k of j1's 243 chosen rules: 0.098 M a build at k 0 (the 54 fixed rules
-    and the join's tail laws), 0.532 M at 133 and 0.942 M at 243, so about 3.3-3.5 k per mined rule, rising a little with
-    k. That is the survey's estimate (0.58 M) from the cap-50 profile's 7.6% `with_mined` share.
-  - **A scoring's table as the round's table plus one rule: 8.2% less work, rules unchanged (w1).** Each scoring
-    worker installs the round's table once a pick (`miner/rounds.rs#round_rules`, the base and chosen rules), and a
-    candidate's scoring gets that table with its one rule inserted (`rewrite/rules.rs#plus`): the rule at its stable
-    `run_order` place, its rule and join index entries added and the later ones shifted, its join steps spliced in at
-    the place `join_from` keeps for it. The table is the one `with_mined` builds, field for field
-    (`a_rule_added_to_a_table_gives_the_table_built_with_it`, with and without ablation), so unlike j1's overlay the
-    lookups are main's and cost the same per step. Gate (run `2026-11-29-w1-gate`, script
-    `docs/runs/2026-11-29/scripts/w1gate.sh`; B = afb9e4c, W = B with the change, both with `icmine.patch` and large
-    pages off): w1's mine 0 chooses the same rules as m3's mine at cap 50 (242) and j1's at cap 100 (243) in both arms,
-    and at cap 50 W retires 1391.0-1392.5 G instructions against B's 1515.4-1515.7 G (order B W W B, CPUs 0-5), 8.2%
-    fewer: a little more than the profile's 7.6% `with_mined` share, the allocation of a whole table included. A samply
-    profile of W's mine (y2, run `2026-11-29-y2-w1prof`, script `docs/runs/2026-11-29/scripts/w1prof.sh`, rules as m3's;
-    exact frame shares from a rebuild of the same exe whose self table matched, run `2026-11-29-y2-frames`) has no new hot
-    frame: `rule_weight` and `occurrences` (3.2% before) are gone, and `RuleTable::plus` is 1.74% of the samples, 1.1% of
-    it the copy of the round table (`clone`) and 0.2% the index insert and shift. Of the leaves, allocation rises most
-    (`_mi_page_malloc_zero` 4.6% against 2.7%), then hash probes (`_mm_movemask_epi8` 5.0% against 3.8%) and term `eq`
-    (3.8% against 2.7%), while `match_in` falls (3.8% against 4.3%); the two profiles' sample totals do not compare (other
-    sessions' load). Timed (y1, run `2026-11-30-e2-y1-w1time2`, script `docs/runs/2026-11-29/scripts/w1time.sh`: salt
-    4's W50 sweep at cap 50, P = afb9e4c, W = 3446fd0, large pages off, one round, P then W, under `run.ps1 -Timed` at
-    10.5% load, every loop's rules equal to the gate's), W's job CPU is 1350 s against P's 1541 s (-12.4%) and its wall
-    196 s against 216 s (-9.4%). Two more rounds in both orders (h1, run `2026-11-30-h1-y1-w1time`, same script and
-    conditions at 11.2% load) repeat it: W - P job CPU -183.8 and -186.2 s (-12.1%; W first -186.2, second -183.8, so
-    running second costs W about 1 s) and wall -19.1 and -19.9 s (-9.0%), P's job CPU 1533-1541 s over all three
-    rounds. The sweep's own count (i1, run `2026-11-30-i1-swcount`, script `docs/runs/2026-11-30/scripts/swcount.sh`:
-    the same exes with `docs/runs/2026-11-30/patches/envsub.patch`, which lets the counting task pass the sweep its
-    settings, one sweep per arm in the order P W W P on CPUs 0-5, all three processes summed, every loop's rules equal to
-    the gate's) is 5899.6 G instructions for W against 6847.2 G for P (-13.8%; P 6856.1 and 6838.4 G, W 5909.6 and
-    5889.5 G). So the cut is fewer instructions: it is larger than the 12.1% in job CPU, which leaves W about 2% more
-    CPU per instruction, and larger than the 8.2% counted on w1's mine 0. Where that 2% goes (j3, run
-    `2026-11-30-j3-pmcpair`, script `docs/runs/2026-11-30/scripts/pmcpair.sh`: the sweep's six mines, which carry its
-    instructions, each profiled alone under pmcprof with the same exes plus `icmine.patch`, P and W back to back at
-    matched load, 33-44%): summed, W runs 0.861 of P's instructions and 0.881 of its cycles (i1's count 0.862, y1's job
-    CPU 0.879), so CPI rises 0.8311 to 0.8505, mix +0.0112 and rate +0.0083. Mix is positive in all six mines: the work
-    w1 removes (`RuleTable::sorted`, `Term::occurrences`, `rule_weight`, term `cmp`) was cheaper per instruction than
-    what remains. The rate term changes sign between mines except for one function, `vcruntime140.dll` (memory copies),
-    whose IPC falls in every mine (0.72-0.79 to 0.50-0.66), +0.0055 of the summed rate. The copies' callers (l2, run
-    `2026-11-30-l2-memmove`, scripts `docs/runs/2026-11-30/scripts/memmove.sh` and `callers.sh`: W's l2m1 under pmcprof
-    with stacks, each copy sample's first four church-bv frames; copies are 3.7% of its cycles) are mostly not the
-    insert's shift: `RuleTable::plus`'s `self.clone()` of the round's table takes 1180 of 4767 copy cycles on 153 of 1929
-    copy instructions (about 7.7 cycles per instruction against 2.5 for all copies), its `Vec::insert`s 92, and the
-    reallocation of the cloned rule vector the insert then grows (a clone has no spare capacity) 137 more; together about
-    1.1% of the mine's cycles. The other copies are spread: `JoinEq` splices in the join (442 counting their
-    reallocations), hash-table probes, `ValueMemo::first_difference` and vector growth elsewhere.
 - **Cost.** Job CPU 6129 s against A's 6324 s (C0 6512 s); other sessions' load was 56% at launch, so CPU is weak here.
 - **Limits.** Counts only, the same screen as c1. The committed `held_lt` file was drawn against c1's 63-stream served
   set; with `lt` on top, 1 of its 1000 laws is a twin of a served law (`held_lt_twins_of_lt_on_top`), too few to matter.
+
+### Where a mine's scoring work goes, and how much of it is cut (y2 to l2, 2026-11-27 to 11-30)
+
+w1's 728 `lt` extras a mine (above, "After the merge (v1)") cost 26x the matches. These items find where that work
+goes and cut it; the cuts apply to every mine, with `lt` on top or not. Each names its own run.
+
+- **y2: w1's 26x is the mine's scoring, not the served rules.** Matches while serving rise only 35.3 M to 38.8 M
+  (+10%); while mining they rise 2.08 G to 54.3 G. A candidate is already scored only on the laws whose trace it can
+  touch (`affected`, `miner/rounds.rs`), so the cost is scorings x laws a scoring x work a law, per mine (18 mines
+  an arm): rounds 73 to 208 (2.85x, one rule a round) at 279 to 648 scorings a round (2.32x), so 20 k to 135 k
+  scorings (6.7x); 10.7 to 29.4 laws a scoring (2.75x), so 216 k to 3.97 M law evaluations (18.4x); and 556 to 760
+  matches a law evaluation (1.37x). Join searches rise 25x (0.15 M to 3.82 M a mine) and 463 of the 466 s they take
+  are failed searches. No few rules carry the cost: it grows with every `lt` law served.
+- **z1: taking several rules a round does not cut the cost.** `RULEMINER_BATCH` adds, after a round's winner, every
+  scored candidate with a gain on laws none taken touches (`miner/rounds.rs`, `disjoint_batch`, deleted in 21e7694 by decision a1). Run `2026-11-27-z1-batch`
+  (main `0846a32`, script `docs/runs/2026-11-27/scripts/batch.sh`, numbers `docs/runs/2026-11-27/batch-summary.txt`):
+  off, Z0 has the rules of X0 in 9 of 9 loops. On, a round rarely has a second taker: 11 batch rules in 1275 rounds on
+  a plain run (ZB, control 3490 against 3502, matches -2.9%) and 46 in 3672 on w1's `lt` extras (ZW: rounds -2.2%,
+  matches -1.2%, control 3416 against 3473, `held_lt` 993 against 828). A round scores only the candidates whose bound
+  reaches the best gain so far, and those that gain mostly touch the winner's laws, so the rounds factor stays.
+- **c1: most scorings gain nothing, a seeded memo does not pay, and the failed searches are half the mine.** A probe
+  (run `2026-11-28-c1-joinprobe`, patch `docs/runs/2026-11-28/patches/joinprobe.patch` on c4d4962, script
+  `docs/runs/2026-11-28/scripts/joinprobe.sh`) reruns MW1's salt 1 mine 0 (243 rules) alone: with the probe off and on,
+  the chosen rules and the join's counts (6355049 searches, 90469 met) equal the saved log's. 154175 of its 197084
+  scorings (78%) gain nothing and take 4.55 M of its 6.52 M scored law evaluations (70%); rescored on the main thread
+  (every 16th, 12441), they take 84% of the scoring time and 81% of the searches. Seeding each scoring with the last
+  evaluation's memo, cut to what the candidate cannot touch (`RewriteMemo::filtered`), gives every gain unchanged (12441
+  of 12441) but cuts searches only 5.7% and scoring time 18%, and the cut costs 9.4 s to save 4.3 s; that suggests (not measured) a candidate's searches are mostly new pairs, made by its
+  own rewriting. A samply profile with debug info of the mine with the probe off (826 k busy samples; 7.6% of stacks cut
+  at the frame limit, so callers read up to that low) puts `join_search` at 49.9% of the mine: `join_walk` 46.2%, of it
+  the step callback 24.4% (`subst_pat` 7.5%, `subst_sig` 4.2%, its own code 9.5%), `match_pat` 5.3% and the pattern
+  index 5.8%; `rewrite` under `rewrite_plan` is 17.5%, `RuleTable::new` (a rule table built per scoring,
+  `Rules::with_mined`) 4.9%, and the winners' proofs (`Prover::holds`) 7.0%. With 99% of searches failing (98.6% of
+  the count, 99.5% of their time), failed searches are about half the mine's CPU.
+- **e1: a tighter gain bound cuts 4.5% of the candidates that reach the winner's gain, and 0.3% of their laws.** A
+  read-only survey (each claim checked by two skeptics) found one tightening argued to keep every winner: a straggler
+  that a candidate reaches only through a join step (its left side matches no rewriting item it would come before)
+  cannot change size, since size comes from `normal`'s rewrites alone and the join neither rewrites nor spends their
+  budget, so its size drops out of the bound and its 1000 stays. The argument is read from the code, not tested. A replay
+  of c1's mine (run `2026-11-28-e1-boundprobe3`, patch `docs/runs/2026-11-28/patches/boundprobe.patch` on b576155,
+  script `docs/runs/2026-11-28/scripts/boundprobe.sh`) counts, in each round with a winner (259 of 260), the candidates
+  not yet chosen whose bound reaches the winner's gain. No scored gain exceeds the tightened bound (0 of 197084; the
+  candidates it newly excludes are never scored, so this checks only the others), and the chosen rules equal the saved
+  log's. 196211 candidates reach the gain with today's bound and 187337 with the tightened one (-4.5%), touching 5790665
+  and 5771154 laws (-0.3%). With every size term dropped, which is no bound but a ceiling for any size tightening (a lower
+  bound on normal forms, a size pass before the join), 145662 (-25.8%) and 5704429 laws (-1.5%). The candidates cut touch
+  2.2 laws each (1.7 at the ceiling) against 29.5 on average; probably the 1000 per affected uncovered straggler keeps the
+  costly ones above the winner, so only knowing which stragglers a candidate cannot fix, or a cheaper scoring, would
+  reach them (inference; laws touched stand in for cost, not timed). Not built.
+- **g1: an exact early cut saves 2-4% of the scorings' join terms; a lower visit cap saves far more and loses meets.** A
+  probe (run `2026-11-28-g1-cutprobe`, patch `docs/runs/2026-11-28/patches/cutprobe.patch` on 06dbeff, script
+  `docs/runs/2026-11-28/scripts/cutprobe.sh`) on the same mine, its chosen rules and join counts equal to the saved log's,
+  counts two cuts without making either. The exact one, the floor abort, stops a candidate's scoring once its laws
+  scored so far plus the bound's potentials of the rest fall below the chunk's floor: simulated on all 197084 scorings,
+  no aborted candidate had a gain at the floor, and the terms its joins reach after the abort point are 9.7 M of 510.4 M
+  (1.9%), or 19.3 M (3.8%) with every size known first, although it aborts 40% (74%) of the candidates: it fires only near
+  their last laws. The inexact one is a lower visit cap for scoring. The join's visit cap enters only its loop test,
+  so a search at a lower cap is a prefix of the search at 100, and the counts follow from one run. On the scoring workers
+  (552 M terms reached by failed searches, 90309 met) a cap of 70 cuts the failed searches' terms 24% and loses 11.5% of
+  the meets; 50 cuts 42% and loses 22%; 30 cuts 61% and loses 50%. The meets lost are what makes it inexact: a candidate
+  whose gain needs one is missed, so it needs the held-out and loop gate, not an A/A.
+- **g3: no cheap exact test that a candidate cannot fix a straggler.** A read-only survey (two skeptics) found only
+  narrow exact tests. A test that reads only the base trace sees where a candidate first diverges, which is `affected`,
+  not whether the diverged rewriting closes the law, which is what scoring computes. The two broader ideas are inexact.
+  Reusing a law's verdict across rounds misses joins the grown store would now serve. A candidate touching one failing
+  operand can still fix the law, because a shorter rewriting leaves step budget for the other operand.
+- **j1: serving a scoring's table as one rule over its worker's table for the round, not a rebuild, does 7.6% more
+  work.** `Rules::plus` (branch `overlay`, kept as `docs/runs/2026-11-28/patches/overlay.patch` on f126bf5) builds each
+  scoring worker's table once a round and gives a candidate that table plus its one rule, merged at its `run_order`
+  position, where main builds a whole `RuleTable` per scoring (`Rules::with_mined`, 4.9% of the mine in c1's profile).
+  It is exact: the gate (run `2026-11-28-j1-ovgate2`, script `docs/runs/2026-11-28/scripts/ovgate.sh`, salts 1-3) gave
+  rules same in 9 of 9 loops with and without w1's env, walk counts equal and op counts (term construction) 1.07% and
+  0.62% lower. On w1's mine 0 as one process (script `docs/runs/2026-11-28/scripts/icmine.sh`, patch
+  `docs/runs/2026-11-28/patches/icmine.patch`, large pages off, pinned to one CPU; run `2026-11-28-j1-icmine-count`) it
+  retired 2578.7-2579.0 G instructions against main's 2396.3-2396.7 G (order C P P C): 7.6% more, against a 0.02%
+  spread. Samply profiles of both (runs `2026-11-28-j1-icmine-prof`, `2026-11-28-j1-icmine-prof2`) show the rebuild's
+  frames gone (`rule_weight`, `occurrences`: 2.4% of main's samples) and more in `join_walk` (3.3% of samples against
+  2.0%), in an unresolved frame `fun_1c010` (3.2% against 1.2%) and in lookup frames not in main's top 40
+  (`mem::replace` 1.2%, `rules::class` 0.9%, `PatIndex::get` 0.5%): the merged lookups cost more per step than the
+  rebuild costs per scoring. The two profiles' sample totals do not compare (main's ran beside builds). Not merged;
+  `PARKED.md`, "Scoring's rule table as one rule over the worker's table".
+- **i1: a scoring visit cap of 50 halves the mine's join steps with w1's env and holds M and held-out M (salts 1-6),
+  for 7-19% less job CPU.** `RULEMINER_SCORE_VISIT` (merged as the default in 44b0c00 by decision m1, `miner/rounds.rs#score_visit`; gated as 1e0c730 on f126bf5: `Job::visit`, set on the scoring workers only;
+  the round's evaluation and the winners' proofs keep 100) was gated against main's exe (run `2026-11-28-i1-scgate2`,
+  script `docs/runs/2026-11-28/scripts/scgate.sh`, salts 1-3, JOBS=2). At 100 it is main: rules same in 9 of 9 loops.
+  Without env, cap 70 gave M 342 and held-out M 3557 against 344 and 3502 (walk -30%, match -23%, op -16%); cap 50 gave
+  343 and 3562 (walk -49%, match -37%, op -27%). With w1's env (`LT_ON_TOP=1`, `LT_EXTRAS_N=728`), cap 70 gave M 446 and
+  held-out M 3432 against 445 and 3473 (walk -35%, match -27%, op -22%); cap 50 gave 444 and 3421 (walk -57%, match
+  -45%, op -38%), held-out lower in all three salts (by 11-26). So g1's lost meets do not reach the result: the rules
+  change, M holds within 2 and held-out M within 1.7% either way, against per-salt swings of up to 4%. Job CPU fell from
+  22780 s to 9632 s at cap 50, but the controls were cached from earlier runs and the arms ran at 72% machine load, so
+  that ratio is direction only; the work counts carry the verdict. Salts 4-6 (run `2026-11-28-l3-scgate`, cap 50 only,
+  fresh controls at 6% machine load) reversed the w1 sign: held-out M 3419 against 3315 (higher in all three salts), M
+  453 against 449; without env 3559 against 3359, M 349 against 345. Over salts 1-6, cap 50 gives held-out M 6840
+  against 6788 (+0.8%) with w1's env and 7121 against 6861 (+3.8%) without, so the earlier -1.5% was salt noise. Job CPU
+  on the quiet run fell only 19% with w1's env (8395 s against 10415 s) and 7% without (450 s against 485 s), against
+  walk cuts of 57% and 50%. On one mine alone the gap shrinks (m3, run `2026-11-28-m3-icmine`, script
+  `docs/runs/2026-11-28/scripts/icmine_m3.sh`): w1's mine 0 at cap 50 (main at 21623f5) retired 1511.7-1512.0 G
+  instructions against cap 100's 2397.3-2397.9 G (order C N N C, spread 0.02%), 37% fewer, near the op and match cuts
+  (38%, 45%), in 78 s of wall against j1's 112 s. Its samply profile is flat like cap 100's: no new hot frame, the join's
+  shares a little lower and the per-scoring table rebuild's (`rule_weight`, `occurrences`) 3.2% against 2.4%. So walk
+  falls further than work because a join step is only part of a scoring's cost, and the gate's smaller CPU drop is not
+  explained by this mine: its mines ran two arms at a time (JOBS=2, about 12 busy threads), and mine 0's wall on the same loop-1
+  input went -20%, +22% and -20% between arms in salts 4-6. Counting the gate's own loop-1 W50 mines (p2, run
+  `2026-11-29-p2-icgate`, script `docs/runs/2026-11-28/scripts/icgate.sh`; each mine rebuilt from the gate's saved law
+  file and base, one exe with `RULEMINER_SCORE_VISIT=100` for the control, both arms' s4 mine 1 reproducing the saved
+  rules) gives 7290 G at cap 50 against 10133 G, 28% fewer: mine 0 -32%, -22%, -33% and mine 1 -33%, -19%, -26% over
+  salts 4-6, on CPUs 0-5 (A/A spread 0.10%, run `2026-11-28-p1-icount-aa`). So the gate's mines do 28% less work, not
+  37% (w1's mine 0 saves more than these). Loop 2's mines save more (y4, run `2026-11-29-y4-loop2count`, script
+  `docs/runs/2026-11-29/scripts/loop2count.sh`, the same recipe with s4's loop-2 mines 0 and 1 reproducing the saved
+  rules): 6408 G against 9713 G, 34% fewer; mine 0 -40%, -41%, -34% and mine 1 -20%, -29%, -15% over salts 4-6. Counting the gate's whole W50 sweeps (q2, run `2026-11-29-q2-icsweep2`,
+  script `docs/runs/2026-11-28/scripts/icsweep.sh`; main with large pages off, the gate's sweep recipe, every loop's
+  rules equal to the gate's) gives 21288 G at cap 50 against 31263 G, 32% fewer (salts 4-6: -32%, -33%, -30%), against
+  job CPU's -23%, -19%, -17%. So the gap is not work, which falls more over the whole sweep than in loop 1: cap 50's
+  CPU time per retired instruction was 18% higher in the gate (0.394 against 0.333 ns). Timing salt 4's sweep one arm
+  at a time (r1, run `2026-11-29-r1-timesweep3`, script `docs/runs/2026-11-29/scripts/timesweep.sh`; q2's exe, 3
+  alternated rounds on a quiet machine, every run's rules equal to the gate's) splits it: job CPU 1620 s at cap 50
+  against 2208 s (median; B won 3/3, B/A 0.734), wall 229 s against 293 s (0.781). Per instruction that is 0.236
+  against 0.217 ns, 9% more at cap 50 alone, against 14% in the gate's salt 4 (0.320 against 0.281 ns): about 3/5 of
+  the gap is cap 50 alone and 2/5 the JOBS=2 contention, which also cost both arms about 30% more CPU per
+  instruction than running alone. That 9% is not cycles per instruction, at least in w1's mine 0: sampling its
+  retired instructions and cycles per function (u2, run `2026-11-29-u2-ipcprof`, script
+  `docs/runs/2026-11-29/scripts/ipcprof.sh`; the Samply task's `pmcprof` mode, a stack every 4e6 instructions and
+  every 4e6 cycles, CPUs 0-5, both arms' rules equal to j1's and m3's) gives cap 50 0.63 of the instructions and
+  0.61 of the cycles, CPI 0.994 against 1.028 (3% lower). Split by function (`ipc_split.py`), the mix moves +0.118
+  CPI (`join_walk`, the highest-IPC function at 1.67, falls from 31% to 21% of instructions, and the table rebuild,
+  allocation and term building grow) and every function's own rate moves -0.152 (mostly allocation, `rewrite_memo`
+  and term interning, at higher IPC). So r1's extra CPU per instruction is time per cycle (clock frequency,
+  unmeasured here) or the sweep's other mines, not a worse instruction mix (inference; a `pmcprof` of salt 4's sweep
+  would tell). In salt 4's own mines it is the mix (y3, run `2026-11-29-y3-pmcmines`, script
+  `docs/runs/2026-11-29/scripts/pmcmines.sh`: the same sampling on r1's code, f6b3d89, over loops 1 and 2, mines 0
+  and 1, all eight runs' rules equal to the gate's). Summed over the four mines, cap 50 retires 0.674 of the
+  instructions in 0.758 of the cycles, CPI 1.190 against 1.057 (+12.5%), and the split is all mix (+0.133, rate
+  -0.001). Again `join_walk` (IPC 1.79) falls from 31% to 20% of instructions, while allocation, term building and
+  the table rebuild (`rule_weight`, `occurrences`, `RuleTable::sorted`, which w1 removes) grow. The mix term is
+  positive in every mine (+0.08 to +0.21). The per-mine rate terms are not: two runs read about 0.5 CPI high, cap
+  100's loop-1 mine 0 and cap 50's loop-2 mine 0 (CPI 1.46 and 1.68 against 0.88-1.01 for the other mine-0 runs),
+  with the extra cycles spread over allocation, thread-locals, `memcpy`, `Cells::find` and the kernel. Since that hit
+  one run in each arm, it reads as load from other sessions rather than the cap (inference). A rerun of the four
+  mine-0 runs supports that (b3, run `2026-11-29-b3-pmcmines0`, same script with each recording's total CPU load
+  logged, the run's own 37.5% included). At 77-90% load, all four read CPI 1.25-1.65. The mix terms stayed positive
+  (+0.17 and +0.24), while the rate terms moved (-0.21 and -0.12). So on this machine a mine's CPI moves by up to 75%
+  with load, the mix term holds its sign, and per-function rates need a quiet machine. A third run of all eight (d1,
+  run `2026-11-30-d1-pmcmines-quiet`, started once total load had stayed under 15% for 30 s) met 49-90% load again
+  from other sessions arriving mid-run. Its mix terms are again positive in every mine (+0.07 to +0.11, +0.089
+  summed), and each rate term follows which arm recorded under more load: +0.13 and +0.49 where cap 50's recording
+  was the busier (79 against 53%, 89 against 72%), -0.08 where cap 100's was (90 against 74%), and +0.006 in the one
+  pair at near-equal load (58 against 49%), where the whole rise (+0.090) is mix. So per-function rates are read
+  from pairs at near-equal load, not from a quiet window, which other sessions fill within minutes. The two outliers
+  cancel in y3's sum. So cap 50's extra CPU per instruction is the work it keeps: it cuts the
+  join's cheap walking more than the rest. That also reconciles w1's mine 0 (u2), where a lower rate outweighed the
+  same mix shift.
+- **x1: one scoring's table build over a mean scoring's 133 mined rules retires 0.53 M instructions.** An ignored test
+  (run `2026-11-29-x1-tableprobe3`, patch `docs/runs/2026-11-29/patches/tableprobe.patch` on afb9e4c, script
+  `docs/runs/2026-11-29/scripts/x1probe.sh`; icount, 3 runs an arm on CPU 4, spread at most 0.04%) builds
+  `Rules::with_mined` 1000 times over the first k of j1's 243 chosen rules: 0.098 M a build at k 0 (the 54 fixed rules
+  and the join's tail laws), 0.532 M at 133 and 0.942 M at 243, so about 3.3-3.5 k per mined rule, rising a little with
+  k. That is the survey's estimate (0.58 M) from the cap-50 profile's 7.6% `with_mined` share.
+- **A scoring's table as the round's table plus one rule: 8.2% less work, rules unchanged (w1).** Each scoring
+  worker installs the round's table once a pick (`miner/rounds.rs#round_rules`, the base and chosen rules), and a
+  candidate's scoring gets that table with its one rule inserted (`rewrite/rules.rs#plus`): the rule at its stable
+  `run_order` place, its rule and join index entries added and the later ones shifted, its join steps spliced in at
+  the place `join_from` keeps for it. The table is the one `with_mined` builds, field for field
+  (`a_rule_added_to_a_table_gives_the_table_built_with_it`, with and without ablation), so unlike j1's overlay the
+  lookups are main's and cost the same per step. Gate (run `2026-11-29-w1-gate`, script
+  `docs/runs/2026-11-29/scripts/w1gate.sh`; B = afb9e4c, W = B with the change, both with `icmine.patch` and large
+  pages off): w1's mine 0 chooses the same rules as m3's mine at cap 50 (242) and j1's at cap 100 (243) in both arms,
+  and at cap 50 W retires 1391.0-1392.5 G instructions against B's 1515.4-1515.7 G (order B W W B, CPUs 0-5), 8.2%
+  fewer: a little more than the profile's 7.6% `with_mined` share, the allocation of a whole table included. A samply
+  profile of W's mine (y2, run `2026-11-29-y2-w1prof`, script `docs/runs/2026-11-29/scripts/w1prof.sh`, rules as m3's;
+  exact frame shares from a rebuild of the same exe whose self table matched, run `2026-11-29-y2-frames`) has no new hot
+  frame: `rule_weight` and `occurrences` (3.2% before) are gone, and `RuleTable::plus` is 1.74% of the samples, 1.1% of
+  it the copy of the round table (`clone`) and 0.2% the index insert and shift. Of the leaves, allocation rises most
+  (`_mi_page_malloc_zero` 4.6% against 2.7%), then hash probes (`_mm_movemask_epi8` 5.0% against 3.8%) and term `eq`
+  (3.8% against 2.7%), while `match_in` falls (3.8% against 4.3%); the two profiles' sample totals do not compare (other
+  sessions' load). Timed (y1, run `2026-11-30-e2-y1-w1time2`, script `docs/runs/2026-11-29/scripts/w1time.sh`: salt
+  4's W50 sweep at cap 50, P = afb9e4c, W = 3446fd0, large pages off, one round, P then W, under `run.ps1 -Timed` at
+  10.5% load, every loop's rules equal to the gate's), W's job CPU is 1350 s against P's 1541 s (-12.4%) and its wall
+  196 s against 216 s (-9.4%). Two more rounds in both orders (h1, run `2026-11-30-h1-y1-w1time`, same script and
+  conditions at 11.2% load) repeat it: W - P job CPU -183.8 and -186.2 s (-12.1%; W first -186.2, second -183.8, so
+  running second costs W about 1 s) and wall -19.1 and -19.9 s (-9.0%), P's job CPU 1533-1541 s over all three
+  rounds. The sweep's own count (i1, run `2026-11-30-i1-swcount`, script `docs/runs/2026-11-30/scripts/swcount.sh`:
+  the same exes with `docs/runs/2026-11-30/patches/envsub.patch`, which lets the counting task pass the sweep its
+  settings, one sweep per arm in the order P W W P on CPUs 0-5, all three processes summed, every loop's rules equal to
+  the gate's) is 5899.6 G instructions for W against 6847.2 G for P (-13.8%; P 6856.1 and 6838.4 G, W 5909.6 and
+  5889.5 G). So the cut is fewer instructions: it is larger than the 12.1% in job CPU, which leaves W about 2% more
+  CPU per instruction, and larger than the 8.2% counted on w1's mine 0. Where that 2% goes (j3, run
+  `2026-11-30-j3-pmcpair`, script `docs/runs/2026-11-30/scripts/pmcpair.sh`: the sweep's six mines, which carry its
+  instructions, each profiled alone under pmcprof with the same exes plus `icmine.patch`, P and W back to back at
+  matched load, 33-44%): summed, W runs 0.861 of P's instructions and 0.881 of its cycles (i1's count 0.862, y1's job
+  CPU 0.879), so CPI rises 0.8311 to 0.8505, mix +0.0112 and rate +0.0083. Mix is positive in all six mines: the work
+  w1 removes (`RuleTable::sorted`, `Term::occurrences`, `rule_weight`, term `cmp`) was cheaper per instruction than
+  what remains. The rate term changes sign between mines except for one function, `vcruntime140.dll` (memory copies),
+  whose IPC falls in every mine (0.72-0.79 to 0.50-0.66), +0.0055 of the summed rate. The copies' callers (l2, run
+  `2026-11-30-l2-memmove`, scripts `docs/runs/2026-11-30/scripts/memmove.sh` and `callers.sh`: W's l2m1 under pmcprof
+  with stacks, each copy sample's first four church-bv frames; copies are 3.7% of its cycles) are mostly not the
+  insert's shift: `RuleTable::plus`'s `self.clone()` of the round's table takes 1180 of 4767 copy cycles on 153 of 1929
+  copy instructions (about 7.7 cycles per instruction against 2.5 for all copies), its `Vec::insert`s 92, and the
+  reallocation of the cloned rule vector the insert then grows (a clone has no spare capacity) 137 more; together about
+  1.1% of the mine's cycles. The other copies are spread: `JoinEq` splices in the join (442 counting their
+  reallocations), hash-table probes, `ValueMemo::first_difference` and vector growth elsewhere.

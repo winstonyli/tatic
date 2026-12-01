@@ -531,8 +531,8 @@ impl<'a> Rounds<'a> {
 
 
 /// A scoring's join visit cap: 50 (`RULEMINER_SCORE_VISIT` overrides), never above the job's own `JOIN_VISIT`. Over salts
-/// 1-6 it held M and held-out M against 100 at 50-57% fewer join steps (docs/tier-cycle/, "`lt` served on top of main's
-/// laws: the control still rises (j1, 2026-11-27)", i1). The round's evaluation and the winners' proofs keep `JOIN_VISIT`.
+/// 1-6 against 100 it cut the join walk 49-57% and raised held-out M 0.8-3.8% (docs/tier-cycle/, "Where a mine's scoring
+/// work goes, and how much of it is cut", i1 and l3). The round's evaluation and the winners' proofs keep `JOIN_VISIT`.
 fn score_visit(job: &Job) -> usize {
     job.setup().or("RULEMINER_SCORE_VISIT", 50.min(crate::rewrite::join_visit(job)))
 }
