@@ -453,43 +453,43 @@ pub fn rewrite_law_proves_add_conjectures_from_the_library_lemmas() {
 }
 
 #[test]
-pub fn a_law_over_lemma_parameters_discharges_to_a_closed_proof() {
+pub fn a_law_over_lemma_entries_checks_against_the_replayed_table() {
     let job = &mut Job::new(Setup::process());
     tatic_kernel::scoped(|| {
         let v = |i: usize| Term::v(i);
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
         let (p, s) = rewrite_law(job, 2, 3, &op(0, op(0, v(2), v(0)), v(1)), &op(0, v(1), op(0, v(0), v(2)))).expect("comm+assoc");
-        assert!(job.lemmas.params.as_ref().is_some_and(|(.., b)| !b.is_empty()), "no lemma was bound");
-        assert!(check(&Ctx::new(), &p, &s).is_err(), "a proof over lemma parameters is not closed");
-        job.lemmas.ck("over parameters", &p, &s);
-        // a machine proof's case lemmas are parameters too
+        assert!(!job.lemmas.table.globals.is_empty(), "no lemma was proved");
+        assert!(check(&Ctx::new(), &p, &s).is_err(), "a proof citing lemma entries needs the table");
+        job.lemmas.ck("over entries", &p, &s);
+        // a machine proof's case lemmas are entries too
         let add = |a: Term, b: Term| op(0, a, b);
         let (pm, sm) = add_tree_law(job, 2, 3, &add(add(v(0), v(1)), v(2)), &add(v(0), add(v(1), v(2)))).expect("assoc3");
-        assert!(check(&Ctx::new(), &pm, &sm).is_err(), "the machine proof's lemmas are not parameters");
-        job.lemmas.ck("machine over parameters", &pm, &sm);
-        // a lemma whose proof uses lemmas bound before it: a rule proved through a machine proof
-        let scopes = |job: &Job| job.lemmas.params.as_ref().map_or(0, |(_, b)| b.len());
-        let before = scopes(job);
+        assert!(check(&Ctx::new(), &pm, &sm).is_err(), "the machine proof's lemmas are not entries");
+        job.lemmas.ck("machine over entries", &pm, &sm);
+        // a lemma whose proof cites entries before it: a rule proved through a machine proof
+        let before = job.lemmas.table.globals.len();
         let (l, r) = (add(op(4, v(0), v(1)), v(2)), add(op(4, v(2), v(1)), v(0)));
         let (pr, sr) = shared_lemma(job, "nested".into(), |job| prove_rule(job, 2, 3, &l, &r).expect("rule"));
-        assert!(scopes(job) >= before + 2, "the rule's proof bound no lemma of its own");
-        let all = apps(lam(sm, lam(shift(&s, 0, 1), lam(shift(&sr, 0, 2), var(2)))), vec![pm, p, pr]);
-        ck("discharged", &discharge(job, all), &sm);
+        assert!(job.lemmas.table.globals.len() >= before + 2, "the rule's proof proved no lemma of its own");
+        // every entry proves again from nothing, in order, to the same statement, and the laws check against that table
+        let t = job.lemmas.replay().expect("replay");
+        assert!(t.globals == job.lemmas.table.globals, "the replayed table differs");
+        for (name, p, s) in [("law", &p, &s), ("machine", &pm, &sm), ("rule", &pr, &sr)] {
+            t.check(p, s).unwrap_or_else(|e| panic!("{name} against the replayed table: {e}"));
+        }
     })
 }
 
 #[test]
-pub fn a_second_discharge_in_a_job_applies_only_the_lemmas_bound_after_the_first() {
+pub fn a_replay_refuses_a_lemma_loaded_without_its_proof() {
     let job = &mut Job::new(Setup::process());
     tatic_kernel::scoped(|| {
-        let lemma = |n: usize| (good_lit(n, 0), app(good_bv(n), lit(n, 0)));
-        let (ra, sa) = shared_lemma(job, "A".into(), |_| lemma(2));
-        ck("A", &discharge(job, ra), &sa);
-        let (rb, sb) = shared_lemma(job, "B".into(), |_| lemma(3));
-        assert!(discharge(job, rb) == app(lam(sb, var(0)), lemma(3).0), "the second discharge applies B's proof alone");
-        // A asked for again after a discharge is bound afresh, not the ended scope's parameter
-        let (ra, _) = shared_lemma(job, "A".into(), |_| lemma(2));
-        ck("A again", &discharge(job, ra), &sa);
+        let (p, s) = (good_lit(2, 0), app(good_bv(2), lit(2, 0)));
+        job.lemmas.prove("A", p, s);
+        assert!(job.lemmas.replay().is_ok());
+        job.lemmas.postulate(app(good_bv(3), lit(3, 0)));
+        assert!(job.lemmas.replay().is_err_and(|e| e.contains("entry 1 is a postulate")));
     })
 }
 

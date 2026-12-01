@@ -26,7 +26,7 @@ pub fn state_encoding_search_proves_three_leaf_sum_laws() {
 }
 
 /// tree_proof's terms, its lemmas' statements and bodies, and its shared_lemma keys, pinned across the StepProof extraction
-/// (w1 step 3). Each law gets a fresh Job, since discharge empties job.lemmas.
+/// (w1 step 3). Each law gets a fresh Job, so its table holds its own lemmas alone.
 #[test]
 fn tree_proof_terms_are_pinned() {
     let v = |i: usize| Term::v(i);
@@ -40,24 +40,24 @@ fn tree_proof_terms_are_pinned() {
     for (t1, t2) in laws {
         let job = &mut Job::new(Setup::process());
         tatic_kernel::scoped(|| {
-            let (p, _) = add_tree_law(job, 4, 2, &t1, &t2).unwrap();
+            let (p, s) = add_tree_law(job, 4, 2, &t1, &t2).unwrap();
             let mut bound: Vec<(String, (usize, u128))> =
                 job.lemmas.bound.iter().map(|(k, (_, s))| (k.clone(), tatic_kernel::term_sizes(&s.get()))).collect();
             bound.sort();
-            let whole = tatic_kernel::term_sizes(&discharge(job, p));
-            println!("PIN outer {:?} whole {whole:?} statements {bound:?}", tatic_kernel::term_sizes(&p));
+            job.lemmas.replay().and_then(|t| t.check(&p, &s)).expect("the proof against the replayed table");
+            println!("PIN outer {:?} statements {bound:?}", tatic_kernel::term_sizes(&p));
             // FNV-1a over the sorted keys and their statements' sizes: a stable digest, unlike std's DefaultHasher
             let digest = format!("{bound:?}").bytes().fold(0xcbf29ce484222325u64, |h, b| (h ^ b as u64).wrapping_mul(0x100000001b3));
-            pin.push((tatic_kernel::term_sizes(&p), whole, bound.len(), digest));
+            pin.push((tatic_kernel::term_sizes(&p), bound.len(), digest));
         })
     }
     // sizes recorded at 05f2ea6, before the extraction; digests at its key format, which the extraction kept byte for byte.
     // Laws 2 and 3 re-pinned at l3 and its reachable-only classes: a side over `-1` reaches only some carry vectors, so
     // it is guarded (with `absurd` and a preservation lemma); law 1 reaches every vector and kept its terms
     assert_eq!(pin, vec![
-        ((2396, 1447648), (3640, 1642684), 6, 11236109484798696133),
-        ((2412, 1381952), (3652, 1574369), 8, 7341305222612602438),
-        ((2361, 1445120), (3581, 1644893), 8, 11138411357742404317),
+        ((2396, 1447648), 6, 11236109484798696133),
+        ((2412, 1381952), 8, 7341305222612602438),
+        ((2361, 1445120), 8, 11138411357742404317),
     ]);
 }
 

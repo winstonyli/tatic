@@ -10,7 +10,7 @@ use std::str::FromStr;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
-use tatic_kernel::{Expr, PExpr, Postulates, Scope};
+use tatic_kernel::{Expr, PExpr, Postulates};
 
 use crate::rewrite::{JoinCost, JoinStoreUse, RewriteState, Rule, RuleKey, Rules, TableRule, Term};
 
@@ -264,35 +264,59 @@ pub struct Job {
     pub join_cost: JoinCost,
     /// This job's join visit cap over `JOIN_VISIT`, if it has its own (`rewrite::join_visit`; the miner's scoring workers).
     pub visit: Option<usize>,
-    /// The lemmas bound as parameters so far, and the proofs that mention them.
+    /// The lemmas proved so far, as a table of entries, and the proofs that cite them.
     pub lemmas: Lemmas,
     /// The distinct class-table replacements `classes::Classes::step` used, each with a proof (spec decision 2: counted
     /// apart from M, as a learning cost).
     pub table_steps: hashbrown::HashSet<(Term, Term)>,
 }
 
-/// A job's lemmas: each is checked once and bound as a parameter of its statement (`rewrite::shared_lemma`), so a law
-/// using it is checked against the parameter; `rewrite::discharge` ends them all. Everything here may mention the
-/// parameters, so it lives and ends with them.
+/// A job's lemmas: each is checked once and kept as an entry of the job's table (`rewrite::shared_lemma`), so a law using
+/// it is checked against the entry's `Const`. Everything here may cite the entries, so it lives and ends with the table.
 #[derive(Default)]
 pub struct Lemmas {
-    /// `shared_lemma`'s (parameter, statement) by key.
+    /// `shared_lemma`'s (entry, statement) by key.
     pub bound: hashbrown::HashMap<String, (PExpr, PExpr)>,
-    /// The parameters' builder and, per lemma, its scope and proof (`None`: a statement loaded from `LEMMA_CACHE`). A
-    /// proof may use the lemmas bound before it (a mined rule proved through a machine proof uses its case lemmas).
-    pub params: Option<(Postulates, Vec<(Scope, Option<PExpr>)>)>,
-    /// `machine::add_tree_law` results (a proof over the parameters, or none) by width, variable count and the two terms:
+    /// The lemmas' statements as entries, each a theorem checked against the entries before it (a mined rule proved
+    /// through a machine proof cites its case lemmas) or a statement loaded from `LEMMA_CACHE`. Empty, it checks as
+    /// `encoding::holds` does.
+    pub table: Postulates,
+    /// Per entry, its proof (`None`: loaded from `LEMMA_CACHE`), for `replay`.
+    #[cfg(test)]
+    pub proofs: Vec<Option<PExpr>>,
+    /// `machine::add_tree_law` results (a proof citing the entries, or none) by width, variable count and the two terms:
     /// the rewriter asks for the same pair again for every law and every mined candidate that reaches the same subterm.
     pub tree_laws: hashbrown::HashMap<(usize, usize, Term, Term), Option<(PExpr, PExpr)>>,
 }
 
 impl Lemmas {
-    /// Whether `e : ty`, against the parameters bound so far.
+    /// Whether `e : ty`, against the entries so far.
     pub fn holds(&self, e: &Expr, ty: &Expr) -> Result<(), String> {
-        match &self.params {
-            Some((ps, ..)) => ps.check_open(e, ty),
-            None => tatic_wasm::encoding::holds(e, ty),
+        self.table.check(e, ty)
+    }
+    /// Adds `statement` as an entry once `proof` checks against it, panicking with `name` when it does not.
+    pub fn prove(&mut self, name: &str, proof: Expr, statement: Expr) -> usize {
+        let pos = self.table.prove(statement, proof).unwrap_or_else(|e| panic!("{name}: {e}"));
+        #[cfg(test)]
+        self.proofs.push(Some(tatic_kernel::persist(proof)));
+        pos
+    }
+    /// Adds a statement an earlier process of this build checked (`lemma_cache`), with no proof.
+    pub fn postulate(&mut self, statement: Expr) -> usize {
+        #[cfg(test)]
+        self.proofs.push(None);
+        self.table.push(statement)
+    }
+    /// The table rebuilt from nothing by proving each entry again, in order, from its kept proof: `Err` on an entry
+    /// with no proof (a postulate) or one that no longer checks. Audits the table end to end with the kernel alone.
+    #[cfg(test)]
+    pub fn replay(&self) -> Result<Postulates, String> {
+        let mut t = Postulates::new();
+        for (i, p) in self.proofs.iter().enumerate() {
+            let p = p.as_ref().ok_or_else(|| format!("entry {i} is a postulate (loaded from LEMMA_CACHE)"))?;
+            t.prove(self.table.globals[i].get(), p.get())?;
         }
+        Ok(t)
     }
     /// `holds`, panicking with `name` when it fails.
     pub fn ck(&self, name: &str, e: &Expr, ty: &Expr) {

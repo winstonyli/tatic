@@ -448,6 +448,13 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   equation the kernel cannot derive by proof. Evidence: `docs/decisions/2026-11-30-a-more-novel-kernel.md`, "What
   blocks q2: the guard, not the width (t2, 2026-11-30)" and "Matching under beta (v2, 2026-11-30)", verified
   2026-11-30. Status: parked.
+- **A statement digest as the lemma cache's key (w3)** — what: key `lemma_cache`'s file by blake3 over a statement's
+  `bin::write` bytes, not by the builder's request key, so entries could be shared across builds and merged from
+  concurrent writers (a degenerate content-addressed table; positions stay inside a job). Why parked: no consumer: loops
+  share `lemmas.bin` in turn and sweeps keep one file per lane; a digest is a checksum, not evidence, and church-bv
+  would gain a dependency. Additive to the table, so nothing has to change first. Trigger: a library of lemmas shared
+  across builds or written by concurrent processes. Evidence: `docs/decisions/2026-11-30-a-more-novel-kernel.md`, "u1
+  against u3: positions or content hashes (2026-11-30)", verified 2026-11-30. Status: parked (by decision, w3).
 
 ## Kernel memos, footprint and allocation
 

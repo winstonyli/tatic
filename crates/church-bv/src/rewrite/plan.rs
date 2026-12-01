@@ -18,41 +18,30 @@ pub fn memo(key: String, build: impl FnOnce() -> (Expr, Expr)) -> (Expr, Expr) {
     (p, s)
 }
 
-/// A closed lemma `(proof, statement)` built once per key in the job: the proof is checked once (`Lemmas::ck`, against the
-/// lemmas bound before it) and the lemma is returned as a parameter of that statement, so a law using it is checked
-/// against the parameter, not the proof. `discharge` turns a term over parameters back into a closed one. A statement an
-/// earlier process of the loop checked is bound without building its proof (`lemma_cache`).
+/// A closed lemma `(proof, statement)` built once per key in the job: the proof is checked once against the lemmas before
+/// it and the statement becomes an entry of the job's table (`Lemmas::prove`), so the lemma is returned as that entry's
+/// `Const` and a law using it is checked against the entry, not the proof. A statement an earlier process of the loop
+/// checked becomes an entry without building its proof (`lemma_cache`, `Lemmas::postulate`).
 pub fn shared_lemma(job: &mut Job, key: String, build: impl FnOnce(&mut Job) -> (Expr, Expr)) -> (Expr, Expr) {
     if let Some(v) = job.lemmas.bound.get(&key).map(|(r, s)| (r.get(), s.get())) {
         return v;
     }
     let setup = job.setup().clone();
-    let (p, s) = match lemma_cache::lookup(&setup, &key) {
-        Some(s) if !lemma_cache::recheck(&setup) => (None, s),
+    let pos = match lemma_cache::lookup(&setup, &key) {
+        Some(s) if !lemma_cache::recheck(&setup) => job.lemmas.postulate(s),
         cached => {
             let (p, s) = build(job);
-            job.lemmas.ck(&format!("lemma {key}"), &p, &s);
+            let pos = job.lemmas.prove(&format!("lemma {key}"), p, s);
             match cached {
                 Some(c) => assert!(c == s, "LEMMA_RECHECK: the cached statement of {key} is not the one built"),
                 None => lemma_cache::record(&setup, &key, &s),
             }
-            (Some(p), s)
+            pos
         }
     };
-    let (ps, scopes) = job.lemmas.params.get_or_insert_with(|| (Postulates::new(), Vec::new()));
-    let sc = ps.open();
-    let r = ps.bind(s);
-    scopes.push((sc, p.map(tatic_kernel::persist)));
-    job.lemmas.bound.insert(key, (tatic_kernel::persist(r), tatic_kernel::persist(s)));
-    (r, s)
-}
-/// `body` with the job's lemma parameters discharged, innermost first: `(\r_0. .. ((\r_m. body) P_m) ..) P_0`, a closed
-/// term whose check re-checks every lemma proof `P_i` once. Ends the job's lemmas and everything that mentions them, so a
-/// lemma asked for later is bound afresh.
-#[cfg(test)]
-pub fn discharge(job: &mut Job, body: Expr) -> Expr {
-    let Some((mut ps, scopes)) = std::mem::take(&mut job.lemmas).params else { return body };
-    scopes.into_iter().rev().fold(body, |b, (sc, p)| app(ps.close(sc, Binder::Lam, b), p.expect("discharge needs every lemma's proof: run without LEMMA_CACHE").get()))
+    let (r, s) = (job.lemmas.table.get(pos), job.lemmas.table.globals[pos].clone());
+    job.lemmas.bound.insert(key, (tatic_kernel::persist(r), s.clone()));
+    (r, s.get())
 }
 
 /// `(value, GoodBv witness)` of `t` in context `[x, y, gx, gy]`.
@@ -204,7 +193,7 @@ impl Compiler {
             }
             Plan::Law(kind, l, r, args) => {
                 let k = args.len();
-                // Every law is checked once and used as a parameter of its statement (`shared_lemma`).
+                // Every law is checked once and used as a table entry of its statement (`shared_lemma`).
                 let prover = match kind {
                     LawKind::Rule(name) => format!("rule_{name}"),
                     LawKind::Assoc => "assoc".into(),

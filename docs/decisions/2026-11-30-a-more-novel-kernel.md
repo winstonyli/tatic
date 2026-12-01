@@ -38,7 +38,10 @@ Granule resources as grades, egg learned equalities; none gives one process that
 sequent core is justified only if resource grades must be checked by the kernel itself; an indexed type at term level
 would not need a new core. calf, MMT, Milawa and OBJ were judged from memory, not fetched.
 
-## Decision (pending)
+## Decision
+
+Decided 2026-11-30 (w1): no new core; church-bv's lemmas become theorem entries of one table ("Adopted: the
+lemma table", below). q2 stays parked (`PARKED.md`, "Mined rules as kernel conversion rules (q2)").
 
 The user's next step was to compare two extensions of the current kernel before any new core (q1 against q2): checked
 non-recursive definitions with unfolding, and an open rule set admitted by checks for typing preservation and
@@ -167,4 +170,16 @@ Not worth extending, by reading (no gate row was run with and without a table).
   hash) and delete nothing.
 - **Additive later, if a consumer appears:** key the persistent cache by a digest of the statement (blake3 over
   `bin::write` bytes; no stable content hash exists today, and `exe_identity`'s `DefaultHasher` is not stable across
-  Rust releases). No change to u1 is needed first.
+  Rust releases). No change to u1 is needed first. Parked (`PARKED.md`, "A statement digest as the lemma cache's key
+  (w3)").
+
+### Adopted: the lemma table (w1, 2026-11-30)
+
+u1 at its smallest, on main. `Postulates::prove` (from the spike, with its five tests) is the kernel's only change; the
+checker is untouched. A church-bv job's `Lemmas` holds one `Postulates`: `shared_lemma` adds a built lemma with
+`Lemmas::prove` and a cached statement with `Lemmas::postulate`, and returns the entry's `Const`. Deleted: the scope stack
+(`params`), `discharge`, the `LEMMA_TABLE` switch and every scope call in church-bv; `lemma_param_check.sh` keeps them out.
+The test-only `replay` proves every kept proof again into a fresh table and refuses a postulate; it replaces the
+discharge tests, and the machine's tree-proof pins keep their outer sizes and digests, losing only the closed-term size
+(`whole`). Suite: church-bv 205 passed, kernel 119 (run `2026-11-30-w1-tests`); a `rule-set-kernel-check` on 60 laws
+checks the same 58 with no cache, writing one and loading it (`2026-11-30-w1-cache60`).

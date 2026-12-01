@@ -171,6 +171,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Lag**: how many steps a machine's output trails its term's bits: a `shr1` reads the next position, so its machine waits one step instead, and a pair's sides are padded to the larger lag. An extra input marks the end of the operand bits for a latch (an `lt` of zero against it). `crates/church-bv/src/machine/lag.rs#Pair`
 - **Law**: an equation between two bit-vector terms; `crates/church-bv/src/rewrite/term.rs#Term` is the interned expression tree.
 - **Lemma cache**: on-disk cache of already-checked lemma statements shared by processes of one build. `crates/church-bv/src/lemma_cache.rs#Cache`
+- **Lemma table**: a church-bv job's lemmas as theorem entries of one `Postulates`, cited as `Const`s, so a law is checked against a lemma's statement and not its proof; `replay` audits it by proving every entry again. `crates/church-bv/src/job.rs#Lemmas`
 - **Lawfile**: text file of `lhs = rhs` lines handed to a worker task. `crates/church-bv/src/driver.rs#write_laws`
 - **Loop**: serve a batch, mine, serve the next batch under the new rules. `crates/church-bv/src/driver.rs#run_loop`
 - **Loop form / loop-form pass**: a tail self call written as `local.set`s of the parameter slots (last argument first) then `Br`, printed inside `loop $top`; the pass rewrites every function's tail self calls to it after lowering, by the printer's tail rule. `crates/tatic/src/jit/lower_wat.rs#loop_form`
@@ -185,7 +186,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Phase**: a residue class of the stream sequence. `crates/church-bv/src/streams.rs#residue`
 - **Plan / LawKind**: the rewriter's proof sketch and the name of the prover of each leaf. `crates/church-bv/src/rewrite/plan.rs#Plan`, `crates/church-bv/src/rewrite/plan.rs#LawKind`
 - **Pool**: `POOL=p` hands each mine p x n extras and `EXTRAS_SELECT` keeps n. `crates/church-bv/src/miner/config.rs#ExtrasPlan`
-- **Postulates**: the untrusted builder that grows `Globals`; each pushed type is checked to be a type, its inhabitation is assumed. `crates/tatic-kernel/src/postulates.rs#Postulates`
+- **Postulates**: the untrusted builder that grows `Globals`; each pushed type is checked to be a type, its inhabitation is assumed, unless it is added by `prove`, which first checks a closed proof of it against the entries before it (a theorem). `crates/tatic-kernel/src/postulates.rs#Postulates`
 - **PROMOTED**: mined rules frozen in code: learned once, then fixed. `crates/church-bv/src/rewrite/rules.rs#PROMOTED`
 - **prove_eq**: the cascade that closes a rewritten pair: refl, truth table, per-position check, mask reduction, join, machine. `crates/church-bv/src/rewrite/join.rs#prove_eq`
 - **prove_rule**: proves a rule itself before it is used; the every-input fallback is its last resort. `crates/church-bv/src/rewrite/rules.rs#prove_rule`
