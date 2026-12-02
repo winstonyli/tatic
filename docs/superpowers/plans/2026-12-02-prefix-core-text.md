@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 # Prefix core text (v1) Implementation Plan
 

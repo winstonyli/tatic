@@ -1,52 +1,101 @@
-# Surface syntax
+# Source text
+
+The source text is a prefix spelling of the core term (`crates/tatic/src/lang/term.rs`): one form per term
+constructor, operators named by their machine row, binders named. The reader is the exact inverse of the printer, so
+the text carries nothing the term does not. This file is the one home of the grammar, the reserved words and the
+round-trip law; `crates/tatic/src/lang/syntax.rs` implements them.
 
 ```rust
 use tatic::lang::{syntax, term::TermStore};
 
 let mut store = TermStore::new();
-let fact = syntax::parse(&mut store, "rec f n = if n <= 1 then 1 else n * f (n - 1)")?;
+let fact = syntax::parse(&mut store, "(rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))")?;
 ```
 
-`let`/`\`/`rec`/`if` all extend as far right as possible, so — as in most
-ML-family languages — they need parentheses as a function argument or an
-operand: `f (\x. x) (if c then 1 else 2)`, not `f \x. x if c then 1 else 2`.
-`let x = e1 in e2` is pure sugar for `(\x. e2) e1` (the term language has no
-separate `let` primitive); a named recursive function reads naturally as
-one `let` binding a `rec` value:
+## Grammar
 
+```text
+text   := ws term ws EOF
+term   := atom | "(" ws form ws ")"
+atom   := INT | NAME
+form   := "lam" ws params ws term                 -- Abs chain, one Abs per param
+        | "rec" ws NAME ws params ws term         -- Rec over an Abs chain
+        | "if" ws term ws term ws term
+        | "let" ws "(" ws NAME ws term ws ")" ws term   -- App(Abs body, value)
+        | OP ws term ws term                      -- Prim, always two arguments
+        | term (ws term)+                         -- application, left-nested, any head term
+params := "(" ws (NAME (ws NAME)*)? ws ")"       -- zero or more; (lam () b) reads as b
+NAME   := [A-Za-z_][A-Za-z0-9_]*, not reserved
+INT    := "-"? [0-9]+, in i64 range
+ws     := (" " | "\t" | "\n" | "\r")*            -- required only between two adjacent atoms
 ```
-let fact = rec f n = if n <= 1 then 1 else n * f (n - 1) in fact 10
-```
 
-One honest, non-obvious finding from building this: nesting two `let`s
-where the inner one's body references the outer one's binding can
-desugar into a term that's genuinely *capturing* by the time `compile.rs`
-peels its inner lambda standalone — even though nothing about the source
-looks like a capturing closure (see `syntax.rs`'s own tests,
-`higher_order_let_chain_evaluates_like_the_inlined_sample`). Real
-closure conversion (see `compile.rs`'s module docs) compiles this
-correctly now rather than falling back to the interpreter, and the
-arity-0 per-instance certificate proves it, though `denote_closure`'s
-universal proof declines it (`proven.md`).
+- **Delimiters** are the four `ws` bytes and the two parentheses, so `(f(g x))` reads. Every other byte belongs to an
+  atom. An atom that is a NAME is a variable; else an atom of an optional `-` and digits is a literal; else it is the
+  error "bad atom" (`+5`, `;`, non-ASCII, `-5x`, a literal out of range).
+- **Reserved words**: `lam`, `rec`, `if`, `let`, and every operator name (`PrimOp::name`: today `add sub mul div mod lt
+  le eq`). The operator set is read from `PrimOp::ALL`, so a new operator reserves its name with no edit to the reader.
+  `lam` is the one spelling of the lambda keyword. A reserved word as a binder or as a bare atom is an error.
+- **Arity**: an operator head takes exactly two arguments, and a bare operator is an error; write
+  `(lam (y) (add x y))` for a partly applied one. `(x)` and `()` are errors. Negation is `(sub 0 e)`.
+- **Scope**: `(rec f (p1 .. pk) body)` binds `f`, then `p1 .. pk`, so `pk` is `Var 0` and `f` is `Var k` in `body`.
+  `(let (x v) b)` is the term `App(Abs b, v)`: the term language has no separate `let`, and `x` is not in scope in `v`.
+  A named recursive function is a `let` of a `rec`:
+  `(let (fact (rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))) (fact 10))`.
+- **Errors** are `ParseError { message, pos }`, `pos` being the offending token's byte offset (the opening parenthesis
+  for an arity error).
+- **Depth**: `parse` and `print` recurse once per nesting level and have no depth limit, so a caller that builds a long
+  chain supplies the stack (a `tatic_kernel::CHECK_STACK` thread).
 
-`syntax::print` is the reverse direction — a precedence-aware
-pretty-printer back to source text `parse` accepts, assigning each binder
-a fresh name by nesting depth (`v0`, `v1`, ...) since `Var`/`Abs` don't
-carry names. It round-trips (`parse(print(t))` hashes identically to `t`,
-a strictly stronger check than "looks plausible") for every well-scoped term.
-Unary minus on an integer literal parses as a negative literal (`-5` is
-`Lit(-5)`, as in OCaml), so negative literals round-trip exactly too;
-`print` parenthesises one where unary minus would otherwise bind
-differently (`f (-2)`, since `f -2` is the subtraction `f - 2`).
+## Printer
 
-`crates/tatic/src/bin/repl.rs` is a small interactive REPL built on `syntax::parse`/
-`print`: each line is parsed, run through the JIT (falling back to the
-interpreter automatically, same as ever), and reported with whether it
-got a kernel-checked proof. `let NAME = EXPR` (no `in`) defines `NAME` for
-later lines — since `syntax.rs`'s parser has no scope that persists
-across separate calls, this works by re-parsing each new line with every
-prior definition's `let .. in ` prefixed, not by threading parser state.
-Building it is what surfaced two real `compile.rs` bugs (a crash on a
-named recursive function used as a value, and a non-tail self-call that
-hardcoded `call $f` instead of calling back into whichever function it
-was actually compiled as) — see `compile.rs`'s own tests.
+`print` is deterministic: single spaces, no line breaks, one text per term.
+
+- An application of a lambda (a redex) prints as `(let (x v) b)`.
+- Any other application flattens its left spine into `(head a1 .. ak)`. The spine stops at a redex, which prints as a
+  `let` in head position: `((let (v0 g) (lam (v1) (v0 (v0 v1)))) 5)`.
+- A chain of lambdas prints as one `lam`, and a `rec` takes the chain below it as its parameters.
+- `print` is defined on closed terms; a free variable panics.
+
+The reader accepts more than the printer emits (`((lam (x) b) v)` for a `let`, nested `lam`s, any whitespace).
+
+## Names
+
+Binder names live beside the term, never in it: hash-consing ignores names, so one node can stand for occurrences named
+differently, and a table keyed by hash could not hold them. `Names` holds one name per binder occurrence in term order:
+an application's function before its argument, a lambda's binder before its body, a `rec`'s own name before its body.
+A `let` is an application of a lambda, so its binder comes first, then the body's names, then the value's, though the
+text shows the value first.
+
+`parse_named` returns the names with the term; `parse` drops them. `print_named` prints with them; `print` is
+`print_named` with no names. A name that is missing, reserved, not a NAME or already printed for an enclosing binder
+is replaced by the first of `v{depth}`, `v{depth}_1`, `v{depth}_2`, .. that is free in the same sense, so no two names
+in scope are alike and the printed text always reads back to the same term.
+
+## Round-trip law
+
+`parse(print(h)) == h` for every closed term `h` (the same content hash, which is stronger than the same value). With
+names: for any names `n`, `s = print_named(h, n)` reads back to `h` with names that print `s` again.
+
+Two checks hold it:
+
+1. `crates/tatic/tests/syntax_fuzz.rs` generates random closed terms over every constructor, with redexes bare and
+   applied, and random names including reserved words, repeats and a non-NAME, and asserts both laws.
+2. The table tests in `crates/tatic/src/lang/syntax/tests.rs` pin each rejection with its byte offset, the spellings
+   the reader accepts but the printer does not emit, the printer's rows, the fallback names and the name order.
+
+## A finding: nested lets capture
+
+Nesting two `let`s where the inner one's value uses the outer one's binding gives a term that is capturing by the time
+`compile.rs` peels the inner lambda on its own, though nothing in the source looks like a capturing closure (the test
+`higher_order_let_chain_evaluates_like_the_inlined_sample`). Closure conversion compiles it, and the arity-0
+per-instance certificate proves it, though `denote_closure`'s universal proof declines it (`proven.md`).
+
+## REPL
+
+`crates/tatic/src/bin/repl.rs` reads each line, runs it through the JIT (falling back to the interpreter as always)
+and reports the value and whether it got a kernel-checked proof. `:let NAME EXPR` defines `NAME` for later lines: the
+reader has no scope that outlives one call, so each later line is read inside one `(let (NAME EXPR) ..)` per
+definition, and a name defined twice shadows the earlier one. Building the REPL surfaced two `compile.rs` bugs (a crash
+on a named recursive function used as a value, and a non-tail self-call that hardcoded `call $f`); see `compile.rs`'s
+tests.

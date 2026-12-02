@@ -153,7 +153,7 @@ This is stated precisely because it would be easy to overclaim here.
   covers a self-recursive function whose own parameters may be
   `Clo`-typed — threaded through the recursion unchanged, or called via
   `apply_k` within a leaf or a self-call argument — e.g. "iterate a closure
-  `n` times": `rec f n g x = if n<=0 then x else f(n-1, g, g(x))`, a shape
+  `n` times": `(rec f (n g x) (if (le n 0) x (f (sub n 1) g (g x))))`, a shape
   `compile.rs` already compiled (its own `infer_closure_arities`/
   `build_node` machinery is generic over self-recursion vs. not) but that
   had no proof strategy at all before this. This part needs only `Clo`/
@@ -190,7 +190,7 @@ This is stated precisely because it would be easy to overclaim here.
   PAP-wrapper passages in this paragraph describe the code as it was.
 
   A self-call *argument* may also genuinely *create* a closure and call it
-  right there, e.g. `f(n-1, (\y. acc+y)(n))` — exactly the shape
+  right there, e.g. `(f (sub n 1) ((lam (y) (add acc y)) n))` — exactly the shape
   `compile.rs`'s own `self_recursion_creating_a_fresh_capturing_closure_every_iteration_compiles`
   test and `capturing_closure_loop` benchmark already exercise, previously
   compiled but never proven. `denote_closure`'s `SelfCalls::Reject` reading
@@ -202,7 +202,7 @@ This is stated precisely because it would be easy to overclaim here.
   a *recursive* root, matching `pap_ref`'s own restriction) all reuse the
   exact same methods `prove_closure_expr` does. A leaf's own *top-level*
   expression gets the identical treatment (the `SelfCalls::Placeholders`
-  reading and `find_self_calls`, widened the same way) — e.g. `(\y. n+y)(5) + f(n-1)`,
+  reading and `find_self_calls`, widened the same way) — e.g. `(add ((lam (y) (add n y)) 5) (f (sub n 1)))`,
   a closure-call's result combined arithmetically with the recursive call
   directly, not nested inside any self-call's own argument list. Caught
   the *same class* of staleness bug a second time, in a new place:
@@ -312,7 +312,7 @@ This is stated precisely because it would be easy to overclaim here.
   where the two slices actually disagree — `add`'s own two `Int`
   parameters can't tell them apart). A combinator called or used as a bare
   value may itself be self-recursive (`Term::Rec`, not just `Term::Abs`
-  — e.g. `let fact = rec f n = .. in fact 10`, or a direct `fact(10)`) —
+  — e.g. `(let (fact (rec f (n) ..)) (fact 10))`, or a direct `fact(10)`) —
   `register`/`call_ref`/`param_types_for` never look inside a combinator's
   own body regardless of whether it recurses (a call is always postulated
   opaque), so this needed only a wider match pattern, no new proof
@@ -484,7 +484,7 @@ recursion, so only the JIT's static gates
 disabling either one fails it (docs/related-work/ §41).
 
 One of the four program shapes it picks from, `gen_closure_typed_recursive`
-(`rec f g n x = if n <= 0 then x else f(g, n-1, (g x) OP payload)`), is
+(`(rec f (g n x) (if (le n 0) x (f g (sub n 1) (OP (g x) payload))))`), is
 also the only way this fuzzer's random bodies ever reach `proof.rs`'s
 closure-typed-parameter pipeline directly: wrapping a fresh initial
 closure in so the term is runnable through `jit.apply` (there's no way to
@@ -612,22 +612,13 @@ narrow false-equality bug rather than merely reacting to wholesale
 breakage.
 
 **Round-trip**: `crates/tatic/tests/syntax_fuzz.rs` fuzzes a third property, on a third
-layer: `syntax.rs`'s own `parse(print(h)) == h` (exact content-hash
-equality) for a random, well-scoped term across every constructor
-(`Prim` with all eight operators, `If`, `Abs`, `App`, `Rec` of random
-arity), with random right/left nesting — the same kind of shape
-`syntax.rs`'s own hand-written tests cover with a handful of hand-picked
-precedence traps (a right-nested subtraction a left-associative parser
-would never itself produce, a nested comparison, an application argument
-that's itself an application), generated far more broadly than anyone
-would think to hand-pick. Deliberately stays inside `print`'s own
-documented contract — every generated `Var` is genuinely bound (`print`
-isn't written to handle an out-of-scope one; it isn't even a `Result`-
-returning function); literals of both signs are generated. Passed clean on its first run and stress-tested
-at 200,000 seeds and, separately, depth 10 (up from the file's own
-default of 6) with zero failures — confirmed real teeth anyway by
-deliberately weakening `print_at`'s own right-hand-side strictness rule
-for left-associative operators (`(p, p + 1)` → `(p, p)`, exactly the bug
-class `round_trips_arithmetic_with_mixed_precedence_and_right_nesting`
-guards against by hand): caught immediately, at seed 22.
+layer: the reader and printer of `syntax.rs` invert each other (`docs/syntax.md`, "Round-trip law").
+For a random closed term across every constructor (`Prim` with all eight operators, `If`, `Abs`,
+`App`, `Rec` of random arity, and a redex bare or applied to a further argument, which prints as a
+`let`), `parse(print(h)) == h` by exact content hash; and for random binder names (reserved words,
+repeats and a non-NAME among them) the named text reads back to `h` with names that print the same
+text again. Every generated `Var` is bound, since `print` is defined on closed terms and panics on a
+free one; literals of both signs and the `i64` extremes are generated. It has teeth: leaving a `let`'s
+binder in scope while its value is printed (the value must print with the outer names) is caught at
+seed 0 (2026-12-02).
 

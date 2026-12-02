@@ -113,13 +113,13 @@ at saturated calls:
   trusts `Γ` as ground truth once computed, it doesn't re-derive it).
 - **What flows in.** At a saturated call (`LitLambda-Sat`, §4.5), a
   parameter that only flows out — every occurrence is the body itself or
-  a branch of an `If` in such a position, as in `\k. k` — takes its
+  a branch of an `If` in such a position, as in `(lam (k) k)` — takes its
   argument's type instead (`param_types_at`). Its value reaches nothing
-  but the result, so the identity is an ordinary combinator: `(\k. k) f`
+  but the result, so the identity is an ordinary combinator: `((lam (k) k) f)`
   has `f`'s type. A parameter read anywhere else (an operand, an
-  argument, a capture) keeps the default, so `(\x. x + 1) (\z. z)` stays
+  argument, a capture) keeps the default, so `((lam (x) (add x 1)) (lam (z) z))` stays
   out of scope. When an instantiated closure type then leaves the call's
-  type undetermined (`\c k. if c < 0 then k else 3` at `\z. z`), the call
+  type undetermined (`(lam (c k) (if (lt c 0) k 3))` at `(lam (z) z)`), the call
   declines: reading undetermined as `Int` is sound only while every
   parameter keeps its default.
 
@@ -140,8 +140,8 @@ function) fails the whole scan: `infer_closure_arities` returns `None` and the t
 Not itself part of the type system, but a precondition every rule below
 assumes: `peel(h)` strips a leading `Rec` (if any) and then every
 *consecutive* `Abs` layer, giving `(arity, body, is_rec)`. Consecutive
-layers are always folded into **one** combinator — `\a b. \c. e` and
-`\a b c. e` are the same term after peeling, arity 3. This is why a
+layers are always folded into **one** combinator — `(lam (a b) (lam (c) e))` and
+`(lam (a b c) e)` are the same term after peeling, arity 3. This is why a
 "returns a further closure" shape (the entire premise of over-application,
 section 4.5) can only ever arise when `body`, once peeled, is something
 other than a bare `Abs` — an `If` between two literal lambdas, most
@@ -220,7 +220,7 @@ m = combinator_return_type(h) as Clo_m, else 0   (§4.6)
 ```
 
 `Int^k -> Clo_m` is `Clo_{k+m}`, arrow for arrow (`value_arity`; the
-curry's `\y. (\k. k) (\z. y + z)` is a `Clo_2`). Otherwise accepted
+curry's `(lam (y) ((lam (k) k) (lam (z) (add y z))))` is a `Clo_2`). Otherwise accepted
 regardless of what `h`'s own body does (`register`/
 `mk_clo_ref`/`combinator_value` never denote it) — a call *through* this
 value is what's actually typed, at whichever later use-site applies it,
@@ -269,7 +269,7 @@ h peels to (n, body, _)   Γ ⊢ a_1 : T_1  ...  Γ ⊢ a_n : T_n
 `call_ref(h, T)`'s own postulated type is `T_1 -> .. -> T_n -> R` (`R = Clo`
 iff `return_type_at(h, T)` says so, `Int` otherwise; `R` used to be
 hardcoded `Int` always, see section 6.2's own history), one postulate per
-`(h, T)`: `\k. k` called on an `Int` and on a `Clo_1` is two monomorphic
+`(h, T)`: `(lam (k) k)` called on an `Int` and on a `Clo_1` is two monomorphic
 constants.
 
 There is no `LitLambda-Under` rule: a literal lambda applied to fewer arguments than its arity
@@ -278,7 +278,7 @@ application into nested one-argument lambdas before the prover or the lowering s
 `AppShape` returns `None` for an under-application and the prover declines a raw one; the curried
 form is a lambda whose body returns a closure, typed by `value_arity`, which counts arrows: the
 binders of its own lambda chain plus the arity of the closure its body returns (§4.6), so a curried
-`\x. I (\y. e)` is a `Clo_2` like `\x. \y. e`, not a `Clo_1`.
+`(lam (x) (I (lam (y) e)))` is a `Clo_2` like `(lam (x y) e)`, not a `Clo_1`.
 
 ```
 h peels to (n, body, _)   m > 0
@@ -477,10 +477,10 @@ The HM gate (`jit.rs#compile_verify_and_apply`) checks the base `h`, not the ter
 is its curry (`jit/specialise.rs#curry`). The two agree because each rewrite replaces a typed subterm by one of the
 same type:
 
-- an inserted `I = \z. z` wraps one lambda and takes that lambda's type (`infer` memoises only ground types, so the one
+- an inserted `I = (lam (z) z)` wraps one lambda and takes that lambda's type (`infer` memoises only ground types, so the one
   shared `I` can take several);
 - an expansion of a `Rec` under-application `R e1 .. ek` (D1 of the s3 spec) eta-expands one occurrence of R, applied
-  or bare: `(\x1 .. xk. I (\y1. .. R↑ x1 .. xk y1 .. ym)) e1 .. ek`. It replaces R and never copies it, so R is typed
+  or bare: `((lam (x1 .. xk) (I (lam (y1 ..) (R↑ x1 .. xk y1 .. ym)))) e1 .. ek)`. It replaces R and never copies it, so R is typed
   once, at the type it had; the new lambdas are R's own arrows, and the `ei` keep their types.
 
 `jit/specialise/tests.rs#curry_output_is_typed_whenever_its_base_is` runs `well_typed` on a `Rec` partial application,
@@ -551,7 +551,7 @@ needing the same treatment) stay genuinely postulated — see
 
 **A third correction.** "Pi-type structural inequality" rejects a `Clo_j`
 where a `Clo_k` is expected only when the two arrow chains differ. It
-can't tell `\x. \y. e` (`Clo_2`) from `\x. (\y. e)` (a `Clo_1` returning
+can't tell `(lam (x y) e)` (`Clo_2`) from `(lam (x) (lam (y) e))` (a `Clo_1` returning
 a `Clo_1`), since both are `Int -> Int -> Int`, while compiled code calls
 them differently. The provers still decline such a mismatch, because
 they choose `Clo_k` from how many arguments each call site passes
