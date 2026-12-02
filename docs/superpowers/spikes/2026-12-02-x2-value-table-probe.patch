@@ -1,0 +1,274 @@
+REPL value-table probe (2026-12-02), a throwaway integration test on main at f2d6e1a (never merged). It reads each
+REPL session three ways and runs it through the interpreter and the JIT:
+- lets: every definition as an enclosing (let (NAME EXPR) ..), the REPL of f2d6e1a;
+- inlined: every definition's text put in place of its name;
+- valued: each definition evaluated once, its value read back into a closed value term (readback and close below),
+  and that term put in place of its name (the design of docs/superpowers/specs/2026-12-02-repl-value-table-design.md).
+Run: cargo test -p tatic --test x2_probe -- --ignored --nocapture. Runs 2026-12-02-x2-probe (lets and inlined, 8
+sessions) and 2026-12-02-x2-probe-values (all three forms, 11 sessions); single runs, so the times it prints are not
+results.
+
+Results (tree nodes / distinct nodes; every row gave the same value in the interpreter and the JIT):
+  session                               lets        inlined      valued      proved (lets/inlined/valued)
+  fact once                             19/14       16/12        16/12       yes/yes/yes
+  fact twice                            23/17       33/15        33/15       yes/yes/yes
+  twice inc 5                           20/16       14/12        14/12       yes/yes/yes
+  big = (fact 12), line (add big big)   24/17       33/13        3/2         yes/yes/yes   (big's value is 479001600)
+  sq, quad, line (quad 3)               17/13       14/8         14/8        yes/yes/yes
+  unused bad = (mod 1 0), line 7        DivByZero   7            refused at the definition
+  id at two types                       14/11       12/9         12/9        NO/yes/yes    (lets: ill-typed, interpreted)
+  add5 = (adder 5)                      19/16       19/12        13/9        yes/yes/yes   (value (lam (v0) (add 5 v0)))
+  sum3 = (mk 3), a closure over a rec   40/30       31/24        48/32       yes/yes/yes
+  doubling chain, depth 6               69/23       636/23       636/23      yes/yes/yes
+  doubling chain, depth 10              109/31      10236/35     10236/35    yes/yes/yes
+Read: a definition's value read back as a term is total on these sessions (an integer, a lam, a rec with captured
+values put in); the value table removes the one difference inlining had (a failing definition is refused where it is
+defined) and the repeated work of a definition that is a call; the let form's monomorphic typing costs the two-types
+session its proof; the tree of a doubling chain grows as 2^depth under inlining while its distinct nodes stay linear.
+
+diff --git a/crates/tatic/tests/x2_probe.rs b/crates/tatic/tests/x2_probe.rs
+new file mode 100644
+index 0000000..f982c85
+--- /dev/null
++++ b/crates/tatic/tests/x2_probe.rs
+@@ -0,0 +1,240 @@
++//! Throwaway probe (never merged): each REPL session read two ways, as nested lets (today) and with every definition
++//! substituted for its name (option x2), then evaluated and run through the JIT. Prints one row per session and form.
++
++use std::collections::{HashMap, HashSet};
++use std::time::Instant;
++use tatic::jit::JitEngine;
++use tatic::lang::eval::{Env, Value};
++use tatic::lang::term::{Hash, Term, TermStore};
++use tatic::lang::{eval, syntax};
++
++type Session = (&'static str, Vec<(String, String)>, String);
++
++fn s(x: &str) -> String {
++    x.to_string()
++}
++
++fn sessions() -> Vec<Session> {
++    let fact = "(rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))";
++    let mut chain = vec![(s("x0"), s("(lam (a) (add a 1))"))];
++    for i in 1..=10 {
++        chain.push((format!("x{i}"), format!("(lam (a) (add (x{} a) (x{} a)))", i - 1, i - 1)));
++    }
++    let chain6: Vec<_> = chain[..7].to_vec();
++    vec![
++        ("fact once", vec![(s("fact"), s(fact))], s("(fact 10)")),
++        ("fact twice", vec![(s("fact"), s(fact))], s("(add (fact 5) (fact 6))")),
++        ("twice inc", vec![(s("inc"), s("(lam (y) (add y 1))")), (s("twice"), s("(lam (f x) (f (f x)))"))], s("(twice inc 5)")),
++        ("application def", vec![(s("fact"), s(fact)), (s("big"), s("(fact 12)"))], s("(add big big)")),
++        ("helper chain", vec![(s("sq"), s("(lam (a) (mul a a))")), (s("quad"), s("(lam (a) (sq (sq a)))"))], s("(quad 3)")),
++        ("unused failing def", vec![(s("bad"), s("(mod 1 0)"))], s("7")),
++        ("one def at two types", vec![(s("id"), s("(lam (x) x)"))], s("((id (lam (y) (add y 1))) (id 5))")),
++        ("adder 5 (a call returning a closure)", vec![(s("adder"), s("(lam (a) (lam (b) (add a b)))")), (s("add5"), s("(adder 5)"))], s("(add (add5 1) (add5 2))")),
++        (
++            "closure capturing a closure and its rec",
++            vec![
++                (s("inc"), s("(lam (y) (add y 1))")),
++                (s("mk"), s("(rec f (n) (lam (g k) (if (le n 0) (g k) ((f (sub n 1)) g (add k n)))))")),
++                (s("sum3"), s("(mk 3)")),
++            ],
++            s("(sum3 inc 0)"),
++        ),
++        ("doubling chain 6", chain6, s("(x6 1)")),
++        ("doubling chain 10", chain, s("(x10 1)")),
++    ]
++}
++
++fn lets(defs: &[(String, String)], line: &str) -> String {
++    let mut src = String::new();
++    for (n, e) in defs {
++        src.push_str(&format!("(let ({n} {e}) "));
++    }
++    src + line + &")".repeat(defs.len())
++}
++
++/// Every definition's text put in place of its name, earlier definitions first (whole atoms only).
++fn inlined(defs: &[(String, String)], line: &str) -> String {
++    let mut table: Vec<(String, String)> = Vec::new();
++    let subst = |text: &str, table: &[(String, String)]| -> String {
++        let mut out = String::new();
++        let mut atom = String::new();
++        for c in text.chars().chain(std::iter::once(' ')) {
++            if c.is_ascii_alphanumeric() || c == '_' || c == '-' {
++                atom.push(c);
++                continue;
++            }
++            match table.iter().rev().find(|(n, _)| *n == atom) {
++                Some((_, e)) => out.push_str(e),
++                None => out.push_str(&atom),
++            }
++            atom.clear();
++            out.push(c);
++        }
++        out.trim_end().to_string()
++    };
++    for (n, e) in defs {
++        let e = subst(e, &table);
++        table.push((n.clone(), e));
++    }
++    subst(line, &table)
++}
++
++/// `t` with the variables past its own `depth` binders replaced by the closed terms of `env` (read back on demand).
++fn close(store: &mut TermStore, t: Hash, depth: u32, env: &Env, memo: &mut HashMap<(Hash, u32), Hash>) -> Hash {
++    if let Some(h) = memo.get(&(t, depth)) {
++        return *h;
++    }
++    let out = match store.resolve(t).clone() {
++        Term::Var(i) if i < depth => t,
++        Term::Var(i) => {
++            let mut cur = env;
++            let mut k = i - depth;
++            let v = loop {
++                let Env::Cons(rc) = cur else { panic!("read-back: a variable past the environment") };
++                if k == 0 {
++                    break rc.0.clone();
++                }
++                k -= 1;
++                cur = &rc.1;
++            };
++            readback(store, &v)
++        }
++        Term::Lit(_) => t,
++        Term::Prim(op, a, b) => {
++            let (a, b) = (close(store, a, depth, env, memo), close(store, b, depth, env, memo));
++            store.prim(op, a, b)
++        }
++        Term::If(c, a, b) => {
++            let (c, a, b) = (close(store, c, depth, env, memo), close(store, a, depth, env, memo), close(store, b, depth, env, memo));
++            store.if_(c, a, b)
++        }
++        Term::App(a, b) => {
++            let (a, b) = (close(store, a, depth, env, memo), close(store, b, depth, env, memo));
++            store.app(a, b)
++        }
++        Term::Abs(b) => {
++            let b = close(store, b, depth + 1, env, memo);
++            store.abs(b)
++        }
++        Term::Rec(b) => {
++            let b = close(store, b, depth + 1, env, memo);
++            store.rec(b)
++        }
++    };
++    memo.insert((t, depth), out);
++    out
++}
++
++/// A value as a closed value term: an integer as a literal, a function as its `lam` or `rec` with captured values put in.
++fn readback(store: &mut TermStore, v: &Value) -> Hash {
++    match v {
++        Value::Int(n) => store.lit(*n),
++        Value::Closure(env, body) => {
++            let b = close(store, *body, 1, env, &mut HashMap::new());
++            store.abs(b)
++        }
++        Value::Rec(env, inner) => {
++            let b = close(store, *inner, 1, env, &mut HashMap::new());
++            store.rec(b)
++        }
++    }
++}
++
++/// The value table of a session: each definition evaluated once, with the table so far, and kept as its value's text.
++fn valued(defs: &[(String, String)]) -> Result<Vec<(String, String)>, String> {
++    let mut table: Vec<(String, String)> = Vec::new();
++    for (n, e) in defs {
++        let src = inlined(&table, e);
++        let mut store = TermStore::new();
++        let h = syntax::parse(&mut store, &src).map_err(|err| format!("{n}: {err}"))?;
++        let v = eval::eval(&store, &Env::Empty, h).map_err(|err| format!("{n}: {err:?} at its definition"))?;
++        let r = readback(&mut store, &v);
++        assert!(matches!(store.resolve(r), Term::Lit(_) | Term::Abs(_) | Term::Rec(_)), "{n}: not a value term");
++        table.push((n.clone(), syntax::print(&store, r)));
++    }
++    Ok(table)
++}
++
++fn tree_size(store: &TermStore, h: Hash, memo: &mut HashMap<Hash, u128>) -> u128 {
++    if let Some(n) = memo.get(&h) {
++        return *n;
++    }
++    let n = 1 + match store.resolve(h) {
++        Term::Var(_) | Term::Lit(_) => 0,
++        Term::Abs(a) | Term::Rec(a) => tree_size(store, *a, memo),
++        Term::App(a, b) | Term::Prim(_, a, b) => tree_size(store, *a, memo) + tree_size(store, *b, memo),
++        Term::If(a, b, c) => tree_size(store, *a, memo) + tree_size(store, *b, memo) + tree_size(store, *c, memo),
++    };
++    memo.insert(h, n);
++    n
++}
++
++fn distinct(store: &TermStore, h: Hash, seen: &mut HashSet<Hash>) {
++    if !seen.insert(h) {
++        return;
++    }
++    match store.resolve(h) {
++        Term::Var(_) | Term::Lit(_) => {}
++        Term::Abs(a) | Term::Rec(a) => distinct(store, *a, seen),
++        Term::App(a, b) | Term::Prim(_, a, b) => {
++            distinct(store, *a, seen);
++            distinct(store, *b, seen)
++        }
++        Term::If(a, b, c) => {
++            distinct(store, *a, seen);
++            distinct(store, *b, seen);
++            distinct(store, *c, seen)
++        }
++    }
++}
++
++fn row(name: &str, form: &str, src: &str) {
++    let mut store = TermStore::new();
++    let h = syntax::parse(&mut store, src).unwrap_or_else(|e| panic!("{name} {form}: {src}: {e}"));
++    let tree = tree_size(&store, h, &mut HashMap::new());
++    let mut seen = HashSet::new();
++    distinct(&store, h, &mut seen);
++    let t = Instant::now();
++    let ev = eval::apply_term(&store, h, &[]);
++    let ev_ms = t.elapsed().as_secs_f64() * 1e3;
++    let mut jit = JitEngine::new();
++    let t = Instant::now();
++    let jv = jit.apply(&store, h, &[]);
++    let jit_ms = t.elapsed().as_secs_f64() * 1e3;
++    println!(
++        "X2 | {name} | {form} | tree {tree} | distinct {} | eval {ev:?} {ev_ms:.2} ms | jit {jv:?} {jit_ms:.1} ms | proved {} | compiled {} interpreted {} declined_no_proof {} declined_ill_typed {}",
++        seen.len(),
++        jit.is_kernel_verified(h),
++        jit.stats.compiled,
++        jit.stats.interpreted,
++        jit.stats.declined_no_universal_proof,
++        jit.stats.declined_ill_typed
++    );
++}
++
++#[test]
++#[ignore]
++fn x2_probe() {
++    std::thread::Builder::new()
++        .stack_size(tatic_kernel::CHECK_STACK)
++        .spawn(|| {
++            for (name, defs, line) in sessions() {
++                row(name, "lets", &lets(&defs, &line));
++                row(name, "inlined", &inlined(&defs, &line));
++                match valued(&defs) {
++                    Ok(table) => {
++                        for (n, e) in &table {
++                            if e.len() <= 120 {
++                                println!("X2 |   value of {n} = {e}");
++                            }
++                        }
++                        row(name, "valued", &inlined(&table, &line));
++                    }
++                    Err(e) => println!("X2 | {name} | valued | refused at :let -> {e}"),
++                }
++            }
++        })
++        .unwrap()
++        .join()
++        .unwrap();
++}
