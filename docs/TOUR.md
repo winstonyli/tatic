@@ -190,6 +190,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **PROMOTED**: mined rules frozen in code: learned once, then fixed. `crates/church-bv/src/rewrite/rules.rs#PROMOTED`
 - **prove_eq**: the cascade that closes a rewritten pair: refl, truth table, per-position check, mask reduction, join, machine. `crates/church-bv/src/rewrite/join.rs#prove_eq`
 - **prove_rule**: proves a rule itself before it is used; the every-input fallback is its last resort. `crates/church-bv/src/rewrite/rules.rs#prove_rule`
+- **Read-back**: a value as a closed value term: an integer as its literal, a closure or `rec` value as its `lam` or `rec` with each captured value read back in place of its variable; how a REPL definition is stored. `crates/tatic/src/lang/eval.rs#readback`
 - **Rec**: a term form that ties a knot for direct self-recursion. `crates/tatic/src/lang/term.rs#Term`
 - **Rule order**: the polynomial weight a rule must lower to be admitted. `crates/church-bv/src/rewrite/rules.rs#weigh`
 - **Sample battery**: the fixed inputs on which compiled code and interpreter must agree. `crates/tatic/src/jit.rs#sample_arg_vectors`

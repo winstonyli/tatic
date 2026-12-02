@@ -18,6 +18,7 @@
 //! grows a Wasm `call` chain in the compiled reading -- an honest, shared
 //! limit, not something trampolining is meant to paper over.
 
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::lang::term::{Hash, PrimOp, Term, TermStore};
@@ -56,6 +57,102 @@ impl Env {
                 }
             }
         }
+    }
+}
+
+/// A value as a closed value term: an integer as its literal, a closure or `Rec` value as its `lam` or `rec` with each
+/// captured value read back in place of its variable.
+///
+/// Two laws (tested below and fuzzed in `tests/syntax_fuzz.rs`): a closed value term `r` reads back as itself,
+/// `readback(eval(r)) == r`; and for a closed term `t` with value `v`, `readback(v)` is a closed literal, `lam` or `rec`
+/// that behaves as `t` does.
+pub fn readback(store: &mut TermStore, v: &Value) -> Hash {
+    Readback::default().value(store, v)
+}
+
+/// An environment cell's address: what a captured value is shared by. The cells outlive the call, since the value
+/// being read back holds them.
+type Cell = *const (Value, Env);
+
+/// One read-back's memo, so a value captured along several paths is read back once.
+#[derive(Default)]
+struct Readback {
+    values: HashMap<Cell, Hash>,
+    closed: HashMap<(Hash, u32, Cell), Hash>,
+}
+
+impl Readback {
+    fn value(&mut self, store: &mut TermStore, v: &Value) -> Hash {
+        match v {
+            Value::Int(n) => store.lit(*n),
+            Value::Closure(env, body) => {
+                let b = self.close(store, *body, 1, env);
+                store.abs(b)
+            }
+            // index 0 of `inner` is the function itself, bound by the `rec`
+            Value::Rec(env, inner) => {
+                let b = self.close(store, *inner, 1, env);
+                store.rec(b)
+            }
+        }
+    }
+
+    /// `t` with each variable past its own `depth` binders replaced by the read-back of `env`'s value at that index.
+    /// Those are closed terms, so nothing is shifted.
+    fn close(&mut self, store: &mut TermStore, t: Hash, depth: u32, env: &Env) -> Hash {
+        let cell: Cell = match env {
+            Env::Empty => std::ptr::null(),
+            Env::Cons(rc) => Rc::as_ptr(rc),
+        };
+        if let Some(h) = self.closed.get(&(t, depth, cell)) {
+            return *h;
+        }
+        let out = match store.resolve(t).clone() {
+            Term::Var(i) if i < depth => t,
+            Term::Var(i) => {
+                let mut cur = env;
+                let mut k = i - depth;
+                let rc = loop {
+                    let Env::Cons(rc) = cur else { panic!("read-back: a variable past the environment") };
+                    if k == 0 {
+                        break rc;
+                    }
+                    k -= 1;
+                    cur = &rc.1;
+                };
+                match self.values.get(&Rc::as_ptr(rc)) {
+                    Some(h) => *h,
+                    None => {
+                        let h = self.value(store, &rc.0);
+                        self.values.insert(Rc::as_ptr(rc), h);
+                        h
+                    }
+                }
+            }
+            Term::Lit(_) => t,
+            Term::Prim(op, a, b) => {
+                let (a, b) = (self.close(store, a, depth, env), self.close(store, b, depth, env));
+                store.prim(op, a, b)
+            }
+            Term::If(c, a, b) => {
+                let (c, a, b) = (self.close(store, c, depth, env), self.close(store, a, depth, env), self.close(store, b, depth, env));
+                store.if_(c, a, b)
+            }
+            Term::App(a, b) => {
+                let (a, b) = (self.close(store, a, depth, env), self.close(store, b, depth, env));
+                store.app(a, b)
+            }
+            Term::Abs(b) => {
+                let b = self.close(store, b, depth + 1, env);
+                store.abs(b)
+            }
+            Term::Rec(b) => {
+                let b = self.close(store, b, depth + 1, env);
+                store.rec(b)
+            }
+        };
+        self.closed.insert((t, depth, cell), out);
+        out
     }
 }
 
@@ -217,5 +314,96 @@ mod tests {
         let rem = source(&mut s, "(lam (a b) (mod a b))");
         assert_eq!(apply_term(&s, rem, &[5, 0]), Err(EvalError::DivByZero));
         assert_eq!(apply_term(&s, rem, &[-7, 2]), Ok(-1));
+    }
+
+    const FACT: &str = "(rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))";
+    const MK: &str = "(rec f (n) (lam (g k) (if (le n 0) (g k) ((f (sub n 1)) g (add k n)))))";
+
+    fn read(s: &mut TermStore, src: &str) -> Hash {
+        crate::lang::syntax::parse(s, src).unwrap_or_else(|e| panic!("{src}: {e}"))
+    }
+
+    /// Law 1: a closed value term evaluates to a value that reads back as that term.
+    #[test]
+    fn readback_of_a_value_term_is_itself() {
+        let rows = [
+            "0",
+            "-7",
+            "(lam (y) (add y 1))",
+            "(lam (f x) (f (f x)))",
+            "(lam (a) (lam (b) (add a b)))",
+            "(lam (x) (let (y x) y))",
+            "(rec f () f)",
+            FACT,
+            MK,
+        ];
+        for r in rows {
+            let mut s = TermStore::new();
+            let h = read(&mut s, r);
+            let v = eval(&s, &Env::Empty, h).unwrap_or_else(|e| panic!("{r}: {e:?}"));
+            assert_eq!(readback(&mut s, &v), h, "{r}");
+        }
+    }
+
+    /// Law 2: the read-back of a term's value is a closed value term that behaves as the term does.
+    #[test]
+    fn readback_of_a_value_behaves_as_its_term() {
+        let inc = "(lam (y) (add y 1))";
+        let rows: [(String, &str, &[i64], i64); 3] = [
+            (format!("(let (fact {FACT}) (fact 12))"), "479001600", &[], 479001600),
+            ("(let (adder (lam (a) (lam (b) (add a b)))) (adder 5))".to_string(), "(lam (v0) (add 5 v0))", &[1], 6),
+            (
+                format!("(let (inc {inc}) (let (twice (lam (f x) (f (f x)))) (twice inc)))"),
+                "(lam (v0) (let (v1 (let (v1 v0) (add v1 1))) (add v1 1)))",
+                &[5],
+                7,
+            ),
+        ];
+        for (t, text, args, want) in rows {
+            let mut s = TermStore::new();
+            let h = read(&mut s, &t);
+            let v = eval(&s, &Env::Empty, h).unwrap();
+            let r = readback(&mut s, &v);
+            assert!(matches!(s.resolve(r), Term::Lit(_) | Term::Abs(_) | Term::Rec(_)), "{t}: not a value term");
+            assert_eq!(crate::lang::syntax::print(&s, r), text, "{t}");
+            assert_eq!(read(&mut s, text), r, "{t}: the read-back is not closed");
+            assert_eq!(apply_term(&s, r, args), Ok(want), "{t}: the read-back");
+            assert_eq!(apply_term(&s, h, args), Ok(want), "{t}: the term");
+        }
+
+        // a closure over a closure and over the rec it was made in (the probe's `sum3`)
+        let mut s = TermStore::new();
+        let h = read(&mut s, &format!("(let (inc {inc}) (let (mk {MK}) (mk 3)))"));
+        let v = eval(&s, &Env::Empty, h).unwrap();
+        let r = readback(&mut s, &v);
+        assert_eq!(
+            crate::lang::syntax::print(&s, r),
+            "(lam (v0 v1) (if (le 3 0) (v0 v1) ((rec v2 (v3 v4 v5) (if (le v3 0) (v4 v5) (v2 (sub v3 1) v4 (add v5 v3)))) (sub 3 1) v0 (add v1 3))))"
+        );
+        let inc = read(&mut s, inc);
+        let zero = s.lit(0);
+        let line = s.app2(r, inc, zero);
+        assert_eq!(apply_term(&s, line, &[]), Ok(7));
+    }
+
+    /// One captured value reached along two paths at each of 40 levels is read back once: a memo per call would take
+    /// 2^40 steps. The result's tree has about 2^40 nodes over a linear number of distinct ones, so it is never printed.
+    #[test]
+    fn readback_shares_a_captured_value() {
+        let mut src = String::from("(let (x0 (lam (a) (add a 1))) ");
+        for i in 1..=40 {
+            let j = i - 1;
+            src.push_str(&format!("(let (p{i} (lam (a) (x{j} a))) (let (q{i} (lam (a) (x{j} (add a 0)))) (let (x{i} (lam (a) (if 1 (p{i} a) (q{i} a)))) "));
+        }
+        src.push_str("x40");
+        src.push_str(&")".repeat(1 + 3 * 40));
+        let mut s = TermStore::new();
+        let h = read(&mut s, &src);
+        let v = eval(&s, &Env::Empty, h).unwrap();
+        let start = std::time::Instant::now();
+        let r = readback(&mut s, &v);
+        assert!(start.elapsed() < std::time::Duration::from_secs(2), "read-back took {:?}", start.elapsed());
+        assert!(matches!(s.resolve(r), Term::Abs(_)));
+        assert_eq!(apply_term(&s, r, &[1]), Ok(2));
     }
 }
