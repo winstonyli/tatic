@@ -57,9 +57,16 @@ fn with_bindings(bindings: &[(String, String)], tail: &str) -> String {
     src
 }
 
-/// The closed term `h` applied to two sample arguments, as text the reader takes.
-fn apply_hint(store: &TermStore, h: Hash) -> String {
-    format!("({} 1 2)", syntax::print(store, h))
+/// The closed term `h` applied to two sample arguments, as text the reader takes, with the names it was typed with.
+fn apply_hint(store: &TermStore, h: Hash, names: &syntax::Names) -> String {
+    format!("({} 1 2)", syntax::print_named(store, h, names))
+}
+
+/// A read error's offset `pos` in `with_bindings(bindings, line)`, as an offset in `line` (the bindings were read
+/// before, so the error is in the line; a missing `)` shows at the line's end).
+fn typed_pos(bindings: &[(String, String)], line: &str, pos: usize) -> usize {
+    let prefix = with_bindings(bindings, "").len() - bindings.len();
+    pos.saturating_sub(prefix).min(line.len())
 }
 
 fn main() {
@@ -130,19 +137,19 @@ fn repl() {
             let probe = with_bindings(&bindings, &expr_src);
             match syntax::parse(&mut store, &probe) {
                 Ok(_) => {
-                    bindings.push((name.clone(), expr_src));
                     println!("defined `{name}`");
+                    bindings.push((name, expr_src));
                 }
-                Err(e) => println!("parse error: {e}"),
+                Err(e) => println!("parse error in the expression: {} (at byte {})", e.message, typed_pos(&bindings, &expr_src, e.pos)),
             }
             continue;
         }
 
         let full_src = with_bindings(&bindings, line);
-        let h = match syntax::parse(&mut store, &full_src) {
-            Ok(h) => h,
+        let (h, names) = match syntax::parse_named(&mut store, &full_src) {
+            Ok(read) => read,
             Err(e) => {
-                println!("parse error: {e}");
+                println!("parse error: {} (at byte {})", e.message, typed_pos(&bindings, line, e.pos));
                 continue;
             }
         };
@@ -157,7 +164,7 @@ fn repl() {
                 // to apply it, with its printed form so the arity is visible.
                 println!(
                     "(doesn't evaluate to a plain integer -- if this defines a function, apply it to arguments, e.g. `{}`)",
-                    apply_hint(&store, h)
+                    apply_hint(&store, h, &names)
                 );
             }
             Err(e) => println!("runtime error: {e:?}"),
@@ -206,12 +213,23 @@ mod tests {
     }
 
     #[test]
-    fn apply_hint_reads_back() {
-        for src in ["(lam (x y) (add x y))", "(rec f (n) n)", "(if 1 (lam (x) x) (lam (x) x))"] {
+    fn apply_hint_reads_back_and_keeps_the_typed_names() {
+        for src in ["(lam (x y) (add x y))", "(rec f (n) n)", "(if 1 (lam (x) x) (lam (x) x))", "(let (inc (lam (y) (add y 1))) inc)"] {
             let mut store = TermStore::new();
-            let h = syntax::parse(&mut store, src).unwrap();
-            let hint = apply_hint(&store, h);
+            let (h, names) = syntax::parse_named(&mut store, src).unwrap();
+            let hint = apply_hint(&store, h, &names);
+            assert_eq!(hint, format!("({src} 1 2)"));
             assert!(syntax::parse(&mut store, &hint).is_ok(), "{hint}");
+        }
+    }
+
+    #[test]
+    fn error_offsets_are_in_the_typed_line() {
+        let bindings = [pair("x", "5")];
+        let mut store = TermStore::new();
+        for (line, want) in [("(add x y)", 7), ("(add 1", 0), ("(add 1 2", 8)] {
+            let e = syntax::parse(&mut store, &with_bindings(&bindings, line)).unwrap_err();
+            assert_eq!(typed_pos(&bindings, line, e.pos), want, "{line}: {e}");
         }
     }
 }

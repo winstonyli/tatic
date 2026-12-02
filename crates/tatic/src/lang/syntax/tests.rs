@@ -14,30 +14,35 @@ fn names(n: &[&str]) -> Names {
 
 #[test]
 fn rejects_each_bad_spelling() {
-    let rows: &[(&str, Option<usize>)] = &[
-        ("(lam (add) add)", Some(6)),
-        (";", Some(0)),
-        ("(lam (x) (add x))", None),
-        ("(lam (x) add)", Some(9)),
-        ("x", Some(0)),
-        ("(lam (y) x)", Some(9)),
-        ("1 2", Some(2)),
-        ("1)", Some(1)),
-        ("+5", Some(0)),
-        ("-", Some(0)),
-        ("--5", Some(0)),
-        ("1_000", Some(0)),
-        ("-5x", Some(0)),
-        ("-9223372036854775809", Some(0)),
-        ("9223372036854775808", Some(0)),
-        ("(lam (x) (x))", None),
-        ("()", None),
-        ("(add 1 2", Some(8)),
-        ("", Some(0)),
-        ("   ", Some(3)),
-        ("(lam (x) é)", Some(9)),
+    // an arity error (a missing or surplus part, an empty form) is at the form's opening parenthesis
+    let rows: &[(&str, usize)] = &[
+        ("(lam (add) add)", 6),
+        (";", 0),
+        ("(lam (x) (add x))", 9),
+        ("(add 1 2 3)", 0),
+        ("(if 1 2 3 4)", 0),
+        ("(lam (x) x x)", 0),
+        ("(let (x 1 2) x)", 5),
+        ("(lam (x) add)", 9),
+        ("x", 0),
+        ("(lam (y) x)", 9),
+        ("1 2", 2),
+        ("1)", 1),
+        ("+5", 0),
+        ("-", 0),
+        ("--5", 0),
+        ("1_000", 0),
+        ("-5x", 0),
+        ("-9223372036854775809", 0),
+        ("9223372036854775808", 0),
+        ("(lam (x) (x))", 9),
+        ("()", 0),
+        ("(add 1 2", 8),
+        ("", 0),
+        ("   ", 3),
+        ("(lam (x) é)", 9),
         // a binder is not in scope in its own value
-        ("(let (x x) x)", Some(8)),
+        ("(let (x x) x)", 8),
     ];
     for (src, pos) in rows {
         let mut s = TermStore::new();
@@ -45,9 +50,7 @@ fn rejects_each_bad_spelling() {
             Err(e) => e,
             Ok(_) => panic!("{src:?} was read"),
         };
-        if let Some(p) = pos {
-            assert_eq!(e.pos, *p, "{src:?}: {e}");
-        }
+        assert_eq!(e.pos, *pos, "{src:?}: {e}");
     }
 }
 

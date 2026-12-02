@@ -551,7 +551,7 @@ needing the same treatment) stay genuinely postulated — see
 
 **A third correction.** "Pi-type structural inequality" rejects a `Clo_j`
 where a `Clo_k` is expected only when the two arrow chains differ. It
-can't tell `(lam (x y) e)` (`Clo_2`) from `(lam (x) (lam (y) e))` (a `Clo_1` returning
+can't tell `(lam (x y) e)` (`Clo_2`) from `(lam (x) (I (lam (y) e)))` (a `Clo_1` returning
 a `Clo_1`), since both are `Int -> Int -> Int`, while compiled code calls
 them differently. The provers still decline such a mismatch, because
 they choose `Clo_k` from how many arguments each call site passes

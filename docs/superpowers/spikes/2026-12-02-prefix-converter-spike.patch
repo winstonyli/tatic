@@ -1,3 +1,29 @@
+Prefix converter spike (2026-12-02): the throwaway converter of the prefix core text migration
+(docs/superpowers/specs/2026-12-01-prefix-core-text-design.md, Migration step 1). Base: main at 159f321, branch
+spike-prefix-convert. The hunks below are the instrumented old parser (parse_old_named: binder names in term order;
+the TATIC_PARSE_LOG hook) and syntax/convert.rs. They also need syntax/prefix.rs, which is crates/tatic/src/lang/syntax.rs
+as committed in 462558d without its ParseError.
+
+What the converter did (`cargo test -p tatic --lib convert_corpus -- --ignored --nocapture`, three passes):
+- 253 literals the old parser read: rewritten as print_named of the old hash and the old binder names, accepted when
+  parse_named of the new text gave the same hash.
+- 106 format templates and R2/R3 shorthand users: each `{name}` placeholder and each R2/R3 word bound by a wrapper
+  lambda, converted, and the wrapper taken off.
+- Check: the old and new suites (default tests plus the ignored measure_gate_costs) parsed the same 288 distinct
+  hashes (runs 2026-12-02-prefix-hashlog-old, -old-ign, -new, -new-ign).
+
+Converted or renamed by hand (the spec's two hand-handled groups and the loop-built sites):
+- Shadowed binders, printed by the converter with a fallback name and then renamed (the hash ignores names):
+  inner `x` -> `x2` in `(lam (x) (let (g (let (x2 x) ..)) (g 5)))` at bin/demo.rs:32, proof/tests/closures.rs:351,
+  testing/test_corpus.rs:109; inner `n` -> `m` in `(lam (n) ((rec g (m acc) ..) n 0))` at proof/tests/loop_form.rs:342,
+  proof/tests/modules.rs:82 and :391. No old binder was a reserved word.
+- Chains built in a loop or by join, rewritten as nested terms: proof/tests/gate.rs if_chain_src, right_mod_chain,
+  left_mod_chain, the mul chain, seq, nested_dispatch_src and the self-call sums (now left_sum and self_calls_src);
+  jit/specialise/tests.rs the 129-term sum; proof/tests/per_instance.rs huge_sum and pick_src (a free `cap`).
+- bin/demo.rs: the unbound-variable example `n + 1` -> `(add n 1)`.
+- Two messages the template pass converted by mistake were restored: jit/lower_wat.rs `"{src}\n{wat}"`,
+  tests/compile_fuzz.rs `"{o} {n}"`.
+
 diff --git a/crates/tatic/src/lang/syntax.rs b/crates/tatic/src/lang/syntax.rs
 index c85a06b..cfba967 100644
 --- a/crates/tatic/src/lang/syntax.rs

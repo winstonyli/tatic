@@ -600,8 +600,7 @@ mod tests {
                 0
             };
             let want = if indirect { EnvAccess::Pointer } else { EnvAccess::Direct };
-            assert_eq!(records[g].expect("g is a record").env, want, "{src}
-{wat}");
+            assert_eq!(records[g].expect("g is a record").env, want, "{src}\n{wat}");
             let label = if g == frag.entry_pos { "$f".to_string() } else { format!("$c{g}") };
             let start = wat.find(&format!("(func {label} ")).unwrap_or_else(|| panic!("{src}: {label}\n{wat}"));
             let text = &wat[start..wat[start + 1..].find("(func").map_or(wat.len(), |i| start + 1 + i)];

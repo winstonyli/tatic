@@ -76,18 +76,18 @@ fn a_directly_called_self_recursive_combinator_gets_a_closure_proof() {
 
 #[test]
 fn a_self_recursive_combinator_used_as_a_value_gets_a_closure_proof() {
-    // `let fact = rec f n = .. in fact 10` desugars to `(\g. g 10) fact`
+    // `(let (fact (rec f (n) ..)) (fact 10))` is `((lam (g) (g 10)) fact)`
     // (found via the REPL -- see syntax.rs/repl.rs, and
     // jit::tests::a_let_bound_self_recursive_function_compiles_and_is_kernel_verified
     // for the same shape checked directly against jit.rs): `fact`
     // itself, a bare `Term::Rec` value, gets registered
     // (`ClosureCombinators::register`) the same way a non-recursive
     // literal does, then called through the closure-typed
-    // parameter of `\g. g 10` via call_indirect.
+    // parameter of `(lam (g) (g 10))` via call_indirect.
     let mut s = TermStore::new();
     let applied = let_bound_factorial_10(&mut s);
 
-    let proof = prove_closure_expr(&s, applied).expect("(\\g. g 10) fact should get a closure proof");
+    let proof = prove_closure_expr(&s, applied).expect("((lam (g) (g 10)) fact) should get a closure proof");
     assert_eq!(proof.arity, 0);
     kernel::check_in(
         &proof.globals,

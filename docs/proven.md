@@ -88,9 +88,9 @@ This is stated precisely because it would be easy to overclaim here.
   in tail position, or several — e.g. Fibonacci's `f(n-1) + f(n-2)`), even
   when some of those self-calls sit inside a further `If` nested in the
   leaf itself, not just as the whole body of some branch — either purely
-  arithmetic (e.g. `n + (if c then f(n-1) else f(n-2))`), or choosing
+  arithmetic (e.g. `(add n (if c (f (sub n 1)) (f (sub n 2))))`), or choosing
   between two `Clo`-typed values (e.g. a self-call argument
-  `f(n-1, if c then g else h)`, via `ite_clo`, same as `prove_closure_expr`
+  `(f (sub n 1) (if c g h))`, via `ite_clo`, same as `prove_closure_expr`
   below) —
   together with a postulated recursor obeying a universal-motive shape
   (the kernel has no built-in recursor for it), and uses real induction on that recursor to prove
@@ -620,5 +620,5 @@ repeats and a non-NAME among them) the named text reads back to `h` with names t
 text again. Every generated `Var` is bound, since `print` is defined on closed terms and panics on a
 free one; literals of both signs and the `i64` extremes are generated. It has teeth: leaving a `let`'s
 binder in scope while its value is printed (the value must print with the outer names) is caught at
-seed 0 (2026-12-02).
+seed 0 (run `2026-12-02-prefix-fuzz-mutation`).
 

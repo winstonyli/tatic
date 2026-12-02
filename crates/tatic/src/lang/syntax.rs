@@ -114,11 +114,12 @@ impl<'a> Reader<'a, '_> {
         }
     }
 
-    fn close(&mut self, form: &str) -> Result<(), ParseError> {
+    /// The `)` of the form opened at `open`: a surplus part is an arity error, reported at that opening parenthesis.
+    fn close(&mut self, form: &str, open: usize) -> Result<(), ParseError> {
         match self.next() {
             (Tok::Close, _) => Ok(()),
             (Tok::End, at) => self.err(at, format!("expected `)` to close `{form}`, found the end of the text")),
-            (_, at) => self.err(at, format!("too many parts in `{form}`: expected `)`")),
+            _ => self.err(open, format!("too many parts in `{form}`")),
         }
     }
 
@@ -190,7 +191,7 @@ impl<'a> Reader<'a, '_> {
                 for _ in 0..k {
                     h = self.store.abs(h);
                 }
-                self.close("lam")?;
+                self.close("lam", at)?;
                 Ok(h)
             }
             "rec" => {
@@ -203,7 +204,7 @@ impl<'a> Reader<'a, '_> {
                 for _ in 0..k {
                     h = self.store.abs(h);
                 }
-                self.close("rec")?;
+                self.close("rec", at)?;
                 Ok(self.store.rec(h))
             }
             "if" => {
@@ -211,25 +212,27 @@ impl<'a> Reader<'a, '_> {
                 let c = self.term()?;
                 let t = self.term()?;
                 let e = self.term()?;
-                self.close("if")?;
+                self.close("if", at)?;
                 Ok(self.store.if_(c, t, e))
             }
             "let" => {
                 self.next();
+                let binding = self.peek().1;
                 self.open()?;
                 // The binder is recorded first but enters the scope only for the body: it is not in scope in its value.
                 self.binder()?;
                 let name = self.scope.pop().expect("binder pushed it");
-                let value_names = self.names.len();
+                // Term order is the binder, the body, then the value, and the text has the value first: its names are
+                // gathered apart and appended after the body's.
+                let before = std::mem::take(&mut self.names);
                 let v = self.term()?;
-                self.close("let binding")?;
-                let body_names = self.names.len();
+                self.close("let binding", binding)?;
+                let value_names = std::mem::replace(&mut self.names, before);
                 self.scope.push(name);
                 let b = self.term()?;
                 self.scope.pop();
-                self.close("let")?;
-                // Term order is the binder, the body, then the value: the text had the value first.
-                self.names[value_names..].rotate_left(body_names - value_names);
+                self.close("let", at)?;
+                self.names.extend(value_names);
                 let lam = self.store.abs(b);
                 Ok(self.store.app(lam, v))
             }
@@ -245,7 +248,7 @@ impl<'a> Reader<'a, '_> {
                         return self.err(at, arity);
                     }
                     let b = self.term()?;
-                    self.close(head)?;
+                    self.close(head, at)?;
                     Ok(self.store.prim(op, a, b))
                 }
                 None => {
@@ -271,8 +274,8 @@ impl<'a> Reader<'a, '_> {
     }
 }
 
-/// Reads `src` as a closed term, with its binder names. An error's `pos` is the offending token's byte offset (the
-/// opening parenthesis for an arity error). Recurses once per nesting level, so the caller supplies the stack.
+/// Reads `src` as a closed term, with its binder names. An error's `pos` is the offending token's byte offset; for an
+/// arity error (a missing or surplus part, an empty form) it is the form's opening parenthesis. Recurses once per nesting level, so the caller supplies the stack.
 pub fn parse_named(store: &mut TermStore, src: &str) -> Result<(Hash, Names), ParseError> {
     let mut r = Reader { store, src, pos: 0, scope: Vec::new(), names: Vec::new() };
     let h = r.term()?;
@@ -386,7 +389,8 @@ impl Printer<'_> {
             }
             Term::App(f, v) => match store.resolve(*f) {
                 // A redex prints as a `let`. Names come in term order (the binder, the body, the value), so the body is
-                // printed first and placed after the value.
+                // printed first and placed after the value: one copy of the body's text per `let`, so a chain of
+                // lets nested in bodies costs the square of its depth (chains are short: a REPL session's definitions).
                 Term::Abs(b) => {
                     self.bind();
                     let mut body = String::new();

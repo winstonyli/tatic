@@ -16,8 +16,8 @@ put docs/a.md 'text' '(lam (x y) (add x y)) and (let (x 5) x)'
 want "prefix text passes" 0 "surface_check: ok"
 put docs/a.md 'text' '`\x y. x` is a lambda'
 want "a backslash lambda fails" 1 "docs/a.md:2"
-put docs/a.md 'a path %LOCALAPPDATA%\claude-runs\tatic and a record recorded = 1'
-want "a Windows path and the word record pass" 0 "surface_check: ok"
+put docs/a.md 'a path %LOCALAPPDATA%\claude-runs\tatic and a record recorded = 1' 'a word ending in rec: prec f n = 1'
+want "a Windows path and a word ending in rec pass" 0 "surface_check: ok"
 put README.md 'rec f n = n'
 want "rec NAME .. = fails" 1 "README.md:1"
 put README.md '(rec f (n) n)'

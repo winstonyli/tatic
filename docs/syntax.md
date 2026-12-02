@@ -42,8 +42,8 @@ ws     := (" " | "\t" | "\n" | "\r")*            -- required only between two ad
   `(let (x v) b)` is the term `App(Abs b, v)`: the term language has no separate `let`, and `x` is not in scope in `v`.
   A named recursive function is a `let` of a `rec`:
   `(let (fact (rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))) (fact 10))`.
-- **Errors** are `ParseError { message, pos }`, `pos` being the offending token's byte offset (the opening parenthesis
-  for an arity error).
+- **Errors** are `ParseError { message, pos }`, `pos` being the offending token's byte offset; for an arity error (a
+  missing or surplus part, an empty form) it is the form's opening parenthesis.
 - **Depth**: `parse` and `print` recurse once per nesting level and have no depth limit, so a caller that builds a long
   chain supplies the stack (a `tatic_kernel::CHECK_STACK` thread).
 
@@ -53,7 +53,7 @@ ws     := (" " | "\t" | "\n" | "\r")*            -- required only between two ad
 
 - An application of a lambda (a redex) prints as `(let (x v) b)`.
 - Any other application flattens its left spine into `(head a1 .. ak)`. The spine stops at a redex, which prints as a
-  `let` in head position: `((let (v0 g) (lam (v1) (v0 (v0 v1)))) 5)`.
+  `let` in head position: `((let (v0 (lam (v0) v0)) (lam (v1) (v0 (v0 v1)))) 5)`.
 - A chain of lambdas prints as one `lam`, and a `rec` takes the chain below it as its parameters.
 - `print` is defined on closed terms; a free variable panics.
 

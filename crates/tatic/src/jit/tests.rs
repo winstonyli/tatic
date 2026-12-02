@@ -330,8 +330,8 @@ fn non_capturing_higher_order_terms_now_compile() {
 
 #[test]
 fn a_let_bound_self_recursive_function_compiles_and_is_kernel_verified() {
-    // `let fact = rec f n = .. in fact 10` desugars to
-    // `(\g. g 10) (rec f n = ..)` (found via the REPL, see
+    // `(let (fact (rec f (n) ..)) (fact 10))` is the application
+    // `((lam (g) (g 10)) (rec f (n) ..))` (found via the REPL, see
     // syntax.rs/repl.rs): a named recursive function
     // called through the same combinator table a plain closure value
     // uses. compile.rs handles this (a bug fix -- see its own tests),

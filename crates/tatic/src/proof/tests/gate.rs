@@ -615,8 +615,9 @@ fn seq(k: usize) -> String {
     format!("(lam (a b) {})", left_sum(&terms))
 }
 
-/// `t1 + t2 + .. + tn` as left-nested `add`s (the old infix chain's term).
+/// The sum of `terms`, in order, as left-nested `add`s: `(add (add t1 t2) t3)`.
 pub(super) fn left_sum<S: AsRef<str>>(terms: &[S]) -> String {
+    assert!(!terms.is_empty(), "left_sum of no terms");
     let mut e = "(add ".repeat(terms.len() - 1);
     e.push_str(terms[0].as_ref());
     for t in &terms[1..] {

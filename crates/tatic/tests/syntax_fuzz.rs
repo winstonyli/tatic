@@ -77,7 +77,7 @@ fn gen_term(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash {
                 s.app(redex, arg)
             }
         }
-        _ => {
+        4 => {
             let arity = rng.below(3);
             let body = gen_term(rng, s, scope + arity + 1, f); // +1 self, +arity params
             let mut inner = body;
@@ -86,6 +86,7 @@ fn gen_term(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash {
             }
             s.rec(inner)
         }
+        _ => unreachable!("below(7)"),
     }
 }
 

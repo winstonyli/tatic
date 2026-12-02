@@ -514,8 +514,8 @@ fn an_unbound_variable_is_rejected_not_a_panic() {
 
 #[test]
 fn a_let_bound_self_recursive_function_compiles_and_matches_interpreter() {
-    // `let fact = rec f n = .. in fact 10` desugars to
-    // `(\g. g 10) (rec f n = ..)`: a named
+    // `(let (fact (rec f (n) ..)) (fact 10))` is the application
+    // `((lam (g) (g 10)) (rec f (n) ..))`: a named
     // recursive function passed through the *same* "combinator"
     // machinery a plain lambda value already uses (registered,
     // called via a shared table index), not a special case.
