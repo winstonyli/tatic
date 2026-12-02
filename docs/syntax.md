@@ -75,12 +75,15 @@ in scope are alike and the printed text always reads back to the same term.
 ## Round-trip law
 
 `parse(print(h)) == h` for every closed term `h` (the same content hash, which is stronger than the same value). With
-names: for any names `n`, `s = print_named(h, n)` reads back to `h` with names that print `s` again.
+names: for any names `n`, `s = print_named(h, n)` reads back to `h` with names that print `s` again. A table of
+definitions (`parse_in`, which resolves a name no binder has to its row's term) cannot change this:
+`parse_in(print(h), defs) == h` for every table, since printed text is closed and the scope is tried first.
 
 Two checks hold it:
 
 1. `crates/tatic/tests/syntax_fuzz.rs` generates random closed terms over every constructor, with redexes bare and
-   applied, and random names including reserved words, repeats and a non-NAME, and asserts both laws.
+   applied, and random names including reserved words, repeats and a non-NAME, and asserts both laws, the first
+   also under a hostile table.
 2. The table tests in `crates/tatic/src/lang/syntax/tests.rs` pin each rejection with its byte offset, the spellings
    the reader accepts but the printer does not emit, the printer's rows, the fallback names and the name order.
 

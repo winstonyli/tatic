@@ -345,3 +345,53 @@ fn compiles_and_runs_through_the_jit_like_any_hand_built_term() {
     assert_eq!(jit.apply(&s, parsed, &[270, 192]).unwrap(), 6);
     assert!(jit.is_kernel_verified(parsed));
 }
+
+fn rows(s: &mut TermStore, rows: &[(&str, i64)]) -> Vec<(String, Hash)> {
+    rows.iter().map(|(n, v)| (n.to_string(), s.lit(*v))).collect()
+}
+
+#[test]
+fn parse_in_resolves_a_row_to_its_hash() {
+    let mut s = TermStore::new();
+    let defs = rows(&mut s, &[("x", 5)]);
+    let (five, one) = (s.lit(5), s.lit(1));
+    assert_eq!(parse_in(&mut s, "x", &defs).unwrap(), five);
+    let sum = s.prim(PrimOp::Add, five, one);
+    assert_eq!(parse_in(&mut s, "(add x 1)", &defs).unwrap(), sum);
+    // a later row shadows an earlier one of the same name
+    let defs = rows(&mut s, &[("x", 5), ("x", 6)]);
+    let six = s.lit(6);
+    assert_eq!(parse_in(&mut s, "x", &defs).unwrap(), six);
+}
+
+#[test]
+fn scope_shadows_the_table() {
+    let mut s = TermStore::new();
+    let defs = rows(&mut s, &[("x", 5)]);
+    let v0 = s.var(0);
+    let id = s.abs(v0);
+    assert_eq!(parse_in(&mut s, "(lam (x) x)", &defs).unwrap(), id);
+    // a let's value is read before its binder is in scope, so it reads the row; the body reads the binder
+    let five = s.lit(5);
+    let redex = s.app(id, five);
+    assert_eq!(parse_in(&mut s, "(let (x x) x)", &defs).unwrap(), redex);
+}
+
+#[test]
+fn parse_in_reports_an_unbound_name_in_the_line() {
+    let mut s = TermStore::new();
+    let defs = rows(&mut s, &[("x", 5)]);
+    let e = parse_in(&mut s, "(add x y)", &defs).unwrap_err();
+    assert_eq!((e.message.as_str(), e.pos), ("unbound variable `y`", 7));
+    let e = parse_in(&mut s, "1 2", &defs).unwrap_err();
+    assert_eq!((e.message.as_str(), e.pos), ("text after the end of the term", 2));
+}
+
+#[test]
+fn an_empty_table_reads_as_parse() {
+    for src in ["(lam (a b) (add a b))", "(rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))"] {
+        let mut s = TermStore::new();
+        let h = parse(&mut s, src).unwrap();
+        assert_eq!(parse_in(&mut s, src, &[]).unwrap(), h);
+    }
+}

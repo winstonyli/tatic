@@ -8,7 +8,7 @@
 //!
 //! Deterministic (the splitmix64 PRNG `compile_fuzz.rs` uses), seed-scanned, bounded generation depth.
 
-use tatic::lang::syntax::{parse, parse_named, print, print_named, Names};
+use tatic::lang::syntax::{parse, parse_in, parse_named, print, print_named, Names};
 use tatic::lang::term::{Hash, PrimOp, TermStore};
 
 use tatic_rng::SplitMix64 as Rng;
@@ -110,6 +110,11 @@ fn syntax_round_trips_random_terms() {
 error: {e}"));
         assert_eq!(reparsed, h, "seed={seed}: round-trip mismatch; printed: {text:?}");
         assert_eq!(print(&fresh, h), text, "seed={seed}: the print depends on the store");
+
+        // a table of definitions cannot change the reading of printed text: it is closed, and the scope is tried first
+        let id = parse(&mut fresh, "(lam (y) y)").unwrap();
+        let hostile = [("v0".to_string(), fresh.lit(7)), ("v1".to_string(), id), ("x".to_string(), fresh.lit(-1))];
+        assert_eq!(parse_in(&mut fresh, &text, &hostile).unwrap(), h, "seed={seed}: a table changed the reading of printed text");
 
         let n = random_names(&mut rng);
         let s1 = print_named(&s, h, &n);

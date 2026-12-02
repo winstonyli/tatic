@@ -66,6 +66,8 @@ struct Reader<'a, 's> {
     scope: Vec<&'a str>,
     /// Binder names read so far, in term order.
     names: Vec<String>,
+    /// Definitions a name resolves to when no binder in scope has it.
+    defs: &'s Defs,
 }
 
 fn is_delimiter(c: u8) -> bool {
@@ -153,8 +155,11 @@ impl<'a> Reader<'a, '_> {
             if is_reserved(a) {
                 return self.err(at, format!("reserved word `{a}` is not a term (an operator takes two arguments in parentheses)"));
             }
-            return match self.scope.iter().rposition(|s| *s == a) {
-                Some(i) => Ok(self.store.var((self.scope.len() - 1 - i) as u32)),
+            if let Some(i) = self.scope.iter().rposition(|s| *s == a) {
+                return Ok(self.store.var((self.scope.len() - 1 - i) as u32));
+            }
+            return match self.defs.iter().rev().find(|(n, _)| n == a) {
+                Some((_, h)) => Ok(*h),
                 None => self.err(at, format!("unbound variable `{a}`")),
             };
         }
@@ -277,12 +282,27 @@ impl<'a> Reader<'a, '_> {
 /// Reads `src` as a closed term, with its binder names. An error's `pos` is the offending token's byte offset; for
 /// a surplus part, an empty form, or a missing operand of an operator or application it is the form's opening parenthesis. Recurses once per nesting level, so the caller supplies the stack.
 pub fn parse_named(store: &mut TermStore, src: &str) -> Result<(Hash, Names), ParseError> {
-    let mut r = Reader { store, src, pos: 0, scope: Vec::new(), names: Vec::new() };
+    read(store, src, &[])
+}
+
+fn read(store: &mut TermStore, src: &str, defs: &Defs) -> Result<(Hash, Names), ParseError> {
+    let mut r = Reader { store, src, pos: 0, scope: Vec::new(), names: Vec::new(), defs };
     let h = r.term()?;
     match r.peek() {
         (Tok::End, _) => Ok((h, Names(r.names))),
         (_, at) => r.err(at, "text after the end of the term"),
     }
+}
+
+/// A table of definitions: each name with a closed value term (a literal, a `lam` or a `rec`). A later row shadows an
+/// earlier one of the same name.
+pub type Defs = [(String, Hash)];
+
+/// Reads `src` as `parse` does, with `defs` in reach: a name no binder in scope has resolves to its row's term, put in
+/// directly. The rows' hashes must be closed terms interned in `store`. No `Names` come back: a definition's own
+/// binders have no entry, so names would not line up with the term's binders.
+pub fn parse_in(store: &mut TermStore, src: &str, defs: &Defs) -> Result<Hash, ParseError> {
+    read(store, src, defs).map(|p| p.0)
 }
 
 /// Reads `src` as a closed term.
