@@ -14,13 +14,16 @@ fn names(n: &[&str]) -> Names {
 
 #[test]
 fn rejects_each_bad_spelling() {
-    // an arity error (a missing or surplus part, an empty form) is at the form's opening parenthesis
+    // a surplus part, an empty form, or a missing operand of an operator or application is reported at the form's opening
+    // parenthesis; a missing part of `lam`, `rec`, `if` or `let` at the token found in its place
     let rows: &[(&str, usize)] = &[
         ("(lam (add) add)", 6),
         (";", 0),
         ("(lam (x) (add x))", 9),
         ("(add 1 2 3)", 0),
         ("(if 1 2 3 4)", 0),
+        ("(if 1 2)", 7),
+        ("(lam (x))", 8),
         ("(lam (x) x x)", 0),
         ("(let (x 1 2) x)", 5),
         ("(lam (x) add)", 9),

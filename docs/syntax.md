@@ -42,8 +42,8 @@ ws     := (" " | "\t" | "\n" | "\r")*            -- required only between two ad
   `(let (x v) b)` is the term `App(Abs b, v)`: the term language has no separate `let`, and `x` is not in scope in `v`.
   A named recursive function is a `let` of a `rec`:
   `(let (fact (rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))) (fact 10))`.
-- **Errors** are `ParseError { message, pos }`, `pos` being the offending token's byte offset; for an arity error (a
-  missing or surplus part, an empty form) it is the form's opening parenthesis.
+- **Errors** are `ParseError { message, pos }`, `pos` being the offending token's byte offset; for a surplus part, an
+  empty form, or a missing operand of an operator or application it is the form's opening parenthesis.
 - **Depth**: `parse` and `print` recurse once per nesting level and have no depth limit, so a caller that builds a long
   chain supplies the stack (a `tatic_kernel::CHECK_STACK` thread).
 

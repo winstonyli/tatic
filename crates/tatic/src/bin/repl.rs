@@ -62,11 +62,41 @@ fn apply_hint(store: &TermStore, h: Hash, names: &syntax::Names) -> String {
     format!("({} 1 2)", syntax::print_named(store, h, names))
 }
 
-/// A read error's offset `pos` in `with_bindings(bindings, line)`, as an offset in `line` (the bindings were read
-/// before, so the error is in the line; a missing `)` shows at the line's end).
-fn typed_pos(bindings: &[(String, String)], line: &str, pos: usize) -> usize {
+/// Whether `line` is one term with balanced parentheses, by the reader's delimiters (`docs/syntax.md`). A line is read
+/// inside its bindings' `let`s, so one that closes a wrapper early, leaves it open or adds a second term would be
+/// reported against text the user never typed: such a line is refused here, with an offset in the line.
+fn one_term(line: &str) -> Result<(), String> {
+    let (mut depth, mut terms, mut in_atom) = (0usize, 0usize, false);
+    for (i, c) in line.bytes().enumerate() {
+        let starts = match c {
+            b' ' | b'\t' | b'\n' | b'\r' => None,
+            b')' if depth == 0 => return Err(format!("unexpected `)` (at byte {i})")),
+            b')' => {
+                depth -= 1;
+                None
+            }
+            b'(' => {
+                depth += 1;
+                Some(depth == 1)
+            }
+            _ => Some(depth == 0 && !in_atom),
+        };
+        in_atom = starts.is_some() && c != b'(';
+        if starts == Some(true) {
+            terms += 1;
+            if terms > 1 {
+                return Err(format!("more than one term on the line (at byte {i})"));
+            }
+        }
+    }
+    if depth > 0 { Err(format!("missing `)` (at byte {})", line.len())) } else { Ok(()) }
+}
+
+/// A read error of `with_bindings(bindings, line)` for a `line` that passed `one_term`, with its offset moved into the
+/// line (the bindings were read before, so the error is in the line).
+fn typed_error(bindings: &[(String, String)], e: &syntax::ParseError) -> String {
     let prefix = with_bindings(bindings, "").len() - bindings.len();
-    pos.saturating_sub(prefix).min(line.len())
+    format!("{} (at byte {})", e.message, e.pos.saturating_sub(prefix))
 }
 
 fn main() {
@@ -134,22 +164,30 @@ fn repl() {
             };
             // The definition must read (inside everything defined so far) before it is kept: a bad one reports its
             // error here and does not poison every later line.
+            if let Err(e) = one_term(&expr_src) {
+                println!("parse error in the expression: {e}");
+                continue;
+            }
             let probe = with_bindings(&bindings, &expr_src);
             match syntax::parse(&mut store, &probe) {
                 Ok(_) => {
                     println!("defined `{name}`");
                     bindings.push((name, expr_src));
                 }
-                Err(e) => println!("parse error in the expression: {} (at byte {})", e.message, typed_pos(&bindings, &expr_src, e.pos)),
+                Err(e) => println!("parse error in the expression: {}", typed_error(&bindings, &e)),
             }
             continue;
         }
 
+        if let Err(e) = one_term(line) {
+            println!("parse error: {e}");
+            continue;
+        }
         let full_src = with_bindings(&bindings, line);
         let (h, names) = match syntax::parse_named(&mut store, &full_src) {
             Ok(read) => read,
             Err(e) => {
-                println!("parse error: {} (at byte {})", e.message, typed_pos(&bindings, line, e.pos));
+                println!("parse error: {}", typed_error(&bindings, &e));
                 continue;
             }
         };
@@ -227,9 +265,26 @@ mod tests {
     fn error_offsets_are_in_the_typed_line() {
         let bindings = [pair("x", "5")];
         let mut store = TermStore::new();
-        for (line, want) in [("(add x y)", 7), ("(add 1", 0), ("(add 1 2", 8)] {
+        for (line, want) in [("(add x y)", "unbound variable `y` (at byte 7)"), ("(add 1)", "`add` takes two arguments (at byte 0)")] {
+            assert_eq!(one_term(line), Ok(()));
             let e = syntax::parse(&mut store, &with_bindings(&bindings, line)).unwrap_err();
-            assert_eq!(typed_pos(&bindings, line, e.pos), want, "{line}: {e}");
+            assert_eq!(typed_error(&bindings, &e), want, "{line}: {e}");
+        }
+    }
+
+    #[test]
+    fn a_line_that_is_not_one_balanced_term_is_refused_before_wrapping() {
+        for (line, want) in [
+            ("(add 1 2", "missing `)` (at byte 8)"),
+            ("1 2", "more than one term on the line (at byte 2)"),
+            ("(f 1) (g 2)", "more than one term on the line (at byte 6)"),
+            ("1)", "unexpected `)` (at byte 1)"),
+            ("(add 1 2))", "unexpected `)` (at byte 9)"),
+        ] {
+            assert_eq!(one_term(line), Err(want.to_string()), "{line}");
+        }
+        for line in ["1", " (add 1 2) ", "(f(g x))", "((lam (x) x) 5)"] {
+            assert_eq!(one_term(line), Ok(()), "{line}");
         }
     }
 }

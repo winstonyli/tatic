@@ -274,8 +274,8 @@ impl<'a> Reader<'a, '_> {
     }
 }
 
-/// Reads `src` as a closed term, with its binder names. An error's `pos` is the offending token's byte offset; for an
-/// arity error (a missing or surplus part, an empty form) it is the form's opening parenthesis. Recurses once per nesting level, so the caller supplies the stack.
+/// Reads `src` as a closed term, with its binder names. An error's `pos` is the offending token's byte offset; for
+/// a surplus part, an empty form, or a missing operand of an operator or application it is the form's opening parenthesis. Recurses once per nesting level, so the caller supplies the stack.
 pub fn parse_named(store: &mut TermStore, src: &str) -> Result<(Hash, Names), ParseError> {
     let mut r = Reader { store, src, pos: 0, scope: Vec::new(), names: Vec::new() };
     let h = r.term()?;
