@@ -293,6 +293,7 @@ mod tests {
         assert_eq!(s.define("z", "(add x y)"), err("parse error in the expression: unbound variable `y` (at byte 7)"));
         assert_eq!(s.define("z", "(add 1)"), err("parse error in the expression: `add` takes two arguments (at byte 0)"));
         assert_eq!(s.define("z", "1 2"), err("parse error in the expression: text after the end of the term (at byte 2)"));
+        assert_eq!((s.defs.len(), s.texts.len()), (1, 1), "a refused definition leaves the table as it was");
     }
 
     #[test]

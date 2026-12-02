@@ -38,6 +38,8 @@ ws     := (" " | "\t" | "\n" | "\r")*            -- required only between two ad
   `lam` is the one spelling of the lambda keyword. A reserved word as a binder or as a bare atom is an error.
 - **Arity**: an operator head takes exactly two arguments, and a bare operator is an error; write
   `(lam (y) (add x y))` for a partly applied one. `(x)` and `()` are errors. Negation is `(sub 0 e)`.
+- **Table**: `parse_in` reads with a table of definitions: a NAME no binder in scope has resolves to its row's
+  term, put in directly. `parse` has no table, so there such a name is an unbound variable.
 - **Scope**: `(rec f (p1 .. pk) body)` binds `f`, then `p1 .. pk`, so `pk` is `Var 0` and `f` is `Var k` in `body`.
   `(let (x v) b)` is the term `App(Abs b, v)`: the term language has no separate `let`, and `x` is not in scope in `v`.
   A named recursive function is a `let` of a `rec`:

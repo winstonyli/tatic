@@ -114,7 +114,7 @@ per row, for `:env`.
 `:let` is one function outside the loop, `define(store, defs, texts, name, expr) -> Result<String, String>` (the
 answer or the error), so its tests need no terminal: refusal of a failing definition, redefinition keeping the
 earlier value, a definition used at two types, a call that returns a closure, and an error offset in the typed line. The hint is a second such function,
-`describe(store, defs, line, h) -> String`, tested on a `lam`, a call returning a closure (arity of the value, not
+`describe(store, line, h) -> String` (no table: the term is already read), tested on a `lam`, a call returning a closure (arity of the value, not
 of the term), a `rec` and a failing line.
 
 What changes for a user, all intended: the hint gives the arity of the line's value, where it printed the line's

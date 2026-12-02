@@ -20,8 +20,10 @@ use tatic_rng::SplitMix64 as Rng;
 const MAX_LIT: i64 = 50;
 const MAX_DEPTH: u32 = 6;
 /// The fewest of `readback_law_on_random_terms`'s 3000 terms that must evaluate (the rest end in a type error or a
-/// division by zero); half the count measured when it was written, 2237.
+/// division by zero), and the fewest of those values that must be functions, so the read-back of a closure is
+/// exercised; each is half the count measured when it was written (2237 evaluated, 526 of them functions).
 const FLOOR: u32 = 1118;
+const FUNCTION_FLOOR: u32 = 263;
 
 fn random_prim_op(rng: &mut Rng) -> PrimOp {
     use PrimOp::*;
@@ -145,13 +147,14 @@ error: {e}"));
 #[test]
 fn readback_law_on_random_terms() {
     const SEEDS: u64 = 3000;
-    let mut evaluated = 0;
+    let (mut evaluated, mut functions) = (0, 0);
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x8EAD_BAC4_u64 ^ seed);
         let mut s = TermStore::new();
         let t = gen_term(&mut rng, &mut s, 0, MAX_DEPTH, false);
         let Ok(v) = eval::eval(&s, &Env::Empty, t) else { continue };
         evaluated += 1;
+        functions += u32::from(!matches!(v, eval::Value::Int(_)));
         let r = eval::readback(&mut s, &v);
         assert!(matches!(s.resolve(r), Term::Lit(_) | Term::Abs(_) | Term::Rec(_)), "seed={seed}: not a value term");
         let text = print(&s, r);
@@ -161,4 +164,5 @@ fn readback_law_on_random_terms() {
         }
     }
     assert!(evaluated >= FLOOR, "only {evaluated} of {SEEDS} terms evaluated");
+    assert!(functions >= FUNCTION_FLOOR, "only {functions} of {evaluated} values were functions");
 }

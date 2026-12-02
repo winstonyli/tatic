@@ -1,6 +1,7 @@
 //! The source text of `term.rs`'s terms: a prefix spelling of the core forms, read by the exact inverse of its
 //! printer. Each form interns straight into the `TermStore` (no separate AST), names resolve to De Bruijn indices
-//! through a scope stack, and binder names travel beside the term as [`Names`]. The grammar, the reserved words and
+//! through a scope stack (with [`parse_in`], a name no binder has resolves to a row of a table of definitions), and
+//! binder names travel beside the term as [`Names`]. The grammar, the reserved words and
 //! the round-trip law are in `docs/syntax.md`.
 
 /// A read failure, with the byte offset of the offending token.

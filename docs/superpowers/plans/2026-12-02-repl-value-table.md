@@ -169,7 +169,7 @@ End-state fit; loop 107-211), `docs/syntax.md` ("REPL", 94-101), `PARKED.md` (th
 
 **Interfaces:** Consumes `syntax::{parse_in, Defs}`, `eval::{eval, readback, Env}`. Produces, in `repl.rs`:
 `fn define(store: &mut TermStore, defs: &mut Vec<(String, Hash)>, texts: &mut Vec<String>, name: &str, expr: &str) -> Result<String, String>`
-and `fn describe(store: &mut TermStore, _defs: &Defs, line: &str, h: Hash) -> String` (the spec's signature, `describe(store, defs, line, h)`; `defs` is the table the example text is checked against in tests and is otherwise unused, so it is named `_defs`).
+and `fn describe(store: &mut TermStore, line: &str, h: Hash) -> String` (built without the `defs` parameter first written here: the term is already read, so a table would be unused).
 
 Messages: `define` answers ``defined `NAME` = N`` or ``defined `NAME` (a function)``; errors are
 `parse error in the expression: {e}` (`ParseError`'s Display, offsets in EXPR) and `runtime error in the definition: {e:?}`.

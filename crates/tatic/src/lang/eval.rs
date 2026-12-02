@@ -63,7 +63,7 @@ impl Env {
 /// A value as a closed value term: an integer as its literal, a closure or `Rec` value as its `lam` or `rec` with each
 /// captured value read back in place of its variable.
 ///
-/// Two laws (tested below and fuzzed in `tests/syntax_fuzz.rs`): a closed value term `r` reads back as itself,
+/// Two laws (tested below; the second is also fuzzed in `tests/syntax_fuzz.rs`): a closed value term `r` reads back as itself,
 /// `readback(eval(r)) == r`; and for a closed term `t` with value `v`, `readback(v)` is a closed literal, `lam` or `rec`
 /// that behaves as `t` does.
 pub fn readback(store: &mut TermStore, v: &Value) -> Hash {
@@ -371,7 +371,8 @@ mod tests {
             assert_eq!(apply_term(&s, h, args), Ok(want), "{t}: the term");
         }
 
-        // a closure over a closure and over the rec it was made in (the probe's `sum3`)
+        // a closure over the rec it was made in and that rec's argument (the probe's `sum3`); the unused `inc` binding
+        // in its environment is not read
         let mut s = TermStore::new();
         let h = read(&mut s, &format!("(let (inc {inc}) (let (mk {MK}) (mk 3)))"));
         let v = eval(&s, &Env::Empty, h).unwrap();
@@ -386,8 +387,8 @@ mod tests {
         assert_eq!(apply_term(&s, line, &[]), Ok(7));
     }
 
-    /// One captured value reached along two paths at each of 40 levels is read back once: a memo per call would take
-    /// 2^40 steps. The result's tree has about 2^40 nodes over a linear number of distinct ones, so it is never printed.
+    /// One captured value reached along two paths at each of 40 levels is read back once: without a memo shared across
+    /// the whole call (keyed by environment cell) it would take 2^40 steps. The result's tree has about 2^40 nodes over a linear number of distinct ones, so it is never printed.
     #[test]
     fn readback_shares_a_captured_value() {
         let mut src = String::from("(let (x0 (lam (a) (add a 1))) ");

@@ -388,10 +388,12 @@ fn parse_in_reports_an_unbound_name_in_the_line() {
 }
 
 #[test]
-fn an_empty_table_reads_as_parse() {
+fn a_table_the_text_does_not_use_reads_as_parse() {
+    // the rows are named like the text's own binders: each use in the text is of a binder, never of a row
     for src in ["(lam (a b) (add a b))", "(rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))"] {
         let mut s = TermStore::new();
         let h = parse(&mut s, src).unwrap();
-        assert_eq!(parse_in(&mut s, src, &[]).unwrap(), h);
+        let defs = rows(&mut s, &[("a", 1), ("b", 2), ("f", 3), ("n", 4), ("unused", 5)]);
+        assert_eq!(parse_in(&mut s, src, &defs).unwrap(), h);
     }
 }
