@@ -698,6 +698,26 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `2026-10-28-stream-probe`, 2026-10-28). Status: decided against (2026-10-28).
 - **Binary formats for the sweep's text files: task results (C7's `key<TAB>value` channel), rule libraries (`rules.txt`, `laws_extra_*.txt`), law files (`laws_text`), the `m.tsv` tables** — why: each is KB-sized and written once per task, the payloads are terms already printed as text, the text is the evidence a reader greps and diffs, and a binary form needs a reader for every consumer (scripts included). The lemma cache, the one large and hot store, is already binary (`TLC1`, `tatic_kernel::bin`). Trigger: any of these files reaching MB or showing in a sweep profile (parse or format time). Evidence: the writers in `crates/church-bv/src/driver.rs` (`laws_extra_*`, `m.tsv`), `laws_text` in `search.rs`, the lemma cache's `TLC1` format in `lemma_cache.rs` (2026-10-21; the prefs and joinability-unit files no longer exist, checked 2026-10-27). Status: parked (by decision, C7 ruling 2026-10-21).
 
+## Term representation and canonical forms
+
+- **Unordered binders and commutative canonical forms** — what: three linked options, held together. (1) The source
+  `Term`'s binder: keep positional `Abs` chains (recommended), labelled holes filled by name (Garrigue style), a
+  sequent-shaped `Cut` node over a record of typed holes (source `Term` only), or hole records replacing the kernel's
+  `Free`, scopes and `check_open`. (2) A church-bv law key that sorts commutative children (`add`, `and`, `or`, `xor`)
+  and minimises over variable renamings, replacing `twin_key` (`crates/church-bv/src/search.rs`) and the class-table
+  route for dedup at any size. (3) A named-hole merge count over the test corpus, the cheapest test that could reopen
+  labelled holes. Why parked: by decision (2026-12-01), until the next tag; the prefix core text goes first.
+  First-occurrence parameter reordering merged none of 318 distinct test-suite roots (the one merge was the planted
+  `\a b. R2 a b` / `\a b. R2 b a` control in `crates/tatic/src/jit/specialise/tests.rs`) and changed 52, all its
+  subterm merges joining functions of different meaning; under renaming plus commutative swaps, 295 of 5130 church-bv
+  laws are duplicates (`held_lt` 243 of 1000; inference from the code: `twin_key` misses swaps above the class table's
+  size 9, `crates/church-bv/src/classes.rs` `SIZE`, against laws of size 11). A kernel merge cannot be unordered where a
+  `Free` parameter's type depends on an earlier one. Trigger: the next tag is cut (then put (1) as a Decide group and
+  run (2)'s first step: `twin_key` over `held_lt`, behind a counted A/A since it changes the served sets). Evidence:
+  `docs/superpowers/spikes/2026-12-01-b1-binder-canon-spike.patch` (runs `2026-12-01-b1a-canon2`,
+  `2026-12-01-b1a-dump3`; the law counts from the script `b1b_dup.py` inside it), verified 2026-12-01. Status: held for
+  the next tag.
+
 ## Code hygiene
 
 
