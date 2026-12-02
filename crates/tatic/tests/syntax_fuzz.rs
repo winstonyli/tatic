@@ -6,15 +6,22 @@
 //! arity), a direct redex `App(Abs b, v)` (printed as a `let`) and a redex applied to a further argument. Every `Var`
 //! is bound, since `print` panics on a free one. Literals range over both signs plus the `i64` extremes.
 //!
+//! A second test holds the read-back law (`eval::readback`) on the same generator restricted to terms that terminate by
+//! construction (`gen_term` with `calls` off).
+//!
 //! Deterministic (the splitmix64 PRNG `compile_fuzz.rs` uses), seed-scanned, bounded generation depth.
 
 use tatic::lang::syntax::{parse, parse_in, parse_named, print, print_named, Names};
-use tatic::lang::term::{Hash, PrimOp, TermStore};
+use tatic::lang::eval::{self, Env};
+use tatic::lang::term::{Hash, PrimOp, Term, TermStore};
 
 use tatic_rng::SplitMix64 as Rng;
 
 const MAX_LIT: i64 = 50;
 const MAX_DEPTH: u32 = 6;
+/// The fewest of `readback_law_on_random_terms`'s 3000 terms that must evaluate (the rest end in a type error or a
+/// division by zero); half the count measured when it was written, 2237.
+const FLOOR: u32 = 1118;
 
 fn random_prim_op(rng: &mut Rng) -> PrimOp {
     use PrimOp::*;
@@ -37,49 +44,55 @@ fn gen_leaf(rng: &mut Rng, s: &mut TermStore, scope: u32) -> Hash {
 /// `scope` is how many binders currently enclose the term being built, so
 /// every `Var` this ever generates (via `gen_leaf`) is genuinely bound --
 /// `print` isn't exercised outside its own documented contract.
-fn gen_term(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash {
+///
+/// With `calls` off, the arms that apply an arbitrary function (3), build a `rec` (4) or apply a redex's result (6) are
+/// drawn as a bare redex (5), with the same draws: every application is then a `let` of a literal `lam` and no variable
+/// is ever applied, so evaluation terminates by construction. (Leaving out `rec` alone would not do: arm 3 can build
+/// `((lam (x) (x x)) (lam (x) (x x)))`.) With `calls` on, a seed gives the term it always gave.
+fn gen_term(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32, calls: bool) -> Hash {
     if fuel == 0 || rng.below(3) == 0 {
         return gen_leaf(rng, s, scope);
     }
     let f = fuel - 1;
-    match rng.below(7) {
+    let arm = rng.below(7);
+    match if calls || !matches!(arm, 3 | 4 | 6) { arm } else { 5 } {
         0 => {
             let op = random_prim_op(rng);
-            let a = gen_term(rng, s, scope, f);
-            let b = gen_term(rng, s, scope, f);
+            let a = gen_term(rng, s, scope, f, calls);
+            let b = gen_term(rng, s, scope, f, calls);
             s.prim(op, a, b)
         }
         1 => {
-            let c = gen_term(rng, s, scope, f);
-            let t = gen_term(rng, s, scope, f);
-            let e = gen_term(rng, s, scope, f);
+            let c = gen_term(rng, s, scope, f, calls);
+            let t = gen_term(rng, s, scope, f, calls);
+            let e = gen_term(rng, s, scope, f, calls);
             s.if_(c, t, e)
         }
         2 => {
-            let body = gen_term(rng, s, scope + 1, f);
+            let body = gen_term(rng, s, scope + 1, f, calls);
             s.abs(body)
         }
         3 => {
-            let func = gen_term(rng, s, scope, f);
-            let arg = gen_term(rng, s, scope, f);
+            let func = gen_term(rng, s, scope, f, calls);
+            let arg = gen_term(rng, s, scope, f, calls);
             s.app(func, arg)
         }
         // a redex (printed as a `let`), bare (5) or applied to one more argument (6)
         arm @ (5 | 6) => {
-            let v = gen_term(rng, s, scope, f);
-            let b = gen_term(rng, s, scope + 1, f);
+            let v = gen_term(rng, s, scope, f, calls);
+            let b = gen_term(rng, s, scope + 1, f, calls);
             let lam = s.abs(b);
             let redex = s.app(lam, v);
             if arm == 5 {
                 redex
             } else {
-                let arg = gen_term(rng, s, scope, f);
+                let arg = gen_term(rng, s, scope, f, calls);
                 s.app(redex, arg)
             }
         }
         4 => {
             let arity = rng.below(3);
-            let body = gen_term(rng, s, scope + arity + 1, f); // +1 self, +arity params
+            let body = gen_term(rng, s, scope + arity + 1, f, calls); // +1 self, +arity params
             let mut inner = body;
             for _ in 0..arity {
                 inner = s.abs(inner);
@@ -101,7 +114,7 @@ fn syntax_round_trips_random_terms() {
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x5117_AC7A_u64 ^ seed);
         let mut s = TermStore::new();
-        let h = gen_term(&mut rng, &mut s, 0, MAX_DEPTH);
+        let h = gen_term(&mut rng, &mut s, 0, MAX_DEPTH, true);
 
         let text = print(&s, h);
         let mut fresh = TermStore::new();
@@ -125,4 +138,27 @@ error: {e}"));
         assert_eq!(h2, h, "seed={seed}: named round-trip mismatch; printed: {s1:?}");
         assert_eq!(print_named(&fresh2, h2, &n2), s1, "seed={seed}: read names do not print the text again");
     }
+}
+
+/// The read-back law (`eval::readback`): the value of a term reads back as a closed value term that behaves as the
+/// term does. The generator runs with `calls` off, so every term terminates (see `gen_term`).
+#[test]
+fn readback_law_on_random_terms() {
+    const SEEDS: u64 = 3000;
+    let mut evaluated = 0;
+    for seed in 0..SEEDS {
+        let mut rng = Rng::new(0x8EAD_BAC4_u64 ^ seed);
+        let mut s = TermStore::new();
+        let t = gen_term(&mut rng, &mut s, 0, MAX_DEPTH, false);
+        let Ok(v) = eval::eval(&s, &Env::Empty, t) else { continue };
+        evaluated += 1;
+        let r = eval::readback(&mut s, &v);
+        assert!(matches!(s.resolve(r), Term::Lit(_) | Term::Abs(_) | Term::Rec(_)), "seed={seed}: not a value term");
+        let text = print(&s, r);
+        assert_eq!(parse(&mut s, &text).unwrap(), r, "seed={seed}: the read-back is not closed: {text}");
+        for args in [&[][..], &[1], &[1, -2]] {
+            assert_eq!(eval::apply_term(&s, r, args), eval::apply_term(&s, t, args), "seed={seed}: {text} on {args:?}");
+        }
+    }
+    assert!(evaluated >= FLOOR, "only {evaluated} of {SEEDS} terms evaluated");
 }
