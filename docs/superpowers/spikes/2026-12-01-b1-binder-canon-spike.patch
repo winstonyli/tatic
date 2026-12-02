@@ -1,0 +1,550 @@
+diff --git a/crates/tatic/src/lang.rs b/crates/tatic/src/lang.rs
+index 84a2d0e..7ed4f3f 100644
+--- a/crates/tatic/src/lang.rs
++++ b/crates/tatic/src/lang.rs
+@@ -3,3 +3,6 @@
+ pub mod eval;
+ pub mod syntax;
+ pub mod term;
++
++#[cfg(test)]
++mod canon_spike;
+diff --git a/crates/tatic/src/lang/canon_spike.rs b/crates/tatic/src/lang/canon_spike.rs
+new file mode 100644
+index 0000000..a66e0ce
+--- /dev/null
++++ b/crates/tatic/src/lang/canon_spike.rs
+@@ -0,0 +1,424 @@
++//! SPIKE b1a (throwaway, never committed): canonical reordering of binder parameters by first occurrence.
++//! Corpus: every source string `syntax::parse` saw in a test run (`$TATIC_PARSE_DUMP`), read via `$CANON_CORPUS`.
++
++use super::syntax;
++use super::term::{Hash, Term, TermStore};
++use hashbrown::{HashMap, HashSet};
++
++fn chain(s: &TermStore, mut h: Hash) -> (u32, Hash) {
++    let mut n = 0;
++    while let Term::Abs(b) = s.resolve(h) {
++        n += 1;
++        h = *b;
++    }
++    (n, h)
++}
++
++fn occ(s: &TermStore, h: Hash, d: u32, n: u32, seen: &mut Vec<bool>, order: &mut Vec<u32>) {
++    match s.resolve(h).clone() {
++        Term::Var(i) => {
++            if i >= d && i - d < n && !seen[(i - d) as usize] {
++                seen[(i - d) as usize] = true;
++                order.push(i - d);
++            }
++        }
++        Term::Lit(_) => {}
++        Term::Prim(_, a, b) | Term::App(a, b) => {
++            occ(s, a, d, n, seen, order);
++            occ(s, b, d, n, seen, order);
++        }
++        Term::If(c, t, e) => {
++            for x in [c, t, e] {
++                occ(s, x, d, n, seen, order);
++            }
++        }
++        Term::Abs(b) | Term::Rec(b) => occ(s, b, d + 1, n, seen, order),
++    }
++}
++
++fn rewrite(s: &mut TermStore, h: Hash, d: u32, n: u32, map: &[u32], memo: &mut HashMap<(Hash, u32), Hash>) -> Hash {
++    if let Some(r) = memo.get(&(h, d)) {
++        return *r;
++    }
++    let r = match s.resolve(h).clone() {
++        Term::Var(i) => {
++            if i >= d && i - d < n { s.var(d + map[(i - d) as usize]) } else { h }
++        }
++        Term::Lit(_) => h,
++        Term::Prim(op, a, b) => {
++            let (a, b) = (rewrite(s, a, d, n, map, memo), rewrite(s, b, d, n, map, memo));
++            s.prim(op, a, b)
++        }
++        Term::App(a, b) => {
++            let (a, b) = (rewrite(s, a, d, n, map, memo), rewrite(s, b, d, n, map, memo));
++            s.app(a, b)
++        }
++        Term::If(c, t, e) => {
++            let c = rewrite(s, c, d, n, map, memo);
++            let t = rewrite(s, t, d, n, map, memo);
++            let e = rewrite(s, e, d, n, map, memo);
++            s.if_(c, t, e)
++        }
++        Term::Abs(b) => {
++            let b = rewrite(s, b, d + 1, n, map, memo);
++            s.abs(b)
++        }
++        Term::Rec(b) => {
++            let b = rewrite(s, b, d + 1, n, map, memo);
++            s.rec(b)
++        }
++    };
++    memo.insert((h, d), r);
++    r
++}
++
++/// Result of `canon`: new hash, and whether the chain at THIS node (not nested ones) was reordered.
++#[derive(Default)]
++struct Canon {
++    memo: HashMap<Hash, (Hash, bool)>,
++}
++
++impl Canon {
++    fn go(&mut self, s: &mut TermStore, h: Hash) -> Hash {
++        if let Some((r, _)) = self.memo.get(&h) {
++            return *r;
++        }
++        let (r, ch) = match s.resolve(h).clone() {
++            Term::Var(_) | Term::Lit(_) => (h, false),
++            Term::Prim(op, a, b) => {
++                let (a, b) = (self.go(s, a), self.go(s, b));
++                (s.prim(op, a, b), false)
++            }
++            Term::App(a, b) => {
++                let (a, b) = (self.go(s, a), self.go(s, b));
++                (s.app(a, b), false)
++            }
++            Term::If(c, t, e) => {
++                let (c, t, e) = (self.go(s, c), self.go(s, t), self.go(s, e));
++                (s.if_(c, t, e), false)
++            }
++            Term::Abs(_) => {
++                let (n, body) = chain(s, h);
++                let nb = self.go(s, body);
++                let (nb, ch) = reorder(s, n, nb);
++                let mut r = nb;
++                for _ in 0..n {
++                    r = s.abs(r);
++                }
++                (r, ch)
++            }
++            Term::Rec(inner) => {
++                let (n, body) = chain(s, inner);
++                let nb = self.go(s, body);
++                let (nb, ch) = reorder(s, n, nb);
++                let mut r = nb;
++                for _ in 0..n {
++                    r = s.abs(r);
++                }
++                (s.rec(r), ch)
++            }
++        };
++        self.memo.insert(h, (r, ch));
++        r
++    }
++}
++
++/// Reorders the `n` parameters of a chain whose body is `b` (params are `Var(0..n)` at depth 0; a `Rec` self slot is
++/// `Var(n)` and untouched). Returns the rewritten body and whether the order changed.
++fn reorder(s: &mut TermStore, n: u32, b: Hash) -> (Hash, bool) {
++    if n < 2 {
++        return (b, false);
++    }
++    let mut seen = vec![false; n as usize];
++    let mut order = Vec::new();
++    occ(s, b, 0, n, &mut seen, &mut order);
++    for j in (0..n).rev() {
++        if !seen[j as usize] {
++            order.push(j); // unused: last, in original left-to-right order
++        }
++    }
++    let mut map = vec![0u32; n as usize];
++    for (p, &j) in order.iter().enumerate() {
++        map[j as usize] = n - 1 - p as u32;
++    }
++    let identity = map.iter().enumerate().all(|(j, &m)| j as u32 == m);
++    if identity {
++        return (b, false);
++    }
++    let mut memo = HashMap::new();
++    (rewrite(s, b, 0, n, &map, &mut memo), true)
++}
++
++fn children(t: &Term) -> Vec<Hash> {
++    match t {
++        Term::Var(_) | Term::Lit(_) => vec![],
++        Term::Prim(_, a, b) | Term::App(a, b) => vec![*a, *b],
++        Term::If(c, t, e) => vec![*c, *t, *e],
++        Term::Abs(b) | Term::Rec(b) => vec![*b],
++    }
++}
++
++fn reachable(s: &TermStore, roots: &[Hash]) -> HashSet<Hash> {
++    let mut seen = HashSet::new();
++    let mut st: Vec<Hash> = roots.to_vec();
++    while let Some(h) = st.pop() {
++        if seen.insert(h) {
++            st.extend(children(s.resolve(h)));
++        }
++    }
++    seen
++}
++
++/// Chain tops reachable from `root` (an Abs not directly under an Abs/Rec; a Rec).
++fn tops(s: &TermStore, root: Hash) -> HashSet<Hash> {
++    let mut out = HashSet::new();
++    let mut seen: HashSet<(Hash, bool)> = HashSet::new();
++    let mut st = vec![(root, false)];
++    while let Some((h, interior)) = st.pop() {
++        if !seen.insert((h, interior)) {
++            continue;
++        }
++        let t = s.resolve(h);
++        if !interior && matches!(t, Term::Abs(_) | Term::Rec(_)) {
++            out.insert(h);
++        }
++        let int_child = matches!(t, Term::Abs(_) | Term::Rec(_));
++        for c in children(t) {
++            st.push((c, int_child && matches!(s.resolve(c), Term::Abs(_))));
++        }
++    }
++    out
++}
++
++fn spine(s: &TermStore, mut h: Hash) -> (Hash, usize) {
++    let mut n = 0;
++    while let Term::App(f, _) = s.resolve(h) {
++        n += 1;
++        h = *f;
++    }
++    (h, n)
++}
++
++/// Does `h` contain a call (an App spine, at least one arg) whose head is `Var(k)`?
++fn has_call(s: &TermStore, h: Hash, k: u32, memo: &mut HashMap<(Hash, u32), bool>) -> bool {
++    if let Some(r) = memo.get(&(h, k)) {
++        return *r;
++    }
++    let t = s.resolve(h);
++    let r = match t {
++        Term::App(..) => {
++            let (head, _) = spine(s, h);
++            matches!(s.resolve(head), Term::Var(i) if *i == k) || children(t).into_iter().any(|c| has_call(s, c, k, memo))
++        }
++        Term::Abs(b) | Term::Rec(b) => has_call(s, *b, k + 1, memo),
++        _ => children(t).into_iter().any(|c| has_call(s, c, k, memo)),
++    };
++    memo.insert((h, k), r);
++    r
++}
++
++/// Chain-top hashes (in `root`'s DAG) that some positional call in the same term reaches: spine head; let-bound
++/// (`(\f... body) top` with a call on the bound variable in `body`); a `Rec` whose body calls its self slot.
++fn positional(s: &TermStore, root: Hash) -> HashSet<Hash> {
++    let mut out = HashSet::new();
++    let mut memo = HashMap::new();
++    for h in reachable(s, &[root]) {
++        let t = s.resolve(h);
++        match t {
++            Term::App(..) => {
++                let (head, nargs) = spine(s, h);
++                if matches!(s.resolve(head), Term::Abs(_) | Term::Rec(_)) {
++                    out.insert(head);
++                }
++                if let Term::Abs(_) = s.resolve(head) {
++                    let (m, body) = chain(s, head);
++                    // args of the spine, left to right
++                    let mut args = Vec::new();
++                    let mut x = h;
++                    while let Term::App(f, a) = s.resolve(x) {
++                        args.push(*a);
++                        x = *f;
++                    }
++                    args.reverse();
++                    for i in 0..(nargs.min(m as usize)) {
++                        if matches!(s.resolve(args[i]), Term::Abs(_) | Term::Rec(_))
++                            && has_call(s, body, m - 1 - i as u32, &mut memo)
++                        {
++                            out.insert(args[i]);
++                        }
++                    }
++                }
++            }
++            Term::Rec(inner) => {
++                let (n, body) = chain(s, *inner);
++                if has_call(s, body, n, &mut memo) {
++                    out.insert(h);
++                }
++            }
++            _ => {}
++        }
++    }
++    out
++}
++
++fn free_max(s: &TermStore, h: Hash, d: u32, memo: &mut HashMap<(Hash, u32), bool>) -> bool {
++    // true if closed
++    if let Some(r) = memo.get(&(h, d)) {
++        return *r;
++    }
++    let t = s.resolve(h);
++    let r = match t {
++        Term::Var(i) => *i < d,
++        Term::Abs(b) | Term::Rec(b) => free_max(s, *b, d + 1, memo),
++        _ => children(t).into_iter().all(|c| free_max(s, c, d, memo)),
++    };
++    memo.insert((h, d), r);
++    r
++}
++
++fn load_corpus() -> Option<Vec<String>> {
++    let p = std::env::var("CANON_CORPUS").ok()?;
++    let text = std::fs::read_to_string(p).ok()?;
++    let mut seen = HashSet::new();
++    let mut out = Vec::new();
++    for line in text.lines() {
++        let mut src = String::new();
++        let mut it = line.chars();
++        while let Some(c) = it.next() {
++            if c == '\\' {
++                match it.next() {
++                    Some('n') => src.push('\n'),
++                    Some(o) => src.push(o),
++                    None => {}
++                }
++            } else {
++                src.push(c);
++            }
++        }
++        if seen.insert(src.clone()) {
++            out.push(src);
++        }
++    }
++    Some(out)
++}
++
++#[test]
++fn canon_collapse_report() {
++    let Some(corpus) = load_corpus() else {
++        eprintln!("CANON_CORPUS unset; skipping");
++        return;
++    };
++    let mut s = TermStore::new();
++    let mut src_of: HashMap<Hash, String> = HashMap::new();
++    let mut roots: Vec<Hash> = Vec::new();
++    let mut bad = 0;
++    for src in &corpus {
++        match syntax::parse(&mut s, src) {
++            Ok(h) => {
++                if !src_of.contains_key(&h) {
++                    src_of.insert(h, src.clone());
++                    roots.push(h);
++                }
++            }
++            Err(_) => bad += 1,
++        }
++    }
++    let mut c = Canon::default();
++    let canon_roots: Vec<Hash> = roots.iter().map(|&r| c.go(&mut s, r)).collect();
++    let all = reachable(&s, &roots);
++    let mut image: HashSet<Hash> = HashSet::new();
++    for &h in &all {
++        let r = c.go(&mut s, h);
++        image.insert(r);
++    }
++    let after_dag = reachable(&s, &canon_roots);
++    let distinct_after_roots: HashSet<Hash> = canon_roots.iter().copied().collect();
++    println!("CORPUS strings={} unparsable={} distinct_roots_before={} distinct_roots_after={}", corpus.len(), bad, roots.len(), distinct_after_roots.len());
++    println!("SUBTERMS before={} after_image_of_canon={} after_dag_of_canon_roots={}", all.len(), image.len(), after_dag.len());
++    let changed_roots = roots.iter().zip(&canon_roots).filter(|(a, b)| a != b).count();
++    println!("roots changed by canon={}", changed_roots);
++
++    // classify a member hash: does it need a caller rewrite?
++    let mut need_cache: HashMap<Hash, bool> = HashMap::new();
++    let mut needs = |s: &TermStore, c: &Canon, h: Hash| -> bool {
++        *need_cache.entry(h).or_insert_with(|| {
++            let pos = positional(s, h);
++            tops(s, h).into_iter().any(|t| c.memo.get(&t).map(|x| x.1).unwrap_or(false) && pos.contains(&t))
++        })
++    };
++
++    // root groups
++    let mut groups: HashMap<Hash, Vec<Hash>> = HashMap::new();
++    for (&r, &cr) in roots.iter().zip(&canon_roots) {
++        groups.entry(cr).or_default().push(r);
++    }
++    let mut coll: Vec<(Hash, Vec<Hash>)> = groups.into_iter().filter(|(_, v)| v.len() > 1).collect();
++    coll.sort_by_key(|(_, v)| std::cmp::Reverse(v.len()));
++    let (mut free, mut rew) = (0, 0);
++    let mut lines = Vec::new();
++    for (_, mem) in &coll {
++        let any = mem.iter().any(|&m| needs(&s, &c, m));
++        if any { rew += 1 } else { free += 1 }
++        lines.push((any, mem.clone()));
++    }
++    println!("ROOT collapse groups={} (merging {} roots into {}); free={} need_caller_rewrite={}", coll.len(), coll.iter().map(|g| g.1.len()).sum::<usize>(), coll.len(), free, rew);
++    for (any, mem) in lines.iter().take(15) {
++        println!("  [{}]", if *any { "REWRITE" } else { "free" });
++        for m in mem {
++            println!("      {}", src_of[m].replace('\n', " "));
++        }
++    }
++
++    // subterm groups
++    let mut sg: HashMap<Hash, Vec<Hash>> = HashMap::new();
++    for &h in &all {
++        sg.entry(c.go(&mut s, h)).or_default().push(h);
++    }
++    let scoll: Vec<Vec<Hash>> = sg.into_values().filter(|v| v.len() > 1).collect();
++    let (mut sfree, mut srew) = (0, 0);
++    let mut closed_ex = Vec::new();
++    let mut cm = HashMap::new();
++    for g in &scoll {
++        let any = g.iter().any(|&m| needs(&s, &c, m));
++        if any { srew += 1 } else { sfree += 1 }
++        if closed_ex.len() < 6 && g.iter().all(|&m| free_max(&s, m, 0, &mut cm)) {
++            closed_ex.push((any, g.clone()));
++        }
++    }
++    println!("SUBTERM collapse groups={} free={} need_caller_rewrite={}", scoll.len(), sfree, srew);
++    for (any, g) in &closed_ex {
++        println!("  [{}]", if *any { "REWRITE" } else { "free" });
++        for m in g {
++            println!("      {}", syntax::print(&s, *m));
++        }
++    }
++
++    // idempotence over all reachable subterms
++    for &h in &all {
++        let a = c.go(&mut s, h);
++        let b = c.go(&mut s, a);
++        assert_eq!(a, b, "canon not idempotent on {}", syntax::print(&s, a));
++    }
++    println!("idempotent over {} subterms", all.len());
++}
++
++#[test]
++fn canon_identifies_parameter_permutations_only() {
++    let mut s = TermStore::new();
++    let mut c = Canon::default();
++    let a = syntax::parse(&mut s, r"\x y. x - y").unwrap();
++    let b = syntax::parse(&mut s, r"\y x. x - y").unwrap();
++    assert_ne!(a, b, "positionally different functions: f(p,q)=p-q vs f(p,q)=q-p");
++    let (ca, cb) = (c.go(&mut s, a), c.go(&mut s, b));
++    assert_eq!(ca, cb, "canon identifies them (it is NOT meaning-preserving for positional callers)");
++    assert_eq!(c.go(&mut s, ca), ca);
++    // unused parameter goes last: \x y. y  ==  \y x. y... both become \a b. a with the used one first
++    let u1 = syntax::parse(&mut s, r"\x y. y").unwrap();
++    let u2 = syntax::parse(&mut s, r"\x y. x").unwrap();
++    assert_eq!(c.go(&mut s, u1), c.go(&mut s, u2));
++    // rec: self slot fixed
++    let r1 = syntax::parse(&mut s, "rec f a b = if b == 0 then a else f b (a % b)").unwrap();
++    let r2 = syntax::parse(&mut s, "rec f b a = if b == 0 then a else f b (a % b)").unwrap();
++    let (c1, c2) = (c.go(&mut s, r1), c.go(&mut s, r2));
++    println!("rec gcd variants equal after canon: {}", c1 == c2);
++}
+diff --git a/crates/tatic/src/lang/syntax.rs b/crates/tatic/src/lang/syntax.rs
+index c85a06b..b82299d 100644
+--- a/crates/tatic/src/lang/syntax.rs
++++ b/crates/tatic/src/lang/syntax.rs
+@@ -578,6 +578,7 @@ impl<'a> Parser<'a> {
+ /// [`ParseError`] for a lex/syntax error, an unbound variable, or trailing
+ /// input after a complete expression (e.g. a stray `)`).
+ pub fn parse(store: &mut TermStore, src: &str) -> Result<Hash, ParseError> {
++    dump_spike(src);
+     let tokens = lex(src)?;
+     let mut p = Parser { store, tokens, pos: 0, scope: Vec::new() };
+     let h = p.parse_expr()?;
+@@ -717,3 +718,16 @@ pub fn print(store: &TermStore, h: Hash) -> String {
+ 
+ #[cfg(test)]
+ mod tests;
++
++/// SPIKE b1a (throwaway): append every parsed source to `$TATIC_PARSE_DUMP`, one escaped line each.
++fn dump_spike(src: &str) {
++    use std::io::Write;
++    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
++    if let Ok(p) = std::env::var("TATIC_PARSE_DUMP") {
++        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
++        let line = src.replace("\\", "\\\\").replace("\n", "\\n");
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
++            let _ = writeln!(f, "{line}");
++        }
++    }
++}
+diff --git a/scripts/study/b1b_dup.py b/scripts/study/b1b_dup.py
+new file mode 100644
+index 0000000..097fd62
+--- /dev/null
++++ b/scripts/study/b1b_dup.py
+@@ -0,0 +1,74 @@
++# b1b spike: counts church-bv law duplicates under renaming (A), +commutative swaps (B), +side swap (C). Run from repo root: python -P scripts/study/b1b_dup.py < /dev/null
++import re, itertools, sys
++COMM={'add','and','or','xor'}
++def parse(s):
++    toks=re.findall(r'[a-z0-9]+|-1|\(|\)|,',s)
++    pos=[0]
++    def go():
++        t=toks[pos[0]]; pos[0]+=1
++        if pos[0]<len(toks) and toks[pos[0]]=='(':
++            pos[0]+=1; a=go(); assert toks[pos[0]]==','; pos[0]+=1; b=go(); assert toks[pos[0]]==')'; pos[0]+=1
++            return (t,a,b)
++        return t
++    r=go(); assert pos[0]==len(toks),s; return r
++CONST={'0','-1'}
++def leaves(t,out):
++    if isinstance(t,str):
++        if t not in CONST: out.append(t)
++    else: leaves(t[1],out); leaves(t[2],out)
++def ren(t,m):
++    return m.get(t,t) if isinstance(t,str) else (t[0],ren(t[1],m),ren(t[2],m))
++def show(t): return t if isinstance(t,str) else f"{t[0]}({show(t[1])},{show(t[2])})"
++def srt(t):
++    if isinstance(t,str): return t
++    a,b=srt(t[1]),srt(t[2])
++    if t[0] in COMM and show(b)<show(a): a,b=b,a
++    return (t[0],a,b)
++def firstocc(sides):
++    o=[]; 
++    for s in sides: leaves(s,o)
++    m={}
++    for v in o: m.setdefault(v,f"v{len(m)}")
++    return m
++def keyA(l,r): m=firstocc([l,r]); return (show(ren(l,m)),show(ren(r,m)))
++def keyC(l,r): return min(keyA(l,r),keyA(r,l))
++def keyB(l,r):
++    o=[]; leaves(l,o); leaves(r,o); vs=sorted(set(o)); best=None
++    for p in itertools.permutations(range(len(vs))):
++        m={v:f"v{p[i]}" for i,v in enumerate(vs)}
++        k=(show(srt(ren(l,m))),show(srt(ren(r,m))))
++        if best is None or k<best: best=k
++    return best
++def keyBC(l,r): return min(keyB(l,r),keyB(r,l))
++def load(path,sep,skip=0):
++    out=[]
++    for i,line in enumerate(open(path,encoding='utf8').read().splitlines()):
++        if i<skip or sep not in line: continue
++        a,b=line.split(sep,1); out.append((parse(a.strip()),parse(b.strip())))
++    return out
++def promoted():
++    src=open('crates/church-bv/src/rewrite/rules.rs',encoding='utf8').read()
++    blk=src[src.index('pub const PROMOTED'):src.index('];',src.index('pub const PROMOTED'))]
++    return [(parse(a),parse(b)) for a,b in re.findall(r'\("([^"]+)", "([^"]+)"\)',blk)]
++sets=[('rules.txt',load('docs/runs/2026-11-07/m2-inputs/rules.txt',' -> ')),
++ ('cmp.txt',load('scripts/study/rules/cmp.txt',' -> ')),
++ ('reassoc.txt',load('scripts/study/rules/reassoc.txt',' -> ')),
++ ('PROMOTED',promoted())]
++for n in ['11','13','15','17','lt']:
++    sets.append((f'held_{n}.txt',load(f'crates/church-bv/data/held_{n}.txt',' = ',1)))
++def row(n,L):
++    c=lambda f:len({f(l,r) for l,r in L})
++    return f"{n:14} n={len(L):5} A={c(keyA)} B(A+comm)={c(keyB)} C(A+swap)={c(keyC)} B+C={c(keyBC)}"
++allL=[]
++for n,L in sets: print(row(n,L))
++for grp,names in [('held all',[s for s in sets if s[0].startswith('held')]),('rules all(rules,cmp,reassoc,PROMOTED)',[s for s in sets if not s[0].startswith('held')]),('everything',sets)]:
++    L=[x for _,l in names for x in l]; print(row(grp,L))
++print('--- examples')
++from collections import defaultdict
++for n,L in sets:
++    if n in('held_11.txt','held_lt.txt','held_13.txt'):
++        for nm,f in (('A',keyA),('B',keyB)):
++            g=defaultdict(list)
++            for l,r in L: g[f(l,r)].append(show(l)+' = '+show(r))
++            d=[v for v in g.values() if len(v)>1][:2]
++            for v in d: print(n,nm,v)
