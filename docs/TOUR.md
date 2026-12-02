@@ -18,7 +18,7 @@ Written in `ROADMAP.md#Goals`; status is in `ROADMAP.md#Milestones`, not here. C
 
 ## Where to look
 
-`crates/tatic/src/` is grouped by layer: `lang/` (terms, interpreter, parser), `jit/` (compiler pipeline), `verify/` (checkers that share no code with what they check), `support/` (samples), `testing/` (`cfg(test)` only); `proof` stays at the top, and `crates/tatic/src/bin/` holds the demo and the REPL. The kernel and the PRNG are their own crates, `crates/tatic-kernel/` and `crates/tatic-rng/`.
+`crates/tatic/src/` is grouped by layer: `lang/` (terms, interpreter, reader and printer), `jit/` (compiler pipeline), `verify/` (checkers that share no code with what they check), `support/` (samples), `testing/` (`cfg(test)` only); `proof` stays at the top, and `crates/tatic/src/bin/` holds the demo and the REPL. The kernel and the PRNG are their own crates, `crates/tatic-kernel/` and `crates/tatic-rng/`.
 
 The JIT (`crates/tatic/src/`):
 - `crates/tatic/src/jit.rs`: the cache, the installation gate, wasmtime invocation. Start here to ask "why was this term not installed?"
@@ -27,7 +27,7 @@ The JIT (`crates/tatic/src/`):
 - `crates/tatic/src/jit/specialise.rs` and `crates/tatic/src/verify/spec_check.rs`: the untrusted specialiser and curry rewrite (`crates/tatic/src/jit/specialise.rs#curry`) and their trusted replay checker.
 - `crates/tatic/src/verify/typing.rs`: the type check that keeps closures out of the entry point.
 - `crates/tatic/src/jit/ir.rs`, `crates/tatic/src/verify/decompile.rs`, `crates/tatic/src/jit/lower_wat.rs`: the IR, its validation, its WAT (the module-level template, the allocator, in `crates/tatic/src/jit/lower_wat/templates.rs`). "How is a closure represented?" (`crates/tatic/src/jit/lower_wat.rs#Lowering`)
-- `crates/tatic/src/lang/term.rs`, `crates/tatic/src/lang/eval.rs`, `crates/tatic/src/lang/syntax.rs`: terms, the interpreter that defines correct behavior (`crates/tatic/src/lang/eval.rs#eval`), and the parser.
+- `crates/tatic/src/lang/term.rs`, `crates/tatic/src/lang/eval.rs`, `crates/tatic/src/lang/syntax.rs`: terms, the interpreter that defines correct behavior (`crates/tatic/src/lang/eval.rs#eval`), and the reader and printer of the prefix text.
 - `crates/tatic/src/support/samples.rs`, `crates/tatic-rng/src/lib.rs`, `crates/tatic/src/testing/test_corpus.rs`, `crates/tatic/src/testing/ir_fuzz.rs`: the sample inputs, a seeded generator, shared test terms and a fuzzer for the IR. `crates/tatic/src/bin/repl.rs`: an interactive REPL. `crates/tatic/src/bin/demo.rs#main`: the demo.
 
 The kernel and proofs. The kernel (`tatic-kernel`), the seeded generator (`tatic-rng`), `tatic-wasm` and `church-bv` (below) are workspace crates under `crates/`; `crates/tatic` is the `tatic` package that depends on the kernel, so the kernel importing anything from `tatic` is a compile error:
@@ -60,7 +60,7 @@ The miner, driver, loop and gate:
 - `scripts/` is grouped by role (`check/layout_check.sh` fails on a file left directly in it). `gate/`: `streams_ab.sh` (the A/B gate), `arm_env.sh` (the environments of its arms), `gate.sh` (untimed, with the arm cache), `ablations.sh`, `bench_ab.sh`, `curve.sh` (an arm summed over salts, using `arm_row.sh`) and `test_gate.sh`. `check/`: the repo guards `tour_check.sh` (TOUR cites), `cite_check.sh` (section cites in docs and code comments, plus `tour_check.sh`), `size_check.sh`, `test_placement_check.sh`, `doc_index_check.sh` (the indexes and file sizes of the one-file-per-section docs), `layout_check.sh`, `front_matter_check.sh` (specs and plans open with a valid `status:`), `script_header_check.sh` (every dated script under `docs/runs/*/scripts/` opens with a description: `grep -m1 -E "^(#[^!]|\"\"\")" docs/runs/*/scripts/*` lists them), each with its `*_check_check.sh` test. `study/`: `q2_verdict.sh` (the pre-registered Q2 rule over gate logs; `q2_verdict_check.sh` tests it) and `rules/`. `experiments/` (older experiment scripts) is git-ignored and exists only on the author's machine.
 - `crates/tatic/benches/`: criterion benchmarks of execution and proofs.
 
-Test and fuzz suites (each protects one layer). In `crates/tatic-kernel/tests/`: `church_encoding.rs` and `church_lemmas.rs` (the Church-encoded kernel library), `kernel_fuzz.rs` and `kernel_soundness_fuzz.rs` (the kernel never accepts a false claim). In `crates/tatic/tests/`: `compile_fuzz.rs` (compiled code against the interpreter), `syntax_fuzz.rs` (the parser), `golden_wat.rs` with `golden/` (pinned WAT output).
+Test and fuzz suites (each protects one layer). In `crates/tatic-kernel/tests/`: `church_encoding.rs` and `church_lemmas.rs` (the Church-encoded kernel library), `kernel_fuzz.rs` and `kernel_soundness_fuzz.rs` (the kernel never accepts a false claim). In `crates/tatic/tests/`: `compile_fuzz.rs` (compiled code against the interpreter), `syntax_fuzz.rs` (the reader and printer invert each other, with and without names), `golden_wat.rs` with `golden/` (pinned WAT output).
 
 Project state: `ROADMAP.md`, `PARKED.md`, `docs/tier-cycle/README.md`, `docs/learned-vs-fixed.md`, `docs/related-work/README.md` (the surveyed landscape and the implementation notes, one file per `§`).
 
@@ -75,7 +75,7 @@ No commands are restated here; each has one home.
 
 ### (a) The JIT path
 
-1. Source text is parsed into interned De Bruijn terms (`let` is sugar for application): `crates/tatic/src/lang/syntax.rs#parse`. Terms can also be built with `TermStore` builders.
+1. Prefix text is read into interned De Bruijn terms (`let` is the printed form of a redex, an application of a lambda): `crates/tatic/src/lang/syntax.rs#parse`. Terms can also be built with `TermStore` builders.
 2. Every node is interned by BLAKE3 content hash; the root hash is the term's identity and the JIT cache key: `crates/tatic/src/lang/term.rs#intern`.
 3. The caller invokes `JitEngine::apply`. A hit with matching arity calls the compiled function; a hit on a decline entry, or on a `Compiled` entry of another arity, is interpreted; a miss goes to step 4: `crates/tatic/src/jit.rs#apply`.
 4. On a miss, `compile_verify_and_apply` runs `try_install`. A decline is cached with its reason; an argument-count mismatch is interpreted and caches nothing: `crates/tatic/src/jit.rs#compile_verify_and_apply`.
@@ -123,7 +123,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Batch**: B consecutive laws of a loop's window, served before they are mined. `crates/church-bv/src/driver.rs#run_loop`
 - **Corpus**: a fixed, named list of expressions from one source, measured by the table and the rewriter. `crates/church-bv/src/corpus.rs#read_cases`
 - **Beta-v**: contracting an application of a lambda to a value only; full beta is unsound under call-by-value with errors and `Rec`. `crates/tatic/src/verify/spec_check.rs#check`
-- **Eta step**: contracting `\x1 .. xn. R x1 .. xn` to `R`, for a literal `Rec` R of n binders that mentions none of the xi; the checker's one step that is not a beta-v contraction. `crates/tatic/src/verify/spec_check.rs#eta`
+- **Eta step**: contracting `(lam (x1 .. xn) (R x1 .. xn))` to `R`, for a literal `Rec` R of n binders that mentions none of the xi; the checker's one step that is not a beta-v contraction. `crates/tatic/src/verify/spec_check.rs#eta`
 - **Br**: the instruction `br $top`, which restarts the function on the current frame; typed like a `Call` with no arguments, it is how a tail self-call is printed as a loop. `crates/tatic-wasm/src/machine.rs#Ins`
 - **Bounded join**: bounded two-sided search that rewrites both sides with the rules plus assoc/comm until they meet. `crates/church-bv/src/rewrite/join.rs#join_eq`
 - **CacheEntry**: the per-hash JIT outcome; every variant but `Compiled` is served by the interpreter. `crates/tatic/src/jit.rs#CacheEntry`
@@ -179,6 +179,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Machine**: a term turned into a bit-serial automaton whose state is a carry vector. `crates/church-bv/src/machine.rs#Machine`
 - **Mined rules**: rules chosen at run time by the miner, tried after the fixed rules. `crates/church-bv/src/rewrite/rules.rs#run_order`
 - **Mine**: one run of the rule miner on a lawfile. `crates/church-bv/src/miner.rs#mine`
+- **Names**: binder names kept beside a term, one per binder occurrence in term order; hash-consing ignores them. `crates/tatic/src/lang/syntax.rs#Names`
 - **Row / Table / Class**: a row is one leaf instruction (name, class, kernel meaning, domain `Dom`, a 2-to-1 row's `value` at a width n (operands sign-extended in `i64`, result read mod 2^n), which eval runs at 64, printed line; `mod` is the one partial row, `rem_s` with domain `y != 0`, and `div` has none); a table is a backend's rows by name; a class (`Const`, `Word`, `Bit`, `Set`, `Unary`, `Mem11`, `Mem20`) fixes a row's stack effect and its constructor (`Set` pops a word into a parameter slot and pushes nothing; `Unary` pops one word and pushes one, unguarded; `Mem11` and `Mem20` pop one or two words and take the abstract memory, `Mem11` pushing a word and the next memory, `Mem20` only the next memory; `alloc` is `Mem11`, `load` is `Mem11` and `store` is `Mem20`, with their offset in bytes as the operand). The lowering emits `Ins::Row { name, operand }` and prints the row's line; the machine runs its meaning; `PrimOp::name` pairs a source operator with its row, and `PrimOp::row` is that row, indexed once (eval, `is_comparison` and the lowering read it). `crates/tatic-wasm/src/machine.rs#Row`, `crates/tatic-wasm/src/machine.rs#Table`, `crates/tatic-wasm/src/machine.rs#Class`, `crates/tatic-wasm/src/wasm.rs#table`
 - **Per-instance proof**: a proof that follows one concrete execution; allowed only at arity 0. `crates/tatic/src/proof/per_instance.rs#prove_closure_expr_instance`
 - **Peel**: splits a term into parameter count, body and whether it is recursive. `crates/tatic/src/jit/shape.rs#peel`

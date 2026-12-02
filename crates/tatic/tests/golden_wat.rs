@@ -30,14 +30,14 @@ const RAW_PAPS: [&str; 5] = [
 fn rejects() -> Vec<(&'static str, TermStore, Hash)> {
     [
         // Comparisons only appear as an `If` condition.
-        ("rejects_a_comparison_used_as_a_value", r"\x. x < 1"),
-        ("rejects_a_non_comparison_condition", r"\x. if x + 1 then 1 else 2"),
+        ("rejects_a_comparison_used_as_a_value", "(lam (x) (lt x 1))"),
+        ("rejects_a_non_comparison_condition", "(lam (x) (if (add x 1) 1 2))"),
         // An application headed by neither a variable nor a lambda.
-        ("rejects_a_literal_applied_as_a_function", r"\x. 1 x"),
+        ("rejects_a_literal_applied_as_a_function", "(lam (x) (1 x))"),
         // The self-reference is only ever called.
-        ("rejects_a_self_reference_read_as_a_value", "rec f x = f"),
+        ("rejects_a_self_reference_read_as_a_value", "(rec f (x) f)"),
         // A lifted lambda cannot capture the enclosing `Rec`'s self-reference.
-        ("rejects_a_nested_closure_capturing_self", r"rec f n = (\y. f y) n"),
+        ("rejects_a_nested_closure_capturing_self", "(rec f (n) (let (y n) (f y)))"),
     ]
     .into_iter()
     .map(|(name, src)| {

@@ -23,21 +23,21 @@ fn agrees_with_eval_and_installs(src: &str) {
 #[test]
 fn a_rec_closure_over_applied_by_fewer_arguments_than_its_arrows_agrees_with_eval_h() {
     agrees_with_eval_and_installs(
-        r"\n. if n == 1000 then (\g. g 9) ((\a. (\k. k) (rec f b c = if b <= 0 then c else f (b - 1) (c + a))) (n + 1) 5) else n * 2",
+        "(lam (n) (if (eq n 1000) (let (g ((let (a (add n 1)) (let (k (rec f (b c) (if (le b 0) c (f (sub b 1) (add c a))))) k)) 5)) (g 9)) (mul n 2)))",
     );
 }
 
 #[test]
 fn a_rec_closure_over_applied_by_fewer_arguments_than_its_arrows_agrees_with_eval_l() {
     agrees_with_eval_and_installs(
-        r"\n. if n == 1000 then (\g. g 8 9) ((\a. (\k. k) (rec f b c d = if b <= 0 then c + d else f (b - 1) (c + a) d)) (n + 1) 5) else n * 2",
+        "(lam (n) (if (eq n 1000) (let (g ((let (a (add n 1)) (let (k (rec f (b c d) (if (le b 0) (add c d) (f (sub b 1) (add c a) d)))) k)) 5)) (g 8 9)) (mul n 2)))",
     );
 }
 
 #[test]
 fn a_rec_closure_over_applied_by_fewer_arguments_than_its_arrows_agrees_with_eval_m() {
     agrees_with_eval_and_installs(
-        r"\n. if n == 1000 then (\g. g 9) ((\a. (\k. k) (rec f b c d = if b <= 0 then c + d else f (b - 1) (c + a) d)) (n + 1) 5 6) else n * 2",
+        "(lam (n) (if (eq n 1000) (let (g ((let (a (add n 1)) (let (k (rec f (b c d) (if (le b 0) (add c d) (f (sub b 1) (add c a) d)))) k)) 5 6)) (g 9)) (mul n 2)))",
     );
 }
 
@@ -46,8 +46,8 @@ fn the_uncurried_over_application_sources_install_and_agree() {
     // Spec D4's flat sources: the over-applied lambda's result is a closure used as a value (a captured `n`, then the
     // computed variant), and the term installs.
     for (src, inputs) in [
-        (r"\n. (\x y. (\p q r. p * 100 + q * 10 + r + y + n) x y) 5 7 3", [1]),
-        (r"\n. (\x y. (\p q r. p * 100 + q * 10 + r + y + n) (x + 1) y) 5 7 3", [0]),
+        ("(lam (n) ((let (x 5) (lam (y) ((let (p x) (lam (q r) (add (add (add (add (mul p 100) (mul q 10)) r) y) n))) y))) 7 3))", [1]),
+        ("(lam (n) ((let (x 5) (lam (y) ((let (p (add x 1)) (lam (q r) (add (add (add (add (mul p 100) (mul q 10)) r) y) n))) y))) 7 3))", [0]),
     ] {
         let mut s = TermStore::new();
         let h = source(&mut s, src);
@@ -62,7 +62,7 @@ fn a_rec_partial_application_with_a_failing_argument_agrees_with_eval() {
     // The JIT traps where eval says `DivByZero` (`proof/tests/gate.rs#applies_like_eval`): both fail, or both agree.
     // The x-chain evaluates the argument once, before the closure is made.
     let mut s = TermStore::new();
-    let src = crate::testing::test_corpus::expand_shorthand(r"\z. (\g. g 1) (R2 (10 / z))");
+    let src = crate::testing::test_corpus::expand_shorthand("(lam (z) (let (g (R2 (div 10 z))) (g 1)))");
     let h = source(&mut s, &src);
     let mut jit = JitEngine::new();
     for z in [0, 2] {

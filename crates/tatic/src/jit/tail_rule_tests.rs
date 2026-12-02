@@ -137,7 +137,7 @@ fn tail_rule_prints_both_forms_in_one_body() {
     // Review Focus 4: the tail self call becomes the loop form's `br $top`, the non-tail one (under `+ 1`) stays a
     // `call`.
     let mut s = crate::lang::term::TermStore::new();
-    let h = crate::support::samples::source(&mut s, "rec f n = if n <= 0 then 0 else if n < 2 then f (n - 1) else f (n - 1) + 1");
+    let h = crate::support::samples::source(&mut s, "(rec f (n) (if (le n 0) 0 (if (lt n 2) (f (sub n 1)) (add (f (sub n 1)) 1))))");
     let frag = crate::jit::compile::try_compile(&s, h).unwrap();
     let wat = frag.wat();
     assert_eq!(wat.matches("return_call $f").count(), 0, "{wat}");
@@ -157,7 +157,7 @@ fn tail_rule_prints_both_forms_in_one_body() {
 fn a_call_in_a_non_tail_if_arm_prints_call() {
     // the `If` is under `1 +`, so its arms are not in tail position and the self call in one stays a `call`
     let mut s = crate::lang::term::TermStore::new();
-    let h = crate::support::samples::source(&mut s, "rec f n = 1 + (if n <= 0 then 0 else f (n - 1))");
+    let h = crate::support::samples::source(&mut s, "(rec f (n) (add 1 (if (le n 0) 0 (f (sub n 1)))))");
     let wat = crate::jit::compile::try_compile(&s, h).unwrap().wat();
     assert_eq!(wat.matches("return_call $f").count(), 0, "{wat}");
     assert_eq!(wat.matches("call $f").count(), 1, "{wat}");

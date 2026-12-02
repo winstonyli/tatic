@@ -19,7 +19,7 @@ use tatic::lang::term::TermStore;
 /// (capturing `x`, allocated fresh) is dispatched on the extra argument
 /// through `call_indirect`, the same way calling a closure-typed variable
 /// already works.
-const OVER_APPLIED_CAPTURING_CLOSURE: &str = r"(\x. if x > 0 then (\y. x + y) else (\y. x - y)) 3 4";
+const OVER_APPLIED_CAPTURING_CLOSURE: &str = "((let (x 3) (if (lt 0 x) (lam (y) (add x y)) (lam (y) (sub x y)))) 4)";
 
 /// The same capturing closure as `OVER_APPLIED_CAPTURING_CLOSURE`, but
 /// applied through a call to a closure-typed *parameter* (`g`) instead of
@@ -29,7 +29,7 @@ const OVER_APPLIED_CAPTURING_CLOSURE: &str = r"(\x. if x > 0 then (\y. x + y) el
 /// heap-allocated environment for whichever inner lambda gets picked,
 /// captured `x` included, packed with its table index into one `i64`, and
 /// unpacked again at the `call_indirect` inside `g`'s own caller.
-const COMPILED_CAPTURING_CLOSURE: &str = r"\x. (\g. g 5) ((\x. if x > 0 then (\y. x + y) else (\y. x - y)) x)";
+const COMPILED_CAPTURING_CLOSURE: &str = "(lam (x) (let (g (let (x2 x) (if (lt 0 x2) (lam (y) (add x2 y)) (lam (y) (sub x2 y))))) (g 5)))";
 
 /// An `If` choosing between two closures, same shape as
 /// `COMPILED_CAPTURING_CLOSURE`'s own picker, but *used as a value* (an
@@ -41,7 +41,7 @@ const COMPILED_CAPTURING_CLOSURE: &str = r"\x. (\g. g 5) ((\x. if x > 0 then (\y
 /// kernel-checked proof, so the two demos don't contrast on that front;
 /// kept side by side to show the two are handled by different machinery
 /// (`ite_clo` here, `call_ref`'s own return-type classification there).
-const ITE_BETWEEN_CLOSURES_USED_AS_A_VALUE: &str = r"\w. (\g x. g x) (if 0 < w then (\y. y + 1) else (\z. z - 1)) 5";
+const ITE_BETWEEN_CLOSURES_USED_AS_A_VALUE: &str = "(lam (w) ((let (g (if (lt 0 w) (lam (y) (add y 1)) (lam (z) (sub z 1)))) (lam (x) (g x))) 5))";
 
 #[global_allocator]
 static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -58,9 +58,9 @@ fn main() {
 
     println!("-- syntax.rs: terms are written as source and parsed to De Bruijn terms --");
     println!("jit: factorial(10) = {}", jit.apply(&store, fact, &[10]).unwrap());
-    match syntax::parse(&mut store, "n + 1") {
+    match syntax::parse(&mut store, "(add n 1)") {
         Ok(_) => unreachable!(),
-        Err(e) => println!("parse error on `n + 1` (n unbound): {e}"),
+        Err(e) => println!("parse error on `(add n 1)` (n unbound): {e}"),
     }
     println!("pretty-printed gcd: {}", syntax::print(&store, gcd_term));
 

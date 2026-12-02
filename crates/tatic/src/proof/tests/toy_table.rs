@@ -60,14 +60,14 @@ fn verdict(src: &'static str, code: Vec<Ins>) -> Verdict {
 #[test]
 fn the_toy_table_accepts_its_terms() {
     let diff = || vec![get(0), get(1), row("sub")];
-    assert_eq!(verdict(r"\a b. a - b", diff()), Verdict::Accepted);
+    assert_eq!(verdict("(lam (a b) (sub a b))", diff()), Verdict::Accepted);
     let branch = vec![get(0), get(1), row("lt"), Ins::If(diff(), vec![get(1)])];
-    assert_eq!(verdict(r"\a b. if a < b then a - b else b", branch), Verdict::Accepted);
+    assert_eq!(verdict("(lam (a b) (if (lt a b) (sub a b) b))", branch), Verdict::Accepted);
 }
 
 #[test]
 fn the_toy_table_rejects_its_mutant() {
-    let v = verdict(r"\a b. a - b", vec![get(1), get(0), row("sub")]);
+    let v = verdict("(lam (a b) (sub a b))", vec![get(1), get(0), row("sub")]);
     assert!(matches!(v, Verdict::Rejected(..)), "{v:?}");
 }
 
@@ -76,7 +76,7 @@ fn the_toy_table_rejects_its_mutant() {
 #[test]
 fn a_comparison_the_toy_lacks_is_not_covered() {
     let code = vec![get(0), get(1), row("lt"), Ins::If(vec![get(0)], vec![get(1)])]; // well-formed, so the shape check passes
-    let v = verdict(r"\a b. if a <= b then a else b", code);
+    let v = verdict("(lam (a b) (if (le a b) a b))", code);
     assert!(matches!(v, Verdict::NotCovered(..)), "{v:?}");
 }
 
@@ -85,5 +85,5 @@ fn a_comparison_the_toy_lacks_is_not_covered() {
 #[test]
 fn a_table_without_eq_still_gates() {
     assert!(toy().row("eq").is_none());
-    assert_eq!(verdict(r"\a b. a - b", vec![get(0), get(1), row("sub")]), Verdict::Accepted);
+    assert_eq!(verdict("(lam (a b) (sub a b))", vec![get(0), get(1), row("sub")]), Verdict::Accepted);
 }

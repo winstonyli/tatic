@@ -1,0 +1,400 @@
+diff --git a/crates/tatic/src/lang/syntax.rs b/crates/tatic/src/lang/syntax.rs
+index c85a06b..cfba967 100644
+--- a/crates/tatic/src/lang/syntax.rs
++++ b/crates/tatic/src/lang/syntax.rs
+@@ -253,6 +253,8 @@ struct Parser<'a> {
+     /// Names currently in scope, in binding order -- the *last* entry is
+     /// the innermost binder, `Var(0)` (see the module docs).
+     scope: Vec<String>,
++    /// Binder names in term order (spike: the converter's input).
++    names: Vec<String>,
+ }
+ 
+ impl<'a> Parser<'a> {
+@@ -378,12 +380,16 @@ impl<'a> Parser<'a> {
+     fn parse_let(&mut self) -> Result<Hash, ParseError> {
+         self.expect(Token::Let)?;
+         let name = self.expect_ident()?;
++        self.names.push(name.clone());
++        let value_names = self.names.len();
+         self.expect(Token::Eq)?;
+         let value = self.parse_expr()?; // `name` is not yet in scope for its own definition
+         self.expect(Token::In)?;
++        let body_names = self.names.len();
+         self.scope.push(name);
+         let body = self.parse_expr()?;
+         self.scope.pop();
++        self.names[value_names..].rotate_left(body_names - value_names);
+         let lam = self.store.abs(body);
+         Ok(self.store.app(lam, value))
+     }
+@@ -394,6 +400,7 @@ impl<'a> Parser<'a> {
+         self.expect(Token::Dot)?;
+         for p in &params {
+             self.scope.push(p.clone());
++            self.names.push(p.clone());
+         }
+         let body = self.parse_expr()?;
+         self.scope.truncate(self.scope.len() - params.len());
+@@ -409,9 +416,11 @@ impl<'a> Parser<'a> {
+         let self_name = self.expect_ident()?;
+         let params = self.parse_ident_list();
+         self.expect(Token::Eq)?;
++        self.names.push(self_name.clone());
+         self.scope.push(self_name);
+         for p in &params {
+             self.scope.push(p.clone());
++            self.names.push(p.clone());
+         }
+         let body = self.parse_expr()?;
+         self.scope.truncate(self.scope.len() - params.len() - 1);
+@@ -433,7 +442,9 @@ impl<'a> Parser<'a> {
+     }
+ 
+     fn parse_cmp(&mut self) -> Result<Hash, ParseError> {
++        let lhs_names = self.names.len();
+         let lhs = self.parse_add()?;
++        let rhs_names = self.names.len();
+         match self.peek() {
+             Token::Lt => {
+                 self.advance();
+@@ -454,12 +465,14 @@ impl<'a> Parser<'a> {
+             Token::Gt => {
+                 self.advance();
+                 let rhs = self.parse_add()?;
++                self.names[lhs_names..].rotate_left(rhs_names - lhs_names);
+                 Ok(self.store.prim(PrimOp::Lt, rhs, lhs))
+             }
+             // `a >= b`: sugar, no new `PrimOp` -- desugars to `b <= a`.
+             Token::Ge => {
+                 self.advance();
+                 let rhs = self.parse_add()?;
++                self.names[lhs_names..].rotate_left(rhs_names - lhs_names);
+                 Ok(self.store.prim(PrimOp::Le, rhs, lhs))
+             }
+             // `a != b`: sugar, no new `PrimOp` -- `1 - (a == b)`. `Eq`
+@@ -578,11 +591,30 @@ impl<'a> Parser<'a> {
+ /// [`ParseError`] for a lex/syntax error, an unbound variable, or trailing
+ /// input after a complete expression (e.g. a stray `)`).
+ pub fn parse(store: &mut TermStore, src: &str) -> Result<Hash, ParseError> {
++    let h = prefix::parse(store, src)?;
++    log_parse(h);
++    Ok(h)
++}
++
++/// Spike: the old parser, also returning binder names in term order (`prefix::Names`' order).
++pub fn parse_old_named(store: &mut TermStore, src: &str) -> Result<(Hash, Vec<String>), ParseError> {
+     let tokens = lex(src)?;
+-    let mut p = Parser { store, tokens, pos: 0, scope: Vec::new() };
++    let mut p = Parser { store, tokens, pos: 0, scope: Vec::new(), names: Vec::new() };
+     let h = p.parse_expr()?;
+     p.expect(Token::Eof)?;
+-    Ok(h)
++    Ok((h, p.names))
++}
++
++/// Spike: appends each parsed hash to the file `TATIC_PARSE_LOG` names, so the old and new suites' parses can be compared.
++fn log_parse(h: Hash) {
++    use std::io::Write;
++    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
++    if let Ok(path) = std::env::var("TATIC_PARSE_LOG") {
++        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
++        let mut f = std::fs::OpenOptions::new().create(true).append(true).open(path).expect("parse log");
++        f.write_all(format!("{h}
++").as_bytes()).expect("parse log");
++    }
+ }
+ 
+ // --- pretty-printer (the reverse direction) -------------------------------
+@@ -712,8 +744,12 @@ fn print_at(store: &TermStore, h: Hash, names: &mut Vec<String>, min_prec: u8) -
+ /// Prints `h` as source text this module's own `parse` accepts back --
+ /// see the section docs above for exactly what round-trips.
+ pub fn print(store: &TermStore, h: Hash) -> String {
+-    print_at(store, h, &mut Vec::new(), 0)
++    let _ = print_at;
++    prefix::print(store, h)
+ }
+ 
++pub mod prefix;
++#[cfg(test)]
++mod convert;
+ #[cfg(test)]
+ mod tests;
+diff --git a/crates/tatic/src/lang/syntax/convert.rs b/crates/tatic/src/lang/syntax/convert.rs
+new file mode 100644
+index 0000000..0e63c0e
+--- /dev/null
++++ b/crates/tatic/src/lang/syntax/convert.rs
+@@ -0,0 +1,272 @@
++//! Spike (never merged): rewrites every old-syntax string literal under `crates/tatic` as prefix text, in place.
++//! A literal is rewritten only when the old parser reads it and the printed prefix text reads back to the same hash.
++//! Run: `cargo test -p tatic --lib convert_corpus -- --ignored --nocapture`.
++
++use super::parse_old_named;
++use super::prefix::{self, Names};
++use crate::lang::term::TermStore;
++use std::path::{Path, PathBuf};
++
++/// A string literal: the byte span of the whole token and its value (`None` for a byte string or an escape this
++/// lexer does not know).
++struct Lit {
++    start: usize,
++    end: usize,
++    value: Option<String>,
++}
++
++fn is_ident(c: u8) -> bool {
++    c.is_ascii_alphanumeric() || c == b'_'
++}
++
++fn unescape(s: &str) -> Option<String> {
++    let mut out = String::new();
++    let mut it = s.chars().peekable();
++    while let Some(c) = it.next() {
++        if c != '\\' {
++            out.push(c);
++            continue;
++        }
++        match it.next()? {
++            'n' => out.push('\n'),
++            't' => out.push('\t'),
++            'r' => out.push('\r'),
++            '0' => out.push('\0'),
++            '\\' => out.push('\\'),
++            '"' => out.push('"'),
++            '\'' => out.push('\''),
++            '\n' | '\r' => {
++                while it.peek().is_some_and(|c| c.is_whitespace()) {
++                    it.next();
++                }
++            }
++            _ => return None,
++        }
++    }
++    Some(out)
++}
++
++/// Every string literal of Rust source `src` outside comments.
++fn literals(src: &str) -> Vec<Lit> {
++    let b = src.as_bytes();
++    let mut out = Vec::new();
++    let mut i = 0;
++    while i < b.len() {
++        match b[i] {
++            b'/' if b.get(i + 1) == Some(&b'/') => {
++                while i < b.len() && b[i] != b'\n' {
++                    i += 1;
++                }
++            }
++            b'/' if b.get(i + 1) == Some(&b'*') => {
++                let mut depth = 1;
++                i += 2;
++                while i < b.len() && depth > 0 {
++                    if b[i] == b'/' && b.get(i + 1) == Some(&b'*') {
++                        depth += 1;
++                        i += 2;
++                    } else if b[i] == b'*' && b.get(i + 1) == Some(&b'/') {
++                        depth -= 1;
++                        i += 2;
++                    } else {
++                        i += 1;
++                    }
++                }
++            }
++            b'\'' => {
++                if b.get(i + 1) == Some(&b'\\') {
++                    i += 3;
++                    while i < b.len() && b[i] != b'\'' {
++                        i += 1;
++                    }
++                    i += 1;
++                } else {
++                    let c = src[i + 1..].chars().next().map_or(1, char::len_utf8);
++                    i += if b.get(i + 1 + c) == Some(&b'\'') { c + 2 } else { 1 };
++                }
++            }
++            c if is_ident(c) || c == b'"' => {
++                let start = i;
++                let mut j = i;
++                while j < b.len() && is_ident(b[j]) {
++                    j += 1;
++                }
++                let prefix = &src[i..j];
++                let mut hashes = 0;
++                while b.get(j + hashes) == Some(&b'#') {
++                    hashes += 1;
++                }
++                let raw = matches!(prefix, "r" | "br");
++                if b.get(j + hashes) != Some(&b'"') || !(matches!(prefix, "" | "b") && hashes == 0 || raw) {
++                    i = j.max(i + 1);
++                    continue;
++                }
++                let body = j + hashes + 1;
++                let mut k = body;
++                let value = if raw {
++                    let close = format!("\"{}", "#".repeat(hashes));
++                    k = body + src[body..].find(&close).expect("unterminated raw string");
++                    let v = src[body..k].to_string();
++                    k += close.len();
++                    Some(v)
++                } else {
++                    while b[k] != b'"' {
++                        k += if b[k] == b'\\' { 2 } else { 1 };
++                    }
++                    k += 1;
++                    unescape(&src[body..k - 1])
++                };
++                out.push(Lit { start, end: k, value: value.filter(|_| !prefix.starts_with('b')) });
++                i = k;
++            }
++            _ => i += 1,
++        }
++    }
++    out
++}
++
++fn rs_files(dir: &Path, out: &mut Vec<PathBuf>) {
++    let Ok(entries) = std::fs::read_dir(dir) else { return };
++    for e in entries.flatten() {
++        let p = e.path();
++        if p.is_dir() {
++            rs_files(&p, out);
++        } else if p.extension().is_some_and(|x| x == "rs") {
++            out.push(p);
++        }
++    }
++}
++
++fn looks_old(v: &str) -> bool {
++    [" then ", "rec ", "\\", " in ", " + ", " - ", " * ", " % ", " < ", " <= ", " == ", " > ", " >= ", " != "].iter().any(|m| v.contains(m))
++}
++
++/// A format template or shorthand user: each `{name}` placeholder and each `R2`/`R3` word stands for a whole term,
++/// so it is bound by a wrapper lambda, the wrapped text converted, and the wrapper and stand-ins taken off again.
++fn convert_template(old: &str) -> Option<String> {
++    let mut holes: Vec<String> = Vec::new();
++    let mut text = String::new();
++    let mut rest = old;
++    while let Some(i) = rest.find('{') {
++        let j = i + rest[i..].find('}')?;
++        let name = &rest[i + 1..j];
++        if name.is_empty() || !name.bytes().all(is_ident) {
++            return None;
++        }
++        if !holes.iter().any(|h| h == name) {
++            holes.push(name.to_string());
++        }
++        text.push_str(&rest[..i]);
++        text.push_str(&format!(" P9{name}9 "));
++        rest = &rest[j + 1..];
++    }
++    text.push_str(rest);
++    let mut binders: Vec<String> = holes.iter().map(|h| format!("P9{h}9")).collect();
++    for r in ["R2", "R3"] {
++        let b = text.as_bytes();
++        if text.match_indices(r).any(|(i, _)| (i == 0 || !is_ident(b[i - 1])) && b.get(i + 2).is_none_or(|c| !is_ident(*c))) {
++            binders.push(r.to_string());
++        }
++    }
++    if binders.is_empty() {
++        return None;
++    }
++    let wrapped = format!("\\{}. (\\q9. q9) ({text})", binders.join(" "));
++    let mut s = TermStore::new();
++    let (h, names) = parse_old_named(&mut s, &wrapped).ok()?;
++    let new = prefix::print_named(&s, h, &Names(names.clone()));
++    let mut s2 = TermStore::new();
++    let (h2, n2) = prefix::parse_named(&mut s2, &new).ok()?;
++    assert!(h2 == h && n2.0 == names, "template {old:?}: {new:?} does not read back");
++    let head = format!("(lam ({}) (let (q9 ", binders.join(" "));
++    let mut body = new.strip_prefix(&head)?.strip_suffix(") q9))")?.to_string();
++    for h in &holes {
++        body = body.replace(&format!("P9{h}9"), &format!("{{{h}}}"));
++    }
++    Some(body)
++}
++
++fn convert_all() {
++    let root = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("run under cargo"));
++    let mut files = Vec::new();
++    for d in ["src", "tests", "benches"] {
++        rs_files(&root.join(d), &mut files);
++    }
++    files.sort();
++    let (mut converted, mut renamed, mut failed, mut templates) = (0, 0, 0, 0);
++    for path in files {
++        let rel = path.strip_prefix(&root).unwrap().to_string_lossy().replace('\\', "/");
++        if rel.starts_with("src/lang/syntax") || rel == "src/bin/repl.rs" {
++            continue;
++        }
++        let src = std::fs::read_to_string(&path).unwrap();
++        let mut edits = Vec::new();
++        for lit in literals(&src) {
++            let Some(old) = &lit.value else { continue };
++            let line = src[..lit.start].matches('\n').count() + 1;
++            let mut s = TermStore::new();
++            let Ok((h, names)) = parse_old_named(&mut s, old) else {
++                if let Some(new) = convert_template(old).filter(|new| new != old && (looks_old(old) || old.contains(") ("))) {
++                    templates += 1;
++                    println!("TEMPLATE {rel}:{line}: {old:?} -> {new}");
++                    edits.push((lit.start, lit.end, format!("\"{new}\"")));
++                } else if looks_old(old) {
++                    failed += 1;
++                    println!("FAILED {rel}:{line}: {old:?}");
++                }
++                continue;
++            };
++            let new = prefix::print_named(&s, h, &Names(names.clone()));
++            if new == *old {
++                continue;
++            }
++            let mut s2 = TermStore::new();
++            match prefix::parse_named(&mut s2, &new) {
++                Ok((h2, n2)) if h2 == h => {
++                    if n2.0 != names {
++                        renamed += 1;
++                        println!("RENAMED {rel}:{line}: {old:?} -> {new}");
++                    }
++                    converted += 1;
++                    edits.push((lit.start, lit.end, format!("\"{new}\"")));
++                }
++                other => panic!("{rel}:{line}: {old:?} printed {new:?}, which read back as {other:?}"),
++            }
++        }
++        if edits.is_empty() {
++            continue;
++        }
++        println!("{rel}: {} converted", edits.len());
++        let mut text = src.clone();
++        for (start, end, new) in edits.into_iter().rev() {
++            text.replace_range(start..end, &new);
++        }
++        std::fs::write(&path, text).unwrap();
++    }
++    println!("templates: {templates}");
++    println!("total: {converted} converted ({renamed} with a binder renamed), {failed} failed and look like old source");
++}
++
++#[test]
++#[ignore]
++fn convert_corpus() {
++    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(convert_all).unwrap().join().unwrap();
++}
++
++#[test]
++fn old_names_are_in_term_order() {
++    let mut s = TermStore::new();
++    let (_, n) = parse_old_named(&mut s, "let x = \\a. a in \\b. x b").unwrap();
++    assert_eq!(n, ["x", "b", "a"]);
++    let (_, n) = parse_old_named(&mut s, "(\\a. a) 1 > (\\b. b) 2").unwrap();
++    assert_eq!(n, ["b", "a"]);
++    let (_, n) = parse_old_named(&mut s, "rec f n = (\\k. k) n").unwrap();
++    assert_eq!(n, ["f", "n", "k"]);
++}
++
++#[test]
++fn lexer_finds_literals_outside_comments() {
++    let src = "// \"no\"\nlet a = \"x\\n\"; let c = '\"'; fn f<'a>() {} /* \"no\" */ let r = r#\"a\"b\"#; b\"bytes\";";
++    let got: Vec<_> = literals(src).into_iter().map(|l| l.value).collect();
++    assert_eq!(got, [Some("x\n".to_string()), Some("a\"b".to_string()), None]);
++}

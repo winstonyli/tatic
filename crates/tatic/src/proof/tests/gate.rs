@@ -41,8 +41,8 @@ pub(super) fn the_five() -> Vec<(&'static str, Box<dyn Fn(&mut TermStore) -> Has
 #[test]
 fn gate_accepts_the_fragment_table() {
     let mut table = the_five();
-    table.push(("a - b", Box::new(|s: &mut TermStore| source(s, r"\a b. a - b")), 2));
-    table.push(("third", Box::new(|s: &mut TermStore| source(s, r"\a b c. c")), 3));
+    table.push(("a - b", Box::new(|s: &mut TermStore| source(s, "(lam (a b) (sub a b))")), 2));
+    table.push(("third", Box::new(|s: &mut TermStore| source(s, "(lam (a b c) c)")), 3));
     // at the tree bound: 2^13 nodes
     table.push(("doubling_12", Box::new(|s: &mut TermStore| doubling(s, 12)), 1));
     table.push((
@@ -109,27 +109,27 @@ fn gate_build_work_is_linear_in_the_tree() {
 fn if_chain_src(d: usize) -> String {
     let mut e = "a".to_string();
     for k in (0..d).rev() {
-        e = format!("if a == {k} then {} else {e}", k + 7);
+        e = format!("(if (eq a {k}) {} {e})", k + 7);
     }
-    format!(r"\a. {e}")
+    format!("(lam (a) {e})")
 }
 
 /// `\a b. a % (b % (a % .. b))` at depth `d`: every `%` holds the rest of the chain as its divisor.
 fn right_mod_chain(d: usize) -> String {
     let mut e = "b".to_string();
     for k in 0..d {
-        e = format!("({} % {e})", if k % 2 == 0 { "a" } else { "b" });
+        e = format!("(mod {} {e})", if k % 2 == 0 { "a" } else { "b" });
     }
-    format!(r"\a b. {e}")
+    format!("(lam (a b) {e})")
 }
 
 /// `\a b. ((b % a) % b) % ..` at depth `d`: every `%` holds the rest of the chain as its dividend.
 fn left_mod_chain(d: usize) -> String {
     let mut e = "b".to_string();
     for k in 0..d {
-        e = format!("({e} % {})", if k % 2 == 0 { "a" } else { "b" });
+        e = format!("(mod {e} {})", if k % 2 == 0 { "a" } else { "b" });
     }
-    format!(r"\a b. {e}")
+    format!("(lam (a b) {e})")
 }
 
 /// `src` at depths 16, 32, 64 is accepted, and its check and build work (`tatic_kernel::work`) each grow under 2.2x per
@@ -260,16 +260,16 @@ fn measure_gate_costs() {
         }
     }
     let mut muls: Vec<(String, String)> = [
-        ("mul a b", r"\a b. a * b"),
-        ("mul in an arm", r"\a b. if a < b then a * b else a"),
+        ("mul a b", "(lam (a b) (mul a b))"),
+        ("mul in an arm", "(lam (a b) (if (lt a b) (mul a b) a))"),
         // a product of symbolic products, shared and not
-        ("mul square shared", r"\a b. (a * b) * (a * b)"),
-        ("mul square", r"\a b. (a * b) * (b * a)"),
+        ("mul square shared", "(lam (a b) (mul (mul a b) (mul a b)))"),
+        ("mul square", "(lam (a b) (mul (mul a b) (mul b a)))"),
     ]
     .map(|(n, s)| (n.to_string(), s.to_string()))
     .into();
     // a chain of k products, each operand already symbolic
-    muls.extend((2..=8).map(|k| (format!("mul chain {k}"), format!(r"\a b. a{}", " * b".repeat(k)))));
+    muls.extend((2..=8).map(|k| (format!("mul chain {k}"), format!("(lam (a b) {}a{})", "(mul ".repeat(k), " b)".repeat(k)))));
     for (name, src) in muls {
         let (s, h, frag) = compiled(&move |s: &mut TermStore| source(s, &src));
         let (b, k, ok) = time_gate(&s, h, &frag, 1);
@@ -436,7 +436,7 @@ fn gcd_is_accepted() {
     let cases: [(&str, Build); 3] = [
         ("gcd", Box::new(crate::support::samples::gcd)),
         ("gcd_with_two_base_cases", Box::new(crate::support::samples::gcd_with_two_base_cases)),
-        ("a % b in a condition", Box::new(|s: &mut TermStore| source(s, r"\a b. if a % b == 0 then a else b"))),
+        ("a % b in a condition", Box::new(|s: &mut TermStore| source(s, "(lam (a b) (if (eq (mod a b) 0) a b))"))),
     ];
     for (name, b) in cases {
         let v = big(move || {
@@ -459,7 +459,7 @@ fn rec_of(s: &mut TermStore, arity: usize, body: Hash) -> Hash {
 /// Review Focus 1: a tail call that permutes its arguments.
 #[test]
 fn gate_accepts_a_permuting_tail_call() {
-    let b = |s: &mut TermStore| source(s, "rec f a b = if a <= 0 then b else f b (a - 1)");
+    let b = |s: &mut TermStore| source(s, "(rec f (a b) (if (le a 0) b (f b (sub a 1))))");
     let (s, h, frag) = compiled(&b);
     assert_eq!(big(move || gate(tatic_wasm::wasm::table(), &s, h, &frag)), Verdict::Accepted);
     let mut s = TermStore::new();
@@ -491,7 +491,7 @@ fn gate_accepts_extreme_literals_in_call_arguments() {
 /// Review Focus 3: a self-call inside a condition.
 #[test]
 fn gate_accepts_a_call_in_a_condition() {
-    let b = |s: &mut TermStore| source(s, "rec f n = if n <= 0 then 1 else if f (n - 1) < 5 then f (n - 1) + 1 else 0");
+    let b = |s: &mut TermStore| source(s, "(rec f (n) (if (le n 0) 1 (if (lt (f (sub n 1)) 5) (add (f (sub n 1)) 1) 0)))");
     let (s, h, frag) = compiled(&b);
     assert_eq!(big(move || gate(tatic_wasm::wasm::table(), &s, h, &frag)), Verdict::Accepted);
     let mut s = TermStore::new();
@@ -502,7 +502,7 @@ fn gate_accepts_a_call_in_a_condition() {
 /// Review Focus 4: a tail call whose argument holds a non-tail call.
 #[test]
 fn gate_accepts_mixed_tail_and_non_tail_calls() {
-    let b = |s: &mut TermStore| source(s, "rec f n acc = if n <= 0 then acc else f (n - 1) (acc + f (n - 1) 0)");
+    let b = |s: &mut TermStore| source(s, "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (add acc (f (sub n 1) 0)))))");
     let (s, h, frag) = compiled(&b);
     assert_eq!(big(move || gate(tatic_wasm::wasm::table(), &s, h, &frag)), Verdict::Accepted);
     let mut s = TermStore::new();
@@ -536,8 +536,8 @@ fn covered_code_with_raw_or_ill_formed_is_rejected_and_not_installed() {
 #[test]
 fn what_cps_cannot_take_is_not_covered() {
     let cases: Vec<(&str, Box<dyn Fn(&mut TermStore) -> Hash>)> = vec![
-        ("a / b (no table row)", Box::new(|s: &mut TermStore| source(s, r"\a b. a / b"))),
-        ("a / 0", Box::new(|s: &mut TermStore| source(s, r"\a. a / 0"))),
+        ("a / b (no table row)", Box::new(|s: &mut TermStore| source(s, "(lam (a b) (div a b))"))),
+        ("a / 0", Box::new(|s: &mut TermStore| source(s, "(lam (a) (div a 0))"))),
     ];
     for (name, b) in cases {
         let mut s = TermStore::new();
@@ -562,7 +562,7 @@ fn what_cps_cannot_take_is_not_covered() {
 /// at 3.5 times the anchor's work (decision e1).
 #[test]
 fn a_term_over_the_budget_is_not_covered() {
-    let tail = format!("rec f n = if n <= 0 then 0 else {} + {}", vec!["f (n - 1)"; 16].join(" + "), vec!["n"; 1920].join(" + "));
+    let tail = self_calls_src(16, 1920);
     type Build = Box<dyn Fn(&mut TermStore) -> Hash + Send>;
     let rows: [(&str, Build); 2] = [("doubling_13", Box::new(|s| doubling(s, 13))), ("self_calls_16_tail_1920", Box::new(move |s| source(s, &tail)))];
     for (name, b) in rows {
@@ -586,10 +586,10 @@ fn a_term_over_the_budget_is_not_covered() {
 #[test]
 fn non_tail_ifs_are_read() {
     let texts = [
-        r"\a b. if (if a < b then a else b) < 1 then 1 else 0",
-        "rec f n = 1 + (if n <= 0 then 0 else f (n - 1))",
-        "rec f n = if n <= 0 then 0 else f (if n < 5 then n - 1 else n - 2)",
-        r"\a b. 1 + (if a < b then 2 * (if b < a then a else b) else b)",
+        "(lam (a b) (if (lt (if (lt a b) a b) 1) 1 0))",
+        "(rec f (n) (add 1 (if (le n 0) 0 (f (sub n 1)))))",
+        "(rec f (n) (if (le n 0) 0 (f (if (lt n 5) (sub n 1) (sub n 2)))))",
+        "(lam (a b) (add 1 (if (lt a b) (mul 2 (if (lt b a) a b)) b)))",
     ];
     for text in texts {
         big(move || {
@@ -610,9 +610,28 @@ fn non_tail_ifs_are_read() {
 /// k `If`s summed as operands, `a` and `b` swapping places every other `If`.
 fn seq(k: usize) -> String {
     let terms: Vec<String> = (1..=k)
-        .map(|i| if i % 2 == 1 { format!("(if a < b then a + {i} else b - {i})") } else { format!("(if a < b then b + {i} else a - {i})") })
+        .map(|i| if i % 2 == 1 { format!("(if (lt a b) (add a {i}) (sub b {i}))") } else { format!("(if (lt a b) (add b {i}) (sub a {i}))") })
         .collect();
-    format!(r"\a b. {}", terms.join(" + "))
+    format!("(lam (a b) {})", left_sum(&terms))
+}
+
+/// `t1 + t2 + .. + tn` as left-nested `add`s (the old infix chain's term).
+pub(super) fn left_sum<S: AsRef<str>>(terms: &[S]) -> String {
+    let mut e = "(add ".repeat(terms.len() - 1);
+    e.push_str(terms[0].as_ref());
+    for t in &terms[1..] {
+        e.push(' ');
+        e.push_str(t.as_ref());
+        e.push(')');
+    }
+    e
+}
+
+/// `rec f n = if n <= 0 then 0 else f (n - 1) + .. + n + ..`: `k` self-calls, then `m` `n`s, summed left to right.
+fn self_calls_src(k: usize, m: usize) -> String {
+    let mut terms = vec!["(f (sub n 1))"; k];
+    terms.extend(vec!["n"; m]);
+    format!("(rec f (n) (if (le n 0) 0 {}))", left_sum(&terms))
 }
 
 /// Each sequential non-tail `If` copies the continuation after it into both arms, so the work doubles per `If`: 9 are
@@ -632,7 +651,7 @@ fn sequential_non_tail_ifs_meet_the_work_cap() {
 
 #[test]
 fn a_closed_straight_line_term_takes_the_gate() {
-    let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, "3 + 4"));
+    let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, "(add 3 4)"));
     assert_eq!(frag.arity, 0);
     assert_eq!(gate(tatic_wasm::wasm::table(), &s, h, &frag), Verdict::Accepted);
 }
@@ -707,7 +726,7 @@ fn a_closure_call_beside_a_text_slot_is_not_covered() {
 /// `call_cycle` runs before `pairing`: a closure that calls closures of its own arity reaches itself through the set.
 #[test]
 fn a_closure_cycle_is_not_covered() {
-    let (s, h, frag) = uncompiled(r"\x. (\f. f 5) (\y. (\g. g 1) (\z. z + 1))");
+    let (s, h, frag) = uncompiled("(lam (x) (let (f (lam (y) (let (g (lam (z) (add z 1))) (g 1)))) (f 5)))");
     let records = frag.records();
     let cycle = tatic_wasm::machine::statement::call_cycle(&records);
     let shown = format!("{:?}", frag.module);
@@ -739,7 +758,7 @@ fn a_dropped_closure_call_is_rejected_by_pairing() {
 /// set and `callees` drops it from the code side's, so `pairing` removes it from both.
 #[test]
 fn a_pointer_record_calling_its_own_arity_pairs() {
-    let (s, h, frag) = uncompiled(r"\x. (\f. f (\z. z + 1)) (\y. y 1)");
+    let (s, h, frag) = uncompiled("(lam (x) (let (f (lam (y) (y 1))) (f (lam (z) (add z 1)))))");
     let shown = format!("{:?}", frag.module);
     let own = frag.records().iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.width == 2 && r.code.contains(&Ins::CallIndirect(2)));
     assert!(own, "no Pointer record of arity 1 calls arity 1 in {shown}");
@@ -751,10 +770,10 @@ fn a_pointer_record_calling_its_own_arity_pairs() {
 /// result is a `call_indirect`, with `pads` unused one-argument closures beside it: `3 + pads` closures in every
 /// dispatch. Each level lowers the head below it twice, so the body runs 3, 9, 21 dispatches in sequence at depths 1, 2, 3.
 fn nested_dispatch_src(depth: usize, pads: usize) -> String {
-    let body = (1..depth).fold("f 1 3".to_string(), |b, _| format!("f ({b}) 3"));
+    let body = (1..depth).fold("(f 1 3)".to_string(), |b, _| format!("(f {b} 3)"));
     let names: Vec<String> = (1..=pads).map(|i| format!(" d{i}")).collect();
-    let values: Vec<String> = (1..=pads).map(|i| format!(r" (\x. x + {})", 500 + i)).collect();
-    format!(r"(\f{}. {body}) (\a. if 0 < a then (\b. b + 1) else (\b. b + 2)){}", names.concat(), values.concat())
+    let values: Vec<String> = (1..=pads).map(|i| format!(" (lam (x) (add x {}))", 500 + i)).collect();
+    format!("((lam (f{}) {body}) (lam (a) (if (lt 0 a) (lam (b) (add b 1)) (lam (b) (add b 2)))){})", names.concat(), values.concat())
 }
 
 /// Gate work is linear in the number of dispatches a body runs in sequence: every arm of a dispatch ends in the same
@@ -795,7 +814,7 @@ fn lowered(src: &str) -> (TermStore, Hash, CompiledFragment) {
 /// The only closure call is at 2 while every closure is at 1, so this also pins `pairing` reading the nested arity.
 #[test]
 fn a_unary_module_reads_a_two_argument_call_as_nested() {
-    let (s, h, frag) = lowered(r"\x. (\f. f 1 2) (\y. if 0 < y then (\z. z) else (\z. z + 1))");
+    let (s, h, frag) = lowered("(lam (x) (let (f (lam (y) (if (lt 0 y) (lam (z) z) (lam (z) (add z 1))))) (f 1 2)))");
     let shown = format!("{:?}", frag.module);
     let records = frag.records();
     assert!(!records.iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(3))), "a call_indirect 3 in {shown}");
@@ -809,9 +828,9 @@ fn a_unary_module_reads_a_two_argument_call_as_nested() {
 #[test]
 fn a_unary_four_argument_closure_call_nests() {
     use crate::proof::gate::nested;
-    let c = r"(\c. if 0 < c then (\d. d) else (\d. d + 1))";
-    let b = format!(r"(\b. if 0 < b then {c} else {c})");
-    let (s, h, frag) = lowered(&format!(r"\x. (\f. f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
+    let c = "(lam (c) (if (lt 0 c) (lam (d) d) (lam (d) (add d 1))))";
+    let b = format!("(lam (b) (if (lt 0 b) {c} {c}))");
+    let (s, h, frag) = lowered(&format!("(lam (x) (let (f (lam (a) (if (lt 0 a) {b} {b}))) (f 1 2 3 4)))"));
     let shown = format!("{:?}", frag.module);
     assert!(!frag.records().iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(5))), "a call_indirect 5 in {shown}");
     let pointers = frag.records().into_iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).collect::<Vec<_>>();
@@ -828,11 +847,11 @@ fn a_unary_four_argument_closure_call_nests() {
 #[test]
 fn unary_live_sites_install_with_a_proof() {
     for (name, src, args) in [
-        ("C4", r"(\f. f 1 2 3) (\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c)))", &[][..]),
-        ("C1", r"(\f. f 1 2) (\a. if 0 < a then (\b. b + 1) else (\b. b - 1))", &[][..]),
-        ("C8u", r"(\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c))) 1 2 3", &[]),
-        ("C7L", r"\x. (\f. f 1 2) (\a. if 0 < a then (\b. b + 1) else (\b. b - 1)) + (\g. g 4) (\z. z)", &[5]),
-        ("C6", r"\p. if p < 1000000 then 0 else (\f. f 1 2) (\a. if 0 < a then (\b. b + 1) else (\b. b - 1))", &[5]),
+        ("C4", "(let (f (lam (a) (if (lt 0 a) (lam (b) (if (lt 0 b) (lam (c) (add c 1)) (lam (c) c))) (lam (b) (if (lt 0 b) (lam (c) (add c 2)) (lam (c) c)))))) (f 1 2 3))", &[][..]),
+        ("C1", "(let (f (lam (a) (if (lt 0 a) (lam (b) (add b 1)) (lam (b) (sub b 1))))) (f 1 2))", &[][..]),
+        ("C8u", "((let (a 1) (if (lt 0 a) (lam (b) (if (lt 0 b) (lam (c) (add c 1)) (lam (c) c))) (lam (b) (if (lt 0 b) (lam (c) (add c 2)) (lam (c) c))))) 2 3)", &[]),
+        ("C7L", "(lam (x) (add (let (f (lam (a) (if (lt 0 a) (lam (b) (add b 1)) (lam (b) (sub b 1))))) (f 1 2)) (let (g (lam (z) z)) (g 4))))", &[5]),
+        ("C6", "(lam (p) (if (lt p 1000000) 0 (let (f (lam (a) (if (lt 0 a) (lam (b) (add b 1)) (lam (b) (sub b 1))))) (f 1 2))))", &[5]),
     ] {
         let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, src));
         assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "{name}");
@@ -848,7 +867,7 @@ fn unary_live_sites_install_with_a_proof() {
 /// installation is safe only because `well_typed` runs first (PARKED e1), and the JIT declines it.
 #[test]
 fn an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit() {
-    let src = r"(\f. f 1 2) (\a. a + 1)";
+    let src = "(let (f (lam (a) (add a 1))) (f 1 2))";
     let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, src));
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
     let mut s = TermStore::new();
@@ -882,15 +901,15 @@ fn gate_work_by_shape() {
         row(format!("doubling_{d}"), Box::new(move |s| doubling(s, d)));
     }
     for k in [1usize, 2, 4, 8, 16, 32, 64] {
-        let src = format!("rec f n = if n <= 0 then 0 else {}", vec!["f (n - 1)"; k].join(" + "));
+        let src = self_calls_src(k, 0);
         row(format!("self_calls_{k}"), Box::new(move |s| source(s, &src)));
     }
     // self-calls with a straight-line tail after them (`docs/tier-cycle/`, "Unary closure calls nested (2026-11-14)")
     for (k, m) in [(16usize, 1920usize), (8, 3000)] {
-        let src = format!("rec f n = if n <= 0 then 0 else {} + {}", vec!["f (n - 1)"; k].join(" + "), vec!["n"; m].join(" + "));
+        let src = self_calls_src(k, m);
         row(format!("self_calls_{k}_tail_{m}"), Box::new(move |s| source(s, &src)));
     }
-    let c4 = r"(\f. f 1 2 3) (\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c)))";
+    let c4 = "(let (f (lam (a) (if (lt 0 a) (lam (b) (if (lt 0 b) (lam (c) (add c 1)) (lam (c) c))) (lam (b) (if (lt 0 b) (lam (c) (add c 2)) (lam (c) c)))))) (f 1 2 3))";
     row("c4".into(), Box::new(move |s| source(s, c4)));
     for d in [1usize, 2, 3] {
         row(format!("depth_{d}_width_8"), Box::new(move |s| source(s, &nested_dispatch_src(d, 5))));

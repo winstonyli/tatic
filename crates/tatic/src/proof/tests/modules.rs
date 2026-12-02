@@ -52,8 +52,8 @@ fn goal_2_targets_are_accepted() {
 
 #[test]
 fn a_callee_wider_than_its_caller_and_the_reverse() {
-    let wider: fn(&mut TermStore) -> Hash = |s| source(s, r"\x. (\a b c. a + b - c) x 1 2");
-    let narrower: fn(&mut TermStore) -> Hash = |s| source(s, r"\a b c. (\x. x * 2) (a + b + c)");
+    let wider: fn(&mut TermStore) -> Hash = |s| source(s, "(lam (x) ((let (a x) (lam (b c) (sub (add a b) c))) 1 2))");
+    let narrower: fn(&mut TermStore) -> Hash = |s| source(s, "(lam (a b c) (let (x (add (add a b) c)) (mul x 2)))");
     for (name, b) in [("wider callee", wider), ("narrower callee", narrower)] {
         let (v, records, _) = raw_verdict(b);
         assert!(records > 1, "{name}: compiles with a callee");
@@ -70,7 +70,7 @@ fn a_callee_wider_than_its_caller_and_the_reverse() {
 /// (unspecialised, since the specialiser would inline the callee).
 #[test]
 fn a_callee_holding_mod_is_accepted() {
-    let (v, records, _) = raw_verdict(|s| source(s, r"\a b. (\x y. x % y) (a + 1) b"));
+    let (v, records, _) = raw_verdict(|s| source(s, "(lam (a b) ((let (x (add a 1)) (lam (y) (mod x y))) b))"));
     assert!(records > 1, "compiles with a callee");
     assert_eq!(v, Verdict::Accepted);
 }
@@ -79,7 +79,7 @@ fn a_callee_holding_mod_is_accepted() {
 /// depth; the entry's tail call into the callee is not a self call and stays a `return_call`.
 #[test]
 fn a_callee_tail_loop_runs_a_million_iterations() {
-    let b = |s: &mut TermStore| source(s, r"\n. (rec g n acc = if n <= 0 then acc else g (n - 1) (acc + n)) n 0");
+    let b = |s: &mut TermStore| source(s, "(lam (n) ((rec g (m acc) (if (le m 0) acc (g (sub m 1) (add acc m)))) n 0))");
     let (v, wat) = big(move || {
         let (s, h, frag) = compiled(&b);
         (gate(tatic_wasm::wasm::table(), &s, h, &frag), frag.wat())
@@ -105,7 +105,7 @@ fn code_that_calls_another_position_than_its_source_is_rejected_by_the_pairing()
     use tatic_wasm::machine::{Entry, Ins};
     let v = big(|| {
         let mut s = TermStore::new();
-        let h = source(&mut s, r"\x. (\a. a + 1) ((\b. b * 2) x)");
+        let h = source(&mut s, "(lam (x) (let (a (let (b x) (mul b 2))) (add a 1)))");
         let frag = crate::jit::compile::try_compile(&s, h).expect("compiles");
         let frag = crate::testing::ins_mutate::with_entry(frag, |e| Entry {
             code: e.code.iter().map(|i| if let Ins::Call(_) = i { Ins::Call(0) } else { i.clone() }).collect(),
@@ -132,10 +132,10 @@ fn call_terms() -> Vec<(&'static str, Build)> {
 /// The registry spike's two-callee shapes (`w2:proof/tests/gen_real.rs#m2_terms`).
 fn m2_terms() -> Vec<(&'static str, Build)> {
     vec![
-        ("two callees", src(r"rec f n = if n <= 0 then 0 else (\a. a + 1) ((\b. b * 2) (f (n - 1)))")),
-        ("two callees, roles exchanged", src(r"rec f n = if n <= 0 then 0 else (\b. b * 2) ((\a. a + 1) (f (n - 1)))")),
-        ("two callees, twice", src(r"rec f n = if n <= 0 then 1 else (\a. a + 1) ((\b. b * 2) (f (n - 1))) + (\b. b * 2) ((\a. a + 1) (f (n - 2)))")),
-        ("callee calls callee", src(r"rec f n = if n <= 0 then 0 else (rec ga a = if a <= 0 then 0 else (\d. d + 3) (ga (a - 1))) (f (n - 1)) + (\b. b * 2) (f (n - 2))")),
+        ("two callees", src("(rec f (n) (if (le n 0) 0 (let (a (let (b (f (sub n 1))) (mul b 2))) (add a 1))))")),
+        ("two callees, roles exchanged", src("(rec f (n) (if (le n 0) 0 (let (b (let (a (f (sub n 1))) (add a 1))) (mul b 2))))")),
+        ("two callees, twice", src("(rec f (n) (if (le n 0) 1 (add (let (a (let (b (f (sub n 1))) (mul b 2))) (add a 1)) (let (b (let (a (f (sub n 2))) (add a 1))) (mul b 2)))))")),
+        ("callee calls callee", src("(rec f (n) (if (le n 0) 0 (add ((rec ga (a) (if (le a 0) 0 (let (d (ga (sub a 1))) (add d 3)))) (f (sub n 1))) (let (b (f (sub n 2))) (mul b 2)))))")),
     ]
 }
 
@@ -254,7 +254,7 @@ fn case_13_controls_are_rejected() {
 /// against the source's `x + 1`.
 #[test]
 fn a_padding_slot_read_is_rejected() {
-    let b: Build = src(r"\a b. (\x. x + 1) (a + b)");
+    let b: Build = src("(lam (a b) (let (x (add a b)) (add x 1)))");
     let subject = subject_of(&b);
     let f = subject().2;
     assert_eq!(f.records()[0].unwrap().width, 1, "the callee is narrower than the entry");
@@ -267,7 +267,7 @@ fn a_padding_slot_read_is_rejected() {
 /// is refused before the frame is widened to it: `local.get` at that bound is `Rejected(Shape)`.
 #[test]
 fn a_local_get_past_width_plus_code_is_rejected_by_shape() {
-    let b: Build = src(r"\a b. (\x. x + 1) (a + b)");
+    let b: Build = src("(lam (a b) (let (x (add a b)) (add x 1)))");
     let subject = subject_of(&b);
     let f = subject().2;
     let width = f.records()[0].unwrap().width;
@@ -280,7 +280,7 @@ fn a_local_get_past_width_plus_code_is_rejected_by_shape() {
 /// through (a later layer may still refuse it).
 #[test]
 fn a_local_get_just_inside_width_plus_code_is_not_a_shape_error() {
-    let b: Build = src(r"\a b. (\x. x + 1) (a + b)");
+    let b: Build = src("(lam (a b) (let (x (add a b)) (add x 1)))");
     let subject = subject_of(&b);
     let f = subject().2;
     let width = f.records()[0].unwrap().width;
@@ -388,7 +388,7 @@ fn a_cyclic_registry_is_never_accepted() {
 fn a_callee_loop_form_is_accepted_and_its_mutants_rejected() {
     use super::loop_form::call_form_frag;
     use crate::jit::lower_wat::loop_form;
-    let b: Build = src(r"\n. (rec g n acc = if n <= 0 then acc else g (n - 1) (acc + n)) n 0");
+    let b: Build = src("(lam (n) ((rec g (m acc) (if (le m 0) acc (g (sub m 1) (add acc m)))) n 0))");
     let subject = || {
         let (s, h, frag) = compiled(&*b);
         (s, h, call_form_frag(frag))

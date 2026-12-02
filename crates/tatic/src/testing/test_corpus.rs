@@ -57,93 +57,93 @@ pub(crate) fn doubling(s: &mut TermStore, d: u32) -> Hash {
 
 /// `f` called at two arities, and nothing more: no single type fits it.
 pub(crate) fn inconsistent_arity_parameter(s: &mut TermStore) -> Hash {
-    source(s, r"\f. f 1 + f 1 2")
+    source(s, "(lam (f) (add (f 1) (f 1 2)))")
 }
 
 /// A parameter called at two arities, given a 2-ary literal; the live call
 /// (`f 1 2`) saturates it.
 pub(crate) fn inconsistent_arity_saturating_instance(s: &mut TermStore) -> Hash {
-    source(s, r"(\f. if 0 < 1 then f 1 2 else f 1) (\a b. a + b)")
+    source(s, "(let (f (lam (a b) (add a b))) (if (lt 0 1) (f 1 2) (f 1)))")
 }
 
 /// As `inconsistent_arity_saturating_instance`, but the live call is `f 1`
 /// and the literal is 1-ary.
 pub(crate) fn inconsistent_arity_under_applying_instance(s: &mut TermStore) -> Hash {
-    source(s, r"(\f. if 1 < 0 then f 1 2 else f 1) (\a. a + 100)")
+    source(s, "(let (f (lam (a) (add a 100))) (if (lt 1 0) (f 1 2) (f 1)))")
 }
 
 /// As `inconsistent_arity_saturating_instance`, with the literal capturing
 /// the outer parameter `k`.
 pub(crate) fn inconsistent_arity_capturing_instance(s: &mut TermStore) -> Hash {
-    source(s, r"\k. (\f. if 0 < 1 then f 1 2 else f 1) (\a b. k + a + b)")
+    source(s, "(lam (k) (let (f (lam (a b) (add (add k a) b))) (if (lt 0 1) (f 1 2) (f 1))))")
 }
 
 /// As `inconsistent_arity_saturating_instance`, with the literal chosen at
 /// run time by an `if` on the outer parameter.
 pub(crate) fn inconsistent_arity_runtime_chosen_instance(s: &mut TermStore) -> Hash {
-    source(s, r"\pick. (\f. if 0 < 1 then f 1 2 else f 1) (if 0 < pick then (\a b. a + b) else (\a b. a - b))")
+    source(s, "(lam (pick) (let (f (if (lt 0 pick) (lam (a b) (add a b)) (lam (a b) (sub a b)))) (if (lt 0 1) (f 1 2) (f 1))))")
 }
 
 /// `iterate` with one dead call site (`g x 999`, behind `1 < 0`) that
 /// makes `g` inconsistently classified. Bare; applied, it is
 /// `inconsistent_arity_loop_carried_parameter_loop`.
 pub(crate) fn inconsistent_arity_iterate(s: &mut TermStore) -> Hash {
-    source(s, "rec f n g x = if 1 < 0 then g x 999 else if n <= 0 then x else f (n - 1) g (g x)")
+    source(s, "(rec f (n g x) (if (lt 1 0) (g x 999) (if (le n 0) x (f (sub n 1) g (g x)))))")
 }
 
 /// A loop that creates, in its self-call argument, a closure capturing its
 /// closure-typed loop parameter `g`.
 pub(crate) fn iterate_creating_a_closure_over_g(s: &mut TermStore) -> Hash {
-    source(s, r"rec f n g x = if n <= 0 then x else f (n - 1) g (g x + (\y. g y + 1) x)")
+    source(s, "(rec f (n g x) (if (le n 0) x (f (sub n 1) g (add (g x) (let (y x) (add (g y) 1))))))")
 }
 
 /// `factorial` bound by `let` and called at 10: a self-recursive
 /// combinator used as a value.
 pub(crate) fn let_bound_factorial_10(s: &mut TermStore) -> Hash {
-    source(s, "let fact = rec f n = if n <= 1 then 1 else n * f (n - 1) in fact 10")
+    source(s, "(let (fact (rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))) (fact 10))")
 }
 
 /// A literal lambda whose body picks between two closures over `x`, applied
 /// to `x`, its result passed to `\g. g 5`.
 pub(crate) fn calls_a_capturing_closure_picked_by_if(s: &mut TermStore) -> Hash {
-    source(s, r"\x. (\g. g 5) ((\x. if 0 < x then (\y. x + y) else (\y. x - y)) x)")
+    source(s, "(lam (x) (let (g (let (x2 x) (if (lt 0 x2) (lam (y) (add x2 y)) (lam (y) (sub x2 y))))) (g 5)))")
 }
 
 /// A self-recursive combinator partially applied (one argument of two) and
 /// completed through `\g. g 1`.
 pub(crate) fn a_pap_of_a_self_recursive_combinator(s: &mut TermStore) -> Hash {
-    source(s, r"(\g. g 1) ((rec f n acc = if n <= 0 then acc else f (n - 1) (n * acc)) 3)")
+    source(s, "(let (g ((rec f (n acc) (if (le n 0) acc (f (sub n 1) (mul n acc)))) 3)) (g 1))")
 }
 
 /// As `a_pap_of_a_self_recursive_combinator`, with the combinator capturing
 /// the outer parameter `z`.
 pub(crate) fn a_pap_of_a_capturing_self_recursive_combinator(s: &mut TermStore) -> Hash {
-    source(s, r"\z. (\g. g 1) ((rec f n acc = if n <= 0 then acc else f (n - 1) (n * acc + z)) 3)")
+    source(s, "(lam (z) (let (g ((rec f (n acc) (if (le n 0) acc (f (sub n 1) (add (mul n acc) z)))) 3)) (g 1)))")
 }
 
 /// `over_application_if_between_closures` with its three arguments as
 /// parameters.
 pub(crate) fn over_application_if_between_closures_of_params(s: &mut TermStore) -> Hash {
-    source(s, r"\p q r. (\a b. if 0 < a then (\c. a + b + c) else (\c. a - b + c)) p q r")
+    source(s, "(lam (p q r) ((let (a p) (lam (b) (if (lt 0 a) (lam (c) (add (add a b) c)) (lam (c) (add (sub a b) c))))) q r))")
 }
 
 /// Held-out term A, written without sight of the generator: a two-parameter
 /// non-tail recursion. g(1,1)=2, g(2,2)=8, g(3,2)=15, g(0,5)=5, g(4,0)=4.
 pub(crate) fn held_out_a(s: &mut TermStore) -> Hash {
-    source(s, "rec g a b = if a <= 0 then b else if b <= 0 then a else g (a - 1) b + g a (b - 1)")
+    source(s, "(rec g (a b) (if (le a 0) b (if (le b 0) a (add (g (sub a 1) b) (g a (sub b 1))))))")
 }
 
 /// Held-out term B, written without sight of the generator: a stride-2 tail
 /// loop, acc := 3acc - k (old k). f 5 1 = -28, f 4 1 = -5, f 1 10 = 29,
 /// f 0 9 = 9, f -7 3 = 3.
 pub(crate) fn held_out_b(s: &mut TermStore) -> Hash {
-    source(s, "rec f k acc = if k <= 0 then acc else f (k - 2) ((acc * 3) - k)")
+    source(s, "(rec f (k acc) (if (le k 0) acc (f (sub k 2) (sub (mul acc 3) k))))")
 }
 
 /// `R2` and `R3` of the s3 tests' shorthand, replaced by their sources in parentheses.
 pub(crate) fn expand_shorthand(src: &str) -> String {
-    src.replace("R2", "(rec f n acc = if n <= 0 then acc else f (n - 1) (n * acc))")
-        .replace("R3", "(rec g b c d = if b <= 0 then c + d else g (b - 1) (c + 1) d)")
+    src.replace("R2", "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (mul n acc))))")
+        .replace("R3", "(rec g (b c d) (if (le b 0) (add c d) (g (sub b 1) (add c 1) d)))")
 }
 
 /// Every shape of a `Rec` under-application curry expands (spec D1): name, source, and the number of `Step::Eta` in
@@ -151,27 +151,27 @@ pub(crate) fn expand_shorthand(src: &str) -> String {
 /// expansions of one R share a step.
 pub(crate) fn rec_expansions() -> Vec<(&'static str, String, usize)> {
     [
-        ("value_argument", r"(\h. h 1) (R2 3)", 1),
-        ("computed_argument", r"\z. (\h. h 1) (R2 (z + 1))", 1),
-        ("capture", r"\z. (\h. h 1) ((rec f n acc = if n <= 0 then acc + z else f (n - 1) (n * acc)) 3)", 1),
+        ("value_argument", "(let (h (R2 3)) (h 1))", 1),
+        ("computed_argument", "(lam (z) (let (h (R2 (add z 1))) (h 1)))", 1),
+        ("capture", "(lam (z) (let (h ((rec f (n acc) (if (le n 0) (add acc z) (f (sub n 1) (mul n acc)))) 3)) (h 1)))", 1),
         (
             "capture_of_an_outer_rec_parameter",
-            r"(rec o a b = if a <= 0 then (\h. h 1) ((rec f n acc = if n <= 0 then acc + b else f (n - 1) (n * acc)) a) else o (a - 1) b) 2 7",
+            "((rec o (a b) (if (le a 0) (let (h ((rec f (n acc) (if (le n 0) (add acc b) (f (sub n 1) (mul n acc)))) a)) (h 1)) (o (sub a 1) b))) 2 7)",
             1,
         ),
-        ("nested", r"(\h. h 1) ((rec f n acc = if n <= 0 then (\k. k 2) (R2 acc) else f (n - 1) (n * acc)) 3)", 2),
-        ("closed_inner", r"(\h. h 1) ((rec f n acc = if n <= 0 then (\k. k 2) (R2 3) + acc else f (n - 1) (n * acc)) 3)", 2),
-        ("r3_k1", r"(\h. h 5 6) (R3 4)", 1),
-        ("r3_k2", r"(\h. h 6) (R3 4 5)", 1),
-        ("k0_lambda_body", r"(\g. g 0 3 4) (\u. R2)", 1),
-        ("k0_inside_an_expansions_r", r"(\h. h 1) ((rec f n acc = if n <= 0 then (\k. k acc 1 2) R3 else f (n - 1) (n * acc)) 3)", 2),
+        ("nested", "(let (h ((rec f (n acc) (if (le n 0) (let (k (R2 acc)) (k 2)) (f (sub n 1) (mul n acc)))) 3)) (h 1))", 2),
+        ("closed_inner", "(let (h ((rec f (n acc) (if (le n 0) (add (let (k (R2 3)) (k 2)) acc) (f (sub n 1) (mul n acc)))) 3)) (h 1))", 2),
+        ("r3_k1", "(let (h (R3 4)) (h 5 6))", 1),
+        ("r3_k2", "(let (h (R3 4 5)) (h 6))", 1),
+        ("k0_lambda_body", "(let (g (lam (u) R2)) (g 0 3 4))", 1),
+        ("k0_inside_an_expansions_r", "(let (h ((rec f (n acc) (if (le n 0) (let (k R3) (k acc 1 2)) (f (sub n 1) (mul n acc)))) 3)) (h 1))", 2),
         (
             "k0_base_identity",
-            r"\n. (\g. g 9) ((\a. (\k. k) (rec f b c = if b <= 0 then c else f (b - 1) (c + a))) (n + 1) 5)",
+            "(lam (n) (let (g ((let (a (add n 1)) (let (k (rec f (b c) (if (le b 0) c (f (sub b 1) (add c a))))) k)) 5)) (g 9)))",
             1,
         ),
-        ("k0_and_k1_of_one_rec", r"(\f g. f 1 2 + g 3) R2 (R2 4)", 1),
-        ("a_saturated_spine_beside_one", r"(\h. h 1 + R3 3 4 5) (R2 2)", 1),
+        ("k0_and_k1_of_one_rec", "((let (f R2) (lam (g) (add (f 1 2) (g 3)))) (R2 4))", 1),
+        ("a_saturated_spine_beside_one", "(let (h (R2 2)) (add (h 1) (R3 3 4 5)))", 1),
     ]
     .into_iter()
     .map(|(name, src, etas)| (name, expand_shorthand(src), etas))

@@ -137,4 +137,6 @@ parameters, and with the miner's scorings joining at a visit cap of 50. What sho
 the carry cap (j2, 2026-11-30)") and the suite run `2026-12-01-bump-0.14-suite`. The kernel also lost W, Sup and
 WRec (r2).
 
-No milestone is open. Candidates are in `PARKED.md`.
+- v0.15 **Prefix core text** - source text is one prefix spelling of the core term, read by the exact inverse of its printer; the infix grammar and its six sugars are gone.
+
+Other candidates are in `PARKED.md`.

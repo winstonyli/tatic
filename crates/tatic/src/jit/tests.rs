@@ -27,7 +27,7 @@ fn a_closure_of_the_wrong_arity_off_the_samples_is_not_installed() {
     let mut s = TermStore::new();
     let h = source(
         &mut s,
-        r"\n. (\g. if n == 777 then (\k. k n) (g 1) + (\k. k n) (g 2) else n) (\x y. x + y + n)",
+        "(lam (n) (let (g (lam (x y) (add (add x y) n))) (if (eq n 777) (add (let (k (g 1)) (k n)) (let (k (g 2)) (k n))) n)))",
     );
     // Well typed, but `g` is called with one argument everywhere and
     // bound to a two-argument closure, so the fragment dispatches at the
@@ -57,8 +57,8 @@ fn a_parameter_that_is_only_called_gets_no_universal_proof() {
     // (docs/related-work/ §42). Both provers produced one: the closure
     // prover for the first term, the tail-recursive one for the second.
     for src in [
-        r"\a. \f. if a == 777 then f 5 else a",
-        r"rec go g n x = if n <= 0 then x else go g (n - 1) (g x)",
+        "(lam (a f) (if (eq a 777) (f 5) a))",
+        "(rec go (g n x) (if (le n 0) x (go g (sub n 1) (g x))))",
     ] {
         let mut s = TermStore::new();
         let h = crate::lang::syntax::parse(&mut s, src).unwrap();
@@ -72,7 +72,7 @@ fn an_ill_typed_branch_off_the_samples_is_not_miscompiled() {
     // `g 1 + g` adds a closure to an Int: `eval` fails with TypeError
     // at n = 777, which no sample hits.
     let mut s = TermStore::new();
-    let h = source(&mut s, r"\n. (\g. if n == 777 then g 1 + g else n) (\x. x + n)");
+    let h = source(&mut s, "(lam (n) (let (g (lam (x) (add x n))) (if (eq n 777) (add (g 1) g) n)))");
     let mut jit = JitEngine::new();
     for n in [0, 1, 776, 777, 778] {
         assert_eq!(jit.apply(&s, h, &[n]), eval::apply_term(&s, h, &[n]), "n={n}");
@@ -83,7 +83,7 @@ fn an_ill_typed_branch_off_the_samples_is_not_miscompiled() {
 #[test]
 fn a_closure_argument_of_the_wrong_arity_gets_no_proof() {
     let mut s = TermStore::new();
-    let h = source(&mut s, r"\n. (\g. g 1) (\x y. x + y) n");
+    let h = source(&mut s, "(lam (n) ((let (g (lam (x y) (add x y))) (g 1)) n))");
     // `\g. g 1` gives `g : Clo_1`, but the argument is a `Clo_2`. The
     // proof walkers used to compose them anyway, which the kernel
     // rejects (and a debug build panicked on).
@@ -122,7 +122,7 @@ fn the_installation_proof_is_about_the_specialised_term() {
     // plain arithmetic. So installing it at all depends on proving
     // `h'`, not `h`.
     let mut s = TermStore::new();
-    let h = crate::lang::syntax::parse(&mut s, r"\n. (\g. (\k. k) g) (\x. x + 1) n").unwrap();
+    let h = crate::lang::syntax::parse(&mut s, "(lam (n) ((let (g (lam (x) (add x 1))) (let (k g) k)) n))").unwrap();
     let sp = crate::jit::specialise::specialise(&s, h);
     let mut jit = JitEngine::new();
     assert!(!JitEngine::kernel_verify(&s, h, 1));
@@ -173,7 +173,7 @@ fn invoke_agrees_with_the_interpreter_past_the_stack_buffer_threshold() {
     // interpreter via the heap-`Vec` fallback, not just avoid crashing.
     // A 10-ary sum is the simplest term whose arity exceeds the bound.
     let mut s = TermStore::new();
-    let top = source(&mut s, r"\a b c d e f g h i j. j + i + h + g + f + e + d + c + b + a");
+    let top = source(&mut s, "(lam (a b c d e f g h i j) (add (add (add (add (add (add (add (add (add j i) h) g) f) e) d) c) b) a))");
     let args: Vec<i64> = (1..=10).collect();
 
     let mut jit = JitEngine::new();
@@ -256,7 +256,7 @@ fn division_agrees_with_the_interpreter_at_i64_min_over_negative_one() {
     // the compiled fragment doesn't disagree with the interpreter on
     // an input `SAMPLE_ARGS` doesn't happen to include.
     let mut s = TermStore::new();
-    let div = source(&mut s, r"\a b. a / b");
+    let div = source(&mut s, "(lam (a b) (div a b))");
 
     let mut jit = JitEngine::new();
     let args = [i64::MIN, -1];
@@ -369,7 +369,7 @@ fn a_returned_closure_now_compiles_via_over_application() {
     // an_over_applied_literal_lambda_returning_a_closure_gets_a_closure_proof`)
     // covers this shape too, so it's kernel-verified as well.
     let mut s = TermStore::new();
-    let applied = source(&mut s, r"(\x. if 0 < x then (\y. x + y) else (\y. x - y)) 3 4");
+    let applied = source(&mut s, "((let (x 3) (if (lt 0 x) (lam (y) (add x y)) (lam (y) (sub x y)))) 4)");
 
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, applied, &[]).unwrap(), 7); // 3 > 0, so 3 + 4
@@ -747,7 +747,7 @@ fn fragment_terms_install() {
 
 #[test]
 fn an_operand_if_installs_through_the_gate() {
-    const TEXT: &str = r"\a b. 1 + (if a < b then a else b)";
+    const TEXT: &str = "(lam (a b) (add 1 (if (lt a b) a b)))";
     // the gate's check needs the big stack; the store and fragment are built on that thread
     let verdict = std::thread::Builder::new()
         .stack_size(tatic_kernel::CHECK_STACK)
@@ -775,7 +775,7 @@ fn an_operand_if_installs_through_the_gate() {
 fn a_tail_loop_of_a_million_iterations_installs_and_runs() {
     // The loop form keeps the Wasm stack flat: a million iterations run through `br $top`.
     let mut s = TermStore::new();
-    let h = crate::support::samples::source(&mut s, "rec f n acc = if n <= 0 then acc else f (n - 1) (acc + n)");
+    let h = crate::support::samples::source(&mut s, "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (add acc n))))");
     let mut jit = JitEngine::new();
     let n = 1_000_000i64;
     assert_eq!(jit.apply(&s, h, &[n, 0]), Ok(n * (n + 1) / 2));
@@ -823,7 +823,7 @@ fn the_mixed_arity_closure_loop_installs_curried_through_the_gate() {
 /// module is unary and installs.
 #[test]
 fn a_rec_value_called_at_two_arities_installs_curried() {
-    const TEXT: &str = r"\pick. (\f. if 0 < pick then f 100 2 else (\h. h 3) (f 1)) (if 0 < pick then (rec g a b = if a <= 0 then b else g (a - 1) (b + 1)) else (rec g a b = if a <= 0 then b else g (a - 1) (b + 2)))";
+    const TEXT: &str = "(lam (pick) (let (f (if (lt 0 pick) (rec g (a b) (if (le a 0) b (g (sub a 1) (add b 1)))) (rec g (a b) (if (le a 0) b (g (sub a 1) (add b 2)))))) (if (lt 0 pick) (f 100 2) (let (h (f 1)) (h 3)))))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
     assert!(crate::jit::compile::compile_specialised(&s, h).is_some());
@@ -838,7 +838,7 @@ fn a_rec_value_called_at_two_arities_installs_curried() {
 /// on the specialised term, not on `h`.
 #[test]
 fn a_specialised_term_that_needs_the_curry_installs() {
-    const TEXT: &str = r"\k. (\u. (\f. if 0 < 1 then f 1 2 else f 1) (\a b. k + a + b + u)) 5";
+    const TEXT: &str = "(lam (k) (let (u 5) (let (f (lam (a b) (add (add (add k a) b) u))) (if (lt 0 1) (f 1 2) (f 1)))))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
     let sp = crate::jit::specialise::specialise(&s, h);
@@ -859,7 +859,7 @@ fn a_specialised_term_that_needs_the_curry_installs() {
 /// abstract (a closed `\a b. a + b` is inlined and the term compiles with no curry).
 #[test]
 fn an_ill_typed_mixed_arity_term_is_declined_after_the_curry() {
-    const TEXT: &str = r"\k. (\f. f 1 + f 1 2) (\a b. a + b + k)";
+    const TEXT: &str = "(lam (k) (let (f (lam (a b) (add (add a b) k))) (add (f 1) (f 1 2))))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
     compiled_from_the_curry(&s, h);
@@ -873,7 +873,7 @@ fn an_ill_typed_mixed_arity_term_is_declined_after_the_curry() {
 /// `ir::Module::flow_widths_agree`). It now compiles curried (or is interpreted) and agrees with `eval` on every input.
 #[test]
 fn a_width_two_closure_reaching_a_width_one_call_through_a_flow_does_not_trap() {
-    const TEXT: &str = r"\n. (rec f k m = if k <= 0 then 0 else (if m == 1000 then (\g. (\r. r 2) (g 1)) (if m == 5 then (\x y. x + y) else (\x y. x * y)) else m) + f (k - 1) m) 3 n";
+    const TEXT: &str = "(lam (n) ((rec f (k m) (if (le k 0) 0 (add (if (eq m 1000) (let (g (if (eq m 5) (lam (x y) (add x y)) (lam (x y) (mul x y)))) (let (r (g 1)) (r 2))) m) (f (sub k 1) m)))) 3 n))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
     let mut jit = JitEngine::new();
@@ -908,12 +908,12 @@ fn the_review_focus_shapes_agree_with_eval() {
     }
     use Path::*;
     let shapes: [(&str, Path, &[&[i64]]); 5] = [
-        (r"rec f a b = if a <= 0 then b else (\h. h b) (f (a - 1))", Declined, &[&[3, 1], &[0, 5]]),
-        (r"\c. (\g. g 1) (if c > 0 then R2 3 else R2 4)", Curried, &[&[-1], &[1]]),
-        (r"\z. (\g. g 1 + g 2) (R2 z)", Curried, &[&[0], &[3]]),
-        (r"\z. (\mk. (mk z) 5) (\u. R2 u)", Saturated, &[&[0], &[3]]),
+        ("(rec f (a b) (if (le a 0) b (let (h (f (sub a 1))) (h b))))", Declined, &[&[3, 1], &[0, 5]]),
+        ("(lam (c) (let (g (if (lt 0 c) (R2 3) (R2 4))) (g 1)))", Curried, &[&[-1], &[1]]),
+        ("(lam (z) (let (g (R2 z)) (add (g 1) (g 2))))", Curried, &[&[0], &[3]]),
+        ("(lam (z) (let (mk (lam (u) (R2 u))) (mk z 5)))", Saturated, &[&[0], &[3]]),
         (
-            r"\x. (\h. h 1) ((rec f n acc = if n <= 0 then acc + x else f (n - 1) (n * acc)) x)",
+            "(lam (x) (let (h ((rec f (n acc) (if (le n 0) (add acc x) (f (sub n 1) (mul n acc)))) x)) (h 1)))",
             Curried,
             &[&[-2], &[0], &[3]],
         ),

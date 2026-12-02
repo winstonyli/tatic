@@ -18,9 +18,9 @@ use crate::testing::ins_mutate::with_entry;
 type Build = Box<dyn Fn(&mut TermStore) -> Hash + Send + Sync>;
 type Transform = Box<dyn Fn(&[Ins], usize, usize) -> Vec<Ins>>;
 
-const SUM: &str = "rec f n acc = if n <= 0 then acc else f (n - 1) (acc + n)";
+const SUM: &str = "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (add acc n))))";
 /// A second sum-shaped loop with the argument order and the accumulator update swapped.
-const SUM2: &str = "rec f acc n = if n <= 0 then acc else f (acc + n) (n - 1)";
+const SUM2: &str = "(rec f (acc n) (if (le n 0) acc (f (add acc n) (sub n 1))))";
 
 pub(super) fn set(i: i64) -> Ins {
     Ins::Row { name: "local.set", operand: i }
@@ -287,7 +287,7 @@ fn setbr_mutants_are_rejected() {
 /// A tail self call whose argument holds a non-tail self call: only the tail one becomes the loop form.
 #[test]
 fn a_mixed_self_call_body_is_accepted() {
-    let b: Build = Box::new(|s| source(s, "rec f n acc = if n <= 0 then acc else f (n - 1) (acc + f (n - 1) 0)"));
+    let b: Build = Box::new(|s| source(s, "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (add acc (f (sub n 1) 0)))))"));
     let (v, code) = run(&b, &the_loop_form);
     assert!(format!("{code:?}").contains("Br"), "{code:?}");
     assert!(format!("{code:?}").contains("Call"), "the non-tail self call stays a Call: {code:?}");
@@ -339,7 +339,7 @@ fn the_shipped_loops_install_in_loop_form() {
         ("held_out_b", Box::new(crate::testing::test_corpus::held_out_b)),
         ("gcd", Box::new(crate::support::samples::gcd)),
         // `%` in the loop's base leaf, outside the tail call's arguments
-        ("mod in a loop's base leaf", Box::new(|s: &mut TermStore| source(s, r"\n. (rec g n acc = if n <= 0 then acc % 7 else g (n - 1) (acc + n)) n 0"))),
+        ("mod in a loop's base leaf", Box::new(|s: &mut TermStore| source(s, "(lam (n) ((rec g (m acc) (if (le m 0) (mod acc 7) (g (sub m 1) (add acc m)))) n 0))"))),
     ];
     for (name, b) in shipped {
         let (v, wat) = big(move || {

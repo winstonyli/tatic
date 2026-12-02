@@ -38,7 +38,7 @@ pub(super) fn pointer_layout(e: Entry, own: usize, arities: &[usize]) -> Entry {
 /// (Replaces the shape check's refusal of an env parameter.)
 #[test]
 fn a_direct_record_reads_its_capture() {
-    let (s, h, frag) = uncompiled(r"\p. (\x. x + p) 1");
+    let (s, h, frag) = uncompiled("(lam (p) (let (x 1) (add x p)))");
     let records = frag.records();
     let callee = records.iter().flatten().find(|r| r.env == EnvAccess::Direct && r.width == 2);
     assert!(callee.is_some(), "no Direct record of width 2 in {:?}", frag.module);
@@ -79,7 +79,7 @@ fn a_width_zero_pointer_record_fails_the_width_check() {
 /// binder's index: the callee is `Direct` of width 3, `Accepted`, and the two capture words swapped at the call is not.
 #[test]
 fn a_capture_gap_reads_by_free_vars_rank() {
-    let src = r"\p q r. (\x. x + p + r) 1";
+    let src = "(lam (p q r) (let (x 1) (add (add x p) r)))";
     let (s, h, frag) = uncompiled(src);
     let callee = frag.records()[0].map(|r| (r.env, r.width));
     assert_eq!(callee, Some((EnvAccess::Direct, 3)), "{:?}", frag.module);
@@ -100,7 +100,7 @@ fn a_capture_gap_reads_by_free_vars_rank() {
 /// A loop `g` capturing `k`, called directly: `Accepted` with the `JIT`'s answers equal to the evaluator's. Not a census row.
 #[test]
 fn a_capturing_direct_loop_is_accepted() {
-    let src = r"\k n. (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k)) n 0";
+    let src = "(lam (k n) ((rec g (m acc) (if (le m 0) acc (g (sub m 1) (add acc k)))) n 0))";
     let (s, h, frag) = uncompiled(src);
     assert!(frag.records().iter().flatten().any(|r| r.env == EnvAccess::Direct && r.width == 3), "{:?}", frag.module);
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
@@ -142,7 +142,7 @@ fn a_direct_call_into_a_pointer_record_is_accepted() {
 /// `Pointer`. `Accepted`, for the unary term and an arity-2 one.
 #[test]
 fn a_capturing_combinator_called_directly_and_as_a_value_is_accepted() {
-    for src in [r"\k. (\x. x + k) 1 + (\f. f 2) (\x. x + k)", r"\k. (\x y. x + y + k) 1 2 + (\f. f 2 3) (\x y. x + y + k)"] {
+    for src in ["(lam (k) (add (let (x 1) (add x k)) (let (f (lam (x) (add x k))) (f 2))))", "(lam (k) (add ((let (x 1) (lam (y) (add (add x y) k))) 2) (let (f (lam (x y) (add (add x y) k))) (f 2 3))))"] {
         let (s, h, frag) = uncompiled(src);
         let wat = frag.wat();
         assert_eq!(frag.records()[0].map(|r| r.env), Some(EnvAccess::Pointer), "{src}: {wat}");
@@ -157,7 +157,7 @@ fn a_capturing_combinator_called_directly_and_as_a_value_is_accepted() {
 /// which `parse` reads like a lambda's (decision q1, 2026-11-16).
 #[test]
 fn a_let_bound_rec_closure_value_is_accepted() {
-    let src = r"\k n. let w = rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k) in w n 0 + (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 w";
+    let src = "(lam (k n) (let (w (rec g (m acc) (if (le m 0) acc (g (sub m 1) (add acc k))))) (add (w n 0) ((rec f (i h) (if (le i 0) (h n 0) (f (sub i 1) h))) 1 w))))";
     let (s, h, frag) = uncompiled(src);
     let wat = frag.wat();
     let layout: Vec<_> = frag.records().iter().map(|r| r.map(|e| (e.env, e.width))).collect();
@@ -170,7 +170,7 @@ fn a_let_bound_rec_closure_value_is_accepted() {
 /// `read_var`, whether the caller is a lambda or a `rec` (a self binder between its parameters and its captures).
 #[test]
 fn a_record_forwarding_its_captures_to_a_direct_callee_is_accepted() {
-    for src in [r"\p q. (\r. (\x. x + p + q) r) 1", r"\p q. (rec g m = if m <= 0 then 0 else (\x. x + p + q) m) 3"] {
+    for src in ["(lam (p q) (let (r 1) (let (x r) (add (add x p) q))))", "(lam (p q) ((rec g (m) (if (le m 0) 0 (let (x m) (add (add x p) q)))) 3))"] {
         let (s, h, frag) = uncompiled(src);
         let shapes: Vec<_> = frag.records().iter().flatten().map(|r| (r.env, r.width)).collect();
         let wide = shapes.iter().filter(|&&(env, w)| env == EnvAccess::Direct && w == 3).count();
@@ -184,7 +184,7 @@ fn a_record_forwarding_its_captures_to_a_direct_callee_is_accepted() {
 /// and the installed code answers as `eval` does.
 #[test]
 fn nested_head_slots_do_not_collide() {
-    let src = r"\x. (\f g. f (g 1 2) 3) (\a b. a + b) (\a b. a - b)";
+    let src = "(lam (x) ((let (f (lam (a b) (add a b))) (lam (g) (f (g 1 2) 3))) (lam (a b) (sub a b))))";
     let (s, h, frag) = uncompiled(src);
     let mut sets = vec![];
     for r in frag.records().iter().flatten() {
@@ -214,7 +214,7 @@ fn nested_head_slots_do_not_collide() {
 /// rows and is `Accepted`.
 #[test]
 fn a_capturing_closure_value_is_accepted() {
-    let (s, h, frag) = uncompiled(r"\x g. g (\y. x + y)");
+    let (s, h, frag) = uncompiled("(lam (x g) (g (lam (y) (add x y))))");
     let code = format!("{:?}", frag.module);
     assert!(code.contains("\"store\"") && code.contains("\"alloc\""), "the closure value is built by rows: {code}");
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
@@ -226,7 +226,7 @@ fn a_capturing_closure_value_is_accepted() {
 /// evaluator's.
 #[test]
 fn a_capturing_pointer_loop_built_as_a_rec_closure_value_is_accepted() {
-    let src = r"\k n. (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k))";
+    let src = "(lam (k n) ((rec f (i h) (if (le i 0) (h n 0) (f (sub i 1) h))) 1 (rec g (m acc) (if (le m 0) acc (g (sub m 1) (add acc k))))))";
     let (s, h, frag) = uncompiled(src);
     assert!(frag.records().iter().flatten().any(|r| r.env == EnvAccess::Pointer && tatic_wasm::machine::holds_br(&r.code)), "{:?}", frag.module);
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
@@ -247,7 +247,7 @@ fn a_capturing_pointer_loop_built_as_a_rec_closure_value_is_accepted() {
 #[test]
 fn record_and_push_closure_env_store_captures_in_one_order() {
     use super::gate_mutants::{check_frag, retarget, swap_store_groups};
-    let src = r"\a b g. g (\u. if u <= 0 then (\y. a + b + y) else (\y. a - b + y))";
+    let src = "(lam (a b g) (g (lam (u) (if (le u 0) (lam (y) (add (add a b) y)) (lam (y) (add (sub a b) y))))))";
     let stores = |e: &Entry| {
         let mut n = 0;
         tatic_wasm::machine::visit_ins(&e.code, &mut |i| n += usize::from(matches!(i, Ins::Row { name: "store", .. })));

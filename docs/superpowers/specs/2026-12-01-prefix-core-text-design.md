@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Prefix core text (v1)

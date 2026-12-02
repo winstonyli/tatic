@@ -583,8 +583,8 @@ mod tests {
     #[test]
     fn env_word_loops_run_and_match_eval() {
         let terms = [
-            (r"\k n. (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k)) n 0", false),
-            (r"\k n. (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k))", true),
+            ("(lam (k n) ((rec g (m acc) (if (le m 0) acc (g (sub m 1) (add acc k)))) n 0))", false),
+            ("(lam (k n) ((rec f (i h) (if (le i 0) (h n 0) (f (sub i 1) h))) 1 (rec g (m acc) (if (le m 0) acc (g (sub m 1) (add acc k))))))", true),
         ];
         for (src, indirect) in terms {
             let mut s = crate::lang::term::TermStore::new();
@@ -600,7 +600,8 @@ mod tests {
                 0
             };
             let want = if indirect { EnvAccess::Pointer } else { EnvAccess::Direct };
-            assert_eq!(records[g].expect("g is a record").env, want, "{src}\n{wat}");
+            assert_eq!(records[g].expect("g is a record").env, want, "{src}
+{wat}");
             let label = if g == frag.entry_pos { "$f".to_string() } else { format!("$c{g}") };
             let start = wat.find(&format!("(func {label} ")).unwrap_or_else(|| panic!("{src}: {label}\n{wat}"));
             let text = &wat[start..wat[start + 1..].find("(func").map_or(wat.len(), |i| start + 1 + i)];

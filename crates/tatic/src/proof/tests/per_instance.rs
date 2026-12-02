@@ -53,7 +53,7 @@ fn a_self_call_inside_a_nested_if_branch_gets_a_universal_proof_and_a_correct_in
     let mut s = TermStore::new();
     let g = source(
         &mut s,
-        "rec f n = if n <= 0 then 0 else n + (if n % 2 == 0 then f (n - 1) else f (n - 1) + 1)",
+        "(rec f (n) (if (le n 0) 0 (add n (if (eq (mod n 2) 0) (f (sub n 1)) (add (f (sub n 1)) 1)))))",
     );
 
     let proof = prove_tail_recursive_universal(&s, g).expect("a nested If with a self-call in each branch should still get a universal proof");
@@ -86,7 +86,7 @@ fn a_long_running_trace_declines_instead_of_overflowing_the_stack() {
     // 20,000 iterations -- far past any budget, which is exactly the
     // case that used to crash rather than return.
     let mut s = TermStore::new();
-    let h = source(&mut s, "rec f n x = if n <= 0 then x else f (n - 1) (x + 1)");
+    let h = source(&mut s, "(rec f (n x) (if (le n 0) x (f (sub n 1) (add x 1))))");
 
     assert_eq!(eval::apply_term(&s, h, &[20_000, 0]).unwrap(), 20_000);
     assert!(prove_closure_expr_instance(&s, h, &[20_000, 0]).is_none());
@@ -102,7 +102,7 @@ fn an_instance_whose_branch_divides_by_zero_gets_no_proof() {
     // `eval` fails with DivByZero and the Wasm traps, so no branch is taken.
     // The instance prover once picked one by its own `x / 0 = 0` (cleanup plan CU1),
     // in a plain `If` and in a tail-recursive loop's condition alike.
-    for (src, args) in [(r"if 7 / 0 then 1 else 2", &[][..]), (r"rec go n = if 10 / n then go (n - 1) else 0", &[3][..])] {
+    for (src, args) in [("(if (div 7 0) 1 2)", &[][..]), ("(rec go (n) (if (div 10 n) (go (sub n 1)) 0))", &[3][..])] {
         let mut s = TermStore::new();
         let h = crate::lang::syntax::parse(&mut s, src).unwrap();
         assert_eq!(eval::apply_term(&s, h, args), Err(eval::EvalError::DivByZero), "{src}");
@@ -265,13 +265,13 @@ fn a_loop_carried_call_result_that_itself_gates_termination_gets_a_per_instance_
     // sanity check against the interpreter below -- confirmed by
     // hand before trusting this test to mean anything.
     let mut s = TermStore::new();
-    let it_src = r"rec f g x = if 1 < 0 then g x 999 else if x <= 0 then x else f g (g x)";
+    let it_src = "(rec f (g x) (if (lt 1 0) (g x 999) (if (le x 0) x (f g (g x)))))";
     let it = source(&mut s, it_src);
 
     assert!(param_types_for(&s, it).unwrap().contains(&None));
 
     for x_val in [0i64, 1, 5] {
-        let top = source(&mut s, &format!(r"({it_src}) (\y. y - 1) ({x_val})"));
+        let top = source(&mut s, &format!("({it_src} (lam (y) (sub y 1)) {x_val})"));
 
         let proof = prove_closure_expr_instance(&s, top, &[]).unwrap_or_else(|| panic!("x={x_val} should be provable per-instance"));
         check_instance_proof(&proof);
@@ -294,16 +294,16 @@ fn a_closure_argument_arriving_via_a_separate_saturated_call_that_itself_returns
     // its own `return_ty.is_some()` check) before `f`'s own
     // needs-inline logic even gets a `Clo` to work with at all.
     let mut s = TermStore::new();
-    let pick_src = r"\s. if 0 < s then (\a b. a + b) else (\a b. a - b)";
+    let pick_src = "(lam (s) (if (lt 0 s) (lam (a b) (add a b)) (lam (a b) (sub a b))))";
     let pick = source(&mut s, pick_src);
 
-    let f_src = r"\k. if 0 < 1 then k 1 2 else k 1";
+    let f_src = "(lam (k) (if (lt 0 1) (k 1 2) (k 1)))";
     let f = source(&mut s, f_src);
 
     assert!(param_types_for(&s, f).unwrap().contains(&None) && combinator_return_type(&s, pick).unwrap() == Some(2));
 
     for s_val in [3i64, -3] {
-        let top = source(&mut s, &format!(r"({f_src}) (({pick_src}) ({s_val}))"));
+        let top = source(&mut s, &format!("({f_src} ({pick_src} {s_val}))"));
 
         assert!(prove_closure_expr(&s, top).is_none(), "s={s_val}: f's own inconsistent k still can't be classified statically");
         let proof = prove_closure_expr_instance(&s, top, &[]).unwrap_or_else(|| panic!("s={s_val} should be provable per-instance"));
@@ -326,13 +326,13 @@ fn a_non_tail_self_call_carrying_an_inconsistently_classified_closure_parameter_
     // via `eval_dyn`'s own new recognition, calling back into
     // `eval_dyn_tail_recursive` one Rust stack frame at a time.
     let mut s = TermStore::new();
-    let it_src = r"rec f n g x = if 1 < 0 then g x 999 else if n <= 0 then x else 1 + f (n - 1) g (g x)";
+    let it_src = "(rec f (n g x) (if (lt 1 0) (g x 999) (if (le n 0) x (add 1 (f (sub n 1) g (g x))))))";
     let it = source(&mut s, it_src);
 
     assert!(param_types_for(&s, it).unwrap().contains(&None));
 
     for n_val in [0i64, 1, 3, 10, 100] {
-        let top = source(&mut s, &format!(r"({it_src}) ({n_val}) (\y. y + 1) 0"));
+        let top = source(&mut s, &format!("({it_src} {n_val} (lam (y) (add y 1)) 0)"));
 
         assert!(prove_closure_expr(&s, top).is_none(), "n={n_val}: top's own call to it still can't be classified statically");
         let proof = prove_closure_expr_instance(&s, top, &[]).unwrap_or_else(|| panic!("n={n_val} should be provable per-instance"));
@@ -350,7 +350,7 @@ fn a_non_tail_self_call_carrying_an_inconsistently_classified_closure_parameter_
     // stack that many real embedded self-calls would otherwise
     // recurse through -- confirms the bound is a genuine safety net,
     // not just delaying a crash to a slightly deeper input.
-    let top = source(&mut s, &format!(r"({it_src}) (1000000) (\y. y + 1) 0"));
+    let top = source(&mut s, &format!("({it_src} 1000000 (lam (y) (add y 1)) 0)"));
     assert!(
         prove_closure_expr_instance(&s, top, &[]).is_none(),
         "n=1_000_000 exceeds DynBudget::steps and should decline cleanly, not overflow the stack"
@@ -378,7 +378,7 @@ fn a_self_application_reached_only_through_a_captured_closure_is_bounded_by_the_
     // `Rec` body is the one descent `eval_dyn_tail_recursive`'s loop
     // never counts.
     let mut s = TermStore::new();
-    let step_src = r"\g n. if 1 < 0 then g 999 else if n <= 0 then n else g g (n - 1)";
+    let step_src = "(lam (g n) (if (lt 1 0) (g 999) (if (le n 0) n (g g (sub n 1)))))";
     let step = source(&mut s, step_src);
 
     assert!(
@@ -387,7 +387,7 @@ fn a_self_application_reached_only_through_a_captured_closure_is_bounded_by_the_
     );
 
     for n_val in [0i64, 1, 3, 10, 100] {
-        let top = source(&mut s, &format!(r"({step_src}) ({step_src}) ({n_val})"));
+        let top = source(&mut s, &format!("({step_src} {step_src} {n_val})"));
 
         assert!(prove_closure_expr(&s, top).is_none(), "n={n_val}: top's own call to step still can't be classified statically");
         let proof = prove_closure_expr_instance(&s, top, &[]).unwrap_or_else(|| panic!("n={n_val} should be provable per-instance"));
@@ -401,7 +401,7 @@ fn a_self_application_reached_only_through_a_captured_closure_is_bounded_by_the_
     // recurse through -- unlike the embedded-self-call boundary test
     // above, this path goes entirely through `eval_dyn_direct_call`'s
     // own inline branch, never `eval_dyn`'s `self_ctx` recognition.
-    let top = source(&mut s, &format!(r"({step_src}) ({step_src}) (1000000)"));
+    let top = source(&mut s, &format!("({step_src} {step_src} 1000000)"));
     assert!(
         prove_closure_expr_instance(&s, top, &[]).is_none(),
         "n=1_000_000 exceeds DynBudget::steps via eval_dyn_direct_call's own inline path and should decline cleanly, not overflow the stack"
@@ -481,8 +481,8 @@ fn a_capturing_clo_returning_root_declines_without_evaluating_its_own_argument()
         "pick_a should genuinely capture cap from outside its own scope"
     );
 
-    let huge_sum = std::iter::repeat("1").take(301).collect::<Vec<_>>().join(" + ");
-    let wrapper_src = format!(r"\g. if 1 < 0 then g 999 888 else g ({huge_sum})");
+    let huge_sum = super::gate::left_sum(&["1"; 301]);
+    let wrapper_src = format!("(lam (g) (if (lt 1 0) (g 999 888) (g {huge_sum})))");
     let let_wrapper = source(&mut s, &wrapper_src);
 
     assert!(
@@ -490,8 +490,8 @@ fn a_capturing_clo_returning_root_declines_without_evaluating_its_own_argument()
         "g's own dead call site at a different arity should make it Inconsistent, forcing this whole chain to be traced via eval_dyn rather than deferred"
     );
 
-    let pick_src = r"(\s. if 0 < s then (\a b. a + b + cap) else (\a b. a - b + cap))";
-    let top = source(&mut s, &format!(r"({wrapper_src}) ((\cap. if 0 < 1 then {pick_src} else {pick_src}) 7)"));
+    let pick_src = "(lam (s) (if (lt 0 s) (lam (a b) (add (add a b) cap)) (lam (a b) (add (sub a b) cap))))";
+    let top = source(&mut s, &format!("({wrapper_src} (let (cap 7) (if (lt 0 1) {pick_src} {pick_src})))"));
     // Must decline (pick_a's own captures put it out of this
     // function's scope) without overflowing the stack getting there.
     assert!(prove_closure_expr_instance(&s, top, &[]).is_none());
@@ -508,13 +508,13 @@ fn branching_non_tail_self_calls_carrying_an_inconsistently_classified_closure_p
     // own doc comment) holds for a real branching trace, not just a
     // single non-tail one.
     let mut s = TermStore::new();
-    let it_src = r"rec f n g = if 1 < 0 then g 0 999 else if n <= 1 then g n else f (n - 1) g + f (n - 2) g";
+    let it_src = "(rec f (n g) (if (lt 1 0) (g 0 999) (if (le n 1) (g n) (add (f (sub n 1) g) (f (sub n 2) g)))))";
     let it = source(&mut s, it_src);
 
     assert!(param_types_for(&s, it).unwrap().contains(&None));
 
     for n_val in [0i64, 1, 2, 3, 4] {
-        let top = source(&mut s, &format!(r"({it_src}) ({n_val}) (\y. y + 1)"));
+        let top = source(&mut s, &format!("({it_src} {n_val} (lam (y) (add y 1)))"));
 
         assert!(prove_closure_expr(&s, top).is_none(), "n={n_val}: top's own call to it still can't be classified statically");
         let proof = prove_closure_expr_instance(&s, top, &[]).unwrap_or_else(|| panic!("n={n_val} should be provable per-instance"));

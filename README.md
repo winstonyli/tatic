@@ -69,7 +69,7 @@ cargo build --profile sweep -p church-bv  # target/sweep/church-bv.exe: the fat-
 cargo build --release --manifest-path tools/runs/Cargo.toml  # gates and timings of sweeps (Windows), tools/runs
 ```
 
-The demo starts by parsing a real source string (`syntax.rs`) into a term,
+The demo starts by reading a source string in the prefix text (`syntax.rs`) into a term,
 then builds a few more example terms by hand (factorial, gcd, a naive
 Fibonacci, a non-capturing higher-order term, a genuinely capturing
 closure, a straight-line arithmetic function), runs them all through the
@@ -99,7 +99,7 @@ Files are under `crates/tatic/src/lang/`, `crates/tatic/src/jit/`, `crates/tatic
 | Module | Role |
 |---|---|
 | `term.rs` | Content-addressed term store. Hash-conses a small higher-order language (`Var`/`Lit`/`Prim`/`If`/`Abs`/`App`/`Rec`) by BLAKE3 content hash, so structurally identical terms — however independently constructed — always share one hash and one cache entry. |
-| `syntax.rs` | A real, parseable surface syntax for that language, so a term doesn't have to be hand-built through `term.rs`'s De Bruijn-index builders. A small recursive-descent parser (no separate AST — each grammar production interns directly via `TermStore`) with ordinary named-variable scoping (`\x y. x + y`, `let`, `rec f x = ...`), translating names to De Bruijn indices as it parses; `print` is the reverse direction, a precedence-aware pretty-printer back to source text. |
+| `syntax.rs` | The source text of that language, so a term doesn't have to be hand-built through `term.rs`'s De Bruijn-index builders: a prefix spelling of the core forms (`(lam (x y) (add x y))`, `(let (x v) b)`, `(rec f (x) ..)`). The reader interns each form directly via `TermStore` (no separate AST) and resolves names to De Bruijn indices; `print` is its exact inverse, and binder names travel beside the term (`Names`). |
 | `samples.rs` | The sample terms, written as source: the benchmarks', the demo's, the corpus unit tests and `crates/tatic/tests/golden_wat.rs` run over. Terms only unit tests use are in `test_corpus.rs`. |
 | `test_corpus.rs` (test-only) | Terms only unit tests use: the shapes that unit tests in several files share (as source, through `samples::source`), and three terms the parser can't express (one with a free variable, one built past `spec_check::MAX_NODES`, and a doubled DAG whose text is exponentially long). |
 | `eval.rs` | The reference interpreter (call-by-value). Defines correctness: everything else is judged against this. Supports the *full* language, including arbitrary higher-order closures. Trampolined for its own tail positions (an `If`'s chosen branch, and applying a value that resolves the current call), mirroring `lower_wat.rs`'s own `loop`/`br` lowering at the interpreter level: a tail-recursive term runs at any depth without growing the native stack, while a genuinely non-tail-recursive one (naive `fib`, say) still grows it, exactly as it would grow a Wasm `call` chain in the compiled reading. |
@@ -123,7 +123,7 @@ The closures fragment's `Int`/`Clo` type system is written down in [`docs/types.
 - [`ROADMAP.md`](ROADMAP.md): the goals, and [`PARKED.md`](PARKED.md): the deferred work.
 - [`docs/TOUR.md`](docs/TOUR.md): the map of the codebase and its vocabulary.
 - [`docs/proven.md`](docs/proven.md): the validation routine, exactly what is proven and what isn't, and the fuzzers.
-- [`docs/syntax.md`](docs/syntax.md): the surface syntax. [`docs/design-notes.md`](docs/design-notes.md): why the code is shaped as it is.
+- [`docs/syntax.md`](docs/syntax.md): the source text, its grammar and the round-trip law. [`docs/design-notes.md`](docs/design-notes.md): why the code is shaped as it is.
 - [`docs/benchmarks.md`](docs/benchmarks.md): the criterion benchmarks.
 - [`docs/loop-experiment.md`](docs/loop-experiment.md): the rule-mining loop; its findings are in [`docs/tier-cycle/README.md`](docs/tier-cycle/README.md).
 - [`docs/related-work/README.md`](docs/related-work/README.md): the survey and the implementation notes, cited by `§`.

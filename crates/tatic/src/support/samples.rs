@@ -14,33 +14,33 @@ pub fn source(s: &mut TermStore, src: &str) -> Hash {
 
 /// Not tail-recursive (the self-call sits under `*`).
 pub fn factorial(s: &mut TermStore) -> Hash {
-    source(s, "rec f n = if n <= 1 then 1 else n * f (n - 1)")
+    source(s, "(rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))")
 }
 
 /// A term with the identity and strength-reduction patterns the
 /// lemma-database rules target (`x + 0`, `x * 2^k`), so a rewrite has
 /// something to win on (bit-vector design doc, section 14).
 pub fn redundant_arithmetic_recursion(s: &mut TermStore) -> Hash {
-    source(s, "rec f n = if n <= 0 then 0 else n * 8 + 0 + f (n - 1)")
+    source(s, "(rec f (n) (if (le n 0) 0 (add (add (mul n 8) 0) (f (sub n 1)))))")
 }
 
 /// Naive, exponential; not tail-recursive, so `compile.rs` emits a plain
 /// `call`, not a loop.
 pub fn fib(s: &mut TermStore) -> Hash {
-    source(s, "rec f n = if n < 2 then n else f (n - 1) + f (n - 2)")
+    source(s, "(rec f (n) (if (lt n 2) n (add (f (sub n 1)) (f (sub n 2)))))")
 }
 
 /// Tail-recursive, 2-ary: `compile.rs` turns the self-call into a
 /// `loop`/`br`.
 pub fn gcd(s: &mut TermStore) -> Hash {
-    source(s, "rec f a b = if b == 0 then a else f b (a % b)")
+    source(s, "(rec f (a b) (if (eq b 0) a (f b (mod a b))))")
 }
 
 /// Deeper than `gcd`: two base leaves and one tail leaf reached via a
 /// depth-2 path, exercising `prove_tail_recursive_universal`'s per-leaf
 /// `Ev` construction instead of the single-base/single-tail special case.
 pub fn gcd_with_two_base_cases(s: &mut TermStore) -> Hash {
-    source(s, "rec f a b = if a == 0 then b else if b == 0 then a else f b (a % b)")
+    source(s, "(rec f (a b) (if (eq a 0) b (if (eq b 0) a (f b (mod a b)))))")
 }
 
 /// Tail-recursive, but each iteration creates *and immediately calls* a
@@ -56,7 +56,7 @@ pub fn gcd_with_two_base_cases(s: &mut TermStore) -> Hash {
 /// before the term ever reaches the IR builder (`docs/related-work/` §37);
 /// this bench measures both changes together, through the JIT.
 pub fn capturing_closure_loop(s: &mut TermStore) -> Hash {
-    source(s, r"rec f n acc = if n <= 0 then acc else f (n - 1) ((\y. acc + y) n)")
+    source(s, "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (let (y n) (add acc y)))))")
 }
 
 /// `add = \x y. x + y`, `caller = \g z. g z`: tail-recursive, and each
@@ -71,7 +71,7 @@ pub fn capturing_closure_loop(s: &mut TermStore) -> Hash {
 /// application's environment or dispatches through `caller` at all
 /// (`docs/related-work/` §37).
 pub fn partial_application_loop(s: &mut TermStore) -> Hash {
-    source(s, r"rec f n acc = if n <= 0 then acc else f (n - 1) ((\g z. g z) ((\x y. x + y) acc) n)")
+    source(s, "(rec f (n acc) (if (le n 0) acc (f (sub n 1) ((let (g (let (x acc) (lam (y) (add x y)))) (lam (z) (g z))) n))))")
 }
 
 /// `iterate` with `inc` baked in as the initial `g` and `n`/`x` baked in
@@ -84,7 +84,7 @@ pub fn partial_application_loop(s: &mut TermStore) -> Hash {
 /// why 20,000); `inconsistent_arity_loop_carried_parameter_loop`'s group
 /// runs it shorter, as that group's baseline (see there for why).
 pub fn closure_typed_loop_carried_parameter_loop(s: &mut TermStore, iters: i64) -> Hash {
-    source(s, &format!(r"(rec f n g x = if n <= 0 then x else f (n - 1) g (g x)) ({iters}) (\y. y + 1) 0"))
+    source(s, &format!("((rec f (n g x) (if (le n 0) x (f (sub n 1) g (g x)))) {iters} (lam (y) (add y 1)) 0)"))
 }
 
 /// Identical to `closure_typed_loop_carried_parameter_loop` -- same loop,
@@ -97,7 +97,7 @@ pub fn inconsistent_arity_loop_carried_parameter_loop(s: &mut TermStore, iters: 
     source(
         s,
         &format!(
-            r"(rec f n g x = if 1 < 0 then g x 999 else if n <= 0 then x else f (n - 1) g (g x)) ({iters}) (\y. y + 1) 0"
+            "((rec f (n g x) (if (lt 1 0) (g x 999) (if (le n 0) x (f (sub n 1) g (g x))))) {iters} (lam (y) (add y 1)) 0)"
         ),
     )
 }
@@ -113,48 +113,48 @@ pub fn mixed_arity_closure_loop(s: &mut TermStore, iters: i64) -> Hash {
     source(
         s,
         &format!(
-            r"(rec f n g x = if 1 < 0 then (\k. k 999) (g x) else if n <= 0 then x else f (n - 1) g (g x 1)) ({iters}) (\y z. y + z) 0"
+            "((rec f (n g x) (if (lt 1 0) (let (k (g x)) (k 999)) (if (le n 0) x (f (sub n 1) g (g x 1))))) {iters} (lam (y z) (add y z)) 0)"
         ),
     )
 }
 
 /// Straight-line, no recursion.
 pub fn straight_line(s: &mut TermStore) -> Hash {
-    source(s, r"\a b. if a < b then a * 2 else b + 1")
+    source(s, "(lam (a b) (if (lt a b) (mul a 2) (add b 1)))")
 }
 
 /// Both `f` and `x` are its own parameters, no captures.
 pub fn twice(s: &mut TermStore) -> Hash {
-    source(s, r"\f x. f (f x)")
+    source(s, "(lam (f x) (f (f x)))")
 }
 
 pub fn inc(s: &mut TermStore) -> Hash {
-    source(s, r"\y. y + 1")
+    source(s, "(lam (y) (add y 1))")
 }
 
 /// `twice inc 5`: non-capturing closures, no recursion (arity 0). The
 /// higher-order demo term `main.rs` uses, and the baseline the other
 /// closures-fragment shapes below are measured against.
 pub fn twice_inc_5(s: &mut TermStore) -> Hash {
-    source(s, r"(\f x. f (f x)) (\y. y + 1) 5")
+    source(s, "((let (f (lam (y) (add y 1))) (lam (x) (f (f x)))) 5)")
 }
 
 /// A capturing closure, created and directly called
 /// (`mk_clo_h`/`Env_n`/`build_env_expr`), unlike `twice_inc_5`'s
 /// non-capturing one (`combinator_value`).
 pub fn a_capturing_closure_call(s: &mut TermStore) -> Hash {
-    source(s, r"\x. (\y. x + y) 5")
+    source(s, "(lam (x) (let (y 5) (add x y)))")
 }
 
 /// Partial application of a non-capturing literal lambda (the simplest case).
 pub fn a_pap_non_capturing(s: &mut TermStore) -> Hash {
-    source(s, r"(\g. g 4) ((\x y. x + y) 3)")
+    source(s, "(let (g (let (x 3) (lam (y) (add x y)))) (g 4))")
 }
 
 /// Partial application of a *capturing* literal lambda (`\x y. x + y + z`
 /// captures `z` and is under-applied by one argument), on top of the plain PAP case above.
 pub fn a_pap_capturing(s: &mut TermStore) -> Hash {
-    source(s, r"\z. (\g2. g2 4) ((\x y. x + y + z) 3)")
+    source(s, "(lam (z) (let (g2 (let (x 3) (lam (y) (add (add x y) z)))) (g2 4)))")
 }
 
 /// Iterate a closure-typed parameter `n` times, starting at `x`:
@@ -165,7 +165,7 @@ pub fn a_pap_capturing(s: &mut TermStore) -> Hash {
 /// built for *execution*: the universal proof's cost depends only on the
 /// function's own leaf/call structure, never on a concrete argument.
 pub fn iterate(s: &mut TermStore) -> Hash {
-    source(s, "rec f n g x = if n <= 0 then x else f (n - 1) g (g x)")
+    source(s, "(rec f (n g x) (if (le n 0) x (f (sub n 1) g (g x))))")
 }
 
 /// The loop of `proof::tests`'
@@ -176,7 +176,7 @@ pub fn iterate(s: &mut TermStore) -> Hash {
 /// `DynBudget::recursion_depth`'s bound (`50`), giving this a real, if
 /// modest, non-tail recursion depth without risking a decline.
 pub fn non_tail_closure_carrying_recursion(s: &mut TermStore) -> Hash {
-    source(s, r"(rec f n g x = if n <= 0 then x else 1 + f (n - 1) g (g x)) 20 (\y. y + 1) 0")
+    source(s, "((rec f (n g x) (if (le n 0) x (add 1 (f (sub n 1) g (g x))))) 20 (lam (y) (add y 1)) 0)")
 }
 
 /// The loop of `proof::tests`'
@@ -189,21 +189,21 @@ pub fn non_tail_closure_carrying_recursion(s: &mut TermStore) -> Hash {
 /// tree, not its depth -- `n = 6` keeps that total (`2 * fib(n+1) - 1 =
 /// 25`) under the shared bound of `50`.
 pub fn branching_non_tail_closure_carrying_recursion(s: &mut TermStore) -> Hash {
-    source(s, r"(rec f n g = if n <= 1 then g n else f (n - 1) g + f (n - 2) g) 6 (\y. y + 1)")
+    source(s, "((rec f (n g) (if (le n 1) (g n) (add (f (sub n 1) g) (f (sub n 2) g)))) 6 (lam (y) (add y 1)))")
 }
 
 /// The canonical over-application shape: `f`'s own saturated call denotes
 /// a further `Clo_1`, chosen by an `If` between two literal lambdas, then
 /// the extra argument dispatches against it.
 pub fn over_application_if_between_closures(s: &mut TermStore) -> Hash {
-    source(s, r"(\a b. if 0 < a then (\c. a + b + c) else (\c. a - b + c)) 10 3 100")
+    source(s, "((let (a 10) (lam (b) (if (lt 0 a) (lam (c) (add (add a b) c)) (lam (c) (add (sub a b) c))))) 3 100)")
 }
 
 /// The PAP-producing-root over-application shape: `f = \a. g a` denotes a
 /// partial application of `g = \x y. x * 10 + y`, no branching at all,
 /// then the extra argument completes `g`'s own call directly.
 pub fn over_application_pap_producing_root(s: &mut TermStore) -> Hash {
-    source(s, r"(\a. (\x y. x * 10 + y) a) 5 3")
+    source(s, "((let (a 5) (let (x a) (lam (y) (add (mul x 10) y)))) 3)")
 }
 
 /// Arithmetically trivial (both `If` branches are the identity, so the
@@ -212,14 +212,14 @@ pub fn over_application_pap_producing_root(s: &mut TermStore) -> Hash {
 /// argument, once per iteration, the way a real self-call argument built
 /// from an over-application would.
 pub fn tail_recursive_loop_with_if_between_closures_self_call_arg(s: &mut TermStore) -> Hash {
-    source(s, r"rec f n = if n <= 0 then n else f ((\a b. if 0 < a then (\c. c) else (\c. c)) n n (n - 1))")
+    source(s, "(rec f (n) (if (le n 0) n (f ((let (a n) (lam (b) (if (lt 0 a) (lam (c) c) (lam (c) c)))) n (sub n 1)))))")
 }
 
 /// As `tail_recursive_loop_with_if_between_closures_self_call_arg`, with
 /// a PAP-producing-root over-application (`(\a. (\p q. q) a) 0 x`, which
 /// is `x`) in the self-call argument instead.
 pub fn tail_recursive_loop_with_pap_producing_root_self_call_arg(s: &mut TermStore) -> Hash {
-    source(s, r"rec f n = if n <= 0 then n else f ((\a. (\p q. q) a) 0 (n - 1))")
+    source(s, "(rec f (n) (if (le n 0) n (f ((let (a 0) (let (p a) (lam (q) q))) (sub n 1)))))")
 }
 
 /// Every sample above, each in its own store; the two counted loops at

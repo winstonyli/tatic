@@ -1,30 +1,14 @@
-//! Fuzzes `syntax.rs`'s own round-trip property directly: `parse(print(h))
-//! == h` (exact content-hash equality, not just semantic equivalence) for
-//! a random, well-scoped term. `syntax.rs`'s own hand-written tests already
-//! cover a handful of hand-picked precedence traps (a right-nested
-//! subtraction a left-associative parser would never itself produce, a
-//! nested comparison, an application argument that's itself an
-//! application) -- each one added because a *plausible* case turned out to
-//! need parentheses `print`'s precedence logic could get wrong. This
-//! generates many more such shapes than anyone would think to hand-pick,
-//! across every constructor (`Prim` with all eight operators, `If`, `Abs`,
-//! `App`, `Rec` of random arity), with random right/left nesting.
+//! Fuzzes the reader and printer's two laws on random closed terms. Hash law: `parse(print(h)) == h`, and `print` gives
+//! one text for a term whichever store holds it. Names law: for random names `n` (NAMEs, reserved words, repeats and a
+//! non-NAME), `s = print_named(h, n)` reads back to `h` with names that print `s` again.
 //!
-//! Deliberately stays inside `print`'s own documented contract: every
-//! generated `Var` is genuinely bound by an enclosing binder (`print`
-//! isn't written to handle an out-of-scope one -- it isn't a `Result`-
-//! returning function at all, unlike every other place in this codebase
-//! that accepts a possibly-malformed term). Literals range over both
-//! signs, plus the `i64::MIN`/`i64::MAX` extremes, in every position -- a
-//! negative one prints as unary minus, which must be parenthesised as an
-//! application's function or argument (`f -2` reparses as `f - 2`) and
-//! must fold back into the same `Lit` (`i64::MIN`'s magnitude alone is out
-//! of range).
+//! The generator covers every constructor (`Prim` with all eight operators, `If`, `Abs`, `App`, `Rec` of random
+//! arity), a direct redex `App(Abs b, v)` (printed as a `let`) and a redex applied to a further argument. Every `Var`
+//! is bound, since `print` panics on a free one. Literals range over both signs plus the `i64` extremes.
 //!
-//! Deterministic (the same tiny splitmix64 PRNG `compile_fuzz.rs`/
-//! `kernel_fuzz.rs` use), seed-scanned, bounded generation depth.
+//! Deterministic (the splitmix64 PRNG `compile_fuzz.rs` uses), seed-scanned, bounded generation depth.
 
-use tatic::lang::syntax::{parse, print};
+use tatic::lang::syntax::{parse, parse_named, print, print_named, Names};
 use tatic::lang::term::{Hash, PrimOp, TermStore};
 
 use tatic_rng::SplitMix64 as Rng;
@@ -58,7 +42,7 @@ fn gen_term(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash {
         return gen_leaf(rng, s, scope);
     }
     let f = fuel - 1;
-    match rng.below(5) {
+    match rng.below(7) {
         0 => {
             let op = random_prim_op(rng);
             let a = gen_term(rng, s, scope, f);
@@ -80,8 +64,21 @@ fn gen_term(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash {
             let arg = gen_term(rng, s, scope, f);
             s.app(func, arg)
         }
+        // a redex (printed as a `let`), bare (5) or applied to one more argument (6)
+        arm @ (5 | 6) => {
+            let v = gen_term(rng, s, scope, f);
+            let b = gen_term(rng, s, scope + 1, f);
+            let lam = s.abs(b);
+            let redex = s.app(lam, v);
+            if arm == 5 {
+                redex
+            } else {
+                let arg = gen_term(rng, s, scope, f);
+                s.app(redex, arg)
+            }
+        }
         _ => {
-            let arity = rng.below(3); // 0, 1, or 2 -- matches round_trips_a_zero_arity_rec's own concern
+            let arity = rng.below(3);
             let body = gen_term(rng, s, scope + arity + 1, f); // +1 self, +arity params
             let mut inner = body;
             for _ in 0..arity {
@@ -90,6 +87,11 @@ fn gen_term(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -> Hash {
             s.rec(inner)
         }
     }
+}
+
+fn random_names(rng: &mut Rng) -> Names {
+    const POOL: [&str; 14] = ["x", "y", "f", "_a", "v0", "v1", "v1_1", "add", "lam", "let", "rec", "if", "lt", "a b"];
+    Names((0..rng.below(12)).map(|_| POOL[rng.below(POOL.len() as u32) as usize].to_string()).collect())
 }
 
 #[test]
@@ -103,7 +105,18 @@ fn syntax_round_trips_random_terms() {
         let text = print(&s, h);
         let mut fresh = TermStore::new();
         let reparsed = parse(&mut fresh, &text)
-            .unwrap_or_else(|e| panic!("seed={seed}: printed text failed to reparse: {text:?}\nerror: {e}"));
+            .unwrap_or_else(|e| panic!("seed={seed}: printed text failed to reparse: {text:?}
+error: {e}"));
         assert_eq!(reparsed, h, "seed={seed}: round-trip mismatch; printed: {text:?}");
+        assert_eq!(print(&fresh, h), text, "seed={seed}: the print depends on the store");
+
+        let n = random_names(&mut rng);
+        let s1 = print_named(&s, h, &n);
+        let mut fresh2 = TermStore::new();
+        let (h2, n2) = parse_named(&mut fresh2, &s1)
+            .unwrap_or_else(|e| panic!("seed={seed}: named text failed to reparse: {s1:?} (names {n:?})
+error: {e}"));
+        assert_eq!(h2, h, "seed={seed}: named round-trip mismatch; printed: {s1:?}");
+        assert_eq!(print_named(&fresh2, h2, &n2), s1, "seed={seed}: read names do not print the text again");
     }
 }

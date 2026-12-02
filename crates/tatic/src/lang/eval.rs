@@ -184,7 +184,7 @@ mod tests {
         // The simplest tail-recursive shape, isolating the trampoline
         // itself from any other per-iteration cost.
         let mut s = TermStore::new();
-        let h = source(&mut s, "rec f n = if n <= 0 then 0 else f (n - 1)");
+        let h = source(&mut s, "(rec f (n) (if (le n 0) 0 (f (sub n 1))))");
         assert_eq!(apply_term(&s, h, &[2_000_000]).unwrap(), 0);
     }
 
@@ -207,14 +207,14 @@ mod tests {
     #[test]
     fn div_by_zero_errors_instead_of_panicking() {
         let mut s = TermStore::new();
-        let div = source(&mut s, "1 / 0");
+        let div = source(&mut s, "(div 1 0)");
         assert_eq!(apply_term(&s, div, &[]), Err(EvalError::DivByZero));
     }
 
     #[test]
     fn mod_by_zero_errors_through_the_rows_domain() {
         let mut s = TermStore::new();
-        let rem = source(&mut s, r"\a b. a % b");
+        let rem = source(&mut s, "(lam (a b) (mod a b))");
         assert_eq!(apply_term(&s, rem, &[5, 0]), Err(EvalError::DivByZero));
         assert_eq!(apply_term(&s, rem, &[-7, 2]), Ok(-1));
     }

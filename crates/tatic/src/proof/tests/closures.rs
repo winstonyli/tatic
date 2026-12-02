@@ -59,7 +59,7 @@ fn a_directly_called_self_recursive_combinator_gets_a_closure_proof() {
     // postulated opaque either way, so widening the pattern needed no
     // new proof machinery.
     let mut s = TermStore::new();
-    let applied = source(&mut s, "(rec f n = if n <= 1 then 1 else n * f (n - 1)) 10");
+    let applied = source(&mut s, "((rec f (n) (if (le n 1) 1 (mul n (f (sub n 1))))) 10)");
 
     let proof = prove_closure_expr(&s, applied).expect("fact(10) should get a closure proof");
     assert_eq!(proof.arity, 0);
@@ -186,7 +186,7 @@ fn a_partially_applied_literal_lambda_used_as_a_value_gets_a_closure_proof() {
     // denoted as a Clo-typed value, then completed through the caller's own
     // call_indirect like any other Clo-typed argument.
     let mut s = TermStore::new();
-    let top = source(&mut s, r"(\g. g 4) ((\x. (\k. k) (\y. x + y)) 3)");
+    let top = source(&mut s, "(let (g (let (x 3) (let (k (lam (y) (add x y))) k))) (g 4))");
     assert_eq!(eval::apply_term(&s, top, &[]).unwrap(), 7);
 
     let proof = prove_closure_expr(&s, top).expect("a partially applied literal lambda used as a value should get a closure proof");
@@ -210,7 +210,7 @@ fn a_partially_applied_literal_lambda_with_mixed_parameter_types_gets_a_closure_
     // parameters happen to be Int. Supplying only `f` (`inc`) leaves the
     // closure `\x. ..`, written curried; `\h. h 5` then completes it with `x`.
     let mut s = TermStore::new();
-    let top = source(&mut s, r"(\h. h 5) ((\f. (\k. k) (\x. f (f x))) (\y. y + 1))");
+    let top = source(&mut s, "(let (h (let (f (lam (y) (add y 1))) (let (k (lam (x) (f (f x)))) k))) (h 5))");
     assert_eq!(eval::apply_term(&s, top, &[]).unwrap(), 7);
 
     let proof = prove_closure_expr(&s, top).expect("a partially applied combinator with mixed parameter types should get a closure proof");
@@ -234,7 +234,7 @@ fn a_partially_applied_capturing_literal_lambda_used_as_a_value_gets_a_closure_p
     // arithmetic): the closure `\y. x + y + z` captures `z` from the
     // enclosing scope.
     let mut s = TermStore::new();
-    let g = source(&mut s, r"\z. (\g2. g2 4) ((\x. (\k. k) (\y. x + y + z)) 3)");
+    let g = source(&mut s, "(lam (z) (let (g2 (let (x 3) (let (k (lam (y) (add (add x y) z))) k))) (g2 4)))");
     for z in [-5, 0, 100] {
         assert_eq!(eval::apply_term(&s, g, &[z]).unwrap(), 7 + z);
     }
@@ -271,7 +271,7 @@ fn if_branches_with_different_pap_extra_arity_are_not_conflated_into_a_false_pro
     let mut s = TermStore::new();
     let top = source(
         &mut s,
-        r"\x. (\g. g 5) (if x == 0 then (\p. (\k. k) (\a. if a == 0 then (\b. b) else (\b. a + b))) x else (\y. y + 1))",
+        "(lam (x) (let (g (if (eq x 0) (let (p x) (let (k (lam (a) (if (eq a 0) (lam (b) b) (lam (b) (add a b))))) k)) (lam (y) (add y 1)))) (g 5)))",
     );
 
     assert!(
@@ -281,7 +281,7 @@ fn if_branches_with_different_pap_extra_arity_are_not_conflated_into_a_false_pro
     );
 
     // The same term with a Clo_1 in the first branch proves, so the decline above is the branch comparison.
-    let twin = source(&mut s, r"\x. (\g. g 5) (if x == 0 then (\p. (\k. k) (\a. a + p)) x else (\y. y + 1))");
+    let twin = source(&mut s, "(lam (x) (let (g (if (eq x 0) (let (p x) (let (k (lam (a) (add a p))) k)) (lam (y) (add y 1)))) (g 5)))");
     check_closed_closure_proof(&s, twin, &[0], 5);
 }
 
@@ -297,7 +297,7 @@ fn over_application_of_a_literal_lambda_is_still_out_of_scope_for_the_closure_pr
     // ill-typed and would only ever be trusted via jit.rs's own
     // sample verification, never a kernel-checked proof).
     let mut s = TermStore::new();
-    let over_applied = source(&mut s, r"(\x y. x + y) 1 2 3");
+    let over_applied = source(&mut s, "((let (x 1) (lam (y) (add x y))) 2 3)");
 
     assert!(prove_closure_expr(&s, over_applied).is_none());
 }
@@ -348,7 +348,7 @@ fn a_literal_lambda_picking_between_two_different_arity_closures_is_out_of_scope
     // `prove_closure_expr` returns `None` rather than a
     // kernel-"verified" but unsound proof.
     let mut s = TermStore::new();
-    let f = source(&mut s, r"\x. (\g. g 5) ((\x. if 0 < x then (\y. x + y) else (\y z. x - y - z)) x)");
+    let f = source(&mut s, "(lam (x) (let (g (let (x2 x) (if (lt 0 x2) (lam (y) (add x2 y)) (lam (y z) (sub (sub x2 y) z))))) (g 5)))");
 
     assert!(
         prove_closure_expr(&s, f).is_none(),
@@ -389,7 +389,7 @@ fn a_capturing_closure_used_as_a_value_gets_a_closure_proof() {
     // build_env_expr together with the pre-existing
     // call-through-a-parameter path, unmodified.
     let mut s = TermStore::new();
-    let g = source(&mut s, r"\x. (\h. h 5) (\y. x + y)");
+    let g = source(&mut s, "(lam (x) (let (h (lam (y) (add x y))) (h 5)))");
 
     let proof = prove_closure_expr(&s, g).expect("a capturing closure used as a value should get a proof now");
     assert_eq!(proof.arity, 1);
@@ -454,7 +454,7 @@ fn a_capture_of_a_closure_typed_value_gets_a_closure_proof() {
     // own always-`Int`-return assumption already has everywhere else
     // in this fragment.
     let mut s = TermStore::new();
-    let g = source(&mut s, r"\cb. cb 1 + (\h. h 5) (\y. cb)");
+    let g = source(&mut s, "(lam (cb) (add (cb 1) (let (h (lam (y) cb)) (h 5))))");
 
     let proof =
         prove_closure_expr(&s, g).expect("a capture of a closure-typed value should get a closure proof");
@@ -485,7 +485,7 @@ fn a_whole_functions_result_being_a_closure_now_gets_a_closure_proof() {
     // both `inc`s sharing arity 1 -- so this is now proven, not
     // rejected.
     let mut s = TermStore::new();
-    let f = source(&mut s, r"\x. if 0 < x then (\y. y + 1) else (\y. y + 1)");
+    let f = source(&mut s, "(lam (x) (if (lt 0 x) (lam (y) (add y 1)) (lam (y) (add y 1))))");
 
     let proof = prove_closure_expr(&s, f).expect("a Clo-typed top-level result should now get a closure proof");
     assert_eq!(proof.arity, 1);
@@ -505,7 +505,7 @@ fn a_bare_closure_typed_parameter_read_gets_a_closure_proof() {
     // case as `prove_closure_expr`'s own top-level result -- the
     // simplest possible instance of the new capability.
     let mut s = TermStore::new();
-    let h = source(&mut s, r"\f. if f 0 then f else f");
+    let h = source(&mut s, "(lam (f) (if (f 0) f f))");
 
     let proof = prove_closure_expr(&s, h).expect("a bare Clo-typed parameter read should get a closure proof");
     assert_eq!(proof.arity, 1);
@@ -523,7 +523,7 @@ fn a_closure_typed_ifs_own_result_used_as_a_value_gets_a_closure_proof() {
     // calling_a_literal_lambda_whose_own_body_picks_between_two_closures_is_still_out_of_scope
     // above for the shape that still isn't).
     let mut s = TermStore::new();
-    let f = source(&mut s, r"\w. (\g x. g x) (if 0 < w then (\y. y + 1) else (\z. z - 1)) 5");
+    let f = source(&mut s, "(lam (w) ((let (g (if (lt 0 w) (lam (y) (add y 1)) (lam (z) (sub z 1)))) (lam (x) (g x))) 5))");
 
     let proof = prove_closure_expr(&s, f).expect("an If between two closures used as a value should get a closure proof");
     assert_eq!(proof.arity, 1);
@@ -544,7 +544,7 @@ fn an_if_mismatching_int_and_clo_branches_is_out_of_scope() {
     // applies; rejected as a genuine type mismatch, not silently
     // accepted as either.
     let mut s = TermStore::new();
-    let f = source(&mut s, r"\w. (\g x. g x) (if 0 < w then (\y. y + 1) else 5) 5");
+    let f = source(&mut s, "(lam (w) ((let (g (if (lt 0 w) (lam (y) (add y 1)) 5)) (lam (x) (g x))) 5))");
 
     assert!(prove_closure_expr(&s, f).is_none());
 }
@@ -597,7 +597,7 @@ fn an_over_applied_if_between_two_non_symmetric_closures_gets_a_closure_proof() 
     for (a_val, c_val, d_val, expected) in [(5, 10, 3, 7), (-5, 10, 3, -7)] {
         let h = source(
             &mut s,
-            &format!(r"(\a. if 0 < a then (\c d. c - d) else (\c d. d - c)) ({a_val}) ({c_val}) ({d_val})"),
+            &format!("((let (a {a_val}) (if (lt 0 a) (lam (c d) (sub c d)) (lam (c d) (sub d c)))) {c_val} {d_val})"),
         );
         check_closed_closure_proof(&s, h, &[], expected);
     }
@@ -610,7 +610,7 @@ fn an_inner_closures_captures_resolve_against_its_roots_own_frame_in_a_closure_p
     for (w_val, a_val, c_val, expected) in [(100, 10, 5, 115), (100, -10, 5, -115)] {
         let h = source(
             &mut s,
-            &format!(r"\w. (\a. if 0 < a then (\c. a + w + c) else (\c. a - w - c)) ({a_val}) ({c_val})"),
+            &format!("(lam (w) ((let (a {a_val}) (if (lt 0 a) (lam (c) (add (add a w) c)) (lam (c) (sub (sub a w) c)))) {c_val}))"),
         );
         check_closed_closure_proof(&s, h, &[w_val], expected);
     }
@@ -620,11 +620,11 @@ fn an_inner_closures_captures_resolve_against_its_roots_own_frame_in_a_closure_p
 fn an_over_applied_partial_application_root_gets_a_closure_proof() {
     let mut s = TermStore::new();
     // Curried, as curry leaves it: `(\x y. ..) a` is `(\x. I (\y. ..)) a`.
-    let h = source(&mut s, r"(\a. (\k. k) (\x. (\k. k) (\y. x * 10 + y)) a) 5 3");
+    let h = source(&mut s, "((let (a 5) ((let (k (lam (x) (let (k (lam (y) (add (mul x 10) y))) k))) k) a)) 3)");
     check_closed_closure_proof(&s, h, &[], 53);
 
     // The same through two more levels of saturated calls that each return a closure.
-    let h_term = source(&mut s, r"(\r. (\o. (\m. (\p. (\k. k) (\q. p - q)) m) o) r) 11 4");
+    let h_term = source(&mut s, "((let (r 11) (let (o r) (let (m o) (let (p m) (let (k (lam (q) (sub p q))) k))))) 4)");
     check_closed_closure_proof(&s, h_term, &[], 7);
 }
 
@@ -632,7 +632,7 @@ fn an_over_applied_partial_application_root_gets_a_closure_proof() {
 fn an_over_applied_partial_application_root_with_two_supplied_args_and_a_capture_gets_a_closure_proof() {
     // The inner lambda captures `y` from the wrapper, so it is only ever built inside it.
     let mut s = TermStore::new();
-    let h = source(&mut s, r"(\x. (\k. k) (\y. (\p. (\k. k) (\q. (\k. k) (\r. p * 100 + q * 10 + r + y))) x y)) 5 7 3");
+    let h = source(&mut s, "((let (x 5) (let (k (lam (y) ((let (p x) (let (k (lam (q) (let (k (lam (r) (add (add (add (mul p 100) (mul q 10)) r) y))) k))) k)) y))) k)) 7 3)");
     check_closed_closure_proof(&s, h, &[], 580);
 }
 
@@ -643,7 +643,7 @@ fn a_closure_reached_only_through_a_further_saturated_call_gets_a_closure_proof(
         let h = source(
             &mut s,
             &format!(
-                r"(\a b. if 0 < a then (\x. (\p q. p * 10 + q) x) b else (\y. y - 1)) ({a_val}) ({b_val}) ({c_val})"
+                "((let (a {a_val}) (lam (b) (if (lt 0 a) (let (x b) (let (p x) (lam (q) (add (mul p 10) q)))) (lam (y) (sub y 1))))) {b_val} {c_val})"
             ),
         );
         let (s, h) = pipeline_term(s, h);
@@ -658,7 +658,7 @@ fn a_self_recursive_root_whose_body_never_self_calls_gets_a_closure_proof() {
     for (a_val, c_val, expected) in [(5, 3, 8), (-5, 10, 15)] {
         let h = source(
             &mut s,
-            &format!(r"(rec helper a = if 0 < a then (\c. c + a) else (\c. c - a)) ({a_val}) ({c_val})"),
+            &format!("((rec helper (a) (if (lt 0 a) (lam (c) (add c a)) (lam (c) (sub c a)))) {a_val} {c_val})"),
         );
         check_closed_closure_proof(&s, h, &[], expected);
     }
@@ -671,7 +671,7 @@ fn a_nested_if_choosing_among_three_closures_gets_a_closure_proof() {
         let h = source(
             &mut s,
             &format!(
-                r"(\a. if 0 < a then (if 10 < a then (\c. c) else (\c. c + 1)) else (\c. c - 1)) ({a_val}) ({c_val})"
+                "((let (a {a_val}) (if (lt 0 a) (if (lt 10 a) (lam (c) c) (lam (c) (add c 1))) (lam (c) (sub c 1)))) {c_val})"
             ),
         );
         check_closed_closure_proof(&s, h, &[], expected);
@@ -684,7 +684,7 @@ fn a_nested_if_choosing_among_three_closures_gets_a_closure_proof() {
 #[test]
 fn a_closure_returned_through_an_identity_is_typed_by_its_argument() {
     let mut s = TermStore::new();
-    let h = source(&mut s, r"\w. (\k. k) (\z. z + w) 3");
+    let h = source(&mut s, "(lam (w) ((let (k (lam (z) (add z w))) k) 3))");
     check_closed_closure_proof(&s, h, &[5], 8);
 }
 
@@ -692,14 +692,14 @@ fn a_closure_returned_through_an_identity_is_typed_by_its_argument() {
 fn a_closure_whose_body_returns_a_closure_has_both_arities() {
     // `\y. (\k. k) (\z. y + z)` is the curry's form of `\y z. y + z`: a `Clo_2` value, called with two arguments.
     let mut s = TermStore::new();
-    let h = source(&mut s, r"\w. (\g. g w 2) (\y. (\k. k) (\z. y + z))");
+    let h = source(&mut s, "(lam (w) (let (g (lam (y) (let (k (lam (z) (add y z))) k))) (g w 2)))");
     check_closed_closure_proof(&s, h, &[5], 7);
 }
 
 #[test]
 fn a_parameter_used_as_an_int_takes_no_closure_type_from_its_argument() {
     let mut s = TermStore::new();
-    let h = source(&mut s, r"\w. (\x. x + 1) (\z. z) + w");
+    let h = source(&mut s, "(lam (w) (add (let (x (lam (z) z)) (add x 1)) w))");
     assert!(prove_closure_expr(&s, h).is_none());
 }
 
@@ -710,7 +710,7 @@ fn a_curried_closure_over_applied_through_an_if_agrees_with_the_interpreter() {
     let mut s = TermStore::new();
     let h = source(
         &mut s,
-        r"\w v. (\x. if -4 < 0 then (\y z. (\a b. (\c d. 0) 1 0) 0 0) else (\y z. 0)) w v (0 - 23) + (\q. if 0 < 1 then q 1 2 else q 1) (\a b. a + b)",
+        "(lam (w v) (add ((let (x w) (if (lt -4 0) (lam (y z) ((let (a 0) (lam (b) ((let (c 1) (lam (d) 0)) 0))) 0)) (lam (y z) 0))) v (sub 0 23)) (let (q (lam (a b) (add a b))) (if (lt 0 1) (q 1 2) (q 1)))))",
     );
     let mut jit = crate::jit::JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[1, 2]), eval::apply_term(&s, h, &[1, 2]));
@@ -722,7 +722,7 @@ fn a_pass_through_parameter_instantiated_as_a_closure_is_declined_when_the_call_
     // call's type undetermined. That default reads as `Int`, which is only sound while every parameter keeps its own
     // declared type: here the call returns a closure at `w < 0`, so the proof must decline.
     let mut s = TermStore::new();
-    let f = source(&mut s, r"\w. (\c k. if c < 0 then k else 3) w (\z. z)");
+    let f = source(&mut s, "(lam (w) ((let (c w) (lam (k) (if (lt c 0) k 3))) (lam (z) z)))");
 
     assert!(prove_closure_expr(&s, f).is_none(), "an undetermined call type over an instantiated parameter must decline, not default to Int");
 }
@@ -732,7 +732,7 @@ fn one_combinator_called_at_two_parameter_types_gets_one_postulate_per_type() {
     // `\k. k` is called once at `Int` and once (over-applied) at `Clo_1`: `call_ref` must key its postulate by the
     // parameter types too, or the second call would reuse the `Int -> Int` one.
     let mut s = TermStore::new();
-    let f = source(&mut s, r"\w. (\k. k) w + (\k. k) (\z. z + 1) w");
+    let f = source(&mut s, "(lam (w) (add (let (k w) k) ((let (k (lam (z) (add z 1))) k) w)))");
 
     check_closed_closure_proof(&s, f, &[5], 11);
 }
@@ -747,7 +747,7 @@ fn an_over_application_returning_a_closure_with_arrows_left_gets_a_closure_proof
     let mut s = TermStore::new();
     let h = source(
         &mut s,
-        r"(\x. (\k. k) (\y. (\p. (\k. k) (\q. (\k. k) (\r. p * 100 + q * 10 + r + y))) x y)) 5 7 3",
+        "((let (x 5) (let (k (lam (y) ((let (p x) (let (k (lam (q) (let (k (lam (r) (add (add (add (mul p 100) (mul q 10)) r) y))) k))) k)) y))) k)) 7 3)",
     );
     check_closed_closure_proof(&s, h, &[], 580);
 }
@@ -757,7 +757,7 @@ fn an_over_application_returning_a_closure_with_arrows_left_with_a_computed_argu
     let mut s = TermStore::new();
     let h = source(
         &mut s,
-        r"(\x. (\k. k) (\y. (\p. (\k. k) (\q. (\k. k) (\r. p * 100 + q * 10 + r + y))) (x + 1) y)) 5 7 3",
+        "((let (x 5) (let (k (lam (y) ((let (p (add x 1)) (let (k (lam (q) (let (k (lam (r) (add (add (add (mul p 100) (mul q 10)) r) y))) k))) k)) y))) k)) 7 3)",
     );
     check_closed_closure_proof(&s, h, &[], 680);
 }
@@ -767,7 +767,7 @@ fn an_over_application_returning_a_closure_with_arrows_left_with_a_capture_gets_
     let mut s = TermStore::new();
     let h = source(
         &mut s,
-        r"\n. (\x. (\k. k) (\y. (\p. (\k. k) (\q. (\k. k) (\r. p * 100 + q * 10 + r + y + n))) x y)) 5 7 3",
+        "(lam (n) ((let (x 5) (let (k (lam (y) ((let (p x) (let (k (lam (q) (let (k (lam (r) (add (add (add (add (mul p 100) (mul q 10)) r) y) n))) k))) k)) y))) k)) 7 3))",
     );
     check_closed_closure_proof(&s, h, &[1], 581);
 }
@@ -775,7 +775,7 @@ fn an_over_application_returning_a_closure_with_arrows_left_with_a_capture_gets_
 #[test]
 fn an_over_applications_closure_result_used_as_a_value_gets_a_closure_proof() {
     let mut s = TermStore::new();
-    let h = source(&mut s, r"\n. (\f. f 5) ((\a b. (\k. k) (\c d. a + b + c + d)) n 1 2)");
+    let h = source(&mut s, "(lam (n) (let (f ((let (a n) (lam (b) (let (k (lam (c d) (add (add (add a b) c) d))) k))) 1 2)) (f 5)))");
     check_closed_closure_proof(&s, h, &[10], 18);
 }
 
@@ -783,14 +783,14 @@ fn an_over_applications_closure_result_used_as_a_value_gets_a_closure_proof() {
 fn a_parameter_called_only_through_a_capture_gets_a_closure_proof() {
     // `g` is called only inside the nested `\x.`: the scan follows the capture, so `g` is typed as a closure.
     let mut s = TermStore::new();
-    let h = source(&mut s, r"\y. (\g. (\k. k) (\x. g x)) (\z. z) y");
+    let h = source(&mut s, "(lam (y) ((let (g (lam (z) z)) (let (k (lam (x) (g x))) k)) y))");
     check_closed_closure_proof(&s, h, &[4], 4);
 }
 
 #[test]
 fn a_parameter_called_through_a_capture_at_the_wrong_arity_is_declined() {
     let mut s = TermStore::new();
-    let h = source(&mut s, r"\y. (\g. (\k. k) (\x. g x 1)) (\z. z) y");
+    let h = source(&mut s, "(lam (y) ((let (g (lam (z) z)) (let (k (lam (x) (g x 1))) k)) y))");
     assert!(prove_closure_expr(&s, h).is_none());
 }
 
@@ -799,15 +799,15 @@ fn the_prover_declines_a_raw_root_ending_in_a_rec_partial_application() {
     // Called directly on a raw root whose result is a `Rec` partial application, the prover declines: no wrapper
     // slot denotes it (spec D3; the shapes of the `s3-r8-final-attack` run). The JIT reaches the same terms curried.
     let mut s = TermStore::new();
-    let r2 = "rec f n acc = if n <= 0 then acc else f (n - 1) (n * acc)";
-    let r3 = "rec g b c d = if b <= 0 then c + d else g (b - 1) (c + 1) d";
+    let r2 = "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (mul n acc))))";
+    let r3 = "(rec g (b c d) (if (le b 0) (add c d) (g (sub b 1) (add c 1) d)))";
     let mut shapes = vec![a_pap_of_a_self_recursive_combinator(&mut s), a_pap_of_a_capturing_self_recursive_combinator(&mut s)];
     for src in [
-        format!(r"(\g. g 1) (({r2}) 3)"),
-        format!(r"(\g. g 5 6) (({r3}) 4)"),
-        format!(r"(\g. g 6) (({r3}) 4 5)"),
-        format!(r"(\g. g 9) (({r3}) 4)"),
-        format!(r"\z. (\g. g 1) (({r2}) z)"),
+        format!("(let (g ({r2} 3)) (g 1))"),
+        format!("(let (g ({r3} 4)) (g 5 6))"),
+        format!("(let (g ({r3} 4 5)) (g 6))"),
+        format!("(let (g ({r3} 4)) (g 9))"),
+        format!("(lam (z) (let (g ({r2} z)) (g 1)))"),
     ] {
         shapes.push(source(&mut s, &src));
     }
@@ -816,6 +816,6 @@ fn the_prover_declines_a_raw_root_ending_in_a_rec_partial_application() {
     }
 
     // The saturated one proves.
-    let h = source(&mut s, &format!(r"(\g. g 1 2) ({r2})"));
+    let h = source(&mut s, &format!("(let (g {r2}) (g 1 2))"));
     check_closed_closure_proof(&s, h, &[], 2);
 }

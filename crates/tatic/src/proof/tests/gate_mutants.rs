@@ -151,7 +151,7 @@ fn src(text: &'static str) -> Build {
     Box::new(move |s: &mut TermStore| source(s, text))
 }
 
-const SUM: &str = "rec f n acc = if n <= 0 then acc else f (n - 1) (acc + n)";
+const SUM: &str = "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (add acc n))))";
 
 /// An edit of one call site: the block, the call's index and the argument ranges; false when it does not apply.
 pub(super) type SiteEdit<'a> = &'a dyn Fn(&mut Vec<Ins>, usize, &[std::ops::Range<usize>]) -> bool;
@@ -349,7 +349,7 @@ fn every_row_has_an_operator_swap_mutant() {
             _ => None,
         }
     };
-    let local: Build = src(r"\a b. if a == b then a else b");
+    let local: Build = src("(lam (a b) (if (eq a b) a b))");
     let straight: Build = Box::new(straight_line);
     for r in &rows {
         let (to, from) = (next(r), *r);
@@ -527,7 +527,7 @@ fn step4_dropped_env_word_is_rejected() {
 /// the capture, dropping the shift, or naming another position each part from the source.
 #[test]
 fn rec_closure_value_mutants_are_rejected() {
-    let subject = || super::gate::uncompiled(r"\k n. (rec f i h = if i <= 0 then h n 0 else f (i - 1) h) 1 (rec g m acc = if m <= 0 then acc else g (m - 1) (acc + k))");
+    let subject = || super::gate::uncompiled("(lam (k n) ((rec f (i h) (if (le i 0) (h n 0) (f (sub i 1) h))) 1 (rec g (m acc) (if (le m 0) acc (g (sub m 1) (add acc k))))))");
     let code = subject().2.entry().code.clone();
     let store = [get(0), row("store")];
     let pack = [get(2), konst(32), row("shl"), konst(1), row("or")];

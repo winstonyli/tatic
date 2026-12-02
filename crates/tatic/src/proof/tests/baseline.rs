@@ -424,7 +424,7 @@ fn unread_positions(src: &str) -> Vec<usize> {
 /// the row's module is outside the source reading.
 #[test]
 fn the_capturing_if_row_is_read() {
-    let unread = unread_positions(r"\x. (\g. g 5) (if 0 < x then (\y. x + y) else (\y. x - y))");
+    let unread = unread_positions("(lam (x) (let (g (if (lt 0 x) (lam (y) (add x y)) (lam (y) (sub x y)))) (g 5)))");
     assert!(unread.is_empty(), "{unread:?}");
 }
 

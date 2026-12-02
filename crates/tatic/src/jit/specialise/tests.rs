@@ -259,13 +259,13 @@ fn curry_rewrites_check_and_are_unary() {
     let sources = [
         // a shared lambda: the App-headed root's `\f g` is not the entry, so it gets its own redex; the two `\a b`
         // copies share one
-        (r"(\f g. f 1 2 + g 3 4) (\a b. a + b) (\a b. a + b)", Some(2)),
+        ("((let (f (lam (a b) (add a b))) (lam (g) (add (f 1 2) (g 3 4)))) (lam (a b) (add a b)))", Some(2)),
         // a plain lambda equal to a link of another chain
-        (r"(\f g. f 1 2 3 + g 4 5) (\p a b. a + b) (\a b. a + b)", None),
+        ("((let (f (lam (p a b) (add a b))) (lam (g) (add (f 1 2 3) (g 4 5)))) (lam (a b) (add a b)))", None),
         // a `Rec` body equal to a plain lambda; the rec is called directly, so the module stays unary
-        (r"(\h. h 3 4 + (rec f a b = a + b) 1 2) (\a b. a + b)", None),
+        ("(let (h (lam (a b) (add a b))) (add (h 3 4) ((rec f (a b) (add a b)) 1 2)))", None),
         // the one shared `I` wraps `\b. a + b : Int -> Int` and `\h. h a : (Int -> Int) -> Int`
-        (r"(\f g. f 1 2 + g 3 (\x. x + 1)) (\a b. a + b) (\a h. h a)", Some(3)),
+        ("((let (f (lam (a b) (add a b))) (lam (g) (add (f 1 2) (g 3 (lam (x) (add x 1)))))) (lam (a h) (h a)))", Some(3)),
     ];
     let typed_twice = sources[3].0;
     for (s, h, steps) in built.into_iter().map(|(s, h)| (s, h, None)).chain(sources.into_iter().map(|(src, n)| {
@@ -285,17 +285,17 @@ fn curry_rewrites_check_and_are_unary() {
 #[test]
 fn curry_declines_what_it_cannot_certify() {
     // nothing to insert: the entry's own chain stays flat
-    let (s, h) = parsed(r"\a b. a + b");
+    let (s, h) = parsed("(lam (a b) (add a b))");
     assert!(curry(&s, h).is_none());
     // the base holds `I (\..)`, which the replay contracts with the inserted ones, so it misses the base
-    let (s, h) = parsed(r"(\f g. f 1 2 3 + g 4 5) (\p a b. a + b) ((\z. z) (\a b. a + b))");
+    let (s, h) = parsed("((let (f (lam (p a b) (add a b))) (lam (g) (add (f 1 2 3) (g 4 5)))) (let (z (lam (a b) (add a b))) z))");
     assert!(curry(&s, h).is_none());
 }
 
 #[test]
 fn curry_keeps_a_base_identity_redex_whose_argument_is_not_a_lambda() {
     // `(\k. k) (x + 1)` is the base's own `I e` with `e` not a lambda: kept, and only `\a b` is curried
-    let (s, h) = parsed(r"\x. (\k. k) (x + 1) + (\f. f 1 2) (\a b. a + b)");
+    let (s, h) = parsed("(lam (x) (add (let (k (add x 1)) k) (let (f (lam (a b) (add a b))) (f 1 2))))");
     let c = curried_checked(&s, h);
     assert_eq!(c.trace.len(), 1);
 }
@@ -356,9 +356,9 @@ fn curry_leaves_what_is_not_an_under_application() {
         // the entry rec itself
         "R2",
         // saturated
-        r"\z. R2 z 4",
+        "(lam (z) (R2 z 4))",
         // one binder: never expanded
-        r"(\h. h 3) (rec f n = if n <= 0 then 0 else f (n - 1))",
+        "(let (h (rec f (n) (if (le n 0) 0 (f (sub n 1))))) (h 3))",
     ] {
         let (s, h) = parsed(&crate::testing::test_corpus::expand_shorthand(src));
         assert!(curry(&s, h).is_none(), "{src}");
@@ -368,9 +368,9 @@ fn curry_leaves_what_is_not_an_under_application() {
 #[test]
 fn curry_keeps_a_base_identity_redex_over_a_rec_partial_application() {
     let src = crate::testing::test_corpus::expand_shorthand;
-    let (s, h) = parsed(&src(r"\n. (\g. g 9) ((\k. k) (R2 (n + 1)))"));
+    let (s, h) = parsed(&src("(lam (n) (let (g (let (k (R2 (add n 1))) k)) (g 9)))"));
     assert_eq!(eta_count(&curried_checked(&s, h)), 1);
-    let (s, h) = parsed(&src(r"(\k. k) R2"));
+    let (s, h) = parsed(&src("(let (k R2) k)"));
     assert_eq!(eta_count(&curried_checked(&s, h)), 1);
 }
 
@@ -378,12 +378,12 @@ fn curry_keeps_a_base_identity_redex_over_a_rec_partial_application() {
 fn curry_declines_a_base_that_holds_an_expansions_eta_redex() {
     let src = crate::testing::test_corpus::expand_shorthand;
     // `\a b. R2 a b` is the redex the expansion of the bare `R2` makes: contracting it too misses the base
-    let (s, h) = parsed(&src(r"\p. (\h. h 1 2) (\a b. R2 a b) + (\h. h 3 4) R2"));
+    let (s, h) = parsed(&src("(lam (p) (add (let (h (lam (a b) (R2 a b))) (h 1 2)) (let (h R2) (h 3 4))))"));
     assert!(curry(&s, h).is_none());
-    let (s, h) = parsed(&src(r"\p. (\h. h 1 2) (\a b. R2 b a) + (\h. h 3 4) R2"));
+    let (s, h) = parsed(&src("(lam (p) (add (let (h (lam (a b) (R2 b a))) (h 1 2)) (let (h R2) (h 3 4))))"));
     assert_eq!(eta_count(&curried_checked(&s, h)), 1);
     // an eta shape and no expansion: curried with `BetaV` steps only
-    let (s, h) = parsed(&src(r"\p. (\h. h 1 2) (\a b. R2 a b)"));
+    let (s, h) = parsed(&src("(lam (p) (let (h (lam (a b) (R2 a b))) (h 1 2)))"));
     let c = curried_checked(&s, h);
     assert!(!c.trace.is_empty() && eta_count(&c) == 0, "{:?}", c.trace);
 }
@@ -414,10 +414,10 @@ fn curry_declines_expansions_past_the_step_cap() {
     // \x. P0 + .. + P128, Pi = (\h. h 1) (Ri x) with Ri a rec of two binders whose base case is `acc + i`: each
     // expansion is one `BetaV` and one `Eta`, so 129 of them need more than MAX_STEPS
     let sum = (0..=128)
-        .map(|i| format!(r"(\h. h 1) ((rec f n acc = if n <= 0 then acc + {i} else f (n - 1) (n * acc)) x)"))
-        .collect::<Vec<_>>()
-        .join(" + ");
-    let (s, h) = parsed(&format!(r"\x. {sum}"));
+        .map(|i| format!("(let (h ((rec f (n acc) (if (le n 0) (add acc {i}) (f (sub n 1) (mul n acc)))) x)) (h 1))"))
+        .reduce(|sum, p| format!("(add {sum} {p})"))
+        .unwrap();
+    let (s, h) = parsed(&format!("(lam (x) {sum})"));
     assert!(size(&s, h) <= MAX_NODES, "the base is under the node cap, so the decline is the step cap's");
     assert!(curry(&s, h).is_none());
     let _ = crate::jit::compile::compile_specialised(&s, h);

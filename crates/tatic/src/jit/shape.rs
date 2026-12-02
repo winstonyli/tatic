@@ -380,14 +380,14 @@ mod tests {
     #[test]
     fn the_scan_records_a_call_through_a_capture() {
         let mut s = TermStore::new();
-        let found = scan_of(&mut s, r"\g. (\k. k) (\x. g x)");
+        let found = scan_of(&mut s, "(lam (g) (let (k (lam (x) (g x))) k))");
         assert_eq!(found.get(&0), Some(&ArityUse::Consistent(1)));
     }
 
     #[test]
     fn the_scan_records_a_call_through_a_capture_inside_a_nested_rec() {
         let mut s = TermStore::new();
-        let found = scan_of(&mut s, r"\g. (\k. k) (rec f a b = g a b)");
+        let found = scan_of(&mut s, "(lam (g) (let (k (rec f (a b) (g a b))) k))");
         assert_eq!(found.get(&0), Some(&ArityUse::Consistent(2)));
     }
 
@@ -395,7 +395,7 @@ mod tests {
     #[test]
     fn the_scan_skips_the_self_reference_inside_a_nested_lambda() {
         let mut s = TermStore::new();
-        let h = crate::lang::syntax::parse(&mut s, r"rec f a b = (\h. h 1) (\x. f x 1 + f x)").unwrap();
+        let h = crate::lang::syntax::parse(&mut s, "(rec f (a b) (let (h (lam (x) (add (f x 1) (f x)))) (h 1)))").unwrap();
         let (arity, body, is_rec) = peel(&s, h).unwrap();
         assert_eq!((arity, is_rec), (2, true));
         let found = infer_closure_arities(&s, body, 2, Some(2)).unwrap();

@@ -167,7 +167,7 @@ fn resetting_hp_between_calls_keeps_memory_bounded_across_many_calls() {
     // calls (what `jit.rs`'s `invoke` now does) keeps it bounded no
     // matter how many times the instance is called.
     let mut s = TermStore::new();
-    let term = source(&mut s, r"rec f n acc = if n <= 0 then acc else f (n - 1) ((\g. g n) (\y. acc + y))");
+    let term = source(&mut s, "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (let (g (lam (y) (add acc y))) (g n)))))");
 
     let frag = try_compile(&s, term).expect("should compile");
     assert!(frag.needs_hp_reset, "this term creates escaping capturing closures, so it should need a reset");
@@ -224,7 +224,7 @@ fn a_self_recursive_combinator_can_also_capture_from_an_enclosing_scope() {
     // resolve a genuine capture (falling back to the interpreter) with
     // exactly one.
     let mut s = TermStore::new();
-    let g = source(&mut s, r"\z. (\h. h 5) (rec f n = if n <= 0 then z else n + f (n - 1))");
+    let g = source(&mut s, "(lam (z) (let (h (rec f (n) (if (le n 0) z (add n (f (sub n 1)))))) (h 5)))");
 
     let frag = try_compile(&s, g).expect("a self-recursive capturing combinator should compile");
     assert_eq!(frag.arity, 1);
@@ -248,7 +248,7 @@ fn calling_a_closure_reached_through_a_captured_free_variable_compiles() {
     // of the calling function's own parameters (see
     // `infer_closure_arities`'s docs).
     let mut s = TermStore::new();
-    let top = source(&mut s, r"(\cb x. (\y. cb y) x) (\z. z + 1) 5");
+    let top = source(&mut s, "((let (cb (lam (z) (add z 1))) (lam (x) (let (y x) (cb y)))) 5)");
 
     let frag = try_compile(&s, top).expect("calling a closure through a capture should compile");
     assert_eq!(frag.arity, 0);
@@ -424,7 +424,7 @@ fn a_nested_closure_argument_to_a_partial_application_compiles_to_the_interprete
     // the outer binders renamed from `v0 v1 v2`, which leaves the hash unchanged).
     let h = source(
         &mut s,
-        r"rec f n acc = if n <= 0 then acc else f (n - 1) (acc - (\v3. \v4. v3 v4) ((\v3. \v4. (\v5. if 10 <= acc then n else v5) ((\v5. 35) v3)) (if -13 * acc == (\v3. \v4. v3 v4) ((\v3. \v4. n) acc) acc then (\v3. \v4. v3 v4) (\v3. 46) 24 else (\v3. \v4. v3) (-42) acc)) (-28))",
+        "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (sub acc ((let (v3 (let (v3 (if (eq (mul -13 acc) ((let (v3 (let (v3 acc) (lam (v4) n))) (lam (v4) (v3 v4))) acc)) ((let (v3 (lam (v3) 46)) (lam (v4) (v3 v4))) 24) ((let (v3 -42) (lam (v4) v3)) acc))) (lam (v4) (let (v5 (let (v5 v3) 35)) (if (le 10 acc) n v5))))) (lam (v4) (v3 v4))) -28)))))",
     );
 
     assert_eq!(
@@ -455,7 +455,7 @@ fn curried_application_is_indistinguishable_from_multi_arg_calls() {
     // reaches `f` here, so the module is unary (`ir::Module::unary`) and the
     // call is emitted as two nested one-argument calls.
     let mut s = TermStore::new();
-    let g = source(&mut s, r"\f x. f x x");
+    let g = source(&mut s, "(lam (f x) (f x x))");
     let frag = try_compile(&s, g).expect("compiles as a 2-ary call to f");
     assert_eq!(frag.arity, 2);
     assert!(frag.wat().contains("call_indirect (type $ty2)") && !frag.wat().contains("$ty3"), "{}", frag.wat());
@@ -482,10 +482,10 @@ fn an_over_applied_literal_lambda_returning_a_closure_compiles_and_matches_inter
     // closures registered as separate combinators -- actually get
     // exercised.
     let mut s = TermStore::new();
-    let f_src = r"\a b. if 0 < a then (\c. a + b + c) else (\c. a - b + c)";
+    let f_src = "(lam (a b) (if (lt 0 a) (lam (c) (add (add a b) c)) (lam (c) (add (sub a b) c))))";
 
     for (a_val, b_val, c_val, expected) in [(10i64, 3i64, 100i64, 113i64), (-5, 3, 100, 92)] {
-        let fxyz = source(&mut s, &format!(r"({f_src}) ({a_val}) ({b_val}) ({c_val})"));
+        let fxyz = source(&mut s, &format!("({f_src} {a_val} {b_val} {c_val})"));
 
         let frag = try_compile(&s, fxyz).expect("an over-applied literal lambda returning a closure should compile");
         assert_eq!(frag.arity, 0);
@@ -796,9 +796,9 @@ fn widest_unknown_call(m: &ir::Module) -> usize {
 #[test]
 fn a_unary_module_nests_every_closure_call_in_the_ir() {
     for src in [
-        r"(\f. f 1 2) (\a. if 0 < a then (\b. b + 1) else (\b. b - 1))",
-        r"(\f. f 1 2 3) (\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c)))",
-        r"(\a. if 0 < a then (\b. if 0 < b then (\c. c + 1) else (\c. c)) else (\b. if 0 < b then (\c. c + 2) else (\c. c))) 1 2 3",
+        "(let (f (lam (a) (if (lt 0 a) (lam (b) (add b 1)) (lam (b) (sub b 1))))) (f 1 2))",
+        "(let (f (lam (a) (if (lt 0 a) (lam (b) (if (lt 0 b) (lam (c) (add c 1)) (lam (c) c))) (lam (b) (if (lt 0 b) (lam (c) (add c 2)) (lam (c) c)))))) (f 1 2 3))",
+        "((let (a 1) (if (lt 0 a) (lam (b) (if (lt 0 b) (lam (c) (add c 1)) (lam (c) c))) (lam (b) (if (lt 0 b) (lam (c) (add c 2)) (lam (c) c))))) 2 3)",
     ] {
         let mut s = TermStore::new();
         let h = source(&mut s, src);
@@ -815,9 +815,9 @@ fn a_unary_module_nests_every_closure_call_in_the_ir() {
 fn a_mixed_arity_unary_module_nests_a_four_argument_call() {
     let mut s = TermStore::new();
     // Every lambda's body is an `if`, so none merges with the one inside it into a wider combinator.
-    let c = r"(\c. if 0 < c then (\d. d) else (\d. d + 1))";
-    let b = format!(r"(\b. if 0 < b then {c} else {c})");
-    let h = source(&mut s, &format!(r"(\f. f 1 + f 1 2 3 4) (\a. if 0 < a then {b} else {b})"));
+    let c = "(lam (c) (if (lt 0 c) (lam (d) d) (lam (d) (add d 1))))";
+    let b = format!("(lam (b) (if (lt 0 b) {c} {c}))");
+    let h = source(&mut s, &format!("(let (f (lam (a) (if (lt 0 a) {b} {b}))) (add (f 1) (f 1 2 3 4)))"));
     let (m, _) = build(&s, h).expect("builds");
     assert!(m.unary(), "{m:?}");
     assert_eq!(widest_unknown_call(&m), 1, "{m:?}");

@@ -1,106 +1,9 @@
-//! A real, parseable surface syntax for the term language `term.rs`
-//! defines structurally -- until now, every term in this project (demos,
-//! tests, benchmarks) was hand-built through `TermStore`'s De Bruijn-index
-//! builders (`s.var(0)`, `s.abs(..)`, ...), which is exact but unreadable
-//! and error-prone to write by hand. This module is a small recursive-
-//! descent parser from ordinary named-variable source text straight into
-//! `TermStore` terms -- no separate AST: each grammar production interns
-//! directly via `TermStore`'s own builders, and named-variable resolution
-//! happens through an ordinary lexical scope stack, translating names to
-//! De Bruijn indices as it goes (the same translation a human does by hand
-//! today, just automated and checked).
-//!
-//! ## Grammar (low to high precedence)
-//!
-//! ```text
-//! expr    := "let" IDENT "=" expr "in" expr
-//!          | "\" IDENT+ "." expr
-//!          | "rec" IDENT IDENT* "=" expr
-//!          | "if" expr "then" expr "else" expr
-//!          | or
-//! or      := and ("||" and)*
-//! and     := cmp ("&&" cmp)*
-//! cmp     := add (("<" | "<=" | "==" | ">" | ">=" | "!=") add)?
-//! add     := mul (("+" | "-") mul)*
-//! mul     := unary (("*" | "/" | "%") unary)*
-//! unary   := ("-" | "!") unary | app
-//! app     := atom+                      -- left-associative juxtaposition
-//! atom    := INT | IDENT | "(" expr ")"
-//! ```
-//!
-//! `>`/`>=`/`!=`/`&&`/`||`/`!` are all pure sugar, desugaring at parse time
-//! into the existing `Lt`/`Le`/`Eq` primitives and `If` -- no new `PrimOp`
-//! is needed for any of them (see each production's own implementation for
-//! the exact desugaring and why it stays correct for *any* truthy operand,
-//! not just a clean `0`/`1` one). `&&`/`||` genuinely short-circuit (the
-//! right operand sits inside an `If` branch, so it's never evaluated when
-//! the left operand alone already determines the result), matching every
-//! other language's own convention for these operators.
-//!
-//! Unary minus on an integer literal is itself a (negative) literal --
-//! `-5` parses to `Lit(-5)`, not `0 - 5` -- the way OCaml's parser folds
-//! it, so every `Lit` has an exact spelling (`-9223372036854775808`
-//! included). On anything else, `-e` desugars to `0 - e`. Juxtaposition
-//! still binds tighter than unary minus, so a negative argument needs
-//! parentheses: `f (-2)`, since `f -2` is the subtraction `f - 2`.
-//!
-//! `let`/`\`/`rec`/`if` all extend as far right as possible, so (as in most
-//! ML-family languages) they need explicit parentheses when used as a
-//! function argument or an operand of an arithmetic/comparison operator --
-//! `f (\x. x) (if c then 1 else 2)`, not `f \x. x if c then 1 else 2`.
-//!
-//! `let x = e1 in e2` is pure sugar, desugaring to `(\x. e2) e1` (an
-//! ordinary, non-recursive application) -- the term language has no
-//! separate `let` primitive, and doesn't need one. A named *recursive*
-//! top-level function reads naturally as one `let` binding a `rec` value:
-//! `let fact = rec f n = if n <= 1 then 1 else n * f (n - 1) in fact 10`.
-//!
-//! Multi-parameter `\x y. body` and `rec f x y. body` are sugar for nested
-//! single-parameter `Abs`/`Rec(Abs(Abs(..)))` chains, exactly matching this
-//! project's existing De Bruijn convention throughout (`Var(0)` = the
-//! *last*-declared parameter, i.e. the innermost binder -- see `proof.rs`'s
-//! module docs for where else this convention matters): parameters are
-//! pushed onto the scope stack in declaration order, so the last one
-//! declared is the last one pushed, and therefore resolves to `Var(0)`.
+//! The source text of `term.rs`'s terms: a prefix spelling of the core forms, read by the exact inverse of its
+//! printer. Each form interns straight into the `TermStore` (no separate AST), names resolve to De Bruijn indices
+//! through a scope stack, and binder names travel beside the term as [`Names`]. The grammar, the reserved words and
+//! the round-trip law are in `docs/syntax.md`.
 
-use crate::lang::term::{Hash, PrimOp, Term, TermStore};
-
-#[derive(Debug, Clone, PartialEq)]
-enum Token {
-    /// Unsigned: `9223372036854775808` is only in range as the operand of
-    /// a unary minus (`i64::MIN`), which `parse_unary` checks.
-    Int(u64),
-    Ident(String),
-    Lambda,
-    Dot,
-    LParen,
-    RParen,
-    Plus,
-    Minus,
-    Star,
-    Slash,
-    Percent,
-    Lt,
-    Le,
-    Gt,
-    Ge,
-    EqEq,
-    Ne,
-    Bang,
-    AmpAmp,
-    PipePipe,
-    Eq,
-    If,
-    Then,
-    Else,
-    Rec,
-    Let,
-    In,
-    Eof,
-}
-
-/// A parse (or lex) failure, with the byte offset into the source it was
-/// found at.
+/// A read failure, with the byte offset of the offending token.
 #[derive(Debug, Clone)]
 pub struct ParseError {
     pub message: String,
@@ -115,604 +18,424 @@ impl std::fmt::Display for ParseError {
 
 impl std::error::Error for ParseError {}
 
-fn lex(src: &str) -> Result<Vec<(Token, usize)>, ParseError> {
-    let bytes = src.as_bytes();
-    let mut tokens = Vec::new();
-    let mut i = 0;
-    while i < bytes.len() {
-        let c = bytes[i] as char;
-        match c {
-            ' ' | '\t' | '\n' | '\r' => i += 1,
-            '\\' => {
-                tokens.push((Token::Lambda, i));
-                i += 1;
-            }
-            '.' => {
-                tokens.push((Token::Dot, i));
-                i += 1;
-            }
-            '(' => {
-                tokens.push((Token::LParen, i));
-                i += 1;
-            }
-            ')' => {
-                tokens.push((Token::RParen, i));
-                i += 1;
-            }
-            '+' => {
-                tokens.push((Token::Plus, i));
-                i += 1;
-            }
-            '-' => {
-                tokens.push((Token::Minus, i));
-                i += 1;
-            }
-            '*' => {
-                tokens.push((Token::Star, i));
-                i += 1;
-            }
-            '/' => {
-                tokens.push((Token::Slash, i));
-                i += 1;
-            }
-            '%' => {
-                tokens.push((Token::Percent, i));
-                i += 1;
-            }
-            '<' => {
-                if bytes.get(i + 1) == Some(&b'=') {
-                    tokens.push((Token::Le, i));
-                    i += 2;
-                } else {
-                    tokens.push((Token::Lt, i));
-                    i += 1;
-                }
-            }
-            '=' => {
-                if bytes.get(i + 1) == Some(&b'=') {
-                    tokens.push((Token::EqEq, i));
-                    i += 2;
-                } else {
-                    tokens.push((Token::Eq, i));
-                    i += 1;
-                }
-            }
-            '>' => {
-                if bytes.get(i + 1) == Some(&b'=') {
-                    tokens.push((Token::Ge, i));
-                    i += 2;
-                } else {
-                    tokens.push((Token::Gt, i));
-                    i += 1;
-                }
-            }
-            '!' => {
-                if bytes.get(i + 1) == Some(&b'=') {
-                    tokens.push((Token::Ne, i));
-                    i += 2;
-                } else {
-                    tokens.push((Token::Bang, i));
-                    i += 1;
-                }
-            }
-            '&' => {
-                if bytes.get(i + 1) == Some(&b'&') {
-                    tokens.push((Token::AmpAmp, i));
-                    i += 2;
-                } else {
-                    return Err(ParseError { message: "expected `&&`, found a single `&` (no bitwise operators)".to_string(), pos: i });
-                }
-            }
-            '|' => {
-                if bytes.get(i + 1) == Some(&b'|') {
-                    tokens.push((Token::PipePipe, i));
-                    i += 2;
-                } else {
-                    return Err(ParseError { message: "expected `||`, found a single `|` (no bitwise operators)".to_string(), pos: i });
-                }
-            }
-            '0'..='9' => {
-                let start = i;
-                while i < bytes.len() && (bytes[i] as char).is_ascii_digit() {
-                    i += 1;
-                }
-                let text = &src[start..i];
-                let n: u64 = text
-                    .parse()
-                    .map_err(|_| ParseError { message: format!("invalid integer literal `{text}`"), pos: start })?;
-                tokens.push((Token::Int(n), start));
-            }
-            c if c.is_ascii_alphabetic() || c == '_' => {
-                let start = i;
-                while i < bytes.len() && ((bytes[i] as char).is_ascii_alphanumeric() || bytes[i] == b'_') {
-                    i += 1;
-                }
-                let text = &src[start..i];
-                let tok = match text {
-                    "if" => Token::If,
-                    "then" => Token::Then,
-                    "else" => Token::Else,
-                    "rec" => Token::Rec,
-                    "let" => Token::Let,
-                    "in" => Token::In,
-                    _ => Token::Ident(text.to_string()),
-                };
-                tokens.push((tok, start));
-            }
-            other => return Err(ParseError { message: format!("unexpected character `{other}`"), pos: i }),
-        }
-    }
-    tokens.push((Token::Eof, bytes.len()));
-    Ok(tokens)
+use crate::lang::term::{Hash, PrimOp, Term, TermStore};
+
+/// Binder names kept beside a term, one per binder occurrence in term order (an `App`'s function before its argument,
+/// an `Abs`'s binder before its body, a `Rec`'s self name before its body). Hash-consing ignores names, so they cannot
+/// live in the term or in a table keyed by hash.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Names(pub Vec<String>);
+
+const KEYWORDS: [&str; 4] = ["lam", "rec", "if", "let"];
+
+fn op_named(s: &str) -> Option<PrimOp> {
+    PrimOp::ALL.into_iter().find(|op| op.name() == s)
 }
 
-struct Parser<'a> {
-    store: &'a mut TermStore,
-    tokens: Vec<(Token, usize)>,
+fn is_reserved(s: &str) -> bool {
+    KEYWORDS.contains(&s) || op_named(s).is_some()
+}
+
+/// `[A-Za-z_][A-Za-z0-9_]*`, reserved or not.
+fn is_word(s: &str) -> bool {
+    let b = s.as_bytes();
+    !b.is_empty() && !b[0].is_ascii_digit() && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
+}
+
+/// Whether `s` can name a binder: `[A-Za-z_][A-Za-z0-9_]*` and not a reserved word.
+pub fn is_name(s: &str) -> bool {
+    is_word(s) && !is_reserved(s)
+}
+
+// --- reader ----------------------------------------------------------------------------------------------------------
+
+/// What stands at the cursor once whitespace is skipped. An atom is every byte up to the next delimiter (one of the
+/// four whitespace bytes or a parenthesis), so its span starts and ends on a char boundary.
+enum Tok<'a> {
+    Open,
+    Close,
+    Atom(&'a str),
+    End,
+}
+
+struct Reader<'a, 's> {
+    store: &'s mut TermStore,
+    src: &'a str,
     pos: usize,
-    /// Names currently in scope, in binding order -- the *last* entry is
-    /// the innermost binder, `Var(0)` (see the module docs).
+    /// Binders in scope, the innermost last (`Var(0)`).
+    scope: Vec<&'a str>,
+    /// Binder names read so far, in term order.
+    names: Vec<String>,
+}
+
+fn is_delimiter(c: u8) -> bool {
+    matches!(c, b' ' | b'\t' | b'\n' | b'\r' | b'(' | b')')
+}
+
+impl<'a> Reader<'a, '_> {
+    fn err<T>(&self, pos: usize, message: impl Into<String>) -> Result<T, ParseError> {
+        Err(ParseError { message: message.into(), pos })
+    }
+
+    /// Skips whitespace and returns the token there with its byte offset, without consuming it.
+    fn peek(&mut self) -> (Tok<'a>, usize) {
+        let src: &'a str = self.src;
+        let b = src.as_bytes();
+        while self.pos < b.len() && matches!(b[self.pos], b' ' | b'\t' | b'\n' | b'\r') {
+            self.pos += 1;
+        }
+        let at = self.pos;
+        let tok = match b.get(at) {
+            None => Tok::End,
+            Some(b'(') => Tok::Open,
+            Some(b')') => Tok::Close,
+            Some(_) => {
+                let end = (at..b.len()).find(|&i| is_delimiter(b[i])).unwrap_or(b.len());
+                Tok::Atom(&src[at..end])
+            }
+        };
+        (tok, at)
+    }
+
+    fn next(&mut self) -> (Tok<'a>, usize) {
+        let (tok, at) = self.peek();
+        self.pos = match tok {
+            Tok::End => at,
+            Tok::Open | Tok::Close => at + 1,
+            Tok::Atom(a) => at + a.len(),
+        };
+        (tok, at)
+    }
+
+    fn open(&mut self) -> Result<(), ParseError> {
+        match self.next() {
+            (Tok::Open, _) => Ok(()),
+            (_, at) => self.err(at, "expected `(`"),
+        }
+    }
+
+    fn close(&mut self, form: &str) -> Result<(), ParseError> {
+        match self.next() {
+            (Tok::Close, _) => Ok(()),
+            (Tok::End, at) => self.err(at, format!("expected `)` to close `{form}`, found the end of the text")),
+            (_, at) => self.err(at, format!("too many parts in `{form}`: expected `)`")),
+        }
+    }
+
+    /// A binder's name: pushed on the scope and recorded.
+    fn binder(&mut self) -> Result<(), ParseError> {
+        match self.next() {
+            (Tok::Atom(a), _) if is_name(a) => {
+                self.scope.push(a);
+                self.names.push(a.to_string());
+                Ok(())
+            }
+            (Tok::Atom(a), at) if is_reserved(a) => self.err(at, format!("reserved word `{a}` cannot name a binder")),
+            (_, at) => self.err(at, "expected a binder name"),
+        }
+    }
+
+    /// `(` NAME* `)`: binds each name and returns how many.
+    fn params(&mut self) -> Result<usize, ParseError> {
+        self.open()?;
+        let mut k = 0;
+        while !matches!(self.peek().0, Tok::Close) {
+            self.binder()?;
+            k += 1;
+        }
+        self.pos += 1;
+        Ok(k)
+    }
+
+    fn atom(&mut self, a: &str, at: usize) -> Result<Hash, ParseError> {
+        if is_word(a) {
+            if is_reserved(a) {
+                return self.err(at, format!("reserved word `{a}` is not a term (an operator takes two arguments in parentheses)"));
+            }
+            return match self.scope.iter().rposition(|s| *s == a) {
+                Some(i) => Ok(self.store.var((self.scope.len() - 1 - i) as u32)),
+                None => self.err(at, format!("unbound variable `{a}`")),
+            };
+        }
+        let digits = a.strip_prefix('-').unwrap_or(a);
+        match a.parse::<i64>() {
+            Ok(n) if !digits.is_empty() && digits.bytes().all(|c| c.is_ascii_digit()) => Ok(self.store.lit(n)),
+            _ => self.err(at, format!("bad atom `{a}`")),
+        }
+    }
+
+    fn term(&mut self) -> Result<Hash, ParseError> {
+        match self.next() {
+            (Tok::Atom(a), at) => self.atom(a, at),
+            (Tok::Open, at) => self.form(at),
+            (Tok::Close, at) => self.err(at, "expected a term, found `)`"),
+            (Tok::End, at) => self.err(at, "expected a term, found the end of the text"),
+        }
+    }
+
+    /// The inside of a parenthesis opened at `at`, through its `)`.
+    fn form(&mut self, at: usize) -> Result<Hash, ParseError> {
+        let head = match self.peek() {
+            (Tok::Close, _) => return self.err(at, "empty form `()`"),
+            (Tok::Atom(a), _) => a,
+            _ => "",
+        };
+        match head {
+            "lam" => {
+                self.next();
+                let depth = self.scope.len();
+                let k = self.params()?;
+                let mut h = self.term()?;
+                self.scope.truncate(depth);
+                for _ in 0..k {
+                    h = self.store.abs(h);
+                }
+                self.close("lam")?;
+                Ok(h)
+            }
+            "rec" => {
+                self.next();
+                let depth = self.scope.len();
+                self.binder()?;
+                let k = self.params()?;
+                let mut h = self.term()?;
+                self.scope.truncate(depth);
+                for _ in 0..k {
+                    h = self.store.abs(h);
+                }
+                self.close("rec")?;
+                Ok(self.store.rec(h))
+            }
+            "if" => {
+                self.next();
+                let c = self.term()?;
+                let t = self.term()?;
+                let e = self.term()?;
+                self.close("if")?;
+                Ok(self.store.if_(c, t, e))
+            }
+            "let" => {
+                self.next();
+                self.open()?;
+                // The binder is recorded first but enters the scope only for the body: it is not in scope in its value.
+                self.binder()?;
+                let name = self.scope.pop().expect("binder pushed it");
+                let value_names = self.names.len();
+                let v = self.term()?;
+                self.close("let binding")?;
+                let body_names = self.names.len();
+                self.scope.push(name);
+                let b = self.term()?;
+                self.scope.pop();
+                self.close("let")?;
+                // Term order is the binder, the body, then the value: the text had the value first.
+                self.names[value_names..].rotate_left(body_names - value_names);
+                let lam = self.store.abs(b);
+                Ok(self.store.app(lam, v))
+            }
+            _ => match op_named(head) {
+                Some(op) => {
+                    self.next();
+                    let arity = format!("`{head}` takes two arguments");
+                    if matches!(self.peek().0, Tok::Close) {
+                        return self.err(at, arity);
+                    }
+                    let a = self.term()?;
+                    if matches!(self.peek().0, Tok::Close) {
+                        return self.err(at, arity);
+                    }
+                    let b = self.term()?;
+                    self.close(head)?;
+                    Ok(self.store.prim(op, a, b))
+                }
+                None => {
+                    let mut h = self.term()?;
+                    if matches!(self.peek().0, Tok::Close) {
+                        return self.err(at, "an application needs an argument");
+                    }
+                    loop {
+                        match self.peek() {
+                            (Tok::Close, _) => break,
+                            (Tok::End, end) => return self.err(end, "expected `)` to close an application, found the end of the text"),
+                            _ => {
+                                let arg = self.term()?;
+                                h = self.store.app(h, arg);
+                            }
+                        }
+                    }
+                    self.pos += 1;
+                    Ok(h)
+                }
+            },
+        }
+    }
+}
+
+/// Reads `src` as a closed term, with its binder names. An error's `pos` is the offending token's byte offset (the
+/// opening parenthesis for an arity error). Recurses once per nesting level, so the caller supplies the stack.
+pub fn parse_named(store: &mut TermStore, src: &str) -> Result<(Hash, Names), ParseError> {
+    let mut r = Reader { store, src, pos: 0, scope: Vec::new(), names: Vec::new() };
+    let h = r.term()?;
+    match r.peek() {
+        (Tok::End, _) => Ok((h, Names(r.names))),
+        (_, at) => r.err(at, "text after the end of the term"),
+    }
+}
+
+/// Reads `src` as a closed term.
+pub fn parse(store: &mut TermStore, src: &str) -> Result<Hash, ParseError> {
+    parse_named(store, src).map(|p| p.0)
+}
+
+// --- printer ---------------------------------------------------------------------------------------------------------
+
+struct Printer<'s> {
+    store: &'s TermStore,
+    names: &'s [String],
+    /// The next entry of `names` to take.
+    cursor: usize,
+    /// The printed names of the binders in scope, the innermost last.
     scope: Vec<String>,
 }
 
-impl<'a> Parser<'a> {
-    fn peek(&self) -> &Token {
-        &self.tokens[self.pos].0
-    }
-
-    fn peek_pos(&self) -> usize {
-        self.tokens[self.pos].1
-    }
-
-    fn advance(&mut self) -> Token {
-        let tok = self.tokens[self.pos].0.clone();
-        if self.pos + 1 < self.tokens.len() {
-            self.pos += 1;
-        }
-        tok
-    }
-
-    fn error(&self, message: impl Into<String>) -> ParseError {
-        ParseError { message: message.into(), pos: self.peek_pos() }
-    }
-
-    fn expect(&mut self, expected: Token) -> Result<(), ParseError> {
-        if *self.peek() == expected {
-            self.advance();
-            Ok(())
-        } else {
-            Err(self.error(format!("expected {expected:?}, found {:?}", self.peek())))
-        }
-    }
-
-    fn expect_ident(&mut self) -> Result<String, ParseError> {
-        let pos = self.peek_pos();
-        match self.advance() {
-            Token::Ident(name) => Ok(name),
-            other => Err(ParseError { message: format!("expected an identifier, found {other:?}"), pos }),
-        }
-    }
-
-    /// One or more parameter names, stopping at the first non-identifier
-    /// (`.` for `\`, `=` for `rec`).
-    fn parse_params(&mut self) -> Result<Vec<String>, ParseError> {
-        let params = self.parse_ident_list();
-        if params.is_empty() {
-            return Err(self.error("expected at least one parameter"));
-        }
-        Ok(params)
-    }
-
-    /// Like `parse_params`, but allows zero identifiers -- only `rec` uses
-    /// this (`rec f = body`, a zero-arity self-recursive value, is
-    /// unusual and out of `compile.rs`'s fragment, but still a legitimate
-    /// term this grammar can express; `print`, the reverse direction, can
-    /// produce this shape for a `Rec` with no `Abs` layers).
-    fn parse_ident_list(&mut self) -> Vec<String> {
-        let mut names = Vec::new();
-        while let Token::Ident(name) = self.peek() {
-            names.push(name.clone());
-            self.advance();
-        }
-        names
-    }
-
-    fn resolve_var(&self, name: &str) -> Option<u32> {
-        let pos = self.scope.iter().rposition(|s| s == name)?;
-        Some((self.scope.len() - 1 - pos) as u32)
-    }
-
-    fn starts_atom(&self) -> bool {
-        matches!(self.peek(), Token::Int(_) | Token::Ident(_) | Token::LParen)
-    }
-
-    fn parse_expr(&mut self) -> Result<Hash, ParseError> {
-        match self.peek() {
-            Token::Let => self.parse_let(),
-            Token::Lambda => self.parse_lambda(),
-            Token::Rec => self.parse_rec(),
-            Token::If => self.parse_if(),
-            _ => self.parse_or(),
-        }
-    }
-
-    /// `a || b`: sugar, no new `PrimOp` -- `if a == 0 then (if b == 0 then
-    /// 0 else 1) else 1`. Genuinely short-circuits (`b` sits inside an
-    /// `If` branch, never evaluated when `a` alone already determines the
-    /// result), and correct for *any* truthy operand under this language's
-    /// own "nonzero is true" convention, not just a clean `0`/`1` one,
-    /// since both operands are only ever compared against `0` via `Eq`.
-    fn parse_or(&mut self) -> Result<Hash, ParseError> {
-        let mut lhs = self.parse_and()?;
-        while matches!(self.peek(), Token::PipePipe) {
-            self.advance();
-            let rhs = self.parse_and()?;
-            let zero = self.store.lit(0);
-            let one = self.store.lit(1);
-            let lhs_is_zero = self.store.prim(PrimOp::Eq, lhs, zero);
-            let rhs_is_zero = self.store.prim(PrimOp::Eq, rhs, zero);
-            let inner = self.store.if_(rhs_is_zero, zero, one);
-            lhs = self.store.if_(lhs_is_zero, inner, one);
-        }
-        Ok(lhs)
-    }
-
-    /// `a && b`: sugar, no new `PrimOp` -- `if a == 0 then 0 else (if b ==
-    /// 0 then 0 else 1)`. Same short-circuiting and any-truthy-operand
-    /// correctness as `parse_or`'s own `||`.
-    fn parse_and(&mut self) -> Result<Hash, ParseError> {
-        let mut lhs = self.parse_cmp()?;
-        while matches!(self.peek(), Token::AmpAmp) {
-            self.advance();
-            let rhs = self.parse_cmp()?;
-            let zero = self.store.lit(0);
-            let one = self.store.lit(1);
-            let lhs_is_zero = self.store.prim(PrimOp::Eq, lhs, zero);
-            let rhs_is_zero = self.store.prim(PrimOp::Eq, rhs, zero);
-            let inner = self.store.if_(rhs_is_zero, zero, one);
-            lhs = self.store.if_(lhs_is_zero, zero, inner);
-        }
-        Ok(lhs)
-    }
-
-    fn parse_let(&mut self) -> Result<Hash, ParseError> {
-        self.expect(Token::Let)?;
-        let name = self.expect_ident()?;
-        self.expect(Token::Eq)?;
-        let value = self.parse_expr()?; // `name` is not yet in scope for its own definition
-        self.expect(Token::In)?;
+impl Printer<'_> {
+    /// Binds the next binder: its given name when that is a NAME no enclosing binder printed, else the first of
+    /// `v{depth}`, `v{depth}_1`, .. that is free in the same sense.
+    fn bind(&mut self) {
+        let given = self.names.get(self.cursor);
+        self.cursor += 1;
+        let free = |scope: &[String], n: &str| is_name(n) && !scope.iter().any(|s| s == n);
+        let name = match given {
+            Some(n) if free(&self.scope, n) => n.clone(),
+            _ => {
+                let depth = self.scope.len();
+                let mut name = format!("v{depth}");
+                let mut k = 0;
+                while !free(&self.scope, &name) {
+                    k += 1;
+                    name = format!("v{depth}_{k}");
+                }
+                name
+            }
+        };
         self.scope.push(name);
-        let body = self.parse_expr()?;
-        self.scope.pop();
-        let lam = self.store.abs(body);
-        Ok(self.store.app(lam, value))
     }
 
-    fn parse_lambda(&mut self) -> Result<Hash, ParseError> {
-        self.expect(Token::Lambda)?;
-        let params = self.parse_params()?;
-        self.expect(Token::Dot)?;
-        for p in &params {
-            self.scope.push(p.clone());
-        }
-        let body = self.parse_expr()?;
-        self.scope.truncate(self.scope.len() - params.len());
-        let mut h = body;
-        for _ in &params {
-            h = self.store.abs(h);
-        }
-        Ok(h)
-    }
-
-    fn parse_rec(&mut self) -> Result<Hash, ParseError> {
-        self.expect(Token::Rec)?;
-        let self_name = self.expect_ident()?;
-        let params = self.parse_ident_list();
-        self.expect(Token::Eq)?;
-        self.scope.push(self_name);
-        for p in &params {
-            self.scope.push(p.clone());
-        }
-        let body = self.parse_expr()?;
-        self.scope.truncate(self.scope.len() - params.len() - 1);
-        let mut h = body;
-        for _ in &params {
-            h = self.store.abs(h);
-        }
-        Ok(self.store.rec(h))
-    }
-
-    fn parse_if(&mut self) -> Result<Hash, ParseError> {
-        self.expect(Token::If)?;
-        let c = self.parse_expr()?;
-        self.expect(Token::Then)?;
-        let t = self.parse_expr()?;
-        self.expect(Token::Else)?;
-        let e = self.parse_expr()?;
-        Ok(self.store.if_(c, t, e))
-    }
-
-    fn parse_cmp(&mut self) -> Result<Hash, ParseError> {
-        let lhs = self.parse_add()?;
-        match self.peek() {
-            Token::Lt => {
-                self.advance();
-                let rhs = self.parse_add()?;
-                Ok(self.store.prim(PrimOp::Lt, lhs, rhs))
+    /// Binds the `Abs` chain at `h`, writes its names separated by spaces, and returns the chain's body.
+    fn params(&mut self, mut h: Hash, out: &mut String) -> Hash {
+        let store = self.store;
+        let mut first = true;
+        while let Term::Abs(body) = store.resolve(h) {
+            self.bind();
+            if !first {
+                out.push(' ');
             }
-            Token::Le => {
-                self.advance();
-                let rhs = self.parse_add()?;
-                Ok(self.store.prim(PrimOp::Le, lhs, rhs))
-            }
-            Token::EqEq => {
-                self.advance();
-                let rhs = self.parse_add()?;
-                Ok(self.store.prim(PrimOp::Eq, lhs, rhs))
-            }
-            // `a > b`: sugar, no new `PrimOp` -- desugars to `b < a`.
-            Token::Gt => {
-                self.advance();
-                let rhs = self.parse_add()?;
-                Ok(self.store.prim(PrimOp::Lt, rhs, lhs))
-            }
-            // `a >= b`: sugar, no new `PrimOp` -- desugars to `b <= a`.
-            Token::Ge => {
-                self.advance();
-                let rhs = self.parse_add()?;
-                Ok(self.store.prim(PrimOp::Le, rhs, lhs))
-            }
-            // `a != b`: sugar, no new `PrimOp` -- `1 - (a == b)`. `Eq`
-            // already yields a clean `0`/`1`, so this is exact, not just
-            // truthy.
-            Token::Ne => {
-                self.advance();
-                let rhs = self.parse_add()?;
-                let eq = self.store.prim(PrimOp::Eq, lhs, rhs);
-                let one = self.store.lit(1);
-                Ok(self.store.prim(PrimOp::Sub, one, eq))
-            }
-            _ => Ok(lhs),
+            first = false;
+            out.push_str(self.scope.last().expect("just bound"));
+            h = *body;
         }
+        h
     }
 
-    fn parse_add(&mut self) -> Result<Hash, ParseError> {
-        let mut lhs = self.parse_mul()?;
-        loop {
-            let op = match self.peek() {
-                Token::Plus => PrimOp::Add,
-                Token::Minus => PrimOp::Sub,
-                _ => break,
-            };
-            self.advance();
-            let rhs = self.parse_mul()?;
-            lhs = self.store.prim(op, lhs, rhs);
-        }
-        Ok(lhs)
-    }
-
-    fn parse_mul(&mut self) -> Result<Hash, ParseError> {
-        let mut lhs = self.parse_unary()?;
-        loop {
-            let op = match self.peek() {
-                Token::Star => PrimOp::Mul,
-                Token::Slash => PrimOp::Div,
-                Token::Percent => PrimOp::Mod,
-                _ => break,
-            };
-            self.advance();
-            let rhs = self.parse_unary()?;
-            lhs = self.store.prim(op, lhs, rhs);
-        }
-        Ok(lhs)
-    }
-
-    fn parse_unary(&mut self) -> Result<Hash, ParseError> {
-        match self.peek() {
-            // `-e`: `0 - e`, except that a literal operand folds into a
-            // negative `Lit` (as OCaml's parser does), so `print`'s `-5`
-            // reads back as exactly `Lit(-5)`. `wrapping_neg` matches
-            // `0 - n`'s own wrapping `Sub`, so folding never changes a value.
-            Token::Minus => {
-                let pos = self.peek_pos();
-                self.advance();
-                // `i64::MIN`'s magnitude alone is out of range, so it's
-                // only a literal here, never an atom (see `parse_atom`).
-                if matches!(self.peek(), Token::Int(n) if *n == i64::MIN.unsigned_abs()) {
-                    self.advance();
-                    if self.starts_atom() {
-                        return Err(ParseError { message: format!("integer literal `{}` out of range", i64::MIN.unsigned_abs()), pos: pos + 1 });
+    fn term(&mut self, h: Hash, out: &mut String) {
+        let store = self.store;
+        match store.resolve(h) {
+            Term::Var(i) => {
+                let k = self.scope.len().checked_sub(1 + *i as usize).unwrap_or_else(|| panic!("print: free variable {i}"));
+                out.push_str(&self.scope[k]);
+            }
+            Term::Lit(n) => out.push_str(&n.to_string()),
+            Term::Prim(op, a, b) => {
+                out.push('(');
+                out.push_str(op.name());
+                out.push(' ');
+                self.term(*a, out);
+                out.push(' ');
+                self.term(*b, out);
+                out.push(')');
+            }
+            Term::If(c, t, e) => {
+                out.push_str("(if ");
+                self.term(*c, out);
+                out.push(' ');
+                self.term(*t, out);
+                out.push(' ');
+                self.term(*e, out);
+                out.push(')');
+            }
+            Term::Abs(_) => {
+                let depth = self.scope.len();
+                out.push_str("(lam (");
+                let body = self.params(h, out);
+                out.push_str(") ");
+                self.term(body, out);
+                out.push(')');
+                self.scope.truncate(depth);
+            }
+            Term::Rec(inner) => {
+                let depth = self.scope.len();
+                self.bind();
+                out.push_str("(rec ");
+                out.push_str(&self.scope[depth]);
+                out.push_str(" (");
+                let body = self.params(*inner, out);
+                out.push_str(") ");
+                self.term(body, out);
+                out.push(')');
+                self.scope.truncate(depth);
+            }
+            Term::App(f, v) => match store.resolve(*f) {
+                // A redex prints as a `let`. Names come in term order (the binder, the body, the value), so the body is
+                // printed first and placed after the value.
+                Term::Abs(b) => {
+                    self.bind();
+                    let mut body = String::new();
+                    self.term(*b, &mut body);
+                    let name = self.scope.pop().expect("just bound");
+                    out.push_str("(let (");
+                    out.push_str(&name);
+                    out.push(' ');
+                    self.term(*v, out);
+                    out.push_str(") ");
+                    out.push_str(&body);
+                    out.push(')');
+                }
+                // Any other application flattens its left spine, which stops at a redex.
+                _ => {
+                    let mut args = vec![*v];
+                    let mut head = *f;
+                    while let Term::App(g, a) = store.resolve(head) {
+                        if matches!(store.resolve(*g), Term::Abs(_)) {
+                            break;
+                        }
+                        args.push(*a);
+                        head = *g;
                     }
-                    return Ok(self.store.lit(i64::MIN));
+                    out.push('(');
+                    self.term(head, out);
+                    for a in args.into_iter().rev() {
+                        out.push(' ');
+                        self.term(a, out);
+                    }
+                    out.push(')');
                 }
-                let operand = self.parse_unary()?;
-                if let Term::Lit(n) = *self.store.resolve(operand) {
-                    return Ok(self.store.lit(n.wrapping_neg()));
-                }
-                let zero = self.store.lit(0);
-                Ok(self.store.prim(PrimOp::Sub, zero, operand))
-            }
-            // `!a`: sugar, no new `PrimOp` -- `a == 0`. Correct for any
-            // truthy operand, not just a clean `0`/`1` one.
-            Token::Bang => {
-                self.advance();
-                let operand = self.parse_unary()?;
-                let zero = self.store.lit(0);
-                Ok(self.store.prim(PrimOp::Eq, operand, zero))
-            }
-            _ => self.parse_app(),
-        }
-    }
-
-    fn parse_app(&mut self) -> Result<Hash, ParseError> {
-        let mut h = self.parse_atom()?;
-        while self.starts_atom() {
-            let arg = self.parse_atom()?;
-            h = self.store.app(h, arg);
-        }
-        Ok(h)
-    }
-
-    fn parse_atom(&mut self) -> Result<Hash, ParseError> {
-        let pos = self.peek_pos();
-        match self.advance() {
-            Token::Int(n) => match i64::try_from(n) {
-                Ok(n) => Ok(self.store.lit(n)),
-                Err(_) => Err(ParseError { message: format!("integer literal `{n}` out of range"), pos }),
             },
-            Token::Ident(name) => match self.resolve_var(&name) {
-                Some(idx) => Ok(self.store.var(idx)),
-                None => Err(ParseError { message: format!("unbound variable `{name}`"), pos }),
-            },
-            Token::LParen => {
-                let e = self.parse_expr()?;
-                self.expect(Token::RParen)?;
-                Ok(e)
-            }
-            other => Err(ParseError { message: format!("expected an expression, found {other:?}"), pos }),
         }
     }
 }
 
-/// Parses `src` as a closed term, interning it into `store`. Returns a
-/// [`ParseError`] for a lex/syntax error, an unbound variable, or trailing
-/// input after a complete expression (e.g. a stray `)`).
-pub fn parse(store: &mut TermStore, src: &str) -> Result<Hash, ParseError> {
-    let tokens = lex(src)?;
-    let mut p = Parser { store, tokens, pos: 0, scope: Vec::new() };
-    let h = p.parse_expr()?;
-    p.expect(Token::Eof)?;
-    Ok(h)
+/// Prints the closed term `h` with `names`, one per binder in term order (see [`Names`]); a name that is missing,
+/// reserved, not a NAME or already in scope is replaced, so the text always reads back to `h`. Panics on a free `Var`.
+/// Recurses once per nesting level, so the caller supplies the stack.
+pub fn print_named(store: &TermStore, h: Hash, names: &Names) -> String {
+    let mut out = String::new();
+    Printer { store, names: &names.0, cursor: 0, scope: Vec::new() }.term(h, &mut out);
+    out
 }
 
-// --- pretty-printer (the reverse direction) -------------------------------
-//
-// `print` walks a term and reconstructs source text this module's own
-// `parse` accepts, assigning each binder a fresh name (`v0`, `v1`, ... by
-// nesting *depth* at the point it's introduced, not a running counter --
-// two independent binders at the same depth, e.g. two sibling lambdas,
-// safely reuse a name exactly the way ordinary shadowing already allows,
-// since neither's body can see the other's parameter). Precedence-aware:
-// each node knows its own precedence level and the minimum its parent
-// requires, adding parentheses only where the grammar in this module's own
-// docs would otherwise parse the text differently (or not at all) --
-// e.g. an `Abs`/`If`/`Rec` used as a function argument always needs them
-// (juxtaposition has no delimiting keyword to fall back on), but the same
-// node as an `If`'s condition/branch never does (`then`/`else` delimit it
-// unambiguously, matching `parse_if` calling `parse_expr` for each part).
-//
-// Round-trips exactly (hash-identical) for every well-scoped term. A
-// negative `Lit(n)` prints as `-n`, which `parse_unary` folds straight back
-// into `Lit(n)` (including `i64::MIN`, whose magnitude alone is out of
-// range). Since `-n` is unary minus rather than an atom, it's printed at
-// unary precedence, so it's parenthesised wherever a bare `-n` would parse
-// differently (`f (-2)`, not `f -2`, which reads back as the subtraction
-// `f - 2`).
-
-fn fresh_name(depth: usize) -> String {
-    format!("v{depth}")
-}
-
-fn op_symbol(op: PrimOp) -> &'static str {
-    use PrimOp::*;
-    match op {
-        Add => "+",
-        Sub => "-",
-        Mul => "*",
-        Div => "/",
-        Mod => "%",
-        Lt => "<",
-        Le => "<=",
-        Eq => "==",
-    }
-}
-
-/// Precedence level, matching this module's own grammar (higher binds
-/// tighter): 0 = `let`/`\`/`rec`/`if` (`let` never appears here -- it's
-/// pure sugar with no `Term` of its own), 1 = comparison, 2 = `+`/`-`,
-/// 3 = `*`/`/`/`%`, 4 = unary minus (a negative `Lit`), 5 = application,
-/// 6 = an atom (`Var`/non-negative `Lit`/parenthesized).
-fn op_prec(op: PrimOp) -> u8 {
-    use PrimOp::*;
-    match op {
-        Lt | Le | Eq => 1,
-        Add | Sub => 2,
-        Mul | Div | Mod => 3,
-    }
-}
-
-/// `names[i]` is the name bound to `Var(names.len() - 1 - i)` in the
-/// current scope -- the exact mirror of `Parser::scope`.
-fn print_at(store: &TermStore, h: Hash, names: &mut Vec<String>, min_prec: u8) -> String {
-    let (own_prec, text) = match store.resolve(h) {
-        // a free variable (index past the binders in scope) has no name: `#i`, which does not reparse
-        Term::Var(i) => (6, names.len().checked_sub(1 + *i as usize).map_or_else(|| format!("#{i}"), |k| names[k].clone())),
-        // `-n` is unary minus, not an atom: bare as an application's
-        // argument (`f -2`) it would reparse as the subtraction `f - 2`,
-        // and as its function (`-2 x`) as `-(2 x)`.
-        Term::Lit(n) => (if *n < 0 { 4 } else { 6 }, n.to_string()),
-        Term::Prim(op, a, b) => {
-            let p = op_prec(*op);
-            // Comparisons don't chain (parse_cmp allows only one), so
-            // *both* sides need strictly-higher precedence to force
-            // parentheses around any nested comparison; the arithmetic
-            // ops are left-associative, so the left side accepts its own
-            // precedence back (matching how the term was actually built)
-            // while the right side needs strictly higher, to disambiguate
-            // right-nesting from the left-nesting parse_add/parse_mul
-            // themselves always produce.
-            let (lp, rp) = if p == 1 { (2, 2) } else { (p, p + 1) };
-            let lhs = print_at(store, *a, names, lp);
-            let rhs = print_at(store, *b, names, rp);
-            (p, format!("{lhs} {} {rhs}", op_symbol(*op)))
-        }
-        Term::If(c, t, e) => {
-            let cs = print_at(store, *c, names, 0);
-            let ts = print_at(store, *t, names, 0);
-            let es = print_at(store, *e, names, 0);
-            (0, format!("if {cs} then {ts} else {es}"))
-        }
-        Term::Abs(body) => {
-            let name = fresh_name(names.len());
-            names.push(name.clone());
-            let bs = print_at(store, *body, names, 0);
-            names.pop();
-            (0, format!("\\{name}. {bs}"))
-        }
-        Term::App(f, a) => {
-            let fs = print_at(store, *f, names, 5);
-            let as_ = print_at(store, *a, names, 6);
-            (5, format!("{fs} {as_}"))
-        }
-        Term::Rec(inner) => {
-            let mut k = 0usize;
-            let mut cur = *inner;
-            while let Term::Abs(next) = store.resolve(cur) {
-                k += 1;
-                cur = *next;
-            }
-            let body_hash = cur;
-            let self_name = fresh_name(names.len());
-            names.push(self_name.clone());
-            let mut param_names = Vec::with_capacity(k);
-            for _ in 0..k {
-                let pname = fresh_name(names.len());
-                names.push(pname.clone());
-                param_names.push(pname);
-            }
-            let bs = print_at(store, body_hash, names, 0);
-            names.truncate(names.len() - k - 1);
-            let params = if param_names.is_empty() { String::new() } else { format!(" {}", param_names.join(" ")) };
-            (0, format!("rec {self_name}{params} = {bs}"))
-        }
-    };
-    if own_prec < min_prec { format!("({text})") } else { text }
-}
-
-/// Prints `h` as source text this module's own `parse` accepts back --
-/// see the section docs above for exactly what round-trips.
+/// Prints the closed term `h` with fallback names.
 pub fn print(store: &TermStore, h: Hash) -> String {
-    print_at(store, h, &mut Vec::new(), 0)
+    print_named(store, h, &Names::default())
 }
 
 #[cfg(test)]

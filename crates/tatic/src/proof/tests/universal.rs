@@ -36,7 +36,7 @@ fn a_capturing_partial_application_created_inside_a_self_call_argument_gets_a_un
     let mut s = TermStore::new();
     let h = source(
         &mut s,
-        r"rec f n acc = if n <= 0 then acc else f (n - 1) ((\g. g 4) ((\x. (\k. k) (\y. x + y + acc)) n))",
+        "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (let (g (let (x n) (let (k (lam (y) (add (add x y) acc))) k))) (g 4)))))",
     );
 
     let proof = prove_tail_recursive_universal(&s, h)
@@ -57,7 +57,7 @@ fn a_closure_created_in_a_leafs_own_top_level_expression_gets_a_universal_proof(
     // (mirroring denote_closure's own Term::Abs | Term::Rec
     // handling), not just a self-call argument's own closure creation.
     let mut s = TermStore::new();
-    let h = source(&mut s, r"rec f n = if n <= 0 then 0 else (\y. n + y) 5 + f (n - 1)");
+    let h = source(&mut s, "(rec f (n) (if (le n 0) 0 (add (let (y 5) (add n y)) (f (sub n 1)))))");
 
     let proof = prove_tail_recursive_universal(&s, h)
         .expect("a closure created in a leaf's own top-level expression should get a universal proof");
@@ -90,7 +90,7 @@ fn a_closure_typed_loop_carried_parameter_compiles_and_is_kernel_verified() {
     // `a_closure_typed_loop_carried_parameter_gets_a_universal_proof`
     // above exercises directly against that combinator itself.
     let mut s = TermStore::new();
-    let applied = source(&mut s, r"(rec f n g x = if n <= 0 then x else f (n - 1) g (g x)) 3 (\y. y + 1) 5"); // = 8
+    let applied = source(&mut s, "((rec f (n g x) (if (le n 0) x (f (sub n 1) g (g x)))) 3 (lam (y) (add y 1)) 5)"); // = 8
 
     let mut jit = crate::jit::JitEngine::new();
     let result = jit.apply(&s, applied, &[]).unwrap();
@@ -132,7 +132,7 @@ fn tail_recursive_countdown_gets_a_universal_proof_with_base_in_the_else_branch(
     // (`prove_tail_recursive_universal`'s `base_lit = 0` arm, vs gcd's
     // `base_lit = 1`) that gcd alone never touches.
     let mut s = TermStore::new();
-    let countdown = source(&mut s, "rec f n = if 0 < n then f (n - 1) else n");
+    let countdown = source(&mut s, "(rec f (n) (if (lt 0 n) (f (sub n 1)) n))");
 
     let proof = prove_tail_recursive_universal(&s, countdown)
         .expect("countdown should get a universal proof");
@@ -199,7 +199,7 @@ fn an_if_nested_inside_an_arithmetic_leaf_gets_a_universal_proof() {
     // inside it here) `find_self_calls`/placeholder-mode `denote_closure`
     // just walk through it the same way they already walk a `Prim`.
     let mut s = TermStore::new();
-    let g = source(&mut s, "rec f n = if n <= 0 then n + (if n == 0 then 1 else 2) else f (n - 1)");
+    let g = source(&mut s, "(rec f (n) (if (le n 0) (add n (if (eq n 0) 1 2)) (f (sub n 1))))");
 
     let proof = prove_tail_recursive_universal(&s, g).expect("a purely-arithmetic nested If should get a universal proof");
     assert_eq!(proof.arity, 1);
@@ -222,7 +222,7 @@ fn a_clo_typed_nested_if_as_a_direct_self_call_argument_gets_a_universal_proof()
     let mut s = TermStore::new();
     let top = source(
         &mut s,
-        "rec f n g h = if n <= 0 then 0 else f (n - 1) (if n % 2 == 0 then g else h) h + g n + h n",
+        "(rec f (n g h) (if (le n 0) 0 (add (add (f (sub n 1) (if (eq (mod n 2) 0) g h) h) (g n)) (h n))))",
     );
 
     let proof = prove_tail_recursive_universal(&s, top)
@@ -249,7 +249,7 @@ fn a_clo_typed_nested_if_as_an_ad_hoc_closures_own_argument_gets_a_universal_pro
     let mut s = TermStore::new();
     let top = source(
         &mut s,
-        r"rec f n g g2 x = if n <= 0 then x else g 0 + g2 0 + (\h. h x) (if n % 2 == 0 then g else g2) + f (n - 1) g g2 x",
+        "(rec f (n g g2 x) (if (le n 0) x (add (add (add (g 0) (g2 0)) (let (h (if (eq (mod n 2) 0) g g2)) (h x))) (f (sub n 1) g g2 x))))",
     );
 
     let proof = prove_tail_recursive_universal(&s, top).expect(
@@ -273,7 +273,7 @@ fn recursion_combined_with_closures_is_out_of_scope() {
     // since it's `prove_tail_recursive_universal`'s job, not this fragment's, to
     // prove what a self-recursive function's *own* body computes.
     let mut s = TermStore::new();
-    let wrapped = source(&mut s, r"rec f n = (\g x. g (g x)) (\y. y + 1) n");
+    let wrapped = source(&mut s, "(rec f (n) ((let (g (lam (y) (add y 1))) (lam (x) (g (g x)))) n))");
 
     assert!(prove_closure_expr(&s, wrapped).is_none());
 }
