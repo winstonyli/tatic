@@ -1,19 +1,22 @@
-//! An interactive read-eval-print loop for tatic: reads each line with `syntax::parse`, evaluates it through the JIT
+//! An interactive read-eval-print loop for tatic: reads each line with `syntax::parse_in`, evaluates it through the JIT
 //! (`jit::JitEngine`, which falls back to the interpreter as it always does), and reports the result and whether it
 //! got a kernel-checked equivalence proof.
 //!
-//! `:let NAME EXPR` defines `NAME` for later lines. The reader has no scope that outlives one `parse` call, so every
-//! later line is read inside one `(let (NAME EXPR) ..)` per definition so far: terms are small and content-addressed,
-//! so a prefix read again costs a little reading and no storage. A name defined twice shadows the earlier one.
+//! `:let NAME EXPR` defines `NAME` for later lines as a row of a table from names to closed value terms. The
+//! expression is evaluated once, where it is defined, and its value is read back into a term (`eval::readback`): an
+//! integer as a literal, a function as its `lam` or `rec` with captured values put in. A later line that uses the name
+//! gets that term directly, so a line's term holds only the definitions it uses. A definition that fails is refused
+//! where it is defined; one that diverges hangs there. A name defined again shadows the earlier row, and earlier
+//! definitions keep the value they were defined with.
 //!
 //! Type `:help` for commands, `:quit` (or Ctrl-D) to exit.
 
 use std::io::{self, BufRead, Write};
 
 use tatic::jit::JitEngine;
-use tatic::lang::eval::EvalError;
+use tatic::lang::eval::{self, Env, EvalError};
 use tatic::lang::syntax;
-use tatic::lang::term::{Hash, TermStore};
+use tatic::lang::term::{Hash, Term, TermStore};
 
 fn print_help() {
     println!("tatic REPL");
@@ -46,61 +49,51 @@ fn let_command(line: &str) -> Option<Result<(String, String), String>> {
     })
 }
 
-/// `tail` inside one `(let (NAME EXPR) ..)` per binding, the first outermost (see the module docs).
-fn with_bindings(bindings: &[(String, String)], tail: &str) -> String {
-    let mut src = String::new();
-    for (name, expr) in bindings {
-        src.push_str(&format!("(let ({name} {expr}) "));
+/// Defines `name` as the value of `expr`, read with the definitions so far and evaluated once: the row (the value as a
+/// term) and the text as typed are kept only when reading and evaluating both succeed. Returns the answer to print,
+/// or the error.
+fn define(store: &mut TermStore, defs: &mut Vec<(String, Hash)>, texts: &mut Vec<String>, name: &str, expr: &str) -> Result<String, String> {
+    let h = syntax::parse_in(store, expr, defs).map_err(|e| format!("parse error in the expression: {e}"))?;
+    let v = eval::eval(store, &Env::Empty, h).map_err(|e| format!("runtime error in the definition: {e:?}"))?;
+    let value = eval::readback(store, &v);
+    let answer = match store.resolve(value) {
+        Term::Lit(n) => format!("defined `{name}` = {n}"),
+        _ => format!("defined `{name}` (a function)"),
+    };
+    defs.push((name.to_string(), value));
+    texts.push(expr.to_string());
+    Ok(answer)
+}
+
+/// What the line's term `h` is when it is not a plain integer: its value's arity, with the line as typed applied to
+/// that many sample arguments, or the error its evaluation ends in. The arity is the value's, not the term's: a call
+/// that returns a function has no `lam` of its own.
+fn describe(store: &mut TermStore, line: &str, h: Hash) -> String {
+    let v = match eval::eval(store, &Env::Empty, h) {
+        Ok(v) => v,
+        Err(e) => return format!("runtime error: {e:?}"),
+    };
+    let mut t = eval::readback(store, &v);
+    if let Term::Lit(n) = store.resolve(t) {
+        return format!("= {n}");
     }
-    src.push_str(tail);
-    src.push_str(&")".repeat(bindings.len()));
-    src
-}
-
-/// The closed term `h` applied to two sample arguments, as text the reader takes, with the names it was typed with.
-fn apply_hint(store: &TermStore, h: Hash, names: &syntax::Names) -> String {
-    format!("({} 1 2)", syntax::print_named(store, h, names))
-}
-
-/// Whether `line` is one term with balanced parentheses, by the reader's delimiters (`docs/syntax.md`). A line is read
-/// inside its bindings' `let`s, so one that closes a wrapper early, leaves it open or adds a second term would be
-/// reported against text the user never typed: such a line is refused here, with an offset in the line.
-fn one_term(line: &str) -> Result<(), String> {
-    let (mut depth, mut terms, mut in_atom) = (0usize, 0usize, false);
-    for (i, c) in line.bytes().enumerate() {
-        let starts = match c {
-            b' ' | b'\t' | b'\n' | b'\r' => None,
-            b')' if depth == 0 => return Err(format!("unexpected `)` (at byte {i})")),
-            b')' => {
-                depth -= 1;
-                None
-            }
-            b'(' => {
-                depth += 1;
-                Some(depth == 1)
-            }
-            _ => Some(depth == 0 && !in_atom),
-        };
-        in_atom = starts.is_some() && c != b'(';
-        if starts == Some(true) {
-            terms += 1;
-            if terms > 1 {
-                return Err(format!("more than one term on the line (at byte {i})"));
-            }
-        }
+    if let Term::Rec(inner) = store.resolve(t) {
+        t = *inner;
     }
-    if depth > 0 { Err(format!("missing `)` (at byte {})", line.len())) } else { Ok(()) }
-}
-
-/// A read error of `with_bindings(bindings, line)` for a `line` that passed `one_term`, with its offset moved into the
-/// line (the bindings were read before, so the error is in the line).
-fn typed_error(bindings: &[(String, String)], e: &syntax::ParseError) -> String {
-    let prefix = with_bindings(bindings, "").len() - bindings.len();
-    format!("{} (at byte {})", e.message, e.pos.saturating_sub(prefix))
+    let mut arity = 0;
+    while let Term::Abs(body) = store.resolve(t) {
+        arity += 1;
+        t = *body;
+    }
+    if arity == 0 {
+        return "a function".to_string();
+    }
+    let args: Vec<String> = (1..=arity).map(|i| i.to_string()).collect();
+    format!("a function of {arity} argument{}, e.g. `({} {})`", if arity == 1 { "" } else { "s" }, line.trim(), args.join(" "))
 }
 
 fn main() {
-    // `parse` and `print` recurse once per nesting level: the loop runs on the checking stack
+    // `parse_in` and the interpreter recurse once per nesting level: the loop runs on the checking stack
     std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(repl).unwrap().join().unwrap();
 }
 
@@ -110,7 +103,9 @@ fn repl() {
 
     let mut store = TermStore::new();
     let mut jit = JitEngine::new();
-    let mut bindings: Vec<(String, String)> = Vec::new();
+    // the table of definitions, and each one's text as typed (for `:env`)
+    let mut defs: Vec<(String, Hash)> = Vec::new();
+    let mut texts: Vec<String> = Vec::new();
 
     let stdin = io::stdin();
     loop {
@@ -142,12 +137,11 @@ fn repl() {
                 continue;
             }
             ":env" => {
-                if bindings.is_empty() {
+                if defs.is_empty() {
                     println!("(no definitions yet)");
-                } else {
-                    for (name, expr) in &bindings {
-                        println!(":let {name} {expr}");
-                    }
+                }
+                for ((name, _), text) in defs.iter().zip(&texts) {
+                    println!(":let {name} {text}");
                 }
                 continue;
             }
@@ -155,39 +149,16 @@ fn repl() {
         }
 
         if let Some(def) = let_command(line) {
-            let (name, expr_src) = match def {
-                Ok(def) => def,
-                Err(e) => {
-                    println!("{e}");
-                    continue;
-                }
-            };
-            // The definition must read (inside everything defined so far) before it is kept: a bad one reports its
-            // error here and does not poison every later line.
-            if let Err(e) = one_term(&expr_src) {
-                println!("parse error in the expression: {e}");
-                continue;
-            }
-            let probe = with_bindings(&bindings, &expr_src);
-            match syntax::parse(&mut store, &probe) {
-                Ok(_) => {
-                    println!("defined `{name}`");
-                    bindings.push((name, expr_src));
-                }
-                Err(e) => println!("parse error in the expression: {}", typed_error(&bindings, &e)),
+            match def.and_then(|(name, expr)| define(&mut store, &mut defs, &mut texts, &name, &expr)) {
+                Ok(answer) | Err(answer) => println!("{answer}"),
             }
             continue;
         }
 
-        if let Err(e) = one_term(line) {
-            println!("parse error: {e}");
-            continue;
-        }
-        let full_src = with_bindings(&bindings, line);
-        let (h, names) = match syntax::parse_named(&mut store, &full_src) {
-            Ok(read) => read,
+        let h = match syntax::parse_in(&mut store, line, &defs) {
+            Ok(h) => h,
             Err(e) => {
-                println!("parse error: {}", typed_error(&bindings, &e));
+                println!("parse error: {e}");
                 continue;
             }
         };
@@ -197,14 +168,8 @@ fn repl() {
                 "= {n}  (kernel-checked equivalence proof: {})",
                 if jit.is_kernel_verified(h) { "yes -- covers every input" } else { "no" }
             ),
-            Err(EvalError::TypeError) => {
-                // Most likely an unapplied function value (the line reduces to a closure, not an integer): show how
-                // to apply it, with its printed form so the arity is visible.
-                println!(
-                    "(doesn't evaluate to a plain integer -- if this defines a function, apply it to arguments, e.g. `{}`)",
-                    apply_hint(&store, h, &names)
-                );
-            }
+            // not a plain integer: most likely a function value, else an error the interpreter names
+            Err(EvalError::TypeError) => println!("({})", describe(&mut store, line, h)),
             Err(e) => println!("runtime error: {e:?}"),
         }
     }
@@ -213,6 +178,8 @@ fn repl() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const FACT: &str = "(rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))";
 
     fn pair(n: &str, e: &str) -> (String, String) {
         (n.to_string(), e.to_string())
@@ -237,54 +204,115 @@ mod tests {
         assert_eq!(let_command(":letx 5"), None);
     }
 
-    #[test]
-    fn bindings_nest_as_lets_in_order() {
-        let bindings = [pair("x", "5"), pair("y", "(add x 1)")];
-        assert_eq!(with_bindings(&bindings, "(mul y 2)"), "(let (x 5) (let (y (add x 1)) (mul y 2)))");
+    /// A session: the store and the table, with `define` and a line's value.
+    #[derive(Default)]
+    struct Session {
+        store: TermStore,
+        defs: Vec<(String, Hash)>,
+        texts: Vec<String>,
     }
 
-    #[test]
-    fn a_name_defined_twice_shadows() {
-        let mut store = TermStore::new();
-        let h = syntax::parse(&mut store, &with_bindings(&[pair("x", "5"), pair("x", "(add x 1)")], "x")).unwrap();
-        assert_eq!(tatic::lang::eval::apply_term(&store, h, &[]).unwrap(), 6);
-    }
+    impl Session {
+        fn define(&mut self, name: &str, expr: &str) -> Result<String, String> {
+            define(&mut self.store, &mut self.defs, &mut self.texts, name, expr)
+        }
 
-    #[test]
-    fn apply_hint_reads_back_and_keeps_the_typed_names() {
-        for src in ["(lam (x y) (add x y))", "(rec f (n) n)", "(if 1 (lam (x) x) (lam (x) x))", "(let (inc (lam (y) (add y 1))) inc)"] {
-            let mut store = TermStore::new();
-            let (h, names) = syntax::parse_named(&mut store, src).unwrap();
-            let hint = apply_hint(&store, h, &names);
-            assert_eq!(hint, format!("({src} 1 2)"));
-            assert!(syntax::parse(&mut store, &hint).is_ok(), "{hint}");
+        fn read(&mut self, line: &str) -> Hash {
+            syntax::parse_in(&mut self.store, line, &self.defs).unwrap_or_else(|e| panic!("{line}: {e}"))
+        }
+
+        fn value(&mut self, line: &str) -> i64 {
+            let h = self.read(line);
+            eval::apply_term(&self.store, h, &[]).unwrap()
+        }
+
+        fn describe(&mut self, line: &str) -> String {
+            let h = self.read(line);
+            describe(&mut self.store, line, h)
         }
     }
 
-    #[test]
-    fn error_offsets_are_in_the_typed_line() {
-        let bindings = [pair("x", "5")];
-        let mut store = TermStore::new();
-        for (line, want) in [("(add x y)", "unbound variable `y` (at byte 7)"), ("(add 1)", "`add` takes two arguments (at byte 0)")] {
-            assert_eq!(one_term(line), Ok(()));
-            let e = syntax::parse(&mut store, &with_bindings(&bindings, line)).unwrap_err();
-            assert_eq!(typed_error(&bindings, &e), want, "{line}: {e}");
-        }
+    fn ok(s: &str) -> Result<String, String> {
+        Ok(s.to_string())
+    }
+
+    fn err(s: &str) -> Result<String, String> {
+        Err(s.to_string())
     }
 
     #[test]
-    fn a_line_that_is_not_one_balanced_term_is_refused_before_wrapping() {
-        for (line, want) in [
-            ("(add 1 2", "missing `)` (at byte 8)"),
-            ("1 2", "more than one term on the line (at byte 2)"),
-            ("(f 1) (g 2)", "more than one term on the line (at byte 6)"),
-            ("1)", "unexpected `)` (at byte 1)"),
-            ("(add 1 2))", "unexpected `)` (at byte 9)"),
-        ] {
-            assert_eq!(one_term(line), Err(want.to_string()), "{line}");
-        }
-        for line in ["1", " (add 1 2) ", "(f(g x))", "((lam (x) x) 5)"] {
-            assert_eq!(one_term(line), Ok(()), "{line}");
+    fn a_definition_is_evaluated_once_and_answers_its_value() {
+        let mut s = Session::default();
+        assert_eq!(s.define("fact", FACT), ok("defined `fact` (a function)"));
+        assert_eq!(s.define("big", "(fact 12)"), ok("defined `big` = 479001600"));
+        let lit = s.store.lit(479001600);
+        assert_eq!(s.defs.last().unwrap().1, lit);
+    }
+
+    #[test]
+    fn a_failing_definition_is_refused_where_it_is_defined() {
+        let mut s = Session::default();
+        assert_eq!(s.define("bad", "(mod 1 0)"), err("runtime error in the definition: DivByZero"));
+        assert!(s.defs.is_empty() && s.texts.is_empty());
+        let seven = s.store.lit(7);
+        assert_eq!(s.read("7"), seven);
+    }
+
+    #[test]
+    fn redefinition_reads_and_keeps_earlier_values() {
+        let mut s = Session::default();
+        s.define("x", "5").unwrap();
+        s.define("y", "(add x 1)").unwrap();
+        s.define("x", "(add x 1)").unwrap();
+        assert_eq!((s.value("x"), s.value("y")), (6, 6));
+        assert_eq!(s.texts, ["5", "(add x 1)", "(add x 1)"]);
+    }
+
+    #[test]
+    fn a_definition_used_at_two_types_is_proved() {
+        let mut s = Session::default();
+        s.define("id", "(lam (x) x)").unwrap();
+        let h = s.read("((id (lam (y) (add y 1))) (id 5))");
+        let mut jit = JitEngine::new();
+        assert_eq!(jit.apply(&s.store, h, &[]), Ok(6));
+        assert!(jit.is_kernel_verified(h), "a let of `id` is typed at one type and loses this proof");
+    }
+
+    #[test]
+    fn a_call_returning_a_closure_is_a_function_value() {
+        let mut s = Session::default();
+        s.define("adder", "(lam (a) (lam (b) (add a b)))").unwrap();
+        assert_eq!(s.define("add5", "(adder 5)"), ok("defined `add5` (a function)"));
+        assert_eq!(syntax::print(&s.store, s.defs.last().unwrap().1), "(lam (v0) (add 5 v0))");
+    }
+
+    #[test]
+    fn definition_errors_have_offsets_in_the_expression() {
+        let mut s = Session::default();
+        s.define("x", "5").unwrap();
+        assert_eq!(s.define("z", "(add x y)"), err("parse error in the expression: unbound variable `y` (at byte 7)"));
+        assert_eq!(s.define("z", "(add 1)"), err("parse error in the expression: `add` takes two arguments (at byte 0)"));
+        assert_eq!(s.define("z", "1 2"), err("parse error in the expression: text after the end of the term (at byte 2)"));
+    }
+
+    #[test]
+    fn describe_gives_the_values_arity() {
+        let mut s = Session::default();
+        s.define("adder", "(lam (a) (lam (b) (add a b)))").unwrap();
+        let rows = [
+            ("(lam (x y) (add x y))", "a function of 2 arguments, e.g. `((lam (x y) (add x y)) 1 2)`"),
+            // the term has no `lam`; the value has one
+            ("(adder 5)", "a function of 1 argument, e.g. `((adder 5) 1)`"),
+            ("(rec f (n) n)", "a function of 1 argument, e.g. `((rec f (n) n) 1)`"),
+            ("(rec f () f)", "a function"),
+            ("(add (lam (x) x) 1)", "runtime error: TypeError"),
+        ];
+        for (line, want) in rows {
+            let got = s.describe(line);
+            assert_eq!(got, want, "{line}");
+            if let Some((_, example)) = got.split_once('`') {
+                s.read(example.trim_end_matches('`'));
+            }
         }
     }
 }

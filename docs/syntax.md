@@ -97,8 +97,13 @@ per-instance certificate proves it, though `denote_closure`'s universal proof de
 ## REPL
 
 `crates/tatic/src/bin/repl.rs` reads each line, runs it through the JIT (falling back to the interpreter as always)
-and reports the value and whether it got a kernel-checked proof. `:let NAME EXPR` defines `NAME` for later lines: the
-reader has no scope that outlives one call, so each later line is read inside one `(let (NAME EXPR) ..)` per
-definition, and a name defined twice shadows the earlier one. Building the REPL surfaced two `compile.rs` bugs (a crash
+and reports the value and whether it got a kernel-checked proof. `:let NAME EXPR` adds a row to a table from names to
+closed value terms: the expression is evaluated once, where it is defined, and its value is read back into a term
+(`eval::readback`: an integer as a literal, a function as its `lam` or `rec` with captured values put in). A later
+line is read with `parse_in`, which puts a row's term where its name is used, so a line's term holds only the
+definitions it uses. For a user: a definition that fails is refused where it is defined; a definition that is a call
+runs once; one definition can be used at several types; a name defined again shadows the earlier row, and earlier
+definitions keep the value they had. A line that is a function answers with its value's arity and an example call.
+Building the REPL surfaced two `compile.rs` bugs (a crash
 on a named recursive function used as a value, and a non-tail self-call that hardcoded `call $f`); see `compile.rs`'s
 tests.
