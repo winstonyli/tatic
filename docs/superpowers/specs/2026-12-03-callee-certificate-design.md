@@ -7,9 +7,11 @@ status: draft
 ## Intent
 
 Goal 1 (`ROADMAP.md`, "Goals") is a JIT on proved equivalence. `statement.rs#call_cycle` gives every closure call the
-whole set of closures of its width, so a module with two closures of one width calls itself and is declined: 638 of
-the test suite's 961 declined terms (639 over all census files; `docs/superpowers/plans/2026-12-02-cleanup.md`, RC1,
-"Spike 2026-12-02"). They are the biggest block between the gate and retiring the model provers (RC1, RC2).
+whole set of closures of its width, so a module with two closures of one width calls itself and is declined: 746 of
+the 748 terms the gate still declines in the test suite's census (run `2026-12-03-gatecov-census-fr`: 1058 of 1806
+Accepted, 2 over the work budget; the 746 are the 638 of `docs/superpowers/plans/2026-12-02-cleanup.md`, RC1, "Spike
+2026-12-02", and the 108 two-width terms the width check then freed). They are what is left between the gate and
+retiring the model provers (RC1, RC2).
 
 This spec makes the gate accept a module whose closure calls dispatch over a per-site **callee class** (the closures
 that site can enter), with one position per lambda *occurrence*. A prototype (branch `spike-rc1-unshared`, head
@@ -19,21 +21,22 @@ that site can enter), with one position per lambda *occurrence*. A prototype (br
 
 The statement relates the machine and the source reading. Both dispatch over a closed set `S` and answer `z` on a
 callee outside it (`machine.rs#dynamic_set`, `machine/statement.rs#Ctxt`). Three facts make that sound; today the
-first holds by construction and the second and third by `compile.rs`, not the gate.
+first holds by construction, the second by the gate's width check and the third by `typing.rs`.
 
 - **F1, the machine is the wasm.** The real `call_indirect` enters exactly `S`, and traps outside it. Today `S` is the
   width set and wasm's typed dispatch makes F1 true. A class smaller than the width set breaks F1 unless the wasm
   itself is narrowed.
 - **F2, the source reading is the term.** `S` contains every closure the interpreter can enter at the site, so `z`
-  never stands where the interpreter has a value. Today `compile.rs#build` declines a module where a closure of one
-  width reaches a call of another (`ir::Module::flow_widths_agree`); the gate does not check that (`PARKED.md`,
-  "Closures of more than one arity in one module").
+  never stands where the interpreter has a value. Today `S` is the width set and the gate shows, by its own reading
+  of the term, that no call reaches a closure of another width: `crates/tatic/src/proof/gate/widths.rs`, a union-find
+  over value slots seeded with each lambda's arity (`PARKED.md`, "Closures of more than one arity in one module").
+  That reading already computes, for every call, a class of slots a closure can come from; it keeps only the widths.
 - **F3, well typed.** Compiled words are untyped, so an `Int` called returns garbage. Held by `typing.rs#well_typed`
   before the gate (`jit.rs#try_install`), fuzzed, not proved. A class cannot fix an ill-typed term.
 
 Where F2 can come from is the design question.
 
-## Measured facts (emulator counts are of the 747 terms that meet the cycle check)
+## Measured facts (emulator counts are of the 747 terms that meet the cycle check; all predate the width check)
 
 - Acyclic by what a call's edges follow (`docs/runs/2026-12-02/scripts/rc1_classes.py --narrow`, third spike): per
   width 0 (so option d below gives 0); per site with one flow fact per function 129; per site per known call 544; per
@@ -63,8 +66,9 @@ Where F2 can come from is the design question.
 **Searched:** (1) the class id as an interned global: removed (a class is module data, in c a table). (2) The
 occurrence registry: kept weaker, the gate counts occurrences itself (D3). (3) The conditional second build: removed,
 always unshare (D2), pending the stage 2 measurement. (4) The flow pass: a per-width class gives 0 of 747, and a
-syntactic class is a flow pass by another name; kept, as `ir::Flow` grown (D4). (5) The gate's width check (about 100
-lines, plan "Two widths and `div`, design survey 2026-12-03") is never written; e avoids it.
+syntactic class is a flow pass by another name; under f it is the gate's own and the compiler's is deleted, under e
+it is `ir::Flow` grown (D4). (5) The certificate: under f the gate derives the class, so nothing is emitted to check.
+(6) The gate's width check: e deletes it (272 lines), f makes it the class.
 
 - **a. A certificate the gate checks.** The compiler emits per-site classes; the gate re-derives them with its own
   flow reading and refuses a class that misses a flow. Closest to the prototype (its `flow.rs`, 144 lines). Cost: a
@@ -79,6 +83,14 @@ lines, plan "Two widths and `div`, design survey 2026-12-03") is never written; 
   (`if idx not in class then unreachable`) fails the gate's reading, which would see the width set behind it. c gives
   F1 and not F2.
 - **d. Width filtering and unsharing, no class.** The status quo: 0 of 747 acyclic. Rejected by the count.
+- **f. The gate's width check yields the class** (from this codebase: it exists since 2026-12-03). Take c. Each seed of
+  `widths.rs` carries its lambda's position beside its arity; a call's class is the positions seeded in its head's
+  class, and "one width per class" becomes a property of the class. The gate computes the tables and compares them
+  with the printed ones, so F2 is checked (given F3), nothing is emitted for it to trust, and `Accepted` keeps meaning
+  "every input". Cost: the reach is unmeasured. The check is a unification (every unknown call's arguments share one
+  class, `any_args`), coarser than the 0-CFA the 747 count used; the emulator's unification row gave 747 unshared, but
+  on its own handling of unknown calls. Stage 0 counts it. Rests on `well_typed` and `jit/shape.rs`, as the width
+  check already does.
 - **e. Class checked by running.** Take c, and drop F2 from the gate: accept a class the compiler guessed, and make the
   engine answer a class-miss trap of installed code by the interpreter. The theorem says machine equals source
   reading; a value from the code is a value the reading produced without once answering `z`, and every in-class step
@@ -88,7 +100,8 @@ lines, plan "Two widths and `div`, design survey 2026-12-03") is never written; 
   `jit.rs#is_kernel_verified` and the `Compiled` docs ("for every input") weaken likewise. Install time is stricter:
   `verify()` still refuses (`FailedVerification`) an install whose samples trap where the interpreter answers, so a
   rerun happens only off the samples. Unverified: the monotonicity above for every record kind (argued from
-  `machine/source.rs#Src` and `machine/statement.rs#Ctxt`, not tested).
+  `machine/source.rs#Src` and `machine/statement.rs#Ctxt`, not tested). Under e the width check and its `Pointer`
+  record rule are deleted: a crossed width is a class miss like any other.
 
 **Prior art as rivals.** CFA (0-CFA, k-CFA, Steensgaard) is the flow pass: a is "CFA, then check", and the emulator's
 Steensgaard row loses 620 of 747 on shared positions. Typed closure conversion gives a class by type; here types are
@@ -97,7 +110,7 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
 is e's proof backing: a theorem that makes every trap-and-rerun sound, so speculation can only cost time. Not read
 beyond `docs/related-work/`; no claim here depends on their details.
 
-## Design (the recommended shape: c with e; a is the alternative if e is refused)
+## Design (c with f, the recommended shape; D4 and D5 are what e changes)
 
 - **D1 One class mechanism.** `Ins::CallIndirect` carries the table only; the table's declared width is the wasm type.
   The module's table list (each a sorted set of positions) replaces `dynamic_set`/`dynamic_sets` and the `dynamic`
@@ -112,11 +125,11 @@ beyond `docs/related-work/`; no claim here depends on their details.
 - **D3 Reading.** The gate reads a lambda occurrence's position by counting occurrences in its owner's body in the
   traversal order the source reading already uses; the compiler's registry is checked against that count
   (`gate.rs#build` already compares records to the term), not trusted.
-- **D4 Flow pass** is the untrusted compiler's: `ir::Flow` (a union-find over width classes, with the argument,
-  parameter, result and return edges) grown to per-site, per-occurrence classes. Under e its output is a hint; quality
-  sets coverage, never soundness. `Module::flow_widths_agree` stays through stage 2: it keeps an always-trapping
-  mixed-width module from installing (`verify()` would refuse it anyway), and the new classes subsume it.
-- **D5 Engine.** `JitEngine::apply` answers a class-miss trap (wasmtime's indirect-call-to-null trap code) by the
+- **D4 Flow pass.** Under f there is one, the gate's (`widths.rs#closures` returns the tables); `compile.rs` calls it
+  to fill the tables it prints, and `ir::Flow`, `Module::flow_widths_agree` and `flow_probe_tests.rs` are deleted (the
+  gate's reading is trusted, so the compiler may use it; the reverse is what the independence test forbids). Under e
+  the pass is the compiler's (`ir::Flow` grown to per-site classes), a hint: quality sets coverage, never soundness.
+- **D5 Engine (e only).** `JitEngine::apply` answers a class-miss trap (wasmtime's indirect-call-to-null trap code) by the
   interpreter and counts it in `jit.rs#Stats` (a `reruns` field). Other traps (stack, memory, a real error) keep
   today's handling, so no rerun is run on exhaustion. A term whose reruns pass a bound N is demoted to
   `NoUniversalProof`, so a class that misses on a common path is slower once, not on every call; N is set at stage 1.
@@ -125,56 +138,63 @@ beyond `docs/related-work/`; no claim here depends on their details.
 
 - **Lives in:** the table list and `CallIndirect`'s operand in `crates/tatic-wasm/src/machine.rs` and `print.rs`; the
   table's emission in `crates/tatic/src/jit/lower_wat.rs`; the class pass in `jit/ir.rs` (`Flow`) and `compile.rs`;
-  the occurrence count in `proof/gate.rs`; the rerun in `jit.rs`.
+  the occurrence count in `proof/gate.rs`; under f the class in `proof/gate/widths.rs`; under e the rerun in `jit.rs`.
 - **Replaces:** `call_cycle`'s whole-width over-approximation (its edges follow classes; the check stays as the
   invariant); the by-width derivation of `dynamic_sets`.
-- **Deletes (under e):** in `gate.rs#build`, the `arities` set, its `call_arities` use and the `arities.len() <= 1`
-  conjunct of `fast` (the other two conjuncts stay), plus what only they used; at stage 3, `flow_widths_agree`, its
-  call at `compile.rs:198` and `flow_probe_tests.rs`; once stage 2 passes, RC1's model provers and `jit.rs#kernel_verify`,
-  then RC2's scope API and `scripts/check/lemma_param_check.sh`. The `PARKED.md` entry "Closures of more than one
-  arity in one module" loses its gate-guard half; it stays for the curry and nested-call half. The fuzz guard above is
-  rewritten: its "wrong arity reaches no proof" outcome was the cycle check declining a sound term, so it asserts
-  agreement and a count of installs, and a mutant class (a member dropped, reached only off the samples like the
-  fuzz's `OFF_SAMPLE` 777 branch) must show installed then rerun in `stats`.
-- **Avoids adding:** the term-level width check (about 100 lines) that a would need.
-- **Adds:** the per-site class in `Flow` (a delta, untrusted), the occurrence count (about 30, trusted), table
-  printing and the table list (about 40, trusted, counted with the printer), the rerun (about 20).
-- **Parks (same commit as stage 1):** real recursion stays cyclic; the conditional second build (D2); b. Docs to fix
+- **Deletes:** under f, `ir::Flow`, `flow_widths_agree`, its call in `compile.rs#build` and `flow_probe_tests.rs`
+  (stage 2); under e, `proof/gate/widths.rs` and the `Pointer` record rule instead. Either way, once stage 2 passes:
+  RC1's model provers and `jit.rs#kernel_verify`, then RC2's scope API and `scripts/check/lemma_param_check.sh`. The
+  fuzz guard above is rewritten: its "wrong arity reaches no proof" outcome was the cycle check declining a sound
+  term, so it asserts agreement and a count of installs; under f a mutant table (a member dropped) must be `Rejected`,
+  under e it must show installed then rerun in `stats` (reached only off the samples, like `OFF_SAMPLE` 777).
+- **Adds:** the occurrence count (about 30, trusted), table printing and the table list (about 40, trusted, counted
+  with the printer); under f a position on each seed and the class read-out (a delta to `widths.rs`, trusted); under
+  e the per-site class in `Flow` (untrusted) and the rerun (about 20).
+- **Parks (same commit as stage 1):** real recursion stays cyclic; the conditional second build (D2); b; e if f is
+  built. Docs to fix
   when built: `docs/TOUR.md` (tables, the class pass), `docs/tier-cycle/` for the findings.
 
 ## Decision needed
 
-**Where F2 comes from.** Recommended: **e**, with c (the wasm is narrowed, not optional under a or e) and always
-unshare per occurrence. It adds no checker, makes a wrong class cost time, and removes the width check; the price is
-D5's contract. Not recommended: **a**, a second flow reading in the gate; **b**, kernel lemmas; **d**, width only.
+**Where F2 comes from** (c, the narrowed wasm, and unsharing per occurrence are common to both).
+
+- **f (recommended), if stage 0 shows its reach.** One trusted reading gives width and class, `Accepted` keeps meaning
+  every input, the compiler's flow pass is deleted, and the engine is untouched. Con: reach unmeasured; the trusted
+  check grows by the class read-out.
+- **e (no surveyed system has it).** Deletes the trusted width check, and a wrong class costs time, not soundness.
+  Con: `apply`'s contract weakens to "a value agrees, a class miss reruns", and it adds the rerun, its counter and the
+  demotion bound. It is also the fallback for the terms f's unification cannot separate, and can be added after f.
+- Not recommended: **a**, a certificate and a second reading where f needs neither; **b**, kernel lemmas; **d**.
 
 ## Stages and pass conditions
 
-1. **Tables and the rerun, no narrowing.** Per-class tables with every class the width set; the table list moved to
-   typed module data; `JitEngine::apply` reruns on a class-miss trap. Pass: `bash scripts/check/all.sh`,
+0. **Spike: f's reach** (throwaway, on the prototype's unsharing). Seeds carry positions; count, of the 746
+   cycle-declined terms, those whose calls are acyclic over the gate's classes. Decides f against e: f needs the
+   count near the 0-CFA's (747 of 747 on the emulator); a large shortfall means e, or f with e for the rest.
+1. **Tables, no narrowing.** Per-class tables with every class the width set; the table list moved to typed module
+   data; under e, `JitEngine::apply` reruns on a class-miss trap. Pass: `bash scripts/check/all.sh`,
    `proof/tests/baseline.rs#VERDICTS` unchanged, wasm bytes unchanged except the table declarations (goldens
-   regenerated and diffed; the table cost is measured here), the mutant test above, a stack-exhaustion trap that does
-   not rerun, and a two-width module that is Accepted or falls back.
-2. **The class pass and unshared positions.** Pass: on the 638 cycle-declined terms of the test suite the gate Accepts
-   at least what the prototype did (332 at 2^21, 535 at 2^23, none cyclic); the compile fuzz and the over-application
-   fuzz pass with the rewritten guard; the 884 formerly Accepted terms keep their verdicts, with wasm and gate work
-   within a bound set from stage 1's table measurement (1.2 times median is a guess to revise there).
-3. **Delete.** Remove the guard, `flow_widths_agree`, then the provers and the scope API as their own plan (RC1, RC2),
-   once the install census shows prover-only installs equal to the named residue: the 13 `div` terms and the
-   over-budget terms. Retiring then sends them to the interpreter, and the fuzz's `universal_proof_count > 0` and
-   `kernel_verified_count > 0` assertions change with it.
+   regenerated and diffed; the table cost is measured here), the mutant test above (under e also a stack-exhaustion
+   trap that does not rerun).
+2. **Classes and unshared positions.** Pass: of the 746 cycle-declined terms the gate Accepts at least what the
+   prototype did on its 638 (332 at 2^21, 535 at 2^23, none cyclic); the compile fuzz and the over-application fuzz
+   pass with the rewritten guard; the 1058 Accepted terms keep their verdicts, with wasm and gate work within a bound
+   set from stage 1's table measurement (1.2 times median is a guess to revise there).
+3. **Delete** the provers and the scope API as their own plan (RC1, RC2), once the install census shows prover-only
+   installs equal to the named residue, the over-budget terms. Retiring then sends them to the interpreter, and the
+   fuzz's `universal_proof_count > 0` and `kernel_verified_count > 0` assertions change with it.
 
 ## Open risks
 
 - **Real recursion stays cyclic** under every class; cutting a real cycle is sound under e (the code traps on the cut
   edge) but costs a rerun on every run that takes it, so it is not a goal.
-- **A real-error trap** (divide by a variable zero) keeps today's handling, so it does not run twice.
+- **f's unification may be too coarse** where closures pass through unknown calls; stage 0 measures it before anything
+  is built.
 - **Unmeasured:** the code size of tables, the cost of unsharing on modules that never needed it, per-site proof work
   against the budget (the census shows the 2^21 and 2^23 counts only).
 
 ## Out of scope
 
 The work budget (306 terms are over 2^21 and 103 over 2^23: a statement-size question, not a class one; both budgets
-are reported at every stage); `div` (13 terms, `PARKED.md`, "Div as a partial row"); two-width modules beyond what e
-frees; curried-at-two-widths calls; capturing real recursion as a cycle-free class; changing `well_typed`; the miner
-and the kernel's proofs.
+are reported at every stage); curried-at-two-widths calls; capturing real recursion as a cycle-free class; changing
+`well_typed`; the miner and the kernel's proofs.
