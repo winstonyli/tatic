@@ -247,17 +247,6 @@ fn stream_candidates(ops: &[usize], salt: usize, budget: usize, levels: usize) -
     shuffled(laws, salt).into_iter().map(|(a, b)| ((a, b), level[&a].max(level[&b]))).collect()
 }
 
-/// What a stream's filter says of a candidate law.
-#[derive(Clone, Copy, PartialEq)]
-enum Verdict {
-    /// The table leaves it open and it agrees on `width8`'s inputs: kept.
-    Open,
-    /// Both sides have one normal form.
-    Closed,
-    /// It fails on one of `width8`'s inputs.
-    Refuted,
-}
-
 /// A stream's filter state: the normal forms and width-8 values its candidates share.
 struct Filter {
     memo: crate::classes::NormalForms,
@@ -268,16 +257,11 @@ impl Filter {
     fn new() -> Filter {
         Filter { memo: Default::default(), r8: width8() }
     }
-    /// `(a, b)`'s verdict; run in `tatic_kernel::scoped`.
-    fn judge(&mut self, job: &Job, a: &Term, b: &Term) -> Verdict {
+    /// Whether `(a, b)` is kept: the table leaves it open (its sides' normal forms differ) and it agrees on `width8`'s
+    /// inputs. Run in `tatic_kernel::scoped`.
+    fn keeps(&mut self, job: &Job, a: &Term, b: &Term) -> bool {
         let c = crate::classes::Classes::get();
-        if c.normalize(job, 4, 3, a, &mut self.memo) == c.normalize(job, 4, 3, b, &mut self.memo) {
-            Verdict::Closed
-        } else if !self.r8.agree(a, b) {
-            Verdict::Refuted
-        } else {
-            Verdict::Open
-        }
+        c.normalize(job, 4, 3, a, &mut self.memo) != c.normalize(job, 4, 3, b, &mut self.memo) && self.r8.agree(a, b)
     }
 }
 
@@ -297,9 +281,8 @@ pub fn stream_laws(ops: &[usize], salt: usize, budget: usize, levels: usize) -> 
     let mut out = vec![];
     tatic_kernel::scoped(|| {
         for (law, level) in cands {
-            match filter.judge(job, &law.0, &law.1) {
-                Verdict::Closed | Verdict::Refuted => {}
-                Verdict::Open => out.push((law, level)),
+            if filter.keeps(job, &law.0, &law.1) {
+                out.push((law, level));
             }
         }
     });
@@ -322,9 +305,8 @@ pub fn stream_sequence(salt: usize, levels: usize) -> std::sync::Arc<LazySeq> {
 /// The sequences for `salt` at each of `levels`, from one build of the streams at the deepest of them that is not built
 /// yet: a process that needs several asks for them together, deepest work done once (the shallower are its laws of
 /// lower depth, `at_depth`). Each is built once per process, salt and growth count, on `STREAM_THREADS` threads
-/// (default 4, so three gate processes fill the 12-core cap; clamped to 1..=12; 4 threads: 5.4 s and 2.8 GB against
-/// 15.4 s and 1.4 GB serial, run `2026-10-27-cu18-seqmem-b`). The build grows and groups the streams' candidates; the
-/// filter runs later, only as far as a sequence is read (`LazySeq`).
+/// (default 4, so three gate processes fill the 12-core cap; clamped to 1..=12). The build grows and groups the streams'
+/// candidates; the filter runs later, only as far as a sequence is read (`LazySeq`).
 pub fn stream_sequences(salt: usize, levels: &[usize]) -> Vec<std::sync::Arc<LazySeq>> {
     stream_sequences_over(&stream_sets(), salt, levels)
 }
@@ -347,9 +329,12 @@ pub fn stream_sequences_over(sets: &[Vec<usize>], salt: usize, levels: &[usize])
 /// is asked. A verdict is a pure function of the law, so any order of asking gives the stream `stream_laws` gives.
 struct LazyStream {
     cands: Vec<((Term, Term), usize)>,
-    /// `verdicts[i]`: candidate `i`'s verdict, `None` until asked.
-    verdicts: Vec<Option<Verdict>>,
-    filter: Filter,
+    /// `kept[i]`: whether candidate `i` is kept (`Filter::keeps`), `None` until asked.
+    kept: Vec<Option<bool>>,
+    /// Candidates not asked yet.
+    unasked: usize,
+    /// The filter's memos, dropped with the last verdict: a sequence read whole keeps the verdicts, not 56 filters.
+    filter: Option<Filter>,
 }
 
 /// A view of one stream at one depth: the kept laws of depth at most the view's, read up to candidate `pos`.
@@ -369,18 +354,28 @@ impl LazyStream {
         let job = &Job::new(Setup::process());
         tatic_kernel::scoped(|| {
             while view.laws.len() < want && view.pos < self.cands.len() {
-                let i = view.pos;
+                let (law, depth) = self.cands[view.pos];
+                if depth <= levels {
+                    let kept = match self.kept[view.pos] {
+                        Some(k) => k,
+                        None => {
+                            let k = self.filter.get_or_insert_with(Filter::new).keeps(job, &law.0, &law.1);
+                            self.kept[view.pos] = Some(k);
+                            self.unasked -= 1;
+                            k
+                        }
+                    };
+                    if kept {
+                        view.laws.push(law);
+                    }
+                }
+                // after the verdict is stored: a filter that unwinds leaves the candidate unread, not skipped
                 view.pos += 1;
-                let (law, depth) = self.cands[i];
-                if depth > levels {
-                    continue;
-                }
-                let v = *self.verdicts[i].get_or_insert_with(|| self.filter.judge(job, &law.0, &law.1));
-                if v == Verdict::Open {
-                    view.laws.push(law);
-                }
             }
         });
+        if self.unasked == 0 {
+            self.filter = None;
+        }
     }
 }
 
@@ -398,7 +393,7 @@ fn build_lazy_streams(sets: &[Vec<usize>], salt: usize, budget: usize, levels: u
                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
                 let Some(ops) = sets.get(i) else { break built };
                 let cands = stream_candidates(ops, salt, budget, levels);
-                built.push((i, LazyStream { verdicts: vec![None; cands.len()], cands, filter: Filter::new() }));
+                built.push((i, LazyStream { kept: vec![None; cands.len()], unasked: cands.len(), cands, filter: None }));
             }
         };
         let handles: Vec<_> = (0..threads.min(sets.len())).map(|_| std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn_scoped(sc, worker).unwrap()).collect();
@@ -418,6 +413,8 @@ fn build_lazy_streams(sets: &[Vec<usize>], salt: usize, budget: usize, levels: u
 /// so up to one round of 56 laws more than asked).
 pub struct LazySeq {
     streams: std::sync::Arc<Vec<std::sync::Mutex<LazyStream>>>,
+    /// Each stream's candidate count (fixed at the build): a reader that needs no filtering takes no stream's lock.
+    lens: Vec<usize>,
     levels: usize,
     threads: usize,
     state: std::sync::Mutex<SeqState>,
@@ -437,7 +434,8 @@ struct SeqState {
 impl LazySeq {
     fn new(streams: std::sync::Arc<Vec<std::sync::Mutex<LazyStream>>>, levels: usize, threads: usize) -> LazySeq {
         let views = streams.iter().map(|_| Default::default()).collect();
-        LazySeq { streams, levels, threads, state: std::sync::Mutex::new(SeqState { views, ..Default::default() }) }
+        let lens = streams.iter().map(|s| s.lock().unwrap_or_else(|e| e.into_inner()).cands.len()).collect();
+        LazySeq { streams, lens, levels, threads, state: std::sync::Mutex::new(SeqState { views, ..Default::default() }) }
     }
 
     /// The sequence of no law.
@@ -453,7 +451,7 @@ impl LazySeq {
     fn ensure(&self, n: usize) {
         let mut guard = self.lock();
         let st = &mut *guard;
-        let cap = self.streams.iter().map(|s| s.lock().unwrap_or_else(|e| e.into_inner()).cands.len()).max().unwrap_or(0);
+        let cap = self.lens.iter().copied().max().unwrap_or(0);
         while st.seq.len() < n && !st.done {
             // the rounds the shortfall needs if no law repeats: one more round gives one law per stream
             let more = (n - st.seq.len()).div_ceil(self.streams.len().max(1)).max(1);
@@ -480,7 +478,7 @@ impl LazySeq {
 
     /// Every view has read its whole stream.
     fn ended(&self, st: &SeqState) -> bool {
-        self.streams.iter().zip(&st.views).all(|(s, v)| v.lock().unwrap_or_else(|e| e.into_inner()).pos >= s.lock().unwrap_or_else(|e| e.into_inner()).cands.len())
+        self.lens.iter().zip(&st.views).all(|(&len, v)| v.lock().unwrap_or_else(|e| e.into_inner()).pos >= len)
     }
 
     /// Every stream's view holds `want` laws, or its stream ended: on `threads` threads, each taking the next stream.

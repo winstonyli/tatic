@@ -666,7 +666,7 @@ type Seen = hashbrown::HashTable<(u64, Reached)>;
 const ARENA_KEEP: usize = 1024;
 
 /// The tables of one `join_search`, which its job keeps between searches so each starts with the room the last grew
-/// (a search reaches 55 terms on average, so tables built fresh doubled about four times each: docs/runs/2026-12-03/scripts/tp3_growth.py).
+/// (a search reaches 55 terms on average, so tables built fresh doubled about four times each: `docs/runs/2026-12-03/scripts/tp3_growth.py`).
 /// `join_search` takes it, leaves it empty and puts it back; nothing in it is read in table order (`seen` is only looked
 /// up, `pending` pops by a total order) or outlives a search (`store`'s indices are into this search's `store`).
 #[derive(Default)]
