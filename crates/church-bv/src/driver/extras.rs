@@ -153,6 +153,22 @@ fn filter(served: &[(Term, Term)], held: &[(Term, Term)]) -> impl Fn(&(Term, Ter
 /// The variable `EXTRAS_N` overrides it.
 const EXTRAS_N: usize = 319;
 
+/// The first `want` laws of `seq` that `keep` keeps, in order (fewer if it ends first): `seq.iter().filter(keep).take(want)`,
+/// reading `seq` in chunks, so only as far as the `want` laws need.
+fn take_kept(seq: &crate::streams::LazySeq, keep: &dyn Fn(&(Term, Term)) -> bool, want: usize) -> Vec<(Term, Term)> {
+    let (mut out, mut at) = (vec![], 0);
+    while out.len() < want {
+        let chunk = seq.range(at, at + (want - out.len()).max(64));
+        if chunk.is_empty() {
+            break;
+        }
+        at += chunk.len();
+        let room = want - out.len();
+        out.extend(chunk.into_iter().filter(|l| keep(l)).take(room));
+    }
+    out
+}
+
 /// Draws one scope's extras (spec §1-3; docs/tier-cycle/ "Count and slicing"): the stream sequence at the scope's
 /// salt (+ 1000 × `GEN_DRAW`, default 0) grown as deep as the deepest held-out band (`held_levels`), every phase and
 /// size, the first laws the filter keeps against the laws `scope`'s loops serve and the held-out laws, n (`EXTRAS_N`)
@@ -170,13 +186,14 @@ pub(super) fn scope_extras(setup: &Setup, scope: &mut [LoopCfg]) -> Result<(), S
     let keep = filter(&served, &held);
     // with `EXTRAS_SELECT` each mine gets its whole pool and the miner keeps n (`ExtrasPlan::child_env`, `run_loop`)
     let per_mine = plan.per_mine();
-    let mut laws: Vec<(Term, Term)> = deep.iter().filter(|l| keep(l)).take(scope.len() * mines * per_mine).copied().collect();
-    let short = |laws: &[(Term, Term)], per: usize, what: &str, of: usize| {
+    let mut laws = take_kept(&deep, &keep, scope.len() * mines * per_mine);
+    // the error reads the whole sequence's length: the filter runs to its end, on a run that stops anyway
+    let short = |laws: &[(Term, Term)], per: usize, what: &str, of: &crate::streams::LazySeq| {
         extra_slices(laws.len(), scope.len(), mines, per).map_err(|short| {
-            format!("{}: the {what}extras sequence of {of} laws keeps {}, {short} short of {} loops x {mines} mines x POOL {pool} x n {n}", c.out.display(), laws.len(), scope.len())
+            format!("{}: the {what}extras sequence of {} laws keeps {}, {short} short of {} loops x {mines} mines x POOL {pool} x n {n}", c.out.display(), of.total(), laws.len(), scope.len())
         })
     };
-    let mut at = short(&laws, per_mine, "", deep.len())?;
+    let mut at = short(&laws, per_mine, "", &deep)?;
     // `LT_ON_TOP=1`: each mine's slice, then its `lt_share` of the `lt` streams' own deep sequence, filtered alike
     if num(&|k| cfg_var(&c, k), "LT_ON_TOP", 0) == 1 && per_mine > 0 {
         if plan.by.is_some() {
@@ -184,12 +201,12 @@ pub(super) fn scope_extras(setup: &Setup, scope: &mut [LoopCfg]) -> Result<(), S
         }
         let m = crate::streams::lt_extras(&|k| cfg_var(&c, k), per_mine);
         let deep_lt = &crate::streams::stream_sequences_over(&crate::streams::lt_stream_sets(), salt, &[crate::classes::held_levels(HELD_BANDS.into_iter().max().unwrap())])[0];
-        let lt: Vec<(Term, Term)> = deep_lt.iter().filter(|l| keep(l)).take(scope.len() * mines * m).copied().collect();
-        let lt_at = short(&lt, m, "lt ", deep_lt.len())?;
+        let lt = take_kept(deep_lt, &keep, scope.len() * mines * m);
+        let lt_at = short(&lt, m, "lt ", deep_lt)?;
         laws = at.iter().zip(&lt_at).flat_map(|(a, b)| laws[a.clone()].iter().chain(&lt[b.clone()]).copied().collect::<Vec<_>>()).collect();
         at = extra_slices(laws.len(), scope.len(), mines, per_mine + m).expect("the blocks fit by construction");
     }
-    println!("GEN {}: n {n}, pool {pool}, select {:?}, {} laws from a sequence of {}", c.out.display(), plan.by, laws.len(), deep.len());
+    println!("GEN {}: n {n}, pool {pool}, select {:?}, {} laws from a sequence read to {} laws", c.out.display(), plan.by, laws.len(), deep.read());
     let laws = std::sync::Arc::new(laws);
     for (i, cfg) in scope.iter_mut().enumerate() {
         cfg.extras = laws.clone();
@@ -202,11 +219,11 @@ pub(super) fn scope_extras(setup: &Setup, scope: &mut [LoopCfg]) -> Result<(), S
 /// The sequence `scope_extras` draws from: grown as deep as the deepest held-out band at `salt`, built once per process,
 /// salt and growth count (its `STREAMS` lines give the time); where the served laws' salt (`shuffle`) is the extras', one
 /// build gives both sequences. A mine that takes no law (`EXTRAS_N=0`) needs none.
-fn extras_sequence(plan: &crate::miner::ExtrasPlan, salt: usize, shuffle: usize) -> std::sync::Arc<Vec<(Term, Term)>> {
+fn extras_sequence(plan: &crate::miner::ExtrasPlan, salt: usize, shuffle: usize) -> std::sync::Arc<crate::streams::LazySeq> {
     use crate::classes::{held_levels, HELD_BANDS};
     let deep_levels = held_levels(HELD_BANDS.into_iter().max().unwrap());
     if plan.per_mine() == 0 {
-        Default::default()
+        std::sync::Arc::new(crate::streams::LazySeq::empty())
     } else if salt == shuffle {
         stream_sequences(salt, &[deep_levels, STREAM_LEVELS]).swap_remove(0)
     } else {
@@ -214,9 +231,37 @@ fn extras_sequence(plan: &crate::miner::ExtrasPlan, salt: usize, shuffle: usize)
     }
 }
 
+/// What the loops and the extras read of salts 1-3's sequences is the eager build's: the three phases' first 300 laws, and
+/// the first laws the filter keeps against them and the held-out laws (`take_kept`, as `scope_extras` takes them, with 3
+/// loops of 2 mines of the default n), law for law; and the lazy build read far less than the whole sequence. The eager
+/// build is `streams::build_streams` filtering every stream whole. About 30 s a salt on 4 threads and 6 GB.
+#[test]
+#[ignore]
+fn the_lazy_streams_serve_what_the_eager_ones_do() {
+    use crate::classes::{held_laws, held_levels, HELD_BANDS};
+    use crate::streams::{build_streams, merge_streams, residue, stream_sequences, stream_sets, STREAM_BUDGET};
+    let deep = held_levels(HELD_BANDS.into_iter().max().unwrap());
+    let held: Vec<(Term, Term)> = HELD_BANDS.into_iter().flat_map(held_laws).chain(crate::held_lt::held_lt_laws()).collect();
+    for salt in 1..=3 {
+        let eager = build_streams(&stream_sets(), salt, STREAM_BUDGET, deep, 4);
+        let (deep_seq, loops_seq) = (merge_streams(&eager, deep), merge_streams(&eager, STREAM_LEVELS));
+        drop(eager);
+        let lazy = stream_sequences(salt, &[deep, STREAM_LEVELS]);
+        let served: Vec<(Term, Term)> = (1..=3).flat_map(|p| lazy[1].window(p, 0, 300)).collect();
+        assert!(served == (1..=3).flat_map(|p| residue(&loops_seq, p, 0, 300)).collect::<Vec<_>>(), "salt {salt}: served laws differ");
+        let (keep_lazy, want) = (filter(&served, &held), 3 * 2 * EXTRAS_N);
+        let got = take_kept(&lazy[0], &keep_lazy, want);
+        let keep_eager = filter(&served, &held);
+        let expect: Vec<(Term, Term)> = deep_seq.iter().filter(|l| keep_eager(l)).take(want).copied().collect();
+        assert!(got.len() == want && got == expect, "salt {salt}: extras differ ({} against {})", got.len(), expect.len());
+        println!("LAZY salt {salt}: deep read {} of {}, loops' read {} of {}", lazy[0].read(), deep_seq.len(), lazy[1].read(), loops_seq.len());
+        assert!(lazy[0].read() * 10 < deep_seq.len() && lazy[1].read() * 10 < loops_seq.len());
+    }
+}
+
 /// A mine that takes no law (`EXTRAS_N=0`) builds no sequence: the deep build takes about 30 s.
 #[test]
 fn no_extras_sequence_when_mines_take_none() {
     let plan = crate::miner::ExtrasPlan::from_vars(&Setup::with_env(vec![("EXTRAS_N".into(), "0".into())]), EXTRAS_N).unwrap();
-    assert!(extras_sequence(&plan, 0, 0).is_empty());
+    assert_eq!(extras_sequence(&plan, 0, 0).total(), 0);
 }

@@ -1,5 +1,5 @@
-//! The law supply: operator-set streams of open laws (`stream_laws`), merged round-robin per salt into the memoized
-//! sequence the loops and the extras read (`stream_sequence`), and the phase windows over it (`residue`).
+//! The law supply: operator-set streams of open laws (`stream_candidates`, filtered on demand by `LazyStream`), merged round-robin per salt into the memoized
+//! sequence the loops and the extras read (`stream_sequence`, a `LazySeq`), and the phase windows over it (`residue`).
 
 use super::rewrite::Node;
 use super::search::{leaves3, mk};
@@ -89,10 +89,10 @@ pub fn top_words(lt_on_top: bool) -> &'static [usize] {
 /// A served window (phase `phase`'s residue of `stream_sequence(salt)`, `laws` of them from `skip`), with `lt_on_top`
 /// the `lt` streams' own sequence's window at `lt_share` after it: the 56 streams' laws are the same with or without.
 pub fn served_window(salt: usize, phase: usize, skip: usize, laws: usize, lt_on_top: bool) -> Vec<(Term, Term)> {
-    let mut w = residue(&stream_sequence(salt, STREAM_LEVELS), phase, skip, laws);
+    let mut w = stream_sequence(salt, STREAM_LEVELS).window(phase, skip, laws);
     if lt_on_top {
         let (s, n) = lt_share(skip, laws);
-        w.extend(residue(&stream_sequences_over(&lt_stream_sets(), salt, &[STREAM_LEVELS])[0], phase, s, n));
+        w.extend(stream_sequences_over(&lt_stream_sets(), salt, &[STREAM_LEVELS])[0].window(phase, s, n));
     }
     w
 }
@@ -153,17 +153,17 @@ fn width8() -> ValueMemo<u8> {
     ValueMemo::new(8, 4096, vars)
 }
 
-/// One stream (spec §9; the probe `open_law_counts`, `docs/runs/2026-10-23/patches/open_law_counts_table.patch`): seeds
-/// are the class table's representatives whose operators lie in `ops`; `levels` times, one leaf of a term is grown into
+/// A stream's candidates (spec §9; the probe `open_law_counts`, `docs/runs/2026-10-23/patches/open_law_counts_table.patch`):
+/// seeds are the class table's representatives whose operators lie in `ops`; `levels` times, one leaf of a term is grown into
 /// one of the seeds' operators over two leaves (`shl1` and `shr1` over one), padding dropped, about `budget` terms per
 /// level drawn by `salt`. Laws are grouped by width-4 values as `pool_conjectures` does, have a grown side, use all three
-/// variables, and are shuffled by `salt`; kept when the table leaves them open (normal forms differ) and they agree on
-/// `width8`'s inputs. Each law comes with its depth, the level of its deeper side. Prints the laws kept and refuted.
+/// variables, and are shuffled by `salt`; each comes with its depth, the level of its deeper side. The filter (`Filter`)
+/// has not run.
 ///
-/// The laws of depth at most `d` are the stream grown `d` times, in its order (`at_depth`;
+/// The candidates of depth at most `d` are the stream grown `d` times, in its order (`at_depth`;
 /// `a_deeper_stream_restricted_is_the_shallow_one`): levels up to `d` draw the same terms, a group's head is its least
 /// member by level so a deeper member never heads a shallower one, and `shuffled` sorts by a key of the law alone.
-pub fn stream_laws(ops: &[usize], salt: usize, budget: usize, levels: usize) -> Vec<((Term, Term), usize)> {
+fn stream_candidates(ops: &[usize], salt: usize, budget: usize, levels: usize) -> Vec<((Term, Term), usize)> {
     let c = crate::classes::Classes::get();
     fn within(t: Term, ops: &[usize]) -> bool {
         match *t.node() {
@@ -244,28 +244,70 @@ pub fn stream_laws(ops: &[usize], salt: usize, budget: usize, levels: usize) -> 
     }
     let laws: Vec<(Term, Term)> =
         pool_conjectures(pool, 4, 3).into_iter().filter(|(a, b)| level[a].max(level[b]) > 0 && (0..3).all(|v| a.has_var(v) || b.has_var(v))).collect();
+    shuffled(laws, salt).into_iter().map(|(a, b)| ((a, b), level[&a].max(level[&b]))).collect()
+}
+
+/// What a stream's filter says of a candidate law.
+#[derive(Clone, Copy, PartialEq)]
+enum Verdict {
+    /// The table leaves it open and it agrees on `width8`'s inputs: kept.
+    Open,
+    /// Both sides have one normal form.
+    Closed,
+    /// It fails on one of `width8`'s inputs.
+    Refuted,
+}
+
+/// A stream's filter state: the normal forms and width-8 values its candidates share.
+struct Filter {
+    memo: crate::classes::NormalForms,
+    r8: ValueMemo<u8>,
+}
+
+impl Filter {
+    fn new() -> Filter {
+        Filter { memo: Default::default(), r8: width8() }
+    }
+    /// `(a, b)`'s verdict; run in `tatic_kernel::scoped`.
+    fn judge(&mut self, job: &Job, a: &Term, b: &Term) -> Verdict {
+        let c = crate::classes::Classes::get();
+        if c.normalize(job, 4, 3, a, &mut self.memo) == c.normalize(job, 4, 3, b, &mut self.memo) {
+            Verdict::Closed
+        } else if !self.r8.agree(a, b) {
+            Verdict::Refuted
+        } else {
+            Verdict::Open
+        }
+    }
+}
+
+/// One stream (spec §9; the probe `open_law_counts`, `docs/runs/2026-10-23/patches/open_law_counts_table.patch`): the
+/// candidates of `stream_candidates` kept when the table leaves them open (normal forms differ) and they agree on
+/// `width8`'s inputs. Each law comes with its depth, the level of its deeper side. The
+/// eager oracle of `LazyStream`, which `stream_sequences` reads only as far as its consumers do (tests only).
+///
+/// The laws of depth at most `d` are the stream grown `d` times, in its order (`at_depth`;
+/// `a_deeper_stream_restricted_is_the_shallow_one`): levels up to `d` draw the same terms, a group's head is its least
+/// member by level so a deeper member never heads a shallower one, and `shuffled` sorts by a key of the law alone.
+#[cfg(test)]
+pub fn stream_laws(ops: &[usize], salt: usize, budget: usize, levels: usize) -> Vec<((Term, Term), usize)> {
+    let cands = stream_candidates(ops, salt, budget, levels);
     let job = &mut Job::new(Setup::process());
-    let mut r8 = width8();
-    let (mut out, mut refuted) = (vec![], 0usize);
+    let mut filter = Filter::new();
+    let mut out = vec![];
     tatic_kernel::scoped(|| {
-        let memo = &mut crate::classes::NormalForms::default();
-        for (a, b) in shuffled(laws, salt) {
-            if c.normalize(job, 4, 3, &a, memo) == c.normalize(job, 4, 3, &b, memo) {
-                continue;
+        for (law, level) in cands {
+            match filter.judge(job, &law.0, &law.1) {
+                Verdict::Closed | Verdict::Refuted => {}
+                Verdict::Open => out.push((law, level)),
             }
-            if !r8.agree(&a, &b) {
-                refuted += 1;
-                continue;
-            }
-            out.push(((a, b), level[&a].max(level[&b])));
         }
     });
-    let names: Vec<&str> = ops.iter().map(|o| OP_INFO[*o].name).collect();
-    println!("STREAM {} salt {salt}: {} open laws, {refuted} refuted at width 8", names.join(","), out.len());
     out
 }
 
 /// A stream's laws of depth at most `d`, in its order.
+#[cfg(test)]
 pub fn at_depth(laws: &[((Term, Term), usize)], d: usize) -> Vec<(Term, Term)> {
     laws.iter().filter(|(_, l)| *l <= d).map(|(law, _)| *law).collect()
 }
@@ -273,7 +315,7 @@ pub fn at_depth(laws: &[((Term, Term), usize)], d: usize) -> Vec<(Term, Term)> {
 /// The law sequence for `salt` with the table's representatives grown `levels` times (spec §9; the loops use
 /// `STREAM_LEVELS`): the 56 streams (`stream_sets`, `STREAM_BUDGET`) interleaved round-robin, a law kept at its first
 /// appearance. One growth count of `stream_sequences`.
-pub fn stream_sequence(salt: usize, levels: usize) -> std::sync::Arc<Vec<(Term, Term)>> {
+pub fn stream_sequence(salt: usize, levels: usize) -> std::sync::Arc<LazySeq> {
     stream_sequences(salt, &[levels]).pop().unwrap()
 }
 
@@ -281,30 +323,239 @@ pub fn stream_sequence(salt: usize, levels: usize) -> std::sync::Arc<Vec<(Term, 
 /// yet: a process that needs several asks for them together, deepest work done once (the shallower are its laws of
 /// lower depth, `at_depth`). Each is built once per process, salt and growth count, on `STREAM_THREADS` threads
 /// (default 4, so three gate processes fill the 12-core cap; clamped to 1..=12; 4 threads: 5.4 s and 2.8 GB against
-/// 15.4 s and 1.4 GB serial, run `2026-10-27-cu18-seqmem-b`).
-pub fn stream_sequences(salt: usize, levels: &[usize]) -> Vec<std::sync::Arc<Vec<(Term, Term)>>> {
+/// 15.4 s and 1.4 GB serial, run `2026-10-27-cu18-seqmem-b`). The build grows and groups the streams' candidates; the
+/// filter runs later, only as far as a sequence is read (`LazySeq`).
+pub fn stream_sequences(salt: usize, levels: &[usize]) -> Vec<std::sync::Arc<LazySeq>> {
     stream_sequences_over(&stream_sets(), salt, levels)
 }
 
 /// `stream_sequences` over the streams of `sets`; the set list is part of the memo key.
-pub fn stream_sequences_over(sets: &[Vec<usize>], salt: usize, levels: &[usize]) -> Vec<std::sync::Arc<Vec<(Term, Term)>>> {
+pub fn stream_sequences_over(sets: &[Vec<usize>], salt: usize, levels: &[usize]) -> Vec<std::sync::Arc<LazySeq>> {
     type Key = (Vec<Vec<usize>>, usize, usize);
-    static MEMO: crate::task::SharedMemo<Key, std::sync::Arc<Vec<(Term, Term)>>> = crate::task::SharedMemo::new();
+    static MEMO: crate::task::SharedMemo<Key, std::sync::Arc<LazySeq>> = crate::task::SharedMemo::new();
     let threads = Setup::process().or("STREAM_THREADS", 4).clamp(1, 12);
     let key = |l: usize| (sets.to_vec(), salt, l);
     let deepest = levels.iter().copied().filter(|&l| MEMO.get(&key(l)).is_none()).max();
     let streams = std::cell::OnceCell::new();
     levels
         .iter()
-        .map(|&l| MEMO.with(key(l), || std::sync::Arc::new(merge_streams(streams.get_or_init(|| build_streams(sets, salt, STREAM_BUDGET, deepest.unwrap(), threads)), salt, l)), |s| s.clone()))
+        .map(|&l| MEMO.with(key(l), || std::sync::Arc::new(LazySeq::new(streams.get_or_init(|| build_lazy_streams(sets, salt, STREAM_BUDGET, deepest.unwrap(), threads)).clone(), l, threads)), |s| s.clone()))
         .collect()
 }
 
-/// The streams of `sets` on `threads` threads, each taking the next stream when free (their costs differ), in `sets` order.
-/// A stream is a pure function of its operators, salt, budget and growth count, so the result is the same at any thread
-/// count (`a_stream_sequence_is_the_same_on_any_thread_count`).
-fn build_streams(sets: &[Vec<usize>], salt: usize, budget: usize, levels: usize, threads: usize) -> Vec<Vec<((Term, Term), usize)>> {
+/// A stream whose filter runs on demand: its candidates (`stream_candidates`) in order, and the verdict of each as it
+/// is asked. A verdict is a pure function of the law, so any order of asking gives the stream `stream_laws` gives.
+struct LazyStream {
+    cands: Vec<((Term, Term), usize)>,
+    /// `verdicts[i]`: candidate `i`'s verdict, `None` until asked.
+    verdicts: Vec<Option<Verdict>>,
+    filter: Filter,
+}
+
+/// A view of one stream at one depth: the kept laws of depth at most the view's, read up to candidate `pos`.
+#[derive(Default)]
+struct View {
+    pos: usize,
+    laws: Vec<(Term, Term)>,
+}
+
+impl LazyStream {
+    /// Advances `view` over the candidates until it holds `want` laws of depth at most `levels` or the stream ends.
+    /// Runs the filter on the candidates it reads and no other.
+    fn extend(&mut self, view: &mut View, levels: usize, want: usize) {
+        if view.laws.len() >= want || view.pos >= self.cands.len() {
+            return;
+        }
+        let job = &Job::new(Setup::process());
+        tatic_kernel::scoped(|| {
+            while view.laws.len() < want && view.pos < self.cands.len() {
+                let i = view.pos;
+                view.pos += 1;
+                let (law, depth) = self.cands[i];
+                if depth > levels {
+                    continue;
+                }
+                let v = *self.verdicts[i].get_or_insert_with(|| self.filter.judge(job, &law.0, &law.1));
+                if v == Verdict::Open {
+                    view.laws.push(law);
+                }
+            }
+        });
+    }
+}
+
+/// The streams of `sets` on `threads` threads, each taking the next stream when free (their costs differ), in `sets` order,
+/// as `LazyStream`s: grown, grouped and shuffled, not yet filtered. A stream's candidates are a pure function of its
+/// operators, salt, budget and growth count, so the result is the same at any thread count.
+fn build_lazy_streams(sets: &[Vec<usize>], salt: usize, budget: usize, levels: usize, threads: usize) -> std::sync::Arc<Vec<std::sync::Mutex<LazyStream>>> {
     let t0 = std::time::Instant::now();
+    let next = std::sync::atomic::AtomicUsize::new(0);
+    let mut streams: Vec<Option<LazyStream>> = sets.iter().map(|_| None).collect();
+    std::thread::scope(|sc| {
+        let worker = || {
+            let mut built = vec![];
+            loop {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let Some(ops) = sets.get(i) else { break built };
+                let cands = stream_candidates(ops, salt, budget, levels);
+                built.push((i, LazyStream { verdicts: vec![None; cands.len()], cands, filter: Filter::new() }));
+            }
+        };
+        let handles: Vec<_> = (0..threads.min(sets.len())).map(|_| std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn_scoped(sc, worker).unwrap()).collect();
+        for h in handles {
+            for (i, s) in h.join().unwrap() {
+                streams[i] = Some(s);
+            }
+        }
+    });
+    println!("STREAMS salt {salt}, {levels} growths: {} streams in {:.1}s on {threads} threads", streams.len(), t0.elapsed().as_secs_f64());
+    std::sync::Arc::new(streams.into_iter().map(|s| std::sync::Mutex::new(s.unwrap())).collect())
+}
+
+/// The sequence of a build's laws of depth at most `levels`: the streams' kept laws (`LazyStream`) interleaved round-robin,
+/// a law kept at its first appearance, as `merge_streams` does for whole streams. It filters only as far as it is read:
+/// `range` asks for a prefix, and each stream's filter runs until the rounds that prefix needs are merged (whole rounds,
+/// so up to one round of 56 laws more than asked).
+pub struct LazySeq {
+    streams: std::sync::Arc<Vec<std::sync::Mutex<LazyStream>>>,
+    levels: usize,
+    threads: usize,
+    state: std::sync::Mutex<SeqState>,
+}
+
+#[derive(Default)]
+struct SeqState {
+    views: Vec<std::sync::Mutex<View>>,
+    /// Rounds merged: round `i` is every stream's `i`-th kept law.
+    rounds: usize,
+    seen: HashSet<(Term, Term)>,
+    seq: Vec<(Term, Term)>,
+    /// Every round that has a law is merged: `seq` is the whole sequence.
+    done: bool,
+}
+
+impl LazySeq {
+    fn new(streams: std::sync::Arc<Vec<std::sync::Mutex<LazyStream>>>, levels: usize, threads: usize) -> LazySeq {
+        let views = streams.iter().map(|_| Default::default()).collect();
+        LazySeq { streams, levels, threads, state: std::sync::Mutex::new(SeqState { views, ..Default::default() }) }
+    }
+
+    /// The sequence of no law.
+    pub fn empty() -> LazySeq {
+        LazySeq::new(Default::default(), 0, 1)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, SeqState> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Merges rounds until `n` laws are in `seq` or no round is left.
+    fn ensure(&self, n: usize) {
+        let mut guard = self.lock();
+        let st = &mut *guard;
+        let cap = self.streams.iter().map(|s| s.lock().unwrap_or_else(|e| e.into_inner()).cands.len()).max().unwrap_or(0);
+        while st.seq.len() < n && !st.done {
+            // the rounds the shortfall needs if no law repeats: one more round gives one law per stream
+            let more = (n - st.seq.len()).div_ceil(self.streams.len().max(1)).max(1);
+            let mut target = st.rounds.saturating_add(more).min(cap);
+            self.extend_views(st, target);
+            // every stream has ended: the rounds left merge at once, not one request at a time
+            if self.ended(st) {
+                target = cap;
+            }
+            for i in st.rounds..target {
+                for v in &st.views {
+                    let law = v.lock().unwrap_or_else(|e| e.into_inner()).laws.get(i).copied();
+                    if let Some(l) = law {
+                        if st.seen.insert(l) {
+                            st.seq.push(l);
+                        }
+                    }
+                }
+            }
+            st.rounds = target;
+            st.done = target >= cap;
+        }
+    }
+
+    /// Every view has read its whole stream.
+    fn ended(&self, st: &SeqState) -> bool {
+        self.streams.iter().zip(&st.views).all(|(s, v)| v.lock().unwrap_or_else(|e| e.into_inner()).pos >= s.lock().unwrap_or_else(|e| e.into_inner()).cands.len())
+    }
+
+    /// Every stream's view holds `want` laws, or its stream ended: on `threads` threads, each taking the next stream.
+    fn extend_views(&self, st: &SeqState, want: usize) {
+        if self.ended(st) {
+            return;
+        }
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let worker = || {
+            while let Some((stream, view)) = {
+                let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                self.streams.get(i).zip(st.views.get(i))
+            } {
+                let (mut s, mut v) = (stream.lock().unwrap_or_else(|e| e.into_inner()), view.lock().unwrap_or_else(|e| e.into_inner()));
+                s.extend(&mut v, self.levels, want);
+            }
+        };
+        std::thread::scope(|sc| {
+            let handles: Vec<_> = (0..self.threads.min(self.streams.len())).map(|_| std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn_scoped(sc, worker).unwrap()).collect();
+            handles.into_iter().for_each(|h| h.join().unwrap());
+        });
+    }
+
+    /// The laws at positions `from..to` of the sequence, fewer where it ends sooner.
+    pub fn range(&self, from: usize, to: usize) -> Vec<(Term, Term)> {
+        self.ensure(to);
+        let st = self.lock();
+        st.seq[from.min(st.seq.len())..to.min(st.seq.len())].to_vec()
+    }
+
+    /// Phase `phase`'s window (`residue`): its class at `STREAM_STRIDE`, `laws` of them from `skip`, read from the
+    /// first `phase + STREAM_STRIDE * (skip + laws)` laws of the sequence.
+    pub fn window(&self, phase: usize, skip: usize, laws: usize) -> Vec<(Term, Term)> {
+        residue(&self.range(0, phase.saturating_add(STREAM_STRIDE.saturating_mul(skip.saturating_add(laws)))), phase, skip, laws)
+    }
+
+    /// The whole sequence: runs every stream's filter to its end.
+    #[cfg(test)]
+    pub fn all(&self) -> Vec<(Term, Term)> {
+        self.range(0, usize::MAX)
+    }
+
+    /// The laws of the sequence merged so far: what its readers have caused to be filtered, rounded up to whole rounds.
+    pub fn read(&self) -> usize {
+        self.lock().seq.len()
+    }
+
+    /// The length of the whole sequence (runs the filter to its end, as `all`).
+    pub fn total(&self) -> usize {
+        self.ensure(usize::MAX);
+        self.read()
+    }
+}
+
+/// The laws of `streams`, each filtered by `stream_laws`, at depth at most `levels` (`at_depth`) interleaved round-robin,
+/// a law kept at its first appearance: the sequence `LazySeq` reads a prefix of, built eagerly.
+#[cfg(test)]
+pub(crate) fn merge_streams(streams: &[Vec<((Term, Term), usize)>], levels: usize) -> Vec<(Term, Term)> {
+    let streams: Vec<Vec<(Term, Term)>> = streams.iter().map(|s| at_depth(s, levels)).collect();
+    let (mut seen, mut seq) = (HashSet::new(), vec![]);
+    for i in 0..streams.iter().map(Vec::len).max().unwrap_or(0) {
+        for s in &streams {
+            if let Some(l) = s.get(i) {
+                if seen.insert(*l) {
+                    seq.push(*l);
+                }
+            }
+        }
+    }
+    seq
+}
+
+/// The streams of `sets` filtered whole, on `threads` threads (`stream_laws`): what the lazy build must read a prefix of.
+#[cfg(test)]
+pub(crate) fn build_streams(sets: &[Vec<usize>], salt: usize, budget: usize, levels: usize, threads: usize) -> Vec<Vec<((Term, Term), usize)>> {
     let next = std::sync::atomic::AtomicUsize::new(0);
     let mut streams: Vec<Vec<((Term, Term), usize)>> = vec![vec![]; sets.len()];
     std::thread::scope(|sc| {
@@ -323,25 +574,7 @@ fn build_streams(sets: &[Vec<usize>], salt: usize, budget: usize, levels: usize,
             }
         }
     });
-    println!("STREAMS salt {salt}, {levels} growths: {} streams in {:.1}s on {threads} threads", streams.len(), t0.elapsed().as_secs_f64());
     streams
-}
-
-/// The sequence of `streams`' laws of depth at most `levels`: interleaved round-robin, a law kept at its first appearance.
-fn merge_streams(streams: &[Vec<((Term, Term), usize)>], salt: usize, levels: usize) -> Vec<(Term, Term)> {
-    let streams: Vec<Vec<(Term, Term)>> = streams.iter().map(|s| at_depth(s, levels)).collect();
-    let (mut seen, mut seq) = (HashSet::new(), vec![]);
-    for i in 0..streams.iter().map(Vec::len).max().unwrap_or(0) {
-        for s in &streams {
-            if let Some(l) = s.get(i) {
-                if seen.insert(*l) {
-                    seq.push(*l);
-                }
-            }
-        }
-    }
-    println!("STREAMS salt {salt}, {levels} growths: {} laws", seq.len());
-    seq
 }
 
 /// The streams built on one thread and on four give one sequence (at a smaller budget than the loops'). The four-thread
@@ -349,8 +582,30 @@ fn merge_streams(streams: &[Vec<((Term, Term), usize)>], salt: usize, levels: us
 /// process allows, and an order-dependent fill would show.
 #[test]
 fn a_stream_sequence_is_the_same_on_any_thread_count() {
-    let parallel = merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 4), 1, 2);
-    assert!(parallel == merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 1), 1, 2));
+    let parallel = merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 4), 2);
+    assert!(parallel == merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 1), 2));
+}
+
+/// A lazy sequence read in chunks is the eager one's prefix at each depth (at a smaller budget than the loops'), reads
+/// less than the whole until asked for it, and is the whole eager sequence when asked for all.
+#[test]
+fn a_lazy_sequence_reads_the_eager_prefix() {
+    let sets = stream_sets();
+    let eager = build_streams(&sets, 1, 2000, 3, 4);
+    let lazy = build_lazy_streams(&sets, 1, 2000, 3, 4);
+    for levels in [2, 3] {
+        let want = merge_streams(&eager, levels);
+        let seq = LazySeq::new(lazy.clone(), levels, 4);
+        let mut at = 0;
+        for step in [1, 7, 56, 100, 400] {
+            assert!(seq.range(at, at + step) == want[at..at + step], "depth {levels}: laws {at}..{}", at + step);
+            at += step;
+        }
+        assert!(seq.read() < want.len(), "depth {levels}: the prefix read all {} laws", want.len());
+        assert!(seq.window(2, 3, 20) == residue(&want, 2, 3, 20));
+        assert!(seq.all() == want && seq.total() == want.len(), "depth {levels}: the whole sequence differs");
+        assert!(seq.range(want.len() - 2, want.len() + 5) == want[want.len() - 2..]);
+    }
 }
 
 /// The set list is part of the sequence memo's key: two one-stream lists at one salt and growth count give two sequences.
@@ -358,7 +613,8 @@ fn a_stream_sequence_is_the_same_on_any_thread_count() {
 fn the_set_list_joins_the_sequence_memo() {
     let a = stream_sequences_over(&[vec![LT, ADD]], 1, &[STREAM_LEVELS]);
     let b = stream_sequences_over(&[vec![LT, AND]], 1, &[STREAM_LEVELS]);
-    assert!(!a[0].is_empty() && a[0] != b[0]);
+    let (a, b) = (a[0].all(), b[0].all());
+    assert!(!a.is_empty() && a != b);
 }
 
 /// A stream grown deeper and restricted to depth 2 is the stream grown twice, law for law in order (`stream_laws`' note),
@@ -374,7 +630,7 @@ fn a_deeper_stream_restricted_is_the_shallow_one() {
             assert!(at_depth(&deep, 2) == shallow, "salt {salt}, {} ops: restricted differs", ops.len());
         }
     }
-    assert!(merge_streams(&build_streams(&stream_sets(), 1, 2000, 3, 4), 1, 2) == merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 4), 1, 2));
+    assert!(merge_streams(&build_streams(&stream_sets(), 1, 2000, 3, 4), 2) == merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 4), 2));
 }
 
 /// FNV-1a 64 of the laws' text, one `lhs = rhs` line each: what the pinned sequences are pinned by.
@@ -402,7 +658,8 @@ fn assert_sequences_pinned(salt: usize, pinned: [(usize, usize, u64); 2]) {
         .iter()
         .zip(&seqs)
         .map(|(&(levels, ..), seq)| {
-            let fnv = laws_digest(seq);
+            let seq = seq.all();
+            let fnv = laws_digest(&seq);
             println!("PINNED salt {salt}, {levels} growths: {} laws, digest {fnv:#018x}", seq.len());
             (levels, seq.len(), fnv)
         })
@@ -467,5 +724,5 @@ pub fn residue(seq: &[(Term, Term)], phase: usize, skip: usize, laws: usize) -> 
 pub fn stream_sequence_cost() {
     let salt = Setup::process().or("STREAMS_SALT", 1usize);
     let seq = stream_sequence(salt, STREAM_LEVELS);
-    println!("SEQUENCE salt {salt}: {} laws; phase 1 window of 300: {}", seq.len(), residue(&seq, 1, 0, 300).len());
+    println!("SEQUENCE salt {salt}: {} laws; phase 1 window of 300: {}", seq.total(), seq.window(1, 0, 300).len());
 }

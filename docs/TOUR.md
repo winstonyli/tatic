@@ -48,7 +48,7 @@ The bit-vector library (`crates/church-bv/src/`; `lib.rs` holds the `mod` lines,
 
 The rewriter and provers (`crates/church-bv/src/`):
 - `rewrite/` (the parent re-exports the pieces): `term` (interned terms), `values` (value memos and screens), `plan` (plans and the proof compiler), `rules` (rule table and admission), `rewriter` (the rewriter and its memo), `join` (bounded join, machine fallback, `prove_eq`), `laws` (`rewrite_plan`, `rewrite_law`); its tests are `rewrite/tests.rs` (the parent of `rewrite/tests/<piece>.rs`, one file per piece that owns tests) `rewrite/prove_rule_tests.rs` for the rule prover's routes (`Refl` first, the every-input proof last) and, for `lt` as a 0/1 word, `rewrite/lt_word_tests.rs`. `job.rs`: per-task and per-thread state.
-- `streams.rs`: the law supply, operator-set streams merged per salt (`crates/church-bv/src/streams.rs#stream_sequence`) and their phase windows (`crates/church-bv/src/streams.rs#residue`).
+- `streams.rs`: the law supply, operator-set streams merged per salt into a sequence that filters its laws only as far as it is read (`crates/church-bv/src/streams.rs#stream_sequence`, a `LazySeq`) and their phase windows (`crates/church-bv/src/streams.rs#residue`).
 - `search.rs`: the body of the serving task (`crates/church-bv/src/search.rs#rule_set_kernel_check_task`), the law files' readers and the twin key (`crates/church-bv/src/search.rs#twin_key`); mining's body is `crates/church-bv/src/miner.rs`. Its tests, `search/tests.rs`, hold the admission (`crates/church-bv/src/search/tests.rs#rule_admissible`) and cost (`crates/church-bv/src/search/tests.rs#law_cost`) checks.
 
 External corpora (`crates/church-bv/src/`):
@@ -90,7 +90,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 
 ### (b) The self-improvement loop, from stream to A/B gate
 
-1. A deterministic list of candidate bit-vector laws is built per salt by interleaving operator-set streams: `crates/church-bv/src/streams.rs#stream_sequence`. A loop reads one phase of it (a residue class): `crates/church-bv/src/streams.rs#residue`.
+1. A deterministic list of candidate bit-vector laws is built per salt by interleaving operator-set streams: `crates/church-bv/src/streams.rs#stream_sequence`. Each stream's candidates are grown and shuffled at once, and the filter that keeps the open laws runs only on the prefix a reader asks for: `crates/church-bv/src/streams.rs#LazySeq`. A loop reads one phase of it (a residue class): `crates/church-bv/src/streams.rs#residue`.
 2. The driver cuts a window of laws and writes it as a lawfile for a worker task: `crates/church-bv/src/driver/extras.rs#write_laws`.
 3. A sweep builds three loops (phases 1 to 3) and runs each: `crates/church-bv/src/driver.rs#run_sweep`.
 4. `run_loop` serves a batch of laws under the rules in force, records the batch's M, then runs the mines scheduled after it: `crates/church-bv/src/driver.rs#run_loop`.
