@@ -110,6 +110,42 @@ impl Term {
         }
     }
 
+    /// This node with each child hash replaced by `f(child, binders)`, called once per child in field order
+    /// (`Prim` a b, `If` c t e, `App` f a). `binders` is how many binders the child sits under relative to this
+    /// node: 1 for the body of an `Abs` and for the inner term of a `Rec` (which binds its own slot), else 0.
+    /// The one place that knows a node's shape for a walk or a rebuild; intern the result in the store it belongs to.
+    pub fn map_subterms(self, mut f: impl FnMut(Hash, u32) -> Hash) -> Term {
+        match self {
+            t @ (Term::Var(_) | Term::Lit(_)) => t,
+            Term::Prim(op, a, b) => {
+                let (a, b) = (f(a, 0), f(b, 0));
+                Term::Prim(op, a, b)
+            }
+            Term::If(c, t, e) => {
+                let (c, t, e) = (f(c, 0), f(t, 0), f(e, 0));
+                Term::If(c, t, e)
+            }
+            Term::Abs(b) => Term::Abs(f(b, 1)),
+            Term::App(g, a) => {
+                let (g, a) = (f(g, 0), f(a, 0));
+                Term::App(g, a)
+            }
+            Term::Rec(b) => Term::Rec(f(b, 1)),
+        }
+    }
+
+    /// The children as `(hash, binders)` in field order, `binders` as in [`Term::map_subterms`]. Owns its items, so
+    /// it does not borrow the term or the store.
+    pub fn subterms(&self) -> impl Iterator<Item = (Hash, u32)> + use<> {
+        let (mut out, mut n) = ([None; 3], 0);
+        self.clone().map_subterms(|c, b| {
+            out[n] = Some((c, b));
+            n += 1;
+            c
+        });
+        out.into_iter().flatten()
+    }
+
     fn content_hash(&self) -> Hash {
         // 128 comfortably covers every variant's own worst case (`If`'s 3
         // `Hash`es is the largest, at 1 + 3*32 = 97 bytes) -- undersizing
@@ -231,6 +267,34 @@ mod tests {
         let h2 = s.lit(42);
         assert_eq!(h1, h2);
         assert_eq!(s.len(), before + 1);
+    }
+
+    #[test]
+    fn subterms_and_map_subterms_agree_on_every_variant() {
+        let mut s = TermStore::new();
+        let (x, y, z) = (s.var(0), s.lit(1), s.lit(2));
+        let abs = Term::Abs(x);
+        let all = [
+            (Term::Var(3), vec![]),
+            (Term::Lit(4), vec![]),
+            (Term::Prim(PrimOp::Add, x, y), vec![(x, 0), (y, 0)]),
+            (Term::If(x, y, z), vec![(x, 0), (y, 0), (z, 0)]),
+            (abs.clone(), vec![(x, 1)]),
+            (Term::App(x, y), vec![(x, 0), (y, 0)]),
+            (Term::Rec(x), vec![(x, 1)]),
+        ];
+        for (t, kids) in all {
+            assert_eq!(t.subterms().collect::<Vec<_>>(), kids, "{t:?}");
+            // The map visits the same pairs in the same order, and rebuilds the same variant.
+            let mut seen = Vec::new();
+            let rebuilt = t.clone().map_subterms(|c, b| {
+                seen.push((c, b));
+                z
+            });
+            assert_eq!(seen, kids, "{t:?}");
+            assert_eq!(std::mem::discriminant(&rebuilt), std::mem::discriminant(&t));
+            assert_eq!(rebuilt.subterms().map(|(c, _)| c).collect::<Vec<_>>(), vec![z; kids.len()]);
+        }
     }
 
     #[test]

@@ -3,6 +3,11 @@
 //! that mechanically, over the code above a file's `#[cfg(test)] mod tests`
 //! (the tests may use anything).
 
+/// The shared walk of `lang::term` (`Term::subterms`, `Term::map_subterms`): a trusted file, which may import
+/// `lang::term`, still writes its own walk, so a bug in the shared one can't be in both the untrusted rewrite and its
+/// check. Forbidden in every file checked, besides the caller's own list.
+const SHARED_WALK: [&str; 2] = ["subterms", "map_subterms"];
+
 /// Panics if `src` (the contents of `file`), above its test module and
 /// ignoring `//` comments:
 /// - contains any token in `forbidden`. The check is token by token, so
@@ -20,6 +25,7 @@
 ///   reach the same modules as `crate::`. `crate::{..}` has an empty path
 ///   and is rejected too.
 pub(crate) fn assert_independent(file: &str, src: &str, forbidden: &[&str], allowed: &[&str]) {
+    let forbidden: Vec<&str> = forbidden.iter().chain(&SHARED_WALK).copied().collect();
     let lines: Vec<&str> = src.lines().collect();
     let tests_start = lines
         .iter()
@@ -27,7 +33,7 @@ pub(crate) fn assert_independent(file: &str, src: &str, forbidden: &[&str], allo
         .find(|(i, l)| l.trim() == "#[cfg(test)]" && lines.get(i + 1).is_some_and(|next| next.trim_start().starts_with("mod tests")))
         .map_or(lines.len(), |(i, _)| i);
     let code: Vec<&str> = lines[..tests_start].iter().map(|l| l.trim_start()).filter(|l| !l.starts_with("//")).collect();
-    for tok in forbidden {
+    for tok in &forbidden {
         let hit = code.iter().any(|l| l.split(|c: char| !c.is_alphanumeric() && c != '_').any(|t| t == *tok));
         assert!(!hit, "{file} must not use {tok}");
     }
@@ -74,6 +80,15 @@ mod tests {
         assert!(rejected("use super::eval;\n"));
         assert!(rejected("use tatic::lang::eval;\n"));
         assert!(rejected("use crate :: compile :: peel;\n"));
+    }
+
+    #[test]
+    fn the_shared_term_walk_is_forbidden_everywhere() {
+        // Not in the caller's list (`compile` only), yet each must fail; a comment or a longer name must not.
+        for src in ["fn f(t: &Term) { t.subterms(); }\n", "let u = t.map_subterms(|c, _| c);\n", "use crate::lang::term::Term::subterms;\n"] {
+            assert!(rejected(src), "{src:?}");
+        }
+        assert!(!rejected("// subterms\nfn my_subterms_of() {}\n"));
     }
 
     #[test]

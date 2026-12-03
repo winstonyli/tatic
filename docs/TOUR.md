@@ -163,7 +163,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **`lt` held-out set** (`held_lt`): committed open laws from the `lt` streams that need a fact about `lt` to hold, scored beside the bands. `crates/church-bv/src/held_lt.rs#held_lt_laws`
 - **Held-out M**: M of a loop's final rules on the held-out bands. `docs/tier-cycle/#Metrics`
 - **hp reset**: the host zeroes the bump-allocator pointer before every compiled call. `crates/tatic/src/jit.rs#invoke`
-- **Independence**: a test that restricts which modules a trusted file may use. `crates/tatic/src/testing/independence.rs#assert_independent`
+- **Independence**: a test that restricts which modules a trusted file may use. `crates/tatic/src/testing/independence.rs#assert_independent`; it also bars the shared term walk (`Term::map_subterms`, `Term::subterms`: `crates/tatic/src/lang/term.rs#map_subterms`), so a trusted file writes its own
 - **Installation gate**: arity, type check, instantiate, samples, then kernel theorem (a term that calls its own parameter is refused first); only then `Compiled`. `crates/tatic/src/jit.rs#try_install`
 - **Job / Setup**: one thread's rewriting state over the per-task shared configuration. `crates/church-bv/src/job.rs#Job`, `crates/church-bv/src/job.rs#Setup`
 - **Kernel**: the trusted checker; the only place typing and definitional equality are decided. `crates/tatic-kernel/src/check.rs#check_in`

@@ -215,24 +215,10 @@ fn collect_free_vars(
             let capture_base = if is_rec { own_arity + 1 } else { own_arity };
             found.insert(rel - capture_base);
         }
-        Term::Lit(_) => {}
-        Term::Abs(inner) => collect_free_vars(store, *inner, own_arity, is_rec, depth + 1, found),
-        Term::Rec(inner) => collect_free_vars(store, *inner, own_arity, is_rec, depth + 1, found),
-        Term::App(f, a) => {
-            let (f, a) = (*f, *a);
-            collect_free_vars(store, f, own_arity, is_rec, depth, found);
-            collect_free_vars(store, a, own_arity, is_rec, depth, found);
-        }
-        Term::Prim(_, a, b) => {
-            let (a, b) = (*a, *b);
-            collect_free_vars(store, a, own_arity, is_rec, depth, found);
-            collect_free_vars(store, b, own_arity, is_rec, depth, found);
-        }
-        Term::If(c, t, e) => {
-            let (c, t, e) = (*c, *t, *e);
-            collect_free_vars(store, c, own_arity, is_rec, depth, found);
-            collect_free_vars(store, t, own_arity, is_rec, depth, found);
-            collect_free_vars(store, e, own_arity, is_rec, depth, found);
+        u => {
+            for (c, n) in u.subterms() {
+                collect_free_vars(store, c, own_arity, is_rec, depth + n, found);
+            }
         }
     }
 }

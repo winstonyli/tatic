@@ -73,29 +73,8 @@ fn import(from: &TermStore, to: &mut TermStore, h: Hash, memo: &mut HashMap<Hash
     if let Some(&c) = memo.get(&h) {
         return c;
     }
-    let c = match from.resolve(h).clone() {
-        t @ (Term::Var(_) | Term::Lit(_)) => to.intern(t),
-        Term::Prim(op, a, b) => {
-            let (a, b) = (import(from, to, a, memo), import(from, to, b, memo));
-            to.prim(op, a, b)
-        }
-        Term::If(c, x, y) => {
-            let (c, x, y) = (import(from, to, c, memo), import(from, to, x, memo), import(from, to, y, memo));
-            to.if_(c, x, y)
-        }
-        Term::Abs(b) => {
-            let b = import(from, to, b, memo);
-            to.abs(b)
-        }
-        Term::App(f, a) => {
-            let (f, a) = (import(from, to, f, memo), import(from, to, a, memo));
-            to.app(f, a)
-        }
-        Term::Rec(b) => {
-            let b = import(from, to, b, memo);
-            to.rec(b)
-        }
-    };
+    let t = from.resolve(h).clone().map_subterms(|c, _| import(from, to, c, memo));
+    let c = to.intern(t);
     memo.insert(h, c);
     c
 }
@@ -144,15 +123,10 @@ fn find_spine(s: &TermStore, t: Hash) -> Option<Hash> {
             return None;
         }
         match *s.resolve(t) {
-            Term::Var(_) | Term::Lit(_) => None,
-            Term::Prim(_, a, b) => go(s, a, false, seen, memos).or_else(|| go(s, b, false, seen, memos)),
-            Term::If(c, x, y) => go(s, c, false, seen, memos)
-                .or_else(|| go(s, x, false, seen, memos))
-                .or_else(|| go(s, y, false, seen, memos)),
-            Term::Abs(b) | Term::Rec(b) => go(s, b, false, seen, memos),
             Term::App(f, a) => go(s, a, false, seen, memos)
                 .or_else(|| go(s, f, true, seen, memos))
                 .or_else(|| (!in_fn_pos && reducible(s, t, memos)).then_some(t)),
+            ref u => u.subterms().find_map(|(c, _)| go(s, c, false, seen, memos)),
         }
     }
     go(s, t, false, &mut HashSet::new(), &mut Memos::default())
@@ -200,10 +174,7 @@ fn has_free(s: &TermStore, t: Hash, depth: u32, memo: &mut HashMap<(Hash, u32), 
     }
     let r = match *s.resolve(t) {
         Term::Var(i) => i >= depth,
-        Term::Lit(_) => false,
-        Term::Prim(_, a, b) | Term::App(a, b) => has_free(s, a, depth, memo) || has_free(s, b, depth, memo),
-        Term::If(c, x, y) => has_free(s, c, depth, memo) || has_free(s, x, depth, memo) || has_free(s, y, depth, memo),
-        Term::Abs(b) | Term::Rec(b) => has_free(s, b, depth + 1, memo),
+        ref u => u.subterms().any(|(c, n)| has_free(s, c, depth + n, memo)),
     };
     memo.insert((t, depth), r);
     r
@@ -221,13 +192,10 @@ fn occurrences(s: &TermStore, t: Hash, idx: u32, under: bool, memo: &mut HashMap
     let add = |(a, x): (usize, bool), (b, y): (usize, bool)| ((a + b).min(2), x || y);
     let r = match *s.resolve(t) {
         Term::Var(i) => if i == idx { (1, under) } else { (0, false) },
-        Term::Lit(_) => (0, false),
-        Term::Prim(_, a, b) => add(occurrences(s, a, idx, under, memo), occurrences(s, b, idx, under, memo)),
-        Term::If(c, x, y) => {
-            let cx = add(occurrences(s, c, idx, under, memo), occurrences(s, x, idx, under, memo));
-            add(cx, occurrences(s, y, idx, under, memo))
+        // Entering a binder puts every occurrence under a lambda.
+        Term::Lit(_) | Term::Prim(..) | Term::If(..) | Term::Abs(_) | Term::Rec(_) => {
+            s.resolve(t).subterms().fold((0, false), |acc, (c, n)| add(acc, occurrences(s, c, idx + n, under || n > 0, memo)))
         }
-        Term::Abs(b) | Term::Rec(b) => occurrences(s, b, idx + 1, true, memo),
         Term::App(..) => {
             let (head, args) = unwind(s, t);
             let mut acc = (0, false);
@@ -258,25 +226,9 @@ fn instantiate(s: &mut TermStore, body: Hash, v: Hash) -> Hash {
             Term::Var(i) if i == d => lift(s, v, d, 0, &mut HashMap::new()),
             Term::Var(i) if i > d => s.var(i - 1),
             Term::Var(_) | Term::Lit(_) => t,
-            Term::Prim(op, a, b) => {
-                let (a, b) = (go(s, a, d, v, memo), go(s, b, d, v, memo));
-                s.prim(op, a, b)
-            }
-            Term::If(c, x, y) => {
-                let (c, x, y) = (go(s, c, d, v, memo), go(s, x, d, v, memo), go(s, y, d, v, memo));
-                s.if_(c, x, y)
-            }
-            Term::Abs(b) => {
-                let b = go(s, b, d + 1, v, memo);
-                s.abs(b)
-            }
-            Term::App(f, a) => {
-                let (f, a) = (go(s, f, d, v, memo), go(s, a, d, v, memo));
-                s.app(f, a)
-            }
-            Term::Rec(b) => {
-                let b = go(s, b, d + 1, v, memo);
-                s.rec(b)
+            u => {
+                let u = u.map_subterms(|c, n| go(s, c, d + n, v, memo));
+                s.intern(u)
             }
         };
         memo.insert((t, d), r);
@@ -296,25 +248,9 @@ fn lift(s: &mut TermStore, t: Hash, by: u32, depth: u32, memo: &mut HashMap<(Has
     let r = match s.resolve(t).clone() {
         Term::Var(i) if i >= depth => s.var(i + by),
         Term::Var(_) | Term::Lit(_) => t,
-        Term::Prim(op, a, b) => {
-            let (a, b) = (lift(s, a, by, depth, memo), lift(s, b, by, depth, memo));
-            s.prim(op, a, b)
-        }
-        Term::If(c, x, y) => {
-            let (c, x, y) = (lift(s, c, by, depth, memo), lift(s, x, by, depth, memo), lift(s, y, by, depth, memo));
-            s.if_(c, x, y)
-        }
-        Term::Abs(b) => {
-            let b = lift(s, b, by, depth + 1, memo);
-            s.abs(b)
-        }
-        Term::App(f, a) => {
-            let (f, a) = (lift(s, f, by, depth, memo), lift(s, a, by, depth, memo));
-            s.app(f, a)
-        }
-        Term::Rec(b) => {
-            let b = lift(s, b, by, depth + 1, memo);
-            s.rec(b)
+        u => {
+            let u = u.map_subterms(|c, n| lift(s, c, by, depth + n, memo));
+            s.intern(u)
         }
     };
     memo.insert((t, depth), r);
@@ -331,25 +267,9 @@ fn replace(s: &mut TermStore, t: Hash, target: Hash, with: Hash, memo: &mut Hash
     }
     let r = match s.resolve(t).clone() {
         Term::Var(_) | Term::Lit(_) => t,
-        Term::Prim(op, a, b) => {
-            let (a, b) = (replace(s, a, target, with, memo), replace(s, b, target, with, memo));
-            s.prim(op, a, b)
-        }
-        Term::If(c, x, y) => {
-            let (c, x, y) = (replace(s, c, target, with, memo), replace(s, x, target, with, memo), replace(s, y, target, with, memo));
-            s.if_(c, x, y)
-        }
-        Term::Abs(b) => {
-            let b = replace(s, b, target, with, memo);
-            s.abs(b)
-        }
-        Term::App(f, a) => {
-            let (f, a) = (replace(s, f, target, with, memo), replace(s, a, target, with, memo));
-            s.app(f, a)
-        }
-        Term::Rec(b) => {
-            let b = replace(s, b, target, with, memo);
-            s.rec(b)
+        u => {
+            let u = u.map_subterms(|c, _| replace(s, c, target, with, memo));
+            s.intern(u)
         }
     };
     memo.insert(t, r);
@@ -363,12 +283,7 @@ fn size(s: &TermStore, t: Hash) -> usize {
         if !seen.insert(u) || seen.len() > MAX_NODES {
             continue;
         }
-        match *s.resolve(u) {
-            Term::Var(_) | Term::Lit(_) => {}
-            Term::Prim(_, a, b) | Term::App(a, b) => stack.extend([a, b]),
-            Term::If(c, x, y) => stack.extend([c, x, y]),
-            Term::Abs(b) | Term::Rec(b) => stack.push(b),
-        }
+        stack.extend(s.resolve(u).subterms().map(|(c, _)| c));
     }
     seen.len()
 }
@@ -426,14 +341,9 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
             return c;
         }
         let c = match from.resolve(h).clone() {
-            t @ (Term::Var(_) | Term::Lit(_)) => cx.to.intern(t),
-            Term::Prim(op, a, b) => {
-                let (a, b) = (go(from, cx, a, false), go(from, cx, b, false));
-                cx.to.prim(op, a, b)
-            }
-            Term::If(c, x, y) => {
-                let (c, x, y) = (go(from, cx, c, false), go(from, cx, x, false), go(from, cx, y, false));
-                cx.to.if_(c, x, y)
+            t @ (Term::Var(_) | Term::Lit(_) | Term::Prim(..) | Term::If(..)) => {
+                let t = t.map_subterms(|c, _| go(from, cx, c, false));
+                cx.to.intern(t)
             }
             Term::App(..) => {
                 let (head, args) = unwind(from, h);
@@ -572,26 +482,9 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
         }
         let c = match *to.resolve(t) {
             Term::App(_, a) if inserted(to, id, t) => strip(to, out, id, a, memo),
-            Term::Var(_) | Term::Lit(_) => out.intern(to.resolve(t).clone()),
-            Term::Prim(op, a, b) => {
-                let (a, b) = (strip(to, out, id, a, memo), strip(to, out, id, b, memo));
-                out.prim(op, a, b)
-            }
-            Term::App(a, b) => {
-                let (a, b) = (strip(to, out, id, a, memo), strip(to, out, id, b, memo));
-                out.app(a, b)
-            }
-            Term::If(c, x, y) => {
-                let (c, x, y) = (strip(to, out, id, c, memo), strip(to, out, id, x, memo), strip(to, out, id, y, memo));
-                out.if_(c, x, y)
-            }
-            Term::Abs(b) => {
-                let b = strip(to, out, id, b, memo);
-                out.abs(b)
-            }
-            Term::Rec(b) => {
-                let b = strip(to, out, id, b, memo);
-                out.rec(b)
+            ref u => {
+                let u = u.clone().map_subterms(|c, _| strip(to, out, id, c, memo));
+                out.intern(u)
             }
         };
         memo.insert(t, c);
@@ -621,12 +514,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
             continue;
         }
         stack.push((t, true));
-        match *to.resolve(t) {
-            Term::Var(_) | Term::Lit(_) => {}
-            Term::Prim(_, a, b) | Term::App(a, b) => stack.extend([(a, false), (b, false)]),
-            Term::If(c, x, y) => stack.extend([(c, false), (x, false), (y, false)]),
-            Term::Abs(b) | Term::Rec(b) => stack.push((b, false)),
-        }
+        stack.extend(to.resolve(t).subterms().map(|(c, _)| (c, false)));
     }
     let mut trace: Vec<Step> =
         order.into_iter().rev().filter(|&t| inserted(&to, id, t)).map(|redex| Step::BetaV { redex }).collect();
@@ -651,12 +539,7 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
         if t == target {
             return true;
         }
-        match *s.resolve(t) {
-            Term::Var(_) | Term::Lit(_) => false,
-            Term::Prim(_, a, b) | Term::App(a, b) => contains(s, a, target) || contains(s, b, target),
-            Term::If(c, x, y) => contains(s, c, target) || contains(s, x, target) || contains(s, y, target),
-            Term::Abs(b) | Term::Rec(b) => contains(s, b, target),
-        }
+        s.resolve(t).subterms().any(|(c, _)| contains(s, c, target))
     }
     let mut s = TermStore::new();
     let mut cur = import(store, &mut s, h, &mut HashMap::new());

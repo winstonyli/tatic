@@ -130,25 +130,9 @@ impl Readback {
                 }
             }
             Term::Lit(_) => t,
-            Term::Prim(op, a, b) => {
-                let (a, b) = (self.close(store, a, depth, env), self.close(store, b, depth, env));
-                store.prim(op, a, b)
-            }
-            Term::If(c, a, b) => {
-                let (c, a, b) = (self.close(store, c, depth, env), self.close(store, a, depth, env), self.close(store, b, depth, env));
-                store.if_(c, a, b)
-            }
-            Term::App(a, b) => {
-                let (a, b) = (self.close(store, a, depth, env), self.close(store, b, depth, env));
-                store.app(a, b)
-            }
-            Term::Abs(b) => {
-                let b = self.close(store, b, depth + 1, env);
-                store.abs(b)
-            }
-            Term::Rec(b) => {
-                let b = self.close(store, b, depth + 1, env);
-                store.rec(b)
+            u => {
+                let u = u.map_subterms(|c, n| self.close(store, c, depth + n, env));
+                store.intern(u)
             }
         };
         self.closed.insert((t, depth, cell), out);
