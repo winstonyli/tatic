@@ -503,27 +503,7 @@ itself reject a `Clo_j` value, `j ≠ k`, supplied where `Clo_k` is
 expected — closing the exact gap section 6.2 identified, for the parts of
 the fragment already tracking `k` correctly in Rust.
 
-One correction to how this section originally described the change:
-it's *not*, in the end, merely "a change to which postulate `clo_ty()`
-returns" — that undersold the actual scope. `capture_sig`/`env_ty`/
-`mk_env_ref` also discarded arity (a `Vec<bool>` "is this capture `Clo`
-at all" signature, not "which `Clo_k`"), and every function building a
-composite postulate type from more than one lazily-postulated piece
-(`mk_env_ref`, `mk_clo_ref`, `call_ref`, and the since-deleted partial-application postulate) needed the same
-`Anchored`-based staleness discipline `denote_closure`'s own recursive
-calls already used, extended to cover a *lazy postulate push* (not just a
-recursive call) invalidating an already-resolved sibling `Expr` — because
-unlike the old single, always-eagerly-postulated `Clo`, `clo_ty(k)` now
-genuinely can push on first use for any given `k`, possibly more than
-once within one function if several distinct arities are involved. All of
-that had to land together, in one pass, or a partial version would have
-kernel-type-mismatched — and hence rejected — currently-working capturing
-closures. `Denoted` itself, notably, did **not** need to grow an arity
-field: every site that needs a specific `k` to build an `ite_clo_ref`/
-`clo_ty` reference already has it available structurally (via
-`return_type_of`, reused directly against an arbitrary subexpression, not
-just a combinator's own body) rather than needing it carried on the
-denoted value itself.
+(history: `git show 62cdcc4:docs/types.md`)
 
 What this *doesn't* buy, on its own: arity polymorphism (still no rule
 for an inconsistently-called variable) or the capture-of-a-capture

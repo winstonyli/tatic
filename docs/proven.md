@@ -104,51 +104,7 @@ This is stated precisely because it would be easy to overclaim here.
   (for leaves with more than one self-call) uses `kernel::cong_n`, an
   `n`-ary congruence lemma built from `cong1`/`trans_proof`; a leaf with
   zero or one (tail-position) self-calls is the special case where that
-  reduces to the identity/no-op it always was. This is a *reusable lemma*,
-  not itself a per-input guarantee: instantiating it at a concrete
-  `params` needs an actual `Ev`-witness built by following `cond`'s real
-  value at each step (`prove_tail_recursive_instance`, via
-  `build_ev_witness`/`eval_and_prove` -- **deleted 2026-10-26, "CU3"**: it was
-  off the JIT path, whose per-call proofs come from
-  `prove_closure_expr_instance`; the rest of this bullet is the record of
-  what it did), grounded in one postulated axiom
-  per distinct concrete primitive application the trace performs
-  (`ArithPostulates::assume_prim_fact` — a postulated operator has no
-  built-in computation rule, so a witness for one call has to assume each
-  concrete fact it needs, the same pattern `Int` itself is postulated
-  under). Covers any number of self-calls per leaf, including genuinely
-  branching ones (Fibonacci's two self-calls) — `build_ev_witness` always
-  derives *internally* in terms of the canonical literal params for a call
-  (trivially self-consistent, `refl`-provable, and identical regardless of
-  which call site reaches a given concrete argument tuple), memoized by
-  concrete args (`memo`, a real DP table: without it a branching leaf
-  re-derives every shared subproblem from scratch, exactly mirroring the
-  interpreter's own unmemoized exponential call count — `f(5)` rebuilt once
-  via `f(7)`→`f(6)`→`f(5)` and again via `f(7)`→`f(5)`, and so on
-  recursively). The one place the canonical form doesn't already match what's
-  needed is where a recursive call's result becomes an argument to *its*
-  caller's own `Ev` constructor (which expects the *actual denoted call
-  argument expression*, e.g. `n-1`, not just its value — postulated
-  operators have no built-in reduction, so `Id`/`def_eq` can't equate
-  `sub_ref(8,1)` with `lit_ref(7)` on their own): the caller recasts the
-  canonical witness via `kernel::sym` + `kernel::cong_n` + `kernel::transport`
-  (congruence for `Ev` over the params, then transport along the resulting
-  type equality) — two new, general-purpose kernel primitives, not a
-  special-cased hack, following the same pattern as `cong1`/`trans_proof`.
-  Building this surfaced a real, previously-latent bug in `cong1`/`cong_n`
-  themselves: they silently assumed the function being reasoned about had a
-  codomain equal to its domain type (every existing caller happened to
-  satisfy that), which broke the moment this needed `Int^arity -> Sort(0)`
-  (`cong1` now takes an explicit `b_ty`). Per-call instantiation for a
-  branching leaf is now also fast. Profiling `fib(8)`'s instance proof
-  found `shift` dominating by three orders of magnitude, with the same
-  subterm reshifted by the same amount repeatedly. A scoped shift cache
-  (`with_shift_cache`, engaged from a dry run of the instance) won ~2x for
-  a while. The reshifts turned out to come from `subst_top` substituting
-  eagerly, shifting its argument at every binder crossed. It now
-  substitutes in one pass (`docs/related-work/` §53), which made `fib(8)`'s
-  instance about 18 times faster, and the cache, now a net loss, is gone
-  (§54).
+  reduces to the identity/no-op it always was. (history: `git show 62cdcc4:docs/proven.md`)
 - **Closures combined with self-recursion, in `prove_tail_recursive_universal`**:
   covers a self-recursive function whose own parameters may be
   `Clo`-typed — threaded through the recursion unchanged, or called via
@@ -160,34 +116,10 @@ This is stated precisely because it would be easy to overclaim here.
   `apply_k`, reused directly via `ClosurePostulates: Deref<Target =
   ArithPostulates>`, which lets the whole induction pipeline (`Ev`,
   `loop_val`, the congruence/transitivity chaining) keep calling every
-  plain-arithmetic postulate method unchanged. (Deleted 2026-10-26, "CU3":)
-  `prove_tail_recursive_instance`/
-  `_with_instances`'s own per-call specialization still declined whenever
-  any parameter is `Clo`-typed (there's no way to represent a closure value
-  as the concrete `i64` its model needs), but that's the weaker,
-  sample-oriented proof — the *theorem* itself (what `jit.rs`'s
-  `kernel_verified` actually depends on) covers every input regardless.
-  Caught a real bug while building this: `ClosurePostulates::apply_ref`'s
-  lazy-postulate memoization was designed for `prove_closure_expr`'s own
-  usage, where the postulate context only ever grows; here, the induction
-  machinery repeatedly pushes-then-rolls-back the same scratch space, and
-  `apply_ref`'s *first* call for a given arity, triggered from inside one
-  of those temporary scopes, memoized a position that then got rolled
-  back while the memo entry stayed — silently going stale. `kernel::check`'s
-  own final re-verification caught it immediately (a lambda-domain
-  mismatch), not a silent acceptance; fixed by pre-pushing every needed
-  arity once, before any temporary scope gets the chance, and confirmed
-  via a dedicated regression test (mixed `Clo`/`Int` parameters, needed
-  since the bug isn't observable when every parameter happens to be
-  `Int`) that fails the same way when the fix is reverted (the pre-push
-  and `apply_ref` itself are both removed in stage 4: a push inside a
-  scope stopped panicking, and `clo_ty` no longer pushes, so there is no
-  memo entry left to go stale, `docs/related-work/` §72).
+  plain-arithmetic postulate method unchanged.
 
-  History: s3 (2026-11-19) deleted the partial-application wrapper (`pap_ref`, `register_partial_app`,
-  `emit_pap_wrapper`, `LitLambdaPartial`). Every partial application now compiles curried, and the prover declines an
-  under-application (`docs/tier-cycle/`, "Partial applications as closures (s3, 2026-11-19)"); the `pap_ref` and
-  PAP-wrapper passages in this paragraph describe the code as it was.
+  History: s3 (2026-11-19) deleted the partial-application wrapper. Every partial application now compiles curried, and the prover declines an
+  under-application (`docs/tier-cycle/`, "Partial applications as closures (s3, 2026-11-19)"). (history: `git show 62cdcc4:docs/proven.md`)
 
   A self-call *argument* may also genuinely *create* a closure and call it
   right there, e.g. `(f (sub n 1) ((lam (y) (add acc y)) n))` — exactly the shape
@@ -198,35 +130,17 @@ This is stated precisely because it would be easy to overclaim here.
   `Term::Abs`/`Term::Rec` handling with the whole-body reading, now that the induction
   pipeline's own postulate-and-combinator bookkeeping is a full
   `ClosureCombinators` (not just `ClosurePostulates`) — registering a
-  combinator, calling one directly, or partially applying one (still never
-  a *recursive* root, matching `pap_ref`'s own restriction) all reuse the
+  combinator or calling one directly all reuse the
   exact same methods `prove_closure_expr` does. A leaf's own *top-level*
   expression gets the identical treatment (the `SelfCalls::Placeholders`
   reading and `find_self_calls`, widened the same way) — e.g. `(add ((lam (y) (add n y)) 5) (f (sub n 1)))`,
   a closure-call's result combined arithmetically with the recursive call
-  directly, not nested inside any self-call's own argument list. Caught
-  the *same class* of staleness bug a second time, in a new place:
-  `register`/`call_ref`/`pap_ref`, and transitively `mk_env_ref`/`env_ty`
-  for a capturing one, are all lazily memoized exactly like `apply_ref`,
-  and could just as easily be triggered for the first time from inside a
-  temporary scope. Since these registrations depend only on a combinator's
-  hash and a capture *count* — never the actual parameter values —
-  `prime_closure_postulates` pre-triggered every one a self-call argument
-  *or a leaf's own expression* would need via a lightweight structural walk
-  (no parameter values needed at all), the same upfront-priming fix
-  widened to cover closure creation, not just a call through a parameter —
-  removed in stage 4, once a push inside a scope stopped panicking
-  (`docs/related-work/` §72).
-  Also honestly scoped: the *instance* (per-call) specialization remains
-  untouched and still rejects a self-call argument or leaf expression that
-  creates a closure — `kernel_verified` doesn't depend on that, so this
-  doesn't weaken what actually gets verified, only what gets additional,
-  call-specific evidence.
+  directly, not nested inside any self-call's own argument list.
 - **Closures, non-capturing, capturing, and partially applied**: `prove_closure_expr` gives a
   closed, non-recursive closures term one kernel proof covering every
   input, a `refl`-on-a-shared-translation argument, as for straight-line
   arithmetic — nothing here evaluates anything
-  concrete, so it needs no `assume_prim_fact`-style grounding either. A
+  concrete. A
   closure value is postulated opaque (`Clo : Sort(0)`, `Int`'s own
   "postulated type" pattern). Calling one *through a parameter*
   (`call_indirect`) goes through `apply_k : Clo -> Int^k -> Int`, one per
@@ -268,7 +182,7 @@ This is stated precisely because it would be easy to overclaim here.
   — see its docs in `crates/tatic/src/proof/closures.rs` for how), so a combinator whose
   own body resolves to `Clo` gets an honest proof whether it's used as a
   bare *value* or *called* directly (including over-applied — see
-  `lower_wat.rs`'s row in `README.md` and its "Over-application" docs); and for a capturing
+  the "Over-application" docs of `crates/tatic/src/jit/lower_wat.rs`); and for a capturing
   combinator specifically, each captured value must resolve *directly* to
   one of the calling function's own parameters, freely `Int`- or
   `Clo`-typed (`Env`/`mk_env` keyed by the whole capture *signature*, not
@@ -280,37 +194,8 @@ This is stated precisely because it would be easy to overclaim here.
   `Abs` layers into one combinator before it's ever registered, so there's
   no way to encounter one combinator's own body containing *another*,
   separately-registered one — every capture list is always relative to
-  the one flat ambient scope currently being denoted. Caught a real bug while building this:
-  `ClosureCombinators::call_ref`'s own type construction read `int_ty`/
-  `clo_ty` in a loop *before* possibly pushing a fresh `Env` postulate
-  afterward, silently invalidating those earlier reads — the same
-  staleness class `Anchored` existed to prevent (removed in stage 4,
-  `docs/related-work/` §72), just inside one function's own type construction
-  rather than across `denote_closure`'s recursive calls. Caught by the `#[cfg(debug_assertions)]` `debug_assert_has_type`
-  checks on the very first test exercising a direct call to a capturing
-  combinator, before it could reach anything outside this module. A
-  literal lambda applied to *fewer* arguments than its own arity (a
-  partial application, `compile.rs`'s own `register_partial_app`) also
-  gets a value, `mk_pap_h_k : T_0 -> .. -> T_{k-1} -> Clo`, postulated once
-  per `(h, k)` pair the same way `register_partial_app` itself dedups —
-  the `k` supplied arguments are ordinary call-site subexpressions, denoted
-  the normal recursive way rather than through any `Env`-style
-  machinery, which makes this piece simpler than the capturing-closures
-  one above. Now covers a *capturing* root too, mirroring `lower_wat.rs`'s
-  `Lowering::pap_env`: when the root captures, `mk_pap_h_k`'s postulated
-  type takes the root's own `Env` as an extra leading parameter
-  (`Env -> T_0 -> .. -> T_{k-1} -> Clo`, the same environment-first
-  convention `call_h` uses), and every call site builds that environment
-  via `build_env_expr` and prepends it to the supplied arguments. Caught
-  the same class of indexing bug this fragment already had one
-  example of: the postulate's own parameter types must be sliced from the
-  *last* `k` entries of `h`'s `param_types` (the first-`k`-applied
-  positions), not the first `k` — an initially-mis-drafted `param_types[..k]`
-  slice, caught before being written by re-deriving `call_ref`'s existing
-  wrap-order convention, and independently confirmed by a regression test
-  built specifically to exercise it (mixed `Clo`/`Int` parameter types,
-  where the two slices actually disagree — `add`'s own two `Int`
-  parameters can't tell them apart). A combinator called or used as a bare
+  the one flat ambient scope currently being denoted.
+  A combinator called or used as a bare
   value may itself be self-recursive (`Term::Rec`, not just `Term::Abs`
   — e.g. `(let (fact (rec f (n) ..)) (fact 10))`, or a direct `fact(10)`) —
   `register`/`call_ref`/`param_types_for` never look inside a combinator's
@@ -318,23 +203,7 @@ This is stated precisely because it would be easy to overclaim here.
   opaque), so this needed only a wider match pattern, no new proof
   machinery; `shape::peel`/`shape::free_vars`/`shape::infer_closure_arities`
   were already generic over `is_rec` (`prove_tail_recursive_universal`'s own
-  fragment already relied on that). `pap_ref` now covers a self-recursive
-  root too, the same way: `compile.rs`'s `register_partial_app`/
-  `lower_wat.rs`'s `emit_pap_wrapper` never special-cased `is_rec` either (a PAP wrapper only
-  ever forwards a static call to its root, indifferent to whether that
-  root's own codegen happens to loop), so `pap_ref`'s own extra `is_rec`
-  check was the only thing left rejecting it. Widening the capturing-PAP case
-  surfaced a real bug in `prime_closure_postulates`'s own pre-priming pass:
-  its partial-application branch primed `pap_ref` but not the transitive
-  `mk_env_ref` a capturing root's `build_env_expr` call also needs, so
-  that lazy push could still happen for the first time from inside a
-  rolled-back `params_and_close_typed` scope — the exact staleness class
-  this whole pre-priming mechanism existed to prevent (both the priming
-  pass and the scope-open panic it guarded against are gone as of stage 4,
-  `docs/related-work/` §72), caught by
-  `compile_fuzz`'s random-term fuzzing (not by any hand-written test) via
-  a `debug_assert_has_type` panic in `denote_closure`'s own partial
-  application case.
+  fragment already relied on that).
 
 Installing a compiled form takes three checks. The term must be simply
 typed (`typing::well_typed`; compiled code can't tell an `Int` from a
@@ -497,12 +366,7 @@ directly too, on every trial that generates this shape (~25% of seeds).
 This generator's `payload` can itself be a `gen_closure_block`, so it
 sometimes combines a loop-carried closure *parameter* with a second,
 independently created-and-called closure in the same self-call argument —
-a shape nothing else here produces. `gen_tail_recursive`'s own
-`gen_closure_block` payload is what originally surfaced the
-`prime_closure_postulates`/`mk_env_ref` staleness bug documented in "What's actually
-proven, and what isn't" above, this fuzzer's first genuine catch (not by any
-hand-written test) — `gen_closure_typed_recursive` widens the same kind of
-coverage to a recursion shape that generator can't produce at all.
+a shape nothing else here produces.
 
 The same file's second test, `compile_rejects_out_of_scope_terms_cleanly`,
 checks the complementary property: terms deliberately built *outside* the
@@ -513,7 +377,7 @@ say about. Originally covered both a parameter called with inconsistent
 arities and a genuinely unbound variable, verified to actually have teeth
 (not just vacuously passing) by deliberately weakening the
 inconsistent-arity checks (`scan_for_closure_calls`'s and
-`compile_node`'s, now `build_node`'s, own per-call-site check) together, which immediately
+`build_node`'s own per-call-site check) together, which immediately
 failed the test on the first seed, as expected. The inconsistent-arity
 case moved out once `try_compile` stopped rejecting that shape
 altogether (it compiled through curried dispatch until s2, 2026-11-18,

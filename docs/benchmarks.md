@@ -22,25 +22,11 @@ bench`, or `cargo bench --bench execution` / `--bench proofs` for one):
   bug, not just a number: warmed up, it ballooned to several GB and never
   finished within criterion's default sample window, because the bump
   allocator's pointer was never being reset between the many separate
-  calls this cache makes to one compiled instance (`README.md`, the `jit.rs` row
-  of "Architecture") — fixed, and now warm calls (20,000 iterations each) run at
+  calls this cache makes to one compiled instance (`needs_hp_reset` in `crates/tatic/src/jit.rs`) — fixed, and now warm calls (20,000 iterations each) run at
   ~87µs total with memory staying bounded regardless of call count
-  (about 7µs since closure specialisation, `docs/related-work/` §37). Also (history: s3, 2026-11-19, deleted the partial-application wrapper this paragraph measures; that bench now
-  compiles the curried form, and the wrapper numbers below are as measured then)
-  `partial_application_loop`
-  — the same idea for the compile-time partial-application desugaring
-  (`register_partial_app`/`Lowering::pap_env`): each iteration partially
-  applies a literal lambda and completes it through a wrapper, so the
-  synthesized wrapper combinator compiles once but its environment (the
-  partially-applied function's own, empty, environment plus the
-  newly-supplied argument) gets allocated fresh every time. Ran clean —
-  no repeat of the capturing-closure bug, memory stays bounded across
-  250k+ warm iterations — but noticeably slower than a plain capturing
-  closure's warm call (~194µs vs. ~87µs, both 20,000 iterations, before
-  §37's specialisation removed most of both: 8µs vs. 7µs now), the expected cost of the
-  extra indirection: creating the underlying function's own environment,
-  then the wrapper's own, then a call through the wrapper on top of the
-  real one. Also `closure_typed_loop_carried_parameter_loop` — the
+  (about 7µs since closure specialisation, `docs/related-work/` §37).
+  Also `partial_application_loop`, a literal lambda partially applied each iteration, which compiles curried since s3,
+  2026-11-19 (history: `git show 62cdcc4:docs/benchmarks.md`). Also `closure_typed_loop_carried_parameter_loop` — the
   opposite shape from `capturing_closure_loop`: a closure-typed
   *parameter* (`inc`, non-capturing) threaded through every iteration and
   called via `call_indirect` each time, rather than a fresh closure
