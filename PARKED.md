@@ -404,7 +404,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   head are one class, so closures of two widths passed through such calls stay `NotCovered` however they are used;
   (3) a flat module whose closures the union-find joins but a run keeps apart is `NotCovered`; the 2026-12-03 census has
   none left (of the 322 terms the source reading had declined, 213 are `Accepted`, 108 meet the call cycle, 1 the work
-  budget; `docs/superpowers/plans/2026-12-02-cleanup.md`, RC1). Reading a mixed-arity module as `Rejected` was weighed and declined
+  budget; `docs/superpowers/plans/2026-12-02-cleanup.md`, RC1); (4) the check shares `classify`, `peel` and `free_vars`
+  (`jit/shape.rs`) with the untrusted builder, as `parse` does, so a bug there is common to both and the differential tests
+  cannot see it, and its walk is a tree walk charged per node (`WALK_STEPS`), so a very large term is `NotCovered`. Reading a mixed-arity module as `Rejected` was weighed and declined
   (decision n1, 2026-11-14: it moves goldens and buys no row). Trigger: a census row `NotCovered` for its widths, a
   decision to curry every non-unary module, or a timing of nested calls on modules that install today. Evidence:
   `proof/tests/gate_widths.rs` (each way a call reaches another width is `NotCovered` against a lowered module the builder

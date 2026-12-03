@@ -171,3 +171,31 @@ fn a_closure_value_whose_record_is_not_a_pointer_record_is_rejected() {
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::Rejected(crate::proof::gate::Layer::Pairing, m) if m.contains("not a Pointer record")), "{v:?} for {shown}");
 }
+
+/// A doubling term (`t = t + t`, `DEPTH` times, over a closure call) is a small hash-consed DAG and an exponentially large
+/// tree. The check walks the tree, so it is charged per step and gives up past its budget (`NotCovered`) rather than run
+/// for exponential time.
+#[test]
+fn a_doubling_term_exhausts_the_checks_walk_budget_instead_of_running_exponentially() {
+    use crate::lang::term::PrimOp;
+    const DEPTH: usize = 19;
+    let mut s = TermStore::new();
+    // `\x. (\f. t_DEPTH) (\a. a + 1)`, with t_0 = f x (f is Var 0, x is Var 1 under `\f`) and t_{i+1} = t_i + t_i.
+    let (f, x) = (s.var(0), s.var(1));
+    let mut t = s.app(f, x);
+    for _ in 0..DEPTH {
+        t = s.prim(PrimOp::Add, t, t);
+    }
+    let (a, one) = (s.var(0), s.lit(1));
+    let inc_body = s.prim(PrimOp::Add, a, one);
+    let inc = s.abs(inc_body);
+    let with_f = s.abs(t);
+    let call = s.app(with_f, inc);
+    let h = s.abs(call);
+    let (_m, mut sources) = build_unchecked(&s, h).expect("builds");
+    sources.push(Some(h));
+    let began = std::time::Instant::now();
+    let got = closures(&s, &sources, &|x| sources.iter().position(|t| *t == Some(x)));
+    assert!(got.is_none(), "the walk finished within its budget on a tree of 2^{DEPTH} nodes");
+    assert!(began.elapsed() < std::time::Duration::from_secs(1), "the check took {:?}", began.elapsed());
+}

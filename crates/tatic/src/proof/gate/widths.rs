@@ -41,6 +41,13 @@
 //! And that the records have the widths and environment kinds the term implies: `width_check` and, for a lambda used as a
 //! value, `gate::build`'s `Pointer` record check, which put it in the dynamic set of its width.
 //!
+//! The walk is a tree walk (as `parse`'s is), so it is charged one step per node and gives up past `WALK_STEPS`: a hash-consed
+//! doubling term is exponential to walk and the kernel's work budget does not see this module.
+//!
+//! `shape.rs` is trusted common code: `classify`, `peel` and `free_vars` are shared with the untrusted builder, so a bug in them
+//! would be common to this check and `ir::Module::flow_widths_agree`, and the differential tests cannot see it. The reading
+//! `parse` already rests on them the same way (PARKED.md, "Closures of more than one arity in one module").
+//!
 //! `None` is "cannot show it": the verdict is `NotCovered`, never `Rejected` or `Accepted`.
 
 use std::collections::BTreeSet;
@@ -72,6 +79,10 @@ impl Closures {
     }
 }
 
+/// The most nodes the walk visits, summed over the module's functions. A term is read as a tree, so a hash-consed DAG that
+/// doubles (`t + t`, repeated) is exponential to walk; past this the check says "cannot show it" (`None`, `NotCovered`).
+const WALK_STEPS: usize = 1 << 18;
+
 /// One function of the module (the source at a position) and its slots.
 struct FnSlots {
     arity: usize,
@@ -95,13 +106,15 @@ struct Slots<'a> {
     calls: Vec<BTreeSet<usize>>,
     any_args: usize,
     any_ret: usize,
+    /// Nodes walked so far: the walk is a tree walk over a hash-consed DAG, so it is charged (`WALK_STEPS`).
+    steps: usize,
 }
 
 /// The closure check of the module whose positions hold `sources` (`pos_of`: a lambda's term to its position). `None`
 /// when it cannot be shown that no closure call reaches a closure of another width, or the sources are not a module the
 /// walk can read (a function without a body, an unread shape, a variable out of range).
 pub(crate) fn closures(store: &TermStore, sources: &[Option<Hash>], pos_of: &dyn Fn(Hash) -> Option<usize>) -> Option<Closures> {
-    let mut fl = Slots { store, pos_of, parent: vec![], seeds: vec![], fns: vec![], values: BTreeSet::new(), calls: vec![BTreeSet::new(); sources.len()], any_args: 0, any_ret: 0 };
+    let mut fl = Slots { store, pos_of, parent: vec![], seeds: vec![], fns: vec![], values: BTreeSet::new(), calls: vec![BTreeSet::new(); sources.len()], any_args: 0, any_ret: 0, steps: 0 };
     for src in sources {
         let f = match src {
             None => None,
@@ -206,6 +219,8 @@ impl Slots<'_> {
     /// The value slot of `h` in function `p`, with every join its subterm adds. `None` for what the reading does not
     /// take. There is no wildcard arm: a new `Shape` must say how it moves a value.
     fn walk(&mut self, p: usize, h: Hash) -> Option<usize> {
+        self.steps += 1;
+        (self.steps <= WALK_STEPS).then_some(())?;
         tatic_kernel::grow(|| {
             let (store, f) = (self.store, self.fns[p].as_ref()?);
             let (arity, self_idx, params, ret) = (f.arity, f.is_rec.then_some(f.arity as u32), f.params, f.ret);
