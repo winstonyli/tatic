@@ -386,18 +386,13 @@ pub(crate) fn tree_size(store: &TermStore, h: Hash) -> u64 {
         if size.contains_key(&u) {
             continue;
         }
-        let kids: &[Hash] = match store.resolve(u) {
-            Term::Var(_) | Term::Lit(_) => &[],
-            Term::Prim(_, a, b) | Term::App(a, b) => &[*a, *b][..],
-            Term::If(c, x, y) => &[*c, *x, *y][..],
-            Term::Abs(b) | Term::Rec(b) => std::slice::from_ref(b),
-        };
+        let kids = store.resolve(u).subterms().map(|(k, _)| k);
         if children_done {
-            let n = kids.iter().fold(1, |n: u64, k| n.saturating_add(size[k]));
+            let n = kids.fold(1, |n: u64, k| n.saturating_add(size[&k]));
             size.insert(u, n.min(cap));
         } else {
             stack.push((u, true));
-            stack.extend(kids.iter().map(|&k| (k, false)));
+            stack.extend(kids.map(|k| (k, false)));
         }
     }
     size[&h]
