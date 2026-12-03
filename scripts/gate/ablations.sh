@@ -15,6 +15,7 @@ set -u
 jobs=3 # arms at a time
 [ -z "${ABLATE:-}" ] || { echo "driver: ABLATE=$ABLATE is set in the environment; it would reach both arms"; exit 2; }
 [ -f scripts/gate/streams_ab.sh ] || { echo "driver: run from the repo root"; exit 2; }
+. scripts/gate/lib.sh # the salt line's readers (`cols`, `wcols`, `parsed`); from the repo root, as this driver runs from a copy
 runs_root="$(cygpath "$LOCALAPPDATA")/claude-runs/tatic"
 wrap="$(cygpath -w "$USERPROFILE/.claude/runs/run.ps1")"
 [ -n "${RUN_DIR:-}" ] || { echo "driver: launch through run.ps1 (no RUN_DIR)"; exit 2; }
@@ -66,26 +67,9 @@ risen() { cols "$1" | awk '$3 > $2 || $5 > $4 {print $1; exit}'; }
 # <gate lines>: the salts whose line parses, sorted, comma-separated: what a verdict read. A gate run to its end must
 # have one for every salt it was asked for (a missing line would leave its salt out of the verdict unseen)
 salts() { cols "$1" | awk '{print $1}' | sort -n | paste -sd,; }
-# per salt line, one row per counter, paired by name: salt name A B. A counter on one side only reads as 0 on the other
-# when it is 0 where it is printed (an arm built before a counter was dropped, as `interp` on 2026-11-14), and as `x`
-# otherwise, which `parsed` refuses
-wcols() { sed -nE 's/^salt ([0-9]+): .*; work A (.*) B (.*)$/\1|\2|\3/p' "$@" | awk -F'|' '{
-    split("", a); split("", b); k = 0
-    na = split($2, x, " "); for (i = 1; i <= na; i++) {split(x[i], p, "="); a[p[1]] = p[2]; o[++k] = p[1]}
-    nb = split($3, y, " "); for (i = 1; i <= nb; i++) {split(y[i], q, "="); b[q[1]] = q[2]; if (!(q[1] in a)) o[++k] = q[1]}
-    for (i = 1; i <= k; i++) {c = o[i]; va = (c in a) ? a[c] : (b[c] == "0" ? 0 : "x"); vb = (c in b) ? b[c] : (a[c] == "0" ? 0 : "x"); print $1, c, va, vb}}'; }
 # each counter's tolerance: max(its A/A spread, 1%); the spreads are a few ppm (docs/tier-cycle/, "Work counts as the
 # gate's cost")
 tols="walk=0.01 match=0.01 op=0.01"
-# columns of "salt N: M A a B b; held A a B b; jobcpu A a B b": salt mA mB hA hB cA cB
-cols() { sed -nE 's/^salt ([0-9]+): M A ([0-9]+) B ([0-9]+); held A ([0-9x]+) B ([0-9x]+); jobcpu A ([0-9.]+) B ([0-9.]+).*/\1 \2 \3 \4 \5 \6 \7/p' "$@"; }
-# every salt line parses, in cols and in wcols with an A and a B count per counter: a line either drops would leave its
-# salt out of the verdict, and a counter missing on one side would read as a change of 100%
-parsed() {
-  local n; n=$(cat "$@" | grep -c '^salt ')
-  [ "$(cols "$@" | wc -l)" = "$n" ] || return 1
-  wcols "$@" | awk -v n="$n" 'NF != 4 || $3 !~ /^[0-9]+$/ || $4 !~ /^[0-9]+$/ {bad = 1} {s[$1]} END {for (k in s) m++; exit bad || m != n}'
-}
 
 if [ "$mode" = check ]; then
   sw=$2; cp "$1" "$here/B.exe" || exit 2; echo "ABLATE=$sw" > "$here/B.exe.env"

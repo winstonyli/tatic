@@ -24,6 +24,9 @@ runs="$root/tools/runs/target/release/runs.exe"
 # the environments the gate sets (`sweep_env`, `held_env`); `changed` skips their names
 recipe="$root/scripts/gate/arm_env.sh"
 . "$recipe"
+# the shared functions (`passed`, `untaken`, `changed`, `cache_put`, `tally` and the salt line's readers); hashed into the arm key
+lib="$root/scripts/gate/lib.sh"
+. "$lib"
 # <ERE>: the held-out files whose band token matches, in band order (crates/church-bv/data/held_<band>.txt; the control
 # bands, '[0-9]+', are HELD_BANDS in classes.rs; `lt` is held_lt.txt)
 bands() { local b; for b in $(ls "$root/crates/church-bv/data" | sed -nE "s/^held_($1)\.txt\$/\1/p" | sort -n); do echo "$root/crates/church-bv/data/held_$b.txt"; done; }
@@ -57,9 +60,6 @@ work() { # <dirs...>: their WORK lines summed per counter, `walk=<n> match=<n> o
 # an arm's M and job CPU: <arm dir>
 m() { cut -f4 "$1/cold_streams.tsv" 2>/dev/null | grep -E '^[0-9]+$' | awk '{s += $1} END {print s + 0}'; }
 c() { grep -oE 'jobcpu=[0-9.]+' "$1/result.txt" | cut -d= -f2; }
-# <arm dir> passed: its `failed` holds 0. An empty one (an arm stopped mid-write) is a failure: read as a pass, it once
-# ended the tally's count early, and the last line read none failed
-passed() { [ "$(cat "$1/failed" 2>/dev/null)" = 0 ]; }
 # <salt>: its lines once both arms are done (an arm writes `failed` last; the second arm to finish prints, and the
 # `mkdir` makes that one arm): the loops whose rules differ, then M, held-out M, job CPU and work of each arm, or which
 # arm failed. Printed as each salt finishes, so a reader of the log (the ablations driver) can act before the gate ends.
@@ -70,57 +70,6 @@ salt_line() {
   for l in 1 2 3; do f="cold_streams_streams_${l}_none/rules.txt"; cmp -s "${d}_A/$f" "${d}_B/$f" || echo "salt $s loop $l: rules differ"; done
   [ "$fa$fb" = 00 ] || { echo "salt $s: failed (A $fa B $fb)"; return 0; }
   echo "salt $s: M A $(m "${d}_A") B $(m "${d}_B"); held A $(cat "${d}_A/held.txt") B $(cat "${d}_B/held.txt"); jobcpu A $(c "${d}_A") B $(c "${d}_B"); work A $(work "${d}_A") B $(work "${d}_B")"
-}
-# <exe>.env <arm dir>: the switches its ABLATE names that never took effect in the arm (no `ABLATED <name>` line, job.rs
-# `Setup::ablated`): a misspelled, deleted or unreached switch would make B an unablated copy of A
-untaken() {
-  local v
-  for v in $(sed -nE 's/^ *ABLATE *= *//p' "$1" 2>/dev/null | tr -d ' \r' | tr ',' ' '); do grep -rqsx "ABLATED $v" "$2" || echo "$v"; done
-}
-# <exe>.env <cache entry>: the first name the cached arm read from its environment (its ENV lines, job.rs `Setup::var`)
-# whose value now differs, as `<name>=<then>, now <now>` or `<name> unset, now <now>`; empty when all agree. A value is
-# the process's, else its .exe.env's (trimmed, names upper-cased, the first line for a name), as job.rs's merge_env reads
-# them; a name bash cannot hold counts as changed. The names the gate sets itself (`sweep_env`, `held_env`) are skipped
-changed() {
-  local l n was now set
-  set=" $({ sweep_env x x; held_env x x; } | sed 's/=.*//' | paste -sd' ') "
-  while IFS= read -r l; do
-    l=${l#ENV }
-    if [[ $l =~ ^([^=\ ]+)=(.*)$ ]]; then n=${BASH_REMATCH[1]}; was="=${BASH_REMATCH[2]}"; else n=${l% unset}; was=" unset"; fi
-    [[ $set = *" $n "* ]] && continue
-    if ! [[ $n =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then now="=?"
-    elif [ -n "${!n+x}" ]; then now="=${!n}"
-    else
-      now=$(cat "$1" 2>/dev/null | tr -d '\r' | awk -v n="$n" 'index($0, "=") {k = $0; sub(/=.*/, "", k); gsub(/^[ \t]+|[ \t]+$/, "", k)
-        if (toupper(k) == n) {sub(/^[^=]*=/, ""); gsub(/^[ \t]+|[ \t]+$/, ""); print "=" $0; exit}}')
-      now=${now:- unset}
-    fi
-    [ "$now" = "$was" ] || { echo "$n$was, now ${now#[= ]}"; return; }
-  done < <(grep -rh '^ENV ' "$2" 2>/dev/null | tr -d '\r' | sort -u)
-}
-# <arm dir> <cache entry>: store a finished arm through a temporary copy, so a reader never sees half an arm. It
-# replaces the entry (an arm rerun because its cached copy read another environment supersedes that copy). The copy is
-# named by the storing arm's own pid ($$ is the script's, shared by the arms of one key in an A/A), and moved with
-# `mv -T`: of two writers racing between the `rm` and the move, the first one's entry is kept, not nested into.
-cache_put() {
-  local t="$2.$BASHPID"
-  mkdir -p "${2%/*}"; rm -rf "$t"
-  cp -r "$1" "$t" && echo "$1" > "$t/from" && rm -rf "$2" && mv -T "$t" "$2" 2>/dev/null || rm -rf "$t"
-}
-# <salts...>: the last line, loops whose rules agree and arms that failed; status 1 if any did (an arm
-# failed unless it `passed`)
-tally() {
-  local s x l f n=0 same=0 loops=0
-  for s; do
-    for x in A B; do passed "$RUN_DIR/s${s}_$x" || n=$((n + 1)); done
-    for l in 1 2 3; do
-      f="cold_streams_streams_${l}_none/rules.txt"
-      cmp -s "$RUN_DIR/s${s}_A/$f" "$RUN_DIR/s${s}_B/$f" && same=$((same + 1))
-      loops=$((loops + 1))
-    done
-  done
-  echo "streams_ab: rules same in $same of $loops loops; $n of $(($# * 2)) arms failed"
-  [ $n = 0 ]
 }
 held_only() { # <salt>: cell P, $a's held-out M under the rules of $src/s<salt>_$srcarm, no sweep and no table, into $RUN_DIR/s<salt>_P
   local s=$1 o="$RUN_DIR/s$1_P" l r v h=0 g=0 f=0
@@ -140,7 +89,7 @@ arm() { # <salt> <A|B>: one arm into $RUN_DIR/s<salt>_<arm>, its sweep then its 
   [ $arm = A ] && exe=$a || exe=$b
   o="$RUN_DIR/s${s}_$arm"
   # ARM_CACHE=<dir>: an arm that ran without failing is kept under the hash of its exe, the exe's .exe.env, this
-  # script, arm_env.sh, runs.exe and the held-out files (by name and content), and an arm with the same hash and salt is copied, not run, if the environment
+  # script, arm_env.sh, lib.sh, runs.exe and the held-out files (by name and content), and an arm with the same hash and salt is copied, not run, if the environment
   # it read is unchanged (`changed`): the gate's results repeat (counts to a few ppm, docs/tier-cycle/, "Work counts
   # as the gate's cost"). Off by default: an A/A of one exe would otherwise run once.
   # The exe by its long name (here and in the ABLATED check below): the .exe.env of a short (8.3) name like
@@ -148,7 +97,7 @@ arm() { # <salt> <A|B>: one arm into $RUN_DIR/s<salt>_<arm>, its sweep then its 
   long=$(cygpath -u "$(cygpath -w -l "$exe")")
   if [ -n "${ARM_CACHE:-}" ]; then
     mapfile -t hf < <(bands '[0-9]+|lt')
-    c="$(cygpath "$ARM_CACHE")/$({ cat "$long" "$long.env" "$0" "$recipe" "$runs" "${hf[@]}" 2>/dev/null; printf '%s\n' "${hf[@]##*/}"; } | sha256sum | cut -c1-16)/s$s"
+    c="$(cygpath "$ARM_CACHE")/$({ cat "$long" "$long.env" "$0" "$recipe" "$lib" "$runs" "${hf[@]}" 2>/dev/null; printf '%s\n' "${hf[@]##*/}"; } | sha256sum | cut -c1-16)/s$s"
     passed "$c" && v=$(changed "$long.env" "$c") && [ -n "$v" ] && echo "salt $s $arm: cached arm read $v"
     if passed "$c" && [ -z "$v" ]; then
       # through a temporary copy, so the other arm never sees this one's `failed` before the rest of it

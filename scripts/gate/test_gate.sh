@@ -12,13 +12,13 @@ ok() { # <case> <got> <want>
 
 # --- the gate: a root with its scripts and a fake runs.exe (any arm that runs fails), two exes and a cache of arms
 mkdir -p "$T/root/scripts/gate" "$T/root/tools/runs/target/release" "$T/root/crates/church-bv/data"
-cp scripts/gate/streams_ab.sh scripts/gate/arm_env.sh "$T/root/scripts/gate/"; echo fake > "$T/root/tools/runs/target/release/runs.exe"
+cp scripts/gate/streams_ab.sh scripts/gate/arm_env.sh scripts/gate/lib.sh "$T/root/scripts/gate/"; echo fake > "$T/root/tools/runs/target/release/runs.exe"
 for b in 11 13 15 17; do echo $b > "$T/root/crates/church-bv/data/held_$b.txt"; done
 echo fake > "$T/A.exe"; echo fake > "$T/B.exe"; echo ABLATE=x > "$T/B.exe.env"
-# the key streams_ab.sh gives an exe: its bytes, its .exe.env, the script, arm_env.sh, runs.exe and the held-out files, held_lt.txt
+# the key streams_ab.sh gives an exe: its bytes, its .exe.env, the script, arm_env.sh, lib.sh, runs.exe and the held-out files, held_lt.txt
 # among them (in the order streams_ab.sh's `bands` lists them), then those files' names
 hfiles() { local b; for b in $(ls "$T/root/crates/church-bv/data" | sed -nE 's/^held_([0-9]+|lt)\.txt$/\1/p' | sort -n); do echo "$T/root/crates/church-bv/data/held_$b.txt"; done; }
-key() { { cat "$1" "$1.env" "$T/root/scripts/gate/streams_ab.sh" "$T/root/scripts/gate/arm_env.sh" "$T/root/tools/runs/target/release/runs.exe"; hfiles | while read -r f; do cat "$f"; done; hfiles | sed 's|.*/||'; } 2>/dev/null | sha256sum | cut -c1-16; }
+key() { { cat "$1" "$1.env" "$T/root/scripts/gate/streams_ab.sh" "$T/root/scripts/gate/arm_env.sh" "$T/root/scripts/gate/lib.sh" "$T/root/tools/runs/target/release/runs.exe"; hfiles | while read -r f; do cat "$f"; done; hfiles | sed 's|.*/||'; } 2>/dev/null | sha256sum | cut -c1-16; }
 mkarm() { # <dir> <M> <held> <jobcpu> <from>: a finished arm
   local l; mkdir -p "$1"
   for l in 1 2 3; do mkdir -p "$1/cold_streams_streams_${l}_none"; echo "rule $l" > "$1/cold_streams_streams_${l}_none/rules.txt"; done
@@ -121,6 +121,7 @@ echo 5 > "$T/root/crates/church-bv/data/held_lt.txt"; ok "a changed lt file miss
 echo fake2 > "$T/root/tools/runs/target/release/runs.exe"
 ok "a changed runs.exe misses" "$(hitb envruns | grep -c reused)" 0; echo fake > "$T/root/tools/runs/target/release/runs.exe"
 echo '# changed' >> "$T/root/scripts/gate/arm_env.sh"; ok "a changed recipe misses" "$(hitb envrecipe | grep -c reused)" 0; cp scripts/gate/arm_env.sh "$T/root/scripts/gate/"
+echo '# changed' >> "$T/root/scripts/gate/lib.sh"; ok "a changed lib.sh misses" "$(hitb envlib | grep -c reused)" 0; cp scripts/gate/lib.sh "$T/root/scripts/gate/"
 # a name its .exe.env sets is read from there (trimmed, and upper-cased as on Windows), where the process doesn't set it
 printf 'ABLATE=x\n gate_t_x = 1 \n' > "$T/B.exe.env"; mkarm "$T/cache/$(key "$T/B.exe")/s1" 100 500 11 "arm B"
 printf 'ENV GATE_T_X=1\nENV GATE_T_U unset\n' > "$T/cache/$(key "$T/B.exe")/s1/task.log"
@@ -140,7 +141,7 @@ else echo "SKIP a short name is keyed by its long name (no 8.3 names under $TEMP
 n=0; for i in 1 2 3 4 5 6 7 8; do [ "$(JOBS=2 ARM_CACHE=$(cygpath -w "$T/cache") gate together-$i "$B" 1 | grep -c '^salt 1:')" = 1 ] && n=$((n + 1)); done
 ok "two arms at once: one salt line" "$n of 8" "8 of 8"
 # two arms storing one entry at once: the entry is whole, nothing nested in it, no temporary copy left
-source <(sed -n '/^cache_put() {/,/^}/p' scripts/gate/streams_ab.sh)
+. scripts/gate/lib.sh # the gate's shared functions: cache_put, changed, untaken, passed, tally
 mkarm "$T/put/o1" 1 1 1 x; mkarm "$T/put/o2" 1 1 1 x; n=0
 for i in 1 2 3 4 5 6 7 8 9 10; do
   rm -rf "$T/put/cache"; ( cache_put "$T/put/o1" "$T/put/cache/k/s1" & cache_put "$T/put/o2" "$T/put/cache/k/s1" & wait )
@@ -154,19 +155,17 @@ cache_put "$T/put/o2" "$T/put/cache/k/s1"; unset -f rm
 ok "a store after another writer's keeps its entry" "$(cat "$T/put/cache/k/s1/from") $(find "$T/put/cache" -name 's1*' | wc -l)" "$T/put/o1 1"
 # every name the gate sets, in the sweep's and the held-out check's environments, is skipped by `changed`: the names
 # come from the same functions that set them, so a new one can't miss the list
-. scripts/gate/arm_env.sh; source <(sed -n '/^changed() {/,/^}/p' scripts/gate/streams_ab.sh)
+. scripts/gate/arm_env.sh
 mkdir -p "$T/set"; { sweep_env 1 o; held_env r l; } | sed 's/=.*/=other/; s/^/ENV /' > "$T/set/task.log"
 ok "the names the gate sets are skipped" "$(wc -l < "$T/set/task.log") [$(changed "$T/none.env" "$T/set")]" "7 []"
 # an arm's switches: each named in its .exe.env must have an ABLATED line somewhere in the arm (a task log, the
 # held-out check's lines); spaces and CRLF in the .exe.env are read as job.rs's merge_env reads them
-source <(sed -n '/^untaken() {/,/^}/p' scripts/gate/streams_ab.sh)
 mkdir -p "$T/abl/arm/task"; echo "ABLATED comm" > "$T/abl/arm/task/1.log"; echo "ABLATED eq_pos" > "$T/abl/arm/held_lines.txt"
 printf ' ABLATE = comm,eq_pos\r\n' > "$T/abl/x.env"; ok "every switch took effect" "$(untaken "$T/abl/x.env" "$T/abl/arm")" ""
 echo "ABLATE=comm,eq_pos,typo,eq" > "$T/abl/x.env"; ok "a switch with no ABLATED line" "$(untaken "$T/abl/x.env" "$T/abl/arm" | paste -sd' ')" "typo eq"
 ok "no .exe.env: nothing to check" "$(untaken "$T/abl/none.env" "$T/abl/arm")" ""
 # the last line: an arm whose `failed` is anything but 0 failed, an empty one (an arm stopped mid-write) included; an
 # empty one once ended the count early, so the line read "0 of 4 arms failed" and the gate exited 0
-source <(sed -n '/^passed() {/p; /^tally() {/,/^}/p' scripts/gate/streams_ab.sh)
 for a in s1_A s1_B s2_A s2_B; do mkarm "$T/tally/$a" 1 1 1 x; done; : > "$T/tally/s1_A/failed"
 out=$(RUN_DIR=$T/tally tally 1 2); ok "an empty failed file is a failed arm" "$out, exit $?" "streams_ab: rules same in 6 of 6 loops; 1 of 4 arms failed, exit 1"
 echo 0 > "$T/tally/s1_A/failed"; out=$(RUN_DIR=$T/tally tally 1 2); ok "no arm failed" "$out, exit $?" "streams_ab: rules same in 6 of 6 loops; 0 of 4 arms failed, exit 0"
