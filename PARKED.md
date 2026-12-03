@@ -662,6 +662,16 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 
 ## Term representation and canonical forms
 
+- **One term type shared by the three term languages (w3)** — what: the source `Term` (`crates/tatic/src/lang/term.rs`),
+  church-bv's `op(a, b)` terms and the kernel's `Expr` are three types with no shared form; a shared one would name a
+  term by a content hash, so a second process or a wire format could exchange them. Why parked: no consumer, and a cost
+  on the hot path: church-bv's terms are hash-consed pointers and `Term::op` costs 42 to 87 ns a call, against 385 to
+  401 ns for blake3 over the node's 66 bytes alone, 458 to 587 ns with the table lookup, and 248 to 268 ns behind an
+  id-keyed cache (replay of two recorded jobs' op calls; the larger one's extra is 1.6 to 5.1% of its cold wall and 9.2
+  to 28.8% of its warm wall). The walks the types could share are already one helper each (`Term::map_subterms`,
+  church-bv's `Term::map_children`). Trigger: a second process needs tatic's or church-bv's terms. Evidence:
+  `docs/superpowers/spikes/2026-12-01-w3-blake3-replay-spike.patch`, run `2026-12-01-w3-spike`, verified 2026-12-03
+  against its log. Status: parked.
 - **Unordered binders and commutative canonical forms** — what: three linked options, held together. (1) The source
   `Term`'s binder: keep positional `Abs` chains (recommended), labelled holes filled by name (Garrigue style), a
   sequent-shaped `Cut` node over a record of typed holes (source `Term` only), or hole records replacing the kernel's

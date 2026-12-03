@@ -35,7 +35,7 @@ compilation and verification one process.
 | Point | In the repo |
 |---|---|
 | No builtins | contradicted in the source language (`lang/term.rs#PrimOp`: eight Int operators, wasm the only target); partial in the kernel (five primitives, Bool and Nat defined) |
-| Terms as sequents over resources and environment | absent: no spec or decision proposes it |
+| Terms as sequents over resources and environment | absent; surveyed and decided against a sequent core 2026-11-30 (`docs/decisions/2026-11-30-a-more-novel-kernel.md`), with a paper check left open there |
 | The target machine as a term | partial: the `Ins` row table is the backend's formalization, a Rust table, not a kernel term (`docs/decisions/2026-11-10-v08-shape-and-any-backend.md`) |
 | Maps from operations to instruction sequences | partial: a proof per program by the gate, not a map between theories |
 | Learned, cached compilations | weak: proved forms are cached by hash; learned compilations are parked (entry above) |
@@ -48,4 +48,4 @@ Ranked candidates, each with its own entry: the vocabulary test (`PARKED.md`, "S
 `docs/tier-cycle/`, "`lt` as a word in the miner on main's base: `held_lt` M falls, the control rises (c1,
 2026-11-26)"); the JIT's `PrimOp` gaining the loop's bitwise
 operators and shifts, the first half of the hot-transformations trigger (a shift spiked the same day: `docs/tier-cycle/`, "A shift in the source language, a spike (h3, 2026-11-26)"); the proved tail call (`PARKED.md`, its
-trigger met 2026-11-16); a design note for the sequent formulation, which has no entry yet.
+trigger met 2026-11-16); a design note for the sequent formulation (since written as a decision: `docs/decisions/2026-11-30-a-more-novel-kernel.md`).
