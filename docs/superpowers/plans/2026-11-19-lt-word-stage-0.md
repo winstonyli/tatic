@@ -1,6 +1,11 @@
 ---
-status: active
+status: done
 ---
+
+> Closed 2026-12-03 (the 2026-12-02 cleanup, DC5 b). The stage landed on main from branch `ltminer`, not task by task
+> from this plan, so its boxes were never ticked: 2967a15 (the set list, `held_lt.rs`, `held_lt.txt`, the gate's wave)
+> and 806d44a (`LT_ON_TOP`, opt-in by decision v1, 2026-11-27). What is left is `PARKED.md`, "Serve `lt` on top by
+> default". The `lt-word` branch (last commit 2026-11-21, 32 ahead of main and 233 behind) is not touched by this.
 
 # lt as a word, stage 0: lt laws in, measured at root-only lt (arm A) Implementation Plan
 
