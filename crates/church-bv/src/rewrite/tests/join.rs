@@ -468,8 +468,7 @@ fn a_failed_joins_examined_set_is_the_subterms_of_its_expanded_terms() {
         }
         out
     }
-    let rules: Vec<(Term, Term)> = POOL.iter().map(|r| parse_rules(&format!("{r}
-"))[0]).collect();
+    let rules: Vec<(Term, Term)> = POOL.iter().map(|r| parse_rules(&format!("{r}\n"))[0]).collect();
     // a fresh job's verdict and trace of the pair under the laws
     let fresh = |a: &Term, b: &Term, mined: &[(Term, Term)], traced: bool| {
         let job = &mut Job::new(Setup::process());
