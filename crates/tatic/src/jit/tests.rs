@@ -246,24 +246,21 @@ fn first_call_compiles_later_calls_hit_cache() {
 }
 
 #[test]
-fn division_agrees_with_the_interpreter_at_i64_min_over_negative_one() {
-    // `i64::MIN / -1` is the one input where `i64.div_s` traps per
-    // the WebAssembly spec (the mathematical quotient overflows
-    // `i64`), while `eval.rs`'s own `wrapping_div` silently wraps
-    // back to `i64::MIN` -- the same non-trapping convention
-    // `Add`/`Sub`/`Mul` already use uniformly. `compile.rs`'s
-    // `emit_wrapping_div` special-cases exactly this combination so
-    // the compiled fragment doesn't disagree with the interpreter on
-    // an input `SAMPLE_ARGS` doesn't happen to include.
+fn division_agrees_with_the_interpreter_at_the_boundary_and_errors_outside_its_domain() {
+    // `i64::MIN / -1` and a zero divisor are outside `div`'s domain: `i64.div_s` traps (the quotient overflows `i64`) and
+    // the interpreter errors, so both fail. Inside it (the other boundary values) the two answer the same quotient.
     let mut s = TermStore::new();
     let div = source(&mut s, "(lam (a b) (div a b))");
 
     let mut jit = JitEngine::new();
-    let args = [i64::MIN, -1];
-    let interpreted = eval::apply_term(&s, div, &args).unwrap();
-    let compiled = jit.apply(&s, div, &args).unwrap();
-    assert_eq!(interpreted, i64::MIN);
-    assert_eq!(compiled, interpreted, "compiled and interpreted must agree on i64::MIN / -1");
+    for args in [[i64::MIN, -1], [5, 0], [i64::MIN, 0]] {
+        assert_eq!(eval::apply_term(&s, div, &args), Err(eval::EvalError::DivisionError), "{args:?}");
+        assert!(jit.apply(&s, div, &args).is_err(), "the compiled code must fail at {args:?}");
+    }
+    for (args, want) in [([i64::MIN, 1], i64::MIN), ([i64::MIN, 2], i64::MIN / 2), ([i64::MAX, -1], -i64::MAX), ([-7, 2], -3), ([0, -1], 0)] {
+        assert_eq!(eval::apply_term(&s, div, &args), Ok(want), "{args:?}");
+        assert_eq!(jit.apply(&s, div, &args), Ok(want), "{args:?}");
+    }
     assert_eq!(jit.stats.compiled, 1, "should have compiled, not fallen back to the interpreter");
 }
 

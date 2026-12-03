@@ -339,7 +339,6 @@ impl Machine<'_> {
                 args.push(r);
                 cons(c, i, args)
             }
-            Ins::Raw(s) => unreachable!("prog's out_stack rejects Raw({s:?})"),
             Ins::Br => {
                 let r = cont(c, with(&[K::W], 0));
                 cons(c, ctor_idx(Ctor::Br), vec![ty(c, &st), r])

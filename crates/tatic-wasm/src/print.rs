@@ -58,7 +58,7 @@ pub fn map_tail_calls(code: &[Ins], f: &mut dyn FnMut(usize) -> Option<Vec<Ins>>
 }
 
 /// Appends `code`'s lines to `out`, each indented `depth` spaces: a row as its `line`, `If` flat (`if (result i64)` / `else` / `end`) with
-/// its arms at +2, `Br` as `br $top`, `Raw` as given. A `Call(j)` prints `return_call` in tail position (`tail_at`),
+/// its arms at +2, `Br` as `br $top`. A `Call(j)` prints `return_call` in tail position (`tail_at`),
 /// `call` otherwise; `entry_pos` is the position printed `$f`.
 pub fn print_body(table: &Table, code: &[Ins], depth: usize, tail: bool, entry_pos: usize, out: &mut String) {
     let line = |out: &mut String, s: &str| {
@@ -84,7 +84,6 @@ pub fn print_body(table: &Table, code: &[Ins], depth: usize, tail: bool, entry_p
             // never the tail form: the lowering prints `call_indirect` in tail position too
             Ins::CallIndirect(a) => line(out, &format!("call_indirect (type $ty{a})")),
             Ins::Br => line(out, "br $top"),
-            Ins::Raw(s) => line(out, s),
         }
     }
 }

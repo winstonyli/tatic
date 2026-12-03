@@ -3,7 +3,7 @@
 //! 1. through `lower_wat::lower` and wasmtime;
 //! 2. through `decompile` and `eval::apply_term`.
 //!
-//! The results must agree. An interpreter `DivByZero` must match a Wasm
+//! The results must agree. An interpreter `DivisionError` must match a Wasm
 //! trap. The per-template tests cover each template at edge values. The
 //! generator produces random well-typed, non-recursive modules.
 
@@ -56,7 +56,7 @@ fn agree(m: &Module, args: &[i64], what: &str) -> bool {
     let reference = run_reference(m, args);
     match (&wasm, &reference) {
         (Ok(a), Ok(b)) if a == b => false,
-        (Err(()), Err(EvalError::DivByZero)) => true,
+        (Err(()), Err(EvalError::DivisionError)) => true,
         _ => panic!("{what}: args {args:?}: compiled {wasm:?} vs interpreted {reference:?}"),
     }
 }

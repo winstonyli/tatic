@@ -16,11 +16,14 @@ use tatic_wasm::encoding::{holds, low_bits};
 use tatic_wasm::machine::sim::prove;
 use tatic_wasm::machine::source::{src_fn, Src, CELL_BYTES};
 use tatic_wasm::machine::statement::{call_cycle, statement, ModEntry, SrcFn};
-use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, visit_ins, Class, EnvAccess, Entry, Ins, Machine, Table};
+use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, Class, EnvAccess, Entry, Machine, Table};
 
 use crate::jit::compile::CompiledFragment;
 use crate::jit::shape::{classify, free_vars, peel, Shape};
 use crate::lang::term::{Hash, TermStore};
+
+pub(crate) mod widths;
+use widths::Closures;
 
 const N: usize = 64;
 
@@ -72,8 +75,8 @@ fn closure_width(args: usize) -> usize {
 /// self-reference, its record's `width` and `env` (the width `width_check` has passed against the term) and the captures
 /// of its body (`free_vars`), the module's records (a callee's `EnvAccess`), the registry (a callee's term to its module
 /// position), whether closure values and calls are read (`build`'s `fast`: positions are the closure words' table
-/// values, every closure call and closure has one width, and the table has the rows that pack and unpack one), and
-/// whether closure calls are read nested (`nested`).
+/// values, no closure call can reach a closure of another width, `widths::closures`, and the table has the rows that
+/// pack and unpack one), and whether closure calls are read nested (`Closures::nest`).
 struct Reading<'a, 't> {
     table: &'t Table,
     store: &'a TermStore,
@@ -179,10 +182,10 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
 /// is `h`'s record, whose width and `EnvAccess` (checked against the term by `width_check`) say where its parameters
 /// and captures sit; `records` is the module's, for a callee's `EnvAccess`. The closure is built from the term, the
 /// table and the registry (`pos_of`) alone, never from the `Ins` list, so a lowering bug cannot cancel itself.
-/// `fast` is `build`'s: whether the module's closure words are plain positions and its closures and closure calls share
-/// one width. Closures are read only then (a row a constructor needs that the table lacks makes the term unread).
-/// `nest` is `build`'s `nested`: each closure call is
-/// read as one-argument `Apply`s, as `compile::build` nests them.
+/// `fast` is `build`'s: whether the module's closure words are plain positions and no closure call can reach a closure
+/// of another width. Closures are read only then (a row a constructor needs that the table lacks makes the term unread).
+/// `nest` is `Closures::nest`: each closure call is read as one-argument `Apply`s, as `compile::build` nests a unary
+/// module's.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn source_fn<'s>(
     table: &'s Table,
@@ -203,7 +206,7 @@ pub(crate) fn source_fn<'s>(
 }
 
 /// The closed callees' terms `h`'s body calls statically (`Shape::CombinatorCall` roots), each once. A closure call
-/// adds no target here: its targets are a dynamic set (`closure_call_arities`).
+/// adds no target here: its targets are a dynamic set (`Closures::call_widths`).
 fn callee_heads(store: &TermStore, h: Hash) -> HashSet<Hash> {
     fn walk(store: &TermStore, h: Hash, arity: usize, self_idx: Option<u32>, seen: &mut HashSet<Hash>, out: &mut HashSet<Hash>) {
         if !seen.insert(h) {
@@ -230,56 +233,6 @@ fn callee_heads(store: &TermStore, h: Hash) -> HashSet<Hash> {
     out
 }
 
-/// Whether `compile::build` nested the module's closure calls (`ir::Module::unary`), read from the records and the
-/// sources: every closure value (a `Pointer` record) is of one argument (width `closure_width(1)`). A module with no
-/// closure value is unary too. Where this and `build`'s
-/// choice differ, the reading and the code differ, and the verdict is `Rejected` or `NotCovered`, never a wrong
-/// `Accepted`.
-pub(crate) fn nested(frag: &CompiledFragment) -> bool {
-    frag.records().iter().flatten().filter(|r| r.env == EnvAccess::Pointer).all(|r| r.width == closure_width(1))
-}
-
-/// The widths `h`'s closure calls reach the code at: `closure_call_arities`, or only a one-argument call's when the
-/// calls are `nested`.
-fn call_arities(store: &TermStore, h: Hash, nest: bool) -> Vec<usize> {
-    let ks = closure_call_arities(store, h);
-    if nest && !ks.is_empty() { vec![closure_width(1)] } else { ks }
-}
-
-/// The widths of the closure calls in `h`'s body (a `VarCall`'s, an over-application's past its head's arity: the
-/// argument count and the env word), each once, ascending: the widths whose dynamic sets the source calls into.
-fn closure_call_arities(store: &TermStore, h: Hash) -> Vec<usize> {
-    fn walk(store: &TermStore, h: Hash, arity: usize, self_idx: Option<u32>, seen: &mut HashSet<Hash>, out: &mut BTreeSet<usize>) {
-        if !seen.insert(h) {
-            return;
-        }
-        tatic_kernel::grow(|| {
-            let kids = match classify(store, h, arity, self_idx) {
-                Shape::SelfCall(args) => args,
-                Shape::VarCall { args, .. } => {
-                    out.insert(closure_width(args.len()));
-                    args
-                }
-                Shape::CombinatorCall { arity: m, args, .. } => {
-                    if args.len() > m {
-                        out.insert(closure_width(args.len() - m));
-                    }
-                    args
-                }
-                Shape::If(c, t, e) => vec![c, t, e],
-                Shape::Prim(_, a, b) => vec![a, b],
-                _ => vec![],
-            };
-            kids.into_iter().for_each(|a| walk(store, a, arity, self_idx, seen, out));
-        })
-    }
-    let mut out = BTreeSet::new();
-    if let Some((arity, body, is_rec)) = peel(store, h) {
-        walk(store, body, arity, is_rec.then_some(arity as u32), &mut HashSet::new(), &mut out);
-    }
-    out.into_iter().collect()
-}
-
 /// The registry pairing's width check (trusted), run first in `build`: each record that holds a source has the width the
 /// term gives it, `a + |free_vars|` for a `Direct` record and `a + 1` for a `Pointer` one (`a` the source's parameter
 /// count; the env words lead the frame). So `parse` reads a capture or a parameter at a slot of the record.
@@ -303,11 +256,10 @@ fn width_check(store: &TermStore, frag: &CompiledFragment) -> Result<(), String>
 /// positions the record's code calls (`callees`, which leaves out the record's own position, so the source side does too).
 /// So a statement built from the sources is about the functions the code calls, and `SEnv::call` and `SEnv::call_dyn`
 /// find each callee. The widths are `width_check`'s.
-fn pairing(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
+fn pairing(store: &TermStore, frag: &CompiledFragment, closures: Option<&Closures>) -> Result<(), String> {
     let (sources, records) = (frag.sources(), frag.records());
     let pos_of = |x: Hash| sources.iter().position(|s| *s == Some(x));
     let dynamic = dynamic_sets(&records);
-    let nest = nested(frag);
     for (p, (src, rec)) in sources.iter().zip(&records).enumerate() {
         let (Some(h), Some(rec)) = (src, rec) else {
             if src.is_some() != rec.is_some() {
@@ -316,7 +268,7 @@ fn pairing(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
             continue;
         };
         let mut from_source: BTreeSet<usize> = callee_heads(store, *h).into_iter().map(|c| pos_of(c).unwrap_or(usize::MAX)).collect();
-        from_source.extend(call_arities(store, *h, nest).into_iter().flat_map(|a| dynamic_set(&records, a)));
+        from_source.extend(closures.iter().flat_map(|c| c.call_widths(p)).flat_map(|a| dynamic_set(&records, a)));
         from_source.remove(&p);
         let from_code: BTreeSet<usize> = callees(p, &rec.code, &dynamic).into_iter().collect();
         if from_source != from_code {
@@ -336,19 +288,21 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     if sources[frag.entry_pos] != Some(h) {
         return Err(Verdict::Rejected(Layer::Pairing, "the entry's source is not the term".into()));
     }
-    // a closure word is a plain position only when every slot below the entry is a record (a
-    // text slot has none); a `Raw` line anywhere leaves the term `NotCovered` here, not `Rejected(Shape)`
-    let mut raw = false;
-    records.iter().flatten().for_each(|r| visit_ins(&r.code, &mut |i| raw |= matches!(i, Ins::Raw(_))));
-    // and the dispatch is typed by width, so a closure call reaching a closure of another width traps in the code but
-    // answers in the term; with every closure call and every `Pointer` record at one width no call can reach one (a
-    // nested module's calls are all at the width of one argument)
-    let nest = nested(frag);
-    let mut arities: BTreeSet<usize> = records.iter().flatten().filter(|r| r.env == EnvAccess::Pointer).map(|r| r.width).collect();
-    sources.iter().flatten().for_each(|t| arities.extend(call_arities(store, *t, nest)));
-    let fast = records[..frag.entry_pos].iter().all(|r| r.is_some()) && !raw && arities.len() <= 1;
+    // a closure word is a plain position only when every slot below the entry is a record (a text slot has none), and
+    // the dispatch is typed by width, so a closure call reaching a closure of another width traps in the code but
+    // answers in the term: closures are read only when the gate's own reading of the term shows no call can
+    // (`widths::closures`)
+    let closures = widths::closures(store, &sources, &pos_of);
+    let fast = closures.is_some() && records[..frag.entry_pos].iter().all(|r| r.is_some());
+    let nest = closures.as_ref().is_some_and(|c| c.nest);
     // a wrong width is `Rejected(Pairing)` before `parse` reads at it; the rest of the pairing runs after the shape check
     width_check(store, frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
+    // a lambda the term uses as a value is in its width's dynamic set, which holds `Pointer` records
+    for &g in closures.iter().flat_map(|c| &c.values) {
+        if records[g].map(|r| r.env) != Some(EnvAccess::Pointer) {
+            return Err(Verdict::Rejected(Layer::Pairing, format!("position {g}: a closure value's record is not a Pointer record")));
+        }
+    }
     let mut fns = Vec::with_capacity(records.len());
     for (p, rec) in records.iter().enumerate() {
         fns.push(match (rec, sources[p]) {
@@ -364,7 +318,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     if let Some(p) = call_cycle(&records) {
         return Err(Verdict::NotCovered(format!("the module's calls form a cycle through position {p}")));
     }
-    pairing(store, frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
+    pairing(store, frag, closures.as_ref()).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
     let module: Vec<Option<ModEntry>> = records.iter().zip(&fns).map(|(r, f)| Some(ModEntry { entry: (*r)?, src: &**(f.as_ref()?) })).collect();
     let w = Machine { n: N, fw: 0, table };
     Ok((statement(&w, &module, frag.entry_pos), prove(&w, &module, frag.entry_pos)))

@@ -57,11 +57,11 @@
   validation as the literature means it — a genuine per-compilation
   validator's success would cover every input, and building one is a
   route tatic hasn't taken (see §28).
-- **Division by zero is outside the theorems' claim**: they treat `/` and
+- **Division by zero (and `MIN / -1`) is outside the theorems' claim**: they treat `/` and
   `%` as opaque postulated operators with no computation rule, so a
-  theorem holds for every total reading of `x / 0`, and a term that
+  theorem holds for every total reading of `x / 0` and of `MIN / -1`, and a term that
   divides by zero can still be kernel-verified. There the Wasm traps and
-  `eval` returns `DivByZero`, which `verify()` counts as agreement, so no
+  `eval` returns `DivisionError`, which `verify()` counts as agreement, so no
   wrong value is reachable. The per-instance prover picks branches with
   `eval` itself (`eval_concrete_dyn`) and declines an execution that
   divides by zero; until 2026-10-27 (cleanup plan CU1) a private evaluator

@@ -170,14 +170,32 @@ impl<'a> Combinators<'a> {
     }
 }
 
+/// `build_unchecked` and the closure width rule: the IR of `h` (see `ir.rs`), or `None` where the fragment rejects the
+/// term or a call can reach a closure of another width. The registry is read out beside the module: the source term
+/// registered at each combinator index.
+pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>)> {
+    let (mut module, sources) = build_unchecked(store, h)?;
+    // One width per class of value flow (`ir::Module::flow_widths_agree`): no call can reach a closure of another
+    // width, wherever the closure flows. A module of one-argument closures nests its calls, one whose flows each keep
+    // one width stays flat, and a flow that meets two widths is declined for `compile_specialised`'s curry to make unary.
+    if !module.flow_widths_agree() {
+        return None;
+    }
+    if module.unary() {
+        module.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
+    }
+    Some((module, sources))
+}
+
 /// Builds the IR for `h` (see `ir.rs`): the whole term-analysis half of
 /// compilation, with none of the representation choices. It is one walk:
 /// `$f`'s body first, then every registered combinator's body, dequeued in
 /// the LIFO order the registry fills, so each combinator's index (and
 /// therefore its table slot) is its registration order. `None` exactly
-/// where the fragment rejects a term. The registry is read out beside the module: the source term registered at each
-/// combinator index.
-pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>)> {
+/// where the fragment rejects a term, but for the closure width rule: the IR of a term whose closure calls may reach
+/// a closure of another width comes back, and the tests lower it to hand the gate such a module
+/// (`proof/tests/gate_widths.rs`).
+pub(crate) fn build_unchecked(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>)> {
     let (arity, body, is_rec) = peel(store, h)?;
     let mut reg = Combinators::new(store);
     let entry = build_function(store, arity, body, is_rec, &[], &mut reg)?;
@@ -191,17 +209,7 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
     }
     let combinators = (0..reg.hashes.len()).map(|idx| lifted.remove(&idx).expect("every registered literal was dequeued and built")).collect();
     let sources = reg.hashes.iter().map(|h| Some(*h)).collect();
-    let mut module = ir::Module { entry, combinators };
-    // One width per class of value flow (`ir::Module::flow_widths_agree`): no call can reach a closure of another
-    // width, wherever the closure flows. A module of one-argument closures nests its calls, one whose flows each keep
-    // one width stays flat, and a flow that meets two widths is declined for `compile_specialised`'s curry to make unary.
-    if !module.flow_widths_agree() {
-        return None;
-    }
-    if module.unary() {
-        module.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
-    }
-    Some((module, sources))
+    Some((ir::Module { entry, combinators }, sources))
 }
 
 /// Every k-argument `CallUnknown` in `n` as k nested one-argument ones, `f a b` as `(f a) b`. Run only on a unary

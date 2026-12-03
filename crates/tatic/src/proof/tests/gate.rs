@@ -401,7 +401,7 @@ pub(super) fn applies_like_eval(s: &TermStore, h: Hash, argss: &[&[i64]]) {
     let mut jit = JitEngine::new();
     for args in argss {
         let (got, want) = (jit.apply(s, h, args), crate::proof::eval::apply_term(s, h, args));
-        // a failure is a failure whichever kind the two report (the JIT traps where the evaluator says DivByZero)
+        // a failure is a failure whichever kind the two report (the JIT traps where the evaluator says DivisionError)
         assert!(got == want || (got.is_err() && want.is_err()), "args={args:?}: {got:?} vs {want:?}");
     }
 }
@@ -520,12 +520,12 @@ fn a_pointer_record_passes_the_shape_check() {
 }
 
 #[test]
-fn covered_code_with_raw_or_ill_formed_is_rejected_and_not_installed() {
+fn covered_code_with_an_unreadable_line_or_ill_formed_is_rejected_and_not_installed() {
     let (s, h, frag) = compiled(&factorial);
     let code = frag.entry().code.clone();
-    let raw = [code.clone(), vec![Ins::Raw("nop".into())]].concat();
+    let unreadable = [code.clone(), vec![Ins::Row { name: "nop", operand: 0 }]].concat();
     let short = code[..code.len() - 1].to_vec();
-    for (what, bad) in [("a Raw line", raw), ("a dropped last instruction", short)] {
+    for (what, bad) in [("an unknown row", unreadable), ("a dropped last instruction", short)] {
         let f = with_entry(compiled(&factorial).2, |e| tatic_wasm::machine::Entry { code: bad, ..e });
         let v = gate(tatic_wasm::wasm::table(), &s, h, &f);
         assert!(matches!(v, Verdict::Rejected(Layer::Shape, _)), "{what}: {v:?}");
@@ -533,27 +533,28 @@ fn covered_code_with_raw_or_ill_formed_is_rejected_and_not_installed() {
     }
 }
 
+/// `/` is a partial row (`div`, domain: `y` not 0 and the pair not `(MIN, -1)`) guarded on both sides, like `%`: a quotient
+/// term, one dividing by the literal 0 (always out of the domain) and one in a condition are `Accepted`, and the JIT agrees
+/// with the evaluator at the domain's edges (both fail at `y = 0` and at `(MIN, -1)`).
 #[test]
-fn what_cps_cannot_take_is_not_covered() {
-    let cases: Vec<(&str, Box<dyn Fn(&mut TermStore) -> Hash>)> = vec![
-        ("a / b (no table row)", Box::new(|s: &mut TermStore| source(s, "(lam (a b) (div a b))"))),
-        ("a / 0", Box::new(|s: &mut TermStore| source(s, "(lam (a) (div a 0))"))),
+fn div_is_accepted_and_agrees_with_eval_at_the_domains_edges() {
+    let cases: [(&str, &str, usize); 3] = [
+        ("a / b", "(lam (a b) (div a b))", 2),
+        ("a / 0", "(lam (a) (div a 0))", 1),
+        ("a / b in a condition", "(lam (a b) (if (eq (div a b) 3) a b))", 2),
     ];
-    for (name, b) in cases {
+    let edges = [i64::MIN, i64::MIN + 1, -7, -1, 0, 1, 2, 7, i64::MAX];
+    for (name, text, arity) in cases {
+        let v = big(move || {
+            let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, text));
+            gate(tatic_wasm::wasm::table(), &s, h, &frag)
+        });
+        assert_eq!(v, Verdict::Accepted, "{name}");
         let mut s = TermStore::new();
-        let h = b(&mut s);
-        // the term's own fragment: a capture the specialiser would reduce away still counts
-        let frag = crate::jit::compile::try_compile(&s, h);
-        // a term that does not compile has no fragment to gate: it goes to the chain on its own
-        if let Some(frag) = frag {
-            let v = gate(tatic_wasm::wasm::table(), &s, h, &frag);
-            assert!(matches!(v, Verdict::NotCovered(_)), "{name}: {v:?}");
-        }
-        // and the chain decides it, as before: the JIT agrees with the evaluator
-        let mut s = TermStore::new();
-        let h = b(&mut s);
-        let arity = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
-        applies_like_eval(&s, h, &[&vec![12; arity], &vec![5; arity]]);
+        let h = source(&mut s, text);
+        let args: Vec<Vec<i64>> =
+            if arity == 1 { edges.iter().map(|&x| vec![x]).collect() } else { edges.iter().flat_map(|&x| edges.iter().map(move |&y| vec![x, y])).collect() };
+        applies_like_eval(&s, h, &args.iter().map(Vec::as_slice).collect::<Vec<_>>());
     }
 }
 
@@ -785,8 +786,8 @@ fn nested_dispatch_src(depth: usize, pads: usize) -> String {
 fn gate_work_is_linear_in_sequenced_dispatches() {
     let rows = [1, 2, 3].map(|d| {
         let src = nested_dispatch_src(d, 5);
-        let (_, _, frag) = compiled(&|s: &mut TermStore| source(s, &src));
-        assert!(crate::proof::gate::nested(&frag), "the module is unary, so the call is read nested");
+        let (s, _, frag) = compiled(&|s: &mut TermStore| source(s, &src));
+        assert!(nests(&s, &frag), "the module is unary, so the call is read nested");
         let width = frag.records().iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
         assert_eq!(width, 8, "every closure is in the dispatch");
         let mut calls = 0u64;
@@ -799,9 +800,14 @@ fn gate_work_is_linear_in_sequenced_dispatches() {
 
 /// `src` built and lowered without translation validation, its sources filled in as `try_compile` fills them.
 fn lowered(src: &str) -> (TermStore, Hash, CompiledFragment) {
+    lowered_with(src, crate::jit::compile::build)
+}
+
+/// `lowered` with `build` the builder: `build_unchecked` lowers a module whose closure calls may reach another width.
+pub(super) fn lowered_with(src: &str, build: fn(&TermStore, Hash) -> Option<(crate::jit::ir::Module, Vec<Option<Hash>>)>) -> (TermStore, Hash, CompiledFragment) {
     let mut s = TermStore::new();
     let h = source(&mut s, src);
-    let (m, sources) = crate::jit::compile::build(&s, h).expect("builds");
+    let (m, sources) = build(&s, h).expect("builds");
     let mut frag = crate::jit::lower_wat::lower(&m);
     for item in &mut frag.module {
         if let crate::jit::compile::Item::Func { pos, source, .. } = item {
@@ -809,6 +815,13 @@ fn lowered(src: &str) -> (TermStore, Hash, CompiledFragment) {
         }
     }
     (s, h, frag)
+}
+
+/// Whether the gate reads the module's closure calls nested (`widths::Closures::nest`); false too when it cannot show the
+/// widths apart.
+fn nests(s: &TermStore, frag: &CompiledFragment) -> bool {
+    let sources = frag.sources();
+    crate::proof::gate::widths::closures(s, &sources, &|x| sources.iter().position(|t| *t == Some(x))).is_some_and(|c| c.nest)
 }
 
 /// m6: with every closure value at arity 1, `build` nests `f 1 2` as `(f 1) 2` and the gate reads it as nested `Apply`s.
@@ -828,7 +841,6 @@ fn a_unary_module_reads_a_two_argument_call_as_nested() {
 /// which reading gave it.)
 #[test]
 fn a_unary_four_argument_closure_call_nests() {
-    use crate::proof::gate::nested;
     let c = "(lam (c) (if (lt 0 c) (lam (d) d) (lam (d) (add d 1))))";
     let b = format!("(lam (b) (if (lt 0 b) {c} {c}))");
     let (s, h, frag) = lowered(&format!("(lam (x) (let (f (lam (a) (if (lt 0 a) {b} {b}))) (f 1 2 3 4)))"));
@@ -836,7 +848,7 @@ fn a_unary_four_argument_closure_call_nests() {
     assert!(!frag.records().iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(5))), "a call_indirect 5 in {shown}");
     let pointers = frag.records().into_iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).collect::<Vec<_>>();
     assert!(!pointers.is_empty() && pointers.iter().all(|r| r.width == 2), "{shown}");
-    assert!(nested(&frag), "{shown}");
+    assert!(nests(&s, &frag), "{shown}");
     let v = gate_big(s, h, frag);
     assert_eq!(v, Verdict::Accepted, "{shown}");
 }

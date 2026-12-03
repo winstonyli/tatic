@@ -157,7 +157,6 @@ impl Table {
 }
 
 /// An instruction of a function body (spec 2026-11-08-v07-straight-line-gate-design.md, section 2).
-/// `Raw` is a line the lowering emits that the machine does not model, so a body holding one is not well formed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ins {
     /// A table row; a 2-to-1 row carries operand 0.
@@ -176,7 +175,6 @@ pub enum Ins {
     /// Typed like a `Call` with no arguments (pushes one word); its meaning ignores the stack under it and the code
     /// after it, which the printed function never reaches.
     Br,
-    Raw(String),
 }
 
 /// How a function reaches its captures: `Direct` as leading frame slots (its env words, then its parameters); `Pointer`
@@ -212,7 +210,7 @@ impl Entry {
 }
 
 /// The shape check (trusted; the gate runs it before any statement exists): every record's body runs from `[]` to
-/// `[word]`, holds no `Raw` and no unknown row, reads and writes (`local.get`, `local.set`) only slots below its own
+/// `[word]`, holds no unknown row, reads and writes (`local.get`, `local.set`) only slots below its own
 /// record's width, and calls only positions that have a record. A `Call` pops the callee's whole width, its env word
 /// included, so a direct call into a `Pointer` record is shaped like any other. `records` is by module position;
 /// `None` is scaffolding with no body.
@@ -288,7 +286,6 @@ fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>])
                 pop(&mut st, &vec![K::W; *a + 1])?;
                 st.insert(0, K::W)
             }
-            Ins::Raw(s) => return Err(format!("raw line {s:?}")),
         }
     }
     Ok(st)
@@ -353,7 +350,7 @@ pub fn out_stack(table: &Table, code: &[Ins], st: Vec<K>, arities: &[Option<usiz
     shape(table, code, st, arities).unwrap_or_else(|e| panic!("{e}"))
 }
 
-/// Whether `code` from `st` is something the machine runs and falls through, or restarts at a `Br`: no `Raw`, no unknown row or operand on a
+/// Whether `code` from `st` is something the machine runs and falls through, or restarts at a `Br`: no unknown row or operand on a
 /// 2-to-1 row, no underflow, `if` arms that each leave one word from an empty stack, and each `Call(j)` to a position with an arity.
 pub fn well_formed(table: &Table, code: &[Ins], st: &[K], arities: &[Option<usize>]) -> bool {
     shape(table, code, st.to_vec(), arities).is_ok()
@@ -390,10 +387,10 @@ mod tests {
     }
 
     #[test]
-    fn well_formed_rejects_raw_underflow_and_mismatched_arms() {
+    fn well_formed_rejects_unknown_rows_underflow_and_mismatched_arms() {
         let t = crate::wasm::table();
         let cmp_if = |e: Vec<Ins>| vec![konst(1), konst(2), row("lt"), Ins::If(vec![konst(1)], e)];
-        assert!(!well_formed(&t, &[Ins::Raw("x".into())], &[], &[]));
+        assert!(!well_formed(&t, &[Ins::Row { name: "nop", operand: 0 }], &[], &[]));
         assert!(!well_formed(&t, &[row("add")], &[], &[]));
         assert!(!well_formed(&t, &cmp_if(vec![]), &[], &[]));
         assert!(well_formed(&t, &cmp_if(vec![konst(2)]), &[], &[]));

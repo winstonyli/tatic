@@ -186,6 +186,15 @@ pub fn nonzero_second(n: usize) -> Expr {
     let body = app(var(0), not_(app2(eq_bv(n), var(2), lit(n, 0))));
     lam(bv_ty(n), lam(bv_ty(n), lam(sort(1), lam(karrow(1), body))))
 }
+/// `y != 0 and not (x = MIN and y = -1)` as a one-bit word, `div_s`'s domain (`i64.div_s` traps at both, the source errors):
+/// `\x y C k. k (and (not (eq_bv y 0)) (not (and (eq_bv x MIN) (eq_bv y -1))))`.
+pub fn div_domain(n: usize) -> Expr {
+    // ctx [x, y, C, k]: x = var(3), y = var(2)
+    let (min, all) = (1u128 << (n - 1), low_bits(n));
+    let overflow = and(app2(eq_bv(n), var(3), lit(n, min)), app2(eq_bv(n), var(2), lit(n, all)));
+    let body = app(var(0), and(not_(app2(eq_bv(n), var(2), lit(n, 0))), not_(overflow)));
+    lam(bv_ty(n), lam(bv_ty(n), lam(sort(1), lam(karrow(1), body))))
+}
 /// The constant-true domain of a total row: `\x y. 1 : V -> V -> Bv_1`.
 pub fn dom_true(n: usize) -> Expr {
     lam(bv_ty(n), lam(bv_ty(n), lit(1, 1)))
@@ -197,6 +206,10 @@ pub fn mul(n: usize) -> Expr {
 /// Signed `a % b` (`wrapping_rem`, `x % 0 = x`): `rem_s_bits` as a `V -> V -> V` circuit.
 pub fn rem_s(n: usize) -> Expr {
     bits_circuit(n, &move |x, y| rem_s_bits(n, x, y))
+}
+/// Signed `a / b` (truncated): `div_s_bits` as a `V -> V -> V` circuit.
+pub fn div_s(n: usize) -> Expr {
+    bits_circuit(n, &move |x, y| div_s_bits(n, x, y))
 }
 /// The next carry (or borrow) of one position, given its operand bits, the incoming carry and `x = a ^ b`.
 pub fn ripple_carry(sub: bool, a: Expr, b: Expr, c: Expr, x: Expr) -> Expr {
@@ -307,7 +320,7 @@ pub fn bits_circuit1(n: usize, outs: &dyn Fn(&[Expr]) -> Vec<Expr>) -> Expr {
 fn barrel(n: usize, a: &[Expr], b: &[Expr], src: &dyn Fn(&[Expr], usize, usize) -> Expr) -> Vec<Expr> {
     let mut cur = a.to_vec();
     for (s, &amt) in b.iter().enumerate().take(n.trailing_zeros() as usize) {
-        cur = (0..n).map(|i| division::mux(amt, src(&cur, i, 1 << s), cur[i])).collect();
+        cur = (0..n).map(|i| equality::mux(amt, src(&cur, i, 1 << s), cur[i])).collect();
     }
     cur
 }
@@ -351,11 +364,12 @@ pub fn neg_if(a: &[Expr], s: Expr) -> Vec<Expr> {
     add_rows(&xs, &one)
 }
 
-/// Signed remainder (`wrapping_rem`; the sign of the dividend; `x % 0 = x`, where the source errors and wasm traps):
-/// restoring division of the magnitudes, one subtract-and-select row per dividend bit, MSB first.
-pub fn rem_s_bits(n: usize, a: &[Expr], b: &[Expr]) -> Vec<Expr> {
-    let (sa, sb) = (a[n - 1], b[n - 1]);
-    let (ma, mb) = (neg_if(a, sa), neg_if(b, sb));
+/// The magnitudes' restoring division, one subtract-and-select row per dividend bit, MSB first: `(q, r)` with `q` the
+/// quotient's bits (bit `i` is that row's `ge`) and `r` the remainder, both of the magnitudes `|a|` and `|b|` (`|MIN|`
+/// is `2^(n-1)` as an unsigned word). Past `b = 0` the rows still run (`q` all ones, `r = |a|`), outside any domain.
+fn restoring(n: usize, a: &[Expr], b: &[Expr]) -> (Vec<Expr>, Vec<Expr>) {
+    let (ma, mb) = (neg_if(a, a[n - 1]), neg_if(b, b[n - 1]));
+    let mut q: Vec<Expr> = vec![f(); n];
     let mut r: Vec<Expr> = vec![f(); n];
     for i in (0..n).rev() {
         // r2 = (r << 1) | ma[i]; r < mb <= 2^(n-1), so r2 < 2^n
@@ -368,9 +382,21 @@ pub fn rem_s_bits(n: usize, a: &[Expr], b: &[Expr]) -> Vec<Expr> {
             borrow = ripple_carry(true, r2[j], mb[j], borrow, x);
         }
         let ge = not_(borrow);
+        q[i] = ge;
         r = (0..n).map(|j| mux(ge, diff[j], r2[j])).collect();
     }
-    neg_if(&r, sa)
+    (q, r)
+}
+
+/// Signed remainder (`wrapping_rem`; the sign of the dividend; `x % 0 = x`, where the source errors and wasm traps).
+pub fn rem_s_bits(n: usize, a: &[Expr], b: &[Expr]) -> Vec<Expr> {
+    neg_if(&restoring(n, a, b).1, a[n - 1])
+}
+
+/// Signed quotient (truncated toward zero; negative when the signs differ). Read only inside `div_s`'s domain (`div_domain`):
+/// at `b = 0` and at `(MIN, -1)` the source errors and wasm traps.
+pub fn div_s_bits(n: usize, a: &[Expr], b: &[Expr]) -> Vec<Expr> {
+    neg_if(&restoring(n, a, b).0, xor(a[n - 1], b[n - 1]))
 }
 
 pub fn mul_bits(n: usize, x: &[Expr], y: &[Expr]) -> Vec<Expr> {
