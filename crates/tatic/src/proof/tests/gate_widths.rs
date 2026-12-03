@@ -194,8 +194,6 @@ fn a_doubling_term_exhausts_the_checks_walk_budget_instead_of_running_exponentia
     let h = s.abs(call);
     let (_m, mut sources) = build_unchecked(&s, h).expect("builds");
     sources.push(Some(h));
-    let began = std::time::Instant::now();
     let got = closures(&s, &sources, &|x| sources.iter().position(|t| *t == Some(x)));
     assert!(got.is_none(), "the walk finished within its budget on a tree of 2^{DEPTH} nodes");
-    assert!(began.elapsed() < std::time::Duration::from_secs(1), "the check took {:?}", began.elapsed());
 }

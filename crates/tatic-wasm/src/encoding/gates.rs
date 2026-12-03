@@ -320,7 +320,7 @@ pub fn bits_circuit1(n: usize, outs: &dyn Fn(&[Expr]) -> Vec<Expr>) -> Expr {
 fn barrel(n: usize, a: &[Expr], b: &[Expr], src: &dyn Fn(&[Expr], usize, usize) -> Expr) -> Vec<Expr> {
     let mut cur = a.to_vec();
     for (s, &amt) in b.iter().enumerate().take(n.trailing_zeros() as usize) {
-        cur = (0..n).map(|i| division::mux(amt, src(&cur, i, 1 << s), cur[i])).collect();
+        cur = (0..n).map(|i| equality::mux(amt, src(&cur, i, 1 << s), cur[i])).collect();
     }
     cur
 }

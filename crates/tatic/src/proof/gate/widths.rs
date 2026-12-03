@@ -41,7 +41,8 @@
 //! And that the records have the widths and environment kinds the term implies: `width_check` and, for a lambda used as a
 //! value, `gate::build`'s `Pointer` record check, which put it in the dynamic set of its width.
 //!
-//! The walk is a tree walk (as `parse`'s is), so it is charged one step per node and gives up past `WALK_STEPS`: a hash-consed
+//! The walk is a tree walk (as `parse`'s is), so it is charged one step per node and gives up past `WALK_STEPS` (the walk only:
+//! `free_vars` before it is a tree walk too, uncharged here as in `parse` and the builder): a hash-consed
 //! doubling term is exponential to walk and the kernel's work budget does not see this module.
 //!
 //! `shape.rs` is trusted common code: `classify`, `peel` and `free_vars` are shared with the untrusted builder, so a bug in them
