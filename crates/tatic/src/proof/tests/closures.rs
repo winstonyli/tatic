@@ -629,14 +629,6 @@ fn an_over_applied_partial_application_root_gets_a_closure_proof() {
 }
 
 #[test]
-fn an_over_applied_partial_application_root_with_two_supplied_args_and_a_capture_gets_a_closure_proof() {
-    // The inner lambda captures `y` from the wrapper, so it is only ever built inside it.
-    let mut s = TermStore::new();
-    let h = source(&mut s, "((let (x 5) (let (k (lam (y) ((let (p x) (let (k (lam (q) (let (k (lam (r) (add (add (add (mul p 100) (mul q 10)) r) y))) k))) k)) y))) k)) 7 3)");
-    check_closed_closure_proof(&s, h, &[], 580);
-}
-
-#[test]
 fn a_closure_reached_only_through_a_further_saturated_call_gets_a_closure_proof() {
     for (a_val, b_val, c_val, expected) in [(5, 3, 7, 37), (-5, 3, 7, 6)] {
         let mut s = TermStore::new();
@@ -744,6 +736,7 @@ fn one_combinator_called_at_two_parameter_types_gets_one_postulate_per_type() {
 
 #[test]
 fn an_over_application_returning_a_closure_with_arrows_left_gets_a_closure_proof() {
+    // The inner lambda captures `y` from the wrapper, so it is only ever built inside it.
     let mut s = TermStore::new();
     let h = source(
         &mut s,
