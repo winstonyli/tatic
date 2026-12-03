@@ -10,7 +10,7 @@ impl Clock {
 }
 
 /// Every `RULEMINER_*` switch of `rule_miner`, read once (defaults in `new`), except the law window's (`RULEMINER_LAWS`,
-/// `_PHASE`, `_SKIP`), which the driver reads when it writes the law file (`driver::write_laws`).
+/// `_PHASE`, `_SKIP`), which the driver reads when it writes the law file (`driver::extras::write_laws`).
 pub struct MinerConfig {
     /// `RULEMINER_ROUNDS`: greedy rounds (default no cap: the mine stops when no candidate gains; a cap trimmed general rules,
     /// docs/tier-cycle/ "cmp3d's library lost its general rules").
@@ -70,7 +70,7 @@ pub struct ExtrasKeep {
     pub by: Keep,
 }
 
-/// The driver's extras variables, parsed and checked once (`driver::scope_extras`) and written to a mine's environment by
+/// The driver's extras variables, parsed and checked once (`driver::extras::scope_extras`) and written to a mine's environment by
 /// `child_env`, which `MinerConfig::new` reads back as `extras`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ExtrasPlan {

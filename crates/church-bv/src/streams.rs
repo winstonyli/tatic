@@ -461,7 +461,7 @@ pub fn residue(seq: &[(Term, Term)], phase: usize, skip: usize, laws: usize) -> 
 }
 
 /// Builds `stream_sequence(STREAMS_SALT)` (default 1) and prints its size and time: what a sweep pays once for its loops'
-/// laws (spec §9, Risks) when it builds no deeper one (`driver::scope_extras` asks for both at once).
+/// laws (spec §9, Risks) when it builds no deeper one (`driver::extras::scope_extras` asks for both at once).
 #[test]
 #[ignore]
 pub fn stream_sequence_cost() {
