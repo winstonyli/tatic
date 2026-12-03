@@ -130,7 +130,7 @@ This is stated precisely because it would be easy to overclaim here.
   `Term::Abs`/`Term::Rec` handling with the whole-body reading, now that the induction
   pipeline's own postulate-and-combinator bookkeeping is a full
   `ClosureCombinators` (not just `ClosurePostulates`) — registering a
-  combinator or calling one directly all reuse the
+  combinator or calling one directly both reuse the
   exact same methods `prove_closure_expr` does. A leaf's own *top-level*
   expression gets the identical treatment (the `SelfCalls::Placeholders`
   reading and `find_self_calls`, widened the same way) — e.g. `(add ((lam (y) (add n y)) 5) (f (sub n 1)))`,

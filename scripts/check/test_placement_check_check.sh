@@ -24,6 +24,12 @@ for i in $(seq 149); do printf '#[cfg(test)]\nconst A%d: u8 = 0;\n' $i; done > e
 want "an item counts from its first stacked attribute, an impl block counts" 1 'edge.rs'
 { printf '#[test]\nfn t() {\n'; body 290; printf '}\n#[derive(Debug)]\nstruct S {\n'; body 400; printf '}\n'; } > edge.rs; git add -A
 want "a test and a long non-test item below the limit pass" 0 'ok'
+{ printf '#[cfg(test)] use std::fmt;\nfn helper() {\n'; body 400; printf '}\n'; } > edge.rs; git add -A
+want "an item on its attribute's line ends there" 0 'ok'
+{ printf '#[cfg(test)]\nfn h<T>(\n    x: T,\n) -> T\nwhere\n    T: Clone,\n{\n'; body 400; printf '}\n'; } > edge.rs; git add -A
+want "a signature over several lines does not end the item" 1 'edge.rs'
+{ printf '#[cfg(all(test, windows))]\nfn w() {\n'; body 400; printf '}\n'; } > edge.rs; git add -A; want "cfg(all(test, ..)) counts" 1 'edge.rs'
+{ printf 'mod contest {\n'; body 400; printf '}\n'; } > edge.rs; git add -A; want "a module merely ending in test is not counted" 0 'ok'
 rm edge.rs; mkdir -p tests benches sub/tests
 for f in tests/a.rs tests.rs sub/tests.rs sub/tests/b.rs x_tests.rs sub/testing/c.rs benches/d.rs; do mkdir -p "$(dirname "$f")"; flat '#[test]' 400 > "$f"; done
 git add -A; want "test files are not counted" 0 'ok'

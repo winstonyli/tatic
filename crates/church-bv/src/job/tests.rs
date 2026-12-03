@@ -360,7 +360,7 @@ fn hidden_finds_thread_locals_process_wide_statics_and_job_swaps() {
 
 /// Every piece of hidden state in church_bv is classified: a thread-local is a pure memo on `THREAD_LOCAL` (D3 of
 /// docs/superpowers/plans/2026-10-21-rewrite-context.md) or the work counts, which no task reads, a process-wide mutable static is a `SharedMemo` or on
-/// `PROCESS_WIDE`, and only `job.rs` and its tests replace a whole job or names one other than `job` (so the swap scan sees every job). Everything else a task or a rewrite carries lives in its `Setup`
+/// `PROCESS_WIDE`, and only `job.rs` and its tests replace a whole job or name one other than `job` (so the swap scan sees every job). Everything else a task or a rewrite carries lives in its `Setup`
 /// or `Job`, so a `driver::worker` task never sees another task's state, nor a job another job's.
 #[test]
 fn hidden_state_is_classified() {

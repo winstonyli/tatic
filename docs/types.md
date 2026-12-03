@@ -503,7 +503,14 @@ itself reject a `Clo_j` value, `j ≠ k`, supplied where `Clo_k` is
 expected — closing the exact gap section 6.2 identified, for the parts of
 the fragment already tracking `k` correctly in Rust.
 
-(history: `git show 62cdcc4:docs/types.md`)
+One correction to how this section originally described the change:
+it's *not*, in the end, merely "a change to which postulate `clo_ty()`
+returns". `capture_sig`/`env_ty`/`mk_env_ref` had discarded arity too (a
+`Vec<bool>` "is this capture `Clo` at all" signature, not "which
+`Clo_k`"), and had to carry it. `Denoted` itself did **not** need to grow
+an arity field: every site that needs a specific `k` already has it
+structurally, via `return_type_of`. (The longer account, with the staleness
+discipline the lazy postulates then needed: `git show 62cdcc4:docs/types.md`.)
 
 What this *doesn't* buy, on its own: arity polymorphism (still no rule
 for an inconsistently-called variable) or the capture-of-a-capture
