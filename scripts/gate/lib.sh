@@ -2,8 +2,8 @@
 # them reads or tests, so no test pulls a function out of a script with sed. The arm cache key of streams_ab.sh hashes
 # this file (`cache_put`, `changed` and `passed` decide what a cached arm is). `changed` needs sweep_env and held_env
 # (arm_env.sh) sourced first. Two parts: the arm's files (`passed`, `untaken`, `changed`, `cache_put`, `tally`), then the
-# readers of the gate's "salt N: ..." line, whose writer is `salt_line` in streams_ab.sh (`cols`, `wcols`, `parsed`,
-# `armfields`): the line's format is read here and nowhere else.
+# readers of the gate's "salt N: ..." line, whose writer is `salt_line` in streams_ab.sh (`salt_rows`, which holds the
+# line's format, and its views `cols`, `wcols`, `parsed`, `armfields`): the format is read here and nowhere else.
 # <arm dir> passed: its `failed` holds 0. An empty one (an arm stopped mid-write) is a failure: read as a pass, it once
 # ended the tally's count early, and the last line read none failed
 passed() { [ "$(cat "$1/failed" 2>/dev/null)" = 0 ]; }
@@ -58,16 +58,35 @@ tally() {
   echo "streams_ab: rules same in $same of $loops loops; $n of $(($# * 2)) arms failed"
   [ $n = 0 ]
 }
+# The salt line, `salt_line`'s format in streams_ab.sh, is described here once, as SALT_RE:
+#   salt N: M A m B m; held A h B h; jobcpu A c B c; work A <counters> B <counters>
+# (`m` and `c` numbers, `h` a number or `x` for an arm that did not finish; the work part is optional, as a line that
+# printed none). `salt_rows` matches it and prints one row per salt line, `|`-separated: salt, mA, mB, hA, hB, cA, cB,
+# and, when the line has a work part, the A and B counters as printed (`name=n name=n ...`, empty when an arm printed
+# none). A line that does not match prints nothing. `cols`, `wcols` and `armfields` are views of those rows; a bash regex,
+# not sed's, for the ten groups.
+SALT_W='[a-z_0-9]+=[0-9]+( [a-z_0-9]+=[0-9]+)*' # an arm's counters: `name=n` words, so text after B's is not read as one
+SALT_RE="^salt ([0-9]+): M A ([0-9]+) B ([0-9]+); held A ([0-9x]+) B ([0-9x]+); jobcpu A ([0-9.]+) B ([0-9.]+)(; work A ($SALT_W)? B ($SALT_W)?)?(.*)\$"
+salt_rows() {
+  local l r
+  while IFS= read -r l || [ -n "$l" ]; do
+    [[ $l =~ $SALT_RE ]] || continue
+    r=("${BASH_REMATCH[@]:1:7}")
+    printf '%s|%s|%s|%s|%s|%s|%s' "${r[@]}"
+    [ -n "${BASH_REMATCH[8]}" ] && printf '|%s|%s' "${BASH_REMATCH[9]}" "${BASH_REMATCH[11]}"
+    echo
+  done < <(cat "$@")
+}
+# columns of each salt line: salt mA mB hA hB cA cB
+cols() { salt_rows "$@" | awk -F'|' '{print $1, $2, $3, $4, $5, $6, $7}'; }
 # per salt line, one row per counter, paired by name: salt name A B. A counter on one side only reads as 0 on the other
 # when it is 0 where it is printed (an arm built before a counter was dropped, as `interp` on 2026-11-14), and as `x`
 # otherwise, which `parsed` refuses
-wcols() { sed -nE 's/^salt ([0-9]+): .*; work A (.*) B (.*)$/\1|\2|\3/p' "$@" | awk -F'|' '{
+wcols() { salt_rows "$@" | awk -F'|' 'NF == 9 {
     split("", a); split("", b); k = 0
-    na = split($2, x, " "); for (i = 1; i <= na; i++) {split(x[i], p, "="); a[p[1]] = p[2]; o[++k] = p[1]}
-    nb = split($3, y, " "); for (i = 1; i <= nb; i++) {split(y[i], q, "="); b[q[1]] = q[2]; if (!(q[1] in a)) o[++k] = q[1]}
+    na = split($8, x, " "); for (i = 1; i <= na; i++) {split(x[i], p, "="); a[p[1]] = p[2]; o[++k] = p[1]}
+    nb = split($9, y, " "); for (i = 1; i <= nb; i++) {split(y[i], q, "="); b[q[1]] = q[2]; if (!(q[1] in a)) o[++k] = q[1]}
     for (i = 1; i <= k; i++) {c = o[i]; va = (c in a) ? a[c] : (b[c] == "0" ? 0 : "x"); vb = (c in b) ? b[c] : (a[c] == "0" ? 0 : "x"); print $1, c, va, vb}}'; }
-# columns of "salt N: M A a B b; held A a B b; jobcpu A a B b": salt mA mB hA hB cA cB
-cols() { sed -nE 's/^salt ([0-9]+): M A ([0-9]+) B ([0-9]+); held A ([0-9x]+) B ([0-9x]+); jobcpu A ([0-9.]+) B ([0-9.]+).*/\1 \2 \3 \4 \5 \6 \7/p' "$@"; }
 # every salt line parses, in cols and in wcols with an A and a B count per counter: a line either drops would leave its
 # salt out of the verdict, and a counter missing on one side would read as a change of 100%
 parsed() {
@@ -75,10 +94,13 @@ parsed() {
   [ "$(cols "$@" | wc -l)" = "$n" ] || return 1
   wcols "$@" | awk -v n="$n" 'NF != 4 || $3 !~ /^[0-9]+$/ || $4 !~ /^[0-9]+$/ {bad = 1} {s[$1]} END {for (k in s) m++; exit bad || m != n}'
 }
-# <A|B> <salt line>: one arm's `M held jobcpu walk match op` from the line, as arm_row.sh's `row` reads it. It reads the
-# three counters by place (an `interp=0` before them dropped, 2026-11-14), not by name as `wcols` does; a line that does not
-# match comes back as it went in
+# <A|B> <salt line>: one arm's `M held jobcpu walk match op` from the line, as arm_row.sh's `row` reads it: the counters by
+# name, so an `interp=0` before them is no matter (dropped, 2026-11-14). A line that does not match, lacks one of the
+# three counters or has a non-number for this arm's M or held prints nothing and returns 1
 armfields() {
-  if [ $1 = A ]; then sed -E 's/.*M A ([0-9]+) B.*held A ([0-9]+) B.*jobcpu A ([0-9.]+) B.*work A (interp=0 )?walk=([0-9]+) match=([0-9]+) op=([0-9]+) B.*/\1 \2 \3 \5 \6 \7/' <<< "$2"
-  else sed -E 's/.*M A [0-9]+ B ([0-9]+);.*held A [0-9]+ B ([0-9]+);.*jobcpu A [0-9.]+ B ([0-9.]+);.* B (interp=0 )?walk=([0-9]+) match=([0-9]+) op=([0-9]+).*/\1 \2 \3 \5 \6 \7/' <<< "$2"; fi
+  salt_rows <<< "$2" | awk -F'|' -v arm=$1 'NF == 9 {
+    i = (arm == "A") ? 2 : 3; h = (arm == "A") ? 4 : 5; c = (arm == "A") ? 6 : 7; split($(i + 6), x, " ")
+    for (j in x) {split(x[j], p, "="); w[p[1]] = p[2]}
+    if ($h ~ /^[0-9]+$/ && w["walk"] ~ /^[0-9]+$/ && w["match"] ~ /^[0-9]+$/ && w["op"] ~ /^[0-9]+$/) {print $i, $h, $c, w["walk"], w["match"], w["op"]; ok = 1}}
+    END {exit !ok}'
 }

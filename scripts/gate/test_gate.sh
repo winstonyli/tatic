@@ -169,6 +169,19 @@ ok "no .exe.env: nothing to check" "$(untaken "$T/abl/none.env" "$T/abl/arm")" "
 for a in s1_A s1_B s2_A s2_B; do mkarm "$T/tally/$a" 1 1 1 x; done; : > "$T/tally/s1_A/failed"
 out=$(RUN_DIR=$T/tally tally 1 2); ok "an empty failed file is a failed arm" "$out, exit $?" "streams_ab: rules same in 6 of 6 loops; 1 of 4 arms failed, exit 1"
 echo 0 > "$T/tally/s1_A/failed"; out=$(RUN_DIR=$T/tally tally 1 2); ok "no arm failed" "$out, exit $?" "streams_ab: rules same in 6 of 6 loops; 0 of 4 arms failed, exit 0"
+# the salt line's readers share one pattern (`salt_rows`): an arm's fields by counter name, `interp=0` first or not; a
+# line that does not match (a failed salt, a loop line, a missing counter, a held-out `x` for this arm) prints nothing
+# and fails, and arm_row.sh's `row` stops with a message instead of adding the line's words
+sl="salt 4: M A 100 B 101; held A 500 B x; jobcpu A 10.5 B 11; work A interp=0 walk=1 match=2 op=3 B walk=4 match=5 op=6"
+ok "armfields: arm A's fields" "$(armfields A "$sl")" "100 500 10.5 1 2 3"
+ok "armfields: a held-out x for the arm fails" "[$(armfields B "$sl")] $(armfields B "$sl" > /dev/null; echo $?)" "[] 1"
+for sl in "salt 4: failed (A 0 B 1)" "salt 4 loop 2: rules differ" "salt 4: M A 1 B 1; held A 9 B 9; jobcpu A 1 B 1; work A op=1 B op=1"; do
+  ok "armfields: a line that does not match: $sl" "[$(armfields A "$sl")] $(armfields A "$sl" > /dev/null; echo $?)" "[] 1"
+done
+mkdir -p "$T/row/claude-runs/tatic/r1"; echo "salt 4: failed (A 0 B 1)" > "$T/row/claude-runs/tatic/r1/out.log"
+out=$(LOCALAPPDATA=$T/row; . scripts/gate/arm_row.sh; row L A r1@4 2>&1; echo "exit $?")
+ok "arm_row: a line that does not match stops the row" "$(sed 's#in .*/row/#in ROW/#' <<< "$out")" "arm_row: no well-formed salt 4 line in ROW/claude-runs/tatic/r1/out.log
+exit 1"
 
 # --- the driver: a fake run.ps1 runs its command with scripts/gate/streams_ab.sh swapped for a fake gate, which prints the
 # salt lines of a VARIANT

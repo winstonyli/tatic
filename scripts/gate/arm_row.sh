@@ -8,7 +8,7 @@ row() { # <label> <arm> <run>@<salt>...: each salt from its run's arm (A or B)
   for rs in "$@"; do
     d="$R/${rs%@*}"; s=${rs#*@}
     line=$(grep -E "^salt $s: M" "$d/out.log")
-    x=$(armfields $a "$line")
+    x=$(armfields $a "$line") || { echo "arm_row: no well-formed salt $s line in $d/out.log" >&2; return 1; }
     set -- $x; m=$((m+$1)); held=$((held+$2)); cpu=$(awk -v a=$cpu -v b=$3 'BEGIN{print a+b}'); w=$((w+$4)); ma=$((ma+$5)); op=$((op+$6))
     rules=$((rules + $(awk -F'\t' '{s+=$6} END{print s}' "$d/s${s}_$a/cold_streams.tsv")))
     bandfiles+=("$d/s${s}_$a/held_bands.txt")
