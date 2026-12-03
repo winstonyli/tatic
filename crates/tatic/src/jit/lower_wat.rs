@@ -1,6 +1,5 @@
 //! Lowers `ir::Module` to WebAssembly text (WAT), one template per IR node
-//! (`Lowering::node`). Also home to wrapping div and the comparison and
-//! arithmetic instruction tables; the module-level template (the bump
+//! (`Lowering::node`). The module-level template (the bump
 //! allocator) is in `lower_wat/templates.rs`. Every representation choice lives here;
 //! `compile.rs` decides only term shape and builds the IR.
 //!
@@ -292,10 +291,7 @@ impl Lowering {
             Node::Arith(op, a, b) => {
                 self.node(cx, a, w);
                 self.node(cx, b, w);
-                match *op {
-                    PrimOp::Div => emit_wrapping_div(cx, w),
-                    op => w.push(row_of(op, Class::Word, "ir::check: Arith carries an arithmetic op (wasm::table)")),
-                }
+                w.push(row_of(*op, Class::Word, "ir::check: Arith carries an arithmetic op (wasm::table)"));
             }
             Node::If { cmp, a, b, then, els } => {
                 self.node(cx, a, w);
@@ -434,7 +430,8 @@ fn konst(v: i64) -> Ins {
 
 /// The table row of `op`, which must be of class `class`; `what` is the panic message otherwise.
 fn row_of(op: PrimOp, class: Class, what: &str) -> Ins {
-    let row = op.row().filter(|r| r.class == class).expect(what);
+    let row = op.row();
+    assert_eq!(row.class, class, "{what}");
     Ins::Row { name: row.name, operand: 0 }
 }
 
@@ -453,46 +450,6 @@ fn at(name: &'static str, offset: usize) -> Ins {
 fn alloc(w: &mut Vec<Ins>, bytes: usize) {
     w.push(Ins::Row { name: "i32.const", operand: bytes as i64 });
     w.push(row("alloc"));
-}
-
-/// A line the machine does not model (`Ins::Raw`), printed as given.
-fn raw(w: &mut Vec<Ins>, s: &str) {
-    w.push(Ins::Raw(s.to_string()));
-}
-
-/// Emits `Div`'s own operator, in place of a bare `i64.div_s` (`Div` has
-/// no `wasm::table` row) -- that single instruction traps on exactly one input
-/// (`i64::MIN / -1`, the one case where the mathematical quotient
-/// overflows `i64`), per the WebAssembly spec, while `eval.rs`'s
-/// reference semantics use `wrapping_div` there, silently wrapping back
-/// to `i64::MIN`, the same non-trapping convention `Add`/`Sub`/`Mul`
-/// already use uniformly (`Mod`/`i64.rem_s` needs no such case: both
-/// sides already agree, wrapping to `0`). Left as a bare `i64.div_s`,
-/// this is a real, if narrow, disagreement between compiled and
-/// interpreted code that `jit.rs`'s own sample-verification battery
-/// only happens to catch when a term's structure embeds `i64::MIN`
-/// directly -- a runtime-computed `i64::MIN` divided by a sampled `-1`
-/// would otherwise slip through `verify()` unnoticed.
-///
-/// Needs the stack's top two values (`a`, `b`, already compiled) copied
-/// into scratch slots rather than duplicated in place, since Wasm's
-/// MVP instruction set has no stack-only "dup".
-fn emit_wrapping_div(cx: &FnCx, w: &mut Vec<Ins>) {
-    let (a, b) = (cx.take(), cx.take());
-    w.push(set(b));
-    w.push(set(a));
-    w.push(get(a));
-    w.push(konst(i64::MIN));
-    raw(w, "i64.eq");
-    w.push(get(b));
-    w.push(konst(-1));
-    raw(w, "i64.eq");
-    raw(w, "i32.and");
-    let mut e = vec![get(a), get(b)];
-    raw(&mut e, "i64.div_s");
-    w.push(Ins::If(vec![konst(i64::MIN)], e));
-    cx.release(b);
-    cx.release(a);
 }
 
 #[cfg(test)]

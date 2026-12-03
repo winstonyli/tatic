@@ -672,39 +672,6 @@ fn an_oversized_source_compiles_without_consulting_the_checker() {
     }
 }
 
-/// No `Ins` at any depth of `code` is `Raw`.
-fn no_raw(code: &[tatic_wasm::machine::Ins]) -> bool {
-    use tatic_wasm::machine::Ins;
-    code.iter().all(|i| match i {
-        Ins::Raw(_) => false,
-        Ins::If(t, e) => no_raw(t) && no_raw(e),
-        _ => true,
-    })
-}
-
-/// The straight-line gate's fragment (v0.7): each of these entry bodies is
-/// the machine models in full, with no `Raw` line.
-#[test]
-fn fragment_bodies_contain_no_raw() {
-    let mut s = TermStore::new();
-    let mut frags = vec![];
-    for build in [crate::support::samples::inc, crate::support::samples::straight_line] {
-        let h = build(&mut s);
-        frags.push(try_compile(&s, h).unwrap());
-    }
-    let h = crate::testing::test_corpus::doubling(&mut s, 4);
-    frags.push(try_compile(&s, h).unwrap());
-    for build in [crate::support::samples::a_capturing_closure_call, a_pap_capturing] {
-        let h = build(&mut s);
-        let c = compile_specialised(&s, h).unwrap();
-        assert!(c.specialised.is_some());
-        frags.push(c.frag);
-    }
-    for frag in &frags {
-        assert!(no_raw(&frag.entry().code), "{:?}", frag.entry());
-    }
-}
-
 /// Every row of `code` at any depth, as `(name, operand)`.
 fn rows(code: &[tatic_wasm::machine::Ins]) -> Vec<(&'static str, i64)> {
     use tatic_wasm::machine::{visit_ins, Ins};
@@ -725,7 +692,7 @@ fn call_indirects(code: &[tatic_wasm::machine::Ins], a: usize) -> usize {
     n
 }
 
-/// The closure word is rows (an empty environment is `const 0`, extended nowhere) and the call through it is `CallIndirect`: no record of these fragments holds a `Raw`, and the
+/// The closure word is rows (an empty environment is `const 0`, extended nowhere) and the call through it is `CallIndirect`, and the
 /// `$ty{w}` lines the printer shows are derived from the `CallIndirect` widths.
 #[test]
 fn closure_lines_are_rows() {
@@ -734,9 +701,6 @@ fn closure_lines_are_rows() {
     let h = crate::support::samples::non_tail_closure_carrying_recursion(&mut s);
     let frag = try_compile(&s, h).expect("compiles");
     let records = frag.records();
-    for r in records.iter().flatten() {
-        assert!(no_raw(&r.code), "{r:?}");
-    }
     let entry = rows(&frag.entry().code);
     for row in [("const", 0), ("shl", 0), ("or", 0)] {
         assert!(entry.contains(&row), "entry lacks {row:?}: {entry:?}");

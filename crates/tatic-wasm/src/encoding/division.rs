@@ -1,9 +1,6 @@
 use super::*;
 
-// ---- Division wrapper obligations (design doc section 5): D3 and the equality test it needs.
-// `div_s` is abstract: only the wrapper's guard is under test, so its result `r = div_s a b` is a
-// variable with a `GoodBv` witness (a Church Bool0 cannot select between Bv values, so the
-// wrapper muxes bitwise with and/or/not).
+// ---- The equality test and the bit gates `not_` and `mux` it is built from.
 
 /// `\a C t f. a C f t`: one gate, not `xor a true`.
 pub fn not_(x: Expr) -> Expr {
@@ -31,39 +28,6 @@ pub fn eq_bv(n: usize) -> Expr {
     }
     lam(bv_ty(n), lam(bv_ty(n), app2(var(1), bool0(), inner)))
 }
-/// `wrapping_div`'s result for operands `a`, `b` given the raw quotient `r`: `MIN` when `a = MIN` and
-/// `b = -1`, else `r`, bit by bit.
-pub fn wrap_div(n: usize, a: Expr, b: Expr, r: Expr) -> Expr {
-    let min = 1u128 << (n - 1);
-    let all = if n == 128 { u128::MAX } else { (1u128 << n) - 1 };
-    // the guard sits under `C k r_0..`, so `a` and `b` move past those n + 2 binders
-    let cond = and(app2(eq_bv(n), shift(&a, 0, n as i32 + 2), lit(n, min)), app2(eq_bv(n), shift(&b, 0, n as i32 + 2), lit(n, all)));
-    // ctx [.., C, k, r_0..]: k = var(n), r_i = var(n-1-i)
-    let outs = (0..n).map(|i| mux(cond, bit((min >> i) & 1 == 1), var((n - 1 - i) as u32))).collect();
-    let mut body = apps(var(n as u32), outs);
-    for _ in 0..n {
-        body = lam(bool0(), body);
-    }
-    lam(sort(1), lam(karrow(n), app2(shift(&r, 0, 2), var(1), body)))
-}
-/// `(proof, statement)` of `Pi r. GoodBv r -> Id(Bv_n, wrap_div(a, b, r), MIN)`; true for
-/// `a = MIN, b = -1` (D3: `wrapping_div MIN (-1) = MIN`), false (and rejected) for other operands.
-pub fn wrap_div_min_proof(n: usize, a: u128, b: u128) -> (Expr, Expr) {
-    let min = 1u128 << (n - 1);
-    let body = |r: Expr| id(bv_ty(n), wrap_div(n, lit(n, a), lit(n, b), r), lit(n, min));
-    let mut step = refl(lit(n, min));
-    for _ in 0..n {
-        step = lam(app(good_bool(), var(n as u32 - 1)), step);
-    }
-    for _ in 0..n {
-        step = lam(bool0(), step);
-    }
-    let motive = lam(bv_ty(n), body(var(0)));
-    let proof = lam(bv_ty(n), lam(app(good_bv(n), var(0)), app2(var(0), motive, step)));
-    let stmt = pi(bv_ty(n), arrow(app(good_bv(n), var(0)), body(var(0))));
-    (proof, stmt)
-}
-
 // ---- H1 probe (design doc section 86): the numeric view `toN` on a vector with a `GoodBv` witness.
 // A Church `Bool0` eliminates only into Sort0, but the Church `Nat` below lives in Sort1, so a bit
 // cannot be turned into a number by applying it; the `GoodBool` eliminator (motive into Sort1) can.
@@ -128,16 +92,6 @@ pub fn good_lit(n: usize, v: u128) -> Expr {
     lam(arrow(bv_ty(n), sort(2)), lam(good_bv_step(n), apps(var(0), args)))
 }
 
-/// Whether `sdiv a b` is `Some`: `not (eq b 0 or (eq a MIN and eq b -1))`, a `Bool0`. The `Option` is
-/// the pair (this flag, `wrap_div a b (div_s a b)`): a `Bool0` cannot select between `Option` values
-/// (design doc section 86), so the flag stands for None/Some.
-pub fn sdiv_some(n: usize, a: Expr, b: Expr) -> Expr {
-    let min = 1u128 << (n - 1);
-    let all = if n == 128 { u128::MAX } else { (1u128 << n) - 1 };
-    let overflow = and(app2(eq_bv(n), a, lit(n, min)), app2(eq_bv(n), b, lit(n, all)));
-    not_(or(app2(eq_bv(n), b, lit(n, 0)), overflow))
-}
-
 /// `(proof, statement)` of `Pi x. GoodBv x -> Id(Bool0, eq_bv x L, true) -> Id(Bv_n, x, L)`, `L = lit(n, l)`.
 pub fn eq_lit_sound(n: usize, l: u128, stated: u128) -> (Expr, Expr) {
     let lb = |i: usize| (l >> i) & 1 == 1;
@@ -197,90 +151,3 @@ pub fn eq_lit_sound(n: usize, l: u128, stated: u128) -> (Expr, Expr) {
     let stmt = pi(bv_ty(n), arrow(app(good_bv(n), var(0)), claim(var(0))));
     (proof, stmt)
 }
-
-// ---- D1 (guard => None) and D2 (payload) for symbolic operands (design doc section 87).
-
-pub fn min_all(n: usize) -> (u128, u128) {
-    (1u128 << (n - 1), if n == 128 { u128::MAX } else { (1u128 << n) - 1 })
-}
-/// `(proof, statement)` of `Pi a b. Id(b, lit z) -> Id(sdiv_some a b, false)`: true for `z = 0`, false (and
-/// rejected) otherwise.
-pub fn sdiv_none_if_zero(n: usize, z: u128) -> (Expr, Expr) {
-    // ctx [a, b, h]: a = var 2, b = var 1
-    let ff = lam(bv_ty(n), sdiv_some(n, var(3), var(0)));
-    let proof = lam(bv_ty(n), lam(bv_ty(n), lam(id(bv_ty(n), var(0), lit(n, z)),
-        cong1(&bv_ty(n), &bool0(), &ff, var(1), lit(n, z), var(0)))));
-    // statement at ctx [a, b]: Id(b, lit z) -> Id(flag, f)   (arrow: bodies at ctx [a, b])
-    let stmt = pi(bv_ty(n), pi(bv_ty(n), arrow(id(bv_ty(n), var(0), lit(n, z)), id(bool0(), sdiv_some(n, var(1), var(0)), f()))));
-    (proof, stmt)
-}
-/// `(proof, statement)` of `Pi a b. Id(a, MIN) -> Id(b, lit w) -> Id(sdiv_some a b, false)`; `w = -1` is the overflow case.
-pub fn sdiv_none_on_overflow(n: usize, w: u128) -> (Expr, Expr) {
-    let (min, all) = min_all(n);
-    // F = \a' b'. flag a' b'   (closed)
-    let ff = lam(bv_ty(n), lam(bv_ty(n), sdiv_some(n, var(1), var(0))));
-    // ctx [a, b, ha, hb]
-    let proof = lam(bv_ty(n), lam(bv_ty(n), lam(id(bv_ty(n), var(1), lit(n, min)), lam(id(bv_ty(n), var(1), lit(n, w)),
-        cong_n(&bv_ty(n), &bool0(), &ff, &[var(3), var(2)], &[lit(n, min), lit(n, all)], vec![var(1), var(0)])))));
-    let stmt = pi(bv_ty(n), pi(bv_ty(n), arrow(id(bv_ty(n), var(1), lit(n, min)), arrow(id(bv_ty(n), var(0), lit(n, w)),
-        id(bool0(), sdiv_some(n, var(1), var(0)), f())))));
-    (proof, stmt)
-}
-/// `(proof, statement)` of `Pi a b. Id(Bool0, guard a b, false) -> Pi r. GoodBv r -> Id(Bv, wrap_div a b r, r)`,
-/// where `guard a b = eq a MIN and eq b -1`: with the guard false the wrapper returns the raw quotient `r`.
-pub fn wrap_div_keeps_r(n: usize, claimed: bool) -> (Expr, Expr) {
-    let (min, all) = min_all(n);
-    let guard = |a: Expr, b: Expr| and(app2(eq_bv(n), a, lit(n, min)), app2(eq_bv(n), b, lit(n, all)));
-    // F c = \C k. k (mux c m_0 r_0) .. with r = mk r_0..; at ctx [a, b, h, r, gr, r_0.., gr_0.., c]
-    let m = |i: usize| bit((min >> i) & 1 == 1);
-    let d = 5 + 2 * n; // ctx depth before the \c binder
-    let r_at = |i: usize, depth: usize| var((depth - 1 - (5 + i)) as u32);
-    // under \C k: depth d + 1 + 2, c = var(2), r_i = var(d+2 - 1 - (5+i) + 0)
-    let outs: Vec<Expr> = (0..n).map(|i| mux(var(2), m(i), r_at(i, d + 3))).collect();
-    let fbody = lam(sort(1), lam(karrow(n), apps(var(0), outs)));
-    let ff = lam(bool0(), fbody);
-    let g_at = |a: Expr, b: Expr| guard(a, b);
-    // h : Id(guard a b, f) at ctx [a, b, h, ...]: h = var(d - 1 - 2)
-    let h = var((d - 1 - 2) as u32);
-    let (ga, gb) = (var((d - 1) as u32), var((d - 2) as u32));
-    let guard_ab = g_at(ga, gb);
-    let to_f = cong1(&bool0(), &bv_ty(n), &ff, guard_ab, f(), h);
-    // With the guard false each bit is `mux f m r_i`, which computes to the eta-expansion of `r_i` (and
-    // conversion has no eta), so close the gap bit by bit: `r_i = eta r_i` by cases on `GoodBool r_i`.
-    let eta = |x: Expr| eta_bit(&x);
-    let (e_lemma, _) = eta_lemma();
-    let gr_at = |i: usize| var((d - 1 - (5 + n + i)) as u32);
-    let ps: Vec<Expr> = (0..n)
-        .map(|i| sym(&bool0(), &r_at(i, d), &eta(r_at(i, d)), app2(e_lemma, r_at(i, d), gr_at(i))))
-        .collect();
-    let etas: Vec<Expr> = (0..n).map(|i| eta(r_at(i, d))).collect();
-    let rs: Vec<Expr> = (0..n).map(|i| r_at(i, d)).collect();
-    let mut tuple = apps(var(0), (0..n).map(|i| var((n + 1 - i) as u32)).collect());
-    tuple = lam(sort(1), lam(karrow(n), tuple));
-    for _ in 0..n {
-        tuple = lam(bool0(), tuple);
-    }
-    let to_r = cong_n(&bool0(), &bv_ty(n), &tuple, &etas, &rs, ps);
-    let f_false = app(ff, f());
-    let mk_r = church_tuple(&rs);
-    let step_body = trans_proof(&bv_ty(n), &app(ff, guard_ab), &f_false, &mk_r, to_f, to_r);
-    let mut step = step_body;
-    for _ in 0..n {
-        step = lam(app(good_bool(), var(n as u32 - 1)), step);
-    }
-    for _ in 0..n {
-        step = lam(bool0(), step);
-    }
-    // statement pieces at ctx [a, b, h, r]
-    let target = |a: Expr, b: Expr, r: Expr| id(bv_ty(n), wrap_div(n, a, b, r), if claimed { r } else { lit(n, 0) });
-    // motive at ctx [a, b, h, r, gr, r']: a = var 5, b = var 4
-    let motive = lam(bv_ty(n), target(var(5), var(4), var(0)));
-    let body = app2(var(0), motive, step);
-    let proof = lam(bv_ty(n), lam(bv_ty(n), lam(id(bool0(), guard(var(1), var(0)), f()),
-        lam(bv_ty(n), lam(app(good_bv(n), var(0)), body)))));
-    // statement: Pi a b. Id(guard, f) -> Pi r. GoodBv r -> target   (arrow bodies at the outer ctx)
-    let stmt = pi(bv_ty(n), pi(bv_ty(n), arrow(id(bool0(), guard(var(1), var(0)), f()),
-        pi(bv_ty(n), arrow(app(good_bv(n), var(0)), target(var(2), var(1), var(0)))))));
-    (proof, stmt)
-}
-

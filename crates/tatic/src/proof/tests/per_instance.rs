@@ -99,13 +99,13 @@ fn a_long_running_trace_declines_instead_of_overflowing_the_stack() {
 
 #[test]
 fn an_instance_whose_branch_divides_by_zero_gets_no_proof() {
-    // `eval` fails with DivByZero and the Wasm traps, so no branch is taken.
+    // `eval` fails with DivisionError and the Wasm traps, so no branch is taken.
     // The instance prover once picked one by its own `x / 0 = 0` (cleanup plan CU1),
     // in a plain `If` and in a tail-recursive loop's condition alike.
     for (src, args) in [("(if (div 7 0) 1 2)", &[][..]), ("(rec go (n) (if (div 10 n) (go (sub n 1)) 0))", &[3][..])] {
         let mut s = TermStore::new();
         let h = crate::lang::syntax::parse(&mut s, src).unwrap();
-        assert_eq!(eval::apply_term(&s, h, args), Err(eval::EvalError::DivByZero), "{src}");
+        assert_eq!(eval::apply_term(&s, h, args), Err(eval::EvalError::DivisionError), "{src}");
         assert!(prove_closure_expr_instance(&s, h, args).is_none(), "{src}");
     }
 }

@@ -59,7 +59,7 @@ fn the_uncurried_over_application_sources_install_and_agree() {
 
 #[test]
 fn a_rec_partial_application_with_a_failing_argument_agrees_with_eval() {
-    // The JIT traps where eval says `DivByZero` (`proof/tests/gate.rs#applies_like_eval`): both fail, or both agree.
+    // The JIT traps where eval says `DivisionError` (`proof/tests/gate.rs#applies_like_eval`): both fail, or both agree.
     // The x-chain evaluates the argument once, before the closure is made.
     let mut s = TermStore::new();
     let src = crate::testing::test_corpus::expand_shorthand("(lam (z) (let (g (R2 (div 10 z))) (g 1)))");

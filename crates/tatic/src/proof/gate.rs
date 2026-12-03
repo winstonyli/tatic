@@ -16,7 +16,7 @@ use tatic_wasm::encoding::{holds, low_bits};
 use tatic_wasm::machine::sim::prove;
 use tatic_wasm::machine::source::{src_fn, Src, CELL_BYTES};
 use tatic_wasm::machine::statement::{call_cycle, statement, ModEntry, SrcFn};
-use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, visit_ins, Class, EnvAccess, Entry, Ins, Machine, Table};
+use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, Class, EnvAccess, Entry, Machine, Table};
 
 use crate::jit::compile::CompiledFragment;
 use crate::jit::shape::{classify, free_vars, peel, Shape};
@@ -336,17 +336,14 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     if sources[frag.entry_pos] != Some(h) {
         return Err(Verdict::Rejected(Layer::Pairing, "the entry's source is not the term".into()));
     }
-    // a closure word is a plain position only when every slot below the entry is a record (a
-    // text slot has none); a `Raw` line anywhere leaves the term `NotCovered` here, not `Rejected(Shape)`
-    let mut raw = false;
-    records.iter().flatten().for_each(|r| visit_ins(&r.code, &mut |i| raw |= matches!(i, Ins::Raw(_))));
+    // a closure word is a plain position only when every slot below the entry is a record (a text slot has none)
     // and the dispatch is typed by width, so a closure call reaching a closure of another width traps in the code but
     // answers in the term; with every closure call and every `Pointer` record at one width no call can reach one (a
     // nested module's calls are all at the width of one argument)
     let nest = nested(frag);
     let mut arities: BTreeSet<usize> = records.iter().flatten().filter(|r| r.env == EnvAccess::Pointer).map(|r| r.width).collect();
     sources.iter().flatten().for_each(|t| arities.extend(call_arities(store, *t, nest)));
-    let fast = records[..frag.entry_pos].iter().all(|r| r.is_some()) && !raw && arities.len() <= 1;
+    let fast = records[..frag.entry_pos].iter().all(|r| r.is_some()) && arities.len() <= 1;
     // a wrong width is `Rejected(Pairing)` before `parse` reads at it; the rest of the pairing runs after the shape check
     width_check(store, frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
     let mut fns = Vec::with_capacity(records.len());

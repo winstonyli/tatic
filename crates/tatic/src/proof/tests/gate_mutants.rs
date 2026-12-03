@@ -133,7 +133,7 @@ fn gate_rejects_mutations() {
                 check(&format!("{name}: {what}"), &subject, mutated, layer);
             }
         }
-        check(&format!("{name}: a Raw line"), &subject, [code.as_slice(), &[Ins::Raw("nop".into())]].concat(), Shape);
+        check(&format!("{name}: an unknown row"), &subject, [code.as_slice(), &[Ins::Row { name: "nop", operand: 0 }]].concat(), Shape);
     }
 }
 
@@ -321,8 +321,8 @@ fn census_subject(i: usize) -> Option<(TermStore, Hash, CompiledFragment)> {
 /// not "the first covered term that holds `r`": that rule picks `redundant_arithmetic_recursion` for `add`, whose
 /// `x + 0` swapped to `x - 0` is the same function, which the gate neither accepts nor refuses within minutes (PARKED.md,
 /// "the gate's time on an equivalent operator swap"). `lt_u` has no source operator, so its mutant is the code-level swap
-/// `lt` to `lt_u` on `straight_line` (as v0.7 does), and no covered census term holds `eq`, so it takes a term local to
-/// this test, swapped `eq` to `lt`.
+/// `lt` to `lt_u` on `straight_line` (as v0.7 does), and no covered census term holds `eq` or `div`, so each takes a term
+/// local to this test (`eq` swapped to `lt`, `div` to the next Word row).
 #[test]
 fn every_row_has_an_operator_swap_mutant() {
     let t = tatic_wasm::wasm::table();
@@ -335,7 +335,7 @@ fn every_row_has_an_operator_swap_mutant() {
     }
     let rows: Vec<&str> =
         t.names().into_iter().filter(|n| matches!(t.row(n).unwrap().class, Class::Word | Class::Bit) && !uncarried.contains(n)).collect();
-    assert_eq!(rows, ["add", "sub", "mul", "mod", "lt", "le", "eq", "lt_u"], "no row built before is skipped");
+    assert_eq!(rows, ["add", "sub", "mul", "div", "mod", "lt", "le", "eq", "lt_u"], "no row built before is skipped");
     let next = |r: &str| {
         let class = t.row(r).unwrap().class;
         let same: Vec<&str> = rows.iter().copied().filter(|n| t.row(n).unwrap().class == class).collect();
@@ -368,6 +368,12 @@ fn every_row_has_an_operator_swap_mutant() {
                 assert_eq!(big(move || gate(tatic_wasm::wasm::table(), &s, h, &frag)), Verdict::Accepted, "{name} is covered");
                 let mutated = mutate(&code, &|ins| (ins == &row(from)).then_some(row(to)));
                 check(&format!("{name}: {from} -> {to}"), &subject, mutated, Walk);
+            }
+            (None, "div") => {
+                let quotient: Build = src("(lam (a b) (div a b))");
+                let subject = || compiled(&*quotient);
+                let mutated = mutate(&code_of(&subject), &|ins| (ins == &row("div")).then_some(row(to)));
+                check(&format!("a / b term: div -> {to}"), &subject, mutated, Walk);
             }
             (None, "eq") => {
                 let subject = || compiled(&*local);

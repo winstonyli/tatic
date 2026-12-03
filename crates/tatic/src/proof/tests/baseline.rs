@@ -141,22 +141,10 @@ fn print_baseline_rows() {
     }
 }
 
-/// Whether `code` holds a `Raw` line at any depth.
-fn has_raw(code: &[tatic_wasm::machine::Ins]) -> bool {
-    use tatic_wasm::machine::Ins;
-    code.iter().any(|i| match i {
-        Ins::Raw(_) => true,
-        Ins::If(t, e) => has_raw(t) || has_raw(e),
-        _ => false,
-    })
-}
-
 /// What the gate's statement would need of one term's specialised fragment (spec S2c and S3 targets).
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Member {
     name: &'static str,
-    /// No `Raw` at any depth in any record of the specialised fragment.
-    no_raw: bool,
     /// `records()` holds only the entry.
     single_entry: bool,
     /// The stage whose statement is to cover it.
@@ -168,7 +156,6 @@ fn measure_member(name: &'static str, stage: &'static str, s: &TermStore, h: Has
     let records = c.frag.records();
     Member {
         name,
-        no_raw: records.iter().flatten().all(|e| !has_raw(&e.code)),
         single_entry: records.iter().flatten().count() == 1,
         stage,
     }
@@ -198,14 +185,14 @@ fn measure_members() -> Vec<Member> {
 }
 
 const MEMBERSHIP: &[Member] = &[
-    Member { name: "capturing_closure_loop", no_raw: true, single_entry: true, stage: "S2c" },
-    Member { name: "partial_application_loop", no_raw: true, single_entry: true, stage: "S2c" },
-    Member { name: "factorial", no_raw: true, single_entry: true, stage: "S2c" },
-    Member { name: "redundant_arithmetic_recursion", no_raw: true, single_entry: true, stage: "S2c" },
-    Member { name: "fib", no_raw: true, single_entry: true, stage: "S2c" },
-    Member { name: "twice_inc_5", no_raw: true, single_entry: false, stage: "S3" },
-    Member { name: "let_bound_factorial_10", no_raw: true, single_entry: false, stage: "S3" },
-    Member { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", no_raw: true, single_entry: false, stage: "S3" },
+    Member { name: "capturing_closure_loop", single_entry: true, stage: "S2c" },
+    Member { name: "partial_application_loop", single_entry: true, stage: "S2c" },
+    Member { name: "factorial", single_entry: true, stage: "S2c" },
+    Member { name: "redundant_arithmetic_recursion", single_entry: true, stage: "S2c" },
+    Member { name: "fib", single_entry: true, stage: "S2c" },
+    Member { name: "twice_inc_5", single_entry: false, stage: "S3" },
+    Member { name: "let_bound_factorial_10", single_entry: false, stage: "S3" },
+    Member { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", single_entry: false, stage: "S3" },
 ];
 
 #[test]
@@ -218,8 +205,8 @@ fn membership_matches() {
 fn print_membership_rows() {
     for m in measure_members() {
         println!(
-            "    Member {{ name: {:?}, no_raw: {}, single_entry: {}, stage: {:?} }},",
-            m.name, m.no_raw, m.single_entry, m.stage
+            "    Member {{ name: {:?}, single_entry: {}, stage: {:?} }},",
+            m.name, m.single_entry, m.stage
         );
     }
 }
@@ -255,35 +242,32 @@ pub(super) enum Kind {
 }
 
 /// The verdict on the form `try_install` proves: the specialised term and fragment if there is one, else the term and
-/// its own fragment; a term with no fragment never reaches `prove_install` and is `NotCovered`. Also whether the
-/// fragment holds a `Raw` line.
-fn measure_verdict(s: &TermStore, h: Hash) -> (Kind, bool) {
+/// its own fragment; a term with no fragment never reaches `prove_install` and is `NotCovered`.
+fn measure_verdict(s: &TermStore, h: Hash) -> Kind {
     use crate::proof::gate::{gate, Verdict};
-    let Some(c) = compile::compile_specialised(s, h) else { return (Kind::NotCovered, false) };
-    let raw = c.frag.records().iter().flatten().any(|e| has_raw(&e.code));
+    let Some(c) = compile::compile_specialised(s, h) else { return Kind::NotCovered };
     let v = match &c.specialised {
         Some((s2, h2)) => gate(tatic_wasm::wasm::table(), s2, *h2, &c.frag),
         None => gate(tatic_wasm::wasm::table(), s, h, &c.frag),
     };
-    let k = match v {
+    match v {
         Verdict::Accepted => Kind::Accepted,
         Verdict::Rejected(..) => Kind::Rejected,
         Verdict::NotCovered(_) => Kind::NotCovered,
-    };
-    (k, raw)
+    }
 }
 
-fn measure_verdicts() -> Vec<(&'static str, Kind, bool)> {
+fn measure_verdicts() -> Vec<(&'static str, Kind)> {
     census()
         .into_iter()
         .map(|(name, s, h)| {
-            let (k, raw) = std::thread::Builder::new()
+            let k = std::thread::Builder::new()
                 .stack_size(tatic_kernel::CHECK_STACK)
                 .spawn(move || measure_verdict(&s, h))
                 .unwrap()
                 .join()
                 .unwrap();
-            (name, k, raw)
+            (name, k)
         })
         .collect()
 }
@@ -291,7 +275,7 @@ fn measure_verdicts() -> Vec<(&'static str, Kind, bool)> {
 #[test]
 #[ignore]
 fn print_verdict_rows() {
-    for (name, k, _) in measure_verdicts() {
+    for (name, k) in measure_verdicts() {
         println!("    ({name:?}, Kind::{k:?}),");
     }
 }
@@ -345,13 +329,10 @@ pub(super) const VERDICTS: &[(&'static str, Kind)] = &[
 fn verdicts_match() {
     let measured = measure_verdicts();
     assert_eq!(measured.len(), VERDICTS.len());
-    for (name, kind, raw) in &measured {
+    for (name, kind) in &measured {
         let want = VERDICTS.iter().find(|(n, _)| n == name).unwrap_or_else(|| panic!("no verdict row for {name}")).1;
         assert_eq!(*kind, want, "{name}");
         assert_ne!(*kind, Kind::Rejected, "{name}: a census row must not be Rejected");
-        if *raw {
-            assert_eq!(*kind, Kind::NotCovered, "{name}: a Raw line is NotCovered (Goal 5)");
-        }
     }
     for (name, _) in TARGETS.iter().filter(|(_, stage)| *stage == "S2c") {
         assert_eq!(VERDICTS.iter().find(|(n, _)| n == name).unwrap().1, Kind::Accepted, "Goal 1 target {name}");

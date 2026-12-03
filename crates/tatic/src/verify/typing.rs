@@ -10,7 +10,7 @@
 //! §38). This closes the gap statically: [`well_typed`] accepts a term only
 //! if it has type `Int -> ... -> Int`. By the usual type-safety argument, a
 //! term that does can then never reach `TypeError`, `NotAFunction` or
-//! `UnboundVariable` on `Int` arguments; `DivByZero` and divergence remain
+//! `UnboundVariable` on `Int` arguments; `DivisionError` and divergence remain
 //! possible, as in any typed language. That claim is fuzzed, not proved
 //! (`a_well_typed_term_never_goes_wrong`, `docs/related-work/` §45).
 //!

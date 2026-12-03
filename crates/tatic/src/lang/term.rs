@@ -28,14 +28,15 @@ impl PrimOp {
     pub const ALL: [PrimOp; 8] =
         [PrimOp::Add, PrimOp::Sub, PrimOp::Mul, PrimOp::Div, PrimOp::Mod, PrimOp::Lt, PrimOp::Le, PrimOp::Eq];
 
-    /// The `tatic_wasm::wasm::table` row that runs this operator (`None` for `div`): the row `name` finds, looked up
-    /// once for every operator, so eval's per-operator value is an index rather than a search.
-    pub fn row(self) -> Option<&'static tatic_wasm::machine::Row> {
-        static ROWS: std::sync::OnceLock<[Option<&'static tatic_wasm::machine::Row>; 8]> = std::sync::OnceLock::new();
-        ROWS.get_or_init(|| PrimOp::ALL.map(|p| tatic_wasm::wasm::table().row(p.name())))[self as usize]
+    /// The `tatic_wasm::wasm::table` row that runs this operator: the row `name` finds, looked up once for every
+    /// operator, so eval's per-operator value is an index rather than a search.
+    pub fn row(self) -> &'static tatic_wasm::machine::Row {
+        static ROWS: std::sync::OnceLock<[&'static tatic_wasm::machine::Row; 8]> = std::sync::OnceLock::new();
+        ROWS.get_or_init(|| PrimOp::ALL.map(|p| tatic_wasm::wasm::table().row(p.name()).expect("every operator has a row")))[self as usize]
     }
 
-    /// The name of the machine row that runs this operator (`tatic_wasm::wasm::table`); `div` has no row (`mod` is the partial row `rem_s`, domain `y != 0`).
+    /// The name of the machine row that runs this operator (`tatic_wasm::wasm::table`); `div` and `mod` are partial rows
+    /// (`i64.div_s` and `i64.rem_s` trap where the source errors).
     pub fn name(self) -> &'static str {
         match self {
             PrimOp::Add => "add",
