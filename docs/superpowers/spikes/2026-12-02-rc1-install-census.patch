@@ -1,0 +1,52 @@
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 79820a5..84b05d2 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -293,13 +293,46 @@ impl JitEngine {
+     /// says `h`, or the term it was specialised from, passed `well_typed`,
+     /// which the gate's verdict assumes (`typing::WellTyped`).
+     pub(crate) fn prove_install(terms: &TermStore, h: Hash, frag: &compile::CompiledFragment, _typed: crate::verify::typing::WellTyped) -> bool {
+-        match proof::gate::gate(tatic_wasm::wasm::table(), terms, h, frag) {
++        let verdict = proof::gate::gate(tatic_wasm::wasm::table(), terms, h, frag);
++        Self::census(terms, h, frag.arity, &verdict);
++        match verdict {
+             proof::gate::Verdict::Accepted => true,
+             proof::gate::Verdict::Rejected(..) => false,
+             proof::gate::Verdict::NotCovered(_) => Self::kernel_verify(terms, h, frag.arity),
+         }
+     }
+ 
++    /// SPIKE (RC1): one line per `prove_install` call into `$TATIC_INSTALL_CENSUS`.
++    fn census(terms: &TermStore, h: Hash, arity: usize, v: &proof::gate::Verdict) {
++        use std::io::Write;
++        let Ok(path) = std::env::var("TATIC_INSTALL_CENSUS") else { return };
++        let (verdict, reason, prover) = match v {
++            proof::gate::Verdict::Accepted => ("Accepted".to_string(), String::new(), String::new()),
++            proof::gate::Verdict::Rejected(l, r) => ("Rejected".to_string(), format!("{l:?}: {r}"), String::new()),
++            proof::gate::Verdict::NotCovered(r) => {
++                let p = if calls_a_parameter(terms, h) {
++                    "calls_a_parameter"
++                } else if proof::prove_closure_expr(terms, h).is_some() {
++                    "prove_closure_expr"
++                } else if proof::prove_tail_recursive_universal(terms, h).is_some() {
++                    "prove_tail_recursive_universal"
++                } else if arity == 0 && proof::prove_closure_expr_instance(terms, h, &[]).is_some() {
++                    "prove_closure_expr_instance"
++                } else {
++                    "none"
++                };
++                ("NotCovered".to_string(), r.clone(), p.to_string())
++            }
++        };
++        let src = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::lang::syntax::print(terms, h))).unwrap_or_else(|_| "<unprintable>".to_string());
++        let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
++        let thread = std::thread::current().name().unwrap_or("?").to_string();
++        let line = format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\n", h, verdict, clean(&reason), prover, arity, clean(&thread), clean(&src));
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++            let _ = f.write_all(line.as_bytes());
++        }
++    }
++
+     /// Whether `proof.rs` proves `h` equivalent to the model of its compiled
+     /// form for *every* input (the model is the recursion's inductive reading, `Ev` and `loop_val`; it does not
+     /// read the emitted text). Tries the strategies in order and stops at
