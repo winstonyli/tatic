@@ -38,6 +38,4 @@ Finished milestones are the tag messages (`git tag -n99`). What showed each of v
 and findings, is in this file's history: `git show 62cdcc4:ROADMAP.md`. Goal 3 is held (above), so the next milestone
 serves goal 1 or 2.
 
-- v0.15 **Prefix core text** - source text is one prefix spelling of the core term, read by the exact inverse of its printer; the infix grammar and its six sugars are gone.
-
-Other candidates are in `PARKED.md`.
+No milestone is set after v0.15; candidates are in `PARKED.md`.
