@@ -7,7 +7,7 @@ use crate::lang::eval;
 use crate::lang::term::TermStore;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
-const SHAPES: &[(&str, &str)] = &[
+pub(crate) const SHAPES: &[(&str, &str)] = &[
     ("c0-control-same-width", "(lam (n) (let (g (lam (x y) (add (add x y) n))) (if (eq n 1000) (g 1 2) n)))"),
     ("a1-param-rec2-value", "(lam (n) (let (g (rec f (a b) (add (add a b) n))) (if (eq n 1000) (g 1) n)))"),
     ("a2-param-abs2-value", "(lam (n) (let (g (lam (x y) (add (add x y) n))) (if (eq n 1000) (g 1) n)))"),

@@ -34,6 +34,7 @@ mod closures;
 mod baseline;
 mod held_out;
 mod gate_mutants;
+mod gate_widths;
 mod capturing;
 mod modules;
 mod loop_form;

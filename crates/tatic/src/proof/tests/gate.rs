@@ -786,8 +786,8 @@ fn nested_dispatch_src(depth: usize, pads: usize) -> String {
 fn gate_work_is_linear_in_sequenced_dispatches() {
     let rows = [1, 2, 3].map(|d| {
         let src = nested_dispatch_src(d, 5);
-        let (_, _, frag) = compiled(&|s: &mut TermStore| source(s, &src));
-        assert!(crate::proof::gate::nested(&frag), "the module is unary, so the call is read nested");
+        let (s, _, frag) = compiled(&|s: &mut TermStore| source(s, &src));
+        assert!(nests(&s, &frag), "the module is unary, so the call is read nested");
         let width = frag.records().iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
         assert_eq!(width, 8, "every closure is in the dispatch");
         let mut calls = 0u64;
@@ -800,9 +800,14 @@ fn gate_work_is_linear_in_sequenced_dispatches() {
 
 /// `src` built and lowered without translation validation, its sources filled in as `try_compile` fills them.
 fn lowered(src: &str) -> (TermStore, Hash, CompiledFragment) {
+    lowered_with(src, crate::jit::compile::build)
+}
+
+/// `lowered` with `build` the builder: `build_unchecked` lowers a module whose closure calls may reach another width.
+pub(super) fn lowered_with(src: &str, build: fn(&TermStore, Hash) -> Option<(crate::jit::ir::Module, Vec<Option<Hash>>)>) -> (TermStore, Hash, CompiledFragment) {
     let mut s = TermStore::new();
     let h = source(&mut s, src);
-    let (m, sources) = crate::jit::compile::build(&s, h).expect("builds");
+    let (m, sources) = build(&s, h).expect("builds");
     let mut frag = crate::jit::lower_wat::lower(&m);
     for item in &mut frag.module {
         if let crate::jit::compile::Item::Func { pos, source, .. } = item {
@@ -810,6 +815,13 @@ fn lowered(src: &str) -> (TermStore, Hash, CompiledFragment) {
         }
     }
     (s, h, frag)
+}
+
+/// Whether the gate reads the module's closure calls nested (`widths::Closures::nest`); false too when it cannot show the
+/// widths apart.
+fn nests(s: &TermStore, frag: &CompiledFragment) -> bool {
+    let sources = frag.sources();
+    crate::proof::gate::widths::closures(s, &sources, &|x| sources.iter().position(|t| *t == Some(x))).is_some_and(|c| c.nest)
 }
 
 /// m6: with every closure value at arity 1, `build` nests `f 1 2` as `(f 1) 2` and the gate reads it as nested `Apply`s.
@@ -829,7 +841,6 @@ fn a_unary_module_reads_a_two_argument_call_as_nested() {
 /// which reading gave it.)
 #[test]
 fn a_unary_four_argument_closure_call_nests() {
-    use crate::proof::gate::nested;
     let c = "(lam (c) (if (lt 0 c) (lam (d) d) (lam (d) (add d 1))))";
     let b = format!("(lam (b) (if (lt 0 b) {c} {c}))");
     let (s, h, frag) = lowered(&format!("(lam (x) (let (f (lam (a) (if (lt 0 a) {b} {b}))) (f 1 2 3 4)))"));
@@ -837,7 +848,7 @@ fn a_unary_four_argument_closure_call_nests() {
     assert!(!frag.records().iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(5))), "a call_indirect 5 in {shown}");
     let pointers = frag.records().into_iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).collect::<Vec<_>>();
     assert!(!pointers.is_empty() && pointers.iter().all(|r| r.width == 2), "{shown}");
-    assert!(nested(&frag), "{shown}");
+    assert!(nests(&s, &frag), "{shown}");
     let v = gate_big(s, h, frag);
     assert_eq!(v, Verdict::Accepted, "{shown}");
 }
