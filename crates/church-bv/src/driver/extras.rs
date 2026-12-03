@@ -231,31 +231,60 @@ fn extras_sequence(plan: &crate::miner::ExtrasPlan, salt: usize, shuffle: usize)
     }
 }
 
-/// What the loops and the extras read of salts 1-3's sequences is the eager build's: the three phases' first 300 laws, and
-/// the first laws the filter keeps against them and the held-out laws (`take_kept`, as `scope_extras` takes them, with 3
-/// loops of 2 mines of the default n), law for law; and the lazy build read far less than the whole sequence. The eager
-/// build is `streams::build_streams` filtering every stream whole. About 30 s a salt on 4 threads and 6 GB.
+/// What `scope_extras` hands the mines from the lazy sequences is what the eager build gives, law for law and slice for
+/// slice: the extras the filter keeps against three loops' served laws (phases 1-3, the default 3 mines each) and the
+/// held-out laws, with each salt of 1-3, with `LT_ON_TOP=1` (the `lt` streams' served windows and their own extras on top),
+/// and with `GEN_DRAW=1`, where the extras' salt (+ 1000) is not the shuffle's. The lazy build read far less than the whole
+/// sequence. The eager build is `streams::build_streams` filtering every stream whole. About 30 s a case on 4 threads, 6 GB.
 #[test]
 #[ignore]
 fn the_lazy_streams_serve_what_the_eager_ones_do() {
     use crate::classes::{held_laws, held_levels, HELD_BANDS};
-    use crate::streams::{build_streams, merge_streams, residue, stream_sequences, stream_sets, STREAM_BUDGET};
+    use crate::streams::{build_streams, lt_extras, lt_share, lt_stream_sets, merge_streams, residue, stream_sequence, stream_sets, STREAM_BUDGET};
     let deep = held_levels(HELD_BANDS.into_iter().max().unwrap());
     let held: Vec<(Term, Term)> = HELD_BANDS.into_iter().flat_map(held_laws).chain(crate::held_lt::held_lt_laws()).collect();
-    for salt in 1..=3 {
-        let eager = build_streams(&stream_sets(), salt, STREAM_BUDGET, deep, 4);
-        let (deep_seq, loops_seq) = (merge_streams(&eager, deep), merge_streams(&eager, STREAM_LEVELS));
-        drop(eager);
-        let lazy = stream_sequences(salt, &[deep, STREAM_LEVELS]);
-        let served: Vec<(Term, Term)> = (1..=3).flat_map(|p| lazy[1].window(p, 0, 300)).collect();
-        assert!(served == (1..=3).flat_map(|p| residue(&loops_seq, p, 0, 300)).collect::<Vec<_>>(), "salt {salt}: served laws differ");
-        let (keep_lazy, want) = (filter(&served, &held), 3 * 2 * EXTRAS_N);
-        let got = take_kept(&lazy[0], &keep_lazy, want);
-        let keep_eager = filter(&served, &held);
-        let expect: Vec<(Term, Term)> = deep_seq.iter().filter(|l| keep_eager(l)).take(want).copied().collect();
-        assert!(got.len() == want && got == expect, "salt {salt}: extras differ ({} against {})", got.len(), expect.len());
-        println!("LAZY salt {salt}: deep read {} of {}, loops' read {} of {}", lazy[0].read(), deep_seq.len(), lazy[1].read(), loops_seq.len());
-        assert!(lazy[0].read() * 10 < deep_seq.len() && lazy[1].read() * 10 < loops_seq.len());
+    let eager = |sets: &[Vec<usize>], salt: usize, levels: usize| merge_streams(&build_streams(sets, salt, STREAM_BUDGET, deep, 4), levels);
+    // (RULEMINER_SHUFFLE, GEN_DRAW, LT_ON_TOP)
+    for (shuffle, draw, lt) in [(1, 0, false), (2, 0, false), (3, 0, false), (1, 0, true), (2, 1, true)] {
+        let case = format!("shuffle {shuffle}, draw {draw}, lt {lt}");
+        let (salt, mines, per) = (shuffle + 1000 * draw, 3, EXTRAS_N);
+        let mut scope: Vec<LoopCfg> = (1..=3)
+            .map(|p| LoopCfg {
+                mines: schedule("loop", 0, 150, 4),
+                rounds: usize::MAX,
+                sphase: p,
+                b: 150,
+                k: 4,
+                env: vec![("RULEMINER_SHUFFLE".into(), shuffle.to_string()), ("LT_ON_TOP".into(), (lt as usize).to_string())],
+                ..Default::default()
+            })
+            .collect();
+        scope_extras(&Setup::with_env(vec![("GEN_DRAW".into(), draw.to_string())]), &mut scope).unwrap();
+        // the eager oracle: the served windows (`served_window`), then the first laws the filter keeps from the deep sequence
+        let loops_seq = eager(&stream_sets(), shuffle, STREAM_LEVELS);
+        let lt_loops = if lt { eager(&lt_stream_sets(), shuffle, STREAM_LEVELS) } else { vec![] };
+        let (s, n) = lt_share(0, 600);
+        let served: Vec<(Term, Term)> = (1..=3).flat_map(|p| residue(&loops_seq, p, 0, 600).into_iter().chain(residue(&lt_loops, p, s, n))).collect();
+        drop(loops_seq);
+        let deep_seq = eager(&stream_sets(), salt, deep);
+        let keep = filter(&served, &held);
+        let want = 3 * mines * per;
+        let base: Vec<(Term, Term)> = deep_seq.iter().filter(|l| keep(l)).take(want).copied().collect();
+        let (expect, block) = if lt {
+            let m = lt_extras(&|_| None, per);
+            let lt_seq: Vec<(Term, Term)> = eager(&lt_stream_sets(), salt, deep).into_iter().filter(|l| keep(l)).take(3 * mines * m).collect();
+            let all = (0..3 * mines).flat_map(|j| base[j * per..(j + 1) * per].iter().chain(&lt_seq[j * m..(j + 1) * m])).copied().collect();
+            (all, per + m)
+        } else {
+            (base, per)
+        };
+        assert!(expect.len() == 3 * mines * block && *scope[0].extras == expect, "{case}: extras differ ({} against {})", scope[0].extras.len(), expect.len());
+        for (i, cfg) in scope.iter().enumerate() {
+            assert!(cfg.extra_at == (0..mines).map(|j| (i * mines + j) * block..(i * mines + j + 1) * block).collect::<Vec<_>>(), "{case}: loop {i}'s slices differ");
+        }
+        let read = stream_sequence(salt, deep).read();
+        println!("LAZY {case}: deep read {read} of {}", deep_seq.len());
+        assert!(read * 10 < deep_seq.len(), "{case}: the lazy build read {read} of {}", deep_seq.len());
     }
 }
 
