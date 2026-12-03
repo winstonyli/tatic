@@ -64,7 +64,7 @@ tally() {
 # printed none). `salt_rows` matches it and prints one row per salt line, `|`-separated: salt, mA, mB, hA, hB, cA, cB,
 # and, when the line has a work part, the A and B counters as printed (`name=n name=n ...`, empty when an arm printed
 # none). A line that does not match prints nothing. `cols`, `wcols` and `armfields` are views of those rows; a bash regex,
-# not sed's, for the ten groups.
+# not sed's, which stops at nine groups.
 SALT_W='[a-z_0-9]+=[0-9]+( [a-z_0-9]+=[0-9]+)*' # an arm's counters: `name=n` words, so text after B's is not read as one
 SALT_RE="^salt ([0-9]+): M A ([0-9]+) B ([0-9]+); held A ([0-9x]+) B ([0-9x]+); jobcpu A ([0-9.]+) B ([0-9.]+)(; work A ($SALT_W)? B ($SALT_W)?)?(.*)\$"
 salt_rows() {
