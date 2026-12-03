@@ -1,0 +1,166 @@
+== run 2026-12-03-tp-prof, commit 6e5157e-dirty, one cold sweep, profile shares only (no timing claim); busy samples:
+busy 326486 roots {'0x7ffe092b9c30': 6, 'LdrInitializeThunk': 1935, 'RtlUserThreadStart': 324545}
+
+== WORK lines (walk match op), summed per output folder
+streams_1_none: 5 lines, WORK walk=22267091 match=143576895 op=45623315
+streams_2_none: 5 lines, WORK walk=19001154 match=129014655 op=43898304
+streams_3_none: 5 lines, WORK walk=20152559 match=124627502 op=47626851
+
+== self
+  3.05% core::core_arch::x86::sse2::_mm_movemask_epi8
+  2.79% church_bv::rewrite::rules::match_in
+  1.93% _mi_page_malloc_zero
+  1.64% church_bv::rewrite::term::impl$16::eq
+  1.58% church_bv::rewrite::values::zip_word
+  1.56% mi_free
+  1.54% church_bv::rewrite::term::impl$2::op::closure$0
+  1.53% fun_2d9970
+  1.51% core::ptr::write
+  1.47% church_bv::rewrite::term::Cells::find
+  1.42% hashbrown::util::likely
+  1.25% fun_1c010
+  1.13% fun_2d88a0
+  1.13% fun_1e490
+  1.09% mi_free_block_local
+  1.09% mi_theap_malloc_aligned_at
+  1.08% church_bv::rewrite::rules::impl$2::get::closure$1
+  1.05% church_bv::streams::stream_laws
+  1.03% mi_theap_realloc_zero_aligned
+  1.03% church_bv::rewrite::join::subst_sig
+  1.02% church_bv::rewrite::rules::subst_pat
+  0.98% std::sys::sync::mutex::futex::Mutex::lock
+  0.97% hashbrown::control::bitmask::BitMask::lowest_set_bit
+  0.91% hashbrown::control::tag::Tag::full
+  0.90% alloc::vec::Vec::push_mut
+  0.90% core::num::impl$9::wrapping_add
+  0.89% core::mem::maybe_uninit::MaybeUninit::write
+  0.85% church_bv::rewrite::rewriter::rewrite_uncached
+  0.83% foldhash::folded_multiply
+  0.82% core::slice::index::impl$2::index
+  0.82% tatic_kernel::subst::inst_rec::closure$0
+  0.80% tatic_kernel::expr::Node::map_kids
+  0.80% hashbrown::raw::RawTableInner::is_bucket_full
+  0.80% hashbrown::control::group::sse2::Group::match_empty_or_deleted
+  0.78% church_bv::rewrite::values::ValueMemo::fill
+  0.73% church_bv::machine::term_gb
+  0.71% hashbrown::control::tag::Tag::is_full
+  0.67% church_bv::rewrite::join::join_walk
+  0.66% church_bv::rewrite::rewriter::rewrite_memo
+  0.62% std::sys::thread_local::native::lazy::Storage::get_or_init
+== inclusive (own crates, closures left out)
+ 85.56% tatic_kernel::expr::scoped
+ 76.75% church_bv::job::Job::with_rules
+ 72.05% church_bv::miner::relay
+ 59.90% church_bv::job::Job::spent
+ 52.73% church_bv::miner::rounds::Scorer::score_laws
+ 52.27% church_bv::job::Job::measured
+ 50.82% church_bv::rewrite::laws::rewrite_plan
+ 25.98% church_bv::rewrite::rewriter::rewrite
+ 25.52% church_bv::rewrite::join::prove_eq
+ 24.79% church_bv::rewrite::rewriter::rewrite_memo
+ 24.05% church_bv::rewrite::join::join_or_machine
+ 23.80% church_bv::rewrite::rewriter::rewrite_uncached
+ 21.67% church_bv::rewrite::join::join_eq
+ 19.90% church_bv::streams::stream_laws
+ 19.85% church_bv::rewrite::join::join_search
+ 18.75% church_bv::rewrite::join::join_walk
+ 16.83% church_bv::miner::rounds::Prover::prove
+ 16.78% church_bv::rewrite::rules::routed_rule
+ 16.78% church_bv::rewrite::rules::prove_rule
+ 16.78% church_bv::miner::rounds::Prover::holds
+ 16.63% church_bv::machine::add_tree_law
+ 16.49% church_bv::machine::tree_proof
+ 16.16% church_bv::rewrite::plan::shared_lemma
+ 15.32% tatic_kernel::expr::with_spaces
+ 12.99% tatic_kernel::stack::grow
+ 12.64% tatic_kernel::postulates::Postulates::prove
+ 12.64% church_bv::job::Lemmas::prove
+ 12.58% tatic_kernel::postulates::Postulates::check
+ 12.58% tatic_kernel::check::check_in
+ 12.56% tatic_kernel::check::with_infer_cache
+ 12.55% tatic_kernel::check::Checker::under
+ 12.51% tatic_kernel::check::Checker::infer
+ 12.51% tatic_kernel::check::Checker::infer_node
+ 12.50% tatic_kernel::check::Checker::check
+ 12.50% tatic_kernel::check::Checker::check_node
+  9.32% tatic_kernel::reduce::whnf_in
+  8.99% tatic_kernel::reduce::whnf_step
+  8.77% church_bv::classes::Classes::replacement
+  8.00% church_bv::rewrite::term::Term::op
+  8.00% tatic_kernel::reduce::closed_prefix_spine
+
+== stage inclusive shares
+ 19.90% stream_laws
+ 16.83% Prover::prove
+ 52.73% Scorer::score_laws
+ 50.82% rewrite_plan
+ 24.79% rewrite_memo
+ 25.52% prove_eq
+ 24.05% join_or_machine
+ 21.90% join_eq
+ 19.85% join_search
+ 18.75% join_walk
+  7.85% Classes::normalize
+  8.77% Classes::replacement
+  7.34% ValueMemo::fill
+  2.60% ValueMemo::agree
+  0.44% shuffled
+  2.37% machine_fallback
+ 16.49% tree_proof
+ 16.16% shared_lemma
+ 12.64% Lemmas::prove
+ 12.58% check_in
+  9.32% whnf_in
+  7.06% def_eq_in
+  3.16% Mutex::lock
+ 12.56% mi_
+  0.84% term_gb
+
+== exclusive partition (first matching stage wins)
+ 23.80% rewrite_uncached
+ 19.90% stream_laws
+ 18.75% join_walk
+ 16.83% Prover::prove
+  5.72% Job::with_rules
+  4.92% Scorer::score_laws
+  3.85% prove_eq
+  3.09% (rest)
+  2.04% join_eq
+  1.10% join_search
+-- rest: outermost own-crate frames
+  1.39% (none)
+  1.17% church_bv::rewrite::rewriter::TraceIndex::touched
+  0.20% church_bv::miner::rounds::Scorer::round_rules
+  0.12% church_bv::driver::run_sweep
+  0.08% church_bv::job::Job::new
+  0.03% church_bv::miner::run
+  0.02% church_bv::search::rule_set_kernel_check_task
+  0.02% church_bv::driver::run_loop
+  0.02% church_bv::driver::run_worker
+  0.01% church_bv::miner::relay
+  0.01% church_bv::_::__rust_alloc
+  0.01% church_bv::_::__rust_dealloc
+-- rest: leaves
+  0.67% church_bv::rewrite::rules::match_in
+  0.46% _mi_page_free_collect(struct mi_page_s *, bool)
+  0.30% NtDeviceIoControlFile
+  0.11% church_bv::rewrite::rewriter::TraceIndex::touched
+  0.05% fun_2d9970
+  0.04% fun_2d88a0
+  0.04% church_bv::rewrite::term::Term::node
+  0.04% church_bv::rewrite::rules::rule_weight
+  0.04% fun_1c010
+  0.03% church_bv::rewrite::rules::match_pat
+  0.02% std::sys::thread_local::native::lazy::Storage::get_or_init
+  0.02% core::ops::bit::impl$32::bitand
+
+== per process
+41720  51.82% stream_laws: 0.0% Prover::prove: 22.1% Scorer::score_laws: 65.3%
+60300  28.12% stream_laws: 0.0% Prover::prove: 19.1% Scorer::score_laws: 67.2%
+50368  20.05% stream_laws: 99.3% Prover::prove: 0.0% Scorer::score_laws: 0.0%
+
+== utilisation (30 s bins)
+sampling interval assumed 1 ms: cores busy = samples / (bin ms)
+     0s 41720: 1.25 50368: 2.18 60300: 0.96 total  4.39
+    30s 41720: 2.87 50368: 0.00 60300: 2.10 total  4.97
+    60s 41720: 1.52 50368: 0.00 60300: 0.00 total  1.52

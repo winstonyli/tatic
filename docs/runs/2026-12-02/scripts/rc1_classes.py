@@ -4,6 +4,17 @@
 # It re-parses each census term, emulates the compiler's registry (compile.rs#build) and the gate's reading, and checks its
 # own verdict, first failing position and cycle position against the census line. Usage (python -P, no stdin):
 #   python -P rc1_classes.py <census dir> [--examples]
+#   python -P rc1_classes.py <census dir> --narrow [--unshared] [--entry-top] [--examples]
+# --narrow (RC1's flow spike) rebuilds each cyclic term's IR with its reads and environments (build_ir, checked equal to the
+# emulator's build), and redoes the cycle check with each CallIndirect's edges narrowed to the closures that can reach its callee,
+# under two analyses over closure identities: flow_sets (monovariant 0-CFA) and flow_sets_ctx (1-CFA on known calls); their rules
+# are in the docstrings. Per class (C1, C2, C3, O2c = the O2 terms whose full dynamic graph cycles) it prints how many terms
+# become acyclic, stay cyclic or needed the fallback (TOP: any closure of the width), the shortest-cycle shapes that remain, and
+# soundness evidence: each term is run on small int arguments (run_ir on the IR, cross-checked against run_src on the source) and
+# every indirect call's callee must lie in its narrowed set; a run that re-enters a position still on the call stack is a real
+# cycle and must stay cyclic. --unshared gives every occurrence of a lambda value its own position (the real registry shares one
+# per hash-consed term). --entry-top lets the entry's parameters hold any closure (default: ints, as the host passes). The
+# default mode's output is unchanged by the --narrow code. Usage (python -P, no stdin).
 import sys, os, collections, threading, re
 
 sys.setrecursionlimit(1_000_000)
@@ -676,7 +687,719 @@ def main2():
     print(dict(sorted(c2.items())))
 
 
+# ---- --narrow: the cycle check with an indirect call's edges narrowed by value flow ----
+# The IR below mirrors compile.rs#build_node with the reads and environments kept (the emulator above drops them):
+#   ('lit',) ('read','param',i) ('read','env',k) ('arith',op,a,b) ('if',cmp,a,b,then,els) ('self',[args])
+#   ('known',f,[reads],[args]) ('unknown',callee,[args]) ('make',f,[reads])
+# A read is ('read','param'|'env',i); a call's env is a list of reads.
+class Reg2(Reg):
+    """The registry with each combinator's captures. unshared=True gives every occurrence of a lambda value its own position
+    (the real registry shares one position per hash-consed term); pending holds (hash, position) pairs."""
+    def __init__(self, unshared=False):
+        Reg.__init__(self)
+        self.captures = []
+        self.unshared = unshared
+
+    def register(self, h):
+        if not self.unshared and h in self.index:
+            return self.index[h]
+        p = peel(h)
+        if p is None or p[0] == 0:
+            raise NoCompile('register')
+        idx = len(self.hashes)
+        if not self.unshared:
+            self.index[h] = idx
+        self.hashes.append(h)
+        self.arities.append(p[0])
+        self.captures.append(free_vars(p[1], p[0], p[2]))
+        self.pending.append((h, idx))
+        return idx
+
+
+def build_ir(h, unshared=False):
+    p = peel(h)
+    if p is None:
+        raise NoCompile('entry')
+    reg = Reg2(unshared)
+
+    def fn(arity, body, is_rec, caps):
+        self_idx = arity if is_rec else None
+
+        def rd(v):
+            if v < arity:
+                return ('read', 'param', arity - 1 - v)
+            base = arity + 1 if is_rec else arity
+            if v < base:
+                raise NoCompile('self as value')
+            rel = v - base
+            if rel not in caps:
+                raise NoCompile('capture')
+            return ('read', 'env', caps.index(rel))
+
+        def node(x):
+            s = classify(x, arity, self_idx)
+            t = s[0]
+            if t == 'if':
+                c = NODES[s[1]]
+                if c[0] != 'prim' or c[1] not in CMP:
+                    raise NoCompile('cond')
+                return ('if', c[1], node(c[2]), node(c[3]), node(s[2]), node(s[3]))
+            if t == 'self':
+                return ('self', [node(a) for a in s[1]])
+            if t == 'varcall':
+                return ('unknown', rd(s[1]), [node(a) for a in s[2]])
+            if t == 'combcall':
+                idx = reg.register(s[1])
+                ra = reg.arities[idx]
+                env = [rd_cap(c) for c in reg.captures[idx]]
+                args = s[3]
+                if len(args) == ra:
+                    return ('known', idx, env, [node(a) for a in args])
+                if len(args) > ra:
+                    return ('unknown', ('known', idx, env, [node(a) for a in args[:ra]]), [node(a) for a in args[ra:]])
+                raise NoCompile('underapplication')
+            if t == 'other':
+                raise NoCompile('other')
+            if t == 'var':
+                return rd(s[1])
+            if t == 'lit':
+                return ('lit', s[1])
+            if t == 'prim':
+                if s[1] in CMP:
+                    raise NoCompile('cmp value')
+                return ('arith', s[1], node(s[2]), node(s[3]))
+            if t == 'comb':
+                idx = reg.register(x)
+                return ('make', idx, [rd_cap(c) for c in reg.captures[idx]])
+            raise NoCompile(t)
+
+        def rd_cap(rel):
+            # build_env: a capture `rel` of the callee is a variable of THIS scope (build_read on the absolute index)
+            return rd(rel)
+        return node(body)
+
+    arity, body, is_rec = p
+    entry = fn(arity, body, is_rec, [])
+    lifted = {}
+    while reg.pending:
+        hc, idx = reg.pending.pop()
+        a, b, r = peel(hc)
+        lifted[idx] = fn(a, b, r, reg.captures[idx])
+    n = len(reg.hashes)
+    funcs = [lifted[i] for i in range(n)] + [entry]
+    bare = set()
+    for f in funcs:
+        walk_ir(f, lambda x: bare.add(x[1]) if x[0] == 'make' else None)
+    unary = all(reg.arities[i] == 1 for i in bare)
+    if unary:
+        funcs = [nest_ir(f) for f in funcs]
+    return reg, funcs, bare, unary, arity
+
+
+def ir_kids(n):
+    k = n[0]
+    if k == 'if':
+        return [n[2], n[3], n[4], n[5]]
+    if k == 'self':
+        return n[1]
+    if k == 'known':
+        return n[3]
+    if k == 'arith':
+        return [n[2], n[3]]
+    if k == 'unknown':
+        return [n[1]] + n[2]
+    return []
+
+
+def walk_ir(n, f):
+    f(n)
+    for c in ir_kids(n):
+        walk_ir(c, f)
+
+
+def nest_ir(n):
+    k = n[0]
+    if k == 'if':
+        return ('if', n[1], nest_ir(n[2]), nest_ir(n[3]), nest_ir(n[4]), nest_ir(n[5]))
+    if k == 'self':
+        return ('self', [nest_ir(x) for x in n[1]])
+    if k == 'known':
+        return ('known', n[1], n[2], [nest_ir(x) for x in n[3]])
+    if k == 'arith':
+        return ('arith', n[1], nest_ir(n[2]), nest_ir(n[3]))
+    if k == 'unknown':
+        callee = nest_ir(n[1])
+        for a in n[2]:
+            callee = ('unknown', callee, [nest_ir(a)])
+        return callee
+    return n
+
+
+def strip_ir(n):
+    """The IR as the emulator's `funcs` node shapes (reads and environments dropped), to check the two builds agree."""
+    k = n[0]
+    if k == 'if':
+        return ('if', strip_ir(n[2]), strip_ir(n[3]), strip_ir(n[4]), strip_ir(n[5]))
+    if k == 'self':
+        return ('self', [strip_ir(x) for x in n[1]])
+    if k == 'known':
+        return ('known', n[1], [strip_ir(x) for x in n[3]])
+    if k == 'arith':
+        return ('arith', n[1], strip_ir(n[2]), strip_ir(n[3]))
+    if k == 'unknown':
+        return ('unknown', strip_ir(n[1]), [strip_ir(x) for x in n[2]])
+    if k == 'make':
+        return ('closure', n[1])
+    if k == 'read':
+        return ('read',)
+    if k == 'lit':
+        return ('lit',)
+    return n
+
+
+TOP = -1  # "any closure": the fallback value
+
+
+def flow_sets(funcs, arities, bare, entry_arity, entry_top):
+    """0-CFA over the IR. Returns {id(call node): (set of callee positions, used fallback)} for every `unknown` call.
+    Values: sets of bare combinator positions (a closure made by that `make`), or TOP. Ints carry nothing.
+    Rules (each a sound over-approximation of a run-time movement of a closure pointer, see the report):
+      make f env      -> value {f}; each env read flows into E[f][k]
+      known f env args-> each arg flows into P[f][i], each env read into E[f][k]; value R[f]
+      self args       -> each arg flows into P[fi][i]; value R[fi]
+      unknown c args  -> S = value(c); targets = {g in S : g bare, 1 + arity(g) == len(args) + 1} (all of the dynamic set
+                         of that width if TOP in S); each arg flows into P[g][i]; value = union of R[g]
+      if              -> union of the two branches; a function's body value flows into its R
+      read param/env  -> P[fi][i] / E[fi][k];   lit, arith -> {} (ints)
+    The entry's parameters start as {} (the host passes ints), or {TOP} with entry_top."""
+    n = len(funcs) - 1
+    ar = list(arities) + [entry_arity]
+    dyn = {}
+    for i in bare:
+        dyn.setdefault(1 + arities[i], set()).add(i)
+    P = {(f, i): set() for f in range(n + 1) for i in range(ar[f])}
+    E = {}
+    R = [set() for _ in range(n + 1)]
+    sites = {}
+    if entry_top:
+        for i in range(entry_arity):
+            P[(n, i)].add(TOP)
+    changed = [True]
+
+    def add(dst, src):
+        if not src <= dst:
+            dst |= src
+            changed[0] = True
+
+    def envslot(f, k):
+        return E.setdefault((f, k), set())
+
+    def ev(fi, x):
+        k = x[0]
+        if k == 'lit':
+            return set()
+        if k == 'read':
+            return set(P[(fi, x[2])] if x[1] == 'param' else envslot(fi, x[2]))
+        if k == 'arith':
+            ev(fi, x[2]); ev(fi, x[3])
+            return set()
+        if k == 'if':
+            ev(fi, x[2]); ev(fi, x[3])
+            return ev(fi, x[4]) | ev(fi, x[5])
+        if k == 'self':
+            for i, a in enumerate(x[1]):
+                add(P[(fi, i)], ev(fi, a))
+            return set(R[fi])
+        if k == 'known':
+            f = x[1]
+            for i, a in enumerate(x[3]):
+                add(P[(f, i)], ev(fi, a))
+            for j, r in enumerate(x[2]):
+                add(envslot(f, j), ev(fi, r))
+            return set(R[f])
+        if k == 'make':
+            f = x[1]
+            for j, r in enumerate(x[2]):
+                add(envslot(f, j), ev(fi, r))
+            return {f}
+        if k == 'unknown':
+            s = ev(fi, x[1])
+            avs = [ev(fi, a) for a in x[2]]
+            w = len(x[2]) + 1
+            fb = TOP in s
+            tg = set(dyn.get(w, set())) if fb else {g for g in s if g in bare and 1 + arities[g] == w}
+            if fb:
+                tg |= {g for g in s if g != TOP and g in bare and 1 + arities[g] == w}
+            old = sites.get(id(x))
+            sites[id(x)] = (tg, fb)
+            if old != sites[id(x)]:
+                changed[0] = True
+            res = set()
+            for g in tg:
+                for i, av in enumerate(avs):
+                    add(P[(g, i)], av)
+                res |= R[g]
+            return res
+        raise AssertionError(k)
+
+    while changed[0]:
+        changed[0] = False
+        for fi, f in enumerate(funcs):
+            add(R[fi], ev(fi, f))
+    return sites
+
+
+def narrow_edges(funcs, bare, sites, narrowed):
+    """Per position: {target: 'k' (a static Call) or 'i' (only through a CallIndirect)}. narrowed False = the gate's dynamic sets."""
+    dyn = {}
+    for i in bare:
+        dyn.setdefault(1 + RA[0][i], set()).add(i)
+    out = []
+    for k, f in enumerate(funcs):
+        es = {}
+
+        def c(x):
+            if x[0] == 'known':
+                es[x[1]] = 'k'
+            elif x[0] == 'unknown':
+                tg = sites[id(x)][0] if narrowed else dyn.get(len(x[2]) + 1, set())
+                for g in tg:
+                    es.setdefault(g, 'i')
+        walk_ir(f, c)
+        es.pop(k, None)
+        out.append(es)
+    return out
+
+
+RA = [None]
+
+
+def cycle_with_labels(edges, kinds):
+    """The shortest cycle (BFS from every node) as a shape string, e.g. 'P0 -i-> P1 -i-> P0', or None."""
+    e2 = [sorted(e) for e in edges]
+    cyc = shortest_cycle(e2)
+    if cyc is None:
+        return None
+    parts = []
+    for a, b in zip(cyc, cyc[1:] + cyc[:1]):
+        parts.append(f"{kinds(a)}{a} -{edges[a][b]}->")
+    return ' '.join(parts) + f" {kinds(cyc[0])}{cyc[0]}"
+
+
+def narrow_edges_ctx(funcs, bare, sites, reached):
+    """narrow_edges for the context analysis: a position's edges are the union over its reached instances (known targets from every
+    reached instance, indirect targets from the site sets, which are already unions over instances)."""
+    out = []
+    live = {f for f, _ in reached}
+    for k, f in enumerate(funcs):
+        es = {}
+        if k in live:
+            def c(x):
+                if x[0] == 'known':
+                    es[x[1]] = 'k'
+                elif x[0] == 'unknown':
+                    for g in sites.get(id(x), (set(), False))[0]:
+                        es.setdefault(g, 'i')
+            walk_ir(f, c)
+        es.pop(k, None)
+        out.append(es)
+    return out
+
+
+def flow_sets_ctx(funcs, arities, bare, entry_arity, entry_top):
+    """The same analysis with one level of call-site context (1-CFA on CallKnown): a combinator called by a `known` node runs as
+    its own instance (f, id(node)), so a shared helper such as the identity a `let` lowers to keeps its call sites apart.
+    A closure made in an instance with context c is named (g, c); its body is the instance (g, c) (its parameters, environment
+    slots and return are its own). A self call stays in the instance. TOP (entry_top) targets every closure name of the width
+    made so far, plus (g, 'T') instances of every position of the width. Returns {id(unknown node): (set of positions, fallback)}."""
+    n = len(funcs) - 1
+    ar = list(arities) + [entry_arity]
+    dyn = {}
+    for i in bare:
+        dyn.setdefault(1 + arities[i], set()).add(i)
+    P, E, R = {}, {}, {}
+    reached = set()
+    names = set()  # every closure name (g, c) made so far
+    sites = {}
+    changed = [True]
+
+    def slot(d, key):
+        return d.setdefault(key, set())
+
+    def add(dst, src):
+        if not src <= dst:
+            dst |= src
+            changed[0] = True
+
+    def reach(inst):
+        if inst not in reached:
+            reached.add(inst)
+            changed[0] = True
+
+    def ev(inst, x):
+        fi = inst[0]
+        k = x[0]
+        if k == 'lit':
+            return set()
+        if k == 'read':
+            return set(slot(P, (inst, x[2])) if x[1] == 'param' else slot(E, (inst, x[2])))
+        if k == 'arith':
+            ev(inst, x[2]); ev(inst, x[3])
+            return set()
+        if k == 'if':
+            ev(inst, x[2]); ev(inst, x[3])
+            return ev(inst, x[4]) | ev(inst, x[5])
+        if k == 'self':
+            for i, a in enumerate(x[1]):
+                add(slot(P, (inst, i)), ev(inst, a))
+            return set(slot(R, inst))
+        if k == 'known':
+            callee = (x[1], id(x))
+            reach(callee)
+            for i, a in enumerate(x[3]):
+                add(slot(P, (callee, i)), ev(inst, a))
+            for j, r in enumerate(x[2]):
+                add(slot(E, (callee, j)), ev(inst, r))
+            return set(slot(R, callee))
+        if k == 'make':
+            name = (x[1], inst[1])
+            if name not in names:
+                names.add(name)
+                changed[0] = True
+            for j, r in enumerate(x[2]):
+                add(slot(E, (name, j)), ev(inst, r))
+            return {name}
+        if k == 'unknown':
+            s = ev(inst, x[1])
+            avs = [ev(inst, a) for a in x[2]]
+            w = len(x[2]) + 1
+            fb = TOP in s
+            tg = {t for t in s if t != TOP and t[0] in bare and 1 + arities[t[0]] == w}
+            if fb:
+                tg |= {t for t in names if t[0] in bare and 1 + arities[t[0]] == w}
+                tg |= {(g, 'T') for g in dyn.get(w, ())}
+            old = sites.get(id(x), (set(), False))
+            new = (old[0] | {t[0] for t in tg}, old[1] or fb)
+            if new != old:
+                sites[id(x)] = new
+                changed[0] = True
+            res = set()
+            for t in tg:
+                reach(t)
+                for i, av in enumerate(avs):
+                    add(slot(P, (t, i)), av)
+                res |= slot(R, t)
+            return res
+        raise AssertionError(k)
+
+    reach((n, None))
+    if entry_top:
+        for i in range(entry_arity):
+            slot(P, ((n, None), i)).add(TOP)
+    while changed[0]:
+        changed[0] = False
+        for inst in list(reached):
+            add(slot(R, inst), ev(inst, funcs[inst[0]]))
+    return sites, reached
+
+
+# ---- the run-time evaluators (soundness evidence) ----
+class Stuck(Exception):
+    pass
+
+
+class Fuel(Exception):
+    pass
+
+
+def i64(v):
+    v &= (1 << 64) - 1
+    return v - (1 << 64) if v >> 63 else v
+
+
+def prim(op, a, b):
+    if not (isinstance(a, int) and isinstance(b, int)):
+        raise Stuck('prim on a closure')
+    if op == 'add':
+        return i64(a + b)
+    if op == 'sub':
+        return i64(a - b)
+    if op == 'mul':
+        return i64(a * b)
+    if op in ('div', 'mod'):
+        if b == 0:
+            return 0
+        q = abs(a) // abs(b)
+        q = q if (a < 0) == (b < 0) else -q
+        return i64(q if op == 'div' else a - b * q)
+    return 1 if {'lt': a < b, 'le': a <= b, 'eq': a == b}[op] else 0
+
+
+FUEL = 40000
+
+
+def run_ir(funcs, arities, entry_arity, args, seen, edges_seen, rec_seen):
+    """Evaluates the IR module on int arguments. Records, for each `unknown` node (by id), every callee position seen, and
+    the observed call edges (caller position, callee position), and in rec_seen every call that re-enters a position other than
+    the caller while it is still on the call stack (a real run-time call cycle through two or more positions; a tail self-call
+    is not one). Raises Stuck / Fuel; what was seen before stays recorded."""
+    n = len(funcs) - 1
+    fuel = [FUEL]
+    stack = []
+
+    def call(fi, params, env):
+        if stack and fi != stack[-1] and fi in stack:
+            rec_seen.add(tuple(stack[stack.index(fi):]) + (fi,))
+        stack.append(fi)
+        try:
+            return ev(fi, funcs[fi], params, env)
+        finally:
+            stack.pop()
+
+    def ev(fi, x, ps, env):
+        fuel[0] -= 1
+        if fuel[0] < 0:
+            raise Fuel()
+        k = x[0]
+        if k == 'lit':
+            return x[1]
+        if k == 'read':
+            return ps[x[2]] if x[1] == 'param' else env[x[2]]
+        if k == 'arith':
+            return prim(x[1], ev(fi, x[2], ps, env), ev(fi, x[3], ps, env))
+        if k == 'if':
+            c = prim(x[1], ev(fi, x[2], ps, env), ev(fi, x[3], ps, env))
+            return ev(fi, x[4] if c else x[5], ps, env)
+        if k == 'self':
+            return call(fi, [ev(fi, a, ps, env) for a in x[1]], env)
+        if k == 'known':
+            av = [ev(fi, a, ps, env) for a in x[3]]
+            edges_seen.add((fi, x[1]))
+            return call(x[1], av, tuple(ev(fi, r, ps, env) for r in x[2]))
+        if k == 'make':
+            return ('clo', x[1], tuple(ev(fi, r, ps, env) for r in x[2]))
+        if k == 'unknown':
+            cv = ev(fi, x[1], ps, env)
+            av = [ev(fi, a, ps, env) for a in x[2]]
+            if not (isinstance(cv, tuple) and cv[0] == 'clo'):
+                raise Stuck('call of an int')
+            g = cv[1]
+            if len(av) != arities[g]:
+                raise Stuck('width trap')
+            seen.setdefault(id(x), set()).add(g)
+            edges_seen.add((fi, g))
+            return call(g, av, cv[2])
+        raise AssertionError(k)
+
+    return call(n, list(args), ())
+
+
+def run_src(h, args):
+    """Call-by-value evaluation of the source term applied to int args (curried closures); independent of the IR."""
+    fuel = [FUEL * 4]
+
+    def ev(t, env):
+        fuel[0] -= 1
+        if fuel[0] < 0:
+            raise Fuel()
+        n = NODES[t]
+        k = n[0]
+        if k == 'lit':
+            return n[1]
+        if k == 'var':
+            return env[-1 - n[1]]
+        if k == 'abs':
+            return ('c', t, env)
+        if k == 'rec':
+            e = list(env) + [None]
+            c = ('c', n[1], e)
+            e[-1] = c
+            return c
+        if k == 'prim':
+            return prim(n[1], ev(n[2], env), ev(n[3], env))
+        if k == 'if':
+            c = ev(n[1], env)
+            if not isinstance(c, int):
+                raise Stuck('if on a closure')
+            return ev(n[2] if c else n[3], env)
+        if k == 'app':
+            f = ev(n[1], env)
+            a = ev(n[2], env)
+            if not (isinstance(f, tuple) and f[0] == 'c'):
+                raise Stuck('call of an int')
+            body = NODES[f[1]][1]
+            e2 = list(f[2]) + [a]
+            if NODES[body][0] == 'abs':
+                return ('c', body, e2)
+            return ev(body, e2)
+        raise AssertionError(k)
+    v = ev(h, [])
+    for a in args:
+        if not (isinstance(v, tuple) and v[0] == 'c'):
+            raise Stuck('call of an int')
+        body = NODES[v[1]][1]
+        e2 = list(v[2]) + [a]
+        v = ('c', body, e2) if NODES[body][0] == 'abs' else ev(body, e2)
+    return v
+
+
+def arg_tuples(arity):
+    pool = [0, 1, 2, 3, 5, -1, 7]
+    out, s = [], 12345 + arity
+    for _ in range(8):
+        t = []
+        for _ in range(arity):
+            s = (s * 1103515245 + 12345) & 0x7fffffff
+            t.append(pool[(s >> 8) % len(pool)])
+        if t not in out:
+            out.append(t)
+    return out
+
+
+ANALYSES = ('full', '0cfa', '1cfa')
+DESC = {'full': "no narrowing (the gate's dynamic sets)", '0cfa': 'monovariant 0-CFA (flow_sets)', '1cfa': '1-CFA on known calls (flow_sets_ctx)'}
+
+
+def main3():
+    cdir = sys.argv[1]
+    entry_top = '--entry-top' in sys.argv
+    unshared = '--unshared' in sys.argv
+    ex = '--examples' in sys.argv
+    seen = load(cdir)
+    rows = []
+    for h, ps in seen.items():
+        nc = [p for p in ps if p[1] == 'NotCovered']
+        if nc:
+            rows.append(nc[0])
+    results = {a: collections.defaultdict(list) for a in ANALYSES}  # analysis -> class -> [(row, outcome, info)]
+    soundness = {a: dict(terms=0, sites=0, obs=0, viol=0) for a in ANALYSES if a != 'full'}
+    runs = dict(runs=0, stuck=0, fuel=0, src_checked=0, src_mismatch=0)
+    viol_list = []
+    sizes = []  # (positions shared, positions unshared) per term, --unshared only
+    for p in rows:
+        if 'work budget' in p[2]:
+            continue
+        text = p[6]
+        cl = classify_term(p, text).split()[0]
+        if cl == 'O1':
+            continue
+        h = parse(text)
+        res, reg0, funcs0 = gate_reading(h)
+        reg, funcs, bare, unary, entry_arity = build_ir(h)
+        assert reg.hashes == reg0.hashes and [strip_ir(f) for f in funcs] == funcs0, 'IR build differs from the emulator'
+        arities = reg.arities
+        RA[0] = arities
+        n = len(funcs) - 1
+        kinds = lambda a: 'E' if a == n else ('P' if a in bare else 'D')
+        full = narrow_edges(funcs, bare, None, False)
+        full_cyc = cycle_with_labels(full, kinds)
+        gate_full = full
+        if cl == 'O2':
+            if full_cyc is None:
+                for a in ANALYSES:
+                    results[a]['O2 acyclic already'].append((p, 'acyclic-already', None))
+                continue
+            cl = 'O2c'
+        else:
+            assert full_cyc is not None, 'cycle class without a cycle in the rebuilt graph'
+            assert [sorted(e) for e in full] == res['edges'], 'rebuilt graph differs'
+        if unshared:
+            # the same term with a position per occurrence of a lambda value; the class above is still the shared module's
+            sizes.append((len(funcs), None))
+            reg, funcs, bare, unary, entry_arity = build_ir(h, True)
+            sizes[-1] = (sizes[-1][0], len(funcs))
+            arities = reg.arities
+            RA[0] = arities
+            n = len(funcs) - 1
+            full = narrow_edges(funcs, bare, None, False)
+            full_cyc = cycle_with_labels(full, kinds)
+        # the run-time evidence: one set of runs, checked against each analysis below
+        obs, eseen, rseen = {}, set(), set()
+        for args in arg_tuples(entry_arity):
+            runs['runs'] += 1
+            try:
+                v_ir = run_ir(funcs, arities, entry_arity, args, obs, eseen, rseen)
+            except (Stuck, Fuel) as e:
+                runs['stuck' if isinstance(e, Stuck) else 'fuel'] += 1
+                continue
+            if isinstance(v_ir, int):
+                runs['src_checked'] += 1
+                try:
+                    if run_src(h, args) != v_ir:
+                        runs['src_mismatch'] += 1
+                except (Stuck, Fuel):
+                    runs['src_mismatch'] += 1
+        witness = min(rseen, key=len) if rseen else None
+        per = {'full': (None, full)}
+        s0 = flow_sets(funcs, arities, bare, entry_arity, entry_top)
+        per['0cfa'] = (s0, narrow_edges(funcs, bare, s0, True))
+        s1, reached = flow_sets_ctx(funcs, arities, bare, entry_arity, entry_top)
+        per['1cfa'] = (s1, narrow_edges_ctx(funcs, bare, s1, reached))
+        for a in ANALYSES:
+            sites, nar = per[a]
+            for k in range(len(funcs)):
+                assert set(nar[k]) <= set(full[k]), (a, k)
+            ncyc = cycle_with_labels(nar, kinds)
+            fb = any(v[1] for v in (sites or {}).values())
+            results[a][cl].append((p, 'cyclic' if ncyc else 'acyclic', dict(fb=fb, cyc=ncyc, full=full_cyc, wit=witness)))
+            if a == 'full':
+                continue
+            sd = soundness[a]
+            if obs:
+                sd['terms'] += 1
+            for sid, gs in obs.items():
+                sd['sites'] += 1
+                sd['obs'] += len(gs)
+                bad = gs - sites.get(sid, (set(), False))[0]
+                if bad:
+                    sd['viol'] += len(bad)
+                    viol_list.append((a, text[:200], bad))
+        # a run that re-entered a position proves a cycle in the position graph: no sound narrowing may remove it
+        if witness and not unshared:
+            assert all(results[x][cl][-1][1] == 'cyclic' for x in ANALYSES), 'a real run-time cycle was narrowed away'
+        assert all(set(per['1cfa'][1][k]) <= set(per['0cfa'][1][k]) for k in range(len(funcs))), '1-CFA is not tighter than 0-CFA'
+    order = ['C1', 'C2', 'C3', 'O2c', 'O2 acyclic already']
+    print(f"entry parameters are {'TOP (any closure)' if entry_top else 'ints (the host passes ints)'}; lambda values: {'one position per occurrence' if unshared else 'one position per hash-consed term (the real registry)'}")
+    for a in ANALYSES:
+        print(f"\n== {DESC[a]} ==")
+        print(f"{'class':20}{'terms':>6}{'acyclic':>9}{'cyclic':>8}{'fallback':>10}{'cyclic, run took a cycle':>26}")
+        tot = collections.Counter()
+        for cl in order:
+            its = results[a].get(cl, [])
+            ac = sum(o == 'acyclic' for _, o, _ in its)
+            cy = sum(o == 'cyclic' for _, o, _ in its)
+            fb = sum(1 for _, o, i in its if i and i['fb'])
+            wr = sum(1 for _, o, i in its if o == 'cyclic' and i['wit'])
+            print(f"{cl:20}{len(its):>6}{ac:>9}{cy:>8}{fb:>10}{wr:>26}")
+            tot['n'] += len(its); tot['a'] += ac; tot['c'] += cy; tot['f'] += fb; tot['w'] += wr
+        print(f"{'all':20}{tot['n']:>6}{tot['a']:>9}{tot['c']:>8}{tot['f']:>10}{tot['w']:>26}")
+        for cl in order[:4]:
+            its = results[a].get(cl, [])
+            po = collections.Counter((o, 'interpreted' if p[3] == 'none' else 'prover-only') for p, o, _ in its)
+            print(f"  {cl}: " + ', '.join(f"{o}/{k} {v}" for (o, k), v in sorted(po.items())))
+        for cl in order[:4]:
+            its = results[a].get(cl, [])
+            sel = sorted([x for x in its if x[1] == 'cyclic'], key=lambda x: len(x[0][6]))
+            shapes = collections.Counter(x[2]['cyc'].split(' ')[0][0] + ':' + re.sub(r'\d+', 'N', x[2]['cyc']) for x in sel)
+            print(f"  {cl} stays cyclic: shortest-cycle shapes (n = {len(sel)}): " + '; '.join(f"{v}x {s.split(':', 1)[1]}" for s, v in shapes.most_common(5)))
+            if ex:
+                for oc in ('acyclic', 'cyclic'):
+                    for x in sorted([x for x in its if x[1] == oc], key=lambda x: len(x[0][6]))[:3]:
+                        extra = f"\n        narrowed cycle {x[2]['cyc']}; full-graph cycle {x[2]['full']}; run-time re-entry {x[2]['wit']}" if oc == 'cyclic' else ''
+                        print(f"  [{a} {cl} {oc}] len {len(x[0][6])}: {x[0][6][:320]}{extra}")
+                for x in sorted([x for x in its if x[2]['fb']], key=lambda x: len(x[0][6]))[:3]:
+                    print(f"  [{a} {cl} fallback] {x[0][6][:300]}")
+    if sizes:
+        print(f"\npositions per term, shared -> unshared: total {sum(a for a, _ in sizes)} -> {sum(b for _, b in sizes)}, mean {sum(a for a, _ in sizes) / len(sizes):.1f} -> {sum(b for _, b in sizes) / len(sizes):.1f}, max ratio {max(b / a for a, b in sizes):.1f}, max unshared {max(b for _, b in sizes)}")
+    print('\nsoundness (every indirect call observed in a run on small int arguments must have its callee in the narrowed set):')
+    print('  runs:', runs)
+    for a in soundness:
+        print(f"  {a}: {soundness[a]}")
+    for a, t, b in viol_list[:5]:
+        print('  VIOLATION', a, b, t)
+
+
 if __name__ == '__main__':
-    t = threading.Thread(target=main2)
+    t = threading.Thread(target=main3 if '--narrow' in sys.argv else main2)
     t.start()
     t.join()
