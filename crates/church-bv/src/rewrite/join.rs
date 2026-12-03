@@ -657,6 +657,44 @@ impl Reached {
     }
 }
 
+/// each reached term by its `sh`
+type Seen = hashbrown::HashTable<(u64, Reached)>;
+
+/// The most entries a table of a `JoinArena` keeps its room for between searches: a search that grew one past this frees it.
+const ARENA_KEEP: usize = 1024;
+
+/// The tables of one `join_search`, which its job keeps between searches so each starts with the room the last grew
+/// (a search reaches 55 terms on average, so tables built fresh doubled about four times each: docs/runs/2026-12-03/scripts/tp3_growth.py).
+/// `join_search` takes it, leaves it empty and puts it back; nothing in it is read in table order (`seen` is only looked
+/// up, `pending` pops by a total order) or outlives a search (`store`'s indices are into this search's `store`).
+#[derive(Default)]
+pub struct JoinArena {
+    /// each side's reached terms
+    seen: [Seen; 2],
+    /// each side's reached terms with their depth, and those not yet expanded by (depth plus size, index): least first, in
+    /// the order reached among equals
+    store: [Vec<(Reached, usize)>; 2],
+    pending: [BinaryHeap<Reverse<(usize, usize)>>; 2],
+    /// `join_walk`'s path
+    up: Vec<(usize, Term, Term, bool)>,
+}
+
+impl JoinArena {
+    /// Empty, each table keeping its room unless that passed `ARENA_KEEP`.
+    fn reset(&mut self) {
+        for s in &mut self.seen {
+            if s.capacity() > ARENA_KEEP { *s = Seen::new() } else { s.clear() }
+        }
+        for s in &mut self.store {
+            if s.capacity() > ARENA_KEEP { *s = vec![] } else { s.clear() }
+        }
+        for p in &mut self.pending {
+            if p.capacity() > ARENA_KEEP { *p = BinaryHeap::new() } else { p.clear() }
+        }
+        if self.up.capacity() > ARENA_KEEP { self.up = vec![] } else { self.up.clear() }
+    }
+}
+
 /// `join_eq`'s search, adding the terms it examined to `examined`. A step's term is looked up among those reached by its
 /// `sh` and `is_step` before anything is made, so only new terms' rewritten subterms are made (58% of a cmp3d mine's steps
 /// reached a term its side had: docs/tier-cycle/, "Lazy join steps"); the spine above one is made only when the search
@@ -664,8 +702,8 @@ impl Reached {
 /// and plans only on the path that meets. With `feed`, a met path goes to the store the job feeds.
 fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrown::HashSet<Term>>, feed: bool) -> Option<PlanRc> {
     let (cap, visit, t0) = (a.size().max(b.size()) + 2, join_visit(job), std::time::Instant::now());
-    // each reached term by its `sh`
-    type Seen = hashbrown::HashTable<(u64, Reached)>;
+    let mut arena = std::mem::take(&mut job.join_arena);
+    let JoinArena { seen, store, pending, up } = &mut arena;
     let get = |seen: &Seen, t: Term| seen.find(t.sh(), |e| e.0 == t.sh() && e.1.is(t)).expect("reached").1.step();
     let path = |seen: &Seen, mut t: Term| -> PlanRc {
         let mut steps = vec![];
@@ -675,18 +713,14 @@ fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrow
         }
         steps.into_iter().rev().reduce(|a, b| Plan::trans(job, a, b)).unwrap_or_else(|| Plan::refl(job, &t))
     };
-    let mut seen: [Seen; 2] = [Seen::new(), Seen::new()];
     for (side, t) in [(0, a), (1, b)] {
         seen[side].insert_unique(t.sh(), (t.sh(), Reached::Side(*t)), |e| e.0);
+        store[side].push((Reached::Side(*t), 0));
+        pending[side].push(Reverse((t.size(), 0)));
     }
-    // each side's reached terms with their depth, and those not yet expanded by (depth plus size, index): least first, in
-    // the order reached among equals
-    let mut store = [vec![(Reached::Side(*a), 0)], vec![(Reached::Side(*b), 0)]];
-    let mut pending: [BinaryHeap<Reverse<(usize, usize)>>; 2] = [BinaryHeap::from([Reverse((a.size(), 0))]), BinaryHeap::from([Reverse((b.size(), 0))])];
     let table = &*job.rules().table;
     let mut met_path: Vec<(Term, StoredStep)> = vec![];
     let found = (|| {
-        let mut up = vec![];
         while !pending[0].is_empty() && !pending[1].is_empty() && seen[0].len() + seen[1].len() <= visit {
             let s = (pending[0].len() > pending[1].len()) as usize;
             let Reverse((_, i)) = pending[s].pop().expect("pending");
@@ -696,7 +730,7 @@ fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrow
             let (here, there) = seen.split_at_mut(1);
             let (mine, other) = if s == 0 { (&mut here[0], &there[0]) } else { (&mut there[0], &here[0]) };
             let order = r.step().and_then(|s| s.order(t));
-            join_walk(t, order, table, &job.blocked, cap, &mut up, examined, &mut |up, x, eq, sub, cap| {
+            join_walk(t, order, table, &job.blocked, cap, up, examined, &mut |up, x, eq, sub, cap| {
                 let e = &table.join[eq];
                 let (h, size) = subst_sig(&e.to, sub);
                 if size > cap || h == x.sh() && is_subst(x, &e.to, sub) {
@@ -758,6 +792,8 @@ fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrow
         None
     })();
     let (reached, nanos) = ((seen[0].len() + seen[1].len()) as u64, t0.elapsed().as_nanos() as u64);
+    arena.reset();
+    job.join_arena = arena;
     if let Some(JoinStoreUse::Feed(st)) = job.join_store.as_mut() {
         for (to, step) in met_path {
             st.add(to, step);
@@ -812,4 +848,26 @@ fn serving_joins_with_a_budget_of_20000_unless_overridden() {
     let mut job = Job::new(Setup::with_env(vec![("JOIN_VISIT".into(), "100".into())]));
     job.visit = Some(50);
     assert_eq!(join_visit(&job), 50);
+}
+
+/// A job's arena is empty after each search and its searches match a fresh job's; a table that grew past `ARENA_KEEP` is
+/// shed, one under it keeps its room.
+#[test]
+fn the_search_arena_is_empty_between_searches_and_sheds_a_huge_table() {
+    let job = &mut Job::new(Setup::process());
+    for (a, b) in [("xor(xor(x, y), z)", "xor(z, xor(y, x))"), ("sub(x, y)", "sub(0, sub(y, x))"), ("add(x, y)", "add(y, x)"), ("sub(x, y)", "sub(0, sub(y, x))")] {
+        let (a, b) = (parse_term(a), parse_term(b));
+        let (kept, fresh) = (job.spent(|job| join_eq(job, 4, 3, &a, &b).is_some()), Job::new(Setup::process()).spent(|job| join_eq(job, 4, 3, &a, &b).is_some()));
+        assert_eq!((kept.0, kept.1.join.reached), (fresh.0, fresh.1.join.reached));
+        let arena = &job.join_arena;
+        assert!(arena.seen.iter().all(|s| s.is_empty()) && arena.store.iter().all(|s| s.is_empty()) && arena.pending.iter().all(|p| p.is_empty()) && arena.up.is_empty());
+    }
+    let arena = &mut job.join_arena;
+    assert!(arena.seen[0].capacity() > 0 && arena.store[0].capacity() > 0, "the room is kept");
+    let room = arena.store[0].capacity();
+    arena.pending[0].extend((0..2 * ARENA_KEEP).map(|i| Reverse((i, i))));
+    arena.up.resize(2 * ARENA_KEEP, (0, parse_term("x"), parse_term("x"), false));
+    arena.reset();
+    assert!(arena.pending[0].capacity() == 0 && arena.up.capacity() == 0, "the big ones are shed");
+    assert_eq!(arena.store[0].capacity(), room, "a small one keeps its room");
 }
