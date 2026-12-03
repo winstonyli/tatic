@@ -79,7 +79,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   laws"), so the absolute held-out M and frontier are flattered. Trigger: a held-out M gain an ablation rests on that the
   twins could explain, a claim about the frontier's absolute level, or the next regeneration for another reason
   (dropping twins of the laws the gate's salts 1-10 serve; the extras need no such step, since `scope_extras` drops
-  held-out laws and their twins as it draws them, 66a9810). Evidence: `crates/church-bv/src/classes.rs`
+  held-out laws and their twins as it draws them, 66a9810). Evidence: `crates/church-bv/src/classes/tests.rs`
   (`regenerate_held`), run `2026-10-24-held-15-17-2` (`HELD` lines), run `2026-10-26-held-overlap`; phase 2 final
   review M3 (2026-10-23). Status: parked.
 - **The extras: count, draw, source and slicing** — what: each loop's mines get extra laws beside the loop's own
@@ -687,7 +687,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   dispatchers today: `witnessed` (`rewrite/plan.rs`) names all eight operators and ends in `unreachable!`. `Machine::step` (`machine.rs`) treats every operator but 1, 2, 3 and 6 as an adder, a subtractor
   when `o >= 4` (`lt` is `sub`'s borrow; `parse` rejects `shr1`); `Machine::last` and `shift_k` use bare 5, 6 and 7;
   `classes::OPS: [usize; 8]` is not tied to `OP_INFO.len()`. A one-byte `Op` would make `Node` 24 bytes instead of 32
-  (its size is asserted in `rewrite/tests.rs`) and each interned node 8 bytes smaller, which moves the addresses terms hash
+  (its size is asserted in `rewrite/tests/term.rs`) and each interned node 8 bytes smaller, which moves the addresses terms hash
   by (`op_hash`) and the memory per term, so it needs its own count. Trigger: the user's
   call, or a ninth operator. Evidence: the call sites above (2026-10-29). Status: parked (by decision, 2026-10-29).
 - **One value memo shared by the streams** — what: one process-wide exhaustive width-4 memo for every stream's
