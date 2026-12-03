@@ -577,34 +577,29 @@ pub(crate) fn build_streams(sets: &[Vec<usize>], salt: usize, budget: usize, lev
     streams
 }
 
-/// The streams built on one thread and on four give one sequence (at a smaller budget than the loops'). The four-thread
-/// build goes first, so the shared memos it reads (`VERDICTS`, `TREE_ENCS`, the class lookups) start as cold as the
-/// process allows, and an order-dependent fill would show.
-#[test]
-fn a_stream_sequence_is_the_same_on_any_thread_count() {
-    let parallel = merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 4), 2);
-    assert!(parallel == merge_streams(&build_streams(&stream_sets(), 1, 2000, 2, 1), 2));
-}
-
 /// A lazy sequence read in chunks is the eager one's prefix at each depth (at a smaller budget than the loops'), reads
-/// less than the whole until asked for it, and is the whole eager sequence when asked for all.
+/// less than the whole until asked for it, and is the whole eager sequence when asked for all, on any thread count. The
+/// four-thread pass goes first, so the shared memos it reads (`VERDICTS`, `TREE_ENCS`, the class lookups) start as cold
+/// as the process allows, and an order-dependent fill would show against the one-thread pass.
 #[test]
 fn a_lazy_sequence_reads_the_eager_prefix() {
     let sets = stream_sets();
     let eager = build_streams(&sets, 1, 2000, 3, 4);
-    let lazy = build_lazy_streams(&sets, 1, 2000, 3, 4);
-    for levels in [2, 3] {
-        let want = merge_streams(&eager, levels);
-        let seq = LazySeq::new(lazy.clone(), levels, 4);
-        let mut at = 0;
-        for step in [1, 7, 56, 100, 400] {
-            assert!(seq.range(at, at + step) == want[at..at + step], "depth {levels}: laws {at}..{}", at + step);
-            at += step;
+    for threads in [4, 1] {
+        let lazy = build_lazy_streams(&sets, 1, 2000, 3, threads);
+        for levels in [2, 3] {
+            let want = merge_streams(&eager, levels);
+            let seq = LazySeq::new(lazy.clone(), levels, threads);
+            let mut at = 0;
+            for step in [1, 7, 56, 100, 400] {
+                assert!(seq.range(at, at + step) == want[at..at + step], "{threads} threads, depth {levels}: laws {at}..{}", at + step);
+                at += step;
+            }
+            assert!(seq.read() < want.len(), "{threads} threads, depth {levels}: the prefix read all {} laws", want.len());
+            assert!(seq.window(2, 3, 20) == residue(&want, 2, 3, 20));
+            assert!(seq.all() == want && seq.total() == want.len(), "{threads} threads, depth {levels}: the whole sequence differs");
+            assert!(seq.range(want.len() - 2, want.len() + 5) == want[want.len() - 2..]);
         }
-        assert!(seq.read() < want.len(), "depth {levels}: the prefix read all {} laws", want.len());
-        assert!(seq.window(2, 3, 20) == residue(&want, 2, 3, 20));
-        assert!(seq.all() == want && seq.total() == want.len(), "depth {levels}: the whole sequence differs");
-        assert!(seq.range(want.len() - 2, want.len() + 5) == want[want.len() - 2..]);
     }
 }
 
@@ -717,12 +712,21 @@ pub fn residue(seq: &[(Term, Term)], phase: usize, skip: usize, laws: usize) -> 
     seq.iter().skip(phase).step_by(STREAM_STRIDE).skip(skip).take(laws).cloned().collect()
 }
 
-/// Builds `stream_sequence(STREAMS_SALT)` (default 1) and prints its size and time: what a sweep pays once for its loops'
-/// laws (spec §9, Risks) when it builds no deeper one (`driver::extras::scope_extras` asks for both at once).
+/// Builds `stream_sequence(STREAMS_SALT)` (default 1) and prints what a sweep pays for its loops' laws (spec §9, Risks)
+/// when it builds no deeper one (`driver::extras::scope_extras` asks for both at once): the candidate build, the phase 1
+/// window of 300 laws, and, beside them, the full eager-equivalent size, which forces every stream's filter to the end
+/// (the cost the lazy sequence spares a sweep).
 #[test]
 #[ignore]
 pub fn stream_sequence_cost() {
     let salt = Setup::process().or("STREAMS_SALT", 1usize);
+    let t = std::time::Instant::now();
     let seq = stream_sequence(salt, STREAM_LEVELS);
-    println!("SEQUENCE salt {salt}: {} laws; phase 1 window of 300: {}", seq.total(), seq.window(1, 0, 300).len());
+    let built = t.elapsed().as_secs_f64();
+    let t = std::time::Instant::now();
+    let window = seq.window(1, 0, 300).len();
+    let windowed = t.elapsed().as_secs_f64();
+    let t = std::time::Instant::now();
+    let total = seq.total();
+    println!("SEQUENCE salt {salt}: built in {built:.1}s; phase 1 window of {window} laws in {windowed:.1}s; the whole {total} laws in {:.1}s more", t.elapsed().as_secs_f64());
 }
