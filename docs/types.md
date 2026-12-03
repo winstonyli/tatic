@@ -39,11 +39,8 @@ other:
 `Int` is the kernel's postulated `Int : Sort(0)` (`ArithPostulates::new`).
 `Clo` is really a **family of kernel types, `Clo_k := Int -> .. -> Int`
 (`k` copies)** — the literal curried arrow type, *not* a postulate, one
-per distinct arity `k` actually used (`ClosurePostulates::clo_ty`; see
-section 6.2/7 for the history: a single universal `Clo` was replaced by
-one opaque `Sort(0)` postulate per arity, which was itself later replaced
-by this section's own current, derived representation — see `docs/related-work/`
-section 11). `Clo_k` and `Clo_j` are already structurally distinct Pi
+per distinct arity `k` actually used (`ClosurePostulates::clo_ty`; sections 6.2 and 7;
+`docs/related-work/` section 11). `Clo_k` and `Clo_j` are already structurally distinct Pi
 types whenever `k ≠ j`, so `kernel::check` itself rejects a `Clo_j` value
 supplied where `Clo_k` is expected, for free, from ordinary Pi-formation —
 arity agreement is a genuine kernel-checked property, not Rust-asserted,
@@ -54,9 +51,8 @@ meaning `Int` and `Some(k)` meaning "a closure always called with exactly
 call site — the type system's rules (section 4) are unchanged in shape,
 each one keyed by whatever `k` its own `Γ`/`param_types`/
 `combinator_return_type` already carries — but the kernel-level type that
-choice produces is no longer a single blind `Clo`, and calling a `Clo_k`
-value is now ordinary function application (there is no `apply_ref`
-axiom anymore — see section 4.4's own update).
+choice produces is not a single blind `Clo`, and calling a `Clo_k`
+value is ordinary function application (section 4.4).
 
 ## 3. Contexts
 
@@ -239,9 +235,8 @@ cannot disagree.
 Every argument, and the result, is `Int` — `Clo_k` itself *is*
 `Int -> .. -> Int` (`k` copies), so this rule is nothing more than the
 kernel's own ordinary Pi-application rule, unconditionally, regardless of
-what `x`'s own real parameter types are (no bespoke "`apply_ref`" axiom
-mediates the call anymore — see section 2 and `docs/related-work/` section
-11 for why one used to be needed and no longer is). This is still a
+what `x`'s own real parameter types are (no axiom
+mediates the call; section 7). This is a
 genuine loss of precision lower_wat.rs's own `call_indirect` dispatch
 already has (`proof.rs`'s docs: "per lower_wat.rs's `call_indirect`
 dispatch, arguments are always `Int` regardless of the callee's own
@@ -267,8 +262,7 @@ h peels to (n, body, _)   Γ ⊢ a_1 : T_1  ...  Γ ⊢ a_n : T_n
 ```
 
 `call_ref(h, T)`'s own postulated type is `T_1 -> .. -> T_n -> R` (`R = Clo`
-iff `return_type_at(h, T)` says so, `Int` otherwise; `R` used to be
-hardcoded `Int` always, see section 6.2's own history), one postulate per
+iff `return_type_at(h, T)` says so, `Int` otherwise), one postulate per
 `(h, T)`: `(lam (k) k)` called on an `Int` and on a `Clo_1` is two monomorphic
 constants.
 
@@ -372,45 +366,22 @@ asymmetry — one side type-erased and externally verified, the other
 type-directed and internally checked — is why `proof.rs` needed an actual
 (if scattered) type system and `compile.rs` never did.
 
-### 6.2 The kernel-checked proof now verifies arity too (history: it didn't)
+### 6.2 Arity is a kernel-checked property
 
-**As originally written down, this section's finding was: `Clo` is a
-single, arity-blind kernel type.** Every rule in section 4 that involves a
-`Clo` value — `Var-App`'s `apply_ref(k)`, `LitLambda-Sat`'s own parameter
-types, `LitLambda-Over`'s dispatch, `Capture`'s `Env_γ` — got its arity
-from **Rust-level bookkeeping** (`Γ`, `param_types_for`, `capture_sig`,
-`combinator_return_type`), never from anything the kernel itself
-inspected. `kernel::check`ing the resulting proof confirmed the
-*elaborated expression* type-checked against `Int`/`Clo`/`Env_γ` as
-postulated — it did not, and structurally could not, confirm that the `k`
-baked into `apply_ref(k)`'s own postulate actually matched the real arity
-of whatever `Clo` value flowed through it at runtime. This was a real gap:
-an `If` choosing between two literal-lambda values of genuinely different
-arity kernel-*typechecked* under this scheme (both sides were just
-`Clo`), which was unsound in exactly the way `Clo_1 = Clo_2` would be.
+`Clo_j` and `Clo_k` are distinct kernel types for `j ≠ k`, being different
+curried arrow chains (`proof/tests/basics.rs#a_curried_int_arrow_can_stand_in_for_clo_k_with_zero_new_postulates`).
+A `Clo_j` supplied where `Clo_k` is expected is therefore a domain mismatch,
+like any `Int`/`Clo` confusion. With one arity-blind `Clo`, an `If` choosing
+between literal lambdas of different arity would typecheck (both sides the
+same type) and be unsound, since a later call commits to one arity.
 
-Section 7 (below, also kept as history) proposed the fix; it's now
-implemented, and — per `docs/related-work/` section 11 — since further
-simplified past what section 7 itself proposed: `Clo` is the arity-indexed
-family described in section 2, `Clo_k`, definitionally distinct from
-`Clo_j` for any `j ≠ k`, but no longer itself postulated at all (it's the
-literal curried `Int -> .. -> Int` arrow type, derived from `Int`, which
-was already postulated). Every one of the call sites named above already
-had the correct `k` available locally (from `Γ`, a literal lambda's own
-peeled arity, or `combinator_return_type`'s own classification); the
-Rust-level bookkeeping didn't need to grow, only to ask `clo_ty`/
-`env_ty`/etc. for the *specific* `k` rather than one universal
-`Clo`. `kernel::check` now rejects an arity mismatch on its own (a `Clo_2`
-value where `Clo_1` is expected is a domain mismatch, exactly like any
-other `Int`/`Clo` confusion always was) — see
-`a_literal_lambda_picking_between_two_different_arity_closures_is_out_of_scope`
-in `proof.rs`, which confirms the previously-unsound If-between-different-
-arity-closures shape is now rejected. The remaining honest caveat: the
-kernel still isn't asked to *infer* `k` — Rust still picks which `Clo_k`
-to postulate at each site, exactly as it always picked which `Clo`/`Int`
-to postulate. What changed is that a *wrong* pick (an inconsistent `k`
-somewhere) is now a kernel-checked type error instead of two `Clo`s
-quietly unifying; that's the entire soundness gain, no more, no less.
+Every site that names a `Clo_k` takes its `k` from Rust, not from the
+kernel: `Γ`, `param_types_for`, `capture_sig`, `return_type_of` and
+`combinator_return_type`. The kernel does not infer `k`; it makes a wrong
+pick a type error. That is the whole gain.
+`proof/tests/closures.rs#a_literal_lambda_picking_between_two_different_arity_closures_is_out_of_scope`
+pins the shape: `return_type_of` finds no single arity for an `If` whose
+branches differ, so `prove_closure_expr` returns `None`.
 
 ### 6.3 Every "still out of scope" case traces to a specific missing rule
 
@@ -486,60 +457,28 @@ same type:
 `jit/specialise/tests.rs#curry_output_is_typed_whenever_its_base_is` runs `well_typed` on a `Rec` partial application,
 a bare `Rec` under a base `I` (entry arity 1), and a bare `Rec` as a lambda's body, each on the base and on its curry.
 
-## 7. Arity-indexed `Clo` (implemented)
+## 7. Arity-indexed `Clo`
 
-*This section originally proposed the change described here as future
-work; it's since been implemented (section 2, section 6.2), and the
-section is kept as-is, describing what was actually built, with the one
-correction noted below.*
+`Clo_k` is not postulated: `ClosurePostulates::clo_ty` builds the curried
+`Int -> .. -> Int` (`k` copies) from `Int`, so calling a `Clo_k` value is
+ordinary Pi-application and no axiom mediates it. What stays postulated,
+because the kernel cannot derive it:
 
-The one change section 6.2 suggested: replace the single postulated `Clo :
-Sort(0)` with a family `Clo_k : Sort(0)`, one per arity actually used
-(mirroring how `Env_γ` is *already* postulated per signature, not
-universally) — `param_types`/`callee_param_types` already carry the `k`
-needed to pick the right member of the family at every existing call
-site. `apply_ref(k) : Clo_k -> Int -> .. -> Int` now makes the kernel
-itself reject a `Clo_j` value, `j ≠ k`, supplied where `Clo_k` is
-expected — closing the exact gap section 6.2 identified, for the parts of
-the fragment already tracking `k` correctly in Rust.
+- `ite_clo_ref(k) : Int -> Clo_k -> Clo_k -> Clo_k`, once per arity. Its
+  condition is `Int`, which has no recursor here, so it cannot come from
+  `bool_rec`.
+- `Env_sig : Sort(0)` per capture signature (`env_ty`) with constructor
+  `mk_env_ref(sig)`, where `sig` records per slot `Int` or `Clo_k`
+  (`capture_sig`), so a captured closure's arity is part of the signature.
+- per combinator, `combinator_value` and `call_ref`, and for a capturing
+  one `mk_clo_ref : Env_sig -> Clo_k`; the combinator's body is never
+  unfolded.
 
-One correction to how this section originally described the change:
-it's *not*, in the end, merely "a change to which postulate `clo_ty()`
-returns". `capture_sig`/`env_ty`/`mk_env_ref` had discarded arity too (a
-`Vec<bool>` "is this capture `Clo` at all" signature, not "which
-`Clo_k`"), and had to carry it. `Denoted` itself did **not** need to grow
-an arity field: every site that needs a specific `k` already has it
-structurally, via `return_type_of`. (The longer account, with the staleness
-discipline the lazy postulates then needed: `git show 62cdcc4:docs/types.md`.)
-
-What this *doesn't* buy, on its own: arity polymorphism (still no rule
-for an inconsistently-called variable) or the capture-of-a-capture
-non-issue (still not a real gap). Arity-indexing itself is a
-soundness-depth improvement to the *existing* guarantee, not a coverage
-one. It did, separately, make one coverage widening easy: a genuinely
-higher-order top-level result, previously section 6.3's second
-restriction, is no longer out of scope — see section 6.3's own update.
-
-**A second correction, this one removing rather than widening scope**:
-`Clo_k : Sort(0)` — described throughout this section as a postulate,
-which is what it was when this section was written — no longer *is* one.
-`docs/related-work/` section 11 replaces it with the literal curried
-`Int -> .. -> Int` arrow type, derived from `Int` (already postulated),
-and `apply_ref(k)` (cited above as "now mak[ing] the kernel itself reject
-a `Clo_j` value... supplied where `Clo_k` is expected") is gone entirely —
-calling a `Clo_k`-typed value is ordinary Pi-application, needing no
-axiom to mediate it, and the arity-rejection property this section
-credits to `apply_ref(k)`'s own postulated domain now follows instead
-from ordinary Pi-type structural inequality. `ite_clo_ref` (this
-section's own `mk_clo_ref`/`call_ref`, and the whole
-`Env_γ`/capture-signature apparatus this section already describes as
-needing the same treatment) stay genuinely postulated — see
-`docs/related-work/` section 11 for exactly which pieces survive and why.
-
-**A third correction.** "Pi-type structural inequality" rejects a `Clo_j`
-where a `Clo_k` is expected only when the two arrow chains differ. It
-can't tell `(lam (x y) e)` (`Clo_2`) from a closure that takes one argument and returns
-a `Clo_1`, since both are `Int -> Int -> Int`, while compiled code calls
-them differently. The provers still decline such a mismatch, because
-they choose `Clo_k` from how many arguments each call site passes
-(`docs/related-work/` §40, §46).
+Arity-indexing does not give arity polymorphism: a variable called at two
+arities still has no `Γ(i)` (section 6.3). Pi-type inequality also cannot
+tell `(lam (x y) e)` (`Clo_2`) from a closure that takes one argument and
+returns a `Clo_1`, since both are `Int -> Int -> Int`, while compiled code
+calls them differently. The provers decline such a mismatch because they
+choose `Clo_k` from how many arguments each call site passes
+(`docs/related-work/` §40, §46). The earlier design, an opaque `Clo` with
+an `apply_ref(k)` axiom, is deleted: `git show 62cdcc4:docs/types.md`.

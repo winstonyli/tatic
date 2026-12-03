@@ -313,18 +313,17 @@ reported by `JitEngine::is_kernel_verified`):
   arbitrary `i64` arguments on the strength of nine sampled points, which
   is the whole reason the gate exists.
 
-The price is real and worth stating plainly: the JIT is now withdrawn
-from the inconsistent-arity shapes (curried in the source or declined
-since s2, 2026-11-18) the `Samples`
-certificates exist for — the capability `compile.rs` went to genuine
-trouble to support — whenever they take arguments. A closed (arity-0)
-one still installs, since its one certificate covers its one input, but
-only while its trace fits the 200-step budget. Measured against this
-repo's own corpus: zero demo terms, two tests, and one benchmark, which
-now runs its loop at 150 iterations instead of 20,000 to stay installed
-(§30 of `docs/related-work/`). It is a capability regression, and the way to undo it is to widen the universal
-fragment rather than to relax the gate. See §28 of `docs/related-work/` for
-what that would take.
+The price is real: a term that takes arguments and has no universal
+proof is not installed (`jit.rs#kernel_verify`), so a recursive shape only
+`prove_closure_expr_instance` covers is withdrawn from the JIT, a
+capability `compile.rs` went to trouble to support. A closed (arity-0) one
+still installs on its one certificate, but only while its trace fits
+`DynBudget`'s 200 steps (`proof/per_instance.rs`); the inconsistent-arity
+loop in `support/samples.rs#corpus` runs at 150 iterations for that reason,
+and its closure-typed twin at 150 as its baseline (§30 of
+`docs/related-work/`). The way to undo the loss is to widen the
+universal fragment rather than relax the gate (§28 of `docs/related-work/`; the
+earlier wording: `git show 62cdcc4:docs/proven.md`).
 
 ## Fuzzing
 
