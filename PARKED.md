@@ -501,7 +501,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   check, where growth is about half the first check's 16 MB read misses: a first check and a repeat with the capacity
   kept differed, paired, by +4.7 ± 5.0 ms of about 490 at d = 13 and -0.8 ± 2.0 of 113 at d = 11 (untimed; doc 15,
   "Where the excess goes, profiled (2026-11-09)"), so presizing is worth at most about 3% there and a miss share alone
-  no longer meets the trigger; a timed A/B must.
+  no longer meets the trigger; a timed A/B must. Counted in `join_search` (2026-12-03, `docs/superpowers/plans/2026-12-02-cleanup.md`,
+  "TP3"): one arena of its tables per job, kept between searches, is -1.5% of a cold loop's retired instructions (best -2.0%), so
+  growth there was a visible share by count.
   (j) *The id arena's own parked items*: raw-`Ref` walks for `inst_rec`, `uses`, `conv_whnf`; a bitset for
   `hc::exceeds`; variable-length (12 B) nodes; in-process collection of the persistent space; a shared frozen
   persistent space; compiled code reading ids. The profile at 3407 shows no `resolve` ("Id arena Stage 3";
