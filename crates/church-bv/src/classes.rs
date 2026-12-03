@@ -15,7 +15,7 @@ pub const OPS: [usize; 8] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT];
 pub const SIZE: usize = 9;
 /// The key, learned by `regenerate_key` and baked in, so the table depends only on the source.
 pub const KEY_FILE: &str = include_str!("../data/class_key.txt");
-const REGENERATE: &str = "<exe> classes::tests::regenerate_key --exact --ignored --nocapture, then rebuild";
+const REGENERATE: &str = "<exe> classes::regenerate_key --exact --ignored --nocapture, then rebuild";
 
 /// The table's key: per width, its inputs (x, y, z).
 #[derive(Clone, Debug, PartialEq)]
@@ -222,13 +222,7 @@ impl Classes {
             if let Some(&n) = moved.get(&t) {
                 return n;
             }
-            match *t.node() {
-                Node::Op(o, a, b) => {
-                    let (a1, b1) = (subst(a, moved), subst(b, moved));
-                    if (a1, b1) == (a, b) { t } else { Term::op(o, a1, b1) }
-                }
-                _ => t,
-            }
+            t.map_children(|c| subst(c, moved))
         }
         for r in map.values_mut() {
             *r = subst(*r, &moved);
@@ -300,10 +294,7 @@ impl Classes {
     /// `t` with every node, bottom-up, replaced by its class's representative where the table knows it (no proof: the law
     /// generator's twin filter).
     pub fn canonical(&self, t: &Term) -> Term {
-        let t1 = match *t.node() {
-            Node::Op(o, a, b) => Term::op(o, self.canonical(&a), self.canonical(&b)),
-            _ => *t,
-        };
+        let t1 = t.map_children(|c| self.canonical(&c));
         self.rep(&t1).unwrap_or(t1)
     }
 }
@@ -338,8 +329,7 @@ pub(crate) fn verdict(job: &Job, n: usize, u: &Term, r: &Term) -> Option<Verdict
                 });
                 Term::v(kv + i)
             }
-            Node::Op(o, a, b) => Term::op(o, atomize(a, kv, atoms), atomize(b, kv, atoms)),
-            _ => t,
+            _ => t.map_children(|c| atomize(c, kv, atoms)),
         }
     }
     let mut atoms = vec![];
@@ -383,12 +373,13 @@ impl Classes {
     /// step counted. An operator node's result is kept in `memo` and read back when asked again (`stream_laws` asks for a
     /// group's head once per conjecture; docs/tier-cycle/, "F1 landed"); a leaf is replaced, not looked up.
     pub fn normalize(&self, job: &Job, n: usize, k: usize, t: &Term, memo: &mut NormalForms) -> Term {
-        let Node::Op(o, a, b) = *t.node() else { return self.replacement(job, n, k, t).map_or(*t, |(r, _)| r) };
+        if !matches!(*t.node(), Node::Op(..)) {
+            return self.replacement(job, n, k, t).map_or(*t, |(r, _)| r);
+        }
         if let Some(r) = memo.get(t) {
             return *r;
         }
-        let (a1, b1) = (self.normalize(job, n, k, &a, memo), self.normalize(job, n, k, &b, memo));
-        let t1 = if (a1, b1) == (a, b) { *t } else { Term::op(o, a1, b1) };
+        let t1 = t.map_children(|c| self.normalize(job, n, k, &c, memo));
         let out = self.replacement(job, n, k, &t1).map_or(t1, |(r, _)| r);
         memo.insert(*t, out);
         out
@@ -402,7 +393,7 @@ pub type NormalForms = hashbrown::HashMap<Term, Term>;
 /// sweep salt or draw shift reaches (spec decision 10, plan R6). Bands 15 and 17 lie past the loops' sizes (class-table
 /// phase 3 plan, D1); the gate reads the files, and `held_files_are_the_bands` keeps them equal to this list.
 pub const HELD_BANDS: [usize; 4] = [11, 13, 15, 17];
-const REGENERATE_HELD: &str = "<exe> classes::tests::regenerate_held --exact --ignored --nocapture, then rebuild";
+const REGENERATE_HELD: &str = "<exe> classes::regenerate_held --exact --ignored --nocapture, then rebuild";
 
 /// The committed held-out files (`data/<name>`), baked in like the key so a copied exe reads nothing from its build
 /// tree: the bands' files (`held_laws`) and the `lt` set's (`held_lt::held_lt_laws`). `held_files_are_the_bands` keeps
@@ -471,6 +462,27 @@ pub fn held_text(what: &str, band: usize, laws: &[(Term, Term)]) -> String {
         s += &format!("{} = {}\n", a.show(), b.show());
     }
     s
+}
+
+#[cfg(test)]
+#[test]
+#[ignore]
+fn regenerate_key() {
+    tests::regenerate_key()
+}
+
+#[cfg(test)]
+#[test]
+#[ignore]
+fn regenerate_held() {
+    tests::regenerate_held()
+}
+
+#[cfg(test)]
+#[test]
+#[ignore]
+fn held_out_replacements_prove() {
+    tests::held_out_replacements_prove()
 }
 
 #[cfg(test)]

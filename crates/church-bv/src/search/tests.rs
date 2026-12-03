@@ -80,9 +80,7 @@ pub fn guard_plan_samples_and_weights() {
 /// `RULEMINER_LAWFILE` that still need a whole-term machine proof under the rules in force (the "stragglers"); a
 /// candidate is tried on the stragglers whose normalized terms contain an instance of its left side and scores by the
 /// machine proofs it removes.
-#[test]
-#[ignore]
-pub fn rule_miner() {
+pub(super) fn rule_miner() {
     crate::miner::run(&Setup::process())
 }
 
@@ -502,9 +500,7 @@ pub fn shifts_of_a_not_distribute_without_a_machine_proof() {
 /// that `rewrite_law` proves under the built-in rules (less `ABLATE`) plus the rules in `CHECK_RULES` is
 /// checked by the kernel at width 4; prints how many were proved, how many without a whole-term machine proof, and per law
 /// `MACHINE <count> <law>` for the others, `NONE <law>` for one not proved and `EXHAUSTED <law>` for one that used up the step budget.
-#[test]
-#[ignore]
-pub fn rule_set_kernel_check() {
+pub(super) fn rule_set_kernel_check() {
     run_rule_set_kernel_check()
 }
 
@@ -513,9 +509,7 @@ pub fn rule_set_kernel_check() {
 /// for those that needed one ("machine"), the count, the
 /// time to build the proof, the time for the kernel to check it, and its size (unique nodes / nodes per occurrence); then the same
 /// for the proofs of the rules themselves, which a conversion rule or a one-time admission would pay once.
-#[test]
-#[ignore]
-pub fn proof_cost_split() {
+pub(super) fn proof_cost_split() {
     run_proof_cost_split()
 }
 

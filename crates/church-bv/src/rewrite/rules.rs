@@ -699,8 +699,7 @@ pub fn rule_overlaps(rules: &[(Term, Term)]) -> Vec<(usize, usize, bool)> {
     fn shift(t: &Term, k: usize) -> Term {
         match *t.node() {
             Node::V(i) => Term::v(i + k),
-            Node::Op(o, a, b) => Term::op(o, shift(&a, k), shift(&b, k)),
-            _ => *t,
+            _ => t.map_children(|c| shift(&c, k)),
         }
     }
     fn subterms<'a>(t: &'a Term, root: bool, out: &mut Vec<(&'a Term, bool)>) {
@@ -728,8 +727,7 @@ pub fn rule_overlaps(rules: &[(Term, Term)]) -> Vec<(usize, usize, bool)> {
 pub fn subst_pat(p: &Term, sub: &[Option<Term>]) -> Term {
     match *p.node() {
         Node::V(i) => sub[i].expect("bound"),
-        Node::Op(o, a, b) => Term::op(o, subst_pat(&a, sub), subst_pat(&b, sub)),
-        _ => *p,
+        _ => p.map_children(|c| subst_pat(&c, sub)),
     }
 }
 

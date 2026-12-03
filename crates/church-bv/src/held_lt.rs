@@ -65,22 +65,17 @@ fn class_test(a: &Term, b: &Term) -> ClassTest {
     use super::rewrite::Node;
     /// `t` with the children of every commutative node sorted by `Term::cmp`.
     fn sorted(t: Term) -> Term {
-        match *t.node() {
-            Node::Op(o, x, y) => {
-                let (x, y) = (sorted(x), sorted(y));
-                if [ADD, AND, OR, XOR].contains(&o) && y < x { Term::op(o, y, x) } else { Term::op(o, x, y) }
-            }
-            _ => t,
+        let t1 = t.map_children(sorted);
+        match *t1.node() {
+            Node::Op(o, x, y) if [ADD, AND, OR, XOR].contains(&o) && y < x => Term::op(o, y, x),
+            _ => t1,
         }
     }
     /// `t` with its `lt` subterms replaced post-order; `fresh` holds each variable's operand pair.
     fn replace(t: Term, fresh: &mut Vec<(Term, Term)>) -> Term {
-        match *t.node() {
-            Node::Op(o, x, y) => {
-                let (x, y) = (replace(x, fresh), replace(y, fresh));
-                if o != LT {
-                    return Term::op(o, x, y);
-                }
+        let t1 = t.map_children(|c| replace(c, fresh));
+        match *t1.node() {
+            Node::Op(LT, x, y) => {
                 let key = (sorted(x), sorted(y));
                 let i = fresh.iter().position(|k| *k == key).unwrap_or_else(|| {
                     fresh.push(key);
@@ -88,7 +83,7 @@ fn class_test(a: &Term, b: &Term) -> ClassTest {
                 });
                 Term::v(STREAM_VARS + i)
             }
-            _ => t,
+            _ => t1,
         }
     }
     fn lts(t: Term) -> usize {

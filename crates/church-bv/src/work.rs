@@ -40,6 +40,12 @@ pub fn count_n(site: Site, n: u64) {
     });
 }
 
+/// The units counted at `site` on this thread so far (a test reads its own thread's count; `take` sums every thread's).
+#[cfg(test)]
+pub(crate) fn here(site: Site) -> u64 {
+    SLOT.with(|s| s[site as usize].load(Relaxed))
+}
+
 /// The work counted since the last `take`, summed over this process's threads, with every counter set back to 0. Call it
 /// only when no other thread is counting (after a task's threads are joined): a count made during the call may be lost, or,
 /// as `count_n` adds by load and store, counted twice.

@@ -129,8 +129,7 @@ pub fn twin_key(a: &Term, b: &Term) -> Option<(Term, Term)> {
     fn renamed(t: Term, to: &[usize; 3]) -> Term {
         match *t.node() {
             Node::V(i) => Term::v(to[i]),
-            Node::Op(o, a, b) => Term::op(o, renamed(a, to), renamed(b, to)),
-            _ => t,
+            _ => t.map_children(|c| renamed(c, to)),
         }
     }
     let mut best: Option<(Term, Term)> = None;
@@ -291,6 +290,27 @@ pub fn read_laws(path: &str) -> Vec<(Term, Term)> {
 /// `read_laws` with each law named by its `lhs = rhs` text.
 pub fn read_named_laws(path: &str) -> Vec<(String, Term, Term)> {
     read_laws(path).into_iter().map(|(a, b)| (format!("{} = {}", a.show(), b.show()), a, b)).collect()
+}
+
+#[cfg(test)]
+#[test]
+#[ignore]
+fn rule_miner() {
+    tests::rule_miner()
+}
+
+#[cfg(test)]
+#[test]
+#[ignore]
+fn rule_set_kernel_check() {
+    tests::rule_set_kernel_check()
+}
+
+#[cfg(test)]
+#[test]
+#[ignore]
+fn proof_cost_split() {
+    tests::proof_cost_split()
 }
 
 #[cfg(test)]

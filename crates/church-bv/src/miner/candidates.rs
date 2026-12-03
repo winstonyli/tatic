@@ -214,8 +214,7 @@ fn abstractions(t: &Term, cap: usize) -> Vec<(Term, Vec<Term>)> {
 fn renum_vars(p: &Term, map: &[usize]) -> Term {
     match *p.node() {
         Node::V(i) => Term::v(map[i]),
-        Node::Op(o, a, b) => Term::op(o, renum_vars(&a, map), renum_vars(&b, map)),
-        _ => *p,
+        _ => p.map_children(|c| renum_vars(&c, map)),
     }
 }
 
@@ -232,8 +231,7 @@ fn bare(t: &Term) -> bool {
 fn renum_placeholders(t: &Term) -> Term {
     match *t.node() {
         Node::V(i) => Term::v(i - 4),
-        Node::Op(o, a, b) => Term::op(o, renum_placeholders(&a), renum_placeholders(&b)),
-        _ => *t,
+        _ => t.map_children(|c| renum_placeholders(&c)),
     }
 }
 

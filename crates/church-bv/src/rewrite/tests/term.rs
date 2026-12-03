@@ -134,3 +134,25 @@ fn term_attributes_match_a_walk() {
         assert!((0..70).all(|v| t.has_var(v) == vars.contains(&v)));
     }
 }
+
+/// `map_children` returns the same term, with no `Term::op` call, when no child changes, makes one node when one does,
+/// and returns a leaf as it is.
+#[test]
+fn map_children_rebuilds_only_when_a_child_changes() {
+    use crate::work::{here, Site};
+    let t = parse_term("and(xor(x, y), or(y, 0))");
+    let Node::Op(o, a, b) = *t.node() else { unreachable!() };
+    let before = here(Site::Op);
+    assert!(t.map_children(|c| c) == t, "an identity map is the same term");
+    assert_eq!(here(Site::Op), before, "an identity map makes no node");
+    let swapped = t.map_children(|c| if c == a { b } else { a });
+    assert!(swapped == Term::op(o, b, a));
+    assert_eq!(here(Site::Op), before + 2, "one node made by the map, one by the expected value");
+    let mut seen = vec![];
+    t.map_children(|c| {
+        seen.push(c);
+        c
+    });
+    assert!(seen == [a, b], "the left child first");
+    assert!(Term::v(3).map_children(|_| Term::ZERO) == Term::v(3) && Term::ONES.map_children(|_| Term::ZERO) == Term::ONES);
+}

@@ -22,7 +22,7 @@ still need a whole-term machine proof. The measured results are in
   `church-bv sweep` runs three cold
   loops on phases 1-3 into `SWEEP_OUT=<dir>`; `scripts/gate/streams_ab.sh` is the gate
   built on it (A/B per salt, plus held-out M under each loop's rules).
-- The miner (`search::tests::rule_miner` in `crates/church-bv/src/search/tests.rs`) takes its
+- The miner (`search::rule_miner`, its body in `crates/church-bv/src/search/tests.rs`) takes its
   settings from `RULEMINER_*` environment variables; the driver passes its laws
   as a file (`RULEMINER_LAWFILE`). Two options: `NODUPLHS` (no candidate whose left side
   already has a rule in force; on by default, `0` turns it off) and `GUARD=<k>`

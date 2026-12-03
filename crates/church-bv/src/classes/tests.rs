@@ -18,7 +18,7 @@ fn a_key_with_another_header_names_the_regeneration() {
     let other_size = Key::start().text().replacen("size 9", "size 11", 1);
     for text in [other_ops, other_size] {
         let e = Key::parse(&text).unwrap_err();
-        assert!(e.contains("classes::tests::regenerate_key"), "{e}");
+        assert!(e.contains("classes::regenerate_key"), "{e}");
     }
     let head = Key::start().text().lines().next().unwrap().to_string();
     assert!(Key::parse(&format!("{head}\n8 1 2\n")).is_err(), "three fields");
@@ -131,9 +131,7 @@ impl Refuter {
 /// the table, refutes a sample of 20000 of its merges, and adds one refuting input per refuted merge that the inputs added
 /// this round do not already separate. The file is written only on a round whose sample has no refuted merge; rebuild to
 /// use it.
-#[test]
-#[ignore]
-fn regenerate_key() {
+pub(super) fn regenerate_key() {
     let mut key = Key::start();
     for round in 0..30u128 {
         let (c, st) = Classes::build(&key, SIZE, 20000, 0x51ed_270b_27a3_c1f5 + round);
@@ -182,9 +180,7 @@ pub const HELD_PER_BAND: usize = 1000;
 /// `held_levels(band)` times, laws salt 1's loops serve dropped (phases 1-3, their first 300 laws: the gate's first
 /// salt; counted), each band's first `HELD_PER_BAND` laws in sequence order (round-robin over the streams). Run when
 /// the key or the table's size changes.
-#[test]
-#[ignore]
-fn regenerate_held() {
+pub(super) fn regenerate_held() {
     let s1 = crate::streams::stream_sequence(1, crate::streams::STREAM_LEVELS);
     let served: hashbrown::HashSet<(Term, Term)> = (1..=3).flat_map(|p| crate::streams::residue(&s1, p, 0, 300)).collect();
     let seqs = crate::streams::stream_sequences(HELD_SALT, &HELD_BANDS.map(held_levels));
@@ -337,16 +333,11 @@ fn a_representative_outside_the_context_is_not_used() {
 /// verdicts by prover, the proofs checked with their time, and how many with no verdict the key's refuter refutes (false
 /// matches of `lookup` beyond its domain, PARKED.md). Fails if any is refuted, or if one with no verdict has no shift on
 /// either side (the shifts are what leave the table's domain).
-#[test]
-#[ignore]
-fn held_out_replacements_prove() {
+pub(super) fn held_out_replacements_prove() {
     let c = Classes::get();
     // the replacements canonicalizing makes (the table's own choice, before any verdict)
     fn walk(c: &Classes, t: &Term, out: &mut hashbrown::HashSet<(Term, Term)>) -> Term {
-        let t1 = match *t.node() {
-            Node::Op(o, a, b) => Term::op(o, walk(c, &a, out), walk(c, &b, out)),
-            _ => *t,
-        };
+        let t1 = t.map_children(|u| walk(c, &u, out));
         match c.rep(&t1) {
             Some(r) => {
                 out.insert((t1, r));

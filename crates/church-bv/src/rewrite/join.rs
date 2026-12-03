@@ -145,10 +145,7 @@ pub fn replace_term(t: &Term, x: &Term, with: &Term) -> Term {
     if t == x {
         return *with;
     }
-    match *t.node() {
-        Node::Op(o, a, b) => Term::op(o, replace_term(&a, x, with), replace_term(&b, x, with)),
-        _ => *t,
-    }
+    t.map_children(|c| replace_term(&c, x, with))
 }
 
 /// The plan of `a = b` (over `k` variables) for rewritten terms: `refl`; the bitwise law over atoms (when it holds on all

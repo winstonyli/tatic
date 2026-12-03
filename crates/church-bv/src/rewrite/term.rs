@@ -226,6 +226,17 @@ impl Term {
             _ => self.shape(),
         }
     }
+    /// `self` with `f` applied to each child (the left one first): the same term, with no `Term::op` call, when every
+    /// child comes back unchanged, else one `Term::op`. A leaf is returned as it is.
+    pub fn map_children(self, mut f: impl FnMut(Term) -> Term) -> Term {
+        match *self.node() {
+            Node::Op(o, a, b) => {
+                let (a1, b1) = (f(a), f(b));
+                if (a1, b1) == (a, b) { self } else { Term::op(o, a1, b1) }
+            }
+            _ => self,
+        }
+    }
 }
 impl PartialEq for Term {
     fn eq(&self, other: &Term) -> bool {
