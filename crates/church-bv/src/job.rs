@@ -12,7 +12,7 @@ use std::sync::{Arc, Mutex, OnceLock, RwLock};
 
 use tatic_kernel::{Expr, PExpr, Postulates};
 
-use crate::rewrite::{JoinCost, JoinStoreUse, RewriteState, Rule, RuleKey, Rules, TableRule, Term};
+use crate::rewrite::{JoinArena, JoinCost, JoinStoreUse, RewriteState, Rule, RuleKey, Rules, TableRule, Term};
 
 /// Each name with its value and whether its read has been reported (`Setup::var`); a name the task's pairs set starts
 /// reported.
@@ -212,6 +212,8 @@ pub struct Job {
     pub join_store: Option<JoinStoreUse>,
     /// The join's cost so far, which M does not show (a joined law is free in M).
     pub join_cost: JoinCost,
+    /// The tables `join_search` reuses from one search to the next.
+    pub join_arena: JoinArena,
     /// This job's join visit cap over `JOIN_VISIT`, if it has its own (`rewrite::join_visit`; the miner's scoring workers).
     pub visit: Option<usize>,
     /// The lemmas proved so far, as a table of entries, and the proofs that cite them.
@@ -281,7 +283,7 @@ impl Job {
     /// A job with the built-in rules of `setup` alone, both switches off.
     pub fn new(setup: Arc<Setup>) -> Job {
         let rules = Rules::new(&setup, vec![]);
-        Job { id: NEXT_JOB.fetch_add(1, Relaxed), setup, rules, rw: RewriteState::default(), blocked: vec![], join_store: None, join_cost: JoinCost::default(), visit: None, lemmas: Lemmas::default(), table_steps: Default::default() }
+        Job { id: NEXT_JOB.fetch_add(1, Relaxed), setup, rules, rw: RewriteState::default(), blocked: vec![], join_store: None, join_cost: JoinCost::default(), join_arena: JoinArena::default(), visit: None, lemmas: Lemmas::default(), table_steps: Default::default() }
     }
 
     pub fn setup(&self) -> &Arc<Setup> {

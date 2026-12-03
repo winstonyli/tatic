@@ -46,7 +46,7 @@ status: done
 | the held-file trio (`held_header`, `held_text`, `parse_held`) takes a label; readers append their regenerate command | `classes.rs` | the fixed `"laws"` label; `parse_held` naming `REGENERATE_HELD` | nothing (no second trio for lt) |
 | class test, generator, reader, `data/held_lt.txt` | new `crates/church-bv/src/held_lt.rs`, `crates/church-bv/data/` | nothing | nothing |
 | grouping key without the `lt` flag | `machine.rs#pool_conjectures` | `(class, root is LT)` | the flag and its comment |
-| extras' twin filter reads the lt file | `driver.rs#scope_extras` | control files only | nothing |
+| extras' twin filter reads the lt file | `driver/extras.rs#scope_extras` | control files only | nothing |
 | `bands`/`held` by pattern, lt wave, `held_lt_bands.txt`, `held_lt_total.txt`, the lt file in the cache key, `--held-only` (cell P) | `scripts/gate/streams_ab.sh`, `scripts/gate/test_gate.sh` | digit-only bands, A/B-only arms | nothing |
 
 All of it is spike code: the branch is kept or dropped at stage 1's verdict (spec, "End-state fit" and "What a no means").

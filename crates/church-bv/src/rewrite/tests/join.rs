@@ -8,9 +8,9 @@ fn join_walk_after_a_step_skips_the_subtrees_left_of_its_path() {
     let t = parse_term("add(and(x, y), or(xor(x, y), sub(y, x)))");
     let table = RuleTable::new(&Setup::process(), vec![]);
     let walked = |order: Option<StepPath>| {
-        let mut examined = Some(hashbrown::HashSet::default());
-        join_walk(t, order, &table, &[], 1000, &mut vec![], &mut examined, &mut |_, _, _, _, _| true);
-        let mut v: Vec<String> = examined.unwrap().into_iter().map(|t| t.show()).collect();
+        walked::start(true);
+        join_walk(t, order, &table, &[], 1000, &mut vec![], &mut |_, _, _, _, _| true);
+        let mut v: Vec<String> = walked::take().unwrap().into_iter().map(|t| t.show()).collect();
         v.sort();
         v
     };
@@ -427,4 +427,91 @@ fn join_store_is_fed_only_where_it_is_read() {
             job.join_store = None;
         })
     })
+}
+
+/// A failed search's examined set is the subterms of the terms it expanded: `join_search` checks it against the nodes
+/// `join_walk` visited (`walked`, the old computation) on every traced failed search, here on 300 random pairs equal on
+/// random inputs (a term and a few steps of true laws from a pool) under random sets of mined laws of the same pool, which
+/// the pair's steps mostly are not in, so most searches fail. A job reusing its search arena and a fresh one agree on each
+/// verdict, and a traced search and an untraced one do too.
+#[test]
+fn a_failed_joins_examined_set_is_the_subterms_of_its_expanded_terms() {
+    const POOL: [&str; 12] = [
+        "add(x, y) -> add(y, x)", "xor(x, y) -> xor(y, x)", "and(x, y) -> and(y, x)", "or(x, y) -> or(y, x)",
+        "add(add(x, y), z) -> add(x, add(y, z))", "xor(xor(x, y), z) -> xor(x, xor(y, z))", "or(x, y) -> add(xor(x, y), and(x, y))",
+        "add(x, y) -> add(xor(x, y), add(and(x, y), and(x, y)))", "xor(x, -1) -> sub(-1, x)", "sub(x, y) -> add(x, sub(0, y))",
+        "xor(x, y) -> sub(or(x, y), and(x, y))", "and(x, y) -> add(x, sub(0, or(x, xor(y, -1))))",
+    ];
+    let mut seed = 0x2545_f491_4f6c_dd1du64;
+    let mut next = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed >> 33) as usize % n
+    };
+    fn term(next: &mut impl FnMut(usize) -> usize, depth: usize) -> String {
+        if depth == 0 || next(4) == 0 {
+            return ["x", "y", "z", "-1", "0"][next(5)].into();
+        }
+        format!("{}({}, {})", ["add", "xor", "and", "or", "sub"][next(5)], term(next, depth - 1), term(next, depth - 1))
+    }
+    // every term one rewrite by `rule` from `t`, at any place
+    fn rewrites(t: Term, rule: &(Term, Term)) -> Vec<Term> {
+        let mut out = vec![];
+        let mut sub = [None; RULE_VARS];
+        if match_pat(&rule.0, &t, &mut sub) {
+            out.push(subst_pat(&rule.1, &sub));
+        }
+        if let Node::Op(o, a, b) = *t.node() {
+            out.extend(rewrites(a, rule).into_iter().map(|a| Term::op(o, a, b)));
+            out.extend(rewrites(b, rule).into_iter().map(|b| Term::op(o, a, b)));
+        }
+        out
+    }
+    let rules: Vec<(Term, Term)> = POOL.iter().map(|r| parse_rules(&format!("{r}\n"))[0]).collect();
+    // a fresh job's verdict and trace of the pair under the laws
+    let fresh = |a: &Term, b: &Term, mined: &[(Term, Term)], traced: bool| {
+        let job = &mut Job::new(Setup::process());
+        job.rw.trace = traced.then(Vec::new);
+        let met = job.with_mined(mined.to_vec(), |job| join_eq(job, 4, 3, a, b).is_some());
+        (met, job.rw.trace.take().map(|v| v.into_iter().map(|(t, _)| t).collect::<std::collections::HashSet<Term>>()))
+    };
+    let job = &mut Job::new(Setup::process());
+    let (mut searched, mut failed, mut met) = (0, 0, 0);
+    for _ in 0..20000 {
+        if searched == 300 {
+            break;
+        }
+        let a = parse_term(&term(&mut next, 3));
+        let mut b = a;
+        for _ in 0..1 + next(3) {
+            let r = &rules[next(rules.len())];
+            let all = rewrites(b, r);
+            if !all.is_empty() {
+                b = all[next(all.len())];
+            }
+        }
+        if a == b || a.differs_in(&b, 4, 3, 16) {
+            continue;
+        }
+        let mined: Vec<(Term, Term)> = (0..next(4)).map(|_| rules[next(rules.len())]).collect();
+        let (verdict, trace) = {
+            let before = job.join_cost.searches;
+            job.rw.trace = Some(vec![]);
+            let v = job.with_mined(mined.clone(), |job| join_eq(job, 4, 3, &a, &b).is_some());
+            let trace = job.rw.trace.take().unwrap();
+            if job.join_cost.searches == before {
+                continue;
+            }
+            (v, trace.into_iter().map(|(t, _)| t).collect::<std::collections::HashSet<Term>>())
+        };
+        searched += 1;
+        if verdict { met += 1 } else { failed += 1 }
+        let (again, again_trace) = fresh(&a, &b, &mined, true);
+        assert_eq!(again, verdict, "a fresh job");
+        assert!(again_trace.unwrap() == trace, "a fresh job traces the same terms");
+        assert_eq!(fresh(&a, &b, &mined, false).0, verdict, "untraced");
+    }
+    assert_eq!(searched, 300, "pairs enough searched");
+    assert!(failed >= 100 && met >= 20, "failed {failed}, met {met}");
 }

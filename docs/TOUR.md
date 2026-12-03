@@ -48,14 +48,14 @@ The bit-vector library (`crates/church-bv/src/`; `lib.rs` holds the `mod` lines,
 
 The rewriter and provers (`crates/church-bv/src/`):
 - `rewrite/` (the parent re-exports the pieces): `term` (interned terms), `values` (value memos and screens), `plan` (plans and the proof compiler), `rules` (rule table and admission), `rewriter` (the rewriter and its memo), `join` (bounded join, machine fallback, `prove_eq`), `laws` (`rewrite_plan`, `rewrite_law`); its tests are `rewrite/tests.rs` (the parent of `rewrite/tests/<piece>.rs`, one file per piece that owns tests) `rewrite/prove_rule_tests.rs` for the rule prover's routes (`Refl` first, the every-input proof last) and, for `lt` as a 0/1 word, `rewrite/lt_word_tests.rs`. `job.rs`: per-task and per-thread state.
-- `streams.rs`: the law supply, operator-set streams merged per salt (`crates/church-bv/src/streams.rs#stream_sequence`) and their phase windows (`crates/church-bv/src/streams.rs#residue`).
+- `streams.rs`: the law supply, operator-set streams merged per salt into a sequence that filters its laws only as far as it is read (`crates/church-bv/src/streams.rs#stream_sequence`, a `LazySeq`) and their phase windows (`crates/church-bv/src/streams.rs#residue`).
 - `search.rs`: the body of the serving task (`crates/church-bv/src/search.rs#rule_set_kernel_check_task`), the law files' readers and the twin key (`crates/church-bv/src/search.rs#twin_key`); mining's body is `crates/church-bv/src/miner.rs`. Its tests, `search/tests.rs`, hold the admission (`crates/church-bv/src/search/tests.rs#rule_admissible`) and cost (`crates/church-bv/src/search/tests.rs#law_cost`) checks.
 
 External corpora (`crates/church-bv/src/`):
 - `corpus.rs`: fixed lists of named expressions in the loop's term language, one `docs/corpora/<source>/cases.txt` per source with a `SOURCE.md` (origin, licence, in-scope count). `crates/church-bv/src/corpus.rs#read_cases` loads one; `crates/church-bv/src/corpus.rs#measure` reports what the class table and the rewriter do to each case (operators before, after the table, after the rewrite).
 
 The miner, driver, loop and gate:
-- `miner.rs` (with `miner/`): how rules are chosen. `driver.rs`: loops, sweeps, extras, workers. `scripts/gate/streams_ab.sh`: the A/B gate.
+- `miner.rs` (with `miner/`): how rules are chosen. `driver.rs`: loops, sweeps, workers; `driver/extras.rs`: the laws a loop serves and its mines take (windows, extras, the filter). `scripts/gate/streams_ab.sh`: the A/B gate.
 - `tools/runs/` (own crate): the measured-run runner and timer the gate launches its arms through.
 - `scripts/` is grouped by role (`check/layout_check.sh` fails on a file left directly in it). `gate/`: `streams_ab.sh` (the A/B gate), `arm_env.sh` (the environments of its arms), `lib.sh` (the functions its tests and the driver share, and the salt line's readers), `gate.sh` (untimed, with the arm cache), `ablations.sh`, `bench_ab.sh`, `curve.sh` (an arm summed over salts, using `arm_row.sh`) and `test_gate.sh`. `check/`: the repo guards, one `*_check.sh` each with its `*_check_check.sh` test; `all.sh` runs every guard and fails on one with no test (`all.sh --tests` runs the tests; `all_test.sh` tests the runner); `lib.sh` is sourced by the tests (their runner and throwaway repo) and by the guards that skip test code; `CLAUDE.md` says what each guard enforces. `study/`: `q2_verdict.sh` (the pre-registered Q2 rule over gate logs; `q2_verdict_check.sh` tests it) and `rules/`. `experiments/` (older experiment scripts) is git-ignored and exists only on the author's machine.
 - `crates/tatic/benches/`: criterion benchmarks of execution and proofs.
@@ -90,12 +90,12 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 
 ### (b) The self-improvement loop, from stream to A/B gate
 
-1. A deterministic list of candidate bit-vector laws is built per salt by interleaving operator-set streams: `crates/church-bv/src/streams.rs#stream_sequence`. A loop reads one phase of it (a residue class): `crates/church-bv/src/streams.rs#residue`.
-2. The driver cuts a window of laws and writes it as a lawfile for a worker task: `crates/church-bv/src/driver.rs#write_laws`.
+1. A deterministic list of candidate bit-vector laws is built per salt by interleaving operator-set streams: `crates/church-bv/src/streams.rs#stream_sequence`. Each stream's candidates are grown and shuffled at once, and the filter that keeps the open laws runs only on the prefix a reader asks for: `crates/church-bv/src/streams.rs#LazySeq`. A loop reads one phase of it (a residue class): `crates/church-bv/src/streams.rs#residue`.
+2. The driver cuts a window of laws and writes it as a lawfile for a worker task: `crates/church-bv/src/driver/extras.rs#write_laws`.
 3. A sweep builds three loops (phases 1 to 3) and runs each: `crates/church-bv/src/driver.rs#run_sweep`.
 4. `run_loop` serves a batch of laws under the rules in force, records the batch's M, then runs the mines scheduled after it: `crates/church-bv/src/driver.rs#run_loop`.
 5. Serving: each law is rewritten, then closed by the prover cascade (flow (d)); the leftover that needed a whole-term machine proof or stayed unproved is M: `crates/church-bv/src/search.rs#rule_set_kernel_check_task`.
-6. A mine may also take extras, more laws from a deeper stream sequence, filtered against served and held-out laws: `crates/church-bv/src/driver.rs#scope_extras`.
+6. A mine may also take extras, more laws from a deeper stream sequence, filtered against served and held-out laws: `crates/church-bv/src/driver/extras.rs#scope_extras`.
 7. The mine task maps to the miner: `crates/church-bv/src/driver.rs#task_fn`. It finds the stragglers under the base rules: `crates/church-bv/src/miner/laws.rs#laws_of`.
 8. It generates candidate rules from the stragglers' normal forms: `crates/church-bv/src/miner/candidates.rs#candidates`, and scores them in greedy rounds: `crates/church-bv/src/miner/rounds.rs#play`. In a sweep (`RULEMINER_FAST`) only each round's winner is proved, in the background (`crates/church-bv/src/miner/rounds.rs#Prover`); `settle` rolls back rounds built on a winner whose proof fails. Without that switch every candidate is proved first.
 9. Each committed rule is recorded as chosen: `crates/church-bv/src/miner/rounds.rs#settle`; the driver appends it to the loop's rules file and the next batch is served under it.
@@ -145,7 +145,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Dynamic call / dynamic set**: a closure call (`Ins::CallIndirect(width)`: the callee's width, the env word and the arguments, source side `crates/tatic-wasm/src/machine/source.rs#Src`'s `Apply`) enters the entry at the popped table index; the dynamic set of a width is the module's `Pointer` records of that width, the only ones such a call can enter (the call passes the head's env half as the first word). Both sides dispatch over it with the one `dispatch_chain`, `SEnv::call_dyn` being the source side's use; on an empty set the call answers `z`. The gate reads closures only when every closure call and every `Pointer` record share one width, since a call reaching a closure of another width traps in the code but answers in the term. `crates/tatic-wasm/src/machine.rs#dynamic_set`, `crates/tatic-wasm/src/machine/statement.rs#call_dyn`
 - **EquivalenceProof**: a kernel-checked refl proof packaged with its globals and arity. `crates/tatic/src/proof.rs#EquivalenceProof`
 - **Every-input fallback**: a rule no other route proves is proved by case-splitting over all input bits when width x variables is at most 12; a rule past the cap stays unproved. `crates/church-bv/src/rewrite/rules.rs#EVERY_INPUT_BITS`
-- **Extras**: additional laws mined alongside a loop's batch; each mine takes its own slice. `crates/church-bv/src/driver.rs#EXTRAS_N`
+- **Extras**: additional laws mined alongside a loop's batch; each mine takes its own slice. `crates/church-bv/src/driver/extras.rs#EXTRAS_N`
 - **Ev / ev_rec**: the postulated inductive family and recursor behind the universal tail-recursion theorem. `crates/tatic/src/proof/universal.rs#prove_tail_recursive_universal`
 - **Expr**: a Copy handle to an interned kernel term. `crates/tatic-kernel/src/expr.rs#Expr`
 - **Fallback (machine)**: a whole-term carry-machine proof used when rewriting and join fail; counted toward M. `crates/church-bv/src/rewrite/join.rs#machine_fallback`
@@ -154,7 +154,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Free share**: the share of a band's laws proved with no whole-term machine proof. `docs/tier-cycle/#Metrics`
 - **Frontier**: the held-out free share per size band (11, 13, 15, 17): how far up in law size the rules still avoid the machine. The v0.6 success measure is moving it, not M on a fixed stream. `docs/tier-cycle/#The frontier and v0.5`, `ROADMAP.md#Milestones`
 - **Gate (A/B)**: two builds, per salt, compared on M, held-out M, CPU and work counts; entry point `scripts/gate/streams_ab.sh#arm`. Not the installation gate.
-- **GEN_DRAW**: integer that re-draws the extras from a different sample. `crates/church-bv/src/driver.rs#scope_extras`
+- **GEN_DRAW**: integer that re-draws the extras from a different sample. `crates/church-bv/src/driver/extras.rs#scope_extras`
 - **Redraw spread (sigma)**: the difference between two arms that differ only in `GEN_DRAW`; the gate is deterministic, so this A/A spread is the noise floor a win must beat. A doc measure, not computed in code. `docs/tier-cycle/#The streams and the gate`
 - **Globals / Ctx**: the trusted list of constant types and the local binder types. `crates/tatic-kernel/src/check.rs#Globals`
 - **Good witness (GoodBool, GoodBv)**: hypotheses that let a proof split a symbolic bit. `crates/tatic-wasm/src/encoding/gates.rs#binders`
@@ -171,7 +171,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Law**: an equation between two bit-vector terms; `crates/church-bv/src/rewrite/term.rs#Term` is the interned expression tree.
 - **Lemma cache**: on-disk cache of already-checked lemma statements shared by processes of one build. `crates/church-bv/src/lemma_cache.rs#Cache`
 - **Lemma table**: a church-bv job's lemmas as theorem entries of one `Postulates`, cited as `Const`s, so a law is checked against a lemma's statement and not its proof; `replay` audits it by proving every entry again. `crates/church-bv/src/job.rs#Lemmas`
-- **Lawfile**: text file of `lhs = rhs` lines handed to a worker task. `crates/church-bv/src/driver.rs#write_laws`
+- **Lawfile**: text file of `lhs = rhs` lines handed to a worker task. `crates/church-bv/src/driver/extras.rs#write_laws`
 - **Loop**: serve a batch, mine, serve the next batch under the new rules. `crates/church-bv/src/driver.rs#run_loop`
 - **Loop form / loop-form pass**: a tail self call written as `local.set`s of the parameter slots (last argument first) then `Br`, printed inside `loop $top`; the pass rewrites every function's tail self calls to it after lowering, by the printer's tail rule. `crates/tatic/src/jit/lower_wat.rs#loop_form`
 - **local.get**: the row that reads parameter slot i of the frame; its operand projects the frame by `sigrec`. `crates/tatic-wasm/src/ops.rs#local_get_row`

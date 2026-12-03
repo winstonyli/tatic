@@ -182,9 +182,10 @@ pub const HELD_PER_BAND: usize = 1000;
 /// the key or the table's size changes.
 pub(super) fn regenerate_held() {
     let s1 = crate::streams::stream_sequence(1, crate::streams::STREAM_LEVELS);
-    let served: hashbrown::HashSet<(Term, Term)> = (1..=3).flat_map(|p| crate::streams::residue(&s1, p, 0, 300)).collect();
+    let served: hashbrown::HashSet<(Term, Term)> = (1..=3).flat_map(|p| s1.window(p, 0, 300)).collect();
     let seqs = crate::streams::stream_sequences(HELD_SALT, &HELD_BANDS.map(held_levels));
     for (band, seq) in HELD_BANDS.into_iter().zip(seqs) {
+        let seq = seq.all();
         let all: Vec<(Term, Term)> = seq.iter().filter(|(a, b)| a.size().max(b.size()) == band).cloned().collect();
         let overlap = all.iter().filter(|l| served.contains(*l)).count();
         let laws: Vec<(Term, Term)> = all.iter().filter(|l| !served.contains(*l)).take(HELD_PER_BAND).cloned().collect();

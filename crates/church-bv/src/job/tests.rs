@@ -364,13 +364,14 @@ fn hidden_finds_thread_locals_process_wide_statics_and_job_swaps() {
 /// or `Job`, so a `driver::worker` task never sees another task's state, nor a job another job's.
 #[test]
 fn hidden_state_is_classified() {
-    const THREAD_LOCAL: [(&str, &str, &str); 6] = [
+    const THREAD_LOCAL: [(&str, &str, &str); 7] = [
         ("rewrite/term.rs", "OP_CACHE", "op results by operator and operand values"),
         ("rewrite/plan.rs", "CLOSED", "memo's closed library terms by key"),
         ("rewrite/plan.rs", "COUNTING", "the one Counting plan, shared"),
         ("../tatic-wasm/src/encoding/gates.rs", "CONSTANTS", "gen_memo: closed constants by build function"),
         ("../tatic-wasm/src/encoding/tables.rs", "BODIES", "gen_memo: closed case-tree bodies by truth table"),
         ("work.rs", "SLOT", "this thread's work counts: no task reads them, the worker prints them after it"),
+        ("rewrite/join.rs", "WALKED", "test builds only: the nodes join_walk visited, the oracle of a failed search's examined set"),
     ];
     const PROCESS_WIDE: [(&str, &str, &str); 10] = [
         ("work.rs", "SLOTS", "every thread's work counts, read only by take"),
