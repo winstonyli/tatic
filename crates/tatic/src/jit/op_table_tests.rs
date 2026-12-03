@@ -6,7 +6,7 @@
 //! every 2-to-1 row's circuit is held to its `value` at the check's width, so
 //! a row whose meaning depends on the width (a shift count, an unsigned
 //! compare) is checked narrow too. Out of its domain (`value` is `None`)
-//! wasmtime must trap and eval must fail, and every row's domain circuit must
+//! wasmtime must trap (by zero at `y = 0`, by overflow at `(MIN, -1)`) and eval must fail, and every row's domain circuit must
 //! equal the value's domain: both sides of the gate read the one table, so
 //! these are the domain's only checks. Rows with no source operator have their
 //! values held to `u64` at 64 bits (`closure_word_rows_agree_with_u64_at_n64`).
@@ -63,7 +63,7 @@ fn source(s: &mut TermStore, p: PrimOp, kind: K) -> crate::lang::term::Hash {
 fn agree(t: &Table, n: usize, pairs: &dyn Fn() -> Box<dyn Iterator<Item = (u64, u64)>>) {
     let engine = wasmtime::Engine::default();
     for p in PrimOp::ALL {
-        let Some(o) = t.row(p.name()) else { continue };
+        let o = t.row(p.name()).expect("every source operator has a row");
         let start = Instant::now();
         let mut s = TermStore::new();
         let pushed = o.class.push().expect("a source operator's row pushes its result");
@@ -81,8 +81,9 @@ fn agree(t: &Table, n: usize, pairs: &dyn Fn() -> Box<dyn Iterator<Item = (u64, 
             let wasm = f.call(&mut store, (sx, sy));
             if (o.value.expect("a 2-to-1 row has a value"))(64, sx, sy).is_none() {
                 let trap = wasm.expect_err("wasm should trap out of the domain").downcast::<wasmtime::Trap>();
-                assert_eq!(trap.ok(), Some(wasmtime::Trap::IntegerDivisionByZero), "{} at ({x:#x}, {y:#x})", o.name);
-                assert_eq!(apply_term(&s, h, &[sx, sy]), Err(EvalError::DivByZero), "{} at ({x:#x}, {y:#x})", o.name);
+                let want = if sy == 0 { wasmtime::Trap::IntegerDivisionByZero } else { wasmtime::Trap::IntegerOverflow };
+                assert_eq!(trap.ok(), Some(want), "{} at ({x:#x}, {y:#x})", o.name);
+                assert_eq!(apply_term(&s, h, &[sx, sy]), Err(EvalError::DivisionError), "{} at ({x:#x}, {y:#x})", o.name);
                 continue;
             }
             let wasm = wasm.unwrap_or_else(|e| panic!("{} at ({x:#x}, {y:#x}): wasm disagrees with the domain: {e}", o.name));
@@ -113,21 +114,20 @@ fn agree(t: &Table, n: usize, pairs: &dyn Fn() -> Box<dyn Iterator<Item = (u64, 
     }
 }
 
-/// Every source operator but `Div` has a row, `PrimOp::row` is the row its name finds (`ALL` is in discriminant
-/// order, which the index relies on), and `is_comparison` is the Bit class.
+/// Every source operator has a row, `PrimOp::row` is the row its name finds (`ALL` is in discriminant order, which the
+/// index relies on), and `is_comparison` is the Bit class.
 #[test]
 fn every_prim_op_with_a_row_names_it() {
     for (i, p) in PrimOp::ALL.into_iter().enumerate() {
         assert_eq!(p as usize, i, "{p:?}");
-        let row = tatic_wasm::wasm::table().row(p.name());
-        assert_eq!(p.row().map(|r| r as *const Row), row.map(|r| r as *const Row), "{p:?}");
-        assert_eq!(row.is_some(), !matches!(p, PrimOp::Div), "{p:?}");
-        assert_eq!(is_comparison(p), row.is_some_and(|r| r.class == Class::Bit), "{p:?}");
+        let row = tatic_wasm::wasm::table().row(p.name()).expect("every source operator has a row");
+        assert_eq!(p.row() as *const Row, row as *const Row, "{p:?}");
+        assert_eq!(is_comparison(p), row.class == Class::Bit, "{p:?}");
     }
 }
 
 /// A row has a value on `i64` operands exactly when it is 2-to-1 (`Word` or `Bit`): eval runs every source operator
-/// but `Div` through it.
+/// through it.
 #[test]
 fn a_row_has_a_value_exactly_when_it_is_two_to_one() {
     let t = tatic_wasm::wasm::table();
@@ -179,6 +179,41 @@ fn agree_catches_a_domain_on_the_wrong_operand() {
 fn agree_catches_a_domain_circuit_that_is_not_the_values() {
     let t = with_row("mod", |r| Row { dom: Dom { circuit: dom_true }, ..r });
     agree(&t, 8, &|| Box::new([(5u64, 0u64)].into_iter()));
+}
+
+/// `div`'s domain and value hold at a narrow width's own `MIN` (`MIN_n / -1` is outside the domain at width `n`, though
+/// it fits the `i64` the value takes), against wasmtime on the sign-extended operands and the circuits by `def_eq`.
+#[test]
+fn div_is_partial_at_each_widths_own_min() {
+    for (n, min) in [(4usize, 0x8u64), (8, 0x80)] {
+        let all = (1u64 << n) - 1;
+        let pairs = [(min, all), (min, 1), (min - 1, all), (1, 0), (0, all), (all, all), (min, 2), (min + 1, all)];
+        agree(tatic_wasm::wasm::table(), n, &|| Box::new(pairs.into_iter()));
+    }
+}
+
+/// `div`'s domain circuit that is only `y != 0` (`mod`'s) misses `(MIN_n, -1)`, where the value says out of the domain.
+#[test]
+#[should_panic(expected = "domain circuit is not the value's domain")]
+fn agree_catches_a_div_domain_that_misses_min_over_minus_one() {
+    let t = with_row("div", |r| Row { dom: Dom::NONZERO_SECOND, ..r });
+    agree(&t, 8, &|| Box::new([(0x80u64, 0xffu64)].into_iter()));
+}
+
+/// `div`'s value that wraps `MIN / -1` (the old convention) says it is in the domain, where wasmtime traps.
+#[test]
+#[should_panic(expected = "wasm disagrees with the domain")]
+fn agree_catches_a_div_value_that_wraps_min_over_minus_one() {
+    let t = with_row("div", |r| Row { value: Some(|_, x, y| (y != 0).then(|| x.wrapping_div(y))), ..r });
+    agree(&t, 64, &|| Box::new([(i64::MIN as u64, u64::MAX)].into_iter()));
+}
+
+/// `div`'s circuit that is `mod`'s computes another value in the domain.
+#[test]
+#[should_panic(expected = "circuit is not its value")]
+fn agree_catches_a_div_circuit_that_is_another_operator() {
+    let t = with_row("div", |r| Row { meaning: |_c, m: &Machine, _| tatic_wasm::encoding::constant_n(tatic_wasm::encoding::rem_s, m.n), ..r });
+    agree(&t, 8, &|| Box::new([(7u64, 2u64)].into_iter()));
 }
 
 /// The closure word's rows at n = 64 on the edges, against `u64`: the shifts shift by the amount's low 6 bits, `or` is

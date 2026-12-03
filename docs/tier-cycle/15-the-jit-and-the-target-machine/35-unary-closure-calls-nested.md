@@ -2,7 +2,7 @@
 
 The question: if every closure value in a module takes one argument, can a k-argument closure call be built as k
 one-argument calls, so the module stays `Dispatch::Fast` and the gate reads it with no mixed-arity guard, and what does
-that move? Decision m6′ (the deep survey's synthesis), with the cap of decision t1. Code: `ir::Module::unary`, `compile.rs#nest_calls`; gate: `proof/gate.rs#nested`, `call_arities`, `apply` (and `call_sites`, deleted with the cost in e1).
+that move? Decision m6′ (the deep survey's synthesis), with the cap of decision t1. Code: `ir::Module::unary`, `compile.rs#nest_calls`; gate: `proof/gate.rs#nested`, `call_arities`, `apply` (and `call_sites`, deleted with the cost in e1); `nested` and `call_arities` were replaced on 2026-12-03 by `proof/gate/widths.rs#closures`, which reads the nesting from the terms.
 
 - **Verdicts.** Four rows of `proof/tests/baseline.rs#VERDICTS` go from `NotCovered` to `Accepted`, and no other row
   moves: `inconsistent_arity_loop_carried_parameter_loop`, `inconsistent_arity_parameter`,

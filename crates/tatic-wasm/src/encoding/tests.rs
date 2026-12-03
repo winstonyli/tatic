@@ -208,28 +208,6 @@ pub fn eq_bv_computes_on_literals() {
 }
 
 #[test]
-pub fn wrapping_div_min_by_minus_one_is_min() {
-    for n in [1usize, 2, 4, 8, 32, 64] {
-        tatic_kernel::scoped(|| {
-            let (min, all) = (1u128 << (n - 1), if n == 128 { u128::MAX } else { (1u128 << n) - 1 });
-            let (p, s) = wrap_div_min_proof(n, min, all);
-            let t0 = Instant::now();
-            ck(&format!("D3 at n={n}"), &p, &s);
-            println!("D3 n={n}: checked in {:?}", t0.elapsed());
-            // The guard must bite: other operands leave `r` alone, so the same proof is rejected.
-            for (a, b) in [(min, all - 1), (min + 1, all), (0, all), (min, 0)] {
-                if n >= 2 || (a, b) != (min, 0) {
-                    let (p2, s2) = wrap_div_min_proof(n, a & all, b & all);
-                    if (a & all, b & all) != (min, all) {
-                        assert!(holds(&p2, &s2).is_err(), "D3 must fail for a={a:#x} b={b:#x} at n={n}");
-                    }
-                }
-            }
-        })
-    }
-}
-
-#[test]
 pub fn to_n_computes_on_good_literals() {
     for n in [1usize, 4, 8] {
         let ty = pi(bv_ty(n), arrow(app(good_bv(n), var(0)), nat_ty()));
@@ -243,26 +221,6 @@ pub fn to_n_computes_on_good_literals() {
             assert!(def_eq(&got, &nat_lit(v)), "toN {v} at n={n}");
             assert!(!def_eq(&got, &nat_lit(v + 1)), "toN {v}+1 must differ at n={n}");
         }
-    }
-}
-
-/// D1/D2 on literals: the flag is `false` exactly for `b = 0` and `a = MIN, b = -1`.
-#[test]
-pub fn sdiv_flag_matches_the_spec_on_literals() {
-    for n in [4usize, 8, 32, 64] {
-        tatic_kernel::scoped(|| {
-            let all = if n == 64 { u64::MAX as u128 } else { (1u128 << n) - 1 };
-            let min = 1u128 << (n - 1);
-            let samples = [0u128, 1, 2, min - 1, min, min + 1, all - 1, all];
-            for &a in &samples {
-                for &b in &samples {
-                    let some = b != 0 && !(a == min && b == all);
-                    let got = sdiv_some(n, lit(n, a), lit(n, b));
-                    assert!(def_eq(&got, &bit(some)), "sdiv flag a={a:#x} b={b:#x} n={n}");
-                    assert!(!def_eq(&got, &bit(!some)), "flag must not be both, a={a:#x} b={b:#x} n={n}");
-                }
-            }
-        })
     }
 }
 
@@ -294,29 +252,6 @@ pub fn eq_with_a_literal_implies_equality_on_good_vectors() {
                 let (p2, s2) = eq_lit_sound(n, l, l ^ 1);
                 assert!(holds(&p2, &s2).is_err(), "x = L xor 1 must be rejected, n={n} l={l:#x}");
             }
-        })
-    }
-}
-
-#[test]
-pub fn sdiv_is_none_on_the_guard_and_wrapper_keeps_r_otherwise() {
-    for n in [1usize, 2, 4, 8, 32] {
-        tatic_kernel::scoped(|| {
-            let (_, all) = min_all(n);
-            let (p, s) = sdiv_none_if_zero(n, 0);
-            ck(&format!("D1 b=0, n={n}"), &p, &s);
-            let (p1, s1) = sdiv_none_if_zero(n, 1);
-            assert!(holds(&p1, &s1).is_err(), "b=1 must not give None, n={n}");
-            let (p, s) = sdiv_none_on_overflow(n, all);
-            ck(&format!("D1 overflow, n={n}"), &p, &s);
-            let (p1, s1) = sdiv_none_on_overflow(n, all ^ 1);
-            assert!(holds(&p1, &s1).is_err(), "b=-2 must not give None, n={n}");
-            let t0 = Instant::now();
-            let (p, s) = wrap_div_keeps_r(n, true);
-            ck(&format!("D2 payload, n={n}"), &p, &s);
-            println!("D2 payload n={n}: checked in {:?}", t0.elapsed());
-            let (p1, s1) = wrap_div_keeps_r(n, false);
-            assert!(holds(&p1, &s1).is_err(), "payload is not 0, n={n}");
         })
     }
 }
@@ -358,10 +293,10 @@ pub fn add_preserves_goodness() {
     }
 }
 
-/// Width scaling of the H3, D2 and `good_add` proofs (design doc section 89).
+/// Width scaling of the H3 and `good_add` proofs (design doc section 89).
 #[test]
 #[ignore]
-pub fn bv_lemma_scaling_h3_d2_good_add() {
+pub fn bv_lemma_scaling_h3_good_add() {
     for n in [32usize, 64, 128] {
         tatic_kernel::scoped(|| {
             let l = (1u128 << (n - 1)) | 1;
@@ -372,12 +307,6 @@ pub fn bv_lemma_scaling_h3_d2_good_add() {
             let t1 = Instant::now();
             ck("H3", &p, &s);
             println!("SCALE-H3 n={n}: build {built:?}, check {:?}", t1.elapsed());
-            let t0 = Instant::now();
-            let (p, s) = wrap_div_keeps_r(n, true);
-            let built = t0.elapsed();
-            let t1 = Instant::now();
-            ck("D2", &p, &s);
-            println!("SCALE-D2 n={n}: build {built:?}, check {:?}", t1.elapsed());
             let t0 = Instant::now();
             let (p, s) = good_add(n);
             let built = t0.elapsed();
@@ -503,6 +432,30 @@ pub fn rem_s_computes_on_literals_n64_edges_and_random() {
             assert!(def_eq(&got, &lit(n, rem_ref(n, a as u128, b as u128))), "rem a={a:#x} b={b:#x}");
         }
     })
+}
+
+/// `div_s` on literals against Rust's `/` on the sign-extended operands, and `div_domain` against the pairs `/` accepts:
+/// not `b = 0`, not `(MIN, -1)` of the width (the circuit is read only inside the domain).
+#[test]
+pub fn div_s_computes_on_literals_inside_its_domain_n8_sample() {
+    let n = 8;
+    let ty = pi(bv_ty(n), pi(bv_ty(n), bv_ty(n)));
+    ck("div_s type", &div_s(n), &ty);
+    let (term, dom) = (div_s(n), div_domain(n));
+    let sext = |v: u128| ((v << (128 - n)) as i128) >> (128 - n);
+    let vals: Vec<u128> = (0..256u128).step_by(5).chain([0, 1, 2, 127, 128, 129, 254, 255]).collect();
+    for &a in &vals {
+        for &b in &vals {
+            let (x, y) = (sext(a), sext(b));
+            let inside = y != 0 && !(x == -128 && y == -1);
+            let got = app2(dom.clone(), lit(n, a), lit(n, b));
+            assert!(def_eq(&got, &lit(1, inside as u128)), "domain a={a:#x} b={b:#x}");
+            if inside {
+                let got = app2(term.clone(), lit(n, a), lit(n, b));
+                assert!(def_eq(&got, &lit(n, (x / y) as u128 & low_bits(n))), "div a={a:#x} b={b:#x}");
+            }
+        }
+    }
 }
 
 // v1: `lemma_tree` splits the lead bits first, then wraps to 0, and stops below a node its cut closes

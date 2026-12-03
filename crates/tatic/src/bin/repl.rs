@@ -252,7 +252,7 @@ mod tests {
     #[test]
     fn a_failing_definition_is_refused_where_it_is_defined() {
         let mut s = Session::default();
-        assert_eq!(s.define("bad", "(mod 1 0)"), err("runtime error in the definition: DivByZero"));
+        assert_eq!(s.define("bad", "(mod 1 0)"), err("runtime error in the definition: DivisionError"));
         assert!(s.defs.is_empty() && s.texts.is_empty());
         let seven = s.store.lit(7);
         assert_eq!(s.read("7"), seven);

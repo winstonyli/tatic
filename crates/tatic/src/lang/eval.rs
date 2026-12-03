@@ -144,7 +144,7 @@ impl Readback {
 pub enum EvalError {
     UnboundVariable,
     TypeError,
-    DivByZero,
+    DivisionError,
     NotAFunction,
     /// A compiled (JIT) code path trapped; carried through so callers can
     /// compare interpreter and compiled outcomes uniformly.
@@ -213,12 +213,8 @@ fn apply_step(store: &TermStore, f: Value, arg: Value) -> Result<(Env, Hash), Ev
 }
 
 fn apply_prim(op: PrimOp, x: i64, y: i64) -> Result<Value, EvalError> {
-    // An op with a row runs the row's value, `None` outside its domain (`%` needs `y != 0`); `Div` has no row.
-    match op.row() {
-        Some(r) => r.value.expect("a 2-to-1 row has a value")(64, x, y).map(Value::Int).ok_or(EvalError::DivByZero),
-        None if y == 0 => Err(EvalError::DivByZero),
-        None => Ok(Value::Int(x.wrapping_div(y))),
-    }
+    // The operator's row runs its value, `None` outside its domain (`/` and `%` need `y != 0`, and `/` not `MIN / -1`).
+    op.row().value.expect("a 2-to-1 row has a value")(64, x, y).map(Value::Int).ok_or(EvalError::DivisionError)
 }
 
 fn apply_value(store: &TermStore, f: Value, arg: Value) -> Result<Value, EvalError> {
@@ -286,17 +282,21 @@ mod tests {
     }
 
     #[test]
-    fn div_by_zero_errors_instead_of_panicking() {
+    fn div_errors_outside_its_domain_instead_of_panicking() {
         let mut s = TermStore::new();
-        let div = source(&mut s, "(div 1 0)");
-        assert_eq!(apply_term(&s, div, &[]), Err(EvalError::DivByZero));
+        let div = source(&mut s, "(lam (a b) (div a b))");
+        assert_eq!(apply_term(&s, div, &[1, 0]), Err(EvalError::DivisionError));
+        assert_eq!(apply_term(&s, div, &[i64::MIN, -1]), Err(EvalError::DivisionError));
+        assert_eq!(apply_term(&s, div, &[i64::MIN, 1]), Ok(i64::MIN));
+        assert_eq!(apply_term(&s, div, &[i64::MAX, -1]), Ok(-i64::MAX));
+        assert_eq!(apply_term(&s, div, &[-7, 2]), Ok(-3));
     }
 
     #[test]
     fn mod_by_zero_errors_through_the_rows_domain() {
         let mut s = TermStore::new();
         let rem = source(&mut s, "(lam (a b) (mod a b))");
-        assert_eq!(apply_term(&s, rem, &[5, 0]), Err(EvalError::DivByZero));
+        assert_eq!(apply_term(&s, rem, &[5, 0]), Err(EvalError::DivisionError));
         assert_eq!(apply_term(&s, rem, &[-7, 2]), Ok(-1));
     }
 

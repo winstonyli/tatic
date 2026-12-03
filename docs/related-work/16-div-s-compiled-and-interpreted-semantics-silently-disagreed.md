@@ -31,3 +31,5 @@ is the permanent regression guard -- reverting the fix makes it fail
 immediately with a `Trap`, confirming it actually exercises the new
 codegen path rather than passing vacuously.
 
+**Reversed 2026-12-03 (the user's decision; the text above is the history).** `MIN / -1` is an error in the source language now, not a wrap: `div` is a partial row like `mod` (domain: the divisor is not 0 and the pair is not `(MIN, -1)` of the width), eval answers `EvalError::DivisionError` there and the lowering is the plain `i64.div_s`, which traps at both. `emit_wrapping_div`, `Ins::Raw` and the `wrap_div` proofs are deleted. The wrapping choice cost a lowering sequence the machine could not model (so `/` stayed outside the gate) and made `div` the one source operator without a row; with the error, every operator reads one table row, the gate covers `/`, and `jit::tests::division_agrees_with_the_interpreter_at_the_boundary_and_errors_outside_its_domain` guards the compiled side.
+

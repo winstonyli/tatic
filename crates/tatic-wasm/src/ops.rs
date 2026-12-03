@@ -17,6 +17,9 @@ impl Dom {
     pub const TOTAL: Dom = Dom { circuit: dom_true };
     /// A divisor's domain: the second operand is not 0 (`mod`; `i64.rem_s` traps there, and the source errors).
     pub const NONZERO_SECOND: Dom = Dom { circuit: nonzero_second };
+    /// `div`'s domain: the second operand is not 0, and the pair is not (MIN, -1) of the width (`i64.div_s` traps at
+    /// both, and the source errors).
+    pub const DIV: Dom = Dom { circuit: div_domain };
 }
 
 /// The `const` row: operand `v` is the word, masked to the machine's width, constant in the frame (`\_:Fr. v`), and

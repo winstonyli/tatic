@@ -77,7 +77,7 @@ pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &[usize], table:
                 need += pops - pushes;
             }
             // an argument's value may follow rows that push nothing (a `local.set` of the head, a `store`): they belong to it
-            // (only a row is looked at: an `If`, `Br` or `Raw` before the argument ends it)
+            // (only a row is looked at: an `If` or `Br` before the argument ends it)
             match start.checked_sub(1).map(|p| &before[p]) {
                 Some(row @ Ins::Row { .. }) if effect(row).1 == 0 => {
                     start -= 1;

@@ -309,7 +309,7 @@ fn well_typed_terms_never_go_wrong() {
             ran += 1;
             match eval::apply_term(&s, h, &args) {
                 Ok(_) => {}
-                Err(eval::EvalError::DivByZero) => div += 1,
+                Err(eval::EvalError::DivisionError) => div += 1,
                 Err(e) => panic!("seed {seed}: well typed at arity {arity}, but {e:?} at {args:?}"),
             }
         }

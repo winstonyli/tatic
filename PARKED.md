@@ -345,15 +345,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   held-out M within a few laws) confirmed the cost (`docs/tier-cycle/`, "Kept: the every-input fallback"). Status: parked.
 - **Serve `lt` on top by default** — what: turn on `LT_ON_TOP` (lt-word's miner half: the 7 `lt` stream sets, the `lt` held-out set, the gate's held-only mode and the candidate cap counted apart per group of words on top; merged opt-in from branch `ltminer` by decision v1, 2026-11-27), so every run mines `lt` rules. It holds the older boolean-combinations idea too (`lt` results under `and`/`or`/`not`; `docs/superpowers/specs/2026-10-09-boolean-comparisons-spec.md`, "Spike result (2026-10-09): PASSED"). Why parked: it moves every lt-free baseline (with it off a run mines as before the merge, rules the same in 9 of 9, x1). At main's default extras (319 a mine) the control is +0.9%, worse on 3 of 3 salts, and `held_lt` is cut only 28.4%, at 1.6x matches (u1), because the `lt` share scales with the extras; at 5828 extras it is free (-0.2%, `held_lt` -91.1%, s1). The 0.9% comes from scoring `lt` candidates (w2), and `LT_EXTRAS_N=728` at 319 gives the 5828 cut (-90.6%, control -0.8%) at 25.7x matches (w1): the mine's scoring grows with the `lt` laws in rounds, scorings a round and laws a scoring alike, not through a few costly rules (y2), and taking several rules a round barely engages (z1: rounds -2.2%). Trigger: a goal-2 milestone that needs `lt` under `and`/`or`/`xor` in the mined rules, or a way to mine the `lt` laws at well under 26x the work (w1, 2026-11-27, met the cut and the control but not the cost). Evidence: `docs/tier-cycle/`, "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)", "`lt` as a word in the miner on main's base: `held_lt` M falls, the control rises (c1, 2026-11-26)" and "`lt` served on top of main's laws: the control still rises (j1, 2026-11-27)" (its n1 to y2 bullets). Status: parked.
 
-- **Div as a partial row** — what: a `div` row (`i64.div_s`, domain `y != 0`), so `/` is covered by the gate like
-  `%`; with it, rows could carry each operator's concrete semantics and `lang/eval.rs#apply_prim`'s match go. Why
-  parked: `MIN / -1` wraps in the source but traps in wasm, so the lowering emits a wrapping sequence
-  (`jit/lower_wat.rs#emit_wrapping_div`) that the machine would need modelled as instructions (the partial-row spec,
-  `docs/superpowers/specs/2026-11-13-partial-row-and-gcd-design.md`, "Not in scope"). Trigger: a gate target that
-  divides. Evidence: `jit/lower_wat.rs#emit_wrapping_div`, `lang/eval.rs#apply_prim` (`Div` keeps its own zero
-  check), verified 2026-11-13. Status: parked.
 - **Fold total-row guards** — what: drop the guard `choose(dom x y, .., z)` at Word sites whose domain is constant
-  true (every row but `mod`), on both sides. Why parked: by decision (2026-11-13: every Word guard through the
+  true (every row but `div` and `mod`), on both sides. Why parked: by decision (2026-11-13: every Word guard through the
   probe, the constant factor accepted, check up to 4x at `doubling(12)`). Trigger: the gate's check time on
   Word-heavy programs matters (a budget or a JIT-latency target it misses), or the source reading wants a closed
   closure value as a plain literal instead of the built packing (the kernel converts the packing to the literal, but
@@ -393,35 +386,31 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   host's argument-count check before anything runs (inference, not tested). Trigger: an entry that validates but
   mismatches its fragment's arity. Evidence: `crates/tatic/src/proof/gate.rs#width_check`, verified 2026-11-16.
   Status: parked.
-- **Closures of more than one arity in one module** (decision e1, 2026-11-14) — what: the gate reads closure values
-  and calls only when every closure call and every `Pointer` record in the module has one width (the callee's env word plus its arity; step 1, 2026-11-16) (`proof/gate.rs#build`,
-  folded into `fast`), counting a unary module's calls (every closure value of arity 1, nested by `compile::build`;
-  `proof/gate.rs#nested`, decision m6′, 2026-11-14) at arity 1; any other module is `NotCovered`. Why parked: dispatch is typed by arity, so under `Fast` a
-  closure call that reaches a closure of another arity traps in the code while the term answers, and the reading,
-  which dispatches over the module's set of the call's arity, answered `z` on both sides and accepted it (final
-  review of the closures branch). A `Fast` module of mixed arity can never be `Accepted` (its code traps where the
-  term answers), so the guard stays and its verdict stays `NotCovered`: reading it as `Rejected` was weighed and
-  declined (decision n1, 2026-11-14: it moves goldens and buys no row). Curried dispatch was deleted in s2
-  (2026-11-18): `compile::build` declines a module in which a closure of one width reaches a call of another (per
-  variable until 2026-11-19, then along the value flow: `ir::Module::flow_widths_agree`), and the curry
-  rewrite makes such a term unary in the source (`docs/tier-cycle/`, "The curried rows read as unary (s2, 2026-11-18)").
-  What still reaches this verdict: a well-typed module whose closures differ in arity but where no closure meets a call of
-  another width (every flow keeps one) is not declined, so it compiles flat. The curry would make it unary, but it runs only on a term
-  that would otherwise decline; running it on every non-unary module would nest the calls of modules that install
-  today, unmeasured. The nested reading's soundness
-  at a live site (`f 1 2` over a one-argument `f`) rests on `well_typed` running before the gate
-  (`prove_install` takes the `verify/typing.rs#WellTyped` that only `well_typed` makes, decision w1): a well-typed `f 1` returns a real
-  closure word, while an ill-typed one would call an `Int`, which traps past the table where the reading answers `z`
-  (the gate alone accepts `((lam (f) (f 1 2)) (lam (a) (add a 1)))`; `proof/tests/gate.rs`,
-  `an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`). That type-safety argument is fuzzed,
-  not proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); checked by reading, 2026-11-14 (p2).
-  Trigger: a census row whose closures differ in arity, a decision to curry every non-unary module, or a timing of
-  nested calls on modules that install today. The first is met (2026-12-02): 312 distinct census terms are flat
-  modules of two widths (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1, "Second spike"). Evidence: `proof/tests/gate.rs`,
-  `a_closure_call_at_another_arity_is_not_covered` (deleted 2026-11-19 with the flow width rule: `build` now declines
-  its premise, a module where a closure of one width reaches a call of another, `ir::Module::flow_widths_agree`),
-  verified 2026-11-19. Status: parked; decided
-  against (`Rejected` for a mixed-arity module).
+- **Closures of more than one arity in one module** (decision e1, 2026-11-14; flat modules lifted 2026-12-03) — what
+  remains: the gate reads closure values and calls of several widths in one module (dispatch is per width, over the
+  module's dynamic set) only when its own reading of the source terms shows no closure call can reach a closure of another
+  width (`proof/gate/widths.rs#closures`: a union-find over value slots, the same rule as `ir::Module::flow_widths_agree`
+  but written again over terms; a module of one-argument closures needs none and reads its calls nested, as
+  `compile::build` nests them). Where it cannot show it, the verdict is `NotCovered`, and `compile::build` declines the same
+  flows (the curry makes the term unary in the source, `docs/tier-cycle/`, "The curried rows read as unary (s2,
+  2026-11-18)"). Why parked: (1) the check, like the nested reading, rests on `well_typed` running before the gate
+  (`prove_install` takes the `verify/typing.rs#WellTyped` that only `well_typed` makes, decision w1): a call whose head
+  is not a closure, or a nested site that over-applies a closure (`f 1 2` over a one-argument `f` that returns an
+  `Int`), is no flow it tracks, so under `Fast` it traps past the table where the reading answers `z` on both sides (the
+  gate alone accepts
+  `((lam (f) (f 1 2)) (lam (a) (add a 1)))`; `proof/tests/gate.rs`,
+  `an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`); that type-safety argument is fuzzed, not
+  proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); (2) the arguments of every call through an unknown
+  head are one class, so closures of two widths passed through such calls stay `NotCovered` however they are used;
+  (3) a flat module whose closures the union-find joins but a run keeps apart is `NotCovered`; the 2026-12-03 census has
+  none left (of the 322 terms the source reading had declined, 213 are `Accepted`, 108 meet the call cycle, 1 the work
+  budget; `docs/superpowers/plans/2026-12-02-cleanup.md`, RC1); (4) the check shares `classify`, `peel` and `free_vars`
+  (`jit/shape.rs`) with the untrusted builder, as `parse` does, so a bug there is common to both and the differential tests
+  cannot see it, and its walk is a tree walk charged per node (`WALK_STEPS`), so a very large term is `NotCovered`. Reading a mixed-arity module as `Rejected` was weighed and declined
+  (decision n1, 2026-11-14: it moves goldens and buys no row). Trigger: a census row `NotCovered` for its widths, a
+  decision to curry every non-unary module, or a timing of nested calls on modules that install today. Evidence:
+  `proof/tests/gate_widths.rs` (each way a call reaches another width is `NotCovered` against a lowered module the builder
+  would decline; with the check off the gate `Accepted` all six), verified 2026-12-03. Status: parked.
 - **Curried dispatch whenever closures may differ in arity** (decision g1, 2026-11-14) — the JIT kept `Fast` dispatch
   with its arity trap; s2 (2026-11-18) deleted curried dispatch altogether, and such a module is now declined or
   curried in the source. Status: decided against.

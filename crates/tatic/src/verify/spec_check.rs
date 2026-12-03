@@ -4,7 +4,7 @@
 //! term. See `docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`.
 //!
 //! Why βv and η, and nothing more: `eval` is call-by-value, with errors
-//! (`DivByZero`, `TypeError`, ...) and unbounded `Rec`, so full β is
+//! (`DivisionError`, `TypeError`, ...) and unbounded `Rec`, so full β is
 //! unsound (`(\x. 0) (1/0)` fails; `0` doesn't). For a value `V` (a bound
 //! `Var`, `Lit`, `Abs`, `Rec`), `(\. M) V = M[0 := V]` is an observational
 //! equivalence closed under every context (Plotkin 1975). So a step may
