@@ -1,0 +1,95 @@
+diff --git a/crates/tatic/tests/compile_fuzz.rs b/crates/tatic/tests/compile_fuzz.rs
+index 9d776bd..58269a3 100644
+--- a/crates/tatic/tests/compile_fuzz.rs
++++ b/crates/tatic/tests/compile_fuzz.rs
+@@ -1134,3 +1134,90 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
+     assert!(compiled_specialised > SEEDS as u32 / 10, "too few specialised terms compiled ({compiled_specialised}/{SEEDS})");
+     assert_no_ir_failures();
+ }
++
++/// SPIKE (RC1 task b1): one off-sample term per seed, with the gate's own verdict and the model provers' answer.
++/// `REPRO_HOST`, `REPRO_KIND`, `REPRO_N` pick the first N seeds of that (host, kind).
++#[test]
++fn rc1b1_repro() {
++    let want = |k: &str| std::env::var(k).ok().and_then(|s| s.parse::<usize>().ok());
++    let (Some(wh), Some(wk)) = (want("REPRO_HOST"), want("REPRO_KIND")) else { return };
++    let mut left = want("REPRO_N").unwrap_or(1);
++    for seed in 0..600u64 {
++        let mut rng = Rng::new(0x00FF_5A3F_0000_u64 ^ seed);
++        let mut s = TermStore::new();
++        let (h, arity, host, kind) = gen_wrong_off_sample(&mut rng, &mut s);
++        if host != wh || kind != wk { continue }
++        if left == 0 { break }
++        left -= 1;
++        eprintln!("seed {seed}: arity {arity} term {}", tatic::lang::syntax::print(&s, h));
++        let t0 = std::time::Instant::now();
++        let Some(c) = compile::compile_specialised(&s, h) else { eprintln!("  not compilable"); continue };
++        let (ps, pt) = c.specialised.as_ref().map_or((&s, h), |(a, b)| (a, *b));
++        eprintln!("  specialised: {} ; term proved: {}", c.specialised.is_some(), tatic::lang::syntax::print(ps, pt));
++        eprintln!("  wat bytes {}", c.frag.wat().len());
++        let w0 = tatic_kernel::work(); let v = tatic::proof::gate::gate(tatic_wasm::wasm::table(), ps, pt, &c.frag); eprintln!("  kernel work {}", tatic_kernel::work() - w0);
++        eprintln!("  gate verdict: {v:?}  ({:?})", t0.elapsed());
++        let a = tatic::proof::prove_closure_expr(ps, pt).is_some();
++        let b = tatic::proof::prove_tail_recursive_universal(ps, pt).is_some();
++        eprintln!("  model provers: closure_expr {a}, tail_recursive_universal {b}");
++    }
++}
++
++/// SPIKE (RC1 task b1): the gate's verdict class for every wrong-arity (kind 3) term of the fuzz's 600 seeds, per host.
++#[test]
++fn rc1b1_summary() {
++    if std::env::var("REPRO_SUMMARY").is_err() { return }
++    let mut tally = std::collections::BTreeMap::<(usize, String), u32>::new();
++    for seed in 0..600u64 {
++        let mut rng = Rng::new(0x00FF_5A3F_0000_u64 ^ seed);
++        let mut s = TermStore::new();
++        let (h, _arity, host, kind) = gen_wrong_off_sample(&mut rng, &mut s);
++        if kind != 3 || host == 3 { continue }
++        let class = match compile::compile_specialised(&s, h) {
++            None => "not compilable".to_string(),
++            Some(c) if tatic::verify::typing::well_typed(&s, h, c.frag.arity).is_none() => "ill-typed".to_string(),
++            Some(c) => {
++                let (ps, pt) = c.specialised.as_ref().map_or((&s, h), |(a, b)| (a, *b));
++                match tatic::proof::gate::gate(tatic_wasm::wasm::table(), ps, pt, &c.frag) {
++                    tatic::proof::gate::Verdict::Accepted => "Accepted".to_string(),
++                    tatic::proof::gate::Verdict::Rejected(l, _) => format!("Rejected {l:?}"),
++                    tatic::proof::gate::Verdict::NotCovered(r) => {
++                        let r = if r.starts_with("over the work") { "over the work budget" } else if r.contains("form a cycle") { "call cycle" } else { "other" };
++                        let a = tatic::proof::prove_closure_expr(ps, pt).is_some() || tatic::proof::prove_tail_recursive_universal(ps, pt).is_some();
++                        format!("NotCovered {r}; model provers {}", if a { "prove" } else { "fail" })
++                    }
++                }
++            }
++        };
++        *tally.entry((host, class)).or_default() += 1;
++    }
++    for ((host, class), n) in &tally { eprintln!("SUMMARY {} {class}: {n}", HOSTS[*host]); }
++}
++
++/// SPIKE (RC1 task b1): every wrong-arity term (kind 3, hosts 0-2), installed or not, run on a wide argument grid
++/// against the interpreter; counts installs and mismatches.
++#[test]
++fn rc1b1_sweep() {
++    if std::env::var("REPRO_SWEEP").is_err() { return }
++    let grid: Vec<i64> = (-60..=60).step_by(3).chain([775, 776, 777, 778, 779]).collect();
++    let (mut installed, mut mismatches, mut calls) = (0u32, 0u32, 0u64);
++    for seed in 0..600u64 {
++        let mut rng = Rng::new(0x00FF_5A3F_0000_u64 ^ seed);
++        let mut s = TermStore::new();
++        let (h, arity, host, kind) = gen_wrong_off_sample(&mut rng, &mut s);
++        if kind != 3 || host == 3 { continue }
++        let mut jit = JitEngine::new();
++        // First call installs (or not); then count mismatches over the grid.
++        let _ = jit.apply(&s, h, &vec![0; arity]);
++        if jit.stats.compiled == 1 { installed += 1 } else { continue }
++        for i in 0..grid.len().pow(arity as u32) {
++            let args: Vec<i64> = (0..arity).map(|j| grid[i / grid.len().pow(j as u32) % grid.len()]).collect();
++            let a = eval::apply_term(&s, h, &args);
++            let b = jit.apply(&s, h, &args);
++            calls += 1;
++            let agree = match (&a, &b) { (Ok(x), Ok(y)) => x == y, (Err(_), Err(_)) => true, _ => false };
++            if !agree { mismatches += 1; eprintln!("MISMATCH seed {seed} host {host} args {args:?}: {a:?} vs {b:?}"); }
++        }
++    }
++    eprintln!("SWEEP installed {installed}, calls {calls}, mismatches {mismatches}");
++}
