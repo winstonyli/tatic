@@ -416,7 +416,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`). That type-safety argument is fuzzed,
   not proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); checked by reading, 2026-11-14 (p2).
   Trigger: a census row whose closures differ in arity, a decision to curry every non-unary module, or a timing of
-  nested calls on modules that install today. Evidence: `proof/tests/gate.rs`,
+  nested calls on modules that install today. The first is met (2026-12-02): 312 distinct census terms are flat
+  modules of two widths (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1, "Second spike"). Evidence: `proof/tests/gate.rs`,
   `a_closure_call_at_another_arity_is_not_covered` (deleted 2026-11-19 with the flow width rule: `build` now declines
   its premise, a module where a closure of one width reaches a call of another, `ir::Module::flow_widths_agree`),
   verified 2026-11-19. Status: parked; decided
