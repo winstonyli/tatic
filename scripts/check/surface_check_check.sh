@@ -1,13 +1,7 @@
 #!/usr/bin/env bash
 # surface_check_check.sh: surface_check.sh passes prefix text, fails on a backslash lambda or `rec NAME .. =` in README.md or docs/*.md, and skips docs/runs.md and docs subfolders (temp root).
-here="$(cd "$(dirname "$0")" && pwd)"
-t=$(mktemp -d) && trap 'rm -rf "$t"' EXIT
-fail=0
+. "$(dirname "$0")/lib.sh"; tmp; guard=(bash "$here/surface_check.sh" "$t")
 mkdir -p "$t/docs/sub"
-want() { # <case> <rc> <grep text>
-  out=$(bash "$here/surface_check.sh" "$t"); rc=$?
-  { [ $rc = "$2" ] && echo "$out" | grep -qF "$3"; } || { echo "FAIL: $1 (rc=$rc)"; echo "$out"; fail=1; }
-}
 put() { # <file> <line>..: one line per argument, written as given
   f="$t/$1"; shift; printf '%s\n' "$@" > "$f"
 }
@@ -24,5 +18,4 @@ put README.md '(rec f (n) n)'
 put docs/runs.md '`\x. x` and rec f n = n'
 put docs/sub/b.md '`\x. x` and rec f n = n'
 want "docs/runs.md and docs subfolders are not scanned" 0 "surface_check: ok"
-[ $fail = 0 ] && echo "surface_check_check: ok"
-exit $fail
+finish

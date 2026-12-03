@@ -4,10 +4,11 @@
 # still does (the list only shrinks); and no Cargo.toml or .cargo/ file at any depth sets panic to abort (either quote,
 # any case, the -C flag or a CARGO_PROFILE_*_PANIC env entry). The kernel's work cap unwinds (tatic_kernel::within_work,
 # decision g1).
+. "$(dirname "$0")/lib.sh"
 cd "${1:-$(dirname "$0")/../..}" || exit 2
 list=scripts/check/catch_unwind_allowlist.txt
 allowed=$(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$list" | grep -v '^$' | sort)
-found=$(git ls-files 'crates/*.rs' | grep -vE '(^|/)tests(/|\.rs$)|_tests\.rs$|/testing/' | xargs -r grep -l 'catch_unwind' /dev/null | sort)
+found=$(git ls-files 'crates/*.rs' | not_test_code | xargs -r grep -l 'catch_unwind' /dev/null | sort)
 new=$(comm -13 <(echo "$allowed") <(echo "$found") | grep -v '^$')
 gone=$(comm -23 <(echo "$allowed") <(echo "$found") | grep -v '^$')
 [ -z "$new" ] || { echo "catch_unwind_check: catch_unwind outside test code and the allowlist ($list):"; echo "$new"; exit 1; }
