@@ -141,7 +141,7 @@ fn regenerate_held_lt() {
     let mut salts = 0;
     for salt in (HELD_SALT..).take(HELD_LT_SALTS) {
         salts += 1;
-        let seq = stream_sequences_over(&lt_stream_sets(), salt, &[held_levels(17)]).pop().unwrap();
+        let seq = stream_sequences_over(&lt_stream_sets(), salt, &[held_levels(17)]).pop().unwrap().all();
         for &(a, b) in seq.iter() {
             if !a.is_law(&b, STREAM_VARS) {
                 notlaw += 1;

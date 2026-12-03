@@ -352,11 +352,7 @@ pub fn join_eq(job: &mut Job, n: usize, k: usize, a: &Term, b: &Term) -> Option<
         // a stored path's result rests on its terms, as a met search's on its path's: they and their subterms
         Some((plan, mut stack)) => {
             if let Some(x) = &mut examined {
-                while let Some(q) = stack.pop() {
-                    if let (true, Node::Op(_, l, r)) = (x.insert(q), *q.node()) {
-                        stack.extend([l, r]);
-                    }
-                }
+                close(x, &mut stack);
             }
             Some(plan)
         }
@@ -371,6 +367,15 @@ pub fn join_eq(job: &mut Job, n: usize, k: usize, a: &Term, b: &Term) -> Option<
         }
     }
     found
+}
+
+/// Adds `stack`'s terms and their subterms to `x`, emptying `stack`; a term already in `x` has its subterms in it too.
+fn close(x: &mut hashbrown::HashSet<Term>, stack: &mut Vec<Term>) {
+    while let Some(q) = stack.pop() {
+        if let (true, Node::Op(_, l, r)) = (x.insert(q), *q.node()) {
+            stack.extend([l, r]);
+        }
+    }
 }
 
 /// The path to the subterm a join step is at: that subterm's index in its term's preorder (0 the root, then the left
@@ -518,13 +523,12 @@ type JoinPlace = [(usize, Term, Term, bool)];
 
 /// `t`'s join steps of at most `cap` nodes in all, in order: those at the root by `table.join`, then those in the left
 /// child, then the right; each passed to `visit` with its place, subterm, step index and match, while `visit` returns
-/// true; a rule whose `Need` is over the cap, or that is `blocked` (being proved), is skipped unmatched. Adds the subterms it walks to `examined`.
+/// true; a rule whose `Need` is over the cap, or that is `blocked` (being proved), is skipped unmatched.
 /// After a step (`order`), only one order of two steps at disjoint places is walked: the subtrees left of the step's path
 /// are skipped, as a step there and this one, the other taken first, reach the same term. `join_search` orders the walk
 /// only after a step that did not shrink the term (`JoinStep::order`), where the cap cannot stop the other order's middle
 /// term, so a search reaches the same terms at each depth as unordered: the same rules and M on salts 1-5, 6% less search
 /// time (docs/tier-cycle/, "The order made exact").
-#[allow(clippy::too_many_arguments)]
 pub(super) fn join_walk(
     t: Term,
     order: Option<StepPath>,
@@ -532,13 +536,11 @@ pub(super) fn join_walk(
     blocked: &[RuleKey],
     cap: usize,
     up: &mut Vec<(usize, Term, Term, bool)>,
-    examined: &mut Option<hashbrown::HashSet<Term>>,
     visit: &mut impl FnMut(&JoinPlace, Term, usize, &[Option<Term>; RULE_VARS], usize) -> bool,
 ) -> bool {
     crate::work::count(crate::work::Site::Walk);
-    if let Some(x) = examined {
-        x.insert(t);
-    }
+    #[cfg(test)]
+    walked::note(t);
     let size = t.size();
     let room = cap as isize - size as isize;
     for (i, need) in table.join_index.get(&t) {
@@ -555,7 +557,7 @@ pub(super) fn join_walk(
         for (right, c) in [(false, a), (true, b)] {
             let Some(order) = order.map_or(Some(None), |p| p.child(a, right)) else { continue };
             up.push((o, a, b, right));
-            let go = join_walk(c, order, table, blocked, cap - (size - c.size()), up, examined, visit);
+            let go = join_walk(c, order, table, blocked, cap - (size - c.size()), up, visit);
             up.pop();
             if !go {
                 return false;
@@ -657,6 +659,73 @@ impl Reached {
     }
 }
 
+/// each reached term by its `sh`
+type Seen = hashbrown::HashTable<(u64, Reached)>;
+
+/// The most entries a table of a `JoinArena` keeps its room for between searches: a search that grew one past this frees it.
+const ARENA_KEEP: usize = 1024;
+
+/// The tables of one `join_search`, which its job keeps between searches so each starts with the room the last grew
+/// (a search reaches 55 terms on average, so tables built fresh doubled about four times each: `docs/runs/2026-12-03/scripts/tp3_growth.py`).
+/// `join_search` takes it, leaves it empty and puts it back; nothing in it is read in table order (`seen` is only looked
+/// up, `pending` pops by a total order) or outlives a search (`store`'s indices are into this search's `store`).
+#[derive(Default)]
+pub struct JoinArena {
+    /// each side's reached terms
+    seen: [Seen; 2],
+    /// each side's reached terms with their depth, and those not yet expanded by (depth plus size, index): least first, in
+    /// the order reached among equals
+    store: [Vec<(Reached, usize)>; 2],
+    pending: [BinaryHeap<Reverse<(usize, usize)>>; 2],
+    /// `join_walk`'s path
+    up: Vec<(usize, Term, Term, bool)>,
+    /// the terms the search expanded, when it traces: a failed search's examined set is their subterms
+    expanded: Vec<Term>,
+}
+
+impl JoinArena {
+    /// Empty, each table keeping its room unless that passed `ARENA_KEEP`.
+    fn reset(&mut self) {
+        for s in &mut self.seen {
+            if s.capacity() > ARENA_KEEP { *s = Seen::new() } else { s.clear() }
+        }
+        for s in &mut self.store {
+            if s.capacity() > ARENA_KEEP { *s = vec![] } else { s.clear() }
+        }
+        for p in &mut self.pending {
+            if p.capacity() > ARENA_KEEP { *p = BinaryHeap::new() } else { p.clear() }
+        }
+        if self.up.capacity() > ARENA_KEEP { self.up = vec![] } else { self.up.clear() }
+        if self.expanded.capacity() > ARENA_KEEP { self.expanded = vec![] } else { self.expanded.clear() }
+    }
+}
+
+/// The old computation of a failed search's examined set, kept as the test oracle: every node `join_walk` visits goes into
+/// a set of this thread (`join_search` starts one when it traces and compares it with the new set at the end of a failed
+/// search, so every test that runs a traced search checks them equal).
+#[cfg(test)]
+pub(super) mod walked {
+    use super::*;
+    thread_local! {
+        static WALKED: std::cell::RefCell<Option<hashbrown::HashSet<Term>>> = const { std::cell::RefCell::new(None) };
+    }
+    pub fn start(on: bool) {
+        WALKED.with(|w| *w.borrow_mut() = on.then(Default::default));
+    }
+    pub fn note(t: Term) {
+        WALKED.with(|w| w.borrow_mut().as_mut().map(|s| s.insert(t)));
+    }
+    pub fn take() -> Option<hashbrown::HashSet<Term>> {
+        WALKED.with(|w| w.borrow_mut().take())
+    }
+    pub fn check(examined: Option<&hashbrown::HashSet<Term>>) {
+        let walked = take();
+        if let (Some(w), Some(x)) = (walked, examined) {
+            assert!(&w == x, "a failed search's examined set is the subterms of its expanded terms: walked {} terms, closed {}", w.len(), x.len());
+        }
+    }
+}
+
 /// `join_eq`'s search, adding the terms it examined to `examined`. A step's term is looked up among those reached by its
 /// `sh` and `is_step` before anything is made, so only new terms' rewritten subterms are made (58% of a cmp3d mine's steps
 /// reached a term its side had: docs/tier-cycle/, "Lazy join steps"); the spine above one is made only when the search
@@ -664,8 +733,11 @@ impl Reached {
 /// and plans only on the path that meets. With `feed`, a met path goes to the store the job feeds.
 fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrown::HashSet<Term>>, feed: bool) -> Option<PlanRc> {
     let (cap, visit, t0) = (a.size().max(b.size()) + 2, join_visit(job), std::time::Instant::now());
-    // each reached term by its `sh`
-    type Seen = hashbrown::HashTable<(u64, Reached)>;
+    let mut arena = std::mem::take(&mut job.join_arena);
+    let JoinArena { seen, store, pending, up, expanded } = &mut arena;
+    let tracing = examined.is_some();
+    #[cfg(test)]
+    walked::start(tracing);
     let get = |seen: &Seen, t: Term| seen.find(t.sh(), |e| e.0 == t.sh() && e.1.is(t)).expect("reached").1.step();
     let path = |seen: &Seen, mut t: Term| -> PlanRc {
         let mut steps = vec![];
@@ -675,28 +747,27 @@ fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrow
         }
         steps.into_iter().rev().reduce(|a, b| Plan::trans(job, a, b)).unwrap_or_else(|| Plan::refl(job, &t))
     };
-    let mut seen: [Seen; 2] = [Seen::new(), Seen::new()];
     for (side, t) in [(0, a), (1, b)] {
         seen[side].insert_unique(t.sh(), (t.sh(), Reached::Side(*t)), |e| e.0);
+        store[side].push((Reached::Side(*t), 0));
+        pending[side].push(Reverse((t.size(), 0)));
     }
-    // each side's reached terms with their depth, and those not yet expanded by (depth plus size, index): least first, in
-    // the order reached among equals
-    let mut store = [vec![(Reached::Side(*a), 0)], vec![(Reached::Side(*b), 0)]];
-    let mut pending: [BinaryHeap<Reverse<(usize, usize)>>; 2] = [BinaryHeap::from([Reverse((a.size(), 0))]), BinaryHeap::from([Reverse((b.size(), 0))])];
     let table = &*job.rules().table;
     let mut met_path: Vec<(Term, StoredStep)> = vec![];
     let found = (|| {
-        let mut up = vec![];
         while !pending[0].is_empty() && !pending[1].is_empty() && seen[0].len() + seen[1].len() <= visit {
             let s = (pending[0].len() > pending[1].len()) as usize;
             let Reverse((_, i)) = pending[s].pop().expect("pending");
             let (r, depth) = store[s][i];
             let t = r.make();
+            if tracing {
+                expanded.push(t);
+            }
             let mut met = None;
             let (here, there) = seen.split_at_mut(1);
             let (mine, other) = if s == 0 { (&mut here[0], &there[0]) } else { (&mut there[0], &here[0]) };
             let order = r.step().and_then(|s| s.order(t));
-            join_walk(t, order, table, &job.blocked, cap, &mut up, examined, &mut |up, x, eq, sub, cap| {
+            join_walk(t, order, table, &job.blocked, cap, up, &mut |up, x, eq, sub, cap| {
                 let e = &table.join[eq];
                 let (h, size) = subst_sig(&e.to, sub);
                 if size > cap || h == x.sh() && is_subst(x, &e.to, sub) {
@@ -744,11 +815,7 @@ fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrow
                     }
                 }
                 // with their subterms
-                while let Some(q) = stack.pop() {
-                    if let (true, Node::Op(_, l, r)) = (x.insert(q), *q.node()) {
-                        stack.extend([l, r]);
-                    }
-                }
+                close(x, &mut stack);
             }
             // `this side = u` and `other side = u`
             let (here, there) = (Plan::trans(job, path(&seen[s], t), step_plan(job, &step)), path(&seen[1 - s], u));
@@ -757,7 +824,16 @@ fn join_search(job: &mut Job, a: &Term, b: &Term, examined: &mut Option<hashbrow
         }
         None
     })();
+    // a failed search examined every node it walked: the subterms of the terms it expanded (a step's walk skips only
+    // children left of its path, subterms of the term it came from, which was expanded before)
+    if let (None, Some(x)) = (&found, &mut *examined) {
+        close(x, expanded);
+    }
+    #[cfg(test)]
+    walked::check(examined.as_ref().filter(|_| found.is_none()));
     let (reached, nanos) = ((seen[0].len() + seen[1].len()) as u64, t0.elapsed().as_nanos() as u64);
+    arena.reset();
+    job.join_arena = arena;
     if let Some(JoinStoreUse::Feed(st)) = job.join_store.as_mut() {
         for (to, step) in met_path {
             st.add(to, step);
@@ -812,4 +888,26 @@ fn serving_joins_with_a_budget_of_20000_unless_overridden() {
     let mut job = Job::new(Setup::with_env(vec![("JOIN_VISIT".into(), "100".into())]));
     job.visit = Some(50);
     assert_eq!(join_visit(&job), 50);
+}
+
+/// A job's arena is empty after each search and its searches match a fresh job's; a table that grew past `ARENA_KEEP` is
+/// shed, one under it keeps its room.
+#[test]
+fn the_search_arena_is_empty_between_searches_and_sheds_a_huge_table() {
+    let job = &mut Job::new(Setup::process());
+    for (a, b) in [("xor(xor(x, y), z)", "xor(z, xor(y, x))"), ("sub(x, y)", "sub(0, sub(y, x))"), ("add(x, y)", "add(y, x)"), ("sub(x, y)", "sub(0, sub(y, x))")] {
+        let (a, b) = (parse_term(a), parse_term(b));
+        let (kept, fresh) = (job.spent(|job| join_eq(job, 4, 3, &a, &b).is_some()), Job::new(Setup::process()).spent(|job| join_eq(job, 4, 3, &a, &b).is_some()));
+        assert_eq!((kept.0, kept.1.join.reached), (fresh.0, fresh.1.join.reached));
+        let arena = &job.join_arena;
+        assert!(arena.seen.iter().all(|s| s.is_empty()) && arena.store.iter().all(|s| s.is_empty()) && arena.pending.iter().all(|p| p.is_empty()) && arena.up.is_empty());
+    }
+    let arena = &mut job.join_arena;
+    assert!(arena.seen[0].capacity() > 0 && arena.store[0].capacity() > 0, "the room is kept");
+    let room = arena.store[0].capacity();
+    arena.pending[0].extend((0..2 * ARENA_KEEP).map(|i| Reverse((i, i))));
+    arena.up.resize(2 * ARENA_KEEP, (0, parse_term("x"), parse_term("x"), false));
+    arena.reset();
+    assert!(arena.pending[0].capacity() == 0 && arena.up.capacity() == 0, "the big ones are shed");
+    assert_eq!(arena.store[0].capacity(), room, "a small one keeps its room");
 }

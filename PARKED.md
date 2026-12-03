@@ -490,7 +490,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   check, where growth is about half the first check's 16 MB read misses: a first check and a repeat with the capacity
   kept differed, paired, by +4.7 ± 5.0 ms of about 490 at d = 13 and -0.8 ± 2.0 of 113 at d = 11 (untimed; doc 15,
   "Where the excess goes, profiled (2026-11-09)"), so presizing is worth at most about 3% there and a miss share alone
-  no longer meets the trigger; a timed A/B must.
+  no longer meets the trigger; a timed A/B must. Counted in `join_search` (2026-12-03, `docs/superpowers/plans/2026-12-02-cleanup.md`,
+  "TP3"): one arena of its tables per job, kept between searches, is -1.5% of a cold loop's retired instructions (best -2.0%), so
+  growth there was a visible share by count.
   (j) *The id arena's own parked items*: raw-`Ref` walks for `inst_rec`, `uses`, `conv_whnf`; a bitset for
   `hc::exceeds`; variable-length (12 B) nodes; in-process collection of the persistent space; a shared frozen
   persistent space; compiled code reading ids. The profile at 3407 shows no `resolve` ("Id arena Stage 3";
@@ -593,35 +595,6 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **Native Defender real-time-protection check when the service is running** — why: the `Component[2].fEnable` offset was not verified; the service is stopped on this machine (checked again 2026-11-22), so the tool falls back to one PowerShell. Trigger: verify the offset against `Get-MpComputerStatus` on a machine with the service up (the user's call). Evidence: `docs/tier-cycle/` ("Survey: workflow time outside the sweep"). Status: parked (untested).
 - **Sweep-worker deferred bugs: unchecked Unix `dup`/`dup2` in `stdio`; case-sensitive `process_start` prefix match; a panic during flush leaves the std handle on a dropped `File`** — why: deferred as minor. Trigger: none stated. Evidence: `docs/tier-cycle/` ("A persistent worker for the sweep's children"). Status: parked.
 - **A shorter quiet wait before each `runs time` round (`--quiet-secs` 10 against 60)** — why: the waits were 37 of `lazy-quiet`'s 69 minutes, but an A/A at 10 s under a busier machine gave 1 clean round of 9 (run `2026-10-19-lazy-aa-q10`), which cannot be told apart from the load having changed since. Trigger: A/B wall time matters again; the test is the two waits alternating in one session (an A/A at each), comparing clean rounds per hour and the noise around each run order's mean. Evidence: `docs/tier-cycle/`, "A shorter quiet wait before each round", verified 2026-10-19. Status: parked.
-- **Build the stream sequence lazily, only as far as it is read** — what: a sweep
-  reads only positions under about 1200 of the loops' 58125-law sequence (phases 1-3's first 300 laws, stride 4) and,
-  since 66a9810, about the first 2600 of the extras' 230801-law 4-growth one (salt 1, until 6 × 319 laws pass the
-  filter); the 4-growth build took 28.4 s on 4 threads (4 × 28.4 s is about 12% of salt 1's 959 s of job CPU, an
-  estimate) and a sweep peaks at 5-6 GB (runs `2026-10-28-land-n319`, `-mjv-j250`, `-mjv-j100`). At a mines' join
-  budget of 100 it was profiled: 34.0% of the sweep's busy samples, and the 2-growth build 12.4% more (run
-  `2026-10-28-mjv-prof`). Before 66a9810 the extras read phase 0's first 1650 of the 2-growth one. `stream_laws`
-  filters (class-table normal forms, width-8 values) after `shuffled(laws, salt)`, so lazy streams stopped at the read
-  prefix give identical laws (cleanup plan CU17); a memo of normal forms in the same filter (CU16) landed 2026-10-29
-  as F1 (`docs/tier-cycle/`, "F1 landed"). Why not (2026-10-27): growing and grouping a stream's terms
-  (`pool_conjectures`) is paid in full either way, and since the per-tuple `verdict` loop went (CU15) the filter is
-  2.6% of a base sweep's samples against 5.8% for grouping; the sequence as a whole fell from 109.5 to 23.3 s and is
-  10.6%. The lazy build saved at most that 2.6% then, and it changes `stream_sequence`'s interface (a length per
-  caller, or a locked lazy type). The sequence's wall share went instead to building the 56 independent streams in
-  parallel (cleanup plan CU18: 16.1 to 5.4 s on 4 threads, `docs/tier-cycle/`, "The streams in parallel"). The
-  4-growth build is the same shape, and laziness again saves at most its filter: 33% of that build at budget 100, about
-  11% of the sweep, while
-  grouping is 52% of it (about 18% of the sweep: the exhaustive width-4 value vectors and, until `cd7dacb`, each
-  term's 4097-byte group key) and growth and sorting the rest, all paid in full (`docs/tier-cycle/`, "A join budget
-  for the mines alone"). Trigger: the filter grows again (a costlier open or refutation check), or the 4-growth
-  build's cost matters: met when the mines' join budget landed at 100 (2026-10-30). Evidence: runs
-  `2026-10-26-cu14-base-prof` and `2026-10-27-cu17-base-prof` (`PROF_PARENTS` split of `stream_laws`, 2026-10-27),
-  `2026-10-28-mjv-prof` (`PROF_THREAD` by the builds' thread ids); `docs/tier-cycle/`, "One exhaustive check for
-  both". A probe split the build and found the loops' 2-growth build inside the extras' 4-growth one
-  (`docs/tier-cycle/`, "Grouping the streams' terms, and the 2-growth build inside the 4-growth one", run
-  `2026-10-28-stream-probe`; since 2026-11-08 the first is derived from the second, `streams::stream_sequences`), and value-class ids for grouping were chosen (2026-10-28). Since F1 the filter is 35.6% of the pin
-  test's busy samples against 43.1 before (runs `2026-10-29-f1-prof`, `-f3-prof`), so a lazy build saves less.
-  Status: decided against (2026-10-27; the hold for the join budget's landing is released, 2026-11-22: grouping stays
-  the larger lever; re-weigh on a fresh profile).
 - **Cheaper first asks in the stream builds** — what: the once-per-process work `Classes::normalize` does for a term
   it has not seen (6.78 s, 14.8% of a quiet one-thread 4-growth build before `cd7dacb`; 1.00 s of it was
   `bitwise_holds`' exhaustive inputs, built once per process since F3, `docs/tier-cycle/`, "F3 landed"). Pieces,
@@ -689,6 +662,16 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 
 ## Term representation and canonical forms
 
+- **One term type shared by the three term languages (w3)** — what: the source `Term` (`crates/tatic/src/lang/term.rs`),
+  church-bv's `op(a, b)` terms and the kernel's `Expr` are three types with no shared form; a shared one would name a
+  term by a content hash, so a second process or a wire format could exchange them. Why parked: no consumer, and a cost
+  on the hot path: church-bv's terms are hash-consed pointers and `Term::op` costs 42 to 87 ns a call, against 385 to
+  401 ns for blake3 over the node's 66 bytes alone, 458 to 587 ns with the table lookup, and 248 to 268 ns behind an
+  id-keyed cache (replay of two recorded jobs' op calls; the larger one's extra is 1.6 to 5.1% of its cold wall and 9.2
+  to 28.8% of its warm wall). The walks the types could share are already one helper each (`Term::map_subterms`,
+  church-bv's `Term::map_children`). Trigger: a second process needs tatic's or church-bv's terms. Evidence:
+  `docs/superpowers/spikes/2026-12-01-w3-blake3-replay-spike.patch`, run `2026-12-01-w3-spike`, verified 2026-12-03
+  against its log. Status: parked.
 - **Unordered binders and commutative canonical forms** — what: three linked options, held together. (1) The source
   `Term`'s binder: keep positional `Abs` chains (recommended), labelled holes filled by name (Garrigue style), a
   sequent-shaped `Cut` node over a record of typed holes (source `Term` only), or hole records replacing the kernel's
