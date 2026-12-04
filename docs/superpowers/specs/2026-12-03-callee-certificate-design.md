@@ -61,9 +61,10 @@ Where F2 can come from is the design question.
   declines, never `Accepted`); the own-position case of the pairing needed a new fixture; the store-order mutant's
   record was reachable only through an entry parameter (the finding below). `a_closure_cycle_is_not_covered` had its
   cycle only through the width's whole set and is rightly `Accepted`; a control whose class edges close a cycle is
-  declined by `call_cycle`. **One finding:** with an empty class read as "calls nothing", a mutated record
-  reached only through an entry parameter is `Accepted` where main gives `Rejected(Walk)`. The record is dead only if
-  no closure reaches an entry parameter, which rests on F3.
+  declined by `call_cycle`. **One finding, kept (decided 2026-12-04, D1):** an empty class is an empty
+  table, so a mutated record reached only through an entry parameter is `Accepted` where main gives `Rejected(Walk)`
+  (main puts every `Pointer` record of the width in the set). The record is dead only if no closure reaches an entry
+  parameter, which rests on F3.
 - **Gate work** (g4): quadratic in the unshared position count, and the 103 terms over 2^23 are large modules from
   one fuzz; 12 sampled fit in 2^25. On the 1058, unsharing costs 1.027 times the gate work in total (median 1.018, at
   most 1.64). `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)".
@@ -96,8 +97,9 @@ call is resolved through its head's class); the gate's width check (e deletes it
   unknown call that calls its own parameter reaches every such lambda, itself included. f therefore replaces
   `any_args` and `any_ret`: an unknown call joins its arguments to the parameters, and its value to the return, of
   each lambda seeded in its head's class, repeated until no class changes (a unification with a fixpoint; sound by
-  the same induction, since the call can enter only those lambdas). A call whose head's class holds no lambda is
-  declined, never read as calling nothing. A nested call's later hops read their head from the earlier hop's return
+  the same induction, since the call can enter only those lambdas). A call whose head's class holds no lambda reaches
+  an empty table (D1) and answers `z` on both sides, as main treats it today; that rests on F3, since only an entry
+  parameter's class is empty in a well typed term. A nested call's later hops read their head from the earlier hop's return
   class. Rests on `well_typed` and `jit/shape.rs`, as the width check already does.
 - **e. Class checked by running** (no surveyed system has its proof backing). Take c, and drop F2 from the gate:
   accept a class the compiler guessed, and make the engine answer a class-miss trap of installed code by the
@@ -119,22 +121,35 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
 
 ## Design (c with f; D5 is what e adds)
 
-- **D1 One class mechanism.** `Ins::CallIndirect` carries the table only; the table's declared width is the wasm type.
-  The module's table list (each a sorted set of positions) replaces `dynamic_set`/`dynamic_sets` and the `dynamic`
-  argument of `machine.rs#callees`; `call_cycle` runs over the same sets, so a class that closes no cycle is acyclic
-  by the existing check, which stays as the invariant. The table list moves out of the header `Item::Text` that
-  `jit/lower_wat.rs` writes into typed module data carried by `CompiledFragment`; `print.rs` prints it and
-  `call_indirect $tbl (type $tyW)`, so the gate reads the printed text.
+- **D1 One class mechanism.** `Ins::CallIndirect(t)` names an index into the module's table list, `&[Dispatch]` with
+  `Dispatch { width, members }` (members a sorted set of positions; `width` is kept because an empty table has no member
+  to give it). The list replaces `dynamic_set`/`dynamic_sets` and the `dynamic` argument of `machine.rs#callees`;
+  `call_cycle` runs over the same sets, so a class that closes no cycle is acyclic by the existing check, which stays as
+  the invariant. The machine's one `call_indirect` arm keeps its loop, over the tables, testing the operand against the
+  table index (not one chain per instruction: no new ctor). The table list moves out of the header `Item::Text` that
+  `jit/lower_wat.rs` writes into typed module data carried by `CompiledFragment`; `print.rs` prints `(table $tK n
+  funcref)`, one `elem` segment per member and `call_indirect $tK` with an inline type use of the table's width (no
+  `(type $tyW)` header), and the gate pairs the typed list. The width rule survives only as the test-only
+  `testing/width_reach.rs#by_width`, which lowers classless IR (random-IR fuzz, hand-built fixtures).
+  **An empty class is an empty table** (decided 2026-12-04): a call whose head's class holds no lambda dispatches over
+  no member and answers `z` on both the machine and the source side, as main treats such a call. That rests on F3
+  (entry parameters are never closures); the consequence is in Measured facts.
 - **D2 Positions.** `compile.rs#Combinators` gives every lambda occurrence its own position: always unshare, which
   removes the cycle pre-check, the second build and a decision. Stage 2 measures it on the 1058 terms the gate Accepts
   now; if its bound is exceeded, fall back to a conditional second build (parked, trigger: that bound).
 - **D3 Occurrences and sites.** A position is named by its owner's position and the lambda's ordinal in the owner's
-  body, in the order the source reading walks it; `pos_of` (today `Hash -> position`, first match, in `gate.rs#build`,
-  `pairing`, `parse`, `callee_heads` and `widths.rs`) takes that pair. A call site is named the same way (owner,
-  ordinal of the call), so the gate pairs each `call_indirect`'s table with its own site's class, not with the
-  owner's union. The compiler's registry is checked against the gate's count, not trusted.
-- **D4 One flow reading.** `widths.rs#closures` returns the classes; `compile.rs#build` calls it (after
-  `build_unchecked`, which already has the sources) for the width rule, the nest flag and the tables it prints.
+  body; `pos_of` (today `Hash -> position`, first match, in `gate.rs#build`, `pairing`, `parse`, `callee_heads` and
+  `widths.rs`) takes that pair. The gate's one walk numbers the positions (the entry first, then 0, 1, ..., each
+  occurrence the next number) and the compiler reads them, so there is no second counter to agree with. A call site is
+  named the same way (owner, ordinal of the call), the ordinal in emission (post-) order: a call's head, then each
+  argument, then its `call_indirect` (a nested call's hop `j` right after argument `j`, an argument's own calls
+  first). The gate pairs each `call_indirect`'s table (`frag.tables[t]`, in visit order) with its own site's class, not
+  with the owner's union; the static-call half is a per-owner set comparison. The compiler's registry is checked
+  against the gate's numbering, not trusted: a registry that differs from it is `Rejected(Pairing)` (`NotCovered` would
+  let a swapped registry reach `jit.rs#kernel_verify`).
+- **D4 One flow reading.** `gate/widths.rs` becomes `gate/reach.rs` (its tests `gate_reach.rs`, its type `Reach`);
+  `closures` returns the classes, positions and calls; `compile.rs#build` calls it first (then `build_unchecked` with
+  its positions) for the width rule, the nest flag and the tables it prints.
   `ir::Flow`, `Module::flow_widths_agree`, `Module::unary`'s use in `build` and the agreement test are deleted;
   `flow_probe_tests.rs#SHAPES` moves to the gate's tests with its expected answers asserted directly. The gate's
   reading is trusted, so the compiler may use it; the reverse is what the independence test forbids.
@@ -153,7 +168,7 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
   (a member dropped) must be `Rejected`, under e it must show installed then rerun in `stats` (reached only off the
   samples, like `OFF_SAMPLE` 777).
 - **Adds:** table printing and the table list (about 40 lines, trusted, counted with the printer); under f the
-  position on each seed, the fixpoint and the per-site read-out (a delta to `widths.rs`, trusted); under e the
+  position on each seed, the fixpoint and the per-site read-out (a delta to `widths.rs`, renamed `reach.rs` at D4, trusted); under e the
   per-site class in `Flow` (untrusted), the occurrence count in the gate (about 30) and the rerun (about 20).
 - **Parks (same commit as stage 1):** real recursion stays cyclic under every class; the conditional second build
   (D2); b; e, if f is built (trigger: terms f's unification cannot separate, counted at stage 2). Docs to fix when
@@ -173,11 +188,14 @@ class cost time, at the price of `apply`'s contract; with f's reach at 746 of 74
    acyclic within a few terms of 746; it gave 435 and 643 Accepted and 746 acyclic.
 1. **Tables, no narrowing.** Per-class tables with every class the width set; the table list moved to typed module
    data. Pass: `bash scripts/check/all.sh`, `proof/tests/baseline.rs#VERDICTS` unchanged, wasm bytes unchanged except
-   the table declarations (goldens regenerated and diffed; the table cost is measured here), the mutant test above.
+   the table declarations (goldens regenerated and diffed; the table cost is measured here), and a mutant table (a member
+   dropped, two tables' members swapped, a `Pointer` record of another width added) is `Rejected(Pairing)`.
 2. **Classes and unshared positions.** Pass: stage 0's counts on the real build; a module whose class edges close a
-   cycle is declined and an empty class is declined (the controls stage 0 lacked); the compile fuzz and the
-   over-application fuzz pass with the rewritten guard; the 1058 Accepted terms keep their verdicts, with wasm and
-   gate work within a bound set from stage 1's table measurement (1.2 times median is a guess to revise there).
+   cycle is declined, and a mutant that empties or drops a member of a non-empty table is `Rejected(Pairing)` (the
+   controls stage 0 lacked); `twice`, `iterate` and `inconsistent_arity_*` stay compiled and `Accepted` (an empty class
+   is an empty table); the compile fuzz and the over-application fuzz pass with the rewritten guard; the 1058 Accepted
+   terms keep their verdicts, no exception, with wasm and gate work within a bound set from stage 1's table measurement
+   (1.2 times median is a guess to revise there).
 3. **Delete** the provers and the scope API as their own plan (RC1, RC2), once the install census shows prover-only
    installs equal to the named residue, the over-budget terms. Retiring then sends them to the interpreter, and the
    fuzz's `universal_proof_count > 0` and `kernel_verified_count > 0` assertions change with it.
