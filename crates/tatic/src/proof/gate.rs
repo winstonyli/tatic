@@ -16,7 +16,7 @@ use tatic_wasm::encoding::{holds, low_bits};
 use tatic_wasm::machine::sim::prove;
 use tatic_wasm::machine::source::{src_fn, Src, CELL_BYTES};
 use tatic_wasm::machine::statement::{call_cycle, statement, ModEntry, SrcFn};
-use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, Class, EnvAccess, Entry, Machine, Table};
+use tatic_wasm::machine::{callees, dynamic_set, shape_check, Class, EnvAccess, Entry, Machine, Table};
 
 use crate::jit::compile::CompiledFragment;
 use crate::jit::shape::{classify, free_vars, peel, Shape};
@@ -255,11 +255,17 @@ fn width_check(store: &TermStore, frag: &CompiledFragment) -> Result<(), String>
 /// calls (its closed heads, by the registry's positions, and the dynamic set of each closure call's width) are the
 /// positions the record's code calls (`callees`, which leaves out the record's own position, so the source side does too).
 /// So a statement built from the sources is about the functions the code calls, and `SEnv::call` and `SEnv::call_dyn`
-/// find each callee. The widths are `width_check`'s.
+/// find each callee. The widths are `width_check`'s. Each table of the fragment holds exactly the `Pointer` records of its
+/// width (`dynamic_set`), so the tables the code names are the sets the source reading takes.
 fn pairing(store: &TermStore, frag: &CompiledFragment, closures: Option<&Closures>) -> Result<(), String> {
     let (sources, records) = (frag.sources(), frag.records());
     let pos_of = |x: Hash| sources.iter().position(|s| *s == Some(x));
-    let dynamic = dynamic_sets(&records);
+    for (t, d) in frag.tables.iter().enumerate() {
+        let want = dynamic_set(&records, d.width);
+        if d.members != want {
+            return Err(format!("table {t} (width {}) holds {:?}, the module's closures of that width are {want:?}", d.width, d.members));
+        }
+    }
     for (p, (src, rec)) in sources.iter().zip(&records).enumerate() {
         let (Some(h), Some(rec)) = (src, rec) else {
             if src.is_some() != rec.is_some() {
@@ -270,7 +276,7 @@ fn pairing(store: &TermStore, frag: &CompiledFragment, closures: Option<&Closure
         let mut from_source: BTreeSet<usize> = callee_heads(store, *h).into_iter().map(|c| pos_of(c).unwrap_or(usize::MAX)).collect();
         from_source.extend(closures.iter().flat_map(|c| c.call_widths(p)).flat_map(|a| dynamic_set(&records, a)));
         from_source.remove(&p);
-        let from_code: BTreeSet<usize> = callees(p, &rec.code, &dynamic).into_iter().collect();
+        let from_code: BTreeSet<usize> = callees(p, &rec.code, &frag.tables).into_iter().collect();
         if from_source != from_code {
             return Err(format!("position {p}: the source calls {from_source:?}, the code {from_code:?}"));
         }
@@ -314,14 +320,14 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
             },
         });
     }
-    shape_check(table, &records).map_err(|m| Verdict::Rejected(Layer::Shape, m))?;
-    if let Some(p) = call_cycle(&records) {
+    shape_check(table, &records, &frag.tables).map_err(|m| Verdict::Rejected(Layer::Shape, m))?;
+    if let Some(p) = call_cycle(&records, &frag.tables) {
         return Err(Verdict::NotCovered(format!("the module's calls form a cycle through position {p}")));
     }
     pairing(store, frag, closures.as_ref()).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
     let module: Vec<Option<ModEntry>> = records.iter().zip(&fns).map(|(r, f)| Some(ModEntry { entry: (*r)?, src: &**(f.as_ref()?) })).collect();
     let w = Machine { n: N, fw: 0, table };
-    Ok((statement(&w, &module, frag.entry_pos), prove(&w, &module, frag.entry_pos)))
+    Ok((statement(&w, &module, frag.entry_pos, &frag.tables), prove(&w, &module, frag.entry_pos, &frag.tables)))
 }
 
 /// The verdict on `frag`, the compiled form of `h`, at n = 64: `build`'s `Err` as it is; else the generator's refusal is

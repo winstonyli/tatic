@@ -6,6 +6,7 @@
 use tatic_wasm::machine::Ins;
 
 use super::gate::{gate_big, lowered_with, rewrite_code};
+use crate::testing::ins_mutate::table_index;
 use crate::jit::compile::{build, build_unchecked};
 use crate::jit::JitEngine;
 use crate::lang::term::{Hash, TermStore};
@@ -88,12 +89,12 @@ fn every_way_a_call_reaches_a_closure_of_another_width_is_not_covered() {
     }
 }
 
-/// A call whose width is swapped in the accepted module's code reaches the wrong width's set: the gate refuses it.
+/// A call whose table is swapped in the accepted module's code reaches the wrong width's set (or a table past the list): the gate refuses it.
 #[test]
 fn a_call_with_its_width_swapped_in_an_accepted_module_is_not_accepted() {
     let mut swapped = 0;
     for src in [TWO_WIDTHS, RETURNED_AT_ITS_WIDTH] {
-        for (from, to) in [(2usize, 3usize), (3, 2), (2, 1)] {
+        for (from, to) in [(0usize, 1usize), (1, 0), (0, 2)] {
             let (s, h, frag) = lowered_with(src, build);
             let shown = format!("{:?}", frag.module);
             let hit = std::cell::Cell::new(false);
@@ -112,6 +113,52 @@ fn a_call_with_its_width_swapped_in_an_accepted_module_is_not_accepted() {
         }
     }
     assert!(swapped >= 2, "only {swapped} calls swapped");
+}
+
+/// A table that is not the set of the module's `Pointer` records of its width is `Rejected(Pairing)`: a member dropped,
+/// members swapped between the two tables, and a `Pointer` record whose width moved to the other table's (records are
+/// indexed by position, entry last, so a record cannot be added without renumbering them).
+#[test]
+fn a_dropped_table_member_is_rejected() {
+    use crate::jit::compile::Item;
+    use crate::proof::gate::Layer;
+    use tatic_wasm::machine::EnvAccess;
+    let mut tried = 0;
+    for src in [TWO_WIDTHS, RETURNED_AT_ITS_WIDTH] {
+        let base = || lowered_with(src, build);
+        let (_, _, frag) = base();
+        let shown = format!("{:?} {:?}", frag.tables, frag.module);
+        let (lo, hi) = (table_index(&frag, 2), table_index(&frag, 3));
+        assert!(frag.tables.iter().all(|d| !d.members.is_empty()), "an empty table in {shown}");
+        let mut cases: Vec<(&str, Box<dyn Fn(&mut crate::jit::compile::CompiledFragment)>)> = vec![
+            ("a member dropped", Box::new(move |f| {
+                f.tables[hi].members.pop();
+            })),
+            ("members swapped", Box::new(move |f| {
+                let (a, b) = (f.tables[lo].members.clone(), f.tables[hi].members.clone());
+                (f.tables[lo].members, f.tables[hi].members) = (b, a);
+            })),
+        ];
+        cases.push(("a record of another width", Box::new(move |f| {
+            let entry = f
+                .module
+                .iter_mut()
+                .find_map(|i| match i {
+                    Item::Func { entry, .. } if entry.env == EnvAccess::Pointer && entry.width == 2 => Some(entry),
+                    _ => None,
+                })
+                .expect("a Pointer record of width 2");
+            entry.width = 3;
+        })));
+        for (what, mutate) in cases {
+            let (s, h, mut frag) = base();
+            mutate(&mut frag);
+            tried += 1;
+            let v = gate_big(s, h, frag);
+            assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, _)), "{what}: {v:?} for {shown}");
+        }
+    }
+    assert_eq!(tried, 6);
 }
 
 /// The gate's term-level check and the IR's (`ir::Module::flow_widths_agree`) are two readings of one rule: on every

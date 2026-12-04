@@ -222,7 +222,7 @@ fn every_function_header_declares_exactly_its_scratch_locals() {
             for (pos, rec) in frag.records().iter().enumerate() {
                 let Some(e) = rec else { continue };
                 let mut text = String::new();
-                tatic_wasm::print::print_func(tatic_wasm::wasm::table(), pos, frag.entry_pos, e, &mut text);
+                tatic_wasm::print::print_func(tatic_wasm::wasm::table(), &frag.tables, pos, frag.entry_pos, e, &mut text);
                 assert!(wat.contains(&text), "{name}: wat() lacks the function at {pos}");
                 assert_eq!(text.matches("(local ").count(), e.locals() - e.width, "{name}: the function at {pos}");
                 assert_eq!(text.matches("(local i64)").count(), e.locals() - e.width, "{name}: the function at {pos}");

@@ -161,7 +161,7 @@ fn edit_site(frag: &CompiledFragment, (caller, callee, site): (usize, usize, usi
 }
 
 fn dup(frag: &CompiledFragment) -> CompiledFragment {
-    CompiledFragment { module: frag.module.clone(), ..*frag }
+    CompiledFragment { module: frag.module.clone(), tables: frag.tables.clone(), ..*frag }
 }
 
 type Build = Box<dyn Fn(&mut TermStore) -> Hash>;

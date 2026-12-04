@@ -19,12 +19,12 @@ fn atoms() -> Vec<Ins> {
 
 /// Whether `code` runs from an empty stack beside a one-argument callee at position 0.
 fn runs(code: &[Ins]) -> bool {
-    well_formed(tatic_wasm::wasm::table(), code, &[], &[Some(1)])
+    well_formed(tatic_wasm::wasm::table(), code, &[], &[Some(1)], &[])
 }
 
 /// Whether `code` runs and leaves exactly one word.
 fn ends_on_word(code: &[Ins]) -> bool {
-    runs(code) && out_stack(tatic_wasm::wasm::table(), code, vec![], &[Some(1)]) == vec![K::W]
+    runs(code) && out_stack(tatic_wasm::wasm::table(), code, vec![], &[Some(1)], &[]) == vec![K::W]
 }
 
 /// Arms that run alone under `if (result i64)`: from an empty stack to one word, at most 2 atoms.
@@ -93,20 +93,20 @@ fn tail_rule_matches_call_everywhere_under_wasmtime() {
     let t = tatic_wasm::wasm::table();
     let callee = Entry { width: 1, env: EnvAccess::Direct, code: vec![Ins::Row { name: "local.get", operand: 0 }, konst(100), row("add")] };
     let mut wat = String::from("(module\n");
-    print_func(t, 0, usize::MAX, &callee, &mut wat);
+    print_func(t, &[], 0, usize::MAX, &callee, &mut wat);
     // the plain form's header is `print_func`'s: an empty body at the same width, without its closing line
     let mut header = String::new();
-    print_func(t, 0, usize::MAX, &Entry { width: 1, env: EnvAccess::Direct, code: vec![] }, &mut header);
+    print_func(t, &[], 0, usize::MAX, &Entry { width: 1, env: EnvAccess::Direct, code: vec![] }, &mut header);
     let header = header.strip_suffix("  )\n").expect("print_func ends with its closing line").to_string();
     let mut differing = 0;
     for (i, code) in bodies().into_iter().enumerate() {
         let mut tailed = String::new();
         let e = Entry { width: 1, env: EnvAccess::Direct, code: code.clone() };
-        print_func(t, 1 + i, usize::MAX, &e, &mut tailed);
+        print_func(t, &[], 1 + i, usize::MAX, &e, &mut tailed);
         let mut plain = String::new();
-        print_body(t, &code, 4, false, usize::MAX, &mut plain);
+        print_body(t, &[], &code, 4, false, usize::MAX, &mut plain);
         let mut tail_body = String::new();
-        print_body(t, &code, 4, true, usize::MAX, &mut tail_body);
+        print_body(t, &[], &code, 4, true, usize::MAX, &mut tail_body);
         if plain == tail_body {
             continue;
         }

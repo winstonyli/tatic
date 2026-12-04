@@ -1,7 +1,6 @@
 (module
-  (type $ty2 (func (param i32) (param i64) (result i64)))
-  (table 2 funcref)
-  (elem (i32.const 0) $c0 $c1)
+  (table $t0 2 funcref)
+  (elem (table $t0) (i32.const 1) func $c1)
   (func $c0 (param i64) (param i64) (param i64) (result i64)
     (local i64)
     loop $top (result i64)
@@ -18,7 +17,7 @@
         local.get 2
         local.get 3
         i32.wrap_i64
-        call_indirect (type $ty2)
+        call_indirect $t0 (param i32) (param i64) (result i64)
         local.set 3
         local.get 3
         i64.const 32
@@ -27,7 +26,7 @@
         i64.const 999
         local.get 3
         i32.wrap_i64
-        call_indirect (type $ty2)
+        call_indirect $t0 (param i32) (param i64) (result i64)
       else
         local.get 0
         i64.const 0
@@ -48,7 +47,7 @@
           local.get 2
           local.get 3
           i32.wrap_i64
-          call_indirect (type $ty2)
+          call_indirect $t0 (param i32) (param i64) (result i64)
           local.set 2
           local.set 1
           local.set 0

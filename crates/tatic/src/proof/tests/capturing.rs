@@ -1,5 +1,5 @@
 //! Capturing closures through the gate, step 1 (spec D1): env words are leading frame slots, a `Direct` record's
-//! captures are slots `0..k`, a `Pointer` record's env word is slot 0, and `CallIndirect`'s operand is the callee's width.
+//! captures are slots `0..k`, a `Pointer` record's env word is slot 0, and `CallIndirect`'s operand is a table index.
 
 use tatic_wasm::machine::{Entry, EnvAccess, Ins};
 
@@ -26,7 +26,7 @@ fn shifted(code: &[Ins]) -> Vec<Ins> {
 
 /// `e`, the record at module position `own` that calls itself (a non-tail `Call(own)` per site), in the `Pointer`
 /// layout: the env word in slot 0, the parameters one slot up, and each self call pushing `local.get 0` first.
-pub(super) fn pointer_layout(e: Entry, own: usize, arities: &[usize]) -> Entry {
+pub(super) fn pointer_layout(e: Entry, own: usize, arities: &crate::testing::ins_mutate::Arities) -> Entry {
     let mut code = shifted(&e.code);
     for site in 0..count_call_sites(&code, own) {
         code = edit_call_site(&code, site, own, arities, tatic_wasm::wasm::table(), &|b, _call, args| b.insert(args[0].start, get(0)));

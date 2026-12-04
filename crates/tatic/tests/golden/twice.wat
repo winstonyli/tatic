@@ -1,5 +1,5 @@
 (module
-  (type $ty2 (func (param i32) (param i64) (result i64)))
+  (table $t0 1 funcref)
   (func $f (param i64) (param i64) (result i64)
     (local i64)
     (local i64)
@@ -18,10 +18,10 @@
     local.get 1
     local.get 3
     i32.wrap_i64
-    call_indirect (type $ty2)
+    call_indirect $t0 (param i32) (param i64) (result i64)
     local.get 2
     i32.wrap_i64
-    call_indirect (type $ty2)
+    call_indirect $t0 (param i32) (param i64) (result i64)
   )
   (export "f" (func $f))
 )

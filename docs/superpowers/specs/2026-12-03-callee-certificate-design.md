@@ -200,11 +200,20 @@ class cost time, at the price of `apply`'s contract; with f's reach at 746 of 74
    installs equal to the named residue, the over-budget terms. Retiring then sends them to the interpreter, and the
    fuzz's `universal_proof_count > 0` and `kernel_verified_count > 0` assertions change with it.
 
+Stage 1 result (2026-12-04): the table list is `CompiledFragment::tables`, `Ins::CallIndirect(t)` indexes it, the
+`(type $tyW ..)` header lines are gone (an inline type use on each `call_indirect`). Table cost: the sum of
+`wat::parse_str(..).len()` over the `golden_wat.rs` fixtures whose text changed (12 of them; the rest are byte-equal) is
+1942 bytes at base and 1914 now; per fixture 86 to 71 down to 99 at most (up 5 to 7 where a table has several
+members, one `elem` each; down 15 where the type line went with no gain). Gate work: of the 60 census and shape
+rows, 24 move and none rises but one by 1 (`c4`'s last count): the first work count falls by 4023 to 4196 on 18 rows (inferred:
+the type line's checking), by 439 and 77 on two, and the second falls by at most 189 on six. The accepted column is
+equal on every row and the verdicts are unchanged (`verdicts_match`).
+
 ## Open risks
 
 - **One reading, no differential** (f): see Decision; `PARKED.md`, "Closures of more than one arity in one module",
   items 1 and 4, rest on differential tests that D4 removes. The shapes' asserted answers and the fuzz remain.
-- **Unmeasured:** the code size of tables; unsharing's wasm size on the 1058 (positions: 1.15 times; gate work is
+- **Unmeasured:** unsharing's wasm size on the 1058 (positions: 1.15 times; gate work is
   measured, above), and its gate-work cost on the over-budget terms.
 - **Stage 0's suite** failed 15 tests: 4 mutant tests by a harness artifact (fixed in the patch, 16 of 16) and 11
   triaged since (Measured facts): no regression, and the tests that pin sharing or the width operand are rewritten in

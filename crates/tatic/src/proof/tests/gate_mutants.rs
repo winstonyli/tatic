@@ -448,20 +448,20 @@ fn closure_convention_mutants_are_rejected_on_the_carrying_recursion() {
     let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 11, &[get(2)], &[get(0)])), ..e });
     check_frag("argument replaced", &subject, c0, Walk);
 
-    // closure call dropped: in `$c0`'s else arm positions 12..15, `get 3; wrap; call_indirect 2` (the held head, slot 3),
+    // closure call dropped: in `$c0`'s else arm positions 12..15, `get 3; wrap; call_indirect $t0` (the held head, slot 3),
     // become `add`
-    let drop = [get(3), row("wrap"), Ins::CallIndirect(2)];
+    let drop = [get(3), row("wrap"), Ins::CallIndirect(0)];
     let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 12, &drop, &[row("add")])), ..e });
     check_frag("closure call dropped", &subject, c0, Layer::Pairing);
 }
 
-/// `twice` (`\f x. f (f x)`) with one of its two closure calls gone: the inner call's `get 3; wrap; call_indirect 2`
+/// `twice` (`\f x. f (f x)`) with one of its two closure calls gone: the inner call's `get 3; wrap; call_indirect $t0`
 /// (the held head, slot 3; entry positions 13..16) becomes `add`, folding the inner call's environment half and argument into one word.
 #[test]
 fn a_twice_with_one_closure_call_is_rejected() {
     let subject = || compiled(&twice);
     let entry = subject().2.entry().code.clone();
-    let inner = [get(3), row("wrap"), Ins::CallIndirect(2)];
+    let inner = [get(3), row("wrap"), Ins::CallIndirect(0)];
     let mutant = with_entry(subject().2, |e| Entry { code: splice_at(&entry, 13, &inner, &[row("add")]), ..e });
     let (s, h, _) = subject();
     // the held head's `local.set` stays in the mutant, so its statement is not convertible to the positive one (before
@@ -505,13 +505,13 @@ fn step1_capture_mutants_are_rejected() {
     };
     let code = fact().2.entry().code.clone();
     assert_eq!(fact().2.entry().env, EnvAccess::Pointer);
-    let wrong = edit_call_site(&code, 0, 0, &[2], tatic_wasm::wasm::table(), &|b, _i, args| b[args[0].start] = get(1));
+    let wrong = edit_call_site(&code, 0, 0, &arities(&fact().2), tatic_wasm::wasm::table(), &|b, _i, args| b[args[0].start] = get(1));
     check("the env word in the wrong slot", &fact, wrong, Walk);
 
-    // a `CallIndirect` operand one short: the carrying recursion's closure call at width 1 instead of 2
+    // a `CallIndirect` naming a table past the list: the carrying recursion's closure call through table 1 of one
     let carry = || compiled(&non_tail_closure_carrying_recursion);
-    let short = super::gate::rewrite_code(carry().2, &|code| code.iter_mut().for_each(|i| if *i == Ins::CallIndirect(2) { *i = Ins::CallIndirect(1) }));
-    check_frag("a CallIndirect operand one short", &carry, short, Shape);
+    let short = super::gate::rewrite_code(carry().2, &|code| code.iter_mut().for_each(|i| if *i == Ins::CallIndirect(0) { *i = Ins::CallIndirect(1) }));
+    check_frag("a CallIndirect past the table list", &carry, short, Shape);
 }
 
 /// Step 4's mutant (spec Checks): the env word (`i32.const 0; i32.wrap_i64`) dropped from the direct call into a
@@ -593,8 +593,8 @@ fn step2_scratch_mutants_are_rejected() {
     let row = |name: &'static str| Ins::Row { name, operand: 0 };
     let held_head = || compiled(&crate::support::samples::over_application_if_between_closures);
     let head = [konst(10), konst(3), Ins::Call(0)];
-    let held = [Ins::Row { name: "local.set", operand: 0 }, get(0), konst(32), row("shr_u"), row("wrap"), konst(100), get(0), row("wrap"), Ins::CallIndirect(2)];
-    let twice_head = [konst(32), row("shr_u"), row("wrap"), konst(100), konst(10), konst(3), Ins::Call(0), row("wrap"), Ins::CallIndirect(2)];
+    let held = [Ins::Row { name: "local.set", operand: 0 }, get(0), konst(32), row("shr_u"), row("wrap"), konst(100), get(0), row("wrap"), Ins::CallIndirect(0)];
+    let twice_head = [konst(32), row("shr_u"), row("wrap"), konst(100), konst(10), konst(3), Ins::Call(0), row("wrap"), Ins::CallIndirect(0)];
     let entry = held_head().2.entry().code.clone();
     assert_eq!(&entry[..3], &head, "{entry:?}");
     let twice = || with_entry(held_head().2, |e| Entry { code: splice_at(&entry, 3, &held, &twice_head), ..e });
