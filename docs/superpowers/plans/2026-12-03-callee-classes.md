@@ -128,7 +128,8 @@ keep a hit count above zero asserted; `proof/tests/toy_table.rs:44` is a `Compil
       (`:18-69`, `:124`) follow.
 - [ ] `gate.rs#build` passes `&frag.tables` through (pairing per owner: the union of the tables' members
       against the source's, and each `tables[t].members == dynamic_set(records, tables[t].width)`; the second check goes
-      with `dynamic_set` in Task 3). Test, in `gate_widths.rs`: `a_dropped_table_member_is_rejected` (for `TWO_WIDTHS` and
+      with `dynamic_set` in Task 3, and so does stage 1's refusal of two tables of one width, added in review: classes
+      give a width several tables, so `call_dyn` must take its site's class first). Test, in `gate_widths.rs`: `a_dropped_table_member_is_rejected` (for `TWO_WIDTHS` and
       `RETURNED_AT_ITS_WIDTH`: drop one member of a non-empty `frag.tables[t]`, swap members between two tables, and
       separately add a `Pointer` record of another width: `gate_big` gives `Rejected(Layer::Pairing, _)`); Task 3 extends it.
 - [ ] `cargo test -p tatic -j 4 --lib jit::compile` and `--lib proof::tests::gate_widths` pass; `UPDATE_GOLDEN=1 cargo
