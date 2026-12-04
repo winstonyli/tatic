@@ -484,6 +484,27 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   would gain a dependency. Additive to the table, so nothing has to change first. Trigger: a library of lemmas shared
   across builds or written by concurrent processes. Evidence: `docs/decisions/2026-11-30-a-more-novel-kernel.md`, "u1
   against u3: positions or content hashes (2026-11-30)", verified 2026-11-30. Status: parked (by decision, w3).
+- **Real recursion stays cyclic under every class** — what: a closure that calls itself through a `rec` keeps a class
+  edge to itself, so `call_cycle` declines it however narrow the class; the class reading does not make recursion
+  acyclic. Why parked: out of scope of the callee classes (spec, "Out of scope": capturing real recursion as a
+  cycle-free class); the 746 census terms are acyclic by class, so nothing is waiting. Trigger: a census term declined
+  for a cycle whose source is a `rec`. Evidence: `docs/superpowers/specs/2026-12-03-callee-certificate-design.md`,
+  "Parks (same commit as stage 1)" under "End-state fit", verified 2026-12-04. Status: parked.
+- **The conditional second build (D2)** — what: build with shared positions first and unshare only when the shared
+  module has a class cycle, so a module without one keeps its smaller wasm and cheaper gate work. Why parked: always
+  unsharing is one mechanism and removes the pre-check; stage 0 measured 1.15 times the positions and 1.027 times the
+  gate work on the 1058. Trigger: unsharing exceeds Task 5's bound on the 1058 (median wasm bytes and gate work at 2^21
+  within 1.2 times the base). Evidence: `docs/superpowers/plans/2026-12-03-callee-classes.md`, "Task 5: Stage-2 end";
+  spec D2, verified 2026-12-04. Status: held for the Task 5 measurement.
+- **Option b, a containment lemma per site** — what: a kernel-checked lemma per call site that the callee lies in the
+  class, in place of the gate's reading. Why parked: no flow invariant is sketched, and 306 terms already exceed the
+  work budget 2^21. Trigger: `well_typed` proved (F3 then no longer rests on a fuzz). Evidence: the spec's "Options for
+  where F2 (and F1) come from", "a, b, d (rejected)", verified 2026-12-04. Status: parked (by decision, 2026-12-03).
+- **Option e, class checked by running** — what: accept a class the compiler guessed and let the engine answer a
+  class-miss trap by the interpreter (`JitEngine::apply` contract moves to "a value agrees; a class-miss trap reruns").
+  Why parked: with f's reach at 746 of 746 it has no terms left to win, and it weakens `apply`'s contract. Trigger:
+  terms f's unification cannot separate (still `call cycle` after stage 2), counted at Task 5. Evidence: the spec's
+  "Options for where F2 (and F1) come from", option e, and "Decision", verified 2026-12-04. Status: parked (by decision).
 
 ## Kernel memos, footprint and allocation
 
