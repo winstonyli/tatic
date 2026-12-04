@@ -145,7 +145,7 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
 
 ## Decision
 
-**Where F2 comes from: f recommended** (stage 0 met its bar; the choice is the user's). One trusted reading gives
+**Where F2 comes from: f, decided 2026-12-03** (stage 0 met its bar). One trusted reading gives
 width and class, `Accepted` keeps meaning every input, the compiler's flow pass and `any_args` go, and the engine is
 untouched; its price is that the compiler's tables equal the gate's by construction, so no second reading sees a bug
 in `widths.rs` or `shape.rs` (today the differential test does). **e** deletes the trusted check and makes a wrong
