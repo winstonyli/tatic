@@ -1,0 +1,720 @@
+diff --git a/crates/tatic-wasm/src/encoding/cx.rs b/crates/tatic-wasm/src/encoding/cx.rs
+index ff48081..ac2b3ec 100644
+--- a/crates/tatic-wasm/src/encoding/cx.rs
++++ b/crates/tatic-wasm/src/encoding/cx.rs
+@@ -23,7 +23,13 @@ impl Cx {
+             sp::info_add(sp::curpos(), sp::AT_D, d as u64);
+         }
+         let _sub = crate::machine::split::sub(crate::machine::split::SUB_AT);
+-        shift(&a.0, 0, d as i32)
++        let w0 = tatic_kernel::work();
++        let r = shift(&a.0, 0, d as i32);
++        if d != 0 && tatic_kernel::work() == w0 {
++            use crate::machine::split as sp;
++            sp::info_add(sp::curpos(), sp::AT_FREE, 1);
++        }
++        r
+     }
+     /// `e`, built at the current depth.
+     pub fn mark(&self, e: Expr) -> At {
+diff --git a/crates/tatic-wasm/src/machine/prog.rs b/crates/tatic-wasm/src/machine/prog.rs
+index 55cd1ca..d51578f 100644
+--- a/crates/tatic-wasm/src/machine/prog.rs
++++ b/crates/tatic-wasm/src/machine/prog.rs
+@@ -596,10 +596,12 @@ impl Machine<'_> {
+                                                     let mt = w.mem(c, mk);
+                                                     c.lam(mt, |c, mu2| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(y), c.at(below)), c.at(mu2)))
+                                                 });
++                                                let _ci = super::split::site(super::split::SITE_CI);
+                                                 let mut acc = c.at(z);
+                                                 for (width, set) in dynamic.iter().rev().filter(|(_, s)| !s.is_empty()) {
+                                                     let none = c.at(z);
+                                                     let chain = dispatch_chain(c, set, none, &mut |c, p, rest_of_chain| {
++                                                        super::split::tag_add(super::split::TAG_CI_MEMBER, &[0; 6]);
+                                                         let cond = app2(eq_bit(n), c.at(idx), lit(n, p as u128));
+                                                         let enter = match direct.iter().find(|(q, _)| *q == p) {
+                                                             Some((_, f)) => app(app2(c.at(*f), c.at(fr2), c.at(mu)), kont),
+@@ -649,6 +651,7 @@ impl Machine<'_> {
+         let r = me.r;
+         let gfam = c.lam(sort(2), |c, a| self.g(c, r, me.mem.mem, c.at(a)));
+         let mut args = vec![gfam, c.at(k)];
++        let _site = super::split::site(super::split::SITE_INTERP);
+         args.extend(self.interp(c, me));
+         apps(c.at(p), args)
+     }
+diff --git a/crates/tatic-wasm/src/machine/sim.rs b/crates/tatic-wasm/src/machine/sim.rs
+index 58b262c..bf3c9ec 100644
+--- a/crates/tatic-wasm/src/machine/sim.rs
++++ b/crates/tatic-wasm/src/machine/sim.rs
+@@ -133,6 +133,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
+     let m = g.m;
+     let pads = pad(e.entry, true);
+     let cs = callees(k, &e.entry.code, &dynamic_sets(&records_of(module)));
++    let _open = super::split::open(k, cs.len());
+     let err: RefCell<Option<String>> = RefCell::new(None);
+     let proof = Cx::default().lam(ch_ty(), |c, ch| {
+         // the head telescope, then one hypothesis per callee: its law, stated under the same probe
+@@ -358,12 +359,18 @@ impl Sim<'_, '_> {
+ 
+     fn sim_step(&self, c: &mut Cx, m: Expr, s: Expr, path: &str) -> Result<Expr, String> {
+         super::split::info_add(super::split::curpos(), super::split::SIM_STEPS, 1);
+-        let (mw, sw) = (wh(&m), wh(&s));
++        let k0 = tatic_kernel::work_kinds();
++        let mw = wh(&m);
++        let k1 = tatic_kernel::work_kinds();
++        let sw = wh(&s);
++        let k2 = tatic_kernel::work_kinds();
++        super::split::wh_pending(super::split::diff6(k1, k0), super::split::diff6(k2, k1));
+         let ((mh, ma), (sh, sa)) = (spine(&mw), spine(&sw));
+         // what each side is doing, for the reasons only
+         let kinds = |c: &Cx| (self.kind(c, &mh), self.kind(c, &sh));
+ 
+         if mh == c.at(self.km) {
++            super::split::wh_class(0);
+             if sh != c.at(self.ks) {
+                 let (mk, sk) = kinds(c);
+                 return Err(format!("{path}: the machine {mk} but the source {sk}"));
+@@ -374,6 +381,7 @@ impl Sim<'_, '_> {
+             return Ok(apps(c.at(self.rel), vec![ma[0], ma[1]]));
+         }
+         if mh == c.at(self.ch) {
++            super::split::wh_class(1);
+             if sh != c.at(self.ch) || ma.len() != 4 || sa.len() != 4 {
+                 let (mk, sk) = kinds(c);
+                 return Err(format!("{path}: the machine {mk} but the source {sk}"));
+@@ -389,6 +397,7 @@ impl Sim<'_, '_> {
+         // a call (of the entry itself or of a callee): `F H timeout Bm_c frame mu kont` against `F Hs ts Bs_c args ks'`,
+         // answered by the law of `c` at the arguments read off the source
+         if self.rules.iter().any(|rl| mh == c.at(rl.head)) {
++            super::split::wh_class(2);
+             if ma.len() != 6 {
+                 let mk = kinds(c).0;
+                 return Err(format!("{path}: the machine {mk} with {} arguments", ma.len()));
+@@ -422,6 +431,7 @@ impl Sim<'_, '_> {
+             all.extend_from_slice(&slots[mc..mc + rule.pad]);
+             return Ok(apps(c.at(rule.law), all));
+         }
++        super::split::wh_class(3);
+         // last resort: the two sides are the same term (a guard's else branch, `z` against `z`), closed by `refl`
+         if deq(&mw, &sw) {
+             return Ok(refl(m));
+diff --git a/crates/tatic-wasm/src/machine/split.rs b/crates/tatic-wasm/src/machine/split.rs
+index 7acb331..012ce90 100644
+--- a/crates/tatic-wasm/src/machine/split.rs
++++ b/crates/tatic-wasm/src/machine/split.rs
+@@ -21,8 +21,9 @@ pub const KINDS: [&str; 6] = ["infer", "whnf", "nf", "conv", "shift", "inst"];
+ /// Per-position counter names, the index of each in `info_add`.
+ pub const INFO: [&str; 24] = [
+     "wh_calls", "wh_in_dag", "wh_in_max", "at_calls", "at_d", "real_stmt", "real_prove", "lift_calls", "lift_used", "lift_l", "lift_e_tree", "lift_e_dag", "bm_dag", "bm_tree", "bs_dag",
+-    "bs_tree", "bm0_dag", "bm0_tree", "picks", "depth", "sim_steps", "deq_calls", "open_calls", "x23",
++    "bs_tree", "bm0_dag", "bm0_tree", "picks", "depth", "sim_steps", "deq_calls", "open_calls", "at_free",
+ ];
++pub const AT_FREE: usize = 23;
+ pub const WH_CALLS: usize = 0;
+ pub const WH_IN_DAG: usize = 1;
+ pub const WH_IN_MAX: usize = 2;
+@@ -81,6 +82,54 @@ thread_local! {
+     static POSW: RefCell<Vec<[u64; 6]>> = const { RefCell::new(Vec::new()) };
+     /// By `pos + 1`: the per-position counters.
+     static INFOV: RefCell<Vec<[u64; 24]>> = const { RefCell::new(Vec::new()) };
++    /// SPIKE wd: the work by sub-phase, all positions.
++    static SUBW: RefCell<[u64; 5]> = const { RefCell::new([0; 5]) };
++    /// SPIKE wd: the build site now current (`site` guard).
++    static SITE: Cell<usize> = const { Cell::new(0) };
++    /// SPIKE wd: by `(pos + 1) * NT + tag`: `[count, work by worker x6, at_calls, at_d, at_free, lift_calls, lift_l, lift_used]`.
++    static TALLY: RefCell<Vec<[u64; TC]>> = const { RefCell::new(Vec::new()) };
++    /// SPIKE wd: `TALLY` summed over positions, by tag.
++    static GT: RefCell<[[u64; TC]; NT]> = const { RefCell::new([[0; TC]; NT]) };
++    /// SPIKE wd: the global `at_calls, at_d, at_free, lift_calls, lift_l, lift_used`.
++    static GI: RefCell<[u64; 6]> = const { RefCell::new([0; 6]) };
++    static FRAMES: RefCell<Vec<([u64; NS], [u64; NS], [i64; 6])>> = const { RefCell::new(Vec::new()) };
++    static EVENTS: RefCell<Vec<Event>> = const { RefCell::new(Vec::new()) };
++    /// SPIKE wd: the position whose `proof_open` is running and its callee count.
++    static OPEN: Cell<(usize, usize)> = const { Cell::new((usize::MAX, 0)) };
++    /// SPIKE wd: the machine and source `whnf` work by worker of the sim step in progress.
++    static PENDING: Cell<[[u64; 6]; 2]> = const { Cell::new([[0; 6]; 2]) };
++}
++
++/// SPIKE wd (O3, 2026-12-04): build sites (orthogonal to phase and sub-phase; the innermost live `site` guard is charged).
++pub const NSITE: usize = 9;
++pub const SITES: [&str; NSITE] = ["none", "ci", "interp", "prog", "table", "src", "calldyn", "kont", "liftbm"];
++pub const SITE_CI: usize = 1;
++pub const SITE_INTERP: usize = 2;
++pub const SITE_PROG: usize = 3;
++pub const SITE_TABLE: usize = 4;
++pub const SITE_SRC: usize = 5;
++pub const SITE_CALLDYN: usize = 6;
++pub const SITE_KONT: usize = 7;
++pub const SITE_LIFTBM: usize = 8;
++/// The tags after the sites: the machine and source `whnf` work of a sim step by what the step turned out to be
++/// (returns, branches, calls, stuck), and one count per member of a `call_indirect` handler's dynamic sets.
++pub const WHTAGS: [&str; 9] = ["wh_m_ret", "wh_m_br", "wh_m_call", "wh_m_oth", "wh_s_ret", "wh_s_br", "wh_s_call", "wh_s_oth", "ci_member"];
++pub const TAG_CI_MEMBER: usize = NSITE + 8;
++pub const NT: usize = NSITE + 9;
++/// Columns of a tally row.
++pub const TC: usize = 13;
++/// Length of a frame snapshot: work, workers x6, sub-phases x5, `GI` x6, then per site (work, at_calls, lift_l, count).
++pub const NS: usize = 1 + 6 + 5 + 6 + 4 * NSITE;
++
++pub fn tag_name(t: usize) -> &'static str {
++    if t < NSITE { SITES[t] } else { WHTAGS[t - NSITE] }
++}
++
++/// One finished frame (`E`: a `Ctxt::real` miss) or `proof_open` (`O`).
++pub struct Event {
++    pub kind: char,
++    pub meta: [i64; 6],
++    pub v: Vec<u64>,
+ }
+ 
+ fn charge() {
+@@ -95,6 +144,22 @@ fn charge() {
+     let kl = KLAST.with(|x| x.replace(k));
+     let (pos, sub) = (POS.with(|p| p.get()).wrapping_add(1), SUB.with(|s| s.get()));
+     let i = pos * 60 + cur * 5 + sub;
++    SUBW.with(|w| w.borrow_mut()[sub] += d);
++    let site = SITE.with(|s| s.get());
++    TALLY.with(|t| {
++        let mut t = t.borrow_mut();
++        let j = pos * NT + site;
++        if t.len() <= j {
++            t.resize(j + 1, [0; TC]);
++        }
++        GT.with(|g| {
++            let mut g = g.borrow_mut();
++            for q in 0..6 {
++                t[j][1 + q] += k[q] - kl[q];
++                g[site][1 + q] += k[q] - kl[q];
++            }
++        });
++    });
+     POSW.with(|w| {
+         let mut w = w.borrow_mut();
+         if w.len() <= i {
+@@ -118,6 +183,15 @@ pub fn reset() {
+     POSW.with(|a| a.borrow_mut().clear());
+     INFOV.with(|a| a.borrow_mut().clear());
+     PROVING.with(|p| p.set(false));
++    SUBW.with(|a| *a.borrow_mut() = [0; 5]);
++    SITE.with(|a| a.set(0));
++    TALLY.with(|a| a.borrow_mut().clear());
++    GT.with(|a| *a.borrow_mut() = [[0; TC]; NT]);
++    GI.with(|a| *a.borrow_mut() = [0; 6]);
++    FRAMES.with(|a| a.borrow_mut().clear());
++    EVENTS.with(|a| a.borrow_mut().clear());
++    OPEN.with(|a| a.set((usize::MAX, 0)));
++    PENDING.with(|a| a.set([[0; 6]; 2]));
+ }
+ 
+ pub fn acc() -> [u64; 12] {
+@@ -153,6 +227,26 @@ pub fn info_add(pos: usize, field: usize, v: u64) {
+         }
+         a[i][field] = a[i][field].saturating_add(v);
+     });
++    let col = match field {
++        AT_CALLS => 7,
++        AT_D => 8,
++        AT_FREE => 9,
++        LIFT_CALLS => 10,
++        LIFT_L => 11,
++        LIFT_USED => 12,
++        _ => return,
++    };
++    let site = SITE.with(|s| s.get());
++    TALLY.with(|t| {
++        let mut t = t.borrow_mut();
++        let j = pos.wrapping_add(1) * NT + site;
++        if t.len() <= j {
++            t.resize(j + 1, [0; TC]);
++        }
++        t[j][col] += v;
++    });
++    GT.with(|g| g.borrow_mut()[site][col] += v);
++    GI.with(|g| g.borrow_mut()[col - 7] += v);
+ }
+ 
+ /// Sets counter `field` of position `pos` to `v`.
+@@ -265,3 +359,150 @@ impl Drop for Guard {
+         }
+     }
+ }
++
++// ---- SPIKE wd (O3, 2026-12-04): sites, tallies, frames ----
++
++pub struct SiteGuard {
++    prev: usize,
++}
++
++/// Makes build site `s` current (the work, `at` and `lift` counters are keyed by it) until the guard drops; counts the entry.
++pub fn site(s: usize) -> SiteGuard {
++    charge();
++    let prev = SITE.with(|x| x.replace(s));
++    tag_add(s, &[0; 6]);
++    SiteGuard { prev }
++}
++
++impl Drop for SiteGuard {
++    fn drop(&mut self) {
++        charge();
++        SITE.with(|x| x.set(self.prev));
++    }
++}
++
++/// Counts one occurrence of tag `t` at the current position, with `k` (work by worker) added to its row.
++pub fn tag_add(t: usize, k: &[u64; 6]) {
++    let j = POS.with(|p| p.get()).wrapping_add(1) * NT + t;
++    TALLY.with(|a| {
++        let mut a = a.borrow_mut();
++        if a.len() <= j {
++            a.resize(j + 1, [0; TC]);
++        }
++        a[j][0] += 1;
++        for q in 0..6 {
++            a[j][1 + q] += k[q];
++        }
++    });
++    GT.with(|g| {
++        let mut g = g.borrow_mut();
++        g[t][0] += 1;
++        for q in 0..6 {
++            g[t][1 + q] += k[q];
++        }
++    });
++}
++
++/// The sim step's two `whnf` calls' work by worker (machine, source), kept until `wh_class` names the step.
++pub fn wh_pending(m: [u64; 6], s: [u64; 6]) {
++    PENDING.with(|p| p.set([m, s]));
++}
++
++/// Tags the pending `whnf` work with the step's class (0 returns, 1 branches, 2 calls, 3 other).
++pub fn wh_class(cl: usize) {
++    let [m, s] = PENDING.with(|p| p.replace([[0; 6]; 2]));
++    tag_add(NSITE + cl, &m);
++    tag_add(NSITE + 4 + cl, &s);
++}
++
++pub fn diff6(a: [u64; 6], b: [u64; 6]) -> [u64; 6] {
++    std::array::from_fn(|i| a[i] - b[i])
++}
++
++fn snap() -> [u64; NS] {
++    charge();
++    let mut s = [0u64; NS];
++    s[0] = tatic_kernel::work();
++    s[1..7].copy_from_slice(&tatic_kernel::work_kinds());
++    SUBW.with(|w| s[7..12].copy_from_slice(&*w.borrow()));
++    GI.with(|g| s[12..18].copy_from_slice(&*g.borrow()));
++    GT.with(|g| {
++        let g = g.borrow();
++        for t in 0..NSITE {
++            s[18 + 4 * t] = g[t][1..7].iter().sum();
++            s[19 + 4 * t] = g[t][7];
++            s[20 + 4 * t] = g[t][11];
++            s[21 + 4 * t] = g[t][0];
++        }
++    });
++    s
++}
++
++pub struct FrameGuard;
++
++/// Opens a frame for a `Ctxt::real` miss of position `pos`: on drop, an `E` event with the counters' increase over the frame,
++/// excluding the frames nested in it. `meta`: pos, proving, context depth, picks, the open proof's position and callee count.
++pub fn frame(pos: usize, proving: bool, depth: u32, picks: usize) -> FrameGuard {
++    let (ok, ocs) = OPEN.with(|o| o.get());
++    let meta = [pos as i64, proving as i64, depth as i64, picks as i64, if ok == usize::MAX { -1 } else { ok as i64 }, ocs as i64];
++    let s = snap();
++    FRAMES.with(|f| f.borrow_mut().push((s, [0; NS], meta)));
++    FrameGuard
++}
++
++impl Drop for FrameGuard {
++    fn drop(&mut self) {
++        let s1 = snap();
++        let (s0, child, meta) = FRAMES.with(|f| f.borrow_mut().pop()).expect("a frame");
++        let incl: [u64; NS] = std::array::from_fn(|i| s1[i] - s0[i]);
++        let excl: Vec<u64> = (0..NS).map(|i| incl[i] - child[i]).collect();
++        FRAMES.with(|f| {
++            if let Some(p) = f.borrow_mut().last_mut() {
++                for i in 0..NS {
++                    p.1[i] += incl[i];
++                }
++            }
++        });
++        EVENTS.with(|e| e.borrow_mut().push(Event { kind: 'E', meta, v: excl }));
++    }
++}
++
++pub struct OpenGuard {
++    before: [u64; 12],
++    prev: (usize, usize),
++    pos: usize,
++    cs: usize,
++}
++
++/// Marks `proof_open` of `pos` (with `cs` callees) running: the contexts of the `real` misses inside it, and on drop an `O`
++/// event with the phase work done in it.
++pub fn open(pos: usize, cs: usize) -> OpenGuard {
++    let before = acc();
++    let prev = OPEN.with(|o| o.replace((pos, cs)));
++    OpenGuard { before, prev, pos, cs }
++}
++
++impl Drop for OpenGuard {
++    fn drop(&mut self) {
++        let a = acc();
++        OPEN.with(|o| o.set(self.prev));
++        let v: Vec<u64> = (0..12).map(|i| a[i] - self.before[i]).collect();
++        EVENTS.with(|e| e.borrow_mut().push(Event { kind: 'O', meta: [self.pos as i64, self.cs as i64, 0, 0, 0, 0], v }));
++    }
++}
++
++/// The tally rows: `(pos or usize::MAX, tag, columns)`, nonzero ones.
++pub fn tally_rows() -> Vec<(usize, usize, [u64; TC])> {
++    charge();
++    TALLY.with(|t| t.borrow().iter().enumerate().filter(|(_, r)| r.iter().any(|x| *x != 0)).map(|(i, r)| ((i / NT).wrapping_sub(1), i % NT, *r)).collect())
++}
++
++pub fn events() -> Vec<Event> {
++    EVENTS.with(|e| std::mem::take(&mut *e.borrow_mut()))
++}
++
++/// SPIKE wd falsifier: whether `$TATIC_WD_CI` is set (`G::bm` then builds the `call_indirect` handler over the entry's own operands only).
++pub fn ci_prune() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var("TATIC_WD_CI").is_ok())
++}
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index ed559c7..035a47b 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -70,6 +70,7 @@ impl SEnv<'_> {
+             let mem = c.at(self.mem.mem);
+             c.lam(mem, |c, mu2| k(c, c.at(res), c.at(mu2)))
+         });
++        let _s = super::split::site(super::split::SITE_KONT);
+         c.lift(kont)
+     }
+     /// The function at module position `pos` applied to `args` at the memory `mu`, its answer and final memory passed
+@@ -91,6 +92,7 @@ impl SEnv<'_> {
+         let kont = self.kont(c, k);
+         let set = self.dynamic.get(args.len() | (class << CLASS_SHIFT)).map_or(&[][..], |s| s.as_slice());
+         let z = c.at(self.z);
++        let _s = super::split::site(super::split::SITE_CALLDYN);
+         dispatch_chain(c, set, z, &mut |c, p, rest| {
+             let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
+             xs.push(mu);
+@@ -222,6 +224,20 @@ impl<'t> G<'t> {
+     #[allow(clippy::too_many_arguments)]
+     pub fn bm(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, code: &[Ins], arities: &[Option<usize>], dynamic: &DynSets, table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
+         let (w, n) = (self.w, self.w.n);
++        // SPIKE wd falsifier (`$TATIC_WD_CI`): the machine's `call_indirect` handler is built over the entry's own operands' sets only
++        let pruned;
++        let dynamic = if super::split::ci_prune() {
++            let mut encs = vec![];
++            visit_ins(code, &mut |i| {
++                if let Ins::CallIndirect(a) = i {
++                    encs.push(*a)
++                }
++            });
++            pruned = DynSets(dynamic.iter().filter(|(e, _)| encs.contains(e)).cloned().collect());
++            &pruned
++        } else {
++            dynamic
++        };
+         let hm = self.hm(c, r, mem.mem);
+         c.lam(hm, |c, env| {
+             c.lam(w.fr(), |c, fr| {
+@@ -230,7 +246,10 @@ impl<'t> G<'t> {
+                     let rm = self.ret_m(c, r, mem.mem);
+                     c.lam(rm, |c, k| {
+                         let base = c.mark(w.v());
+-                        let p = w.prog(c, code, &[], base, arities);
++                        let p = {
++                            let _s = super::split::site(super::split::SITE_PROG);
++                            w.prog(c, code, &[], base, arities)
++                        };
+                         let p = c.mark(p);
+                         let st_ty = prod(w.v(), c.at(base));
+                         let kk = c.lam(w.fr(), |c, _| {
+@@ -240,7 +259,10 @@ impl<'t> G<'t> {
+                             })
+                         });
+                         let kk = c.mark(kk);
+-                        let (tbl, direct) = table(c, env);
++                        let (tbl, direct) = {
++                            let _s = super::split::site(super::split::SITE_TABLE);
++                            table(c, env)
++                        };
+                         let tbl = c.mark(tbl);
+                         // a `Br` continues into the entry's own previous-fuel step at a frame and memory, with this
+                         // activation's `k`: a restart consumes one fuel, as `Call(own)` does
+@@ -270,6 +292,7 @@ impl<'t> G<'t> {
+                     let rs = self.ret_s(c, r, mem.mem);
+                     c.lam(rs, |c, ks| {
+                         let env = SEnv { n, r, mem, z, g, params: xs.to_vec(), ch, fuel, own, callees: callees.to_vec(), dynamic };
++                        let _s = super::split::site(super::split::SITE_SRC);
+                         src(c, &env, c.at(mu), &|c, v, after| app2(c.at(ks), v, after))
+                     })
+                 })
+@@ -427,6 +450,7 @@ impl<'a> Ctxt<'a> {
+         self.building.borrow_mut().push(k);
+         let g = self.g(k);
+         let _pos = super::split::pos(k);
++        let _frame = super::split::frame(k, proving, c.depth(), 1 + callees(k, &self.entry(k).entry.code, &self.dynamic).len());
+         super::split::info_add(k, if proving { super::split::REAL_PROVE } else { super::split::REAL_STMT }, 1);
+         super::split::info_set(k, super::split::DEPTH, c.depth() as u64);
+         let (bm, bs) = self.bm_bs(c, k);
+@@ -438,7 +462,11 @@ impl<'a> Ctxt<'a> {
+         // `bm` is lifted: it grows with the module and every use moves it. `bs` is not: lifted, it becomes a closed
+         // prefix the kernel instantiates once per argument list (`docs/tier-cycle/`, "Unary closure calls nested
+         // (2026-11-14)").
+-        let (bm, bs) = (c.mark(c.lift(bm)), c.mark(bs));
++        let lifted = {
++            let _s = super::split::site(super::split::SITE_LIFTBM);
++            c.lift(bm)
++        };
++        let (bm, bs) = (c.mark(lifted), c.mark(bs));
+         if !proving && super::split::sizes_on() {
+             let ((bd, bt), (sd, st)) = (super::split::sizes(&c.at(bm)), super::split::sizes(&c.at(bs)));
+             super::split::info_set(k, super::split::BM_DAG, bd);
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index 2436baa..6464463 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -79,6 +79,9 @@ pub struct CompiledFragment {
+ pub struct Unshared {
+     pub occ: Vec<Vec<usize>>,
+     pub shared_sources: Vec<Option<Hash>>,
++    /// Spike O4: set when the module is a quotient: by position, by site ordinal, the unshared reading's classes mapped through it
++    /// (the gate's reading takes them in place of its own, which joins the contexts a merged position stands for).
++    pub site_classes: Option<Vec<Vec<Option<std::collections::BTreeSet<usize>>>>>,
+ }
+ 
+ impl CompiledFragment {
+@@ -462,7 +465,8 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
+     // module itself has one position per lambda occurrence, and each closure call site's class is the gate's own reading's
+     let (_, mut shared_sources) = build(store, h)?;
+     shared_sources.push(Some(h));
+-    let (mut m, sources, occ) = build_with(store, h, true)?;
++    let (mut m, mut sources, mut occ) = build_with(store, h, true)?;
++    let mut site_classes = None;
+     if m.unary() {
+         m.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
+     }
+@@ -474,6 +478,12 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
+             let p = if i == 0 { entry_pos } else { i - 1 };
+             assign_classes(&mut f.body, &cl.site_classes[p]);
+         }
++        // Spike O4: under `$TATIC_QUOTIENT`, bisimilar occurrences share one position (unset: one per occurrence)
++        if std::env::var_os("TATIC_QUOTIENT").is_some()
++            && let Some(q) = quotient::quotient(store, h, &m, &all_sources, &occ, &cl)
++        {
++            (m, sources, occ, site_classes) = (q.m, q.sources, q.occ, Some(q.site_classes));
++        }
+     }
+     if let Err(e) = ir::check(&m) {
+         builder_bug(BuilderBug::IllFormed, || format!("the IR builder produced an ill-formed module for {h:?}: {e}"));
+@@ -497,7 +507,7 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
+             *source = if *pos == m.combinators.len() { Some(h) } else { sources[*pos] };
+         }
+     }
+-    frag.unshared = Some(std::sync::Arc::new(Unshared { occ, shared_sources }));
++    frag.unshared = Some(std::sync::Arc::new(Unshared { occ, shared_sources, site_classes }));
+     Some(frag)
+ }
+ 
+@@ -574,5 +584,7 @@ fn compile_curried(store: &TermStore, base: Hash) -> Option<Compiled> {
+     Some(Compiled { frag, specialised: Some((c.store, c.term)) })
+ }
+ 
++mod quotient;
++
+ #[cfg(test)]
+ mod tests;
+diff --git a/crates/tatic/src/jit/compile/quotient.rs b/crates/tatic/src/jit/compile/quotient.rs
+new file mode 100644
+index 0000000..e1fed00
+--- /dev/null
++++ b/crates/tatic/src/jit/compile/quotient.rs
+@@ -0,0 +1,134 @@
++//! SPIKE O4 (freach4, 2026-12-04; throwaway): the bisimulation quotient of an unshared module. Positions whose lambda has the same
++//! source hash and the same callee classes at every site (known calls, closure-call sites, and the lambda occurrences it builds,
++//! each recursively, up to position renaming) are one position; the unshared reading is re-run on the result, and its site
++//! classes are checked against the unshared ones mapped through the quotient. Built only under `$TATIC_QUOTIENT`; every module
++//! gets one line in `$TATIC_QUOTIENT_LOG`: hash, positions before, after, after without the occurrence term, whether the unshared
++//! graph, the re-read's and the mapped one are cyclic, site sets and static sets where the re-read differs from the mapped ones,
++//! positions whose mapped sets differ from their representative's, status.
++
++use std::collections::{BTreeSet, HashMap};
++
++use super::{assign_classes, ir};
++use crate::lang::term::{Hash, TermStore};
++use crate::proof::gate::widths::{closures, Closures};
++
++pub(crate) struct Quotient {
++    pub m: ir::Module,
++    /// By combinator position (no entry).
++    pub sources: Vec<Option<Hash>>,
++    /// By position, the entry last.
++    pub occ: Vec<Vec<usize>>,
++    /// By position, by site ordinal: the unshared reading's site classes mapped through the quotient.
++    pub site_classes: Vec<Vec<Option<BTreeSet<usize>>>>,
++}
++
++/// The coarsest partition of the positions (the entry, last, alone in its class) that keeps the source hash and, per site, the
++/// set of callee classes. `with_occ` also keeps the sequence of the position's lambda occurrences' classes, so merged positions
++/// have identical occurrence lists. Class ids are in order of the least member.
++fn partition(cl: &Closures, all: &[Option<Hash>], occ: &[Vec<usize>], with_occ: bool) -> Vec<usize> {
++    let n1 = all.len();
++    let mut seed: HashMap<(Option<Hash>, bool), usize> = HashMap::new();
++    let mut class: Vec<usize> = (0..n1)
++        .map(|p| {
++            let k = seed.len();
++            *seed.entry((all[p], p + 1 == n1)).or_insert(k)
++        })
++        .collect();
++    let mut count = seed.len();
++    loop {
++        let mut ids: HashMap<(usize, Vec<Option<Vec<usize>>>, Vec<usize>, Vec<usize>), usize> = HashMap::new();
++        let set = |s: &BTreeSet<usize>, p: usize| -> Vec<usize> { s.iter().filter(|&&c| c != p).map(|&c| class[c]).collect::<BTreeSet<_>>().into_iter().collect() };
++        let next: Vec<usize> = (0..n1)
++            .map(|p| {
++                let sites = cl.site_classes[p].iter().map(|s| s.as_ref().map(|s| set(s, p))).collect();
++                let occs = if with_occ { occ[p].iter().map(|&o| class[o]).collect() } else { vec![] };
++                let k = ids.len();
++                *ids.entry((class[p], sites, set(&cl.statics[p], p), occs)).or_insert(k)
++            })
++            .collect();
++        let stable = ids.len() == count;
++        count = ids.len();
++        class = next;
++        if stable {
++            return class;
++        }
++    }
++}
++
++fn remap(n: &mut ir::Node, class: &[usize]) {
++    n.children_mut().into_iter().for_each(|c| remap(c, class));
++    if let ir::Node::CallKnown { f, .. } | ir::Node::MakeClosure { f, .. } = n {
++        *f = class[*f];
++    }
++}
++
++/// The quotient of `m` (positions `0..n`, the entry `n`) read by `cl` (the unshared reading of `all`, which has the entry's
++/// source last), or `None` when the quotient's own reading declines. Logs one line.
++pub(crate) fn quotient(store: &TermStore, h: Hash, m: &ir::Module, all: &[Option<Hash>], occ: &[Vec<usize>], cl: &Closures) -> Option<Quotient> {
++    let n1 = all.len();
++    let (class, plain) = (partition(cl, all, occ, true), partition(cl, all, occ, false));
++    let ncls = class.iter().max().map_or(0, |k| k + 1);
++    let plain_cls = plain.iter().max().map_or(0, |k| k + 1);
++    let mut rep = vec![usize::MAX; ncls];
++    for (p, &k) in class.iter().enumerate().rev() {
++        rep[k] = p;
++    }
++    let mut combinators = vec![];
++    for &r in &rep[..ncls - 1] {
++        let mut f = m.combinators[r].clone();
++        remap(&mut f.body, &class);
++        combinators.push(f);
++    }
++    let mut entry = m.entry.clone();
++    remap(&mut entry.body, &class);
++    let sources: Vec<Option<Hash>> = rep[..ncls - 1].iter().map(|&r| all[r]).collect();
++    let q_occ: Vec<Vec<usize>> = rep.iter().map(|&r| occ[r].iter().map(|&o| class[o]).collect()).collect();
++    let mut qm = ir::Module { entry, combinators };
++    let mut q_all = sources.clone();
++    q_all.push(Some(h));
++    let cl2 = closures(store, &q_all, Some(&q_occ), false);
++    let log = |pq: usize, cyc0: bool, cycq: bool, cyc_mapped: bool, bad_sites: usize, bad_statics: usize, bad_members: usize, status: &str| {
++        use std::io::Write;
++        let Ok(path) = std::env::var("TATIC_QUOTIENT_LOG") else { return };
++        let line = format!("{h}\t{}\t{pq}\t{}\t{}\t{}\t{}\t{bad_sites}\t{bad_statics}\t{bad_members}\t{status}\n", n1 - 1, plain_cls - 1, u8::from(cyc0), u8::from(cycq), u8::from(cyc_mapped));
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++            let _ = f.write_all(line.as_bytes());
++        }
++    };
++    let cyc0 = cl.cyclic(false);
++    let Some(mut cl2) = cl2 else {
++        log(ncls - 1, cyc0, false, false, 0, 0, 0, "reading-declined");
++        return None;
++    };
++    // The re-read (one slot class per position, so merged occurrences join their contexts) against the unshared classes mapped
++    // through the quotient; the mapped ones are what the quotient carries (a member's mapped sets are the same as its
++    // representative's: `bad_members`).
++    let to_new = |s: &BTreeSet<usize>| s.iter().map(|&c| class[c]).collect::<BTreeSet<usize>>();
++    let mapped_of = |p: usize| -> Vec<Option<BTreeSet<usize>>> { cl.site_classes[p].iter().map(|x| x.as_ref().map(to_new)).collect() };
++    let mapped: Vec<Vec<Option<BTreeSet<usize>>>> = rep.iter().map(|&r| mapped_of(r)).collect();
++    let (mut bad_sites, mut bad_statics, mut bad_members) = (0, 0, 0);
++    for p in 0..n1 {
++        let kp = class[p];
++        if mapped_of(p) != mapped[kp] || to_new(&cl.statics[p]) != to_new(&cl.statics[rep[kp]]) {
++            bad_members += 1;
++        }
++        for s in 0..mapped[kp].len().max(cl2.site_classes[kp].len()) {
++            if mapped[kp].get(s).and_then(|x| x.as_ref()) != cl2.site_classes[kp].get(s).and_then(|x| x.as_ref()) {
++                bad_sites += 1;
++            }
++        }
++        if to_new(&cl.statics[p]) != cl2.statics[kp] {
++            bad_statics += 1;
++        }
++    }
++    let cycq = cl2.cyclic(false);
++    cl2.site_classes = mapped.clone();
++    let cyc_mapped = cl2.cyclic(false);
++    let entry_pos = ncls - 1;
++    for (i, f) in qm.funcs_mut().into_iter().enumerate() {
++        let p = if i == 0 { entry_pos } else { i - 1 };
++        assign_classes(&mut f.body, &mapped[p]);
++    }
++    log(ncls - 1, cyc0, cycq, cyc_mapped, bad_sites, bad_statics, bad_members, "ok");
++    Some(Quotient { m: qm, sources, occ: q_occ, site_classes: mapped })
++}
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index e61a390..89f4bd8 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -334,6 +334,13 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+         let _p = tatic_wasm::machine::split::phase(tatic_wasm::machine::split::CLOS);
+         widths::closures(store, &sources, occ, old)
+     };
++    // Spike O4: a quotient module reads the unshared reading's classes, mapped through it
++    let closures = closures.map(|mut c| {
++        if let Some(sc) = frag.unshared.as_ref().and_then(|u| u.site_classes.as_ref()) {
++            c.site_classes = sc.clone();
++        }
++        c
++    });
+     reach_log(store, h, frag, closures.as_ref());
+     struct_log(h, frag, closures.as_ref());
+     if frag.unshared.is_some() && closures.is_none() {
+@@ -463,6 +470,13 @@ fn pos_log(h: Hash, v: &Verdict) {
+         let p = if p == usize::MAX { -1 } else { p as i64 };
+         let _ = writeln!(out, "I\t{h}\t{p}\t{}", f.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\t"));
+     }
++    for (p, t, r) in split::tally_rows() {
++        let p = if p == usize::MAX { -1 } else { p as i64 };
++        let _ = writeln!(out, "T\t{h}\t{p}\t{}\t{}", split::tag_name(t), r.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\t"));
++    }
++    for e in split::events() {
++        let _ = writeln!(out, "{}\t{h}\t{}\t{}", e.kind, e.meta.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\t"), e.v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\t"));
++    }
+     pos_write(&out);
+ }
+ 
+diff --git a/crates/tatic/src/proof/tests/modules.rs b/crates/tatic/src/proof/tests/modules.rs
+index a3e45f9..cb24b76 100644
+--- a/crates/tatic/src/proof/tests/modules.rs
++++ b/crates/tatic/src/proof/tests/modules.rs
+@@ -373,7 +373,7 @@ fn swapped_registry_entries_are_refused() {
+             occ.swap(0, 1);
+             let mut shared_sources = u.shared_sources.clone();
+             shared_sources.swap(0, 1);
+-            frag.unshared = Some(std::sync::Arc::new(crate::jit::compile::Unshared { occ, shared_sources }));
++            frag.unshared = Some(std::sync::Arc::new(crate::jit::compile::Unshared { occ, shared_sources, site_classes: None }));
+         }
+         let (unlogged, v) = big(move || (gate(tatic_wasm::wasm::table(), &s, h, &unlogged), gate(tatic_wasm::wasm::table(), &s, h, &frag)));
+         println!("{name}: exchanged without the log: {unlogged:?}");
