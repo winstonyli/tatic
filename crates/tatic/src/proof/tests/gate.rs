@@ -830,7 +830,7 @@ fn nests(s: &TermStore, frag: &CompiledFragment) -> bool {
 fn a_unary_module_reads_a_two_argument_call_as_nested() {
     let (s, h, frag) = lowered("(lam (x) (let (f (lam (y) (if (lt 0 y) (lam (z) z) (lam (z) (add z 1))))) (f 1 2)))");
     let shown = format!("{:?}", frag.module);
-    assert!(frag.tables.iter().all(|d| d.width != 3), "a table of width 3 in {shown}");
+    assert!(!frag.tables.is_empty() && frag.tables.iter().all(|d| d.width != 3), "a table of width 3 (or none) in {shown}");
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::Accepted), "{v:?} for {shown}");
 }
@@ -844,7 +844,7 @@ fn a_unary_four_argument_closure_call_nests() {
     let b = format!("(lam (b) (if (lt 0 b) {c} {c}))");
     let (s, h, frag) = lowered(&format!("(lam (x) (let (f (lam (a) (if (lt 0 a) {b} {b}))) (f 1 2 3 4)))"));
     let shown = format!("{:?}", frag.module);
-    assert!(frag.tables.iter().all(|d| d.width != 5), "a table of width 5 in {shown}");
+    assert!(!frag.tables.is_empty() && frag.tables.iter().all(|d| d.width != 5), "a table of width 5 (or none) in {shown}");
     let pointers = frag.records().into_iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).collect::<Vec<_>>();
     assert!(!pointers.is_empty() && pointers.iter().all(|r| r.width == 2), "{shown}");
     assert!(nests(&s, &frag), "{shown}");

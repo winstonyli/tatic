@@ -494,7 +494,7 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     let top = inconsistent_arity_loop_carried_parameter_loop(&mut s, 10);
 
     let frag = crate::jit::compile::try_compile(&s, it).expect("compiles");
-    assert!(frag.tables.iter().all(|d| d.width != 3), "the dead g x 999 is nested:\n{}", frag.wat());
+    assert!(!frag.tables.is_empty() && frag.tables.iter().all(|d| d.width != 3), "the dead g x 999 is nested:\n{}", frag.wat());
 
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, top, &[]).unwrap(), 10); // 0 incremented 10 times, same as the baseline shape

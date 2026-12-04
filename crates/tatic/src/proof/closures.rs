@@ -23,7 +23,7 @@ use super::*;
 // opaque-`Clo`-plus-`apply_k`-axiom design). Two different arities stay
 // genuinely distinct, definitionally-unequal kernel types on their own,
 // with no need to remember "which arity was already postulated" --
-// mirroring `compile.rs`'s own `(table $tK ..)` declarations, one per width
+// mirroring the `(table $tK ..)` declarations `print.rs#print_tables` writes, one per width
 // arity actually used at a `call_indirect` site, this part is unaffected
 // by whether the underlying closure happens to capture anything, the same
 // way `lower_wat.rs`'s own `call_indirect` dispatch doesn't need to know

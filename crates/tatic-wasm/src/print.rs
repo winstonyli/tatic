@@ -14,7 +14,7 @@ fn label(pos: usize, entry_pos: usize) -> String {
 /// a `call_indirect` through it traps anywhere else. A member is a combinator, labelled `$c{P}`.
 pub fn print_tables(tables: &[Dispatch], out: &mut String) {
     for (k, d) in tables.iter().enumerate() {
-        let size = d.members.iter().max().map_or(1, |m| m + 1);
+        let size = d.members.iter().max().map_or(1, |m| m.saturating_add(1));
         out.push_str(&format!("  (table $t{k} {size} funcref)\n"));
         for p in &d.members {
             out.push_str(&format!("  (elem (table $t{k}) (i32.const {p}) func $c{p})\n"));

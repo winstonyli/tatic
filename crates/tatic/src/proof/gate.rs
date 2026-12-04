@@ -261,6 +261,9 @@ fn pairing(store: &TermStore, frag: &CompiledFragment, closures: Option<&Closure
     let (sources, records) = (frag.sources(), frag.records());
     let pos_of = |x: Hash| sources.iter().position(|s| *s == Some(x));
     for (t, d) in frag.tables.iter().enumerate() {
+        if frag.tables[..t].iter().any(|e| e.width == d.width) {
+            return Err(format!("table {t} repeats width {}: the statement's dispatch reads one table per width", d.width));
+        }
         let want = dynamic_set(&records, d.width);
         if d.members != want {
             return Err(format!("table {t} (width {}) holds {:?}, the module's closures of that width are {want:?}", d.width, d.members));

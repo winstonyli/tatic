@@ -174,6 +174,18 @@ fn a_dropped_table_member_is_rejected() {
     assert_eq!(tried, 6);
 }
 
+/// Two tables of one width are `Rejected(Pairing)`: the statement's dispatch reads the first table of a call's width
+/// while the machine's reads the table the call names, so the gate admits one table per width.
+#[test]
+fn two_tables_of_one_width_are_rejected() {
+    use crate::proof::gate::Layer;
+    let (s, h, mut frag) = lowered_with(TWO_WIDTHS, build);
+    let again = frag.tables[0].clone();
+    frag.tables.push(again);
+    let v = gate_big(s, h, frag);
+    assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, _)), "{v:?}");
+}
+
 /// The gate's term-level check and the IR's (`ir::Module::flow_widths_agree`) are two readings of one rule: on every
 /// off-sample probe and census term they give the same answer, and the same unary reading.
 #[test]
