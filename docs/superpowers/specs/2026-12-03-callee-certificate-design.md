@@ -13,8 +13,8 @@ Accepted, 2 over the work budget; the plan `docs/superpowers/plans/2026-12-02-cl
 that make the 746). They are what is left between the gate and retiring the model provers (RC1, RC2).
 
 This spec makes the gate accept a module whose closure calls dispatch over a per-site **callee class** (the closures
-that site can enter), with one position per lambda *occurrence*. A prototype (branch `spike-rc1-unshared`, head
-3ba9b85, not mergeable) shows the reach. It does not say how the class stops being trusted. **Nothing is built.**
+that site can enter), with one position per lambda *occurrence*. Two throwaway spikes show the reach (Measured
+facts); neither makes the class checked. **Nothing is built.**
 
 ## What must be true at a call site (derived from the statement, before any prior art)
 
@@ -35,15 +35,22 @@ first holds by construction, the second by the gate's width check and the third 
 
 Where F2 can come from is the design question.
 
-## Measured facts (emulator counts are of 747 terms, the census's 746 and one more; all predate the width check)
+## Measured facts (emulator counts are of 747 terms, the census's 746 and one more)
 
 - Acyclic by what a call's edges follow (`docs/runs/2026-12-02/scripts/rc1_classes.py --narrow`, third spike): per
   width 0; per site with one flow fact per function 129; per site per known call 544; per site with one position per
-  lambda occurrence 747 (positions 1.9 times, at most 3.1). A unification in place of the inclusion flow gave 127
-  shared and 747 unshared (scratch scripts, not committed, so stage 0 recounts it).
-- The real gate with the prototype (runs `2026-12-03-rc1u-census2`, `2026-12-03-rc1u-census-w23`): of the 638
-  cycle-declined terms none is cyclic; 332 are Accepted at the work budget 2^21 and 306 are over it; at 2^23, 535 and
-  103. Wasm size of the unshared modules: median 1.16 times, at most 1.7; without class tables (a side table).
+  lambda occurrence 747 (positions 1.9 times, at most 3.1).
+- The first prototype (compiler-side classes, before the width check; runs `2026-12-03-rc1u-census2`,
+  `2026-12-03-rc1u-census-w23`): of its 638 cycle-declined terms none cyclic; 332 Accepted at the work budget 2^21,
+  535 at 2^23. Wasm size of the unshared modules: median 1.16 times, at most 1.7, without class tables.
+- **Stage 0, f's rule in the gate's reading** (patch `docs/superpowers/spikes/2026-12-03-f-reach-spike.patch` on
+  b9d8b53; runs `2026-12-03-freach-r21b`, `2026-12-03-freach-r23`, suite `2026-12-03-freach-s21b`): all 746 acyclic
+  (636 nested, 110 flat); largest class 2 positions, at most 3 fixpoint passes. Accepted 435 at 2^21 (311 over the
+  budget) and 643 at 2^23 (103 over); the 1058 Accepted terms keep their verdicts at both. Positions 26,823 to
+  52,349 (1.95 times, at most 3.1); on the 1058, 1.15 times. **What it does not show:** the wasm still dispatched by
+  width and both sides of the pairing read one class, so `Accepted` there is against a class-restricted model, and a
+  class too small would also read acyclic (no control with a cyclic class was run). 3 terms had an empty class (a
+  dead over-application in an ill-typed fixture), read as "calls nothing".
 - **The 133 installs.** On the prototype, 133 wrong-arity fuzz terms are installed by `Verdict::Accepted` alone
   (`jit.rs#prove_install`), and the fuzz `a_branch_that_goes_wrong_off_the_samples_is_never_installed` failed its
   coverage guard at 2^23, not an agreement. On main the same seeds give 76 Accepted and 57 `call cycle` at both
@@ -73,9 +80,9 @@ call is resolved through its head's class); the gate's width check (e deletes it
   unknown call that calls its own parameter reaches every such lambda, itself included. f therefore replaces
   `any_args` and `any_ret`: an unknown call joins its arguments to the parameters, and its value to the return, of
   each lambda seeded in its head's class, repeated until no class changes (a unification with a fixpoint; sound by
-  the same induction, since the call can enter only those lambdas). Cost: reach unmeasured for this rule (the
-  emulator's unification row is the nearest count), and a nested call's later hops read their head from the earlier
-  hop's return class. Rests on `well_typed` and `jit/shape.rs`, as the width check already does.
+  the same induction, since the call can enter only those lambdas). A call whose head's class holds no lambda is
+  declined, never read as calling nothing. A nested call's later hops read their head from the earlier hop's return
+  class. Rests on `well_typed` and `jit/shape.rs`, as the width check already does.
 - **e. Class checked by running** (no surveyed system has its proof backing). Take c, and drop F2 from the gate:
   accept a class the compiler guessed, and make the engine answer a class-miss trap of installed code by the
   interpreter. The theorem says machine equals source reading; a value from the code is a value the reading produced
@@ -138,22 +145,21 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
 
 ## Decision
 
-**Where F2 comes from** waits for stage 0. Leaning **f**: one trusted reading gives width and class, `Accepted` keeps
-meaning every input, the compiler's flow pass and `any_args` go, and the engine is untouched; its price is that the
-compiler's tables equal the gate's by construction, so no second reading sees a bug in `widths.rs` or `shape.rs`
-(today the differential test does). **e** deletes the trusted check and makes a wrong class cost time, at the price of
-`apply`'s contract; it is the choice if f's reach is short, and can follow f for the rest.
+**Where F2 comes from: f recommended** (stage 0 met its bar; the choice is the user's). One trusted reading gives
+width and class, `Accepted` keeps meaning every input, the compiler's flow pass and `any_args` go, and the engine is
+untouched; its price is that the compiler's tables equal the gate's by construction, so no second reading sees a bug
+in `widths.rs` or `shape.rs` (today the differential test does). **e** deletes the trusted check and makes a wrong
+class cost time, at the price of `apply`'s contract; with f's reach at 746 of 746 it has no terms left to win.
 
 ## Stages and pass conditions
 
-0. **Spike: f's reach** (throwaway: the prototype's unsharing ported onto the width check, positions on seeds, the
-   fixpoint rule above, occurrence identity faked). On the 746 cycle-declined terms report acyclic, and Accepted at
-   2^21 and 2^23, split by nested against flat and by whether a remaining cycle passes through an unknown call.
-   f needs Accepted at least the prototype's (332 and 535 of its 638) and acyclic within a few terms of 746.
+0. **Spike: f's reach. Done 2026-12-03** (Measured facts): the bar was Accepted at least the first prototype's and
+   acyclic within a few terms of 746; it gave 435 and 643 Accepted and 746 acyclic.
 1. **Tables, no narrowing.** Per-class tables with every class the width set; the table list moved to typed module
    data. Pass: `bash scripts/check/all.sh`, `proof/tests/baseline.rs#VERDICTS` unchanged, wasm bytes unchanged except
    the table declarations (goldens regenerated and diffed; the table cost is measured here), the mutant test above.
-2. **Classes and unshared positions.** Pass: stage 0's counts on the real build; the compile fuzz and the
+2. **Classes and unshared positions.** Pass: stage 0's counts on the real build; a module whose class edges close a
+   cycle is declined and an empty class is declined (the controls stage 0 lacked); the compile fuzz and the
    over-application fuzz pass with the rewritten guard; the 1058 Accepted terms keep their verdicts, with wasm and
    gate work within a bound set from stage 1's table measurement (1.2 times median is a guess to revise there).
 3. **Delete** the provers and the scope API as their own plan (RC1, RC2), once the install census shows prover-only
@@ -164,10 +170,13 @@ compiler's tables equal the gate's by construction, so no second reading sees a 
 
 - **One reading, no differential** (f): see Decision; `PARKED.md`, "Closures of more than one arity in one module",
   items 1 and 4, rest on differential tests that D4 removes. The shapes' asserted answers and the fuzz remain.
-- **Unmeasured:** f's reach (stage 0), the code size of tables, the cost of unsharing on modules that never needed it.
+- **Unmeasured:** the code size of tables; unsharing's wasm and gate-work cost on the 1058 (positions: 1.15 times).
+- **Stage 0's suite** failed 15 tests; the 4 mutant tests were a harness artifact (fixed in the patch, 16 of 16),
+  the other 11 were read, not triaged: golden IR and WAT, work counts, `a_closure_cycle_is_not_covered` (acyclic
+  now), and `swapped_registry_entries_are_refused`, declined by the reading where it was `Rejected(Walk)`.
 
 ## Out of scope
 
-The work budget (306 terms are over 2^21 and 103 over 2^23: a statement-size question, not a class one; both budgets
+The work budget (311 terms are over 2^21 and 103 over 2^23: a statement-size question, not a class one; both budgets
 are reported at every stage); curried-at-two-widths calls; capturing real recursion as a cycle-free class; changing
 `well_typed`; the miner and the kernel's proofs.

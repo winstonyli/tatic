@@ -1,0 +1,1528 @@
+diff --git a/crates/tatic-wasm/src/machine.rs b/crates/tatic-wasm/src/machine.rs
+index e113f05..d574ce4 100644
+--- a/crates/tatic-wasm/src/machine.rs
++++ b/crates/tatic-wasm/src/machine.rs
+@@ -283,7 +283,7 @@ fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>])
+                 st.insert(0, K::W)
+             }
+             Ins::CallIndirect(a) => {
+-                pop(&mut st, &vec![K::W; *a + 1])?;
++                pop(&mut st, &vec![K::W; call_width(*a) + 1])?;
+                 st.insert(0, K::W)
+             }
+         }
+@@ -309,24 +309,74 @@ pub fn holds_br(code: &[Ins]) -> bool {
+     br
+ }
+ 
++/// A closure call's operand packs the callee's width (low `CLASS_SHIFT` bits) and, above them, a site class (0: none, the
++/// width's whole set): spike RC1-unshared.
++pub const CLASS_SHIFT: usize = 8;
++pub fn call_width(enc: usize) -> usize {
++    enc & ((1 << CLASS_SHIFT) - 1)
++}
++pub fn call_class(enc: usize) -> usize {
++    enc >> CLASS_SHIFT
++}
++static CLASSES: std::sync::Mutex<Vec<Vec<usize>>> = std::sync::Mutex::new(Vec::new());
++/// The id (at least 1) of the class holding exactly `set` (positions ascending), interned process-wide.
++pub fn intern_class(set: Vec<usize>) -> usize {
++    let mut g = CLASSES.lock().unwrap();
++    if let Some(i) = g.iter().position(|s| *s == set) {
++        return i + 1;
++    }
++    g.push(set);
++    g.len()
++}
++pub fn class_set(id: usize) -> Vec<usize> {
++    CLASSES.lock().unwrap()[id - 1].clone()
++}
++
++/// The module's dynamic sets by call operand (width, or width and class), sparse.
++#[derive(Default, Clone, Debug)]
++pub struct DynSets(pub Vec<(usize, Vec<usize>)>);
++pub static NO_DYN: DynSets = DynSets(Vec::new());
++impl DynSets {
++    pub fn get(&self, enc: usize) -> Option<&Vec<usize>> {
++        self.0.iter().find(|(e, _)| *e == enc).map(|(_, s)| s)
++    }
++    pub fn iter(&self) -> impl DoubleEndedIterator<Item = &(usize, Vec<usize>)> {
++        self.0.iter()
++    }
++}
++
+ /// The module's dynamic set for the width `width`: the positions `p` (ascending) whose record is reached through an
+ /// environment pointer and has that width, which are the only ones a closure call of that width can enter (a `Direct`
+ /// record's slot 0 is an `i64`, so its type is not `$ty{width}` and wasm traps on the call). The one place the set is
+-/// defined.
+-pub fn dynamic_set(records: &[Option<&Entry>], width: usize) -> Vec<usize> {
++/// defined. A class operand answers its class's set.
++pub fn dynamic_set(records: &[Option<&Entry>], enc: usize) -> Vec<usize> {
++    if call_class(enc) > 0 {
++        return class_set(call_class(enc));
++    }
++    let width = enc;
+     let hit = |r: &Option<&Entry>| r.is_some_and(|e| e.env == EnvAccess::Pointer && e.width == width);
+     records.iter().enumerate().filter(|(_, r)| hit(r)).map(|(p, _)| p).collect()
+ }
+ 
+-/// `dynamic_set` for every width up to the largest record width, indexed by width.
+-pub fn dynamic_sets(records: &[Option<&Entry>]) -> Vec<Vec<usize>> {
++/// `dynamic_set` for every width up to the largest record width, and every operand a `CallIndirect` of the records holds.
++pub fn dynamic_sets(records: &[Option<&Entry>]) -> DynSets {
+     let widest = records.iter().flatten().map(|e| e.width).max().unwrap_or(0);
+-    (0..=widest).map(|a| dynamic_set(records, a)).collect()
++    let mut encs: Vec<usize> = (0..=widest).collect();
++    for e in records.iter().flatten() {
++        visit_ins(&e.code, &mut |i| {
++            if let Ins::CallIndirect(a) = i {
++                if !encs.contains(a) {
++                    encs.push(*a)
++                }
++            }
++        });
++    }
++    DynSets(encs.into_iter().map(|a| (a, dynamic_set(records, a))).collect())
+ }
+ 
+ /// The positions entry `k`'s code calls other than `k` itself, sorted and distinct: its static `Call` targets and, for
+ /// each `CallIndirect(w)`, the dynamic set `dynamic[w]` (a width past `dynamic` contributes nothing).
+-pub fn callees(k: usize, code: &[Ins], dynamic: &[Vec<usize>]) -> Vec<usize> {
++pub fn callees(k: usize, code: &[Ins], dynamic: &DynSets) -> Vec<usize> {
+     let mut out = vec![];
+     visit_ins(code, &mut |i| match i {
+         Ins::Call(j) => out.push(*j),
+@@ -491,7 +541,7 @@ mod tests {
+                 });
+                 let restart = c.mark(restart);
+                 let ch = c.mark(choose_fn());
+-                let me = MeaningEnv { r, mem: ms, ch, z: x[7], calls: none, restart, dynamic: &[], direct: &[] };
++                let me = MeaningEnv { r, mem: ms, ch, z: x[7], calls: none, restart, dynamic: &NO_DYN, direct: &[] };
+                 let l = app3(w.meaning(c, p, x[2], &me), fr, c.at(x[5]), c.at(x[6]));
+                 let (p, q) = if b_minus_a { (x[4], x[3]) } else { (x[3], x[4]) };
+                 let val = app2(sub(n), c.at(p), c.at(q));
+diff --git a/crates/tatic-wasm/src/machine/loop_tests.rs b/crates/tatic-wasm/src/machine/loop_tests.rs
+index 2a9258a..8167c03 100644
+--- a/crates/tatic-wasm/src/machine/loop_tests.rs
++++ b/crates/tatic-wasm/src/machine/loop_tests.rs
+@@ -18,7 +18,7 @@ fn meaning_env(c: &mut Cx, w: &Machine, r: At, ms: MemMarks, z: At, restart: At)
+     });
+     let none = c.mark(none);
+     let ch = c.mark(choose_fn());
+-    MeaningEnv { r, mem: ms, ch, z, calls: none, restart, dynamic: &[], direct: &[] }
++    MeaningEnv { r, mem: ms, ch, z, calls: none, restart, dynamic: &NO_DYN, direct: &[] }
+ }
+ 
+ /// A `restart` for tests whose code holds no `Br`, or whose `Br` is not taken: `\fr mu. kk fr (0, s) mu` (`R` is
+diff --git a/crates/tatic-wasm/src/machine/prog.rs b/crates/tatic-wasm/src/machine/prog.rs
+index 92c7aee..55cd1ca 100644
+--- a/crates/tatic-wasm/src/machine/prog.rs
++++ b/crates/tatic-wasm/src/machine/prog.rs
+@@ -133,7 +133,7 @@ pub struct MeaningEnv<'a> {
+     /// The `R`-typed answer a Word guard's else branch takes (the statement's out-of-fuel answer `z`).
+     pub z: At,
+     /// The module's dynamic sets by width (`machine::dynamic_sets`): the positions a `CallIndirect` of that width may enter.
+-    pub dynamic: &'a [Vec<usize>],
++    pub dynamic: &'a DynSets,
+     /// Each position's entry, for a `CallIndirect` arm to enter directly rather than through `calls`: the entry's own
+     /// position maps to its `env`, every other to its callee's entry: the list `statement.rs#table` folds its chain from.
+     pub direct: &'a [(usize, At)],
+@@ -350,11 +350,12 @@ impl Machine<'_> {
+                 let r = cont(c, with(&[K::W], m));
+                 cons(c, ctor_idx(Ctor::Call), vec![a_ty, s_ty, unpack, lit(self.n, *j as u128), r])
+             }
+-            Ins::CallIndirect(m) => {
++            Ins::CallIndirect(enc) => {
++                let m = &call_width(*enc);
+                 let (s_ty, a_ty) = (ty(c, &st), ty(c, &below(m + 1)));
+                 let unpack = self.unpack_indirect(c, *m, s_ty.clone(), a_ty.clone());
+                 let r = cont(c, with(&[K::W], m + 1));
+-                cons(c, ctor_idx(Ctor::CallIndirect), vec![a_ty, s_ty, unpack, lit(self.n, *m as u128), r])
++                cons(c, ctor_idx(Ctor::CallIndirect), vec![a_ty, s_ty, unpack, lit(self.n, *enc as u128), r])
+             }
+             Ins::If(t, e) => {
+                 let th = self.seq(c, f, ct, base, t, below(1), ar, &cont);
+@@ -596,7 +597,7 @@ impl Machine<'_> {
+                                                     c.lam(mt, |c, mu2| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(y), c.at(below)), c.at(mu2)))
+                                                 });
+                                                 let mut acc = c.at(z);
+-                                                for (width, set) in dynamic.iter().enumerate().rev().filter(|(_, s)| !s.is_empty()) {
++                                                for (width, set) in dynamic.iter().rev().filter(|(_, s)| !s.is_empty()) {
+                                                     let none = c.at(z);
+                                                     let chain = dispatch_chain(c, set, none, &mut |c, p, rest_of_chain| {
+                                                         let cond = app2(eq_bit(n), c.at(idx), lit(n, p as u128));
+@@ -606,7 +607,7 @@ impl Machine<'_> {
+                                                         };
+                                                         pick(c, cond, enter, rest_of_chain)
+                                                     });
+-                                                    acc = app3(app2(eq_bv(n), c.at(op), lit(n, width as u128)), c.at(r), chain, acc);
++                                                    acc = app3(app2(eq_bv(n), c.at(op), lit(n, *width as u128)), c.at(r), chain, acc);
+                                                 }
+                                                 acc
+                                             })
+diff --git a/crates/tatic-wasm/src/machine/sim/tests.rs b/crates/tatic-wasm/src/machine/sim/tests.rs
+index a2dcd13..ab8ad45 100644
+--- a/crates/tatic-wasm/src/machine/sim/tests.rs
++++ b/crates/tatic-wasm/src/machine/sim/tests.rs
+@@ -28,7 +28,7 @@ fn iff(cmp: &str, a: Box<Src<'static>>, b: Box<Src<'static>>, t: Box<Src<'static
+ }
+ /// `head args` as one closure call (`Src::apply`, not nested).
+ fn app_(head: Box<Src<'static>>, args: Vec<Src<'static>>) -> Src<'static> {
+-    Src::apply(crate::wasm::table(), *head, args, false).unwrap()
++    Src::apply(crate::wasm::table(), *head, args, &[], false).unwrap()
+ }
+ 
+ /// name, arity, code, source
+diff --git a/crates/tatic-wasm/src/machine/source.rs b/crates/tatic-wasm/src/machine/source.rs
+index c672e8f..baeb4b1 100644
+--- a/crates/tatic-wasm/src/machine/source.rs
++++ b/crates/tatic-wasm/src/machine/source.rs
+@@ -27,7 +27,7 @@ pub enum Src<'t> {
+     /// `If(cond, then, else)`: `cond` is an `Op` of a `Bit` row.
+     If(Box<Src<'t>>, Box<Src<'t>>, Box<Src<'t>>),
+     Call(Option<usize>, Vec<Src<'t>>),
+-    Apply { head: Box<Src<'t>>, args: Vec<Src<'t>>, shr_u: &'t Row, wrap: &'t Row },
++    Apply { head: Box<Src<'t>>, args: Vec<Src<'t>>, class: usize, shr_u: &'t Row, wrap: &'t Row },
+     /// The captures `caps`, stored in order into a fresh block (`alloc` of `CELL_BYTES * |caps|` bytes, `extend`; each
+     /// capture `wrap`ped address, its value read against the memory as it stands, `store` at offset `CELL_BYTES * j`).
+     Record { caps: Vec<Src<'t>>, alloc: &'t Row, extend: &'t Row, wrap: &'t Row, store: &'t Row },
+@@ -50,11 +50,11 @@ impl<'t> Src<'t> {
+ 
+     /// `head` applied to `args`: one `Apply`, or, when `nest`, one per argument (`(f a) b`), as `compile::build` nests a
+     /// unary module's calls. `None` if `t` lacks the `shr_u` word row or the `wrap` unary row it reads.
+-    pub fn apply(t: &'t Table, head: Src<'t>, args: Vec<Src<'t>>, nest: bool) -> Option<Self> {
++    pub fn apply(t: &'t Table, head: Src<'t>, args: Vec<Src<'t>>, classes: &[usize], nest: bool) -> Option<Self> {
+         let shr_u = t.row("shr_u").filter(|r| r.class == Class::Word)?;
+         let wrap = t.row("wrap").filter(|r| r.class == Class::Unary)?;
+-        let call = |head, args| Src::Apply { head: Box::new(head), args, shr_u, wrap };
+-        Some(if nest { args.into_iter().fold(head, |f, a| call(f, vec![a])) } else { call(head, args) })
++        let call = |head, args, class| Src::Apply { head: Box::new(head), args, class, shr_u, wrap };
++        Some(if nest { args.into_iter().enumerate().fold(head, |f, (j, a)| call(f, vec![a], classes.get(j).copied().unwrap_or(0))) } else { call(head, args, classes.first().copied().unwrap_or(0)) })
+     }
+ 
+     /// The record of `caps`: `Lit 0` for none (the lowering's `i64.const 0`, no allocation); else a `Record` holding the
+@@ -141,7 +141,7 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
+         // the lowering's order: the head, once (held in a scratch slot), its environment half (`wrap` of `shr_u` 32, the
+         // shift guarded), which is the callee's first word, the arguments, then the dispatch on the held head's table
+         // index (`wrap`)
+-        Src::Apply { head, args, shr_u, wrap } => cps(w, e, c, mu, head, &|c, x, m1| {
++        Src::Apply { head, args, class, shr_u, wrap } => cps(w, e, c, mu, head, &|c, x, m1| {
+             let (x, m1) = (c.mark(x), c.mark(m1));
+             let y = c.mark(lit(e.n, 32));
+             let (dom, xy, zz) = (constant_n(shr_u.dom.circuit, w.n), [c.at(x), c.at(y)], c.at(e.z));
+@@ -149,7 +149,7 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
+                 let env = c.mark(app(meaning(w, wrap, 0), hi.expect("a word row pushes a word")));
+                 let mu1 = c.at(m1);
+                 // the head is evaluated once and held: the dispatch reads the same word the shift did
+-                cps_args(w, e, c, mu1, args, vec![env], &|c, xs, m2| e.call_dyn(c, app(meaning(w, wrap, 0), c.at(x)), xs, m2, k))
++                cps_args(w, e, c, mu1, args, vec![env], &|c, xs, m2| e.call_dyn(c, app(meaning(w, wrap, 0), c.at(x)), xs, *class, m2, k))
+             })
+         }),
+         // the lowering's `push_closure_env`: the size, `alloc`, `extend` (the word `s`, which D2's scratch slot holds),
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index c591365..a3d4056 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -47,7 +47,7 @@ pub struct SEnv<'a> {
+     pub fuel: At,
+     pub own: usize,
+     pub callees: Vec<(usize, At)>,
+-    pub dynamic: &'a [Vec<usize>],
++    pub dynamic: &'a DynSets,
+ }
+ 
+ impl SEnv<'_> {
+@@ -87,9 +87,9 @@ impl SEnv<'_> {
+     /// (call p1) ((idx == p2) (call p2) .. z)`, each `call p` the static call at `p` and each test a `choose` on `eq_bit` (the machine's `CallIndirect`
+     /// builds the same chain through `dispatch_chain`); an index outside the set answers `z`. `k` is bound once, outside
+     /// the chain.
+-    pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
++    pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], class: usize, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
+         let kont = self.kont(c, k);
+-        let set = self.dynamic.get(args.len()).map_or(&[][..], |s| s.as_slice());
++        let set = self.dynamic.get(args.len() | (class << CLASS_SHIFT)).map_or(&[][..], |s| s.as_slice());
+         let z = c.at(self.z);
+         dispatch_chain(c, set, z, &mut |c, p, rest| {
+             let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
+@@ -125,7 +125,7 @@ pub(super) fn widen<'t>(m: &Machine<'t>, module: &[Option<ModEntry>]) -> Machine
+         fw = fw.max(e.entry.locals());
+         visit_ins(&e.entry.code, &mut |i| {
+             if let Ins::CallIndirect(a) = i {
+-                fw = fw.max(*a)
++                fw = fw.max(call_width(*a))
+             }
+         });
+     }
+@@ -220,7 +220,7 @@ impl<'t> G<'t> {
+     /// `Bm = \env fr mu k. M (prog code) fr 0 mu`, the body's answer passed to `k`; `ch` is the probe, and `table`
+     /// builds the module's callee environment from `env` (the entry's own fuel-unrolled step).
+     #[allow(clippy::too_many_arguments)]
+-    pub fn bm(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, code: &[Ins], arities: &[Option<usize>], dynamic: &[Vec<usize>], table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
++    pub fn bm(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, code: &[Ins], arities: &[Option<usize>], dynamic: &DynSets, table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
+         let (w, n) = (self.w, self.w.n);
+         let hm = self.hm(c, r, mem.mem);
+         c.lam(hm, |c, env| {
+@@ -259,7 +259,7 @@ impl<'t> G<'t> {
+     /// `Bs = \g x.. mu ks. src`, `src` built by the entry's source closure at the memory `mu`; `fuel`, `callees` and
+     /// `dynamic` are the module's.
+     #[allow(clippy::too_many_arguments)]
+-    pub fn bs(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)], dynamic: &[Vec<usize>]) -> Expr {
++    pub fn bs(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)], dynamic: &DynSets) -> Expr {
+         let n = self.w.n;
+         let hs = self.hs(c, r, mem.mem);
+         c.lam(hs, |c, g| {
+@@ -345,7 +345,7 @@ pub(super) struct Ctxt<'a> {
+     /// `arities[j]`: the words position `j` pops (`None`: no entry there).
+     pub arities: Vec<Option<usize>>,
+     /// The module's dynamic sets by width (`machine::dynamic_sets`), built once from its records.
+-    pub dynamic: Vec<Vec<usize>>,
++    pub dynamic: DynSets,
+     /// The clauses the entries' telescopes are stated with (`FIXED` unless a test weakens them).
+     cl: &'a Clauses,
+     memo: RefCell<Vec<Option<Real>>>,
+diff --git a/crates/tatic-wasm/src/print.rs b/crates/tatic-wasm/src/print.rs
+index 4ccae89..b5adc12 100644
+--- a/crates/tatic-wasm/src/print.rs
++++ b/crates/tatic-wasm/src/print.rs
+@@ -82,7 +82,7 @@ pub fn print_body(table: &Table, code: &[Ins], depth: usize, tail: bool, entry_p
+             }
+             Ins::Call(j) => line(out, &format!("{} {}", if last_tail { "return_call" } else { "call" }, label(*j, entry_pos))),
+             // never the tail form: the lowering prints `call_indirect` in tail position too
+-            Ins::CallIndirect(a) => line(out, &format!("call_indirect (type $ty{a})")),
++            Ins::CallIndirect(a) => line(out, &format!("call_indirect (type $ty{})", crate::machine::call_width(*a))),
+             Ins::Br => line(out, "br $top"),
+         }
+     }
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index f31a5b1..9a59c73 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -293,13 +293,46 @@ impl JitEngine {
+     /// says `h`, or the term it was specialised from, passed `well_typed`,
+     /// which the gate's verdict assumes (`typing::WellTyped`).
+     pub(crate) fn prove_install(terms: &TermStore, h: Hash, frag: &compile::CompiledFragment, _typed: crate::verify::typing::WellTyped) -> bool {
+-        match proof::gate::gate(tatic_wasm::wasm::table(), terms, h, frag) {
++        let verdict = proof::gate::gate(tatic_wasm::wasm::table(), terms, h, frag);
++        Self::census(terms, h, frag.arity, &verdict);
++        match verdict {
+             proof::gate::Verdict::Accepted => true,
+             proof::gate::Verdict::Rejected(..) => false,
+             proof::gate::Verdict::NotCovered(_) => Self::kernel_verify(terms, h, frag.arity),
+         }
+     }
+ 
++    /// SPIKE (RC1): one line per `prove_install` call into `$TATIC_INSTALL_CENSUS`.
++    fn census(terms: &TermStore, h: Hash, arity: usize, v: &proof::gate::Verdict) {
++        use std::io::Write;
++        let Ok(path) = std::env::var("TATIC_INSTALL_CENSUS") else { return };
++        let (verdict, reason, prover) = match v {
++            proof::gate::Verdict::Accepted => ("Accepted".to_string(), String::new(), String::new()),
++            proof::gate::Verdict::Rejected(l, r) => ("Rejected".to_string(), format!("{l:?}: {r}"), String::new()),
++            proof::gate::Verdict::NotCovered(r) => {
++                let p = if calls_a_parameter(terms, h) {
++                    "calls_a_parameter"
++                } else if proof::prove_closure_expr(terms, h).is_some() {
++                    "prove_closure_expr"
++                } else if proof::prove_tail_recursive_universal(terms, h).is_some() {
++                    "prove_tail_recursive_universal"
++                } else if arity == 0 && proof::prove_closure_expr_instance(terms, h, &[]).is_some() {
++                    "prove_closure_expr_instance"
++                } else {
++                    "none"
++                };
++                ("NotCovered".to_string(), r.clone(), p.to_string())
++            }
++        };
++        let src = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::lang::syntax::print(terms, h))).unwrap_or_else(|_| "<unprintable>".to_string());
++        let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
++        let thread = std::thread::current().name().unwrap_or("?").to_string();
++        let line = format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\n", h, verdict, clean(&reason), prover, arity, clean(&thread), clean(&src));
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++            let _ = f.write_all(line.as_bytes());
++        }
++    }
++
+     /// Whether `proof.rs` proves `h` equivalent to the model of its compiled
+     /// form for *every* input (the model is the recursion's inductive reading, `Ev` and `loop_val`; it does not
+     /// read the emitted text). Tries the strategies in order and stops at
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index 43c56a6..2436baa 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -69,6 +69,16 @@ pub struct CompiledFragment {
+     pub needs_hp_reset: bool,
+     /// The entry function `$f`'s module position: the combinator count.
+     pub entry_pos: usize,
++    /// Spike f-reach: set when the module was built with one position per lambda occurrence.
++    pub unshared: Option<std::sync::Arc<Unshared>>,
++}
++
++/// What an unshared module adds: per owner position (the entry last), the positions of its lambda occurrences in build
++/// order, and what the shared build of the same term had (for the position ratio and the old width check).
++#[derive(Debug)]
++pub struct Unshared {
++    pub occ: Vec<Vec<usize>>,
++    pub shared_sources: Vec<Option<Hash>>,
+ }
+ 
+ impl CompiledFragment {
+@@ -122,17 +132,23 @@ impl CompiledFragment {
+ /// holds ones not yet walked (to find what they themselves reference).
+ struct Combinators<'a> {
+     store: &'a TermStore,
++    /// Spike f-reach: one position per lambda occurrence (no sharing by hash).
++    unshared: bool,
++    /// The positions registered by the function being built, in order.
++    log: Vec<usize>,
+     index: HashMap<Hash, usize>,
+-    pending: Vec<Hash>,
++    pending: Vec<(Hash, usize)>,
+     hashes: Vec<Hash>,
+     arities: Vec<usize>,
+     captures: Vec<Vec<u32>>,
+ }
+ 
+ impl<'a> Combinators<'a> {
+-    fn new(store: &'a TermStore) -> Self {
++    fn new(store: &'a TermStore, unshared: bool) -> Self {
+         Combinators {
+             store,
++            unshared,
++            log: Vec::new(),
+             index: HashMap::new(),
+             pending: Vec::new(),
+             hashes: Vec::new(),
+@@ -152,7 +168,9 @@ impl<'a> Combinators<'a> {
+     /// that; it's only needed here, transiently, for `free_vars` to
+     /// correctly exclude a self-reference from the capture list.
+     fn register(&mut self, h: Hash) -> Option<usize> {
+-        if let Some(&i) = self.index.get(&h) {
++        if !self.unshared
++            && let Some(&i) = self.index.get(&h)
++        {
+             return Some(i);
+         }
+         let (arity, body, is_rec) = peel(self.store, h)?;
+@@ -165,7 +183,8 @@ impl<'a> Combinators<'a> {
+         self.arities.push(arity);
+         self.captures.push(captures);
+         self.hashes.push(h);
+-        self.pending.push(h);
++        self.pending.push((h, idx));
++        self.log.push(idx);
+         Some(idx)
+     }
+ }
+@@ -196,20 +215,32 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
+ /// a closure of another width comes back, and the tests lower it to hand the gate such a module
+ /// (`proof/tests/gate_widths.rs`).
+ pub(crate) fn build_unchecked(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>)> {
++    build_with(store, h, false).map(|(m, s, _)| (m, s))
++}
++
++/// `build_unchecked`, with one position per lambda occurrence when `unshared`; the occurrence log (per owner position,
++/// the entry last: the positions its walk registered, in order) comes back too.
++pub(crate) fn build_with(store: &TermStore, h: Hash, unshared: bool) -> Option<(ir::Module, Vec<Option<Hash>>, Vec<Vec<usize>>)> {
+     let (arity, body, is_rec) = peel(store, h)?;
+-    let mut reg = Combinators::new(store);
++    let mut reg = Combinators::new(store, unshared);
+     let entry = build_function(store, arity, body, is_rec, &[], &mut reg)?;
+-    let mut lifted: HashMap<usize, ir::Func> = HashMap::new();
+-    while let Some(h_c) = reg.pending.pop() {
+-        let idx = reg.index[&h_c];
++    let entry_occ = std::mem::take(&mut reg.log);
++    let mut lifted: HashMap<usize, (ir::Func, Vec<usize>)> = HashMap::new();
++    while let Some((h_c, idx)) = reg.pending.pop() {
+         let (c_arity, c_body, c_is_rec) = peel(store, h_c)?;
+         let captures = reg.captures[idx].clone();
+         let func = build_function(store, c_arity, c_body, c_is_rec, &captures, &mut reg)?;
+-        lifted.insert(idx, func);
++        lifted.insert(idx, (func, std::mem::take(&mut reg.log)));
+     }
+-    let combinators = (0..reg.hashes.len()).map(|idx| lifted.remove(&idx).expect("every registered literal was dequeued and built")).collect();
++    let (mut combinators, mut occ) = (vec![], vec![]);
++    for idx in 0..reg.hashes.len() {
++        let (f, o) = lifted.remove(&idx).expect("every registered literal was dequeued and built");
++        combinators.push(f);
++        occ.push(o);
++    }
++    occ.push(entry_occ);
+     let sources = reg.hashes.iter().map(|h| Some(*h)).collect();
+-    Some((ir::Module { entry, combinators }, sources))
++    Some((ir::Module { entry, combinators }, sources, occ))
+ }
+ 
+ /// Every k-argument `CallUnknown` in `n` as k nested one-argument ones, `f a b` as `(f a) b`. Run only on a unary
+@@ -219,9 +250,9 @@ fn nest_calls(n: &mut ir::Node) {
+     n.children_mut().into_iter().for_each(nest_calls);
+     if let ir::Node::CallUnknown { args, .. } = n
+         && args.len() > 1
+-        && let ir::Node::CallUnknown { callee, args } = std::mem::replace(n, ir::Node::Lit(0))
++        && let ir::Node::CallUnknown { callee, args, site, .. } = std::mem::replace(n, ir::Node::Lit(0))
+     {
+-        *n = args.into_iter().fold(*callee, |f, a| ir::Node::CallUnknown { callee: Box::new(f), args: vec![a] });
++        *n = args.into_iter().enumerate().fold(*callee, |f, (j, a)| ir::Node::CallUnknown { callee: Box::new(f), args: vec![a], site: site + j, class: 0 });
+     }
+ }
+ 
+@@ -234,11 +265,21 @@ struct BuildCtx<'a, 'b> {
+     /// This function's environment layout (from `free_vars`): slot `j`
+     /// holds the enclosing scope's relative variable `captures[j]`.
+     captures: &'b [u32],
++    /// The next closure call site ordinal of this function (a k-argument call takes k, taken before its operands).
++    sites: std::cell::Cell<usize>,
++}
++
++impl BuildCtx<'_, '_> {
++    fn take_sites(&self, k: usize) -> usize {
++        let s = self.sites.get();
++        self.sites.set(s + k);
++        s
++    }
+ }
+ 
+ fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], reg: &mut Combinators) -> Option<ir::Func> {
+     let self_idx = is_rec.then_some(arity as u32);
+-    let ctx = BuildCtx { store, arity, self_idx, captures };
++    let ctx = BuildCtx { store, arity, self_idx, captures, sites: std::cell::Cell::new(0) };
+     let body = build_node(&ctx, reg, body)?;
+     Some(ir::Func { arity, is_rec, env_len: captures.len(), body })
+ }
+@@ -270,7 +311,8 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
+         Shape::SelfCall(args) => Node::SelfCall { args: build_args(ctx, reg, &args)? },
+         Shape::VarCall { var, args, .. } => {
+             let callee = Node::Read(build_read(ctx, var)?);
+-            Node::CallUnknown { callee: Box::new(callee), args: build_args(ctx, reg, &args)? }
++            let site = ctx.take_sites(args.len());
++            Node::CallUnknown { callee: Box::new(callee), args: build_args(ctx, reg, &args)?, site, class: 0 }
+         }
+         Shape::CombinatorCall { root, args, .. } => {
+             let idx = reg.register(root)?;
+@@ -285,9 +327,10 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
+                     // Over-application: the saturated call's result is
+                     // itself called on the remaining arguments.
+                     let env = build_env(ctx, &captures)?;
++                    let site = ctx.take_sites(args.len() - root_arity);
+                     let sat = Node::CallKnown { f: idx, env, args: build_args(ctx, reg, &args[..root_arity])? };
+                     let extra = build_args(ctx, reg, &args[root_arity..])?;
+-                    Node::CallUnknown { callee: Box::new(sat), args: extra }
++                    Node::CallUnknown { callee: Box::new(sat), args: extra, site, class: 0 }
+                 }
+                 // An under-application is declined: curry (`specialise.rs`) leaves none.
+                 std::cmp::Ordering::Less => return None,
+@@ -415,7 +458,23 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
+     if tree_size(store, h) > MAX_TREE_NODES {
+         return None;
+     }
+-    let (m, sources) = build(store, h)?;
++    // Spike f-reach: the old compile-side width rule and the baseline's position count come from the shared build; the
++    // module itself has one position per lambda occurrence, and each closure call site's class is the gate's own reading's
++    let (_, mut shared_sources) = build(store, h)?;
++    shared_sources.push(Some(h));
++    let (mut m, sources, occ) = build_with(store, h, true)?;
++    if m.unary() {
++        m.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
++    }
++    let mut all_sources = sources.clone();
++    all_sources.push(Some(h));
++    if let Some(cl) = crate::proof::gate::widths::closures(store, &all_sources, Some(&occ), false) {
++        let entry_pos = m.combinators.len();
++        for (i, f) in m.funcs_mut().into_iter().enumerate() {
++            let p = if i == 0 { entry_pos } else { i - 1 };
++            assign_classes(&mut f.body, &cl.site_classes[p]);
++        }
++    }
+     if let Err(e) = ir::check(&m) {
+         builder_bug(BuilderBug::IllFormed, || format!("the IR builder produced an ill-formed module for {h:?}: {e}"));
+         return None;
+@@ -438,9 +497,18 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
+             *source = if *pos == m.combinators.len() { Some(h) } else { sources[*pos] };
+         }
+     }
++    frag.unshared = Some(std::sync::Arc::new(Unshared { occ, shared_sources }));
+     Some(frag)
+ }
+ 
++/// Spike f-reach: each `CallUnknown`'s class is the interned set of its site's reading (0 where the reading has none).
++fn assign_classes(n: &mut ir::Node, classes: &[Option<std::collections::BTreeSet<usize>>]) {
++    n.children_mut().into_iter().for_each(|c| assign_classes(c, classes));
++    if let ir::Node::CallUnknown { site, class, .. } = n {
++        *class = classes.get(*site).and_then(|s| s.as_ref()).map_or(0, |s| tatic_wasm::machine::intern_class(s.iter().copied().collect()));
++    }
++}
++
+ /// What `compile_specialised` compiled.
+ pub struct Compiled {
+     pub frag: CompiledFragment,
+diff --git a/crates/tatic/src/jit/ir.rs b/crates/tatic/src/jit/ir.rs
+index dc3aa6b..47d54cc 100644
+--- a/crates/tatic/src/jit/ir.rs
++++ b/crates/tatic/src/jit/ir.rs
+@@ -60,7 +60,7 @@ pub(crate) enum Node {
+     CallKnown { f: usize, env: Vec<Read>, args: Vec<Node> },
+     /// A call through a closure value of unknown arity. Over-application is
+     /// `CallUnknown { callee: CallKnown{..}, .. }`, not a node of its own.
+-    CallUnknown { callee: Box<Node>, args: Vec<Node> },
++    CallUnknown { callee: Box<Node>, args: Vec<Node>, site: usize, class: usize },
+     MakeClosure { f: usize, env: Vec<Read> },
+ }
+ 
+@@ -73,7 +73,7 @@ impl Node {
+             Node::Arith(_, a, b) => vec![&**a, &**b],
+             Node::If { a, b, then, els, .. } => vec![&**a, &**b, &**then, &**els],
+             Node::SelfCall { args, .. } | Node::CallKnown { args, .. } => args.iter().collect(),
+-            Node::CallUnknown { callee, args } => std::iter::once(&**callee).chain(args).collect(),
++            Node::CallUnknown { callee, args, .. } => std::iter::once(&**callee).chain(args).collect(),
+         }
+     }
+ 
+@@ -84,7 +84,7 @@ impl Node {
+             Node::Arith(_, a, b) => vec![&mut **a, &mut **b],
+             Node::If { a, b, then, els, .. } => vec![&mut **a, &mut **b, &mut **then, &mut **els],
+             Node::SelfCall { args, .. } | Node::CallKnown { args, .. } => args.iter_mut().collect(),
+-            Node::CallUnknown { callee, args } => std::iter::once(&mut **callee).chain(args.iter_mut()).collect(),
++            Node::CallUnknown { callee, args, .. } => std::iter::once(&mut **callee).chain(args.iter_mut()).collect(),
+         }
+     }
+ }
+@@ -291,7 +291,7 @@ impl Flow {
+                 self.fns[g].ret
+             }
+             // The callee's slot demands this width; arguments and result go through the shared unknown-call slots.
+-            Node::CallUnknown { callee, args } => {
++            Node::CallUnknown { callee, args, .. } => {
+                 let c = self.walk(m, fi, callee)?;
+                 self.seeds.push((c, args.len()));
+                 for a in args {
+@@ -448,7 +448,7 @@ fn check_node(m: &Module, f: &Func, n: &Node, callee_arities: &mut HashMap<Read,
+             }
+             check_env(f, gf.env_len, env)?;
+         }
+-        Node::CallUnknown { callee, args } => {
++        Node::CallUnknown { callee, args, .. } => {
+             // With no arguments the lowering still emits a call, while the
+             // decompiler would read the bare callee: the two would disagree.
+             if args.is_empty() {
+@@ -518,7 +518,7 @@ pub(crate) mod fixtures {
+                 arity: 2,
+                 is_rec: false,
+                 env_len: 0,
+-                body: Node::CallUnknown { callee: f(), args: vec![Node::CallUnknown { callee: f(), args: vec![Node::Read(Read::Param(1))] }] },
++                body: Node::CallUnknown { callee: f(), args: vec![Node::CallUnknown { callee: f(), args: vec![Node::Read(Read::Param(1))], site: 0, class: 0 }], site: 0, class: 0 },
+             },
+             combinators: vec![],
+         };
+@@ -647,15 +647,15 @@ mod tests {
+ 
+     #[test]
+     fn an_unknown_call_has_at_least_one_argument() {
+-        let call = Node::CallUnknown { callee: Box::new(Node::Read(Read::Param(0))), args: vec![] };
++        let call = Node::CallUnknown { callee: Box::new(Node::Read(Read::Param(0))), args: vec![], site: 0, class: 0 };
+         rejects(&with_entry(call, 1, false), "unknown call with no arguments");
+     }
+ 
+     #[test]
+     fn an_unknown_callee_is_called_at_one_arity() {
+         let p0 = || Box::new(Node::Read(Read::Param(0)));
+-        let one = Node::CallUnknown { callee: p0(), args: vec![Node::Lit(1)] };
+-        let two = Node::CallUnknown { callee: p0(), args: vec![Node::Lit(1), Node::Lit(2)] };
++        let one = Node::CallUnknown { callee: p0(), args: vec![Node::Lit(1)], site: 0, class: 0 };
++        let two = Node::CallUnknown { callee: p0(), args: vec![Node::Lit(1), Node::Lit(2)], site: 0, class: 0 };
+         let m = with_entry(Node::Arith(PrimOp::Add, Box::new(one), Box::new(two)), 1, false);
+         rejects(&m, "called with both 1 and 2 arguments");
+     }
+@@ -689,12 +689,12 @@ mod tests {
+             vec![
+                 lam(1, Node::Lit(1)),
+                 lam(2, Node::Lit(2)),
+-                lam(1, Node::CallUnknown { callee: b(Node::Read(Read::Param(0))), args: vec![Node::Lit(1)] }),
++                lam(1, Node::CallUnknown { callee: b(Node::Read(Read::Param(0))), args: vec![Node::Lit(1)], site: 0, class: 0 }),
+             ]
+         };
+         let entry = |body: Node| Func { arity: 0, is_rec: false, env_len: 0, body };
+         let mk = |f| Node::MakeClosure { f, env: vec![] };
+-        let call = |callee: Node, args: Vec<Node>| Node::CallUnknown { callee: b(callee), args };
++        let call = |callee: Node, args: Vec<Node>| Node::CallUnknown { callee: b(callee), args, site: 0, class: 0 };
+         // Each closure is called at its own width on its own value: no class holds two widths.
+         let apart = Node::Arith(PrimOp::Add, b(call(mk(0), vec![Node::Lit(1)])), b(call(mk(1), vec![Node::Lit(1), Node::Lit(2)])));
+         let m = Module { entry: entry(apart), combinators: combinators() };
+diff --git a/crates/tatic/src/jit/lower_wat.rs b/crates/tatic/src/jit/lower_wat.rs
+index 361139f..372591e 100644
+--- a/crates/tatic/src/jit/lower_wat.rs
++++ b/crates/tatic/src/jit/lower_wat.rs
+@@ -169,7 +169,7 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
+         if let Item::Func { entry, .. } = item {
+             visit_ins(&entry.code, &mut |i| {
+                 if let Ins::CallIndirect(width) = i {
+-                    used_widths.push(*width);
++                    used_widths.push(tatic_wasm::machine::call_width(*width));
+                 }
+             });
+         }
+@@ -209,7 +209,7 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
+     module.push(entry);
+     module.push(Item::Text("  (export \"f\" (func $f))\n)\n".to_string()));
+ 
+-    CompiledFragment { arity: m.entry.arity, module, needs_hp_reset: needs_alloc, entry_pos: n }
++    CompiledFragment { arity: m.entry.arity, module, needs_hp_reset: needs_alloc, entry_pos: n, unshared: None }
+ }
+ 
+ /// Bytes per value slot (an `i64`): the stride of environments and call frames in linear memory.
+@@ -329,7 +329,7 @@ impl Lowering {
+                 }
+                 w.push(Ins::Call(*f));
+             }
+-            Node::CallUnknown { callee, args } => {
++            Node::CallUnknown { callee, args, class, .. } => {
+                 // `call_indirect` needs the environment pointer (high 32 bits) before the arguments and the
+                 // table index (low 32 bits) after them, so the head is lowered once and held in a scratch slot
+                 // across the arguments (D6); the slot is below every one an argument's lowering takes.
+@@ -345,7 +345,7 @@ impl Lowering {
+                 }
+                 w.push(get(h));
+                 w.push(row("wrap"));
+-                w.push(Ins::CallIndirect(closure_width(args.len())));
++                w.push(Ins::CallIndirect(closure_width(args.len()) | (*class << tatic_wasm::machine::CLASS_SHIFT)));
+                 cx.release(h);
+             }
+             Node::MakeClosure { f, env } => {
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index 1c1a4d7..b960b41 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -8,6 +8,7 @@
+ //! source reading takes is `Accepted` or `Rejected` for good; the rest, and a run over `MAX_GATE_WORK` kernel work, is
+ //! `NotCovered` and goes to `kernel_verify`.
+ 
++use std::cell::Cell;
+ use std::collections::BTreeSet;
+ 
+ use hashbrown::HashSet;
+@@ -16,7 +17,7 @@ use tatic_wasm::encoding::{holds, low_bits};
+ use tatic_wasm::machine::sim::prove;
+ use tatic_wasm::machine::source::{src_fn, Src, CELL_BYTES};
+ use tatic_wasm::machine::statement::{call_cycle, statement, ModEntry, SrcFn};
+-use tatic_wasm::machine::{callees, dynamic_set, dynamic_sets, shape_check, Class, EnvAccess, Entry, Machine, Table};
++use tatic_wasm::machine::{callees, dynamic_sets, intern_class, shape_check, Class, EnvAccess, Entry, Machine, Table};
+ 
+ use crate::jit::compile::CompiledFragment;
+ use crate::jit::shape::{classify, free_vars, peel, Shape};
+@@ -89,6 +90,28 @@ struct Reading<'a, 't> {
+     pos_of: &'a dyn Fn(Hash) -> Option<usize>,
+     fast: bool,
+     nest: bool,
++    /// Spike f-reach: the reading's classes and occurrence positions, and this owner's counters (`None`: the old reading).
++    cl: Option<(&'a Closures, usize)>,
++    occ_next: Cell<usize>,
++    site_next: Cell<usize>,
++}
++
++impl Reading<'_, '_> {
++    /// The module position of the next lambda occurrence `h` in walk order.
++    fn occ_pos(&self, h: Hash) -> Option<usize> {
++        let Some((cl, owner)) = self.cl else { return (self.pos_of)(h) };
++        let i = self.occ_next.get();
++        self.occ_next.set(i + 1);
++        cl.occ.as_ref()?.get(owner)?.get(i).copied()
++    }
++
++    /// The classes (interned ids; 0: the width's whole set) of the next `k` closure call sites, in walk order.
++    fn take_sites(&self, k: usize) -> Vec<usize> {
++        let base = self.site_next.get();
++        self.site_next.set(base + k);
++        let class_of = |j: usize| self.cl.and_then(|(cl, owner)| cl.site_classes.get(owner)?.get(base + j)?.as_ref()).map_or(0, |s| intern_class(s.iter().copied().collect()));
++        (0..k).map(class_of).collect()
++    }
+ }
+ 
+ /// The variable `v` of the function's scope as a source: a parameter is slot `width - 1 - v` (de Bruijn 0 is the last
+@@ -121,7 +144,7 @@ fn captures<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<(usize, Vec<Src<'t>>)>
+ fn closure_word<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+     let (a, caps) = captures(rd, h)?;
+     (a > 0).then_some(())?;
+-    let pos = (rd.pos_of)(h)?;
++    let pos = rd.occ_pos(h)?;
+     let env = Src::op(rd.table, "shl", 0, vec![Src::record(rd.table, caps)?, Src::Lit(32)])?;
+     Src::op(rd.table, "or", 0, vec![env, Src::Lit(pos as u128)])
+ }
+@@ -150,13 +173,17 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+         // a self call passes its own env words, the slots before its parameters, then its arguments
+         Shape::SelfCall(hs) => Some(Src::Call(None, (0..rd.width - arity).map(Src::Param).chain(args(hs, arity)?).collect())),
+         // a call of a parameter or a capture: a closure call
+-        Shape::VarCall { var, args: hs, .. } if rd.fast => Src::apply(rd.table, read_var(rd, var)?, all(hs)?, rd.nest),
++        Shape::VarCall { var, args: hs, .. } if rd.fast => {
++            let cls = rd.take_sites(hs.len());
++            Src::apply(rd.table, read_var(rd, var)?, all(hs)?, &cls, rd.nest)
++        }
+         // a saturated call of a literal combinator the registry holds, its captures read in the caller and passed first;
+         // past its arity, the result is called. A `Pointer` callee takes one env word, `wrap(Record caps)`, as the lowering's
+         // `push_closure_env` pushes it, where a `Direct` callee takes each capture
+         Shape::CombinatorCall { root, arity: callee, args: mut hs } => {
+             let (_, caps) = captures(rd, root)?;
+-            let pos = (rd.pos_of)(root)?;
++            let pos = rd.occ_pos(root)?;
++            let cls = rd.take_sites(hs.len().saturating_sub(callee));
+             let env = rd.records.get(pos).copied().flatten()?.env;
+             let lead = match env {
+                 EnvAccess::Direct => caps,
+@@ -168,7 +195,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+                 return Some(call);
+             }
+             rd.fast.then_some(())?;
+-            Src::apply(rd.table, call, all(extra)?, rd.nest)
++            Src::apply(rd.table, call, all(extra)?, &cls, rd.nest)
+         }
+         // a closure value, packed as the lowering packs it: its captures stored in a record, `extend`ed and shifted into
+         // the high half, the position in the low half. A `rec`'s too: its self binder is no capture (`free_vars` starts
+@@ -196,10 +223,11 @@ pub(crate) fn source_fn<'s>(
+     pos_of: &dyn Fn(Hash) -> Option<usize>,
+     fast: bool,
+     nest: bool,
++    cl: Option<(&Closures, usize)>,
+ ) -> Option<(usize, Box<SrcFn<'s>>)> {
+     let (arity, body, is_rec) = peel(store, h)?;
+     let caps = free_vars(store, body, arity, is_rec);
+-    let rd = Reading { table, store, arity, width: rec.width, env: rec.env, caps, self_idx: is_rec.then_some(arity as u32), records, pos_of, fast, nest };
++    let rd = Reading { table, store, arity, width: rec.width, env: rec.env, caps, self_idx: is_rec.then_some(arity as u32), records, pos_of, fast, nest, cl, occ_next: Cell::new(0), site_next: Cell::new(0) };
+     let src = parse(&rd, body)?;
+     let w = Machine { n: N, fw: 0, table };
+     Some((arity, src_fn(w, src)))
+@@ -267,8 +295,14 @@ fn pairing(store: &TermStore, frag: &CompiledFragment, closures: Option<&Closure
+             }
+             continue;
+         };
+-        let mut from_source: BTreeSet<usize> = callee_heads(store, *h).into_iter().map(|c| pos_of(c).unwrap_or(usize::MAX)).collect();
+-        from_source.extend(closures.iter().flat_map(|c| c.call_widths(p)).flat_map(|a| dynamic_set(&records, a)));
++        let mut from_source: BTreeSet<usize> = match closures {
++            Some(c) if frag.unshared.is_some() => c.edges(p, false),
++            _ => {
++                let mut s: BTreeSet<usize> = callee_heads(store, *h).into_iter().map(|c| pos_of(c).unwrap_or(usize::MAX)).collect();
++                s.extend(closures.iter().flat_map(|c| c.call_widths(p)).flat_map(|a| tatic_wasm::machine::dynamic_set(&records, a)));
++                s
++            }
++        };
+         from_source.remove(&p);
+         let from_code: BTreeSet<usize> = callees(p, &rec.code, &dynamic).into_iter().collect();
+         if from_source != from_code {
+@@ -292,7 +326,15 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+     // the dispatch is typed by width, so a closure call reaching a closure of another width traps in the code but
+     // answers in the term: closures are read only when the gate's own reading of the term shows no call can
+     // (`widths::closures`)
+-    let closures = widths::closures(store, &sources, &pos_of);
++    let (occ, old) = match &frag.unshared {
++        Some(u) => (Some(&u.occ[..]), false),
++        None => (None, true),
++    };
++    let closures = widths::closures(store, &sources, occ, old);
++    reach_log(store, h, frag, closures.as_ref());
++    if frag.unshared.is_some() && closures.is_none() {
++        return Err(Verdict::NotCovered("the closure reading declines the module".into()));
++    }
+     let fast = closures.is_some() && records[..frag.entry_pos].iter().all(|r| r.is_some());
+     let nest = closures.as_ref().is_some_and(|c| c.nest);
+     // a wrong width is `Rejected(Pairing)` before `parse` reads at it; the rest of the pairing runs after the shape check
+@@ -308,7 +350,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+         fns.push(match (rec, sources[p]) {
+             (None, _) => None,
+             (Some(_), None) => return Err(Verdict::NotCovered(format!("the record at position {p} has no source term"))),
+-            (Some(r), Some(t)) => match source_fn(table, store, t, r, &records, &pos_of, fast, nest) {
++            (Some(r), Some(t)) => match source_fn(table, store, t, r, &records, &pos_of, fast, nest, closures.as_ref().filter(|_| frag.unshared.is_some()).map(|c| (c, p))) {
+                 Some((_, f)) => Some(f),
+                 None => return Err(Verdict::NotCovered(format!("position {p} is outside what the source reading takes"))),
+             },
+@@ -329,7 +371,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+ /// than `MAX_GATE_WORK` kernel work, building or checking, stops there and is `NotCovered`.
+ pub fn gate(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
+     scoped(|| {
+-        within_work(MAX_GATE_WORK, || match build(table, store, h, frag) {
++        within_work(std::env::var("TATIC_GATE_WORK").ok().and_then(|s| s.parse().ok()).unwrap_or(MAX_GATE_WORK), || match build(table, store, h, frag) {
+             Err(v) => v,
+             Ok((_, Err(why))) => Verdict::Rejected(Layer::Walk, why),
+             Ok((stmt, Ok(proof))) => match holds(&proof, &stmt) {
+@@ -340,3 +382,28 @@ pub fn gate(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment)
+         .unwrap_or_else(|OverWork| Verdict::NotCovered(format!("over the work budget of {MAX_GATE_WORK}")))
+     })
+ }
++
++/// Spike f-reach: one line per gate call into `$TATIC_REACH_LOG`: hash, nest, positions shared and unshared, whether the old
++/// and the new width check accept, whether the call graph under the classes is cyclic (all edges; singleton classes only;
++/// known calls alone), sites, largest class, total members, fixpoint passes, whether `call_cycle` on the records finds one.
++fn reach_log(store: &TermStore, h: Hash, frag: &CompiledFragment, new: Option<&Closures>) {
++    use std::io::Write;
++    let Ok(path) = std::env::var("TATIC_REACH_LOG") else { return };
++    let Some(u) = &frag.unshared else { return };
++    let old_ok = widths::closures(store, &u.shared_sources, None, true).is_some();
++    let (shared, unshared) = (u.shared_sources.len().saturating_sub(1), frag.entry_pos);
++    let rc = call_cycle(&frag.records()).is_some();
++    let b = |x: bool| u8::from(x);
++    let line = match new {
++        Some(c) => {
++            let (sites, maxc, sum) = c.class_sizes();
++            format!("{}	{}	{}	{}	{}	{}	{}	{}	{}	{}	{}	{}	{}
++", h, b(c.nest), shared, unshared, 1 + 2 * b(old_ok), b(c.cyclic(false)), b(c.cyclic(true)), b(c.statics_cyclic()), sites, maxc, sum, c.passes, b(rc))
++        }
++        None => format!("{}	-	{}	{}	{}	-	-	-	-	-	-	-	{}
++", h, shared, unshared, 2 * b(old_ok), b(rc)),
++    };
++    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++        let _ = f.write_all(line.as_bytes());
++    }
++}
+diff --git a/crates/tatic/src/proof/gate/widths.rs b/crates/tatic/src/proof/gate/widths.rs
+index 9655f43..09b2474 100644
+--- a/crates/tatic/src/proof/gate/widths.rs
++++ b/crates/tatic/src/proof/gate/widths.rs
+@@ -50,6 +50,19 @@
+ //! `parse` already rests on them the same way (PARKED.md, "Closures of more than one arity in one module").
+ //!
+ //! `None` is "cannot show it": the verdict is `NotCovered`, never `Rejected` or `Accepted`.
++//!
++//! SPIKE f-reach (throwaway; `docs/superpowers/specs/2026-12-03-callee-certificate-design.md`, option f, stage 0). Besides
++//! the width check, this reads a *callee class* per closure call site:
++//! * every lambda occurrence has its own module position (`occ`: the compiler's per-owner log, in walk order, each checked
++//!   against its source term; without `occ` a lambda's position is the first source equal to it, the shared reading);
++//! * a closure value's slot is seeded with its lambda's position beside its arity;
++//! * `any_args` and `any_ret` are gone. A call through a head joins each argument to the matching parameter, and its
++//!   value to the return, of every lambda seeded in the head's class, repeated until no class changes (`solve`);
++//! * a nested (unary) module reads a k-argument call as k hops: hop `j`'s head is hop `j - 1`'s result slot;
++//! * a site's class is the set of positions seeded in its head's class once the fixpoint settles;
++//! * the call graph: an owner has an edge to each position its known calls name and to each member of its sites' classes
++//!   (self-edges left out, as `machine::callees` does).
++//! `old` runs the previous rule (`any_args`, `any_ret`, hash identity), for the baseline.
+ 
+ use std::collections::BTreeSet;
+ 
+@@ -69,6 +82,15 @@ pub(crate) struct Closures {
+     /// By module position: the argument counts of the closure calls of its source term (a call through a head, and an
+     /// over-application's remaining arguments).
+     calls: Vec<BTreeSet<usize>>,
++    /// By owner position, by site ordinal (a k-argument call reserves k, the walk's pre-order): the positions the site
++    /// can enter. `None` for an ordinal no call uses (a flat call uses its first only).
++    pub(crate) site_classes: Vec<Vec<Option<BTreeSet<usize>>>>,
++    /// By owner position: the positions its known calls name.
++    pub(crate) statics: Vec<BTreeSet<usize>>,
++    /// The occurrence positions read (per owner, in walk order), when the module was unshared.
++    pub(crate) occ: Option<Vec<Vec<usize>>>,
++    /// Passes of the fixpoint.
++    pub(crate) passes: usize,
+ }
+ 
+ impl Closures {
+@@ -78,6 +100,65 @@ impl Closures {
+         let ks = &self.calls[p];
+         if self.nest { ks.first().map(|_| closure_width(1)).into_iter().collect() } else { ks.iter().map(|&k| closure_width(k)).collect() }
+     }
++
++    /// The positions `p`'s code calls other than itself: its known calls and every member of every site class.
++    pub(crate) fn edges(&self, p: usize, precise_only: bool) -> BTreeSet<usize> {
++        let mut out = self.statics[p].clone();
++        for c in self.site_classes[p].iter().flatten() {
++            if !precise_only || c.len() <= 1 {
++                out.extend(c);
++            }
++        }
++        out.remove(&p);
++        out
++    }
++
++    /// Whether the call graph (`precise_only`: known calls and singleton classes only) has a cycle.
++    pub(crate) fn cyclic(&self, precise_only: bool) -> bool {
++        let edges: Vec<Vec<usize>> = (0..self.statics.len()).map(|p| self.edges(p, precise_only).into_iter().collect()).collect();
++        has_cycle(&edges)
++    }
++
++    /// Whether the graph of known calls alone has a cycle.
++    pub(crate) fn statics_cyclic(&self) -> bool {
++        let edges: Vec<Vec<usize>> = self.statics.iter().enumerate().map(|(p, s)| s.iter().copied().filter(|&q| q != p).collect()).collect();
++        has_cycle(&edges)
++    }
++
++    /// (sites, largest class, total members over sites)
++    pub(crate) fn class_sizes(&self) -> (usize, usize, usize) {
++        let sizes: Vec<usize> = self.site_classes.iter().flatten().flatten().map(|c| c.len()).collect();
++        (sizes.len(), sizes.iter().copied().max().unwrap_or(0), sizes.iter().sum())
++    }
++}
++
++/// A cycle in `edges` (iterative DFS: 0 unseen, 1 on the path, 2 done).
++fn has_cycle(edges: &[Vec<usize>]) -> bool {
++    let mut state = vec![0u8; edges.len()];
++    for root in 0..edges.len() {
++        if state[root] != 0 {
++            continue;
++        }
++        let mut stack = vec![(root, 0usize)];
++        state[root] = 1;
++        while let Some(&mut (k, ref mut i)) = stack.last_mut() {
++            if let Some(&j) = edges[k].get(*i) {
++                *i += 1;
++                match state.get(j) {
++                    Some(1) => return true,
++                    Some(0) => {
++                        state[j] = 1;
++                        stack.push((j, 0));
++                    }
++                    _ => {}
++                }
++            } else {
++                state[k] = 2;
++                stack.pop();
++            }
++        }
++    }
++    false
+ }
+ 
+ /// The most nodes the walk visits, summed over the module's functions. A term is read as a tree, so a hash-consed DAG that
+@@ -96,26 +177,64 @@ struct FnSlots {
+     ret: usize,
+ }
+ 
++/// A call through a head: `args.len()` arguments, `hops[j]` the result slot of hop `j` (nested reading), `res` the value.
++struct Site {
++    head: usize,
++    args: Vec<usize>,
++    hops: Vec<usize>,
++    res: usize,
++    owner: usize,
++    ord: usize,
++}
++
+ struct Slots<'a> {
+     store: &'a TermStore,
+-    pos_of: &'a dyn Fn(Hash) -> Option<usize>,
++    sources: &'a [Option<Hash>],
++    occ: Option<&'a [Vec<usize>]>,
++    old: bool,
+     parent: Vec<usize>,
+     /// `(slot, width)`: a closure of that arity is in the slot, or a call of that argument count is made on it.
+     seeds: Vec<(usize, usize)>,
++    /// `(slot, position)`: the closure value of that lambda occurrence is in the slot.
++    pos_seeds: Vec<(usize, usize)>,
+     fns: Vec<Option<FnSlots>>,
+     values: BTreeSet<usize>,
+     calls: Vec<BTreeSet<usize>>,
++    statics: Vec<BTreeSet<usize>>,
++    sites: Vec<Site>,
++    occ_next: Vec<usize>,
++    site_next: Vec<usize>,
+     any_args: usize,
+     any_ret: usize,
+     /// Nodes walked so far: the walk is a tree walk over a hash-consed DAG, so it is charged (`WALK_STEPS`).
+     steps: usize,
+ }
+ 
+-/// The closure check of the module whose positions hold `sources` (`pos_of`: a lambda's term to its position). `None`
+-/// when it cannot be shown that no closure call reaches a closure of another width, or the sources are not a module the
+-/// walk can read (a function without a body, an unread shape, a variable out of range).
+-pub(crate) fn closures(store: &TermStore, sources: &[Option<Hash>], pos_of: &dyn Fn(Hash) -> Option<usize>) -> Option<Closures> {
+-    let mut fl = Slots { store, pos_of, parent: vec![], seeds: vec![], fns: vec![], values: BTreeSet::new(), calls: vec![BTreeSet::new(); sources.len()], any_args: 0, any_ret: 0, steps: 0 };
++/// The closure check of the module whose positions hold `sources` (`occ`: the unshared module's occurrence log, else a
++/// lambda's position is its first equal source; `old`: the previous rule). `None` when it cannot be shown that no closure
++/// call reaches a closure of another width, or the sources are not a module the walk can read (a function without a body,
++/// an unread shape, a variable out of range, an occurrence log that does not match).
++pub(crate) fn closures(store: &TermStore, sources: &[Option<Hash>], occ: Option<&[Vec<usize>]>, old: bool) -> Option<Closures> {
++    let n = sources.len();
++    let mut fl = Slots {
++        store,
++        sources,
++        occ,
++        old,
++        parent: vec![],
++        seeds: vec![],
++        pos_seeds: vec![],
++        fns: vec![],
++        values: BTreeSet::new(),
++        calls: vec![BTreeSet::new(); n],
++        statics: vec![BTreeSet::new(); n],
++        sites: vec![],
++        occ_next: vec![0; n],
++        site_next: vec![0; n],
++        any_args: 0,
++        any_ret: 0,
++        steps: 0,
++    };
+     for src in sources {
+         let f = match src {
+             None => None,
+@@ -136,14 +255,23 @@ pub(crate) fn closures(store: &TermStore, sources: &[Option<Hash>], pos_of: &dyn
+             fl.union(b, ret);
+         }
+     }
+-    for &g in &fl.values.clone() {
+-        let f = fl.fns[g].as_ref()?;
+-        let (params, arity, ret) = (f.params, f.arity, f.ret);
+-        (0..arity).for_each(|i| fl.union(params + i, fl.any_args));
+-        fl.union(ret, fl.any_ret);
+-    }
+     let nest = fl.values.iter().all(|&g| fl.fns[g].as_ref().is_some_and(|f| f.arity == 1));
+-    (nest || fl.widths_agree()).then_some(Closures { nest, values: fl.values, calls: fl.calls })
++    let mut passes = 0;
++    if old {
++        for &g in &fl.values.clone() {
++            let f = fl.fns[g].as_ref()?;
++            let (params, arity, ret) = (f.params, f.arity, f.ret);
++            (0..arity).for_each(|i| fl.union(params + i, fl.any_args));
++            fl.union(ret, fl.any_ret);
++        }
++    } else {
++        passes = fl.solve(nest);
++    }
++    if !(nest || fl.widths_agree()) {
++        return None;
++    }
++    let site_classes = if old { vec![] } else { fl.site_classes(nest) };
++    Some(Closures { nest, values: fl.values, calls: fl.calls, site_classes, statics: fl.statics, occ: occ.map(|o| o.to_vec()), passes })
+ }
+ 
+ impl Slots<'_> {
+@@ -166,8 +294,14 @@ impl Slots<'_> {
+     }
+ 
+     fn union(&mut self, a: usize, b: usize) {
++        self.union_c(a, b);
++    }
++
++    /// Joins two slots' classes; whether they were apart.
++    fn union_c(&mut self, a: usize, b: usize) -> bool {
+         let (a, b) = (self.find(a), self.find(b));
+         self.parent[a] = b;
++        a != b
+     }
+ 
+     /// No class holds two widths.
+@@ -182,6 +316,78 @@ impl Slots<'_> {
+         true
+     }
+ 
++    /// The positions seeded in each class.
++    fn members(&mut self) -> HashMap<usize, BTreeSet<usize>> {
++        let mut m: HashMap<usize, BTreeSet<usize>> = HashMap::new();
++        for (slot, pos) in std::mem::take(&mut self.pos_seeds) {
++            let root = self.find(slot);
++            m.entry(root).or_default().insert(pos);
++            self.pos_seeds.push((slot, pos));
++        }
++        m
++    }
++
++    /// The hops of site `s`: `(head, args, result)` each, one for all arguments, or one per argument when nested.
++    fn hops(&self, s: usize, nest: bool) -> Vec<(usize, Vec<usize>, usize)> {
++        let site = &self.sites[s];
++        if nest {
++            (0..site.args.len()).map(|j| (if j == 0 { site.head } else { site.hops[j - 1] }, vec![site.args[j]], site.hops[j])).collect()
++        } else {
++            vec![(site.head, site.args.clone(), site.res)]
++        }
++    }
++
++    /// The fixpoint: a call through a head joins its arguments to the parameters, and its result to the return, of every
++    /// lambda seeded in the head's class, until no class changes. Returns the number of passes.
++    fn solve(&mut self, nest: bool) -> usize {
++        if nest {
++            for s in 0..self.sites.len() {
++                let (last, res) = (*self.sites[s].hops.last().expect("a call has an argument"), self.sites[s].res);
++                self.union(last, res);
++            }
++        }
++        let mut passes = 0;
++        loop {
++            passes += 1;
++            let members = self.members();
++            let mut changed = false;
++            for s in 0..self.sites.len() {
++                for (head, args, res) in self.hops(s, nest) {
++                    let root = self.find(head);
++                    let Some(ms) = members.get(&root) else { continue };
++                    for &g in ms {
++                        let Some(f) = self.fns[g].as_ref() else { continue };
++                        if f.arity != args.len() {
++                            continue;
++                        }
++                        let (params, ret) = (f.params, f.ret);
++                        for (i, &a) in args.iter().enumerate() {
++                            changed |= self.union_c(a, params + i);
++                        }
++                        changed |= self.union_c(res, ret);
++                    }
++                }
++            }
++            if !changed {
++                return passes;
++            }
++        }
++    }
++
++    /// By owner, by ordinal: the class of each site's hops.
++    fn site_classes(&mut self, nest: bool) -> Vec<Vec<Option<BTreeSet<usize>>>> {
++        let members = self.members();
++        let mut out: Vec<Vec<Option<BTreeSet<usize>>>> = self.site_next.iter().map(|&k| vec![None; k]).collect();
++        for s in 0..self.sites.len() {
++            let (owner, ord) = (self.sites[s].owner, self.sites[s].ord);
++            for (j, (head, _, _)) in self.hops(s, nest).into_iter().enumerate() {
++                let root = self.find(head);
++                out[owner][ord + j] = Some(members.get(&root).cloned().unwrap_or_default());
++            }
++        }
++        out
++    }
++
+     /// The slot of variable `v` of function `p`'s scope: a parameter (de Bruijn 0 is the last, slot `arity - 1`), or a
+     /// capture, by its rank among `free_vars`. `None` for the self binder, which is no value, and for a variable out of range.
+     fn var(&self, p: usize, v: u32) -> Option<usize> {
+@@ -194,10 +400,19 @@ impl Slots<'_> {
+         Some(f.envs + f.caps.iter().position(|&c| c == rel)?)
+     }
+ 
++    /// The position of the next lambda occurrence `h`, read from function `p`.
++    fn occ_pos(&mut self, p: usize, h: Hash) -> Option<usize> {
++        let Some(occ) = self.occ else { return self.sources.iter().position(|s| *s == Some(h)) };
++        let i = self.occ_next[p];
++        self.occ_next[p] += 1;
++        let g = *occ.get(p)?.get(i)?;
++        (self.sources.get(g).copied().flatten() == Some(h)).then_some(g)
++    }
++
+     /// `h`, a lambda of the registry (a known call's head or a closure value), read from function `p`: its position and
+     /// arity, with each variable it captures, read in `p`'s scope, joined to its environment slot.
+     fn lambda(&mut self, p: usize, h: Hash) -> Option<(usize, usize)> {
+-        let g = (self.pos_of)(h)?;
++        let g = self.occ_pos(p, h)?;
+         let (arity, caps, envs) = self.fns.get(g)?.as_ref().map(|f| (f.arity, f.caps.clone(), f.envs))?;
+         for (j, v) in caps.into_iter().enumerate() {
+             let s = self.var(p, v)?;
+@@ -206,14 +421,26 @@ impl Slots<'_> {
+         Some((g, arity))
+     }
+ 
+-    /// A call at `n` arguments through the head slot `head`: the head's class gets a seed of `n`, the arguments join the
+-    /// unknown calls' argument class and the value is a fresh slot joined to their return class.
+-    fn through_head(&mut self, p: usize, head: usize, args: &[usize]) -> usize {
++    /// Reserves `k` site ordinals of function `p`, in the walk's pre-order.
++    fn take_sites(&mut self, p: usize, k: usize) -> usize {
++        let s = self.site_next[p];
++        self.site_next[p] += k;
++        s
++    }
++
++    /// A call at `n` arguments through the head slot `head`, its ordinals reserved at `ord`: the head's class gets a seed
++    /// of `n`; the call is solved in `solve` (the old rule joins the arguments to one slot and the value to another).
++    fn through_head(&mut self, p: usize, ord: usize, head: usize, args: &[usize]) -> usize {
+         self.calls[p].insert(args.len());
+         self.seeds.push((head, args.len()));
+-        args.iter().for_each(|&a| self.union(a, self.any_args));
+         let r = self.fresh();
+-        self.union(r, self.any_ret);
++        if self.old {
++            args.iter().for_each(|&a| self.union(a, self.any_args));
++            self.union(r, self.any_ret);
++        } else {
++            let hops: Vec<usize> = args.iter().map(|_| self.fresh()).collect();
++            self.sites.push(Site { head, args: args.to_vec(), hops, res: r, owner: p, ord });
++        }
+         r
+     }
+ 
+@@ -241,16 +468,19 @@ impl Slots<'_> {
+                 }
+                 Shape::VarCall { var, args, .. } => {
+                     let head = self.var(p, var)?;
++                    let ord = self.take_sites(p, args.len());
+                     let args = walks(self, &args)?;
+-                    self.through_head(p, head, &args)
++                    self.through_head(p, ord, head, &args)
+                 }
+                 Shape::CombinatorCall { root, arity: m, args } => {
+                     (args.len() >= m).then_some(())?;
+                     let (g, _) = self.lambda(p, root)?;
++                    self.statics[p].insert(g);
+                     let (gparams, gret) = self.fns[g].as_ref().map(|f| (f.params, f.ret))?;
++                    let ord = if args.len() > m { self.take_sites(p, args.len() - m) } else { 0 };
+                     let args = walks(self, &args)?;
+                     args[..m].iter().enumerate().for_each(|(k, &s)| self.union(s, gparams + k));
+-                    if args.len() == m { gret } else { self.through_head(p, gret, &args[m..]) }
++                    if args.len() == m { gret } else { self.through_head(p, ord, gret, &args[m..]) }
+                 }
+                 Shape::Prim(_, a, b) => {
+                     walks(self, &[a, b])?;
+@@ -264,6 +494,7 @@ impl Slots<'_> {
+                     self.values.insert(g);
+                     let s = self.fresh();
+                     self.seeds.push((s, a));
++                    self.pos_seeds.push((s, g));
+                     s
+                 }
+                 Shape::OtherCall => return None,
+diff --git a/crates/tatic/src/proof/tests.rs b/crates/tatic/src/proof/tests.rs
+index 8656a06..eda7fb8 100644
+--- a/crates/tatic/src/proof/tests.rs
++++ b/crates/tatic/src/proof/tests.rs
+@@ -39,3 +39,4 @@ mod capturing;
+ mod modules;
+ mod loop_form;
+ mod toy_table;
++mod f_reach_replay;
+diff --git a/crates/tatic/src/proof/tests/baseline.rs b/crates/tatic/src/proof/tests/baseline.rs
+index b34ff3d..ab14122 100644
+--- a/crates/tatic/src/proof/tests/baseline.rs
++++ b/crates/tatic/src/proof/tests/baseline.rs
+@@ -392,10 +392,10 @@ fn unread_positions(src: &str) -> Vec<usize> {
+     let (s, _, frag) = super::gate::uncompiled(src);
+     let (sources, records) = (frag.sources(), frag.records());
+     let pos_of = |x: Hash| sources.iter().position(|t| *t == Some(x));
+-    let nest = crate::proof::gate::widths::closures(&s, &sources, &pos_of).is_some_and(|c| c.nest);
++    let nest = crate::proof::gate::widths::closures(&s, &sources, None, true).is_some_and(|c| c.nest);
+     (0..records.len())
+         .filter(|&p| match (records[p], sources[p]) {
+-            (Some(r), Some(t)) => crate::proof::gate::source_fn(tatic_wasm::wasm::table(), &s, t, r, &records, &pos_of, true, nest).is_none(),
++            (Some(r), Some(t)) => crate::proof::gate::source_fn(tatic_wasm::wasm::table(), &s, t, r, &records, &pos_of, true, nest, None).is_none(),
+             _ => false,
+         })
+         .collect()
+diff --git a/crates/tatic/src/proof/tests/f_reach_replay.rs b/crates/tatic/src/proof/tests/f_reach_replay.rs
+new file mode 100644
+index 0000000..a696ccb
+--- /dev/null
++++ b/crates/tatic/src/proof/tests/f_reach_replay.rs
+@@ -0,0 +1,58 @@
++//! SPIKE f-reach: replays the install census's terms (`$TATIC_REPLAY_IN`, the census tsv: hash first, printed term last)
++//! through `try_compile` and the gate, on `$TATIC_REPLAY_THREADS` (default 4) checker-stack threads, one line each into
++//! `$TATIC_REPLAY_OUT`: hash, verdict, reason, work, ms. `cargo test -p tatic f_reach_replay -- --ignored`.
++
++use std::io::Write;
++use std::sync::atomic::{AtomicUsize, Ordering};
++use std::sync::Mutex;
++
++use crate::jit::compile::try_compile;
++use crate::lang::syntax::parse;
++use crate::lang::term::TermStore;
++use crate::proof::gate::{gate, Verdict};
++
++#[test]
++#[ignore]
++fn f_reach_replay() {
++    let (Ok(inp), Ok(out)) = (std::env::var("TATIC_REPLAY_IN"), std::env::var("TATIC_REPLAY_OUT")) else { return };
++    let threads: usize = std::env::var("TATIC_REPLAY_THREADS").ok().and_then(|s| s.parse().ok()).unwrap_or(4);
++    let mut rows: Vec<(String, String)> = vec![];
++    for line in std::fs::read_to_string(inp).unwrap().lines() {
++        let f: Vec<&str> = line.split('\t').collect();
++        if f.len() >= 7 && !rows.iter().any(|(h, _)| h == f[0]) {
++            rows.push((f[0].to_string(), f[6].to_string()));
++        }
++    }
++    let (next, sink) = (AtomicUsize::new(0), Mutex::new(std::fs::File::create(out).unwrap()));
++    std::thread::scope(|sc| {
++        for _ in 0..threads {
++            std::thread::Builder::new()
++                .stack_size(tatic_kernel::CHECK_STACK)
++                .spawn_scoped(sc, || loop {
++                    let i = next.fetch_add(1, Ordering::Relaxed);
++                    let Some((hash, src)) = rows.get(i) else { break };
++                    let mut store = TermStore::new();
++                    let line = match parse(&mut store, src) {
++                        Err(e) => format!("{hash}\tparse-error\t{e:?}\t0\t0\n"),
++                        Ok(h) if h.to_string() != *hash => format!("{hash}\thash-mismatch\t{h}\t0\t0\n"),
++                        Ok(h) => match try_compile(&store, h) {
++                            None => format!("{hash}\tnocompile\t\t0\t0\n"),
++                            Some(frag) => {
++                                let (w0, t0) = (tatic_kernel::work(), std::time::Instant::now());
++                                let v = gate(tatic_wasm::wasm::table(), &store, h, &frag);
++                                let (work, ms) = (tatic_kernel::work() - w0, t0.elapsed().as_millis());
++                                let (k, r) = match &v {
++                                    Verdict::Accepted => ("Accepted".to_string(), String::new()),
++                                    Verdict::Rejected(l, r) => ("Rejected".to_string(), format!("{l:?}: {r}")),
++                                    Verdict::NotCovered(r) => ("NotCovered".to_string(), r.clone()),
++                                };
++                                format!("{hash}\t{k}\t{}\t{work}\t{ms}\n", r.replace(['\t', '\n', '\r'], " "))
++                            }
++                        },
++                    };
++                    sink.lock().unwrap().write_all(line.as_bytes()).unwrap();
++                })
++                .unwrap();
++        }
++    });
++}
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index 37cb4fd..044e8e0 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -821,7 +821,7 @@ pub(super) fn lowered_with(src: &str, build: fn(&TermStore, Hash) -> Option<(cra
+ /// widths apart.
+ fn nests(s: &TermStore, frag: &CompiledFragment) -> bool {
+     let sources = frag.sources();
+-    crate::proof::gate::widths::closures(s, &sources, &|x| sources.iter().position(|t| *t == Some(x))).is_some_and(|c| c.nest)
++    crate::proof::gate::widths::closures(s, &sources, None, true).is_some_and(|c| c.nest)
+ }
+ 
+ /// m6: with every closure value at arity 1, `build` nests `f 1 2` as `(f 1) 2` and the gate reads it as nested `Apply`s.
+diff --git a/crates/tatic/src/proof/tests/gate_mutants.rs b/crates/tatic/src/proof/tests/gate_mutants.rs
+index d6d02db..c9e1408 100644
+--- a/crates/tatic/src/proof/tests/gate_mutants.rs
++++ b/crates/tatic/src/proof/tests/gate_mutants.rs
+@@ -410,8 +410,14 @@ fn factorials_proof_does_not_prove_fibs_statement() {
+ 
+ /// `code` with `code[at..at + expect.len()]` (which must be `expect`) replaced by `with`.
+ fn splice_at(code: &[Ins], at: usize, expect: &[Ins], with: &[Ins]) -> Vec<Ins> {
+-    assert_eq!(&code[at..at + expect.len()], expect, "the edit's site moved: {code:?}");
+-    [&code[..at], with, &code[at + expect.len()..]].concat()
++    // spike f-reach: a `CallIndirect` operand carries its class above the width byte; compare the width only
++    let width = |i: &Ins| if let Ins::CallIndirect(n) = i { Ins::CallIndirect(n & 0xff) } else { i.clone() };
++    let seen: Vec<Ins> = code[at..at + expect.len()].iter().map(width).collect();
++    assert_eq!(seen, expect, "the edit's site moved: {code:?}");
++    // the replacement's `CallIndirect` keeps the replaced one's class
++    let class = code[at..at + expect.len()].iter().find_map(|i| if let Ins::CallIndirect(n) = i { Some(n & !0xff) } else { None });
++    let with: Vec<Ins> = with.iter().map(|i| match (i, class) { (Ins::CallIndirect(n), Some(c)) => Ins::CallIndirect(n | c), _ => i.clone() }).collect();
++    [&code[..at], &with, &code[at + expect.len()..]].concat()
+ }
+ 
+ /// `code`'s last top-level `If`, its else arm rewritten by `f`.
+@@ -510,7 +516,7 @@ fn step1_capture_mutants_are_rejected() {
+ 
+     // a `CallIndirect` operand one short: the carrying recursion's closure call at width 1 instead of 2
+     let carry = || compiled(&non_tail_closure_carrying_recursion);
+-    let short = super::gate::rewrite_code(carry().2, &|code| code.iter_mut().for_each(|i| if *i == Ins::CallIndirect(2) { *i = Ins::CallIndirect(1) }));
++    let short = super::gate::rewrite_code(carry().2, &|code| code.iter_mut().for_each(|i| if let Ins::CallIndirect(n) = *i { if n & 0xff == 2 { *i = Ins::CallIndirect(n - 1) } }));
+     check_frag("a CallIndirect operand one short", &carry, short, Shape);
+ }
+ 
+diff --git a/crates/tatic/src/proof/tests/gate_widths.rs b/crates/tatic/src/proof/tests/gate_widths.rs
+index c329bd3..09c989e 100644
+--- a/crates/tatic/src/proof/tests/gate_widths.rs
++++ b/crates/tatic/src/proof/tests/gate_widths.rs
+@@ -82,7 +82,7 @@ fn every_way_a_call_reaches_a_closure_of_another_width_is_not_covered() {
+         assert!(build(&probe, ph).is_none(), "{what}: `compile::build` accepts it, so it is not a case the gate must refuse itself");
+         let shown = format!("{:?}", frag.module);
+         let sources = frag.sources();
+-        assert!(closures(&s, &sources, &|x| sources.iter().position(|t| *t == Some(x))).is_none(), "{what}: the check shows it safe");
++        assert!(closures(&s, &sources, None, true).is_none(), "{what}: the check shows it safe");
+         let v = gate_big(s, h, frag);
+         assert!(matches!(&v, Verdict::NotCovered(m) if m.contains("outside what the source reading takes")), "{what}: {v:?} for {shown}");
+     }
+@@ -128,7 +128,7 @@ fn the_term_level_check_agrees_with_the_irs_flow_rule() {
+     for (name, s, h) in probes.chain(census) {
+         let Some((m, sources)) = build_unchecked(&s, h) else { continue };
+         let sources = sources_of(&sources, h);
+-        let got = closures(&s, &sources, &|x| sources.iter().position(|t| *t == Some(x)));
++        let got = closures(&s, &sources, None, true);
+         assert_eq!(got.is_some(), m.flow_widths_agree(), "{name}: the gate's check and the IR's differ");
+         if let Some(c) = got {
+             assert_eq!(c.nest, m.unary(), "{name}: the gate reads the calls nested when the IR does not, or the reverse");
+@@ -194,6 +194,6 @@ fn a_doubling_term_exhausts_the_checks_walk_budget_instead_of_running_exponentia
+     let h = s.abs(call);
+     let (_m, mut sources) = build_unchecked(&s, h).expect("builds");
+     sources.push(Some(h));
+-    let got = closures(&s, &sources, &|x| sources.iter().position(|t| *t == Some(x)));
++    let got = closures(&s, &sources, None, true);
+     assert!(got.is_none(), "the walk finished within its budget on a tree of 2^{DEPTH} nodes");
+ }
+diff --git a/crates/tatic/src/proof/tests/modules.rs b/crates/tatic/src/proof/tests/modules.rs
+index 7a70612..b67fdd3 100644
+--- a/crates/tatic/src/proof/tests/modules.rs
++++ b/crates/tatic/src/proof/tests/modules.rs
+@@ -161,7 +161,7 @@ fn edit_site(frag: &CompiledFragment, (caller, callee, site): (usize, usize, usi
+ }
+ 
+ fn dup(frag: &CompiledFragment) -> CompiledFragment {
+-    CompiledFragment { module: frag.module.clone(), ..*frag }
++    CompiledFragment { module: frag.module.clone(), unshared: frag.unshared.clone(), ..*frag }
+ }
+ 
+ type Build = Box<dyn Fn(&mut TermStore) -> Hash>;
+diff --git a/crates/tatic/src/proof/tests/toy_table.rs b/crates/tatic/src/proof/tests/toy_table.rs
+index fe76efc..cecf048 100644
+--- a/crates/tatic/src/proof/tests/toy_table.rs
++++ b/crates/tatic/src/proof/tests/toy_table.rs
+@@ -46,6 +46,7 @@ fn frag(h: Hash, arity: usize, code: Vec<Ins>) -> CompiledFragment {
+         module: vec![Item::Func { pos: 0, entry: Entry { width: arity, env: EnvAccess::Direct, code }, source: Some(h) }],
+         needs_hp_reset: false,
+         entry_pos: 0,
++        unshared: None,
+     }
+ }
+ 
+diff --git a/crates/tatic/src/testing/ins_mutate.rs b/crates/tatic/src/testing/ins_mutate.rs
+index 80a1453..859e5aa 100644
+--- a/crates/tatic/src/testing/ins_mutate.rs
++++ b/crates/tatic/src/testing/ins_mutate.rs
+@@ -62,7 +62,7 @@ pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &[usize], table:
+                 (class.pops() as i64, i64::from(class.push().is_some()))
+             }
+             Ins::Call(j) => (arities[*j] as i64, 1),
+-            Ins::CallIndirect(w) => (*w as i64 + 1, 1),
++            Ins::CallIndirect(w) => (tatic_wasm::machine::call_width(*w) as i64 + 1, 1),
+             other => panic!("{other:?} inside a call's argument"),
+         }
+     };
+diff --git a/crates/tatic/src/testing/ir_fuzz.rs b/crates/tatic/src/testing/ir_fuzz.rs
+index 3bcd2b1..aafe0cb 100644
+--- a/crates/tatic/src/testing/ir_fuzz.rs
++++ b/crates/tatic/src/testing/ir_fuzz.rs
+@@ -179,7 +179,7 @@ fn direct_only_combinator_templates_agree() {
+                 2,
+                 false,
+                 Node::CallKnown { f: 0, env: vec![Read::Param(1)], args: vec![p(0)] },
+-                vec![lifted(1, 1, Node::CallUnknown { callee: b(Node::MakeClosure { f: 1, env: vec![Read::Env(0)] }), args: vec![p(0)] }), minus_closure()],
++                vec![lifted(1, 1, Node::CallUnknown { callee: b(Node::MakeClosure { f: 1, env: vec![Read::Env(0)] }), args: vec![p(0)], site: 0, class: 0 }), minus_closure()],
+             ),
+         ),
+     ];
+@@ -204,14 +204,14 @@ fn closure_templates_agree() {
+     let unknown = entry(
+         1,
+         false,
+-        Node::CallUnknown { callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }), args: vec![Node::Lit(3)] },
++        Node::CallUnknown { callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }), args: vec![Node::Lit(3)], site: 0, class: 0 },
+         vec![minus_closure()],
+     );
+     // Over-application: $c0 returns the closure $c1 over its argument.
+     let over = entry(
+         1,
+         false,
+-        Node::CallUnknown { callee: b(Node::CallKnown { f: 0, env: vec![], args: vec![p(0)] }), args: vec![Node::Lit(4)] },
++        Node::CallUnknown { callee: b(Node::CallKnown { f: 0, env: vec![], args: vec![p(0)] }), args: vec![Node::Lit(4)], site: 0, class: 0 },
+         vec![lifted(1, 0, Node::MakeClosure { f: 1, env: vec![Read::Param(0)] }), minus_closure()],
+     );
+     // A three-argument closure.
+@@ -220,8 +220,7 @@ fn closure_templates_agree() {
+         false,
+         Node::CallUnknown {
+             callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }),
+-            args: vec![Node::Lit(1), Node::Lit(20), Node::Lit(300)],
+-        },
++            args: vec![Node::Lit(1), Node::Lit(20), Node::Lit(300)], site: 0, class: 0 },
+         vec![lifted(3, 1, Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(e(0)), b(p(0)))), b(p(1)))), b(p(2))))],
+     );
+     // A four-argument closure, the top of the spec's 1-4 arity range.
+@@ -230,8 +229,7 @@ fn closure_templates_agree() {
+         false,
+         Node::CallUnknown {
+             callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }),
+-            args: vec![Node::Lit(1), Node::Lit(20), Node::Lit(300), Node::Lit(4000)],
+-        },
++            args: vec![Node::Lit(1), Node::Lit(20), Node::Lit(300), Node::Lit(4000)], site: 0, class: 0 },
+         vec![lifted(
+             4,
+             1,
+@@ -326,7 +324,7 @@ impl Gen<'_> {
+                 let k = 1 + self.rng.below(4);
+                 let callee = self.clo(sc, k, depth - 1);
+                 let args = (0..k).map(|_| self.int(sc, depth - 1)).collect();
+-                Node::CallUnknown { callee: Box::new(callee), args }
++                Node::CallUnknown { callee: Box::new(callee), args, site: 0, class: 0 }
+             }
+             _ => {
+                 // A known call to a fresh Int-returning lambda. It may take
+diff --git a/crates/tatic/src/verify/decompile.rs b/crates/tatic/src/verify/decompile.rs
+index 532b900..6596ac1 100644
+--- a/crates/tatic/src/verify/decompile.rs
++++ b/crates/tatic/src/verify/decompile.rs
+@@ -107,7 +107,7 @@ impl Decompiler<'_, '_> {
+                 let callee = self.closure(f, env, *g, reads)?;
+                 self.apply(f, env, callee, args)?
+             }
+-            Node::CallUnknown { callee, args } => {
++            Node::CallUnknown { callee, args, .. } => {
+                 let callee = self.node(f, env, callee)?;
+                 self.apply(f, env, callee, args)?
+             }
