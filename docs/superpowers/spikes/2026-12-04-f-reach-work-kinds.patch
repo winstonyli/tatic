@@ -1,0 +1,582 @@
+diff --git a/crates/tatic-kernel/src/check.rs b/crates/tatic-kernel/src/check.rs
+index 0ef63c6..9dc4bb5 100644
+--- a/crates/tatic-kernel/src/check.rs
++++ b/crates/tatic-kernel/src/check.rs
+@@ -444,7 +444,7 @@ impl Checker<'_> {
+ 
+     fn infer_node(&mut self, e: &Expr) -> Result<Expr, String> {
+         let s = self.s;
+-        s.tick();
++        s.tick_k(0);
+         grow(|| match s.node(e) {
+             Node::Var(k) => ctx_lookup(s, &self.ctx, k),
+             Node::Sort(i) => i.checked_add(1).map(sort).ok_or_else(|| format!("universe overflow: no successor sort above Type{i}")),
+diff --git a/crates/tatic-kernel/src/expr.rs b/crates/tatic-kernel/src/expr.rs
+index 2fe4759..5c166cb 100644
+--- a/crates/tatic-kernel/src/expr.rs
++++ b/crates/tatic-kernel/src/expr.rs
+@@ -238,6 +238,11 @@ pub fn work() -> u64 {
+     with_spaces(|s| s.work())
+ }
+ 
++/// SPIKE n2n3 (temporary): [`work`] by worker: infer, whnf_step, nf_whnf, conv_whnf, shift, instantiate.
++pub fn work_kinds() -> [u64; 6] {
++    with_spaces(|s| std::array::from_fn(|i| s.kinds[i].get()))
++}
++
+ /// [`within_work`]'s refusal: `f` did more than its budget of [`work`].
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+ pub struct OverWork;
+diff --git a/crates/tatic-kernel/src/reduce.rs b/crates/tatic-kernel/src/reduce.rs
+index 4d752fd..4a37e10 100644
+--- a/crates/tatic-kernel/src/reduce.rs
++++ b/crates/tatic-kernel/src/reduce.rs
+@@ -142,7 +142,7 @@ fn under_lams(s: &Spaces, w: Expr) -> Expr {
+ /// a copy missed them, so each level of a stuck spine reduced the whole
+ /// spine below it again (`docs/related-work/` §48, §59).
+ fn whnf_step(s: &Spaces, e: &Expr) -> Option<Expr> {
+-    s.tick();
++    s.tick_k(1);
+     grow(|| match s.node(e) {
+         Node::App(f, a) => {
+             // `e`'s spine facts from `f`'s, asked for only as needed: `f` itself is the common
+@@ -224,7 +224,7 @@ pub(super) fn nf_in(s: &Spaces, e: &Expr) -> Expr {
+ /// `nf` of a term already in weak head normal form: its constructor over
+ /// the `nf` of each child.
+ fn nf_whnf(s: &Spaces, w: &Expr) -> Expr {
+-    s.tick();
++    s.tick_k(2);
+     grow(|| match s.node(w) {
+         Node::Var(_) | Node::Sort(_) | Node::Const(_) | Node::Free(_) => *w,
+         n => s.mk(n.map_kids(|c, _| nf_in(s, &c))),
+@@ -286,7 +286,7 @@ fn conv(s: &Spaces, a: &Expr, b: &Expr) -> bool {
+ /// Compares two weak head normal forms: same constructor, then `conv` on
+ /// each pair of children, in the order `nf_in` visits them.
+ fn conv_whnf(s: &Spaces, x: &Expr, y: &Expr) -> bool {
+-    s.tick();
++    s.tick_k(3);
+     let (nx, ny) = (s.node(x), s.node(y));
+     grow(|| nx.same_shape(&ny, |p, q| conv(s, p, q)))
+ }
+diff --git a/crates/tatic-kernel/src/spaces.rs b/crates/tatic-kernel/src/spaces.rs
+index 38f452d..47f49cf 100644
+--- a/crates/tatic-kernel/src/spaces.rs
++++ b/crates/tatic-kernel/src/spaces.rs
+@@ -247,6 +247,8 @@ pub(crate) struct Spaces {
+     /// Calls to the kernel's six recursive workers on this thread (see [`tick`](Spaces::tick)): a deterministic count
+     /// of its work, the same in every build.
+     work: Cell<u64>,
++    /// SPIKE n2n3 (temporary): the same count by worker: infer, whnf_step, nf_whnf, conv_whnf, shift, inst.
++    pub(crate) kinds: [Cell<u64>; 6],
+     /// The count past which [`tick`](Spaces::tick) unwinds with [`OverWork`](crate::OverWork); `u64::MAX` when unset.
+     pub(crate) limit: Cell<u64>,
+ }
+@@ -265,6 +267,7 @@ impl Spaces {
+             }),
+             memos: RefCell::new(Memos::new()),
+             work: Cell::new(0),
++            kinds: [const { Cell::new(0) }; 6],
+             limit: Cell::new(u64::MAX),
+         }
+     }
+@@ -280,6 +283,13 @@ impl Spaces {
+         }
+     }
+ 
++    /// `tick`, also counted under worker `k` (SPIKE n2n3).
++    #[inline(always)]
++    pub(crate) fn tick_k(&self, k: usize) {
++        self.kinds[k].set(self.kinds[k].get() + 1);
++        self.tick();
++    }
++
+     /// The count so far on this thread; callers take differences.
+     pub(crate) fn work(&self) -> u64 {
+         self.work.get()
+diff --git a/crates/tatic-kernel/src/subst.rs b/crates/tatic-kernel/src/subst.rs
+index c9360a2..9d391d4 100644
+--- a/crates/tatic-kernel/src/subst.rs
++++ b/crates/tatic-kernel/src/subst.rs
+@@ -22,7 +22,7 @@ pub(super) fn shift_in(s: &Spaces, e: &Expr, cutoff: u32, amount: i32) -> Expr {
+ /// `shift` for an `e` already known to have a loose variable at or above
+ /// `cutoff` (and `amount != 0`).
+ fn shift_unchecked(s: &Spaces, e: &Expr, cutoff: u32, amount: i32) -> Expr {
+-    s.tick();
++    s.tick_k(4);
+     grow(|| match s.node(e) {
+         Node::Var(k) if k >= cutoff => var((k as i32 + amount) as u32),
+         Node::Var(_) | Node::Sort(_) | Node::Const(_) | Node::Free(_) => *e,
+@@ -87,7 +87,7 @@ pub(super) fn instantiate_n(s: &Spaces, e: &Expr, args: &[&Expr], d: u32) -> Exp
+ /// `instantiate_n`'s recursion; `id` is the argument list's (`hc::inst_args_id`). The memo lives for the region, so a
+ /// later call with the same list finds this one's entries.
+ fn inst_rec(s: &Spaces, e: &Expr, args: &[&Expr], d: u32, id: u32) -> Expr {
+-    s.tick();
++    s.tick_k(5);
+     let m = args.len() as u32;
+     let go = |x: Expr, under: bool| {
+         let d = d + under as u32;
+diff --git a/crates/tatic-wasm/src/encoding/cx.rs b/crates/tatic-wasm/src/encoding/cx.rs
+index 4f86bd0..ff48081 100644
+--- a/crates/tatic-wasm/src/encoding/cx.rs
++++ b/crates/tatic-wasm/src/encoding/cx.rs
+@@ -17,6 +17,12 @@ impl Cx {
+     }
+     pub fn at(&self, a: At) -> Expr {
+         let d = self.depth().checked_sub(a.1).expect("an At used below its birth depth");
++        if d != 0 {
++            use crate::machine::split as sp;
++            sp::info_add(sp::curpos(), sp::AT_CALLS, 1);
++            sp::info_add(sp::curpos(), sp::AT_D, d as u64);
++        }
++        let _sub = crate::machine::split::sub(crate::machine::split::SUB_AT);
+         shift(&a.0, 0, d as i32)
+     }
+     /// `e`, built at the current depth.
+@@ -48,7 +54,20 @@ impl Cx {
+             return e;
+         }
+         assert!(l <= d, "a term with a variable outside its Cx");
++        let _sub = crate::machine::split::sub(crate::machine::split::SUB_LIFT);
+         let used: Vec<u32> = (0..l).rev().filter(|&k| tatic_kernel::mentions(&e, k)).collect();
++        {
++            use crate::machine::split as sp;
++            let p = sp::curpos();
++            sp::info_add(p, sp::LIFT_CALLS, 1);
++            sp::info_add(p, sp::LIFT_USED, used.len() as u64);
++            sp::info_add(p, sp::LIFT_L, l as u64);
++            if sp::sizes_on() {
++                let (dag, tree) = sp::sizes(&e);
++                sp::info_add(p, sp::LIFT_E_DAG, dag);
++                sp::info_add(p, sp::LIFT_E_TREE, tree);
++            }
++        }
+         // `t` (at depth d) under the first `jb` of K's binders, those of the used variables that come first: its
+         // variables from `l` up move past those binders, and each `k < l` becomes its binder or moves past them too
+         let rename = |t: Expr, jb: u32| -> Expr {
+diff --git a/crates/tatic-wasm/src/machine/sim.rs b/crates/tatic-wasm/src/machine/sim.rs
+index 0ea27ef..58b262c 100644
+--- a/crates/tatic-wasm/src/machine/sim.rs
++++ b/crates/tatic-wasm/src/machine/sim.rs
+@@ -124,6 +124,8 @@ fn pad_tele(c: &mut Cx, p: usize, n: usize, wrap: &dyn Fn(Expr, Expr) -> Expr, b
+ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr, String> {
+     super::split::bump(4);
+     let _ph = super::split::phase(super::split::PROOF_OPEN);
++    let _pos = super::split::pos(k);
++    super::split::info_add(k, super::split::OPEN_CALLS, 1);
+     let e =module.get(k).and_then(|e| e.as_ref()).ok_or_else(|| format!("no module entry at position {k}"))?;
+     let arities: Vec<Option<usize>> = module.iter().map(|e| e.as_ref().map(|e| e.entry.width)).collect();
+     check_code(w.table, &e.entry.code, &arities)?;
+@@ -252,10 +254,15 @@ pub fn prove(m: &Machine, module: &[Option<ModEntry>], entry: usize) -> Result<E
+ 
+ /// Spike work-budget: `whnf` and `def_eq` as the walk calls them, each charged to its own phase (`machine::split`).
+ fn wh(e: &Expr) -> Expr {
++    use super::split as sp;
++    sp::info_add(sp::curpos(), sp::WH_CALLS, 1);
++    // the input's size is not measured here (a walk per call was judged too slow): `wh_in_dag` and `wh_in_max` stay 0
++    let _ = (sp::WH_IN_DAG, sp::WH_IN_MAX);
+     let _g = super::split::phase(super::split::SIM_WHNF);
+     whnf(e)
+ }
+ fn deq(a: &Expr, b: &Expr) -> bool {
++    super::split::info_add(super::split::curpos(), super::split::DEQ_CALLS, 1);
+     let _g = super::split::phase(super::split::SIM_EQ);
+     def_eq(a, b)
+ }
+@@ -350,6 +357,7 @@ impl Sim<'_, '_> {
+     }
+ 
+     fn sim_step(&self, c: &mut Cx, m: Expr, s: Expr, path: &str) -> Result<Expr, String> {
++        super::split::info_add(super::split::curpos(), super::split::SIM_STEPS, 1);
+         let (mw, sw) = (wh(&m), wh(&s));
+         let ((mh, ma), (sh, sa)) = (spine(&mw), spine(&sw));
+         // what each side is doing, for the reasons only
+diff --git a/crates/tatic-wasm/src/machine/split.rs b/crates/tatic-wasm/src/machine/split.rs
+index 858c6a3..7acb331 100644
+--- a/crates/tatic-wasm/src/machine/split.rs
++++ b/crates/tatic-wasm/src/machine/split.rs
+@@ -1,12 +1,51 @@
+ //! SPIKE work-budget (2026-12-03): attributes this thread's kernel work (`tatic_kernel::work`) to the gate's phases,
+ //! exclusively (the innermost live `phase` guard is charged), for `$TATIC_WORK_SPLIT` (gate.rs writes one line a gate call).
+ //! Temporary measurement code: it holds no state the gate reads.
++//!
++//! SPIKE n2n3 (2026-12-04): the same work, also keyed by module position (`pos` guard: the entry whose piece or proof is
++//! being built), by sub-phase (`sub` guard: lift, shift-by-`at`, the machine and source builders) and by kernel worker
++//! (`tatic_kernel::work_kinds`), plus per-position counters (`info_add`), for `$TATIC_WORK_POS` (gate.rs). The totals of
++//! `acc()` are unchanged by it.
+ use std::cell::{Cell, RefCell};
++use std::collections::HashMap;
++use std::sync::OnceLock;
+ 
+ /// Phase names, the index of each in `acc()`.
+ pub const NAMES: [&str; 12] = ["other", "clos", "src", "stmt", "stmt_real", "prove_glue", "proof_open", "prove_real", "sim", "check", "sim_whnf", "sim_eq"];
+ /// Counter names, the index of each in `counts()`.
+ pub const COUNTS: [&str; 8] = ["real_miss_stmt", "real_hit_stmt", "real_miss_prove", "real_hit_prove", "open_calls", "closed_calls", "cont_miss", "cont_hit"];
++/// Sub-phase names (orthogonal to the phase), the index of each in `sub`.
++pub const SUBS: [&str; 5] = ["none", "lift", "at", "bm", "bs"];
++/// Kernel worker names, the index of each in `tatic_kernel::work_kinds`.
++pub const KINDS: [&str; 6] = ["infer", "whnf", "nf", "conv", "shift", "inst"];
++/// Per-position counter names, the index of each in `info_add`.
++pub const INFO: [&str; 24] = [
++    "wh_calls", "wh_in_dag", "wh_in_max", "at_calls", "at_d", "real_stmt", "real_prove", "lift_calls", "lift_used", "lift_l", "lift_e_tree", "lift_e_dag", "bm_dag", "bm_tree", "bs_dag",
++    "bs_tree", "bm0_dag", "bm0_tree", "picks", "depth", "sim_steps", "deq_calls", "open_calls", "x23",
++];
++pub const WH_CALLS: usize = 0;
++pub const WH_IN_DAG: usize = 1;
++pub const WH_IN_MAX: usize = 2;
++pub const AT_CALLS: usize = 3;
++pub const AT_D: usize = 4;
++pub const REAL_STMT: usize = 5;
++pub const REAL_PROVE: usize = 6;
++pub const LIFT_CALLS: usize = 7;
++pub const LIFT_USED: usize = 8;
++pub const LIFT_L: usize = 9;
++pub const LIFT_E_TREE: usize = 10;
++pub const LIFT_E_DAG: usize = 11;
++pub const BM_DAG: usize = 12;
++pub const BM_TREE: usize = 13;
++pub const BS_DAG: usize = 14;
++pub const BS_TREE: usize = 15;
++pub const BM0_DAG: usize = 16;
++pub const BM0_TREE: usize = 17;
++pub const PICKS: usize = 18;
++pub const DEPTH: usize = 19;
++pub const SIM_STEPS: usize = 20;
++pub const DEQ_CALLS: usize = 21;
++pub const OPEN_CALLS: usize = 22;
+ 
+ pub const OTHER: usize = 0;
+ pub const CLOS: usize = 1;
+@@ -21,27 +60,63 @@ pub const CHECK: usize = 9;
+ pub const SIM_WHNF: usize = 10;
+ pub const SIM_EQ: usize = 11;
+ 
++pub const SUB_LIFT: usize = 1;
++pub const SUB_AT: usize = 2;
++pub const SUB_BM: usize = 3;
++pub const SUB_BS: usize = 4;
++
++/// No position (the slot of everything outside a `pos` guard).
++const NOPOS: usize = usize::MAX;
++
+ thread_local! {
+     static CUR: Cell<usize> = const { Cell::new(0) };
+     static LAST: Cell<u64> = const { Cell::new(0) };
+     static ACC: RefCell<[u64; 12]> = const { RefCell::new([0; 12]) };
+     static CNT: RefCell<[u64; 8]> = const { RefCell::new([0; 8]) };
+     static PROVING: Cell<bool> = const { Cell::new(false) };
++    static POS: Cell<usize> = const { Cell::new(NOPOS) };
++    static SUB: Cell<usize> = const { Cell::new(0) };
++    static KLAST: Cell<[u64; 6]> = const { Cell::new([0; 6]) };
++    /// By `(pos + 1) * 60 + phase * 5 + sub`: the work by kernel worker.
++    static POSW: RefCell<Vec<[u64; 6]>> = const { RefCell::new(Vec::new()) };
++    /// By `pos + 1`: the per-position counters.
++    static INFOV: RefCell<Vec<[u64; 24]>> = const { RefCell::new(Vec::new()) };
+ }
+ 
+ fn charge() {
+     let now = tatic_kernel::work();
+     let d = now - LAST.with(|l| l.replace(now));
++    if d == 0 {
++        return;
++    }
+     let cur = CUR.with(|c| c.get());
+     ACC.with(|a| a.borrow_mut()[cur] += d);
++    let k = tatic_kernel::work_kinds();
++    let kl = KLAST.with(|x| x.replace(k));
++    let (pos, sub) = (POS.with(|p| p.get()).wrapping_add(1), SUB.with(|s| s.get()));
++    let i = pos * 60 + cur * 5 + sub;
++    POSW.with(|w| {
++        let mut w = w.borrow_mut();
++        if w.len() <= i {
++            w.resize(i + 1, [0; 6]);
++        }
++        for j in 0..6 {
++            w[i][j] += k[j] - kl[j];
++        }
++    });
+ }
+ 
+ /// Zeroes the accumulators and starts at `OTHER` from the work now.
+ pub fn reset() {
+     LAST.with(|l| l.set(tatic_kernel::work()));
++    KLAST.with(|l| l.set(tatic_kernel::work_kinds()));
+     CUR.with(|c| c.set(OTHER));
++    POS.with(|c| c.set(NOPOS));
++    SUB.with(|c| c.set(0));
+     ACC.with(|a| *a.borrow_mut() = [0; 12]);
+     CNT.with(|a| *a.borrow_mut() = [0; 8]);
++    POSW.with(|a| a.borrow_mut().clear());
++    INFOV.with(|a| a.borrow_mut().clear());
+     PROVING.with(|p| p.set(false));
+ }
+ 
+@@ -63,16 +138,93 @@ pub fn proving() -> bool {
+     PROVING.with(|p| p.get())
+ }
+ 
++/// The position now current (`pos` guard), `usize::MAX` outside one.
++pub fn curpos() -> usize {
++    POS.with(|p| p.get())
++}
++
++/// Adds `v` to counter `field` of position `pos`.
++pub fn info_add(pos: usize, field: usize, v: u64) {
++    INFOV.with(|a| {
++        let mut a = a.borrow_mut();
++        let i = pos.wrapping_add(1);
++        if a.len() <= i {
++            a.resize(i + 1, [0; 24]);
++        }
++        a[i][field] = a[i][field].saturating_add(v);
++    });
++}
++
++/// Sets counter `field` of position `pos` to `v`.
++pub fn info_set(pos: usize, field: usize, v: u64) {
++    INFOV.with(|a| {
++        let mut a = a.borrow_mut();
++        let i = pos.wrapping_add(1);
++        if a.len() <= i {
++            a.resize(i + 1, [0; 24]);
++        }
++        a[i][field] = v;
++    });
++}
++
++/// Raises counter `field` of position `pos` to at least `v`.
++pub fn info_max(pos: usize, field: usize, v: u64) {
++    INFOV.with(|a| {
++        let mut a = a.borrow_mut();
++        let i = pos.wrapping_add(1);
++        if a.len() <= i {
++            a.resize(i + 1, [0; 24]);
++        }
++        a[i][field] = a[i][field].max(v);
++    });
++}
++
++/// The work rows: `(pos or usize::MAX, phase, sub, work by kernel worker)`, nonzero ones.
++pub fn pos_rows() -> Vec<(usize, usize, usize, [u64; 6])> {
++    charge();
++    POSW.with(|w| w.borrow().iter().enumerate().filter(|(_, k)| k.iter().any(|x| *x != 0)).map(|(i, k)| ((i / 60).wrapping_sub(1), (i % 60) / 5, i % 5, *k)).collect())
++}
++
++/// The counter rows: `(pos or usize::MAX, counters)`, nonzero ones.
++pub fn info_rows() -> Vec<(usize, [u64; 24])> {
++    INFOV.with(|w| w.borrow().iter().enumerate().filter(|(_, k)| k.iter().any(|x| *x != 0)).map(|(i, k)| (i.wrapping_sub(1), *k)).collect())
++}
++
++/// Whether to measure term sizes (`$TATIC_WORK_SIZES` set): a walk of each term measured, uncharged, but real CPU time.
++pub fn sizes_on() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var("TATIC_WORK_SIZES").is_ok())
++}
++
++/// The nodes of `e` as a dag (each shared node once) and as a tree (each use counted, saturating).
++pub fn sizes(e: &tatic_kernel::Expr) -> (u64, u64) {
++    fn go(e: &tatic_kernel::Expr, memo: &mut HashMap<u64, u64>) -> u64 {
++        let key = tatic_kernel::node_key(e);
++        if let Some(t) = memo.get(&key) {
++            return *t;
++        }
++        let mut t = 1u64;
++        e.node().for_kids(|k, _| t = t.saturating_add(go(k, memo)));
++        memo.insert(key, t);
++        t
++    }
++    let mut memo = HashMap::new();
++    let t = go(e, &mut memo);
++    (memo.len() as u64, t)
++}
++
+ pub struct Guard {
+     prev: usize,
+     was_proving: Option<bool>,
++    prev_pos: Option<usize>,
++    prev_sub: Option<usize>,
+ }
+ 
+ /// Charges the work so far to the current phase and makes `p` current until the guard drops.
+ pub fn phase(p: usize) -> Guard {
+     charge();
+     let prev = CUR.with(|c| c.replace(p));
+-    Guard { prev, was_proving: None }
++    Guard { prev, was_proving: None, prev_pos: None, prev_sub: None }
+ }
+ 
+ /// `phase(p)`, also marking the walk as inside `prove`.
+@@ -82,12 +234,34 @@ pub fn phase_proving(p: usize) -> Guard {
+     g
+ }
+ 
++/// Makes position `k` current (the work is keyed by it) until the guard drops; the phase is unchanged.
++pub fn pos(k: usize) -> Guard {
++    charge();
++    let cur = CUR.with(|c| c.get());
++    Guard { prev: cur, was_proving: None, prev_pos: Some(POS.with(|p| p.replace(k))), prev_sub: None }
++}
++
++/// Makes sub-phase `s` current until the guard drops; the phase is unchanged.
++pub fn sub(s: usize) -> Guard {
++    charge();
++    let cur = CUR.with(|c| c.get());
++    Guard { prev: cur, was_proving: None, prev_pos: None, prev_sub: Some(SUB.with(|p| p.replace(s))) }
++}
++
+ impl Drop for Guard {
+     fn drop(&mut self) {
+         charge();
+-        CUR.with(|c| c.set(self.prev));
++        if self.prev_pos.is_none() && self.prev_sub.is_none() {
++            CUR.with(|c| c.set(self.prev));
++        }
+         if let Some(w) = self.was_proving {
+             PROVING.with(|x| x.set(w));
+         }
++        if let Some(p) = self.prev_pos {
++            POS.with(|x| x.set(p));
++        }
++        if let Some(s) = self.prev_sub {
++            SUB.with(|x| x.set(s));
++        }
+     }
+ }
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index 48b0c84..ed559c7 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -399,13 +399,18 @@ impl<'a> Ctxt<'a> {
+     fn bm_bs(&self, c: &mut Cx, k: usize) -> (Expr, Expr) {
+         let (e, g) = (self.entry(k), self.g(k));
+         let cs: Vec<(usize, Real)> = callees(k, &e.entry.code, &self.dynamic).into_iter().map(|p| (p, self.real(c, p))).collect();
++        super::split::info_set(k, super::split::PICKS, 1 + cs.len() as u64);
++        let _sb = super::split::sub(super::split::SUB_BM);
+         let bm = g.bm(c, self.r, self.mem, self.z, self.ch, &e.entry.code, &self.arities, &self.dynamic, &|c, env| {
+             // the entry's own position first, then its callees': the table's chain and the direct arms read this one list
+             let picks: Vec<(usize, At)> = std::iter::once((k, env)).chain(cs.iter().map(|(p, re)| (*p, re.hc))).collect();
+             (self.table(c, &picks), picks)
+         });
++        drop(_sb);
+         let scs: Vec<(usize, At)> = cs.iter().map(|(p, re)| (*p, re.sc)).collect();
++        let _sb = super::split::sub(super::split::SUB_BS);
+         let bs = g.bs(c, self.r, self.mem, self.z, self.ch, e.src, self.fuel, k, &scs, &self.dynamic);
++        drop(_sb);
+         (bm, bs)
+     }
+     /// Entry `k`'s pieces, built once: the statement's and the proof's alike.
+@@ -421,11 +426,26 @@ impl<'a> Ctxt<'a> {
+         assert!(!self.building.borrow().contains(&k), "the module's calls form a cycle through position {k} (call_cycle rules this out before a statement is built)");
+         self.building.borrow_mut().push(k);
+         let g = self.g(k);
++        let _pos = super::split::pos(k);
++        super::split::info_add(k, if proving { super::split::REAL_PROVE } else { super::split::REAL_STMT }, 1);
++        super::split::info_set(k, super::split::DEPTH, c.depth() as u64);
+         let (bm, bs) = self.bm_bs(c, k);
++        if !proving && super::split::sizes_on() {
++            let (d, t) = super::split::sizes(&bm);
++            super::split::info_set(k, super::split::BM0_DAG, d);
++            super::split::info_set(k, super::split::BM0_TREE, t);
++        }
+         // `bm` is lifted: it grows with the module and every use moves it. `bs` is not: lifted, it becomes a closed
+         // prefix the kernel instantiates once per argument list (`docs/tier-cycle/`, "Unary closure calls nested
+         // (2026-11-14)").
+         let (bm, bs) = (c.mark(c.lift(bm)), c.mark(bs));
++        if !proving && super::split::sizes_on() {
++            let ((bd, bt), (sd, st)) = (super::split::sizes(&c.at(bm)), super::split::sizes(&c.at(bs)));
++            super::split::info_set(k, super::split::BM_DAG, bd);
++            super::split::info_set(k, super::split::BM_TREE, bt);
++            super::split::info_set(k, super::split::BS_DAG, sd);
++            super::split::info_set(k, super::split::BS_TREE, st);
++        }
+         let (hs, ts) = (g.hs(c, self.r, self.mem.mem), g.ts(c, self.r, self.mem.mem, self.z));
+         let (hs, ts) = (c.mark(hs), c.mark(ts));
+         let hc = c.mark(apps(c.at(self.fuel), vec![c.at(self.hm), c.at(self.tm), c.at(bm)]));
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index 6eb39cc..e61a390 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -335,6 +335,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+         widths::closures(store, &sources, occ, old)
+     };
+     reach_log(store, h, frag, closures.as_ref());
++    struct_log(h, frag, closures.as_ref());
+     if frag.unshared.is_some() && closures.is_none() {
+         return Err(Verdict::NotCovered("the closure reading declines the module".into()));
+     }
+@@ -395,9 +396,76 @@ pub fn gate(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment)
+         .unwrap_or_else(|OverWork| Verdict::NotCovered(format!("over the work budget of {MAX_GATE_WORK}")))
+     });
+     split_log(h, &v, frag);
++    pos_log(h, &v);
+     v
+ }
+ 
++/// Spike n2n3: appends `s` (whole lines) to `$TATIC_WORK_POS`, one writer at a time.
++fn pos_write(s: &str) {
++    use std::io::Write;
++    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
++    let Ok(path) = std::env::var("TATIC_WORK_POS") else { return };
++    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
++    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++        let _ = f.write_all(s.as_bytes());
++    }
++}
++
++/// Spike n2n3: one `S` line per position into `$TATIC_WORK_POS`: hash, position, source hash, instructions, locals,
++/// width, `callees` (code's), statics, site classes (`;`-separated sites, `,`-separated members, `-` for no site).
++fn struct_log(h: Hash, frag: &CompiledFragment, cl: Option<&Closures>) {
++    use std::fmt::Write;
++    if std::env::var("TATIC_WORK_POS").is_err() {
++        return;
++    }
++    let (records, sources) = (frag.records(), frag.sources());
++    let dynamic = dynamic_sets(&records);
++    let list = |it: &mut dyn Iterator<Item = usize>| it.map(|x| x.to_string()).collect::<Vec<_>>().join(",");
++    let mut out = String::new();
++    for (p, r) in records.iter().enumerate() {
++        let Some(e) = r else { continue };
++        let mut ins = 0usize;
++        tatic_wasm::machine::visit_ins(&e.code, &mut |_| ins += 1);
++        let src = sources[p].map(|x| x.to_string()).unwrap_or_default();
++        let cs = list(&mut callees(p, &e.code, &dynamic).into_iter());
++        let (st, sc) = match cl {
++            Some(c) => (
++                list(&mut c.statics[p].iter().copied()),
++                c.site_classes[p].iter().map(|s| match s { Some(s) => list(&mut s.iter().copied()), None => "-".to_string() }).collect::<Vec<_>>().join(";"),
++            ),
++            None => (String::new(), String::new()),
++        };
++        let _ = writeln!(out, "S\t{h}\t{p}\t{src}\t{ins}\t{}\t{}\t{cs}\t{st}\t{sc}", e.locals(), e.width);
++    }
++    pos_write(&out);
++}
++
++/// Spike n2n3: the `P` (work by position, phase, sub-phase, kernel worker) and `I` (per-position counters) lines.
++fn pos_log(h: Hash, v: &Verdict) {
++    use std::fmt::Write;
++    use tatic_wasm::machine::split;
++    if std::env::var("TATIC_WORK_POS").is_err() {
++        return;
++    }
++    let mut out = String::new();
++    let kind = match v {
++        Verdict::Accepted => "Accepted",
++        Verdict::Rejected(..) => "Rejected",
++        Verdict::NotCovered(r) if r.contains("work budget") => "Over",
++        Verdict::NotCovered(_) => "NotCovered",
++    };
++    let _ = writeln!(out, "G\t{h}\t{kind}");
++    for (p, ph, sb, k) in split::pos_rows() {
++        let p = if p == usize::MAX { -1 } else { p as i64 };
++        let _ = writeln!(out, "P\t{h}\t{p}\t{}\t{}\t{}", split::NAMES[ph], split::SUBS[sb], k.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\t"));
++    }
++    for (p, f) in split::info_rows() {
++        let p = if p == usize::MAX { -1 } else { p as i64 };
++        let _ = writeln!(out, "I\t{h}\t{p}\t{}", f.iter().map(|x| x.to_string()).collect::<Vec<_>>().join("\t"));
++    }
++    pos_write(&out);
++}
++
+ /// Spike work-budget: one line per gate call into `$TATIC_WORK_SPLIT`: hash, verdict kind, then the work of each phase
+ /// (`machine::split::NAMES`, exclusive) and the counters (`split::COUNTS`).
+ fn split_log(h: Hash, v: &Verdict, frag: &CompiledFragment) {

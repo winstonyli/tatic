@@ -43,16 +43,41 @@ completed terms (`wb_q1c_blocks.py`).
 - The quadratic term is not more pieces: the statement build makes exactly one per position and is still quadratic
   (R2 0.999). Work per position rises from 28.6 k (`pu` under 10) to 67 k (160-300) while the module's shape stays
   flat (about 10 instructions and one call edge per record, frames 4 to 6 wide; run `2026-12-04-wb-shape2`,
-  `wb_q3c_shape.py`). So each piece costs more in a larger module. Why is inferred, not measured:
-  `statement.rs#Ctxt::real` lifts the pieces a piece embeds, and that lifting grows with the module. A counter of
-  shift work per piece against its callee subtree would confirm it (one rebuild and one split run).
+  `wb_q3c_shape.py`). So each piece costs more in a larger module.
+
+**What the growth is, as far as counters reach** (n2, 2026-12-04; counters by kernel worker and sub-phase,
+`docs/superpowers/spikes/2026-12-04-f-reach-work-kinds.patch` on the two patches above; run `2026-12-04-wc-split2b`,
+the same 50 terms, whose per-position rows sum to each term's work exactly; scripts
+`docs/runs/2026-12-04/scripts/wc_*.py`, the `wc_v_*.py` ones the independent recount):
+
+- The piece builds (statement plus the rebuilds in the proof, 36% of the quadratic coefficient) are all shift and
+  instantiate work under `encoding/cx.rs#Cx::at` (about 60%) and `Cx::lift` (about 40%). A one-instruction leaf
+  lambda of one hash costs 12 work more to build per position of the module it sits in (102 such lambdas, 3517
+  occurrences), so the cost follows the module, not the lambda.
+- **Refuted:** that a lift renames more binders in a larger module. The binders a lift uses stay at 7 to 8 from
+  the smallest modules to the largest; what grows is the lifted term's loose-variable count (14 to 36), the lifts
+  per position (8.7 to 15.4) and the `at` calls per position (2.4 times), each `at` call costing the same. So a
+  lift over fewer binders, the obvious fix, is what the code already does. Why the calls and the loose count grow
+  is not found.
+- The simulation's `whnf` (60% of the coefficient) is 69% reduction steps, 24% shift, 7% instantiate. For the same
+  leaf lambdas it is flat in module size, so its growth sits in positions that call others. No mechanism found.
 
 **Unsharing is a small part on the terms main accepts.** The 1058 replayed through main's gate (run
 `2026-12-04-wb-main-replay`; its exe was main's b9d8b53 built in a worktree since deleted, and the row records the
 spike's commit) against the spike (`wb_q4_unshare.py`): total work 141.8 M against 145.6 M, 1.027 times; per term the
 ratio's median is 1.018, p90 1.147, at most 1.64. Terms whose position count is unchanged (473) still cost 1.05 times,
-those at `pu / ps` 1.3 to 2 cost 1.18. **Not shown:** what unsharing costs the over-budget terms, whose `pu / ps` is
-2.3 and which cannot run shared at all (their shared module is cyclic); the 1058 hold only 3 terms past a ratio of 2.
+those at `pu / ps` 1.3 to 2 cost 1.18.
+
+**What unsharing costs the over-budget terms is bounded, not measured** (n3, 2026-12-04; they cannot run shared,
+their shared module being cyclic). On the 12 sampled terms over 2^23 (run `2026-12-04-wc-over12`), 1267 of 2257
+positions repeat an earlier position's lambda, 1127 of them (89%) with the same callees at every site, and those
+repeats carry 27.8% of the work (30.3% with their statement pieces; 21.4% on 12 terms between 2^21 and 2^23, run
+`2026-12-04-wc-mid12`). That share is neither a floor nor a ceiling on what proving a lambda once would save: on
+the 1058, where the shared cost is known (run `2026-12-04-wc-main1058` against `2026-12-04-wb-main-replay`), it
+predicts 5.48 M saved where 3.75 M is, over-predicting in every band of repeat share but the last (3 terms); and
+16 of the 27.8 points are piece rebuilds that would move to the first occurrence. Firmly the repeats' own: 14
+points. **Refuted:** scaling the quadratic fit down to distinct lambdas (it puts the 12 at 26% of their work):
+the same scaling predicts a ratio of 0.78 on the 1058 where 0.98 is measured.
 
 Candidates, none built, parked in `PARKED.md`, "Proof shapes and compiled evaluation": "One piece memo across
 `proof_open` calls", "A piece's cost that grows with its module", "A proof per distinct lambda", "A gate budget of
