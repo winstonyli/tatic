@@ -289,6 +289,29 @@ fn a_header_text_that_declares_dispatch_is_rejected() {
 "]),
         ("a spaced elem", &["  (  elem (i32.const 9) func $c0)
 "]),
+        ("a comment between the paren and the keyword", &["  ( (; c ;) table $t9 4 funcref)
+"]),
+        ("a line comment between the paren and the keyword", &["  ( ;; c
+ elem (i32.const 9) func $c0)
+"]),
+        ("an inline elem in a table", &["  (table $t9 funcref (elem $c0))
+"]),
+        ("a start function", &["  (start $c0)
+"]),
+        ("a data segment", &["  (data (i32.const 0) \"x\")
+"]),
+        ("an import", &["  (import \"a\" \"b\" (func $x))
+"]),
+        ("another global", &["  (global $g (mut i32) (i32.const 0))
+"]),
+        ("another func", &["  (func $x (result i64) i64.const 0)
+"]),
+        ("another export", &["  (export \"g\" (func $c0))
+"]),
+        ("a type", &["  (type $t (func))
+"]),
+        ("an unterminated comment", &["  (; (elem
+"]),
         ("a split table", &["  (ta", "ble $t9 4 funcref)
 "]),
     ];
