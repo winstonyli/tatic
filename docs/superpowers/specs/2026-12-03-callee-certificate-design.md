@@ -51,6 +51,22 @@ Where F2 can come from is the design question.
   width and both sides of the pairing read one class, so `Accepted` there is against a class-restricted model, and a
   class too small would also read acyclic (no control with a cyclic class was run). 3 terms had an empty class (a
   dead over-application in an ill-typed fixture), read as "calls nothing".
+- **Stage 0's suite, triaged** (g3, 2026-12-04; the spike rebuilt with
+  `docs/superpowers/spikes/2026-12-04-f-reach-triage-and-split.patch`; runs `2026-12-03-freach2-t1`, `-t4`, `-t5`,
+  `2026-12-04-freach2-verify1`, `-verify2`). None of the 11 failures is a regression of the rule. Five pinned the old
+  encoding: a site ordinal, the width operand (two tests) and two work-count goldens (13 census rows move, all still
+  `Accepted`; a dispatch of width 64 costs 303,620 where it cost 966,609). One golden WAT gains a function, one per
+  occurrence. Four pinned sharing: a record both called and passed as a value no longer exists; exchanging two
+  registry entries must exchange their occurrence numbering too, and is then `Rejected` again (without it the reading
+  declines, never `Accepted`); the own-position case of the pairing needed a new fixture; the store-order mutant's
+  record was reachable only through an entry parameter (the finding below). `a_closure_cycle_is_not_covered` had its
+  cycle only through the width's whole set and is rightly `Accepted`; a control whose class edges close a cycle is
+  declined by `call_cycle`. **One finding:** with an empty class read as "calls nothing", a mutated record
+  reached only through an entry parameter is `Accepted` where main gives `Rejected(Walk)`. The record is dead only if
+  no closure reaches an entry parameter, which rests on F3.
+- **Gate work** (g4): quadratic in the unshared position count, and the 103 terms over 2^23 are large modules from
+  one fuzz; 12 sampled fit in 2^25. On the 1058, unsharing costs 1.027 times the gate work in total (median 1.018, at
+  most 1.64). `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)".
 - **The 133 installs.** On the prototype, 133 wrong-arity fuzz terms are installed by `Verdict::Accepted` alone
   (`jit.rs#prove_install`), and the fuzz `a_branch_that_goes_wrong_off_the_samples_is_never_installed` failed its
   coverage guard at 2^23, not an agreement. On main the same seeds give 76 Accepted and 57 `call cycle` at both
@@ -170,13 +186,15 @@ class cost time, at the price of `apply`'s contract; with f's reach at 746 of 74
 
 - **One reading, no differential** (f): see Decision; `PARKED.md`, "Closures of more than one arity in one module",
   items 1 and 4, rest on differential tests that D4 removes. The shapes' asserted answers and the fuzz remain.
-- **Unmeasured:** the code size of tables; unsharing's wasm and gate-work cost on the 1058 (positions: 1.15 times).
-- **Stage 0's suite** failed 15 tests; the 4 mutant tests were a harness artifact (fixed in the patch, 16 of 16),
-  the other 11 were read, not triaged: golden IR and WAT, work counts, `a_closure_cycle_is_not_covered` (acyclic
-  now), and `swapped_registry_entries_are_refused`, declined by the reading where it was `Rejected(Walk)`.
+- **Unmeasured:** the code size of tables; unsharing's wasm size on the 1058 (positions: 1.15 times; gate work is
+  measured, above), and its gate-work cost on the over-budget terms.
+- **Stage 0's suite** failed 15 tests: 4 mutant tests by a harness artifact (fixed in the patch, 16 of 16) and 11
+  triaged since (Measured facts): no regression, and the tests that pin sharing or the width operand are rewritten in
+  stage 2.
 
 ## Out of scope
 
-The work budget (311 terms are over 2^21 and 103 over 2^23: a statement-size question, not a class one; both budgets
+The work budget (311 terms are over 2^21 and 103 over 2^23: a statement-size question, not a class one,
+`docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)"; both budgets
 are reported at every stage); curried-at-two-widths calls; capturing real recursion as a cycle-free class; changing
 `well_typed`; the miner and the kernel's proofs.
