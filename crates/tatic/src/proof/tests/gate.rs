@@ -741,7 +741,7 @@ fn a_closure_cycle_is_not_covered() {
 #[test]
 fn a_dropped_closure_call_is_rejected_by_pairing() {
     let (s, h, frag) = compiled(&non_tail_closure_carrying_recursion);
-    // the head is held in a scratch slot (D6): the call reads it back as `local.get S; wrap; call_indirect 2`
+    // the head is held in a scratch slot (D6): the call reads it back as `local.get S; wrap; call_indirect $tK`
     let is_tail = |w: &[Ins]| matches!(w, [Ins::Row { name: "local.get", .. }, Ins::Row { name: "wrap", .. }, Ins::CallIndirect(_)]);
     let shown = format!("{:?}", frag.module);
     let hit = std::cell::Cell::new(false);
@@ -751,7 +751,7 @@ fn a_dropped_closure_call_is_rejected_by_pairing() {
             hit.set(true);
         }
     });
-    assert!(hit.get(), "no `local.get S; wrap; call_indirect 2` in {shown}");
+    assert!(hit.get(), "no `local.get S; wrap; call_indirect $tK` in {shown}");
     let v = gate_big(s, h, bad);
     assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, _)), "{v:?} for {shown}");
 }

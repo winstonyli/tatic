@@ -18,7 +18,7 @@ use tatic_wasm::machine::source::{src_fn, Src, CELL_BYTES};
 use tatic_wasm::machine::statement::{call_cycle, statement, ModEntry, SrcFn};
 use tatic_wasm::machine::{callees, dynamic_set, shape_check, Class, EnvAccess, Entry, Machine, Table};
 
-use crate::jit::compile::CompiledFragment;
+use crate::jit::compile::{CompiledFragment, Item};
 use crate::jit::shape::{classify, free_vars, peel, Shape};
 use crate::lang::term::{Hash, TermStore};
 
@@ -233,6 +233,35 @@ fn callee_heads(store: &TermStore, h: Hash) -> HashSet<Hash> {
     out
 }
 
+/// The fragment's untyped text holds no dispatch (trusted), run first in `build`. The printed module is the `Item::Text`
+/// scaffolding, the typed `tables` (printed as `table` and `elem` lines) and the functions, so a Text that declares a
+/// `(table`, an `(elem` or a `call_indirect` of its own puts dispatch in the module that the machine and the statement
+/// never see. A denylist rather than an allowlist of what the lowering emits: that text is the allocator template, a page
+/// of lines the gate would have to copy from the lowering, which it shares no code with. Each run of adjacent Text items
+/// is read as one (a keyword split across two is still one), and whitespace after the paren is skipped (WAT allows it).
+fn header_check(frag: &CompiledFragment) -> Result<(), String> {
+    fn holds_dispatch(text: &str) -> bool {
+        text.contains("call_indirect")
+            || text.match_indices('(').any(|(i, _)| {
+                let rest = text[i + 1..].trim_start();
+                rest.starts_with("table") || rest.starts_with("elem")
+            })
+    }
+    let mut run = String::new();
+    for item in frag.module.iter().map(Some).chain([None]) {
+        match item {
+            Some(Item::Text(s)) => run.push_str(s),
+            _ => {
+                if holds_dispatch(&run) {
+                    return Err("the module's header text declares a table, an elem segment or a call_indirect: dispatch is the typed table list's".into());
+                }
+                run.clear();
+            }
+        }
+    }
+    Ok(())
+}
+
 /// The registry pairing's width check (trusted), run first in `build`: each record that holds a source has the width the
 /// term gives it, `a + |free_vars|` for a `Direct` record and `a + 1` for a `Pointer` one (`a` the source's parameter
 /// count; the env words lead the frame). So `parse` reads a capture or a parameter at a slot of the record.
@@ -261,6 +290,9 @@ fn pairing(store: &TermStore, frag: &CompiledFragment, closures: Option<&Closure
     let (sources, records) = (frag.sources(), frag.records());
     let pos_of = |x: Hash| sources.iter().position(|s| *s == Some(x));
     for (t, d) in frag.tables.iter().enumerate() {
+        if d.width == 0 {
+            return Err(format!("table {t} has width 0: its type would take a parameter the machine does not pop"));
+        }
         if frag.tables[..t].iter().any(|e| e.width == d.width) {
             return Err(format!("table {t} repeats width {}: the statement's dispatch reads one table per width", d.width));
         }
@@ -304,6 +336,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     let closures = widths::closures(store, &sources, &pos_of);
     let fast = closures.is_some() && records[..frag.entry_pos].iter().all(|r| r.is_some());
     let nest = closures.as_ref().is_some_and(|c| c.nest);
+    header_check(frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
     // a wrong width is `Rejected(Pairing)` before `parse` reads at it; the rest of the pairing runs after the shape check
     width_check(store, frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
     // a lambda the term uses as a value is in its width's dynamic set, which holds `Pointer` records

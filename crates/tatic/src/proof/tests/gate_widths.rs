@@ -269,3 +269,56 @@ fn a_doubling_term_exhausts_the_checks_walk_budget_instead_of_running_exponentia
     let got = closures(&s, &sources, &|x| sources.iter().position(|t| *t == Some(x)));
     assert!(got.is_none(), "the walk finished within its budget on a tree of 2^{DEPTH} nodes");
 }
+
+/// A fragment's `Item::Text` is untyped scaffolding the gate does not read, and the printed module is its text beside the
+/// typed `tables`: a Text that declares a table, an elem segment or a `call_indirect` of its own would put dispatch in the
+/// module the machine never sees. Each is `Rejected(Pairing)` (`gate::header_check`), whether in a fresh Text item, in
+/// the scaffolding already there, with a space after the paren, or split across two adjacent Text items.
+#[test]
+fn a_header_text_that_declares_dispatch_is_rejected() {
+    use crate::jit::compile::Item;
+    use crate::proof::gate::Layer;
+    let cases: &[(&str, &[&str])] = &[
+        ("an extra elem", &["  (elem (table $t0) (i32.const 9) func $c0)
+"]),
+        ("an extra table", &["  (table $t9 4 funcref)
+"]),
+        ("a call_indirect", &["  (func $x call_indirect (type 0))
+"]),
+        ("a return_call_indirect", &["  (func $x return_call_indirect $t0)
+"]),
+        ("a spaced elem", &["  (  elem (i32.const 9) func $c0)
+"]),
+        ("a split table", &["  (ta", "ble $t9 4 funcref)
+"]),
+    ];
+    for (what, texts) in cases {
+        let (s, h, mut frag) = lowered_with(TWO_WIDTHS, build);
+        for (k, t) in texts.iter().enumerate() {
+            frag.module.insert(1 + k, Item::Text(t.to_string()));
+        }
+        let v = gate_big(s, h, frag);
+        assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, m) if m.contains("header")), "{what}: {v:?}");
+    }
+    // in the scaffolding already there (the first Text item)
+    let (s, h, mut frag) = lowered_with(TWO_WIDTHS, build);
+    let Some(Item::Text(w)) = frag.module.first_mut() else { panic!("the module starts with a Text") };
+    w.push_str("  (elem (i32.const 9) func $c0)
+");
+    let v = gate_big(s, h, frag);
+    assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, _)), "appended to the header: {v:?}");
+}
+
+/// A table of width 0 is `Rejected(Pairing)`: the printed type has one parameter where the machine pops none, and such a
+/// table is always empty (no record has width 0), so only the module's validation would fail. No call names it, so the
+/// shape check has nothing to say.
+#[test]
+fn a_table_of_width_zero_is_rejected() {
+    use crate::proof::gate::Layer;
+    let (s, h, mut frag) = lowered_with(TWO_WIDTHS, build);
+    let mut empty = frag.tables[0].clone();
+    (empty.width, empty.members) = (0, vec![]);
+    frag.tables.push(empty);
+    let v = gate_big(s, h, frag);
+    assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, m) if m.contains("width 0")), "{v:?}");
+}
