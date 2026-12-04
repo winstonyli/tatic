@@ -18,7 +18,7 @@ fn meaning_env(c: &mut Cx, w: &Machine, r: At, ms: MemMarks, z: At, restart: At)
     });
     let none = c.mark(none);
     let ch = c.mark(choose_fn());
-    MeaningEnv { r, mem: ms, ch, z, calls: none, restart, dynamic: &[], direct: &[] }
+    MeaningEnv { r, mem: ms, ch, z, calls: none, restart, tables: &[], direct: &[] }
 }
 
 /// A `restart` for tests whose code holds no `Br`, or whose `Br` is not taken: `\fr mu. kk fr (0, s) mu` (`R` is

@@ -47,7 +47,7 @@ pub struct SEnv<'a> {
     pub fuel: At,
     pub own: usize,
     pub callees: Vec<(usize, At)>,
-    pub dynamic: &'a [Dispatch],
+    pub tables: &'a [Dispatch],
 }
 
 impl SEnv<'_> {
@@ -90,7 +90,7 @@ impl SEnv<'_> {
     /// the chain.
     pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
         let kont = self.kont(c, k);
-        let set = self.dynamic.iter().find(|d| d.width == args.len()).map_or(&[][..], |d| d.members.as_slice());
+        let set = self.tables.iter().find(|d| d.width == args.len()).map_or(&[][..], |d| d.members.as_slice());
         let z = c.at(self.z);
         dispatch_chain(c, set, z, &mut |c, p, rest| {
             let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
@@ -221,7 +221,7 @@ impl<'t> G<'t> {
     /// `Bm = \env fr mu k. M (prog code) fr 0 mu`, the body's answer passed to `k`; `ch` is the probe, and `table`
     /// builds the module's callee environment from `env` (the entry's own fuel-unrolled step).
     #[allow(clippy::too_many_arguments)]
-    pub fn bm(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, code: &[Ins], arities: &[Option<usize>], dynamic: &[Dispatch], table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
+    pub fn bm(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, code: &[Ins], arities: &[Option<usize>], tables: &[Dispatch], table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
         let (w, n) = (self.w, self.w.n);
         let hm = self.hm(c, r, mem.mem);
         c.lam(hm, |c, env| {
@@ -231,7 +231,7 @@ impl<'t> G<'t> {
                     let rm = self.ret_m(c, r, mem.mem);
                     c.lam(rm, |c, k| {
                         let base = c.mark(w.v());
-                        let p = w.prog(c, code, &[], base, arities, dynamic);
+                        let p = w.prog(c, code, &[], base, arities, tables);
                         let p = c.mark(p);
                         let st_ty = prod(w.v(), c.at(base));
                         let kk = c.lam(w.fr(), |c, _| {
@@ -250,7 +250,7 @@ impl<'t> G<'t> {
                             c.lam(mt, |c, mu2| app3(c.at(env), c.at(fr2), c.at(mu2), c.at(k)))
                         });
                         let restart = c.mark(restart);
-                        let m = w.meaning(c, p, kk, &MeaningEnv { r, mem, ch, z, calls: tbl, restart, dynamic, direct: &direct });
+                        let m = w.meaning(c, p, kk, &MeaningEnv { r, mem, ch, z, calls: tbl, restart, tables, direct: &direct });
                         app3(m, c.at(fr), lit(n, 0), c.at(mu))
                     })
                 })
@@ -258,9 +258,9 @@ impl<'t> G<'t> {
         })
     }
     /// `Bs = \g x.. mu ks. src`, `src` built by the entry's source closure at the memory `mu`; `fuel`, `callees` and
-    /// `dynamic` (its table list) are the module's.
+    /// `tables` (its table list) are the module's.
     #[allow(clippy::too_many_arguments)]
-    pub fn bs(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)], dynamic: &[Dispatch]) -> Expr {
+    pub fn bs(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)], tables: &[Dispatch]) -> Expr {
         let n = self.w.n;
         let hs = self.hs(c, r, mem.mem);
         c.lam(hs, |c, g| {
@@ -270,7 +270,7 @@ impl<'t> G<'t> {
                 c.lam(mt, |c, mu| {
                     let rs = self.ret_s(c, r, mem.mem);
                     c.lam(rs, |c, ks| {
-                        let env = SEnv { n, r, mem, z, g, params: xs.to_vec(), ch, fuel, own, callees: callees.to_vec(), dynamic };
+                        let env = SEnv { n, r, mem, z, g, params: xs.to_vec(), ch, fuel, own, callees: callees.to_vec(), tables };
                         src(c, &env, c.at(mu), &|c, v, after| app2(c.at(ks), v, after))
                     })
                 })

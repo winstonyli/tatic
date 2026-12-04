@@ -115,9 +115,22 @@ fn a_call_with_its_width_swapped_in_an_accepted_module_is_not_accepted() {
     assert!(swapped >= 2, "only {swapped} calls swapped");
 }
 
+/// A table of a fragment is untrusted data: a width no stack can hold is `Rejected(Shape)`, not an overflow or an
+/// allocation the size of the number.
+#[test]
+fn a_table_of_an_absurd_width_is_rejected() {
+    for width in [usize::MAX, usize::MAX - 1, 1 << 60] {
+        let (s, h, mut frag) = lowered_with(TWO_WIDTHS, build);
+        frag.tables[0].width = width;
+        let v = gate_big(s, h, frag);
+        assert!(matches!(&v, Verdict::Rejected(crate::proof::gate::Layer::Shape, _)), "width {width}: {v:?}");
+    }
+}
+
 /// A table that is not the set of the module's `Pointer` records of its width is `Rejected(Pairing)`: a member dropped,
 /// members swapped between the two tables, and a `Pointer` record whose width moved to the other table's (records are
-/// indexed by position, entry last, so a record cannot be added without renumbering them).
+/// indexed by position, entry last, so a record cannot be added without renumbering them). The swap is the case only the
+/// table check catches: the others also differ in the per-owner callee comparison.
 #[test]
 fn a_dropped_table_member_is_rejected() {
     use crate::jit::compile::Item;

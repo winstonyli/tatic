@@ -132,8 +132,8 @@ pub struct MeaningEnv<'a> {
     pub restart: At,
     /// The `R`-typed answer a Word guard's else branch takes (the statement's out-of-fuel answer `z`).
     pub z: At,
-    /// The module's table list: the positions a `CallIndirect(t)` may enter are `dynamic[t].members`.
-    pub dynamic: &'a [Dispatch],
+    /// The module's table list: the positions a `CallIndirect(t)` may enter are `tables[t].members`.
+    pub tables: &'a [Dispatch],
     /// Each position's entry, for a `CallIndirect` arm to enter directly rather than through `calls`: the entry's own
     /// position maps to its `env`, every other to its callee's entry: the list `statement.rs#table` folds its chain from.
     pub direct: &'a [(usize, At)],
@@ -427,7 +427,7 @@ impl Machine<'_> {
     }
     /// The constructors' meanings.
     fn interp(&self, c: &mut Cx, me: &MeaningEnv) -> Vec<Expr> {
-        let MeaningEnv { r, mem: ms, ch, z, calls, restart, dynamic, direct } = *me;
+        let MeaningEnv { r, mem: ms, ch, z, calls, restart, tables, direct } = *me;
         let mk = ms.mem;
         let (v, v1) = (self.v(), bv_ty(1));
         let w = *self;
@@ -598,7 +598,7 @@ impl Machine<'_> {
                                                     c.lam(mt, |c, mu2| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(y), c.at(below)), c.at(mu2)))
                                                 });
                                                 let mut acc = c.at(z);
-                                                for (t, d) in dynamic.iter().enumerate().rev().filter(|(_, d)| !d.members.is_empty()) {
+                                                for (t, d) in tables.iter().enumerate().rev().filter(|(_, d)| !d.members.is_empty()) {
                                                     let none = c.at(z);
                                                     let chain = dispatch_chain(c, &d.members, none, &mut |c, p, rest_of_chain| {
                                                         let cond = app2(eq_bit(n), c.at(idx), lit(n, p as u128));

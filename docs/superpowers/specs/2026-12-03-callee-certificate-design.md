@@ -203,10 +203,11 @@ class cost time, at the price of `apply`'s contract; with f's reach at 746 of 74
 Stage 1 result (2026-12-04): the table list is `CompiledFragment::tables`, `Ins::CallIndirect(t)` indexes it, the
 `(type $tyW ..)` header lines are gone (an inline type use on each `call_indirect`). Table cost: the sum of
 `wat::parse_str(..).len()` over the `golden_wat.rs` fixtures whose text changed (12 of them; the rest are byte-equal) is
-1942 bytes at base and 1914 now; per fixture 86 to 71 down to 99 at most (up 5 to 7 where a table has several
-members, one `elem` each; down 15 where the type line went with no gain). Gate work: of the 60 census and shape
-rows, 24 move and none rises but one by 1 (`c4`'s last count): the first work count falls by 4023 to 4196 on 18 rows (inferred:
-the type line's checking), by 439 and 77 on two, and the second falls by at most 189 on six. The accepted column is
+1942 bytes at base and 1914 now; per fixture the change runs from down 15 (the type line went with no gain) to up 7 (a table with several
+members, one `elem` each). Gate work: of the 60 census and shape
+rows, 24 move and none rises but one by 1 (`c4`'s last count): the first work count falls by 4023 to 4196 on 18 rows (cause not
+isolated: the gate does not read the wat text, so not the type line; inferred, the dispatch chain's tables and literals,
+since closure rows carry the drop and `twice` moves by 2 in the check only), by 439 and 77 on two, and the second falls by at most 189 on six. The accepted column is
 equal on every row and the verdicts are unchanged (`verdicts_match`).
 
 ## Open risks
