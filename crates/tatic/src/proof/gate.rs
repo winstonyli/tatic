@@ -334,8 +334,13 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
 /// `Rejected(Walk)`, the kernel's `Rejected(Kernel)`, and a proof the kernel accepts `Accepted`. A run that does more
 /// than `MAX_GATE_WORK` kernel work, building or checking, stops there and is `NotCovered`.
 pub fn gate(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
+    gate_within(MAX_GATE_WORK, table, store, h, frag)
+}
+
+/// `gate` with the work cap `budget` (the census replay's, `proof/tests/replay.rs`, takes a larger or smaller one).
+pub fn gate_within(budget: u64, table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
     scoped(|| {
-        within_work(MAX_GATE_WORK, || match build(table, store, h, frag) {
+        within_work(budget, || match build(table, store, h, frag) {
             Err(v) => v,
             Ok((_, Err(why))) => Verdict::Rejected(Layer::Walk, why),
             Ok((stmt, Ok(proof))) => match holds(&proof, &stmt) {
@@ -343,6 +348,6 @@ pub fn gate(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) 
                 Err(why) => Verdict::Rejected(Layer::Kernel, why),
             },
         })
-        .unwrap_or_else(|OverWork| Verdict::NotCovered(format!("over the work budget of {MAX_GATE_WORK}")))
+        .unwrap_or_else(|OverWork| Verdict::NotCovered(format!("over the work budget of {budget}")))
     })
 }
