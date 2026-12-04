@@ -429,6 +429,32 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `NotCovered`, which `kernel_verify` then decides; a budget read from the source alone (the deleted `cost` and its
   `CALL_WEIGHT`) erred both ways by up to 3.5 times the anchor's work (same section). Status: decided against
   (decision e1, 2026-11-15).
+- **One piece memo across `proof_open` calls** - what: each `machine/sim.rs#proof_open` starts a fresh
+  `machine/statement.rs#Ctxt` and rebuilds its callees' statement pieces, 5.7 builds a position where the statement
+  makes one: 26.2% of gate work on modules of 40 positions or more. One memo for the whole gate run would remove the
+  rebuilds. Why parked: unbuilt, and a piece may not be reusable under another head telescope. Trigger: the callee
+  spec's stage 3 (`docs/superpowers/specs/2026-12-03-callee-certificate-design.md`), which sends the over-budget terms
+  to the interpreter, or gate work becoming the JIT path's cost. Evidence: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)",
+  verified 2026-12-04. Status: parked.
+- **A piece's cost that grows with its module** - what: gate work per position rises from 28.6 k to 67 k between
+  modules of under 10 and of 160 to 300 positions while a record's shape stays flat, so gate work is quadratic in
+  positions; `whnf` in the simulation carries 60% of it. Why parked: the cause is inferred (`Ctxt::real` lifts the
+  pieces a piece embeds), not measured: a counter of shift work per piece, one rebuild and one split run. Trigger and
+  evidence: as the entry above. Status: parked.
+- **A proof per distinct lambda** - what: with one position per occurrence each occurrence of a lambda is proved
+  again; the terms over 2^23 have 2.3 positions per shared one. Why parked: unsharing costs 2.7% of gate work on the
+  1058 terms main accepts, its cost on the over-budget terms is unmeasured (they cannot run shared), and two
+  occurrences with different classes may not share a proof. Trigger: that cost measured large. Evidence: same section.
+  Status: parked.
+- **A gate budget of 2^25** - what: `proof/gate.rs#MAX_GATE_WORK` is 2^21; 12 sampled of the 103 terms over 2^23 are
+  `Accepted` within 2^25 (8.5 M to 24.3 M work) and the fit puts all 103 there. Why parked: up to 250 s a term on a
+  busy machine, and every term that still does not fit costs 16 times longer to decline. Trigger: stage 3, if its
+  residue must be covered. Evidence: same section. Status: parked.
+- **A work estimate from the position count** - what: decline before building the statement when 25,985 + 19,660 p +
+  256.2 p^2 (p positions) exceeds the cap; it predicted 12 held-out terms within 7%. Unlike "A source-only gate budget"
+  above it counts positions after the reading, and it changes no verdict. Why parked: fitted on one census; saves only
+  the work of terms that end `NotCovered` anyway. Trigger: budget-declined terms becoming a measurable share of JIT
+  time. Evidence: same section. Status: parked.
 - **A distinct `i32` kind** — why parked: no v0.8 target holds an `i32` value; v0.8 removes the env word from covered
   callees (`docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, D3). Trigger: the first `i32` arithmetic in a gate target. Evidence: same spec, "Departures from the
   decision file", verified 2026-11-11. Status: parked.

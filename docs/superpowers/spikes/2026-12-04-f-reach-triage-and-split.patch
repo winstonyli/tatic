@@ -1,0 +1,625 @@
+diff --git a/crates/tatic-wasm/src/machine.rs b/crates/tatic-wasm/src/machine.rs
+index d574ce4..8599dd7 100644
+--- a/crates/tatic-wasm/src/machine.rs
++++ b/crates/tatic-wasm/src/machine.rs
+@@ -411,6 +411,7 @@ pub use prog::*;
+ 
+ pub mod sim;
+ pub mod source;
++pub mod split;
+ pub mod statement;
+ 
+ #[cfg(test)]
+diff --git a/crates/tatic-wasm/src/machine/sim.rs b/crates/tatic-wasm/src/machine/sim.rs
+index 22364ad..0ea27ef 100644
+--- a/crates/tatic-wasm/src/machine/sim.rs
++++ b/crates/tatic-wasm/src/machine/sim.rs
+@@ -122,7 +122,9 @@ fn pad_tele(c: &mut Cx, p: usize, n: usize, wrap: &dyn Fn(Expr, Expr) -> Expr, b
+ /// The proof of entry `k`'s law with the probe `CH` as its first parameter and the callees' laws as hypotheses:
+ /// `\CH N gn R z HC.. d x.. mu km ks rel. ..`, or why the two sides do not simulate each other.
+ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr, String> {
+-    let e = module.get(k).and_then(|e| e.as_ref()).ok_or_else(|| format!("no module entry at position {k}"))?;
++    super::split::bump(4);
++    let _ph = super::split::phase(super::split::PROOF_OPEN);
++    let e =module.get(k).and_then(|e| e.as_ref()).ok_or_else(|| format!("no module entry at position {k}"))?;
+     let arities: Vec<Option<usize>> = module.iter().map(|e| e.as_ref().map(|e| e.entry.width)).collect();
+     check_code(w.table, &e.entry.code, &arities)?;
+     let g = G::fixed(w, e.entry.width);
+@@ -185,6 +187,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
+                             let sj = apps(c.at(j), vec![c.at(hs), c.at(ts), c.at(bs)]);
+                             let m0 = apps(c.at(bm), vec![mj, fr, c.at(y[1 + m]), c.at(y[2 + m])]);
+                             let s0 = apps(c.at(bs), [vec![sj], ya, vec![c.at(y[1 + m]), c.at(y[3 + m])]].concat());
++                            let _sp = super::split::phase(super::split::SIM);
+                             match sim.sim(c, m0, s0, "body") {
+                                 Ok(p) => p,
+                                 Err(e) => {
+@@ -213,6 +216,8 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
+ /// law discharged by that callee's own closed proof (at the module's frame width). The module's calls, static and
+ /// dynamic alike, form no cycle: `prove` has refused one.
+ fn closed(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr, String> {
++    super::split::bump(5);
++    let _ph = super::split::phase(super::split::PROVE_GLUE);
+     let records = records_of(module);
+     let open = app(proof_open(w, module, k)?, choose_fn());
+     let e = module[k].as_ref().expect("proof_open found the entry");
+@@ -241,9 +246,20 @@ pub fn prove(m: &Machine, module: &[Option<ModEntry>], entry: usize) -> Result<E
+         return Err(format!("the module's calls form a cycle through position {p}"));
+     }
+     let w = widen(m, module);
++    let _pp = super::split::phase_proving(super::split::PROVE_GLUE);
+     closed(w, module, entry)
+ }
+ 
++/// Spike work-budget: `whnf` and `def_eq` as the walk calls them, each charged to its own phase (`machine::split`).
++fn wh(e: &Expr) -> Expr {
++    let _g = super::split::phase(super::split::SIM_WHNF);
++    whnf(e)
++}
++fn deq(a: &Expr, b: &Expr) -> bool {
++    let _g = super::split::phase(super::split::SIM_EQ);
++    def_eq(a, b)
++}
++
+ /// One walk's fixed names.
+ struct Sim<'g, 't> {
+     g: &'g G<'t>,
+@@ -286,7 +302,7 @@ impl Sim<'_, '_> {
+     fn slots(&self, fr: Expr, path: &str) -> Result<Vec<Expr>, String> {
+         let (mut cur, mut xs) = (fr, vec![]);
+         for _ in 0..self.g.w.fw {
+-            let tatic_kernel::Node::Pair(_, x, rest) = whnf(&cur).node() else {
++            let tatic_kernel::Node::Pair(_, x, rest) = wh(&cur).node() else {
+                 return Err(format!("{path}: the frame is not a pair spine of the module's width"));
+             };
+             xs.push(x);
+@@ -301,8 +317,10 @@ impl Sim<'_, '_> {
+         let d = c.depth();
+         let seen = self.conts.borrow().iter().rev().find(|e| (e.0, e.1, e.2) == (d, k2, ks2)).map(|e| e.3);
+         if let Some(p) = seen {
++            super::split::bump(7);
+             return Ok(p);
+         }
++        super::split::bump(6);
+         let p = self.cont_rel_walk(c, k2, ks2, path)?;
+         self.conts.borrow_mut().push((d, k2, ks2, p));
+         Ok(p)
+@@ -332,7 +350,7 @@ impl Sim<'_, '_> {
+     }
+ 
+     fn sim_step(&self, c: &mut Cx, m: Expr, s: Expr, path: &str) -> Result<Expr, String> {
+-        let (mw, sw) = (whnf(&m), whnf(&s));
++        let (mw, sw) = (wh(&m), wh(&s));
+         let ((mh, ma), (sh, sa)) = (spine(&mw), spine(&sw));
+         // what each side is doing, for the reasons only
+         let kinds = |c: &Cx| (self.kind(c, &mh), self.kind(c, &sh));
+@@ -342,7 +360,7 @@ impl Sim<'_, '_> {
+                 let (mk, sk) = kinds(c);
+                 return Err(format!("{path}: the machine {mk} but the source {sk}"));
+             }
+-            if ma.len() != 2 || sa.len() != 2 || !def_eq(&ma[0], &sa[0]) || !def_eq(&ma[1], &sa[1]) {
++            if ma.len() != 2 || sa.len() != 2 || !deq(&ma[0], &sa[0]) || !deq(&ma[1], &sa[1]) {
+                 return Err(format!("{path}: both return, with different values"));
+             }
+             return Ok(apps(c.at(self.rel), vec![ma[0], ma[1]]));
+@@ -352,7 +370,7 @@ impl Sim<'_, '_> {
+                 let (mk, sk) = kinds(c);
+                 return Err(format!("{path}: the machine {mk} but the source {sk}"));
+             }
+-            if !def_eq(&ma[1], &sa[1]) {
++            if !deq(&ma[1], &sa[1]) {
+                 return Err(format!("{path}: the branch conditions differ"));
+             }
+             let pt = self.sim(c, ma[2], sa[2], &format!("{path}/then"))?;
+@@ -372,20 +390,20 @@ impl Sim<'_, '_> {
+                 return Err(format!("{path}: the machine calls a function that is neither this one nor one of its callees"));
+             };
+             let mc = rule.g.m;
+-            if sh != c.at(rule.head) || sa.len() != 3 + mc + 2 || !def_eq(&sa[2], &c.at(rule.bs)) {
++            if sh != c.at(rule.head) || sa.len() != 3 + mc + 2 || !deq(&sa[2], &c.at(rule.bs)) {
+                 let sk = kinds(c).1;
+                 return Err(format!("{path}: the machine calls a function but the source {sk} (or another function, or another arity)"));
+             }
+             let (fr2, mu2, k2, ks2) = (ma[3], ma[4], ma[5], sa[sa.len() - 1]);
+             // the source's memory at the call, checked as the frame's slots are checked against the arguments
+-            if !def_eq(&sa[3 + mc], &mu2) {
++            if !deq(&sa[3 + mc], &mu2) {
+                 return Err(format!("{path}: at the call, the source's memory is not the machine's"));
+             }
+             let src_args = &sa[3..3 + mc];
+             // the frame: each parameter slot holds the source's argument; the slots past them are the law's pad binders
+             let slots = self.slots(fr2, path)?;
+             for (i, a) in src_args.iter().enumerate() {
+-                if !def_eq(&slots[i], a) {
++                if !deq(&slots[i], a) {
+                     return Err(format!("{path}: at the call, local {i} does not hold the source's argument {i} (order or values)"));
+                 }
+             }
+@@ -397,7 +415,7 @@ impl Sim<'_, '_> {
+             return Ok(apps(c.at(rule.law), all));
+         }
+         // last resort: the two sides are the same term (a guard's else branch, `z` against `z`), closed by `refl`
+-        if def_eq(&mw, &sw) {
++        if deq(&mw, &sw) {
+             return Ok(refl(m));
+         }
+         let (mk, sk) = kinds(c);
+diff --git a/crates/tatic-wasm/src/machine/split.rs b/crates/tatic-wasm/src/machine/split.rs
+new file mode 100644
+index 0000000..858c6a3
+--- /dev/null
++++ b/crates/tatic-wasm/src/machine/split.rs
+@@ -0,0 +1,93 @@
++//! SPIKE work-budget (2026-12-03): attributes this thread's kernel work (`tatic_kernel::work`) to the gate's phases,
++//! exclusively (the innermost live `phase` guard is charged), for `$TATIC_WORK_SPLIT` (gate.rs writes one line a gate call).
++//! Temporary measurement code: it holds no state the gate reads.
++use std::cell::{Cell, RefCell};
++
++/// Phase names, the index of each in `acc()`.
++pub const NAMES: [&str; 12] = ["other", "clos", "src", "stmt", "stmt_real", "prove_glue", "proof_open", "prove_real", "sim", "check", "sim_whnf", "sim_eq"];
++/// Counter names, the index of each in `counts()`.
++pub const COUNTS: [&str; 8] = ["real_miss_stmt", "real_hit_stmt", "real_miss_prove", "real_hit_prove", "open_calls", "closed_calls", "cont_miss", "cont_hit"];
++
++pub const OTHER: usize = 0;
++pub const CLOS: usize = 1;
++pub const SRC: usize = 2;
++pub const STMT: usize = 3;
++pub const STMT_REAL: usize = 4;
++pub const PROVE_GLUE: usize = 5;
++pub const PROOF_OPEN: usize = 6;
++pub const PROVE_REAL: usize = 7;
++pub const SIM: usize = 8;
++pub const CHECK: usize = 9;
++pub const SIM_WHNF: usize = 10;
++pub const SIM_EQ: usize = 11;
++
++thread_local! {
++    static CUR: Cell<usize> = const { Cell::new(0) };
++    static LAST: Cell<u64> = const { Cell::new(0) };
++    static ACC: RefCell<[u64; 12]> = const { RefCell::new([0; 12]) };
++    static CNT: RefCell<[u64; 8]> = const { RefCell::new([0; 8]) };
++    static PROVING: Cell<bool> = const { Cell::new(false) };
++}
++
++fn charge() {
++    let now = tatic_kernel::work();
++    let d = now - LAST.with(|l| l.replace(now));
++    let cur = CUR.with(|c| c.get());
++    ACC.with(|a| a.borrow_mut()[cur] += d);
++}
++
++/// Zeroes the accumulators and starts at `OTHER` from the work now.
++pub fn reset() {
++    LAST.with(|l| l.set(tatic_kernel::work()));
++    CUR.with(|c| c.set(OTHER));
++    ACC.with(|a| *a.borrow_mut() = [0; 12]);
++    CNT.with(|a| *a.borrow_mut() = [0; 8]);
++    PROVING.with(|p| p.set(false));
++}
++
++pub fn acc() -> [u64; 12] {
++    charge();
++    ACC.with(|a| *a.borrow())
++}
++
++pub fn counts() -> [u64; 8] {
++    CNT.with(|a| *a.borrow())
++}
++
++pub fn bump(i: usize) {
++    CNT.with(|a| a.borrow_mut()[i] += 1);
++}
++
++/// Whether the walk is inside `prove` (a `real` miss is then the proof's, not the statement's).
++pub fn proving() -> bool {
++    PROVING.with(|p| p.get())
++}
++
++pub struct Guard {
++    prev: usize,
++    was_proving: Option<bool>,
++}
++
++/// Charges the work so far to the current phase and makes `p` current until the guard drops.
++pub fn phase(p: usize) -> Guard {
++    charge();
++    let prev = CUR.with(|c| c.replace(p));
++    Guard { prev, was_proving: None }
++}
++
++/// `phase(p)`, also marking the walk as inside `prove`.
++pub fn phase_proving(p: usize) -> Guard {
++    let mut g = phase(p);
++    g.was_proving = Some(PROVING.with(|x| x.replace(true)));
++    g
++}
++
++impl Drop for Guard {
++    fn drop(&mut self) {
++        charge();
++        CUR.with(|c| c.set(self.prev));
++        if let Some(w) = self.was_proving {
++            PROVING.with(|x| x.set(w));
++        }
++    }
++}
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index a3d4056..48b0c84 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -411,9 +411,13 @@ impl<'a> Ctxt<'a> {
+     /// Entry `k`'s pieces, built once: the statement's and the proof's alike.
+     pub fn real(&self, c: &mut Cx, k: usize) -> Real {
+         let cached = self.memo.borrow()[k];
++        let proving = super::split::proving();
+         if let Some(re) = cached {
++            super::split::bump(1 + 2 * usize::from(proving));
+             return re;
+         }
++        super::split::bump(2 * usize::from(proving));
++        let _ph = super::split::phase(if proving { super::split::PROVE_REAL } else { super::split::STMT_REAL });
+         assert!(!self.building.borrow().contains(&k), "the module's calls form a cycle through position {k} (call_cycle rules this out before a statement is built)");
+         self.building.borrow_mut().push(k);
+         let g = self.g(k);
+diff --git a/crates/tatic/src/jit/compile/tests.rs b/crates/tatic/src/jit/compile/tests.rs
+index 261b8de..2500be7 100644
+--- a/crates/tatic/src/jit/compile/tests.rs
++++ b/crates/tatic/src/jit/compile/tests.rs
+@@ -688,7 +688,7 @@ fn rows(code: &[tatic_wasm::machine::Ins]) -> Vec<(&'static str, i64)> {
+ fn call_indirects(code: &[tatic_wasm::machine::Ins], a: usize) -> usize {
+     use tatic_wasm::machine::{visit_ins, Ins};
+     let mut n = 0;
+-    visit_ins(code, &mut |i| n += usize::from(*i == Ins::CallIndirect(a)));
++    visit_ins(code, &mut |i| n += usize::from(matches!(i, Ins::CallIndirect(w) if tatic_wasm::machine::call_width(*w) == a)));
+     n
+ }
+ 
+@@ -738,6 +738,7 @@ fn closure_lines_are_rows() {
+     }
+     let (block, at) = frag.records().iter().flatten().find_map(|r| find(&r.code)).expect("a CallIndirect");
+     let Ins::CallIndirect(a) = block[at] else { unreachable!() };
++    let a = tatic_wasm::machine::call_width(a);
+     let ranges = crate::testing::ins_mutate::arg_ranges(&block[..at], a + 1, &arities, tatic_wasm::wasm::table());
+     assert_eq!(ranges.len(), a + 1);
+     let (first, last) = (&ranges[0], ranges.last().unwrap());
+diff --git a/crates/tatic/src/jit/ir.rs b/crates/tatic/src/jit/ir.rs
+index 47d54cc..4acd3ba 100644
+--- a/crates/tatic/src/jit/ir.rs
++++ b/crates/tatic/src/jit/ir.rs
+@@ -518,7 +518,7 @@ pub(crate) mod fixtures {
+                 arity: 2,
+                 is_rec: false,
+                 env_len: 0,
+-                body: Node::CallUnknown { callee: f(), args: vec![Node::CallUnknown { callee: f(), args: vec![Node::Read(Read::Param(1))], site: 0, class: 0 }], site: 0, class: 0 },
++                body: Node::CallUnknown { callee: f(), args: vec![Node::CallUnknown { callee: f(), args: vec![Node::Read(Read::Param(1))], site: 1, class: 0 }], site: 0, class: 0 },
+             },
+             combinators: vec![],
+         };
+diff --git a/crates/tatic/src/proof/gate.rs b/crates/tatic/src/proof/gate.rs
+index b960b41..6eb39cc 100644
+--- a/crates/tatic/src/proof/gate.rs
++++ b/crates/tatic/src/proof/gate.rs
+@@ -330,7 +330,10 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+         Some(u) => (Some(&u.occ[..]), false),
+         None => (None, true),
+     };
+-    let closures = widths::closures(store, &sources, occ, old);
++    let closures = {
++        let _p = tatic_wasm::machine::split::phase(tatic_wasm::machine::split::CLOS);
++        widths::closures(store, &sources, occ, old)
++    };
+     reach_log(store, h, frag, closures.as_ref());
+     if frag.unshared.is_some() && closures.is_none() {
+         return Err(Verdict::NotCovered("the closure reading declines the module".into()));
+@@ -346,6 +349,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+         }
+     }
+     let mut fns = Vec::with_capacity(records.len());
++    let _src_phase = tatic_wasm::machine::split::phase(tatic_wasm::machine::split::SRC);
+     for (p, rec) in records.iter().enumerate() {
+         fns.push(match (rec, sources[p]) {
+             (None, _) => None,
+@@ -356,6 +360,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+             },
+         });
+     }
++    drop(_src_phase);
+     shape_check(table, &records).map_err(|m| Verdict::Rejected(Layer::Shape, m))?;
+     if let Some(p) = call_cycle(&records) {
+         return Err(Verdict::NotCovered(format!("the module's calls form a cycle through position {p}")));
+@@ -363,24 +368,66 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+     pairing(store, frag, closures.as_ref()).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
+     let module: Vec<Option<ModEntry>> = records.iter().zip(&fns).map(|(r, f)| Some(ModEntry { entry: (*r)?, src: &**(f.as_ref()?) })).collect();
+     let w = Machine { n: N, fw: 0, table };
+-    Ok((statement(&w, &module, frag.entry_pos), prove(&w, &module, frag.entry_pos)))
++    let stmt = {
++        let _p = tatic_wasm::machine::split::phase(tatic_wasm::machine::split::STMT);
++        statement(&w, &module, frag.entry_pos)
++    };
++    Ok((stmt, prove(&w, &module, frag.entry_pos)))
+ }
+ 
+ /// The verdict on `frag`, the compiled form of `h`, at n = 64: `build`'s `Err` as it is; else the generator's refusal is
+ /// `Rejected(Walk)`, the kernel's `Rejected(Kernel)`, and a proof the kernel accepts `Accepted`. A run that does more
+ /// than `MAX_GATE_WORK` kernel work, building or checking, stops there and is `NotCovered`.
+ pub fn gate(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
+-    scoped(|| {
++    tatic_wasm::machine::split::reset();
++    let v = scoped(|| {
+         within_work(std::env::var("TATIC_GATE_WORK").ok().and_then(|s| s.parse().ok()).unwrap_or(MAX_GATE_WORK), || match build(table, store, h, frag) {
+             Err(v) => v,
+             Ok((_, Err(why))) => Verdict::Rejected(Layer::Walk, why),
+-            Ok((stmt, Ok(proof))) => match holds(&proof, &stmt) {
+-                Ok(()) => Verdict::Accepted,
+-                Err(why) => Verdict::Rejected(Layer::Kernel, why),
+-            },
++            Ok((stmt, Ok(proof))) => {
++                let _p = tatic_wasm::machine::split::phase(tatic_wasm::machine::split::CHECK);
++                match holds(&proof, &stmt) {
++                    Ok(()) => Verdict::Accepted,
++                    Err(why) => Verdict::Rejected(Layer::Kernel, why),
++                }
++            }
+         })
+         .unwrap_or_else(|OverWork| Verdict::NotCovered(format!("over the work budget of {MAX_GATE_WORK}")))
+-    })
++    });
++    split_log(h, &v, frag);
++    v
++}
++
++/// Spike work-budget: one line per gate call into `$TATIC_WORK_SPLIT`: hash, verdict kind, then the work of each phase
++/// (`machine::split::NAMES`, exclusive) and the counters (`split::COUNTS`).
++fn split_log(h: Hash, v: &Verdict, frag: &CompiledFragment) {
++    use std::io::Write;
++    use tatic_wasm::machine::split;
++    let Ok(path) = std::env::var("TATIC_WORK_SPLIT") else { return };
++    let (a, n) = (split::acc(), split::counts());
++    // module shape: instructions, the widest record's locals (the frame width, bar a wider closure call), call edges, positions
++    let records = frag.records();
++    let dynamic = dynamic_sets(&records);
++    let (mut ins, mut ml, mut edges, mut recs) = (0usize, 0usize, 0usize, 0usize);
++    for (p, r) in records.iter().enumerate() {
++        if let Some(e) = r {
++            recs += 1;
++            tatic_wasm::machine::visit_ins(&e.code, &mut |_| ins += 1);
++            ml = ml.max(e.locals());
++            edges += callees(p, &e.code, &dynamic).len();
++        }
++    }
++    let kind = match v {
++        Verdict::Accepted => "Accepted",
++        Verdict::Rejected(..) => "Rejected",
++        Verdict::NotCovered(r) if r.contains("work budget") => "Over",
++        Verdict::NotCovered(_) => "NotCovered",
++    };
++    let shape = [ins as u64, ml as u64, edges as u64, recs as u64];
++    let nums: Vec<String> = a.iter().chain(n.iter()).chain(shape.iter()).map(|x| x.to_string()).collect();
++    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++        let _ = f.write_all(format!("{h}\t{kind}\t{}\n", nums.join("\t")).as_bytes());
++    }
+ }
+ 
+ /// Spike f-reach: one line per gate call into `$TATIC_REACH_LOG`: hash, nest, positions shared and unshared, whether the old
+diff --git a/crates/tatic/src/proof/tests.rs b/crates/tatic/src/proof/tests.rs
+index eda7fb8..2cacb21 100644
+--- a/crates/tatic/src/proof/tests.rs
++++ b/crates/tatic/src/proof/tests.rs
+@@ -40,3 +40,4 @@ mod modules;
+ mod loop_form;
+ mod toy_table;
+ mod f_reach_replay;
++mod f_reach_triage;
+diff --git a/crates/tatic/src/proof/tests/capturing.rs b/crates/tatic/src/proof/tests/capturing.rs
+index 3cea744..19b4f8d 100644
+--- a/crates/tatic/src/proof/tests/capturing.rs
++++ b/crates/tatic/src/proof/tests/capturing.rs
+@@ -145,7 +145,10 @@ fn a_capturing_combinator_called_directly_and_as_a_value_is_accepted() {
+     for src in ["(lam (k) (add (let (x 1) (add x k)) (let (f (lam (x) (add x k))) (f 2))))", "(lam (k) (add ((let (x 1) (lam (y) (add (add x y) k))) 2) (let (f (lam (x y) (add (add x y) k))) (f 2 3))))"] {
+         let (s, h, frag) = uncompiled(src);
+         let wat = frag.wat();
+-        assert_eq!(frag.records()[0].map(|r| r.env), Some(EnvAccess::Pointer), "{src}: {wat}");
++        // one record per lambda occurrence (spike f-reach): the directly called occurrence is a `Direct` record, the one
++        // passed as a value a `Pointer` one, where the shared build made one `Pointer` record of both
++        assert_eq!(frag.records()[0].map(|r| r.env), Some(EnvAccess::Direct), "{src}: {wat}");
++        assert!(frag.records().iter().flatten().any(|r| r.env == EnvAccess::Pointer), "{src}: {wat}");
+         assert!(wat.contains("call $c0") && wat.contains("call_indirect"), "{src}: {wat}");
+         assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "{src}");
+     }
+@@ -247,7 +250,9 @@ fn a_capturing_pointer_loop_built_as_a_rec_closure_value_is_accepted() {
+ #[test]
+ fn record_and_push_closure_env_store_captures_in_one_order() {
+     use super::gate_mutants::{check_frag, retarget, swap_store_groups};
+-    let src = "(lam (a b g) (g (lam (u) (if (le u 0) (lam (y) (add (add a b) y)) (lam (y) (add (sub a b) y))))))";
++    // spike f-reach: the record is called inside the module (`g`, a parameter, had no closure flowing into it: an empty
++    // class, so the record was dead code to the statement and its mutants were not in it)
++    let src = "(lam (a b) (let (h (lam (u) (if (le u 0) (lam (y) (add (add a b) y)) (lam (y) (add (sub a b) y))))) (h 0 5)))";
+     let stores = |e: &Entry| {
+         let mut n = 0;
+         tatic_wasm::machine::visit_ins(&e.code, &mut |i| n += usize::from(matches!(i, Ins::Row { name: "store", .. })));
+diff --git a/crates/tatic/src/proof/tests/f_reach_triage.rs b/crates/tatic/src/proof/tests/f_reach_triage.rs
+new file mode 100644
+index 0000000..4658f59
+--- /dev/null
++++ b/crates/tatic/src/proof/tests/f_reach_triage.rs
+@@ -0,0 +1,118 @@
++//! SPIKE f-reach triage (throwaway): controls for the 11 untriaged failures. Each test prints what it found.
++
++use tatic_wasm::machine::statement::call_cycle;
++use tatic_wasm::machine::{call_width, EnvAccess, Ins};
++
++use super::gate::{compiled, gate_big, rewrite_code, uncompiled};
++use crate::jit::compile::CompiledFragment;
++use crate::proof::gate::{widths, Verdict};
++use crate::support::samples::non_tail_closure_carrying_recursion;
++
++fn reading(s: &crate::lang::term::TermStore, h: crate::lang::term::Hash, frag: &CompiledFragment) -> String {
++    let mut sources = frag.sources();
++    sources[frag.entry_pos] = Some(h);
++    let occ = frag.unshared.as_ref().map(|u| u.occ.clone());
++    match widths::closures(s, &sources, occ.as_deref(), false) {
++        None => "closures: declines".to_string(),
++        Some(c) => format!("closures: nest {} site_classes {:?} statics {:?} cyclic(all) {} cyclic(singleton) {}", c.nest, c.site_classes, c.statics, c.cyclic(false), c.cyclic(true)),
++    }
++}
++
++/// Positive control for `call_cycle`: two lambdas whose class edges close a cycle (each is passed to the other's call head).
++#[test]
++fn class_edges_that_close_a_cycle_are_declined() {
++    let src = "(lam (k) (let (a (lam (x y n) (if (le n 0) 0 (y x y (sub n 1))))) (let (b (lam (x y n) (if (le n 0) 0 (x y x (sub n 1))))) (a a b k))))";
++    let (s, h, frag) = uncompiled(src);
++    let shown = format!("{:?}", frag.module);
++    let records = frag.records();
++    let cycle = call_cycle(&records);
++    println!("cycle control: call_cycle on the records = {cycle:?}; {}", reading(&s, h, &frag));
++    println!("cycle control: module {shown}");
++    let v = gate_big(s, h, frag);
++    println!("cycle control verdict: {v:?}");
++    assert!(cycle.is_some(), "the control's code has no cycle");
++    assert!(matches!(&v, Verdict::NotCovered(m) if m.contains("cycle")), "{v:?}");
++}
++
++/// The old fixture of `a_closure_cycle_is_not_covered`, and what the classes say of it.
++#[test]
++fn the_old_cycle_fixture_under_classes() {
++    let (s, h, frag) = uncompiled("(lam (x) (let (f (lam (y) (let (g (lam (z) (add z 1))) (g 1)))) (f 5)))");
++    println!("old cycle fixture: call_cycle {:?}; {}", call_cycle(&frag.records()), reading(&s, h, &frag));
++    let v = gate_big(s, h, frag);
++    println!("old cycle fixture verdict: {v:?}");
++}
++
++/// A class that holds its own record: `f` is passed to itself, so the site `y 1` of `f` can enter `f` and `pairing` removes
++/// the own position from both sides.
++#[test]
++fn a_class_holding_its_own_record_pairs() {
++    let (s, h, frag) = uncompiled("(lam (x) (let (f (lam (y) (y 1))) (add (f (lam (z) (add z 1))) (f f))))");
++    let shown = format!("{:?}", frag.module);
++    println!("self class: call_cycle {:?}; {}", call_cycle(&frag.records()), reading(&s, h, &frag));
++    println!("self class: module {shown}");
++    let v = gate_big(s, h, frag);
++    println!("self class verdict: {v:?}");
++    assert_eq!(v, Verdict::Accepted, "{shown}");
++}
++
++/// The dropped closure call, the class operand wiped to the width's whole set, and the class operand aimed at another class.
++#[test]
++fn dropped_and_retargeted_closure_calls() {
++    let is_tail = |w: &[Ins]| matches!(w, [Ins::Row { name: "local.get", .. }, Ins::Row { name: "wrap", .. }, Ins::CallIndirect(c)] if call_width(*c) == 2);
++    // (1) dropped: the call replaced by `add`, as the test does
++    let (s, h, frag) = compiled(&non_tail_closure_carrying_recursion);
++    println!("dropped: {}", reading(&s, h, &frag));
++    println!("dropped: module {:?}", frag.module);
++    let bad = rewrite_code(frag, &|code| {
++        if let Some(i) = code.windows(3).position(is_tail) {
++            code.splice(i..i + 3, [Ins::Row { name: "add", operand: 0 }]);
++        }
++    });
++    let v = gate_big(s, h, bad);
++    println!("dropped verdict: {v:?}");
++    assert!(matches!(&v, Verdict::Rejected(..) | Verdict::NotCovered(_)), "{v:?}");
++    // (2) the class bits wiped: the call enters the width's whole set
++    let (s, h, frag) = compiled(&non_tail_closure_carrying_recursion);
++    let wiped = rewrite_code(frag, &|code| code.iter_mut().for_each(|i| if let Ins::CallIndirect(c) = i { *c = call_width(*c) }));
++    let v = gate_big(s, h, wiped);
++    println!("class wiped verdict: {v:?}");
++    assert!(!matches!(&v, Verdict::Accepted), "{v:?}");
++    // (3) the class aimed at an interned class that holds another position
++    let (s, h, frag) = compiled(&non_tail_closure_carrying_recursion);
++    let other = tatic_wasm::machine::intern_class(vec![usize::MAX - 1]);
++    let aimed = rewrite_code(frag, &|code| code.iter_mut().for_each(|i| if let Ins::CallIndirect(c) = i { *c = call_width(*c) | (other << tatic_wasm::machine::CLASS_SHIFT) }));
++    let v = gate_big(s, h, aimed);
++    println!("class aimed at another set verdict: {v:?}");
++    assert!(!matches!(&v, Verdict::Accepted), "{v:?}");
++}
++
++/// The store-swap mutant of `record_and_push_closure_env_store_captures_in_one_order`, on its old fixture (`g` an entry
++/// parameter, so no closure flows into the head the record is reached by) and on one where the record is called inside the
++/// module, each built shared (the main-line path, `unshared: None`) and unshared (the spike's `try_compile`).
++#[test]
++fn the_store_swap_mutant_by_fixture_and_build() {
++    use super::gate::lowered_with;
++    use super::gate_mutants::swap_store_groups;
++    use crate::testing::ins_mutate::with_record;
++    let stores = |e: &tatic_wasm::machine::Entry| {
++        let mut n = 0;
++        tatic_wasm::machine::visit_ins(&e.code, &mut |i| n += usize::from(matches!(i, Ins::Row { name: "store", .. })));
++        n
++    };
++    let old = "(lam (a b g) (g (lam (u) (if (le u 0) (lam (y) (add (add a b) y)) (lam (y) (add (sub a b) y))))))";
++    let reach = "(lam (a b) (let (h (lam (u) (if (le u 0) (lam (y) (add (add a b) y)) (lam (y) (add (sub a b) y))))) (h 0 5)))";
++    for (name, src) in [("g a parameter", old), ("called in the module", reach)] {
++        for (build_name, shared) in [("shared", true), ("unshared", false)] {
++            let mk = || if shared { lowered_with(src, crate::jit::compile::build) } else { uncompiled(src) };
++            let (s, h, frag) = mk();
++            let pos = frag.records().iter().position(|r| r.is_some_and(|e| e.env == EnvAccess::Pointer && stores(e) >= 2));
++            println!("store swap [{name}, {build_name}]: reading {}", reading(&s, h, &frag));
++            let positive = gate_big(s, h, frag);
++            let (s, h, frag) = mk();
++            let swapped = with_record(frag, pos.expect("a Pointer record that stores two captures"), |e| tatic_wasm::machine::Entry { code: swap_store_groups(&e.code), ..e });
++            let mutant = gate_big(s, h, swapped);
++            println!("store swap [{name}, {build_name}]: position {pos:?}; positive {positive:?}; mutant {mutant:?}");
++        }
++    }
++}
+diff --git a/crates/tatic/src/proof/tests/gate.rs b/crates/tatic/src/proof/tests/gate.rs
+index 044e8e0..4156bcd 100644
+--- a/crates/tatic/src/proof/tests/gate.rs
++++ b/crates/tatic/src/proof/tests/gate.rs
+@@ -728,7 +728,9 @@ fn a_closure_call_beside_a_text_slot_is_not_covered() {
+ /// `call_cycle` runs before `pairing`: a closure that calls closures of its own arity reaches itself through the set.
+ #[test]
+ fn a_closure_cycle_is_not_covered() {
+-    let (s, h, frag) = uncompiled("(lam (x) (let (f (lam (y) (let (g (lam (z) (add z 1))) (g 1)))) (f 5)))");
++    // spike f-reach: the old fixture (`f` calls `g`, both arity 1) had its cycle through the width's whole set; a site's
++    // class holds only `g`, so it has none and is `Accepted`. Two lambdas each passed to the other's call head close one.
++    let (s, h, frag) = uncompiled("(lam (k) (let (a (lam (x y n) (if (le n 0) 0 (y x y (sub n 1))))) (let (b (lam (x y n) (if (le n 0) 0 (x y x (sub n 1))))) (a a b k))))");
+     let records = frag.records();
+     let cycle = tatic_wasm::machine::statement::call_cycle(&records);
+     let shown = format!("{:?}", frag.module);
+@@ -742,7 +744,7 @@ fn a_closure_cycle_is_not_covered() {
+ fn a_dropped_closure_call_is_rejected_by_pairing() {
+     let (s, h, frag) = compiled(&non_tail_closure_carrying_recursion);
+     // the head is held in a scratch slot (D6): the call reads it back as `local.get S; wrap; call_indirect 2`
+-    let is_tail = |w: &[Ins]| matches!(w, [Ins::Row { name: "local.get", .. }, Ins::Row { name: "wrap", .. }, Ins::CallIndirect(2)]);
++    let is_tail = |w: &[Ins]| matches!(w, [Ins::Row { name: "local.get", .. }, Ins::Row { name: "wrap", .. }, Ins::CallIndirect(c)] if tatic_wasm::machine::call_width(*c) == 2);
+     let shown = format!("{:?}", frag.module);
+     let hit = std::cell::Cell::new(false);
+     let bad = rewrite_code(frag, &|code| {
+@@ -762,7 +764,7 @@ fn a_dropped_closure_call_is_rejected_by_pairing() {
+ fn a_pointer_record_calling_its_own_arity_pairs() {
+     let (s, h, frag) = uncompiled("(lam (x) (let (f (lam (y) (y 1))) (f (lam (z) (add z 1)))))");
+     let shown = format!("{:?}", frag.module);
+-    let own = frag.records().iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.width == 2 && r.code.contains(&Ins::CallIndirect(2)));
++    let own = frag.records().iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.width == 2 && r.code.iter().any(|i| matches!(i, Ins::CallIndirect(c) if tatic_wasm::machine::call_width(*c) == 2)));
+     assert!(own, "no Pointer record of arity 1 calls arity 1 in {shown}");
+     let v = gate_big(s, h, frag);
+     assert_eq!(v, Verdict::Accepted, "for {shown}");
+diff --git a/crates/tatic/src/proof/tests/modules.rs b/crates/tatic/src/proof/tests/modules.rs
+index b67fdd3..a3e45f9 100644
+--- a/crates/tatic/src/proof/tests/modules.rs
++++ b/crates/tatic/src/proof/tests/modules.rs
+@@ -360,7 +360,24 @@ fn swapped_registry_entries_are_refused() {
+         let (Item::Func { entry: e0, source: s0, .. }, Item::Func { entry: e1, source: s1, .. }) = (frag.module[i0].clone(), frag.module[i1].clone()) else { unreachable!() };
+         frag.module[i0] = Item::Func { pos: 0, entry: e1, source: s1 };
+         frag.module[i1] = Item::Func { pos: 1, entry: e0, source: s0 };
+-        let v = big(move || gate(tatic_wasm::wasm::table(), &s, h, &frag));
++        // spike f-reach: the fragment's occurrence log names positions too, so the exchange is made there as well (else the
++        // closure reading's check of the log against the sources declines first, and the exchange never reaches the walk)
++        let unlogged = dup(&frag);
++        if let Some(u) = frag.unshared.take() {
++            let sw = |x: usize| match x {
++                0 => 1,
++                1 => 0,
++                x => x,
++            };
++            let mut occ: Vec<Vec<usize>> = u.occ.iter().map(|l| l.iter().map(|&x| sw(x)).collect()).collect();
++            occ.swap(0, 1);
++            let mut shared_sources = u.shared_sources.clone();
++            shared_sources.swap(0, 1);
++            frag.unshared = Some(std::sync::Arc::new(crate::jit::compile::Unshared { occ, shared_sources }));
++        }
++        let (unlogged, v) = big(move || (gate(tatic_wasm::wasm::table(), &s, h, &unlogged), gate(tatic_wasm::wasm::table(), &s, h, &frag)));
++        println!("{name}: exchanged without the log: {unlogged:?}");
++        assert!(!matches!(unlogged, Verdict::Accepted), "{name}");
+         // the other terms' callees call nothing, so the sets agree and the walk finds the exchange; a callee that calls
+         // another has its set exchanged too
+         rejected_by(v, if name == "callee calls callee" { Layer::Pairing } else { Layer::Walk }, name);
