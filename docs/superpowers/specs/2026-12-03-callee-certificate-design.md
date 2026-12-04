@@ -125,8 +125,9 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
   `Dispatch { width, members }` (members a sorted set of positions; `width` is kept because an empty table has no member
   to give it). The list replaces `dynamic_set`/`dynamic_sets` and the `dynamic` argument of `machine.rs#callees`;
   `call_cycle` runs over the same sets, so a class that closes no cycle is acyclic by the existing check, which stays as
-  the invariant. The machine's one `call_indirect` arm keeps its loop, over the tables, testing the operand against the
-  table index (not one chain per instruction: no new ctor). The table list moves out of the header `Item::Text` that
+  the invariant. The machine's one `call_indirect` arm keeps its loop, over the tables its piece's own code names (D1a),
+  testing the operand against the table index (not one chain per instruction: no new ctor). The table list moves out of
+  the header `Item::Text` that
   `jit/lower_wat.rs` writes into typed module data carried by `CompiledFragment`; `print.rs` prints `(table $tK n
   funcref)`, one `elem` segment per member and `call_indirect $tK` with an inline type use of the table's width (no
   `(type $tyW)` header), and the gate pairs the typed list. The width rule survives only as the test-only
@@ -134,6 +135,51 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
   **An empty class is an empty table** (decided 2026-12-04): a call whose head's class holds no lambda dispatches over
   no member and answers `z` on both the machine and the source side, as main treats such a call. That rests on F3
   (entry parameters are never closures); the consequence is in Measured facts.
+- **D1a The handler is per piece** (p1, decided 2026-12-04, replacing k1, a loop over every table of the module, which is
+  quadratic in positions: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)").
+  *Claim:* a piece's `call_indirect` arm built over the tables its own code names equals the arm built over every table
+  of the module, on every operand the piece can apply it to. Steps, each on its symbol:
+  1. A piece is one position's `statement.rs#Real`, which `Ctxt::real` builds from that position's `code` alone: `G::bm`
+     gives `prog.rs#prog(code)` and the arm to `meaning`, and every other position appears only as a callee's `hc` (one per
+     `callees(k, code, tables)` in `Ctxt::bm_bs`, built by `real(p)` from `p`'s code with `p`'s own arm) or as the entry's own
+     `env` (`Br` re-enters through `restart`, the same piece). Control leaves position `k` two ways, both through the picks
+     `{k}` plus `callees(k, code, tables)` that `Ctxt::table` and `direct` read: a static `Call(j)` through `calls`, and a
+     `CallIndirect(t)` through the arm, whose chain for table `t` enters `tables[t].members`, each in the picks. So an arm
+     is applied only by its own piece's instructions.
+  2. The arm's operand `op` is, at every application, the literal `lit(n, t)` that `prog.rs#seq_step` writes from a
+     `CallIndirect(t)` of that same `code` (the program is built by trusted code from the record, never read from the
+     fragment). `T(code)`, `machine.rs#named_tables`, holds the `t` of every `CallIndirect(t)` `visit_ins` finds, the arms
+     of an `If` and code after a `Br` included. So `op` is `lit(n, t)` with `t` in `T(code)`, and nothing else.
+  3. For such an `op` the two arms are convertible once the program is reduced: the full arm folds `(op == t') chain_t'`
+     over every non-empty table, and each test with `t'` other than `t` is `eq_bv` of two distinct literals, which reduces
+     to false (`encoding/tests.rs#eq_bv_computes_on_literals`), leaving `chain_t` where it was. The full arm is the model
+     already trusted, so a statement proved of one is a statement about the other. This needs distinct literals: `lit`
+     truncates to `n` bits, the gate's `n` is 64 (`gate.rs#N`), and a module has fewer than 2^64 tables.
+  4. Off `T(code)` the arms differ: the full arm answers `chain_op` where `op` is a non-empty table of the list, else `z`;
+     the pruned arm answers `z`, the out-of-fuel answer, where the full one enters a callee. By steps 1 and 2 no
+     application has such an `op`: the case is unreachable, not harmless.
+
+  What the gate must hold, all of it held before p1: `shape_check` refuses a `CallIndirect(t)` with `t` past the list
+  (`Rejected(Shape)`, before any statement; `prog` panics on one), so `named_tables` skips nothing a statement saw;
+  `call_cycle`, the picks and the arm read the same `named_tables`, so no member the arm enters falls to `calls`'s `z`;
+  and the pairing is unchanged: it compares the tables the code names with the source's, and the source side
+  (`SEnv::call_dyn`, `Src::Apply`'s class) is untouched, so a retargeted operand still parts from the source. A table no
+  code names is inert on both sides: no instruction of a printed function names it (the header admits no other form,
+  `gate.rs#header_check`) and no operand of the machine reaches it.
+
+  *Falsified by:* a `MeaningEnv` built outside `G::bm` whose program holds a `CallIndirect(t)` its `named` list lacks (the
+  one production constructor takes `named` and `prog`'s code from one binding; the tests' envs carry no `CallIndirect`);
+  an instruction form that nests code `visit_ins` does not enter (`seq_step`'s match is exhaustive and shares `visit_ins`);
+  a table count past 2^n; or a mutant (an operand retargeted or wiped, a callee naming a table its caller does not) whose
+  verdict or layer differs from the full arm's.
+
+  *Measured* (the p1 spike, commit cad3ea5 on branch `spike-f-reach5`, one exe with the arm pruned and not, runs
+  `2026-12-04-wf-*`, not on this branch): no verdict changed on 1173 replayed terms (the 103 over 2^23, 12 between 2^21
+  and 2^23, the 1058), no test result changed, and none of 257 break cases (10 fixtures; each `call_indirect` retargeted,
+  wiped or aimed, one at a time in each record, so a callee alone too; each `Call` retargeted; add to sub, constant plus
+  one, `if` arms swapped) changed kind or layer. Work is 0.334 times on the 103 (all fit 2^23, 56 fit 2^22), 0.477 on the
+  12 and 0.860 on the 1058; the quadratic coefficient falls from 254 to 11.8 per position squared. Not shown: ten small
+  fixtures are no proof, and the replays ran on the spike's unshared reading, not this branch's gate.
 - **D2 Positions.** `compile.rs#Combinators` gives every lambda occurrence its own position: always unshare, which
   removes the cycle pre-check, the second build and a decision. Stage 2 measures it on the 1058 terms the gate Accepts
   now; if its bound is exceeded, fall back to a conditional second build (parked, trigger: that bound).
@@ -215,14 +261,14 @@ equal on every row and the verdicts are unchanged (`verdicts_match`).
 - **One reading, no differential** (f): see Decision; `PARKED.md`, "Closures of more than one arity in one module",
   items 1 and 4, rest on differential tests that D4 removes. The shapes' asserted answers and the fuzz remain.
 - **Unmeasured:** unsharing's wasm size on the 1058 (positions: 1.15 times; gate work is
-  measured, above), and its gate-work cost on the over-budget terms.
+  measured, above, and under D1a on the over-budget terms).
 - **Stage 0's suite** failed 15 tests: 4 mutant tests by a harness artifact (fixed in the patch, 16 of 16) and 11
   triaged since (Measured facts): no regression, and the tests that pin sharing or the width operand are rewritten in
   stage 2.
 
 ## Out of scope
 
-The work budget (311 terms are over 2^21 and 103 over 2^23: a statement-size question, not a class one,
+The work budget (311 terms are over 2^21 and 103 over 2^23, none over 2^23 under D1a: a statement-size question, not a class one,
 `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)"; both budgets
 are reported at every stage); curried-at-two-widths calls; capturing real recursion as a cycle-free class; changing
 `well_typed`; the miner and the kernel's proofs.

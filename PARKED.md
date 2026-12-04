@@ -440,10 +440,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `call_indirect` arm in every statement piece over every dynamic set of the module, so each piece carries about one
   test per position and gate work is quadratic in positions. Built over the tables the piece's own code names, total
   work on 50 census terms falls to 0.388 times and the quadratic coefficient by 96%, with every verdict unchanged.
-  Why parked: a change to the trusted statement whose soundness argument is unwritten (no step of a piece may reach a
-  table its code does not name), and the over-budget terms were not run with it. Trigger: stage 2 of
-  `docs/superpowers/plans/2026-12-03-callee-classes.md`, whose tables are per class, so the loop over all tables grows
-  with the sites. Evidence: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)", verified 2026-12-04. Status: parked.
+  Why parked: decided 2026-12-04 (p1): the soundness argument is the spec's D1a, and the over-budget terms ran pruned
+  (0.334 times); Task 2b of `docs/superpowers/plans/2026-12-03-callee-classes.md` builds it and deletes this entry.
+  Evidence: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)", verified 2026-12-04. Status: decided, in Task 2b.
 - **One position per lambda and class** - what: occurrences of a lambda with the same callees at every site share a
   position. Measured: work 0.78 times on the 103 terms over 2^23 (40 then fit in 2^23, 98 in 2^24), 0.966 on the 1058,
   every `Accepted` term kept. Why parked: the gate's reading run on the merged module merges contexts and reads it
