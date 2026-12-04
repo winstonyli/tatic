@@ -55,12 +55,26 @@ the same 50 terms, whose per-position rows sum to each term's work exactly; scri
   lambda of one hash costs 12 work more to build per position of the module it sits in (102 such lambdas, 3517
   occurrences), so the cost follows the module, not the lambda.
 - **Refuted:** that a lift renames more binders in a larger module. The binders a lift uses stay at 7 to 8 from
-  the smallest modules to the largest; what grows is the lifted term's loose-variable count (14 to 36), the lifts
-  per position (8.7 to 15.4) and the `at` calls per position (2.4 times), each `at` call costing the same. So a
-  lift over fewer binders, the obvious fix, is what the code already does. Why the calls and the loose count grow
-  is not found.
-- The simulation's `whnf` (60% of the coefficient) is 69% reduction steps, 24% shift, 7% instantiate. For the same
-  leaf lambdas it is flat in module size, so its growth sits in positions that call others. No mechanism found.
+  the smallest modules to the largest. The lifted term's loose-variable count does grow (it is the `proof_open`
+  context depth, about 10 to 21), but it is a proxy, not the cause: with the handler below pruned it is unchanged and
+  the lift cost is flat.
+
+**The cause: every piece carries a `call_indirect` handler over the whole module** (o3, 2026-12-04;
+`docs/superpowers/spikes/2026-12-04-f-reach-handler-and-quotient.patch`, scripts `docs/runs/2026-12-04/scripts/wd_*.py`).
+`machine/prog.rs#interp` builds the machine's `call_indirect` arm in each piece with one test per member of every
+dynamic set, so a handler has about as many members as the module has positions (7.15 work a member to build). Every
+machine term that embeds it is shifted, lifted and reduced at that size: 99.3% of the simulation's quadratic
+coefficient is `whnf` at the machine's branch steps, whose count per position is flat while the work of one grows 49
+per module position for the same lambda (69 classes of equal lambdas in modules of different size).
+
+The intervention, on the same 50 terms (run `2026-12-04-wd-split2-ci` against `2026-12-04-wd-split2`, env
+`TATIC_WD_CI`): a piece's handler built over the sets its own code's `call_indirect`s name, and nothing else.
+Every verdict is unchanged, total work falls to 0.388 times (231.2 M to 89.7 M) and the quadratic coefficient from
+275 to 11.4 (96% gone; the simulation's from 165 to 5, the rebuilds' from 86 to 5.5); 32 of the 50 then fit in 2^21.
+**Not shown:** that the pruned handler is sound in general (a callee's piece keeps its own handler, and the argument
+that no step of a piece reaches a table its code does not name is unwritten); the over-budget sample was not run
+pruned; how the kernel's `whnf` comes to pay per member at a branch is not traced; a residue grows after pruning
+(1706 to 3316 work a branch step across the size bands).
 
 **Unsharing is a small part on the terms main accepts.** The 1058 replayed through main's gate (run
 `2026-12-04-wb-main-replay`; its exe was main's b9d8b53 built in a worktree since deleted, and the row records the
@@ -79,6 +93,18 @@ predicts 5.48 M saved where 3.75 M is, over-predicting in every band of repeat s
 points. **Refuted:** scaling the quadratic fit down to distinct lambdas (it puts the 12 at 26% of their work):
 the same scaling predicts a ratio of 0.78 on the 1058 where 0.98 is measured.
 
-Candidates, none built, parked in `PARKED.md`, "Proof shapes and compiled evaluation": "One piece memo across
-`proof_open` calls", "A piece's cost that grows with its module", "A proof per distinct lambda", "A gate budget of
-2^25" and "A work estimate from the position count".
+**One position per lambda and class, measured** (o4, 2026-12-04; same patch, env `TATIC_QUOTIENT`, both arms from one
+exe; `wd_q_analyze.py`). Occurrences of one lambda with the same callees at every site, recursively, and the same
+occurrence sequence share a position (a partition refinement of the unshared module; its call graph stays acyclic on
+every term). Positions fall to 0.56 times on the 12 sampled terms and work to 0.755 (157.1 M to 118.7 M, runs
+`2026-12-04-we-over12-u2`, `-q3`), under the 27.8% the repeats carried; on all 103 terms over 2^23 work falls to
+0.78 (runs `2026-12-04-we-over103-u`, `-q`): 40 fit in 2^23 and 98 in 2^24, none in 2^22. On the 1058 it is 0.966 of
+the unshared work and 0.991 of main's shared work. Every `Accepted` term stays `Accepted` (1185 terms, none gained).
+**What it rests on:** the classes are the unshared reading's, carried through the merge. The gate's own reading run on
+the merged module gives larger classes and a cyclic call graph on all 127 over-budget terms, since a merged position
+joins the slots of every context it stands for; so this needs a reading that keeps contexts apart, or the unshared
+reading plus a checked merge. No mutant was run against the merged module.
+
+Candidates, none built, parked in `PARKED.md`, "Proof shapes and compiled evaluation": "A `call_indirect` handler
+over a piece's own tables", "One position per lambda and class", "One piece memo across `proof_open` calls", "A gate
+budget of 2^25" and "A work estimate from the position count".
