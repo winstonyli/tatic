@@ -44,6 +44,7 @@ fn frag(h: Hash, arity: usize, code: Vec<Ins>) -> CompiledFragment {
     CompiledFragment {
         arity,
         module: vec![Item::Func { pos: 0, entry: Entry { width: arity, env: EnvAccess::Direct, code }, source: Some(h) }],
+        tables: vec![],
         needs_hp_reset: false,
         entry_pos: 0,
     }

@@ -166,15 +166,25 @@ pub enum Ins {
     /// rewrites a tail call to the function's own position to the loop form, `Set`s then `Br`): pops the callee's
     /// width in words, pushes one. Its meaning continues into the callee environment's entry `j`, then the rest.
     Call(usize),
-    /// `call_indirect (type $ty{w})`, the field being the callee's width `w` (printed always as `call_indirect`, never
-    /// the tail form): pops the index word, then `w` words (the environment word deepest, then the arguments), which
-    /// become the callee's slots `0..w`, and pushes one word. Its meaning dispatches on the index over the module's
-    /// dynamic set for the width (`dynamic_set`); an index outside it answers `z`, as wasm traps on it.
+    /// `call_indirect $t{t}`, the field `t` being an index into the module's table list (`Dispatch`; printed always as
+    /// `call_indirect`, never the tail form): pops the index word, then `w` words, `w` the table's width (the environment
+    /// word deepest, then the arguments), which become the callee's slots `0..w`, and pushes one word. Its meaning
+    /// dispatches on the index over the table's members; an index outside them answers `z`, as wasm traps on it.
     CallIndirect(usize),
     /// `br $top`: restart the function's own entry on the current frame with the activation's own return continuation.
     /// Typed like a `Call` with no arguments (pushes one word); its meaning ignores the stack under it and the code
     /// after it, which the printed function never reaches.
     Br,
+}
+
+/// One table of a module's table list: the callee width `width` of the closure calls that name it (the environment word
+/// and the arguments), and the positions `members` (sorted) a call through it may enter. `width` is kept beside the
+/// members because a table can be empty, and an empty table has no member to give it. Printed as a wasm table
+/// (`print::print_tables`) holding exactly its members, so `call_indirect` through it traps outside them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Dispatch {
+    pub width: usize,
+    pub members: Vec<usize>,
 }
 
 /// How a function reaches its captures: `Direct` as leading frame slots (its env words, then its parameters); `Pointer`
@@ -212,13 +222,14 @@ impl Entry {
 /// The shape check (trusted; the gate runs it before any statement exists): every record's body runs from `[]` to
 /// `[word]`, holds no unknown row, reads and writes (`local.get`, `local.set`) only slots below its own
 /// record's width, and calls only positions that have a record. A `Call` pops the callee's whole width, its env word
-/// included, so a direct call into a `Pointer` record is shaped like any other. `records` is by module position;
+/// included, so a direct call into a `Pointer` record is shaped like any other; a `CallIndirect(t)` pops its table's
+/// width plus the index, and a `t` past `tables` is an error. `records` is by module position;
 /// `None` is scaffolding with no body.
-pub fn shape_check(table: &Table, records: &[Option<&Entry>]) -> Result<(), String> {
+pub fn shape_check(table: &Table, records: &[Option<&Entry>], tables: &[Dispatch]) -> Result<(), String> {
     let arities: Vec<Option<usize>> = records.iter().map(|r| r.map(|e| e.width)).collect();
     for (pos, e) in records.iter().enumerate() {
         let Some(e) = e else { continue };
-        let end = shape(table, &e.code, vec![], &arities).map_err(|m| format!("position {pos}: {m}"))?;
+        let end = shape(table, &e.code, vec![], &arities, tables).map_err(|m| format!("position {pos}: {m}"))?;
         if end != vec![K::W] {
             return Err(format!("position {pos}: the body ends on {end:?}, not one word"));
         }
@@ -243,12 +254,20 @@ pub fn shape_check(table: &Table, records: &[Option<&Entry>]) -> Result<(), Stri
 
 /// The one stack analysis: the stack after `code` from `st` (top first), or why the
 /// code is ill formed. `arities[j]` is the number of words module position `j` pops (`None`: no such callee).
-fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>]) -> Result<Vec<K>, String> {
+fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>], tables: &[Dispatch]) -> Result<Vec<K>, String> {
     let pop = |st: &mut Vec<K>, want: &[K]| {
         if !st.starts_with(want) {
             return Err(format!("stack {st:?} lacks {want:?}"));
         }
         st.drain(..want.len());
+        Ok(())
+    };
+    // `n` words off the top: a count, never a vector of that size (a table's width is the fragment's, so untrusted)
+    let pop_words = |st: &mut Vec<K>, n: usize| {
+        if st.len() < n || st[..n].iter().any(|k| *k != K::W) {
+            return Err(format!("stack {st:?} lacks {n} words"));
+        }
+        st.drain(..n);
         Ok(())
     };
     for ins in code {
@@ -267,7 +286,7 @@ fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>])
                 // Printed as `if (result i64)`: each arm starts on an empty stack and leaves one word.
                 pop(&mut st, &[K::B])?;
                 for (arm, c) in [("then", t), ("else", e)] {
-                    let out = shape(table, c, vec![], arities)?;
+                    let out = shape(table, c, vec![], arities, tables)?;
                     if out != [K::W] {
                         return Err(format!("the {arm} arm ends on {out:?}, not one word from an empty stack"));
                     }
@@ -279,11 +298,12 @@ fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>])
             Ins::Br => st.insert(0, K::W),
             Ins::Call(j) => {
                 let Some(Some(n)) = arities.get(*j) else { return Err(format!("call to position {j}, which has no arity")) };
-                pop(&mut st, &vec![K::W; *n])?;
+                pop_words(&mut st, *n)?;
                 st.insert(0, K::W)
             }
-            Ins::CallIndirect(a) => {
-                pop(&mut st, &vec![K::W; *a + 1])?;
+            Ins::CallIndirect(t) => {
+                let Some(d) = tables.get(*t) else { return Err(format!("call_indirect through table {t}, past the {} tables", tables.len())) };
+                pop_words(&mut st, d.width.saturating_add(1))?;
                 st.insert(0, K::W)
             }
         }
@@ -311,26 +331,20 @@ pub fn holds_br(code: &[Ins]) -> bool {
 
 /// The module's dynamic set for the width `width`: the positions `p` (ascending) whose record is reached through an
 /// environment pointer and has that width, which are the only ones a closure call of that width can enter (a `Direct`
-/// record's slot 0 is an `i64`, so its type is not `$ty{width}` and wasm traps on the call). The one place the set is
-/// defined.
+/// record's slot 0 is an `i64`, so its first parameter is an `i64`, not the `i32` env word of the inline type use on `call_indirect`, and wasm traps
+/// on the call). The one place the set is defined.
 pub fn dynamic_set(records: &[Option<&Entry>], width: usize) -> Vec<usize> {
     let hit = |r: &Option<&Entry>| r.is_some_and(|e| e.env == EnvAccess::Pointer && e.width == width);
     records.iter().enumerate().filter(|(_, r)| hit(r)).map(|(p, _)| p).collect()
 }
 
-/// `dynamic_set` for every width up to the largest record width, indexed by width.
-pub fn dynamic_sets(records: &[Option<&Entry>]) -> Vec<Vec<usize>> {
-    let widest = records.iter().flatten().map(|e| e.width).max().unwrap_or(0);
-    (0..=widest).map(|a| dynamic_set(records, a)).collect()
-}
-
 /// The positions entry `k`'s code calls other than `k` itself, sorted and distinct: its static `Call` targets and, for
-/// each `CallIndirect(w)`, the dynamic set `dynamic[w]` (a width past `dynamic` contributes nothing).
-pub fn callees(k: usize, code: &[Ins], dynamic: &[Vec<usize>]) -> Vec<usize> {
+/// each `CallIndirect(t)`, the members of `tables[t]` (a table past `tables` contributes nothing).
+pub fn callees(k: usize, code: &[Ins], tables: &[Dispatch]) -> Vec<usize> {
     let mut out = vec![];
     visit_ins(code, &mut |i| match i {
         Ins::Call(j) => out.push(*j),
-        Ins::CallIndirect(a) => out.extend(dynamic.get(*a).into_iter().flatten()),
+        Ins::CallIndirect(t) => out.extend(tables.get(*t).into_iter().flat_map(|d| &d.members)),
         _ => {}
     });
     out.retain(|j| *j != k);
@@ -345,15 +359,16 @@ pub fn dispatch_chain(c: &mut Cx, set: &[usize], z: Expr, step: &mut dyn FnMut(&
     set.iter().rev().fold(z, |rest, p| step(c, *p, rest))
 }
 
-/// The stack after `code` from `st` (top first); panics on ill-formed code. `arities` as in `shape`.
-pub fn out_stack(table: &Table, code: &[Ins], st: Vec<K>, arities: &[Option<usize>]) -> Vec<K> {
-    shape(table, code, st, arities).unwrap_or_else(|e| panic!("{e}"))
+/// The stack after `code` from `st` (top first); panics on ill-formed code. `arities` and `tables` as in `shape`.
+pub fn out_stack(table: &Table, code: &[Ins], st: Vec<K>, arities: &[Option<usize>], tables: &[Dispatch]) -> Vec<K> {
+    shape(table, code, st, arities, tables).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// Whether `code` from `st` is something the machine runs and falls through, or restarts at a `Br`: no unknown row or operand on a
-/// 2-to-1 row, no underflow, `if` arms that each leave one word from an empty stack, and each `Call(j)` to a position with an arity.
-pub fn well_formed(table: &Table, code: &[Ins], st: &[K], arities: &[Option<usize>]) -> bool {
-    shape(table, code, st.to_vec(), arities).is_ok()
+/// 2-to-1 row, no underflow, `if` arms that each leave one word from an empty stack, each `Call(j)` to a position with an
+/// arity and each `CallIndirect(t)` through a table of `tables`.
+pub fn well_formed(table: &Table, code: &[Ins], st: &[K], arities: &[Option<usize>], tables: &[Dispatch]) -> bool {
+    shape(table, code, st.to_vec(), arities, tables).is_ok()
 }
 
 mod prog;
@@ -390,10 +405,10 @@ mod tests {
     fn well_formed_rejects_unknown_rows_underflow_and_mismatched_arms() {
         let t = crate::wasm::table();
         let cmp_if = |e: Vec<Ins>| vec![konst(1), konst(2), row("lt"), Ins::If(vec![konst(1)], e)];
-        assert!(!well_formed(&t, &[Ins::Row { name: "nop", operand: 0 }], &[], &[]));
-        assert!(!well_formed(&t, &[row("add")], &[], &[]));
-        assert!(!well_formed(&t, &cmp_if(vec![]), &[], &[]));
-        assert!(well_formed(&t, &cmp_if(vec![konst(2)]), &[], &[]));
+        assert!(!well_formed(&t, &[Ins::Row { name: "nop", operand: 0 }], &[], &[], &[]));
+        assert!(!well_formed(&t, &[row("add")], &[], &[], &[]));
+        assert!(!well_formed(&t, &cmp_if(vec![]), &[], &[], &[]));
+        assert!(well_formed(&t, &cmp_if(vec![konst(2)]), &[], &[], &[]));
     }
 
     /// A wasm `if (result i64)` arm starts on an empty stack and leaves one word, so an arm that reads the outer stack
@@ -402,13 +417,13 @@ mod tests {
     fn if_arms_start_empty_and_leave_one_word() {
         let t = crate::wasm::table();
         let under = |t_: Vec<Ins>, e: Vec<Ins>| vec![konst(7), konst(1), konst(2), row("lt"), Ins::If(t_, e)];
-        assert!(!well_formed(&t, &under(vec![], vec![]), &[], &[]), "both arms leave the outer word");
-        assert!(!well_formed(&t, &under(vec![konst(1), row("add")], vec![konst(1), row("add")]), &[], &[]), "arms read it");
-        assert!(!well_formed(&t, &under(vec![konst(1), konst(2)], vec![konst(1), konst(2)]), &[], &[]), "two words");
-        assert!(!well_formed(&t, &under(vec![konst(1), konst(2), row("lt")], vec![konst(3), konst(4), row("lt")]), &[], &[]), "a bit");
+        assert!(!well_formed(&t, &under(vec![], vec![]), &[], &[], &[]), "both arms leave the outer word");
+        assert!(!well_formed(&t, &under(vec![konst(1), row("add")], vec![konst(1), row("add")]), &[], &[], &[]), "arms read it");
+        assert!(!well_formed(&t, &under(vec![konst(1), konst(2)], vec![konst(1), konst(2)]), &[], &[], &[]), "two words");
+        assert!(!well_formed(&t, &under(vec![konst(1), konst(2), row("lt")], vec![konst(3), konst(4), row("lt")]), &[], &[], &[]), "a bit");
         let ok = under(vec![konst(1)], vec![konst(2)]);
-        assert!(well_formed(&t, &ok, &[], &[]));
-        assert_eq!(out_stack(&t, &ok, vec![], &[]), vec![K::W, K::W], "the outer word stays under the arm's");
+        assert!(well_formed(&t, &ok, &[], &[], &[]));
+        assert_eq!(out_stack(&t, &ok, vec![], &[], &[]), vec![K::W, K::W], "the outer word stays under the arm's");
     }
 
     /// A test telescope's variables with the five memory binders at `at` (`statement::mem_tys`) taken out: their marks,
@@ -426,9 +441,9 @@ mod tests {
     #[test]
     fn well_formed_rejects_unknown_rows_and_operands_on_binary_rows() {
         let t = crate::wasm::table();
-        assert!(!well_formed(&t, &[Ins::Row { name: "nope", operand: 0 }], &[], &[]));
-        assert!(!well_formed(&t, &[konst(1), konst(2), Ins::Row { name: "add", operand: 7 }], &[], &[]));
-        assert!(well_formed(&t, &[konst(1), konst(2), Ins::Row { name: "add", operand: 0 }], &[], &[]));
+        assert!(!well_formed(&t, &[Ins::Row { name: "nope", operand: 0 }], &[], &[], &[]));
+        assert!(!well_formed(&t, &[konst(1), konst(2), Ins::Row { name: "add", operand: 7 }], &[], &[], &[]));
+        assert!(well_formed(&t, &[konst(1), konst(2), Ins::Row { name: "add", operand: 0 }], &[], &[], &[]));
     }
 
     /// A `Call(j)` pops its callee's arity and pushes one word; a position without an arity is ill formed.
@@ -436,13 +451,13 @@ mod tests {
     fn call_pops_the_callees_arity_and_pushes_one_word() {
         let t = crate::wasm::table();
         let ar = [Some(2), None, Some(0)];
-        assert!(well_formed(&t, &[konst(1), konst(2), Ins::Call(0)], &[], &ar));
-        assert_eq!(out_stack(&t, &[konst(1), konst(2), Ins::Call(0)], vec![], &ar), vec![K::W]);
-        assert!(well_formed(&t, &[Ins::Call(2)], &[], &ar));
-        assert!(!well_formed(&t, &[konst(1), Ins::Call(0)], &[], &ar), "underflow");
-        assert!(!well_formed(&t, &[Ins::Call(1)], &[], &ar), "no arity");
-        assert!(!well_formed(&t, &[Ins::Call(3)], &[], &ar), "no such position");
-        assert!(!well_formed(&t, &[Ins::Call(2)], &[], &[]), "no table of arities");
+        assert!(well_formed(&t, &[konst(1), konst(2), Ins::Call(0)], &[], &ar, &[]));
+        assert_eq!(out_stack(&t, &[konst(1), konst(2), Ins::Call(0)], vec![], &ar, &[]), vec![K::W]);
+        assert!(well_formed(&t, &[Ins::Call(2)], &[], &ar, &[]));
+        assert!(!well_formed(&t, &[konst(1), Ins::Call(0)], &[], &ar, &[]), "underflow");
+        assert!(!well_formed(&t, &[Ins::Call(1)], &[], &ar, &[]), "no arity");
+        assert!(!well_formed(&t, &[Ins::Call(3)], &[], &ar, &[]), "no such position");
+        assert!(!well_formed(&t, &[Ins::Call(2)], &[], &[], &[]), "no table of arities");
     }
 
     /// `[local.get 1, local.get 0, sub]` over the frame `(a, (b))` answers `sub b a` by `refl`, and not `sub a b`: the
@@ -469,7 +484,7 @@ mod tests {
             law(&tys, |c, x| {
                 // the rest of the telescope is read as `S R k a b s mu Z`
                 let (ms, x) = take_mem(x, 2);
-                let p = w.prog(c, &code, &[], x[0], &[]);
+                let p = w.prog(c, &code, &[], x[0], &[], &[]);
                 let p = c.mark(p);
                 // the environment of no functions: a call answers 0 at the memory it was given
                 let r = x[1];
@@ -491,7 +506,7 @@ mod tests {
                 });
                 let restart = c.mark(restart);
                 let ch = c.mark(choose_fn());
-                let me = MeaningEnv { r, mem: ms, ch, z: x[7], calls: none, restart, dynamic: &[], direct: &[] };
+                let me = MeaningEnv { r, mem: ms, ch, z: x[7], calls: none, restart, tables: &[], direct: &[] };
                 let l = app3(w.meaning(c, p, x[2], &me), fr, c.at(x[5]), c.at(x[6]));
                 let (p, q) = if b_minus_a { (x[4], x[3]) } else { (x[3], x[4]) };
                 let val = app2(sub(n), c.at(p), c.at(q));
@@ -508,7 +523,7 @@ mod tests {
             let t = crate::wasm::table();
             let w = Machine { n: 8, fw: 2, table: t };
             Cx::default().under(sort(2), |c, base| {
-                w.prog(c, &[Ins::Row { name: "local.get", operand: 2 }], &[], base, &[]);
+                w.prog(c, &[Ins::Row { name: "local.get", operand: 2 }], &[], base, &[], &[]);
                 sort(0)
             })
         });
@@ -532,7 +547,7 @@ mod tests {
         ];
         let want = w.code_ty(&mut Cx::default(), K::W);
         for (name, code) in calls {
-            let p = Cx::default().lam(sort(2), |c, base| w.prog(c, &code, &[], base, &ar));
+            let p = Cx::default().lam(sort(2), |c, base| w.prog(c, &code, &[], base, &ar, &[]));
             let got = infer(&Ctx::new(), &p).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert!(def_eq(&got, &want), "{name}: not a program from [] to [word]");
         }

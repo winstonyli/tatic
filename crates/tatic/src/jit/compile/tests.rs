@@ -458,7 +458,7 @@ fn curried_application_is_indistinguishable_from_multi_arg_calls() {
     let g = source(&mut s, "(lam (f x) (f x x))");
     let frag = try_compile(&s, g).expect("compiles as a 2-ary call to f");
     assert_eq!(frag.arity, 2);
-    assert!(frag.wat().contains("call_indirect (type $ty2)") && !frag.wat().contains("$ty3"), "{}", frag.wat());
+    assert!(frag.wat().contains("call_indirect $t0 (param i32) (param i64) (result i64)") && !frag.wat().contains("$t1"), "{}", frag.wat());
 }
 
 #[test]
@@ -684,16 +684,16 @@ fn rows(code: &[tatic_wasm::machine::Ins]) -> Vec<(&'static str, i64)> {
     out
 }
 
-/// How many `CallIndirect(a)` with this `a` `code` holds at any depth.
-fn call_indirects(code: &[tatic_wasm::machine::Ins], a: usize) -> usize {
+/// How many `CallIndirect(t)` through table `t` `code` holds at any depth.
+fn call_indirects(code: &[tatic_wasm::machine::Ins], t: usize) -> usize {
     use tatic_wasm::machine::{visit_ins, Ins};
     let mut n = 0;
-    visit_ins(code, &mut |i| n += usize::from(*i == Ins::CallIndirect(a)));
+    visit_ins(code, &mut |i| n += usize::from(*i == Ins::CallIndirect(t)));
     n
 }
 
 /// The closure word is rows (an empty environment is `const 0`, extended nowhere) and the call through it is `CallIndirect`, and the
-/// `$ty{w}` lines the printer shows are derived from the `CallIndirect` widths.
+/// table lines the printer shows are the fragment's table list.
 #[test]
 fn closure_lines_are_rows() {
     use tatic_wasm::machine::Ins;
@@ -710,12 +710,12 @@ fn closure_lines_are_rows() {
     for row in [("shr_u", 0), ("wrap", 0)] {
         assert!(c0_rows.contains(&row), "$c0 lacks {row:?}: {c0_rows:?}");
     }
-    assert_eq!(call_indirects(&c0.code, 2), 1);
-    assert!(frag.wat().contains("call_indirect (type $ty2)") && frag.wat().contains("(type $ty2 (func (param i32) (param i64) (result i64)))"));
+    assert_eq!(call_indirects(&c0.code, crate::testing::ins_mutate::table_index(&frag, 2)), 1);
+    assert!(frag.wat().contains("call_indirect $t0 (param i32) (param i64) (result i64)") && frag.wat().contains("(table $t0 "), "{}", frag.wat());
 
     let h = twice(&mut s);
     let twice_frag = try_compile(&s, h).expect("compiles");
-    assert_eq!(call_indirects(&twice_frag.entry().code, 2), 2);
+    assert_eq!(call_indirects(&twice_frag.entry().code, crate::testing::ins_mutate::table_index(&twice_frag, 2)), 2);
 
     // the arguments of a `CallIndirect` are found whole, a nested `call` among them: the head (the over-application's
     // saturated call) is lowered once, ahead of the env half, and read back at the last argument position
@@ -737,7 +737,8 @@ fn closure_lines_are_rows() {
         None
     }
     let (block, at) = frag.records().iter().flatten().find_map(|r| find(&r.code)).expect("a CallIndirect");
-    let Ins::CallIndirect(a) = block[at] else { unreachable!() };
+    let Ins::CallIndirect(t) = block[at] else { unreachable!() };
+    let a = frag.tables[t].width;
     let ranges = crate::testing::ins_mutate::arg_ranges(&block[..at], a + 1, &arities, tatic_wasm::wasm::table());
     assert_eq!(ranges.len(), a + 1);
     let (first, last) = (&ranges[0], ranges.last().unwrap());

@@ -15,7 +15,8 @@
 //!
 //! Every value in this fragment is a plain `i64`, including a closure
 //! value -- but a closure packs *two* things into that one `i64`: a
-//! table index (low 32 bits) identifying which compiled function to call,
+//! table index (low 32 bits) identifying which compiled function to call
+//! (the function's module position, valid in every table of the module),
 //! and a pointer into linear memory (high 32 bits) to that closure's
 //! *environment* -- the captured values it closed over, laid out as
 //! consecutive `i64` slots and allocated by the bump allocator (see
@@ -56,8 +57,10 @@
 //! through a `Read` (a parameter *or* a captured free variable, the same
 //! either way) with as many arguments as every closure that can flow
 //! there takes (`ir::Module::flow_widths_agree`, checked by
-//! `compile::build`); its template is Wasm's `call_indirect` through the shared
-//! table, unpacking the environment pointer and table index back out of
+//! `compile::build`); its template is Wasm's `call_indirect` through the
+//! module's table for that width (`Dispatch`, carried in
+//! `CompiledFragment::tables` and printed by `tatic_wasm::print::print_tables`),
+//! unpacking the environment pointer and table index back out of
 //! the packed `i64` first. `CallKnown` calls a literal lambda appearing
 //! directly in function position (the builder's registry gives it a table
 //! slot); its template is an ordinary, statically-known `call`, with a
@@ -121,7 +124,7 @@
 //! ## Mixed-arity closure calls
 //!
 //! A closure call at a width other than its closure's has no single width to
-//! lower against: a `call_indirect (type $ty{w})` at the wrong width traps. A
+//! lower against: a `call_indirect` through the table of another width traps. A
 //! closure-typed variable called with a different number of arguments at
 //! different call sites is one such case, a closure of another width flowing
 //! into a call through a parameter, a capture, an `If` result or an argument
@@ -137,7 +140,7 @@ use std::cell::Cell;
 
 use hashbrown::HashSet;
 
-use tatic_wasm::machine::{visit_ins, Class, EnvAccess, Entry, Ins};
+use tatic_wasm::machine::{dynamic_set, Class, Dispatch, EnvAccess, Entry, Ins};
 use tatic_wasm::print::map_tail_calls;
 
 use crate::jit::compile::{CompiledFragment, Item};
@@ -148,12 +151,14 @@ pub(super) mod templates;
 use templates::*;
 
 /// Lowers a well-formed module (`ir::check`) to WAT. It cannot fail: every
-/// rejection happens in `compile::build` or `ir::check`, never here.
+/// rejection happens in `compile::build` or `ir::check`, never here. The table list has one table per called width,
+/// numbered by the first `call_indirect` emitted for the width (the entry is lowered first, then positions `0..n`), each
+/// holding the width's `Pointer` records (`dynamic_set`).
 pub(crate) fn lower(m: &Module) -> CompiledFragment {
     let n = m.combinators.len();
     let bare = m.used_as_bare_value();
     let direct = direct_only(m, &bare);
-    let mut lw = Lowering { direct };
+    let mut lw = Lowering { direct, tables: Vec::new() };
     // `$f` is lowered first (the module position order) but printed last.
     let entry = lw.function(n, &m.entry, EnvAccess::Direct);
     let mut combinators = Vec::new();
@@ -162,29 +167,20 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
         combinators.push(lw.function(idx, f, env));
     }
 
+    let mut tables = lw.tables;
+    {
+        let mut records: Vec<Option<&Entry>> = vec![None; n + 1];
+        for item in combinators.iter().chain([&entry]) {
+            if let Item::Func { pos, entry, .. } = item {
+                records[*pos] = Some(entry);
+            }
+        }
+        for d in &mut tables {
+            d.members = dynamic_set(&records, d.width);
+        }
+    }
     let mut w = String::new();
     w.push_str("(module\n");
-    let mut used_widths = Vec::new();
-    for item in combinators.iter().chain([&entry]) {
-        if let Item::Func { entry, .. } = item {
-            visit_ins(&entry.code, &mut |i| {
-                if let Ins::CallIndirect(width) = i {
-                    used_widths.push(*width);
-                }
-            });
-        }
-    }
-    used_widths.sort_unstable();
-    used_widths.dedup();
-    for width in &used_widths {
-        // `$ty{w}` is a closure call's type, by the callee's width: the
-        // environment pointer first, then the arguments.
-        w.push_str(&format!("  (type $ty{width} (func (param i32)"));
-        for _ in 1..*width {
-            w.push_str(" (param i64)");
-        }
-        w.push_str(" (result i64)))\n");
-    }
     let needs_alloc = m.combinators.iter().enumerate().any(|(idx, f)| f.env_len > 0 && !lw.direct.contains(&idx));
     if needs_alloc {
         emit_allocator(&mut w);
@@ -196,20 +192,12 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
         // Exported only so tests can watch memory stay bounded.
         w.push_str("  (export \"memory\" (memory 0))\n");
     }
-    if n > 0 {
-        w.push_str(&format!("  (table {n} funcref)\n"));
-        w.push_str("  (elem (i32.const 0)");
-        for i in 0..n {
-            w.push_str(&format!(" $c{i}"));
-        }
-        w.push_str(")\n");
-    }
     let mut module = vec![Item::Text(w)];
     module.extend(combinators);
     module.push(entry);
     module.push(Item::Text("  (export \"f\" (func $f))\n)\n".to_string()));
 
-    CompiledFragment { arity: m.entry.arity, module, needs_hp_reset: needs_alloc, entry_pos: n }
+    CompiledFragment { arity: m.entry.arity, module, tables, needs_hp_reset: needs_alloc, entry_pos: n }
 }
 
 /// Bytes per value slot (an `i64`): the stride of environments and call frames in linear memory.
@@ -231,6 +219,9 @@ struct Lowering {
     /// The combinators that take their captures as parameters
     /// (`direct_only`).
     direct: HashSet<usize>,
+    /// The module's table list so far: one table per called width, in the order the widths are first called (the members
+    /// are filled once every record exists, in `lower`).
+    tables: Vec<Dispatch>,
 }
 
 /// The function currently being lowered.
@@ -262,13 +253,20 @@ impl FnCx {
 }
 
 /// The words a closure call passes to a callee of `args` arguments: the environment word, then the arguments
-/// (`CallIndirect`'s operand, the callee's width). The gate has its own (`proof/gate.rs#closure_width`); the two
-/// share no code.
+/// (a `Dispatch`'s width). The gate has its own (`proof/gate.rs#closure_width`); the two share no code.
 fn closure_width(args: usize) -> usize {
     args + 1
 }
 
 impl Lowering {
+    /// The index of the table for callee width `width`, added (empty) on its first call.
+    fn table_of(&mut self, width: usize) -> usize {
+        self.tables.iter().position(|d| d.width == width).unwrap_or_else(|| {
+            self.tables.push(Dispatch { width, members: Vec::new() });
+            self.tables.len() - 1
+        })
+    }
+
     /// A lowered function at module position `pos`: its record (width, env access, body); the printer derives the header.
     /// Its frame is its env words, then its parameters.
     fn function(&mut self, pos: usize, f: &Func, env: EnvAccess) -> Item {
@@ -345,7 +343,8 @@ impl Lowering {
                 }
                 w.push(get(h));
                 w.push(row("wrap"));
-                w.push(Ins::CallIndirect(closure_width(args.len())));
+                let t = self.table_of(closure_width(args.len()));
+                w.push(Ins::CallIndirect(t));
                 cx.release(h);
             }
             Node::MakeClosure { f, env } => {

@@ -34,14 +34,14 @@ use hashbrown::HashMap;
 use crate::jit::ir;
 use crate::jit::shape::{Shape, classify, free_vars, is_comparison, local_index, peel};
 use crate::lang::term::{Hash, Term, TermStore};
-use tatic_wasm::machine::Entry;
-use tatic_wasm::print::print_func;
+use tatic_wasm::machine::{Dispatch, Entry};
+use tatic_wasm::print::{print_func, print_tables};
 
 /// One piece of a compiled module, in print order.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Item {
-    /// Module scaffolding printed verbatim: templates, `(type ..)`,
-    /// `(table ..)`/`(elem ..)` lines, the export.
+    /// Module scaffolding printed verbatim: templates, the export. The tables
+    /// are not text: they are `CompiledFragment::tables`.
     Text(String),
     /// A lowered function at module position `pos` (a combinator's index;
     /// the entry's is the combinator count): its record, which the printer
@@ -54,6 +54,8 @@ pub enum Item {
 pub struct CompiledFragment {
     pub arity: usize,
     pub module: Vec<Item>,
+    /// The module's table list (`Ins::CallIndirect(t)` names `tables[t]`), which `wat` prints before the first function.
+    pub tables: Vec<Dispatch>,
     /// Whether the module exports a mutable `"hp"` global (the bump
     /// allocator's next-free-byte pointer) that `jit.rs` must reset to 0
     /// before *every* top-level call. `jit.rs` caches and reuses one
@@ -75,10 +77,16 @@ impl CompiledFragment {
     /// The module's WAT text.
     pub fn wat(&self) -> String {
         let mut w = String::new();
+        let mut printed = false;
         for item in &self.module {
             match item {
                 Item::Text(s) => w.push_str(s),
-                Item::Func { pos, entry, .. } => print_func(tatic_wasm::wasm::table(), *pos, self.entry_pos, entry, &mut w),
+                Item::Func { pos, entry, .. } => {
+                    if !std::mem::replace(&mut printed, true) {
+                        print_tables(&self.tables, &mut w);
+                    }
+                    print_func(tatic_wasm::wasm::table(), &self.tables, *pos, self.entry_pos, entry, &mut w)
+                }
             }
         }
         w

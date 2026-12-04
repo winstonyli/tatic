@@ -85,8 +85,8 @@ fn spine(e: &Expr) -> (Expr, Vec<Expr>) {
 
 /// What `prove` checks of a body before generating anything: a list the machine runs from `[]` to `[word]`, its calls
 /// naming positions of the module.
-fn check_code(table: &Table, code: &[Ins], arities: &[Option<usize>]) -> Result<(), String> {
-    if !well_formed(table, code, &[], arities) || out_stack(table, code, vec![], arities) != vec![K::W] {
+fn check_code(table: &Table, code: &[Ins], arities: &[Option<usize>], tables: &[Dispatch]) -> Result<(), String> {
+    if !well_formed(table, code, &[], arities, tables) || out_stack(table, code, vec![], arities, tables) != vec![K::W] {
         return Err("the body does not run from [] to [word]".into());
     }
     Ok(())
@@ -121,24 +121,24 @@ fn pad_tele(c: &mut Cx, p: usize, n: usize, wrap: &dyn Fn(Expr, Expr) -> Expr, b
 
 /// The proof of entry `k`'s law with the probe `CH` as its first parameter and the callees' laws as hypotheses:
 /// `\CH N gn R z HC.. d x.. mu km ks rel. ..`, or why the two sides do not simulate each other.
-fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr, String> {
+fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispatch]) -> Result<Expr, String> {
     let e = module.get(k).and_then(|e| e.as_ref()).ok_or_else(|| format!("no module entry at position {k}"))?;
     let arities: Vec<Option<usize>> = module.iter().map(|e| e.as_ref().map(|e| e.entry.width)).collect();
-    check_code(w.table, &e.entry.code, &arities)?;
+    check_code(w.table, &e.entry.code, &arities, tables)?;
     let g = G::fixed(w, e.entry.width);
     let m = g.m;
     let pads = pad(e.entry, true);
-    let cs = callees(k, &e.entry.code, &dynamic_sets(&records_of(module)));
+    let cs = callees(k, &e.entry.code, tables);
     let err: RefCell<Option<String>> = RefCell::new(None);
     let proof = Cx::default().lam(ch_ty(), |c, ch| {
         // the head telescope, then one hypothesis per callee: its law, stated under the same probe
         let mut tys = head_tys(w);
         for &p in &cs {
-            tys.push(ty!(|c, x| Ctxt::new(c, w, module, ch, x[0], x[2], x[3], MemMarks::of(x, 4)).law(c, p)));
+            tys.push(ty!(|c, x| Ctxt::new(c, w, module, tables, ch, x[0], x[2], x[3], MemMarks::of(x, 4)).law(c, p)));
         }
         tele(c, &tys, &mut vec![], &lam, &mut |c, x| {
             let (fuel, gn, r, z, mem) = (x[0], x[1], x[2], x[3], MemMarks::of(x, 4));
-            let cx = Ctxt::new(c, w, module, ch, fuel, r, z, mem);
+            let cx = Ctxt::new(c, w, module, tables, ch, fuel, r, z, mem);
             let rules: Vec<CallRule> = cs
                 .iter()
                 .zip(&x[9..])
@@ -212,12 +212,11 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr,
 /// The closed proof of entry `k`'s law, `Pi N gn R z, law_k`: the probe applied to the real `choose`, every callee's
 /// law discharged by that callee's own closed proof (at the module's frame width). The module's calls, static and
 /// dynamic alike, form no cycle: `prove` has refused one.
-fn closed(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr, String> {
-    let records = records_of(module);
-    let open = app(proof_open(w, module, k)?, choose_fn());
+fn closed(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispatch]) -> Result<Expr, String> {
+    let open = app(proof_open(w, module, k, tables)?, choose_fn());
     let e = module[k].as_ref().expect("proof_open found the entry");
-    let cs = callees(k, &e.entry.code, &dynamic_sets(&records));
-    let closed_callees: Vec<Expr> = cs.iter().map(|p| closed(w, module, *p)).collect::<Result<_, _>>()?;
+    let cs = callees(k, &e.entry.code, tables);
+    let closed_callees: Vec<Expr> = cs.iter().map(|p| closed(w, module, *p, tables)).collect::<Result<_, _>>()?;
     let tys = head_tys(w);
     Ok(tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| {
         let nzs: Vec<At> = x.to_vec();
@@ -233,15 +232,15 @@ fn closed(w: Machine, module: &[Option<ModEntry>], k: usize) -> Result<Expr, Str
     }))
 }
 
-/// The proof of the statement `statement::statement(m, module, entry)`: `Pi N gn R z, law_entry`, the probe applied to
+/// The proof of the statement `statement::statement(m, module, entry, tables)`: `Pi N gn R z, law_entry`, the probe applied to
 /// the real `choose`. `Err` names where the machine and the source part ways, or why the body is out of the walk's
 /// reach, or that the module's calls form a cycle; the kernel decides whether an `Ok` proof holds.
-pub fn prove(m: &Machine, module: &[Option<ModEntry>], entry: usize) -> Result<Expr, String> {
-    if let Some(p) = call_cycle(&records_of(module)) {
+pub fn prove(m: &Machine, module: &[Option<ModEntry>], entry: usize, tables: &[Dispatch]) -> Result<Expr, String> {
+    if let Some(p) = call_cycle(&records_of(module), tables) {
         return Err(format!("the module's calls form a cycle through position {p}"));
     }
-    let w = widen(m, module);
-    closed(w, module, entry)
+    let w = widen(m, module, tables);
+    closed(w, module, entry, tables)
 }
 
 /// One walk's fixed names.

@@ -314,7 +314,7 @@ fn dead_code_after_br_validates() {
     for code in lists {
         let e = Entry { width: 2, env: tatic_wasm::machine::EnvAccess::Direct, code: code.clone() };
         let mut wat = String::from("(module\n");
-        tatic_wasm::print::print_func(&tatic_wasm::wasm::table(), 0, 0, &e, &mut wat);
+        tatic_wasm::print::print_func(&tatic_wasm::wasm::table(), &[], 0, 0, &e, &mut wat);
         wat.push_str("  (export \"f\" (func $f))\n)\n");
         let bytes = wat::parse_str(&wat).unwrap_or_else(|err| panic!("{code:?} parses: {err}\n{wat}"));
         wasmtime::Module::new(&engine, &bytes).unwrap_or_else(|err| panic!("{code:?} validates: {err}\n{wat}"));

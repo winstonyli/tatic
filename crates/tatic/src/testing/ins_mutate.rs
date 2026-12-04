@@ -51,18 +51,18 @@ pub(crate) fn with_entry(
 /// The instruction ranges of the `arity` words a call at the end of `before` takes, in argument order: each range is the
 /// whole sequence that evaluates the argument, scanning back from where the next argument starts. It is the shortest
 /// suffix that nets one word (each instruction pops and pushes by its class: `Call(j)` pops `arities[j]` words and pushes
-/// one, `CallIndirect(w)` the index and `w` words (the environment word and the arguments) and pushes one, a row its
+/// one, `CallIndirect(t)` the index and the `tables[t]` words (the environment word and the arguments) and pushes one, a row its
 /// class's pops and push), extended back over each zero-push row just before it (`local.set`, `store`) together with the
 /// words that feed it: such a row joins the argument that follows it, as the lowering emits it (a closure call's head slot).
-pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &[usize], table: &tatic_wasm::machine::Table) -> Vec<std::ops::Range<usize>> {
+pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &Arities, table: &tatic_wasm::machine::Table) -> Vec<std::ops::Range<usize>> {
     let effect = |i: &Ins| -> (i64, i64) {
         match i {
             Ins::Row { name, .. } => {
                 let class = table.row(name).expect("a table row").class;
                 (class.pops() as i64, i64::from(class.push().is_some()))
             }
-            Ins::Call(j) => (arities[*j] as i64, 1),
-            Ins::CallIndirect(w) => (*w as i64 + 1, 1),
+            Ins::Call(j) => (arities.calls[*j] as i64, 1),
+            Ins::CallIndirect(t) => (arities.tables[*t] as i64 + 1, 1),
             other => panic!("{other:?} inside a call's argument"),
         }
     };
@@ -93,9 +93,20 @@ pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &[usize], table:
     out
 }
 
-/// Each module position's width, by its record (a position with no record is never `Call`ed: 0).
-pub(crate) fn arities(frag: &crate::jit::compile::CompiledFragment) -> Vec<usize> {
-    frag.records().iter().map(|r| r.map_or(0, |e| e.width)).collect()
+/// The widths a call's operand count depends on: each module position's width by its record (a position with no record is
+/// never `Call`ed: 0), and each table's width.
+pub(crate) struct Arities {
+    pub calls: Vec<usize>,
+    pub tables: Vec<usize>,
+}
+
+pub(crate) fn arities(frag: &crate::jit::compile::CompiledFragment) -> Arities {
+    Arities { calls: frag.records().iter().map(|r| r.map_or(0, |e| e.width)).collect(), tables: frag.tables.iter().map(|d| d.width).collect() }
+}
+
+/// The index of the table of width `w`.
+pub(crate) fn table_index(frag: &crate::jit::compile::CompiledFragment, w: usize) -> usize {
+    frag.tables.iter().position(|d| d.width == w).unwrap_or_else(|| panic!("no table of width {w} in {:?}", frag.tables))
 }
 
 /// How many `Call(pos)` instructions `code` holds, nested ones included.
@@ -115,7 +126,7 @@ pub(crate) fn edit_call_site(
     code: &[Ins],
     site: usize,
     pos: usize,
-    arities: &[usize],
+    arities: &Arities,
     table: &tatic_wasm::machine::Table,
     edit: &dyn Fn(&mut Vec<Ins>, usize, &[std::ops::Range<usize>]),
 ) -> Vec<Ins> {
@@ -124,7 +135,7 @@ pub(crate) fn edit_call_site(
         seen: &mut usize,
         site: usize,
         pos: usize,
-        arities: &[usize],
+        arities: &Arities,
         table: &tatic_wasm::machine::Table,
         edit: &dyn Fn(&mut Vec<Ins>, usize, &[std::ops::Range<usize>]),
     ) -> Vec<Ins> {
@@ -133,7 +144,7 @@ pub(crate) fn edit_call_site(
             match ins {
                 Ins::Call(p) if *p == pos => {
                     if *seen == site {
-                        let args = arg_ranges(&block[..i], arities[pos], arities, table);
+                        let args = arg_ranges(&block[..i], arities.calls[pos], arities, table);
                         edit(&mut out, i, &args);
                         *seen += 1;
                         return out;
@@ -175,12 +186,17 @@ pub(crate) fn with_record(
 mod tests {
     use super::*;
 
+    /// One position of width 2 and one table of width 2.
+    fn at2() -> Arities {
+        Arities { calls: vec![2], tables: vec![2] }
+    }
+
     fn row(name: &'static str, operand: i64) -> Ins {
         Ins::Row { name, operand }
     }
 
     /// A D6 closure call as the lowering emits it: the head into scratch slot `s` and read back, the environment half, one
-    /// argument, the head again as an index, then the dispatch at width 2.
+    /// argument, the head again as an index, then the dispatch through table 0 (width 2).
     fn closure_call(head: Ins, s: i64) -> Vec<Ins> {
         vec![
             head,
@@ -192,7 +208,7 @@ mod tests {
             row("const", 1),
             row("local.get", s),
             row("wrap", 0),
-            Ins::CallIndirect(2),
+            Ins::CallIndirect(0),
         ]
     }
 
@@ -202,12 +218,12 @@ mod tests {
     fn arg_ranges_takes_a_closure_call_argument_whole() {
         let call = closure_call(row("local.get", 0), 5);
         let before = [vec![row("const", 7)], call.clone()].concat();
-        assert_eq!(arg_ranges(&before, 2, &[2], tatic_wasm::wasm::table()), vec![0..1, 1..1 + call.len()]);
+        assert_eq!(arg_ranges(&before, 2, &at2(), tatic_wasm::wasm::table()), vec![0..1, 1..1 + call.len()]);
         // the head fed by more than one instruction, and the closure call first
         let head = [row("local.get", 0), row("local.get", 1), row("add", 0)];
         let call = [&head[..], &closure_call(row("const", 3), 6)[1..]].concat();
         let before = [call.clone(), vec![row("const", 7)]].concat();
-        assert_eq!(arg_ranges(&before, 2, &[2], tatic_wasm::wasm::table()), vec![0..call.len(), call.len()..call.len() + 1]);
+        assert_eq!(arg_ranges(&before, 2, &at2(), tatic_wasm::wasm::table()), vec![0..call.len(), call.len()..call.len() + 1]);
     }
 
     /// A `Call` argument that is a closure record (the lowering's `push_closure_env`: the allocation into a scratch slot, each
@@ -232,9 +248,9 @@ mod tests {
         ];
         let table = tatic_wasm::wasm::table();
         let before = [vec![row("const", 7)], record.clone()].concat();
-        assert_eq!(arg_ranges(&before, 2, &[2], table), vec![0..1, 1..1 + record.len()]);
+        assert_eq!(arg_ranges(&before, 2, &at2(), table), vec![0..1, 1..1 + record.len()]);
         let before = [record.clone(), vec![row("const", 7)]].concat();
-        assert_eq!(arg_ranges(&before, 2, &[2], table), vec![0..record.len(), record.len()..record.len() + 1]);
+        assert_eq!(arg_ranges(&before, 2, &at2(), table), vec![0..record.len(), record.len()..record.len() + 1]);
     }
 
     /// An `If` or a `Br` before the arguments ends the look-back instead of reaching `effect` (which panics on them).
@@ -243,7 +259,7 @@ mod tests {
         let table = tatic_wasm::wasm::table();
         for fence in [Ins::If(vec![row("const", 1)], vec![row("const", 2)]), Ins::Br] {
             let before = vec![fence, row("local.get", 0), row("local.get", 1)];
-            assert_eq!(arg_ranges(&before, 2, &[2], table), vec![1..2, 2..3]);
+            assert_eq!(arg_ranges(&before, 2, &at2(), table), vec![1..2, 2..3]);
         }
     }
 
@@ -252,6 +268,6 @@ mod tests {
     #[test]
     fn arg_ranges_keeps_a_multi_instruction_plain_argument_split() {
         let before = [row("local.get", 0), row("local.get", 1), row("add", 0), row("local.get", 2)];
-        assert_eq!(arg_ranges(&before, 2, &[2], tatic_wasm::wasm::table()), vec![0..3, 3..4]);
+        assert_eq!(arg_ranges(&before, 2, &at2(), tatic_wasm::wasm::table()), vec![0..3, 3..4]);
     }
 }

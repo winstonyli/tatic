@@ -39,3 +39,4 @@ mod capturing;
 mod modules;
 mod loop_form;
 mod toy_table;
+mod replay;

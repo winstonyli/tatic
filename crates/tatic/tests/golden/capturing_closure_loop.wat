@@ -1,6 +1,4 @@
 (module
-  (table 1 funcref)
-  (elem (i32.const 0) $c0)
   (func $c0 (param i64) (param i64) (result i64)
     local.get 0
     local.get 1

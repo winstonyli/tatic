@@ -132,8 +132,8 @@ pub struct MeaningEnv<'a> {
     pub restart: At,
     /// The `R`-typed answer a Word guard's else branch takes (the statement's out-of-fuel answer `z`).
     pub z: At,
-    /// The module's dynamic sets by width (`machine::dynamic_sets`): the positions a `CallIndirect` of that width may enter.
-    pub dynamic: &'a [Vec<usize>],
+    /// The module's table list: the positions a `CallIndirect(t)` may enter are `tables[t].members`.
+    pub tables: &'a [Dispatch],
     /// Each position's entry, for a `CallIndirect` arm to enter directly rather than through `calls`: the entry's own
     /// position maps to its `env`, every other to its callee's entry: the list `statement.rs#table` folds its chain from.
     pub direct: &'a [(usize, At)],
@@ -270,7 +270,7 @@ impl Machine<'_> {
                     arrow(arrow(sa, prod(self.fr(), a)), arrow(v, arrow(app(c.at(f), prod(v, a)), app(c.at(f), sa))))
                 }),
                 // `Pi S. (S -> V x (Fr x A)) -> V -> F (V, A) -> F S`: `Call`'s, the unpack also handing back the index
-                // word, and the `V` operand the width (which module widths' dispatch chains the meaning enters)
+                // word, and the `V` operand the table index (which module table's dispatch chain the meaning enters)
                 Ctor::CallIndirect => c.pi(sort(2), |c, s| {
                     let (a, sa) = (c.at(a_at), c.at(s));
                     arrow(arrow(sa, prod(v, prod(self.fr(), a))), arrow(v, arrow(app(c.at(f), prod(v, a)), app(c.at(f), sa))))
@@ -295,29 +295,30 @@ impl Machine<'_> {
     pub fn code_ty(&self, c: &mut Cx, k: K) -> Expr {
         c.pi(sort(2), |c, s| self.prog_ty(c, &|c| c.at(s), &|c| self.sty(c, &[k], s)))
     }
-    /// `code` as a program from `ks` over `base`; `arities[j]` is the number of words module position `j` pops.
-    pub fn prog(&self, c: &mut Cx, code: &[Ins], ks: &[K], base: At, arities: &[Option<usize>]) -> Expr {
-        let out = out_stack(self.table, code, ks.to_vec(), arities);
+    /// `code` as a program from `ks` over `base`; `arities[j]` is the number of words module position `j` pops, and
+    /// `tables` the module's table list a `CallIndirect` indexes.
+    pub fn prog(&self, c: &mut Cx, code: &[Ins], ks: &[K], base: At, arities: &[Option<usize>], tables: &[Dispatch]) -> Expr {
+        let out = out_stack(self.table, code, ks.to_vec(), arities, tables);
         c.lam(F_TY(), |c, f| {
             let nil = app(c.at(f), self.sty(c, &out, base));
             c.lam(nil, |c, nil| {
                 self.ctors(c, f, lam, &mut |c, ct| {
                     let ct = ct.to_vec();
-                    self.seq(c, f, &ct, base, code, ks.to_vec(), arities, &|c, _| c.at(nil))
+                    self.seq(c, f, &ct, base, code, ks.to_vec(), arities, tables, &|c, _| c.at(nil))
                 })
             })
         })
     }
     #[allow(clippy::too_many_arguments)]
-    fn seq(&self, c: &mut Cx, f: At, ct: &[At], base: At, code: &[Ins], st: Vec<K>, ar: &[Option<usize>], k: &dyn Fn(&mut Cx, Vec<K>) -> Expr) -> Expr {
+    fn seq(&self, c: &mut Cx, f: At, ct: &[At], base: At, code: &[Ins], st: Vec<K>, ar: &[Option<usize>], tb: &[Dispatch], k: &dyn Fn(&mut Cx, Vec<K>) -> Expr) -> Expr {
         // one frame per instruction through `cont`: run on the kernel's growable stack (a 2 MB thread overflowed at
         // the JIT's tree cap)
-        tatic_kernel::grow(|| self.seq_step(c, f, ct, base, code, st, ar, k))
+        tatic_kernel::grow(|| self.seq_step(c, f, ct, base, code, st, ar, tb, k))
     }
     #[allow(clippy::too_many_arguments)]
-    fn seq_step(&self, c: &mut Cx, f: At, ct: &[At], base: At, code: &[Ins], st: Vec<K>, ar: &[Option<usize>], k: &dyn Fn(&mut Cx, Vec<K>) -> Expr) -> Expr {
+    fn seq_step(&self, c: &mut Cx, f: At, ct: &[At], base: At, code: &[Ins], st: Vec<K>, ar: &[Option<usize>], tb: &[Dispatch], k: &dyn Fn(&mut Cx, Vec<K>) -> Expr) -> Expr {
         let Some((ins, rest)) = code.split_first() else { return k(c, st) };
-        let cont = |c: &mut Cx, st: Vec<K>| self.seq(c, f, ct, base, rest, st, ar, k);
+        let cont = |c: &mut Cx, st: Vec<K>| self.seq(c, f, ct, base, rest, st, ar, tb, k);
         let ty = |c: &Cx, ks: &[K]| self.sty(c, ks, base);
         let cons = |c: &Cx, i: usize, args: Vec<Expr>| apps(c.at(ct[i]), args);
         let below = |n: usize| st[n..].to_vec();
@@ -350,15 +351,16 @@ impl Machine<'_> {
                 let r = cont(c, with(&[K::W], m));
                 cons(c, ctor_idx(Ctor::Call), vec![a_ty, s_ty, unpack, lit(self.n, *j as u128), r])
             }
-            Ins::CallIndirect(m) => {
+            Ins::CallIndirect(t) => {
+                let m = tb.get(*t).unwrap_or_else(|| panic!("prog's out_stack rejects CallIndirect({t})")).width;
                 let (s_ty, a_ty) = (ty(c, &st), ty(c, &below(m + 1)));
-                let unpack = self.unpack_indirect(c, *m, s_ty.clone(), a_ty.clone());
+                let unpack = self.unpack_indirect(c, m, s_ty.clone(), a_ty.clone());
                 let r = cont(c, with(&[K::W], m + 1));
-                cons(c, ctor_idx(Ctor::CallIndirect), vec![a_ty, s_ty, unpack, lit(self.n, *m as u128), r])
+                cons(c, ctor_idx(Ctor::CallIndirect), vec![a_ty, s_ty, unpack, lit(self.n, *t as u128), r])
             }
             Ins::If(t, e) => {
-                let th = self.seq(c, f, ct, base, t, below(1), ar, &cont);
-                let el = self.seq(c, f, ct, base, e, below(1), ar, &cont);
+                let th = self.seq(c, f, ct, base, t, below(1), ar, tb, &cont);
+                let el = self.seq(c, f, ct, base, e, below(1), ar, tb, &cont);
                 cons(c, ctor_idx(Ctor::If), vec![ty(c, &below(1)), th, el])
             }
         }
@@ -425,7 +427,7 @@ impl Machine<'_> {
     }
     /// The constructors' meanings.
     fn interp(&self, c: &mut Cx, me: &MeaningEnv) -> Vec<Expr> {
-        let MeaningEnv { r, mem: ms, ch, z, calls, restart, dynamic, direct } = *me;
+        let MeaningEnv { r, mem: ms, ch, z, calls, restart, tables, direct } = *me;
         let mk = ms.mem;
         let (v, v1) = (self.v(), bv_ty(1));
         let w = *self;
@@ -571,9 +573,9 @@ impl Machine<'_> {
             })
         });
         // `\A S unp op rest fr st mu`: `call`'s, but the index is popped (`unp` hands it back with the callee's frame) and
-        // tested against each position of the dynamic set of the operand's width: `(op == w1) chain_w1 ((op == w2) chain_w2
-        // .. z)`, `chain_w = (idx == p1) (call p1) ((idx == p2) (call p2) .. z)`. An index outside the set, and a width
-        // outside the module's, answer `z`. The tests are `eq_bit`, the term the `eq` row is built from, used directly:
+        // tested against each member of the table the operand names: `(op == t1) chain_t1 ((op == t2) chain_t2
+        // .. z)`, `chain_t = (idx == p1) (call p1) ((idx == p2) (call p2) .. z)`. An index outside the table's members, and a
+        // table outside the module's list, answer `z`. The tests are `eq_bit`, the term the `eq` row is built from, used directly:
         // the table need not have an `eq` row. The continuation is bound once, outside every chain.
         let n = self.n;
         let call_indirect = c.lam(sort(2), |c, a| {
@@ -596,9 +598,9 @@ impl Machine<'_> {
                                                     c.lam(mt, |c, mu2| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(y), c.at(below)), c.at(mu2)))
                                                 });
                                                 let mut acc = c.at(z);
-                                                for (width, set) in dynamic.iter().enumerate().rev().filter(|(_, s)| !s.is_empty()) {
+                                                for (t, d) in tables.iter().enumerate().rev().filter(|(_, d)| !d.members.is_empty()) {
                                                     let none = c.at(z);
-                                                    let chain = dispatch_chain(c, set, none, &mut |c, p, rest_of_chain| {
+                                                    let chain = dispatch_chain(c, &d.members, none, &mut |c, p, rest_of_chain| {
                                                         let cond = app2(eq_bit(n), c.at(idx), lit(n, p as u128));
                                                         let enter = match direct.iter().find(|(q, _)| *q == p) {
                                                             Some((_, f)) => app(app2(c.at(*f), c.at(fr2), c.at(mu)), kont),
@@ -606,7 +608,7 @@ impl Machine<'_> {
                                                         };
                                                         pick(c, cond, enter, rest_of_chain)
                                                     });
-                                                    acc = app3(app2(eq_bv(n), c.at(op), lit(n, width as u128)), c.at(r), chain, acc);
+                                                    acc = app3(app2(eq_bv(n), c.at(op), lit(n, t as u128)), c.at(r), chain, acc);
                                                 }
                                                 acc
                                             })

@@ -31,6 +31,21 @@ fn app_(head: Box<Src<'static>>, args: Vec<Src<'static>>) -> Src<'static> {
     Src::apply(crate::wasm::table(), *head, args, false).unwrap()
 }
 
+/// The table list of the width rule, for the tests: table `w` holds the `Pointer` records of width `w`
+/// (`machine::dynamic_set`), for every width up to the widest record or closure call, so `CallIndirect(w)` is a closure
+/// call at width `w`.
+fn by_width(records: &[Option<&Entry>]) -> Vec<Dispatch> {
+    let mut widest = records.iter().flatten().map(|e| e.width).max().unwrap_or(0);
+    for e in records.iter().flatten() {
+        visit_ins(&e.code, &mut |i| {
+            if let Ins::CallIndirect(w) = i {
+                widest = widest.max(*w)
+            }
+        });
+    }
+    (0..=widest).map(|w| Dispatch { width: w, members: dynamic_set(records, w) }).collect()
+}
+
 /// name, arity, code, source
 type Case = (&'static str, usize, Vec<Ins>, Src<'static>);
 
@@ -75,8 +90,8 @@ fn run_with(n: usize, arity: usize, code: &[Ins], mk: &(dyn for<'m> Fn(&'m Machi
                 let entry = Entry { width: arity, env: EnvAccess::Direct, code: code.to_vec() };
                 let f = mk(&w);
                 let module = [Some(ModEntry { entry: &entry, src: &*f })];
-                let stmt = statement(&w, &module, 0);
-                let proof = prove(&w, &module, 0)?;
+                let stmt = statement(&w, &module, 0, &by_width(&records_of(&module)));
+                let proof = prove(&w, &module, 0, &by_width(&records_of(&module)))?;
                 holds(&proof, &stmt)
             })
             .unwrap()
@@ -142,7 +157,8 @@ fn out_of_domain_answers_z() {
             let entry = Entry { width: arity, env: EnvAccess::Direct, code };
             let f = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w0, e, c, mu, &src, k);
             let module = [Some(ModEntry { entry: &entry, src: &f })];
-            let w = widen(&w0, &module);
+            let tables = by_width(&records_of(&module));
+            let w = widen(&w0, &module, &tables);
             // R z Mem al nx ld st a mu ks
             let mut tys = vec![ty!(|_c, _x| sort(0)), ty!(|c, x| c.at(x[0]))];
             tys.extend(statement::mem_tys(w, 2));
@@ -154,7 +170,7 @@ fn out_of_domain_answers_z() {
             let got = tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| {
                 let fuel = c.mark(nat2_lit(2));
                 let ch = c.mark(choose_fn());
-                let sc = Ctxt::new(c, w, &module, ch, fuel, x[0], x[1], MemMarks::of(x, 2)).real(c, 0).sc;
+                let sc = Ctxt::new(c, w, &module, &tables, ch, fuel, x[0], x[1], MemMarks::of(x, 2)).real(c, 0).sc;
                 app(app3(c.at(sc), c.at(x[7]), lit(n, 0), c.at(x[8])), c.at(x[9]))
             });
             let want = tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| c.at(x[1]));
@@ -243,8 +259,8 @@ fn two_entries(n: usize, swap: bool) -> Result<(), String> {
                 let gf = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &g_src, k);
                 let ff = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &f_src, k);
                 let module = [Some(ModEntry { entry: &callee, src: &gf }), Some(ModEntry { entry: &main, src: &ff })];
-                let stmt = statement(&w, &module, 1);
-                let proof = prove(&w, &module, 1)?;
+                let stmt = statement(&w, &module, 1, &by_width(&records_of(&module)));
+                let proof = prove(&w, &module, 1, &by_width(&records_of(&module)))?;
                 holds(&proof, &stmt)
             })
             .unwrap()
@@ -275,7 +291,7 @@ fn sum_loop_against(cl: &Clauses) -> Result<(), String> {
                 let entry = Entry { width: arity, env: EnvAccess::Direct, code };
                 let f = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &src, k);
                 let module = [Some(ModEntry { entry: &entry, src: &f })];
-                holds(&prove(&w, &module, 0)?, &statement_with(&w, &module, 0, cl))
+                holds(&prove(&w, &module, 0, &by_width(&records_of(&module)))?, &statement_with(&w, &module, 0, &by_width(&records_of(&module)), cl))
             })
             .unwrap()
             .join()
@@ -349,16 +365,16 @@ fn the_probe_built_statement_is_the_inline_one() {
     modules.push(dyn_records());
     for recs in &modules {
         let k = recs.len() - 1;
-        on_module(64, recs, |w, module| {
-            let probe = statement(w, module, k);
+        on_module(64, recs, |w, module, tb| {
+            let probe = statement(w, module, k, tb);
             let inline_with = |ch: Expr| {
                 let mut c = Cx::default();
                 let ch = c.mark(ch);
-                statement_in(&mut c, ch, w, module, k, &FIXED)
+                statement_in(&mut c, ch, w, module, k, tb, &FIXED)
             };
             let inline = inline_with(choose_fn());
             assert!(def_eq(&probe, &inline), "entry {k}: the probe-built statement is the inline one");
-            let proof = prove(w, module, k).unwrap_or_else(|e| panic!("entry {k}: {e}"));
+            let proof = prove(w, module, k, tb).unwrap_or_else(|e| panic!("entry {k}: {e}"));
             let inferred = tatic_kernel::infer(&tatic_kernel::Ctx::new(), &proof).unwrap_or_else(|e| panic!("entry {k}: {e}"));
             assert!(inferred == probe, "entry {k}: the proof's inferred type is the statement as built");
             assert!(inferred != inline, "entry {k}: the inline statement lifts apart from the proof");
@@ -369,7 +385,7 @@ fn the_probe_built_statement_is_the_inline_one() {
 }
 
 /// `f` over the module `recs`, on a `CHECK_STACK` thread, each record's source function built by `cps`.
-fn on_module<T: Send>(n: usize, recs: &[Rec], f: impl FnOnce(&Machine<'static>, &[Option<ModEntry>]) -> T + Send) -> T {
+fn on_module<T: Send>(n: usize, recs: &[Rec], f: impl FnOnce(&Machine<'static>, &[Option<ModEntry>], &[Dispatch]) -> T + Send) -> T {
     std::thread::scope(|s| {
         std::thread::Builder::new()
             .stack_size(tatic_kernel::CHECK_STACK)
@@ -383,7 +399,7 @@ fn on_module<T: Send>(n: usize, recs: &[Rec], f: impl FnOnce(&Machine<'static>, 
                     })
                     .collect();
                 let module: Vec<Option<ModEntry>> = recs.iter().zip(&fs).map(|((e, _), f)| Some(ModEntry { entry: e, src: &**f })).collect();
-                f(&w, &module)
+                f(&w, &module, &by_width(&records_of(&module)))
             })
             .unwrap()
             .join()
@@ -417,8 +433,8 @@ fn dyn_records() -> Vec<Rec> {
 /// Whether the entry `k`'s real machine side `hc` and source side `sc`, at fuel 3 and the head word `head`, both answer `z`.
 fn answers_z(recs: &[Rec], k: usize, head: u128) -> (bool, bool) {
     let n = 64;
-    on_module(n, recs, |w0, module| {
-        let w = widen(w0, module);
+    on_module(n, recs, |w0, module, tb| {
+        let w = widen(w0, module, tb);
         let tys = || -> Vec<Ty> {
             let mut tys = vec![ty!(|_c, _x| sort(0)), ty!(|c, x| c.at(x[0]))];
             tys.extend(statement::mem_tys(w, 2));
@@ -434,7 +450,7 @@ fn answers_z(recs: &[Rec], k: usize, head: u128) -> (bool, bool) {
             let got = tele(&mut Cx::default(), &tys(), &mut vec![], &lam, &mut |c, x| {
                 let fuel = c.mark(nat2_lit(3));
                 let ch = c.mark(choose_fn());
-                let re = Ctxt::new(c, w, module, ch, fuel, x[0], x[1], MemMarks::of(x, 2)).real(c, k);
+                let re = Ctxt::new(c, w, module, tb, ch, fuel, x[0], x[1], MemMarks::of(x, 2)).real(c, k);
                 if machine {
                     app3(c.at(re.hc), w.frame(&[lit(n, head)]), c.at(x[7]), c.at(x[8]))
                 } else {
@@ -450,9 +466,9 @@ fn answers_z(recs: &[Rec], k: usize, head: u128) -> (bool, bool) {
 #[test]
 fn prove_takes_a_dynamic_call() {
     let recs = dyn_records();
-    on_module(64, &recs, |w, module| {
-        let stmt = statement(w, module, 2);
-        let proof = prove(w, module, 2)?;
+    on_module(64, &recs, |w, module, tb| {
+        let stmt = statement(w, module, 2, tb);
+        let proof = prove(w, module, 2, tb)?;
         holds(&proof, &stmt)
     })
     .unwrap_or_else(|e| panic!("{e}"));
@@ -480,10 +496,10 @@ fn a_dynamic_call_of_another_width_answers_z() {
 fn call_dyn_finds_a_pointer_record_with_its_env_word() {
     let mut recs = dyn_records();
     recs[0] = rec(2, EnvAccess::Pointer, vec![get(0), get(1), row("sub")], prim("sub", Box::new(Param(0)), Box::new(Param(1))));
-    on_module(64, &recs, |w, module| {
-        shape_check(w.table, &records_of(module))?;
-        let proof = prove(w, module, 2)?;
-        holds(&proof, &statement(w, module, 2))
+    on_module(64, &recs, |w, module, tb| {
+        shape_check(w.table, &records_of(module), tb)?;
+        let proof = prove(w, module, 2, tb)?;
+        holds(&proof, &statement(w, module, 2, tb))
     })
     .unwrap_or_else(|e| panic!("{e}"));
 }
@@ -503,7 +519,7 @@ fn a_closure_call_wider_than_every_record_answers_z() {
 fn prove_refuses_a_dynamic_call_against_a_static_one() {
     let mut recs = dyn_records();
     recs[2].0.code = vec![get(0), konst(32), row("shr_u"), row("wrap"), konst(5), Ins::Call(0)];
-    let err = on_module(64, &recs, |w, module| prove(w, module, 2).map(|_| ())).expect_err("the source dispatches, the code calls");
+    let err = on_module(64, &recs, |w, module, tb| prove(w, module, 2, tb).map(|_| ())).expect_err("the source dispatches, the code calls");
     assert!(err.contains("the machine calls a function but the source branches"), "{err}");
 }
 
@@ -523,7 +539,7 @@ fn a_closure_call_with_its_head_evaluated_once_holds() {
     let code = vec![get(0), Ins::Call(1), set(1), get(1), konst(32), row("shr_u"), row("wrap"), konst(5), get(1), row("wrap"), Ins::CallIndirect(2)];
     let recs = head_once_module(code);
     assert_eq!(recs[2].0.locals(), 2, "the head slot is a local of the entry");
-    on_module(64, &recs, |w, module| holds(&prove(w, module, 2)?, &statement(w, module, 2))).unwrap_or_else(|e| panic!("the head evaluated once: {e}"));
+    on_module(64, &recs, |w, module, tb| holds(&prove(w, module, 2, tb)?, &statement(w, module, 2, tb))).unwrap_or_else(|e| panic!("the head evaluated once: {e}"));
 }
 
 /// The same module with the head lowered twice, as before D6: the machine makes a call the source, which reads the head
@@ -532,7 +548,7 @@ fn a_closure_call_with_its_head_evaluated_once_holds() {
 fn a_closure_call_with_its_head_evaluated_twice_is_rejected() {
     let code = vec![get(0), Ins::Call(1), konst(32), row("shr_u"), row("wrap"), konst(5), get(0), Ins::Call(1), row("wrap"), Ins::CallIndirect(2)];
     let recs = head_once_module(code);
-    let err = on_module(64, &recs, |w, module| prove(w, module, 2).map(|_| ())).expect_err("the head is read once");
+    let err = on_module(64, &recs, |w, module, tb| prove(w, module, 2, tb).map(|_| ())).expect_err("the head is read once");
     assert!(err.contains("the machine calls a function but the source"), "{err}");
 }
 
@@ -556,9 +572,10 @@ fn call_rule_pads_only_records_holding_a_br() {
 fn a_dynamic_cycle_is_found() {
     let reach = vec![get(1), konst(32), row("shr_u"), row("wrap"), konst(1), get(1), row("wrap"), Ins::CallIndirect(2)];
     let (a, mut b) = (Entry { width: 2, env: EnvAccess::Pointer, code: reach.clone() }, Entry { width: 2, env: EnvAccess::Pointer, code: reach });
-    assert!(call_cycle(&[Some(&a), Some(&b)]).is_some());
+    let tables = by_width(&[Some(&a), Some(&b)]);
+    assert!(call_cycle(&[Some(&a), Some(&b)], &tables).is_some());
     b.code = vec![get(1)];
-    assert_eq!(call_cycle(&[Some(&a), Some(&b)]), None, "a self-edge and an edge to 1 are no cycle");
+    assert_eq!(call_cycle(&[Some(&a), Some(&b)], &tables), None, "a self-edge and an edge to 1 are no cycle");
 }
 
 /// `prove` refuses a cyclic module itself, in a release build too, for a caller that skipped the gate's `call_cycle`.
@@ -566,7 +583,7 @@ fn a_dynamic_cycle_is_found() {
 fn prove_refuses_a_dynamic_cycle() {
     let reach = vec![get(1), konst(32), row("shr_u"), row("wrap"), konst(1), get(1), row("wrap"), Ins::CallIndirect(2)];
     let recs = vec![rec(2, EnvAccess::Pointer, reach.clone(), Param(1)), rec(2, EnvAccess::Pointer, reach, Param(1))];
-    let err = on_module(64, &recs, |w, module| prove(w, module, 0).map(|_| ())).expect_err("a cycle is refused");
+    let err = on_module(64, &recs, |w, module, tb| prove(w, module, 0, tb).map(|_| ())).expect_err("a cycle is refused");
     assert!(err.contains("cycle"), "{err}");
 }
 
@@ -582,10 +599,10 @@ fn factorial_in_the_pointer_layout_is_proved() {
     let again = Call(None, vec![Param(0), prim("sub", Box::new(Param(1)), Box::new(Lit(1)))]);
     let src = iff("le", Box::new(Param(1)), Box::new(Lit(1)), Box::new(Lit(1)), Box::new(prim("mul", Box::new(Param(1)), Box::new(again))));
     let recs = vec![rec(2, EnvAccess::Pointer, code, src)];
-    on_module(64, &recs, |w, module| {
-        shape_check(w.table, &records_of(module))?;
-        let proof = prove(w, module, 0)?;
-        holds(&proof, &statement(w, module, 0))
+    on_module(64, &recs, |w, module, tb| {
+        shape_check(w.table, &records_of(module), tb)?;
+        let proof = prove(w, module, 0, tb)?;
+        holds(&proof, &statement(w, module, 0, tb))
     })
     .unwrap_or_else(|e| panic!("{e}"));
 }
@@ -619,7 +636,7 @@ fn a_call_whose_returned_memory_is_dropped_is_rejected() {
                 };
                 let ff = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| e.call(c, 0, &[e.params[0]], mu, &|c, v, _after| k(c, v, mu));
                 let module = [Some(ModEntry { entry: &callee, src: &gf }), Some(ModEntry { entry: &main, src: &ff })];
-                prove(&w, &module, 1).map(|_| ())
+                prove(&w, &module, 1, &by_width(&records_of(&module))).map(|_| ())
             })
             .unwrap()
             .join()
@@ -645,7 +662,7 @@ fn a_call_whose_memory_argument_disagrees_is_rejected() {
                 // the source calls with the memory from before the store
                 let ff = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| e.call(c, 0, &[e.params[0]], mu, k);
                 let module = [Some(ModEntry { entry: &callee, src: &gf }), Some(ModEntry { entry: &main, src: &ff })];
-                prove(&w, &module, 1).map(|_| ())
+                prove(&w, &module, 1, &by_width(&records_of(&module))).map(|_| ())
             })
             .unwrap()
             .join()

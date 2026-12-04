@@ -1,5 +1,4 @@
 (module
-  (type $ty2 (func (param i32) (param i64) (result i64)))
   (memory 1)
   (global $hp (mut i32) (i32.const 0))
   (func $alloc (param $n i32) (result i32)
@@ -35,8 +34,9 @@
   )
   (export "hp" (global $hp))
   (export "memory" (memory 0))
-  (table 3 funcref)
-  (elem (i32.const 0) $c0 $c1 $c2)
+  (table $t0 3 funcref)
+  (elem (table $t0) (i32.const 1) func $c1)
+  (elem (table $t0) (i32.const 2) func $c2)
   (func $c0 (param i64) (param i64) (result i64)
     (local i64)
     i64.const 0
@@ -111,7 +111,7 @@
     i64.const 100
     local.get 0
     i32.wrap_i64
-    call_indirect (type $ty2)
+    call_indirect $t0 (param i32) (param i64) (result i64)
   )
   (export "f" (func $f))
 )

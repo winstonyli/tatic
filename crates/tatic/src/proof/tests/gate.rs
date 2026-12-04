@@ -13,7 +13,7 @@ use crate::support::samples::{
     non_tail_closure_carrying_recursion,
     tail_recursive_loop_with_pap_producing_root_self_call_arg, twice, twice_inc_5,
 };
-use crate::testing::ins_mutate::with_entry;
+use crate::testing::ins_mutate::{table_index, with_entry};
 use crate::testing::test_corpus::doubling;
 
 /// The term the gate sees (the specialised one, if `specialise` changed it) and its compiled fragment.
@@ -516,7 +516,7 @@ fn gate_accepts_mixed_tail_and_non_tail_calls() {
 fn a_pointer_record_passes_the_shape_check() {
     let get1 = Ins::Row { name: "local.get", operand: 1 };
     let e = tatic_wasm::machine::Entry { width: 2, env: tatic_wasm::machine::EnvAccess::Pointer, code: vec![get1] };
-    assert_eq!(tatic_wasm::machine::shape_check(tatic_wasm::wasm::table(), &[Some(&e)]), Ok(()));
+    assert_eq!(tatic_wasm::machine::shape_check(tatic_wasm::wasm::table(), &[Some(&e)], &[]), Ok(()));
 }
 
 #[test]
@@ -730,7 +730,7 @@ fn a_closure_call_beside_a_text_slot_is_not_covered() {
 fn a_closure_cycle_is_not_covered() {
     let (s, h, frag) = uncompiled("(lam (x) (let (f (lam (y) (let (g (lam (z) (add z 1))) (g 1)))) (f 5)))");
     let records = frag.records();
-    let cycle = tatic_wasm::machine::statement::call_cycle(&records);
+    let cycle = tatic_wasm::machine::statement::call_cycle(&records, &frag.tables);
     let shown = format!("{:?}", frag.module);
     assert!(cycle.is_some(), "the fragment has no cycle: {shown}");
     let v = gate_big(s, h, frag);
@@ -742,7 +742,7 @@ fn a_closure_cycle_is_not_covered() {
 fn a_dropped_closure_call_is_rejected_by_pairing() {
     let (s, h, frag) = compiled(&non_tail_closure_carrying_recursion);
     // the head is held in a scratch slot (D6): the call reads it back as `local.get S; wrap; call_indirect 2`
-    let is_tail = |w: &[Ins]| matches!(w, [Ins::Row { name: "local.get", .. }, Ins::Row { name: "wrap", .. }, Ins::CallIndirect(2)]);
+    let is_tail = |w: &[Ins]| matches!(w, [Ins::Row { name: "local.get", .. }, Ins::Row { name: "wrap", .. }, Ins::CallIndirect(_)]);
     let shown = format!("{:?}", frag.module);
     let hit = std::cell::Cell::new(false);
     let bad = rewrite_code(frag, &|code| {
@@ -762,7 +762,7 @@ fn a_dropped_closure_call_is_rejected_by_pairing() {
 fn a_pointer_record_calling_its_own_arity_pairs() {
     let (s, h, frag) = uncompiled("(lam (x) (let (f (lam (y) (y 1))) (f (lam (z) (add z 1)))))");
     let shown = format!("{:?}", frag.module);
-    let own = frag.records().iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.width == 2 && r.code.contains(&Ins::CallIndirect(2)));
+    let own = frag.records().iter().flatten().any(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer && r.width == 2 && r.code.contains(&Ins::CallIndirect(table_index(&frag, 2))));
     assert!(own, "no Pointer record of arity 1 calls arity 1 in {shown}");
     let v = gate_big(s, h, frag);
     assert_eq!(v, Verdict::Accepted, "for {shown}");
@@ -830,8 +830,7 @@ fn nests(s: &TermStore, frag: &CompiledFragment) -> bool {
 fn a_unary_module_reads_a_two_argument_call_as_nested() {
     let (s, h, frag) = lowered("(lam (x) (let (f (lam (y) (if (lt 0 y) (lam (z) z) (lam (z) (add z 1))))) (f 1 2)))");
     let shown = format!("{:?}", frag.module);
-    let records = frag.records();
-    assert!(!records.iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(3))), "a call_indirect 3 in {shown}");
+    assert!(!frag.tables.is_empty() && frag.tables.iter().all(|d| d.width != 3), "a table of width 3 (or none) in {shown}");
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::Accepted), "{v:?} for {shown}");
 }
@@ -845,7 +844,7 @@ fn a_unary_four_argument_closure_call_nests() {
     let b = format!("(lam (b) (if (lt 0 b) {c} {c}))");
     let (s, h, frag) = lowered(&format!("(lam (x) (let (f (lam (a) (if (lt 0 a) {b} {b}))) (f 1 2 3 4)))"));
     let shown = format!("{:?}", frag.module);
-    assert!(!frag.records().iter().flatten().any(|r| r.code.contains(&Ins::CallIndirect(5))), "a call_indirect 5 in {shown}");
+    assert!(!frag.tables.is_empty() && frag.tables.iter().all(|d| d.width != 5), "a table of width 5 (or none) in {shown}");
     let pointers = frag.records().into_iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).collect::<Vec<_>>();
     assert!(!pointers.is_empty() && pointers.iter().all(|r| r.width == 2), "{shown}");
     assert!(nests(&s, &frag), "{shown}");
