@@ -43,7 +43,11 @@ fn row(name: &'static str) -> Ins {
 fn frag(h: Hash, arity: usize, code: Vec<Ins>) -> CompiledFragment {
     CompiledFragment {
         arity,
-        module: vec![Item::Func { pos: 0, entry: Entry { width: arity, env: EnvAccess::Direct, code }, source: Some(h) }],
+        module: vec![
+            Item::Text(tatic_wasm::print::header_text(false)),
+            Item::Func { pos: 0, entry: Entry { width: arity, env: EnvAccess::Direct, code }, source: Some(h) },
+            Item::Text(tatic_wasm::print::FOOTER.to_string()),
+        ],
         tables: vec![],
         needs_hp_reset: false,
         entry_pos: 0,

@@ -786,10 +786,9 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
     // parameter (§42). So this test fails on a mismatch only with the typing
     // gate disabled together with that refusal (the proof gate alone no
     // longer matters here, checked 2026-12-04). The wrong-arity closure
-    // (§40) installs soundly (per-site classes), so only agreement is
-    // asserted of it; its installs are guarded by the `gate_reach` tests
-    // (PARKED.md, "Fuzz guard installs"). Of 600 seeds (run
-    // `2026-12-04-cc-s2-t4-red`) 132 install, 44, 40 and 48 per loop host.
+    // (§40) installs soundly (per-site classes), so agreement and that some
+    // install (per loop host) are asserted of it, not a decline. Of 600
+    // seeds (run `2026-12-04-cc-s2-t4-red`) 132 install: 44, 40, 48.
     const SEEDS: u64 = 600;
     const ARGS: [i64; 5] = [0, 1, -1, 7, OFF_SAMPLE];
     // What happened to each term (printed): declined as ill-typed, for want
@@ -837,10 +836,11 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
     // generator has stopped testing what it is for.
     for (h, host) in HOSTS.iter().enumerate() {
         for (k, kind) in WRONG_KINDS.iter().enumerate() {
-            if k == 3 || (h == 3 && k != 1) {
+            if h == 3 && k != 1 {
                 continue;
             }
-            assert!(tally[h][k][0] > 0, "{host}, {kind}: never reached the {} gate", OUTCOMES[0]);
+            let o = if k == 3 { 2 } else { 0 };
+            assert!(tally[h][k][o] > 0, "{host}, {kind}: never reached the {} outcome", OUTCOMES[o]);
         }
     }
     assert_no_ir_failures();

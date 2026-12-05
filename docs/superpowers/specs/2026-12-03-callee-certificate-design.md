@@ -26,8 +26,8 @@ first holds by construction, the second by the gate's width check and the third 
   width set and wasm's typed dispatch makes F1 true. A class smaller than the width set breaks F1 unless the wasm
   itself is narrowed.
 - **F2, the source reading is the term.** `S` contains every closure the interpreter can enter at the site, so `z`
-  never stands where the interpreter has a value. Today `S` is the width set and the gate shows, by its own reading
-  of the term, that no call reaches a closure of another width: `crates/tatic/src/proof/gate/widths.rs`, a union-find
+  never stands where the interpreter has a value. Before stage 2, `S` was the width set and the gate showed, by its own reading
+  of the term, that no call reaches a closure of another width: `widths.rs` (stage 2 turned it into `gate/reach.rs`, seeded with positions), a union-find
   over value slots seeded with each lambda's arity (its module doc has the soundness argument). That reading already
   groups the slots a closure can move between; it keeps only the widths.
 - **F3, well typed.** Compiled words are untyped, so an `Int` called returns garbage. Held by `typing.rs#well_typed`
@@ -183,7 +183,7 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
   *Built* (Task 2b, 2026-12-04; `machine.rs#named_tables`, `MeaningEnv::named`, `G::bm` the one constructor): on this branch's
   stage-1 gate the first work count summed over the 60 census and shape rows falls from 7,482,676 to 7,070,114 (0.945; 21 rows
   move, none rises, the largest closure rows most: `depth_1_width_64` 962,413 to 678,942) and the second from 4,715,284 to
-  4,685,946; verdicts equal (`verdicts_match`). The break attempts are `proof/tests/gate_widths.rs#call_indirect_mutants_keep_their_layers`
+  4,685,946; verdicts equal (`verdicts_match`). The break attempts are `proof/tests/gate_reach.rs#call_indirect_mutants_keep_their_layers`
   (10 fixtures compile, 1 is `NotCovered` unmutated: a call cycle until classes), with per-fixture histograms equal before and after.
 - **D2 Positions.** `compile.rs#Combinators` gives every lambda occurrence its own position: always unshare, which
   removes the cycle pre-check, the second build and a decision. Stage 2 measures it on the 1058 terms the gate Accepts

@@ -1,6 +1,7 @@
 //! WAT text for a function body: each `Ins` prints one fixed line shape at its depth (spec
-//! 2026-11-08-v07-straight-line-gate-design.md, section 5), and the module's tables (`print_tables`). The rest of the module
-//! scaffolding stays with the lowering in tatic.
+//! 2026-11-08-v07-straight-line-gate-design.md, section 5), the module's tables (`print_tables`) and the rest of the module's
+//! scaffolding (`header_text`, the bump allocator, `FOOTER`): the one text of it, which the lowering emits and the proof gate
+//! requires a fragment's `Item::Text` to equal exactly (`proof::gate::header_check`).
 use super::*;
 use machine::{holds_br, Dispatch, EnvAccess, Entry, Ins, Table};
 
@@ -192,4 +193,68 @@ fn a_table_prints_its_segments_and_call_indirect_its_table() {
         print_body(&t, &tables, &[Ins::CallIndirect(1)], 2, tail, 0, &mut out);
         assert_eq!(out, "  call_indirect $t1 (param i32) (param i64) (param i64) (result i64)\n");
     }
+}
+
+/// A WebAssembly memory page.
+pub const PAGE_BYTES: usize = 65536;
+
+/// The module's closing text: the entry's export and the module's close.
+pub const FOOTER: &str = "  (export \"f\" (func $f))\n)\n";
+
+/// The module's opening text, before its tables and functions: `(module`, and for a module that allocates (`alloc`) the
+/// allocator, the exported `"hp"` global (so `jit.rs` can reset it before every top-level call; resetting inside `$f` would
+/// free closures a non-tail self-call still uses, see `CompiledFragment::needs_hp_reset`) and the exported `"memory"` (so
+/// tests can watch memory stay bounded). A fragment's text is this and `FOOTER` and nothing else, or the gate rejects it.
+pub fn header_text(alloc: bool) -> String {
+    let mut w = String::from("(module\n");
+    if alloc {
+        emit_allocator(&mut w);
+        w.push_str("  (export \"hp\" (global $hp))\n");
+        w.push_str("  (export \"memory\" (memory 0))\n");
+    }
+    w
+}
+
+/// Emits a bump allocator: one page (64KiB) of linear memory, a mutable global `$hp` tracking the next free byte, and an
+/// `$alloc` function that hands out `$n` bytes at a time, growing the memory (via `memory.grow`) whenever `$hp` would run
+/// past the end of what's currently allocated. Never reclaimed: compiled instances are short-lived and per-call (see
+/// `jit.rs`). The lowering emits it only when something allocates (a combinator with a non-empty environment).
+pub fn emit_allocator(w: &mut String) {
+    fn line(w: &mut String, indent: usize, s: &str) {
+        w.push_str(&" ".repeat(indent));
+        w.push_str(s);
+        w.push('\n');
+    }
+    w.push_str("  (memory 1)\n");
+    w.push_str("  (global $hp (mut i32) (i32.const 0))\n");
+    w.push_str("  (func $alloc (param $n i32) (result i32)\n");
+    w.push_str("    (local $base i32)\n");
+    w.push_str("    (local $need i32)\n");
+    for l in ["global.get $hp", "local.set $base", "local.get $base", "local.get $n", "i32.add", "local.set $need"] {
+        line(w, 4, l);
+    }
+    // Grow if $need would exceed the current memory size in bytes.
+    for l in ["local.get $need", "memory.size"] {
+        line(w, 4, l);
+    }
+    line(w, 4, &format!("i32.const {PAGE_BYTES}"));
+    for l in ["i32.mul", "i32.gt_u", "if"] {
+        line(w, 4, l);
+    }
+    // pages_needed = ceil(($need - current_bytes) / PAGE_BYTES)
+    for l in ["local.get $need", "memory.size"] {
+        line(w, 6, l);
+    }
+    line(w, 6, &format!("i32.const {PAGE_BYTES}"));
+    for l in ["i32.mul", "i32.sub", "i32.const 65535", "i32.add"] {
+        line(w, 6, l);
+    }
+    line(w, 6, &format!("i32.const {PAGE_BYTES}"));
+    for l in ["i32.div_u", "memory.grow", "drop"] {
+        line(w, 6, l);
+    }
+    for l in ["end", "local.get $need", "global.set $hp", "local.get $base"] {
+        line(w, 4, l);
+    }
+    w.push_str("  )\n");
 }

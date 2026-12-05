@@ -1,6 +1,6 @@
 //! Lowers `ir::Module` to WebAssembly text (WAT), one template per IR node
-//! (`Lowering::node`). The module-level template (the bump
-//! allocator) is in `lower_wat/templates.rs`. Every representation choice lives here;
+//! (`Lowering::node`). The module-level text (the bump allocator) is
+//! `tatic_wasm::print::header_text`, which the proof gate requires. Every representation choice lives here;
 //! `compile.rs` decides only term shape and builds the IR.
 //!
 //! Every call (`SelfCall`, `CallKnown`) lowers to `Ins::Call(position)`; then
@@ -20,7 +20,7 @@
 //! and a pointer into linear memory (high 32 bits) to that closure's
 //! *environment* -- the captured values it closed over, laid out as
 //! consecutive `i64` slots and allocated by the bump allocator (see
-//! `emit_allocator`) at the point the closure is created. A
+//! `tatic_wasm::print::emit_allocator`) at the point the closure is created. A
 //! *non-capturing* lambda ("known function"/"known call" in the compiler
 //! literature) still needs no environment at all -- its pointer half is
 //! just `0`, a constant, and its env word (slot 0) goes unread -- so this
@@ -141,14 +141,14 @@ use std::cell::Cell;
 use hashbrown::HashSet;
 
 use tatic_wasm::machine::{Class, Dispatch, EnvAccess, Entry, Ins};
-use tatic_wasm::print::map_tail_calls;
+use tatic_wasm::print::{header_text, map_tail_calls, FOOTER};
 
 use crate::jit::compile::{CompiledFragment, Item};
 use crate::jit::ir::{Func, Module, Node, Read};
 use crate::lang::term::PrimOp;
 
-pub(super) mod templates;
-use templates::*;
+#[cfg(test)]
+mod templates;
 
 /// Lowers a well-formed module (`ir::check`) to WAT, its closure calls dispatching over `sites`: the class of each
 /// owner's `call_indirect`s in emission order, by module position, the entry last (`reach::Reach::sites`, the gate's
@@ -170,23 +170,11 @@ pub(crate) fn lower(m: &Module, sites: &[Vec<Dispatch>]) -> Option<CompiledFragm
     }
     (!lw.short && lw.tables.len() <= MAX_TABLES).then_some(())?;
     let tables = lw.tables;
-    let mut w = String::new();
-    w.push_str("(module\n");
     let needs_alloc = m.combinators.iter().enumerate().any(|(idx, f)| f.env_len > 0 && !lw.direct.contains(&idx));
-    if needs_alloc {
-        emit_allocator(&mut w);
-        // Exported so `jit.rs` can reset it before every top-level call.
-        // Resetting inside `$f` would be unsound: a non-tail self-call
-        // re-enters `$f` and would free closures still in use. See
-        // `CompiledFragment::needs_hp_reset`.
-        w.push_str("  (export \"hp\" (global $hp))\n");
-        // Exported only so tests can watch memory stay bounded.
-        w.push_str("  (export \"memory\" (memory 0))\n");
-    }
-    let mut module = vec![Item::Text(w)];
+    let mut module = vec![Item::Text(header_text(needs_alloc))];
     module.extend(combinators);
     module.push(entry);
-    module.push(Item::Text("  (export \"f\" (func $f))\n)\n".to_string()));
+    module.push(Item::Text(FOOTER.to_string()));
 
     Some(CompiledFragment { arity: m.entry.arity, module, tables, needs_hp_reset: needs_alloc, entry_pos: n })
 }
@@ -196,8 +184,6 @@ const MAX_TABLES: usize = 100;
 
 /// Bytes per value slot (an `i64`): the stride of environments and call frames in linear memory.
 const WORD_BYTES: usize = 8;
-/// A WebAssembly memory page.
-const PAGE_BYTES: usize = 65536;
 
 /// Every combinator that is only ever called directly: never packed into a
 /// value. Nothing

@@ -277,7 +277,7 @@ fn memory_rows_agree_with_wasmtime_on_alloc() {
     let t = tatic_wasm::wasm::table();
     let line = |name: &str, k: i64| (t.row(name).unwrap_or_else(|| panic!("no row {name}")).line)(k);
     let mut w = String::from("(module\n");
-    crate::jit::lower_wat::templates::emit_allocator(&mut w);
+    tatic_wasm::print::emit_allocator(&mut w);
     w.push_str(&format!("  (func (export \"bump\") (param i32) (result i32) local.get 0 {})\n", line("alloc", 0)));
     w.push_str(&format!(
         "  (func (export \"cells\") (param i64) (result i64 i64 i64) (local $p i32)

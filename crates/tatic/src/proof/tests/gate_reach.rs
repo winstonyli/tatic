@@ -375,6 +375,18 @@ fn a_header_text_that_declares_dispatch_is_rejected() {
 ");
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, _)), "appended to the header: {v:?}");
+    // bare instructions in the allocator (no folded form): the header is the lowering's text exactly, so a forged `$alloc`
+    // that edits a table, and a real one with one instruction changed, are rejected, and so is a header whose allocator the
+    // fragment's `needs_hp_reset` does not name
+    let forged = tatic_wasm::print::header_text(true).replace("i32.add", "i32.const 1 ref.null func table.set $t0 i32.add");
+    let changed = tatic_wasm::print::header_text(true).replace("i32.add", "i32.sub");
+    for (what, text, hp) in [("a forged allocator", forged, true), ("a changed allocator", changed, true), ("an allocator the flag does not name", tatic_wasm::print::header_text(true), false)] {
+        let (s, h, mut frag) = lowered_with(TWO_WIDTHS, checked);
+        frag.module[0] = Item::Text(text);
+        frag.needs_hp_reset = hp;
+        let v = gate_big(s, h, frag);
+        assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, m) if m.contains("header")), "{what}: {v:?}");
+    }
 }
 
 /// A table of width 0 is empty (no record has width 0) and prints a type with one parameter where the machine pops none: a

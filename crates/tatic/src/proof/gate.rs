@@ -17,6 +17,7 @@ use tatic_wasm::machine::sim::prove;
 use tatic_wasm::machine::source::{src_fn, Src, CELL_BYTES};
 use tatic_wasm::machine::statement::{call_cycle, statement, ModEntry, SrcFn};
 use tatic_wasm::machine::{shape_check, visit_ins, Class, Dispatch, EnvAccess, Entry, Ins, Machine, Table};
+use tatic_wasm::print::{header_text, FOOTER};
 
 use crate::jit::compile::{CompiledFragment, Item};
 use crate::jit::shape::{classify, free_vars, peel, Shape};
@@ -252,92 +253,27 @@ pub(crate) fn source_fn<'s>(
 /// The fragment's untyped text is the lowering's scaffolding and nothing else (trusted), run first in `build`. The printed
 /// module is the `Item::Text` scaffolding, the typed `tables` (printed as `table` and `elem` lines) and the functions, so a
 /// Text that declares a table, an elem segment, a `call_indirect`, a start function, a data segment, an import or another
-/// function of its own puts behaviour in the module that the machine and the statement never see. An allowlist of the
-/// forms the lowering emits (`(module`, `(memory 0|1)`, `(global $hp`, `(func $alloc`, `(func $f` in the export, `(param`,
-/// `(result`, `(local`, `(mut`, `(i32.const` and `(export "hp"|"memory"|"f"`), read by tokens, not text: the head after a
-/// paren is found past whitespace and comments (`;;` to the line end, nested `(; ;)`), which WAT allows anywhere, and a
-/// string is skipped whole. The allocator's instructions are bare, so a form of any other head is not the lowering's.
-/// Each run of adjacent Text items is read as one (a keyword split across two is still one).
+/// function of its own, or an allocator that edits a table or hands out overlapping blocks, puts behaviour in the module that
+/// the machine and the statement never see. So the text is exactly `tatic_wasm::print`'s: before the first function
+/// `header_text(needs_hp_reset)`, after the last `FOOTER`, none between (adjacent Text items are one run), compared as text, so
+/// no tokenizer reads it and no form is allowed that the lowering does not emit.
 fn header_check(frag: &CompiledFragment) -> Result<(), String> {
-    /// The index past whitespace and comments from `i`; `None` for a comment that does not end.
-    fn trivia(b: &[u8], mut i: usize) -> Option<usize> {
-        loop {
-            match b.get(i..) {
-                Some([c, ..]) if c.is_ascii_whitespace() => i += 1,
-                Some([b';', b';', ..]) => i += b[i..].iter().position(|&c| c == b'\n').unwrap_or(b.len() - i),
-                Some([b'(', b';', ..]) => {
-                    let (mut depth, mut j) = (1, i + 2);
-                    while depth > 0 {
-                        match b.get(j..)? {
-                            [b'(', b';', ..] => (depth, j) = (depth + 1, j + 2),
-                            [b';', b')', ..] => (depth, j) = (depth - 1, j + 2),
-                            _ => j += 1,
-                        }
-                    }
-                    i = j;
-                }
-                _ => return Some(i),
-            }
-        }
-    }
-    /// The token at `i` (a string whole, an atom up to a delimiter, or one paren) and the index after it.
-    fn token(b: &[u8], i: usize) -> Option<(&[u8], usize)> {
-        let j = match *b.get(i)? {
-            b'"' => {
-                let mut j = i + 1;
-                while *b.get(j)? != b'"' {
-                    j += if b[j] == b'\\' { 2 } else { 1 };
-                }
-                j + 1
-            }
-            b'(' | b')' => i + 1,
-            _ => i + b[i..].iter().position(|c| c.is_ascii_whitespace() || matches!(c, b'(' | b')' | b'"' | b';')).unwrap_or(b.len() - i).max(1),
-        };
-        Some((b.get(i..j)?, j))
-    }
-    fn lowering_text(text: &str) -> bool {
-        let b = text.as_bytes();
-        if text.contains("call_indirect") {
-            return false;
-        }
-        let mut i = 0;
-        loop {
-            let Some(at) = trivia(b, i) else { return false };
-            if at >= b.len() {
-                return true;
-            }
-            let Some((tok, next)) = token(b, at) else { return false };
-            i = next;
-            if tok != b"(" {
-                continue;
-            }
-            let Some(h) = trivia(b, i) else { return false };
-            let Some((head, after)) = token(b, h) else { return false };
-            let Some(a) = trivia(b, after) else { return false };
-            let arg = token(b, a).map_or(&b""[..], |(t, _)| t);
-            let ok = match head {
-                b"module" | b"mut" | b"i32.const" | b"param" | b"result" | b"local" => true,
-                b"memory" => matches!(arg, b"0" | b"1"),
-                b"global" => arg == b"$hp",
-                b"func" => matches!(arg, b"$alloc" | b"$f"),
-                b"export" => matches!(arg, b"\"hp\"" | b"\"memory\"" | b"\"f\""),
-                _ => false,
-            };
-            if !ok {
-                return false;
-            }
-        }
-    }
-    let mut run = String::new();
-    for item in frag.module.iter().map(Some).chain([None]) {
+    let mut runs = vec![String::new()];
+    for item in &frag.module {
         match item {
-            Some(Item::Text(s)) => run.push_str(s),
-            _ => {
-                if !lowering_text(&run) {
-                    return Err("the module's header text is not the lowering's scaffolding: a table, an elem segment, a call_indirect or another form is the typed items' to declare".into());
-                }
-                run.clear();
-            }
+            Item::Text(s) => runs.last_mut().expect("one run").push_str(s),
+            _ => runs.push(String::new()),
+        }
+    }
+    let last = runs.len() - 1;
+    for (i, run) in runs.iter().enumerate() {
+        let want = match i {
+            0 => header_text(frag.needs_hp_reset),
+            _ if i == last => FOOTER.to_string(),
+            _ => String::new(),
+        };
+        if *run != want {
+            return Err(format!("the module's header text (run {i}) is not the lowering's scaffolding: a table, an elem segment, a call_indirect or another form is the typed items' to declare"));
         }
     }
     Ok(())
