@@ -854,9 +854,9 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
     // drop, not hidden behind the "agree" check a term that fell back to the interpreter satisfies trivially.
     // Every seed compiles except those whose module needs more than the 100 tables wasm allows (`lower` declines
     // them, `compile::Decline::TableCap`): 4 of the 300, by decision 2026-12-05 (the cap stays, the terms run
-    // interpreted). Each uncompiled seed must be declined for exactly that reason, and at most MAX_CAPPED may be.
+    // interpreted). Each uncompiled seed must be declined for exactly that reason, and exactly CAPPED are.
     const SEEDS: u64 = 300;
-    const MAX_CAPPED: u32 = 4;
+    const CAPPED: u32 = 4;
     const TRIALS_PER_SEED: u32 = 12;
     const SAMPLE_VALUES: [i64; 7] = [0, 1, -1, 2, -3, 10, -20];
 
@@ -903,8 +903,8 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
     }
 
     assert!(
-        capped_count <= MAX_CAPPED,
-        "{capped_count}/{SEEDS} well-typed over-application terms need more than the 100 tables a wasm module may have (measured {MAX_CAPPED})"
+        capped_count == CAPPED,
+        "{capped_count}/{SEEDS} well-typed over-application terms need more than the 100 tables a wasm module may have (measured {CAPPED})"
     );
     assert!(
         kernel_verified_count > 0,

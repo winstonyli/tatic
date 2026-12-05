@@ -19,7 +19,7 @@ const FLOWS: &[(&str, &str)] = &[
     ("argument-through-an-unknown-call", "(lam (n) (let (app (lam (f x) (f x))) (app (lam (y) (add y n)) n)))"),
     ("argument-through-two-unknown-calls", "(lam (n) (let (app (lam (f x) (f x))) (let (twice (lam (g y) (app g (app g y)))) (twice (lam (z) (add z n)) n))))"),
     ("if-of-closures-through-an-unknown-call", "(lam (n) (let (app (lam (f x) (f x))) (app (if (eq n 1000) (lam (y) (add y 1)) (lam (y) (sub y 1))) n)))"),
-    ("result-of-an-unknown-call", "(lam (n) (let (mk (lam (k) (lam (y) (add y k)))) (let (g (mk n)) (g 3))))"),
+    ("result-of-an-unknown-call", "(lam (n) (let (app (lam (f x) (f x))) (let (mk (lam (k) (if (eq k 1000) (lam (y) (add y k)) (lam (y) (sub y k))))) (let (g (app mk n)) (g 3)))))"),
     ("loop-carried-closure", "(lam (n) ((rec f (k g) (if (le k 0) (g n) (f (sub k 1) g))) 3 (lam (x) (add x 1))))"),
     ("closure-passed-down-a-chain", "(lam (n) (let (a (lam (f) (f n))) (let (b (lam (g) (a g))) (b (lam (y) (add y 1))))))"),
 ];
