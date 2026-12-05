@@ -781,16 +781,18 @@ fn gen_wrong_off_sample(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, usize
 fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
     // Every term here passes `verify()`'s samples wherever it compiles,
     // since its bad branch is taken only at `OFF_SAMPLE`. What keeps each
-    // compiled form out is a static gate: `typing::well_typed` for the
-    // ill-typed branches (§38), the universal-proof gate for the closure of
-    // the wrong arity (§40). The proof gate also keeps out every ill-typed
-    // branch here on its own, once it refuses theorems about a called
+    // ill-typed form out is a static gate: `typing::well_typed` (§38), and
+    // the proof gate on its own once it refuses theorems about a called
     // parameter (§42). So disabling the proof gate fails this test on a
     // mismatch, and disabling the typing gate does so only together with
-    // that refusal.
+    // that refusal. The closure of the wrong arity (§40) is no longer
+    // declined (the gate's per-site classes make its call sound), so only
+    // agreement is asserted of it. Tally of the 600 seeds (run
+    // `2026-12-04-cc-s2-t4-red`): installed 44, 40 and 48 in the three loop
+    // hosts (132; the spec's 133 were the prototype's), no proof once.
     const SEEDS: u64 = 600;
     const ARGS: [i64; 5] = [0, 1, -1, 7, OFF_SAMPLE];
-    // What happened to each term: declined as ill-typed, declined for want
+    // What happened to each term (printed): declined as ill-typed, for want
     // of a universal proof, installed, or never compiled at all.
     const OUTCOMES: [&str; 4] = ["ill-typed", "no proof", "installed", "not compiled"];
 
@@ -830,17 +832,15 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
             eprintln!("compile_fuzz off-sample: {host}, {kind}: {}", counts.join(", "));
         }
     }
-    // Each ill-typed kind reaches the typing gate, and the wrong arity the
-    // proof gate, in every host (the called-parameter host builds only
-    // "Int called"); otherwise the generator has stopped testing what it
-    // is for.
+    // Each ill-typed kind reaches the typing gate in every host (the
+    // called-parameter host builds only "Int called"); otherwise the
+    // generator has stopped testing what it is for.
     for (h, host) in HOSTS.iter().enumerate() {
         for (k, kind) in WRONG_KINDS.iter().enumerate() {
-            if h == 3 && k != 1 {
+            if k == 3 || (h == 3 && k != 1) {
                 continue;
             }
-            let gate = if k == 3 { 1 } else { 0 };
-            assert!(tally[h][k][gate] > 0, "{host}, {kind}: never reached the {} gate", OUTCOMES[gate]);
+            assert!(tally[h][k][0] > 0, "{host}, {kind}: never reached the {} gate", OUTCOMES[0]);
         }
     }
     assert_no_ir_failures();

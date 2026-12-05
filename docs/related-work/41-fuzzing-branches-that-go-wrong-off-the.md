@@ -33,6 +33,12 @@ Early versions lost about half of the "Int called" terms before any gate:
 (`Shape::OtherCall`), so calling a literal or an arithmetic expression
 was declined earlier and tested nothing.
 
+Since callee classes (stage 2, 2026-12-04) the wrong-arity closure is
+no longer declined: the gate's per-site classes make its call sound, so the
+test asserts only agreement for it, and requires the typing gate of the
+ill-typed kinds. Of the 600 seeds, the wrong arity is installed 132 times
+and declined for want of a proof once (run `2026-12-04-cc-s2-t4-red`).
+
 **Teeth.** Disabling the proof gate fails it (seed 3, a tail loop: `eval`
 gives `Ok(682316)`, the JIT `Trap`). Disabling the typing gate fails it
 (seed 7: `eval` gives `NotAFunction`, the JIT `Ok(10)`), but only because
