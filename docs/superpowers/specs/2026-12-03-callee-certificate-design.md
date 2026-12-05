@@ -266,9 +266,8 @@ Stage 2 result (2026-12-04, head cea145f; open points below): the census tsv of 
 (`2026-12-04-cc-s2-replay23-2`); the 2^21 verdict is derived from the 2^23 row (its verdict where `work` is at most 2^21,
 else `NotCovered`), compared by `docs/runs/2026-12-04/scripts/cc_compare.py` (output in the replay run's folder,
 `compare.txt`). The derivation is checked: the census's first 20 rows at 2^21 (`cc-s2-first20-2`, all `Accepted`: 18 distinct
-hashes agree) and 60 rows at the budget's edge, 30 over 2^21 and 30 just under (`cc-s2-edge21-2`): all 60 direct verdicts equal the derived
-ones and the work counts of the 30 `Accepted` equal their 2^23 counts. (The output folders of these three and of the
-base, replay and census runs carry the run id without the `-2`.)
+hashes agree) and 60 rows at the budget's edge, 30 over 2^21 and 30 just under (`cc-s2-edge21-2`; the hashes in `docs/runs/2026-12-04/edge21_hashes.txt`; the 30 under are the 30 largest work counts at or below 2^21, the 30 over a sample from 2101160 to 5473058): all 60 direct verdicts equal the derived
+ones and the work counts of the 30 `Accepted` equal their 2^23 counts.
 - The 1058 `Accepted` terms keep their `(verdict, reason)` at both budgets, no exception. The base replay has 1058
   `Accepted` and 748 `NotCovered` (746 call cycle, 2 work budget).
 - Of the 746 call-cycle terms: none `Rejected`, none still call cycle; 560 `Accepted`
@@ -277,13 +276,13 @@ base, replay and census runs carry the run id without the `-2`.)
 - Cost over the 1058 at 2^21: gate work median per-term ratio 0.992 (ratio of medians 0.993, maximum 1.43, total 0.831),
   wasm bytes median 1.000 (ratio of medians 1.016, maximum 1.55, total 1.055); the 1.2 bound holds on both.
 - The 4 not compiled are seeds of `over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs`
-  (hashes bc27d0d6, 414869e5, f6f0b15a, e9a55bf3): `lower` declines past `MAX_TABLES` = 100 (wasm's table limit), so
+  (full hashes in `PARKED.md`, "The 100-table cap"): `lower` declines past `MAX_TABLES` = 100 (wasm's table limit), so
   `try_compile` is `None`. With the cap lifted in a throwaway tree (run `2026-12-04-cc-s2-cap4-2`) all four compile and read
-  `NotCovered`, over the work budget at 2^21. The test's `compiled_count == SEEDS` assertion fails at 296/300; it is the
+  `NotCovered`, over the work budget at 2^21, and at the 2^23 replay budget all four read `Accepted` (run `2026-12-04-cc-s2-cap4-23-2`, work 5.6 to 6.6 M), so with the cap lifted the call-cycle reach is 746 of 746 as in p1's spike. The test's `compiled_count == SEEDS` assertion fails at 296/300; it is the
   only failing test of the suite (`2026-12-04-cc-s2-suite`: 732 passed, 1 failed). **Open: the user's answer on the cap
   (one table per class against one per width) and on that assertion.**
 - Install census (the same terms through `prove_install`, run `2026-12-04-cc-s2-census-2`): 1619 distinct `Accepted`, 182
-  prover-only and 1 interpreted, all 183 over the work budget; stage 3's trigger is met (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1).
+  prover-only and 1 interpreted, all 183 over the work budget. The census condition of stage 3's trigger is met (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1); stage 2 itself is held for the cap decision (its fuzz test fails), so stage 3 is not triggered.
 
 ## Open risks
 

@@ -83,7 +83,7 @@ at its offset (alternative: one per table with `(ref.null func)` entries).
       findings; what, why parked, trigger, evidence by section name, status): real recursion stays cyclic under every class (trigger: a
       census term declined for a cycle whose source is a `rec`); the conditional second build (trigger: unsharing exceeds
       Task 5's bound on the 1058); option b, a containment lemma per site (trigger: `well_typed` proved); option e, class
-      checked by running (trigger: terms f's unification cannot separate, counted at Task 5).
+      checked by running (trigger: terms f's unification cannot separate, counted at Task 5: 0).
 - [ ] `bash scripts/check/all.sh` prints `all: ok`. Commit `docs: callee classes plan active; parks from the spec`.
 
 ### Task 2: The table list in the machine, printer and fragment
