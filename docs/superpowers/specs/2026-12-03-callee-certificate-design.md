@@ -244,7 +244,9 @@ class cost time, at the price of `apply`'s contract; with f's reach at 746 of 74
 2. **Classes and unshared positions.** Pass: stage 0's counts on the real build; a module whose class edges close a
    cycle is declined, and a mutant that empties or drops a member of a non-empty table is `Rejected(Pairing)` (the
    controls stage 0 lacked); `twice`, `iterate` and `inconsistent_arity_*` stay compiled and `Accepted` (an empty class
-   is an empty table); the compile fuzz and the over-application fuzz pass with the rewritten guard; the 1058 Accepted
+   is an empty table); the compile fuzz and the over-application fuzz pass with the rewritten guard (the latter states
+   its bound: a seed that does not compile is declined for the 100-table cap and for no other reason, at most 4 of 300,
+   decided 2026-12-05); the 1058 Accepted
    terms keep their verdicts, no exception, with wasm and gate work within a bound set from stage 1's table measurement
    (1.2 times median is a guess to revise there).
 3. **Delete** the provers and the scope API as their own plan (RC1, RC2), once the install census shows prover-only
@@ -278,11 +280,13 @@ ones and the work counts of the 30 `Accepted` equal their 2^23 counts.
 - The 4 not compiled are seeds of `over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs`
   (full hashes in `PARKED.md`, "The 100-table cap"): `lower` declines past `MAX_TABLES` = 100 (wasm's table limit), so
   `try_compile` is `None`. With the cap lifted in a throwaway tree (run `2026-12-04-cc-s2-cap4-2`) all four compile and read
-  `NotCovered`, over the work budget at 2^21, and at the 2^23 replay budget all four read `Accepted` (run `2026-12-04-cc-s2-cap4-23-2`, work 5.6 to 6.6 M), so with the cap lifted the call-cycle reach is 746 of 746 as in p1's spike. The test's `compiled_count == SEEDS` assertion fails at 296/300; it is the
-  only failing test of the suite (`2026-12-04-cc-s2-suite`: 732 passed, 1 failed). **Open: the user's answer on the cap
-  (one table per class against one per width) and on that assertion.**
+  `NotCovered`, over the work budget at 2^21, and at the 2^23 replay budget all four read `Accepted` (run `2026-12-04-cc-s2-cap4-23-2`, work 5.6 to 6.6 M), so with the cap lifted the call-cycle reach is 746 of 746 as in p1's spike. The test's old `compiled_count == SEEDS` assertion failed at 296/300; it was the
+  only failing test of the suite (`2026-12-04-cc-s2-suite`: 732 passed, 1 failed). **Decided 2026-12-05 (s1): the cap
+  stays** (`PARKED.md`, "The 100-table cap": merging classes and one table per width with a guard are rejected) and the
+  assertion is a stated bound: each seed that does not compile is `compile::Decline::TableCap` (`compile_specialised_why`
+  names the furthest any attempt got), at most 4 of 300 (run `2026-12-05-s1-fuzz-debug3`).
 - Install census (the same terms through `prove_install`, run `2026-12-04-cc-s2-census-2`): 1619 distinct `Accepted`, 182
-  prover-only and 1 interpreted, all 183 over the work budget. The census condition of stage 3's trigger is met (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1); stage 2 itself is held for the cap decision (its fuzz test fails), so stage 3 is not triggered.
+  prover-only and 1 interpreted, all 183 over the work budget. The census condition of stage 3's trigger is met (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1); stage 2 itself was held for the cap decision, now made (above), so stage 3's trigger is the census condition alone.
 
 ## Open risks
 

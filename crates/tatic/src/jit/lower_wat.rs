@@ -143,7 +143,7 @@ use hashbrown::HashSet;
 use tatic_wasm::machine::{Class, Dispatch, EnvAccess, Entry, Ins};
 use tatic_wasm::print::{header_text, map_tail_calls, FOOTER};
 
-use crate::jit::compile::{CompiledFragment, Item};
+use crate::jit::compile::{CompiledFragment, Decline, Item};
 use crate::jit::ir::{Func, Module, Node, Read};
 use crate::lang::term::PrimOp;
 
@@ -152,11 +152,11 @@ mod templates;
 
 /// Lowers a well-formed module (`ir::check`) to WAT, its closure calls dispatching over `sites`: the class of each
 /// owner's `call_indirect`s in emission order, by module position, the entry last (`reach::Reach::sites`, the gate's
-/// reading; `testing::width_reach::by_width` for IR no term built). `None` when `sites` has fewer classes for an owner
-/// than its closure calls, or needs more tables than `MAX_TABLES`: every other rejection happens in `compile::build` or `ir::check`, never here. The table list has
+/// reading; `testing::width_reach::by_width` for IR no term built). `Err(Bug)` when `sites` has fewer classes for an owner
+/// than its closure calls, `Err(TableCap)` when it needs more tables than `MAX_TABLES`: every other rejection happens in `compile::build` or `ir::check`, never here. The table list has
 /// one table per distinct class, numbered by the first `call_indirect` emitted for it (the entry is lowered first, then
 /// positions `0..n`), holding the class's members.
-pub(crate) fn lower(m: &Module, sites: &[Vec<Dispatch>]) -> Option<CompiledFragment> {
+pub(crate) fn lower(m: &Module, sites: &[Vec<Dispatch>]) -> Result<CompiledFragment, Decline> {
     let n = m.combinators.len();
     let bare = m.used_as_bare_value();
     let direct = direct_only(m, &bare);
@@ -168,7 +168,12 @@ pub(crate) fn lower(m: &Module, sites: &[Vec<Dispatch>]) -> Option<CompiledFragm
         let env = if lw.direct.contains(&idx) { EnvAccess::Direct } else { EnvAccess::Pointer };
         combinators.push(lw.function(idx, f, env));
     }
-    (!lw.short && lw.tables.len() <= MAX_TABLES).then_some(())?;
+    if lw.short {
+        return Err(Decline::Bug);
+    }
+    if lw.tables.len() > MAX_TABLES {
+        return Err(Decline::TableCap);
+    }
     let tables = lw.tables;
     let needs_alloc = m.combinators.iter().enumerate().any(|(idx, f)| f.env_len > 0 && !lw.direct.contains(&idx));
     let mut module = vec![Item::Text(header_text(needs_alloc))];
@@ -176,7 +181,7 @@ pub(crate) fn lower(m: &Module, sites: &[Vec<Dispatch>]) -> Option<CompiledFragm
     module.push(entry);
     module.push(Item::Text(FOOTER.to_string()));
 
-    Some(CompiledFragment { arity: m.entry.arity, module, tables, needs_hp_reset: needs_alloc, entry_pos: n })
+    Ok(CompiledFragment { arity: m.entry.arity, module, tables, needs_hp_reset: needs_alloc, entry_pos: n })
 }
 
 /// Tables a module may declare (wasmparser's `MAX_WASM_TABLES`): `lower` declines a module whose classes need more.
@@ -239,7 +244,7 @@ impl FnCx {
 
 impl Lowering<'_> {
     /// The index of the table of the `k`th closure call of function `pos`, in emission order: the table holding its class
-    /// (`sites[pos][k]`), added on its first use. Past the classes it is table 0 and `short` is set (`lower` is then `None`).
+    /// (`sites[pos][k]`), added on its first use. Past the classes it is table 0 and `short` is set (`lower` is then `Err(Bug)`).
     fn table_of(&mut self, pos: usize, k: usize) -> usize {
         let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)) else {
             self.short = true;
@@ -499,7 +504,7 @@ mod tests {
         };
         let at_cap = lowered(MAX_TABLES).expect("the cap itself is allowed");
         assert_eq!(at_cap.tables.len(), MAX_TABLES);
-        assert!(lowered(MAX_TABLES + 1).is_none());
+        assert_eq!(lowered(MAX_TABLES + 1).err(), Some(Decline::TableCap));
     }
 
     #[test]

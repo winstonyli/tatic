@@ -848,22 +848,18 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
 
 #[test]
 fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
-    // The complementary, *well-typed* counterpart to `gen_over_applied`:
-    // `gen_over_application_block` (woven into `gen_expr`'s own dispatch,
-    // so `compiled_and_interpreted_agree_on_random_terms` already
-    // exercises it indirectly) is called *directly* here, bypassing the
-    // rest of the generator tree, so a regression in over-application's
-    // own compile.rs/proof.rs support shows up as a compilation or
-    // kernel-verification rate drop rather than being masked by
-    // `compiled_and_interpreted_agree_on_random_terms`'s own "agree"
-    // check -- which a rejected-and-fallen-back-to-the-interpreter term
-    // would trivially satisfy too, so it alone can't tell "compiles
-    // correctly" from "never even tries."
+    // The well-typed counterpart to `gen_over_applied`: `gen_over_application_block` is called directly, so a
+    // regression in over-application's compile or proof support shows as a compilation or kernel-verification rate
+    // drop, not hidden behind the "agree" check a term that fell back to the interpreter satisfies trivially.
+    // Every seed compiles except those whose module needs more than the 100 tables wasm allows (`lower` declines
+    // them, `compile::Decline::TableCap`): 4 of the 300, by decision 2026-12-05 (the cap stays, the terms run
+    // interpreted). Each uncompiled seed must be declined for exactly that reason, and at most MAX_CAPPED may be.
     const SEEDS: u64 = 300;
+    const MAX_CAPPED: u32 = 4;
     const TRIALS_PER_SEED: u32 = 12;
     const SAMPLE_VALUES: [i64; 7] = [0, 1, -1, 2, -3, 10, -20];
 
-    let mut compiled_count = 0u32;
+    let mut capped_count = 0u32;
     let mut kernel_verified_count = 0u32;
 
     for seed in 0..SEEDS {
@@ -895,17 +891,21 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
                  interpreted={interpreted:?} jit={jitted:?}"
             );
         }
-        if jit.stats.compiled > 0 {
-            compiled_count += 1;
+        if jit.stats.compiled == 0 {
+            let why = compile::compile_specialised_why(&s, term).err();
+            assert_eq!(why, Some(compile::Decline::TableCap), "seed={seed}: a well-typed over-application term is declined for something other than the table cap");
+            capped_count += 1;
         }
         if jit.is_kernel_verified(term) {
             kernel_verified_count += 1;
         }
     }
 
+    // Every other seed compiles; the capped ones are the measured 4 of 300 (stage 2 of callee classes), so a regression
+    // elsewhere in compile.rs, or a generator drift that needs more tables, fails here rather than hiding in a bare rate.
     assert!(
-        compiled_count == SEEDS as u32,
-        "well-typed over-application terms should all compile ({compiled_count}/{SEEDS}) -- check compile.rs's own over-application support, not just this generator"
+        capped_count <= MAX_CAPPED,
+        "{capped_count}/{SEEDS} well-typed over-application terms need more than the 100 tables a wasm module may have (measured {MAX_CAPPED})"
     );
     assert!(
         kernel_verified_count > 0,
