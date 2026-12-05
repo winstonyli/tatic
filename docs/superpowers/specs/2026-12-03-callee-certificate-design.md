@@ -165,7 +165,8 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
   and the pairing is unchanged: it compares the tables the code names with the source's, and the source side
   (`SEnv::call_dyn`, `Src::Apply`'s class) is untouched, so a retargeted operand still parts from the source. A table no
   code names is inert on both sides: no instruction of a printed function names it (the header admits no other form,
-  `gate.rs#header_check`) and no operand of the machine reaches it.
+  `gate.rs#header_check`) and no operand of the machine reaches it. The pairing still refuses one (u3, 2026-12-05): the
+  list is exactly the sites' distinct classes, so an unnamed table or a duplicate is `Rejected(Pairing)`.
 
   *Falsified by:* a `MeaningEnv` built outside `G::bm` whose program holds a `CallIndirect(t)` its `named` list lacks (the
   one production constructor takes `named` and `prog`'s code from one binding; the tests' envs carry no `CallIndirect`);

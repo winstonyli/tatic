@@ -303,9 +303,12 @@ fn width_check(store: &TermStore, frag: &CompiledFragment) -> Result<(), String>
 /// each without the record's own position (a self call). The dynamic half, per call site and not per owner: the owner's
 /// `k`th `call_indirect` in emission order names the table (`frag.tables[t]`, the machine's list) that is equal to the owner's `k`th class (`Reach::sites`), and the counts agree. So a statement built
 /// from the sources is about the functions the code calls, and `SEnv::call` and `SEnv::call_dyn` find each callee. The
-/// widths are `width_check`'s. A table no site names is inert: no instruction of a printed function names it.
+/// widths are `width_check`'s. The table list is exactly the distinct classes the sites name: no table that no
+/// `call_indirect` names, and no two equal (the lowering numbers one table per distinct class). An empty class
+/// (an empty table, the sites' own) is a table like another.
 fn pairing(frag: &CompiledFragment, reach: &Reach) -> Result<(), String> {
     let (sources, records) = (frag.sources(), frag.records());
+    let mut named = BTreeSet::new();
     for (p, (src, rec)) in sources.iter().zip(&records).enumerate() {
         let (Some(_), Some(rec)) = (src, rec) else {
             if src.is_some() != rec.is_some() {
@@ -336,7 +339,14 @@ fn pairing(frag: &CompiledFragment, reach: &Reach) -> Result<(), String> {
             if table != class {
                 return Err(format!("position {p}, call {k}: table {t} is {table:?}, the source's class is {class:?}"));
             }
+            named.insert(*t);
         }
+    }
+    if let Some(j) = (1..frag.tables.len()).find(|&j| frag.tables[..j].contains(&frag.tables[j])) {
+        return Err(format!("table {j} is a duplicate of an earlier table: the list holds one table per class"));
+    }
+    if let Some(t) = (0..frag.tables.len()).find(|t| !named.contains(t)) {
+        return Err(format!("no call names table {t}: the list holds the classes the sites name and no other"));
     }
     Ok(())
 }
