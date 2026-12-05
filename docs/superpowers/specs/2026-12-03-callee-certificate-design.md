@@ -261,12 +261,36 @@ isolated: the gate does not read the wat text, so not the type line; inferred, t
 since closure rows carry the drop and `twice` moves by 2 in the check only), by 439 and 77 on two, and the second falls by at most 189 on six. The accepted column is
 equal on every row and the verdicts are unchanged (`verdicts_match`).
 
+Stage 2 result (2026-12-04, head cea145f; open points below): the census tsv of `2026-12-03-gatecov-census-fr` (2111 rows,
+1806 distinct hashes) replayed by the base (stage 1 at d40f259, run `2026-12-04-cc-base21-2`, 2^21) and by stage 2 at 2^23
+(`2026-12-04-cc-s2-replay23-2`); the 2^21 verdict is derived from the 2^23 row (its verdict where `work` is at most 2^21,
+else `NotCovered`), compared by `docs/runs/2026-12-04/scripts/cc_compare.py` (output in the replay run's folder,
+`compare.txt`). The derivation is checked: the census's first 20 rows at 2^21 (`cc-s2-first20-2`, all `Accepted`: 18 distinct
+hashes agree) and 60 rows at the budget's edge, 30 over 2^21 and 30 just under (`cc-s2-edge21-2`): all 60 direct verdicts equal the derived
+ones and the work counts of the 30 `Accepted` equal their 2^23 counts. (The output folders of these three and of the
+base, replay and census runs carry the run id without the `-2`.)
+- The 1058 `Accepted` terms keep their `(verdict, reason)` at both budgets, no exception. The base replay has 1058
+  `Accepted` and 748 `NotCovered` (746 call cycle, 2 work budget).
+- Of the 746 call-cycle terms: none `Rejected`, none still call cycle; 560 `Accepted`
+  at 2^21 (stage 0: 435), 742 at 2^23 (643); 182 over the 2^21 budget; **4 not compiled**, the 100-table cap (below). The 2
+  work-budget terms of the base: both `Accepted` at 2^23, one still over 2^21 (the unit test's term).
+- Cost over the 1058 at 2^21: gate work median per-term ratio 0.992 (ratio of medians 0.993, maximum 1.43, total 0.831),
+  wasm bytes median 1.000 (ratio of medians 1.016, maximum 1.55, total 1.055); the 1.2 bound holds on both.
+- The 4 not compiled are seeds of `over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs`
+  (hashes bc27d0d6, 414869e5, f6f0b15a, e9a55bf3): `lower` declines past `MAX_TABLES` = 100 (wasm's table limit), so
+  `try_compile` is `None`. With the cap lifted in a throwaway tree (run `2026-12-04-cc-s2-cap4-2`) all four compile and read
+  `NotCovered`, over the work budget at 2^21. The test's `compiled_count == SEEDS` assertion fails at 296/300; it is the
+  only failing test of the suite (`2026-12-04-cc-s2-suite`: 732 passed, 1 failed). **Open: the user's answer on the cap
+  (one table per class against one per width) and on that assertion.**
+- Install census (the same terms through `prove_install`, run `2026-12-04-cc-s2-census-2`): 1619 distinct `Accepted`, 182
+  prover-only and 1 interpreted, all 183 over the work budget; stage 3's trigger is met (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1).
+
 ## Open risks
 
 - **One reading, no differential** (f): see Decision; `PARKED.md`, "Closures of more than one arity in one module",
   items 1 and 4, rest on differential tests that D4 removes. The shapes' asserted answers and the fuzz remain.
-- **Unmeasured:** unsharing's wasm size on the 1058 (positions: 1.15 times; gate work is
-  measured, above, and under D1a on the over-budget terms).
+- **Measured at stage 2** (above): unsharing's wasm size on the 1058 (1.016 times the median, 1.055 in total) and
+  gate work (0.993 times the median); the over-budget terms are still D1a's.
 - **Stage 0's suite** failed 15 tests: 4 mutant tests by a harness artifact (fixed in the patch, 16 of 16) and 11
   triaged since (Measured facts): no regression, and the tests that pin sharing or the width operand are rewritten in
   stage 2.

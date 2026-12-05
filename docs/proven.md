@@ -349,8 +349,9 @@ ambiguity), zero mismatches found so far. A separate test wraps a term
 that goes wrong (ill-typed, or a closure of the wrong arity) in a branch
 taken only at an input no sample reaches, in plain functions, loops and
 recursion, so only the JIT's static gates
-(the type check and the universal-proof requirement) can keep it out;
-disabling either one fails it (docs/related-work/ §41).
+(the type check, with §42's called-parameter refusal) can keep an ill-typed one out;
+disabling both fails it (docs/related-work/ §41). A wrong-arity closure is installed soundly now (the
+gate's callee classes), and the `gate_reach` tests guard that, not this fuzz.
 
 One of the four program shapes it picks from, `gen_closure_typed_recursive`
 (`(rec f (g n x) (if (le n 0) x (f g (sub n 1) (OP (g x) payload))))`), is
