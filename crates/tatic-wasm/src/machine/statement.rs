@@ -32,9 +32,9 @@ use std::cell::RefCell;
 
 /// What a source builder is given: the answer sort `r`, the entry's own fixpoint variable `g`, its parameters, the probe
 /// `ch` that stands for `choose` (`Ctxt::ch`), the outer fuel, the entry's own module
-/// position, the callees' source functions (`S_N^c`, by module position) and the module's table list
-/// (`machine::Dispatch`).
-pub struct SEnv<'a> {
+/// position and the callees' source functions (`S_N^c`, by module position); a closure call's table is the site's own
+/// (`Src::Apply`'s class).
+pub struct SEnv {
     pub n: usize,
     pub r: At,
     /// The statement's abstract memory `Mem al nx ld st`.
@@ -47,10 +47,9 @@ pub struct SEnv<'a> {
     pub fuel: At,
     pub own: usize,
     pub callees: Vec<(usize, At)>,
-    pub tables: &'a [Dispatch],
 }
 
-impl SEnv<'_> {
+impl SEnv {
     /// `choose R cond t e`, through the probe.
     pub fn choose(&self, c: &Cx, cond: Expr, t: Expr, e: Expr) -> Expr {
         apps(c.at(self.ch), vec![c.at(self.r), cond, t, e])
@@ -82,15 +81,15 @@ impl SEnv<'_> {
         xs.push(kont);
         apps(c.at(f), xs)
     }
-    /// A closure call: the function whose table index is the word `idx`, over the members of the table whose width is that
-    /// of `args` (the env word among them; none, so `z`, when no table has it), applied to them at the memory `mu`, its
-    /// answer and memory passed to `k`. `(idx == p1)
+    /// A closure call: the function whose table index is the word `idx`, over the members of the site's class `class` (a
+    /// `Dispatch` of the width of `args`, the env word among them; no member, so `z`, when it is empty), applied to them at
+    /// the memory `mu`, its answer and memory passed to `k`. `(idx == p1)
     /// (call p1) ((idx == p2) (call p2) .. z)`, each `call p` the static call at `p` and each test a `choose` on `eq_bit` (the machine's `CallIndirect`
     /// builds the same chain through `dispatch_chain`); an index outside the set answers `z`. `k` is bound once, outside
     /// the chain.
-    pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
+    pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], class: &Dispatch, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
         let kont = self.kont(c, k);
-        let set = self.tables.iter().find(|d| d.width == args.len()).map_or(&[][..], |d| d.members.as_slice());
+        let set = class.members.as_slice();
         let z = c.at(self.z);
         dispatch_chain(c, set, z, &mut |c, p, rest| {
             let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
@@ -255,10 +254,10 @@ impl<'t> G<'t> {
             })
         })
     }
-    /// `Bs = \g x.. mu ks. src`, `src` built by the entry's source closure at the memory `mu`; `fuel`, `callees` and
-    /// `tables` (its table list) are the module's.
+    /// `Bs = \g x.. mu ks. src`, `src` built by the entry's source closure at the memory `mu`; `fuel` and `callees` are the
+    /// module's.
     #[allow(clippy::too_many_arguments)]
-    pub fn bs(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)], tables: &[Dispatch]) -> Expr {
+    pub fn bs(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, src: &SrcFn, fuel: At, own: usize, callees: &[(usize, At)]) -> Expr {
         let n = self.w.n;
         let hs = self.hs(c, r, mem.mem);
         c.lam(hs, |c, g| {
@@ -268,7 +267,7 @@ impl<'t> G<'t> {
                 c.lam(mt, |c, mu| {
                     let rs = self.ret_s(c, r, mem.mem);
                     c.lam(rs, |c, ks| {
-                        let env = SEnv { n, r, mem, z, g, params: xs.to_vec(), ch, fuel, own, callees: callees.to_vec(), tables };
+                        let env = SEnv { n, r, mem, z, g, params: xs.to_vec(), ch, fuel, own, callees: callees.to_vec() };
                         src(c, &env, c.at(mu), &|c, v, after| app2(c.at(ks), v, after))
                     })
                 })
@@ -403,7 +402,7 @@ impl<'a> Ctxt<'a> {
             (self.table(c, &picks), picks)
         });
         let scs: Vec<(usize, At)> = cs.iter().map(|(p, re)| (*p, re.sc)).collect();
-        let bs = g.bs(c, self.r, self.mem, self.z, self.ch, e.src, self.fuel, k, &scs, self.tables);
+        let bs = g.bs(c, self.r, self.mem, self.z, self.ch, e.src, self.fuel, k, &scs);
         (bm, bs)
     }
     /// Entry `k`'s pieces, built once: the statement's and the proof's alike.

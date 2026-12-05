@@ -11,10 +11,12 @@
 //! literal lambda value ("combinator" below, *capturing* or not) holding a
 //! closure, an *under*-applied literal lambda (real partial application),
 //! and an *over*-applied literal lambda (calling whatever its saturated
-//! call returns with more arguments). A module is in the fragment only if its closure
-//! values and closure calls agree on a width along every value flow
-//! (`ir::Module::flow_widths_agree`), so no call can reach a closure of another;
-//! a module of one-argument closures nests every call into one-argument calls.
+//! call returns with more arguments). A module is in the fragment only if the
+//! gate's reading of the term (`proof/gate/reach.rs`, run first by `build`)
+//! shows no closure call can reach a closure of another width; the reading
+//! also numbers the module's positions (one per lambda occurrence) and gives
+//! each call its class. A module of one-argument closures nests every call
+//! into one-argument calls.
 //! The curry rewrite (`specialise.rs#curry`) makes a source unary. Anything else (a genuinely
 //! free/unbound variable, ...) is rejected by returning `None`, and the
 //! caller falls back to the interpreter — the JIT never has to be
@@ -27,6 +29,7 @@
 //! is documented where it is implemented, in
 //! `lower_wat.rs`'s module docs.
 
+use std::cell::Cell;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use hashbrown::HashMap;
@@ -34,6 +37,7 @@ use hashbrown::HashMap;
 use crate::jit::ir;
 use crate::jit::shape::{Shape, classify, free_vars, is_comparison, local_index, peel};
 use crate::lang::term::{Hash, Term, TermStore};
+use crate::proof::gate::reach::{self, Positions, Reach};
 use tatic_wasm::machine::{Dispatch, Entry};
 use tatic_wasm::print::{print_func, print_tables};
 
@@ -122,106 +126,86 @@ impl CompiledFragment {
     }
 }
 
-/// The registry of lambda values found while building a function.
-/// `index`/`arities`/`captures`/`hashes` describe every combinator
-/// registered so far (in registration order, parallel to a combinator's
-/// assigned index -- `captures[idx]` is that combinator's own environment
-/// slot layout, from `free_vars`; `hashes[idx]` is its term); `pending`
-/// holds ones not yet walked (to find what they themselves reference).
+/// The registry of lambda occurrences found while building a function. Each occurrence is its own combinator, at the
+/// module position the gate's reading numbered (`positions`: the owner's position and the occurrence's ordinal in its
+/// body, so two equal subterms are two positions); `info[pos]` is that combinator's arity and its own environment slot
+/// layout (from `free_vars`) once registered; `pending` holds ones not yet built (to find what they themselves reference).
 struct Combinators<'a> {
     store: &'a TermStore,
-    index: HashMap<Hash, usize>,
-    pending: Vec<Hash>,
-    hashes: Vec<Hash>,
-    arities: Vec<usize>,
-    captures: Vec<Vec<u32>>,
+    positions: &'a Positions,
+    pending: Vec<(Hash, usize)>,
+    info: Vec<Option<(usize, Vec<u32>)>>,
 }
 
 impl<'a> Combinators<'a> {
-    fn new(store: &'a TermStore) -> Self {
-        Combinators {
-            store,
-            index: HashMap::new(),
-            pending: Vec::new(),
-            hashes: Vec::new(),
-            arities: Vec::new(),
-            captures: Vec::new(),
-        }
+    fn new(store: &'a TermStore, positions: &'a Positions) -> Self {
+        Combinators { store, positions, pending: Vec::new(), info: vec![None; positions.terms.len()] }
     }
 
     /// Registers `h` (a lambda value, i.e. an `Abs`-chain -- or a named
-    /// self-recursive value, an `Abs`-chain wrapped in `Rec`) if not
-    /// already known, returning its assigned table index either way.
-    /// `None` if `h` doesn't even peel as a nonzero-arity function (a bare
-    /// closure value always takes at least one argument -- if it didn't,
-    /// there'd be nothing to apply). `is_rec` isn't recorded here -- the
-    /// loop in `build` re-`peel`s each pending combinator when it actually
-    /// builds its body, and determines `self_idx` from
-    /// that; it's only needed here, transiently, for `free_vars` to
-    /// correctly exclude a self-reference from the capture list.
-    fn register(&mut self, h: Hash) -> Option<usize> {
-        if let Some(&i) = self.index.get(&h) {
-            return Some(i);
-        }
+    /// self-recursive value, an `Abs`-chain wrapped in `Rec`), the
+    /// `ordinal`th lambda occurrence in `owner`'s body, at the position the
+    /// gate's numbering gives it, which it returns. `None` if the numbering
+    /// has no such occurrence, holds another term there, or has registered
+    /// it already, or if `h` doesn't even peel as a nonzero-arity function
+    /// (a bare closure value always takes at least one argument -- if it
+    /// didn't, there'd be nothing to apply). `is_rec` isn't recorded here --
+    /// the loop in `build_unchecked` re-`peel`s each pending combinator when
+    /// it actually builds its body, and determines `self_idx` from that;
+    /// it's only needed here, transiently, for `free_vars` to correctly
+    /// exclude a self-reference from the capture list.
+    fn register(&mut self, owner: usize, ordinal: usize, h: Hash) -> Option<usize> {
+        let pos = self.positions.pos(owner, ordinal)?;
+        (self.positions.terms[pos] == Some(h) && self.info[pos].is_none()).then_some(())?;
         let (arity, body, is_rec) = peel(self.store, h)?;
         if arity == 0 {
             return None;
         }
-        let captures = free_vars(self.store, body, arity, is_rec);
-        let idx = self.arities.len();
-        self.index.insert(h, idx);
-        self.arities.push(arity);
-        self.captures.push(captures);
-        self.hashes.push(h);
-        self.pending.push(h);
-        Some(idx)
+        self.info[pos] = Some((arity, free_vars(self.store, body, arity, is_rec)));
+        self.pending.push((h, pos));
+        Some(pos)
     }
 }
 
-/// `build_unchecked` and the closure width rule: the IR of `h` (see `ir.rs`), or `None` where the fragment rejects the
-/// term or a call can reach a closure of another width. The registry is read out beside the module: the source term
-/// registered at each combinator index.
-pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>)> {
-    let (mut module, sources) = build_unchecked(store, h)?;
-    // One width per class of value flow (`ir::Module::flow_widths_agree`): no call can reach a closure of another
-    // width, wherever the closure flows. A module of one-argument closures nests its calls, one whose flows each keep
-    // one width stays flat, and a flow that meets two widths is declined for `compile_specialised`'s curry to make unary.
-    if !module.flow_widths_agree() {
-        return None;
-    }
-    if module.unary() {
+/// `build_unchecked` at the positions and the nesting of the gate's reading (`reach::closures`, run first): the IR of `h`
+/// (see `ir.rs`), or `None` where the fragment rejects the term or the reading cannot show that no closure call reaches a
+/// closure of another width. A module whose closures all take one argument nests its calls, one whose classes each keep
+/// one width stays flat, and a class that meets two widths is declined for `compile_specialised`'s curry to make unary.
+/// The registry is read out beside the module: the source term at each combinator index; the reading is returned too,
+/// for the tables the lowering prints (`Reach::sites`).
+pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>, Reach)> {
+    let reach = reach::closures(store, h)?;
+    let (mut module, sources) = build_unchecked(store, h, &reach.positions)?;
+    if reach.nest {
         module.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
     }
-    Some((module, sources))
+    Some((module, sources, reach))
 }
 
-/// Builds the IR for `h` (see `ir.rs`): the whole term-analysis half of
-/// compilation, with none of the representation choices. It is one walk:
-/// `$f`'s body first, then every registered combinator's body, dequeued in
-/// the LIFO order the registry fills, so each combinator's index (and
-/// therefore its table slot) is its registration order. `None` exactly
-/// where the fragment rejects a term, but for the closure width rule: the IR of a term whose closure calls may reach
-/// a closure of another width comes back, and the tests lower it to hand the gate such a module
-/// (`proof/tests/gate_widths.rs`).
-pub(crate) fn build_unchecked(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>)> {
+/// Builds the IR for `h` (see `ir.rs`) at the module positions `positions` (`reach::positions`): the whole term-analysis
+/// half of compilation, with none of the representation choices. It is one walk: `$f`'s body first, then every registered
+/// combinator's body, dequeued in the LIFO order the registry fills; each combinator's index (and therefore its table
+/// slot) is the gate's numbering, not the order it is built in. `None` exactly where the fragment rejects a term, or the
+/// numbering does not fit it, but for the closure width rule: the IR of a term whose closure calls may reach a closure
+/// of another width comes back, and the tests lower it to hand the gate such a module (`proof/tests/gate_reach.rs`).
+pub(crate) fn build_unchecked(store: &TermStore, h: Hash, positions: &Positions) -> Option<(ir::Module, Vec<Option<Hash>>)> {
     let (arity, body, is_rec) = peel(store, h)?;
-    let mut reg = Combinators::new(store);
-    let entry = build_function(store, arity, body, is_rec, &[], &mut reg)?;
+    (positions.terms[positions.entry()] == Some(h)).then_some(())?;
+    let mut reg = Combinators::new(store, positions);
+    let entry = build_function(store, arity, body, is_rec, &[], positions.entry(), &mut reg)?;
     let mut lifted: HashMap<usize, ir::Func> = HashMap::new();
-    while let Some(h_c) = reg.pending.pop() {
-        let idx = reg.index[&h_c];
+    while let Some((h_c, pos)) = reg.pending.pop() {
         let (c_arity, c_body, c_is_rec) = peel(store, h_c)?;
-        let captures = reg.captures[idx].clone();
-        let func = build_function(store, c_arity, c_body, c_is_rec, &captures, &mut reg)?;
-        lifted.insert(idx, func);
+        let captures = reg.info[pos].as_ref()?.1.clone();
+        let func = build_function(store, c_arity, c_body, c_is_rec, &captures, pos, &mut reg)?;
+        lifted.insert(pos, func);
     }
-    let combinators = (0..reg.hashes.len()).map(|idx| lifted.remove(&idx).expect("every registered literal was dequeued and built")).collect();
-    let sources = reg.hashes.iter().map(|h| Some(*h)).collect();
-    Some((ir::Module { entry, combinators }, sources))
+    let combinators = (0..positions.entry()).map(|pos| lifted.remove(&pos)).collect::<Option<Vec<_>>>()?;
+    Some((ir::Module { entry, combinators }, positions.terms[..positions.entry()].to_vec()))
 }
 
-/// Every k-argument `CallUnknown` in `n` as k nested one-argument ones, `f a b` as `(f a) b`. Run only on a unary
-/// module (`ir::Module::unary`), where a call cannot reach a closure of another arity. The decompiler folds a call's
+/// Every k-argument `CallUnknown` in `n` as k nested one-argument ones, `f a b` as `(f a) b`. Run only on a nested
+/// module (`Reach::nest`), where a call cannot reach a closure of another arity. The decompiler folds a call's
 /// arguments one application at a time, so the nested IR decompiles to the term the flat one did.
 fn nest_calls(n: &mut ir::Node) {
     n.children_mut().into_iter().for_each(nest_calls);
@@ -242,11 +226,22 @@ struct BuildCtx<'a, 'b> {
     /// This function's environment layout (from `free_vars`): slot `j`
     /// holds the enclosing scope's relative variable `captures[j]`.
     captures: &'b [u32],
+    /// This function's module position, and how many lambda occurrences its body has registered so far: the next one is
+    /// the gate's numbering of (owner, ordinal).
+    owner: usize,
+    registered: Cell<usize>,
 }
 
-fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], reg: &mut Combinators) -> Option<ir::Func> {
+impl BuildCtx<'_, '_> {
+    /// Registers `h`, the next lambda occurrence of this function's body, in `reg`.
+    fn register(&self, reg: &mut Combinators, h: Hash) -> Option<usize> {
+        reg.register(self.owner, self.registered.replace(self.registered.get() + 1), h)
+    }
+}
+
+fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], owner: usize, reg: &mut Combinators) -> Option<ir::Func> {
     let self_idx = is_rec.then_some(arity as u32);
-    let ctx = BuildCtx { store, arity, self_idx, captures };
+    let ctx = BuildCtx { store, arity, self_idx, captures, owner, registered: Cell::new(0) };
     let body = build_node(&ctx, reg, body)?;
     Some(ir::Func { arity, is_rec, env_len: captures.len(), body })
 }
@@ -281,9 +276,8 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
             Node::CallUnknown { callee: Box::new(callee), args: build_args(ctx, reg, &args)? }
         }
         Shape::CombinatorCall { root, args, .. } => {
-            let idx = reg.register(root)?;
-            let root_arity = reg.arities[idx];
-            let captures = reg.captures[idx].clone();
+            let idx = ctx.register(reg, root)?;
+            let (root_arity, captures) = reg.info[idx].clone()?;
             match args.len().cmp(&root_arity) {
                 std::cmp::Ordering::Equal => {
                     let env = build_env(ctx, &captures)?;
@@ -313,8 +307,8 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
             Node::Arith(op, Box::new(a), Box::new(b))
         }
         Shape::Combinator { .. } => {
-            let idx = reg.register(h)?;
-            let captures = reg.captures[idx].clone();
+            let idx = ctx.register(reg, h)?;
+            let captures = reg.info[idx].as_ref()?.1.clone();
             Node::MakeClosure { f: idx, env: build_env(ctx, &captures)? }
         }
     })
@@ -423,7 +417,7 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
     if tree_size(store, h) > MAX_TREE_NODES {
         return None;
     }
-    let (m, sources) = build(store, h)?;
+    let (m, sources, reach) = build(store, h)?;
     if let Err(e) = ir::check(&m) {
         builder_bug(BuilderBug::IllFormed, || format!("the IR builder produced an ill-formed module for {h:?}: {e}"));
         return None;
@@ -440,7 +434,7 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
         builder_bug(BuilderBug::Untranslated, || format!("the IR for {h:?} failed translation validation: it does not decompile back to the source term"));
         return None;
     }
-    let mut frag = crate::jit::lower_wat::lower(&m);
+    let mut frag = crate::jit::lower_wat::lower(&m, &reach.sites)?;
     for item in &mut frag.module {
         if let Item::Func { pos, source, .. } = item {
             *source = if *pos == m.combinators.len() { Some(h) } else { sources[*pos] };

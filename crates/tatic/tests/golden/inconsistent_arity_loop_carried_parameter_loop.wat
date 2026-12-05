@@ -1,6 +1,7 @@
 (module
   (table $t0 2 funcref)
   (elem (table $t0) (i32.const 1) func $c1)
+  (table $t1 1 funcref)
   (func $c0 (param i64) (param i64) (param i64) (result i64)
     (local i64)
     loop $top (result i64)
@@ -26,7 +27,7 @@
         i64.const 999
         local.get 3
         i32.wrap_i64
-        call_indirect $t0 (param i32) (param i64) (result i64)
+        call_indirect $t1 (param i32) (param i64) (result i64)
       else
         local.get 0
         i64.const 0

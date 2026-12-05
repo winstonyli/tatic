@@ -463,14 +463,9 @@ fn a_twice_with_one_closure_call_is_rejected() {
     let entry = subject().2.entry().code.clone();
     let inner = [get(3), row("wrap"), Ins::CallIndirect(0)];
     let mutant = with_entry(subject().2, |e| Entry { code: splice_at(&entry, 13, &inner, &[row("add")]), ..e });
-    let (s, h, _) = subject();
-    // the held head's `local.set` stays in the mutant, so its statement is not convertible to the positive one (before
-    // step 2 it was, and the walk's lockstep refusal was the only layer): the positive proof is forged against it too
-    big(move || {
-        let table = tatic_wasm::wasm::table();
-        rejected_by(gate(table, &s, h, &mutant), Walk, "one closure call of two");
-        forged_rejected(table, (&s, h, &subject().2), (&s, h, &mutant));
-    });
+    // the entry's code makes one closure call where the term's reading draws two classes for it: `build` refuses the
+    // mutant at `Pairing`, so there is no statement to forge the positive proof against (`check_frag` takes the refusal)
+    check_frag("one closure call of two", &subject, mutant, Layer::Pairing);
 }
 
 /// What the empty set leaves unobserved, pinned: `twice`'s inner closure call's argument (`get 1`, at 12) read as

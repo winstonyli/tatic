@@ -329,15 +329,6 @@ pub fn holds_br(code: &[Ins]) -> bool {
     br
 }
 
-/// The module's dynamic set for the width `width`: the positions `p` (ascending) whose record is reached through an
-/// environment pointer and has that width, which are the only ones a closure call of that width can enter (a `Direct`
-/// record's slot 0 is an `i64`, so its first parameter is an `i64`, not the `i32` env word of the inline type use on `call_indirect`, and wasm traps
-/// on the call). The one place the set is defined.
-pub fn dynamic_set(records: &[Option<&Entry>], width: usize) -> Vec<usize> {
-    let hit = |r: &Option<&Entry>| r.is_some_and(|e| e.env == EnvAccess::Pointer && e.width == width);
-    records.iter().enumerate().filter(|(_, r)| hit(r)).map(|(p, _)| p).collect()
-}
-
 /// The tables `code`'s `CallIndirect(t)`s name, as `(t, tables[t])` ascending and distinct: every instruction at any depth
 /// (an `If`'s arms and code after a `Br` included), a `t` past `tables` skipped (`shape_check` has refused it). The one list
 /// of what a piece's closure calls can enter: `callees`' dynamic edges, `statement.rs#widen`'s widest closure call and the

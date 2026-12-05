@@ -767,7 +767,7 @@ fn a_unary_module_nests_every_closure_call_in_the_ir() {
     ] {
         let mut s = TermStore::new();
         let h = source(&mut s, src);
-        let (m, _) = build(&s, h).expect("builds");
+        let (m, ..) = build(&s, h).expect("builds");
         assert_eq!(widest_unknown_call(&m), 1, "{src}: {m:?}");
         assert!(try_compile(&s, h).is_some(), "{src}");
     }
@@ -783,7 +783,7 @@ fn a_mixed_arity_unary_module_nests_a_four_argument_call() {
     let c = "(lam (c) (if (lt 0 c) (lam (d) d) (lam (d) (add d 1))))";
     let b = format!("(lam (b) (if (lt 0 b) {c} {c}))");
     let h = source(&mut s, &format!("(let (f (lam (a) (if (lt 0 a) {b} {b}))) (add (f 1) (f 1 2 3 4)))"));
-    let (m, _) = build(&s, h).expect("builds");
+    let (m, ..) = build(&s, h).expect("builds");
     assert!(m.unary(), "{m:?}");
     assert_eq!(widest_unknown_call(&m), 1, "{m:?}");
 }

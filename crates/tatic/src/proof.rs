@@ -377,4 +377,4 @@ mod per_instance;
 pub use per_instance::*;
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
