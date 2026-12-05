@@ -1,0 +1,225 @@
+diff --git a/crates/tatic/src/proof/tests.rs b/crates/tatic/src/proof/tests.rs
+index 2cacb21..0b74815 100644
+--- a/crates/tatic/src/proof/tests.rs
++++ b/crates/tatic/src/proof/tests.rs
+@@ -41,3 +41,4 @@ mod loop_form;
+ mod toy_table;
+ mod f_reach_replay;
+ mod f_reach_triage;
++mod f_reach_break;
+diff --git a/crates/tatic/src/proof/tests/f_reach_break.rs b/crates/tatic/src/proof/tests/f_reach_break.rs
+new file mode 100644
+index 0000000..8094030
+--- /dev/null
++++ b/crates/tatic/src/proof/tests/f_reach_break.rs
+@@ -0,0 +1,210 @@
++//! SPIKE p1 (freach5, throwaway): tries to break the pruned `call_indirect` handler (`$TATIC_WD_CI`) by construction. For each
++//! fixture module it builds the unmutated module and then mutants that move or retarget a call, one edit at a time, in each
++//! record in turn, and prints one `CASE <fixture> | <mutant> => <verdict>` line each. The pruning is read once per process,
++//! so run the test twice (with and without the env) and diff the lines (`docs/runs/2026-12-04/scripts/wf_break_diff.py`).
++//! `cargo test -p tatic --lib f_reach_break -- --nocapture --test-threads 1`.
++
++use tatic_wasm::machine::{call_class, call_width, intern_class, visit_ins, Entry, Ins, CLASS_SHIFT};
++
++use crate::jit::compile::CompiledFragment;
++use crate::lang::term::{Hash, TermStore};
++use crate::proof::gate::{gate, Verdict};
++use crate::testing::ins_mutate::{mutate, with_record};
++
++/// `f (.. (f 1 3) ..) 3`, `depth` deep, as `proof::tests::gate`'s fixture of the same name.
++fn nested_dispatch_src(depth: usize, pads: usize) -> String {
++    let body = (1..depth).fold("(f 1 3)".to_string(), |b, _| format!("(f {b} 3)"));
++    let names: Vec<String> = (1..=pads).map(|i| format!(" d{i}")).collect();
++    let values: Vec<String> = (1..=pads).map(|i| format!(" (lam (x) (add x {}))", 500 + i)).collect();
++    format!("((lam (f{}) {body}) (lam (a) (if (lt 0 a) (lam (b) (add b 1)) (lam (b) (add b 2)))){})", names.concat(), values.concat())
++}
++
++fn fixtures() -> Vec<(&'static str, String)> {
++    vec![
++        // a callee makes the indirect call; the entry calls it in tail position
++        ("callee-indirect-tail", "(lam (x) (let (f (lam (y) (y 1))) (f (lam (z) (add z 1)))))".into()),
++        // over-application: a call whose second hop is another width
++        ("over-application", "(lam (x) (let (f (lam (a) (lam (b c) (add (add a b) c)))) (f 1 2 3)))".into()),
++        ("nested-dispatch-2", nested_dispatch_src(2, 2)),
++        ("carrying-recursion", "((rec f (n g x) (if (le n 0) x (add 1 (f (sub n 1) g (g x))))) 20 (lam (y) (add y 1)) 0)".into()),
++        // one call head, two closures of one class
++        ("two-closures-one-site", "(lam (x) (let (f (lam (g y) (g y 1))) (add (f (lam (a b) (add a b)) x) (f (lam (a b) (sub a b)) 3))))".into()),
++        // a tail call into a callee that calls through a closure (the caller itself calls indirectly nowhere)
++        ("tail-into-indirect-callee", "(lam (x) (let (f (lam (g y) (g y 1))) (let (h (lam (k y) (f k y))) (h (lam (a b) (add a b)) x))))".into()),
++        ("capturing-closure-callee", "(lam (x) (let (f (lam (g) (g 1))) (f (lam (z) (add z x)))))".into()),
++        // callees of two widths, the entry names no operand
++        ("two-widths-in-callees", "(lam (x) (add (let (a (lam (p) (p 1))) (a (lam (u) (add u x)))) (let (b (lam (q r) (q r 2))) (b (lam (v w) (mul v w)) 3))))".into()),
++        // a nested call whose first hop returns one of two closures, the second hop another width
++        ("over-application-if", "(lam (p q r) ((let (a p) (lam (b) (if (lt 0 a) (lam (c) (add (add a b) c)) (lam (c) (add (sub a b) c))))) q r))".into()),
++        ("capturing-if-closure", "(lam (x) (let (g (let (x2 x) (if (lt 0 x2) (lam (y) (add x2 y)) (lam (y) (sub x2 y))))) (g 5)))".into()),
++        ("applied-literal-lambdas", "(lam (x) (add ((lam (f) (f 1 2)) (lam (a b) (add a b))) ((lam (f) (f 1 2 3)) (lam (a b c) (add (add a b) c)))))".into()),
++    ]
++}
++
++fn text(e: Box<dyn std::any::Any + Send>) -> String {
++    let m = e.downcast_ref::<String>().cloned().or_else(|| e.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
++    m.chars().take(120).collect()
++}
++
++/// The verdict on the checker's stack: its kind and layer, then its reason (clipped); a panic is a kind of its own.
++fn verdict(s: TermStore, h: Hash, frag: CompiledFragment) -> String {
++    let run = std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(move || gate(tatic_wasm::wasm::table(), &s, h, &frag)).unwrap().join();
++    let clip = |t: &str| t.chars().take(100).collect::<String>().replace(['\t', '\n', '\r'], " ");
++    match run {
++        Ok(Verdict::Accepted) => "Accepted".to_string(),
++        Ok(Verdict::Rejected(l, why)) => format!("Rejected({l:?}) | {}", clip(&why)),
++        Ok(Verdict::NotCovered(m)) => format!("NotCovered | {}", clip(&m)),
++        Err(e) => format!("PANIC | {}", clip(&text(e))),
++    }
++}
++
++/// `code` with the `n`th instruction (pre-order, as `visit_ins`) that `is` accepts replaced by `f` of it.
++fn edit_nth(code: &[Ins], is: &dyn Fn(&Ins) -> bool, n: usize, f: &dyn Fn(&Ins) -> Ins, seen: &mut usize) -> Vec<Ins> {
++    code.iter()
++        .map(|i| {
++            if is(i) {
++                *seen += 1;
++                if *seen - 1 == n {
++                    return f(i);
++                }
++            }
++            match i {
++                Ins::If(t, e) => {
++                    let t = edit_nth(t, is, n, f, seen);
++                    Ins::If(t, edit_nth(e, is, n, f, seen))
++                }
++                other => other.clone(),
++            }
++        })
++        .collect()
++}
++
++fn count(code: &[Ins], is: &dyn Fn(&Ins) -> bool) -> usize {
++    let mut k = 0;
++    visit_ins(code, &mut |i| k += usize::from(is(i)));
++    k
++}
++
++fn is_ci(i: &Ins) -> bool {
++    matches!(i, Ins::CallIndirect(_))
++}
++fn is_call(i: &Ins) -> bool {
++    matches!(i, Ins::Call(_))
++}
++
++fn build_src(src: &str) -> Option<(TermStore, Hash, CompiledFragment)> {
++    let mut s = TermStore::new();
++    let h = crate::support::samples::source(&mut s, src);
++    let frag = crate::jit::compile::try_compile(&s, h)?;
++    Some((s, h, frag))
++}
++
++type Build = dyn Fn() -> Option<(TermStore, Hash, CompiledFragment)>;
++
++/// One mutant: the record at `pos` has its `n`th instruction matched by `is` replaced by `f`.
++fn mutant(build: &Build, pos: usize, is: &dyn Fn(&Ins) -> bool, n: usize, f: &dyn Fn(&Ins) -> Ins) -> String {
++    let (s, h, frag) = build().unwrap();
++    let frag = with_record(frag, pos, |e| Entry { code: edit_nth(&e.code, is, n, f, &mut 0), ..e });
++    verdict(s, h, frag)
++}
++
++#[test]
++fn f_reach_break_cases() {
++    let aim = intern_class(vec![usize::MAX - 1]);
++    for (name, src) in fixtures() {
++        let build = move || build_src(&src);
++        let Some((s, h, frag)) = build() else {
++            println!("CASE {name} | module => nocompile");
++            continue;
++        };
++        let records = frag.records();
++        let shape: Vec<String> = records
++            .iter()
++            .enumerate()
++            .filter_map(|(p, r)| {
++                r.map(|e| {
++                    let (mut cis, mut calls) = (vec![], vec![]);
++                    visit_ins(&e.code, &mut |i| match i {
++                        Ins::CallIndirect(c) => cis.push(*c),
++                        Ins::Call(j) => calls.push(*j),
++                        _ => {}
++                    });
++                    format!("{p}:{:?}/w{} ci{cis:?} call{calls:?}", e.env, e.width)
++                })
++            })
++            .collect();
++        println!("CASE {name} | module => {}", shape.join("; "));
++        let encs: Vec<usize> = {
++            let mut v = vec![];
++            for e in records.iter().flatten() {
++                visit_ins(&e.code, &mut |i| if let Ins::CallIndirect(c) = i { v.push(*c) });
++            }
++            v.sort_unstable();
++            v.dedup();
++            v
++        };
++        let positions: Vec<usize> = records.iter().enumerate().filter(|(_, r)| r.is_some()).map(|(p, _)| p).collect();
++        let codes: Vec<(usize, Vec<Ins>)> = positions.iter().map(|p| (*p, records[*p].unwrap().code.clone())).collect();
++        println!("CASE {name} | unmutated => {}", verdict(s, h, frag));
++        for (pos, code) in &codes {
++            // the record's own call_indirect sites, each retargeted
++            for n in 0..count(code, &is_ci) {
++                let mut at = vec![];
++                visit_ins(code, &mut |i| if let Ins::CallIndirect(c) = i { at.push(*c) });
++                let e = at[n];
++                let mut to: Vec<(String, usize)> = vec![("w+1".into(), call_width(e) + 1), ("aimed".into(), call_width(e) | (aim << CLASS_SHIFT))];
++                if call_width(e) > 0 {
++                    to.push(("w-1".into(), call_width(e) - 1));
++                }
++                if call_class(e) > 0 {
++                    to.push(("wiped".into(), call_width(e)));
++                }
++                for o in &encs {
++                    if *o != e {
++                        to.push((format!("other-site-enc {o}"), *o));
++                    }
++                }
++                let mut seen = vec![e];
++                to.retain(|(_, v)| !seen.contains(v) && { seen.push(*v); true });
++                for (what, v) in to {
++                    let r = mutant(&build, *pos, &is_ci, n, &|_| Ins::CallIndirect(v));
++                    println!("CASE {name} | pos {pos} ci#{n} enc {e} -> {what} ({v}) => {r}");
++                }
++            }
++            // its static calls, each retargeted to every other position
++            for n in 0..count(code, &is_call) {
++                for j in positions.iter().filter(|j| **j != *pos) {
++                    let r = mutant(&build, *pos, &is_call, n, &|_| Ins::Call(*j));
++                    println!("CASE {name} | pos {pos} call#{n} -> Call({j}) => {r}");
++                }
++            }
++            // rows and arms, in every record: reached only through a call
++            let edits: [(&str, Box<dyn Fn(&Ins) -> Option<Ins>>); 3] = [
++                ("add->sub", Box::new(|i| matches!(i, Ins::Row { name: "add", .. }).then_some(Ins::Row { name: "sub", operand: 0 }))),
++                ("const+1", Box::new(|i| if let Ins::Row { name: "const", operand } = i { Some(Ins::Row { name: "const", operand: operand + 1 }) } else { None })),
++                ("swap if arms", Box::new(|i| if let Ins::If(t, e) = i { Some(Ins::If(e.clone(), t.clone())) } else { None })),
++            ];
++            for (what, f) in &edits {
++                let m = mutate(code, &**f);
++                if m != *code {
++                    let (s, h, frag) = build().unwrap();
++                    let r = verdict(s, h, with_record(frag, *pos, |e| Entry { code: m, ..e }));
++                    println!("CASE {name} | pos {pos} {what} => {r}");
++                }
++            }
++        }
++        // every call_indirect of the module at once
++        let alts: [(&str, Box<dyn Fn(usize) -> usize>); 3] = [("all wiped", Box::new(|c| call_width(c))), ("all aimed", Box::new(move |c| call_width(c) | (aim << CLASS_SHIFT))), ("all w+1", Box::new(|c| call_width(c) + 1))];
++        for (what, f) in alts {
++            let (s, h, frag) = build().unwrap();
++            let frag = super::gate::rewrite_code(frag, &|code| {
++                for i in code.iter_mut() {
++                    if let Ins::CallIndirect(c) = i {
++                        *c = f(*c)
++                    }
++                }
++            });
++            println!("CASE {name} | every call_indirect {what} => {}", verdict(s, h, frag));
++        }
++    }
++}
