@@ -169,10 +169,12 @@ fn a_dropped_table_member_is_rejected() {
     assert_eq!(tried, 6);
 }
 
-/// A call is paired with the table it names by value (`pairing`: `frag.tables[t] == sites[p][k]`), not by the width or the
-/// index: a second table equal to the first, which the call names instead, is the class the call has, so `Accepted`.
+/// The table list is exactly the reading's distinct classes (`pairing`: every table is named by a site, and no two are
+/// equal). A second table equal to the first, which one call names instead (the call's class is still the one it has, so
+/// the per-site check passes), is a duplicate: `Rejected(Pairing)`, the only layer that sees it (shape and cycle
+/// checks read members, which are the same).
 #[test]
-fn a_call_naming_an_equal_copy_of_its_table_is_accepted() {
+fn a_duplicate_of_a_table_that_a_call_names_instead_is_rejected_by_pairing() {
     let (s, h, mut frag) = lowered_with(TWO_WIDTHS, checked);
     let copy = frag.tables.len();
     frag.tables.push(frag.tables[0].clone());
@@ -185,7 +187,26 @@ fn a_call_naming_an_equal_copy_of_its_table_is_accepted() {
     });
     assert!(hit.get(), "no call_indirect of table 0 in {:?}", frag.module);
     let v = gate_big(s, h, frag);
-    assert_eq!(v, Verdict::Accepted, "{v:?}");
+    assert!(matches!(&v, Verdict::Rejected(crate::proof::gate::Layer::Pairing, m) if m.contains("duplicate")), "{v:?}");
+}
+
+/// A table no call names is `Rejected(Pairing)`: the list holds the classes the sites name and nothing else. An empty
+/// table of a width the module has is a class no site has (a legitimate empty class is named by its site: `twice` and
+/// `iterate` stay accepted); a copy of a real table is the duplicate that no call names.
+#[test]
+fn an_extra_table_no_call_names_is_rejected_by_pairing() {
+    use crate::proof::gate::Layer;
+    for (what, want) in [("an empty table", "no call names"), ("a copy of a table", "duplicate")] {
+        let (s, h, mut frag) = lowered_with(TWO_WIDTHS, checked);
+        let extra = if what == "a copy of a table" {
+            frag.tables[0].clone()
+        } else {
+            tatic_wasm::machine::Dispatch { width: frag.tables[0].width, members: vec![] }
+        };
+        frag.tables.push(extra);
+        let v = gate_big(s, h, frag);
+        assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, m) if m.contains(want)), "{what}: {v:?}");
+    }
 }
 
 /// What the gate's reading says of a module: its closure calls read flat (every call at its closures' width, the
@@ -390,10 +411,10 @@ fn a_header_text_that_declares_dispatch_is_rejected() {
 }
 
 /// A table of width 0 is empty (no record has width 0) and prints a type with one parameter where the machine pops none: a
-/// call that names it is not the class it has (`Rejected`); a table no call names is not read by the gate (`Accepted`:
-/// the printed module then fails its own validation, so nothing is installed, and no proof mentions it).
+/// call that names it is not the class it has (`Rejected`), and a table no call names is `Rejected(Pairing)` like any
+/// other extra table.
 #[test]
-fn a_table_of_width_zero_is_rejected_when_named_and_unread_when_not() {
+fn a_table_of_width_zero_is_rejected_named_or_not() {
     use crate::proof::gate::Layer;
     let (s, h, mut frag) = lowered_with(TWO_WIDTHS, checked);
     let mut empty = frag.tables[0].clone();
@@ -401,7 +422,7 @@ fn a_table_of_width_zero_is_rejected_when_named_and_unread_when_not() {
     let zero = frag.tables.len();
     frag.tables.push(empty);
     let unnamed = gate_big(s, h, frag);
-    assert_eq!(unnamed, Verdict::Accepted, "no call names it: {unnamed:?}");
+    assert!(matches!(&unnamed, Verdict::Rejected(Layer::Pairing, m) if m.contains("no call names")), "no call names it: {unnamed:?}");
     let (s, h, mut frag) = lowered_with(TWO_WIDTHS, checked);
     let mut empty = frag.tables[0].clone();
     (empty.width, empty.members) = (0, vec![]);

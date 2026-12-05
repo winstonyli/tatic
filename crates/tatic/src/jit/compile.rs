@@ -408,19 +408,39 @@ pub(crate) fn tree_size(store: &TermStore, h: Hash) -> u64 {
     size[&h]
 }
 
+/// Why `try_compile_why` declined a term. Ordered by how far the term got, so the pipeline (`compile_specialised_why`) reports
+/// the furthest of its attempts.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Decline {
+    /// Larger as a tree than `MAX_TREE_NODES`.
+    TooLarge,
+    /// Outside the compilable fragment, or its closure calls are not all of one width (`build`).
+    Outside,
+    /// A builder bug (`BuilderBug`): an ill-formed or untranslated module, or a class missing from the reading.
+    Bug,
+    /// The module needs more tables than a wasm module may declare (`lower_wat::MAX_TABLES`): by decision it runs
+    /// interpreted (`PARKED.md`, "The 100-table cap").
+    TableCap,
+}
+
 /// Try to compile `h` as an `arity`-ary numeric function (or, for `arity`
 /// `0`, a single closed expression to evaluate once). Returns `None` if
 /// `h` (or any combinator value it uses) falls outside the compilable
 /// fragment, or is larger as a tree than `MAX_TREE_NODES`: the interpreter
 /// runs those. Every accepted module has been decompiled back to `h`.
 pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
+    try_compile_why(store, h).ok()
+}
+
+/// `try_compile`, naming the reason it declined.
+pub fn try_compile_why(store: &TermStore, h: Hash) -> Result<CompiledFragment, Decline> {
     if tree_size(store, h) > MAX_TREE_NODES {
-        return None;
+        return Err(Decline::TooLarge);
     }
-    let (m, sources, reach) = build(store, h)?;
+    let (m, sources, reach) = build(store, h).ok_or(Decline::Outside)?;
     if let Err(e) = ir::check(&m) {
         builder_bug(BuilderBug::IllFormed, || format!("the IR builder produced an ill-formed module for {h:?}: {e}"));
-        return None;
+        return Err(Decline::Bug);
     }
     // Translation validation: the IR must mean exactly `h`, up to an
     // arity trap (a `call_indirect` type mismatch on a closure applied at
@@ -432,7 +452,7 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
     // A mismatch here is a builder bug like an ill-formed module.
     if crate::verify::decompile::decompile(&m, &mut TermStore::new()) != Some(h) {
         builder_bug(BuilderBug::Untranslated, || format!("the IR for {h:?} failed translation validation: it does not decompile back to the source term"));
-        return None;
+        return Err(Decline::Bug);
     }
     let mut frag = crate::jit::lower_wat::lower(&m, &reach.sites)?;
     for item in &mut frag.module {
@@ -440,7 +460,7 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
             *source = if *pos == m.combinators.len() { Some(h) } else { sources[*pos] };
         }
     }
-    Some(frag)
+    Ok(frag)
 }
 
 /// What `compile_specialised` compiled.
@@ -468,21 +488,30 @@ pub struct Compiled {
 /// applied, or the specialised term and its curry both declined). That
 /// equivalence is not kernel-checked (docs/related-work/ §37).
 pub fn compile_specialised(store: &TermStore, h: Hash) -> Option<Compiled> {
+    compile_specialised_why(store, h).ok()
+}
+
+/// `compile_specialised`, naming why it declined: the furthest any attempt got (the specialised base, `h`, and the curry
+/// of each), so a term whose only compilable form needs too many tables reads `TableCap` whatever the other attempts said.
+pub fn compile_specialised_why(store: &TermStore, h: Hash) -> Result<Compiled, Decline> {
     compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
 }
 
-fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Option<Compiled> {
+fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
+    let mut furthest = Decline::TooLarge;
     if !sp.trace.is_empty() {
         match crate::verify::spec_check::check(store, h, &sp.trace, sp.term) {
             // `sp.store` is the specialiser's, but it can't lie about
             // `sp.term`: a store's hashes are the content hashes of what it
             // holds, and the checker accepted that hash.
             Ok(()) => {
-                if let Some(frag) = try_compile(&sp.store, sp.term) {
-                    return Some(Compiled { frag, specialised: Some((sp.store, sp.term)) });
+                match try_compile_why(&sp.store, sp.term) {
+                    Ok(frag) => return Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) }),
+                    Err(why) => furthest = furthest.max(why),
                 }
-                if let Some(c) = compile_curried(&sp.store, sp.term) {
-                    return Some(c);
+                match compile_curried(&sp.store, sp.term) {
+                    Ok(c) => return Ok(c),
+                    Err(why) => furthest = furthest.max(why),
                 }
             }
             Err(e) => builder_bug(BuilderBug::BadTrace, || {
@@ -490,22 +519,25 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
             }),
         }
     }
-    try_compile(store, h).map(|frag| Compiled { frag, specialised: None }).or_else(|| compile_curried(store, h))
+    match try_compile_why(store, h) {
+        Ok(frag) => Ok(Compiled { frag, specialised: None }),
+        Err(why) => compile_curried(store, h).map_err(|curried| furthest.max(why).max(curried)),
+    }
 }
 
 /// Curries `base` (`specialise.rs#curry`) and compiles the result once its
 /// reverse trace checks back to `base`. The order, specialise then curry, is
 /// fixed: `specialise.rs#reducible` would contract every inserted `I` redex.
-fn compile_curried(store: &TermStore, base: Hash) -> Option<Compiled> {
-    let c = crate::jit::specialise::curry(store, base)?;
+fn compile_curried(store: &TermStore, base: Hash) -> Result<Compiled, Decline> {
+    let c = crate::jit::specialise::curry(store, base).ok_or(Decline::Outside)?;
     if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &c.trace, base) {
         builder_bug(BuilderBug::BadTrace, || {
             format!("the curry produced a trace the checker rejects for {base:?}: step {}: {}", e.step, e.reason)
         });
-        return None;
+        return Err(Decline::Bug);
     }
-    let frag = try_compile(&c.store, c.term)?;
-    Some(Compiled { frag, specialised: Some((c.store, c.term)) })
+    let frag = try_compile_why(&c.store, c.term)?;
+    Ok(Compiled { frag, specialised: Some((c.store, c.term)) })
 }
 
 #[cfg(test)]

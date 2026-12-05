@@ -165,7 +165,8 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
   and the pairing is unchanged: it compares the tables the code names with the source's, and the source side
   (`SEnv::call_dyn`, `Src::Apply`'s class) is untouched, so a retargeted operand still parts from the source. A table no
   code names is inert on both sides: no instruction of a printed function names it (the header admits no other form,
-  `gate.rs#header_check`) and no operand of the machine reaches it.
+  `gate.rs#header_check`) and no operand of the machine reaches it. The pairing still refuses one (u3, 2026-12-05): the
+  list is exactly the sites' distinct classes, so an unnamed table or a duplicate is `Rejected(Pairing)`.
 
   *Falsified by:* a `MeaningEnv` built outside `G::bm` whose program holds a `CallIndirect(t)` its `named` list lacks (the
   one production constructor takes `named` and `prog`'s code from one binding; the tests' envs carry no `CallIndirect`);
@@ -244,7 +245,9 @@ class cost time, at the price of `apply`'s contract; with f's reach at 746 of 74
 2. **Classes and unshared positions.** Pass: stage 0's counts on the real build; a module whose class edges close a
    cycle is declined, and a mutant that empties or drops a member of a non-empty table is `Rejected(Pairing)` (the
    controls stage 0 lacked); `twice`, `iterate` and `inconsistent_arity_*` stay compiled and `Accepted` (an empty class
-   is an empty table); the compile fuzz and the over-application fuzz pass with the rewritten guard; the 1058 Accepted
+   is an empty table); the compile fuzz and the over-application fuzz pass with the rewritten guard (the latter states
+   its bound: a seed that does not compile is declined for the 100-table cap and for no other reason, at most 4 of 300,
+   decided 2026-12-05); the 1058 Accepted
    terms keep their verdicts, no exception, with wasm and gate work within a bound set from stage 1's table measurement
    (1.2 times median is a guess to revise there).
 3. **Delete** the provers and the scope API as their own plan (RC1, RC2), once the install census shows prover-only
@@ -278,16 +281,32 @@ ones and the work counts of the 30 `Accepted` equal their 2^23 counts.
 - The 4 not compiled are seeds of `over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs`
   (full hashes in `PARKED.md`, "The 100-table cap"): `lower` declines past `MAX_TABLES` = 100 (wasm's table limit), so
   `try_compile` is `None`. With the cap lifted in a throwaway tree (run `2026-12-04-cc-s2-cap4-2`) all four compile and read
-  `NotCovered`, over the work budget at 2^21, and at the 2^23 replay budget all four read `Accepted` (run `2026-12-04-cc-s2-cap4-23-2`, work 5.6 to 6.6 M), so with the cap lifted the call-cycle reach is 746 of 746 as in p1's spike. The test's `compiled_count == SEEDS` assertion fails at 296/300; it is the
-  only failing test of the suite (`2026-12-04-cc-s2-suite`: 732 passed, 1 failed). **Open: the user's answer on the cap
-  (one table per class against one per width) and on that assertion.**
+  `NotCovered`, over the work budget at 2^21, and at the 2^23 replay budget all four read `Accepted` (run `2026-12-04-cc-s2-cap4-23-2`, work 5.6 to 6.6 M), so with the cap lifted the call-cycle reach is 746 of 746 as in p1's spike. The test's old `compiled_count == SEEDS` assertion failed at 296/300; it was the
+  only failing test of the suite (`2026-12-04-cc-s2-suite`: 732 passed, 1 failed). **Decided 2026-12-05 (s1): the cap
+  stays** (`PARKED.md`, "The 100-table cap": merging classes and one table per width with a guard are rejected) and the
+  assertion is a stated bound: each seed that does not compile is `compile::Decline::TableCap` (`compile_specialised_why`
+  names the furthest any attempt got), at most 4 of 300 (run `2026-12-05-s1-fuzz-debug3`).
+- The compile fuzz's mutant table (2026-12-05, u2): in `a_branch_that_goes_wrong_off_the_samples_is_never_installed`, each
+  of the 132 installed terms has a member dropped from a non-empty table of its fragment and the gate answers `Rejected`
+  in all 132 (run `2026-12-05-u2-fuzz`); with the pairing's class check disabled the test fails (`2026-12-05-u2-tooth`).
+  The table list is also exact since u3 (an unnamed table or a duplicate is `Rejected(Pairing)`).
 - Install census (the same terms through `prove_install`, run `2026-12-04-cc-s2-census-2`): 1619 distinct `Accepted`, 182
-  prover-only and 1 interpreted, all 183 over the work budget. The census condition of stage 3's trigger is met (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1); stage 2 itself is held for the cap decision (its fuzz test fails), so stage 3 is not triggered.
+  prover-only and 1 interpreted, all 183 over the work budget. The census condition of stage 3's trigger is met (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1); stage 2 itself was held for the cap decision, now made (above), so stage 3's trigger is the census condition alone.
 
 ## Open risks
 
 - **One reading, no differential** (f): see Decision; `PARKED.md`, "Closures of more than one arity in one module",
-  items 1 and 4, rest on differential tests that D4 removes. The shapes' asserted answers and the fuzz remain.
+  items 1 and 4, rest on differential tests that D4 removes. The shapes' asserted answers and the fuzz remain, and one
+  independent check: a containment test (`crates/tatic/src/testing/closure_trace.rs`, run by
+  `proof/tests/closure_containment.rs`) runs the interpreter, in a tracer with its own tree and its own numbering of
+  lambdas and call sites, and asserts that every closure call enters a lambda in its site's class. Its limits: it covers
+  the corpus it is run on (the census rows, the gate's shapes, six hand-written flows, and the full 2111-term census
+  replay, `#[ignore]`d), on a grid of integer arguments to a step bound, so a class too small only for a branch no
+  grid argument takes, or past the bound, is not seen; the compile fuzz's generators are out of its reach (an
+  integration test); and its numbering is cross-checked against the reading's by counts, widths, terms and
+  occurrence order, so two same-width sites of one owner numbered in a swapped order would not be told apart.
+  Results: 0 violations on 2111 census terms (5.15 M closure calls, runs `2026-12-05-t1-census`, `-census2`); with
+  `Slots::solve`'s argument join deleted, the fixtures test fails (run `2026-12-05-t1-tooth3`).
 - **Measured at stage 2** (above): unsharing's wasm size on the 1058 (1.016 times the median, 1.055 in total) and
   gate work (0.993 times the median); the over-budget terms are still D1a's.
 - **Stage 0's suite** failed 15 tests: 4 mutant tests by a harness artifact (fixed in the patch, 16 of 16) and 11

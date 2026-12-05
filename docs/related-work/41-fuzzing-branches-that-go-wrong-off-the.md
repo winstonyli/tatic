@@ -44,8 +44,11 @@ loop: `eval` gives `Ok(682316)`, the JIT `Trap`); since stage 2 it does not,
 because the wrong-arity closure it caught is installed soundly, and nothing
 else in the test reaches the proof gate (checked 2026-12-04). It now fails on
 a mismatch only with the typing gate disabled together with §42's check. The
-wrong-arity installs are guarded by the `gate_reach` tests, not by this fuzz
-(`PARKED.md`, "Fuzz guard installs"). Disabling the typing gate fails it
+wrong-arity installs are guarded by the `gate_reach` tests and by this fuzz's
+mutant table: each installed fragment with a non-empty table has a member
+dropped and the gate must answer `Rejected` (132 of 132, run
+`2026-12-05-u2-fuzz`); with the pairing's class check off the test fails (run
+`2026-12-05-u2-tooth`). Disabling the typing gate fails it
 (seed 7: `eval` gives `NotAFunction`, the JIT `Ok(10)`), but only because
 of the fourth host, and since §42 only together with the check that
 section adds. In the first three, the proof gate declined every

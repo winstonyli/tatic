@@ -339,7 +339,8 @@ every `lower(` caller (`ir_fuzz.rs:28`, `lower_wat.rs` fixtures, `proof/tests/ga
 ### Task 5: Stage-2 end
 
 - [ ] Full suite: `run.ps1 -Kind gate -Name cc-s2-suite -Affinity CFF -Command "cargo test -p tatic -p tatic-wasm -p church-bv
-      -j 4 --no-fail-fast -- --test-threads 4"`; headline `0 failed`; `all.sh`.
+      -j 4 --no-fail-fast -- --test-threads 4"`; headline `0 failed` (the over-application fuzz states its bound, not
+      `compiled_count == SEEDS`: each uncompiled seed is `Decline::TableCap`, at most 4 of 300; s1, 2026-12-05); `all.sh`.
 - [ ] Replays over `2026-12-03-gatecov-census-fr/tests.tsv`, one after another, names `cc-base21` (the default, 2^21) and
       `cc-s2-replay23` (`TATIC_REPLAY_BUDGET=8388608`; no base at 2^23, so that line is absolute). The stage-2 verdict
       at 2^21 is derived from the 2^23 row: its verdict where `work` is at most 2^21, else `NotCovered` (inferred, so also
