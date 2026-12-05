@@ -254,7 +254,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   work goldens move by up to about 4%, and the call-site mutant helpers must cover `ReturnCall`. Evidence:
   `docs/tier-cycle/`, "A non-tail If in the source reading: a spike" (2026-11-16). Status: parked.
 - **The minimal curry rewrite set** — what: `jit/specialise.rs#curry` rewrites every non-entry lambda of two or more
-  binders; it could rewrite only the chains that block `unary()` (closure values), leaving a
+  binders; it could rewrite only the chains that keep `Reach::nest` false (closure values of more than one argument), leaving a
   saturated head flat, so a saturated call stays one `call` instead of an over-application through an `I` closure. Why
   parked: the rewrite runs only on terms that would otherwise decline, and choosing the chains would duplicate
   `jit/shape.rs#classify`. Trigger: a timing that shows a rewritten module's saturated calls matter. Evidence: the s2
@@ -386,31 +386,32 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   host's argument-count check before anything runs (inference, not tested). Trigger: an entry that validates but
   mismatches its fragment's arity. Evidence: `crates/tatic/src/proof/gate.rs#width_check`, verified 2026-11-16.
   Status: parked.
-- **Closures of more than one arity in one module** (decision e1, 2026-11-14; flat modules lifted 2026-12-03) — what
-  remains: the gate reads closure values and calls of several widths in one module (dispatch is per width, over the
-  module's dynamic set) only when its own reading of the source terms shows no closure call can reach a closure of another
-  width (`proof/gate/widths.rs#closures`: a union-find over value slots, the same rule as `ir::Module::flow_widths_agree`
-  but written again over terms; a module of one-argument closures needs none and reads its calls nested, as
-  `compile::build` nests them). Where it cannot show it, the verdict is `NotCovered`, and `compile::build` declines the same
-  flows (the curry makes the term unary in the source, `docs/tier-cycle/`, "The curried rows read as unary (s2,
-  2026-11-18)"). Why parked: (1) the check, like the nested reading, rests on `well_typed` running before the gate
+- **Closures of more than one arity in one module** (decision e1, 2026-11-14; flat modules lifted 2026-12-03; per-site
+  classes 2026-12-04) — what remains: the gate reads closure values and calls of several widths in one module (a closure
+  call dispatches over its site's class, a table of the module's table list) only when its own reading of the source terms
+  (`proof/gate/reach.rs#closures`: a union-find over value slots, one class per call site by a fixpoint, the one reading
+  `compile::build` runs first) shows no class holds two widths; a module of one-argument closures needs no class check and
+  reads its calls nested (`Reach::nest`). Where it cannot show it, the verdict is `NotCovered`, and `compile::build`
+  declines the same flows (the curry makes the term unary in the source, `docs/tier-cycle/`, "The curried rows read as
+  unary (s2, 2026-11-18)"). Why parked: (1) the check, like the nested reading, rests on `well_typed` running before the gate
   (`prove_install` takes the `verify/typing.rs#WellTyped` that only `well_typed` makes, decision w1): a call whose head
   is not a closure, or a nested site that over-applies a closure (`f 1 2` over a one-argument `f` that returns an
   `Int`), is no flow it tracks, so under `Fast` it traps past the table where the reading answers `z` on both sides (the
   gate alone accepts
   `((lam (f) (f 1 2)) (lam (a) (add a 1)))`; `proof/tests/gate.rs`,
   `an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`); that type-safety argument is fuzzed, not
-  proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); (2) the arguments of every call through an unknown
-  head are one class, so closures of two widths passed through such calls stay `NotCovered` however they are used;
-  (3) a flat module whose closures the union-find joins but a run keeps apart is `NotCovered`; the 2026-12-03 census has
-  none left (of the 322 terms the source reading had declined, 213 are `Accepted`, 108 meet the call cycle, 1 the work
-  budget; `docs/superpowers/plans/2026-12-02-cleanup.md`, RC1); (4) the check shares `classify`, `peel` and `free_vars`
-  (`jit/shape.rs`) with the untrusted builder, as `parse` does, so a bug there is common to both and the differential tests
-  cannot see it, and its walk is a tree walk charged per node (`WALK_STEPS`), so a very large term is `NotCovered`. Reading a mixed-arity module as `Rejected` was weighed and declined
+  proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); (2) a class is a unification, so two closures a run
+  keeps apart but the union-find joins stay one class, and a flat module that joins two widths is `NotCovered` (the terms
+  still `call cycle` after stage 2 are option e's trigger, below); (3) the compiler and the gate share one reading, so a
+  bug in it, or in `classify`, `peel` and `free_vars` (`jit/shape.rs`, shared with the untrusted builder, as `parse` is),
+  is common to both and no second reading sees it (the compiler's own flow pass and its differential tests went with D4,
+  2026-12-04; the shapes' asserted answers in `proof/tests/gate_reach.rs#SHAPES`, the mutant tests and the fuzz
+  remain), and its walk is a tree walk charged per node (`WALK_STEPS`), so a very large term is `NotCovered`. Reading a
+  mixed-arity module as `Rejected` was weighed and declined
   (decision n1, 2026-11-14: it moves goldens and buys no row). Trigger: a census row `NotCovered` for its widths, a
   decision to curry every non-unary module, or a timing of nested calls on modules that install today. Evidence:
-  `proof/tests/gate_widths.rs` (each way a call reaches another width is `NotCovered` against a lowered module the builder
-  would decline; with the check off the gate `Accepted` all six), verified 2026-12-03. Status: parked.
+  `proof/tests/gate_reach.rs` (each way a call reaches another width is `NotCovered` against a lowered module the builder
+  would decline), verified 2026-12-04. Status: parked.
 - **Curried dispatch whenever closures may differ in arity** (decision g1, 2026-11-14) — the JIT kept `Fast` dispatch
   with its arity trap; s2 (2026-11-18) deleted curried dispatch altogether, and such a module is now declined or
   curried in the source. Status: decided against.

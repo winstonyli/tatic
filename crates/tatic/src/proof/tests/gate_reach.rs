@@ -199,10 +199,9 @@ pub(crate) enum Expect {
 
 /// An off-sample probe of the closure width rule: 38 shapes where a closure of one width may reach a call of another
 /// through a parameter, a capture, an `If` result, a loop-carried parameter or an over-application, each with the gate's
-/// answer. The answers equal the IR's flow rule's (`ir::Module::flow_widths_agree`, `unary`) on every shape: none differed,
-/// so no answer is a ruling. `Declined` is a width that can meet another (a1 to r4 but the controls) or a call the walk does
-/// not read (a partial application: a3, b2, c2, p9, p11, q6), the same either way. `flow_probe_tests.rs` runs each through
-/// the JIT.
+/// answer. The answers equalled those of the compiler's own flow rule, deleted with it (D4 of the callee-certificate
+/// spec), on every shape: none differed, so no answer is a ruling. `Declined` is a width that can meet another (a1 to r4
+/// but the controls) or a call the walk does not read (a partial application: a3, b2, c2, p9, p11, q6).
 pub(crate) const SHAPES: &[(&str, &str, Expect)] = &[
     ("c0-control-same-width", "(lam (n) (let (g (lam (x y) (add (add x y) n))) (if (eq n 1000) (g 1 2) n)))", Expect::Flat),
     ("a1-param-rec2-value", "(lam (n) (let (g (rec f (a b) (add (add a b) n))) (if (eq n 1000) (g 1) n)))", Expect::Declined),

@@ -287,7 +287,8 @@ reported by `JitEngine::is_kernel_verified`):
     its code calls other than its own, so a swapped registry entry or a mismatched callee is refused before any
     statement exists (guards: `proof/tests/modules.rs`, `proof/tests/capturing.rs#a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`);
   - the `Pointer` flag as dispatch semantics, and `CallIndirect`'s operand as a table of the module's table list: the table of a
-    width holds the `Pointer` records of that width, so a closure call enters exactly those, with the env word as the
+    call site holds the `Pointer` records of the site's class, as the gate's reading gives it and `pairing` checks per
+    site, so a closure call enters exactly those, with the env word as the
     first word of the frame (guards: `machine/sim/tests.rs#call_dyn_finds_a_pointer_record_with_its_env_word`,
     `factorial_in_the_pointer_layout_is_proved`);
   - the statement builder (`machine/statement.rs`: the module fixpoint over

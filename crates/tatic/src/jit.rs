@@ -65,8 +65,6 @@ mod op_table_tests;
 mod tail_rule_tests;
 #[cfg(test)]
 mod over_application_tests;
-#[cfg(test)]
-pub(crate) mod flow_probe_tests;
 pub(crate) mod shape;
 pub mod specialise;
 

@@ -37,7 +37,7 @@ fn a_closure_of_the_wrong_arity_off_the_samples_is_not_installed() {
     // arity (`Clo_k`), so no proof can exist (docs/related-work/ §40).
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_some());
     let c = crate::jit::compile::compile_specialised(&s, h).unwrap();
-    // Moved by `ir::Module::flow_widths_agree`: the width-2 closure reaches `g`'s width-1 calls, so `build` declines
+    // Moved by the gate's reading (`reach::closures`, run first by `build`): the width-2 closure reaches `g`'s width-1 calls, so `build` declines
     // the module and the curry compiles it; the code no longer traps at 777 (this pin used to assert the trap).
     assert!(c.specialised.is_some());
     let mut raw = JitEngine::new();
@@ -866,8 +866,8 @@ fn an_ill_typed_mixed_arity_term_is_declined_after_the_curry() {
 }
 
 /// A width-2 closure reaches a width-1 `CallUnknown` through a `let` (a `CallKnown` argument) in a module that is not
-/// unary: it used to compile flat and trap at `n = 1000`, which the gate cannot see (PARKED, fixed with
-/// `ir::Module::flow_widths_agree`). It now compiles curried (or is interpreted) and agrees with `eval` on every input.
+/// unary: it used to compile flat and trap at `n = 1000`, which the gate cannot see (fixed by the gate's reading,
+/// `reach::closures`, run first by `build`). It now compiles curried (or is interpreted) and agrees with `eval` on every input.
 #[test]
 fn a_width_two_closure_reaching_a_width_one_call_through_a_flow_does_not_trap() {
     const TEXT: &str = "(lam (n) ((rec f (k m) (if (le k 0) 0 (add (if (eq m 1000) (let (g (if (eq m 5) (lam (x y) (add x y)) (lam (x y) (mul x y)))) (let (r (g 1)) (r 2))) m) (f (sub k 1) m)))) 3 n))";

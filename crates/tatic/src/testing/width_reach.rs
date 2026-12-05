@@ -2,8 +2,8 @@
 //!
 //! `lower` takes the class of each closure call from the gate's reading of a term (`gate::reach`). IR that came from no
 //! term (the fuzzer's, the hand-built modules) has no reading, so a test supplies one here: the old rule, kept out of
-//! production. Valid only for a module whose calls and closures agree on widths (`ir::Module::unary` or a module the test
-//! built to).
+//! production. Valid only for a module whose calls and closures agree on widths (one whose closure values all take one argument,
+//! or a module the test built to).
 
 use tatic_wasm::machine::Dispatch;
 

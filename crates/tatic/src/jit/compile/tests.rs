@@ -452,7 +452,7 @@ fn curried_application_is_indistinguishable_from_multi_arg_calls() {
     // "call f with 2 args" -- which is what it actually gets treated
     // as by every other part of this module (`infer_closure_arities`
     // included) too, not just an oversight in one place. No closure value
-    // reaches `f` here, so the module is unary (`ir::Module::unary`) and the
+    // reaches `f` here, so the module is unary (`Reach::nest`) and the
     // call is emitted as two nested one-argument calls.
     let mut s = TermStore::new();
     let g = source(&mut s, "(lam (f x) (f x x))");
@@ -774,8 +774,7 @@ fn a_unary_module_nests_every_closure_call_in_the_ir() {
 }
 
 /// The head is lowered once, so the nesting costs no `2^k - 1` calls and has no cap: a unary module whose variable is
-/// called at two arities nests a four-argument call too, and `build` does not decline it (`flow_widths_agree` accepts a
-/// unary module at once).
+/// called at two arities nests a four-argument call too, and `build` does not decline it (the gate's reading is `nest`).
 #[test]
 fn a_mixed_arity_unary_module_nests_a_four_argument_call() {
     let mut s = TermStore::new();
@@ -783,7 +782,7 @@ fn a_mixed_arity_unary_module_nests_a_four_argument_call() {
     let c = "(lam (c) (if (lt 0 c) (lam (d) d) (lam (d) (add d 1))))";
     let b = format!("(lam (b) (if (lt 0 b) {c} {c}))");
     let h = source(&mut s, &format!("(let (f (lam (a) (if (lt 0 a) {b} {b}))) (add (f 1) (f 1 2 3 4)))"));
-    let (m, ..) = build(&s, h).expect("builds");
-    assert!(m.unary(), "{m:?}");
+    let (m, _, reach) = build(&s, h).expect("builds");
+    assert!(reach.nest, "{m:?}");
     assert_eq!(widest_unknown_call(&m), 1, "{m:?}");
 }
