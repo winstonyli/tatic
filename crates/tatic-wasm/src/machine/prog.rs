@@ -578,7 +578,8 @@ impl Machine<'_> {
         // tested against each member of the table the operand names: `(op == t1) chain_t1 ((op == t2) chain_t2
         // .. z)` over the tables `named` (the program's own, `machine::named_tables`; the operand is the literal of one of
         // them, so the tests of the others reduce to false and the arm is the arm over the module's every table, spec D1a),
-        // `chain_t = (idx == p1) (call p1) ((idx == p2) (call p2) .. z)`. An index outside the table's members answers `z`. The tests are `eq_bit`, the term the `eq` row is built from, used directly:
+        // `chain_t = (idx == p1) (call p1) ((idx == p2) (call p2) .. z)`. An index outside the table's members answers `z`.
+        // The tests are `eq_bit`, the term the `eq` row is built from, used directly:
         // the table need not have an `eq` row. The continuation is bound once, outside every chain.
         let n = self.n;
         let call_indirect = c.lam(sort(2), |c, a| {
