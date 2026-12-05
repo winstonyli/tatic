@@ -490,6 +490,21 @@ fn a_dynamic_call_of_another_width_answers_z() {
     assert_eq!(answers_z(&recs, 2, 0), (true, true), "the set for width 2 is empty");
 }
 
+/// p1 (spec D1a): a table no code of the module names is inert. The statement of each entry of the dynamic-call module over
+/// its table list is the same `Expr` as over the list plus one non-empty table that no `CallIndirect` names: a piece's
+/// `call_indirect` arm folds only the tables its own code names, so the longer list adds a test to no arm.
+#[test]
+fn an_unnamed_table_does_not_reach_a_piece() {
+    let recs = dyn_records();
+    for e in 0..recs.len() {
+        let same = on_module(64, &recs, |w, module, tb| {
+            let longer: Vec<Dispatch> = tb.iter().cloned().chain([Dispatch { width: 2, members: vec![0] }]).collect();
+            statement(w, module, e, tb) == statement(w, module, e, &longer)
+        });
+        assert!(same, "entry {e}: an unnamed table changed the statement");
+    }
+}
+
 /// `call_dyn` finds a `Pointer` record and hands it the env word in slot 0: the record answers its env word minus its
 /// parameter, so a call that dropped the word, or put it in another slot, would part from the source.
 #[test]

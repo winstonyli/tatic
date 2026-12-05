@@ -345,3 +345,172 @@ fn a_table_of_width_zero_is_rejected() {
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, m) if m.contains("width 0")), "{v:?}");
 }
+
+/// The sources of the p1 spike's break attempts (`f_reach_break.rs` on `spike-f-reach5`, cad3ea5): each module has a closure
+/// call at several sites, in callees or the entry, over one or two widths.
+const BREAK_FIXTURES: &[(&str, &str)] = &[
+    ("callee-indirect-tail", "(lam (x) (let (f (lam (y) (y 1))) (f (lam (z) (add z 1)))))"),
+    ("over-application", "(lam (x) (let (f (lam (a) (lam (b c) (add (add a b) c)))) (f 1 2 3)))"),
+    ("nested-dispatch-2", "((lam (f d1 d2) (f (f 1 3) 3)) (lam (a) (if (lt 0 a) (lam (b) (add b 1)) (lam (b) (add b 2)))) (lam (x) (add x 501)) (lam (x) (add x 502)))"),
+    ("carrying-recursion", "((rec f (n g x) (if (le n 0) x (add 1 (f (sub n 1) g (g x))))) 20 (lam (y) (add y 1)) 0)"),
+    ("two-closures-one-site", "(lam (x) (let (f (lam (g y) (g y 1))) (add (f (lam (a b) (add a b)) x) (f (lam (a b) (sub a b)) 3))))"),
+    ("tail-into-indirect-callee", "(lam (x) (let (f (lam (g y) (g y 1))) (let (h (lam (k y) (f k y))) (h (lam (a b) (add a b)) x))))"),
+    ("capturing-closure-callee", "(lam (x) (let (f (lam (g) (g 1))) (f (lam (z) (add z x)))))"),
+    (
+        "two-widths-in-callees",
+        "(lam (x) (add (let (a (lam (p) (p 1))) (a (lam (u) (add u x)))) (let (b (lam (q r) (q r 2))) (b (lam (v w) (mul v w)) 3))))",
+    ),
+    (
+        "over-application-if",
+        "(lam (p q r) ((let (a p) (lam (b) (if (lt 0 a) (lam (c) (add (add a b) c)) (lam (c) (add (sub a b) c))))) q r))",
+    ),
+    ("capturing-if-closure", "(lam (x) (let (g (let (x2 x) (if (lt 0 x2) (lam (y) (add x2 y)) (lam (y) (sub x2 y))))) (g 5)))"),
+    (
+        "applied-literal-lambdas",
+        "(lam (x) (add ((lam (f) (f 1 2)) (lam (a b) (add a b))) ((lam (f) (f 1 2 3)) (lam (a b c) (add (add a b) c)))))",
+    ),
+];
+
+/// Per fixture, the slot of the unmutated module's verdict and the histogram of its mutants, from the build before p1 (run
+/// `2026-12-04-cc-p1-before`). `tail-into-indirect-callee` is `NotCovered` unmutated (a call cycle: two closures of one width, until
+/// stage 2's classes), so its mutants are mostly `NotCovered` too; `two-widths-in-callees` does not compile.
+const BREAK_BASELINE: &[(&str, Option<(usize, [usize; 5])>)] = &[
+    ("callee-indirect-tail", Some((0, [0, 4, 0, 5, 0]))),
+    ("over-application", Some((0, [0, 2, 0, 3, 0]))),
+    ("nested-dispatch-2", Some((0, [0, 9, 0, 12, 0]))),
+    ("carrying-recursion", Some((0, [0, 4, 0, 6, 0]))),
+    ("two-closures-one-site", Some((0, [0, 6, 0, 5, 0]))),
+    ("tail-into-indirect-callee", Some((4, [0, 10, 0, 0, 7]))),
+    ("capturing-closure-callee", Some((0, [0, 2, 2, 4, 0]))),
+    ("two-widths-in-callees", None),
+    ("over-application-if", Some((0, [0, 1, 2, 5, 0]))),
+    ("capturing-if-closure", Some((0, [0, 5, 2, 4, 0]))),
+    ("applied-literal-lambdas", Some((0, [0, 9, 2, 6, 0]))),
+];
+
+/// A verdict's slot in the histogram `[Accepted, Shape, Pairing, Walk, NotCovered]`; the kernel's refusal has none (a
+/// mutant the walk lets through that the kernel then refuses would be a finding).
+fn kind_of(v: &Verdict) -> usize {
+    use crate::proof::gate::Layer;
+    match v {
+        Verdict::Accepted => 0,
+        Verdict::Rejected(Layer::Shape, _) => 1,
+        Verdict::Rejected(Layer::Pairing, _) => 2,
+        Verdict::Rejected(Layer::Walk, _) => 3,
+        Verdict::NotCovered(_) => 4,
+        other => panic!("a mutant reached the kernel: {other:?}"),
+    }
+}
+
+/// `code` with its `n`th instruction (pre-order) that `is` accepts replaced by `f` of it.
+fn edit_nth(code: &[Ins], is: &dyn Fn(&Ins) -> bool, n: usize, f: &dyn Fn(&Ins) -> Ins, seen: &mut usize) -> Vec<Ins> {
+    code.iter()
+        .map(|i| {
+            if is(i) {
+                *seen += 1;
+                if *seen - 1 == n {
+                    return f(i);
+                }
+            }
+            match i {
+                Ins::If(t, e) => {
+                    let t = edit_nth(t, is, n, f, seen);
+                    Ins::If(t, edit_nth(e, is, n, f, seen))
+                }
+                other => other.clone(),
+            }
+        })
+        .collect()
+}
+
+/// The p1 spike's break attempts on the real tables: per record in turn, each `CallIndirect` retargeted to every other table
+/// and to one past the list, each `Call` to every other position, all `CallIndirect`s at once to table 0, add to sub, a
+/// constant plus one, `if` arms swapped. The unmutated module is `Accepted`, one past the list is `Rejected(Shape)`, and each
+/// fixture's histogram `[Accepted, Shape, Pairing, Walk, NotCovered]` over its mutants is the one the pre-p1 build gave (p1
+/// prunes the handler's arm and must move no verdict or layer, spec D1a). An edit that changes nothing is skipped (a `Call`
+/// to its own target; every `CallIndirect` to table 0 when there is one table), so a mutant is never `Accepted` for being one.
+#[test]
+fn call_indirect_mutants_keep_their_layers() {
+    use crate::jit::compile::try_compile;
+    use crate::jit::compile::CompiledFragment;
+    use crate::testing::ins_mutate::{mutate, with_record};
+    use tatic_wasm::machine::{visit_ins, Entry};
+    let is_ci = |i: &Ins| matches!(i, Ins::CallIndirect(_));
+    let is_call = |i: &Ins| matches!(i, Ins::Call(_));
+    let mut families = [0usize; 7];
+    let mut compiled = 0;
+    let mut got = vec![];
+    for (name, src) in BREAK_FIXTURES {
+        let build = || {
+            let mut s = TermStore::new();
+            let h = source(&mut s, src);
+            try_compile(&s, h).map(|frag| (s, h, frag))
+        };
+        let Some((s, h, frag)) = build() else {
+            got.push((*name, None));
+            continue;
+        };
+        compiled += 1;
+        let (ntables, records): (usize, Vec<(usize, Vec<Ins>)>) =
+            (frag.tables.len(), frag.records().iter().enumerate().filter_map(|(p, r)| r.map(|e| (p, e.code.clone()))).collect());
+        let base = gate_big(s, h, frag);
+        let mut hist = [0usize; 5];
+        let mut accepted = vec![];
+        let mut run = |family: usize, what: String, edit: &dyn Fn(CompiledFragment) -> CompiledFragment, past: bool| {
+            let (s, h, frag) = build().unwrap();
+            let v = gate_big(s, h, edit(frag));
+            let k = kind_of(&v);
+            assert!(!past || k == 1, "{name}: {what}: one past the list is Rejected(Shape): {v:?}");
+            hist[k] += 1;
+            families[family] += 1;
+            if k == 0 {
+                accepted.push(what);
+            }
+        };
+        for (pos, code) in &records {
+            let sites: Vec<usize> = {
+                let mut at = vec![];
+                visit_ins(code, &mut |i| if let Ins::CallIndirect(t) = i { at.push(*t) });
+                at
+            };
+            for (n, e) in sites.iter().enumerate() {
+                for v in (0..=ntables).filter(|v| v != e) {
+                    let past = v == ntables;
+                    let edit = move |f| with_record(f, *pos, |en| Entry { code: edit_nth(&en.code, &is_ci, n, &|_| Ins::CallIndirect(v), &mut 0), ..en });
+                    run(if past { 1 } else { 0 }, format!("pos {pos} ci#{n} table {e} -> {v}"), &edit, past);
+                }
+            }
+            let targets: Vec<usize> = {
+                let mut at = vec![];
+                visit_ins(code, &mut |i| if let Ins::Call(j) = i { at.push(*j) });
+                at
+            };
+            for (n, was) in targets.iter().enumerate() {
+                for j in records.iter().map(|(p, _)| *p).filter(|j| j != pos && j != was) {
+                    let edit = move |f| with_record(f, *pos, |en| Entry { code: edit_nth(&en.code, &is_call, n, &|_| Ins::Call(j), &mut 0), ..en });
+                    run(2, format!("pos {pos} call#{n} -> Call({j})"), &edit, false);
+                }
+            }
+            let edits: [(usize, &str, Box<dyn Fn(&Ins) -> Option<Ins>>); 3] = [
+                (4, "add->sub", Box::new(|i| matches!(i, Ins::Row { name: "add", .. }).then_some(Ins::Row { name: "sub", operand: 0 }))),
+                (5, "const+1", Box::new(|i| if let Ins::Row { name: "const", operand } = i { Some(Ins::Row { name: "const", operand: operand + 1 }) } else { None })),
+                (6, "swap if arms", Box::new(|i| if let Ins::If(t, e) = i { Some(Ins::If(e.clone(), t.clone())) } else { None })),
+            ];
+            for (family, what, f) in &edits {
+                let m = mutate(code, &**f);
+                if m != *code {
+                    run(*family, format!("pos {pos} {what}"), &move |fr| with_record(fr, *pos, |en| Entry { code: m.clone(), ..en }), false);
+                }
+            }
+        }
+        if ntables > 1 {
+            let all0 = |f| rewrite_code(f, &|code| code.iter_mut().for_each(|i| if let Ins::CallIndirect(t) = i { *t = 0 }));
+            run(3, "every call_indirect -> table 0".into(), &all0, false);
+        }
+        assert!(accepted.is_empty(), "{name}: mutants that are Accepted: {accepted:?}");
+        got.push((*name, Some((kind_of(&base), hist))));
+    }
+    assert_eq!(got, BREAK_BASELINE, "per fixture: the unmutated verdict's slot and the mutants' histogram");
+    assert!(compiled >= 6, "{compiled} fixtures compile");
+    assert!(families.iter().all(|k| *k > 0), "each family has a hit: {families:?}");
+}

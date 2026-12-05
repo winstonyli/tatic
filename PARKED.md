@@ -436,18 +436,11 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   spec's stage 3 (`docs/superpowers/specs/2026-12-03-callee-certificate-design.md`), which sends the over-budget terms
   to the interpreter, or gate work becoming the JIT path's cost. Evidence: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)",
   verified 2026-12-04. Status: parked.
-- **A `call_indirect` handler over a piece's own tables** - what: `machine/prog.rs#interp` builds the machine's
-  `call_indirect` arm in every statement piece over every dynamic set of the module, so each piece carries about one
-  test per position and gate work is quadratic in positions. Built over the tables the piece's own code names, total
-  work on 50 census terms falls to 0.388 times and the quadratic coefficient by 96%, with every verdict unchanged.
-  Why parked: decided 2026-12-04 (p1): the soundness argument is the spec's D1a, and the over-budget terms ran pruned
-  (0.334 times); Task 2b of `docs/superpowers/plans/2026-12-03-callee-classes.md` builds it and deletes this entry.
-  Evidence: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)", verified 2026-12-04. Status: decided, in Task 2b.
 - **One position per lambda and class** - what: occurrences of a lambda with the same callees at every site share a
   position. Measured: work 0.78 times on the 103 terms over 2^23 (40 then fit in 2^23, 98 in 2^24), 0.966 on the 1058,
   every `Accepted` term kept. Why parked: the gate's reading run on the merged module merges contexts and reads it
   cyclic, so the classes must come from the unshared reading through a checked merge, or from a reading that keeps
-  contexts apart; no mutant was run. Trigger: the over-budget residue still mattering after the handler entry above.
+  contexts apart; no mutant was run. Trigger: the over-budget residue still mattering after p1's per-piece handler (built, spec D1a; Task 5's replays measure it).
   Evidence: same section. Status: parked.
 - **A gate budget of 2^25** - what: `proof/gate.rs#MAX_GATE_WORK` is 2^21; 12 sampled of the 103 terms over 2^23 are
   `Accepted` within 2^25 (8.5 M to 24.3 M work) and the fit puts all 103 there. Why parked: up to 250 s a term on a

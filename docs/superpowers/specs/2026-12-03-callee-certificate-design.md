@@ -180,6 +180,11 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
   one, `if` arms swapped) changed kind or layer. Work is 0.334 times on the 103 (all fit 2^23, 56 fit 2^22), 0.477 on the
   12 and 0.860 on the 1058; the quadratic coefficient falls from 254 to 11.8 per position squared. Not shown: ten small
   fixtures are no proof, and the replays ran on the spike's unshared reading, not this branch's gate.
+  *Built* (Task 2b, 2026-12-04; `machine.rs#named_tables`, `MeaningEnv::named`, `G::bm` the one constructor): on this branch's
+  stage-1 gate the first work count summed over the 60 census and shape rows falls from 7,482,676 to 7,070,114 (0.945; 21 rows
+  move, none rises, the largest closure rows most: `depth_1_width_64` 962,413 to 678,942) and the second from 4,715,284 to
+  4,685,946; verdicts equal (`verdicts_match`). The break attempts are `proof/tests/gate_widths.rs#call_indirect_mutants_keep_their_layers`
+  (10 fixtures compile, 1 is `NotCovered` unmutated: a call cycle until classes), with per-fixture histograms equal before and after.
 - **D2 Positions.** `compile.rs#Combinators` gives every lambda occurrence its own position: always unshare, which
   removes the cycle pre-check, the second build and a decision. Stage 2 measures it on the 1058 terms the gate Accepts
   now; if its bound is exceeded, fall back to a conditional second build (parked, trigger: that bound).

@@ -123,12 +123,8 @@ pub(super) fn records_of<'a>(module: &[Option<ModEntry<'a>>]) -> Vec<Option<&'a 
 pub(super) fn widen<'t>(m: &Machine<'t>, module: &[Option<ModEntry>], tables: &[Dispatch]) -> Machine<'t> {
     let mut fw = 0;
     for e in module.iter().flatten() {
-        fw = fw.max(e.entry.locals());
-        visit_ins(&e.entry.code, &mut |i| {
-            if let Ins::CallIndirect(t) = i {
-                fw = fw.max(tables.get(*t).map_or(0, |d| d.width))
-            }
-        });
+        let named = named_tables(&e.entry.code, tables);
+        fw = fw.max(e.entry.locals()).max(named.iter().map(|(_, d)| d.width).max().unwrap_or(0));
     }
     Machine { fw, ..*m }
 }
@@ -223,6 +219,8 @@ impl<'t> G<'t> {
     #[allow(clippy::too_many_arguments)]
     pub fn bm(&self, c: &mut Cx, r: At, mem: MemMarks, z: At, ch: At, code: &[Ins], arities: &[Option<usize>], tables: &[Dispatch], table: &dyn Fn(&mut Cx, At) -> (Expr, Vec<(usize, At)>)) -> Expr {
         let (w, n) = (self.w, self.w.n);
+        // the arm's tables are the ones this piece's own code names (spec D1a), from the code its program is built from
+        let named = named_tables(code, tables);
         let hm = self.hm(c, r, mem.mem);
         c.lam(hm, |c, env| {
             c.lam(w.fr(), |c, fr| {
@@ -250,7 +248,7 @@ impl<'t> G<'t> {
                             c.lam(mt, |c, mu2| app3(c.at(env), c.at(fr2), c.at(mu2), c.at(k)))
                         });
                         let restart = c.mark(restart);
-                        let m = w.meaning(c, p, kk, &MeaningEnv { r, mem, ch, z, calls: tbl, restart, tables, direct: &direct });
+                        let m = w.meaning(c, p, kk, &MeaningEnv { r, mem, ch, z, calls: tbl, restart, named: &named, direct: &direct });
                         app3(m, c.at(fr), lit(n, 0), c.at(mu))
                     })
                 })
