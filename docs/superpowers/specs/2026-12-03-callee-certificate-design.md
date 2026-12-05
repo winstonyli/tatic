@@ -296,7 +296,17 @@ ones and the work counts of the 30 `Accepted` equal their 2^23 counts.
 ## Open risks
 
 - **One reading, no differential** (f): see Decision; `PARKED.md`, "Closures of more than one arity in one module",
-  items 1 and 4, rest on differential tests that D4 removes. The shapes' asserted answers and the fuzz remain.
+  items 1 and 4, rest on differential tests that D4 removes. The shapes' asserted answers and the fuzz remain, and one
+  independent check: a containment test (`crates/tatic/src/testing/closure_trace.rs`, run by
+  `proof/tests/closure_containment.rs`) runs the interpreter, in a tracer with its own tree and its own numbering of
+  lambdas and call sites, and asserts that every closure call enters a lambda in its site's class. Its limits: it covers
+  the corpus it is run on (the census rows, the gate's shapes, six hand-written flows, and the full 2111-term census
+  replay, `#[ignore]`d), on a grid of integer arguments to a step bound, so a class too small only for a branch no
+  grid argument takes, or past the bound, is not seen; the compile fuzz's generators are out of its reach (an
+  integration test); and its numbering is cross-checked against the reading's by counts, widths, terms and
+  occurrence order, so two same-width sites of one owner numbered in a swapped order would not be told apart.
+  Results: 0 violations on 2111 census terms (5.15 M closure calls, runs `2026-12-05-t1-census`, `-census2`); with
+  `Slots::solve`'s argument join deleted, the fixtures test fails (run `2026-12-05-t1-tooth3`).
 - **Measured at stage 2** (above): unsharing's wasm size on the 1058 (1.016 times the median, 1.055 in total) and
   gate work (0.993 times the median); the over-budget terms are still D1a's.
 - **Stage 0's suite** failed 15 tests: 4 mutant tests by a harness artifact (fixed in the patch, 16 of 16) and 11
