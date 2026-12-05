@@ -365,8 +365,7 @@ fn width_check(store: &TermStore, frag: &CompiledFragment) -> Result<(), String>
 /// calls are the positions the record's code calls, and each closure call's class is the table its `call_indirect` names.
 /// The static half: the positions of the source's known calls (`Reach::calls`) against the targets of the code's `Call`s,
 /// each without the record's own position (a self call). The dynamic half, per call site and not per owner: the owner's
-/// `k`th `call_indirect` in emission order names the table (`frag.tables[t]`, the machine's list, never the printed
-/// `$tyW` header) that is equal to the owner's `k`th class (`Reach::sites`), and the counts agree. So a statement built
+/// `k`th `call_indirect` in emission order names the table (`frag.tables[t]`, the machine's list) that is equal to the owner's `k`th class (`Reach::sites`), and the counts agree. So a statement built
 /// from the sources is about the functions the code calls, and `SEnv::call` and `SEnv::call_dyn` find each callee. The
 /// widths are `width_check`'s. A table no site names is inert: no instruction of a printed function names it.
 fn pairing(frag: &CompiledFragment, reach: &Reach) -> Result<(), String> {
@@ -417,7 +416,8 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     }
     // the dispatch is typed by width and holds a table, so a closure call reaching a closure the table lacks traps in the
     // code but answers in the term: closures are read only when the gate's own reading of the term gives every call its
-    // class (`reach::closures`); the reading also numbers the positions
+    // class (`reach::closures`); the reading also numbers the positions. It depends on the term alone, so a fragment of a
+    // term outside the reading is `NotCovered` before the header and width layers (never `Accepted`)
     let Some(reach) = reach::closures(store, h) else {
         return Err(Verdict::NotCovered("the module is outside what the source reading takes: its closure calls cannot be shown to reach only closures of their width".into()));
     };

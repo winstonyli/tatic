@@ -56,9 +56,9 @@
 //! A closure value can then be *applied* two ways. `CallUnknown` calls one
 //! through a `Read` (a parameter *or* a captured free variable, the same
 //! either way) with as many arguments as every closure that can flow
-//! there takes (`ir::Module::flow_widths_agree`, checked by
+//! there takes (`reach::closures`, run first by
 //! `compile::build`); its template is Wasm's `call_indirect` through the
-//! module's table for that width (`Dispatch`, carried in
+//! table of its call site's class (`Dispatch`, carried in
 //! `CompiledFragment::tables` and printed by `tatic_wasm::print::print_tables`),
 //! unpacking the environment pointer and table index back out of
 //! the packed `i64` first. `CallKnown` calls a literal lambda appearing
@@ -124,13 +124,13 @@
 //! ## Mixed-arity closure calls
 //!
 //! A closure call at a width other than its closure's has no single width to
-//! lower against: a `call_indirect` through the table of another width traps. A
+//! lower against: a `call_indirect` through a table of another width traps. A
 //! closure-typed variable called with a different number of arguments at
 //! different call sites is one such case, a closure of another width flowing
 //! into a call through a parameter, a capture, an `If` result or an argument
 //! is another. `compile::build` declines a module in which a closure of one
-//! width can reach a call of another (`ir::Module::flow_widths_agree`: one
-//! width per class of value flow) unless it is unary (`ir::Module::unary`):
+//! width can reach a call of another (`reach::closures`: one
+//! width per class of value flow) unless it is unary (`Reach::nest`):
 //! every closure value then takes one argument, and `build` nests each
 //! k-argument call into k one-argument ones. The curry rewrite
 //! (`specialise.rs#curry`) makes such a source unary, with a checked trace
@@ -153,7 +153,7 @@ use templates::*;
 /// Lowers a well-formed module (`ir::check`) to WAT, its closure calls dispatching over `sites`: the class of each
 /// owner's `call_indirect`s in emission order, by module position, the entry last (`reach::Reach::sites`, the gate's
 /// reading; `testing::width_reach::by_width` for IR no term built). `None` when `sites` has fewer classes for an owner
-/// than its closure calls: every other rejection happens in `compile::build` or `ir::check`, never here. The table list has
+/// than its closure calls, or needs more tables than `MAX_TABLES`: every other rejection happens in `compile::build` or `ir::check`, never here. The table list has
 /// one table per distinct class, numbered by the first `call_indirect` emitted for it (the entry is lowered first, then
 /// positions `0..n`), holding the class's members.
 pub(crate) fn lower(m: &Module, sites: &[Vec<Dispatch>]) -> Option<CompiledFragment> {
@@ -168,7 +168,7 @@ pub(crate) fn lower(m: &Module, sites: &[Vec<Dispatch>]) -> Option<CompiledFragm
         let env = if lw.direct.contains(&idx) { EnvAccess::Direct } else { EnvAccess::Pointer };
         combinators.push(lw.function(idx, f, env));
     }
-    (!lw.short).then_some(())?;
+    (!lw.short && lw.tables.len() <= MAX_TABLES).then_some(())?;
     let tables = lw.tables;
     let mut w = String::new();
     w.push_str("(module\n");
@@ -190,6 +190,9 @@ pub(crate) fn lower(m: &Module, sites: &[Vec<Dispatch>]) -> Option<CompiledFragm
 
     Some(CompiledFragment { arity: m.entry.arity, module, tables, needs_hp_reset: needs_alloc, entry_pos: n })
 }
+
+/// Tables a module may declare (wasmparser's `MAX_WASM_TABLES`): `lower` declines a module whose classes need more.
+const MAX_TABLES: usize = 100;
 
 /// Bytes per value slot (an `i64`): the stride of environments and call frames in linear memory.
 const WORD_BYTES: usize = 8;
@@ -492,6 +495,25 @@ mod tests {
         for (n, acc) in [(0, 0), (1, 0), (5, 3), (100, -7)] {
             assert_eq!(f.call(&mut store, (n, acc)).unwrap(), crate::lang::eval::apply_term(&s, h, &[n, acc]).unwrap(), "n={n} acc={acc}");
         }
+    }
+
+    /// A module with more distinct site classes than a wasm module may have tables is declined by `lower`, not printed
+    /// into WAT that fails to instantiate ("tables count exceeds limit of 100").
+    #[test]
+    fn more_distinct_classes_than_wasm_allows_tables_is_declined() {
+        // `n` nested calls of parameter 0, each of its own class.
+        let lowered = |n: usize| {
+            let mut body = Node::Read(Read::Param(1));
+            for _ in 0..n {
+                body = Node::CallUnknown { callee: Box::new(Node::Read(Read::Param(0))), args: vec![body] };
+            }
+            let m = Module { entry: Func { arity: 2, is_rec: false, env_len: 0, body }, combinators: vec![] };
+            let sites = vec![(0..n).map(|i| Dispatch { width: 2, members: vec![i] }).collect::<Vec<_>>()];
+            lower(&m, &sites)
+        };
+        let at_cap = lowered(MAX_TABLES).expect("the cap itself is allowed");
+        assert_eq!(at_cap.tables.len(), MAX_TABLES);
+        assert!(lowered(MAX_TABLES + 1).is_none());
     }
 
     #[test]

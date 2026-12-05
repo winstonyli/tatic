@@ -269,7 +269,7 @@ fn the_width_check_shares_no_code_with_the_builder() {
     );
 }
 
-/// A lambda the term uses as a value must have a `Pointer` record, or it is not in the dynamic set of its width and a call
+/// A lambda the term uses as a value must have a `Pointer` record, or it is not a member of its class's table and a call
 /// that reaches it answers `z` on both sides. A capturing arity-1 closure has the same width either way (`width_check`
 /// passes), so only this check sees the record made `Direct`.
 #[test]
