@@ -405,7 +405,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   still `call cycle` after stage 2 are option e's trigger, below); (3) the compiler and the gate share one reading, so a
   bug in it, or in `classify`, `peel` and `free_vars` (`jit/shape.rs`, shared with the untrusted builder, as `parse` is),
   is common to both and no second reading sees it (the compiler's own flow pass and its differential tests went with D4,
-  2026-12-04; the shapes' asserted answers in `proof/tests/gate_reach.rs#SHAPES`, the mutant tests and the fuzz
+  2026-12-04, with the one off-sample JIT-versus-`eval` run over the 38 shapes, `jit/flow_probe_tests.rs` (deleted in b64dbf3); restore it if a fuzz
+  misses a width bug; the shapes' asserted answers in `proof/tests/gate_reach.rs#SHAPES`, the mutant tests and the fuzz
   remain), and its walk is a tree walk charged per node (`WALK_STEPS`), so a very large term is `NotCovered`. Reading a
   mixed-arity module as `Rejected` was weighed and declined
   (decision n1, 2026-11-14: it moves goldens and buys no row). Trigger: a census row `NotCovered` for its widths, a
