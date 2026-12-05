@@ -783,13 +783,13 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
     // since its bad branch is taken only at `OFF_SAMPLE`. What keeps each
     // ill-typed form out is a static gate: `typing::well_typed` (§38), and
     // the proof gate on its own once it refuses theorems about a called
-    // parameter (§42). So disabling the proof gate fails this test on a
-    // mismatch, and disabling the typing gate does so only together with
-    // that refusal. The closure of the wrong arity (§40) is no longer
-    // declined (the gate's per-site classes make its call sound), so only
-    // agreement is asserted of it. Tally of the 600 seeds (run
-    // `2026-12-04-cc-s2-t4-red`): installed 44, 40 and 48 in the three loop
-    // hosts (132; the spec's 133 were the prototype's), no proof once.
+    // parameter (§42). So this test fails on a mismatch only with the typing
+    // gate disabled together with that refusal (the proof gate alone no
+    // longer matters here, checked 2026-12-04). The wrong-arity closure
+    // (§40) installs soundly (per-site classes), so only agreement is
+    // asserted of it; its installs are guarded by the `gate_reach` tests
+    // (PARKED.md, "Fuzz guard installs"). Of 600 seeds (run
+    // `2026-12-04-cc-s2-t4-red`) 132 install, 44, 40 and 48 per loop host.
     const SEEDS: u64 = 600;
     const ARGS: [i64; 5] = [0, 1, -1, 7, OFF_SAMPLE];
     // What happened to each term (printed): declined as ill-typed, for want
