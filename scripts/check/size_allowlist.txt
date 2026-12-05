@@ -1,2 +1,2 @@
 # path max_lines: tracked .rs files allowed over the size_check.sh limit; the list only shrinks (see the script).
-crates/tatic/tests/compile_fuzz.rs 1136
+crates/tatic/tests/compile_fuzz.rs 1135

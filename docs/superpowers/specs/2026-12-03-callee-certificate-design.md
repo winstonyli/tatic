@@ -286,6 +286,10 @@ ones and the work counts of the 30 `Accepted` equal their 2^23 counts.
   stays** (`PARKED.md`, "The 100-table cap": merging classes and one table per width with a guard are rejected) and the
   assertion is a stated bound: each seed that does not compile is `compile::Decline::TableCap` (`compile_specialised_why`
   names the furthest any attempt got), at most 4 of 300 (run `2026-12-05-s1-fuzz-debug3`).
+- The compile fuzz's mutant table (2026-12-05, u2): in `a_branch_that_goes_wrong_off_the_samples_is_never_installed`, each
+  of the 132 installed terms has a member dropped from a non-empty table of its fragment and the gate answers `Rejected`
+  in all 132 (run `2026-12-05-u2-fuzz`); with the pairing's class check disabled the test fails (`2026-12-05-u2-tooth`).
+  The table list is also exact since u3 (an unnamed table or a duplicate is `Rejected(Pairing)`).
 - Install census (the same terms through `prove_install`, run `2026-12-04-cc-s2-census-2`): 1619 distinct `Accepted`, 182
   prover-only and 1 interpreted, all 183 over the work budget. The census condition of stage 3's trigger is met (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1); stage 2 itself was held for the cap decision, now made (above), so stage 3's trigger is the census condition alone.
 
