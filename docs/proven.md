@@ -287,7 +287,8 @@ reported by `JitEngine::is_kernel_verified`):
     its code calls other than its own, so a swapped registry entry or a mismatched callee is refused before any
     statement exists (guards: `proof/tests/modules.rs`, `proof/tests/capturing.rs#a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`);
   - the `Pointer` flag as dispatch semantics, and `CallIndirect`'s operand as a table of the module's table list: the table of a
-    width holds the `Pointer` records of that width, so a closure call enters exactly those, with the env word as the
+    call site holds the `Pointer` records of the site's class, as the gate's reading gives it and `pairing` checks per
+    site, so a closure call enters exactly those, with the env word as the
     first word of the frame (guards: `machine/sim/tests.rs#call_dyn_finds_a_pointer_record_with_its_env_word`,
     `factorial_in_the_pointer_layout_is_proved`);
   - the statement builder (`machine/statement.rs`: the module fixpoint over
@@ -348,8 +349,9 @@ ambiguity), zero mismatches found so far. A separate test wraps a term
 that goes wrong (ill-typed, or a closure of the wrong arity) in a branch
 taken only at an input no sample reaches, in plain functions, loops and
 recursion, so only the JIT's static gates
-(the type check and the universal-proof requirement) can keep it out;
-disabling either one fails it (docs/related-work/ §41).
+(the type check, with §42's called-parameter refusal) can keep an ill-typed one out;
+disabling both fails it (docs/related-work/ §41). A wrong-arity closure is installed soundly now (the
+gate's callee classes), and the `gate_reach` tests guard that, not this fuzz.
 
 One of the four program shapes it picks from, `gen_closure_typed_recursive`
 (`(rec f (g n x) (if (le n 0) x (f g (sub n 1) (OP (g x) payload))))`), is

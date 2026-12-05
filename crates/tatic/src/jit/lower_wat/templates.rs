@@ -1,66 +1,9 @@
-//! The module-level template of the lowering: the bump allocator. It is fixed text with no IR body, so it
-//! stays text when function bodies become `Ins` lists (`lower_wat.rs` emits the bodies).
-use super::*;
-
-/// Emits a bump allocator: one page (64KiB) of linear memory, a mutable
-/// global `$hp` tracking the next free byte, and an `$alloc` function that
-/// hands out `$n` bytes at a time, growing the memory (via `memory.grow`)
-/// whenever `$hp` would run past the end of what's currently allocated.
-/// Never reclaimed -- compiled instances are short-lived and per-call (see
-/// `jit.rs`), so there's no GC here, just like there's no GC in the
-/// combinator table above. `lower` emits this only when something
-/// allocates: a combinator with a non-empty environment
-/// (`push_closure_env`); a compiled fragment with none gets no memory section.
-pub(in crate::jit) fn emit_allocator(w: &mut String) {
-    w.push_str("  (memory 1)\n");
-    w.push_str("  (global $hp (mut i32) (i32.const 0))\n");
-    w.push_str("  (func $alloc (param $n i32) (result i32)\n");
-    w.push_str("    (local $base i32)\n");
-    w.push_str("    (local $need i32)\n");
-    push_line(w, 4, "global.get $hp");
-    push_line(w, 4, "local.set $base");
-    push_line(w, 4, "local.get $base");
-    push_line(w, 4, "local.get $n");
-    push_line(w, 4, "i32.add");
-    push_line(w, 4, "local.set $need");
-    // Grow if $need would exceed the current memory size in bytes.
-    push_line(w, 4, "local.get $need");
-    push_line(w, 4, "memory.size");
-    push_line(w, 4, &format!("i32.const {PAGE_BYTES}"));
-    push_line(w, 4, "i32.mul");
-    push_line(w, 4, "i32.gt_u");
-    push_line(w, 4, "if");
-    // pages_needed = ceil(($need - current_bytes) / PAGE_BYTES)
-    push_line(w, 6, "local.get $need");
-    push_line(w, 6, "memory.size");
-    push_line(w, 6, &format!("i32.const {PAGE_BYTES}"));
-    push_line(w, 6, "i32.mul");
-    push_line(w, 6, "i32.sub");
-    push_line(w, 6, "i32.const 65535");
-    push_line(w, 6, "i32.add");
-    push_line(w, 6, &format!("i32.const {PAGE_BYTES}"));
-    push_line(w, 6, "i32.div_u");
-    push_line(w, 6, "memory.grow");
-    push_line(w, 6, "drop");
-    push_line(w, 4, "end");
-    push_line(w, 4, "local.get $need");
-    push_line(w, 4, "global.set $hp");
-    push_line(w, 4, "local.get $base");
-    w.push_str("  )\n");
-}
-
-fn push_line(w: &mut String, indent: usize, s: &str) {
-    for _ in 0..indent {
-        w.push(' ');
-    }
-    w.push_str(s);
-    w.push('\n');
-}
-
+//! The allocator's tests under wasmtime. Its text is `tatic_wasm::print::emit_allocator` (trusted: the gate compares the
+//! module's header to it, `proof::gate::header_check`), so the lowering cannot emit another.
 #[cfg(test)]
 mod tests {
-    use super::*;
     use crate::jit::lower_wat::tests::instantiate;
+    use tatic_wasm::print::{emit_allocator, PAGE_BYTES};
 
     /// Wraps `emit_allocator`'s output in a minimal module that exports
     /// `$alloc` directly, so the tests below can call it from Rust without

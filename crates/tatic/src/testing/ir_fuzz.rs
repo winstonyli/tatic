@@ -13,6 +13,7 @@ use crate::verify::decompile::decompile;
 use crate::lang::eval::{apply_term, EvalError};
 use crate::jit::ir::{check, Func, Module, Node, Read};
 use crate::jit::lower_wat::lower;
+use crate::testing::width_reach::by_width;
 use crate::lang::term::{PrimOp, TermStore};
 
 /// The edge values of a 64-bit word, also the operator table's full edge set (`jit/op_table_tests.rs`).
@@ -25,7 +26,7 @@ fn engine() -> &'static wasmtime::Engine {
 
 /// Runs `m` compiled: `Ok(value)` or `Err(())` for a trap.
 fn run_wasm(m: &Module, args: &[i64]) -> Result<i64, ()> {
-    let frag = lower(m);
+    let frag = lower(m, &by_width(m)).expect("a class for every closure call");
     let bytes = wat::parse_str(&frag.wat()).expect("lowered WAT parses");
     let module = wasmtime::Module::new(engine(), &bytes).expect("lowered WAT validates");
     let mut store = wasmtime::Store::new(engine(), ());

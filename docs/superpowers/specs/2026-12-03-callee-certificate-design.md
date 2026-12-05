@@ -26,8 +26,8 @@ first holds by construction, the second by the gate's width check and the third 
   width set and wasm's typed dispatch makes F1 true. A class smaller than the width set breaks F1 unless the wasm
   itself is narrowed.
 - **F2, the source reading is the term.** `S` contains every closure the interpreter can enter at the site, so `z`
-  never stands where the interpreter has a value. Today `S` is the width set and the gate shows, by its own reading
-  of the term, that no call reaches a closure of another width: `crates/tatic/src/proof/gate/widths.rs`, a union-find
+  never stands where the interpreter has a value. Before stage 2, `S` was the width set and the gate showed, by its own reading
+  of the term, that no call reaches a closure of another width: `widths.rs` (stage 2 turned it into `gate/reach.rs`, seeded with positions), a union-find
   over value slots seeded with each lambda's arity (its module doc has the soundness argument). That reading already
   groups the slots a closure can move between; it keeps only the widths.
 - **F3, well typed.** Compiled words are untyped, so an `Int` called returns garbage. Held by `typing.rs#well_typed`
@@ -125,8 +125,9 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
   `Dispatch { width, members }` (members a sorted set of positions; `width` is kept because an empty table has no member
   to give it). The list replaces `dynamic_set`/`dynamic_sets` and the `dynamic` argument of `machine.rs#callees`;
   `call_cycle` runs over the same sets, so a class that closes no cycle is acyclic by the existing check, which stays as
-  the invariant. The machine's one `call_indirect` arm keeps its loop, over the tables, testing the operand against the
-  table index (not one chain per instruction: no new ctor). The table list moves out of the header `Item::Text` that
+  the invariant. The machine's one `call_indirect` arm keeps its loop, over the tables its piece's own code names (D1a),
+  testing the operand against the table index (not one chain per instruction: no new ctor). The table list moves out of
+  the header `Item::Text` that
   `jit/lower_wat.rs` writes into typed module data carried by `CompiledFragment`; `print.rs` prints `(table $tK n
   funcref)`, one `elem` segment per member and `call_indirect $tK` with an inline type use of the table's width (no
   `(type $tyW)` header), and the gate pairs the typed list. The width rule survives only as the test-only
@@ -134,6 +135,57 @@ form. Deoptimisation guards (V8, HotSpot) are e's nearest relative, with a trap 
   **An empty class is an empty table** (decided 2026-12-04): a call whose head's class holds no lambda dispatches over
   no member and answers `z` on both the machine and the source side, as main treats such a call. That rests on F3
   (entry parameters are never closures); the consequence is in Measured facts.
+- **D1a The handler is per piece** (p1, decided 2026-12-04, replacing k1, a loop over every table of the module, which is
+  quadratic in positions: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)").
+  *Claim:* a piece's `call_indirect` arm built over the tables its own code names equals the arm built over every table
+  of the module, on every operand the piece can apply it to. Steps, each on its symbol:
+  1. A piece is one position's `statement.rs#Real`, which `Ctxt::real` builds from that position's `code` alone: `G::bm`
+     gives `prog.rs#prog(code)` and the arm to `meaning`, and every other position appears only as a callee's `hc` (one per
+     `callees(k, code, tables)` in `Ctxt::bm_bs`, built by `real(p)` from `p`'s code with `p`'s own arm) or as the entry's own
+     `env` (`Br` re-enters through `restart`, the same piece). Control leaves position `k` two ways, both through the picks
+     `{k}` plus `callees(k, code, tables)` that `Ctxt::table` and `direct` read: a static `Call(j)` through `calls`, and a
+     `CallIndirect(t)` through the arm, whose chain for table `t` enters `tables[t].members`, each in the picks. So an arm
+     is applied only by its own piece's instructions.
+  2. The arm's operand `op` is, at every application, the literal `lit(n, t)` that `prog.rs#seq_step` writes from a
+     `CallIndirect(t)` of that same `code` (the program is built by trusted code from the record, never read from the
+     fragment). `T(code)`, `machine.rs#named_tables`, holds the `t` of every `CallIndirect(t)` `visit_ins` finds, the arms
+     of an `If` and code after a `Br` included. So `op` is `lit(n, t)` with `t` in `T(code)`, and nothing else.
+  3. For such an `op` the two arms are convertible once the program is reduced: the full arm folds `(op == t') chain_t'`
+     over every non-empty table, and each test with `t'` other than `t` is `eq_bv` of two distinct literals, which reduces
+     to false (`encoding/tests.rs#eq_bv_computes_on_literals`), leaving `chain_t` where it was. The full arm is the model
+     already trusted, so a statement proved of one is a statement about the other. This needs distinct literals: `lit`
+     truncates to `n` bits, the gate's `n` is 64 (`gate.rs#N`), and a module has fewer than 2^64 tables.
+  4. Off `T(code)` the arms differ: the full arm answers `chain_op` where `op` is a non-empty table of the list, else `z`;
+     the pruned arm answers `z`, the out-of-fuel answer, where the full one enters a callee. By steps 1 and 2 no
+     application has such an `op`: the case is unreachable, not harmless.
+
+  What the gate must hold, all of it held before p1: `shape_check` refuses a `CallIndirect(t)` with `t` past the list
+  (`Rejected(Shape)`, before any statement; `prog` panics on one), so `named_tables` skips nothing a statement saw;
+  `call_cycle`, the picks and the arm read the same `named_tables`, so no member the arm enters falls to `calls`'s `z`;
+  and the pairing is unchanged: it compares the tables the code names with the source's, and the source side
+  (`SEnv::call_dyn`, `Src::Apply`'s class) is untouched, so a retargeted operand still parts from the source. A table no
+  code names is inert on both sides: no instruction of a printed function names it (the header admits no other form,
+  `gate.rs#header_check`) and no operand of the machine reaches it. The pairing still refuses one (u3, 2026-12-05): the
+  list is exactly the sites' distinct classes, so an unnamed table or a duplicate is `Rejected(Pairing)`.
+
+  *Falsified by:* a `MeaningEnv` built outside `G::bm` whose program holds a `CallIndirect(t)` its `named` list lacks (the
+  one production constructor takes `named` and `prog`'s code from one binding; the tests' envs carry no `CallIndirect`);
+  an instruction form that nests code `visit_ins` does not enter (`seq_step`'s match is exhaustive and shares `visit_ins`);
+  a table count past 2^n; or a mutant (an operand retargeted or wiped, a callee naming a table its caller does not) whose
+  verdict or layer differs from the full arm's.
+
+  *Measured* (the p1 spike, commit cad3ea5 on branch `spike-f-reach5`, one exe with the arm pruned and not, runs
+  `2026-12-04-wf-*`, not on this branch): no verdict changed on 1173 replayed terms (the 103 over 2^23, 12 between 2^21
+  and 2^23, the 1058), no test result changed, and none of 257 break cases (10 fixtures; each `call_indirect` retargeted,
+  wiped or aimed, one at a time in each record, so a callee alone too; each `Call` retargeted; add to sub, constant plus
+  one, `if` arms swapped) changed kind or layer. Work is 0.334 times on the 103 (all fit 2^23, 56 fit 2^22), 0.477 on the
+  12 and 0.860 on the 1058; the quadratic coefficient falls from 254 to 11.8 per position squared. Not shown: ten small
+  fixtures are no proof, and the replays ran on the spike's unshared reading, not this branch's gate.
+  *Built* (Task 2b, 2026-12-04; `machine.rs#named_tables`, `MeaningEnv::named`, `G::bm` the one constructor): on this branch's
+  stage-1 gate the first work count summed over the 60 census and shape rows falls from 7,482,676 to 7,070,114 (0.945; 21 rows
+  move, none rises, the largest closure rows most: `depth_1_width_64` 962,413 to 678,942) and the second from 4,715,284 to
+  4,685,946; verdicts equal (`verdicts_match`). The break attempts are `proof/tests/gate_reach.rs#call_indirect_mutants_keep_their_layers`
+  (10 fixtures compile, 1 is `NotCovered` unmutated: a call cycle until classes), with per-fixture histograms equal before and after.
 - **D2 Positions.** `compile.rs#Combinators` gives every lambda occurrence its own position: always unshare, which
   removes the cycle pre-check, the second build and a decision. Stage 2 measures it on the 1058 terms the gate Accepts
   now; if its bound is exceeded, fall back to a conditional second build (parked, trigger: that bound).
@@ -193,7 +245,9 @@ class cost time, at the price of `apply`'s contract; with f's reach at 746 of 74
 2. **Classes and unshared positions.** Pass: stage 0's counts on the real build; a module whose class edges close a
    cycle is declined, and a mutant that empties or drops a member of a non-empty table is `Rejected(Pairing)` (the
    controls stage 0 lacked); `twice`, `iterate` and `inconsistent_arity_*` stay compiled and `Accepted` (an empty class
-   is an empty table); the compile fuzz and the over-application fuzz pass with the rewritten guard; the 1058 Accepted
+   is an empty table); the compile fuzz and the over-application fuzz pass with the rewritten guard (the latter states
+   its bound: a seed that does not compile is declined for the 100-table cap and for no other reason, at most 4 of 300,
+   decided 2026-12-05); the 1058 Accepted
    terms keep their verdicts, no exception, with wasm and gate work within a bound set from stage 1's table measurement
    (1.2 times median is a guess to revise there).
 3. **Delete** the provers and the scope API as their own plan (RC1, RC2), once the install census shows prover-only
@@ -210,19 +264,58 @@ isolated: the gate does not read the wat text, so not the type line; inferred, t
 since closure rows carry the drop and `twice` moves by 2 in the check only), by 439 and 77 on two, and the second falls by at most 189 on six. The accepted column is
 equal on every row and the verdicts are unchanged (`verdicts_match`).
 
+Stage 2 result (2026-12-04, head cea145f; open points below): the census tsv of `2026-12-03-gatecov-census-fr` (2111 rows,
+1806 distinct hashes) replayed by the base (stage 1 at d40f259, run `2026-12-04-cc-base21-2`, 2^21) and by stage 2 at 2^23
+(`2026-12-04-cc-s2-replay23-2`); the 2^21 verdict is derived from the 2^23 row (its verdict where `work` is at most 2^21,
+else `NotCovered`), compared by `docs/runs/2026-12-04/scripts/cc_compare.py` (output in the replay run's folder,
+`compare.txt`). The derivation is checked: the census's first 20 rows at 2^21 (`cc-s2-first20-2`, all `Accepted`: 18 distinct
+hashes agree) and 60 rows at the budget's edge, 30 over 2^21 and 30 just under (`cc-s2-edge21-2`; the hashes in `docs/runs/2026-12-04/edge21_hashes.txt`; the 30 under are the 30 largest work counts at or below 2^21, the 30 over a sample from 2101160 to 5473058): all 60 direct verdicts equal the derived
+ones and the work counts of the 30 `Accepted` equal their 2^23 counts.
+- The 1058 `Accepted` terms keep their `(verdict, reason)` at both budgets, no exception. The base replay has 1058
+  `Accepted` and 748 `NotCovered` (746 call cycle, 2 work budget).
+- Of the 746 call-cycle terms: none `Rejected`, none still call cycle; 560 `Accepted`
+  at 2^21 (stage 0: 435), 742 at 2^23 (643); 182 over the 2^21 budget; **4 not compiled**, the 100-table cap (below). The 2
+  work-budget terms of the base: both `Accepted` at 2^23, one still over 2^21 (the unit test's term).
+- Cost over the 1058 at 2^21: gate work median per-term ratio 0.992 (ratio of medians 0.993, maximum 1.43, total 0.831),
+  wasm bytes median 1.000 (ratio of medians 1.016, maximum 1.55, total 1.055); the 1.2 bound holds on both.
+- The 4 not compiled are seeds of `over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs`
+  (full hashes in `PARKED.md`, "The 100-table cap"): `lower` declines past `MAX_TABLES` = 100 (wasm's table limit), so
+  `try_compile` is `None`. With the cap lifted in a throwaway tree (run `2026-12-04-cc-s2-cap4-2`) all four compile and read
+  `NotCovered`, over the work budget at 2^21, and at the 2^23 replay budget all four read `Accepted` (run `2026-12-04-cc-s2-cap4-23-2`, work 5.6 to 6.6 M), so with the cap lifted the call-cycle reach is 746 of 746 as in p1's spike. The test's old `compiled_count == SEEDS` assertion failed at 296/300; it was the
+  only failing test of the suite (`2026-12-04-cc-s2-suite`: 732 passed, 1 failed). **Decided 2026-12-05 (s1): the cap
+  stays** (`PARKED.md`, "The 100-table cap": merging classes and one table per width with a guard are rejected) and the
+  assertion is a stated bound: each seed that does not compile is `compile::Decline::TableCap` (`compile_specialised_why`
+  names the furthest any attempt got), at most 4 of 300 (run `2026-12-05-s1-fuzz-debug3`).
+- The compile fuzz's mutant table (2026-12-05, u2): in `a_branch_that_goes_wrong_off_the_samples_is_never_installed`, each
+  of the 132 installed terms has a member dropped from a non-empty table of its fragment and the gate answers `Rejected`
+  in all 132 (run `2026-12-05-u2-fuzz`); with the pairing's class check disabled the test fails (`2026-12-05-u2-tooth`).
+  The table list is also exact since u3 (an unnamed table or a duplicate is `Rejected(Pairing)`).
+- Install census (the same terms through `prove_install`, run `2026-12-04-cc-s2-census-2`): 1619 distinct `Accepted`, 182
+  prover-only and 1 interpreted, all 183 over the work budget. The census condition of stage 3's trigger is met (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1); stage 2 itself was held for the cap decision, now made (above), so stage 3's trigger is the census condition alone.
+
 ## Open risks
 
 - **One reading, no differential** (f): see Decision; `PARKED.md`, "Closures of more than one arity in one module",
-  items 1 and 4, rest on differential tests that D4 removes. The shapes' asserted answers and the fuzz remain.
-- **Unmeasured:** unsharing's wasm size on the 1058 (positions: 1.15 times; gate work is
-  measured, above), and its gate-work cost on the over-budget terms.
+  items 1 and 4, rest on differential tests that D4 removes. The shapes' asserted answers and the fuzz remain, and one
+  independent check: a containment test (`crates/tatic/src/testing/closure_trace.rs`, run by
+  `proof/tests/closure_containment.rs`) runs the interpreter, in a tracer with its own tree and its own numbering of
+  lambdas and call sites, and asserts that every closure call enters a lambda in its site's class. Its limits: it covers
+  the corpus it is run on (the census rows, the gate's shapes, six hand-written flows, and the full 2111-term census
+  replay, `#[ignore]`d), on a grid of integer arguments to a step bound, so a class too small only for a branch no
+  grid argument takes, or past the bound, is not seen; the compile fuzz's generators are out of its reach (an
+  integration test); and its numbering is cross-checked against the reading's by counts, widths, terms and
+  occurrence order, so two same-width sites of one owner numbered in a swapped order would not be told apart.
+  Results: 0 violations on 2111 census terms (5.15 M closure calls, runs `2026-12-05-t1-census`, `-census2`); with
+  `Slots::solve`'s argument join deleted, the fixtures test fails (run `2026-12-05-t1-tooth3`).
+- **Measured at stage 2** (above): unsharing's wasm size on the 1058 (1.016 times the median, 1.055 in total) and
+  gate work (0.993 times the median); the over-budget terms are still D1a's.
 - **Stage 0's suite** failed 15 tests: 4 mutant tests by a harness artifact (fixed in the patch, 16 of 16) and 11
   triaged since (Measured facts): no regression, and the tests that pin sharing or the width operand are rewritten in
   stage 2.
 
 ## Out of scope
 
-The work budget (311 terms are over 2^21 and 103 over 2^23: a statement-size question, not a class one,
+The work budget (311 terms are over 2^21 and 103 over 2^23, none over 2^23 under D1a: a statement-size question, not a class one,
 `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)"; both budgets
 are reported at every stage); curried-at-two-widths calls; capturing real recursion as a cycle-free class; changing
 `well_typed`; the miner and the kernel's proofs.

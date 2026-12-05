@@ -132,8 +132,10 @@ pub struct MeaningEnv<'a> {
     pub restart: At,
     /// The `R`-typed answer a Word guard's else branch takes (the statement's out-of-fuel answer `z`).
     pub z: At,
-    /// The module's table list: the positions a `CallIndirect(t)` may enter are `tables[t].members`.
-    pub tables: &'a [Dispatch],
+    /// The tables the program's own `CallIndirect`s name (`machine::named_tables` of its code), as `(t, tables[t])`: the
+    /// positions a `CallIndirect(t)` may enter are `tables[t].members`, and an operand naming a table not here answers
+    /// `z`, which no instruction of the program applies (spec D1a).
+    pub named: &'a [(usize, &'a Dispatch)],
     /// Each position's entry, for a `CallIndirect` arm to enter directly rather than through `calls`: the entry's own
     /// position maps to its `env`, every other to its callee's entry: the list `statement.rs#table` folds its chain from.
     pub direct: &'a [(usize, At)],
@@ -427,7 +429,7 @@ impl Machine<'_> {
     }
     /// The constructors' meanings.
     fn interp(&self, c: &mut Cx, me: &MeaningEnv) -> Vec<Expr> {
-        let MeaningEnv { r, mem: ms, ch, z, calls, restart, tables, direct } = *me;
+        let MeaningEnv { r, mem: ms, ch, z, calls, restart, named, direct } = *me;
         let mk = ms.mem;
         let (v, v1) = (self.v(), bv_ty(1));
         let w = *self;
@@ -574,8 +576,10 @@ impl Machine<'_> {
         });
         // `\A S unp op rest fr st mu`: `call`'s, but the index is popped (`unp` hands it back with the callee's frame) and
         // tested against each member of the table the operand names: `(op == t1) chain_t1 ((op == t2) chain_t2
-        // .. z)`, `chain_t = (idx == p1) (call p1) ((idx == p2) (call p2) .. z)`. An index outside the table's members, and a
-        // table outside the module's list, answer `z`. The tests are `eq_bit`, the term the `eq` row is built from, used directly:
+        // .. z)` over the tables `named` (the program's own, `machine::named_tables`; the operand is the literal of one of
+        // them, so the tests of the others reduce to false and the arm is the arm over the module's every table, spec D1a),
+        // `chain_t = (idx == p1) (call p1) ((idx == p2) (call p2) .. z)`. An index outside the table's members answers `z`.
+        // The tests are `eq_bit`, the term the `eq` row is built from, used directly:
         // the table need not have an `eq` row. The continuation is bound once, outside every chain.
         let n = self.n;
         let call_indirect = c.lam(sort(2), |c, a| {
@@ -598,7 +602,7 @@ impl Machine<'_> {
                                                     c.lam(mt, |c, mu2| app3(c.at(rest), c.at(fr), mkpair(c.at(a), c.at(y), c.at(below)), c.at(mu2)))
                                                 });
                                                 let mut acc = c.at(z);
-                                                for (t, d) in tables.iter().enumerate().rev().filter(|(_, d)| !d.members.is_empty()) {
+                                                for (t, d) in named.iter().rev().filter(|(_, d)| !d.members.is_empty()) {
                                                     let none = c.at(z);
                                                     let chain = dispatch_chain(c, &d.members, none, &mut |c, p, rest_of_chain| {
                                                         let cond = app2(eq_bit(n), c.at(idx), lit(n, p as u128));
@@ -608,7 +612,7 @@ impl Machine<'_> {
                                                         };
                                                         pick(c, cond, enter, rest_of_chain)
                                                     });
-                                                    acc = app3(app2(eq_bv(n), c.at(op), lit(n, t as u128)), c.at(r), chain, acc);
+                                                    acc = app3(app2(eq_bv(n), c.at(op), lit(n, *t as u128)), c.at(r), chain, acc);
                                                 }
                                                 acc
                                             })

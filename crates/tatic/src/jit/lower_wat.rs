@@ -1,6 +1,6 @@
 //! Lowers `ir::Module` to WebAssembly text (WAT), one template per IR node
-//! (`Lowering::node`). The module-level template (the bump
-//! allocator) is in `lower_wat/templates.rs`. Every representation choice lives here;
+//! (`Lowering::node`). The module-level text (the bump allocator) is
+//! `tatic_wasm::print::header_text`, which the proof gate requires. Every representation choice lives here;
 //! `compile.rs` decides only term shape and builds the IR.
 //!
 //! Every call (`SelfCall`, `CallKnown`) lowers to `Ins::Call(position)`; then
@@ -20,7 +20,7 @@
 //! and a pointer into linear memory (high 32 bits) to that closure's
 //! *environment* -- the captured values it closed over, laid out as
 //! consecutive `i64` slots and allocated by the bump allocator (see
-//! `emit_allocator`) at the point the closure is created. A
+//! `tatic_wasm::print::emit_allocator`) at the point the closure is created. A
 //! *non-capturing* lambda ("known function"/"known call" in the compiler
 //! literature) still needs no environment at all -- its pointer half is
 //! just `0`, a constant, and its env word (slot 0) goes unread -- so this
@@ -56,9 +56,9 @@
 //! A closure value can then be *applied* two ways. `CallUnknown` calls one
 //! through a `Read` (a parameter *or* a captured free variable, the same
 //! either way) with as many arguments as every closure that can flow
-//! there takes (`ir::Module::flow_widths_agree`, checked by
+//! there takes (`reach::closures`, run first by
 //! `compile::build`); its template is Wasm's `call_indirect` through the
-//! module's table for that width (`Dispatch`, carried in
+//! table of its call site's class (`Dispatch`, carried in
 //! `CompiledFragment::tables` and printed by `tatic_wasm::print::print_tables`),
 //! unpacking the environment pointer and table index back out of
 //! the packed `i64` first. `CallKnown` calls a literal lambda appearing
@@ -124,13 +124,13 @@
 //! ## Mixed-arity closure calls
 //!
 //! A closure call at a width other than its closure's has no single width to
-//! lower against: a `call_indirect` through the table of another width traps. A
+//! lower against: a `call_indirect` through a table of another width traps. A
 //! closure-typed variable called with a different number of arguments at
 //! different call sites is one such case, a closure of another width flowing
 //! into a call through a parameter, a capture, an `If` result or an argument
 //! is another. `compile::build` declines a module in which a closure of one
-//! width can reach a call of another (`ir::Module::flow_widths_agree`: one
-//! width per class of value flow) unless it is unary (`ir::Module::unary`):
+//! width can reach a call of another (`reach::closures`: one
+//! width per class of value flow) unless it is unary (`Reach::nest`):
 //! every closure value then takes one argument, and `build` nests each
 //! k-argument call into k one-argument ones. The curry rewrite
 //! (`specialise.rs#curry`) makes such a source unary, with a checked trace
@@ -140,25 +140,27 @@ use std::cell::Cell;
 
 use hashbrown::HashSet;
 
-use tatic_wasm::machine::{dynamic_set, Class, Dispatch, EnvAccess, Entry, Ins};
-use tatic_wasm::print::map_tail_calls;
+use tatic_wasm::machine::{Class, Dispatch, EnvAccess, Entry, Ins};
+use tatic_wasm::print::{header_text, map_tail_calls, FOOTER};
 
-use crate::jit::compile::{CompiledFragment, Item};
+use crate::jit::compile::{CompiledFragment, Decline, Item};
 use crate::jit::ir::{Func, Module, Node, Read};
 use crate::lang::term::PrimOp;
 
-pub(super) mod templates;
-use templates::*;
+#[cfg(test)]
+mod templates;
 
-/// Lowers a well-formed module (`ir::check`) to WAT. It cannot fail: every
-/// rejection happens in `compile::build` or `ir::check`, never here. The table list has one table per called width,
-/// numbered by the first `call_indirect` emitted for the width (the entry is lowered first, then positions `0..n`), each
-/// holding the width's `Pointer` records (`dynamic_set`).
-pub(crate) fn lower(m: &Module) -> CompiledFragment {
+/// Lowers a well-formed module (`ir::check`) to WAT, its closure calls dispatching over `sites`: the class of each
+/// owner's `call_indirect`s in emission order, by module position, the entry last (`reach::Reach::sites`, the gate's
+/// reading; `testing::width_reach::by_width` for IR no term built). `Err(Bug)` when `sites` has fewer classes for an owner
+/// than its closure calls, `Err(TableCap)` when it needs more tables than `MAX_TABLES`: every other rejection happens in `compile::build` or `ir::check`, never here. The table list has
+/// one table per distinct class, numbered by the first `call_indirect` emitted for it (the entry is lowered first, then
+/// positions `0..n`), holding the class's members.
+pub(crate) fn lower(m: &Module, sites: &[Vec<Dispatch>]) -> Result<CompiledFragment, Decline> {
     let n = m.combinators.len();
     let bare = m.used_as_bare_value();
     let direct = direct_only(m, &bare);
-    let mut lw = Lowering { direct, tables: Vec::new() };
+    let mut lw = Lowering { direct, sites, tables: Vec::new(), short: false };
     // `$f` is lowered first (the module position order) but printed last.
     let entry = lw.function(n, &m.entry, EnvAccess::Direct);
     let mut combinators = Vec::new();
@@ -166,44 +168,27 @@ pub(crate) fn lower(m: &Module) -> CompiledFragment {
         let env = if lw.direct.contains(&idx) { EnvAccess::Direct } else { EnvAccess::Pointer };
         combinators.push(lw.function(idx, f, env));
     }
-
-    let mut tables = lw.tables;
-    {
-        let mut records: Vec<Option<&Entry>> = vec![None; n + 1];
-        for item in combinators.iter().chain([&entry]) {
-            if let Item::Func { pos, entry, .. } = item {
-                records[*pos] = Some(entry);
-            }
-        }
-        for d in &mut tables {
-            d.members = dynamic_set(&records, d.width);
-        }
+    if lw.short {
+        return Err(Decline::Bug);
     }
-    let mut w = String::new();
-    w.push_str("(module\n");
+    if lw.tables.len() > MAX_TABLES {
+        return Err(Decline::TableCap);
+    }
+    let tables = lw.tables;
     let needs_alloc = m.combinators.iter().enumerate().any(|(idx, f)| f.env_len > 0 && !lw.direct.contains(&idx));
-    if needs_alloc {
-        emit_allocator(&mut w);
-        // Exported so `jit.rs` can reset it before every top-level call.
-        // Resetting inside `$f` would be unsound: a non-tail self-call
-        // re-enters `$f` and would free closures still in use. See
-        // `CompiledFragment::needs_hp_reset`.
-        w.push_str("  (export \"hp\" (global $hp))\n");
-        // Exported only so tests can watch memory stay bounded.
-        w.push_str("  (export \"memory\" (memory 0))\n");
-    }
-    let mut module = vec![Item::Text(w)];
+    let mut module = vec![Item::Text(header_text(needs_alloc))];
     module.extend(combinators);
     module.push(entry);
-    module.push(Item::Text("  (export \"f\" (func $f))\n)\n".to_string()));
+    module.push(Item::Text(FOOTER.to_string()));
 
-    CompiledFragment { arity: m.entry.arity, module, tables, needs_hp_reset: needs_alloc, entry_pos: n }
+    Ok(CompiledFragment { arity: m.entry.arity, module, tables, needs_hp_reset: needs_alloc, entry_pos: n })
 }
+
+/// Tables a module may declare (wasmparser's `MAX_WASM_TABLES`): `lower` declines a module whose classes need more.
+const MAX_TABLES: usize = 100;
 
 /// Bytes per value slot (an `i64`): the stride of environments and call frames in linear memory.
 const WORD_BYTES: usize = 8;
-/// A WebAssembly memory page.
-const PAGE_BYTES: usize = 65536;
 
 /// Every combinator that is only ever called directly: never packed into a
 /// value. Nothing
@@ -215,13 +200,16 @@ fn direct_only(m: &Module, bare: &HashSet<usize>) -> HashSet<usize> {
     m.combinators.iter().enumerate().filter(|(idx, _)| !bare.contains(idx)).map(|(idx, _)| idx).collect()
 }
 
-struct Lowering {
+struct Lowering<'s> {
     /// The combinators that take their captures as parameters
     /// (`direct_only`).
     direct: HashSet<usize>,
-    /// The module's table list so far: one table per called width, in the order the widths are first called (the members
-    /// are filled once every record exists, in `lower`).
+    /// The class of each owner's closure calls, in emission order (`lower`'s `sites`).
+    sites: &'s [Vec<Dispatch>],
+    /// The module's table list so far: one table per distinct class, in the order the classes are first called.
     tables: Vec<Dispatch>,
+    /// Whether a closure call had no class in `sites`.
+    short: bool,
 }
 
 /// The function currently being lowered.
@@ -235,6 +223,8 @@ struct FnCx {
     /// The next free scratch slot: the frame slots past the width are scratch `i64`s, handed out by `take` and given
     /// back by `release` in stack order. The header declares the ones the body names (`Entry::locals`).
     next: Cell<usize>,
+    /// How many closure calls (`call_indirect`s) it has emitted so far: the next one's class is the owner's next one.
+    calls: Cell<usize>,
 }
 
 impl FnCx {
@@ -252,17 +242,16 @@ impl FnCx {
     }
 }
 
-/// The words a closure call passes to a callee of `args` arguments: the environment word, then the arguments
-/// (a `Dispatch`'s width). The gate has its own (`proof/gate.rs#closure_width`); the two share no code.
-fn closure_width(args: usize) -> usize {
-    args + 1
-}
-
-impl Lowering {
-    /// The index of the table for callee width `width`, added (empty) on its first call.
-    fn table_of(&mut self, width: usize) -> usize {
-        self.tables.iter().position(|d| d.width == width).unwrap_or_else(|| {
-            self.tables.push(Dispatch { width, members: Vec::new() });
+impl Lowering<'_> {
+    /// The index of the table of the `k`th closure call of function `pos`, in emission order: the table holding its class
+    /// (`sites[pos][k]`), added on its first use. Past the classes it is table 0 and `short` is set (`lower` is then `Err(Bug)`).
+    fn table_of(&mut self, pos: usize, k: usize) -> usize {
+        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)) else {
+            self.short = true;
+            return 0;
+        };
+        self.tables.iter().position(|d| d == class).unwrap_or_else(|| {
+            self.tables.push(class.clone());
             self.tables.len() - 1
         })
     }
@@ -275,7 +264,7 @@ impl Lowering {
             EnvAccess::Pointer => 1,
         };
         let width = env_len + f.arity;
-        let cx = FnCx { pos, env, env_len, next: Cell::new(width) };
+        let cx = FnCx { pos, env, env_len, next: Cell::new(width), calls: Cell::new(0) };
         let mut code = Vec::new();
         self.node(&cx, &f.body, &mut code);
         let code = loop_form(&code, pos, &rev_slots(width));
@@ -343,7 +332,7 @@ impl Lowering {
                 }
                 w.push(get(h));
                 w.push(row("wrap"));
-                let t = self.table_of(closure_width(args.len()));
+                let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
                 w.push(Ins::CallIndirect(t));
                 cx.release(h);
             }
@@ -475,7 +464,7 @@ mod tests {
         let (s, h, m) = fixture;
         crate::jit::ir::check(&m).unwrap();
         let built = try_compile(&s, h).expect("the builder accepts every fixture");
-        let lowered = lower(&m);
+        let lowered = lower(&m, &crate::testing::width_reach::by_width(&m)).expect("a class for every closure call");
         assert_eq!(lowered.wat(), built.wat());
         assert_eq!(lowered.arity, built.arity);
         assert_eq!(lowered.needs_hp_reset, built.needs_hp_reset);
@@ -497,6 +486,25 @@ mod tests {
         for (n, acc) in [(0, 0), (1, 0), (5, 3), (100, -7)] {
             assert_eq!(f.call(&mut store, (n, acc)).unwrap(), crate::lang::eval::apply_term(&s, h, &[n, acc]).unwrap(), "n={n} acc={acc}");
         }
+    }
+
+    /// A module with more distinct site classes than a wasm module may have tables is declined by `lower`, not printed
+    /// into WAT that fails to instantiate ("tables count exceeds limit of 100").
+    #[test]
+    fn more_distinct_classes_than_wasm_allows_tables_is_declined() {
+        // `n` nested calls of parameter 0, each of its own class.
+        let lowered = |n: usize| {
+            let mut body = Node::Read(Read::Param(1));
+            for _ in 0..n {
+                body = Node::CallUnknown { callee: Box::new(Node::Read(Read::Param(0))), args: vec![body] };
+            }
+            let m = Module { entry: Func { arity: 2, is_rec: false, env_len: 0, body }, combinators: vec![] };
+            let sites = vec![(0..n).map(|i| Dispatch { width: 2, members: vec![i] }).collect::<Vec<_>>()];
+            lower(&m, &sites)
+        };
+        let at_cap = lowered(MAX_TABLES).expect("the cap itself is allowed");
+        assert_eq!(at_cap.tables.len(), MAX_TABLES);
+        assert_eq!(lowered(MAX_TABLES + 1).err(), Some(Decline::TableCap));
     }
 
     #[test]

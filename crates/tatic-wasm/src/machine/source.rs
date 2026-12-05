@@ -13,8 +13,8 @@ pub const CELL_BYTES: u128 = 8;
 /// The source in a form `parse` has already checked: parameters by position, literals, rows applied to words (`Op`:
 /// the word, bit, unary and memory rows that push a value), `If`s on a comparison (in any position), and calls (an
 /// operand anywhere; their arguments are evaluated left to right): to the function itself (`None`) or to a callee
-/// (its captures passed first) at its module position. `Apply` is a closure call, the head's word dispatched over the module's dynamic set for the
-/// width, the env half and the arguments (`SEnv::call_dyn`); `Record` is a block of captures, allocated and stored as
+/// (its captures passed first) at its module position. `Apply` is a closure call, the head's word dispatched over the members of the site's class
+/// (a `Dispatch`, the gate's reading of which closures reach it), the env half and the arguments (`SEnv::call_dyn`); `Record` is a block of captures, allocated and stored as
 /// the lowering's `push_closure_env` does, which answers its address word. A closure value is the `Op`s that pack that
 /// word with the position (`or (shl (Record caps) 32) pos`). Rows are held as handles into the table, so `cps` never
 /// looks one up by name.
@@ -27,7 +27,7 @@ pub enum Src<'t> {
     /// `If(cond, then, else)`: `cond` is an `Op` of a `Bit` row.
     If(Box<Src<'t>>, Box<Src<'t>>, Box<Src<'t>>),
     Call(Option<usize>, Vec<Src<'t>>),
-    Apply { head: Box<Src<'t>>, args: Vec<Src<'t>>, shr_u: &'t Row, wrap: &'t Row },
+    Apply { head: Box<Src<'t>>, args: Vec<Src<'t>>, class: Dispatch, shr_u: &'t Row, wrap: &'t Row },
     /// The captures `caps`, stored in order into a fresh block (`alloc` of `CELL_BYTES * |caps|` bytes, `extend`; each
     /// capture `wrap`ped address, its value read against the memory as it stands, `store` at offset `CELL_BYTES * j`).
     Record { caps: Vec<Src<'t>>, alloc: &'t Row, extend: &'t Row, wrap: &'t Row, store: &'t Row },
@@ -48,13 +48,20 @@ impl<'t> Src<'t> {
         Some(Src::If(Box::new(Src::op(t, cmp, 0, vec![a, b])?), Box::new(then), Box::new(els)))
     }
 
-    /// `head` applied to `args`: one `Apply`, or, when `nest`, one per argument (`(f a) b`), as `compile::build` nests a
-    /// unary module's calls. `None` if `t` lacks the `shr_u` word row or the `wrap` unary row it reads.
-    pub fn apply(t: &'t Table, head: Src<'t>, args: Vec<Src<'t>>, nest: bool) -> Option<Self> {
+    /// `head` applied to `args`: one `Apply` over the site's class (`classes[0]`), or, when `nest`, one per argument
+    /// (`(f a) b`, as `compile::build` nests a unary module's calls), over `classes[j]` for argument `j`. `None` if `t`
+    /// lacks the `shr_u` word row or the `wrap` unary row it reads, or `classes` is not one class per `Apply` (a class
+    /// whose width is not the env word plus that call's arguments is the caller's to refuse, not read here).
+    pub fn apply(t: &'t Table, head: Src<'t>, args: Vec<Src<'t>>, classes: Vec<Dispatch>, nest: bool) -> Option<Self> {
         let shr_u = t.row("shr_u").filter(|r| r.class == Class::Word)?;
         let wrap = t.row("wrap").filter(|r| r.class == Class::Unary)?;
-        let call = |head, args| Src::Apply { head: Box::new(head), args, shr_u, wrap };
-        Some(if nest { args.into_iter().fold(head, |f, a| call(f, vec![a])) } else { call(head, args) })
+        let call = |head, args, class| Src::Apply { head: Box::new(head), args, class, shr_u, wrap };
+        if nest {
+            (classes.len() == args.len()).then(|| args.into_iter().zip(classes).fold(head, |f, (a, d)| call(f, vec![a], d)))
+        } else {
+            let [class] = <[Dispatch; 1]>::try_from(classes).ok()?;
+            Some(call(head, args, class))
+        }
     }
 
     /// The record of `caps`: `Lit 0` for none (the lowering's `i64.const 0`, no allocation); else a `Record` holding the
@@ -141,7 +148,7 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
         // the lowering's order: the head, once (held in a scratch slot), its environment half (`wrap` of `shr_u` 32, the
         // shift guarded), which is the callee's first word, the arguments, then the dispatch on the held head's table
         // index (`wrap`)
-        Src::Apply { head, args, shr_u, wrap } => cps(w, e, c, mu, head, &|c, x, m1| {
+        Src::Apply { head, args, class, shr_u, wrap } => cps(w, e, c, mu, head, &|c, x, m1| {
             let (x, m1) = (c.mark(x), c.mark(m1));
             let y = c.mark(lit(e.n, 32));
             let (dom, xy, zz) = (constant_n(shr_u.dom.circuit, w.n), [c.at(x), c.at(y)], c.at(e.z));
@@ -149,7 +156,7 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
                 let env = c.mark(app(meaning(w, wrap, 0), hi.expect("a word row pushes a word")));
                 let mu1 = c.at(m1);
                 // the head is evaluated once and held: the dispatch reads the same word the shift did
-                cps_args(w, e, c, mu1, args, vec![env], &|c, xs, m2| e.call_dyn(c, app(meaning(w, wrap, 0), c.at(x)), xs, m2, k))
+                cps_args(w, e, c, mu1, args, vec![env], &|c, xs, m2| e.call_dyn(c, app(meaning(w, wrap, 0), c.at(x)), xs, class, m2, k))
             })
         }),
         // the lowering's `push_closure_env`: the size, `alloc`, `extend` (the word `s`, which D2's scratch slot holds),

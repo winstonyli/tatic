@@ -329,24 +329,32 @@ pub fn holds_br(code: &[Ins]) -> bool {
     br
 }
 
-/// The module's dynamic set for the width `width`: the positions `p` (ascending) whose record is reached through an
-/// environment pointer and has that width, which are the only ones a closure call of that width can enter (a `Direct`
-/// record's slot 0 is an `i64`, so its first parameter is an `i64`, not the `i32` env word of the inline type use on `call_indirect`, and wasm traps
-/// on the call). The one place the set is defined.
-pub fn dynamic_set(records: &[Option<&Entry>], width: usize) -> Vec<usize> {
-    let hit = |r: &Option<&Entry>| r.is_some_and(|e| e.env == EnvAccess::Pointer && e.width == width);
-    records.iter().enumerate().filter(|(_, r)| hit(r)).map(|(p, _)| p).collect()
+/// The tables `code`'s `CallIndirect(t)`s name, as `(t, tables[t])` ascending and distinct: every instruction at any depth
+/// (an `If`'s arms and code after a `Br` included), a `t` past `tables` skipped (`shape_check` has refused it). The one list
+/// of what a piece's closure calls can enter: `callees`' dynamic edges, `statement.rs#widen`'s widest closure call and the
+/// `call_indirect` arm's chains (`MeaningEnv::named`) read it, so the edges, the frame width and the arm agree (spec D1a).
+pub fn named_tables<'a>(code: &[Ins], tables: &'a [Dispatch]) -> Vec<(usize, &'a Dispatch)> {
+    let mut named = vec![];
+    visit_ins(code, &mut |i| {
+        if let Ins::CallIndirect(t) = i {
+            named.push(*t)
+        }
+    });
+    named.sort_unstable();
+    named.dedup();
+    named.into_iter().filter_map(|t| tables.get(t).map(|d| (t, d))).collect()
 }
 
-/// The positions entry `k`'s code calls other than `k` itself, sorted and distinct: its static `Call` targets and, for
-/// each `CallIndirect(t)`, the members of `tables[t]` (a table past `tables` contributes nothing).
+/// The positions entry `k`'s code calls other than `k` itself, sorted and distinct: its static `Call` targets and the
+/// members of the tables it names (`named_tables`).
 pub fn callees(k: usize, code: &[Ins], tables: &[Dispatch]) -> Vec<usize> {
     let mut out = vec![];
-    visit_ins(code, &mut |i| match i {
-        Ins::Call(j) => out.push(*j),
-        Ins::CallIndirect(t) => out.extend(tables.get(*t).into_iter().flat_map(|d| &d.members)),
-        _ => {}
+    visit_ins(code, &mut |i| {
+        if let Ins::Call(j) = i {
+            out.push(*j)
+        }
     });
+    out.extend(named_tables(code, tables).into_iter().flat_map(|(_, d)| d.members.iter().copied()));
     out.retain(|j| *j != k);
     out.sort_unstable();
     out.dedup();
@@ -506,7 +514,7 @@ mod tests {
                 });
                 let restart = c.mark(restart);
                 let ch = c.mark(choose_fn());
-                let me = MeaningEnv { r, mem: ms, ch, z: x[7], calls: none, restart, tables: &[], direct: &[] };
+                let me = MeaningEnv { r, mem: ms, ch, z: x[7], calls: none, restart, named: &[], direct: &[] };
                 let l = app3(w.meaning(c, p, x[2], &me), fr, c.at(x[5]), c.at(x[6]));
                 let (p, q) = if b_minus_a { (x[4], x[3]) } else { (x[3], x[4]) };
                 let val = app2(sub(n), c.at(p), c.at(q));

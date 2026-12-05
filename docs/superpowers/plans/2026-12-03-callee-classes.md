@@ -44,7 +44,7 @@ scope API, RC1 and RC2 of `docs/superpowers/plans/2026-12-02-cleanup.md`) is its
 | Per-site classes by fixpoint | `crates/tatic/src/proof/gate/reach.rs` (renamed from `widths.rs`, Task 3) | `Slots::any_args`, `Slots::any_ret`, the one-class-for-all-unknown-calls rule | `any_args`, `any_ret`, `closure_width` (gate and `lower_wat.rs`) |
 | `compile.rs#build` calls the gate's reading | `compile.rs#build` | `ir::Module::flow_widths_agree`, `Module::unary` in `build` | `ir::Flow`, `FnSlots`, `unary`, `flow_widths_agree`, its agreement test, `flow_probe_tests.rs` (Task 3) |
 
-`statement.rs#call_cycle` stays as the invariant (edges follow table members).
+`statement.rs#call_cycle` stays as the invariant (edges follow table members); Task 2b makes `machine.rs#named_tables` the one list of the tables a code names (`callees`, `widen`, the arm), deleting their walks and the arm's loop over every table.
 
 ## Decisions (2026-12-04)
 
@@ -54,11 +54,11 @@ for tests (`Reach::nest`), a second tree walk for positions (folded into `closur
 (spec D3: the gate's walk numbers), the `(type $tyW ..)` header (an inline type use on each `call_indirect`), an ordered
 static-callee comparison (a set per owner). Removed: all nine. Kept: `Dispatch`'s `width` (a classless `by_width` table can
 be empty, so no member gives it; deriving it from `members[0]` would make an empty table `Rejected(Shape)` and recheck
-the k1 loop); `Reach::values` (`gate.rs` reads it for the `Pointer` record check). One active `elem` segment per member
+the handler's loop); `Reach::values` (`gate.rs` reads it for the `Pointer` record check). One active `elem` segment per member
 at its offset (alternative: one per table with `(ref.null func)` entries).
 
-- h1 k1 l1 m1: decided 2026-12-04, text in the spec (D1 and "Measured facts" for h1, the empty table; D1 for k1, the one
-  loop; D4 for l1, the rename; D3 for m1, `Rejected(Pairing)`, with `NotCovered` rejected) and in Tasks 2 and 3.
+- h1 l1 m1 p1: decided 2026-12-04, text in the spec (D1 and "Measured facts" for h1, the empty table; D4 for l1, the rename;
+  D3 for m1, `Rejected(Pairing)`; D1a for p1, the handler per piece, k1 (one loop over every table) rejected as measured quadratic: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)") and in Tasks 2b and 3.
 - i1 Classless IR (random-IR fuzz, hand-built fixtures) lowers through test-only `testing/width_reach.rs#by_width(m)`,
   which builds `Vec<Vec<Dispatch>>` from the width rule (`dynamic_set`'s, moved here, deleted from `machine.rs` in Task 3):
   about 30 lines, since with no records yet it re-derives which combinators are `Pointer` and each owner's `call_indirect`
@@ -83,7 +83,7 @@ at its offset (alternative: one per table with `(ref.null func)` entries).
       findings; what, why parked, trigger, evidence by section name, status): real recursion stays cyclic under every class (trigger: a
       census term declined for a cycle whose source is a `rec`); the conditional second build (trigger: unsharing exceeds
       Task 5's bound on the 1058); option b, a containment lemma per site (trigger: `well_typed` proved); option e, class
-      checked by running (trigger: terms f's unification cannot separate, counted at Task 5).
+      checked by running (trigger: terms f's unification cannot separate, counted at Task 5: 0).
 - [ ] `bash scripts/check/all.sh` prints `all: ok`. Commit `docs: callee classes plan active; parks from the spec`.
 
 ### Task 2: The table list in the machine, printer and fragment
@@ -110,7 +110,7 @@ keep a hit count above zero asserted; `proof/tests/toy_table.rs:44` is a `Compil
   the list is `Rejected(Shape)`, so the machine never sees one), `statement(m, module, entry, tables)`,
   `sim::prove(m, module, entry, tables)`, `MeaningEnv::dynamic` and `SEnv::dynamic` to `&[Dispatch]`; `print_func`/
   `print_body` take `tables`. A `CallIndirect(t)`'s meaning loops over the tables, testing the operand against the table
-  index (k1); `SEnv::call_dyn` takes the table whose `width` is `args.len()` (stage 1 has one table per called width).
+  index (k1; Task 2b prunes it); `SEnv::call_dyn` takes the table whose `width` is `args.len()` (stage 1 has one table per called width).
 - Tables are numbered in lowering order (entry first, then positions 0..n), by the first `call_indirect` emitted for
   each width; Task 3 keeps this order. Produces `CompiledFragment::tables: Vec<Dispatch>`, which `wat()` prints.
 - Deletes `machine.rs#dynamic_sets`; `dynamic_set` stays until Task 3 (the width rule moves to `testing/width_reach.rs`).
@@ -151,6 +151,44 @@ keep a hit count above zero asserted; `proof/tests/toy_table.rs:44` is a `Compil
       (`wasm_bytes` is `wat::parse_str(frag.wat()).len()`); budget from `TATIC_REPLAY_BUDGET` (default `MAX_GATE_WORK`).
 
 ## Stage 2: classes and unshared positions
+
+### Task 2b: The `call_indirect` handler over a piece's own tables (p1)
+
+**Files:** `crates/tatic-wasm/src/machine.rs` (`named_tables`, `callees`), `machine/prog.rs` (`MeaningEnv`, `interp`),
+`machine/statement.rs` (`G::bm`, `widen`), `machine/sim/tests.rs`, `machine/loop_tests.rs`, the `MeaningEnv` literal in
+`machine.rs`'s test module (`:509`), `proof/tests/gate_widths.rs`, the two work goldens, `PARKED.md`, `docs/TOUR.md`.
+
+**Interfaces:**
+- `pub fn named_tables<'a>(code: &[Ins], tables: &'a [Dispatch]) -> Vec<(usize, &'a Dispatch)>` in `machine.rs`, by one
+  `visit_ins` (the `If` arms and dead code after a `Br` included): the tables `code`'s `CallIndirect(t)` name, ascending,
+  distinct, a `t` past `tables` skipped (`shape_check` has refused it). `callees` takes its dynamic edges from it and `widen`
+  its widest closure call, each dropping its own walk; `MeaningEnv::tables: &[Dispatch]` becomes `named: &[(usize,
+  &Dispatch)]`, which `interp`'s arm folds `(op == t) chain_t` over (an empty table still skipped). `G::bm` is the one
+  production constructor: it computes `named_tables(code, tables)` from the `code` it gives `prog` (spec D1a). Nothing else changes:
+  `statement`, `prove`, `shape_check`, `call_cycle` and `pairing` keep the whole list.
+
+- [ ] Tests first. (1) Red first, `sim/tests.rs#an_unnamed_table_does_not_reach_a_piece`: for each entry of `dyn_records()`,
+      `statement(w, module, e, tb)` is the same `Expr` as over `tb` plus one non-empty table no code names (red: the longer
+      list adds a test to every arm). (2) `loop_tests.rs#the_pruned_arm_is_the_full_arm_on_a_named_operand`: the program
+      `[.., CallIndirect(1)]` through `meaning` with `named` the one table 1, then all three tables, `def_eq` at the index
+      word's literals; and with `named` lacking table 1 the call `def_eq` its `z` (the unreachable case, pinned). (3) The
+      spike's break attempts, `proof/tests/gate_widths.rs#call_indirect_mutants_keep_their_layers`: the source strings of
+      `f_reach_break.rs` on `spike-f-reach5` (cad3ea5; its class bits become table indices), those that compile here, at least six
+      asserted; per record in turn, each `CallIndirect` retargeted to every other table and to one past the list (a callee alone
+      included, `tail-into-indirect-callee`: the caller names no table), each `Call` to every other position, all `CallIndirect`s at
+      once to table 0, add to sub, constant plus one, `if` arms swapped. Expected: the unmutated module `Accepted`; one past the list
+      `Rejected(Shape)`; every other mutant not `Accepted` unless the edit is a no-op (listed, with why), at the layer the pre-change
+      build gave, recorded as a per-fixture histogram `[Accepted, Shape, Pairing, Walk, NotCovered]` from a run before the change and
+      asserted unchanged after; each family's hit count above zero. (1) goes red then green; (2) and (3) are green before and after.
+      Task 3 reruns (3).
+- [ ] Implement as the interfaces say; `cargo test -p tatic-wasm -j 4 machine::`, `-p tatic -j 4 --lib proof::tests::gate_widths`
+      pass. `rg 'MeaningEnv \{' crates` finds `G::bm` and test code only (no guard script: test code shares files with it).
+- [ ] Goldens: `UPDATE_GOLDEN=1` for `gate_work_by_shape` and `census_gate_work`; the diff is work columns only and no first work
+      count rises; verdicts equal (`verdicts_match`, run as in Task 2). Pass: the first-count sum over the 60 rows falls; record
+      both sums in the spec's D1a (the spike's 0.86 on the 1058 predicts small rows move least). The census replays are Task 5's.
+- [ ] `PARKED.md`: delete "A `call_indirect` handler over a piece's own tables" and point "One position per lambda and class" at
+      p1; TOUR.md: `machine.rs` bullet (`named_tables`) and the glossary "Dynamic call / dispatch table" (a piece's arm enters
+      only the tables its code names). `all.sh`. Commit `machine: the call_indirect handler is per piece (p1)`.
 
 ### Task 3: Unshared positions, the class reading, and the tables from it
 
@@ -301,7 +339,8 @@ every `lower(` caller (`ir_fuzz.rs:28`, `lower_wat.rs` fixtures, `proof/tests/ga
 ### Task 5: Stage-2 end
 
 - [ ] Full suite: `run.ps1 -Kind gate -Name cc-s2-suite -Affinity CFF -Command "cargo test -p tatic -p tatic-wasm -p church-bv
-      -j 4 --no-fail-fast -- --test-threads 4"`; headline `0 failed`; `all.sh`.
+      -j 4 --no-fail-fast -- --test-threads 4"`; headline `0 failed` (the over-application fuzz states its bound, not
+      `compiled_count == SEEDS`: each uncompiled seed is `Decline::TableCap`, at most 4 of 300; s1, 2026-12-05); `all.sh`.
 - [ ] Replays over `2026-12-03-gatecov-census-fr/tests.tsv`, one after another, names `cc-base21` (the default, 2^21) and
       `cc-s2-replay23` (`TATIC_REPLAY_BUDGET=8388608`; no base at 2^23, so that line is absolute). The stage-2 verdict
       at 2^21 is derived from the 2^23 row: its verdict where `work` is at most 2^21, else `NotCovered` (inferred, so also
@@ -312,8 +351,8 @@ every `lower(` caller (`ir_fuzz.rs:28`, `lower_wat.rs` fixtures, `proof/tests/ga
       `CARGO_TARGET_DIR` at `%LOCALAPPDATA%\cargo-targets\tatic-cc-base`, both deleted after. Compare per hash by `(hash, verdict, reason)`, work and bytes with
       `docs/runs/<date>/scripts/cc_compare.py` (header comment; the base replay, not the census, is the reference: 2
       census hashes carry both `Accepted` and `Rejected` rows from mutant tests). Pass: the 1058 keep `Accepted`, no
-      exception; none of the 746 `call cycle` or `Rejected`; `Accepted` at 2^21 and 2^23 at least stage 0's 435 and 643;
-      the 1058's median wasm bytes and gate work at 2^21 within 1.2 times the base (the spec's guess, set
+      exception; none of the 746 `call cycle` or `Rejected`; `Accepted` at 2^21 and 2^23 at least stage 0's 435 and 643 (p1's spike: all 746 at 2^23);
+      the 1058's median wasm bytes and gate work at 2^21 within 1.2 times the base (p1's spike: 0.9; the spec's guess, set
       here; a miss is put to the user as a Decide). Any shortfall is listed by hash with its reason (the plan declines a
       lambda reached at another arity, which the spike's `solve` skipped) and goes to the user as a Decide before the docs
       commit. Count the terms f's unification cannot separate (still `call cycle`) for the option-e trigger.

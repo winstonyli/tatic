@@ -200,6 +200,15 @@ fn retarget(i: &mut usize, up: bool, combinators: &[Func]) -> bool {
     true
 }
 
+/// Whether `a` and `b` are the same node, or closures of equal combinators over the same environment: each lambda
+/// occurrence is its own combinator (stage 2), so two equal ones in the arms of an `If` are two positions that mean the
+/// same, and exchanging them is no mutation.
+fn same_value(a: &Node, b: &Node, combinators: &[Func]) -> bool {
+    a == b
+        || matches!((a, b), (Node::MakeClosure { f: fa, env: ea }, Node::MakeClosure { f: fb, env: eb })
+            if ea == eb && combinators[*fa] == combinators[*fb])
+}
+
 /// Applies mutation `variant` (an index into `KINDS`) to `n`. Returns
 /// whether it applied and changed something.
 fn mutate(n: &mut Node, variant: usize, combinators: &[Func]) -> bool {
@@ -219,7 +228,7 @@ fn mutate(n: &mut Node, variant: usize, combinators: &[Func]) -> bool {
         0 | 1 => args(n).is_some_and(|a| swap_adjacent(a, variant)),
         2 => env(n).is_some_and(|e| swap_adjacent(e, 0)),
         3 => match n {
-            Node::If { then, els, .. } if then != els => {
+            Node::If { then, els, .. } if !same_value(then, els, combinators) => {
                 std::mem::swap(then, els);
                 true
             }

@@ -26,14 +26,15 @@ fn prim(op: &str, a: Box<Src<'static>>, b: Box<Src<'static>>) -> Src<'static> {
 fn iff(cmp: &str, a: Box<Src<'static>>, b: Box<Src<'static>>, t: Box<Src<'static>>, f: Box<Src<'static>>) -> Src<'static> {
     Src::cond(crate::wasm::table(), cmp, *a, *b, *t, *f).unwrap()
 }
-/// `head args` as one closure call (`Src::apply`, not nested).
-fn app_(head: Box<Src<'static>>, args: Vec<Src<'static>>) -> Src<'static> {
-    Src::apply(crate::wasm::table(), *head, args, false).unwrap()
+/// `head args` as one closure call (`Src::apply`, not nested) whose class holds the positions `members` (width: the env
+/// word and `args`).
+fn app_(head: Box<Src<'static>>, args: Vec<Src<'static>>, members: Vec<usize>) -> Src<'static> {
+    let class = Dispatch { width: args.len() + 1, members };
+    Src::apply(crate::wasm::table(), *head, args, vec![class], false).unwrap()
 }
 
-/// The table list of the width rule, for the tests: table `w` holds the `Pointer` records of width `w`
-/// (`machine::dynamic_set`), for every width up to the widest record or closure call, so `CallIndirect(w)` is a closure
-/// call at width `w`.
+/// The table list of the width rule, for the tests: table `w` holds the `Pointer` records of width `w`, for every width
+/// up to the widest record or closure call, so `CallIndirect(w)` is a closure call at width `w`.
 fn by_width(records: &[Option<&Entry>]) -> Vec<Dispatch> {
     let mut widest = records.iter().flatten().map(|e| e.width).max().unwrap_or(0);
     for e in records.iter().flatten() {
@@ -43,7 +44,11 @@ fn by_width(records: &[Option<&Entry>]) -> Vec<Dispatch> {
             }
         });
     }
-    (0..=widest).map(|w| Dispatch { width: w, members: dynamic_set(records, w) }).collect()
+    let members = |w: usize| -> Vec<usize> {
+        let hit = |r: &Option<&Entry>| r.is_some_and(|e| e.env == EnvAccess::Pointer && e.width == w);
+        records.iter().enumerate().filter(|(_, r)| hit(r)).map(|(p, _)| p).collect()
+    };
+    (0..=widest).map(|w| Dispatch { width: w, members: members(w) }).collect()
 }
 
 /// name, arity, code, source
@@ -416,8 +421,8 @@ fn rec(arity: usize, env: EnvAccess, code: Vec<Ins>, src: Src<'static>) -> Rec {
 fn apply_code(args: usize) -> Vec<Ins> {
     [vec![get(0), konst(32), row("shr_u"), row("wrap")], vec![konst(5); args], vec![get(0), row("wrap"), Ins::CallIndirect(args + 1)]].concat()
 }
-fn apply_fives(args: usize) -> Src<'static> {
-    app_(Box::new(Param(0)), vec![Lit(5); args])
+fn apply_fives(args: usize, members: Vec<usize>) -> Src<'static> {
+    app_(Box::new(Param(0)), vec![Lit(5); args], members)
 }
 
 /// The base module of the dynamic-call tests: `\x. x + 1` reached through an environment pointer (position 0: its env
@@ -426,7 +431,7 @@ fn dyn_records() -> Vec<Rec> {
     vec![
         rec(2, EnvAccess::Pointer, vec![get(1), konst(1), row("add")], prim("add", Box::new(Param(1)), Box::new(Lit(1)))),
         rec(3, EnvAccess::Direct, vec![get(0)], Param(0)),
-        rec(1, EnvAccess::Direct, apply_code(1), apply_fives(1)),
+        rec(1, EnvAccess::Direct, apply_code(1), apply_fives(1, vec![0])),
     ]
 }
 
@@ -487,7 +492,24 @@ fn a_dynamic_call_outside_the_set_answers_z() {
 fn a_dynamic_call_of_another_width_answers_z() {
     let mut recs = dyn_records();
     recs[0].0.width = 3;
+    // the class of the one call is the width's set, now empty: the source side's `Apply` holds no member either
+    recs[2] = rec(1, EnvAccess::Direct, apply_code(1), apply_fives(1, vec![]));
     assert_eq!(answers_z(&recs, 2, 0), (true, true), "the set for width 2 is empty");
+}
+
+/// p1 (spec D1a): a table no code of the module names is inert. The statement of each entry of the dynamic-call module over
+/// its table list is the same `Expr` as over the list plus one non-empty table that no `CallIndirect` names: a piece's
+/// `call_indirect` arm folds only the tables its own code names, so the longer list adds a test to no arm.
+#[test]
+fn an_unnamed_table_does_not_reach_a_piece() {
+    let recs = dyn_records();
+    for e in 0..recs.len() {
+        let same = on_module(64, &recs, |w, module, tb| {
+            let longer: Vec<Dispatch> = tb.iter().cloned().chain([Dispatch { width: 2, members: vec![0] }]).collect();
+            statement(w, module, e, tb) == statement(w, module, e, &longer)
+        });
+        assert!(same, "entry {e}: an unnamed table changed the statement");
+    }
 }
 
 /// `call_dyn` finds a `Pointer` record and hands it the env word in slot 0: the record answers its env word minus its
@@ -509,7 +531,7 @@ fn call_dyn_finds_a_pointer_record_with_its_env_word() {
 #[test]
 fn a_closure_call_wider_than_every_record_answers_z() {
     let mut recs = dyn_records();
-    recs[2] = rec(1, EnvAccess::Direct, apply_code(4), apply_fives(4));
+    recs[2] = rec(1, EnvAccess::Direct, apply_code(4), apply_fives(4, vec![]));
     assert_eq!(answers_z(&recs, 2, 0), (true, true));
 }
 
@@ -528,7 +550,7 @@ fn prove_refuses_a_dynamic_call_against_a_static_one() {
 fn head_once_module(code: Vec<Ins>) -> Vec<Rec> {
     let mut recs = dyn_records();
     recs[1] = rec(1, EnvAccess::Direct, vec![get(0)], Param(0));
-    recs[2] = rec(1, EnvAccess::Direct, code, app_(Box::new(Call(Some(1), vec![Param(0)])), vec![Lit(5)]));
+    recs[2] = rec(1, EnvAccess::Direct, code, app_(Box::new(Call(Some(1), vec![Param(0)])), vec![Lit(5)], vec![0]));
     recs
 }
 

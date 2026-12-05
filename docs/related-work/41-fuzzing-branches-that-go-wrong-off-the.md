@@ -33,8 +33,22 @@ Early versions lost about half of the "Int called" terms before any gate:
 (`Shape::OtherCall`), so calling a literal or an arithmetic expression
 was declined earlier and tested nothing.
 
-**Teeth.** Disabling the proof gate fails it (seed 3, a tail loop: `eval`
-gives `Ok(682316)`, the JIT `Trap`). Disabling the typing gate fails it
+Since callee classes (stage 2, 2026-12-04) the wrong-arity closure is
+no longer declined: the gate's per-site classes make its call sound, so the
+test asserts only agreement for it, and requires the typing gate of the
+ill-typed kinds. Of the 600 seeds, the wrong arity is installed 132 times
+and declined for want of a proof once (run `2026-12-04-cc-s2-t4-red`).
+
+**Teeth.** Until stage 2, disabling the proof gate failed it (seed 3, a tail
+loop: `eval` gives `Ok(682316)`, the JIT `Trap`); since stage 2 it does not,
+because the wrong-arity closure it caught is installed soundly, and nothing
+else in the test reaches the proof gate (checked 2026-12-04). It now fails on
+a mismatch only with the typing gate disabled together with §42's check. The
+wrong-arity installs are guarded by the `gate_reach` tests and by this fuzz's
+mutant table: each installed fragment with a non-empty table has a member
+dropped and the gate must answer `Rejected` (132 of 132, run
+`2026-12-05-u2-fuzz`); with the pairing's class check off the test fails (run
+`2026-12-05-u2-tooth`). Disabling the typing gate fails it
 (seed 7: `eval` gives `NotAFunction`, the JIT `Ok(10)`), but only because
 of the fourth host, and since §42 only together with the check that
 section adds. In the first three, the proof gate declined every

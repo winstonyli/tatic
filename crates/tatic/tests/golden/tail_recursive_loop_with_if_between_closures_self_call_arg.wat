@@ -1,6 +1,7 @@
 (module
-  (table $t0 2 funcref)
+  (table $t0 3 funcref)
   (elem (table $t0) (i32.const 1) func $c1)
+  (elem (table $t0) (i32.const 2) func $c2)
   (func $c0 (param i64) (param i64) (result i64)
     i64.const 0
     local.get 0
@@ -15,11 +16,14 @@
       i64.const 0
       i64.const 32
       i64.shl
-      i64.const 1
+      i64.const 2
       i64.or
     end
   )
   (func $c1 (param i32) (param i64) (result i64)
+    local.get 1
+  )
+  (func $c2 (param i32) (param i64) (result i64)
     local.get 1
   )
   (func $f (param i64) (result i64)

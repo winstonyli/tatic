@@ -350,7 +350,9 @@ fn swapped_call_indices_are_rejected() {
 }
 
 /// Records 0 and 1 exchanged with their sources, the calls left as they are: the entry now calls the other function at
-/// each position. The layer is the first run's (the plan left Pairing or Walk open).
+/// each position. The registry no longer is the gate's numbering of the term's lambda occurrences, which `build` checks
+/// right after reading them: `Rejected(Pairing)` for every row (a callee that calls another used to meet a site-count
+/// mismatch first, and the others the walk).
 #[test]
 fn swapped_registry_entries_are_refused() {
     for (name, b) in m2_terms() {
@@ -361,9 +363,7 @@ fn swapped_registry_entries_are_refused() {
         frag.module[i0] = Item::Func { pos: 0, entry: e1, source: s1 };
         frag.module[i1] = Item::Func { pos: 1, entry: e0, source: s0 };
         let v = big(move || gate(tatic_wasm::wasm::table(), &s, h, &frag));
-        // the other terms' callees call nothing, so the sets agree and the walk finds the exchange; a callee that calls
-        // another has its set exchanged too
-        rejected_by(v, if name == "callee calls callee" { Layer::Pairing } else { Layer::Walk }, name);
+        rejected_by(v, Layer::Pairing, name);
     }
 }
 

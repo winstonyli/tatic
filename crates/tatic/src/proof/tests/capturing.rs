@@ -137,15 +137,19 @@ fn a_direct_call_into_a_pointer_record_is_accepted() {
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
 }
 
-/// Step 4 (y2), a lowered term: the capturing combinator `\x. x + k` is one hash-consed record, called directly
-/// (`call $c0`, its env word `wrap(Record [k])` pushed first) and passed as a value (`call_indirect`), so the record is
-/// `Pointer`. `Accepted`, for the unary term and an arity-2 one.
+/// Step 4 (y2), a lowered term: the capturing combinator `\x. x + k` is called directly (`call $c0`) and passed as a
+/// value (`call_indirect`). Since the gate numbers each lambda occurrence (stage 2), the two occurrences are two records,
+/// a `Direct` one and a `Pointer` one; the direct call into a `Pointer` record is `a_direct_call_into_a_pointer_record_is_accepted`'s.
+/// `Accepted`, for the unary term and an arity-2 one.
 #[test]
 fn a_capturing_combinator_called_directly_and_as_a_value_is_accepted() {
     for src in ["(lam (k) (add (let (x 1) (add x k)) (let (f (lam (x) (add x k))) (f 2))))", "(lam (k) (add ((let (x 1) (lam (y) (add (add x y) k))) 2) (let (f (lam (x y) (add (add x y) k))) (f 2 3))))"] {
         let (s, h, frag) = uncompiled(src);
         let wat = frag.wat();
-        assert_eq!(frag.records()[0].map(|r| r.env), Some(EnvAccess::Pointer), "{src}: {wat}");
+        // each occurrence of the literal is its own position (the gate numbers them): the one called directly is `Direct`,
+        // the one passed as a value is the `Pointer` record the table holds
+        let envs: Vec<_> = frag.records().iter().flatten().map(|r| r.env).collect();
+        assert!(envs.contains(&EnvAccess::Pointer) && envs.contains(&EnvAccess::Direct), "{src}: {envs:?} {wat}");
         assert!(wat.contains("call $c0") && wat.contains("call_indirect"), "{src}: {wat}");
         assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "{src}");
     }
@@ -247,7 +251,9 @@ fn a_capturing_pointer_loop_built_as_a_rec_closure_value_is_accepted() {
 #[test]
 fn record_and_push_closure_env_store_captures_in_one_order() {
     use super::gate_mutants::{check_frag, retarget, swap_store_groups};
-    let src = "(lam (a b g) (g (lam (u) (if (le u 0) (lam (y) (add (add a b) y)) (lam (y) (add (sub a b) y))))))";
+    // `g` is a lambda of the term, not an entry parameter (whose class is empty): the closure it is handed is in a table,
+    // so its record is read by the statement and a changed store order is seen
+    let src = "(lam (a b) (let (g (lam (h) ((h 0) 2))) (g (lam (u) (if (le u 0) (lam (y) (add (add a b) y)) (lam (y) (add (sub a b) y)))))))";
     let stores = |e: &Entry| {
         let mut n = 0;
         tatic_wasm::machine::visit_ins(&e.code, &mut |i| n += usize::from(matches!(i, Ins::Row { name: "store", .. })));

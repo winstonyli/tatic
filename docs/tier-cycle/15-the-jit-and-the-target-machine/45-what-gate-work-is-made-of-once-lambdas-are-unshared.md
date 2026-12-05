@@ -71,10 +71,17 @@ The intervention, on the same 50 terms (run `2026-12-04-wd-split2-ci` against `2
 `TATIC_WD_CI`): a piece's handler built over the sets its own code's `call_indirect`s name, and nothing else.
 Every verdict is unchanged, total work falls to 0.388 times (231.2 M to 89.7 M) and the quadratic coefficient from
 275 to 11.4 (96% gone; the simulation's from 165 to 5, the rebuilds' from 86 to 5.5); 32 of the 50 then fit in 2^21.
-**Not shown:** that the pruned handler is sound in general (a callee's piece keeps its own handler, and the argument
-that no step of a piece reaches a table its code does not name is unwritten); the over-budget sample was not run
-pruned; how the kernel's `whnf` comes to pay per member at a branch is not traced; a residue grows after pruning
-(1706 to 3316 work a branch step across the size bands).
+**On the over-budget terms** (q2, 2026-12-04; `docs/superpowers/spikes/2026-12-04-f-reach-p1-break-cases.patch`, scripts
+`docs/runs/2026-12-04/scripts/wf_*.py`): all 103 terms over 2^23 stay `Accepted` and their work falls to 0.334 times
+(1334.5 M to 446.0 M, run `2026-12-04-wf-over103-ci`); all 103 then fit in 2^23 and 56 in 2^22, none in 2^21. The
+1058 keep their verdicts at 0.86 times the work (run `2026-12-04-wf-main-ci`). Pooled over 1173 terms the fit's
+quadratic coefficient goes from 254 to 11.8. With one position per lambda and class as well (below) the 103 are at
+0.29 times (run `2026-12-04-wf-over103-ciq`): the two savings compose, less than multiplicatively. No test of the
+spike's mutant suites changes verdict or layer with the pruned handler, nor any of 257 constructed cases (operands
+and call targets retargeted in callers and callees of 10 fixtures). The argument that the pruned and the full
+handler agree is the callee spec's D1a (`docs/superpowers/specs/2026-12-03-callee-certificate-design.md`), and the
+handler is built that way since stage 2. **Not shown:** how the kernel's `whnf` comes to pay per member at a branch;
+a residue still grows after pruning (1706 to 3316 work a branch step across the size bands).
 
 **Unsharing is a small part on the terms main accepts.** The 1058 replayed through main's gate (run
 `2026-12-04-wb-main-replay`; its exe was main's b9d8b53 built in a worktree since deleted, and the row records the
