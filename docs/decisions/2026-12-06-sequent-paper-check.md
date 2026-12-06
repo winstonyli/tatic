@@ -15,8 +15,9 @@ reconstruction, listed as gaps G1 to G11.
   to G7 and G10. Its edge over a kernel with native Nat, Bool and Bv is built-in congruence (which deletes
   `cong_lemma` and J) and a width-free `x & x = x`. Its unresolved risk is the soundness of recursive `def`, which G5
   repairs only by adding a trusted structural-recursion check.
-- **Next step: not chosen.** The live question is a cost comparison against native Nat/Bool/Bv, which needs a
-  prototype of at least one side, for a core the origin doc already decided against. Put to the user 2026-12-06.
+- **Next step: none (decision j1, 2026-12-06).** The graded design is closed and the equational one is parked
+  (`PARKED.md`, "An equational sequent core, `Θ ; Δ ⊢ s = t`"). The live question would be a cost comparison against
+  native Nat/Bool/Bv, which needs a prototype of at least one side, for a core the origin doc already decided against.
 
 ## The two statements, as they are today (read in source)
 
