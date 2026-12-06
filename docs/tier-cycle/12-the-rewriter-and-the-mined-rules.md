@@ -1069,3 +1069,31 @@ Against the old counts (w1 and u1, A = AD8 at 800):
 - **Limits.** No A/A run (the template has none; the gate's counts repeated to a few ppm in w1's MC against CD8). Pinned to
   4 CPUs, counts only, so job CPU and wall are not comparable to w1's. The exe is the one commit's; the `lt` share a
   mine is served is unchanged (`streams::lt_share`).
+
+### The law key sorts commutative children at every node: neutral on the default mine, and `held_lt` at size 11 runs short (m1, 2026-12-06)
+
+`twin_key` (`crates/church-bv/src/search.rs`) now makes each side's children canonical and then sorts the operands of
+every `add`, `and`, `or` and `xor` node, the root's too for the key; a law whose sides differ only by commutation below
+the root is trivial, a swap at the root is still a law. The old key left a swap unsorted at any node with an `lt` below
+it (the class table's representatives hold no `lt` under an operator) and below the root's children in terms larger
+than the table. Counted before the change (run `2026-12-06-law-key-b1b`, patch
+`docs/superpowers/spikes/2026-12-06-law-key-b1-count.patch`): `held_lt` 1000 keys to 729, the four control files the
+same keys with 0, 11, 14 and 15 more laws trivial.
+
+Run `2026-12-06-m1-key-gates` (counts only, salts 1-3, two arms at a time, `scripts/gate/streams_ab.sh` through
+`docs/runs/2026-12-06/scripts/m1gates.sh`; A is main's exe at 43317e8, B the new key):
+
+| gate | rules | M | held-out M | `held_lt` M | walk | match | op |
+|---|---|---|---|---|---|---|---|
+| A against a copy of A | same in 9 of 9 loops | 343, 343 | 3562, 3562 | 8802, 8802 | equal | 1336.120 M, 1336.114 M | 521.1962 M, 521.1962 M |
+| A against B | same in 0 of 9 | 343, 340 | 3562, 3568 (+0.2%) | 8802, 8802 | 193.76 M, 193.08 M (-0.4%) | 1336.1 M, 1355.9 M (+1.5%) | 521.2 M, 529.8 M (+1.6%) |
+
+- **Neutral on the default mine.** The rules differ in every loop, as they must (the extras filter drops different
+  laws), and M, held-out M and the work counts move by under 2%; by salt the held-out M is -6, +19 and -7. `held_lt`
+  M is the table's alone with `lt` off the top, so it does not move.
+- **`held_lt.txt` is not regenerated.** Under the new key the generator (`held_lt::regenerate_held_lt`, run
+  `2026-12-06-m1-held-lt-regen`, peak commit 13.0 GB) keeps 818 laws of size 11 in three salts where it kept 1229, so
+  its rule (the smallest size with 1000 laws when a salt ends) picks size 13: a file with no law in common with the
+  old one and a larger band. The committed file is the old one, with 268 laws redundant under the new key; the choice
+  (size 13, more salts for size 11, or leave it) is the user's (`PARKED.md`, "Unordered binders and commutative
+  canonical forms"). The size-13 file is kept in that run's folder.

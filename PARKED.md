@@ -736,14 +736,17 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   First-occurrence parameter reordering merged none of 318 distinct test-suite roots (the one merge was the planted
   `\a b. R2 a b` / `\a b. R2 b a` control in `crates/tatic/src/jit/specialise/tests.rs`) and changed 52, all its
   subterm merges joining functions of different meaning; under renaming plus commutative swaps, 295 of 5130 church-bv
-  laws are duplicates (`held_lt` 243 of 1000; inference from the code: `twin_key` misses swaps above the class table's
-  size 9, `crates/church-bv/src/classes.rs` `SIZE`, against laws of size 11). Trigger: the next tag is cut (met by v0.15.0: put (1) as a Decide group and
+  laws are duplicates (`held_lt` 243 of 1000; the cause, found 2026-12-06: the old `twin_key` left a swap unsorted at any node with an `lt`
+  below it, and below the root's children in terms larger than the table). Trigger: the next tag is cut (met by v0.15.0: put (1) as a Decide group and
   run (2)'s first step: `twin_key` over `held_lt`, behind a counted A/A since it changes the served sets). Evidence:
   `docs/superpowers/spikes/2026-12-01-b1-binder-canon-spike.patch` (runs `2026-12-01-b1a-canon2`,
   `2026-12-01-b1a-dump3`; the law counts from the script `b1b_dup.py` inside it), verified 2026-12-01. Status: (1) and (3)
   held for the user's revisit (put 2026-12-06 with positional `Abs` chains recommended; answer: "revisit later");
   (2) decided 2026-12-06 (m1): the key is class-canonical with commutative children sorted at every node (`twin_key`); letting the class table hold `lt` under operators, which would fix the cause, was weighed and not
-  taken (its table growth is unmeasured; "The class table's `lt` sort" above).
+  taken (its table growth is unmeasured; "The class table's `lt` sort" above). The key landed and is neutral on the
+  default mine (`docs/tier-cycle/`, "The law key sorts commutative children at every node: neutral on the default mine, and `held_lt` at size 11 runs short (m1, 2026-12-06)").
+  Held for the user: `held_lt.txt` is not regenerated, since under the new key size 11 has only 818 laws in three
+  salts and the generator's rule would move the file to size 13; until then 268 of its laws are redundant under the key.
 - **Op identity: a name into the row table, or the row's meaning** — what: an operator is today a fixed enum of 8
   (`crates/tatic/src/lang/term.rs#PrimOp`) whose `row()` indexes the `tatic_wasm::wasm::table` row table by the name
   `PrimOp::name` gives; `div` and `mod` are partial rows (`crates/tatic-wasm/src/wasm.rs`, the `div` and `mod` rows,
