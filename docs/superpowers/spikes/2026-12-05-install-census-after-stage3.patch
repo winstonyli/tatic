@@ -1,0 +1,39 @@
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 5517955..16170f9 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -272,13 +272,33 @@ impl JitEngine {
+     /// was specialised from, passed `well_typed`, which the gate's verdict
+     /// assumes (`typing::WellTyped`).
+     pub(crate) fn prove_install(terms: &TermStore, h: Hash, frag: &compile::CompiledFragment, _typed: crate::verify::typing::WellTyped) -> Result<(), CacheEntry> {
+-        match gate::gate(tatic_wasm::wasm::table(), terms, h, frag) {
++        let verdict = gate::gate(tatic_wasm::wasm::table(), terms, h, frag);
++        Self::census(terms, h, frag.arity, &verdict);
++        match verdict {
+             gate::Verdict::Accepted => Ok(()),
+             gate::Verdict::Rejected(..) => Err(CacheEntry::FailedVerification),
+             gate::Verdict::NotCovered(_) => Err(CacheEntry::NoUniversalProof),
+         }
+     }
+ 
++    /// SPIKE (census): one line per `prove_install` call into `$TATIC_INSTALL_CENSUS`.
++    fn census(terms: &TermStore, h: Hash, arity: usize, v: &gate::Verdict) {
++        use std::io::Write;
++        let Ok(path) = std::env::var("TATIC_INSTALL_CENSUS") else { return };
++        let (verdict, reason, prover) = match v {
++            gate::Verdict::Accepted => ("Accepted".to_string(), String::new(), "gate".to_string()),
++            gate::Verdict::Rejected(l, r) => ("Rejected".to_string(), format!("{l:?}: {r}"), String::new()),
++            gate::Verdict::NotCovered(r) => ("NotCovered".to_string(), r.clone(), String::new()),
++        };
++        let src = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::lang::syntax::print(terms, h))).unwrap_or_else(|_| "<unprintable>".to_string());
++        let clean = |s: &str| s.replace(['\t', '\n', '\r'], " ");
++        let thread = std::thread::current().name().unwrap_or("?").to_string();
++        let line = format!("{}\t{}\t{}\t{}\t{}\t{}\t{}\n", h, verdict, clean(&reason), prover, arity, clean(&thread), clean(&src));
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
++            let _ = f.write_all(line.as_bytes());
++        }
++    }
++
+     /// Run the compiled candidate against the interpreter (reference
+     /// semantics) on a battery of sample inputs and confirm they agree.
+     /// This is the "found to be equivalent" check.

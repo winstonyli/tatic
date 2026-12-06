@@ -307,7 +307,11 @@ re-gate is parked in `PARKED.md`). End measurements: the whole workspace on the 
 `2026-12-05-cc-s3-t5-fix-suite`). `bash scripts/check/all.sh` prints `all: ok` (run `2026-12-05-cc-s3-t5-all2`). Demo and REPL
 before and after: the `demo` binary and the REPL script, built at the base (run `2026-12-05-cc-s3-before2`) and at stage 3
 (run `2026-12-05-cc-s3-after`), print identical "kernel-checked" lines (8 in the demo, 43 in the REPL; diffed 2026-12-05);
-only the timing lines differ.
+only the timing lines differ. Install census after stage 3 (run `2026-12-05-cc-s3-census`, `docs/superpowers/spikes/2026-12-05-install-census-after-stage3.patch`,
+compared with `2026-12-04-cc-s2-census-2` by `docs/runs/2026-12-05/scripts/ic_compare.py`): exactly 182 terms lost their install,
+all `NotCovered` "over the work budget of 2097152" now (181 had been installed by `prove_closure_expr`, 1 by
+`prove_tail_recursive_universal`; 180 from the over-application fuzz), none for another reason, none gained; the 183rd over-budget
+term was never installed.
 
 ## Open risks
 
