@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Callee classes through the gate: dispatch over what a call can reach
@@ -252,7 +252,8 @@ class cost time, at the price of `apply`'s contract; with f's reach at 746 of 74
    (1.2 times median is a guess to revise there).
 3. **Delete** the provers and the scope API as their own plan (RC1, RC2), once the install census shows prover-only
    installs equal to the named residue, the over-budget terms. Retiring then sends them to the interpreter, and the
-   fuzz's `universal_proof_count > 0` and `kernel_verified_count > 0` assertions change with it.
+   fuzz's `universal_proof_count > 0` and `kernel_verified_count > 0` assertions change with it. **Done 2026-12-05**
+   (`docs/superpowers/plans/2026-12-05-retire-model-provers.md`; "Stage 3 result" below).
 
 Stage 1 result (2026-12-04): the table list is `CompiledFragment::tables`, `Ins::CallIndirect(t)` indexes it, the
 `(type $tyW ..)` header lines are gone (an inline type use on each `call_indirect`). Table cost: the sum of
@@ -292,6 +293,16 @@ ones and the work counts of the 30 `Accepted` equal their 2^23 counts.
   The table list is also exact since u3 (an unnamed table or a duplicate is `Rejected(Pairing)`).
 - Install census (the same terms through `prove_install`, run `2026-12-04-cc-s2-census-2`): 1619 distinct `Accepted`, 182
   prover-only and 1 interpreted, all 183 over the work budget. The census condition of stage 3's trigger is met (`docs/superpowers/plans/2026-12-02-cleanup.md`, RC1); stage 2 itself was held for the cap decision, now made (above), so stage 3's trigger is the census condition alone.
+
+Stage 3 result (2026-12-05, plan `docs/superpowers/plans/2026-12-05-retire-model-provers.md`): `prove_install` reads the gate's
+verdict and nothing else (`Accepted` installs, `Rejected` counts as a verification failure, `NotCovered` runs interpreted); the
+three model provers, their model, tests and bench are deleted, the `proof` module is the top-level `gate`, the kernel's scope
+API and `Node::Free` are deleted, and `scripts/check/one_prover_check.sh` replaces `lemma_param_check.sh`. The 183 over-budget
+terms now run interpreted (all `Accepted` at 2^23, run `2026-12-04-cc-s2-replay23-2`; the budget stays, a hotness-tiered
+re-gate is parked in `PARKED.md`). End measurements: the suite of `tatic`, `tatic-kernel`, `tatic-wasm` and `church-bv`
+gives 760 passed, 0 failed over 19 binaries (run `2026-12-05-cc-s3-suite`, exit 0; the 763 before `Node::Free` lost three
+tests: `free_matches_a_walk`, `a_free_is_rejected_everywhere`, `a_term_with_a_free_never_checks`), and
+`bash scripts/check/all.sh` prints `all: ok` (run `2026-12-05-cc-s3-t5-all2`).
 
 ## Open risks
 

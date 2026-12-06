@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Retire the model provers, then the kernel's scope API (callee stage 3) Implementation Plan
