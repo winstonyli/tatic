@@ -1,0 +1,22 @@
+diff --git a/crates/tatic/src/gate/tests/replay.rs b/crates/tatic/src/gate/tests/replay.rs
+index 2c377d3e..b5580a30 100644
+--- a/crates/tatic/src/gate/tests/replay.rs
++++ b/crates/tatic/src/gate/tests/replay.rs
+@@ -25,13 +25,16 @@ fn replay(text: &str, want: &str, budget: u64) -> (String, String, u64, usize) {
+             let mut s = TermStore::new();
+             let h = crate::lang::syntax::parse(&mut s, &text).unwrap_or_else(|e| panic!("`{text}` does not parse: {e:?}"));
+             assert_eq!(h.to_hex().as_str(), want, "the term `{text}` is not the row's");
++            let t0 = std::time::Instant::now();
+             let Some(frag) = try_compile(&s, h) else { return ("NotCompiled".into(), String::new(), 0, 0) };
+             let bytes = wat::parse_str(frag.wat()).map_or(0, |b| b.len());
+             let w0 = tatic_kernel::work();
++            let t1 = std::time::Instant::now();
+             let v = gate_within(budget, tatic_wasm::wasm::table(), &s, h, &frag);
+             let work = tatic_kernel::work() - w0;
++            let why_t = format!("gate_us={} compile_us={}", t1.elapsed().as_micros(), (t1 - t0).as_micros());
+             match v {
+-                Verdict::Accepted => ("Accepted".into(), String::new(), work, bytes),
++                Verdict::Accepted => ("Accepted".into(), why_t, work, bytes),
+                 Verdict::Rejected(layer, why) => (format!("Rejected({layer:?})"), cell(&why), work, bytes),
+                 Verdict::NotCovered(why) => ("NotCovered".into(), cell(&why), work, bytes),
+             }
