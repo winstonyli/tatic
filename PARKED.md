@@ -6,8 +6,7 @@ stay in `docs/tier-cycle/README.md`; this file points into it. Add an item the m
 or fixed, and say so in the doc. Milestones are in `ROADMAP.md`.
 
 Status words: `parked` (deferred; the note says whether it was ever built or tried), `held for <check>` (waits on a named
-run or decision), `decided against` (measured and rejected; kept short so it is not retried). Evidence in
-A finding is cited by section or paragraph title, never by line (its lines drift); code by file and symbol.
+run or decision), `decided against` (measured and rejected; kept short so it is not retried). A finding is cited by section or paragraph title, never by line (its lines drift); code by file and symbol.
 "Entry below" or "entry above" names another entry of this file.
 
 ## Proposer and loop
@@ -490,7 +489,8 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   unsharing is one mechanism and removes the pre-check; stage 0 measured 1.15 times the positions and 1.027 times the
   gate work on the 1058. Trigger: unsharing exceeds Task 5's bound on the 1058 (median wasm bytes and gate work at 2^21
   within 1.2 times the base). Evidence: `docs/superpowers/plans/2026-12-03-callee-classes.md`, "Task 5: Stage-2 end";
-  spec D2, verified 2026-12-04. Status: held for the Task 5 measurement.
+  spec D2, verified 2026-12-04. Measured: gate work median ratio 0.992 and wasm bytes median 1.000 over the 1058 at 2^21,
+  inside the 1.2 bound (the callee-certificate spec, "Stage 2 result"), verified 2026-12-06. Status: parked (trigger not fired).
 - **Option b, a containment lemma per site** — what: a kernel-checked lemma per call site that the callee lies in the
   class, in place of the gate's reading. Why parked: no flow invariant is sketched, and 306 terms already exceed the
   work budget 2^21. Trigger: `well_typed` proved (F3 then no longer rests on a fuzz). Evidence: the spec's "Options for
@@ -499,7 +499,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   class-miss trap by the interpreter (`JitEngine::apply` contract moves to "a value agrees; a class-miss trap reruns").
   Why parked: with f's reach at 746 of 746 it has no terms left to win, and it weakens `apply`'s contract. Trigger:
   terms f's unification cannot separate (still `call cycle` after stage 2): 0 at stage 2 (`cc_compare.py`, 2026-12-04), so the trigger has not fired. Evidence: the spec's
-  "Options for where F2 (and F1) come from", option e, and "Decision", verified 2026-12-04. Status: parked (by decision).
+  "Options for where F2 (and F1) come from", option e, and "Decision", verified 2026-12-04; 0 call-cycle terms remain (the spec's "Stage 2 result": none still call cycle of 746), verified 2026-12-06. Status: decided against.
 
 ## Kernel memos, footprint and allocation
 
@@ -721,16 +721,16 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   sequent-shaped `Cut` node over a record of typed holes (source `Term` only), or hole records in the kernel. (2) A church-bv law key that sorts commutative children (`add`, `and`, `or`, `xor`)
   and minimises over variable renamings, replacing `twin_key` (`crates/church-bv/src/search.rs`) and the class-table
   route for dedup at any size. (3) A named-hole merge count over the test corpus, the cheapest test that could reopen
-  labelled holes. Why parked: by decision (2026-12-01), until the next tag; the prefix core text goes first.
+  labelled holes. Why parked: by decision (2026-12-01), until the next tag (v0.15.0, tagged 2026-12-03); the prefix core text went first.
   First-occurrence parameter reordering merged none of 318 distinct test-suite roots (the one merge was the planted
   `\a b. R2 a b` / `\a b. R2 b a` control in `crates/tatic/src/jit/specialise/tests.rs`) and changed 52, all its
   subterm merges joining functions of different meaning; under renaming plus commutative swaps, 295 of 5130 church-bv
   laws are duplicates (`held_lt` 243 of 1000; inference from the code: `twin_key` misses swaps above the class table's
-  size 9, `crates/church-bv/src/classes.rs` `SIZE`, against laws of size 11). Trigger: the next tag is cut (then put (1) as a Decide group and
+  size 9, `crates/church-bv/src/classes.rs` `SIZE`, against laws of size 11). Trigger: the next tag is cut (met by v0.15.0: put (1) as a Decide group and
   run (2)'s first step: `twin_key` over `held_lt`, behind a counted A/A since it changes the served sets). Evidence:
   `docs/superpowers/spikes/2026-12-01-b1-binder-canon-spike.patch` (runs `2026-12-01-b1a-canon2`,
-  `2026-12-01-b1a-dump3`; the law counts from the script `b1b_dup.py` inside it), verified 2026-12-01. Status: held for
-  the next tag.
+  `2026-12-01-b1a-dump3`; the law counts from the script `b1b_dup.py` inside it), verified 2026-12-01. Status: parked;
+  the hold is released (v0.15.0 was tagged 2026-12-03) and the question is open for a decision.
 
 ## Code hygiene
 
