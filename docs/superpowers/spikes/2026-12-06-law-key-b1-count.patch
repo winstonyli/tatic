@@ -1,0 +1,105 @@
+diff --git a/crates/church-bv/src/search.rs b/crates/church-bv/src/search.rs
+index e177ae0..1d124ce 100644
+--- a/crates/church-bv/src/search.rs
++++ b/crates/church-bv/src/search.rs
+@@ -144,6 +144,48 @@ pub fn twin_key(a: &Term, b: &Term) -> Option<(Term, Term)> {
+     best
+ }
+ 
++/// SPIKE: candidate keys. `canon`: class-canonicalise the root's children (b1; b2 skips the table). Children of every
++/// commutative node sorted bottom-up. Returns `(trivial_unsorted_roots, key)`; the key sorts the roots' children too.
++pub fn sorted_key(a: &Term, b: &Term, canon: bool) -> (bool, (Term, Term)) {
++    fn sorted(t: Term) -> Term {
++        let t1 = t.map_children(sorted);
++        match *t1.node() {
++            Node::Op(o, x, y) if [ADD, AND, OR, XOR].contains(&o) && y < x => Term::op(o, y, x),
++            _ => t1,
++        }
++    }
++    let c = crate::classes::Classes::get();
++    let side = |t: Term| match *t.node() {
++        Node::Op(o, x, y) => {
++            let f = |u: Term| if canon { sorted(c.canonical(&u)) } else { sorted(u) };
++            Term::op(o, f(x), f(y))
++        }
++        _ => t,
++    };
++    let root_sorted = |t: Term| match *t.node() {
++        Node::Op(o, x, y) if [ADD, AND, OR, XOR].contains(&o) && y < x => Term::op(o, y, x),
++        _ => t,
++    };
++    const PERMS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
++    fn renamed(t: Term, to: &[usize; 3]) -> Term {
++        match *t.node() {
++            Node::V(i) => Term::v(to[i]),
++            _ => t.map_children(|c| renamed(c, to)),
++        }
++    }
++    let triv = side(*a) == side(*b);
++    let mut best: Option<(Term, Term)> = None;
++    for p in &PERMS {
++        for (l, r) in [(a, b), (b, a)] {
++            let s = (root_sorted(side(renamed(*l, p))), root_sorted(side(renamed(*r, p))));
++            if best.as_ref().is_none_or(|k| s < *k) {
++                best = Some(s);
++            }
++        }
++    }
++    (triv, best.unwrap())
++}
++
+ /// `x`, `y`, `z`, `0` and `-1`.
+ pub(crate) fn leaves3() -> Vec<Term> {
+     (0..3).map(Term::v).chain([Term::ZERO, Term::ONES]).collect()
+diff --git a/crates/church-bv/src/search/tests.rs b/crates/church-bv/src/search/tests.rs
+index 146c448..e8bcd04 100644
+--- a/crates/church-bv/src/search/tests.rs
++++ b/crates/church-bv/src/search/tests.rs
+@@ -632,3 +632,47 @@ pub fn proposal_credit_goes_to_rule_users() {
+         })
+     })
+ }
++
++/// SPIKE: counts of the candidate law keys over the held files.
++#[test]
++#[ignore]
++fn law_key_b1_count() {
++    use std::collections::BTreeMap;
++    let files: Vec<(String, Vec<(Term, Term)>)> = [11, 13, 15, 17].iter().map(|b| (format!("held_{b}"), crate::classes::held_laws(*b))).chain([("held_lt".to_string(), crate::held_lt::held_lt_laws())]).collect();
++    for (name, laws) in &files {
++        let mut tw: BTreeMap<(Term, Term), usize> = BTreeMap::new();
++        let mut b1: BTreeMap<(Term, Term), Vec<usize>> = BTreeMap::new();
++        let mut b2: BTreeMap<(Term, Term), usize> = BTreeMap::new();
++        let (mut tw_triv, mut b1_triv) = (0, 0);
++        let mut both: BTreeMap<(Term, Term), std::collections::BTreeSet<(Term, Term)>> = BTreeMap::new();
++        for (i, (a, b)) in laws.iter().enumerate() {
++            match twin_key(a, b) {
++                Some(k) => *tw.entry(k).or_default() += 1,
++                None => tw_triv += 1,
++            }
++            let (t, k) = sorted_key(a, b, true);
++            if t {
++                b1_triv += 1;
++                if twin_key(a, b).is_some() {
++                    println!("KEYS   newly trivial: {} = {}", a.show(), b.show());
++                }
++            } else {
++                b1.entry(k.clone()).or_default().push(i);
++                if let Some(tk) = twin_key(a, b) {
++                    both.entry(k).or_default().insert(tk);
++                }
++            }
++            let (t2, k2) = sorted_key(a, b, false);
++            if !t2 { *b2.entry(k2).or_default() += 1 }
++        }
++        let groups: Vec<&Vec<usize>> = b1.values().filter(|v| v.len() > 1).collect();
++        println!("KEYS {name}: laws {} twin_key keys {} (trivial {tw_triv}) b1 keys {} (trivial {b1_triv}) b1 groups>1 {} laws in them {} b2 keys {}", laws.len(), tw.len(), b1.len(), groups.len(), groups.iter().map(|g| g.len()).sum::<usize>(), b2.len());
++        println!("KEYS {name}: b1 keys that unite more than one twin key (laws nontrivial under both): {}, twin keys they hold: {}", both.values().filter(|s| s.len() > 1).count(), both.values().filter(|s| s.len() > 1).map(|s| s.len()).sum::<usize>());
++        for g in groups.iter().take(5) {
++            println!("KEYS   group:");
++            for &i in g.iter() {
++                println!("KEYS     {} = {}", laws[i].0.show(), laws[i].1.show());
++            }
++        }
++    }
++}
