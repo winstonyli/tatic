@@ -731,6 +731,15 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `docs/superpowers/spikes/2026-12-01-b1-binder-canon-spike.patch` (runs `2026-12-01-b1a-canon2`,
   `2026-12-01-b1a-dump3`; the law counts from the script `b1b_dup.py` inside it), verified 2026-12-01. Status: parked;
   the hold is released (v0.15.0 was tagged 2026-12-03) and the question is open for a decision.
+- **Op identity: a name into the row table, or the row's meaning** — what: an operator is today a fixed enum of 8
+  (`crates/tatic/src/lang/term.rs#PrimOp`) whose `row()` indexes the `tatic_wasm::wasm::table` row table by the name
+  `PrimOp::name` gives; `div` and `mod` are partial rows (`crates/tatic-wasm/src/wasm.rs`, the `div` and `mod` rows,
+  `Dom::DIV` and `Dom::NONZERO_SECOND`). The alternative is an operator whose identity is the row's meaning, down to the
+  operator as a term (the strongest form), which wants the shared term type of the entry above. Why parked: decided out
+  of the prefix core text on 2026-12-01, and no consumer needs an operator the enum lacks. Trigger: a ninth operator or a
+  checked definition of an operator (the vocabulary milestone), or the shared term type landing. Evidence:
+  `docs/superpowers/specs/2026-12-01-prefix-core-text-design.md`, "Goals" and its non-goals line ("op identity as the
+  row's meaning"); `crates/tatic/src/lang/term.rs#PrimOp`, verified 2026-12-06. Status: parked.
 
 ## Code hygiene
 
