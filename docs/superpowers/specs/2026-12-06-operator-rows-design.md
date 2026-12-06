@@ -76,8 +76,8 @@ against them: `PARKED.md`, "Definitions as an enumerator vocabulary (v0.4's defi
   on laws that never spell it. But the table's key is learned for its operator list, the five held files carry that
   key's hash in their header and are drawn from streams seeded by representatives, and those seeds are filtered to
   the eight base operators. So the key, the streams and the held files are all regenerated: the test compares two
-  worlds, and is like for like only if both serve and score the same frozen law texts. The table's size, build time
-  and memory with nine operators, and the rounds its key takes to learn, are unmeasured. This is part (b) of
+  worlds, and is like for like only if both serve and score the same frozen law texts. The table's cost with nine
+  operators is counted in "Stage 1's count". This is part (b) of
   `PARKED.md`, "Defined operators inside `Term`, and normal forms that fold them", reopened.
 - **Kept out** (`lookup` declines a term holding an operator outside `OPS`; `twin_key` and the stream filters
   follow). The row needs its own stream sets and held band, as `lt` has. A node whose class the table holds returns before any
@@ -107,6 +107,32 @@ arm cache, about an hour cold), with work counts reported.
    row; check: with only `lt` listed, the old and new exe under `LT_ON_TOP=1` are the same. One test drives the
    shipped row through every site of the table above, `lookup` included.
 4. **The vocabulary test.**
+
+## Stage 1's count (p1, 2026-12-06)
+
+`OPS` of nine with a hand-added `xnor` row, against eight in the same harness (release, one run each at 32 to 95%
+machine load; runs `2026-12-06-p1-key8`, `-key9`, `-build8`, `-build9`, `-compare`; the patch is
+`docs/superpowers/spikes/2026-12-06-nine-op-table-count.patch`, never merged):
+
+| | eight | nine |
+|---|---|---|
+| Key learning: rounds, time, peak memory | 26, 62 s, 2.2 GB | 19, 36 s, 1.9 GB |
+| Key inputs | 432 | 404 |
+| Classes (of them `lt`) | 341,866 (95,616) | 459,217 (119,761) |
+| Candidates enumerated | 989,530 | 1,463,513 |
+| Build time, peak memory of the build's process | 1.0 s, 0.4 GB | 1.8 s, 0.5 GB |
+
+- The cost does not rule "in the table" out: the build is under 2 s and half a GB either way.
+- `xnor` is not only an abbreviation inside a size-bounded table. 117,412 of the nine-operator classes are functions
+  the eight-operator table lacks (their eight-operator spelling is over size 9); all 341,866 old classes remain. So
+  the table grows 34%, and with it what `lookup` answers before any mined rule is tried.
+- Of the representatives of classes both tables hold, 53,749 (16%) hold an `xnor` but only 3,962 (1.2%) are shorter
+  (two nodes each): most of the change of normal forms is a respelling at equal size. Why an equal-size spelling
+  with `xnor` wins a tie was not traced.
+- `lookup` of `xor(xor(x, y), -1)` and of `xnor(x, y)` both give `xnor(x, y)`, as "The class table" says.
+- Each key is exact only up to its sampled refuter (a round passes at 0 refuted of about 20,000 merges): the nine-operator
+  key merges at least 90 classes the eight-operator key separates, and the reverse 29.
+- Not run: any other test on the nine-operator build; the miner, the streams and the held files (stage 3).
 
 ## The vocabulary test
 
