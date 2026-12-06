@@ -445,8 +445,8 @@ pub fn try_compile_why(store: &TermStore, h: Hash) -> Result<CompiledFragment, D
     // arity trap (a `call_indirect` type mismatch on a closure applied at
     // the wrong arity) -- a real runtime distinction the
     // term semantics doesn't model as separate from ordinary evaluation.
-    // `jit.rs` doesn't install such a fragment: the kernel types closures by
-    // exact arity, so it gets no universal proof (`docs/related-work/` §40).
+    // `jit.rs` doesn't install such a fragment: the gate's closure reading
+    // (`gate::reach::closures`) declines it, so it gets no `Accepted`.
     // Sample verification alone would miss one reached only off-sample.
     // A mismatch here is a builder bug like an ill-formed module.
     if crate::verify::decompile::decompile(&m, &mut TermStore::new()) != Some(h) {

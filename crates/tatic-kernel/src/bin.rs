@@ -185,5 +185,7 @@ mod tests {
         }
         assert!(read(&[1, 6, 1]).is_err(), "child before the first node");
         assert!(read(&[]).is_err(), "empty");
+        // the format is for closed terms: `write` refuses a `Const` (church-bv's lemma cache relies on the `Err`)
+        assert!(write(&app(mk(Node::Const(0)), sort(0))).is_err(), "a Const is not closed");
     }
 }

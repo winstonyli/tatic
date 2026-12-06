@@ -73,9 +73,9 @@ impl Default for Postulates {
 // --- reusable proof-term builders ---------------------------------------
 //
 // Generic lemmas, built once via `J`, for composing equality proofs.
-// The inductive proof of the tail-call-to-loop compilation used them
-// (`cong_n`), so they belong here as kernel infrastructure rather than being
-// reinvented ad hoc.
+// church-bv and tatic-wasm build their proofs with them (`cong_n`, `sym`,
+// `transport`), so they belong here as kernel infrastructure rather than
+// being reinvented ad hoc.
 
 /// `sym a_ty x y p : Id(A, y, x)`, given `p : Id(A, x, y)` -- propositional
 /// symmetry of equality.

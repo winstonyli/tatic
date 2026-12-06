@@ -374,4 +374,10 @@ fn self_application_open_terms_and_closure_parameters_are_declined() {
     let inner = s.abs(fx);
     let apply = s.abs(inner);
     assert!(well_typed(&s, apply, 2).is_none());
+    // A loop-carried parameter that is called (`g x`) is a closure parameter too: declined. The control without `g` is accepted,
+    // so the decline is the call, not the shape.
+    let called = crate::lang::syntax::parse(&mut s, "(rec go (g n x) (if (le n 0) x (go g (sub n 1) (g x))))").unwrap();
+    assert!(well_typed(&s, called, 3).is_none(), "a called loop parameter");
+    let control = crate::lang::syntax::parse(&mut s, "(rec go (n x) (if (le n 0) x (go (sub n 1) (add x 1))))").unwrap();
+    assert!(well_typed(&s, control, 2).is_some(), "the control without the closure parameter");
 }

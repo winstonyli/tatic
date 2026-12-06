@@ -4,7 +4,7 @@ use super::*;
 
 /// Add `amount` to every free variable at or above `cutoff`. Exposed
 /// (beyond this module's own substitution machinery) for moving a term
-/// under a new binder, e.g. the `cong` motives of the deleted model provers.
+/// under a new binder, e.g. the `cong` motives built in church-bv and tatic-wasm.
 pub fn shift(e: &Expr, cutoff: u32, amount: i32) -> Expr {
     with_spaces(|s| shift_in(s, e, cutoff, amount))
 }

@@ -299,10 +299,15 @@ verdict and nothing else (`Accepted` installs, `Rejected` counts as a verificati
 three model provers, their model, tests and bench are deleted, the `proof` module is the top-level `gate`, the kernel's scope
 API and `Node::Free` are deleted, and `scripts/check/one_prover_check.sh` replaces `lemma_param_check.sh`. The 183 over-budget
 terms now run interpreted (all `Accepted` at 2^23, run `2026-12-04-cc-s2-replay23-2`; the budget stays, a hotness-tiered
-re-gate is parked in `PARKED.md`). End measurements: the suite of `tatic`, `tatic-kernel`, `tatic-wasm` and `church-bv`
-gives 760 passed, 0 failed over 19 binaries (run `2026-12-05-cc-s3-suite`, exit 0; the 763 before `Node::Free` lost three
-tests: `free_matches_a_walk`, `a_free_is_rejected_everywhere`, `a_term_with_a_free_never_checks`), and
-`bash scripts/check/all.sh` prints `all: ok` (run `2026-12-05-cc-s3-t5-all2`).
+re-gate is parked in `PARKED.md`). End measurements: the whole workspace on the merged tree
+(`cargo test --workspace -j 4 --no-fail-fast -- --test-threads 4`) gives 762 passed, 0 failed over 21 binaries (run
+`2026-12-05-d1-merged-suite`, exit 0). Along the way: 760 over 19 binaries on the stage's own four `-p` flags (run
+`2026-12-05-cc-s3-suite`; the 763 before `Node::Free` lost three tests: `free_matches_a_walk`, `a_free_is_rejected_everywhere`,
+`a_term_with_a_free_never_checks`), then 761 once the review fix re-added `a_free_is_rejected_everywhere`'s asserts (run
+`2026-12-05-cc-s3-t5-fix-suite`). `bash scripts/check/all.sh` prints `all: ok` (run `2026-12-05-cc-s3-t5-all2`). Demo and REPL
+before and after: the `demo` binary and the REPL script, built at the base (run `2026-12-05-cc-s3-before2`) and at stage 3
+(run `2026-12-05-cc-s3-after`), print identical "kernel-checked" lines (8 in the demo, 43 in the REPL; diffed 2026-12-05);
+only the timing lines differ.
 
 ## Open risks
 

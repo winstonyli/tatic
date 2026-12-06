@@ -780,7 +780,7 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
             assert!(agree, "seed={seed} args={args:?}: interpreted={interpreted:?} jit={jitted:?} stats={:?}", jit.stats);
         }
         let st = &jit.stats;
-        assert_eq!(st.verification_failures, 0, "seed={seed}: a sample reached the bad branch -- check OFF_SAMPLE");
+        assert_eq!(st.verification_failures, 0, "seed={seed}: a sample or the gate (`Rejected`) refused it -- check OFF_SAMPLE");
         let outcome = match (st.declined_ill_typed, st.declined_no_universal_proof, st.compiled) {
             (1, 0, 0) => 0,
             (0, 1, 0) => 1,

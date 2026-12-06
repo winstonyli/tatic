@@ -26,7 +26,7 @@
 //! Besides those formers a term has `Var` (de Bruijn index) and `Const` (a postulate or definition in
 //! `Globals`).
 //!
-//! This is the trusted core: the proof pipeline (`proof`, `jit`) builds terms and has this module check them; nothing
+//! This is the trusted core: the proof pipeline (church-bv, tatic-wasm, the gate) builds terms and has this module check them; nothing
 //! else decides equality or typing. Layout: this file declares the pieces and re-exports them; `expr` holds `Node`/`Expr`
 //! and the builders, `stack` the stack growth every traversal shares, `show` the printers, `subst` `shift`/`instantiate`,
 //! `hc` the hash-consed memos, `reduce` `whnf`/`def_eq`/`normalize`, and `check` `infer`/`check` with their context and memo.

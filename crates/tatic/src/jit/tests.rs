@@ -33,8 +33,8 @@ fn a_closure_of_the_wrong_arity_off_the_samples_is_not_installed() {
     // bound to a two-argument closure, so the fragment dispatches at the
     // wrong arity: it traps at n = 777, which no sample reaches. Types
     // don't see arity, so typing.rs accepts it. What keeps it out is the
-    // universal-proof gate: the kernel types a closure by its exact
-    // arity (`Clo_k`), so no proof can exist (docs/related-work/ §40).
+    // gate's closure reading (`gate::reach::closures`): it cannot show
+    // that no closure call reaches a closure of another width.
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_some());
     let c = crate::jit::compile::compile_specialised(&s, h).unwrap();
     // Moved by the gate's reading (`reach::closures`, run first by `build`): the width-2 closure reaches `g`'s width-1 calls, so `build` declines
