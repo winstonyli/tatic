@@ -18,17 +18,21 @@ fn the_class_test_keeps_only_laws_that_need_an_lt_fact() {
     assert_eq!(t("and(lt(x, y), and(lt(y, z), lt(z, x)))", "0"), ClassTest::OverCap);
 }
 
-/// The committed file is one band of 1000 laws.
+/// The size of every `lt` held-out law: fixed, so a change of the twin key or the class test moves the number of salts
+/// the generator draws and not the band that `held_lt` results are stated on (o1, 2026-12-06).
+#[cfg(test)]
+const HELD_LT_BAND: usize = 11;
+
+/// The committed file is 1000 laws of `HELD_LT_BAND`.
 #[test]
 fn the_held_lt_file_reads() {
     let laws = held_lt_laws();
     assert_eq!(laws.len(), 1000);
-    let band = laws[0].0.size().max(laws[0].1.size());
-    assert!(laws.iter().all(|(a, b)| a.size().max(b.size()) == band));
+    assert!(laws.iter().all(|(a, b)| a.size().max(b.size()) == HELD_LT_BAND));
 }
 
 /// How to rebuild `data/held_lt.txt`, named in the reader's panics.
-const REGENERATE_HELD_LT: &str = "cargo test -p church-bv --lib held_lt::regenerate_held_lt -- --exact --ignored --nocapture (it peaks near 14 GB: launch it through run.ps1 -MaxMemGB 16), then rebuild";
+const REGENERATE_HELD_LT: &str = "cargo test -p church-bv --lib held_lt::regenerate_held_lt -- --exact --ignored --nocapture (launch it through run.ps1 -MaxMemGB 16), then rebuild";
 
 /// The `lt` held-out laws (`data/held_lt.txt`, baked in), read with the band its header names; a header failure panics.
 pub(crate) fn held_lt_laws() -> Vec<(Term, Term)> {
@@ -122,27 +126,26 @@ fn held_lt_twins_of_lt_on_top() {
 }
 
 /// Regenerates `data/held_lt.txt` (spec items 4 and 6): the 7 `lt` streams at `HELD_SALT`, then `HELD_SALT + 1` and on
-/// (at most `HELD_LT_SALTS` salts) until one size has 1000 kept laws, each grown as the deepest control band's; each law
-/// that is open, has a twin key no loop of salts 1-3 serves (phases 1-3, their first 300 laws) and no kept law shares,
-/// and passes the class test; the file is the first 1000 such laws (salt order, then sequence order) of the smallest
-/// size that has 1000.
+/// (at most `HELD_LT_SALTS` salts) until 1000 laws are kept, each grown as the deepest control band's; a law is kept when
+/// it is of size `HELD_LT_BAND`, is open, has a twin key no loop of salts 1-3 serves (phases 1-3, their first 300 laws)
+/// and no kept law shares, and passes the class test; the file is the first 1000 such laws (salt order, then sequence
+/// order). Laws of other sizes are skipped before any test, since every term a test builds stays interned.
 #[test]
 #[ignore]
 fn regenerate_held_lt() {
     use crate::classes::{held_levels, held_text, HELD_SALT};
     use crate::search::twin_key;
     use crate::streams::{lt_stream_sets, stream_sequences_over};
-    use std::collections::BTreeMap;
     /// The most held salts the generator draws before it gives up.
     const HELD_LT_SALTS: usize = 8;
     let served = served_keys();
-    let (mut kept_keys, mut kept, mut over) = (hashbrown::HashSet::new(), BTreeMap::<usize, Vec<(Term, Term)>>::new(), BTreeMap::<usize, usize>::new());
-    let (mut notlaw, mut nokey, mut twin, mut dup, mut nolt, mut holds) = (0, 0, 0, 0, 0, 0);
+    let (mut kept_keys, mut kept) = (hashbrown::HashSet::new(), Vec::<(Term, Term)>::new());
+    let (mut notlaw, mut nokey, mut twin, mut dup, mut nolt, mut holds, mut over) = (0, 0, 0, 0, 0, 0, 0);
     let mut salts = 0;
     for salt in (HELD_SALT..).take(HELD_LT_SALTS) {
         salts += 1;
         let seq = stream_sequences_over(&lt_stream_sets(), salt, &[held_levels(17)]).pop().unwrap().all();
-        for &(a, b) in seq.iter() {
+        for &(a, b) in seq.iter().filter(|(a, b)| a.size().max(b.size()) == HELD_LT_BAND) {
             if !a.is_law(&b, STREAM_VARS) {
                 notlaw += 1;
                 continue;
@@ -159,27 +162,23 @@ fn regenerate_held_lt() {
                 dup += 1;
                 continue;
             }
-            let size = a.size().max(b.size());
             match class_test(&a, &b) {
                 ClassTest::NoLtBelow => nolt += 1,
                 ClassTest::Holds => holds += 1,
-                ClassTest::OverCap => *over.entry(size).or_default() += 1,
+                ClassTest::OverCap => over += 1,
                 ClassTest::Kept => {
                     kept_keys.insert(key);
-                    kept.entry(size).or_default().push((a, b));
+                    kept.push((a, b));
                 }
             }
         }
-        if kept.values().any(|l| l.len() >= 1000) {
+        println!("HELD_LT salt {salt}: {} kept so far", kept.len());
+        if kept.len() >= 1000 {
             break;
         }
     }
-    println!("HELD_LT {salts} salts from {HELD_SALT}");
-    for s in kept.keys().chain(over.keys()).copied().collect::<std::collections::BTreeSet<_>>() {
-        println!("HELD_LT size {s}: {} kept, {} over the variable cap", kept.get(&s).map_or(0, Vec::len), over.get(&s).copied().unwrap_or(0));
-    }
+    println!("HELD_LT {salts} salts from {HELD_SALT}, size {HELD_LT_BAND}: {} kept, {over} over the variable cap", kept.len());
     println!("HELD_LT dropped: {notlaw} not is_law, {nokey} no twin key, {twin} served twins, {dup} duplicate keys, {nolt} no lt below a root, {holds} hold without lt facts");
-    let (&band, laws) = kept.iter().find(|(_, l)| l.len() >= 1000).expect("no size has 1000 kept lt laws");
-    std::fs::write(crate::classes::data_path("held_lt.txt"), held_text("lt laws", band, &laws[..1000])).unwrap();
-    println!("HELD_LT band {band}: 1000 of {} kept laws", laws.len());
+    assert!(kept.len() >= 1000, "under 1000 kept lt laws of size {HELD_LT_BAND} in {HELD_LT_SALTS} salts");
+    std::fs::write(crate::classes::data_path("held_lt.txt"), held_text("lt laws", HELD_LT_BAND, &kept[..1000])).unwrap();
 }

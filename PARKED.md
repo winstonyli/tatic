@@ -748,8 +748,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   (2) decided 2026-12-06 (m1): the key is class-canonical with commutative children sorted at every node (`twin_key`); letting the class table hold `lt` under operators, which would fix the cause, was weighed and not
   taken (its table growth is unmeasured; "The class table's `lt` sort" above). The key landed and is neutral on the
   default mine (`docs/tier-cycle/`, "The law key sorts commutative children at every node: neutral on the default mine, and `held_lt` at size 11 runs short (m1, 2026-12-06)").
-  Held for the user: `held_lt.txt` is not regenerated, since under the new key size 11 has only 818 laws in three
-  salts and the generator's rule would move the file to size 13; until then 268 of its laws are redundant under the key.
+  `held_lt.txt` is redrawn under the new key at a fixed size 11 (decision o1; `docs/tier-cycle/`, "`held_lt.txt` redrawn at a fixed size 11 from four salts (o1, 2026-12-06)").
 - **Op identity: a name into the row table, or the row's meaning** — what: an operator is today a fixed enum of 8
   (`crates/tatic/src/lang/term.rs#PrimOp`) whose `row()` indexes the `tatic_wasm::wasm::table` row table by the name
   `PrimOp::name` gives; `div` and `mod` are partial rows (`crates/tatic-wasm/src/wasm.rs`, the `div` and `mod` rows,

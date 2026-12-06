@@ -1091,9 +1091,32 @@ Run `2026-12-06-m1-key-gates` (counts only, salts 1-3, two arms at a time, `scri
 - **Neutral on the default mine.** The rules differ in every loop, as they must (the extras filter drops different
   laws), and M, held-out M and the work counts move by under 2%; by salt the held-out M is -6, +19 and -7. `held_lt`
   M is the table's alone with `lt` off the top, so it does not move.
-- **`held_lt.txt` is not regenerated.** Under the new key the generator (`held_lt::regenerate_held_lt`, run
-  `2026-12-06-m1-held-lt-regen`, peak commit 13.0 GB) keeps 818 laws of size 11 in three salts where it kept 1229, so
-  its rule (the smallest size with 1000 laws when a salt ends) picks size 13: a file with no law in common with the
-  old one and a larger band. The committed file is the old one, with 268 laws redundant under the new key; the choice
-  (size 13, more salts for size 11, or leave it) is the user's (`PARKED.md`, "Unordered binders and commutative
-  canonical forms"). The size-13 file is kept in that run's folder.
+- **`held_lt.txt` was not regenerated with the key.** Under the new key the generator of that day
+  (`held_lt::regenerate_held_lt`, run `2026-12-06-m1-held-lt-regen`, peak commit 13.0 GB) kept 818 laws of size 11 in
+  three salts where it kept 1229, so its rule (the smallest size with 1000 laws when a salt ends) picked size 13: a
+  file with no law in common with the old one and a larger band. The old file, with 268 laws redundant under the new
+  key, stayed until the next section's redraw.
+
+### `held_lt.txt` redrawn at a fixed size 11 from four salts (o1, 2026-12-06)
+
+Decision o1: the band is a constant (`held_lt.rs#HELD_LT_BAND`, 11) and the generator draws salts until it has 1000
+laws of that size, so a change of the key moves the number of salts and not the band. Laws of other sizes are now
+skipped before any test, because every term a test builds stays interned: peak commit fell from 18.4 GB (the first
+try, killed at the cap in its fourth salt) to 6.3 GB, and a kept law is checked for a shared key against kept laws
+of the band only, so three salts keep 947 where the old loop kept 818. Run `2026-12-06-o1-held-lt-regen2`: 488, 756,
+947 and 1113 kept after salts 1 to 4; the file is the first 1000. 287 of its 1000 lines differ from the old file's.
+
+Counted gates (run `2026-12-06-o1-held-lt-gates`, salts 1-3, two arms at a time; the exes differ in the baked
+file, which feeds the extras filter, and both arms are scored on the tree's new file):
+
+| gate | rules | M | held-out M | walk | match | op |
+|---|---|---|---|---|---|---|
+| old file against a copy | same in 9 of 9 loops | 340, 340 | 3568, 3568 | equal | 1355.9021 M, 1355.9014 M | 529.7802 M, 529.7803 M |
+| old file against new | same in 4 of 9 | 340, 341 | 3568, 3573 | 193.08 M, 191.32 M (-0.9%) | 1355.9 M, 1366.5 M (+0.8%) | 529.8 M, 534.1 M (+0.8%) |
+
+- The rules move because the extras filter drops the twins of held-out laws (`driver/extras.rs#scope_extras`), so a
+  new held file changes what five of the nine loops are served. Over the three salts M and the control's held-out M
+  move by under 0.3% (by salt the held-out M is +28, -23 and 0).
+- **The new `held_lt` baseline with `lt` off the top is 968 of 1000 a loop** (8712 over the nine loops; the old file
+  read 978 and 8802). It is the same in every loop and arm: the 32 laws fall to the table and the fixed rules.
+- Not rerun on the new file: `lt` on top (f6's cuts of 27.7% and 90.6% are on the old file).

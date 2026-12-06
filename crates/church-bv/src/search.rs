@@ -116,8 +116,8 @@ pub fn guard_plan(clean: usize, k: usize) -> (usize, i64) {
 /// canonical (renaming first, since a representative is not preserved by renaming), and then the children of every
 /// commutative node (add, and, or, xor) sorted bottom-up, at every node of each side. The sort is there because the class
 /// table's representatives hold no `lt` under an operator and the table stops at its size, so canonical alone misses a
-/// commuted node under an `lt` or in a larger term: held_lt.txt had 1000 distinct keys of 1000 laws before and has 729
-/// now, and held_13, 15 and 17 gain 11, 14 and 15 trivial laws (held_11 none), found by the counted spike
+/// commuted node under an `lt` or in a larger term: the held_lt.txt of that day had 1000 distinct keys of 1000 laws before and 729
+/// after (it was redrawn under this key since), and held_13, 15 and 17 gain 11, 14 and 15 trivial laws (held_11 none), found by the counted spike
 /// `docs/superpowers/spikes/2026-12-06-law-key-b1-count.patch`. A side's root is kept (canonicalizing it too would make
 /// every law trivial whose sides are of one class, which every true law within the table's size is), and the
 /// root's own children are sorted for the key only: `None` is when the sides are equal with the root's children left in

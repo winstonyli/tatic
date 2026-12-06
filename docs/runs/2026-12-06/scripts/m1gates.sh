@@ -1,6 +1,7 @@
 #!/bin/bash
 # m1 (2026-12-06): the law key (twin_key) with commutative children sorted at every node, counted. A is main's exe (the
 # old key), A2 a copy of it, B this tree's. First A against A2 with no arm cache, so both run (the A/A), then A against B.
+# Reused by o1 (run 2026-12-06-o1-held-lt-gates): A the old held_lt.txt baked in, B the redrawn one.
 # Counts only (no -Timed), JOBS=2. Usage: from the worktree root under run.ps1: m1gates.sh <dir of A.exe A2.exe B.exe> <salts...>
 set -o pipefail
 X="$(cygpath -u "$1")"; shift

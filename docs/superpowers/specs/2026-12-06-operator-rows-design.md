@@ -191,6 +191,6 @@ first. Cut: the fields `look`, `top`, `out`, `next`, `finish`, the cells and lis
 
 ## Not verified
 
-- The time and memory of a new held band (`held_lt`'s regeneration peaked at 13 GB).
+- The time and memory of a new held band (`held_lt`'s regeneration peaks at 6.3 GB since o1).
 - What serving and scoring frozen law files under a table they were not drawn from needs beyond a relaxed header.
 - That no output order depends on a term's address (only the shape grouping was read).
