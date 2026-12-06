@@ -48,6 +48,8 @@ non-recursive definitions with unfolding, and an open rule set admitted by check
 termination or confluence (Dedukti's shape). A new core is reconsidered only if both fall short, and then at width 64
 with a fuel loop, a partial row and a soundness fuzz, judged against the definitions arm. The cheapest kill for the two
 novel sequent designs is a paper check: state the all-fuel simulation statement and `x & x = x` in the calculus.
+That check was done on 2026-12-06 (`docs/decisions/2026-12-06-sequent-paper-check.md`): the graded design is closed,
+the equational one stays weakly open.
 
 ### q1 against q2 (survey, 2026-11-30)
 

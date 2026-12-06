@@ -35,7 +35,7 @@ compilation and verification one process.
 | Point | In the repo |
 |---|---|
 | No builtins | contradicted in the source language (`lang/term.rs#PrimOp`: eight Int operators, wasm the only target); partial in the kernel (five primitives, Bool and Nat defined) |
-| Terms as sequents over resources and environment | absent; surveyed and decided against a sequent core 2026-11-30 (`docs/decisions/2026-11-30-a-more-novel-kernel.md`), with a paper check left open there |
+| Terms as sequents over resources and environment | absent; surveyed and decided against a sequent core 2026-11-30 (`docs/decisions/2026-11-30-a-more-novel-kernel.md`), and its paper check done 2026-12-06 (`docs/decisions/2026-12-06-sequent-paper-check.md`: graded closed, equational weakly open) |
 | The target machine as a term | partial: the `Ins` row table is the backend's formalization, a Rust table, not a kernel term (`docs/decisions/2026-11-10-v08-shape-and-any-backend.md`) |
 | Maps from operations to instruction sequences | partial: a proof per program by the gate, not a map between theories |
 | Learned, cached compilations | weak: proved forms are cached by hash; learned compilations are parked (entry above) |
