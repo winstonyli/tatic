@@ -430,6 +430,25 @@ pub fn twin_keys_rename_normalize_below_roots_and_keep_them() {
     assert!(twin_key(&p("and(or(x, sub(y, 0)), z)"), &p("z")) == twin_key(&p("and(or(x, y), z)"), &p("z")), "padding below the root");
 }
 
+/// The key sorts the children of every commutative node, so laws that differ by commuting under an `lt` (which the
+/// class table's representatives never hold) share a key; a law whose sides differ only by commutation below the root
+/// is trivial, a swap at the root is a law, and a non-commutative operator's operands stay in place.
+#[test]
+pub fn twin_keys_sort_commutative_nodes_at_every_depth() {
+    let p = parse_term;
+    let k = |a: &str, b: &str| twin_key(&p(a), &p(b));
+    assert!(
+        k("lt(z, x)", "lt(add(lt(z, x), -1), add(y, add(y, -1)))") == k("lt(x, z)", "lt(add(-1, lt(x, z)), add(y, add(y, -1)))"),
+        "held_lt laws that differ by a commuted add under an lt"
+    );
+    assert!(
+        k("and(y, and(add(x, add(y, z)), add(y, and(x, z))))", "and(y, and(add(y, and(z, x)), add(y, add(x, z))))").is_none(),
+        "sides equal after commuting below the root"
+    );
+    assert!(k("and(add(x, y), or(y, z))", "and(or(y, z), add(x, y))").is_some(), "a swap at the root is a law");
+    assert!(k("and(sub(x, y), z)", "or(x, z)") != k("and(sub(y, x), z)", "or(x, z)"), "sub is not commutative");
+}
+
 #[test]
 pub fn tie_break_orients_reassociation_and_leaves_commutativity_permutative() {
     let t = |s: &str| parse_term(s);

@@ -113,18 +113,35 @@ pub fn guard_plan(clean: usize, k: usize) -> (usize, i64) {
 /// A law's twin key (the law generator's twin filter, docs/superpowers/specs/2026-10-17-law-generator-design.md §1; on
 /// the class table since docs/superpowers/specs/2026-10-22-class-table-normal-form-design.md §6): the least `(a, b)`
 /// (`Term`'s order, that of the `a = b` text) over the six renamings of x, y, z and both side orders, of the law renamed and then each side's children made
-/// canonical (renaming first, since a representative is not preserved by renaming). A side's root is kept: canonicalizing
-/// it too would make every law trivial whose sides are of one class, which every true law within the table's size is.
-/// `None` if the sides are then one term (the law is trivial).
+/// canonical (renaming first, since a representative is not preserved by renaming), and then the children of every
+/// commutative node (add, and, or, xor) sorted bottom-up, at every node of each side. The sort is there because the class
+/// table's representatives hold no `lt` under an operator and the table stops at its size, so canonical alone misses a
+/// commuted node under an `lt` or in a larger term: held_lt.txt had 1000 distinct keys of 1000 laws before and has 729
+/// now, and held_13, 15 and 17 gain 11, 14 and 15 trivial laws (held_11 none), found by the counted spike
+/// `docs/superpowers/spikes/2026-12-06-law-key-b1-count.patch`. A side's root is kept (canonicalizing it too would make
+/// every law trivial whose sides are of one class, which every true law within the table's size is), and the
+/// root's own children are sorted for the key only: `None` is when the sides are equal with the root's children left in
+/// place, so a swap at the root (`and(P, Q) = and(Q, P)`) is a law and one below it is not.
 pub fn twin_key(a: &Term, b: &Term) -> Option<(Term, Term)> {
+    fn sorted(t: Term) -> Term {
+        let t = t.map_children(sorted);
+        match *t.node() {
+            Node::Op(o, x, y) if [ADD, AND, OR, XOR].contains(&o) && y < x => Term::op(o, y, x),
+            _ => t,
+        }
+    }
     let c = crate::classes::Classes::get();
     let side = |t: Term| match *t.node() {
-        Node::Op(o, x, y) => Term::op(o, c.canonical(&x), c.canonical(&y)),
+        Node::Op(o, x, y) => Term::op(o, sorted(c.canonical(&x)), sorted(c.canonical(&y))),
         _ => t,
     };
     if side(*a) == side(*b) {
         return None;
     }
+    let root_sorted = |t: Term| match *t.node() {
+        Node::Op(o, x, y) if [ADD, AND, OR, XOR].contains(&o) && y < x => Term::op(o, y, x),
+        _ => t,
+    };
     const PERMS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
     fn renamed(t: Term, to: &[usize; 3]) -> Term {
         match *t.node() {
@@ -135,7 +152,7 @@ pub fn twin_key(a: &Term, b: &Term) -> Option<(Term, Term)> {
     let mut best: Option<(Term, Term)> = None;
     for p in &PERMS {
         for (l, r) in [(a, b), (b, a)] {
-            let s = (side(renamed(*l, p)), side(renamed(*r, p)));
+            let s = (root_sorted(side(renamed(*l, p))), root_sorted(side(renamed(*r, p))));
             if best.as_ref().is_none_or(|k| s < *k) {
                 best = Some(s);
             }
