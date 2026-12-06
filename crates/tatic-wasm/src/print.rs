@@ -24,8 +24,7 @@ pub fn print_tables(tables: &[Dispatch], out: &mut String) {
 }
 
 /// Appends the function `e` at module position `pos` to `out`: its header (the label, one unnamed parameter per frame
-/// slot, the result, one `(local i64)` per scratch slot), its body at depth 4 (the whole body is a tail
-/// position), then `  )`. A body that holds a `Br` is wrapped in `loop $top (result i64)` / `end` (the body then at
+/// slot, the result, one `(local i64)` per scratch slot), its body at depth 4, then `  )`. A body that holds a `Br` is wrapped in `loop $top (result i64)` / `end` (the body then at
 /// depth 6), which `br $top` names.
 pub fn print_func(table: &Table, tables: &[Dispatch], pos: usize, entry_pos: usize, e: &Entry, out: &mut String) {
     out.push_str(&format!("  (func {}", label(pos, entry_pos)));
@@ -36,54 +35,25 @@ pub fn print_func(table: &Table, tables: &[Dispatch], pos: usize, entry_pos: usi
     (e.width..e.locals()).for_each(|_| out.push_str("    (local i64)\n"));
     if holds_br(&e.code) {
         out.push_str("    loop $top (result i64)\n");
-        print_body(table, tables, &e.code, 6, true, entry_pos, out);
+        print_body(table, tables, &e.code, 6, entry_pos, out);
         out.push_str("    end\n");
     } else {
-        print_body(table, tables, &e.code, 4, true, entry_pos, out);
+        print_body(table, tables, &e.code, 4, entry_pos, out);
     }
     out.push_str("  )\n");
 }
 
-/// The tail rule: instruction `i` of a sequence of `len` is in tail position when the sequence is (`tail`) and it is
-/// the last. A body is a tail sequence (inside the loop wrapper too: the loop's result is the function's), and an `If`
-/// in tail position passes it to both arms.
-fn tail_at(tail: bool, i: usize, len: usize) -> bool {
-    tail && i + 1 == len
-}
-
-/// `code` (a body) with each `Call(j)` in tail position replaced by `f(j)` where that returns `Some`; the rest is
-/// unchanged. The loop form's rewrite (`loop_form`) is this with `f` picking the function's own position.
-pub fn map_tail_calls(code: &[Ins], f: &mut dyn FnMut(usize) -> Option<Vec<Ins>>) -> Vec<Ins> {
-    fn walk(code: &[Ins], tail: bool, f: &mut dyn FnMut(usize) -> Option<Vec<Ins>>) -> Vec<Ins> {
-        let mut out = Vec::with_capacity(code.len());
-        for (i, ins) in code.iter().enumerate() {
-            let last_tail = tail_at(tail, i, code.len());
-            match ins {
-                Ins::If(t, e) if last_tail => out.push(Ins::If(walk(t, true, f), walk(e, true, f))),
-                Ins::Call(j) if last_tail => match f(*j) {
-                    Some(repl) => out.extend(repl),
-                    None => out.push(ins.clone()),
-                },
-                other => out.push(other.clone()),
-            }
-        }
-        out
-    }
-    walk(code, true, f)
-}
-
 /// Appends `code`'s lines to `out`, each indented `depth` spaces: a row as its `line`, `If` flat (`if (result i64)` / `else` / `end`) with
-/// its arms at +2, `Br` as `br $top`. A `Call(j)` prints `return_call` in tail position (`tail_at`),
-/// `call` otherwise; `entry_pos` is the position printed `$f`. A `CallIndirect(t)` prints `call_indirect $t{t}` with the
-/// inline type use of `tables[t].width` (the environment pointer, then the arguments); `t` must index `tables`.
-pub fn print_body(table: &Table, tables: &[Dispatch], code: &[Ins], depth: usize, tail: bool, entry_pos: usize, out: &mut String) {
+/// its arms at +2, `Br` as `br $top`. A `Call(j)` prints `call`, in every position; `entry_pos` is the position printed `$f`. A
+/// `CallIndirect(t)` prints `call_indirect $t{t}` with the inline type use of `tables[t].width` (the environment pointer,
+/// then the arguments); `t` must index `tables`.
+pub fn print_body(table: &Table, tables: &[Dispatch], code: &[Ins], depth: usize, entry_pos: usize, out: &mut String) {
     let line = |out: &mut String, s: &str| {
         out.extend(std::iter::repeat_n(' ', depth));
         out.push_str(s);
         out.push('\n');
     };
-    for (i, ins) in code.iter().enumerate() {
-        let last_tail = tail_at(tail, i, code.len());
+    for ins in code {
         match ins {
             Ins::Row { name, operand } => {
                 let row = table.row(name).unwrap_or_else(|| panic!("print_body: no row {name:?}"));
@@ -91,13 +61,12 @@ pub fn print_body(table: &Table, tables: &[Dispatch], code: &[Ins], depth: usize
             }
             Ins::If(t, e) => {
                 line(out, "if (result i64)");
-                print_body(table, tables, t, depth + 2, last_tail, entry_pos, out);
+                print_body(table, tables, t, depth + 2, entry_pos, out);
                 line(out, "else");
-                print_body(table, tables, e, depth + 2, last_tail, entry_pos, out);
+                print_body(table, tables, e, depth + 2, entry_pos, out);
                 line(out, "end");
             }
-            Ins::Call(j) => line(out, &format!("{} {}", if last_tail { "return_call" } else { "call" }, label(*j, entry_pos))),
-            // never the tail form: the lowering prints `call_indirect` in tail position too
+            Ins::Call(j) => line(out, &format!("call {}", label(*j, entry_pos))),
             Ins::CallIndirect(t) => {
                 let width = tables.get(*t).unwrap_or_else(|| panic!("print_body: no table {t}")).width;
                 let params = " (param i64)".repeat(width.saturating_sub(1));
@@ -122,7 +91,7 @@ fn print_body_shapes() {
         Ins::If(vec![konst(1)], vec![konst(2)]),
     ];
     let mut out = String::new();
-    print_body(crate::wasm::table(), &[], &code, 4, true, 1, &mut out);
+    print_body(crate::wasm::table(), &[], &code, 4, 1, &mut out);
     let want = "    local.get 0
     i64.const -1
     i64.add
@@ -138,26 +107,25 @@ fn print_body_shapes() {
     assert_eq!(out, want);
 }
 
-/// A call prints `return_call` only as the last instruction of a tail position, and labels by module position.
+/// A call prints `call` in every position, the last instruction of a body and of the last `If`'s arms included, and labels
+/// by module position: the printer has no position rule and never prints `return_call`.
 #[test]
-fn call_prints_by_the_tail_rule() {
+fn call_prints_as_call_in_every_position() {
     let konst = |v: i64| Ins::Row { name: "const", operand: v };
     let t = crate::wasm::table();
     let both = [konst(1), konst(2), Ins::Row { name: "lt", operand: 0 }, Ins::If(vec![Ins::Call(0)], vec![Ins::Call(2), Ins::Call(2)])];
     let mut out = String::new();
-    print_body(&t, &[], &both, 0, true, 2, &mut out);
-    assert!(out.contains("else\n  call $f\n  return_call $f\nend"), "{out}");
-    assert!(out.contains("if (result i64)\n  return_call $c0\n"), "{out}");
-    let mut out = String::new();
-    print_body(&t, &[], &both, 0, false, 2, &mut out);
+    print_body(&t, &[], &both, 0, 2, &mut out);
+    assert!(out.contains("else\n  call $f\n  call $f\nend"), "{out}");
+    assert!(out.contains("if (result i64)\n  call $c0\n"), "{out}");
     assert!(!out.contains("return_call"), "{out}");
     let mut out = String::new();
-    print_body(&t, &[], &[Ins::Call(0), konst(1)], 0, true, 2, &mut out);
-    assert!(out.starts_with("call $c0\n"), "{out}");
+    print_body(&t, &[], &[konst(1), Ins::Call(0)], 0, 2, &mut out);
+    assert_eq!(out, "i64.const 1\ncall $c0\n");
     let mut f = String::new();
     let e = Entry { width: 3, env: EnvAccess::Direct, code: vec![Ins::Call(1)] };
     print_func(&t, &[], 1, 2, &e, &mut f);
-    assert_eq!(f, "  (func $c1 (param i64) (param i64) (param i64) (result i64)\n    return_call $c1\n  )\n");
+    assert_eq!(f, "  (func $c1 (param i64) (param i64) (param i64) (result i64)\n    call $c1\n  )\n");
 }
 
 /// The header declares one `(local i64)` per slot in `width .. locals()`: the scratch slots the code names, even at depth.
@@ -174,7 +142,7 @@ fn scratch_slots_print_as_locals() {
 }
 
 /// A table prints its size and one `elem` segment per member (an empty table, size 1 and none), and a closure call prints
-/// `call_indirect $tK` with the inline type use of its table's width, in tail position too (never `return_call_indirect`).
+/// `call_indirect $tK` with the inline type use of its table's width.
 #[test]
 fn a_table_prints_its_segments_and_call_indirect_its_table() {
     let t = crate::wasm::table();
@@ -188,11 +156,9 @@ fn a_table_prints_its_segments_and_call_indirect_its_table() {
   (elem (table $t1) (i32.const 5) func $c5)
 ";
     assert_eq!(out, want);
-    for tail in [true, false] {
-        let mut out = String::new();
-        print_body(&t, &tables, &[Ins::CallIndirect(1)], 2, tail, 0, &mut out);
-        assert_eq!(out, "  call_indirect $t1 (param i32) (param i64) (param i64) (result i64)\n");
-    }
+    let mut out = String::new();
+    print_body(&t, &tables, &[Ins::CallIndirect(1)], 2, 0, &mut out);
+    assert_eq!(out, "  call_indirect $t1 (param i32) (param i64) (param i64) (result i64)\n");
 }
 
 /// A WebAssembly memory page.

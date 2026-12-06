@@ -6,9 +6,9 @@
 //! Every call (`SelfCall`, `CallKnown`) lowers to `Ins::Call(position)`; then
 //! each function's tail self calls are rewritten to the loop form (`loop_form`:
 //! the arguments written to the parameter slots by `local.set`, then `Br`),
-//! which the printer wraps in `loop $top` and the gate proves like a call. A
-//! remaining call prints as `return_call` in tail position and `call` otherwise
-//! (`tatic_wasm::print`'s tail rule), so tail recursion runs in constant Wasm
+//! which the printer wraps in `loop $top` and the gate proves like a call. Every
+//! remaining call prints as `call` (a non-self call chain is a DAG, so its depth
+//! is bounded by the module), so tail recursion runs in constant Wasm
 //! call-stack depth.
 //!
 //! ## Closures: real closure conversion, uniform representation
@@ -141,7 +141,7 @@ use std::cell::Cell;
 use hashbrown::HashSet;
 
 use tatic_wasm::machine::{Class, Dispatch, EnvAccess, Entry, Ins};
-use tatic_wasm::print::{header_text, map_tail_calls, FOOTER};
+use tatic_wasm::print::{header_text, FOOTER};
 
 use crate::jit::compile::{CompiledFragment, Decline, Item};
 use crate::jit::ir::{Func, Module, Node, Read};
@@ -409,6 +409,28 @@ pub(crate) fn rev_slots(width: usize) -> Vec<i64> {
 pub(crate) fn loop_form(code: &[Ins], own: usize, slots: &[i64]) -> Vec<Ins> {
     let set = |i: &i64| Ins::Row { name: "local.set", operand: *i };
     map_tail_calls(code, &mut |j| (j == own).then(|| slots.iter().map(set).chain([Ins::Br]).collect()))
+}
+
+/// `code` (a body) with each `Call(j)` in tail position replaced by `f(j)` where that returns `Some`; the rest is
+/// unchanged. A body is a tail sequence (inside the loop wrapper too: the loop's result is the function's), its last
+/// instruction is in tail position, and an `If` in tail position passes it to both arms.
+fn map_tail_calls(code: &[Ins], f: &mut dyn FnMut(usize) -> Option<Vec<Ins>>) -> Vec<Ins> {
+    fn walk(code: &[Ins], f: &mut dyn FnMut(usize) -> Option<Vec<Ins>>) -> Vec<Ins> {
+        let mut out = Vec::with_capacity(code.len());
+        for (i, ins) in code.iter().enumerate() {
+            let last = i + 1 == code.len();
+            match ins {
+                Ins::If(t, e) if last => out.push(Ins::If(walk(t, f), walk(e, f))),
+                Ins::Call(j) if last => match f(*j) {
+                    Some(repl) => out.extend(repl),
+                    None => out.push(ins.clone()),
+                },
+                other => out.push(other.clone()),
+            }
+        }
+        out
+    }
+    walk(code, f)
 }
 
 /// The `const` row with operand `v`.

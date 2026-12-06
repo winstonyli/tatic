@@ -76,7 +76,7 @@ fn a_callee_holding_mod_is_accepted() {
 }
 
 /// Review Focus 5: a callee's own tail loop is in the loop form (`br $top`), so a million iterations run in constant
-/// depth; the entry's tail call into the callee is not a self call and stays a `return_call`.
+/// depth; the entry's tail call into the callee is not a self call and prints as a plain `call`.
 #[test]
 fn a_callee_tail_loop_runs_a_million_iterations() {
     let b = |s: &mut TermStore| source(s, "(lam (n) ((rec g (m acc) (if (le m 0) acc (g (sub m 1) (add acc m)))) n 0))");
@@ -88,7 +88,7 @@ fn a_callee_tail_loop_runs_a_million_iterations() {
     let start = wat.find("(func $c0").expect("the callee is at position 0");
     let g = &wat[start..wat[start + 1..].find("(func").map_or(wat.len(), |i| start + 1 + i)];
     assert!(g.contains("br $top") && !g.contains("return_call $c0"), "{wat}");
-    assert_eq!(wat.matches("return_call $c0").count(), 1, "{wat}");
+    assert_eq!(wat.matches("return_call $c0").count(), 0, "{wat}");
     let mut s = TermStore::new();
     let h = b(&mut s);
     let mut jit = JitEngine::new();

@@ -43,7 +43,7 @@
     i64.shl
     i64.const 1
     i64.or
-    return_call $c0
+    call $c0
   )
   (export "f" (func $f))
 )

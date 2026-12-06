@@ -36,7 +36,7 @@
     i64.const 1
     i64.or
     i64.const 5
-    return_call $c0
+    call $c0
   )
   (export "f" (func $f))
 )
