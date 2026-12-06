@@ -1057,12 +1057,13 @@ Against the old counts (w1 and u1, A = AD8 at 800):
 | B job cpu | 10908 s against 578 s (18.9x), 2 arms at a time | 6806 s against 659 s (10.3x), one at a time on 4 CPUs |
 
 - **"Well under 26x" did not change.** B's matches fell to 22.5x (19.8-25.7x by salt) and walk to 28.5x, because the cap of
-  50 and the cleanup cut both arms' work, B's more (B 54.4 G to 30.0 G matches, -45%; A 2.12 G to 1.34 G, -37%). Job CPU
+  50 cut both arms' work, B's more (B 54.4 G to 30.0 G matches, -45%; A 2.12 G to 1.34 G, -37%): exactly i1's cap-50 cuts above
+  (-45%, -37%, with its M 444 and 3421 and 343 and 3562), so the later cleanup added nothing to the match counts. Job CPU
   fell from 18.9x to 10.3x, but job CPU was taken on 4 CPUs at another load, so only the counts are firm (a timed A/B
-  would confirm the CPU ratio; not run). B still serves 361-378 `lt` candidates a
-  mine and mines 2191 `lt`-naming rules in 9 loops (712-752 a salt, in 1213-1239), so the cost is still the scoring of
+  would confirm the CPU ratio; not run). B serves 763-800 `lt` candidates in a loop's first mine and 293-378 in its second,
+  and mines 2191 `lt`-naming rules in 9 loops (712-752 a salt, in 1213-1239), so the cost is still the scoring of
   `lt` candidates over the `lt` laws (y2), now at about 22x the matches.
-- **The control no longer rises.** At the default extras (U) it is -1.7% where u1 had +0.9%, and B is -4.0% against
+- **The control does not rise on salts 1-3.** At the default extras (U) it is -1.7% where u1 had +0.9%, and B is -4.0% against
   -0.8%. A's own control rose to 3562 from 3502 (main's changes), so both cuts read larger than before; the sign held
   on 3 of 3 salts for each. The `held_lt` cuts are unchanged to 0.7 points.
 - **Limits.** No A/A run (the template has none; the gate's counts repeated to a few ppm in w1's MC against CD8). Pinned to
