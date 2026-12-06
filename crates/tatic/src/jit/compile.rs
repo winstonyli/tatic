@@ -23,8 +23,7 @@
 //! complete, only sound about what it accepts.
 //!
 //! This module holds the combinator registry and the builder (`build`); term
-//! shape (`classify`, `free_vars`, closure-arity inference, shared with
-//! `proof.rs`) is in `shape.rs`. How the IR becomes Wasm --
+//! shape (`classify`, `free_vars`) is in `shape.rs`. How the IR becomes Wasm --
 //! the closure representation, partial application and over-application --
 //! is documented where it is implemented, in
 //! `lower_wat.rs`'s module docs.

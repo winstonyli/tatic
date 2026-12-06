@@ -672,40 +672,50 @@ fn a_curried_closure_over_applied_through_an_if_agrees_with_the_interpreter() {
 fn closure_shapes_that_only_the_deleted_model_provers_tests_compiled_still_compile_and_agree() {
     // Each term compiled in a test of the deleted model provers (`try_compile(..).is_some()` beside a proof) and has
     // no twin in the jit's own tests; the last two are the arity-conflation pair whose only test was the prover's
-    // decline, here read through the interpreter's value.
-    let terms: &[(&str, &[&[i64]])] = &[
-        ("((rec f (n) (if (le n 1) 1 (mul n (f (sub n 1))))) 10)", &[&[]]),
-        ("(let (g (let (x 3) (let (k (lam (y) (add x y))) k))) (g 4))", &[&[]]),
-        ("(let (h (let (f (lam (y) (add y 1))) (let (k (lam (x) (f (f x)))) k))) (h 5))", &[&[]]),
-        ("(lam (z) (let (g2 (let (x 3) (let (k (lam (y) (add (add x y) z))) k))) (g2 4)))", &[&[-5], &[0], &[100]]),
-        ("(lam (cb) (add (cb 1) (let (h (lam (y) cb)) (h 5))))", &[&[3]]),
+    // decline, here read through the gate's verdict.
+    let terms: &[(&str, &[&[i64]], bool)] = &[
+        ("((rec f (n) (if (le n 1) 1 (mul n (f (sub n 1))))) 10)", &[&[]], true),
+        ("(let (g (let (x 3) (let (k (lam (y) (add x y))) k))) (g 4))", &[&[]], true),
+        ("(let (h (let (f (lam (y) (add y 1))) (let (k (lam (x) (f (f x)))) k))) (h 5))", &[&[]], true),
+        ("(lam (z) (let (g2 (let (x 3) (let (k (lam (y) (add (add x y) z))) k))) (g2 4)))", &[&[-5], &[0], &[100]], true),
+        ("(lam (cb) (add (cb 1) (let (h (lam (y) cb)) (h 5))))", &[&[3]], false),
         (
             "(lam (w) ((let (g (if (lt 0 w) (lam (y) (add y 1)) (lam (z) (sub z 1)))) (lam (x) (g x))) 5))",
             &[&[-1], &[1]],
+            true,
         ),
-        ("(rec f (n) (if (le n 0) 0 (add (let (y 5) (add n y)) (f (sub n 1)))))", &[&[0], &[4]]),
+        ("(rec f (n) (if (le n 0) 0 (add (let (y 5) (add n y)) (f (sub n 1)))))", &[&[0], &[4]], true),
         (
             "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (let (g (let (x n) (let (k (lam (y) (add (add x y) acc))) k))) (g 4)))))",
             &[&[3, 0]],
+            true,
         ),
     ];
-    for (src, arg_sets) in terms {
+    for (src, arg_sets, verified) in terms {
         let mut s = TermStore::new();
         let h = source(&mut s, src);
         assert!(crate::jit::compile::compile_specialised(&s, h).is_some(), "{src} no longer compiles");
         for args in *arg_sets {
             let mut jit = crate::jit::JitEngine::new();
             assert_eq!(jit.apply(&s, h, args), eval::apply_term(&s, h, args), "{src} at {args:?}");
+            // `apply` falls back to the interpreter, so agreement alone proves nothing about the gate: pin its verdict
+            // (the `cb` term is declined today, and only its agreement is asserted).
+            if *verified {
+                assert!(jit.is_kernel_verified(h), "{src} at {args:?}: the gate no longer accepts it");
+            }
         }
     }
     let conflated = "(lam (x) (let (g (if (eq x 0) (let (p x) (let (k (lam (a) (if (eq a 0) (lam (b) b) (lam (b) (add a b))))) k)) (lam (y) (add y 1)))) (g 5)))";
     let twin = "(lam (x) (let (g (if (eq x 0) (let (p x) (let (k (lam (a) (add a p))) k)) (lam (y) (add y 1)))) (g 5)))";
-    for src in [conflated, twin] {
+    for (src, verified) in [(conflated, false), (twin, true)] {
         let mut s = TermStore::new();
         let h = source(&mut s, src);
         for args in [[0], [1]] {
             let mut jit = crate::jit::JitEngine::new();
             assert_eq!(jit.apply(&s, h, &args), eval::apply_term(&s, h, &args), "{src} at {args:?}");
+            // The gate reads the pair differently: the conflated term (branches of different arity under one
+            // call) must never be accepted, its twin (one arity) is.
+            assert_eq!(jit.is_kernel_verified(h), verified, "{src} at {args:?}");
         }
     }
 }
