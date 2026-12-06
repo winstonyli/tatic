@@ -1,0 +1,466 @@
+diff --git a/crates/church-bv/src/classes.rs b/crates/church-bv/src/classes.rs
+index 6f21c30d..7f9549b0 100644
+--- a/crates/church-bv/src/classes.rs
++++ b/crates/church-bv/src/classes.rs
+@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
+ use crate::task::SharedMemo;
+ 
+ /// The operators in enumeration order; `shl1` and `shr1` are unary, enumerated with the second operand `0`.
+-pub const OPS: [usize; 8] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT];
++pub const OPS: [usize; 9] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT, XNOR];
+ /// The largest term size the table enumerates (decision 4).
+ pub const SIZE: usize = 9;
+ /// The key, learned by `regenerate_key` and baked in, so the table depends only on the source.
+@@ -25,17 +25,23 @@ pub struct Key {
+ 
+ impl Key {
+     /// The header the build expects: its operators in order and its size.
+-    fn header() -> String {
+-        format!("ops {} size {SIZE}", OPS.map(|o| OP_INFO[o].name).join(" "))
++    /// SPIKE: the header for an operator list.
++    pub fn header_for(ops: &[usize]) -> String {
++        format!("ops {} size {SIZE}", ops.iter().map(|&o| OP_INFO[o].name).collect::<Vec<_>>().join(" "))
+     }
+ 
+     /// A key file's inputs; an error when its header is not this build's (it was learned for another table) or a line is
+     /// not `<width> <x> <y> <z>` with a width of 1 to 8.
+     pub fn parse(text: &str) -> Result<Key, String> {
++        Key::parse_ops(&OPS, text)
++    }
++
++    /// SPIKE: `parse` for an operator list.
++    pub fn parse_ops(ops: &[usize], text: &str) -> Result<Key, String> {
+         let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+         let head = lines.next().unwrap_or("");
+-        if head != Key::header() {
+-            return Err(format!("class key header {head:?} is not {:?}: regenerate the key ({REGENERATE})", Key::header()));
++        if head != Key::header_for(ops) {
++            return Err(format!("class key header {head:?} is not {:?}: regenerate the key ({REGENERATE})", Key::header_for(ops)));
+         }
+         let mut key = Key { sets: vec![] };
+         for l in lines {
+@@ -54,7 +60,13 @@ impl Key {
+     /// The key file's text.
+     #[cfg(test)]
+     pub fn text(&self) -> String {
+-        let mut s = Key::header() + "\n";
++        self.text_ops(&OPS)
++    }
++
++    /// SPIKE: `text` for an operator list.
++    #[cfg(test)]
++    pub fn text_ops(&self, ops: &[usize]) -> String {
++        let mut s = Key::header_for(ops) + "\n";
+         for (w, ins) in &self.sets {
+             for x in ins {
+                 s += &format!("{w} {} {} {}\n", x[0], x[1], x[2]);
+@@ -121,7 +133,12 @@ static CLASSES: OnceLock<Classes> = OnceLock::new();
+ impl Classes {
+     /// The table to `size` under `key`, from representatives only, with a reservoir sample of `sample_n` merges (`seed`
+     /// drives it). The terms' values live only while it builds.
+-    pub fn build(key: &Key, size: usize, sample_n: usize, mut seed: u128) -> (Classes, BuildStats) {
++    pub fn build(key: &Key, size: usize, sample_n: usize, seed: u128) -> (Classes, BuildStats) {
++        Classes::build_ops(&OPS, key, size, sample_n, seed)
++    }
++
++    /// SPIKE: `build` over an operator list.
++    pub fn build_ops(ops: &[usize], key: &Key, size: usize, sample_n: usize, mut seed: u128) -> (Classes, BuildStats) {
+         let t0 = std::time::Instant::now();
+         // the key's inputs end to end, one run per width: (where it starts, its mask), then the end
+         let (mut runs, mut cols) = (vec![], [vec![], vec![], vec![]]);
+@@ -172,7 +189,7 @@ impl Classes {
+                 let sb = s - 1 - sa;
+                 for (ra, va) in &done[sa] {
+                     for (rb, vb) in &done[sb] {
+-                        for o in OPS {
++                        for &o in ops {
+                             if OP_INFO[o].shift && *rb != Term::ZERO {
+                                 continue;
+                             }
+@@ -280,6 +297,12 @@ impl Classes {
+         self.lookup(t).filter(|r| r != t)
+     }
+ 
++    /// SPIKE: the (class key, representative) pairs.
++    #[cfg(test)]
++    pub fn entries(&self) -> impl Iterator<Item = (&(u64, u64), &Term)> + '_ {
++        self.map.iter()
++    }
++
+     /// Every stored representative (the streams' seeds, spec §9).
+     pub fn reps(&self) -> impl Iterator<Item = Term> + '_ {
+         self.map.values().copied()
+diff --git a/crates/church-bv/src/classes/tests.rs b/crates/church-bv/src/classes/tests.rs
+index d8ccb974..6820b80f 100644
+--- a/crates/church-bv/src/classes/tests.rs
++++ b/crates/church-bv/src/classes/tests.rs
+@@ -132,9 +132,11 @@ impl Refuter {
+ /// this round do not already separate. The file is written only on a round whose sample has no refuted merge; rebuild to
+ /// use it.
+ pub(super) fn regenerate_key() {
++    let ops = p1_ops();
++    let t0 = std::time::Instant::now();
+     let mut key = Key::start();
+     for round in 0..30u128 {
+-        let (c, st) = Classes::build(&key, SIZE, 20000, 0x51ed_270b_27a3_c1f5 + round);
++        let (c, st) = Classes::build_ops(&ops, &key, SIZE, 20000, 0x51ed_270b_27a3_c1f5 + round);
+         // the memos grow with every term refuted, so each thousand pairs starts fresh ones
+         let mut refuter = Refuter::new();
+         let (mut refuted, mut added) = (0usize, Vec::<(usize, [u128; 3])>::new());
+@@ -161,8 +163,9 @@ pub(super) fn regenerate_key() {
+             st.millis
+         );
+         if refuted == 0 {
+-            let path = data_path("class_key.txt");
+-            std::fs::write(&path, key.text()).unwrap();
++            let path = data_path(p1_key_name());
++            std::fs::write(&path, key.text_ops(&ops)).unwrap();
++            println!("P1 key learning: {} rounds, {} tuples, {} bytes, {} ms total", round + 1, key.len(), key.text_ops(&ops).len(), t0.elapsed().as_millis());
+             println!("WROTE {} ({} inputs: {})", path.display(), key.len(), key.sets.iter().map(|(w, i)| format!("{} at width {w}", i.len())).collect::<Vec<_>>().join(", "));
+             return;
+         }
+@@ -488,3 +491,207 @@ fn rewrite_replaces_a_node_past_the_table_only_with_a_proof() {
+         job.lemmas.ck("past the table's size", &p, &s);
+     });
+ }
++
++/// SPIKE (p1): the operator list under test: `P1_OPS=8` the eight of today, else `OPS`.
++fn p1_ops() -> Vec<usize> {
++    if std::env::var("P1_OPS").as_deref() == Ok("8") { OPS.iter().copied().filter(|&o| o != XNOR).collect() } else { OPS.to_vec() }
++}
++
++fn p1_key_name() -> &'static str {
++    if std::env::var("P1_OPS").as_deref() == Ok("8") { "class_key8.txt" } else { "class_key.txt" }
++}
++
++/// SPIKE (p1): builds the table for `P1_OPS` from its key file and prints the counts.
++#[test]
++#[ignore]
++fn p1_build() {
++    let ops = p1_ops();
++    let key = Key::parse_ops(&ops, &std::fs::read_to_string(data_path(p1_key_name())).unwrap()).unwrap();
++    let (c, st) = Classes::build_ops(&ops, &key, SIZE, 0, 0);
++    println!("P1 build ops={} key {} tuples: {} classes ({} lt), {} merges, {} displaced, candidates {}, build {} ms", ops.len(), key.len(), c.len(), st.lts, st.merges, st.displaced, st.merges + c.len() - 5, st.millis);
++}
++
++/// SPIKE (p1): both tables from their key files, the sanity lookups, and the xnor takeover counts.
++#[test]
++#[ignore]
++fn p1_compare() {
++    let ops8: Vec<usize> = OPS.iter().copied().filter(|&o| o != XNOR).collect();
++    let k8 = Key::parse_ops(&ops8, &std::fs::read_to_string(data_path("class_key8.txt")).unwrap()).unwrap();
++    let k9 = Key::parse_ops(&OPS, &std::fs::read_to_string(data_path("class_key.txt")).unwrap()).unwrap();
++    let (c8, _) = Classes::build_ops(&ops8, &k8, SIZE, 0, 0);
++    let (c9, _) = Classes::build_ops(&OPS, &k9, SIZE, 0, 0);
++    println!("P1 classes: eight {} nine {}", c8.len(), c9.len());
++    for (a, b) in [("xor(xor(x, y), -1)", "xnor(x, y)")] {
++        let (la, lb) = (c9.lookup(&parse_term(a)), c9.lookup(&parse_term(b)));
++        println!("P1 sanity: lookup({a}) = {:?}, lookup({b}) = {:?}, same {}", la.map(|t| t.show()), lb.map(|t| t.show()), la == lb);
++        let l8 = c8.lookup(&parse_term(a));
++        println!("P1 sanity (eight): lookup({a}) = {:?}", l8.map(|t| t.show()));
++    }
++    let (mut rooted, mut containing, mut shrunk, mut same_size, mut grown, mut absent8) = (0, 0, 0, 0, 0, 0);
++    let mut hist = std::collections::BTreeMap::new();
++    let mut shrunk_nonxnor = 0;
++    let (mut old_with_xnor, mut old_rooted) = (0, 0);
++    for (_, r9) in c9.entries() {
++        if matches!(*r9.node(), Node::Op(XNOR, ..)) {
++            rooted += 1;
++        }
++        if r9.contains_op(XNOR) {
++            containing += 1;
++        }
++        match c8.lookup(r9) {
++            None => absent8 += 1,
++            Some(r8) => {
++                if r9.contains_op(XNOR) {
++                    old_with_xnor += 1;
++                }
++                if matches!(*r9.node(), Node::Op(XNOR, ..)) {
++                    old_rooted += 1;
++                }
++                match r9.size().cmp(&r8.size()) {
++                std::cmp::Ordering::Less => {
++                    shrunk += 1;
++                    *hist.entry((r8.size(), r9.size())).or_insert(0usize) += 1;
++                    if !r9.contains_op(XNOR) {
++                        shrunk_nonxnor += 1;
++                    }
++                }
++                std::cmp::Ordering::Equal => same_size += 1,
++                std::cmp::Ordering::Greater => grown += 1,
++            }},
++        }
++    }
++    println!("P1 nine-table reps: xnor-rooted {rooted}, xnor-containing {containing}; against the eight table: shrunk {shrunk} (of which without xnor {shrunk_nonxnor}), same size {same_size}, larger {grown}, class absent from eight table {absent8}");
++    println!("P1 among nine reps whose class the eight table also has: xnor-containing {old_with_xnor}, xnor-rooted {old_rooted}");
++    println!("P1 shrink histogram (eight size, nine size): count {hist:?}");
++    let (mut only8, mut by_size) = (0, std::collections::BTreeMap::new());
++    for (_, r8) in c8.entries() {
++        if c9.lookup(r8).is_none() {
++            only8 += 1;
++        }
++    }
++    for (_, r9) in c9.entries() {
++        if c8.lookup(r9).is_none() {
++            *by_size.entry(r9.size()).or_insert(0usize) += 1;
++        }
++    }
++    println!("P1 eight-table classes absent from nine table: {only8}; nine-only classes by rep size: {by_size:?}");
++    // nine classes that the eight key cannot tell apart: are they truly different functions (the refuter finds an input)?
++    let mut groups: hashbrown::HashMap<Term, Vec<Term>> = Default::default();
++    for (_, r9) in c9.entries() {
++        if let Some(r8) = c8.lookup(r9) {
++            groups.entry(r8).or_default().push(*r9);
++        }
++    }
++    let (mut multi, mut extra, mut refuted, mut unrefuted) = (0, 0, 0, 0);
++    let mut refuter = Refuter::new();
++    for (r8, g) in groups.iter().filter(|(_, g)| g.len() > 1) {
++        multi += 1;
++        extra += g.len() - 1;
++        for r9 in g.iter().filter(|r| *r != r8) {
++            if refuter.refute(r8, r9).is_some() { refuted += 1 } else { unrefuted += 1 }
++        }
++    }
++    println!("P1 eight classes holding several nine classes: {multi} (extra classes {extra}); member pairs refuted {refuted}, not refuted {unrefuted}");
++}
++
++/// SPIKE (r1): the table-only transfer count. For each of the eight and nine tables and each frozen held file, the table's
++/// normal form (`Classes::canonical`: bottom-up replacement by the class representative, root included) of both sides.
++#[test]
++#[ignore]
++fn r1_transfer() {
++    tatic_kernel::scoped(r1_body);
++}
++
++fn r1_body() {
++    let job = &mut Job::new(Setup::process());
++    // g: proof-aware normal form (`Classes::normalize`, width 4, 3 variables):
++    // closed8, closed9, only9, only8, size8, size9, smaller, equal, larger, xnor9
++    let mut gt = [0usize; 10];
++    let ops8: Vec<usize> = OPS.iter().copied().filter(|&o| o != XNOR).collect();
++    let k8 = Key::parse_ops(&ops8, &std::fs::read_to_string(data_path("class_key8.txt")).unwrap()).unwrap();
++    let k9 = Key::parse_ops(&OPS, &std::fs::read_to_string(data_path("class_key.txt")).unwrap()).unwrap();
++    let (c8, _) = Classes::build_ops(&ops8, &k8, SIZE, 0, 0);
++    let (c9, _) = Classes::build_ops(&OPS, &k9, SIZE, 0, 0);
++    println!("R1 classes: eight {} nine {}", c8.len(), c9.len());
++    let mut ex4 = ValueMemo::exhaustive(4, 3);
++    let mut examples = vec![];
++    // counters: laws, closed8, closed9, only9, only8, roots8, roots9, eqroots8, eqroots9, size8, size9, smaller, equal, larger, xnor9
++    let mut tot = [0usize; 15];
++    let mut width1_only = 0usize;
++    for name in ["held_11.txt", "held_13.txt", "held_15.txt", "held_17.txt", "held_lt.txt"] {
++        let text = std::fs::read_to_string(data_path(name)).unwrap();
++        let laws: Vec<(Term, Term)> = text.lines().map(str::trim).filter_map(|l| l.split_once(" = ")).map(|(a, b)| (parse_term(a), parse_term(b))).collect();
++        let mut f = [0usize; 15];
++        let gt0 = gt;
++        for (a, b) in &laws {
++            // `is_law` (widths 1..=6) rejects held laws that fail below width 4 (a `shr1(-1, 0)` or `shl1(-1, 0)` constant differs at small widths):
++            // count them, and require widths 4..=6 and the exhaustive width 4
++            if !a.is_law(b, 3) {
++                width1_only += 1;
++                assert!((1..=3).any(|w| !a.plausibly_equals(b, w, 3)), "is_law fails above width 3: {} = {}", a.show(), b.show());
++            }
++            assert!((4..=6).all(|w| a.plausibly_equals(b, w, 3)) && ex4.agree(a, b),"not a law: {} = {}", a.show(), b.show());
++            f[0] += 1;
++            let (mut sz, mut closed) = ([0usize; 2], [false; 2]);
++            for (i, c) in [&c8, &c9].into_iter().enumerate() {
++                let (na, nb) = (c.canonical(a), c.canonical(b));
++                for (t, nt) in [(a, &na), (b, &nb)] {
++                    assert!(ex4.agree(t, nt), "nf changes value: {} -> {}", t.show(), nt.show());
++                }
++                closed[i] = na == nb;
++                let (la, lb) = (c.lookup(a), c.lookup(b));
++                f[1 + i] += closed[i] as usize;
++                f[5 + i] += (la.is_some() && lb.is_some()) as usize;
++                f[7 + i] += (la.is_some() && la == lb) as usize;
++                sz[i] = na.size() + nb.size();
++                f[9 + i] += sz[i];
++                if i == 1 && (na.contains_op(XNOR) || nb.contains_op(XNOR)) {
++                    f[14] += 1;
++                }
++                if i == 1 && closed[1] && !closed[0] && examples.len() < 5 {
++                    examples.push(format!("{} = {}\n      nf9 {} / {}\n      nf8 {} / {}", a.show(), b.show(), na.show(), nb.show(), c8.canonical(a).show(), c8.canonical(b).show()));
++                }
++            }
++            let (mut pc, mut ps) = ([false; 2], [0usize; 2]);
++            for (i, c) in [&c8, &c9].into_iter().enumerate() {
++                let memo = &mut NormalForms::default();
++                let (pa, pb) = (c.normalize(job, 4, 3, a, memo), c.normalize(job, 4, 3, b, memo));
++                assert!(ex4.agree(a, &pa) && ex4.agree(b, &pb), "normalize changes value: {} = {}", a.show(), b.show());
++                pc[i] = pa == pb;
++                ps[i] = pa.size() + pb.size();
++                gt[4 + i] += ps[i];
++                gt[i] += pc[i] as usize;
++                if i == 1 && (pa.contains_op(XNOR) || pb.contains_op(XNOR)) {
++                    gt[9] += 1;
++                }
++            }
++            gt[2] += (pc[1] && !pc[0]) as usize;
++            gt[3] += (pc[0] && !pc[1]) as usize;
++            gt[6 + (ps[1].cmp(&ps[0]) as i32 + 1) as usize] += 1;
++            f[3] += (closed[1] && !closed[0]) as usize;
++            f[4] += (closed[0] && !closed[1]) as usize;
++            if closed[0] && !closed[1] {
++                println!("R1 REVERSE {} = {}: exhaustive w4 {}", a.show(), b.show(), ex4.agree(a, b));
++            }
++            f[11 + (sz[1].cmp(&sz[0]) as i32 + 1) as usize] += 1;
++        }
++        let line = |f: &[usize; 15]| {
++            format!("laws {}; closed eight {} nine {} (only nine {}, only eight {}); both roots in table eight {} nine {}; equal roots eight {} nine {}; nf size sum eight {} nine {}; per-law nf size nine vs eight smaller {} equal {} larger {}; laws with xnor in a nine nf {}",
++                f[0], f[1], f[2], f[3], f[4], f[5], f[6], f[7], f[8], f[9], f[10], f[11], f[12], f[13], f[14])
++        };
++        println!("R1 {name}: {}", line(&f));
++        let d: Vec<usize> = (0..10).map(|i| gt[i] - gt0[i]).collect();
++        println!("R1 {name} PROVED (normalize): closed eight {} nine {} (only nine {}, only eight {}); nf size sum eight {} nine {}; per-law nine vs eight smaller {} equal {} larger {}; xnor laws {}", d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8], d[9]);
++        for i in 0..15 {
++            tot[i] += f[i];
++        }
++        if name == "held_lt.txt" {
++            println!("R1 TOTAL: {}", line(&tot));
++        }
++    }
++    println!("R1 PROVED (normalize) TOTAL: closed eight {} nine {} (only nine {}, only eight {}); nf size sum eight {} nine {}; per-law nine vs eight smaller {} equal {} larger {}; laws with xnor in a nine nf {}", gt[0], gt[1], gt[2], gt[3], gt[4], gt[5], gt[6], gt[7], gt[8], gt[9]);
++    println!("R1 held laws failing is_law only below width 4:{width1_only}");
++    for e in &examples {
++        println!("R1 EXAMPLE closed only under nine: {e}");
++    }
++}
+diff --git a/crates/church-bv/src/machine.rs b/crates/church-bv/src/machine.rs
+index b96a0ffd..efb9134b 100644
+--- a/crates/church-bv/src/machine.rs
++++ b/crates/church-bv/src/machine.rs
+@@ -14,6 +14,7 @@ pub fn term_gb<G: Gates>(g: &G, tm: &Term, u: &[G::S]) -> G::S {
+         Node::Op(AND, a, b) => g.and(&term_gb(g, &a, u), &term_gb(g, &b, u)),
+         Node::Op(OR, a, b) => g.or(&term_gb(g, &a, u), &term_gb(g, &b, u)),
+         Node::Op(XOR, a, b) => g.xor(&term_gb(g, &a, u), &term_gb(g, &b, u)),
++        Node::Op(XNOR, a, b) => g.xor(&g.xor(&term_gb(g, &a, u), &term_gb(g, &b, u)), &g.konst(true)),
+         Node::Op(..) => panic!("`add` inside a leaf"),
+     }
+ }
+@@ -106,6 +107,7 @@ impl Machine {
+                 1 => g.and(&x, &y),
+                 2 => g.or(&x, &y),
+                 3 => g.xor(&x, &y),
++                8 => g.xor(&g.xor(&x, &y), &ones),
+                 6 => {
+                     // a delay cell: the output is last position's operand bit
+                     next.push(x.clone());
+diff --git a/crates/church-bv/src/rewrite/plan.rs b/crates/church-bv/src/rewrite/plan.rs
+index dc530cfe..2f9b7b02 100644
+--- a/crates/church-bv/src/rewrite/plan.rs
++++ b/crates/church-bv/src/rewrite/plan.rs
+@@ -153,7 +153,7 @@ pub(super) fn vars(k: usize) -> Vec<Term> {
+ /// Compiles plans into kernel proofs at width `n`, in context `[x.., gx..]` over `k` good vectors.
+ pub struct Compiler {
+     n: usize,
+-    ops: [Expr; 8],
++    ops: [Expr; 9],
+     goods: Vec<(Expr, Expr)>,
+     vals: Vec<Expr>,
+ }
+diff --git a/crates/church-bv/src/rewrite/term.rs b/crates/church-bv/src/rewrite/term.rs
+index 3fab5e82..fefccded 100644
+--- a/crates/church-bv/src/rewrite/term.rs
++++ b/crates/church-bv/src/rewrite/term.rs
+@@ -46,7 +46,7 @@ pub(super) fn sh_op(o: usize, a: u64, b: u64) -> u64 {
+ const fn side_bit(o: usize, side: usize, c: usize) -> u64 {
+     1 << (8 + ((o * 2 + side) * CLASSES + c) % 53)
+ }
+-const _: () = assert!(OP_INFO.len() <= 8, "the shape has bits 0..8 for the operator at the root");
++const _: () = assert!(OP_INFO.len() <= 9, "the shape has bits 0..8 for the operator at the root");
+ const V_SHAPE: u64 = 1 << 61;
+ const ONES_SHAPE: u64 = 1 << 62;
+ const ZERO_SHAPE: u64 = 1 << 63;
+@@ -289,6 +289,7 @@ pub const SUB: usize = 4;
+ pub const LT: usize = 5;
+ pub const SHL1: usize = 6;
+ pub const SHR1: usize = 7;
++pub const XNOR: usize = 8;
+ /// `lt` (index 5) returns a 0/1 word (the comparison in bit 0) and may appear anywhere in a term; `shl1` (index 6) is `a << 1`
+ /// and ignores its second operand (a delay cell in the machine); `shr1` (index 7) is `a >> 1`, also unary, and not a machine.
+ pub struct OpInfo {
+@@ -320,12 +321,15 @@ macro_rules! words {
+ const fn info(name: &'static str, carries: bool, bitwise: bool, shift: bool, prec: i32, truth: fn(bool, bool) -> bool, words: Words) -> OpInfo {
+     OpInfo { name, carries, bitwise, shift, prec, truth, words }
+ }
++fn xnor_truth(a: bool, b: bool) -> bool {
++    a == b
++}
+ fn no_truth(_: bool, _: bool) -> bool {
+     panic!("not a bitwise operator")
+ }
+ /// Every fact about an operator, indexed as `Node::Op` (the one place that says what each computes and which ops carry,
+ /// are bitwise or shift).
+-pub const OP_INFO: [OpInfo; 8] = [
++pub const OP_INFO: [OpInfo; 9] = [
+     info("add", true, false, false, 6, no_truth, words!(|x, y, m| x.wrapping_add(y) & m)),
+     info("and", false, true, false, 3, and_truth, words!(|x, y, _| x & y)),
+     info("or", false, true, false, 2, or_truth, words!(|x, y, _| x | y)),
+@@ -334,6 +338,7 @@ pub const OP_INFO: [OpInfo; 8] = [
+     info("lt", true, false, false, 1, no_truth, words!(|x, y, _| (x < y) as _)),
+     info("shl1", true, false, true, 0, no_truth, words!(|x, _, m| (x << 1) & m)),
+     info("shr1", false, false, true, 0, no_truth, words!(|x, _, _| x >> 1)),
++    info("xnor", false, true, false, 7, xnor_truth, words!(|x, y, m| !(x ^ y) & m)),
+ ];
+ /// `\a _. a << 1`, the Church operator of `Term` index 6.
+ pub fn shl1_op(n: usize) -> Expr {
+@@ -360,8 +365,8 @@ pub fn good_shl1(n: usize) -> (Expr, Expr) {
+     })
+ }
+ /// The Church operators, indexed as `Node::Op`; `lt` is a 0/1 word (`lt_word`).
+-pub fn ops_for(n: usize) -> [Expr; 8] {
+-    [add(n), bitwise(n, &|a, b| and(a, b)), bitwise(n, &|a, b| or(a, b)), bitwise(n, &|a, b| xor(a, b)), sub(n), lt_word(n), shl1_op(n), shr1_op(n)]
++pub fn ops_for(n: usize) -> [Expr; 9] {
++    [add(n), bitwise(n, &|a, b| and(a, b)), bitwise(n, &|a, b| or(a, b)), bitwise(n, &|a, b| xor(a, b)), sub(n), lt_word(n), shl1_op(n), shr1_op(n), bitwise(n, &|a, b| xor(xor(a, b), t()))]
+ }
+ pub const VARS: [&str; 8] = ["x", "y", "z", "u", "v", "w", "p", "q"];
+ impl Term {
+@@ -478,6 +483,7 @@ impl Term {
+                     1 => and(x, y),
+                     2 => or(x, y),
+                     3 => xor(x, y),
++                    XNOR => xor(xor(x, y), t()),
+                     _ => panic!("`add` is not bitwise"),
+                 }
+             }
+@@ -497,7 +503,7 @@ mod tests {
+     #[test]
+     fn op_info_words_match_the_wasm_rows() {
+         // (operator, its row and the row's second operand: `None` the operator's own, `Some(k)` the constant `k`)
+-        let rows: [(&str, Option<(&str, Option<i64>)>); 8] = [
++        let rows: [(&str, Option<(&str, Option<i64>)>); 9] = [
+             ("add", Some(("add", None))),
+             ("and", None),
+             ("or", Some(("or", None))),
+@@ -506,6 +512,7 @@ mod tests {
+             ("lt", Some(("lt_u", None))),
+             ("shl1", Some(("shl", Some(1)))),
+             ("shr1", Some(("shr_u", Some(1)))),
++            ("xnor", None),
+         ];
+         assert_eq!(OP_INFO.map(|o| o.name), rows.map(|r| r.0), "name each operator's wasm row, or none");
+         for (o, &(op, row)) in rows.iter().enumerate() {
+diff --git a/crates/church-bv/src/rewrite/values.rs b/crates/church-bv/src/rewrite/values.rs
+index a8240b29..0cee85dc 100644
+--- a/crates/church-bv/src/rewrite/values.rs
++++ b/crates/church-bv/src/rewrite/values.rs
+@@ -79,7 +79,7 @@ pub fn zip_op<W: Word>(o: usize, out: &mut [W], x: &[W], y: &[W], mask: u128) {
+ fn fill_op<W: Word>(o: usize, out: &mut [std::mem::MaybeUninit<W>], x: &[W], y: &[W], mask: u128) {
+     assert!(x.len() == out.len() && y.len() == out.len(), "zip inputs of lengths {} and {} into {}", x.len(), y.len(), out.len());
+     let zips: [fn(&mut [std::mem::MaybeUninit<W>], &[W], &[W], u128); OP_INFO.len()] =
+-        [zip_word::<W, 0>, zip_word::<W, 1>, zip_word::<W, 2>, zip_word::<W, 3>, zip_word::<W, 4>, zip_word::<W, 5>, zip_word::<W, 6>, zip_word::<W, 7>];
++        [zip_word::<W, 0>, zip_word::<W, 1>, zip_word::<W, 2>, zip_word::<W, 3>, zip_word::<W, 4>, zip_word::<W, 5>, zip_word::<W, 6>, zip_word::<W, 7>, zip_word::<W, 8>];
+     zips[o](out, x, y, mask);
+ }
+ 
+@@ -373,7 +373,7 @@ pub fn k_var_law_to(n: usize, k: usize, sides: &dyn Fn(&[Expr]) -> (Expr, Expr),
+ /// statement every rule law has) proved by `Refl(l)`, which checks only when the kernel identifies the two sides
+ /// (docs/decisions/2026-11-30-a-more-novel-kernel.md, "Rules that hold by conversion (x1, 2026-11-30)").
+ pub fn refl_law(n: usize, k: usize, l: &Term, r: &Term) -> (Expr, Expr) {
+-    let (ops, args): ([Expr; 8], Vec<Expr>) = (ops_for(n), (0..k).map(|v| var((2 * k - 1 - v) as u32)).collect());
++    let (ops, args): ([Expr; 9], Vec<Expr>) = (ops_for(n), (0..k).map(|v| var((2 * k - 1 - v) as u32)).collect());
+     let (le, re) = (l.eval(&ops, n, &args), r.eval(&ops, n, &args));
+     close_law(n, k, refl(le), id(bv_ty(n), le, re))
+ }

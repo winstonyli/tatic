@@ -134,6 +134,36 @@ machine load; runs `2026-12-06-p1-key8`, `-key9`, `-build8`, `-build9`, `-compar
   key merges at least 90 classes the eight-operator key separates, and the reverse 29.
 - Not run: any other test on the nine-operator build; the miner, the streams and the held files (stage 3).
 
+## The table alone on the frozen held-out laws (r1, 2026-12-06)
+
+On the count's patch, each of the 5000 frozen held-out laws normalized by the table alone
+(`classes.rs#Classes::normalize` at width 4 and 3 variables: bottom-up, a node replaced by its representative when
+the replacement has a verdict; no library rule, no mined rule, no kernel proof run), under each table. Run
+`2026-12-06-r1-transfer4`; patch `docs/superpowers/spikes/2026-12-06-table-only-transfer-count.patch`, never merged.
+
+| File | Closed, eight | Closed, nine | Laws with a shorter normal form under nine |
+|---|---|---|---|
+| held_11 | 0 | 201 | 203 |
+| held_13 | 0 | 122 | 167 |
+| held_15 | 0 | 154 | 204 |
+| held_17 | 0 | 103 | 170 |
+| held_lt | 0 | 0 | 5 |
+| all | 0 | 580 | 749 |
+
+- **The nine-operator table closes 580 of the 4000 control laws (14.5%) with no rule, and none of `held_lt`.** No law
+  closes under eight alone and no normal form grows. Summed normal-form size falls 2.9% (112,492 to 109,204 nodes).
+- **How they close:** a side's whole function enters the table (laws with both roots in the table: 750 to 1302 of
+  5000), because its shortest spelling drops to size 9 once `xnor` holds the `-1`; the examples are all a `not`
+  placed differently on the two sides (`xor(xor(-1, y), T) = xor(y, xor(-1, T))`, both `xnor(y, T)`). So this is the
+  table's reach growing, which a larger `SIZE` with eight operators would also give, at a cost not counted here.
+- Without the verdict (`Classes::canonical`, which `twin_key` uses) eight closes 442 and nine 1025; the 442 are
+  replacements over `lt` or `shr1` that have no proof (all 1482 `CLASS_UNUSABLE` lines hold one), so the rewriter
+  does not take them.
+- Checked in the run: every normal form agrees with its side exhaustively at width 4; every law holds at widths 4
+  to 6 (10 of the 5000 fail `is_law` below width 4 only, over `shr1(-1, 0)` or `shl1(-1, 0)`).
+- Not run: the kernel proof of an `xnor` replacement (`rewrite/plan.rs#witnessed` has no arm for it), the miner, and
+  the width the gate normalizes at.
+
 ## The vocabulary test
 
 The counted gate over salts 1 to 3. `lt` on top already cuts its own band 27.7% with the control at -1.7% for 1.54x
