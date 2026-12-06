@@ -8,7 +8,7 @@
 //! they're propositionally equal (`Id(A, a, b)`).
 //!
 //! This is deliberately not "is `a` `def_eq` `b`" -- a *postulated*
-//! equality (e.g. one of `proof.rs`'s own `ArithPostulates` axioms) is
+//! equality (e.g. an arithmetic axiom postulated beside the context) is
 //! legitimately `Id`-provable without being computationally/
 //! definitionally equal at all; that's the entire point of postulating
 //! axioms rather than deriving everything from nothing (see

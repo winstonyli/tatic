@@ -1,8 +1,7 @@
 //! The v0.8 baseline fixture: one row per census term (doc 15, "v0.7's first steps: the census and the
 //! emit spike"), measured at `eba0891` behaviour. Later tasks compare the branch against it.
-use super::*;
-use crate::jit::{shape, JitEngine};
-use crate::lang::term::Hash;
+use crate::jit::{compile, shape, JitEngine};
+use crate::lang::term::{Hash, TermStore};
 use crate::support::samples::corpus;
 use crate::testing::test_corpus as tc;
 

@@ -179,7 +179,7 @@ This is stated precisely because it would be easy to overclaim here.
   directly-called literal lambda's own top-level body: `call_ref`'s
   postulated return type is no longer a blanket `Int` assumption
   (`combinator_return_type` classifies it structurally, per `Hash`, once
-  — see its docs in `crates/tatic/src/proof/closures.rs` for how), so a combinator whose
+  — see its docs in `crates/tatic/src/proof/closures.rs` (deleted in the commit `proof: delete the model provers`) for how), so a combinator whose
   own body resolves to `Clo` gets an honest proof whether it's used as a
   bare *value* or *called* directly (including over-applied — see
   the "Over-application" docs of `crates/tatic/src/jit/lower_wat.rs`); and for a capturing

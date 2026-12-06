@@ -359,7 +359,7 @@ impl Slots<'_> {
                 }
                 Shape::Var(v) => self.var(w, v)?,
                 Shape::Lit(_) => self.fresh(),
-                Shape::Combinator { .. } => {
+                Shape::Combinator => {
                     let (g, a) = self.lambda(w, h)?;
                     (a > 0).then_some(())?;
                     self.values.insert(g);

@@ -1,7 +1,7 @@
 //! Goal 5's held-out rows: terms written without sight of the generator (T8). They must be `Accepted` by the gate and
 //! install through the JIT; the freeze (T13) turned it on.
-use super::*;
 use crate::jit::compile::compile_specialised;
+use crate::lang::term::{Hash, TermStore};
 use crate::jit::JitEngine;
 use crate::proof::gate::{gate, Verdict};
 use crate::testing::test_corpus as tc;

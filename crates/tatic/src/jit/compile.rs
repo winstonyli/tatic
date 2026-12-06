@@ -306,7 +306,7 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
             let b = build_node(ctx, reg, b)?;
             Node::Arith(op, Box::new(a), Box::new(b))
         }
-        Shape::Combinator { .. } => {
+        Shape::Combinator => {
             let idx = ctx.register(reg, h)?;
             let captures = reg.info[idx].as_ref()?.1.clone();
             Node::MakeClosure { f: idx, env: build_env(ctx, &captures)? }

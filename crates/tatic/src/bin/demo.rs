@@ -34,13 +34,9 @@ const COMPILED_CAPTURING_CLOSURE: &str = "(lam (x) (let (g (let (x2 x) (if (lt 0
 /// An `If` choosing between two closures, same shape as
 /// `COMPILED_CAPTURING_CLOSURE`'s own picker, but *used as a value* (an
 /// argument to `caller = \g x. g x`) instead of *directly called*.
-/// `denote_closure`'s own `If` case covers two `Clo` branches too
-/// (`ite_clo`, postulated lazily), the same way `call_ref` covers a
-/// *directly-called* combinator whose own body is such an `If`
-/// (`combinator_return_type`, see its docs) -- both dispatch paths get a
-/// kernel-checked proof, so the two demos don't contrast on that front;
-/// kept side by side to show the two are handled by different machinery
-/// (`ite_clo` here, `call_ref`'s own return-type classification there).
+/// The gate accepts both dispatch paths (this one and a *directly-called*
+/// combinator whose own body is such an `If`), so the two demos don't
+/// contrast on that front; kept side by side to show the two shapes.
 const ITE_BETWEEN_CLOSURES_USED_AS_A_VALUE: &str = "(lam (w) ((let (g (if (lt 0 w) (lam (y) (add y 1)) (lam (z) (sub z 1)))) (lam (x) (g x))) 5))";
 
 #[global_allocator]
@@ -76,7 +72,7 @@ fn main() {
     println!("\n-- straight_line(3, 5), no recursion --");
     println!("jit: {}", jit.apply(&store, sl, &[3, 5]).unwrap());
     println!(
-        "kernel-checked equivalence proof: {} (sample verification alone gates trust either way; see proof.rs)",
+        "kernel-checked equivalence proof: {} (sample verification alone gates trust either way; see proof/gate.rs)",
         jit.is_kernel_verified(sl)
     );
 

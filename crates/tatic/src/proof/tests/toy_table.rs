@@ -1,8 +1,8 @@
 //! S4 (v0.8): a toy second instruction table through the unchanged gate. Both the source reading and the machine read
 //! the table given, so accepting a `sub` that no wasm row means (operands swapped, one added) shows the gate reads its
 //! argument and not the wasm table.
-use super::*;
 use crate::jit::compile::{CompiledFragment, Item};
+use crate::lang::term::{Hash, TermStore};
 use crate::proof::gate::{gate, Verdict};
 use crate::support::samples::source;
 use tatic_kernel::{app2, lam};

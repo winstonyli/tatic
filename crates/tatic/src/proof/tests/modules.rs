@@ -1,8 +1,8 @@
 //! S3's modules (v0.8, Goal 2): a term whose module holds callees besides the entry is `Accepted` when the registry's
 //! terms pair with the records (`gate::pairing`), and `NotCovered` when a callee is outside what `cps` reads.
 use super::gate::{applies_like_eval, big, compiled};
-use super::*;
 use crate::jit::JitEngine;
+use crate::lang::term::{Hash, TermStore};
 use crate::proof::gate::{gate, Verdict};
 use crate::support::samples::{source, tail_recursive_loop_with_pap_producing_root_self_call_arg, twice_inc_5};
 use crate::testing::ins_mutate::{arities, count_call_sites, edit_call_site, mutate, with_record};

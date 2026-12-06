@@ -400,7 +400,7 @@ pub(super) fn big<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> 
 pub(super) fn applies_like_eval(s: &TermStore, h: Hash, argss: &[&[i64]]) {
     let mut jit = JitEngine::new();
     for args in argss {
-        let (got, want) = (jit.apply(s, h, args), crate::proof::eval::apply_term(s, h, args));
+        let (got, want) = (jit.apply(s, h, args), crate::lang::eval::apply_term(s, h, args));
         // a failure is a failure whichever kind the two report (the JIT traps where the evaluator says DivisionError)
         assert!(got == want || (got.is_err() && want.is_err()), "args={args:?}: {got:?} vs {want:?}");
     }

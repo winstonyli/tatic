@@ -643,7 +643,7 @@ Scheme 1's caveats, with mitigations:
   The n=16 and n=32 rows swing about 2× between pairs for both arms (contention). Every pair at every n goes to B, at 0.42-0.64 of the base's median.
 - **Decision rule** (plan): keep the port if rule 33 at n=64 is faster and `proof_cost_split` is not slower beyond its spread. Both hold by a wide margin, and the gcd gate passes (plan departure 11 expected small proofs to pay the full interning; they take about half the time instead).
 - **Departures from the spec** are listed in the plan (1-13) and recorded in the spec. Made during execution:
-  - every `crates/tatic/benches/proofs.rs` iteration runs in its own region, not only the gcd ones;
+  - every `crates/tatic/benches/proofs.rs` (deleted in the commit `proof: delete the model provers`) iteration runs in its own region, not only the gcd ones;
   - `Spaces::from_key` became `expr_of`, since it reads the epoch through `self` (clippy's `wrong_self_convention`).
 - **`docs/learned-vs-fixed.md`:** no row changes; no learned or fixed part moved.
 - **Parked:**

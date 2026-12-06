@@ -200,7 +200,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
         // a closure value, packed as the lowering packs it: its captures stored in a record, `extend`ed and shifted into
         // the high half, the position in the low half. A `rec`'s too: its self binder is no capture (`free_vars` starts
         // past it), and a body that uses it as a value is refused by the compiler and by `read_var`
-        Shape::Combinator { .. } => closure_word(rd, h),
+        Shape::Combinator => closure_word(rd, h),
         _ => None,
     }
 }

@@ -5,7 +5,6 @@
 # only where candidate-vs-base clearly exceeds base-again-vs-base.
 #
 #   scripts/gate/bench_ab.sh [REV] [cargo bench args] [-- criterion args]
-#   scripts/gate/bench_ab.sh HEAD --bench proofs
 #   scripts/gate/bench_ab.sh main~3 --bench execution -- fib
 #
 # REV (default HEAD) is checked out in a worktree under target/bench-ab,

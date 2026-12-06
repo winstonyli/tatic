@@ -158,9 +158,8 @@ fn gen_closure_block(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) ->
 /// of the same arity, the only shape `shape::peel` can't already fold
 /// into one flat combinator (see `lower_wat.rs`'s "Over-application"
 /// docs) -- then over-applies it with exactly that closure's own arity of
-/// extra arguments, exercising compile.rs's/proof.rs's over-application
-/// dispatch (`combinator_return_type` correctly classifying the root as
-/// `Clo`-returning) on a genuinely well-typed term, distinct from
+/// extra arguments, exercising compile.rs's over-application dispatch
+/// (the root returns a `Clo`) on a genuinely well-typed term, distinct from
 /// `gen_over_applied`'s own ill-typed, arithmetic-bodied terms in
 /// `compile_rejects_out_of_scope_terms_cleanly`. Both inner closures may
 /// capture from the root's own parameters, not just the outer `scope`,
@@ -896,7 +895,7 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
     );
     assert!(
         kernel_verified_count > 0,
-        "at least some well-typed over-application terms should get a kernel-checked proof -- check combinator_return_type/call_ref"
+        "at least some well-typed over-application terms should get a kernel-checked proof -- check the gate's reach over over-application"
     );
     assert_no_ir_failures();
 }

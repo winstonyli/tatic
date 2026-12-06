@@ -249,17 +249,16 @@ fn kernel_proof_recorded_for_straight_line_and_tail_recursive_terms() {
     assert_eq!(jit.stats.compiled, 1);
 
     // gcd is Rec-wrapped and tail-recursive (a single self-call in tail
-    // position): it gets the universal theorem.
+    // position): the gate accepts it.
     let gcd_term = gcd(&mut s);
     assert_eq!(jit.apply(&s, gcd_term, &[48, 18]).unwrap(), 6);
     assert!(jit.is_kernel_verified(gcd_term));
     assert_eq!(jit.stats.compiled, 2);
 
     // factorial is Rec-wrapped and *not* tail-recursive (the self-call
-    // is nested inside a multiplication), but prove_tail_recursive_universal
-    // covers leaves with any number of self-calls combined
-    // arithmetically (via kernel::cong_n), so it gets the universal
-    // theorem too.
+    // is nested inside a multiplication), but the gate reads leaves with
+    // any number of self-calls combined arithmetically, so it accepts it
+    // too.
     let fact = factorial(&mut s);
     assert_eq!(jit.apply(&s, fact, &[5]).unwrap(), 120);
     assert!(jit.is_kernel_verified(fact));
@@ -269,8 +268,7 @@ fn kernel_proof_recorded_for_straight_line_and_tail_recursive_terms() {
 #[test]
 fn branching_recursion_gets_the_universal_theorem() {
     // Naive Fibonacci's else-branch leaf has two self-calls; the
-    // universal theorem covers it. Its per-call instances are
-    // proof::tests::fibonacci_branching_leaves_get_per_instance_proofs.
+    // gate accepts it.
     let mut s = TermStore::new();
     let fibonacci = fib(&mut s);
 
@@ -285,8 +283,8 @@ fn non_capturing_higher_order_terms_now_compile() {
     // Both twice and inc are non-capturing, so compile.rs's known-call
     // closure support (twice becomes a combinator calling `f` through
     // a Wasm table, inc becomes another combinator) now compiles this
-    // instead of falling back to the interpreter, and proof.rs's
-    // prove_closure_expr gives it a kernel-checked proof too.
+    // instead of falling back to the interpreter, and the gate accepts
+    // it too.
     let mut s = TermStore::new();
     let applied = twice_inc_5(&mut s);
 
@@ -305,11 +303,7 @@ fn a_let_bound_self_recursive_function_compiles_and_is_kernel_verified() {
     // syntax.rs/repl.rs): a named recursive function
     // called through the same combinator table a plain closure value
     // uses. compile.rs handles this (a bug fix -- see its own tests),
-    // and prove_closure_expr now does too: a call to a combinator is
-    // always postulated opaque (never denoted by looking inside its
-    // own body), so widening `Term::Abs`-only call/value sites to also
-    // accept `Term::Rec` needed no new proof machinery, just the wider
-    // pattern -- see proof.rs's own denote_closure docs.
+    // and the gate accepts it too.
     let mut s = TermStore::new();
     let applied = let_bound_factorial_10(&mut s);
 
@@ -334,10 +328,7 @@ fn a_returned_closure_now_compiles_via_over_application() {
     // (see `compile.rs`'s module docs on over-application). Was
     // previously rejected outright, falling back to the interpreter;
     // now compiles and gets the right, sample-verified answer --
-    // *and* proof.rs's own `denote_closure`/`combinator_return_type`
-    // widening (see `proof::tests::
-    // an_over_applied_literal_lambda_returning_a_closure_gets_a_closure_proof`)
-    // covers this shape too, so it's kernel-verified as well.
+    // *and* the gate accepts this shape too, so it's kernel-verified as well.
     let mut s = TermStore::new();
     let applied = source(&mut s, "((let (x 3) (if (lt 0 x) (lam (y) (add x y)) (lam (y) (sub x y)))) 4)");
 
@@ -391,12 +382,9 @@ fn repeated_calls_to_a_capturing_closure_term_stay_correct_and_cached() {
 fn a_self_recursive_closure_created_and_called_each_iteration_is_kernel_verified() {
     // Same term as capturing_closure_loop above -- rec f n acc = if
     // n <= 0 then acc else f(n-1, (\y. acc+y)(n)) -- but now checked
-    // directly against proof.rs: prove_tail_recursive_universal covers
-    // a closure *created and called* inside a self-call argument too,
-    // not just a closure-typed *parameter* (see proof.rs's own
-    // denote_closure/prime_closure_postulates docs), so this
-    // gets the universal theorem, not just per-sample relational
-    // proofs.
+    // directly against the gate: it accepts a closure *created and
+    // called* inside a self-call argument too, not just a closure-typed
+    // *parameter*.
     let mut s = TermStore::new();
     let h = capturing_closure_loop(&mut s);
     let mut jit = JitEngine::new();
@@ -436,14 +424,9 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     // just above, with one addition: a dead (never-reached, since
     // `1 < 0` is always false) extra call site `g x 999` for `g` at
     // arity 2, alongside the live, tail-recursive arity-1
-    // call. `g` is now `ArityUse::Inconsistent`, but `it` makes no
+    // call. `g` is now called at two arities, but `it` makes no
     // closure value, so the module is unary: `compile::build` nests the
     // dead call (decision m6′).
-    // `proof::eval_dyn_tail_recursive` covers this too
-    // (see its own docs): every call `g` actually takes, along this
-    // one concrete trace, happens to be exactly saturated, so the
-    // per-instance methodology proves it despite `g`'s own static
-    // classification staying `Inconsistent`.
     let mut s = TermStore::new();
     let it = inconsistent_arity_iterate(&mut s);
     let top = inconsistent_arity_loop_carried_parameter_loop(&mut s, 10);
@@ -455,11 +438,8 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     assert_eq!(jit.apply(&s, top, &[]).unwrap(), 10); // 0 incremented 10 times, same as the baseline shape
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    // `prove_closure_expr_instance`'s own inlining (via
-    // `eval_dyn_tail_recursive`) covers a recursive use of an
-    // inconsistently called closure (`docs/related-work/` §9).
-    // `jit.rs`'s own sample-based `verify()` is still the actual
-    // trust gate installing the compiled form regardless.
+    // The gate accepts a recursive use of an inconsistently called
+    // closure (`docs/related-work/` §9); install rests on its verdict.
     assert!(jit.is_kernel_verified(top));
     assert_eq!(jit.stats.compiled, 1);
 }
@@ -491,11 +471,8 @@ fn a_closure_created_in_a_self_call_argument_capturing_a_closure_typed_loop_para
 
 #[test]
 fn partial_application_of_a_non_capturing_root_compiles_and_is_kernel_verified() {
-    // `curry` rewrites this partial application into nested one-argument lambdas, which proof.rs's own
-    // denote_closure covers, so this gets a kernel-checked proof, not just empirical sample
-    // verification -- see proof::tests::
-    // a_partially_applied_literal_lambda_used_as_a_value_gets_a_closure_proof
-    // for the same shape checked directly against proof.rs.
+    // `curry` rewrites this partial application into nested one-argument lambdas, which the gate
+    // accepts, so this gets a kernel-checked proof, not just empirical sample verification.
     let mut s = TermStore::new();
     let top = a_pap_non_capturing(&mut s);
 
@@ -559,12 +536,9 @@ fn an_over_applied_literal_lambda_returning_a_closure_compiles_and_is_kernel_ver
     // an_over_applied_literal_lambda_returning_a_closure_compiles_and_matches_interpreter,
     // run through the real cache (compile + sample-verify) rather than
     // raw wasmtime, at both a positive and a negative `a` so both
-    // branches get exercised. `denote_closure`'s own `Term::Abs | Term::Rec`
-    // case now covers over-application too, gated by
-    // `combinator_return_type` correctly classifying `f`'s own
-    // saturated call as `Clo`-typed (the `If` between the two
-    // `\c. ...` closures) -- see proof::tests::
-    // an_over_applied_literal_lambda_returning_a_closure_gets_a_closure_proof.
+    // branches get exercised. The gate accepts it too: `f`'s own
+    // saturated call returns a closure (the `If` between the two
+    // `\c. ...` closures).
     let mut s = TermStore::new();
     let top = over_application_if_between_closures_of_params(&mut s);
 
@@ -577,12 +551,10 @@ fn an_over_applied_literal_lambda_returning_a_closure_compiles_and_is_kernel_ver
 }
 
 // The four shapes below are the `samples::inconsistent_arity_*_instance`
-// terms that compile.rs's own canonical capability tests use too -- this is where the actual
-// stated goal of `proof::prove_closure_expr_instance` gets checked
-// end to end: before it existed, the JIT had no proof strategy at
-// all for a closure-typed parameter called with genuinely
-// inconsistent arities, so `is_kernel_verified` was unconditionally
-// `false` for every one of these; it's `true` now.
+// terms that compile.rs's own canonical capability tests use too -- this is where the gate's
+// acceptance of a closure-typed parameter called with genuinely
+// inconsistent arities gets checked end to end: `is_kernel_verified`
+// is `true` for every one of these.
 
 #[test]
 fn an_inconsistently_called_parameters_saturating_instance_is_kernel_verified() {
@@ -686,7 +658,7 @@ fn the_gates_verdict_is_final_for_covered_terms() {
 #[test]
 fn a_curried_closure_over_applied_through_an_if_agrees_with_the_interpreter() {
     // Found by the s3 spike's fuzzing: the curried branches were typed `Clo_1`, the call site `Clo_2`, and
-    // composing them panicked in a debug build (`debug_assert_has_type`).
+    // composing them panicked in a debug build (a deleted prover's type assert).
     let mut s = TermStore::new();
     let h = source(
         &mut s,
@@ -694,6 +666,48 @@ fn a_curried_closure_over_applied_through_an_if_agrees_with_the_interpreter() {
     );
     let mut jit = crate::jit::JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[1, 2]), eval::apply_term(&s, h, &[1, 2]));
+}
+
+#[test]
+fn closure_shapes_that_only_the_deleted_model_provers_tests_compiled_still_compile_and_agree() {
+    // Each term compiled in a test of the deleted model provers (`try_compile(..).is_some()` beside a proof) and has
+    // no twin in the jit's own tests; the last two are the arity-conflation pair whose only test was the prover's
+    // decline, here read through the interpreter's value.
+    let terms: &[(&str, &[&[i64]])] = &[
+        ("((rec f (n) (if (le n 1) 1 (mul n (f (sub n 1))))) 10)", &[&[]]),
+        ("(let (g (let (x 3) (let (k (lam (y) (add x y))) k))) (g 4))", &[&[]]),
+        ("(let (h (let (f (lam (y) (add y 1))) (let (k (lam (x) (f (f x)))) k))) (h 5))", &[&[]]),
+        ("(lam (z) (let (g2 (let (x 3) (let (k (lam (y) (add (add x y) z))) k))) (g2 4)))", &[&[-5], &[0], &[100]]),
+        ("(lam (cb) (add (cb 1) (let (h (lam (y) cb)) (h 5))))", &[&[3]]),
+        (
+            "(lam (w) ((let (g (if (lt 0 w) (lam (y) (add y 1)) (lam (z) (sub z 1)))) (lam (x) (g x))) 5))",
+            &[&[-1], &[1]],
+        ),
+        ("(rec f (n) (if (le n 0) 0 (add (let (y 5) (add n y)) (f (sub n 1)))))", &[&[0], &[4]]),
+        (
+            "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (let (g (let (x n) (let (k (lam (y) (add (add x y) acc))) k))) (g 4)))))",
+            &[&[3, 0]],
+        ),
+    ];
+    for (src, arg_sets) in terms {
+        let mut s = TermStore::new();
+        let h = source(&mut s, src);
+        assert!(crate::jit::compile::compile_specialised(&s, h).is_some(), "{src} no longer compiles");
+        for args in *arg_sets {
+            let mut jit = crate::jit::JitEngine::new();
+            assert_eq!(jit.apply(&s, h, args), eval::apply_term(&s, h, args), "{src} at {args:?}");
+        }
+    }
+    let conflated = "(lam (x) (let (g (if (eq x 0) (let (p x) (let (k (lam (a) (if (eq a 0) (lam (b) b) (lam (b) (add a b))))) k)) (lam (y) (add y 1)))) (g 5)))";
+    let twin = "(lam (x) (let (g (if (eq x 0) (let (p x) (let (k (lam (a) (add a p))) k)) (lam (y) (add y 1)))) (g 5)))";
+    for src in [conflated, twin] {
+        let mut s = TermStore::new();
+        let h = source(&mut s, src);
+        for args in [[0], [1]] {
+            let mut jit = crate::jit::JitEngine::new();
+            assert_eq!(jit.apply(&s, h, &args), eval::apply_term(&s, h, &args), "{src} at {args:?}");
+        }
+    }
 }
 
 #[test]
