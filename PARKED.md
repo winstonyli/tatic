@@ -246,12 +246,14 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   past a quarter of the cap fails `gate/tests/baseline.rs#census_gate_work` first). Evidence: `docs/tier-cycle/`,
   "A non-tail If in the source reading: a spike" (2026-11-16). Status: parked.
 - **A proved tail call** (n1's option k1) — what: an `Ins::ReturnCall` with its own meaning, `calls idx fr2 mu ret`
-  where `ret` is the activation's continuation, in place of the printer's tail rule (k2). Why parked: decision e1
-  (2026-11-16), to keep s1 to one change; k2 fails safe. Trigger: s1 landed (met 2026-11-16): revisit as its own
-  spec. Open points from the k1b spike: a `ret = k` field could replace `MeaningEnv.restart`, which is
-  `\fr mu. env fr mu k` (`machine/statement.rs`); a tail `ReturnCall` turned into `Call` is still `Accepted`; the two
-  work goldens move by up to about 4%, and the call-site mutant helpers must cover `ReturnCall`. Evidence:
-  `docs/tier-cycle/`, "A non-tail If in the source reading: a spike" (2026-11-16). Status: parked.
+  where `ret` is the activation's continuation, in place of the printer's tail rule. Why decided against (decision i1,
+  2026-12-06): the non-self tail-call form is deleted instead, so `Call` always prints `call` and the printer has no
+  position rule; `Ins::ReturnCall` (k1) is not needed because no term needs non-self tail-call elimination: `call_cycle`
+  rejects every non-self cycle, so a non-self call chain is a DAG whose depth the module size bounds. The k1b spike's
+  facts: the patch is about 800 lines, adds a 12th constructor, and moves the two work goldens by up to about 4%.
+  Trigger to reopen: a non-self call chain that overflows the wasm stack, or wasmtime issue 8135 landing (the loop-form
+  spec's own re-trigger). Evidence: `docs/tier-cycle/`, "A non-tail If in the source reading: a spike" (2026-11-16).
+  Status: decided against (2026-12-06).
 - **The minimal curry rewrite set** — what: `jit/specialise.rs#curry` rewrites every non-entry lambda of two or more
   binders; it could rewrite only the chains that keep `Reach::nest` false (closure values of more than one argument), leaving a
   saturated head flat, so a saturated call stays one `call` instead of an over-application through an `I` closure. Why

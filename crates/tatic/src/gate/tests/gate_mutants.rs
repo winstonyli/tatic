@@ -252,8 +252,8 @@ fn an_if_arm_swap_is_rejected() {
 }
 
 /// The no-loop spike's control list (doc 15, "Tail self-calls as `return_call`, with no `loop` or `br`: a spike"), minus
-/// its `return_call`-for-`call` mutant: the records carry `Call` only and the printer picks the form, so there is no such
-/// mutant here (`call` for `return_call` proves, as it should). The subject is mapped back to the `Call` form
+/// its `return_call`-for-`call` mutant: the records carry `Call` only and the printer now prints `call` alone (no
+/// `return_call` form exists), so there is no such mutant here. The subject is mapped back to the `Call` form
 /// (`call_formed`); the shipped loop form's mutants are in `loop_form.rs`.
 #[test]
 fn no_loop_spike_controls_are_rejected() {

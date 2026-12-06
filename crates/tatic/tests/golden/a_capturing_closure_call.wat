@@ -7,7 +7,7 @@
   (func $f (param i64) (result i64)
     local.get 0
     i64.const 5
-    return_call $c0
+    call $c0
   )
   (export "f" (func $f))
 )

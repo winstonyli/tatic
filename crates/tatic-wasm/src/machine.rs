@@ -162,7 +162,7 @@ pub enum Ins {
     /// A table row; a 2-to-1 row carries operand 0.
     Row { name: &'static str, operand: i64 },
     If(Vec<Ins>, Vec<Ins>),
-    /// `call`/`return_call` to the module position `j` (the printer picks by its tail rule; the JIT's lowering
+    /// `call` to the module position `j` (the printer has no tail rule; the JIT's lowering
     /// rewrites a tail call to the function's own position to the loop form, `Set`s then `Br`): pops the callee's
     /// width in words, pushes one. Its meaning continues into the callee environment's entry `j`, then the rest.
     Call(usize),

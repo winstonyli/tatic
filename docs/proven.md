@@ -108,11 +108,10 @@ What counts as "a theorem covering every input" (reported by `JitEngine::is_kern
     next store past the memory traps; a trap is no answer, not a wrong one (`PARKED.md`, "Allocator bounds and the
     32-bit allocation pointer");
   - the body printer, `Ins` to WAT one-to-one (guard: the golden WAT),
-    and its tail rule: a `Call` followed by nothing prints `return_call`,
-    any other `Call` prints `call` (guard: the exhaustive tail-rule test
-    under wasmtime); a tail self call reaches the printer already in the
-    loop form (`local.set`s, then `Br` printed `br $top`), so `return_call`
-    remains only for calls to other functions;
+    with no position rule: every `Call` prints `call` (a tail self call
+    reaches the printer already in the loop form, `local.set`s then `Br`
+    printed `br $top`, and a non-self call chain is a DAG), so the JIT
+    prints no `return_call`;
   - the function scaffolding outside the body: the header printed from the
     record (unnamed parameters from its width, env words first, slot 0 an `i32` for a `Pointer` record; the scratch locals), the
     `loop $top (result i64)` wrapper around a body holding `Br`, export,
