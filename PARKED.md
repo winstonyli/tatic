@@ -718,8 +718,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   against its log. Status: parked.
 - **Unordered binders and commutative canonical forms** — what: three linked options, held together. (1) The source
   `Term`'s binder: keep positional `Abs` chains (recommended), labelled holes filled by name (Garrigue style), a
-  sequent-shaped `Cut` node over a record of typed holes (source `Term` only), or hole records replacing the kernel's
-  `Free`, scopes and `check_open`. (2) A church-bv law key that sorts commutative children (`add`, `and`, `or`, `xor`)
+  sequent-shaped `Cut` node over a record of typed holes (source `Term` only), or hole records in the kernel. (2) A church-bv law key that sorts commutative children (`add`, `and`, `or`, `xor`)
   and minimises over variable renamings, replacing `twin_key` (`crates/church-bv/src/search.rs`) and the class-table
   route for dedup at any size. (3) A named-hole merge count over the test corpus, the cheapest test that could reopen
   labelled holes. Why parked: by decision (2026-12-01), until the next tag; the prefix core text goes first.
@@ -727,8 +726,7 @@ A finding is cited by section or paragraph title, never by line (its lines drift
   `\a b. R2 a b` / `\a b. R2 b a` control in `crates/tatic/src/jit/specialise/tests.rs`) and changed 52, all its
   subterm merges joining functions of different meaning; under renaming plus commutative swaps, 295 of 5130 church-bv
   laws are duplicates (`held_lt` 243 of 1000; inference from the code: `twin_key` misses swaps above the class table's
-  size 9, `crates/church-bv/src/classes.rs` `SIZE`, against laws of size 11). A kernel merge cannot be unordered where a
-  `Free` parameter's type depends on an earlier one. Trigger: the next tag is cut (then put (1) as a Decide group and
+  size 9, `crates/church-bv/src/classes.rs` `SIZE`, against laws of size 11). Trigger: the next tag is cut (then put (1) as a Decide group and
   run (2)'s first step: `twin_key` over `held_lt`, behind a counted A/A since it changes the served sets). Evidence:
   `docs/superpowers/spikes/2026-12-01-b1-binder-canon-spike.patch` (runs `2026-12-01-b1a-canon2`,
   `2026-12-01-b1a-dump3`; the law counts from the script `b1b_dup.py` inside it), verified 2026-12-01. Status: held for

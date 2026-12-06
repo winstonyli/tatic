@@ -103,9 +103,8 @@ pub(crate) fn reset_map<K: Eq + std::hash::Hash, V>(m: &mut IdMap<K, V>) {
 /// One space's per-node columns, all the same length.
 struct Cols {
     nodes: Vec<Node<Ref>>,
-    /// Per node, as `Expr::loose` and `Expr::free`.
+    /// Per node, as `Expr::loose`.
     loose: Vec<u32>,
-    free: Vec<u32>,
     /// Per node, the `hc::uses` bounds slot (0: empty; layout in `Spaces::bounds_slot`).
     bounds: Vec<u64>,
     /// Per node, the nodes built over it, saturating at 2 (`Expr::shared`).
@@ -116,14 +115,13 @@ struct Cols {
 
 impl Cols {
     const fn new() -> Cols {
-        Cols { nodes: Vec::new(), loose: Vec::new(), free: Vec::new(), bounds: Vec::new(), parents: Vec::new(), height: Vec::new() }
+        Cols { nodes: Vec::new(), loose: Vec::new(), bounds: Vec::new(), parents: Vec::new(), height: Vec::new() }
     }
     /// Appends a node to every column, with no table entry; its `Ref`.
-    fn push(&mut self, region: bool, n: Node<Ref>, (loose, free): (u32, u32), parents: u8, height: u8) -> Ref {
+    fn push(&mut self, region: bool, n: Node<Ref>, loose: u32, parents: u8, height: u8) -> Ref {
         let r = Ref::new(region, self.nodes.len());
         self.nodes.push(n);
         self.loose.push(loose);
-        self.free.push(free);
         self.bounds.push(0);
         self.parents.push(parents);
         self.height.push(height);
@@ -132,7 +130,6 @@ impl Cols {
     fn clear(&mut self) {
         reset_vec(&mut self.nodes);
         reset_vec(&mut self.loose);
-        reset_vec(&mut self.free);
         reset_vec(&mut self.bounds);
         reset_vec(&mut self.parents);
         reset_vec(&mut self.height);
@@ -153,8 +150,8 @@ impl Space {
     fn find(&self, h: u32, n: &Node<Ref>) -> Option<Ref> {
         self.table.find(spread(h), |&(g, r)| g == h && self.cols.nodes[r.index()] == *n).map(|&(_, r)| r)
     }
-    fn push(&mut self, region: bool, h: u32, n: Node<Ref>, ranges: (u32, u32), parents: u8, height: u8) -> Ref {
-        let r = self.cols.push(region, n, ranges, parents, height);
+    fn push(&mut self, region: bool, h: u32, n: Node<Ref>, loose: u32, parents: u8, height: u8) -> Ref {
+        let r = self.cols.push(region, n, loose, parents, height);
         self.table.insert_unique(spread(h), (h, r), |&(g, _)| spread(g));
         r
     }
@@ -168,11 +165,11 @@ impl Space {
     }
 }
 
-/// What a new node `n` over resolved children gets from them: its `(loose, free)` ranges and height. Each child's
+/// What a new node `n` over resolved children gets from them: its loose range and height. Each child's
 /// parent count rises.
-fn derive(p: &mut Cols, g: &mut Cols, n: &Node<Ref>) -> ((u32, u32), u8) {
+fn derive(p: &mut Cols, g: &mut Cols, n: &Node<Ref>) -> (u32, u8) {
     let at = |c: &Ref| if c.in_region() { &*g } else { &*p };
-    let ranges = n.ranges(|c| at(c).loose[c.index()], |c| at(c).free[c.index()]);
+    let loose = n.loose_range(|c| at(c).loose[c.index()]);
     let mut height = 0u8;
     n.for_kids(|c, _| height = height.max(at(c).height[c.index()].saturating_add(1)));
     n.for_kids(|c, _| {
@@ -180,7 +177,7 @@ fn derive(p: &mut Cols, g: &mut Cols, n: &Node<Ref>) -> ((u32, u32), u8) {
         let q = &mut s.parents[c.index()];
         *q = q.saturating_add(1).min(2);
     });
-    (ranges, height)
+    (loose, height)
 }
 
 /// The region's memos, keyed by resolved `Ref` bits and emptied when it closes (they were `hc::Table`'s and
@@ -341,10 +338,6 @@ impl Spaces {
         self.cols(r).loose[r.index()]
     }
     #[inline(always)]
-    pub(crate) fn free_at(&self, r: Ref) -> u32 {
-        self.cols(r).free[r.index()]
-    }
-    #[inline(always)]
     pub(crate) fn parents_at(&self, r: Ref) -> u8 {
         self.cols(r).parents[r.index()]
     }
@@ -397,16 +390,16 @@ impl Spaces {
                     Entry::Vacant(v) => Some(v),
                 }
             };
-            let (ranges, height) = derive(&mut i.persistent.cols, cols, &n);
-            let r = cols.push(true, n, ranges, 0, height);
+            let (loose, height) = derive(&mut i.persistent.cols, cols, &n);
+            let r = cols.push(true, n, loose, 0, height);
             match vacant {
                 Some(v) => drop(v.insert((h, r))),
                 None => drop(table.insert_unique(spread(h), (h, r), |&(g, _)| spread(g))),
             }
             return r;
         }
-        let (ranges, height) = derive(&mut i.persistent.cols, &mut i.region.cols, &n);
-        i.persistent.push(false, h, n, ranges, 0, height)
+        let (loose, height) = derive(&mut i.persistent.cols, &mut i.region.cols, &n);
+        i.persistent.push(false, h, n, loose, 0, height)
     }
 
     /// `r` (resolved) as a persistent `Ref`. The region nodes reachable from it are copied out bottom-up, each once per
@@ -429,7 +422,7 @@ impl Spaces {
         let i = self.inner();
         let h = hash(&m);
         debug_assert!(i.persistent.find(h, &m).is_none(), "persist met a copy it did not make (Invariant I)");
-        let p = i.persistent.push(false, h, m, (i.region.cols.loose[k], i.region.cols.free[k]), i.region.cols.parents[k], i.region.cols.height[k]);
+        let p = i.persistent.push(false, h, m, i.region.cols.loose[k], i.region.cols.parents[k], i.region.cols.height[k]);
         i.twins.push(r);
         debug_assert_eq!(i.w as usize + i.twins.len(), i.persistent.cols.nodes.len());
         if i.copies.len() <= k {
@@ -489,11 +482,11 @@ mod tests {
         let v = s.build(Var(3));
         assert_eq!(s.build(Var(3)), v);
         assert!(!v.in_region());
-        let f = s.build(Free(2));
-        let a = s.build(App(v, f));
-        assert_eq!((s.loose_at(a), s.free_at(a)), (4, 3));
-        let l = s.build(Lam(f, s.build(Var(0))));
-        assert_eq!((s.loose_at(l), s.free_at(l)), (0, 3));
+        let w = s.build(Var(1));
+        let a = s.build(App(v, w));
+        assert_eq!(s.loose_at(a), 4);
+        let l = s.build(Lam(w, s.build(Var(0))));
+        assert_eq!(s.loose_at(l), 2);
         let z = s.build(Sort(0));
         assert_eq!(s.loose_at(s.build(Pair(v, z, z))), 3, "a pair's family sits under a binder");
     }

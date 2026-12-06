@@ -151,7 +151,7 @@ pub fn record(setup: &Setup, key: &str, stmt: &Expr) {
     }
     let c = &setup.lemmas;
     c.built.fetch_add(1, Relaxed);
-    match (stmt.loose() == 0 && stmt.free() == 0).then(|| tatic_kernel::bin::write(stmt)) {
+    match (stmt.loose() == 0).then(|| tatic_kernel::bin::write(stmt)) {
         Some(Ok(b)) => c.recorded.lock().unwrap_or_else(|e| e.into_inner()).push((key.to_string(), b)),
         _ => {
             c.skipped.fetch_add(1, Relaxed);

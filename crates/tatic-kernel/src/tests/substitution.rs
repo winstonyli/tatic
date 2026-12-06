@@ -249,43 +249,27 @@ fn shift_keeps_closed_children_by_pointer() {
     assert!(node_key(&dom) == node_key(&closed));
 }
 
-/// Every node's cached `free` range is the one a walk finds, and a
-/// binder doesn't lower it (a `Free` is a level, not an index).
+/// A `Const` is a neutral atom: equal only to itself, and never to another
+/// `Const` or to a `Var` with the same number.
 #[test]
-fn free_matches_a_walk() {
-    let mut next = splitmix(31);
-    let mut with_free = 0;
-    for _ in 0..20_000 {
-        let e = random_term(&mut next);
-        let walk = free_ref(&e);
-        with_free += (walk > 0) as usize;
-        assert_eq!(e.free(), walk, "{e:?}");
-    }
-    assert!(with_free > 2_000, "only {with_free} terms had a Free");
-}
-
-/// The two new leaves are neutral atoms: each is equal only to itself,
-/// and never to the other kind or to a `Var` with the same number.
-#[test]
-fn const_and_free_are_equal_only_to_themselves() {
-    let (c0, c1, f0, f1) = (mk(Node::Const(0)), mk(Node::Const(1)), mk(Node::Free(0)), mk(Node::Free(1)));
+fn const_is_equal_only_to_itself() {
+    let (c0, c1) = (mk(Node::Const(0)), mk(Node::Const(1)));
     assert!(def_eq(&c0, &mk(Node::Const(0))));
-    assert!(def_eq(&f0, &mk(Node::Free(0))));
-    for (x, y) in [(&c0, &c1), (&f0, &f1), (&c0, &f0), (&c0, &var(0)), (&f0, &var(0))] {
+    for (x, y) in [(&c0, &c1), (&c0, &var(0))] {
         assert!(!def_eq(x, y), "{x:?} vs {y:?}");
         assert!(x != y, "{x:?} == {y:?}");
     }
 }
 
-/// Beta reduction substitutes for the bound `Var` only: a `Const` or a
-/// `Free` in the body, or in the argument, comes through unchanged.
+/// Beta reduction substitutes for the bound `Var` only: a `Const` in the
+/// body, or in the argument, comes through unchanged.
 #[test]
-fn beta_leaves_const_and_free_alone() {
-    let (c0, f1, f3) = (mk(Node::Const(0)), mk(Node::Free(1)), mk(Node::Free(3)));
+fn beta_leaves_const_alone() {
+    let (c0, c1, c3) = (mk(Node::Const(0)), mk(Node::Const(1)), mk(Node::Const(3)));
     let body = app(c0, var(0));
     assert_eq!(whnf(&app(lam(sort(0), c0), sort(0))), c0);
-    assert_eq!(whnf(&app(lam(sort(0), body), f3)), app(c0, f3));
-    assert_eq!(nf(&app(lam(sort(0), f1), var(5))), f1);
+    assert_eq!(whnf(&app(lam(sort(0), body), c3)), app(c0, c3));
+    assert_eq!(nf(&app(lam(sort(0), c1), var(5))), c1);
 }
 
 /// `subst_top`'s one pass (`docs/related-work/` §53) must give exactly

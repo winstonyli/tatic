@@ -226,7 +226,7 @@ pub(super) fn nf_in(s: &Spaces, e: &Expr) -> Expr {
 fn nf_whnf(s: &Spaces, w: &Expr) -> Expr {
     s.tick();
     grow(|| match s.node(w) {
-        Node::Var(_) | Node::Sort(_) | Node::Const(_) | Node::Free(_) => *w,
+        Node::Var(_) | Node::Sort(_) | Node::Const(_) => *w,
         n => s.mk(n.map_kids(|c, _| nf_in(s, &c))),
     })
 }

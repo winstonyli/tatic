@@ -27,7 +27,7 @@ fn tag(n: &Node<Expr>) -> u8 {
         Node::Sigma(..) => 11,
         Node::Pair(..) => 12,
         Node::SigRec { .. } => 13,
-        Node::Const(_) | Node::Free(_) => u8::MAX,
+        Node::Const(_) => u8::MAX,
     }
 }
 
@@ -52,7 +52,7 @@ fn get(b: &[u8], pos: &mut usize) -> Result<u64, String> {
     Err("varint too long".into())
 }
 
-/// The bytes of `e`; `Err` on a `Const` or `Free` (the format is for closed terms).
+/// The bytes of `e`; `Err` on a `Const` (the format is for closed terms).
 pub fn write(e: &Expr) -> Result<Vec<u8>, String> {
     let mut index: HashMap<u64, u64> = HashMap::new();
     let mut body = Vec::new();
@@ -71,7 +71,7 @@ pub fn write(e: &Expr) -> Result<Vec<u8>, String> {
         }
         let at = index.len() as u64;
         match n {
-            Node::Const(_) | Node::Free(_) => return Err(format!("not a closed term: {x:?}")),
+            Node::Const(_) => return Err(format!("not a closed term: {x:?}")),
             Node::Var(k) | Node::Sort(k) => {
                 body.push(tag(&n));
                 put(&mut body, k as u64);
@@ -185,6 +185,5 @@ mod tests {
         }
         assert!(read(&[1, 6, 1]).is_err(), "child before the first node");
         assert!(read(&[]).is_err(), "empty");
-        assert!(write(&app(mk(Node::Free(0)), sort(0))).is_err(), "a Free is not closed");
     }
 }

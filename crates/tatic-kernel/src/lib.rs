@@ -23,8 +23,8 @@
 //! of `Id`) and a `SigRec` projection whose defining equation holds by
 //! `refl` alone.
 //!
-//! Besides those formers a term has `Var` (de Bruijn index), `Free` (a level, for builder parameters) and `Const`
-//! (a postulate or definition in `Globals`).
+//! Besides those formers a term has `Var` (de Bruijn index) and `Const` (a postulate or definition in
+//! `Globals`).
 //!
 //! This is the trusted core: the proof pipeline (`proof`, `jit`) builds terms and has this module check them; nothing
 //! else decides equality or typing. Layout: this file declares the pieces and re-exports them; `expr` holds `Node`/`Expr`

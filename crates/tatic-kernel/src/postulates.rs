@@ -31,7 +31,7 @@ impl Postulates {
     }
     pub fn push(&mut self, ty: Expr) -> usize {
         let pos = self.globals.len();
-        assert!(ty.loose() == 0 && ty.free() == 0, "a postulate's type must be closed: {ty:?}");
+        assert!(ty.loose() == 0, "a postulate's type must be closed: {ty:?}");
         // docs/related-work/ §68: an ill-formed entry sat in the context unchecked
         // until a claim that used it failed. This also catches a postulate
         // referencing itself or a later one: `infer` checks it against
@@ -45,10 +45,10 @@ impl Postulates {
     }
     /// Adds a theorem: `proof` is checked against `ty` under the globals as they stand, then `ty` is pushed as an entry
     /// and its position returned (`get` it as a `Const`). Both must be closed, so a theorem cites only earlier entries,
-    /// never a scope's parameter; an entry means what its own builder checked, so a diverged clone cannot reuse it.
+    /// never a loose variable; an entry means what its own builder checked, so a diverged clone cannot reuse it.
     /// `Err` (nothing pushed) when the proof does not check.
     pub fn prove(&mut self, ty: Expr, proof: Expr) -> Result<usize, String> {
-        if ty.loose() != 0 || ty.free() != 0 || proof.loose() != 0 || proof.free() != 0 {
+        if ty.loose() != 0 || proof.loose() != 0 {
             return Err("a theorem's statement and proof must be closed".into());
         }
         self.check(&proof, &ty)?;

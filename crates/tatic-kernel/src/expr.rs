@@ -3,7 +3,7 @@ use super::*;
 // --- nodes -----------------------------------------------------------------
 //
 // A term is a handle (`Expr`) to its outermost node, and the node holds its children as handles, so every subterm is
-// a node and a term is a DAG. Each node caches its loose-variable and free-level ranges, computed from its children
+// a node and a term is a DAG. Each node caches its loose-variable range, computed from its children
 // when it is built: `shift` and `instantiate` read them to skip the subterms they would leave
 // unchanged, and keep those as they are (`docs/related-work/` §64).
 
@@ -18,11 +18,6 @@ pub enum Node<C> {
     /// numbered from the first, so neither a binder nor a later global
     /// renumbers it. Typed by `globals[l]`, which must be closed.
     Const(u32),
-    /// A builder scope's parameter, by a level no other parameter reuses.
-    /// Never typed: `infer` and `check` reject any term, expected type or
-    /// context entry with one in it, so a parameter that escapes its
-    /// scope fails the check instead of acting as an axiom.
-    Free(u32),
     /// `Pi(A, B)`: `B` is checked one binder deeper than `A` (i.e. `B` may
     /// mention the newly-bound variable of type `A` as `Var(0)`).
     Pi(C, C),
@@ -63,7 +58,7 @@ impl<C> Node<C> {
     pub fn for_kids<'a>(&'a self, mut f: impl FnMut(&'a C, bool)) {
         use Node::*;
         match self {
-            Var(_) | Sort(_) | Const(_) | Free(_) => {}
+            Var(_) | Sort(_) | Const(_) => {}
             Refl(a) => f(a, false),
             Pi(a, b) | Lam(a, b) | Sigma(a, b) => {
                 f(a, false);
@@ -99,7 +94,6 @@ impl<C> Node<C> {
             Var(k) => Var(k),
             Sort(k) => Sort(k),
             Const(k) => Const(k),
-            Free(k) => Free(k),
             Pi(a, b) => Pi(f(a, false), f(b, true)),
             Lam(a, b) => Lam(f(a, false), f(b, true)),
             App(a, b) => App(f(a, false), f(b, false)),
@@ -119,20 +113,19 @@ impl<C> Node<C> {
             Var(k) => (0, *k),
             Sort(k) => (1, *k),
             Const(k) => (2, *k),
-            Free(k) => (3, *k),
-            Pi(..) => (4, 0),
-            Lam(..) => (5, 0),
-            App(..) => (6, 0),
-            Id(..) => (7, 0),
-            Refl(..) => (8, 0),
-            J { .. } => (9, 0),
-            Sigma(..) => (10, 0),
-            Pair(..) => (11, 0),
-            SigRec { .. } => (12, 0),
+            Pi(..) => (3, 0),
+            Lam(..) => (4, 0),
+            App(..) => (5, 0),
+            Id(..) => (6, 0),
+            Refl(..) => (7, 0),
+            J { .. } => (8, 0),
+            Sigma(..) => (9, 0),
+            Pair(..) => (10, 0),
+            SigRec { .. } => (11, 0),
         }
     }
 
-    /// Whether `self` and `other` have the same outermost constructor (and index, for `Var`/`Sort`/`Const`/`Free`)
+    /// Whether `self` and `other` have the same outermost constructor (and index, for `Var`/`Sort`/`Const`)
     /// and `c` holds of each pair of children, in field order, stopping at the first that fails. Syntactic equality
     /// and `conv_whnf` are both this with a different `c`.
     pub fn same_shape(&self, other: &Node<C>, mut c: impl FnMut(&C, &C) -> bool) -> bool {
@@ -153,21 +146,16 @@ impl<C> Node<C> {
         ok
     }
 
-    /// One more than the largest loose `Var` index and one more than the largest `Free` level, from the children's
-    /// (`loose`, `free`): a binder child has one loose variable fewer out here, and a binder doesn't change `free` (a
-    /// `Free` is a level, not an index). Saturating, so `Var(u32::MAX)` doesn't wrap to "closed" (the range is exact
-    /// only below `u32::MAX`, which no real term reaches).
-    pub fn ranges(&self, loose: impl Fn(&C) -> u32, free: impl Fn(&C) -> u32) -> (u32, u32) {
+    /// One more than the largest loose `Var` index, from the children's: a binder child has one loose variable fewer
+    /// out here. Saturating, so `Var(u32::MAX)` doesn't wrap to "closed" (the range is exact only below `u32::MAX`,
+    /// which no real term reaches).
+    pub fn loose_range(&self, loose: impl Fn(&C) -> u32) -> u32 {
         match self {
-            Node::Var(k) => (k.saturating_add(1), 0),
-            Node::Free(l) => (0, l.saturating_add(1)),
+            Node::Var(k) => k.saturating_add(1),
             _ => {
-                let (mut l, mut f) = (0, 0);
-                self.for_kids(|c, under| {
-                    l = l.max(if under { loose(c).saturating_sub(1) } else { loose(c) });
-                    f = f.max(free(c));
-                });
-                (l, f)
+                let mut l = 0;
+                self.for_kids(|c, under| l = l.max(if under { loose(c).saturating_sub(1) } else { loose(c) }));
+                l
             }
         }
     }
@@ -197,11 +185,6 @@ impl Expr {
     /// One more than the largest loose `Var` index, 0 when closed (saturating at `u32::MAX`).
     pub fn loose(&self) -> u32 {
         with_spaces(|s| s.loose(self))
-    }
-
-    /// One more than the largest `Free` level, 0 when there is none (saturating).
-    pub fn free(&self) -> u32 {
-        with_spaces(|s| s.free(self))
     }
 
     /// Whether two or more nodes are built over this one (the memos' "worth remembering" test).
@@ -299,11 +282,6 @@ impl Spaces {
     #[inline(always)]
     pub(crate) fn loose(&self, e: &Expr) -> u32 {
         self.loose_at(self.res(e))
-    }
-
-    #[inline(always)]
-    pub(crate) fn free(&self, e: &Expr) -> u32 {
-        self.free_at(self.res(e))
     }
 
     #[inline(always)]

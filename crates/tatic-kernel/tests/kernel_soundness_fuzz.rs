@@ -141,7 +141,7 @@ fn replace_nth(e: &Expr, target: u32, counter: &mut u32, replacement: &Expr) -> 
         return *replacement;
     }
     match e.node() {
-        Node::Var(_) | Node::Sort(_) | Node::Const(_) | Node::Free(_) => *e,
+        Node::Var(_) | Node::Sort(_) | Node::Const(_) => *e,
         n => kernel::mk(n.map_kids(|c, _| replace_nth(&c, target, counter, replacement))),
     }
 }
@@ -176,7 +176,7 @@ fn to_consts(e: &Expr, n: u32, d: u32) -> Expr {
         Node::Var(k) if k < d => *e,
         Node::Var(k) if k - d < n => kernel::mk(Node::Const(n - 1 - (k - d))),
         Node::Var(k) => kernel::var(k - n),
-        Node::Sort(_) | Node::Const(_) | Node::Free(_) => *e,
+        Node::Sort(_) | Node::Const(_) => *e,
         m => kernel::mk(m.map_kids(|c, under| to_consts(&c, n, d + under as u32))),
     }
 }
@@ -196,7 +196,7 @@ fn to_globals(globals: &kernel::Globals) -> kernel::Globals {
 fn to_vars(e: &Expr, n: u32, d: u32) -> Expr {
     match e.node() {
         Node::Const(l) if l < n => kernel::var(d + (n - 1 - l)),
-        Node::Var(_) | Node::Sort(_) | Node::Const(_) | Node::Free(_) => *e,
+        Node::Var(_) | Node::Sort(_) | Node::Const(_) => *e,
         m => kernel::mk(m.map_kids(|c, under| to_vars(&c, n, d + under as u32))),
     }
 }
@@ -407,41 +407,5 @@ fn kernel_never_accepts_a_random_term_as_proving_an_unrelated_equality_in_consta
             Ok(Ok(())) => panic!("SOUNDNESS BUG: seed={seed} accepted {candidate:?} as proof of {claim:?}"),
             Err(_) => panic!("kernel::check_in panicked on seed={seed}: {candidate:?}"),
         }
-    }
-}
-
-/// A `Free` never checks: mutants of valid proofs (in constant form) with
-/// a `Free` spliced in are rejected against their own true claims, which
-/// they'd otherwise often still prove.
-#[test]
-fn a_term_with_a_free_never_checks() {
-    const SEEDS: u64 = 20_000;
-    let ctx = build_ctx();
-    let n = ctx.p.globals.len() as u32;
-    let g = to_globals(&ctx.p.globals);
-    let claims = [
-        kernel::id(ctx.a_ty, ctx.a, ctx.a),
-        kernel::id(ctx.a_ty, ctx.a, ctx.c),
-        kernel::id(ctx.a_ty, ctx.c, ctx.a),
-        kernel::id(ctx.a_ty, ctx.a, ctx.a),
-        kernel::id(ctx.b_ty, kernel::app(ctx.f, ctx.a), kernel::app(ctx.f, ctx.c)),
-    ];
-    let pool = valid_seed_pool(&ctx);
-    assert_eq!(claims.len(), pool.len(), "claims[i] must be the claim pool[i] proves");
-    for (i, claim) in claims.iter().enumerate() {
-        let proof = to_consts(&pool[i], n, 0);
-        let claim_c = to_consts(claim, n, 0);
-        kernel::check_in(&g, &kernel::Ctx::new(), &proof, &claim_c).unwrap_or_else(|e| panic!("pool[{i}] should check against claims[{i}] in constant form: {e}"));
-    }
-    for seed in 0..SEEDS {
-        let mut rng = Rng::new(0xF3EE_u64 ^ seed);
-        let i = rng.below(pool.len() as u32) as usize;
-        let proof = to_consts(&pool[i], n, 0);
-        let claim = to_consts(&claims[i], n, 0);
-        let total = count_nodes(&proof);
-        let mut c = 0;
-        let mutant = replace_nth(&proof, rng.below(total), &mut c, &kernel::mk(Node::Free(rng.below(3))));
-        let result = kernel::check_in(&g, &kernel::Ctx::new(), &mutant, &claim);
-        assert!(result.is_err(), "seed={seed}: {mutant:?} with a Free checked against {claim:?}");
     }
 }
