@@ -558,7 +558,7 @@ fn div_is_accepted_and_agrees_with_eval_at_the_domains_edges() {
     }
 }
 
-/// Past `MAX_GATE_WORK` the gate stops and the term is `NotCovered`, so it is not installed:`doubling(13)` (about twice
+/// Past `MAX_GATE_WORK` the gate stops and the term is `NotCovered`, so it is not installed: `doubling(13)` (about twice
 /// the anchor's work), and 16 self-calls before a 1920-term tail, which the per-site weight the cap replaced admitted
 /// at 3.5 times the anchor's work (decision e1).
 #[test]

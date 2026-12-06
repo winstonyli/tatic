@@ -433,9 +433,9 @@ A finding is cited by section or paragraph title, never by line (its lines drift
 - **One piece memo across `proof_open` calls** - what: each `machine/sim.rs#proof_open` starts a fresh
   `machine/statement.rs#Ctxt` and rebuilds its callees' statement pieces, 5.7 builds a position where the statement
   makes one: 26.2% of gate work on modules of 40 positions or more. One memo for the whole gate run would remove the
-  rebuilds. Why parked: unbuilt, and a piece may not be reusable under another head telescope. Trigger: the callee
-  spec's stage 3 (`docs/superpowers/specs/2026-12-03-callee-certificate-design.md`), which sends the over-budget terms
-  to the interpreter, or gate work becoming the JIT path's cost. Evidence: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)",
+  rebuilds. Why parked: unbuilt, and a piece may not be reusable under another head telescope. Trigger: gate
+  work becoming the JIT path's cost, or a hot over-budget term (stage 3 already sends over-budget terms to the
+  interpreter). Evidence: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)",
   verified 2026-12-04. Status: parked.
 - **One position per lambda and class** - what: occurrences of a lambda with the same callees at every site share a
   position. Measured: work 0.78 times on the 103 terms over 2^23 (40 then fit in 2^23, 98 in 2^24), 0.966 on the 1058,
