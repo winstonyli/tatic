@@ -62,6 +62,39 @@ fn every_closure_call_the_interpreter_makes_on_a_fixture_is_in_its_sites_class()
     println!("closure_containment fixtures: {read} terms read, {calls} closure calls, 0 violations");
 }
 
+/// The compile fuzz's generators (`testing/fuzz_gen.rs`) on a fixed list of seeds: `gen_program` (plain, tail and
+/// non-tail recursive, and closure-typed recursive terms) and the redex-rich terms, which hold closure arguments,
+/// partial applications and calls through a parameter.
+#[test]
+fn every_closure_call_the_interpreter_makes_on_a_generated_term_is_in_its_sites_class() {
+    use crate::testing::fuzz_gen::{gen_program, gen_redex_rich};
+    use tatic_rng::SplitMix64 as Rng;
+    const SEEDS: u64 = 400;
+    let (mut read, mut calls, mut bad) = (0, 0, vec![]);
+    for seed in 0..SEEDS {
+        for kind in 0..2 {
+            let mut rng = Rng::new(0x00C0_17A1_0000_u64 ^ (kind << 32) ^ seed);
+            let mut s = TermStore::new();
+            let h = if kind == 0 {
+                gen_program(&mut rng, &mut s).0
+            } else {
+                let e = gen_redex_rich(&mut rng, &mut s, 2, 4);
+                let inner = s.abs(e);
+                s.abs(inner)
+            };
+            let name = format!("kind {kind} seed {seed}");
+            if let Some(c) = contained(s, h, 50_000).unwrap_or_else(|e| panic!("{name}: {e}")) {
+                read += 1;
+                calls += c.calls;
+                bad.extend(c.violations.into_iter().map(|v| format!("{name}: {v:?}")));
+            }
+        }
+    }
+    assert!(bad.is_empty(), "a closure call entered a lambda its site's class lacks:\n{}", bad.join("\n"));
+    assert!(read > 0 && calls > 0, "{read} terms read, {calls} closure calls observed: the check saw nothing");
+    println!("closure_containment generated: {read} of {} terms read, {calls} closure calls, 0 violations", 2 * SEEDS);
+}
+
 /// Each census term (the hash first, the printed term last, tab-separated: `TATIC_TRACE_IN`) on `VALS`, to a step bound
 /// (`TATIC_TRACE_FUEL`, default 20000): terms run, closure calls observed, violations. A violation is a soundness
 /// finding about the reading, so the test fails on one after printing every term, site and callee.
