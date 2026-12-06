@@ -79,6 +79,23 @@ fn a_global_whose_type_is_open_is_rejected() {
     }
 }
 
+/// A redex under a lambda's domain, or as the expected type, checks: `check`
+/// compares a lambda's domain by `def_eq` and never infers it, and an
+/// `App`'s argument goes to `Checker::check`.
+#[test]
+fn redex_domains_and_expected_types_check() {
+    let g = two_globals();
+    let none = Ctx::new();
+    let unhide = |x: Expr| app(lam(mk(Node::Const(0)), x), mk(Node::Const(1)));
+    assert_eq!(check_in(&g, &none, &mk(Node::Const(1)), &unhide(mk(Node::Const(0)))), Ok(()));
+    assert_eq!(check_in(&g, &none, &lam(unhide(mk(Node::Const(0))), mk(Node::Const(1))), &pi(mk(Node::Const(0)), mk(Node::Const(0)))), Ok(()));
+    let arg_unhidden_dom = app(
+        lam(arrow(mk(Node::Const(0)), mk(Node::Const(0))), mk(Node::Const(1))),
+        lam(unhide(mk(Node::Const(0))), mk(Node::Const(1))),
+    );
+    assert_eq!(infer_in(&g, &none, &arg_unhidden_dom), Ok(mk(Node::Const(0))));
+}
+
 /// `check_in` checks its claim is a type before checking the proof, as
 /// Lean's `check_constant_val` and Coq's `infer_definition` do
 /// (docs/related-work/ §67). Without that, a malformed claim is "proved".
