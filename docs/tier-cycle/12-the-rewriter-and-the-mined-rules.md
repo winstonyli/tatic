@@ -1020,3 +1020,51 @@ goes and cut it; the cuts apply to every mine, with `lt` on top or not. Each nam
   reallocation of the cloned rule vector the insert then grows (a clone has no spare capacity) 137 more; together about
   1.1% of the mine's cycles. The other copies are spread: `JoinEq` splices in the join (442 counting their
   reallocations), hash-table probes, `ValueMemo::first_difference` and vector growth elsewhere.
+
+### `lt` on top recounted on today's main: the cost is still about 22x (f6, 2026-12-06)
+
+w1 and u1 (above) counted `lt` on top on main `29be459`/`328a604`, with a scoring visit cap of 100. Main has since moved to
+a cap of 50, the round table and the cleanup's lazy stream filter and join arena, so those counts were stale. Run
+`2026-12-06-f6-ltrecount2`, script `docs/runs/2026-12-06/scripts/ltrecount.sh`, table by
+`docs/runs/2026-12-06/scripts/ltrecount_table.py`, numbers `docs/runs/2026-12-06/ltrecount-summary.txt`. One exe built
+from `crates/` as of `96bf6f2`, run three ways at the default cap of 800 candidates, salts 1-3, counts only (not timed), one
+arm at a time, pinned to 4 CPUs (mask 451): A (no switch), U (`LT_ON_TOP=1`, the default 319 extras) and B
+(`LT_ON_TOP=1`, `LT_EXTRAS_N=728`). 0 of 6 arms failed in each gate; peak commit of the whole run 5597 MB. Held-out M and
+`held_lt` are summed over salts and loops, the ratios are against A.
+
+| arm | `held_lt` M | control held-out M | walk | match | op | job cpu | rules (9 loops), naming `lt` |
+|---|---|---|---|---|---|---|---|
+| A | 8802 | 3562 | 0.19 G | 1.34 G | 0.52 G | 659 s | 1351, 0 |
+| U | 6367 (-27.7%) | 3503 (-1.7%, better on 3 of 3 salts) | 0.35 G (1.81x) | 2.05 G (1.54x) | 0.79 G (1.51x) | 1016 s (1.54x) | 1622, 308 |
+| B | 824 (-90.6%) | 3421 (-4.0%, better on 3 of 3 salts) | 5.53 G (28.5x) | 30.0 G (22.5x) | 8.39 G (16.1x) | 6806 s (10.3x) | 3674, 2191 |
+
+| salt | U `held_lt` cut | U control | U matches | B `held_lt` cut | B control | B matches | B walk |
+|---|---|---|---|---|---|---|---|
+| 1 | -21.4% | -0.2% | 1.61x | -92.2% | -5.4% | 25.7x | 30.3x |
+| 2 | -28.9% | -0.5% | 1.51x | -89.7% | -1.5% | 22.5x | 29.5x |
+| 3 | -32.7% | -4.2% | 1.50x | -90.0% | -4.8% | 19.8x | 26.2x |
+
+Against the old counts (w1 and u1, A = AD8 at 800):
+
+| | old (w1, u1) | now (f6) |
+|---|---|---|
+| U `held_lt` cut | -28.4% | -27.7% |
+| U control | +0.9%, worse on 3 of 3 | -1.7%, better on 3 of 3 |
+| U matches | 1.59x | 1.54x |
+| B `held_lt` cut | -90.6% (828) | -90.6% (824) |
+| B control | -0.8% | -4.0% |
+| B matches / walk | 25.7x / 33.8x | 22.5x / 28.5x |
+| B job cpu | 10908 s against 578 s (18.9x), 2 arms at a time | 6806 s against 659 s (10.3x), one at a time on 4 CPUs |
+
+- **"Well under 26x" did not change.** B's matches fell to 22.5x (19.8-25.7x by salt) and walk to 28.5x, because the cap of
+  50 and the cleanup cut both arms' work, B's more (B 54.4 G to 30.0 G matches, -45%; A 2.12 G to 1.34 G, -37%). Job CPU
+  fell from 18.9x to 10.3x, but job CPU was taken on 4 CPUs at another load, so only the counts are firm (a timed A/B
+  would confirm the CPU ratio; not run). B still serves 361-378 `lt` candidates a
+  mine and mines 2191 `lt`-naming rules in 9 loops (712-752 a salt, in 1213-1239), so the cost is still the scoring of
+  `lt` candidates over the `lt` laws (y2), now at about 22x the matches.
+- **The control no longer rises.** At the default extras (U) it is -1.7% where u1 had +0.9%, and B is -4.0% against
+  -0.8%. A's own control rose to 3562 from 3502 (main's changes), so both cuts read larger than before; the sign held
+  on 3 of 3 salts for each. The `held_lt` cuts are unchanged to 0.7 points.
+- **Limits.** No A/A run (the template has none; the gate's counts repeated to a few ppm in w1's MC against CD8). Pinned to
+  4 CPUs, counts only, so job CPU and wall are not comparable to w1's. The exe is the one commit's; the `lt` share a
+  mine is served is unchanged (`streams::lt_share`).
