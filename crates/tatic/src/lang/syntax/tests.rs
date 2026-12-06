@@ -286,23 +286,10 @@ fn higher_order_let_chain_evaluates_like_the_inlined_sample() {
     // conversion (see its module docs) handles this correctly -- it
     // compiles and runs, not just falls back to the interpreter.
     //
-    // A second, later finding, once `proof::prove_closure_expr_instance`
-    // existed: this term's outer `inc` parameter is never actually
-    // *called* anywhere in its own body (`inc` is only ever passed
-    // along, as a plain value, to `twice`) -- so `param_types_for`
-    // classifies it `None` (Int) for exactly the same reason it
-    // classifies a genuinely inconsistent parameter that way (see
-    // `shape::ArityUse`'s own docs): "never assigned a single
-    // static arity", whether that's because it's never called at all
-    // or because it's called at two disagreeing ones. `denote_closure`'s
-    // own *universal* proof still declines this (the same `Int`
-    // classification makes its own per-argument type check fail once
-    // it sees `inc` is actually a `Clo`), but the per-instance
-    // strategy's inlining doesn't care *why* a parameter was
-    // classified `None` -- only that the concretely-supplied argument
-    // disagrees with it -- so it picks this shape up too, entirely as
-    // a side effect of the same mechanism built for the inconsistent-
-    // arity case, not a separate one.
+    // A second, later finding: this term's outer `inc` parameter is
+    // never actually *called* anywhere in its own body (`inc` is only
+    // ever passed along, as a plain value, to `twice`). The gate reads
+    // the fragment as it reads any other, so the term is installed.
     let mut s = TermStore::new();
     let parsed = parse(&mut s, "(let (inc (lam (y) (add y 1))) (let (twice (lam (f x) (f (f x)))) (twice inc 5)))").unwrap();
     assert_eq!(eval::apply_term(&s, parsed, &[]).unwrap(), 7);
@@ -312,7 +299,7 @@ fn higher_order_let_chain_evaluates_like_the_inlined_sample() {
     assert_eq!(jit.apply(&s, parsed, &[]).unwrap(), 7);
     assert!(
         jit.is_kernel_verified(parsed),
-        "prove_closure_expr_instance's own inlining covers this now, as a side effect of the inconsistent-arity mechanism -- see this test's own updated comment"
+        "the gate accepts this term (its fragment is read as the gate reads any other), so it is installed"
     );
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);

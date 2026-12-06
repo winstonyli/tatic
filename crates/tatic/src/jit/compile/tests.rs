@@ -245,8 +245,7 @@ fn calling_a_closure_reached_through_a_captured_free_variable_compiles() {
     // from the enclosing scope (not `y`, its own parameter) --
     // exercises the widened call-site support: calling a closure
     // reached through a captured free variable, not just through one
-    // of the calling function's own parameters (see
-    // `infer_closure_arities`'s docs).
+    // of the calling function's own parameters.
     let mut s = TermStore::new();
     let top = source(&mut s, "((let (cb (lam (z) (add z 1))) (lam (x) (let (y x) (cb y)))) 5)");
 
@@ -268,10 +267,9 @@ fn calling_a_closure_reached_through_a_captured_free_variable_compiles() {
 /// (`f(1)` under-applying a real 2-ary `f` gives a `Clo`, never an
 /// `Int`). Every runnable test below instead wraps both calls in an `if`
 /// whose condition is a *constant* (`0 < 1` or its negation) -- `f`
-/// still gets classified `ArityUse::Inconsistent` (the scan walks both
-/// branches structurally, regardless of which one a constant condition
-/// will take at runtime), but only the one, well-typed branch ever
-/// *executes*. A module whose closure values take two arguments is not
+/// still is called at two arities (both branches are read structurally,
+/// regardless of which one a constant condition will take at runtime),
+/// but only the one, well-typed branch ever *executes*. A module whose closure values take two arguments is not
 /// unary, so `build` declines it. A closed literal is inlined by
 /// `specialise`, which leaves no closure value; a capturing one is not,
 /// and `compile_specialised` compiles the curry rewrite's unary term
@@ -450,8 +448,8 @@ fn curried_application_is_indistinguishable_from_multi_arg_calls() {
     // `unwind_app_spine` can't tell those apart (nothing here could,
     // without adding real arity-annotated types), so this compiles as
     // "call f with 2 args" -- which is what it actually gets treated
-    // as by every other part of this module (`infer_closure_arities`
-    // included) too, not just an oversight in one place. No closure value
+    // as by every other part of this module too, not just an oversight
+    // in one place. No closure value
     // reaches `f` here, so the module is unary (`Reach::nest`) and the
     // call is emitted as two nested one-argument calls.
     let mut s = TermStore::new();
@@ -519,10 +517,10 @@ fn a_let_bound_self_recursive_function_compiles_and_matches_interpreter() {
     // recursive function passed through the *same* "combinator"
     // machinery a plain lambda value already uses (registered,
     // called via a shared table index), not a special case.
-    // Regression test: scan_for_closure_calls used to panic
-    // (`unreachable!`) the moment it encountered a bare `Rec` value
-    // here -- `Rec` was never actually "handled above" the way its
-    // own comment claimed, only `Abs` was.
+    // Regression test: a closure-arity scan (deleted in the commit
+    // `proof: delete the model provers`) used to panic (`unreachable!`)
+    // the moment it encountered a bare `Rec` value here -- `Rec` was never
+    // actually "handled above" the way its own comment claimed, only `Abs` was.
     let mut s = TermStore::new();
     let applied = let_bound_factorial_10(&mut s);
 

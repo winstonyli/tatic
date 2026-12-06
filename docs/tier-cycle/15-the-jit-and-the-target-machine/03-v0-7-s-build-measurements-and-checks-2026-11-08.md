@@ -23,7 +23,7 @@ thread of a parallel suite); the 8 edges run ignored since (`op_table_agrees_at_
 the `karrow` fix, `mul` 4.9-6.0 s of it, so that fix did not touch `mul`'s circuit check). The ignored n = 8 test runs all 65,536 pairs per row and passed in 47 s, `mul` 26 s of it
 (run `2026-11-08-v07-op-table-n8`).
 
-**The gate's costs, and the rules they triggered.** `proof/gate.rs` proves the emitted body of a fragment term equal to
+**The gate's costs, and the rules they triggered.** `gate.rs` proves the emitted body of a fragment term equal to
 the source at n = 64 (`gate`); its tests accept the 5 Goal 1 terms and 4 more, and reject every Goal 2 mutation and a
 `Raw` line. Spec section 8's measurements ran on the production statement builder and check (`measure_gate_costs`,
 run `2026-11-08-v07-gate-measure_gate_costs`; tatic's test profile is optimized with debug info), build ms + check ms:

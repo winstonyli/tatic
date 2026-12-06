@@ -20,7 +20,7 @@ them stay in the sections cited.
 ### Against the repo's own concept
 The first substantive commit (f040e28, 2026-09-18) and `README.md` describe a JIT that installs a compiled form once
 it is proved equal on a formalized target machine; that held through v0.12, narrowed to the compiled fragment of
-`docs/types.md` (first-order Int arithmetic with self-recursion and closures) over wasm. The mined rules still find no
+`docs/types.md` (deleted in the commit `docs: one prover; types.md folded into proven.md`; before it: `git show d7e0540:docs/types.md`) (first-order Int arithmetic with self-recursion and closures) over wasm. The mined rules still find no
 work in the JIT's programs (`PARKED.md`, "Compile hot transformations, with learned compilations (lowering rules mined
 by target cost)", rechecked 2026-11-19), so the goal 2 gains since 2026-11-20 (held-out misses, retired instructions)
 are measured on church-bv's own law corpus and have no consumer in goal 1. Reading (an inference, not measured): the

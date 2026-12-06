@@ -37,7 +37,7 @@ Goal 1 of `ROADMAP.md` now says so and links here.
   IR, model prover), about 2.4k are wasm-only, and about 5.2k are mixed. These figures are a judgement per file; the
   file sizes were checked, the sums were not.
   - church-bv reaches tatic-wasm only through `tatic_wasm::encoding`, which holds bit-vector terms and not wasm.
-  - The pre-v0.7 model prover (`crates/tatic/src/proof.rs` and `proof/` apart from the v0.7 `proof/gate.rs`) imports
+  - The pre-v0.7 model prover (`crates/tatic/src/proof.rs` (deleted in the commit `gate: fold the proof module into gate`; the gate is now `crates/tatic/src/gate.rs`) and `proof/` apart from the v0.7 `gate.rs`) imports
     nothing from wasm. It mirrors
     `lower_wat.rs`'s closure-environment convention in intent (`proof/closures.rs`).
 - **The machine is scattered.** One instruction lives in five places in `crates/tatic-wasm/src/wasm.rs`: the `Ins`

@@ -327,6 +327,8 @@ Not worth extending, by reading (no gate row was run with and without a table).
   today's exe-identity trust. Deleted: the scope stack, `bind`/`open` in church-bv, the `LEMMA_TABLE` switch and the
   test-only `discharge`; about 15-25 lines, not counting test rewrites. The checker gains no line (the `Const` rule
   exists), and the kernel loses nothing: `crates/tatic`'s universal proofs keep scopes, `Free` and `check_open`.
+  (2026-12-05: the universal proofs are gone; the scope API (`Scope`, `Binder`, `open`/`bind`/`close`/`abandon`, `check_open`,
+  `infer_open`) was deleted in the commit `kernel: delete the scope API (its last user, universal.rs, is gone)`; `Node::Free` followed in the commit `kernel: delete Node::Free (no producer since the scope API)`.)
 - **Weighed and cut from u1:** a kernel `lam_const` and a `close` that fold the table back into one closed term (about
   22 builder lines), and a `postulated` set with a job flag (nothing would read it). A test that replays the table,
   `prove`ing each stored proof in order into a fresh `Postulates`, audits every entry with no kernel code; it gives up
@@ -349,6 +351,7 @@ u1 at its smallest, on main. `Postulates::prove` (from the spike, with its five 
 checker is untouched. A church-bv job's `Lemmas` holds one `Postulates`: `shared_lemma` adds a built lemma with
 `Lemmas::prove` and a cached statement with `Lemmas::postulate`, and returns the entry's `Const`. Deleted: the scope stack
 (`params`), `discharge`, the `LEMMA_TABLE` switch and every scope call in church-bv; `lemma_param_check.sh` keeps them out.
+(2026-12-05: with the scope API and `Node::Free` deleted that guard has nothing left to catch; it was replaced by `one_prover_check.sh` in the commit `check: one_prover_check replaces lemma_param_check; stage 3 result`.)
 The test-only `replay` proves every kept proof again into a fresh table and refuses a postulate; it replaces the
 discharge tests, and the machine's tree-proof pins keep their outer sizes and digests, losing only the closed-term size
 (`whole`). Suite: church-bv 205 passed, kernel 119 (run `2026-11-30-w1-tests`); a `rule-set-kernel-check` on 60 laws

@@ -6,9 +6,9 @@ costs the spike measured hold on the build? Branch `partial-row`, plan
 `docs/superpowers/plans/2026-11-13-partial-row-and-gcd.md`.
 
 - **Verdicts.** `gcd` and `gcd_with_two_base_cases` go from `NotCovered` to `Accepted`; no other row of
-  `proof/tests/baseline.rs#VERDICTS` moves (run `2026-11-13-t4-verdicts` diffed exactly those two rows). Also accepted:
+  `gate/tests/baseline.rs#VERDICTS` moves (run `2026-11-13-t4-verdicts` diffed exactly those two rows). Also accepted:
   `\a b. if a % b == 0 then a else b`, a module whose callee holds `%`, and a `%` in a proved loop
-  (`proof/tests/loop_form.rs#the_shipped_loops_install_in_loop_form`). The mutants `factorial: mul -> mod` and `gcd: mod -> add` are rejected at the
+  (`gate/tests/loop_form.rs#the_shipped_loops_install_in_loop_form`). The mutants `factorial: mul -> mod` and `gcd: mod -> add` are rejected at the
   walk ("branch conditions differ").
 - **The guard's controls** (`machine/sim/tests.rs`): a source whose guard differs from the table's (always taken, or with
   `k(op x y)` in place of `z` as its else) is refused by the walk, and outside the domain both sides answer `z` (`out_of_domain_answers_z`; it failed with the
@@ -17,7 +17,7 @@ costs the spike measured hold on the build? Branch `partial-row`, plan
   reproduces the spec's "Cost" table (its section 7) exactly, check/build work: `capturing_closure_loop` 9288/7275,
   `straight_line` 29241/4530, `held_out_b` 31449/7568, `doubling(6)` 26170/19762, `doubling(12)` 1346914/1074514,
   gcd 61609/7037, `gcd_with_two_base_cases` 62100/7613.
-- **`%` chains are linear** (`proof/tests/gate.rs#gate_work_is_linear_in_a_mod_chain`, check and build under 2.2x per
+- **`%` chains are linear** (`gate/tests/gate.rs#gate_work_is_linear_in_a_mod_chain`, check and build under 2.2x per
   doubling, as the `if` chain). Check/build work at depths 16, 32, 64: `a % (b % (a % .. b))` 64944/8322,
   71432/13618, 84408/24210; `((b % a) % b) % ..` 63983/7893, 69303/12669, 79943/22221. The check is nearly flat
   (1.10x, 1.18x right; 1.08x, 1.15x left) on a large fixed part; the build grows 1.6x to 1.8x. The `if` chain's numbers
@@ -35,7 +35,7 @@ costs the spike measured hold on the build? Branch `partial-row`, plan
   failures are older than this branch, which touches neither cause: `a_large_check_does_not_churn_stack_segments`
   overflows `encoding::lit`'s `u128` shift at n = 256 in a debug build (its doc says to run it with `--release`, where
   it passes, 1 segment switch: `t8-wasm-stack-release`), and `measure_gate_costs` and `measure_stack_2mb` build
-  `doubling(13)`, which is over `MAX_GATE_TREE` since v0.8 (`proof/tests/gate.rs#a_term_over_the_budget_is_not_covered`
+  `doubling(13)`, which is over `MAX_GATE_TREE` since v0.8 (`gate/tests/gate.rs#a_term_over_the_budget_is_not_covered`
   pins it as `NotCovered`). Since `aa9e1b8` the two measure tests stop at `doubling(12)` and pass (run
   `2026-11-13-m1-measure-tests`).
 

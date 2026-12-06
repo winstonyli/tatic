@@ -6,7 +6,7 @@
 
 This document is not a design proposal — it's a record of the formal-logic
 and compiler-runtime landscape surveyed while scoping possible future work
-(see `PARKED.md`, and `docs/types.md` for what this
+(see `PARKED.md`, and `docs/types.md` (deleted in the commit `docs: one prover; types.md folded into proven.md`; before it: `git show d7e0540:docs/types.md`) for what this
 project's own type system actually is), kept for whoever picks one of
 those directions up next. Every connection below is drawn deliberately:
 either "this is the established solution to a problem tatic currently has

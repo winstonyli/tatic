@@ -37,8 +37,7 @@ pub fn gcd(s: &mut TermStore) -> Hash {
 }
 
 /// Deeper than `gcd`: two base leaves and one tail leaf reached via a
-/// depth-2 path, exercising `prove_tail_recursive_universal`'s per-leaf
-/// `Ev` construction instead of the single-base/single-tail special case.
+/// depth-2 path, instead of the single-base/single-tail shape of `gcd`.
 pub fn gcd_with_two_base_cases(s: &mut TermStore) -> Hash {
     source(s, "(rec f (a b) (if (eq a 0) b (if (eq b 0) a (f b (mod a b)))))")
 }
@@ -90,7 +89,7 @@ pub fn closure_typed_loop_carried_parameter_loop(s: &mut TermStore, iters: i64) 
 /// Identical to `closure_typed_loop_carried_parameter_loop` -- same loop,
 /// same `iters` iterations, same hot `g x` call each one -- with exactly
 /// one addition: a dead (never reached, `1 < 0` is always false) extra
-/// call site for `g` at arity 2, which makes `g` `ArityUse::Inconsistent`.
+/// call site for `g` at arity 2, which makes `g` called at two arities.
 /// Its closures all take one argument, so `compile::build` nests the dead
 /// `g x 999` (unary nesting, decision m6′, 2026-11-14).
 pub fn inconsistent_arity_loop_carried_parameter_loop(s: &mut TermStore, iters: i64) -> Hash {
@@ -159,35 +158,24 @@ pub fn a_pap_capturing(s: &mut TermStore) -> Hash {
 
 /// Iterate a closure-typed parameter `n` times, starting at `x`:
 /// tail-recursive, threading `g` (a `Clo_1`-typed parameter, called each
-/// iteration) through the recursion unchanged -- the fragment
-/// `prove_tail_recursive_universal`'s `param_types` extension covers.
+/// iteration) through the recursion unchanged.
 /// Bare, unlike `closure_typed_loop_carried_parameter_loop`, which is
-/// built for *execution*: the universal proof's cost depends only on the
-/// function's own leaf/call structure, never on a concrete argument.
+/// built for *execution*.
 pub fn iterate(s: &mut TermStore) -> Hash {
     source(s, "(rec f (n g x) (if (le n 0) x (f (sub n 1) g (g x))))")
 }
 
-/// The loop of `proof::tests`'
-/// `a_non_tail_self_call_carrying_an_inconsistently_classified_closure_parameter_gets_a_per_instance_proof`
-/// without its dead call site (`if 1 < 0 then g x 999 else`), so `g` is
-/// consistently classified here; fully saturated (arity 0) so `prove_closure_expr_instance` can be
-/// called with `&[]` directly. `n = 20` sits well under
-/// `DynBudget::recursion_depth`'s bound (`50`), giving this a real, if
-/// modest, non-tail recursion depth without risking a decline.
+/// A non-tail loop carrying a closure parameter `g` that is always called at
+/// one arity; fully saturated (arity 0), so it is applied with `&[]`
+/// directly. `n = 20` gives a real, if modest, non-tail recursion depth.
 pub fn non_tail_closure_carrying_recursion(s: &mut TermStore) -> Hash {
     source(s, "((rec f (n g x) (if (le n 0) x (add 1 (f (sub n 1) g (g x))))) 20 (lam (y) (add y 1)) 0)")
 }
 
-/// The loop of `proof::tests`'
-/// `branching_non_tail_self_calls_carrying_an_inconsistently_classified_closure_parameter_get_a_per_instance_proof`
-/// without its dead call site (`if 1 < 0 then g 0 999 else`), so `g` is
-/// consistently classified here: a *branching* non-tail trace (two self-calls per interior leaf). Unlike
-/// the single-call shape above, `DynBudget::recursion_depth` here bounds
-/// the *total* number of self-calls across the whole trace (the budget
-/// never refunds on return), which grows with the size of the recursion
-/// tree, not its depth -- `n = 6` keeps that total (`2 * fib(n+1) - 1 =
-/// 25`) under the shared bound of `50`.
+/// A *branching* non-tail loop (two self-calls per interior leaf) carrying a
+/// closure parameter `g` that is always called at one arity. The number of
+/// self-calls grows with the size of the recursion tree, not its depth --
+/// `n = 6` keeps it (`2 * fib(n+1) - 1 = 25`) small.
 pub fn branching_non_tail_closure_carrying_recursion(s: &mut TermStore) -> Hash {
     source(s, "((rec f (n g) (if (le n 1) (g n) (add (f (sub n 1) g) (f (sub n 2) g)))) 6 (lam (y) (add y 1)))")
 }

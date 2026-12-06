@@ -59,7 +59,6 @@ fn write_expr<F: Fn(&Expr, &mut fmt::Formatter<'_>) -> fmt::Result>(n: &Node<Exp
         Node::Var(k) => write!(f, "#{k}"),
         Node::Sort(i) => write!(f, "Type{i}"),
         Node::Const(l) => write!(f, "@{l}"),
-        Node::Free(l) => write!(f, "${l}"),
         Node::Pi(a, b) => write!(f, "(Pi {:?}. {:?})", c(a), c(b)),
         Node::Lam(a, b) => write!(f, "(\\{:?}. {:?})", c(a), c(b)),
         Node::App(g, a) => write!(f, "({:?} {:?})", c(g), c(a)),

@@ -1,3 +1,7 @@
+//! The gate is the one prover: a compiled term is installed only on `Verdict::Accepted`, the kernel's check of the
+//! emitted instruction list itself (`jit.rs#prove_install`). The model provers this crate once held (a kernel model of
+//! the interpreter's and the compiler's readings, per term shape) are deleted; see `docs/proven.md`.
+//!
 //! The gate (v0.8; `docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, D3, D4): the kernel checks that the
 //! instruction list the JIT prints, run on `tatic_wasm`'s machine at n = 64, simulates the source term for every
 //! fuel. The statement is `tatic_wasm::machine::statement`'s (trusted); `tatic_wasm::machine::sim::prove` (untrusted)
@@ -6,7 +10,7 @@
 //! every Word site by the row's `dom` through the walk's probe (`choose(dom x y, K, z)`), so a wrong
 //! row is the table check's to catch (`jit/op_table_tests.rs`), not the gate's. The answer is a `Verdict`: what the
 //! source reading takes is `Accepted` or `Rejected` for good; the rest, and a run over `MAX_GATE_WORK` kernel work, is
-//! `NotCovered` and goes to `kernel_verify`.
+//! `NotCovered`, and the term runs interpreted (`jit.rs#prove_install`).
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -25,6 +29,9 @@ use crate::lang::term::{Hash, TermStore};
 
 pub(crate) mod reach;
 use reach::{Positions, Reach};
+
+#[cfg(test)]
+pub(crate) mod tests;
 
 const N: usize = 64;
 
@@ -49,8 +56,8 @@ pub enum Layer {
 }
 
 /// The gate's answer. `NotCovered` is decided from the source and the registry-derived module, never from the
-/// instruction list, or by the work cap (`MAX_GATE_WORK`, which counts the whole run, machine side too), and goes to
-/// `kernel_verify`; for a covered term the verdict is final.
+/// instruction list, or by the work cap (`MAX_GATE_WORK`, which counts the whole run, machine side too), and the term runs
+/// interpreted; for a covered term the verdict is final.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Accepted,
@@ -200,7 +207,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
         // a closure value, packed as the lowering packs it: its captures stored in a record, `extend`ed and shifted into
         // the high half, the position in the low half. A `rec`'s too: its self binder is no capture (`free_vars` starts
         // past it), and a body that uses it as a value is refused by the compiler and by `read_var`
-        Shape::Combinator { .. } => closure_word(rd, h),
+        Shape::Combinator => closure_word(rd, h),
         _ => None,
     }
 }
@@ -409,7 +416,7 @@ pub fn gate(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) 
     gate_within(MAX_GATE_WORK, table, store, h, frag)
 }
 
-/// `gate` with the work cap `budget` (the census replay's, `proof/tests/replay.rs`, takes a larger or smaller one).
+/// `gate` with the work cap `budget` (the census replay's, `gate/tests/replay.rs`, takes a larger or smaller one).
 pub fn gate_within(budget: u64, table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
     scoped(|| {
         within_work(budget, || match build(table, store, h, frag) {

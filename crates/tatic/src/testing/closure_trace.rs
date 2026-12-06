@@ -1,5 +1,5 @@
 //! The containment check's tracer: an interpreter that records every closure call a run makes, and the check that each
-//! call entered a member of its site's class in the gate's reading (`proof/gate/reach.rs#closures`).
+//! call entered a member of its site's class in the gate's reading (`gate/reach.rs#closures`).
 //!
 //! Why: since stage 2 the compiler and the gate share one reading of which lambdas a closure call site can reach, and the
 //! per-site classes become the wasm dispatch tables. A class that is too small has no differential left: the gate would
@@ -37,7 +37,7 @@ use tatic_kernel::grow;
 
 use crate::lang::eval::{apply_term, EvalError};
 use crate::lang::term::{Hash, PrimOp, Term, TermStore};
-use crate::proof::gate::reach::Reach;
+use crate::gate::reach::Reach;
 
 /// What this file's walk makes of a term.
 enum Node {

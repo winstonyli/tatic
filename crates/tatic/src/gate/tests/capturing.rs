@@ -8,7 +8,7 @@ use super::gate_mutants::{args_swapped, get, konst};
 use crate::jit::compile::CompiledFragment;
 use crate::jit::JitEngine;
 use crate::lang::term::TermStore;
-use crate::proof::gate::{Layer, Verdict};
+use crate::gate::{Layer, Verdict};
 use crate::support::samples::factorial;
 use crate::testing::ins_mutate::{arities, count_call_sites, edit_call_site, with_entry, with_record};
 use crate::testing::test_corpus as tc;

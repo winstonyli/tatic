@@ -1,4 +1,4 @@
-//! The gate (`proof::gate`): the covered terms' emitted bodies are `Accepted`, mutated bodies `Rejected` (spec Goal 2),
+//! The gate (`gate`): the covered terms' emitted bodies are `Accepted`, mutated bodies `Rejected` (spec Goal 2),
 //! and what the source reading does not take is `NotCovered`.
 
 use tatic_wasm::machine::Ins;
@@ -6,7 +6,7 @@ use tatic_wasm::machine::Ins;
 use crate::jit::compile::{compile_specialised, CompiledFragment};
 use crate::lang::term::{Hash, PrimOp, TermStore};
 use crate::jit::JitEngine;
-use crate::proof::gate::{build, gate, Layer, Verdict, MAX_GATE_WORK};
+use crate::gate::{build, gate, Layer, Verdict, MAX_GATE_WORK};
 use crate::support::samples::{
     a_capturing_closure_call, a_pap_capturing, capturing_closure_loop, factorial, fib, inc, partial_application_loop,
     redundant_arithmetic_recursion, source, straight_line,
@@ -400,7 +400,7 @@ pub(super) fn big<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> 
 pub(super) fn applies_like_eval(s: &TermStore, h: Hash, argss: &[&[i64]]) {
     let mut jit = JitEngine::new();
     for args in argss {
-        let (got, want) = (jit.apply(s, h, args), crate::proof::eval::apply_term(s, h, args));
+        let (got, want) = (jit.apply(s, h, args), crate::lang::eval::apply_term(s, h, args));
         // a failure is a failure whichever kind the two report (the JIT traps where the evaluator says DivisionError)
         assert!(got == want || (got.is_err() && want.is_err()), "args={args:?}: {got:?} vs {want:?}");
     }
@@ -529,7 +529,7 @@ fn covered_code_with_an_unreadable_line_or_ill_formed_is_rejected_and_not_instal
         let f = with_entry(compiled(&factorial).2, |e| tatic_wasm::machine::Entry { code: bad, ..e });
         let v = gate(tatic_wasm::wasm::table(), &s, h, &f);
         assert!(matches!(v, Verdict::Rejected(Layer::Shape, _)), "{what}: {v:?}");
-        assert!(!JitEngine::prove_install(&s, h, &f, crate::verify::typing::well_typed(&s, h, f.arity).unwrap()), "{what} was installed");
+        assert!(JitEngine::prove_install(&s, h, &f, crate::verify::typing::well_typed(&s, h, f.arity).unwrap()).is_err(), "{what} was installed");
     }
 }
 
@@ -558,7 +558,7 @@ fn div_is_accepted_and_agrees_with_eval_at_the_domains_edges() {
     }
 }
 
-/// Past `MAX_GATE_WORK` the gate stops and the term is `NotCovered`, for the chain to decide: `doubling(13)` (about twice
+/// Past `MAX_GATE_WORK` the gate stops and the term is `NotCovered`, so it is not installed: `doubling(13)` (about twice
 /// the anchor's work), and 16 self-calls before a 1920-term tail, which the per-site weight the cap replaced admitted
 /// at 3.5 times the anchor's work (decision e1).
 #[test]
@@ -670,7 +670,7 @@ fn extra_calls_in_covered_code_are_rejected_not_uncovered() {
         let f = with_entry(compiled(&factorial).2, |e| tatic_wasm::machine::Entry { code: bad, ..e });
         let v = gate(tatic_wasm::wasm::table(), &s, h, &f);
         assert!(matches!(v, Verdict::Rejected(..)), "{what}: {v:?}");
-        assert!(!JitEngine::prove_install(&s, h, &f, crate::verify::typing::well_typed(&s, h, f.arity).unwrap()), "{what} was installed");
+        assert!(JitEngine::prove_install(&s, h, &f, crate::verify::typing::well_typed(&s, h, f.arity).unwrap()).is_err(), "{what} was installed");
     }
 }
 
@@ -795,7 +795,7 @@ pub(super) fn checked(s: &TermStore, h: Hash) -> Option<Built> {
 /// `build_unchecked` at the gate's positions with the classes of the width rule (`testing::width_reach::by_width`): a
 /// module whose closure calls may reach another width, which the gate's reading declines.
 pub(super) fn unchecked(s: &TermStore, h: Hash) -> Option<Built> {
-    let positions = crate::proof::gate::reach::positions(s, h)?;
+    let positions = crate::gate::reach::positions(s, h)?;
     let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions)?;
     let sites = crate::testing::width_reach::by_width(&m);
     Some((m, sources, sites))
@@ -817,7 +817,7 @@ pub(super) fn lowered_with(src: &str, builder: fn(&TermStore, Hash) -> Option<Bu
 
 /// Whether the gate reads the module's closure calls nested (`Reach::nest`); false too when it cannot read the term.
 pub(super) fn nests(s: &TermStore, h: Hash) -> bool {
-    crate::proof::gate::reach::closures(s, h).is_some_and(|r| r.nest)
+    crate::gate::reach::closures(s, h).is_some_and(|r| r.nest)
 }
 
 /// m6: with every closure value at arity 1, `build` nests `f 1 2` as `(f 1) 2` and the gate reads it as nested `Apply`s.

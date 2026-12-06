@@ -16,12 +16,11 @@
 //!    (`typing::well_typed`: compiled code can't tell an `Int` from a
 //!    closure, see `docs/related-work/` §38), it agrees with the interpreter
 //!    (the reference semantics) on a battery of sample inputs, *and*
-//!    the kernel checked a theorem covering every input
-//!    (`prove_install`). Every input means every `Int`: a
-//!    theorem that types a parameter as a closure doesn't count (§42). A term that passes only the samples is
-//!    cached as `NoUniversalProof` and served by the interpreter forever
-//!    after -- see `compile_verify_and_apply` for why per-sample
-//!    certificates don't substitute.
+//!    the gate accepted the emitted code (`prove_install`: a kernel-checked
+//!    theorem covering every input). A term that passes only the samples, or
+//!    that the gate does not cover, is cached as `NoUniversalProof` and served by
+//!    the interpreter forever after -- see `compile_verify_and_apply` for why
+//!    per-sample certificates don't substitute.
 //! 3. Every later call for that same hash — content-addressed, so any
 //!    structurally identical term anywhere hits the same entry — skips
 //!    straight to the compiled, native-speed path.
@@ -30,31 +29,16 @@
 //! blacklisted and permanently served by the interpreter instead, rather
 //! than risking a silently wrong "optimization".
 //!
-//! Installation takes both halves of that gate, and neither is redundant.
-//! The sample battery runs the WAT wasmtime actually runs; the kernel
-//! theorem is the only check that says anything about inputs outside the
-//! battery. For a term in the straight-line fragment
-//! the gate covers (`proof::gate::Verdict`) that theorem is about the emitted
-//! instruction list itself, run on `tatic_wasm`'s machine at n = 64
-//! (`proof::gate`), and its verdict is final. For every other term it is
-//! stated over `proof.rs`'s model of the compiler (`compile::build_node`
-//! and the `lower_wat` templates) rather than its output, so there the
-//! pair is strictly stronger than either alone and still short of
-//! end-to-end soundness (`docs/related-work/` 28). Neither half says
-//! anything about types, which is what the typing check is for.
-//! `kernel_verify` below tries `proof.rs`'s strategies in order, first
-//! success wins: a closure term gets one `refl` proof covering every
-//! input; a tail-recursive term gets the universal theorem
-//! (`prove_tail_recursive_universal`) if its shape allows one -- also
-//! covering every input, from real induction rather than per-sample
-//! checking. A term of arity 0 has exactly one possible call, so a
-//! per-execution certificate for it (`prove_closure_expr_instance`)
-//! covers every input too. Above arity 0
-//! those certificates reach exactly as far as `verify()`'s samples
-//! already do, so the gate doesn't build them. (Per *execution*, not per
-//! compilation: that's why they aren't translation validation in the
-//! sense the literature means, which would cover every input. See
-//! `proof.rs`'s own module docs.)
+//! Installation takes two checks, and neither is redundant.
+//! The sample battery runs the WAT wasmtime actually runs; the gate's theorem
+//! (`gate::Verdict::Accepted`) is the only check that says anything about
+//! inputs outside the battery: the kernel checks that the emitted instruction
+//! list, run on `tatic_wasm`'s machine at n = 64, simulates the term
+//! (`gate`). `Accepted` is the one way in; a term the gate rejects is a
+//! compiler bug (`FailedVerification`), and one it does not cover (a shape its
+//! reading does not take, or a run over its work budget) runs interpreted
+//! (`NoUniversalProof`). Neither half says anything about types, which is what
+//! the typing check is for.
 
 pub mod compile;
 pub(crate) mod ir;
@@ -72,14 +56,14 @@ use hashbrown::HashMap;
 use wasmtime::{Engine, Instance, Module, Store, Val};
 
 use crate::lang::eval::{self, EvalError};
-use crate::proof;
+use crate::gate;
 use crate::lang::term::{Hash, TermStore};
 
 // The largest is 12, not 20: `verify` interprets every sample, and `fib(20)`
 // alone was 4.6 of a 15.5 ms cold-call total (docs/related-work/ §71).
 const SAMPLE_ARGS: &[i64] = &[0, 1, 2, 3, 5, -1, -3, 7, 12];
 
-enum CacheEntry {
+pub(crate) enum CacheEntry {
     Compiled {
         func: wasmtime::Func,
         arity: usize,
@@ -101,9 +85,9 @@ enum CacheEntry {
     IllTyped,
     FailedVerification,
     /// Compiled cleanly and agreed with the interpreter on every sample,
-    /// but carries no universal theorem -- so it is deliberately *not*
-    /// installed, and this term is served by the interpreter from here
-    /// on.
+    /// but the gate does not cover it (`Verdict::NotCovered`) -- so it is
+    /// deliberately *not* installed, and this term is served by the
+    /// interpreter from here on.
     NoUniversalProof,
 }
 
@@ -114,7 +98,7 @@ pub struct Stats {
     pub interpreted: u64,
     pub verification_failures: u64,
     /// Terms that compiled and passed `verify()` but were declined
-    /// installation for lack of a universal theorem (see
+    /// installation because the gate does not cover them (see
     /// `compile_verify_and_apply`). These are served by the interpreter,
     /// so they also count toward `interpreted` on every call.
     pub declined_no_universal_proof: u64,
@@ -231,12 +215,12 @@ impl JitEngine {
         // types). So only a simply typed term is installed; see `typing.rs`
         // and `docs/related-work/` §38. The check is on `h`: the compiled
         // term is βv/η-equivalent to it (see `compile::compile_specialised`),
-        // and βv and η steps preserve types (`docs/types.md` §6.4). A curried
+        // and βv and η steps preserve types (`docs/proven.md`, "A curried term is typable whenever its base is"). A curried
         // term is typable whenever its base is: each `I` takes the type of the lambda it wraps, and `typing.rs`'s
         // `infer` memoises only ground types, so the one shared `I` can take
         // two (`specialise::tests::curry_rewrites_check_and_are_unary`); an
         // expansion of a `Rec` under-application eta-expands one occurrence
-        // of R and never copies it (`docs/types.md` §6.4,
+        // of R and never copies it (`docs/proven.md`, same section,
         // `specialise::tests::curry_output_is_typed_whenever_its_base_is`).
         let Some(typed) = crate::verify::typing::well_typed(terms, h, frag.arity) else {
             return Err(Some(CacheEntry::IllTyped));
@@ -261,9 +245,7 @@ impl JitEngine {
         // that alone goes on to serve arbitrary arguments no evidence
         // ever covered, so only a theorem covering every input earns
         // installation (`prove_install`).
-        if !Self::prove_install(proof_store, proof_term, &frag, typed) {
-            return Err(Some(CacheEntry::NoUniversalProof));
-        }
+        Self::prove_install(proof_store, proof_term, &frag, typed).map_err(Some)?;
         self.cache.insert(
             h,
             CacheEntry::Compiled {
@@ -280,62 +262,21 @@ impl JitEngine {
         Ok(())
     }
 
-    /// Whether the kernel proves `h` equal to its compiled form for every
+    /// Whether the gate proves `h` equal to its compiled form for every
     /// input, on top of (not instead of) the sample-based `verify()` above.
-    /// A term the gate covers (`Verdict::Accepted` or `Rejected`) is decided
-    /// by the gate alone, which reads the fragment's records, the instruction
-    /// lists that run: its verdict is final, so a wrong body is refused even where a
-    /// theorem about `h`'s model would hold. Every other term goes to
-    /// `kernel_verify`, whose theorems are about `proof.rs`'s model of the
-    /// compiler, not the code that runs (`docs/related-work/` 28). `_typed`
-    /// says `h`, or the term it was specialised from, passed `well_typed`,
-    /// which the gate's verdict assumes (`typing::WellTyped`).
-    pub(crate) fn prove_install(terms: &TermStore, h: Hash, frag: &compile::CompiledFragment, _typed: crate::verify::typing::WellTyped) -> bool {
-        match proof::gate::gate(tatic_wasm::wasm::table(), terms, h, frag) {
-            proof::gate::Verdict::Accepted => true,
-            proof::gate::Verdict::Rejected(..) => false,
-            proof::gate::Verdict::NotCovered(_) => Self::kernel_verify(terms, h, frag.arity),
+    /// `Ok` is `Verdict::Accepted`; the gate reads the fragment's records, the
+    /// instruction lists that run, so a wrong body is refused even where a
+    /// theorem about `h` would hold. The entry to cache otherwise:
+    /// `FailedVerification` for `Rejected` (a compiler bug, counted),
+    /// `NoUniversalProof` for `NotCovered`. `_typed` says `h`, or the term it
+    /// was specialised from, passed `well_typed`, which the gate's verdict
+    /// assumes (`typing::WellTyped`).
+    pub(crate) fn prove_install(terms: &TermStore, h: Hash, frag: &compile::CompiledFragment, _typed: crate::verify::typing::WellTyped) -> Result<(), CacheEntry> {
+        match gate::gate(tatic_wasm::wasm::table(), terms, h, frag) {
+            gate::Verdict::Accepted => Ok(()),
+            gate::Verdict::Rejected(..) => Err(CacheEntry::FailedVerification),
+            gate::Verdict::NotCovered(_) => Err(CacheEntry::NoUniversalProof),
         }
-    }
-
-    /// Whether `proof.rs` proves `h` equivalent to the model of its compiled
-    /// form for *every* input (the model is the recursion's inductive reading, `Ev` and `loop_val`; it does not
-    /// read the emitted text). Tries the strategies in order and stops at
-    /// the first that applies:
-    /// 1. `prove_closure_expr` -- a closed, non-recursive term built from
-    ///    non-capturing ("known-call") closures gets one proof covering
-    ///    every input -- see its own docs for what's in and out of
-    ///    scope.
-    /// 2. `prove_tail_recursive_universal` -- a recursive term whose shape
-    ///    it covers gets one universal theorem, via real induction rather
-    ///    than per-sample checking. Branching recursion (e.g. naive
-    ///    Fibonacci) included.
-    /// 3. At arity 0 only, where the one possible call is the whole input
-    ///    space, a per-execution certificate for that call,
-    ///    `prove_closure_expr_instance` (recursive shapes step 2 doesn't
-    ///    cover, such as a closure-typed parameter called with inconsistent arities across call sites,
-    ///    which `compile.rs` compiles in a unary module, including one threaded
-    ///    through a recursive loop). Above arity 0 such certificates reach
-    ///    only `verify()`'s own samples, so they aren't built
-    ///    (`docs/related-work/` 28).
-    ///
-    /// Anything else (e.g. a callee reached only through a captured/
-    /// parameter variable whose concrete identity isn't statically known
-    /// at proof-construction time -- see `docs/related-work/` §9) is `false`
-    /// -- see `proof.rs` for what's in scope and why.
-    fn kernel_verify(terms: &TermStore, h: Hash, arity: usize) -> bool {
-        // The compiled entry point is only ever passed `Int`s. The provers
-        // type a called parameter as a closure (`Clo_k`), so their theorem
-        // for such a term covers no call the JIT makes (docs/related-work/ §42).
-        if calls_a_parameter(terms, h) {
-            return false;
-        }
-        if proof::prove_closure_expr(terms, h).is_some()
-            || proof::prove_tail_recursive_universal(terms, h).is_some()
-        {
-            return true;
-        }
-        arity == 0 && proof::prove_closure_expr_instance(terms, h, &[]).is_some()
     }
 
     /// Run the compiled candidate against the interpreter (reference
@@ -358,7 +299,7 @@ impl JitEngine {
     }
 
     /// Whether `h` is installed: compiled, and carrying a kernel-checked
-    /// equivalence theorem covering *every* input (`kernel_verify`).
+    /// equivalence theorem covering *every* input (the gate's `Accepted`).
     /// `false` for anything not yet compiled, not compilable, or declined.
     pub fn is_kernel_verified(&self, h: Hash) -> bool {
         matches!(self.cache.get(&h), Some(CacheEntry::Compiled { .. }))
@@ -421,19 +362,6 @@ impl JitEngine {
 impl Default for JitEngine {
     fn default() -> Self {
         Self::new()
-    }
-}
-
-/// Whether `h` calls one of its own parameters, which the JIT only ever
-/// binds to `Int`s. A callee shape the scan can't classify counts as a
-/// call; no prover covers it anyway.
-fn calls_a_parameter(terms: &TermStore, h: Hash) -> bool {
-    let Some((arity, body, is_rec)) = crate::jit::shape::peel(terms, h) else {
-        return false;
-    };
-    match crate::jit::shape::infer_closure_arities(terms, body, arity, is_rec.then_some(arity as u32)) {
-        Some(found) => found.keys().any(|&i| (i as usize) < arity),
-        None => true,
     }
 }
 

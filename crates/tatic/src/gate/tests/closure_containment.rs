@@ -6,7 +6,7 @@
 use super::baseline::census;
 use super::gate_reach::SHAPES;
 use crate::lang::term::{Hash, TermStore};
-use crate::proof::gate::reach::closures;
+use crate::gate::reach::closures;
 use crate::testing::closure_trace::{check, grid, Checked};
 
 /// The arguments a term is run on: the values the fixtures branch on (`1000` is the guard most of them test).

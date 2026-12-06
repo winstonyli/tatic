@@ -1,5 +1,5 @@
 //! The allocator's tests under wasmtime. Its text is `tatic_wasm::print::emit_allocator` (trusted: the gate compares the
-//! module's header to it, `proof::gate::header_check`), so the lowering cannot emit another.
+//! module's header to it, `gate::header_check`), so the lowering cannot emit another.
 #[cfg(test)]
 mod tests {
     use crate::jit::lower_wat::tests::instantiate;

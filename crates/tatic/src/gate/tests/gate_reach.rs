@@ -1,4 +1,4 @@
-//! The gate's own reading of the callee classes (`proof/gate/reach.rs`): a flat module of closures of two widths is
+//! The gate's own reading of the callee classes (`gate/reach.rs`): a flat module of closures of two widths is
 //! `Accepted` when its flows keep the widths apart, and `NotCovered` for each way a call could reach a closure of another
 //! width. The refusals are tested against the gate with `compile::build_unchecked`'s IR lowered by the width rule
 //! (`testing::width_reach::by_width`), so the gate cannot lean on `compile::build`'s own decline, which these modules would
@@ -6,13 +6,13 @@
 
 use tatic_wasm::machine::Ins;
 
-use super::gate::{checked, gate_big, lowered_with, rewrite_code, unchecked};
+use super::gate::{big, checked, compiled, gate_big, lowered_with, rewrite_code, unchecked};
 use crate::testing::ins_mutate::table_index;
 use crate::jit::compile::build;
 use crate::jit::JitEngine;
 use crate::lang::term::TermStore;
-use crate::proof::gate::reach::closures;
-use crate::proof::gate::Verdict;
+use crate::gate::reach::closures;
+use crate::gate::Verdict;
 use crate::support::samples::source;
 
 /// Two closure values of different arity, each called only at its own: flat, not unary, and every flow keeps one width.
@@ -118,7 +118,7 @@ fn a_table_of_an_absurd_width_is_rejected() {
         let (s, h, mut frag) = lowered_with(TWO_WIDTHS, checked);
         frag.tables[0].width = width;
         let v = gate_big(s, h, frag);
-        assert!(matches!(&v, Verdict::Rejected(crate::proof::gate::Layer::Shape, _)), "width {width}: {v:?}");
+        assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Shape, _)), "width {width}: {v:?}");
     }
 }
 
@@ -129,7 +129,7 @@ fn a_table_of_an_absurd_width_is_rejected() {
 #[test]
 fn a_dropped_table_member_is_rejected() {
     use crate::jit::compile::Item;
-    use crate::proof::gate::Layer;
+    use crate::gate::Layer;
     use tatic_wasm::machine::EnvAccess;
     let mut tried = 0;
     for src in [TWO_WIDTHS, RETURNED_AT_ITS_WIDTH] {
@@ -187,7 +187,7 @@ fn a_duplicate_of_a_table_that_a_call_names_instead_is_rejected_by_pairing() {
     });
     assert!(hit.get(), "no call_indirect of table 0 in {:?}", frag.module);
     let v = gate_big(s, h, frag);
-    assert!(matches!(&v, Verdict::Rejected(crate::proof::gate::Layer::Pairing, m) if m.contains("duplicate")), "{v:?}");
+    assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, m) if m.contains("duplicate")), "{v:?}");
 }
 
 /// A table no call names is `Rejected(Pairing)`: the list holds the classes the sites name and nothing else. An empty
@@ -195,7 +195,7 @@ fn a_duplicate_of_a_table_that_a_call_names_instead_is_rejected_by_pairing() {
 /// `iterate` stay accepted); a copy of a real table is the duplicate that no call names.
 #[test]
 fn an_extra_table_no_call_names_is_rejected_by_pairing() {
-    use crate::proof::gate::Layer;
+    use crate::gate::Layer;
     for (what, want) in [("an empty table", "no call names"), ("a copy of a table", "duplicate")] {
         let (s, h, mut frag) = lowered_with(TWO_WIDTHS, checked);
         let extra = if what == "a copy of a table" {
@@ -283,7 +283,7 @@ fn every_shape_has_its_answer() {
 fn the_width_check_shares_no_code_with_the_builder() {
     crate::testing::independence::assert_independent(
         "gate/reach.rs",
-        include_str!("../gate/reach.rs"),
+        include_str!("../reach.rs"),
         &["compile", "lower_wat", "ir", "used_as_bare_value"],
         &["jit::shape", "lang::term"],
     );
@@ -309,7 +309,7 @@ fn a_closure_value_whose_record_is_not_a_pointer_record_is_rejected() {
     }
     assert!(hit, "no Pointer record in {shown}");
     let v = gate_big(s, h, frag);
-    assert!(matches!(&v, Verdict::Rejected(crate::proof::gate::Layer::Pairing, m) if m.contains("not a Pointer record")), "{v:?} for {shown}");
+    assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, m) if m.contains("not a Pointer record")), "{v:?} for {shown}");
 }
 
 /// A doubling term (`t = t + t`, `DEPTH` times, over a closure call) is a small hash-consed DAG and an exponentially large
@@ -343,7 +343,7 @@ fn a_doubling_term_exhausts_the_checks_walk_budget_instead_of_running_exponentia
 #[test]
 fn a_header_text_that_declares_dispatch_is_rejected() {
     use crate::jit::compile::Item;
-    use crate::proof::gate::Layer;
+    use crate::gate::Layer;
     let cases: &[(&str, &[&str])] = &[
         ("an extra elem", &["  (elem (table $t0) (i32.const 9) func $c0)
 "]),
@@ -415,7 +415,7 @@ fn a_header_text_that_declares_dispatch_is_rejected() {
 /// other extra table.
 #[test]
 fn a_table_of_width_zero_is_rejected_named_or_not() {
-    use crate::proof::gate::Layer;
+    use crate::gate::Layer;
     let (s, h, mut frag) = lowered_with(TWO_WIDTHS, checked);
     let mut empty = frag.tables[0].clone();
     (empty.width, empty.members) = (0, vec![]);
@@ -491,7 +491,7 @@ const BREAK_BASELINE: &[(&str, Option<(usize, [usize; 5])>)] = &[
 /// A verdict's slot in the histogram `[Accepted, Shape, Pairing, Walk, NotCovered]`; the kernel's refusal has none (a
 /// mutant the walk lets through that the kernel then refuses would be a finding).
 fn kind_of(v: &Verdict) -> usize {
-    use crate::proof::gate::Layer;
+    use crate::gate::Layer;
     match v {
         Verdict::Accepted => 0,
         Verdict::Rejected(Layer::Shape, _) => 1,
@@ -658,7 +658,7 @@ fn a_registry_with_two_occurrences_exchanged_is_not_accepted() {
         *entry = a;
     }
     let v = gate_big(s, h, frag);
-    assert!(matches!(&v, Verdict::Rejected(crate::proof::gate::Layer::Pairing, _)), "{v:?} for {shown}");
+    assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, _)), "{v:?} for {shown}");
 }
 
 /// `apply`'s one site is called with two lambdas (`inc` and a lambda that calls `apply`): the class merges them, the
@@ -714,14 +714,14 @@ fn a_class_that_holds_its_own_owner_is_paired() {
     let (s, h, mut dropped) = base();
     dropped.tables.iter_mut().for_each(|d| d.members.retain(|m| !own.contains(m)));
     let v = gate_big(s, h, dropped);
-    assert!(matches!(&v, Verdict::Rejected(crate::proof::gate::Layer::Pairing, _)), "{v:?} for {shown}");
+    assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, _)), "{v:?} for {shown}");
 }
 
 /// Two sites of one width with different classes (`d1` and `d2` each called once) are two tables, and a member dropped
 /// from either is `Rejected(Pairing)`: the class is the site's, not the width's.
 #[test]
 fn a_member_dropped_at_one_of_two_sites_is_rejected() {
-    use crate::proof::gate::Layer;
+    use crate::gate::Layer;
     let src = "((lam (d1 d2) (add (d1 1) (d2 2))) (lam (a) (add a 1)) (lam (a) (mul a 2)))";
     let base = || lowered_with(src, checked);
     let (s, h, frag) = base();
@@ -778,5 +778,31 @@ fn a_text_slot_beside_a_closure_call_is_rejected() {
         }
     }
     let v = gate_big(s, h, frag);
-    assert!(matches!(&v, Verdict::Rejected(crate::proof::gate::Layer::Pairing, _)), "{v:?}");
+    assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, _)), "{v:?}");
+}
+
+/// Installation reads the gate's verdict alone (`JitEngine::prove_install`): a `Rejected` term is a compiler bug and caches
+/// `FailedVerification` (the If-swap mutant of `straight_line`, which the gate rejects, not skips).
+#[test]
+fn a_rejected_term_counts_as_a_verification_failure() {
+    use crate::jit::CacheEntry;
+    let (s, h, frag) = compiled(&crate::support::samples::straight_line);
+    let code = frag.entry().code.clone();
+    let swapped = crate::testing::ins_mutate::mutate(&code, &|i| match i {
+        Ins::If(t, e) => Some(Ins::If(e.clone(), t.clone())),
+        _ => None,
+    });
+    assert_ne!(swapped, code);
+    let frag = crate::testing::ins_mutate::with_entry(frag, |e| tatic_wasm::machine::Entry { code: swapped, ..e });
+    let r = big(move || JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()));
+    assert!(matches!(r, Err(CacheEntry::FailedVerification)), "{:?}", r.map_err(|_| "another entry"));
+}
+
+/// A term the gate does not cover, here over its work budget, caches `NoUniversalProof`, so it runs interpreted.
+#[test]
+fn a_term_over_the_budget_maps_to_no_universal_proof() {
+    use crate::jit::CacheEntry;
+    let (s, h, frag) = compiled(&|s| crate::testing::test_corpus::doubling(s, 13));
+    let r = big(move || JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()));
+    assert!(matches!(r, Err(CacheEntry::NoUniversalProof)), "{:?}", r.map_err(|_| "another entry"));
 }

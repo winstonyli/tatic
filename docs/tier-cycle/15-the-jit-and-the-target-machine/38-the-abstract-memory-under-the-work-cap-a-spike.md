@@ -2,7 +2,7 @@
 
 The question (v0.12 step 0, `docs/superpowers/specs/2026-11-15-capturing-closures-through-the-gate-design.md`, D2, D3, D5): do
 the abstract memory (`Mem al nx ld st` binders, the source's memory continuation) and D2's v1 (the loop restart general in
-scratch slots) fit under the gate's work cap (`proof/gate.rs#MAX_GATE_WORK`, 2^21 = 2,097,152, `tatic_kernel::work()` over
+scratch slots) fit under the gate's work cap (`gate.rs#MAX_GATE_WORK`, 2^21 = 2,097,152, `tatic_kernel::work()` over
 build + check, as `gate_work` counts it), before the real tasks commit to the design? Throwaway; patch
 `docs/runs/2026-11-15/patches/v012-spike.patch` (applies to `8b6e2f5`); the worktree is deleted.
 
@@ -159,7 +159,7 @@ slots as pad binders (`sim.rs#pad`); `MAX_NEST`, `widest_call` and `nested`'s wi
   1,147,235 (0.547 of the cap, +14%); `c4` falls
   144,865 -> 110,510 and `depth_3_width_8` 345,027 -> 188,810, because the nested calls no longer evaluate the head
   twice.
-- A nested site is now linear in its arguments: `proof::tests::gate::gate_work_is_linear_in_sequenced_dispatches` counts
+- A nested site is now linear in its arguments: `gate::tests::gate::gate_work_is_linear_in_sequenced_dispatches` counts
   `[3, 5, 7]` calls for one, two and three sequenced dispatches where it counted `[4, 10, 22]`.
 - Goldens: all 29 non-`REJECTED` `.wat` goldens move (the four locals go, `(local i64)` per scratch slot, the head slot,
   `extend` right after `call $alloc`), and both gate-work goldens. The sweep `step2` (76 lines) equals `t1-printer`;

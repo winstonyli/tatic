@@ -8,7 +8,7 @@ is deleted: `ir::Dispatch`, the stage chains, `dynamic_apply` and `CompiledFragm
 `compile::build` declines a non-unary module that calls a closure at two arities. A multi-arity `rec` closure value is
 left to the interpreter at s2 (s3 compiles it: "Partial applications as closures (s3, 2026-11-19)").
 
-**The two rows.** Both are `Accepted` and install (`proof/tests/baseline.rs#VERDICTS` reads 37 / 3 / 0). Their gate
+**The two rows.** Both are `Accepted` and install (`gate/tests/baseline.rs#VERDICTS` reads 37 / 3 / 0). Their gate
 work, from the census golden (run `2026-11-18-s2-golden`), is the spike's to the unit:
 
 | row | build | check | share of the work cap |

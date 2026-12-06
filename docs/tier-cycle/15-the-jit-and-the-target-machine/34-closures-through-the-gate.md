@@ -7,13 +7,13 @@ the closure convention's mutants fail, and what does it cost? Branch `closures-g
 `docs/superpowers/plans/2026-11-13-closures-through-the-gate.md`. The census it moves is the one in "What blocks the
 NotCovered rows: a census".
 
-- **Verdicts.** Eight rows of `proof/tests/baseline.rs#VERDICTS` go from `NotCovered` to `Accepted`, and no other row
+- **Verdicts.** Eight rows of `gate/tests/baseline.rs#VERDICTS` go from `NotCovered` to `Accepted`, and no other row
   moves: `twice`, `iterate`, `iterate_creating_a_closure_over_g`, `closure_typed_loop_carried_parameter_loop`,
   `non_tail_closure_carrying_recursion`, `branching_non_tail_closure_carrying_recursion`,
   `tail_recursive_loop_with_if_between_closures_self_call_arg` and `inconsistent_arity_saturating_instance`. Now 27 of
   the 40 rows are `Accepted` (19 before), 13 `NotCovered` (21), none `Rejected`. The census counted 9 rows
   covered by its steps 1 and 2 (the closure word, then `call_indirect` and the table); the ninth,
-  `oversized_source_with_a_shrinking_step`, is over the tree budget (its tree is 8196 against `MAX_GATE_TREE` 8192, `proof/tests/baseline.rs` `BASELINE`), so it stays `NotCovered`. The 13 that stay are the census's rows with scratch locals or the heap,
+  `oversized_source_with_a_shrinking_step`, is over the tree budget (its tree is 8196 against `MAX_GATE_TREE` 8192, `gate/tests/baseline.rs` `BASELINE`), so it stays `NotCovered`. The 13 that stay are the census's rows with scratch locals or the heap,
   `open_redex_probe` (no fragment) and `oversized_source_with_a_shrinking_step` (over the tree budget). Since the work
   cap replaced the tree budget (j1), that row is refused by the source reading instead: its callee is open and its
   env is read in a `Params(1)` record ("What blocks the last NotCovered rows", 2026-11-15).
@@ -23,7 +23,7 @@ NotCovered rows: a census".
   `Accepted` says only that each closure call traps on both sides. The other five rows have a non-empty set for the
   arity they call (`non_tail_closure_carrying_recursion`: `[1]` at arity 1). That is why the mutants below are on the
   carrying recursion, and why one of the `twice` mutants is refused by the walk alone.
-- **Mutants** (`proof/tests/gate_mutants.rs`, `closure_convention_mutants_are_rejected_on_the_carrying_recursion` and
+- **Mutants** (`gate/tests/gate_mutants.rs`, `closure_convention_mutants_are_rejected_on_the_carrying_recursion` and
   `a_twice_with_one_closure_call_is_rejected`; each edit asserts the slice it replaces, and a test that ignores its
   replacement fails at the first mutant). Layers observed:
 
@@ -51,7 +51,7 @@ NotCovered rows: a census".
   `Pointer` record in the module has one arity (`a_closure_call_at_another_arity_is_not_covered`, on a fragment forced
   to `Fast`); the 8 rows are all 1-ary and stay `Accepted`. The general fix is parked (`PARKED.md`, "Closures of more
   than one arity in one module").
-- **The reading refuses what it cannot yet model**, each pinned by a test in `proof/tests/gate.rs`: a closure call
+- **The reading refuses what it cannot yet model**, each pinned by a test in `gate/tests/gate.rs`: a closure call
   beside a table slot with no record (`a_closure_call_beside_a_pap_slot_is_not_covered`, renamed `a_closure_call_beside_a_text_slot_is_not_covered` when s3 deleted the partial-application wrapper), curried dispatch
   (`a_curried_closure_call_is_not_covered`; the test prints "curried census fragments: 6, of which call a closure: 6" and asserts each of those 6 is `NotCovered`), and a
   module whose calls, widened by the dynamic sets, form a cycle (`a_closure_cycle_is_not_covered`, a `NotCovered` from

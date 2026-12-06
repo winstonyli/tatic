@@ -5,8 +5,7 @@
 //! ever return `Ok` or `Err`, never panic. The generator also emits
 //! `Const`s -- some naming an entry in a small environment `globals()`
 //! builds below, some past it (including its own deliberately open last
-//! entry) -- and `Free`s, checked with `infer_in`/`check_in` against that
-//! environment; any term containing a `Free` must always come back `Err`.
+//! entry) -- checked with `infer_in`/`check_in` against that environment.
 //!
 //! This is a different property from `compile_fuzz.rs`'s own semantic
 //! fuzzing, which feeds `jit::JitEngine`/`eval::apply_term` `Term`s and
@@ -27,12 +26,11 @@ use tatic_kernel::{self as kernel, Expr};
 
 struct Rng {
     mix: tatic_rng::SplitMix64,
-    made_free: bool,
 }
 
 impl Rng {
     fn new(seed: u64) -> Self {
-        Rng { mix: tatic_rng::SplitMix64::new(seed), made_free: false }
+        Rng { mix: tatic_rng::SplitMix64::new(seed) }
     }
 
     fn below(&mut self, n: u32) -> u32 {
@@ -61,9 +59,9 @@ fn globals() -> kernel::Globals {
 /// fuzzer's own first run caught -- see `tatic-kernel`'s own
 /// `a_maximal_universe_level_is_a_clean_type_error_not_an_overflow_panic`),
 /// a `Const` (in `globals()`'s range, or just past it, including its own
-/// open last entry), or a `Free` (never accepted; sets `rng.made_free`).
+/// open last entry).
 fn gen_leaf(rng: &mut Rng, scope: u32) -> Expr {
-    match rng.below(6) {
+    match rng.below(5) {
         0 if scope > 0 => kernel::var(rng.below(scope)),
         0 | 1 => kernel::var(rng.below(scope.max(1) + 3)), // in range, or just past it
         2 => kernel::var(rng.below(1000)), // almost always wildly unbound
@@ -74,11 +72,7 @@ fn gen_leaf(rng: &mut Rng, scope: u32) -> Expr {
                 kernel::sort(rng.below(4))
             }
         }
-        4 => kernel::mk(kernel::Node::Const(rng.below(GLOBALS + 2))), // in range, or just past it
-        _ => {
-            rng.made_free = true;
-            kernel::mk(kernel::Node::Free(rng.below(3)))
-        }
+        _ => kernel::mk(kernel::Node::Const(rng.below(GLOBALS + 2))), // in range, or just past it
     }
 }
 
@@ -119,9 +113,6 @@ fn kernel_typecheck_never_panics_on_random_expr_trees() {
         assert!(result.is_ok(), "kernel::typecheck panicked on seed={seed}: {e:?}");
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kernel::infer_in(&g, &kernel::Ctx::new(), &e)));
         assert!(result.is_ok(), "kernel::infer_in panicked on seed={seed}: {e:?}");
-        if rng.made_free {
-            assert!(matches!(result, Ok(Err(_))), "a term with a Free was accepted on seed={seed}: {e:?}");
-        }
     }
 }
 
@@ -150,8 +141,5 @@ fn kernel_check_never_panics_on_random_lambda_against_random_pi() {
         assert!(result.is_ok(), "kernel::check panicked on seed={seed}: e={e:?} expected={expected:?}");
         let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| kernel::check_in(&g, &kernel::Ctx::new(), &e, &expected)));
         assert!(result.is_ok(), "kernel::check_in panicked on seed={seed}: e={e:?} expected={expected:?}");
-        if rng.made_free {
-            assert!(matches!(result, Ok(Err(_))), "a term with a Free was accepted on seed={seed}: {e:?}");
-        }
     }
 }

@@ -1,11 +1,11 @@
 ### What blocks the last NotCovered rows (2026-11-15)
 
 The question: after v0.11 (31 of 40 census rows `Accepted`, 9 `NotCovered`, none `Rejected`;
-`proof/tests/baseline.rs#VERDICTS`), what does each remaining row need, and which mechanism moves the most rows? This
+`gate/tests/baseline.rs#VERDICTS`), what does each remaining row need, and which mechanism moves the most rows? This
 updates "What blocks the NotCovered rows: a census", whose columns had no place for an env read in a `Params(k)` record,
 a non-tail `If` or curried dispatch. Method: a throwaway test on `33c4d00` (not kept) printed each row's gate message
 and the `Raw` lines of each record; a read-only survey (three investigators and a synthesis, on `a9438a6`) then traced
-each row through `proof/gate.rs#parse` and `proof/gate.rs#build`, and the load-bearing line cites below were re-read.
+each row through `gate.rs#parse` and `gate.rs#build`, and the load-bearing line cites below were re-read.
 
 Blockers:
 
@@ -55,7 +55,7 @@ Both `a_pap_of_a_*` rows left it with s3 (`Accepted`; "Partial applications as c
   work cap, and is `Accepted`; the code is not folded (the module grows with the sum). The cost is linear, about
   200 per tree node: 210,198, 414,290 and 822,414 at 512, 1024 and 2048 literals (0.10, 0.20, 0.39). That is an upper
   bound for the row, not its share: the entry calls only `$c0` and makes no `call_indirect`, and the statement and
-  proof are built from an entry's callees (`proof/gate.rs#pairing`, `callees`), so BIG's record is probably never
+  proof are built from an entry's callees (`gate.rs#pairing`, `callees`), so BIG's record is probably never
   built and the row costs about its entry and `$c0` (inference from the code, found by the v0.12 spec's review; the
   first build step that reads the row measures it). Were it built, about 0.22 of the cap would be left for the rest.
   Measured at v0.12 step 1 (run `2026-11-16-v012-step1-oversized`): build 22,261 + check 6,661 = 28,922, 0.014 of the
@@ -63,7 +63,7 @@ Both `a_pap_of_a_*` rows left it with s3 (`Accepted`; "Partial applications as c
   `doubling(12)`, the old anchor, is 1,584,094 by the same count.
 - L appeared in 7 of the 9 rows at v0.11, not the 5 the older census gave; it is in all 4 rows left besides
   `open_redex_probe`. `inconsistent_arity_runtime_chosen_instance` needs C besides L.
-- Both curried rows also need M (found 2026-11-17 by the s2 survey): `proof/gate.rs#build` sets `fast` only when
+- Both curried rows also need M (found 2026-11-17 by the s2 survey): `gate.rs#build` sets `fast` only when
   `arities` has one width, and `nested` holds only when every `Pointer` record has width 2, while these rows call a
   closure at widths 2 and 3; so lifting C alone leaves `fast` false. Their H, L and Ev are in the stage chains' text
   only, and the capturing row's S is probably gone since v0.12 reads captures (inference, not run).

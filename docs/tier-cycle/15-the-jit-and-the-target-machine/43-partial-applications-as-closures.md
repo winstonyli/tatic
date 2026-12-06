@@ -2,7 +2,7 @@
 
 s3 makes every partial application (PAP) compile curried and deletes the machinery that compiled one directly. Both PAP
 census rows, `a_pap_of_a_self_recursive_combinator` and `a_pap_of_a_capturing_self_recursive_combinator`, are
-`Accepted` and install, and `proof/tests/baseline.rs#VERDICTS` reads 39 / 1 / 0 (the one `NotCovered` row,
+`Accepted` and install, and `gate/tests/baseline.rs#VERDICTS` reads 39 / 1 / 0 (the one `NotCovered` row,
 `open_redex_probe`, has a free variable by design). Their blockers P, M and N ("What blocks the last NotCovered rows")
 all sat in the wrapper; they are gone with it. The spec is
 `docs/superpowers/specs/2026-11-18-partial-applications-as-closures-design.md`; this section is the home of its
@@ -53,7 +53,7 @@ fuzz is `over_application_block_terms_..` per seed: installed / compiles without
 - The largest curry trace over every fuzz term is 49 steps and 502 nodes, against `MAX_STEPS` 256 and `MAX_NODES`
   4096. The random-term fuzz, proving `compile_specialised`'s term, gives 255 universal proofs over 1000 seeds, none
   missing, and compiles one seed (703) the arm declined. The curry-trace mutation test
-  (`proof/tests/baseline.rs`) prints "curry trace mutants: 144, accepted reorderings: 3"; the prototype's run of it made
+  (`gate/tests/baseline.rs`) prints "curry trace mutants: 144, accepted reorderings: 3"; the prototype's run of it made
   180 mutants and accepted 6.
 
 **The suite rows of the six tasks** (`docs/runs.md`; every run is `cargo test -j 10` with `--no-fail-fast` unless

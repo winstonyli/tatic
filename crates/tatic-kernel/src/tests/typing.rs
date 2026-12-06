@@ -69,62 +69,31 @@ fn a_const_at_a_binders_position_is_rejected() {
 }
 
 /// A global's type must be closed: no loose `Var` (it would mean a
-/// different thing at every depth) and no `Free`.
+/// different thing at every depth).
 #[test]
 fn a_global_whose_type_is_open_is_rejected() {
-    for bad in [var(0), mk(Node::Free(0)), pi(sort(0), var(1))] {
+    for bad in [var(0), pi(sort(0), var(1))] {
         let mut g = Globals::new();
         g.push_back(persist(bad));
         assert!(infer_in(&g, &Ctx::new(), &mk(Node::Const(0))).is_err(), "{bad:?}");
     }
 }
 
-/// A `Free` fails the check wherever it sits, including where `infer`
-/// never looks: a lambda's domain under `check` (compared by `def_eq`
-/// only) and the expected type, each under a redex that reduces the
-/// `Free` away. `infer_in` faces the same trap: `infer` hands an
-/// `App`'s argument to `Checker::check`, so a `Free` hidden in that
-/// argument's own lambda domain
-/// reduces away under `def_eq` and is never itself inferred -- this is
-/// the case the final review's counterexample found with the door
-/// removed (`docs/related-work/` §67).
+/// A redex under a lambda's domain, or as the expected type, checks: `check`
+/// compares a lambda's domain by `def_eq` and never infers it, and an
+/// `App`'s argument goes to `Checker::check`.
 #[test]
-fn a_free_is_rejected_everywhere() {
+fn redex_domains_and_expected_types_check() {
     let g = two_globals();
     let none = Ctx::new();
-    let hide = |x: Expr| app(lam(mk(Node::Free(0)), x), mk(Node::Const(1))); // reduces to x
     let unhide = |x: Expr| app(lam(mk(Node::Const(0)), x), mk(Node::Const(1)));
-    assert!(infer_in(&g, &none, &mk(Node::Free(0))).is_err());
-    assert!(infer_in(&g, &none, &lam(sort(0), mk(Node::Free(0)))).is_err(), "under a binder");
-    assert!(infer_in(&g, &none, &pi(mk(Node::Free(0)), sort(0))).is_err(), "in a type");
-    assert!(check_in(&g, &none, &mk(Node::Const(1)), &hide(mk(Node::Const(0)))).is_err(), "in the expected type");
-    let lam_hidden_dom = lam(hide(mk(Node::Const(0))), mk(Node::Const(1)));
-    assert!(check_in(&g, &none, &lam_hidden_dom, &pi(mk(Node::Const(0)), mk(Node::Const(0)))).is_err(), "in a checked lambda's domain");
-    let mut ctx = Ctx::new();
-    ctx.push_back(mk(Node::Free(0)));
-    assert!(infer_in(&g, &ctx, &var(0)).is_err(), "in a context entry");
-
-    // `infer_in`, not just `check_in`: an `App`'s argument goes to
-    // `Checker::check`, whose `Lam` rule against a `Pi` compares the domain
-    // by `def_eq` and never infers it. With the door removed, this
-    // exact term type-checked and returned `Ok(Const(0))` -- the
-    // hidden `Free` in the argument's lambda domain reduced away
-    // under `def_eq` without ever being inferred.
-    let arg_hidden_dom = app(
-        lam(arrow(mk(Node::Const(0)), mk(Node::Const(0))), mk(Node::Const(1))),
-        lam(hide(mk(Node::Const(0))), mk(Node::Const(1))),
-    );
-    assert!(infer_in(&g, &none, &arg_hidden_dom).is_err(), "in an argument's lambda domain");
+    assert_eq!(check_in(&g, &none, &mk(Node::Const(1)), &unhide(mk(Node::Const(0)))), Ok(()));
+    assert_eq!(check_in(&g, &none, &lam(unhide(mk(Node::Const(0))), mk(Node::Const(1))), &pi(mk(Node::Const(0)), mk(Node::Const(0)))), Ok(()));
     let arg_unhidden_dom = app(
         lam(arrow(mk(Node::Const(0)), mk(Node::Const(0))), mk(Node::Const(1))),
         lam(unhide(mk(Node::Const(0))), mk(Node::Const(1))),
     );
     assert_eq!(infer_in(&g, &none, &arg_unhidden_dom), Ok(mk(Node::Const(0))));
-
-    // The same terms without the `Free` are fine, so the rejections
-    // above are the `Free`'s doing.
-    assert_eq!(check_in(&g, &none, &mk(Node::Const(1)), &unhide(mk(Node::Const(0)))), Ok(()));
-    assert_eq!(check_in(&g, &none, &lam(unhide(mk(Node::Const(0))), mk(Node::Const(1))), &pi(mk(Node::Const(0)), mk(Node::Const(0)))), Ok(()));
 }
 
 /// `check_in` checks its claim is a type before checking the proof, as

@@ -9,7 +9,7 @@ use super::baseline::census;
 use super::gate::{big, compiled, the_five};
 use crate::jit::compile::{compile_specialised, CompiledFragment};
 use crate::lang::term::{Hash, TermStore};
-use crate::proof::gate::{build, gate, Layer, Verdict};
+use crate::gate::{build, gate, Layer, Verdict};
 use crate::support::samples::{capturing_closure_loop, factorial, fib, non_tail_closure_carrying_recursion, source, straight_line, twice};
 use crate::testing::ins_mutate::{arities, count_call_sites, edit_call_site, mutate, with_entry, with_record};
 use Layer::{Shape, Walk};
@@ -523,7 +523,7 @@ fn step4_dropped_env_word_is_rejected() {
     check_frag("the env word dropped from a direct call into a Pointer record", &pointer_called_directly, with_entry(frag, |e| Entry { code: dropped, ..e }), Shape);
 }
 
-/// Mutants of a `rec` closure value (decision q1): the entry of `proof/tests/capturing.rs#a_capturing_pointer_loop_built_as_a_rec_closure_value_is_accepted`
+/// Mutants of a `rec` closure value (decision q1): the entry of `gate/tests/capturing.rs#a_capturing_pointer_loop_built_as_a_rec_closure_value_is_accepted`
 /// packs `g`'s word as `.. local.get 0; store; local.get 2; const 32; shl; const 1; or`. Storing the other parameter as
 /// the capture, dropping the shift, or naming another position each part from the source.
 #[test]

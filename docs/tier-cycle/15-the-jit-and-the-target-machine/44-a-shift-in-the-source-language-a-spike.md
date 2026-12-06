@@ -28,9 +28,9 @@ suite fails in four places:
   commute with narrowing. `op_table_agrees_at_n64_on_all_edges` passes. Since 2026-11-27 (l1) a row's
   `value` takes the width, and the narrow check holds every row's circuit to its value at n, so a shift checks narrow
   as it is (`op_table_tests.rs#agree_catches_a_shift_value_that_ignores_the_width`).
-- **`crates/tatic/src/proof/tests/gate_mutants.rs`** fails with "shl has a PrimOp now: give it a carrier". This is the
+- **`crates/tatic/src/gate/tests/gate_mutants.rs`** fails with "shl has a PrimOp now: give it a carrier". This is the
   guard working as intended: a real `Shl` needs an operator-swap carrier.
-- **`crates/tatic/src/proof/tests/basics.rs`** fails because the prelude has 11 globals, not 10; the count moves with
+- **`crates/tatic/src/proof/tests/basics.rs`** (deleted in the commit `proof: delete the model provers`) fails because the prelude has 11 globals, not 10; the count moves with
   `PrimOp`.
 - **`a_trace_the_checker_rejects_falls_back_to_h_and_is_counted_in_release`** fails on main as well (9911d55), so the
   spike did not cause it. Since 698d0ab (s2) the fallback for a term `try_compile` declines is its curry, so the test

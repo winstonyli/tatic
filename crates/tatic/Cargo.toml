@@ -23,7 +23,3 @@ tatic-rng.workspace = true
 [[bench]]
 name = "execution"
 harness = false
-
-[[bench]]
-name = "proofs"
-harness = false

@@ -3,7 +3,7 @@
 The two curried census rows (`inconsistent_arity_runtime_chosen_instance`, `inconsistent_arity_capturing_instance`;
 "What blocks the last NotCovered rows", blockers C and M) are `NotCovered` because a module whose closures are called at
 more than one arity compiles with `Dispatch::Curried`: its stage chains are text with no record or source, and
-`proof/gate.rs#build` sets `fast` only for a module that is not curried and whose closure calls have one width. Two
+`gate.rs#build` sets `fast` only for a module that is not curried and whose closure calls have one width. Two
 ways out were weighed for s2: E, the stage chains as records with a new gate-side source kind, and B, currying in the IR
 so the module becomes unary and the nested reading ("Unary closure calls nested") proves it. B looked blocked:
 `jit/shape.rs#peel` strips every leading binder, so `\a.\b. e` is the same term as `\a b. e` and peels at arity 2.

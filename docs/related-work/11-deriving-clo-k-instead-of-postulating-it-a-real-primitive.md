@@ -12,7 +12,7 @@ ChildTy)`?
 work.** `apply_ref(k)`'s own postulated type is *unconditionally* `Clo_k
 -> Int -> .. -> Int` (every argument and the result flattened to `Int`,
 deliberately, matching `compile.rs`'s own untyped `call_indirect` — see
-`docs/types.md` §4.4). Currying that to `Clo_1`-of-`Clo_1` would need
+`docs/types.md` (deleted in the commit `docs: one prover; types.md folded into proven.md`; before it: `git show d7e0540:docs/types.md`) §4.4). Currying that to `Clo_1`-of-`Clo_1` would need
 `apply_1`'s own result to be "either `Int` or `Clo_{k-1}`, depending on
 which real value is behind it" — exactly the "no honest single type for
 `Clo_1`-or-`Clo_2`, needs a real dependent sum" gap §9 already names as a
@@ -93,7 +93,7 @@ simplified (one fewer `apply_ref` hop in their own construction) but not
 removed.
 
 **Soundness is preserved, not weakened.** The original arity-blind-`Clo`
-unsoundness (§6.2 in `docs/types.md`) came from a single universal `Clo`
+unsoundness (§6.2 in `docs/types.md` (deleted in the commit `docs: one prover; types.md folded into proven.md`; before it: `git show d7e0540:docs/types.md`)) came from a single universal `Clo`
 giving the kernel *no* way to distinguish arities. Literal Pi types don't
 reopen that: `Int -> Int` and `Int -> Int -> Int` are already
 structurally distinct under `kernel::check`'s own Pi-formation and

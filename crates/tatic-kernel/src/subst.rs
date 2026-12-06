@@ -4,7 +4,7 @@ use super::*;
 
 /// Add `amount` to every free variable at or above `cutoff`. Exposed
 /// (beyond this module's own substitution machinery) for moving a term
-/// under a new binder, e.g. the `cong` motives in `proof.rs`.
+/// under a new binder, e.g. the `cong` motives of the deleted model provers.
 pub fn shift(e: &Expr, cutoff: u32, amount: i32) -> Expr {
     with_spaces(|s| shift_in(s, e, cutoff, amount))
 }
@@ -25,7 +25,7 @@ fn shift_unchecked(s: &Spaces, e: &Expr, cutoff: u32, amount: i32) -> Expr {
     s.tick();
     grow(|| match s.node(e) {
         Node::Var(k) if k >= cutoff => var((k as i32 + amount) as u32),
-        Node::Var(_) | Node::Sort(_) | Node::Const(_) | Node::Free(_) => *e,
+        Node::Var(_) | Node::Sort(_) | Node::Const(_) => *e,
         n => s.mk(n.map_kids(|x, under| shift_child(s, &x, cutoff + under as u32, amount))),
     })
 }
@@ -110,7 +110,7 @@ fn inst_rec(s: &Spaces, e: &Expr, args: &[&Expr], d: u32, id: u32) -> Expr {
     grow(|| match s.node(e) {
         Node::Var(k) if k >= d + m => var(k - m),
         Node::Var(k) if k >= d => shift_in(s, args[(m - 1 - (k - d)) as usize], 0, d as i32),
-        Node::Var(_) | Node::Sort(_) | Node::Const(_) | Node::Free(_) => *e,
+        Node::Var(_) | Node::Sort(_) | Node::Const(_) => *e,
         n => s.mk(n.map_kids(&go)),
     })
 }

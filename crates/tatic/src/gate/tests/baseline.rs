@@ -1,8 +1,7 @@
 //! The v0.8 baseline fixture: one row per census term (doc 15, "v0.7's first steps: the census and the
 //! emit spike"), measured at `eba0891` behaviour. Later tasks compare the branch against it.
-use super::*;
-use crate::jit::{shape, JitEngine};
-use crate::lang::term::Hash;
+use crate::jit::{compile, shape, JitEngine};
+use crate::lang::term::{Hash, TermStore};
 use crate::support::samples::corpus;
 use crate::testing::test_corpus as tc;
 
@@ -244,7 +243,7 @@ pub(super) enum Kind {
 /// The verdict on the form `try_install` proves: the specialised term and fragment if there is one, else the term and
 /// its own fragment; a term with no fragment never reaches `prove_install` and is `NotCovered`.
 fn measure_verdict(s: &TermStore, h: Hash) -> Kind {
-    use crate::proof::gate::{gate, Verdict};
+    use crate::gate::{gate, Verdict};
     let Some(c) = compile::compile_specialised(s, h) else { return Kind::NotCovered };
     let v = match &c.specialised {
         Some((s2, h2)) => gate(tatic_wasm::wasm::table(), s2, *h2, &c.frag),
@@ -380,7 +379,7 @@ fn census_gate_work() {
         assert!(stated, "{name}: the proof's inferred type is not the statement as built");
         // headroom under the work cap, whatever the cause (the trigger of PARKED's "A join continuation at a non-tail
         // `If`"): a row past a quarter of it fails here before it would be `NotCovered`
-        let cap = crate::proof::gate::MAX_GATE_WORK;
+        let cap = crate::gate::MAX_GATE_WORK;
         assert!(b + k <= cap / 4, "{name}: build {b} + check {k} is past a quarter of the work cap {cap}");
     }
     super::gate::check_work_golden("gate_work_census", &out);
@@ -391,11 +390,11 @@ fn census_gate_work() {
 fn unread_positions(src: &str) -> Vec<usize> {
     let (s, h, frag) = super::gate::uncompiled(src);
     let (sources, records) = (frag.sources(), frag.records());
-    let reach = crate::proof::gate::reach::closures(&s, h).expect("the module is read");
+    let reach = crate::gate::reach::closures(&s, h).expect("the module is read");
     (0..records.len())
         .filter(|&p| match (records[p], sources[p]) {
             (Some(r), Some(t)) => {
-                crate::proof::gate::source_fn(tatic_wasm::wasm::table(), &s, t, r, &records, p, &reach.positions, &reach.sites[p], reach.nest).is_none()
+                crate::gate::source_fn(tatic_wasm::wasm::table(), &s, t, r, &records, p, &reach.positions, &reach.sites[p], reach.nest).is_none()
             }
             _ => false,
         })

@@ -269,3 +269,46 @@ fn conv_memo_keeps_a_shared_tail_case_tree_linear() {
     assert!(def_eq(&a, &b));
     assert!(t0.elapsed().as_secs_f64() < 2.0, "d = 16 took {:?}", t0.elapsed());
 }
+
+/// `scoped` escapes its result only in the call that opened the scope, and a panic inside it still closes the scope.
+#[test]
+fn scoped_escapes_only_when_outermost() {
+    struct Count(std::rc::Rc<std::cell::Cell<u32>>);
+    impl Escape for Count {
+        fn escape(self) -> Self {
+            self.0.set(self.0.get() + 1);
+            self
+        }
+    }
+    let n = std::rc::Rc::new(std::cell::Cell::new(0));
+    let _c = scoped(|| {
+        assert_ne!(intern_generation(), 0, "scoped switches the table on");
+        let inner = scoped(|| Count(n.clone()));
+        assert_eq!(n.get(), 0, "a nested scoped escapes nothing");
+        inner
+    });
+    assert_eq!((n.get(), intern_generation()), (1, 0));
+    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| scoped(|| -> () { panic!("inside scoped") })));
+    assert!(r.is_err());
+    assert_eq!(intern_generation(), 0, "a panic closes the scope");
+    let _d = scoped(|| Count(n.clone()));
+    assert_eq!(n.get(), 2, "after a panic, the next scoped opens the scope again");
+}
+
+/// A handle used after the region it was built in closed panics instead of naming another term (spec, "Soundness" 2).
+#[test]
+#[should_panic(expected = "dead handle")]
+fn a_handle_from_a_closed_region_is_dead() {
+    let kept = std::cell::Cell::new(None);
+    scoped(|| kept.set(Some(app(var(0), var(1)))));
+    let e = kept.get().unwrap();
+    let _ = e.node();
+}
+
+/// `Debug` on a dead handle reports it instead of panicking, so an `assert_eq!` that prints one still says what failed.
+#[test]
+fn a_dead_handle_prints_as_dead() {
+    let kept = std::cell::Cell::new(None);
+    scoped(|| kept.set(Some(app(var(0), var(1)))));
+    assert_eq!(format!("{:?}", kept.get().unwrap()), "<dead handle>");
+}

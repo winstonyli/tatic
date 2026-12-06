@@ -30,7 +30,6 @@ over a second per iteration. When the point is "does it still run", not
 
 ```sh
 cargo bench --bench execution -- --warm-up-time 0.3 --measurement-time 0.5 --sample-size 10
-cargo bench --bench proofs    -- --warm-up-time 0.3 --measurement-time 0.5 --sample-size 10
 ```
 
 Those flags need `--bench <name>`; passing them to a bare `cargo bench`
@@ -48,7 +47,7 @@ under `target/bench-ab`, then the working tree, then `REV` again, and
 prints each bench's change next to the change the re-run of `REV` shows.
 Re-running unchanged code on this laptop moves benches by up to
 ±100%, so only a change well beyond that noise column means anything.
-For example, `scripts/gate/bench_ab.sh HEAD --bench proofs`.
+For example, `scripts/gate/bench_ab.sh HEAD --bench execution`.
 
 The A/B gate on two builds is `scripts/gate/streams_ab.sh`. Its arms and
 other timings of the church_bv sweeps go through `tools/runs` (its
@@ -63,178 +62,32 @@ Defender's real-time protection, the CPU load and the large-page privilege.
 
 This is stated precisely because it would be easy to overclaim here.
 
-- **Straight-line (non-recursive) terms**: `proof.rs` builds one kernel
-  proof covering *every* input. `lower_wat.rs`'s instruction emission and
-  `eval.rs`'s evaluation recurse over this fragment in exactly the same
-  shape, so the proof is `refl` — an honest witness that a stack-based and
-  a tree-walking evaluation of side-effect-free code compute the same
-  value by construction, not a shortcut.
-- **Recursive terms, tail or not** (`gcd`'s `loop`, factorial's or naive
-  Fibonacci's plain `call`): proven two ways. `prove_closure_expr_instance`
-  validates one *execution* — for one specific call, the proof follows
-  the interpreter's actual execution trace, symbolically composing each
-  step's new parameters (recursing into non-tail self-calls too, wherever
-  they sit), until it reaches a base case; a genuine per-call certificate,
-  checked by the kernel, but not a universal theorem. Deliberately *not*
-  called translation validation: that term means validating one
-  *compilation*, whose success covers every input — see `proof.rs`'s
-  module docs for why the distinction is the whole point here.
-  `prove_tail_recursive_universal` goes further: it postulates an
-  inductive "evaluates-to" trace family `Ev(params, v)` (the same
-  "postulated inductive family" pattern `Int` itself uses) with one
-  constructor per leaf of `body`'s decision tree — `body` can be an
-  arbitrary tree of nested `If`s, and each leaf can itself contain any
-  number of self-calls combined arithmetically (zero for a base case, one
-  in tail position, or several — e.g. Fibonacci's `f(n-1) + f(n-2)`), even
-  when some of those self-calls sit inside a further `If` nested in the
-  leaf itself, not just as the whole body of some branch — either purely
-  arithmetic (e.g. `(add n (if c (f (sub n 1)) (f (sub n 2))))`), or choosing
-  between two `Clo`-typed values (e.g. a self-call argument
-  `(f (sub n 1) (if c g h))`, via `ite_clo`, same as `prove_closure_expr`
-  below) —
-  together with a postulated recursor obeying a universal-motive shape
-  (the kernel has no built-in recursor for it), and uses real induction on that recursor to prove
-  `loop_val(params, v, e) = v` once, for every `params` and `v`, not per
-  call. Each leaf's constructor is gated by the *conjunction* of
-  hypotheses that `cond` denotes to whichever value selects that branch at
-  every ancestor `If` on the way to it — without that, a leaf's
-  constructor would make `Ev(params, v)` trivially inhabited for *any*
-  `params` regardless of `cond`, which isn't what "the trace starting at
-  `params`" is supposed to mean. Recombining a leaf's induction hypotheses
-  (for leaves with more than one self-call) uses `kernel::cong_n`, an
-  `n`-ary congruence lemma built from `cong1`/`trans_proof`; a leaf with
-  zero or one (tail-position) self-calls is the special case where that
-  reduces to the identity/no-op it always was. (history: `git show 62cdcc4:docs/proven.md`)
-- **Closures combined with self-recursion, in `prove_tail_recursive_universal`**:
-  covers a self-recursive function whose own parameters may be
-  `Clo`-typed — threaded through the recursion unchanged, or called via
-  `apply_k` within a leaf or a self-call argument — e.g. "iterate a closure
-  `n` times": `(rec f (n g x) (if (le n 0) x (f (sub n 1) g (g x))))`, a shape
-  `compile.rs` already compiled (its own `infer_closure_arities`/
-  `build_node` machinery is generic over self-recursion vs. not) but that
-  had no proof strategy at all before this. This part needs only `Clo`/
-  `apply_k`, reused directly via `ClosurePostulates: Deref<Target =
-  ArithPostulates>`, which lets the whole induction pipeline (`Ev`,
-  `loop_val`, the congruence/transitivity chaining) keep calling every
-  plain-arithmetic postulate method unchanged.
+There is one prover: the gate (`gate.rs`, with `gate/reach.rs`). It reads the instruction list the compiler emitted and
+proves it, on `tatic_wasm`'s machine, equal to the source term for every input. The models of the compiler that once
+stood beside it (a kernel proof over `denote`, per-instance certificates, an inductive trace family for loops) were
+deleted in the commit `proof: delete the model provers`; the install census that justified it is the spec's "Stage 2
+result" (`docs/superpowers/specs/2026-12-03-callee-certificate-design.md`). The history of those provers is in
+`git show 3871cf3^:docs/proven.md` and the sections `docs/related-work/README.md` indexes that cite them.
 
-  History: s3 (2026-11-19) deleted the partial-application wrapper. Every partial application now compiles curried, and the prover declines an
-  under-application (`docs/tier-cycle/`, "Partial applications as closures (s3, 2026-11-19)"). (history: `git show 62cdcc4:docs/proven.md`)
+Installing a compiled form takes three checks. The term must be simply typed (`typing::well_typed`; compiled code can't
+tell an `Int` from a closure, docs/related-work/ §38). `jit.rs` runs the candidate against the interpreter on a battery
+of sample inputs, *and* requires the gate's verdict to be `Accepted`. `Rejected` (the emitted code does not match the
+source: a compiler bug) is cached as `FailedVerification` and counted (`Stats::verification_failures`). `NotCovered` (a
+shape the gate's reading does not cover, or a run past its work budget) is cached as `NoUniversalProof` and served by
+the interpreter from then on (`Stats::declined_no_universal_proof`).
 
-  A self-call *argument* may also genuinely *create* a closure and call it
-  right there, e.g. `(f (sub n 1) ((lam (y) (add acc y)) n))` — exactly the shape
-  `compile.rs`'s own `self_recursion_creating_a_fresh_capturing_closure_every_iteration_compiles`
-  test and `capturing_closure_loop` benchmark already exercise, previously
-  compiled but never proven. `denote_closure`'s `SelfCalls::Reject` reading
-  (the self-call-argument denotation `new_params_for` uses) shares its
-  `Term::Abs`/`Term::Rec` handling with the whole-body reading, now that the induction
-  pipeline's own postulate-and-combinator bookkeeping is a full
-  `ClosureCombinators` (not just `ClosurePostulates`) — registering a
-  combinator or calling one directly both reuse the
-  exact same methods `prove_closure_expr` does. A leaf's own *top-level*
-  expression gets the identical treatment (the `SelfCalls::Placeholders`
-  reading and `find_self_calls`, widened the same way) — e.g. `(add ((lam (y) (add n y)) 5) (f (sub n 1)))`,
-  a closure-call's result combined arithmetically with the recursive call
-  directly, not nested inside any self-call's own argument list.
-- **Closures, non-capturing, capturing, and partially applied**: `prove_closure_expr` gives a
-  closed, non-recursive closures term one kernel proof covering every
-  input, a `refl`-on-a-shared-translation argument, as for straight-line
-  arithmetic — nothing here evaluates anything
-  concrete. A
-  closure value is postulated opaque (`Clo : Sort(0)`, `Int`'s own
-  "postulated type" pattern). Calling one *through a parameter*
-  (`call_indirect`) goes through `apply_k : Clo -> Int^k -> Int`, one per
-  distinct arity actually used that way — unaffected by whether the
-  underlying closure captures anything, the same way `lower_wat.rs`'s own
-  `call_indirect` dispatch doesn't need to know either. A combinator's own
-  *body* is never unfolded or denoted (no walk over every registered
-  combinator the way `compile::build` needs): a *non-capturing* one gets one fixed
-  `Clo`-typed constant (`combinator_value`, referenced by identity) and one
-  signature-specific `call_h : T_0 -> .. -> T_{k-1} -> Int` for a direct
-  call — needed because a combinator like `twice` takes a mix of closure-
-  and `Int`-typed arguments, which the uniform `apply_k` can't express. A
-  *capturing* one can't use one fixed constant honestly — `compile.rs`
-  builds a fresh environment at every creation site, so the same
-  combinator denotes differently depending on where it's referenced — so
-  instead `mk_clo_h : Env -> Clo` (a function of the environment) and
-  `call_h : Env -> T_0 -> .. -> T_{k-1} -> Int` (environment prepended,
-  mirroring `lower_wat.rs`'s own `$env`-first calling convention; a
-  lambda-lifted combinator gets the same values as separate parameters), where
-  `Env : Sort(0)` is postulated once *per capture signature* (`capture_sig`
-  — which slots are `Clo`-typed, which are `Int`; shared across every
-  combinator whose captures match that exact signature, the same way
-  `apply_k` is shared by arity) with constructor `mk_env : T_0 -> .. ->
-  T_{n-1} -> Env`; `build_env_expr` builds the actual environment argument
-  fresh at each creation site, mirroring `lower_wat.rs`'s
-  `push_closure_env` at the proof level — including a `Clo`-typed capture
-  (e.g. capturing a closure-typed loop-carried parameter), not just `Int`.
-  Scope, honestly: the *main*, top-level term must still
-  be non-recursive (proving a self-recursive function's own body is
-  `prove_tail_recursive_universal`'s job, not this one's — see its own
-  entry above); every `If` branch must denote as `Int`, or *both* as `Clo`
-  (via `ite_clo : Int -> Clo -> Clo -> Clo`, postulated lazily since a
-  term never choosing between two closures shouldn't pay for it) —
-  reachable both when the `If`'s own result is used as a value (an
-  argument to a closure-typed parameter, say) *and* when the `If` is a
-  directly-called literal lambda's own top-level body: `call_ref`'s
-  postulated return type is no longer a blanket `Int` assumption
-  (`combinator_return_type` classifies it structurally, per `Hash`, once
-  — see its docs in `crates/tatic/src/proof/closures.rs` for how), so a combinator whose
-  own body resolves to `Clo` gets an honest proof whether it's used as a
-  bare *value* or *called* directly (including over-applied — see
-  the "Over-application" docs of `crates/tatic/src/jit/lower_wat.rs`); and for a capturing
-  combinator specifically, each captured value must resolve *directly* to
-  one of the calling function's own parameters, freely `Int`- or
-  `Clo`-typed (`Env`/`mk_env` keyed by the whole capture *signature*, not
-  just a count, so a mixed-type environment gets its own honestly-typed
-  postulate). A captured value that's itself a capture of the *calling*
-  scope isn't a deferred restriction at all — it can't arise: a call is
-  always postulated opaque (this fragment never enters a registered
-  combinator's own body), and `shape::peel` always folds consecutive
-  `Abs` layers into one combinator before it's ever registered, so there's
-  no way to encounter one combinator's own body containing *another*,
-  separately-registered one — every capture list is always relative to
-  the one flat ambient scope currently being denoted.
-  A combinator called or used as a bare
-  value may itself be self-recursive (`Term::Rec`, not just `Term::Abs`
-  — e.g. `(let (fact (rec f (n) ..)) (fact 10))`, or a direct `fact(10)`) —
-  `register`/`call_ref`/`param_types_for` never look inside a combinator's
-  own body regardless of whether it recurses (a call is always postulated
-  opaque), so this needed only a wider match pattern, no new proof
-  machinery; `shape::peel`/`shape::free_vars`/`shape::infer_closure_arities`
-  were already generic over `is_rec` (`prove_tail_recursive_universal`'s own
-  fragment already relied on that).
+The last two cover different things, which is why both are required. The sample battery runs the WAT wasmtime actually
+runs. The kernel theorem is the only check that says anything about inputs outside the battery, and it is about the
+emitted instruction list itself, not a model of the compiler. Together they are strictly stronger than either alone, and
+still short of end-to-end soundness.
 
-Installing a compiled form takes three checks. The term must be simply
-typed (`typing::well_typed`; compiled code can't tell an `Int` from a
-closure, docs/related-work/ §38). `jit.rs` runs the candidate against the
-interpreter on a battery of sample inputs, *and* requires `proof.rs` to
-have produced a kernel-checked theorem covering every input. A term that
-passes the samples but has no such theorem is cached as
-`NoUniversalProof` and served by the interpreter from then on
-(`Stats::declined_no_universal_proof`).
+What counts as "a theorem covering every input" (reported by `JitEngine::is_kernel_verified`):
 
-The last two cover different things, which is why both are required.
-The sample battery runs the WAT wasmtime actually runs. The kernel
-theorem is the only check that says anything about inputs outside the
-battery. For a term the gate takes it is about the emitted
-instruction list itself (`proof/gate.rs`); for every other term it is
-stated over `proof.rs`'s `denote`, which *models* the compiler
-(`build_node` and the `lower_wat` templates) rather than reading its
-output. There the pair is strictly stronger than either alone, and still
-short of end-to-end soundness.
-
-What counts as "a theorem covering every input" (`kernel_verify`,
-reported by `JitEngine::is_kernel_verified`):
-
-- For a term the gate's verdict is final on (`proof/gate.rs#Verdict`:
-  `Accepted` installs, `Rejected` does not, and only `NotCovered` goes on
-  to `kernel_verify`), the gate's theorem alone (`jit.rs#prove_install`):
+- The gate's theorem (`jit.rs#prove_install`; `gate.rs#Verdict`: `Accepted` installs, `Rejected` and `NotCovered` do not):
   the emitted instruction list, run on `tatic_wasm`'s machine at n = 64
   (loops and self-calls included: a call as `Call` with fuel, a tail self
   call as the loop form's `local.set`s and `Br`), equals the source
-  term for every input. This one is about the emitted body, not a model of
-  the compiler. It still trusts, unproved:
+  term for every input. It still trusts, unproved:
   - the operator table: each `Op` row's kernel term against its WAT
     mnemonic, and the one `PrimOp -> Op` map both sides read, so the gate
     cannot see a wrong row (guard: `jit/op_table_tests.rs`, against eval
@@ -249,8 +102,8 @@ reported by `JitEngine::is_kernel_verified`):
     check: in an instance where each allocation is fresh and a load reads the last store to its cell (wasm's, with a
     bump allocator, from any allocation state), each record's cells hold its captures when they are read. A record's
     `EnvAccess` only picks the layout the reading predicts, which the walk checks against the machine's, so a wrong
-    value yields `Rejected` or `NotCovered`, never `Accepted` (guards: `proof/tests/capturing.rs`,
-    `proof/tests/gate_mutants.rs#step3_memory_mutants_are_rejected`);
+    value yields `Rejected` or `NotCovered`, never `Accepted` (guards: `gate/tests/capturing.rs`,
+    `gate/tests/gate_mutants.rs#step3_memory_mutants_are_rejected`);
   - out of memory is outside the proof: `$alloc` drops `memory.grow`'s result, so a refused grow goes unnoticed and the
     next store past the memory traps; a trap is no answer, not a wrong one (`PARKED.md`, "Allocator bounds and the
     32-bit allocation pointer");
@@ -272,7 +125,7 @@ reported by `JitEngine::is_kernel_verified`):
     `width .. Entry::locals()` as `(local i64)`; before it the bound was the width alone, the `local.get` bound
     older and the `local.set` one since 2026-11-12,
     `docs/superpowers/specs/2026-11-12-proved-loop-form-design.md`,
-    Constraints; guards: `machine/loop_tests.rs`, `proof/tests/loop_form.rs`);
+    Constraints; guards: `machine/loop_tests.rs`, `gate/tests/loop_form.rs`);
     each `if` arm runs from an empty stack and
     leaves one word, as the printed `if (result i64)` requires (since
     2026-11-12, `machine.rs#if_arms_start_empty_and_leave_one_word`), and
@@ -285,7 +138,7 @@ reported by `JitEngine::is_kernel_verified`):
     captures (`Direct`: `|free_vars|`; `Pointer`: the env word), so a capture or parameter is read at the slot the printed
     header gives it (`read_var`, which the width check makes sound), and each record's source term calls the positions
     its code calls other than its own, so a swapped registry entry or a mismatched callee is refused before any
-    statement exists (guards: `proof/tests/modules.rs`, `proof/tests/capturing.rs#a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`);
+    statement exists (guards: `gate/tests/modules.rs`, `gate/tests/capturing.rs#a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`);
   - the `Pointer` flag as dispatch semantics, and `CallIndirect`'s operand as a table of the module's table list: the table of a
     call site holds the `Pointer` records of the site's class, as the gate's reading gives it and `pairing` checks per
     site, so a closure call enters exactly those, with the env word as the
@@ -301,30 +154,28 @@ reported by `JitEngine::is_kernel_verified`):
     trusted, the kernel checks what it builds;
   - for a specialised term, `h ≡ h'`, certified by `spec_check`, not the
     kernel (docs/related-work/ §37).
-- `prove_closure_expr` or
-  `prove_tail_recursive_universal`: one theorem covering every input. This
-  is genuinely stronger than the sample battery. Every input means every
-  `Int`, which is all the JIT passes: a theorem that types a called
-  parameter as a closure doesn't count (docs/related-work/ §42).
-- At arity 0 only, `prove_closure_expr_instance`'s per-execution
-  certificate: there the
-  one possible call is the entire input space. Above arity 0 such a
-  certificate covers only the vectors `verify()` already checked, so the
-  gate doesn't build it; a term with nothing better would otherwise serve
-  arbitrary `i64` arguments on the strength of nine sampled points, which
-  is the whole reason the gate exists.
 
-The price is real: a term that takes arguments and has no universal
-proof is not installed (`jit.rs#kernel_verify`), so a recursive shape only
-`prove_closure_expr_instance` covers is withdrawn from the JIT, a
-capability `compile.rs` went to trouble to support. A closed (arity-0) one
-still installs on its one certificate, but only while its trace fits
-`DynBudget`'s 200 steps (`proof/per_instance.rs`); the inconsistent-arity
-loop in `support/samples.rs#corpus` runs at 150 iterations for that reason,
-and its closure-typed twin at 150 as its baseline (§30 of
-`docs/related-work/`). The way to undo the loss is to widen the
-universal fragment rather than relax the gate (§28 of `docs/related-work/`; the
-earlier wording: `git show 62cdcc4:docs/proven.md`).
+The price is real: a term the gate does not accept is not installed. Two classes are declined. A term that calls a
+parameter, or is otherwise ill-typed, never reaches the gate (`typing::well_typed` declines it, F3; a theorem that types
+a called parameter as a closure would not cover every `Int`, docs/related-work/ §42). A term past the gate's work
+budget (`MAX_GATE_WORK`, 2^21) is `NotCovered`: 183 terms of the default test set were over it when the model provers
+went, all `Accepted` at 2^23 (run `2026-12-04-cc-s2-replay23-2`), and they run interpreted. The budget stays; a larger
+one or a hotness-tiered re-gate is parked (`PARKED.md`, "A gate budget of 2^25").
+
+### A curried term is typable whenever its base is
+
+The HM gate (`jit.rs#compile_verify_and_apply`) checks the base `h`, not the term the module was compiled from, which
+is its curry (`jit/specialise.rs#curry`). The two agree because each rewrite replaces a typed subterm by one of the
+same type:
+
+- an inserted `I = (lam (z) z)` wraps one lambda and takes that lambda's type (`infer` memoises only ground types, so the one
+  shared `I` can take several);
+- an expansion of a `Rec` under-application `R e1 .. ek` (D1 of the s3 spec) eta-expands one occurrence of R, applied
+  or bare: `((lam (x1 .. xk) (I (lam (y1 ..) (R↑ x1 .. xk y1 .. ym)))) e1 .. ek)`. It replaces R and never copies it, so R is typed
+  once, at the type it had; the new lambdas are R's own arrows, and the `ei` keep their types.
+
+`jit/specialise/tests.rs#curry_output_is_typed_whenever_its_base_is` runs `well_typed` on a `Rec` partial application,
+a bare `Rec` under a base `I` (entry arity 1), and a bare `Rec` as a lambda's body, each on the base and on its curry.
 
 ## Fuzzing
 
@@ -355,15 +206,13 @@ gate's callee classes), and the `gate_reach` tests guard that, not this fuzz.
 
 One of the four program shapes it picks from, `gen_closure_typed_recursive`
 (`(rec f (g n x) (if (le n 0) x (f g (sub n 1) (OP (g x) payload))))`), is
-also the only way this fuzzer's random bodies ever reach `proof.rs`'s
-closure-typed-parameter pipeline directly: wrapping a fresh initial
-closure in so the term is runnable through `jit.apply` (there's no way to
-hand a real `Clo` value in through a plain-`i64` arg otherwise) means
-`jit.rs`'s own `kernel_verify` cascade is satisfied by `prove_closure_expr`'s
-opaque "self-recursive combinator called directly" postulate before it
-ever reaches `prove_tail_recursive_universal` — so the test checks the
-bare self-recursive combinator against `prove_tail_recursive_universal`
-directly too, on every trial that generates this shape (~25% of seeds).
+also the only way this fuzzer's random bodies ever give the gate a
+closure-typed loop-carried parameter: the term is wrapped around a fresh initial
+closure so it is runnable through `jit.apply` (there's no way to
+hand a real `Clo` value in through a plain-`i64` arg otherwise), and the test
+counts the seeds of this shape that the gate installs (`is_kernel_verified`),
+asserting the count is above zero (some seeds are over the gate's work budget
+and run interpreted, so not every seed installs).
 This generator's `payload` can itself be a `gen_closure_block`, so it
 sometimes combines a loop-carried closure *parameter* with a second,
 independently created-and-called closure in the same self-call argument —
@@ -377,7 +226,7 @@ generator, which only ever produces in-fragment terms, has nothing to
 say about. Originally covered both a parameter called with inconsistent
 arities and a genuinely unbound variable, verified to actually have teeth
 (not just vacuously passing) by deliberately weakening the
-inconsistent-arity checks (`scan_for_closure_calls`'s and
+inconsistent-arity checks (`scan_for_closure_calls`'s, deleted in the commit `proof: delete the model provers`, and
 `build_node`'s own per-call-site check) together, which immediately
 failed the test on the first seed, as expected. The inconsistent-arity
 case moved out once `try_compile` stopped rejecting that shape

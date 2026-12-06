@@ -12,7 +12,7 @@
 //! closure, an *under*-applied literal lambda (real partial application),
 //! and an *over*-applied literal lambda (calling whatever its saturated
 //! call returns with more arguments). A module is in the fragment only if the
-//! gate's reading of the term (`proof/gate/reach.rs`, run first by `build`)
+//! gate's reading of the term (`gate/reach.rs`, run first by `build`)
 //! shows no closure call can reach a closure of another width; the reading
 //! also numbers the module's positions (one per lambda occurrence) and gives
 //! each call its class. A module of one-argument closures nests every call
@@ -23,8 +23,7 @@
 //! complete, only sound about what it accepts.
 //!
 //! This module holds the combinator registry and the builder (`build`); term
-//! shape (`classify`, `free_vars`, closure-arity inference, shared with
-//! `proof.rs`) is in `shape.rs`. How the IR becomes Wasm --
+//! shape (`classify`, `free_vars`) is in `shape.rs`. How the IR becomes Wasm --
 //! the closure representation, partial application and over-application --
 //! is documented where it is implemented, in
 //! `lower_wat.rs`'s module docs.
@@ -37,7 +36,7 @@ use hashbrown::HashMap;
 use crate::jit::ir;
 use crate::jit::shape::{Shape, classify, free_vars, is_comparison, local_index, peel};
 use crate::lang::term::{Hash, Term, TermStore};
-use crate::proof::gate::reach::{self, Positions, Reach};
+use crate::gate::reach::{self, Positions, Reach};
 use tatic_wasm::machine::{Dispatch, Entry};
 use tatic_wasm::print::{print_func, print_tables};
 
@@ -187,7 +186,7 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
 /// combinator's body, dequeued in the LIFO order the registry fills; each combinator's index (and therefore its table
 /// slot) is the gate's numbering, not the order it is built in. `None` exactly where the fragment rejects a term, or the
 /// numbering does not fit it, but for the closure width rule: the IR of a term whose closure calls may reach a closure
-/// of another width comes back, and the tests lower it to hand the gate such a module (`proof/tests/gate_reach.rs`).
+/// of another width comes back, and the tests lower it to hand the gate such a module (`gate/tests/gate_reach.rs`).
 pub(crate) fn build_unchecked(store: &TermStore, h: Hash, positions: &Positions) -> Option<(ir::Module, Vec<Option<Hash>>)> {
     let (arity, body, is_rec) = peel(store, h)?;
     (positions.terms[positions.entry()] == Some(h)).then_some(())?;
@@ -306,7 +305,7 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
             let b = build_node(ctx, reg, b)?;
             Node::Arith(op, Box::new(a), Box::new(b))
         }
-        Shape::Combinator { .. } => {
+        Shape::Combinator => {
             let idx = ctx.register(reg, h)?;
             let captures = reg.info[idx].as_ref()?.1.clone();
             Node::MakeClosure { f: idx, env: build_env(ctx, &captures)? }

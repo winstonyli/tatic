@@ -1,13 +1,5 @@
 use super::*;
 
-/// The error for a `Free` reaching the type checker, out of line and
-/// `#[cold]` (see `infer_sigma`).
-#[cold]
-#[inline(never)]
-fn free_escaped(l: u32) -> String {
-    format!("free parameter ${l} escaped its scope")
-}
-
 // --- reduction ------------------------------------------------------------
 //
 // `whnf`/`nf` are memoized by node for the whole region (`hc`'s memos). This
@@ -290,9 +282,6 @@ fn ctx_lookup(s: &Spaces, ctx: &CtxScope, k: u32) -> Result<Expr, String> {
     }
     let idx = len - 1 - k_usize;
     let ty = if idx < ctx.base.len() { &ctx.base[idx] } else { &ctx.local[idx - ctx.base.len()] };
-    if s.free(ty) > 0 {
-        return Err(free_escaped(s.free(ty) - 1));
-    }
     // `ctx[idx]` was checked when the context had length `idx` (that many
     // entries existed before it was pushed); reinterpreting it at the
     // current length requires shifting by `k + 1`, not `k` — e.g. for
@@ -306,7 +295,7 @@ fn ctx_lookup(s: &Spaces, ctx: &CtxScope, k: u32) -> Result<Expr, String> {
 /// the type isn't closed.
 fn const_type(s: &Spaces, g: &Globals, l: u32) -> Result<Expr, String> {
     match g.get(l as usize).map(PExpr::get) {
-        Some(ty) if s.loose(&ty) == 0 && s.free(&ty) == 0 => Ok(ty),
+        Some(ty) if s.loose(&ty) == 0 => Ok(ty),
         Some(ty) => Err(format!("constant @{l}'s type isn't closed: {}", brief(&ty))),
         None => Err(format!("unknown constant @{l}")),
     }
@@ -449,7 +438,6 @@ impl Checker<'_> {
             Node::Var(k) => ctx_lookup(s, &self.ctx, k),
             Node::Sort(i) => i.checked_add(1).map(sort).ok_or_else(|| format!("universe overflow: no successor sort above Type{i}")),
             Node::Const(l) => const_type(s, self.g, l),
-            Node::Free(l) => Err(free_escaped(l)),
             Node::Pi(a, b) => {
                 let i = expect_sort(s, &self.infer(&a)?)?;
                 let cid2 = self.ic.enter(s, self.cid, &a);
@@ -567,18 +555,7 @@ impl Checker<'_> {
 
 
 /// `e`'s type, with constants typed by `globals` and variables by `ctx`.
-/// A `Free` anywhere in `e` is an error; so is one in a `ctx` entry, when
-/// `e` uses it.
-///
-/// Checked here, not only at the leaf: `infer` hands some children to
-/// `Checker::check` (an `App`'s argument, `Id`'s sides, `J`'s fields), whose
-/// `Lam` rule against a `Pi` compares the domain by `def_eq` and never
-/// infers it, so a `Free` under a redex in any of them would reduce away
-/// unseen. `free` is O(1).
 pub fn infer_in(globals: &Globals, ctx: &Ctx, e: &Expr) -> Result<Expr, String> {
-    if e.free() > 0 {
-        return Err(free_escaped(e.free() - 1));
-    }
     scoped(|| with_spaces(|s| with_infer_cache(|ic| Checker { s, g: globals, ic, ctx: CtxScope::new(ctx), cid: 0 }.infer_node(e))))
 }
 
@@ -596,16 +573,8 @@ pub fn infer(ctx: &Ctx, e: &Expr) -> Result<Expr, String> {
 /// why there is no depth guard here or in [`typecheck`] any more -- the
 /// one that used to exist (`MAX_CHECK_DEPTH`, `docs/related-work/` 30) was
 /// purely a stack-survival bound. How long a deep check takes is the
-/// caller's to bound; `proof.rs`'s step budgets do that.
+/// caller's to bound; the gate's work cap (`MAX_GATE_WORK` in `crates/tatic/src/gate.rs`) does that.
 pub fn check_in(globals: &Globals, ctx: &Ctx, e: &Expr, expected: &Expr) -> Result<(), String> {
-    // Checked here, not only at the leaf: `check`'s `Lam` rule never
-    // infers the lambda's domain, and nothing infers `expected`, so a
-    // `Free` under a redex in either would reduce away unseen. `free` is O(1).
-    for t in [e, expected] {
-        if t.free() > 0 {
-            return Err(free_escaped(t.free() - 1));
-        }
-    }
     // The claim must be a type before anything is checked against it, as
     // in Lean's `check_constant_val` and Coq's `infer_definition`
     // (docs/related-work/ §67): the rules below compare `expected` by `def_eq`

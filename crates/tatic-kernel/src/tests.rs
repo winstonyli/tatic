@@ -97,7 +97,7 @@ fn subst(e: &Expr, j: u32, s: &Expr) -> Expr {
                 var(k)
             }
         }
-        n @ (Node::Sort(_) | Node::Const(_) | Node::Free(_)) => mk(n),
+        n @ (Node::Sort(_) | Node::Const(_)) => mk(n),
         n => mk(n.map_kids(|c, under| if under { subst(&c, j + 1, &shift(s, 0, 1)) } else { subst(&c, j, s) })),
     })
 }
@@ -110,13 +110,12 @@ fn splitmix(seed: u64) -> impl FnMut() -> usize {
 
 /// A random term with every `Expr` shape, built from a pool of nodes so
 /// children are shared. Its leaves are `Var(0..4)`, `Sort(0)`,
-/// `Const(0)`, `Const(1)`, `Free(0)` and `Free(2)`, so it has both open
-/// and closed subterms at every binder depth, and terms with and
-/// without a `Free`.
+/// `Const(0)` and `Const(1)`, so it has both open
+/// and closed subterms at every binder depth.
 fn random_term(next: &mut impl FnMut() -> usize) -> Expr {
     let mut pool: Vec<Expr> = (0..4)
         .map(var)
-        .chain([sort(0), mk(Node::Const(0)), mk(Node::Const(1)), mk(Node::Free(0)), mk(Node::Free(2))])
+        .chain([sort(0), mk(Node::Const(0)), mk(Node::Const(1))])
         .collect();
     for _ in 0..12 {
         let kind = next() % 11;
@@ -143,7 +142,7 @@ fn random_term(next: &mut impl FnMut() -> usize) -> Expr {
 fn is_var_free_ref(e: &Expr, idx: u32) -> bool {
     grow(|| match e.node() {
         Node::Var(k) => k == idx,
-        Node::Sort(_) | Node::Const(_) | Node::Free(_) => false,
+        Node::Sort(_) | Node::Const(_) => false,
         n => {
             let mut any = false;
             n.for_kids(|c, under| any = any || is_var_free_ref(c, idx + under as u32));
@@ -163,7 +162,7 @@ fn shift_ref(e: &Expr, cutoff: u32, amount: i32) -> Expr {
                 var(k)
             }
         }
-        n @ (Node::Sort(_) | Node::Const(_) | Node::Free(_)) => mk(n),
+        n @ (Node::Sort(_) | Node::Const(_)) => mk(n),
         n => mk(n.map_kids(|c, under| shift_ref(&c, cutoff + under as u32, amount))),
     })
 }
@@ -180,21 +179,8 @@ fn instantiate_ref(e: &Expr, s: &Expr, d: u32) -> Expr {
                 var(k)
             }
         }
-        n @ (Node::Sort(_) | Node::Const(_) | Node::Free(_)) => mk(n),
+        n @ (Node::Sort(_) | Node::Const(_)) => mk(n),
         n => mk(n.map_kids(|c, under| instantiate_ref(&c, s, d + under as u32))),
-    })
-}
-
-/// The largest `Free` level a walk of the whole term finds, plus one
-/// (0 with none): the reference for the cached `free` range.
-fn free_ref(e: &Expr) -> u32 {
-    grow(|| match e.node() {
-        Node::Free(l) => l + 1,
-        n => {
-            let mut m = 0;
-            n.for_kids(|c, _| m = m.max(free_ref(c)));
-            m
-        }
     })
 }
 
@@ -267,6 +253,5 @@ mod conversion;
 mod memo;
 mod typing;
 mod rules;
-mod scopes;
 mod budget;
 mod theorems;

@@ -182,7 +182,7 @@ weight of about 223, within 3% of the untimed 228, which stays (the larger weigh
 3: Goal 1 at most 14.5 ms (`redundant_arithmetic_recursion`, build plus check), Goal 2 at most 16.2 ms (`let_bound_factorial_10`), held-out at
 most 14.9 ms, `doubling(12)` 176.1 ms.
 
-**The verdict column.** `proof/tests/baseline.rs#VERDICTS` holds the gate's verdict kind for every census and held-out
+**The verdict column.** `gate/tests/baseline.rs#VERDICTS` holds the gate's verdict kind for every census and held-out
 row, measured on the form `try_install` proves. Goal 1's five targets and both held-out terms are `Accepted`; no row is
 `Rejected`; the rest (closures, `Div`/`Mod`, curried dispatch, modules with callees, the oversized term) are
 `NotCovered` and keep going to `kernel_verify`. `verdicts_match` also fails if a fragment holding a `Raw` line is

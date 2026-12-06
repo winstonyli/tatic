@@ -1,6 +1,6 @@
 ### What blocks the NotCovered rows: a census (2026-11-13)
 
-The question: of the census rows the gate does not cover (`proof/tests/baseline.rs#VERDICTS`), what does each need, so
+The question: of the census rows the gate does not cover (`gate/tests/baseline.rs#VERDICTS`), what does each need, so
 that the next goal-1 step can be sized by counts? Read-only, on `3ba6a15`: the probe
 (`docs/runs/2026-11-13/patches/notcovered-census.patch`, test `p5_census`, run `2026-11-13-p5-notcovered-census`)
 prints, per row, the distinct `Raw` lines of its fragment, its records with a pointer-reached environment
@@ -8,7 +8,7 @@ prints, per row, the distinct `Raw` lines of its fragment, its records with a po
 
 21 of the 40 rows are `NotCovered` (19 `Accepted`, none `Rejected`). One, `open_redex_probe`, has no fragment: the
 compiler declines it, so the gate never sees it. Every other row is refused at the first step, the source reading
-(`proof/gate.rs#build`: "position N is outside what the source reading takes"), before the shape check would refuse its
+(`gate.rs#build`: "position N is outside what the source reading takes"), before the shape check would refuse its
 `Raw` lines. So for each of the 20, both sides need work: the source reading has to take closure values, and the
 machine has to model the lines below.
 
