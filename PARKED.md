@@ -253,6 +253,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   facts: the patch is about 800 lines, adds a 12th constructor, and moves the two work goldens by up to about 4%.
   Trigger to reopen: a non-self call chain that overflows the wasm stack, or wasmtime issue 8135 landing (the loop-form
   spec's own re-trigger). Evidence: `docs/tier-cycle/`, "A non-tail If in the source reading: a spike" (2026-11-16).
+  Cost of `call` in place of `return_call`, timed (q3, run `2026-12-06-q3-call-time2`, twice_inc_5's golden per host
+  call of `f`, arms interleaved, best of 15 rounds of 2e7, 43% machine load): `call` 40.2 and 41.8 ns in two instances
+  of one module (the A/A), `return_call` 38.7 ns, so any cost is inside the 4% A/A spread; depth is one frame more.
   Status: decided against (2026-12-06).
 - **The minimal curry rewrite set** — what: `jit/specialise.rs#curry` rewrites every non-entry lambda of two or more
   binders; it could rewrite only the chains that keep `Reach::nest` false (closure values of more than one argument), leaving a
