@@ -267,6 +267,5 @@ mod conversion;
 mod memo;
 mod typing;
 mod rules;
-mod scopes;
 mod budget;
 mod theorems;

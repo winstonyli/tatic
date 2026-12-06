@@ -327,6 +327,8 @@ Not worth extending, by reading (no gate row was run with and without a table).
   today's exe-identity trust. Deleted: the scope stack, `bind`/`open` in church-bv, the `LEMMA_TABLE` switch and the
   test-only `discharge`; about 15-25 lines, not counting test rewrites. The checker gains no line (the `Const` rule
   exists), and the kernel loses nothing: `crates/tatic`'s universal proofs keep scopes, `Free` and `check_open`.
+  (2026-12-05: the universal proofs are gone; the scope API (`Scope`, `Binder`, `open`/`bind`/`close`/`abandon`, `check_open`,
+  `infer_open`) was deleted in the commit `kernel: delete the scope API (its last user, universal.rs, is gone)`; `Free` follows.)
 - **Weighed and cut from u1:** a kernel `lam_const` and a `close` that fold the table back into one closed term (about
   22 builder lines), and a `postulated` set with a job flag (nothing would read it). A test that replays the table,
   `prove`ing each stored proof in order into a fresh `Postulates`, audits every entry with no kernel code; it gives up

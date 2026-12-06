@@ -39,15 +39,12 @@ fn a_proof_may_not_cite_itself_or_a_later_entry() {
     assert_eq!(p.globals.len(), 3);
 }
 
-/// A theorem is closed: a statement or proof mentioning a scope's parameter is refused, not bound.
+/// A theorem is closed: a statement or proof with a loose variable is refused, and nothing is added.
 #[test]
-fn an_open_statement_or_proof_is_refused() {
+fn a_loose_statement_or_proof_is_refused() {
     let (mut p, ty, a, _) = base();
-    let s = p.open();
-    let x = p.bind(ty);
-    assert!(p.prove(id(ty, x, x), refl(x)).is_err());
-    assert!(p.prove(id(ty, a, a), jelim(lam(ty, lam(ty, lam(id(ty, var(1), var(0)), id(ty, a, a)))), lam(ty, refl(a)), x, x, refl(x))).is_err());
-    p.abandon(s);
+    assert!(p.prove(id(ty, var(0), var(0)), refl(a)).is_err());
+    assert!(p.prove(id(ty, a, a), var(0)).is_err());
     assert_eq!(p.globals.len(), 3);
 }
 
@@ -67,4 +64,29 @@ fn a_theorem_does_not_carry_to_a_diverged_builder() {
     let mut g3 = base().0;
     let ax = g3.push(id(ty, a, b));
     assert!(g1.check(&g1.get(ax), &id(ty, a, b)).is_err());
+}
+
+#[test]
+#[should_panic(expected = "isn't a type")]
+fn push_rejects_an_entry_that_isnt_a_type() {
+    let mut p = Postulates::new();
+    let a = p.push(sort(0));
+    let x = p.push(p.get(a));
+    p.push(p.get(x)); // x : A is an element, not a type
+}
+
+#[test]
+#[should_panic(expected = "closed")]
+fn push_rejects_a_postulate_with_a_loose_var() {
+    let mut p = Postulates::new();
+    p.push(sort(0));
+    p.push(var(0));
+}
+
+#[test]
+#[should_panic(expected = "unknown constant")]
+fn push_rejects_a_forward_const() {
+    let mut p = Postulates::new();
+    p.push(sort(0));
+    p.push(mk(Node::Const(1))); // its own level
 }

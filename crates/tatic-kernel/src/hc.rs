@@ -2,7 +2,7 @@
 //! `whnf`, head normal forms and `nf`, keyed by node (`Spaces::key`) and kept in `Spaces::memos` until the region
 //! closes. A node is one term, so a memo entry serves every place the term occurs.
 //!
-//! A walk's memo (`inst`, `InferCache`'s `lows` and `types`, `abstract_frees_in`'s) stores only shared nodes
+//! A walk's memo (`inst`, `InferCache`'s `lows` and `types`) stores only shared nodes
 //! (`Spaces::shared`, two or more parents). An unshared node is reached only through its one parent, so a repeated walk
 //! stops at the parent's entry first: its own entry would almost never be read (77% of `inst`'s entries took 14 of
 //! 148,047 hits in rule 33's check at n=64; doc section "Why `inst` has many entries per node"). `whnf`, `hnf` and
