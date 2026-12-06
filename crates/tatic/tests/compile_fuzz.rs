@@ -6,25 +6,19 @@
 //! always agree, for every generated term and a battery of argument values
 //! -- not just the small sample set `jit.rs`'s `verify()` checks.
 //!
-//! Every generated term is well-typed on both readings (a closure
-//! sub-expression is fully resolved back to an `Int` before it is used
-//! where an `Int` is expected -- see `gen_closure_block`), so a mismatch
-//! here is a real divergence between the readings, not an artifact.
+//! Every generated term is well-typed on both readings (a closure sub-expression is fully resolved back to an `Int`
+//! before it is used where an `Int` is expected -- see `gen_closure_block`), so a mismatch here is a real divergence
+//! between the readings, not an artifact.
 //!
-//! Deterministic (a tiny splitmix64 PRNG, no new dependency) and
-//! seed-scanned rather than reliant on one lucky draw -- a failure prints
-//! the seed and argument trial that triggered it, enough to reproduce.
+//! Deterministic (a tiny splitmix64 PRNG, no new dependency) and seed-scanned rather than reliant on one lucky draw --
+//! a failure prints the seed and argument trial that triggered it, enough to reproduce.
 //!
-//! A second test, `compile_rejects_out_of_scope_terms_cleanly`, checks
-//! the complementary property: a term deliberately built *outside* the
-//! fragment (a genuinely unbound variable) must always come back `None`
-//! from `try_compile`, not get silently accepted and miscompiled: a
-//! generator that only produces in-fragment terms cannot catch that.
-//! Over-application of an `Int`-returning literal lambda and a parameter
-//! called with inconsistent arities are no longer unconditionally
-//! rejected; `over_applied_ill_typed_terms_still_agree_with_the_interpreter`
-//! and `inconsistently_called_parameters_still_agree_with_the_interpreter`
-//! check agreement with the interpreter for them instead.
+//! A second test, `compile_rejects_out_of_scope_terms_cleanly`, checks the complementary property: a term deliberately
+//! built *outside* the fragment (a genuinely unbound variable) must always come back `None` from `try_compile`, not get
+//! silently accepted and miscompiled: a generator that only produces in-fragment terms cannot catch that.
+//! Over-application of an `Int`-returning literal lambda and a parameter called with inconsistent arities are no longer
+//! unconditionally rejected; `over_applied_ill_typed_terms_still_agree_with_the_interpreter` and
+//! `inconsistently_called_parameters_still_agree_with_the_interpreter` check agreement with the interpreter for them instead.
 //!
 //! `a_branch_that_goes_wrong_off_the_samples_is_never_installed` puts a
 //! term that goes wrong behind `if x == OFF_SAMPLE`, where `verify()`'s
@@ -396,6 +390,7 @@ fn compiled_and_interpreted_agree_on_random_terms() {
                 jit.stats.compiled > 0,
             );
         }
+        assert_eq!(jit.stats.verification_failures, 0, "seed={seed}: a `Rejected` falls back to the interpreter unseen by the agree check: {:?}", jit.stats);
         if jit.stats.compiled > 0 {
             compiled_count += 1;
         }
@@ -413,8 +408,8 @@ fn compiled_and_interpreted_agree_on_random_terms() {
          not just compile.rs"
     );
     assert!(
-        closure_typed_installed_count > 0,
-        "no closure-typed loop-carried parameter recursion was ever generated and installed -- check gen_program's own odds"
+        closure_typed_installed_count > 200,
+        "too few closure-typed loop-carried parameter recursion was ever generated and installed (255 measured, run 2026-12-05-cc-s3-fix-fuzz) -- check gen_program's own odds"
     );
     assert_no_ir_failures();
 }
@@ -761,8 +756,8 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
     // install: 44, 40, 48. The mutant check below drops a table member of each installed fragment that has one.
     const SEEDS: u64 = 600;
     const ARGS: [i64; 5] = [0, 1, -1, 7, OFF_SAMPLE];
-    // What happened to each term (printed): declined as ill-typed, for want
-    // of a universal proof, installed, or never compiled at all.
+    // What happened to each term (printed): declined as ill-typed, not
+    // covered by the gate, installed, or never compiled at all.
     const OUTCOMES: [&str; 4] = ["ill-typed", "no proof", "installed", "not compiled"];
 
     let mut tally = [[[0u32; OUTCOMES.len()]; WRONG_KINDS.len()]; HOSTS.len()];
@@ -835,11 +830,10 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
     // The well-typed counterpart to `gen_over_applied`: `gen_over_application_block` is called directly, so a
     // regression in over-application's compile or proof support shows as a compilation or kernel-verification rate
     // drop, not hidden behind the "agree" check a term that fell back to the interpreter satisfies trivially.
-    // Every seed compiles except those whose module needs more than the 100 tables wasm allows (`lower` declines
-    // them, `compile::Decline::TableCap`): 4 of the 300, by decision 2026-12-05 (the cap stays, the terms run
-    // interpreted). Each seed is compiled directly, since `jit.stats.compiled` counts installs and about 180 of the 300
-    // are over the gate's work budget (compiled, not installed, run interpreted): each seed that does not compile must be
-    // declined for exactly that reason, and exactly CAPPED are.
+    // Every seed compiles except those whose module needs more than the 100 tables wasm allows (`lower` declines them,
+    // `compile::Decline::TableCap`): 4 of the 300, by decision 2026-12-05 (the cap stays, the terms run interpreted). Each
+    // seed is compiled directly, since `jit.stats.compiled` counts installs: 116 of the 300 install (run
+    // 2026-12-05-cc-s3-fix-fuzz) and the other 180 are over the gate's work budget (asserted below, run interpreted).
     const SEEDS: u64 = 300;
     const CAPPED: u32 = 4;
     const TRIALS_PER_SEED: u32 = 12;
@@ -877,7 +871,13 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
                  interpreted={interpreted:?} jit={jitted:?}"
             );
         }
+        assert_eq!(jit.stats.verification_failures, 0, "seed={seed}: the gate rejected a term, or a sample disagreed: {:?}", jit.stats);
         match compile::compile_specialised_why(&s, term) {
+            Ok(c) if !jit.is_kernel_verified(term) => {
+                let (gs, gh) = c.specialised.as_ref().map_or((&s, term), |(s2, h2)| (s2, *h2));
+                let v = gate::gate(tatic_wasm::wasm::table(), gs, gh, &c.frag);
+                assert!(matches!(&v, gate::Verdict::NotCovered(why) if why.starts_with("over the work budget")), "seed={seed}: compiled, not installed, not over the work budget: {v:?}");
+            }
             Ok(_) => {}
             Err(why) => {
                 assert_eq!(why, compile::Decline::TableCap, "seed={seed}: a well-typed over-application term is declined for something other than the table cap");
@@ -894,7 +894,7 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
         "{capped_count}/{SEEDS} well-typed over-application terms need more than the 100 tables a wasm module may have (measured {CAPPED})"
     );
     assert!(
-        kernel_verified_count > 0,
+        kernel_verified_count > 100,
         "at least some well-typed over-application terms should get a kernel-checked proof -- check the gate's reach over over-application"
     );
     assert_no_ir_failures();
