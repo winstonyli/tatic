@@ -18,6 +18,9 @@ use tatic::lang::eval::{self, Env, EvalError};
 use tatic::lang::syntax;
 use tatic::lang::term::{Hash, Term, TermStore};
 
+/// How many nodes of a function's value text the REPL shows; the rest of a longer value prints as `...`.
+const SHOW_NODES: usize = 40;
+
 fn print_help() {
     println!("tatic REPL");
     println!("  <term>            read, JIT-compile (or interpret) and evaluate a term");
@@ -58,7 +61,7 @@ fn define(store: &mut TermStore, defs: &mut Vec<(String, Hash)>, texts: &mut Vec
     let value = eval::readback(store, &v);
     let answer = match store.resolve(value) {
         Term::Lit(n) => format!("defined `{name}` = {n}"),
-        _ => format!("defined `{name}` (a function)"),
+        _ => format!("defined `{name}` = {}", syntax::print_bounded(store, value, SHOW_NODES)),
     };
     defs.push((name.to_string(), value));
     texts.push(expr.to_string());
@@ -77,6 +80,7 @@ fn describe(store: &mut TermStore, line: &str, h: Hash) -> String {
     if let Term::Lit(n) = store.resolve(t) {
         return format!("= {n}");
     }
+    let shown = syntax::print_bounded(store, t, SHOW_NODES);
     if let Term::Rec(inner) = store.resolve(t) {
         t = *inner;
     }
@@ -86,10 +90,10 @@ fn describe(store: &mut TermStore, line: &str, h: Hash) -> String {
         t = *body;
     }
     if arity == 0 {
-        return "a function".to_string();
+        return format!("a function = {shown}");
     }
     let args: Vec<String> = (1..=arity).map(|i| i.to_string()).collect();
-    format!("a function of {arity} argument{}, e.g. `({} {})`", if arity == 1 { "" } else { "s" }, line.trim(), args.join(" "))
+    format!("a function of {arity} argument{} = {shown}, e.g. `({} {})`", if arity == 1 { "" } else { "s" }, line.trim(), args.join(" "))
 }
 
 fn main() {
@@ -243,7 +247,7 @@ mod tests {
     #[test]
     fn a_definition_is_evaluated_once_and_answers_its_value() {
         let mut s = Session::default();
-        assert_eq!(s.define("fact", FACT), ok("defined `fact` (a function)"));
+        assert_eq!(s.define("fact", FACT), ok("defined `fact` = (rec v0 (v1) (if (le v1 1) 1 (mul v1 (v0 (sub v1 1)))))"));
         assert_eq!(s.define("big", "(fact 12)"), ok("defined `big` = 479001600"));
         let lit = s.store.lit(479001600);
         assert_eq!(s.defs.last().unwrap().1, lit);
@@ -282,8 +286,21 @@ mod tests {
     fn a_call_returning_a_closure_is_a_function_value() {
         let mut s = Session::default();
         s.define("adder", "(lam (a) (lam (b) (add a b)))").unwrap();
-        assert_eq!(s.define("add5", "(adder 5)"), ok("defined `add5` (a function)"));
+        assert_eq!(s.define("add5", "(adder 5)"), ok("defined `add5` = (lam (v0) (add 5 v0))"));
         assert_eq!(syntax::print(&s.store, s.defs.last().unwrap().1), "(lam (v0) (add 5 v0))");
+    }
+
+    #[test]
+    fn a_function_over_the_display_budget_is_shown_cut_but_stored_whole() {
+        let mut s = Session::default();
+        let src = format!("(lam (x) {}x{})", "(add 1 ".repeat(30), ")".repeat(30));
+        // SHOW_NODES is 40: the lam, then 19 adds of 2 nodes, then the 20th add's node
+        let want = format!("defined `big` = (lam (v0) {}(add ... ...){})", "(add 1 ".repeat(19), ")".repeat(19));
+        assert_eq!(s.define("big", &src), Ok(want));
+        let whole = syntax::print(&s.store, s.defs.last().unwrap().1);
+        assert!(!whole.contains(syntax::CUT) && whole.matches("(add 1 ").count() == 30, "the row is the whole value");
+        let want = format!("a function of 1 argument = (lam (v0) {}(add ... ...){}), e.g. `(big 1)`", "(add 1 ".repeat(19), ")".repeat(19));
+        assert_eq!(s.describe("big"), want);
     }
 
     #[test]
@@ -301,11 +318,11 @@ mod tests {
         let mut s = Session::default();
         s.define("adder", "(lam (a) (lam (b) (add a b)))").unwrap();
         let rows = [
-            ("(lam (x y) (add x y))", "a function of 2 arguments, e.g. `((lam (x y) (add x y)) 1 2)`"),
+            ("(lam (x y) (add x y))", "a function of 2 arguments = (lam (v0 v1) (add v0 v1)), e.g. `((lam (x y) (add x y)) 1 2)`"),
             // the term has no `lam`; the value has one
-            ("(adder 5)", "a function of 1 argument, e.g. `((adder 5) 1)`"),
-            ("(rec f (n) n)", "a function of 1 argument, e.g. `((rec f (n) n) 1)`"),
-            ("(rec f () f)", "a function"),
+            ("(adder 5)", "a function of 1 argument = (lam (v0) (add 5 v0)), e.g. `((adder 5) 1)`"),
+            ("(rec f (n) n)", "a function of 1 argument = (rec v0 (v1) v1), e.g. `((rec f (n) n) 1)`"),
+            ("(rec f () f)", "a function = (rec v0 () v0)"),
             ("(add (lam (x) x) 1)", "runtime error: TypeError"),
         ];
         for (line, want) in rows {

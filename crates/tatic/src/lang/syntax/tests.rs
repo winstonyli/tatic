@@ -90,6 +90,40 @@ fn printer_rows() {
 }
 
 #[test]
+fn a_budget_that_covers_the_term_prints_it_unchanged() {
+    for s in [
+        "(lam (v0) (let (v1 v0) v1))",
+        "(let (v0 5) (lam (v1) v1))",
+        "(lam (v0) ((let (v1 v0) (lam (v2) (v1 (v1 v2)))) 5))",
+        "(rec v0 (v1 v2) (if (lt v1 v2) (v0 v1 v2) 3))",
+        "(lam (v0 v1) (v0 (v1 v0) 3))",
+        "7",
+    ] {
+        let (store, hash) = h(s);
+        assert_eq!(print_bounded(&store, hash, 1000), print(&store, hash));
+        assert_eq!(print_bounded(&store, hash, 1000), s);
+    }
+    // the exact size of a term is enough: `(add (add v0 1) 2)` under a lam is Abs, Prim, Prim, Var, Lit, Lit
+    let (store, hash) = h("(lam (v0) (add (add v0 1) 2))");
+    assert_eq!(print_bounded(&store, hash, 6), "(lam (v0) (add (add v0 1) 2))");
+}
+
+#[test]
+fn a_budget_that_runs_out_cuts_with_a_token_the_reader_refuses() {
+    let (store, hash) = h("(lam (v0) (add (add v0 1) (add v0 2)))");
+    assert_eq!(print_bounded(&store, hash, 5), "(lam (v0) (add (add v0 1) ...))");
+    assert_eq!(print_bounded(&store, hash, 2), "(lam (v0) (add ... ...))");
+    assert_eq!(print_bounded(&store, hash, 0), CUT);
+    // a node costs one whatever it prints as: a leaf past the budget is cut as well
+    let (store, hash) = h("(add 1 2)");
+    assert_eq!(print_bounded(&store, hash, 2), "(add 1 ...)");
+    // the token is not source text, so a cut term cannot be mistaken for a whole one
+    let mut s = TermStore::new();
+    assert!(parse(&mut s, CUT).is_err());
+    assert!(parse(&mut s, "(add 1 ...)").is_err());
+}
+
+#[test]
 fn names_fall_back_in_scope_order() {
     let rows: &[(&str, &[&str], &str)] = &[
         ("(lam (x y) y)", &["v1"], "(lam (v1 v1_1) v1_1)"),

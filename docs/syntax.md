@@ -105,7 +105,7 @@ closed value terms: the expression is evaluated once, where it is defined, and i
 line is read with `parse_in`, which puts a row's term where its name is used, so a line's term holds only the
 definitions it uses. For a user: a definition that fails is refused where it is defined; a definition that is a call
 runs once; one definition can be used at several types; a name defined again shadows the earlier row, and earlier
-definitions keep the value they had. A line that is a function answers with its value's arity and an example call.
+definitions keep the value they had. A line that is a function answers with its value's arity, its value's text and an example call; `:let` answers a function's value text too. The text is printed with a budget of 40 nodes (`syntax::print_bounded`), and what is past it prints as `...`, which is not source text, so a cut value cannot be mistaken for a term.
 Building the REPL surfaced two `compile.rs` bugs (a crash
 on a named recursive function used as a value, and a non-tail self-call that hardcoded `call $f`); see `compile.rs`'s
 tests.

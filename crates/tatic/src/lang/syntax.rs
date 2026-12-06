@@ -320,7 +320,13 @@ struct Printer<'s> {
     cursor: usize,
     /// The printed names of the binders in scope, the innermost last.
     scope: Vec<String>,
+    /// How many more nodes may be printed; a node met with none left prints as [`CUT`].
+    budget: usize,
 }
+
+/// What a node cut by a budget prints as. Not source text (an atom is an integer or a NAME), so cut output never
+/// reads back as a term.
+pub const CUT: &str = "...";
 
 impl Printer<'_> {
     /// Binds the next binder: its given name when that is a NAME no enclosing binder printed, else the first of
@@ -363,6 +369,12 @@ impl Printer<'_> {
 
     fn term(&mut self, h: Hash, out: &mut String) {
         let store = self.store;
+        // a cut node skips its binders' names, so names after a cut may differ from an uncut print's
+        if self.budget == 0 {
+            out.push_str(CUT);
+            return;
+        }
+        self.budget -= 1;
         match store.resolve(h) {
             Term::Var(i) => {
                 let k = self.scope.len().checked_sub(1 + *i as usize).unwrap_or_else(|| panic!("print: free variable {i}"));
@@ -453,8 +465,19 @@ impl Printer<'_> {
 /// reserved, not a NAME or already in scope is replaced, so the text always reads back to `h`. Panics on a free `Var`.
 /// Recurses once per nesting level, so the caller supplies the stack.
 pub fn print_named(store: &TermStore, h: Hash, names: &Names) -> String {
+    render(store, h, names, usize::MAX)
+}
+
+/// Prints the closed term `h` with fallback names, at most `max_nodes` nodes of it (each term node, in print order,
+/// costs one); the rest prints as [`CUT`]. A term within the budget prints exactly as [`print`] does. Same stack
+/// contract as [`print_named`].
+pub fn print_bounded(store: &TermStore, h: Hash, max_nodes: usize) -> String {
+    render(store, h, &Names::default(), max_nodes)
+}
+
+fn render(store: &TermStore, h: Hash, names: &Names, budget: usize) -> String {
     let mut out = String::new();
-    Printer { store, names: &names.0, cursor: 0, scope: Vec::new() }.term(h, &mut out);
+    Printer { store, names: &names.0, cursor: 0, scope: Vec::new(), budget }.term(h, &mut out);
     out
 }
 
