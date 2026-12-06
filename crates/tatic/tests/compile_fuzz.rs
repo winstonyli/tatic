@@ -284,17 +284,10 @@ fn gen_non_tail_recursive_with(rng: &mut Rng, s: &mut TermStore, payload: impl F
 /// *second*, independently created-and-called closure inside the same
 /// self-call argument, a shape nothing else here produces either.
 ///
-/// Returns the wrapped, runnable term (`Hash`, arity 2) plus the bare
-/// self-recursive `it` on its own -- `jit.rs`'s own `kernel_verify`
-/// cascade tries `prove_closure_expr`'s opaque "self-recursive combinator
-/// called directly" postulate on the *wrapped* term before ever reaching
-/// `prove_tail_recursive_universal` (see `jit::tests::
-/// a_closure_typed_loop_carried_parameter_compiles_and_is_kernel_verified`'s
-/// own docs for why), so fuzzing the wrapped term alone would never
-/// actually exercise `prove_tail_recursive_universal`'s closure-typed-parameter pipeline
-/// at all -- `it` is checked directly against
-/// `prove_tail_recursive_universal` instead, below.
-fn gen_closure_typed_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, Hash) {
+/// Returns the wrapped, runnable term (`Hash`, arity 2) and its arity. The gate reads
+/// the wrapped term itself, so whether the JIT installs it (`is_kernel_verified`) is the
+/// check, below.
+fn gen_closure_typed_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize) {
     let x = s.var(0);
     let n = s.var(1);
     let g = s.var(2);
@@ -329,26 +322,27 @@ fn gen_closure_typed_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize
     let top_body = s.app(g_n2_n2, x2);
     let x2_abs = s.abs(top_body);
     let top = s.abs(x2_abs);
-    (top, 2, it)
+    (top, 2)
 }
 
-fn gen_program(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, Option<Hash>) {
+/// The term, its arity, and whether it is a closure-typed loop-carried parameter recursion.
+fn gen_program(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, bool) {
     match rng.below(4) {
         0 => {
             let (h, arity) = gen_non_recursive(rng, s);
-            (h, arity, None)
+            (h, arity, false)
         }
         1 => {
             let (h, arity) = gen_tail_recursive(rng, s);
-            (h, arity, None)
+            (h, arity, false)
         }
         2 => {
             let (h, arity) = gen_non_tail_recursive(rng, s);
-            (h, arity, None)
+            (h, arity, false)
         }
         _ => {
-            let (h, arity, it) = gen_closure_typed_recursive(rng, s);
-            (h, arity, Some(it))
+            let (h, arity) = gen_closure_typed_recursive(rng, s);
+            (h, arity, true)
         }
     }
 }
@@ -376,26 +370,12 @@ fn compiled_and_interpreted_agree_on_random_terms() {
     const SAMPLE_VALUES: [i64; 7] = [0, 1, -1, 2, -3, 10, -20];
 
     let mut compiled_count = 0u32;
-    let mut universal_proof_count = 0u32;
+    let mut closure_typed_installed_count = 0u32;
 
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x00C0_FFEE_1E55_u64 ^ seed);
         let mut s = TermStore::new();
         let (h, arity, closure_typed_recursive) = gen_program(&mut rng, &mut s);
-
-        // Fuzzes proof.rs's own closure-typed-parameter pipeline directly (the JIT's cascade never reaches
-        // prove_tail_recursive_universal for `h` itself, see gen_closure_typed_recursive), on the term the JIT
-        // proves: compile_specialised's (curried), or the raw one when nothing was specialised. The prover gates
-        // its result on kernel::check, so `is_some()` is a real, re-typechecked proof.
-        if let Some(it) = closure_typed_recursive {
-            let sp = compile::compile_specialised(&s, it).and_then(|c| c.specialised);
-            let (ps, ph) = sp.as_ref().map_or((&s, it), |(s2, h2)| (s2, *h2));
-            assert!(
-                proof::prove_tail_recursive_universal(ps, ph).is_some(),
-                "seed={seed}: a closure-typed loop-carried parameter recursion should always get a universal proof"
-            );
-            universal_proof_count += 1;
-        }
 
         let mut jit = JitEngine::new();
         let mut args = vec![0i64; arity];
@@ -420,17 +400,22 @@ fn compiled_and_interpreted_agree_on_random_terms() {
         if jit.stats.compiled > 0 {
             compiled_count += 1;
         }
+        // The gate's verdict is final, so an installed term has its proof; a seed over the gate's work budget is not
+        // installed (census seed b2fb11d7), so the count is a floor, not every such seed.
+        if closure_typed_recursive && jit.is_kernel_verified(h) {
+            closure_typed_installed_count += 1;
+        }
     }
 
-    eprintln!("compile_fuzz: {compiled_count}/{SEEDS} generated programs actually compiled ({universal_proof_count} closure-typed-recursive)");
+    eprintln!("compile_fuzz: {compiled_count}/{SEEDS} generated programs actually compiled ({closure_typed_installed_count} closure-typed-recursive, installed)");
     assert!(
         compiled_count > SEEDS as u32 / 10,
         "hit rate suspiciously low ({compiled_count}/{SEEDS}) -- check the generator itself, \
          not just compile.rs"
     );
     assert!(
-        universal_proof_count > 0,
-        "no closure-typed loop-carried parameter recursion was ever generated -- check gen_program's own odds"
+        closure_typed_installed_count > 0,
+        "no closure-typed loop-carried parameter recursion was ever generated and installed -- check gen_program's own odds"
     );
     assert_no_ir_failures();
 }
@@ -723,9 +708,9 @@ const HOSTS: [&str; 4] = ["function", "tail loop", "non-tail recursion", "called
 /// The fourth host is `\x1. \x2. if x2 == OFF_SAMPLE then x1 a else e`,
 /// with `a` and `e` over `x2` alone, so `x1` is only ever called. The
 /// other hosts almost always use a called parameter as an `Int` somewhere
-/// too, and then no proof exists. Here `prove_closure_expr` proves a
-/// theorem that types `x1` as a closure, which the JIT, always called
-/// with `Int`s, can't rely on (docs/related-work/ §41).
+/// too, and then no proof exists. Here a called parameter reaches the JIT, which
+/// is always called with `Int`s, and `typing::well_typed` (F3) declines it as ill-typed
+/// (docs/related-work/ §41).
 ///
 /// Returns the term, its arity, and indices into `HOSTS` and
 /// `WRONG_KINDS`.
@@ -771,9 +756,8 @@ fn gen_wrong_off_sample(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, usize
 #[test]
 fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
     // Every term here passes `verify()`'s samples wherever it compiles, since its bad branch is taken only at
-    // `OFF_SAMPLE`. What keeps each ill-typed form out is a static gate: `typing::well_typed` (§38), and the proof gate
-    // once it refuses theorems about a called parameter (§42); this test fails on a mismatch only with the typing gate
-    // disabled together with that refusal. The wrong-arity closure (§40) installs soundly (per-site classes), so
+    // `OFF_SAMPLE`. What keeps each ill-typed form out is a static gate: `typing::well_typed` (F3, §38: it declines
+    // a called parameter too); this test fails on a mismatch only with that gate disabled. The wrong-arity closure (§40) installs soundly (per-site classes), so
     // agreement and some installs per loop host are asserted of it. Of 600 seeds (run `2026-12-04-cc-s2-t4-red`) 132
     // install: 44, 40, 48. The mutant check below drops a table member of each installed fragment that has one.
     const SEEDS: u64 = 600;
@@ -854,7 +838,9 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
     // drop, not hidden behind the "agree" check a term that fell back to the interpreter satisfies trivially.
     // Every seed compiles except those whose module needs more than the 100 tables wasm allows (`lower` declines
     // them, `compile::Decline::TableCap`): 4 of the 300, by decision 2026-12-05 (the cap stays, the terms run
-    // interpreted). Each uncompiled seed must be declined for exactly that reason, and exactly CAPPED are.
+    // interpreted). Each seed is compiled directly, since `jit.stats.compiled` counts installs and about 180 of the 300
+    // are over the gate's work budget (compiled, not installed, run interpreted): each seed that does not compile must be
+    // declined for exactly that reason, and exactly CAPPED are.
     const SEEDS: u64 = 300;
     const CAPPED: u32 = 4;
     const TRIALS_PER_SEED: u32 = 12;
@@ -892,10 +878,12 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
                  interpreted={interpreted:?} jit={jitted:?}"
             );
         }
-        if jit.stats.compiled == 0 {
-            let why = compile::compile_specialised_why(&s, term).err();
-            assert_eq!(why, Some(compile::Decline::TableCap), "seed={seed}: a well-typed over-application term is declined for something other than the table cap");
-            capped_count += 1;
+        match compile::compile_specialised_why(&s, term) {
+            Ok(_) => {}
+            Err(why) => {
+                assert_eq!(why, compile::Decline::TableCap, "seed={seed}: a well-typed over-application term is declined for something other than the table cap");
+                capped_count += 1;
+            }
         }
         if jit.is_kernel_verified(term) {
             kernel_verified_count += 1;

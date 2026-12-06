@@ -6,7 +6,7 @@
 //! every Word site by the row's `dom` through the walk's probe (`choose(dom x y, K, z)`), so a wrong
 //! row is the table check's to catch (`jit/op_table_tests.rs`), not the gate's. The answer is a `Verdict`: what the
 //! source reading takes is `Accepted` or `Rejected` for good; the rest, and a run over `MAX_GATE_WORK` kernel work, is
-//! `NotCovered` and goes to `kernel_verify`.
+//! `NotCovered`, and the term runs interpreted (`jit.rs#prove_install`).
 
 use std::cell::Cell;
 use std::collections::BTreeSet;
@@ -49,8 +49,8 @@ pub enum Layer {
 }
 
 /// The gate's answer. `NotCovered` is decided from the source and the registry-derived module, never from the
-/// instruction list, or by the work cap (`MAX_GATE_WORK`, which counts the whole run, machine side too), and goes to
-/// `kernel_verify`; for a covered term the verdict is final.
+/// instruction list, or by the work cap (`MAX_GATE_WORK`, which counts the whole run, machine side too), and the term runs
+/// interpreted; for a covered term the verdict is final.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Verdict {
     Accepted,

@@ -12,7 +12,7 @@ fn the_verify_battery_probes_zero_negatives_and_a_loop_that_runs_many_times() {
 use super::*;
 use crate::support::samples::{
     a_pap_capturing, a_pap_non_capturing, capturing_closure_loop, closure_typed_loop_carried_parameter_loop,
-    factorial, fib, gcd, inc, inconsistent_arity_loop_carried_parameter_loop, iterate, source, twice_inc_5,
+    factorial, fib, gcd, inc, inconsistent_arity_loop_carried_parameter_loop, source, twice_inc_5,
 };
 use crate::testing::test_corpus::{
     a_pap_of_a_capturing_self_recursive_combinator, a_pap_of_a_self_recursive_combinator,
@@ -51,23 +51,6 @@ fn a_closure_of_the_wrong_arity_off_the_samples_is_not_installed() {
 }
 
 #[test]
-fn a_parameter_that_is_only_called_gets_no_universal_proof() {
-    // The JIT passes only `Int`s, so a theorem that types a called
-    // parameter as a closure covers none of its calls
-    // (docs/related-work/ §42). Both provers produced one: the closure
-    // prover for the first term, the tail-recursive one for the second.
-    for src in [
-        "(lam (a f) (if (eq a 777) (f 5) a))",
-        "(rec go (g n x) (if (le n 0) x (go g (sub n 1) (g x))))",
-    ] {
-        let mut s = TermStore::new();
-        let h = crate::lang::syntax::parse(&mut s, src).unwrap();
-        let arity = crate::jit::shape::peel(&s, h).unwrap().0;
-        assert!(!JitEngine::kernel_verify(&s, h, arity), "{src}");
-    }
-}
-
-#[test]
 fn an_ill_typed_branch_off_the_samples_is_not_miscompiled() {
     // `g 1 + g` adds a closure to an Int: `eval` fails with TypeError
     // at n = 777, which no sample hits.
@@ -81,19 +64,12 @@ fn an_ill_typed_branch_off_the_samples_is_not_miscompiled() {
 }
 
 #[test]
-fn a_closure_argument_of_the_wrong_arity_gets_no_proof() {
+fn a_closure_argument_of_the_wrong_arity_installs_the_specialisation() {
     let mut s = TermStore::new();
     let h = source(&mut s, "(lam (n) ((let (g (lam (x y) (add x y))) (g 1)) n))");
     // `\g. g 1` gives `g : Clo_1`, but the argument is a `Clo_2`. The
-    // proof walkers used to compose them anyway, which the kernel
-    // rejects (and a debug build panicked on).
+    // JIT installs the specialisation `\n. 1 + n` instead.
     let mut jit = JitEngine::new();
-    assert!(!JitEngine::kernel_verify(&s, h, 1));
-    // The gate skips the per-execution prover above arity 0, so ask it directly.
-    for sample in sample_arg_vectors(1) {
-        assert!(proof::prove_closure_expr_instance(&s, h, &sample).is_none());
-    }
-    // The JIT proves the specialisation `\n. 1 + n` instead.
     assert_eq!(jit.apply(&s, h, &[4]), Ok(5));
     assert_eq!(jit.stats.specialised, 1);
 }
@@ -116,19 +92,16 @@ fn an_open_redex_is_not_contracted_away_by_the_jit() {
 
 #[test]
 fn the_installation_proof_is_about_the_specialised_term() {
-    // No `kernel_verify` strategy proves `(\g. (\k. k) g) (\x. x + 1) n`
-    // universally (asserted below: `g` is passed to a call, so it does not
-    // take its argument's closure type), but its specialisation `n + 1` is
-    // plain arithmetic. So installing it at all depends on proving
-    // `h'`, not `h`.
+    // The gate has no reading of `(\g. (\k. k) g) (\x. x + 1) n` itself (`g`
+    // is passed to a call), but its specialisation `n + 1` is plain
+    // arithmetic. So installing it at all depends on proving `h'`, not `h`.
     let mut s = TermStore::new();
     let h = crate::lang::syntax::parse(&mut s, "(lam (n) ((let (g (lam (x) (add x 1))) (let (k g) k)) n))").unwrap();
     let sp = crate::jit::specialise::specialise(&s, h);
     let mut jit = JitEngine::new();
-    assert!(!JitEngine::kernel_verify(&s, h, 1));
     // `n + 1` is a fragment term: the gate proves its emitted body
     let c = crate::jit::compile::compile_specialised(&sp.store, sp.term).expect("n + 1 compiles");
-    assert!(JitEngine::prove_install(&sp.store, sp.term, &c.frag, crate::verify::typing::well_typed(&sp.store, sp.term, c.frag.arity).unwrap()));
+    assert!(JitEngine::prove_install(&sp.store, sp.term, &c.frag, crate::verify::typing::well_typed(&sp.store, sp.term, c.frag.arity).unwrap()).is_ok());
     for n in [0, 5, -7] {
         assert_eq!(jit.apply(&s, h, &[n]), Ok(n + 1));
     }
@@ -444,22 +417,9 @@ fn a_closure_typed_loop_carried_parameter_compiles_and_is_kernel_verified() {
     // there's no way to hand it a real packed closure value from the
     // outside -- so `inc` (a non-capturing literal lambda) is baked in
     // as the initial `g` and wrapped in a fully-applied outer call
-    // (`top`), making the whole term closed (arity 0).
-    //
-    // That wrapping matters for *which* proof `is_kernel_verified`
-    // below actually reflects: `kernel_verify` tries
-    // `prove_closure_expr` before `prove_tail_recursive_universal`,
-    // and `top` -- an application whose root resolves to `it`, fully
-    // applied -- is exactly the "self-recursive combinator called
-    // directly" shape `prove_closure_expr` already covers opaquely
-    // (`call_ref`, never unfolding `it`'s own body), so *that* is what
-    // succeeds here, not the universal theorem `it` gets on its own
-    // (checked directly below) -- an honest distinction, not a
-    // weaker guarantee: `jit.rs`'s own sample-based `verify()` against
-    // the interpreter is still the actual trust gate installing the
-    // compiled form either way (see this module's own docs).
+    // (`top`), making the whole term closed (arity 0). `is_kernel_verified`
+    // below is the gate's `Accepted` for `top`.
     let mut s = TermStore::new();
-    let it = iterate(&mut s);
     let top = closure_typed_loop_carried_parameter_loop(&mut s, 10);
 
     let mut jit = JitEngine::new();
@@ -467,11 +427,6 @@ fn a_closure_typed_loop_carried_parameter_compiles_and_is_kernel_verified() {
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
     assert!(jit.is_kernel_verified(top));
-
-    // The universal theorem this recursion path is actually about --
-    // checked directly against `it`, not through `top`'s own opaque
-    // wrapping call.
-    assert!(proof::prove_tail_recursive_universal(&s, it).is_some());
 }
 
 #[test]
@@ -532,7 +487,6 @@ fn a_closure_created_in_a_self_call_argument_capturing_a_closure_typed_loop_para
     assert_eq!(jit.apply(&s, top, &[]).unwrap(), 93);
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(proof::prove_tail_recursive_universal(&s, it).is_some());
 }
 
 #[test]
@@ -716,18 +670,30 @@ fn the_gates_verdict_is_final_for_covered_terms() {
         let crate::jit::compile::Compiled { frag, specialised } =
             crate::jit::compile::compile_specialised(&s, h).expect("compiles");
         let (s, h) = specialised.unwrap_or((s, h));
-        assert!(JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()));
+        assert!(JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()).is_ok());
         let code = frag.entry().code.clone();
         let swapped = crate::testing::ins_mutate::mutate(&code, &|i| match i {
             Ins::If(t, e) => Some(Ins::If(e.clone(), t.clone())),
             _ => None,
         });
         assert_ne!(swapped, code);
-        // the chain would accept the term; for a covered term it is not consulted
-        assert!(JitEngine::kernel_verify(&s, h, frag.arity));
+        // the mutant is not installed: the gate's verdict is the only way in
         let frag = crate::testing::ins_mutate::with_entry(frag, |e| tatic_wasm::machine::Entry { code: swapped, ..e });
-        assert!(!JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()));
+        assert!(JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()).is_err());
     }
+}
+
+#[test]
+fn a_curried_closure_over_applied_through_an_if_agrees_with_the_interpreter() {
+    // Found by the s3 spike's fuzzing: the curried branches were typed `Clo_1`, the call site `Clo_2`, and
+    // composing them panicked in a debug build (`debug_assert_has_type`).
+    let mut s = TermStore::new();
+    let h = source(
+        &mut s,
+        "(lam (w v) (add ((let (x w) (if (lt -4 0) (lam (y z) ((let (a 0) (lam (b) ((let (c 1) (lam (d) 0)) 0))) 0)) (lam (y z) 0))) v (sub 0 23)) (let (q (lam (a b) (add a b))) (if (lt 0 1) (q 1 2) (q 1)))))",
+    );
+    let mut jit = crate::jit::JitEngine::new();
+    assert_eq!(jit.apply(&s, h, &[1, 2]), eval::apply_term(&s, h, &[1, 2]));
 }
 
 #[test]

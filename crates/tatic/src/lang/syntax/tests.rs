@@ -312,7 +312,7 @@ fn higher_order_let_chain_evaluates_like_the_inlined_sample() {
     assert_eq!(jit.apply(&s, parsed, &[]).unwrap(), 7);
     assert!(
         jit.is_kernel_verified(parsed),
-        "prove_closure_expr_instance's own inlining covers this now, as a side effect of the inconsistent-arity mechanism -- see this test's own updated comment"
+        "the gate accepts this term (its fragment is read as the gate reads any other), so it is installed"
     );
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);

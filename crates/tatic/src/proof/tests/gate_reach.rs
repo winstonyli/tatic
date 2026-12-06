@@ -6,7 +6,7 @@
 
 use tatic_wasm::machine::Ins;
 
-use super::gate::{checked, gate_big, lowered_with, rewrite_code, unchecked};
+use super::gate::{big, checked, compiled, gate_big, lowered_with, rewrite_code, unchecked};
 use crate::testing::ins_mutate::table_index;
 use crate::jit::compile::build;
 use crate::jit::JitEngine;
@@ -779,4 +779,30 @@ fn a_text_slot_beside_a_closure_call_is_rejected() {
     }
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::Rejected(crate::proof::gate::Layer::Pairing, _)), "{v:?}");
+}
+
+/// Installation reads the gate's verdict alone (`JitEngine::prove_install`): a `Rejected` term is a compiler bug and caches
+/// `FailedVerification` (the If-swap mutant of `straight_line`, which the gate rejects, not skips).
+#[test]
+fn a_rejected_term_counts_as_a_verification_failure() {
+    use crate::jit::CacheEntry;
+    let (s, h, frag) = compiled(&crate::support::samples::straight_line);
+    let code = frag.entry().code.clone();
+    let swapped = crate::testing::ins_mutate::mutate(&code, &|i| match i {
+        Ins::If(t, e) => Some(Ins::If(e.clone(), t.clone())),
+        _ => None,
+    });
+    assert_ne!(swapped, code);
+    let frag = crate::testing::ins_mutate::with_entry(frag, |e| tatic_wasm::machine::Entry { code: swapped, ..e });
+    let r = big(move || JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()));
+    assert!(matches!(r, Err(CacheEntry::FailedVerification)), "{:?}", r.map_err(|_| "another entry"));
+}
+
+/// A term the gate does not cover, here over its work budget, caches `NoUniversalProof`, so it runs interpreted.
+#[test]
+fn a_term_over_the_budget_maps_to_no_universal_proof() {
+    use crate::jit::CacheEntry;
+    let (s, h, frag) = compiled(&|s| crate::testing::test_corpus::doubling(s, 13));
+    let r = big(move || JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()));
+    assert!(matches!(r, Err(CacheEntry::NoUniversalProof)), "{:?}", r.map_err(|_| "another entry"));
 }
