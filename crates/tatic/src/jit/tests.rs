@@ -446,9 +446,9 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
 
 #[test]
 fn a_closure_created_in_a_self_call_argument_capturing_a_closure_typed_loop_parameter_compiles_and_gets_a_universal_proof() {
-    // Same shape as proof::tests::
-    // a_closure_created_in_a_self_call_argument_capturing_a_closure_typed_loop_parameter_gets_a_universal_proof,
-    // run for real here: each iteration creates a
+    // Same shape as the model-prover test
+    // a_closure_created_in_a_self_call_argument_capturing_a_closure_typed_loop_parameter_gets_a_universal_proof
+    // (deleted in the commit `proof: delete the model provers`), run for real here: each iteration creates a
     // fresh closure that captures `g` itself (a Clo-typed value, not
     // an Int). `g x` (a direct call) classifies `g` as Clo-typed at
     // `it`'s own top level; the scan also follows captures, so the call
@@ -462,8 +462,8 @@ fn a_closure_created_in_a_self_call_argument_capturing_a_closure_typed_loop_para
 
     let mut jit = JitEngine::new();
     // new_x = g(x) + (g(x)+1) = 2*inc(x)+1 = 2x+3; from x=0: 3, 9,
-    // 21, 45, 93 after 1..5 iterations (same derivation as proof.rs's
-    // own test).
+    // 21, 45, 93 after 1..5 iterations (same derivation as the deleted
+    // model-prover test).
     assert_eq!(jit.apply(&s, top, &[]).unwrap(), 93);
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
@@ -486,9 +486,8 @@ fn partial_application_of_a_non_capturing_root_compiles_and_is_kernel_verified()
 #[test]
 fn partial_application_of_a_capturing_root_compiles_and_is_kernel_verified() {
     // The curried form's inner lambda captures the root's variable and the outer's argument, a closure
-    // proof.rs covers -- see proof::tests::a_partially_applied_capturing_literal_lambda_used_as_a_value_gets_a_closure_proof
-    // for the same shape checked directly against proof.rs -- so this
-    // now gets a kernel-checked proof, not just empirical sample
+    // the gate covers, so this
+    // gets a kernel-checked proof, not just empirical sample
     // verification.
     let mut s = TermStore::new();
     let g = a_pap_capturing(&mut s);
@@ -742,13 +741,13 @@ fn an_operand_if_installs_through_the_gate() {
             let mut s = TermStore::new();
             let h = crate::support::samples::source(&mut s, TEXT);
             let c = crate::jit::compile::compile_specialised(&s, h).unwrap();
-            crate::proof::gate::gate(tatic_wasm::wasm::table(), &s, h, &c.frag)
+            crate::gate::gate(tatic_wasm::wasm::table(), &s, h, &c.frag)
         })
         .unwrap()
         .join()
         .unwrap();
     // the kernel fallback installs either way, so the verdict is what pins the gate reading the operand `If`
-    assert!(matches!(verdict, crate::proof::gate::Verdict::Accepted), "{verdict:?}");
+    assert!(matches!(verdict, crate::gate::Verdict::Accepted), "{verdict:?}");
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
     let mut jit = JitEngine::new();
@@ -786,8 +785,8 @@ fn the_mixed_arity_closure_loop_installs_curried_through_the_gate() {
             let h = mixed_arity_closure_loop(&mut s, 150);
             let c = crate::jit::compile::compile_specialised(&s, h).expect("compiles");
             let verdict = match &c.specialised {
-                Some((st, t)) => crate::proof::gate::gate(tatic_wasm::wasm::table(), st, *t, &c.frag),
-                None => crate::proof::gate::gate(tatic_wasm::wasm::table(), &s, h, &c.frag),
+                Some((st, t)) => crate::gate::gate(tatic_wasm::wasm::table(), st, *t, &c.frag),
+                None => crate::gate::gate(tatic_wasm::wasm::table(), &s, h, &c.frag),
             };
             (c.specialised.is_some(), verdict)
         })
@@ -803,7 +802,7 @@ fn the_mixed_arity_closure_loop_installs_curried_through_the_gate() {
     assert!(installs);
     assert!(specialised);
     assert_eq!(jit.stats.specialised, 1);
-    assert!(matches!(verdict, crate::proof::gate::Verdict::Accepted), "{verdict:?}");
+    assert!(matches!(verdict, crate::gate::Verdict::Accepted), "{verdict:?}");
 }
 
 /// A `rec` closure value called at two arities: curry expands it at both (k = 0 and k = 1) with one eta step, so the

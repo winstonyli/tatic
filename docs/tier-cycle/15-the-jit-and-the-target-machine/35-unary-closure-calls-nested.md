@@ -2,9 +2,9 @@
 
 The question: if every closure value in a module takes one argument, can a k-argument closure call be built as k
 one-argument calls, so the module stays `Dispatch::Fast` and the gate reads it with no mixed-arity guard, and what does
-that move? Decision m6′ (the deep survey's synthesis), with the cap of decision t1. Code: `ir::Module::unary`, `compile.rs#nest_calls`; gate: `proof/gate.rs#nested`, `call_arities`, `apply` (and `call_sites`, deleted with the cost in e1); `nested` and `call_arities` were replaced on 2026-12-03 by `proof/gate/widths.rs#closures`, which reads the nesting from the terms.
+that move? Decision m6′ (the deep survey's synthesis), with the cap of decision t1. Code: `ir::Module::unary`, `compile.rs#nest_calls`; gate: `gate.rs#nested`, `call_arities`, `apply` (and `call_sites`, deleted with the cost in e1); `nested` and `call_arities` were replaced on 2026-12-03 by `proof/gate/widths.rs#closures`, which reads the nesting from the terms.
 
-- **Verdicts.** Four rows of `proof/tests/baseline.rs#VERDICTS` go from `NotCovered` to `Accepted`, and no other row
+- **Verdicts.** Four rows of `gate/tests/baseline.rs#VERDICTS` go from `NotCovered` to `Accepted`, and no other row
   moves: `inconsistent_arity_loop_carried_parameter_loop`, `inconsistent_arity_parameter`,
   `inconsistent_arity_under_applying_instance` and `inconsistent_arity_iterate`. Now 31 of the 40 rows are `Accepted`
   (27 before), 9 `NotCovered` (13), none `Rejected`. All four were census rows with scratch locals and no heap (the
@@ -173,7 +173,7 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
   - *The work cap replaces the cost (decisions e1, g1, h1, 2026-11-15).* Direct arms landed (h1): a `call_indirect`
     arm enters its callee directly (`machine/prog.rs#MeaningEnv`'s `direct`). Then `MAX_GATE_TREE`, `cost`,
     `call_sites`, `CALL_WEIGHT` and `module_cost` were deleted, with no tree pre-check; the gate runs build and check
-    under `tatic_kernel::within_work(MAX_GATE_WORK, ..)` (`proof/gate.rs#MAX_GATE_WORK`, 2^21, the smallest power of
+    under `tatic_kernel::within_work(MAX_GATE_WORK, ..)` (`gate.rs#MAX_GATE_WORK`, 2^21, the smallest power of
     two above the anchor's work), and a run that ticks past it unwinds with `OverWork` and is `NotCovered`. C4 is `Accepted`
     (`unary_live_sites_install_with_a_proof`); `doubling(13)` and the 1920-term tail row are `NotCovered` by work,
     and a gate run after a stopped one counts the same work (`a_term_over_the_budget_is_not_covered`). The kernel's
@@ -339,7 +339,7 @@ that move? Decision m6′ (the deep survey's synthesis), with the cap of decisio
     statement itself, by `==` (decision t2): built the old way it is not, and both fail (checked by putting the inline
     build back). Both work tests now also hold the counts (decisions u1, v1): `census_gate_work` and
     `gate_work_by_shape` are no longer ignored and compare their lines with the goldens
-    `crates/tatic/tests/golden/gate_work_census.txt` and `gate_work_shape.txt` (`proof/tests/gate.rs#check_work_golden`),
+    `crates/tatic/tests/golden/gate_work_census.txt` and `gate_work_shape.txt` (`gate/tests/gate.rs#check_work_golden`),
     rerecorded with `UPDATE_GOLDEN=1`; the counts are the same in debug and release, and the two run in about 3 s in
     debug. A run of either now drops `--ignored`, which would skip them. The
     counts match the prototype's (runs `2026-11-15-r1-gate_work_by_shape` against `-p1qb-gate_work_by_shape`, and

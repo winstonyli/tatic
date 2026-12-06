@@ -1,7 +1,7 @@
 ### An over-application row's heap under the work cap: a spike (2026-11-15)
 
 The question (a3, for decision z1): with the heap modelled, does the machine side of
-`over_application_if_between_closures` fit under the gate's work cap (`proof/gate.rs#MAX_GATE_WORK`, 2^21), counted as
+`over_application_if_between_closures` fit under the gate's work cap (`gate.rs#MAX_GATE_WORK`, 2^21), counted as
 `tatic_kernel::work()` over build + check? Throwaway; patch `docs/superpowers/spikes/2026-11-15-a3-heap-work-spike.patch`
 (applies to `b3a54e5`); reverted. Machine side only: `Mem = V x Heap`, load, store and alloc rows, the address lemmas
 ported from "The heap across a non-tail call, and an older record: a spike" (associativity, cancellation, region) and

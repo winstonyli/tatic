@@ -1,6 +1,6 @@
 ### A non-tail If in the source reading: a spike (2026-11-16)
 
-`proof/gate.rs#parse` read an `If` only in tail position, so `calls_a_capturing_closure_picked_by_if` (row A), whose
+`gate.rs#parse` read an `If` only in tail position, so `calls_a_capturing_closure_picked_by_if` (row A), whose
 `if` picks the closure a combinator is called with, was `NotCovered`. Everything below the gate already took an `If`
 in any position: `Source::cps` copies the continuation into both arms, and the machine's meaning copies the rest of
 its code into both arms the same way (`machine/prog.rs`, `Ins::If` in `seq_step`), so the walk pairs them arm by arm.
@@ -8,7 +8,7 @@ The spikes below weighed how to read one, and what it costs. The decision (g1) w
 the `tail` flag (J0), landed with spec `docs/superpowers/specs/2026-11-16-non-tail-if-in-the-source-reading-design.md`.
 `VERDICTS` then reads 35 / 5 / 0. Work is `tatic_kernel::work()`, build plus check, as untimed counts; the cap
 `MAX_GATE_WORK` is 2^21. Landed, row A costs 45,445 to build and 16,953 to check. Its mutants are `Rejected`
-(`proof/tests/gate_mutants.rs#the_capturing_if_rows_mutants_are_rejected`): the arms swapped, `lt` to `le` and a
+(`gate/tests/gate_mutants.rs#the_capturing_if_rows_mutants_are_rejected`): the arms swapped, `lt` to `le` and a
 constant stored in place of `x` at the walk, and the call after the `If` dropped or aimed at the entry at the pairing
 check, since either leaves the entry calling nothing where the source calls `$c0`.
 

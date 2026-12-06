@@ -6,7 +6,7 @@ fn independent_of_the_compiler() {
     crate::testing::independence::assert_independent(
         "typing.rs",
         include_str!("../typing.rs"),
-        &["compile", "lower_wat", "specialise", "spec_check", "proof", "jit"],
+        &["compile", "lower_wat", "specialise", "spec_check", "gate", "jit"],
         &["lang::eval", "lang::term"],
     );
 }

@@ -3,13 +3,13 @@
 use super::gate::{applies_like_eval, big, compiled};
 use crate::jit::JitEngine;
 use crate::lang::term::{Hash, TermStore};
-use crate::proof::gate::{gate, Verdict};
+use crate::gate::{gate, Verdict};
 use crate::support::samples::{source, tail_recursive_loop_with_pap_producing_root_self_call_arg, twice_inc_5};
 use crate::testing::ins_mutate::{arities, count_call_sites, edit_call_site, mutate, with_record};
 use crate::testing::test_corpus as tc;
 use super::gate_mutants::{arg_instruction_added, arg_instruction_dropped, args_swapped, check_frag, get, konst, rejected_by, SiteEdit};
 use crate::jit::compile::{CompiledFragment, Item};
-use crate::proof::gate::{build, Layer};
+use crate::gate::{build, Layer};
 use tatic_kernel::scoped;
 use tatic_wasm::machine::{Entry, Ins};
 use tatic_wasm::encoding::holds;
@@ -101,7 +101,7 @@ fn a_callee_tail_loop_runs_a_million_iterations() {
 /// not `NotCovered` and not a panic in the statement (`SEnv::call` finds no callee at the position the source names).
 #[test]
 fn code_that_calls_another_position_than_its_source_is_rejected_by_the_pairing() {
-    use crate::proof::gate::Layer;
+    use crate::gate::Layer;
     use tatic_wasm::machine::{Entry, Ins};
     let v = big(|| {
         let mut s = TermStore::new();

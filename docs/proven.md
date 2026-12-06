@@ -218,7 +218,7 @@ The last two cover different things, which is why both are required.
 The sample battery runs the WAT wasmtime actually runs. The kernel
 theorem is the only check that says anything about inputs outside the
 battery. For a term the gate takes it is about the emitted
-instruction list itself (`proof/gate.rs`); for every other term it is
+instruction list itself (`gate.rs`); for every other term it is
 stated over `proof.rs`'s `denote`, which *models* the compiler
 (`build_node` and the `lower_wat` templates) rather than reading its
 output. There the pair is strictly stronger than either alone, and still
@@ -227,7 +227,7 @@ short of end-to-end soundness.
 What counts as "a theorem covering every input" (`kernel_verify`,
 reported by `JitEngine::is_kernel_verified`):
 
-- For a term the gate's verdict is final on (`proof/gate.rs#Verdict`:
+- For a term the gate's verdict is final on (`gate.rs#Verdict`:
   `Accepted` installs, `Rejected` does not, and only `NotCovered` goes on
   to `kernel_verify`), the gate's theorem alone (`jit.rs#prove_install`):
   the emitted instruction list, run on `tatic_wasm`'s machine at n = 64
@@ -249,8 +249,8 @@ reported by `JitEngine::is_kernel_verified`):
     check: in an instance where each allocation is fresh and a load reads the last store to its cell (wasm's, with a
     bump allocator, from any allocation state), each record's cells hold its captures when they are read. A record's
     `EnvAccess` only picks the layout the reading predicts, which the walk checks against the machine's, so a wrong
-    value yields `Rejected` or `NotCovered`, never `Accepted` (guards: `proof/tests/capturing.rs`,
-    `proof/tests/gate_mutants.rs#step3_memory_mutants_are_rejected`);
+    value yields `Rejected` or `NotCovered`, never `Accepted` (guards: `gate/tests/capturing.rs`,
+    `gate/tests/gate_mutants.rs#step3_memory_mutants_are_rejected`);
   - out of memory is outside the proof: `$alloc` drops `memory.grow`'s result, so a refused grow goes unnoticed and the
     next store past the memory traps; a trap is no answer, not a wrong one (`PARKED.md`, "Allocator bounds and the
     32-bit allocation pointer");
@@ -272,7 +272,7 @@ reported by `JitEngine::is_kernel_verified`):
     `width .. Entry::locals()` as `(local i64)`; before it the bound was the width alone, the `local.get` bound
     older and the `local.set` one since 2026-11-12,
     `docs/superpowers/specs/2026-11-12-proved-loop-form-design.md`,
-    Constraints; guards: `machine/loop_tests.rs`, `proof/tests/loop_form.rs`);
+    Constraints; guards: `machine/loop_tests.rs`, `gate/tests/loop_form.rs`);
     each `if` arm runs from an empty stack and
     leaves one word, as the printed `if (result i64)` requires (since
     2026-11-12, `machine.rs#if_arms_start_empty_and_leave_one_word`), and
@@ -285,7 +285,7 @@ reported by `JitEngine::is_kernel_verified`):
     captures (`Direct`: `|free_vars|`; `Pointer`: the env word), so a capture or parameter is read at the slot the printed
     header gives it (`read_var`, which the width check makes sound), and each record's source term calls the positions
     its code calls other than its own, so a swapped registry entry or a mismatched callee is refused before any
-    statement exists (guards: `proof/tests/modules.rs`, `proof/tests/capturing.rs#a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`);
+    statement exists (guards: `gate/tests/modules.rs`, `gate/tests/capturing.rs#a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`);
   - the `Pointer` flag as dispatch semantics, and `CallIndirect`'s operand as a table of the module's table list: the table of a
     call site holds the `Pointer` records of the site's class, as the gate's reading gives it and `pairing` checks per
     site, so a closure call enters exactly those, with the env word as the

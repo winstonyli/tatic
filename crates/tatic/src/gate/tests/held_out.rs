@@ -3,7 +3,7 @@
 use crate::jit::compile::compile_specialised;
 use crate::lang::term::{Hash, TermStore};
 use crate::jit::JitEngine;
-use crate::proof::gate::{gate, Verdict};
+use crate::gate::{gate, Verdict};
 use crate::testing::test_corpus as tc;
 
 #[test]

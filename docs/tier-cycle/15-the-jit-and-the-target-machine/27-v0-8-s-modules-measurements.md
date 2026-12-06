@@ -6,7 +6,7 @@ reads a module of several records: each record's source is the term the compile 
 the trusted registry pairing (`gate.rs#pairing`) checks that each source has its record's arity and calls the positions
 its code calls other than its own. Run ids are in `docs/runs.md`.
 
-**Verdicts.** Re-filling `proof/tests/baseline.rs#VERDICTS` from `print_verdict_rows` moved exactly three rows,
+**Verdicts.** Re-filling `gate/tests/baseline.rs#VERDICTS` from `print_verdict_rows` moved exactly three rows,
 `NotCovered` to `Accepted`: `twice_inc_5`, `let_bound_factorial_10` and
 `tail_recursive_loop_with_pap_producing_root_self_call_arg`, the three Goal 2 targets (each module holds a record other
 than the entry). No row became `Rejected`, no `Raw`-bearing row became `Accepted`, and the other rows (closures,
@@ -30,7 +30,7 @@ together; none leaves the goal.
 `\n. (rec g n acc = ..) n 0` is printed with `return_call $c0`, the gate `Accepts` it, and `jit.apply` at 10^6 returns
 `n(n+1)/2` with one compile.
 
-**Mutants of modules (T15, Goal 4).** `proof/tests/modules.rs` edits every call site of every callee in every record of
+**Mutants of modules (T15, Goal 4).** `gate/tests/modules.rs` edits every call site of every callee in every record of
 the three Goal 2 modules (5 wrong-index, 5 dropped, 5 added argument, 1 swapped) and the registry itself. Observed
 layers, pinned in the tests: a wrong callee, a dropped or added argument and the padding read are `Rejected(Shape)`;
 swapped arguments and a false callee law (the callee's body edited under its unchanged source) are `Rejected(Walk)`,
@@ -39,7 +39,7 @@ registry entries are `Walk` except where the callee calls a callee, which is `Pa
 `Rejected(Pairing)` on all four modules. No mutant is `Accepted`. A swapped registry entry states the same proposition,
 so its test asserts the layer only. Workspace suite `v08-s3-workspace`: 803 passed, 0 failed, goldens unchanged.
 
-**The toy second table (T16, S4, Goal 7).** `proof/tests/toy_table.rs` hands `gate` a table whose `sub` means
+**The toy second table (T16, S4, Goal 7).** `gate/tests/toy_table.rs` hands `gate` a table whose `sub` means
 `\x y. (y - x) + 1`, beside wasm's `const`, `local.get` and `lt`. The unchanged gate accepts `a - b` and
 `if a < b then a - b else b` under it and rejects the same `a - b` with the operands loaded in the other order, so the
 source reading and the machine read the table given, not wasm's. The toy has no runtime, so "installs" is the gate's

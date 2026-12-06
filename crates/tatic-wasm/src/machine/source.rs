@@ -1,4 +1,4 @@
-//! The source reading: a function's source (`Src`, what `tatic::proof::gate::parse` reads from a term) in
+//! The source reading: a function's source (`Src`, what `tatic::gate::parse` reads from a term) in
 //! continuation-passing form for the statement (`cps`), as the `SrcFn` the statement and the proof take (`src_fn`). The
 //! sim tests build `Src` values by hand and use this same reading.
 use super::statement::{SEnv, SrcFn};

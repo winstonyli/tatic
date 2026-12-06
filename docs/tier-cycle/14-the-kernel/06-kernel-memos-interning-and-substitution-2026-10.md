@@ -411,7 +411,7 @@ for one call. It never reads or writes hc's per-scope `shifts` table, which `shi
 the answer for 0.40 M of the misses (39%), the same node each time, although `ShiftMemo`'s own results are never
 added to it. One shift memo, hc's table with `ShiftMemo` deleted, would take all of these. The question was whether
 anything shifts large shared terms through `cong_n` outside a scope, where hc's table is off. There a shift without
-`ShiftMemo` would walk every path of the shared term. It does: `crates/tatic/src/proof` builds its `cong_n` and `trans_proof`
+`ShiftMemo` would walk every path of the shared term. It does: `crates/tatic/src/proof` (deleted in the commit `gate: fold the proof module into gate`; the gate is now `crates/tatic/src/gate.rs`) builds its `cong_n` and `trans_proof`
 chains with no scope open, and that is where `ShiftMemo` made the proof DAG 5x smaller (7f78291).
 
 **One shift memo (2026-10-13).** `cong1`, `trans_proof` and `cong_n` now each open an `InternScope` and shift through

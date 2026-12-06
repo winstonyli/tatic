@@ -187,7 +187,7 @@ fn close_over_frees_matches_hand_built_dependent_pi_chain() {
 /// A scope that binds nothing has no `Free`s to abstract: `close`
 /// returns `body` unchanged, for either binder. Exercises
 /// `params_and_close_typed`'s own inner scope for a base-case leaf with
-/// no self-calls (`no_closures(0)`, proof.rs).
+/// no self-calls (`no_closures(0)`, of the deleted model provers).
 #[test]
 fn close_of_an_empty_scope_returns_the_body_unchanged() {
     let mut p = Postulates::new();

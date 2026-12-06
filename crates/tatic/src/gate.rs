@@ -1,3 +1,7 @@
+//! The gate is the one prover: a compiled term is installed only on `Verdict::Accepted`, the kernel's check of the
+//! emitted instruction list itself (`jit.rs#prove_install`). The model provers this crate once held (a kernel model of
+//! the interpreter's and the compiler's readings, per term shape) are deleted; see `docs/proven.md`.
+//!
 //! The gate (v0.8; `docs/superpowers/specs/2026-11-10-v08-recursion-once-design.md`, D3, D4): the kernel checks that the
 //! instruction list the JIT prints, run on `tatic_wasm`'s machine at n = 64, simulates the source term for every
 //! fuel. The statement is `tatic_wasm::machine::statement`'s (trusted); `tatic_wasm::machine::sim::prove` (untrusted)
@@ -25,6 +29,9 @@ use crate::lang::term::{Hash, TermStore};
 
 pub(crate) mod reach;
 use reach::{Positions, Reach};
+
+#[cfg(test)]
+pub(crate) mod tests;
 
 const N: usize = 64;
 
@@ -409,7 +416,7 @@ pub fn gate(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) 
     gate_within(MAX_GATE_WORK, table, store, h, frag)
 }
 
-/// `gate` with the work cap `budget` (the census replay's, `proof/tests/replay.rs`, takes a larger or smaller one).
+/// `gate` with the work cap `budget` (the census replay's, `gate/tests/replay.rs`, takes a larger or smaller one).
 pub fn gate_within(budget: u64, table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
     scoped(|| {
         within_work(budget, || match build(table, store, h, frag) {

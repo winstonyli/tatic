@@ -1,4 +1,4 @@
-//! The gate (`proof::gate`): the covered terms' emitted bodies are `Accepted`, mutated bodies `Rejected` (spec Goal 2),
+//! The gate (`gate`): the covered terms' emitted bodies are `Accepted`, mutated bodies `Rejected` (spec Goal 2),
 //! and what the source reading does not take is `NotCovered`.
 
 use tatic_wasm::machine::Ins;
@@ -6,7 +6,7 @@ use tatic_wasm::machine::Ins;
 use crate::jit::compile::{compile_specialised, CompiledFragment};
 use crate::lang::term::{Hash, PrimOp, TermStore};
 use crate::jit::JitEngine;
-use crate::proof::gate::{build, gate, Layer, Verdict, MAX_GATE_WORK};
+use crate::gate::{build, gate, Layer, Verdict, MAX_GATE_WORK};
 use crate::support::samples::{
     a_capturing_closure_call, a_pap_capturing, capturing_closure_loop, factorial, fib, inc, partial_application_loop,
     redundant_arithmetic_recursion, source, straight_line,
@@ -795,7 +795,7 @@ pub(super) fn checked(s: &TermStore, h: Hash) -> Option<Built> {
 /// `build_unchecked` at the gate's positions with the classes of the width rule (`testing::width_reach::by_width`): a
 /// module whose closure calls may reach another width, which the gate's reading declines.
 pub(super) fn unchecked(s: &TermStore, h: Hash) -> Option<Built> {
-    let positions = crate::proof::gate::reach::positions(s, h)?;
+    let positions = crate::gate::reach::positions(s, h)?;
     let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions)?;
     let sites = crate::testing::width_reach::by_width(&m);
     Some((m, sources, sites))
@@ -817,7 +817,7 @@ pub(super) fn lowered_with(src: &str, builder: fn(&TermStore, Hash) -> Option<Bu
 
 /// Whether the gate reads the module's closure calls nested (`Reach::nest`); false too when it cannot read the term.
 pub(super) fn nests(s: &TermStore, h: Hash) -> bool {
-    crate::proof::gate::reach::closures(s, h).is_some_and(|r| r.nest)
+    crate::gate::reach::closures(s, h).is_some_and(|r| r.nest)
 }
 
 /// m6: with every closure value at arity 1, `build` nests `f 1 2` as `(f 1) 2` and the gate reads it as nested `Apply`s.

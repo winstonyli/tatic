@@ -9,7 +9,7 @@ use super::gate_mutants::{clip, get, konst};
 use crate::jit::compile::{CompiledFragment, Item};
 use crate::jit::lower_wat::{loop_form, rev_slots};
 use crate::lang::term::{Hash, TermStore};
-use crate::proof::gate::{gate, Layer, Verdict};
+use crate::gate::{gate, Layer, Verdict};
 use crate::support::samples::{
     capturing_closure_loop, factorial, fib, partial_application_loop, source, tail_recursive_loop_with_pap_producing_root_self_call_arg,
 };

@@ -543,7 +543,7 @@ mod tests {
 
     /// The loop form over env words: a loop `g` reading a capture `k`, called directly (its env as a parameter) and
     /// through `call_indirect` (its env behind a pointer), runs its own body as `br $top` and agrees with `eval`. This
-    /// checks the text alone; the gate's verdicts and the runs through `JitEngine::apply` are in `proof::tests::capturing`.
+    /// checks the text alone; the gate's verdicts and the runs through `JitEngine::apply` are in `gate::tests::capturing`.
     #[test]
     fn env_word_loops_run_and_match_eval() {
         let terms = [

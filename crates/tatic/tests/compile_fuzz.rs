@@ -34,7 +34,7 @@
 use tatic::jit::compile;
 use tatic::lang::eval;
 use tatic::jit::JitEngine;
-use tatic::proof;
+use tatic::gate;
 use tatic::lang::term::{Hash, PrimOp, Term, TermStore};
 use tatic::jit::specialise;
 use tatic::verify::spec_check;
@@ -800,8 +800,8 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
             let mut frag = c.frag;
             if let Some(t) = frag.tables.iter_mut().find(|t| !t.members.is_empty()) {
                 t.members.pop();
-                let v = proof::gate::gate(tatic_wasm::wasm::table(), gs, gh, &frag);
-                assert!(matches!(v, proof::gate::Verdict::Rejected(..)), "seed={seed}: a table member dropped: {v:?}");
+                let v = gate::gate(tatic_wasm::wasm::table(), gs, gh, &frag);
+                assert!(matches!(v, gate::Verdict::Rejected(..)), "seed={seed}: a table member dropped: {v:?}");
                 mutated += 1;
             }
         }

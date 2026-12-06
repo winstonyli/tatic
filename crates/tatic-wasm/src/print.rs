@@ -1,7 +1,7 @@
 //! WAT text for a function body: each `Ins` prints one fixed line shape at its depth (spec
 //! 2026-11-08-v07-straight-line-gate-design.md, section 5), the module's tables (`print_tables`) and the rest of the module's
 //! scaffolding (`header_text`, the bump allocator, `FOOTER`): the one text of it, which the lowering emits and the proof gate
-//! requires a fragment's `Item::Text` to equal exactly (`proof::gate::header_check`).
+//! requires a fragment's `Item::Text` to equal exactly (`gate::header_check`).
 use super::*;
 use machine::{holds_br, Dispatch, EnvAccess, Entry, Ins, Table};
 

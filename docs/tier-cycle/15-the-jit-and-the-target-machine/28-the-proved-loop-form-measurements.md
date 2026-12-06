@@ -90,7 +90,7 @@ try (`pfl-bench-a2-timed1`).
   finds where it does come from. This agrees with
   v0.7's -6.5%. gcd is not in the table: the gate does not cover it (`NotCovered`: "position 0 is outside what the
   source reading takes"), because `%` had no row in the gate's table then (it has one since: doc 15, "The partial row and gcd through
-  the gate (2026-11-13)"; pinned by `proof/tests/gate.rs#gcd_is_accepted` and `baseline.rs`'s `VERDICTS`). It
+  the gate (2026-11-13)"; pinned by `gate/tests/gate.rs#gcd_is_accepted` and `baseline.rs`'s `VERDICTS`). It
   installed through the older chain then, so its cold row carried no gate check (it carries one now), which is why it still matched v0.8's
   S2b table.
 - Where the shift and instantiate work comes from, by kernel call site (`check-origin2`, rerun byte-identical as
@@ -250,7 +250,7 @@ try (`pfl-bench-a2-timed1`).
   and its specialised form, and the two `tail_recursive_loop_with_*_self_call_arg` modules). `baseline.rs`'s verdicts
   do not change.
 - The six loop-form targets are `Accepted` and the O3 spike's 54 mutants are rejected, each at its recorded layer
-  (`proof/tests/loop_form.rs`). The shipped `capturing_closure_loop` and `held_out_b`, compiled as the lowering emits
+  (`gate/tests/loop_form.rs`). The shipped `capturing_closure_loop` and `held_out_b`, compiled as the lowering emits
   them, gate `Accepted` with `br $top` and no self `return_call`.
 - `compile_fuzz` (1000 seeds, 12 trials each): all 1000 programs agree with eval through `jit.apply`. A temporary
   count (`t4-fuzz-loop-count-2`, reverted) found `br $top` in the compiled text of 482 of the 983 that compile. The

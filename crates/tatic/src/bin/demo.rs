@@ -72,7 +72,7 @@ fn main() {
     println!("\n-- straight_line(3, 5), no recursion --");
     println!("jit: {}", jit.apply(&store, sl, &[3, 5]).unwrap());
     println!(
-        "kernel-checked equivalence proof: {} (sample verification alone gates trust either way; see proof/gate.rs)",
+        "kernel-checked equivalence proof: {} (sample verification alone gates trust either way; see gate.rs)",
         jit.is_kernel_verified(sl)
     );
 

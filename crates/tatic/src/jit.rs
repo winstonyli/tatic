@@ -34,7 +34,7 @@
 //! (`gate::Verdict::Accepted`) is the only check that says anything about
 //! inputs outside the battery: the kernel checks that the emitted instruction
 //! list, run on `tatic_wasm`'s machine at n = 64, simulates the term
-//! (`proof::gate`). `Accepted` is the one way in; a term the gate rejects is a
+//! (`gate`). `Accepted` is the one way in; a term the gate rejects is a
 //! compiler bug (`FailedVerification`), and one it does not cover (a shape its
 //! reading does not take, or a run over its work budget) runs interpreted
 //! (`NoUniversalProof`). Neither half says anything about types, which is what
@@ -56,7 +56,7 @@ use hashbrown::HashMap;
 use wasmtime::{Engine, Instance, Module, Store, Val};
 
 use crate::lang::eval::{self, EvalError};
-use crate::proof;
+use crate::gate;
 use crate::lang::term::{Hash, TermStore};
 
 // The largest is 12, not 20: `verify` interprets every sample, and `fib(20)`
@@ -272,10 +272,10 @@ impl JitEngine {
     /// was specialised from, passed `well_typed`, which the gate's verdict
     /// assumes (`typing::WellTyped`).
     pub(crate) fn prove_install(terms: &TermStore, h: Hash, frag: &compile::CompiledFragment, _typed: crate::verify::typing::WellTyped) -> Result<(), CacheEntry> {
-        match proof::gate::gate(tatic_wasm::wasm::table(), terms, h, frag) {
-            proof::gate::Verdict::Accepted => Ok(()),
-            proof::gate::Verdict::Rejected(..) => Err(CacheEntry::FailedVerification),
-            proof::gate::Verdict::NotCovered(_) => Err(CacheEntry::NoUniversalProof),
+        match gate::gate(tatic_wasm::wasm::table(), terms, h, frag) {
+            gate::Verdict::Accepted => Ok(()),
+            gate::Verdict::Rejected(..) => Err(CacheEntry::FailedVerification),
+            gate::Verdict::NotCovered(_) => Err(CacheEntry::NoUniversalProof),
         }
     }
 

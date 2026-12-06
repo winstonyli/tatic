@@ -4,7 +4,7 @@ The questions: how much of the corpus could an emitted-code proof cover with chu
 (then in church-bv; now `crates/tatic-wasm/src/machine.rs#Ins`), and can the kernel check an `If (a < b)` program against its source at n = 64?
 
 **Today's install gate proves the model, not the code.** `kernel_verify` (`crates/tatic/src/jit.rs#try_install`) accepts
-`prove_pure_expr` (`crates/tatic/src/proof.rs#prove_pure_expr`) for a straight-line term: `refl(denote) : Id(Int, denote,
+`prove_pure_expr` (`crates/tatic/src/proof.rs#prove_pure_expr` (deleted in the commit `gate: fold the proof module into gate`; the gate is now `crates/tatic/src/gate.rs`)) for a straight-line term: `refl(denote) : Id(Int, denote,
 denote)` over a postulated `Int` with eight bare operators and no axioms. Both sides are the same expression; no
 instruction list or WAT is consulted, and `verify()` (wasmtime against eval on samples) is the only check that touches
 emitted code. There is no instruction list in tatic: `lower_wat` writes WAT text from the IR tree (`ir.rs#Node`).

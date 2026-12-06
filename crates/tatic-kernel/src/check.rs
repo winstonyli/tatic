@@ -596,7 +596,7 @@ pub fn infer(ctx: &Ctx, e: &Expr) -> Result<Expr, String> {
 /// why there is no depth guard here or in [`typecheck`] any more -- the
 /// one that used to exist (`MAX_CHECK_DEPTH`, `docs/related-work/` 30) was
 /// purely a stack-survival bound. How long a deep check takes is the
-/// caller's to bound; `proof.rs`'s step budgets do that.
+/// caller's to bound; the gate's work cap (`MAX_GATE_WORK` in `crates/tatic/src/gate.rs`) does that.
 pub fn check_in(globals: &Globals, ctx: &Ctx, e: &Expr, expected: &Expr) -> Result<(), String> {
     // Checked here, not only at the leaf: `check`'s `Lam` rule never
     // infers the lambda's domain, and nothing infers `expected`, so a

@@ -280,8 +280,8 @@ fn cong_n_with_a_different_codomain_than_domain_typechecks() {
 fn cong_n_typechecks_for_a_binary_function() {
     // Postulate A, a binary g:A->A->A, x0,y0,x1,y1:A and proofs
     // p0:Id(A,x0,y0), p1:Id(A,x1,y1); check cong_n(g,[x0,x1],[y0,y1],[p0,p1])
-    // : Id(A, g x0 x1, g y0 y1) -- the n=2 case `proof.rs`'s non-tail-
-    // recursion congruence step needs (e.g. for `f(n-1) + f(n-2)`).
+    // : Id(A, g x0 x1, g y0 y1) -- the n=2 case the deleted model provers'
+    // non-tail-recursion congruence step needed (e.g. for `f(n-1) + f(n-2)`).
     let mut p = Postulates::new();
     let a_ty_pos = p.push(sort(0));
     let g_pos = p.push(arrow(p.get(a_ty_pos), arrow(p.get(a_ty_pos), p.get(a_ty_pos))));

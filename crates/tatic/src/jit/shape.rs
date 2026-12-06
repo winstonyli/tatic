@@ -1,5 +1,5 @@
 //! Term-shape analysis shared by the IR builder (`compile.rs`), the IR
-//! (`ir.rs`) and the gate (`proof/gate*`): peeling a term into
+//! (`ir.rs`) and the gate (`gate*`): peeling a term into
 //! `(arity, body, is_rec)`, `classify` (one level of a body's shape),
 //! self-call matching and `free_vars` (what a lambda captures). None of it
 //! emits IR or WAT, so the gate depends on this file, not on the code

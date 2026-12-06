@@ -8,7 +8,7 @@ use std::io::Write;
 
 use crate::jit::compile::try_compile;
 use crate::lang::term::TermStore;
-use crate::proof::gate::{gate_within, Verdict, MAX_GATE_WORK};
+use crate::gate::{gate_within, Verdict, MAX_GATE_WORK};
 
 /// A one-line, tab-free cell.
 fn cell(s: &str) -> String {

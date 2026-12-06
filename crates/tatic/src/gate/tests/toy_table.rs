@@ -3,7 +3,7 @@
 //! argument and not the wasm table.
 use crate::jit::compile::{CompiledFragment, Item};
 use crate::lang::term::{Hash, TermStore};
-use crate::proof::gate::{gate, Verdict};
+use crate::gate::{gate, Verdict};
 use crate::support::samples::source;
 use tatic_kernel::{app2, lam};
 use tatic_wasm::encoding::{add, constant_n, lit, sub};
