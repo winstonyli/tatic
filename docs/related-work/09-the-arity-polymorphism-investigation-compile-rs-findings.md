@@ -116,7 +116,7 @@ This new capability shipped compile-time-only at first, with no
 kernel-checked proof counterpart — `Γ`'s own "one arity per variable"
 limitation is unchanged, and `denote_closure`'s purely structural
 classification has no way to reason about a value whose identity is
-only known by executing, not by term shape (see `docs/types.md` §3.1/§6.3).
+only known by executing, not by term shape (see `docs/types.md` (deleted in the commit `docs: one prover; types.md folded into proven.md`; before it: `git show d7e0540:docs/types.md`) §3.1/§6.3).
 
 **Since covered, per instance.** `proof::prove_closure_expr_instance`
 (`src/proof.rs`) closes a real slice of that gap without touching `Γ` at

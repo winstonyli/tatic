@@ -7,7 +7,7 @@
 - **`kernel::Expr`'s recursive fields were `Rc`, not `Box`** (history: `Expr` is now a
   `Copy` handle to an interned node, `docs/tier-cycle/`, "Kernel scaling and the id arena"):
   `Expr` was built once and then threaded through many `.clone()` calls as it was composed into
-  larger proof terms (`proof.rs`'s pre-stage-4 `Anchored` reshifting
+  larger proof terms (the model prover's pre-stage-4 `Anchored` reshifting
   pattern especially, `docs/related-work/` §72, but also plain composition
   like `cong_n`'s per-argument accumulation) —
   with `Box`, every one of those clones was a full deep copy, cost scaling
@@ -42,30 +42,25 @@
   alone does not reduce by `refl`.
 - **Why sample verification never goes away**: it is the only check in
   the system that touches the WAT wasmtime actually executes. Every
-  kernel proof is stated over `proof.rs`'s `denote`, which models
-  the compiler (`build_node`, the `lower_wat` templates) rather than
-  reading its output, so a theorem covering
-  every input still says nothing about a mistake in WAT emission. Sample
+  kernel proof is stated over the gate's reading of the emitted
+  instruction list (`gate.rs`) and the machine's model of wasm
+  (`tatic_wasm`), so a theorem covering every input still rests on that model
+  being faithful to wasmtime (`docs/proven.md` lists what it trusts). Sample
   verification is simple, total, and always applicable, so it stays the
   first half of the installation gate regardless of how far proof
   coverage grows — the proof is what extends coverage beyond the
-  battery, not what replaces it.
-- **Why the per-execution fallback stays anyway**: `prove_closure_expr_instance`
-  certifies one concrete execution, which the gate treats as no better than
-  the battery itself, so it builds it only at arity 0, where one execution
-  is every input. That per-execution limit is a property of *this* check, not of translation
-  validation as the literature means it — a genuine per-compilation
-  validator's success would cover every input, and building one is a
-  route tatic hasn't taken (see §28).
+  battery, not what replaces it. (Until the model provers were deleted,
+  in the commit `proof: delete the model provers`, the proofs were instead stated over a `denote` that modelled
+  the compiler rather than reading its output, which left WAT emission itself unchecked.)
 - **Division by zero (and `MIN / -1`) is outside the theorems' claim**: they treat `/` and
   `%` as opaque postulated operators with no computation rule, so a
   theorem holds for every total reading of `x / 0` and of `MIN / -1`, and a term that
   divides by zero can still be kernel-verified. There the Wasm traps and
   `eval` returns `DivisionError`, which `verify()` counts as agreement, so no
-  wrong value is reachable. The per-instance prover picks branches with
-  `eval` itself (`eval_concrete_dyn`) and declines an execution that
+  wrong value is reachable. (The deleted per-instance prover picked branches with
+  `eval` itself and declined an execution that
   divides by zero; until 2026-10-27 (cleanup plan CU1) a private evaluator
-  of its own took `x / 0 = 0`.
+  of its own took `x / 0 = 0`.)
 - **`Anchored`, and a staleness bug it doesn't automatically prevent**
   (history; the type is gone as of stage 4, `docs/related-work/` §72): back
   when a postulate's `Expr` reference was a `Var` index, only valid
@@ -73,14 +68,13 @@
   resolved*, `Anchored` reshifted one held across further pushes, but
   nothing stopped code from resolving a plain `Expr` and holding it
   unwrapped instead. That exact mistake caused two real bugs in this
-  project (the `Ev`-witness builder, then `denote_closure`), each only
+  project (the model provers' `Ev`-witness builder, then `denote_closure`), each only
   surfacing as an opaque kernel type-mismatch far from the actual cause.
   Stage 3 made the whole class structurally impossible — `Postulates::get`
   now returns a `Const`, which no push shifts (§69) — so `Anchored` had
-  nothing left to do and was deleted. `proof/denote.rs` still has
-  `debug_assert_has_type`
-  (debug-only, zero-cost in release), called at the return point of every
-  function that composes an `Expr` from more than one recursive sub-call,
-  to turn a future instance of this bug class into an immediate,
-  precisely-located panic instead of a slow bisection.
+  nothing left to do and was deleted. `denote.rs` had a
+  `debug_assert_has_type` (debug-only) at the return point of every
+  function that composed an `Expr` from more than one recursive sub-call,
+  to turn an instance of this bug class into an immediate,
+  precisely-located panic; both went with the model provers (deleted in the commit `proof: delete the model provers`).
 

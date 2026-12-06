@@ -93,8 +93,8 @@ Two checks hold it:
 
 Nesting two `let`s where the inner one's value uses the outer one's binding gives a term that is capturing by the time
 `compile.rs` peels the inner lambda on its own, though nothing in the source looks like a capturing closure (the test
-`higher_order_let_chain_evaluates_like_the_inlined_sample`). Closure conversion compiles it, and the arity-0
-per-instance certificate proves it, though `denote_closure`'s universal proof declines it (`proven.md`).
+`higher_order_let_chain_evaluates_like_the_inlined_sample`). Closure conversion compiles it, and the gate
+accepts it (`proven.md`; the model provers that once declined it were deleted in the commit `proof: delete the model provers`).
 
 ## REPL
 

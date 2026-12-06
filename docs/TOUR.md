@@ -12,7 +12,7 @@ Cite format: a backticked file path, a hash, then a symbol (as in `crates/tatic/
 
 Written in `ROADMAP.md#Goals`; status is in `ROADMAP.md#Milestones`, not here. Check new work against them.
 
-1. A JIT on proved equivalence. Built: a term is compiled and installed only if it passes a sample battery and a kernel-checked theorem. Its type system is in `docs/types.md#The closures fragment's type system`.
+1. A JIT on proved equivalence. Built: a term is compiled and installed only if it passes a sample battery and a kernel-checked theorem. Its type check is `crates/tatic/src/verify/typing.rs#well_typed`.
 2. A kernel that improves itself. Mined rewrite rules and a learned class table are built; growth of the kernel's own vocabulary through checked definitions is not (`PARKED.md#Parked work`). Goals 1 and 2 have not met in a milestone: `ROADMAP.md#Goals` says why.
 3. The kernel as the knowledge-representation-and-reasoning (KR&R) tier of a cycle with a GPU model that proposes and the kernel disposes. The kernel side exists; the model and the cycle do not (`PARKED.md#Proposer and loop`, idea in `docs/tier-cycle/#Idea`, verdict interface in `docs/tier-cycle/#Interface`).
 
@@ -218,7 +218,7 @@ One home per fact; link instead of restating.
 - Which pipeline parts are learned or fixed, verdicts only: `docs/learned-vs-fixed.md`.
 - Runs: raw output under `%LOCALAPPDATA%\claude-runs\tatic`, one row each in `docs/runs.md` (columns defined by `docs/runs.md#run id`), curated rows in `docs/runs/<date>/`.
 - Specs and plans: `docs/superpowers/`, each with a `status:` front matter line that overrides older status text; decisions too long for a parked line go in `docs/decisions/`.
-- The type system of the closures fragment: `docs/types.md`. What is proven, and the fuzzers: `docs/proven.md`. The rest of the old README: `docs/syntax.md`, `docs/benchmarks.md`, `docs/design-notes.md`, `docs/loop-experiment.md`.
+- What is proven, why a curried term is typable whenever its base is, and the fuzzers: `docs/proven.md`. The rest of the old README: `docs/syntax.md`, `docs/benchmarks.md`, `docs/design-notes.md`, `docs/loop-experiment.md`.
 - Project kind and the rules for all of the above: `CLAUDE.md#tatic`.
 
 ## Known doc/code disagreements

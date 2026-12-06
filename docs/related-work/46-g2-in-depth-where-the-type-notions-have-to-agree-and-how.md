@@ -14,7 +14,7 @@ and checkers do instead.
 | `proof.rs`'s `Denoted` ↔ the kernel | the type of each denoted `Expr` | The kernel. But `Clo_k` is curried (§11), so it can't tell `\x. \y. e` from `\x. (\y. e)` (§40, corrected). |
 | The provers' parameter types ↔ the JIT's entry point | every parameter is an `Int` | `calls_a_parameter` (§42), a syntactic stand-in. |
 
-`docs/types.md` already wrote the third and fourth rows down as one judgment,
+`docs/types.md` (deleted in the commit `docs: one prover; types.md folded into proven.md`; before it: `git show d7e0540:docs/types.md`) already wrote the third and fourth rows down as one judgment,
 and its §6.2 records a version of the fourth row's gap. It was closed by
 opaque per-arity `Clo_k` postulates, then partly reopened when §11
 replaced them with the curried arrow to save primitives.

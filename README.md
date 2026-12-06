@@ -94,7 +94,7 @@ each.)
  gate.rs <----> tatic-kernel (Pi/Sort/Id/Sigma type theory)
 ```
 
-Files are under `crates/tatic/src/lang/`, `crates/tatic/src/jit/`, `crates/tatic/src/verify/`, `crates/tatic/src/support/` and `crates/tatic/src/testing/`; `jit.rs` and `gate.rs` sit at the top; the kernel is the crate `crates/tatic-kernel`, and the encodings and target machine the proofs read are `crates/tatic-wasm`. Each module's role, the layers and the vocabulary are in [`docs/TOUR.md`](docs/TOUR.md); the closures fragment's `Int`/`Clo` type system is in [`docs/types.md`](docs/types.md).
+Files are under `crates/tatic/src/lang/`, `crates/tatic/src/jit/`, `crates/tatic/src/verify/`, `crates/tatic/src/support/` and `crates/tatic/src/testing/`; `jit.rs` and `gate.rs` sit at the top; the kernel is the crate `crates/tatic-kernel`, and the encodings and target machine the proofs read are `crates/tatic-wasm`. Each module's role, the layers and the vocabulary are in [`docs/TOUR.md`](docs/TOUR.md); the type check is `crates/tatic/src/verify/typing.rs`.
 
 ## Where to read next
 

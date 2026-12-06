@@ -215,12 +215,12 @@ impl JitEngine {
         // types). So only a simply typed term is installed; see `typing.rs`
         // and `docs/related-work/` §38. The check is on `h`: the compiled
         // term is βv/η-equivalent to it (see `compile::compile_specialised`),
-        // and βv and η steps preserve types (`docs/types.md` §6.4). A curried
+        // and βv and η steps preserve types (`docs/proven.md`, "A curried term is typable whenever its base is"). A curried
         // term is typable whenever its base is: each `I` takes the type of the lambda it wraps, and `typing.rs`'s
         // `infer` memoises only ground types, so the one shared `I` can take
         // two (`specialise::tests::curry_rewrites_check_and_are_unary`); an
         // expansion of a `Rec` under-application eta-expands one occurrence
-        // of R and never copies it (`docs/types.md` §6.4,
+        // of R and never copies it (`docs/proven.md`, same section,
         // `specialise::tests::curry_output_is_typed_whenever_its_base_is`).
         let Some(typed) = crate::verify::typing::well_typed(terms, h, frag.arity) else {
             return Err(Some(CacheEntry::IllTyped));
