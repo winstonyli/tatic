@@ -579,7 +579,7 @@ fn an_over_applied_literal_lambda_returning_a_closure_compiles_and_is_kernel_ver
 // The four shapes below are the `samples::inconsistent_arity_*_instance`
 // terms that compile.rs's own canonical capability tests use too -- this is where the actual
 // stated goal of `proof::prove_closure_expr_instance` gets checked
-// end to end: before it existed, `kernel_verify` had no strategy at
+// end to end: before it existed, the JIT had no proof strategy at
 // all for a closure-typed parameter called with genuinely
 // inconsistent arities, so `is_kernel_verified` was unconditionally
 // `false` for every one of these; it's `true` now.

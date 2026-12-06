@@ -29,7 +29,7 @@
 //! blacklisted and permanently served by the interpreter instead, rather
 //! than risking a silently wrong "optimization".
 //!
-//! Installation takes both halves of that gate, and neither is redundant.
+//! Installation takes two checks, and neither is redundant.
 //! The sample battery runs the WAT wasmtime actually runs; the gate's theorem
 //! (`gate::Verdict::Accepted`) is the only check that says anything about
 //! inputs outside the battery: the kernel checks that the emitted instruction
