@@ -446,6 +446,7 @@ pub fn twin_keys_sort_commutative_nodes_at_every_depth() {
         "sides equal after commuting below the root"
     );
     assert!(k("and(add(x, y), or(y, z))", "and(or(y, z), add(x, y))").is_some(), "a swap at the root is a law");
+    assert!(k("and(add(x, y), or(y, z))", "x") == k("and(or(y, z), add(x, y))", "x"), "the key sorts the root's children too");
     assert!(k("and(sub(x, y), z)", "or(x, z)") != k("and(sub(y, x), z)", "or(x, z)"), "sub is not commutative");
 }
 
