@@ -1,0 +1,9 @@
+# Operator sites per file that stage 1 of the operator rows left (op_site_check.sh): `<count> <path>`. A row is lowered
+# when its file loses a site and deleted at zero; the list only shrinks.
+2 crates/church-bv/src/classes.rs
+5 crates/church-bv/src/machine.rs
+3 crates/church-bv/src/machine/lag.rs
+7 crates/church-bv/src/rewrite/laws.rs
+2 crates/church-bv/src/rewrite/rewriter.rs
+5 crates/church-bv/src/rewrite/rules.rs
+4 crates/church-bv/src/streams.rs

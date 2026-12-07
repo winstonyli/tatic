@@ -721,6 +721,13 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   pair, and `GoodOps` could build the ripple's. Why parked: by decision 2026-12-07 (stage 1, deviation 2): the stage
   moved the trait and left its users' shape alone. Trigger: a change to the adder (another carry form), which today
   must be made in three places. Evidence: the three sites above (2026-12-07). Status: parked.
+- **Bare operator constants in `match` arms and `==` tests are not guarded** — what: `scripts/check/op_site_check.sh`
+  counts operator names in `Node::Op(..)` patterns, `matches!` tests and `[..].contains` lists only; a bare constant as
+  a `match` arm (`ADD => ..`) or in `o == LT` is not counted, so a new row can still meet a wildcard, a panic or an
+  `unreachable!` arm there (`rewrite/plan.rs#witnessed`, `machine.rs#Machine::step`, `machine/lag.rs`, `classes.rs`).
+  Why parked: by decision 2026-12-07 (stage 1): those forms cannot be told from ordinary constants by a text guard; an
+  `enum Op` (entry above) makes them exhaustive matches. Trigger: a new row that hits a panic or `unreachable!` arm at
+  run time. Evidence: the four files above (2026-12-07). Status: parked.
 - **One value memo shared by the streams** — what: one process-wide exhaustive width-4 memo for every stream's
   `pool_conjectures` instead of one per stream. Why: only 12.6% of the 8.11 M fills at 4 growths repeat another
   stream's (19.8% at 2), and the 7.09 M distinct terms would take 29 GB at 4096 bytes each. Trigger: none stated.
