@@ -155,6 +155,11 @@ pub fn good2(op: &dyn Fn(Expr, Expr) -> Expr, tab: &dyn Fn(bool, bool) -> bool) 
     (proof, ty)
 }
 
+/// `good2`'s proof for the gate of a truth table (`gate_circuit`), built once per generation.
+pub fn gate_witness(truth: u8) -> Expr {
+    constant_n(|tt| good2(&|a, b| gate_app(tt as u8, a, b), &|a, b| truth_bit(tt as u8, a, b)).0, truth as usize)
+}
+
 /// `(proof, type)` of `Pi x y. GoodBv x -> GoodBv y -> GoodBv (add x y)`.
 pub fn good_add(n: usize) -> (Expr, Expr) {
     good_ripple(n, false)

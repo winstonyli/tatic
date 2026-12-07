@@ -86,6 +86,33 @@ pub fn and(a: Expr, b: Expr) -> Expr { app2(and_(), a, b) }
 pub fn or(a: Expr, b: Expr) -> Expr { app2(or_(), a, b) }
 pub fn xor(a: Expr, b: Expr) -> Expr { app2(xor_(), a, b) }
 
+/// A two-input gate as its truth table: bit `(a << 1) | b` is the output at `a`, `b`.
+pub const AND_TRUTH: u8 = 0b1000;
+pub const OR_TRUTH: u8 = 0b1110;
+pub const XOR_TRUTH: u8 = 0b0110;
+pub const fn truth_bit(tt: u8, a: bool, b: bool) -> bool {
+    tt >> (((a as u8) << 1) | b as u8) & 1 == 1
+}
+/// The closed gate `\a b : Bool0. ..` of a truth table (`truth < 16`), built once per generation: a case on `a`, then
+/// on `b`, where a `b` case whose two leaves agree is that leaf.
+pub fn gate_circuit(truth: u8) -> Expr {
+    constant_n(
+        |tt| {
+            // ctx of `bool2`: f=0 t=1 C=2 b=3 a=4
+            let leaf = |v: bool| if v { var(1) } else { var(0) };
+            let on_b = |a: bool| {
+                let (x, y) = (truth_bit(tt as u8, a, true), truth_bit(tt as u8, a, false));
+                if x == y { leaf(x) } else { app3(var(3), var(2), leaf(x), leaf(y)) }
+            };
+            bool2(app3(var(4), var(2), on_b(true), on_b(false)))
+        },
+        truth as usize,
+    )
+}
+pub fn gate_app(truth: u8, a: Expr, b: Expr) -> Expr {
+    app2(gate_circuit(truth), a, b)
+}
+
 /// The `n` low bits set (`n` up to 128).
 pub fn low_bits(n: usize) -> u128 {
     if n >= 128 { u128::MAX } else { (1u128 << n) - 1 }

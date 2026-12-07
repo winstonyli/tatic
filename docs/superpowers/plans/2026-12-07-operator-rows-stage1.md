@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Operator rows, stage 1: gate rows and the cap Implementation Plan

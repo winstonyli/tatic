@@ -475,3 +475,34 @@ fn lemma_tree_splits_the_lead_first_and_stops_at_a_cut() {
     // the false branch of bit 2 is cut at once: one visit there, nothing below it
     assert_eq!(seen.iter().filter(|v| v[2] == f).collect::<Vec<_>>(), [&vec![n, n, f]]);
 }
+
+/// Derived equals today's: circuit, witness (`good2`'s proof half) and word-wide form at widths 1 to 8 (the spec's
+/// check, while the old side exists). Task 2 deletes this test with `and_`, `or_`, `xor_`.
+#[test]
+fn gate_rows_build_todays_gates() {
+    tatic_kernel::scoped(|| {
+        let olds: [(u8, fn() -> Expr, fn(Expr, Expr) -> Expr, fn(bool, bool) -> bool); 3] =
+            [(AND_TRUTH, and_, and, and_truth), (OR_TRUTH, or_, or, or_truth), (XOR_TRUTH, xor_, xor, xor_truth)];
+        for (tt, old, old_app, old_truth) in olds {
+            assert!(gate_circuit(tt) == old(), "circuit of {tt:#06b}");
+            assert!(gate_witness(tt) == good2(&old_app, &old_truth).0, "witness of {tt:#06b}");
+            for n in 1..=8 {
+                assert!(bitwise(n, &|a, b| gate_app(tt, a, b)) == bitwise(n, &old_app), "{tt:#06b} at width {n}");
+            }
+        }
+    })
+}
+
+/// Each of the 16 truth tables builds a circuit that computes it and a witness the kernel checks against `good2`'s type.
+#[test]
+fn every_truth_table_builds_a_checked_gate() {
+    for tt in 0u8..16 {
+        tatic_kernel::scoped(|| {
+            for (a, b) in [(false, false), (false, true), (true, false), (true, true)] {
+                assert!(tatic_kernel::normalize(&gate_app(tt, bit(a), bit(b))) == bit(truth_bit(tt, a, b)), "{tt:#06b} at {a} {b}");
+            }
+            let (_, ty) = good2(&|a, b| gate_app(tt, a, b), &|a, b| truth_bit(tt, a, b));
+            ck(&format!("gate_witness {tt:#06b}"), &gate_witness(tt), &ty);
+        })
+    }
+}
