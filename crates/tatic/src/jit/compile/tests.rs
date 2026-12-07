@@ -601,7 +601,7 @@ fn a_rejected_candidate() -> (TermStore, Hash, crate::jit::specialise::Specialis
 #[should_panic(expected = "the specialiser produced a trace the checker rejects")]
 fn a_trace_the_checker_rejects_panics_in_debug() {
     let (s, h, sp) = a_rejected_candidate();
-    compile_candidate(&s, h, sp);
+    let _ = compile_candidate(&s, h, sp);
 }
 
 #[test]

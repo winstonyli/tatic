@@ -1,0 +1,63 @@
+diff --git a/crates/church-bv/src/classes.rs b/crates/church-bv/src/classes.rs
+index 40719a9a..a182b55c 100644
+--- a/crates/church-bv/src/classes.rs
++++ b/crates/church-bv/src/classes.rs
+@@ -97,6 +97,10 @@ fn class_hash(vals: &[u8], lt: bool) -> (u64, u64) {
+     (h1.finish(), h2.finish())
+ }
+ 
++static LOCKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static CONTENDED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static WAIT_NS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++
+ /// The table: each class's key to its representative, and the lookup's memos: values (one per key width, in key order)
+ /// and `rep`'s answers, so a term's 432 values are gathered and hashed once per process (run 2026-10-23-phase1-prof).
+ pub struct Classes {
+@@ -254,6 +258,12 @@ impl Classes {
+         })
+     }
+ 
++    /// SPIKE y1: lock calls, contended calls and nanoseconds waited on the memo lock since the last take.
++    pub fn lock_wait_take() -> (u64, u64, u64) {
++        use std::sync::atomic::Ordering::Relaxed;
++        (LOCKS.swap(0, Relaxed), CONTENDED.swap(0, Relaxed), WAIT_NS.swap(0, Relaxed))
++    }
++
+     /// Classes in the table.
+     pub fn len(&self) -> usize {
+         self.map.len()
+@@ -265,7 +275,20 @@ impl Classes {
+         if t.max_var() >= 3 {
+             return None;
+         }
+-        let (values, reps) = &mut *self.memos.lock().unwrap_or_else(|e| e.into_inner());
++        use std::sync::atomic::Ordering::Relaxed;
++        LOCKS.fetch_add(1, Relaxed);
++        let mut guard = match self.memos.try_lock() {
++            Ok(g) => g,
++            Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
++            Err(std::sync::TryLockError::WouldBlock) => {
++                let t0 = std::time::Instant::now();
++                let g = self.memos.lock().unwrap_or_else(|e| e.into_inner());
++                WAIT_NS.fetch_add(t0.elapsed().as_nanos() as u64, Relaxed);
++                CONTENDED.fetch_add(1, Relaxed);
++                g
++            }
++        };
++        let (values, reps) = &mut *guard;
+         *reps.entry(*t).or_insert_with(|| {
+             let mut vals = vec![];
+             for m in values.iter_mut() {
+diff --git a/crates/church-bv/src/driver.rs b/crates/church-bv/src/driver.rs
+index 2bc49665..7eecf59f 100644
+--- a/crates/church-bv/src/driver.rs
++++ b/crates/church-bv/src/driver.rs
+@@ -159,6 +159,8 @@ pub fn run_worker() {
+                 };
+                 if let Some(n) = crate::classes::Classes::memo_len() {
+                     println!("CLASS_MEMO {n}");
++                    let (l, c, w) = crate::classes::Classes::lock_wait_take();
++                    println!("LOCKWAIT locks={l} contended={c} wait_ns={w}");
+                 }
+                 println!("{}", crate::work::line(crate::work::take()));
+                 std::io::stdout().flush().unwrap();

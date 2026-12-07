@@ -51,8 +51,12 @@ the row needs no new field. What changes is that every and/or/xor arm in the tab
 - the Church circuit and its `Gb` witness are built from `truth` by one builder (a two-level case on the operands'
   bits with constant branches collapsed, which gives and, or, xor as today's `Expr`s), witnessed through `good2`.
   The builder replaces the three closed constants and `witnessed`'s `1 | 2 | 3` arm: stage 1 checks derived equals
-  old, then deletes old. `search.rs#Gates` gains one row-indexed method in place of `and`, `or`, `xor`; where the
-  per-row witnesses live is decision 3, which stage 1 waits on;
+  old, then deletes old. Circuit and witness are functions of the truth table alone (decision 3): `gate_circuit`
+  and `gate_witness` beside `good2` in tatic-wasm, memoized by `gates.rs#constant_n` on the four truth bits, with no
+  table and no row index in the kernel. `search.rs#Gates` becomes one `gate(truth, x, y)` with `konst`, `sum3` and
+  `maj`, and moves beside `Gb` in `tables.rs`, so `proofs.rs`'s adders use its `sum3` and `maj`; `GoodOps` keeps
+  no field, and the repeated `good2` triples (`good_ripple`, `good_lt_word`, `witnessed`, `good_or_bv`) read
+  `gate_witness`;
 - two predicates, commutes and associates, are computed from `words` at width 3, exhaustively, for every row. The
   three sort copies become one function over `commutes` (add included, as today); the rewriter's swap reads it
   inside the same `o != ADD` branch, and its gate tests, `abstract_atoms` and `add_free` read `truth`; `join_eqs` keeps add's two kinds and offers each gate row the `Bitwise` laws its
@@ -148,14 +152,12 @@ recount on the file as redrawn by o1):
 
 ## Open decisions (the user's)
 
-1. In the table, kept out, or neither (stop, with or without stage 1 as a cleanup).
+1. In the table, kept out, or neither. Decided 2026-12-06 (v1): stage 1 alone first; the row is decided after it.
 2. The first row: `xnor` or `andn`.
-3. The owner of the per-row witnesses (stage 1 waits on it). `crates/tatic-wasm/src/encoding/tables.rs#GoodOps` is a
-   struct of three fixed fields, which its own adders use, and the only kernel-side implementor of `search.rs#Gates`
-   (the impl is in church-bv). Surveyed 2026-12-06 (read-only, nothing built): a circuit and its `good2` witness
-   depend on the truth table alone, so the candidates are a memoized function of the truth table beside `good2`
-   (`gates.rs#constant_n`; no table, `GoodOps` an empty value), a church-bv type that wraps per-row witnesses and
-   replaces `machine.rs#StepProof`'s `gops`, or a row-indexed `GoodOps` (tatic-wasm cannot see the row ids).
+3. The owner of the gate witnesses. Decided 2026-12-07 (x1): a memoized function of the truth table beside
+   `good2`, the `Gates` trait moved to tatic-wasm ("The row"). Lost: a church-bv type wrapping per-row witnesses
+   (the three circuits would exist twice, tied by a test) and a row-indexed `GoodOps` (tatic-wasm cannot see the
+   row ids); the trait left in church-bv keeps a second copy of the adder.
 
 ## End-state fit
 

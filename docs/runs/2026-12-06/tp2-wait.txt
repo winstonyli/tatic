@@ -1,0 +1,16 @@
+== run 2026-12-07-y1-tp2-wait (dc578c37-dirty: a test-only edit), one cold sweep under an xperf context-switch trace, cpu 36% at the start; thread time of church-bv.exe by state, blocked time by wait reason and wait length
+thread time 1589.1 s: running   284.22 s  17.9%, ready   105.74 s   6.7%, blocked  1199.15 s  75.5%
+  WrQueue                  394.92 s  24.9%        24 waits  <0.1ms 0.00s  0.1-1ms 0.00s  1-10ms 0.01s  10-100ms 0.01s  >=100ms 394.90s
+  UserRequest              389.80 s  24.5%      8394 waits  <0.1ms 0.06s  0.1-1ms 1.44s  1-10ms 10.60s  10-100ms 3.60s  >=100ms 374.11s
+  WrAlertByThreadId        259.31 s  16.3%    209472 waits  <0.1ms 3.84s  0.1-1ms 34.60s  1-10ms 76.18s  10-100ms 24.43s  >=100ms 120.25s
+  DelayExecution           115.49 s   7.3%        18 waits  <0.1ms 0.00s  0.1-1ms 0.00s  1-10ms 0.00s  10-100ms 0.13s  >=100ms 115.35s
+  Executive                 39.41 s   2.5%      5711 waits  <0.1ms 0.17s  0.1-1ms 0.61s  1-10ms 1.25s  10-100ms 0.45s  >=100ms 36.93s
+  WrPushLock                 0.19 s   0.0%       693 waits  <0.1ms 0.02s  0.1-1ms 0.08s  1-10ms 0.10s  10-100ms 0.00s  >=100ms 0.00s
+  WrResource                 0.01 s   0.0%        50 waits  <0.1ms 0.00s  0.1-1ms 0.00s  1-10ms 0.01s  10-100ms 0.00s  >=100ms 0.00s
+  Suspended                  0.01 s   0.0%         3 waits  <0.1ms 0.00s  0.1-1ms 0.00s  1-10ms 0.01s  10-100ms 0.00s  >=100ms 0.00s
+  WrLpcReply                 0.01 s   0.0%        10 waits  <0.1ms 0.00s  0.1-1ms 0.00s  1-10ms 0.01s  10-100ms 0.00s  >=100ms 0.00s
+  WrFastMutex                0.00 s   0.0%         1 waits  <0.1ms 0.00s  0.1-1ms 0.00s  1-10ms 0.00s  10-100ms 0.00s  >=100ms 0.00s
+
+== run 2026-12-07-y1-lockwait (dc578c37 with docs/superpowers/spikes/2026-12-07-lock-wait-counter.patch), one cold sweep, cpu 92% at the start
+LOCKWAIT 15 lines: locks 31985836, contended 3347570 (10.47%), waited 8.16 s
+sweep real 70.505 s, cpu 0.015+0.093 s
