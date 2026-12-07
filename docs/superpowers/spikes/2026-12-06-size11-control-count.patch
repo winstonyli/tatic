@@ -1,0 +1,1685 @@
+diff --git a/crates/church-bv/data/class_key_8_10.txt b/crates/church-bv/data/class_key_8_10.txt
+new file mode 100644
+index 00000000..72f369bf
+--- /dev/null
++++ b/crates/church-bv/data/class_key_8_10.txt
+@@ -0,0 +1,433 @@
++ops add and or xor sub shl1 shr1 lt size 10
++8 0 0 0
++8 1 0 0
++8 0 1 0
++8 1 1 0
++8 0 0 1
++8 1 0 1
++8 0 1 1
++8 1 1 1
++8 108 175 116
++8 88 193 170
++8 188 194 254
++8 255 52 110
++8 217 24 164
++8 213 85 227
++8 226 195 189
++8 34 255 162
++8 111 55 128
++8 128 3 32
++8 27 81 130
++8 180 32 223
++8 144 192 112
++8 2 59 253
++8 17 98 255
++8 105 49 240
++8 214 193 107
++8 18 14 228
++8 106 204 202
++8 89 167 93
++8 77 0 36
++8 66 20 92
++8 103 1 255
++8 174 249 240
++8 54 54 86
++8 64 143 15
++8 16 149 238
++8 202 142 184
++8 8 228 151
++8 126 68 158
++8 29 254 245
++8 192 10 66
++8 210 255 32
++8 175 216 134
++8 237 51 219
++8 193 54 216
++8 1 4 100
++8 255 220 9
++8 32 223 9
++8 253 20 89
++8 192 227 86
++8 0 177 231
++8 42 115 45
++8 136 13 215
++8 188 83 127
++8 24 8 138
++8 216 163 185
++8 223 32 131
++8 58 176 40
++8 82 127 244
++8 75 11 220
++8 17 163 107
++8 127 51 176
++8 205 177 237
++8 207 60 93
++8 85 177 187
++8 220 245 29
++8 55 192 194
++8 228 202 222
++8 11 128 209
++8 208 80 0
++8 173 106 44
++8 175 128 169
++8 211 224 17
++8 79 96 254
++8 186 183 60
++8 211 126 125
++8 251 208 130
++8 168 60 61
++8 209 38 79
++8 254 5 4
++8 222 179 254
++8 97 20 32
++8 238 14 165
++8 39 45 208
++8 90 45 165
++8 203 140 181
++8 128 0 26
++8 224 72 71
++8 62 133 130
++8 161 254 50
++8 140 250 22
++8 170 54 65
++8 16 242 127
++8 232 109 50
++8 78 214 78
++8 32 228 251
++8 33 217 63
++8 53 31 12
++8 171 239 181
++8 66 108 64
++8 50 148 71
++8 231 160 53
++8 229 10 211
++8 67 92 160
++8 1 112 181
++8 128 204 166
++8 73 183 205
++8 222 2 27
++8 62 1 85
++8 37 131 6
++8 104 107 95
++8 49 29 178
++8 144 61 245
++8 81 63 169
++8 151 6 139
++8 255 200 223
++8 220 229 26
++8 140 171 112
++8 236 237 147
++8 229 230 45
++8 32 120 136
++8 227 41 171
++8 163 128 252
++8 86 21 137
++8 232 169 8
++8 227 67 3
++8 51 228 102
++8 127 226 186
++8 127 65 0
++8 74 219 174
++8 143 8 17
++8 27 170 44
++8 141 64 224
++8 228 152 149
++8 11 53 17
++8 125 116 192
++8 207 128 10
++8 252 48 85
++8 129 96 158
++8 231 247 15
++8 157 3 97
++8 159 159 40
++8 232 126 139
++8 113 180 118
++8 21 221 177
++8 28 191 47
++8 83 64 32
++8 54 10 89
++8 31 134 15
++8 54 55 53
++8 31 130 120
++8 79 125 120
++8 102 120 150
++8 207 4 165
++8 16 233 44
++8 237 100 36
++8 77 121 254
++8 55 25 47
++8 155 255 83
++8 161 51 94
++8 3 96 82
++8 61 9 152
++8 37 253 59
++8 114 52 255
++8 108 2 173
++8 31 62 98
++8 24 2 24
++8 223 225 100
++8 66 247 37
++8 218 182 101
++8 128 168 1
++8 111 10 220
++8 24 55 252
++8 233 90 88
++8 96 25 220
++8 181 138 69
++8 90 113 243
++8 174 7 5
++8 255 204 123
++8 51 104 177
++8 137 251 159
++8 14 58 84
++8 67 252 108
++8 112 32 180
++8 248 211 61
++8 4 234 203
++8 64 69 70
++8 160 100 192
++8 85 22 85
++8 251 83 23
++8 201 41 102
++8 251 18 1
++8 34 119 76
++8 12 1 18
++8 40 194 162
++8 12 67 156
++8 168 46 96
++8 65 102 4
++8 64 197 115
++8 184 174 209
++8 77 118 176
++8 135 238 2
++8 34 67 91
++8 160 115 149
++8 183 234 21
++8 12 126 158
++8 154 167 23
++8 169 3 174
++8 241 160 194
++8 239 188 216
++8 17 102 96
++8 126 100 103
++8 156 44 175
++8 74 129 164
++8 36 244 13
++8 187 40 246
++8 232 237 199
++8 71 106 93
++8 191 45 44
++8 15 103 205
++8 114 253 244
++8 108 181 70
++8 1 113 90
++8 12 235 208
++8 122 21 224
++8 183 147 51
++8 104 101 218
++8 35 237 158
++8 10 236 190
++8 44 39 25
++8 243 193 95
++8 231 205 107
++8 186 42 46
++8 119 100 123
++8 8 111 184
++8 231 84 237
++8 106 39 47
++8 186 54 231
++8 5 87 149
++8 206 172 247
++8 248 60 60
++8 212 171 255
++8 223 86 233
++8 117 253 46
++8 22 82 44
++8 222 116 13
++8 34 172 251
++8 253 175 27
++8 63 44 202
++8 147 215 105
++8 81 117 119
++8 217 72 26
++8 27 47 25
++8 109 236 207
++8 115 163 137
++8 116 29 13
++8 141 207 39
++8 218 78 194
++8 255 85 78
++8 197 98 153
++8 156 68 164
++8 163 60 187
++8 23 46 253
++8 253 191 130
++8 202 56 142
++8 80 176 168
++8 231 229 197
++8 179 73 165
++8 231 51 104
++8 98 189 158
++8 103 179 219
++8 167 52 135
++8 16 74 240
++8 197 175 247
++8 197 121 55
++8 107 207 217
++8 121 144 103
++8 122 70 250
++8 77 37 170
++8 154 241 169
++8 147 75 66
++8 141 78 52
++8 97 183 66
++8 144 188 71
++4 15 0 15
++4 0 15 0
++4 0 15 15
++4 0 14 0
++4 15 1 0
++4 0 15 2
++4 14 0 1
++4 15 2 0
++4 0 0 14
++4 15 0 1
++4 0 0 15
++4 1 15 0
++4 15 15 0
++4 15 0 14
++4 0 0 7
++4 0 0 8
++4 14 0 15
++4 2 0 0
++4 0 14 1
++4 14 15 0
++4 0 15 1
++4 0 12 14
++4 14 1 0
++4 0 8 0
++4 15 14 0
++4 14 1 15
++4 1 1 15
++4 0 14 15
++4 8 0 0
++4 15 8 0
++4 5 15 0
++4 0 8 8
++4 2 15 0
++4 0 15 8
++4 1 15 1
++4 15 7 0
++4 2 0 1
++4 1 0 15
++4 15 1 1
++4 13 0 15
++4 15 0 8
++4 1 15 15
++4 8 0 15
++4 15 15 14
++4 0 2 0
++4 2 15 1
++4 14 15 15
++4 2 0 15
++4 0 1 14
++4 15 1 15
++4 7 0 2
++4 0 1 2
++4 7 15 1
++4 0 15 14
++4 0 8 15
++4 15 0 2
++4 0 14 14
++4 12 14 0
++4 15 14 8
++4 15 15 15
++4 2 1 0
++4 0 15 13
++4 8 8 0
++4 0 1 8
++4 14 0 14
++4 7 0 7
++4 1 14 0
++4 0 1 15
++4 0 11 0
++4 15 0 0
++4 1 0 8
++4 0 0 3
++4 0 7 14
++4 0 2 14
++4 13 14 0
++4 8 15 0
++4 0 2 1
++4 1 0 2
++4 15 3 1
++4 0 7 15
++4 1 2 0
++4 8 0 8
++4 1 8 0
++4 14 0 7
++4 0 15 7
++4 15 0 7
++4 8 1 0
++4 12 0 12
++4 15 0 5
++4 11 0 0
++4 0 10 15
++4 0 8 1
++4 14 14 14
++4 14 14 1
++4 6 15 0
++4 0 2 15
++4 0 15 5
++4 7 0 14
++4 0 9 0
++4 0 7 8
++4 0 15 10
++4 14 12 0
++4 1 0 14
++4 0 13 13
++4 0 6 15
++4 0 13 14
++4 7 0 15
++4 15 7 1
++4 15 6 0
++4 10 15 0
++4 14 13 0
++4 15 14 14
++4 15 15 1
++4 15 0 6
++4 0 0 11
++4 0 14 13
++4 15 0 13
++4 15 14 2
++4 0 15 3
++4 15 0 10
++4 15 13 0
++4 14 15 8
++4 8 7 0
++4 14 0 12
++4 7 8 0
++4 0 15 6
++4 9 0 0
++4 1 2 15
++4 12 0 14
++4 14 14 15
++4 10 0 15
++4 6 0 15
++4 15 14 15
++3 0 5 0
++3 0 6 0
++3 5 0 0
++3 0 0 2
++3 0 0 5
++3 0 0 6
++3 6 0 0
++3 0 3 0
++3 2 0 0
++3 0 0 4
++3 4 0 0
++3 0 4 0
++3 0 7 0
++3 0 2 0
++3 0 0 3
++3 3 0 0
+diff --git a/crates/church-bv/data/class_key_8_9.txt b/crates/church-bv/data/class_key_8_9.txt
+new file mode 100644
+index 00000000..d966f3ec
+--- /dev/null
++++ b/crates/church-bv/data/class_key_8_9.txt
+@@ -0,0 +1,433 @@
++ops add and or xor sub shl1 shr1 lt size 9
++8 0 0 0
++8 1 0 0
++8 0 1 0
++8 1 1 0
++8 0 0 1
++8 1 0 1
++8 0 1 1
++8 1 1 1
++8 108 175 116
++8 88 193 170
++8 188 194 254
++8 255 52 110
++8 217 24 164
++8 213 85 227
++8 226 195 189
++8 34 255 162
++8 111 55 128
++8 128 3 32
++8 27 81 130
++8 180 32 223
++8 144 192 112
++8 2 59 253
++8 17 98 255
++8 105 49 240
++8 214 193 107
++8 18 14 228
++8 106 204 202
++8 89 167 93
++8 77 0 36
++8 66 20 92
++8 103 1 255
++8 174 249 240
++8 54 54 86
++8 64 143 15
++8 16 149 238
++8 202 142 184
++8 8 228 151
++8 126 68 158
++8 29 254 245
++8 192 10 66
++8 210 255 32
++8 175 216 134
++8 237 51 219
++8 193 54 216
++8 1 4 100
++8 255 220 9
++8 32 223 9
++8 253 20 89
++8 192 227 86
++8 0 177 231
++8 42 115 45
++8 136 13 215
++8 188 83 127
++8 24 8 138
++8 216 163 185
++8 223 32 131
++8 58 176 40
++8 82 127 244
++8 75 11 220
++8 17 163 107
++8 127 51 176
++8 205 177 237
++8 207 60 93
++8 85 177 187
++8 220 245 29
++8 55 192 194
++8 228 202 222
++8 11 128 209
++8 208 80 0
++8 173 106 44
++8 175 128 169
++8 211 224 17
++8 79 96 254
++8 186 183 60
++8 211 126 125
++8 251 208 130
++8 168 60 61
++8 209 38 79
++8 254 5 4
++8 222 179 254
++8 97 20 32
++8 238 14 165
++8 39 45 208
++8 90 45 165
++8 203 140 181
++8 128 0 26
++8 224 72 71
++8 62 133 130
++8 161 254 50
++8 140 250 22
++8 170 54 65
++8 16 242 127
++8 232 109 50
++8 78 214 78
++8 32 228 251
++8 33 217 63
++8 53 31 12
++8 171 239 181
++8 66 108 64
++8 50 148 71
++8 231 160 53
++8 229 10 211
++8 67 92 160
++8 1 112 181
++8 128 204 166
++8 73 183 205
++8 222 2 27
++8 62 1 85
++8 37 131 6
++8 104 107 95
++8 49 29 178
++8 144 61 245
++8 81 63 169
++8 151 6 139
++8 255 200 223
++8 220 229 26
++8 140 171 112
++8 236 237 147
++8 229 230 45
++8 32 120 136
++8 227 41 171
++8 163 128 252
++8 86 21 137
++8 232 169 8
++8 227 67 3
++8 51 228 102
++8 127 226 186
++8 127 65 0
++8 74 219 174
++8 143 8 17
++8 27 170 44
++8 141 64 224
++8 228 152 149
++8 11 53 17
++8 125 116 192
++8 207 128 10
++8 252 48 85
++8 129 96 158
++8 231 247 15
++8 157 3 97
++8 159 159 40
++8 232 126 139
++8 113 180 118
++8 21 221 177
++8 28 191 47
++8 83 64 32
++8 54 10 89
++8 31 134 15
++8 54 55 53
++8 31 130 120
++8 79 125 120
++8 102 120 150
++8 207 4 165
++8 16 233 44
++8 237 100 36
++8 77 121 254
++8 55 25 47
++8 155 255 83
++8 161 51 94
++8 3 96 82
++8 61 9 152
++8 37 253 59
++8 114 52 255
++8 108 2 173
++8 31 62 98
++8 24 2 24
++8 223 225 100
++8 66 247 37
++8 218 182 101
++8 128 168 1
++8 111 10 220
++8 24 55 252
++8 233 90 88
++8 96 25 220
++8 181 138 69
++8 90 113 243
++8 174 7 5
++8 255 204 123
++8 51 104 177
++8 137 251 159
++8 14 58 84
++8 67 252 108
++8 112 32 180
++8 248 211 61
++8 4 234 203
++8 64 69 70
++8 160 100 192
++8 85 22 85
++8 251 83 23
++8 201 41 102
++8 251 18 1
++8 34 119 76
++8 12 1 18
++8 40 194 162
++8 12 67 156
++8 168 46 96
++8 65 102 4
++8 64 197 115
++8 184 174 209
++8 77 118 176
++8 135 238 2
++8 34 67 91
++8 160 115 149
++8 183 234 21
++8 12 126 158
++8 154 167 23
++8 169 3 174
++8 241 160 194
++8 239 188 216
++8 17 102 96
++8 126 100 103
++8 156 44 175
++8 74 129 164
++8 36 244 13
++8 187 40 246
++8 232 237 199
++8 71 106 93
++8 191 45 44
++8 15 103 205
++8 114 253 244
++8 108 181 70
++8 1 113 90
++8 12 235 208
++8 122 21 224
++8 183 147 51
++8 104 101 218
++8 35 237 158
++8 10 236 190
++8 44 39 25
++8 243 193 95
++8 231 205 107
++8 186 42 46
++8 119 100 123
++8 8 111 184
++8 231 84 237
++8 106 39 47
++8 186 54 231
++8 5 87 149
++8 206 172 247
++8 248 60 60
++8 212 171 255
++8 223 86 233
++8 117 253 46
++8 22 82 44
++8 222 116 13
++8 34 172 251
++8 253 175 27
++8 63 44 202
++8 147 215 105
++8 81 117 119
++8 217 72 26
++8 27 47 25
++8 109 236 207
++8 115 163 137
++8 116 29 13
++8 141 207 39
++8 218 78 194
++8 255 85 78
++8 197 98 153
++8 156 68 164
++8 163 60 187
++8 23 46 253
++8 253 191 130
++8 202 56 142
++8 80 176 168
++8 231 229 197
++8 179 73 165
++8 231 51 104
++8 98 189 158
++8 103 179 219
++8 167 52 135
++8 16 74 240
++8 197 175 247
++8 197 121 55
++8 107 207 217
++8 121 144 103
++8 122 70 250
++8 77 37 170
++8 154 241 169
++8 147 75 66
++8 141 78 52
++8 97 183 66
++8 144 188 71
++4 15 0 15
++4 0 15 0
++4 0 15 15
++4 0 14 0
++4 15 1 0
++4 0 15 2
++4 14 0 1
++4 15 2 0
++4 0 0 14
++4 15 0 1
++4 0 0 15
++4 1 15 0
++4 15 15 0
++4 15 0 14
++4 0 0 7
++4 0 0 8
++4 14 0 15
++4 2 0 0
++4 0 14 1
++4 14 15 0
++4 0 15 1
++4 0 12 14
++4 14 1 0
++4 0 8 0
++4 15 14 0
++4 14 1 15
++4 1 1 15
++4 0 14 15
++4 8 0 0
++4 15 8 0
++4 5 15 0
++4 0 8 8
++4 2 15 0
++4 0 15 8
++4 1 15 1
++4 15 7 0
++4 2 0 1
++4 1 0 15
++4 15 1 1
++4 13 0 15
++4 15 0 8
++4 1 15 15
++4 8 0 15
++4 15 15 14
++4 0 2 0
++4 2 15 1
++4 14 15 15
++4 2 0 15
++4 0 1 14
++4 15 1 15
++4 7 0 2
++4 0 1 2
++4 7 15 1
++4 0 15 14
++4 0 8 15
++4 15 0 2
++4 0 14 14
++4 12 14 0
++4 15 14 8
++4 15 15 15
++4 2 1 0
++4 0 15 13
++4 8 8 0
++4 0 1 8
++4 14 0 14
++4 7 0 7
++4 1 14 0
++4 0 1 15
++4 0 11 0
++4 15 0 0
++4 1 0 8
++4 0 0 3
++4 0 7 14
++4 0 2 14
++4 13 14 0
++4 8 15 0
++4 0 2 1
++4 1 0 2
++4 15 3 1
++4 0 7 15
++4 1 2 0
++4 8 0 8
++4 1 8 0
++4 14 0 7
++4 0 15 7
++4 15 0 7
++4 8 1 0
++4 12 0 12
++4 15 0 5
++4 11 0 0
++4 0 10 15
++4 0 8 1
++4 14 14 14
++4 14 14 1
++4 6 15 0
++4 0 2 15
++4 0 15 5
++4 7 0 14
++4 0 9 0
++4 0 7 8
++4 0 15 10
++4 14 12 0
++4 1 0 14
++4 0 13 13
++4 0 6 15
++4 0 13 14
++4 7 0 15
++4 15 7 1
++4 15 6 0
++4 10 15 0
++4 14 13 0
++4 15 14 14
++4 15 15 1
++4 15 0 6
++4 0 0 11
++4 0 14 13
++4 15 0 13
++4 15 14 2
++4 0 15 3
++4 15 0 10
++4 15 13 0
++4 14 15 8
++4 8 7 0
++4 14 0 12
++4 7 8 0
++4 0 15 6
++4 9 0 0
++4 1 2 15
++4 12 0 14
++4 14 14 15
++4 10 0 15
++4 6 0 15
++4 15 14 15
++3 0 5 0
++3 0 6 0
++3 5 0 0
++3 0 0 2
++3 0 0 5
++3 0 0 6
++3 6 0 0
++3 0 3 0
++3 2 0 0
++3 0 0 4
++3 4 0 0
++3 0 4 0
++3 0 7 0
++3 0 2 0
++3 0 0 3
++3 3 0 0
+diff --git a/crates/church-bv/data/class_key_9_9.txt b/crates/church-bv/data/class_key_9_9.txt
+new file mode 100644
+index 00000000..43edcd64
+--- /dev/null
++++ b/crates/church-bv/data/class_key_9_9.txt
+@@ -0,0 +1,405 @@
++ops add and or xor sub shl1 shr1 lt xnor size 9
++8 0 0 0
++8 1 0 0
++8 0 1 0
++8 1 1 0
++8 0 0 1
++8 1 0 1
++8 0 1 1
++8 1 1 1
++8 108 175 116
++8 217 24 164
++8 151 6 139
++8 188 194 254
++8 228 152 149
++8 50 148 71
++8 96 25 220
++8 211 224 17
++8 186 183 60
++8 53 114 195
++8 127 51 176
++8 255 52 110
++8 77 118 176
++8 111 55 128
++8 57 106 0
++8 29 254 245
++8 114 233 71
++8 106 204 202
++8 77 0 36
++8 202 142 184
++8 18 14 228
++8 229 230 45
++8 255 204 123
++8 105 49 240
++8 231 69 206
++8 42 115 45
++8 252 171 30
++8 144 192 112
++8 188 83 127
++8 103 1 255
++8 8 228 151
++8 89 167 93
++8 254 5 4
++8 132 61 202
++8 12 9 248
++8 192 227 86
++8 226 195 189
++8 252 5 21
++8 85 177 187
++8 159 44 19
++8 30 226 19
++8 175 128 169
++8 111 83 139
++8 254 146 109
++8 141 64 224
++8 161 254 50
++8 82 127 244
++8 55 192 194
++8 213 85 227
++8 66 108 64
++8 128 3 32
++8 207 64 111
++8 205 177 237
++8 247 109 255
++8 11 128 209
++8 1 4 100
++8 0 62 116
++8 233 99 152
++8 117 2 96
++8 74 219 174
++8 196 234 216
++8 74 129 164
++8 207 21 198
++8 128 0 26
++8 231 160 53
++8 232 244 206
++8 128 204 166
++8 124 168 166
++8 79 96 254
++8 30 132 220
++8 208 136 118
++8 40 194 162
++8 37 131 6
++8 253 20 89
++8 184 174 209
++8 139 56 162
++8 16 74 240
++8 67 252 108
++8 181 115 37
++8 234 244 5
++8 135 238 2
++8 55 90 44
++8 62 101 133
++8 181 138 69
++8 147 29 2
++8 2 59 253
++8 223 161 100
++8 140 20 142
++8 222 2 27
++8 86 21 137
++8 161 166 214
++8 171 239 181
++8 17 163 107
++8 52 240 41
++8 98 17 44
++8 27 170 44
++8 206 36 154
++8 2 42 202
++8 159 5 126
++8 246 104 201
++8 222 179 254
++8 17 93 14
++8 238 14 165
++8 88 193 170
++8 160 100 192
++8 126 100 103
++8 62 1 85
++8 232 237 199
++8 136 75 161
++8 254 31 134
++8 115 163 137
++8 227 67 3
++8 12 1 18
++8 108 181 70
++8 195 145 129
++8 255 200 223
++8 74 114 63
++8 199 143 16
++8 54 178 192
++8 19 177 249
++8 201 41 102
++8 30 23 219
++8 217 18 49
++8 15 103 205
++8 255 85 78
++8 224 249 8
++8 175 216 134
++8 222 56 131
++8 156 68 164
++8 147 239 72
++8 251 208 130
++8 204 203 76
++8 204 126 58
++8 33 217 63
++8 157 3 97
++8 17 98 255
++8 16 242 127
++8 218 78 194
++8 111 10 220
++8 161 51 94
++8 170 54 65
++8 141 11 217
++8 223 246 34
++8 81 117 119
++8 180 32 223
++8 117 231 213
++8 231 247 15
++8 173 106 44
++8 122 70 250
++8 64 140 91
++8 230 223 98
++8 191 45 44
++8 51 104 177
++8 113 180 118
++8 104 155 92
++8 104 107 95
++8 71 106 93
++8 83 64 32
++8 12 235 208
++8 202 56 142
++8 1 112 181
++8 12 53 229
++8 204 4 230
++8 243 193 95
++8 91 104 151
++8 11 53 17
++8 127 226 186
++8 129 149 194
++8 223 32 131
++8 236 237 147
++8 255 222 202
++8 126 64 112
++8 90 45 165
++8 15 75 190
++8 241 160 194
++8 112 32 180
++8 75 11 220
++8 237 100 36
++8 122 21 224
++8 210 255 32
++8 62 133 130
++8 207 12 74
++8 46 141 5
++8 6 19 49
++8 229 10 211
++8 53 31 12
++8 79 125 120
++8 232 126 139
++8 4 234 203
++8 63 44 202
++8 127 126 229
++8 253 191 130
++8 109 20 61
++8 141 14 214
++8 99 157 33
++8 85 22 85
++8 207 128 10
++8 37 253 59
++8 217 100 138
++8 26 18 234
++8 19 154 57
++8 3 96 82
++8 89 231 95
++8 174 7 5
++8 227 41 171
++8 43 190 59
++8 130 211 98
++8 32 223 9
++8 141 78 52
++8 44 163 115
++8 43 255 115
++8 156 239 24
++8 24 200 139
++8 165 7 22
++8 51 228 102
++8 163 128 252
++8 170 201 167
++8 152 136 112
++8 143 8 17
++8 95 100 4
++8 88 208 31
++8 254 19 125
++8 81 63 169
++8 52 237 155
++8 66 247 37
++8 5 87 149
++8 36 244 13
++8 88 241 50
++8 156 44 175
++8 10 135 33
++8 163 60 187
++8 154 234 175
++8 193 54 216
++8 195 75 196
++8 34 119 76
++8 39 165 62
++8 144 61 245
++8 28 219 151
++8 31 186 33
++8 240 7 251
++8 204 64 96
++8 197 121 55
++8 211 126 125
++8 248 152 18
++8 15 133 121
++8 220 245 29
++8 12 67 156
++8 169 3 174
++8 124 37 140
++8 239 188 216
++8 22 252 78
++8 183 234 21
++8 12 172 155
++8 44 39 25
++8 103 179 219
++8 54 54 86
++8 57 167 255
++8 233 142 13
++8 100 201 1
++8 128 168 1
++4 15 15 0
++4 15 0 0
++4 15 0 15
++4 0 15 0
++4 0 15 15
++4 0 15 1
++4 0 0 15
++4 15 1 0
++4 0 8 0
++4 15 14 0
++4 0 0 14
++4 0 0 8
++4 0 14 14
++4 8 0 0
++4 8 15 0
++4 7 0 0
++4 15 0 1
++4 6 0 6
++4 14 0 14
++4 0 0 2
++4 1 0 15
++4 5 15 0
++4 1 15 0
++4 0 7 14
++4 15 0 14
++4 0 7 15
++4 14 0 0
++4 15 1 15
++4 7 15 1
++4 15 7 0
++4 1 15 1
++4 0 2 0
++4 2 0 1
++4 0 14 15
++4 0 15 8
++4 14 9 0
++4 15 15 15
++4 0 15 13
++4 14 0 1
++4 0 0 7
++4 0 1 2
++4 8 0 15
++4 0 0 10
++4 0 2 1
++4 0 13 14
++4 2 8 0
++4 7 0 7
++4 1 2 0
++4 2 0 2
++4 14 0 13
++4 0 0 3
++4 15 14 15
++4 14 0 15
++4 15 15 1
++4 14 15 0
++4 14 1 14
++4 14 14 0
++4 1 0 14
++4 11 0 0
++4 15 0 13
++4 0 15 2
++4 7 8 0
++4 0 1 15
++4 8 8 0
++4 15 0 7
++4 10 15 0
++4 5 0 0
++4 6 15 0
++4 1 14 0
++4 0 1 8
++4 0 8 8
++4 0 14 1
++4 0 8 15
++4 0 5 15
++4 15 0 8
++4 2 15 1
++4 13 15 0
++4 14 15 1
++4 8 7 0
++4 15 8 0
++4 6 0 15
++4 14 1 0
++4 15 0 2
++4 1 0 8
++4 15 13 0
++4 15 1 1
++4 0 9 0
++4 0 15 14
++4 1 0 2
++4 0 14 7
++4 0 7 7
++4 10 0 15
++4 8 0 8
++4 7 0 14
++4 13 2 0
++4 14 15 14
++4 0 15 7
++4 0 2 14
++4 14 15 8
++4 0 0 11
++4 7 0 15
++4 14 15 15
++4 2 1 0
++4 8 0 7
++4 0 13 15
++4 15 2 1
++4 1 2 15
++4 0 14 13
++4 0 15 6
++4 7 0 8
++4 0 5 0
++4 1 15 2
++4 15 2 0
++4 13 0 15
++4 0 3 15
++4 0 10 15
++4 2 0 14
++4 0 8 1
++4 15 14 14
++4 9 0 0
++3 0 4 0
++3 0 0 6
++3 0 0 2
++3 2 0 0
++3 5 0 0
++3 0 0 5
++3 0 0 4
++3 0 2 0
++3 3 0 0
++3 0 3 0
++3 0 0 3
++3 0 5 0
++3 6 0 0
++3 0 6 0
++3 7 0 0
++3 4 0 0
+diff --git a/crates/church-bv/src/classes.rs b/crates/church-bv/src/classes.rs
+index 6f21c30d..dd98779a 100644
+--- a/crates/church-bv/src/classes.rs
++++ b/crates/church-bv/src/classes.rs
+@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
+ use crate::task::SharedMemo;
+ 
+ /// The operators in enumeration order; `shl1` and `shr1` are unary, enumerated with the second operand `0`.
+-pub const OPS: [usize; 8] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT];
++pub const OPS: [usize; 9] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT, XNOR];
+ /// The largest term size the table enumerates (decision 4).
+ pub const SIZE: usize = 9;
+ /// The key, learned by `regenerate_key` and baked in, so the table depends only on the source.
+@@ -25,17 +25,23 @@ pub struct Key {
+ 
+ impl Key {
+     /// The header the build expects: its operators in order and its size.
+-    fn header() -> String {
+-        format!("ops {} size {SIZE}", OPS.map(|o| OP_INFO[o].name).join(" "))
++    /// SPIKE: the header for an operator list.
++    pub fn header_for(ops: &[usize], size: usize) -> String {
++        format!("ops {} size {size}", ops.iter().map(|&o| OP_INFO[o].name).collect::<Vec<_>>().join(" "))
+     }
+ 
+     /// A key file's inputs; an error when its header is not this build's (it was learned for another table) or a line is
+     /// not `<width> <x> <y> <z>` with a width of 1 to 8.
+     pub fn parse(text: &str) -> Result<Key, String> {
++        Key::parse_ops(&OPS, SIZE, text)
++    }
++
++    /// SPIKE: `parse` for an operator list.
++    pub fn parse_ops(ops: &[usize], size: usize, text: &str) -> Result<Key, String> {
+         let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
+         let head = lines.next().unwrap_or("");
+-        if head != Key::header() {
+-            return Err(format!("class key header {head:?} is not {:?}: regenerate the key ({REGENERATE})", Key::header()));
++        if head != Key::header_for(ops, size) {
++            return Err(format!("class key header {head:?} is not {:?}: regenerate the key ({REGENERATE})", Key::header_for(ops, size)));
+         }
+         let mut key = Key { sets: vec![] };
+         for l in lines {
+@@ -54,7 +60,13 @@ impl Key {
+     /// The key file's text.
+     #[cfg(test)]
+     pub fn text(&self) -> String {
+-        let mut s = Key::header() + "\n";
++        self.text_ops(&OPS, SIZE)
++    }
++
++    /// SPIKE: `text` for an operator list.
++    #[cfg(test)]
++    pub fn text_ops(&self, ops: &[usize], size: usize) -> String {
++        let mut s = Key::header_for(ops, size) + "\n";
+         for (w, ins) in &self.sets {
+             for x in ins {
+                 s += &format!("{w} {} {} {}\n", x[0], x[1], x[2]);
+@@ -121,7 +133,12 @@ static CLASSES: OnceLock<Classes> = OnceLock::new();
+ impl Classes {
+     /// The table to `size` under `key`, from representatives only, with a reservoir sample of `sample_n` merges (`seed`
+     /// drives it). The terms' values live only while it builds.
+-    pub fn build(key: &Key, size: usize, sample_n: usize, mut seed: u128) -> (Classes, BuildStats) {
++    pub fn build(key: &Key, size: usize, sample_n: usize, seed: u128) -> (Classes, BuildStats) {
++        Classes::build_ops(&OPS, key, size, sample_n, seed)
++    }
++
++    /// SPIKE: `build` over an operator list.
++    pub fn build_ops(ops: &[usize], key: &Key, size: usize, sample_n: usize, mut seed: u128) -> (Classes, BuildStats) {
+         let t0 = std::time::Instant::now();
+         // the key's inputs end to end, one run per width: (where it starts, its mask), then the end
+         let (mut runs, mut cols) = (vec![], [vec![], vec![], vec![]]);
+@@ -172,7 +189,7 @@ impl Classes {
+                 let sb = s - 1 - sa;
+                 for (ra, va) in &done[sa] {
+                     for (rb, vb) in &done[sb] {
+-                        for o in OPS {
++                        for &o in ops {
+                             if OP_INFO[o].shift && *rb != Term::ZERO {
+                                 continue;
+                             }
+diff --git a/crates/church-bv/src/classes/tests.rs b/crates/church-bv/src/classes/tests.rs
+index d8ccb974..f6641c34 100644
+--- a/crates/church-bv/src/classes/tests.rs
++++ b/crates/church-bv/src/classes/tests.rs
+@@ -132,9 +132,11 @@ impl Refuter {
+ /// this round do not already separate. The file is written only on a round whose sample has no refuted merge; rebuild to
+ /// use it.
+ pub(super) fn regenerate_key() {
++    let (ops, size) = (p1_ops(), p1_size());
++    let t0 = std::time::Instant::now();
+     let mut key = Key::start();
+-    for round in 0..30u128 {
+-        let (c, st) = Classes::build(&key, SIZE, 20000, 0x51ed_270b_27a3_c1f5 + round);
++    for round in 0..60u128 {
++        let (c, st) = Classes::build_ops(&ops, &key, size, 20000, 0x51ed_270b_27a3_c1f5 + round);
+         // the memos grow with every term refuted, so each thousand pairs starts fresh ones
+         let mut refuter = Refuter::new();
+         let (mut refuted, mut added) = (0usize, Vec::<(usize, [u128; 3])>::new());
+@@ -161,8 +163,9 @@ pub(super) fn regenerate_key() {
+             st.millis
+         );
+         if refuted == 0 {
+-            let path = data_path("class_key.txt");
+-            std::fs::write(&path, key.text()).unwrap();
++            let path = data_path(&p1_key_name());
++            std::fs::write(&path, key.text_ops(&ops, size)).unwrap();
++            println!("P1 key learning: {} rounds, {} tuples, {} bytes, {} ms total", round + 1, key.len(), key.text_ops(&ops, size).len(), t0.elapsed().as_millis());
+             println!("WROTE {} ({} inputs: {})", path.display(), key.len(), key.sets.iter().map(|(w, i)| format!("{} at width {w}", i.len())).collect::<Vec<_>>().join(", "));
+             return;
+         }
+@@ -170,7 +173,7 @@ pub(super) fn regenerate_key() {
+             key.push(w, x);
+         }
+     }
+-    panic!("the key did not converge in 30 rounds; class_key.txt is unchanged");
++    panic!("the key did not converge in 60 rounds; class_key.txt is unchanged");
+ }
+ 
+ #[cfg(test)]
+@@ -488,3 +491,140 @@ fn rewrite_replaces_a_node_past_the_table_only_with_a_proof() {
+         job.lemmas.ck("past the table's size", &p, &s);
+     });
+ }
++
++
++/// SPIKE (t1): the operator list under test: `P1_OPS=8` the eight of today, else `OPS` (nine).
++fn p1_ops() -> Vec<usize> {
++    ops_n(std::env::var("P1_OPS").ok().and_then(|s| s.parse().ok()).unwrap_or(9))
++}
++
++fn ops_n(n: usize) -> Vec<usize> {
++    if n == 8 { OPS.iter().copied().filter(|&o| o != XNOR).collect() } else { OPS.to_vec() }
++}
++
++/// SPIKE (t1): the table size under test: `P1_SIZE`, default `SIZE`.
++fn p1_size() -> usize {
++    std::env::var("P1_SIZE").ok().and_then(|s| s.parse().ok()).unwrap_or(SIZE)
++}
++
++fn key_name(n: usize, size: usize) -> String {
++    format!("class_key_{n}_{size}.txt")
++}
++
++fn p1_key_name() -> String {
++    key_name(p1_ops().len(), p1_size())
++}
++
++fn load_key(n: usize, size: usize) -> Key {
++    Key::parse_ops(&ops_n(n), size, &std::fs::read_to_string(data_path(&key_name(n, size))).unwrap()).unwrap()
++}
++
++/// SPIKE (t1): builds the table for `P1_OPS` and `P1_SIZE` from its key file and prints the counts.
++#[test]
++#[ignore]
++fn p1_build() {
++    let (ops, size) = (p1_ops(), p1_size());
++    let key = load_key(ops.len(), size);
++    let (c, st) = Classes::build_ops(&ops, &key, size, 0, 0);
++    println!("P1 build ops={} size={size} key {} tuples: {} classes ({} lt), {} merges, {} displaced, candidates {}, build {} ms", ops.len(), key.len(), c.len(), st.lts, st.merges, st.displaced, st.merges + c.len() - 5, st.millis);
++}
++
++/// SPIKE (t1): `r1_transfer` with three tables: eight at SIZE 9, nine at SIZE 9, and eight at `P1_SIZE` (the control).
++#[test]
++#[ignore]
++fn t1_transfer() {
++    tatic_kernel::scoped(t1_body);
++}
++
++#[derive(Default, Clone)]
++struct Acc {
++    laws: usize,
++    /// per table: proved-closed, canonical-closed, both roots in table, proved nf size sum, canonical nf size sum
++    per: [[usize; 5]; 3],
++    /// proved nf size per law, table 2 vs table 0 and table 1 vs table 0: smaller, equal, larger
++    cmp: [usize; 3],
++    cmp9: [usize; 3],
++    /// overlap of table 1 (nine@9) and table 2 (the control): both, only table 1, only table 2 (proved, then canonical)
++    ov: [usize; 3],
++    ovc: [usize; 3],
++}
++
++fn t1_body() {
++    let job = &mut Job::new(Setup::process());
++    let big = p1_size();
++    let specs = [(8usize, 9usize), (9, 9), (8, big)];
++    let names = ["eight@9".to_string(), "nine@9".to_string(), format!("eight@{big}")];
++    let tabs: Vec<Classes> = specs
++        .iter()
++        .map(|&(n, s)| {
++            let (c, st) = Classes::build_ops(&ops_n(n), &load_key(n, s.min(9)), s, 0, 0);
++            println!("T1 table ops={n} size={s}: {} classes ({} lt), candidates {}, build {} ms", c.len(), st.lts, st.merges + c.len() - 5, st.millis);
++            c
++        })
++        .collect();
++    let mut ex4 = ValueMemo::exhaustive(4, 3);
++    let mut tot = Acc::default();
++    let overlap = |a: bool, b: bool, o: &mut [usize; 3]| match (a, b) {
++        (true, true) => o[0] += 1,
++        (true, false) => o[1] += 1,
++        (false, true) => o[2] += 1,
++        _ => {}
++    };
++    for name in ["held_11.txt", "held_13.txt", "held_15.txt", "held_17.txt", "held_lt.txt"] {
++        let text = std::fs::read_to_string(data_path(name)).unwrap();
++        let laws: Vec<(Term, Term)> = text.lines().map(str::trim).filter_map(|l| l.split_once(" = ")).map(|(a, b)| (parse_term(a), parse_term(b))).collect();
++        let mut f = Acc::default();
++        for (a, b) in &laws {
++            if !a.is_law(b, 3) {
++                assert!((1..=3).any(|w| !a.plausibly_equals(b, w, 3)), "is_law fails above width 3: {} = {}", a.show(), b.show());
++            }
++            assert!((4..=6).all(|w| a.plausibly_equals(b, w, 3)) && ex4.agree(a, b), "not a law: {} = {}", a.show(), b.show());
++            f.laws += 1;
++            let (mut pc, mut cc, mut ps) = ([false; 3], [false; 3], [0usize; 3]);
++            for (i, c) in tabs.iter().enumerate() {
++                let (na, nb) = (c.canonical(a), c.canonical(b));
++                for (t, nt) in [(a, &na), (b, &nb)] {
++                    assert!(ex4.agree(t, nt), "nf changes value: {} -> {}", t.show(), nt.show());
++                }
++                cc[i] = na == nb;
++                let (la, lb) = (c.lookup(a), c.lookup(b));
++                let memo = &mut NormalForms::default();
++                let (pa, pb) = (c.normalize(job, 4, 3, a, memo), c.normalize(job, 4, 3, b, memo));
++                assert!(ex4.agree(a, &pa) && ex4.agree(b, &pb), "normalize changes value: {} = {}", a.show(), b.show());
++                pc[i] = pa == pb;
++                ps[i] = pa.size() + pb.size();
++                f.per[i][0] += pc[i] as usize;
++                f.per[i][1] += cc[i] as usize;
++                f.per[i][2] += (la.is_some() && lb.is_some()) as usize;
++                f.per[i][3] += ps[i];
++                f.per[i][4] += na.size() + nb.size();
++            }
++            f.cmp[(ps[2].cmp(&ps[0]) as i32 + 1) as usize] += 1;
++            f.cmp9[(ps[1].cmp(&ps[0]) as i32 + 1) as usize] += 1;
++            overlap(pc[1], pc[2], &mut f.ov);
++            overlap(cc[1], cc[2], &mut f.ovc);
++        }
++        let line = |f: &Acc| {
++            let p = |i: usize| format!("{}: proved-closed {} canonical-closed {} both-roots {} nf-size-sum {} (canonical {})", names[i], f.per[i][0], f.per[i][1], f.per[i][2], f.per[i][3], f.per[i][4]);
++            format!(
++                "laws {}; {}; {}; {}; per-law proved nf size {} vs {}: smaller {} equal {} larger {} ({} vs {}: smaller {} equal {} larger {}); overlap proved: both {} only-{} {} only-{} {}; overlap canonical: both {} only-{} {} only-{} {}",
++                f.laws, p(0), p(1), p(2), names[2], names[0], f.cmp[0], f.cmp[1], f.cmp[2], names[1], names[0], f.cmp9[0], f.cmp9[1], f.cmp9[2],
++                f.ov[0], names[1], f.ov[1], names[2], f.ov[2], f.ovc[0], names[1], f.ovc[1], names[2], f.ovc[2]
++            )
++        };
++        println!("T1 {name}: {}", line(&f));
++        tot.laws += f.laws;
++        for i in 0..3 {
++            for j in 0..5 {
++                tot.per[i][j] += f.per[i][j];
++            }
++            tot.cmp[i] += f.cmp[i];
++            tot.cmp9[i] += f.cmp9[i];
++            tot.ov[i] += f.ov[i];
++            tot.ovc[i] += f.ovc[i];
++        }
++        if name == "held_lt.txt" {
++            println!("T1 TOTAL: {}", line(&tot));
++        }
++    }
++}
+diff --git a/crates/church-bv/src/machine.rs b/crates/church-bv/src/machine.rs
+index b96a0ffd..efb9134b 100644
+--- a/crates/church-bv/src/machine.rs
++++ b/crates/church-bv/src/machine.rs
+@@ -14,6 +14,7 @@ pub fn term_gb<G: Gates>(g: &G, tm: &Term, u: &[G::S]) -> G::S {
+         Node::Op(AND, a, b) => g.and(&term_gb(g, &a, u), &term_gb(g, &b, u)),
+         Node::Op(OR, a, b) => g.or(&term_gb(g, &a, u), &term_gb(g, &b, u)),
+         Node::Op(XOR, a, b) => g.xor(&term_gb(g, &a, u), &term_gb(g, &b, u)),
++        Node::Op(XNOR, a, b) => g.xor(&g.xor(&term_gb(g, &a, u), &term_gb(g, &b, u)), &g.konst(true)),
+         Node::Op(..) => panic!("`add` inside a leaf"),
+     }
+ }
+@@ -106,6 +107,7 @@ impl Machine {
+                 1 => g.and(&x, &y),
+                 2 => g.or(&x, &y),
+                 3 => g.xor(&x, &y),
++                8 => g.xor(&g.xor(&x, &y), &ones),
+                 6 => {
+                     // a delay cell: the output is last position's operand bit
+                     next.push(x.clone());
+diff --git a/crates/church-bv/src/rewrite/plan.rs b/crates/church-bv/src/rewrite/plan.rs
+index dc530cfe..2f9b7b02 100644
+--- a/crates/church-bv/src/rewrite/plan.rs
++++ b/crates/church-bv/src/rewrite/plan.rs
+@@ -153,7 +153,7 @@ pub(super) fn vars(k: usize) -> Vec<Term> {
+ /// Compiles plans into kernel proofs at width `n`, in context `[x.., gx..]` over `k` good vectors.
+ pub struct Compiler {
+     n: usize,
+-    ops: [Expr; 8],
++    ops: [Expr; 9],
+     goods: Vec<(Expr, Expr)>,
+     vals: Vec<Expr>,
+ }
+diff --git a/crates/church-bv/src/rewrite/term.rs b/crates/church-bv/src/rewrite/term.rs
+index 3fab5e82..fefccded 100644
+--- a/crates/church-bv/src/rewrite/term.rs
++++ b/crates/church-bv/src/rewrite/term.rs
+@@ -46,7 +46,7 @@ pub(super) fn sh_op(o: usize, a: u64, b: u64) -> u64 {
+ const fn side_bit(o: usize, side: usize, c: usize) -> u64 {
+     1 << (8 + ((o * 2 + side) * CLASSES + c) % 53)
+ }
+-const _: () = assert!(OP_INFO.len() <= 8, "the shape has bits 0..8 for the operator at the root");
++const _: () = assert!(OP_INFO.len() <= 9, "the shape has bits 0..8 for the operator at the root");
+ const V_SHAPE: u64 = 1 << 61;
+ const ONES_SHAPE: u64 = 1 << 62;
+ const ZERO_SHAPE: u64 = 1 << 63;
+@@ -289,6 +289,7 @@ pub const SUB: usize = 4;
+ pub const LT: usize = 5;
+ pub const SHL1: usize = 6;
+ pub const SHR1: usize = 7;
++pub const XNOR: usize = 8;
+ /// `lt` (index 5) returns a 0/1 word (the comparison in bit 0) and may appear anywhere in a term; `shl1` (index 6) is `a << 1`
+ /// and ignores its second operand (a delay cell in the machine); `shr1` (index 7) is `a >> 1`, also unary, and not a machine.
+ pub struct OpInfo {
+@@ -320,12 +321,15 @@ macro_rules! words {
+ const fn info(name: &'static str, carries: bool, bitwise: bool, shift: bool, prec: i32, truth: fn(bool, bool) -> bool, words: Words) -> OpInfo {
+     OpInfo { name, carries, bitwise, shift, prec, truth, words }
+ }
++fn xnor_truth(a: bool, b: bool) -> bool {
++    a == b
++}
+ fn no_truth(_: bool, _: bool) -> bool {
+     panic!("not a bitwise operator")
+ }
+ /// Every fact about an operator, indexed as `Node::Op` (the one place that says what each computes and which ops carry,
+ /// are bitwise or shift).
+-pub const OP_INFO: [OpInfo; 8] = [
++pub const OP_INFO: [OpInfo; 9] = [
+     info("add", true, false, false, 6, no_truth, words!(|x, y, m| x.wrapping_add(y) & m)),
+     info("and", false, true, false, 3, and_truth, words!(|x, y, _| x & y)),
+     info("or", false, true, false, 2, or_truth, words!(|x, y, _| x | y)),
+@@ -334,6 +338,7 @@ pub const OP_INFO: [OpInfo; 8] = [
+     info("lt", true, false, false, 1, no_truth, words!(|x, y, _| (x < y) as _)),
+     info("shl1", true, false, true, 0, no_truth, words!(|x, _, m| (x << 1) & m)),
+     info("shr1", false, false, true, 0, no_truth, words!(|x, _, _| x >> 1)),
++    info("xnor", false, true, false, 7, xnor_truth, words!(|x, y, m| !(x ^ y) & m)),
+ ];
+ /// `\a _. a << 1`, the Church operator of `Term` index 6.
+ pub fn shl1_op(n: usize) -> Expr {
+@@ -360,8 +365,8 @@ pub fn good_shl1(n: usize) -> (Expr, Expr) {
+     })
+ }
+ /// The Church operators, indexed as `Node::Op`; `lt` is a 0/1 word (`lt_word`).
+-pub fn ops_for(n: usize) -> [Expr; 8] {
+-    [add(n), bitwise(n, &|a, b| and(a, b)), bitwise(n, &|a, b| or(a, b)), bitwise(n, &|a, b| xor(a, b)), sub(n), lt_word(n), shl1_op(n), shr1_op(n)]
++pub fn ops_for(n: usize) -> [Expr; 9] {
++    [add(n), bitwise(n, &|a, b| and(a, b)), bitwise(n, &|a, b| or(a, b)), bitwise(n, &|a, b| xor(a, b)), sub(n), lt_word(n), shl1_op(n), shr1_op(n), bitwise(n, &|a, b| xor(xor(a, b), t()))]
+ }
+ pub const VARS: [&str; 8] = ["x", "y", "z", "u", "v", "w", "p", "q"];
+ impl Term {
+@@ -478,6 +483,7 @@ impl Term {
+                     1 => and(x, y),
+                     2 => or(x, y),
+                     3 => xor(x, y),
++                    XNOR => xor(xor(x, y), t()),
+                     _ => panic!("`add` is not bitwise"),
+                 }
+             }
+@@ -497,7 +503,7 @@ mod tests {
+     #[test]
+     fn op_info_words_match_the_wasm_rows() {
+         // (operator, its row and the row's second operand: `None` the operator's own, `Some(k)` the constant `k`)
+-        let rows: [(&str, Option<(&str, Option<i64>)>); 8] = [
++        let rows: [(&str, Option<(&str, Option<i64>)>); 9] = [
+             ("add", Some(("add", None))),
+             ("and", None),
+             ("or", Some(("or", None))),
+@@ -506,6 +512,7 @@ mod tests {
+             ("lt", Some(("lt_u", None))),
+             ("shl1", Some(("shl", Some(1)))),
+             ("shr1", Some(("shr_u", Some(1)))),
++            ("xnor", None),
+         ];
+         assert_eq!(OP_INFO.map(|o| o.name), rows.map(|r| r.0), "name each operator's wasm row, or none");
+         for (o, &(op, row)) in rows.iter().enumerate() {
+diff --git a/crates/church-bv/src/rewrite/values.rs b/crates/church-bv/src/rewrite/values.rs
+index a8240b29..0cee85dc 100644
+--- a/crates/church-bv/src/rewrite/values.rs
++++ b/crates/church-bv/src/rewrite/values.rs
+@@ -79,7 +79,7 @@ pub fn zip_op<W: Word>(o: usize, out: &mut [W], x: &[W], y: &[W], mask: u128) {
+ fn fill_op<W: Word>(o: usize, out: &mut [std::mem::MaybeUninit<W>], x: &[W], y: &[W], mask: u128) {
+     assert!(x.len() == out.len() && y.len() == out.len(), "zip inputs of lengths {} and {} into {}", x.len(), y.len(), out.len());
+     let zips: [fn(&mut [std::mem::MaybeUninit<W>], &[W], &[W], u128); OP_INFO.len()] =
+-        [zip_word::<W, 0>, zip_word::<W, 1>, zip_word::<W, 2>, zip_word::<W, 3>, zip_word::<W, 4>, zip_word::<W, 5>, zip_word::<W, 6>, zip_word::<W, 7>];
++        [zip_word::<W, 0>, zip_word::<W, 1>, zip_word::<W, 2>, zip_word::<W, 3>, zip_word::<W, 4>, zip_word::<W, 5>, zip_word::<W, 6>, zip_word::<W, 7>, zip_word::<W, 8>];
+     zips[o](out, x, y, mask);
+ }
+ 
+@@ -373,7 +373,7 @@ pub fn k_var_law_to(n: usize, k: usize, sides: &dyn Fn(&[Expr]) -> (Expr, Expr),
+ /// statement every rule law has) proved by `Refl(l)`, which checks only when the kernel identifies the two sides
+ /// (docs/decisions/2026-11-30-a-more-novel-kernel.md, "Rules that hold by conversion (x1, 2026-11-30)").
+ pub fn refl_law(n: usize, k: usize, l: &Term, r: &Term) -> (Expr, Expr) {
+-    let (ops, args): ([Expr; 8], Vec<Expr>) = (ops_for(n), (0..k).map(|v| var((2 * k - 1 - v) as u32)).collect());
++    let (ops, args): ([Expr; 9], Vec<Expr>) = (ops_for(n), (0..k).map(|v| var((2 * k - 1 - v) as u32)).collect());
+     let (le, re) = (l.eval(&ops, n, &args), r.eval(&ops, n, &args));
+     close_law(n, k, refl(le), id(bv_ty(n), le, re))
+ }

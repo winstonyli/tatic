@@ -1144,10 +1144,76 @@ salt: `docs/runs/2026-12-06/ltrecount-newfile-summary.txt`. Ratios are against A
 | B matches / walk / op | 22.5x / 28.5x / 16.1x | 23.3x / 30.2x / 16.8x |
 
 - **The verdict stands on the new file.** The defaults cut the band about a third for 1.54x matches and the 728
-  extras cut it about 90% for 23x; the cost is the same to within the difference between the two A arms (1.34 G and
-  1.37 G matches). U's larger cut is within the spread between salts (20% to 38%), so it is not read as a gain of
+  extras cut it about 90% for 23x; B's cost reads 30.2x walk and 23.3x matches against f6's 28.5x and 22.5x (the A arms counted
+  1.34 G and 1.37 G matches). U's larger cut is within the spread between salts (20% to 38%), so it is not read as a gain of
   the redraw.
 - **The control gain did not repeat for U.** f6 read the control better on 3 of 3 salts with `lt` on top at the
   defaults; here it is worse on two salts by under 1% and -0.3% in all, so the defaults are neutral on the control. B
   is still better on 3 of 3.
 - Job CPU (1.51x, 13.3x) was taken under other sessions' load and is not a time; a timed A/B (n3) is still open.
+
+### A ninth operator in the class table is table reach, at a 17th of size 11's classes (p1, r1, t1, 2026-12-06)
+
+Three counts for `docs/superpowers/specs/2026-12-06-operator-rows-design.md`, all on throwaway patches (never
+merged) that add an `xnor` row by hand and put it in `classes.rs#OPS`. Nothing was mined and no kernel proof ran.
+
+**p1, the table's cost** (runs `2026-12-06-p1-key8`, `-key9`, `-build8`, `-build9`, `-compare`, release, one run
+each at 32 to 95% load; patch `docs/superpowers/spikes/2026-12-06-nine-op-table-count.patch`):
+
+| | eight | nine |
+|---|---|---|
+| Key learning: rounds, time, peak memory | 26, 62 s, 2.2 GB | 19, 36 s, 1.9 GB |
+| Key inputs | 432 | 404 |
+| Classes (of them `lt`) | 341,866 (95,616) | 459,217 (119,761) |
+| Candidates enumerated | 989,530 | 1,463,513 |
+| Build time, peak memory of the build's process | 1.0 s, 0.4 GB | 1.8 s, 0.5 GB |
+
+- 117,412 nine-operator classes are functions the eight-operator table lacks (their eight-operator spelling is over
+  size 9; by representative size 39 of 7, 117,052 of 9, 321 of 11). Every eight-operator class is found in the nine
+  table, in 341,805 classes: the keys are exact only up to their sampled refuters (a round passes at 0 refuted of
+  about 20,000 merges), so the nine key merges at least 90 classes the eight key separates (61 net and the 29 it
+  splits the other way; of 33 sampled pairs across those splits 29 were refuted and 4 not).
+- Of the 341,805 shared representatives 53,749 (16%) hold an `xnor`, 3,962 (1.2%) are shorter (two nodes each) and
+  23 are larger: most of the change is a respelling at equal size. Why an equal-size spelling with `xnor` wins a tie
+  was not traced.
+- `lookup` of `xor(xor(x, y), -1)` and of `xnor(x, y)` both give `xnor(x, y)`; the eight table gives
+  `xor(x, xor(y, -1))`.
+
+**r1 and t1, the table alone on the frozen held-out laws.** Each of the 5000 laws normalized by the table alone
+(`classes.rs#Classes::normalize` at width 4 and 3 variables: bottom-up, a node replaced by its representative when
+the replacement has a verdict; no library rule, no mined rule), under three tables: eight operators at `SIZE` 9
+(today), nine at 9, and the control, eight at 11 on the size-9 key (as `PARKED.md`, "A class table to size 11 (s3,
+u1)"). Runs `2026-12-06-r1-transfer4` (the first two) and `2026-12-06-t1-transfer-s11-key9` (all three, peak commit
+4.9 GB; it reproduces r1); patches `docs/superpowers/spikes/2026-12-06-table-only-transfer-count.patch` and
+`docs/superpowers/spikes/2026-12-06-size11-control-count.patch`.
+
+| | eight at 9 | nine at 9 | eight at 11 |
+|---|---|---|---|
+| Classes, build time (this run; p1's are above) | 341,866, 1.4 s | 459,217, 1.8 s | 7,963,275, 57.5 s |
+| Closed, held_11 / 13 / 15 / 17 (of 1000 each) | 0 / 0 / 0 / 0 | 201 / 122 / 154 / 103 | 930 / 660 / 674 / 566 |
+| Closed, the four control files (of 4000) | 0 | 580 (14.5%) | 2830 (70.8%) |
+| Closed, `held_lt` (of 1000) | 0 | 0 | 0 |
+| Laws with both roots in the table (of 5000) | 750 | 1302 | 3417 |
+| Laws with a shorter normal form than today's | | 749 | 1098 (3 larger) |
+| Summed normal-form size | 112,492 | 109,204 | 109,212 |
+| Closed without the verdict (`Classes::canonical`) | 442 | 1025 | 3348 |
+
+- **`xnor`'s closures are the table's reach, not the name.** 561 of its 580 also close under eight operators at
+  size 11, 19 do not. They close because a side's whole function enters the table once `xnor` holds the `-1`: most
+  of the printed examples are a `not` placed differently on the two sides (`xor(xor(-1, y), T) = xor(y, xor(-1, T))`,
+  both `xnor(y, T)`).
+- **It is a cheap slice of that reach.** `xnor` adds 117,351 classes for 580 closures; size 11 adds 7.6 M for 2830
+  (4.9 against 0.37 closures per thousand classes added), and builds in 1.8 s against 57.5 s. Inferred from these
+  counts only: served in the loops, size 11 lowered held-out M 71% at 1.8x job CPU and 7.8 GB a process (the
+  parked entry), and the nine-operator table has not been served at all.
+- Neither table closes a law of `held_lt` (nine shortens 5 of its normal forms). Replacements without a verdict
+  are over `lt` or `shr1` (all 1482 `CLASS_UNUSABLE` lines of r1's run, both tables, hold one), so the rewriter does
+  not take the closures `canonical` counts.
+- `SIZE` 10 is the same table as 9: an operator node is 1 plus its two operands and a leaf is 1, so every size is
+  odd (run `2026-12-06-t1-transfer-s10-r2`: 341,866 classes, every count equal). A key learned at size 11 had not
+  converged at round 41 and died at the 12 GB cap (run `2026-12-06-t1-key8-s11`, 7,974,463 classes), as b1 found
+  at 30 rounds.
+- Checked in the runs: every normal form agrees with its side exhaustively at width 4; every law holds at widths 4
+  to 6 (10 of the 5000 fail `is_law` below width 4 only, over `shr1(-1, 0)` or `shl1(-1, 0)`).
+- Not run: the kernel proof of an `xnor` replacement (`rewrite/plan.rs#witnessed` has no arm for it), the miner, and
+  the width the gate normalizes at.

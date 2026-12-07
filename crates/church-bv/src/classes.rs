@@ -370,7 +370,7 @@ impl Classes {
     }
 
     /// `t` with the table's replacement taken at every node, bottom-up: what `step` would reach, with no plan built and no
-    /// step counted. An operator node's result is kept in `memo` and read back when asked again (`stream_laws` asks for a
+    /// step counted. An operator node's result is kept in `memo` and read back when asked again (the stream filter asks for a
     /// group's head once per conjecture; docs/tier-cycle/, "F1 landed"); a leaf is replaced, not looked up.
     pub fn normalize(&self, job: &Job, n: usize, k: usize, t: &Term, memo: &mut NormalForms) -> Term {
         if !matches!(*t.node(), Node::Op(..)) {

@@ -2,6 +2,8 @@
 
 > Note: the specs and plans cited below are in `docs/superpowers/` (some superseded or deleted ones only in git history, as each pointer says); the experiment scripts under `scripts/experiments/` are not tracked in this repository.
 
+> Note (2026-12-05): the model provers (`kernel_verify`, `prove_closure_expr*`, `prove_tail_recursive_universal`, `src/proof.rs`) that sections 01, 09, 12, 23 and 27 to 29 describe were deleted in 3871cf3c; the gate is the one prover.
+>
 > Note (2026-10-26, "CU3"): `prove_tail_recursive_instance` and the concrete-witness engine only it used (`build_ev_witness`, `eval_and_prove*`, `resolve_closure_shape_to_leaf`, `build_clo_call_bridge`, the `*_eq_ref` computation-rule axioms, `assume_prim_fact`/`assume_ite_fact`, `ClosureRhsShape`, `src/proof/instance.rs`) were deleted; `build_universal` is now `prove_tail_recursive_universal` itself. Sections below that describe them are the record of what they did, not of current code. Per-call proofs come from `prove_closure_expr_instance`.
 
 This document is not a design proposal — it's a record of the formal-logic

@@ -1,13 +1,10 @@
 #!/usr/bin/env bash
-# size_check_check.sh: size_check.sh passes a tidy tree and fails on each way of drifting (a throwaway git repo in a temp dir).
+# size_check_check.sh: size_check.sh passes a tidy tree and fails on a file over the limit (a throwaway git repo in a temp dir).
 . "$(dirname "$0")/lib.sh"; repo size_check.sh
-seq 1 1500 > big.rs; seq 1 10 > small.rs; seq 1 1200 > other.rs
-printf 'big.rs 1500\n' > scripts/check/size_allowlist.txt
+seq 1 1000 > edge.rs; seq 1 10 > small.rs; seq 1 1500 > big.txt
 git add -A && git commit -qm x
-want "an unlisted big file fails" 1 'not listed: other.rs'
-printf 'big.rs 1500\nother.rs 1200\n' > scripts/check/size_allowlist.txt; want "a tidy tree passes" 0 'ok'
-seq 1 1501 > big.rs; git add -A; want "growth fails" 1 'grew past its max: big.rs'
-seq 1 1400 > big.rs; git add -A; want "shrinking without lowering fails" 1 'lower its max to 1400'
-seq 1 900 > big.rs; git add -A; want "a listed file under the limit fails" 1 'delete its line'
-printf 'big.rs 900\ngone.rs 1100\nother.rs 1200\n' > scripts/check/size_allowlist.txt; want "a listed untracked file fails" 1 'not tracked: gone.rs'
+want "a tidy tree passes" 0 'ok'
+seq 1 1001 > edge.rs; git add -A; want "a file over the limit fails" 1 'over 1000: edge.rs (1001 lines)'
+seq 1 1000 > edge.rs; seq 1 1200 > new.rs; want "an untracked file is not read" 0 'ok'
+git add -A; want "once tracked it fails" 1 'over 1000: new.rs'
 finish
