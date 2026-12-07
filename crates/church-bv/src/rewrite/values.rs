@@ -373,7 +373,7 @@ pub fn k_var_law_to(n: usize, k: usize, sides: &dyn Fn(&[Expr]) -> (Expr, Expr),
 /// statement every rule law has) proved by `Refl(l)`, which checks only when the kernel identifies the two sides
 /// (docs/decisions/2026-11-30-a-more-novel-kernel.md, "Rules that hold by conversion (x1, 2026-11-30)").
 pub fn refl_law(n: usize, k: usize, l: &Term, r: &Term) -> (Expr, Expr) {
-    let (ops, args): ([Expr; 8], Vec<Expr>) = (ops_for(n), (0..k).map(|v| var((2 * k - 1 - v) as u32)).collect());
+    let (ops, args): ([Expr; OP_INFO.len()], Vec<Expr>) = (ops_for(n), (0..k).map(|v| var((2 * k - 1 - v) as u32)).collect());
     let (le, re) = (l.eval(&ops, n, &args), r.eval(&ops, n, &args));
     close_law(n, k, refl(le), id(bv_ty(n), le, re))
 }

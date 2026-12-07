@@ -67,20 +67,12 @@ enum ClassTest {
 #[cfg(test)]
 fn class_test(a: &Term, b: &Term) -> ClassTest {
     use super::rewrite::Node;
-    /// `t` with the children of every commutative node sorted by `Term::cmp`.
-    fn sorted(t: Term) -> Term {
-        let t1 = t.map_children(sorted);
-        match *t1.node() {
-            Node::Op(o, x, y) if [ADD, AND, OR, XOR].contains(&o) && y < x => Term::op(o, y, x),
-            _ => t1,
-        }
-    }
     /// `t` with its `lt` subterms replaced post-order; `fresh` holds each variable's operand pair.
     fn replace(t: Term, fresh: &mut Vec<(Term, Term)>) -> Term {
         let t1 = t.map_children(|c| replace(c, fresh));
         match *t1.node() {
             Node::Op(LT, x, y) => {
-                let key = (sorted(x), sorted(y));
+                let key = (x.sorted(), y.sorted());
                 let i = fresh.iter().position(|k| *k == key).unwrap_or_else(|| {
                     fresh.push(key);
                     fresh.len() - 1

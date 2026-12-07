@@ -272,9 +272,13 @@ pub(super) fn join_eqs(setup: &Setup, rules: &[TableRule]) -> (Vec<JoinEq>, Vec<
     let op = Term::op;
     law_eqs(LawKind::Assoc, op(ADD, op(ADD, x, y), z), op(ADD, x, op(ADD, y, z)), true, &mut eqs);
     law_eqs(LawKind::Comm, op(ADD, x, y), op(ADD, y, x), false, &mut eqs);
-    for o in [AND, OR, XOR] {
-        law_eqs(LawKind::Bitwise, op(o, op(o, x, y), z), op(o, x, op(o, y, z)), true, &mut eqs);
-        law_eqs(LawKind::Bitwise, op(o, x, y), op(o, y, x), false, &mut eqs);
+    for o in (0..OP_INFO.len()).filter(|&o| OP_INFO[o].truth.is_some()) {
+        if associates(o) {
+            law_eqs(LawKind::Bitwise, op(o, op(o, x, y), z), op(o, x, op(o, y, z)), true, &mut eqs);
+        }
+        if commutes(o) {
+            law_eqs(LawKind::Bitwise, op(o, x, y), op(o, y, x), false, &mut eqs);
+        }
     }
     (eqs, from)
 }

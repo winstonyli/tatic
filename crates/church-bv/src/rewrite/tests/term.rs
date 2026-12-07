@@ -156,3 +156,29 @@ fn map_children_rebuilds_only_when_a_child_changes() {
     assert!(seen == [a, b], "the left child first");
     assert!(Term::v(3).map_children(|_| Term::ZERO) == Term::v(3) && Term::ONES.map_children(|_| Term::ZERO) == Term::ONES);
 }
+
+/// Commutes and associates are computed from a row's `words`; today's rows with both are `add` and the three gates.
+#[test]
+fn commutes_and_associates_are_read_from_words() {
+    let both: Vec<_> = (0..OP_INFO.len()).filter(|&o| commutes(o) && associates(o)).collect();
+    assert_eq!(both, [ADD, AND, OR, XOR]);
+    let andn = Words { w8: |x, y, _| x & !y, w128: |x, y, _| x & !y }; // truth 0b0100: neither
+    assert_eq!(props(&andn), (false, false));
+    let first = Words { w8: |x, _, _| x, w128: |x, _, _| x }; // associates, does not commute
+    assert_eq!(props(&first), (false, true));
+}
+
+/// The one commutative sort: `sort_root` swaps a commuting node's children into order and nothing else, `sorted` does
+/// so at every node.
+#[test]
+fn one_sort_orders_commuting_children_only() {
+    let (x, y) = (Term::v(0), Term::v(1));
+    let (x, y) = if x < y { (x, y) } else { (y, x) };
+    for o in 0..OP_INFO.len() {
+        let t = Term::op(o, y, x);
+        assert_eq!(t.sort_root() == Term::op(o, x, y), commutes(o), "{}", OP_INFO[o].name);
+    }
+    let deep = Term::op(SUB, Term::op(XOR, y, x), Term::op(ADD, y, x));
+    assert!(deep.sorted() == Term::op(SUB, Term::op(XOR, x, y), Term::op(ADD, x, y)));
+    assert!(deep.sort_root() == deep);
+}

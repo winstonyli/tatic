@@ -83,22 +83,11 @@ pub fn guard_plan(clean: usize, k: usize) -> (usize, i64) {
 /// root's own children are sorted for the key only: `None` is when the sides are equal with the root's children left in
 /// place, so a swap at the root (`and(P, Q) = and(Q, P)`) is a law and one below it is not.
 pub fn twin_key(a: &Term, b: &Term) -> Option<(Term, Term)> {
-    fn sorted(t: Term) -> Term {
-        let t = t.map_children(sorted);
-        match *t.node() {
-            Node::Op(o, x, y) if [ADD, AND, OR, XOR].contains(&o) && y < x => Term::op(o, y, x),
-            _ => t,
-        }
-    }
     let c = crate::classes::Classes::get();
-    let side = |t: Term| t.map_children(|x| sorted(c.canonical(&x)));
+    let side = |t: Term| t.map_children(|x| c.canonical(&x).sorted());
     if side(*a) == side(*b) {
         return None;
     }
-    let root_sorted = |t: Term| match *t.node() {
-        Node::Op(o, x, y) if [ADD, AND, OR, XOR].contains(&o) && y < x => Term::op(o, y, x),
-        _ => t,
-    };
     const PERMS: [[usize; 3]; 6] = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
     fn renamed(t: Term, to: &[usize; 3]) -> Term {
         match *t.node() {
@@ -109,7 +98,7 @@ pub fn twin_key(a: &Term, b: &Term) -> Option<(Term, Term)> {
     let mut best: Option<(Term, Term)> = None;
     for p in &PERMS {
         for (l, r) in [(a, b), (b, a)] {
-            let s = (root_sorted(side(renamed(*l, p))), root_sorted(side(renamed(*r, p))));
+            let s = (side(renamed(*l, p)).sort_root(), side(renamed(*r, p)).sort_root());
             if best.as_ref().is_none_or(|k| s < *k) {
                 best = Some(s);
             }

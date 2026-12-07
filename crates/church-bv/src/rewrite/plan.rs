@@ -137,7 +137,7 @@ pub(super) fn vars(k: usize) -> Vec<Term> {
 /// Compiles plans into kernel proofs at width `n`, in context `[x.., gx..]` over `k` good vectors.
 pub struct Compiler {
     n: usize,
-    ops: [Expr; 8],
+    ops: [Expr; OP_INFO.len()],
     goods: Vec<(Expr, Expr)>,
     vals: Vec<Expr>,
 }

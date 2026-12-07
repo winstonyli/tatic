@@ -38,7 +38,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   enumerators, expanded to base operators as terms are built, since an abbreviation changes no match and reach is
   counted only where enumerators count size (that lever was then decided against: entry
   below). (a) touches six subsystems: the shape and `PatIndex` bit layout
-  (`1 << o`, `CLASSES`), `rewrite_uncached`'s per-operator branches (an unknown operator falls into the bitwise one),
+  (`1 << o`, `CLASSES`), `rewrite_uncached`'s per-operator branches (an operator with no truth table that it does not name is left as it is),
   the machine prover (`Machine::step` compiles a row with no truth table, other than `ADD` and `SHL1`, as a subtractor, `machine.rs`),
   `witnessed` and the class table's key header; a missed site misproves silently. (b) adds a fold rule
   per definition and a confluence argument, and pays only for expressiveness, which abbreviations do not add. Trigger:

@@ -373,9 +373,10 @@ fn hidden_state_is_classified() {
         ("work.rs", "SLOT", "this thread's work counts: no task reads them, the worker prints them after it"),
         ("rewrite/join.rs", "WALKED", "test builds only: the nodes join_walk visited, the oracle of a failed search's examined set"),
     ];
-    const PROCESS_WIDE: [(&str, &str, &str); 10] = [
+    const PROCESS_WIDE: [(&str, &str, &str); 11] = [
         ("work.rs", "SLOTS", "every thread's work counts, read only by take"),
         ("rewrite/term.rs", "TABLE", "the term table: interning is pure"),
+        ("rewrite/term.rs", "OP_PROPS", "commutes and associates per operator, computed once from OP_INFO, pure"),
         ("classes.rs", "CLASSES", "the class table: built once from the baked-in key, pure"),
         ("rewrite/rules.rs", "CACHE", "promoted_rules parses a constant table"),
         ("lemma_cache.rs", "ID", "the running exe's identity"),

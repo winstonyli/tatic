@@ -40,13 +40,14 @@ const fn mix(mut h: u64) -> u64 {
 pub(super) fn sh_op(o: usize, a: u64, b: u64) -> u64 {
     mix(a ^ mix(b.wrapping_add(o as u64)))
 }
-// Shape bits: 0..8 an operator at the root; 8..61 (operator, side, child `class`), the 176 of them folded into 53 bits;
+// Shape bits: one per operator at the root (`OP_INFO.len()` of them), then up to bit 61 (operator, side, child `class`),
+// folded into the bits left (176 into 53 at 8 operators);
 // 61, 62, 63 a leaf V, Ones, Zero. `RuleTable` keeps exact per-operand class masks instead: it tests one term at a time,
 // where the folding would only admit rules that cannot match.
 const fn side_bit(o: usize, side: usize, c: usize) -> u64 {
-    1 << (8 + ((o * 2 + side) * CLASSES + c) % 53)
+    1 << (OP_INFO.len() + ((o * 2 + side) * CLASSES + c) % (61 - OP_INFO.len()))
 }
-const _: () = assert!(OP_INFO.len() <= 8, "the shape has bits 0..8 for the operator at the root");
+const _: () = assert!(OP_INFO.len() < 61, "the shape has one bit per operator at the root, below bit 61");
 const V_SHAPE: u64 = 1 << 61;
 const ONES_SHAPE: u64 = 1 << 62;
 const ZERO_SHAPE: u64 = 1 << 63;
@@ -228,6 +229,17 @@ impl Term {
     }
     /// `self` with `f` applied to each child (the left one first): the same term, with no `Term::op` call, when every
     /// child comes back unchanged, else one `Term::op`. A leaf is returned as it is.
+    /// The node with its two children in `Term::cmp` order when its operator commutes; any other term as it is.
+    pub fn sort_root(self) -> Term {
+        match *self.node() {
+            Node::Op(o, x, y) if commutes(o) && y < x => Term::op(o, y, x),
+            _ => self,
+        }
+    }
+    /// `sort_root` at every node, children first: the one commutative sort.
+    pub fn sorted(self) -> Term {
+        self.map_children(Term::sorted).sort_root()
+    }
     pub fn map_children(self, mut f: impl FnMut(Term) -> Term) -> Term {
         match *self.node() {
             Node::Op(o, a, b) => {
@@ -331,6 +343,21 @@ pub const OP_INFO: [OpInfo; 8] = [
     info("shl1", true, true, 0, None, words!(|x, _, m| (x << 1) & m)),
     info("shr1", false, true, 0, None, words!(|x, _, _| x >> 1)),
 ];
+/// `(commutes, associates)` of an operator on words, by every `x`, `y`, `z` at width 3.
+pub fn props(w: &Words) -> (bool, bool) {
+    let f = |x: u128, y: u128| (w.w128)(x, y, 7) & 7;
+    let all = |p: &dyn Fn(u128, u128, u128) -> bool| (0..8).all(|x| (0..8).all(|y| (0..8).all(|z| p(x, y, z))));
+    (all(&|x, y, _| f(x, y) == f(y, x)), all(&|x, y, z| f(f(x, y), z) == f(x, f(y, z))))
+}
+static OP_PROPS: std::sync::LazyLock<[(bool, bool); OP_INFO.len()]> = std::sync::LazyLock::new(|| std::array::from_fn(|o| props(&OP_INFO[o].words)));
+/// Whether `o(x, y) = o(y, x)` on words, computed from the row's `words`.
+pub fn commutes(o: usize) -> bool {
+    OP_PROPS[o].0
+}
+/// Whether `o(o(x, y), z) = o(x, o(y, z))` on words, computed from the row's `words`.
+pub fn associates(o: usize) -> bool {
+    OP_PROPS[o].1
+}
 /// `\a _. a << 1`, the Church operator of `SHL1`.
 pub fn shl1_op(n: usize) -> Expr {
     lam(bv_ty(n), lam(bv_ty(n), app(shift_bv(n, 1, true), var(1))))
@@ -356,7 +383,7 @@ pub fn good_shl1(n: usize) -> (Expr, Expr) {
     })
 }
 /// The Church operators, indexed as `Node::Op`; `lt` is a 0/1 word (`lt_word`).
-pub fn ops_for(n: usize) -> [Expr; 8] {
+pub fn ops_for(n: usize) -> [Expr; OP_INFO.len()] {
     std::array::from_fn(|o| match OP_INFO[o].truth {
         Some(tt) => bitwise(n, tt),
         None => match o {
@@ -498,7 +525,7 @@ mod tests {
     #[test]
     fn op_info_words_match_the_wasm_rows() {
         // (operator, its row and the row's second operand: `None` the operator's own, `Some(k)` the constant `k`)
-        let rows: [(&str, Option<(&str, Option<i64>)>); 8] = [
+        let rows: [(&str, Option<(&str, Option<i64>)>); OP_INFO.len()] = [
             ("add", Some(("add", None))),
             ("and", None),
             ("or", Some(("or", None))),

@@ -313,7 +313,7 @@ fn rewrite_uncached(job: &mut Job, t: &Term, n: usize, k: usize) -> (Term, PlanR
             let (t3, p3) = rewrite(job, &target, n, k);
             return (t3, Plan::trans(job, Plan::trans(job, cong, step), p3));
         }
-        if matches!(o, SUB | LT | SHL1 | SHR1) {
+        if OP_INFO[o].truth.is_none() {
             return (t1, cong);
         }
         // bitwise and shift terms only: a node equal to 0, -1 or one of its own subterms collapses to it, by the
@@ -352,7 +352,7 @@ fn rewrite_uncached(job: &mut Job, t: &Term, n: usize, k: usize) -> (Term, PlanR
             (Some(_), None) => false,
             (Some(cb), Some(ca)) => cb < ca,
         };
-        if before {
+        if before && commutes(o) {
             let swap = |x: Term, y: Term| Term::op(o, x, y);
             let law = Plan::law(job, LawKind::Bitwise, swap(Term::v(0), Term::v(1)), swap(Term::v(1), Term::v(0)), vec![a2, b2]);
             return (swap(b2, a2), Plan::trans(job, cong, law));
@@ -392,11 +392,12 @@ fn rewrite_uncached(job: &mut Job, t: &Term, n: usize, k: usize) -> (Term, PlanR
     }
 }
 
-/// `t` with each variable and each non-bitwise subterm (`add`, `sub`, `lt`, a shift) replaced by an atom variable (up to `cap`, by `show`).
+/// `t` with each variable and each subterm whose root is not a gate row (`add`, `sub`, `lt`, a shift) replaced by an atom variable (up to `cap`, by `show`).
 pub fn abstract_atoms(t: &Term, atoms: &mut Vec<Term>, cap: usize) -> Option<Term> {
     match *t.node() {
         Node::Zero | Node::Ones => Some(*t),
-        Node::V(_) | Node::Op(ADD | SUB | LT | SHL1 | SHR1, ..) => {
+        Node::Op(o, a, b) if OP_INFO[o].truth.is_some() => Some(Term::op(o, abstract_atoms(&a, atoms, cap)?, abstract_atoms(&b, atoms, cap)?)),
+        Node::V(_) | Node::Op(..) => {
             let i = match atoms.iter().position(|a| a == t) {
                 Some(i) => i,
                 None => {
@@ -406,7 +407,6 @@ pub fn abstract_atoms(t: &Term, atoms: &mut Vec<Term>, cap: usize) -> Option<Ter
             };
             (i < cap).then_some(Term::v(i))
         }
-        Node::Op(o, a, b) => Some(Term::op(o, abstract_atoms(&a, atoms, cap)?, abstract_atoms(&b, atoms, cap)?)),
     }
 }
 
