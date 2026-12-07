@@ -1,0 +1,57 @@
+== run 2026-12-06-w3-tp2-prof, commit 10eeb5f0, one cold sweep, cpu 99% at the start: profile shares only (no timing claim)
+busy 292478 roots {'0x7ffe092b9c30': 6, 'LdrInitializeThunk': 1760, 'RtlUserThreadStart': 290712}
+
+== inclusive shares
+  3.12% Mutex::lock
+  1.87% lock_contended
+  1.04% Mutex::unlock
+  3.42% Classes::lookup
+  2.52% Classes::rep
+  0.56% Classes::normalize
+  6.47% ValueMemo::fill
+  0.00% stream_laws
+  0.85% SharedMemo::lock
+ 10.57% mi_
+
+== nearest own-crate frame outside Mutex::lock
+under Mutex::lock:   3.12%
+  1.80% church_bv::classes::Classes::lookup
+  0.57% church_bv::task::SharedMemo::lock
+  0.35% tatic_kernel::expr::scoped
+  0.30% church_bv::rewrite::term::Term::insert
+  0.06% church_bv::miner::relay
+  0.04% church_bv::miner::rounds::Rounds::pick
+  0.00% church_bv::classes::Classes::replacement
+  0.00% church_bv::lemma_cache::record
+
+== leaf shares under Classes::lookup
+under Classes::lookup:   3.42%
+  0.74% std::sys::sync::mutex::futex::Mutex::lock
+  0.45% std::sys::sync::mutex::futex::Mutex::unlock
+  0.36% hashbrown::util::likely
+  0.27% std::sys::sync::mutex::futex::Mutex::spin
+  0.15% church_bv::classes::Classes::lookup
+  0.14% core::sync::atomic::atomic_load
+  0.11% fun_2d9970
+  0.10% std::sys::sync::mutex::futex::Mutex::lock_contended
+  0.09% core::core_arch::x86::sse2::_mm_movemask_epi8
+  0.09% fun_2d88a0
+  0.06% hashbrown::raw::RawTableInner::probe_seq
+  0.05% NtAlertThreadByThreadIdEx
+
+== leaf shares under Classes::rep
+under Classes::rep:   2.52%
+  0.19% alloc::rcs::arc::impl$32::clone
+  0.14% std::sys::sync::mutex::futex::Mutex::unlock
+  0.14% core::tuple::impl$30::eq
+  0.09% core::core_arch::x86::sse2::_mm_movemask_epi8
+  0.09% std::sys::sync::mutex::futex::Mutex::spin
+  0.08% std::sys::sync::mutex::futex::Mutex::lock
+  0.06% church_bv::classes::Classes::replacement
+  0.06% std::sync::poison::Flag::done
+
+== utilisation (30 s bins)
+sampling interval assumed 1 ms: cores busy = samples / (bin ms)
+     0s 52000: 1.41 68100: 1.51 71432: 1.44 total  4.37
+    30s 52000: 0.00 68100: 1.26 71432: 3.41 total  4.67
+    60s 52000: 0.00 68100: 0.00 71432: 0.71 total  0.71

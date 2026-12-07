@@ -152,8 +152,10 @@ recount on the file as redrawn by o1):
 2. The first row: `xnor` or `andn`.
 3. The owner of the per-row witnesses (stage 1 waits on it). `crates/tatic-wasm/src/encoding/tables.rs#GoodOps` is a
    struct of three fixed fields, which its own adders use, and the only kernel-side implementor of `search.rs#Gates`
-   (the impl is in church-bv); a row-indexed table needs either a church-bv type that wraps it and replaces
-   `machine.rs#StepProof`'s `gops`, or a change of `GoodOps` in tatic-wasm.
+   (the impl is in church-bv). Surveyed 2026-12-06 (read-only, nothing built): a circuit and its `good2` witness
+   depend on the truth table alone, so the candidates are a memoized function of the truth table beside `good2`
+   (`gates.rs#constant_n`; no table, `GoodOps` an empty value), a church-bv type that wraps per-row witnesses and
+   replaces `machine.rs#StepProof`'s `gops`, or a row-indexed `GoodOps` (tatic-wasm cannot see the row ids).
 
 ## End-state fit
 
