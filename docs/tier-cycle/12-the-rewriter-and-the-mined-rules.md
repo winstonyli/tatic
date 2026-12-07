@@ -1119,4 +1119,35 @@ file, which feeds the extras filter, and both arms are scored on the tree's new 
   move by under 0.3% (by salt the held-out M is +28, -23 and 0).
 - **The new `held_lt` baseline with `lt` off the top is 968 of 1000 a loop** (8712 over the nine loops; the old file
   read 978 and 8802). It is the same in every loop and arm: the 32 laws fall to the table and the fixed rules.
-- Not rerun on the new file: `lt` on top (f6's cuts of 27.7% and 90.6% are on the old file).
+- `lt` on top on the new file: the next section.
+
+### `lt` on top recounted on the redrawn `held_lt.txt`: 31.8% and 89.8% (s1, 2026-12-06)
+
+f6's cuts (above) were on the old file and the old key. Run `2026-12-06-s1-ltrecount`, the same script and arms as f6
+(A, U `LT_ON_TOP=1`, B with `LT_EXTRAS_N=728`; salts 1-3, counts only, one arm at a time on 4 CPUs, total load 68% at
+the start), one exe from `crates/` as of `5ba0b498`; 0 of 6 arms failed in each gate, peak commit 5658 MB. Numbers by
+salt: `docs/runs/2026-12-06/ltrecount-newfile-summary.txt`. Ratios are against A.
+
+| arm | `held_lt` M | control held-out M | walk | match | op | job cpu | rules (9 loops), naming `lt` |
+|---|---|---|---|---|---|---|---|
+| A | 8712 | 3573 | 0.19 G | 1.37 G | 0.53 G | 833 s | 1352, 0 |
+| U | 5945 (-31.8%) | 3563 (-0.3%) | 0.37 G (1.92x) | 2.10 G (1.54x) | 0.79 G (1.48x) | 1258 s (1.51x) | 1641, 309 |
+| B | 890 (-89.8%) | 3495 (-2.2%) | 5.78 G (30.2x) | 31.87 G (23.3x) | 8.99 G (16.8x) | 11120 s (13.3x) | 3704, 2193 |
+
+| | f6 (old file, old key) | s1 (new file, m1's key) |
+|---|---|---|
+| U `held_lt` cut | -27.7% (by salt -21.4, -28.9, -32.7) | -31.8% (-20.3, -36.7, -38.3) |
+| U control | -1.7%, better on 3 of 3 | -0.3% (+0.9, +0.3, -2.0) |
+| U matches | 1.54x | 1.54x |
+| B `held_lt` cut | -90.6% (824 left) | -89.8% (890 left; -90.5, -90.2, -88.6) |
+| B control | -4.0%, better on 3 of 3 | -2.2%, better on 3 of 3 (-1.0, -0.5, -5.0) |
+| B matches / walk / op | 22.5x / 28.5x / 16.1x | 23.3x / 30.2x / 16.8x |
+
+- **The verdict stands on the new file.** The defaults cut the band about a third for 1.54x matches and the 728
+  extras cut it about 90% for 23x; the cost is the same to within the difference between the two A arms (1.34 G and
+  1.37 G matches). U's larger cut is within the spread between salts (20% to 38%), so it is not read as a gain of
+  the redraw.
+- **The control gain did not repeat for U.** f6 read the control better on 3 of 3 salts with `lt` on top at the
+  defaults; here it is worse on two salts by under 1% and -0.3% in all, so the defaults are neutral on the control. B
+  is still better on 3 of 3.
+- Job CPU (1.51x, 13.3x) was taken under other sessions' load and is not a time; a timed A/B (n3) is still open.

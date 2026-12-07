@@ -166,8 +166,8 @@ the replacement has a verdict; no library rule, no mined rule, no kernel proof r
 
 ## The vocabulary test
 
-The counted gate over salts 1 to 3. `lt` on top already cuts its own band 27.7% with the control at -1.7% for 1.54x
-matches (`docs/tier-cycle/`, "`lt` on top recounted on today's main: the cost is still about 22x (f6, 2026-12-06)"),
+The counted gate over salts 1 to 3. `lt` on top already cuts its own band 31.8% with the control at -0.3% for 1.54x
+matches (`docs/tier-cycle/`, "`lt` on top recounted on the redrawn `held_lt.txt`: 31.8% and 89.8% (s1, 2026-12-06)"),
 so a 20% cut on a row's own laws would only repeat it.
 
 - In the table: M on the frozen law texts of today's four control bands falls beyond the salt-to-salt spread, at a
