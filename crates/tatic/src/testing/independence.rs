@@ -5,7 +5,9 @@
 
 /// The shared walk of `lang::term` (`Term::subterms`, `Term::map_subterms`): a trusted file, which may import
 /// `lang::term`, still writes its own walk, so a bug in the shared one can't be in both the untrusted rewrite and its
-/// check. Forbidden in every file checked, besides the caller's own list.
+/// check. Forbidden in every file checked, besides the caller's own list. The ban is on the token in the file itself:
+/// a module on the caller's `allowed` list may use the walk (`gate/reach.rs` calls `jit::shape`'s `free_vars`, which
+/// does), so that sharing is the caller's stated choice, not something this list rules out.
 const SHARED_WALK: [&str; 2] = ["subterms", "map_subterms"];
 
 /// Panics if `src` (the contents of `file`), above its test module and

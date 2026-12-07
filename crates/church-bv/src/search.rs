@@ -131,10 +131,7 @@ pub fn twin_key(a: &Term, b: &Term) -> Option<(Term, Term)> {
         }
     }
     let c = crate::classes::Classes::get();
-    let side = |t: Term| match *t.node() {
-        Node::Op(o, x, y) => Term::op(o, sorted(c.canonical(&x)), sorted(c.canonical(&y))),
-        _ => t,
-    };
+    let side = |t: Term| t.map_children(|x| sorted(c.canonical(&x)));
     if side(*a) == side(*b) {
         return None;
     }
