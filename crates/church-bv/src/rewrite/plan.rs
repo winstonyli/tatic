@@ -54,31 +54,15 @@ pub fn witnessed(job: &mut Job, t: &Term, n: usize, goods: &[(Expr, Expr)]) -> (
         Node::Op(o, a, b) => {
             let ((av, aw), (bv, bw)) = (witnessed(job, &a, n, goods), witnessed(job, &b, n, goods));
             let (op, good_op) = match o {
-                0 => (add(n), shared_lemma(job, format!("good_add{n}"), |_| good_add(n)).0),
-                4 => (sub(n), shared_lemma(job, format!("good_sub{n}"), |_| good_sub(n)).0),
-                6 => (shl1_op(n), shared_lemma(job, format!("good_shl1{n}"), |_| good_shl1(n)).0),
-                7 => (shr1_op(n), shared_lemma(job, format!("good_shr1{n}"), |_| good_shr1(n)).0),
+                ADD => (add(n), shared_lemma(job, format!("good_add{n}"), |_| good_add(n)).0),
+                SUB => (sub(n), shared_lemma(job, format!("good_sub{n}"), |_| good_sub(n)).0),
+                SHL1 => (shl1_op(n), shared_lemma(job, format!("good_shl1{n}"), |_| good_shl1(n)).0),
+                SHR1 => (shr1_op(n), shared_lemma(job, format!("good_shr1{n}"), |_| good_shr1(n)).0),
                 LT => (lt_word(n), shared_lemma(job, format!("good_lt_word{n}"), |_| good_lt_word(n)).0),
-                1 | 2 | 3 => memo(format!("gbit{n}_{o}"), || {
-                    let opf = move |p: Expr, q: Expr| match o {
-                        1 => and(p, q),
-                        2 => or(p, q),
-                        _ => xor(p, q),
-                    };
-                    let (g, _) = match o {
-                        1 => good2(&|p, q| and(p, q), &OP_INFO[1].truth),
-                        2 => good2(&|p, q| or(p, q), &OP_INFO[2].truth),
-                        _ => good2(&|p, q| xor(p, q), &OP_INFO[3].truth),
-                    };
-                    let vec = bitwise(n, &opf);
-                    let (gp, _) = good_vec(n, vec, &move |a, b, ga, gb| {
-                        let s = (0..n).map(|i| opf(a[i], b[i])).collect();
-                        let gs = (0..n).map(|i| apps(g, vec![a[i], b[i], ga[i], gb[i]])).collect();
-                        (s, gs)
-                    });
-                    (vec, gp)
-                }),
-                _ => unreachable!("no witness for operator {o}"),
+                _ => match OP_INFO[o].truth {
+                    Some(tt) => memo(format!("gbit{n}_{tt}"), || (bitwise(n, tt), good_gate_bv(tt, n).0)),
+                    None => unreachable!("no witness for operator {o}"),
+                },
             };
             (app2(op, av, bv), apps(good_op, vec![av, bv, aw, bw]))
         }

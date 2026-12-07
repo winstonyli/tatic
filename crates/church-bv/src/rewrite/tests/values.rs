@@ -83,18 +83,18 @@ fn operators_match_a_bit_at_a_time() {
         let mut out = 0;
         for i in 0..n {
             let (a, b) = (bit(x, i), bit(y, i) != (name == "sub" || name == "lt"));
-            let r = match name {
-                "add" | "sub" | "lt" => {
-                    let s = (a != b) != carry;
-                    carry = a && b || carry && a != b;
-                    s
-                }
-                "and" => a && b,
-                "or" => a || b,
-                "xor" => a != b,
-                "shl1" => i > 0 && bit(x, i - 1),
-                "shr1" => bit(x, i + 1),
-                _ => panic!("no bit-at-a-time {name}"),
+            let r = match OP_INFO[o].truth {
+                Some(tt) => truth_bit(tt, a, b),
+                None => match name {
+                    "add" | "sub" | "lt" => {
+                        let s = (a != b) != carry;
+                        carry = a && b || carry && a != b;
+                        s
+                    }
+                    "shl1" => i > 0 && bit(x, i - 1),
+                    "shr1" => bit(x, i + 1),
+                    _ => panic!("no bit-at-a-time {name}"),
+                },
             };
             out |= (r as u128) << i;
         }

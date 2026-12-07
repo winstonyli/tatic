@@ -48,17 +48,17 @@ fn table_bodies_are_shared_per_truth_table() {
 fn constants_are_built_once_per_generation() {
     let kids = |e: &Expr| match e.node() {
         tatic_kernel::Node::Lam(a, b) => (a, b),
-        _ => panic!("and_ is a lambda"),
+        _ => panic!("a gate is a lambda"),
     };
     let fresh = || bool2(app3(var(4), var(2), app3(var(3), var(2), var(1), var(0)), var(0)));
     let first = tatic_kernel::scoped(|| {
-        let (a, b, c) = (kids(&and_()), kids(&and_()), kids(&fresh()));
+        let (a, b, c) = (kids(&gate_circuit(AND_TRUTH)), kids(&gate_circuit(AND_TRUTH)), kids(&fresh()));
         assert!(tatic_kernel::node_key(&a.1) == tatic_kernel::node_key(&b.1) && tatic_kernel::node_key(&a.1) == tatic_kernel::node_key(&c.1));
-        and_()
+        gate_circuit(AND_TRUTH)
     });
     let first = kids(&first);
     tatic_kernel::scoped(|| {
-        let (a, c) = (kids(&and_()), kids(&fresh()));
+        let (a, c) = (kids(&gate_circuit(AND_TRUTH)), kids(&fresh()));
         assert!(tatic_kernel::node_key(&a.1) == tatic_kernel::node_key(&first.1), "rebuilt onto the persisted copy");
         assert!(tatic_kernel::node_key(&a.1) == tatic_kernel::node_key(&c.1) && a.1 == first.1);
     })
@@ -476,19 +476,15 @@ fn lemma_tree_splits_the_lead_first_and_stops_at_a_cut() {
     assert_eq!(seen.iter().filter(|v| v[2] == f).collect::<Vec<_>>(), [&vec![n, n, f]]);
 }
 
-/// Derived equals today's: circuit, witness (`good2`'s proof half) and word-wide form at widths 1 to 8 (the spec's
-/// check, while the old side exists). Task 2 deletes this test with `and_`, `or_`, `xor_`.
+/// The adder formulas the trait builds from gates (`sum3`, `maj`) compute a full adder's sum and carry over `Gb`.
 #[test]
-fn gate_rows_build_todays_gates() {
+fn good_ops_match_plain_gates() {
     tatic_kernel::scoped(|| {
-        let olds: [(u8, fn() -> Expr, fn(Expr, Expr) -> Expr, fn(bool, bool) -> bool); 3] =
-            [(AND_TRUTH, and_, and, and_truth), (OR_TRUTH, or_, or, or_truth), (XOR_TRUTH, xor_, xor, xor_truth)];
-        for (tt, old, old_app, old_truth) in olds {
-            assert!(gate_circuit(tt) == old(), "circuit of {tt:#06b}");
-            assert!(gate_witness(tt) == good2(&old_app, &old_truth).0, "witness of {tt:#06b}");
-            for n in 1..=8 {
-                assert!(bitwise(n, &|a, b| gate_app(tt, a, b)) == bitwise(n, &old_app), "{tt:#06b} at width {n}");
-            }
+        let bits = [false, true];
+        for (a, b, c) in bits.iter().flat_map(|&a| bits.iter().flat_map(move |&b| bits.map(|c| (a, b, c)))) {
+            let [ga, gb, gc] = [a, b, c].map(|v| GoodOps.konst(v));
+            assert!(tatic_kernel::normalize(&GoodOps.sum3(&ga, &gb, &gc).e) == bit(a ^ b ^ c));
+            assert!(tatic_kernel::normalize(&GoodOps.maj(&ga, &gb, &gc).e) == bit((a & b) | (c & (a ^ b))));
         }
     })
 }

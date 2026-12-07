@@ -289,19 +289,18 @@ pub const SUB: usize = 4;
 pub const LT: usize = 5;
 pub const SHL1: usize = 6;
 pub const SHR1: usize = 7;
-/// `lt` (index 5) returns a 0/1 word (the comparison in bit 0) and may appear anywhere in a term; `shl1` (index 6) is `a << 1`
-/// and ignores its second operand (a delay cell in the machine); `shr1` (index 7) is `a >> 1`, also unary, and not a machine.
+/// `LT` returns a 0/1 word (the comparison in bit 0) and may appear anywhere in a term; `SHL1` is `a << 1` and ignores
+/// its second operand (a delay cell in the machine); `SHR1` is `a >> 1`, also unary, and not a machine.
 pub struct OpInfo {
     pub name: &'static str,
     /// a carry (or delay) cell in the machine: add, sub, lt, shl1
     pub carries: bool,
-    /// combines its operands' bits at the same position
-    pub bitwise: bool,
     pub shift: bool,
     /// head precedence for the rule order's tie-break (higher is greater)
     pub prec: i32,
-    /// the operator on single bits (bitwise ops only)
-    pub truth: fn(bool, bool) -> bool,
+    /// a gate's truth table (`gate_circuit`'s): the row combines its operands' bits at the same position, and its bit
+    /// form, circuit, witness and machine step are built from this byte
+    pub truth: Option<u8>,
     /// the operator on `n`-bit words, `mask` = 2^n - 1
     pub words: Words,
 }
@@ -317,29 +316,26 @@ macro_rules! words {
         Words { w8: |$x: u8, $y: u8, $m: u8| -> u8 { $body }, w128: |$x: u128, $y: u128, $m: u128| -> u128 { $body } }
     };
 }
-const fn info(name: &'static str, carries: bool, bitwise: bool, shift: bool, prec: i32, truth: fn(bool, bool) -> bool, words: Words) -> OpInfo {
-    OpInfo { name, carries, bitwise, shift, prec, truth, words }
-}
-fn no_truth(_: bool, _: bool) -> bool {
-    panic!("not a bitwise operator")
+const fn info(name: &'static str, carries: bool, shift: bool, prec: i32, truth: Option<u8>, words: Words) -> OpInfo {
+    OpInfo { name, carries, shift, prec, truth, words }
 }
 /// Every fact about an operator, indexed as `Node::Op` (the one place that says what each computes and which ops carry,
-/// are bitwise or shift).
+/// are gates or shift).
 pub const OP_INFO: [OpInfo; 8] = [
-    info("add", true, false, false, 6, no_truth, words!(|x, y, m| x.wrapping_add(y) & m)),
-    info("and", false, true, false, 3, and_truth, words!(|x, y, _| x & y)),
-    info("or", false, true, false, 2, or_truth, words!(|x, y, _| x | y)),
-    info("xor", false, true, false, 4, xor_truth, words!(|x, y, _| x ^ y)),
-    info("sub", true, false, false, 5, no_truth, words!(|x, y, m| x.wrapping_sub(y) & m)),
-    info("lt", true, false, false, 1, no_truth, words!(|x, y, _| (x < y) as _)),
-    info("shl1", true, false, true, 0, no_truth, words!(|x, _, m| (x << 1) & m)),
-    info("shr1", false, false, true, 0, no_truth, words!(|x, _, _| x >> 1)),
+    info("add", true, false, 6, None, words!(|x, y, m| x.wrapping_add(y) & m)),
+    info("and", false, false, 3, Some(AND_TRUTH), words!(|x, y, _| x & y)),
+    info("or", false, false, 2, Some(OR_TRUTH), words!(|x, y, _| x | y)),
+    info("xor", false, false, 4, Some(XOR_TRUTH), words!(|x, y, _| x ^ y)),
+    info("sub", true, false, 5, None, words!(|x, y, m| x.wrapping_sub(y) & m)),
+    info("lt", true, false, 1, None, words!(|x, y, _| (x < y) as _)),
+    info("shl1", true, true, 0, None, words!(|x, _, m| (x << 1) & m)),
+    info("shr1", false, true, 0, None, words!(|x, _, _| x >> 1)),
 ];
-/// `\a _. a << 1`, the Church operator of `Term` index 6.
+/// `\a _. a << 1`, the Church operator of `SHL1`.
 pub fn shl1_op(n: usize) -> Expr {
     lam(bv_ty(n), lam(bv_ty(n), app(shift_bv(n, 1, true), var(1))))
 }
-/// `\a _. a >> 1`, the Church operator of `Term` index 7.
+/// `\a _. a >> 1`, the Church operator of `SHR1`.
 pub fn shr1_op(n: usize) -> Expr {
     lam(bv_ty(n), lam(bv_ty(n), app(shift_bv(n, 1, false), var(1))))
 }
@@ -361,7 +357,17 @@ pub fn good_shl1(n: usize) -> (Expr, Expr) {
 }
 /// The Church operators, indexed as `Node::Op`; `lt` is a 0/1 word (`lt_word`).
 pub fn ops_for(n: usize) -> [Expr; 8] {
-    [add(n), bitwise(n, &|a, b| and(a, b)), bitwise(n, &|a, b| or(a, b)), bitwise(n, &|a, b| xor(a, b)), sub(n), lt_word(n), shl1_op(n), shr1_op(n)]
+    std::array::from_fn(|o| match OP_INFO[o].truth {
+        Some(tt) => bitwise(n, tt),
+        None => match o {
+            ADD => add(n),
+            SUB => sub(n),
+            LT => lt_word(n),
+            SHL1 => shl1_op(n),
+            SHR1 => shr1_op(n),
+            _ => unreachable!("no circuit for operator {o}"),
+        },
+    })
 }
 pub const VARS: [&str; 8] = ["x", "y", "z", "u", "v", "w", "p", "q"];
 impl Term {
@@ -449,7 +455,7 @@ impl Term {
     /// No add, sub or lt anywhere: bitwise operators and shifts only.
     pub fn add_free(&self) -> bool {
         match *self.node() {
-            Node::Op(o, a, b) => (OP_INFO[o].bitwise || OP_INFO[o].shift) && a.add_free() && b.add_free(),
+            Node::Op(o, a, b) => (OP_INFO[o].truth.is_some() || OP_INFO[o].shift) && a.add_free() && b.add_free(),
             _ => true,
         }
     }
@@ -466,21 +472,16 @@ impl Term {
             _ => false,
         }
     }
-    /// The term's value at one bit position, a `Bool0`, given the variables' bits (`bits[v]`); bitwise ops only.
+    /// The term's value at one bit position, a `Bool0`, given the variables' bits (`bits[v]`); gate rows only.
     pub fn bit(&self, bits: &[Expr]) -> Expr {
         match *self.node() {
             Node::V(i) => bits[i],
             Node::Zero => f(),
             Node::Ones => t(),
-            Node::Op(o, a, b) => {
-                let (x, y) = (a.bit(bits), b.bit(bits));
-                match o {
-                    1 => and(x, y),
-                    2 => or(x, y),
-                    3 => xor(x, y),
-                    _ => panic!("`add` is not bitwise"),
-                }
-            }
+            Node::Op(o, a, b) => match OP_INFO[o].truth {
+                Some(tt) => gate_app(tt, a.bit(bits), b.bit(bits)),
+                None => panic!("`add` is not bitwise"),
+            },
         }
     }
 }

@@ -169,9 +169,7 @@ pub fn good_sub(n: usize) -> (Expr, Expr) {
     good_ripple(n, true)
 }
 pub fn good_ripple(n: usize, sub: bool) -> (Expr, Expr) {
-    let (g_and, _) = good2(&|a, b| and(a, b), &and_truth);
-    let (g_or, _) = good2(&|a, b| or(a, b), &or_truth);
-    let (g_xor, _) = good2(&|a, b| xor(a, b), &xor_truth);
+    let [g_and, g_or, g_xor] = [AND_TRUTH, OR_TRUTH, XOR_TRUTH].map(gate_witness);
     good_vec(n, if sub { self::sub(n) } else { add(n) }, &move |a, b, ga, gb| {
         let mut c = f();
         let mut gc = good_bit(false);
@@ -246,9 +244,7 @@ pub fn good_vec(n: usize, vec: Expr, bits: Bits4) -> (Expr, Expr) {
 /// `Pi a b. GoodBv a -> GoodBv b -> GoodBv_n (lt_word a b)`: `good_sub`'s borrow chain, keeping only the last borrow, then
 /// `n - 1` false bits.
 pub fn good_lt_word(n: usize) -> (Expr, Expr) {
-    let (g_and, _) = good2(&|a, b| and(a, b), &and_truth);
-    let (g_or, _) = good2(&|a, b| or(a, b), &or_truth);
-    let (g_xor, _) = good2(&|a, b| xor(a, b), &xor_truth);
+    let [g_and, g_or, g_xor] = [AND_TRUTH, OR_TRUTH, XOR_TRUTH].map(gate_witness);
     good_vec(n, lt_word(n), &move |a, b, ga, gb| {
         let (mut c, mut gc) = (f(), good_bit(false));
         for i in 0..n {

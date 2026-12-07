@@ -1,56 +1,16 @@
 use super::rewrite::Node;
 use super::*;
 
-/// The gate operations shared by the proof-term builder (`GoodOps`, over `Gb`) and plain evaluation (`Bools`).
-pub trait Gates {
-    type S: Clone;
-    fn and(&self, x: &Self::S, y: &Self::S) -> Self::S;
-    fn or(&self, x: &Self::S, y: &Self::S) -> Self::S;
-    fn xor(&self, x: &Self::S, y: &Self::S) -> Self::S;
-    fn konst(&self, b: bool) -> Self::S;
-    fn sum3(&self, a: &Self::S, b: &Self::S, c: &Self::S) -> Self::S {
-        let ab = self.xor(a, b);
-        self.xor(&ab, c)
-    }
-    fn maj(&self, a: &Self::S, b: &Self::S, c: &Self::S) -> Self::S {
-        let (ab, x) = (self.and(a, b), self.xor(a, b));
-        let cx = self.and(c, &x);
-        self.or(&ab, &cx)
-    }
-}
-
-/// Plain Booleans: decides what `GoodOps` builds (`raw_table`), with no kernel terms.
+/// Plain Booleans under the gate trait (`Gates`, beside `GoodOps`): decides what `GoodOps` builds, with no kernel terms.
 pub struct Bools;
 
 impl Gates for Bools {
     type S = bool;
-    fn and(&self, x: &bool, y: &bool) -> bool {
-        *x && *y
-    }
-    fn or(&self, x: &bool, y: &bool) -> bool {
-        *x || *y
-    }
-    fn xor(&self, x: &bool, y: &bool) -> bool {
-        x != y
+    fn gate(&self, truth: u8, x: &bool, y: &bool) -> bool {
+        truth_bit(truth, *x, *y)
     }
     fn konst(&self, b: bool) -> bool {
         b
-    }
-}
-
-impl Gates for GoodOps {
-    type S = Gb;
-    fn and(&self, x: &Gb, y: &Gb) -> Gb {
-        GoodOps::and(self, x, y)
-    }
-    fn or(&self, x: &Gb, y: &Gb) -> Gb {
-        GoodOps::or(self, x, y)
-    }
-    fn xor(&self, x: &Gb, y: &Gb) -> Gb {
-        GoodOps::xor(self, x, y)
-    }
-    fn konst(&self, b: bool) -> Gb {
-        Gb { e: bit(b), g: good_bit(b) }
     }
 }
 

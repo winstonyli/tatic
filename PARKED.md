@@ -39,7 +39,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   counted only where enumerators count size (that lever was then decided against: entry
   below). (a) touches six subsystems: the shape and `PatIndex` bit layout
   (`1 << o`, `CLASSES`), `rewrite_uncached`'s per-operator branches (an unknown operator falls into the bitwise one),
-  the machine prover (`Machine::step` compiles an operator index of 4 or more as a subtractor, `machine.rs`),
+  the machine prover (`Machine::step` compiles a row with no truth table, other than `ADD` and `SHL1`, as a subtractor, `machine.rs`),
   `witnessed` and the class table's key header; a missed site misproves silently. (b) adds a fold rule
   per definition and a confluence argument, and pays only for expressiveness, which abbreviations do not add. Trigger:
   (a) when a consumer needs the named form (the GPU model reading rules, or a rule order that should weigh a defined
@@ -696,22 +696,31 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   Status: parked, trigger not met (2026-10-29).
 - **Operators as an `enum Op`, with their bit-level and kernel forms in the rows** — what: replace the `usize`
   operator ids (`rewrite/term.rs`'s `ADD` to `SHR1`) with an `enum Op` whose `info()` gives the typed row, so the wildcard
-  dispatchers become exhaustive matches and a new operator is a compile error wherever it needs handling; and derive
-  from the rows what is now restated beside them. Bit-level forms: `OpInfo::truth`, `Term::bit`, `machine::term_gb`,
-  `machine::BIT_OPS` (`pos_bit`), `Machine::step`'s `and`, `or` and `xor` arms, and the `good2(.., &OP_INFO[k].truth)`
-  calls (`witnessed`'s three arms; and/or/xor triples in `encoding/good.rs`'s `good_ripple` and `good_lt_word` and `encoding/tables.rs`'s `GoodOps::new`;
-  `good_or_bv`'s lone `or`). Kernel forms, the Church-encoded operators and their witness lemmas: `ops_for` (an
-  `[Expr; 8]` in `Node::Op` order, held as `Compiler::ops`) and `witnessed`'s `good_add`, `good_sub`, `good_shl1`,
-  `good_shr1` and `good_lt_word` arms. Also in `Node::Op` order by hand: `zip_op`'s eight `zip_word::<W, k>` entries (its length is tied to
-  `OP_INFO.len()`, the order is not) and the test `operators_match_a_bit_at_a_time`'s `by_bits` (by name, ending in
-  `_ => panic!`). Why parked: by decision 2026-10-29, typed rows alone landed (`7637e88`) and this was surveyed as a
-  separate change. The
-  dispatchers today: `witnessed` (`rewrite/plan.rs`) names all eight operators and ends in `unreachable!`. `Machine::step` (`machine.rs`) treats every operator but 1, 2, 3 and 6 as an adder, a subtractor
-  when `o >= 4` (`lt` is `sub`'s borrow; `parse` rejects `shr1`); `Machine::last` and `shift_k` use bare 5, 6 and 7;
-  `classes::OPS: [usize; 8]` is not tied to `OP_INFO.len()`. A one-byte `Op` would make `Node` 24 bytes instead of 32
-  (its size is asserted in `rewrite/tests/term.rs`) and each interned node 8 bytes smaller, which moves the addresses terms hash
-  by (`op_hash`) and the memory per term, so it needs its own count. Trigger: the user's
-  call, or a ninth operator. Evidence: the call sites above (2026-10-29). Status: parked (by decision, 2026-10-29).
+  dispatchers become exhaustive matches and a new operator is a compile error wherever it needs handling. A gate's
+  forms are read from its row since 2026-12-07 (`docs/superpowers/plans/2026-12-07-operator-rows-stage1.md`: bit form,
+  circuit, witness and machine step come from `OpInfo::truth`), so what remains by hand in `Node::Op` order is the
+  rows without a truth table: `ops_for`'s and `witnessed`'s `ADD`, `SUB`, `LT`, `SHL1`, `SHR1` arms (both end in
+  `unreachable!`), `Machine::step` (a row with no truth table is a delay cell if `SHL1`, else an adder, a subtractor
+  unless `ADD`; `lt` is `sub`'s borrow; `parse` rejects `shr1`), and the test `operators_match_a_bit_at_a_time`'s
+  `by_bits` (by name, ending in `_ => panic!`); `classes::OPS: [usize; 8]` is not tied to `OP_INFO.len()`. Why parked:
+  by decision 2026-10-29, typed rows alone landed (`7637e88`) and this was surveyed as a separate change. A one-byte
+  `Op` would make `Node` 24 bytes instead of 32 (its size is asserted in `rewrite/tests/term.rs`) and each interned
+  node 8 bytes smaller, which moves the addresses terms hash by (`op_hash`) and the memory per term, so it needs its
+  own count. Trigger: the user's call, or a new operator that is not a gate (a gate is one row). Evidence: the call
+  sites above (2026-10-29, re-read 2026-12-07). Status: parked (by decision, 2026-10-29).
+- **`fill_op`'s zip list as a function of the table** — what: `rewrite/values.rs#fill_op` lists `zip_word::<W, 0>` to
+  `zip_word::<W, 7>` by hand; generate the list from `OP_INFO`. Why parked: by decision 2026-12-07 (stage 1 of the
+  operator rows, deviation 1): the list's type is `[fn ..; OP_INFO.len()]`, so a row added without its entry fails to
+  compile, and the edit is one entry. Trigger: a row added or reordered where the list's order went wrong unnoticed
+  (`operators_match_a_bit_at_a_time` would fail), or a third hand list of the same shape. Evidence:
+  `crates/church-bv/src/rewrite/values.rs`, `fill_op` (2026-12-07). Status: parked.
+- **One copy of the adder formulas** — what: a full adder's sum and carry are written three times in
+  `crates/tatic-wasm/src/encoding/`: the `Gates` trait's `sum3` and `maj` defaults (`tables.rs`, over any gate value),
+  the free `sum3` and `maj` over `Expr` beside them (used by `assoc_side` and church-bv's `rewrite/laws.rs`), and inline
+  with witnesses in `good.rs`'s `good_ripple` and `good_lt_word`. An `Expr`-valued `Gates` impl would delete the free
+  pair, and `GoodOps` could build the ripple's. Why parked: by decision 2026-12-07 (stage 1, deviation 2): the stage
+  moved the trait and left its users' shape alone. Trigger: a change to the adder (another carry form), which today
+  must be made in three places. Evidence: the three sites above (2026-12-07). Status: parked.
 - **One value memo shared by the streams** — what: one process-wide exhaustive width-4 memo for every stream's
   `pool_conjectures` instead of one per stream. Why: only 12.6% of the 8.11 M fills at 4 growths repeat another
   stream's (19.8% at 2), and the 7.09 M distinct terms would take 29 GB at 4096 bytes each. Trigger: none stated.

@@ -11,10 +11,10 @@ pub fn term_gb<G: Gates>(g: &G, tm: &Term, u: &[G::S]) -> G::S {
         Node::V(i) => u[i].clone(),
         Node::Zero => g.konst(false),
         Node::Ones => g.konst(true),
-        Node::Op(AND, a, b) => g.and(&term_gb(g, &a, u), &term_gb(g, &b, u)),
-        Node::Op(OR, a, b) => g.or(&term_gb(g, &a, u), &term_gb(g, &b, u)),
-        Node::Op(XOR, a, b) => g.xor(&term_gb(g, &a, u), &term_gb(g, &b, u)),
-        Node::Op(..) => panic!("`add` inside a leaf"),
+        Node::Op(o, a, b) => match OP_INFO[o].truth {
+            Some(tt) => g.gate(tt, &term_gb(g, &a, u), &term_gb(g, &b, u)),
+            None => panic!("`add` inside a leaf"),
+        },
     }
 }
 
@@ -28,9 +28,9 @@ pub enum Src {
 /// a bare add-free term (no carries).
 pub struct Machine {
     pub leaves: Vec<Term>,
-    /// `(left, right, op)`, `op` as in `Node::Op`: add (0), sub (4) and lt (5) nodes carry a bit between positions
-    /// (an lt, only at the root, outputs it), the bitwise ones (1..=3) combine their operands' bits at the same position, and
-    /// shl1 (6) delays its operand by one position.
+    /// `(left, right, op)`, `op` as in `Node::Op`: `ADD`, `SUB` and `LT` nodes carry a bit between positions (an lt,
+    /// only at the root, outputs it), a row with a truth table combines its operands' bits at the same position, and
+    /// `SHL1` delays its operand by one position.
     pub nodes: Vec<(Src, Src, usize)>,
     pub root: Src,
 }
@@ -102,22 +102,22 @@ impl Machine {
                 Src::Node(j) => val[*j].clone(),
             };
             let (x, y) = (src(a), src(b));
-            let v = match o {
-                1 => g.and(&x, &y),
-                2 => g.or(&x, &y),
-                3 => g.xor(&x, &y),
-                6 => {
-                    // a delay cell: the output is last position's operand bit
-                    next.push(x.clone());
-                    s[next.len() - 1].clone()
-                }
-                _ => {
-                    let c = &s[next.len()];
-                    // a subtractor's borrow is maj(~a, b, s)
-                    next.push(if *o >= 4 { g.maj(&g.xor(&x, &ones), &y, c) } else { g.maj(&x, &y, c) });
-                    // an `lt`'s value at a position is the borrow into it: at the root, the result once every position is in
-                    if *o == LT { c.clone() } else { g.sum3(&x, &y, c) }
-                }
+            let v = match OP_INFO[*o].truth {
+                Some(tt) => g.gate(tt, &x, &y),
+                None => match *o {
+                    SHL1 => {
+                        // a delay cell: the output is last position's operand bit
+                        next.push(x.clone());
+                        s[next.len() - 1].clone()
+                    }
+                    _ => {
+                        let c = &s[next.len()];
+                        // a subtractor's borrow is maj(~a, b, s)
+                        next.push(if *o != ADD { g.maj(&g.gate(XOR_TRUTH, &x, &ones), &y, c) } else { g.maj(&x, &y, c) });
+                        // an `lt`'s value at a position is the borrow into it: at the root, the result once every position is in
+                        if *o == LT { c.clone() } else { g.sum3(&x, &y, c) }
+                    }
+                },
             };
             val.push(v);
         }
@@ -309,7 +309,6 @@ pub(crate) struct StepProof<'a> {
     pub(crate) machines: &'a [Machine; 2],
     pub(crate) enc: &'a Encoding,
     pub(crate) k: usize,
-    pub(crate) gops: GoodOps,
     steps: std::cell::RefCell<hashbrown::HashMap<(usize, Vec<bool>), Step>>,
     // the encoding's tables as closed lambdas (`table_body`), built once: each leaf of a lemma applies them (m1)
     phi_body: [Vec<Expr>; 2],
@@ -323,7 +322,7 @@ impl<'a> StepProof<'a> {
         let bodies = |tabs: &[Vec<bool>]| tabs.iter().map(|rows| table_body(rows.clone())).collect();
         let (phi_body, g_body) = (enc.phi.each_ref().map(|p| bodies(p)), bodies(&enc.g));
         let guard = enc.reach.each_ref().map(|r| r.contains(&false).then(|| table_body(r.clone())));
-        StepProof { machines, enc, k, gops: GoodOps::new(), steps: Default::default(), phi_body, g_body, guard }
+        StepProof { machines, enc, k, steps: Default::default(), phi_body, g_body, guard }
     }
     pub(crate) fn guarded(&self, side: usize) -> bool {
         self.guard[side].is_some()
@@ -337,7 +336,7 @@ impl<'a> StepProof<'a> {
     /// A side's step at (operand bits, carries): (output, next carries).
     pub(crate) fn step_of(&self, side: usize, v: &[Expr]) -> (Expr, Vec<Expr>) {
         let dummy: Vec<Gb> = v.iter().map(|e| Gb { e: *e, g: f() }).collect();
-        let (o, next) = self.machines[side].step(&self.gops, &dummy[..self.k], &dummy[self.k..]);
+        let (o, next) = self.machines[side].step(&GoodOps, &dummy[..self.k], &dummy[self.k..]);
         (o.e, next.into_iter().map(|g| g.e).collect())
     }
     // F_j of a side at symbolic (operand bits, carries): j = 0 output, 1..=m the next phi values
@@ -514,7 +513,7 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
                 if let Some(keeps) = lemmas[side].get(m + 1) {
                     hp[side] = vec![sp.inst(keeps, &ug, &st[side], &hp[side])];
                 }
-                st[side] = machines[side].step(&sp.gops, &ug, &st[side]).1;
+                st[side] = machines[side].step(&GoodOps, &ug, &st[side]).1;
             }
         }
         // `lt` is a 0/1 word (`lt_word`): the result bit is bit 0, and bits 1..n are false on both sides
@@ -577,9 +576,6 @@ pub fn shift_src(n: usize, k: usize, left: bool, i: usize) -> Option<usize> {
     if left { i.checked_sub(k) } else { Some(i + k).filter(|j| *j < n) }
 }
 
-pub type BitOp = fn(Expr, Expr) -> Expr;
-pub const BIT_OPS: [BitOp; 3] = [and, or, xor];
-
 /// Terms whose bit at a position reads bits of the variables at (possibly other) positions: the interface of `pos_law`.
 pub trait PosTerm {
     fn pos_eval(&self, n: usize, vals: &[Expr]) -> Expr;
@@ -620,8 +616,10 @@ impl PosTerm for Term {
             Node::Op(SHR1, a, _) => {
                 if i + 1 < n { a.pos_bit(n, i + 1, bit) } else { f() }
             }
-            Node::Op(o @ 1..=3, a, b) => BIT_OPS[o - 1](a.pos_bit(n, i, bit), b.pos_bit(n, i, bit)),
-            Node::Op(o, ..) => panic!("{} is not bitwise or a shift", OP_INFO[o].name),
+            Node::Op(o, a, b) => match OP_INFO[o].truth {
+                Some(tt) => gate_app(tt, a.pos_bit(n, i, bit), b.pos_bit(n, i, bit)),
+                None => panic!("{} is not bitwise or a shift", OP_INFO[o].name),
+            },
         }
     }
 }

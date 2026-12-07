@@ -73,20 +73,11 @@ pub fn bool2(body: Expr) -> Expr {
     // \a b : Bool0. \C t f. body   ctx [a,b,C,t,f]: f=0 t=1 C=2 b=3 a=4
     lam(bool0(), lam(bool0(), lam(sort(0), lam(var(0), lam(var(1), body)))))
 }
-pub fn and_() -> Expr {
-    constant(|| bool2(app3(var(4), var(2), app3(var(3), var(2), var(1), var(0)), var(0))))
-}
-pub fn or_() -> Expr {
-    constant(|| bool2(app3(var(4), var(2), var(1), app3(var(3), var(2), var(1), var(0)))))
-}
-pub fn xor_() -> Expr {
-    constant(|| bool2(app3(var(4), var(2), app3(var(3), var(2), var(0), var(1)), app3(var(3), var(2), var(1), var(0)))))
-}
-pub fn and(a: Expr, b: Expr) -> Expr { app2(and_(), a, b) }
-pub fn or(a: Expr, b: Expr) -> Expr { app2(or_(), a, b) }
-pub fn xor(a: Expr, b: Expr) -> Expr { app2(xor_(), a, b) }
+pub fn and(a: Expr, b: Expr) -> Expr { gate_app(AND_TRUTH, a, b) }
+pub fn or(a: Expr, b: Expr) -> Expr { gate_app(OR_TRUTH, a, b) }
+pub fn xor(a: Expr, b: Expr) -> Expr { gate_app(XOR_TRUTH, a, b) }
 
-/// A two-input gate as its truth table: bit `(a << 1) | b` is the output at `a`, `b`.
+/// A two-input gate as its truth table: bit `(a << 1) | b` is the output at `a`, `b` (church-bv's `OP_INFO` rows hold one).
 pub const AND_TRUTH: u8 = 0b1000;
 pub const OR_TRUTH: u8 = 0b1110;
 pub const XOR_TRUTH: u8 = 0b0110;
@@ -192,7 +183,7 @@ pub fn lt_word(n: usize) -> Expr {
 }
 /// Signed `a < b`: `lt_u` on the operands with bit n-1 flipped, `\x y. lt_u (x ^ m) (y ^ m)` for `m` the sign bit.
 pub fn lt_s(n: usize) -> Expr {
-    let xorv = bitwise(n, &xor);
+    let xorv = bitwise(n, XOR_TRUTH);
     let m = lit(n, 1u128 << (n - 1));
     lam(bv_ty(n), lam(bv_ty(n), app2(lt_u(n), app2(xorv, var(1), m), app2(xorv, var(0), m))))
 }
@@ -429,15 +420,4 @@ pub fn div_s_bits(n: usize, a: &[Expr], b: &[Expr]) -> Vec<Expr> {
 pub fn mul_bits(n: usize, x: &[Expr], y: &[Expr]) -> Vec<Expr> {
     let row = |i: usize| -> Vec<Expr> { (0..n).map(|j| if j < i { f() } else { and(y[i], x[j - i]) }).collect() };
     (1..n).fold(row(0), |acc, i| add_rows(&acc, &row(i)))
-}
-
-/// The truth tables of the bitwise gates `and`, `or` and `xor`, beside the gates (church-bv's `OP_INFO` rows use them too).
-pub fn and_truth(a: bool, b: bool) -> bool {
-    a && b
-}
-pub fn or_truth(a: bool, b: bool) -> bool {
-    a || b
-}
-pub fn xor_truth(a: bool, b: bool) -> bool {
-    a != b
 }

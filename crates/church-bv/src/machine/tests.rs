@@ -161,7 +161,7 @@ pub fn sub_computes_is_good_and_its_laws_are_found_by_the_encoding_search() {
 pub fn plain_steps_match_the_kernel_gates() {
     tatic_kernel::scoped(|| {
         let (v, op) = (|i: usize| Term::v(i), |o: usize, a: Term, b: Term| Term::op(o, a, b));
-        let gops = GoodOps::new();
+        let gops = GoodOps;
         for term in [op(ADD, op(XOR, v(0), Term::ONES), v(1)), op(SUB, v(0), op(AND, v(0), v(1))), op(5, op(ADD, v(0), v(1)), op(OR, v(1), v(0))), op(ADD, op(ADD, v(0), v(1)), op(SUB, v(1), v(0)))] {
             let m = Machine::parse(&term).unwrap();
             let (k, c) = (2, m.carries());

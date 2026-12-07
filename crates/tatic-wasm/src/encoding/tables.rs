@@ -198,39 +198,31 @@ pub struct Gb {
     pub e: Expr,
     pub g: Expr,
 }
-pub struct GoodOps {
-    pub and: Expr,
-    pub or: Expr,
-    pub xor: Expr,
+/// Two-input gates by truth table (`gate_circuit`'s) over some value: the proof-term builder (`GoodOps`, over `Gb`)
+/// and plain evaluation (church-bv's `Bools`) share the adder built from them.
+pub trait Gates {
+    type S: Clone;
+    fn gate(&self, truth: u8, x: &Self::S, y: &Self::S) -> Self::S;
+    fn konst(&self, b: bool) -> Self::S;
+    fn sum3(&self, a: &Self::S, b: &Self::S, c: &Self::S) -> Self::S {
+        let ab = self.gate(XOR_TRUTH, a, b);
+        self.gate(XOR_TRUTH, &ab, c)
+    }
+    fn maj(&self, a: &Self::S, b: &Self::S, c: &Self::S) -> Self::S {
+        let (ab, x) = (self.gate(AND_TRUTH, a, b), self.gate(XOR_TRUTH, a, b));
+        let cx = self.gate(AND_TRUTH, c, &x);
+        self.gate(OR_TRUTH, &ab, &cx)
+    }
 }
-impl GoodOps {
-    pub fn new() -> GoodOps {
-        GoodOps {
-            and: good2(&|a, b| and(a, b), &and_truth).0,
-            or: good2(&|a, b| or(a, b), &or_truth).0,
-            xor: good2(&|a, b| xor(a, b), &xor_truth).0,
-        }
+/// The gates over `Gb`: each output carries the gate's witness applied to its operands'.
+pub struct GoodOps;
+impl Gates for GoodOps {
+    type S = Gb;
+    fn gate(&self, truth: u8, x: &Gb, y: &Gb) -> Gb {
+        Gb { g: apps(gate_witness(truth), vec![x.e, y.e, x.g, y.g]), e: gate_app(truth, x.e, y.e) }
     }
-    pub fn go(&self, w: &Expr, e: Expr, x: &Gb, y: &Gb) -> Gb {
-        Gb { g: apps(*w, vec![x.e, y.e, x.g, y.g]), e }
-    }
-    pub fn and(&self, x: &Gb, y: &Gb) -> Gb {
-        self.go(&self.and, and(x.e, y.e), x, y)
-    }
-    pub fn or(&self, x: &Gb, y: &Gb) -> Gb {
-        self.go(&self.or, or(x.e, y.e), x, y)
-    }
-    pub fn xor(&self, x: &Gb, y: &Gb) -> Gb {
-        self.go(&self.xor, xor(x.e, y.e), x, y)
-    }
-    pub fn sum3(&self, a: &Gb, b: &Gb, c: &Gb) -> Gb {
-        let ab = self.xor(a, b);
-        self.xor(&ab, c)
-    }
-    pub fn maj(&self, a: &Gb, b: &Gb, c: &Gb) -> Gb {
-        let (ab, x) = (self.and(a, b), self.xor(a, b));
-        let cx = self.and(c, &x);
-        self.or(&ab, &cx)
+    fn konst(&self, b: bool) -> Gb {
+        Gb { e: bit(b), g: good_bit(b) }
     }
 }
 

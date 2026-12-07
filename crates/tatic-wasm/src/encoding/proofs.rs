@@ -248,10 +248,11 @@ pub fn add_comm_proof(n: usize, wrong: bool) -> (Expr, Expr) {
 // ---- H4 (design doc section 89): `toN (or a b) = toN a + toN b` when the bit ranges are disjoint.
 
 /// `\a b. \C k. a C (\a_i.. b C (\b_i.. k (op a_0 b_0) .. (op a_(n-1) b_(n-1))))`, like `add` with no carry.
-pub fn bitwise(n: usize, op: &dyn Fn(Expr, Expr) -> Expr) -> Expr {
+/// `truth` is the gate's truth table (`gate_circuit`).
+pub fn bitwise(n: usize, truth: u8) -> Expr {
     let d = 4 + 2 * n;
     let v = |pos: usize| var((d - 1 - pos) as u32);
-    let outs = (0..n).map(|i| op(v(4 + i), v(4 + n + i))).collect();
+    let outs = (0..n).map(|i| gate_app(truth, v(4 + i), v(4 + n + i))).collect();
     let mut body = apps(v(3), outs);
     for _ in 0..n {
         body = lam(bool0(), body);
@@ -263,13 +264,14 @@ pub fn bitwise(n: usize, op: &dyn Fn(Expr, Expr) -> Expr) -> Expr {
     lam(bv_ty(n), lam(bv_ty(n), lam(sort(1), lam(karrow(n), app2(var(3), var(1), inner)))))
 }
 pub fn or_bv(n: usize) -> Expr {
-    bitwise(n, &|a, b| or(a, b))
+    bitwise(n, OR_TRUTH)
 }
-pub fn good_or_bv(n: usize) -> (Expr, Expr) {
-    let (g_or, _) = good2(&|a, b| or(a, b), &or_truth);
-    good_vec(n, or_bv(n), &move |a, b, ga, gb| {
-        let s = (0..n).map(|i| or(a[i], b[i])).collect();
-        let gs = (0..n).map(|i| apps(g_or, vec![a[i], b[i], ga[i], gb[i]])).collect();
+/// `(proof, type)` of `Pi x y. GoodBv x -> GoodBv y -> GoodBv (bitwise n truth x y)`.
+pub fn good_gate_bv(truth: u8, n: usize) -> (Expr, Expr) {
+    let g = gate_witness(truth);
+    good_vec(n, bitwise(n, truth), &move |a, b, ga, gb| {
+        let s = (0..n).map(|i| gate_app(truth, a[i], b[i])).collect();
+        let gs = (0..n).map(|i| apps(g, vec![a[i], b[i], ga[i], gb[i]])).collect();
         (s, gs)
     })
 }
@@ -283,7 +285,7 @@ pub fn good_tuple(bits: &[Expr], goods: &[Expr]) -> Expr {
 /// `(proof, statement)`: for `a` with free low bits `0..k` (higher bits false) and `b` with free high bits
 /// `k..n` (lower bits false), `toN (or a b) = toN a + toN b`, each with its canonical witness.
 pub fn or_disjoint_proof(n: usize, k: usize, stated_sum_with_a_twice: bool) -> (Expr, Expr) {
-    let (g_or_bv, _) = good_or_bv(n);
+    let (g_or_bv, _) = good_gate_bv(OR_TRUTH, n);
     // ctx [bit_0..bit_(n-1), g_0..g_(n-1)]
     let d = 2 * n;
     let bit_v = |j: usize| var((d - 1 - j) as u32);
@@ -335,7 +337,7 @@ pub fn add_assoc_proof(n: usize, wrong: bool) -> (Expr, Expr) {
         .0
     };
     let lem: Vec<Vec<Expr>> = [true, false].iter().map(|&l| (0..3).map(|w| lemma(l, w)).collect()).collect();
-    let gops = GoodOps::new();
+    let gops = GoodOps;
     // ctx: x y z gx gy gz | a.. ga.. | b.. gb.. | z.. gz..
     let d1 = 6 + 2 * n;
     let d2 = 6 + 4 * n;
@@ -474,7 +476,7 @@ pub fn add_not_proof(n: usize, wrong: bool) -> (Expr, Expr) {
     }
     let ones = lit(n, low_bits(n));
     let rhs = if wrong { lit(n, 0) } else { ones };
-    let xv = bitwise(n, &|p, q| xor(p, q));
+    let xv = bitwise(n, XOR_TRUTH);
     let claim = |x: Expr| id(bv_ty(n), app2(add(n), x, app2(xv, x, ones)), rhs);
     let motive = lam(bv_ty(n), claim(var(0)));
     let proof = lam(bv_ty(n), lam(app(good_bv(n), var(0)), app2(var(0), motive, step)));
