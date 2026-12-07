@@ -16,7 +16,7 @@ numeric=$(echo "$found" | sed -n 's/^numeric //p')
 [ -z "$numeric" ] || { echo "op_site_check: a numeric operator id (name the constant, or read the row):"; echo "$numeric"; exit 1; }
 bad=$(join -a1 -a2 -e0 -o 0,1.2,2.2 \
   <(echo "$found" | awk '$1 == "site" { print $3, $2 }' | sort) \
-  <(sed -e 's/#.*//' "$list" | awk 'NF == 2 { print $2, $1 }' | sort) |
+  <(sed -e 's/#.*//' -e 's/[[:space:]]*$//' "$list" | awk 'NF == 2 { print $2, $1 }' | sort) |
   awk '$2 > $3 { print $1 " has " $2 " operator sites, the allowlist allows " $3 ": read the row (OP_INFO) instead" }
        $2 < $3 { print $1 " has " $2 " operator sites: lower its entry of " $3 " (the list only shrinks)" }')
 [ -z "$bad" ] || { echo "op_site_check: operator sites against $list:"; echo "$bad"; exit 1; }

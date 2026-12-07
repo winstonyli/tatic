@@ -11,6 +11,7 @@ cas() {
   rm -f $src/a.rs $src/foo/tests.rs crates/other/src/a.rs
   printf '# sites\n%s' "$4" > scripts/check/op_site_allowlist.txt
   printf '%s\n' "$6" > "$5"; git add -A; want "$1" "$2" "$3"
+  printf '# sites\n%s' "$4" | sed 's/$/\r/' > scripts/check/op_site_allowlist.txt
   printf '%s\n' "$6" | sed 's/$/\r/' > "$5"; git add -A; want "$1 (CRLF)" "$2" "$3"
 }
 hit='fn f(t: T) { match t { Node::Op(ADD | XOR, ..) => {} } }'
