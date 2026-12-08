@@ -1230,7 +1230,7 @@ beside it); the eight-operator rerun gives the gate's M again (3573; 1263, 1117,
 | M under the loops' rules (36,000 law scorings) | 3573 | 5208 |
 | of them holding an `xnor`, strict (V) | 102 | 192 |
 | of them holding an `xnor`, generous (G) | 418 | 812 |
-| M under the table alone (4000 laws) | 1093 | 1133 |
+| M under the table alone (4000 laws) | 1093 (run `2026-12-07-f3-table-eight`, see the next section) | 1133 |
 | of them V, G | not counted | 26, 113 |
 
 V is the spec's demand definition (a subterm of exactly two variables equal in value to their `xnor` at width 4; it
@@ -1241,9 +1241,8 @@ its own proper subterms, neither constant (182, 174, 216, 221 per band).
   under; G is 418, so the name would have to close about a quarter of the laws that hold an `xnor` in any form.
 - **Count 2: the table is not a neutral change.** Rules mined under eight operators score 46% worse under the
   nine-operator table (5208 against 3573), and only 394 of the 1635 added scorings hold an `xnor` by G, so the
-  loss is not confined to laws about the new operator. Inferred, not traced: the table respells representatives
-  (16% of the shared ones, by the section "A ninth operator in the class table is table reach, at a 17th of size
-  11's classes (p1, r1, t1, 2026-12-06)"), and rules written in the old spelling no longer match them.
+  loss is not confined to laws about the new operator. The cause is the table's respelled representatives, traced
+  in the next section.
 - **The table alone is slightly worse on M** (1133 against 1093: 189, 280, 306, 358 by band against 212, 261, 289,
   331), better at size 11 only. So the spec's remark that the nine table "lowers its own table-alone M" has the
   wrong sign on the whole files, and the 580 laws it closes by normal form are not an M gain.
@@ -1254,3 +1253,63 @@ its own proper subterms, neither constant (182, 174, 216, 221 per band).
   `OPS`, the zip list; six lines), its key regenerated (404 inputs, run `2026-12-07-d1-nine-key`), no stream, pool
   or held-file change. Not checked: that every site treats the row correctly beyond compiling and the 40 checks
   finishing with no panic; the kernel proof of a replacement (`CHECK_FAST` builds none).
+
+### The 46% is respelling: with eight-operator spellings kept, the nine-operator table lowers M by 2.8% (f3, 2026-12-07)
+
+One exe with the ninth row and the nine-operator key, its table built three ways (`F3_TABLE`;
+`docs/superpowers/spikes/2026-12-07-nine-row-table-modes.patch` on 8578eccf, key regenerated, run
+`2026-12-07-f3-nine-build`), on the same rules, laws and script as the section above:
+
+| Table | M, loops' rules | by salt | M, table alone | laws closed by the join (36 checks) | run |
+|---|---|---|---|---|---|
+| eight: built without `xnor` | 3573 | 1263, 1117, 1193 | 1093 | 7206 | `2026-12-07-f3-table-eight` |
+| hybrid: nine-operator classes, eight-operator spellings | 3474 | 1232, 1080, 1162 | 1014 | 6332 | `2026-12-07-f3-table-hybrid` |
+| nine: as the section above | 5208 | 1761, 1659, 1788 | 1133 | 5029 | `2026-12-07-f3-table-nine` |
+
+The hybrid builds both tables and gives every class the eight-operator table has (341,802) that table's
+representative; the 117,415 classes only the nine-operator table has keep theirs (each holds an `xnor`), rewritten
+over the hybrid's representatives.
+
+- **The row's presence alone moves nothing.** The exe with the row, the nine-operator key and the table built
+  without `xnor` leaves the same laws unclosed as the eight-operator exe in each of the 36 checks. That holds while
+  no served term has an `xnor`; the sites that act on a term holding one (the truth-table collapse, the provers of a
+  replacement, the join's moves) run only in the other two modes and are not separated from the spelling. `prec`
+  cannot matter here: its one reader, `rewrite/rules.rs#tie_greater`, compares the heads of a rule's sides, and no
+  rule of the 9 sets has an `xnor`.
+- **The shared classes' `xnor` spellings account for the whole rise, and more.** The nine-operator table spells
+  53,746 of the shared classes differently (15.7%, every one with an `xnor`; 3962 of them smaller). With the
+  eight-operator spellings back, M goes from 5208 to 3474: 1734 scorings against the 1635 the nine table added (8
+  of the 1635 are laws not proved at all, 36 against 28). Not separated: whether the harm is a different spelling
+  as such, or a spelling in an operator no rule mentions. Every respelled representative holds an `xnor`, and no
+  arm respells with the eight operators only (the table's operator order reversed would).
+- **Where it shows (the mechanism is inferred, no run shows what the join sees).**
+  `rewrite/rewriter.rs#rewrite_uncached` rewrites children first and stops at a node whose class the table stores
+  (as its own representative, or through a step with a proof), so the rules and the join meet the table's spellings
+  below any node it does not store. Under the nine table the laws closed with no machine proof fall by 1635: those
+  the join closes fall by 2177 (7206 to 5029) and those closed without it rise by 542 (25,131 to 25,673). The count
+  of distinct replacements with no proof barely moves (`CLASS_UNUSABLE` lines, 8961 eight, 9255 hybrid, 9185 nine),
+  though that counts replacements, not laws.
+- **Which laws.** The nine table leaves 1862 scorings unclosed that the eight table closes, and closes 227 the
+  eight table leaves (net 1635); they are 341 distinct laws, 80 of them lost in all 9 loops. Share of the 1862
+  holding each operator, against the share among the eight table's 3573 unclosed: `xor` 48% against 24%, `and` 7%
+  against 43%, `or` 10% against 46%, `sub` 83% against 75%, `add` 35% against 28%, `shl1` 35% against 29%, `shr1`
+  32% against 25%. So the loss leans to `xor` and away from `and` and `or`.
+- **The extra classes alone help a little, net.** With old spellings kept, the 117,415 new classes take M from 3573
+  to 3474 (2.8%) under rules that never saw an `xnor`: 210 scorings closed that the eight table leaves, 111 left
+  that it closes. The table-alone M goes from 1093 to 1014 (7.2%: 173, 251, 272, 318 by band). The spec's pass is
+  3% (107). This is table reach, of the kind the p1 section above measured, and not the vocabulary test, which
+  needs rules mined with the name.
+- **A count that does not discriminate:** a rule's sides that `Classes::canonical` changes read 77 to 100 left
+  sides per rule set (of 124 to 175) under the eight-operator table already; the nine table adds 10 to 29 per set
+  and the hybrid 1 to 10, with a lower M. Rule sides that stop matching are not shown to be the mechanism.
+- **Not checked:** kernel proofs (`CHECK_FAST` builds none, and `rewrite/plan.rs#witnessed` has no arm for `xnor`),
+  so both the nine table's loss and the hybrid's gain count replacements a verdict accepts, not ones the kernel
+  proved; the hybrid's representatives as a normal form (argued from the build's order, not asserted in a run);
+  the table-alone M of the eight-operator exe under its own key (the 1093 is the table built without `xnor` under
+  the nine-operator key, which has 64 fewer `lt` classes, 341,802 against 341,866; the 36 loop checks agree law by
+  law). The patch leaves the key out: regenerate it as run `2026-12-07-f3-nine-build` does.
+- **What it suggests for a ninth row in the table (a design not built or tested):** enumeration order decides the
+  spelling of every class a new operator reaches (`xnor(x, 0)` is met before `xor(x, -1)`), and here that costs far
+  more than the operator's classes give. A table that keeps a stored spelling when a row is added (an older row's
+  member displaces a newer row's, as `Machine::parse` members displace others now) would be the hybrid by
+  construction.

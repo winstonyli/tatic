@@ -178,6 +178,12 @@ Stage 1 landed (`docs/superpowers/plans/2026-12-07-operator-rows-stage1.md`, "Ou
   46% and its own table-alone M by 4%, so "The vocabulary test"'s handicap remark has the wrong sign. Numbers:
   `docs/tier-cycle/`, "A ninth operator before stage 2: the demand ceiling does not rule `xnor` out, and the
   nine-operator table alone moves M by 46% (d1, 2026-12-07)".
+- The shared classes' `xnor` spellings account for at least all of the 46% (f3, 2026-12-07): the nine-operator
+  table spells 15.7% of the shared classes with an `xnor`, and with the eight-operator spellings kept its M is 2.8%
+  below the eight-operator table's under the same rules. Whether the harm is the respelling or the rules' and
+  join's blindness to `xnor` is not separated. Two ways on, neither tried: mine every rule again, or a table that
+  keeps stored spellings when a row is added. Numbers: `docs/tier-cycle/`, "The 46% is respelling: with eight-operator spellings kept, the nine-operator
+  table lowers M by 2.8% (f3, 2026-12-07)".
 
 ## End-state fit
 
