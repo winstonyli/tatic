@@ -139,6 +139,8 @@ the first-found build in the same processes, with every stage a full build; runs
 
 1. The declaration is one list, not a list and a precedence (p1).
 2. The gate's rule: the two conditions, scored on both arms' held sets, with the 5% bound (q1).
+3. The gate keeps its `held_lt` term and mines without `LT_ON_TOP`; condition 1 is reported with and without the
+   term (s1).
 
 ## Not verified
 
