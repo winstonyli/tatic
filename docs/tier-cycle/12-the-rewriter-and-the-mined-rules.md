@@ -1411,8 +1411,7 @@ now. Read against `classes.rs#Classes::build` it cannot work:
   `sub`; then `shr1`; then `lt`). A class's representative is its least member in the first stage that reaches
   it, with that member's operands replaced by their own representatives. No displacement and no `subst` pass:
   for a word class the stage order does what `Machine::parse`'s preference does (a class reached without `shr1`
-  is spelled without it). For an `lt` class it may not: the last stage is one build over every operator, so an
-  `lt` class takes its least member though a larger member with `shr1`-free operands exists. Not counted.
+  is spelled without it). For an `lt` class this stage list does not, and `lt` before `shr1` does (o2, below).
 
 | Table | fingerprint under base, swap, rev, flip orders | classes respelled | add-free to not, and back | M, loops' rules | M, table alone | run |
 |---|---|---|---|---|---|---|
@@ -1447,10 +1446,29 @@ and 341,866 classes.
   one exists, and operands replaced by larger representatives. What larger representatives cost a proof is open.
 - **Not checked:** kernel proofs (`CHECK_FAST`); rules mined under the staged table and held-out laws drawn from
   it (the gate with both is what a landing needs); the declared precedence and the stage list, each tried in one
-  form only, with no arm that keeps the stages and drops the bitwise one; representatives `Machine::parse`
-  refuses, counted per table; the first-found table's fingerprint under the four orders (its dependence on order
+  form only (o2 below adds one stage list), with no arm that keeps the stages and drops the bitwise one; the
+  first-found table's fingerprint under the four orders (its dependence on order
   rests on the h3 section's counts); the staged representatives as a normal form (by construction every operand of a representative is a
   representative; `representatives_are_fixpoints_below_the_root` was not run on it); the build's time beyond
   about 2.0 s against 1.0 s for flat in the spike's own timer.
+- **With `lt` staged before `shr1`, the stages keep every representative the machine parses (o2, 2026-12-08).**
+  `docs/superpowers/spikes/2026-12-08-staged-table-parse-census.patch` on 2c47661d (the l1 patch, a count per sort
+  and a second stage list); run `2026-12-08-o2-parse-census3`, script
+  `docs/runs/2026-12-08/scripts/parse_census.sh`. Representatives `Machine::parse` refuses (those holding a `shr1`):
+
+  | Table | word classes (246,250) | `lt` classes (95,616) | parsed in first-found, not here |
+  |---|---|---|---|
+  | first-found | 79,326 | 25,485 | 0 |
+  | flat | 80,115 | 26,425 | 789 word, 940 `lt` |
+  | staged, `shr1` then `lt` (the l1 list) | 79,326 | 26,224 | 739 `lt` |
+  | staged, `lt` then `shr1` | 79,326 | 25,485 | 0 |
+
+  No table parses a class the first-found one does not. With `lt` third, 69,945 `lt` classes are spelled over
+  `shr1`-free operands in that stage and 25,671 in the last (186 of those parse once their operands are replaced
+  by their representatives). That list gives one fingerprint under the four enumeration orders, respells 74,469
+  classes (8585 larger, 9121 past size 9, none smaller; 24 add-free to not, 6470 back), and scores the same M as
+  the l1 list, 3180 under the loops' rules and 876 under the table alone, band by band (run
+  `2026-12-08-o2-table-ltfirst`): those four bands' scores do not see the 739 classes. The `lt` held-out file was
+  not scored under either list.
 - **For a ninth row:** a row added as a later stage spells only the classes no earlier stage reaches, which is
   the hybrid of the f3 section above by construction. Not run with nine operators.
