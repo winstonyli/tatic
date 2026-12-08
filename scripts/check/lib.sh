@@ -22,4 +22,5 @@ want() { # <case> <rc> <grep text> [args for the guard]
   { [ $rc = "$2" ] && echo "$out" | grep -q "$3"; } || fails "$1" $rc "$out"
 }
 finish() { [ $fail = 0 ] && echo "$(basename "$0" .sh): ok"; exit $fail; }
-not_test_code() { grep -vE '(^|/)tests(/|\.rs$)|_tests\.rs$|/testing/'; }
+test_path='(^|/)tests(/|\.rs$)|_tests\.rs$|/testing/'
+not_test_code() { grep -vE "$test_path"; }

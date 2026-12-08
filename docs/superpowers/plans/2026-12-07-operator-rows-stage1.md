@@ -465,8 +465,8 @@ Deviations 1 to 4 stood as written (the user's go, b1, named none).
   difference beyond the spread, so nothing is parked for it.
 - The final review (one reviewer, the whole range) found no behaviour change and one leftover, fixed in c0bb08b3:
   `rewrite/rules.rs#build_fixed_rules` built the fixed rules with bare operator numbers, which the guard did not see;
-  the guard now fails on `op(<digit>` too. Not fixed: operator numbers in test files (`machine/tests.rs`,
-  `search/tests.rs`), which the guard does not read.
+  the guard now fails on `op(<digit>` too. The operator numbers in five test files (184 of them) were named on
+  2026-12-07 (c3), and the guard's numeric rule now reads test code too.
 
 Rulings made while executing: the counter is its own file, `scripts/check/op_site_count.pl`; it tracks `()` and `[]`
 only when finding a test item's end (a `<<` would unbalance `<>`, and a `;` inside `<..>` is inside `[..]`); it blanks

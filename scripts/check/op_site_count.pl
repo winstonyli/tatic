@@ -3,7 +3,7 @@
 # `site <count> <file>` for a file whose non-test code names an operator in a `Node::Op(<names>, ..)` pattern, a
 # `matches!(<expr>, <pattern>)` test or a `[<names>].contains(&` list (each name once per source position), and
 # `numeric <file>:<line>` for `OP_INFO[<digit>`, `Node::Op(<digit>`, `Node::Op(<ident> @ <digit>` and `op(<digit>`
-# (`Term::op` or a local `op`).
+# (`Term::op` or a local `op`), test items included.
 use strict;
 use warnings;
 
@@ -31,6 +31,11 @@ for my $file (@ARGV) {
     # line comments, plain string and char literals hold no code: blank them, keeping every newline and offset (block
     # comments and raw strings are not blanked: church-bv's non-test code has none)
     $s =~ s{(//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])')}{ (my $b = $1) =~ s/[^\n]/ /g; $b }ge;
+    # a numeric operator id fails in test code too, so it is looked for before the test items are blanked
+    while ($s =~ /OP_INFO\[\s*\d|Node::Op\(\s*(?:\w+\s*@\s*\(?\s*)?\d|\bop\(\s*\d/g) {
+        my $line = 1 + (substr($s, 0, $-[0]) =~ tr/\n//);
+        print "numeric $file:$line\n";
+    }
     # a column-0 `#[cfg(test)]` or `#[test]` item is test code: blank it through its `{..}` body, or through a `;` met
     # outside every bracket before any `{`. An indented attribute is left alone (it would end at its impl's `}`).
     while ($s =~ /^#\[(?:cfg\(test\)|test)\]/mg) {
@@ -76,8 +81,4 @@ for my $file (@ARGV) {
     $mark->($-[1], $+[1]) while $s =~ /\[([^\[\]]*)\]\s*\.contains\(&/g;
     my $count = keys %at;
     print "site $count $file\n" if $count;
-    while ($s =~ /OP_INFO\[\s*\d|Node::Op\(\s*(?:\w+\s*@\s*\(?\s*)?\d|\bop\(\s*\d/g) {
-        my $line = 1 + (substr($s, 0, $-[0]) =~ tr/\n//);
-        print "numeric $file:$line\n";
-    }
 }

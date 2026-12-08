@@ -44,7 +44,7 @@ fn op_racing_threads_make_one_node_per_term() {
             out.extend(&next);
             level = next;
         }
-        let wide: Vec<Term> = out.iter().flat_map(|&a| out.iter().take(200).map(move |&b| Term::op(4, a, b))).collect();
+        let wide: Vec<Term> = out.iter().flat_map(|&a| out.iter().take(200).map(move |&b| Term::op(SUB, a, b))).collect();
         out.extend(wide);
         out
     };

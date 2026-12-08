@@ -8,15 +8,15 @@ pub fn laws_over_three_vectors_check_and_false_ones_fail() {
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
         for n in [1usize, 3] {
             // bitwise (x ^ y) ^ z = x ^ (y ^ z)
-            let (p, s) = bitwise_law_k(n, 3, &op(3, op(3, v(0), v(1)), v(2)), &op(3, v(0), op(3, v(1), v(2))));
+            let (p, s) = bitwise_law_k(n, 3, &op(XOR, op(XOR, v(0), v(1)), v(2)), &op(XOR, v(0), op(XOR, v(1), v(2))));
             job.lemmas.ck(&format!("xor assoc at n={n}"), &p, &s);
-            assert!(job.lemmas.holds(&bitwise_law_k(n, 3, &op(1, v(0), v(2)), &op(2, v(0), v(2))).0, &bitwise_law_k(n, 3, &op(1, v(0), v(2)), &op(2, v(0), v(2))).1).is_err());
+            assert!(job.lemmas.holds(&bitwise_law_k(n, 3, &op(AND, v(0), v(2)), &op(OR, v(0), v(2))).0, &bitwise_law_k(n, 3, &op(AND, v(0), v(2)), &op(OR, v(0), v(2))).1).is_err());
             // add associativity over three vectors, and a non-law
-            let (p, s) = rewrite_law(job, n, 3, &op(0, op(0, v(0), v(1)), v(2)), &op(0, v(0), op(0, v(1), v(2)))).expect("assoc");
+            let (p, s) = rewrite_law(job, n, 3, &op(ADD, op(ADD, v(0), v(1)), v(2)), &op(ADD, v(0), op(ADD, v(1), v(2)))).expect("assoc");
             job.lemmas.ck(&format!("add assoc at n={n}"), &p, &s);
-            let (p, s) = rewrite_law(job, n, 3, &op(0, op(0, v(2), v(0)), v(1)), &op(0, v(1), op(0, v(0), v(2)))).expect("comm+assoc");
+            let (p, s) = rewrite_law(job, n, 3, &op(ADD, op(ADD, v(2), v(0)), v(1)), &op(ADD, v(1), op(ADD, v(0), v(2)))).expect("comm+assoc");
             job.lemmas.ck(&format!("add comm assoc at n={n}"), &p, &s);
-            assert!(rewrite_law(job, n, 3, &op(0, v(0), v(2)), &op(0, v(0), v(1))).is_none());
+            assert!(rewrite_law(job, n, 3, &op(ADD, v(0), v(2)), &op(ADD, v(0), v(1))).is_none());
         }
     })
 }
@@ -28,23 +28,23 @@ pub fn rewrite_law_proves_add_conjectures_from_the_library_lemmas() {
     let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
     let n = 4;
     for (name, t1, t2) in [
-        ("or (add x 0) y = or y x", op(2, op(0, v(0), Term::ZERO), v(1)), op(2, v(1), v(0))),
-        ("xor (add x y) y = xor y (add y x)", op(3, op(0, v(0), v(1)), v(1)), op(3, v(1), op(0, v(1), v(0)))),
-        ("add (and x y) y = add y (and y x)", op(0, op(1, v(0), v(1)), v(1)), op(0, v(1), op(1, v(1), v(0)))),
+        ("or (add x 0) y = or y x", op(OR, op(ADD, v(0), Term::ZERO), v(1)), op(OR, v(1), v(0))),
+        ("xor (add x y) y = xor y (add y x)", op(XOR, op(ADD, v(0), v(1)), v(1)), op(XOR, v(1), op(ADD, v(1), v(0)))),
+        ("add (and x y) y = add y (and y x)", op(ADD, op(AND, v(0), v(1)), v(1)), op(ADD, v(1), op(AND, v(1), v(0)))),
     ] {
         let (p, s) = rewrite_law(job, n, 2, &t1, &t2).unwrap_or_else(|| panic!("{name}: no rewrite proof"));
         job.lemmas.ck(name, &p, &s);
     }
     // associativity instances, including one that needs reordering as well
     for (name, t1, t2) in [
-        ("add (add x y) y = add x (add y y)", op(0, op(0, v(0), v(1)), v(1)), op(0, v(0), op(0, v(1), v(1)))),
-        ("add (add y y) x = add (add x y) y", op(0, op(0, v(1), v(1)), v(0)), op(0, op(0, v(0), v(1)), v(1))),
+        ("add (add x y) y = add x (add y y)", op(ADD, op(ADD, v(0), v(1)), v(1)), op(ADD, v(0), op(ADD, v(1), v(1)))),
+        ("add (add y y) x = add (add x y) y", op(ADD, op(ADD, v(1), v(1)), v(0)), op(ADD, op(ADD, v(0), v(1)), v(1))),
     ] {
         let (p, s) = rewrite_law(job, n, 2, &t1, &t2).unwrap_or_else(|| panic!("{name}: no rewrite proof"));
         job.lemmas.ck(name, &p, &s);
     }
     // a false law is refused by the truth-table pre-check
-    assert!(rewrite_law(job, n, 2, &op(0, v(0), v(1)), &op(0, v(0), v(0))).is_none());
+    assert!(rewrite_law(job, n, 2, &op(ADD, v(0), v(1)), &op(ADD, v(0), v(0))).is_none());
 }
 
 #[test]
@@ -53,18 +53,18 @@ pub fn a_law_over_lemma_entries_checks_against_the_replayed_table() {
     tatic_kernel::scoped(|| {
         let v = |i: usize| Term::v(i);
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
-        let (p, s) = rewrite_law(job, 2, 3, &op(0, op(0, v(2), v(0)), v(1)), &op(0, v(1), op(0, v(0), v(2)))).expect("comm+assoc");
+        let (p, s) = rewrite_law(job, 2, 3, &op(ADD, op(ADD, v(2), v(0)), v(1)), &op(ADD, v(1), op(ADD, v(0), v(2)))).expect("comm+assoc");
         assert!(!job.lemmas.table.globals.is_empty(), "no lemma was proved");
         assert!(check(&Ctx::new(), &p, &s).is_err(), "a proof citing lemma entries needs the table");
         job.lemmas.ck("over entries", &p, &s);
         // a machine proof's case lemmas are entries too
-        let add = |a: Term, b: Term| op(0, a, b);
+        let add = |a: Term, b: Term| op(ADD, a, b);
         let (pm, sm) = add_tree_law(job, 2, 3, &add(add(v(0), v(1)), v(2)), &add(v(0), add(v(1), v(2)))).expect("assoc3");
         assert!(check(&Ctx::new(), &pm, &sm).is_err(), "the machine proof's lemmas are not entries");
         job.lemmas.ck("machine over entries", &pm, &sm);
         // a lemma whose proof cites entries before it: a rule proved through a machine proof
         let before = job.lemmas.table.globals.len();
-        let (l, r) = (add(op(4, v(0), v(1)), v(2)), add(op(4, v(2), v(1)), v(0)));
+        let (l, r) = (add(op(SUB, v(0), v(1)), v(2)), add(op(SUB, v(2), v(1)), v(0)));
         let (pr, sr) = shared_lemma(job, "nested".into(), |job| prove_rule(job, 2, 3, &l, &r).expect("rule"));
         assert!(job.lemmas.table.globals.len() >= before + 2, "the rule's proof proved no lemma of its own");
         // every entry proves again from nothing, in order, to the same statement, and the laws check against that table
@@ -94,17 +94,17 @@ pub fn carry_chain_builder_finds_the_constant_carry() {
     let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
     for n in [1usize, 2, 4] {
         for (name, t1, t2) in [
-            ("add x (xor x -1) = -1", op(0, v(0), op(3, v(0), Term::ONES)), Term::ONES),
-            ("add (xor -1 y) y = -1", op(0, op(3, Term::ONES, v(1)), v(1)), Term::ONES),
-            ("add x 0 = x", op(0, v(0), Term::ZERO), v(0)),
-            ("add (and x 0) y = y", op(0, op(1, v(0), Term::ZERO), v(1)), v(1)),
+            ("add x (xor x -1) = -1", op(ADD, v(0), op(XOR, v(0), Term::ONES)), Term::ONES),
+            ("add (xor -1 y) y = -1", op(ADD, op(XOR, Term::ONES, v(1)), v(1)), Term::ONES),
+            ("add x 0 = x", op(ADD, v(0), Term::ZERO), v(0)),
+            ("add (and x 0) y = y", op(ADD, op(AND, v(0), Term::ZERO), v(1)), v(1)),
         ] {
             let (p, s) = carry_chain_law(n, &t1, &t2).unwrap_or_else(|| panic!("{name}: no constant carry"));
             ck(&format!("{name} at n={n}"), &p, &s);
         }
         // no constant carry exists for these
-        assert!(carry_chain_law(n, &op(0, v(0), v(1)), &op(0, v(1), v(0))).is_none());
-        assert!(carry_chain_law(n, &op(0, v(0), Term::ONES), &v(0)).is_none());
+        assert!(carry_chain_law(n, &op(ADD, v(0), v(1)), &op(ADD, v(1), v(0))).is_none());
+        assert!(carry_chain_law(n, &op(ADD, v(0), Term::ONES), &v(0)).is_none());
     }
 }
 

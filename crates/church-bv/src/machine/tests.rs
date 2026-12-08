@@ -67,10 +67,10 @@ pub fn state_encoding_search_handles_bitwise_leaves_three_vectors_and_four_leave
     tatic_kernel::scoped(|| {
         let v = |i: usize| Term::v(i);
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
-        let add = |a: Term, b: Term| op(0, a, b);
+        let add = |a: Term, b: Term| op(ADD, a, b);
         for n in [1usize, 2, 4] {
             // x & y + x | y = x + y: the leaves are bitwise terms
-            let t1 = add(op(1, v(0), v(1)), op(2, v(0), v(1)));
+            let t1 = add(op(AND, v(0), v(1)), op(OR, v(0), v(1)));
             let t2 = add(v(0), v(1));
             let (p, s) = add_tree_law(job, n, 2, &t1, &t2).expect("and+or");
             job.lemmas.ck(&format!("and+or at n={n}"), &p, &s);
@@ -95,7 +95,7 @@ pub fn symmetric_encoding_handles_unequal_carry_counts_bare_leaves_and_five_leav
     tatic_kernel::scoped(|| {
         let v = |i: usize| Term::v(i);
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
-        let add = |a: Term, b: Term| op(0, a, b);
+        let add = |a: Term, b: Term| op(ADD, a, b);
         for n in [1usize, 2, 4] {
             // one add against two: the zero leaf adds a carry that never fires
             let (p, s) = add_tree_law(job, n, 2, &add(v(1), Term::ONES), &add(Term::ONES, add(v(1), Term::ZERO))).expect("unequal counts");
@@ -103,7 +103,7 @@ pub fn symmetric_encoding_handles_unequal_carry_counts_bare_leaves_and_five_leav
             // a bare leaf is a sum with no carries
             let (p, s) = add_tree_law(job, n, 2, &v(1), &add(v(1), Term::ZERO)).expect("bare leaf");
             job.lemmas.ck(&format!("y = y + 0 at n={n}"), &p, &s);
-            let (p, s) = add_tree_law(job, n, 2, &op(3, v(0), Term::ONES), &add(op(3, v(0), Term::ONES), Term::ZERO)).expect("bare bitwise leaf");
+            let (p, s) = add_tree_law(job, n, 2, &op(XOR, v(0), Term::ONES), &add(op(XOR, v(0), Term::ONES), Term::ZERO)).expect("bare bitwise leaf");
             job.lemmas.ck(&format!("x^-1 = (x^-1) + 0 at n={n}"), &p, &s);
             assert!(add_tree_law(job, n, 2, &v(1), &add(v(1), Term::ONES)).is_none());
             // five leaves, four carries
@@ -135,22 +135,22 @@ pub fn sub_computes_is_good_and_its_laws_are_found_by_the_encoding_search() {
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
         for n in [1usize, 2, 4] {
             for (name, k, l, r) in [
-                ("x - x = 0", 2, op(4, v(0), v(0)), Term::ZERO),
-                ("x - 0 = x", 2, op(4, v(0), Term::ZERO), v(0)),
-                ("(x + y) - y = x", 2, op(4, op(0, v(0), v(1)), v(1)), v(0)),
-                ("(x - y) + y = x", 2, op(0, op(4, v(0), v(1)), v(1)), v(0)),
-                ("(x - y) - z = x - (y + z)", 3, op(4, op(4, v(0), v(1)), v(2)), op(4, v(0), op(0, v(1), v(2)))),
-                ("0 - x = ~(x + -1)", 2, op(4, Term::ZERO, v(0)), op(3, op(0, v(0), Term::ONES), Term::ONES)),
-                ("~(x + y) = ~x - y", 2, op(3, op(0, v(0), v(1)), Term::ONES), op(4, op(3, v(0), Term::ONES), v(1))),
-                ("(x & y) + (x | y) = x + y, bitwise nodes inside the machine", 2, op(0, op(1, v(0), v(1)), op(2, v(0), v(1))), op(0, v(0), v(1))),
-                ("x - (y - z) = (x - y) + z", 3, op(4, v(0), op(4, v(1), v(2))), op(0, op(4, v(0), v(1)), v(2))),
+                ("x - x = 0", 2, op(SUB, v(0), v(0)), Term::ZERO),
+                ("x - 0 = x", 2, op(SUB, v(0), Term::ZERO), v(0)),
+                ("(x + y) - y = x", 2, op(SUB, op(ADD, v(0), v(1)), v(1)), v(0)),
+                ("(x - y) + y = x", 2, op(ADD, op(SUB, v(0), v(1)), v(1)), v(0)),
+                ("(x - y) - z = x - (y + z)", 3, op(SUB, op(SUB, v(0), v(1)), v(2)), op(SUB, v(0), op(ADD, v(1), v(2)))),
+                ("0 - x = ~(x + -1)", 2, op(SUB, Term::ZERO, v(0)), op(XOR, op(ADD, v(0), Term::ONES), Term::ONES)),
+                ("~(x + y) = ~x - y", 2, op(XOR, op(ADD, v(0), v(1)), Term::ONES), op(SUB, op(XOR, v(0), Term::ONES), v(1))),
+                ("(x & y) + (x | y) = x + y, bitwise nodes inside the machine", 2, op(ADD, op(AND, v(0), v(1)), op(OR, v(0), v(1))), op(ADD, v(0), v(1))),
+                ("x - (y - z) = (x - y) + z", 3, op(SUB, v(0), op(SUB, v(1), v(2))), op(ADD, op(SUB, v(0), v(1)), v(2))),
             ] {
                 let (p, s) = add_tree_law(job, n, k, &l, &r).unwrap_or_else(|| panic!("{name}: no encoding"));
                 job.lemmas.ck(&format!("{name} at n={n}"), &p, &s);
             }
             // false laws have none
-            assert!(add_tree_law(job, n, 2, &op(4, v(0), v(1)), &op(4, v(1), v(0))).is_none());
-            assert!(add_tree_law(job, n, 2, &op(4, v(0), v(1)), &op(0, v(0), v(1))).is_none() || n == 1);
+            assert!(add_tree_law(job, n, 2, &op(SUB, v(0), v(1)), &op(SUB, v(1), v(0))).is_none());
+            assert!(add_tree_law(job, n, 2, &op(SUB, v(0), v(1)), &op(ADD, v(0), v(1))).is_none() || n == 1);
         }
     })
 }
@@ -162,7 +162,7 @@ pub fn plain_steps_match_the_kernel_gates() {
     tatic_kernel::scoped(|| {
         let (v, op) = (|i: usize| Term::v(i), |o: usize, a: Term, b: Term| Term::op(o, a, b));
         let gops = GoodOps;
-        for term in [op(ADD, op(XOR, v(0), Term::ONES), v(1)), op(SUB, v(0), op(AND, v(0), v(1))), op(5, op(ADD, v(0), v(1)), op(OR, v(1), v(0))), op(ADD, op(ADD, v(0), v(1)), op(SUB, v(1), v(0)))] {
+        for term in [op(ADD, op(XOR, v(0), Term::ONES), v(1)), op(SUB, v(0), op(AND, v(0), v(1))), op(LT, op(ADD, v(0), v(1)), op(OR, v(1), v(0))), op(ADD, op(ADD, v(0), v(1)), op(SUB, v(1), v(0)))] {
             let m = Machine::parse(&term).unwrap();
             let (k, c) = (2, m.carries());
             for r in 0..1usize << (k + c) {
@@ -233,7 +233,7 @@ pub fn lt_computes_and_its_laws_are_found_by_the_encoding_search() {
         // lt x x = lt y y; and an operand-order law with a carry on both sides
         let laws = [
             ("lt x x = lt y y", lt(Term::v(0), Term::v(0)), lt(Term::v(1), Term::v(1))),
-            ("lt (and x y) (or x y) = lt (and y x) (or y x)", lt(op(1, v(0), v(1)), op(2, v(0), v(1))), lt(op(1, v(1), v(0)), op(2, v(1), v(0)))),
+            ("lt (and x y) (or x y) = lt (and y x) (or y x)", lt(op(AND, v(0), v(1)), op(OR, v(0), v(1))), lt(op(AND, v(1), v(0)), op(OR, v(1), v(0)))),
         ];
         for (name, t1, t2) in &laws {
             let (p, s) = add_tree_law(job, n, 2, t1, t2).unwrap_or_else(|| panic!("no proof: {name}"));
@@ -243,14 +243,14 @@ pub fn lt_computes_and_its_laws_are_found_by_the_encoding_search() {
         // the add's carry): the encoding over all states already finds them, since the start states' classes ignore those states
         for (name, t1, t2) in [
             ("lt x 0 = lt y 0", lt(Term::v(0), Term::ZERO), lt(Term::v(1), Term::ZERO)),
-            ("lt (x+y) x = lt (x+y) y", lt(op(0, v(0), v(1)), Term::v(0)), lt(op(0, v(0), v(1)), Term::v(1))),
+            ("lt (x+y) x = lt (x+y) y", lt(op(ADD, v(0), v(1)), Term::v(0)), lt(op(ADD, v(0), v(1)), Term::v(1))),
         ] {
             let (p, s) = add_tree_law(job, n, 2, &t1, &t2).unwrap_or_else(|| panic!("no proof: {name}"));
             job.lemmas.ck(name, &p, &s);
         }
         // false laws are not proved: by the plausibility screen, and a wrong proof would not check
         assert!(add_tree_law(job, n, 2, &lt(Term::v(0), Term::v(1)), &lt(Term::v(1), Term::v(0))).is_none());
-        assert!(add_tree_law(job, n, 2, &lt(Term::v(0), Term::v(1)), &lt(Term::v(0), op(0, v(1), Term::ONES))).is_none());
+        assert!(add_tree_law(job, n, 2, &lt(Term::v(0), Term::v(1)), &lt(Term::v(0), op(ADD, v(1), Term::ONES))).is_none());
     })
 }
 
@@ -325,16 +325,16 @@ pub fn shifts_inside_sums_are_machines_and_their_laws_check() {
     tatic_kernel::scoped(|| {
         let v = |i: usize| Term::v(i);
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
-        let shl = |a: Term| op(6, a, Term::ZERO);
+        let shl = |a: Term| op(SHL1, a, Term::ZERO);
         let n = 4usize;
         let laws = [
-            ("shl1 x = add x x", shl(v(0)), op(0, v(0), v(0))),
-            ("shl1 (add x y) = add (shl1 x) (shl1 y)", shl(op(0, v(0), v(1))), op(0, shl(v(0)), shl(v(1)))),
-            ("shl1 (sub x y) = sub (shl1 x) (shl1 y)", shl(op(4, v(0), v(1))), op(4, shl(v(0)), shl(v(1)))),
-            ("shl1 (shl1 x) = add (add x x) (add x x)", shl(shl(v(0))), op(0, op(0, v(0), v(0)), op(0, v(0), v(0)))),
-            ("add x (shl1 x) = add (shl1 x) x", op(0, v(0), shl(v(0))), op(0, shl(v(0)), v(0))),
-            ("add (shl1 x) y = add y (shl1 x)", op(0, shl(v(0)), v(1)), op(0, v(1), shl(v(0)))),
-            ("shl1 (xor x y) = xor (shl1 x) (shl1 y)", shl(op(3, v(0), v(1))), op(3, shl(v(0)), shl(v(1)))),
+            ("shl1 x = add x x", shl(v(0)), op(ADD, v(0), v(0))),
+            ("shl1 (add x y) = add (shl1 x) (shl1 y)", shl(op(ADD, v(0), v(1))), op(ADD, shl(v(0)), shl(v(1)))),
+            ("shl1 (sub x y) = sub (shl1 x) (shl1 y)", shl(op(SUB, v(0), v(1))), op(SUB, shl(v(0)), shl(v(1)))),
+            ("shl1 (shl1 x) = add (add x x) (add x x)", shl(shl(v(0))), op(ADD, op(ADD, v(0), v(0)), op(ADD, v(0), v(0)))),
+            ("add x (shl1 x) = add (shl1 x) x", op(ADD, v(0), shl(v(0))), op(ADD, shl(v(0)), v(0))),
+            ("add (shl1 x) y = add y (shl1 x)", op(ADD, shl(v(0)), v(1)), op(ADD, v(1), shl(v(0)))),
+            ("shl1 (xor x y) = xor (shl1 x) (shl1 y)", shl(op(XOR, v(0), v(1))), op(XOR, shl(v(0)), shl(v(1)))),
         ];
         for (name, t1, t2) in &laws {
             let (p, s) = add_tree_law(job, n, 2, t1, t2).unwrap_or_else(|| panic!("no proof: {name}"));
@@ -342,7 +342,7 @@ pub fn shifts_inside_sums_are_machines_and_their_laws_check() {
         }
         // false laws get no proof
         assert!(add_tree_law(job, n, 2, &shl(v(0)), &v(0)).is_none());
-        assert!(add_tree_law(job, n, 2, &shl(v(0)), &op(0, v(0), v(1))).is_none());
+        assert!(add_tree_law(job, n, 2, &shl(v(0)), &op(ADD, v(0), v(1))).is_none());
     })
 }
 
@@ -361,17 +361,17 @@ pub fn multiplication_by_constants_as_shift_and_add_machines() {
     tatic_kernel::scoped(|| {
         let v = |i: usize| Term::v(i);
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
-        let shl = |a: Term| op(6, a, Term::ZERO);
+        let shl = |a: Term| op(SHL1, a, Term::ZERO);
         let n = 4usize;
         let laws = [
-            ("3x = x + 2x, written both ways", mul_const(3, &v(0)), op(0, shl(v(0)), v(0))),
-            ("2x = x + x", mul_const(2, &v(0)), op(0, v(0), v(0))),
+            ("3x = x + 2x, written both ways", mul_const(3, &v(0)), op(ADD, shl(v(0)), v(0))),
+            ("2x = x + x", mul_const(2, &v(0)), op(ADD, v(0), v(0))),
             ("6x = 2 * 3x", mul_const(6, &v(0)), shl(mul_const(3, &v(0)))),
-            ("5x = 4x + x", mul_const(5, &v(0)), op(0, v(0), shl(shl(v(0))))),
-            ("7x = 8x - x", mul_const(7, &v(0)), op(4, shl(shl(shl(v(0)))), v(0))),
-            ("3 (x + y) = 3x + 3y", mul_const(3, &op(0, v(0), v(1))), op(0, mul_const(3, &v(0)), mul_const(3, &v(1)))),
-            ("3 (x - y) = 3x - 3y", mul_const(3, &op(4, v(0), v(1))), op(4, mul_const(3, &v(0)), mul_const(3, &v(1)))),
-            ("(x + y) + 2 (x + y) = 3x + 3y", op(0, op(0, v(0), v(1)), shl(op(0, v(0), v(1)))), op(0, mul_const(3, &v(0)), mul_const(3, &v(1)))),
+            ("5x = 4x + x", mul_const(5, &v(0)), op(ADD, v(0), shl(shl(v(0))))),
+            ("7x = 8x - x", mul_const(7, &v(0)), op(SUB, shl(shl(shl(v(0)))), v(0))),
+            ("3 (x + y) = 3x + 3y", mul_const(3, &op(ADD, v(0), v(1))), op(ADD, mul_const(3, &v(0)), mul_const(3, &v(1)))),
+            ("3 (x - y) = 3x - 3y", mul_const(3, &op(SUB, v(0), v(1))), op(SUB, mul_const(3, &v(0)), mul_const(3, &v(1)))),
+            ("(x + y) + 2 (x + y) = 3x + 3y", op(ADD, op(ADD, v(0), v(1)), shl(op(ADD, v(0), v(1)))), op(ADD, mul_const(3, &v(0)), mul_const(3, &v(1)))),
         ];
         for (name, t1, t2) in &laws {
             assert!(t1.is_law(t2, 2), "{name} is not a law");

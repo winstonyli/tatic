@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# op_site_check_check.sh: op_site_check.sh counts operator names in Node::Op patterns, matches! tests and contains lists outside test code, against its allowlist, and fails on numeric operator ids; every case runs with LF and with CRLF files (throwaway git repo).
+# op_site_check_check.sh: op_site_check.sh counts operator names in Node::Op patterns, matches! tests and contains lists outside test code, against its allowlist, and fails on numeric operator ids, test code included; every case runs with LF and with CRLF files (throwaway git repo).
 . "$(dirname "$0")/lib.sh"; repo op_site_check.sh
 cp "$here/op_site_count.pl" scripts/check/
 src=crates/church-bv/src
@@ -39,6 +39,11 @@ cas "a cfg(test) fn with statements is skipped" 0 'ok' '' $a $'#[cfg(test)]\nfn 
 cas "a one-line cfg(test) fn ends at its brace" 1 'a.rs has 2' '' $a $'#[cfg(test)]\nfn g() {}\n'"$hit"
 cas "a ; inside a test fn's array type is not its end" 0 'ok' '' $a $'#[cfg(test)]\nfn g(x: [u8; 2]) { matches!(o, ADD); }'
 cas "a tests.rs file is skipped" 0 'ok' '' $src/foo/tests.rs "$hit"
+cas "a number in a tests.rs file fails" 1 'numeric' '' $src/foo/tests.rs 'fn f() { op(3, a, b); }'
+cas "a number in a cfg(test) module fails" 1 'a.rs:3' '' $a $'#[cfg(test)]
+mod tests {
+    fn g() { op(3, a, b); }
+}'
 cas "another crate is skipped" 0 'ok' '' crates/other/src/a.rs "$hit"
 cas "an indented cfg(test) method skips nothing" 1 'a.rs has 2' '' $a $'impl T {\n    #[cfg(test)]\n    fn g(&self) {}\n    '"$hit"$'\n}'
 cas "a cfg(test) type ends at its ;" 1 'a.rs has 2' '' $a $'#[cfg(test)]\ntype X = [u8; 2];\n'"$hit"

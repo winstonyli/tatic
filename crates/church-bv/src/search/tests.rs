@@ -90,7 +90,7 @@ pub(super) fn rule_miner() {
 pub fn bitwise_law_proves_shift_laws_and_rejects_false_ones() {
     tatic_kernel::scoped(|| {
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
-        let shl = |a: Term| op(6, a, Term::ZERO);
+        let shl = |a: Term| op(SHL1, a, Term::ZERO);
         let (x, y) = (Term::v(0), Term::v(1));
         for n in [3, 4] {
             for o in 1..=3 {
@@ -132,14 +132,14 @@ pub fn rewrite_law_proves_lt_laws() {
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
         let n = 4;
         for (name, t1, t2) in [
-            ("lt (x + 0) y = lt x y", op(5, op(0, x, Term::ZERO), y), op(5, x, y)),
-            ("lt (x + y) y = lt (y + x) y", op(5, op(0, x, y), y), op(5, op(0, y, x), y)),
-            ("lt (x + y) (x + x) = lt (y + x) (x + x)", op(5, op(0, x, y), op(0, x, x)), op(5, op(0, y, x), op(0, x, x))),
+            ("lt (x + 0) y = lt x y", op(LT, op(ADD, x, Term::ZERO), y), op(LT, x, y)),
+            ("lt (x + y) y = lt (y + x) y", op(LT, op(ADD, x, y), y), op(LT, op(ADD, y, x), y)),
+            ("lt (x + y) (x + x) = lt (y + x) (x + x)", op(LT, op(ADD, x, y), op(ADD, x, x)), op(LT, op(ADD, y, x), op(ADD, x, x))),
         ] {
             let (p, s) = rewrite_law(job, n, 2, &t1, &t2).unwrap_or_else(|| panic!("{name}: no proof"));
             job.lemmas.ck(name, &p, &s);
         }
-        assert!(rewrite_law(job, n, 2, &op(5, x, y), &op(5, y, x)).is_none());
+        assert!(rewrite_law(job, n, 2, &op(LT, x, y), &op(LT, y, x)).is_none());
     })
 }
 
@@ -181,16 +181,16 @@ pub fn shr_mask_proves_root_shift_laws_over_arithmetic_and_rejects_false_ones() 
     tatic_kernel::scoped(|| {
         let v = Term::v;
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
-        let shr = |a: Term| op(7, a, Term::ZERO);
+        let shr = |a: Term| op(SHR1, a, Term::ZERO);
         let laws = [
             // closed argument: shr1 1 = 0
-            (Term::ZERO, shr(op(4, Term::ZERO, Term::ONES))),
+            (Term::ZERO, shr(op(SUB, Term::ZERO, Term::ONES))),
             // the arguments differ only in bit 0
-            (shr(op(0, v(0), v(0))), shr(op(4, op(0, v(0), v(0)), Term::ONES))),
-            (shr(op(0, op(4, v(0), Term::ONES), v(1))), shr(op(4, op(0, v(0), v(1)), Term::ONES))),
+            (shr(op(ADD, v(0), v(0))), shr(op(SUB, op(ADD, v(0), v(0)), Term::ONES))),
+            (shr(op(ADD, op(SUB, v(0), Term::ONES), v(1))), shr(op(SUB, op(ADD, v(0), v(1)), Term::ONES))),
             // shifts the rewriter pushes down to atoms (`shr1 (1)`, `shr1 -1`): closed by the mask on the original sides
-            (Term::ZERO, shr(op(1, op(4, Term::ZERO, Term::ONES), v(1)))),
-            (shr(op(1, op(3, v(0), v(1)), v(0))), shr(op(1, v(0), op(3, v(1), Term::ONES)))),
+            (Term::ZERO, shr(op(AND, op(SUB, Term::ZERO, Term::ONES), v(1)))),
+            (shr(op(AND, op(XOR, v(0), v(1)), v(0))), shr(op(AND, v(0), op(XOR, v(1), Term::ONES)))),
         ];
         for n in [1usize, 3, 4] {
             for (l, r) in &laws {
@@ -199,7 +199,7 @@ pub fn shr_mask_proves_root_shift_laws_over_arithmetic_and_rejects_false_ones() 
             }
         }
         // not laws: the arguments differ above bit 0
-        for (l, r) in [(shr(op(0, v(0), v(1))), shr(op(0, v(0), v(0)))), (Term::ZERO, shr(op(0, v(0), Term::ONES)))] {
+        for (l, r) in [(shr(op(ADD, v(0), v(1))), shr(op(ADD, v(0), v(0)))), (Term::ZERO, shr(op(ADD, v(0), Term::ONES)))] {
             assert!(rewrite_law(job, 4, 2, &l, &r).is_none(), "{} = {}", l.show(), r.show());
         }
     })
@@ -215,11 +215,11 @@ pub fn encoding_search_rediscovers_library_lemmas_from_statements() {
         let v = Term::v;
         let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
         let laws = [
-            ("add x 0 = x", 1, op(0, v(0), Term::ZERO), v(0)),
-            ("add 0 x = x", 1, op(0, Term::ZERO, v(0)), v(0)),
-            ("add x y = add y x", 2, op(0, v(0), v(1)), op(0, v(1), v(0))),
-            ("add x ~x = -1", 1, op(0, v(0), op(3, v(0), Term::ONES)), Term::ONES),
-            ("add (add x y) z = add x (add y z)", 3, op(0, op(0, v(0), v(1)), v(2)), op(0, v(0), op(0, v(1), v(2)))),
+            ("add x 0 = x", 1, op(ADD, v(0), Term::ZERO), v(0)),
+            ("add 0 x = x", 1, op(ADD, Term::ZERO, v(0)), v(0)),
+            ("add x y = add y x", 2, op(ADD, v(0), v(1)), op(ADD, v(1), v(0))),
+            ("add x ~x = -1", 1, op(ADD, v(0), op(XOR, v(0), Term::ONES)), Term::ONES),
+            ("add (add x y) z = add x (add y z)", 3, op(ADD, op(ADD, v(0), v(1)), v(2)), op(ADD, v(0), op(ADD, v(1), v(2)))),
         ];
         for n in [1usize, 3, 4] {
             for (name, k, l, r) in &laws {
@@ -228,7 +228,7 @@ pub fn encoding_search_rediscovers_library_lemmas_from_statements() {
             }
         }
         // a non-law is refused
-        assert!(add_tree_law(job, 4, 2, &op(0, v(0), v(1)), &op(0, v(0), v(0))).is_none());
+        assert!(add_tree_law(job, 4, 2, &op(ADD, v(0), v(1)), &op(ADD, v(0), v(0))).is_none());
     })
 }
 

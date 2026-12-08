@@ -6,15 +6,15 @@ pub fn bitwise_law_proves_true_laws_and_rejects_false_ones() {
     let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
     for n in [1usize, 2, 4] {
         for (name, t1, t2) in [
-            ("and x y = and y x", op(1, v(0), v(1)), op(1, v(1), v(0))),
-            ("xor x x = 0", op(3, v(0), v(0)), Term::ZERO),
-            ("or x -1 = -1", op(2, v(0), Term::ONES), Term::ONES),
-            ("and x (or x y) = x", op(1, v(0), op(2, v(0), v(1))), v(0)),
+            ("and x y = and y x", op(AND, v(0), v(1)), op(AND, v(1), v(0))),
+            ("xor x x = 0", op(XOR, v(0), v(0)), Term::ZERO),
+            ("or x -1 = -1", op(OR, v(0), Term::ONES), Term::ONES),
+            ("and x (or x y) = x", op(AND, v(0), op(OR, v(0), v(1))), v(0)),
         ] {
             let (p, s) = bitwise_law(n, &t1, &t2);
             ck(&format!("{name} at n={n}"), &p, &s);
         }
-        for (name, t1, t2) in [("and x y = or x y", op(1, v(0), v(1)), op(2, v(0), v(1))), ("xor x x = -1", op(3, v(0), v(0)), Term::ONES)] {
+        for (name, t1, t2) in [("and x y = or x y", op(AND, v(0), v(1)), op(OR, v(0), v(1))), ("xor x x = -1", op(XOR, v(0), v(0)), Term::ONES)] {
             let (p, s) = bitwise_law(n, &t1, &t2);
             assert!(holds(&p, &s).is_err(), "false law `{name}` must be rejected at n={n}");
         }
