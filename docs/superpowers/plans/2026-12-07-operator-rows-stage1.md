@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Operator rows, stage 1: gate rows and the cap Implementation Plan
@@ -443,3 +443,34 @@ fn one_sort_orders_commuting_children_only() {
   `GoodOps`, `gops`, `OP_INFO`, `BIT_OPS`, "index of 4 or more" and "ninth operator", fix stale wording or "held for"
   lines, and list what was fixed or found stale. The closing report carries the run id, rules 9 of 9, the work counts
   and the instruction-count ratio.
+
+## Outcome (2026-12-07)
+
+Done in commits 12e3ebe8 (t1), d42b9c89 (t2), f198ba58 (t3), f5274127 and a5cf3524 (t4), c0bb08b3 (review fixes).
+Deviations 1 to 4 stood as written (the user's go, b1, named none).
+
+- Task 1, the falsifier: `gate_circuit` and `gate_witness` were node-equal to `and_`, `or_`, `xor_` and to `good2`'s
+  proofs, and the word-wide forms equal at widths 1 to 8, before the old side was deleted; all 16 truth tables build a
+  gate that computes its table and a witness the kernel checks (`every_truth_table_builds_a_checked_gate`, kept).
+- Suites: base 213 (church-bv) and 74 (tatic-wasm) `--lib` tests (run `2026-12-07-rows1-base`); at the end 215 and
+  76, and 294 with the integration tests (run `2026-12-07-rows1-suite`); `tree_proof_terms_are_pinned` unchanged.
+- The counted gate (run `2026-12-07-rows1-gate-ab`, salts 1 to 3, `JOBS=2`, memory cap 16 GB, peak 8.5 GB; rows in
+  `docs/runs/2026-12-07/rows1-gate.txt`): A is 79d389f8, B is a5cf3524. Rules same in 9 of 9 loops in the A/A and in
+  the A/B; M 341 and held-out 3573 in every arm; `walk` 191,323,045 in every arm; `match` and `op` differ between A
+  and B by at most 9 ppm in a salt, the order of A against its copy (5 ppm). So the layout at 8 rows is unchanged and the gate is
+  "same". B predates c0bb08b3, which replaces operator numbers by their constants in `build_fixed_rules` and changes
+  no value.
+- The memo-lookup cost (Task 5 Step 4): `tree_proof_terms_are_pinned` under `icount.ps1`, 12 runs each on CPU 4:
+  A best 930.2 M, median 934.8 M instructions; B best 931.6 M, median 933.9 M; spread 0.2 to 0.5% of best. No
+  difference beyond the spread, so nothing is parked for it.
+- The final review (one reviewer, the whole range) found no behaviour change and one leftover, fixed in c0bb08b3:
+  `rewrite/rules.rs#build_fixed_rules` built the fixed rules with bare operator numbers, which the guard did not see;
+  the guard now fails on `op(<digit>` too. Not fixed: operator numbers in test files (`machine/tests.rs`,
+  `search/tests.rs`), which the guard does not read.
+
+Rulings made while executing: the counter is its own file, `scripts/check/op_site_count.pl`; it tracks `()` and `[]`
+only when finding a test item's end (a `<<` would unbalance `<>`, and a `;` inside `<..>` is inside `[..]`); it blanks
+line comments and plain literals before counting; the `PARKED.md` entry on unguarded bare constants landed with the
+guard it cites (t4), not in t2; Task 2's tests and code were changed in one step (its red state was the compile
+errors of Task 1's names); the gate ran at the 16 GB cap the earlier counted gates used, not 26 GB (free memory was
+21 GB; the peak was 8.5 GB).

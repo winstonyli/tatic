@@ -1,0 +1,30 @@
+== aa
+salt 1 A: exit 0 s1_A wall=143.1s jobcpu=245.19s procs=3 stragglers=0 peakproc=2823MB peakjob=4047MB peakws=2621MB other=85% others=0 rtp=False exit=0
+salt 1 B: exit 0 s1_B wall=140.4s jobcpu=245.08s procs=3 stragglers=0 peakproc=3080MB peakjob=4275MB peakws=2813MB other=85% others=0 rtp=False exit=0
+salt 1: M A 112 B 112; held A 1263 B 1263; jobcpu A 245.19 B 245.08; work A walk=60521501 match=419313381 op=167072865 B walk=60521501 match=419315604 op=167072825
+salt 2 B: exit 0 s2_B wall=304.0s jobcpu=469.67s procs=3 stragglers=0 peakproc=2823MB peakjob=4045MB peakws=2689MB other=89% others=0 rtp=False exit=0
+salt 2 A: exit 0 s2_A wall=297.6s jobcpu=461.64s procs=3 stragglers=0 peakproc=2567MB peakjob=3777MB peakws=2446MB other=90% others=0 rtp=False exit=0
+salt 2: M A 112 B 112; held A 1117 B 1117; jobcpu A 461.64 B 469.67; work A walk=62044239 match=457700660 op=185005762 B walk=62044239 match=457699416 op=185005770
+salt 3 A: exit 0 s3_A wall=286.9s jobcpu=515.89s procs=3 stragglers=0 peakproc=2823MB peakjob=4169MB peakws=2742MB other=85% others=0 rtp=False exit=0
+salt 3 B: exit 0 s3_B wall=271.1s jobcpu=504.97s procs=3 stragglers=0 peakproc=2567MB peakjob=3903MB peakws=2487MB other=84% others=0 rtp=False exit=0
+salt 3: M A 117 B 117; held A 1193 B 1193; jobcpu A 515.89 B 504.97; work A walk=68757305 match=489440849 op=181972218 B walk=68757305 match=489439012 op=181972236
+total A: M 341; held 3573; wall 728 s, job cpu 1223 s; memo peak 37602 terms; peakproc max 2823; work walk=191323045 match=1366454890 op=534050845
+total B: M 341; held 3573; wall 716 s, job cpu 1220 s; memo peak 37602 terms; peakproc max 3080; work walk=191323045 match=1366454032 op=534050831
+streams_ab: rules same in 9 of 9 loops; 0 of 6 arms failed
+streams_ab: rules same in 9 of 9 loops; 0 of 6 arms failed
+held_lt A 8712 B 8712
+== ab
+salt 1 A: exit 0 s1_A wall=156.7s jobcpu=398.84s procs=3 stragglers=0 peakproc=2310MB peakjob=3534MB peakws=2215MB other=75% others=0 rtp=False exit=0
+salt 1 B: exit 0 s1_B wall=157.7s jobcpu=399.75s procs=3 stragglers=0 peakproc=2823MB peakjob=3993MB peakws=2532MB other=75% others=0 rtp=False exit=0
+salt 1: M A 112 B 112; held A 1263 B 1263; jobcpu A 398.84 B 399.75; work A walk=60521501 match=419311665 op=167072841 B walk=60521501 match=419312155 op=167072832
+salt 2 B: exit 0 s2_B wall=193.6s jobcpu=472.62s procs=3 stragglers=0 peakproc=3080MB peakjob=4239MB peakws=3000MB other=82% others=0 rtp=False exit=0
+salt 2 A: exit 0 s2_A wall=192.5s jobcpu=460.98s procs=3 stragglers=0 peakproc=2823MB peakjob=4026MB peakws=2706MB other=82% others=0 rtp=False exit=0
+salt 2: M A 112 B 112; held A 1117 B 1117; jobcpu A 460.98 B 472.62; work A walk=62044239 match=457699239 op=185005754 B walk=62044239 match=457703340 op=185005746
+salt 3 A: exit 0 s3_A wall=234.7s jobcpu=509.42s procs=3 stragglers=0 peakproc=2823MB peakjob=4219MB peakws=2621MB other=79% others=0 rtp=False exit=0
+salt 3 B: exit 0 s3_B wall=240.5s jobcpu=515.97s procs=3 stragglers=0 peakproc=3080MB peakjob=4424MB peakws=2834MB other=80% others=0 rtp=False exit=0
+salt 3: M A 117 B 117; held A 1193 B 1193; jobcpu A 509.42 B 515.97; work A walk=68757305 match=489438872 op=181972254 B walk=68757305 match=489436860 op=181972250
+total A: M 341; held 3573; wall 584 s, job cpu 1369 s; memo peak 37602 terms; peakproc max 2823; work walk=191323045 match=1366449776 op=534050849
+total B: M 341; held 3573; wall 592 s, job cpu 1388 s; memo peak 37602 terms; peakproc max 3080; work walk=191323045 match=1366452355 op=534050828
+streams_ab: rules same in 9 of 9 loops; 0 of 6 arms failed
+streams_ab: rules same in 9 of 9 loops; 0 of 6 arms failed
+held_lt A 8712 B 8712
