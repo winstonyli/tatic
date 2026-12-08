@@ -1,16 +1,17 @@
 //! The learned class table (docs/superpowers/specs/2026-10-22-class-table-normal-form-design.md): terms over x, y, z, 0
 //! and -1 to size `SIZE`, enumerated from representatives only and keyed by their values on a learned key
-//! (`class_key.txt`, baked in) and their sort. A class's representative is its smallest member `Machine::parse` takes,
-//! else its smallest (decision 7). `lookup` and `rep` look a term's class up; `step` and `normalize` use a replacement only with a
-//! proof (§3).
+//! (`class_key.txt`, baked in) and their sort. A class's representative is its least member under `term_order` in the
+//! first stage of `STAGES` that reaches it, with that member's operands replaced by their classes' representatives
+//! (docs/superpowers/specs/2026-12-08-staged-class-table-design.md, which replaces decision 7). `lookup` and `rep` look a
+//! term's class up; `step` and `normalize` use a replacement only with a proof (§3).
 
 use super::*;
 use super::rewrite::{zip_op, Node};
 use std::sync::{Arc, Mutex, OnceLock};
 use crate::task::SharedMemo;
 
-/// The operators in enumeration order; `shl1` and `shr1` are unary, enumerated with the second operand `0`.
-pub const OPS: [usize; 8] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT];
+/// The operators the table enumerates, in stages; its flattening is the head precedence. `shl1` and `shr1` are unary, enumerated with the second operand `0`.
+pub const STAGES: [&[usize]; 3] = [&[AND, OR, XOR, SHL1], &[ADD, SUB, LT], &[SHR1]];
 /// The largest term size the table enumerates (decision 4).
 pub const SIZE: usize = 9;
 /// The key, learned by `regenerate_key` and baked in, so the table depends only on the source.
@@ -24,9 +25,11 @@ pub struct Key {
 }
 
 impl Key {
-    /// The header the build expects: its operators in order and its size.
+    /// The header the build expects: its operator set in `OP_INFO` order (regrouping stages never invalidates a key; the
+    /// held files' fingerprint names the spelling) and its size.
     fn header() -> String {
-        format!("ops {} size {SIZE}", OPS.map(|o| OP_INFO[o].name).join(" "))
+        let ops: Vec<&str> = (0..OP_INFO.len()).filter(|o| STAGES.iter().any(|s| s.contains(o))).map(|o| OP_INFO[o].name).collect();
+        format!("ops {} size {SIZE}", ops.join(" "))
     }
 
     /// A key file's inputs; an error when its header is not this build's (it was learned for another table) or a line is
@@ -97,6 +100,136 @@ fn class_hash(vals: &[u8], lt: bool) -> (u64, u64) {
     (h1.finish(), h2.finish())
 }
 
+/// The table's order on terms (spec "The rule"): size first; then the head, a leaf below an operator, leaves x, y, z,
+/// 0, -1, operators by their place in `STAGES` flattened; then the operands left to right. Total, and a term is smaller
+/// when a subterm is replaced by a smaller one.
+fn term_order(a: Term, b: Term) -> std::cmp::Ordering {
+    use std::cmp::Ordering::*;
+    if a == b {
+        return Equal;
+    }
+    let rank = |o: usize| STAGES.iter().flat_map(|s| s.iter()).position(|&p| p == o).expect("an operator in no stage");
+    let leaf = |n: Node| match n {
+        Node::V(v) => v,
+        Node::Zero => usize::MAX - 1,
+        _ => usize::MAX,
+    };
+    a.size().cmp(&b.size()).then_with(|| match (*a.node(), *b.node()) {
+        (Node::Op(oa, a1, a2), Node::Op(ob, b1, b2)) => rank(oa).cmp(&rank(ob)).then_with(|| term_order(a1, b1)).then_with(|| term_order(a2, b2)),
+        (Node::Op(..), _) => Greater,
+        (_, Node::Op(..)) => Less,
+        (x, y) => leaf(x).cmp(&leaf(y)),
+    })
+}
+
+/// One stage's table: the terms to `size` over `ops` (a shift's second operand `0`, `lt` never an operand), each class
+/// keeping its least member under `term_order`. Each size's list is final before the next is built, so the result
+/// depends on neither the order of `ops` nor the order of the operand sizes (`descending`). With `sample_n` > 0, it also
+/// returns a reservoir sample (`seed` drives it) of the merges, as (member, its class's key).
+fn least(key: &Key, size: usize, ops: &[usize], descending: bool, sample_n: usize, mut seed: u128) -> (hashbrown::HashMap<(u64, u64), Term>, Vec<(Term, (u64, u64))>) {
+    // the key's inputs end to end, one run per width: (where it starts, its mask), then the end
+    let (mut runs, mut cols) = (vec![], [vec![], vec![], vec![]]);
+    for (w, ins) in &key.sets {
+        runs.push((cols[0].len(), low_bits(*w)));
+        for x in ins {
+            for v in 0..3 {
+                cols[v].push(x[v] as u8);
+            }
+        }
+    }
+    let len = cols[0].len();
+    runs.push((len, 0));
+    let leaf = |t: &Term| -> Vec<u8> {
+        match *t.node() {
+            Node::V(v) => cols[v].clone(),
+            Node::Zero => vec![0; len],
+            _ => runs.windows(2).flat_map(|r| std::iter::repeat_n(r[0].1 as u8, r[1].0 - r[0].0)).collect(),
+        }
+    };
+    // a run at a time, so each loop has its operator and mask fixed (called per element through a function pointer it
+    // was 65% of a build: docs/tier-cycle/, "What a build spends")
+    let zip = |o: usize, out: &mut [u8], a: &[u8], b: &[u8]| {
+        for r in runs.windows(2) {
+            let s = r[0].0..r[1].0;
+            zip_op(o, &mut out[s.clone()], &a[s.clone()], &b[s], r[0].1);
+        }
+    };
+    // a candidate's values, copied out only for a new class
+    let mut buf = vec![0u8; len];
+    let mut map: hashbrown::HashMap<(u64, u64), Term> = Default::default();
+    let (mut merges, mut sample) = (0usize, Vec::<(Term, (u64, u64))>::new());
+    // per size, the bit-vector representatives and their values (no `lt`: the table keeps it out of the operands, PARKED "The class table's `lt` sort")
+    let mut reps: Vec<Vec<(Term, Vec<u8>)>> = vec![vec![]; size + 1];
+    for t in [Term::v(0), Term::v(1), Term::v(2), Term::ZERO, Term::ONES] {
+        let (v, h) = (leaf(&t), class_hash(&leaf(&t), false));
+        if !map.contains_key(&h) {
+            map.insert(h, t);
+            reps[1].push((t, v));
+        }
+    }
+    for s in (3..=size).step_by(2) {
+        let (done, rest) = reps.split_at_mut(s);
+        let new = &mut rest[0];
+        // the classes first met at this size, to their place in `new` (none for an `lt`): only these may change their member
+        let mut at: hashbrown::HashMap<(u64, u64), Option<usize>> = Default::default();
+        let mut sas: Vec<usize> = (1..s - 1).step_by(2).collect();
+        if descending {
+            sas.reverse();
+        }
+        for sa in sas {
+            let sb = s - 1 - sa;
+            for (ra, va) in &done[sa] {
+                for (rb, vb) in &done[sb] {
+                    for &o in ops {
+                        if OP_INFO[o].shift && *rb != Term::ZERO {
+                            continue;
+                        }
+                        zip(o, &mut buf, va, vb);
+                        let h = class_hash(&buf, o == LT);
+                        // made only when needed: most candidates are merges, and interned terms are never freed
+                        let term = || Term::op(o, *ra, *rb);
+                        match map.get_mut(&h) {
+                            Some(rep) => {
+                                if let Some(i) = at.get(&h) {
+                                    let t = term();
+                                    if term_order(t, *rep) == std::cmp::Ordering::Less {
+                                        *rep = t;
+                                        if let Some(i) = i {
+                                            new[*i].0 = t;
+                                        }
+                                    }
+                                }
+                                merges += 1;
+                                seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                                let slot = if sample.len() < sample_n { Some(sample.len()) } else { Some((seed >> 64) as usize % merges).filter(|&x| x < sample_n) };
+                                if let Some(x) = slot {
+                                    let c = (term(), h);
+                                    if x == sample.len() {
+                                        sample.push(c);
+                                    } else {
+                                        sample[x] = c;
+                                    }
+                                }
+                            }
+                            None => {
+                                let t = term();
+                                map.insert(h, t);
+                                if o == LT {
+                                    at.insert(h, None);
+                                } else {
+                                    at.insert(h, Some(new.len()));
+                                    new.push((t, buf.clone()));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    (map, sample)
+}
+
 /// The table: each class's key to its representative, and the lookup's memos: values (one per key width, in key order)
 /// and `rep`'s answers, so a term's 432 values are gathered and hashed once per process (run 2026-10-23-phase1-prof).
 pub struct Classes {
@@ -106,149 +239,51 @@ pub struct Classes {
     print: OnceLock<u64>,
 }
 
-/// What a build saw besides the table: the merges the key proposed (a new term whose key a class already has), a uniform
-/// sample of them as (member, its class's representative when the build ends), the representatives a later member
-/// displaced (decision 7), the `lt` classes, and the build's time.
-pub struct BuildStats {
-    pub merges: usize,
-    pub sample: Vec<(Term, Term)>,
-    pub displaced: usize,
-    pub lts: usize,
-    pub millis: u128,
-}
-
 /// The process's table, built on first use from the baked-in key.
 static CLASSES: OnceLock<Classes> = OnceLock::new();
 
 impl Classes {
-    /// The table to `size` under `key`, from representatives only, with a reservoir sample of `sample_n` merges (`seed`
-    /// drives it). The terms' values live only while it builds.
-    pub fn build(key: &Key, size: usize, sample_n: usize, mut seed: u128) -> (Classes, BuildStats) {
-        let t0 = std::time::Instant::now();
-        // the key's inputs end to end, one run per width: (where it starts, its mask), then the end
-        let (mut runs, mut cols) = (vec![], [vec![], vec![], vec![]]);
-        for (w, ins) in &key.sets {
-            runs.push((cols[0].len(), low_bits(*w)));
-            for x in ins {
-                for v in 0..3 {
-                    cols[v].push(x[v] as u8);
-                }
+    /// The table to `size` under `key` in the stages of `STAGES`, with a reservoir sample of `sample_n` merges of the last
+    /// stage as (member, its class's representative) (`seed` drives it). The terms' values live only while it builds.
+    pub fn build(key: &Key, size: usize, sample_n: usize, seed: u128) -> (Classes, Vec<(Term, Term)>) {
+        Classes::build_ordered(key, size, sample_n, seed, &STAGES.concat(), false)
+    }
+
+    /// The table in stages (`STAGES`), each stage's operators met in `meet`'s order and its operand sizes ascending or
+    /// `descending`. A class's representative is its least member in the first stage that reaches it, with that member's
+    /// operands replaced by their classes' representatives (it may pass `size`). The sample is the last stage's merges,
+    /// each as (member, its class's representative), with a pair of one term left out.
+    fn build_ordered(key: &Key, size: usize, sample_n: usize, seed: u128, meet: &[usize], descending: bool) -> (Classes, Vec<(Term, Term)>) {
+        let mut fin: hashbrown::HashMap<(u64, u64), Term> = Default::default();
+        let (mut allowed, mut pairs) = (vec![], vec![]);
+        for (k, stage) in STAGES.iter().enumerate() {
+            allowed.extend_from_slice(stage);
+            let ops: Vec<usize> = meet.iter().copied().filter(|o| allowed.contains(o)).collect();
+            let last = k + 1 == STAGES.len();
+            let (t, sample) = least(key, size, &ops, descending, if last { sample_n } else { 0 }, seed);
+            pairs = sample;
+            // a stage's new classes in increasing order, so each operand's class is final when its parent is spelled
+            let inv: hashbrown::HashMap<Term, (u64, u64)> = t.iter().map(|(h, r)| (*r, *h)).collect();
+            let mut new: Vec<((u64, u64), Term)> = t.into_iter().filter(|(h, _)| !fin.contains_key(h)).collect();
+            new.sort_by(|a, b| term_order(a.1, b.1));
+            for (h, r) in new {
+                let rep = r.map_children(|c| fin[&inv[&c]]);
+                fin.insert(h, rep);
             }
         }
-        let len = cols[0].len();
-        runs.push((len, 0));
-        let leaf = |t: &Term| -> Vec<u8> {
-            match *t.node() {
-                Node::V(v) => cols[v].clone(),
-                Node::Zero => vec![0; len],
-                _ => runs.windows(2).flat_map(|r| std::iter::repeat_n(r[0].1 as u8, r[1].0 - r[0].0)).collect(),
-            }
-        };
-        // a run at a time, so each loop has its operator and mask fixed (called per element through a function pointer it
-        // was 65% of a build: docs/tier-cycle/, "What a build spends")
-        let zip = |o: usize, out: &mut [u8], a: &[u8], b: &[u8]| {
-            for r in runs.windows(2) {
-                let s = r[0].0..r[1].0;
-                zip_op(o, &mut out[s.clone()], &a[s.clone()], &b[s], r[0].1);
-            }
-        };
-        // a candidate's values, copied out only for a new class
-        let mut buf = vec![0u8; len];
-        let mut map: hashbrown::HashMap<(u64, u64), Term> = Default::default();
-        let mut st = BuildStats { merges: 0, sample: vec![], displaced: 0, lts: 0, millis: 0 };
-        // representatives a later member displaced, to the member: the sample's pairs are fixed up from it at the end
-        let mut moved: hashbrown::HashMap<Term, Term> = Default::default();
-        // per size, the bit-vector representatives and their values (no `lt`: the table keeps it out of the operands, PARKED "The class table's `lt` sort")
-        let mut reps: Vec<Vec<(Term, Vec<u8>)>> = vec![vec![]; size + 1];
-        for t in [Term::v(0), Term::v(1), Term::v(2), Term::ZERO, Term::ONES] {
-            let (v, h) = (leaf(&t), class_hash(&leaf(&t), false));
-            if !map.contains_key(&h) {
-                map.insert(h, t);
-                reps[1].push((t, v));
-            }
-        }
-        for s in (3..=size).step_by(2) {
-            let (done, rest) = reps.split_at_mut(s);
-            let new = &mut rest[0];
-            for sa in (1..s - 1).step_by(2) {
-                let sb = s - 1 - sa;
-                for (ra, va) in &done[sa] {
-                    for (rb, vb) in &done[sb] {
-                        for o in OPS {
-                            if OP_INFO[o].shift && *rb != Term::ZERO {
-                                continue;
-                            }
-                            zip(o, &mut buf, va, vb);
-                            let h = class_hash(&buf, o == LT);
-                            // made only when needed: most candidates are merges, and interned terms are never freed
-                            let term = || Term::op(o, *ra, *rb);
-                            match map.get_mut(&h) {
-                                Some(rep) => {
-                                    if Machine::parse(rep).is_none() && Machine::parse(&term()).is_some() {
-                                        moved.insert(*rep, term());
-                                        *rep = term();
-                                        st.displaced += 1;
-                                    }
-                                    st.merges += 1;
-                                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-                                    let slot = if st.sample.len() < sample_n { Some(st.sample.len()) } else { Some((seed >> 64) as usize % st.merges).filter(|&x| x < sample_n) };
-                                    if let Some(x) = slot {
-                                        let c = (term(), *rep);
-                                        if x == st.sample.len() {
-                                            st.sample.push(c);
-                                        } else {
-                                            st.sample[x] = c;
-                                        }
-                                    }
-                                }
-                                None => {
-                                    map.insert(h, term());
-                                    if o == LT {
-                                        st.lts += 1;
-                                    } else {
-                                        new.push((term(), buf.clone()));
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        drop(reps);
-        // a displaced representative stays inside the representatives built over it, at sizes its successor (larger) could
-        // not reach: put the successor there, so each is a fixpoint below its root (spec §5; values unchanged, a term may
-        // pass `size`; docs/tier-cycle/, "Displaced representatives stay inside stored ones"). A successor holds no
-        // displaced term (it parses, so its subterms do), so one pass is enough.
-        fn subst(t: Term, moved: &hashbrown::HashMap<Term, Term>) -> Term {
-            if let Some(&n) = moved.get(&t) {
-                return n;
-            }
-            t.map_children(|c| subst(c, moved))
-        }
-        for r in map.values_mut() {
-            *r = subst(*r, &moved);
-        }
-        // a sampled pair's representative as the build ends: a displaced one is now a member
-        for (u, r) in st.sample.iter_mut() {
-            if let Some(&n) = moved.get(r) {
-                (*u, *r) = if *u == n { (*r, n) } else { (*u, n) };
-            }
-            *r = subst(*r, &moved);
-        }
-        // a displacement can leave a pair as a term against itself, which is no claim
-        st.sample.retain(|(u, r)| u != r);
+        let sample = pairs.into_iter().map(|(u, h)| (u, fin[&h])).filter(|(u, r)| u != r).collect();
         let memos = key.sets.iter().map(|(w, ins)| ValueMemo::new(*w, ins.len(), (0..3).map(|v| ins.iter().map(|x| x[v] as u8).collect()).collect())).collect();
-        st.millis = t0.elapsed().as_millis();
-        (Classes { map, memos: Mutex::new((memos, Default::default())), print: OnceLock::new() }, st)
+        (Classes { map: fin, memos: Mutex::new((memos, Default::default())), print: OnceLock::new() }, sample)
     }
 
     /// The process's table, built from `KEY_FILE` on first use; a key learned for another table fails the process.
     pub fn get() -> &'static Classes {
         CLASSES.get_or_init(|| {
             let key = Key::parse(KEY_FILE).unwrap_or_else(|e| panic!("{e}"));
-            let (c, st) = Classes::build(&key, SIZE, 0, 0);
-            println!("CLASSES {} classes ({} lt) to size {SIZE} under {} key inputs, built in {} ms", c.len(), st.lts, key.len(), st.millis);
+            let t0 = std::time::Instant::now();
+            let (c, _) = Classes::build(&key, SIZE, 0, 0);
+            let lts = c.map.values().filter(|r| match *r.node() { Node::Op(o, ..) => o == LT, _ => false }).count();
+            println!("CLASSES {} classes ({} lt) to size {SIZE} under {} key inputs, built in {} ms", c.len(), lts, key.len(), t0.elapsed().as_millis());
             // the build's values go back to the system (spec §1, plan R9: commit 191 MB to 72 MB with large OS pages off,
             // as sweep children run; none returned with them on, 257 MB; run 2026-10-23-class-commit)
             unsafe { libmimalloc_sys::mi_collect(true) };

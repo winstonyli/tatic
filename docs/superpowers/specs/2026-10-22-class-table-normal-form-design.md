@@ -55,7 +55,7 @@ is a learned replacement for parts the rewriter now fixes by hand, the most load
    adding the refuting input to the process's key mid-run (the first form of decision 1). That would change normal
    forms partway through a task, and threads that share a process would see the change at different points, so a run's
    results would depend on timing.
-7. **A class's representative is its smallest member that `Machine::parse` takes**, else its smallest member
+7. *Superseded 2026-12-08: a class's representative is now its least member under a declared order in the first stage of `classes.rs#STAGES` that reaches it; the displacement is deleted (`docs/superpowers/specs/2026-12-08-staged-class-table-design.md`).* **A class's representative is its smallest member that `Machine::parse` takes**, else its smallest member
    (2026-10-23). Enumeration keeps the first member of a class unless a later member parses and the kept one does
    not. The signal is the prover's own (decision 3's), not a list of operators. A term the prover can parse then maps
    to a representative it can parse. On the held-out laws every replacement is then proved, as without `shr1`: 0

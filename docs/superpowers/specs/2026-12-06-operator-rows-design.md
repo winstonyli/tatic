@@ -81,8 +81,9 @@ representative, with a kernel-checked law. So a new gate that abbreviates an exi
 table enumerates it as a sort of its own. Every gate is an abbreviation (of and, or, xor and -1), and the prior is
 against them (`PARKED.md`, "Definitions as an enumerator vocabulary (v0.4's definitions lever)").
 
-- **In the table** (`classes.rs#OPS` grows). Representatives are the smallest term of a class, so `xnor(x, y)`
-  becomes the normal form. Counted (`docs/tier-cycle/`, "A ninth operator in the class table is table reach, at a
+- **In the table** (a new last stage of `classes.rs#STAGES`, which leaves every existing representative as it is;
+  the first-found table respelled them, and `xnor(x, y)` becoming the normal form was measured under it, 2026-12-08:
+  `docs/superpowers/specs/2026-12-08-staged-class-table-design.md`). Counted (`docs/tier-cycle/`, "A ninth operator in the class table is table reach, at a
   17th of size 11's classes (p1, r1, t1, 2026-12-06)"): the table grows 34% and builds in 1.8 s; alone it closes 580
   of the 4000 frozen control laws and none of `held_lt`; 561 of the 580 also close under eight operators at size
   11, which closes 2830 with 17 times the classes. So the gain seen so far is the table's reach, bought cheaply, and
@@ -90,7 +91,7 @@ against them (`PARKED.md`, "Definitions as an enumerator vocabulary (v0.4's defi
   operator list, so both arms of a test must serve and score the same frozen law texts. This is part (b) of
   `PARKED.md`, "Defined operators inside `Term`, and normal forms that fold them", reopened.
 - **Kept out.** `lookup` does not look at operators today, so this needs a change no site has: `lookup` (or its
-  callers `rep`, `canonical`, `step`, `normalize`) declines a term holding an operator outside `OPS`, and `twin_key`
+  callers `rep`, `canonical`, `step`, `normalize`) declines a term holding an operator outside `STAGES`, and `twin_key`
   and the stream filters follow. The row needs its own stream sets and held band, as `lt` has (`[row, op]` sets;
   size 11 from four salts). A node whose class
   the table holds returns before any mined rule is tried, so a rule that introduces the new name fires only on
@@ -108,11 +109,11 @@ against them (`PARKED.md`, "Definitions as an enumerator vocabulary (v0.4's defi
    `scripts/check/op_site_check.sh` (with its `op_site_check_check.sh`) counts, per file, an operator constant in a
    pattern or a list test (`Node::Op(ADD ..`, `matches!(o, ..)`, `[..].contains(&o)`) and fails over an allowlist
    that only shrinks, seeded with the counts left after stage 1, and on any `OP_INFO[<digit>` or `Node::Op(<digit>`;
-   construction (`Term::op(XOR, ..)`), `classes.rs#OPS`
+   construction (`Term::op(XOR, ..)`), `classes.rs#STAGES`
    and the stream lists are not counted, so stage 2 adds a row's name only there.
 2. **The ninth row and the vocabulary test**, by decision 1. Both ways the miner's pool and candidate filter read
    the rows outside the base list, and one test drives the shipped row through every site of the table above.
-   In the table: `OPS` and the key regenerated; a serve-from-file path for the served window and the extras
+   In the table: a new last stage of `STAGES` and the key's header regenerated; a serve-from-file path for the served window and the extras
    (`driver/extras.rs`: `window`, `scope_extras`, whose twin filter reads the table), both arms reading one list
    written once by the eight-operator arm, which is stage 1's build; `parse_held` takes a relaxed header; the baked
    held files stay whole (the twin filter keeps all 4000) and the gate's `bands` takes a directory, part of the arm
@@ -166,7 +167,7 @@ Stage 1 landed (`docs/superpowers/plans/2026-12-07-operator-rows-stage1.md`, "Ou
 - A ninth gate row needs no edit at the bit form, circuit, witness, machine step, sort, gate tests, join laws or
   shape, and none of the guard's 28 allowlisted sites concerns a gate. Three edits fail to compile if forgotten (the
   `[OpInfo; 8]` type, `values.rs#fill_op`'s zip list, the wasm-row test's list). Three are silent if forgotten:
-  `classes.rs#OPS`, `miner/candidates.rs#Pool::new`'s `0usize..5`, and the operator lists of `streams.rs`
+  `classes.rs#STAGES`, `miner/candidates.rs#Pool::new`'s `0usize..5`, and the operator lists of `streams.rs`
   (`stream_sets`, `lt_stream_sets`).
 - None of stage 2's serving pieces exists: no serve-from-file path in `driver/extras.rs`, `parse_held` takes the
   exact header only, `streams_ab.sh`'s `bands` reads `crates/church-bv/data` only.

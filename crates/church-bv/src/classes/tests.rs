@@ -14,7 +14,7 @@ fn a_key_round_trips_through_its_text() {
 /// A key learned for another operator set or size, or a malformed line, is refused with the regeneration command.
 #[test]
 fn a_key_with_another_header_names_the_regeneration() {
-    let other_ops = Key::start().text().replacen(" lt size", " size", 1);
+    let other_ops = Key::start().text().replacen(" shr1 size", " size", 1);
     let other_size = Key::start().text().replacen("size 9", "size 11", 1);
     for text in [other_ops, other_size] {
         let e = Key::parse(&text).unwrap_err();
@@ -26,27 +26,76 @@ fn a_key_with_another_header_names_the_regeneration() {
     assert!(Key::parse(&format!("{head}\n9 0 0 0\n")).is_err(), "width 9");
 }
 
-/// Built from the key file to size 5 (spec "Testing"): padding maps to its leaf, value-equal two-leaf nodes (the
-/// old twin filter's classes) share a representative, a unary operator's ignored operand becomes `0`, and an `lt` whose first member the
-/// machine refuses is represented by a later one it takes (decision 7: both size 5, the `shr1` one enumerated first).
+/// The table's order on terms (spec "The rule"): size first; then the head, a leaf below an operator, leaves x, y, z,
+/// 0, -1, operators by their place in `STAGES` flattened; then the operands left to right.
+#[test]
+fn the_term_order_is_size_then_head_then_operands() {
+    use std::cmp::Ordering::*;
+    let o = |a: &str, b: &str| term_order(parse_term(a), parse_term(b));
+    for w in ["x", "y", "z", "0", "-1"].windows(2) {
+        assert_eq!(o(w[0], w[1]), Less, "{} before {}", w[0], w[1]);
+    }
+    let heads = ["and(x, y)", "or(x, y)", "xor(x, y)", "shl1(x, 0)", "add(x, y)", "sub(x, y)", "lt(x, y)", "shr1(x, 0)"];
+    for w in heads.windows(2) {
+        assert_eq!((o(w[0], w[1]), o(w[1], w[0])), (Less, Greater), "{} before {}", w[0], w[1]);
+    }
+    assert_eq!(o("-1", "and(x, y)"), Less, "size first");
+    assert_eq!(o("shr1(x, 0)", "and(and(x, y), z)"), Less, "size before the head");
+    assert_eq!(o("xor(x, -1)", "xor(-1, x)"), Less, "operands left to right");
+    assert_eq!(o("and(x, and(y, z))", "and(and(x, y), z)"), Less, "the first operand by its size");
+    assert_eq!(o("add(and(x, y), z)", "add(add(x, y), z)"), Less, "a smaller subterm makes a smaller term");
+    assert_eq!(o("sub(x, y)", "sub(x, y)"), Equal);
+}
+
+/// The table is a function of the key and `STAGES` alone (spec "Goals"): built to size 7 with the operators met in
+/// reverse, with `sub` and `xor` exchanged, and with the operand sizes descending, it has the classes and spellings of
+/// the list's own order.
+#[test]
+fn the_table_is_the_same_under_any_enumeration_order() {
+    let key = Key::parse(KEY_FILE).unwrap();
+    let at = |meet: &[usize], descending: bool| {
+        let (c, _) = Classes::build_ordered(&key, 7, 0, 0, meet, descending);
+        (c.len(), c.fingerprint())
+    };
+    let list = STAGES.concat();
+    let base = at(&list, false);
+    let reversed: Vec<usize> = list.iter().rev().copied().collect();
+    let swapped: Vec<usize> = list.iter().map(|&o| if o == SUB { XOR } else if o == XOR { SUB } else { o }).collect();
+    for (name, meet, descending) in [("reversed", reversed, false), ("sub and xor exchanged", swapped, false), ("sizes descending", list.clone(), true)] {
+        assert_eq!(at(&meet, descending), base, "{name}");
+    }
+}
+
+/// Built from the key file to size 5 (the staged rule, docs/superpowers/specs/2026-12-08-staged-class-table-design.md):
+/// padding maps to its leaf, value-equal two-leaf nodes share a representative, a unary operator's ignored operand
+/// becomes `0`, a class the gates and `shl1` reach keeps their spelling (`add(x, x)` is `shl1(x, 0)`), and an `lt` class
+/// (the arithmetic stage reaches it) holds the representative of its operand's class, which the first stage spells at
+/// size 5 (`1` is `xor(-1, shl1(-1, 0))`), so the representative passes the size the table was built to. The merge
+/// sample pairs a member with its class's representative, never a term with itself.
 #[test]
 fn the_size_5_table_maps_terms_to_their_representatives() {
-    let (c, _) = Classes::build(&Key::parse(KEY_FILE).unwrap(), 5, 0, 0);
+    let (c, sample) = Classes::build(&Key::parse(KEY_FILE).unwrap(), 5, 200, 1);
     let n = |s: &str| c.canonical(&parse_term(s)).show();
     assert_eq!(n("sub(y, y)"), "0");
     assert_eq!(n("add(x, 0)"), "x");
     assert_eq!(n("sub(-1, x)"), "xor(x, -1)");
     assert_eq!(n("xor(x, -1)"), "xor(x, -1)");
     assert_eq!(n("shr1(x, y)"), "shr1(x, 0)");
-    assert_eq!(n("lt(0, shr1(x, 0))"), "lt(sub(0, -1), x)");
+    assert_eq!(n("add(x, x)"), "shl1(x, 0)");
+    assert_eq!(n("sub(0, -1)"), "xor(-1, shl1(-1, 0))");
+    assert_eq!(n("lt(0, shr1(x, 0))"), "lt(xor(-1, shl1(-1, 0)), x)");
     let rep = |s: &str| c.rep(&parse_term(s)).map(|t| t.show());
     assert_eq!(rep("add(x, 0)").as_deref(), Some("x"));
     assert_eq!(rep("x"), None, "a representative maps to nothing");
     assert_eq!(rep("add(u, 0)"), None, "a fourth variable");
+    assert!(!sample.is_empty() && sample.len() <= 200, "{}", sample.len());
+    for (u, r) in &sample {
+        assert!(u != r, "{}", u.show());
+        assert!(c.lookup(u) == Some(*r), "{} -> {}", u.show(), r.show());
+    }
 }
 
-/// Every stored representative is a fixpoint below its root (spec §5): no proper subterm is one the table replaces, a
-/// displaced representative included (docs/tier-cycle/, "Displaced representatives stay inside stored ones").
+/// Every stored representative is a fixpoint below its root (spec §5): no proper subterm is one the table replaces.
 #[test]
 fn representatives_are_fixpoints_below_the_root() {
     fn subterms(t: &Term, out: &mut Vec<Term>) {
@@ -70,13 +119,13 @@ fn representatives_are_fixpoints_below_the_root() {
     assert!(held.is_empty(), "{} representatives hold a replaced subterm, e.g. {:?}", held.len(), &held[..held.len().min(3)]);
 }
 
-/// The full table from the key file, pinned: its counts and a fingerprint of its representatives (not of `class_hash`'s
+/// The full table from the key file, pinned: its class count and a fingerprint of its representatives (not of `class_hash`'s
 /// keys), so a change to how the build computes or hashes values (not what they are) leaves the table as it was.
 /// Re-pinned for the key learned until 30 clean rounds in a row (2026-12-08, run `2026-12-08-dry-suite1`).
 #[test]
 fn the_full_table_is_pinned() {
-    let (c, st) = Classes::build(&Key::parse(KEY_FILE).unwrap(), SIZE, 0, 0);
-    assert_eq!((c.len(), st.lts, st.merges, st.displaced, c.fingerprint()), (341912, 95662, 647623, 798, 0xaff9_44ea_7f09_f260));
+    let (c, _) = Classes::build(&Key::parse(KEY_FILE).unwrap(), SIZE, 0, 0);
+    assert_eq!((c.len(), c.fingerprint()), (341866, 0xf4a0_09b6_0ecc_8d91));
 }
 
 /// The fingerprint reads spellings: one class spelled by another of its members changes it.
@@ -163,11 +212,12 @@ pub(super) fn regenerate_key() {
     let seed = 0x51ed_270b_27a3_c1f5 + if check { 1u128 << 32 } else { 0 };
     let (mut dry, mut refuted_all, mut sampled_all) = (0usize, 0usize, 0usize);
     for round in 0..if check { DRY_ROUNDS as u128 } else { 1000 } {
-        let (c, st) = Classes::build(&key, SIZE, 20000, seed + round);
+        let t0 = std::time::Instant::now();
+        let (c, sample) = Classes::build(&key, SIZE, 20000, seed + round);
         // the memos grow with every term refuted, so each thousand pairs starts fresh ones
         let mut refuter = Refuter::new();
         let (mut refuted, mut added) = (0usize, Vec::<(usize, [u128; 3])>::new());
-        for (i, (u, r)) in st.sample.iter().enumerate() {
+        for (i, (u, r)) in sample.iter().enumerate() {
             if i % 1000 == 999 {
                 refuter = Refuter::new();
             }
@@ -179,17 +229,14 @@ pub(super) fn regenerate_key() {
             }
         }
         dry = if refuted == 0 { dry + 1 } else { 0 };
-        (refuted_all, sampled_all) = (refuted_all + refuted, sampled_all + st.sample.len());
+        (refuted_all, sampled_all) = (refuted_all + refuted, sampled_all + sample.len());
         println!(
-            "ROUND {round}: key {} inputs, {} classes ({} lt), {} merges, {} displaced, refuted {refuted} of {}, added {}, clean in a row {dry}, build {} ms",
+            "ROUND {round}: key {} inputs, {} classes, refuted {refuted} of {}, added {}, clean in a row {dry}, round {} ms",
             key.len(),
             c.len(),
-            st.lts,
-            st.merges,
-            st.displaced,
-            st.sample.len(),
+            sample.len(),
             added.len(),
-            st.millis
+            t0.elapsed().as_millis()
         );
         if check {
             continue;

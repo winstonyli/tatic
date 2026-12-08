@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # The class table spelled by one declared operator list, built in stages

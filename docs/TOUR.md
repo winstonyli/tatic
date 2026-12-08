@@ -128,7 +128,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Carry vector**: a machine's state between bit positions, one bit per carrying node. `crates/church-bv/src/machine.rs#carries`
 - **Church Bool**: the kernel type `Pi C. C -> C -> C`; true picks the first branch. `crates/tatic-wasm/src/encoding/gates.rs#bool0`
 - **Church bit-vector**: a continuation over n Bools, least significant bit first. `crates/tatic-wasm/src/encoding/gates.rs#bv_ty`
-- **Class table**: a learned map from the value signature of a term to its smallest representative, used as a rewriting step; a replacement is used only if it is provable. `crates/church-bv/src/classes.rs#Classes`
+- **Class table**: a learned map from the value signature of a term to its representative, the class's least member under a declared order (size, then the head's place in the operator list `crates/church-bv/src/classes.rs#STAGES`, then the operands) in the first stage of `STAGES` that reaches it, used as a rewriting step; a replacement is used only if it is provable. `crates/church-bv/src/classes.rs#Classes`
 - **Classify / Shape**: the one case analysis of a body node shared by the IR builder and the proof walkers. `crates/tatic/src/jit/shape.rs#classify`
 - **Combinator**: a lambda or `Rec` lifted out as its own function in the IR (`Module.combinators`, each a `Func`). `crates/tatic/src/jit/ir.rs#Func`
 - **Compiler (Plan to proof)**: turns a rewriter `Plan` into a checked kernel proof on demand. `crates/church-bv/src/rewrite/plan.rs#Compiler`
