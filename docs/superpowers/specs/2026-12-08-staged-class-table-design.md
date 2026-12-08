@@ -135,16 +135,18 @@ lines; in the spike's held-out checks, four at a time on a loaded machine, 2.5 t
 the first-found build in the same processes, with every stage a full build; runs `2026-12-08-l1-table-staged`,
 `2026-12-08-o2-table-ltfirst`, `2026-12-08-n1-table-ltfirst`), job CPU, and the table-alone M. A fail is recorded with the cross table and the branch is not merged.
 
-## Decisions (proposed here; the user's)
+## Decisions (the user's, 2026-12-08)
 
-1. The declaration is one list, not a list and a precedence.
-2. The gate's rule: the two conditions, scored on both arms' held sets, with the 5% bound.
+1. The declaration is one list, not a list and a precedence (p1).
+2. The gate's rule: the two conditions, scored on both arms' held sets, with the 5% bound (q1).
 
 ## Not verified
 
 - Rules mined under a staged table, held-out laws drawn from one, kernel proofs under one: the gate.
-- `held_lt` under any staged list: the four control bands score the same law by law whichever side of `shr1` the
-  `lt` stage is on, so `lt`'s place rests on the parse counts until condition 1.
+- `held_lt` under rules mined for a staged table. Scored since under old rules (r3, the l1 section): with no
+  `lt` rules every table leaves 968 of 1000 a loop, so the gate's `held_lt` term is a constant unless an arm mines
+  with `LT_ON_TOP`; with `lt` rules mined for the old spellings the staged tables are 12 to 13% worse, alike
+  whichever side of `shr1` the `lt` stage is on, so `lt`'s place rests on the parse counts.
 - Each arm's extras are filtered against its own held laws only, so a law of the other arm's set can be among
   them. Not sized; it works in both directions.
 - 30 word classes the first-found table parses (through representatives past size 9) are unparsed under the one

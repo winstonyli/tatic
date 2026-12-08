@@ -1468,8 +1468,8 @@ and 341,866 classes.
   by their representatives). That list gives one fingerprint under the four enumeration orders, respells 74,469
   classes (8585 larger, 9121 past size 9, none smaller; 24 add-free to not, 6470 back), and scores the same M as
   the l1 list, 3180 under the loops' rules and 876 under the table alone, band by band (run
-  `2026-12-08-o2-table-ltfirst`): those four bands' scores do not see the 739 classes. The `lt` held-out file was
-  not scored under either list.
+  `2026-12-08-o2-table-ltfirst`): those four bands' scores do not see the 739 classes. The `lt` held-out file is
+  scored in the r3 bullet below.
 - **One declared list does as well; a stage per operator does not (n1, 2026-12-08).** With the precedence set to
   the stage order (`and`, `or`, `xor`, `shl1`, `add`, `sub`, `lt`, `shr1`), so that one list declares both
   (`docs/superpowers/spikes/2026-12-08-staged-table-one-list.patch` on 2c47661d; run `2026-12-08-n1-stage-variants`,
@@ -1490,5 +1490,25 @@ and 341,866 classes.
   larger and scores worse than the first-found table under the rules. With `lt` put in the stage of `add` and
   `sub` (three stages) the table is the four-stage one, fingerprint for fingerprint under the four orders (run
   `2026-12-08-n1-stage-variants2`): `lt` is never an operand, so it adds no word class to its stage.
+- **On the `lt` held-out file the staged tables score 12 to 13% worse under `lt` rules mined for the old
+  spellings, and `lt`'s side of `shr1` does not show (r3, 2026-12-08).** `held_lt.txt` under four tables of the
+  one-list patch's exe, script `docs/runs/2026-12-08/scripts/held_lt_staged.sh`:
+
+  | Table | M, rules mined without `lt` (9 loops) | M, rules mined with `lt` on top (by salt) | M, table alone |
+  |---|---|---|---|
+  | first-found | 8712 | 890 (275, 285, 330) | 969 |
+  | staged, `shr1` then `lt` (the l1 list) | 8712 | 1001 (292, 362, 347) | 969 |
+  | staged, `lt` then `shr1` (o2) | 8712 | 1001 (292, 362, 347) | 969 |
+  | one list, three stages (n1) | 8712 | 1007 (294, 364, 349) | 969 |
+
+  Under the rules of run `2026-12-07-rows1-gate-ab` (arm A, no `lt` rules) every table leaves 968 of 1000 a loop
+  (run `2026-12-08-r3-held-lt-staged`): the file cannot tell the tables apart without `lt` rules. Under arm B of
+  run `2026-12-06-s1-ltrecount` (`LT_ON_TOP=1`, `LT_EXTRAS_N=728`; run `2026-12-08-r3-held-lt-staged-ltrules`)
+  the first-found row repeats that gate's 275, 285, 330, and the staged tables are 12.5% and 13.1% above it,
+  the two four-stage lists alike salt by salt. So the 739 `lt` classes that `shr1` first leaves unparsed (o2) do
+  not show in M here either, and `lt`'s place rests on the parse count alone. The rise is of the size the flip
+  order lost to the same mismatch of rules and spellings (14.5%, the h3 section); `lt` rules mined under a staged
+  table were not run, and the gate's condition 1 (its `held_lt` term needs `LT_ON_TOP` to carry signal) is where
+  they would be.
 - **For a ninth row:** a row added as a later stage spells only the classes no earlier stage reaches, which is
   the hybrid of the f3 section above by construction. Not run with nine operators.
