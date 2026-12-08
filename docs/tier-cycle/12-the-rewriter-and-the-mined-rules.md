@@ -1281,7 +1281,7 @@ over the hybrid's representatives.
   eight-operator spellings back, M goes from 5208 to 3474: 1734 scorings against the 1635 the nine table added (8
   of the 1635 are laws not proved at all, 36 against 28). Not separated: whether the harm is a different spelling
   as such, or a spelling in an operator no rule mentions. Every respelled representative holds an `xnor`, and no
-  arm respells with the eight operators only (the table's operator order reversed would).
+  arm here respells with the eight operators only; the next section does.
 - **Where it shows (the mechanism is inferred, no run shows what the join sees).**
   `rewrite/rewriter.rs#rewrite_uncached` rewrites children first and stops at a node whose class the table stores
   (as its own representative, or through a step with a proof), so the rules and the join meet the table's spellings
@@ -1313,3 +1313,56 @@ over the hybrid's representatives.
   more than the operator's classes give. A table that keeps a stored spelling when a row is added (an older row's
   member displaces a newer row's, as `Machine::parse` members displace others now) would be the hybrid by
   construction.
+
+### Respelled with the eight operators only: what the spelling is costs more than how many classes change (h3, 2026-12-08)
+
+The eight-operator table built in four other enumeration orders (`H3_TABLE`;
+`docs/superpowers/spikes/2026-12-08-table-order-respelling.patch` on f001fb68, the tree's key), on the rules, laws
+and script of the two sections above. Every order gives the same 341,866 classes; only representatives differ.
+Base, rev and swap ran on the exe of run `2026-12-07-h3-rev-build` (the patch without flip, bit and the add-free
+counts), flip and bit on that of `2026-12-08-h3-rev-build2` (the patch); the add-free counts of all four are in run
+`2026-12-08-h3-addfree`, from the second exe.
+
+| Order | classes respelled | add-free to not | not to add-free | M, loops' rules | M, table alone | run |
+|---|---|---|---|---|---|---|
+| base | 0 | 0 | 0 | 3573 | 1093 | `2026-12-07-h3-table-base` |
+| bit: `xor`, `or`, `and` in place of `and`, `or`, `xor` | 2726 (0.8%) | 0 | 3 | 3594 (+0.6%) | 1094 | `2026-12-08-h3-table-bit` |
+| flip: larger left operand first | 302,011 (88.3%) | 445 | 113 | 4091 (+14.5%) | 1072 (-1.9%) | `2026-12-08-h3-table-flip` |
+| rev: the operators reversed | 26,525 (7.8%) | 1459 | 18 | 5045 (+41.2%) | 1261 (+15.4%) | `2026-12-07-h3-table-rev` |
+| swap: `sub` before `xor` | 23,509 (6.9%) | 1715 | 0 | 5230 (+46.4%) | 1286 (+17.7%) | `2026-12-08-h3-table-swap` |
+
+"Add-free" is `Term::add_free` of a class's representative (gates and shifts only). Sizes change only under flip
+(150 smaller, 714 larger).
+
+- **The share of classes respelled does not predict the loss.** Flip respells 88% of the classes and costs 14.5%;
+  rev and swap respell 7 to 8% and cost 41 to 46%.
+- **Rev and swap share one respelling, and it needs no mined rule.** Both put `sub` before `xor` (rev also puts
+  `add` last and `lt` and the shifts first). The build meets `(-1, a)` before `(a, -1)` for a compound `a`, so its
+  complement is stored as `sub(-1, a)`, not `xor(-1, a)` (a leaf's stays `xor(x, -1)`): swap's 40 outputs have 502
+  distinct `CLASS_UNUSABLE` lines holding `sub(-1,` that base's lack, and base's 410 holding `xor(-1,` that swap's lack.
+  1459 and 1715 add-free classes get an arithmetic spelling. The rise is the same size per check with and without
+  rules: 42 laws a check under the table alone against 41 under the rules for rev, 48 against 46 for swap. Of the
+  scorings lost under the rules, 82% and 83% are laws the table alone also loses (1298 of 1581, 1478 of 1782). 95%
+  of the lost scorings hold `xor`, 3% `add`, 6 to 7% `sub`. Inferred from the code, not traced per law:
+  `rewrite/rewriter.rs#abstract_atoms` makes an `add`, `sub`, `lt` or shift subterm an opaque atom of the
+  truth-table prover and the collapse, so a stored `sub(-1, a)` no longer meets a law's `xor(-1, a)`; the sites
+  that ask for an add-free term (`rewrite/join.rs#prove_eq`'s per-position check, the collapse of shift terms)
+  are a second suspect.
+- **Flip costs the mined rules mainly, not the table.** Its table-alone M does not rise (1072), and 588 of its 869
+  lost scorings are laws the base table alone leaves open, which the rules closed. It also closes 351 scorings the
+  base order leaves, and the laws change with the rule set (7 of 296 distinct ones lost in all 9 loops; rev: 140
+  of 249), which is what rules selected under the base spelling and served under another would show. Not excluded
+  as contributors: its 445 classes turned arithmetic, its 864 changed sizes, and replacements with no proof
+  (`CLASS_UNUSABLE` lines 12,187 against 8961).
+- **Bit** changes almost nothing: 2726 classes; 45 scorings lost and 24 closed.
+- **Read against the nine-operator table** (f3, above): its 53,746 `xnor` spellings cost 46% under the rules and
+  4% under the table alone. Swap costs as much under the rules with no new operator, so these runs do not show
+  that an operator the rules never saw is what hurts there. What differs is the profile: the nine table's
+  table-alone M barely moves where swap's rises 18%, and its lost scorings hold `xor` at 48% where swap's hold it
+  at 95%. Whether the nine table turns classes arithmetic or add-free was not counted.
+- **The base order is not neutral.** Exchanging `xor` and `sub` costs 46% under the loops' rules (mined under the
+  base order) and 18% under the table alone. `classes.rs#OPS` is documented as the enumeration order and the key's
+  header names it, with nothing on its effect on spelling; no record shows the order was chosen for it.
+- **Not checked:** kernel proofs (`CHECK_FAST`); rules mined under each order (every arm serves rules mined under the
+  base order, so no table is measured with its own rules). Counts per law:
+  `docs/runs/2026-12-08/scripts/respell_diff.py`.

@@ -181,7 +181,10 @@ Stage 1 landed (`docs/superpowers/plans/2026-12-07-operator-rows-stage1.md`, "Ou
 - The shared classes' `xnor` spellings account for at least all of the 46% (f3, 2026-12-07): the nine-operator
   table spells 15.7% of the shared classes with an `xnor`, and with the eight-operator spellings kept its M is 2.8%
   below the eight-operator table's under the same rules. Whether the harm is the respelling or the rules' and
-  join's blindness to `xnor` is not separated. Two ways on, neither tried: mine every rule again, or a table that
+  join's blindness to `xnor` is not separated there, and respelling with the eight operators only does not settle
+  it (h3, 2026-12-08: `docs/tier-cycle/`, "Respelled with the eight operators only: what the spelling is costs more
+  than how many classes change (h3, 2026-12-08)"): `sub` enumerated before `xor` costs 46% with no new operator,
+  and operands flipped in 88% of the classes cost 14.5%. Two ways on, neither tried: mine every rule again, or a table that
   keeps stored spellings when a row is added. Numbers: `docs/tier-cycle/`, "The 46% is respelling: with eight-operator spellings kept, the nine-operator
   table lowers M by 2.8% (f3, 2026-12-07)".
 

@@ -1,0 +1,71 @@
+diff --git a/crates/church-bv/src/classes.rs b/crates/church-bv/src/classes.rs
+index 40719a9a..e18e05c5 100644
+--- a/crates/church-bv/src/classes.rs
++++ b/crates/church-bv/src/classes.rs
+@@ -121,7 +121,12 @@ static CLASSES: OnceLock<Classes> = OnceLock::new();
+ impl Classes {
+     /// The table to `size` under `key`, from representatives only, with a reservoir sample of `sample_n` merges (`seed`
+     /// drives it). The terms' values live only while it builds.
+-    pub fn build(key: &Key, size: usize, sample_n: usize, mut seed: u128) -> (Classes, BuildStats) {
++    pub fn build(key: &Key, size: usize, sample_n: usize, seed: u128) -> (Classes, BuildStats) {
++        Classes::build_ops(key, size, sample_n, seed, &OPS, false)
++    }
++
++    /// h3 spike: `build` with the operators enumerated in the order `ops`.
++    pub fn build_ops(key: &Key, size: usize, sample_n: usize, mut seed: u128, ops: &[usize], flip: bool) -> (Classes, BuildStats) {
+         let t0 = std::time::Instant::now();
+         // the key's inputs end to end, one run per width: (where it starts, its mask), then the end
+         let (mut runs, mut cols) = (vec![], [vec![], vec![], vec![]]);
+@@ -168,11 +173,15 @@ impl Classes {
+         for s in (3..=size).step_by(2) {
+             let (done, rest) = reps.split_at_mut(s);
+             let new = &mut rest[0];
+-            for sa in (1..s - 1).step_by(2) {
++            let mut sas: Vec<usize> = (1..s - 1).step_by(2).collect();
++            if flip {
++                sas.reverse();
++            }
++            for sa in sas {
+                 let sb = s - 1 - sa;
+                 for (ra, va) in &done[sa] {
+                     for (rb, vb) in &done[sb] {
+-                        for o in OPS {
++                        for &o in ops {
+                             if OP_INFO[o].shift && *rb != Term::ZERO {
+                                 continue;
+                             }
+@@ -245,7 +254,33 @@ impl Classes {
+     pub fn get() -> &'static Classes {
+         CLASSES.get_or_init(|| {
+             let key = Key::parse(KEY_FILE).unwrap_or_else(|e| panic!("{e}"));
+-            let (c, st) = Classes::build(&key, SIZE, 0, 0);
++            // h3 spike: H3_TABLE=rev enumerates the operators in reverse order, =swap with `xor` and `sub` exchanged; the
++            // classes are the same, some representatives are spelled differently
++            let mode = std::env::var("H3_TABLE").unwrap_or_else(|_| "base".into());
++            let ops: Vec<usize> = match mode.as_str() {
++                "base" => OPS.to_vec(),
++                "rev" => OPS.iter().rev().copied().collect(),
++                "swap" => vec![ADD, AND, OR, SUB, XOR, SHL1, SHR1, LT],
++                "flip" => OPS.to_vec(),
++                "bit" => vec![ADD, XOR, OR, AND, SUB, SHL1, SHR1, LT],
++                m => panic!("H3_TABLE={m}"),
++            };
++            let (c, st) = Classes::build_ops(&key, SIZE, 0, 0, &ops, mode == "flip");
++            if mode != "base" {
++                let (c0, _) = Classes::build(&key, SIZE, 0, 0);
++                assert_eq!(c0.map.len(), c.map.len(), "the operator order changed the classes");
++                let (mut diff, mut smaller, mut larger, mut to_arith, mut to_bits) = (0, 0, 0, 0, 0);
++                for (h, r) in &c.map {
++                    let r0 = c0.map.get(h).expect("a class the base table lacks");
++                    diff += (r != r0) as u32;
++                    smaller += (r.size() < r0.size()) as u32;
++                    larger += (r.size() > r0.size()) as u32;
++                    to_arith += (r0.add_free() && !r.add_free()) as u32;
++                    to_bits += (!r0.add_free() && r.add_free()) as u32;
++                }
++                println!("H3 {mode}: {diff} of {} classes spelled differently from the base table ({smaller} smaller, {larger} larger; {to_arith} from add-free to not, {to_bits} the other way)", c.map.len());
++            }
++            println!("H3 table mode {mode}");
+             println!("CLASSES {} classes ({} lt) to size {SIZE} under {} key inputs, built in {} ms", c.len(), st.lts, key.len(), st.millis);
+             // the build's values go back to the system (spec §1, plan R9: commit 191 MB to 72 MB with large OS pages off,
+             // as sweep children run; none returned with them on, 257 MB; run 2026-10-23-class-commit)
