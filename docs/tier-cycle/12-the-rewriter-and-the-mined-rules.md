@@ -1470,5 +1470,25 @@ and 341,866 classes.
   the l1 list, 3180 under the loops' rules and 876 under the table alone, band by band (run
   `2026-12-08-o2-table-ltfirst`): those four bands' scores do not see the 739 classes. The `lt` held-out file was
   not scored under either list.
+- **One declared list does as well; a stage per operator does not (n1, 2026-12-08).** With the precedence set to
+  the stage order (`and`, `or`, `xor`, `shl1`, `add`, `sub`, `lt`, `shr1`), so that one list declares both
+  (`docs/superpowers/spikes/2026-12-08-staged-table-one-list.patch` on 2c47661d; run `2026-12-08-n1-stage-variants`,
+  script `docs/runs/2026-12-08/scripts/stage_variants.sh`):
+
+  | Stage list | classes respelled | larger, past size 9 | M, loops' rules | M, table alone | laws not proved | run |
+  |---|---|---|---|---|---|---|
+  | four stages, the l1 precedence (o2 above) | 74,469 | 8585, 9121 | 3180 | 876 | 17 | `2026-12-08-o2-table-ltfirst` |
+  | four stages, one list | 79,022 | 8487, 8999 | 3204 | 796 | 17 | `2026-12-08-n1-table-ltfirst` |
+  | a stage per operator, one list | 210,081 | 169,389, 167,902 | 4198 | 881 | 47 | `2026-12-08-n1-table-each` |
+
+  Each gives one fingerprint under the four enumeration orders. The one-list table turns no add-free class
+  arithmetic (6602 the other way) and has 6181 `CLASS_UNUSABLE` lines against 6783. It leaves 30 word classes
+  unparsed that the first-found table parses (their first-found representatives pass size 9; `lt` classes: none
+  lost): for a class first reached with `shr1`, whether the representative parses once its operands are replaced
+  depends on which least member the precedence picks, so the stages keep the parse preference by construction
+  only for classes reached without `shr1` within size 9. A stage per operator makes half the representatives
+  larger and scores worse than the first-found table under the rules. With `lt` put in the stage of `add` and
+  `sub` (three stages) the table is the four-stage one, fingerprint for fingerprint under the four orders (run
+  `2026-12-08-n1-stage-variants2`): `lt` is never an operand, so it adds no word class to its stage.
 - **For a ninth row:** a row added as a later stage spells only the classes no earlier stage reaches, which is
   the hybrid of the f3 section above by construction. Not run with nine operators.

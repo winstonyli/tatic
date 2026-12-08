@@ -1,0 +1,218 @@
+diff --git a/crates/church-bv/src/classes.rs b/crates/church-bv/src/classes.rs
+index 40719a9a..2a97463b 100644
+--- a/crates/church-bv/src/classes.rs
++++ b/crates/church-bv/src/classes.rs
+@@ -246,6 +246,55 @@ impl Classes {
+         CLASSES.get_or_init(|| {
+             let key = Key::parse(KEY_FILE).unwrap_or_else(|e| panic!("{e}"));
+             let (c, st) = Classes::build(&key, SIZE, 0, 0);
++            // l1 spike: L1_TABLE=flat|staged replaces the table by the least-member one, enumerated in L1_ORDER
++            let mode = std::env::var("L1_TABLE").unwrap_or_else(|_| "first".into());
++            let order = std::env::var("L1_ORDER").unwrap_or_else(|_| "base".into());
++            let c = if mode == "first" {
++                c
++            } else {
++                let ops: Vec<usize> = match order.as_str() {
++                    "base" | "flip" => OPS.to_vec(),
++                    "rev" => OPS.iter().rev().copied().collect(),
++                    "swap" => vec![ADD, AND, OR, SUB, XOR, SHL1, SHR1, LT],
++                    o => panic!("L1_ORDER={o}"),
++                };
++                let t0 = std::time::Instant::now();
++                let map = match mode.as_str() {
++                    "flat" => Classes::build_least(&key, SIZE, &ops, order == "flip"),
++                    "staged" => Classes::build_staged(&key, SIZE, &ops, order == "flip"),
++                    m => panic!("L1_TABLE={m}"),
++                };
++                let Classes { map: base, memos } = c;
++                assert_eq!(map.len(), base.len(), "the least-member table has other classes");
++                let mut census = [[0u32; 6]; 2];
++                let (mut diff, mut smaller, mut larger, mut to_arith, mut to_bits, mut over, mut print) = (0, 0, 0, 0, 0, 0, 0u64);
++                for (h, r) in &map {
++                    let r0 = base.get(h).expect("a class the base table lacks");
++                    diff += (r != r0) as u32;
++                    smaller += (r.size() < r0.size()) as u32;
++                    larger += (r.size() > r0.size()) as u32;
++                    to_arith += (r0.add_free() && !r.add_free()) as u32;
++                    to_bits += (!r0.add_free() && r.add_free()) as u32;
++                    over += (r.size() > SIZE) as u32;
++                    print ^= crate::search::Fnv::of(|w| r.show_into(w)).wrapping_mul(h.0 | 1);
++                    // o2: per sort (0 word, 1 lt): classes, first-found unparsed, this table unparsed, lost, gained, lost at size <= SIZE
++                    let k = matches!(*r.node(), Node::Op(LT, ..)) as usize;
++                    assert_eq!(k, matches!(*r0.node(), Node::Op(LT, ..)) as usize);
++                    let (p0, p1) = (Machine::parse(r0).is_some(), Machine::parse(r).is_some());
++                    census[k][0] += 1;
++                    census[k][1] += !p0 as u32;
++                    census[k][2] += !p1 as u32;
++                    census[k][3] += (p0 && !p1) as u32;
++                    census[k][4] += (!p0 && p1) as u32;
++                    census[k][5] += (p0 && !p1 && r0.size() <= SIZE) as u32;
++                }
++                for (k, name) in ["word", "lt"].iter().enumerate() {
++                    let c = census[k];
++                    println!("O2 parse {mode} stages {} {name}: {} classes, first-found unparsed {}, this table unparsed {}, lost {} ({} with a first-found representative within size {SIZE}), gained {}", std::env::var("L1_STAGES").unwrap_or_else(|_| "base".into()), c[0], c[1], c[2], c[3], c[5], c[4]);
++                }
++                println!("L1 table {mode} order {order}: fingerprint {print:016x}, {diff} of {} classes spelled differently from the first-found table ({smaller} smaller, {larger} larger, {over} over size {SIZE}; {to_arith} from add-free to not, {to_bits} the other way), built in {} ms", map.len(), t0.elapsed().as_millis());
++                Classes { map, memos }
++            };
+             println!("CLASSES {} classes ({} lt) to size {SIZE} under {} key inputs, built in {} ms", c.len(), st.lts, key.len(), st.millis);
+             // the build's values go back to the system (spec §1, plan R9: commit 191 MB to 72 MB with large OS pages off,
+             // as sweep children run; none returned with them on, 257 MB; run 2026-10-23-class-commit)
+@@ -299,6 +348,157 @@ impl Classes {
+     }
+ }
+ 
++/// l1 spike: the declared precedence of the operators (the tie-break after size), whatever order they are enumerated in.
++const L1_PREC: [usize; 8] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT];
++/// l1 spike: the stages, oldest first: a class is spelled in the earliest stage that reaches it.
++const L1_STAGES: [&[usize]; 4] = [&[AND, OR, XOR, SHL1], &[ADD, SUB], &[SHR1], &[LT]];
++
++/// l1 spike: the declared order: size, then the head's precedence (a leaf below an operator; x, y, z, 0, -1), then the
++/// operands left to right. Total, and monotone under replacing a subterm by a smaller one.
++fn l1_cmp(a: Term, b: Term) -> std::cmp::Ordering {
++    use std::cmp::Ordering::*;
++    if a == b {
++        return Equal;
++    }
++    static PREC: OnceLock<[usize; 8]> = OnceLock::new();
++    let prec = PREC.get_or_init(|| match std::env::var("L1_PREC").as_deref() {
++        Ok("stage") => [AND, OR, XOR, SHL1, ADD, SUB, LT, SHR1],
++        Ok("spike") | Err(_) => L1_PREC,
++        Ok(o) => panic!("L1_PREC={o}"),
++    });
++    let rank = |o: usize| prec.iter().position(|&p| p == o).expect("an operator with no precedence");
++    let leaf = |n: Node| match n {
++        Node::V(v) => v,
++        Node::Zero => 3,
++        _ => 4,
++    };
++    a.size().cmp(&b.size()).then_with(|| match (*a.node(), *b.node()) {
++        (Node::Op(oa, a1, a2), Node::Op(ob, b1, b2)) => rank(oa).cmp(&rank(ob)).then_with(|| l1_cmp(a1, b1)).then_with(|| l1_cmp(a2, b2)),
++        (Node::Op(..), _) => Greater,
++        (_, Node::Op(..)) => Less,
++        (x, y) => leaf(x).cmp(&leaf(y)),
++    })
++}
++
++impl Classes {
++    /// l1 spike: the classes of the terms over `ops` to `size`, each with its least member under `l1_cmp`. Each size's
++    /// list is final before the next is built, so the result does not depend on the order of `ops` or of the operand
++    /// sizes (`flip`). No displacement, no sample.
++    fn build_least(key: &Key, size: usize, ops: &[usize], flip: bool) -> hashbrown::HashMap<(u64, u64), Term> {
++        let (mut runs, mut cols) = (vec![], [vec![], vec![], vec![]]);
++        for (w, ins) in &key.sets {
++            runs.push((cols[0].len(), low_bits(*w)));
++            for x in ins {
++                for v in 0..3 {
++                    cols[v].push(x[v] as u8);
++                }
++            }
++        }
++        let len = cols[0].len();
++        runs.push((len, 0));
++        let leaf = |t: &Term| -> Vec<u8> {
++            match *t.node() {
++                Node::V(v) => cols[v].clone(),
++                Node::Zero => vec![0; len],
++                _ => runs.windows(2).flat_map(|r| std::iter::repeat_n(r[0].1 as u8, r[1].0 - r[0].0)).collect(),
++            }
++        };
++        let zip = |o: usize, out: &mut [u8], a: &[u8], b: &[u8]| {
++            for r in runs.windows(2) {
++                let s = r[0].0..r[1].0;
++                zip_op(o, &mut out[s.clone()], &a[s.clone()], &b[s], r[0].1);
++            }
++        };
++        let mut buf = vec![0u8; len];
++        let mut map: hashbrown::HashMap<(u64, u64), Term> = Default::default();
++        let mut reps: Vec<Vec<(Term, Vec<u8>)>> = vec![vec![]; size + 1];
++        for t in [Term::v(0), Term::v(1), Term::v(2), Term::ZERO, Term::ONES] {
++            let (v, h) = (leaf(&t), class_hash(&leaf(&t), false));
++            if !map.contains_key(&h) {
++                map.insert(h, t);
++                reps[1].push((t, v));
++            }
++        }
++        for s in (3..=size).step_by(2) {
++            let (done, rest) = reps.split_at_mut(s);
++            let new = &mut rest[0];
++            // the classes first met at this size, to their place in `new` (none for an `lt`)
++            let mut at: hashbrown::HashMap<(u64, u64), Option<usize>> = Default::default();
++            let mut sas: Vec<usize> = (1..s - 1).step_by(2).collect();
++            if flip {
++                sas.reverse();
++            }
++            for sa in sas {
++                let sb = s - 1 - sa;
++                for (ra, va) in &done[sa] {
++                    for (rb, vb) in &done[sb] {
++                        for &o in ops {
++                            if OP_INFO[o].shift && *rb != Term::ZERO {
++                                continue;
++                            }
++                            zip(o, &mut buf, va, vb);
++                            let h = class_hash(&buf, o == LT);
++                            match map.get_mut(&h) {
++                                Some(rep) => {
++                                    if let Some(i) = at.get(&h) {
++                                        let term = Term::op(o, *ra, *rb);
++                                        if l1_cmp(term, *rep) == std::cmp::Ordering::Less {
++                                            *rep = term;
++                                            if let Some(i) = i {
++                                                new[*i].0 = term;
++                                            }
++                                        }
++                                    }
++                                }
++                                None => {
++                                    let term = Term::op(o, *ra, *rb);
++                                    map.insert(h, term);
++                                    if o == LT {
++                                        at.insert(h, None);
++                                    } else {
++                                        at.insert(h, Some(new.len()));
++                                        new.push((term, buf.clone()));
++                                    }
++                                }
++                            }
++                        }
++                    }
++                }
++            }
++        }
++        map
++    }
++
++    /// l1 spike: the table in stages (`L1_STAGES`). A class's representative is its least member in the earliest stage
++    /// that reaches it, with that member's operands replaced by their own representatives (it may pass `size`).
++    fn build_staged(key: &Key, size: usize, order: &[usize], flip: bool) -> hashbrown::HashMap<(u64, u64), Term> {
++        let mut fin: hashbrown::HashMap<(u64, u64), Term> = Default::default();
++        let mut allowed: Vec<usize> = vec![];
++        let lt_first: [&[usize]; 4] = [&[AND, OR, XOR, SHL1], &[ADD, SUB], &[LT], &[SHR1]];
++        let stages: Vec<Vec<usize>> = match std::env::var("L1_STAGES").as_deref() {
++            Ok("ltfirst") => lt_first.iter().map(|s| s.to_vec()).collect(),
++            Ok("three") => vec![vec![AND, OR, XOR, SHL1], vec![ADD, SUB, LT], vec![SHR1]],
++            Ok("each") => [AND, OR, XOR, SHL1, ADD, SUB, LT, SHR1].iter().map(|o| vec![*o]).collect(),
++            Ok("base") | Err(_) => L1_STAGES.iter().map(|s| s.to_vec()).collect(),
++            Ok(o) => panic!("L1_STAGES={o}"),
++        };
++        for (k, stage) in stages.iter().enumerate() {
++            allowed.extend_from_slice(stage);
++            let ops: Vec<usize> = order.iter().copied().filter(|o| allowed.contains(o)).collect();
++            let t = Classes::build_least(key, size, &ops, flip);
++            let inv: hashbrown::HashMap<Term, (u64, u64)> = t.iter().map(|(h, r)| (*r, *h)).collect();
++            let mut new: Vec<((u64, u64), Term)> = t.iter().filter(|(h, _)| !fin.contains_key(*h)).map(|(h, r)| (*h, *r)).collect();
++            new.sort_by(|a, b| l1_cmp(a.1, b.1));
++            println!("L1 stage {k}: {} classes, {} new", t.len(), new.len());
++            for (h, r) in new {
++                let rep = r.map_children(|c| fin[&inv[&c]]);
++                fin.insert(h, rep);
++            }
++        }
++        fin
++    }
++}
++
+ /// How a replacement `u -> r` is proved (spec §3, R2, R3): its prover, the law's sides over `V(0..)` and its arguments.
+ pub(crate) struct Verdict {
+     kind: LawKind,
