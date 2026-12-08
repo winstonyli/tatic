@@ -1371,3 +1371,86 @@ counts), flip and bit on that of `2026-12-08-h3-rev-build2` (the patch); the add
 - **Not checked:** kernel proofs (`CHECK_FAST`); rules mined under each order (every arm serves rules mined under the
   base order, so no table is measured with its own rules). Counts per law:
   `docs/runs/2026-12-08/scripts/respell_diff.py`.
+
+### A table spelled by a declared order and built in stages is the same under every enumeration order, and scores M 11% lower (j2 survey, l1 spike, 2026-12-08)
+
+**The survey (j2).** The first proposal was a preference applied where two members of a class meet (a member with
+no arithmetic over one with, an older row's member over a newer row's), as `Machine::parse` members displace others
+now. Read against `classes.rs#Classes::build` it cannot work:
+
+- The build makes candidates only over each class's first-found term, so the parents of a spelling that lost are
+  never candidates: once `xnor(x, 0)` is met before `xor(x, -1)`, nothing over `xor(x, -1)` is built, and a
+  preference at the merge has nothing to prefer.
+- A second preference breaks the one pass that puts a successor inside the stored representatives (`subst`): a
+  class can be displaced twice, and the pass maps a first-found spelling to the middle one without following it
+  to the last. Constructed from the code, not seen in a build.
+- What is order-proof: the representative is the least member under a declared total order whose first component
+  is size, with each size's list final before the next size is built; by induction the candidates of a size then
+  do not depend on the order of enumeration. An order that is monotone under replacing a subterm keeps the least
+  member's subterms least, so enumerating from representatives loses nothing. A preference that is not size-first
+  (bitwise before arithmetic, an old row before a new one) is not monotone and needs the table built in stages.
+- The seam between `sub(-1, t)` and `xor(t, -1)` was measured before: `docs/tier-cycle/`, "What the floor is made
+  of" (the s1 survey's item on the two spellings of not).
+- What a respelling of the table invalidates: the key's sampled merges, the five held-out files, the streams'
+  seeds, `the_full_table_is_pinned` and every recorded held-out M. The held files' header did not name the
+  spellings (it does from m2, 2026-12-08: `classes.rs#held_header`).
+- Prior art (primary sources read by the survey): QuickSpec 2 removes the same order dependence with a declared
+  total term order, size first, and prunes with a Knuth-Bendix order (its JFP paper, section 3.2). cvc5 eliminates
+  `xnor` and `sub` into a core vocabulary, the opposite of keeping a new operator as a representative. egg and
+  egglog break extraction ties by insertion order. babble keeps every spelling in an e-graph and extracts by
+  cost. Ruler enumerates from one representative per class, as here, and reports no test of order dependence.
+  Nothing was found on a normal form's stability when the signature grows; that a symbol added at the top of a
+  precedence leaves the order on old terms unchanged is the survey's argument, not a cited theorem.
+
+**The spike (l1).** `docs/superpowers/spikes/2026-12-08-staged-least-member-table.patch` on 2c47661d (run
+`2026-12-08-l1-stage-build`), the tree's key, two builds beside the first-found one:
+
+- *flat*: the least member under (size, the head's precedence, the operands left to right), precedence `add`,
+  `and`, `or`, `xor`, `sub`, `shl1`, `shr1`, `lt`, leaves x, y, z, 0, -1. This is the size-first shape of QuickSpec.
+- *staged*: the flat build run four times over growing operator sets (`and`, `or`, `xor`, `shl1`; then `add`,
+  `sub`; then `shr1`; then `lt`). A class's representative is its least member in the first stage that reaches
+  it, with that member's operands replaced by their own representatives. No displacement and no `subst` pass:
+  for a word class the stage order does what `Machine::parse`'s preference does (a class reached without `shr1`
+  is spelled without it). For an `lt` class it may not: the last stage is one build over every operator, so an
+  `lt` class takes its least member though a larger member with `shr1`-free operands exists. Not counted.
+
+| Table | fingerprint under base, swap, rev, flip orders | classes respelled | add-free to not, and back | M, loops' rules | M, table alone | run |
+|---|---|---|---|---|---|---|
+| first-found (today's) | differs by order (the section above) | 0 | 0, 0 | 3573 | 1093 | `2026-12-07-h3-table-base` |
+| flat | one (`b08cf979...`) | 43,047 (12.6%) | 983, 190 | 3943 (+10.4%) | 1151 (+5.3%) | `2026-12-08-l1-table-flat` |
+| staged | one (`0ccc11c8...`) | 74,710 (21.9%) | 24, 6470 | 3180 (-11.0%) | 876 (-19.9%) | `2026-12-08-l1-table-staged` |
+
+The fingerprints and the counts are in run `2026-12-08-l1-fingerprints`; the stages reach 6316, 166,207, 246,250
+and 341,866 classes.
+
+- **Both builds are order-proof:** one fingerprint each under the four enumeration orders of the section above.
+- **Staged lowers M under rules mined for other spellings.** M falls 11% under the rules (1125, 987, 1068 by salt;
+  309, 856, 903, 1112 by band) and 20% under the table alone (186, 215, 235, 240 by band); the flip order above
+  lost 14.5% from the same mismatch of rules and spellings. Laws not proved at all fall from 28 to 17.
+  `CLASS_UNUSABLE` lines over the 36 checks go from 8961 to 6783 (2237 to 1705 distinct by text; flat 3412), though
+  each table's lines are about its own representatives.
+- **The gain is in the laws with no `add` or `sub`.** Under the rules they go from 361 unclosed to 7 (354 of the
+  net 393); the laws that hold `add` or `sub` go from 3212 to 3173 (332 closed, 293 lost). Under the table alone:
+  141 to 5, and 952 to 871. In all, staged closes 686 scorings the first-found table leaves and loses 293; flat
+  closes 268 and loses 638, 332 of them laws with no `add` or `sub`. This is the seam of the h3 section above
+  from the other side: 6470 classes go from an arithmetic spelling to an add-free one, where swap sent 1715 the
+  other way. So the spike shows what the bitwise stage buys; the declared order under it is shown order-proof,
+  not shown better, and with rules mined for the old spellings the arithmetic laws move 1%.
+- **A bias the other way, not sized:** the held-out laws are those the first-found table leaves open
+  (`streams.rs`' filter on `Classes::normalize`), so any other table starts ahead on them. Flat and the four
+  orders of the h3 section also start ahead and score worse, so the filter alone does not make a drop; held-out
+  laws drawn under the staged table would size it.
+- **Flat is worse than first-found.** Size first, it turns 983 add-free classes arithmetic; M rises 10% under the
+  rules and 5% under the table alone, with 53 laws not proved and 12,191 replacements with no proof.
+- **The cost in spelling:** the staged table makes 8299 representatives larger than the first-found ones and 8856
+  pass size 9 (96 are smaller). Inferred, not counted apart: a bitwise spelling kept though a shorter arithmetic
+  one exists, and operands replaced by larger representatives. What larger representatives cost a proof is open.
+- **Not checked:** kernel proofs (`CHECK_FAST`); rules mined under the staged table and held-out laws drawn from
+  it (the gate with both is what a landing needs); the declared precedence and the stage list, each tried in one
+  form only, with no arm that keeps the stages and drops the bitwise one; representatives `Machine::parse`
+  refuses, counted per table; the first-found table's fingerprint under the four orders (its dependence on order
+  rests on the h3 section's counts); the staged representatives as a normal form (by construction every operand of a representative is a
+  representative; `representatives_are_fixpoints_below_the_root` was not run on it); the build's time beyond
+  about 2.0 s against 1.0 s for flat in the spike's own timer.
+- **For a ninth row:** a row added as a later stage spells only the classes no earlier stage reaches, which is
+  the hybrid of the f3 section above by construction. Not run with nine operators.
