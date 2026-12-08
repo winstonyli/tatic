@@ -162,6 +162,9 @@ fn map_children_rebuilds_only_when_a_child_changes() {
 fn commutes_and_associates_are_read_from_words() {
     let both: Vec<_> = (0..OP_INFO.len()).filter(|&o| commutes(o) && associates(o)).collect();
     assert_eq!(both, [ADD, AND, OR, XOR]);
+    // and each alone: no other row has either
+    assert_eq!((0..OP_INFO.len()).filter(|&o| commutes(o)).collect::<Vec<_>>(), both);
+    assert_eq!((0..OP_INFO.len()).filter(|&o| associates(o)).collect::<Vec<_>>(), both);
     let andn = Words { w8: |x, y, _| x & !y, w128: |x, y, _| x & !y }; // truth 0b0100: neither
     assert_eq!(props(&andn), (false, false));
     let first = Words { w8: |x, _, _| x, w128: |x, _, _| x }; // associates, does not commute

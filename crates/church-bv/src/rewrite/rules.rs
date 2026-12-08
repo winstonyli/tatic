@@ -334,28 +334,28 @@ pub fn build_fixed_rules() -> Vec<Rule> {
     let shr = |a: Term| Term::op(SHR1, a, Term::ZERO);
     let lt = |a: Term, b: Term| Term::op(LT, a, b);
     let mut all = vec![
-        Rule { name: "shldist", lhs: shl(op(0, v(0), v(1))), rhs: op(0, shl(v(0)), shl(v(1))) },
-        Rule { name: "shldistsub", lhs: shl(op(4, v(0), v(1))), rhs: op(4, shl(v(0)), shl(v(1))) },
-        Rule { name: "shldistand", lhs: shl(op(1, v(0), v(1))), rhs: op(1, shl(v(0)), shl(v(1))) },
-        Rule { name: "shldistor", lhs: shl(op(2, v(0), v(1))), rhs: op(2, shl(v(0)), shl(v(1))) },
-        Rule { name: "shldistxor", lhs: shl(op(3, v(0), v(1))), rhs: op(3, shl(v(0)), shl(v(1))) },
+        Rule { name: "shldist", lhs: shl(op(ADD, v(0), v(1))), rhs: op(ADD, shl(v(0)), shl(v(1))) },
+        Rule { name: "shldistsub", lhs: shl(op(SUB, v(0), v(1))), rhs: op(SUB, shl(v(0)), shl(v(1))) },
+        Rule { name: "shldistand", lhs: shl(op(AND, v(0), v(1))), rhs: op(AND, shl(v(0)), shl(v(1))) },
+        Rule { name: "shldistor", lhs: shl(op(OR, v(0), v(1))), rhs: op(OR, shl(v(0)), shl(v(1))) },
+        Rule { name: "shldistxor", lhs: shl(op(XOR, v(0), v(1))), rhs: op(XOR, shl(v(0)), shl(v(1))) },
         // a not has one spelling, the class table's `xor(t, -1)` (docs/tier-cycle/, "Two spellings of not are the seam")
-        Rule { name: "subnot", lhs: op(4, Term::ONES, v(0)), rhs: op(3, v(0), Term::ONES) },
+        Rule { name: "subnot", lhs: op(SUB, Term::ONES, v(0)), rhs: op(XOR, v(0), Term::ONES) },
         // lt is false when the right side is 0, the left side is -1, or the sides are equal (mined, section 43)
         Rule { name: "ltself", lhs: lt(v(0), v(0)), rhs: lt(Term::ONES, Term::ONES) },
         Rule { name: "ltzero", lhs: lt(v(0), Term::ZERO), rhs: lt(Term::ONES, Term::ONES) },
         Rule { name: "ltmax", lhs: lt(Term::ONES, v(0)), rhs: lt(Term::ONES, Term::ONES) },
         Rule { name: "shrzero", lhs: shr(Term::ZERO), rhs: Term::ZERO },
-        Rule { name: "shrdistand", lhs: shr(op(1, v(0), v(1))), rhs: op(1, shr(v(0)), shr(v(1))) },
-        Rule { name: "shrdistor", lhs: shr(op(2, v(0), v(1))), rhs: op(2, shr(v(0)), shr(v(1))) },
-        Rule { name: "shrdistxor", lhs: shr(op(3, v(0), v(1))), rhs: op(3, shr(v(0)), shr(v(1))) },
+        Rule { name: "shrdistand", lhs: shr(op(AND, v(0), v(1))), rhs: op(AND, shr(v(0)), shr(v(1))) },
+        Rule { name: "shrdistor", lhs: shr(op(OR, v(0), v(1))), rhs: op(OR, shr(v(0)), shr(v(1))) },
+        Rule { name: "shrdistxor", lhs: shr(op(XOR, v(0), v(1))), rhs: op(XOR, shr(v(0)), shr(v(1))) },
         Rule { name: "shlzero", lhs: shl(Term::ZERO), rhs: Term::ZERO },
-        Rule { name: "double", lhs: op(0, v(0), v(0)), rhs: shl(v(0)) },
-        Rule { name: "doublechain", lhs: op(0, v(0), op(0, v(0), v(1))), rhs: op(0, shl(v(0)), v(1)) },
+        Rule { name: "double", lhs: op(ADD, v(0), v(0)), rhs: shl(v(0)) },
+        Rule { name: "doublechain", lhs: op(ADD, v(0), op(ADD, v(0), v(1))), rhs: op(ADD, shl(v(0)), v(1)) },
         // mined by `rule_miner` (section 36): cancellation
-        Rule { name: "cancelr", lhs: op(4, op(0, v(0), v(1)), v(1)), rhs: v(0) },
-        Rule { name: "cancell", lhs: op(4, op(0, v(0), v(1)), v(0)), rhs: v(1) },
-        Rule { name: "subdist", lhs: op(4, op(0, v(0), v(1)), op(0, v(2), v(3))), rhs: op(0, op(4, v(0), v(2)), op(4, v(1), v(3))) },
+        Rule { name: "cancelr", lhs: op(SUB, op(ADD, v(0), v(1)), v(1)), rhs: v(0) },
+        Rule { name: "cancell", lhs: op(SUB, op(ADD, v(0), v(1)), v(0)), rhs: v(1) },
+        Rule { name: "subdist", lhs: op(SUB, op(ADD, v(0), v(1)), op(ADD, v(2), v(3))), rhs: op(ADD, op(SUB, v(0), v(2)), op(SUB, v(1), v(3))) },
     ];
     all.extend(promoted_rules().iter().map(|(l, r)| Rule { name: "promoted", lhs: *l, rhs: *r }));
     all

@@ -227,8 +227,6 @@ impl Term {
             _ => self.shape(),
         }
     }
-    /// `self` with `f` applied to each child (the left one first): the same term, with no `Term::op` call, when every
-    /// child comes back unchanged, else one `Term::op`. A leaf is returned as it is.
     /// The node with its two children in `Term::cmp` order when its operator commutes; any other term as it is.
     pub fn sort_root(self) -> Term {
         match *self.node() {
@@ -240,6 +238,8 @@ impl Term {
     pub fn sorted(self) -> Term {
         self.map_children(Term::sorted).sort_root()
     }
+    /// `self` with `f` applied to each child (the left one first): the same term, with no `Term::op` call, when every
+    /// child comes back unchanged, else one `Term::op`. A leaf is returned as it is.
     pub fn map_children(self, mut f: impl FnMut(Term) -> Term) -> Term {
         match *self.node() {
             Node::Op(o, a, b) => {
@@ -343,18 +343,19 @@ pub const OP_INFO: [OpInfo; 8] = [
     info("shl1", true, true, 0, None, words!(|x, _, m| (x << 1) & m)),
     info("shr1", false, true, 0, None, words!(|x, _, _| x >> 1)),
 ];
-/// `(commutes, associates)` of an operator on words, by every `x`, `y`, `z` at width 3.
+/// `(commutes, associates)` of an operator on words at width 3, by every `x`, `y`, `z` (exact for a gate, which acts
+/// per bit; a sample of the widths for the other rows).
 pub fn props(w: &Words) -> (bool, bool) {
     let f = |x: u128, y: u128| (w.w128)(x, y, 7) & 7;
     let all = |p: &dyn Fn(u128, u128, u128) -> bool| (0..8).all(|x| (0..8).all(|y| (0..8).all(|z| p(x, y, z))));
     (all(&|x, y, _| f(x, y) == f(y, x)), all(&|x, y, z| f(f(x, y), z) == f(x, f(y, z))))
 }
 static OP_PROPS: std::sync::LazyLock<[(bool, bool); OP_INFO.len()]> = std::sync::LazyLock::new(|| std::array::from_fn(|o| props(&OP_INFO[o].words)));
-/// Whether `o(x, y) = o(y, x)` on words, computed from the row's `words`.
+/// Whether `o(x, y) = o(y, x)` at width 3 (`props`), computed from the row's `words`.
 pub fn commutes(o: usize) -> bool {
     OP_PROPS[o].0
 }
-/// Whether `o(o(x, y), z) = o(x, o(y, z))` on words, computed from the row's `words`.
+/// Whether `o(o(x, y), z) = o(x, o(y, z))` at width 3 (`props`), computed from the row's `words`.
 pub fn associates(o: usize) -> bool {
     OP_PROPS[o].1
 }

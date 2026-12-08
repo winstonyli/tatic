@@ -702,7 +702,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   rows without a truth table: `ops_for`'s and `witnessed`'s `ADD`, `SUB`, `LT`, `SHL1`, `SHR1` arms (both end in
   `unreachable!`), `Machine::step` (a row with no truth table is a delay cell if `SHL1`, else an adder, a subtractor
   unless `ADD`; `lt` is `sub`'s borrow; `parse` rejects `shr1`), and the test `operators_match_a_bit_at_a_time`'s
-  `by_bits` (by name, ending in `_ => panic!`); `classes::OPS: [usize; 8]` is not tied to `OP_INFO.len()`. Why parked:
+  `by_bits` (by name for the rows with no truth table, ending in `_ => panic!`); `classes::OPS: [usize; 8]` is not tied to `OP_INFO.len()`. Why parked:
   by decision 2026-10-29, typed rows alone landed (`7637e88`) and this was surveyed as a separate change. A one-byte
   `Op` would make `Node` 24 bytes instead of 32 (its size is asserted in `rewrite/tests/term.rs`) and each interned
   node 8 bytes smaller, which moves the addresses terms hash by (`op_hash`) and the memory per term, so it needs its

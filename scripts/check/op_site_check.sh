@@ -4,7 +4,7 @@
 # `pub const NAME: usize = N;` lines of rewrite/term.rs) in `Node::Op(..)` patterns, `matches!` tests and
 # `[..].contains(&` lists no more often than scripts/check/op_site_allowlist.txt says for it (`<count> <path>` rows; a
 # file with a lower count must have its row lowered, so the list only shrinks), and holds no numeric operator id
-# (`OP_INFO[<digit>`, `Node::Op(<digit>`). A gate is one row of OP_INFO for the sites this counts; bare constants in
+# (`OP_INFO[<digit>`, `Node::Op(<digit>`, `op(<digit>`). A gate is one row of OP_INFO for the sites this counts; bare constants in
 # match arms and `==` tests, and construction lists, are not counted (PARKED.md). The counter is op_site_count.pl.
 . "$(dirname "$0")/lib.sh"
 cd "${1:-$(dirname "$0")/../..}" || exit 2

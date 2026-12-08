@@ -32,6 +32,7 @@ cas "a comment does not count" 0 'ok' '' $a '// Node::Op(ADD, ..) and OP_INFO[3]
 cas "a later argument does not count" 0 'ok' '' $a 'fn f() { if let Node::Op(o, ADD, XOR) = t {} }'
 cas "OP_INFO at a number fails" 1 'a.rs:1' '' $a 'fn f() { OP_INFO[3].name; }'
 cas "Node::Op at a number fails" 1 'a.rs:2' '' $a $'fn f() {\n if let Node::Op(1, ..) = t {} }'
+cas "a constructor at a number fails" 1 'numeric' '' $a 'fn f() { Term::op(3, a, b); let g = op(0, a, b); }'
 cas "a bound numeric range fails" 1 'numeric' '' $a 'fn f() { if let Node::Op(o @ 1..=3, ..) = t {} }'
 cas "a cfg(test) module is skipped" 0 'ok' '' $a $'#[cfg(test)]\nmod tests {\n    fn g() { let x = 1; let y = 2; }\n    '"$hit"$'\n}'
 cas "a cfg(test) fn with statements is skipped" 0 'ok' '' $a $'#[cfg(test)]\nfn g(t: T) {\n    let x = 1;\n    matches!(t, Node::Op(ADD, ..));\n}'
