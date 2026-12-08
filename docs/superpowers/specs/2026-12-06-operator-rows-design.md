@@ -159,6 +159,24 @@ recount on the file as redrawn by o1):
    (the three circuits would exist twice, tied by a test) and a row-indexed `GoodOps` (tatic-wasm cannot see the
    row ids); the trait left in church-bv keeps a second copy of the adder.
 
+## Decision 1 re-read after stage 1 (c2, 2026-12-07; two read-only surveys, nothing run)
+
+Stage 1 landed (`docs/superpowers/plans/2026-12-07-operator-rows-stage1.md`, "Outcome"). Read in the code after it:
+
+- A ninth gate row needs no edit at the bit form, circuit, witness, machine step, sort, gate tests, join laws or
+  shape, and none of the guard's 28 allowlisted sites concerns a gate. Three edits fail to compile if forgotten (the
+  `[OpInfo; 8]` type, `values.rs#fill_op`'s zip list, the wasm-row test's list). Three are silent if forgotten:
+  `classes.rs#OPS`, `miner/candidates.rs#Pool::new`'s `0usize..5`, and the operator lists of `streams.rs`
+  (`stream_sets`, `lt_stream_sets`).
+- None of stage 2's serving pieces exists: no serve-from-file path in `driver/extras.rs`, `parse_held` takes the
+  exact header only, `streams_ab.sh`'s `bands` reads `crates/church-bv/data` only.
+- The in-table test as written cannot tell the name from the table: the nine arm's table also differs (reach,
+  respelled representatives, `prec` ties), and no arm has the nine-operator table with the row withheld from the
+  miner. An amended pass adds that arm C and asks D_9 to beat both D_8 and D_C.
+- Two checks that need no stage 2 code could end the question first, both on the eight-operator rules of run
+  `2026-12-07-rows1-gate-ab` (not run): the count of unclosed held laws holding an `xnor` subterm against the 3%
+  threshold (about 107 of 3573 law scorings, inferred), and M of those rules under the nine-operator table.
+
 ## End-state fit
 
 - Changed in place: the rows of "The sites", each literal arm for and, or, xor replaced by a read of the row, in
