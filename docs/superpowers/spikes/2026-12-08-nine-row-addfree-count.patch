@@ -1,0 +1,179 @@
+diff --git a/crates/church-bv/src/classes.rs b/crates/church-bv/src/classes.rs
+index 40719a9a..4eedb811 100644
+--- a/crates/church-bv/src/classes.rs
++++ b/crates/church-bv/src/classes.rs
+@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
+ use crate::task::SharedMemo;
+ 
+ /// The operators in enumeration order; `shl1` and `shr1` are unary, enumerated with the second operand `0`.
+-pub const OPS: [usize; 8] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT];
++pub const OPS: [usize; 9] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT, XNOR];
+ /// The largest term size the table enumerates (decision 4).
+ pub const SIZE: usize = 9;
+ /// The key, learned by `regenerate_key` and baked in, so the table depends only on the source.
+@@ -121,7 +121,12 @@ static CLASSES: OnceLock<Classes> = OnceLock::new();
+ impl Classes {
+     /// The table to `size` under `key`, from representatives only, with a reservoir sample of `sample_n` merges (`seed`
+     /// drives it). The terms' values live only while it builds.
+-    pub fn build(key: &Key, size: usize, sample_n: usize, mut seed: u128) -> (Classes, BuildStats) {
++    pub fn build(key: &Key, size: usize, sample_n: usize, seed: u128) -> (Classes, BuildStats) {
++        Classes::build_ops(key, size, sample_n, seed, &OPS)
++    }
++
++    /// f3 spike: `build` over the operators `ops`.
++    pub fn build_ops(key: &Key, size: usize, sample_n: usize, mut seed: u128, ops: &[usize]) -> (Classes, BuildStats) {
+         let t0 = std::time::Instant::now();
+         // the key's inputs end to end, one run per width: (where it starts, its mask), then the end
+         let (mut runs, mut cols) = (vec![], [vec![], vec![], vec![]]);
+@@ -172,7 +177,7 @@ impl Classes {
+                 let sb = s - 1 - sa;
+                 for (ra, va) in &done[sa] {
+                     for (rb, vb) in &done[sb] {
+-                        for o in OPS {
++                        for &o in ops {
+                             if OP_INFO[o].shift && *rb != Term::ZERO {
+                                 continue;
+                             }
+@@ -245,7 +250,67 @@ impl Classes {
+     pub fn get() -> &'static Classes {
+         CLASSES.get_or_init(|| {
+             let key = Key::parse(KEY_FILE).unwrap_or_else(|e| panic!("{e}"));
+-            let (c, st) = Classes::build(&key, SIZE, 0, 0);
++            // f3 spike: F3_TABLE=eight builds without `xnor` (the eight-operator table under this key); =hybrid builds both
++            // and gives every class the eight table has its eight spelling, so only classes new with `xnor` are spelled with it
++            let mode = std::env::var("F3_TABLE").unwrap_or_else(|_| "nine".into());
++            fn holds_xnor(t: Term) -> bool {
++                match *t.node() {
++                    Node::Op(o, a, b) => o == XNOR || holds_xnor(a) || holds_xnor(b),
++                    _ => false,
++                }
++            }
++            let (c, st) = match mode.as_str() {
++                "eight" => Classes::build_ops(&key, SIZE, 0, 0, &OPS[..8]),
++                "nine" => Classes::build(&key, SIZE, 0, 0),
++                "hybrid" => {
++                    let (c8, _) = Classes::build_ops(&key, SIZE, 0, 0, &OPS[..8]);
++                    let (mut c9, st) = Classes::build(&key, SIZE, 0, 0);
++                    let (mut shared, mut respelled, mut respelled_xnor, mut smaller) = (0, 0, 0, 0);
++                    let (mut to_arith, mut to_bits, mut bits_both, mut arith_both, mut uses_less, mut uses_more) = (0, 0, 0, 0, 0, 0);
++                    let mut new: Vec<((u64, u64), Term)> = vec![];
++                    for (h, r) in c9.map.iter_mut() {
++                        match c8.map.get(h) {
++                            Some(r8) => {
++                                shared += 1;
++                                respelled += (*r != *r8) as u32;
++                                respelled_xnor += holds_xnor(*r) as u32;
++                                smaller += (r.size() < r8.size()) as u32;
++                                if *r != *r8 {
++                                    match (r8.add_free(), r.add_free()) {
++                                        (true, false) => to_arith += 1,
++                                        (false, true) => to_bits += 1,
++                                        (true, true) => bits_both += 1,
++                                        (false, false) => arith_both += 1,
++                                    }
++                                    fn arith(t: Term) -> u32 {
++                                        match *t.node() {
++                                            Node::Op(o, a, b) => (o == ADD || o == SUB) as u32 + arith(a) + arith(b),
++                                            _ => 0,
++                                        }
++                                    }
++                                    uses_less += (arith(*r) < arith(*r8)) as u32;
++                                    uses_more += (arith(*r) > arith(*r8)) as u32;
++                                }
++                                *r = *r8;
++                            }
++                            None => new.push((*h, *r)),
++                        }
++                    }
++                    assert_eq!(shared, c8.map.len(), "an eight-operator class is missing from the nine-operator table");
++                    println!("K3 of the {respelled} respelled: add-free to not {to_arith}, not to add-free {to_bits}, add-free both {bits_both}, neither {arith_both}; fewer add/sub nodes {uses_less}, more {uses_more}");
++                    println!("F3 hybrid: {shared} classes shared, {respelled} of them spelled differently by the nine table ({respelled_xnor} with xnor, {smaller} smaller), {} new, {} of the new with xnor", new.len(), new.iter().filter(|(_, r)| holds_xnor(*r)).count());
++                    // a new class's representative over the hybrid's representatives, smaller ones first
++                    new.sort_by_key(|(_, r)| r.size());
++                    for (h, r) in new {
++                        let t = r.map_children(|ch| c9.canonical(&ch));
++                        c9.map.insert(h, t);
++                    }
++                    c9.memos.lock().unwrap().1.clear();
++                    (c9, st)
++                }
++                m => panic!("F3_TABLE={m}"),
++            };
++            println!("F3 table mode {mode}");
+             println!("CLASSES {} classes ({} lt) to size {SIZE} under {} key inputs, built in {} ms", c.len(), st.lts, key.len(), st.millis);
+             // the build's values go back to the system (spec §1, plan R9: commit 191 MB to 72 MB with large OS pages off,
+             // as sweep children run; none returned with them on, 257 MB; run 2026-10-23-class-commit)
+diff --git a/crates/church-bv/src/rewrite/term.rs b/crates/church-bv/src/rewrite/term.rs
+index 4570cb27..b1c653f2 100644
+--- a/crates/church-bv/src/rewrite/term.rs
++++ b/crates/church-bv/src/rewrite/term.rs
+@@ -301,6 +301,7 @@ pub const SUB: usize = 4;
+ pub const LT: usize = 5;
+ pub const SHL1: usize = 6;
+ pub const SHR1: usize = 7;
++pub const XNOR: usize = 8;
+ /// `LT` returns a 0/1 word (the comparison in bit 0) and may appear anywhere in a term; `SHL1` is `a << 1` and ignores
+ /// its second operand (a delay cell in the machine); `SHR1` is `a >> 1`, also unary, and not a machine.
+ pub struct OpInfo {
+@@ -333,7 +334,7 @@ const fn info(name: &'static str, carries: bool, shift: bool, prec: i32, truth:
+ }
+ /// Every fact about an operator, indexed as `Node::Op` (the one place that says what each computes and which ops carry,
+ /// are gates or shift).
+-pub const OP_INFO: [OpInfo; 8] = [
++pub const OP_INFO: [OpInfo; 9] = [
+     info("add", true, false, 6, None, words!(|x, y, m| x.wrapping_add(y) & m)),
+     info("and", false, false, 3, Some(AND_TRUTH), words!(|x, y, _| x & y)),
+     info("or", false, false, 2, Some(OR_TRUTH), words!(|x, y, _| x | y)),
+@@ -342,6 +343,7 @@ pub const OP_INFO: [OpInfo; 8] = [
+     info("lt", true, false, 1, None, words!(|x, y, _| (x < y) as _)),
+     info("shl1", true, true, 0, None, words!(|x, _, m| (x << 1) & m)),
+     info("shr1", false, true, 0, None, words!(|x, _, _| x >> 1)),
++    info("xnor", false, false, 4, Some(0b1001), words!(|x, y, m| !(x ^ y) & m)),
+ ];
+ /// `(commutes, associates)` of an operator on words at width 3, by every `x`, `y`, `z` (exact for a gate, which acts
+ /// per bit; a sample of the widths for the other rows).
+@@ -535,6 +537,7 @@ mod tests {
+             ("lt", Some(("lt_u", None))),
+             ("shl1", Some(("shl", Some(1)))),
+             ("shr1", Some(("shr_u", Some(1)))),
++            ("xnor", None),
+         ];
+         assert_eq!(OP_INFO.map(|o| o.name), rows.map(|r| r.0), "name each operator's wasm row, or none");
+         for (o, &(op, row)) in rows.iter().enumerate() {
+diff --git a/crates/church-bv/src/rewrite/values.rs b/crates/church-bv/src/rewrite/values.rs
+index 907cd26a..12e2da2b 100644
+--- a/crates/church-bv/src/rewrite/values.rs
++++ b/crates/church-bv/src/rewrite/values.rs
+@@ -79,7 +79,7 @@ pub fn zip_op<W: Word>(o: usize, out: &mut [W], x: &[W], y: &[W], mask: u128) {
+ fn fill_op<W: Word>(o: usize, out: &mut [std::mem::MaybeUninit<W>], x: &[W], y: &[W], mask: u128) {
+     assert!(x.len() == out.len() && y.len() == out.len(), "zip inputs of lengths {} and {} into {}", x.len(), y.len(), out.len());
+     let zips: [fn(&mut [std::mem::MaybeUninit<W>], &[W], &[W], u128); OP_INFO.len()] =
+-        [zip_word::<W, 0>, zip_word::<W, 1>, zip_word::<W, 2>, zip_word::<W, 3>, zip_word::<W, 4>, zip_word::<W, 5>, zip_word::<W, 6>, zip_word::<W, 7>];
++        [zip_word::<W, 0>, zip_word::<W, 1>, zip_word::<W, 2>, zip_word::<W, 3>, zip_word::<W, 4>, zip_word::<W, 5>, zip_word::<W, 6>, zip_word::<W, 7>, zip_word::<W, 8>];
+     zips[o](out, x, y, mask);
+ }
+ 
+diff --git a/crates/church-bv/src/search.rs b/crates/church-bv/src/search.rs
+index 72267d69..f5dbea06 100644
+--- a/crates/church-bv/src/search.rs
++++ b/crates/church-bv/src/search.rs
+@@ -143,7 +143,18 @@ pub fn rule_set_kernel_check_task(setup: &Arc<Setup>) {
+     let job = &mut Job::new(setup.clone());
+     let _save = lemma_cache::Save(setup.clone());
+     tatic_kernel::scoped(|| {
+-        let (rules, _, kv, laws) = check_laws(job);
++        let (rules, mined, kv, laws) = check_laws(job);
++        {
++            // f3 spike: mined rules whose sides the table spells differently (no proof asked: `canonical`)
++            let c = crate::classes::Classes::get();
++            let (mut l, mut r, mut small) = (0, 0, 0);
++            for (a, b) in &mined {
++                small += (a.max_var() < 3) as u32;
++                l += (c.canonical(a) != *a) as u32;
++                r += (c.canonical(b) != *b) as u32;
++            }
++            println!("F3 rules {} ({small} over x, y, z), lhs respelled {l}, rhs respelled {r}", mined.len());
++        }
+         // CHECK_FAST=1: count only (machine fallbacks are counted without building their proofs, nothing is kernel-checked, no NFSAME pass);
+         // the CHECKED line and so M are unchanged, for exploration (the miner's RULEMINER_FAST, applied to serving)
+         let fast = job.setup().flag("CHECK_FAST", false);

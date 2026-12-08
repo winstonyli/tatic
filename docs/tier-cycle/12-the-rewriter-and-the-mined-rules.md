@@ -1359,7 +1359,12 @@ counts), flip and bit on that of `2026-12-08-h3-rev-build2` (the patch); the add
   4% under the table alone. Swap costs as much under the rules with no new operator, so these runs do not show
   that an operator the rules never saw is what hurts there. What differs is the profile: the nine table's
   table-alone M barely moves where swap's rises 18%, and its lost scorings hold `xor` at 48% where swap's hold it
-  at 95%. Whether the nine table turns classes arithmetic or add-free was not counted.
+  at 95%. Counted since (k3, run `2026-12-08-k3-nine-addfree`,
+  `docs/superpowers/spikes/2026-12-08-nine-row-addfree-count.patch`, key from run `2026-12-08-k3-nine-build`): of
+  the 53,746 respelled classes 438 go from add-free to not and 151 the other way, 2567 are add-free in both
+  spellings and 50,590 in neither. So 94% of the nine table's respellings are arithmetic terms that now hold an
+  `xnor` inside, and the classes it turns arithmetic are as many as flip's (445), a quarter of swap's (1715): the
+  ninth row's loss is not swap's mechanism in the main.
 - **The base order is not neutral.** Exchanging `xor` and `sub` costs 46% under the loops' rules (mined under the
   base order) and 18% under the table alone. `classes.rs#OPS` is documented as the enumeration order and the key's
   header names it, with nothing on its effect on spelling; no record shows the order was chosen for it.
