@@ -1,4 +1,4 @@
-held laws of size 11, class key fnv 9a10fb806669ffa8, table size 9
+held laws of size 11, class key fnv 9a10fb806669ffa8, table size 9, representatives fnv f4a009b60ecc8d91
 and(add(add(-1, x), z), add(x, add(x, y))) = and(add(x, add(y, x)), add(x, add(z, -1)))
 add(or(z, x), add(x, add(y, or(y, z)))) = add(x, add(y, add(or(z, x), or(y, z))))
 add(add(-1, z), xor(z, add(y, xor(x, z)))) = add(z, add(-1, xor(z, add(y, xor(x, z)))))

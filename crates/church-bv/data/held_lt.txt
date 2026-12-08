@@ -1,4 +1,4 @@
-held lt laws of size 11, class key fnv 9a10fb806669ffa8, table size 9
+held lt laws of size 11, class key fnv 9a10fb806669ffa8, table size 9, representatives fnv f4a009b60ecc8d91
 0 = lt(y, and(x, and(x, lt(z, and(y, x)))))
 and(lt(x, y), and(and(x, y), z)) = lt(0, and(lt(x, y), and(and(y, x), z)))
 0 = lt(x, and(y, and(lt(0, and(z, y)), x)))

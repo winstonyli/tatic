@@ -74,14 +74,31 @@ fn representatives_are_fixpoints_below_the_root() {
 /// keys), so a change to how the build computes or hashes values (not what they are) leaves the table as it was.
 #[test]
 fn the_full_table_is_pinned() {
-    use std::hash::{Hash, Hasher};
     let (c, st) = Classes::build(&Key::parse(KEY_FILE).unwrap(), SIZE, 0, 0);
-    let print = c.map.values().fold(0u64, |acc, r| {
-        let mut h = std::collections::hash_map::DefaultHasher::new();
-        r.show().hash(&mut h);
-        acc ^ h.finish()
-    });
-    assert_eq!((c.len(), st.lts, st.merges, st.displaced, print), (341866, 95616, 647669, 798, 6359512567973285473));
+    assert_eq!((c.len(), st.lts, st.merges, st.displaced, c.fingerprint()), (341866, 95616, 647669, 798, 0xf4a0_09b6_0ecc_8d91));
+}
+
+/// The fingerprint reads spellings: one class spelled by another of its members changes it.
+#[test]
+fn the_fingerprint_changes_with_one_spelling() {
+    let (mut c, _) = Classes::build(&Key::parse(KEY_FILE).unwrap(), 5, 0, 0);
+    let before = c.fingerprint();
+    let not_x = parse_term("xor(x, -1)");
+    let slot = c.map.values_mut().find(|r| **r == not_x).expect("the size-5 table spells a not xor(x, -1)");
+    *slot = parse_term("sub(-1, x)");
+    assert_ne!(c.fingerprint(), before);
+}
+
+/// A held-out file drawn from another spelling of the table does not parse.
+#[test]
+fn a_held_header_for_other_representatives_fails() {
+    let head = held_text("laws", 11, &[]);
+    let (kept, print) = head.trim_end().rsplit_once(' ').unwrap();
+    assert!(kept.ends_with("representatives fnv"), "{head}");
+    let other = format!("{kept} {:016x}
+", u64::from_str_radix(print, 16).unwrap() ^ 1);
+    assert!(parse_held("laws", 11, &head).is_ok());
+    assert!(parse_held("laws", 11, &other).is_err());
 }
 
 /// The key refinement's refuter (R8 of the plan): 4096 pseudo-random width-8 inputs, every width-4 input, every width-3

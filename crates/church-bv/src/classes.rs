@@ -102,6 +102,8 @@ fn class_hash(vals: &[u8], lt: bool) -> (u64, u64) {
 pub struct Classes {
     map: hashbrown::HashMap<(u64, u64), Term>,
     memos: Mutex<(Vec<ValueMemo<u8>>, hashbrown::HashMap<Term, Option<Term>>)>,
+    /// `fingerprint`, kept once asked for through `held_print`.
+    print: OnceLock<u64>,
 }
 
 /// What a build saw besides the table: the merges the key proposed (a new term whose key a class already has), a uniform
@@ -238,7 +240,7 @@ impl Classes {
         st.sample.retain(|(u, r)| u != r);
         let memos = key.sets.iter().map(|(w, ins)| ValueMemo::new(*w, ins.len(), (0..3).map(|v| ins.iter().map(|x| x[v] as u8).collect()).collect())).collect();
         st.millis = t0.elapsed().as_millis();
-        (Classes { map, memos: Mutex::new((memos, Default::default())) }, st)
+        (Classes { map, memos: Mutex::new((memos, Default::default())), print: OnceLock::new() }, st)
     }
 
     /// The process's table, built from `KEY_FILE` on first use; a key learned for another table fails the process.
@@ -278,6 +280,17 @@ impl Classes {
     /// The representative of `t`'s class when the table knows it and it is not `t` (`lookup`, the term itself left out).
     pub fn rep(&self, t: &Term) -> Option<Term> {
         self.lookup(t).filter(|r| r != t)
+    }
+
+    /// A fingerprint of the representatives' spellings: the sum of the FNV of each one's text (no class key in it, so a
+    /// change to how values are hashed leaves it). A held-out file's header carries it (`held_header`).
+    pub fn fingerprint(&self) -> u64 {
+        self.map.values().fold(0u64, |acc, r| acc.wrapping_add(crate::search::Fnv::of(|w| r.show_into(w))))
+    }
+
+    /// `fingerprint`, computed once: for the process's table, which does not change.
+    fn held_print(&self) -> u64 {
+        *self.print.get_or_init(|| self.fingerprint())
     }
 
     /// Every stored representative (the streams' seeds, spec §9).
@@ -425,12 +438,15 @@ fn text_hash(text: &str) -> u64 {
     })
 }
 
+/// A held-out file's first line: what it holds, the key, the table's size and the process table's `fingerprint`, since
+/// the laws are drawn from the representatives' spellings, which the key and size do not fix.
 fn held_header(what: &str, band: usize) -> String {
-    format!("held {what} of size {band}, class key fnv {:016x}, table size {SIZE}", text_hash(KEY_FILE))
+    let print = Classes::get().held_print();
+    format!("held {what} of size {band}, class key fnv {:016x}, table size {SIZE}, representatives fnv {print:016x}", text_hash(KEY_FILE))
 }
 
 /// A held-out file's laws (`what` names them in the header); an error when its header is not this build's (another
-/// key, size or band). The error states only the mismatch: each reader adds its own regenerate command.
+/// key, size, band or spelling of the representatives). The error states only the mismatch: each reader adds its own regenerate command.
 pub fn parse_held(what: &str, band: usize, text: &str) -> Result<Vec<(Term, Term)>, String> {
     let mut lines = text.lines().map(str::trim).filter(|l| !l.is_empty());
     let head = lines.next().unwrap_or("");
