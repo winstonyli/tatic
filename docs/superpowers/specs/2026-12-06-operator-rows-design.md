@@ -173,9 +173,11 @@ Stage 1 landed (`docs/superpowers/plans/2026-12-07-operator-rows-stage1.md`, "Ou
 - The in-table test as written cannot tell the name from the table: the nine arm's table also differs (reach,
   respelled representatives, `prec` ties), and no arm has the nine-operator table with the row withheld from the
   miner. An amended pass adds that arm C and asks D_9 to beat both D_8 and D_C.
-- Two checks that need no stage 2 code could end the question first, both on the eight-operator rules of run
-  `2026-12-07-rows1-gate-ab` (not run): the count of unclosed held laws holding an `xnor` subterm against the 3%
-  threshold (about 107 of 3573 law scorings, inferred), and M of those rules under the nine-operator table.
+- Two counts that need no stage 2 code were run on the eight-operator rules of run `2026-12-07-rows1-gate-ab` (d1,
+  2026-12-07): they do not end the question, and they show the nine-operator table alone raises those rules' M by
+  46% and its own table-alone M by 4%, so "The vocabulary test"'s handicap remark has the wrong sign. Numbers:
+  `docs/tier-cycle/`, "A ninth operator before stage 2: the demand ceiling does not rule `xnor` out, and the
+  nine-operator table alone moves M by 46% (d1, 2026-12-07)".
 
 ## End-state fit
 

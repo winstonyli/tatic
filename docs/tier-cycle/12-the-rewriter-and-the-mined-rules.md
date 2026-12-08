@@ -1217,3 +1217,40 @@ u1)"). Runs `2026-12-06-r1-transfer4` (the first two) and `2026-12-06-t1-transfe
   to 6 (10 of the 5000 fail `is_law` below width 4 only, over `shr1(-1, 0)` or `shl1(-1, 0)`).
 - Not run: the kernel proof of an `xnor` replacement (`rewrite/plan.rs#witnessed` has no arm for it), the miner, and
   the width the gate normalizes at.
+
+### A ninth operator before stage 2: the demand ceiling does not rule `xnor` out, and the nine-operator table alone moves M by 46% (d1, 2026-12-07)
+
+Two counts on the eight-operator rules of run `2026-12-07-rows1-gate-ab` (arm A, 9 loops, the four control bands),
+before any of stage 2 of `docs/superpowers/specs/2026-12-06-operator-rows-design.md` is built. The held-out check
+was rerun with its per-law lines kept (`docs/runs/2026-12-07/scripts/xnor_demand.sh`, counted by `xnor_demand.py`
+beside it); the eight-operator rerun gives the gate's M again (3573; 1263, 1117, 1193 by salt).
+
+| | Eight-operator table (run `2026-12-07-d1-xnor-demand`) | Nine-operator table, same rules (run `2026-12-07-d1-nine-table-held`) |
+|---|---|---|
+| M under the loops' rules (36,000 law scorings) | 3573 | 5208 |
+| of them holding an `xnor`, strict (V) | 102 | 192 |
+| of them holding an `xnor`, generous (G) | 418 | 812 |
+| M under the table alone (4000 laws) | 1093 | 1133 |
+| of them V, G | not counted | 26, 113 |
+
+V is the spec's demand definition (a subterm of exactly two variables equal in value to their `xnor` at width 4; it
+gives the spec's 52, 87, 93, 91 per band again). G is a ceiling: a subterm equal in value to `xnor(A, B)` for two of
+its own proper subterms, neither constant (182, 174, 216, 221 per band).
+
+- **Count 1 does not end the question.** The spec's pass needs about 107 scorings (3% of 3573). V is 102, just
+  under; G is 418, so the name would have to close about a quarter of the laws that hold an `xnor` in any form.
+- **Count 2: the table is not a neutral change.** Rules mined under eight operators score 46% worse under the
+  nine-operator table (5208 against 3573), and only 394 of the 1635 added scorings hold an `xnor` by G, so the
+  loss is not confined to laws about the new operator. Inferred, not traced: the table respells representatives
+  (16% of the shared ones, by the section "A ninth operator in the class table is table reach, at a 17th of size
+  11's classes (p1, r1, t1, 2026-12-06)"), and rules written in the old spelling no longer match them.
+- **The table alone is slightly worse on M** (1133 against 1093: 189, 280, 306, 358 by band against 212, 261, 289,
+  331), better at size 11 only. So the spec's remark that the nine table "lowers its own table-alone M" has the
+  wrong sign on the whole files, and the 580 laws it closes by normal form are not an M gain.
+- So a nine-operator arm must mine all its rules again in the new spelling, and a difference between the arms'
+  mining drops measures that re-mining as much as the name. The arm with the nine-operator table and the row
+  withheld from the miner (the spec's section "Decision 1 re-read after stage 1") is needed to read anything.
+- The exe: `docs/superpowers/spikes/2026-12-07-nine-row-held-count.patch` on e3617a7a (the row with `xor`'s `prec`,
+  `OPS`, the zip list; six lines), its key regenerated (404 inputs, run `2026-12-07-d1-nine-key`), no stream, pool
+  or held-file change. Not checked: that every site treats the row correctly beyond compiling and the 40 checks
+  finishing with no panic; the kernel proof of a replacement (`CHECK_FAST` builds none).

@@ -1,0 +1,63 @@
+diff --git a/crates/church-bv/src/classes.rs b/crates/church-bv/src/classes.rs
+index 40719a9a..c60216e9 100644
+--- a/crates/church-bv/src/classes.rs
++++ b/crates/church-bv/src/classes.rs
+@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex, OnceLock};
+ use crate::task::SharedMemo;
+ 
+ /// The operators in enumeration order; `shl1` and `shr1` are unary, enumerated with the second operand `0`.
+-pub const OPS: [usize; 8] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT];
++pub const OPS: [usize; 9] = [ADD, AND, OR, XOR, SUB, SHL1, SHR1, LT, XNOR];
+ /// The largest term size the table enumerates (decision 4).
+ pub const SIZE: usize = 9;
+ /// The key, learned by `regenerate_key` and baked in, so the table depends only on the source.
+diff --git a/crates/church-bv/src/rewrite/term.rs b/crates/church-bv/src/rewrite/term.rs
+index 4570cb27..b1c653f2 100644
+--- a/crates/church-bv/src/rewrite/term.rs
++++ b/crates/church-bv/src/rewrite/term.rs
+@@ -301,6 +301,7 @@ pub const SUB: usize = 4;
+ pub const LT: usize = 5;
+ pub const SHL1: usize = 6;
+ pub const SHR1: usize = 7;
++pub const XNOR: usize = 8;
+ /// `LT` returns a 0/1 word (the comparison in bit 0) and may appear anywhere in a term; `SHL1` is `a << 1` and ignores
+ /// its second operand (a delay cell in the machine); `SHR1` is `a >> 1`, also unary, and not a machine.
+ pub struct OpInfo {
+@@ -333,7 +334,7 @@ const fn info(name: &'static str, carries: bool, shift: bool, prec: i32, truth:
+ }
+ /// Every fact about an operator, indexed as `Node::Op` (the one place that says what each computes and which ops carry,
+ /// are gates or shift).
+-pub const OP_INFO: [OpInfo; 8] = [
++pub const OP_INFO: [OpInfo; 9] = [
+     info("add", true, false, 6, None, words!(|x, y, m| x.wrapping_add(y) & m)),
+     info("and", false, false, 3, Some(AND_TRUTH), words!(|x, y, _| x & y)),
+     info("or", false, false, 2, Some(OR_TRUTH), words!(|x, y, _| x | y)),
+@@ -342,6 +343,7 @@ pub const OP_INFO: [OpInfo; 8] = [
+     info("lt", true, false, 1, None, words!(|x, y, _| (x < y) as _)),
+     info("shl1", true, true, 0, None, words!(|x, _, m| (x << 1) & m)),
+     info("shr1", false, true, 0, None, words!(|x, _, _| x >> 1)),
++    info("xnor", false, false, 4, Some(0b1001), words!(|x, y, m| !(x ^ y) & m)),
+ ];
+ /// `(commutes, associates)` of an operator on words at width 3, by every `x`, `y`, `z` (exact for a gate, which acts
+ /// per bit; a sample of the widths for the other rows).
+@@ -535,6 +537,7 @@ mod tests {
+             ("lt", Some(("lt_u", None))),
+             ("shl1", Some(("shl", Some(1)))),
+             ("shr1", Some(("shr_u", Some(1)))),
++            ("xnor", None),
+         ];
+         assert_eq!(OP_INFO.map(|o| o.name), rows.map(|r| r.0), "name each operator's wasm row, or none");
+         for (o, &(op, row)) in rows.iter().enumerate() {
+diff --git a/crates/church-bv/src/rewrite/values.rs b/crates/church-bv/src/rewrite/values.rs
+index 907cd26a..12e2da2b 100644
+--- a/crates/church-bv/src/rewrite/values.rs
++++ b/crates/church-bv/src/rewrite/values.rs
+@@ -79,7 +79,7 @@ pub fn zip_op<W: Word>(o: usize, out: &mut [W], x: &[W], y: &[W], mask: u128) {
+ fn fill_op<W: Word>(o: usize, out: &mut [std::mem::MaybeUninit<W>], x: &[W], y: &[W], mask: u128) {
+     assert!(x.len() == out.len() && y.len() == out.len(), "zip inputs of lengths {} and {} into {}", x.len(), y.len(), out.len());
+     let zips: [fn(&mut [std::mem::MaybeUninit<W>], &[W], &[W], u128); OP_INFO.len()] =
+-        [zip_word::<W, 0>, zip_word::<W, 1>, zip_word::<W, 2>, zip_word::<W, 3>, zip_word::<W, 4>, zip_word::<W, 5>, zip_word::<W, 6>, zip_word::<W, 7>];
++        [zip_word::<W, 0>, zip_word::<W, 1>, zip_word::<W, 2>, zip_word::<W, 3>, zip_word::<W, 4>, zip_word::<W, 5>, zip_word::<W, 6>, zip_word::<W, 7>, zip_word::<W, 8>];
+     zips[o](out, x, y, mask);
+ }
+ 
