@@ -110,18 +110,36 @@ fn term_order(a: Term, b: Term) -> std::cmp::Ordering {
     if a == b {
         return Equal;
     }
-    let rank = |o: usize| STAGES.iter().flat_map(|s| s.iter()).position(|&p| p == o).expect("an operator in no stage");
     let leaf = |n: Node| match n {
         Node::V(v) => v,
         Node::Zero => usize::MAX - 1,
         _ => usize::MAX,
     };
     a.size().cmp(&b.size()).then_with(|| match (*a.node(), *b.node()) {
-        (Node::Op(oa, a1, a2), Node::Op(ob, b1, b2)) => rank(oa).cmp(&rank(ob)).then_with(|| term_order(a1, b1)).then_with(|| term_order(a2, b2)),
+        (Node::Op(oa, a1, a2), Node::Op(ob, b1, b2)) => node_order((oa, a1, a2), (ob, b1, b2)),
         (Node::Op(..), _) => Greater,
         (_, Node::Op(..)) => Less,
         (x, y) => leaf(x).cmp(&leaf(y)),
     })
+}
+
+/// `term_order` on two operator nodes of one size, each as (operator, operands): a candidate is compared before it is
+/// interned (interned terms are never freed, and most candidates lose).
+fn node_order(a: (usize, Term, Term), b: (usize, Term, Term)) -> std::cmp::Ordering {
+    /// An operator's place in `STAGES` flattened; `usize::MAX` for one in no stage, which the table never holds.
+    const RANK: [usize; OP_INFO.len()] = {
+        let (mut rank, mut n, mut i) = ([usize::MAX; OP_INFO.len()], 0, 0);
+        while i < STAGES.len() {
+            let mut j = 0;
+            while j < STAGES[i].len() {
+                rank[STAGES[i][j]] = n;
+                (n, j) = (n + 1, j + 1);
+            }
+            i += 1;
+        }
+        rank
+    };
+    RANK[a.0].cmp(&RANK[b.0]).then_with(|| term_order(a.1, b.1)).then_with(|| term_order(a.2, b.2))
 }
 
 /// One stage's table: the terms to `size` over `ops` (a shift's second operand `0`, `lt` never an operand), each class
@@ -196,8 +214,10 @@ fn least(key: &Key, size: usize, ops: &[usize], descending: bool, sample_n: usiz
                                 // (sampled as the candidate, a displacing member would pair with itself and never be refuted)
                                 let mut member = None;
                                 if let Some(i) = at.get(&h) {
-                                    let t = term();
-                                    if term_order(t, *rep) == std::cmp::Ordering::Less {
+                                    // a class first met at this size holds an operator node of this size
+                                    let Node::Op(ro, r1, r2) = *rep.node() else { unreachable!("a leaf first met past size 1") };
+                                    if node_order((o, *ra, *rb), (ro, r1, r2)) == std::cmp::Ordering::Less {
+                                        let t = term();
                                         member = Some(std::mem::replace(rep, t));
                                         if let Some(i) = i {
                                             new[*i].0 = t;
@@ -267,10 +287,10 @@ impl Classes {
             let last = k + 1 == STAGES.len();
             let (t, sample) = least(key, size, &ops, descending, if last { sample_n } else { 0 }, seed);
             pairs = sample;
-            // a stage's new classes in increasing order, so each operand's class is final when its parent is spelled
+            // a stage's new classes by size, so each operand's class (a smaller term's) is final when its parent is spelled
             let inv: hashbrown::HashMap<Term, (u64, u64)> = t.iter().map(|(h, r)| (*r, *h)).collect();
             let mut new: Vec<((u64, u64), Term)> = t.into_iter().filter(|(h, _)| !fin.contains_key(h)).collect();
-            new.sort_by(|a, b| term_order(a.1, b.1));
+            new.sort_unstable_by_key(|(_, r)| r.size());
             for (h, r) in new {
                 let rep = r.map_children(|c| fin[&inv[&c]]);
                 fin.insert(h, rep);
