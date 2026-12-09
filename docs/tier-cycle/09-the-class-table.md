@@ -539,10 +539,10 @@ cut, `lt` as a pass over the arithmetic stage's lists, was already what the thre
 second stage's operators and never an operand. A profile of one pinned build on 552c2c14 (samply, folder
 `2026-12-09-fast-prof0`, `named.txt`; shares of busy samples) and a throwaway per-stage timer gave:
 
-- The stages hash 35,681, 712,767 and 989,535 candidates. The second took longer than the third (1.68 s against
+- The stages hash 35,681, 712,767 and 989,535 candidates (each count with its 5 leaves). The second took longer than the third (1.68 s against
   1.22 s, loaded machine): its terms are interned for the first time.
 - `class_hash` 25%, `Term::op` 13%, the sort of each stage's new classes by `term_order` 10%, `zip` 9%.
-- About half of the merges (246,330 and 343,770 in the two large stages) fall in a class first met at that size, and
+- About half of the merges (10,447, 246,330 and 343,770 by stage, 600,547 in all) fall in a class first met at that size, and
   each interned its candidate to compare it.
 
 Two changes, the table unchanged (`the_full_table_is_pinned`, the order guard and the suite, run
@@ -554,11 +554,13 @@ Two changes, the table unchanged (`the_full_table_is_pinned`, the order guard an
 - **Shared values.** A node's values depend on its operator and its operands' classes alone, and a later stage meets
   every node of an earlier one again (its members are no larger, its operators a superset). The build numbers the
   classes as met and keeps (operator, class, class) to class, so values are computed and hashed once per node: 989,530
-  nodes, all of them the last stage's (counted), where the three stages computed 1,737,968; a stage's table is a vector by class number, with no second map for the classes first
+  nodes, all of them the last stage's (counted by a throwaway print), where the three stages computed 1,737,968 (the
+  candidates above less 15 leaves); a stage's table is a vector by class number, with no second map for the classes first
   met at a size and no map from a representative back to its key.
 
 Retired instructions of one pinned build, the whole test process, 5 runs each on CPU 4, medians (run
-`2026-12-09-fast-counts`, `docs/runs/2026-12-09/scripts/build_counts.sh`; max over best at most 1.008), and untimed wall of the
+`2026-12-09-fast-counts`, `docs/runs/2026-12-09/scripts/build_counts.sh`; max over best at most 1.008; e3f0efe2's
+message quotes an earlier batch, 9.37 G and 8.19 G), and untimed wall of the
 same test, seven interleaved rounds at 92% total load:
 
 | Build | Instructions | Wall, median | Peak working set, commit |
@@ -579,5 +581,9 @@ same test, seven interleaved rounds at 92% total load:
 - **What is left** (profile of the last row, folder `2026-12-09-fast-prof1`): the nodes' values, 52% of the samples
   (`class_hash` 21%, `zip` 7%, the node map most of the rest), and `Term::op` 9%. A faster hash did not show in a build
   before (the foldhash item above).
+- **The merge sample is the same:** `KEY_CHECK=1` refutes 1 of 599,252, as before both changes (run
+  `2026-12-09-fast-key-check`).
+- **Not recorded as runs:** the profiles, the stage timer, the wall rounds and the peak memory were taken by hand
+  from the exes kept in the `2026-12-09-fast-prof0` folder.
 - **Not checked:** a gate (the table is the same, so M cannot move; job CPU and `peakproc` under the sweep were not
   measured); the build's share of a worker's lifetime.

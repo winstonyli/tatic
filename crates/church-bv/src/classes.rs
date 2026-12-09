@@ -198,7 +198,8 @@ impl Values {
 
     /// The class of operator `o` over classes `a` and `b`.
     fn node(&mut self, o: usize, a: u32, b: u32) -> u32 {
-        debug_assert!(a < 1 << 28 && b < 1 << 28 && o < 1 << 8);
+        const _: () = assert!(OP_INFO.len() <= 1 << 8);
+        debug_assert!(a < 1 << 28 && b < 1 << 28);
         let k = (a as u64) << 36 | (b as u64) << 8 | o as u64;
         if let Some(c) = self.nodes.get(&k) {
             return *c;
