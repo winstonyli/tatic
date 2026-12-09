@@ -1,5 +1,5 @@
 //! The learned class table (docs/superpowers/specs/2026-10-22-class-table-normal-form-design.md): terms over x, y, z, 0
-//! and -1 to size `SIZE`, enumerated from representatives only and keyed by their values on a learned key
+//! and -1 to size `SIZE`, enumerated in each stage from that stage's least members only and keyed by their values on a learned key
 //! (`class_key.txt`, baked in) and their sort. A class's representative is its least member under `term_order` in the
 //! first stage of `STAGES` that reaches it, with that member's operands replaced by their classes' representatives
 //! (docs/superpowers/specs/2026-12-08-staged-class-table-design.md, which replaces decision 7). `lookup` and `rep` look a
@@ -14,7 +14,9 @@ use crate::task::SharedMemo;
 pub const STAGES: [&[usize]; 3] = [&[AND, OR, XOR, SHL1], &[ADD, SUB, LT], &[SHR1]];
 /// The largest term size the table enumerates (decision 4).
 pub const SIZE: usize = 9;
-/// The key, learned by `regenerate_key` and baked in, so the table depends only on the source.
+/// The key, learned by `regenerate_key` and baked in, so the table depends only on the source. This one was learned
+/// under the first-found build (3532c27f) and kept for the staged one, checked by `KEY_CHECK=1` (the staged spec,
+/// decision 4); `regenerate_key` now samples the staged build's merges and would learn another.
 pub const KEY_FILE: &str = include_str!("../data/class_key.txt");
 const REGENERATE: &str = "<exe> classes::regenerate_key --exact --ignored --nocapture, then rebuild";
 
@@ -190,10 +192,13 @@ fn least(key: &Key, size: usize, ops: &[usize], descending: bool, sample_n: usiz
                         let term = || Term::op(o, *ra, *rb);
                         match map.get_mut(&h) {
                             Some(rep) => {
+                                // the member this merge claims equal to its class: the candidate, or the member it displaces
+                                // (sampled as the candidate, a displacing member would pair with itself and never be refuted)
+                                let mut member = None;
                                 if let Some(i) = at.get(&h) {
                                     let t = term();
                                     if term_order(t, *rep) == std::cmp::Ordering::Less {
-                                        *rep = t;
+                                        member = Some(std::mem::replace(rep, t));
                                         if let Some(i) = i {
                                             new[*i].0 = t;
                                         }
@@ -203,7 +208,7 @@ fn least(key: &Key, size: usize, ops: &[usize], descending: bool, sample_n: usiz
                                 seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                                 let slot = if sample.len() < sample_n { Some(sample.len()) } else { Some((seed >> 64) as usize % merges).filter(|&x| x < sample_n) };
                                 if let Some(x) = slot {
-                                    let c = (term(), h);
+                                    let c = (member.unwrap_or_else(term), h);
                                     if x == sample.len() {
                                         sample.push(c);
                                     } else {

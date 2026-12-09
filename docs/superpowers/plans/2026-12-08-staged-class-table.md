@@ -6,7 +6,8 @@ status: done
 > (Task 1); the key check became a rate over 30 fresh seeds, after the key learned again refuted as many merges as
 > the baked one (Step 8); the key's until-dry stop rule landed first on the first-found table with its own gate, and
 > the staged commits were rebased onto it, so arm A is 2c110299, not 9df707a5 (Task 4); run names are `stg-*` after
-> the rebase; Task 3 Step 6 found no text to change. Results: the spec's "Outcome" line.
+> the rebase; the whole-branch review's fixes are in the last commit (the sample holds displaced members, the key
+> check's bound is 1 in 100,000). Results: the spec's "Outcome" line.
 
 # The Staged Class Table Implementation Plan
 

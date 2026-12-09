@@ -506,7 +506,7 @@ env `KEY_ROUNDS`, reverted):
 | table, key | refuted of sampled merges | classes | run |
 |---|---|---|---|
 | first-found (9df707a5), the key of 2026-10-22 (432 inputs) | 44 of 599,274 | 341,866 | `2026-12-08-staged-keyrounds-first` |
-| staged (a6ccd03c), the same key | 48 of 588,588 | 341,866 | `2026-12-08-staged-keyrounds-baked` |
+| staged (434ec6d9 before its rebase), the same key | 48 of 588,588 | 341,866 | `2026-12-08-staged-keyrounds-baked` |
 | staged, a key learned again to its first clean round (404 inputs, 23 rounds) | 54 of 588,510 | 341,861 | `2026-12-08-staged-keyrounds-new` |
 | staged, the old key grown until 30 clean rounds in a row (466 inputs, 117 rounds; env `KEY_DRY`) | 0 in the last 30 rounds | 341,910 | `2026-12-08-staged-keydry` |
 
@@ -517,12 +517,15 @@ env `KEY_ROUNDS`, reverted):
   first-found table it took 183 rounds and 27 minutes on a loaded machine, the last refuted merge at round 152: 469
   inputs (298 at width 8, 153 at width 4, 18 at width 3) and 341,912 classes, 46 more than before (run
   `2026-12-08-dry-key`). On 30 seeds the learning never used, 0 of 599,257 sampled merges are refuted
-  (`KEY_CHECK=1`, run `2026-12-08-dry-key-check`); the check fails above 1 in 10,000.
+  (`KEY_CHECK=1`, run `2026-12-08-dry-key-check`); the check fails above 1 in 100,000, which every first-clean key
+  above exceeds. The three staged rows' samples left out the members a smaller one displaced (about 2% of the
+  merges; fixed since: `docs/tier-cycle/`, "The staged class table under rules mined for it: the gate passes,
+  held-out M 15% lower over both arms' held files (staged gate, 2026-12-08)").
 - **Nothing downstream moved.** The held files changed in their header line only; the stream digests are unchanged
-  (run `2026-12-08-dry-streams`); every held-out replacement proves (run `2026-12-08-dry-held-prove`). The gate of
+  (run `2026-12-08-dry-streams`); no held-out replacement is refuted (4055 of 4349 prove, 294 have no verdict; run `2026-12-08-dry-held-prove`). The gate of
   9df707a5 against 2c110299 (runs `2026-12-08-dry-gate-ab`, `2026-12-08-dry-cross`; exes sha256 `19a24b94...` and
   `3c43043a...`) mined the same rules in 9 of 9 loops and scored held-out M 3573 against 3573 on either arm's held
   files, `held_lt` 8712 against 8712, table-alone M the same by band. The build's median over the gate's processes
-  was 1530 ms against 1947 ms (9 each, 873 to 2656 ms, a loaded machine; 37 more inputs per class).
-- **Not shown:** that no false merge is left (30 clean samples bound the rate, they do not prove it zero); the same
-  key under the staged table (its sample is the last stage's merges, not these).
+  was 1530 ms against 1947 ms (9 each, 873 to 2656 ms, a loaded machine; the key has 37 more inputs).
+- **Not shown:** that no false merge is left (30 clean samples bound the rate, they do not prove it zero). The same
+  key under the staged table is in the section cited above.

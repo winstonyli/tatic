@@ -92,7 +92,7 @@ own after `add` and `sub`): the two give one fingerprint (run `2026-12-08-n1-sta
 - `Key::header` names the operator set in `OP_INFO` order, so regrouping stages never invalidates a key; a
   stage list's identity is in the fingerprint the held files' headers carry. The key's inputs stay and the header
   line is edited. `KEY_CHECK=1` counts the merges `regenerate_key`'s refuter refutes on 30 seeds the learning never
-  used and fails above 1 in 10,000 (decisions 4 and 5; a check for zero cannot pass, since a sample differs by
+  used and fails above 1 in 100,000 (decisions 4 and 5; a check for zero cannot pass, since a sample differs by
   table).
 - Guard: `the_table_is_the_same_under_any_enumeration_order` builds the size-7 table with the operators reversed,
   with `sub` and `xor` exchanged, and with the operand sizes descending, and compares each fingerprint with the

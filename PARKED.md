@@ -300,9 +300,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   2026-11-25 (f228f5f, run `2026-11-25-lag-ab`, same section): held-out NOT PROVED with no mined rules falls 80 to 6
   at band 11, and with every proof built the kernel accepts all 994 it is given (6 laws stay unproved). The A/B shows `shr_mask_eq` still keeps one held-out law at band 15 free of a machine proof, which the lag proves only
   as a machine fallback (M + 1; doc 11 names the law, same section), so deleting it and `routed_rule`'s `shr1` branch (not ablated) is decided against (e1, 2026-11-25): `shr_mask_eq` is a
-  rewriting route that keeps a law free of a machine proof. Still parked: `verdict` dropping atomize, and a `shr1` pair with an `lt`, which `Pair::parse` refuses. The end state of the class table's representative choice (spec
-  `docs/superpowers/specs/2026-10-22-class-table-normal-form-design.md`, decision 7). Why parked: its own project; the
-  table's parse-first representatives already prove every held-out replacement. Trigger: the table's serve logs report
+  rewriting route that keeps a law free of a machine proof. Still parked: `verdict` dropping atomize, and a `shr1` pair with an `lt`, which `Pair::parse` refuses. The class table's representative choice no longer asks the prover: since 2026-12-08 it is the staged rule
+  (`docs/superpowers/specs/2026-12-08-staged-class-table-design.md`). Why parked: its own project; under the
+  staged table's representatives no held-out replacement is refuted (4118 of 4432 prove, 314 have no verdict; run `2026-12-08-stg-held-prove`). Trigger: the table's serve logs report
   unusable `shr1` replacements that cost laws (about 12% of sampled `shr1` merges are unusable). Evidence:
   `docs/tier-cycle/`, "`shr1` in the class table, its proofs over atoms, and a table's memory" (2026-10-23).
   Second symptom, 2026-10-25: 355 of the 386 stragglers the miner leaves uncovered over the baseline's 30 loops are

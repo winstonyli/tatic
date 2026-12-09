@@ -205,8 +205,8 @@ const DRY_ROUNDS: usize = 30;
 /// the table, refutes a sample of 20000 of its merges, and adds one refuting input per refuted merge that the inputs added
 /// this round do not already separate. The file is written after `DRY_ROUNDS` rounds in a row with no refuted merge;
 /// rebuild to use it. With env `KEY_CHECK=1` it writes nothing: `DRY_ROUNDS` rounds from the baked key on seeds the
-/// learning never used, failing when more than 1 in 10,000 sampled merges is refuted (the rate of the key before
-/// 2026-12-08); run it after a change to the table's build.
+/// learning never used, failing when more than 1 in 100,000 sampled merges is refuted (a key that stops at its first
+/// clean round has 7 to 9); run it after a change to the table's build.
 pub(super) fn regenerate_key() {
     let check = std::env::var("KEY_CHECK").is_ok_and(|v| v == "1");
     let mut key = if check { Key::parse(KEY_FILE).unwrap() } else { Key::start() };
@@ -254,7 +254,7 @@ pub(super) fn regenerate_key() {
     }
     if check {
         println!("KEY CHECK: refuted {refuted_all} of {sampled_all} sampled merges");
-        assert!(refuted_all * 10_000 <= sampled_all, "the baked key refutes {refuted_all} of {sampled_all} sampled merges; learn it again with regenerate_key");
+        assert!(sampled_all > 0 && refuted_all * 100_000 <= sampled_all, "the baked key refutes {refuted_all} of {sampled_all} sampled merges; learn it again with regenerate_key");
         return;
     }
     panic!("the key did not reach {DRY_ROUNDS} clean rounds in a row in 1000 rounds; class_key.txt is unchanged");

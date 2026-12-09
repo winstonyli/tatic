@@ -45,7 +45,7 @@ Ranked by measured effect; each needs the same check as the rules: mine on phase
    held-out finished value (2-fold over the stragglers) removes that loss but gains nothing (1234 both ways) at 3.5-4.5x the
    cmp3d mine time ("Runners-up chosen held out"). Dropping the mine's own
    rules afterwards found nothing: none of 642 candidates gains in-sample (docs/tier-cycle/, "Drops of the mine's own rules").
-3. The normal form itself (done: now a step in the rewriter, see the "Normal-form step" row): a table of class representatives learned by enumeration (the smallest term of each class of
+3. The normal form itself (done: now a step in the rewriter, see the "Normal-form step" row): a table of class representatives learned by enumeration (the least term, in the first stage of `classes.rs#STAGES` that reaches it, of each class of
    equal values, Ruler-style) instead of the rewrite strategy and rules. Wired in first as `prove_eq`'s phase 1, then as a step in the rewriter (below). Up to size 9 with `lt`
    as a second sort, it makes 189-200 of 200 of each family's held-out laws meet with no rules, and every one of its 3203
    replacements is proved and kernel-checked (docs/tier-cycle/, "A learned table of representatives: the probe", "The table

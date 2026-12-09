@@ -1531,16 +1531,22 @@ scored on A's held files from A's tree (run `2026-12-08-stg-cross`; `verdict.txt
 - **Both conditions hold.** Summed over both trees B is 6701 against 7909 (15.3% lower; with the `held_lt` terms,
   equal by arm as expected without `LT_ON_TOP`, 24125 against 25333). On neither tree is B above 1.05 A. The A/A
   mined the same rules in 9 of 9 loops; no arm failed.
-- **Each arm's own held set is the harder one for the other table, and B wins on both.** B by band on its own files:
-  56.8, 88.3, 110.9, 141.4 a loop against A's 68.2, 105.4, 137.5, 173.7. Table-alone M on B's files: 815 against 1057.
+- **B wins on both held sets, by more on its own** (0.820 against 0.880). B's files are the harder set for both
+  arms. B by band on its own files, per 1000 held laws a loop: 56.8, 88.3, 110.9, 141.4 against A's 68.2, 105.4,
+  137.5, 173.7. Table-alone M on B's files: 815 against 1057.
 - **B's loops do about half the work:** walk 103.8 M against 191.3 M, job CPU 640 s against 869 s, the loops' own M
   297 against 341 (116, 91, 90 against 112, 112, 117).
 - **The build is 2.8 times slower:** median 6319 ms against 2269 ms over the gate's 9 processes an arm (3724 to
   9141 against 1631 to 4977, a loaded machine); every stage is a full build. Both arms have 341,912 classes.
 - **Before the gate:** on B the key check refutes 1 of 588,392 sampled merges on 30 fresh seeds (run
-  `2026-12-08-stg-key-check`), every held-out replacement proves in the kernel (run `2026-12-08-stg-held-prove`),
-  the order guard passes and its falsifier fails (runs `2026-12-08-staged-falsify`, `2026-12-08-staged-falsify2`).
+  `2026-12-08-stg-key-check`), no held-out replacement is refuted (4118 of 4432 prove in the kernel, 314 have no
+  verdict; run `2026-12-08-stg-held-prove`), the order guard passes and its falsifier fails (runs `2026-12-08-staged-falsify`, `2026-12-08-staged-falsify2`).
   The table's fingerprint is `0x8e9e_698e_fdf5_d712`.
+- **A gap in the sample, found by the branch's review and fixed after the gate:** a member that displaced its
+  class's first-met member was sampled as itself, so the pair fell out as a self-pair and the displaced member was
+  never refuted (about 400 of 20,000 merges a round, against about 25 before). The sample now holds the displaced
+  member; with it the key check refutes 1 of 599,252, under its bound of 1 in 100,000 (run
+  `2026-12-08-stg-key-check3`). The table is unchanged by this.
 - **What got longer:** the constant 1 is `xor(-1, shl1(-1, 0))`, two operators where `sub(0, -1)` was one, so the
   table can grow a term: the souper corpus is left at 44 operators (42 first-found), the hand-written one at 54
   (54).
