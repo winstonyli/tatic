@@ -529,3 +529,55 @@ env `KEY_ROUNDS`, reverted):
   was 1530 ms against 1947 ms (9 each, 873 to 2656 ms, a loaded machine; the key has 37 more inputs).
 - **Not shown:** that no false merge is left (30 clean samples bound the rate, they do not prove it zero). The same
   key under the staged table is in the section cited above.
+
+### The staged build shares the classes' values between its stages: fewer instructions than the first-found build (a2, 2026-12-09)
+
+The staged build ran one full enumeration per stage and took 2.8 times the first-found build's wall time in the gate's
+processes (`docs/tier-cycle/`, "The staged class table under rules mined for it: the gate passes, held-out M 15% lower
+over both arms' held files (staged gate, 2026-12-08)"). The spec's first
+cut, `lt` as a pass over the arithmetic stage's lists, was already what the three-stage list does: `lt` is one of the
+second stage's operators and never an operand. A profile of one pinned build on 552c2c14 (samply, folder
+`2026-12-09-fast-prof0`, `named.txt`; shares of busy samples) and a throwaway per-stage timer gave:
+
+- The stages hash 35,681, 712,767 and 989,535 candidates. The second took longer than the third (1.68 s against
+  1.22 s, loaded machine): its terms are interned for the first time.
+- `class_hash` 25%, `Term::op` 13%, the sort of each stage's new classes by `term_order` 10%, `zip` 9%.
+- About half of the merges (246,330 and 343,770 in the two large stages) fall in a class first met at that size, and
+  each interned its candidate to compare it.
+
+Two changes, the table unchanged (`the_full_table_is_pinned`, the order guard and the suite, run
+`2026-12-09-fast-suite1`):
+
+- **Bookkeeping (e3f0efe2).** A stage's new classes are ordered by size alone: an operand is smaller than its parent,
+  so size is all the spelling needs. A candidate is compared with its class's member as (operator, operands) and
+  interned only when it wins. The operators' ranks are a const table.
+- **Shared values.** A node's values depend on its operator and its operands' classes alone, and a later stage meets
+  every node of an earlier one again (its members are no larger, its operators a superset). The build numbers the
+  classes as met and keeps (operator, class, class) to class, so values are computed and hashed once per node: 989,530
+  nodes, all of them the last stage's (counted), where the three stages computed 1,737,968; a stage's table is a vector by class number, with no second map for the classes first
+  met at a size and no map from a representative back to its key.
+
+Retired instructions of one pinned build, the whole test process, 5 runs each on CPU 4, medians (run
+`2026-12-09-fast-counts`, `docs/runs/2026-12-09/scripts/build_counts.sh`; max over best at most 1.008), and untimed wall of the
+same test, seven interleaved rounds at 92% total load:
+
+| Build | Instructions | Wall, median | Peak working set, commit |
+|---|---|---|---|
+| first-found (2c110299) | 6.21 G | 2.23 s | not measured |
+| staged (552c2c14) | 9.44 G | 3.89 s | 240, 321 MB |
+| staged, bookkeeping | 8.17 G | 2.98 s | 219, 260 MB |
+| staged, shared values | 5.48 G | 2.43 s | 256, 418 MB |
+
+- **The staged build now retires 12% fewer instructions than the first-found one, and 42% fewer than it did.** The
+  first-found build parsed a machine term at its merges, which the staged build never does.
+- **Wall time is not shown lower than first-found's:** 9% above it in these rounds, against 74% before. No timed run;
+  the machine was at 92%.
+- **Memory:** the bookkeeping change no longer interns the candidates that lose, up to 600,547 a build, and interned
+  terms are never freed (peak commit 321 to 260 MB).
+  Shared values add the node map while a build runs: peak working set 16 MB above the build before both changes, peak
+  commit 97 MB above. `Classes::get` returns the build's memory when it ends; not measured again.
+- **What is left** (profile of the last row, folder `2026-12-09-fast-prof1`): the nodes' values, 52% of the samples
+  (`class_hash` 21%, `zip` 7%, the node map most of the rest), and `Term::op` 9%. A faster hash did not show in a build
+  before (the foldhash item above).
+- **Not checked:** a gate (the table is the same, so M cannot move; job CPU and `peakproc` under the sweep were not
+  measured); the build's share of a worker's lifetime.

@@ -142,85 +142,139 @@ fn node_order(a: (usize, Term, Term), b: (usize, Term, Term)) -> std::cmp::Order
     RANK[a.0].cmp(&RANK[b.0]).then_with(|| term_order(a.1, b.1)).then_with(|| term_order(a.2, b.2))
 }
 
+/// The classes the stages meet, numbered as met, with their values: a node's values depend on its operator and its
+/// operands' classes alone, so they are computed and hashed once per (operator, class, class) and every stage shares
+/// them: a later stage meets every node of an earlier one again (docs/tier-cycle/, "The staged build shares the
+/// classes' values between its stages: fewer instructions than the first-found build (a2, 2026-12-09)").
+struct Values {
+    /// The key's inputs end to end, one run per width: (where it starts, its mask), then the end.
+    runs: Vec<(usize, u128)>,
+    cols: [Vec<u8>; 3],
+    /// A class's key (`class_hash`) to its number.
+    ids: hashbrown::HashMap<(u64, u64), u32>,
+    /// Per class, its values (none for an `lt`: the table keeps it out of the operands, PARKED "The class table's `lt` sort").
+    vals: Vec<Vec<u8>>,
+    /// (operator, class, class), packed (28 bits a class), to the node's class.
+    nodes: hashbrown::HashMap<u64, u32>,
+    /// A candidate's values, copied out only for a new class.
+    buf: Vec<u8>,
+}
+
+impl Values {
+    fn new(key: &Key) -> Values {
+        let (mut runs, mut cols) = (vec![], [vec![], vec![], vec![]]);
+        for (w, ins) in &key.sets {
+            runs.push((cols[0].len(), low_bits(*w)));
+            for x in ins {
+                for v in 0..3 {
+                    cols[v].push(x[v] as u8);
+                }
+            }
+        }
+        let len = cols[0].len();
+        runs.push((len, 0));
+        Values { runs, cols, ids: Default::default(), vals: vec![], nodes: Default::default(), buf: vec![0; len] }
+    }
+
+    /// The class of `buf`'s values.
+    fn class(&mut self, lt: bool) -> u32 {
+        let n = self.vals.len() as u32;
+        let id = *self.ids.entry(class_hash(&self.buf, lt)).or_insert(n);
+        if id == n {
+            self.vals.push(if lt { vec![] } else { self.buf.clone() });
+        }
+        id
+    }
+
+    /// A leaf's class.
+    fn leaf(&mut self, t: Term) -> u32 {
+        self.buf = match *t.node() {
+            Node::V(v) => self.cols[v].clone(),
+            Node::Zero => vec![0; self.buf.len()],
+            _ => self.runs.windows(2).flat_map(|r| std::iter::repeat_n(r[0].1 as u8, r[1].0 - r[0].0)).collect(),
+        };
+        self.class(false)
+    }
+
+    /// The class of operator `o` over classes `a` and `b`.
+    fn node(&mut self, o: usize, a: u32, b: u32) -> u32 {
+        debug_assert!(a < 1 << 28 && b < 1 << 28 && o < 1 << 8);
+        let k = (a as u64) << 36 | (b as u64) << 8 | o as u64;
+        if let Some(c) = self.nodes.get(&k) {
+            return *c;
+        }
+        // a run at a time, so each loop has its operator and mask fixed (called per element through a function pointer it
+        // was 65% of a build: docs/tier-cycle/, "What a build spends")
+        for r in self.runs.windows(2) {
+            let s = r[0].0..r[1].0;
+            zip_op(o, &mut self.buf[s.clone()], &self.vals[a as usize][s.clone()], &self.vals[b as usize][s], r[0].1);
+        }
+        let c = self.class(o == LT);
+        self.nodes.insert(k, c);
+        c
+    }
+}
+
+/// A class in one stage: its least member so far, the classes of that member's operands, the size it was first met at
+/// (only at that size may its member change) and its place in that size's list (none for an `lt`).
+#[derive(Clone, Copy)]
+struct Least {
+    rep: Term,
+    operands: (u32, u32),
+    met: usize,
+    place: usize,
+}
+
 /// One stage's table: the terms to `size` over `ops` (a shift's second operand `0`, `lt` never an operand), each class
 /// keeping its least member under `term_order`. Each size's list is final before the next is built, so the result
 /// depends on neither the order of `ops` nor the order of the operand sizes (`descending`). With `sample_n` > 0, it also
-/// returns a reservoir sample (`seed` drives it) of the merges, as (member, its class's key).
-fn least(key: &Key, size: usize, ops: &[usize], descending: bool, sample_n: usize, mut seed: u128) -> (hashbrown::HashMap<(u64, u64), Term>, Vec<(Term, (u64, u64))>) {
-    // the key's inputs end to end, one run per width: (where it starts, its mask), then the end
-    let (mut runs, mut cols) = (vec![], [vec![], vec![], vec![]]);
-    for (w, ins) in &key.sets {
-        runs.push((cols[0].len(), low_bits(*w)));
-        for x in ins {
-            for v in 0..3 {
-                cols[v].push(x[v] as u8);
-            }
-        }
-    }
-    let len = cols[0].len();
-    runs.push((len, 0));
-    let leaf = |t: &Term| -> Vec<u8> {
-        match *t.node() {
-            Node::V(v) => cols[v].clone(),
-            Node::Zero => vec![0; len],
-            _ => runs.windows(2).flat_map(|r| std::iter::repeat_n(r[0].1 as u8, r[1].0 - r[0].0)).collect(),
-        }
-    };
-    // a run at a time, so each loop has its operator and mask fixed (called per element through a function pointer it
-    // was 65% of a build: docs/tier-cycle/, "What a build spends")
-    let zip = |o: usize, out: &mut [u8], a: &[u8], b: &[u8]| {
-        for r in runs.windows(2) {
-            let s = r[0].0..r[1].0;
-            zip_op(o, &mut out[s.clone()], &a[s.clone()], &b[s], r[0].1);
-        }
-    };
-    // a candidate's values, copied out only for a new class
-    let mut buf = vec![0u8; len];
-    let mut map: hashbrown::HashMap<(u64, u64), Term> = Default::default();
-    let (mut merges, mut sample) = (0usize, Vec::<(Term, (u64, u64))>::new());
-    // per size, the bit-vector representatives and their values (no `lt`: the table keeps it out of the operands, PARKED "The class table's `lt` sort")
-    let mut reps: Vec<Vec<(Term, Vec<u8>)>> = vec![vec![]; size + 1];
+/// returns a reservoir sample (`seed` drives it) of the merges, as (member, its class).
+fn least(values: &mut Values, size: usize, ops: &[usize], descending: bool, sample_n: usize, mut seed: u128) -> (Vec<Option<Least>>, Vec<(Term, u32)>) {
+    let mut table: Vec<Option<Least>> = vec![];
+    let (mut merges, mut sample) = (0usize, Vec::<(Term, u32)>::new());
+    // per size, the bit-vector representatives and their classes
+    let mut reps: Vec<Vec<(Term, u32)>> = vec![vec![]; size + 1];
     for t in [Term::v(0), Term::v(1), Term::v(2), Term::ZERO, Term::ONES] {
-        let (v, h) = (leaf(&t), class_hash(&leaf(&t), false));
-        if !map.contains_key(&h) {
-            map.insert(h, t);
-            reps[1].push((t, v));
+        let c = values.leaf(t);
+        table.resize(table.len().max(values.vals.len()), None);
+        if table[c as usize].is_none() {
+            table[c as usize] = Some(Least { rep: t, operands: (c, c), met: 1, place: usize::MAX });
+            reps[1].push((t, c));
         }
     }
     for s in (3..=size).step_by(2) {
         let (done, rest) = reps.split_at_mut(s);
         let new = &mut rest[0];
-        // the classes first met at this size, to their place in `new` (none for an `lt`): only these may change their member
-        let mut at: hashbrown::HashMap<(u64, u64), Option<usize>> = Default::default();
         let mut sas: Vec<usize> = (1..s - 1).step_by(2).collect();
         if descending {
             sas.reverse();
         }
         for sa in sas {
             let sb = s - 1 - sa;
-            for (ra, va) in &done[sa] {
-                for (rb, vb) in &done[sb] {
+            for (ra, ca) in &done[sa] {
+                for (rb, cb) in &done[sb] {
                     for &o in ops {
                         if OP_INFO[o].shift && *rb != Term::ZERO {
                             continue;
                         }
-                        zip(o, &mut buf, va, vb);
-                        let h = class_hash(&buf, o == LT);
+                        let c = values.node(o, *ca, *cb);
+                        table.resize(table.len().max(values.vals.len()), None);
                         // made only when needed: most candidates are merges, and interned terms are never freed
                         let term = || Term::op(o, *ra, *rb);
-                        match map.get_mut(&h) {
-                            Some(rep) => {
+                        match &mut table[c as usize] {
+                            Some(l) => {
                                 // the member this merge claims equal to its class: the candidate, or the member it displaces
                                 // (sampled as the candidate, a displacing member would pair with itself and never be refuted)
                                 let mut member = None;
-                                if let Some(i) = at.get(&h) {
+                                if l.met == s {
                                     // a class first met at this size holds an operator node of this size
-                                    let Node::Op(ro, r1, r2) = *rep.node() else { unreachable!("a leaf first met past size 1") };
+                                    let Node::Op(ro, r1, r2) = *l.rep.node() else { unreachable!("a leaf first met past size 1") };
                                     if node_order((o, *ra, *rb), (ro, r1, r2)) == std::cmp::Ordering::Less {
                                         let t = term();
-                                        member = Some(std::mem::replace(rep, t));
-                                        if let Some(i) = i {
-                                            new[*i].0 = t;
+                                        member = Some(std::mem::replace(&mut l.rep, t));
+                                        l.operands = (*ca, *cb);
+                                        if l.place != usize::MAX {
+                                            new[l.place].0 = t;
                                         }
                                     }
                                 }
@@ -228,22 +282,19 @@ fn least(key: &Key, size: usize, ops: &[usize], descending: bool, sample_n: usiz
                                 seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
                                 let slot = if sample.len() < sample_n { Some(sample.len()) } else { Some((seed >> 64) as usize % merges).filter(|&x| x < sample_n) };
                                 if let Some(x) = slot {
-                                    let c = (member.unwrap_or_else(term), h);
+                                    let m = (member.unwrap_or_else(term), c);
                                     if x == sample.len() {
-                                        sample.push(c);
+                                        sample.push(m);
                                     } else {
-                                        sample[x] = c;
+                                        sample[x] = m;
                                     }
                                 }
                             }
-                            None => {
+                            none => {
                                 let t = term();
-                                map.insert(h, t);
-                                if o == LT {
-                                    at.insert(h, None);
-                                } else {
-                                    at.insert(h, Some(new.len()));
-                                    new.push((t, buf.clone()));
+                                *none = Some(Least { rep: t, operands: (*ca, *cb), met: s, place: if o == LT { usize::MAX } else { new.len() } });
+                                if o != LT {
+                                    new.push((t, c));
                                 }
                             }
                         }
@@ -252,7 +303,7 @@ fn least(key: &Key, size: usize, ops: &[usize], descending: bool, sample_n: usiz
             }
         }
     }
-    (map, sample)
+    (table, sample)
 }
 
 /// The table: each class's key to its representative, and the lookup's memos: values (one per key width, in key order)
@@ -279,24 +330,28 @@ impl Classes {
     /// operands replaced by their classes' representatives (it may pass `size`). The sample is the last stage's merges,
     /// each as (member, its class's representative), with a pair of one term left out.
     fn build_ordered(key: &Key, size: usize, sample_n: usize, seed: u128, meet: &[usize], descending: bool) -> (Classes, Vec<(Term, Term)>) {
-        let mut fin: hashbrown::HashMap<(u64, u64), Term> = Default::default();
+        let mut values = Values::new(key);
+        // per class, its representative once a stage has reached it
+        let mut fin: Vec<Option<Term>> = vec![];
         let (mut allowed, mut pairs) = (vec![], vec![]);
         for (k, stage) in STAGES.iter().enumerate() {
             allowed.extend_from_slice(stage);
             let ops: Vec<usize> = meet.iter().copied().filter(|o| allowed.contains(o)).collect();
             let last = k + 1 == STAGES.len();
-            let (t, sample) = least(key, size, &ops, descending, if last { sample_n } else { 0 }, seed);
+            let (table, sample) = least(&mut values, size, &ops, descending, if last { sample_n } else { 0 }, seed);
             pairs = sample;
+            fin.resize(table.len(), None);
             // a stage's new classes by size, so each operand's class (a smaller term's) is final when its parent is spelled
-            let inv: hashbrown::HashMap<Term, (u64, u64)> = t.iter().map(|(h, r)| (*r, *h)).collect();
-            let mut new: Vec<((u64, u64), Term)> = t.into_iter().filter(|(h, _)| !fin.contains_key(h)).collect();
-            new.sort_unstable_by_key(|(_, r)| r.size());
-            for (h, r) in new {
-                let rep = r.map_children(|c| fin[&inv[&c]]);
-                fin.insert(h, rep);
+            let mut new: Vec<(usize, Least)> = table.iter().enumerate().filter(|(c, _)| fin[*c].is_none()).filter_map(|(c, l)| Some((c, (*l)?))).collect();
+            new.sort_unstable_by_key(|(_, l)| l.rep.size());
+            for (c, l) in new {
+                let mut operands = [l.operands.0, l.operands.1].into_iter();
+                fin[c] = Some(l.rep.map_children(|_| fin[operands.next().unwrap() as usize].expect("an operand's class is spelled before its parent's")));
             }
         }
-        let sample = pairs.into_iter().map(|(u, h)| (u, fin[&h])).filter(|(u, r)| u != r).collect();
+        let rep = |c: u32| fin[c as usize].expect("a class no stage reached");
+        let sample = pairs.into_iter().map(|(u, c)| (u, rep(c))).filter(|(u, r)| u != r).collect();
+        let fin: hashbrown::HashMap<(u64, u64), Term> = values.ids.iter().map(|(h, c)| (*h, rep(*c))).collect();
         let memos = key.sets.iter().map(|(w, ins)| ValueMemo::new(*w, ins.len(), (0..3).map(|v| ins.iter().map(|x| x[v] as u8).collect()).collect())).collect();
         (Classes { map: fin, memos: Mutex::new((memos, Default::default())), print: OnceLock::new() }, sample)
     }
