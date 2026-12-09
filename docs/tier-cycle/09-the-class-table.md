@@ -497,3 +497,32 @@ replacements and closes the pair if they meet (`ABLATE=classes` turns it off).
   than their budget (x1.67 budget, x1.85 functions). So the set size is not what matters; rotating over small operator
   sets is.
 
+### A key that stops at its first clean sample still merges falsely; learned until 30 clean rounds in a row it does not, and held-out M is unchanged (2026-12-08)
+
+`regenerate_key` stopped at the first round whose sample of 20000 merges had none refuted, so its key was checked on
+the one seed it stopped on. Counted on 30 other seeds (the spike `docs/superpowers/spikes/2026-12-08-key-rounds.patch`,
+env `KEY_ROUNDS`, reverted):
+
+| table, key | refuted of sampled merges | classes | run |
+|---|---|---|---|
+| first-found (9df707a5), the key of 2026-10-22 (432 inputs) | 44 of 599,274 | 341,866 | `2026-12-08-staged-keyrounds-first` |
+| staged (a6ccd03c), the same key | 48 of 588,588 | 341,866 | `2026-12-08-staged-keyrounds-baked` |
+| staged, a key learned again to its first clean round (404 inputs, 23 rounds) | 54 of 588,510 | 341,861 | `2026-12-08-staged-keyrounds-new` |
+| staged, the old key grown until 30 clean rounds in a row (466 inputs, 117 rounds; env `KEY_DRY`) | 0 in the last 30 rounds | 341,910 | `2026-12-08-staged-keydry` |
+
+- **About 1 sampled merge in 12,000 was false under every first-clean key**, on either table: learning the key again
+  for the staged table bought nothing (the staged plan's key check refuted 2 of 19,627, then 3 of 19,626 on the new
+  key; runs `2026-12-08-staged-key-check`, `2026-12-08-staged-key-check2`).
+- **The stop rule is now 30 clean rounds in a row** (`classes/tests.rs#DRY_ROUNDS`). From the 8 starting tuples on the
+  first-found table it took 183 rounds and 27 minutes on a loaded machine, the last refuted merge at round 152: 469
+  inputs (298 at width 8, 153 at width 4, 18 at width 3) and 341,912 classes, 46 more than before (run
+  `2026-12-08-dry-key`). On 30 seeds the learning never used, 0 of 599,257 sampled merges are refuted
+  (`KEY_CHECK=1`, run `2026-12-08-dry-key-check`); the check fails above 1 in 10,000.
+- **Nothing downstream moved.** The held files changed in their header line only; the stream digests are unchanged
+  (run `2026-12-08-dry-streams`); every held-out replacement proves (run `2026-12-08-dry-held-prove`). The gate of
+  9df707a5 against 2c110299 (runs `2026-12-08-dry-gate-ab`, `2026-12-08-dry-cross`; exes sha256 `19a24b94...` and
+  `3c43043a...`) mined the same rules in 9 of 9 loops and scored held-out M 3573 against 3573 on either arm's held
+  files, `held_lt` 8712 against 8712, table-alone M the same by band. The build's median over the gate's processes
+  was 1530 ms against 1947 ms (9 each, 873 to 2656 ms, a loaded machine; 37 more inputs per class).
+- **Not shown:** that no false merge is left (30 clean samples bound the rate, they do not prove it zero); the same
+  key under the staged table (its sample is the last stage's merges, not these).

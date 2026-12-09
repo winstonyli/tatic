@@ -1,0 +1,68 @@
+diff --git a/crates/church-bv/src/classes/tests.rs b/crates/church-bv/src/classes/tests.rs
+index 0431d5b7..37889dca 100644
+--- a/crates/church-bv/src/classes/tests.rs
++++ b/crates/church-bv/src/classes/tests.rs
+@@ -199,6 +199,63 @@ impl Refuter {
+ /// use it. With env `KEY_CHECK=1`: one round from the baked key that writes nothing, after a change that keeps the key's
+ /// inputs (the staged table, 2026-12-08).
+ pub(super) fn regenerate_key() {
++    if let Ok(k) = std::env::var("KEY_DRY") {
++        let k: usize = k.parse().unwrap();
++        let mut key = Key::parse(KEY_FILE).unwrap();
++        let (mut dry, mut total) = (0usize, 0usize);
++        for round in 0..3000u128 {
++            let (c, sample) = Classes::build(&key, SIZE, 20000, 0x51ed_270b_27a3_c1f5 + 1000 + round);
++            let mut refuter = Refuter::new();
++            let mut added = Vec::<(usize, [u128; 3])>::new();
++            let mut refuted = 0usize;
++            for (i, (u, r)) in sample.iter().enumerate() {
++                if i % 1000 == 999 {
++                    refuter = Refuter::new();
++                }
++                if let Some(cex) = refuter.refute(u, r) {
++                    refuted += 1;
++                    if !added.iter().any(|(w, x)| u.interp(*w, x) != r.interp(*w, x)) {
++                        added.push(cex);
++                    }
++                }
++            }
++            total += refuted;
++            dry = if refuted == 0 { dry + 1 } else { 0 };
++            println!("DRY {round}: key {} inputs, {} classes, refuted {refuted} of {}, dry {dry}, total {total}", key.len(), c.len(), sample.len());
++            if dry >= k {
++                println!("DRY DONE after {} rounds: key {} inputs, {} classes", round + 1, key.len(), c.len());
++                return;
++            }
++            for (w, x) in added {
++                key.push(w, x);
++            }
++        }
++        println!("DRY NOT REACHED in 3000 rounds");
++        return;
++    }
++    if let Ok(n) = std::env::var("KEY_ROUNDS") {
++        let key = Key::parse(KEY_FILE).unwrap();
++        let mut tot = (0usize, 0usize);
++        for round in 0..n.parse::<u128>().unwrap() {
++            let (c, sample) = Classes::build(&key, SIZE, 20000, 0x51ed_270b_27a3_c1f5 + round);
++            let mut refuter = Refuter::new();
++            let mut refuted = 0usize;
++            for (i, (u, r)) in sample.iter().enumerate() {
++                if i % 1000 == 999 {
++                    refuter = Refuter::new();
++                }
++                if let Some((w, x)) = refuter.refute(u, r) {
++                    refuted += 1;
++                    println!("FALSE {round} w{w} {:?} : {} = {}", x, u.show(), r.show());
++                }
++            }
++            println!("SPIKE {round}: {} classes, refuted {refuted} of {}", c.len(), sample.len());
++            tot.0 += refuted;
++            tot.1 += sample.len();
++        }
++        println!("SPIKE TOTAL: key {} inputs, refuted {} of {}", key.len(), tot.0, tot.1);
++        return;
++    }
+     let check = std::env::var("KEY_CHECK").is_ok_and(|v| v == "1");
+     let mut key = if check { Key::parse(KEY_FILE).unwrap() } else { Key::start() };
+     let (mut refuted, mut sampled) = (0usize, 0usize);
