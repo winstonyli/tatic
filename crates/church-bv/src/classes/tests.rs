@@ -72,10 +72,11 @@ fn representatives_are_fixpoints_below_the_root() {
 
 /// The full table from the key file, pinned: its counts and a fingerprint of its representatives (not of `class_hash`'s
 /// keys), so a change to how the build computes or hashes values (not what they are) leaves the table as it was.
+/// Re-pinned for the key learned until 30 clean rounds in a row (2026-12-08, run `2026-12-08-dry-suite1`).
 #[test]
 fn the_full_table_is_pinned() {
     let (c, st) = Classes::build(&Key::parse(KEY_FILE).unwrap(), SIZE, 0, 0);
-    assert_eq!((c.len(), st.lts, st.merges, st.displaced, c.fingerprint()), (341866, 95616, 647669, 798, 0xf4a0_09b6_0ecc_8d91));
+    assert_eq!((c.len(), st.lts, st.merges, st.displaced, c.fingerprint()), (341912, 95662, 647623, 798, 0xaff9_44ea_7f09_f260));
 }
 
 /// The fingerprint reads spellings: one class spelled by another of its members changes it.
@@ -144,14 +145,25 @@ impl Refuter {
     }
 }
 
+/// Clean rounds in a row before `regenerate_key` writes its key. One clean round is not enough: the key that stopped at
+/// its first one (2026-10-22) had 44 of 599,274 sampled merges refuted over 30 other seeds (run
+/// `2026-12-08-staged-keyrounds-first`).
+#[cfg(test)]
+const DRY_ROUNDS: usize = 30;
+
 /// Regenerates `class_key.txt` (spec §2; run `2026-10-22-key-refine`): from the 8 tuples of 0s and 1s, each round builds
 /// the table, refutes a sample of 20000 of its merges, and adds one refuting input per refuted merge that the inputs added
-/// this round do not already separate. The file is written only on a round whose sample has no refuted merge; rebuild to
-/// use it.
+/// this round do not already separate. The file is written after `DRY_ROUNDS` rounds in a row with no refuted merge;
+/// rebuild to use it. With env `KEY_CHECK=1` it writes nothing: `DRY_ROUNDS` rounds from the baked key on seeds the
+/// learning never used, failing when more than 1 in 10,000 sampled merges is refuted (the rate of the key before
+/// 2026-12-08); run it after a change to the table's build.
 pub(super) fn regenerate_key() {
-    let mut key = Key::start();
-    for round in 0..30u128 {
-        let (c, st) = Classes::build(&key, SIZE, 20000, 0x51ed_270b_27a3_c1f5 + round);
+    let check = std::env::var("KEY_CHECK").is_ok_and(|v| v == "1");
+    let mut key = if check { Key::parse(KEY_FILE).unwrap() } else { Key::start() };
+    let seed = 0x51ed_270b_27a3_c1f5 + if check { 1u128 << 32 } else { 0 };
+    let (mut dry, mut refuted_all, mut sampled_all) = (0usize, 0usize, 0usize);
+    for round in 0..if check { DRY_ROUNDS as u128 } else { 1000 } {
+        let (c, st) = Classes::build(&key, SIZE, 20000, seed + round);
         // the memos grow with every term refuted, so each thousand pairs starts fresh ones
         let mut refuter = Refuter::new();
         let (mut refuted, mut added) = (0usize, Vec::<(usize, [u128; 3])>::new());
@@ -166,8 +178,10 @@ pub(super) fn regenerate_key() {
                 }
             }
         }
+        dry = if refuted == 0 { dry + 1 } else { 0 };
+        (refuted_all, sampled_all) = (refuted_all + refuted, sampled_all + st.sample.len());
         println!(
-            "ROUND {round}: key {} inputs, {} classes ({} lt), {} merges, {} displaced, refuted {refuted} of {}, added {}, build {} ms",
+            "ROUND {round}: key {} inputs, {} classes ({} lt), {} merges, {} displaced, refuted {refuted} of {}, added {}, clean in a row {dry}, build {} ms",
             key.len(),
             c.len(),
             st.lts,
@@ -177,7 +191,10 @@ pub(super) fn regenerate_key() {
             added.len(),
             st.millis
         );
-        if refuted == 0 {
+        if check {
+            continue;
+        }
+        if dry == DRY_ROUNDS {
             let path = data_path("class_key.txt");
             std::fs::write(&path, key.text()).unwrap();
             println!("WROTE {} ({} inputs: {})", path.display(), key.len(), key.sets.iter().map(|(w, i)| format!("{} at width {w}", i.len())).collect::<Vec<_>>().join(", "));
@@ -187,7 +204,12 @@ pub(super) fn regenerate_key() {
             key.push(w, x);
         }
     }
-    panic!("the key did not converge in 30 rounds; class_key.txt is unchanged");
+    if check {
+        println!("KEY CHECK: refuted {refuted_all} of {sampled_all} sampled merges");
+        assert!(refuted_all * 10_000 <= sampled_all, "the baked key refutes {refuted_all} of {sampled_all} sampled merges; learn it again with regenerate_key");
+        return;
+    }
+    panic!("the key did not reach {DRY_ROUNDS} clean rounds in a row in 1000 rounds; class_key.txt is unchanged");
 }
 
 #[cfg(test)]
