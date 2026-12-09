@@ -1512,3 +1512,41 @@ and 341,866 classes.
   they would be.
 - **For a ninth row:** a row added as a later stage spells only the classes no earlier stage reaches, which is
   the hybrid of the f3 section above by construction. Not run with nine operators.
+
+### The staged class table under rules mined for it: the gate passes, held-out M 15% lower over both arms' held files (staged gate, 2026-12-08)
+
+The rule (`docs/superpowers/specs/2026-12-08-staged-class-table-design.md`): a class is spelled by its least member
+under an order read off `classes.rs#STAGES`, in the first stage of that list that reaches it. Arm A is 2c110299, the
+first-found table; arm B is 5c22ae15, the staged table. Both are on the key learned until 30 clean rounds in a row
+(`docs/tier-cycle/`, "A key that stops at its first clean sample still merges falsely; learned until 30 clean rounds
+in a row it does not, and held-out M is unchanged (2026-12-08)"), so the arms differ in spelling alone. Each arm
+mined its own rules at salts 1 to 3 (run `2026-12-08-stg-gate-ab`, scored on B's held files); the same rules were
+scored on A's held files from A's tree (run `2026-12-08-stg-cross`; `verdict.txt` there has the arithmetic).
+
+| held files | held-out M, A | held-out M, B | B / A | `held_lt`, A and B |
+|---|---|---|---|---|
+| B's (drawn from the staged table) | 4336 (1510, 1347, 1479) | 3555 (1191, 1161, 1203) | 0.820 | 8712, 8712 |
+| A's (drawn from the first-found table) | 3573 (1263, 1117, 1193) | 3146 (1058, 1036, 1052) | 0.880 | 8712, 8712 |
+
+- **Both conditions hold.** Summed over both trees B is 6701 against 7909 (15.3% lower; with the `held_lt` terms,
+  equal by arm as expected without `LT_ON_TOP`, 24125 against 25333). On neither tree is B above 1.05 A. The A/A
+  mined the same rules in 9 of 9 loops; no arm failed.
+- **Each arm's own held set is the harder one for the other table, and B wins on both.** B by band on its own files:
+  56.8, 88.3, 110.9, 141.4 a loop against A's 68.2, 105.4, 137.5, 173.7. Table-alone M on B's files: 815 against 1057.
+- **B's loops do about half the work:** walk 103.8 M against 191.3 M, job CPU 640 s against 869 s, the loops' own M
+  297 against 341 (116, 91, 90 against 112, 112, 117).
+- **The build is 2.8 times slower:** median 6319 ms against 2269 ms over the gate's 9 processes an arm (3724 to
+  9141 against 1631 to 4977, a loaded machine); every stage is a full build. Both arms have 341,912 classes.
+- **Before the gate:** on B the key check refutes 1 of 588,392 sampled merges on 30 fresh seeds (run
+  `2026-12-08-stg-key-check`), every held-out replacement proves in the kernel (run `2026-12-08-stg-held-prove`),
+  the order guard passes and its falsifier fails (runs `2026-12-08-staged-falsify`, `2026-12-08-staged-falsify2`).
+  The table's fingerprint is `0x8e9e_698e_fdf5_d712`.
+- **What got longer:** the constant 1 is `xor(-1, shl1(-1, 0))`, two operators where `sub(0, -1)` was one, so the
+  table can grow a term: the souper corpus is left at 44 operators (42 first-found), the hand-written one at 54
+  (54).
+- **Exes** (sha256): A `3c43043a4b57fa70f6ce89249d2f450ceeb9ff03d9a9f648ba1c6073a4e7b839`, B
+  `f734417d5ae665a34a6aad30e7c337fd23bf5812b3f975f2bb3c8a98a0d84557`.
+- Held-out M recorded before commit 5c22ae15 is on the first-found table; from 5c22ae15 on (on main once merged),
+  on the staged table.
+- **Not shown:** `lt` rules mined under the staged table (`held_lt` carries no signal without `LT_ON_TOP`); a ninth
+  operator as a fourth stage; the build's time on a quiet machine.

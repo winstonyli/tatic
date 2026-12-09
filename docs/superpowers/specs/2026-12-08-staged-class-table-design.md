@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # The class table spelled by one declared operator list, built in stages
@@ -90,10 +90,10 @@ own after `add` and `sub`): the two give one fingerprint (run `2026-12-08-n1-sta
   the class's representative when the build ends. Inferred to feed the refuter as well as today's: the partition is
   the same, the pairs differ.
 - `Key::header` names the operator set in `OP_INFO` order, so regrouping stages never invalidates a key; a
-  stage list's identity is in the fingerprint the held files' headers carry. The key's inputs stay: the spike built
-  the same 341,866 classes under them. The header line is edited, and one round of `regenerate_key`'s refuter
-  started from the baked key (a mode of that test that writes nothing) must refute no sampled merge; if one is
-  refuted, the key is learned again from `Key::start()`.
+  stage list's identity is in the fingerprint the held files' headers carry. The key's inputs stay and the header
+  line is edited. `KEY_CHECK=1` counts the merges `regenerate_key`'s refuter refutes on 30 seeds the learning never
+  used and fails above 1 in 10,000 (decisions 4 and 5; a check for zero cannot pass, since a sample differs by
+  table).
 - Guard: `the_table_is_the_same_under_any_enumeration_order` builds the size-7 table with the operators reversed,
   with `sub` and `xor` exchanged, and with the operand sizes descending, and compares each fingerprint with the
   list's order. No lint can see spelling drift, so the guard is a test.
@@ -141,6 +141,13 @@ the first-found build in the same processes, with every stage a full build; runs
 2. The gate's rule: the two conditions, scored on both arms' held sets, with the 5% bound (q1).
 3. The gate keeps its `held_lt` term and mines without `LT_ON_TOP`; condition 1 is reported with and without the
    term (s1).
+4. The staged table lands on main's key, checked by rate; a key learned again for it to its first clean round was
+   no better (y1).
+5. The key's stop rule (30 clean rounds in a row) lands first, as its own change with its own gate, so each gate
+   measures one thing (z1). Arm A of this spec's gate is therefore the first-found table on that key.
+
+Outcome: the gate passed (`docs/tier-cycle/`, "The staged class table under rules mined for it: the gate passes,
+held-out M 15% lower over both arms' held files (staged gate, 2026-12-08)").
 
 ## Not verified
 

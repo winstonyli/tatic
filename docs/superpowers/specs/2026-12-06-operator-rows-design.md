@@ -185,8 +185,8 @@ Stage 1 landed (`docs/superpowers/plans/2026-12-07-operator-rows-stage1.md`, "Ou
   join's blindness to `xnor` is not separated there, and respelling with the eight operators only does not settle
   it (h3, 2026-12-08: `docs/tier-cycle/`, "Respelled with the eight operators only: what the spelling is costs more
   than how many classes change (h3, 2026-12-08)"): `sub` enumerated before `xor` costs 46% with no new operator,
-  and operands flipped in 88% of the classes cost 14.5%. A table built in stages under a declared order was spiked since (l1, 2026-12-08; `PARKED.md`, "The class
-  table's spelling depends on the order of enumeration (h3, l1)"): with it a row added as a later stage respells
+  and operands flipped in 88% of the classes cost 14.5%. A table built in stages under a declared order was spiked since (l1, 2026-12-08) and landed
+  (`docs/superpowers/specs/2026-12-08-staged-class-table-design.md`): with it a row added as a later stage respells
   nothing. Two ways on were named before it: mine every rule again, or a table that
   keeps stored spellings when a row is added. Numbers: `docs/tier-cycle/`, "The 46% is respelling: with eight-operator spellings kept, the nine-operator
   table lowers M by 2.8% (f3, 2026-12-07)".
