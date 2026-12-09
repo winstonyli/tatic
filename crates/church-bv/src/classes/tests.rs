@@ -121,11 +121,12 @@ fn representatives_are_fixpoints_below_the_root() {
 
 /// The full table from the key file, pinned: its class count and a fingerprint of its representatives (not of `class_hash`'s
 /// keys), so a change to how the build computes or hashes values (not what they are) leaves the table as it was.
-/// Re-pinned for the key learned until 30 clean rounds in a row (2026-12-08, run `2026-12-08-dry-suite1`).
+/// Re-pinned for the staged table under the key learned until 30 clean rounds in a row (2026-12-08, run
+/// `2026-12-08-stg-suite1`).
 #[test]
 fn the_full_table_is_pinned() {
     let (c, _) = Classes::build(&Key::parse(KEY_FILE).unwrap(), SIZE, 0, 0);
-    assert_eq!((c.len(), c.fingerprint()), (341866, 0xf4a0_09b6_0ecc_8d91));
+    assert_eq!((c.len(), c.fingerprint()), (341912, 0x8e9e_698e_fdf5_d712));
 }
 
 /// The fingerprint reads spellings: one class spelled by another of its members changes it.

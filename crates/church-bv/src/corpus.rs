@@ -117,7 +117,8 @@ mod tests {
             let (before, table, rules) = m.iter().fold((0, 0, 0), |a, r| (a.0 + r.before, a.1 + r.table, a.2 + r.rules));
             let changed = m.iter().filter(|r| r.table_changed).count();
             // the 2026-10-31 probe: 80 operators, the table leaves 54 (26 saved) and changes 17; base rules alone also leave 54
-            assert_eq!((cases.len(), before, table, changed, rules), (25, 80, 54, 17, 54));
+            // staged table (2026-12-08): 80 operators, the table leaves 54 and changes 16
+            assert_eq!((cases.len(), before, table, changed, rules), (25, 80, 54, 16, 54));
         });
     }
 
@@ -128,7 +129,8 @@ mod tests {
             let m = measure(&cases, vec![]);
             let (before, table, rules) = m.iter().fold((0, 0, 0), |a, r| (a.0 + r.before, a.1 + r.table, a.2 + r.rules));
             let changed = m.iter().filter(|r| r.table_changed).count();
-            assert_eq!((cases.len(), before, table, changed, rules), (14, 52, 42, 10, 42));
+            // staged table (2026-12-08): 52 operators, the table leaves 44 (42 first-found) and changes 11
+            assert_eq!((cases.len(), before, table, changed, rules), (14, 52, 44, 11, 44));
         });
     }
 
