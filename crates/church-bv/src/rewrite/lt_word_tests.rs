@@ -72,9 +72,8 @@ fn a_mined_rule_steps_an_lt_root_to_a_word() {
         let (l, r) = (p("lt(and(x, sub(0, -1)), sub(0, -1))"), p("xor(and(x, sub(0, -1)), sub(0, -1))"));
         assert!(rewrite_law(job, 4, 1, &l, &r).is_none(), "proved without the mined rule");
         // the rule over the sides' rewriter normal forms, as the miner states its rules
-        let rule = (p("lt(x, or(x, add(x, -1)))"), p("xor(x, or(x, sub(0, -1)))"));
+        let rule = (p("lt(x, or(x, add(x, -1)))"), p("xor(-1, or(x, shl1(-1, 0)))"));
         let (pf, s) = job.with_mined(vec![rule], |job| rewrite_law(job, 4, 1, &l, &r)).expect("proved");
         job.lemmas.ck("lt(and(x,1),1) = xor(and(x,1),1)", &pf, &s);
     })
 }
-

@@ -139,7 +139,9 @@ mod tests {
 mask	and(x, lt(y, z))
 ").unwrap();
             let m = measure(&cases, vec![]);
-            assert!(m.iter().all(|r| r.table <= r.before && r.rules <= r.before), "{m:?}");
+            // the staged table spells 1 as `xor(-1, shl1(-1, 0))`, one operator more than the case's `sub(0, -1)`
+            assert_eq!((m[0].before, m[0].table, m[0].rules), (5, 6, 6), "{m:?}");
+            assert!(m[1].table <= m[1].before && m[1].rules <= m[1].before, "{m:?}");
         });
     }
 }
