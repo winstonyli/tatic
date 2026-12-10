@@ -1561,7 +1561,7 @@ scored on A's held files from A's tree (run `2026-12-08-stg-cross`; `verdict.txt
 
 The staged gate mined without `LT_ON_TOP`, so its `held_lt` term was a constant, and `lt` rules mined for the
 first-found spellings scored 12 to 13% worse on a staged table (r3, above). The gate repeated with `LT_ON_TOP=1` in
-every arm's `.exe.env` (the default extras, the U arm of s1; `LT_EXTRAS_N=728` not run, 13 times the job CPU): A the
+every arm's `.exe.env` (the default extras, the U arm of s1; `LT_EXTRAS_N=728` in the c3 bullet below): A the
 first-found table on the until-dry key (2c110299), B main (3f5a242f), `m1gates.sh` from B's tree, salts 1 to 3,
 counts (run `2026-12-09-b3-lt-gate`), then each arm's rules scored on A's held files from A's tree
 (`docs/runs/2026-12-08/scripts/staged_cross.sh`, run `2026-12-09-b3-lt-cross`). The A/A has the rules the same in
@@ -1582,4 +1582,18 @@ counts (run `2026-12-09-b3-lt-gate`), then each arm's rules scored on A's held f
 - **Rules and work:** the last loop holds 155, 142 and 165 rules in B against 184, 165 and 197 in A, of them 42, 26
   and 31 naming `lt` against 27, 33 and 35. Training M 442 against 474; matches 1.30 G against 2.10 G; job CPU 451 s
   against 534 s.
-- **Not shown:** the 728-extras arm; `lt` classes by stage (which of the 95,662 the arithmetic stage spells).
+- **At 728 extras the two tables are within 3% on `held_lt`, and the control lead holds (c3, 2026-12-09).** The
+  same gate with `LT_EXTRAS_N=728` beside `LT_ON_TOP=1` in every arm's `.exe.env`: A the first-found table
+  (2c110299), B main (02f6dc07), run `2026-12-09-c3-lt728-gate`, cross half `2026-12-09-c3-lt728-cross2`
+  (`2026-12-09-c3-lt728-cross` failed on a path with a space before scoring anything). The A/A has the rules the
+  same in 9 of 9 loops; 0 arms failed. `held_lt` M, A and B: 847 and 819 on the staged file, 890 and 871 on the
+  first-found one, 1737 and 1690 on both (-2.7%; +0.3% at the default extras), with B above A at salt 2 on both
+  files and below at salts 1 and 3; against no `lt` rules (8712, b3's count, not recounted here) that is a cut of 89.8% for A on its own file and 90.6% for B on its own. Control M:
+  4386 and 3501 on the staged file, 3510 and 2961 on the first-found one, 7896 and 6462 on both (-18.2%), B below A
+  at every salt on both files. B's control on the first-found file is 987 at each of the three salts; its bands and
+  its rules differ between the salts; the equal sums are not explained. The last loop holds 392, 376 and 379
+  rules in B against 406, 409 and 443 in A, of them 264, 239 and 244 naming `lt` against 239, 234 and 250.
+  Training M 404 against 435; matches 29.12 G against 31.91 G; job CPU 8334 s against 8670 s, which is 18.5 times (B) and
+  16.2 times (A) the default-extras arms above (matches 22.4 and 15.2 times); `peakproc` at most 3618 MB against
+  3330 MB. Other load was 70 to 86% of the machine during the arms, so the job CPU is a rough figure; the counts are not.
+- **Not shown:** `lt` classes by stage (which of the 95,662 the arithmetic stage spells).
