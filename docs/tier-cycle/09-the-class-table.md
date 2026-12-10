@@ -594,6 +594,24 @@ same test, seven interleaved rounds at 92% total load:
   2026-12-09)"), 9 builds take 8.6 s against 7.7 s.
 - **The cost is commit:** the largest `peakproc` by salt is 3618, 3618 and 4130 MB against 3074, 2818 and 2818 MB
   (the A/A's arms: 2818 to 3074), `peakjob` 4896 to 5686 MB against 4383 to 4525; peak working set is level (608 to
-  1017 MB against 637 to 1022). The steps are of about 256 or 512 MB a process, far above the node map's size, so
-  they read as the allocator's reservations, not memory in use. Inferred, not traced.
-- **Not checked:** timed wall on a quiet machine; where the commit steps come from.
+  1017 MB against 637 to 1022). The steps are of about 256 or 512 MB a process, far above the node map's size.
+- **The commit is the stream generation's, not the build's (c2, 2026-12-09).** With the process's commit printed
+  around the build (`docs/runs/2026-12-09/patches/c2_commit_probe.patch`; run `2026-12-09-c2-commit-gate`, which
+  repeats 3074 MB against 3618 MB at all three salts), the driver's build ends at 321 MB against 417 MB and a
+  worker's at 283 MB against 288 to 313 MB (103 MB against 73 MB once collected). Sampled every 250 ms
+  (`docs/runs/2026-12-09/scripts/c2_timeline.sh`, run `2026-12-09-c2-timeline`), the peak is the driver's alone and
+  comes 14 to 16 s in, while its four threads generate the streams, 12 s after the table is built; the steps are the
+  allocator's arenas under large pages (513, 1026, 2050, 2306, 2818, 3074 MB against 673, 1186, 2594, 2850, 3618).
+  With large pages off the driver touches what it commits (run `2026-12-09-c2-timeline-normal-pages`: commit 2983 MB
+  and working set 2947 MB against 3501 and 3447), so the memory is in use; the level working set above is the
+  workers', since a large page is not counted in the driver's. One sample each from here on:
+    - the rise came with the first cut (e3f0efe2, candidates compared before they are interned), not with the shared
+      values: 3477 MB against 2874 MB (run `2026-12-09-c2-timeline-bookkeeping`), and the tip made to intern every
+      compared candidate again reads 2481 MB against the tip's 3408 MB (run `2026-12-09-c2-timeline-intern`; 7,575,907
+      interned nodes against 7,291,703 when the streams are built, the same 1,107,027 candidates);
+    - on one stream thread (`STREAM_THREADS=1`, run `2026-12-09-c2-timeline-one-thread`) the two peak the same, 1533 MB
+      against 1521 MB, half the four-thread peak, and the streams take 42 to 51 s against about 19 s.
+  So the build's cut costs no memory of its own (with normal pages its commit is 279 MB against 299 MB); what moved is
+  how much the four stream threads hold at once, by about 0.5 GB, with the streams themselves unchanged. Not traced:
+  whether that is which streams overlap in time or memory one thread frees and another cannot reuse (the purge is off).
+- **Not checked:** timed wall on a quiet machine.

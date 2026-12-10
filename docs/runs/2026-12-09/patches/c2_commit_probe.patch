@@ -1,0 +1,72 @@
+diff --git a/crates/church-bv/src/classes.rs b/crates/church-bv/src/classes.rs
+index 1adac0c5..5a8cd2ec 100644
+--- a/crates/church-bv/src/classes.rs
++++ b/crates/church-bv/src/classes.rs
+@@ -361,13 +361,23 @@ impl Classes {
+     pub fn get() -> &'static Classes {
+         CLASSES.get_or_init(|| {
+             let key = Key::parse(KEY_FILE).unwrap_or_else(|e| panic!("{e}"));
++            let commit = || {
++                let mut v = [0usize; 8];
++                let p = v.as_mut_ptr();
++                unsafe { libmimalloc_sys::mi_process_info(p, p.add(1), p.add(2), p.add(3), p.add(4), p.add(5), p.add(6), p.add(7)) };
++                format!("rss {} peak {} commit {} peak {}", v[3] >> 20, v[4] >> 20, v[5] >> 20, v[6] >> 20)
++            };
++            let c0 = commit();
+             let t0 = std::time::Instant::now();
+             let (c, _) = Classes::build(&key, SIZE, 0, 0);
++            let c1 = commit();
++            println!("NODEPROBE built {:?}", crate::rewrite::interned_probe());
+             let lts = c.map.values().filter(|r| match *r.node() { Node::Op(o, ..) => o == LT, _ => false }).count();
+             println!("CLASSES {} classes ({} lt) to size {SIZE} under {} key inputs, built in {} ms", c.len(), lts, key.len(), t0.elapsed().as_millis());
+             // the build's values go back to the system (spec §1, plan R9: commit 191 MB to 72 MB with large OS pages off,
+             // as sweep children run; none returned with them on, 257 MB; run 2026-10-23-class-commit)
+             unsafe { libmimalloc_sys::mi_collect(true) };
++            println!("COMMITPROBE before [{c0}] built [{c1}] collected [{}] thread {:?}", commit(), std::thread::current().name());
+             c
+         })
+     }
+diff --git a/crates/church-bv/src/rewrite.rs b/crates/church-bv/src/rewrite.rs
+index d04017ac..fe5600fc 100644
+--- a/crates/church-bv/src/rewrite.rs
++++ b/crates/church-bv/src/rewrite.rs
+@@ -3,6 +3,7 @@ use std::{cmp::Reverse, collections::BinaryHeap, rc::Rc};
+ 
+ 
+ mod term;
++pub use term::interned_probe;
+ mod values;
+ mod plan;
+ mod rules;
+diff --git a/crates/church-bv/src/rewrite/term.rs b/crates/church-bv/src/rewrite/term.rs
+index 4570cb27..dc63ee2c 100644
+--- a/crates/church-bv/src/rewrite/term.rs
++++ b/crates/church-bv/src/rewrite/term.rs
+@@ -117,6 +117,9 @@ const FIRST_CELLS: usize = 1 << 10;
+ /// Each shard's cells and, behind its lock, its node count; inserts take the lock, lookups do not (`Cells`).
+ static TABLE: [(std::sync::atomic::AtomicPtr<Cells>, std::sync::Mutex<usize>); SHARDS] =
+     [const { (std::sync::atomic::AtomicPtr::new(std::ptr::null_mut()), std::sync::Mutex::new(0)) }; SHARDS];
++pub fn interned_probe() -> (usize, usize) {
++    (TABLE.iter().map(|t| *t.1.lock().unwrap()).sum(), (0..SHARDS).filter_map(cells).map(|c| c.mask + 1).sum())
++}
+ fn cells(shard: usize) -> Option<&'static Cells> {
+     let p = TABLE[shard].0.load(std::sync::atomic::Ordering::Acquire);
+     // SAFETY: the pointer is null or a leaked `Cells`, never freed
+diff --git a/crates/church-bv/src/streams.rs b/crates/church-bv/src/streams.rs
+index e4d3dc3d..6b8004e8 100644
+--- a/crates/church-bv/src/streams.rs
++++ b/crates/church-bv/src/streams.rs
+@@ -404,6 +404,13 @@ fn build_lazy_streams(sets: &[Vec<usize>], salt: usize, budget: usize, levels: u
+         }
+     });
+     println!("STREAMS salt {salt}, {levels} growths: {} streams in {:.1}s on {threads} threads", streams.len(), t0.elapsed().as_secs_f64());
++    {
++        let mut v = [0usize; 8];
++        let p = v.as_mut_ptr();
++        unsafe { libmimalloc_sys::mi_process_info(p, p.add(1), p.add(2), p.add(3), p.add(4), p.add(5), p.add(6), p.add(7)) };
++        let cands: usize = streams.iter().map(|s| s.as_ref().map_or(0, |s| s.cands.len())).sum();
++        println!("NODEPROBE {:?} nodes and cells, {cands} candidates, rss {} peak {} commit {} peak {}", crate::rewrite::interned_probe(), v[3] >> 20, v[4] >> 20, v[5] >> 20, v[6] >> 20);
++    }
+     std::sync::Arc::new(streams.into_iter().map(|s| std::sync::Mutex::new(s.unwrap())).collect())
+ }
+ 
