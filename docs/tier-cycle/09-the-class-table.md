@@ -695,8 +695,15 @@ below).
   `value_classes` once for its terms and the patterns together (`Pool::equal`), the streams drop the grafts that
   equal a leaf the same way, and `ValueMemo::class` with its table and ids is deleted. Same rules: `streams_ab.sh`
   on salts 1 and 2 against the exe before it reads the rules the same in 6 of 6 loops, M 207 and held 2352 in both
-  arms (run `2026-12-10-h4-rules-ab`); the suite and both pins pass (run `2026-12-10-h4-suite`). Not measured: the
-  miner's memory or time (its pool is 10,280 terms a mine, 46,105 with `lt` on top).
+  arms (run `2026-12-10-h4-rules-ab`); the suite and both pins pass (run `2026-12-10-h4-suite`). Its
+  work does not show in a sweep (j2, 2026-12-10): three default sweeps of salt 1 an arm on one CPU count 920.09 G
+  instructions after against 921.06 G before (-0.11%, where one arm's sweeps spread 0.5%; run
+  `2026-12-10-j2-miner-icount`, per sweep a 61 G driver and workers of 105 and 141 G). Alone, building the pool and
+  its classes takes 5.5 ms after against 5.3 ms before (10,280 terms, 1361 functions) and 36.2 against 33.2 ms with
+  `lt` on top (46,105 terms, 4757 functions): wall, best of 8 in a release test exe, no lease (a throwaway test, runs
+  `2026-12-10-j2-pool-probe-a` and `-b`), so 4 to 9% more of a cost that is thousandths of a 70 s sweep. Not
+  measured: the pool's memory (inference: the memo held 4096 bytes a node, 42 MB for the terms alone and 189 MB
+  with `lt` on top, where a sweep holds 1024 bytes a node).
 - **The lazy build still serves what the eager one does.** The ignored
   `the_lazy_streams_serve_what_the_eager_ones_do` passes on its own with e1 and h4 (h2, run
   `2026-12-10-h2-lazy-eager`: its five cases in 168 s, the lazy build reading 3541 to 4616 of 227,519 to 229,518
