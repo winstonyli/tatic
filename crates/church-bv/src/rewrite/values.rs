@@ -213,14 +213,115 @@ impl<W: Word> ValueMemo<W> {
 /// on every call (docs/tier-cycle/, "F3 landed").
 static EXHAUSTIVE_INPUTS: crate::task::SharedMemo<(usize, usize), std::sync::Arc<[Box<[u8]>]>> = crate::task::SharedMemo::new();
 
+/// Every width-`n` input over `nv` variables (variable `v` is bits `n*v..` of the input's index), one byte per value.
+fn exhaustive_inputs(n: usize, nv: usize) -> std::sync::Arc<[Box<[u8]>]> {
+    assert!(n <= 8, "exhaustive values hold one byte per input");
+    let len = 1usize << (n * nv);
+    let build = || (0..nv).map(|v| (0..len).map(|i| (i >> (n * v) & low_bits(n) as usize) as u8).collect()).collect();
+    EXHAUSTIVE_INPUTS.with((n, nv), build, |vars| vars.clone())
+}
+
 impl ValueMemo<u8> {
-    /// Every width-`n` input over `nv` variables (variable `v` is bits `n*v..` of the input's index), one byte per value.
+    /// The memo on `exhaustive_inputs`.
     pub fn exhaustive(n: usize, nv: usize) -> Self {
-        assert!(n <= 8, "exhaustive values hold one byte per input");
-        let len = 1usize << (n * nv);
-        let build = || (0..nv).map(|v| (0..len).map(|i| (i >> (n * v) & low_bits(n) as usize) as u8).collect()).collect();
-        ValueMemo::new(n, len, EXHAUSTIVE_INPUTS.with((n, nv), build, |vars| vars.clone()))
+        ValueMemo::new(n, 1usize << (n * nv), exhaustive_inputs(n, nv))
     }
+}
+
+/// The inputs `value_classes` holds of every node's vector at a time.
+const CLASS_SLICE: usize = 1 << 10;
+
+/// Each term's value class on every width-`n` input over `nv` variables: the index of the first of `terms` with its
+/// values, so two terms share a class exactly when they agree on every input (the groups of
+/// `ValueMemo::exhaustive(n, nv).class`, under other ids). For a whole pool at once: it holds `CLASS_SLICE` inputs of each node's vector at a time, where the
+/// memo holds every vector whole.
+pub fn value_classes(terms: &[Term], n: usize, nv: usize) -> Vec<u32> {
+    value_classes_by(terms, n, nv, CLASS_SLICE)
+}
+
+/// `value_classes` holding `slice` inputs at a time (a power of two): one sweep over the terms' nodes per slice of the
+/// inputs, and the classes after a sweep are the classes before it split by that slice's values. A term alone in its
+/// class is not asked again, and a sweep fills only the nodes that the terms still asked read.
+pub(super) fn value_classes_by(terms: &[Term], n: usize, nv: usize, slice: usize) -> Vec<u32> {
+    use std::hash::BuildHasher;
+    fn visit(t: Term, ids: &mut hashbrown::HashMap<Term, u32>, nodes: &mut Vec<(Node, u32, u32)>) -> u32 {
+        if let Some(&i) = ids.get(&t) {
+            return i;
+        }
+        let (a, b) = match *t.node() {
+            Node::Op(_, a, b) => (visit(a, ids, nodes), visit(b, ids, nodes)),
+            _ => (0, 0),
+        };
+        nodes.push((*t.node(), a, b));
+        ids.insert(t, nodes.len() as u32 - 1);
+        nodes.len() as u32 - 1
+    }
+    let (vars, len, mask) = (exhaustive_inputs(n, nv), 1usize << (n * nv), low_bits(n));
+    let slice = slice.min(len);
+    assert!(slice.is_power_of_two(), "a slice of {slice} inputs");
+    // the terms' nodes, children first, and each term's node
+    let (mut ids, mut nodes) = Default::default();
+    let roots: Vec<u32> = terms.iter().map(|t| visit(*t, &mut ids, &mut nodes)).collect();
+    drop(ids);
+    // node `i`'s slice is the `i % per`-th of block `i / per`
+    let per = (VALUE_BLOCK / slice).max(1);
+    let mut blocks: Vec<Vec<u8>> = (0..nodes.len().div_ceil(per)).map(|_| vec![0u8; per * slice]).collect();
+    let hasher = hashbrown::DefaultHashBuilder::default();
+    // `size[c]`: class `c`'s members within a sweep, zero between sweeps
+    let (mut class, mut size) = (vec![0u32; terms.len()], vec![0u32; terms.len()]);
+    // the terms whose class has another member
+    let mut open: Vec<u32> = if terms.len() > 1 { (0..terms.len() as u32).collect() } else { vec![] };
+    // the nodes those terms read
+    let mut read = vec![true; nodes.len()];
+    for p in 0..len / slice {
+        if open.is_empty() {
+            break;
+        }
+        for (i, &(node, a, b)) in nodes.iter().enumerate() {
+            if !read[i] {
+                continue;
+            }
+            let (done, tail) = blocks.split_at_mut(i / per);
+            let (before, rest) = tail[0].split_at_mut(i % per * slice);
+            // a child comes earlier: in an earlier block, or earlier in this one
+            let at = |k: u32| -> &[u8] {
+                let k = k as usize;
+                if k / per == i / per { &before[k % per * slice..][..slice] } else { &done[k / per][k % per * slice..][..slice] }
+            };
+            let out = &mut rest[..slice];
+            match node {
+                Node::V(v) => out.copy_from_slice(&vars[v][p * slice..][..slice]),
+                Node::Zero => out.fill(0),
+                Node::Ones => out.fill(mask as u8),
+                Node::Op(o, ..) => zip_op(o, out, at(a), at(b), mask),
+            }
+        }
+        let at = |k: u32| -> &[u8] {
+            let i = roots[k as usize] as usize;
+            &blocks[i / per][i % per * slice..][..slice]
+        };
+        // per new class: its hash, its first term and the class it splits
+        let mut split: hashbrown::HashTable<(u64, u32, u32)> = Default::default();
+        for &k in &open {
+            let old = class[k as usize];
+            let hash = hasher.hash_one((old, at(k)));
+            let &(_, first, _) = split.entry(hash, |&(_, c, from)| from == old && at(c) == at(k), |&(h, ..)| h).or_insert((hash, k, old)).get();
+            class[k as usize] = first;
+            size[first as usize] += 1;
+        }
+        let asked = std::mem::take(&mut open);
+        open.extend(asked.iter().filter(|&&k| size[class[k as usize] as usize] > 1));
+        asked.iter().for_each(|&k| size[class[k as usize] as usize] = 0);
+        read.fill(false);
+        open.iter().for_each(|&k| read[roots[k as usize] as usize] = true);
+        // a parent comes after its children
+        for i in (0..nodes.len()).rev() {
+            if let (true, (Node::Op(..), a, b)) = (read[i], nodes[i]) {
+                (read[a as usize], read[b as usize]) = (true, true);
+            }
+        }
+    }
+    class
 }
 
 /// Whether `a` and `b` agree on every input over `k` variables at widths 1..=5, narrowest first. For add-free terms

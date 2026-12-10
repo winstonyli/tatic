@@ -173,6 +173,24 @@ fn value_classes_are_exact() {
     assert!(equal > ts.len() && differ > 0);
 }
 
+/// `value_classes` groups terms as the memo's `class` does, whatever slice of the inputs it holds at a time: each term's
+/// class is the first term with its values (a repeated term included).
+#[test]
+fn value_classes_in_slices_match_the_memo() {
+    let named: Vec<Term> =
+        ["add(x, y)", "add(y, x)", "xor(x, x)", "0", "sub(add(x, y), y)", "x", "lt(x, y)", "lt(x, x)", "shl1(x, 0)", "add(x, x)", "x", "z", "-1", "or(x, -1)"].iter().map(|s| parse_term(s)).collect();
+    for (ts, n, nv) in [(named, 4, 3), (terms(2, true), 3, 2), (terms(3, false), 4, 3), (vec![Term::v(0)], 4, 3), (vec![], 4, 3)] {
+        let mut memo = ValueMemo::exhaustive(n, nv);
+        let mut first: hashbrown::HashMap<u32, u32> = Default::default();
+        let want: Vec<u32> = ts.iter().enumerate().map(|(i, t)| *first.entry(memo.class(t)).or_insert(i as u32)).collect();
+        assert!(ts.len() < 2 || want.iter().enumerate().any(|(i, c)| *c != i as u32), "no two terms agree");
+        assert_eq!(value_classes(&ts, n, nv), want);
+        for slice in [1, 2, 16, 64, 1 << 12, 1 << 20] {
+            assert_eq!(value_classes_by(&ts, n, nv, slice), want, "{slice} inputs at a time, width {n}");
+        }
+    }
+}
+
 /// `bitwise_holds` gives the per-tuple loop's answer (the one `verdict` and `prove_eq` ran before it) on add-free pairs.
 #[test]
 fn bitwise_holds_is_the_per_tuple_check() {

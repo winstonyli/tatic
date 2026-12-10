@@ -534,11 +534,12 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
 /// particular order (a map's): `search::shuffled` orders them.
 pub fn pool_conjectures(pool: impl IntoIterator<Item = (usize, Term)>, n: usize, nv: usize) -> Vec<(Term, Term)> {
     use hashbrown::hash_map::Entry;
-    let mut memo = ValueMemo::exhaustive(n, nv);
+    let pool: Vec<(usize, Term)> = pool.into_iter().collect();
+    let classes = value_classes(&pool.iter().map(|p| p.1).collect::<Vec<_>>(), n, nv);
     // per group: its head and the rest (a Vec that stays unallocated for a singleton)
     let mut groups: hashbrown::HashMap<u32, ((usize, Term), Vec<Term>)> = Default::default();
-    for (rank, t) in pool {
-        match groups.entry(memo.class(&t)) {
+    for ((rank, t), class) in pool.into_iter().zip(classes) {
+        match groups.entry(class) {
             Entry::Vacant(e) => {
                 e.insert(((rank, t), vec![]));
             }
