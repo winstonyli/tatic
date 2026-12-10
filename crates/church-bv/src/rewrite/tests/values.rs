@@ -148,42 +148,25 @@ fn zip_op_refuses_a_shorter_input() {
     zip_op(0, &mut [0u8; 4], &[1; 4], &[2; 3], low_bits(8));
 }
 
-/// Two terms get one value class exactly when they agree on every input, asked in any order (pairs that agree here:
-/// add's operands swapped, `x ^ x` and `0`, `x & -1` and `x`, `(x + y) - y` and `x`, `x << 1` and `x + x`, and the
-/// comparison `x < x` and `0`: a class is values only, so callers that keep comparisons apart key on that too).
+/// Two terms get one value class exactly when they agree on every input, whatever slice of the inputs `value_classes`
+/// holds at a time, and the class is the first term with those values, a repeated term included (pairs that agree in the
+/// named list: add's operands swapped, `x ^ x` and `0`, `x & -1` and `x`, `(x + y) - y` and `x`, `x << 1` and `x + x`,
+/// and the comparison `x < x` and `0`: a class is values only, so callers that keep comparisons apart key on that too).
+/// The oracle is the memo's whole vectors.
 #[test]
 fn value_classes_are_exact() {
-    let ts: Vec<Term> = ["x", "y", "z", "0", "-1", "add(x, y)", "add(y, x)", "xor(x, x)", "and(x, -1)", "or(x, 0)",
+    let named: Vec<Term> = ["x", "y", "z", "0", "-1", "add(x, y)", "add(y, x)", "xor(x, x)", "and(x, -1)", "or(x, 0)",
         "sub(add(x, y), y)", "shl1(x, 0)", "add(x, x)", "xor(x, y)", "or(and(x, y), xor(x, y))", "or(x, y)", "lt(x, y)",
-        "lt(y, x)", "lt(x, x)"]
+        "lt(y, x)", "lt(x, x)", "x", "or(x, -1)"]
     .iter()
     .map(|s| parse_term(s))
     .collect();
-    let mut memo = ValueMemo::exhaustive(4, 3);
-    let classes: Vec<u32> = ts.iter().rev().map(|t| memo.class(t)).collect::<Vec<_>>().into_iter().rev().collect();
-    let (mut equal, mut differ) = (0, 0);
-    for (a, ca) in ts.iter().zip(&classes) {
-        assert_eq!(memo.class(a), *ca, "{}'s class moved", a.show());
-        for (b, cb) in ts.iter().zip(&classes) {
-            let same = memo.values(a).to_vec() == memo.values(b);
-            assert_eq!(ca == cb, same, "{} and {}", a.show(), b.show());
-            (equal, differ) = if same { (equal + 1, differ) } else { (equal, differ + 1) };
-        }
-    }
-    assert!(equal > ts.len() && differ > 0);
-}
-
-/// `value_classes` groups terms as the memo's `class` does, whatever slice of the inputs it holds at a time: each term's
-/// class is the first term with its values (a repeated term included).
-#[test]
-fn value_classes_in_slices_match_the_memo() {
-    let named: Vec<Term> =
-        ["add(x, y)", "add(y, x)", "xor(x, x)", "0", "sub(add(x, y), y)", "x", "lt(x, y)", "lt(x, x)", "shl1(x, 0)", "add(x, x)", "x", "z", "-1", "or(x, -1)"].iter().map(|s| parse_term(s)).collect();
     for (ts, n, nv) in [(named, 4, 3), (terms(2, true), 3, 2), (terms(3, false), 4, 3), (vec![Term::v(0)], 4, 3), (vec![], 4, 3)] {
         let mut memo = ValueMemo::exhaustive(n, nv);
-        let mut first: hashbrown::HashMap<u32, u32> = Default::default();
-        let want: Vec<u32> = ts.iter().enumerate().map(|(i, t)| *first.entry(memo.class(t)).or_insert(i as u32)).collect();
+        let values: Vec<Vec<u8>> = ts.iter().map(|t| memo.values(t).to_vec()).collect();
+        let want: Vec<u32> = values.iter().map(|v| values.iter().position(|w| w == v).unwrap() as u32).collect();
         assert!(ts.len() < 2 || want.iter().enumerate().any(|(i, c)| *c != i as u32), "no two terms agree");
+        assert!(ts.len() < 2 || want.iter().enumerate().filter(|(i, c)| **c == *i as u32).count() > 1, "all terms agree");
         assert_eq!(value_classes(&ts, n, nv), want);
         for slice in [1, 2, 16, 64, 1 << 12, 1 << 20] {
             assert_eq!(value_classes_by(&ts, n, nv, slice), want, "{slice} inputs at a time, width {n}");

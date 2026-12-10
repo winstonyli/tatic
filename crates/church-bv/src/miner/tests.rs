@@ -34,11 +34,11 @@ fn a_provers_rules_ignore_the_callers_switches() {
 /// every input (docs/tier-cycle/, "A pool route over three variables finds them").
 #[test]
 fn the_pool_finds_terms_over_three_variables() {
-    let mut pool = Pool::new(4, &[LT]);
+    let pool = Pool::new(4, &[LT]);
     let p = parse_term;
-    assert!(pool.equal(&p("sub(add(x, z), add(y, z))")).contains(&p("sub(x, y)")));
-    assert!(!pool.equal(&p("sub(add(x, z), add(y, z))")).contains(&p("sub(x, z)")));
-    assert!(pool.equal(&p("lt(x, and(and(y, z), y))")).contains(&p("lt(x, and(y, z))")));
+    assert!(pool.equal_to(&p("sub(add(x, z), add(y, z))")).contains(&p("sub(x, y)")));
+    assert!(!pool.equal_to(&p("sub(add(x, z), add(y, z))")).contains(&p("sub(x, z)")));
+    assert!(pool.equal_to(&p("lt(x, and(and(y, z), y))")).contains(&p("lt(x, and(y, z))")));
 }
 
 /// `classify` gives one outcome per law, in the input's order: a false equation is skipped, a law the built-in rules close

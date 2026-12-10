@@ -211,13 +211,13 @@ fn stream_candidates(ops: &[usize], salt: usize, budget: usize, levels: usize) -
     let mut grown_ops = std::collections::BTreeSet::new();
     seeds.iter().for_each(|t| ops_of(*t, &mut grown_ops));
     let leaves = &leaves3();
-    let mut memo = ValueMemo::exhaustive(4, 3);
-    let leaf_classes: Vec<u32> = leaves.iter().map(|l| memo.class(l)).collect();
     let grow: Vec<Term> = grown_ops
         .iter()
         .flat_map(|&o| if o == SHL1 || o == SHR1 { leaves.iter().map(|a| mk(o, a, &Term::ZERO)).collect::<Vec<_>>() } else { leaves.iter().flat_map(|a| leaves.iter().map(move |b| mk(o, a, b))).collect() })
-        .filter(|g| !leaf_classes.contains(&memo.class(g)))
         .collect();
+    // without the grafts that equal a leaf: a class is its first term, and the leaves come first
+    let classes = value_classes(&leaves.iter().chain(&grow).copied().collect::<Vec<_>>(), 4, 3);
+    let grow: Vec<Term> = grow.into_iter().zip(&classes[leaves.len()..]).filter(|(_, c)| **c as usize >= leaves.len()).map(|(g, _)| g).collect();
     let mut level: hashbrown::HashMap<Term, usize> = seeds.iter().map(|t| (*t, 0)).collect();
     // the pool, in growth order: a term's rank is its level, and a group's head the least by (level, text)
     let mut pool: Vec<(usize, Term)> = seeds.iter().map(|t| (0, *t)).collect();

@@ -1060,7 +1060,7 @@ Against the old counts (w1 and u1, A = AD8 at 800):
   50 cut both arms' work, B's more (B 54.4 G to 30.0 G matches, -45%; A 2.12 G to 1.34 G, -37%): exactly i1's cap-50 cuts above
   (-45%, -37%, with its M 444 and 3421 and 343 and 3562), so the later cleanup added nothing to the match counts. Job CPU
   fell from 18.9x to 10.3x, but job CPU was taken on 4 CPUs at another load, so only the counts are firm (a timed A/B
-  ran on one salt on 2026-12-10: the f4 bullet of the b3 section, last in this file). B serves 763-800 `lt` candidates in a loop's first mine and 293-378 in its second,
+  ran on salts 1 to 3 on 2026-12-10: the f4 and h3 bullets of the b3 section, last in this file). B serves 763-800 `lt` candidates in a loop's first mine and 293-378 in its second,
   and mines 2191 `lt`-naming rules in 9 loops (712-752 a salt, in 1213-1239), so the cost is still the scoring of
   `lt` candidates over the `lt` laws (y2), now at about 22x the matches.
 - **The control does not rise on salts 1-3.** At the default extras (U) it is -1.7% where u1 had +0.9%, and B is -4.0% against
@@ -1150,7 +1150,7 @@ salt: `docs/runs/2026-12-06/ltrecount-newfile-summary.txt`. Ratios are against A
 - **The control gain did not repeat for U.** f6 read the control better on 3 of 3 salts with `lt` on top at the
   defaults; here it is worse on two salts by under 1% and -0.3% in all, so the defaults are neutral on the control. B
   is still better on 3 of 3.
-- Job CPU (1.51x, 13.3x) was taken under other sessions' load and is not a time; the timed A/B (n3) ran on 2026-12-10 (the f4 bullet of the b3 section, last in this file).
+- Job CPU (1.51x, 13.3x) was taken under other sessions' load and is not a time; the timed A/B (n3) ran on 2026-12-10 (the f4 and h3 bullets of the b3 section, last in this file).
 
 ### A ninth operator in the class table is table reach, at a 17th of size 11's classes (p1, r1, t1, 2026-12-06)
 
@@ -1611,3 +1611,11 @@ counts (run `2026-12-09-b3-lt-gate`), then each arm's rules scored on A's held f
   control's held laws 1173 against 1191. One salt and one run an arm, so no spread. The ratios are higher than f6's
   (22.5x matches over salts 1 to 3) because the default arm does less work here (0.267 G matches on this salt, 0.45 G
   a salt there), not because B does more (10.18 G against 10.0 G a salt there).
+- **Salts 2 and 3 repeat it: 20.7 times over the three salts (h3, 2026-12-10).** The same pair at 80354d83 (run
+  `2026-12-10-h3-lt-timed`, same lease and flags, total load 18.7% at the start; the gate read 18 to 30% of the
+  machine as other load during the arms, against 12 and 14% on salt 1). Job CPU 1426 s against 70 s on salt 2 (20.3x)
+  and 1518 s against 70 s on salt 3 (21.5x); with salt 1, 4399 s against 212 s (20.7x), by salt 20.3x, 20.3x and
+  21.5x. Wall 202 s against 18.5 s and 219 s against 14.5 s. Matches 40.4x and 41.1x (39.8x over the three salts,
+  29.12 G against 0.732 G). `held_lt` 312 and 266 against 2904 (819 against 8712 over the three, -90.6%); the
+  control's held laws 1180 against 1161 and 1148 against 1203 (3501 against 3555 over the three, -1.5%, worse on
+  salt 2). One run an arm a salt.

@@ -235,7 +235,7 @@ fn extras_sequence(plan: &crate::miner::ExtrasPlan, salt: usize, shuffle: usize)
 /// slice: the extras the filter keeps against three loops' served laws (phases 1-3, the default 3 mines each) and the
 /// held-out laws, with each salt of 1-3, with `LT_ON_TOP=1` (the `lt` streams' served windows and their own extras on top),
 /// and with `GEN_DRAW=1`, where the extras' salt (+ 1000) is not the shuffle's. The lazy build read far less than the whole
-/// sequence. The eager build is `streams::build_streams` filtering every stream whole. About 135 s a case on 4 threads, 9.9 GB at the peak (run `2026-12-03-tpland-lazy-eager2`, before a whole read dropped its filters).
+/// sequence. The eager build is `streams::build_streams` filtering every stream whole. About 135 s a case on 4 threads, 9.9 GB at the peak (run `2026-12-03-tpland-lazy-eager2`, before a whole read dropped its filters); 168 s for the five cases and 8.9 GB with the streams' classes in sweeps (run `2026-12-10-h2-lazy-eager`). Run it alone: a test that reads a sequence whole in the same process fails its read count.
 #[test]
 #[ignore]
 fn the_lazy_streams_serve_what_the_eager_ones_do() {

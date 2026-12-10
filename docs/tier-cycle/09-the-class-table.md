@@ -656,11 +656,12 @@ driver's peak). It asks `value_classes` (`crates/church-bv/src/rewrite/values.rs
 one sweep over the pool's nodes per 1024 of the 4096 inputs, each node holding only that slice, and the classes after
 a sweep are the classes before it split by the slice's values (exact: no fingerprint stands in for a vector). A term
 left alone in its class is not asked again, and a sweep fills only the nodes that the terms still asked read.
-`ValueMemo::class` stays for the miner's pool (asked one pattern at a time) and the streams' leaf classes.
+Since h4 the miner's pool and the streams' leaf classes ask it too, and `ValueMemo::class` is deleted (the h4 bullet
+below).
 
 - **Same candidates.** `stream_sequences_are_pinned` and `stream_sequences_are_pinned_at_salt_0` pass (run
   `2026-12-10-e1-unit2`), and one checksum over the 56 streams' laws and depths is the same in every cell below, the
-  memo's included. `value_classes_in_slices_match_the_memo` checks the groups against the memo's at six slice sizes.
+  memo's included. `value_classes_are_exact` checks the groups against the memo's whole vectors at six slice sizes.
 - **Memory.** The stream build of salt 1 alone, live bytes counted in the allocator
   (requested sizes; `docs/runs/2026-12-10/patches/e1_probe.patch`, which keeps the memo as slice 0;
   `docs/runs/2026-12-10/scripts/e1_slices.sh`; run `2026-12-10-e1-floor`, load 16% at its start). On four threads
@@ -690,11 +691,19 @@ left alone in its class is not asked again, and a sweep fills only the nodes tha
   read; the entry is deleted.
 - **In a gate arm.** A sweep of salt 1 at 520c06ae reads `peakproc` 1570 MB at the defaults and 1826 MB with `lt` on
   top at 728 extras (run `2026-12-10-f4-lt-timed`, one arm at a time), where c2's and c3's arms read 3074 to 3618 MB.
-- **Not checked:** a whole gate's `peakjob` with three arms at once; the ignored
-  `the_lazy_streams_serve_what_the_eager_ones_do` on its own (run in one process with the pins, run
-  `2026-12-10-e1-pins`, its first case's extras matched the eager build's and it then failed its "read under a tenth"
-  assertion; inference: the pins had read that process's one sequence whole, since a sequence is built once per
-  process, salt and depth).
+- **One producer of value classes (h4, 2026-12-10).** The miner's pool collects a mine's patterns first and asks
+  `value_classes` once for its terms and the patterns together (`Pool::equal`), the streams drop the grafts that
+  equal a leaf the same way, and `ValueMemo::class` with its table and ids is deleted. Same rules: `streams_ab.sh`
+  on salts 1 and 2 against the exe before it reads the rules the same in 6 of 6 loops, M 207 and held 2352 in both
+  arms (run `2026-12-10-h4-rules-ab`); the suite and both pins pass (run `2026-12-10-h4-suite`). Not measured: the
+  miner's memory or time (its pool is 10,280 terms a mine, 46,105 with `lt` on top).
+- **The lazy build still serves what the eager one does.** The ignored
+  `the_lazy_streams_serve_what_the_eager_ones_do` passes on its own with e1 and h4 (h2, run
+  `2026-12-10-h2-lazy-eager`: its five cases in 168 s, the lazy build reading 3541 to 4616 of 227,519 to 229,518
+  laws, peak commit 8943 MB). Run in one process with the pins (run `2026-12-10-e1-pins`) it had failed its "read
+  under a tenth" assertion after its first case's extras matched, because the pins read that process's one
+  sequence whole.
+- **Not checked:** a whole gate's `peakjob` with three arms at once.
 
 ### What stays live after the stream build: 701 of 739 MB is the interner, and the candidates' terms cover a third of its nodes (f3, 2026-12-10)
 

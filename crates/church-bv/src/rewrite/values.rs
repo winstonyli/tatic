@@ -1,7 +1,7 @@
 use super::*;
 
 /// How `ValueMemo` stores a value: one byte for exhaustive signatures (width at most 8), `u128` for the screen.
-pub trait Word: Copy + Eq + std::hash::Hash {
+pub trait Word: Copy + Eq {
     fn of(x: u128) -> Self;
     #[cfg(test)]
     fn get(self) -> u128;
@@ -52,11 +52,6 @@ pub struct ValueMemo<W: Word> {
     /// Vectors per block.
     per: usize,
     blocks: Vec<Vec<W>>,
-    /// Value classes, made when asked (`class`): the first vector asked about with each list of values, by its hash.
-    classes: hashbrown::HashTable<(u64, usize)>,
-    /// `class_of[id]`: vector `id`'s class, `u32::MAX` until asked.
-    class_of: Vec<u32>,
-    hasher: hashbrown::DefaultHashBuilder,
 }
 
 /// `out[i] = op(x[i], y[i])` for operator `O`: its function for `W` is a constant here, so it inlines into the loop (called
@@ -106,34 +101,13 @@ impl<W: Word> ValueMemo<W> {
             panic!("variable vector of length {}, not {len}", v.len());
         }
         let per = (VALUE_BLOCK / (len * std::mem::size_of::<W>())).max(1);
-        let (classes, class_of, hasher) = Default::default();
-        ValueMemo { mask: low_bits(n), len, vars, ids: Default::default(), per, blocks: vec![], classes, class_of, hasher }
+        ValueMemo { mask: low_bits(n), len, vars, ids: Default::default(), per, blocks: vec![] }
     }
 
     /// `t`'s values, one per input.
     pub fn values(&mut self, t: &Term) -> &[W] {
         let id = self.fill(*t);
         self.vector(id)
-    }
-
-    /// `t`'s value class: the id of the first vector asked about with `t`'s values, so two terms share a class exactly
-    /// when they agree on every input. Grouping terms by class keys on an integer; copying each 4096-byte vector into its
-    /// key was 11-13% of a stream's build (docs/tier-cycle/, "Grouping the streams' terms, and the 2-growth build inside
-    /// the 4-growth one").
-    pub fn class(&mut self, t: &Term) -> u32 {
-        use std::hash::BuildHasher;
-        let id = self.fill(*t);
-        let ValueMemo { len, per, blocks, classes, class_of, hasher, .. } = self;
-        if id >= class_of.len() {
-            class_of.resize(id + 1, u32::MAX);
-        }
-        if class_of[id] == u32::MAX {
-            let at = |id: usize| -> &[W] { &blocks[id / *per][id % *per * *len..][..*len] };
-            let hash = hasher.hash_one(at(id));
-            let &(_, first) = classes.entry(hash, |&(_, c)| at(c) == at(id), |&(h, _)| h).or_insert((hash, id)).get();
-            class_of[id] = u32::try_from(first).unwrap();
-        }
-        class_of[id]
     }
 
     fn vector(&self, id: usize) -> &[W] {
@@ -235,9 +209,10 @@ impl ValueMemo<u8> {
 const CLASS_SLICE: usize = 1 << 10;
 
 /// Each term's value class on every width-`n` input over `nv` variables: the index of the first of `terms` with its
-/// values, so two terms share a class exactly when they agree on every input (the groups of
-/// `ValueMemo::exhaustive(n, nv).class`, under other ids). For a whole pool at once: it holds `CLASS_SLICE` inputs of each node's vector at a time, where the
-/// memo holds every vector whole.
+/// values, so two terms share a class exactly when they agree on every input. Grouping terms by class keys on an
+/// integer; copying each 4096-byte vector into its key was 11-13% of a stream's build (docs/tier-cycle/, "Grouping the
+/// streams' terms, and the 2-growth build inside the 4-growth one"). For a whole pool at once: it holds `CLASS_SLICE`
+/// inputs of each node's vector at a time, where a `ValueMemo` holds every vector whole.
 pub fn value_classes(terms: &[Term], n: usize, nv: usize) -> Vec<u32> {
     value_classes_by(terms, n, nv, CLASS_SLICE)
 }
