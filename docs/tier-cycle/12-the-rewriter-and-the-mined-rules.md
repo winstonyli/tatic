@@ -1591,7 +1591,11 @@ counts (run `2026-12-09-b3-lt-gate`), then each arm's rules scored on A's held f
   files and below at salts 1 and 3; against no `lt` rules (8712, b3's count, not recounted here) that is a cut of 89.8% for A on its own file and 90.6% for B on its own. Control M:
   4386 and 3501 on the staged file, 3510 and 2961 on the first-found one, 7896 and 6462 on both (-18.2%), B below A
   at every salt on both files. B's control on the first-found file is 987 at each of the three salts; its bands and
-  its rules differ between the salts; the equal sums are not explained. The last loop holds 392, 376 and 379
+  its rules differ between the salts. Why the three sums are exactly equal is not explained (d3); they are not the
+  same laws left over: by band (11, 13,
+  15, 17) the three salts read 101, 256, 291, 339; 101, 254, 284, 348; and 98, 250, 290, 349, each band within 10
+  across salts, where the same rules on the staged file spread up to 25 a band (278, 254, 253 at band 13) and A's
+  totals on this file spread 125. The last loop holds 392, 376 and 379
   rules in B against 406, 409 and 443 in A, of them 264, 239 and 244 naming `lt` against 239, 234 and 250.
   Training M 404 against 435; matches 29.12 G against 31.91 G; job CPU 8334 s against 8670 s, which is 18.5 times (B) and
   16.2 times (A) the default-extras arms above (matches 22.4 and 15.2 times); `peakproc` at most 3618 MB against

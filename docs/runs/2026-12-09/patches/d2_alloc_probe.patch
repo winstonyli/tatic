@@ -1,0 +1,275 @@
+diff --git a/crates/church-bv/src/allocprobe.rs b/crates/church-bv/src/allocprobe.rs
+new file mode 100644
+index 00000000..bcdd4a86
+--- /dev/null
++++ b/crates/church-bv/src/allocprobe.rs
+@@ -0,0 +1,62 @@
++//! d2 probe (2026-12-09), throwaway: live bytes counted in the global allocator (requested sizes, so a little under
++//! what mimalloc hands out), process-wide and per thread, to set beside the process's commit.
++use std::alloc::{GlobalAlloc, Layout};
++use std::cell::Cell;
++use std::sync::atomic::{AtomicIsize, Ordering::Relaxed};
++
++pub struct Counting;
++pub static LIVE: AtomicIsize = AtomicIsize::new(0);
++pub static PEAK: AtomicIsize = AtomicIsize::new(0);
++thread_local! { static TL: Cell<(isize, isize)> = const { Cell::new((0, 0)) }; }
++
++fn add(d: isize) {
++    let l = LIVE.fetch_add(d, Relaxed) + d;
++    if d > 0 {
++        PEAK.fetch_max(l, Relaxed);
++    }
++    let _ = TL.try_with(|c| {
++        let (v, p) = c.get();
++        c.set((v + d, p.max(v + d)));
++    });
++}
++
++unsafe impl GlobalAlloc for Counting {
++    unsafe fn alloc(&self, l: Layout) -> *mut u8 {
++        add(l.size() as isize);
++        unsafe { mimalloc::MiMalloc.alloc(l) }
++    }
++    unsafe fn alloc_zeroed(&self, l: Layout) -> *mut u8 {
++        add(l.size() as isize);
++        unsafe { mimalloc::MiMalloc.alloc_zeroed(l) }
++    }
++    unsafe fn dealloc(&self, p: *mut u8, l: Layout) {
++        add(-(l.size() as isize));
++        unsafe { mimalloc::MiMalloc.dealloc(p, l) }
++    }
++    unsafe fn realloc(&self, p: *mut u8, l: Layout, n: usize) -> *mut u8 {
++        add(n as isize - l.size() as isize);
++        unsafe { mimalloc::MiMalloc.realloc(p, l, n) }
++    }
++}
++
++/// Resets this thread's peak to its live count; returns the live count.
++pub fn thread_mark() -> isize {
++    TL.with(|c| {
++        let (v, _) = c.get();
++        c.set((v, v));
++        v
++    })
++}
++
++/// This thread's (live, peak since `thread_mark`): bytes it allocated less bytes it freed.
++pub fn thread_now() -> (isize, isize) {
++    TL.with(|c| c.get())
++}
++
++/// The process's (commit, peak commit) in MB, as mimalloc reads them from the OS.
++pub fn commit_mb() -> (usize, usize) {
++    let mut v = [0usize; 8];
++    let p = v.as_mut_ptr();
++    unsafe { libmimalloc_sys::mi_process_info(p, p.add(1), p.add(2), p.add(3), p.add(4), p.add(5), p.add(6), p.add(7)) };
++    (v[5] >> 20, v[6] >> 20)
++}
+diff --git a/crates/church-bv/src/lib.rs b/crates/church-bv/src/lib.rs
+index ec1190bb..1003b0e7 100644
+--- a/crates/church-bv/src/lib.rs
++++ b/crates/church-bv/src/lib.rs
+@@ -9,6 +9,7 @@ use tatic_kernel::*;
+ use std::sync::Arc;
+ use job::{Job, Setup};
+ 
++pub mod allocprobe;
+ mod classes;
+ #[cfg(test)]
+ mod corpus;
+diff --git a/crates/church-bv/src/machine.rs b/crates/church-bv/src/machine.rs
+index 635dd9f1..2c038b14 100644
+--- a/crates/church-bv/src/machine.rs
++++ b/crates/church-bv/src/machine.rs
+@@ -534,11 +534,15 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
+ /// particular order (a map's): `search::shuffled` orders them.
+ pub fn pool_conjectures(pool: impl IntoIterator<Item = (usize, Term)>, n: usize, nv: usize) -> Vec<(Term, Term)> {
+     use hashbrown::hash_map::Entry;
++    let passes: usize = crate::job::Setup::process().or("ALLOCPROBE_PASSES", 0);
++    let tp = std::time::Instant::now();
++    let pool: Vec<(usize, Term)> = pool.into_iter().collect();
+     let mut memo = ValueMemo::exhaustive(n, nv);
++    let batch = if passes > 0 { crate::rewrite::value_classes(&pool.iter().map(|p| p.1).collect::<Vec<_>>(), n, nv, passes) } else { vec![] };
+     // per group: its head and the rest (a Vec that stays unallocated for a singleton)
+     let mut groups: hashbrown::HashMap<u32, ((usize, Term), Vec<Term>)> = Default::default();
+-    for (rank, t) in pool {
+-        match groups.entry(memo.class(&t)) {
++    for (k, (rank, t)) in pool.into_iter().enumerate() {
++        match groups.entry(if passes > 0 { batch[k] } else { memo.class(&t) }) {
+             Entry::Vacant(e) => {
+                 e.insert(((rank, t), vec![]));
+             }
+@@ -552,7 +556,9 @@ pub fn pool_conjectures(pool: impl IntoIterator<Item = (usize, Term)>, n: usize,
+             }
+         }
+     }
+-    groups.values().flat_map(|((_, h), rest)| rest.iter().map(move |t| (*h, *t))).collect()
++    let out = groups.values().flat_map(|((_, h), rest)| rest.iter().map(move |t| (*h, *t))).collect();
++    println!("ALLOCPROBE pc passes {passes} total {} ms", tp.elapsed().as_millis());
++    out
+ }
+ 
+ // ---- Constant shifts (search note section 20). A shift reads another position, so it is not a carry machine; it
+diff --git a/crates/church-bv/src/main.rs b/crates/church-bv/src/main.rs
+index 716e50bd..5977b094 100644
+--- a/crates/church-bv/src/main.rs
++++ b/crates/church-bv/src/main.rs
+@@ -2,7 +2,7 @@
+ 
+ // The lib's allocator is `cfg(test)` only; the binary carries the one that ships.
+ #[global_allocator]
+-static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
++static GLOBAL: church_bv::allocprobe::Counting = church_bv::allocprobe::Counting;
+ 
+ fn main() -> std::process::ExitCode {
+     church_bv::entry::main()
+diff --git a/crates/church-bv/src/rewrite/values.rs b/crates/church-bv/src/rewrite/values.rs
+index 907cd26a..c584890c 100644
+--- a/crates/church-bv/src/rewrite/values.rs
++++ b/crates/church-bv/src/rewrite/values.rs
+@@ -393,3 +393,72 @@ fn close_law(n: usize, k: usize, mut proof: Expr, mut stmt: Expr) -> (Expr, Expr
+     (proof, stmt)
+ }
+ 
++
++/// d2 prototype (throwaway): the value classes of `terms` on every width-`n` input over `nv` variables, exactly as
++/// `ValueMemo::exhaustive(n, nv).class` groups them, from `passes` sweeps over the terms' nodes, each holding one
++/// `1/passes` slice of every node's vector: the classes after a pass are the classes before it split by that slice.
++pub fn value_classes(terms: &[Term], n: usize, nv: usize, passes: usize) -> Vec<u32> {
++    use std::hash::BuildHasher;
++    let len = 1usize << (n * nv);
++    let chunk = len / passes;
++    assert!(chunk * passes == len);
++    let vars = EXHAUSTIVE_INPUTS.with((n, nv), || (0..nv).map(|v| (0..len).map(|i| (i >> (n * v) & low_bits(n) as usize) as u8).collect()).collect(), |vars| vars.clone());
++    // nodes in an order with children first
++    let mut ids: hashbrown::HashMap<Term, u32> = Default::default();
++    let mut nodes: Vec<(Node, u32, u32)> = vec![];
++    fn visit(t: Term, ids: &mut hashbrown::HashMap<Term, u32>, nodes: &mut Vec<(Node, u32, u32)>) -> u32 {
++        if let Some(&i) = ids.get(&t) {
++            return i;
++        }
++        let (a, b) = match *t.node() {
++            Node::Op(_, a, b) => (visit(a, ids, nodes), visit(b, ids, nodes)),
++            _ => (0, 0),
++        };
++        nodes.push((*t.node(), a, b));
++        ids.insert(t, nodes.len() as u32 - 1);
++        nodes.len() as u32 - 1
++    }
++    let tv = std::time::Instant::now();
++    let roots: Vec<u32> = terms.iter().map(|t| visit(*t, &mut ids, &mut nodes)).collect();
++    let (tv, mut te, mut ts) = (tv.elapsed(), std::time::Duration::ZERO, std::time::Duration::ZERO);
++    drop(ids);
++    let mask = low_bits(n);
++    let hasher = hashbrown::DefaultHashBuilder::default();
++    let mut class = vec![0u32; terms.len()];
++    let per = (VALUE_BLOCK / chunk).max(1);
++    let mut blocks: Vec<Vec<u8>> = (0..nodes.len().div_ceil(per)).map(|_| vec![0u8; per * chunk]).collect();
++    for p in 0..passes {
++        let t = std::time::Instant::now();
++        for (i, &(node, a, b)) in nodes.iter().enumerate() {
++            let (done, tail) = blocks.split_at_mut(i / per);
++            let (before, rest) = tail[0].split_at_mut(i % per * chunk);
++            let src = |k: u32| -> &[u8] {
++                let k = k as usize;
++                if k / per == i / per { &before[k % per * chunk..][..chunk] } else { &done[k / per][k % per * chunk..][..chunk] }
++            };
++            let out = &mut rest[..chunk];
++            match node {
++                Node::V(v) => out.copy_from_slice(&vars[v][p * chunk..][..chunk]),
++                Node::Zero => out.fill(0),
++                Node::Ones => out.fill(mask as u8),
++                Node::Op(o, ..) => zip_op(o, out, src(a), src(b), mask),
++            }
++        }
++        te += t.elapsed();
++        let t = std::time::Instant::now();
++        let at = |k: usize| &blocks[roots[k] as usize / per][roots[k] as usize % per * chunk..][..chunk];
++        let mut split: hashbrown::HashTable<(u64, u32)> = Default::default();
++        let mut next = vec![0u32; terms.len()];
++        for k in 0..terms.len() {
++            let hash = hasher.hash_one((class[k], at(k)));
++            let &(_, first) = split.entry(hash, |&(_, c)| class[c as usize] == class[k] && at(c as usize) == at(k), |&(h, _)| h).or_insert((hash, k as u32)).get();
++            next[k] = first;
++        }
++        class = next;
++        ts += t.elapsed();
++        if p + 1 == passes {
++            println!("ALLOCPROBE vc nodes {} roots {} visit {} eval {} split {} ms", nodes.len(), terms.len(), tv.as_millis(), te.as_millis(), ts.as_millis());
++        }
++    }
++    class
++}
+diff --git a/crates/church-bv/src/streams.rs b/crates/church-bv/src/streams.rs
+index e4d3dc3d..4e3edfe8 100644
+--- a/crates/church-bv/src/streams.rs
++++ b/crates/church-bv/src/streams.rs
+@@ -386,13 +386,43 @@ fn build_lazy_streams(sets: &[Vec<usize>], salt: usize, budget: usize, levels: u
+     let t0 = std::time::Instant::now();
+     let next = std::sync::atomic::AtomicUsize::new(0);
+     let mut streams: Vec<Option<LazyStream>> = sets.iter().map(|_| None).collect();
++    use crate::allocprobe as ap;
++    use std::sync::atomic::Ordering::Relaxed;
++    let mb = |b: isize| b >> 20;
++    let live0 = ap::LIVE.load(Relaxed);
++    ap::PEAK.store(live0, Relaxed);
++    let commit0 = ap::commit_mb();
++    let rows = std::sync::Mutex::new(vec![]);
++    let stop = std::sync::atomic::AtomicBool::new(false);
++    let mut samples = vec![];
+     std::thread::scope(|sc| {
++        let sampler = sc.spawn(|| {
++            let mut v = vec![];
++            while !stop.load(Relaxed) {
++                v.push((t0.elapsed().as_millis(), mb(ap::LIVE.load(Relaxed)), ap::commit_mb().0));
++                std::thread::park_timeout(std::time::Duration::from_millis(100));
++            }
++            v
++        });
+         let worker = || {
+             let mut built = vec![];
+             loop {
+                 let i = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                 let Some(ops) = sets.get(i) else { break built };
++                let base = ap::thread_mark();
++                let start = t0.elapsed().as_millis();
+                 let cands = stream_candidates(ops, salt, budget, levels);
++                let (live, peak) = ap::thread_now();
++                let end = t0.elapsed().as_millis();
++                let sum = {
++                    use std::hash::{Hash, Hasher};
++                    let mut h = std::collections::hash_map::DefaultHasher::new();
++                    for ((a, b), l) in &cands {
++                        (a.show(), b.show(), l).hash(&mut h);
++                    }
++                    h.finish()
++                };
++                rows.lock().unwrap().push((i, format!("{:?} sum {sum:016x}", std::thread::current().id()), start, end, mb(peak - base), mb(live - base), cands.len()));
+                 built.push((i, LazyStream { kept: vec![None; cands.len()], unasked: cands.len(), cands, filter: None }));
+             }
+         };
+@@ -402,7 +432,23 @@ fn build_lazy_streams(sets: &[Vec<usize>], salt: usize, budget: usize, levels: u
+                 streams[i] = Some(s);
+             }
+         }
++        stop.store(true, Relaxed);
++        sampler.thread().unpark();
++        samples = sampler.join().unwrap();
+     });
++    let (c1, cpeak) = ap::commit_mb();
++    println!("ALLOCPROBE build salt {salt} levels {levels} threads {threads}: live before {} MB, peak live {} MB, live after {} MB; commit before {} MB, after {} MB, process peak {} MB", mb(live0), mb(ap::PEAK.load(Relaxed)), mb(ap::LIVE.load(Relaxed)), commit0.0, c1, cpeak);
++    let mut rows = rows.into_inner().unwrap();
++    rows.sort();
++    for (i, th, s, e, peak, kept, n) in rows {
++        println!("ALLOCPROBE stream {i} {th} start {s} end {e} ms peak {peak} MB kept {kept} MB cands {n}");
++    }
++    for (t, l, c) in samples {
++        println!("ALLOCPROBE sample {t} ms live {l} MB commit {c} MB");
++    }
++    if Setup::process().var("ALLOCPROBE_EXIT").is_some() {
++        std::process::exit(0);
++    }
+     println!("STREAMS salt {salt}, {levels} growths: {} streams in {:.1}s on {threads} threads", streams.len(), t0.elapsed().as_secs_f64());
+     std::sync::Arc::new(streams.into_iter().map(|s| std::sync::Mutex::new(s.unwrap())).collect())
+ }

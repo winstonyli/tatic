@@ -621,4 +621,30 @@ same test, seven interleaved rounds at 92% total load:
   against a peak about 0.5 GB apart. What moved is how much the four stream threads hold at once, with the same 56
   streams, candidates and rules (`op` 1.5% lower). Not traced: whether that is which streams overlap in time or
   memory one thread frees and another cannot reuse (the purge is off).
+- **Traced: the peak is live memory, the streams' value vectors held at once (d2, 2026-12-09).** With live bytes
+  counted in the global allocator (requested sizes; `docs/runs/2026-12-09/patches/d2_alloc_probe.patch`, the driver
+  stopped after its first stream build, `docs/runs/2026-12-09/scripts/d2_alloc.sh`, run `2026-12-09-d2-alloc`), the
+  build of salt 1 peaks at 3129 MB live and 3617 MB commit on four threads, 2013 and 2593 MB on two, 1408 and
+  1825 MB on one; with the purge on (`MIMALLOC_PURGE_DELAY=0`) four threads read 3132 and 3617 MB, so nothing is
+  held that a purge would return. On one thread a stream's own peak on its thread is 2 to 810 MB, median 623 MB,
+  55 of 56 over 100 MB. On four threads the highest sample (3087 MB live) has streams 46 to 49 running, whose own
+  peaks are 746, 693, 678 and 724 MB (2841 MB if all four peak together), over 525 MB kept by the streams finished
+  before them. A stream's peak is `pool_conjectures`'
+  `ValueMemo::exhaustive(4, 3)`, 4096 bytes a node: the 56 streams hold 4,290,015 pool terms on 8,041,928 nodes,
+  144 thousand nodes and 588 MB a stream on average. 739 MB stays live after the build (the class table, built in the
+  first stream's thread, the interned terms, c2's 7.29 M nodes, and the candidates), a floor under any cut of the
+  vectors, and about half of the one-thread peak.
+- **A prototype that holds a slice of each vector at a time (d2, same patch, throwaway).** The classes of a pool
+  from `k` sweeps over its nodes, each holding one `4096/k`-byte slice of every node's vector, the classes after a
+  sweep being the classes before it split by that slice (exact, no fingerprint). The candidates are the same in
+  every cell (one checksum over the 56 streams' laws and depths). Process peak on four threads 3617 MB with the
+  memo, 2593 MB at 2 sweeps, 1825 MB at 4, 1441 MB at 8; on one thread 1825, 1313, 1185 and 1057 MB (run
+  `2026-12-09-d2-passes5`). Instructions for the process up to the end of that build, one stream thread, 3 runs
+  each (`icount.ps1` on a copy of the exe per arm, the settings in its `.exe.env`; spread at most 0.18%): 58.87 G with the memo, 60.65 G at 2 sweeps (+3.0%), 71.24 G at 8
+  (+21.0%). Wall is not judged: load was 44 to 78% at the runs' starts and the memo's own stream time read 23 to 49 s between
+  runs. Over the eight one-thread pairs of one run each, the streams' time at 8 sweeps is 1.27 to 1.53 times the
+  memo's in seven and 2.77 times in the eighth (`2026-12-09-d2-phases3`, the memo's fastest reading; there 8 sweeps
+  took 44.5 s in `pool_conjectures` against 11.7 s, 18.7 s of it filling the slices and 21.5 s splitting the
+  classes). So the time cost reads above the instruction cost (inference: cache misses, 8 table probes a term in
+  place of 1; a quiet timed pair would size it). Not built; the options are with the user.
 - **Not checked:** timed wall on a quiet machine.
