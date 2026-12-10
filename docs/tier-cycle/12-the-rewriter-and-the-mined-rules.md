@@ -1554,5 +1554,32 @@ scored on A's held files from A's tree (run `2026-12-08-stg-cross`; `verdict.txt
   `f734417d5ae665a34a6aad30e7c337fd23bf5812b3f975f2bb3c8a98a0d84557`.
 - Held-out M recorded before commit 5c22ae15 is on the first-found table; from 5c22ae15 on (on main once merged),
   on the staged table.
-- **Not shown:** `lt` rules mined under the staged table (`held_lt` carries no signal without `LT_ON_TOP`); a ninth
-  operator as a fourth stage; the build's time on a quiet machine.
+- **Not shown:** a ninth operator as a fourth stage; the build's time on a quiet machine. `lt` rules mined under the
+  staged table were run since (the b3 section below).
+
+### `lt` rules mined for the staged table: level on `held_lt`, the control lead kept (b3, 2026-12-09)
+
+The staged gate mined without `LT_ON_TOP`, so its `held_lt` term was a constant, and `lt` rules mined for the
+first-found spellings scored 12 to 13% worse on a staged table (r3, above). The gate repeated with `LT_ON_TOP=1` in
+every arm's `.exe.env` (the default extras, the U arm of s1; `LT_EXTRAS_N=728` not run, 13 times the job CPU): A the
+first-found table on the until-dry key (2c110299), B main (3f5a242f), `m1gates.sh` from B's tree, salts 1 to 3,
+counts (run `2026-12-09-b3-lt-gate`), then each arm's rules scored on A's held files from A's tree
+(`docs/runs/2026-12-08/scripts/staged_cross.sh`, run `2026-12-09-b3-lt-cross`). The A/A has the rules the same in
+9 of 9 loops; 0 arms failed.
+
+| Held files | control M, A and B | `held_lt` M, A and B |
+|---|---|---|
+| staged (B's tree) | 4312, 3528 | 5885, 5898 |
+| first-found (A's tree) | 3563, 3106 | 5945, 5966 |
+| both | 7875, 6634 (-15.8%) | 11,830, 11,864 (+0.3%) |
+
+- **`held_lt` is level.** Mined for its own spellings, the staged table's `lt` rules leave 0.2% and 0.4% more than
+  the first-found table's on the two files, where rules mined for the other spellings left 12 to 13% more. Against
+  no `lt` rules (8712 on either file, both tables) each table's cut is 32%, as s1 read for the first-found one
+  (5945 is s1's U arm to the unit, on a file drawn again since).
+- **The control lead is as without `lt` on top:** 15.8% over both files (15.3% in the staged gate), B below A on
+  each tree. Both of the staged spec's conditions hold with `lt` on top, with or without the `held_lt` term.
+- **Rules and work:** the last loop holds 155, 142 and 165 rules in B against 184, 165 and 197 in A, of them 42, 26
+  and 31 naming `lt` against 27, 33 and 35. Training M 442 against 474; matches 1.30 G against 2.10 G; job CPU 451 s
+  against 534 s.
+- **Not shown:** the 728-extras arm; `lt` classes by stage (which of the 95,662 the arithmetic stage spells).

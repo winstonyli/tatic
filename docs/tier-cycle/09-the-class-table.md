@@ -585,5 +585,15 @@ same test, seven interleaved rounds at 92% total load:
   `2026-12-09-fast-key-check`).
 - **Not recorded as runs:** the profiles, the stage timer, the wall rounds and the peak memory were taken by hand
   from the exes kept in the `2026-12-09-fast-prof0` folder.
-- **Not checked:** a gate (the table is the same, so M cannot move; job CPU and `peakproc` under the sweep were not
-  measured); the build's share of a worker's lifetime.
+- **Under a sweep (b2, run `2026-12-09-b2-build-gate`; A 552c2c14, B 3f5a242f, salts 1 to 3, counts, total load
+  about 40%):** the rules are the same in 9 of 9 loops, M 297 and held-out M 3555 in both arms, and `op` falls from
+  329.25 M to 324.06 M (the candidates no longer interned). An arm builds the table 9 times: 12.4 s in all against
+  6.9 s (by build 1.0 to 1.8 s against 0.6 to 0.9 s), 4.9% of the arm's job CPU against 2.8% (252 s and 247 s; the
+  A/A reads 247 s twice). Beside the first-found build in one run (`2026-12-09-b3-lt-gate`, below in
+  `docs/tier-cycle/`, "`lt` rules mined for the staged table: level on `held_lt`, the control lead kept (b3,
+  2026-12-09)"), 9 builds take 8.6 s against 7.7 s.
+- **The cost is commit:** the largest `peakproc` by salt is 3618, 3618 and 4130 MB against 3074, 2818 and 2818 MB
+  (the A/A's arms: 2818 to 3074), `peakjob` 4896 to 5686 MB against 4383 to 4525; peak working set is level (608 to
+  1017 MB against 637 to 1022). The steps are of about 256 or 512 MB a process, far above the node map's size, so
+  they read as the allocator's reservations, not memory in use. Inferred, not traced.
+- **Not checked:** timed wall on a quiet machine; where the commit steps come from.
