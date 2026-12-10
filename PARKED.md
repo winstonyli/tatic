@@ -688,8 +688,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   the operator as a byte); build the streams where their garbage can be dropped whole (a child process that hands the
   candidates back, or a cache file of them: about 300 MB of nodes and, by the growth rule, 96 MB of the live cells and
   all the outgrown ones, computed and not built; the build's peak leaves the driver); an interner whose nodes can be freed (the same saving, and `Term` stops being `&'static`). Why parked: a
-  design choice, and since e1 a driver commits 1569 MB at its build's peak against an arm's 12 GB cap. Trigger: the user's choice, or driver memory
-  limiting how many arms run at once. Evidence: `docs/tier-cycle/`, "What stays live after the stream build: 701 of 739 MB is the interner, and the candidates' terms cover a third of its nodes (f3, 2026-12-10)". Status: held for the user's choice (2026-12-10).
+  design choice, and since e1 a driver commits 1569 MB at its build's peak against an arm's 12 GB cap. Trigger: driver memory
+  limiting how many arms run at once. Evidence: `docs/tier-cycle/`, "What stays live after the stream build: 701 of 739 MB is the interner, and the candidates' terms cover a third of its nodes (f3, 2026-12-10)". Status: parked by decision (g1, 2026-12-10).
 - **Operators as an `enum Op`, with their bit-level and kernel forms in the rows** — what: replace the `usize`
   operator ids (`rewrite/term.rs`'s `ADD` to `SHR1`) with an `enum Op` whose `info()` gives the typed row, so the wildcard
   dispatchers become exhaustive matches and a new operator is a compile error wherever it needs handling. A gate's
