@@ -646,5 +646,70 @@ same test, seven interleaved rounds at 92% total load:
   memo's in seven and 2.77 times in the eighth (`2026-12-09-d2-phases3`, the memo's fastest reading; there 8 sweeps
   took 44.5 s in `pool_conjectures` against 11.7 s, 18.7 s of it filling the slices and 21.5 s splitting the
   classes). So the time cost reads above the instruction cost (inference: cache misses, 8 table probes a term in
-  place of 1; a quiet timed pair would size it). Not built; the options are with the user.
-- **Not checked:** timed wall on a quiet machine.
+  place of 1; a quiet timed pair would size it). Built as e1, with two cuts that bring it to the memo's time on fewer instructions (last section but one).
+- Timed on a quiet machine in e1's section (2026-12-10).
+
+### The streams' value classes in sweeps over slices of the inputs: the driver's four-thread stream build peaks at 1569 MB where the memo read 2849 to 3617 MB, at the memo's time (e1, 2026-12-10)
+
+`pool_conjectures` no longer builds a `ValueMemo::exhaustive(4, 3)` per stream (d2 above: 4096 bytes a node, the
+driver's peak). It asks `value_classes` (`crates/church-bv/src/rewrite/values.rs`) for the classes of the whole pool:
+one sweep over the pool's nodes per 1024 of the 4096 inputs, each node holding only that slice, and the classes after
+a sweep are the classes before it split by the slice's values (exact: no fingerprint stands in for a vector). A term
+left alone in its class is not asked again, and a sweep fills only the nodes that the terms still asked read.
+`ValueMemo::class` stays for the miner's pool (asked one pattern at a time) and the streams' leaf classes.
+
+- **Same candidates.** `stream_sequences_are_pinned` and `stream_sequences_are_pinned_at_salt_0` pass (run
+  `2026-12-10-e1-unit2`), and one checksum over the 56 streams' laws and depths is the same in every cell below, the
+  memo's included. `value_classes_in_slices_match_the_memo` checks the groups against the memo's at six slice sizes.
+- **Memory.** The stream build of salt 1 alone, live bytes counted in the allocator
+  (requested sizes; `docs/runs/2026-12-10/patches/e1_probe.patch`, which keeps the memo as slice 0;
+  `docs/runs/2026-12-10/scripts/e1_slices.sh`; run `2026-12-10-e1-floor`, load 16% at its start). On four threads
+  the memo read 3187 and 2594 MB live at the peak and 3617 and 2849 MB of commit in two runs (inference: which streams
+  overlap varies); slices of 1024 read 1303 MB live and 1569 MB of commit in both. Slices of 2048: 1828 and 2081 MB. Slices of
+  1024 on two threads 1071 and 1313 MB, on eight 1888 and 2337 MB. On one thread (run `2026-12-10-e1-timed2`) the memo
+  holds 1402 MB live and slices of 1024 hold 898 MB, over the 739 MB that stays after the build (next section). Commit
+  moves in the allocator's steps, so the live figures are the finer ones.
+- **Instructions.** The process up to the end of that build, one stream thread, two batches of 3 runs an arm in the order memo,
+  slices, slices, memo (`icount.ps1` on a copy of the probe exe per arm, the settings in its `.exe.env`): 59.59 and 59.57 G with
+  the memo, 57.32 and 57.31 G with slices of 1024, 3.8% fewer (best of 3; spread within a batch at most 1.2% for the
+  memo and 0.1% for the slices).
+- **Time.** The build's wall on one stream thread pinned to the timing core under the CPU lease (`run.ps1 -Timed`,
+  three rounds of the four arms in turn, run `2026-12-10-e1-timed2`): memo 10.49 to 10.67 s, slices of 2048 10.30 to
+  10.37 s, of 1024 10.47 to 10.48 s, of 512 11.14 to 11.36 s. So 1024 is level with the memo within these spreads (0.1 to 1.9% under
+  it), 2048 is a little faster and 512 costs about 6%. `CLASS_SLICE` is 1024: against 2048 it holds 1303 MB live in
+  place of 1828 MB on four threads for about 1% of the build's time. Four threads were not timed.
+- **What skipping the unread nodes bought.** Without it (every sweep filling every node; run `2026-12-10-e1-timed`,
+  same lease; its readings spread wider) the memo read 11.10 to 12.04 s and slices of 2048, 1024 and 512 read 11.77 to 12.87,
+  12.12 to 13.10 and 12.62 to 14.29 s, and the instructions were 59.57 G for the memo against 59.24, 60.66 and
+  66.25 G (-0.5%, +1.8%, +11.2%; one batch, 3 runs an arm). d2's prototype above (+3.0% at 2 sweeps, +21.0% at 8) also
+  split every term in every sweep.
+- **The parked prefilter is covered, without its second memo.** `PARKED.md` held "A prefilter before the full value
+  vectors" (group by 16 fixed inputs, fill full vectors only for terms that share a bucket; parked 2026-10-29: 52% of
+  a stream's terms are in true groups, it was slower on 11 of 55 streams, and it adds a second memo and a tunable).
+  Here the first sweep fills every node on 1024 inputs and the later ones fill only what the terms still grouped
+  read; the entry is deleted.
+- **In a gate arm.** A sweep of salt 1 at 520c06ae reads `peakproc` 1570 MB at the defaults and 1826 MB with `lt` on
+  top at 728 extras (run `2026-12-10-f4-lt-timed`, one arm at a time), where c2's and c3's arms read 3074 to 3618 MB.
+- **Not checked:** a whole gate's `peakjob` with three arms at once; the ignored
+  `the_lazy_streams_serve_what_the_eager_ones_do` on its own (run in one process with the pins, run
+  `2026-12-10-e1-pins`, its first case's extras matched the eager build's and it then failed its "read under a tenth"
+  assertion; inference: the pins had read that process's one sequence whole, since a sequence is built once per
+  process, salt and depth).
+
+### What stays live after the stream build: 701 of 739 MB is the interner, and the candidates' terms cover a third of its nodes (f3, 2026-12-10)
+
+Counted with the same probe after the build of salt 1 (run `2026-12-10-e1-floor`; the figures are the same with the
+memo and with the slices):
+
+- **The interner is 701 MB of the 739 MB.** 7,291,703 `Op` nodes of 64 bytes are 445 MB. Its 16 shards' cells are
+  128 MB (2^20 cells of 8 bytes a shard), and the cells each shard outgrew, which are never freed (`Cells`), are
+  another 128 MB (2^10 up to 2^19 cells a shard; computed from the sizes, not counted apart). The other 38 MB hold the
+  1,107,027 candidates (24 bytes each, 25 MB by that count), their kept flags and the class table (not counted
+  apart).
+- **The candidates' terms cover a third of the nodes.** The candidates' sides are 1,299,208 distinct terms with
+  2,336,955 distinct `Op` nodes at or under them, 32.0% of those interned; the other 4,954,748 nodes (302 MB, and
+  their share of the cells) are under pool terms outside every candidate or from the class table's build (not
+  split). What later work in the process finds again among them was not counted.
+- **The pool by level, summed over the 56 streams (a term in two streams counts twice):** 230,927 seeds, then 821,338, 1,045,792, 1,092,214 and 1,099,744 terms at growths 1 to 4, so
+  the last growth, whose terms are never grown again, is 25.6% of the 4,290,015.
+- Nothing is built; the options are in `PARKED.md`, "The interner's floor under the driver".

@@ -228,7 +228,10 @@ impl ValueMemo<u8> {
     }
 }
 
-/// The inputs `value_classes` holds of every node's vector at a time.
+/// The inputs `value_classes` holds of every node's vector at a time: at 1024 of a stream pool's 4096 it took the memo's
+/// time on 3.8% fewer instructions, and 512 took 6% longer (docs/tier-cycle/, "The streams' value classes in sweeps over
+/// slices of the inputs: the driver's four-thread stream build peaks at 1569 MB where the memo read 2849 to 3617 MB, at
+/// the memo's time (e1, 2026-12-10)").
 const CLASS_SLICE: usize = 1 << 10;
 
 /// Each term's value class on every width-`n` input over `nv` variables: the index of the first of `terms` with its
