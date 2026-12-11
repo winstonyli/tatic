@@ -799,7 +799,19 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `(rec f (n acc) (if (le n 0) acc (f (sub n 1) (op acc x))))`, with payloads equal after a `let` or a redex is
   reduced, a dead branch dropped, or an arithmetic identity applied (`(mul acc 2)` and `(add acc acc)`, `(mul n acc)`
   and `(mul acc n)`). So they are the generators' doing, and what would merge them is reduction plus the kind of key
-  church-bv's laws have, not a binder. Not run: how many a normal form alone would merge.
+  church-bv's laws have, not a binder. What reduction alone merges (o2, 2026-12-10; runs `2026-12-10-o2-dump`,
+  `2026-12-10-o2-normal-report`, the same patch): `crates/tatic/src/jit/specialise.rs#specialise` changes 891 of the
+  1099 roots (8386 steps) and afterwards 58 of the 352 duplicates share a hash; sorting the operands of `add`, `mul`
+  and `eq` on top makes it 60. No reduced hash is shared across two output classes. The other 292 need what the
+  specialiser does not do: a branch on a literal condition dropped, constants folded, an arithmetic identity.
+- **A duplicate filter in the fuzz generators** - what: skip a generated term that repeats an earlier one, by outputs
+  or by hash, so a fuzz run covers more per seed. Why not: equal outputs are not equal terms, and a compile fuzz wants
+  the different structures (a filter by outputs would drop a third of the two-parameter roots, most of them distinct
+  programs for the compiler); exact repeats are 118 of `compile_fuzz`'s 1000 seeds and 28 of each 400 of
+  `closure_containment`'s, each repeat still runs its own argument trials, and skipping them buys what raising the
+  seed count buys while moving the seed numbers the tests' comments cite. Evidence: the `REPEAT` lines of run
+  `2026-12-10-o2-normal-report`, verified 2026-12-10. Status: decided against (o3, 2026-12-10; proposed and withdrawn
+  in the same session, on the count).
 - **Op identity: a name into the row table, or the row's meaning** — what: an operator is today a fixed enum of 8
   (`crates/tatic/src/lang/term.rs#PrimOp`) whose `row()` indexes the `tatic_wasm::wasm::table` row table by the name
   `PrimOp::name` gives; `div` and `mod` are partial rows (`crates/tatic-wasm/src/wasm.rs`, the `div` and `mod` rows,

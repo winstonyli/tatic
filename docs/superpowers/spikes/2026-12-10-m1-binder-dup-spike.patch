@@ -13,10 +13,10 @@ index ca740696..308b3339 100644
  mod over_application_tests;
 diff --git a/crates/tatic/src/jit/dup_spike.rs b/crates/tatic/src/jit/dup_spike.rs
 new file mode 100644
-index 00000000..a3f371eb
+index 00000000..1f42c21f
 --- /dev/null
 +++ b/crates/tatic/src/jit/dup_spike.rs
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,526 @@
 +//! SPIKE m1 (throwaway, kept only as a patch): how many test-suite roots are duplicates of one another up to the order
 +//! of their own parameters, counted two ways. Behavioural: a root's outputs on a battery of argument vectors closed
 +//! under permutation, minimised over the permutations of its arguments. Syntactic: the least hash over every sound
@@ -318,6 +318,11 @@ index 00000000..a3f371eb
 +            }
 +        }
 +    }
++    for tag in 1..4u8 {
++        let of: Vec<Hash> = roots.iter().filter(|r| r.1 == tag).map(|r| r.0).collect();
++        let distinct: HashSet<Hash> = of.iter().copied().collect();
++        println!("REPEAT stream {tag}: {} terms, {} distinct hashes", of.len(), distinct.len());
++    }
 +    println!("DUP corpus: {lines} distinct parsed strings ({unread} not read as closed terms), {} roots with repeats", roots.len());
 +    let mut tags: HashMap<Hash, u8> = HashMap::new();
 +    let mut order: Vec<Hash> = Vec::new();
@@ -346,6 +351,11 @@ index 00000000..a3f371eb
 +    plain(&s, "parsed", &pick(1), &tags);
 +    plain(&s, "generated", &pick(0b1110), &tags);
 +    plain(&s, "all", &pick(0b1111), &tags);
++    drop(pick);
++    for (name, mask) in [("parsed", 1u8), ("generated", 0b1110), ("all", 0b1111)] {
++        let sel: Vec<&Row> = rows.iter().filter(|r| tags[&r.h] & mask != 0).collect();
++        normal(&mut s, name, &sel);
++    }
 +}
 +
 +/// The count's own check: the planted pair merges both ways, and a pair equal in outputs under a swap but in no
@@ -456,6 +466,82 @@ index 00000000..a3f371eb
 +        }
 +    }
 +    println!("PLAIN {name}: {shown} both-parameter classes with duplicates");
++}
++
++/// SPIKE o2: how many plain duplicates share a hash once the specialiser has reduced them, and once commutative
++/// operands are sorted on top of that.
++fn normal(s: &mut TermStore, name: &str, rows: &[&Row]) {
++    use crate::lang::term::PrimOp;
++    fn sorted(s: &mut TermStore, h: Hash, memo: &mut HashMap<Hash, Hash>) -> Hash {
++        if let Some(r) = memo.get(&h) {
++            return *r;
++        }
++        let r = match s.resolve(h).clone() {
++            Term::Prim(op, a, b) => {
++                let (a, b) = (sorted(s, a, memo), sorted(s, b, memo));
++                let swap = matches!(op, PrimOp::Add | PrimOp::Mul | PrimOp::Eq) && b.as_bytes() < a.as_bytes();
++                if swap { s.prim(op, b, a) } else { s.prim(op, a, b) }
++            }
++            Term::App(f, a) => {
++                let (f, a) = (sorted(s, f, memo), sorted(s, a, memo));
++                s.app(f, a)
++            }
++            Term::If(c, t, e) => {
++                let (c, t, e) = (sorted(s, c, memo), sorted(s, t, memo), sorted(s, e, memo));
++                s.if_(c, t, e)
++            }
++            Term::Abs(b) => {
++                let b = sorted(s, b, memo);
++                s.abs(b)
++            }
++            Term::Rec(b) => {
++                let b = sorted(s, b, memo);
++                s.rec(b)
++            }
++            Term::Var(_) | Term::Lit(_) => h,
++        };
++        memo.insert(h, r);
++        r
++    }
++    let live: Vec<&&Row> = rows.iter().filter(|r| !r.degenerate).collect();
++    let mut memo = HashMap::new();
++    let (mut changed, mut steps) = (0, 0);
++    // (output class) -> the reduced hashes and the sorted reduced hashes of its roots.
++    let mut classes: HashMap<(usize, &Vec<Out>), (usize, HashSet<[u8; 32]>, HashSet<[u8; 32]>)> = HashMap::new();
++    let mut owner: HashMap<[u8; 32], HashSet<(usize, &Vec<Out>)>> = HashMap::new();
++    for r in &live {
++        let sp = crate::jit::specialise::specialise(s, r.h);
++        steps += sp.trace.len();
++        if sp.term != r.h {
++            changed += 1;
++        }
++        let mut im = HashMap::new();
++        let red = import(&sp.store, s, sp.term, &mut im);
++        let srt = sorted(s, red, &mut memo);
++        let e = classes.entry((r.n, &r.sig)).or_default();
++        e.0 += 1;
++        e.1.insert(*red.as_bytes());
++        e.2.insert(*srt.as_bytes());
++        owner.entry(*srt.as_bytes()).or_default().insert((r.n, &r.sig));
++    }
++    let dups: usize = classes.values().map(|c| c.0 - 1).sum();
++    let by_red: usize = classes.values().map(|c| c.0 - c.1.len()).sum();
++    let by_srt: usize = classes.values().map(|c| c.0 - c.2.len()).sum();
++    let across = owner.values().filter(|o| o.len() > 1).count();
++    println!(
++        "NORMAL {name}: {} roots, {changed} changed by the specialiser ({steps} steps); plain duplicates {dups}: {by_red} share a hash after reduction, {by_srt} after reduction and sorted commutative operands; reduced hashes shared across output classes {across}",
++        live.len()
++    );
++}
++
++fn import(from: &TermStore, to: &mut TermStore, h: Hash, memo: &mut HashMap<Hash, Hash>) -> Hash {
++    if let Some(&c) = memo.get(&h) {
++        return c;
++    }
++    let t = from.resolve(h).clone().map_subterms(|c, _| import(from, to, c, memo));
++    let c = to.intern(t);
++    memo.insert(h, c);
++    c
 +}
 diff --git a/crates/tatic/src/lang/eval.rs b/crates/tatic/src/lang/eval.rs
 index 3579ebb7..056deb21 100644
