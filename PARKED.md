@@ -269,7 +269,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   a base `I e` with `e` not a lambda is kept and certifies. Why parked: by decision (a1, s3
   spec D0a); the fix needs a marker absent from the base (`(lam (z) ((lam (w) z) n))` with a literal `n` the base lacks, two `BetaV`
   steps per insertion), at the cost of an extra combinator in every curried module. Trigger: a term that loses an
-  install to it. Evidence: `jit/specialise/tests.rs#curry_declines_what_it_cannot_certify` and `#curry_declines_a_base_that_holds_an_expansions_eta_redex` (2026-11-19). Status: parked.
+  install to it (none seen: it is what stops 198 census terms once folded, whose sources compile uncurried, "Folding constants and literal branches in the specialiser", t2, 2026-12-10). Evidence: `jit/specialise/tests.rs#curry_declines_what_it_cannot_certify` and `#curry_declines_a_base_that_holds_an_expansions_eta_redex` (2026-11-19). Status: parked.
 - **The straight-line gate's leftovers (v0.7 final review)** — what: the arm part is fixed (`shape` starts each `If` arm from an empty stack, `machine.rs#if_arms_start_empty_and_leave_one_word`, 2026-11-12; `Loop` is gone since v0.8); left: Goal 4's 8 table edges run ignored (`op_table_agrees_at_n64_on_all_edges`, 4-6 s, nearly all `Mul`; why parked: too slow for every run; trigger: a change to the operator table), and `negative_literals.wat` pins the printer's negative literals (both 2026-11-08). Nested `Mul` and the post-`grow` rerun were measured 2026-11-08 (doc 15, same section): no rule needed. The slow statement build was `karrow`'s nested shifts, fixed 2026-11-08 (doc 15, same section); the check is now the gate's cost. Evidence: doc 15, "The gate's costs, and the rules they triggered", verified 2026-11-08. Status: parked.
 
 - **The gate's time on an operator swap that changes nothing** — what: `redundant_arithmetic_recursion` (`n * 8 + 0 + f (n - 1)`) with its first `add` swapped for `sub` (`x + 0` to `x - 0`, the same function) neither settles nor fails inside 60 s (killed, not run to completion; whether the time is in the walk or the kernel check is not yet told apart); a swap that changes the function is refused in milliseconds. Why parked: found while pinning S2c's operator-swap carriers (T11), which therefore pin `fib` and `factorial` instead of "the first covered census term"; a gate with no deadline on an equivalent mutant is a time risk, not a soundness one (nothing is accepted). Trigger: a gate target whose lowering emits an identity operand, or a deadline on the gate's run. Evidence: `gate/tests/gate_mutants.rs#every_row_has_an_operator_swap_mutant` (2026-11-11). Status: parked.
@@ -821,16 +821,25 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   declined as they stand (r4; at least 37 made by inlining). Gate work, over the 1806 distinct terms of the census of
   run `2026-12-03-gatecov-census-fr` at a 2^23 budget: a fold changes 988 (none holds a bare-literal `if`; the
   literals sit under a comparison); through the whole pipeline 786 of them still compile and every one costs less
-  (total 0.917 of before, median 0.956, least 0.027), 198 no longer compile (a dropped branch leaves a lambda of
-  another width; `Outside`), and with the fallback total gate work is 0.956 of before; of the 181 accepted over the
+  (total 0.917 of before, median 0.956, least 0.027), 198 no longer compile (t2, runs `2026-12-10-t2-why2`, `-t2-why3`, decline
+  sites tagged in the spike patch: on all 198 the taken branch is a lambda under a lambda, the two become one lambda
+  of width 2, the closure reading declines the mixed widths, and the curry returns nothing because the term holds an
+  `I (\..)` of its own, the fuzz's `(let (v (lam ..)) v)`; see "Curry declines a base its replay cannot reach"), and
+  with the fallback total gate work is 0.956 of before; of the 181 accepted over the
   2^21 cap, 6 come under it, 72 stay over and 103 no longer compile. Compiled directly, specialise and fold to a
   fixpoint leaves 466 of 984 compiling at 0.128 of their work with none over the cap, but that arm has no fallback and
-  no certificate. If built, the shape the survey ranked first is a canonical form the checker applies itself
+  no certificate; of the 518 it loses, the curry would bring back 64 (44 mixed widths, 20 under-applied), and 454 hold
+  a call whose head is an `if` with lambda arms (inlining puts the arguments on it), which the fragment does not read
+  (`gate/reach.rs`, `Shape::OtherCall`), so 0.128 over all 984 needs that shape too (t2). If built, the shape the survey ranked first is a canonical form the checker applies itself
   (`crates/tatic/src/verify/spec_check.rs`; choices in the trace, decreasing confluent rewrites in the checker), not
   new step kinds; its confluence is argued, not proved. Arithmetic identities (`(mul x 2)` against `(add x x)`) need a
   law step that church-bv cannot state (no `mul`). Trigger: a consumer for the specialised hash, or a workload whose
   terms sit over the gate's work cap for a literal branch. Evidence: the runs above, verified 2026-12-10. Status:
-  parked.
+  parked by decision (q1, 2026-12-10).
+- **The checker's `Step` as a bare redex hash** - what: delete `verify/spec_check.rs`'s `Step` enum and let the
+  checker pick the rule from the redex's head (an application is beta, a lambda is eta). Decided against (s1,
+  2026-12-10): a wrong-kind step is rejected by name today, and the parked `Step::HoistInvariant` ("Closure
+  specialisation's V1 and C") could not be told from a redex's head, so the enum would come back with it.
 - **A duplicate filter in the fuzz generators** - what: skip a generated term that repeats an earlier one, by outputs
   or by hash, so a fuzz run covers more per seed. Why not: equal outputs are not equal terms, and a compile fuzz wants
   the different structures (a filter by outputs would drop a third of the two-parameter roots, most of them distinct

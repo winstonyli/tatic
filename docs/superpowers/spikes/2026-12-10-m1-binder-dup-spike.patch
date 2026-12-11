@@ -1,3 +1,64 @@
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 36b977d4..182d8ca9 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -172,10 +172,10 @@ pub(crate) fn positions(store: &TermStore, entry: Hash) -> Option<Positions> {
+ /// cannot be shown that no closure call reaches a closure of another width, or the term is not a module the walk can read
+ /// (a function without a body, an unread shape, a variable out of range, a call without arguments, past `WALK_STEPS`).
+ pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
+-    let (mut fl, positions) = read(store, entry)?;
++    let (mut fl, positions) = read(store, entry).or_else(|| crate::jit::compile::why("reach-read"))?;
+     let nest = fl.values.iter().all(|&g| fl.fns[g + 1].arity == 1);
+-    fl.solve(nest)?;
+-    (nest || fl.widths_agree()).then_some(())?;
++    fl.solve(nest).or_else(|| crate::jit::compile::why("reach-solve"))?;
++    (nest || fl.widths_agree()).then_some(()).or_else(|| crate::jit::compile::why("reach-widths"))?;
+     let members = fl.members();
+     let mut sites_w = Vec::with_capacity(fl.fns.len());
+     for w in 0..fl.fns.len() {
+@@ -258,7 +258,7 @@ impl Slots<'_> {
+     /// Charges one step: `None` past `WALK_STEPS`.
+     fn charge(&mut self) -> Option<()> {
+         self.steps += 1;
+-        (self.steps <= WALK_STEPS).then_some(())
++        (self.steps <= WALK_STEPS).then_some(()).or_else(|| crate::jit::compile::why("walk-steps"))
+     }
+ 
+     /// A function of the term `h`, its slots fresh; its walk order index.
+@@ -302,7 +302,7 @@ impl Slots<'_> {
+     /// A call through the head slot `head` with the arguments `hs`, in function `w`: each argument is walked, and a hop
+     /// recorded right after it (the emission order), then the call as a whole. The value is the call's result slot.
+     fn call(&mut self, w: usize, head: usize, hs: &[Hash]) -> Option<usize> {
+-        (!hs.is_empty()).then_some(())?;
++        (!hs.is_empty()).then_some(()).or_else(|| crate::jit::compile::why("walk-no-args"))?;
+         let (id, res) = (self.sites.len(), self.fresh());
+         self.sites.push(Site { head, args: vec![], hops: vec![], res });
+         for &a in hs {
+@@ -344,7 +344,7 @@ impl Slots<'_> {
+                     self.call(w, head, &args)?
+                 }
+                 Shape::CombinatorCall { root, arity: m, args } => {
+-                    (args.len() >= m).then_some(())?;
++                    (args.len() >= m).then_some(()).or_else(|| crate::jit::compile::why("walk-under-applied"))?;
+                     let (g, _) = self.lambda(w, root)?;
+                     self.calls[w].insert(g);
+                     let (gparams, gret) = (self.fns[g + 1].params, self.fns[g + 1].ret);
+@@ -361,13 +361,13 @@ impl Slots<'_> {
+                 Shape::Lit(_) => self.fresh(),
+                 Shape::Combinator => {
+                     let (g, a) = self.lambda(w, h)?;
+-                    (a > 0).then_some(())?;
++                    (a > 0).then_some(()).or_else(|| crate::jit::compile::why("walk-nullary-lambda"))?;
+                     self.values.insert(g);
+                     let s = self.fresh();
+                     self.seeds.push((s, g));
+                     s
+                 }
+-                Shape::OtherCall => return None,
++                Shape::OtherCall => return crate::jit::compile::why("walk-other-call"),
+             })
+         })
+     }
 diff --git a/crates/tatic/src/gate/tests/replay.rs b/crates/tatic/src/gate/tests/replay.rs
 index 2c377d3e..d6954222 100644
 --- a/crates/tatic/src/gate/tests/replay.rs
@@ -39,12 +100,68 @@ index ca740696..308b3339 100644
  mod op_table_tests;
  #[cfg(test)]
  mod over_application_tests;
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index 7132e05f..721bd1bc 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -174,7 +174,7 @@ impl<'a> Combinators<'a> {
+ /// for the tables the lowering prints (`Reach::sites`).
+ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>, Reach)> {
+     let reach = reach::closures(store, h)?;
+-    let (mut module, sources) = build_unchecked(store, h, &reach.positions)?;
++    let (mut module, sources) = build_unchecked(store, h, &reach.positions).or_else(|| why("build-other"))?;
+     if reach.nest {
+         module.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
+     }
+@@ -258,10 +258,10 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
+         Shape::If(c, t, e) => {
+             // The condition must be a direct comparison, a source op that
+             // `PrimOp::name` maps to a bit-result row.
+-            let Term::Prim(cmp, a, b) = ctx.store.resolve(c) else { return None };
++            let Term::Prim(cmp, a, b) = ctx.store.resolve(c) else { return why("build-if-not-prim") };
+             let (cmp, a, b) = (*cmp, *a, *b);
+             if !is_comparison(cmp) {
+-                return None;
++                return why("build-if-not-comparison");
+             }
+             let a = build_node(ctx, reg, a)?;
+             let b = build_node(ctx, reg, b)?;
+@@ -291,15 +291,15 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
+                     Node::CallUnknown { callee: Box::new(sat), args: extra }
+                 }
+                 // An under-application is declined: curry (`specialise.rs`) leaves none.
+-                std::cmp::Ordering::Less => return None,
++                std::cmp::Ordering::Less => return why("build-under-applied"),
+             }
+         }
+-        Shape::OtherCall => return None,
++        Shape::OtherCall => return why("build-other-call"),
+         Shape::Var(i) => Node::Read(build_read(ctx, i)?),
+         Shape::Lit(n) => Node::Lit(n),
+         Shape::Prim(op, a, b) => {
+             if is_comparison(op) {
+-                return None; // a comparison is only legal as an `If` condition
++                return why("build-comparison-value"); // a comparison is only legal as an `If` condition
+             }
+             let a = build_node(ctx, reg, a)?;
+             let b = build_node(ctx, reg, b)?;
+@@ -541,3 +541,10 @@ fn compile_curried(store: &TermStore, base: Hash) -> Result<Compiled, Decline> {
+ 
+ #[cfg(test)]
+ mod tests;
++
++thread_local! { pub(crate) static WHY: Cell<&'static str> = const { Cell::new("") }; }
++/// SPIKE t2: `None`, noting the first (deepest) decline site.
++pub(crate) fn why<T>(tag: &'static str) -> Option<T> {
++    WHY.with(|w| if w.get().is_empty() { w.set(tag) });
++    None
++}
 diff --git a/crates/tatic/src/jit/dup_spike.rs b/crates/tatic/src/jit/dup_spike.rs
 new file mode 100644
-index 00000000..1f26f5b8
+index 00000000..60f97831
 --- /dev/null
 +++ b/crates/tatic/src/jit/dup_spike.rs
-@@ -0,0 +1,762 @@
+@@ -0,0 +1,842 @@
 +//! SPIKE m1 (throwaway, kept only as a patch): how many test-suite roots are duplicates of one another up to the order
 +//! of their own parameters, counted two ways. Behavioural: a root's outputs on a battery of argument vectors closed
 +//! under permutation, minimised over the permutations of its arguments. Syntactic: the least hash over every sound
@@ -807,6 +924,122 @@ index 00000000..1f26f5b8
 +    }
 +    println!("CENSUS: {rows} distinct terms, {with_lit_if} hold an if on a bare literal, a fold changes {changed} (by recorded verdict {by_verdict:?}), specialise and fold to a fixpoint changes {fix_changed}");
 +}
++
++/// SPIKE t2: where the compiler declines a folded census term whose source compiles through the pipeline: the first
++/// decline site of the folded term as it is, of its specialisation, and of the curry of each.
++#[test]
++#[ignore = "reads DUP_CENSUS; a report, not a check"]
++fn why_report() {
++    use crate::jit::compile::{build, compile_specialised, WHY};
++    use crate::jit::specialise::{curry, specialise};
++    let text = std::fs::read_to_string(std::env::var("DUP_CENSUS").unwrap()).unwrap();
++    let site = |s: &TermStore, h: Hash| -> &'static str {
++        WHY.with(|w| w.set(""));
++        match build(s, h) {
++            Some(_) => "ok",
++            None => WHY.with(|w| if w.get().is_empty() { "untagged" } else { w.get() }),
++        }
++    };
++    let curried = |s: &TermStore, h: Hash| -> &'static str {
++        WHY.with(|w| w.set(""));
++        match curry(s, h) {
++            Some(c) => site(&c.store, c.term),
++            None => WHY.with(|w| w.get()),
++        }
++    };
++    let mut s = TermStore::new();
++    let (mut seen, mut memo) = (HashSet::new(), HashMap::new());
++    let mut tally: HashMap<[&'static str; 4], (usize, String, String)> = HashMap::new();
++    let (mut both, mut gained, mut lost) = (0, 0, 0);
++    let mut fix: HashMap<(&'static str, &'static str), (usize, String)> = HashMap::new();
++    for line in text.lines().filter(|l| !l.is_empty()) {
++        let term = line.rsplit(char::from(9u8)).next().unwrap();
++        let h = syntax::parse(&mut s, term).unwrap();
++        if !seen.insert(h) {
++            continue;
++        }
++        let f = fold(&mut s, h, &mut memo);
++        if f == h {
++            continue;
++        }
++        if compile_specialised(&s, h).is_some() {
++            let x = spec_fold(&mut s, h, &mut memo);
++            let key = (site(&s, x), curried(&s, x));
++            let text = syntax::print(&s, x);
++            let e = fix.entry(key).or_insert((0, text.clone()));
++            e.0 += 1;
++            if text.len() < e.1.len() {
++                e.1 = text;
++            }
++        }
++        match (compile_specialised(&s, h).is_some(), compile_specialised(&s, f).is_some()) {
++            (true, true) => both += 1,
++            (false, true) => gained += 1,
++            (true, false) => {
++                lost += 1;
++                let sp = specialise(&s, f);
++                let key = [site(&s, f), curried(&s, f), if sp.trace.is_empty() { "-" } else { site(&sp.store, sp.term) }, if sp.trace.is_empty() { "-" } else { curried(&sp.store, sp.term) }];
++                let (was, now) = (syntax::print(&s, h), syntax::print(&s, f));
++                let e = tally.entry(key).or_insert((0, was.clone(), now.clone()));
++                e.0 += 1;
++                if now.len() < e.2.len() {
++                    (e.1, e.2) = (was, now);
++                }
++            }
++            (false, false) => {}
++        }
++    }
++    println!("WHY folded census terms: compile both ways {both}, gained {gained}, lost {lost}");
++    let mut frows: Vec<_> = fix.into_iter().collect();
++    frows.sort_by_key(|r| std::cmp::Reverse(r.1 .0));
++    for ((direct, cur), (n, text)) in frows {
++        println!("FIX {n}: fixpoint {direct} | its curry {cur}");
++        println!("FIX   e.g. {text}");
++    }
++    let mut rows: Vec<_> = tally.into_iter().collect();
++    rows.sort_by_key(|r| std::cmp::Reverse(r.1 .0));
++    for (key, (n, was, now)) in rows {
++        println!("WHY {n}: folded {} | its curry {} | specialised {} | its curry {}", key[0], key[1], key[2], key[3]);
++        println!("WHY   was {was}");
++        println!("WHY   now {now}");
++    }
++}
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index b4d15539..1abfbcaa 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -294,7 +294,7 @@ fn size(s: &TermStore, t: Hash) -> usize {
+ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+     // `specialise`'s own entry test; it also bounds the recursion below at `MAX_NODES` deep.
+     if size(from, base) > MAX_NODES || has_free(from, base, 0, &mut HashMap::new()) {
+-        return None;
++        return crate::jit::compile::why("curry-large-or-open");
+     }
+     let mut to = TermStore::new();
+     let id = {
+@@ -484,7 +484,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+     let stripped = strip(&to, &mut out, id, term, &mut smemo);
+     let mut etas = Vec::new();
+     if contract(&mut out, stripped, &rs, &mut etas) != base {
+-        return None;
++        return crate::jit::compile::why("curry-replay-misses-base");
+     }
+     // Every node once, children before parents; reversed, parents come first, so contracting one inserted redex
+     // leaves every later one's hash intact.
+@@ -505,8 +505,11 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+     let mut trace: Vec<Step> =
+         order.into_iter().rev().filter(|&t| inserted(&to, id, t)).map(|redex| Step::BetaV { redex }).collect();
+     trace.extend(etas);
+-    if trace.is_empty() || trace.len() > MAX_STEPS || size(&to, term) > MAX_NODES {
+-        return None;
++    if trace.is_empty() {
++        return crate::jit::compile::why("curry-nothing-inserted");
++    }
++    if trace.len() > MAX_STEPS || size(&to, term) > MAX_NODES {
++        return crate::jit::compile::why("curry-over-steps-or-nodes");
+     }
+     Some(Specialised { store: to, term, trace })
+ }
 diff --git a/crates/tatic/src/lang/eval.rs b/crates/tatic/src/lang/eval.rs
 index 3579ebb7..056deb21 100644
 --- a/crates/tatic/src/lang/eval.rs
