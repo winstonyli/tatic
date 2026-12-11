@@ -30,7 +30,8 @@ pub(crate) fn peel(store: &TermStore, h: Hash) -> Option<(usize, Hash, bool)> {
     }
 }
 
-fn peel_abs(store: &TermStore, mut h: Hash) -> (usize, Hash) {
+/// `h`'s leading `Abs` binders counted, and the term below them (a `Rec` does not count).
+pub(crate) fn peel_abs(store: &TermStore, mut h: Hash) -> (usize, Hash) {
     let mut k = 0usize;
     loop {
         match store.resolve(h) {

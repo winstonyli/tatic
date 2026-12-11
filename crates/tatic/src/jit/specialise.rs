@@ -7,6 +7,7 @@
 //! (`docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`).
 
 use crate::verify::spec_check::{MAX_NODES, MAX_STEPS, Step};
+use crate::jit::shape::{peel_abs, unwind_app_spine as unwind};
 use crate::lang::term::{Hash, Term, TermStore};
 use hashbrown::{HashMap, HashSet};
 
@@ -79,25 +80,9 @@ fn import(from: &TermStore, to: &mut TermStore, h: Hash, memo: &mut HashMap<Hash
     c
 }
 
-/// `t` as `(head, [a₁, .., a_n])` for `t = App(…App(head, a₁)…, a_n)`.
-fn unwind(s: &TermStore, mut t: Hash) -> (Hash, Vec<Hash>) {
-    let mut args = Vec::new();
-    while let &Term::App(f, a) = s.resolve(t) {
-        args.push(a);
-        t = f;
-    }
-    args.reverse();
-    (t, args)
-}
-
 /// How many `Abs` binders `t` starts with (a `Rec` does not count).
-fn count_abs(s: &TermStore, mut t: Hash) -> usize {
-    let mut n = 0;
-    while let &Term::Abs(b) = s.resolve(t) {
-        n += 1;
-        t = b;
-    }
-    n
+fn count_abs(s: &TermStore, t: Hash) -> usize {
+    peel_abs(s, t).0
 }
 
 /// `t` with its first `k` `Abs` binders removed.
@@ -143,8 +128,9 @@ struct Memos {
 /// The spine policy. Reduce `App(…App(Abs^m b, a₁)…, a_n)`'s first
 /// `k = min(m, n)` arguments only if every one of them:
 /// - is a `Var` or `Lit`: always cheap; or
-/// - is a closed `Abs`/`Rec`: a static table entry, deduped by hash, so
-///   copies cost nothing; or
+/// - is a closed `Abs`/`Rec`: it captures nothing, so a copy repeats no
+///   computation (each copy is its own module position, `gate/reach.rs`;
+///   nothing merges equal ones); or
 /// - binds a parameter used at most once in `b`, and not under a lambda
 ///   left unapplied. Otherwise a capturing closure created once would be
 ///   created at every use, or on every iteration of a loop inside `b`
