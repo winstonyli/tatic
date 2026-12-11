@@ -7,7 +7,7 @@
 //! 1. First call: try to compile the term into the target-machine
 //!    fragment (`compile::compile_specialised`, which specialises `h`
 //!    first, then compiles with `try_compile`, currying a base that
-//!    declines; its claim, by checked βv and η traces and not kernel-checked, is
+//!    declines; its claim, by checked traces (βv, distribute and η steps) and not kernel-checked, is
 //!    stated there). If that fails, the term simply isn't in the
 //!    compilable fragment — fall back to the interpreter and remember not
 //!    to try again.
@@ -212,8 +212,9 @@ impl JitEngine {
         // that code (the kernel theorem is over postulated symbols with no
         // types). So only a simply typed term is installed; see `typing.rs`
         // and `docs/related-work/` §38. The check is on `h`: the compiled
-        // term is βv/η-equivalent to it (see `compile::compile_specialised`),
-        // and βv and η steps preserve types (`docs/proven.md`, "A curried term is typable whenever its base is"). A curried
+        // term is equivalent to it by checked steps (see `compile::compile_specialised`),
+        // and βv, distribute and η steps preserve types (`docs/proven.md`, "A curried term is typable whenever its base is" and
+        // "A distributed term is typable whenever its source is"). A curried
         // term is typable whenever its base is: each `I` takes the type of the lambda it wraps, and `typing.rs`'s
         // `infer` memoises only ground types, so the one shared `I` can take
         // two (`specialise::tests::curry_rewrites_check_and_are_unary`); an

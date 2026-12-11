@@ -176,6 +176,18 @@ same type:
 `jit/specialise/tests.rs#curry_output_is_typed_whenever_its_base_is` runs `well_typed` on a `Rec` partial application,
 a bare `Rec` under a base `I` (entry arity 1), and a bare `Rec` as a lambda's body, each on the base and on its curry.
 
+### A distributed term is typable whenever its source is
+
+The HM gate checks the source `h`, and the module may be compiled from a term whose trace holds distribute steps
+(`verify/spec_check.rs#dist`): `((if c t e) a)` becomes `(if c (t a) (e a))`. If the `if` has type `A -> B` and `a` has
+`A`, both new arms have `B`, so any solution of the source's constraints (`verify/typing.rs#infer`) extends to the
+distributed term's: the two copies of `a` put the same constraints on what they share with their context. Where the
+typing reads only the taken arm of a constant condition, `c` is unchanged by the step, so the same arm is taken. The
+converse does not hold and is not needed: the gate types the source.
+
+`jit/specialise/tests.rs#distributed_forms_are_typed_whenever_their_sources_are` runs `well_typed` on each typed source
+of its table and on its distributed form, one of them with a constant condition over an ill-typed dead arm.
+
 ## Fuzzing
 
 **Differential**: `crates/tatic/tests/compile_fuzz.rs` (`cargo test --test compile_fuzz`) generates
@@ -263,13 +275,15 @@ between) against `eval` on the same arguments, for every term
 `gen_redex_rich` can use a closure as an `Int`). For those terms it also
 checks type safety: `eval` must never give `TypeError`, `NotAFunction` or
 `UnboundVariable`. And `JitEngine` must agree with `eval` on every term,
-typed or not (§38 of `docs/related-work/`). 645 of the 1000 seeds specialise, 564 compile
-(213 from `h'`), and 4400 compiled runs are compared. Verified test teeth by two planted bugs: a
+typed or not (§38 of `docs/related-work/`). 645 of the 1000 seeds specialise (197 with a distribute step), 564 compile
+(410 from `h'`), and 4376 compiled runs are compared. Verified test teeth by two planted bugs: a
 specialiser bug that produces a wrong term is caught by `spec_check`
 rejecting its trace; making both the checker and the specialiser agree on
 an unsound step (treating a `Prim` expression as a value) passes the
 certificate check but is still caught, by the `eval` comparison
-disagreeing on a `Div` term.
+disagreeing on a `Div` term. A third, for the distribute step: a specialiser that emits a `Dist` step on a
+call the current term does not hold is rejected by the checker ("redex does not occur in the current term",
+`jit/specialise/tests.rs#if_headed_calls_distribute_to_their_hand_built_forms`).
 
 **Robustness**: `crates/tatic-kernel/tests/kernel_fuzz.rs` fuzzes a different layer entirely: `tatic-kernel`'s
 own type-checker, directly, with no well-typedness discipline on the

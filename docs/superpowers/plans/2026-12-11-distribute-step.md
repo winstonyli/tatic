@@ -1,6 +1,18 @@
 ---
-status: active
+status: done
 ---
+
+Executed 2026-12-11 (c50531b7, 4b8eb0de, fcced3f6, 11a2f0c0, 000e7e98, then the docs commit) with these departures;
+the result is in `docs/tier-cycle/`, "The distribute step (2026-12-11)".
+
+- The replays ran from a copy of the built test exe, so the tree could change while they ran.
+- Task 4 met three failures it did not list, each a pin on closure code that distribution removes: the dispatch rows
+  of `gate_work_by_shape` and `gate_work_is_linear_in_sequenced_dispatches` now compile from the source (as spec
+  Testing 7 has the gate mutants do; the golden did not move), and the decompile mutation test also mutates each
+  source's own module and reads two calls of equal combinators as the same value.
+- A fourth pin moved outside the plan's list: the over-application fuzz reads 0 of 300 terms over the table cap (4),
+  and installs 296 (116).
+- The pipeline baseline has 183 terms accepted over the 2^21 cap at 2^23, where y2's sources had 182.
 
 # Distribute step Implementation Plan
 

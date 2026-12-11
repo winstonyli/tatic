@@ -466,7 +466,7 @@ pub fn try_compile_why(store: &TermStore, h: Hash) -> Result<CompiledFragment, D
 pub struct Compiled {
     pub frag: CompiledFragment,
     /// `Some((store, t))` when the fragment was compiled from `t`, a rewrite
-    /// of `h` by checked βv and η traces (see `compile_specialised`). `None` when
+    /// of `h` by checked traces (βv, distribute, η; see `compile_specialised`). `None` when
     /// it was compiled from `h` itself.
     pub specialised: Option<(TermStore, Hash)>,
 }
@@ -482,7 +482,7 @@ pub struct Compiled {
 /// more.
 ///
 /// The claim, stated here once: the installed module decompiles to `t`, and
-/// `t ≡ h` by at most two checked traces (βv, and η for a curry's expansions), `h → sp.term` and
+/// `t ≡ h` by at most two checked traces (βv and distribute steps, and η for a curry's expansions), `h → sp.term` and
 /// `t → sp.term`, or `t → h` alone when `t` comes from `h` (no specialisation
 /// applied, or the specialised term and its curry both declined). That
 /// equivalence is not kernel-checked (docs/related-work/ §37).

@@ -118,7 +118,11 @@ pub(crate) enum Shape {
     CombinatorCall { root: Hash, arity: usize, args: Vec<Hash> },
     /// An application headed by anything else (a literal, a primitive, an
     /// `If`, a combinator that doesn't peel to a function): outside every
-    /// fragment.
+    /// fragment. The specialiser distributes an `If`-headed call's arguments
+    /// into its arms (`verify/spec_check.rs`, `Step::Dist`), so such a call
+    /// reaches a reader only when no checked specialisation removed it (a
+    /// limit cut the trace, or the specialised term declined and the source
+    /// compiled).
     OtherCall,
     Var(u32),
     Lit(i64),

@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # A distribute step: arguments into the arms of an `if`-headed call

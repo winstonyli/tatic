@@ -79,6 +79,7 @@ The tier-cycle findings log, one file per section (the two long sections are spl
 - [15-the-jit-and-the-target-machine/43-partial-applications-as-closures.md](15-the-jit-and-the-target-machine/43-partial-applications-as-closures.md): Partial applications as closures (s3, 2026-11-19)
 - [15-the-jit-and-the-target-machine/44-a-shift-in-the-source-language-a-spike.md](15-the-jit-and-the-target-machine/44-a-shift-in-the-source-language-a-spike.md): A shift in the source language, a spike (h3, 2026-11-26)
 - [15-the-jit-and-the-target-machine/45-what-gate-work-is-made-of-once-lambdas-are-unshared.md](15-the-jit-and-the-target-machine/45-what-gate-work-is-made-of-once-lambdas-are-unshared.md): What gate work is made of once lambdas are unshared (g4, 2026-12-04)
+- [15-the-jit-and-the-target-machine/46-the-distribute-step.md](15-the-jit-and-the-target-machine/46-the-distribute-step.md): The distribute step (2026-12-11)
 - [16-other-theories.md](16-other-theories.md): Other theories
 - [17-learned-and-fixed-parts.md](17-learned-and-fixed-parts.md): Learned and fixed parts
 - [18-related-work-surveyed-2026-10-10.md](18-related-work-surveyed-2026-10-10.md): Related work (surveyed 2026-10-10)
