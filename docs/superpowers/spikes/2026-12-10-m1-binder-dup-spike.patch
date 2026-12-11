@@ -1,0 +1,424 @@
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index ca740696..308b3339 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -44,6 +44,8 @@ pub mod compile;
+ pub(crate) mod ir;
+ pub(crate) mod lower_wat;
+ #[cfg(test)]
++mod dup_spike;
++#[cfg(test)]
+ mod op_table_tests;
+ #[cfg(test)]
+ mod over_application_tests;
+diff --git a/crates/tatic/src/jit/dup_spike.rs b/crates/tatic/src/jit/dup_spike.rs
+new file mode 100644
+index 00000000..c60bd271
+--- /dev/null
++++ b/crates/tatic/src/jit/dup_spike.rs
+@@ -0,0 +1,352 @@
++//! SPIKE m1 (throwaway, kept only as a patch): how many test-suite roots are duplicates of one another up to the order
++//! of their own parameters, counted two ways. Behavioural: a root's outputs on a battery of argument vectors closed
++//! under permutation, minimised over the permutations of its arguments. Syntactic: the least hash over every sound
++//! reordering of the root's parameter chain (a `rec`'s saturated self-calls reordered with it).
++//! Corpus: the source strings `syntax::read` saw in a test run (`$DUP_CORPUS`, written through `$TATIC_PARSE_DUMP`),
++//! and the generated terms of `compile_fuzz` and `closure_containment` on their own seeds.
++
++use super::sample_arg_vectors;
++use super::shape::{peel, unwind_app_spine};
++use crate::lang::eval::{self, EvalError};
++use crate::lang::syntax;
++use crate::lang::term::{Hash, Term, TermStore};
++use crate::testing::fuzz_gen::{gen_program, gen_redex_rich};
++use hashbrown::{HashMap, HashSet};
++use tatic_rng::SplitMix64 as Rng;
++
++const FUEL: u64 = 50_000;
++const MAX_ARITY: usize = 6;
++
++fn perms(n: usize) -> Vec<Vec<usize>> {
++    fn go(cur: &mut Vec<usize>, used: &mut Vec<bool>, out: &mut Vec<Vec<usize>>) {
++        if cur.len() == used.len() {
++            out.push(cur.clone());
++            return;
++        }
++        for i in 0..used.len() {
++            if !used[i] {
++                used[i] = true;
++                cur.push(i);
++                go(cur, used, out);
++                cur.pop();
++                used[i] = false;
++            }
++        }
++    }
++    let mut out = Vec::new();
++    go(&mut Vec::new(), &mut vec![false; n], &mut out);
++    out
++}
++
++/// The battery for arity `n`: the JIT's own samples and seeded extras, closed under permutation of the coordinates.
++fn battery(n: usize, ps: &[Vec<usize>]) -> Vec<Vec<i64>> {
++    const POOL: [i64; 14] = [0, 1, 2, 3, 5, -1, -3, 7, 12, 4, -2, 10, 100, -7];
++    let mut base = sample_arg_vectors(n);
++    let mut rng = Rng::new(0x00D0_0B1E_u64 ^ n as u64);
++    for _ in 0..if n <= 4 { 40 } else { 8 } {
++        base.push((0..n).map(|_| POOL[(rng.next_u64() % POOL.len() as u64) as usize]).collect());
++    }
++    let mut all: Vec<Vec<i64>> = base.iter().flat_map(|v| ps.iter().map(move |p| p.iter().map(|&o| v[o]).collect())).collect();
++    all.sort();
++    all.dedup();
++    all
++}
++
++type Out = (u8, i64);
++
++fn run(s: &TermStore, h: Hash, v: &[i64]) -> Out {
++    eval::SPIKE_FUEL.with(|f| f.set(FUEL));
++    let r = eval::apply_term(s, h, v);
++    eval::SPIKE_FUEL.with(|f| f.set(u64::MAX));
++    match r {
++        Ok(n) => (0, n),
++        Err(EvalError::UnboundVariable) => (1, 0),
++        Err(EvalError::TypeError) => (2, 0),
++        Err(EvalError::DivisionError) => (3, 0),
++        Err(EvalError::NotAFunction) => (4, 0),
++        Err(EvalError::Trap) => (5, 0),
++    }
++}
++
++/// `g` with `g x_0..x_{n-1} = f w`, `w[p[q]] = x_q`: the root `h` with its parameter at old position `p[q]` moved to
++/// position `q`. `None` when `h` is a `rec` whose self variable occurs other than as the head of a saturated call.
++fn permute(s: &mut TermStore, h: Hash, p: &[usize]) -> Option<Hash> {
++    let n = p.len();
++    let (k, body, rec) = peel(s, h)?;
++    assert_eq!(k, n);
++    let mut inv = vec![0; n];
++    for (q, &o) in p.iter().enumerate() {
++        inv[o] = q;
++    }
++    struct Cx<'a> {
++        n: u32,
++        rec: bool,
++        p: &'a [usize],
++        inv: &'a [usize],
++        memo: HashMap<(Hash, u32), Option<Hash>>,
++    }
++    fn rw(s: &mut TermStore, c: &mut Cx, h: Hash, d: u32) -> Option<Hash> {
++        if let Some(r) = c.memo.get(&(h, d)) {
++            return *r;
++        }
++        let n = c.n;
++        let r = match s.resolve(h).clone() {
++            Term::Var(i) if i < d => Some(h),
++            Term::Var(i) if i - d < n => {
++                let old = (n - 1 - (i - d)) as usize;
++                Some(s.var(d + n - 1 - c.inv[old] as u32))
++            }
++            Term::Var(i) if c.rec && i - d == n => None,
++            Term::Var(_) | Term::Lit(_) => Some(h),
++            Term::App(f, a) => {
++                let (head, args) = unwind_app_spine(s, h);
++                if c.rec && *s.resolve(head) == Term::Var(d + n) {
++                    if args.len() < n as usize {
++                        None
++                    } else {
++                        let mut new = Vec::with_capacity(args.len());
++                        for a in &args {
++                            match rw(s, c, *a, d) {
++                                Some(x) => new.push(x),
++                                None => {
++                                    c.memo.insert((h, d), None);
++                                    return None;
++                                }
++                            }
++                        }
++                        let mut out = head;
++                        for q in 0..args.len() {
++                            let a = if q < n as usize { new[c.p[q]] } else { new[q] };
++                            out = s.app(out, a);
++                        }
++                        Some(out)
++                    }
++                } else {
++                    match (rw(s, c, f, d), rw(s, c, a, d)) {
++                        (Some(f), Some(a)) => Some(s.app(f, a)),
++                        _ => None,
++                    }
++                }
++            }
++            Term::Prim(op, a, b) => match (rw(s, c, a, d), rw(s, c, b, d)) {
++                (Some(a), Some(b)) => Some(s.prim(op, a, b)),
++                _ => None,
++            },
++            Term::If(x, t, e) => match (rw(s, c, x, d), rw(s, c, t, d), rw(s, c, e, d)) {
++                (Some(x), Some(t), Some(e)) => Some(s.if_(x, t, e)),
++                _ => None,
++            },
++            Term::Abs(b) => rw(s, c, b, d + 1).map(|b| s.abs(b)),
++            Term::Rec(b) => rw(s, c, b, d + 1).map(|b| s.rec(b)),
++        };
++        c.memo.insert((h, d), r);
++        r
++    }
++    let mut c = Cx { n: n as u32, rec, p, inv: &inv, memo: HashMap::new() };
++    let mut out = rw(s, &mut c, body, 0)?;
++    for _ in 0..n {
++        out = s.abs(out);
++    }
++    Some(if rec { s.rec(out) } else { out })
++}
++
++struct Row {
++    h: Hash,
++    n: usize,
++    sig: Vec<Out>,
++    key: Vec<Out>,
++    canon: [u8; 32],
++    permutable: bool,
++    degenerate: bool,
++    /// Some non-identity permutation of the arguments leaves the outputs unchanged.
++    symmetric: bool,
++}
++
++fn row(s: &mut TermStore, h: Hash, n: usize, checked: &mut usize) -> Row {
++    let ps = perms(n);
++    let bat = battery(n, &ps);
++    let at: HashMap<&[i64], usize> = bat.iter().enumerate().map(|(i, v)| (v.as_slice(), i)).collect();
++    let out: Vec<Out> = bat.iter().map(|v| run(s, h, v)).collect();
++    let mut key = out.clone();
++    let mut symmetric = false;
++    let mut canon = *h.as_bytes();
++    let mut permutable = true;
++    for (pi, p) in ps.iter().enumerate() {
++        // g = f after `p`: g(v) = f(w), w[p[q]] = v[q].
++        let sig: Vec<Out> = bat
++            .iter()
++            .map(|v| {
++                let mut w = vec![0; n];
++                for q in 0..n {
++                    w[p[q]] = v[q];
++                }
++                out[at[w.as_slice()]]
++            })
++            .collect();
++        if pi > 0 && sig == out {
++            symmetric = true;
++        }
++        match permute(s, h, p) {
++            Some(g) => {
++                canon = canon.min(*g.as_bytes());
++                // The reordering against the outputs it should have, errors taken as one (an argument's error can
++                // come before another's after the move).
++                if n <= 3 {
++                    let flat = |o: &Out| if o.0 == 0 { *o } else { (1, 0) };
++                    let direct: Vec<Out> = bat.iter().map(|v| flat(&run(s, g, v))).collect();
++                    let want: Vec<Out> = sig.iter().map(flat).collect();
++                    assert_eq!(direct, want, "permute disagrees with the outputs on {} under {p:?}", syntax::print_bounded(s, h, 80));
++                    *checked += 1;
++                }
++            }
++            None => permutable = false,
++        }
++        if sig < key {
++            key = sig;
++        }
++    }
++    if !permutable {
++        canon = *h.as_bytes();
++    }
++    let degenerate = out.iter().all(|o| o.0 != 0);
++    Row { h, n, sig: out, key, canon, permutable, degenerate, symmetric }
++}
++
++fn report(s: &TermStore, name: &str, rows: &[&Row]) {
++    let live: Vec<&&Row> = rows.iter().filter(|r| !r.degenerate).collect();
++    let sigs: HashSet<(usize, &Vec<Out>)> = live.iter().map(|r| (r.n, &r.sig)).collect();
++    let mut keys: HashMap<(usize, &Vec<Out>), Vec<&Row>> = HashMap::new();
++    for r in &live {
++        keys.entry((r.n, &r.key)).or_default().push(r);
++    }
++    let canons: HashSet<[u8; 32]> = rows.iter().map(|r| r.canon).collect();
++    let sym = live.iter().filter(|r| r.symmetric).count();
++    println!(
++        "DUP {name}: roots {} (not permutable {}, no output on the battery {}); with output {}: output classes {}, classes under permutation {}, merged by permutation alone {}; reordered-hash classes {} of {} roots (merged {}); symmetric {}",
++        rows.len(),
++        rows.iter().filter(|r| !r.permutable).count(),
++        rows.len() - live.len(),
++        live.len(),
++        sigs.len(),
++        keys.len(),
++        sigs.len() - keys.len(),
++        canons.len(),
++        rows.len(),
++        rows.len() - canons.len(),
++        sym,
++    );
++    let mut shown = 0;
++    let mut groups: Vec<&Vec<&Row>> = keys.values().collect();
++    groups.sort_by_key(|g| *g[0].h.as_bytes());
++    for g in groups {
++        let mut seen: HashSet<&Vec<Out>> = HashSet::new();
++        let reps: Vec<&&Row> = g.iter().filter(|r| seen.insert(&r.sig)).collect();
++        if reps.len() < 2 {
++            continue;
++        }
++        shown += 1;
++        if shown > 40 {
++            continue;
++        }
++        let one_canon = reps.iter().map(|r| r.canon).collect::<HashSet<_>>().len() == 1;
++        println!("DUP {name} group (arity {}, {} output classes, same reordered hash: {one_canon}):", reps[0].n, reps.len());
++        for r in reps {
++            println!("DUP {name}   {}", syntax::print_bounded(s, r.h, 60));
++        }
++    }
++    if shown > 40 {
++        println!("DUP {name}: {} more groups not shown", shown - 40);
++    }
++}
++
++#[test]
++#[ignore = "spike m1: run alone, with DUP_CORPUS set"]
++fn dup_report() {
++    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(dup_report_in).unwrap().join().unwrap();
++}
++
++fn dup_report_in() {
++    let mut s = TermStore::new();
++    // (hash, tag): tag 0 parsed, 1 compile_fuzz's programs, 2 closure_containment's programs, 3 its redex-rich terms.
++    let mut roots: Vec<(Hash, u8)> = Vec::new();
++    let (mut lines, mut unread) = (0, 0);
++    if let Ok(p) = std::env::var("DUP_CORPUS") {
++        let text = std::fs::read_to_string(p).expect("DUP_CORPUS is readable");
++        let srcs: HashSet<String> = text.lines().map(|l| l.replace("\\n", "\n").replace("\\\\", "\\")).collect();
++        lines = srcs.len();
++        let mut srcs: Vec<String> = srcs.into_iter().collect();
++        srcs.sort();
++        for src in srcs {
++            match syntax::parse(&mut s, &src) {
++                Ok(h) => roots.push((h, 0)),
++                Err(_) => unread += 1,
++            }
++        }
++    }
++    for seed in 0..1000u64 {
++        let mut rng = Rng::new(0x00C0_FFEE_1E55_u64 ^ seed);
++        roots.push((gen_program(&mut rng, &mut s).0, 1));
++    }
++    for seed in 0..400u64 {
++        for kind in 0..2u64 {
++            let mut rng = Rng::new(0x00C0_17A1_0000_u64 ^ (kind << 32) ^ seed);
++            if kind == 0 {
++                roots.push((gen_program(&mut rng, &mut s).0, 2));
++            } else {
++                let e = gen_redex_rich(&mut rng, &mut s, 2, 4);
++                let inner = s.abs(e);
++                roots.push((s.abs(inner), 3));
++            }
++        }
++    }
++    println!("DUP corpus: {lines} distinct parsed strings ({unread} not read as closed terms), {} roots with repeats", roots.len());
++    let mut tags: HashMap<Hash, u8> = HashMap::new();
++    let mut order: Vec<Hash> = Vec::new();
++    for (h, t) in &roots {
++        let e = tags.entry(*h).or_insert_with(|| {
++            order.push(*h);
++            0
++        });
++        *e |= 1 << t;
++    }
++    let mut hist = [0usize; MAX_ARITY + 2];
++    let mut rows: Vec<Row> = Vec::new();
++    let mut checked = 0;
++    for h in &order {
++        let n = peel(&s, *h).map_or(0, |p| p.0);
++        hist[n.min(MAX_ARITY + 1)] += 1;
++        if (2..=MAX_ARITY).contains(&n) {
++            rows.push(row(&mut s, *h, n, &mut checked));
++        }
++    }
++    println!("DUP distinct roots {}: by arity 0..={MAX_ARITY} then more: {hist:?}; reorderings checked against outputs {checked}", order.len());
++    let pick = |mask: u8| -> Vec<&Row> { rows.iter().filter(|r| tags[&r.h] & mask != 0).collect() };
++    report(&s, "parsed", &pick(1));
++    report(&s, "generated", &pick(0b1110));
++    report(&s, "all", &pick(0b1111));
++}
++
++/// The count's own check: the planted pair merges both ways, and a pair equal in outputs under a swap but in no
++/// reordering merges behaviourally alone.
++#[test]
++fn dup_spike_counts_what_it_says() {
++    let mut s = TermStore::new();
++    let mut c = 0;
++    let mut r = |s: &mut TermStore, src: &str| {
++        let h = syntax::parse(s, src).unwrap();
++        row(s, h, 2, &mut c)
++    };
++    let a = r(&mut s, "(lam (a b) (sub a b))");
++    let b = r(&mut s, "(lam (a b) (sub b a))");
++    let d = r(&mut s, "(lam (a b) (sub 0 (sub a b)))");
++    let e = r(&mut s, "(lam (a b) (add a b))");
++    assert_ne!(a.sig, b.sig);
++    assert_eq!(a.key, b.key);
++    assert_eq!(a.canon, b.canon);
++    assert_eq!(a.key, d.key);
++    assert_ne!(a.canon, d.canon);
++    assert!(e.symmetric && !a.symmetric);
++    let f = r(&mut s, "(rec f (n acc) (if (eq n 0) acc (f (sub n 1) (add acc n))))");
++    let g = r(&mut s, "(rec f (acc n) (if (eq n 0) acc (f (add acc n) (sub n 1))))");
++    assert!(f.permutable && f.canon == g.canon && f.key == g.key && f.sig != g.sig);
++}
+diff --git a/crates/tatic/src/lang/eval.rs b/crates/tatic/src/lang/eval.rs
+index 3579ebb7..056deb21 100644
+--- a/crates/tatic/src/lang/eval.rs
++++ b/crates/tatic/src/lang/eval.rs
+@@ -151,10 +151,22 @@ pub enum EvalError {
+     Trap,
+ }
+ 
++thread_local! {
++    /// SPIKE m1 (throwaway): steps `eval` may still take on this thread before it returns `Trap`.
++    pub static SPIKE_FUEL: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
++}
++
+ pub fn eval(store: &TermStore, env: &Env, h: Hash) -> Result<Value, EvalError> {
+     let mut env = env.clone();
+     let mut h = h;
+     loop {
++        if SPIKE_FUEL.with(|f| {
++            let v = f.get();
++            f.set(v.saturating_sub(1));
++            v == 0
++        }) {
++            return Err(EvalError::Trap);
++        }
+         match store.resolve(h) {
+             Term::Var(i) => return env.get(*i),
+             Term::Lit(n) => return Ok(Value::Int(*n)),
+diff --git a/crates/tatic/src/lang/syntax.rs b/crates/tatic/src/lang/syntax.rs
+index 6c2e442a..2ee8247b 100644
+--- a/crates/tatic/src/lang/syntax.rs
++++ b/crates/tatic/src/lang/syntax.rs
+@@ -286,7 +286,21 @@ pub fn parse_named(store: &mut TermStore, src: &str) -> Result<(Hash, Names), Pa
+     read(store, src, &[])
+ }
+ 
++/// SPIKE m1 (throwaway): append every source read to `$TATIC_PARSE_DUMP`, one escaped line each.
++fn dump_spike(src: &str) {
++    use std::io::Write;
++    static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
++    if let Ok(p) = std::env::var("TATIC_PARSE_DUMP") {
++        let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
++        let line = src.replace('\\', "\\\\").replace('\n', "\\n");
++        if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(p) {
++            let _ = writeln!(f, "{line}");
++        }
++    }
++}
++
+ fn read(store: &mut TermStore, src: &str, defs: &Defs) -> Result<(Hash, Names), ParseError> {
++    dump_spike(src);
+     let mut r = Reader { store, src, pos: 0, scope: Vec::new(), names: Vec::new(), defs };
+     let h = r.term()?;
+     match r.peek() {

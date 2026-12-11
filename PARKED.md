@@ -762,6 +762,34 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   taken (its table growth is unmeasured; "The class table's `lt` sort" above). The key landed and is neutral on the
   default mine (`docs/tier-cycle/`, "The law key sorts commutative children at every node: neutral on the default mine, and `held_lt` at size 11 runs short (m1, 2026-12-06)").
   `held_lt.txt` is redrawn under the new key at a fixed size 11 (decision o1; `docs/tier-cycle/`, "`held_lt.txt` redrawn at a fixed size 11 from four salts (o1, 2026-12-06)").
+  Resurvey of (1) and (3), 2026-12-10 (k2, read-only; research workflow `wf_9ecd2c9f-d80`), still held for the user's
+  answer, positional `Abs` chains recommended again. What it found: no option deletes a concept (arity is derived by
+  `crates/tatic/src/jit/shape.rs#peel`, captures are a sorted set, names live beside the term, so only the order of a
+  function's own parameters is a choice); no consumer of an order-free identity exists (the JIT cache is keyed by the
+  root's hash, and the gate proves and installs each term alone, every lambda occurrence its own position); and since
+  2026-12-01 more rests on position (one dispatch table per site class at the callee's width, the `parse(print(h)) == h`
+  law). The b1 count above is narrower than it reads: its corpus was the strings `parse` saw in the lib and golden tests
+  (old syntax, no generated terms), it reordered chains without rewriting call sites (its "merges of different meaning"
+  are that), and its patch no longer applies (the old parser is gone). The options as they stand: positional chains;
+  positional plus a key kept off the term (behavioural, below); an order-free binder in `Term` (labelled holes and the
+  `Cut` node are one option); hole records in the kernel (the kernel never sees the source `Term`). Three derived
+  variants were rejected: a permuted-eta step in the specialisation checker, a call node carrying a permutation
+  (breaks on partial application), and a church-bv-style job header (a second variable kind).
+  The count that replaces b1's (m1, 2026-12-10; runs `2026-12-10-m1-dump`, `2026-12-10-m1-dup-report`;
+  `docs/superpowers/spikes/2026-12-10-m1-binder-dup-spike.patch`): 1902 distinct roots, the 317 closed terms among the
+  349 strings the lib and golden tests parse and the 1800 generated terms of `compile_fuzz` and `closure_containment`
+  on their seeds; 1172 have two or more parameters (1161 two, 11 three). Each root's outputs were taken on a battery
+  closed under permutation (the JIT's samples and 40 seeded vectors; 50,000 eval steps a call) and minimised over the
+  permutations of its arguments; its hash was minimised over every sound reordering of its parameter chain (a `rec`'s
+  saturated self-calls reordered with it; 2386 reorderings checked against the outputs). Of 1099 roots with any
+  output, 747 output classes: 352 roots duplicate another with the arguments as written, and permutation merges 10
+  more classes (3 among the 55 parsed roots, 8 among the 1047 generated, 10 in the union). Reordered hashes merge 4 of 1172 roots (the
+  two projections `(lam (a b) a)` and `(lam (a b) b)` among them). The 10 are projections, functions of one argument
+  placed first or second, and two pairs of hand-written loops whose counter and accumulator swap places with
+  different bodies; only one of the 10 groups shares a reordered hash. So a syntactic order-free binder reaches 4 roots, a
+  behavioural key 10 classes, and neither the 352 plain duplicates. Limits: equal outputs on a battery are not a
+  proof, almost every root has two parameters, and (3)'s named-hole count is bounded by the 4 (inference: a merge
+  that respects labels is also a permutation merge).
 - **Op identity: a name into the row table, or the row's meaning** — what: an operator is today a fixed enum of 8
   (`crates/tatic/src/lang/term.rs#PrimOp`) whose `row()` indexes the `tatic_wasm::wasm::table` row table by the name
   `PrimOp::name` gives; `div` and `mod` are partial rows (`crates/tatic-wasm/src/wasm.rs`, the `div` and `mod` rows,
@@ -775,7 +803,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 ## Code hygiene
 
 
-- **A shared children walk for `Shape` (AR8)** - what: one helper giving a `Shape`'s child terms, for the walkers that remain (each matches on `Shape`: `jit/compile.rs`, `gate.rs`, `gate/reach.rs`) and any `classify` consumer that recurses the same way; `scan_for_closure_calls` and the provers' walkers went in the commit `proof: delete the model provers`. Why parked: left out of SR2 to keep it a pure move; not yet shown that the consumers (`build_node`, the gate's reading) share a walk rather than per-shape translations. Trigger: a new `Shape` case that has to be added to more than one walker. Evidence: SR2 in `docs/superpowers/plans/2026-11-04-cleanup-restructure.md`, `crates/tatic/src/jit/shape.rs#classify`, `crates/tatic/src/jit/compile.rs`, `crates/tatic/src/gate.rs`, `crates/tatic/src/gate/reach.rs`, verified 2026-12-05. Status: parked.
+- **A shared children walk for `Shape` (AR8)** - what: one helper giving a `Shape`'s child terms, for the walkers that remain (each matches on `Shape`: `jit/compile.rs`, `gate.rs`, `gate/reach.rs`) and any `classify` consumer that recurses the same way; `scan_for_closure_calls` and the provers' walkers went in the commit `proof: delete the model provers`. Why parked: left out of SR2 to keep it a pure move; not yet shown that the consumers (`build_node`, the gate's reading) share a walk rather than per-shape translations. Trigger: a new `Shape` case that has to be added to more than one walker. Evidence: SR2 in `docs/superpowers/plans/2026-11-04-cleanup-restructure.md`, `crates/tatic/src/jit/shape.rs#classify`, `crates/tatic/src/jit/compile.rs`, `crates/tatic/src/gate.rs`, `crates/tatic/src/gate/reach.rs`, verified 2026-12-05. Not part of this: the parameter slot `arity - 1 - v` is written four times (`crates/tatic/src/jit/shape.rs#local_index`, `crates/tatic/src/gate.rs#read_var`, `crates/tatic/src/gate/reach.rs`, `crates/tatic/src/verify/decompile.rs`) and the chain peel again in `crates/tatic/src/testing/closure_trace.rs` and `crates/tatic/src/verify/spec_check.rs`, by design: the gate, the decompiler and the specialisation checker are trusted because they share no code with what they check (`crates/tatic/src/testing/independence.rs`); the one copy with no such reason, `specialise.rs`'s own spine and chain helpers, now calls `shape.rs`'s (m4, 2026-12-10). Status: parked.
 - **Module cycle in `jit/`** - what: `compile <-> lower_wat` through `CompiledFragment` and `Item`; moving them beside the IR would remove it. (The other cycle, `ir -> shape -> lower_wat -> ir` through `cmp_instr`, ended in v0.7: the `PrimOp` to row map is now `PrimOp::name` over the one wasm table (v0.8 T3; `tatic_wasm::wasm::table` since 2026-11-13), and `shape` does not import the lowering.) Why parked: SR2 was a pure move. Trigger: a further `jit/` split. Evidence: `crates/tatic/src/jit/lower_wat.rs` imports, `crates/tatic/src/jit/compile.rs#CompiledFragment`, verified 2026-11-08. Status: parked.
 - **Cite forms `cite_check` does not read** - what: a bare `§N` with no path beside it, the second title of a two-title cite, cites into `PARKED.md`, `ROADMAP.md` and `docs/*.md`, and TOUR directory cites matched anywhere in the directory. Why parked: a one-off scan found every bare `§N` and second title resolving; only five old cites into `PARKED.md` name no entry (probably deleted when fixed, which a guard would have to allow). Trigger: a wrong cite of one of these forms found by a reader, or a renamed PARKED entry. Evidence: `scripts/check/cite_check.pl` header, `scripts/check/tour_check.sh`, verified 2026-11-05. Status: parked.
 - **"Above" and "below" across section files** - what: back-references in the one-file-per-section docs that crossed a file boundary in the verbatim splits (DOC1, DOC2); a scan of each file's first six lines found two with no referent left and one still resolvable by number; later lines were not scanned. Why parked: no cite is broken, and the splits were verbatim on purpose. Trigger: the next edit of such a section, or a reader losing the referent. Evidence: the opening lines of `docs/tier-cycle/`, "Kernel scaling and the id arena" and "Kernel memos, interning and substitution", verified 2026-11-05. Status: parked.
