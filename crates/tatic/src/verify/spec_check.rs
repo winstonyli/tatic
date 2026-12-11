@@ -50,6 +50,15 @@ pub enum Step {
     Eta { redex: Hash },
 }
 
+impl Step {
+    /// The redex this step contracts, whatever its kind.
+    pub fn redex(self) -> Hash {
+        match self {
+            Step::BetaV { redex } | Step::Eta { redex } => redex,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CheckError {
     /// The index of the failing step, or `trace.len()` for a failure after
@@ -79,28 +88,17 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
     let mut s = TermStore::new();
     let mut cur = copy(store, &mut s, h, &mut HashMap::new());
     for (i, step) in trace.iter().enumerate() {
-        let (Step::BetaV { redex } | Step::Eta { redex }) = *step;
+        let redex = step.redex();
         if !occurs(&s, cur, redex) {
             return fail(i, "redex does not occur in the current term");
         }
         let contracted = match *step {
-            Step::BetaV { .. } => {
-                let &Term::App(f, a) = s.resolve(redex) else {
-                    return fail(i, "redex is not an application");
-                };
-                let &Term::Abs(body) = s.resolve(f) else {
-                    return fail(i, "redex head is not a lambda");
-                };
-                // A `Var` here is bound, since the source is closed.
-                if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
-                    return fail(i, "redex argument is not a value");
-                }
-                beta(&mut s, body, a)
-            }
-            Step::Eta { .. } => match eta(&mut s, redex) {
-                Ok(r) => r,
-                Err(reason) => return fail(i, reason),
-            },
+            Step::BetaV { redex } => beta_v(&mut s, redex),
+            Step::Eta { redex } => eta(&mut s, redex),
+        };
+        let contracted = match contracted {
+            Ok(r) => r,
+            Err(reason) => return fail(i, reason),
         };
         cur = replace_all(&mut s, cur, redex, contracted, &mut HashMap::new());
         if node_count(&s, cur) > MAX_NODES {
@@ -111,6 +109,21 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
         return fail(trace.len(), "replay does not end at the claimed term");
     }
     Ok(())
+}
+
+/// The βv contraction of `App(Abs(body), value)` to `body[0 := value]`, or why `redex` is not that shape. A `Var`
+/// argument is bound, since the source is closed, and so a value.
+fn beta_v(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
+    let &Term::App(f, a) = s.resolve(redex) else {
+        return Err("redex is not an application");
+    };
+    let &Term::Abs(body) = s.resolve(f) else {
+        return Err("redex head is not a lambda");
+    };
+    if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
+        return Err("redex argument is not a value");
+    }
+    Ok(beta(s, body, a))
 }
 
 /// The η contraction of `\x1 .. xn. R x1 .. xn` to `R` shifted down by n, or

@@ -465,7 +465,7 @@ fn every_mutated_curry_trace_is_rejected_unless_it_reorders_the_same_steps() {
                 reorderings += 1;
             }
         }
-        let targets: Vec<_> = t.iter().map(|&(Step::BetaV { redex } | Step::Eta { redex })| redex).chain([c.term]).collect();
+        let targets: Vec<_> = t.iter().map(|s| s.redex()).chain([c.term]).collect();
         for (i, step) in t.iter().enumerate() {
             let Step::Eta { redex } = *step else { continue };
             for &other in targets.iter().filter(|&&u| u != redex) {

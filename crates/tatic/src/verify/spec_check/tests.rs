@@ -127,6 +127,14 @@ fn an_empty_trace_accepts_only_the_source_term() {
 }
 
 #[test]
+fn step_redex_names_the_redex_of_every_kind() {
+    let mut s = TermStore::new();
+    let r = s.lit(1);
+    assert_eq!(Step::BetaV { redex: r }.redex(), r);
+    assert_eq!(Step::Eta { redex: r }.redex(), r);
+}
+
+#[test]
 fn rejects_a_non_value_argument() {
     // (\x. 0) A for A an App, a Prim and an If: none are values.
     let mut s = TermStore::new();
