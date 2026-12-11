@@ -762,8 +762,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   taken (its table growth is unmeasured; "The class table's `lt` sort" above). The key landed and is neutral on the
   default mine (`docs/tier-cycle/`, "The law key sorts commutative children at every node: neutral on the default mine, and `held_lt` at size 11 runs short (m1, 2026-12-06)").
   `held_lt.txt` is redrawn under the new key at a fixed size 11 (decision o1; `docs/tier-cycle/`, "`held_lt.txt` redrawn at a fixed size 11 from four salts (o1, 2026-12-06)").
-  Resurvey of (1) and (3), 2026-12-10 (k2, read-only; research workflow `wf_9ecd2c9f-d80`), still held for the user's
-  answer, positional `Abs` chains recommended again. What it found: no option deletes a concept (arity is derived by
+  Resurvey of (1) and (3), 2026-12-10 (k2, read-only; research workflow `wf_9ecd2c9f-d80`), answered 2026-12-10 (l1, user):
+  positional `Abs` chains stay, and the shape is not closed: it stays open for exploration, so (1) and (3) are parked,
+  not decided against, and no hold remains. What it found: no option deletes a concept (arity is derived by
   `crates/tatic/src/jit/shape.rs#peel`, captures are a sorted set, names live beside the term, so only the order of a
   function's own parameters is a choice); no consumer of an order-free identity exists (the JIT cache is keyed by the
   root's hash, and the gate proves and installs each term alone, every lambda occurrence its own position); and since
