@@ -275,9 +275,10 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   change: trace only the redexes the curry inserted (measured untrusted, x3, run `2026-12-10-x3-curry-w2` against
   `-x1-spec-sites`, the `CURRY_W2` switch of `docs/superpowers/spikes/2026-12-10-m1-binder-dup-spike.patch`: 139 of
   the 198 folded census terms then compile through the pipeline, their traces accepted by the checker, and 59 still
-  miss the base, cause not traced), or a second checked trace taking the base to the stripped form, which removes the
-  decline, eta half included, and needs an eta pass outside the curry (not built). Which to build is open (Decide w,
-  2026-12-10, unanswered; leaving it parked was recommended). Trigger: a term that loses an
+  miss the base, each because a redex the base holds has the hash of an inserted one, which no hash-level trace can
+  tell apart, y3, run `2026-12-10-y3-w2-miss`), or a second checked trace taking the base to the stripped form, which removes the
+  decline, eta half included, and needs an eta pass outside the curry (not built). Left parked by decision (w1,
+  2026-12-10); if it fires, the second trace is the fix to build, not the marker. Trigger: a term that loses an
   install to it (none seen: it is what stops 198 census terms once folded, whose sources compile uncurried, "Folding constants and literal branches in the specialiser", t2, 2026-12-10). Evidence: `jit/specialise/tests.rs#curry_declines_what_it_cannot_certify` and `#curry_declines_a_base_that_holds_an_expansions_eta_redex` (2026-11-19). Status: parked.
 - **The straight-line gate's leftovers (v0.7 final review)** — what: the arm part is fixed (`shape` starts each `If` arm from an empty stack, `machine.rs#if_arms_start_empty_and_leave_one_word`, 2026-11-12; `Loop` is gone since v0.8); left: Goal 4's 8 table edges run ignored (`op_table_agrees_at_n64_on_all_edges`, 4-6 s, nearly all `Mul`; why parked: too slow for every run; trigger: a change to the operator table), and `negative_literals.wat` pins the printer's negative literals (both 2026-11-08). Nested `Mul` and the post-`grow` rerun were measured 2026-11-08 (doc 15, same section): no rule needed. The slow statement build was `karrow`'s nested shifts, fixed 2026-11-08 (doc 15, same section); the check is now the gate's cost. Evidence: doc 15, "The gate's costs, and the rules they triggered", verified 2026-11-08. Status: parked.
 
@@ -859,9 +860,19 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   contracts. Its cost is tree size (the argument is walked once per arm, n arguments take n steps against
   `MAX_STEPS`), not measured. The rival reads the shape in the fragment as one call shape whose head is any readable
   term (the IR's `CallUnknown` already takes any callee), which edits three trusted readers and keeps the indirect
-  calls. Binding the arguments first is unsound (it runs `a` before `c`). Why parked: a new step kind or a change to
-  three trusted readers is a decision (Decide v, 2026-12-10, unanswered; the distribute step, measured untrusted
-  first, was recommended). Trigger: that decision. Status: held for Decide v.
+  calls. Binding the arguments first is unsound (it runs `a` before `c`). Decided (v1, 2026-12-10): the distribute
+  step. Measured untrusted first (y2, `dist` and `dist_report` of the spike patch, runs `2026-12-10-y2-dist-report`,
+  `-y2-pipe-a`, `-y2-pipe-dist`, compared by `docs/runs/2026-12-10/scripts/r1_compare.py` and `r1_cap.py`; the two
+  replay inputs are in the report's run folder): specialising and distributing in turn to a fixpoint changes 1154 of
+  the 1806 terms and settles within 8 rounds on all; a certificate would take at most 205 steps (none over
+  `MAX_STEPS`); 820 of the rewritten terms compile as they stand, 333 once curried, and one does not (an ill-typed
+  test term, a call headed by an `add`). Through the whole pipeline at a 2^23 budget 1153 are `Accepted` against 1150
+  from the sources (4 gained, the one above lost), no term costs more gate work, and over the 1149 accepted both ways
+  gate work is 0.264 of before (median 0.285, least 0.020; 85 unchanged) and the wasm 0.313 of its bytes; of the 182
+  accepted over the 2^21 cap, 178 come under it and 4 stay over. No term reached the tree cap. That arm has no
+  certificate: the gate proved each module equal to the rewritten term, and the rewrite itself is unchecked. Why
+  parked: not built yet (the `Step` kind in `verify/spec_check.rs`, the specialiser's pass and its trace). Trigger: a
+  go-ahead to build it. Status: decided, not built.
 - **The checker's `Step` as a bare redex hash** - what: delete `verify/spec_check.rs`'s `Step` enum and let the
   checker pick the rule from the redex's head (an application is beta, a lambda is eta). Decided against (s1,
   2026-12-10): a wrong-kind step is rejected by name today, and the parked `Step::HoistInvariant` ("Closure

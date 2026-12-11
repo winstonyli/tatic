@@ -158,10 +158,10 @@ index 7132e05f..721bd1bc 100644
 +}
 diff --git a/crates/tatic/src/jit/dup_spike.rs b/crates/tatic/src/jit/dup_spike.rs
 new file mode 100644
-index 00000000..1458d98f
+index 00000000..a2657d97
 --- /dev/null
 +++ b/crates/tatic/src/jit/dup_spike.rs
-@@ -0,0 +1,862 @@
+@@ -0,0 +1,981 @@
 +//! SPIKE m1 (throwaway, kept only as a patch): how many test-suite roots are duplicates of one another up to the order
 +//! of their own parameters, counted two ways. Behavioural: a root's outputs on a battery of argument vectors closed
 +//! under permutation, minimised over the permutations of its arguments. Syntactic: the least hash over every sound
@@ -1024,8 +1024,127 @@ index 00000000..1458d98f
 +        println!("WHY   now {now}");
 +    }
 +}
++
++/// SPIKE y2: `App(If(c, t, e), a)` as `If(c, App(t, a), App(e, a))`, through nested `If` heads; one step per `If`.
++fn push(s: &mut TermStore, f: Hash, a: Hash, steps: &mut usize) -> Hash {
++    if let Term::If(c, t, e) = s.resolve(f).clone() {
++        *steps += 1;
++        let (t, e) = (push(s, t, a, steps), push(s, e, a, steps));
++        s.if_(c, t, e)
++    } else {
++        s.app(f, a)
++    }
++}
++
++/// SPIKE y2: every call headed by an `if` distributed, bottom up.
++fn dist(s: &mut TermStore, h: Hash, memo: &mut HashMap<Hash, Hash>, steps: &mut usize) -> Hash {
++    if let Some(r) = memo.get(&h) {
++        return *r;
++    }
++    let r = match s.resolve(h).clone() {
++        Term::App(f, a) => {
++            let (f, a) = (dist(s, f, memo, steps), dist(s, a, memo, steps));
++            push(s, f, a, steps)
++        }
++        Term::Prim(op, a, b) => {
++            let (a, b) = (dist(s, a, memo, steps), dist(s, b, memo, steps));
++            s.prim(op, a, b)
++        }
++        Term::If(c, t, e) => {
++            let (c, t, e) = (dist(s, c, memo, steps), dist(s, t, memo, steps), dist(s, e, memo, steps));
++            s.if_(c, t, e)
++        }
++        Term::Abs(b) => {
++            let b = dist(s, b, memo, steps);
++            s.abs(b)
++        }
++        Term::Rec(b) => {
++            let b = dist(s, b, memo, steps);
++            s.rec(b)
++        }
++        Term::Var(_) | Term::Lit(_) => h,
++    };
++    memo.insert(h, r);
++    r
++}
++
++/// SPIKE y2: the census terms that specialising and distributing to a fixpoint (at most 8 rounds) changes: what the
++/// compiler makes of the result, the steps a certificate would take, and two replay inputs (as they are, rewritten).
++#[test]
++#[ignore = "reads DUP_CENSUS, writes DUP_CENSUS_OUT; a report, not a check"]
++fn dist_report() {
++    use crate::jit::compile::{compile_specialised, try_compile_why, WHY};
++    use crate::jit::specialise::curry;
++    use std::io::Write;
++    let text = std::fs::read_to_string(std::env::var("DUP_CENSUS").unwrap()).unwrap();
++    let out = std::env::var("DUP_CENSUS_OUT").unwrap();
++    let mut files: Vec<_> = ["a", "dist"].iter().map(|n| std::io::BufWriter::new(std::fs::File::create(format!("{out}-{n}.tsv")).unwrap())).collect();
++    let direct = |s: &TermStore, h: Hash| -> String {
++        WHY.with(|w| w.set(""));
++        match try_compile_why(s, h) {
++            Ok(_) => "ok".into(),
++            Err(why) => format!("{why:?} {}", WHY.with(|w| w.get())),
++        }
++    };
++    let mut s = TermStore::new();
++    let (mut seen, mut memo) = (HashSet::new(), HashMap::new());
++    let mut tally: HashMap<(String, String, &'static str), (usize, String)> = HashMap::new();
++    let (mut rows, mut changed, mut over_steps, mut max_steps, mut unsettled) = (0, 0, 0, 0, 0);
++    for line in text.lines().filter(|l| !l.is_empty()) {
++        let cells: Vec<&str> = line.split(char::from(9u8)).collect();
++        let h = syntax::parse(&mut s, cells[cells.len() - 1]).unwrap();
++        if !seen.insert(h) {
++            continue;
++        }
++        rows += 1;
++        let (mut cur, mut steps, mut settled) = (h, 0, false);
++        for _ in 0..8 {
++            let (sp, n) = spec(&mut s, cur);
++            let mut d = 0;
++            let next = dist(&mut s, sp, &mut memo, &mut d);
++            if next == cur {
++                settled = true;
++                break;
++            }
++            steps += n + d;
++            cur = next;
++        }
++        if cur == h {
++            continue;
++        }
++        changed += 1;
++        unsettled += usize::from(!settled);
++        over_steps += usize::from(steps > 256);
++        max_steps = max_steps.max(steps);
++        let now = direct(&s, cur);
++        let cur_c = if now == "ok" {
++            "-".to_string()
++        } else {
++            match curry(&s, cur) {
++                Some(c) => direct(&c.store, c.term),
++                None => "curry-none".into(),
++            }
++        };
++        let pipe = if compile_specialised(&s, h).is_some() { "source pipeline ok" } else { "source pipeline declines" };
++        let printed = syntax::print(&s, cur);
++        let e = tally.entry((now, cur_c, pipe)).or_insert((0, printed.clone()));
++        e.0 += 1;
++        if printed.len() < e.1.len() {
++            e.1 = printed.clone();
++        }
++        writeln!(files[0], "{}\t{}\t{}", h.to_hex(), cells[1], syntax::print(&s, h)).unwrap();
++        writeln!(files[1], "{}\t{}\t{printed}", cur.to_hex(), cells[1]).unwrap();
++    }
++    println!("DIST {rows} distinct census terms; specialise and distribute changes {changed} (not settled in 8 rounds {unsettled}); steps over 256 on {over_steps}, most {max_steps}");
++    let mut trows: Vec<_> = tally.into_iter().collect();
++    trows.sort_by_key(|r| std::cmp::Reverse(r.1 .0));
++    for ((now, cur, pipe), (n, text)) in trows {
++        println!("DIST {n}: rewritten {now} | its curry {cur} | {pipe}");
++        println!("DIST   e.g. {text}");
++    }
++}
 diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
-index b4d15539..317d16f5 100644
+index b4d15539..437b7ec2 100644
 --- a/crates/tatic/src/jit/specialise.rs
 +++ b/crates/tatic/src/jit/specialise.rs
 @@ -294,7 +294,7 @@ fn size(s: &TermStore, t: Hash) -> usize {
@@ -1037,15 +1156,25 @@ index b4d15539..317d16f5 100644
      }
      let mut to = TermStore::new();
      let id = {
-@@ -311,6 +311,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+@@ -311,6 +311,8 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
          smemo: HashMap<Hash, Hash>,
          rs: Vec<Hash>,
      }
 +    W2.with(|w| *w.borrow_mut() = std::env::var("CURRY_W2").is_ok().then(HashSet::new));
++    W2_BASE.with(|w| w.borrow_mut().clear());
      let mut cx = Cx { to, out: TermStore::new(), id, memo: HashMap::new(), smemo: HashMap::new(), rs: Vec::new() };
      fn rec_binders(s: &TermStore, t: Hash) -> Option<usize> {
          match *s.resolve(t) {
-@@ -355,7 +356,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+@@ -340,7 +342,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+                         let mut f = if heads.is_some() { rec(from, cx, head) } else { go(from, cx, head, false) };
+                         for a in args {
+                             let a = go(from, cx, a, false);
+-                            f = cx.to.app(f, a);
++                            f = w2_base(cx.to.app(f, a));
+                         }
+                         f
+                     }
+@@ -355,7 +357,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
                  let body = go(from, cx, peel(from, h, k), false);
                  let mut r = cx.to.abs(body);
                  for _ in 1..k {
@@ -1054,7 +1183,7 @@ index b4d15539..317d16f5 100644
                      r = cx.to.abs(r);
                  }
                  r
-@@ -394,7 +395,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+@@ -394,7 +396,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
          }
          for _ in args.len()..n as usize {
              t = cx.to.abs(t);
@@ -1063,7 +1192,7 @@ index b4d15539..317d16f5 100644
          }
          for _ in args {
              t = cx.to.abs(t);
-@@ -459,6 +460,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+@@ -459,6 +461,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
      /// An inserted redex: `I` applied to a lambda. The only `App(I, _)` curry makes, and the only one `strip` removes.
      fn inserted(to: &TermStore, id: Hash, t: Hash) -> bool {
          matches!(*to.resolve(t), Term::App(f, a) if f == id && matches!(to.resolve(a), Term::Abs(_)))
@@ -1071,7 +1200,7 @@ index b4d15539..317d16f5 100644
      }
      /// `t` with every inserted redex contracted: what the `BetaV` steps replay to. Tests the pre-strip node, as the
      /// trace filter does, and rebuilds into `out` (hashes are content hashes, so the result compares with `base`).
-@@ -481,10 +483,13 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+@@ -481,10 +484,13 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
      // The replay: the `BetaV` steps below contract exactly the inserted redexes, then the `Eta` steps contract each
      // expansion's eta redex. The trace ends at `base` only if that gives `base` back (it does not when `base` holds an
      // `I (\..)` of its own, or an expansion's eta redex).
@@ -1082,11 +1211,11 @@ index b4d15539..317d16f5 100644
      let mut etas = Vec::new();
      if contract(&mut out, stripped, &rs, &mut etas) != base {
 -        return None;
-+        return crate::jit::compile::why("curry-replay-misses-base");
++        return crate::jit::compile::why(w2_miss(!rs.is_empty()));
      }
      // Every node once, children before parents; reversed, parents come first, so contracting one inserted redex
      // leaves every later one's hash intact.
-@@ -505,8 +510,11 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+@@ -505,8 +511,11 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
      let mut trace: Vec<Step> =
          order.into_iter().rev().filter(|&t| inserted(&to, id, t)).map(|redex| Step::BetaV { redex }).collect();
      trace.extend(etas);
@@ -1100,7 +1229,7 @@ index b4d15539..317d16f5 100644
      }
      Some(Specialised { store: to, term, trace })
  }
-@@ -547,3 +555,14 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
+@@ -547,3 +556,30 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
  
  #[cfg(test)]
  mod tests;
@@ -1114,6 +1243,22 @@ index b4d15539..317d16f5 100644
 +        }
 +    });
 +    t
++}
++
++thread_local! { static W2_BASE: std::cell::RefCell<HashSet<Hash>> = std::cell::RefCell::new(HashSet::new()); }
++/// SPIKE y3: records an application the curry rebuilt from the base.
++fn w2_base(t: Hash) -> Hash {
++    W2_BASE.with(|w| w.borrow_mut().insert(t));
++    t
++}
++/// SPIKE y3: why the replay missed the base.
++fn w2_miss(expansions: bool) -> &'static str {
++    W2.with(|w| match w.borrow().as_ref() {
++        None => "curry-replay-misses-base",
++        Some(ins) if W2_BASE.with(|b| b.borrow().iter().any(|t| ins.contains(t))) => "curry-w2-collision",
++        Some(_) if expansions => "curry-w2-has-expansion",
++        Some(_) => "curry-w2-other",
++    })
 +}
 diff --git a/crates/tatic/src/lang/eval.rs b/crates/tatic/src/lang/eval.rs
 index 3579ebb7..056deb21 100644
