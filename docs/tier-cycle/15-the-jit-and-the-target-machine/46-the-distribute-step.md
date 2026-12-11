@@ -39,23 +39,34 @@ The specialiser (`crates/tatic/src/jit/specialise.rs#distribute`, 11a2f0c0) take
 search loop and distributes it argument by argument, one step per `if` under the argument, outermost first, reading
 each redex off the current head; the arms are then spines the same loop reduces. The pipeline's code is unchanged.
 
-Teeth. A planted bug (a `Dist` step pushed for the then-arm's call before the head's own step) fails
-`if_headed_calls_distribute_to_their_hand_built_forms` at the checker: step 1, "redex does not occur in the current
-term". The mutation test retargets `Dist` steps as it does βv steps, and asserts two corpus terms hold them.
+Teeth. A planted bug, made by hand, seen to fail and undone (no run folder): at the top of `distribute`,
+`if let &Term::If(_, t_arm, _) = s.resolve(head) { let redex = s.app(t_arm, args[0]); trace.push(Step::Dist { redex }); }`,
+a `Dist` step for the then-arm's call before the head's own. `if_headed_calls_distribute_to_their_hand_built_forms`
+then fails at the checker: step 1, "redex does not occur in the current term". The checker's own shape test is
+`rejects_a_dist_step_off_its_shape`. The mutation test retargets `Dist` steps as it does βv steps and asserts two
+corpus terms hold them, but adds little: both terms' `if`-headed calls are made by an earlier βv step, so every
+retarget to a subterm of the source fails on shape or occurrence. `a_distributed_call_fails_and_answers_as_its_source_does`
+compares `eval` on five sources and their distributed forms (a failing condition, a condition that is no `Int`, an arm
+that is no function with and without a failing argument).
 
 Acceptance, over the census's 1806 distinct terms (`docs/runs/2026-12-11/census-fr.tsv`) replayed through the pipeline
 (`TATIC_REPLAY_PIPELINE`) on c50531b7 and on 11a2f0c0, compared by `docs/runs/2026-12-10/scripts/r1_compare.py`,
 `r1_cap.py` and `docs/runs/2026-12-11/scripts/dist_accept.py`:
 
-| budget | runs | Accepted before | Accepted after | lost | costlier | gate work, changed terms | wasm bytes |
+| budget | runs | Accepted before | Accepted after | lost | costlier | gate work, changed terms | wasm bytes, changed terms |
 |---|---|---|---|---|---|---|---|
-| 2^21 (production) | `2026-12-11-dist-pipe-base`, `-after` | 1619 | 1801 | 0 | 0 | 0.256 (882 terms) | 0.406 |
-| 2^23 | `2026-12-11-dist-pipe-base23`, `-after23` | 1802 | 1806 | 0 | 0 | 0.254 (1064 terms) | 0.351 |
+| 2^21 (production) | `2026-12-11-dist-pipe-base`, `-after` | 1619 | 1801 | 0 | 0 | 0.256 (882 terms) | 0.327 |
+| 2^23 | `2026-12-11-dist-pipe-base23`, `-after23` | 1802 | 1806 | 0 | 0 | 0.254 (1064 terms) | 0.300 |
 
 At the production budget 178 terms move from `NotCovered` (over the work budget) to `Accepted` and 5 stay over it; the
-4 terms that compiled from no form (the table cap) are `Accepted`. Per term the work ratio has median 0.583 at 2^21 and
-0.482 at 2^23, least 0.020, and no term costs more. Of the 183 terms accepted over the 2^21 cap at 2^23, 178 come under
-it (the bar was 170; the ratio's bar was 0.30). No term reaches the tree cap. The work is a count
+4 terms that compiled from no form (the table cap) are `Accepted`. Over the changed terms the per-term work ratio has median 0.283 at 2^21 and 0.269 at 2^23 (0.583 and 0.482 over
+every term accepted both ways, the unchanged ones at 1; wasm bytes 0.406 and 0.351 over those), least 0.020, and no
+term costs more. Of the 183 terms accepted over the 2^21 cap at 2^23, 178 come under
+it (the bar was 170; the ratio's bar was 0.30). No term reaches the tree cap: the replay now writes the form installed and the tree size of the specialiser's term
+(run `2026-12-11-dist-pipe-form`, verdict, work and bytes equal to `-after` row by row;
+`docs/runs/2026-12-11/scripts/dist_form.py`), and of the 1806 terms 1153 install specialised, the largest a tree of 498
+nodes against the cap of 16384, and one installs its source though the specialiser changed it, its tree under the cap
+(declined for another reason). The work is a count
 (`tatic_kernel::work`), so the runs needed no quiet machine.
 
 The fuzz tests (run `2026-12-11-dist-suite`): of 1000 random terms 645 specialise, 197 with a distribute step, 564

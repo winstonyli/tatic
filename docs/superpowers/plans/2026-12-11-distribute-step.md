@@ -13,6 +13,9 @@ the result is in `docs/tier-cycle/`, "The distribute step (2026-12-11)".
 - A fourth pin moved outside the plan's list: the over-application fuzz reads 0 of 300 terms over the table cap (4),
   and installs 296 (116).
 - The pipeline baseline has 183 terms accepted over the 2^21 cap at 2^23, where y2's sources had 182.
+- The whole-branch review found no soundness defect; its fixes: the pipeline replay writes the form installed and the
+  specialised tree size (the tree-cap claim had no measurement), an `eval` comparison test for error order, the
+  over-application fuzz pins its install count, and doc wording.
 
 # Distribute step Implementation Plan
 

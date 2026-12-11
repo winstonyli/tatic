@@ -861,7 +861,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   term can be within `jit/compile.rs#MAX_TREE_NODES` as a source and over it once distributed; `try_compile` then
   declines the specialised term and the pipeline installs the source
   (`jit/compile/tests.rs#a_checked_specialisation_that_does_not_compile_falls_back_to_h`). Why parked: not seen: no
-  term of the census reaches the tree cap, and none is lost or costs more (`docs/tier-cycle/`, "The distribute step (2026-12-11)"). Trigger: a census or
+  term of the census reaches the tree cap (largest specialised tree 498; the pipeline replay's form and tree columns,
+  `docs/runs/2026-12-11/scripts/dist_form.py`, count it), and none is lost or costs more (`docs/tier-cycle/`, "The distribute step (2026-12-11)"). Trigger: a census or
   held-out term that installs its source only because its distributed form is over the tree cap. Evidence: the
   finding, verified 2026-12-11. Status: parked.
 - **`reducible` seeing through `if` arms** - what: `((lam (x) (if c (lam (y) A) (lam (y) B))) v a)` with a capturing

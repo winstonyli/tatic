@@ -319,6 +319,7 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
     // other 4 are over the gate's work budget (asserted below, run interpreted).
     const SEEDS: u64 = 300;
     const CAPPED: u32 = 0;
+    const INSTALLED: u32 = 296;
     const TRIALS_PER_SEED: u32 = 12;
     const SAMPLE_VALUES: [i64; 7] = [0, 1, -1, 2, -3, 10, -20];
 
@@ -377,9 +378,9 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
         capped_count == CAPPED,
         "{capped_count}/{SEEDS} well-typed over-application terms need more than the 100 tables a wasm module may have (measured {CAPPED})"
     );
-    assert!(
-        kernel_verified_count > 100,
-        "at least some well-typed over-application terms should get a kernel-checked proof -- check the gate's reach over over-application"
+    assert_eq!(
+        kernel_verified_count, INSTALLED,
+        "the count of well-typed over-application terms with a kernel-checked proof moved -- check the gate's reach over over-application"
     );
     assert_no_ir_failures();
 }

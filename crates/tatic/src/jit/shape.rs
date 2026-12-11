@@ -121,8 +121,8 @@ pub(crate) enum Shape {
     /// fragment. The specialiser distributes an `If`-headed call's arguments
     /// into its arms (`verify/spec_check.rs`, `Step::Dist`), so such a call
     /// reaches a reader only when no checked specialisation removed it (a
-    /// limit cut the trace, or the specialised term declined and the source
-    /// compiled).
+    /// limit cut the trace, or the specialiser left the source alone: over
+    /// `MAX_NODES` or open).
     OtherCall,
     Var(u32),
     Lit(i64),

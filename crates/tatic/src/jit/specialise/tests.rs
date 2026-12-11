@@ -514,3 +514,31 @@ fn a_trace_cut_at_max_steps_mid_spine_is_a_valid_prefix() {
     assert_eq!(sp.term, parsed(&format!("(lam (z) (add {reduced} ((if (lt z 0) ({f} 1) ({g} 1)) 2)))")).1);
     assert!(crate::jit::compile::try_compile(&sp.store, sp.term).is_none(), "the term still holds an if-headed call");
 }
+
+#[test]
+fn a_distributed_call_fails_and_answers_as_its_source_does() {
+    use crate::lang::eval::apply_term;
+    // (source, whether it fails): the condition fails before the argument would; the condition is no `Int`; the taken
+    // arm is no function and the argument fails first; the taken arm is no function; and one that answers
+    let rows = [
+        ("((if (div 1 0) (lam (y) y) (lam (y) (add y 1))) (mod 2 0))", true),
+        ("((if (lam (x) x) (lam (y) y) (lam (y) (add y 1))) (div 2 0))", true),
+        ("((if (lt 0 1) 5 (lam (y) y)) (div 2 0))", true),
+        ("((if (lt 0 1) 5 (lam (y) y)) 7)", true),
+        ("((if (lt 1 0) 5 (lam (y) (add y 1))) (add 3 4))", false),
+    ];
+    for (src, fails) in rows {
+        let (s, h) = parsed(src);
+        let sp = specialise_checked(&s, h);
+        assert!(kinds(&sp.trace).contains('D'), "{src}");
+        let (want, got) = (apply_term(&s, h, &[]), apply_term(&sp.store, sp.term, &[]));
+        assert_eq!(want.is_err(), fails, "{src}: {want:?}");
+        assert_eq!(got, want, "{src}");
+    }
+    // the first row's error is the condition's, the third's the argument's: both `DivisionError`, so tell the first
+    // apart by a condition that fails another way
+    let (s, h) = parsed("((if (lam (x) x) 5 6) (div 2 0))");
+    let sp = specialise_checked(&s, h);
+    assert_eq!(apply_term(&sp.store, sp.term, &[]), Err(crate::lang::eval::EvalError::TypeError));
+    assert_eq!(apply_term(&s, h, &[]), Err(crate::lang::eval::EvalError::TypeError));
+}

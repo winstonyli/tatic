@@ -3,7 +3,9 @@
 //! wasm size of each term are compared per term. Run it through `run.ps1` (RUNS.md):
 //! `TATIC_REPLAY_IN=<census.tsv> TATIC_REPLAY_OUT=<out.tsv> [TATIC_REPLAY_BUDGET=<work>] [TATIC_REPLAY_PIPELINE=1] cargo
 //! test -p tatic --lib -j 4 -- --ignored census_replay`. With `TATIC_REPLAY_PIPELINE` set, each term goes through
-//! `compile_specialised` and the gate checks the term it installs.
+//! `compile_specialised` and the gate checks the term it installs; each row then ends with the form installed
+//! (`specialised` or `source`) and the tree size of the specialiser's own term (0 when its trace is empty), so a term
+//! that fell back to its source past the tree cap can be counted.
 
 use std::io::Write;
 
@@ -18,8 +20,9 @@ fn cell(s: &str) -> String {
 
 /// `(verdict, reason, work, wasm bytes)` of the term `text`, parsed and compiled and gated on a checker-sized stack:
 /// `NotCompiled` where `try_compile` declines. With `pipeline`, it compiles through `compile_specialised` and gates the
-/// term that installs (the specialised one if any, else the source).
-fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, String, u64, usize) {
+/// term that installs (the specialised one if any, else the source); the last cell is then `\t<form>\t<tree>`, the
+/// form installed and the tree size of the specialiser's term (0 for an empty trace), and empty otherwise.
+fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, String, u64, usize, String) {
     let (text, want) = (text.to_string(), want.to_string());
     std::thread::Builder::new()
         .stack_size(tatic_kernel::CHECK_STACK)
@@ -27,31 +30,40 @@ fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, Strin
             let mut s = TermStore::new();
             let h = crate::lang::syntax::parse(&mut s, &text).unwrap_or_else(|e| panic!("`{text}` does not parse: {e:?}"));
             assert_eq!(h.to_hex().as_str(), want, "the term `{text}` is not the row's");
+            let mut tail = String::new();
             let compiled = if pipeline {
+                let sp = crate::jit::specialise::specialise(&s, h);
+                let tree = if sp.trace.is_empty() { 0 } else { crate::jit::compile::tree_size(&sp.store, sp.term) };
                 compile_specialised(&s, h).map(|c| match c.specialised {
-                    Some((ps, pt)) => (ps, pt, c.frag),
-                    None => (s, h, c.frag),
+                    Some((ps, pt)) => {
+                        tail = format!("\tspecialised\t{tree}");
+                        (ps, pt, c.frag)
+                    }
+                    None => {
+                        tail = format!("\tsource\t{tree}");
+                        (s, h, c.frag)
+                    }
                 })
             } else {
                 try_compile(&s, h).map(|frag| (s, h, frag))
             };
-            let Some((s, h, frag)) = compiled else { return ("NotCompiled".into(), String::new(), 0, 0) };
+            let Some((s, h, frag)) = compiled else { return ("NotCompiled".into(), String::new(), 0, 0, tail) };
             let bytes = wat::parse_str(frag.wat()).map_or(0, |b| b.len());
             let w0 = tatic_kernel::work();
             let v = gate_within(budget, tatic_wasm::wasm::table(), &s, h, &frag);
             let work = tatic_kernel::work() - w0;
             match v {
-                Verdict::Accepted => ("Accepted".into(), String::new(), work, bytes),
-                Verdict::Rejected(layer, why) => (format!("Rejected({layer:?})"), cell(&why), work, bytes),
-                Verdict::NotCovered(why) => ("NotCovered".into(), cell(&why), work, bytes),
+                Verdict::Accepted => ("Accepted".into(), String::new(), work, bytes, tail),
+                Verdict::Rejected(layer, why) => (format!("Rejected({layer:?})"), cell(&why), work, bytes, tail),
+                Verdict::NotCovered(why) => ("NotCovered".into(), cell(&why), work, bytes, tail),
             }
         })
         .unwrap()
         .join()
-        .unwrap_or_else(|_| ("Panicked".into(), String::new(), 0, 0))
+        .unwrap_or_else(|_| ("Panicked".into(), String::new(), 0, 0, String::new()))
 }
 
-/// Writes `hash\tverdict\treason\twork\twasm_bytes` for each row of `TATIC_REPLAY_IN` (the hash first, the printed term
+/// Writes `hash\tverdict\treason\twork\twasm_bytes` (and, through the pipeline, `\tform\ttree`) for each row of `TATIC_REPLAY_IN` (the hash first, the printed term
 /// last, tab-separated) to `TATIC_REPLAY_OUT`; the budget is `TATIC_REPLAY_BUDGET`, else `MAX_GATE_WORK`.
 #[test]
 #[ignore = "reads TATIC_REPLAY_IN; a replay of a census, not a check"]
@@ -64,8 +76,8 @@ fn census_replay() {
     let mut rows = 0;
     for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
         let (hash, term) = (line.split('\t').next().unwrap(), line.rsplit('\t').next().unwrap());
-        let (verdict, why, work, bytes) = replay(term, hash, budget, pipeline);
-        writeln!(out, "{hash}\t{verdict}\t{why}\t{work}\t{bytes}").unwrap();
+        let (verdict, why, work, bytes, tail) = replay(term, hash, budget, pipeline);
+        writeln!(out, "{hash}\t{verdict}\t{why}\t{work}\t{bytes}{tail}").unwrap();
         out.flush().unwrap();
         rows += 1;
     }
@@ -79,7 +91,8 @@ fn a_pipeline_replay_gates_the_term_the_pipeline_installs() {
     let mut s = TermStore::new();
     let h = crate::support::samples::over_application_pap_producing_root(&mut s);
     let (text, hex) = (crate::lang::syntax::print(&s, h), h.to_hex().as_str().to_string());
-    let (verdict, why, work, bytes) = replay(&text, &hex, MAX_GATE_WORK, true);
+    let (verdict, why, work, bytes, tail) = replay(&text, &hex, MAX_GATE_WORK, true);
     assert_eq!((verdict.as_str(), why.as_str()), ("Accepted", ""));
+    assert!(tail.starts_with("\tspecialised\t") && tail != "\tspecialised\t0", "{tail:?}");
     assert!(work > 0 && bytes > 0, "work {work}, bytes {bytes}");
 }

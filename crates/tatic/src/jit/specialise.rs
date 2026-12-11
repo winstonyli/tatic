@@ -4,8 +4,9 @@
 //! `spec_check::check` can replay it. Nothing here has to be right for the
 //! result to be sound: a wrong step is rejected by the checker, which uses
 //! its own substitution. It only has to be right for the result to be
-//! fast. The policy is in the spec's "Specialiser policy"
-//! (`docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`).
+//! fast. The βv policy is in the spec's "Specialiser policy"
+//! (`docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`), the
+//! distribute walk in `docs/superpowers/specs/2026-12-11-distribute-step-design.md`.
 
 use crate::verify::spec_check::{MAX_NODES, MAX_STEPS, Step};
 use crate::jit::shape::{peel_abs, unwind_app_spine as unwind};
@@ -20,7 +21,8 @@ pub struct Specialised {
     pub trace: Vec<Step>,
 }
 
-/// Reduces, innermost first, every application spine the policy allows,
+/// Reduces, innermost first, every application spine the policy allows, and
+/// distributes every spine headed by an `if` into its arms (`distribute`),
 /// until none is left or a limit (`MAX_STEPS`, `MAX_NODES`) is reached.
 ///
 /// `spec_check::check` rejects a source with more than `MAX_NODES` nodes or
