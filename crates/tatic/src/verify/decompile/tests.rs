@@ -22,6 +22,14 @@ fn pipeline_module(name: &str, s: TermStore, h: Hash) -> (TermStore, Hash, Modul
     (s, h, m)
 }
 
+/// The modules of a corpus term to mutate, each with the hash it decompiles to: the one the pipeline installs and,
+/// where specialisation changed the term, the source's own, which keeps the closures the specialiser removes.
+fn mutation_subjects(name: &'static str, s: TermStore, h: Hash) -> Vec<(&'static str, Hash, Module)> {
+    let own = crate::jit::compile::build(&s, h).map(|b| (name, h, b.0));
+    let (_, installed, m) = pipeline_module(name, s, h);
+    std::iter::once((name, installed, m)).chain(own.filter(|o| o.1 != installed)).collect()
+}
+
 #[test]
 fn every_built_corpus_module_decompiles_to_its_source_hash() {
     // No false alarms on the real corpus: a correct compilation must
@@ -200,13 +208,20 @@ fn retarget(i: &mut usize, up: bool, combinators: &[Func]) -> bool {
     true
 }
 
-/// Whether `a` and `b` are the same node, or closures of equal combinators over the same environment: each lambda
-/// occurrence is its own combinator (stage 2), so two equal ones in the arms of an `If` are two positions that mean the
-/// same, and exchanging them is no mutation.
+/// Whether `a` and `b` are the same node once every combinator index is read as its combinator: each lambda
+/// occurrence is its own combinator (stage 2), so two equal ones in the arms of an `If`, made or called, are two
+/// positions that mean the same, and exchanging them is no mutation.
 fn same_value(a: &Node, b: &Node, combinators: &[Func]) -> bool {
+    fn canon(n: &mut Node, combinators: &[Func]) {
+        if let Node::MakeClosure { f, .. } | Node::CallKnown { f, .. } = n {
+            *f = combinators.iter().position(|c| *c == combinators[*f]).expect("a combinator equals itself");
+        }
+        n.children_mut().into_iter().for_each(|c| canon(c, combinators));
+    }
+    let (mut a, mut b) = (a.clone(), b.clone());
+    canon(&mut a, combinators);
+    canon(&mut b, combinators);
     a == b
-        || matches!((a, b), (Node::MakeClosure { f: fa, env: ea }, Node::MakeClosure { f: fb, env: eb })
-            if ea == eb && combinators[*fa] == combinators[*fb])
 }
 
 /// Applies mutation `variant` (an index into `KINDS`) to `n`. Returns
@@ -292,8 +307,7 @@ fn every_single_point_mutation_of_a_built_module_is_rejected() {
     // the gate would accept a module that means something else.
     let mut applied = 0usize;
     let mut kinds_seen = HashSet::new();
-    for (name, s, h) in crate::support::samples::corpus() {
-        let (_, h, m) = pipeline_module(name, s, h);
+    for (name, h, m) in crate::support::samples::corpus().into_iter().flat_map(|(name, s, h)| mutation_subjects(name, s, h)) {
         for fi in 0..m.funcs().count() {
             let nodes = preorder_len(&m.funcs().nth(fi).unwrap().body);
             for k in 0..nodes {

@@ -312,12 +312,13 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
     // The well-typed counterpart to `gen_over_applied`: `gen_over_application_block` is called directly, so a
     // regression in over-application's compile or proof support shows as a compilation or kernel-verification rate
     // drop, not hidden behind the "agree" check a term that fell back to the interpreter satisfies trivially.
-    // Every seed compiles except those whose module needs more than the 100 tables wasm allows (`lower` declines them,
-    // `compile::Decline::TableCap`): 4 of the 300, by decision 2026-12-05 (the cap stays, the terms run interpreted). Each
-    // seed is compiled directly, since `jit.stats.compiled` counts installs: 116 of the 300 install (run
-    // 2026-12-05-cc-s3-fix-fuzz) and the other 180 are over the gate's work budget (asserted below, run interpreted).
+    // Every seed compiles. A module that needs more than the 100 tables wasm allows is declined (`lower`,
+    // `compile::Decline::TableCap`; the cap stays by decision 2026-12-05): none of the 300 since the specialiser
+    // distributes calls headed by an `if` (4 before it). Each seed is compiled directly, since `jit.stats.compiled`
+    // counts installs: 296 of the 300 install (run 2026-12-11-dist-overapp-fuzz; 116 before the distribute step) and the
+    // other 4 are over the gate's work budget (asserted below, run interpreted).
     const SEEDS: u64 = 300;
-    const CAPPED: u32 = 4;
+    const CAPPED: u32 = 0;
     const TRIALS_PER_SEED: u32 = 12;
     const SAMPLE_VALUES: [i64; 7] = [0, 1, -1, 2, -3, 10, -20];
 
@@ -371,6 +372,7 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
         }
     }
 
+    eprintln!("over-application fuzz: {kernel_verified_count}/{SEEDS} installed, {capped_count} over the table cap");
     assert!(
         capped_count == CAPPED,
         "{capped_count}/{SEEDS} well-typed over-application terms need more than the 100 tables a wasm module may have (measured {CAPPED})"
@@ -408,7 +410,7 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
     const SEEDS: u64 = 1000;
     const SAMPLE_VALUES: [i64; 7] = [0, 1, -1, 2, -3, 10, -20];
     let engine = wasmtime::Engine::default();
-    let (mut specialised, mut compiled, mut compiled_specialised, mut ran, mut declined) = (0u32, 0u32, 0u32, 0u32, 0u32);
+    let (mut specialised, mut distributed, mut compiled, mut compiled_specialised, mut ran, mut declined) = (0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x5BEC_1A11_u64 ^ seed);
         let mut s = TermStore::new();
@@ -459,6 +461,9 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
         if !sp.trace.is_empty() {
             specialised += 1;
         }
+        if sp.trace.iter().any(|t| matches!(t, spec_check::Step::Dist { .. })) {
+            distributed += 1;
+        }
         let c = compile::compile_specialised(&s, h);
         if let Some(c) = &c {
             compiled += 1;
@@ -479,8 +484,9 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
                 *a = SAMPLE_VALUES[rng.below(SAMPLE_VALUES.len() as u32) as usize];
             }
             let interpreted = eval::apply_term(&s, h, &args);
-            // Exact equality, including which error: βv moves only values,
-            // which have no effects, so it can't reorder or remove an error.
+            // Exact equality, including which error: βv moves only values, which have no effects, and a distribute
+            // step keeps `eval`'s order (the condition, the arm, then the argument once), so neither can reorder or
+            // remove an error.
             assert_eq!(eval::apply_term(&sp.store, sp.term, &args), interpreted, "seed={seed} trial={trial} args={args:?}");
             // The JIT, gate and all, whether or not the term is typed.
             let jitted = jit.apply(&s, h, &args);
@@ -517,7 +523,8 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
             }
         }
     }
-    eprintln!("specialisation fuzz: {specialised}/{SEEDS} terms specialised, {compiled} compiled ({compiled_specialised} from h'), {ran} compiled runs compared, {declined} compiled but ill-typed");
+    eprintln!("specialisation fuzz: {specialised}/{SEEDS} terms specialised, {compiled} compiled ({compiled_specialised} from h'), {ran} compiled runs compared, {declined} compiled but ill-typed, {distributed} with a distribute step");
+    assert!(distributed > 0, "no random term met a distribute step");
     assert!(declined > 0, "no ill-typed term compiled, so the typing gate went untested");
     assert!(specialised > SEEDS as u32 / 4, "too few terms specialised ({specialised}/{SEEDS}); check gen_redex_rich");
     assert!(compiled_specialised > SEEDS as u32 / 10, "too few specialised terms compiled ({compiled_specialised}/{SEEDS})");

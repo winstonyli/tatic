@@ -228,8 +228,26 @@ fn bump_one_leaf(s: &mut TermStore, t: Hash) -> Option<Hash> {
     Some(replace_all(s, t, leaf, bumped, &mut HashMap::new()))
 }
 
+/// `step`'s kind on another redex.
+fn retargeted(step: Step, redex: Hash) -> Step {
+    match step {
+        Step::BetaV { .. } => Step::BetaV { redex },
+        Step::Eta { .. } => Step::Eta { redex },
+        Step::Dist { .. } => Step::Dist { redex },
+    }
+}
+
 #[test]
 fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim() {
+    // the corpus holds distribute steps for the mutants below to act on
+    let dists = |name: &str| {
+        crate::support::samples::corpus()
+            .into_iter()
+            .find(|(n, ..)| *n == name)
+            .map(|(_, s, h)| crate::jit::specialise::specialise(&s, h).trace.iter().filter(|t| matches!(t, Step::Dist { .. })).count())
+    };
+    assert!(dists("over_application_if_between_closures") > Some(0));
+    assert!(dists("tail_recursive_loop_with_if_between_closures_self_call_arg") > Some(0));
     let mut counts = [0usize; 5];
     // How many mutants of each kind `check` accepted. For kinds 2 and
     // 3 that is allowed, but only when a second, independent replay
@@ -277,10 +295,10 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
         // retargeted trace itself reaches the claim.
         let subs = subterms(&s, h);
         for i in 0..t.len() {
-            let Step::BetaV { redex } = t[i] else { continue };
+            let (Step::BetaV { redex } | Step::Dist { redex }) = t[i] else { continue };
             for &other in subs.iter().filter(|&&u| u != redex).take(8) {
                 let mut m = t.clone();
-                m[i] = Step::BetaV { redex: other };
+                m[i] = retargeted(t[i], other);
                 if check(&s, h, &m, sp.term).is_ok() {
                     tolerated[2] += 1;
                     assert_eq!(

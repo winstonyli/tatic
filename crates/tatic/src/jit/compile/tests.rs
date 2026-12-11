@@ -573,14 +573,27 @@ fn a_term_with_nothing_to_specialise_compiles_exactly_as_try_compile_does() {
 
 #[test]
 fn a_checked_specialisation_that_does_not_compile_falls_back_to_h() {
-    // `h` is `f 10 3 100`, `f = \a b. if 0 < a then \c. .. else \c. ..`.
-    // Its two βv steps leave `(if 0 < 10 then \c. .. else \c. ..) 100`,
-    // an application headed by an `If`, which `build` doesn't cover.
-    let (s, h) = corpus("over_application_if_between_closures");
+    // `f 10 3 E`, `f = \a b. if 0 < a then \c. .. else \c. ..`, `E` a non-value that is 12287 nodes as a tree and 15 as
+    // a DAG. The specialiser distributes `E` into both arms, so the distributed form, and any curry of it, is over
+    // MAX_TREE_NODES as a tree while the source is under it: `try_compile` declines the specialised term and the
+    // pipeline compiles `h`.
+    let mut t = String::from("(add 1 2)");
+    let mut half = String::new();
+    for i in 0..11 {
+        if i == 10 {
+            half = t.clone();
+        }
+        t = format!("(add {t} {t})");
+    }
+    let mut s = TermStore::new();
+    let h = source(&mut s, &format!("((let (a 10) (lam (b) (if (lt 0 a) (lam (c) (add (add a b) c)) (lam (c) (add (sub a b) c))))) 3 (add {t} {half}))"));
+    assert!(tree_size(&s, h) <= MAX_TREE_NODES, "the source is within the tree cap");
     let sp = crate::jit::specialise::specialise(&s, h);
-    assert!(!sp.trace.is_empty());
+    assert!(sp.trace.iter().any(|t| matches!(t, crate::verify::spec_check::Step::Dist { .. })));
     assert_eq!(crate::verify::spec_check::check(&s, h, &sp.trace, sp.term), Ok(()));
-    assert!(try_compile(&sp.store, sp.term).is_none(), "h' now compiles; this test needs another term");
+    assert!(tree_size(&sp.store, sp.term) > MAX_TREE_NODES, "h' is within the tree cap; this test needs a larger E");
+    assert!(crate::jit::specialise::curry(&sp.store, sp.term).is_none_or(|c| tree_size(&c.store, c.term) > MAX_TREE_NODES));
+    assert!(try_compile(&sp.store, sp.term).is_none());
     let c = compile_specialised(&s, h).expect("h compiles");
     assert!(c.specialised.is_none());
     assert_eq!(c.frag.wat(), try_compile(&s, h).unwrap().wat());

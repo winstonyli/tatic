@@ -135,16 +135,20 @@ fn left_mod_chain(d: usize) -> String {
 /// `src` at depths 16, 32, 64 is accepted, and its check and build work (`tatic_kernel::work`) each grow under 2.2x per
 /// doubling of depth.
 fn assert_linear(name: &str, src: fn(usize) -> String) {
-    assert_linear_in(name, [16, 32, 64].map(|d| (d as u64, src(d))));
+    assert_linear_in(name, compiled, [16, 32, 64].map(|d| (d as u64, src(d))));
 }
 
-/// Each `(size, source)` row is accepted, and its check and build work grow under 1.1 times the growth of its size from
-/// the row before, asserted as each row is measured, so a superlinear walk fails at the first row it breaks.
-fn assert_linear_in<const R: usize>(name: &str, rows: [(u64, String); R]) {
+/// A way to a term's fragment: `compiled` (what the pipeline installs) or `unspecialised` (the source's own).
+type Subject = fn(&dyn Fn(&mut TermStore) -> Hash) -> (TermStore, Hash, CompiledFragment);
+
+/// Each `(size, source)` row, compiled by `subject`, is accepted, and its check and build work grow under 1.1 times the
+/// growth of its size from the row before, asserted as each row is measured, so a superlinear walk fails at the first
+/// row it breaks.
+fn assert_linear_in<const R: usize>(name: &str, subject: Subject, rows: [(u64, String); R]) {
     let mut w: Vec<(u64, bool, u64, u64)> = vec![];
     for (n, src) in rows {
         let (ok, check, build) = big(move || {
-            let (s, h, frag) = compiled(&move |s: &mut TermStore| crate::support::samples::source(s, &src));
+            let (s, h, frag) = subject(&move |s: &mut TermStore| crate::support::samples::source(s, &src));
             tatic_kernel::scoped(|| {
                 let b0 = tatic_kernel::work();
                 let (p, st) = built(&s, h, &frag);
@@ -674,12 +678,17 @@ fn extra_calls_in_covered_code_are_rejected_not_uncovered() {
     }
 }
 
-/// `src`'s own (unspecialised) fragment, as `try_compile` makes it: the closures stay in it.
-pub(super) fn uncompiled(src: &str) -> (TermStore, Hash, CompiledFragment) {
+/// The built term's own (unspecialised) fragment, as `try_compile` makes it: the closures stay in it.
+pub(super) fn unspecialised(build: &dyn Fn(&mut TermStore) -> Hash) -> (TermStore, Hash, CompiledFragment) {
     let mut s = TermStore::new();
-    let h = source(&mut s, src);
+    let h = build(&mut s);
     let frag = crate::jit::compile::try_compile(&s, h).expect("compiles");
     (s, h, frag)
+}
+
+/// `unspecialised` for a source text.
+pub(super) fn uncompiled(src: &str) -> (TermStore, Hash, CompiledFragment) {
+    unspecialised(&|s| source(s, src))
 }
 
 /// `frag` with `edit` applied to the code of every record at any depth, an `If`'s arms included.
@@ -766,7 +775,8 @@ fn nested_dispatch_src(depth: usize, pads: usize) -> String {
 fn gate_work_is_linear_in_sequenced_dispatches() {
     let rows = [1, 2, 3].map(|d| {
         let src = nested_dispatch_src(d, 5);
-        let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, &src));
+        // the source's own fragment: the specialiser distributes these calls into `f`'s arms and no dispatch is left
+        let (s, h, frag) = unspecialised(&|s: &mut TermStore| source(s, &src));
         assert!(nests(&s, h), "the module is unary, so the call is read nested");
         let width = frag.records().iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
         assert_eq!(width, 8, "every closure is in the dispatch");
@@ -775,7 +785,7 @@ fn gate_work_is_linear_in_sequenced_dispatches() {
         (calls, src)
     });
     assert_eq!(rows.each_ref().map(|r| r.0), [3, 5, 7], "the dispatches in sequence, and the entry's call");
-    assert_linear_in("sequenced dispatches", rows);
+    assert_linear_in("sequenced dispatches", unspecialised, rows);
 }
 
 /// `src` built and lowered without translation validation, its sources filled in as `try_compile` fills them.
@@ -894,7 +904,8 @@ fn gate_work_by_shape() {
     let mut out = String::new();
     let mut row = |name: String, mk: Box<dyn Fn(&mut TermStore) -> Hash + Send>| {
         let r = big(move || {
-            let (s, h, frag) = compiled(&*mk);
+            // the source's own fragment, so a shape stays the one its row names (the specialiser removes the dispatches)
+            let (s, h, frag) = unspecialised(&*mk);
             let (ok, b, c) = gate_work(&s, h, &frag);
             (ok, crate::jit::compile::tree_size(&s, h), b, c)
         });

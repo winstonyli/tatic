@@ -558,7 +558,7 @@ pub(super) fn retarget(code: &[Ins], name: &'static str, from: i64, to: i64) -> 
 #[test]
 fn step2_scratch_mutants_are_rejected() {
     // a loop whose closure call holds its head in a scratch slot
-    let looped = || compiled(&crate::support::samples::tail_recursive_loop_with_if_between_closures_self_call_arg);
+    let looped = || super::gate::unspecialised(&crate::support::samples::tail_recursive_loop_with_if_between_closures_self_call_arg);
     let (_, _, frag) = looped();
     let recs = frag.records();
     let (pos, e) = recs
@@ -586,7 +586,7 @@ fn step2_scratch_mutants_are_rejected() {
     // wrap; 100; get 0; wrap` becomes the head's node at both reads. (A head that is a bare `local.get` is no mutant:
     // reading a parameter twice is the same word, and the gate rightly accepts it.)
     let row = |name: &'static str| Ins::Row { name, operand: 0 };
-    let held_head = || compiled(&crate::support::samples::over_application_if_between_closures);
+    let held_head = || super::gate::unspecialised(&crate::support::samples::over_application_if_between_closures);
     let head = [konst(10), konst(3), Ins::Call(0)];
     let held = [Ins::Row { name: "local.set", operand: 0 }, get(0), konst(32), row("shr_u"), row("wrap"), konst(100), get(0), row("wrap"), Ins::CallIndirect(0)];
     let twice_head = [konst(32), row("shr_u"), row("wrap"), konst(100), konst(10), konst(3), Ins::Call(0), row("wrap"), Ins::CallIndirect(0)];
@@ -618,7 +618,7 @@ fn step2_scratch_mutants_are_rejected() {
 #[test]
 fn step3_memory_mutants_are_rejected() {
     use crate::support::samples::over_application_if_between_closures;
-    let subject = || compiled(&over_application_if_between_closures);
+    let subject = || super::gate::unspecialised(&over_application_if_between_closures);
     let holds = |e: &Entry, r: &dyn Fn(&Ins) -> bool| {
         let mut found = false;
         tatic_wasm::machine::visit_ins(&e.code, &mut |i| found |= r(i));

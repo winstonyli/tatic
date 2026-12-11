@@ -422,3 +422,95 @@ fn curry_declines_expansions_past_the_step_cap() {
     assert!(curry(&s, h).is_none());
     let _ = crate::jit::compile::compile_specialised(&s, h);
 }
+
+/// The trace as one letter per step: B (βv), E (η), D (distribute).
+fn kinds(trace: &[Step]) -> String {
+    trace.iter().map(|t| match t { Step::BetaV { .. } => 'B', Step::Eta { .. } => 'E', Step::Dist { .. } => 'D' }).collect()
+}
+
+/// `(source, its specialised form, the trace's kinds, the entry arity when the source is typed)`.
+fn dist_rows() -> Vec<(&'static str, &'static str, &'static str, Option<usize>)> {
+    vec![
+        // the head is an `if` only after a βv step
+        ("(lam (z) ((lam (x) (if x (lam (y) (add y 1)) (lam (y) (sub y 1)))) z 7))", "(lam (z) (if z (add 7 1) (sub 7 1)))", "BDBB", Some(1)),
+        // nested `if`s: the outer step first
+        ("(lam (z) ((if (lt z 0) (if (eq z 5) (lam (y) (add y 1)) (lam (y) (add y 2))) (lam (y) (add y 3))) 7))",
+         "(lam (z) (if (lt z 0) (if (eq z 5) (add 7 1) (add 7 2)) (add 7 3)))", "DDBBB", Some(1)),
+        // If(c, J, J): one step for both arms
+        ("(lam (z) ((if (lt z 0) (if (eq z 1) (lam (y) y) (lam (y) (add y 1))) (if (eq z 1) (lam (y) y) (lam (y) (add y 1)))) 7))",
+         "(lam (z) (if (lt z 0) (if (eq z 1) 7 (add 7 1)) (if (eq z 1) 7 (add 7 1))))", "DDBB", Some(1)),
+        // inside a `Rec` body
+        ("(rec f (n) (if (le n 0) n ((if (lt n 5) (lam (y) (f (sub y 1))) (lam (y) (f (sub y 2)))) n)))",
+         "(rec f (n) (if (le n 0) n (if (lt n 5) (f (sub n 1)) (f (sub n 2)))))", "DBB", Some(1)),
+        // a constant condition leaves an ill-typed arm dead
+        ("((if (lt 0 1) (lam (y) (add y 1)) 5) 7)", "(if (lt 0 1) (add 7 1) (5 7))", "DB", Some(0)),
+        // variable arms: called parameters, so untyped
+        ("(lam (f g x) ((if (lt x 0) f g) x))", "(lam (f g x) (if (lt x 0) (f x) (g x)))", "D", None),
+    ]
+}
+
+#[test]
+fn if_headed_calls_distribute_to_their_hand_built_forms() {
+    for (src, want, steps, _) in dist_rows() {
+        let (s, h) = parsed(src);
+        let sp = specialise_checked(&s, h);
+        assert_eq!(sp.term, parsed(want).1, "{src}");
+        assert_eq!(kinds(&sp.trace), steps, "{src}");
+    }
+}
+
+#[test]
+fn distributed_forms_are_typed_whenever_their_sources_are() {
+    for (src, _, _, arity) in dist_rows() {
+        let Some(arity) = arity else { continue };
+        let (s, h) = parsed(src);
+        let sp = specialise_checked(&s, h);
+        assert!(crate::verify::typing::well_typed(&s, h, arity).is_some(), "the source is typed: {src}");
+        assert!(crate::verify::typing::well_typed(&sp.store, sp.term, arity).is_some(), "the distributed form is typed: {src}");
+    }
+}
+
+/// `distribute` on `h`'s outer spine (`h` = `(lam (z) spine)`), bypassing the search: the search is innermost first,
+/// so it reduces these redexes before the outer spine, and only a direct call reaches the walk with them in place.
+fn walk_outer(src: &str) -> (TermStore, Hash, Hash, Vec<Step>) {
+    let (mut s, h) = parsed(src);
+    let &Term::Abs(spine) = s.resolve(h) else { panic!("{src} is not a lambda") };
+    let (head, args) = unwind(&s, spine);
+    let mut trace = Vec::new();
+    let out = distribute(&mut s, h, head, &args, &mut trace).expect("under the limits");
+    (s, h, out, trace)
+}
+
+#[test]
+fn the_walk_reads_each_redex_off_the_current_head() {
+    let (f, g) = ("(lam (p q) (add p q))", "(lam (p q) (sub p q))");
+    // the second argument holds the first's redex: the first step rewrites it there too
+    let head = format!("(if (lt z 0) {f} {g})");
+    let d = format!("(if (lt z 0) ({f} 7) ({g} 7))");
+    let rows = [
+        (format!("(lam (z) ({head} 7 ({head} 7)))"), format!("(lam (z) (if (lt z 0) ({f} 7 {d}) ({g} 7 {d})))"), "DD"),
+        // an arm holds an equal copy of an earlier redex (a closed `J 7`, so its hash is the same under the binder)
+        (format!("(lam (z) ((if (lt z 0) (if (lt 0 1) {f} {g}) (lam (y) (add y ((if (lt 0 1) {f} {g}) 7)))) 7))"),
+         format!("(lam (z) (if (lt z 0) (if (lt 0 1) ({f} 7) ({g} 7)) ((lam (y) (add y (if (lt 0 1) ({f} 7) ({g} 7)))) 7)))"), "DD"),
+    ];
+    for (src, want, steps) in rows {
+        let (s, h, out, trace) = walk_outer(&src);
+        assert_eq!(kinds(&trace), steps, "{src}");
+        assert_eq!(out, parsed(&want).1, "{src}");
+        assert_eq!(check(&s, h, &trace, out), Ok(()), "{src}");
+    }
+}
+
+#[test]
+fn a_trace_cut_at_max_steps_mid_spine_is_a_valid_prefix() {
+    // MAX_STEPS - 1 βv redexes ahead of a two-argument if-headed call: the first argument's step is the last one the
+    // budget allows, and the second argument stays on the new head
+    let ahead = (0..MAX_STEPS - 1).map(|i| format!("((lam (x) x) {i})")).reduce(|a, b| format!("(add {a} {b})")).unwrap();
+    let (f, g) = ("(lam (p q) (add p q))", "(lam (p q) (sub p q))");
+    let (s, h) = parsed(&format!("(lam (z) (add {ahead} ((if (lt z 0) {f} {g}) 1 2)))"));
+    let sp = specialise_checked(&s, h);
+    assert_eq!(kinds(&sp.trace), format!("{}D", "B".repeat(MAX_STEPS - 1)));
+    let reduced = (0..MAX_STEPS - 1).map(|i| i.to_string()).reduce(|a, b| format!("(add {a} {b})")).unwrap();
+    assert_eq!(sp.term, parsed(&format!("(lam (z) (add {reduced} ((if (lt z 0) ({f} 1) ({g} 1)) 2)))")).1);
+    assert!(crate::jit::compile::try_compile(&sp.store, sp.term).is_none(), "the term still holds an if-headed call");
+}

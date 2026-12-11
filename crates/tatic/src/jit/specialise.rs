@@ -1,5 +1,6 @@
 //! The untrusted half of closure specialisation. It rewrites a term by βv
-//! steps that inline known closures, and records each step so
+//! steps that inline known closures, and distribute steps that push a call's
+//! arguments into the arms of the `if` at its head, and records each step so
 //! `spec_check::check` can replay it. Nothing here has to be right for the
 //! result to be sound: a wrong step is rejected by the checker, which uses
 //! its own substitution. It only has to be right for the result to be
@@ -41,6 +42,18 @@ pub fn specialise(store: &TermStore, h: Hash) -> Specialised {
     }
     'spines: while let Some(spine) = find_spine(&s, cur) {
         let (mut head, mut args) = unwind(&s, spine);
+        if matches!(s.resolve(head), Term::If(..)) {
+            match distribute(&mut s, cur, head, &args, &mut trace) {
+                Ok(next) => {
+                    cur = next;
+                    continue;
+                }
+                Err(next) => {
+                    cur = next;
+                    break 'spines;
+                }
+            }
+        }
         let k = count_abs(&s, head).min(args.len());
         for i in 0..k {
             if trace.len() == MAX_STEPS {
@@ -94,9 +107,66 @@ fn peel(s: &TermStore, mut t: Hash, k: usize) -> Hash {
     t
 }
 
-/// The first reducible maximal spine, visiting arguments before the spine
-/// that takes them. So when a spine is judged, its arguments have already
-/// been reduced as far as they can be.
+/// Whether the spine's head is an `If`: a call `distribute` pushes into the arms.
+fn if_headed(s: &TermStore, spine: Hash) -> bool {
+    matches!(s.resolve(unwind(s, spine).0), Term::If(..))
+}
+
+/// `App(If(c, t, e), a)` as `If(c, App(t, a), App(e, a))`, built with this file's own constructors.
+fn dist_contract(s: &mut TermStore, redex: Hash) -> Hash {
+    let &Term::App(f, a) = s.resolve(redex) else { unreachable!("a distribute redex is an application") };
+    let &Term::If(c, t, e) = s.resolve(f) else { unreachable!("a distribute redex is headed by an if") };
+    let (ta, ea) = (s.app(t, a), s.app(e, a));
+    s.if_(c, ta, ea)
+}
+
+/// The first node, in pre-order from `t` (the then-arm before the else-arm) and descending only through `if` arms,
+/// that is an `App(F, a)` with `F` an `if`. Each node is visited once.
+fn next_dist(s: &TermStore, t: Hash, a: Hash, seen: &mut HashSet<Hash>) -> Option<Hash> {
+    if !seen.insert(t) {
+        return None;
+    }
+    match *s.resolve(t) {
+        Term::App(f, x) if x == a && matches!(s.resolve(f), Term::If(..)) => Some(t),
+        Term::If(_, th, el) => next_dist(s, th, a, seen).or_else(|| next_dist(s, el, a, seen)),
+        _ => None,
+    }
+}
+
+/// Distributes the arguments of the `if`-headed spine `App^n(head, args)` of `cur` into its arms, one argument at a
+/// time, one `Step::Dist` per `if` under that argument, outermost first. For argument `i` the walk starts at
+/// `t = App(head, args[i])` and always reads the next redex off the current `t`: a step rewrites every occurrence of
+/// its redex, in `cur`, in `t` and in the arguments still to come. `Ok` is the term with every argument through, `Err`
+/// the term after the last step a limit (`MAX_STEPS`, `MAX_NODES`) allowed; the trace so far is a valid prefix.
+fn distribute(s: &mut TermStore, mut cur: Hash, mut head: Hash, args: &[Hash], trace: &mut Vec<Step>) -> Result<Hash, Hash> {
+    let mut args = args.to_vec();
+    for i in 0..args.len() {
+        let mut t = s.app(head, args[i]);
+        while let Some(redex) = next_dist(s, t, args[i], &mut HashSet::new()) {
+            if trace.len() == MAX_STEPS {
+                return Err(cur);
+            }
+            let contracted = dist_contract(s, redex);
+            let next = replace(s, cur, redex, contracted, &mut HashMap::new());
+            if size(s, next) > MAX_NODES {
+                return Err(cur);
+            }
+            trace.push(Step::Dist { redex });
+            cur = next;
+            let mut memo = HashMap::new();
+            t = replace(s, t, redex, contracted, &mut memo);
+            for a in &mut args[i + 1..] {
+                *a = replace(s, *a, redex, contracted, &mut memo);
+            }
+        }
+        head = t;
+    }
+    Ok(cur)
+}
+
+/// The first maximal spine that is reducible or headed by an `if`, visiting
+/// arguments before the spine that takes them. So when a spine is judged, its
+/// arguments have already been reduced as far as they can be.
 fn find_spine(s: &TermStore, t: Hash) -> Option<Hash> {
     // `seen` skips a `(hash, in_fn_pos)` already visited. That is right only
     // because hashes are content hashes: an equal hash is an equal
@@ -110,7 +180,7 @@ fn find_spine(s: &TermStore, t: Hash) -> Option<Hash> {
         match *s.resolve(t) {
             Term::App(f, a) => go(s, a, false, seen, memos)
                 .or_else(|| go(s, f, true, seen, memos))
-                .or_else(|| (!in_fn_pos && reducible(s, t, memos)).then_some(t)),
+                .or_else(|| (!in_fn_pos && (reducible(s, t, memos) || if_headed(s, t))).then_some(t)),
             ref u => u.subterms().find_map(|(c, _)| go(s, c, false, seen, memos)),
         }
     }
@@ -517,29 +587,31 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
 /// oracle: `check` accepting a mutated trace is not, by itself, proof the
 /// mutant reaches the claim by anything other than an accident of the
 /// checker; this gives the test a way to confirm the claim independently.
-/// `None` if any step fails to replay (the redex is absent, isn't
-/// `App(Abs(_), _)`, or its argument isn't a value).
+/// `None` if any step fails to replay (the redex is absent or off its
+/// kind's shape, or a βv argument isn't a value) or is an `Eta`.
 #[cfg(test)]
 pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(TermStore, Hash)> {
-    fn contains(s: &TermStore, t: Hash, target: Hash) -> bool {
-        if t == target {
-            return true;
-        }
-        s.resolve(t).subterms().any(|(c, _)| contains(s, c, target))
+    fn contains(s: &TermStore, t: Hash, target: Hash, seen: &mut HashSet<Hash>) -> bool {
+        t == target || (seen.insert(t) && s.resolve(t).subterms().any(|(c, _)| contains(s, c, target, seen)))
     }
     let mut s = TermStore::new();
     let mut cur = import(store, &mut s, h, &mut HashMap::new());
     for step in trace {
-        let &Step::BetaV { redex } = step else { return None };
-        if !contains(&s, cur, redex) {
+        let redex = step.redex();
+        if !contains(&s, cur, redex, &mut HashSet::new()) {
             return None;
         }
         let &Term::App(f, a) = s.resolve(redex) else { return None };
-        let &Term::Abs(body) = s.resolve(f) else { return None };
-        if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
-            return None;
-        }
-        let contracted = instantiate(&mut s, body, a);
+        let contracted = match (step, s.resolve(f)) {
+            (Step::BetaV { .. }, &Term::Abs(body)) => {
+                if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
+                    return None;
+                }
+                instantiate(&mut s, body, a)
+            }
+            (Step::Dist { .. }, Term::If(..)) => dist_contract(&mut s, redex),
+            _ => return None,
+        };
         cur = replace(&mut s, cur, redex, contracted, &mut HashMap::new());
     }
     Some((s, cur))
