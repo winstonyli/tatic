@@ -843,9 +843,20 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   (`gate/reach.rs`, `Shape::OtherCall`), so 0.128 over all 984 needs that shape too (t2). If built, the shape the survey ranked first is a canonical form the checker applies itself
   (`crates/tatic/src/verify/spec_check.rs`; choices in the trace, decreasing confluent rewrites in the checker), not
   new step kinds; its confluence is argued, not proved. Arithmetic identities (`(mul x 2)` against `(add x x)`) need a
-  law step that church-bv cannot state (no `mul`). Trigger: a consumer for the specialised hash, or a workload whose
-  terms sit over the gate's work cap for a literal branch. Evidence: the runs above, verified 2026-12-10. Status:
-  parked by decision (q1, 2026-12-10).
+  law step that church-bv cannot state (no `mul`). Re-measured on top of the distribute step of "Calls headed by an
+  `if`" (z3, 2026-12-11, untrusted; `distfold_report` of the spike patch, runs `2026-12-11-z3-distfold-report`,
+  `-z3-pipe2-a`, `-z3-pipe2-dist`, `-z3-pipe2-distfold`, same compare scripts): specialise, distribute and fold to a
+  fixpoint differs from specialise and distribute alone on 1215 of the 1806 census terms, settles within 12 rounds on
+  all and leaves no `if` on a bare literal; all 1215 compile (1030 as they stand, 185 once curried), where the
+  distributed terms left one out. Through the whole pipeline at a 2^23 budget all 1215 are `Accepted` (1214
+  distributed only, 1211 from the sources); gate work is 0.564 of the distributed terms' (median 0.733, least 0.006;
+  3 terms cost more, at most 1.888) and 0.149 of the sources' (median 0.190, none more), wasm bytes 0.623 and 0.199,
+  and the terms over the 2^21 cap go 182, 4, 0. So with the distribute step neither reason for parking holds as
+  measured: the gain is not small and no folded term stops compiling. The census is mostly fuzz terms, dense in
+  literals, so the share on other programs is not known, and the fold still has no certificate. Trigger: the
+  distribute step landing (then re-decide), a consumer for the specialised hash, or a workload whose
+  terms sit over the gate's work cap for a literal branch. Evidence: the runs above, verified 2026-12-10 and
+  2026-12-11. Status: parked by decision (q1, 2026-12-10); z3 reopens it once the distribute step is built.
 - **Calls headed by an `if`** - what: `((if c f g) a ..)` is `Shape::OtherCall` (`jit/shape.rs#classify`), which
   `jit/compile.rs#build_node`, `gate/reach.rs` and the gate's parser decline, and the specialiser's inlining makes it.
   Measured (x1, run `2026-12-10-x1-spec-sites`, decline sites tagged in

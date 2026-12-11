@@ -158,10 +158,10 @@ index 7132e05f..721bd1bc 100644
 +}
 diff --git a/crates/tatic/src/jit/dup_spike.rs b/crates/tatic/src/jit/dup_spike.rs
 new file mode 100644
-index 00000000..a2657d97
+index 00000000..3656d8e5
 --- /dev/null
 +++ b/crates/tatic/src/jit/dup_spike.rs
-@@ -0,0 +1,981 @@
+@@ -0,0 +1,1082 @@
 +//! SPIKE m1 (throwaway, kept only as a patch): how many test-suite roots are duplicates of one another up to the order
 +//! of their own parameters, counted two ways. Behavioural: a root's outputs on a battery of argument vectors closed
 +//! under permutation, minimised over the permutations of its arguments. Syntactic: the least hash over every sound
@@ -1026,9 +1026,9 @@ index 00000000..a2657d97
 +}
 +
 +/// SPIKE y2: `App(If(c, t, e), a)` as `If(c, App(t, a), App(e, a))`, through nested `If` heads; one step per `If`.
-+fn push(s: &mut TermStore, f: Hash, a: Hash, steps: &mut usize) -> Hash {
++fn push(s: &mut TermStore, f: Hash, a: Hash, steps: &mut [usize; 3]) -> Hash {
 +    if let Term::If(c, t, e) = s.resolve(f).clone() {
-+        *steps += 1;
++        steps[0] += 1;
 +        let (t, e) = (push(s, t, a, steps), push(s, e, a, steps));
 +        s.if_(c, t, e)
 +    } else {
@@ -1037,13 +1037,19 @@ index 00000000..a2657d97
 +}
 +
 +/// SPIKE y2: every call headed by an `if` distributed, bottom up.
-+fn dist(s: &mut TermStore, h: Hash, memo: &mut HashMap<Hash, Hash>, steps: &mut usize) -> Hash {
++fn dist(s: &mut TermStore, h: Hash, memo: &mut HashMap<Hash, Hash>, steps: &mut [usize; 3]) -> Hash {
 +    if let Some(r) = memo.get(&h) {
 +        return *r;
 +    }
 +    let r = match s.resolve(h).clone() {
 +        Term::App(f, a) => {
++            let fo = f;
 +            let (f, a) = (dist(s, f, memo, steps), dist(s, a, memo, steps));
++            if matches!(s.resolve(f), Term::If(..)) {
++                // steps[1]: one per argument pushed; steps[2]: one per spine (the head was not itself a pushed call).
++                steps[1] += 1;
++                steps[2] += usize::from(!matches!(s.resolve(fo), Term::App(..)));
++            }
 +            push(s, f, a, steps)
 +        }
 +        Term::Prim(op, a, b) => {
@@ -1087,9 +1093,9 @@ index 00000000..a2657d97
 +        }
 +    };
 +    let mut s = TermStore::new();
-+    let (mut seen, mut memo) = (HashSet::new(), HashMap::new());
++    let mut seen = HashSet::new();
 +    let mut tally: HashMap<(String, String, &'static str), (usize, String)> = HashMap::new();
-+    let (mut rows, mut changed, mut over_steps, mut max_steps, mut unsettled) = (0, 0, 0, 0, 0);
++    let (mut rows, mut changed, mut over_steps, mut max_steps, mut unsettled) = (0, 0, [0usize; 3], [0usize; 3], 0);
 +    for line in text.lines().filter(|l| !l.is_empty()) {
 +        let cells: Vec<&str> = line.split(char::from(9u8)).collect();
 +        let h = syntax::parse(&mut s, cells[cells.len() - 1]).unwrap();
@@ -1097,16 +1103,18 @@ index 00000000..a2657d97
 +            continue;
 +        }
 +        rows += 1;
-+        let (mut cur, mut steps, mut settled) = (h, 0, false);
++        let (mut cur, mut steps, mut settled) = (h, [0usize; 3], false);
 +        for _ in 0..8 {
 +            let (sp, n) = spec(&mut s, cur);
-+            let mut d = 0;
-+            let next = dist(&mut s, sp, &mut memo, &mut d);
++            let mut d = [0usize; 3];
++            let next = dist(&mut s, sp, &mut HashMap::new(), &mut d);
 +            if next == cur {
 +                settled = true;
 +                break;
 +            }
-+            steps += n + d;
++            for g in 0..3 {
++                steps[g] += n + d[g];
++            }
 +            cur = next;
 +        }
 +        if cur == h {
@@ -1114,8 +1122,10 @@ index 00000000..a2657d97
 +        }
 +        changed += 1;
 +        unsettled += usize::from(!settled);
-+        over_steps += usize::from(steps > 256);
-+        max_steps = max_steps.max(steps);
++        for g in 0..3 {
++            over_steps[g] += usize::from(steps[g] > 256);
++            max_steps[g] = max_steps[g].max(steps[g]);
++        }
 +        let now = direct(&s, cur);
 +        let cur_c = if now == "ok" {
 +            "-".to_string()
@@ -1135,12 +1145,103 @@ index 00000000..a2657d97
 +        writeln!(files[0], "{}\t{}\t{}", h.to_hex(), cells[1], syntax::print(&s, h)).unwrap();
 +        writeln!(files[1], "{}\t{}\t{printed}", cur.to_hex(), cells[1]).unwrap();
 +    }
-+    println!("DIST {rows} distinct census terms; specialise and distribute changes {changed} (not settled in 8 rounds {unsettled}); steps over 256 on {over_steps}, most {max_steps}");
++    println!("DIST {rows} distinct census terms; specialise and distribute changes {changed} (not settled in 8 rounds {unsettled}); steps by granularity [per if, per argument, per spine]: over 256 on {over_steps:?}, most {max_steps:?}");
 +    let mut trows: Vec<_> = tally.into_iter().collect();
 +    trows.sort_by_key(|r| std::cmp::Reverse(r.1 .0));
 +    for ((now, cur, pipe), (n, text)) in trows {
 +        println!("DIST {n}: rewritten {now} | its curry {cur} | {pipe}");
 +        println!("DIST   e.g. {text}");
++    }
++}
++
++/// SPIKE z3: what folding adds on top of distribution. For each census term: the fixpoint of specialise and distribute
++/// (D), and of specialise, distribute and fold (DF), at most 12 rounds each. Where DF differs from D: what the compiler
++/// makes of each, and three replay inputs (source, D, DF).
++#[test]
++#[ignore = "reads DUP_CENSUS, writes DUP_CENSUS_OUT; a report, not a check"]
++fn distfold_report() {
++    use crate::jit::compile::{try_compile_why, WHY};
++    use crate::jit::specialise::curry;
++    use std::io::Write;
++    let text = std::fs::read_to_string(std::env::var("DUP_CENSUS").unwrap()).unwrap();
++    let out = std::env::var("DUP_CENSUS_OUT").unwrap();
++    let mut files: Vec<_> = ["a", "dist", "distfold"].iter().map(|n| std::io::BufWriter::new(std::fs::File::create(format!("{out}-{n}.tsv")).unwrap())).collect();
++    let fate = |s: &TermStore, h: Hash| -> String {
++        let direct = |s: &TermStore, h: Hash| -> String {
++            WHY.with(|w| w.set(""));
++            match try_compile_why(s, h) {
++                Ok(_) => "ok".into(),
++                Err(why) => format!("{why:?} {}", WHY.with(|w| w.get())),
++            }
++        };
++        let now = direct(s, h);
++        if now == "ok" {
++            return now;
++        }
++        match curry(s, h) {
++            Some(c) => match direct(&c.store, c.term).as_str() {
++                "ok" => "curried ok".into(),
++                why => format!("declined: {now} | curry {why}"),
++            },
++            None => format!("declined: {now} | curry-none"),
++        }
++    };
++    let mut s = TermStore::new();
++    let (mut seen, mut dmemo, mut fmemo) = (HashSet::new(), HashMap::new(), HashMap::new());
++    let mut tally: HashMap<(String, String), (usize, String, String)> = HashMap::new();
++    let (mut rows, mut d_changed, mut df_changed, mut differ, mut unsettled, mut lit_ifs, mut smaller, mut literal) = (0, 0, 0, 0, 0, 0, 0, 0);
++    for line in text.lines().filter(|l| !l.is_empty()) {
++        let cells: Vec<&str> = line.split(char::from(9u8)).collect();
++        let h = syntax::parse(&mut s, cells[cells.len() - 1]).unwrap();
++        if !seen.insert(h) {
++            continue;
++        }
++        rows += 1;
++        let mut run = |s: &mut TermStore, with_fold: bool| -> (Hash, bool) {
++            let mut cur = h;
++            for _ in 0..12 {
++                let sp = spec(s, cur).0;
++                let mut steps = [0usize; 3];
++                let mut next = dist(s, sp, &mut dmemo, &mut steps);
++                if with_fold {
++                    next = fold(s, next, &mut fmemo);
++                }
++                if next == cur {
++                    return (cur, true);
++                }
++                cur = next;
++            }
++            (cur, false)
++        };
++        let (d, d_ok) = run(&mut s, false);
++        let (df, df_ok) = run(&mut s, true);
++        d_changed += usize::from(d != h);
++        df_changed += usize::from(df != h);
++        if df == d {
++            continue;
++        }
++        differ += 1;
++        unsettled += usize::from(!d_ok || !df_ok);
++        lit_ifs += usize::from(lit_if(&s, df, &mut HashSet::new()));
++        literal += usize::from(matches!(s.resolve(df), Term::Lit(_)));
++        let (pd, pdf) = (syntax::print(&s, d), syntax::print(&s, df));
++        smaller += usize::from(pdf.len() < pd.len());
++        let e = tally.entry((fate(&s, d), fate(&s, df))).or_insert((0, pd.clone(), pdf.clone()));
++        e.0 += 1;
++        if pdf.len() < e.2.len() {
++            (e.1, e.2) = (pd.clone(), pdf.clone());
++        }
++        for (w, (t, p)) in files.iter_mut().zip([(h, syntax::print(&s, h)), (d, pd), (df, pdf)]) {
++            writeln!(w, "{}\t{}\t{p}", t.to_hex(), cells[1]).unwrap();
++        }
++    }
++    println!("DISTFOLD {rows} distinct census terms; specialise and distribute changes {d_changed}, with fold {df_changed}; the two fixpoints differ on {differ} (not settled in 12 rounds {unsettled}); of those the folded one prints shorter on {smaller}, is a bare literal on {literal}, holds an if on a bare literal on {lit_ifs}");
++    let mut trows: Vec<_> = tally.into_iter().collect();
++    trows.sort_by_key(|r| std::cmp::Reverse(r.1 .0));
++    for ((was, now), (n, d, df)) in trows {
++        println!("DISTFOLD {n}: distributed {was} => folded too {now}");
++        println!("DISTFOLD   dist {d}");
++        println!("DISTFOLD   fold {df}");
 +    }
 +}
 diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
