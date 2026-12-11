@@ -268,7 +268,16 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   a base holding an `I (\..)` of its own or an expansion's eta redex `\a b. R a b` (the replay would contract it too);
   a base `I e` with `e` not a lambda is kept and certifies. Why parked: by decision (a1, s3
   spec D0a); the fix needs a marker absent from the base (`(lam (z) ((lam (w) z) n))` with a literal `n` the base lacks, two `BetaV`
-  steps per insertion), at the cost of an extra combinator in every curried module. Trigger: a term that loses an
+  steps per insertion), at the cost of an extra combinator in every curried module. Resurveyed (u3, 2026-12-10, three
+  surveys and a fact-check, read only): the checker is not the blocker (it contracts by hash; the decline is the
+  curry's own pre-check, whose `strip` and trace filter take every `I (\..)` by shape), and the marker ranks last (most
+  concepts, a cost on every curried module, and it does not cover the eta half). Two candidates need no trusted
+  change: trace only the redexes the curry inserted (measured untrusted, x3, run `2026-12-10-x3-curry-w2` against
+  `-x1-spec-sites`, the `CURRY_W2` switch of `docs/superpowers/spikes/2026-12-10-m1-binder-dup-spike.patch`: 139 of
+  the 198 folded census terms then compile through the pipeline, their traces accepted by the checker, and 59 still
+  miss the base, cause not traced), or a second checked trace taking the base to the stripped form, which removes the
+  decline, eta half included, and needs an eta pass outside the curry (not built). Which to build is open (Decide w,
+  2026-12-10, unanswered; leaving it parked was recommended). Trigger: a term that loses an
   install to it (none seen: it is what stops 198 census terms once folded, whose sources compile uncurried, "Folding constants and literal branches in the specialiser", t2, 2026-12-10). Evidence: `jit/specialise/tests.rs#curry_declines_what_it_cannot_certify` and `#curry_declines_a_base_that_holds_an_expansions_eta_redex` (2026-11-19). Status: parked.
 - **The straight-line gate's leftovers (v0.7 final review)** — what: the arm part is fixed (`shape` starts each `If` arm from an empty stack, `machine.rs#if_arms_start_empty_and_leave_one_word`, 2026-11-12; `Loop` is gone since v0.8); left: Goal 4's 8 table edges run ignored (`op_table_agrees_at_n64_on_all_edges`, 4-6 s, nearly all `Mul`; why parked: too slow for every run; trigger: a change to the operator table), and `negative_literals.wat` pins the printer's negative literals (both 2026-11-08). Nested `Mul` and the post-`grow` rerun were measured 2026-11-08 (doc 15, same section): no rule needed. The slow statement build was `karrow`'s nested shifts, fixed 2026-11-08 (doc 15, same section); the check is now the gate's cost. Evidence: doc 15, "The gate's costs, and the rules they triggered", verified 2026-11-08. Status: parked.
 
@@ -836,6 +845,23 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   law step that church-bv cannot state (no `mul`). Trigger: a consumer for the specialised hash, or a workload whose
   terms sit over the gate's work cap for a literal branch. Evidence: the runs above, verified 2026-12-10. Status:
   parked by decision (q1, 2026-12-10).
+- **Calls headed by an `if`** - what: `((if c f g) a ..)` is `Shape::OtherCall` (`jit/shape.rs#classify`), which
+  `jit/compile.rs#build_node`, `gate/reach.rs` and the gate's parser decline, and the specialiser's inlining makes it.
+  Measured (x1, run `2026-12-10-x1-spec-sites`, decline sites tagged in
+  `docs/superpowers/spikes/2026-12-10-m1-binder-dup-spike.patch`): the specialiser changes 788 of the 1806 distinct
+  terms of the census of run `2026-12-03-gatecov-census-fr`; its term compiles as it stands on none, curried on 28,
+  and is declined on 760, 715 of them at this shape (45 at an under-applied call whose curry then meets this shape),
+  so on these terms the pipeline nearly always installs the source and the specialiser's work is dropped; 4 of the
+  760 compile from no form. The census is mostly fuzz terms, so the share on other programs is not known. Surveyed
+  (u2, 2026-12-10, three surveys and a fact-check, read only): distributing the arguments into the arms,
+  `(if c (f a) (g a))`, keeps `lang/eval.rs#eval`'s order (c, the arm, a; a runs once) with no side condition, as one
+  more `Step` kind of about 10 lines that crosses no binder; the arms then are beta redexes the specialiser already
+  contracts. Its cost is tree size (the argument is walked once per arm, n arguments take n steps against
+  `MAX_STEPS`), not measured. The rival reads the shape in the fragment as one call shape whose head is any readable
+  term (the IR's `CallUnknown` already takes any callee), which edits three trusted readers and keeps the indirect
+  calls. Binding the arguments first is unsound (it runs `a` before `c`). Why parked: a new step kind or a change to
+  three trusted readers is a decision (Decide v, 2026-12-10, unanswered; the distribute step, measured untrusted
+  first, was recommended). Trigger: that decision. Status: held for Decide v.
 - **The checker's `Step` as a bare redex hash** - what: delete `verify/spec_check.rs`'s `Step` enum and let the
   checker pick the rule from the redex's head (an application is beta, a lambda is eta). Decided against (s1,
   2026-12-10): a wrong-kind step is rejected by name today, and the parked `Step::HoistInvariant` ("Closure

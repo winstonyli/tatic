@@ -158,10 +158,10 @@ index 7132e05f..721bd1bc 100644
 +}
 diff --git a/crates/tatic/src/jit/dup_spike.rs b/crates/tatic/src/jit/dup_spike.rs
 new file mode 100644
-index 00000000..60f97831
+index 00000000..1458d98f
 --- /dev/null
 +++ b/crates/tatic/src/jit/dup_spike.rs
-@@ -0,0 +1,842 @@
+@@ -0,0 +1,862 @@
 +//! SPIKE m1 (throwaway, kept only as a patch): how many test-suite roots are duplicates of one another up to the order
 +//! of their own parameters, counted two ways. Behavioural: a root's outputs on a battery of argument vectors closed
 +//! under permutation, minimised over the permutations of its arguments. Syntactic: the least hash over every sound
@@ -951,6 +951,7 @@ index 00000000..60f97831
 +    let (mut seen, mut memo) = (HashSet::new(), HashMap::new());
 +    let mut tally: HashMap<[&'static str; 4], (usize, String, String)> = HashMap::new();
 +    let (mut both, mut gained, mut lost) = (0, 0, 0);
++    let mut spec_sites: HashMap<(&'static str, &'static str, &'static str), (usize, String)> = HashMap::new();
 +    let mut fix: HashMap<(&'static str, &'static str), (usize, String)> = HashMap::new();
 +    for line in text.lines().filter(|l| !l.is_empty()) {
 +        let term = line.rsplit(char::from(9u8)).next().unwrap();
@@ -961,6 +962,18 @@ index 00000000..60f97831
 +        let f = fold(&mut s, h, &mut memo);
 +        if f == h {
 +            continue;
++        }
++        {
++            let sp = specialise(&s, h);
++            if !sp.trace.is_empty() {
++                let key = (site(&sp.store, sp.term), curried(&sp.store, sp.term), if compile_specialised(&s, h).is_some() { "pipeline ok" } else { "pipeline declines" });
++                let text = syntax::print(&sp.store, sp.term);
++                let e = spec_sites.entry(key).or_insert((0, text.clone()));
++                e.0 += 1;
++                if text.len() < e.1.len() {
++                    e.1 = text;
++                }
++            }
 +        }
 +        if compile_specialised(&s, h).is_some() {
 +            let x = spec_fold(&mut s, h, &mut memo);
@@ -990,6 +1003,13 @@ index 00000000..60f97831
 +        }
 +    }
 +    println!("WHY folded census terms: compile both ways {both}, gained {gained}, lost {lost}");
++    let mut srows: Vec<_> = spec_sites.into_iter().collect();
++    srows.sort_by_key(|r| std::cmp::Reverse(r.1 .0));
++    println!("SPEC census terms the specialiser changes: {}", srows.iter().map(|r| r.1 .0).sum::<usize>());
++    for ((direct, cur, pipe), (n, text)) in srows {
++        println!("SPEC {n}: specialised {direct} | its curry {cur} | {pipe}");
++        println!("SPEC   e.g. {text}");
++    }
 +    let mut frows: Vec<_> = fix.into_iter().collect();
 +    frows.sort_by_key(|r| std::cmp::Reverse(r.1 .0));
 +    for ((direct, cur), (n, text)) in frows {
@@ -1005,7 +1025,7 @@ index 00000000..60f97831
 +    }
 +}
 diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
-index b4d15539..1abfbcaa 100644
+index b4d15539..317d16f5 100644
 --- a/crates/tatic/src/jit/specialise.rs
 +++ b/crates/tatic/src/jit/specialise.rs
 @@ -294,7 +294,7 @@ fn size(s: &TermStore, t: Hash) -> usize {
@@ -1017,7 +1037,47 @@ index b4d15539..1abfbcaa 100644
      }
      let mut to = TermStore::new();
      let id = {
-@@ -484,7 +484,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+@@ -311,6 +311,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+         smemo: HashMap<Hash, Hash>,
+         rs: Vec<Hash>,
+     }
++    W2.with(|w| *w.borrow_mut() = std::env::var("CURRY_W2").is_ok().then(HashSet::new));
+     let mut cx = Cx { to, out: TermStore::new(), id, memo: HashMap::new(), smemo: HashMap::new(), rs: Vec::new() };
+     fn rec_binders(s: &TermStore, t: Hash) -> Option<usize> {
+         match *s.resolve(t) {
+@@ -355,7 +356,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+                 let body = go(from, cx, peel(from, h, k), false);
+                 let mut r = cx.to.abs(body);
+                 for _ in 1..k {
+-                    r = if entry { r } else { cx.to.app(cx.id, r) };
++                    r = if entry { r } else { w2_note(cx.to.app(cx.id, r)) };
+                     r = cx.to.abs(r);
+                 }
+                 r
+@@ -394,7 +395,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+         }
+         for _ in args.len()..n as usize {
+             t = cx.to.abs(t);
+-            t = cx.to.app(cx.id, t);
++            t = w2_note(cx.to.app(cx.id, t));
+         }
+         for _ in args {
+             t = cx.to.abs(t);
+@@ -459,6 +460,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+     /// An inserted redex: `I` applied to a lambda. The only `App(I, _)` curry makes, and the only one `strip` removes.
+     fn inserted(to: &TermStore, id: Hash, t: Hash) -> bool {
+         matches!(*to.resolve(t), Term::App(f, a) if f == id && matches!(to.resolve(a), Term::Abs(_)))
++            && W2.with(|w| w.borrow().as_ref().is_none_or(|s| s.contains(&t)))
+     }
+     /// `t` with every inserted redex contracted: what the `BetaV` steps replay to. Tests the pre-strip node, as the
+     /// trace filter does, and rebuilds into `out` (hashes are content hashes, so the result compares with `base`).
+@@ -481,10 +483,13 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+     // The replay: the `BetaV` steps below contract exactly the inserted redexes, then the `Eta` steps contract each
+     // expansion's eta redex. The trace ends at `base` only if that gives `base` back (it does not when `base` holds an
+     // `I (\..)` of its own, or an expansion's eta redex).
++    if W2.with(|w| w.borrow().is_some()) {
++        smemo.clear();
++    }
      let stripped = strip(&to, &mut out, id, term, &mut smemo);
      let mut etas = Vec::new();
      if contract(&mut out, stripped, &rs, &mut etas) != base {
@@ -1026,7 +1086,7 @@ index b4d15539..1abfbcaa 100644
      }
      // Every node once, children before parents; reversed, parents come first, so contracting one inserted redex
      // leaves every later one's hash intact.
-@@ -505,8 +505,11 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+@@ -505,8 +510,11 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
      let mut trace: Vec<Step> =
          order.into_iter().rev().filter(|&t| inserted(&to, id, t)).map(|redex| Step::BetaV { redex }).collect();
      trace.extend(etas);
@@ -1040,6 +1100,21 @@ index b4d15539..1abfbcaa 100644
      }
      Some(Specialised { store: to, term, trace })
  }
+@@ -547,3 +555,14 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
+ 
+ #[cfg(test)]
+ mod tests;
++
++thread_local! { static W2: std::cell::RefCell<Option<HashSet<Hash>>> = const { std::cell::RefCell::new(None) }; }
++/// SPIKE x3 (w2): records a redex the curry inserted.
++fn w2_note(t: Hash) -> Hash {
++    W2.with(|w| {
++        if let Some(s) = w.borrow_mut().as_mut() {
++            s.insert(t);
++        }
++    });
++    t
++}
 diff --git a/crates/tatic/src/lang/eval.rs b/crates/tatic/src/lang/eval.rs
 index 3579ebb7..056deb21 100644
 --- a/crates/tatic/src/lang/eval.rs
