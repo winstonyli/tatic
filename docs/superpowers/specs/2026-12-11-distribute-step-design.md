@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # A distribute step: arguments into the arms of an `if`-headed call

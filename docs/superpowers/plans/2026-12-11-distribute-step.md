@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Distribute step Implementation Plan
