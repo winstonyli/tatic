@@ -791,6 +791,15 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   behavioural key 10 classes, and neither the 352 plain duplicates. Limits: equal outputs on a battery are not a
   proof, almost every root has two parameters, and (3)'s named-hole count is bounded by the 4 (inference: a merge
   that respects labels is also a permutation merge).
+  The 352 plain duplicates, by what the function reads (n3, 2026-12-10; runs `2026-12-10-n3-dump`,
+  `2026-12-10-n3-plain-report`, the same patch): 98 among constant functions (98 classes, 196 roots), 78 among
+  functions of one parameter (118 classes, 196 roots; the two projections hold 38 and 31 roots), 174 among functions
+  of both (526 classes, 700 roots), 2 among three-parameter roots. 142 classes carry them: 130 hold generated terms
+  only, 5 parsed only, 7 both. The large two-parameter classes are the generators' one loop,
+  `(rec f (n acc) (if (le n 0) acc (f (sub n 1) (op acc x))))`, with payloads equal after a `let` or a redex is
+  reduced, a dead branch dropped, or an arithmetic identity applied (`(mul acc 2)` and `(add acc acc)`, `(mul n acc)`
+  and `(mul acc n)`). So they are the generators' doing, and what would merge them is reduction plus the kind of key
+  church-bv's laws have, not a binder. Not run: how many a normal form alone would merge.
 - **Op identity: a name into the row table, or the row's meaning** — what: an operator is today a fixed enum of 8
   (`crates/tatic/src/lang/term.rs#PrimOp`) whose `row()` indexes the `tatic_wasm::wasm::table` row table by the name
   `PrimOp::name` gives; `div` and `mod` are partial rows (`crates/tatic-wasm/src/wasm.rs`, the `div` and `mod` rows,

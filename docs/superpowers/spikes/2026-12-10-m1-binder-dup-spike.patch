@@ -13,10 +13,10 @@ index ca740696..308b3339 100644
  mod over_application_tests;
 diff --git a/crates/tatic/src/jit/dup_spike.rs b/crates/tatic/src/jit/dup_spike.rs
 new file mode 100644
-index 00000000..c60bd271
+index 00000000..a3f371eb
 --- /dev/null
 +++ b/crates/tatic/src/jit/dup_spike.rs
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,440 @@
 +//! SPIKE m1 (throwaway, kept only as a patch): how many test-suite roots are duplicates of one another up to the order
 +//! of their own parameters, counted two ways. Behavioural: a root's outputs on a battery of argument vectors closed
 +//! under permutation, minimised over the permutations of its arguments. Syntactic: the least hash over every sound
@@ -343,6 +343,9 @@ index 00000000..c60bd271
 +    report(&s, "parsed", &pick(1));
 +    report(&s, "generated", &pick(0b1110));
 +    report(&s, "all", &pick(0b1111));
++    plain(&s, "parsed", &pick(1), &tags);
++    plain(&s, "generated", &pick(0b1110), &tags);
++    plain(&s, "all", &pick(0b1111), &tags);
 +}
 +
 +/// The count's own check: the planted pair merges both ways, and a pair equal in outputs under a swap but in no
@@ -368,6 +371,91 @@ index 00000000..c60bd271
 +    let f = r(&mut s, "(rec f (n acc) (if (eq n 0) acc (f (sub n 1) (add acc n))))");
 +    let g = r(&mut s, "(rec f (acc n) (if (eq n 0) acc (f (add acc n) (sub n 1))))");
 +    assert!(f.permutable && f.canon == g.canon && f.key == g.key && f.sig != g.sig);
++}
++
++/// SPIKE n3: the plain duplicates (equal outputs with the arguments as written), by what the function reads.
++fn plain(s: &TermStore, name: &str, rows: &[&Row], tags: &HashMap<Hash, u8>) {
++    fn kind(n: usize, sig: &[Out]) -> &'static str {
++        if sig.iter().all(|o| o == &sig[0]) {
++            return "constant";
++        }
++        let ps = perms(n);
++        let bat = battery(n, &ps);
++        let reads: Vec<usize> = (0..n)
++            .filter(|&i| {
++                // Coordinate `i` is read if two vectors that differ only there differ in output.
++                let mut seen: HashMap<Vec<i64>, Out> = HashMap::new();
++                bat.iter().zip(sig).any(|(v, o)| {
++                    let mut k = v.clone();
++                    k[i] = 0;
++                    *seen.entry(k).or_insert(*o) != *o
++                })
++            })
++            .collect();
++        match (reads.len(), n) {
++            (0, _) => "no single coordinate seen read",
++            (1, _) => "one parameter",
++            (2, 2) => "both parameters",
++            _ => "two or more of three",
++        }
++    }
++    let live: Vec<&&Row> = rows.iter().filter(|r| !r.degenerate).collect();
++    let mut groups: HashMap<(usize, &Vec<Out>), Vec<&Row>> = HashMap::new();
++    for r in &live {
++        groups.entry((r.n, &r.sig)).or_default().push(r);
++    }
++    let mut by_kind: HashMap<&str, (usize, usize, usize)> = HashMap::new();
++    for ((n, sig), g) in &groups {
++        let e = by_kind.entry(kind(*n, sig)).or_default();
++        e.0 += 1;
++        e.1 += g.len();
++        e.2 += g.len() - 1;
++    }
++    let mut kinds: Vec<_> = by_kind.into_iter().collect();
++    kinds.sort();
++    for (k, (classes, roots, dups)) in kinds {
++        println!("PLAIN {name} {k}: {classes} output classes, {roots} roots, {dups} duplicates");
++    }
++    let size = |h: Hash| syntax::print(s, h).len();
++    let mut big: Vec<(&(usize, &Vec<Out>), &Vec<&Row>)> = groups.iter().filter(|g| g.1.len() > 1).collect();
++    let (mut within_parsed, mut within_gen, mut cross) = (0, 0, 0);
++    for (_, g) in &big {
++        let p = g.iter().filter(|r| tags[&r.h] & 1 != 0).count();
++        let q = g.iter().filter(|r| tags[&r.h] & 0b1110 != 0).count();
++        match (p > 0, q > 0) {
++            (true, true) => cross += 1,
++            (true, false) => within_parsed += 1,
++            _ => within_gen += 1,
++        }
++    }
++    println!("PLAIN {name}: {} classes with duplicates ({within_parsed} parsed only, {within_gen} generated only, {cross} both)", big.len());
++    big.sort_by_key(|g| (std::cmp::Reverse(g.1.len()), *g.1[0].h.as_bytes()));
++    let mut sizes: Vec<usize> = big.iter().map(|g| g.1.len()).collect();
++    sizes.truncate(25);
++    println!("PLAIN {name} largest classes: {sizes:?}");
++    let show = |g: &Vec<&Row>, k: usize| {
++        let mut m: Vec<&&Row> = g.iter().collect();
++        m.sort_by_key(|r| (size(r.h), *r.h.as_bytes()));
++        for r in m.iter().take(k) {
++            println!("PLAIN {name}     {}", syntax::print_bounded(s, r.h, 40));
++        }
++    };
++    for (key, g) in big.iter().take(8) {
++        println!("PLAIN {name} class of {} ({}), sample {:?}:", g.len(), kind(key.0, key.1), &key.1[..key.1.len().min(6)]);
++        show(g, 3);
++    }
++    let mut shown = 0;
++    for (key, g) in &big {
++        if kind(key.0, key.1) != "both parameters" {
++            continue;
++        }
++        shown += 1;
++        if shown <= 20 {
++            println!("PLAIN {name} both-parameter class of {}:", g.len());
++            show(g, 3);
++        }
++    }
++    println!("PLAIN {name}: {shown} both-parameter classes with duplicates");
 +}
 diff --git a/crates/tatic/src/lang/eval.rs b/crates/tatic/src/lang/eval.rs
 index 3579ebb7..056deb21 100644
