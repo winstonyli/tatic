@@ -1,9 +1,9 @@
 //! The trusted half of closure specialisation. It replays a certificate (a
-//! trace of βv steps) from the source term, and accepts only if every step
-//! is a real βv contraction and the replay ends at exactly the claimed
-//! term. See `docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`.
+//! trace of βv, distribute and η steps) from the source term, and accepts only
+//! if every step is a real contraction of its kind and the replay ends at
+//! exactly the claimed term. See `docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`.
 //!
-//! Why βv and η, and nothing more: `eval` is call-by-value, with errors
+//! Why βv, η and distribution, and nothing more: `eval` is call-by-value, with errors
 //! (`DivisionError`, `TypeError`, ...) and unbounded `Rec`, so full β is
 //! unsound (`(\x. 0) (1/0)` fails; `0` doesn't). For a value `V` (a bound
 //! `Var`, `Lit`, `Abs`, `Rec`), `(\. M) V = M[0 := V]` is an observational
@@ -11,7 +11,14 @@
 //! rewrite anywhere, including under binders. Because an equal subterm
 //! may be replaced in any context, a step also rewrites every occurrence
 //! at once. `App(Rec, V)` is never a redex: `Rec` is never unfolded.
-//! The one other step is η on a literal `Rec`: `\x1 .. xn. R x1 .. xn` and `R`
+//! Distribution pushes an argument into the arms of the `if` it is applied
+//! to: `(if c t e) a` becomes `if c (t a) (e a)`. In both forms `eval` runs
+//! `c`, then the chosen arm, then `a`, then the application, so `a` runs
+//! exactly once, after `c` and the arm, and every error and divergence comes
+//! in the same order. No binder is crossed, so nothing is shifted and a closed
+//! term stays closed. The step holds in every context and has no side
+//! condition: `a` need not be a value.
+//! The third step is η on a literal `Rec`: `\x1 .. xn. R x1 .. xn` and `R`
 //! (a `Rec` whose inner term has n leading binders, mentioning none of the xi)
 //! are closures made with no effect that bind the same n parameters and run
 //! the same body, so they are equal in every context. It is not a βv step, and
@@ -48,13 +55,17 @@ pub enum Step {
     /// of the n binders), to R shifted down by n. Every occurrence is
     /// rewritten in one pass, as for `BetaV`.
     Eta { redex: Hash },
+    /// Distribute the argument of the `if`-headed call `redex`, an
+    /// `App(If(c, t, e), a)`, into the arms: `If(c, App(t, a), App(e, a))`.
+    /// Every occurrence is rewritten in one pass, as for `BetaV`.
+    Dist { redex: Hash },
 }
 
 impl Step {
     /// The redex this step contracts, whatever its kind.
     pub fn redex(self) -> Hash {
         match self {
-            Step::BetaV { redex } | Step::Eta { redex } => redex,
+            Step::BetaV { redex } | Step::Eta { redex } | Step::Dist { redex } => redex,
         }
     }
 }
@@ -80,8 +91,8 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
     // A `Var` is a value only when it is bound: `eval` starts from an empty
     // environment, so an unbound one is `Err(UnboundVariable)`, and
     // `(\x. 0) v5` would contract an error away. In a closed source every
-    // `Var` in every occurrence is bound by an enclosing binder, and βv
-    // keeps a term closed, so requiring it here makes every `Var` a value.
+    // `Var` in every occurrence is bound by an enclosing binder, and every
+    // step keeps a term closed, so requiring it here makes every `Var` a value.
     if has_free_var(store, h, 0, &mut HashMap::new()) {
         return fail(0, "source term has free variables");
     }
@@ -95,6 +106,7 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
         let contracted = match *step {
             Step::BetaV { redex } => beta_v(&mut s, redex),
             Step::Eta { redex } => eta(&mut s, redex),
+            Step::Dist { redex } => dist(&mut s, redex),
         };
         let contracted = match contracted {
             Ok(r) => r,
@@ -124,6 +136,18 @@ fn beta_v(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
         return Err("redex argument is not a value");
     }
     Ok(beta(s, body, a))
+}
+
+/// The distribution of `App(If(c, t, e), a)` to `If(c, App(t, a), App(e, a))`, or why `redex` is not that shape.
+fn dist(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
+    let &Term::App(f, a) = s.resolve(redex) else {
+        return Err("redex is not an application");
+    };
+    let &Term::If(c, t, e) = s.resolve(f) else {
+        return Err("redex head is not an if");
+    };
+    let (ta, ea) = (s.app(t, a), s.app(e, a));
+    Ok(s.if_(c, ta, ea))
 }
 
 /// The η contraction of `\x1 .. xn. R x1 .. xn` to `R` shifted down by n, or

@@ -121,7 +121,8 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Batch**: B consecutive laws of a loop's window, served before they are mined. `crates/church-bv/src/driver.rs#run_loop`
 - **Corpus**: a fixed, named list of expressions from one source, measured by the table and the rewriter. `crates/church-bv/src/corpus.rs#read_cases`
 - **Beta-v**: contracting an application of a lambda to a value only; full beta is unsound under call-by-value with errors and `Rec`. `crates/tatic/src/verify/spec_check.rs#check`
-- **Eta step**: contracting `(lam (x1 .. xn) (R x1 .. xn))` to `R`, for a literal `Rec` R of n binders that mentions none of the xi; the checker's one step that is not a beta-v contraction. `crates/tatic/src/verify/spec_check.rs#eta`
+- **Eta step**: contracting `(lam (x1 .. xn) (R x1 .. xn))` to `R`, for a literal `Rec` R of n binders that mentions none of the xi; one of the checker's two steps that are not a beta-v contraction. `crates/tatic/src/verify/spec_check.rs#eta`
+- **Distribute step**: contracting `((if c t e) a)` to `(if c (t a) (e a))`; sound in every context with no side condition, since `eval` runs the condition, the arm and then the argument once in both. `crates/tatic/src/verify/spec_check.rs#dist`
 - **Br**: the instruction `br $top`, which restarts the function on the current frame; typed like a `Call` with no arguments, it is how a tail self-call is printed as a loop. `crates/tatic-wasm/src/machine.rs#Ins`
 - **Bounded join**: bounded two-sided search that rewrites both sides with the rules plus assoc/comm until they meet. `crates/church-bv/src/rewrite/join.rs#join_eq`
 - **CacheEntry**: the per-hash JIT outcome; every variant but `Compiled` is served by the interpreter. `crates/tatic/src/jit.rs#CacheEntry`
@@ -190,7 +191,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Rule order**: the polynomial weight a rule must lower to be admitted. `crates/church-bv/src/rewrite/rules.rs#weigh`
 - **Sample battery**: the fixed inputs on which compiled code and interpreter must agree. `crates/tatic/src/jit.rs#sample_arg_vectors`
 - **Screen**: a random-input test that refutes a claimed law before proving it. `crates/church-bv/src/rewrite/values.rs#SCREEN_INPUTS`
-- **Specialisation trace**: the list of beta-v (and, for a curry, eta) steps replayed by the independent checker. `crates/tatic/src/verify/spec_check.rs#Step`
+- **Specialisation trace**: the list of beta-v and distribute (and, for a curry, eta) steps replayed by the independent checker. `crates/tatic/src/verify/spec_check.rs#Step`
 - **StepProof**: one bit position's step proof over two machines and an encoding, used by `tree_proof`. On a side that does not reach every carry vector its lemmas are guarded by that side's reach table: the case tree splits carries first, closes unreachable ones by `absurd`, and a preservation lemma carries the guard along the word. `crates/church-bv/src/machine.rs#StepProof`
 - **Stragglers**: laws still needing a machine proof, or not closing, after the base rules. `crates/church-bv/src/miner/laws.rs#laws_of`
 - **Straggler-first selection**: with `EXTRAS_SELECT=small` the miner classifies a pool of extras under the mine's base rules and keeps the n stragglers with the fewest rewrite steps, ties (and every straggler of a mine with no mined rules, where steps are all 0) by the smaller normal form; `first` keeps the pool's first n unclassified. `crates/church-bv/src/miner/laws.rs#kept_indices`

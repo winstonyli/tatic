@@ -132,6 +132,7 @@ fn step_redex_names_the_redex_of_every_kind() {
     let r = s.lit(1);
     assert_eq!(Step::BetaV { redex: r }.redex(), r);
     assert_eq!(Step::Eta { redex: r }.redex(), r);
+    assert_eq!(Step::Dist { redex: r }.redex(), r);
 }
 
 #[test]
@@ -437,4 +438,74 @@ fn an_eta_step_over_a_shared_doubling_chain_is_prompt() {
     let (v0, v1) = (s.var(0), s.var(1));
     let redex = lam_apps(&mut s, 2, r, &[v1, v0]);
     assert_eq!(one_eta(&s, redex, redex, r), Ok(()));
+}
+
+fn one_dist(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
+    check(s, h, &[Step::Dist { redex }], claimed)
+}
+
+/// `(if c t e) a` and its distributed form `if c (t a) (e a)`, built in `s`.
+fn dist_pair(s: &mut TermStore, c: Hash, t: Hash, e: Hash, a: Hash) -> (Hash, Hash) {
+    let head = s.if_(c, t, e);
+    let (ta, ea) = (s.app(t, a), s.app(e, a));
+    (s.app(head, a), s.if_(c, ta, ea))
+}
+
+#[test]
+fn accepts_a_dist_step_on_its_exact_shape() {
+    let mut s = TermStore::new();
+    let (v0, one, two, three, zero) = (s.var(0), s.lit(1), s.lit(2), s.lit(3), s.lit(0));
+    let id = s.abs(v0);
+    let inc_body = s.prim(PrimOp::Add, v0, one);
+    let inc = s.abs(inc_body);
+    // a value argument, a call, and a division that fails: the argument is never required to be a value
+    let call = s.app(id, three);
+    let div = s.prim(PrimOp::Div, one, zero);
+    for a in [two, call, div] {
+        let (redex, want) = dist_pair(&mut s, one, id, inc, a);
+        assert_eq!(one_dist(&s, redex, redex, want), Ok(()));
+    }
+    // under a binder: \w. (if w id inc) w  ->  \w. if w (id w) (inc w)
+    let (redex, want) = dist_pair(&mut s, v0, id, inc, v0);
+    let (h, claimed) = (s.abs(redex), s.abs(want));
+    assert_eq!(one_dist(&s, h, redex, claimed), Ok(()));
+    // two occurrences, one step: R + R  ->  D + D
+    let (redex, want) = dist_pair(&mut s, one, id, inc, two);
+    let (h, claimed) = (s.prim(PrimOp::Add, redex, redex), s.prim(PrimOp::Add, want, want));
+    assert_eq!(one_dist(&s, h, redex, claimed), Ok(()));
+}
+
+#[test]
+fn rejects_a_dist_step_off_its_shape() {
+    let mut s = TermStore::new();
+    let (v0, one, two) = (s.var(0), s.lit(1), s.lit(2));
+    let id = s.abs(v0);
+    let inc_body = s.prim(PrimOp::Add, v0, one);
+    let inc = s.abs(inc_body);
+    let reason = |r: Result<(), CheckError>| r.unwrap_err().reason;
+    // not an application
+    let iff = s.if_(one, id, inc);
+    assert_eq!(reason(one_dist(&s, iff, iff, iff)), "redex is not an application");
+    // a head that is an Abs, a Var (under a binder) or a Prim
+    let abs_head = s.app(id, two);
+    assert_eq!(reason(one_dist(&s, abs_head, abs_head, two)), "redex head is not an if");
+    let var_call = s.app(v0, two);
+    let var_head = s.abs(var_call);
+    assert_eq!(reason(one_dist(&s, var_head, var_call, var_head)), "redex head is not an if");
+    let sum = s.prim(PrimOp::Add, one, two);
+    let prim_head = s.app(sum, two);
+    assert_eq!(reason(one_dist(&s, prim_head, prim_head, prim_head)), "redex head is not an if");
+    // a redex that does not occur
+    let (redex, want) = dist_pair(&mut s, one, id, inc, two);
+    assert_eq!(reason(one_dist(&s, two, redex, want)), "redex does not occur in the current term");
+    // a correct replay whose claim has the arms swapped, the argument missing from one arm, or the argument applied
+    // to the condition
+    let (ia, ea) = (s.app(id, two), s.app(inc, two));
+    let swapped = s.if_(one, ea, ia);
+    let missing = s.if_(one, ia, inc);
+    let cond = s.app(one, two);
+    let on_cond = s.if_(cond, ia, ea);
+    for bad in [swapped, missing, on_cond] {
+        assert_eq!(reason(one_dist(&s, redex, redex, bad)), "replay does not end at the claimed term");
+    }
 }
