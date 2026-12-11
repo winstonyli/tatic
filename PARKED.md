@@ -804,6 +804,33 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   1099 roots (8386 steps) and afterwards 58 of the 352 duplicates share a hash; sorting the operands of `add`, `mul`
   and `eq` on top makes it 60. No reduced hash is shared across two output classes. The other 292 need what the
   specialiser does not do: a branch on a literal condition dropped, constants folded, an arithmetic identity.
+- **Folding constants and literal branches in the specialiser** - what: have the specialiser replace an operator on
+  two literals by its value (where the row has one, so `div` by zero stays) and an `if` on a literal condition by its
+  taken branch. Both are sound in every context (`crates/tatic/src/lang/eval.rs#eval` never runs the other branch), and
+  the specialiser already produces such terms and leaves them. Surveyed and measured untrusted (p2, r1, r4,
+  2026-12-10; `docs/superpowers/spikes/2026-12-10-m1-binder-dup-spike.patch`, runs `2026-12-10-r1-fold-report2`,
+  `-r1-fold-report3`, `-r1-census-a`, `-r1-census-fold`, `-r1-census-fix`, `-r1-census-spec`, `-r1-pipe-a`,
+  `-r1-pipe-fold`; compared by `docs/runs/2026-12-10/scripts/r1_compare.py` and `r1_cap.py`). Why parked: the gain is
+  small and nothing consumes a merged hash (the JIT cache is keyed on the source hash). Counts: of the 352 plain
+  duplicates over 1099 test roots, fold alone merges 4, the specialiser alone 58, both to a fixpoint 118 (56 of 98
+  among constant functions, 36 of 78 one-parameter, 26 of 176 reading both), so 234 need an identity or more; 128 of
+  the 196 constant-function roots reach a literal body. Compiling: 68 roots the pipeline declines today compile from
+  the folded fixpoint (68 sources hold an `if` on a bare literal, which the compiler and the gate decline), and 203
+  that compile today are declined from it, so a folded term can only be one more candidate with the fallback kept.
+  The specialiser's own term holds an `if` on a bare literal on 105 of the 891 roots it changes, and all 105 are
+  declined as they stand (r4; at least 37 made by inlining). Gate work, over the 1806 distinct terms of the census of
+  run `2026-12-03-gatecov-census-fr` at a 2^23 budget: a fold changes 988 (none holds a bare-literal `if`; the
+  literals sit under a comparison); through the whole pipeline 786 of them still compile and every one costs less
+  (total 0.917 of before, median 0.956, least 0.027), 198 no longer compile (a dropped branch leaves a lambda of
+  another width; `Outside`), and with the fallback total gate work is 0.956 of before; of the 181 accepted over the
+  2^21 cap, 6 come under it, 72 stay over and 103 no longer compile. Compiled directly, specialise and fold to a
+  fixpoint leaves 466 of 984 compiling at 0.128 of their work with none over the cap, but that arm has no fallback and
+  no certificate. If built, the shape the survey ranked first is a canonical form the checker applies itself
+  (`crates/tatic/src/verify/spec_check.rs`; choices in the trace, decreasing confluent rewrites in the checker), not
+  new step kinds; its confluence is argued, not proved. Arithmetic identities (`(mul x 2)` against `(add x x)`) need a
+  law step that church-bv cannot state (no `mul`). Trigger: a consumer for the specialised hash, or a workload whose
+  terms sit over the gate's work cap for a literal branch. Evidence: the runs above, verified 2026-12-10. Status:
+  parked.
 - **A duplicate filter in the fuzz generators** - what: skip a generated term that repeats an earlier one, by outputs
   or by hash, so a fuzz run covers more per seed. Why not: equal outputs are not equal terms, and a compile fuzz wants
   the different structures (a filter by outputs would drop a third of the two-parameter roots, most of them distinct

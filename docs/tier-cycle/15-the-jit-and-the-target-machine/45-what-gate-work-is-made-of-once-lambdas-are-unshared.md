@@ -22,7 +22,8 @@ is 2 on every cycle term, the passes at most 3).
 0.95 to 1.07 of the fit's prediction though 9 of them lie past `pu` 160; the slowest took 250 s. The fit predicts 7.9 M
 to 25.5 M for all 103, so 2^25 should hold them (inferred: 91 were not run).
 
-**Where the terms come from.** All 103, and 253 of the 312 over 2^21, are from one fuzz,
+**Where the terms come from.** All 103, and 253 of the 312 over 2^21 (311 by the count above, 746 less the 435
+accepted; which of the two is off by one was not re-derived, 2026-12-10), are from one fuzz,
 `over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs`: an over-2^23 term has a median of 14
 blocks (an `if` with two lambda arms) nested 3 deep, `pu` 176 (at most 279), and `pu / ps` 2.3 against 1.2 for the
 completed terms (`wb_q1c_blocks.py`).

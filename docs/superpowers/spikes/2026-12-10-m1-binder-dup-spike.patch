@@ -1,3 +1,31 @@
+diff --git a/crates/tatic/src/gate/tests/replay.rs b/crates/tatic/src/gate/tests/replay.rs
+index 2c377d3e..d6954222 100644
+--- a/crates/tatic/src/gate/tests/replay.rs
++++ b/crates/tatic/src/gate/tests/replay.rs
+@@ -25,7 +25,22 @@ fn replay(text: &str, want: &str, budget: u64) -> (String, String, u64, usize) {
+             let mut s = TermStore::new();
+             let h = crate::lang::syntax::parse(&mut s, &text).unwrap_or_else(|e| panic!("`{text}` does not parse: {e:?}"));
+             assert_eq!(h.to_hex().as_str(), want, "the term `{text}` is not the row's");
+-            let Some(frag) = try_compile(&s, h) else { return ("NotCompiled".into(), String::new(), 0, 0) };
++            let piped = if std::env::var("TATIC_REPLAY_PIPELINE").is_ok() {
++                let Some(c) = crate::jit::compile::compile_specialised(&s, h) else { return ("NotCompiled".into(), String::new(), 0, 0) };
++                Some(c)
++            } else {
++                None
++            };
++            let (s, h, frag) = match piped {
++                Some(c) => match c.specialised {
++                    Some((ps, pt)) => (ps, pt, c.frag),
++                    None => (s, h, c.frag),
++                },
++                None => {
++                    let Some(frag) = try_compile(&s, h) else { return ("NotCompiled".into(), String::new(), 0, 0) };
++                    (s, h, frag)
++                }
++            };
+             let bytes = wat::parse_str(frag.wat()).map_or(0, |b| b.len());
+             let w0 = tatic_kernel::work();
+             let v = gate_within(budget, tatic_wasm::wasm::table(), &s, h, &frag);
 diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
 index ca740696..308b3339 100644
 --- a/crates/tatic/src/jit.rs
@@ -13,10 +41,10 @@ index ca740696..308b3339 100644
  mod over_application_tests;
 diff --git a/crates/tatic/src/jit/dup_spike.rs b/crates/tatic/src/jit/dup_spike.rs
 new file mode 100644
-index 00000000..1f42c21f
+index 00000000..1f26f5b8
 --- /dev/null
 +++ b/crates/tatic/src/jit/dup_spike.rs
-@@ -0,0 +1,526 @@
+@@ -0,0 +1,762 @@
 +//! SPIKE m1 (throwaway, kept only as a patch): how many test-suite roots are duplicates of one another up to the order
 +//! of their own parameters, counted two ways. Behavioural: a root's outputs on a battery of argument vectors closed
 +//! under permutation, minimised over the permutations of its arguments. Syntactic: the least hash over every sound
@@ -344,6 +372,7 @@ index 00000000..1f42c21f
 +        }
 +    }
 +    println!("DUP distinct roots {}: by arity 0..={MAX_ARITY} then more: {hist:?}; reorderings checked against outputs {checked}", order.len());
++    census(&mut TermStore::new());
 +    let pick = |mask: u8| -> Vec<&Row> { rows.iter().filter(|r| tags[&r.h] & mask != 0).collect() };
 +    report(&s, "parsed", &pick(1));
 +    report(&s, "generated", &pick(0b1110));
@@ -355,6 +384,7 @@ index 00000000..1f42c21f
 +    for (name, mask) in [("parsed", 1u8), ("generated", 0b1110), ("all", 0b1111)] {
 +        let sel: Vec<&Row> = rows.iter().filter(|r| tags[&r.h] & mask != 0).collect();
 +        normal(&mut s, name, &sel);
++        folded(&mut s, name, &sel);
 +    }
 +}
 +
@@ -542,6 +572,240 @@ index 00000000..1f42c21f
 +    let c = to.intern(t);
 +    memo.insert(h, c);
 +    c
++}
++
++/// SPIKE r1: `h` with every operator on two literals folded (where the row has a value) and every `if` on a literal
++/// condition replaced by its taken branch, bottom-up. Untrusted: no certificate.
++fn fold(s: &mut TermStore, h: Hash, memo: &mut HashMap<Hash, Hash>) -> Hash {
++    if let Some(r) = memo.get(&h) {
++        return *r;
++    }
++    let r = match s.resolve(h).clone() {
++        Term::Prim(op, a, b) => {
++            let (a, b) = (fold(s, a, memo), fold(s, b, memo));
++            match (s.resolve(a), s.resolve(b)) {
++                (&Term::Lit(x), &Term::Lit(y)) => match op.row().value.and_then(|f| f(64, x, y)) {
++                    Some(v) => s.lit(v),
++                    None => s.prim(op, a, b),
++                },
++                _ => s.prim(op, a, b),
++            }
++        }
++        Term::If(c, t, e) => {
++            let c = fold(s, c, memo);
++            if let &Term::Lit(k) = s.resolve(c) {
++                fold(s, if k != 0 { t } else { e }, memo)
++            } else {
++                let (t, e) = (fold(s, t, memo), fold(s, e, memo));
++                s.if_(c, t, e)
++            }
++        }
++        Term::App(f, a) => {
++            let (f, a) = (fold(s, f, memo), fold(s, a, memo));
++            s.app(f, a)
++        }
++        Term::Abs(b) => {
++            let b = fold(s, b, memo);
++            s.abs(b)
++        }
++        Term::Rec(b) => {
++            let b = fold(s, b, memo);
++            s.rec(b)
++        }
++        Term::Var(_) | Term::Lit(_) => h,
++    };
++    memo.insert(h, r);
++    r
++}
++
++fn spec(s: &mut TermStore, h: Hash) -> (Hash, usize) {
++    let sp = crate::jit::specialise::specialise(s, h);
++    (import(&sp.store, s, sp.term, &mut HashMap::new()), sp.trace.len())
++}
++
++/// Specialise and fold in turn until neither changes the term (at most 8 rounds).
++fn spec_fold(s: &mut TermStore, h: Hash, memo: &mut HashMap<Hash, Hash>) -> Hash {
++    let mut cur = h;
++    for _ in 0..8 {
++        let sp = spec(s, cur).0;
++        let next = fold(s, sp, memo);
++        if next == cur {
++            break;
++        }
++        cur = next;
++    }
++    cur
++}
++
++/// A bare literal as an `if`'s condition somewhere in `h`.
++fn lit_if(s: &TermStore, h: Hash, seen: &mut HashSet<Hash>) -> bool {
++    if !seen.insert(h) {
++        return false;
++    }
++    let t = s.resolve(h).clone();
++    if let Term::If(c, ..) = t {
++        if matches!(s.resolve(c), Term::Lit(_)) {
++            return true;
++        }
++    }
++    t.subterms().any(|(c, _)| lit_if(s, c, seen))
++}
++
++fn reads(n: usize, sig: &[Out]) -> &'static str {
++    if sig.iter().all(|o| o == &sig[0]) {
++        return "constant";
++    }
++    let bat = battery(n, &perms(n));
++    let r = (0..n)
++        .filter(|&i| {
++            let mut seen: HashMap<Vec<i64>, Out> = HashMap::new();
++            bat.iter().zip(sig).any(|(v, o)| {
++                let mut k = v.clone();
++                k[i] = 0;
++                *seen.entry(k).or_insert(*o) != *o
++            })
++        })
++        .count();
++    if r <= 1 { "one parameter" } else { "two or more" }
++}
++
++/// What the plain duplicates share after each normal form, and what the compiler makes of each form.
++fn folded(s: &mut TermStore, name: &str, rows: &[&Row]) {
++    use crate::jit::compile::{compile_specialised_why, try_compile_why};
++    let live: Vec<&&Row> = rows.iter().filter(|r| !r.degenerate).collect();
++    let mut memo = HashMap::new();
++    type Key<'a> = (usize, &'a Vec<Out>);
++    // class -> (roots, hashes after: fold alone, specialise alone, both to a fixpoint)
++    let mut classes: HashMap<Key, (usize, [HashSet<[u8; 32]>; 3])> = HashMap::new();
++    let mut owner: HashMap<[u8; 32], HashSet<Key>> = HashMap::new();
++    let (mut lit_body, mut constant_roots) = (0, 0);
++    // The compiler: the pipeline as it is, the pipeline from the fixpoint, and the specialised term's own fate.
++    let (mut ok_now, mut ok_fixed, mut gained, mut lost) = (0, 0, 0, 0);
++    let (mut specialised, mut spec_declined, mut spec_lit_if, mut spec_lit_if_declined, mut src_lit_if) = (0, 0, 0, 0, 0);
++    let mut why_now: HashMap<String, usize> = HashMap::new();
++    let mut why_fixed: HashMap<String, usize> = HashMap::new();
++    for r in &live {
++        let f0 = fold(s, r.h, &mut memo);
++        let (sp, steps) = spec(s, r.h);
++        let fx = spec_fold(s, r.h, &mut memo);
++        let e = classes.entry((r.n, &r.sig)).or_insert_with(|| (0, Default::default()));
++        e.0 += 1;
++        for (i, h) in [f0, sp, fx].into_iter().enumerate() {
++            e.1[i].insert(*h.as_bytes());
++        }
++        owner.entry(*fx.as_bytes()).or_default().insert((r.n, &r.sig));
++        if reads(r.n, &r.sig) == "constant" {
++            constant_roots += 1;
++            let body = peel(s, fx).map(|p| p.1);
++            if body.is_some_and(|b| matches!(s.resolve(b), Term::Lit(_))) {
++                lit_body += 1;
++            }
++        }
++        let now = compile_specialised_why(s, r.h);
++        let fixed = compile_specialised_why(s, fx);
++        match &now {
++            Ok(_) => ok_now += 1,
++            Err(w) => *why_now.entry(format!("{w:?}")).or_default() += 1,
++        }
++        match &fixed {
++            Ok(_) => ok_fixed += 1,
++            Err(w) => *why_fixed.entry(format!("{w:?}")).or_default() += 1,
++        }
++        match (now.is_ok(), fixed.is_ok()) {
++            (false, true) => gained += 1,
++            (true, false) => lost += 1,
++            _ => {}
++        }
++        if lit_if(s, r.h, &mut HashSet::new()) {
++            src_lit_if += 1;
++        }
++        if steps > 0 {
++            specialised += 1;
++            let declined = try_compile_why(s, sp).is_err();
++            let li = lit_if(s, sp, &mut HashSet::new());
++            spec_declined += usize::from(declined);
++            spec_lit_if += usize::from(li);
++            spec_lit_if_declined += usize::from(li && declined);
++        }
++    }
++    let dups: usize = classes.values().map(|c| c.0 - 1).sum();
++    let by = |i: usize| -> usize { classes.values().map(|c| c.0 - c.1[i].len()).sum() };
++    let across = owner.values().filter(|o| o.len() > 1).count();
++    println!(
++        "FOLD {name}: {} roots, plain duplicates {dups}: share a hash after fold alone {}, specialise alone {}, both to a fixpoint {}; fixpoint hashes shared across output classes {across}; constant functions {constant_roots}, with a literal body at the fixpoint {lit_body}",
++        live.len(),
++        by(0),
++        by(1),
++        by(2)
++    );
++    let mut split: HashMap<&str, (usize, usize)> = HashMap::new();
++    for ((n, sig), c) in &classes {
++        let e = split.entry(reads(*n, sig)).or_default();
++        e.0 += c.0 - 1;
++        e.1 += c.0 - c.1[2].len();
++    }
++    let mut split: Vec<_> = split.into_iter().collect();
++    split.sort();
++    println!("FOLD {name} by what the function reads (duplicates, merged at the fixpoint): {split:?}");
++    println!(
++        "COMPILE {name}: pipeline compiles {ok_now} of {} (declines {why_now:?}); from the fixpoint {ok_fixed} (declines {why_fixed:?}); gained {gained}, lost {lost}",
++        live.len()
++    );
++    println!(
++        "COMPILE {name}: roots the specialiser changes {specialised}: its term declined as it stands {spec_declined}; holds an if on a bare literal {spec_lit_if} (declined {spec_lit_if_declined}); sources holding one {src_lit_if}"
++    );
++}
++
++/// SPIKE r1: the census terms a fold changes, written as two replay inputs (`hash\tverdict\tterm`): the terms as they
++/// are, and folded (and a third: specialised and folded to a fixpoint).
++fn census(s: &mut TermStore) {
++    use std::io::Write;
++    let (Ok(input), Ok(out)) = (std::env::var("DUP_CENSUS"), std::env::var("DUP_CENSUS_OUT")) else { return };
++    let text = std::fs::read_to_string(input).unwrap();
++    let mut seen = HashSet::new();
++    let mut memo = HashMap::new();
++    let mut files: Vec<_> = ["a", "fold", "fix", "spec"].iter().map(|n| std::io::BufWriter::new(std::fs::File::create(format!("{out}-{n}.tsv")).unwrap())).collect();
++    let (mut rows, mut changed, mut fix_changed, mut with_lit_if) = (0, 0, 0, 0);
++    let mut by_verdict: HashMap<String, usize> = HashMap::new();
++    let mut declines: HashMap<String, usize> = HashMap::new();
++    let mut samples: Vec<(usize, String, String)> = Vec::new();
++    for line in text.lines().filter(|l| !l.is_empty()) {
++        let cells: Vec<&str> = line.split('\t').collect();
++        let (verdict, term) = (cells[1], cells[cells.len() - 1]);
++        let h = syntax::parse(s, term).unwrap();
++        if !seen.insert(h) {
++            continue;
++        }
++        rows += 1;
++        let f = fold(s, h, &mut memo);
++        let x = spec_fold(s, h, &mut memo);
++        with_lit_if += usize::from(lit_if(s, h, &mut HashSet::new()));
++        fix_changed += usize::from(x != h);
++        if f == h {
++            continue;
++        }
++        changed += 1;
++        *by_verdict.entry(verdict.to_string()).or_default() += 1;
++        let sp = spec(s, h).0;
++        let (was, now) = (crate::jit::compile::try_compile_why(s, h), crate::jit::compile::try_compile_why(s, f));
++        if let (Ok(_), Err(why)) = (&was, &now) {
++            *declines.entry(format!("{why:?}")).or_default() += 1;
++            let text = syntax::print(s, f);
++            if samples.len() < 400 {
++                samples.push((text.len(), syntax::print(s, h), text));
++            }
++        }
++        for (w, t) in files.iter_mut().zip([h, f, x, sp]) {
++            writeln!(w, "{}\t{verdict}\t{}", t.to_hex(), syntax::print(s, t)).unwrap();
++        }
++    }
++    samples.sort();
++    println!("CENSUS folded terms that no longer compile: {declines:?}");
++    for (_, was, now) in samples.iter().take(6) {
++        println!("CENSUS   was {was}");
++        println!("CENSUS   now {now}");
++    }
++    println!("CENSUS: {rows} distinct terms, {with_lit_if} hold an if on a bare literal, a fold changes {changed} (by recorded verdict {by_verdict:?}), specialise and fold to a fixpoint changes {fix_changed}");
 +}
 diff --git a/crates/tatic/src/lang/eval.rs b/crates/tatic/src/lang/eval.rs
 index 3579ebb7..056deb21 100644
