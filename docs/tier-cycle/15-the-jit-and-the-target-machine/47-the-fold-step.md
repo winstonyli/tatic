@@ -203,6 +203,45 @@ before the fold (148 cheaper, 5 equal, 2 costlier, the two above). So a copied n
 and seldom the larger cost, and the hand-written terms hold almost none; whether real programs copy large arguments
 is not answered, there being none to replay.
 
+Where the build's work goes (l2, l3, 2026-12-12). The k rows again with throwaway counters in the proof generator
+(`docs/runs/2026-12-12/patches/l-probe.patch`; run `2026-12-12-l3-stages3`, read by
+`docs/runs/2026-12-12/scripts/l_stages.py` and `l_positions.py`; the counters cost no work, every build count is as
+in the tables above). A second copy does not always cost more than the first: for `31007a8141` the first copy added costs about
+163k and the second 33k (build and check), for `0596e251ac` 334k and 297k (build); the second identity in
+`7d83c31dce` does cost more, 15.5k after 12.0k (build). What the
+counters show instead, for `31007a8141` as installed after the fold: of 702397 of build, the statement is 77845 and
+the proof 624552; in the proof, 411902 is `whnf` in `sim.rs#sim_step` (putting the two sides in head normal form
+before each step of the walk), 56972 is stating the callees' laws as hypotheses, and the entry alone is 373812. The
+entry's walk, by where the copied argument sits:
+
+| term | walk steps | walk work | entry's proof |
+|---|---|---|---|
+| after, both copies literals | 97 | 162385 | 262839 |
+| after, one copy in an arm | 203 | 241346 | 353443 |
+| after, a copy in each arm | 177 | 256242 | 373812 |
+| before, one copy ahead of the `if` | 90 | 246710 | 332501 |
+| before, that copy a literal | 78 | 193882 | 271534 |
+| after, the argument bound once before the `if` | 79 | 195658 | 270254 |
+
+With a call in one arm the walk's steps double (97 to 203; 177 with a call in each arm). Why is inferred from the
+memo's miss counts (10, 22, 14 in the first three rows), no counter shows it: the source and the machine both carry
+the rest of the function in each arm, and the walk's memo of continuations (`sim.rs#cont_rel`, keyed on binder depth
+and the two terms) does not match under the call's two binders, so the rest is walked again. It is next to the copied
+continuation of `PARKED.md`, "A join continuation at a non-tail `If`", and not shown to be the same thing. A step's
+work is not constant either (the 90-step row costs 246710, the 97-step row 162385), so the count of steps does not give the work;
+that a step's `whnf` grows with the term still to run is inferred from these rows and the earlier ablations, not
+shown. A call is dear beside the code around it: in
+`7d83c31dce` the four-instruction function that gains the `I` call goes from 4195 to 12529, the `I` itself is 828, the entry 2112 more
+and the statement 724 more, about the 12024 measured. Negative result: memoising a callee's closed proof per position
+(`sim.rs#closed` rebuilds it for every caller) changed nothing for `31007a8141` and 1216 for `7d83c31dce` (run `2026-12-12-l3-memo-ablate`, a spike not kept); nearly every position has one caller there.
+
+The identity over the census (l2; run `2026-12-12-l2-identity-census`, rows in `docs/runs/2026-12-12/l-identity.tsv`:
+hash, form, whether the installed term is a curry, its count of `I (\..)`): 251 of the 1806 terms install a curry, and
+they hold 1117 identity calls, at most 25 in one term. Those 251 terms do 86818846 of the census's 204738664 of gate
+work. At 12.0k to 15.5k of build a call, the one calibration there is (`7d83c31dce`'s first and second), the identity calls
+are 13.4 to 17.3 million, 6.5 to 8.5% of the census's gate work and 15 to 20% of the curried terms'. That is an estimate: no build without the calls exists to
+measure against.
+
 The fuzz tests' counts are in `docs/proven.md`. Runs `2026-12-11-fold-fuzz-lines` and
 `-fold-suite` were recorded on `209ed2ea` plus the specialiser change committed as `ad241620`; the suite passes, 386
 tests. The over-application fuzz installs 300 of its 300 terms (296 before; 0 over the table cap).
