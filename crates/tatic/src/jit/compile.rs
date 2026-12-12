@@ -9,9 +9,8 @@
 //! wrapped in `Rec` for recursion), fully-saturated applications of
 //! either a variable (a parameter *or* a captured free variable) or a
 //! literal lambda value ("combinator" below, *capturing* or not) holding a
-//! closure, an *under*-applied literal lambda (real partial application),
-//! and an *over*-applied literal lambda (calling whatever its saturated
-//! call returns with more arguments). A module is in the fragment only if the
+//! closure, and an *over*-applied literal lambda (calling whatever its saturated
+//! call returns with more arguments); an *under*-applied one is declined, the curry leaves none. A module is in the fragment only if the
 //! gate's reading of the term (`gate/reach.rs`, run first by `build`)
 //! shows no closure call can reach a closure of another width; the reading
 //! also numbers the module's positions (one per lambda occurrence) and gives

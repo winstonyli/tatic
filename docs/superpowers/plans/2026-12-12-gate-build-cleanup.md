@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Gate build cleanup: the curry's identity, the proof walk, and the code around them
@@ -30,7 +30,8 @@ Baseline (checked):
 
 ## Order and decisions
 
-None yet (draft). Proposed order:
+Decided 2026-12-12: the order below ("p all"); D1 is its first option, grouping as a mode of the module (n1); D2 is
+keep both (o1). The options stay below as the record.
 
 1. H1 (but its `Ins` bullet), H2: mechanical, independent, one suite run checks them together.
 2. SP1: one instrumented build per crate, counts only.
@@ -40,7 +41,7 @@ None yet (draft). Proposed order:
 Check for every code item: `crates/tatic/tests/golden/gate_work_census.txt` unchanged where proofs are identical, the
 census replay's verdicts unchanged, the suite; work counted before any timing.
 
-Open decisions:
+The decisions' options:
 
 **D1 (ID1's design).** Searched: tried dropping the marker altogether (possible: `eval`'s lambda is unary, the grouping
 is the compiler's choice) and dropping the lifted let (possible, largest); the first removes most.
@@ -151,6 +152,11 @@ non-tail `If`"). A rival to weigh with it: entering a static `Call`'s callee dir
   with the same signature. One home would be a non-test constructor in tatic-wasm, a new public interface:
   **held for** the user's word on that home, apart from the three bullets above.
 
+**Done 2026-12-12** (the first three bullets): `source_fn` returns the function alone; `ret_s` deleted, its four
+uses are `ret_m`; `machine.rs#runs_to_word` is the one test of a body, called by `shape_check` and `proof_open`
+(`check_code` deleted). 6 files with H2's two headers, 25 lines in and 31 out, against about 26 estimated. Check: the
+suite, 462 passed (run `2026-12-12-p1-h12-suite2`), which holds the gate-work goldens. Not done: the `Ins` bullet (held).
+
 **H2. Stale text and numbers held twice.** Mechanical.
 - PARKED's two `Step::HoistInvariant` mentions name the future kind as `Kind::HoistInvariant` (the type is `Kind`
   now, checked); PARKED cites `machine.rs#Ctor`, which is in `machine/prog.rs`.
@@ -161,9 +167,14 @@ non-tail `If`"). A rival to weigh with it: entering a static `Call`'s callee dir
 - The identity entry's trigger has arguably fired on its own evidence (`7d83c31dce`, 1.012 times): reword it as a
   census share, and link "The minimal curry rewrite set"; cross-link the piece-memo entry with the `closed` negative.
 
+**Done 2026-12-12**: the two headers; PARKED's `Kind::HoistInvariant` (three places) and `machine/prog.rs#Ctor`;
+the identity, duplication, join and step-budget entries cite the finding for their numbers; the piece-memo entry
+names the `closed` negative and TH3. Not done: the identity entry's trigger, since n1 makes the entry held for ID1's
+plan (its status says so) and "The minimal curry rewrite set" closes with it.
+
 **H3. The specialiser's private node count and closed test.** `specialise.rs#size` and `#has_free` are the same walks
 as `verify/spec_check.rs#node_count` and `#has_free_var` (checked; above the node cap the two counts differ, which
-no caller reads). **Held for** D2.
+no caller reads). **Decided against 2026-12-12** (o1): both walks stay, written apart.
 
 ## Considered and rejected
 

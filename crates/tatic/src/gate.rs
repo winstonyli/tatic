@@ -232,7 +232,7 @@ pub(crate) fn source_fn<'s>(
     positions: &Positions,
     sites: &[Dispatch],
     nest: bool,
-) -> Option<(usize, Box<SrcFn<'s>>)> {
+) -> Option<Box<SrcFn<'s>>> {
     let (arity, body, is_rec) = peel(store, h)?;
     let caps = free_vars(store, body, arity, is_rec);
     let rd = Reading {
@@ -254,7 +254,7 @@ pub(crate) fn source_fn<'s>(
     let src = parse(&rd, body)?;
     (rd.next_site.get() == sites.len() && positions.pos(owner, rd.next_occurrence.get()).is_none()).then_some(())?;
     let w = Machine { n: N, fw: 0, table };
-    Some((arity, src_fn(w, src)))
+    Some(src_fn(w, src))
 }
 
 /// The fragment's untyped text is the lowering's scaffolding and nothing else (trusted), run first in `build`. The printed
@@ -394,7 +394,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
             (None, _) => None,
             (Some(_), None) => return Err(Verdict::NotCovered(format!("the record at position {p} has no source term"))),
             (Some(r), Some(t)) => match source_fn(table, store, t, r, &records, p, &reach.positions, &reach.sites[p], reach.nest) {
-                Some((_, f)) => Some(f),
+                Some(f) => Some(f),
                 None => return Err(Verdict::NotCovered(format!("position {p} is outside what the source reading takes"))),
             },
         });

@@ -161,7 +161,7 @@ impl<'t> G<'t> {
     pub fn v(&self) -> Expr {
         self.w.v()
     }
-    /// `Ret = V -> Mem -> R`.
+    /// `Ret = V -> Mem -> R`: an answer and the memory it leaves, the machine's and the source's alike.
     pub fn ret_m(&self, c: &Cx, r: At, mem: At) -> Expr {
         arrow(self.v(), arrow(self.w.mem(c, mem), c.at(r)))
     }
@@ -170,13 +170,9 @@ impl<'t> G<'t> {
         let (mt, ret) = (self.w.mem(c, mem), self.ret_m(c, r, mem));
         arrow(self.w.fr(), arrow(mt, arrow(ret, c.at(r))))
     }
-    /// `Ret_s = V -> Mem -> R`: the source's answer and the memory it leaves.
-    pub fn ret_s(&self, c: &Cx, r: At, mem: At) -> Expr {
-        arrow(self.v(), arrow(self.w.mem(c, mem), c.at(r)))
-    }
-    /// `Hs = V^m -> Mem -> Ret_s -> R`.
+    /// `Hs = V^m -> Mem -> Ret -> R`.
     pub fn hs(&self, c: &Cx, r: At, mem: At) -> Expr {
-        (0..self.m).fold(arrow(self.w.mem(c, mem), arrow(self.ret_s(c, r, mem), c.at(r))), |acc, _| arrow(self.v(), acc))
+        (0..self.m).fold(arrow(self.w.mem(c, mem), arrow(self.ret_m(c, r, mem), c.at(r))), |acc, _| arrow(self.v(), acc))
     }
     /// `Pi a mu. Id(R, km a mu, ks a mu)`.
     pub fn rel_ty(&self, c: &mut Cx, r: At, mem: At, km: At, ks: At) -> Expr {
@@ -208,7 +204,7 @@ impl<'t> G<'t> {
         tele(c, &args, &mut vec![], &lam, &mut |c, _| {
             let mt = self.w.mem(c, mem);
             c.lam(mt, |c, _| {
-                let rs = self.ret_s(c, r, mem);
+                let rs = self.ret_m(c, r, mem);
                 c.lam(rs, |c, _| c.at(z))
             })
         })
@@ -265,7 +261,7 @@ impl<'t> G<'t> {
             tele(c, &vs, &mut vec![], &lam, &mut |c, xs| {
                 let mt = self.w.mem(c, mem.mem);
                 c.lam(mt, |c, mu| {
-                    let rs = self.ret_s(c, r, mem.mem);
+                    let rs = self.ret_m(c, r, mem.mem);
                     c.lam(rs, |c, ks| {
                         let env = SEnv { n, r, mem, z, g, params: xs.to_vec(), ch, fuel, own, callees: callees.to_vec() };
                         src(c, &env, c.at(mu), &|c, v, after| app2(c.at(ks), v, after))
@@ -282,7 +278,7 @@ impl<'t> G<'t> {
         tys.extend((0..m).map(|_| ty!(|_c, _x| bv_ty(n))));
         tys.push(ty!(|c, _x| g.w.mem(c, mem)));
         tys.push(ty!(|c, _x| g.ret_m(c, r, mem)));
-        tys.push(ty!(|c, _x| g.ret_s(c, r, mem)));
+        tys.push(ty!(|c, _x| g.ret_m(c, r, mem)));
         tys.push(ty!(|c, x| g.rel_ty(c, r, mem, x[m + 2], x[m + 3])));
         tele(c, &tys, &mut vec![], wrap, body)
     }

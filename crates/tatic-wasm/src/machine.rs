@@ -229,10 +229,7 @@ pub fn shape_check(table: &Table, records: &[Option<&Entry>], tables: &[Dispatch
     let arities: Vec<Option<usize>> = records.iter().map(|r| r.map(|e| e.width)).collect();
     for (pos, e) in records.iter().enumerate() {
         let Some(e) = e else { continue };
-        let end = shape(table, &e.code, vec![], &arities, tables).map_err(|m| format!("position {pos}: {m}"))?;
-        if end != vec![K::W] {
-            return Err(format!("position {pos}: the body ends on {end:?}, not one word"));
-        }
+        runs_to_word(table, &e.code, &arities, tables).map_err(|m| format!("position {pos}: {m}"))?;
         // a scratch slot sits past the width, and a body of n instructions can name at most n of them
         let mut n = 0;
         visit_ins(&e.code, &mut |_| n += 1);
@@ -248,6 +245,16 @@ pub fn shape_check(table: &Table, records: &[Option<&Entry>], tables: &[Dispatch
         if let Some(m) = bad {
             return Err(format!("position {pos}: {m}"));
         }
+    }
+    Ok(())
+}
+
+/// Whether `code` is a body: a list the machine runs from `[]` to `[word]`, its calls naming positions of the module.
+/// The shape check's test of each record, and what `sim::prove` asks of a body before generating anything.
+pub fn runs_to_word(table: &Table, code: &[Ins], arities: &[Option<usize>], tables: &[Dispatch]) -> Result<(), String> {
+    let end = shape(table, code, vec![], arities, tables)?;
+    if end != vec![K::W] {
+        return Err(format!("the body ends on {end:?}, not one word"));
     }
     Ok(())
 }

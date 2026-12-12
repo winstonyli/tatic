@@ -8,7 +8,8 @@
 //! its own substitution. It only has to be right for the result to be
 //! fast. The βv policy is in the spec's "Specialiser policy"
 //! (`docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`), the
-//! distribute walk in `docs/superpowers/specs/2026-12-11-distribute-step-design.md`.
+//! distribute walk in `docs/superpowers/specs/2026-12-11-distribute-step-design.md`, the fold step in
+//! `docs/superpowers/specs/2026-12-11-fold-step-design.md`.
 
 use crate::verify::spec_check::{Kind, MAX_NODES, MAX_STEPS, Step};
 use crate::jit::shape::{peel_abs, unwind_app_spine as unwind};

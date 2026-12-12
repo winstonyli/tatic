@@ -83,15 +83,6 @@ fn spine(e: &Expr) -> (Expr, Vec<Expr>) {
     (cur, args)
 }
 
-/// What `prove` checks of a body before generating anything: a list the machine runs from `[]` to `[word]`, its calls
-/// naming positions of the module.
-fn check_code(table: &Table, code: &[Ins], arities: &[Option<usize>], tables: &[Dispatch]) -> Result<(), String> {
-    if !well_formed(table, code, &[], arities, tables) || out_stack(table, code, vec![], arities, tables) != vec![K::W] {
-        return Err("the body does not run from [] to [word]".into());
-    }
-    Ok(())
-}
-
 /// What the walk needs of a function it may meet called: the fuel variable it is applied through (the induction's `j`
 /// for the entry itself, the outer fuel `N` for a callee), its sizes, its `Bm` and `Bs`, and its law (the induction
 /// hypothesis, or the callee's law hypothesis).
@@ -124,7 +115,7 @@ fn pad_tele(c: &mut Cx, p: usize, n: usize, wrap: &dyn Fn(Expr, Expr) -> Expr, b
 fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispatch]) -> Result<Expr, String> {
     let e = module.get(k).and_then(|e| e.as_ref()).ok_or_else(|| format!("no module entry at position {k}"))?;
     let arities: Vec<Option<usize>> = module.iter().map(|e| e.as_ref().map(|e| e.entry.width)).collect();
-    check_code(w.table, &e.entry.code, &arities, tables)?;
+    runs_to_word(w.table, &e.entry.code, &arities, tables)?;
     let g = G::fixed(w, e.entry.width);
     let m = g.m;
     let pads = pad(e.entry, true);
