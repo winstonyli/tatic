@@ -12,7 +12,7 @@ a given term tries to compile it to WebAssembly and JIT it via `wasmtime`
 (Cranelift); every later call for that same content hash skips straight to
 the compiled, native-speed path. The compile step is
 `compile::compile_specialised`: it first βv-reduces known closures and distributes a call headed by an
-`if` into its arms
+`if` into its arms, and folds an operator on two literals and an `if` on a literal
 (`specialise.rs`, untrusted) and has an independent checker replay every
 step (`spec_check.rs`), and when the checker accepts and the reduced `h'`
 compiles, the fragment is built from `h'`, so for it `h' ≡ h` is

@@ -80,5 +80,5 @@ gate-mutant subjects, the dispatch rows of `gate_work_shape.txt` (unchanged) and
 The decompile mutation test also mutates each source's own module, and reads two calls of equal combinators as the
 same value, as it did two closures of them.
 
-Left open: folding on top of distribution (`PARKED.md`, "Folding constants and literal branches in the specialiser"),
-and the two entries the step adds there (a duplication policy, `reducible` seeing through `if` arms).
+Folding on top of distribution is built (`docs/tier-cycle/`, "The fold step (2026-12-11)"). Left open: the two
+entries the step adds to `PARKED.md` (a duplication policy, `reducible` seeing through `if` arms).

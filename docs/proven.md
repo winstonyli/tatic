@@ -187,6 +187,32 @@ converse does not hold and is not needed: the gate types the source.
 
 `jit/specialise/tests.rs#distributed_forms_are_typed_whenever_their_sources_are` runs `well_typed` on each typed source
 of its table and on its distributed form, one of them with a constant condition over an ill-typed dead arm.
+`jit/specialise/tests.rs#a_distribute_step_under_a_constant_condition_keeps_the_term_typed` covers the constant
+condition on its own: the specialiser folds such a condition before it distributes, so the test walks the step directly.
+
+### A folded term is typable whenever its source is
+
+The module may also be compiled from a term whose trace holds fold steps (`verify/spec_check.rs#fold`): an operator on
+two literals becomes its value, and an `if` on a literal becomes its taken arm. The gate proves the installed term and
+its verdict is sound only for a typed one, so the claim is needed here as for the distribute step.
+
+- An operator node and a literal are both `Int`, so the first kind of step replaces a subterm by one of the same type.
+- `verify/typing.rs#infer` already types only the taken arm of an `if` whose condition is a tree of literals and
+  operators with a value. On `If(Lit k, t, e)` it therefore returns what it returns on the taken arm, and the
+  second kind of step changes nothing about the type.
+- A fold can make a condition such a tree for the first time, by folding an `if` inside it. `infer` then drops the
+  other arm's constraints and keeps the rest. A subset of solvable constraints is solvable. The converse does not hold
+  and is not needed.
+
+The entry's arity: a term that installs today has an installed form of `m` leading lambdas and a source of type
+`Int^m -> Int`. The folded term has that type too, so it has at most `m` leading lambdas. A fold raises the arity only of a
+term that does not install today. That the folded form still reaches `m` is not held by construction: a head that gains a lambda
+takes one more argument, and a spine reducible before may then not be. That loses specialisation, never meaning.
+Acceptance checked it through its bar that no term moves from an installed specialised form to its source
+(`docs/tier-cycle/`, "The fold step (2026-12-11)").
+
+`jit/specialise/tests.rs#folded_forms_are_typed_whenever_their_sources_are` runs `well_typed` on each typed source of
+its table and on its folded form; the table holds a dead arm that is ill-typed and one whose evaluation would fail.
 
 ## Fuzzing
 
@@ -275,15 +301,19 @@ between) against `eval` on the same arguments, for every term
 `gen_redex_rich` can use a closure as an `Int`). For those terms it also
 checks type safety: `eval` must never give `TypeError`, `NotAFunction` or
 `UnboundVariable`. And `JitEngine` must agree with `eval` on every term,
-typed or not (§38 of `docs/related-work/`). 645 of the 1000 seeds specialise (197 with a distribute step), 564 compile
-(410 from `h'`), and 4376 compiled runs are compared. Verified test teeth by two planted bugs: a
+typed or not (§38 of `docs/related-work/`). 650 of the 1000 seeds specialise (109 with a distribute step, 443 with a fold step), 643 compile
+(494 from `h'`), and 4824 compiled runs of typed terms are compared (40 more terms compile but are ill-typed; run
+`2026-12-11-fold-fuzz-lines`; before the fold step: 645, 197 with a distribute step, 564, 410 and 4376). Verified test teeth by two planted bugs: a
 specialiser bug that produces a wrong term is caught by `spec_check`
 rejecting its trace; making both the checker and the specialiser agree on
 an unsound step (treating a `Prim` expression as a value) passes the
 certificate check but is still caught, by the `eval` comparison
 disagreeing on a `Div` term. A third, for the distribute step: a specialiser that emits a `Dist` step on a
 call the current term does not hold is rejected by the checker ("redex does not occur in the current term",
-`jit/specialise/tests.rs#if_headed_calls_distribute_to_their_hand_built_forms`).
+`jit/specialise/tests.rs#if_headed_calls_distribute_to_their_hand_built_forms`). A fourth, for the fold step: a specialiser
+that takes the wrong arm of an `if` on a literal is rejected by the checker ("the checker rejected the specialiser's own
+trace", `CheckError` at step 2, "replay does not end at the claimed term";
+`jit/specialise/tests.rs#literal_folds_reach_their_hand_built_forms`).
 
 **Robustness**: `crates/tatic-kernel/tests/kernel_fuzz.rs` fuzzes a different layer entirely: `tatic-kernel`'s
 own type-checker, directly, with no well-typedness discipline on the

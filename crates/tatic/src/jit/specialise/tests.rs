@@ -550,6 +550,8 @@ fn fold_rows() -> Vec<(&'static str, &'static str, &'static str)> {
         ("(lam (z) ((lam (x) (add x z)) (mul 3 4)))", "(lam (z) (add 12 z))", "FB"),
         // a dead arm holding a βv redex: no step for it
         ("(lam (z) (if (lt 1 0) ((lam (x) (add x 1)) z) (sub z 1)))", "(lam (z) (sub z 1))", "FF"),
+        // a fold inside a dead arm gets no step
+        ("(lam (z) (if (lt 1 0) (add 2 3) (add z 1)))", "(lam (z) (add z 1))", "FF"),
         // operators outside their domain are left
         ("(lam (z) (add z (add (div 1 0) (mod 5 0))))", "(lam (z) (add z (add (div 1 0) (mod 5 0))))", ""),
         // inside a `Rec` body

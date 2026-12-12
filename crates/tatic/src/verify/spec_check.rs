@@ -22,8 +22,8 @@
 //! and the literal are the same `Int` in every context, since `eval` runs the operator on two `Int`s and gets that
 //! value; the untaken arm never runs; and the result is a subterm or a literal, so nothing is shifted and a closed
 //! term stays closed. An operator with no value on its literals (`div` and `mod` by zero, `div` of the least integer
-//! by -1) has no fold. The fold trusts `PrimOp::value`, the row's value function that `eval` and the gate also run;
-//! the import test does not see it.
+//! by -1) has no fold. The fold trusts `PrimOp::value`, the row's value function, which `eval` also runs (the gate does not);
+//! `jit/op_table_tests.rs` holds it to wasmtime and to the row's circuit on samples; the import test does not see it.
 //! The last step is η on a literal `Rec`: `\x1 .. xn. R x1 .. xn` and `R`
 //! (a `Rec` whose inner term has n leading binders, mentioning none of the xi)
 //! are closures made with no effect that bind the same n parameters and run

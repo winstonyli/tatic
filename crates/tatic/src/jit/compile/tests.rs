@@ -265,11 +265,14 @@ fn calling_a_closure_reached_through_a_captured_free_variable_compiles() {
 /// a term where the *same* call site pair (`f(1)`/`f(1,2)`) is well-
 /// typed no matter which one gets called is structurally impossible
 /// (`f(1)` under-applying a real 2-ary `f` gives a `Clo`, never an
-/// `Int`). Every runnable test below instead wraps both calls in an `if`
-/// whose condition is a *constant* (`0 < 1` or its negation) -- `f`
-/// still is called at two arities (both branches are read structurally,
-/// regardless of which one a constant condition will take at runtime),
-/// but only the one, well-typed branch ever *executes*. A module whose closure values take two arguments is not
+/// `Int`). So each runnable test below wraps both calls in an `if`. The
+/// saturating, capturing and runtime-chosen instances spell the second arm
+/// as the let-bound `f 1` applied to `2` (the same call, curried), chosen
+/// by a parameter, so both arms are live and typed and no fold removes
+/// either. The under-applying instance keeps a constant false condition
+/// (`1 < 0`) over a never-run over-application `f 1 2`, which the
+/// specialiser folds away. In every case `f` is called at two arities
+/// (both branches are read structurally). A module whose closure values take two arguments is not
 /// unary, so `build` declines it. A closed literal is inlined by
 /// `specialise`, which leaves no closure value; a capturing one is not,
 /// and `compile_specialised` compiles the curry rewrite's unary term

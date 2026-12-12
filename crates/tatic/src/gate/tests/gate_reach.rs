@@ -800,7 +800,7 @@ fn a_rejected_term_counts_as_a_verification_failure() {
 
 /// The inconsistently called shapes whose second arity is a dead over-application (a one-argument closure called with
 /// two behind a literal false): the pipeline folds that site away, so the gate's reading of it is pinned on the
-/// source's own fragment (`Accepted` at HEAD: these rows installed their source, `baseline.rs#BASELINE`).
+/// source's own fragment (their verdicts are `Accepted` in `baseline.rs#VERDICTS`).
 #[test]
 fn dead_over_application_sites_are_accepted_from_the_source() {
     use crate::testing::test_corpus as tc;

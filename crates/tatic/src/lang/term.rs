@@ -261,6 +261,7 @@ mod tests {
             (PrimOp::Mul, -3, 4, Some(-12)),
             (PrimOp::Div, -7, 2, Some(-3)),
             (PrimOp::Mod, -7, 2, Some(-1)),
+            (PrimOp::Mod, i64::MIN, -1, Some(0)),
             (PrimOp::Lt, 2, 7, Some(1)),
             (PrimOp::Le, 7, 7, Some(1)),
             (PrimOp::Eq, 7, 2, Some(0)),

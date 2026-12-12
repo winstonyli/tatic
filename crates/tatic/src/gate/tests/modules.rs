@@ -221,7 +221,7 @@ fn call_site_mutants_are_rejected() {
         let subject = subject_of(&b);
         for (kind, label, mutant) in site_mutants(&subject().2) {
             // twice_inc_n's entry has its callee's arity, so its call aimed at the entry passes the shape layer
-            // and is missed by the pairing (the source calls the callee, the code no one).
+            // and is caught by the pairing (the source calls the callee, the code no one).
             let layer = match kind {
                 "two arguments swapped" => Layer::Walk,
                 "a wrong callee index" if name == "twice_inc_n" => Layer::Pairing,

@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # A fold step: literal operators and literal branches
@@ -11,7 +11,7 @@ condition is a literal. The specialiser leaves them. An `if` on a bare literal i
 pipeline installs the source; an `if` on `(lt 0 1)` has its dead arm compiled, gated and carried; and an argument
 such as `(add 3 4)` is not a value and is not inlined. Folding both, measured untrusted on top of the built
 distribute step, takes gate work to 0.59 of what it is now over the 1210 census terms it changes ("Measured").
-`PARKED.md`, "Folding constants and literal branches in the specialiser", has the history and what stays out
+`docs/tier-cycle/`, "The fold step (2026-12-11)", has the history and what stays out
 (identities, operand order, a consumer for a merged hash). This design makes the fold a certificate step, so the
 pipeline may install folded terms. The set of installed terms grows two ways: a fold exposes a redex, and a fold
 removes a shape the compiler declines (a comparison used as a value, a condition that is no comparison).
@@ -24,7 +24,7 @@ Decided before this spec (the session's d1, 2026-12-11): the fold is in the term
 - G2. The specialiser emits it wherever it applies, in its one loop; `crates/tatic/src/jit/compile.rs` does not
   change: a folded term that does not compile falls back, and a rejected trace is the builder bug it is today.
 - Anti-goals: a normaliser inside the checker; arithmetic written a second time; a term that is installed today and
-  is not installed afterwards (checked per term by "Acceptance").
+  is not installed afterwards (checked by "Acceptance"'s bar that no term moves from specialised to source).
 
 ## Why the step is sound
 
@@ -53,7 +53,7 @@ The entry's arity: a term that installs today has an installed form of `m` leadi
 `Int^m -> Int`. The folded term has that type too (an `if` types as its taken arm), so it has at most `m`, and a fold raises
 the arity only of a term that does not install today (Testing 4 has one). That it still reaches `m` is not held by
 construction: a fold keeps every leading lambda, but a head that gains a lambda takes one more argument, and a spine
-reducible today may then not be. That loses specialisation, never meaning, and Acceptance checks it per term.
+reducible today may then not be. That loses specialisation, never meaning, and Acceptance checks it through its bar that no term moves from specialised to source.
 
 ## Measured (untrusted spike, 2026-12-11)
 
@@ -70,7 +70,7 @@ differs in docs only) puts four step shapes behind an environment switch and rep
 | an `if` on a constant tree only | `-fold-spike-branch` | 1804 | 0.656 (1082) | 200 |
 
 The first three install the same terms at the same work, row by row. No trace reaches `MAX_STEPS` (256) under any;
-the distribute spike's rounds had 205 as their longest (the built loop's is first measured by Acceptance). At a 2^23 budget (run `-fold-spike-node23` against
+the distribute spike's rounds had 205 as their longest (the built distribute loop's, measured by Acceptance, was 206). At a 2^23 budget (run `-fold-spike-node23` against
 `-dist-pipe-after23`) all 1806 stay Accepted and work is 0.566 over 1214 changed terms. Against run
 `2026-12-11-dist-pipe-form`, 200 Accepted terms move from installing their source to installing specialised and none
 moves back. The one term still over the production cap is a tower of `add`s on a parameter.
@@ -114,7 +114,7 @@ checker and the specialiser call it too.
   the meaning the step is sound against, and sharing its function makes the two agree by construction.
 - Beats the checker calling `op.row().value` itself: that puts the machine's row type and the width into the trusted
   file.
-- Cost: the checker now trusts the row's value function, as `eval` and the gate do; the independence test reads
+- Cost: the checker now trusts the row's value function, which `eval` also runs (the gate does not; `jit/op_table_tests.rs` checks it against wasmtime and the row's circuit on samples); the independence test reads
   `use` paths and does not see it. The checker's header says so.
 - Guard, in the same commit: a new `row_value_check.sh` under `scripts/check/` (with its own test) fails on
   `row().value` in a tracked `crates/` `.rs` file other than `lang/term.rs`.

@@ -1,0 +1,164 @@
+### The fold step (2026-12-11)
+
+The question: after βv and distribution the specialiser's terms hold operators on two literals, `(lt 0 1)`, and `if`s
+whose condition is a literal. It left them. An `if` on a bare literal is declined by the compiler, so the pipeline
+installed the source; an `if` on `(lt 0 1)` had its dead arm compiled, gated and carried; and an argument such as
+`(add 3 4)` is not a value and was not inlined. Does one more checked step, an operator on two literals to its value
+and an `if` on a literal to its taken arm, let the pipeline install folded terms, and at what cost?
+
+History (the record of the parked entry "Folding constants and literal branches in the specialiser", deleted when the
+step landed). Both folds are sound in every context (`crates/tatic/src/lang/eval.rs#eval` never runs the other
+branch). Surveyed and measured untrusted first (p2, r1, r4, 2026-12-10;
+`docs/superpowers/spikes/2026-12-10-m1-binder-dup-spike.patch`, runs `2026-12-10-r1-fold-report2`, `-r1-fold-report3`,
+`-r1-census-a`, `-r1-census-fold`, `-r1-census-fix`, `-r1-census-spec`, `-r1-pipe-a`, `-r1-pipe-fold`, compared by
+`docs/runs/2026-12-10/scripts/r1_compare.py` and `r1_cap.py`). It was parked because the gain looked small and nothing
+consumed a merged hash (the JIT cache is keyed on the source hash). Counts then: of 352 plain duplicates over 1099 test
+roots, fold alone merged 4, the specialiser alone 58 and both to a fixpoint 118, so 234 would need an identity or more.
+68 roots the pipeline declined compiled from the folded fixpoint, because 68 sources hold an `if` on a bare literal;
+203 that compiled were declined from it. The specialiser's own term held an `if` on a bare literal on 105 of the 891
+roots it changed, and all 105 were declined as they stood. Over the census's 1806 distinct terms at a 2^23 budget, a
+fold changed 988; 786 of them still compiled, each cheaper (total 0.917 of before), and 198 no longer compiled (t2, runs
+`2026-12-10-t2-why2`, `-t2-why3`): on all 198 the taken branch is a lambda under a lambda, the two become one lambda
+of width 2, the closure reading declines the mixed widths, and the curry returns nothing because the term holds an
+`I (\..)` of its own (`PARKED.md`, "Curry declines a base its replay cannot reach"). A canonical form applied by the
+checker was the survey's first choice and was not built. Re-measured on top of the built distribute step, untrusted
+(z3, runs `2026-12-11-z3-distfold-report`, `-z3-pipe2-a`, `-z3-pipe2-dist`, `-z3-pipe2-distfold`): fold changes 1215 of
+the 1806 terms, all 1215 compile, and at 2^23 all are `Accepted`, at 0.564 of the distributed terms' gate work. With
+that, neither reason for parking held. Left out: arithmetic identities (`(mul x 2)` against `(add x x)`, which need a
+law step church-bv cannot state, as it has no `mul`), operand order, and a consumer for a merged hash.
+
+The spike, on the built distribute step (spec `docs/superpowers/specs/2026-12-11-fold-step-design.md`, "Measured";
+`docs/superpowers/spikes/2026-12-11-fold-step-spike.patch`), the 1806 census terms through the pipeline at the
+production cap, each against run `2026-12-11-dist-pipe-after`:
+
+| shape | run | Accepted (1801 before) | gate work, changed terms | longest certificate |
+|---|---|---|---|---|
+| one node per step | `2026-12-11-fold-spike-node` | 1805 | 0.587 (1210 terms) | 227 |
+| a constant tree, or an `if` on one | `-fold-spike-const` | 1805 | 0.587 (1210) | 212 |
+| bottom-up fold of the whole term | `-fold-spike-all` | 1805 | 0.587 (1210) | 205 |
+| an `if` on a constant tree only | `-fold-spike-branch` | 1804 | 0.656 (1082) | 200 |
+
+The step as built (spec above, plan `docs/superpowers/plans/2026-12-11-fold-step.md`; decisions f1, g1, h1). One node
+per step, because it is as cheap as the other two shapes that install the same terms and puts no normaliser in the
+checker. The commits, in order:
+
+- e20457f3: the pipeline census replay writes one more cell, the length of the specialiser's trace.
+- efe3438b: `PrimOp::value` (`crates/tatic/src/lang/term.rs`), an operator's value at width 64 in one place. `eval` and
+  the closure trace call it, and so do the checker and the specialiser; `scripts/check/row_value_check.sh` fails on
+  `row().value` anywhere else under `crates/`. The checker now trusts that function as `eval` does; its header says so.
+- 94480a22: the fixtures the fold would empty (below).
+- 1357ccb2: `Step` becomes a kind and a redex, `Step { kind, redex }` with `Kind::{BetaV, Eta, Dist}`, so a new kind is one
+  variant and one arm in the checker's dispatch. No behaviour change.
+- 209ed2ea: the checker's `Kind::Fold` and `spec_check.rs#fold`: a `Prim(op, Lit x, Lit y)` where the operator has a
+  value to that literal, an `If(Lit k, t, e)` to its taken arm, every occurrence at once.
+- ad241620: the specialiser. `specialise.rs#find_fold` returns the first fold redex (an `if` on a literal before
+  anything under it, then the children in order, then an operator on two literals); the one loop looks for a fold once
+  per turn, before the spine search, as it does for a distribute step. The oracle `replay` gains a `Fold` arm; the
+  tests, the pins and the dead over-application sites moved with it.
+
+The fixtures' three rules (spec, Testing 6). The fold empties any fixture whose point was a literal dead branch, so
+each is classed by what its test asserts. (a) A property of a shape through the whole pipeline (mixed arities, the
+curry, a callee that stays): the literal that made the shape reads a parameter instead. The three
+`inconsistent_arity_*_instance` samples keep two live arities by spelling the second call as the let-bound `f 1` then
+`2`; `mixed_arity_closure_loop` tests `n < 0` for its dead site; `twice_inc_n` is `twice_inc_5` with the 5 read from a
+parameter, the new Goal 2 call target (census row 39). (b) One mechanism's own code on a fixed term: compiled from
+the source (`gate/tests/gate.rs#unspecialised`), as for distribution. (c) A step on a shape `specialise` can no longer
+reach (a distribute step under a constant condition): built with the walk called directly
+(`jit/specialise/tests.rs#a_distribute_step_under_a_constant_condition_keeps_the_term_typed`). A literal stays where a
+parameter would change what is typed: `typing.rs#infer` skips the other arm only when the condition is closed
+arithmetic over literals, so with a parameter in the condition an ill-typed dead arm makes the source ill-typed and
+`jit.rs#try_install` declines it. The dead over-application of a one-argument closure is such an arm, so
+`inconsistent_arity_under_applying_instance`, `inconsistent_arity_loop_carried_parameter_loop` and
+`inconsistent_arity_iterate` keep their literal, and the gate's reading of their dead site is pinned from the source in
+`gate/tests/gate_reach.rs#dead_over_application_sites_are_accepted_from_the_source`. One call made while building:
+`twice_inc_n`'s two self-call mutants are rejected at the pairing layer, not the shape layer, because its entry has its
+callee's arity (`gate/tests/modules.rs`).
+
+Teeth. A planted bug, made by hand, seen to fail and undone (no run folder): in `fold_contract`, the specialiser took
+the other arm, `if k != 0 { e } else { t }`. `literal_folds_reach_their_hand_built_forms` then failed (the text is in
+`docs/proven.md`). The checker's own cases are `accepts_a_fold_step_on_its_exact_shape` (each of the eight operators, an `if` on a nonzero literal and on
+zero, a fold under a binder, two occurrences in one step) and `rejects_a_fold_step_off_its_shape` (the three
+out-of-domain operator cases, a variable or an unfolded operator node as operand or condition, an application, a redex
+that does not occur, a replay to the other arm) in `verify/spec_check/tests.rs`. The mutation test retargets `Fold`
+steps as it does βv and distribute steps, and now asserts that some corpus trace holds a fold; the assertion that
+`over_application_if_between_closures` holds a distribute step is gone, since that term's distribute steps are folded
+away.
+
+Acceptance, over the census's 1806 distinct terms (`docs/runs/2026-12-11/census-fr.tsv`) through the pipeline
+(`TATIC_REPLAY_PIPELINE`) on e20457f3 (runs `2026-12-11-fold-pipe-base`, at 2^23 `-fold-pipe-base23`) and on ad241620
+(`-fold-pipe-after`, `-fold-pipe-after23`), compared by `docs/runs/2026-12-11/scripts/fold_compare.py`:
+
+| line | production cap (2^21) | 2^23 | bar |
+|---|---|---|---|
+| verdicts, before | Accepted 1801, NotCovered 5 | Accepted 1806 | |
+| verdicts, after | Accepted 1805, NotCovered 1 | Accepted 1806 | at least 1805; all 1806 |
+| verdict moves | NotCovered to Accepted 4 | none | none from `Accepted` |
+| accepted both ways, work changed | 1801, 1210 | 1214 changed | |
+| changed work ratio | 0.5867 (median 0.736, least 0.006, wasm 0.646) | 0.5660 (median 0.733, wasm 0.640) | at most 0.62; 0.60 |
+| all work ratio | 0.6285 (median 0.945, least 0.006, wasm 0.698) | 0.6120 | |
+| forms after | Accepted specialised 1353, Accepted source 452, NotCovered source 1 | specialised 1353, source 453 | |
+| form moves | source to specialised 200; NotCovered specialised to Accepted specialised 4 | source to specialised 200 | none from specialised to source |
+| longest certificate | 227, at `MAX_STEPS` 0, all steps 52209 | 227 | under 256, none at the limit |
+| costlier | `0596e251ac` 1.888, `31007a8141` 1.075, `7d83c31dce` 1.012 | the same three at the same ratios | exactly these three |
+
+Before the step the longest certificate was 206, all steps 46942, and 1149 terms installed specialised against 652 their
+source. Every bar of the spec's Acceptance is met except one: the cause of the third costlier term, `7d83c31dce`, was
+not found (below, and `PARKED.md`). The work is a count (`tatic_kernel::work`), so the runs needed no quiet machine.
+
+The tree column never grows past 301 after the fold (498 before; the cap is 16384), so the copies below cost gate build
+work, not size.
+
+The three costlier terms. All three are `Accepted` before and after and install the specialised form both times; the
+extra work is in the gate's build, not its check, which is lower for all three. The investigation (a throwaway probe
+test that printed the source, the specialised term, the trace, the installed form, `gate_work` and the WAT, run on
+e20457f3 and on ad241620; runs `2026-12-11-fold-costlier-after`, `-before`, `-after2`, `-before2`, `-pair-after`,
+`-pair-before`, `-pair2-after`, `-pair3-after`, `-abl`, `-abl2`; no code changed and nothing committed) found no wrong or
+wasteful fold step in any of the three traces. Trees are node counts; trace letters B (βv), D (distribute), F (fold).
+
+| term | source tree | trace before | trace after | specialised tree before / after | build before / after | check before / after | total ratio |
+|---|---|---|---|---|---|---|---|
+| `0596e251ac` | 658 | 147: B128 D19 | 153: B126 D12 F15 | 233 / 221 | 419455 / 887609 | 90937 / 76102 | 1.888 |
+| `31007a8141` | 573 | 116: B105 D11 | 121: B101 D6 F14 | 187 / 159 | 638150 / 702397 | 134383 / 127771 | 1.075 |
+| `7d83c31dce` | 197 | 46: B41 D5 | 43: B36 D3 F4 | 75 / 64 | 224405 / 229653 | 49885 / 47957 | 1.012 |
+
+The WAT and the tree get smaller (WAT chars 7834 to 6865, 12863 to 12344, 5812 to 5466), and the source form costs the
+same in both builds and more than the specialised form in every case (`0596e251ac`: build 4281054, check 554455).
+
+`0596e251ac`: shown (the ablations below). `31007a8141`: the copy is seen in its after-term, but its cost was not
+ablated, so the same mechanism is inferred. Before the fold, the specialised term held
+`(let (v1 (if (lt 41 47) 33 v0)) (lam (v2) ..))`, which
+bound `v1` to an `if`, which is no value, so βv would not substitute it and the callee stayed a closure that took the
+call's argument once. The fold turns the `if` into 33, βv then fires, the call's head becomes an `if`, and the existing
+distribute step copies the call's arguments, one of them a non-value call, into both arms. In `0596e251ac` that argument
+now appears twice, as `((let (v1 A) (lam (v2) -30)) (mul v0 41))` in one arm and the same with `v0` in the other. The
+cost is the copy: on the printed after-term, replacing the argument by `5` in one arm gave build 590601, in both arms
+256813 (two copies cost 631k); with the later arguments cut to `v0` as well, two copies cost only 116k. A copy's cost
+grows with what follows it in the entry, about five times here from the trivial continuation to the full one; binding the
+argument once before the `if` costs 280820 (run `-fold-costlier-abl2`), a shape the step set cannot reach and that
+"The distribute step (2026-12-11)" calls unsound, since it runs the argument before the condition. A
+hand-built pair differing only in whether the condition is a constant (fold against none) went from build 80843 to
+107054 (+32%) with check flat; replacing the argument by `v0` made the fold cheaper (40056 to 34045), so the extra is the
+copy and not the fold. That pair shows the direction only, not `0596e251ac`'s 1.89 times; a second pair with sequenced
+`if`s after the call did not reproduce a cost either. `31007a8141` is the same mechanism with a smaller continuation and
+a cheaper argument (build up 10%, check down 5%). That the cost per copy follows the work after it is inferred from the
+ablations, not shown in general; a chain of sequenced `if`s grew faster than linearly (65k at 4 to 152k at 6).
+
+So the cost is a property of the folded shape, which exposes the distribute step's rule of copying every argument, and the
+gate charges for it. The loop has no guard against copying a costly argument; `PARKED.md`'s "A duplication policy for
+the distribute step" holds that, and these two terms are a new datum for it, since none is near the tree cap.
+
+`7d83c31dce`: not established. Its build is up 5.2k (+2.3%) and its check down 1.9k, so the total is up 3.3k, 1.2%. The fold removes
+a constant `if` condition and leaves one closure; the installed form is wrapped differently (before, the arms hold bare
+lams; after, the lone closure is `(let (v3 (lam (v3) ..)) v3)`, the WAT has one more `call`, 13 to 14, and one fewer
+table entry, 6 to 5). The same shape folded standalone is cheaper (build 41564 to 20720), so the extra here is not the
+fold's own work. Why the wrapper appears in this position was not found (`PARKED.md`, "Why 7d83c31dce costs a little more
+folded").
+
+The fuzz tests' counts are in `docs/proven.md`. Runs `2026-12-11-fold-fuzz-lines` and
+`-fold-suite` were recorded on `209ed2ea` plus the specialiser change committed as `ad241620`; the suite passes, 386
+tests. The over-application fuzz installs 300 of its 300 terms (296 before; 0 over the table cap).
+
+Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step, and the 7d83
+wrapper (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
+a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so
+the share on other programs is not known.

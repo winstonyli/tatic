@@ -429,7 +429,7 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     // dead call (decision m6′). `jit.apply` installs the folded term (the pipeline folds the dead site away); the
     // dead site itself is gated from the source in `gate_reach.rs#dead_over_application_sites_are_accepted_from_the_source`.
     let mut s = TermStore::new();
-    let it =inconsistent_arity_iterate(&mut s);
+    let it = inconsistent_arity_iterate(&mut s);
     let top = inconsistent_arity_loop_carried_parameter_loop(&mut s, 10);
 
     let frag = crate::jit::compile::try_compile(&s, it).expect("compiles");
@@ -439,8 +439,7 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     assert_eq!(jit.apply(&s, top, &[]).unwrap(), 10); // 0 incremented 10 times, same as the baseline shape
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    // The gate accepts a recursive use of an inconsistently called
-    // closure (`docs/related-work/` §9); install rests on its verdict.
+    // What installs is the folded, consistent loop (above), and install rests on the gate's verdict on it.
     assert!(jit.is_kernel_verified(top));
     assert_eq!(jit.stats.compiled, 1);
 }
@@ -550,11 +549,13 @@ fn an_over_applied_literal_lambda_returning_a_closure_compiles_and_is_kernel_ver
     assert!(jit.is_kernel_verified(top));
 }
 
-// The four shapes below are the `samples::inconsistent_arity_*_instance`
-// terms that compile.rs's own canonical capability tests use too -- this is where the gate's
-// acceptance of a closure-typed parameter called with genuinely
-// inconsistent arities gets checked end to end: `is_kernel_verified`
-// is `true` for every one of these.
+// The four shapes below are `testing/test_corpus.rs#inconsistent_arity_*_instance`, the terms that compile.rs's own
+// canonical capability tests use too. Each is `is_kernel_verified` end to end, but not as its inconsistent source:
+// the capturing and runtime-chosen instances install their curried term (the only two of the four in
+// `gate/tests/baseline.rs#every_census_term_curries_to_none_or_a_checked_trace`'s curried list), and the saturating
+// and under-applying instances are not curried: the pipeline folds them (the under-applying one drops its dead
+// over-application arm) before the gate sees them. The gate's reading of an inconsistent source itself is pinned in
+// `gate_reach.rs#dead_over_application_sites_are_accepted_from_the_source`.
 
 #[test]
 fn an_inconsistently_called_parameters_saturating_instance_is_kernel_verified() {

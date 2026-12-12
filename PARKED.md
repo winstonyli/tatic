@@ -279,7 +279,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   tell apart, y3, run `2026-12-10-y3-w2-miss`), or a second checked trace taking the base to the stripped form, which removes the
   decline, eta half included, and needs an eta pass outside the curry (not built). Left parked by decision (w1,
   2026-12-10); if it fires, the second trace is the fix to build, not the marker. Trigger: a term that loses an
-  install to it (none seen: it is what stops 198 census terms once folded, whose sources compile uncurried, "Folding constants and literal branches in the specialiser", t2, 2026-12-10). Evidence: `jit/specialise/tests.rs#curry_declines_what_it_cannot_certify` and `#curry_declines_a_base_that_holds_an_expansions_eta_redex` (2026-11-19). Status: parked.
+  install to it (none seen in the built pipeline: the survey's fold without distribution stopped 198 census terms, whose sources compile uncurried, `docs/tier-cycle/`, "The fold step (2026-12-11)", t2, 2026-12-10). Evidence: `jit/specialise/tests.rs#curry_declines_what_it_cannot_certify` and `#curry_declines_a_base_that_holds_an_expansions_eta_redex` (2026-11-19). Status: parked.
 - **The straight-line gate's leftovers (v0.7 final review)** — what: the arm part is fixed (`shape` starts each `If` arm from an empty stack, `machine.rs#if_arms_start_empty_and_leave_one_word`, 2026-11-12; `Loop` is gone since v0.8); left: Goal 4's 8 table edges run ignored (`op_table_agrees_at_n64_on_all_edges`, 4-6 s, nearly all `Mul`; why parked: too slow for every run; trigger: a change to the operator table), and `negative_literals.wat` pins the printer's negative literals (both 2026-11-08). Nested `Mul` and the post-`grow` rerun were measured 2026-11-08 (doc 15, same section): no rule needed. The slow statement build was `karrow`'s nested shifts, fixed 2026-11-08 (doc 15, same section); the check is now the gate's cost. Evidence: doc 15, "The gate's costs, and the rules they triggered", verified 2026-11-08. Status: parked.
 
 - **The gate's time on an operator swap that changes nothing** — what: `redundant_arithmetic_recursion` (`n * 8 + 0 + f (n - 1)`) with its first `add` swapped for `sub` (`x + 0` to `x - 0`, the same function) neither settles nor fails inside 60 s (killed, not run to completion; whether the time is in the walk or the kernel check is not yet told apart); a swap that changes the function is refused in milliseconds. Why parked: found while pinning S2c's operator-swap carriers (T11), which therefore pin `fib` and `factorial` instead of "the first covered census term"; a gate with no deadline on an equivalent mutant is a time risk, not a soundness one (nothing is accepted). Trigger: a gate target whose lowering emits an identity operand, or a deadline on the gate's run. Evidence: `gate/tests/gate_mutants.rs#every_row_has_an_operator_swap_mutant` (2026-11-11). Status: parked.
@@ -813,60 +813,21 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `2026-12-10-o2-normal-report`, the same patch): `crates/tatic/src/jit/specialise.rs#specialise` changes 891 of the
   1099 roots (8386 steps) and afterwards 58 of the 352 duplicates share a hash; sorting the operands of `add`, `mul`
   and `eq` on top makes it 60. No reduced hash is shared across two output classes. The other 292 need what the
-  specialiser does not do: a branch on a literal condition dropped, constants folded, an arithmetic identity.
-- **Folding constants and literal branches in the specialiser** - what: have the specialiser replace an operator on
-  two literals by its value (where the row has one, so `div` by zero stays) and an `if` on a literal condition by its
-  taken branch. Both are sound in every context (`crates/tatic/src/lang/eval.rs#eval` never runs the other branch), and
-  the specialiser already produces such terms and leaves them. Surveyed and measured untrusted (p2, r1, r4,
-  2026-12-10; `docs/superpowers/spikes/2026-12-10-m1-binder-dup-spike.patch`, runs `2026-12-10-r1-fold-report2`,
-  `-r1-fold-report3`, `-r1-census-a`, `-r1-census-fold`, `-r1-census-fix`, `-r1-census-spec`, `-r1-pipe-a`,
-  `-r1-pipe-fold`; compared by `docs/runs/2026-12-10/scripts/r1_compare.py` and `r1_cap.py`). Why parked: the gain is
-  small and nothing consumes a merged hash (the JIT cache is keyed on the source hash). Counts: of the 352 plain
-  duplicates over 1099 test roots, fold alone merges 4, the specialiser alone 58, both to a fixpoint 118 (56 of 98
-  among constant functions, 36 of 78 one-parameter, 26 of 176 reading both), so 234 need an identity or more; 128 of
-  the 196 constant-function roots reach a literal body. Compiling: 68 roots the pipeline declines today compile from
-  the folded fixpoint (68 sources hold an `if` on a bare literal, which the compiler and the gate decline), and 203
-  that compile today are declined from it, so a folded term can only be one more candidate with the fallback kept.
-  The specialiser's own term holds an `if` on a bare literal on 105 of the 891 roots it changes, and all 105 are
-  declined as they stand (r4; at least 37 made by inlining). Gate work, over the 1806 distinct terms of the census of
-  run `2026-12-03-gatecov-census-fr` at a 2^23 budget: a fold changes 988 (none holds a bare-literal `if`; the
-  literals sit under a comparison); through the whole pipeline 786 of them still compile and every one costs less
-  (total 0.917 of before, median 0.956, least 0.027), 198 no longer compile (t2, runs `2026-12-10-t2-why2`, `-t2-why3`, decline
-  sites tagged in the spike patch: on all 198 the taken branch is a lambda under a lambda, the two become one lambda
-  of width 2, the closure reading declines the mixed widths, and the curry returns nothing because the term holds an
-  `I (\..)` of its own, the fuzz's `(let (v (lam ..)) v)`; see "Curry declines a base its replay cannot reach"), and
-  with the fallback total gate work is 0.956 of before; of the 181 accepted over the
-  2^21 cap, 6 come under it, 72 stay over and 103 no longer compile. Compiled directly, specialise and fold to a
-  fixpoint leaves 466 of 984 compiling at 0.128 of their work with none over the cap, but that arm has no fallback and
-  no certificate; of the 518 it loses, the curry would bring back 64 (44 mixed widths, 20 under-applied), and 454 hold
-  a call whose head is an `if` with lambda arms (inlining puts the arguments on it), which the fragment does not read
-  (`gate/reach.rs`, `Shape::OtherCall`), so 0.128 over all 984 needs that shape too (t2). If built, the shape the survey ranked first is a canonical form the checker applies itself
-  (`crates/tatic/src/verify/spec_check.rs`; choices in the trace, decreasing confluent rewrites in the checker), not
-  new step kinds; its confluence is argued, not proved. Arithmetic identities (`(mul x 2)` against `(add x x)`) need a
-  law step that church-bv cannot state (no `mul`). Re-measured on top of the distribute step, then untrusted
-  (`docs/tier-cycle/`, "The distribute step (2026-12-11)"; z3, 2026-12-11, untrusted; `distfold_report` of the spike patch, runs `2026-12-11-z3-distfold-report`,
-  `-z3-pipe2-a`, `-z3-pipe2-dist`, `-z3-pipe2-distfold`, same compare scripts): specialise, distribute and fold to a
-  fixpoint differs from specialise and distribute alone on 1215 of the 1806 census terms, settles within 12 rounds on
-  all and leaves no `if` on a bare literal; all 1215 compile (1030 as they stand, 185 once curried), where the
-  distributed terms left one out. Through the whole pipeline at a 2^23 budget all 1215 are `Accepted` (1214
-  distributed only, 1211 from the sources); gate work is 0.564 of the distributed terms' (median 0.733, least 0.006;
-  3 terms cost more, at most 1.888) and 0.149 of the sources' (median 0.190, none more), wasm bytes 0.623 and 0.199,
-  and the terms over the 2^21 cap go 182, 4, 0. So with the distribute step neither reason for parking holds as
-  measured: the gain is not small and no folded term stops compiling. The census is mostly fuzz terms, dense in
-  literals, so the share on other programs is not known, and the fold still has no certificate. Trigger: a decision on it now
-  that the distribute step is built, a consumer for the specialised hash, or a workload whose
-  terms sit over the gate's work cap for a literal branch. Evidence: the runs above, verified 2026-12-10 and
-  2026-12-11. Status: held for the user's answers on the step's shape (d1, 2026-12-11): a spec and a plan are drafted,
-  `docs/superpowers/specs/2026-12-11-fold-step-design.md` (its "Measured" has the spike on the built distribute step)
-  and `docs/superpowers/plans/2026-12-11-fold-step.md`; parked by decision before that (q1, 2026-12-10).
+  specialiser did not do then: a branch on a literal condition dropped, constants folded, an arithmetic identity. Since
+  2026-12-11 it does the first two (`docs/tier-cycle/`, "The fold step (2026-12-11)"; r1, 2026-12-10, measured
+  specialise and fold to a fixpoint as merging 118 of the 352), so what is left needs the identity; an arithmetic identity needs a law step church-bv cannot state (it has no `mul`), and the fold survey ranked a canonical form applied by the checker first, not built (`docs/tier-cycle/`, "The fold step (2026-12-11)").
+- **A step budget that literal-dense terms outgrow** - what: `verify/spec_check.rs#MAX_STEPS` (256) bounds βv, distribute and fold steps together, and the longest census certificate is now 227 (206 before the fold step). Why parked: no census trace reaches it. Trigger: a census or held-out term whose trace is cut at `MAX_STEPS`. Evidence: run `2026-12-11-fold-pipe-after`'s `longest certificate` line (227, `at MAX_STEPS: 0`), `jit/specialise/tests.rs#a_trace_cut_at_max_steps_among_folds_is_a_valid_prefix` (a cut trace is a valid prefix, so a longer one loses specialisation, not correctness), verified 2026-12-11. Status: parked.
+- **Why `7d83c31dce` costs a little more folded** - what: the cause of the `7d83c31dce` cost is not established (1.012 times the gate work; `docs/tier-cycle/`, "The fold step (2026-12-11)"). Why parked: 1.2% of one term's work, no decision rests on it. Trigger: another census or held-out term that costs more folded for a reason other than a copied argument, or a change to the wrapper's source (`specialise.rs#curry`, `compile.rs`). Evidence: the finding's probe runs `2026-12-11-fold-costlier-after2` and `-before2`, verified 2026-12-11. Status: parked.
 - **A duplication policy for the distribute step** - what: a distribute step copies the argument into both arms, so a
   term can be within `jit/compile.rs#MAX_TREE_NODES` as a source and over it once distributed; `try_compile` then
   declines the specialised term and the pipeline installs the source
-  (`jit/compile/tests.rs#a_checked_specialisation_that_does_not_compile_falls_back_to_h`). Why parked: not seen: no
+  (`jit/compile/tests.rs#a_checked_specialisation_that_does_not_compile_falls_back_to_h`). Since the fold step a copied non-value argument also costs gate build work, not size (`0596e251ac` 1.888 times, `31007a8141` 1.075; the ablations and numbers are in `docs/tier-cycle/`, "The fold step (2026-12-11)"). Why parked: not seen: no
   term of the census reaches the tree cap (largest specialised tree 498; the pipeline replay's form and tree columns,
   `docs/runs/2026-12-11/scripts/dist_form.py`, count it), and none is lost or costs more (`docs/tier-cycle/`, "The distribute step (2026-12-11)"). Trigger: a census or
-  held-out term that installs its source only because its distributed form is over the tree cap. Evidence: the
-  finding, verified 2026-12-11. Status: parked.
+  held-out term that installs its source only because its distributed form is over the tree cap, or a census term
+  whose gate work grows by a copied non-value argument. The loop has no guard against copying a costly argument, and
+  the guard's own cost was not measured. Evidence: the two findings (distribute, fold), verified 2026-12-11. Status:
+  parked.
 - **`reducible` seeing through `if` arms** - what: `((lam (x) (if c (lam (y) A) (lam (y) B))) v a)` with a capturing
   closure `v` used in `A` is not inlined: `jit/specialise.rs#reducible` counts `x`'s occurrence as under a lambda left
   unapplied, though the distribute step would apply it. Why parked: by decision (spec
