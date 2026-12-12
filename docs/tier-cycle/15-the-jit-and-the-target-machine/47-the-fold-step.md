@@ -348,6 +348,72 @@ hypotheses from 578792 to 29999 and the pieces from 1046703 to 832138; gate buil
 rows (16 distinct; 702397 to 629808 for `31007a8141`), check moves at most 0.4%, and every row is still accepted. Whether the
 proof terms are identical was not compared.
 
+Four more (2026-12-12; kernel work unless named otherwise). Patches `docs/runs/2026-12-12/patches/c2-flat-call-worth.patch`,
+`c3-arity-check.patch`, `c4-head-scope.patch` and `c5-expansion-demand.patch` beside it; readers
+`docs/runs/2026-12-12/scripts/c3_read.py`, `c4_read.py` and `c5_read.py`.
+
+One head scope for the whole proof (run `2026-12-12-c4-head-scope`; the change is in `sim.rs` alone, nothing trusted,
+and its patch carries the SP1 counters under it; `sim` tests 28 passed, run `2026-12-12-c4-sim-tests`): `prove` opens
+the probe and the head telescope once, builds one `Ctxt` there with every reachable piece, and builds each
+position's proof once at that depth, applied to its callees' proofs through the same law hypotheses; `closed`, its
+eta lambdas, the per-position telescope and the per-position `choose_fn` go. All 18 probe rows are accepted. Summed
+over them (two are repeats):
+
+| | baseline | shared `Ctxt` | one head scope |
+|---|---|---|---|
+| gate build | 7336894 | 6468164 | 5976321 |
+| gate check | 1469582 | 1470638 | 1334476 |
+| total | 8806476 | 7938802 | 7310797 |
+
+So build is 0.815 of the baseline and 0.924 of the shared `Ctxt`, and check falls 7 to 12% on every row where the
+shared `Ctxt` left it alone (cause not looked for). Over the 16 distinct rows the proof's work is 4625329 against
+5823582 and 5058681, and the machine side's `whnf` is unchanged (3778837 against 3777269); the pieces phase reads
+425259 against 1046703 and 832138, though what that label covers shifts between the three shapes. The probe rows are variants of two terms with tree-shaped call graphs; a callee with two
+callers was not tried, the proof terms differ from the baseline's, and the suite and its gate-work goldens were not
+run under it.
+
+What a flat closure call is worth (run `2026-12-12-c2-flat-call-worth-4`): six loops of 40 million iterations whose
+body calls a closure of two or three parameters passed as an argument, compiled flat and through `compile_curried`,
+run in wasmtime with its fuel as the count (it repeats exactly) and timed on a second
+engine, arms interleaved, best of 7, at opt-level 1 under other sessions' load:
+
+| Loop | fuel an iteration, flat | curried | ratio | wall ratio |
+|---|---|---|---|---|
+| two parameters | 27 | 69 | 2.56 | 6.5 |
+| three parameters | 30 | 119 | 3.97 | 12.6 |
+| two, one capture | 30 | 77 | 2.57 | 6.9 |
+| chosen by an `If`, bound by a let | 40 | 82 | 2.05 | 3.0 |
+| the same, both capturing | 43 | 90 | 2.09 | 3.1 |
+| two calls an iteration | 41 | 125 | 3.05 | 6.1 |
+
+A curried call costs 42 to 47 more fuel for each argument past the first (47 where the closure captures), and
+allocates a closure for it that a tail loop does not free (inferred from one fault: in the run at 200 million
+iterations the curried three-parameter loop stopped on a memory fault at the 4 GiB end of linear memory, run
+`2026-12-12-c2-flat-call-worth-2`). Why the wall ratio exceeds the fuel ratio was not
+separated (allocation and page faults, or the indirect call's own cost). These are synthetic loops that do nothing but the
+call, the worst case, and the flat arm ran only 60 to 170 ms; a closure of one parameter has no curried form to
+compare (`curry` returns none); the curried arm is the whole of `curry`'s output, identities included, not its
+nesting alone. A flat build declines an `If` in head position (`((if c g h) x n)`).
+
+An arity check in the nested reading (run `2026-12-12-c3-arity-check`, on the grouping spike): `solve` refuses a
+module when a hop's head class has members and the class of that hop's result, the next hop's head, has none. It
+refuses `(let (f (lam (a) (add a 1))) (f 1 2))`, which the gate accepts today (PARKED "Closures of more than one
+arity in one module"), and none of the 1806 census terms under the rule or read always unary (a term read flat is
+not examined, and how many nested over-applications the census holds was not counted); of the 54 hand rows it
+newly refuses one, a live over-application that is declined today anyway. Five test outcomes change with it on.
+Two are the intended refusal: the lib test of that term, and the fuzz test of over-applied ill-typed terms, which
+stops at seed 15 because the term is no longer declined as ill-typed (later seeds not run). Three are an
+over-application behind a branch that is constant false, which the tests pin as accepted: two lib tests and one
+golden term (`inconsistent_arity_loop_carried_parameter_loop`).
+
+Who needs the `Rec` expansion (runs `2026-12-12-c5-expansion-demand`, `2026-12-12-c5-census-replay`): over the lib
+suite, 141 distinct terms reach `compile_candidate`; 10 compile through a curry trace with an `Eta` step, from 12
+tests, none a generator by name (one was read: fixed terms; lines from unnamed threads were attributed by order;
+whether a curry without the expansion would also compile them was not tried), and 8 through a curry trace with
+no `Eta` step. The census replays with no `Eta` step in any of its 1806 terms, which
+bounds nothing: its rows are the installed forms, and the hashes the suite logs for the hand tests it names are not
+among them. The generators live in the integration test `compile_fuzz`, which was not counted.
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so

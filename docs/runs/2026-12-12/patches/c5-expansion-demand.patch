@@ -1,0 +1,79 @@
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index 308bc573..def7e94f 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -495,7 +495,25 @@ pub fn compile_specialised_why(store: &TermStore, h: Hash) -> Result<Compiled, D
+     compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
+ }
+ 
++thread_local! { static CURRIED_STATS: Cell<(usize, usize)> = const { Cell::new((0, 0)) }; }
++
++fn expdemand(h: Hash, attempt: &str) {
++    let (eta, beta) = if attempt.ends_with("curried") { CURRIED_STATS.with(|c| c.get()) } else { (0, 0) };
++    let t = std::thread::current();
++    let line = format!("EXPDEMAND {h:?} {attempt} eta={eta} beta={beta} thread={}", t.name().unwrap_or("unnamed"));
++    eprintln!("{line}");
++    println!("{line}");
++}
++
+ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
++    let r = compile_candidate_inner(store, h, sp);
++    if r.is_err() {
++        expdemand(h, "none");
++    }
++    r
++}
++
++fn compile_candidate_inner(store: &TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
+     let mut furthest = Decline::TooLarge;
+     if !sp.trace.is_empty() {
+         match crate::verify::spec_check::check(store, h, &sp.trace, sp.term) {
+@@ -504,11 +522,17 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
+             // holds, and the checker accepted that hash.
+             Ok(()) => {
+                 match try_compile_why(&sp.store, sp.term) {
+-                    Ok(frag) => return Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) }),
++                    Ok(frag) => {
++                        expdemand(h, "specialised-direct");
++                        return Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) });
++                    }
+                     Err(why) => furthest = furthest.max(why),
+                 }
+                 match compile_curried(&sp.store, sp.term) {
+-                    Ok(c) => return Ok(c),
++                    Ok(c) => {
++                        expdemand(h, "specialised-curried");
++                        return Ok(c);
++                    }
+                     Err(why) => furthest = furthest.max(why),
+                 }
+             }
+@@ -518,8 +542,17 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
+         }
+     }
+     match try_compile_why(store, h) {
+-        Ok(frag) => Ok(Compiled { frag, specialised: None }),
+-        Err(why) => compile_curried(store, h).map_err(|curried| furthest.max(why).max(curried)),
++        Ok(frag) => {
++            expdemand(h, "base-direct");
++            Ok(Compiled { frag, specialised: None })
++        }
++        Err(why) => match compile_curried(store, h) {
++            Ok(c) => {
++                expdemand(h, "base-curried");
++                Ok(c)
++            }
++            Err(curried) => Err(furthest.max(why).max(curried)),
++        },
+     }
+ }
+ 
+@@ -535,6 +568,8 @@ fn compile_curried(store: &TermStore, base: Hash) -> Result<Compiled, Decline> {
+         return Err(Decline::Bug);
+     }
+     let frag = try_compile_why(&c.store, c.term)?;
++    let eta = c.trace.iter().filter(|s| s.kind == crate::verify::spec_check::Kind::Eta).count();
++    CURRIED_STATS.with(|x| x.set((eta, c.trace.len() - eta)));
+     Ok(Compiled { frag, specialised: Some((c.store, c.term)) })
+ }
+ 

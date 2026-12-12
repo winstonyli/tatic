@@ -1,0 +1,109 @@
+diff --git a/crates/tatic/src/jit/compile/tests.rs b/crates/tatic/src/jit/compile/tests.rs
+index a4218e2b..7222325d 100644
+--- a/crates/tatic/src/jit/compile/tests.rs
++++ b/crates/tatic/src/jit/compile/tests.rs
+@@ -803,3 +803,104 @@ fn a_mixed_arity_unary_module_nests_a_four_argument_call() {
+     assert!(reach.nest, "{m:?}");
+     assert_eq!(widest_unknown_call(&m), 1, "{m:?}");
+ }
++
++/// THROWAWAY spike c2: flat against curried closure calls (instruction count by wasmtime fuel, wall time interleaved).
++#[test]
++#[ignore]
++fn c2_flat_call_worth() {
++    use std::time::Instant;
++    let progs: Vec<(&str, String)> = vec![
++        ("add2", "((rec f (n g x) (if (le n 0) x (f (sub n 1) g (g x 1)))) @N (lam (y z) (add y z)) 0)".into()),
++        ("add3", "((rec f (n g x) (if (le n 0) x (f (sub n 1) g (g x 1 2)))) @N (lam (a b c) (add a (sub c b))) 0)".into()),
++        ("capture2", "(let (k 3) ((rec f (n g x) (if (le n 0) x (f (sub n 1) g (g x 1)))) @N (lam (y z) (add (add y z) k)) 0))".into()),
++        ("ifchosen_let2", "((rec f (n g h x) (if (le n 0) x (f (sub n 1) g h (let (p (if (eq (mod n 2) 0) g h)) (p x n))))) @N (lam (a b) (add a b)) (lam (a b) (sub a 1)) 0)".into()),
++        ("ifchosen2", "((rec f (n g h x) (if (le n 0) x (f (sub n 1) g h ((if (eq (mod n 2) 0) g h) x n)))) @N (lam (a b) (add a b)) (lam (a b) (sub a 1)) 0)".into()),
++        ("ifchosen_cap2", "(let (k 3) (let (m 5) ((rec f (n g h x) (if (le n 0) x (f (sub n 1) g h (let (p (if (eq (mod n 2) 0) g h)) (p x n))))) @N (lam (a b) (add (add a b) k)) (lam (a b) (sub (add a m) b)) 0)))".into()),
++        ("twocalls2", "((rec f (n g x) (if (le n 0) x (f (sub n 1) g (g (g x 1) 2)))) @N (lam (y z) (add y z)) 0)".into()),
++        ("ctl_unary", "((rec f (n g x) (if (le n 0) x (f (sub n 1) g (g x)))) @N (lam (y) (add y 1)) 0)".into()),
++        ("ctl_unary_cap", "(let (k 3) ((rec f (n g x) (if (le n 0) x (f (sub n 1) g (g x)))) @N (lam (y) (add y k)) 0))".into()),
++    ];
++    let engine_of = |fuel: bool| {
++        let mut cfg = wasmtime::Config::new();
++        cfg.consume_fuel(fuel);
++        wasmtime::Engine::new(&cfg).unwrap()
++    };
++    let (ef, ew) = (engine_of(true), engine_of(false));
++    let compile = |src: &str| -> (CompiledFragment, bool, CompiledFragment, bool) {
++        let mut s = TermStore::new();
++        let h = source(&mut s, src);
++        let (_, _, r) = build(&s, h).expect("flat builds");
++        let flat = try_compile_why(&s, h).expect("flat compiles");
++        let c = crate::jit::specialise::curry(&s, h).expect("curry");
++        let rc = build(&c.store, c.term).expect("curried builds").2;
++        let cur = compile_curried(&s, h).expect("curried compiles");
++        (flat, r.nest, cur.frag, rc.nest)
++    };
++    // returns (result, fuel, ns)
++    let run = |e: &wasmtime::Engine, frag: &CompiledFragment, fuel: bool| -> (i64, u64, u128) {
++        let bytes = wat::parse_str(frag.wat()).unwrap();
++        let module = wasmtime::Module::new(e, &bytes).unwrap();
++        let mut st = wasmtime::Store::new(e, ());
++        if fuel {
++            st.set_fuel(u64::MAX).unwrap();
++        }
++        let inst = wasmtime::Instance::new(&mut st, &module, &[]).unwrap();
++        let f = inst.get_typed_func::<(), i64>(&mut st, "f").unwrap();
++        let t = Instant::now();
++        let r = f.call(&mut st, ()).unwrap();
++        let ns = t.elapsed().as_nanos();
++        (r, if fuel { u64::MAX - st.get_fuel().unwrap() } else { 0 }, ns)
++    };
++    println!("C2 profile: test (opt-level 1 per Cargo.toml [profile.test])");
++    for (name, tmpl) in &progs {
++        {
++            let mut s0 = TermStore::new();
++            let h0 = source(&mut s0, &tmpl.replace("@N", "1000"));
++            if let Err(why) = try_compile_why(&s0, h0) {
++                println!("C2 {name}: flat declines: {why:?}");
++                continue;
++            }
++            if crate::jit::specialise::curry(&s0, h0).is_none() {
++                println!("C2 {name}: curry returns None (nothing to curry: the program is already unary)");
++                continue;
++            }
++        }
++        // interpreter agreement at a small n
++        {
++            let src = tmpl.replace("@N", "1000");
++            let (flat, nf, cur, nc) = compile(&src);
++            let mut s = TermStore::new();
++            let h = source(&mut s, &src);
++            let want = apply_term(&s, h, &[]).unwrap();
++            assert_eq!(run(&ew, &flat, false).0, want, "{name} flat vs interpreter");
++            assert_eq!(run(&ew, &cur, false).0, want, "{name} curried vs interpreter");
++            println!("C2 {name}: nest flat={nf} curried={nc}; call_indirect flat={} curried={}; wat bytes flat={} curried={}",
++                flat.wat().matches("call_indirect").count(), cur.wat().matches("call_indirect").count(), flat.wat().len(), cur.wat().len());
++            assert!(!nf, "{name}: the flat form must not be nested");
++        }
++        // calibrate n so a flat run takes about 0.3 s
++        let n0 = 10_000_000i64;
++        let (flat0, _, _, _) = compile(&tmpl.replace("@N", &n0.to_string()));
++        let (_, _, ns0) = run(&ew, &flat0, false);
++        let cap: i64 = std::env::var("C2_NCAP").ok().and_then(|v| v.parse().ok()).unwrap_or(40_000_000);
++        let n = ((n0 as f64) * 1e9 / (ns0 as f64)).min(cap as f64).max(1000.0) as i64;
++        let (flat, _, cur, _) = compile(&tmpl.replace("@N", &n.to_string()));
++        let (rf, fuel_f, _) = run(&ef, &flat, true);
++        let (rc, fuel_c, _) = run(&ef, &cur, true);
++        assert_eq!(rf, rc, "{name}: flat and curried agree at n={n}");
++        let (mut tf, mut tc) = (vec![], vec![]);
++        for _ in 0..7 {
++            tf.push(run(&ew, &flat, false).2 as f64 / 1e6);
++            tc.push(run(&ew, &cur, false).2 as f64 / 1e6);
++        }
++        tf.sort_by(|a, b| a.partial_cmp(b).unwrap());
++        tc.sort_by(|a, b| a.partial_cmp(b).unwrap());
++        println!(
++            "C2ROW {name} n={n} flat_instr={fuel_f} curried_instr={fuel_c} instr_ratio={:.3} flat_per_iter={:.2} curried_per_iter={:.2} flat_best_ms={:.1} curried_best_ms={:.1} best_ratio={:.3} flat_med_ms={:.1} curried_med_ms={:.1} med_ratio={:.3}",
++            fuel_c as f64 / fuel_f as f64,
++            fuel_f as f64 / n as f64,
++            fuel_c as f64 / n as f64,
++            tf[0], tc[0], tc[0] / tf[0], tf[3], tc[3], tc[3] / tf[3]
++        );
++    }
++}

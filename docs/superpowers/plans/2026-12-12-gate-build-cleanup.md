@@ -157,7 +157,22 @@ and gate build 10 to 14% on all 18 probe rows, every verdict kept (proof terms n
 So the saving needs no trusted change; `law` taking fuel and pads would only remove the motive's second statement
 of the law's shape, expected to save no work (not run). Options: that
 spike as it stands; it plus the `law` signature; or no hypotheses at all (one scope shaped like the statement, each
-callee's closed proof applied at the call, which also gives `closed` its memo). **Held for** the user's choice.
+callee's closed proof applied at the call, which also gives `closed` its memo).
+**Second survey and decision 2026-12-12.** The statement and every `proof_open` already build the same `Ctxt` at
+the same depth (probe plus 9 head binders), so PARKED's reason against a piece memo does not hold inside one
+`prove`. A proof used by value at a call's depth is a shifted copy the kernel infers again, so dropping the
+hypotheses forces a closed proof per position and an instantiation of the law's type at every call; that option
+also reverses S3 of `docs/decisions/2026-11-10-v08-shape-and-any-backend.md`. A nested telescope in place of the
+spike's cell does not fix the pieces' birth depth, since `Ctxt::real` memoises at its first caller's depth. Chosen
+(a1): **one head scope** for the whole `prove`, hypotheses kept, each position's proof built once there (the
+detail is the spike's, not separately decided). This supersedes the size and "statement terms identical" lines
+above: the statement is untouched and the proof terms change. Spiked
+(run `2026-12-12-c4-head-scope`, patch `docs/runs/2026-12-12/patches/c4-head-scope.patch`): all 18 rows accepted,
+gate build 0.815 of the baseline and 0.924 of the shared-`Ctxt` spike, check 0.908. Not built. Before it lands: a
+module where one callee has two callers, an assertion of the pieces' birth depth (the spike relies on build
+order), the order errors are reported in (callees first now), the suite, and the gate-work goldens (they move: the
+proof terms change). `law` taking fuel and pads stays open as a separate, additive step; the statement sharing the scope
+(about 12% of build by estimate) moves the trust boundary and needs its own decision.
 
 **TH4. The doubled walk under a call in one arm.** With a call in one arm the entry's walk goes from 97 steps to 203.
 (checked, run `2026-12-12-m4-misses`) No depth miss was found: of the continuation memo's misses over the whole
@@ -182,8 +197,17 @@ the remainder once for all its variables and applies it per copy; any build is i
 - `statement.rs#G::ret_s` is `ret_m` (checked: identical bodies); one name, about 8 call sites, no term changes.
 - `sim.rs#check_code` repeats the per-record test of `machine.rs#shape_check`; one function both call.
 - The `Ins` row builders (`get`, `set`, `konst`, `row`) are defined 20 times across 8 files' test code, not all
-  with the same signature. One home would be a non-test constructor in tatic-wasm, a new public interface:
-  **held for** the user's word on that home, apart from the three bullets above.
+  with the same signature. One home would be a non-test constructor in tatic-wasm, a new public interface.
+  **Second survey and decision 2026-12-12.** The count is 22 functions and 11 closures in 10 files, about 460 call
+  sites, about 30 of them in production (`jit/lower_wat.rs`), so a test-support feature cannot hold them. `Ins`
+  keeps its name string: the machine resolves a row by name in its own table and the toy-table test builds a table
+  at run time. Chosen (b1): five constructors on `Ins`. The survey's shape for them, not separately decided:
+  `row`, `at`, `get`, `set`, `konst` beside the enum, operands `i64`; the six deliberately ill-formed test rows use
+  the same constructors, and a guard fails on an `Ins::Row` construction elsewhere. Not built.
+- A row's operand being a frame slot was two name tests in `machine.rs`. **Done 2026-12-12** (`d1584629`):
+  `Row::frame_slot`, read by the shape check and `Entry::locals` (which now take the table); guard
+  `scripts/check/frame_slot_check.sh`. Suites: tatic-wasm 77 passed, tatic lib 363 passed (runs
+  `2026-12-12-c7-wasm-suite`, `2026-12-12-c7-tatic-suite`).
 
 **Done 2026-12-12** (the first three bullets): `source_fn` returns the function alone; `ret_s` deleted, its four
 uses are `ret_m`; `machine.rs#runs_to_word` is the one test of a body, called by `shape_check` and `proof_open`

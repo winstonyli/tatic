@@ -6,7 +6,8 @@ status: draft
 
 Item ID1 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`, under decision n1 (2026-12-12): how adjacent
 binders group into functions is a property of how the module is read, not a rewrite of the term. Open decisions are
-marked **Decide**; nothing is built until they are answered and this spec is approved. The spike under "Checks"
+marked **Decide**; nothing is built until they are answered and this spec is approved (see "Second survey and the
+decisions of 2026-12-12" for where they stand). The spike under "Checks"
 has run (the reading alone): its counts are quoted where a decision uses them, and are in `docs/tier-cycle/`, "The
 fold step (2026-12-11)".
 
@@ -143,6 +144,40 @@ Nothing removed yet; r2 would remove the expansion.
     - Pro: deletes `expand`, `contract`, `eta_shape`, `Kind::Eta` and the second compile attempt. Con: loses every
       term that compiles only by an expansion today: none of the 1806 census terms, 18 of the 54 hand-written rows
       (a partial application of a `rec`, the shape the 2026-11-18 work added).
+
+## Second survey and the decisions of 2026-12-12
+
+This section is newer than the Design above, which still describes q1; the Design is rewritten once the grouping
+decision below is confirmed. Measurements are in `docs/tier-cycle/`, "The fold step (2026-12-11)".
+
+What the survey added:
+- All 136 terms the rule reads by a second walk are terms the curry is needed for today, so q1's retry is today's
+  "build, decline, curry, rebuild" moved from the compiler into the trusted reader.
+- A nested module's closure-call arities rest on typing, a flat module's on `widths_agree`; any option that reads a
+  flat term nested moves it to the weaker footing (367 census terms). A check in `solve` can refuse an
+  over-application in a nested module, but as spiked it also refuses over-applications behind a constant-false
+  branch that the tests pin as accepted.
+- Always unary's 3302 extra positions come from 1979 known callees of two or more parameters, 849 wide values in
+  flat terms, and the further binders of chains of three or more (about 474 by subtraction, not counted).
+- Options not in the Decide groups above: **values unary** (a lambda passed as a value takes one parameter, a known
+  call still takes `min(m, a)`; deletes `nest`, `widths_agree`, the second walk and the flat branches of the
+  readers; fitted gate work 12% above q1 and 7% below today), a **scan before the walk** (a value's count from its
+  binder's uses; one walk, but a scan and a per-site flag), and for the expansion a **lean expansion** (each eta
+  redex recorded when built, outermost first, the checker as the replay; deletes `strip`, `contract` and the
+  replay, 70 to 90 untrusted lines by two readings, not run).
+- The census cannot bound the expansion's demand (it holds installed forms, and its generators emit no `Rec`
+  value); over the lib suite 10 hand-written terms compile through a trace with an `Eta` step.
+
+Decisions (the user's, 2026-12-12): **values unary** for grouping and the **lean expansion** for `Rec`. Under values
+unary a `Rec` of two or more binders passed as a value always needs the expansion.
+
+Measured after that choice, and put back to the user: a flat closure call of two or three parameters does 2.0 to
+4.0 times less work in wasmtime's fuel than the curried form on loops that only make the call (3 to 13 times in
+wall time, cause of the excess not separated), and the curried form allocates a closure an argument that a tail
+loop does not free (inferred from one memory fault). The loops are six synthetic ones, the worst case, and the
+curried arm is today's whole `curry` output, identities included, so the cost of values unary alone is at most
+this and was not isolated. Values unary gives up the flat form of 548 call sites in 367 census terms. **The grouping decision is open again until the user
+confirms it against this.**
 
 ## End-state fit
 

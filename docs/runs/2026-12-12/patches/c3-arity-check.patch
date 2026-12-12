@@ -1,0 +1,372 @@
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 36b977d4..d2c84af5 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -68,7 +68,21 @@ use hashbrown::HashMap;
+ use tatic_wasm::machine::Dispatch;
+ 
+ use crate::jit::shape::{classify, free_vars, peel, Shape};
+-use crate::lang::term::{Hash, TermStore};
++use crate::lang::term::{Hash, Term, TermStore};
++
++thread_local! {
++    /// Spike s1: 0 today's reading; 1 the occurrence rule (whole-chain values); 2 the same with one-binder values;
++    /// 3 always unary (heads too).
++    pub(crate) static SPIKE: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
++    /// Spike s1, of the last `closures` that returned `Some`: which reading (0 flat, 1 nested by the first walk, 2 by
++    /// the second), distinct classes, closure-call sites of two or more arguments, closure values of two or more
++    /// binders, known non-`Rec` callees of two or more parameters, positions.
++    /// Spike c3: the arity check of `solve`'s nested reading is on (env `TATIC_ARITY_CHECK=0` turns the default off).
++    pub(crate) static ARITY: std::cell::Cell<bool> = std::cell::Cell::new(std::env::var("TATIC_ARITY_CHECK").map_or(true, |v| v != "0"));
++    /// Spike c3: what the last refusal by the arity check was.
++    pub(crate) static REFUSAL: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
++    pub(crate) static LAST:std::cell::Cell<[usize; 6]> = const { std::cell::Cell::new([0; 6]) };
++}
+ 
+ /// The module's positions as the walk numbered them: the lambda occurrences, then the entry.
+ #[derive(Clone, Debug, PartialEq, Eq)]
+@@ -172,8 +186,21 @@ pub(crate) fn positions(store: &TermStore, entry: Hash) -> Option<Positions> {
+ /// cannot be shown that no closure call reaches a closure of another width, or the term is not a module the walk can read
+ /// (a function without a body, an unread shape, a variable out of range, a call without arguments, past `WALK_STEPS`).
+ pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
+-    let (mut fl, positions) = read(store, entry)?;
+-    let nest = fl.values.iter().all(|&g| fl.fns[g + 1].arity == 1);
++    let (mut fl, mut positions) = read(store, entry)?;
++    let mut nest = fl.values.iter().all(|&g| fl.fns[g + 1].arity == 1);
++    let mut which = usize::from(nest);
++    if SPIKE.get() == 1 && !nest && !(fl.solve(false).is_some() && fl.widths_agree()) {
++        SPIKE.set(2);
++        let r = read(store, entry);
++        SPIKE.set(1);
++        (fl, positions) = r?;
++        nest = fl.values.iter().all(|&g| fl.fns[g + 1].arity == 1);
++        nest.then_some(())?;
++        which = 2;
++    }
++    if SPIKE.get() == 3 {
++        nest.then_some(())?;
++    }
+     fl.solve(nest)?;
+     (nest || fl.widths_agree()).then_some(())?;
+     let members = fl.members();
+@@ -191,6 +218,11 @@ pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
+         }
+         sites_w.push(out);
+     }
++    let classes: BTreeSet<(usize, Vec<usize>)> = sites_w.iter().flatten().map(|d| (d.width, d.members.iter().copied().collect())).collect();
++    let wide_sites = fl.sites.iter().filter(|s| s.args.len() >= 2).count();
++    let wide_values = fl.values.iter().filter(|&&g| fl.fns[g + 1].arity >= 2).count();
++    let wide_known = fl.calls.iter().flatten().filter(|&&g| fl.fns[g + 1].arity >= 2 && !fl.fns[g + 1].is_rec).count();
++    LAST.set([which, classes.len(), wide_sites, wide_values, wide_known, fl.terms.len()]);
+     Some(Reach { nest, values: fl.values, sites: by_position(sites_w), positions, calls: by_position(fl.calls) })
+ }
+ 
+@@ -214,7 +246,7 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+         sites: vec![],
+         steps: 0,
+     };
+-    fl.add(entry)?;
++    fl.add(entry, None)?;
+     let mut first = vec![];
+     let mut w = 0;
+     while w < fl.fns.len() {
+@@ -262,8 +294,18 @@ impl Slots<'_> {
+     }
+ 
+     /// A function of the term `h`, its slots fresh; its walk order index.
+-    fn add(&mut self, h: Hash) -> Option<usize> {
+-        let (arity, body, is_rec) = peel(self.store, h)?;
++    fn add(&mut self, h: Hash, limit: Option<usize>) -> Option<usize> {
++        let (arity, body, is_rec) = match limit {
++            None => peel(self.store, h)?,
++            Some(n) => {
++                let mut b = h;
++                for _ in 0..n {
++                    let Term::Abs(inner) = self.store.resolve(b) else { return None };
++                    b = *inner;
++                }
++                (n, b, false)
++            }
++        };
+         let caps = free_vars(self.store, body, arity, is_rec);
+         let (params, envs, ret) = (self.fresh_n(arity), self.fresh_n(caps.len()), self.fresh());
+         self.fns.push(FnSlots { arity, is_rec, body, caps, params, envs, ret });
+@@ -286,9 +328,9 @@ impl Slots<'_> {
+ 
+     /// `h`, a lambda occurrence (a known call's root or a closure value) in function `w`: the next position, with its
+     /// arity, each variable it captures read in `w`'s scope and joined to its environment slot.
+-    fn lambda(&mut self, w: usize, h: Hash) -> Option<(usize, usize)> {
++    fn lambda(&mut self, w: usize, h: Hash, limit: Option<usize>) -> Option<(usize, usize)> {
+         let g = self.terms.len();
+-        let wg = self.add(h)?;
++        let wg = self.add(h, limit)?;
+         debug_assert_eq!(wg, g + 1);
+         self.terms.push(h);
+         let (arity, caps, envs) = (self.fns[wg].arity, self.fns[wg].caps.clone(), self.fns[wg].envs);
+@@ -344,8 +386,15 @@ impl Slots<'_> {
+                     self.call(w, head, &args)?
+                 }
+                 Shape::CombinatorCall { root, arity: m, args } => {
++                    let lam = matches!(store.resolve(root), Term::Abs(_));
++                    let (m, limit) = match SPIKE.get() {
++                        0 => (m, None),
++                        _ if !lam => (m, None),
++                        3 => (1, Some(1)),
++                        _ => (m.min(args.len()), Some(m.min(args.len()))),
++                    };
+                     (args.len() >= m).then_some(())?;
+-                    let (g, _) = self.lambda(w, root)?;
++                    let (g, _) = self.lambda(w, root, limit)?;
+                     self.calls[w].insert(g);
+                     let (gparams, gret) = (self.fns[g + 1].params, self.fns[g + 1].ret);
+                     for (k, s) in walks(self, &args[..m])?.into_iter().enumerate() {
+@@ -360,7 +409,8 @@ impl Slots<'_> {
+                 Shape::Var(v) => self.var(w, v)?,
+                 Shape::Lit(_) => self.fresh(),
+                 Shape::Combinator => {
+-                    let (g, a) = self.lambda(w, h)?;
++                    let limit = (SPIKE.get() >= 2 && matches!(store.resolve(h), Term::Abs(_))).then_some(1);
++                    let (g, a) = self.lambda(w, h, limit)?;
+                     (a > 0).then_some(())?;
+                     self.values.insert(g);
+                     let s = self.fresh();
+@@ -423,11 +473,68 @@ impl Slots<'_> {
+                 }
+             }
+             if !changed {
++                // Arity check (spike c3): a nested call of n arguments applies hop j-1's result at hop j, so a hop whose head
++                // class has members but whose result class has none applies a non-closure: not covered.
++                if nest && ARITY.get() {
++                    if let Some((s, j)) = self.over_applied(&members) {
++                        let dead = self.hop_is_dead(s, &members);
++                        REFUSAL.with(|r| *r.borrow_mut() = format!("site {s} hop {j} of {} ({})", self.sites[s].args.len(), if dead { "dead" } else { "live" }));
++                        return None;
++                    }
++                }
+                 return Some(());
+             }
+         }
+     }
+ 
++    /// The first nested hop `(site, j > 0)` whose head (hop `j - 1`'s result) holds no closure although hop `j - 1`'s own head does.
++    fn over_applied(&mut self, members: &HashMap<usize, BTreeSet<usize>>) -> Option<(usize, usize)> {
++        for s in 0..self.sites.len() {
++            for j in 1..self.sites[s].hops.len() {
++                let prev = if j == 1 { self.sites[s].head } else { self.sites[s].hops[j - 2] };
++                let (prev, res) = (self.find(prev), self.find(self.sites[s].hops[j - 1]));
++                if members.contains_key(&prev) && !members.contains_key(&res) {
++                    return Some((s, j));
++                }
++            }
++        }
++        None
++    }
++
++    /// Whether the function owning site `s` is unreachable from the entry (known calls and closure calls through the
++    /// classes; an over-approximation of reachable, as `members` counts seeds made in dead functions too).
++    fn hop_is_dead(&mut self, s: usize, members: &HashMap<usize, BTreeSet<usize>>) -> bool {
++        let mut live = vec![false; self.fns.len()];
++        live[0] = true;
++        loop {
++            let mut grew = false;
++            for w in 0..self.fns.len() {
++                if !live[w] {
++                    continue;
++                }
++                let mut reach: Vec<usize> = self.calls[w].iter().map(|g| g + 1).collect();
++                for ev in self.events[w].clone() {
++                    if let Event::Hop(t, j) = ev {
++                        let h = if j == 0 { self.sites[t].head } else { self.sites[t].hops[j - 1] };
++                        let root = self.find(h);
++                        reach.extend(members.get(&root).into_iter().flatten().map(|g| g + 1));
++                    }
++                }
++                for r in reach {
++                    if !live[r] {
++                        live[r] = true;
++                        grew = true;
++                    }
++                }
++            }
++            if !grew {
++                break;
++            }
++        }
++        let owner = (0..self.fns.len()).find(|&w| self.events[w].iter().any(|e| matches!(e, Event::Hop(t, _) if *t == s)));
++        owner.is_some_and(|w| !live[w])
++    }
++
+     /// No class holds two widths: a call's argument count and a closure's arity, over the same class.
+     fn widths_agree(&mut self) -> bool {
+         let mut width_of: HashMap<usize, usize> = HashMap::new();
+diff --git a/crates/tatic/src/gate/tests/gate_reach.rs b/crates/tatic/src/gate/tests/gate_reach.rs
+index 5d4fda75..d753e4f8 100644
+--- a/crates/tatic/src/gate/tests/gate_reach.rs
++++ b/crates/tatic/src/gate/tests/gate_reach.rs
+@@ -823,3 +823,130 @@ fn a_term_over_the_budget_maps_to_no_universal_proof() {
+     let r = big(move || JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()));
+     assert!(matches!(r, Err(CacheEntry::NoUniversalProof)), "{:?}", r.map_err(|_| "another entry"));
+ }
++
++/// Spike s1 (`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`): per input term, what
++/// compiles today and how, against the occurrence rule's reading (1), and the always-unary reading (3).
++#[test]
++#[ignore]
++fn spike_grouping() {
++    use crate::gate::reach::{ARITY, LAST, REFUSAL, SPIKE};
++    use crate::jit::compile::compile_specialised_why;
++    use crate::jit::specialise::{curry, specialise, NO_I};
++    use crate::verify::spec_check::{check, Kind};
++    let mut rows: Vec<(String, String)> = vec![];
++    if let Ok(input) = std::env::var("TATIC_REPLAY_IN") {
++        for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
++            rows.push((line.split('\t').next().unwrap()[..10].to_string(), line.rsplit('\t').next().unwrap().to_string()));
++        }
++    }
++    for &(name, src, _) in SHAPES {
++        rows.push((format!("shape:{name}"), src.to_string()));
++    }
++    for (name, src, _) in crate::testing::test_corpus::rec_expansions() {
++        rows.push((format!("rec:{name}"), src));
++    }
++    rows.push(("hand:second-walk".into(), "(lam (n) (let (f (lam (a b) (sub a (add b n)))) (let (g (f n)) (add (g 1) (f n 2)))))".into()));
++    rows.push(("hand:let-lambda".into(), "(lam (n) (let (h (let (k (add n 1)) (lam (m) (add k m)))) (let (add2 (lam (x y) (add x (add y n)))) (add (h 5) (add2 n 3)))))".into()));
++    rows.push(("hand:rec3".into(), "(lam (n) (let (g ((rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) b c))) n 1)) (g 2)))".into()));
++    for (id, term) in rows {
++        let out = std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(move || {
++            let mut s = TermStore::new();
++            let Ok(h) = crate::lang::syntax::parse(&mut s, &term) else { return format!("spike\t{id}\tparse-error") };
++            let sp = specialise(&s, h);
++            let has_eta = |st: &TermStore, b| curry(st, b).filter(|c| c.trace.iter().any(|x| x.kind == Kind::Eta)).map(|c| c.term);
++            let today = match compile_specialised_why(&s, h) {
++                Ok(c) => match c.specialised {
++                    None => "source".to_string(),
++                    Some((_, t)) if t == sp.term => "specialised".to_string(),
++                    Some((_, t)) => {
++                        let eta = has_eta(&sp.store, sp.term) == Some(t) || has_eta(&s, h) == Some(t);
++                        if eta { "curried+eta".to_string() } else { "curried".to_string() }
++                    }
++                },
++                Err(why) => format!("declined:{why:?}"),
++            };
++            let read = |mode: u8, arity: bool| -> String {
++                ARITY.set(arity);
++                let mut bases: Vec<(&TermStore, crate::lang::term::Hash, &str)> = vec![];
++                if !sp.trace.is_empty() {
++                    bases.push((&sp.store, sp.term, "sp"));
++                }
++                bases.push((&s, h, "h"));
++                SPIKE.set(mode);
++                let mut got = "none".to_string();
++                for (st, b, tag) in bases {
++                    if closures(st, b).is_some() {
++                        got = format!("{tag}\t{:?}", LAST.get());
++                        break;
++                    }
++                    NO_I.set(true);
++                    let e = curry(st, b);
++                    NO_I.set(false);
++                    if let Some(e) = e {
++                        let ok = check(&e.store, e.term, &e.trace, b).is_ok() && e.trace.iter().all(|x| x.kind == Kind::Eta);
++                        if closures(&e.store, e.term).is_some() {
++                            got = format!("{tag}+eta{}\t{:?}", if ok { "" } else { "!trace" }, LAST.get());
++                            break;
++                        }
++                    }
++                }
++                SPIKE.set(0);
++                got
++            };
++            let kind = |g: &str| g.split('\t').next().unwrap().to_string();
++            let mut cells = vec![];
++            for mode in [1u8, 3] {
++                REFUSAL.with(|r| r.borrow_mut().clear());
++                let (off, on) = (kind(&read(mode, false)), kind(&read(mode, true)));
++                let why = REFUSAL.with(|r| r.borrow().clone());
++                cells.push(format!("{off}\t{on}\t{}", if why.is_empty() { "-".to_string() } else { why }));
++            }
++            ARITY.set(true);
++            format!("spike\t{id}\t{today}\t{}", cells.join("\t"))
++        }).unwrap().join().unwrap();
++        println!("{out}");
++    }
++}
++
++/// Spike c3: why the arity check's refusals decline, and the JIT's stats for the ill-typed unary site.
++#[test]
++#[ignore]
++fn c3_probe() {
++    use crate::jit::compile::compile_specialised_why;
++    let mut s = TermStore::new();
++    let src = "(let (f (lam (a) (add a 1))) (f 1 2))";
++    let h = crate::support::samples::source(&mut s, src);
++    println!("c3 ill-typed: {:?}", compile_specialised_why(&s, h).err());
++    let mut jit = JitEngine::new();
++    let _ = jit.apply(&s, h, &[]);
++    println!("c3 stats: compiled {} declined_ill_typed {} {:?}", jit.stats.compiled, jit.stats.declined_ill_typed, jit.stats);
++    let src2 = "((lam (f) (f 1 2)) (lam (a) (add a 1)))";
++    let mut s2 = TermStore::new();
++    let h2 = crate::support::samples::source(&mut s2, src2);
++    println!("c3 lam-form: {:?}", compile_specialised_why(&s2, h2).err());
++    let mut jit = JitEngine::new();
++    let _ = jit.apply(&s2, h2, &[]);
++    println!("c3 lam-form stats: {:?}", jit.stats);
++    use crate::gate::reach::ARITY;
++    for src in [src, src2] {
++        ARITY.set(false);
++        let (s, h, frag) = compiled(&|s: &mut TermStore| crate::support::samples::source(s, src));
++        ARITY.set(true);
++        println!("c3 gate on fragment built with the check off, {src}: {:?}", gate_big(s, h, frag));
++    }
++    use crate::testing::test_corpus as tc;
++    let rows: [(&str, fn(&mut TermStore) -> crate::lang::term::Hash); 3] = [
++        ("inconsistent_arity_under_applying_instance", tc::inconsistent_arity_under_applying_instance),
++        ("inconsistent_arity_loop_carried_parameter_loop", |s| crate::support::samples::inconsistent_arity_loop_carried_parameter_loop(s, 10)),
++        ("inconsistent_arity_iterate", tc::inconsistent_arity_iterate),
++    ];
++    for (name, b) in rows {
++        let mut s = TermStore::new();
++        let h = b(&mut s);
++        let r = crate::jit::compile::try_compile(&s, h);
++        println!("c3 {name}: try_compile ok={} refusal={}", r.is_some(), crate::gate::reach::REFUSAL.with(|r| r.borrow().clone()));
++        let mut jit = JitEngine::new();
++        let _ = jit.apply(&s, h, &[]);
++        println!("c3 {name}: {:?}", jit.stats);
++    }
++}
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index 830fc354..cc77bf68 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -412,6 +412,11 @@ fn size(s: &TermStore, t: Hash) -> usize {
+ /// give the base back (it holds an `I (\..)` of its own, or an expansion's eta redex, which the replay would contract
+ /// too; a base `I e` with `e` not a lambda is kept and certifies), when nothing is inserted, or when the result needs
+ /// more than `MAX_STEPS` steps or is over `MAX_NODES`.
++thread_local! {
++    /// Spike s1: the curry writes no `I` (the `Rec` expansions alone).
++    pub(crate) static NO_I: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
+ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+     // `specialise`'s own entry test; it also bounds the recursion below at `MAX_NODES` deep.
+     if size(from, base) > MAX_NODES || has_free(from, base, 0, &mut HashMap::new()) {
+@@ -476,7 +481,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+                 let body = go(from, cx, peel(from, h, k), false);
+                 let mut r = cx.to.abs(body);
+                 for _ in 1..k {
+-                    r = if entry { r } else { cx.to.app(cx.id, r) };
++                    r = if entry || NO_I.get() { r } else { cx.to.app(cx.id, r) };
+                     r = cx.to.abs(r);
+                 }
+                 r
+@@ -515,7 +520,9 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+         }
+         for _ in args.len()..n as usize {
+             t = cx.to.abs(t);
+-            t = cx.to.app(cx.id, t);
++            if !NO_I.get() {
++                t = cx.to.app(cx.id, t);
++            }
+         }
+         for _ in args {
+             t = cx.to.abs(t);

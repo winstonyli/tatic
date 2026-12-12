@@ -449,8 +449,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `machine/statement.rs#Ctxt` and rebuilds its callees' statement pieces, 5.7 builds a position where the statement
   makes one: 26.2% of gate work on modules of 40 positions or more. One memo for the whole gate run would remove the
   rebuilds. A memo on `machine/sim.rs#closed` alone is another memo and changed nothing (`docs/tier-cycle/`, "The fold step
-  (2026-12-11)"). Why parked: unbuilt, and a piece may not be reusable under another head telescope (item TH3 of
-  `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md` says it is, unverified). Trigger: gate
+  (2026-12-11)"). Why parked: unbuilt; inside one `prove` every `proof_open` has the same head telescope, so a piece is reusable
+  (checked in code and spiked 2026-12-12: item TH3 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`,
+  whose chosen shape, one head scope, is this memo). Held for that item. Trigger: gate
   work becoming the JIT path's cost, or a hot over-budget term (stage 3 already sends over-budget terms to the
   interpreter). Evidence: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)",
   verified 2026-12-04. Status: parked.
