@@ -856,7 +856,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   literals, so the share on other programs is not known, and the fold still has no certificate. Trigger: a decision on it now
   that the distribute step is built, a consumer for the specialised hash, or a workload whose
   terms sit over the gate's work cap for a literal branch. Evidence: the runs above, verified 2026-12-10 and
-  2026-12-11. Status: parked by decision (q1, 2026-12-10); z3 reopens it, the distribute step being built (2026-12-11).
+  2026-12-11. Status: held for the user's answers on the step's shape (d1, 2026-12-11): a spec and a plan are drafted,
+  `docs/superpowers/specs/2026-12-11-fold-step-design.md` (its "Measured" has the spike on the built distribute step)
+  and `docs/superpowers/plans/2026-12-11-fold-step.md`; parked by decision before that (q1, 2026-12-10).
 - **A duplication policy for the distribute step** - what: a distribute step copies the argument into both arms, so a
   term can be within `jit/compile.rs#MAX_TREE_NODES` as a source and over it once distributed; `try_compile` then
   declines the specialised term and the pipeline installs the source

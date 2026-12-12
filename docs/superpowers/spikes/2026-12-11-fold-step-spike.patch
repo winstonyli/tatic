@@ -1,0 +1,319 @@
+diff --git a/crates/tatic/src/gate/tests/replay.rs b/crates/tatic/src/gate/tests/replay.rs
+index 3aa931cf..bb4b65f0 100644
+--- a/crates/tatic/src/gate/tests/replay.rs
++++ b/crates/tatic/src/gate/tests/replay.rs
+@@ -34,13 +34,14 @@ fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, Strin
+             let compiled = if pipeline {
+                 let sp = crate::jit::specialise::specialise(&s, h);
+                 let tree = if sp.trace.is_empty() { 0 } else { crate::jit::compile::tree_size(&sp.store, sp.term) };
++                let (steps, folds) = (sp.trace.len(), sp.trace.iter().filter(|t| matches!(t, crate::verify::spec_check::Step::Fold { .. } | crate::verify::spec_check::Step::FoldAll { .. } | crate::verify::spec_check::Step::Branch { .. } | crate::verify::spec_check::Step::Const { .. })).count());
+                 compile_specialised(&s, h).map(|c| match c.specialised {
+                     Some((ps, pt)) => {
+-                        tail = format!("\tspecialised\t{tree}");
++                        tail = format!("\tspecialised\t{tree}\t{steps}\t{folds}");
+                         (ps, pt, c.frag)
+                     }
+                     None => {
+-                        tail = format!("\tsource\t{tree}");
++                        tail = format!("\tsource\t{tree}\t{steps}\t{folds}");
+                         (s, h, c.frag)
+                     }
+                 })
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index 608c88a8..b9f96cbc 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -42,7 +42,43 @@ pub fn specialise(store: &TermStore, h: Hash) -> Specialised {
+     if !reducible_source {
+         return Specialised { store: s, term: cur, trace };
+     }
+-    'spines: while let Some(spine) = find_spine(&s, cur) {
++    let mode = std::env::var("TATIC_FOLD").unwrap_or_default();
++    'spines: loop {
++        if trace.len() == MAX_STEPS {
++            break;
++        }
++        if mode == "node" {
++            if let Some(redex) = find_fold(&s, cur, &mut HashSet::new()) {
++                let contracted = fold_contract(&mut s, redex);
++                cur = replace(&mut s, cur, redex, contracted, &mut HashMap::new());
++                trace.push(Step::Fold { redex });
++                continue;
++            }
++        } else if mode == "branch" || mode == "const" {
++            if let Some(redex) = find_const(&s, cur, mode == "const", &mut HashSet::new(), &mut HashMap::new()) {
++                let (contracted, step) = match *s.resolve(redex) {
++                    Term::If(c, t, e) => {
++                        let k = const_value(&s, c, &mut HashMap::new()).expect("found by its value");
++                        (if k != 0 { t } else { e }, Step::Branch { redex })
++                    }
++                    _ => {
++                        let v = const_value(&s, redex, &mut HashMap::new()).expect("found by its value");
++                        (s.lit(v), Step::Const { redex })
++                    }
++                };
++                cur = replace(&mut s, cur, redex, contracted, &mut HashMap::new());
++                trace.push(step);
++                continue;
++            }
++        } else if mode == "all" {
++            let f = fold_whole(&mut s, cur, &mut HashMap::new());
++            if f != cur {
++                trace.push(Step::FoldAll { redex: cur });
++                cur = f;
++                continue;
++            }
++        }
++        let Some(spine) = find_spine(&s, cur) else { break };
+         let (mut head, mut args) = unwind(&s, spine);
+         if matches!(s.resolve(head), Term::If(..)) {
+             match distribute(&mut s, cur, head, &args, &mut trace) {
+@@ -85,6 +121,86 @@ pub fn specialise(store: &TermStore, h: Hash) -> Specialised {
+     Specialised { store: s, term: cur, trace }
+ }
+ 
++/// SPIKE: the value of a tree of literals and operators, `None` if it holds anything else or an operator has no value.
++fn const_value(s: &TermStore, t: Hash, memo: &mut HashMap<Hash, Option<i64>>) -> Option<i64> {
++    if let Some(&v) = memo.get(&t) {
++        return v;
++    }
++    let v = match *s.resolve(t) {
++        Term::Lit(n) => Some(n),
++        Term::Prim(op, a, b) => match (const_value(s, a, memo), const_value(s, b, memo)) {
++            (Some(x), Some(y)) => op.row().value.and_then(|f| f(64, x, y)),
++            _ => None,
++        },
++        _ => None,
++    };
++    memo.insert(t, v);
++    v
++}
++
++/// SPIKE: the first `if` on a constant condition, or (with `trees`) the first constant operator tree, outermost first.
++fn find_const(s: &TermStore, t: Hash, trees: bool, seen: &mut HashSet<Hash>, memo: &mut HashMap<Hash, Option<i64>>) -> Option<Hash> {
++    if !seen.insert(t) {
++        return None;
++    }
++    match *s.resolve(t) {
++        Term::If(c, ..) if const_value(s, c, memo).is_some() => return Some(t),
++        Term::Prim(..) if const_value(s, t, memo).is_some() => return trees.then_some(t),
++        _ => {}
++    }
++    s.resolve(t).subterms().find_map(|(c, _)| find_const(s, c, trees, seen, memo))
++}
++
++/// SPIKE: the value of an operator node on two literals.
++fn prim_value(s: &TermStore, t: Hash) -> Option<i64> {
++    let &Term::Prim(op, a, b) = s.resolve(t) else { return None };
++    let (&Term::Lit(x), &Term::Lit(y)) = (s.resolve(a), s.resolve(b)) else { return None };
++    op.row().value.and_then(|f| f(64, x, y))
++}
++
++/// SPIKE: the first foldable node: an `if` on a literal before anything under it, else children first.
++fn find_fold(s: &TermStore, t: Hash, seen: &mut HashSet<Hash>) -> Option<Hash> {
++    if !seen.insert(t) {
++        return None;
++    }
++    if let &Term::If(c, ..) = s.resolve(t) {
++        if matches!(s.resolve(c), Term::Lit(_)) {
++            return Some(t);
++        }
++    }
++    if let Some(r) = s.resolve(t).subterms().find_map(|(c, _)| find_fold(s, c, seen)) {
++        return Some(r);
++    }
++    prim_value(s, t).map(|_| t)
++}
++
++fn fold_contract(s: &mut TermStore, redex: Hash) -> Hash {
++    if let Some(v) = prim_value(s, redex) {
++        return s.lit(v);
++    }
++    let &Term::If(c, t, e) = s.resolve(redex) else { unreachable!("a fold redex is an operator or an if") };
++    let &Term::Lit(k) = s.resolve(c) else { unreachable!("a fold redex's condition is a literal") };
++    if k != 0 { t } else { e }
++}
++
++fn fold_whole(s: &mut TermStore, h: Hash, memo: &mut HashMap<Hash, Hash>) -> Hash {
++    if let Some(r) = memo.get(&h) {
++        return *r;
++    }
++    let t = s.resolve(h).clone().map_subterms(|c, _| fold_whole(s, c, memo));
++    let mut r = s.intern(t);
++    loop {
++        let next = match *s.resolve(r) {
++            Term::Prim(..) if prim_value(s, r).is_some() => fold_contract(s, r),
++            Term::If(c, ..) if matches!(s.resolve(c), Term::Lit(_)) => fold_contract(s, r),
++            _ => break,
++        };
++        r = next;
++    }
++    memo.insert(h, r);
++    r
++}
++
+ fn import(from: &TermStore, to: &mut TermStore, h: Hash, memo: &mut HashMap<Hash, Hash>) -> Hash {
+     if let Some(&c) = memo.get(&h) {
+         return c;
+diff --git a/crates/tatic/src/jit/specialise/tests.rs b/crates/tatic/src/jit/specialise/tests.rs
+index af3c5cda..652eb16c 100644
+--- a/crates/tatic/src/jit/specialise/tests.rs
++++ b/crates/tatic/src/jit/specialise/tests.rs
+@@ -425,7 +425,7 @@ fn curry_declines_expansions_past_the_step_cap() {
+ 
+ /// The trace as one letter per step: B (βv), E (η), D (distribute).
+ fn kinds(trace: &[Step]) -> String {
+-    trace.iter().map(|t| match t { Step::BetaV { .. } => 'B', Step::Eta { .. } => 'E', Step::Dist { .. } => 'D' }).collect()
++    trace.iter().map(|t| match t { Step::BetaV { .. } => 'B', Step::Eta { .. } => 'E', Step::Dist { .. } => 'D', _ => 'F' }).collect()
+ }
+ 
+ /// `(source, its specialised form, the trace's kinds, the entry arity when the source is typed)`.
+diff --git a/crates/tatic/src/verify/spec_check.rs b/crates/tatic/src/verify/spec_check.rs
+index f79f23c3..54d61b24 100644
+--- a/crates/tatic/src/verify/spec_check.rs
++++ b/crates/tatic/src/verify/spec_check.rs
+@@ -59,13 +59,21 @@ pub enum Step {
+     /// `App(If(c, t, e), a)`, into the arms: `If(c, App(t, a), App(e, a))`.
+     /// Every occurrence is rewritten in one pass, as for `BetaV`.
+     Dist { redex: Hash },
++    /// SPIKE: one node, an operator on two literals to its value or an `if` on a literal to its taken arm.
++    Fold { redex: Hash },
++    /// SPIKE: `redex` to its bottom-up fold.
++    FoldAll { redex: Hash },
++    /// SPIKE: an `if` whose condition is a constant tree, to its taken arm.
++    Branch { redex: Hash },
++    /// SPIKE: a constant operator tree to its literal.
++    Const { redex: Hash },
+ }
+ 
+ impl Step {
+     /// The redex this step contracts, whatever its kind.
+     pub fn redex(self) -> Hash {
+         match self {
+-            Step::BetaV { redex } | Step::Eta { redex } | Step::Dist { redex } => redex,
++            Step::BetaV { redex } | Step::Eta { redex } | Step::Dist { redex } | Step::Fold { redex } | Step::FoldAll { redex } | Step::Branch { redex } | Step::Const { redex } => redex,
+         }
+     }
+ }
+@@ -107,6 +115,22 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
+             Step::BetaV { redex } => beta_v(&mut s, redex),
+             Step::Eta { redex } => eta(&mut s, redex),
+             Step::Dist { redex } => dist(&mut s, redex),
++            Step::Fold { redex } => fold1(&mut s, redex),
++            Step::Branch { redex } => match *s.resolve(redex) {
++                Term::If(c, t, e) => match const_value(&s, c, &mut HashMap::new()) {
++                    Some(k) => Ok(if k != 0 { t } else { e }),
++                    None => Err("condition is not a constant with a value"),
++                },
++                _ => Err("redex is not an if"),
++            },
++            Step::Const { redex } => match (matches!(s.resolve(redex), Term::Prim(..)), const_value(&s, redex, &mut HashMap::new())) {
++                (true, Some(v)) => Ok(s.lit(v)),
++                _ => Err("redex is not a constant operator tree with a value"),
++            },
++            Step::FoldAll { redex } => {
++                let r = fold_all(&mut s, redex, &mut HashMap::new());
++                if r == redex { Err("nothing to fold") } else { Ok(r) }
++            }
+         };
+         let contracted = match contracted {
+             Ok(r) => r,
+@@ -150,6 +174,83 @@ fn dist(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
+     Ok(s.if_(c, ta, ea))
+ }
+ 
++/// SPIKE: the value of a tree of literals and operators, `None` if it holds anything else or an operator has no value.
++fn const_value(s: &TermStore, t: Hash, memo: &mut HashMap<Hash, Option<i64>>) -> Option<i64> {
++    if let Some(&v) = memo.get(&t) {
++        return v;
++    }
++    let v = match *s.resolve(t) {
++        Term::Lit(n) => Some(n),
++        Term::Prim(op, a, b) => match (const_value(s, a, memo), const_value(s, b, memo)) {
++            (Some(x), Some(y)) => op.row().value.and_then(|f| f(64, x, y)),
++            _ => None,
++        },
++        _ => None,
++    };
++    memo.insert(t, v);
++    v
++}
++
++fn fold1(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
++    match *s.resolve(redex) {
++        Term::Prim(op, a, b) => {
++            let (&Term::Lit(x), &Term::Lit(y)) = (s.resolve(a), s.resolve(b)) else { return Err("operands are not literals") };
++            match op.row().value.and_then(|f| f(64, x, y)) {
++                Some(v) => Ok(s.lit(v)),
++                None => Err("the operator has no value on these literals"),
++            }
++        }
++        Term::If(c, t, e) => match *s.resolve(c) {
++            Term::Lit(k) => Ok(if k != 0 { t } else { e }),
++            _ => Err("condition is not a literal"),
++        },
++        _ => Err("redex is not an operator or an if"),
++    }
++}
++
++fn fold_all(s: &mut TermStore, h: Hash, memo: &mut HashMap<Hash, Hash>) -> Hash {
++    if let Some(r) = memo.get(&h) {
++        return *r;
++    }
++    let r = match s.resolve(h).clone() {
++        Term::Prim(op, a, b) => {
++            let (a, b) = (fold_all(s, a, memo), fold_all(s, b, memo));
++            let v = match (s.resolve(a), s.resolve(b)) {
++                (&Term::Lit(x), &Term::Lit(y)) => op.row().value.and_then(|f| f(64, x, y)),
++                _ => None,
++            };
++            match v {
++                Some(v) => s.lit(v),
++                None => s.prim(op, a, b),
++            }
++        }
++        Term::If(c, t, e) => {
++            let c = fold_all(s, c, memo);
++            if let &Term::Lit(k) = s.resolve(c) {
++                fold_all(s, if k != 0 { t } else { e }, memo)
++            } else {
++                let (t, e) = (fold_all(s, t, memo), fold_all(s, e, memo));
++                s.if_(c, t, e)
++            }
++        }
++        Term::App(f, a) => {
++            let (f, a) = (fold_all(s, f, memo), fold_all(s, a, memo));
++            s.app(f, a)
++        }
++        Term::Abs(b) => {
++            let b = fold_all(s, b, memo);
++            s.abs(b)
++        }
++        Term::Rec(b) => {
++            let b = fold_all(s, b, memo);
++            s.rec(b)
++        }
++        Term::Var(_) | Term::Lit(_) => h,
++    };
++    memo.insert(h, r);
++    r
++}
++
+ /// The η contraction of `\x1 .. xn. R x1 .. xn` to `R` shifted down by n, or
+ /// why `redex` is not that shape.
+ fn eta(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
+diff --git a/crates/tatic/src/verify/spec_check/tests.rs b/crates/tatic/src/verify/spec_check/tests.rs
+index d96208f0..f28ce1cd 100644
+--- a/crates/tatic/src/verify/spec_check/tests.rs
++++ b/crates/tatic/src/verify/spec_check/tests.rs
+@@ -234,6 +234,10 @@ fn retargeted(step: Step, redex: Hash) -> Step {
+         Step::BetaV { .. } => Step::BetaV { redex },
+         Step::Eta { .. } => Step::Eta { redex },
+         Step::Dist { .. } => Step::Dist { redex },
++        Step::Fold { .. } => Step::Fold { redex },
++        Step::FoldAll { .. } => Step::FoldAll { redex },
++        Step::Branch { .. } => Step::Branch { redex },
++        Step::Const { .. } => Step::Const { redex },
+     }
+ }
+ 
