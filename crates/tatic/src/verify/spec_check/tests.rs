@@ -228,8 +228,11 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
             .find(|(n, ..)| *n == name)
             .map(|(_, s, h)| crate::jit::specialise::specialise(&s, h).trace.iter().filter(|t| t.kind == Kind::Dist).count())
     };
-    assert!(dists("over_application_if_between_closures") > Some(0));
     assert!(dists("tail_recursive_loop_with_if_between_closures_self_call_arg") > Some(0));
+    assert!(
+        crate::support::samples::corpus().into_iter().any(|(_, s, h)| crate::jit::specialise::specialise(&s, h).trace.iter().any(|t| t.kind == Kind::Fold)),
+        "no corpus trace holds a fold step"
+    );
     let mut counts = [0usize; 5];
     // How many mutants of each kind `check` accepted. For kinds 2 and
     // 3 that is allowed, but only when a second, independent replay
@@ -277,7 +280,7 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
         // retargeted trace itself reaches the claim.
         let subs = subterms(&s, h);
         for i in 0..t.len() {
-            let Step { kind: Kind::BetaV | Kind::Dist, redex } = t[i] else { continue };
+            let Step { kind: Kind::BetaV | Kind::Dist | Kind::Fold, redex } = t[i] else { continue };
             for &other in subs.iter().filter(|&&u| u != redex).take(8) {
                 let mut m = t.clone();
                 m[i] = Step { redex: other, ..t[i] };

@@ -426,9 +426,10 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     // arity 2, alongside the live, tail-recursive arity-1
     // call. `g` is now called at two arities, but `it` makes no
     // closure value, so the module is unary: `compile::build` nests the
-    // dead call (decision m6′).
+    // dead call (decision m6′). `jit.apply` installs the folded term (the pipeline folds the dead site away); the
+    // dead site itself is gated from the source in `gate_reach.rs#dead_over_application_sites_are_accepted_from_the_source`.
     let mut s = TermStore::new();
-    let it = inconsistent_arity_iterate(&mut s);
+    let it =inconsistent_arity_iterate(&mut s);
     let top = inconsistent_arity_loop_carried_parameter_loop(&mut s, 10);
 
     let frag = crate::jit::compile::try_compile(&s, it).expect("compiles");
@@ -569,6 +570,8 @@ fn an_inconsistently_called_parameters_saturating_instance_is_kernel_verified() 
 
 #[test]
 fn an_inconsistently_called_parameters_under_applying_instance_is_kernel_verified() {
+    // The pipeline installs the folded term; its dead over-application site is gated from the source in
+    // `gate_reach.rs#dead_over_application_sites_are_accepted_from_the_source`.
     let mut s = TermStore::new();
     let top = inconsistent_arity_under_applying_instance(&mut s);
 

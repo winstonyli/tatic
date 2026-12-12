@@ -798,6 +798,23 @@ fn a_rejected_term_counts_as_a_verification_failure() {
     assert!(matches!(r, Err(CacheEntry::FailedVerification)), "{:?}", r.map_err(|_| "another entry"));
 }
 
+/// The inconsistently called shapes whose second arity is a dead over-application (a one-argument closure called with
+/// two behind a literal false): the pipeline folds that site away, so the gate's reading of it is pinned on the
+/// source's own fragment (`Accepted` at HEAD: these rows installed their source, `baseline.rs#BASELINE`).
+#[test]
+fn dead_over_application_sites_are_accepted_from_the_source() {
+    use crate::testing::test_corpus as tc;
+    let rows: [(&str, fn(&mut TermStore) -> crate::lang::term::Hash); 3] = [
+        ("inconsistent_arity_under_applying_instance", tc::inconsistent_arity_under_applying_instance),
+        ("inconsistent_arity_loop_carried_parameter_loop", |s| crate::support::samples::inconsistent_arity_loop_carried_parameter_loop(s, 10)),
+        ("inconsistent_arity_iterate", tc::inconsistent_arity_iterate),
+    ];
+    for (name, b) in rows {
+        let (s, h, frag) = super::gate::unspecialised(&b);
+        assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "{name}");
+    }
+}
+
 /// A term the gate does not cover, here over its work budget, caches `NoUniversalProof`, so it runs interpreted.
 #[test]
 fn a_term_over_the_budget_maps_to_no_universal_proof() {

@@ -442,8 +442,6 @@ fn dist_rows() -> Vec<(&'static str, &'static str, &'static str, Option<usize>)>
         // inside a `Rec` body
         ("(rec f (n) (if (le n 0) n ((if (lt n 5) (lam (y) (f (sub y 1))) (lam (y) (f (sub y 2)))) n)))",
          "(rec f (n) (if (le n 0) n (if (lt n 5) (f (sub n 1)) (f (sub n 2)))))", "DBB", Some(1)),
-        // a constant condition leaves an ill-typed arm dead
-        ("((if (lt 0 1) (lam (y) (add y 1)) 5) 7)", "(if (lt 0 1) (add 7 1) (5 7))", "DB", Some(0)),
         // variable arms: called parameters, so untyped
         ("(lam (f g x) ((if (lt x 0) f g) x))", "(lam (f g x) (if (lt x 0) (f x) (g x)))", "D", None),
     ]
@@ -541,4 +539,112 @@ fn a_distributed_call_fails_and_answers_as_its_source_does() {
     let sp = specialise_checked(&s, h);
     assert_eq!(apply_term(&sp.store, sp.term, &[]), Err(crate::lang::eval::EvalError::TypeError));
     assert_eq!(apply_term(&s, h, &[]), Err(crate::lang::eval::EvalError::TypeError));
+}
+
+/// `(source, its folded form, the trace's kinds)`; every source is typed at arity 1.
+fn fold_rows() -> Vec<(&'static str, &'static str, &'static str)> {
+    vec![
+        // a condition that is an operator on two literals: the condition first, then its `if`
+        ("(lam (z) (if (lt 0 1) (add z 1) (sub z 1)))", "(lam (z) (add z 1))", "FF"),
+        // an argument that becomes a literal and is then inlined
+        ("(lam (z) ((lam (x) (add x z)) (mul 3 4)))", "(lam (z) (add 12 z))", "FB"),
+        // a dead arm holding a βv redex: no step for it
+        ("(lam (z) (if (lt 1 0) ((lam (x) (add x 1)) z) (sub z 1)))", "(lam (z) (sub z 1))", "FF"),
+        // operators outside their domain are left
+        ("(lam (z) (add z (add (div 1 0) (mod 5 0))))", "(lam (z) (add z (add (div 1 0) (mod 5 0))))", ""),
+        // inside a `Rec` body
+        ("(rec f (n) (if (le n 0) (add 2 3) (f (sub n 1))))", "(rec f (n) (if (le n 0) 5 (f (sub n 1))))", "F"),
+        // fold redexes that exist only after a distribute step and its βv steps
+        ("(lam (z) ((if (lt z 0) (lam (y) (add y 1)) (lam (y) (sub y 1))) 7))", "(lam (z) (if (lt z 0) 8 6))", "DBFBF"),
+        // one step rewrites both occurrences
+        ("(lam (z) (add (mul (add 1 2) z) (add 1 2)))", "(lam (z) (add (mul 3 z) 3))", "F"),
+        // a dead arm that is ill-typed, and one whose evaluation would fail
+        ("(lam (z) (if (lt 1 0) (z 5) (add z 1)))", "(lam (z) (add z 1))", "FF"),
+        ("(lam (z) (if (lt 1 0) (div z 0) (add z 1)))", "(lam (z) (add z 1))", "FF"),
+    ]
+}
+
+#[test]
+fn literal_folds_reach_their_hand_built_forms() {
+    for (src, want, steps) in fold_rows() {
+        let (s, h) = parsed(src);
+        let sp = specialise_checked(&s, h);
+        assert_eq!(sp.term, parsed(want).1, "{src}");
+        assert_eq!(kinds(&sp.trace), steps, "{src}");
+    }
+}
+
+#[test]
+fn a_folded_term_evaluates_as_its_source_does() {
+    use crate::lang::eval::apply_term;
+    for (src, _, _) in fold_rows() {
+        let (s, h) = parsed(src);
+        let sp = specialise_checked(&s, h);
+        for z in [3, -2] {
+            assert_eq!(apply_term(&sp.store, sp.term, &[z]), apply_term(&s, h, &[z]), "{src} at {z}");
+        }
+    }
+}
+
+/// Typing one way (spec, "Why the step is sound"): the folded form of a typed source is typed.
+#[test]
+fn folded_forms_are_typed_whenever_their_sources_are() {
+    for (src, _, _) in fold_rows() {
+        let (s, h) = parsed(src);
+        let sp = specialise_checked(&s, h);
+        assert!(crate::verify::typing::well_typed(&s, h, 1).is_some(), "the source is typed: {src}");
+        assert!(crate::verify::typing::well_typed(&sp.store, sp.term, 1).is_some(), "the folded form is typed: {src}");
+    }
+}
+
+#[test]
+fn a_wrapping_add_folds_to_the_rows_value() {
+    // \z. z + (MAX + 1)  ->  \z. z + MIN
+    let mut s = TermStore::new();
+    let (z, max, one, min) = (s.var(0), s.lit(i64::MAX), s.lit(1), s.lit(i64::MIN));
+    let sum = s.prim(PrimOp::Add, max, one);
+    let (body, want) = (s.prim(PrimOp::Add, z, sum), s.prim(PrimOp::Add, z, min));
+    let (h, want) = (s.abs(body), s.abs(want));
+    let sp = specialise_checked(&s, h);
+    assert_eq!((sp.term, kinds(&sp.trace).as_str()), (want, "F"));
+    assert_eq!(crate::lang::eval::apply_term(&sp.store, sp.term, &[0]), Ok(i64::MIN));
+}
+
+/// A taken arm that is a lambda under the root's lambda: the entry's arity goes from 1 to 2, and the JIT's call with
+/// two arguments agrees with `eval`.
+#[test]
+fn a_taken_lambda_arm_raises_the_entry_arity_and_the_jit_agrees() {
+    let (s, h) = parsed("(lam (z) (if (lt 0 1) (lam (w) (add z w)) (lam (w) (sub z w))))");
+    let sp = specialise_checked(&s, h);
+    assert_eq!(sp.term, parsed("(lam (z w) (add z w))").1);
+    assert_eq!(kinds(&sp.trace), "FF");
+    let arity = |st: &TermStore, t| crate::jit::shape::peel(st, t).map(|p| p.0);
+    assert_eq!((arity(&s, h), arity(&sp.store, sp.term)), (Some(1), Some(2)));
+    let mut jit = crate::jit::JitEngine::new();
+    assert_eq!(jit.apply(&s, h, &[3, 4]), crate::lang::eval::apply_term(&s, h, &[3, 4]));
+    assert_eq!(crate::lang::eval::apply_term(&s, h, &[3, 4]), Ok(7));
+    // the folded term really installed (`jit.rs`: `stats.compiled` and `stats.interpreted` are `u64`s, `is_kernel_verified(h)` exists)
+    assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0));
+    assert!(jit.is_kernel_verified(h));
+}
+
+#[test]
+fn a_trace_cut_at_max_steps_among_folds_is_a_valid_prefix() {
+    // MAX_STEPS + 1 products of two literals, summed: more fold redexes than the budget
+    let sum = (0..=MAX_STEPS as i64).map(|i| format!("(mul {i} 2)")).reduce(|a, b| format!("(add {a} {b})")).unwrap();
+    let (s, h) = parsed(&format!("(lam (z) (add z {sum}))"));
+    let sp = specialise_checked(&s, h);
+    assert_eq!(kinds(&sp.trace), "F".repeat(MAX_STEPS));
+    assert!(find_fold(&sp.store, sp.term).is_some(), "a fold is left past the budget");
+}
+
+/// The walk on a call whose `if` has a constant condition, a shape `specialise` folds before any distribute step
+/// (spec, Testing 6, rule (c)): the distributed form types where the source does, its dead arm ill-typed.
+#[test]
+fn a_distribute_step_under_a_constant_condition_keeps_the_term_typed() {
+    let (s, h, out, trace) = walk_outer("(lam (z) ((if (lt 0 1) (lam (y) (add y z)) 5) 7))");
+    assert_eq!(kinds(&trace), "D");
+    assert_eq!(out, parsed("(lam (z) (if (lt 0 1) ((lam (y) (add y z)) 7) (5 7)))").1);
+    assert_eq!(check(&s, h, &trace, out), Ok(()));
+    assert!(crate::verify::typing::well_typed(&s, h, 1).is_some() && crate::verify::typing::well_typed(&s, out, 1).is_some());
 }

@@ -1,6 +1,8 @@
 //! The untrusted half of closure specialisation. It rewrites a term by βv
 //! steps that inline known closures, and distribute steps that push a call's
-//! arguments into the arms of the `if` at its head, and records each step so
+//! arguments into the arms of the `if` at its head, and fold steps that replace
+//! an operator on two literals by its value and an `if` on a literal by its
+//! taken arm, looked for before each spine, and records each step so
 //! `spec_check::check` can replay it. Nothing here has to be right for the
 //! result to be sound: a wrong step is rejected by the checker, which uses
 //! its own substitution. It only has to be right for the result to be
@@ -22,7 +24,8 @@ pub struct Specialised {
 }
 
 /// Reduces, innermost first, every application spine the policy allows, and
-/// distributes every spine headed by an `if` into its arms (`distribute`),
+/// distributes every spine headed by an `if` into its arms (`distribute`), and
+/// folds every operator on two literals and every `if` on a literal (`find_fold`), before each spine,
 /// until none is left or a limit (`MAX_STEPS`, `MAX_NODES`) is reached.
 ///
 /// `spec_check::check` rejects a source with more than `MAX_NODES` nodes or
@@ -42,7 +45,19 @@ pub fn specialise(store: &TermStore, h: Hash) -> Specialised {
     if !reducible_source {
         return Specialised { store: s, term: cur, trace };
     }
-    'spines: while let Some(spine) = find_spine(&s, cur) {
+    'spines: loop {
+        // A fold is looked for once per turn, before the spine, as distribution is. It adds no node it does not
+        // remove, so it needs no `MAX_NODES` test.
+        if let Some(redex) = find_fold(&s, cur) {
+            if trace.len() == MAX_STEPS {
+                break;
+            }
+            let contracted = fold_contract(&mut s, redex);
+            cur = replace(&mut s, cur, redex, contracted, &mut HashMap::new());
+            trace.push(Step { kind: Kind::Fold, redex });
+            continue;
+        }
+        let Some(spine) = find_spine(&s, cur) else { break };
         let (mut head, mut args) = unwind(&s, spine);
         if matches!(s.resolve(head), Term::If(..)) {
             match distribute(&mut s, cur, head, &args, &mut trace) {
@@ -120,6 +135,39 @@ fn dist_contract(s: &mut TermStore, redex: Hash) -> Hash {
     let &Term::If(c, t, e) = s.resolve(f) else { unreachable!("a distribute redex is headed by an if") };
     let (ta, ea) = (s.app(t, a), s.app(e, a));
     s.if_(c, ta, ea)
+}
+
+/// `t` is `Prim(op, Lit x, Lit y)` and the operator has a value on them (`PrimOp::value`).
+fn prim_value(s: &TermStore, t: Hash) -> Option<i64> {
+    let &Term::Prim(op, a, b) = s.resolve(t) else { return None };
+    let (&Term::Lit(x), &Term::Lit(y)) = (s.resolve(a), s.resolve(b)) else { return None };
+    op.value(x, y)
+}
+
+/// A fold redex's contraction: the literal of `prim_value`, or an `If(Lit k, t, e)`'s taken arm.
+fn fold_contract(s: &mut TermStore, redex: Hash) -> Hash {
+    if let Some(v) = prim_value(s, redex) {
+        return s.lit(v);
+    }
+    let &Term::If(c, t, e) = s.resolve(redex) else { unreachable!("a fold redex is an operator or an if") };
+    let &Term::Lit(k) = s.resolve(c) else { unreachable!("a fold redex's condition is a literal") };
+    if k != 0 { t } else { e }
+}
+
+/// The first fold redex of `t`: an `if` on a literal before anything under it (so a dead arm's redexes get no step);
+/// otherwise the children in order, under binders and in both arms (so a condition is folded before its `if` is
+/// judged); otherwise an operator on two literals with a value. Each node is visited once.
+fn find_fold(s: &TermStore, t: Hash) -> Option<Hash> {
+    fn go(s: &TermStore, t: Hash, seen: &mut HashSet<Hash>) -> Option<Hash> {
+        if !seen.insert(t) {
+            return None;
+        }
+        if matches!(*s.resolve(t), Term::If(c, ..) if matches!(s.resolve(c), Term::Lit(_))) {
+            return Some(t);
+        }
+        s.resolve(t).subterms().find_map(|(c, _)| go(s, c, seen)).or_else(|| prim_value(s, t).map(|_| t))
+    }
+    go(s, t, &mut HashSet::new())
 }
 
 /// The first node, in pre-order from `t` (the then-arm before the else-arm) and descending only through `if` arms,
@@ -590,7 +638,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
 /// mutant reaches the claim by anything other than an accident of the
 /// checker; this gives the test a way to confirm the claim independently.
 /// `None` if any step fails to replay (the redex is absent or off its
-/// kind's shape, or a βv argument isn't a value) or is an `Eta`.
+/// kind's shape, or a βv argument isn't a value) or is an `Eta`. Replays βv, distribute and fold steps.
 #[cfg(test)]
 pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(TermStore, Hash)> {
     fn contains(s: &TermStore, t: Hash, target: Hash, seen: &mut HashSet<Hash>) -> bool {
@@ -603,16 +651,30 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
         if !contains(&s, cur, redex, &mut HashSet::new()) {
             return None;
         }
-        let &Term::App(f, a) = s.resolve(redex) else { return None };
-        let contracted = match (step.kind, s.resolve(f)) {
-            (Kind::BetaV, &Term::Abs(body)) => {
+        let contracted = match step.kind {
+            Kind::BetaV => {
+                let &Term::App(f, a) = s.resolve(redex) else { return None };
+                let &Term::Abs(body) = s.resolve(f) else { return None };
                 if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
                     return None;
                 }
                 instantiate(&mut s, body, a)
             }
-            (Kind::Dist, Term::If(..)) => dist_contract(&mut s, redex),
-            _ => return None,
+            Kind::Dist => {
+                let &Term::App(f, _) = s.resolve(redex) else { return None };
+                if !matches!(s.resolve(f), Term::If(..)) {
+                    return None;
+                }
+                dist_contract(&mut s, redex)
+            }
+            Kind::Fold => {
+                let on_literal = matches!(*s.resolve(redex), Term::If(c, ..) if matches!(s.resolve(c), Term::Lit(_)));
+                if prim_value(&s, redex).is_none() && !on_literal {
+                    return None;
+                }
+                fold_contract(&mut s, redex)
+            }
+            Kind::Eta => return None,
         };
         cur = replace(&mut s, cur, redex, contracted, &mut HashMap::new());
     }
