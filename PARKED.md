@@ -817,16 +817,21 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   2026-12-11 it does the first two (`docs/tier-cycle/`, "The fold step (2026-12-11)"; r1, 2026-12-10, measured
   specialise and fold to a fixpoint as merging 118 of the 352), so what is left needs the identity; an arithmetic identity needs a law step church-bv cannot state (it has no `mul`), and the fold survey ranked a canonical form applied by the checker first, not built (`docs/tier-cycle/`, "The fold step (2026-12-11)").
 - **A step budget that literal-dense terms outgrow** - what: `verify/spec_check.rs#MAX_STEPS` (256) bounds βv, distribute and fold steps together, and the longest census certificate is now 227 (206 before the fold step). Why parked: no census trace reaches it. Trigger: a census or held-out term whose trace is cut at `MAX_STEPS`. Evidence: run `2026-12-11-fold-pipe-after`'s `longest certificate` line (227, `at MAX_STEPS: 0`), `jit/specialise/tests.rs#a_trace_cut_at_max_steps_among_folds_is_a_valid_prefix` (a cut trace is a valid prefix, so a longer one loses specialisation, not correctness), verified 2026-12-11. Status: parked.
-- **Why `7d83c31dce` costs a little more folded** - what: the cause of the `7d83c31dce` cost is not established (1.012 times the gate work; `docs/tier-cycle/`, "The fold step (2026-12-11)"). Why parked: 1.2% of one term's work, no decision rests on it. Trigger: another census or held-out term that costs more folded for a reason other than a copied argument, or a change to the wrapper's source (`specialise.rs#curry`, `compile.rs`). Evidence: the finding's probe runs `2026-12-11-fold-costlier-after2` and `-before2`, verified 2026-12-11. Status: parked.
+- **The curry's identity is a call the gate proves** - what: `specialise.rs#curry` writes two adjacent binders as `\a. I (\b. ..)`; the compiled module holds `I` as a function and calls it, and the gate builds a proof of the call: 12024 of build work for one in `7d83c31dce`, 27550 for two, more than the `if` and dead arm the fold removed there (1.012 times the gate work; `docs/tier-cycle/`, "The fold step (2026-12-11)"). Not designed: a module that applies `I` with no call, or a curried form the compiler reads as a returned closure. Why parked: 1.2% of one census term. Trigger: a census or hand-written term that costs more than its unfolded or uncurried form by its `I` calls alone, or `I` calls a visible share of a profile of the gate's build. Evidence: run `2026-12-11-k-costlier-ablate` (the finding's chain of four terms), verified 2026-12-11. Status: parked.
 - **A duplication policy for the distribute step** - what: a distribute step copies the argument into both arms, so a
   term can be within `jit/compile.rs#MAX_TREE_NODES` as a source and over it once distributed; `try_compile` then
   declines the specialised term and the pipeline installs the source
-  (`jit/compile/tests.rs#a_checked_specialisation_that_does_not_compile_falls_back_to_h`). Since the fold step a copied non-value argument also costs gate build work, not size (`0596e251ac` 1.888 times, `31007a8141` 1.075; the ablations and numbers are in `docs/tier-cycle/`, "The fold step (2026-12-11)"). Why parked: not seen: no
-  term of the census reaches the tree cap (largest specialised tree 498; the pipeline replay's form and tree columns,
-  `docs/runs/2026-12-11/scripts/dist_form.py`, count it), and none is lost or costs more (`docs/tier-cycle/`, "The distribute step (2026-12-11)"). Trigger: a census or
-  held-out term that installs its source only because its distributed form is over the tree cap, or a census term
-  whose gate work grows by a copied non-value argument. The loop has no guard against copying a costly argument, and
-  the guard's own cost was not measured. Evidence: the two findings (distribute, fold), verified 2026-12-11. Status:
+  (`jit/compile/tests.rs#a_checked_specialisation_that_does_not_compile_falls_back_to_h`). Since the fold step a copied non-value argument also costs gate build work, not size (`0596e251ac` 1.888 times, `31007a8141` 1.075; the ablations and numbers are in `docs/tier-cycle/`, "The fold step (2026-12-11)"). Why parked: by decision (j1,
+  2026-12-11). Two census terms of 1806 pay for a copy and both still cost far less than their source form; the 155
+  census terms whose trace copies a non-value cost 0.524 of their gate work before the fold in all, and the 41
+  hand-written terms hold one such copy, of 3 nodes; no term is near the tree cap (largest specialised tree 301;
+  the pipeline replay's form and tree columns, `docs/runs/2026-12-11/scripts/dist_form.py`, count it). Surveyed and
+  not built: gating the trace cut before the copy as well and installing the cheaper form; a join point (a new
+  checker step kind, and the closures come back); a size threshold (the if-headed call left behind does not
+  compile, so the term falls back to its source). Trigger: a census or hand-written term whose folded and
+  distributed form costs more gate work than its source form, or one that installs its source only because its
+  distributed form is over the tree cap. Evidence: the two findings (distribute, fold), run
+  `2026-12-11-k-copy-census2`, verified 2026-12-11. Status:
   parked.
 - **`reducible` seeing through `if` arms** - what: `((lam (x) (if c (lam (y) A) (lam (y) B))) v a)` with a capturing
   closure `v` used in `A` is not inlined: `jit/specialise.rs#reducible` counts `x`'s occurrence as under a lambda left

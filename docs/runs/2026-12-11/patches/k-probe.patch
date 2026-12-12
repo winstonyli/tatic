@@ -1,0 +1,108 @@
+diff --git a/crates/tatic/src/gate/tests/replay.rs b/crates/tatic/src/gate/tests/replay.rs
+index b47c423a..0aae7b42 100644
+--- a/crates/tatic/src/gate/tests/replay.rs
++++ b/crates/tatic/src/gate/tests/replay.rs
+@@ -101,3 +101,103 @@ fn a_pipeline_replay_gates_the_term_the_pipeline_installs() {
+     assert_eq!(tail.rsplit('\t').next(), Some(steps.to_string().as_str()), "{tail:?}");
+     assert!(work > 0 && bytes > 0, "work {work}, bytes {bytes}");
+ }
++
++// PROBE (throwaway, not committed): k1/k2/k3 of 2026-12-11.
++fn probe_value(s: &TermStore, t: crate::lang::term::Hash) -> bool {
++    use crate::lang::term::Term;
++    matches!(s.resolve(t), Term::Lit(_) | Term::Var(_) | Term::Abs(_) | Term::Rec(..))
++}
++
++fn probe_copies(s: &TermStore, h: crate::lang::term::Hash) -> (usize, usize, usize, u64, u64) {
++    use crate::lang::term::Term;
++    use crate::verify::spec_check::Kind;
++    let sp = crate::jit::specialise::specialise(s, h);
++    let (mut d, mut nv, mut maxa, mut suma) = (0, 0, 0u64, 0u64);
++    for st in &sp.trace {
++        if matches!(st.kind, Kind::Dist) {
++            d += 1;
++            let &Term::App(_, a) = sp.store.resolve(st.redex) else { panic!("dist redex") };
++            if !probe_value(&sp.store, a) {
++                nv += 1;
++                let sz = crate::jit::compile::tree_size(&sp.store, a);
++                maxa = maxa.max(sz);
++                suma += sz;
++            }
++        }
++    }
++    (sp.trace.len(), d, nv, maxa, suma)
++}
++
++/// `name\tmode\tterm` lines of TATIC_PROBE_IN; mode `pipe` (through `compile_specialised`) or `direct` (`try_compile`).
++#[test]
++#[ignore]
++fn probe_terms() {
++    use crate::verify::spec_check::Kind;
++    let input = std::env::var("TATIC_PROBE_IN").unwrap();
++    let show = std::env::var_os("TATIC_PROBE_TEXT").is_some();
++    for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
++        let mut it = line.split('\t');
++        let (name, mode, text) = (it.next().unwrap().to_string(), it.next().unwrap().to_string(), it.next().unwrap().to_string());
++        let out = std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn(move || {
++                let mut s = TermStore::new();
++                let h = crate::lang::syntax::parse(&mut s, &text).unwrap_or_else(|e| panic!("{name}: does not parse: {e:?}"));
++                let tree = crate::jit::compile::tree_size(&s, h);
++                let sp = crate::jit::specialise::specialise(&s, h);
++                let letters: String = sp.trace.iter().map(|st| match st.kind { Kind::BetaV => 'B', Kind::Eta => 'E', Kind::Dist => 'D', Kind::Fold => 'F' }).collect();
++                let (form, s2, h2, frag) = if mode == "pipe" {
++                    match compile_specialised(&s, h) {
++                        Some(c) => match c.specialised {
++                            Some((ps, pt)) => ("specialised", ps, pt, c.frag),
++                            None => ("source", s, h, c.frag),
++                        },
++                        None => return format!("{name}\t{mode}\ttree {tree}\tNotCompiled\ttrace {}", letters),
++                    }
++                } else {
++                    match try_compile(&s, h) {
++                        Some(f) => ("direct", s, h, f),
++                        None => return format!("{name}\t{mode}\ttree {tree}\tNotCompiled"),
++                    }
++                };
++                let (ok, b, k) = super::gate::gate_work(&s2, h2, &frag);
++                let calls = frag.wat().matches("call ").count();
++                let mut r = format!("{name}\t{mode}\ttree {tree}\tform {form}\tinst_tree {}\tok {ok}\tbuild {b}\tcheck {k}\ttotal {}\twat {}\tcalls {calls}\ttrace {}:{}", crate::jit::compile::tree_size(&s2, h2), b + k, frag.wat().len(), letters.len(), letters);
++                if show {
++                    r += &format!("\n  installed: {}", crate::lang::syntax::print(&s2, h2));
++                }
++                r
++            })
++            .unwrap()
++            .join()
++            .unwrap_or_else(|_| "PANIC".into());
++        println!("{out}");
++    }
++}
++
++/// Per term: trace length, distribute steps, those copying a non-value argument, the largest and the summed size of such arguments.
++#[test]
++#[ignore]
++fn probe_copy_census() {
++    let big = |f: Box<dyn FnOnce() -> String + Send>| std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(f).unwrap().join().unwrap();
++    for (name, s, h) in super::baseline::census() {
++        let line = big(Box::new(move || {
++            let (n, d, nv, maxa, suma) = probe_copies(&s, h);
++            let form = match compile_specialised(&s, h) { Some(c) => if c.specialised.is_some() { "specialised" } else { "source" }, None => "NotCompiled" };
++            format!("hand\t{name}\t{n}\t{d}\t{nv}\t{maxa}\t{suma}\t{form}")
++        }));
++        println!("{line}");
++    }
++    if let Ok(input) = std::env::var("TATIC_REPLAY_IN") {
++        for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
++            let (hash, term) = (line.split('\t').next().unwrap().to_string(), line.rsplit('\t').next().unwrap().to_string());
++            let out = big(Box::new(move || {
++                let mut s = TermStore::new();
++                let h = crate::lang::syntax::parse(&mut s, &term).unwrap();
++                let (n, d, nv, maxa, suma) = probe_copies(&s, h);
++                format!("fuzz\t{}\t{n}\t{d}\t{nv}\t{maxa}\t{suma}", &hash[..10])
++            }));
++            println!("{out}");
++        }
++    }
++}

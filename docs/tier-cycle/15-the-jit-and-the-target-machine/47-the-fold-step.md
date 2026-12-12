@@ -102,8 +102,8 @@ Acceptance, over the census's 1806 distinct terms (`docs/runs/2026-12-11/census-
 | costlier | `0596e251ac` 1.888, `31007a8141` 1.075, `7d83c31dce` 1.012 | the same three at the same ratios | exactly these three |
 
 Before the step the longest certificate was 206, all steps 46942, and 1149 terms installed specialised against 652 their
-source. Every bar of the spec's Acceptance is met except one: the cause of the third costlier term, `7d83c31dce`, was
-not found (below, and `PARKED.md`). The work is a count (`tatic_kernel::work`), so the runs needed no quiet machine.
+source. Every bar of the spec's Acceptance was met when the step landed except one, the cause of the third costlier
+term, `7d83c31dce`; a follow-up the same day found it (below). The work is a count (`tatic_kernel::work`), so the runs needed no quiet machine.
 
 The tree column never grows past 301 after the fold (498 before; the cap is 16384), so the copies below cost gate build
 work, not size.
@@ -124,8 +124,8 @@ wasteful fold step in any of the three traces. Trees are node counts; trace lett
 The WAT and the tree get smaller (WAT chars 7834 to 6865, 12863 to 12344, 5812 to 5466), and the source form costs the
 same in both builds and more than the specialised form in every case (`0596e251ac`: build 4281054, check 554455).
 
-`0596e251ac`: shown (the ablations below). `31007a8141`: the copy is seen in its after-term, but its cost was not
-ablated, so the same mechanism is inferred. Before the fold, the specialised term held
+`0596e251ac` and `31007a8141`: both shown by ablation (the second in the follow-up below). Before the fold,
+`0596e251ac`'s specialised term held
 `(let (v1 (if (lt 41 47) 33 v0)) (lam (v2) ..))`, which
 bound `v1` to an `if`, which is no value, so βv would not substitute it and the callee stayed a closure that took the
 call's argument once. The fold turns the `if` into 33, βv then fires, the call's head becomes an `if`, and the existing
@@ -139,26 +139,75 @@ argument once before the `if` costs 280820 (run `-fold-costlier-abl2`), a shape 
 hand-built pair differing only in whether the condition is a constant (fold against none) went from build 80843 to
 107054 (+32%) with check flat; replacing the argument by `v0` made the fold cheaper (40056 to 34045), so the extra is the
 copy and not the fold. That pair shows the direction only, not `0596e251ac`'s 1.89 times; a second pair with sequenced
-`if`s after the call did not reproduce a cost either. `31007a8141` is the same mechanism with a smaller continuation and
-a cheaper argument (build up 10%, check down 5%). That the cost per copy follows the work after it is inferred from the
+`if`s after the call did not reproduce a cost either. That the cost per copy follows the work after it is inferred from the
 ablations, not shown in general; a chain of sequenced `if`s grew faster than linearly (65k at 4 to 152k at 6).
+
+`31007a8141`, ablated in a follow-up (decisions j1, k1 to k3; run `2026-12-11-k-costlier-ablate` on 9b53e850 with the
+throwaway tests of `docs/runs/2026-12-11/patches/k-probe.patch`, input `docs/runs/2026-12-11/k-probe-in.tsv`, built by
+`docs/runs/2026-12-11/scripts/k_probe_in.py` from the earlier probe's printed terms; each row is compiled as written
+and its build and check counted). The copied argument is `((let (v1 (lam (v1) 38)) (let (v2 (lam (v2) (v1 v2))) v2))
+(mul v0 v0))`, 15 nodes as installed (12 in the specialiser's term, before the curry), once in the term installed before the fold and once in each arm after it:
+
+| term | build | check | total |
+|---|---|---|---|
+| after, as installed | 702397 | 127771 | 830168 |
+| after, the copy in one arm a literal (first arm; second) | 663692; 664341 | 133366; 134596 | 797058; 798937 |
+| after, both copies literals | 544791 | 89687 | 634478 |
+| before, as installed | 638150 | 134383 | 772533 |
+| before, its one copy a literal | 547580 | 101204 | 648784 |
+| after, the argument bound once before the `if` | 564356 | 122695 | 687051 |
+
+Without the argument the folded term is the cheaper one (634478 against 648784). The two copies cost 195690 where the
+one cost 123749; that difference, 71941, less the fold's gain of 14306, is the whole rise of 57635. The copies do not
+add: taking one away saves 31k to 33k, taking both 196k.
 
 So the cost is a property of the folded shape, which exposes the distribute step's rule of copying every argument, and the
 gate charges for it. The loop has no guard against copying a costly argument; `PARKED.md`'s "A duplication policy for
 the distribute step" holds that, and these two terms are a new datum for it, since none is near the tree cap.
 
-`7d83c31dce`: not established. Its build is up 5.2k (+2.3%) and its check down 1.9k, so the total is up 3.3k, 1.2%. The fold removes
-a constant `if` condition and leaves one closure; the installed form is wrapped differently (before, the arms hold bare
-lams; after, the lone closure is `(let (v3 (lam (v3) ..)) v3)`, the WAT has one more `call`, 13 to 14, and one fewer
-table entry, 6 to 5). The same shape folded standalone is cheaper (build 41564 to 20720), so the extra here is not the
-fold's own work. Why the wrapper appears in this position was not found (`PARKED.md`, "Why 7d83c31dce costs a little more
-folded").
+`7d83c31dce`: shown in the same follow-up (k2). Its build is up 5248 (+2.3%) and its check down 1928, so the total is
+up 3320, 1.2%. The installed term is the curry of the specialised one before and after (the term applies a closure one
+argument at a time), and `specialise.rs#curry` writes two adjacent binders as `\a. I (\b. ..)`, `I` the identity. The
+two installed terms differ in one subterm. Before, it is `(lam (v2) (if (le -1 (if (lt 49 49) 24 24)) L (lam (v3)
+-32)))`, L being `(lam (v3) (if (le v1 v1) 25 v1))`: the second lambda sits in an arm, so the curry leaves it bare (it writes one `I` in this subterm before the fold and two after).
+The fold removes the `if`, L comes to lie directly under `(lam (v2) ..)`, and the curry writes `(lam (v2) (let (v3 L)
+v3))`. The module then holds one more identity function (`local.get 0`; the function count is unchanged, the dead arm's being gone) and calls it (13 calls to 14; one table entry
+fewer, the dead arm's), and the gate builds a proof of that call. Along the chain, each term compiled as written:
+
+| term | build | check |
+|---|---|---|
+| before, as installed | 224405 | 49885 |
+| the inner `if` folded, condition `(le -1 24)` | 222795 | 49299 |
+| and the live arm wrapped, `(let (v3 L) v3)` | 234819 | 50316 |
+| after, as installed (no `if`, no dead arm) | 229653 | 47957 |
+
+So the wrapper costs 12024 of build and 1017 of check here, and the two folds save 6776 of build and 2945 of check: the
+`I` the fold exposes costs more to prove than the `if` and dead arm it replaced. Controls: the wrapper on the dead arm
+instead costs 11741 of build, on both arms 27550 (again more than twice one); L in both arms is 224878 and 49993; a
+condition reading `v2` in place of the constant, 223025 and 49298. The same shape folded standalone is cheaper (build
+41564 to 20720), so what an `I` costs depends on the term around it, as a copy's cost does (inferred from these rows,
+not shown in general). `PARKED.md`, "The curry's identity is a call the gate proves", holds the cost.
+
+Copies outside the fuzz terms (k3). The repo has no corpus of real programs to replay: its hand-written terms are the
+41 named rows of `gate/tests/baseline.rs#census`, two of them held out, and 1722 of the census's 1806 rows come from
+the four random-term tests. A throwaway test (the same patch; run `2026-12-11-k-copy-census2`, after
+`-k-copy-census`, which failed on a relative input path; rows in `docs/runs/2026-12-11/k-copies.tsv`: kind, name, trace
+length, distribute steps, those whose copied argument is no literal, variable, lambda or `rec`, the largest such argument and
+their sum, in nodes) counted the copies in each term's trace on 9b53e850. Of the 41 hand-written terms 19 have a trace,
+2 a distribute step, and 1 copies a non-value, of 3 nodes
+(`tail_recursive_loop_with_if_between_closures_self_call_arg`); the two held-out terms have an empty trace and install
+their source. The fold moved the gate work of 9 hand-written rows in `crates/tatic/tests/golden/gate_work_census.txt`
+(ad241620), all down. Of the 1806 census terms 722 have a distribute step and 155 copy a non-value: by a term's largest
+such argument, 95 under 10 nodes, 30 of 10 to 19, 30 of 20 or more, the largest 85. Those 155 together cost 0.524 of their gate work
+before the fold (148 cheaper, 5 equal, 2 costlier, the two above). So a copied non-value is common in the fuzz terms
+and seldom the larger cost, and the hand-written terms hold almost none; whether real programs copy large arguments
+is not answered, there being none to replay.
 
 The fuzz tests' counts are in `docs/proven.md`. Runs `2026-12-11-fold-fuzz-lines` and
 `-fold-suite` were recorded on `209ed2ea` plus the specialiser change committed as `ad241620`; the suite passes, 386
 tests. The over-application fuzz installs 300 of its 300 terms (296 before; 0 over the table cap).
 
-Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step, and the 7d83
-wrapper (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
+Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
+by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so
 the share on other programs is not known.
