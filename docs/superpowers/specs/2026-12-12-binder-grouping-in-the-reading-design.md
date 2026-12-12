@@ -6,9 +6,9 @@ status: draft
 
 Item ID1 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`, under decision n1 (2026-12-12): how adjacent
 binders group into functions is a property of how the module is read, not a rewrite of the term. Open decisions are
-marked **Decide**. They rest on counts no run has taken, so the spike under "Checks" comes first: q1 and r1 are the
-working choice until its counts are in, and nothing past the spike is built until they are answered and this spec
-is approved.
+marked **Decide**; nothing is built until they are answered and this spec is approved. The spike under "Checks"
+has run (the reading alone): its counts are quoted where a decision uses them, and are in `docs/tier-cycle/`, "The
+fold step (2026-12-11)".
 
 ## Why
 
@@ -125,8 +125,9 @@ from), the second walk (`widths_agree` needs the solved classes) and the flat re
 - q3 **Always unary**: every non-entry, non-`Rec` lambda takes one binder; no flat reading.
     - Pro: the fewest concepts: deletes `Reach::nest`, `nest_calls`, the flat classes, `widths_agree`, the second
       walk and the count per position. Con: a saturated closure call of k arguments costs k dispatches and k - 1
-      allocations on modules that are flat today, and it drops the goal that those are unchanged. That cost is
-      unmeasured: the spike below counts it, and q3 is the better end state if it is negligible.
+      allocations on modules that are flat today, and it drops the goal that those are unchanged. The spike:
+      every census term is still read, with 9670 positions against q1's 6368 (each a function the gate proves),
+      5057 classes against 2057, and 1979 known callees split in 794 terms.
 
 ## Decide (r): a `Rec` used as a value or under-applied
 
@@ -140,7 +141,8 @@ Nothing removed yet; r2 would remove the expansion.
       reach" stays, and so does `Compiled.specialised` for an expanded term.
 - r2 **No expansion** (novel): such a `Rec` is declined and the term runs interpreted.
     - Pro: deletes `expand`, `contract`, `eta_shape`, `Kind::Eta` and the second compile attempt. Con: loses every
-      term that compiles only by an expansion today; how many is unmeasured, and the spike counts them.
+      term that compiles only by an expansion today: none of the 1806 census terms, 18 of the 54 hand-written rows
+      (a partial application of a `rec`, the shape the 2026-11-18 work added).
 
 ## End-state fit
 
@@ -153,7 +155,8 @@ Nothing removed yet; r2 would remove the expansion.
 
 ## Checks the plan must carry
 
-- Spike first, in a throwaway worktree: the reading change alone (`reach.rs`, `shape.rs`), counted over the census
+- Run 2026-12-12 (run `2026-12-12-s1-grouping-spike`; every census term is read, 59 of the curry's 251 flat, 192
+  nested; at most 10 classes in any census module; tables against `MAX_TABLES` not counted): a spike, in a throwaway worktree: the reading change alone (`reach.rs`, `shape.rs`), counted over the census
   and the corpus: how many terms read flat, nested by the first walk, nested by the second, or `None`, against what
   `compile_candidate` does today; the table count per module against `MAX_TABLES`; how many terms compile today
   only by a `Rec` expansion (r2); and, for the terms that read flat, the closure calls of two or more arguments a unary reading would split (q3). A term

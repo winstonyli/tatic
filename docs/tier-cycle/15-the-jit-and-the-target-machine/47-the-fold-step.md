@@ -291,7 +291,62 @@ Calls headed by a literal lambda over the census's installed forms (run `2026-12
 1117 `I (\..)` in 251 terms as counted above; 2082 others with as many arguments as binders (899 terms); 1144 with
 more arguments than binders (491 terms); none with fewer. Each is at least one let in `docs/syntax.md`'s sense (a
 lambda of two binders applied to two arguments is two), lifted to a function and called as the identity is; what one
-costs the gate is not measured.
+costs the gate is measured below.
+
+Five follow-ups (2026-12-12; all kernel work unless a time is named, and every time is of the test profile, opt-level 1 with debug assertions,
+under the counters). Patches `docs/runs/2026-12-12/patches/s1-grouping-spike.patch`, `s45-counters.patch` and `s2-th3-b1.patch`
+beside it; readers `docs/runs/2026-12-12/scripts/s1_read.py` and `s5_read.py`.
+
+The grouping read from the term, with no curry (run `2026-12-12-s1-grouping-spike`; the reading alone, the builder
+was not run under it; the rule is `docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`'s).
+All 1806 census terms compile today and all are read by the rule. Of the 251 that need the curry today, 59 read flat,
+56 nested by the first walk and 136 by the second; of the 1555 others the rule reads 308 flat and 1247 nested (today's reading of them was not run
+beside it). No
+census term needs a `Rec` expansion; 18 of the 54 hand-written rows do (`gate_reach.rs#SHAPES`,
+`test_corpus.rs#rec_expansions`, three more), and each expansion without `I` is certified by an `Eta`-only trace.
+The most classes in one module is 10. Read always unary instead, every term is still read, with 9670 positions
+against 6368 (each a function the gate proves), 5057 classes against 2057, at most 28 in one module, and 1979 known
+callees of two or more parameters split in 794 terms. All 367 terms the rule reads flat have a closure call or value
+of two or more parameters (548 sites, 849 values). Tables per module were not counted.
+
+What a let costs the gate (run `2026-12-12-s3-lets`, inputs `docs/runs/2026-12-12/s3-let-in.tsv`, gate build plus
+check):
+
+| Term | inlined | with lets | per let |
+|---|---|---|---|
+| one let | 29331 | 47387 | 18056 |
+| two nested | 30261 | 61416 | 15578 |
+| three nested | 30712 | 76410 | 15233 |
+| one let, one capture | 29731 | 48590 | 18859 |
+| one let, three captures | 31401 | 51944 | 20543 |
+| a let in each arm of an `If` | 31961 | 64744 | 16392 |
+
+So a let costs 15 to 21 thousand of build plus check, 13.4 to 18.0 thousand of build alone, about what the identity
+call does (12.0 to 15.5 thousand of build above). At the build rate the census's 2082 exact calls of a literal lambda
+are 28 to 37 million, about twice the identities' 13 to 17 million (an estimate from small hand terms, not a census
+run; the 1144 over-applied calls are left out). The one hand row with a let in a `rec`'s body around its self call
+is not compiled; the reason was not captured (inferred: the lifted body would hold the self binder as a value, which
+`gate/reach.rs#var` and `jit/lower_wat.rs` refuse).
+
+Re-walked pairs are cheap (run `2026-12-12-s5-rewalk-time`): the subtrees under a repeated pair are 18254 of the
+5823582 (0.31%) and 2.1 of 3486 ms (0.06%): cheap, as `whnf` memo hits would make them (no hit was counted), so a
+memo on the walk saves at most that. The walk was 17% of `prove`'s time in that build against 70% of its work: not a
+measurement to act on (opt-level 1, counters in the path), but a release profile would say whether work is where the time is.
+
+The doubled walk's misses, read (run `2026-12-12-s4-miss-pairs2`): 9 of the 41 misses of the row with one copy a
+literal have an earlier continuation with the same closed source head, each 4 binders shallower (the other 32 have
+none, as none of the installed row's 35 do). Lifted by 4, the earlier source continuation differs from the missed one
+in 0 to 2 arguments, each a variable with another index (`#5` then, `#1` now; read as the second copy's binder where
+the first copy's was, not checked against the binders), and the machine continuations differ in 1 to 9 subterms.
+The counts above (10 to 13 and 42 to 526) compared at equal depth, unlifted. So for those 9 the second copy walks
+the same remainder over its own variables, which is the survey's reading and what the m4 test (equal after
+lifting) could not see; the step count's doubling was not attributed step by step.
+
+One `Ctxt` per `proof_open`, its pieces first built at the head telescope's depth (run `2026-12-12-s2-th3-b1`; 12
+lines into `sim.rs#proof_open` and 2 out beyond the counters, nothing trusted): the proof's work over the 16 rows falls from 5823582 to 5058681 (13%), the law
+hypotheses from 578792 to 29999 and the pieces from 1046703 to 832138; gate build falls 10 to 14% on each of the 18
+rows (16 distinct; 702397 to 629808 for `31007a8141`), check moves at most 0.4%, and every row is still accepted. Whether the
+proof terms are identical was not compared.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
