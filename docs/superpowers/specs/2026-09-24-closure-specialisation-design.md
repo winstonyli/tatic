@@ -8,6 +8,12 @@ Status: V3 implemented (RELATED_WORK.md §37); V1 and C open. It follows the
 JIT IR design (`2026-09-23-jit-ir-design.md`, steps 1-4 implemented) and
 closes that spec's future-work item "closure specialisation", V3 half only.
 
+Since this spec the certificate has two more step kinds, and the specialiser emits one of them: η on a literal `Rec`
+(`2026-11-18-partial-applications-as-closures-design.md`, emitted by the curry) and distribution of an argument into
+the arms of an `if`-headed call (`2026-12-11-distribute-step-design.md`, emitted by the specialiser's own loop). Where
+this text says a trace holds only βv steps, or that the checker has one rule, read those two specs beside it; the
+rules in force are listed in the header of `crates/tatic/src/verify/spec_check.rs`.
+
 ## Goal
 
 Speed up closures that are known at compile time, by rewriting the source
