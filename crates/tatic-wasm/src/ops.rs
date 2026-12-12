@@ -32,6 +32,7 @@ pub fn const_row() -> Row {
         dom: Dom::TOTAL,
         value: None,
         line: |v| format!("i64.const {v}"),
+        frame_slot: false,
     }
 }
 
@@ -56,6 +57,7 @@ pub fn local_get_row() -> Row {
         dom: Dom::TOTAL,
         value: None,
         line: |i| format!("local.get {i}"),
+        frame_slot: true,
     }
 }
 
@@ -69,6 +71,7 @@ pub fn local_set_row() -> Row {
         dom: Dom::TOTAL,
         value: None,
         line: |i| format!("local.set {i}"),
+        frame_slot: true,
     }
 }
 
@@ -87,6 +90,7 @@ macro_rules! circuit_row {
             dom: $dom,
             value: Some($value),
             line: |_| $line.to_string(),
+            frame_slot: false,
         }
     };
 }
@@ -103,6 +107,7 @@ macro_rules! unary_row {
             dom: $crate::ops::Dom::TOTAL,
             value: None,
             line: |_| $line.to_string(),
+            frame_slot: false,
         }
     };
 }
@@ -139,6 +144,7 @@ pub fn alloc_row() -> Row {
         dom: Dom::TOTAL,
         value: None,
         line: |_| "call $alloc".to_string(),
+        frame_slot: false,
     }
 }
 
@@ -157,6 +163,7 @@ pub fn load_row() -> Row {
         dom: Dom::TOTAL,
         value: None,
         line: |k| format!("i64.load offset={k}"),
+        frame_slot: false,
     }
 }
 
@@ -175,5 +182,6 @@ pub fn store_row() -> Row {
         dom: Dom::TOTAL,
         value: None,
         line: |k| format!("i64.store offset={k}"),
+        frame_slot: false,
     }
 }

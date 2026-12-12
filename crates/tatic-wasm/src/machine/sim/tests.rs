@@ -560,7 +560,7 @@ fn head_once_module(code: Vec<Ins>) -> Vec<Rec> {
 fn a_closure_call_with_its_head_evaluated_once_holds() {
     let code = vec![get(0), Ins::Call(1), set(1), get(1), konst(32), row("shr_u"), row("wrap"), konst(5), get(1), row("wrap"), Ins::CallIndirect(2)];
     let recs = head_once_module(code);
-    assert_eq!(recs[2].0.locals(), 2, "the head slot is a local of the entry");
+    assert_eq!(recs[2].0.locals(crate::wasm::table()), 2, "the head slot is a local of the entry");
     on_module(64, &recs, |w, module, tb| holds(&prove(w, module, 2, tb)?, &statement(w, module, 2, tb))).unwrap_or_else(|e| panic!("the head evaluated once: {e}"));
 }
 
@@ -578,16 +578,17 @@ fn a_closure_call_with_its_head_evaluated_twice_is_rejected() {
 /// own restart rule (`own`, per record, never the module's entry): a callee's rule never does.
 #[test]
 fn call_rule_pads_only_records_holding_a_br() {
+    let t = crate::wasm::table();
     let head_slot = vec![get(0), set(1), get(1)];
     let looping = vec![get(0), set(1), get(1), konst(0), row("lt"), Ins::If(vec![konst(1)], vec![get(1), set(0), Ins::Br])];
     let loopless = Entry { width: 1, env: EnvAccess::Direct, code: head_slot };
     let looping = Entry { width: 1, env: EnvAccess::Direct, code: looping };
-    assert_eq!((loopless.locals(), looping.locals()), (2, 2));
-    assert_eq!((pad(&loopless, true), pad(&loopless, false)), (0, 0), "a loopless record with a head slot pads nothing");
-    assert_eq!((pad(&looping, true), pad(&looping, false)), (1, 0), "a looping record pads its scratch slots, on its own rule only");
+    assert_eq!((loopless.locals(t), looping.locals(t)), (2, 2));
+    assert_eq!((pad(t, &loopless, true), pad(t, &loopless, false)), (0, 0), "a loopless record with a head slot pads nothing");
+    assert_eq!((pad(t, &looping, true), pad(t, &looping, false)), (1, 0), "a looping record pads its scratch slots, on its own rule only");
     // a record with no scratch slot pads nothing, whatever its code
     let plain = Entry { width: 2, env: EnvAccess::Direct, code: vec![get(1), set(0), Ins::Br] };
-    assert_eq!((plain.locals(), pad(&plain, true)), (2, 0));
+    assert_eq!((plain.locals(t), pad(t, &plain, true)), (2, 0));
 }
 
 #[test]

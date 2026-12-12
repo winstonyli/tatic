@@ -32,7 +32,7 @@ pub fn print_func(table: &Table, tables: &[Dispatch], pos: usize, entry_pos: usi
     (0..e.width).for_each(|i| out.push_str(&format!(" (param {})", if i == 0 && e.env == EnvAccess::Pointer { "i32" } else { "i64" })));
     out.push_str(" (result i64)\n");
     // the scratch slots past the width, one `i64` local each (`Entry::locals`)
-    (e.width..e.locals()).for_each(|_| out.push_str("    (local i64)\n"));
+    (e.width..e.locals(table)).for_each(|_| out.push_str("    (local i64)\n"));
     if holds_br(&e.code) {
         out.push_str("    loop $top (result i64)\n");
         print_body(table, tables, &e.code, 6, entry_pos, out);
@@ -135,7 +135,7 @@ fn scratch_slots_print_as_locals() {
     let set = |i: i64| Ins::Row { name: "local.set", operand: i };
     let t = crate::wasm::table();
     let e = Entry { width: 1, env: EnvAccess::Direct, code: vec![get(0), set(1), Ins::If(vec![get(2)], vec![get(0)])] };
-    assert_eq!((e.locals(), e.width), (3, 1));
+    assert_eq!((e.locals(&t), e.width), (3, 1));
     let mut f = String::new();
     print_func(&t, &[], 0, 1, &e, &mut f);
     assert!(f.starts_with("  (func $c0 (param i64) (result i64)\n    (local i64)\n    (local i64)\n    local.get 0\n"), "{f}");

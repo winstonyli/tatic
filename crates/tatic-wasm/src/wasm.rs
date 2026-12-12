@@ -94,4 +94,14 @@ mod tests {
             assert_eq!(def_eq(&a, &b), !row.reads_operand(1), "{name}: the meaning and the line disagree on the operand");
         }
     }
+
+    /// The rows whose operand is a frame slot are exactly `local.get` and `local.set` (`Row::frame_slot`, which the shape
+    /// check and `Entry::locals` read).
+    #[test]
+    fn the_frame_slot_rows_are_local_get_and_local_set() {
+        let t = table();
+        let slots: Vec<&str> = t.names().into_iter().filter(|n| t.row(n).unwrap().frame_slot).collect();
+        assert_eq!(slots, ["local.get", "local.set"]);
+        assert!(!t.frame_slot("add") && !t.frame_slot("no such row"));
+    }
 }

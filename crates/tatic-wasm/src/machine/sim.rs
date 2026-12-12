@@ -100,8 +100,8 @@ struct CallRule<'t> {
 /// The pad binders a loop's law takes (v1): the scratch slots (`locals() - width`) of a record whose code holds a `Br`,
 /// where the restart's frame carries them; 0 for a record with no restart (its scratch is written before it is read)
 /// and for a callee (its law is the statement's, with no pad). `own` is whether `e` is the record being proved.
-fn pad(e: &Entry, own: bool) -> usize {
-    if own && holds_br(&e.code) { e.locals() - e.width } else { 0 }
+fn pad(table: &Table, e: &Entry, own: bool) -> usize {
+    if own && holds_br(&e.code) { e.locals(table) - e.width } else { 0 }
 }
 
 /// `p` binders of type `V`, nested inside a callback.
@@ -118,7 +118,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispa
     runs_to_word(w.table, &e.entry.code, &arities, tables)?;
     let g = G::fixed(w, e.entry.width);
     let m = g.m;
-    let pads = pad(e.entry, true);
+    let pads = pad(w.table, e.entry, true);
     let cs = callees(k, &e.entry.code, tables);
     let err: RefCell<Option<String>> = RefCell::new(None);
     let proof = Cx::default().lam(ch_ty(), |c, ch| {
@@ -135,7 +135,7 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispa
                 .zip(&x[9..])
                 .map(|(p, hc)| {
                     let re = cx.real(c, *p);
-                    CallRule { head: fuel, g: cx.g(*p), bm: re.bm, bs: re.bs, law: *hc, pad: pad(module[*p].as_ref().expect("callee").entry, false) }
+                    CallRule { head: fuel, g: cx.g(*p), bm: re.bm, bs: re.bs, law: *hc, pad: pad(w.table, module[*p].as_ref().expect("callee").entry, false) }
                 })
                 .collect();
             let (hm, tm) = (cx.hm, cx.tm);

@@ -575,7 +575,7 @@ fn step2_scratch_mutants_are_rejected() {
             (br && scratch).then(|| (p, e.clone()))
         })
         .expect("a record with a restart and a scratch slot");
-    let slot = e.locals() as i64 - 1;
+    let slot = e.locals(tatic_wasm::wasm::table()) as i64 - 1;
     let unwritten = with_record(looped().2, pos, |e| Entry { code: retarget(&e.code, "local.set", slot, slot + 1), ..e });
     check_frag("a scratch slot read before its write in a loop", &looped, unwritten, Walk);
 

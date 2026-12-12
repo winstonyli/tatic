@@ -112,6 +112,8 @@ pub struct Row {
     pub dom: crate::ops::Dom,
     pub value: Option<fn(usize, i64, i64) -> Option<i64>>,
     pub line: fn(i64) -> String,
+    /// The operand is a frame slot index (`local.get`, `local.set`).
+    pub frame_slot: bool,
 }
 
 /// A row prints as its name (its meaning and line are functions): a `Src` holding a row handle derives `Debug`.
@@ -149,6 +151,10 @@ impl Table {
     }
     pub fn row(&self, name: &str) -> Option<&Row> {
         self.rows.iter().find(|r| r.name == name)
+    }
+    /// Whether the row `name` takes a frame slot as its operand (`Row::frame_slot`); a name with no row does not.
+    pub fn frame_slot(&self, name: &str) -> bool {
+        self.row(name).is_some_and(|r| r.frame_slot)
     }
     /// The row names, in table order.
     pub fn names(&self) -> Vec<&'static str> {
@@ -206,13 +212,15 @@ pub struct Entry {
 }
 
 impl Entry {
-    /// The frame's slot count: the width, or one past the largest slot a `local.get` or `local.set` names, at any
+    /// The frame's slot count: the width, or one past the largest slot a `frame_slot` row of `table` names, at any
     /// depth. The slots past the width are scratch `i64`s; nothing stores this.
-    pub fn locals(&self) -> usize {
+    pub fn locals(&self, table: &Table) -> usize {
         let mut n = self.width;
         visit_ins(&self.code, &mut |i| {
-            if let Ins::Row { name: "local.get" | "local.set", operand } = i {
-                n = n.max(usize::try_from(*operand).map_or(0, |o| o + 1));
+            if let Ins::Row { name, operand } = i {
+                if table.frame_slot(name) {
+                    n = n.max(usize::try_from(*operand).map_or(0, |o| o + 1));
+                }
             }
         });
         n
@@ -220,7 +228,7 @@ impl Entry {
 }
 
 /// The shape check (trusted; the gate runs it before any statement exists): every record's body runs from `[]` to
-/// `[word]`, holds no unknown row, reads and writes (`local.get`, `local.set`) only slots below its own
+/// `[word]`, holds no unknown row, reads and writes (`frame_slot` rows) only slots below its own
 /// record's width, and calls only positions that have a record. A `Call` pops the callee's whole width, its env word
 /// included, so a direct call into a `Pointer` record is shaped like any other; a `CallIndirect(t)` pops its table's
 /// width plus the index, and a `t` past `tables` is an error. `records` is by module position;
@@ -236,8 +244,8 @@ pub fn shape_check(table: &Table, records: &[Option<&Entry>], tables: &[Dispatch
         let bound = e.width + n;
         let mut bad = None;
         visit_ins(&e.code, &mut |i| {
-            if let Ins::Row { name: name @ ("local.get" | "local.set"), operand } = i {
-                if usize::try_from(*operand).map_or(true, |i| i >= bound) {
+            if let Ins::Row { name, operand } = i {
+                if table.frame_slot(name) && usize::try_from(*operand).map_or(true, |i| i >= bound) {
                     bad.get_or_insert(format!("{name} {operand} is out of the {bound} slots (width {} and {n} instructions)", e.width));
                 }
             }

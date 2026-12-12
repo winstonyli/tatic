@@ -41,6 +41,10 @@ the history (`git tag -n99`).
   `bash scripts/check/row_value_check.sh` fails on `row().value` in a tracked `crates/` `.rs` file other than
   `crates/tatic/src/lang/term.rs` (no allowlist; `row_value_check_check.sh` tests it). It matches that one spelling on
   one line only: a let-bound row, or a row reached by name, is not seen.
+- A row whose operand is a frame slot says so in `Row::frame_slot` (tatic-wasm `machine.rs`), which the shape check and
+  `Entry::locals` read. `bash scripts/check/frame_slot_check.sh` fails on a pattern naming both rows
+  (`"local.get" | "local.set"`, either order, one line) in a tracked `crates/` `.rs` file (no allowlist;
+  `frame_slot_check_check.sh` tests it).
 - Before rerunning an exe built at an older commit (a saved arm, a worktree build), read `git log <commit>..main` for
   fixes to the code it runs, and build with them when they keep answers. The b1 arm on 8482070's exes hung in
   `embeds` for 12 h after a5cb874 had fixed it (`docs/tier-cycle/`, "A join budget for the mines alone").

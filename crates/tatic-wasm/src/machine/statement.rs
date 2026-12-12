@@ -123,7 +123,7 @@ pub(super) fn widen<'t>(m: &Machine<'t>, module: &[Option<ModEntry>], tables: &[
     let mut fw = 0;
     for e in module.iter().flatten() {
         let named = named_tables(&e.entry.code, tables);
-        fw = fw.max(e.entry.locals()).max(named.iter().map(|(_, d)| d.width).max().unwrap_or(0));
+        fw = fw.max(e.entry.locals(m.table)).max(named.iter().map(|(_, d)| d.width).max().unwrap_or(0));
     }
     Machine { fw, ..*m }
 }

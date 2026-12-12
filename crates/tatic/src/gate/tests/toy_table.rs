@@ -27,6 +27,7 @@ fn toy() -> Table {
             value: Some(|_, x, y| Some(y.wrapping_sub(x).wrapping_add(1))),
             meaning: |_c, m, _| lam(m.v(), lam(m.v(), app2(constant_n(add, m.n), app2(constant_n(sub, m.n), tatic_kernel::var(0), tatic_kernel::var(1)), lit(m.n, 1)))),
             line: |_| "toy.sub".to_string(),
+            frame_slot: false,
         },
         as_wasm("lt"),
     ])
@@ -91,4 +92,12 @@ fn a_comparison_the_toy_lacks_is_not_covered() {
 fn a_table_without_eq_still_gates() {
     assert!(toy().row("eq").is_none());
     assert_eq!(verdict("(lam (a b) (sub a b))", vec![get(0), get(1), row("sub")]), Verdict::Accepted);
+}
+
+/// The toy copies `local.get` whole, so it keeps `frame_slot`; its own `sub` is not one.
+#[test]
+fn the_toy_keeps_the_frame_slot_field_of_the_rows_it_copies() {
+    let t = toy();
+    assert!(t.frame_slot("local.get"));
+    assert!(!t.frame_slot("sub"));
 }
