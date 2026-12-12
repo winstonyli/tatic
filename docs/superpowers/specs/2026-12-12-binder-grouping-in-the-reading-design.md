@@ -1,0 +1,174 @@
+---
+status: draft
+---
+
+# Binder grouping in the reading
+
+Item ID1 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`, under decision n1 (2026-12-12): how adjacent
+binders group into functions is a property of how the module is read, not a rewrite of the term. Open decisions are
+marked **Decide**. They rest on counts no run has taken, so the spike under "Checks" comes first: q1 and r1 are the
+working choice until its counts are in, and nothing past the spike is built until they are answered and this spec
+is approved.
+
+## Why
+
+`jit/specialise.rs#curry` makes a module unary by rewriting the term: every non-entry chain `\a b. e` becomes
+`\a. I (\b. e)`, with `I = \z. z`, only so that `jit/shape.rs#peel` stops at each `I`. Each `I` is a lifted function
+and a call the gate proves; the count and the cost are in the plan's ID1 and in `docs/tier-cycle/`, "The fold step
+(2026-12-11)".
+
+## Goals
+
+- No identity is inserted, lifted, called or proved to group binders.
+- The grouping is read from the term by the one trusted reading (`gate/reach.rs#closures`), which the compiler and
+  the gate already both run. Nothing about it is an input the gate takes from the compiler.
+- A module that compiles flat today is unchanged.
+
+## What the code does today (checked against the tree at 7bf76e2c)
+
+- `shape.rs#peel_abs` counts every leading `Abs`, so `\a b. e` is one function of two parameters in every reader.
+  `shape::peel` is called by hash at seven sites outside `shape.rs` (`jit/compile.rs`: `Combinators::register` and
+  `build_unchecked` twice; `gate.rs`: `captures`, `source_fn`, `width_check`; `gate/reach.rs#Slots::add`), and by
+  `classify` for a literal root. The independent oracle `testing/closure_trace.rs` has its own `peel`.
+- `reach::closures` walks the term once, then sets `nest`: every lambda used as a value has arity 1. A nested module
+  reads each closure call one argument at a time; a flat one must pass `widths_agree`. A module that is neither is
+  declined, and so is an under-applied literal lambda (`(args.len() >= m)` in `Slots::walk`, `Less` in
+  `compile.rs#build_node`). A nested module can already hold a known call of two or more parameters: known roots are
+  not values.
+- `compile.rs#compile_candidate` then falls back to `compile_curried`: the rewrite, plus the eta expansion of every
+  `Rec` of two or more binders that is bare or under-applied (`expand`, a checked `Kind::Eta` trace).
+- `verify/decompile.rs` builds `Abs^arity(body)` per function, so a unary and a flat module of one term decompile to
+  the same hash: translation validation cannot see the grouping, only the gate's reading can.
+
+## Design
+
+### The rule
+
+A literal lambda with a chain of m binders takes `min(m, a)` parameters, and what is left of the chain is the lambda
+its body returns. `a` is the argument count where the lambda is a call's head; where it is a value, `a` is 1 in a
+nested module and m in a flat one. The entry and every `Rec` take all m (the host calls the entry with all its words;
+a `Rec`'s self-call is recognised only saturated, `shape.rs#match_self_call`), and a `Rec` head with fewer arguments
+than binders is not read, as today.
+
+So `(\a b. e) x` is an exact call whose value is the closure `\b. e`, and `(\a b. e) x y` stays one known call.
+
+`nest` stays the one fact about the module, with its meaning unchanged, and is decided as today plus one step: walk
+with values at their whole chain; if every value has arity 1, nested; else if `widths_agree`, flat; else walk again
+with values at one binder and apply the same every-value-has-arity-1 test, `None` if it fails (a `Rec` value of
+two or more binders) or if the longer second walk spends `WALK_STEPS`. The first walk never declines for a reason the second would read: its declines do
+not depend on how a chain is split.
+
+### Where the count lives
+
+`Positions` records each position's parameter count beside its term: a hash no longer fixes it (the same lambda can
+be a head with one argument at one occurrence and a value at another), and `source_fn` and `width_check` meet a
+position without its occurrence. `shape::peel` becomes `peel_at(store, h, limit)`, the one peel: it
+unwraps a `Rec` if there is one and strips up to `limit` binders, `None` being the whole chain. All seven sites call
+it with the position's count, `Slots::add` and `Slots::lambda` taking that count from the walk (`classify`'s for a
+head, one binder or the whole chain for a value, the whole chain for the entry and a `Rec`). `specialise.rs#peel`,
+which the specialiser's own beta steps still call, becomes a call of it.
+`classify` gives a lambda head `min(m, a)` from the spine it already unwinds, and reads a `Rec` head with fewer
+arguments than binders as `Shape::OtherCall`, so no reader keeps an arity test of its own. Inside `reach.rs`
+the second walk is a private flag of `read`; nothing crosses the module boundary but `nest`, as now. `width_check`
+gains `&Positions`; `captures` takes the position, so `closure_word` draws its occurrence first; the `CombinatorCall`
+arm of `gate.rs#parse` checks `classify`'s count against the position's, since `occurrence` compares hashes only.
+
+### What is left of the rewrite
+
+`curry` becomes the expansion of `Rec`s alone: `R e1 .. ek`, R of n >= 2 binders and k < n (k = 0 only where R is not the entry), becomes
+`(\x1 .. xn. R↑ x1 .. xn) e1 .. ek`, the eta redex applied to the arguments, with its `Kind::Eta` trace; the head
+then takes k parameters by the rule. `compile_candidate` keeps its shape and its order (the expansion applied to arguments is a
+beta redex, so it still runs after the specialiser): try the term, then its expansion, for the specialised term and then
+for `h`; the expansion returns `None` when there is no such `Rec`, so no build is repeated. `Compiled.specialised` is
+`Some` only for a specialised or expanded term, and the comments on `curry`, `compile_curried` and `Compiled.specialised` lose the inserted redexes' `BetaV` steps.
+
+### The oracle
+
+`closure_trace.rs` has no class solving, so it cannot decide "the widths disagree, read nested" itself. Its builder
+reads a lambda head as `min(m, a)` and declines a `Rec` head with fewer arguments than binders, by its own code.
+`check` builds the whole-chain tree and derives `nest` from it, as today; if the reading says nested and that tree
+does not, `check` rebuilds with one binder per value, requires that tree to be nested, and runs and cross-checks
+that tree. `cross_check` also compares each position's count with its own. So only "flat was unavailable" goes
+unchecked.
+
+### Trust
+
+- The reading is `eval`'s: `eval` applies one argument at a time, so a grouping is faithful when every call of a
+  function supplies exactly its parameter count. A head does by construction; a flat value is guarded by
+  `widths_agree`; a nested value rests on `well_typed`, as today's nested modules do (`PARKED.md`, "Closures of more
+  than one arity in one module"). New: a term whose widths disagree is read nested by the gate alone, where today
+  it is read only after the curry.
+- This adds `min(m, a)`, the count per position and the second walk to the trusted `shape.rs` and `reach.rs`, which
+  the builder and the gate share.
+- A builder that grouped otherwise than the reading changes the list of occurrences (the returned lambda appears or
+  disappears), so the registry comparison fails, and its record at that position has another width, so `width_check`
+  fails: `Rejected`, never `Accepted`. The count itself is not in the registry.
+
+## Decide (q): how grouping is decided
+
+Searched: the mode (it is `nest`), its carrier (the reading derives it), the under-application decline and the `I`
+are removed. Tried and kept: the count per position (`source_fn` and `width_check` have no occurrence to derive it
+from), the second walk (`widths_agree` needs the solved classes) and the flat reading (q3).
+
+- q1 **Occurrence rule** (recommended; novel, no surveyed system groups binders per occurrence in a trusted
+  reading): the design above.
+    - Pro: no new concept; a let whose body is a lambda no longer forces the module unary, and `(\a b. e) x y`
+      stays one known call where today's curry splits it; subsumes `PARKED.md`'s "The minimal curry rewrite set".
+      Con: the trusted rule grows, and a hash no longer has one arity, which each of the seven `peel` sites
+      must respect. It re-decides n1's wording.
+- q2 **Module mode** (n1 as first worded): a `Grouping { Flat, Unary }`, on `CompiledFragment` or returned by
+  `closures`; in `Unary` every non-entry, non-`Rec` `Abs` is its own function.
+    - Pro: the rule is one line, a hash keeps one arity per module, and there is no count per position and no
+      `min(m, a)`. Con: a mode bit beside `nest` in each reader (and, if on the fragment, an input the gate takes
+      from the compiler); `(\a b. e) x y` and an expansion's
+      head cost a closure and a dispatch each; the lambda-bodied let still turns the whole module unary.
+- q3 **Always unary**: every non-entry, non-`Rec` lambda takes one binder; no flat reading.
+    - Pro: the fewest concepts: deletes `Reach::nest`, `nest_calls`, the flat classes, `widths_agree`, the second
+      walk and the count per position. Con: a saturated closure call of k arguments costs k dispatches and k - 1
+      allocations on modules that are flat today, and it drops the goal that those are unchanged. That cost is
+      unmeasured: the spike below counts it, and q3 is the better end state if it is negligible.
+
+## Decide (r): a `Rec` used as a value or under-applied
+
+Searched: tried reading a `Rec` of n binders as unary (not possible: its self-call needs all n arguments and the
+self binder is not a value), and reading it as its own eta wrapper with no term behind the position (rejected: a
+synthetic case in `Positions`, the registry comparison and `decompile`, and eta moves into the trusted reading).
+Nothing removed yet; r2 would remove the expansion.
+
+- r1 **Keep the expansion** (recommended): `expand`, `contract`, `eta_shape` and the `Eta` trace stay, without `I`.
+    - Pro: no term that compiles today is lost. Con: the eta half of "Curry declines a base its replay cannot
+      reach" stays, and so does `Compiled.specialised` for an expanded term.
+- r2 **No expansion** (novel): such a `Rec` is declined and the term runs interpreted.
+    - Pro: deletes `expand`, `contract`, `eta_shape`, `Kind::Eta` and the second compile attempt. Con: loses every
+      term that compiles only by an expansion today; how many is unmeasured, and the spike counts them.
+
+## End-state fit
+
+| Change | Where | Replaces | Deletes |
+|---|---|---|---|
+| The rule, the count per position, the second walk | `gate/reach.rs`, `jit/shape.rs` (`peel_at`, `classify`) | `shape::peel` | the under-application decline in `Slots::walk` (`args.len() >= m`; `build_node`'s `Less` arm becomes unreachable), which `classify` now answers; `specialise.rs#peel`'s body |
+| Readers take the count from `Positions` | `jit/compile.rs`, `gate.rs`, `testing/closure_trace.rs` (its own rule) | `peel` by hash at the seven sites (test files peel an entry's whole chain) | |
+| The expansion alone | `jit/specialise.rs` (`curry` renamed `expand_recs`), `compile.rs#compile_curried` renamed with it, and their callers in `jit/tests.rs`, `jit/compile/tests.rs`, `jit/specialise/tests.rs`, `gate/tests/baseline.rs` | the curry rewrite | `id`, `inserted`, `strip`, the `BetaV` half of the reverse trace, the base-holds-`I` decline, the `I` half of the specialise-before-curry rule |
+| Docs | `docs/TOUR.md`; `docs/proven.md`, "A curried term is typable whenever its base is" (the `I` bullet, and the `I` in its eta bullet's example); the comments that describe the curry or its `I` in `jit.rs`, `jit/compile.rs`, `jit/lower_wat.rs`, `support/samples.rs` and `testing/test_corpus.rs`; `PARKED.md`, "Closures of more than one arity in one module" (the curry sentence); the cleanup plan's D1 record and ID1 (n1 as re-decided here) | | `PARKED.md`: "The curry's identity is a call the gate proves", "The minimal curry rewrite set", the `I` half of "Curry declines a base its replay cannot reach" |
+
+## Checks the plan must carry
+
+- Spike first, in a throwaway worktree: the reading change alone (`reach.rs`, `shape.rs`), counted over the census
+  and the corpus: how many terms read flat, nested by the first walk, nested by the second, or `None`, against what
+  `compile_candidate` does today; the table count per module against `MAX_TABLES`; how many terms compile today
+  only by a `Rec` expansion (r2); and, for the terms that read flat, the closure calls of two or more arguments a unary reading would split (q3). A term
+  that compiles today and is not read is a stop (but, under r2, one that needs an expansion). The spike's inputs include a two-binder lambda that captures and
+  is partially applied (the second walk), and a `Rec` of three binders applied to two arguments whose result is
+  called through a variable.
+- Answers identical over the corpus and census; the `*_specialised.wat` goldens and `gate_work_census.txt`
+  re-baselined, each diff read and the work change per row reported.
+- Gate tests: a module built with another grouping than the reading's is `Rejected`; a nested module holding a known
+  call of two or more parameters is `Accepted`.
+- `gate/tests/gate_reach.rs#SHAPES` and its header comment are re-derived: the `Declined` rows whose widths disagree
+  or that partially apply a variable become nested; the rows with a `Rec` value of two or more binders stay
+  `Declined` (the second walk's `None`), and so do the rows `classify` reads as `OtherCall`; one new row spends
+  `WALK_STEPS` in the second walk only. The other tests that pin today's declines are listed with the spike's
+  counts.
+- Guard: a `scripts/check/` check, with its own test, that fails on a tracked `crates/`
+  `.rs` file that passes `peel_at` the whole-chain limit outside `jit/shape.rs`, the entry's read in `gate/reach.rs`
+  and test code (no allowlist).

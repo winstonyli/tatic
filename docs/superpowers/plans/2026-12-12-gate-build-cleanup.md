@@ -103,6 +103,8 @@ function and a call the gate proves; nothing downstream special-cases it. Reader
 **Held for** D1, then its own spec and plan; that plan's last task is `specialise.rs`'s step sites (the fold arm, the βv loop,
 `distribute` and `contract` repeat one stop, replace, size-test and push sequence; `import`, `replace` and `strip` are
 one rewrite with three leaf rules), sized against what D1 leaves.
+**Own plan 2026-12-12** (`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`, draft): the
+spec reads n1 as a rule of the reading with no mode value, and puts that and the `Rec` expansion to the user.
 
 **SP1. Counters.** Spike, one patch as `m-baseline.patch`, one build of each crate it touches: (a) `shift` work by caller: the walk's name lookups and
 rule scan, `Cx::at` in term building, the law hypotheses, inside `whnf`; (b) pairs `sim` meets twice that `conts` does
