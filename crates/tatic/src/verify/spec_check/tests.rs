@@ -509,3 +509,71 @@ fn rejects_a_dist_step_off_its_shape() {
         assert_eq!(reason(one_dist(&s, redex, redex, bad)), "replay does not end at the claimed term");
     }
 }
+
+fn one_fold(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
+    check(s, h, &[Step { kind: Kind::Fold, redex }], claimed)
+}
+
+#[test]
+fn accepts_a_fold_step_on_its_exact_shape() {
+    let mut s = TermStore::new();
+    // each operator on two literals, to its value
+    for (op, x, y, v) in [(PrimOp::Add, 7, 2, 9), (PrimOp::Sub, 2, 7, -5), (PrimOp::Mul, -3, 4, -12), (PrimOp::Div, -7, 2, -3),
+                          (PrimOp::Mod, -7, 2, -1), (PrimOp::Lt, 2, 7, 1), (PrimOp::Le, 7, 7, 1), (PrimOp::Eq, 7, 2, 0)] {
+        let (a, b) = (s.lit(x), s.lit(y));
+        let (redex, want) = (s.prim(op, a, b), s.lit(v));
+        assert_eq!(one_fold(&s, redex, redex, want), Ok(()), "{op:?}");
+    }
+    // an if on a nonzero literal (7, -1) takes its then-arm, on zero its else-arm; the arms need not be values
+    let (v0, zero, one, seven, minus) = (s.var(0), s.lit(0), s.lit(1), s.lit(7), s.lit(-1));
+    let id = s.abs(v0);
+    let div = s.prim(PrimOp::Div, one, zero);
+    for (k, want) in [(seven, id), (minus, id), (zero, div)] {
+        let iff = s.if_(k, id, div);
+        assert_eq!(one_fold(&s, iff, iff, want), Ok(()));
+    }
+    // under a binder: \w. w + 3 * 4  ->  \w. w + 12
+    let (three, four, twelve) = (s.lit(3), s.lit(4), s.lit(12));
+    let redex = s.prim(PrimOp::Mul, three, four);
+    let (body, folded) = (s.prim(PrimOp::Add, v0, redex), s.prim(PrimOp::Add, v0, twelve));
+    let (h, claimed) = (s.abs(body), s.abs(folded));
+    assert_eq!(one_fold(&s, h, redex, claimed), Ok(()));
+    // two occurrences, one step: (3 * 4) - (3 * 4)  ->  12 - 12
+    let (h, claimed) = (s.prim(PrimOp::Sub, redex, redex), s.prim(PrimOp::Sub, twelve, twelve));
+    assert_eq!(one_fold(&s, h, redex, claimed), Ok(()));
+}
+
+#[test]
+fn rejects_a_fold_step_off_its_shape() {
+    let mut s = TermStore::new();
+    let (v0, zero, one, two, minus, min) = (s.var(0), s.lit(0), s.lit(1), s.lit(2), s.lit(-1), s.lit(i64::MIN));
+    let reason = |r: Result<(), CheckError>| r.unwrap_err().reason;
+    // outside the operator's domain
+    for (op, a, b) in [(PrimOp::Div, one, zero), (PrimOp::Mod, one, zero), (PrimOp::Div, min, minus)] {
+        let redex = s.prim(op, a, b);
+        assert_eq!(reason(one_fold(&s, redex, redex, one)), "the operator has no value on these literals", "{op:?}");
+    }
+    // an operand that is a variable (under a binder), or an operator node that would itself fold
+    let var_op = s.prim(PrimOp::Add, v0, one);
+    let h = s.abs(var_op);
+    assert_eq!(reason(one_fold(&s, h, var_op, h)), "fold operands are not literals");
+    let inner = s.prim(PrimOp::Add, one, two);
+    let nested = s.prim(PrimOp::Add, inner, two);
+    assert_eq!(reason(one_fold(&s, nested, nested, nested)), "fold operands are not literals");
+    // a condition that is a variable, or an operator node that would itself fold
+    let var_if = s.if_(v0, one, two);
+    let h = s.abs(var_if);
+    assert_eq!(reason(one_fold(&s, h, var_if, h)), "fold condition is not a literal");
+    let cond = s.prim(PrimOp::Lt, zero, one);
+    let op_if = s.if_(cond, one, two);
+    assert_eq!(reason(one_fold(&s, op_if, op_if, one)), "fold condition is not a literal");
+    // an application
+    let id = s.abs(v0);
+    let app = s.app(id, one);
+    assert_eq!(reason(one_fold(&s, app, app, one)), "redex is not an operator or an if");
+    // a redex that does not occur
+    assert_eq!(reason(one_fold(&s, two, inner, two)), "redex does not occur in the current term");
+    // a correct replay to the other arm
+    let lit_if = s.if_(one, one, two);
+    assert_eq!(reason(one_fold(&s, lit_if, lit_if, two)), "replay does not end at the claimed term");
+}

@@ -1,9 +1,9 @@
 //! The trusted half of closure specialisation. It replays a certificate (a
-//! trace of βv, distribute and η steps) from the source term, and accepts only
+//! trace of βv, distribute, fold and η steps) from the source term, and accepts only
 //! if every step is a real contraction of its kind and the replay ends at
 //! exactly the claimed term. See `docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`.
 //!
-//! Why βv, η and distribution, and nothing more: `eval` is call-by-value, with errors
+//! Why βv, η, distribution and folding, and nothing more: `eval` is call-by-value, with errors
 //! (`DivisionError`, `TypeError`, ...) and unbounded `Rec`, so full β is
 //! unsound (`(\x. 0) (1/0)` fails; `0` doesn't). For a value `V` (a bound
 //! `Var`, `Lit`, `Abs`, `Rec`), `(\. M) V = M[0 := V]` is an observational
@@ -18,7 +18,13 @@
 //! in the same order. No binder is crossed, so nothing is shifted and a closed
 //! term stays closed. The step holds in every context and has no side
 //! condition: `a` need not be a value.
-//! The third step is η on a literal `Rec`: `\x1 .. xn. R x1 .. xn` and `R`
+//! Folding contracts an operator on two literals to its value, and an `if` on a literal to its taken arm. The node
+//! and the literal are the same `Int` in every context, since `eval` runs the operator on two `Int`s and gets that
+//! value; the untaken arm never runs; and the result is a subterm or a literal, so nothing is shifted and a closed
+//! term stays closed. An operator with no value on its literals (`div` and `mod` by zero, `div` of the least integer
+//! by -1) has no fold. The fold trusts `PrimOp::value`, the row's value function that `eval` and the gate also run;
+//! the import test does not see it.
+//! The last step is η on a literal `Rec`: `\x1 .. xn. R x1 .. xn` and `R`
 //! (a `Rec` whose inner term has n leading binders, mentioning none of the xi)
 //! are closures made with no effect that bind the same n parameters and run
 //! the same body, so they are equal in every context. It is not a βv step, and
@@ -66,6 +72,10 @@ pub enum Kind {
     /// `App(If(c, t, e), a)`, into the arms: `If(c, App(t, a), App(e, a))`.
     /// Every occurrence is rewritten in one pass, as for `BetaV`.
     Dist,
+    /// Fold the node: an operator on two literals, `Prim(op, Lit x, Lit y)`, where the operator has a value on them
+    /// (`PrimOp::value`), to that literal; or an `If(Lit k, t, e)` to `t` if `k != 0`, else `e`. Every occurrence is
+    /// rewritten in one pass, as for `BetaV`.
+    Fold,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +115,7 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
             Kind::BetaV => beta_v(&mut s, redex),
             Kind::Eta => eta(&mut s, redex),
             Kind::Dist => dist(&mut s, redex),
+            Kind::Fold => fold(&mut s, redex),
         };
         let contracted = match contracted {
             Ok(r) => r,
@@ -146,6 +157,27 @@ fn dist(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
     };
     let (ta, ea) = (s.app(t, a), s.app(e, a));
     Ok(s.if_(c, ta, ea))
+}
+
+/// The fold of `Prim(op, Lit x, Lit y)` to the literal `op.value(x, y)`, or of `If(Lit k, t, e)` to `t` (`k != 0`) or
+/// `e`, or why `redex` is not that shape.
+fn fold(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
+    match *s.resolve(redex) {
+        Term::Prim(op, a, b) => {
+            let (&Term::Lit(x), &Term::Lit(y)) = (s.resolve(a), s.resolve(b)) else {
+                return Err("fold operands are not literals");
+            };
+            match op.value(x, y) {
+                Some(v) => Ok(s.lit(v)),
+                None => Err("the operator has no value on these literals"),
+            }
+        }
+        Term::If(c, t, e) => match *s.resolve(c) {
+            Term::Lit(k) => Ok(if k != 0 { t } else { e }),
+            _ => Err("fold condition is not a literal"),
+        },
+        _ => Err("redex is not an operator or an if"),
+    }
 }
 
 /// The η contraction of `\x1 .. xn. R x1 .. xn` to `R` shifted down by n, or

@@ -423,9 +423,9 @@ fn curry_declines_expansions_past_the_step_cap() {
     let _ = crate::jit::compile::compile_specialised(&s, h);
 }
 
-/// The trace as one letter per step: B (βv), E (η), D (distribute).
+/// The trace as one letter per step: B (βv), E (η), D (distribute), F (fold).
 fn kinds(trace: &[Step]) -> String {
-    trace.iter().map(|t| match t.kind { Kind::BetaV => 'B', Kind::Eta => 'E', Kind::Dist => 'D' }).collect()
+    trace.iter().map(|t| match t.kind { Kind::BetaV => 'B', Kind::Eta => 'E', Kind::Dist => 'D', Kind::Fold => 'F' }).collect()
 }
 
 /// `(source, its specialised form, the trace's kinds, the entry arity when the source is typed)`.
