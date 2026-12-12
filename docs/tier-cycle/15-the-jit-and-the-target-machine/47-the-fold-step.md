@@ -252,6 +252,47 @@ The fuzz tests' counts are in `docs/proven.md`. Runs `2026-12-11-fold-fuzz-lines
 `-fold-suite` were recorded on `209ed2ea` plus the specialiser change committed as `ad241620`; the suite passes, 386
 tests. The over-application fuzz installs 300 of its 300 terms (296 before; 0 over the table cap).
 
+The proof's work by phase (SP1 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`; run `2026-12-12-sp1-phases3`, counters `docs/runs/2026-12-12/patches/sp1-counters.patch`, read by
+`docs/runs/2026-12-12/scripts/sp1_read.py`), pooled over the 16 distinct probe rows (variants of two terms, `31007a8141` and `7d83c31dce`; the rows of
+`docs/runs/2026-12-11/k-probe-in.tsv`), 5823582 of kernel work inside `prove`. Every figure is kernel work: a memo hit
+and a scan outside the kernel count nothing, and no time was measured:
+
+| phase | work | share | whnf steps | shift | instantiate |
+|---|---|---|---|---|---|
+| the walk's `whnf` of the machine side | 3777269 | 0.649 | 1675987 | 1283247 | 818035 |
+| the body's statement pieces (`Ctxt::new`, `real`) | 1046703 | 0.180 | 0 | 923684 | 123019 |
+| the callee-law hypotheses | 578792 | 0.099 | 0 | 480903 | 97889 |
+| the walk outside its `whnf` | 196832 | 0.034 | 0 | 196832 | 0 |
+| the rest of the generator | 144900 | 0.025 | 0 | 144900 | 0 |
+| the walk's `whnf` of the source side | 79086 | 0.014 | 9126 | 26161 | 43799 |
+
+The whnf of a frame's slots costs nothing (every one is a memo hit). The walk outside its `whnf` is small: 3.4%, of
+which `Cx::at` is 3.3% (1.5% on variables, 1.8% on terms); its rule scan does no kernel work and is not counted. The
+shift is in two places: inside the machine side's reduction (1283247, 22% of the proof), and in building the pieces
+and the law hypotheses (1404587, 24%), which together are 28% of the proof; each `proof_open` builds its own (the
+counters give totals, not how often one piece is rebuilt). `Cx::at` on a variable costs one unit when the depth
+differs (78% of its 1121780 calls) and none when it does not: 871462, 15% of the proof.
+
+Steps that re-walk a pair the walk has met (same depth, machine term and source term) and the continuation memo does
+not catch: 130 of the 351 walk steps of `31007a8141`'s proof, in about 20 runs, the longest 82 steps; 15 of 104 for
+`7d83c31dce`. Their `whnf` is expected to hit the region's memo (not counted apart), so a memo on the walk saves at
+most their share of the 3.4% in work; their share of time is not measured.
+
+The continuation memo's misses, each against the nearest earlier pair at its depth, counting the subterms that
+differ. In the row with one copy a literal (the entry's walk 203 steps, 363 over all positions) 10 of the proof's 41
+misses have an earlier pair at their depth. For 8 of them an earlier source continuation has the same closed head; for
+7 of those the source continuations differ in 10 to 13 subterms and the machine continuations in 42 to 526, and for
+the eighth in 3 and 10. So the source side looks like one remainder applied to other arguments, which is how
+`Cx::lift` builds a continuation over its captured values, and the machine side is not shared in that form (inferred
+from the counts: the pairs were not read, and the same-head pair was not shown to be the nearest one). In the other
+rows nearly every miss is the first pair at its depth (33 of 35 as installed).
+
+Calls headed by a literal lambda over the census's installed forms (run `2026-12-12-sp1-lets2`, by tree occurrence):
+1117 `I (\..)` in 251 terms as counted above; 2082 others with as many arguments as binders (899 terms); 1144 with
+more arguments than binders (491 terms); none with fewer. Each is at least one let in `docs/syntax.md`'s sense (a
+lambda of two binders applied to two arguments is two), lifted to a function and called as the identity is; what one
+costs the gate is not measured.
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so

@@ -1,0 +1,520 @@
+diff --git a/crates/tatic-kernel/src/check.rs b/crates/tatic-kernel/src/check.rs
+index 4b73d979..eccf8e55 100644
+--- a/crates/tatic-kernel/src/check.rs
++++ b/crates/tatic-kernel/src/check.rs
+@@ -433,7 +433,7 @@ impl Checker<'_> {
+ 
+     fn infer_node(&mut self, e: &Expr) -> Result<Expr, String> {
+         let s = self.s;
+-        s.tick();
++        s.tick(); crate::subst::kind(0);
+         grow(|| match s.node(e) {
+             Node::Var(k) => ctx_lookup(s, &self.ctx, k),
+             Node::Sort(i) => i.checked_add(1).map(sort).ok_or_else(|| format!("universe overflow: no successor sort above Type{i}")),
+diff --git a/crates/tatic-kernel/src/reduce.rs b/crates/tatic-kernel/src/reduce.rs
+index 9cbe484b..3795043c 100644
+--- a/crates/tatic-kernel/src/reduce.rs
++++ b/crates/tatic-kernel/src/reduce.rs
+@@ -142,7 +142,7 @@ fn under_lams(s: &Spaces, w: Expr) -> Expr {
+ /// a copy missed them, so each level of a stuck spine reduced the whole
+ /// spine below it again (`docs/related-work/` §48, §59).
+ fn whnf_step(s: &Spaces, e: &Expr) -> Option<Expr> {
+-    s.tick();
++    s.tick(); crate::subst::kind(1);
+     grow(|| match s.node(e) {
+         Node::App(f, a) => {
+             // `e`'s spine facts from `f`'s, asked for only as needed: `f` itself is the common
+@@ -224,7 +224,7 @@ pub(super) fn nf_in(s: &Spaces, e: &Expr) -> Expr {
+ /// `nf` of a term already in weak head normal form: its constructor over
+ /// the `nf` of each child.
+ fn nf_whnf(s: &Spaces, w: &Expr) -> Expr {
+-    s.tick();
++    s.tick(); crate::subst::kind(2);
+     grow(|| match s.node(w) {
+         Node::Var(_) | Node::Sort(_) | Node::Const(_) => *w,
+         n => s.mk(n.map_kids(|c, _| nf_in(s, &c))),
+@@ -286,7 +286,7 @@ fn conv(s: &Spaces, a: &Expr, b: &Expr) -> bool {
+ /// Compares two weak head normal forms: same constructor, then `conv` on
+ /// each pair of children, in the order `nf_in` visits them.
+ fn conv_whnf(s: &Spaces, x: &Expr, y: &Expr) -> bool {
+-    s.tick();
++    s.tick(); crate::subst::kind(3);
+     let (nx, ny) = (s.node(x), s.node(y));
+     grow(|| nx.same_shape(&ny, |p, q| conv(s, p, q)))
+ }
+diff --git a/crates/tatic-kernel/src/subst.rs b/crates/tatic-kernel/src/subst.rs
+index a4b0fdcb..8e7715ab 100644
+--- a/crates/tatic-kernel/src/subst.rs
++++ b/crates/tatic-kernel/src/subst.rs
+@@ -22,7 +22,7 @@ pub(super) fn shift_in(s: &Spaces, e: &Expr, cutoff: u32, amount: i32) -> Expr {
+ /// `shift` for an `e` already known to have a loose variable at or above
+ /// `cutoff` (and `amount != 0`).
+ fn shift_unchecked(s: &Spaces, e: &Expr, cutoff: u32, amount: i32) -> Expr {
+-    s.tick();
++    s.tick(); crate::subst::kind(4);
+     grow(|| match s.node(e) {
+         Node::Var(k) if k >= cutoff => var((k as i32 + amount) as u32),
+         Node::Var(_) | Node::Sort(_) | Node::Const(_) => *e,
+@@ -87,7 +87,7 @@ pub(super) fn instantiate_n(s: &Spaces, e: &Expr, args: &[&Expr], d: u32) -> Exp
+ /// `instantiate_n`'s recursion; `id` is the argument list's (`hc::inst_args_id`). The memo lives for the region, so a
+ /// later call with the same list finds this one's entries.
+ fn inst_rec(s: &Spaces, e: &Expr, args: &[&Expr], d: u32, id: u32) -> Expr {
+-    s.tick();
++    s.tick(); crate::subst::kind(5);
+     let m = args.len() as u32;
+     let go = |x: Expr, under: bool| {
+         let d = d + under as u32;
+@@ -125,3 +125,12 @@ pub fn instantiate_all(e: &Expr, args: &[Expr]) -> Expr {
+ pub fn mentions(e: &Expr, k: u32) -> bool {
+     with_spaces(|s| hc::uses(s, e, k, 1))
+ }
++
++thread_local! { static KINDS: std::cell::RefCell<[[u64; 6]; 8]> = const { std::cell::RefCell::new([[0; 6]; 8]) }; static PHASE: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
++#[inline(always)]
++pub fn kind(i: usize) { let p = PHASE.get(); KINDS.with(|k| k.borrow_mut()[p][i] += 1); }
++/// infer, whnf_step, nf_whnf, conv_whnf, shift, inst
++pub fn work_kinds() -> [u64; 6] { KINDS.with(|k| { let k = k.borrow(); std::array::from_fn(|i| k.iter().map(|r| r[i]).sum()) }) }
++pub fn work_phases() -> [[u64; 6]; 8] { KINDS.with(|k| *k.borrow()) }
++pub fn set_phase(p: usize) -> usize { PHASE.replace(p) }
++pub fn cur_phase() -> usize { PHASE.get() }
+diff --git a/crates/tatic-wasm/src/encoding/cx.rs b/crates/tatic-wasm/src/encoding/cx.rs
+index 4f86bd08..f2fd3667 100644
+--- a/crates/tatic-wasm/src/encoding/cx.rs
++++ b/crates/tatic-wasm/src/encoding/cx.rs
+@@ -10,6 +10,10 @@ pub struct At(Expr, u32);
+ #[derive(Default)]
+ pub struct Cx(Vec<Expr>);
+ 
++thread_local! { static AT: std::cell::RefCell<[[u64; 4]; 8]> = const { std::cell::RefCell::new([[0; 4]; 8]) }; }
++/// Per phase: calls and work of `at` on a term that is not a variable, then on a variable.
++pub fn at_counts() -> [[u64; 4]; 8] { AT.with(|t| *t.borrow()) }
++
+ impl Cx {
+     /// The binder depth now: with a term, a key for "this term at this depth" (`machine/sim.rs`'s `conts`).
+     pub fn depth(&self) -> u32 {
+@@ -17,7 +21,10 @@ impl Cx {
+     }
+     pub fn at(&self, a: At) -> Expr {
+         let d = self.depth().checked_sub(a.1).expect("an At used below its birth depth");
+-        shift(&a.0, 0, d as i32)
++        let w0 = tatic_kernel::work();
++        let r = shift(&a.0, 0, d as i32);
++        AT.with(|t| { let mut t = t.borrow_mut(); let p = tatic_kernel::cur_phase(); let v = 2 * matches!(a.0.node(), tatic_kernel::Node::Var(_)) as usize; t[p][v] += 1; t[p][v + 1] += tatic_kernel::work() - w0; });
++        r
+     }
+     /// `e`, built at the current depth.
+     pub fn mark(&self, e: Expr) -> At {
+diff --git a/crates/tatic-wasm/src/machine/sim.rs b/crates/tatic-wasm/src/machine/sim.rs
+index 43938032..ad8f4c0e 100644
+--- a/crates/tatic-wasm/src/machine/sim.rs
++++ b/crates/tatic-wasm/src/machine/sim.rs
+@@ -18,6 +18,23 @@
+ use super::statement::{call_cycle, head_tys, records_of, widen, Ctxt, ModEntry, G};
+ use super::*;
+ use std::cell::RefCell;
++thread_local! { static CNT: RefCell<[u64; 8]> = RefCell::new([0; 8]); }
++fn cnt(i: usize, v: u64) { CNT.with(|c| c.borrow_mut()[i] += v); }
++fn wk() -> u64 { tatic_kernel::work() }
++thread_local! { static WH: RefCell<[u64; 14]> = RefCell::new([0; 14]); }
++fn sub6(a: [u64; 6], b: [u64; 6]) -> [u64; 6] { std::array::from_fn(|i| a[i] - b[i]) }
++/// Phases: 0 the rest of the generator, 1 law hypotheses, 2 the body's pieces, 3 the walk's whnf of the machine side,
++/// 4 of the source side, 5 the walk outside them, 6 the whnf of a frame's slots.
++fn ph<R>(p: usize, f: impl FnOnce() -> R) -> R { let o = tatic_kernel::set_phase(p); let r = f(); tatic_kernel::set_phase(o); r }
++fn kids(e: &Expr) -> Vec<Expr> { let mut cs = Vec::new(); e.node().for_kids(|c, _| cs.push(*c)); cs }
++/// How many subterms differ between `a` and `b`, read top down (a differing pair of unlike nodes is one), up to `left`.
++fn holes(a: &Expr, b: &Expr, left: &mut u32) -> u32 {
++    if a == b || *left == 0 { return 0; }
++    *left -= 1;
++    let (ka, kb) = (kids(a), kids(b));
++    if ka.is_empty() || ka.len() != kb.len() || std::mem::discriminant(&a.node()) != std::mem::discriminant(&b.node()) { return 1; }
++    ka.iter().zip(&kb).map(|(x, y)| holes(x, y, left)).sum()
++}
+ 
+ /// The closed lemma `\R CH w t t' (pt : Id(R, t, t')) e e' (pe : Id(R, e, e')). Id(R, CH R w t e, CH R w t' e')`: J on each
+ /// branch. It has no free variable, so applying it (`cong`) shifts none of its arguments under its binders: the proofs
+@@ -125,21 +142,21 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispa
+         // the head telescope, then one hypothesis per callee: its law, stated under the same probe
+         let mut tys = head_tys(w);
+         for &p in &cs {
+-            tys.push(ty!(|c, x| Ctxt::new(c, w, module, tables, ch, x[0], x[2], x[3], MemMarks::of(x, 4)).law(c, p)));
++            tys.push(ty!(|c, x| { let a = wk(); let l = ph(1, || Ctxt::new(c, w, module, tables, ch, x[0], x[2], x[3], MemMarks::of(x, 4)).law(c, p)); cnt(0, wk() - a); l }));
+         }
+         tele(c, &tys, &mut vec![], &lam, &mut |c, x| {
+             let (fuel, gn, r, z, mem) = (x[0], x[1], x[2], x[3], MemMarks::of(x, 4));
+-            let cx = Ctxt::new(c, w, module, tables, ch, fuel, r, z, mem);
++            let cx = ph(2, || Ctxt::new(c, w, module, tables, ch, fuel, r, z, mem));
+             let rules: Vec<CallRule> = cs
+                 .iter()
+                 .zip(&x[9..])
+                 .map(|(p, hc)| {
+-                    let re = cx.real(c, *p);
++                    let re = ph(2, || cx.real(c, *p));
+                     CallRule { head: fuel, g: cx.g(*p), bm: re.bm, bs: re.bs, law: *hc, pad: pad(module[*p].as_ref().expect("callee").entry, false) }
+                 })
+                 .collect();
+             let (hm, tm) = (cx.hm, cx.tm);
+-            let own = cx.real(c, k);
++            let own = ph(2, || cx.real(c, k));
+             let (bm, bs) = (own.bm, own.bs);
+             let (hs0, ts0) = (g.hs(c, r, mem.mem), g.ts(c, r, mem.mem, z));
+             let (hs, ts) = (c.mark(hs0), c.mark(ts0));
+@@ -176,7 +193,11 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispa
+                             let sj = apps(c.at(j), vec![c.at(hs), c.at(ts), c.at(bs)]);
+                             let m0 = apps(c.at(bm), vec![mj, fr, c.at(y[1 + m]), c.at(y[2 + m])]);
+                             let s0 = apps(c.at(bs), [vec![sj], ya, vec![c.at(y[1 + m]), c.at(y[3 + m])]].concat());
+-                            match sim.sim(c, m0, s0, "body") {
++                            let a = wk();
++                            let res = ph(5, || sim.sim(c, m0, s0, "body"));
++                            SEEN.with(|s| s.borrow_mut().clear());
++                            cnt(1, wk() - a);
++                            match res {
+                                 Ok(p) => p,
+                                 Err(e) => {
+                                     err.borrow_mut().get_or_insert(e);
+@@ -204,12 +225,16 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispa
+ /// law discharged by that callee's own closed proof (at the module's frame width). The module's calls, static and
+ /// dynamic alike, form no cycle: `prove` has refused one.
+ fn closed(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispatch]) -> Result<Expr, String> {
++    let w0 = tatic_kernel::work();
+     let open = app(proof_open(w, module, k, tables)?, choose_fn());
++    let w1 = tatic_kernel::work();
++    let cn = CNT.with(|c| std::mem::take(&mut *c.borrow_mut()));
+     let e = module[k].as_ref().expect("proof_open found the entry");
+     let cs = callees(k, &e.entry.code, tables);
+     let closed_callees: Vec<Expr> = cs.iter().map(|p| closed(w, module, *p, tables)).collect::<Result<_, _>>()?;
+     let tys = head_tys(w);
+-    Ok(tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| {
++    let w2 = tatic_kernel::work();
++    let out = Ok(tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| {
+         let nzs: Vec<At> = x.to_vec();
+         let mut all: Vec<Expr> = nzs.iter().map(|a| c.at(*a)).collect();
+         for (p, cl) in cs.iter().zip(&closed_callees) {
+@@ -220,7 +245,10 @@ fn closed(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispatch]
+             all.push(law);
+         }
+         apps(open, all)
+-    }))
++    }));
++    eprintln!("CNT {k} laws {} sim {} whnf {} steps {} conthit {} contmiss {} slots {} argeq {}", cn[0], cn[1], cn[2], cn[3], cn[4], cn[5], cn[6], cn[7]);
++    eprintln!("POS {k} open {} close {} callees {:?} code {}", w1 - w0, tatic_kernel::work() - w2, cs, e.entry.code.len());
++    out
+ }
+ 
+ /// The proof of the statement `statement::statement(m, module, entry, tables)`: `Pi N gn R z, law_entry`, the probe applied to
+@@ -230,10 +258,23 @@ pub fn prove(m: &Machine, module: &[Option<ModEntry>], entry: usize, tables: &[D
+     if let Some(p) = call_cycle(&records_of(module), tables) {
+         return Err(format!("the module's calls form a cycle through position {p}"));
+     }
++    let w0 = tatic_kernel::work();
++    let kk0 = tatic_kernel::work_kinds();
++    WH.with(|w| *w.borrow_mut() = [0; 14]);
++    let (pp0, at0) = (tatic_kernel::work_phases(), crate::encoding::at_counts());
+     let w = widen(m, module, tables);
+-    closed(w, module, entry, tables)
++    let r = closed(w, module, entry, tables);
++    eprintln!("KINDS prove {:?} simwhnf {:?}", sub6(tatic_kernel::work_kinds(), kk0), WH.with(|w| *w.borrow()));
++    let (pp1, at1) = (tatic_kernel::work_phases(), crate::encoding::at_counts());
++    for p in 0..7 { eprintln!("PHASE {p} kinds {:?} at {:?}", sub6(pp1[p], pp0[p]), std::array::from_fn::<u64, 4, _>(|i| at1[p][i] - at0[p][i])); }
++    eprintln!("PROVE {}", tatic_kernel::work() - w0);
++    r
+ }
+ 
++thread_local! { static SEEN: RefCell<Vec<(u32, Expr, Expr)>> = RefCell::new(Vec::new()); }
++struct Defer(u64);
++impl Drop for Defer { fn drop(&mut self) { cnt(7, wk() - self.0); } }
++
+ /// One walk's fixed names.
+ struct Sim<'g, 't> {
+     g: &'g G<'t>,
+@@ -269,6 +310,9 @@ impl Sim<'_, '_> {
+ 
+     /// A proof of `Id(R, m, s)`.
+     fn sim(&self, c: &mut Cx, m: Expr, s: Expr, path: &str) -> Result<Expr, String> {
++        let key = (c.depth(), m, s);
++        let rep = SEEN.with(|v| { let mut v = v.borrow_mut(); let r = v.contains(&key); if !r { v.push(key); } r });
++        if rep { eprintln!("REPEAT depth {}", key.0); }
+         tatic_kernel::grow(|| self.sim_step(c, m, s, path))
+     }
+ 
+@@ -291,8 +335,23 @@ impl Sim<'_, '_> {
+         let d = c.depth();
+         let seen = self.conts.borrow().iter().rev().find(|e| (e.0, e.1, e.2) == (d, k2, ks2)).map(|e| e.3);
+         if let Some(p) = seen {
++            cnt(4, 1);
+             return Ok(p);
+         }
++        cnt(5, 1);
++        {
++            let o = tatic_kernel::set_phase(7);
++            let best = self.conts.borrow().iter().filter(|e| e.0 == d).map(|e| { let (mut l1, mut l2) = (20000, 20000); (holes(&e.1, &k2, &mut l1) + holes(&e.2, &ks2, &mut l2), holes(&e.1, &k2, &mut 20000), holes(&e.2, &ks2, &mut 20000), l1 == 0 || l2 == 0) }).min();
++            let sh = spine(&ks2).0;
++            let same_head = self.conts.borrow().iter().filter(|e| spine(&e.2).0 == sh).count();
++            eprintln!("MISS depth {d} earlier-at-depth {} nearest {:?} source-head-closed {} same-source-head {same_head}", self.conts.borrow().iter().filter(|e| e.0 == d).count(), best, sh.loose() == 0);
++            tatic_kernel::set_phase(o);
++        }
++        if std::env::var_os("TATIC_M4").is_some() {
++            let lifted = self.conts.borrow().iter().any(|e| e.0 < d && tatic_kernel::shift(&e.1, 0, (d - e.0) as i32) == k2 && tatic_kernel::shift(&e.2, 0, (d - e.0) as i32) == ks2);
++            let same_m = self.conts.borrow().iter().any(|e| e.0 < d && tatic_kernel::shift(&e.1, 0, (d - e.0) as i32) == k2);
++            WH.with(|w| { let mut w = w.borrow_mut(); w[12] += lifted as u64; w[13] += (same_m && !lifted) as u64; });
++        }
+         let p = self.cont_rel_walk(c, k2, ks2, path)?;
+         self.conts.borrow_mut().push((d, k2, ks2, p));
+         Ok(p)
+@@ -322,7 +381,15 @@ impl Sim<'_, '_> {
+     }
+ 
+     fn sim_step(&self, c: &mut Cx, m: Expr, s: Expr, path: &str) -> Result<Expr, String> {
+-        let (mw, sw) = (whnf(&m), whnf(&s));
++        let a = wk();
++        let k0 = tatic_kernel::work_kinds();
++        let mw = ph(3, || whnf(&m));
++        let k1 = tatic_kernel::work_kinds();
++        let sw = ph(4, || whnf(&s));
++        let k2 = tatic_kernel::work_kinds();
++        WH.with(|w| { let mut w = w.borrow_mut(); let (dm, ds) = (sub6(k1, k0), sub6(k2, k1)); for i in 0..6 { w[i] += dm[i]; w[6 + i] += ds[i]; } });
++        cnt(2, wk() - a);
++        cnt(3, 1);
+         let ((mh, ma), (sh, sa)) = (spine(&mw), spine(&sw));
+         // what each side is doing, for the reasons only
+         let kinds = |c: &Cx| (self.kind(c, &mh), self.kind(c, &sh));
+@@ -373,12 +440,17 @@ impl Sim<'_, '_> {
+             }
+             let src_args = &sa[3..3 + mc];
+             // the frame: each parameter slot holds the source's argument; the slots past them are the law's pad binders
+-            let slots = self.slots(fr2, path)?;
++            let a0 = wk();
++            let slots = ph(6, || self.slots(fr2, path))?;
++            cnt(6, wk() - a0);
++            let a0 = wk();
++            let _g = Defer(a0);
+             for (i, a) in src_args.iter().enumerate() {
+                 if !def_eq(&slots[i], a) {
+                     return Err(format!("{path}: at the call, local {i} does not hold the source's argument {i} (order or values)"));
+                 }
+             }
++            drop(_g);
+             let rel2 = self.cont_rel(c, k2, ks2, path)?;
+             let mut all = vec![c.at(self.d)];
+             all.extend_from_slice(src_args);
+diff --git a/crates/tatic/src/gate.rs b/crates/tatic/src/gate.rs
+index fb81bfbc..89b43903 100644
+--- a/crates/tatic/src/gate.rs
++++ b/crates/tatic/src/gate.rs
+@@ -388,6 +388,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+             return Err(Verdict::Rejected(Layer::Pairing, format!("position {g}: a closure value's record is not a Pointer record")));
+         }
+     }
++    let pw0 = tatic_kernel::work();
+     let mut fns = Vec::with_capacity(records.len());
+     for (p, rec) in records.iter().enumerate() {
+         fns.push(match (rec, sources[p]) {
+@@ -399,6 +400,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+             },
+         });
+     }
++    let pw1 = tatic_kernel::work();
+     shape_check(table, &records, &frag.tables).map_err(|m| Verdict::Rejected(Layer::Shape, m))?;
+     if let Some(p) = call_cycle(&records, &frag.tables) {
+         return Err(Verdict::NotCovered(format!("the module's calls form a cycle through position {p}")));
+@@ -406,7 +408,11 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+     pairing(frag, &reach).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
+     let module: Vec<Option<ModEntry>> = records.iter().zip(&fns).map(|(r, f)| Some(ModEntry { entry: (*r)?, src: &**(f.as_ref()?) })).collect();
+     let w = Machine { n: N, fw: 0, table };
+-    Ok((statement(&w, &module, frag.entry_pos, &frag.tables), prove(&w, &module, frag.entry_pos, &frag.tables)))
++    let pw2 = tatic_kernel::work();
++    let st = statement(&w, &module, frag.entry_pos, &frag.tables);
++    let pw3 = tatic_kernel::work();
++    eprintln!("STAGES source_fn {} checks {} statement {}", pw1 - pw0, pw2 - pw1, pw3 - pw2);
++    Ok((st, prove(&w, &module, frag.entry_pos, &frag.tables)))
+ }
+ 
+ /// The verdict on `frag`, the compiled form of `h`, at n = 64: `build`'s `Err` as it is; else the generator's refusal is
+diff --git a/crates/tatic/src/gate/tests/replay.rs b/crates/tatic/src/gate/tests/replay.rs
+index b47c423a..0167220d 100644
+--- a/crates/tatic/src/gate/tests/replay.rs
++++ b/crates/tatic/src/gate/tests/replay.rs
+@@ -101,3 +101,184 @@ fn a_pipeline_replay_gates_the_term_the_pipeline_installs() {
+     assert_eq!(tail.rsplit('\t').next(), Some(steps.to_string().as_str()), "{tail:?}");
+     assert!(work > 0 && bytes > 0, "work {work}, bytes {bytes}");
+ }
++
++// PROBE (throwaway, not committed): k1/k2/k3 of 2026-12-11.
++fn probe_value(s: &TermStore, t: crate::lang::term::Hash) -> bool {
++    use crate::lang::term::Term;
++    matches!(s.resolve(t), Term::Lit(_) | Term::Var(_) | Term::Abs(_) | Term::Rec(..))
++}
++
++fn probe_copies(s: &TermStore, h: crate::lang::term::Hash) -> (usize, usize, usize, u64, u64) {
++    use crate::lang::term::Term;
++    use crate::verify::spec_check::Kind;
++    let sp = crate::jit::specialise::specialise(s, h);
++    let (mut d, mut nv, mut maxa, mut suma) = (0, 0, 0u64, 0u64);
++    for st in &sp.trace {
++        if matches!(st.kind, Kind::Dist) {
++            d += 1;
++            let &Term::App(_, a) = sp.store.resolve(st.redex) else { panic!("dist redex") };
++            if !probe_value(&sp.store, a) {
++                nv += 1;
++                let sz = crate::jit::compile::tree_size(&sp.store, a);
++                maxa = maxa.max(sz);
++                suma += sz;
++            }
++        }
++    }
++    (sp.trace.len(), d, nv, maxa, suma)
++}
++
++/// `name\tmode\tterm` lines of TATIC_PROBE_IN; mode `pipe` (through `compile_specialised`) or `direct` (`try_compile`).
++#[test]
++#[ignore]
++fn probe_terms() {
++    use crate::verify::spec_check::Kind;
++    let input = std::env::var("TATIC_PROBE_IN").unwrap();
++    let show = std::env::var_os("TATIC_PROBE_TEXT").is_some();
++    for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
++        let mut it = line.split('\t');
++        let (name, mode, text) = (it.next().unwrap().to_string(), it.next().unwrap().to_string(), it.next().unwrap().to_string());
++        let out = std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn(move || {
++                let mut s = TermStore::new();
++                let h = crate::lang::syntax::parse(&mut s, &text).unwrap_or_else(|e| panic!("{name}: does not parse: {e:?}"));
++                let tree = crate::jit::compile::tree_size(&s, h);
++                let sp = crate::jit::specialise::specialise(&s, h);
++                let letters: String = sp.trace.iter().map(|st| match st.kind { Kind::BetaV => 'B', Kind::Eta => 'E', Kind::Dist => 'D', Kind::Fold => 'F' }).collect();
++                let (form, s2, h2, frag) = if mode == "pipe" {
++                    match compile_specialised(&s, h) {
++                        Some(c) => match c.specialised {
++                            Some((ps, pt)) => ("specialised", ps, pt, c.frag),
++                            None => ("source", s, h, c.frag),
++                        },
++                        None => return format!("{name}\t{mode}\ttree {tree}\tNotCompiled\ttrace {}", letters),
++                    }
++                } else {
++                    match try_compile(&s, h) {
++                        Some(f) => ("direct", s, h, f),
++                        None => return format!("{name}\t{mode}\ttree {tree}\tNotCompiled"),
++                    }
++                };
++                let (ok, b, k) = super::gate::gate_work(&s2, h2, &frag);
++                let calls = frag.wat().matches("call ").count();
++                let mut r = format!("{name}\t{mode}\ttree {tree}\tform {form}\tinst_tree {}\tok {ok}\tbuild {b}\tcheck {k}\ttotal {}\twat {}\tcalls {calls}\ttrace {}:{}", crate::jit::compile::tree_size(&s2, h2), b + k, frag.wat().len(), letters.len(), letters);
++                if show {
++                    r += &format!("\n  installed: {}", crate::lang::syntax::print(&s2, h2));
++                }
++                r
++            })
++            .unwrap()
++            .join()
++            .unwrap_or_else(|_| "PANIC".into());
++        println!("{out}");
++    }
++}
++
++/// Per term: trace length, distribute steps, those copying a non-value argument, the largest and the summed size of such arguments.
++#[test]
++#[ignore]
++fn probe_copy_census() {
++    let big = |f: Box<dyn FnOnce() -> String + Send>| std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(f).unwrap().join().unwrap();
++    for (name, s, h) in super::baseline::census() {
++        let line = big(Box::new(move || {
++            let (n, d, nv, maxa, suma) = probe_copies(&s, h);
++            let form = match compile_specialised(&s, h) { Some(c) => if c.specialised.is_some() { "specialised" } else { "source" }, None => "NotCompiled" };
++            format!("hand\t{name}\t{n}\t{d}\t{nv}\t{maxa}\t{suma}\t{form}")
++        }));
++        println!("{line}");
++    }
++    if let Ok(input) = std::env::var("TATIC_REPLAY_IN") {
++        for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
++            let (hash, term) = (line.split('\t').next().unwrap().to_string(), line.rsplit('\t').next().unwrap().to_string());
++            let out = big(Box::new(move || {
++                let mut s = TermStore::new();
++                let h = crate::lang::syntax::parse(&mut s, &term).unwrap();
++                let (n, d, nv, maxa, suma) = probe_copies(&s, h);
++                format!("fuzz\t{}\t{n}\t{d}\t{nv}\t{maxa}\t{suma}", &hash[..10])
++            }));
++            println!("{out}");
++        }
++    }
++}
++
++fn probe_count_i(s: &TermStore, t: crate::lang::term::Hash) -> u64 {
++    use crate::lang::term::Term;
++    match s.resolve(t).clone() {
++        Term::Var(_) | Term::Lit(_) => 0,
++        Term::Prim(_, a, b) => probe_count_i(s, a) + probe_count_i(s, b),
++        Term::If(c, a, b) => probe_count_i(s, c) + probe_count_i(s, a) + probe_count_i(s, b),
++        Term::Abs(b) | Term::Rec(b) => probe_count_i(s, b),
++        Term::App(f, a) => {
++            let is_i = matches!(s.resolve(f), Term::Abs(b) if matches!(s.resolve(*b), Term::Var(0))) && matches!(s.resolve(a), Term::Abs(_));
++            is_i as u64 + probe_count_i(s, f) + probe_count_i(s, a)
++        }
++    }
++}
++
++/// Calls whose head is a literal lambda, by tree occurrence: [`I (\..)`, as many arguments as binders, more, fewer].
++fn probe_lets(s: &TermStore, t: crate::lang::term::Hash, acc: &mut [u64; 4]) {
++    use crate::lang::term::Term;
++    match s.resolve(t).clone() {
++        Term::Var(_) | Term::Lit(_) => {}
++        Term::Prim(_, a, b) => { probe_lets(s, a, acc); probe_lets(s, b, acc); }
++        Term::If(c, a, b) => { probe_lets(s, c, acc); probe_lets(s, a, acc); probe_lets(s, b, acc); }
++        Term::Abs(b) | Term::Rec(b) => probe_lets(s, b, acc),
++        Term::App(..) => {
++            let (mut head, mut args) = (t, vec![]);
++            while let Term::App(f, a) = s.resolve(head).clone() { args.push(a); head = f; }
++            if let Term::Abs(_) = s.resolve(head) {
++                let (mut n, mut b) = (0, head);
++                while let Term::Abs(x) = s.resolve(b).clone() { n += 1; b = x; }
++                let is_i = n == 1 && matches!(s.resolve(b), Term::Var(0)) && args.len() == 1 && matches!(s.resolve(args[0]), Term::Abs(_));
++                acc[if is_i { 0 } else if args.len() == n { 1 } else if args.len() > n { 2 } else { 3 }] += 1;
++            }
++            probe_lets(s, head, acc);
++            for a in args { probe_lets(s, a, acc); }
++        }
++    }
++}
++
++/// Per census term: the form installed and its calls of a literal lambda (`probe_lets`).
++#[test]
++#[ignore]
++fn probe_let_census() {
++    let input = std::env::var("TATIC_REPLAY_IN").unwrap();
++    for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
++        let (hash, term) = (line.split('\t').next().unwrap().to_string(), line.rsplit('\t').next().unwrap().to_string());
++        let out = std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(move || {
++            let mut s = TermStore::new();
++            let h = crate::lang::syntax::parse(&mut s, &term).unwrap();
++            let mut acc = [0u64; 4];
++            let form = match compile_specialised(&s, h) {
++                Some(c) => match c.specialised { Some((ps, pt)) => { probe_lets(&ps, pt, &mut acc); "specialised" } None => { probe_lets(&s, h, &mut acc); "source" } },
++                None => "NotCompiled",
++            };
++            format!("lets	{}	{form}	{}	{}	{}	{}", &hash[..10], acc[0], acc[1], acc[2], acc[3])
++        }).unwrap().join().unwrap();
++        println!("{out}");
++    }
++}
++
++/// Per census term: the form installed, whether it is a curry (not the specialiser's own term), and its `I (\..)` count.
++#[test]
++#[ignore]
++fn probe_identity_census() {
++    let input = std::env::var("TATIC_REPLAY_IN").unwrap();
++    for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
++        let (hash, term) = (line.split('\t').next().unwrap().to_string(), line.rsplit('\t').next().unwrap().to_string());
++        let out = std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(move || {
++            let mut s = TermStore::new();
++            let h = crate::lang::syntax::parse(&mut s, &term).unwrap();
++            let sp = crate::jit::specialise::specialise(&s, h);
++            match compile_specialised(&s, h) {
++                Some(c) => match c.specialised {
++                    Some((ps, pt)) => format!("ident\t{}\tspecialised\t{}\t{}", &hash[..10], (pt != sp.term) as u8, probe_count_i(&ps, pt)),
++                    None => format!("ident\t{}\tsource\t0\t{}", &hash[..10], probe_count_i(&s, h)),
++                },
++                None => format!("ident\t{}\tNotCompiled\t0\t0", &hash[..10]),
++            }
++        }).unwrap().join().unwrap();
++        println!("{out}");
++    }
++}

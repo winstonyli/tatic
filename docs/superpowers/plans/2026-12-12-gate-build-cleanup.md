@@ -60,7 +60,8 @@ is the compiler's choice) and dropping the lifted let (possible, largest); the f
       `I` is not covered.
 - **A let as an IR local**: no let is a lifted call; the identity is the let whose body is its variable.
     - Pro: covers every let; Con: keeps the marker, `strip` and the ordering rule, so `curry` shrinks less than under
-      the first option; widens the frame, so `statement.rs` changes. SP1 counts the lets it would reach.
+      the first option; widens the frame, so `statement.rs` changes. SP1 counted the calls it would reach: 2082
+      exact and 1144 over-applied calls of a literal lambda beside the 1117 identities (found after n1 was chosen).
 - **A two-binder lambda in the term type** (`Lam(n, body)`).
     - Con: about 9 files, a new checked step, partial application in βv; deletes no more of `curry` than the first
       option.
@@ -105,9 +106,17 @@ one rewrite with three leaf rules), sized against what D1 leaves.
 
 **SP1. Counters.** Spike, one patch as `m-baseline.patch`, one build of each crate it touches: (a) `shift` work by caller: the walk's name lookups and
 rule scan, `Cx::at` in term building, the law hypotheses, inside `whnf`; (b) pairs `sim` meets twice that `conts` does
-not catch; (c) per continuation-memo miss, whether an earlier pair is equal up to its captured values; (d) per
-census term, exact calls to a literal lambda other than `I` (the lets). Results
+not catch; (c) per continuation-memo miss, whether an earlier pair is equal up to its captured values; (d) per census
+term, exact calls to a literal lambda other than `I` (the lets). Results
 are appended here and to finding 47.
+
+**Done 2026-12-12** (runs `2026-12-12-sp1-phases3`, `2026-12-12-sp1-lets2`; `docs/runs/2026-12-12/patches/sp1-counters.patch`;
+tables in `docs/tier-cycle/`, "The fold step (2026-12-11)"). All in kernel work, over variants of two terms; no time measured. (a) The walk's
+machine-side `whnf` is 65% of the proof's work and holds 42% of its shift; the pieces and law hypotheses are 28% and
+hold 46%; the walk outside its `whnf` is 3.4%. (b) 130 of 351 walk steps re-walk an earlier pair for `31007a8141`.
+(c) In the doubled row 8 of 41 misses have an earlier pair at their depth with the same closed source head; 7 of them
+differ in 10 to 13 subterms there and in 42 to 526 on the machine side. (d) 2082 exact and 1144 over-applied calls
+of a literal lambda other than the 1117 identities. The frame-slot counter was added after all and reads 0.
 
 **TH1. One memo on the walk replaces `conts`.** `sim.rs#sim` is a function of (binder depth, machine term, source
 term); memoise it there, `Ok` results only, and delete `Sim.conts` and `cont_rel` (`cont_rel_walk` stays). It hits
@@ -115,12 +124,17 @@ wherever `conts` hits. `conts` is a `Vec` scanned on every call step. Not checke
 hold equal terms with different binder types (`conts` has the same exposure today). For a hash key `Expr` has no
 `Hash` (checked); `tatic_kernel::persist` gives a `PExpr` that has one, at a cost not measured. A memo hit costs no
 work, so this shows in time, not in the count, unless SP1(b) finds pairs. Size: 1 file, about 15 lines out, 8 in.
-**Held for** SP1(b).
+SP1(b) found pairs (130 of 351 steps for one term). If their `whnf` hits the region's memo, as expected and not
+counted, the memo saves at most their share of the 3.4% of work outside `whnf`, plus time not measured. Open, not
+started.
 
 **TH2. Shift is half the proof's work.** (checked: baseline.) `sim_step` shifts the fixed names (`km`, `ks`, `ch`,
 each rule's head and `bm`) to the current depth at every step and scans the rules per call step; `Cx::at` copies
-module-wide marks per depth. Which of these the shift is, is not known. **Held for** SP1(a); the change is designed
-from its table and may be its own plan if it reaches `encoding/cx.rs`'s interface.
+module-wide marks per depth. Which of these the shift is, is not known. SP1(a): the walk outside its `whnf` is 3.4% of the
+proof's work (`Cx::at` 3.3%; the rule scan does no kernel work), so the survey's candidate (heads as levels, `bm` cached per depth) is **decided against 2026-12-12**. What the
+table leaves: shift inside the machine side's reduction (22% of the proof; the kernel's own substitution, or TH4's
+lifted continuation), the pieces (TH3), and `Cx::at` on a variable (15% of the proof as one-node shifts, which a
+direct `var` would not count; whether any time is behind that count is not measured, so it needs the user's word).
 
 **TH3. `proof_open` builds from the statement's `Ctxt`.** `proof_open` makes a `Ctxt` per callee-law hypothesis and
 one for the body, so a position's pieces are built up to m+1 times, and its motive rebuilds the shape of
@@ -130,7 +144,8 @@ statement passes N and 0), state the law once. The survey says pieces built at t
 of each callee proof in `closed`. Evidence: the law hypotheses are 56972 of 702397 for `31007a8141` (their
 construction only). Statement terms identical, but `Ctxt::law`'s signature and `Ctxt`'s owner are in a trusted file.
 Size: 2 files, about 45 lines. Prerequisite of PARKED "One position per lambda and class" (several callers a position;
-`closed` has no memo, checked). **Held for** SP1(a) and the user's word on the trusted signature.
+`closed` has no memo, checked). SP1(a): the pieces and the law hypotheses are 28% of
+the proof's work, the bound on what this item saves. **Held for** the user's word on the trusted signature.
 
 **TH4. The doubled walk under a call in one arm.** With a call in one arm the entry's walk goes from 97 steps to 203.
 (checked, run `2026-12-12-m4-misses`) No depth miss was found: of the continuation memo's misses over the whole
@@ -142,7 +157,9 @@ machine's too (trusted, changes every statement) and walk the remainder once ove
 that fails when the shared walk is not taken (the a4a5 spike fell back silently). It would not remove the program
 text `seq_step` and `cps` duplicate per `If`. Three joins were tried and rejected (PARKED "A join continuation at a
 non-tail `If`"). A rival to weigh with it: entering a static `Call`'s callee directly and deleting `calls` and
-`table`. **Held for** SP1(c), then a second survey with options; any build is its own plan.
+`table`. SP1(c) fits the reading (same closed
+source head with a few differing subterms, machine continuations differing in tens to hundreds), by counts only. **Second survey** with options
+next; any build is its own plan.
 
 **H1. Small duplicates.** Mechanical.
 - `gate.rs#source_fn` returns an arity nothing reads (checked: one caller binds `_`, one tests `is_none`).
