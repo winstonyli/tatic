@@ -60,10 +60,11 @@ pub(crate) fn inconsistent_arity_parameter(s: &mut TermStore) -> Hash {
     source(s, "(lam (f) (add (f 1) (f 1 2)))")
 }
 
-/// A parameter called at two arities, given a 2-ary literal; the live call
-/// (`f 1 2`) saturates it.
+/// A parameter called at two arities, given a 2-ary literal: `f 1 2` saturates
+/// it, and the let-bound `f 1` then `2` is the same call curried. Both arms
+/// are live (chosen by the parameter `p`) and typed, and both answer 3.
 pub(crate) fn inconsistent_arity_saturating_instance(s: &mut TermStore) -> Hash {
-    source(s, "(let (f (lam (a b) (add a b))) (if (lt 0 1) (f 1 2) (f 1)))")
+    source(s, "(lam (p) (let (f (lam (a b) (add a b))) (if (lt 0 p) (f 1 2) (let (h (f 1)) (h 2)))))")
 }
 
 /// As `inconsistent_arity_saturating_instance`, but the live call is `f 1`
@@ -73,15 +74,25 @@ pub(crate) fn inconsistent_arity_under_applying_instance(s: &mut TermStore) -> H
 }
 
 /// As `inconsistent_arity_saturating_instance`, with the literal capturing
-/// the outer parameter `k`.
+/// the outer parameter `k`: the two arities are `f 1 2` and the let-bound
+/// `f 1` then `2`; both arms are live (chosen by `k`) and typed, and answer
+/// `k + 3`.
 pub(crate) fn inconsistent_arity_capturing_instance(s: &mut TermStore) -> Hash {
-    source(s, "(lam (k) (let (f (lam (a b) (add (add k a) b))) (if (lt 0 1) (f 1 2) (f 1))))")
+    source(s, "(lam (k) (let (f (lam (a b) (add (add k a) b))) (if (lt 0 k) (f 1 2) (let (h (f 1)) (h 2)))))")
 }
 
 /// As `inconsistent_arity_saturating_instance`, with the literal chosen at
-/// run time by an `if` on the outer parameter.
+/// run time by an `if` on the outer parameter: the two arities are `f 1 2`
+/// and the let-bound `f 1` then `2`; both arms are live (chosen by `pick`)
+/// and typed, and answer alike (3 for `pick > 0`, -1 otherwise).
 pub(crate) fn inconsistent_arity_runtime_chosen_instance(s: &mut TermStore) -> Hash {
-    source(s, "(lam (pick) (let (f (if (lt 0 pick) (lam (a b) (add a b)) (lam (a b) (sub a b)))) (if (lt 0 1) (f 1 2) (f 1))))")
+    source(s, "(lam (pick) (let (f (if (lt 0 pick) (lam (a b) (add a b)) (lam (a b) (sub a b)))) (if (lt 0 pick) (f 1 2) (let (h (f 1)) (h 2)))))")
+}
+
+/// `twice_inc_5` with the 5 read from a parameter, so no fold reduces it to a literal: the specialised module keeps
+/// `inc` as a callee (Goal 2's call target).
+pub(crate) fn twice_inc_n(s: &mut TermStore) -> Hash {
+    source(s, "(lam (n) ((let (f (lam (y) (add y 1))) (lam (x) (f (f x)))) n))")
 }
 
 /// `iterate` with one dead call site (`g x 999`, behind `1 < 0`) that

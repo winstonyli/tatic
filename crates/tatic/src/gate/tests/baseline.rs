@@ -19,10 +19,10 @@ pub(super) struct BaseRow {
 /// when `installs` changed, `compiled` and `specialised` are not compared.
 pub(super) const HELD_OUT: &[&str] = &["held_out_a", "held_out_b"];
 
-/// Census 1-23 (`samples::corpus`) then 24-38 (`test_corpus`), in the census list's order.
+/// Census 1-23 (`samples::corpus`) then 24-39 (`test_corpus`), in the census list's order.
 pub(super) fn census() -> Vec<(&'static str, TermStore, Hash)> {
     let mut v = corpus();
-    let builders: [(&'static str, fn(&mut TermStore) -> Hash); 17] = [
+    let builders: [(&'static str, fn(&mut TermStore) -> Hash); 18] = [
         ("open_redex_probe", tc::open_redex_probe),
         ("oversized_source_with_a_shrinking_step", tc::oversized_source_with_a_shrinking_step),
         ("doubling_d4", |s| tc::doubling(s, 4)),
@@ -40,6 +40,7 @@ pub(super) fn census() -> Vec<(&'static str, TermStore, Hash)> {
         ("over_application_if_between_closures_of_params", tc::over_application_if_between_closures_of_params),
         ("held_out_a", tc::held_out_a),
         ("held_out_b", tc::held_out_b),
+        ("twice_inc_n", tc::twice_inc_n),
     ];
     for (name, build) in builders {
         let mut s = TermStore::new();
@@ -93,8 +94,8 @@ const BASELINE: &[BaseRow] = &[
     BaseRow { name: "inconsistent_arity_parameter", installs: false, compiled: 0, specialised: 0, tree: 10 },
     BaseRow { name: "inconsistent_arity_saturating_instance", installs: true, compiled: 1, specialised: 1, tree: 11 },
     BaseRow { name: "inconsistent_arity_under_applying_instance", installs: true, compiled: 1, specialised: 0, tree: 18 },
-    BaseRow { name: "inconsistent_arity_capturing_instance", installs: true, compiled: 1, specialised: 1, tree: 25 },
-    BaseRow { name: "inconsistent_arity_runtime_chosen_instance", installs: true, compiled: 1, specialised: 1, tree: 35 },
+    BaseRow { name: "inconsistent_arity_capturing_instance", installs: true, compiled: 1, specialised: 1, tree: 30 },
+    BaseRow { name: "inconsistent_arity_runtime_chosen_instance", installs: true, compiled: 1, specialised: 1, tree: 40 },
     BaseRow { name: "inconsistent_arity_iterate", installs: false, compiled: 0, specialised: 0, tree: 29 },
     BaseRow { name: "iterate_creating_a_closure_over_g", installs: false, compiled: 0, specialised: 0, tree: 26 },
     BaseRow { name: "let_bound_factorial_10", installs: true, compiled: 1, specialised: 1, tree: 16 },
@@ -104,6 +105,7 @@ const BASELINE: &[BaseRow] = &[
     BaseRow { name: "over_application_if_between_closures_of_params", installs: true, compiled: 1, specialised: 1, tree: 17 },
     BaseRow { name: "held_out_a", installs: true, compiled: 1, specialised: 0, tree: 28 },
     BaseRow { name: "held_out_b", installs: true, compiled: 1, specialised: 0, tree: 19 },
+    BaseRow { name: "twice_inc_n", installs: true, compiled: 1, specialised: 1, tree: 9 },
 ];
 
 #[test]
@@ -167,7 +169,7 @@ const TARGETS: &[(&str, &str)] = &[
     ("factorial", "S2c"),
     ("redundant_arithmetic_recursion", "S2c"),
     ("fib", "S2c"),
-    ("twice_inc_5", "S3"),
+    ("twice_inc_n", "S3"),
     ("let_bound_factorial_10", "S3"),
     ("tail_recursive_loop_with_pap_producing_root_self_call_arg", "S3"),
 ];
@@ -189,7 +191,7 @@ const MEMBERSHIP: &[Member] = &[
     Member { name: "factorial", single_entry: true, stage: "S2c" },
     Member { name: "redundant_arithmetic_recursion", single_entry: true, stage: "S2c" },
     Member { name: "fib", single_entry: true, stage: "S2c" },
-    Member { name: "twice_inc_5", single_entry: false, stage: "S3" },
+    Member { name: "twice_inc_n", single_entry: false, stage: "S3" },
     Member { name: "let_bound_factorial_10", single_entry: false, stage: "S3" },
     Member { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", single_entry: false, stage: "S3" },
 ];
@@ -322,6 +324,7 @@ pub(super) const VERDICTS: &[(&'static str, Kind)] = &[
     ("over_application_if_between_closures_of_params", Kind::Accepted),
     ("held_out_a", Kind::Accepted),
     ("held_out_b", Kind::Accepted),
+    ("twice_inc_n", Kind::Accepted),
 ];
 
 #[test]

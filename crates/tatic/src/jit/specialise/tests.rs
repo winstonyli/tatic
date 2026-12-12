@@ -432,13 +432,13 @@ fn kinds(trace: &[Step]) -> String {
 fn dist_rows() -> Vec<(&'static str, &'static str, &'static str, Option<usize>)> {
     vec![
         // the head is an `if` only after a βv step
-        ("(lam (z) ((lam (x) (if x (lam (y) (add y 1)) (lam (y) (sub y 1)))) z 7))", "(lam (z) (if z (add 7 1) (sub 7 1)))", "BDBB", Some(1)),
+        ("(lam (z w) ((lam (x) (if x (lam (y) (add y 1)) (lam (y) (sub y 1)))) z w))", "(lam (z w) (if z (add w 1) (sub w 1)))", "BDBB", Some(2)),
         // nested `if`s: the outer step first
-        ("(lam (z) ((if (lt z 0) (if (eq z 5) (lam (y) (add y 1)) (lam (y) (add y 2))) (lam (y) (add y 3))) 7))",
-         "(lam (z) (if (lt z 0) (if (eq z 5) (add 7 1) (add 7 2)) (add 7 3)))", "DDBBB", Some(1)),
+        ("(lam (z w) ((if (lt z 0) (if (eq z 5) (lam (y) (add y 1)) (lam (y) (add y 2))) (lam (y) (add y 3))) w))",
+         "(lam (z w) (if (lt z 0) (if (eq z 5) (add w 1) (add w 2)) (add w 3)))", "DDBBB", Some(2)),
         // If(c, J, J): one step for both arms
-        ("(lam (z) ((if (lt z 0) (if (eq z 1) (lam (y) y) (lam (y) (add y 1))) (if (eq z 1) (lam (y) y) (lam (y) (add y 1)))) 7))",
-         "(lam (z) (if (lt z 0) (if (eq z 1) 7 (add 7 1)) (if (eq z 1) 7 (add 7 1))))", "DDBB", Some(1)),
+        ("(lam (z w) ((if (lt z 0) (if (eq z 1) (lam (y) y) (lam (y) (add y 1))) (if (eq z 1) (lam (y) y) (lam (y) (add y 1)))) w))",
+         "(lam (z w) (if (lt z 0) (if (eq z 1) w (add w 1)) (if (eq z 1) w (add w 1))))", "DDBB", Some(2)),
         // inside a `Rec` body
         ("(rec f (n) (if (le n 0) n ((if (lt n 5) (lam (y) (f (sub y 1))) (lam (y) (f (sub y 2)))) n)))",
          "(rec f (n) (if (le n 0) n (if (lt n 5) (f (sub n 1)) (f (sub n 2)))))", "DBB", Some(1)),
@@ -505,12 +505,12 @@ fn the_walk_reads_each_redex_off_the_current_head() {
 fn a_trace_cut_at_max_steps_mid_spine_is_a_valid_prefix() {
     // MAX_STEPS - 1 βv redexes ahead of a two-argument if-headed call: the first argument's step is the last one the
     // budget allows, and the second argument stays on the new head
-    let ahead = (0..MAX_STEPS - 1).map(|i| format!("((lam (x) x) {i})")).reduce(|a, b| format!("(add {a} {b})")).unwrap();
+    let ahead = (0..MAX_STEPS - 1).map(|i| format!("((lam (x) (add x {i})) z)")).reduce(|a, b| format!("(add {a} {b})")).unwrap();
     let (f, g) = ("(lam (p q) (add p q))", "(lam (p q) (sub p q))");
     let (s, h) = parsed(&format!("(lam (z) (add {ahead} ((if (lt z 0) {f} {g}) 1 2)))"));
     let sp = specialise_checked(&s, h);
     assert_eq!(kinds(&sp.trace), format!("{}D", "B".repeat(MAX_STEPS - 1)));
-    let reduced = (0..MAX_STEPS - 1).map(|i| i.to_string()).reduce(|a, b| format!("(add {a} {b})")).unwrap();
+    let reduced = (0..MAX_STEPS - 1).map(|i| format!("(add z {i})")).reduce(|a, b| format!("(add {a} {b})")).unwrap();
     assert_eq!(sp.term, parsed(&format!("(lam (z) (add {reduced} ((if (lt z 0) ({f} 1) ({g} 1)) 2)))")).1);
     assert!(crate::jit::compile::try_compile(&sp.store, sp.term).is_none(), "the term still holds an if-headed call");
 }
@@ -521,17 +521,17 @@ fn a_distributed_call_fails_and_answers_as_its_source_does() {
     // (source, whether it fails): the condition fails before the argument would; the condition is no `Int`; the taken
     // arm is no function and the argument fails first; the taken arm is no function; and one that answers
     let rows = [
-        ("((if (div 1 0) (lam (y) y) (lam (y) (add y 1))) (mod 2 0))", true),
-        ("((if (lam (x) x) (lam (y) y) (lam (y) (add y 1))) (div 2 0))", true),
-        ("((if (lt 0 1) 5 (lam (y) y)) (div 2 0))", true),
-        ("((if (lt 0 1) 5 (lam (y) y)) 7)", true),
-        ("((if (lt 1 0) 5 (lam (y) (add y 1))) (add 3 4))", false),
+        ("(lam (p) ((if (div 1 0) (lam (y) y) (lam (y) (add y 1))) (mod 2 0)))", true),
+        ("(lam (p) ((if (lam (x) x) (lam (y) y) (lam (y) (add y 1))) (div 2 0)))", true),
+        ("(lam (p) ((if (lt 0 p) 5 (lam (y) y)) (div 2 0)))", true),
+        ("(lam (p) ((if (lt 0 p) 5 (lam (y) y)) 7))", true),
+        ("(lam (p) ((if (lt p 0) 5 (lam (y) (add y 1))) (add 3 4)))", false),
     ];
     for (src, fails) in rows {
         let (s, h) = parsed(src);
         let sp = specialise_checked(&s, h);
         assert!(kinds(&sp.trace).contains('D'), "{src}");
-        let (want, got) = (apply_term(&s, h, &[]), apply_term(&sp.store, sp.term, &[]));
+        let (want, got) = (apply_term(&s, h, &[1]), apply_term(&sp.store, sp.term, &[1]));
         assert_eq!(want.is_err(), fails, "{src}: {want:?}");
         assert_eq!(got, want, "{src}");
     }

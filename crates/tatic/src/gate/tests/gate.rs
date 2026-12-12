@@ -11,7 +11,7 @@ use crate::support::samples::{
     a_capturing_closure_call, a_pap_capturing, capturing_closure_loop, factorial, fib, inc, partial_application_loop,
     redundant_arithmetic_recursion, source, straight_line,
     non_tail_closure_carrying_recursion,
-    tail_recursive_loop_with_pap_producing_root_self_call_arg, twice_inc_5,
+    tail_recursive_loop_with_pap_producing_root_self_call_arg,
 };
 use crate::testing::ins_mutate::with_entry;
 use crate::testing::test_corpus::doubling;
@@ -325,7 +325,7 @@ fn time_targets() {
         ("straight_line", Box::new(straight_line)),
         ("a_capturing_closure_call", Box::new(a_capturing_closure_call)),
         ("a_pap_capturing", Box::new(a_pap_capturing)),
-        ("twice_inc_5", Box::new(twice_inc_5)),
+        ("twice_inc_n", Box::new(crate::testing::test_corpus::twice_inc_n)),
         ("let_bound_factorial_10", Box::new(crate::testing::test_corpus::let_bound_factorial_10)),
         ("tail_recursive_loop_with_pap_producing_root_self_call_arg", Box::new(tail_recursive_loop_with_pap_producing_root_self_call_arg)),
     ];
@@ -655,9 +655,11 @@ fn sequential_non_tail_ifs_meet_the_work_cap() {
     }
 }
 
+/// Compiled from the source, not through the pipeline: the fold turns `(add 3 4)` into the literal 7, which would leave
+/// the operator's gate row unexercised (spec, Testing 6, rule (b)).
 #[test]
 fn a_closed_straight_line_term_takes_the_gate() {
-    let (s, h, frag) = compiled(&|s: &mut TermStore| source(s, "(add 3 4)"));
+    let (s, h, frag) = uncompiled("(add 3 4)");
     assert_eq!(frag.arity, 0);
     assert_eq!(gate(tatic_wasm::wasm::table(), &s, h, &frag), Verdict::Accepted);
 }

@@ -561,7 +561,8 @@ fn an_inconsistently_called_parameters_saturating_instance_is_kernel_verified() 
     let top = inconsistent_arity_saturating_instance(&mut s);
 
     let mut jit = JitEngine::new();
-    assert_eq!(jit.apply(&s, top, &[]).unwrap(), 3);
+    assert_eq!(jit.apply(&s, top, &[1]).unwrap(), 3);
+    assert_eq!(jit.apply(&s, top, &[-1]).unwrap(), 3);
     assert_eq!(jit.stats.interpreted, 0);
     assert!(jit.is_kernel_verified(top));
 }
@@ -824,7 +825,7 @@ fn a_rec_value_called_at_two_arities_installs_curried() {
 /// on the specialised term, not on `h`.
 #[test]
 fn a_specialised_term_that_needs_the_curry_installs() {
-    const TEXT: &str = "(lam (k) (let (u 5) (let (f (lam (a b) (add (add (add k a) b) u))) (if (lt 0 1) (f 1 2) (f 1)))))";
+    const TEXT: &str = "(lam (k) (let (u 5) (let (f (lam (a b) (add (add (add k a) b) u))) (if (lt 0 k) (f 1 2) (let (h (f 1)) (h 2))))))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
     let sp = crate::jit::specialise::specialise(&s, h);

@@ -4,7 +4,7 @@ use super::gate::{applies_like_eval, big, compiled};
 use crate::jit::JitEngine;
 use crate::lang::term::{Hash, TermStore};
 use crate::gate::{gate, Verdict};
-use crate::support::samples::{source, tail_recursive_loop_with_pap_producing_root_self_call_arg, twice_inc_5};
+use crate::support::samples::{source, tail_recursive_loop_with_pap_producing_root_self_call_arg};
 use crate::testing::ins_mutate::{arities, count_call_sites, edit_call_site, mutate, with_record};
 use crate::testing::test_corpus as tc;
 use super::gate_mutants::{arg_instruction_added, arg_instruction_dropped, args_swapped, check_frag, get, konst, rejected_by, SiteEdit};
@@ -36,7 +36,7 @@ fn raw_verdict(b: fn(&mut TermStore) -> Hash) -> (Verdict, usize, String) {
 fn goal_2_targets_are_accepted() {
     type Build = fn(&mut TermStore) -> Hash;
     let targets: [(&str, Build, &[&[i64]]); 3] = [
-        ("twice_inc_5", twice_inc_5, &[&[]]),
+        ("twice_inc_n", tc::twice_inc_n, &[&[5], &[-3]]),
         ("let_bound_factorial_10", tc::let_bound_factorial_10, &[&[]]),
         ("tail_recursive_loop_with_pap_producing_root_self_call_arg", tail_recursive_loop_with_pap_producing_root_self_call_arg, &[&[3], &[0], &[7]]),
     ];
@@ -123,7 +123,7 @@ fn src(text: &'static str) -> Build {
 /// The two Goal 2 targets whose callees the call-site set edits, and the third (the only one with a two-parameter callee).
 fn call_terms() -> Vec<(&'static str, Build)> {
     vec![
-        ("twice_inc_5", Box::new(twice_inc_5)),
+        ("twice_inc_n", Box::new(tc::twice_inc_n)),
         ("let_bound_factorial_10", Box::new(tc::let_bound_factorial_10)),
         ("tail_recursive_loop_with_pap", Box::new(tail_recursive_loop_with_pap_producing_root_self_call_arg)),
     ]
@@ -213,31 +213,37 @@ fn flip_row(frag: CompiledFragment, pos: usize, from: &'static str, to: &'static
 /// Per call site of the three call terms: a wrong callee index, two arguments swapped (only the two-parameter callee has
 /// two), an argument instruction dropped and one added, each `Rejected` at the layer the first run observed, forged
 /// where `build` gives the mutant a statement; and a false callee law, the callee's body edited under its unchanged
-/// source (the spikes' control: twice_inc_5's `add` read as `sub`, let_bound_factorial_10's `mul` as `add`).
+/// source (the spikes' control: twice_inc_n's `add` read as `sub`, let_bound_factorial_10's `mul` as `add`).
 #[test]
 fn call_site_mutants_are_rejected() {
     let mut seen = std::collections::BTreeMap::<&str, usize>::new();
     for (name, b) in call_terms() {
         let subject = subject_of(&b);
         for (kind, label, mutant) in site_mutants(&subject().2) {
-            let layer = if kind == "two arguments swapped" { Layer::Walk } else { Layer::Shape };
+            // twice_inc_n's entry has its callee's arity, so its call aimed at the entry passes the shape layer
+            // and is missed by the pairing (the source calls the callee, the code no one).
+            let layer = match kind {
+                "two arguments swapped" => Layer::Walk,
+                "a wrong callee index" if name == "twice_inc_n" => Layer::Pairing,
+                _ => Layer::Shape,
+            };
             check_frag(&format!("{name}: {label}"), &subject, mutant, layer);
             *seen.entry(kind).or_default() += 1;
         }
     }
-    // every mutator applied: the sites are 1 (twice_inc_5), 2 (let_bound_factorial_10) and 2 (the pap loop)
+    // every mutator applied: the sites are 1 (twice_inc_n), 2 (let_bound_factorial_10) and 2 (the pap loop)
     assert_eq!(seen["a wrong callee index"], 5);
     assert_eq!(seen["two arguments swapped"], 1);
     assert_eq!(seen["an argument instruction dropped"], 5);
     assert_eq!(seen["an argument instruction added"], 5);
-    for (name, b, from, to) in [("twice_inc_5", Box::new(twice_inc_5) as Build, "add", "sub"), ("let_bound_factorial_10", Box::new(tc::let_bound_factorial_10), "mul", "add")] {
+    for (name, b, from, to) in [("twice_inc_n", Box::new(tc::twice_inc_n) as Build, "add", "sub"), ("let_bound_factorial_10", Box::new(tc::let_bound_factorial_10), "mul", "add")] {
         let subject = subject_of(&b);
         check_frag(&format!("{name}: a false callee law ({from} -> {to} in $c0)"), &subject, flip_row(subject().2, 0, from, to), Layer::Walk);
     }
 }
 
 /// The case-13 controls: `call $c0` to `call $f`, which is `Call(0)` to `Call(n)` for the module's `n` callees, on
-/// twice_inc_5 and let_bound_factorial_10.
+/// twice_inc_n and let_bound_factorial_10, each `Rejected` at the layer the first run observed.
 #[test]
 fn case_13_controls_are_rejected() {
     for (name, b) in call_terms().into_iter().take(2) {
@@ -245,7 +251,9 @@ fn case_13_controls_are_rejected() {
         let n = subject().2.entry_pos;
         let mutant = with_record(subject().2, n, |e| Entry { code: mutate(&e.code, &|i| (i == &Ins::Call(0)).then_some(Ins::Call(n))), ..e });
         assert_ne!(mutant.entry().code, subject().2.entry().code, "{name}: the entry holds a Call(0)");
-        check_frag(&format!("{name}: call $c0 -> call $f"), &subject, mutant, Layer::Shape);
+        // the entry of twice_inc_n has its callee's arity: the shape layer passes the self-call, the pairing does not
+        let layer = if name == "twice_inc_n" { Layer::Pairing } else { Layer::Shape };
+        check_frag(&format!("{name}: call $c0 -> call $f"), &subject, mutant, layer);
     }
 }
 
@@ -295,15 +303,15 @@ fn a_local_get_just_inside_width_plus_code_is_not_a_shape_error() {
     });
 }
 
-/// The kernel negative for a call term: twice_inc_5's proof is not a proof of let_bound_factorial_10's statement, nor
+/// The kernel negative for a call term: twice_inc_n's proof is not a proof of let_bound_factorial_10's statement, nor
 /// the reverse (each is a proof of its own).
 #[test]
 fn a_call_terms_proof_does_not_prove_another_statement() {
-    let ((s1, h1, f1), (s2, h2, f2)) = (compiled(&twice_inc_5), compiled(&tc::let_bound_factorial_10));
+    let ((s1, h1, f1), (s2, h2, f2)) = (compiled(&tc::twice_inc_n), compiled(&tc::let_bound_factorial_10));
     big(move || {
         scoped(|| {
             let table = tatic_wasm::wasm::table();
-            let (stmt1, proof1) = build(table, &s1, h1, &f1).expect("twice_inc_5 builds");
+            let (stmt1, proof1) = build(table, &s1, h1, &f1).expect("twice_inc_n builds");
             let (stmt2, proof2) = build(table, &s2, h2, &f2).expect("let_bound_factorial_10 builds");
             let (proof1, proof2) = (proof1.expect("a proof"), proof2.expect("a proof"));
             assert!(holds(&proof1, &stmt1).is_ok() && holds(&proof2, &stmt2).is_ok());

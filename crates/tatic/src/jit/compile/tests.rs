@@ -277,7 +277,8 @@ fn calling_a_closure_reached_through_a_captured_free_variable_compiles() {
 /// already and compiles as it is.
 #[test]
 fn an_inconsistently_called_parameter_matching_its_own_saturating_arity_agrees_with_the_interpreter() {
-    // f's own real arity (2) matches the *taken* branch's own call exactly.
+    // f's own real arity (2) matches one arm's call (`f 1 2`) exactly; the other arm is the let-bound `f 1` then `2`.
+    // The two arities are both live, chosen by the parameter `p`.
     let mut s = TermStore::new();
     let top = inconsistent_arity_saturating_instance(&mut s);
 
@@ -286,10 +287,12 @@ fn an_inconsistently_called_parameter_matching_its_own_saturating_arity_agrees_w
     assert_eq!(*t, crate::jit::specialise::specialise(&s, top).term, "the closed literal is inlined, not curried");
     let frag = c.frag;
     let (mut store, instance) = instantiate(&frag.wat());
-    let func = instance.get_typed_func::<(), i64>(&mut store, "f").unwrap();
-    let compiled = func.call(&mut store, ()).unwrap();
-    assert_eq!(compiled, 3);
-    assert_eq!(compiled, apply_term(&s, top, &[]).unwrap());
+    let func = instance.get_typed_func::<i64, i64>(&mut store, "f").unwrap();
+    for p in [1i64, -1] {
+        let compiled = func.call(&mut store, p).unwrap();
+        assert_eq!(compiled, 3, "p={p}");
+        assert_eq!(compiled, apply_term(&s, top, &[p]).unwrap(), "p={p}");
+    }
 }
 
 #[test]
@@ -573,11 +576,11 @@ fn a_term_with_nothing_to_specialise_compiles_exactly_as_try_compile_does() {
 
 #[test]
 fn a_checked_specialisation_that_does_not_compile_falls_back_to_h() {
-    // `f 10 3 E`, `f = \a b. if 0 < a then \c. .. else \c. ..`, `E` a non-value that is 12287 nodes as a tree and 15 as
-    // a DAG. The specialiser distributes `E` into both arms, so the distributed form, and any curry of it, is over
+    // `f p 3 E`, `f = \a b. if 0 < a then \c. .. else \c. ..`, `E` a non-value over the parameter `p` (so no fold
+    // empties it) that is 12287 nodes as a tree and 15 as a DAG. The specialiser distributes `E` into both arms, so the distributed form, and any curry of it, is over
     // MAX_TREE_NODES as a tree while the source is under it: `try_compile` declines the specialised term and the
     // pipeline compiles `h`.
-    let mut t = String::from("(add 1 2)");
+    let mut t = String::from("(add p 2)");
     let mut half = String::new();
     for i in 0..11 {
         if i == 10 {
@@ -586,7 +589,7 @@ fn a_checked_specialisation_that_does_not_compile_falls_back_to_h() {
         t = format!("(add {t} {t})");
     }
     let mut s = TermStore::new();
-    let h = source(&mut s, &format!("((let (a 10) (lam (b) (if (lt 0 a) (lam (c) (add (add a b) c)) (lam (c) (add (sub a b) c))))) 3 (add {t} {half}))"));
+    let h = source(&mut s, &format!("(lam (p) ((let (a p) (lam (b) (if (lt 0 a) (lam (c) (add (add a b) c)) (lam (c) (add (sub a b) c))))) 3 (add {t} {half})))"));
     assert!(tree_size(&s, h) <= MAX_TREE_NODES, "the source is within the tree cap");
     let sp = crate::jit::specialise::specialise(&s, h);
     assert!(sp.trace.iter().any(|t| matches!(t, crate::verify::spec_check::Step::Dist { .. })));

@@ -103,7 +103,7 @@ pub fn inconsistent_arity_loop_carried_parameter_loop(s: &mut TermStore, iters: 
 
 /// The loop of `closure_typed_loop_carried_parameter_loop` with a two-binder
 /// step `\y z. y + z`, called as `g x 1` by the loop and, at one dead site
-/// (`1 < 0` never holds), as `g x` with the closure it returns applied: `g`
+/// (`n < 0`, never for the counts used), as `g x` with the closure it returns applied: `g`
 /// is called at two arities over a two-argument closure, so the module is
 /// mixed-arity and `compile::build` declines it, and the curry rewrite
 /// (`specialise.rs#curry`) makes it unary. Pinned by `jit/tests.rs`,
@@ -112,7 +112,7 @@ pub fn mixed_arity_closure_loop(s: &mut TermStore, iters: i64) -> Hash {
     source(
         s,
         &format!(
-            "((rec f (n g x) (if (lt 1 0) (let (k (g x)) (k 999)) (if (le n 0) x (f (sub n 1) g (g x 1))))) {iters} (lam (y z) (add y z)) 0)"
+            "((rec f (n g x) (if (lt n 0) (let (k (g x)) (k 999)) (if (le n 0) x (f (sub n 1) g (g x 1))))) {iters} (lam (y z) (add y z)) 0)"
         ),
     )
 }
