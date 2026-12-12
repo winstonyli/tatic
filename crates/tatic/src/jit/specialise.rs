@@ -8,7 +8,7 @@
 //! (`docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`), the
 //! distribute walk in `docs/superpowers/specs/2026-12-11-distribute-step-design.md`.
 
-use crate::verify::spec_check::{MAX_NODES, MAX_STEPS, Step};
+use crate::verify::spec_check::{Kind, MAX_NODES, MAX_STEPS, Step};
 use crate::jit::shape::{peel_abs, unwind_app_spine as unwind};
 use crate::lang::term::{Hash, Term, TermStore};
 use hashbrown::{HashMap, HashSet};
@@ -70,7 +70,7 @@ pub fn specialise(store: &TermStore, h: Hash) -> Specialised {
             if size(&s, next) > MAX_NODES {
                 break 'spines;
             }
-            trace.push(Step::BetaV { redex });
+            trace.push(Step { kind: Kind::BetaV, redex });
             cur = next;
             head = contracted;
             // The pass rewrote every occurrence of `redex`, including any
@@ -136,7 +136,7 @@ fn next_dist(s: &TermStore, t: Hash, a: Hash, seen: &mut HashSet<Hash>) -> Optio
 }
 
 /// Distributes the arguments of the `if`-headed spine `App^n(head, args)` of `cur` into its arms, one argument at a
-/// time, one `Step::Dist` per `if` under that argument, outermost first. For argument `i` the walk starts at
+/// time, one `Kind::Dist` step per `if` under that argument, outermost first. For argument `i` the walk starts at
 /// `t = App(head, args[i])` and always reads the next redex off the current `t`: a step rewrites every occurrence of
 /// its redex, in `cur`, in `t` and in the arguments still to come. `Ok` is the term with every argument through, `Err`
 /// the term after the last step a limit (`MAX_STEPS`, `MAX_NODES`) allowed; the trace so far is a valid prefix.
@@ -153,7 +153,7 @@ fn distribute(s: &mut TermStore, mut cur: Hash, mut head: Hash, args: &[Hash], t
             if size(s, next) > MAX_NODES {
                 return Err(cur);
             }
-            trace.push(Step::Dist { redex });
+            trace.push(Step { kind: Kind::Dist, redex });
             cur = next;
             let mut memo = HashMap::new();
             t = replace(s, t, redex, contracted, &mut memo);
@@ -498,7 +498,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
                 let next = replace(out, t, redex, r, &mut HashMap::new());
                 if next != t {
                     debug_assert!(eta_shape(out, redex, n), "the redex to contract breaks a D2 precondition");
-                    steps.push(Step::Eta { redex });
+                    steps.push(Step { kind: Kind::Eta, redex });
                     t = next;
                 }
             }
@@ -575,7 +575,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
         stack.extend(to.resolve(t).subterms().map(|(c, _)| (c, false)));
     }
     let mut trace: Vec<Step> =
-        order.into_iter().rev().filter(|&t| inserted(&to, id, t)).map(|redex| Step::BetaV { redex }).collect();
+        order.into_iter().rev().filter(|&t| inserted(&to, id, t)).map(|redex| Step { kind: Kind::BetaV, redex }).collect();
     trace.extend(etas);
     if trace.is_empty() || trace.len() > MAX_STEPS || size(&to, term) > MAX_NODES {
         return None;
@@ -599,19 +599,19 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
     let mut s = TermStore::new();
     let mut cur = import(store, &mut s, h, &mut HashMap::new());
     for step in trace {
-        let redex = step.redex();
+        let redex = step.redex;
         if !contains(&s, cur, redex, &mut HashSet::new()) {
             return None;
         }
         let &Term::App(f, a) = s.resolve(redex) else { return None };
-        let contracted = match (step, s.resolve(f)) {
-            (Step::BetaV { .. }, &Term::Abs(body)) => {
+        let contracted = match (step.kind, s.resolve(f)) {
+            (Kind::BetaV, &Term::Abs(body)) => {
                 if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
                     return None;
                 }
                 instantiate(&mut s, body, a)
             }
-            (Step::Dist { .. }, Term::If(..)) => dist_contract(&mut s, redex),
+            (Kind::Dist, Term::If(..)) => dist_contract(&mut s, redex),
             _ => return None,
         };
         cur = replace(&mut s, cur, redex, contracted, &mut HashMap::new());

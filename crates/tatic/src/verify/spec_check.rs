@@ -41,33 +41,31 @@ pub const MAX_STEPS: usize = 256;
 /// stops here too.
 pub const MAX_NODES: usize = 4096;
 
-/// One certificate step.
+/// One certificate step: a kind of contraction and the node it contracts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Step {
-    /// Contract the βv redex `redex`, an `App(Abs(body), value)`, to
+pub struct Step {
+    pub kind: Kind,
+    pub redex: Hash,
+}
+
+/// The kinds of contraction; each is documented as the contraction of `Step::redex`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    /// Contract the βv redex, an `App(Abs(body), value)`, to
     /// `body[0 := value]`. Every occurrence in the current term is
     /// rewritten in one pass; occurrences the contraction itself creates
     /// are not rewritten.
-    BetaV { redex: Hash },
-    /// Contract the η redex `redex`, `\x1 .. xn. R x1 .. xn` (exactly n leading
+    BetaV,
+    /// Contract the η redex, `\x1 .. xn. R x1 .. xn` (exactly n leading
     /// binders, then `App^n(R, Var(n-1), .., Var(0))`, R a literal `Rec` whose
     /// inner term has exactly n leading binders, n >= 1, and R mentions none
     /// of the n binders), to R shifted down by n. Every occurrence is
     /// rewritten in one pass, as for `BetaV`.
-    Eta { redex: Hash },
-    /// Distribute the argument of the `if`-headed call `redex`, an
+    Eta,
+    /// Distribute the argument of the `if`-headed call, an
     /// `App(If(c, t, e), a)`, into the arms: `If(c, App(t, a), App(e, a))`.
     /// Every occurrence is rewritten in one pass, as for `BetaV`.
-    Dist { redex: Hash },
-}
-
-impl Step {
-    /// The redex this step contracts, whatever its kind.
-    pub fn redex(self) -> Hash {
-        match self {
-            Step::BetaV { redex } | Step::Eta { redex } | Step::Dist { redex } => redex,
-        }
-    }
+    Dist,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,14 +97,14 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
     let mut s = TermStore::new();
     let mut cur = copy(store, &mut s, h, &mut HashMap::new());
     for (i, step) in trace.iter().enumerate() {
-        let redex = step.redex();
+        let redex = step.redex;
         if !occurs(&s, cur, redex) {
             return fail(i, "redex does not occur in the current term");
         }
-        let contracted = match *step {
-            Step::BetaV { redex } => beta_v(&mut s, redex),
-            Step::Eta { redex } => eta(&mut s, redex),
-            Step::Dist { redex } => dist(&mut s, redex),
+        let contracted = match step.kind {
+            Kind::BetaV => beta_v(&mut s, redex),
+            Kind::Eta => eta(&mut s, redex),
+            Kind::Dist => dist(&mut s, redex),
         };
         let contracted = match contracted {
             Ok(r) => r,

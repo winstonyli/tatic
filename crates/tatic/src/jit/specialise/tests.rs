@@ -336,7 +336,7 @@ fn curry_declines_an_open_or_oversized_base() {
 }
 
 fn eta_count(c: &Specialised) -> usize {
-    c.trace.iter().filter(|t| matches!(t, Step::Eta { .. })).count()
+    c.trace.iter().filter(|t| t.kind == Kind::Eta).count()
 }
 
 #[test]
@@ -425,7 +425,7 @@ fn curry_declines_expansions_past_the_step_cap() {
 
 /// The trace as one letter per step: B (βv), E (η), D (distribute).
 fn kinds(trace: &[Step]) -> String {
-    trace.iter().map(|t| match t { Step::BetaV { .. } => 'B', Step::Eta { .. } => 'E', Step::Dist { .. } => 'D' }).collect()
+    trace.iter().map(|t| match t.kind { Kind::BetaV => 'B', Kind::Eta => 'E', Kind::Dist => 'D' }).collect()
 }
 
 /// `(source, its specialised form, the trace's kinds, the entry arity when the source is typed)`.

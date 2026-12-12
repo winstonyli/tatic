@@ -119,7 +119,7 @@ pub(crate) enum Shape {
     /// An application headed by anything else (a literal, a primitive, an
     /// `If`, a combinator that doesn't peel to a function): outside every
     /// fragment. The specialiser distributes an `If`-headed call's arguments
-    /// into its arms (`verify/spec_check.rs`, `Step::Dist`), so such a call
+    /// into its arms (`verify/spec_check.rs`, `Kind::Dist`), so such a call
     /// reaches a reader only when no checked specialisation removed it (a
     /// limit cut the trace, or the specialiser left the source alone: over
     /// `MAX_NODES` or open).

@@ -592,7 +592,7 @@ fn a_checked_specialisation_that_does_not_compile_falls_back_to_h() {
     let h = source(&mut s, &format!("(lam (p) ((let (a p) (lam (b) (if (lt 0 a) (lam (c) (add (add a b) c)) (lam (c) (add (sub a b) c))))) 3 (add {t} {half})))"));
     assert!(tree_size(&s, h) <= MAX_TREE_NODES, "the source is within the tree cap");
     let sp = crate::jit::specialise::specialise(&s, h);
-    assert!(sp.trace.iter().any(|t| matches!(t, crate::verify::spec_check::Step::Dist { .. })));
+    assert!(sp.trace.iter().any(|t| t.kind == crate::verify::spec_check::Kind::Dist));
     assert_eq!(crate::verify::spec_check::check(&s, h, &sp.trace, sp.term), Ok(()));
     assert!(tree_size(&sp.store, sp.term) > MAX_TREE_NODES, "h' is within the tree cap; this test needs a larger E");
     assert!(crate::jit::specialise::curry(&sp.store, sp.term).is_none_or(|c| tree_size(&c.store, c.term) > MAX_TREE_NODES));

@@ -444,7 +444,7 @@ fn is_permutation(a: &[crate::verify::spec_check::Step], b: &[crate::verify::spe
 /// adjacent steps swapped are tolerated only when `check` accepts them (a valid reordering).
 #[test]
 fn every_mutated_curry_trace_is_rejected_unless_it_reorders_the_same_steps() {
-    use crate::verify::spec_check::{check, Step};
+    use crate::verify::spec_check::{check, Kind, Step};
     let expansions = tc::rec_expansions().into_iter().map(|(name, src, _)| {
         let mut s = TermStore::new();
         let h = crate::support::samples::source(&mut s, &src);
@@ -468,12 +468,12 @@ fn every_mutated_curry_trace_is_rejected_unless_it_reorders_the_same_steps() {
                 reorderings += 1;
             }
         }
-        let targets: Vec<_> = t.iter().map(|s| s.redex()).chain([c.term]).collect();
+        let targets: Vec<_> = t.iter().map(|s| s.redex).chain([c.term]).collect();
         for (i, step) in t.iter().enumerate() {
-            let Step::Eta { redex } = *step else { continue };
+            let Step { kind: Kind::Eta, redex } = *step else { continue };
             for &other in targets.iter().filter(|&&u| u != redex) {
                 let mut m = t.clone();
-                m[i] = Step::Eta { redex: other };
+                m[i] = Step { redex: other, ..*step };
                 must_reject.push((m, format!("retargeting step {i}")));
             }
         }

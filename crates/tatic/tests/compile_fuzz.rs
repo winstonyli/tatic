@@ -462,7 +462,7 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
         if !sp.trace.is_empty() {
             specialised += 1;
         }
-        if sp.trace.iter().any(|t| matches!(t, spec_check::Step::Dist { .. })) {
+        if sp.trace.iter().any(|t| t.kind == spec_check::Kind::Dist) {
             distributed += 1;
         }
         let c = compile::compile_specialised(&s, h);

@@ -157,7 +157,7 @@ pub(crate) fn expand_shorthand(src: &str) -> String {
         .replace("R3", "(rec g (b c d) (if (le b 0) (add c d) (g (sub b 1) (add c 1) d)))")
 }
 
-/// Every shape of a `Rec` under-application curry expands (spec D1): name, source, and the number of `Step::Eta` in
+/// Every shape of a `Rec` under-application curry expands (spec D1): name, source, and the number of `Kind::Eta` steps in
 /// curry's trace. An eta redex depends only on R and its arity, so the count is the number of distinct Rs, and two
 /// expansions of one R share a step.
 pub(crate) fn rec_expansions() -> Vec<(&'static str, String, usize)> {

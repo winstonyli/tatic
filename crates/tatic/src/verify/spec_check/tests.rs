@@ -2,7 +2,7 @@ use super::*;
 use crate::lang::term::PrimOp;
 
 fn one_step(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
-    check(s, h, &[Step::BetaV { redex }], claimed)
+    check(s, h, &[Step { kind: Kind::BetaV, redex }], claimed)
 }
 
 #[test]
@@ -127,15 +127,6 @@ fn an_empty_trace_accepts_only_the_source_term() {
 }
 
 #[test]
-fn step_redex_names_the_redex_of_every_kind() {
-    let mut s = TermStore::new();
-    let r = s.lit(1);
-    assert_eq!(Step::BetaV { redex: r }.redex(), r);
-    assert_eq!(Step::Eta { redex: r }.redex(), r);
-    assert_eq!(Step::Dist { redex: r }.redex(), r);
-}
-
-#[test]
 fn rejects_a_non_value_argument() {
     // (\x. 0) A for A an App, a Prim and an If: none are values.
     let mut s = TermStore::new();
@@ -186,7 +177,7 @@ fn rejects_traces_and_terms_over_the_limits() {
     let (v0, one) = (s.var(0), s.lit(1));
     let id = s.abs(v0);
     let r = s.app(id, one);
-    let long = vec![Step::BetaV { redex: r }; MAX_STEPS + 1];
+    let long = vec![Step { kind: Kind::BetaV, redex: r };MAX_STEPS + 1];
     assert_eq!(check(&s, r, &long, one).unwrap_err().reason, "trace longer than MAX_STEPS");
     // A chain of MAX_NODES distinct Adds has more than MAX_NODES nodes.
     let mut big = one;
@@ -228,15 +219,6 @@ fn bump_one_leaf(s: &mut TermStore, t: Hash) -> Option<Hash> {
     Some(replace_all(s, t, leaf, bumped, &mut HashMap::new()))
 }
 
-/// `step`'s kind on another redex.
-fn retargeted(step: Step, redex: Hash) -> Step {
-    match step {
-        Step::BetaV { .. } => Step::BetaV { redex },
-        Step::Eta { .. } => Step::Eta { redex },
-        Step::Dist { .. } => Step::Dist { redex },
-    }
-}
-
 #[test]
 fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim() {
     // the corpus holds distribute steps for the mutants below to act on
@@ -244,7 +226,7 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
         crate::support::samples::corpus()
             .into_iter()
             .find(|(n, ..)| *n == name)
-            .map(|(_, s, h)| crate::jit::specialise::specialise(&s, h).trace.iter().filter(|t| matches!(t, Step::Dist { .. })).count())
+            .map(|(_, s, h)| crate::jit::specialise::specialise(&s, h).trace.iter().filter(|t| t.kind == Kind::Dist).count())
     };
     assert!(dists("over_application_if_between_closures") > Some(0));
     assert!(dists("tail_recursive_loop_with_if_between_closures_self_call_arg") > Some(0));
@@ -295,10 +277,10 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
         // retargeted trace itself reaches the claim.
         let subs = subterms(&s, h);
         for i in 0..t.len() {
-            let (Step::BetaV { redex } | Step::Dist { redex }) = t[i] else { continue };
+            let Step { kind: Kind::BetaV | Kind::Dist, redex } = t[i] else { continue };
             for &other in subs.iter().filter(|&&u| u != redex).take(8) {
                 let mut m = t.clone();
-                m[i] = retargeted(t[i], other);
+                m[i] = Step { redex: other, ..t[i] };
                 if check(&s, h, &m, sp.term).is_ok() {
                     tolerated[2] += 1;
                     assert_eq!(
@@ -328,7 +310,7 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
 }
 
 fn one_eta(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
-    check(s, h, &[Step::Eta { redex }], claimed)
+    check(s, h, &[Step { kind: Kind::Eta, redex }], claimed)
 }
 
 /// `rec f n acc = if n <= 0 then acc else f (n - 1) (n * acc)`, with `extra` added to the base case's `acc` when given
@@ -459,7 +441,7 @@ fn an_eta_step_over_a_shared_doubling_chain_is_prompt() {
 }
 
 fn one_dist(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
-    check(s, h, &[Step::Dist { redex }], claimed)
+    check(s, h, &[Step { kind: Kind::Dist, redex }], claimed)
 }
 
 /// `(if c t e) a` and its distributed form `if c (t a) (e a)`, built in `s`.
