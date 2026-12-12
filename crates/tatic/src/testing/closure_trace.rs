@@ -9,7 +9,7 @@
 //! tree (`Tracer::build`: its own peel, its own application spine, its own self-call rule), the lambda occurrences and the
 //! call sites are numbered by this file's own walk, and the tree is run by this file's own curried evaluator (the
 //! semantics of `lang::eval`, re-written over the tree). What is shared: `TermStore::resolve` and `Term` (the term
-//! language itself) and `PrimOp::row` (an operator's value), none of which says anything about closures.
+//! language itself) and `PrimOp::value` (an operator's value), none of which says anything about closures.
 //!
 //! The mapping. A dynamic call is `(owner, ordinal, callee)`: the position of the lambda whose body made the call, the
 //! call's number in that owner's emission order, and the position of the lambda it entered. Positions are the reading's
@@ -378,7 +378,7 @@ impl Runner<'_> {
             Node::Prim(op, a, b) => {
                 let (a, b) = (self.ev(owner, env, a)?, self.ev(owner, env, b)?);
                 let (Value::Int(x), Value::Int(y)) = (a, b) else { return Err(Stop::Err(EvalError::TypeError)) };
-                op.row().value.expect("a 2-to-1 row has a value")(64, x, y).map(Value::Int).ok_or(Stop::Err(EvalError::DivisionError))
+                op.value(x, y).map(Value::Int).ok_or(Stop::Err(EvalError::DivisionError))
             }
             Node::If(c, t, e) => {
                 let c = self.int(owner, env, c)?;

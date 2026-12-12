@@ -37,6 +37,9 @@ the history (`git tag -n99`).
 - An exe reads no file from its build tree, so a copied exe runs anywhere: data it needs is baked in (`include_str!`, as
   church-bv's held-out files are). `bash scripts/check/manifest_dir_check.sh` fails on `env!("CARGO_MANIFEST_DIR")` in a
   tracked `crates/` `.rs` file outside test files and `#[cfg(test)]` items (no allowlist; `manifest_dir_check_check.sh` tests it).
+- An operator's value is `PrimOp::value`, the one function `eval`, the fold step's checker and the specialiser call.
+  `bash scripts/check/row_value_check.sh` fails on `row().value` in a tracked `crates/` `.rs` file other than
+  `crates/tatic/src/lang/term.rs` (no allowlist; `row_value_check_check.sh` tests it).
 - Before rerunning an exe built at an older commit (a saved arm, a worktree build), read `git log <commit>..main` for
   fixes to the code it runs, and build with them when they keep answers. The b1 arm on 8482070's exes hung in
   `embeds` for 12 h after a5cb874 had fixed it (`docs/tier-cycle/`, "A join budget for the mines alone").

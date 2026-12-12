@@ -213,8 +213,7 @@ fn apply_step(store: &TermStore, f: Value, arg: Value) -> Result<(Env, Hash), Ev
 }
 
 fn apply_prim(op: PrimOp, x: i64, y: i64) -> Result<Value, EvalError> {
-    // The operator's row runs its value, `None` outside its domain (`/` and `%` need `y != 0`, and `/` not `MIN / -1`).
-    op.row().value.expect("a 2-to-1 row has a value")(64, x, y).map(Value::Int).ok_or(EvalError::DivisionError)
+    op.value(x, y).map(Value::Int).ok_or(EvalError::DivisionError)
 }
 
 fn apply_value(store: &TermStore, f: Value, arg: Value) -> Result<Value, EvalError> {

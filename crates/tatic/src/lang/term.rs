@@ -35,6 +35,13 @@ impl PrimOp {
         ROWS.get_or_init(|| PrimOp::ALL.map(|p| tatic_wasm::wasm::table().row(p.name()).expect("every operator has a row")))[self as usize]
     }
 
+    /// The operator's value on `x` and `y` at width 64, the row's own value function: `None` outside the operator's
+    /// domain (`div` and `mod` by zero, `div` of the least integer by -1). `eval`, the fold step's checker and the
+    /// specialiser call this one function, so a fold agrees with `eval` by construction.
+    pub fn value(self, x: i64, y: i64) -> Option<i64> {
+        self.row().value.expect("a 2-to-1 row has a value")(64, x, y)
+    }
+
     /// The name of the machine row that runs this operator (`tatic_wasm::wasm::table`); `div` and `mod` are partial rows
     /// (`i64.div_s` and `i64.rem_s` trap where the source errors).
     pub fn name(self) -> &'static str {
@@ -242,6 +249,28 @@ impl TermStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The rows' values at width 64: wrapping `add`, truncating `div`, `mod` with the dividend's sign, comparisons as
+    /// 1 or 0, and `None` outside the domain.
+    #[test]
+    fn prim_op_value_is_the_rows_value_at_width_64() {
+        for (op, x, y, want) in [
+            (PrimOp::Add, 7, 2, Some(9)),
+            (PrimOp::Add, i64::MAX, 1, Some(i64::MIN)),
+            (PrimOp::Sub, 2, 7, Some(-5)),
+            (PrimOp::Mul, -3, 4, Some(-12)),
+            (PrimOp::Div, -7, 2, Some(-3)),
+            (PrimOp::Mod, -7, 2, Some(-1)),
+            (PrimOp::Lt, 2, 7, Some(1)),
+            (PrimOp::Le, 7, 7, Some(1)),
+            (PrimOp::Eq, 7, 2, Some(0)),
+            (PrimOp::Div, 7, 0, None),
+            (PrimOp::Mod, 7, 0, None),
+            (PrimOp::Div, i64::MIN, -1, None),
+        ] {
+            assert_eq!(op.value(x, y), want, "{op:?} {x} {y}");
+        }
+    }
 
     #[test]
     fn structurally_identical_terms_share_a_hash() {
