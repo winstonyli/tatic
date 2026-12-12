@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # A fold step: literal operators and literal branches
@@ -85,7 +85,7 @@ assertion, so its loop has not run on a trace with fold steps.
 
 ## Decisions (and the options they beat)
 
-**D1. The step folds one node** (open: the user's call). `Step::Fold { redex }`: `redex` is a
+**D1. The step folds one node** (decided 2026-12-11, f1). `Step::Fold { redex }`: `redex` is a
 `Prim(op, Lit x, Lit y)` where the operator has a value, contracted to that literal, or an `If(Lit k, t, e)`,
 contracted to its taken arm.
 
@@ -104,7 +104,7 @@ contracted to its taken arm.
   prefix (the pipeline compiles it or falls back), so a longer one loses specialisation, not correctness.
   `MAX_STEPS` stays.
 
-**D2. The operator's value comes from `lang::term`** (open: the user's call).
+**D2. The operator's value comes from `lang::term`** (decided 2026-12-11, g1).
 `PrimOp::value(self, x: i64, y: i64) -> Option<i64>` in `crates/tatic/src/lang/term.rs` is the row's value at width
 64. `eval.rs#apply_prim` and `crates/tatic/src/testing/closure_trace.rs`'s operator arm become calls to it, and the
 checker and the specialiser call it too.
@@ -119,7 +119,7 @@ checker and the specialiser call it too.
 - Guard, in the same commit: a new `row_value_check.sh` under `scripts/check/` (with its own test) fails on
   `row().value` in a tracked `crates/` `.rs` file other than `lang/term.rs`.
 
-**D3. `Step` becomes a kind and a redex** (open: the user's call). `struct Step { kind: Kind, redex: Hash }` with
+**D3. `Step` becomes a kind and a redex** (decided 2026-12-11, h1). `struct Step { kind: Kind, redex: Hash }` with
 `enum Kind { BetaV, Eta, Dist }`, as its own commit before the fold is added. A fourth kind is then one `Kind`
 variant, one arm in `check`'s dispatch and one in the oracle's; `Step::redex`'s match and the tests' `retargeted`
 go.
@@ -127,7 +127,7 @@ go.
 - Beats a fourth variant on the enum as it is: every kind carries the same one field, and each new kind adds an arm
   to `Step::redex`, `retargeted` and every pattern that only wants the redex.
 - Beats a bare redex hash (decided against, s1 in `PARKED.md`, "The checker's `Step` as a bare redex hash"): the
-  kind stays named in the trace. This spec writes `Step::Fold { redex }` for the fold's step under either shape.
+  kind stays named in the trace. This spec writes `Step::Fold { redex }` for `Step { kind: Kind::Fold, redex }`.
 
 ## Architecture
 

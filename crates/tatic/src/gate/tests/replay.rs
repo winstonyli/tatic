@@ -4,8 +4,8 @@
 //! `TATIC_REPLAY_IN=<census.tsv> TATIC_REPLAY_OUT=<out.tsv> [TATIC_REPLAY_BUDGET=<work>] [TATIC_REPLAY_PIPELINE=1] cargo
 //! test -p tatic --lib -j 4 -- --ignored census_replay`. With `TATIC_REPLAY_PIPELINE` set, each term goes through
 //! `compile_specialised` and the gate checks the term it installs; each row then ends with the form installed
-//! (`specialised` or `source`) and the tree size of the specialiser's own term (0 when its trace is empty), so a term
-//! that fell back to its source past the tree cap can be counted.
+//! (`specialised` or `source`), the tree size of the specialiser's own term (0 when its trace is empty), so a term
+//! that fell back to its source past the tree cap can be counted, and the length of the specialiser's trace.
 
 use std::io::Write;
 
@@ -20,8 +20,9 @@ fn cell(s: &str) -> String {
 
 /// `(verdict, reason, work, wasm bytes)` of the term `text`, parsed and compiled and gated on a checker-sized stack:
 /// `NotCompiled` where `try_compile` declines. With `pipeline`, it compiles through `compile_specialised` and gates the
-/// term that installs (the specialised one if any, else the source); the last cell is then `\t<form>\t<tree>`, the
-/// form installed and the tree size of the specialiser's term (0 for an empty trace), and empty otherwise.
+/// term that installs (the specialised one if any, else the source); the last cell is then `\t<form>\t<tree>\t<steps>`,
+/// the form installed, the tree size of the specialiser's term (0 for an empty trace) and the length of its trace, and
+/// empty otherwise.
 fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, String, u64, usize, String) {
     let (text, want) = (text.to_string(), want.to_string());
     std::thread::Builder::new()
@@ -34,13 +35,14 @@ fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, Strin
             let compiled = if pipeline {
                 let sp = crate::jit::specialise::specialise(&s, h);
                 let tree = if sp.trace.is_empty() { 0 } else { crate::jit::compile::tree_size(&sp.store, sp.term) };
+                let steps = sp.trace.len();
                 compile_specialised(&s, h).map(|c| match c.specialised {
                     Some((ps, pt)) => {
-                        tail = format!("\tspecialised\t{tree}");
+                        tail = format!("\tspecialised\t{tree}\t{steps}");
                         (ps, pt, c.frag)
                     }
                     None => {
-                        tail = format!("\tsource\t{tree}");
+                        tail = format!("\tsource\t{tree}\t{steps}");
                         (s, h, c.frag)
                     }
                 })
@@ -63,7 +65,7 @@ fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, Strin
         .unwrap_or_else(|_| ("Panicked".into(), String::new(), 0, 0, String::new()))
 }
 
-/// Writes `hash\tverdict\treason\twork\twasm_bytes` (and, through the pipeline, `\tform\ttree`) for each row of `TATIC_REPLAY_IN` (the hash first, the printed term
+/// Writes `hash\tverdict\treason\twork\twasm_bytes` (and, through the pipeline, `\tform\ttree\tsteps`) for each row of `TATIC_REPLAY_IN` (the hash first, the printed term
 /// last, tab-separated) to `TATIC_REPLAY_OUT`; the budget is `TATIC_REPLAY_BUDGET`, else `MAX_GATE_WORK`.
 #[test]
 #[ignore = "reads TATIC_REPLAY_IN; a replay of a census, not a check"]
@@ -94,5 +96,8 @@ fn a_pipeline_replay_gates_the_term_the_pipeline_installs() {
     let (verdict, why, work, bytes, tail) = replay(&text, &hex, MAX_GATE_WORK, true);
     assert_eq!((verdict.as_str(), why.as_str()), ("Accepted", ""));
     assert!(tail.starts_with("\tspecialised\t") && tail != "\tspecialised\t0", "{tail:?}");
+    let steps = crate::jit::specialise::specialise(&s, h).trace.len();
+    assert_eq!(tail.split('\t').count(), 4, "form, tree and trace length: {tail:?}");
+    assert_eq!(tail.rsplit('\t').next(), Some(steps.to_string().as_str()), "{tail:?}");
     assert!(work > 0 && bytes > 0, "work {work}, bytes {bytes}");
 }
