@@ -226,7 +226,13 @@ entry's walk, by where the copied argument sits:
 With a call in one arm the walk's steps double (97 to 203; 177 with a call in each arm). Why is inferred from the
 memo's miss counts (10, 22, 14 in the first three rows), no counter shows it: the source and the machine both carry
 the rest of the function in each arm, and the walk's memo of continuations (`sim.rs#cont_rel`, keyed on binder depth
-and the two terms) does not match under the call's two binders, so the rest is walked again. It is next to the copied
+and the two terms) does not match under the call's two binders, so the rest is walked again. That inference was tested the same
+day and found no plain depth miss (m4, run `2026-12-12-m4-misses`): of the memo's misses over the whole
+proof (27, 41 and 35 for the three rows, where the entry's own are the 10, 22 and 14 above) no earlier pair equals
+the missed one after shifting to its depth; the counter was not run on a pair it should catch. A continuation that differs in
+the values it captured is not seen by that test. By kernel worker (m3, run `2026-12-12-m3-kinds`) the proof's
+624552 is 323413 of `shift`, 195098 of `whnf` steps and 106041 of `instantiate`; both are followed up in
+`docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`. It is next to the copied
 continuation of `PARKED.md`, "A join continuation at a non-tail `If`", and not shown to be the same thing. A step's
 work is not constant either (the 90-step row costs 246710, the 97-step row 162385), so the count of steps does not give the work;
 that a step's `whnf` grows with the term still to run is inferred from these rows and the earlier ablations, not
