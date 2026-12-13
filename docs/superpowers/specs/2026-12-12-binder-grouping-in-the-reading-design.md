@@ -189,7 +189,7 @@ lines out, `strip` stays while `I` exists); the generators cannot emit a term th
 demand is the 10 hand-written terms, all of which fail to compile without it.
 
 2026-12-13: the lean `Rec` expansion is built (task i4, in `crates/tatic/src/jit/specialise.rs#curry`): `expand` records
-each eta redex when it builds it and the trace emits them outermost first after the `I` steps; `contract`, `eta_shape`,
+each eta redex when it builds it and the trace emits them after the `I` steps, largest first, so a redex comes before any it holds (build order reversed, the first cut, fails when a later expansion equals a lifted inner one: the whole-branch review's finding, fixed with a test); `contract`, `eta_shape`,
 the replay and the `rs` bookkeeping are gone, and the checker is the only replay. `compile_curried` keeps its bad-trace
 alarm, and `curry` still returns `None` for a base that holds an `I (\..)` or an eta redex of its own (a scan of the base).
 

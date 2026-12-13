@@ -407,8 +407,8 @@ fn size(s: &TermStore, t: Hash) -> usize {
 ///
 /// The returned trace runs the other way from `specialise`'s: from the rewritten `term` back to `base`, one `BetaV`
 /// per distinct inserted redex `App(I, Abs ..)`, parents first, then one `Eta` per distinct expansion, each redex
-/// `\x1 .. xn. R x1 .. xn` recorded when `expand` built it, outermost first, so `check(&c.store, c.term, &c.trace, base)`
-/// certifies it. There is no replay here: the checker is the replay. `None` when the base is over `MAX_NODES` or open
+/// `\x1 .. xn. R x1 .. xn` recorded when `expand` built it, a redex before any redex it holds, so
+/// `check(&c.store, c.term, &c.trace, base)` certifies it. There is no replay here: the checker is the replay. `None` when the base is over `MAX_NODES` or open
 /// (the checker would reject it whatever the trace), when the base holds an `I (\..)` or an expansion's eta redex of its
 /// own (the checker would contract it too and miss the base; a base `I e` with `e` not a lambda is kept and certifies),
 /// when nothing is inserted, or when the result needs more than `MAX_STEPS` steps or is over `MAX_NODES`.
@@ -502,7 +502,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
         let n = rec_binders(from, r).expect("`expand` takes a `Rec`") as u32;
         let rewritten = rec(from, cx, r);
         // The eta redex as the checker will find it: after the `BetaV` steps have removed every `I`, and before any
-        // `Eta` step has removed an inner expansion's wrapper (the steps run outermost first).
+        // `Eta` step has removed an inner expansion's wrapper (a redex's step runs before those of the redexes in it).
         let stripped = strip(&cx.to, &mut cx.out, cx.id, rewritten, &mut cx.smemo);
         let mut redex = lift(&mut cx.out, stripped, n, 0, &mut HashMap::new());
         for j in (0..n).rev() {
@@ -557,6 +557,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
     // A base that holds an `I (\..)` or an expansion's eta redex of its own: the checker would contract it too and miss
     // the base, so there is nothing to certify. A held redex is compared as the checker meets it, rewritten and
     // stripped: its `Rec` may hold under-applications, which the base has unexpanded and the recorded redex expanded.
+    let recorded: HashSet<Hash> = cx.etas.iter().copied().collect();
     let mut held = HashSet::new();
     let mut stack = vec![base];
     while let Some(t) = stack.pop() {
@@ -569,13 +570,13 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
         if matches!(from.resolve(t), Term::Abs(_)) {
             let rewritten = go(from, &mut cx, t, false);
             let met = strip(&cx.to, &mut cx.out, cx.id, rewritten, &mut cx.smemo);
-            if cx.etas.contains(&met) {
+            if recorded.contains(&met) {
                 return None;
             }
         }
         stack.extend(from.resolve(t).subterms().map(|(c, _)| c));
     }
-    let Cx { to, id, etas, .. } = cx;
+    let Cx { to, out, id, mut etas, .. } = cx;
     // Every node once, children before parents; reversed, parents come first, so contracting one inserted redex
     // leaves every later one's hash intact.
     let mut order = Vec::new();
@@ -594,9 +595,11 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
     }
     let mut trace: Vec<Step> =
         order.into_iter().rev().filter(|&t| inserted(&to, id, t)).map(|redex| Step { kind: Kind::BetaV, redex }).collect();
-    // The `Eta` steps follow, outermost first: `go` builds an inner expansion before the one around it, so reversed,
-    // every redex precedes the redexes inside it (contracting an outer one leaves each inner one's hash intact).
-    trace.extend(etas.into_iter().rev().map(|redex| Step { kind: Kind::Eta, redex }));
+    // The `Eta` steps follow, largest redex first: a redex has more nodes than any term in it, so each precedes the
+    // redexes it holds, and contracting it leaves their hashes intact. Build order does not give this: a redex built
+    // later can equal an inner redex as an earlier one holds it, lifted.
+    etas.sort_by_key(|&r| std::cmp::Reverse(size(&out, r)));
+    trace.extend(etas.into_iter().map(|redex| Step { kind: Kind::Eta, redex }));
     if trace.is_empty() || trace.len() > MAX_STEPS || size(&to, term) > MAX_NODES {
         return None;
     }

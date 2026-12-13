@@ -384,6 +384,25 @@ fn curry_orders_nested_eta_steps_outermost_first() {
 }
 
 #[test]
+fn curry_orders_eta_steps_by_containment_not_by_build_order() {
+    // `q` mentions `z`, so its expansion inside `f`'s is lifted in `f`'s redex; five binders deeper the same expansion
+    // is that lifted term. Whichever is built last, the step for `f`'s redex must come before it.
+    let q = "(rec q (a b) (if (le a 0) (add b z) (q (sub a 1) b)))";
+    let a = format!("(let (h ((rec f (n acc) (if (le n 0) (let (k ({q} n)) (k acc)) (f (sub n 1) acc))) 3)) (h 1))");
+    let b = format!("((lam (p1 p2 p3 p4 p5) (let (k ({q} p1)) (k p2))) 1 2 3 4 5)");
+    for src in [format!("(lam (z) (add {a} {b}))"), format!("(lam (z) (add {b} {a}))")] {
+        let (s, h) = parsed(&src);
+        // not `curried_checked`: it counts distinct `Rec`s, and the lift makes two of the base's `q`s one term
+        let c = curry(&s, h).expect("curry rewrites it");
+        assert_eq!(check(&c.store, c.term, &c.trace, h), Ok(()), "{src}");
+        assert_eq!(eta_count(&c), 3, "{src}");
+        for args in [[2], [7]] {
+            assert_eq!(crate::lang::eval::apply_term(&c.store, c.term, &args), crate::lang::eval::apply_term(&s, h, &args));
+        }
+    }
+}
+
+#[test]
 fn curry_leaves_what_is_not_an_under_application() {
     for src in [
         // the entry rec itself

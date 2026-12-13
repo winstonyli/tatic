@@ -196,13 +196,13 @@ mod tests {
     fn closure_call(head: Ins, s: i64) -> Vec<Ins> {
         vec![
             head,
-            Ins::at("local.set", s),
-            Ins::at("local.get", s),
-            Ins::at("const", 32),
+            Ins::set(s),
+            Ins::get(s),
+            Ins::konst(32),
             Ins::at("shr_u", 0),
             Ins::at("wrap", 0),
-            Ins::at("const", 1),
-            Ins::at("local.get", s),
+            Ins::konst(1),
+            Ins::get(s),
             Ins::at("wrap", 0),
             Ins::CallIndirect(0),
         ]
@@ -212,13 +212,13 @@ mod tests {
     /// argument that follows them, so a mutant that drops or swaps an argument takes the whole sequence.
     #[test]
     fn arg_ranges_takes_a_closure_call_argument_whole() {
-        let call = closure_call(Ins::at("local.get", 0), 5);
-        let before = [vec![Ins::at("const", 7)], call.clone()].concat();
+        let call = closure_call(Ins::get(0), 5);
+        let before = [vec![Ins::konst(7)], call.clone()].concat();
         assert_eq!(arg_ranges(&before, 2, &at2(), tatic_wasm::wasm::table()), vec![0..1, 1..1 + call.len()]);
         // the head fed by more than one instruction, and the closure call first
-        let head = [Ins::at("local.get", 0), Ins::at("local.get", 1), Ins::at("add", 0)];
-        let call = [&head[..], &closure_call(Ins::at("const", 3), 6)[1..]].concat();
-        let before = [call.clone(), vec![Ins::at("const", 7)]].concat();
+        let head = [Ins::get(0), Ins::get(1), Ins::at("add", 0)];
+        let call = [&head[..], &closure_call(Ins::konst(3), 6)[1..]].concat();
+        let before = [call.clone(), vec![Ins::konst(7)]].concat();
         assert_eq!(arg_ranges(&before, 2, &at2(), tatic_wasm::wasm::table()), vec![0..call.len(), call.len()..call.len() + 1]);
     }
 
@@ -231,21 +231,21 @@ mod tests {
             Ins::at("i32.const", 16),
             Ins::at("alloc", 0),
             Ins::at("extend", 0),
-            Ins::at("local.set", 5),
-            Ins::at("local.get", 5),
+            Ins::set(5),
+            Ins::get(5),
             Ins::at("wrap", 0),
-            Ins::at("local.get", 0),
+            Ins::get(0),
             Ins::at("store", 0),
-            Ins::at("local.get", 5),
+            Ins::get(5),
             Ins::at("wrap", 0),
-            Ins::at("local.get", 1),
+            Ins::get(1),
             Ins::at("store", 8),
-            Ins::at("local.get", 5),
+            Ins::get(5),
         ];
         let table = tatic_wasm::wasm::table();
-        let before = [vec![Ins::at("const", 7)], record.clone()].concat();
+        let before = [vec![Ins::konst(7)], record.clone()].concat();
         assert_eq!(arg_ranges(&before, 2, &at2(), table), vec![0..1, 1..1 + record.len()]);
-        let before = [record.clone(), vec![Ins::at("const", 7)]].concat();
+        let before = [record.clone(), vec![Ins::konst(7)]].concat();
         assert_eq!(arg_ranges(&before, 2, &at2(), table), vec![0..record.len(), record.len()..record.len() + 1]);
     }
 
@@ -253,8 +253,8 @@ mod tests {
     #[test]
     fn arg_ranges_stops_at_an_if_or_a_br_before_the_arguments() {
         let table = tatic_wasm::wasm::table();
-        for fence in [Ins::If(vec![Ins::at("const", 1)], vec![Ins::at("const", 2)]), Ins::Br] {
-            let before = vec![fence, Ins::at("local.get", 0), Ins::at("local.get", 1)];
+        for fence in [Ins::If(vec![Ins::konst(1)], vec![Ins::konst(2)]), Ins::Br] {
+            let before = vec![fence, Ins::get(0), Ins::get(1)];
             assert_eq!(arg_ranges(&before, 2, &at2(), table), vec![1..2, 2..3]);
         }
     }
@@ -263,7 +263,7 @@ mod tests {
     /// add` and `c` split `0..3`, `3..4` (the earlier "the stack never again holds fewer words" rule split it wrongly).
     #[test]
     fn arg_ranges_keeps_a_multi_instruction_plain_argument_split() {
-        let before = [Ins::at("local.get", 0), Ins::at("local.get", 1), Ins::at("add", 0), Ins::at("local.get", 2)];
+        let before = [Ins::get(0), Ins::get(1), Ins::at("add", 0), Ins::get(2)];
         assert_eq!(arg_ranges(&before, 2, &at2(), tatic_wasm::wasm::table()), vec![0..3, 3..4]);
     }
 }

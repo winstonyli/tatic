@@ -103,19 +103,20 @@ function and a call the gate proves; nothing downstream special-cases it. Reader
 `jit/compile.rs`, `gate/reach.rs`, `gate.rs` (three sites), `jit/specialise.rs`, and in tests
 `testing/closure_trace.rs`, which has its own flat `peel`, plus five test files that call `shape::peel`. Options: D1. Changes the reading the gate trusts.
 **Held for** D1, then its own spec and plan; that plan's last task is `specialise.rs`'s step sites (the fold arm, the βv loop,
-`distribute` and `contract` repeat one stop, replace, size-test and push sequence; `import`, `replace` and `strip` are
+`distribute` and `contract` (deleted by i4, 2026-12-13) repeat one stop, replace, size-test and push sequence; `import`, `replace` and `strip` are
 one rewrite with three leaf rules), sized against what D1 leaves.
 **Own plan 2026-12-12** (`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`, draft): the
 spec reads n1 as a rule of the reading with no mode value, and puts that and the `Rec` expansion to the user.
 The expansion's half landed 2026-12-13 (i4, runs `2026-12-13-i4-base-lib`, `2026-12-13-i4-lean-lib`, `2026-12-13-i4-final`,
 `2026-12-13-i4-fix-suite`):
-`specialise.rs#curry` records each eta redex when `expand` builds it and emits the `Eta` steps outermost first;
+`specialise.rs#curry` records each eta redex when `expand` builds it and emits the `Eta` steps largest redex first, so each comes before any redex it holds;
 `contract`, `eta_shape`, the replay and the `R*` list are gone (`specialise.rs` +47/-76, tests +38). Over the lib suite's
 90 distinct bases handed to `curry` (39 declined before and after, 51 curried) the result term is the same for all; 4
 traces differ, in the order of two `Eta` steps and in the outer redex's form. That comparison is of the first cut, which
 compared the base's own hashes and missed a held redex whose `Rec` holds an under-application (it returned a trace where
 the old code declined); the landed scan rewrites and strips each lambda of the base (an existing test extended with the
-case), and after it only the suites were rerun. tatic 389 passed, tatic-wasm 82. The grouping half is still open.
+case), and after it only the suites were rerun. tatic 389 passed, tatic-wasm 82.
+Whole-branch review 2026-12-13 (i5, one reviewer over the plan's 13 commits; runs `2026-12-13-i5-review-eta-order`, `2026-12-13-i5-fix-suite2`): nothing critical, and nothing in the trusted files lets the gate accept more. One important finding, fixed: the `Eta` steps in reverse build order are refused by the checker when a later expansion equals an inner redex as an earlier one holds it, lifted (a debug panic in `compile_curried` where the old replay declined); the steps are now sorted largest redex first, with a test of both operand orders. Minor, fixed: `spec_check.rs#mentions_binders` private again, `testing/ins_mutate.rs` uses `Ins::get`, `set` and `konst`, the decline scan tests a set. Left: `frame_slot_check.sh` does not see an `==` test of the two names (none exists). tatic 390 passed, tatic-wasm 82. The grouping half is still open.
 
 **SP1. Counters.** Spike, one patch as `m-baseline.patch`, one build of each crate it touches: (a) `shift` work by caller: the walk's name lookups and
 rule scan, `Cx::at` in term building, the law hypotheses, inside `whnf`; (b) pairs `sim` meets twice that `conts` does
