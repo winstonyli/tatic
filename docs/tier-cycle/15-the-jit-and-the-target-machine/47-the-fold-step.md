@@ -483,6 +483,42 @@ keeps it until the call returns (only the curried loop was run; a lambda that is
 nothing), and the curried form adds one record for each argument past the first. An installed module answers a
 trap there and is not retried in the interpreter. Parked as "A tail loop never frees what it allocates".
 
+The extended scan built (2026-12-12; patch `docs/runs/2026-12-12/patches/g1-per-site-forms.patch`, readers
+`docs/runs/2026-12-12/scripts/g1_read.py` and `g1_cmp.py`; runs `2026-12-12-g1-count-scan`,
+`2026-12-12-g1-base-probe`, `2026-12-12-g1-after-probe`, `2026-12-12-g1-tatic-suite3`; kernel work, no timing): the
+reading hands each closure call its own form (`Reach.nested`, one flag a call, in place of the module's `nest`)
+and each lambda value its count, and the gate's source reading and the builders follow it. `nest` and `nest_calls`
+are deleted; `widths_agree` is not, as the scan's sketch had it, but becomes a check a hop (every member of the
+head's class has the hop's argument count; a class with no member passes at any width, where the flat mode
+refused two widths), now the one guard between the scan's counts and the reading. Trusted files touched:
+`gate/reach.rs`, `gate.rs`, `jit/shape.rs` and tatic-wasm's `machine/source.rs`.
+
+By the earlier spike's scan (the built tree's own split was not recounted), no census module mixes a flat site of
+two or more arguments with a nested one: of 1806, 18 hold a grouped value beside a one-parameter value, and those
+build and are accepted without the curry. Of 8 hand-written modules, three (m1, m3, m4) have a flat and a nested
+site of two or more arguments side by side; built as direct rows with no specialiser, all 8 are accepted and agree
+with the interpreter on the samples, where six were declined before. Over the replay's 1870 rows no verdict
+changes (1869 accepted and one not covered, before and after: the replay has no declined row that could turn),
+and the answer hashes are equal, though the samples do not reach the closure code of those rows, so that equality
+says little. Outside the replay, 28 of the 34 shapes pinned as declined are now read. Gate work is 0.839 of
+before (build 0.799, check 0.925); by the rule's groups, with the shape and hand rows the reading puts in each,
+0.774 over 369 flat rows, 0.934 over 1331 nested, 0.792 over 159 second-walk. Nearly all of it is the 273 rows
+that leave the curry (0.614); the 1577 whose form is unchanged and uncurried are at 1.000. Rows compiled through
+the curry fall from 291 to 19, 18 of them `Rec` values or captures and one a term that newly needs it; two terms
+cost more (50959 to 84764, 41610 to 64359).
+
+What is not shown: 18 of the tatic crate's 387 tests fail under the spike, and tatic-wasm's suite was not run. Two
+are a gap: the closure-containment oracle (`closure_trace`) still takes a lambda's whole chain as its arity, so
+containment is unchecked for per-site forms. The other 16 meet a changed behaviour, but not all are pins of the
+old route: shapes pinned declined that now read, goldens, and tests that assert a curried install are; three
+refusal or agreement tests stop at a path assertion before their own check (a wrong-arity closure off the samples,
+an ill-typed mixed-arity term, the review-focus shapes); the test of six ways a call reaches a closure of another
+width stops at its first case, so which of the six still refuse is unknown; and the `call_indirect` mutant test
+moved three fixtures' layer counts (no mutant accepted). No test or mutant was written for the new trusted code,
+and no run shows the per-hop check refusing anything. The scan itself has two special cases (a self call handing
+the parameter back, a pass-through to a literal head's parameter) where one fixpoint over parameter uses should
+stand.
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so

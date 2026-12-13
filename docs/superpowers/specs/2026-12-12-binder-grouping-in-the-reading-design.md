@@ -188,6 +188,16 @@ with flat and nested sites together. For the expansion: the lean form works in a
 lines out, `strip` stays while `I` exists); the generators cannot emit a term that needs the expansion, so its
 demand is the 10 hand-written terms, all of which fail to compile without it.
 
+The extended scan was then built as a spike (same finding, "The extended scan built"): per-site forms build and
+are accepted; the replay's verdicts do not change (it has no declined row); answers agree with the interpreter on
+8 hand-written modules, and the census samples do not reach closure code. Gate work (kernel work, not time) is
+0.839 of before, nearly all from 273 rows that leave the curry, with two terms costing more. `nest` and
+`nest_calls` are deleted; `widths_agree` stays as a per-hop check, the one guard on the scan's counts. Open before
+it could land: the containment oracle needs per-site arity, the new trusted code has no tests or mutants, four
+refusal tests did not reach their assertions, the scan's two special cases want one fixpoint, and tatic-wasm's
+suite was not run. No census module mixes wide flat and wide nested sites (counted by the earlier scan), so that
+case rests on three hand-written modules.
+
 ## End-state fit
 
 | Change | Where | Replaces | Deletes |
