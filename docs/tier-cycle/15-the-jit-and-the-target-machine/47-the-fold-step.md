@@ -421,6 +421,68 @@ no `Eta` step. The census replays with no `Eta` step in any of its 1806 terms, w
 bounds nothing: its rows are the installed forms, and the hashes the suite logs for the hand tests it names are not
 among them. The generators live in the integration test `compile_fuzz`, which was not counted.
 
+Three more spikes and a survey (2026-12-12). Patches `docs/runs/2026-12-12/patches/e1-scan-before-the-walk.patch`,
+`e4-lean-expansion.patch` and `e6-expansion-demand-fuzz.patch` beside it; readers
+`docs/runs/2026-12-12/scripts/e1_read.py` and `e6_read.py`.
+
+A scan before the walk (run `2026-12-12-e1-scan6`, on the grouping spike; the reading alone, no build, gate or
+answer): a lambda that is a direct argument of a literal-lambda head takes its count from the uses of its parameter
+in the head's body (every use a call of its whole chain: the chain; every use a call of one smaller count of two or
+more: that count; anything else: one), every other value takes one, a head keeps `min(m, a)`, and a site is read
+flat when its head's class holds a flat value. The value counts are syntax; the site's flag still reads the walk's
+classes before the fixpoint, so it is not wholly decided before the walk. No `nest`, second walk or `widths_agree`.
+Over the 1806 census terms:
+
+| | occurrence rule | scan | scan, also through a head's result |
+|---|---|---|---|
+| positions (always unary: 9670) | 6368 | 6966 | 6340 |
+| of the 367 flat terms, wholly flat | 367 | 143 | 364 |
+| of their 548 wide call sites, flat | 548 | 244 | 545 |
+| of their 849 wide values, grouped | 849 | 244 | 846 |
+
+The rule's column defines the last three rows' sets (the 367 are the terms it reads flat), so it is the reference,
+not a score. The positions split: on the 367 flat terms the scan has 606 more than the rule and the extended scan
+4 more; on the 136 second-walk terms they have 8 and 32 fewer; on the 1303 terms read nested at once all three
+agree. The scan as sketched loses 604 of the flat terms' wide values, 600 of them of one shape, in 220 terms (624
+in 231 over the whole census): a closure returned by a head's body (an `If` of lambdas) and called by that head's
+over-application; the third column follows that one shape and is a recogniser for it, with whether code outside
+the census has the shape unknown. Both read every term the rule reads (one census term, a `Rec`
+value passed to a `Rec` head, only on the expanded base, where the rule reads it unexpanded), all 54 hand rows, and
+the 136 second-walk terms in one walk; where the per-position counts differ from the rule's (7 of the 136 for the
+scan, 18 for the extended one) the scan groups more. The only check
+that the readings are sound is the spike's count of privacy violations after the solve, 0 over all rows. A module
+with flat and nested sites side by side was read only: `Reach.nest` is one flag a module, so the builders were not
+tried on it.
+
+The lean `Rec` expansion (runs `2026-12-12-e4-lean-lib`, `2026-12-12-e4-lean-integ`, `2026-12-12-e4-innerfirst`):
+`curry` records each eta redex as it builds it and emits them outermost first after the `I` steps;
+`spec_check.rs` is untouched. Lib 363 passed as before with two assertions edited (see below), `compile_fuzz` 7 and
+`golden_wat` 4; with the order reversed one test fails at the checker ("redex does not occur in the current
+term"), so the order is needed and exercised. Sameness was compared on base hash, trace length and `Eta` count
+over the 51 traces a probe line printed during the suite, not on the terms. 33 lines in, 84 out, about 61 of them the reconstruction (`contract`, `eta_shape`, the replay).
+`strip` and the `I` half stay while `I` exists. Two things a real version must not copy: the spike turns a refused
+curry trace into a plain decline, which takes the curry out of `compile_fuzz`'s no-bad-trace assertion, and a base
+that already holds an `I` redex or an eta redex is refused by a failed check where `curry` returned none (the two
+edited assertions, in `jit/specialise/tests.rs`). The run rows of the spike name the worktree's commit, not
+5ec503de, the tree it ran.
+
+Who needs the expansion, the generators counted (runs `2026-12-12-e6-integ`, `2026-12-12-e6-lib`,
+`2026-12-12-e6-ctl`): `compile_fuzz` and `golden_wat` compile 3119 distinct terms, 541 lines through a curry trace,
+none with an `Eta` step. That is by construction: the generators emit a `Rec` only as the entry or saturated
+(`testing/fuzz_gen.rs`), and `curry` expands only a non-entry `Rec` of two or more binders or an under-applied
+one, so the fuzz says nothing either way. The lib suite's 10 hand-written terms are the demand: with the expansion
+alone switched off all 10 fail every compile attempt, and the 567 curried lines without an `Eta` step compile by
+the same path as before. No trace in any log has a distribute or fold step, so a curry trace is `I` steps and
+`Eta` steps only. The stored patch is the state of the third run; the first two used a wider print condition.
+
+Where a loop's closures go (a reading of the code, not a run): compiled code takes a closure's environment from a
+bump allocator that nothing frees (`tatic-wasm/src/print.rs#emit_allocator`, `jit/lower_wat.rs#push_closure_env`);
+the host zeroes the pointer before each top-level call (`jit.rs#invoke`) and a tail loop never does. So the fault
+above is not the curry's alone: by this reading any loop that builds a capturing closure which escapes as a value
+keeps it until the call returns (only the curried loop was run; a lambda that is lifted or inlined allocates
+nothing), and the curried form adds one record for each argument past the first. An installed module answers a
+trap there and is not retried in the interpreter. Parked as "A tail loop never frees what it allocates".
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so

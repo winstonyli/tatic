@@ -375,10 +375,30 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 - **Allocator bounds and the 32-bit allocation pointer** (v0.12 step 3) — what: out of memory is outside the proof.
   `$alloc` drops `memory.grow`'s result, so a refused grow goes unnoticed and the next store past the memory traps;
   wasm's allocation pointer is an `i32` and wraps only past 2^32, after that a trap (inference). A trap is no answer,
-  not a wrong one; the abstract memory `Mem al nx ld st` has no bound. Why parked: no target allocates near the limit.
+  not a wrong one; the abstract memory `Mem al nx ld st` has no bound. Why parked: no target allocates near the limit
+  (a synthetic loop does: "A tail loop never frees what it allocates", below).
   Trigger: a row that allocates near the memory limit, or an allocator change. Evidence:
-  `crates/tatic/src/jit/lower_wat/templates.rs#emit_allocator`; `docs/proven.md`, "What's actually proven, and what
+  `crates/tatic-wasm/src/print.rs#emit_allocator`; `docs/proven.md`, "What's actually proven, and what
   isn't", verified 2026-11-16. Status: parked.
+- **A tail loop never frees what it allocates** (2026-12-12) — what: compiled code bump-allocates a closure's
+  environment (`crates/tatic/src/jit/lower_wat.rs#push_closure_env`, `crates/tatic-wasm/src/print.rs#emit_allocator`)
+  and nothing frees it until the host zeroes the pointer before the next top-level call (`jit.rs#invoke`), so a
+  tail loop that builds a capturing closure each iteration, one that escapes as a value, holds it until it returns
+  (read from the code; only the curried loop was run), and the curried form of a
+  call builds one record for each argument past the first. An installed module that runs out answers a trap and is
+  not retried in the interpreter; the gate and the samples do not see it (a trap is no answer, and the abstract
+  memory has no bound). Options, by end state: keep closure calls flat (the grouping decision of
+  `docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`, open; removes the curried records
+  only, and only if a lambda passed as a value is read flat); release to a mark at a tail loop's back-edge when no argument can point above it (adds rows and replaces
+  "each allocation is fresh" in the trusted model; the IR carries no types to decide it); check the grow and rerun
+  a memory trap in the interpreter (additive; the rows and the statement keep their meaning, but the allocator's
+  text, which the gate compares, changes). Why parked: the only loops known to reach it are
+  synthetic, and the first option waits on a decision. Trigger: a census, test or mined term that traps in the JIT
+  and finishes interpreted, or grouping decided as values unary. Evidence: `docs/tier-cycle/`, "The fold step
+  (2026-12-11)" (run `2026-12-12-c2-flat-call-worth-2`: a memory fault at the 4 GiB end, 200 million iterations),
+  read 2026-12-12; that the interpreter stays bounded on that curried loop is from reading `lang/eval.rs`, not a run (a closure
+  carried round the loop grows there too).
+  Status: parked.
 - **A `rec`'s self binder as a value** (k4, decision q1, 2026-11-16) — what: a nested `rec` whose body uses its self
   binder other than as a saturated call (passed as an argument, under- or over-applied, captured by an inner lambda)
   is declined by the compiler (`jit/compile.rs#build_read`: below `capture_base`) and runs interpreted. The shape that

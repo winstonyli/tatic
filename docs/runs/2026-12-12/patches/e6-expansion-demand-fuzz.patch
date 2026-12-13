@@ -1,0 +1,196 @@
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index 308bc573..aead8325 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -495,7 +495,57 @@ pub fn compile_specialised_why(store: &TermStore, h: Hash) -> Result<Compiled, D
+     compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
+ }
+ 
++thread_local! {
++    /// The last successful curry's trace: Eta, BetaV (= inserted I), Dist, Fold step counts.
++    static CURRIED_STATS: Cell<[usize; 4]> = const { Cell::new([0; 4]) };
++    static EXPDEMAND_CTX: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
++    /// Inside the probe: curry skips the Rec expansion (`specialise.rs#noexp`), and `expdemand` only records the outcome.
++    pub static PROBE: Cell<bool> = const { Cell::new(false) };
++    static PROBE_LAST: Cell<(&'static str, [usize; 4])> = const { Cell::new(("none", [0; 4])) };
++}
++
++/// Names the running test and seed for the lines `expdemand` prints (spike).
++pub fn expdemand_ctx(s: &str) {
++    EXPDEMAND_CTX.with(|c| *c.borrow_mut() = s.to_string());
++}
++
++fn expdemand(store: &TermStore, h: Hash, attempt: &'static str) {
++    let st = if attempt.ends_with("curried") { CURRIED_STATS.with(|c| c.get()) } else { [0; 4] };
++    if PROBE.with(|p| p.get()) {
++        PROBE_LAST.with(|l| l.set((attempt, st)));
++        return;
++    }
++    let t = std::thread::current();
++    let ctx = EXPDEMAND_CTX.with(|c| c.borrow().clone());
++    let src = if st[0] > 0 { crate::lang::syntax::print(store, h).replace('\n', " ") } else { String::new() };
++    let line = format!(
++        "EXPDEMAND {h:?} {attempt} eta={} beta={} dist={} fold={} thread={} ctx={} src={src}",
++        st[0], st[1], st[2], st[3], t.name().unwrap_or("unnamed"), if ctx.is_empty() { "-" } else { &ctx }.replace(' ', "_"),
++    );
++    eprintln!("{line}");
++    println!("{line}");
++    if attempt.ends_with("curried") {
++        // The same term with the Rec expansion switched off, through the same candidates.
++        PROBE.with(|p| p.set(true));
++        PROBE_LAST.with(|l| l.set(("none", [0; 4])));
++        let r = compile_candidate_inner(store, h, crate::jit::specialise::specialise(store, h));
++        PROBE.with(|p| p.set(false));
++        let (path, ps) = if r.is_ok() { PROBE_LAST.with(|l| l.get()) } else { ("none", [0; 4]) };
++        let line = format!("NOEXP {h:?} {attempt} -> {path} eta={} beta={} dist={} fold={}", ps[0], ps[1], ps[2], ps[3]);
++        eprintln!("{line}");
++        println!("{line}");
++    }
++}
++
+ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
++    let r = compile_candidate_inner(store, h, sp);
++    if r.is_err() {
++        expdemand(store, h, "none");
++    }
++    r
++}
++
++fn compile_candidate_inner(store: &TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
+     let mut furthest = Decline::TooLarge;
+     if !sp.trace.is_empty() {
+         match crate::verify::spec_check::check(store, h, &sp.trace, sp.term) {
+@@ -504,11 +554,17 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
+             // holds, and the checker accepted that hash.
+             Ok(()) => {
+                 match try_compile_why(&sp.store, sp.term) {
+-                    Ok(frag) => return Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) }),
++                    Ok(frag) => {
++                        expdemand(store, h, "specialised-direct");
++                        return Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) });
++                    }
+                     Err(why) => furthest = furthest.max(why),
+                 }
+                 match compile_curried(&sp.store, sp.term) {
+-                    Ok(c) => return Ok(c),
++                    Ok(c) => {
++                        expdemand(store, h, "specialised-curried");
++                        return Ok(c);
++                    }
+                     Err(why) => furthest = furthest.max(why),
+                 }
+             }
+@@ -518,8 +574,17 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
+         }
+     }
+     match try_compile_why(store, h) {
+-        Ok(frag) => Ok(Compiled { frag, specialised: None }),
+-        Err(why) => compile_curried(store, h).map_err(|curried| furthest.max(why).max(curried)),
++        Ok(frag) => {
++            expdemand(store, h, "base-direct");
++            Ok(Compiled { frag, specialised: None })
++        }
++        Err(why) => match compile_curried(store, h) {
++            Ok(c) => {
++                expdemand(store, h, "base-curried");
++                Ok(c)
++            }
++            Err(curried) => Err(furthest.max(why).max(curried)),
++        },
+     }
+ }
+ 
+@@ -535,6 +600,11 @@ fn compile_curried(store: &TermStore, base: Hash) -> Result<Compiled, Decline> {
+         return Err(Decline::Bug);
+     }
+     let frag = try_compile_why(&c.store, c.term)?;
++    {
++        use crate::verify::spec_check::Kind;
++        let n = |k: Kind| c.trace.iter().filter(|s| s.kind == k).count();
++        CURRIED_STATS.with(|x| x.set([n(Kind::Eta), n(Kind::BetaV), n(Kind::Dist), n(Kind::Fold)]));
++    }
+     Ok(Compiled { frag, specialised: Some((c.store, c.term)) })
+ }
+ 
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index 830fc354..b61f2320 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -455,7 +455,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+             Term::App(..) => {
+                 let (head, args) = unwind(from, h);
+                 match rec_binders(from, head) {
+-                    Some(n) if n >= 2 && args.len() < n => expand(from, cx, head, &args),
++                    Some(n) if n >= 2 && args.len() < n && !crate::jit::compile::PROBE.with(|p| p.get()) => expand(from, cx, head, &args),
+                     // A spine head is never a bare value, so a `Rec` there is rebuilt as it is.
+                     heads => {
+                         let mut f = if heads.is_some() { rec(from, cx, head) } else { go(from, cx, head, false) };
+@@ -468,7 +468,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+                 }
+             }
+             Term::Rec(_) => match rec_binders(from, h) {
+-                Some(n) if n >= 2 && !entry => expand(from, cx, h, &[]),
++                Some(n) if n >= 2 && !entry && !crate::jit::compile::PROBE.with(|p| p.get()) => expand(from, cx, h, &[]),
+                 _ => rec(from, cx, h),
+             },
+             Term::Abs(_) => {
+diff --git a/crates/tatic/tests/compile_fuzz.rs b/crates/tatic/tests/compile_fuzz.rs
+index 728db980..fb421713 100644
+--- a/crates/tatic/tests/compile_fuzz.rs
++++ b/crates/tatic/tests/compile_fuzz.rs
+@@ -66,6 +66,7 @@ fn compiled_and_interpreted_agree_on_random_terms() {
+ 
+     for seed in 0..SEEDS {
+         let mut rng = Rng::new(0x00C0_FFEE_1E55_u64 ^ seed);
++        compile::expdemand_ctx(&format!("compiled_and_interpreted_agree seed={seed}"));
+         let mut s = TermStore::new();
+         let (h, arity, closure_typed_recursive) = gen_program(&mut rng, &mut s);
+ 
+@@ -119,6 +120,7 @@ fn compile_rejects_out_of_scope_terms_cleanly() {
+ 
+     for seed in 0..SEEDS {
+         let mut rng = Rng::new(0x00BA_D000_0000_u64 ^ seed);
++        compile::expdemand_ctx(&format!("compile_rejects_out_of_scope seed={seed}"));
+ 
+         // Over-application is no longer unconditionally rejected here --
+         // see `gen_over_applied`'s own docs and
+@@ -166,6 +168,7 @@ fn over_applied_ill_typed_terms_still_agree_with_the_interpreter() {
+ 
+     for seed in 0..SEEDS {
+         let mut rng = Rng::new(0x00BA_D111_0000_u64 ^ seed);
++        compile::expdemand_ctx(&format!("over_applied_ill_typed seed={seed}"));
+         let mut s = TermStore::new();
+         let over_applied = gen_over_applied(&mut rng, &mut s);
+ 
+@@ -206,6 +209,7 @@ fn inconsistently_called_parameters_still_agree_with_the_interpreter() {
+ 
+     for seed in 0..SEEDS {
+         let mut rng = Rng::new(0x00BA_D222_0000_u64 ^ seed);
++        compile::expdemand_ctx(&format!("inconsistently_called seed={seed}"));
+         let mut s = TermStore::new();
+         let inconsistent = gen_inconsistent_arity(&mut rng, &mut s);
+ 
+@@ -246,6 +250,7 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
+     let mut mutated = 0u32;
+     for seed in 0..SEEDS {
+         let mut rng = Rng::new(0x00FF_5A3F_0000_u64 ^ seed);
++        compile::expdemand_ctx(&format!("a_branch_goes_wrong seed={seed}"));
+         let mut s = TermStore::new();
+         let (h, arity, host, kind) = gen_wrong_off_sample(&mut rng, &mut s);
+ 
+@@ -330,6 +335,7 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
+ 
+     for seed in 0..SEEDS {
+         let mut rng = Rng::new(0x0BE5_7A55_0000_u64 ^ seed);
++        compile::expdemand_ctx(&format!("over_application_block seed={seed}"));
+         let mut s = TermStore::new();
+         let arity = 1 + rng.below(2) as usize;
+         let body = gen_over_application_block(&mut rng, &mut s, arity as u32, 3);
+@@ -416,6 +422,7 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
+     let (mut specialised, mut distributed, mut folded, mut compiled, mut compiled_specialised, mut ran, mut declined) = (0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
+     for seed in 0..SEEDS {
+         let mut rng = Rng::new(0x5BEC_1A11_u64 ^ seed);
++        compile::expdemand_ctx(&format!("specialisation_is_checked seed={seed}"));
+         let mut s = TermStore::new();
+         // Mostly redex-rich terms and the existing programs (recursion,
+         // closures), plus some open terms, which the checker rejects.

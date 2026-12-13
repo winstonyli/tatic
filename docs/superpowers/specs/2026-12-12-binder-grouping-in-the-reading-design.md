@@ -179,6 +179,15 @@ curried arm is today's whole `curry` output, identities included, so the cost of
 this and was not isolated. Values unary gives up the flat form of 548 call sites in 367 census terms. **The grouping decision is open again until the user
 confirms it against this.**
 
+Measured for that decision (same finding, "Three more spikes and a survey"): the scan before the walk, as
+sketched, keeps 244 of the 548 flat call sites; following a closure returned by an over-applied head's body it
+keeps 545, in one walk and without `nest` or `widths_agree`; its positions are 4 above the rule's on the flat terms
+and 32 below on the second-walk terms. Only the value counts are decided before the walk: the site's flag still
+needs the walk's classes. That extension recognises one shape, and no builder has run on a module
+with flat and nested sites together. For the expansion: the lean form works in a spike (suites pass with two assertions edited, net 51
+lines out, `strip` stays while `I` exists); the generators cannot emit a term that needs the expansion, so its
+demand is the 10 hand-written terms, all of which fail to compile without it.
+
 ## End-state fit
 
 | Change | Where | Replaces | Deletes |
