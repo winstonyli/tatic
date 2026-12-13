@@ -188,6 +188,11 @@ with flat and nested sites together. For the expansion: the lean form works in a
 lines out, `strip` stays while `I` exists); the generators cannot emit a term that needs the expansion, so its
 demand is the 10 hand-written terms, all of which fail to compile without it.
 
+2026-12-13: the lean `Rec` expansion is built (task i4, in `crates/tatic/src/jit/specialise.rs#curry`): `expand` records
+each eta redex when it builds it and the trace emits them outermost first after the `I` steps; `contract`, `eta_shape`,
+the replay and the `rs` bookkeeping are gone, and the checker is the only replay. `compile_curried` keeps its bad-trace
+alarm, and `curry` still returns `None` for a base that holds an `I (\..)` or an eta redex of its own (a scan of the base).
+
 The extended scan was then built as a spike (same finding, "The extended scan built"): per-site forms build and
 are accepted; the replay's verdicts do not change (it has no declined row); answers agree with the interpreter on
 8 hand-written modules, and the census samples do not reach closure code. Gate work (kernel work, not time) is

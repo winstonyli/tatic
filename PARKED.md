@@ -264,10 +264,11 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   parked: the rewrite runs only on terms that would otherwise decline, and choosing the chains would duplicate
   `jit/shape.rs#classify`. Trigger: a timing that shows a rewritten module's saturated calls matter. Evidence: the s2
   spec's D1 (`docs/superpowers/specs/2026-11-17-the-curried-rows-read-as-unary-design.md`), 2026-11-18. Status: parked.
-- **Curry declines a base its replay cannot reach** — what: `jit/specialise.rs#curry` returns `None` when stripping its
-  inserted `I (\..)` redexes and contracting the recorded expansions' eta redexes does not give the base back, which is
-  a base holding an `I (\..)` of its own or an expansion's eta redex `\a b. R a b` (the replay would contract it too);
-  a base `I e` with `e` not a lambda is kept and certifies. Why parked: by decision (a1, s3
+- **Curry declines a base its replay cannot reach** — what: `jit/specialise.rs#curry` returns `None` when the base holds
+  an `I (\..)` of its own or an expansion's eta redex `\a b. R a b` (a scan of the base, since 2026-12-13 the lean
+  expansion's, each lambda of the base compared rewritten and stripped, as the checker meets it: there is no replay in
+  the curry, the checker is the replay and would contract it too); a base `I e`
+  with `e` not a lambda is kept and certifies. Why parked: by decision (a1, s3
   spec D0a); the fix needs a marker absent from the base (`(lam (z) ((lam (w) z) n))` with a literal `n` the base lacks, two `BetaV`
   steps per insertion), at the cost of an extra combinator in every curried module. Resurveyed (u3, 2026-12-10, three
   surveys and a fact-check, read only): the checker is not the blocker (it contracts by hash; the decline is the

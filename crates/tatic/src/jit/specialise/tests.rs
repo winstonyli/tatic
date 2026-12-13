@@ -351,6 +351,39 @@ fn curry_expands_every_rec_under_application() {
 }
 
 #[test]
+fn curry_expands_one_rec_under_two_lambda_depths() {
+    let src = crate::testing::test_corpus::expand_shorthand;
+    // R2 is closed: the expansions at depth 0 and under `\u` are one eta redex, one `Eta` step
+    let (s, h) = parsed(&src("(lam (p) (add (let (h (R2 3)) (h 1)) (let (g (lam (u) (let (k (R2 4)) (k u)))) (g 5))))"));
+    let c = curried_checked(&s, h);
+    assert_eq!(eta_count(&c), 1, "{:?}", c.trace);
+    // a `Rec` that mentions the outer `z` is a different term at each depth (its `Var` indices differ): two steps
+    let rz = "(rec f (n acc) (if (le n 0) (add acc z) (f (sub n 1) (mul n acc))))";
+    let (s, h) = parsed(&format!("(lam (z) (add (let (h ({rz} 3)) (h 1)) (let (g (lam (u) (let (k ({rz} 4)) (k u)))) (g 5))))"));
+    let c = curried_checked(&s, h);
+    assert_eq!(eta_count(&c), 2, "{:?}", c.trace);
+    for args in [[2], [7]] {
+        assert_eq!(crate::lang::eval::apply_term(&c.store, c.term, &args), crate::lang::eval::apply_term(&s, h, &args));
+    }
+}
+
+#[test]
+fn curry_orders_nested_eta_steps_outermost_first() {
+    // an expansion inside another's `R`: the outer redex still holds the inner wrapper, so the inner step must follow it
+    for (name, src, etas) in crate::testing::test_corpus::rec_expansions() {
+        if etas < 2 {
+            continue;
+        }
+        let (s, h) = parsed(&src);
+        let c = curried_checked(&s, h);
+        let first = c.trace.iter().position(|t| t.kind == Kind::Eta).unwrap();
+        let mut trace = c.trace.clone();
+        trace[first..].reverse();
+        assert!(check(&c.store, c.term, &trace, h).is_err(), "{name}: the checker accepted the `Eta` steps innermost first");
+    }
+}
+
+#[test]
 fn curry_leaves_what_is_not_an_under_application() {
     for src in [
         // the entry rec itself
@@ -386,6 +419,11 @@ fn curry_declines_a_base_that_holds_an_expansions_eta_redex() {
     let (s, h) = parsed(&src("(lam (p) (let (h (lam (a b) (R2 a b))) (h 1 2)))"));
     let c = curried_checked(&s, h);
     assert!(!c.trace.is_empty() && eta_count(&c) == 0, "{:?}", c.trace);
+    // the held redex's `Rec` has an under-application inside it: the base holds the redex with that one unexpanded, a
+    // different term from the recorded redex, and the checker would still contract its rewritten form
+    let f = src("(rec f (n acc) (if (le n 0) (let (k (R2 acc)) (k 2)) (f (sub n 1) (mul n acc))))");
+    let (s, h) = parsed(&format!("(lam (p) (add (let (h (lam (a b) ({f} a b))) (h 1 2)) (let (h ({f} 3)) (h 1))))"));
+    assert!(curry(&s, h).is_none());
 }
 
 #[test]

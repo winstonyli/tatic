@@ -406,12 +406,12 @@ fn size(s: &TermStore, t: Hash) -> usize {
 /// call the module makes is exact. A `Rec` in head position, and any saturated call, is left as it is.
 ///
 /// The returned trace runs the other way from `specialise`'s: from the rewritten `term` back to `base`, one `BetaV`
-/// per distinct inserted redex `App(I, Abs ..)`, parents first, then one `Eta` per contraction of an expansion's
-/// `\x1 .. xn. R x1 .. xn`, innermost first, so `check(&c.store, c.term, &c.trace, base)` certifies it. `None` when
-/// the base is over `MAX_NODES` or open (the checker would reject it whatever the trace), when that replay does not
-/// give the base back (it holds an `I (\..)` of its own, or an expansion's eta redex, which the replay would contract
-/// too; a base `I e` with `e` not a lambda is kept and certifies), when nothing is inserted, or when the result needs
-/// more than `MAX_STEPS` steps or is over `MAX_NODES`.
+/// per distinct inserted redex `App(I, Abs ..)`, parents first, then one `Eta` per distinct expansion, each redex
+/// `\x1 .. xn. R x1 .. xn` recorded when `expand` built it, outermost first, so `check(&c.store, c.term, &c.trace, base)`
+/// certifies it. There is no replay here: the checker is the replay. `None` when the base is over `MAX_NODES` or open
+/// (the checker would reject it whatever the trace), when the base holds an `I (\..)` or an expansion's eta redex of its
+/// own (the checker would contract it too and miss the base; a base `I e` with `e` not a lambda is kept and certifies),
+/// when nothing is inserted, or when the result needs more than `MAX_STEPS` steps or is over `MAX_NODES`.
 pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
     // `specialise`'s own entry test; it also bounds the recursion below at `MAX_NODES` deep.
     if size(from, base) > MAX_NODES || has_free(from, base, 0, &mut HashMap::new()) {
@@ -422,17 +422,17 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
         let v = to.var(0);
         to.abs(v)
     };
-    /// What the rebuild carries: the rewritten term's store `to`; `out`, where the replay's terms (`strip`ped, then
-    /// eta-contracted) live, with `strip`'s memo; the shared `I`; `go`'s memo; and each expansion's `R*` (`expand`).
+    /// What the rebuild carries: the rewritten term's store `to`; `out`, where each eta redex (`strip`ped) is built, with
+    /// `strip`'s memo; the shared `I`; `go`'s memo; and the eta redexes of the expansions, in the order they were built.
     struct Cx {
         to: TermStore,
         out: TermStore,
         id: Hash,
         memo: HashMap<(Hash, bool), Hash>,
         smemo: HashMap<Hash, Hash>,
-        rs: Vec<Hash>,
+        etas: Vec<Hash>,
     }
-    let mut cx = Cx { to, out: TermStore::new(), id, memo: HashMap::new(), smemo: HashMap::new(), rs: Vec::new() };
+    let mut cx = Cx { to, out: TermStore::new(), id, memo: HashMap::new(), smemo: HashMap::new(), etas: Vec::new() };
     fn rec_binders(s: &TermStore, t: Hash) -> Option<usize> {
         match *s.resolve(t) {
             Term::Rec(b) => Some(count_abs(s, b)),
@@ -497,16 +497,23 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
     }
     /// The expansion of `R e1 .. ek` (R the `Rec` `r` of n binders, k = `args.len()` < n, possibly 0):
     /// `(\x1 .. xk. I (\y1. I (.. I (\ym. R↑ x1 .. xk y1 .. ym)))) e1' .. ek'`, m = n - k, `R↑` = R rewritten and lifted
-    /// past the n new binders. Records the expansion's `R*`: R rewritten, its `I`s and its own inner expansions contracted
-    /// (`go` runs innermost first, so those are recorded already), which is what R is when `contract` reaches this
-    /// expansion's redex.
+    /// past the n new binders. Records the expansion's eta redex, as it is when the checker's `Eta` step reaches it.
     fn expand(from: &TermStore, cx: &mut Cx, r: Hash, args: &[Hash]) -> Hash {
         let n = rec_binders(from, r).expect("`expand` takes a `Rec`") as u32;
         let rewritten = rec(from, cx, r);
+        // The eta redex as the checker will find it: after the `BetaV` steps have removed every `I`, and before any
+        // `Eta` step has removed an inner expansion's wrapper (the steps run outermost first).
         let stripped = strip(&cx.to, &mut cx.out, cx.id, rewritten, &mut cx.smemo);
-        let r_star = contract(&mut cx.out, stripped, &cx.rs, &mut Vec::new());
-        if !cx.rs.contains(&r_star) {
-            cx.rs.push(r_star);
+        let mut redex = lift(&mut cx.out, stripped, n, 0, &mut HashMap::new());
+        for j in (0..n).rev() {
+            let x = cx.out.var(j);
+            redex = cx.out.app(redex, x);
+        }
+        for _ in 0..n {
+            redex = cx.out.abs(redex);
+        }
+        if !cx.etas.contains(&redex) {
+            cx.etas.push(redex);
         }
         let mut t = lift(&mut cx.to, rewritten, n, 0, &mut HashMap::new());
         for j in (0..n).rev() {
@@ -525,57 +532,6 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
             t = cx.to.app(t, a);
         }
         t
-    }
-    /// `t` with the eta redex of every recorded `R*` contracted, one `Eta` step per contraction. Only a redex built
-    /// from a recorded `R*` is contracted, by hash everywhere it occurs, as the checker does, so an outer redex waits
-    /// until the inner ones in it are gone, and a base that holds one of these redexes is contracted too (and then
-    /// misses the base).
-    fn contract(out: &mut TermStore, mut t: Hash, rs: &[Hash], steps: &mut Vec<Step>) -> Hash {
-        loop {
-            let before = steps.len();
-            for &r in rs {
-                let n = rec_binders(out, r).expect("a recorded `R*` is a `Rec`") as u32;
-                let mut redex = lift(out, r, n, 0, &mut HashMap::new());
-                for j in (0..n).rev() {
-                    let x = out.var(j);
-                    redex = out.app(redex, x);
-                }
-                for _ in 0..n {
-                    redex = out.abs(redex);
-                }
-                // The contraction of `\x1 .. xn. R↑ x1 .. xn` is R*: R↑ is R* lifted past the n binders.
-                let next = replace(out, t, redex, r, &mut HashMap::new());
-                if next != t {
-                    debug_assert!(eta_shape(out, redex, n), "the redex to contract breaks a D2 precondition");
-                    steps.push(Step { kind: Kind::Eta, redex });
-                    t = next;
-                }
-            }
-            if steps.len() == before || steps.len() > MAX_STEPS {
-                return t;
-            }
-        }
-    }
-    /// The D2 preconditions of `redex`, as `verify/spec_check.rs#eta` reads them (debug assertions only): exactly n
-    /// leading binders, then `App`^n(R, Var(n-1), .., Var(0)), R a literal `Rec` of exactly n binders mentioning none
-    /// of them.
-    fn eta_shape(s: &TermStore, redex: Hash, n: u32) -> bool {
-        let (mut binders, mut t) = (0, redex);
-        while let &Term::Abs(b) = s.resolve(t) {
-            binders += 1;
-            t = b;
-        }
-        for j in 0..n {
-            let &Term::App(f, a) = s.resolve(t) else { return false };
-            if *s.resolve(a) != Term::Var(j) {
-                return false;
-            }
-            t = f;
-        }
-        n >= 1
-            && binders == n
-            && rec_binders(s, t) == Some(n as usize)
-            && !crate::verify::spec_check::mentions_binders(s, t, 0, n, &mut HashMap::new())
     }
     /// An inserted redex: `I` applied to a lambda. The only `App(I, _)` curry makes, and the only one `strip` removes.
     fn inserted(to: &TermStore, id: Hash, t: Hash) -> bool {
@@ -598,15 +554,28 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
         c
     }
     let term = go(from, &mut cx, base, true);
-    let Cx { to, mut out, id, mut smemo, rs, .. } = cx;
-    // The replay: the `BetaV` steps below contract exactly the inserted redexes, then the `Eta` steps contract each
-    // expansion's eta redex. The trace ends at `base` only if that gives `base` back (it does not when `base` holds an
-    // `I (\..)` of its own, or an expansion's eta redex).
-    let stripped = strip(&to, &mut out, id, term, &mut smemo);
-    let mut etas = Vec::new();
-    if contract(&mut out, stripped, &rs, &mut etas) != base {
-        return None;
+    // A base that holds an `I (\..)` or an expansion's eta redex of its own: the checker would contract it too and miss
+    // the base, so there is nothing to certify. A held redex is compared as the checker meets it, rewritten and
+    // stripped: its `Rec` may hold under-applications, which the base has unexpanded and the recorded redex expanded.
+    let mut held = HashSet::new();
+    let mut stack = vec![base];
+    while let Some(t) = stack.pop() {
+        if !held.insert(t) {
+            continue;
+        }
+        if inserted(from, cx.id, t) {
+            return None;
+        }
+        if matches!(from.resolve(t), Term::Abs(_)) {
+            let rewritten = go(from, &mut cx, t, false);
+            let met = strip(&cx.to, &mut cx.out, cx.id, rewritten, &mut cx.smemo);
+            if cx.etas.contains(&met) {
+                return None;
+            }
+        }
+        stack.extend(from.resolve(t).subterms().map(|(c, _)| c));
     }
+    let Cx { to, id, etas, .. } = cx;
     // Every node once, children before parents; reversed, parents come first, so contracting one inserted redex
     // leaves every later one's hash intact.
     let mut order = Vec::new();
@@ -625,7 +594,9 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
     }
     let mut trace: Vec<Step> =
         order.into_iter().rev().filter(|&t| inserted(&to, id, t)).map(|redex| Step { kind: Kind::BetaV, redex }).collect();
-    trace.extend(etas);
+    // The `Eta` steps follow, outermost first: `go` builds an inner expansion before the one around it, so reversed,
+    // every redex precedes the redexes inside it (contracting an outer one leaves each inner one's hash intact).
+    trace.extend(etas.into_iter().rev().map(|redex| Step { kind: Kind::Eta, redex }));
     if trace.is_empty() || trace.len() > MAX_STEPS || size(&to, term) > MAX_NODES {
         return None;
     }
