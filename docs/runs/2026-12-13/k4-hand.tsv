@@ -1,0 +1,6 @@
+# k4 hand modules: name<TAB>term
+a2-self-call-literal	(lam (x) ((rec f (i p) (if (le i 0) (p i 1) (f (sub i 1) (lam (a b) (add a b))))) x (lam (a b) (sub a b))))
+a2-control-entry-only	(lam (x) ((rec f (i p) (if (le i 0) (p i 1) (f (sub i 1) p))) x (lam (a b) (sub a b))))
+a4-call-over-by-3	(lam (n) ((lam (k) (if (le k 0) (lam (a b c) (add a (add b c))) (lam (a b c) (sub a (sub b c))))) n 1 2 3))
+a4-call-over-by-2	(lam (n) ((lam (g) (g 7)) ((lam (k) (if (le k 0) (lam (a b c) (add a (add b c))) (lam (a b c) (sub a (sub b c))))) n 1 2)))
+a4-both	(lam (n) (add ((lam (k) (if (le k 0) (lam (a b c) (add a (add b c))) (lam (a b c) (sub a (sub b c))))) n 1 2 3) ((lam (g) (g 7)) ((lam (k) (if (le k 0) (lam (a b c) (add a (add b c))) (lam (a b c) (sub a (sub b c))))) n 1 2))))

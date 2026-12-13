@@ -211,6 +211,15 @@ reaches. Still open before the extended scan could land: the six crossed-width t
 no test puts the new compiler's output for them through the gate; the new trusted code has no unit tests or
 mutants; the goldens and route pins need new expectations.
 
+Later on 2026-12-13 (same finding, "The six crossed-width terms through the gate, and the solver's cost"; a
+spike, not landed): under per-site forms the gate accepts all six crossed-width terms, and for the three of them
+that are ill-typed and cross at run time the accepted code is wrong. None installs: the JIT's type check, or for
+one term with the specialiser its arity check, declines them before the gate runs. So the extended scan widens the
+gate's existing reliance on the type check running first (`PARKED.md`, "Closures of more than one arity in one
+module") to this class, where today the reading does not cover it. That is a cost to weigh in the grouping
+decision. In the spike the solver has unit tests and mutants, and is quadratic on a chain of passes-on (a chain
+of 256 is not read).
+
 ## End-state fit
 
 | Change | Where | Replaces | Deletes |

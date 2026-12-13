@@ -116,6 +116,12 @@ traces differ, in the order of two `Eta` steps and in the outer redex's form. Th
 compared the base's own hashes and missed a held redex whose `Rec` holds an under-application (it returned a trace where
 the old code declined); the landed scan rewrites and strips each lambda of the base (an existing test extended with the
 case), and after it only the suites were rerun. tatic 389 passed, tatic-wasm 82.
+The comparison rerun on the landed code (k2, runs `2026-12-13-k2-before2`, `2026-12-13-k2-after`; reader
+`docs/runs/2026-12-13/scripts/k2_cmp.py`): `specialise.rs` as it was before i4 against the landed file, both under the
+landed checker and the lib suite's 366 tests. Of 94 bases common to both arms, 40 are declined in both, none in one arm
+only, the result term is the same for all, and the checker refuses no trace; 5 traces differ (one in `Eta` order, three
+in order and the outer redex's form, one with three `Eta` steps where the old replay made two, which is the one test
+the old file fails). These counts replace the first cut's 90 and 4.
 Whole-branch review 2026-12-13 (i5, one reviewer over the plan's 13 commits; runs `2026-12-13-i5-review-eta-order`, `2026-12-13-i5-fix-suite2`): nothing critical, and nothing in the trusted files lets the gate accept more. One important finding, fixed: the `Eta` steps in reverse build order are refused by the checker when a later expansion equals an inner redex as an earlier one holds it, lifted (a debug panic in `compile_curried` where the old replay declined); the steps are now sorted largest redex first, with a test of both operand orders. Minor, fixed: `spec_check.rs#mentions_binders` private again, `testing/ins_mutate.rs` uses `Ins::get`, `set` and `konst`, the decline scan tests a set. Left: `frame_slot_check.sh` does not see an `==` test of the two names (none exists). tatic 390 passed, tatic-wasm 82. The grouping half is still open.
 
 **SP1. Counters.** Spike, one patch as `m-baseline.patch`, one build of each crate it touches: (a) `shift` work by caller: the walk's name lookups and

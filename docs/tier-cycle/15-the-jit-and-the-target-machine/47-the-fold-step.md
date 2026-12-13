@@ -580,6 +580,47 @@ left. The tatic suite is at 376 passed, 11 failed (18 before the oracle; the 7 g
 and five that stopped at a path); 10 of the 11 are goldens, work pins, shape pins and pins of the curried route,
 none a disagreement with the interpreter. tatic-wasm's suite passes (81), its first run on this tree.
 
+The six crossed-width terms through the gate, and the solver's cost (2026-12-13, later; a spike, nothing landed: the
+tree above on top of the lean expansion, as patch `docs/runs/2026-12-13/patches/k4-scan-hardened.patch`, cumulative
+on the commit before this record and holding the earlier spikes too; hand terms `docs/runs/2026-12-13/k4-hand.tsv`;
+runs `2026-12-13-k3-crossed5`, `2026-12-13-k4-a2-before2`, `2026-12-13-k4-a2-after`, `2026-12-13-k4-census-nofix`,
+`2026-12-13-k4-census-after`, `2026-12-13-k4-unit2`, `2026-12-13-k4-mut1` to `-mut6`, `2026-12-13-k4-series2`,
+`2026-12-13-k4-series3`, `2026-12-13-k4-tatic-suite`, `2026-12-13-k4-wasm-suite`). Before the spike the reading did
+not cover any of the six: `closures` gave nothing, the compiler declined them, and the gate answered `NotCovered`
+for a hand-made lowering by width. Under per-site forms the compiler builds all six and the gate accepts all six,
+without the specialiser and with it. Without the specialiser each was run under wasmtime on 12 inputs against the
+interpreter. Two are well typed (a partial application of a two-argument closure, an over-application of a
+one-argument closure): they agree with the interpreter on every input, every closure call is entered, and they
+cross widths at run time. One (two arities through one identity) is ill-typed, accepted and right, but only the
+reading merges its two arities: no input crosses. Three are ill-typed, cross at run time, and their accepted code
+is wrong: an `if` between closures of two arities returns a closure word where the interpreter fails (5 of 12
+inputs), an over-application one argument short returns a number where it always fails, and a captured closure
+called at another width returns a closure word on every input. With the specialiser the first three lose their
+closures, the two wrong ones that were run are wrong in the same way, and the last becomes a two-argument fragment
+that was not run. None of the three is installed: the JIT's type check declines each before the gate runs (the
+last, with the specialiser, is stopped by the arity check), and by a reading of `jit.rs`, not a run, the sample
+battery, which also runs before the gate, would decline them too. The gate already rests on the type check running
+first (`PARKED.md`, "Closures of more than one arity in one module"), so no stated contract breaks; per-site forms
+widen that reliance to this class. The spike's replacement of the six-case test asserts `Accepted` for all six,
+the ill-typed ones included, which would pin the wrong acceptance if landed as it is. Not searched: a well-typed
+term whose accepted code is wrong; a call with too many arguments is not among the six.
+
+For the solver, in the same spike: a literal lambda as the argument of a self call is read by the solution (5
+lines; the term was declined before and is accepted after; of the census probe's other 1868 rows none moves).
+Seven unit tests of the scan pass, and six mutants of its rules each fail at least one; the saturated-call rule
+and the cycle have no mutant of their own. Two over-applied calls of one head in one term read every leaf as one
+parameter, where each call alone reads 3 and 2; the verdict and the answers do not change, and the work is 218579
+against 41127 and 77275 for the two single-call terms. A key per call needs an identity the scan and the walk both
+compute, which the scan, running first, does not have. The solver's cost is quadratic on a chain of lambdas that
+each hand a parameter to the next: about 4.1 steps per level squared, since each pass moves a count one level and
+is charged every edge, so a chain of 252 is read and one of 256 is not, where the walk alone charges about two
+steps a level. On that family, and on a broad one of independent calls where the scan about doubles the steps,
+the gate's own work budget is reached first (the chain is accepted at 64 levels and over budget at 128). Not
+measured: how near any census row is to the reading's budget, and a term cheap for the gate but costly for the
+scan. A worklist solver was not built. The suite under the tree is 388 passed, 10 failed, the ten names that
+failed before less the replaced test (goldens, work and shape pins, tests of the curried route; messages not
+compared); tatic-wasm 82 passed; `gate/tests/gate_reach.rs` is 1208 lines there, past the limit of 1000.
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so

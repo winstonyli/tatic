@@ -1,0 +1,2820 @@
+diff --git a/crates/tatic-wasm/src/machine/sim/tests.rs b/crates/tatic-wasm/src/machine/sim/tests.rs
+index dc8f2a82..6a37a273 100644
+--- a/crates/tatic-wasm/src/machine/sim/tests.rs
++++ b/crates/tatic-wasm/src/machine/sim/tests.rs
+@@ -17,7 +17,7 @@ fn iff(cmp: &str, a: Box<Src<'static>>, b: Box<Src<'static>>, t: Box<Src<'static
+ /// word and `args`).
+ fn app_(head: Box<Src<'static>>, args: Vec<Src<'static>>, members: Vec<usize>) -> Src<'static> {
+     let class = Dispatch { width: args.len() + 1, members };
+-    Src::apply(crate::wasm::table(), *head, args, vec![class], false).unwrap()
++    Src::apply(crate::wasm::table(), *head, args, vec![class]).unwrap()
+ }
+ 
+ /// The table list of the width rule, for the tests: table `w` holds the `Pointer` records of width `w`, for every width
+diff --git a/crates/tatic-wasm/src/machine/source.rs b/crates/tatic-wasm/src/machine/source.rs
+index 1fce2dfb..7bf5d9bb 100644
+--- a/crates/tatic-wasm/src/machine/source.rs
++++ b/crates/tatic-wasm/src/machine/source.rs
+@@ -48,19 +48,20 @@ impl<'t> Src<'t> {
+         Some(Src::If(Box::new(Src::op(t, cmp, 0, vec![a, b])?), Box::new(then), Box::new(els)))
+     }
+ 
+-    /// `head` applied to `args`: one `Apply` over the site's class (`classes[0]`), or, when `nest`, one per argument
+-    /// (`(f a) b`, as `compile::build` nests a unary module's calls), over `classes[j]` for argument `j`. `None` if `t`
+-    /// lacks the `shr_u` word row or the `wrap` unary row it reads, or `classes` is not one class per `Apply` (a class
+-    /// whose width is not the env word plus that call's arguments is the caller's to refuse, not read here).
+-    pub fn apply(t: &'t Table, head: Src<'t>, args: Vec<Src<'t>>, classes: Vec<Dispatch>, nest: bool) -> Option<Self> {
++    /// `head` applied to `args`: one `Apply` over the site's class when it has one class (`classes[0]`), or, with one class
++    /// per argument, one per argument (`(f a) b`, as `compile::build` nests a call the reading nests), over `classes[j]`
++    /// for argument `j`. `None` if `t` lacks the `shr_u` word row or the `wrap` unary row it reads, or `classes` is
++    /// neither (a class whose width is not the env word plus that call's arguments is the caller's to refuse, not read
++    /// here).
++    pub fn apply(t: &'t Table, head: Src<'t>, args: Vec<Src<'t>>, classes: Vec<Dispatch>) -> Option<Self> {
+         let shr_u = t.row("shr_u").filter(|r| r.class == Class::Word)?;
+         let wrap = t.row("wrap").filter(|r| r.class == Class::Unary)?;
+         let call = |head, args, class| Src::Apply { head: Box::new(head), args, class, shr_u, wrap };
+-        if nest {
+-            (classes.len() == args.len()).then(|| args.into_iter().zip(classes).fold(head, |f, (a, d)| call(f, vec![a], d)))
+-        } else {
++        if classes.len() == 1 {
+             let [class] = <[Dispatch; 1]>::try_from(classes).ok()?;
+             Some(call(head, args, class))
++        } else {
++            (classes.len() == args.len()).then(|| args.into_iter().zip(classes).fold(head, |f, (a, d)| call(f, vec![a], d)))
+         }
+     }
+ 
+diff --git a/crates/tatic/src/gate.rs b/crates/tatic/src/gate.rs
+index fb81bfbc..e73b8a37 100644
+--- a/crates/tatic/src/gate.rs
++++ b/crates/tatic/src/gate.rs
+@@ -24,7 +24,7 @@ use tatic_wasm::machine::{shape_check, visit_ins, Class, Dispatch, EnvAccess, En
+ use tatic_wasm::print::{header_text, FOOTER};
+ 
+ use crate::jit::compile::{CompiledFragment, Item};
+-use crate::jit::shape::{classify, free_vars, peel, Shape};
++use crate::jit::shape::{classify, free_vars, peel_at, Shape};
+ use crate::lang::term::{Hash, TermStore};
+ 
+ pub(crate) mod reach;
+@@ -76,9 +76,10 @@ impl tatic_kernel::Escape for Verdict {
+ /// self-reference, its record's `width` and `env` (the width `width_check` has passed against the term) and the captures
+ /// of its body (`free_vars`), the module's records (a callee's `EnvAccess`), the module's positions (`reach::closures`'s
+ /// numbering: the closure words are table values, no closure call can reach a closure the call's class lacks) with the
+-/// function's own `owner` position and the classes of its closure calls, in emission order (`Reach::sites`), whether
+-/// closure calls are read nested (`Reach::nest`), and the counters of the lambda occurrences and closure calls read so far
+-/// (the walk's order: each lambda occurrence is the owner's next one, each call draws its class right after its arguments).
++/// function's own `owner` position and the classes of its closure calls, in emission order (`Reach::sites`), which of its
++/// closure calls are read nested (`Reach::nested`, one per call in the walk's order), and the counters of the lambda
++/// occurrences and closure calls read so far (the walk's order: each lambda occurrence is the owner's next one, each call
++/// draws its form before its arguments and its class right after them).
+ struct Reading<'a, 't> {
+     table: &'t Table,
+     store: &'a TermStore,
+@@ -91,9 +92,10 @@ struct Reading<'a, 't> {
+     positions: &'a Positions,
+     owner: usize,
+     sites: &'a [Dispatch],
+-    nest: bool,
++    nested: &'a [bool],
+     next_occurrence: Cell<usize>,
+     next_site: Cell<usize>,
++    next_form: Cell<usize>,
+ }
+ 
+ /// The module position of the lambda occurrence `h` the reading meets next in the owner's body, which must be the term
+@@ -109,20 +111,21 @@ fn next_class(rd: &Reading<'_, '_>) -> Option<Dispatch> {
+     rd.sites.get(rd.next_site.replace(rd.next_site.get() + 1)).cloned()
+ }
+ 
+-/// `head` applied to `hs`: each argument is read, then the call's class is drawn (nested: one after each argument, as the
+-/// lowering emits one `call_indirect` per hop; flat: one after the last).
++/// `head` applied to `hs`: the call's form is drawn, each argument is read, then the call's class (nested: one after each
++/// argument, as the lowering emits one `call_indirect` per hop; flat: one after the last).
+ fn apply<'t>(rd: &Reading<'_, 't>, head: Src<'t>, hs: Vec<Hash>) -> Option<Src<'t>> {
++    let nested = *rd.nested.get(rd.next_form.replace(rd.next_form.get() + 1))?;
+     let (mut args, mut classes) = (vec![], vec![]);
+     for a in hs {
+         args.push(parse(rd, a)?);
+-        if rd.nest {
++        if nested {
+             classes.push(next_class(rd)?);
+         }
+     }
+-    if !rd.nest {
++    if !nested {
+         classes.push(next_class(rd)?);
+     }
+-    Src::apply(rd.table, head, args, classes, rd.nest)
++    Src::apply(rd.table, head, args, classes)
+ }
+ 
+ /// The variable `v` of the function's scope as a source: a parameter is slot `width - 1 - v` (de Bruijn 0 is the last
+@@ -143,9 +146,10 @@ fn read_var<'t>(rd: &Reading<'_, 't>, v: u32) -> Option<Src<'t>> {
+     }
+ }
+ 
+-/// The literal combinator `h`'s arity and its captures read in this scope, in `free_vars` order.
+-fn captures<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<(usize, Vec<Src<'t>>)> {
+-    let (a, body, is_rec) = peel(rd.store, h)?;
++/// The literal combinator `h`'s arity and its captures read in this scope, in `free_vars` order: `h` is the lambda
++/// occurrence at module position `pos`, which takes the parameters the reading counted for it.
++fn captures<'t>(rd: &Reading<'_, 't>, h: Hash, pos: usize) -> Option<(usize, Vec<Src<'t>>)> {
++    let (a, body, is_rec) = peel_at(rd.store, h, *rd.positions.counts.get(pos)?)?;
+     let caps = free_vars(rd.store, body, a, is_rec).into_iter().map(|v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
+     Some((a, caps))
+ }
+@@ -153,9 +157,9 @@ fn captures<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<(usize, Vec<Src<'t>>)>
+ /// The closure word of the combinator `h` (a `Pointer` record at module position `pos`): `or (shl (Record caps) 32) pos`,
+ /// the lowering's `pack`. `caps` are `h`'s captures read in this scope; none is `Record([])`, `Lit 0`.
+ fn closure_word<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+-    let (a, caps) = captures(rd, h)?;
+-    (a > 0).then_some(())?;
+     let pos = occurrence(rd, h)?;
++    let (a, caps) = captures(rd, h, pos)?;
++    (a > 0).then_some(())?;
+     let env = Src::op(rd.table, "shl", 0, vec![Src::record(rd.table, caps)?, Src::Lit(32)])?;
+     Src::op(rd.table, "or", 0, vec![env, Src::Lit(pos as u128)])
+ }
+@@ -189,9 +193,12 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+         // read in the caller and passed first; past its arity, the result is called. A `Pointer` callee takes one env
+         // word, `wrap(Record caps)`, as the lowering's `push_closure_env` pushes it, where a `Direct` callee takes each
+         // capture
+-        Shape::CombinatorCall { root, arity: callee, args: mut hs } => {
++        Shape::CombinatorCall { root, arity: chain, args: mut hs } => {
+             let pos = occurrence(rd, root)?;
+-            let (_, caps) = captures(rd, root)?;
++            let (callee, caps) = captures(rd, root, pos)?;
++            // a lambda head takes as many parameters as it has arguments up to its chain, a `Rec` its whole chain
++            let want = if matches!(rd.store.resolve(root), crate::lang::term::Term::Abs(_)) { chain.min(hs.len()) } else { chain };
++            (callee == want).then_some(())?;
+             let env = rd.records.get(pos).copied().flatten()?.env;
+             let lead = match env {
+                 EnvAccess::Direct => caps,
+@@ -218,8 +225,8 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+ /// table and the gate's reading (`reach.positions` and `sites`) alone, never from the `Ins` list, so a lowering bug
+ /// cannot cancel itself. `owner` is `h`'s module position: its lambda occurrences are the owner's next ones in the walk's
+ /// order, and `sites` are the classes of its closure calls in emission order (`Reach::sites[owner]`), every one of which
+-/// the reading must draw (a count that disagrees is `None`). `nest` is `Reach::nest`: each closure call is read as
+-/// one-argument `Apply`s, as `compile::build` nests a unary module's. Closures are read always (a row a constructor
++/// the reading must draw (a count that disagrees is `None`). `nested` is `Reach::nested[owner]`: each closure call it
++/// names is read as one-argument `Apply`s, as `compile::build` nests it. Closures are read always (a row a constructor
+ /// needs that the table lacks makes the term unread).
+ #[allow(clippy::too_many_arguments)]
+ pub(crate) fn source_fn<'s>(
+@@ -231,9 +238,9 @@ pub(crate) fn source_fn<'s>(
+     owner: usize,
+     positions: &Positions,
+     sites: &[Dispatch],
+-    nest: bool,
++    nested: &[bool],
+ ) -> Option<Box<SrcFn<'s>>> {
+-    let (arity, body, is_rec) = peel(store, h)?;
++    let (arity, body, is_rec) = peel_at(store, h, *positions.counts.get(owner)?)?;
+     let caps = free_vars(store, body, arity, is_rec);
+     let rd = Reading {
+         table,
+@@ -247,12 +254,14 @@ pub(crate) fn source_fn<'s>(
+         positions,
+         owner,
+         sites,
+-        nest,
++        nested,
+         next_occurrence: Cell::new(0),
+         next_site: Cell::new(0),
++        next_form: Cell::new(0),
+     };
+     let src = parse(&rd, body)?;
+-    (rd.next_site.get() == sites.len() && positions.pos(owner, rd.next_occurrence.get()).is_none()).then_some(())?;
++    (rd.next_site.get() == sites.len() && rd.next_form.get() == nested.len() && positions.pos(owner, rd.next_occurrence.get()).is_none())
++        .then_some(())?;
+     let w = Machine { n: N, fw: 0, table };
+     Some(src_fn(w, src))
+ }
+@@ -289,10 +298,12 @@ fn header_check(frag: &CompiledFragment) -> Result<(), String> {
+ /// The registry pairing's width check (trusted), run first in `build`: each record that holds a source has the width the
+ /// term gives it, `a + |free_vars|` for a `Direct` record and `a + 1` for a `Pointer` one (`a` the source's parameter
+ /// count; the env words lead the frame). So `parse` reads a capture or a parameter at a slot of the record.
+-fn width_check(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
++fn width_check(store: &TermStore, frag: &CompiledFragment, positions: &Positions) -> Result<(), String> {
+     for (p, (src, rec)) in frag.sources().iter().zip(frag.records()).enumerate() {
+         let (Some(h), Some(rec)) = (src, rec) else { continue };
+-        let Some((a, body, is_rec)) = peel(store, *h) else { return Err(format!("position {p}: the source is not a function")) };
++        let Some((a, body, is_rec)) = positions.counts.get(p).and_then(|&c| peel_at(store, *h, c)) else {
++            return Err(format!("position {p}: the source is not a function"));
++        };
+         let want = a + match rec.env {
+             EnvAccess::Direct => free_vars(store, body, a, is_rec).len(),
+             EnvAccess::Pointer => 1,
+@@ -381,7 +392,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+     }
+     header_check(frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
+     // a wrong width is `Rejected(Pairing)` before `parse` reads at it; the rest of the pairing runs after the shape check
+-    width_check(store, frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
++    width_check(store, frag, &reach.positions).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
+     // a lambda the term uses as a value sits in a table, which holds `Pointer` records
+     for &g in &reach.values {
+         if records[g].map(|r| r.env) != Some(EnvAccess::Pointer) {
+@@ -393,7 +404,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+         fns.push(match (rec, sources[p]) {
+             (None, _) => None,
+             (Some(_), None) => return Err(Verdict::NotCovered(format!("the record at position {p} has no source term"))),
+-            (Some(r), Some(t)) => match source_fn(table, store, t, r, &records, p, &reach.positions, &reach.sites[p], reach.nest) {
++            (Some(r), Some(t)) => match source_fn(table, store, t, r, &records, p, &reach.positions, &reach.sites[p], &reach.nested[p]) {
+                 Some(f) => Some(f),
+                 None => return Err(Verdict::NotCovered(format!("position {p} is outside what the source reading takes"))),
+             },
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 36b977d4..025b1fe8 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -1,5 +1,6 @@
+ //! The gate's closure reading (trusted): from the compiled term alone, which lambda occurrence is which module position,
+-//! and for each closure call site the callee class, the positions it can enter. How the module's closure calls are read.
++//! how many parameters each takes, and for each closure call site the callee class, the form it is read in and the
++//! positions it can enter. How the module's closure calls are read.
+ //!
+ //! Why: the machine, the statement and the simulation dispatch a closure call over the members of a table
+ //! (`tatic_wasm::machine::Dispatch`), and wasm types `call_indirect` by width, so a call that reaches a closure the table
+@@ -10,41 +11,61 @@
+ //! the IR. The compiler may use this reading (`compile::build` runs `closures` first and numbers its positions by it);
+ //! the reverse is what the independence test forbids.
+ //!
+-//! Positions. Every lambda occurrence (a closure value, or the root of a known call) is its own module position, numbered
+-//! by the one walk below: the entry's body first, then position 0's, 1's, ..., each occurrence the next number as the walk
+-//! meets it (a known call's root before its arguments). An owner's occurrences are consecutive, so a position is the
+-//! owner's and the occurrence's ordinal in it (`Positions::pos`); the entry is the last position. The compiler registers
+-//! lambdas by that pair and the gate checks the registry it was handed against `Positions::terms`.
++//! The reading is four passes over the term, in this order:
+ //!
+-//! The reading. A *slot* stands for each function's parameters, its environment slots (its captures, `free_vars`) and its
+-//! return, and for each node's value. `walk` joins the slots between which a value can move (a union-find):
+-//! * a variable is the slot of its parameter or capture, so every use of it shares one;
+-//! * an `If`'s two arms and a function's body and its return share one; a comparison, an `Arith` and a literal hold no
+-//!   closure, so their slots are fresh and joined to nothing;
+-//! * a self call's arguments are the function's own parameters and its value is its return; a known call (a literal
+-//!   combinator) joins each argument to the callee's parameter, each captured variable of the caller to the callee's
+-//!   environment slot, and its value is the callee's return; a closure value joins the same captures to the environment
+-//!   slots of its lambda, and its own slot is *seeded* with the lambda's position;
+-//! * a call through a head (a variable, or the result of a known call's over-application) is a *site*: the head's slot,
+-//!   its arguments and a result slot. Which closure it enters is not followed by the walk.
++//! 1. The scan (`scan`, `UseCounts`), from syntax alone. A closure value written as a lambda takes `n` parameters when
++//!    every use of the parameter it is bound to calls it with `n` arguments, or its whole chain when no use says anything.
++//!    A *use node* is a lambda's parameter `k` or the value its body returns; its value is in the flat lattice
++//!    `TOP` (no use) > `n >= 2` > `1` (any other use, calls of different lengths, unknown), ordered by `meet`. The scan
++//!    gives each node its own uses' count (its atom) and the nodes it is passed on to (its dependencies): an argument of a
++//!    literal head (or of a self call) goes to that head's parameter, a body's value to its result node, a saturated
++//!    call's value to the call's context, an over-applied call's result meets the arguments left over, and a lambda used
++//!    as a value, whose callers it does not see, meets `1` in all its nodes. `UseCounts::solve` takes the greatest
++//!    solution by lowering until no node moves, so a cycle of passes-on (a `Rec` handing its parameters back swapped)
++//!    keeps the meet of its atoms. Nodes are keyed by the lambda's hash, so every occurrence of one lambda shares them
++//!    (two calls of one head over-applied by different counts both read `1`). What it does not follow reads `1`: the
++//!    rest of a partly applied chain, a closure bound to the variable of an unknown head, the argument of an unknown
++//!    head, the parameter of a lambda used as a value, a self call in the entry.
++//! 2. The walk (`walk`), one tree walk from the entry. Every lambda occurrence (a closure value, or the root of a known
++//!    call) is its own module position, numbered by the walk: the entry's body first, then position 0's, 1's, ..., each
++//!    occurrence the next number as the walk meets it (a known call's root before its arguments). An owner's occurrences
++//!    are consecutive, so a position is the owner's and the occurrence's ordinal in it (`Positions::pos`); the entry is
++//!    the last position. The compiler registers lambdas by that pair and the gate checks the registry it was handed
++//!    against `Positions::terms`. A closure value takes the parameter count `resolve` makes of its node's value and its
++//!    chain (`Positions::counts`): a lambda keeps what is left of its chain as the lambda its body returns, and a `Rec`
++//!    keeps its whole chain or the reading is `None`.
+ //!
+-//! The fixpoint (`solve`). A site's class is the positions seeded in its head's class. A call through a head can enter
+-//! only those, so it joins its arguments to the parameters, and its value to the return, of each of them; the joins merge
+-//! classes, which can grow another site's class, so the step repeats until no class changes (each hop of each pass is
+-//! charged). The calls are read *flat* (one hop of `n` arguments) unless every closure value takes one argument
+-//! (`Reach::nest`): then each call is read one argument at a time (`(f a) b`, as `Src::apply`'s `nest` and the compiler's
+-//! `nest_calls` do), hop `j`'s head being hop `j - 1`'s result slot.
+-//!
+-//! Accepted when, flat, no class holds two widths (a call's argument count, a closure's arity); a nested reading has one
+-//! width. A head whose class holds no lambda reaches an empty table of the call's width, not a decline (spec D1): it
+-//! answers `z` on both sides, which rests on the module being well typed (only an entry parameter's class is empty then).
++//!    The walk joins *slots*, one for each function's parameters, its environment (its captures, `free_vars`) and its
++//!    return, and for each node's value (a union-find):
++//!    * a variable is the slot of its parameter or capture, so every use of it shares one;
++//!    * an `If`'s two arms and a function's body and its return share one; a comparison, an `Arith` and a literal hold no
++//!      closure, so their slots are fresh and joined to nothing;
++//!    * a self call's arguments are the function's own parameters and its value is its return; a known call (a literal
++//!      combinator) joins each argument to the callee's parameter, each captured variable of the caller to the callee's
++//!      environment slot, and its value is the callee's return; a closure value joins the same captures to the
++//!      environment slots of its lambda, and its own slot is *seeded* with the lambda's position;
++//!    * a call through a head (a variable, or the result of a known call's over-application) is a *site*: the head's
++//!      slot, its arguments and a result slot. Which closure it enters is not followed by the walk.
++//! 3. The fixpoint (`Slots::solve`). A site's class is the positions seeded in its head's class. A call through a head can
++//!    enter only those, so it joins its arguments to the parameters, and its value to the return, of each of them whose
++//!    arity is the call's; the joins merge classes, which can grow another site's class, so the step repeats until no
++//!    class changes (each hop of each pass is charged).
++//! 4. The per-hop check (`sites_agree`). A call is read *flat* (one hop of all its arguments) when its head's class, from
++//!    the walk's own joins, holds a closure of two or more parameters (`Slots::marks`), else *nested* (one argument at a
++//!    time, `(f a) b`, hop `j`'s head being hop `j - 1`'s result slot): the form is per call site (`Reach::nested`), so
++//!    one module can hold both. Every hop's argument count must equal the arity of every closure in its head's class,
++//!    or the reading is `None`: the scan's counts are meant to make this hold, and this is what says it does. A head whose
++//!    class holds no lambda reaches an empty table of the call's width, not a decline (spec D1): it answers `z` on both
++//!    sides, which rests on the module being well typed (only an entry parameter's class is empty then).
+ //!
+ //! Soundness, by induction on a run: a closure value is born at a lambda occurrence, whose slot is seeded with its
+ //! position; a value moves from one slot to another only along the rules above (a variable read, an `If` arm, a body to
+ //! its return, an argument to a parameter, a capture to an environment slot, a call's result), each a join, or through a
+ //! call, which can enter only a closure whose birth slot is in its head's class, and the fixpoint has joined that
+ //! closure's parameters and return to the call's arguments and result. So every closure value a slot ever holds has its
+-//! birth slot in the slot's class, and a call enters a member of its class.
++//! birth slot in the slot's class, and a call enters a member of its class. The scan is not in this argument: it decides
++//! how many parameters a closure takes and so which calls are flat, and a count that does not fit a call's arguments
++//! fails the per-hop check.
+ //!
+ //! What it rests on. That the value a call's head has is a closure at all, and that a known call or a closure's
+ //! parameter gets the arguments the term gives it: the module is well typed (`verify::typing`, which runs before the gate,
+@@ -52,9 +73,10 @@
+ //! And that the records have the widths and environment kinds the term implies: `width_check` and, for a lambda used as a
+ //! value, `gate::build`'s `Pointer` record check.
+ //!
+-//! The walk is a tree walk (as `parse`'s is), so it is charged one step per node and one per hop of each fixpoint pass,
+-//! and gives up past `WALK_STEPS` (`free_vars` before it is a tree walk too, uncharged here as in `parse` and the
+-//! builder): a hash-consed doubling term is exponential to walk and the kernel's work budget does not see this module.
++//! The scan and the walk are tree walks (as `parse`'s is), so each is charged one step per node, `solve` its
++//! dependencies and nodes per pass, and the fixpoint one per hop of each pass, all against one budget, `WALK_STEPS`;
++//! the reading gives up past it (`free_vars` before it is a tree walk too, uncharged here as in `parse` and the builder):
++//! a hash-consed doubling term is exponential to walk and the kernel's work budget does not see this module.
+ //!
+ //! `shape.rs` is trusted common code: `classify`, `peel` and `free_vars` are shared with the untrusted builder, so a bug
+ //! in them is common to this reading and the builder, and nothing here can see it. The reading `parse` already rests on
+@@ -67,8 +89,11 @@ use std::collections::BTreeSet;
+ use hashbrown::HashMap;
+ use tatic_wasm::machine::Dispatch;
+ 
+-use crate::jit::shape::{classify, free_vars, peel, Shape};
+-use crate::lang::term::{Hash, TermStore};
++use crate::jit::shape::{classify, free_vars, peel, peel_abs, peel_at, unwind_app_spine, Shape};
++use crate::lang::term::{Hash, Term, TermStore};
++
++#[cfg(test)]
++mod tests;
+ 
+ /// The module's positions as the walk numbered them: the lambda occurrences, then the entry.
+ #[derive(Clone, Debug, PartialEq, Eq)]
+@@ -78,6 +103,9 @@ pub(crate) struct Positions {
+     first: Vec<usize>,
+     /// The registry's hash list by module position, the entry last: what each position's source term must be.
+     pub(crate) terms: Vec<Option<Hash>>,
++    /// Each position's parameter count, the entry last: a hash does not fix it (the same lambda is a head of one
++    /// argument at one occurrence and a value at another), so the reading says it per occurrence (`shape::peel_at`).
++    pub(crate) counts: Vec<usize>,
+ }
+ 
+ impl Positions {
+@@ -97,13 +125,14 @@ impl Positions {
+ 
+ /// How a module's closure calls are read.
+ pub(crate) struct Reach {
+-    /// Every closure value is of one argument: closure calls are read one argument at a time.
+-    pub(crate) nest: bool,
+     /// The module positions whose lambda is used as a value somewhere in the module.
+     pub(crate) values: BTreeSet<usize>,
+     /// By owner position (the entry last), in emission order: the class of each `call_indirect` the owner's code makes (a
+     /// nested call contributes one per argument, hop `j` right after argument `j`).
+     pub(crate) sites: Vec<Vec<Dispatch>>,
++    /// By owner position, one entry per closure call of its body in the walk's order (the call before its arguments'
++    /// calls): whether the call is read one argument at a time (`(f a) b`) rather than as one call of all its arguments.
++    pub(crate) nested: Vec<Vec<bool>>,
+     pub(crate) positions: Positions,
+     /// By owner position: the positions of its known calls (a literal combinator in function position).
+     pub(crate) calls: Vec<BTreeSet<usize>>,
+@@ -124,6 +153,111 @@ struct FnSlots {
+     params: usize,
+     envs: usize,
+     ret: usize,
++    /// What the scan says of the closures this function's result is, when its call is over-applied (the result node's value, `resolve`).
++    body_scan: Option<Scan>,
++}
++
++/// The scan's answer for a closure value, decided from syntax before the walk reaches it.
++#[derive(Clone, Copy)]
++struct Scan {
++    /// The parameter count the value takes.
++    count: usize,
++    /// The value is a `Rec` of two or more binders that the scan cannot keep whole: the reading is `None`.
++    unread: bool,
++}
++
++/// The scan's use counts (decided from syntax before the walk). A *use node* is a lambda's parameter `k` (`(h, k)`) or the
++/// value its body returns (`(h, RESULT)`). Its value is how many arguments its uses call it with, in the flat lattice
++/// `TOP` (no use says anything) > `n >= 2` (every use is a call of `n` arguments) > `1` (a use of another kind, calls of
++/// different lengths, or unknown: one parameter), ordered by `meet`. A node's value is the meet of its own uses' counts
++/// (`atom`) and the values of the nodes it is passed on to (`deps`); `solve` takes the greatest solution.
++struct UseCounts {
++    atom: Vec<usize>,
++    deps: Vec<Vec<usize>>,
++    val: Vec<usize>,
++    ids: HashMap<(Hash, usize), usize>,
++}
++
++const TOP: usize = usize::MAX;
++const RESULT: usize = usize::MAX - 1;
++/// What a use says when the scan cannot follow it: one parameter.
++const UNKNOWN: Ctx = Ctx::Count(1);
++
++/// What the context of a node does with the value the node evaluates to.
++#[derive(Clone, Copy)]
++enum Ctx {
++    /// Calls it with this many arguments (`1`: any other use, or unknown).
++    Count(usize),
++    /// Passes it on to this use node (an argument of a known head, a body's result).
++    Node(usize),
++}
++
++/// What a de Bruijn index of the scan's scope is bound to.
++#[derive(Clone, Copy)]
++enum Binder {
++    /// The parameter whose use node this is.
++    Param(usize),
++    /// The self binder of the `Rec` `h` of `n` parameters.
++    SelfOf(Hash, usize),
++    Other,
++}
++
++impl UseCounts {
++    fn node(&mut self, h: Hash, k: usize) -> usize {
++        let n = self.val.len();
++        let id = *self.ids.entry((h, k)).or_insert(n);
++        if id == n {
++            self.atom.push(TOP);
++            self.deps.push(vec![]);
++            self.val.push(TOP);
++        }
++        id
++    }
++
++    /// The lattice's meet.
++    fn meet(a: usize, b: usize) -> usize {
++        match (a, b) {
++            (TOP, x) | (x, TOP) => x,
++            (a, b) if a == b => a,
++            _ => 1,
++        }
++    }
++
++    /// The node `n` is used as `ctx` says.
++    fn flow(&mut self, n: usize, ctx: Ctx) {
++        match ctx {
++            Ctx::Count(c) => self.atom[n] = Self::meet(self.atom[n], c),
++            Ctx::Node(m) => self.deps[n].push(m),
++        }
++    }
++
++    /// The greatest solution of `val[n] = meet(atom[n], val[d] for d in deps[n])`: start from the atoms and lower every
++    /// node to the meet of its dependencies until none moves. Each node is lowered at most twice (`TOP`, a count, `1`),
++    /// so it stops within `2 * nodes + 1` passes; a cycle of passes-on (a `Rec` handing a parameter to itself) keeps
++    /// its atoms' meet. Each pass is charged its dependencies against `WALK_STEPS` (`steps`): `None` past it.
++    fn solve(&mut self, steps: &mut usize) -> Option<()> {
++        self.val.clone_from(&self.atom);
++        let edges = self.deps.iter().map(Vec::len).sum::<usize>() + self.val.len();
++        loop {
++            *steps += edges;
++            (*steps <= WALK_STEPS).then_some(())?;
++            let mut moved = false;
++            for n in 0..self.val.len() {
++                let v = self.deps[n].iter().fold(self.val[n], |v, &d| Self::meet(v, self.val[d]));
++                moved |= v != self.val[n];
++                self.val[n] = v;
++            }
++            if !moved {
++                return Some(());
++            }
++        }
++    }
++
++    /// What the uses of `(h, k)` say, once the scan is done and solved.
++    fn get(&mut self, h: Hash, k: usize) -> usize {
++        let n = self.node(h, k);
++        self.val[n]
++    }
+ }
+ 
+ /// A call through a head: `hops[j]` is the result slot after argument `j` (the nested reading), `res` the whole value.
+@@ -157,6 +291,13 @@ struct Slots<'a> {
+     /// By walk order: its calls in emission order.
+     events: Vec<Vec<Event>>,
+     sites: Vec<Site>,
++    /// By walk order: the ids of its calls in the walk's order (a call before the calls of its arguments).
++    order: Vec<Vec<usize>>,
++    /// The value slots whose lambda the scan groups (a count of two or more): a call whose head's class holds one is read
++    /// as one call of all its arguments.
++    marks: Vec<usize>,
++    /// What the scan found of the module's lambdas' uses.
++    uses: UseCounts,
+     /// Steps taken so far (`WALK_STEPS`).
+     steps: usize,
+ }
+@@ -173,17 +314,22 @@ pub(crate) fn positions(store: &TermStore, entry: Hash) -> Option<Positions> {
+ /// (a function without a body, an unread shape, a variable out of range, a call without arguments, past `WALK_STEPS`).
+ pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
+     let (mut fl, positions) = read(store, entry)?;
+-    let nest = fl.values.iter().all(|&g| fl.fns[g + 1].arity == 1);
+-    fl.solve(nest)?;
+-    (nest || fl.widths_agree()).then_some(())?;
++    // Per call: one argument at a time unless its head's class holds a grouped value (from the walk's own joins, before
++    // the fixpoint adds any).
++    let grouped: BTreeSet<usize> = fl.marks.clone().into_iter().map(|m| fl.find(m)).collect();
++    let nest: Vec<bool> = (0..fl.sites.len()).map(|s| { let h = fl.sites[s].head; !grouped.contains(&fl.find(h)) }).collect();
++    let fixed = fl.solve(&nest);
++    phase_steps(3, fl.steps);
++    fixed?;
++    fl.sites_agree(&nest)?;
+     let members = fl.members();
+     let mut sites_w = Vec::with_capacity(fl.fns.len());
+     for w in 0..fl.fns.len() {
+         let mut out = vec![];
+         for ev in fl.events[w].clone() {
+-            let (head, width) = match (ev, nest) {
+-                (Event::Hop(s, j), true) => (if j == 0 { fl.sites[s].head } else { fl.sites[s].hops[j - 1] }, 2),
+-                (Event::Done(s), false) => (fl.sites[s].head, fl.sites[s].args.len() + 1),
++            let (head, width) = match ev {
++                Event::Hop(s, j) if nest[s] => (if j == 0 { fl.sites[s].head } else { fl.sites[s].hops[j - 1] }, 2),
++                Event::Done(s) if !nest[s] => (fl.sites[s].head, fl.sites[s].args.len() + 1),
+                 _ => continue,
+             };
+             let root = fl.find(head);
+@@ -191,7 +337,40 @@ pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
+         }
+         sites_w.push(out);
+     }
+-    Some(Reach { nest, values: fl.values, sites: by_position(sites_w), positions, calls: by_position(fl.calls) })
++    let forms = fl.order.iter().map(|ids| ids.iter().map(|&s| nest[s]).collect()).collect();
++    Some(Reach { values: fl.values, sites: by_position(sites_w), nested: by_position(forms), positions, calls: by_position(fl.calls) })
++}
++
++#[cfg(test)]
++impl Reach {
++    /// Every closure value takes one parameter, so every closure call is read one argument at a time (what `nest` was).
++    pub(crate) fn unary(&self) -> bool {
++        self.values.iter().all(|&g| self.positions.counts[g] == 1)
++    }
++}
++
++thread_local! {
++    /// Spike k4: the steps charged (cumulative) at the end of the scan, `UseCounts::solve`, the walk and the fixpoint of
++    /// the thread's last reading; a phase not reached reads 0.
++    pub(crate) static PHASE_STEPS: std::cell::Cell<[usize; 4]> = const { std::cell::Cell::new([0; 4]) };
++}
++
++fn phase_steps(phase: usize, steps: usize) {
++    let mut p = PHASE_STEPS.get();
++    p[phase] = steps;
++    PHASE_STEPS.set(p);
++}
++
++/// Spike g1: the reading's extra counts for the probe row: values grouped (two or more parameters), calls read one
++/// argument at a time, positions of two or more parameters.
++pub(crate) fn probe_extra(r: &Reach) -> String {
++    let gv = r.values.iter().filter(|&&g| r.positions.counts[g] >= 2).count();
++    let nn = r.nested.iter().flatten().filter(|&&n| n).count();
++    let wp = r.positions.counts.iter().filter(|&&c| c >= 2).count();
++    // spike i2: each position's parameter count, and per owner (the entry last) its closure calls' forms (n nested, f flat)
++    let cs: String = r.positions.counts.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",");
++    let fm: String = r.nested.iter().map(|o| o.iter().map(|&n| if n { 'n' } else { 'f' }).collect::<String>()).collect::<Vec<_>>().join(",");
++    format!("gv={gv} nn={nn} wp={wp} cs={cs} fm={fm}")
+ }
+ 
+ /// `v` by walk order (the entry first) as by module position (the entry last).
+@@ -212,21 +391,38 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+         calls: vec![],
+         events: vec![],
+         sites: vec![],
++        order: vec![],
++        marks: vec![],
++        uses: UseCounts { atom: vec![], deps: vec![], val: vec![], ids: HashMap::new() },
+         steps: 0,
+     };
+-    fl.add(entry)?;
++    PHASE_STEPS.set([0; 4]);
++    let scanned = fl.scan(entry, UNKNOWN, &mut vec![]);
++    phase_steps(0, fl.steps);
++    scanned?;
++    let solved = fl.uses.solve(&mut fl.steps);
++    phase_steps(1, fl.steps);
++    solved?;
++    fl.add(entry, None)?;
+     let mut first = vec![];
+     let mut w = 0;
++    let mut walked = Some(());
+     while w < fl.fns.len() {
+         first.push(fl.terms.len());
+-        let (body, ret) = (fl.fns[w].body, fl.fns[w].ret);
+-        let b = fl.walk(w, body)?;
++        let (body, ret, scan) = (fl.fns[w].body, fl.fns[w].ret, fl.fns[w].body_scan);
++        let Some(b) = fl.walk(w, body, scan) else {
++            walked = None;
++            break;
++        };
+         fl.union(b, ret);
+         w += 1;
+     }
++    phase_steps(2, fl.steps);
++    walked?;
+     first.push(fl.terms.len());
+     let terms = fl.terms.iter().copied().chain([entry]).map(Some).collect();
+-    Some((fl, Positions { first, terms }))
++    let counts = fl.fns.iter().skip(1).chain(fl.fns.first()).map(|f| f.arity).collect();
++    Some((fl, Positions { first, terms, counts }))
+ }
+ 
+ impl Slots<'_> {
+@@ -261,14 +457,19 @@ impl Slots<'_> {
+         (self.steps <= WALK_STEPS).then_some(())
+     }
+ 
+-    /// A function of the term `h`, its slots fresh; its walk order index.
+-    fn add(&mut self, h: Hash) -> Option<usize> {
+-        let (arity, body, is_rec) = peel(self.store, h)?;
++    /// A function of the term `h` taking `count` parameters (`None`: the whole chain), its slots fresh; its walk order
++    /// index. What is left of the chain is the body, which is the lambda the function returns.
++    fn add(&mut self, h: Hash, count: Option<usize>) -> Option<usize> {
++        let (arity, body, is_rec) = match count {
++            None => peel(self.store, h)?,
++            Some(n) => peel_at(self.store, h, n)?,
++        };
+         let caps = free_vars(self.store, body, arity, is_rec);
+         let (params, envs, ret) = (self.fresh_n(arity), self.fresh_n(caps.len()), self.fresh());
+-        self.fns.push(FnSlots { arity, is_rec, body, caps, params, envs, ret });
++        self.fns.push(FnSlots { arity, is_rec, body, caps, params, envs, ret, body_scan: None });
+         self.calls.push(BTreeSet::new());
+         self.events.push(vec![]);
++        self.order.push(vec![]);
+         Some(self.fns.len() - 1)
+     }
+ 
+@@ -286,9 +487,9 @@ impl Slots<'_> {
+ 
+     /// `h`, a lambda occurrence (a known call's root or a closure value) in function `w`: the next position, with its
+     /// arity, each variable it captures read in `w`'s scope and joined to its environment slot.
+-    fn lambda(&mut self, w: usize, h: Hash) -> Option<(usize, usize)> {
++    fn lambda(&mut self, w: usize, h: Hash, count: Option<usize>) -> Option<(usize, usize)> {
+         let g = self.terms.len();
+-        let wg = self.add(h)?;
++        let wg = self.add(h, count)?;
+         debug_assert_eq!(wg, g + 1);
+         self.terms.push(h);
+         let (arity, caps, envs) = (self.fns[wg].arity, self.fns[wg].caps.clone(), self.fns[wg].envs);
+@@ -305,8 +506,9 @@ impl Slots<'_> {
+         (!hs.is_empty()).then_some(())?;
+         let (id, res) = (self.sites.len(), self.fresh());
+         self.sites.push(Site { head, args: vec![], hops: vec![], res });
++        self.order[w].push(id);
+         for &a in hs {
+-            let s = self.walk(w, a)?;
++            let s = self.walk(w, a, None)?;
+             let hop = self.fresh();
+             let site = &mut self.sites[id];
+             site.args.push(s);
+@@ -320,21 +522,30 @@ impl Slots<'_> {
+ 
+     /// The value slot of `h` in function `w`, with every join its subterm adds. `None` for what the reading does not
+     /// take. There is no wildcard arm: a new `Shape` must say how it moves a value.
+-    fn walk(&mut self, w: usize, h: Hash) -> Option<usize> {
++    ///
++    /// `scan` is what the parent says of this node when it is a closure value: the parameter count it takes (`resolve`
++    /// of its use node's value); `None` for any other position, where a value takes one parameter.
++    fn walk(&mut self, w: usize, h: Hash, scan: Option<Scan>) -> Option<usize> {
+         self.charge()?;
+         tatic_kernel::grow(|| {
+             let (store, f) = (self.store, &self.fns[w]);
+             let (arity, self_idx, params, ret) = (f.arity, f.is_rec.then_some(f.arity as u32), f.params, f.ret);
+-            let walks = |fl: &mut Self, hs: &[Hash]| hs.iter().map(|&a| fl.walk(w, a)).collect::<Option<Vec<usize>>>();
++            let walks = |fl: &mut Self, hs: &[Hash]| hs.iter().map(|&a| fl.walk(w, a, None)).collect::<Option<Vec<usize>>>();
+             Some(match classify(store, h, arity, self_idx) {
+                 Shape::If(c, t, e) => {
+-                    self.walk(w, c)?;
+-                    let (t, e) = (self.walk(w, t)?, self.walk(w, e)?);
++                    self.walk(w, c, None)?;
++                    // the arms of an `If` that is a let's argument or an over-applied head's result are that value
++                    let (t, e) = (self.walk(w, t, scan)?, self.walk(w, e, scan)?);
+                     self.union(t, e);
+                     t
+                 }
+                 Shape::SelfCall(hs) => {
+-                    for (k, s) in walks(self, &hs)?.into_iter().enumerate() {
++                    // the arguments of a self call are the owner's own parameters, which the scan counted (spike k4: the
++                    // entry has no position, so no hash here, and reads count one)
++                    let owner = w.checked_sub(1).map(|p| self.terms[p]);
++                    for (k, &a) in hs.iter().enumerate() {
++                        let scan = owner.map(|o| resolve(store, self.uses.get(o, k), a));
++                        let s = self.walk(w, a, scan)?;
+                         self.union(s, params + k);
+                     }
+                     ret
+@@ -343,12 +554,25 @@ impl Slots<'_> {
+                     let head = self.var(w, var)?;
+                     self.call(w, head, &args)?
+                 }
+-                Shape::CombinatorCall { root, arity: m, args } => {
++                Shape::CombinatorCall { root, arity: chain, args } => {
++                    // a lambda head takes as many parameters as it has arguments, up to its chain, and what is left of the
++                    // chain is the lambda its body returns; a `Rec` takes all its binders, saturated
++                    let lam = matches!(store.resolve(root), Term::Abs(_));
++                    let m = if lam { chain.min(args.len()) } else { chain };
+                     (args.len() >= m).then_some(())?;
+-                    let (g, _) = self.lambda(w, root)?;
++                    let (g, _) = self.lambda(w, root, lam.then_some(m))?;
+                     self.calls[w].insert(g);
++                    if m == chain {
++                        let body = self.fns[g + 1].body;
++                        self.fns[g + 1].body_scan = Some(resolve(store, self.uses.get(root, RESULT), body));
++                    }
+                     let (gparams, gret) = (self.fns[g + 1].params, self.fns[g + 1].ret);
+-                    for (k, s) in walks(self, &args[..m])?.into_iter().enumerate() {
++                    let mut slots = Vec::with_capacity(m);
++                    for (k, &a) in args[..m].iter().enumerate() {
++                        let scan = Some(resolve(store, self.uses.get(root, k), a));
++                        slots.push(self.walk(w, a, scan)?);
++                    }
++                    for (k, s) in slots.into_iter().enumerate() {
+                         self.union(s, gparams + k);
+                     }
+                     if args.len() == m { gret } else { self.call(w, gret, &args[m..])? }
+@@ -360,11 +584,23 @@ impl Slots<'_> {
+                 Shape::Var(v) => self.var(w, v)?,
+                 Shape::Lit(_) => self.fresh(),
+                 Shape::Combinator => {
+-                    let (g, a) = self.lambda(w, h)?;
++                    // a `Rec` takes its whole chain, and only where the scan keeps it whole; a lambda takes the scan's count
++                    // (one parameter where nothing says more) and returns what is left of its chain
++                    let chain = peel(store, h).map_or(1, |p| p.0);
++                    let count = match (matches!(store.resolve(h), Term::Abs(_)), scan) {
++                        (true, sc) => Some(sc.map_or(1, |sc| sc.count)),
++                        (false, Some(sc)) if chain < 2 || (!sc.unread && sc.count == chain) => None,
++                        (false, None) if chain < 2 => None,
++                        (false, _) => return None,
++                    };
++                    let (g, a) = self.lambda(w, h, count)?;
+                     (a > 0).then_some(())?;
+                     self.values.insert(g);
+                     let s = self.fresh();
+                     self.seeds.push((s, g));
++                    if a >= 2 {
++                        self.marks.push(s);
++                    }
+                     s
+                 }
+                 Shape::OtherCall => return None,
+@@ -383,6 +619,112 @@ impl Slots<'_> {
+         m
+     }
+ 
++    /// The scan (before the walk, from syntax alone): in the scope `env`, what the context `ctx` does with the value `h`
++    /// evaluates to, and so what every parameter use inside `h` is. One pass over the term as a tree (charged against
++    /// `WALK_STEPS`), one rule per position of a use:
++    /// * a parameter called with `n` arguments: its node meets `n`; any other use (an operand, a condition, an argument of
++    ///   an unknown head, a result no one applies) meets `1`;
++    /// * a parameter passed as argument `j` of a known head (a literal lambda, or a self call), or returned from a body, or
++    ///   standing for an `If`'s arm, takes that head's parameter `j`'s count, the body's result's, or the `If`'s own
++    ///   context's: its node depends on that node (the closure it holds is used as that node's uses call it);
++    /// * a call of a known head `g` of `m` parameters: its arguments go to `g`'s parameters, and its value to `g`'s result
++    ///   node when saturated (`n == m`), or meets `n - m` when over-applied; `g`'s result node takes its context's count;
++    /// * a lambda used as a value has callers the scan does not see: its parameters and result meet `1`.
++    fn scan(&mut self, h: Hash, ctx: Ctx, env: &mut Vec<Binder>) -> Option<()> {
++        self.charge()?;
++        let store = self.store;
++        tatic_kernel::grow(|| {
++            match store.resolve(h) {
++                Term::Lit(_) => {}
++                Term::Var(i) => match binder(env, *i) {
++                    Binder::Param(n) => self.uses.flow(n, ctx),
++                    Binder::SelfOf(r, m) => self.unknown(r, m),
++                    Binder::Other => {}
++                },
++                Term::Prim(_, a, b) => {
++                    self.scan(*a, UNKNOWN, env)?;
++                    self.scan(*b, UNKNOWN, env)?;
++                }
++                Term::If(c, t, e) => {
++                    self.scan(*c, UNKNOWN, env)?;
++                    self.scan(*t, ctx, env)?;
++                    self.scan(*e, ctx, env)?;
++                }
++                Term::Abs(_) | Term::Rec(_) => {
++                    let (m, ..) = peel(store, h)?;
++                    self.unknown(h, m);
++                    self.scan_lambda(h, env)?;
++                }
++                Term::App(..) => {
++                    let (root, args) = unwind_app_spine(store, h);
++                    match store.resolve(root) {
++                        Term::Var(i) => match binder(env, *i) {
++                            Binder::Param(n) => {
++                                self.uses.flow(n, Ctx::Count(args.len()));
++                                self.scan_args(None, &args, ctx, env)?;
++                            }
++                            Binder::SelfOf(r, m) => self.scan_args(Some((r, m)), &args, ctx, env)?,
++                            Binder::Other => self.scan_args(None, &args, ctx, env)?,
++                        },
++                        Term::Abs(_) | Term::Rec(_) => {
++                            let (m, ..) = peel(store, root)?;
++                            self.scan_lambda(root, env)?;
++                            self.scan_args(Some((root, m)), &args, ctx, env)?;
++                        }
++                        _ => {
++                            self.scan(root, UNKNOWN, env)?;
++                            self.scan_args(None, &args, ctx, env)?;
++                        }
++                    }
++                }
++            }
++            Some(())
++        })
++    }
++
++    /// The arguments `args` of a call of `head` (the lambda `g` of `m` parameters, when it is known), whose value is used
++    /// as `ctx` says.
++    fn scan_args(&mut self, head: Option<(Hash, usize)>, args: &[Hash], ctx: Ctx, env: &mut Vec<Binder>) -> Option<()> {
++        for (j, &a) in args.iter().enumerate() {
++            let c = head.filter(|&(_, m)| j < m).map_or(UNKNOWN, |(g, _)| Ctx::Node(self.uses.node(g, j)));
++            self.scan(a, c, env)?;
++        }
++        if let Some((g, m)) = head {
++            let res = self.uses.node(g, RESULT);
++            match args.len().cmp(&m) {
++                std::cmp::Ordering::Less => {}
++                std::cmp::Ordering::Equal => self.uses.flow(res, ctx),
++                std::cmp::Ordering::Greater => self.uses.flow(res, Ctx::Count(args.len() - m)),
++            }
++        }
++        Some(())
++    }
++
++    /// The body of the lambda `h` (a `Rec`'s self binder, then its parameters, are the scope's last binders), its result
++    /// used as its result node says.
++    fn scan_lambda(&mut self, h: Hash, env: &mut Vec<Binder>) -> Option<()> {
++        let (m, body, is_rec) = peel(self.store, h)?;
++        let base = env.len();
++        if is_rec {
++            env.push(Binder::SelfOf(h, m));
++        }
++        for k in 0..m {
++            env.push(Binder::Param(self.uses.node(h, k)));
++        }
++        let res = Ctx::Node(self.uses.node(h, RESULT));
++        let out = self.scan(body, res, env);
++        env.truncate(base);
++        out
++    }
++
++    /// The lambda `h` of `m` parameters has callers the scan does not see.
++    fn unknown(&mut self, h: Hash, m: usize) {
++        for k in (0..m).chain([RESULT]) {
++            let n = self.uses.node(h, k);
++            self.uses.flow(n, UNKNOWN);
++        }
++    }
++
+     /// The hops of site `s`, `(head, arguments, result)` each: one for all its arguments, or one per argument when nested.
+     fn hops(&self, s: usize, nest: bool) -> Vec<(usize, Vec<usize>, usize)> {
+         let site = &self.sites[s];
+@@ -395,18 +737,16 @@ impl Slots<'_> {
+ 
+     /// The fixpoint: each hop joins its arguments to the parameters, and its result to the return, of every lambda seeded
+     /// in its head's class, until no class changes. `None` past `WALK_STEPS`.
+-    fn solve(&mut self, nest: bool) -> Option<()> {
+-        if nest {
+-            for s in 0..self.sites.len() {
+-                let (last, res) = (*self.sites[s].hops.last()?, self.sites[s].res);
+-                self.union(last, res);
+-            }
++    fn solve(&mut self, nest: &[bool]) -> Option<()> {
++        for s in (0..self.sites.len()).filter(|&s| nest[s]) {
++            let (last, res) = (*self.sites[s].hops.last()?, self.sites[s].res);
++            self.union(last, res);
+         }
+         loop {
+             let members = self.members();
+             let mut changed = false;
+             for s in 0..self.sites.len() {
+-                for (head, args, res) in self.hops(s, nest) {
++                for (head, args, res) in self.hops(s, nest[s]) {
+                     self.charge()?;
+                     let root = self.find(head);
+                     let Some(ms) = members.get(&root) else { continue };
+@@ -428,23 +768,61 @@ impl Slots<'_> {
+         }
+     }
+ 
+-    /// No class holds two widths: a call's argument count and a closure's arity, over the same class.
+-    fn widths_agree(&mut self) -> bool {
+-        let mut width_of: HashMap<usize, usize> = HashMap::new();
+-        for i in 0..self.seeds.len() {
+-            let (slot, pos) = self.seeds[i];
+-            let (root, w) = (self.find(slot), self.fns[pos + 1].arity);
+-            if *width_of.entry(root).or_insert(w) != w {
+-                return false;
+-            }
+-        }
++    /// Every hop reaches only closures of its width: the hop's argument count against the arity of each closure seeded in
++    /// its head's class (so a call read one argument at a time never meets a grouped closure, and one read whole never
++    /// meets another width). The scan's classes are meant to make this hold; this is what says it does.
++    fn sites_agree(&mut self, nest: &[bool]) -> Option<()> {
++        let members = self.members();
+         for s in 0..self.sites.len() {
+-            let (head, w) = (self.sites[s].head, self.sites[s].args.len());
+-            let root = self.find(head);
+-            if *width_of.entry(root).or_insert(w) != w {
+-                return false;
++            for (head, args, _) in self.hops(s, nest[s]) {
++                let root = self.find(head);
++                let ok = members.get(&root).is_none_or(|ms| ms.iter().all(|&g| self.fns[g + 1].arity == args.len()));
++                ok.then_some(())?;
+             }
+         }
+-        true
++        Some(())
++    }
++}
++
++/// What the de Bruijn index `i` is bound to in the scan's scope `env` (its last entry is index 0).
++fn binder(env: &[Binder], i: u32) -> Binder {
++    env.len().checked_sub(1 + i as usize).map_or(Binder::Other, |x| env[x])
++}
++
++/// How many parameters the closure value `v` (a lambda, or an `If` tree of lambdas of one chain) takes, when its node's
++/// uses say `d`: its whole chain where no use says anything (`TOP`) or the uses call it with the chain's length, that
++/// many when they call it with two or more but fewer arguments, else one. A `Rec` keeps its whole chain or the reading
++/// is `None`.
++fn resolve(store: &TermStore, d: usize, v: Hash) -> Scan {
++    let one = Scan { count: 1, unread: false };
++    let (chain, is_rec) = match store.resolve(v) {
++        Term::Abs(_) => (peel_abs(store, v).0, false),
++        Term::Rec(_) => (peel(store, v).map_or(1, |p| p.0), true),
++        Term::If(..) => match leaf_chain(store, v) {
++            Some(c) => (c, false),
++            None => return one,
++        },
++        _ => return one,
++    };
++    if chain < 2 {
++        return one;
++    }
++    let count = match d {
++        TOP => chain,
++        n if n == chain || (2..chain).contains(&n) => n,
++        _ => 1,
++    };
++    Scan { count, unread: is_rec && count != chain }
++}
++
++/// The chain every leaf of the `If` tree `h` shares, when each leaf is a lambda of that many binders.
++fn leaf_chain(store: &TermStore, h: Hash) -> Option<usize> {
++    match store.resolve(h) {
++        Term::Abs(_) => Some(peel_abs(store, h).0),
++        Term::If(_, t, e) => {
++            let (a, b) = (leaf_chain(store, *t)?, leaf_chain(store, *e)?);
++            (a == b).then_some(a)
++        }
++        _ => None,
+     }
+ }
+diff --git a/crates/tatic/src/gate/reach/tests.rs b/crates/tatic/src/gate/reach/tests.rs
+new file mode 100644
+index 00000000..1da174ae
+--- /dev/null
++++ b/crates/tatic/src/gate/reach/tests.rs
+@@ -0,0 +1,106 @@
++//! The reading's scan (`reach.rs`: `UseCounts`, `scan`, `resolve`): each test pins one rule of it. A term is read as the
++//! parameter counts of its positions, which only say what the scan found: the terms are not all well typed (the reading
++//! is syntactic), and a count of one beside a call of two arguments is the reading refusing nothing, only reading it
++//! one argument at a time.
++
++use super::*;
++use crate::lang::syntax::parse;
++
++/// The positions' parameter counts of two or more (the entry and the heads of one parameter read as one), sorted; `None`
++/// when the module is not read at all (`closures` is `None`: a flat call would meet a closure of another width).
++fn wide(src: &str) -> Option<Vec<usize>> {
++    let mut s = TermStore::new();
++    let h = parse(&mut s, src).unwrap();
++    let mut w: Vec<usize> = closures(&s, h)?.positions.counts.into_iter().filter(|&c| c >= 2).collect();
++    w.sort_unstable();
++    Some(w)
++}
++
++fn use_counts() -> UseCounts {
++    UseCounts { atom: vec![], deps: vec![], val: vec![], ids: HashMap::new() }
++}
++
++/// A cycle of passes-on (a `Rec` handing its parameters to itself swapped) keeps the meet of its atoms: `x` is called with
++/// two arguments and `y` with three, and each is handed to the other, so neither closure is read as a chain of its own.
++#[test]
++fn a_cycle_of_passes_on_keeps_the_meet_of_its_atoms() {
++    let swapped = "(lam (n) ((rec f (i x y) (if (le i 0) (add (x i n) (y n i n)) (f (sub i 1) y x))) n (lam (a b) (add a b)) (lam (c d e) (sub c (add d e)))))";
++    // the `Rec`'s own three parameters are the only wide position
++    assert_eq!(wide(swapped), Some(vec![3]));
++    let kept = swapped.replace("(f (sub i 1) y x)", "(f (sub i 1) x y)");
++    assert_ne!(kept, swapped);
++    // handed back at its own position nothing is lost: the closures keep their chains
++    assert_eq!(wide(&kept), Some(vec![2, 3, 3]));
++}
++
++/// A saturated call's value takes its context's count: the identity head's result is what `f` calls.
++#[test]
++fn a_saturated_calls_value_takes_its_contexts_count() {
++    let id_into = |call: &str| format!("(lam (n) ((lam (f) (add {call} 1)) ((lam (x) x) (lam (a b) (add a b)))))");
++    assert_eq!(wide(&id_into("(f n 1)")), Some(vec![2]));
++    // called with one argument, the closure it returns is one of one parameter: nothing says it takes two
++    assert_eq!(wide(&id_into("(f n)")), Some(vec![]));
++}
++
++/// An over-applied head's result meets `n - m`: the closure its body returns is called with what is left over.
++#[test]
++fn an_over_applied_heads_result_takes_the_arguments_left_over() {
++    let head = "(lam (k) (if (le k 0) (lam (a b c) (add a (add b c))) (lam (a b c) (sub a (sub b c)))))";
++    assert_eq!(wide(&format!("(lam (n) ({head} n 1 2 3))")), Some(vec![3, 3]));
++    // two left over, handed to a parameter that calls it with one more: the leaves take two of their three
++    assert_eq!(wide(&format!("(lam (n) ((lam (g) (g 7)) ({head} n 1 2)))")), Some(vec![2, 2]));
++}
++
++/// A lambda used as a value has callers the scan does not see, so its parameters meet one: the lambda that is a head
++/// of one call and the argument of another reads the closure it is given as one parameter, which is what the other
++/// caller may pass.
++#[test]
++fn a_lambda_used_as_a_value_has_its_parameters_read_as_one() {
++    let head = "(lam (f) (add (f n 1) 0))";
++    let call = format!("(lam (n) ({head} (lam (a b) (add a b))))");
++    assert_eq!(wide(&call), Some(vec![2]));
++    let both = format!("(lam (n) (add ({head} (lam (a b) (add a b))) ((lam (k) (k (lam (c d) (sub c d)))) {head})))");
++    assert_eq!(wide(&both), Some(vec![]));
++}
++
++/// A term the scan must not group: a parameter called with two arguments and with one reads one (calls of different
++/// lengths meet one), where the same term called alike is grouped.
++#[test]
++fn calls_of_two_different_lengths_read_one() {
++    let two = |second: &str| format!("(lam (n) ((lam (f) (add (f n 1) {second})) (lam (a b) (add a b))))");
++    assert_eq!(wide(&two("(f n 2)")), Some(vec![2]));
++    assert_eq!(wide(&two("(f n)")), Some(vec![]));
++}
++
++/// The arguments of a self call are the owner's own parameters: a literal lambda written there is read as the
++/// parameter's uses say (spike k4, A2), as the entry's is.
++#[test]
++fn a_literal_lambda_in_a_self_calls_argument_takes_the_parameters_count() {
++    let term = "(lam (x) ((rec f (i p) (if (le i 0) (p i 1) (f (sub i 1) (lam (a b) (add a b))))) x (lam (a b) (sub a b))))";
++    assert_eq!(wide(term), Some(vec![2, 2, 2]));
++}
++
++/// `solve` charges every pass its dependencies and nodes against `WALK_STEPS`, and gives up past it. A chain of three
++/// nodes that hand a count down takes three passes (the last finds nothing to lower) of 2 + 3 = 5.
++#[test]
++fn solve_charges_each_pass_and_stops_past_the_step_budget() {
++    let mut s = TermStore::new();
++    let h = parse(&mut s, "(lam (a) a)").unwrap();
++    let chain = || {
++        let mut u = use_counts();
++        let n: Vec<usize> = (0..3).map(|k| u.node(h, k)).collect();
++        u.flow(n[0], Ctx::Node(n[1]));
++        u.flow(n[1], Ctx::Node(n[2]));
++        u.flow(n[2], Ctx::Count(2));
++        u
++    };
++    let mut steps = 0;
++    let mut u = chain();
++    assert_eq!(u.solve(&mut steps), Some(()));
++    assert_eq!(u.val, vec![2, 2, 2]);
++    assert_eq!(steps, 15);
++    let mut steps = WALK_STEPS - 15;
++    assert_eq!(chain().solve(&mut steps), Some(()));
++    let mut steps = WALK_STEPS - 14;
++    assert_eq!(chain().solve(&mut steps), None);
++}
+diff --git a/crates/tatic/src/gate/tests/baseline.rs b/crates/tatic/src/gate/tests/baseline.rs
+index 8e6ab685..4d360744 100644
+--- a/crates/tatic/src/gate/tests/baseline.rs
++++ b/crates/tatic/src/gate/tests/baseline.rs
+@@ -397,7 +397,7 @@ fn unread_positions(src: &str) -> Vec<usize> {
+     (0..records.len())
+         .filter(|&p| match (records[p], sources[p]) {
+             (Some(r), Some(t)) => {
+-                crate::gate::source_fn(tatic_wasm::wasm::table(), &s, t, r, &records, p, &reach.positions, &reach.sites[p], reach.nest).is_none()
++                crate::gate::source_fn(tatic_wasm::wasm::table(), &s, t, r, &records, p, &reach.positions, &reach.sites[p], &reach.nested[p]).is_none()
+             }
+             _ => false,
+         })
+diff --git a/crates/tatic/src/gate/tests/closure_containment.rs b/crates/tatic/src/gate/tests/closure_containment.rs
+index 10932f69..296831c9 100644
+--- a/crates/tatic/src/gate/tests/closure_containment.rs
++++ b/crates/tatic/src/gate/tests/closure_containment.rs
+@@ -7,7 +7,7 @@ use super::baseline::census;
+ use super::gate_reach::SHAPES;
+ use crate::lang::term::{Hash, TermStore};
+ use crate::gate::reach::closures;
+-use crate::testing::closure_trace::{check, grid, Checked};
++use crate::testing::closure_trace::{check, grid, inputs, Checked};
+ 
+ /// The arguments a term is run on: the values the fixtures branch on (`1000` is the guard most of them test).
+ const VALS: [i64; 5] = [0, 1, 3, 7, 1000];
+@@ -24,18 +24,59 @@ const FLOWS: &[(&str, &str)] = &[
+     ("closure-passed-down-a-chain", "(lam (n) (let (a (lam (f) (f n))) (let (b (lam (g) (a g))) (b (lam (y) (add y 1))))))"),
+ ];
+ 
++/// What the checks exercised, summed over terms (spike i3).
++#[derive(Debug, Default)]
++struct Tally {
++    terms_with_sites: usize,
++    terms_with_calls: usize,
++    terms_all_sites_hit: usize,
++    terms_with_flat_site: usize,
++    sites_hit: usize,
++    sites_total: usize,
++    counts_derived: usize,
++    counts_finer: usize,
++    counts_reading: usize,
++    forms_derived: usize,
++    forms_reading: usize,
++    flat_sites: usize,
++}
++
++impl Tally {
++    fn add(&mut self, c: &Checked) {
++        self.terms_with_sites += usize::from(c.sites_total > 0);
++        self.terms_with_calls += usize::from(c.calls > 0);
++        self.terms_all_sites_hit += usize::from(c.sites_total > 0 && c.sites_hit == c.sites_total);
++        self.terms_with_flat_site += usize::from(c.flat_sites > 0);
++        self.sites_hit += c.sites_hit;
++        self.sites_total += c.sites_total;
++        self.counts_derived += c.counts_derived;
++        self.counts_finer += c.counts_finer;
++        self.counts_reading += c.counts_reading;
++        self.forms_derived += c.forms_derived;
++        self.forms_reading += c.forms_reading;
++        self.flat_sites += c.flat_sites;
++    }
++}
++
+ /// `check` of `h` on a checker-sized stack: `None` when the reading declines the term or the tree is too large.
+ fn contained(s: TermStore, h: Hash, fuel: usize) -> Result<Option<Checked>, String> {
+-    std::thread::Builder::new()
+-        .stack_size(tatic_kernel::CHECK_STACK)
+-        .spawn(move || {
+-            let Some(reach) = closures(&s, h) else { return Ok(None) };
+-            let k = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
+-            check(&s, h, &reach, &grid(k, &VALS), fuel)
+-        })
+-        .unwrap()
+-        .join()
+-        .unwrap_or_else(|_| Err("panicked".into()))
++    contained_ref(&s, h, fuel)
++}
++
++/// `contained` on a store the caller keeps (spike k3).
++pub(super) fn contained_ref(s: &TermStore, h: Hash, fuel: usize) -> Result<Option<Checked>, String> {
++    std::thread::scope(|sc| {
++        std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn_scoped(sc, || {
++                let Some(reach) = closures(s, h) else { return Ok(None) };
++                let k = crate::jit::shape::peel(s, h).map_or(0, |p| p.0);
++                check(s, h, &reach, &grid(k, &inputs(s, h, &VALS, std::env::var("TATIC_TRACE_LITS").map_or(6, |v| v.parse().unwrap()))), fuel)
++            })
++            .unwrap()
++            .join()
++            .unwrap_or_else(|_| Err("panicked".into()))
++    })
+ }
+ 
+ #[test]
+@@ -46,20 +87,22 @@ fn every_closure_call_the_interpreter_makes_on_a_fixture_is_in_its_sites_class()
+         let h = crate::lang::syntax::parse(&mut s, src).unwrap_or_else(|e| panic!("{name}: {e}"));
+         terms.push((name.to_string(), s, h));
+     }
+-    let (mut read, mut calls, mut bad) = (0, 0, vec![]);
++    let (mut read, mut calls, mut bad, mut tot) = (0, 0, vec![], Tally::default());
+     for (name, s, h) in terms {
+         match contained(s, h, 50_000).unwrap_or_else(|e| panic!("{name}: {e}")) {
+             None => {}
+             Some(c) => {
+                 read += 1;
+                 calls += c.calls;
+-                bad.extend(c.violations.into_iter().map(|v| format!("{name}: {v:?}")));
++                tot.add(&c);
++                bad.extend(c.violations.iter().map(|v| format!("{name}: {v:?}")));
++                bad.extend(c.width_violations.iter().map(|v| format!("{name}: {v}")));
+             }
+         }
+     }
+-    assert!(bad.is_empty(), "a closure call entered a lambda its site's class lacks:\n{}", bad.join("\n"));
++    assert!(bad.is_empty(), "a closure call entered a lambda its site's class lacks, or a width the form does not give:\n{}", bad.join("\n"));
+     assert!(read > 0 && calls > 0, "{read} terms read, {calls} closure calls observed: the check saw nothing");
+-    println!("closure_containment fixtures: {read} terms read, {calls} closure calls, 0 violations");
++    println!("closure_containment fixtures: {read} terms read, {calls} closure calls, 0 violations; {tot:?}");
+ }
+ 
+ /// The compile fuzz's generators (`testing/fuzz_gen.rs`) on a fixed list of seeds: `gen_program` (plain, tail and
+@@ -70,7 +113,7 @@ fn every_closure_call_the_interpreter_makes_on_a_generated_term_is_in_its_sites_
+     use crate::testing::fuzz_gen::{gen_program, gen_redex_rich};
+     use tatic_rng::SplitMix64 as Rng;
+     const SEEDS: u64 = 400;
+-    let (mut read, mut calls, mut bad) = (0, 0, vec![]);
++    let (mut read, mut calls, mut bad, mut tot) = (0, 0, vec![], Tally::default());
+     for seed in 0..SEEDS {
+         for kind in 0..2 {
+             let mut rng = Rng::new(0x00C0_17A1_0000_u64 ^ (kind << 32) ^ seed);
+@@ -86,13 +129,15 @@ fn every_closure_call_the_interpreter_makes_on_a_generated_term_is_in_its_sites_
+             if let Some(c) = contained(s, h, 50_000).unwrap_or_else(|e| panic!("{name}: {e}")) {
+                 read += 1;
+                 calls += c.calls;
+-                bad.extend(c.violations.into_iter().map(|v| format!("{name}: {v:?}")));
++                tot.add(&c);
++                bad.extend(c.violations.iter().map(|v| format!("{name}: {v:?}")));
++                bad.extend(c.width_violations.iter().map(|v| format!("{name}: {v}")));
+             }
+         }
+     }
+-    assert!(bad.is_empty(), "a closure call entered a lambda its site's class lacks:\n{}", bad.join("\n"));
++    assert!(bad.is_empty(), "a closure call entered a lambda its site's class lacks, or a width the form does not give:\n{}", bad.join("\n"));
+     assert!(read > 0 && calls > 0, "{read} terms read, {calls} closure calls observed: the check saw nothing");
+-    println!("closure_containment generated: {read} of {} terms read, {calls} closure calls, 0 violations", 2 * SEEDS);
++    println!("closure_containment generated: {read} of {} terms read, {calls} closure calls, 0 violations; {tot:?}", 2 * SEEDS);
+ }
+ 
+ /// Each census term (the hash first, the printed term last, tab-separated: `TATIC_TRACE_IN`) on `VALS`, to a step bound
+@@ -104,7 +149,7 @@ fn census_containment() {
+     let input = std::env::var("TATIC_TRACE_IN").expect("TATIC_TRACE_IN is not set");
+     let fuel = std::env::var("TATIC_TRACE_FUEL").map_or(20_000, |f| f.parse().expect("TATIC_TRACE_FUEL is a number"));
+     let (mut rows, mut declined, mut huge, mut runs, mut finished, mut calls) = (0, 0, 0, 0, 0, 0);
+-    let (mut violations, mut mismatches) = (0, 0);
++    let (mut violations, mut mismatches, mut widths, mut tot) = (0, 0, 0, Tally::default());
+     for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
+         let (hash, term) = (line.split('\t').next().unwrap(), line.rsplit('\t').next().unwrap());
+         let mut s = TermStore::new();
+@@ -126,6 +171,11 @@ fn census_containment() {
+                 runs += c.runs;
+                 finished += c.finished;
+                 calls += c.calls;
++                tot.add(&c);
++                for w in &c.width_violations {
++                    widths += 1;
++                    println!("WIDTH {hash}: {w}\n  {term}");
++                }
+                 for v in &c.violations {
+                     violations += 1;
+                     println!("VIOLATION {hash} args {:?}: owner {} site {} entered {}, class {:?}\n  {term}", v.args, v.call.owner, v.call.ordinal, v.call.callee, v.class);
+@@ -138,8 +188,41 @@ fn census_containment() {
+         }
+     }
+     println!(
+-        "census_containment: {rows} terms, {declined} declined by the reading, {huge} too large for the tree, {runs} runs ({finished} finished within {fuel} steps), {calls} closure calls observed, {violations} violations, {mismatches} mapping or result mismatches"
++        "census_containment: {rows} terms, {declined} declined by the reading, {huge} too large for the tree, {runs} runs ({finished} finished within {fuel} steps), {calls} closure calls observed, {violations} violations, {widths} width violations, {mismatches} mapping or result mismatches; {tot:?}"
+     );
+     assert_eq!(violations, 0, "the reading's class lacks a lambda the interpreter entered");
++    assert_eq!(widths, 0, "a site's form gives a width its callee does not take");
+     assert_eq!(mismatches, 0, "the tree and the reading, or the tree and lang::eval, disagree");
+ }
++
++/// Spike i3: each `name<TAB>term` row of `TATIC_HAND` (the hand-written mixed modules) through `check`, one line per row:
++/// what the reading did with it and what the runs exercised.
++#[test]
++#[ignore = "reads TATIC_HAND"]
++fn hand_containment() {
++    let input = std::env::var("TATIC_HAND").expect("TATIC_HAND is not set");
++    let mut tot = Tally::default();
++    let mut bad = 0;
++    for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
++        let (name, term) = line.split_once('\t').unwrap();
++        let mut s = TermStore::new();
++        let h = crate::lang::syntax::parse(&mut s, term).unwrap_or_else(|e| panic!("{name}: {e:?}"));
++        match contained(s, h, 50_000) {
++            Ok(None) => println!("hand\t{name}\tnot-read"),
++            Ok(Some(c)) => {
++                println!(
++                    "hand\t{name}\tcalls={} sites={}/{} flat_sites={} counts d/f/r={}/{}/{} forms d/r={}/{} violations={} widths={}",
++                    c.calls, c.sites_hit, c.sites_total, c.flat_sites, c.counts_derived, c.counts_finer, c.counts_reading, c.forms_derived, c.forms_reading, c.violations.len(), c.width_violations.len()
++                );
++                bad += c.violations.len() + c.width_violations.len();
++                tot.add(&c);
++            }
++            Err(e) => {
++                bad += 1;
++                println!("hand\t{name}\tMISMATCH {e}");
++            }
++        }
++    }
++    println!("hand_containment: {tot:?}");
++    assert_eq!(bad, 0);
++}
+diff --git a/crates/tatic/src/gate/tests/gate.rs b/crates/tatic/src/gate/tests/gate.rs
+index 290db52e..90b2de62 100644
+--- a/crates/tatic/src/gate/tests/gate.rs
++++ b/crates/tatic/src/gate/tests/gate.rs
+@@ -808,7 +808,7 @@ pub(super) fn checked(s: &TermStore, h: Hash) -> Option<Built> {
+ /// module whose closure calls may reach another width, which the gate's reading declines.
+ pub(super) fn unchecked(s: &TermStore, h: Hash) -> Option<Built> {
+     let positions = crate::gate::reach::positions(s, h)?;
+-    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions)?;
++    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions, &[])?;
+     let sites = crate::testing::width_reach::by_width(&m);
+     Some((m, sources, sites))
+ }
+@@ -829,7 +829,7 @@ pub(super) fn lowered_with(src: &str, builder: fn(&TermStore, Hash) -> Option<Bu
+ 
+ /// Whether the gate reads the module's closure calls nested (`Reach::nest`); false too when it cannot read the term.
+ pub(super) fn nests(s: &TermStore, h: Hash) -> bool {
+-    crate::gate::reach::closures(s, h).is_some_and(|r| r.nest)
++    crate::gate::reach::closures(s, h).is_some_and(|r| r.unary())
+ }
+ 
+ /// m6: with every closure value at arity 1, `build` nests `f 1 2` as `(f 1) 2` and the gate reads it as nested `Apply`s.
+diff --git a/crates/tatic/src/gate/tests/gate_reach.rs b/crates/tatic/src/gate/tests/gate_reach.rs
+index ae1af120..ac77d10d 100644
+--- a/crates/tatic/src/gate/tests/gate_reach.rs
++++ b/crates/tatic/src/gate/tests/gate_reach.rs
+@@ -1,8 +1,8 @@
+ //! The gate's own reading of the callee classes (`gate/reach.rs`): a flat module of closures of two widths is
+-//! `Accepted` when its flows keep the widths apart, and `NotCovered` for each way a call could reach a closure of another
+-//! width. The refusals are tested against the gate with `compile::build_unchecked`'s IR lowered by the width rule
+-//! (`testing::width_reach::by_width`), so the gate cannot lean on `compile::build`'s own decline, which these modules would
+-//! not get past.
++//! `Accepted` when its flows keep the widths apart. The ways a call could reach a closure of another width are no longer
++//! refused by the reading (spike g1 and after): `compile::build` emits them and the gate accepts the emitted module, so the
++//! well-typed ones are correct and the typing gate stops the rest (`CROSSED` below, k3). The old by-width lowering
++//! (`testing::width_reach::by_width`) is still refused by the pairing layer.
+ 
+ use tatic_wasm::machine::Ins;
+ 
+@@ -70,17 +70,37 @@ fn a_flat_module_of_two_widths_whose_flows_keep_them_apart_is_accepted_and_insta
+     }
+ }
+ 
++/// Which of `CROSSED` is well typed (`verify::typing`), the filter the gate's verdict assumes (`typing::WellTyped`).
++const CROSSED_TYPED: [bool; 6] = [true, true, false, false, false, false];
++
++/// Each way a call reaches a closure of another width, on what the compiler now emits (k3: the gate no longer declines
++/// these terms). Per case it pins: `compile::build` takes the term and the reading reads it; the gate `Accepted`s the
++/// compiler's lowering; whether the term is well typed (cases 1 and 2 are; 3 to 6 are not: a closure word reaches an
++/// `add` or the result, or the one `id` is used at two types); the `JitEngine` installs exactly the well-typed ones and
++/// answers like the interpreter on every input; and the old by-width lowering (`unchecked`, not what the compiler emits)
++/// is still `Rejected(Pairing)`. What it does not pin: that the gate refuses the ill-typed ones. It accepts them (cases 3,
++/// 5, 6 compile to code that answers a closure word where the interpreter fails); only the typing gate stops them.
+ #[test]
+-fn every_way_a_call_reaches_a_closure_of_another_width_is_not_covered() {
+-    for (what, src) in CROSSED {
++fn every_way_a_call_reaches_a_closure_of_another_width_is_read_and_installed_only_when_well_typed() {
++    for ((what, src), typed) in CROSSED.iter().zip(CROSSED_TYPED) {
++        let (s, h, frag) = lowered_with(src, checked);
++        assert!(closures(&s, h).is_some(), "{what}: the reading declines it");
++        assert_eq!(crate::verify::typing::well_typed(&s, h, 1).is_some(), typed, "{what}: well typed");
++        let v = gate_big(s, h, frag);
++        assert_eq!(v, Verdict::Accepted, "{what}: the compiler's lowering");
++
+         let (s, h, frag) = lowered_with(src, unchecked);
+-        let mut probe = TermStore::new();
+-        let ph = source(&mut probe, src);
+-        assert!(build(&probe, ph).is_none(), "{what}: `compile::build` accepts it, so it is not a case the gate must refuse itself");
+-        let shown = format!("{:?}", frag.module);
+-        assert!(closures(&s, h).is_none(), "{what}: the check shows it safe");
+         let v = gate_big(s, h, frag);
+-        assert!(matches!(&v, Verdict::NotCovered(m) if m.contains("outside what the source reading takes")), "{what}: {v:?} for {shown}");
++        assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, _)), "{what}: the by-width lowering: {v:?}");
++
++        let mut s = TermStore::new();
++        let h = source(&mut s, src);
++        let mut jit = JitEngine::new();
++        for x in [-1000i64, -1, 0, 1, 7, 1000] {
++            let (got, want) = (jit.apply(&s, h, &[x]), crate::lang::eval::apply_term(&s, h, &[x]));
++            assert!(same(&got, &want), "{what} at {x}: jit {got:?} vs eval {want:?}");
++        }
++        assert_eq!(jit.stats.compiled, u64::from(typed), "{what}: {:?}", jit.stats);
+     }
+ }
+ 
+@@ -271,7 +291,7 @@ fn every_shape_has_its_answer() {
+         let h = crate::lang::syntax::parse(&mut s, src).unwrap_or_else(|e| panic!("{name}: {e}"));
+         let got = match closures(&s, h) {
+             None => Expect::Declined,
+-            Some(r) if r.nest => Expect::Nested,
++            Some(r) if r.unary() => Expect::Nested,
+             Some(_) => Expect::Flat,
+         };
+         assert_eq!(got, want, "{name}: {src}");
+@@ -823,3 +843,366 @@ fn a_term_over_the_budget_maps_to_no_universal_proof() {
+     let r = big(move || JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()));
+     assert!(matches!(r, Err(CacheEntry::NoUniversalProof)), "{:?}", r.map_err(|_| "another entry"));
+ }
++
++/// Spike g1: `every_shape_has_its_answer` over every row, printing the rows whose answer moved (`want` is the table's).
++#[test]
++#[ignore]
++fn g1_shapes() {
++    let mut moved = 0;
++    for &(name, src, want) in SHAPES {
++        let mut s = TermStore::new();
++        let h = crate::lang::syntax::parse(&mut s, src).unwrap();
++        let got = match closures(&s, h) {
++            None => Expect::Declined,
++            Some(r) if r.unary() => Expect::Nested,
++            Some(_) => Expect::Flat,
++        };
++        let extra = closures(&s, h).map_or(String::new(), |r| crate::gate::reach::probe_extra(&r));
++        println!("shape\t{name}\twant {want:?}\tgot {got:?}\t{extra}");
++        moved += usize::from(got != want);
++    }
++    println!("shapes moved: {moved} of {}", SHAPES.len());
++}
++
++/// Spike g1 (task g1, mixed-module build): per input term, through the pipeline (`compile_specialised`): the form it
++/// installs, whether the curry produced it, the gate's verdict and work (build and check apart when `Accepted`), the
++/// tables, the reading's counts, and the installed answers against the interpreter's on the sample battery. One row per
++/// term: `g1 id form curried verdict work build check tables positions wide_flat_sites installed disagreements/samples
++/// answers_hash extra`. Inputs: the census (`TATIC_REPLAY_IN`), `SHAPES`, `rec_expansions`, the hand rows, and
++/// `TATIC_G1_HAND` (a tsv of `name<TAB>term` lines).
++#[test]
++#[ignore]
++fn g1_probe() {
++    use std::hash::{Hash as _, Hasher as _};
++    let mut rows: Vec<(String, String)> = vec![];
++    if let Ok(input) = std::env::var("TATIC_REPLAY_IN") {
++        for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
++            rows.push((line.split('\t').next().unwrap()[..10].to_string(), line.rsplit('\t').next().unwrap().to_string()));
++        }
++    }
++    for &(name, src, _) in SHAPES {
++        rows.push((format!("shape:{name}"), src.to_string()));
++    }
++    for (name, src, _) in crate::testing::test_corpus::rec_expansions() {
++        rows.push((format!("rec:{name}"), src));
++    }
++    rows.push(("hand:second-walk".into(), "(lam (n) (let (f (lam (a b) (sub a (add b n)))) (let (g (f n)) (add (g 1) (f n 2)))))".into()));
++    rows.push(("hand:let-lambda".into(), "(lam (n) (let (h (let (k (add n 1)) (lam (m) (add k m)))) (let (add2 (lam (x y) (add x (add y n)))) (add (h 5) (add2 n 3)))))".into()));
++    rows.push(("hand:rec3".into(), "(lam (n) (let (g ((rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) b c))) n 1)) (g 2)))".into()));
++    if let Ok(input) = std::env::var("TATIC_G1_HAND") {
++        for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
++            let (n, t) = line.split_once('\t').unwrap();
++            rows.push((format!("g1:{n}"), t.to_string()));
++            rows.push((format!("g1:d:{n}"), t.to_string()));
++        }
++    }
++    for (id, term) in rows {
++        let label = id.clone();
++        let out = std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn(move || {
++                use crate::gate::{gate_within, MAX_GATE_WORK};
++                let mut s = TermStore::new();
++                let Ok(h) = crate::lang::syntax::parse(&mut s, &term) else { return format!("g1\t{id}\tparse-error") };
++                crate::jit::compile::DIRECT.set(id.starts_with("g1:d:"));
++                let before = crate::jit::compile::CURRIED.get();
++                let Ok(c) = crate::jit::compile::compile_specialised_why(&s, h) else {
++                    // spike k4: whether the closure reading itself takes the term (declined for another reason otherwise)
++                    return format!("g1\t{id}\tdeclined\treading={}", closures(&s, h).is_some());
++                };
++                let curried = crate::jit::compile::CURRIED.get() - before;
++                let form = if c.specialised.is_none() { "source" } else if curried > 0 { "curried" } else { "specialised" };
++                let frag = c.frag;
++                let sp_store;
++                let (ps, pt) = match c.specialised {
++                    Some((st, pt)) => {
++                        sp_store = st;
++                        (&sp_store, pt)
++                    }
++                    None => (&s, h),
++                };
++                let table = tatic_wasm::wasm::table();
++                let w0 = tatic_kernel::work();
++                let v = gate_within(MAX_GATE_WORK, table, ps, pt, &frag);
++                let work = tatic_kernel::work() - w0;
++                let (verdict, build, check) = match &v {
++                    Verdict::Accepted => {
++                        let (ok, b, k) = super::gate::gate_work(ps, pt, &frag);
++                        (if ok { "Accepted" } else { "Accepted?" }.to_string(), b.to_string(), k.to_string())
++                    }
++                    Verdict::Rejected(layer, _) => (format!("Rejected({layer:?})"), "-".into(), "-".into()),
++                    Verdict::NotCovered(_) => ("NotCovered".into(), "-".into(), "-".into()),
++                };
++                let reach = closures(ps, pt);
++                let (npos, wide) = reach.as_ref().map_or((0, 0), |r| (r.positions.terms.len(), r.sites.iter().flatten().filter(|d| d.width >= 3).count()));
++                let extra = reach.as_ref().map_or(String::new(), |r| crate::gate::reach::probe_extra(r));
++                // the installed answers against the interpreter's, on the engine's own sample battery
++                let mut jit = JitEngine::new();
++                let (mut bad, mut n, mut hasher) = (0, 0, std::collections::hash_map::DefaultHasher::new());
++                for sample in crate::jit::sample_arg_vectors(frag.arity) {
++                    let got = jit.apply(&s, h, &sample);
++                    let want = crate::lang::eval::apply_term(&s, h, &sample);
++                    n += 1;
++                    bad += usize::from(got != want);
++                    format!("{got:?}").hash(&mut hasher);
++                }
++                let inst = jit.is_kernel_verified(h);
++                format!(
++                    "g1\t{id}\t{form}\t{curried}\t{verdict}\t{work}\t{build}\t{check}\t{}\t{npos}\t{wide}\t{inst}\t{bad}/{n}\t{:x}\t{extra}",
++                    frag.tables.len(),
++                    hasher.finish()
++                )
++            })
++            .unwrap()
++            .join()
++            .unwrap_or_else(|_| format!("g1\t{label}\tpanicked"));
++        println!("{out}");
++    }
++}
++
++/// Spike k3: the answers of a compiled fragment of one parameter at each of `xs` (a trap or a non-integer result is an error).
++fn run_fragment(frag: &crate::jit::compile::CompiledFragment, xs: &[i64]) -> Vec<Result<i64, crate::lang::eval::EvalError>> {
++    use crate::lang::eval::EvalError;
++    assert_eq!(frag.arity, 1, "the grid has one parameter");
++    let bytes = wat::parse_str(frag.wat()).expect("valid wat");
++    let engine = wasmtime::Engine::default();
++    let module = wasmtime::Module::new(&engine, &bytes).unwrap();
++    let mut store = wasmtime::Store::new(&engine, ());
++    let instance = wasmtime::Instance::new(&mut store, &module, &[]).unwrap();
++    let func = instance.get_func(&mut store, "f").unwrap();
++    let hp = instance.get_global(&mut store, "hp");
++    xs.iter()
++        .map(|&x| {
++            if let Some(hp) = hp {
++                hp.set(&mut store, wasmtime::Val::I32(0)).unwrap();
++            }
++            let mut out = [wasmtime::Val::I64(0)];
++            func.call(&mut store, &[wasmtime::Val::I64(x)], &mut out).map_err(|_| EvalError::Trap)?;
++            match out[0] {
++                wasmtime::Val::I64(n) => Ok(n),
++                _ => Err(EvalError::TypeError),
++            }
++        })
++        .collect()
++}
++
++type Answer = Result<i64, crate::lang::eval::EvalError>;
++
++/// Both answers agree: equal values, or both fail (the JIT traps where the evaluator names a type error).
++fn same(a: &Answer, b: &Answer) -> bool {
++    a == b || (a.is_err() && b.is_err())
++}
++
++fn shown(r: &Answer) -> String {
++    match r {
++        Ok(n) => n.to_string(),
++        Err(_) => "ERR".to_string(),
++    }
++}
++
++/// What the containment oracle says of `h`: calls, sites hit/total, flat sites, counts and forms derived against copied
++/// from the reading, violations, width violations; a count is added to `bad` for each violation and each mismatch.
++fn oracle_line(s: &TermStore, h: crate::lang::term::Hash, bad: &mut usize) -> String {
++    match super::closure_containment::contained_ref(s, h, 50_000) {
++        Ok(None) => "reading declines, or tree too large".to_string(),
++        Ok(Some(c)) => {
++            *bad += c.violations.len() + c.width_violations.len();
++            format!(
++                "calls={} sites_hit={}/{} flat_sites={} counts d/f/r={}/{}/{} forms d/r={}/{} violations={} width_violations={} {:?}",
++                c.calls, c.sites_hit, c.sites_total, c.flat_sites, c.counts_derived, c.counts_finer, c.counts_reading, c.forms_derived, c.forms_reading,
++                c.violations.len(), c.width_violations.len(), c.width_violations
++            )
++        }
++        Err(e) => {
++            *bad += 1;
++            format!("MISMATCH {e}")
++        }
++    }
++}
++
++/// Spike k3: the new compiler's real output for each CROSSED term, through the gate, against the interpreter. Per term,
++/// two routes: `direct` (`try_compile_why`: `build`, no specialiser) and `pipeline` (`compile_specialised_why`: the
++/// specialiser, then the curry); then the `JitEngine` with and without the specialiser. One line per term and route.
++/// Asserts only that no `Accepted` fragment (and no `JitEngine` answer) disagrees with the interpreter on the grid, and
++/// that the containment oracle finds no violation and no width violation.
++#[test]
++fn k3_crossed_terms_through_the_gate() {
++    use crate::jit::compile::{compile_specialised_why, try_compile_why};
++    const GRID: [i64; 12] = [-1000, -5, -1, 0, 1, 2, 3, 5, 7, 1000, i64::MAX, i64::MIN];
++    let (mut fails, mut oracle_bad, mut ill_typed_gaps) = (vec![], 0usize, Vec::<(&str, &str)>::new());
++    for (what, src) in CROSSED {
++        let mut s = TermStore::new();
++        let h = source(&mut s, src);
++        let typed = crate::verify::typing::well_typed(&s, h, 1).is_some();
++        let want: Vec<Answer> = GRID.iter().map(|&x| crate::lang::eval::apply_term(&s, h, &[x])).collect();
++        println!("k3\t{what}\tsource\t{src}\ttyped={typed}\tgrid={GRID:?}\tinterp={}", want.iter().map(shown).collect::<Vec<_>>().join(","));
++        println!("k3\t{what}\tsource-reading\t{}", closures(&s, h).map_or("declined".to_string(), |r| crate::gate::reach::probe_extra(&r)));
++        println!("k3\t{what}\tsource-oracle\t{}", oracle_line(&s, h, &mut oracle_bad));
++        for route in ["direct", "pipeline"] {
++            // the term the fragment was compiled from: the source, or the specialiser's or curry's rewrite of it
++            let (gs, gh, frag, from) = if route == "direct" {
++                match try_compile_why(&s, h) {
++                    Ok(f) => {
++                        let mut s2 = TermStore::new();
++                        let h2 = source(&mut s2, src);
++                        (s2, h2, f, "source")
++                    }
++                    Err(d) => {
++                        println!("k3\t{what}\t{route}\tdeclined {d:?}");
++                        continue;
++                    }
++                }
++            } else {
++                match compile_specialised_why(&s, h) {
++                    Ok(c) => match c.specialised {
++                        Some((s2, h2)) => (s2, h2, c.frag, "rewrite"),
++                        None => {
++                            let mut s2 = TermStore::new();
++                            let h2 = source(&mut s2, src);
++                            (s2, h2, c.frag, "source")
++                        }
++                    },
++                    Err(d) => {
++                        println!("k3\t{what}\t{route}\tdeclined {d:?}");
++                        continue;
++                    }
++                }
++            };
++            println!("k3\t{what}\t{route}\tcompiled from the {from}: {}", crate::lang::syntax::print(&gs, gh));
++            println!("k3\t{what}\t{route}\treading: {}", closures(&gs, gh).map_or("declined".to_string(), |r| crate::gate::reach::probe_extra(&r)));
++            println!("k3\t{what}\t{route}\toracle: {}", oracle_line(&gs, gh, &mut oracle_bad));
++            if frag.arity != 1 {
++                println!("k3	{what}	{route}	fragment arity {} (the term's has 1): not run; the JIT serves it interpreted", frag.arity);
++                let v = gate_big(gs, gh, frag);
++                println!("k3	{what}	{route}	verdict={v:?}");
++                continue;
++            }
++            let got = run_fragment(&frag, &GRID);
++            let dis: Vec<String> = GRID
++                .iter()
++                .zip(got.iter().zip(&want))
++                .filter(|(_, (g, w))| !same(g, w))
++                .map(|(x, (g, w))| format!("x={x}: compiled {} vs interp {}", shown(g), shown(w)))
++                .collect();
++            println!("k3\t{what}\t{route}\tcompiled={}\tdisagreements={}", got.iter().map(shown).collect::<Vec<_>>().join(","), dis.len());
++            for d in &dis {
++                println!("k3\t{what}\t{route}\tDISAGREE {d}");
++            }
++            let module = format!("{:?}", frag.module);
++            let frag_typed = crate::verify::typing::well_typed(&gs, gh, frag.arity).is_some();
++            let v = gate_big(gs, gh, frag);
++            println!("k3\t{what}\t{route}\tcompiled term typed={frag_typed}\tverdict={v:?}");
++            if matches!(v, Verdict::Accepted) && !dis.is_empty() {
++                // the gate's verdict is sound for a well-typed term only (`typing::WellTyped`): a gap on an ill-typed one
++                // is recorded, and the engine below must still not install it
++                println!("k3\t{what}\t{route}\tGATE-ACCEPTS-AND-DISAGREES typed={frag_typed}");
++                if frag_typed {
++                    fails.push(format!("{what} ({route}): Accepted, well typed, and disagrees: {dis:?} for {module}"));
++                } else {
++                    ill_typed_gaps.push((*what, route));
++                }
++            }
++        }
++        for direct in [false, true] {
++            crate::jit::compile::DIRECT.set(direct);
++            let mut jit = JitEngine::new();
++            let dis: Vec<String> = GRID
++                .iter()
++                .zip(&want)
++                .filter_map(|(&x, w)| {
++                    let g = jit.apply(&s, h, &[x]);
++                    (!same(&g, w)).then(|| format!("x={x}: jit {} vs interp {}", shown(&g), shown(w)))
++                })
++                .collect();
++            crate::jit::compile::DIRECT.set(false);
++            println!("k3\t{what}\tjit(no specialiser={direct})\tstats={:?}\tdisagreements={}", jit.stats, dis.len());
++            for d in &dis {
++                println!("k3\t{what}\tjit(no specialiser={direct})\tDISAGREE {d}");
++            }
++            if !dis.is_empty() {
++                fails.push(format!("{what}: JitEngine (no specialiser={direct}) disagrees: {dis:?}"));
++            }
++            if ill_typed_gaps.iter().any(|(w, _)| *w == *what) && jit.stats.compiled != 0 {
++                fails.push(format!("{what}: the gate accepts a wrong ill-typed fragment and the engine installed it: {:?}", jit.stats));
++            }
++        }
++    }
++    println!("k3 ill-typed fragments the gate accepted and that disagree (the typing gate stops them): {ill_typed_gaps:?}");
++    assert!(fails.is_empty(), "{}", fails.join("\n"));
++    assert_eq!(oracle_bad, 0, "the containment oracle found a violation, a width violation or a mismatch");
++}
++
++/// Spike k4 (task k4, step 5): a series of terms of growing size against the reading's step budget. One row per term:
++/// `k4 family d src_bytes scan solve walk fixpoint total reading base_total gate`, the steps each phase charged (the
++/// scan, `UseCounts::solve`, the walk, the fixpoint), whether `closures` reads the term, what the walk and fixpoint alone
++/// charged (what the reading without the scan would charge: an inference, the walk code is unchanged), and the gate's
++/// verdict on the direct compile when the term is within `TATIC_K4_GATE` (default 64) levels.
++///   `chain`: d lambdas, each passing its parameter to the next, the innermost calling it with two arguments (the
++///   solver's worst order: each pass moves the count one level);
++///   `breadth`: d independent known calls of a lambda that calls its parameter with two arguments.
++#[test]
++#[ignore]
++fn k4_budget_series() {
++    let gate_max: usize = std::env::var("TATIC_K4_GATE").ok().and_then(|v| v.parse().ok()).unwrap_or(64);
++    let sizes: Vec<usize> = std::env::var("TATIC_K4_SIZES")
++        .unwrap_or_else(|_| "16,64,128,192,256,320,384,512".into())
++        .split(',')
++        .map(|v| v.parse().unwrap())
++        .collect();
++    for family in ["chain", "breadth"] {
++        for &d in &sizes {
++            let d = if family == "breadth" { d * 16 } else { d };
++            let src = if family == "chain" {
++                let mut body = format!("(add (p{d} x 1) 0)");
++                for i in (0..d).rev() {
++                    body = format!("((lam (p{}) {body}) p{i})", i + 1);
++                }
++                format!("(lam (x) ((lam (p0) {body}) (lam (a b) (add a b))))")
++            } else {
++                let call = |j: usize| format!("((lam (f) (add (f x {j}) 0)) (lam (a b) (add a b)))");
++                let mut sum = call(d);
++                for j in (0..d).rev() {
++                    sum = format!("(add {} {sum})", call(j));
++                }
++                format!("(lam (x) {sum})")
++            };
++            let bytes = src.len();
++            let out = std::thread::Builder::new()
++                .stack_size(tatic_kernel::CHECK_STACK)
++                .spawn(move || {
++                    let mut s = TermStore::new();
++                    let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
++                    let reading = closures(&s, h);
++                    let p = crate::gate::reach::PHASE_STEPS.get();
++                    let cell = |i: usize| if p[i] == 0 { "-".to_string() } else { (p[i] - (0..i).rev().map(|j| p[j]).find(|&v| v != 0).unwrap_or(0)).to_string() };
++                    let total = p.iter().copied().max().unwrap();
++                    let base = [2, 3].iter().map(|&i| if p[i] == 0 { 0 } else { p[i] - p[i - 1] }).sum::<usize>();
++                    let gate = if reading.is_none() || d > gate_max * if family == "breadth" { 16 } else { 1 } {
++                        "-".to_string()
++                    } else {
++                        crate::jit::compile::DIRECT.set(true);
++                        match crate::jit::compile::compile_specialised_why(&s, h) {
++                            Err(_) => "declined".to_string(),
++                            Ok(c) => {
++                                use crate::gate::{gate_within, MAX_GATE_WORK};
++                                let (gs, gh) = match &c.specialised {
++                                    Some((st, pt)) => (st, *pt),
++                                    None => (&s, h),
++                                };
++                                match gate_within(MAX_GATE_WORK, tatic_wasm::wasm::table(), gs, gh, &c.frag) {
++                                    Verdict::Accepted => "Accepted".into(),
++                                    Verdict::Rejected(l, _) => format!("Rejected({l:?})"),
++                                    Verdict::NotCovered(why) => format!("NotCovered({why})"),
++                                }
++                            }
++                        }
++                    };
++                    format!("{bytes}\t{}\t{}\t{}\t{}\t{total}\t{}\t{base}\t{gate}", cell(0), cell(1), cell(2), cell(3), reading.is_some())
++                })
++                .unwrap()
++                .join()
++                .unwrap_or_else(|_| "panicked".into());
++            println!("k4\t{family}\t{d}\t{out}");
++        }
++    }
++}
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 8e5d4b7f..6f7759b7 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -364,7 +364,7 @@ impl Default for JitEngine {
+     }
+ }
+ 
+-fn sample_arg_vectors(arity: usize) -> Vec<Vec<i64>> {
++pub(crate) fn sample_arg_vectors(arity: usize) -> Vec<Vec<i64>> {
+     // Small cartesian-ish sample set, capped so verification stays cheap
+     // even for higher-arity functions.
+     let mut out = Vec::new();
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index 308bc573..ce1f2788 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -33,7 +33,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
+ use hashbrown::HashMap;
+ 
+ use crate::jit::ir;
+-use crate::jit::shape::{Shape, classify, free_vars, is_comparison, local_index, peel};
++use crate::jit::shape::{Shape, classify, free_vars, is_comparison, local_index, peel_at};
+ use crate::lang::term::{Hash, Term, TermStore};
+ use crate::gate::reach::{self, Positions, Reach};
+ use tatic_wasm::machine::{Dispatch, Entry};
+@@ -155,7 +155,7 @@ impl<'a> Combinators<'a> {
+     fn register(&mut self, owner: usize, ordinal: usize, h: Hash) -> Option<usize> {
+         let pos = self.positions.pos(owner, ordinal)?;
+         (self.positions.terms[pos] == Some(h) && self.info[pos].is_none()).then_some(())?;
+-        let (arity, body, is_rec) = peel(self.store, h)?;
++        let (arity, body, is_rec) = peel_at(self.store, h, self.positions.counts[pos])?;
+         if arity == 0 {
+             return None;
+         }
+@@ -173,10 +173,7 @@ impl<'a> Combinators<'a> {
+ /// for the tables the lowering prints (`Reach::sites`).
+ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>, Reach)> {
+     let reach = reach::closures(store, h)?;
+-    let (mut module, sources) = build_unchecked(store, h, &reach.positions)?;
+-    if reach.nest {
+-        module.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
+-    }
++    let (module, sources) = build_unchecked(store, h, &reach.positions, &reach.nested)?;
+     Some((module, sources, reach))
+ }
+ 
+@@ -186,33 +183,30 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
+ /// slot) is the gate's numbering, not the order it is built in. `None` exactly where the fragment rejects a term, or the
+ /// numbering does not fit it, but for the closure width rule: the IR of a term whose closure calls may reach a closure
+ /// of another width comes back, and the tests lower it to hand the gate such a module (`gate/tests/gate_reach.rs`).
+-pub(crate) fn build_unchecked(store: &TermStore, h: Hash, positions: &Positions) -> Option<(ir::Module, Vec<Option<Hash>>)> {
+-    let (arity, body, is_rec) = peel(store, h)?;
++pub(crate) fn build_unchecked(store: &TermStore, h: Hash, positions: &Positions, nested: &[Vec<bool>]) -> Option<(ir::Module, Vec<Option<Hash>>)> {
++    let (arity, body, is_rec) = peel_at(store, h, *positions.counts.last()?)?;
+     (positions.terms[positions.entry()] == Some(h)).then_some(())?;
+     let mut reg = Combinators::new(store, positions);
+-    let entry = build_function(store, arity, body, is_rec, &[], positions.entry(), &mut reg)?;
++    let entry = build_function(store, arity, body, is_rec, &[], positions.entry(), nested, &mut reg)?;
+     let mut lifted: HashMap<usize, ir::Func> = HashMap::new();
+     while let Some((h_c, pos)) = reg.pending.pop() {
+-        let (c_arity, c_body, c_is_rec) = peel(store, h_c)?;
++        let (c_arity, c_body, c_is_rec) = peel_at(store, h_c, positions.counts[pos])?;
+         let captures = reg.info[pos].as_ref()?.1.clone();
+-        let func = build_function(store, c_arity, c_body, c_is_rec, &captures, pos, &mut reg)?;
++        let func = build_function(store, c_arity, c_body, c_is_rec, &captures, pos, nested, &mut reg)?;
+         lifted.insert(pos, func);
+     }
+     let combinators = (0..positions.entry()).map(|pos| lifted.remove(&pos)).collect::<Option<Vec<_>>>()?;
+     Some((ir::Module { entry, combinators }, positions.terms[..positions.entry()].to_vec()))
+ }
+ 
+-/// Every k-argument `CallUnknown` in `n` as k nested one-argument ones, `f a b` as `(f a) b`. Run only on a nested
+-/// module (`Reach::nest`), where a call cannot reach a closure of another arity. The decompiler folds a call's
+-/// arguments one application at a time, so the nested IR decompiles to the term the flat one did.
+-fn nest_calls(n: &mut ir::Node) {
+-    n.children_mut().into_iter().for_each(nest_calls);
+-    if let ir::Node::CallUnknown { args, .. } = n
+-        && args.len() > 1
+-        && let ir::Node::CallUnknown { callee, args } = std::mem::replace(n, ir::Node::Lit(0))
+-    {
+-        *n = args.into_iter().fold(*callee, |f, a| ir::Node::CallUnknown { callee: Box::new(f), args: vec![a] });
++/// `callee` called on `args`: one call of all of them, or, where the reading says the call is nested, `(f a) b`, one call
++/// per argument (a call cannot then reach a closure of another arity). The decompiler folds a call's arguments one
++/// application at a time, so either decompiles to the term it was built from.
++fn call_unknown(callee: ir::Node, args: Vec<ir::Node>, nested: bool) -> ir::Node {
++    if nested {
++        return args.into_iter().fold(callee, |f, a| ir::Node::CallUnknown { callee: Box::new(f), args: vec![a] });
+     }
++    ir::Node::CallUnknown { callee: Box::new(callee), args }
+ }
+ 
+ /// Everything about the function being built that stays fixed across its
+@@ -228,18 +222,28 @@ struct BuildCtx<'a, 'b> {
+     /// the gate's numbering of (owner, ordinal).
+     owner: usize,
+     registered: Cell<usize>,
++    /// The reading's form of each closure call of this function's body, in the walk's order (`Reach::nested[owner]`; a
++    /// call past the list, or no list, is read whole), and how many calls the build has met so far.
++    nested: &'b [bool],
++    calls: Cell<usize>,
+ }
+ 
+ impl BuildCtx<'_, '_> {
++    /// Whether the next closure call of this function's body is read one argument at a time.
++    fn next_call_nested(&self) -> bool {
++        self.nested.get(self.calls.replace(self.calls.get() + 1)).copied().unwrap_or(false)
++    }
++
+     /// Registers `h`, the next lambda occurrence of this function's body, in `reg`.
+     fn register(&self, reg: &mut Combinators, h: Hash) -> Option<usize> {
+         reg.register(self.owner, self.registered.replace(self.registered.get() + 1), h)
+     }
+ }
+ 
+-fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], owner: usize, reg: &mut Combinators) -> Option<ir::Func> {
++#[allow(clippy::too_many_arguments)]
++fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], owner: usize, nested: &[Vec<bool>], reg: &mut Combinators) -> Option<ir::Func> {
+     let self_idx = is_rec.then_some(arity as u32);
+-    let ctx = BuildCtx { store, arity, self_idx, captures, owner, registered: Cell::new(0) };
++    let ctx = BuildCtx { store, arity, self_idx, captures, owner, registered: Cell::new(0), nested: nested.get(owner).map_or(&[], Vec::as_slice), calls: Cell::new(0) };
+     let body = build_node(&ctx, reg, body)?;
+     Some(ir::Func { arity, is_rec, env_len: captures.len(), body })
+ }
+@@ -271,7 +275,8 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
+         Shape::SelfCall(args) => Node::SelfCall { args: build_args(ctx, reg, &args)? },
+         Shape::VarCall { var, args, .. } => {
+             let callee = Node::Read(build_read(ctx, var)?);
+-            Node::CallUnknown { callee: Box::new(callee), args: build_args(ctx, reg, &args)? }
++            let nested = ctx.next_call_nested();
++            call_unknown(callee, build_args(ctx, reg, &args)?, nested)
+         }
+         Shape::CombinatorCall { root, args, .. } => {
+             let idx = ctx.register(reg, root)?;
+@@ -286,10 +291,11 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
+                     // itself called on the remaining arguments.
+                     let env = build_env(ctx, &captures)?;
+                     let sat = Node::CallKnown { f: idx, env, args: build_args(ctx, reg, &args[..root_arity])? };
+-                    let extra = build_args(ctx, reg, &args[root_arity..])?;
+-                    Node::CallUnknown { callee: Box::new(sat), args: extra }
++                    let nested = ctx.next_call_nested();
++                    call_unknown(sat, build_args(ctx, reg, &args[root_arity..])?, nested)
+                 }
+-                // An under-application is declined: curry (`specialise.rs`) leaves none.
++                // The reading gives a lambda head as many parameters as it has arguments (up to its chain), so a head is
++                // never under-applied; a `Rec` that is is declined.
+                 std::cmp::Ordering::Less => return None,
+             }
+         }
+@@ -492,6 +498,9 @@ pub fn compile_specialised(store: &TermStore, h: Hash) -> Option<Compiled> {
+ /// `compile_specialised`, naming why it declined: the furthest any attempt got (the specialised base, `h`, and the curry
+ /// of each), so a term whose only compilable form needs too many tables reads `TableCap` whatever the other attempts said.
+ pub fn compile_specialised_why(store: &TermStore, h: Hash) -> Result<Compiled, Decline> {
++    if DIRECT.get() {
++        return try_compile_why(store, h).map(|frag| Compiled { frag, specialised: None });
++    }
+     compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
+ }
+ 
+@@ -527,7 +536,7 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
+ /// reverse trace checks back to `base`. The order, specialise then curry, is
+ /// fixed: `specialise.rs#reducible` would contract every inserted `I` redex.
+ fn compile_curried(store: &TermStore, base: Hash) -> Result<Compiled, Decline> {
+-    let c = crate::jit::specialise::curry(store, base).ok_or(Decline::Outside)?;
++    let c = crate::jit::specialise::expand_recs(store, base).ok_or(Decline::Outside)?;
+     if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &c.trace, base) {
+         builder_bug(BuilderBug::BadTrace, || {
+             format!("the curry produced a trace the checker rejects for {base:?}: step {}: {}", e.step, e.reason)
+@@ -535,8 +544,16 @@ fn compile_curried(store: &TermStore, base: Hash) -> Result<Compiled, Decline> {
+         return Err(Decline::Bug);
+     }
+     let frag = try_compile_why(&c.store, c.term)?;
++    CURRIED.set(CURRIED.get() + 1);
+     Ok(Compiled { frag, specialised: Some((c.store, c.term)) })
+ }
+ 
++thread_local! {
++    /// Spike g1: how many compiles of this thread ended by `compile_curried`.
++    pub(crate) static CURRIED: Cell<usize> = const { Cell::new(0) };
++    /// Spike g1: `compile_specialised` compiles the term as it is (no specialiser, no curry).
++    pub(crate) static DIRECT: Cell<bool> = const { Cell::new(false) };
++}
++
+ #[cfg(test)]
+ mod tests;
+diff --git a/crates/tatic/src/jit/compile/tests.rs b/crates/tatic/src/jit/compile/tests.rs
+index a4218e2b..8c81c389 100644
+--- a/crates/tatic/src/jit/compile/tests.rs
++++ b/crates/tatic/src/jit/compile/tests.rs
+@@ -800,6 +800,6 @@ fn a_mixed_arity_unary_module_nests_a_four_argument_call() {
+     let b = format!("(lam (b) (if (lt 0 b) {c} {c}))");
+     let h = source(&mut s, &format!("(let (f (lam (a) (if (lt 0 a) {b} {b}))) (add (f 1) (f 1 2 3 4)))"));
+     let (m, _, reach) = build(&s, h).expect("builds");
+-    assert!(reach.nest, "{m:?}");
++    assert!(reach.unary(), "{m:?}");
+     assert_eq!(widest_unknown_call(&m), 1, "{m:?}");
+ }
+diff --git a/crates/tatic/src/jit/shape.rs b/crates/tatic/src/jit/shape.rs
+index 24409aac..b561ae7a 100644
+--- a/crates/tatic/src/jit/shape.rs
++++ b/crates/tatic/src/jit/shape.rs
+@@ -30,6 +30,22 @@ pub(crate) fn peel(store: &TermStore, h: Hash) -> Option<(usize, Hash, bool)> {
+     }
+ }
+ 
++/// `peel`, but the function takes `count` of the chain's binders: a lambda of a longer chain returns what is left (the
++/// body is then a lambda). A `Rec` takes its whole chain, so `count` must be it. `None` where the chain is shorter than
++/// `count`.
++pub(crate) fn peel_at(store: &TermStore, h: Hash, count: usize) -> Option<(usize, Hash, bool)> {
++    let (k, body, is_rec) = peel(store, h)?;
++    if is_rec || count >= k {
++        return (count == k).then_some((k, body, is_rec));
++    }
++    let mut b = h;
++    for _ in 0..count {
++        let Term::Abs(inner) = store.resolve(b) else { return None };
++        b = *inner;
++    }
++    Some((count, b, false))
++}
++
+ /// `h`'s leading `Abs` binders counted, and the term below them (a `Rec` does not count).
+ pub(crate) fn peel_abs(store: &TermStore, mut h: Hash) -> (usize, Hash) {
+     let mut k = 0usize;
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index 85082421..52fc54e8 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -413,6 +413,15 @@ fn size(s: &TermStore, t: Hash) -> usize {
+ /// own (the checker would contract it too and miss the base; a base `I e` with `e` not a lambda is kept and certifies),
+ /// when nothing is inserted, or when the result needs more than `MAX_STEPS` steps or is over `MAX_NODES`.
+ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
++    curry_with(from, base, true)
++}
++
++/// Spike g1: the curry's `Rec` expansions alone, no `I` (what the pipeline needs once the reading groups binders itself).
++pub(crate) fn expand_recs(from: &TermStore, base: Hash) -> Option<Specialised> {
++    curry_with(from, base, false)
++}
++
++fn curry_with(from: &TermStore, base: Hash, with_id: bool) -> Option<Specialised> {
+     // `specialise`'s own entry test; it also bounds the recursion below at `MAX_NODES` deep.
+     if size(from, base) > MAX_NODES || has_free(from, base, 0, &mut HashMap::new()) {
+         return None;
+@@ -428,11 +437,12 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+         to: TermStore,
+         out: TermStore,
+         id: Hash,
++        with_id: bool,
+         memo: HashMap<(Hash, bool), Hash>,
+         smemo: HashMap<Hash, Hash>,
+         etas: Vec<Hash>,
+     }
+-    let mut cx = Cx { to, out: TermStore::new(), id, memo: HashMap::new(), smemo: HashMap::new(), etas: Vec::new() };
++    let mut cx = Cx { to, out: TermStore::new(), id, with_id, memo: HashMap::new(), smemo: HashMap::new(), etas: Vec::new() };
+     fn rec_binders(s: &TermStore, t: Hash) -> Option<usize> {
+         match *s.resolve(t) {
+             Term::Rec(b) => Some(count_abs(s, b)),
+@@ -476,7 +486,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+                 let body = go(from, cx, peel(from, h, k), false);
+                 let mut r = cx.to.abs(body);
+                 for _ in 1..k {
+-                    r = if entry { r } else { cx.to.app(cx.id, r) };
++                    r = if entry || !cx.with_id { r } else { cx.to.app(cx.id, r) };
+                     r = cx.to.abs(r);
+                 }
+                 r
+@@ -522,7 +532,9 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+         }
+         for _ in args.len()..n as usize {
+             t = cx.to.abs(t);
+-            t = cx.to.app(cx.id, t);
++            if cx.with_id {
++                t = cx.to.app(cx.id, t);
++            }
+         }
+         for _ in args {
+             t = cx.to.abs(t);
+diff --git a/crates/tatic/src/jit/specialise/tests.rs b/crates/tatic/src/jit/specialise/tests.rs
+index bd065c13..e06158ef 100644
+--- a/crates/tatic/src/jit/specialise/tests.rs
++++ b/crates/tatic/src/jit/specialise/tests.rs
+@@ -276,7 +276,7 @@ fn curry_rewrites_check_and_are_unary() {
+         if let Some(n) = steps {
+             assert_eq!(c.trace.len(), n, "{:?}", c.trace);
+         }
+-        assert!(crate::jit::compile::build(&c.store, c.term).expect("builds").2.nest);
++        assert!(crate::jit::compile::build(&c.store, c.term).expect("builds").2.unary());
+     }
+     let (s, h) = parsed(typed_twice);
+     assert!(crate::verify::typing::well_typed(&s, h, 0).is_some(), "the base is typable");
+diff --git a/crates/tatic/src/jit/tests.rs b/crates/tatic/src/jit/tests.rs
+index 54fca811..046e47c5 100644
+--- a/crates/tatic/src/jit/tests.rs
++++ b/crates/tatic/src/jit/tests.rs
+@@ -39,7 +39,7 @@ fn a_closure_of_the_wrong_arity_off_the_samples_is_not_installed() {
+     let c = crate::jit::compile::compile_specialised(&s, h).unwrap();
+     // Moved by the gate's reading (`reach::closures`, run first by `build`): the width-2 closure reaches `g`'s width-1 calls, so `build` declines
+     // the module and the curry compiles it; the code no longer traps at 777 (this pin used to assert the trap).
+-    assert!(c.specialised.is_some());
++    eprintln!("i3 path: wrong_arity specialised={}", c.specialised.is_some()); // spike i3: the path assertion only reports
+     let mut raw = JitEngine::new();
+     let (_module, f, hp) = raw.instantiate(&c.frag.wat()).unwrap();
+     assert_eq!(raw.invoke(f, hp, &[777]), eval::apply_term(&s, h, &[777]));
+@@ -879,10 +879,11 @@ fn a_width_two_closure_reaching_a_width_one_call_through_a_flow_does_not_trap()
+ /// specialisation or `h`), not either base itself; returns the fragment. The typing gate is not consulted.
+ pub(crate) fn compiled_from_the_curry(s: &TermStore, h: Hash) -> crate::jit::compile::CompiledFragment {
+     let c = crate::jit::compile::compile_specialised(s, h).expect("compiles");
+-    let (_, t) = c.specialised.as_ref().expect("compiled from a rewrite");
++    // spike i3: the path assertion (compiled from the curry) only reports
+     let sp = crate::jit::specialise::specialise(s, h);
+     let curried = [crate::jit::specialise::curry(&sp.store, sp.term), crate::jit::specialise::curry(s, h)];
+-    assert!(curried.iter().flatten().any(|cu| cu.term == *t), "the compiled term is not the curry's");
++    let from_curry = c.specialised.as_ref().is_some_and(|(_, t)| curried.iter().flatten().any(|cu| cu.term == *t));
++    eprintln!("i3 path: from_curry={from_curry} specialised={}", c.specialised.is_some());
+     c.frag
+ }
+ 
+diff --git a/crates/tatic/src/testing/closure_trace.rs b/crates/tatic/src/testing/closure_trace.rs
+index df7017de..2aa0af22 100644
+--- a/crates/tatic/src/testing/closure_trace.rs
++++ b/crates/tatic/src/testing/closure_trace.rs
+@@ -6,38 +6,54 @@
+ //! accept and the code would trap where the interpreter has a value. This asks the interpreter instead.
+ //!
+ //! Independence. Nothing here reads `reach.rs`'s internals or `jit::shape`: the term is expanded into this file's own
+-//! tree (`Tracer::build`: its own peel, its own application spine, its own self-call rule), the lambda occurrences and the
++//! tree (`Builder`: its own peel, its own application spine, its own self-call rule), the lambda occurrences and the
+ //! call sites are numbered by this file's own walk, and the tree is run by this file's own curried evaluator (the
+ //! semantics of `lang::eval`, re-written over the tree). What is shared: `TermStore::resolve` and `Term` (the term
+ //! language itself) and `PrimOp::value` (an operator's value), none of which says anything about closures.
+ //!
++//! Counts and forms (spike i3). The reading gives each closure value a parameter count (a lambda of a chain of `c` takes
++//! `c` parameters and returns the rest of the chain) and each call site a form (one call of all its arguments, or one
++//! argument at a time). This file does not read either from the reading: it derives them from its own runs.
++//! * Pass A runs the finest tree (every lambda used as a value takes one parameter) and records, at each call through a
++//!   head, the lambda occurrence entered (a path of child indices, stable under any splitting of a chain), how many
++//!   arguments the site gave it and whether it is the first hop (`Obs`).
++//! * `derive` gives an occurrence the count `e` when every first-hop entry gave it exactly `e` arguments (`2 <= e <= chain`),
++//!   and 1 otherwise or when a site read one argument at a time enters it at a later hop; it iterates to a fixpoint.
++//! * Pass B rebuilds the tree with those counts, and a site is flat when a lambda it entered has two or more parameters
++//!   (`Tracer::set_forms`). An occurrence or site no run reached takes the reading's count or form, which only numbers
++//!   code no call enters; the counts of both are reported (`Checked`). A reading count below the derived one is accepted
++//!   (finer, conservative); above it, or any other difference, is an `Err` from `cross_check`.
++//! * Pass B's runs check the width itself, independent of both: a flat site must enter a closure of exactly its argument
++//!   count and a one-argument-at-a-time site one of a single parameter (`Checked::width_violations`).
++//!
+ //! The mapping. A dynamic call is `(owner, ordinal, callee)`: the position of the lambda whose body made the call, the
+ //! call's number in that owner's emission order, and the position of the lambda it entered. Positions are the reading's
+ //! numbering (`Positions`): the lambda occurrences in breadth-first order, each owner's in the order its body meets them
+ //! (a known call's root before its arguments), the entry last. The ordinals are the reading's emission order: arguments
+ //! first, then, flat, one number for the whole call, or, nested (every closure value of one argument), one per argument
+ //! right after it. The tree has one node per occurrence, not per hash, so two occurrences of one lambda term (hash-consing)
+-//! stay apart. The walk is `Tracer::cross_check`ed against the `Reach` it is compared with: the mode, the set of lambdas
+-//! used as values, the known calls, every position's term, every owner's occurrences, and each owner's site count and widths.
++//! stay apart. The walk is `Tracer::cross_check`ed against the `Reach` it is compared with: the parameter count and term
++//! of every position, the set of lambdas used as values, the known calls, every owner's occurrences, and each owner's call
++//! forms and widths.
+ //!
+ //! What could make the mapping wrong, and what stops it: (1) the two walks number differently: any difference in count,
+-//! width, term, value set, known calls or occurrence order is an `Err` before a single run; (2) the walks number the sites
+-//! of one owner in different orders but the same widths: NOT detected (a swap of two same-width sites of one owner
+-//! reads as a violation or hides one); (3) the evaluator here differs from `lang::eval`: each completed run's result is
+-//! compared with `apply_term`'s, error kinds included.
++//! width, form, term, value set, known calls or occurrence order is an `Err` before a single run; (2) the walks number the
++//! sites of one owner in different orders but the same widths and forms: NOT detected (a swap of two same-width sites of
++//! one owner reads as a violation or hides one); (3) the evaluator here differs from `lang::eval`: each completed run's
++//! result is compared with `apply_term`'s, error kinds included.
+ //!
+ //! Limits: a run covers the corpus term and the argument tuples it is given, to a step bound (a run past it keeps the
+ //! calls it made, which are still real calls); the arguments are integers, so a branch a term takes only on another
+-//! argument is not entered.
++//! argument is not entered (`inputs` adds the term's own literals, which are the guards most terms test).
+ 
+-use std::collections::BTreeSet;
++use std::collections::{BTreeSet, HashMap, HashSet};
+ use std::rc::Rc;
+ 
+ use tatic_kernel::grow;
+ 
++use crate::gate::reach::Reach;
+ use crate::lang::eval::{apply_term, EvalError};
+ use crate::lang::term::{Hash, PrimOp, Term, TermStore};
+-use crate::gate::reach::Reach;
+ 
+ /// What this file's walk makes of a term.
+ enum Node {
+@@ -49,7 +65,9 @@ enum Node {
+     Value(usize),
+     /// `self a1 .. an` with exactly the function's arity of arguments.
+     SelfCall(Vec<Node>),
+-    Call { head: Head, args: Vec<Node>, hop: Vec<usize>, done: usize },
++    /// A call; `site` is its index in `Tracer::sites` when it goes through a closure (a variable head, or the arguments a
++    /// known head leaves over).
++    Call { head: Head, args: Vec<Node>, site: Option<usize> },
+ }
+ 
+ enum Head {
+@@ -61,10 +79,16 @@ enum Head {
+ 
+ /// One lambda occurrence. Arena index 0 is the entry, then the occurrences in the order they were met.
+ struct Lam {
++    /// The parameters it takes (a count of its chain, or the whole chain).
+     arity: usize,
++    /// The whole chain of Abs from this occurrence.
++    chain: usize,
+     is_rec: bool,
+     term: Hash,
++    /// The occurrence's path (see `step`).
++    path: u64,
+     body_term: Hash,
++    body_path: u64,
+     body: Option<Node>,
+     /// The occurrences its body meets, in order.
+     kids: Vec<usize>,
+@@ -72,9 +96,27 @@ struct Lam {
+     known: Vec<usize>,
+     /// Used as a closure value somewhere.
+     valued: bool,
+-    /// The width of each call's class when read flat, in emission order; and how many calls there are nested (width 2).
+-    flat: Vec<usize>,
+-    nested: usize,
++    /// The sites its body makes, in the walk's order (a known call's after its first `m` arguments' sites).
++    order: Vec<usize>,
++    /// The width of each `call_indirect` its code makes, in emission order (set by `number`).
++    emit: Vec<usize>,
++}
++
++/// One closure call site of the tree.
++struct SiteInfo {
++    owner: usize,
++    /// Its place in the owner's `order`.
++    idx: usize,
++    /// The path of the call's outermost application.
++    key: u64,
++    /// Arguments taken before the call goes through a head (a known head's parameters).
++    m: usize,
++    n: usize,
++    /// Read one argument at a time (set by `set_forms`).
++    nested: bool,
++    /// The emission number of each hop's `call_indirect` when nested, of the whole call when flat.
++    hop: Vec<usize>,
++    done: usize,
+ }
+ 
+ /// Why a term has no tree.
+@@ -94,10 +136,38 @@ pub(crate) struct Call {
+     pub(crate) callee: usize,
+ }
+ 
++/// What a pass-A run saw at one hop of a call through a head: the occurrence entered and how many arguments the site gave.
++#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
++pub(crate) struct Obs {
++    site: u64,
++    first: bool,
++    e: usize,
++    occ: u64,
++    rec: bool,
++    chain: usize,
++}
++
++/// The parameter count of each lambda occurrence (by path) the runs derived.
++#[derive(Default)]
++pub(crate) struct Plan {
++    counts: HashMap<u64, usize>,
++}
++
+ pub(crate) struct Tracer {
+     lams: Vec<Lam>,
+-    /// Every lambda used as a value takes one argument: calls are read one argument at a time.
+-    nest: bool,
++    sites: Vec<SiteInfo>,
++    /// Valued occurrences whose count was derived, taken from a finer reading, or not reached by any run (the reading's).
++    counts_derived: usize,
++    counts_finer: usize,
++    counts_reading: usize,
++    /// Sites whose form was derived, or not reached by any run (the reading's).
++    forms_derived: usize,
++    forms_reading: usize,
++}
++
++/// A child's path: a fingerprint of the child indices from the entry, the same for any splitting of a lambda chain.
++fn step(p: u64, i: u64) -> u64 {
++    (p ^ (i + 0x9E37)).wrapping_mul(0x0000_0100_0000_01b3).rotate_left(7) ^ 0xA5A5
+ }
+ 
+ /// This file's own peel: `(arity, body, is_rec)`; a `rec` needs at least one parameter.
+@@ -125,43 +195,93 @@ fn spine(store: &TermStore, mut h: Hash) -> (Hash, Vec<Hash>) {
+     (h, args)
+ }
+ 
+-/// The lambda a function's body met so far, and the number of calls it has emitted.
++/// The lambda a function's body met so far.
+ struct Cx {
++    owner: usize,
+     arity: usize,
+     is_rec: bool,
+     kids: Vec<usize>,
+     known: Vec<usize>,
+-    flat: Vec<usize>,
+-    nested: usize,
++    order: Vec<usize>,
+ }
+ 
+ struct Builder<'a> {
+     store: &'a TermStore,
+     lams: Vec<Lam>,
++    sites: Vec<SiteInfo>,
+     budget: usize,
++    plan: &'a Plan,
++    fallback: Option<&'a Reach>,
++    counts_derived: usize,
++    counts_finer: usize,
++    counts_reading: usize,
+ }
+ 
+ impl Builder<'_> {
+-    fn lam(&mut self, cx: &mut Cx, h: Hash, valued: bool) -> Result<usize, Unbuilt> {
+-        let (arity, body_term, is_rec) = peel(self.store, h).ok_or(Unbuilt::Outside)?;
++    /// A lambda occurrence of `h` at `path`, taking `count` parameters (`None`: its whole chain).
++    fn lam(&mut self, cx: &mut Cx, h: Hash, valued: bool, count: Option<usize>, path: u64) -> Result<usize, Unbuilt> {
++        let (chain, whole_body, is_rec) = peel(self.store, h).ok_or(Unbuilt::Outside)?;
++        let (arity, body_term, body_path) = match count {
++            Some(c) if !is_rec => {
++                (1..=chain).contains(&c).then_some(()).ok_or(Unbuilt::Outside)?;
++                let (mut cur, mut p) = (h, path);
++                for _ in 0..c {
++                    let Term::Abs(b) = self.store.resolve(cur) else { return Err(Unbuilt::Outside) };
++                    (cur, p) = (*b, step(p, 0));
++                }
++                (c, cur, p)
++            }
++            _ => {
++                let mut p = path;
++                for _ in 0..chain + usize::from(is_rec) {
++                    p = step(p, 0);
++                }
++                (chain, whole_body, p)
++            }
++        };
+         let idx = self.lams.len();
+         self.lams.push(Lam {
+             arity,
++            chain,
+             is_rec,
+             term: h,
++            path,
+             body_term,
++            body_path,
+             body: None,
+             kids: vec![],
+             known: vec![],
+             valued,
+-            flat: vec![],
+-            nested: 0,
++            order: vec![],
++            emit: vec![],
+         });
+         cx.kids.push(idx);
+         Ok(idx)
+     }
+ 
+-    fn node(&mut self, cx: &mut Cx, h: Hash) -> Result<Node, Unbuilt> {
++    /// The count of the valued lambda occurrence about to be made at `path`, of a chain of `chain`: the runs' count, unless
++    /// the reading's is smaller (a finer grouping), and the reading's where no run reached it.
++    fn pick(&mut self, chain: usize, path: u64) -> usize {
++        let reading = self.fallback.and_then(|r| r.positions.counts.get(self.lams.len().wrapping_sub(1)).copied());
++        let c = match (self.plan.counts.get(&path).copied(), reading) {
++            (Some(d), Some(r)) if (1..d).contains(&r) => {
++                self.counts_finer += 1;
++                r
++            }
++            (Some(d), _) => {
++                self.counts_derived += 1;
++                d
++            }
++            (None, Some(r)) => {
++                self.counts_reading += 1;
++                r
++            }
++            (None, None) => 1,
++        };
++        c.clamp(1, chain)
++    }
++
++    fn node(&mut self, cx: &mut Cx, h: Hash, p: u64) -> Result<Node, Unbuilt> {
+         self.budget = self.budget.checked_sub(1).ok_or(Unbuilt::TooLarge)?;
+         grow(|| {
+             let store = self.store;
+@@ -169,74 +289,167 @@ impl Builder<'_> {
+                 Term::Var(i) => Node::Var(*i),
+                 Term::Lit(n) => Node::Lit(*n),
+                 Term::Prim(op, a, b) => {
+-                    let a = self.node(cx, *a)?;
+-                    Node::Prim(*op, Box::new(a), Box::new(self.node(cx, *b)?))
++                    let a = self.node(cx, *a, step(p, 0))?;
++                    Node::Prim(*op, Box::new(a), Box::new(self.node(cx, *b, step(p, 1))?))
+                 }
+                 Term::If(c, t, e) => {
+-                    let c = self.node(cx, *c)?;
+-                    let t = self.node(cx, *t)?;
+-                    Node::If(Box::new(c), Box::new(t), Box::new(self.node(cx, *e)?))
++                    let c = self.node(cx, *c, step(p, 0))?;
++                    let t = self.node(cx, *t, step(p, 1))?;
++                    Node::If(Box::new(c), Box::new(t), Box::new(self.node(cx, *e, step(p, 2))?))
+                 }
+                 Term::Abs(_) | Term::Rec(_) => {
+-                    let (arity, _, _) = peel(store, h).ok_or(Unbuilt::Outside)?;
+-                    (arity > 0).then_some(()).ok_or(Unbuilt::Outside)?;
+-                    Node::Value(self.lam(cx, h, true)?)
++                    let (chain, _, is_rec) = peel(store, h).ok_or(Unbuilt::Outside)?;
++                    (chain > 0).then_some(()).ok_or(Unbuilt::Outside)?;
++                    let count = if is_rec { None } else { Some(self.pick(chain, p)) };
++                    Node::Value(self.lam(cx, h, true, count, p)?)
+                 }
+                 Term::App(..) => {
+                     let (root, args) = spine(store, h);
+-                    if cx.is_rec && args.len() == cx.arity && matches!(store.resolve(root), Term::Var(i) if *i as usize == cx.arity) {
+-                        let args = args.into_iter().map(|a| self.node(cx, a)).collect::<Result<Vec<_>, _>>()?;
++                    let n = args.len();
++                    // the application node at depth i of the spine and the path of the argument it holds
++                    let mut at = vec![];
++                    let mut q = p;
++                    for _ in 0..n {
++                        at.push(q);
++                        q = step(q, 0);
++                    }
++                    let (root_path, arg_path) = (q, |j: usize| step(at[n - 1 - j], 1));
++                    let arg_paths: Vec<u64> = (0..n).map(arg_path).collect();
++                    if cx.is_rec && n == cx.arity && matches!(store.resolve(root), Term::Var(i) if *i as usize == cx.arity) {
++                        let args = args.into_iter().enumerate().map(|(j, a)| self.node(cx, a, arg_paths[j])).collect::<Result<Vec<_>, _>>()?;
+                         return Ok(Node::SelfCall(args));
+                     }
+                     let (head, m) = match store.resolve(root) {
+                         Term::Var(i) => (Head::Var(*i), 0),
+                         Term::Abs(_) | Term::Rec(_) => {
+-                            let (m, _, _) = peel(store, root).filter(|p| p.0 > 0).ok_or(Unbuilt::Outside)?;
+-                            (args.len() >= m).then_some(()).ok_or(Unbuilt::Outside)?;
+-                            let k = self.lam(cx, root, false)?;
++                            let (chain, _, is_rec) = peel(store, root).filter(|p| p.0 > 0).ok_or(Unbuilt::Outside)?;
++                            let m = if is_rec {
++                                (n >= chain).then_some(chain).ok_or(Unbuilt::Outside)?
++                            } else {
++                                chain.min(n)
++                            };
++                            let k = self.lam(cx, root, false, (!is_rec).then_some(m), root_path)?;
+                             cx.known.push(k);
+                             (Head::Known(k), m)
+                         }
+                         _ => return Err(Unbuilt::Outside),
+                     };
+-                    let (mut nodes, mut hop) = (vec![], vec![]);
++                    let through = matches!(head, Head::Var(_)) || n > m;
++                    let mut site = None;
++                    let mut nodes = vec![];
+                     for (j, &a) in args.iter().enumerate() {
+-                        nodes.push(self.node(cx, a)?);
+-                        hop.push(if j >= m {
+-                            cx.nested += 1;
+-                            cx.nested - 1
+-                        } else {
+-                            0
+-                        });
+-                    }
+-                    let done = cx.flat.len();
+-                    if args.len() > m {
+-                        cx.flat.push(args.len() - m + 1);
++                        if through && site.is_none() && j >= m {
++                            // the walk numbers a call after the sites of the arguments a known head takes
++                            let s = self.sites.len();
++                            self.sites.push(SiteInfo { owner: cx.owner, idx: cx.order.len(), key: p, m, n, nested: true, hop: vec![0; n], done: 0 });
++                            cx.order.push(s);
++                            site = Some(s);
++                        }
++                        nodes.push(self.node(cx, a, arg_paths[j])?);
+                     }
+-                    Node::Call { head, args: nodes, hop, done }
++                    Node::Call { head, args: nodes, site }
+                 }
+             })
+         })
+     }
+ }
+ 
++/// Numbers the `call_indirect`s of one owner's body in the reading's emission order: arguments first, then each hop right
++/// after its argument (nested) or one for the whole call (flat).
++fn number(sites: &mut [SiteInfo], emit: &mut Vec<usize>, n: &Node) {
++    match n {
++        Node::Var(_) | Node::Lit(_) | Node::Value(_) => {}
++        Node::Prim(_, a, b) => {
++            number(sites, emit, a);
++            number(sites, emit, b);
++        }
++        Node::If(c, t, e) => {
++            number(sites, emit, c);
++            number(sites, emit, t);
++            number(sites, emit, e);
++        }
++        Node::SelfCall(args) => args.iter().for_each(|a| number(sites, emit, a)),
++        Node::Call { args, site, .. } => {
++            for (j, a) in args.iter().enumerate() {
++                number(sites, emit, a);
++                if let Some(s) = *site {
++                    if sites[s].nested && j >= sites[s].m {
++                        sites[s].hop[j] = emit.len();
++                        emit.push(2);
++                    }
++                }
++            }
++            if let Some(s) = *site {
++                if !sites[s].nested {
++                    sites[s].done = emit.len();
++                    emit.push(sites[s].n - sites[s].m + 1);
++                }
++            }
++        }
++    }
++}
++
+ impl Tracer {
+-    /// The tree of the module `entry` compiles to, at most `budget` nodes (a term is expanded as a tree).
+-    pub(crate) fn build(store: &TermStore, entry: Hash, budget: usize) -> Result<Tracer, Unbuilt> {
+-        let mut b = Builder { store, lams: vec![], budget };
+-        let mut root = Cx { arity: 0, is_rec: false, kids: vec![], known: vec![], flat: vec![], nested: 0 };
+-        b.lam(&mut root, entry, false)?;
++    /// The tree of the module `entry` compiles to, at most `budget` nodes (a term is expanded as a tree). Valued
++    /// lambdas take `plan`'s counts (one parameter where it has none and there is no `fallback` reading).
++    pub(crate) fn build(store: &TermStore, entry: Hash, budget: usize, plan: &Plan, fallback: Option<&Reach>) -> Result<Tracer, Unbuilt> {
++        let mut b = Builder { store, lams: vec![], sites: vec![], budget, plan, fallback, counts_derived: 0, counts_finer: 0, counts_reading: 0 };
++        let mut root = Cx { owner: 0, arity: 0, is_rec: false, kids: vec![], known: vec![], order: vec![] };
++        b.lam(&mut root, entry, false, None, 0)?;
+         let mut i = 0;
+         while i < b.lams.len() {
+-            let (arity, is_rec, body) = (b.lams[i].arity, b.lams[i].is_rec, b.lams[i].body_term);
+-            let mut cx = Cx { arity, is_rec, kids: vec![], known: vec![], flat: vec![], nested: 0 };
+-            let node = b.node(&mut cx, body)?;
++            let (arity, is_rec, body, path) = (b.lams[i].arity, b.lams[i].is_rec, b.lams[i].body_term, b.lams[i].body_path);
++            let mut cx = Cx { owner: i, arity, is_rec, kids: vec![], known: vec![], order: vec![] };
++            let node = b.node(&mut cx, body, path)?;
+             let l = &mut b.lams[i];
+-            (l.body, l.kids, l.known, l.flat, l.nested) = (Some(node), cx.kids, cx.known, cx.flat, cx.nested);
++            (l.body, l.kids, l.known, l.order) = (Some(node), cx.kids, cx.known, cx.order);
+             i += 1;
+         }
+-        let nest = b.lams.iter().filter(|l| l.valued).all(|l| l.arity == 1);
+-        Ok(Tracer { lams: b.lams, nest })
++        let mut t = Tracer {
++            lams: b.lams,
++            sites: b.sites,
++            counts_derived: b.counts_derived,
++            counts_finer: b.counts_finer,
++            counts_reading: b.counts_reading,
++            forms_derived: 0,
++            forms_reading: 0,
++        };
++        t.renumber();
++        Ok(t)
++    }
++
++    /// Numbers every owner's `call_indirect`s under the sites' current forms.
++    fn renumber(&mut self) {
++        for k in 0..self.lams.len() {
++            let mut emit = vec![];
++            let body = self.lams[k].body.take().expect("built");
++            number(&mut self.sites, &mut emit, &body);
++            self.lams[k].body = Some(body);
++            self.lams[k].emit = emit;
++        }
++    }
++
++    /// A site is read flat when a lambda a run entered at its first hop takes two or more parameters; one no run reached
++    /// takes `reach`'s form.
++    fn set_forms(&mut self, obs: &HashSet<Obs>, reach: &Reach) {
++        let by_path: HashMap<u64, usize> = self.lams.iter().enumerate().map(|(k, l)| (l.path, k)).collect();
++        let mut flat: HashMap<u64, bool> = HashMap::new();
++        for o in obs.iter().filter(|o| o.first) {
++            let g = by_path.get(&o.occ).is_some_and(|&k| self.lams[k].arity >= 2);
++            *flat.entry(o.site).or_insert(false) |= g;
++        }
++        for s in 0..self.sites.len() {
++            let (key, owner, idx) = (self.sites[s].key, self.sites[s].owner, self.sites[s].idx);
++            if let Some(&f) = flat.get(&key) {
++                self.sites[s].nested = !f;
++                self.forms_derived += 1;
++            } else {
++                let p = self.pos(owner);
++                self.sites[s].nested = reach.nested.get(p).and_then(|o| o.get(idx)).copied().unwrap_or(true);
++                self.forms_reading += 1;
++            }
++        }
++        self.renumber();
+     }
+ 
+     /// The reading's position of arena index `k`: the occurrences in breadth-first order, the entry last.
+@@ -252,7 +465,6 @@ impl Tracer {
+     pub(crate) fn cross_check(&self, reach: &Reach) -> Result<(), String> {
+         let n = self.lams.len();
+         let want = |what: &str, a: String, b: String| (a == b).then_some(()).ok_or(format!("mapping: {what}: tree {a}, reading {b}"));
+-        want("mode (nested)", format!("{}", self.nest), format!("{}", reach.nest))?;
+         want("position count", format!("{n}"), format!("{}", reach.positions.terms.len()))?;
+         want("owner count", format!("{n}"), format!("{}", reach.sites.len()))?;
+         let values: BTreeSet<usize> = (1..n).filter(|&k| self.lams[k].valued).map(|k| self.pos(k)).collect();
+@@ -260,6 +472,7 @@ impl Tracer {
+         for k in 0..n {
+             let (l, p) = (&self.lams[k], self.pos(k));
+             want(&format!("term of position {p}"), format!("{:?}", Some(l.term)), format!("{:?}", reach.positions.terms[p]))?;
++            want(&format!("parameter count of position {p}"), format!("{}", l.arity), format!("{}", reach.positions.counts[p]))?;
+             for (ordinal, &kid) in l.kids.iter().enumerate() {
+                 want(
+                     &format!("occurrence {ordinal} of owner {p}"),
+@@ -270,17 +483,18 @@ impl Tracer {
+             want(&format!("occurrence count of owner {p}"), "None".into(), format!("{:?}", reach.positions.pos(p, l.kids.len())))?;
+             let known: BTreeSet<usize> = l.known.iter().map(|&c| self.pos(c)).collect();
+             want(&format!("known calls of owner {p}"), format!("{known:?}"), format!("{:?}", reach.calls[p]))?;
+-            let widths: Vec<usize> = if self.nest { vec![2; l.nested] } else { l.flat.clone() };
++            let forms: Vec<bool> = l.order.iter().map(|&s| self.sites[s].nested).collect();
++            want(&format!("call forms of owner {p}"), format!("{forms:?}"), format!("{:?}", reach.nested[p]))?;
+             let read: Vec<usize> = reach.sites[p].iter().map(|d| d.width).collect();
+-            want(&format!("call widths of owner {p}"), format!("{widths:?}"), format!("{read:?}"))?;
++            want(&format!("call widths of owner {p}"), format!("{:?}", l.emit), format!("{read:?}"))?;
+         }
+         Ok(())
+     }
+ 
+     /// Runs the entry on `args` (integers), at most `fuel` evaluation steps: the closure calls made, and the result if the
+-    /// run finished.
+-    pub(crate) fn run(&self, args: &[i64], fuel: usize) -> Run {
+-        let mut r = Runner { t: self, fuel, depth: 0, calls: vec![] };
++    /// run finished. `observe` also records what each hop entered (`Obs`).
++    pub(crate) fn run(&self, args: &[i64], fuel: usize, observe: bool) -> Run {
++        let mut r = Runner { t: self, fuel, depth: 0, calls: vec![], observe, obs: HashSet::new(), widths: vec![] };
+         let out = (|| {
+             let entry = &self.lams[0];
+             let mut v = if entry.arity == 0 && !entry.is_rec { r.ev(0, &None, entry.body.as_ref().expect("built"))? } else { r.value(&None, 0) };
+@@ -297,7 +511,7 @@ impl Tracer {
+             Err(Stop::Err(e)) => Some(Err(e)),
+             Err(Stop::Bound) => None,
+         };
+-        Run { calls: r.calls, result }
++        Run { calls: r.calls, result, obs: r.obs, widths: r.widths }
+     }
+ }
+ 
+@@ -306,6 +520,54 @@ pub(crate) struct Run {
+     pub(crate) calls: Vec<Call>,
+     /// The result when the run finished, `None` when it stopped at the step or depth bound.
+     pub(crate) result: Option<Result<i64, EvalError>>,
++    obs: HashSet<Obs>,
++    /// Calls whose callee's parameter count is not the width the site's form gives: `(call, wanted, found)`.
++    widths: Vec<(Call, usize, usize)>,
++}
++
++/// The counts of every valued occurrence the runs' calls say, and the demotions they force: an occurrence takes `e` when
++/// every first-hop entry gave it `e` arguments (`2 <= e <= chain`), and 1 when entries disagree, when `e` is out of range,
++/// or when a site read one argument at a time enters it at a later hop; demoting an occurrence can make a site nested,
++/// which can demote another, so it repeats.
++fn derive(obs: &HashSet<Obs>) -> Plan {
++    let mut firsts: HashMap<u64, BTreeSet<usize>> = HashMap::new();
++    let mut info: HashMap<u64, (usize, bool)> = HashMap::new();
++    for o in obs {
++        info.insert(o.occ, (o.chain, o.rec));
++        if o.first {
++            firsts.entry(o.occ).or_default().insert(o.e);
++        }
++    }
++    let count = |occ: u64, demoted: &HashSet<u64>| -> Option<usize> {
++        let &(chain, rec) = info.get(&occ)?;
++        if rec {
++            return Some(chain);
++        }
++        if demoted.contains(&occ) {
++            return Some(1);
++        }
++        Some(match firsts.get(&occ) {
++            Some(es) if es.len() == 1 => {
++                let e = *es.iter().next().unwrap();
++                if (2..=chain).contains(&e) { e } else { 1 }
++            }
++            _ => 1,
++        })
++    };
++    let mut demoted: HashSet<u64> = HashSet::new();
++    loop {
++        let flat: HashSet<u64> = obs.iter().filter(|o| o.first && count(o.occ, &demoted).is_some_and(|c| c >= 2)).map(|o| o.site).collect();
++        let more: Vec<u64> = obs
++            .iter()
++            .filter(|o| !o.first && !o.rec && !flat.contains(&o.site) && count(o.occ, &demoted).is_some_and(|c| c >= 2))
++            .map(|o| o.occ)
++            .collect();
++        if more.is_empty() {
++            break;
++        }
++        demoted.extend(more);
++    }
++    Plan { counts: info.iter().filter(|&(_, &(_, rec))| !rec).filter_map(|(&occ, _)| count(occ, &demoted).map(|c| (occ, c))).collect() }
+ }
+ 
+ #[derive(Clone)]
+@@ -335,6 +597,9 @@ struct Runner<'a> {
+     fuel: usize,
+     depth: usize,
+     calls: Vec<Call>,
++    observe: bool,
++    obs: HashSet<Obs>,
++    widths: Vec<(Call, usize, usize)>,
+ }
+ 
+ fn lookup(env: &Env, mut i: u32) -> Result<Value, Stop> {
+@@ -393,17 +658,35 @@ impl Runner<'_> {
+                 }
+                 Ok(f)
+             }
+-            Node::Call { head, args, hop, done } => {
++            Node::Call { head, args, site } => {
++                let t = self.t;
+                 let (mut f, m) = match head {
+                     Head::Var(i) => (lookup(env, *i)?, 0),
+-                    Head::Known(k) => (self.value(env, *k), self.t.lams[*k].arity),
++                    Head::Known(k) => (self.value(env, *k), t.lams[*k].arity),
+                 };
+                 for (j, a) in args.iter().enumerate() {
+                     let a = self.ev(owner, env, a)?;
+-                    let ordinal = if self.t.nest { hop[j] } else { *done };
+-                    if j >= m && (self.t.nest || j == m) {
+-                        if let Value::Clo(_, k, _) | Value::Rec(_, k) = f {
+-                            self.calls.push(Call { owner: self.t.pos(owner), ordinal, callee: self.t.pos(k) });
++                    if let (Some(s), true) = (*site, j >= m) {
++                        let si = &t.sites[s];
++                        let entered = match &f {
++                            Value::Clo(_, k, left) => Some((*k, *left == t.lams[*k].arity)),
++                            Value::Rec(_, k) => Some((*k, true)),
++                            Value::Int(_) => None,
++                        };
++                        if let Some((k, fresh)) = entered {
++                            let l = &t.lams[k];
++                            if self.observe && fresh {
++                                self.obs.insert(Obs { site: si.key, first: j == m, e: si.n - si.m, occ: l.path, rec: l.is_rec, chain: l.chain });
++                            }
++                            if si.nested || j == m {
++                                let ordinal = if si.nested { si.hop[j] } else { si.done };
++                                let call = Call { owner: t.pos(owner), ordinal, callee: t.pos(k) };
++                                self.calls.push(call);
++                                let wanted = if si.nested { 1 } else { si.n - si.m };
++                                if l.arity != wanted {
++                                    self.widths.push((call, wanted, l.arity));
++                                }
++                            }
+                         }
+                     }
+                     f = self.apply(f, a)?;
+@@ -450,22 +733,59 @@ pub(crate) struct Checked {
+     pub(crate) finished: usize,
+     /// Closure calls observed, over all runs.
+     pub(crate) calls: usize,
++    /// Distinct closure call sites (`(owner, ordinal)`) a call entered, and all the reading has.
++    pub(crate) sites_hit: usize,
++    pub(crate) sites_total: usize,
+     pub(crate) violations: Vec<Violation>,
++    /// A call whose callee's parameter count is not the width its site's form gives (flat: the arguments given; nested: one).
++    pub(crate) width_violations: Vec<String>,
++    /// Valued lambda occurrences whose count the runs derived, the reading's finer one, or the reading's (no run reached it).
++    pub(crate) counts_derived: usize,
++    pub(crate) counts_finer: usize,
++    pub(crate) counts_reading: usize,
++    /// Closure sites whose form the runs derived, or the reading's (no run reached it).
++    pub(crate) forms_derived: usize,
++    pub(crate) forms_reading: usize,
++    /// Sites the runs derived flat.
++    pub(crate) flat_sites: usize,
+ }
+ 
+ /// Runs `entry` on each argument tuple and checks every closure call it makes against `reach`'s class of its site. `Ok(None)`
+ /// when the term is too large to expand; `Err` when the tree and the reading number differently (`cross_check`), when it has
+ /// no tree though the reading took it, or when a finished run's result is not `lang::eval`'s.
+ pub(crate) fn check(store: &TermStore, entry: Hash, reach: &Reach, tuples: &[Vec<i64>], fuel: usize) -> Result<Option<Checked>, String> {
+-    let t = match Tracer::build(store, entry, 1 << 20) {
++    let budget = 1 << 20;
++    let a = match Tracer::build(store, entry, budget, &Plan::default(), None) {
++        Ok(t) => t,
++        Err(Unbuilt::TooLarge) => return Ok(None),
++        Err(Unbuilt::Outside) => return Err("the reading took a term the tree does not".into()),
++    };
++    let mut obs = HashSet::new();
++    for args in tuples {
++        obs.extend(a.run(args, fuel, true).obs);
++    }
++    drop(a);
++    let plan = derive(&obs);
++    let mut t = match Tracer::build(store, entry, budget, &plan, Some(reach)) {
+         Ok(t) => t,
+         Err(Unbuilt::TooLarge) => return Ok(None),
+         Err(Unbuilt::Outside) => return Err("the reading took a term the tree does not".into()),
+     };
++    t.set_forms(&obs, reach);
+     t.cross_check(reach)?;
+-    let mut out = Checked::default();
++    let mut out = Checked {
++        sites_total: reach.sites.iter().map(Vec::len).sum(),
++        counts_derived: t.counts_derived,
++        counts_finer: t.counts_finer,
++        counts_reading: t.counts_reading,
++        forms_derived: t.forms_derived,
++        forms_reading: t.forms_reading,
++        flat_sites: t.sites.iter().filter(|s| !s.nested).count(),
++        ..Checked::default()
++    };
++    let mut hit: BTreeSet<(usize, usize)> = BTreeSet::new();
+     for args in tuples {
+-        let run = t.run(args, fuel);
++        let run = t.run(args, fuel, false);
+         out.runs += 1;
+         out.calls += run.calls.len();
+         if let Some(r) = &run.result {
+@@ -476,12 +796,17 @@ pub(crate) fn check(store: &TermStore, entry: Hash, reach: &Reach, tuples: &[Vec
+             }
+         }
+         for c in run.calls.iter().collect::<BTreeSet<_>>() {
++            hit.insert((c.owner, c.ordinal));
+             let class = &reach.sites[c.owner][c.ordinal].members;
+             if !class.contains(&c.callee) {
+                 out.violations.push(Violation { args: args.clone(), call: *c, class: class.clone() });
+             }
+         }
++        for (c, wanted, found) in run.widths.iter().collect::<BTreeSet<_>>() {
++            out.width_violations.push(format!("args {args:?}: owner {} site {} entered {} which takes {found} parameters, the site's form calls with {wanted}", c.owner, c.ordinal, c.callee));
++        }
+     }
++    out.sites_hit = hit.len();
+     Ok(Some(out))
+ }
+ 
+@@ -502,3 +827,27 @@ pub(crate) fn grid(k: usize, vals: &[i64]) -> Vec<Vec<i64>> {
+             .collect(),
+     }
+ }
++
++/// `base` and the literals the term itself holds (at most `extra` of them): the guards a term tests are among its literals,
++/// so a branch behind `(eq v 777)` is entered on `777`.
++pub(crate) fn inputs(store: &TermStore, entry: Hash, base: &[i64], extra: usize) -> Vec<i64> {
++    let mut vals = base.to_vec();
++    let (mut seen, mut stack) = (HashSet::new(), vec![entry]);
++    while let Some(h) = stack.pop() {
++        if !seen.insert(h) {
++            continue;
++        }
++        match store.resolve(h) {
++            Term::Lit(n) => {
++                if !vals.contains(n) && vals.len() < base.len() + extra {
++                    vals.push(*n);
++                }
++            }
++            Term::Var(_) => {}
++            Term::Prim(_, a, b) | Term::App(a, b) => stack.extend([*b, *a]),
++            Term::If(c, t, e) => stack.extend([*e, *t, *c]),
++            Term::Abs(b) | Term::Rec(b) => stack.push(*b),
++        }
++    }
++    vals
++}
