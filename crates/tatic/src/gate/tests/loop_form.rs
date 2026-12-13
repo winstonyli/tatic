@@ -5,7 +5,7 @@
 use tatic_wasm::machine::{Entry, Ins};
 
 use super::gate::{big, compiled};
-use super::gate_mutants::{clip, get, konst};
+use super::gate_mutants::clip;
 use crate::jit::compile::{CompiledFragment, Item};
 use crate::jit::lower_wat::{loop_form, rev_slots};
 use crate::lang::term::{Hash, TermStore};
@@ -22,17 +22,10 @@ const SUM: &str = "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (add acc n))))";
 /// A second sum-shaped loop with the argument order and the accumulator update swapped.
 const SUM2: &str = "(rec f (acc n) (if (le n 0) acc (f (add acc n) (sub n 1))))";
 
-pub(super) fn set(i: i64) -> Ins {
-    Ins::Row { name: "local.set", operand: i }
-}
-fn row(name: &'static str) -> Ins {
-    Ins::Row { name, operand: 0 }
-}
-
 /// `code` with each tail `[Set(arity-1) .. Set(0), Br]` mapped back to `Call(own)`: the inverse of `loop_form` with the
 /// reversed slots.
 pub(super) fn call_form(code: &[Ins], own: usize, arity: usize) -> Vec<Ins> {
-    let suffix: Vec<Ins> = rev_slots(arity).into_iter().map(set).chain([Ins::Br]).collect();
+    let suffix: Vec<Ins> = rev_slots(arity).into_iter().map(Ins::set).chain([Ins::Br]).collect();
     let mut out = code.to_vec();
     if out.ends_with(&suffix) {
         out.truncate(out.len() - suffix.len());
@@ -150,7 +143,7 @@ fn setbr_mutants_are_rejected() {
         add("(d2) three Sets (underflow)", Box::new(|c, o, _| loop_form(c, o, &[2, 1, 0])), Layer::Shape);
         add(
             "(f) post-code `+1` after the if, Br in the else arm",
-            Box::new(|c, o, a| [the_loop_form(c, o, a), vec![konst(1), row("add")]].concat()),
+            Box::new(|c, o, a| [the_loop_form(c, o, a), vec![Ins::konst(1), Ins::row("add")]].concat()),
             Layer::Walk,
         );
         add(
@@ -166,7 +159,7 @@ fn setbr_mutants_are_rejected() {
         );
         add(
             "(h4) a Set before the body changes a parameter the body then reads",
-            Box::new(|c, o, a| [vec![get(1), konst(1), row("add"), set(1)], the_loop_form(c, o, a)].concat()),
+            Box::new(|c, o, a| [vec![Ins::get(1), Ins::konst(1), Ins::row("add"), Ins::set(1)], the_loop_form(c, o, a)].concat()),
             Layer::Walk,
         );
         add("(g) the list is only [Br]", Box::new(|_, _, _| vec![Ins::Br]), Layer::Walk);
@@ -191,7 +184,7 @@ fn setbr_mutants_are_rejected() {
             Box::new(|c, o, a| {
                 let mut v = the_loop_form(c, o, a);
                 if let Some(Ins::If(_, e)) = v.last_mut() {
-                    e.push(konst(7))
+                    e.push(Ins::konst(7))
                 }
                 v
             }),
@@ -202,13 +195,13 @@ fn setbr_mutants_are_rejected() {
     ms.push((
         "factorial: (c1) Call(0) -> [Set0, Br], `mul` after it dropped".into(),
         Box::new(factorial),
-        Box::new(|c, o, _| replace_nth_call(c, o, &mut 0, &[set(0), Ins::Br], true)),
+        Box::new(|c, o, _| replace_nth_call(c, o, &mut 0, &[Ins::set(0), Ins::Br], true)),
         Layer::Shape,
     ));
     ms.push((
         "factorial: (c2) Call(0) -> [Set0, Br], `mul` left after it".into(),
         Box::new(factorial),
-        Box::new(|c, o, _| replace_nth_call(c, o, &mut 0, &[set(0), Ins::Br], false)),
+        Box::new(|c, o, _| replace_nth_call(c, o, &mut 0, &[Ins::set(0), Ins::Br], false)),
         Layer::Walk,
     ));
     ms.push((
@@ -221,13 +214,13 @@ fn setbr_mutants_are_rejected() {
         ms.push((
             format!("fib: (c4) {which} Call(0) -> [Set0, Br], rest of the arm dropped"),
             Box::new(fib),
-            Box::new(move |c, o, _| replace_nth_call(c, o, &mut { k }, &[set(0), Ins::Br], true)),
+            Box::new(move |c, o, _| replace_nth_call(c, o, &mut { k }, &[Ins::set(0), Ins::Br], true)),
             c4,
         ));
         ms.push((
             format!("fib: (c5) {which} Call(0) -> [Set0, Br], rest of the arm left"),
             Box::new(fib),
-            Box::new(move |c, o, _| replace_nth_call(c, o, &mut { k }, &[set(0), Ins::Br], false)),
+            Box::new(move |c, o, _| replace_nth_call(c, o, &mut { k }, &[Ins::set(0), Ins::Br], false)),
             Layer::Walk,
         ));
     }
@@ -244,10 +237,10 @@ fn setbr_mutants_are_rejected() {
         tp(),
         Box::new(|_, _, _| {
             vec![
-                get(0),
-                konst(0),
-                row("le"),
-                Ins::If(vec![konst(0), get(0), Ins::Call(0)], vec![konst(0), get(0), konst(1), row("sub"), Ins::Br]),
+                Ins::get(0),
+                Ins::konst(0),
+                Ins::row("le"),
+                Ins::If(vec![Ins::konst(0), Ins::get(0), Ins::Call(0)], vec![Ins::konst(0), Ins::get(0), Ins::konst(1), Ins::row("sub"), Ins::Br]),
             ]
         }),
         Layer::Shape,
@@ -298,7 +291,7 @@ fn a_mixed_self_call_body_is_accepted() {
 #[test]
 fn a_no_op_set_prelude_is_accepted() {
     let b: Build = Box::new(|s| source(s, SUM));
-    let (v, _) = run(&b, &|c, o, a| [vec![get(0), set(0)], the_loop_form(c, o, a)].concat());
+    let (v, _) = run(&b, &|c, o, a| [vec![Ins::get(0), Ins::set(0)], the_loop_form(c, o, a)].concat());
     assert_eq!(v, Verdict::Accepted);
 }
 
@@ -308,8 +301,8 @@ fn a_no_op_set_prelude_is_accepted() {
 fn dead_code_after_br_validates() {
     let engine = wasmtime::Engine::default();
     let lists = [
-        vec![get(0), konst(0), row("le"), Ins::If(vec![get(1)], vec![Ins::Br, get(0), row("add")])],
-        vec![get(0), konst(0), row("le"), Ins::If(vec![get(1)], vec![konst(1), Ins::Br, row("add")])],
+        vec![Ins::get(0), Ins::konst(0), Ins::row("le"), Ins::If(vec![Ins::get(1)], vec![Ins::Br, Ins::get(0), Ins::row("add")])],
+        vec![Ins::get(0), Ins::konst(0), Ins::row("le"), Ins::If(vec![Ins::get(1)], vec![Ins::konst(1), Ins::Br, Ins::row("add")])],
     ];
     for code in lists {
         let e = Entry { width: 2, env: tatic_wasm::machine::EnvAccess::Direct, code: code.clone() };

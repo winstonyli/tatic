@@ -19,21 +19,6 @@ type Build = Box<dyn Fn(&mut TermStore) -> Hash>;
 pub(super) type Subject<'a> = &'a dyn Fn() -> (TermStore, Hash, CompiledFragment);
 type Edit = Box<dyn Fn(&Ins) -> Option<Ins>>;
 
-/// A 2-to-1 row instruction.
-fn row(name: &'static str) -> Ins {
-    Ins::Row { name, operand: 0 }
-}
-
-/// A `local.get` row instruction.
-pub(super) fn get(i: i64) -> Ins {
-    Ins::Row { name: "local.get", operand: i }
-}
-
-/// A `const` row instruction.
-pub(super) fn konst(v: i64) -> Ins {
-    Ins::Row { name: "const", operand: v }
-}
-
 pub(super) fn clip(s: String) -> String {
     s.chars().take(300).collect()
 }
@@ -96,17 +81,17 @@ fn gate_rejects_mutations() {
     type Mutation = (&'static str, Edit, &'static [(&'static str, Layer)]);
     let mutations: Vec<Mutation> = vec![
         ("swap if arms", Box::new(|i| match i { Ins::If(t, e) => Some(Ins::If(e.clone(), t.clone())), _ => None }), &[("straight_line", Walk), ("factorial", Walk)]),
-        ("lt -> lt_u", Box::new(|i| (i == &row("lt")).then_some(row("lt_u"))), &[("straight_line", Walk)]),
+        ("lt -> lt_u", Box::new(|i| (i == &Ins::row("lt")).then_some(Ins::row("lt_u"))), &[("straight_line", Walk)]),
         (
             "add -> sub",
-            Box::new(|i| (i == &row("add")).then_some(row("sub"))),
+            Box::new(|i| (i == &Ins::row("add")).then_some(Ins::row("sub"))),
             &[("inc", Walk), ("doubling_4", Walk), ("straight_line", Walk), ("a_capturing_closure_call", Walk), ("a_pap_capturing", Walk)],
         ),
-        ("mul -> add", Box::new(|i| (i == &row("mul")).then_some(row("add"))), &[("straight_line", Walk), ("factorial", Walk)]),
+        ("mul -> add", Box::new(|i| (i == &Ins::row("mul")).then_some(Ins::row("add"))), &[("straight_line", Walk), ("factorial", Walk)]),
         (
             "const v -> const v + 1",
             Box::new(|i| match i {
-                Ins::Row { name: "const", operand } => Some(konst(operand.wrapping_add(1))),
+                Ins::Row { name: "const", operand } => Some(Ins::konst(operand.wrapping_add(1))),
                 _ => None,
             }),
             &[("inc", Walk), ("straight_line", Walk), ("a_capturing_closure_call", Walk), ("a_pap_capturing", Walk), ("factorial", Walk)],
@@ -115,10 +100,10 @@ fn gate_rejects_mutations() {
         // to refuse, not the shape check's); on the two-parameter term it is another slot
         (
             "local.get 0 -> 1",
-            Box::new(|i| (i == &get(0)).then_some(get(1))),
+            Box::new(|i| (i == &Ins::get(0)).then_some(Ins::get(1))),
             &[("inc", Walk), ("doubling_4", Walk), ("straight_line", Walk), ("a_capturing_closure_call", Walk), ("a_pap_capturing", Walk), ("factorial", Walk)],
         ),
-        ("local.get 1 -> 0", Box::new(|i| (i == &get(1)).then_some(get(0))), &[("straight_line", Walk)]),
+        ("local.get 1 -> 0", Box::new(|i| (i == &Ins::get(1)).then_some(Ins::get(0))), &[("straight_line", Walk)]),
     ];
     for (name, b) in the_six() {
         let subject = || compiled(&*b);
@@ -133,7 +118,7 @@ fn gate_rejects_mutations() {
                 check(&format!("{name}: {what}"), &subject, mutated, layer);
             }
         }
-        check(&format!("{name}: an unknown row"), &subject, [code.as_slice(), &[Ins::Row { name: "nop", operand: 0 }]].concat(), Shape);
+        check(&format!("{name}: an unknown row"), &subject, [code.as_slice(), &[Ins::row("nop")]].concat(), Shape);
     }
 }
 
@@ -178,7 +163,7 @@ fn at_each_site(name: &str, what: &str, subject: Subject, layer: Layer, edit: Si
 fn arg_local_get_changed(b: &mut Vec<Ins>, _call: usize, args: &[std::ops::Range<usize>]) -> bool {
     let Some(at) = args.iter().flat_map(|r| r.clone()).find(|j| matches!(&b[*j], Ins::Row { name: "local.get", .. })) else { return false };
     let Ins::Row { operand, .. } = &b[at] else { unreachable!() };
-    b[at] = get((operand + 1) % 2);
+    b[at] = Ins::get((operand + 1) % 2);
     true
 }
 
@@ -196,7 +181,7 @@ pub(super) fn arg_instruction_dropped(b: &mut Vec<Ins>, _call: usize, args: &[st
 }
 
 pub(super) fn arg_instruction_added(b: &mut Vec<Ins>, call: usize, _args: &[std::ops::Range<usize>]) -> bool {
-    b.insert(call, konst(0));
+    b.insert(call, Ins::konst(0));
     true
 }
 
@@ -271,7 +256,7 @@ fn no_loop_spike_controls_are_rejected() {
         // operator swaps, and `<=` / `<` exchanged
         for (from, to) in [("add", "sub"), ("sub", "add"), ("mul", "add"), ("le", "lt"), ("lt", "le")] {
             if holds_row(from) {
-                ctl(&format!("{from} -> {to}"), mutate(&code, &|i| (i == &row(from)).then_some(row(to))), Walk);
+                ctl(&format!("{from} -> {to}"), mutate(&code, &|i| (i == &Ins::row(from)).then_some(Ins::row(to))), Walk);
             }
         }
         ctl("branches swapped", mutate(&code, &|i| match i { Ins::If(t, e) => Some(Ins::If(e.clone(), t.clone())), _ => None }), Walk);
@@ -279,12 +264,12 @@ fn no_loop_spike_controls_are_rejected() {
         let cond_end = code.iter().position(|i| matches!(i, Ins::If(..))).unwrap();
         let at = (0..cond_end).find(|j| matches!(&code[*j], Ins::Row { name: "local.get", .. })).unwrap();
         let mut wrong_cond = code.clone();
-        wrong_cond[at] = get(1);
+        wrong_cond[at] = Ins::get(1);
         ctl("a wrong local.get in the condition", wrong_cond, Walk);
         // a wrong base case
         let wrong_base = in_then_arm(&code, &|i| match i {
-            Ins::Row { name: "const", operand } => Some(konst(operand + 1)),
-            Ins::Row { name: "local.get", .. } => Some(konst(0)),
+            Ins::Row { name: "const", operand } => Some(Ins::konst(operand + 1)),
+            Ins::Row { name: "local.get", .. } => Some(Ins::konst(0)),
             _ => None,
         });
         ctl("a wrong base case", wrong_base, Walk);
@@ -295,7 +280,7 @@ fn no_loop_spike_controls_are_rejected() {
             let off = |b: &mut Vec<Ins>, _: usize, args: &[std::ops::Range<usize>]| {
                 let Some(at) = args.iter().flat_map(|r| r.clone()).find(|j| matches!(&b[*j], Ins::Row { name: "const", .. })) else { return false };
                 let Ins::Row { operand, .. } = &b[at] else { unreachable!() };
-                b[at] = konst(operand + by);
+                b[at] = Ins::konst(operand + by);
                 true
             };
             assert!(at_each_site(name, &format!("a call constant off by {by}"), &subject, Walk, &off) >= 1, "{name}: no call constant to move");
@@ -356,7 +341,7 @@ fn every_row_has_an_operator_swap_mutant() {
         match (carrier(r), *r) {
             (_, "lt_u") => {
                 let subject = || compiled(&*straight);
-                let mutated = mutate(&code_of(&subject), &|i| (i == &row("lt")).then_some(row("lt_u")));
+                let mutated = mutate(&code_of(&subject), &|i| (i == &Ins::row("lt")).then_some(Ins::row("lt_u")));
                 check("straight_line: lt -> lt_u", &subject, mutated, Walk);
             }
             (Some(name), _) => {
@@ -366,18 +351,18 @@ fn every_row_has_an_operator_swap_mutant() {
                 assert!(format!("{code:?}").contains(&format!("name: \"{from}\"")), "{name} holds {from}");
                 let (s, h, frag) = subject();
                 assert_eq!(big(move || gate(tatic_wasm::wasm::table(), &s, h, &frag)), Verdict::Accepted, "{name} is covered");
-                let mutated = mutate(&code, &|ins| (ins == &row(from)).then_some(row(to)));
+                let mutated = mutate(&code, &|ins| (ins == &Ins::row(from)).then_some(Ins::row(to)));
                 check(&format!("{name}: {from} -> {to}"), &subject, mutated, Walk);
             }
             (None, "div") => {
                 let quotient: Build = src("(lam (a b) (div a b))");
                 let subject = || compiled(&*quotient);
-                let mutated = mutate(&code_of(&subject), &|ins| (ins == &row("div")).then_some(row(to)));
+                let mutated = mutate(&code_of(&subject), &|ins| (ins == &Ins::row("div")).then_some(Ins::row(to)));
                 check(&format!("a / b term: div -> {to}"), &subject, mutated, Walk);
             }
             (None, "eq") => {
                 let subject = || compiled(&*local);
-                let mutated = mutate(&code_of(&subject), &|ins| (ins == &row("eq")).then_some(row("lt")));
+                let mutated = mutate(&code_of(&subject), &|ins| (ins == &Ins::row("eq")).then_some(Ins::row("lt")));
                 check("a == b term: eq -> lt", &subject, mutated, Walk);
             }
             (None, other) => panic!("no carrier for the row {other}"),
@@ -389,7 +374,7 @@ fn every_row_has_an_operator_swap_mutant() {
 fn real_term_controls_are_rejected() {
     for (name, b, from, to) in [("factorial", Box::new(factorial) as Build, "mul", "add"), ("fib", Box::new(fib), "add", "sub")] {
         let subject = || compiled(&*b);
-        let mutated = mutate(&code_of(&subject), &|i| (i == &row(from)).then_some(row(to)));
+        let mutated = mutate(&code_of(&subject), &|i| (i == &Ins::row(from)).then_some(Ins::row(to)));
         check(&format!("{name}: {from} -> {to}"), &subject, mutated, Walk);
     }
 }
@@ -429,29 +414,29 @@ fn closure_convention_mutants_are_rejected_on_the_carrying_recursion() {
     let (_, _, frag) = subject();
     let entry = frag.entry().code.clone();
     assert_eq!(frag.entry_pos, 2);
-    let (pack, or, tail) = ([konst(0), konst(32), row("shl"), konst(1)], row("or"), 4);
+    let (pack, or, tail) = ([Ins::konst(0), Ins::konst(32), Ins::row("shl"), Ins::konst(1)], Ins::row("or"), 4);
 
     // index off by one: the `konst 1` before `or` (entry position 4) becomes `konst 2`
     assert_eq!(entry[tail + 1], or);
-    check("index off by one", &subject, splice_at(&entry, tail, &[konst(1)], &[konst(2)]), Walk);
+    check("index off by one", &subject, splice_at(&entry, tail, &[Ins::konst(1)], &[Ins::konst(2)]), Walk);
 
     // halves swapped: positions 1 and 4 exchanged (`konst 1` first as the environment half, `const 0` the index)
     assert_eq!(&entry[1..5], &pack);
-    let swapped = splice_at(&entry, 1, &pack, &[konst(1), konst(32), row("shl"), konst(0)]);
+    let swapped = splice_at(&entry, 1, &pack, &[Ins::konst(1), Ins::konst(32), Ins::row("shl"), Ins::konst(0)]);
     check("halves swapped", &subject, swapped, Walk);
 
     // closure body: `$c1`'s `konst 1` (position 1 of its code) becomes `konst 2`
-    let c1 = with_record(subject().2, 1, |e| Entry { code: splice_at(&e.code, 1, &[konst(1)], &[konst(2)]), ..e });
+    let c1 = with_record(subject().2, 1, |e| Entry { code: splice_at(&e.code, 1, &[Ins::konst(1)], &[Ins::konst(2)]), ..e });
     check_frag("closure body changed", &subject, c1, Walk);
 
     // argument replaced: in `$c0`'s else arm the closure call's argument, position 11, `get 2` becomes `get 0`
-    let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 11, &[get(2)], &[get(0)])), ..e });
+    let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 11, &[Ins::get(2)], &[Ins::get(0)])), ..e });
     check_frag("argument replaced", &subject, c0, Walk);
 
     // closure call dropped: in `$c0`'s else arm positions 12..15, `get 3; wrap; call_indirect $t0` (the held head, slot 3),
     // become `add`
-    let drop = [get(3), row("wrap"), Ins::CallIndirect(0)];
-    let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 12, &drop, &[row("add")])), ..e });
+    let drop = [Ins::get(3), Ins::row("wrap"), Ins::CallIndirect(0)];
+    let c0 = with_record(subject().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 12, &drop, &[Ins::row("add")])), ..e });
     check_frag("closure call dropped", &subject, c0, Layer::Pairing);
 }
 
@@ -461,8 +446,8 @@ fn closure_convention_mutants_are_rejected_on_the_carrying_recursion() {
 fn a_twice_with_one_closure_call_is_rejected() {
     let subject = || compiled(&twice);
     let entry = subject().2.entry().code.clone();
-    let inner = [get(3), row("wrap"), Ins::CallIndirect(0)];
-    let mutant = with_entry(subject().2, |e| Entry { code: splice_at(&entry, 13, &inner, &[row("add")]), ..e });
+    let inner = [Ins::get(3), Ins::row("wrap"), Ins::CallIndirect(0)];
+    let mutant = with_entry(subject().2, |e| Entry { code: splice_at(&entry, 13, &inner, &[Ins::row("add")]), ..e });
     // the entry's code makes one closure call where the term's reading draws two classes for it: `build` refuses the
     // mutant at `Pairing`, so there is no statement to forge the positive proof against (`check_frag` takes the refusal)
     check_frag("one closure call of two", &subject, mutant, Layer::Pairing);
@@ -474,7 +459,7 @@ fn a_twice_with_one_closure_call_is_rejected() {
 #[test]
 fn an_argument_into_an_empty_set_is_unobserved() {
     let entry = compiled(&twice).2.entry().code.clone();
-    let mutant = with_entry(compiled(&twice).2, |e| Entry { code: splice_at(&entry, 12, &[get(1)], &[get(0)]), ..e });
+    let mutant = with_entry(compiled(&twice).2, |e| Entry { code: splice_at(&entry, 12, &[Ins::get(1)], &[Ins::get(0)]), ..e });
     let (s, h, _) = compiled(&twice);
     big(move || assert_eq!(gate(tatic_wasm::wasm::table(), &s, h, &mutant), Verdict::Accepted));
 }
@@ -488,8 +473,8 @@ fn step1_capture_mutants_are_rejected() {
     // a `Direct` capture read one slot off: `$c0`'s `get 0` (the capture) reads the argument
     let over = || compiled(&crate::testing::test_corpus::oversized_source_with_a_shrinking_step);
     let c0 = over().2.records()[0].expect("$c0").code.clone();
-    assert_eq!(c0, [get(0)], "{c0:?}");
-    let off = with_record(over().2, 0, |e| Entry { code: vec![get(1)], ..e });
+    assert_eq!(c0, [Ins::get(0)], "{c0:?}");
+    let off = with_record(over().2, 0, |e| Entry { code: vec![Ins::get(1)], ..e });
     check_frag("a Direct capture read one slot off", &over, off, Walk);
 
     // the env word in the wrong slot: factorial's self call pushes `get 1` (the parameter) where `get 0` is the env word
@@ -500,7 +485,7 @@ fn step1_capture_mutants_are_rejected() {
     };
     let code = fact().2.entry().code.clone();
     assert_eq!(fact().2.entry().env, EnvAccess::Pointer);
-    let wrong = edit_call_site(&code, 0, 0, &arities(&fact().2), tatic_wasm::wasm::table(), &|b, _i, args| b[args[0].start] = get(1));
+    let wrong = edit_call_site(&code, 0, 0, &arities(&fact().2), tatic_wasm::wasm::table(), &|b, _i, args| b[args[0].start] = Ins::get(1));
     check("the env word in the wrong slot", &fact, wrong, Walk);
 
     // a `CallIndirect` naming a table past the list: the carrying recursion's closure call through table 1 of one
@@ -530,12 +515,12 @@ fn step4_dropped_env_word_is_rejected() {
 fn rec_closure_value_mutants_are_rejected() {
     let subject = || super::gate::uncompiled("(lam (k n) ((rec f (i h) (if (le i 0) (h n 0) (f (sub i 1) h))) 1 (rec g (m acc) (if (le m 0) acc (g (sub m 1) (add acc k))))))");
     let code = subject().2.entry().code.clone();
-    let store = [get(0), row("store")];
-    let pack = [get(2), konst(32), row("shl"), konst(1), row("or")];
+    let store = [Ins::get(0), Ins::row("store")];
+    let pack = [Ins::get(2), Ins::konst(32), Ins::row("shl"), Ins::konst(1), Ins::row("or")];
     for (label, mutant) in [
-        ("the other parameter stored as the rec closure's capture", splice_at(&code, 8, &store, &[get(1), row("store")])),
-        ("the rec closure word's shift dropped", splice_at(&code, 10, &pack, &[get(2), konst(1), row("or")])),
-        ("the rec closure word naming another position", splice_at(&code, 10, &pack, &[get(2), konst(32), row("shl"), konst(0), row("or")])),
+        ("the other parameter stored as the rec closure's capture", splice_at(&code, 8, &store, &[Ins::get(1), Ins::row("store")])),
+        ("the rec closure word's shift dropped", splice_at(&code, 10, &pack, &[Ins::get(2), Ins::konst(1), Ins::row("or")])),
+        ("the rec closure word naming another position", splice_at(&code, 10, &pack, &[Ins::get(2), Ins::konst(32), Ins::row("shl"), Ins::konst(0), Ins::row("or")])),
     ] {
         check(label, &subject, mutant, Walk);
     }
@@ -545,7 +530,7 @@ fn rec_closure_value_mutants_are_rejected() {
 pub(super) fn retarget(code: &[Ins], name: &'static str, from: i64, to: i64) -> Vec<Ins> {
     code.iter()
         .map(|i| match i {
-            Ins::Row { name: n, operand } if *n == name && *operand == from => Ins::Row { name, operand: to },
+            Ins::Row { name: n, operand } if *n == name && *operand == from => Ins::at(name, to),
             Ins::If(t, e) => Ins::If(retarget(t, name, from, to), retarget(e, name, from, to)),
             other => other.clone(),
         })
@@ -585,11 +570,10 @@ fn step2_scratch_mutants_are_rejected() {
     // `10 |> 3 |> c0` allocates a closure and is held in slot 0 (Accepted unmutated, so the verdict is the mutant's own): `set 0; get 0; shr;
     // wrap; 100; get 0; wrap` becomes the head's node at both reads. (A head that is a bare `local.get` is no mutant:
     // reading a parameter twice is the same word, and the gate rightly accepts it.)
-    let row = |name: &'static str| Ins::Row { name, operand: 0 };
     let held_head = || super::gate::unspecialised(&crate::support::samples::over_application_if_between_closures);
-    let head = [konst(10), konst(3), Ins::Call(0)];
-    let held = [Ins::Row { name: "local.set", operand: 0 }, get(0), konst(32), row("shr_u"), row("wrap"), konst(100), get(0), row("wrap"), Ins::CallIndirect(0)];
-    let twice_head = [konst(32), row("shr_u"), row("wrap"), konst(100), konst(10), konst(3), Ins::Call(0), row("wrap"), Ins::CallIndirect(0)];
+    let head = [Ins::konst(10), Ins::konst(3), Ins::Call(0)];
+    let held = [Ins::set(0), Ins::get(0), Ins::konst(32), Ins::row("shr_u"), Ins::row("wrap"), Ins::konst(100), Ins::get(0), Ins::row("wrap"), Ins::CallIndirect(0)];
+    let twice_head = [Ins::konst(32), Ins::row("shr_u"), Ins::row("wrap"), Ins::konst(100), Ins::konst(10), Ins::konst(3), Ins::Call(0), Ins::row("wrap"), Ins::CallIndirect(0)];
     let entry = held_head().2.entry().code.clone();
     assert_eq!(&entry[..3], &head, "{entry:?}");
     let twice = || with_entry(held_head().2, |e| Entry { code: splice_at(&entry, 3, &held, &twice_head), ..e });
@@ -605,7 +589,7 @@ fn step2_scratch_mutants_are_rejected() {
     );
     check_frag("the head lowered twice", &held_head, twice(), Walk);
     // (the dispatch's read, `get 3` at 12 of the else arm, reads parameter 0 instead)
-    let other_word = with_record(carry().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 12, &[get(3)], &[get(0)])), ..e });
+    let other_word = with_record(carry().2, 0, |e| Entry { code: in_else(&e.code, |a| splice_at(a, 12, &[Ins::get(3)], &[Ins::get(0)])), ..e });
     check_frag("the call dispatching on another word than the head it shifted", &carry, other_word, Walk);
     let collides = with_record(carry().2, 0, |e| Entry { code: retarget(&retarget(&e.code, "local.set", 3, 2), "local.get", 3, 2), ..e });
     check_frag("a scratch slot colliding with a parameter", &carry, collides, Walk);
@@ -625,7 +609,7 @@ fn step3_memory_mutants_are_rejected() {
         found
     };
     let mem_row = |name: &'static str| move |i: &Ins| matches!(i, Ins::Row { name: n, .. } if *n == name);
-    let store = |k: i64| Ins::Row { name: "store", operand: k };
+    let store = |k: i64| Ins::at("store", k);
     let record_with = |r: &dyn Fn(&Ins) -> bool| subject().2.records().iter().position(|e| e.is_some_and(|e| holds(e, r))).expect("a record holds the row");
     let mutant = |at: &dyn Fn(&Ins) -> bool, f: &dyn Fn(&Ins) -> Option<Ins>| {
         let pos = record_with(at);
@@ -641,17 +625,17 @@ fn step3_memory_mutants_are_rejected() {
         mutant(&mem_row("store"), &|i| matches!(i, Ins::Row { name: "store", operand: 8 }).then(|| store(16))),
         Walk,
     );
-    run("a store replaced by add", mutant(&mem_row("store"), &|i| matches!(i, Ins::Row { name: "store", operand: 8 }).then(|| row("add"))), Shape);
+    run("a store replaced by add", mutant(&mem_row("store"), &|i| matches!(i, Ins::Row { name: "store", operand: 8 }).then(|| Ins::row("add"))), Shape);
     run("a dropped store group", { let pos = record_with(&mem_row("store")); with_record(subject().2, pos, |e| Entry { code: drop_store_group(&e.code, 8), ..e }) }, Walk);
-    run("a store of another capture's value", mutant(&mem_row("store"), &|i| (i == &get(1)).then(|| get(0))), Walk);
+    run("a store of another capture's value", mutant(&mem_row("store"), &|i| (i == &Ins::get(1)).then(|| Ins::get(0))), Walk);
     run(
         "a wrong load offset",
-        mutant(&mem_row("load"), &|i| matches!(i, Ins::Row { name: "load", operand: 8 }).then(|| Ins::Row { name: "load", operand: 0 })),
+        mutant(&mem_row("load"), &|i| matches!(i, Ins::Row { name: "load", operand: 8 }).then(|| Ins::row("load"))),
         Walk,
     );
-    run("an alloc size too small", mutant(&mem_row("alloc"), &|i| (i == &Ins::Row { name: "i32.const", operand: 16 }).then(|| Ins::Row { name: "i32.const", operand: 8 })), Walk);
-    run("the pack's shift changed", mutant(&mem_row("shl"), &|i| (i == &konst(32)).then(|| konst(31))), Walk);
-    run("an alloc with an operand", mutant(&mem_row("alloc"), &|i| (i == &row("alloc")).then(|| Ins::Row { name: "alloc", operand: 8 })), Shape);
+    run("an alloc size too small", mutant(&mem_row("alloc"), &|i| (i == &Ins::at("i32.const", 16)).then(|| Ins::at("i32.const", 8))), Walk);
+    run("the pack's shift changed", mutant(&mem_row("shl"), &|i| (i == &Ins::konst(32)).then(|| Ins::konst(31))), Walk);
+    run("an alloc with an operand", mutant(&mem_row("alloc"), &|i| (i == &Ins::row("alloc")).then(|| Ins::at("alloc", 8))), Shape);
     assert_eq!(seen, 8);
 }
 
@@ -714,11 +698,11 @@ fn the_capturing_if_rows_mutants_are_rejected() {
     let subject: Subject = &|| census_subject(i).unwrap();
     let code = code_of(subject);
     let Ins::If(t, e) = &code[3] else { panic!("the entry's If moved: {code:?}") };
-    assert_eq!((&code[..3], &code[4..]), (&[konst(0), get(0), row("lt")][..], &[Ins::Call(0)][..]), "{code:?}");
+    assert_eq!((&code[..3], &code[4..]), (&[Ins::konst(0), Ins::get(0), Ins::row("lt")][..], &[Ins::Call(0)][..]), "{code:?}");
     let with_if = |t: Vec<Ins>, e: Vec<Ins>| [&code[..3], &[Ins::If(t, e)], &code[4..]].concat();
     check("arms swapped", subject, with_if(e.clone(), t.clone()), Walk);
-    check("lt -> le", subject, splice_at(&code, 2, &[row("lt")], &[row("le")]), Walk);
-    check("the then arm stores 7, not x", subject, with_if(splice_at(t, 6, &[get(0)], &[konst(7)]), e.clone()), Walk);
+    check("lt -> le", subject, splice_at(&code, 2, &[Ins::row("lt")], &[Ins::row("le")]), Walk);
+    check("the then arm stores 7, not x", subject, with_if(splice_at(t, 6, &[Ins::get(0)], &[Ins::konst(7)]), e.clone()), Walk);
     // dropped, or aimed at the entry (a self call, no callee), the entry calls nothing where the source calls `$c0`:
     // pairing refuses both first
     check("the call dropped", subject, code[..4].to_vec(), Layer::Pairing);

@@ -273,7 +273,7 @@ impl Lowering<'_> {
 
     fn node(&mut self, cx: &FnCx, n: &Node, w: &mut Vec<Ins>) {
         match n {
-            Node::Lit(v) => w.push(konst(*v)),
+            Node::Lit(v) => w.push(Ins::konst(*v)),
             Node::Read(r) => read(cx, *r, w),
             Node::Arith(op, a, b) => {
                 self.node(cx, a, w);
@@ -294,7 +294,7 @@ impl Lowering<'_> {
                 // inside the running closure instance, so its env words
                 // (slots `0 .. env_len`) are forwarded unchanged.
                 for k in 0..cx.env_len {
-                    w.push(get(k));
+                    w.push(Ins::get(k as i64));
                 }
                 for a in args {
                     self.node(cx, a, w);
@@ -309,7 +309,7 @@ impl Lowering<'_> {
                 } else {
                     // the callee's slot 0 is an `i32` pointer
                     push_closure_env(cx, env, w);
-                    w.push(row("wrap"));
+                    w.push(Ins::row("wrap"));
                 }
                 for a in args {
                     self.node(cx, a, w);
@@ -322,16 +322,16 @@ impl Lowering<'_> {
                 // across the arguments (D6); the slot is below every one an argument's lowering takes.
                 self.node(cx, callee, w);
                 let h = cx.take();
-                w.push(set(h));
-                w.push(get(h));
-                w.push(konst(32));
-                w.push(row("shr_u"));
-                w.push(row("wrap"));
+                w.push(Ins::set(h as i64));
+                w.push(Ins::get(h as i64));
+                w.push(Ins::konst(32));
+                w.push(Ins::row("shr_u"));
+                w.push(Ins::row("wrap"));
                 for a in args {
                     self.node(cx, a, w);
                 }
-                w.push(get(h));
-                w.push(row("wrap"));
+                w.push(Ins::get(h as i64));
+                w.push(Ins::row("wrap"));
                 let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
                 w.push(Ins::CallIndirect(t));
                 cx.release(h);
@@ -346,33 +346,23 @@ impl Lowering<'_> {
     /// Packs the environment word on the stack (an `i64`, see `push_closure_env`) and combinator `f`'s table index into
     /// the closure word: `env << 32 | f`.
     fn pack(&self, f: usize, w: &mut Vec<Ins>) {
-        w.push(konst(32));
-        w.push(row("shl"));
-        w.push(konst(f as i64));
-        w.push(row("or"));
+        w.push(Ins::konst(32));
+        w.push(Ins::row("shl"));
+        w.push(Ins::konst(f as i64));
+        w.push(Ins::row("or"));
     }
 
-}
-
-/// The `local.get` row of frame slot `i`.
-fn get(i: usize) -> Ins {
-    Ins::Row { name: "local.get", operand: i as i64 }
-}
-
-/// The `local.set` row of frame slot `i`.
-fn set(i: usize) -> Ins {
-    Ins::Row { name: "local.set", operand: i as i64 }
 }
 
 /// Reads `r`: a parameter is slot `env_len + li`; a capture is slot `k` of a `Direct` record, or a load at offset `8k`
 /// through the env word in slot 0 of a `Pointer` one.
 fn read(cx: &FnCx, r: Read, w: &mut Vec<Ins>) {
     match (r, cx.env) {
-        (Read::Param(li), _) => w.push(get(cx.env_len + li as usize)),
-        (Read::Env(k), EnvAccess::Direct) => w.push(get(k as usize)),
+        (Read::Param(li), _) => w.push(Ins::get((cx.env_len + li as usize) as i64)),
+        (Read::Env(k), EnvAccess::Direct) => w.push(Ins::get(k as i64)),
         (Read::Env(k), EnvAccess::Pointer) => {
-            w.push(get(0));
-            w.push(at("load", k as usize * WORD_BYTES));
+            w.push(Ins::get(0));
+            w.push(Ins::at("load", (k as usize * WORD_BYTES) as i64));
         }
     }
 }
@@ -381,20 +371,20 @@ fn read(cx: &FnCx, r: Read, w: &mut Vec<Ins>) {
 /// kept in a scratch slot; each store wraps it), or `const 0` (no allocation at all) for an empty environment.
 fn push_closure_env(cx: &FnCx, env: &[Read], w: &mut Vec<Ins>) {
     if env.is_empty() {
-        w.push(konst(0));
+        w.push(Ins::konst(0));
         return;
     }
     let rec = cx.take();
     alloc(w, env.len() * WORD_BYTES);
-    w.push(row("extend"));
-    w.push(set(rec));
+    w.push(Ins::row("extend"));
+    w.push(Ins::set(rec as i64));
     for (slot, r) in env.iter().enumerate() {
-        w.push(get(rec));
-        w.push(row("wrap"));
+        w.push(Ins::get(rec as i64));
+        w.push(Ins::row("wrap"));
         read(cx, *r, w);
-        w.push(at("store", slot * WORD_BYTES));
+        w.push(Ins::at("store", (slot * WORD_BYTES) as i64));
     }
-    w.push(get(rec));
+    w.push(Ins::get(rec as i64));
     cx.release(rec);
 }
 
@@ -407,8 +397,7 @@ pub(crate) fn rev_slots(width: usize) -> Vec<i64> {
 /// The loop form (spec 2026-11-12-proved-loop-form-design.md, B1): `code` with each tail `Call(own)` replaced by a
 /// `local.set` at each of `slots` (in order) then `Br`; other calls are left alone.
 pub(crate) fn loop_form(code: &[Ins], own: usize, slots: &[i64]) -> Vec<Ins> {
-    let set = |i: &i64| Ins::Row { name: "local.set", operand: *i };
-    map_tail_calls(code, &mut |j| (j == own).then(|| slots.iter().map(set).chain([Ins::Br]).collect()))
+    map_tail_calls(code, &mut |j| (j == own).then(|| slots.iter().copied().map(Ins::set).chain([Ins::Br]).collect()))
 }
 
 /// `code` (a body) with each `Call(j)` in tail position replaced by `f(j)` where that returns `Some`; the rest is
@@ -433,33 +422,18 @@ fn map_tail_calls(code: &[Ins], f: &mut dyn FnMut(usize) -> Option<Vec<Ins>>) ->
     walk(code, f)
 }
 
-/// The `const` row with operand `v`.
-fn konst(v: i64) -> Ins {
-    Ins::Row { name: "const", operand: v }
-}
-
 /// The table row of `op`, which must be of class `class`; `what` is the panic message otherwise.
 fn row_of(op: PrimOp, class: Class, what: &str) -> Ins {
     let row = op.row();
     assert_eq!(row.class, class, "{what}");
-    Ins::Row { name: row.name, operand: 0 }
-}
-
-/// The table row `name`, operand 0.
-fn row(name: &'static str) -> Ins {
-    Ins::Row { name, operand: 0 }
-}
-
-/// A row that prints an operand: `load` or `store` at byte offset `offset`.
-fn at(name: &'static str, offset: usize) -> Ins {
-    Ins::Row { name, operand: offset as i64 }
+    Ins::row(row.name)
 }
 
 /// `alloc` of `bytes` bytes: the size as an `i32.const` row, then the `alloc` row (the pointer, the bump applied to the
 /// memory).
 fn alloc(w: &mut Vec<Ins>, bytes: usize) {
-    w.push(Ins::Row { name: "i32.const", operand: bytes as i64 });
-    w.push(row("alloc"));
+    w.push(Ins::at("i32.const", bytes as i64));
+    w.push(Ins::row("alloc"));
 }
 
 #[cfg(test)]
@@ -548,19 +522,17 @@ mod tests {
     /// the tail of a nested `If` are told apart.
     #[test]
     fn loop_form_rewrites_only_tail_self_calls() {
-        let get = |i| Ins::Row { name: "local.get", operand: i };
-        let set = |i| Ins::Row { name: "local.set", operand: i };
-        let cond = vec![get(0), konst(0), Ins::Row { name: "le", operand: 0 }];
+        let cond = vec![Ins::get(0), Ins::konst(0), Ins::row("le")];
         let lf = |c: &[Ins]| loop_form(c, 0, &rev_slots(2));
-        let with = |tail: Vec<Ins>| [cond.clone(), vec![Ins::If(vec![konst(0)], [vec![get(0), get(1)], tail].concat())]].concat();
+        let with = |tail: Vec<Ins>| [cond.clone(), vec![Ins::If(vec![Ins::konst(0)], [vec![Ins::get(0), Ins::get(1)], tail].concat())]].concat();
         let call0 = with(vec![Ins::Call(0)]);
-        assert_eq!(lf(&call0), with(vec![set(1), set(0), Ins::Br]));
-        let not_tail = [vec![konst(1)], call0.clone(), vec![Ins::Row { name: "add", operand: 0 }]].concat();
+        assert_eq!(lf(&call0), with(vec![Ins::set(1), Ins::set(0), Ins::Br]));
+        let not_tail = [vec![Ins::konst(1)], call0.clone(), vec![Ins::row("add")]].concat();
         assert_eq!(lf(&not_tail), not_tail);
         let other = with(vec![Ins::Call(1)]);
         assert_eq!(lf(&other), other);
-        let nested = |tail: Vec<Ins>| [cond.clone(), vec![Ins::If(vec![konst(0)], with(tail))]].concat();
-        assert_eq!(lf(&nested(vec![Ins::Call(0)])), nested(vec![set(1), set(0), Ins::Br]));
+        let nested = |tail: Vec<Ins>| [cond.clone(), vec![Ins::If(vec![Ins::konst(0)], with(tail))]].concat();
+        assert_eq!(lf(&nested(vec![Ins::Call(0)])), nested(vec![Ins::set(1), Ins::set(0), Ins::Br]));
     }
 
     /// The loop form over env words: a loop `g` reading a capture `k`, called directly (its env as a parameter) and

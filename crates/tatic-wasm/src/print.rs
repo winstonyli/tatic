@@ -79,16 +79,14 @@ pub fn print_body(table: &Table, tables: &[Dispatch], code: &[Ins], depth: usize
 
 #[test]
 fn print_body_shapes() {
-    let konst = |v: i64| Ins::Row { name: "const", operand: v };
-    let row = |name: &'static str| Ins::Row { name, operand: 0 };
     let code = [
-        Ins::Row { name: "local.get", operand: 0 },
-        konst(-1),
-        row("add"),
-        konst(0),
-        konst(1),
-        row("lt"),
-        Ins::If(vec![konst(1)], vec![konst(2)]),
+        Ins::get(0),
+        Ins::konst(-1),
+        Ins::row("add"),
+        Ins::konst(0),
+        Ins::konst(1),
+        Ins::row("lt"),
+        Ins::If(vec![Ins::konst(1)], vec![Ins::konst(2)]),
     ];
     let mut out = String::new();
     print_body(crate::wasm::table(), &[], &code, 4, 1, &mut out);
@@ -111,16 +109,15 @@ fn print_body_shapes() {
 /// by module position: the printer has no position rule and never prints `return_call`.
 #[test]
 fn call_prints_as_call_in_every_position() {
-    let konst = |v: i64| Ins::Row { name: "const", operand: v };
     let t = crate::wasm::table();
-    let both = [konst(1), konst(2), Ins::Row { name: "lt", operand: 0 }, Ins::If(vec![Ins::Call(0)], vec![Ins::Call(2), Ins::Call(2)])];
+    let both = [Ins::konst(1), Ins::konst(2), Ins::row("lt"), Ins::If(vec![Ins::Call(0)], vec![Ins::Call(2), Ins::Call(2)])];
     let mut out = String::new();
     print_body(&t, &[], &both, 0, 2, &mut out);
     assert!(out.contains("else\n  call $f\n  call $f\nend"), "{out}");
     assert!(out.contains("if (result i64)\n  call $c0\n"), "{out}");
     assert!(!out.contains("return_call"), "{out}");
     let mut out = String::new();
-    print_body(&t, &[], &[konst(1), Ins::Call(0)], 0, 2, &mut out);
+    print_body(&t, &[], &[Ins::konst(1), Ins::Call(0)], 0, 2, &mut out);
     assert_eq!(out, "i64.const 1\ncall $c0\n");
     let mut f = String::new();
     let e = Entry { width: 3, env: EnvAccess::Direct, code: vec![Ins::Call(1)] };
@@ -131,10 +128,8 @@ fn call_prints_as_call_in_every_position() {
 /// The header declares one `(local i64)` per slot in `width .. locals()`: the scratch slots the code names, even at depth.
 #[test]
 fn scratch_slots_print_as_locals() {
-    let get = |i: i64| Ins::Row { name: "local.get", operand: i };
-    let set = |i: i64| Ins::Row { name: "local.set", operand: i };
     let t = crate::wasm::table();
-    let e = Entry { width: 1, env: EnvAccess::Direct, code: vec![get(0), set(1), Ins::If(vec![get(2)], vec![get(0)])] };
+    let e = Entry { width: 1, env: EnvAccess::Direct, code: vec![Ins::get(0), Ins::set(1), Ins::If(vec![Ins::get(2)], vec![Ins::get(0)])] };
     assert_eq!((e.locals(&t), e.width), (3, 1));
     let mut f = String::new();
     print_func(&t, &[], 0, 1, &e, &mut f);

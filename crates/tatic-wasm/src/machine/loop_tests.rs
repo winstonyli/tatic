@@ -1,6 +1,6 @@
 //! The loop form's machine parts: `local.set` (the `Set` class) writes one parameter slot of the frame, and `Br`
 //! restarts the function on the current frame.
-use super::tests::{konst, row, take_mem};
+use super::tests::take_mem;
 use super::*;
 
 /// The test's `MeaningEnv` at the answer type `r` with the guard's else answer `z`: the real `choose_fn`, the
@@ -33,13 +33,6 @@ fn restart_via(c: &mut Cx, w: &Machine, mem: At, s_ty: At, kk: At, s: At) -> At 
     c.mark(restart)
 }
 
-fn get(i: i64) -> Ins {
-    Ins::Row { name: "local.get", operand: i }
-}
-fn set(i: i64) -> Ins {
-    Ins::Row { name: "local.set", operand: i }
-}
-
 /// The width-3 frame `(s[0], (s[1], (s[2], s[3])))` of bound variables: a clobbered slot or terminal word shows, where
 /// `Machine::frame`'s literal zeros would hide it. `word(i)` overrides slot `i`.
 fn var_frame(c: &Cx, w: &Machine, s: [At; 4], word: &dyn Fn(usize) -> Option<Expr>) -> Expr {
@@ -69,7 +62,7 @@ fn local_set_writes_one_slot() {
             ty!(|c, x| c.at(x[1])),
         ];
         tys.splice(2..2, statement::mem_tys(w, 2));
-        let code = [get(1), konst(1), row("add"), set(i as i64), get(j as i64)];
+        let code = [Ins::get(1), Ins::konst(1), Ins::row("add"), Ins::set(i as i64), Ins::get(j as i64)];
         law(&tys, move |c, x| {
             let (ms, x) = take_mem(x, 2);
             let p = w.prog(c, &code, &[], x[0], &[], &[]);
@@ -106,9 +99,9 @@ fn br_restarts_on_the_current_frame() {
     let w = Machine { n: 8, fw: 3, table: t };
     let n = w.n;
     let cases: [(&str, Vec<Ins>, bool); 4] = [
-        ("[konst 1, Set 0, konst 9, Br, add]", vec![konst(1), set(0), konst(9), Ins::Br, row("add")], true),
-        ("[Br, get 0, add]", vec![Ins::Br, get(0), row("add")], false),
-        ("[konst 1, Br, add]", vec![konst(1), Ins::Br, row("add")], false),
+        ("[konst 1, Set 0, konst 9, Br, add]", vec![Ins::konst(1), Ins::set(0), Ins::konst(9), Ins::Br, Ins::row("add")], true),
+        ("[Br, get 0, add]", vec![Ins::Br, Ins::get(0), Ins::row("add")], false),
+        ("[konst 1, Br, add]", vec![Ins::konst(1), Ins::Br, Ins::row("add")], false),
         ("[Br]", vec![Ins::Br], false),
     ];
     // S R Mem al nx ld st k restart a0 a1 a2 z s mu Z (read through `take_mem`)
@@ -160,12 +153,12 @@ fn a_frame_write_flows_across_the_join() {
     let w = Machine { n: 8, fw: 1, table: t };
     let n = w.n;
     let code = vec![
-        konst(0),
-        konst(1),
-        row("lt"),
-        Ins::If(vec![konst(5), set(0), konst(1)], vec![Ins::Br]),
-        get(0),
-        row("add"),
+        Ins::konst(0),
+        Ins::konst(1),
+        Ins::row("lt"),
+        Ins::If(vec![Ins::konst(5), Ins::set(0), Ins::konst(1)], vec![Ins::Br]),
+        Ins::get(0),
+        Ins::row("add"),
     ];
     assert_eq!(out_stack(&t, &code, vec![], &[], &[]), vec![K::W]);
     assert!(shape_check(&t, &[Some(&Entry { width: 1, env: EnvAccess::Direct, code: code.clone() })], &[]).is_ok());
@@ -229,7 +222,7 @@ fn the_pruned_arm_is_the_full_arm_on_a_named_operand() {
         tys
     };
     let side = |named_ids: &[usize], idx: i64| -> Expr {
-        let code = [konst(0), konst(7), konst(idx), Ins::CallIndirect(1)];
+        let code = [Ins::konst(0), Ins::konst(7), Ins::konst(idx), Ins::CallIndirect(1)];
         let named: Vec<(usize, &Dispatch)> = named_ids.iter().map(|t| (*t, &tables[*t])).collect();
         tele(&mut Cx::default(), &tys(), &mut vec![], &lam, &mut |c, x| {
             let (ms, x) = take_mem(x, 2);

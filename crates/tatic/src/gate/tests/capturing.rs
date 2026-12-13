@@ -4,7 +4,7 @@
 use tatic_wasm::machine::{Entry, EnvAccess, Ins};
 
 use super::gate::{compiled, gate_big, uncompiled};
-use super::gate_mutants::{args_swapped, get, konst};
+use super::gate_mutants::args_swapped;
 use crate::jit::compile::CompiledFragment;
 use crate::jit::JitEngine;
 use crate::lang::term::TermStore;
@@ -17,7 +17,7 @@ use crate::testing::test_corpus as tc;
 fn shifted(code: &[Ins]) -> Vec<Ins> {
     code.iter()
         .map(|i| match i {
-            Ins::Row { name: "local.get", operand } => get(operand + 1),
+            Ins::Row { name: "local.get", operand } => Ins::get(operand + 1),
             Ins::If(t, e) => Ins::If(shifted(t), shifted(e)),
             other => other.clone(),
         })
@@ -29,7 +29,7 @@ fn shifted(code: &[Ins]) -> Vec<Ins> {
 pub(super) fn pointer_layout(e: Entry, own: usize, arities: &crate::testing::ins_mutate::Arities) -> Entry {
     let mut code = shifted(&e.code);
     for site in 0..count_call_sites(&code, own) {
-        code = edit_call_site(&code, site, own, arities, tatic_wasm::wasm::table(), &|b, _call, args| b.insert(args[0].start, get(0)));
+        code = edit_call_site(&code, site, own, arities, tatic_wasm::wasm::table(), &|b, _call, args| b.insert(args[0].start, Ins::get(0)));
     }
     Entry { width: e.width + 1, env: EnvAccess::Pointer, code }
 }
@@ -124,7 +124,7 @@ pub(super) fn pointer_called_directly() -> (TermStore, crate::lang::term::Hash, 
     assert_eq!(count_call_sites(&at, 0), 1, "{at:?}");
     let frag = with_record(frag, 0, |e| pointer_layout(e, 0, &ars));
     let caller = edit_call_site(&at, 0, 0, &ars, tatic_wasm::wasm::table(), &|b, _i, args| {
-        b.splice(args[0].start..args[0].start, [konst(0), Ins::Row { name: "wrap", operand: 0 }]);
+        b.splice(args[0].start..args[0].start, [Ins::konst(0), Ins::row("wrap")]);
     });
     (s, h, with_entry(frag, |e| Entry { code: caller, ..e }))
 }

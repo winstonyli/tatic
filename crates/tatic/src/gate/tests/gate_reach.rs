@@ -592,8 +592,8 @@ fn call_indirect_mutants_keep_their_layers() {
                 }
             }
             let edits: [(usize, &str, Box<dyn Fn(&Ins) -> Option<Ins>>); 3] = [
-                (4, "add->sub", Box::new(|i| matches!(i, Ins::Row { name: "add", .. }).then_some(Ins::Row { name: "sub", operand: 0 }))),
-                (5, "const+1", Box::new(|i| if let Ins::Row { name: "const", operand } = i { Some(Ins::Row { name: "const", operand: operand + 1 }) } else { None })),
+                (4, "add->sub", Box::new(|i| matches!(i, Ins::Row { name: "add", .. }).then_some(Ins::row("sub")))),
+                (5, "const+1", Box::new(|i| if let Ins::Row { name: "const", operand } = i { Some(Ins::konst(operand + 1)) } else { None })),
                 (6, "swap if arms", Box::new(|i| if let Ins::If(t, e) = i { Some(Ins::If(e.clone(), t.clone())) } else { None })),
             ];
             for (family, what, f) in &edits {

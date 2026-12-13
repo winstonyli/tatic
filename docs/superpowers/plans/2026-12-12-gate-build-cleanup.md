@@ -203,7 +203,14 @@ the remainder once for all its variables and applies it per copy; any build is i
   keeps its name string: the machine resolves a row by name in its own table and the toy-table test builds a table
   at run time. Chosen (b1): five constructors on `Ins`. The survey's shape for them, not separately decided:
   `row`, `at`, `get`, `set`, `konst` beside the enum, operands `i64`; the six deliberately ill-formed test rows use
-  the same constructors, and a guard fails on an `Ins::Row` construction elsewhere. Not built.
+  the same constructors, and a guard fails on an `Ins::Row` construction elsewhere.
+  **Done 2026-12-12**: `Ins::at`, `row`, `get`, `set`, `konst` in `machine.rs` (operands `i64`; `lower_wat.rs` casts
+  its `usize` slots and offsets at 11 sites); the 22 functions and 11 closures are deleted (`lower_wat.rs`'s `at` and
+  `row_of` go with them: `row_of` stays as the class assert plus `Ins::row`), about 461 call sites and 28 literal
+  constructions (6 of them the ill-formed test rows) now call them; 18 files, 351 lines in and 324 out. Guard
+  `scripts/check/ins_row_check.sh` (it found 56 literal constructions in 12 files on the old tree, none now).
+  Suites: tatic-wasm 78 passed, tatic 387 passed with the lib at 363 and no golden changed (runs
+  `2026-12-12-e2-wasm-suite`, `2026-12-12-e2-tatic-suite`).
 - A row's operand being a frame slot was two name tests in `machine.rs`. **Done 2026-12-12** (`d1584629`):
   `Row::frame_slot`, read by the shape check and `Entry::locals` (which now take the table); guard
   `scripts/check/frame_slot_check.sh`. Suites: tatic-wasm 77 passed, tatic lib 363 passed (runs
@@ -212,7 +219,7 @@ the remainder once for all its variables and applies it per copy; any build is i
 **Done 2026-12-12** (the first three bullets): `source_fn` returns the function alone; `ret_s` deleted, its four
 uses are `ret_m`; `machine.rs#runs_to_word` is the one test of a body, called by `shape_check` and `proof_open`
 (`check_code` deleted). 6 files with H2's two headers, 25 lines in and 31 out, against about 26 estimated. Check: the
-suite, 462 passed (run `2026-12-12-p1-h12-suite2`), which holds the gate-work goldens. Not done: the `Ins` bullet (held).
+suite, 462 passed (run `2026-12-12-p1-h12-suite2`), which holds the gate-work goldens. The `Ins` bullet was done later (above).
 
 **H2. Stale text and numbers held twice.** Mechanical.
 - PARKED's two `Step::HoistInvariant` mentions name the future kind as `Kind::HoistInvariant` (the type is `Kind`

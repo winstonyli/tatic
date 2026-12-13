@@ -7,7 +7,7 @@ use crate::gate::{gate, Verdict};
 use crate::support::samples::{source, tail_recursive_loop_with_pap_producing_root_self_call_arg};
 use crate::testing::ins_mutate::{arities, count_call_sites, edit_call_site, mutate, with_record};
 use crate::testing::test_corpus as tc;
-use super::gate_mutants::{arg_instruction_added, arg_instruction_dropped, args_swapped, check_frag, get, konst, rejected_by, SiteEdit};
+use super::gate_mutants::{arg_instruction_added, arg_instruction_dropped, args_swapped, check_frag, rejected_by, SiteEdit};
 use crate::jit::compile::{CompiledFragment, Item};
 use crate::gate::{build, Layer};
 use tatic_kernel::scoped;
@@ -204,8 +204,7 @@ fn subject_of(b: &Build) -> impl Fn() -> (TermStore, Hash, CompiledFragment) + '
 
 /// The row `from` read as the row `to` in the first instruction of the record at `pos` that holds it.
 fn flip_row(frag: CompiledFragment, pos: usize, from: &'static str, to: &'static str) -> CompiledFragment {
-    let row = |n| Ins::Row { name: n, operand: 0 };
-    let code = mutate(&frag.records()[pos].unwrap().code, &|i| (i == &row(from)).then_some(row(to)));
+    let code = mutate(&frag.records()[pos].unwrap().code, &|i| (i == &Ins::row(from)).then_some(Ins::row(to)));
     assert_ne!(code, frag.records()[pos].unwrap().code, "position {pos} holds no {from}");
     with_record(frag, pos, |e| Entry { code, ..e })
 }
@@ -267,7 +266,7 @@ fn a_padding_slot_read_is_rejected() {
     let f = subject().2;
     assert_eq!(f.records()[0].unwrap().width, 1, "the callee is narrower than the entry");
     assert_eq!(f.entry().width, 2);
-    let code = vec![get(1), konst(1), Ins::Row { name: "add", operand: 0 }];
+    let code = vec![Ins::get(1), Ins::konst(1), Ins::row("add")];
     check_frag("a callee reading local.get 1", &subject, with_record(f, 0, |e| Entry { code, ..e }), Layer::Walk);
 }
 
@@ -279,7 +278,7 @@ fn a_local_get_past_width_plus_code_is_rejected_by_shape() {
     let subject = subject_of(&b);
     let f = subject().2;
     let width = f.records()[0].unwrap().width;
-    let body = |slot: i64| vec![get(slot), konst(1), Ins::Row { name: "add", operand: 0 }];
+    let body = |slot: i64| vec![Ins::get(slot), Ins::konst(1), Ins::row("add")];
     let bound = width as i64 + body(0).len() as i64;
     check_frag("a callee reading the slot at width + code", &subject, with_record(f, 0, |e| Entry { code: body(bound), ..e }), Layer::Shape);
 }
@@ -292,7 +291,7 @@ fn a_local_get_just_inside_width_plus_code_is_not_a_shape_error() {
     let subject = subject_of(&b);
     let f = subject().2;
     let width = f.records()[0].unwrap().width;
-    let body = |slot: i64| vec![get(slot), konst(1), Ins::Row { name: "add", operand: 0 }];
+    let body = |slot: i64| vec![Ins::get(slot), Ins::konst(1), Ins::row("add")];
     let inside = width as i64 + body(0).len() as i64 - 1;
     assert!(inside as usize >= width);
     let (s, h, _) = subject();
@@ -381,7 +380,7 @@ fn a_cyclic_registry_is_never_accepted() {
     for (name, b) in m2_terms() {
         let (s, h, mut frag) = compiled(&*b);
         for (pos, to) in [(0, 1), (1, 0)] {
-            frag = with_record(frag, pos, |e| Entry { code: vec![get(0), Ins::Call(to)], ..e });
+            frag = with_record(frag, pos, |e| Entry { code: vec![Ins::get(0), Ins::Call(to)], ..e });
         }
         let v = big(move || gate(tatic_wasm::wasm::table(), &s, h, &frag));
         assert!(matches!(v, Verdict::NotCovered(_) | Verdict::Rejected(..)), "{name}: {v:?}");
@@ -411,7 +410,7 @@ fn a_callee_loop_form_is_accepted_and_its_mutants_rejected() {
     assert!(wat.contains("br $top"), "{wat}");
     let v = big(move || gate(tatic_wasm::wasm::table(), &s, h, &accepted));
     assert_eq!(v, Verdict::Accepted);
-    check_frag("callee: [konst 1, add] after the If", &subject, with_g(&[1, 0], &[konst(1), Ins::Row { name: "add", operand: 0 }]), Layer::Walk);
+    check_frag("callee: [konst 1, add] after the If", &subject, with_g(&[1, 0], &[Ins::konst(1), Ins::row("add")]), Layer::Walk);
     check_frag("callee: Sets in forward order", &subject, with_g(&[0, 1], &[]), Layer::Walk);
     // slot 2 is a scratch slot of the callee now, and the loop leaves its parameter slot 1 unset
     check_frag("callee: Set 2 past the arity", &subject, with_g(&[2, 0], &[]), Layer::Walk);

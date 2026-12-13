@@ -5,19 +5,6 @@ use crate::machine::source::{cps, Src};
 use crate::machine::statement::{statement, statement_in, statement_with, Clauses, SEnv, SrcFn, FIXED};
 use Src::*;
 
-fn get(i: i64) -> Ins {
-    Ins::Row { name: "local.get", operand: i }
-}
-fn konst(v: i64) -> Ins {
-    Ins::Row { name: "const", operand: v }
-}
-fn set(i: i64) -> Ins {
-    Ins::Row { name: "local.set", operand: i }
-}
-fn row(name: &'static str) -> Ins {
-    Ins::Row { name, operand: 0 }
-}
-
 /// `a op b` over the wasm table (`Src::op`; the hand-built sources of these tests use only table rows).
 fn prim(op: &str, a: Box<Src<'static>>, b: Box<Src<'static>>) -> Src<'static> {
     Src::op(crate::wasm::table(), op, 0, vec![*a, *b]).unwrap()
@@ -56,15 +43,15 @@ type Case = (&'static str, usize, Vec<Ins>, Src<'static>);
 
 /// `\a b. a - b`
 fn minus() -> Case {
-    ("a - b", 2, vec![get(0), get(1), row("sub")], prim("sub", Box::new(Param(0)), Box::new(Param(1))))
+    ("a - b", 2, vec![Ins::get(0), Ins::get(1), Ins::row("sub")], prim("sub", Box::new(Param(0)), Box::new(Param(1))))
 }
 /// `\a b. a % b`: the one partial row, its site guarded by `y != 0`
 fn rem() -> Case {
-    ("a % b", 2, vec![get(0), get(1), row("mod")], prim("mod", Box::new(Param(0)), Box::new(Param(1))))
+    ("a % b", 2, vec![Ins::get(0), Ins::get(1), Ins::row("mod")], prim("mod", Box::new(Param(0)), Box::new(Param(1))))
 }
 /// `\a b. if a < b then a * 2 else b + 1`
 fn branch() -> Case {
-    let code = vec![get(0), get(1), row("lt"), Ins::If(vec![get(0), konst(2), row("mul")], vec![get(1), konst(1), row("add")])];
+    let code = vec![Ins::get(0), Ins::get(1), Ins::row("lt"), Ins::If(vec![Ins::get(0), Ins::konst(2), Ins::row("mul")], vec![Ins::get(1), Ins::konst(1), Ins::row("add")])];
     let src = iff(
         "lt",
         Box::new(Param(0)),
@@ -192,7 +179,7 @@ fn prove_refuses_a_swapped_if_and_a_wrong_row() {
     let Ins::If(t, e) = swapped.2.last_mut().unwrap() else { panic!() };
     std::mem::swap(t, e);
     let mut wrong = minus();
-    wrong.2[2] = row("add");
+    wrong.2[2] = Ins::row("add");
     for case in [swapped, wrong] {
         let err = run(8, &case).expect_err(case.0);
         assert!(err.starts_with("body"), "{}: the refusal names the path: {err}", case.0);
@@ -202,8 +189,8 @@ fn prove_refuses_a_swapped_if_and_a_wrong_row() {
 /// `rec f n acc = if n <= 0 then acc else f (n - 1) (acc + n)`, its code pushing the arguments left to right.
 fn sum_loop() -> Case {
     let code = vec![
-        get(0), konst(0), row("le"),
-        Ins::If(vec![get(1)], vec![get(0), konst(1), row("sub"), get(1), get(0), row("add"), Ins::Call(0)]),
+        Ins::get(0), Ins::konst(0), Ins::row("le"),
+        Ins::If(vec![Ins::get(1)], vec![Ins::get(0), Ins::konst(1), Ins::row("sub"), Ins::get(1), Ins::get(0), Ins::row("add"), Ins::Call(0)]),
     ];
     let again = Call(None, vec![prim("sub", Box::new(Param(0)), Box::new(Lit(1))), prim("add", Box::new(Param(1)), Box::new(Param(0)))]);
     let src = iff("le", Box::new(Param(0)), Box::new(Lit(0)), Box::new(Param(1)), Box::new(again));
@@ -212,8 +199,8 @@ fn sum_loop() -> Case {
 /// `rec f n = if n <= 1 then 1 else n * f (n - 1)`: a non-tail self-call.
 fn factorial() -> Case {
     let code = vec![
-        get(0), konst(1), row("le"),
-        Ins::If(vec![konst(1)], vec![get(0), get(0), konst(1), row("sub"), Ins::Call(0), row("mul")]),
+        Ins::get(0), Ins::konst(1), Ins::row("le"),
+        Ins::If(vec![Ins::konst(1)], vec![Ins::get(0), Ins::get(0), Ins::konst(1), Ins::row("sub"), Ins::Call(0), Ins::row("mul")]),
     ];
     let again = Call(None, vec![prim("sub", Box::new(Param(0)), Box::new(Lit(1)))]);
     let src = iff(
@@ -256,9 +243,9 @@ fn two_entries(n: usize, swap: bool) -> Result<(), String> {
             .spawn_scoped(s, || {
                 let t = crate::wasm::table();
                 let w = Machine { n, fw: 0, table: t };
-                let callee = Entry { width: 2, env: EnvAccess::Direct, code: vec![get(0), get(1), row("sub")] };
-                let args = if swap { vec![konst(1), get(0)] } else { vec![get(0), konst(1)] };
-                let main = Entry { width: 1, env: EnvAccess::Direct, code: [args, vec![Ins::Call(0), konst(2), row("mul")]].concat() };
+                let callee = Entry { width: 2, env: EnvAccess::Direct, code: vec![Ins::get(0), Ins::get(1), Ins::row("sub")] };
+                let args = if swap { vec![Ins::konst(1), Ins::get(0)] } else { vec![Ins::get(0), Ins::konst(1)] };
+                let main = Entry { width: 1, env: EnvAccess::Direct, code: [args, vec![Ins::Call(0), Ins::konst(2), Ins::row("mul")]].concat() };
                 let g_src = prim("sub", Box::new(Param(0)), Box::new(Param(1)));
                 let f_src = prim("mul", Box::new(Call(Some(0), vec![Param(0), Lit(1)])), Box::new(Lit(2)));
                 let gf = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| cps(&w, e, c, mu, &g_src, k);
@@ -347,7 +334,7 @@ fn unary_guarded<'m>(w: &'m Machine<'static>) -> Box<SrcFn<'m>> {
 /// and refused against the same source behind a `choose` (the machine returns where the source branches).
 #[test]
 fn a_unary_site_adds_no_branch() {
-    let code = [get(0), row("extend"), row("wrap")];
+    let code = [Ins::get(0), Ins::row("extend"), Ins::row("wrap")];
     for n in [8, 64] {
         run_with(n, 1, &code, &unary_plain).unwrap_or_else(|e| panic!("n={n}: {e}"));
     }
@@ -419,7 +406,7 @@ fn rec(arity: usize, env: EnvAccess, code: Vec<Ins>, src: Src<'static>) -> Rec {
 /// `\f. f 5 .. 5` (`args` fives) as the lowering emits it: the head's environment half (`shr_u 32`, `wrap`), the
 /// arguments, the head again as an index (`wrap`), then the dispatch at the callee's width, the env word and the arguments.
 fn apply_code(args: usize) -> Vec<Ins> {
-    [vec![get(0), konst(32), row("shr_u"), row("wrap")], vec![konst(5); args], vec![get(0), row("wrap"), Ins::CallIndirect(args + 1)]].concat()
+    [vec![Ins::get(0), Ins::konst(32), Ins::row("shr_u"), Ins::row("wrap")], vec![Ins::konst(5); args], vec![Ins::get(0), Ins::row("wrap"), Ins::CallIndirect(args + 1)]].concat()
 }
 fn apply_fives(args: usize, members: Vec<usize>) -> Src<'static> {
     app_(Box::new(Param(0)), vec![Lit(5); args], members)
@@ -429,8 +416,8 @@ fn apply_fives(args: usize, members: Vec<usize>) -> Src<'static> {
 /// word in slot 0, width 2), a direct-only `\a b c. a` (1), and the entry `\f. f 5` (2).
 fn dyn_records() -> Vec<Rec> {
     vec![
-        rec(2, EnvAccess::Pointer, vec![get(1), konst(1), row("add")], prim("add", Box::new(Param(1)), Box::new(Lit(1)))),
-        rec(3, EnvAccess::Direct, vec![get(0)], Param(0)),
+        rec(2, EnvAccess::Pointer, vec![Ins::get(1), Ins::konst(1), Ins::row("add")], prim("add", Box::new(Param(1)), Box::new(Lit(1)))),
+        rec(3, EnvAccess::Direct, vec![Ins::get(0)], Param(0)),
         rec(1, EnvAccess::Direct, apply_code(1), apply_fives(1, vec![0])),
     ]
 }
@@ -517,7 +504,7 @@ fn an_unnamed_table_does_not_reach_a_piece() {
 #[test]
 fn call_dyn_finds_a_pointer_record_with_its_env_word() {
     let mut recs = dyn_records();
-    recs[0] = rec(2, EnvAccess::Pointer, vec![get(0), get(1), row("sub")], prim("sub", Box::new(Param(0)), Box::new(Param(1))));
+    recs[0] = rec(2, EnvAccess::Pointer, vec![Ins::get(0), Ins::get(1), Ins::row("sub")], prim("sub", Box::new(Param(0)), Box::new(Param(1))));
     on_module(64, &recs, |w, module, tb| {
         shape_check(w.table, &records_of(module), tb)?;
         let proof = prove(w, module, 2, tb)?;
@@ -540,7 +527,7 @@ fn a_closure_call_wider_than_every_record_answers_z() {
 #[test]
 fn prove_refuses_a_dynamic_call_against_a_static_one() {
     let mut recs = dyn_records();
-    recs[2].0.code = vec![get(0), konst(32), row("shr_u"), row("wrap"), konst(5), Ins::Call(0)];
+    recs[2].0.code = vec![Ins::get(0), Ins::konst(32), Ins::row("shr_u"), Ins::row("wrap"), Ins::konst(5), Ins::Call(0)];
     let err = on_module(64, &recs, |w, module, tb| prove(w, module, 2, tb).map(|_| ())).expect_err("the source dispatches, the code calls");
     assert!(err.contains("the machine calls a function but the source branches"), "{err}");
 }
@@ -549,7 +536,7 @@ fn prove_refuses_a_dynamic_call_against_a_static_one() {
 /// evaluating it once or twice is observable), with the entry's code `code`; the source reads the head once (D6).
 fn head_once_module(code: Vec<Ins>) -> Vec<Rec> {
     let mut recs = dyn_records();
-    recs[1] = rec(1, EnvAccess::Direct, vec![get(0)], Param(0));
+    recs[1] = rec(1, EnvAccess::Direct, vec![Ins::get(0)], Param(0));
     recs[2] = rec(1, EnvAccess::Direct, code, app_(Box::new(Call(Some(1), vec![Param(0)])), vec![Lit(5)], vec![0]));
     recs
 }
@@ -558,7 +545,7 @@ fn head_once_module(code: Vec<Ins>) -> Vec<Rec> {
 /// and for the index: the code calls the head's function where the source does, once.
 #[test]
 fn a_closure_call_with_its_head_evaluated_once_holds() {
-    let code = vec![get(0), Ins::Call(1), set(1), get(1), konst(32), row("shr_u"), row("wrap"), konst(5), get(1), row("wrap"), Ins::CallIndirect(2)];
+    let code = vec![Ins::get(0), Ins::Call(1), Ins::set(1), Ins::get(1), Ins::konst(32), Ins::row("shr_u"), Ins::row("wrap"), Ins::konst(5), Ins::get(1), Ins::row("wrap"), Ins::CallIndirect(2)];
     let recs = head_once_module(code);
     assert_eq!(recs[2].0.locals(crate::wasm::table()), 2, "the head slot is a local of the entry");
     on_module(64, &recs, |w, module, tb| holds(&prove(w, module, 2, tb)?, &statement(w, module, 2, tb))).unwrap_or_else(|e| panic!("the head evaluated once: {e}"));
@@ -568,7 +555,7 @@ fn a_closure_call_with_its_head_evaluated_once_holds() {
 /// once, does not (each machine call needs a source call, and the reverse).
 #[test]
 fn a_closure_call_with_its_head_evaluated_twice_is_rejected() {
-    let code = vec![get(0), Ins::Call(1), konst(32), row("shr_u"), row("wrap"), konst(5), get(0), Ins::Call(1), row("wrap"), Ins::CallIndirect(2)];
+    let code = vec![Ins::get(0), Ins::Call(1), Ins::konst(32), Ins::row("shr_u"), Ins::row("wrap"), Ins::konst(5), Ins::get(0), Ins::Call(1), Ins::row("wrap"), Ins::CallIndirect(2)];
     let recs = head_once_module(code);
     let err = on_module(64, &recs, |w, module, tb| prove(w, module, 2, tb).map(|_| ())).expect_err("the head is read once");
     assert!(err.contains("the machine calls a function but the source"), "{err}");
@@ -579,32 +566,32 @@ fn a_closure_call_with_its_head_evaluated_twice_is_rejected() {
 #[test]
 fn call_rule_pads_only_records_holding_a_br() {
     let t = crate::wasm::table();
-    let head_slot = vec![get(0), set(1), get(1)];
-    let looping = vec![get(0), set(1), get(1), konst(0), row("lt"), Ins::If(vec![konst(1)], vec![get(1), set(0), Ins::Br])];
+    let head_slot = vec![Ins::get(0), Ins::set(1), Ins::get(1)];
+    let looping = vec![Ins::get(0), Ins::set(1), Ins::get(1), Ins::konst(0), Ins::row("lt"), Ins::If(vec![Ins::konst(1)], vec![Ins::get(1), Ins::set(0), Ins::Br])];
     let loopless = Entry { width: 1, env: EnvAccess::Direct, code: head_slot };
     let looping = Entry { width: 1, env: EnvAccess::Direct, code: looping };
     assert_eq!((loopless.locals(t), looping.locals(t)), (2, 2));
     assert_eq!((pad(t, &loopless, true), pad(t, &loopless, false)), (0, 0), "a loopless record with a head slot pads nothing");
     assert_eq!((pad(t, &looping, true), pad(t, &looping, false)), (1, 0), "a looping record pads its scratch slots, on its own rule only");
     // a record with no scratch slot pads nothing, whatever its code
-    let plain = Entry { width: 2, env: EnvAccess::Direct, code: vec![get(1), set(0), Ins::Br] };
+    let plain = Entry { width: 2, env: EnvAccess::Direct, code: vec![Ins::get(1), Ins::set(0), Ins::Br] };
     assert_eq!((plain.locals(t), pad(t, &plain, true)), (2, 0));
 }
 
 #[test]
 fn a_dynamic_cycle_is_found() {
-    let reach = vec![get(1), konst(32), row("shr_u"), row("wrap"), konst(1), get(1), row("wrap"), Ins::CallIndirect(2)];
+    let reach = vec![Ins::get(1), Ins::konst(32), Ins::row("shr_u"), Ins::row("wrap"), Ins::konst(1), Ins::get(1), Ins::row("wrap"), Ins::CallIndirect(2)];
     let (a, mut b) = (Entry { width: 2, env: EnvAccess::Pointer, code: reach.clone() }, Entry { width: 2, env: EnvAccess::Pointer, code: reach });
     let tables = by_width(&[Some(&a), Some(&b)]);
     assert!(call_cycle(&[Some(&a), Some(&b)], &tables).is_some());
-    b.code = vec![get(1)];
+    b.code = vec![Ins::get(1)];
     assert_eq!(call_cycle(&[Some(&a), Some(&b)], &tables), None, "a self-edge and an edge to 1 are no cycle");
 }
 
 /// `prove` refuses a cyclic module itself, in a release build too, for a caller that skipped the gate's `call_cycle`.
 #[test]
 fn prove_refuses_a_dynamic_cycle() {
-    let reach = vec![get(1), konst(32), row("shr_u"), row("wrap"), konst(1), get(1), row("wrap"), Ins::CallIndirect(2)];
+    let reach = vec![Ins::get(1), Ins::konst(32), Ins::row("shr_u"), Ins::row("wrap"), Ins::konst(1), Ins::get(1), Ins::row("wrap"), Ins::CallIndirect(2)];
     let recs = vec![rec(2, EnvAccess::Pointer, reach.clone(), Param(1)), rec(2, EnvAccess::Pointer, reach, Param(1))];
     let err = on_module(64, &recs, |w, module, tb| prove(w, module, 0, tb).map(|_| ())).expect_err("a cycle is refused");
     assert!(err.contains("cycle"), "{err}");
@@ -616,8 +603,8 @@ fn prove_refuses_a_dynamic_cycle() {
 #[test]
 fn factorial_in_the_pointer_layout_is_proved() {
     let code = vec![
-        get(1), konst(1), row("le"),
-        Ins::If(vec![konst(1)], vec![get(1), get(0), get(1), konst(1), row("sub"), Ins::Call(0), row("mul")]),
+        Ins::get(1), Ins::konst(1), Ins::row("le"),
+        Ins::If(vec![Ins::konst(1)], vec![Ins::get(1), Ins::get(0), Ins::get(1), Ins::konst(1), Ins::row("sub"), Ins::Call(0), Ins::row("mul")]),
     ];
     let again = Call(None, vec![Param(0), prim("sub", Box::new(Param(1)), Box::new(Lit(1)))]);
     let src = iff("le", Box::new(Param(1)), Box::new(Lit(1)), Box::new(Lit(1)), Box::new(prim("mul", Box::new(Param(1)), Box::new(again))));
@@ -634,7 +621,7 @@ fn factorial_in_the_pointer_layout_is_proved() {
 /// returns the memory unchanged, is refused where the two returns are compared.
 #[test]
 fn a_return_whose_memory_disagrees_is_rejected() {
-    let code = [konst(0), konst(7), Ins::Row { name: "store", operand: 0 }, konst(1)];
+    let code = [Ins::konst(0), Ins::konst(7), Ins::row("store"), Ins::konst(1)];
     let err = run_with(8, 1, &code, &|w| Box::new(move |c: &mut Cx, _e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| k(c, lit(w.n, 1), mu)))
         .expect_err("the code's memory after the store is not the source's");
     assert!(err.contains("both return, with different values"), "{err}");
@@ -650,8 +637,8 @@ fn a_call_whose_returned_memory_is_dropped_is_rejected() {
             .spawn_scoped(s, || {
                 let w = Machine { n: 8, fw: 0, table: crate::wasm::table() };
                 // the callee `\a. (store a at 0 := a; a)`
-                let callee = Entry { width: 1, env: EnvAccess::Direct, code: vec![konst(0), get(0), Ins::Row { name: "store", operand: 0 }, get(0)] };
-                let main = Entry { width: 1, env: EnvAccess::Direct, code: vec![get(0), Ins::Call(0)] };
+                let callee = Entry { width: 1, env: EnvAccess::Direct, code: vec![Ins::konst(0), Ins::get(0), Ins::row("store"), Ins::get(0)] };
+                let main = Entry { width: 1, env: EnvAccess::Direct, code: vec![Ins::get(0), Ins::Call(0)] };
                 let gf = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| {
                     let a = c.at(e.params[0]);
                     let after = apps(c.at(e.mem.st), vec![mu, lit(w.n, 0), lit(w.n, 0), a]);
@@ -678,9 +665,9 @@ fn a_call_whose_memory_argument_disagrees_is_rejected() {
             .stack_size(tatic_kernel::CHECK_STACK)
             .spawn_scoped(s, || {
                 let w = Machine { n: 8, fw: 0, table: crate::wasm::table() };
-                let callee = Entry { width: 1, env: EnvAccess::Direct, code: vec![get(0)] };
+                let callee = Entry { width: 1, env: EnvAccess::Direct, code: vec![Ins::get(0)] };
                 // the code stores `a` at 0, then calls with `a`
-                let main = Entry { width: 1, env: EnvAccess::Direct, code: vec![konst(0), get(0), Ins::Row { name: "store", operand: 0 }, get(0), Ins::Call(0)] };
+                let main = Entry { width: 1, env: EnvAccess::Direct, code: vec![Ins::konst(0), Ins::get(0), Ins::row("store"), Ins::get(0), Ins::Call(0)] };
                 let gf = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| k(c, c.at(e.params[0]), mu);
                 // the source calls with the memory from before the store
                 let ff = |c: &mut Cx, e: &SEnv, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr| e.call(c, 0, &[e.params[0]], mu, k);

@@ -33,13 +33,6 @@ fn toy() -> Table {
     ])
 }
 
-fn get(i: i64) -> Ins {
-    Ins::Row { name: "local.get", operand: i }
-}
-fn row(name: &'static str) -> Ins {
-    Ins::Row { name, operand: 0 }
-}
-
 /// The one-entry fragment of `h` with `code` as its body.
 fn frag(h: Hash, arity: usize, code: Vec<Ins>) -> CompiledFragment {
     CompiledFragment {
@@ -65,15 +58,15 @@ fn verdict(src: &'static str, code: Vec<Ins>) -> Verdict {
 
 #[test]
 fn the_toy_table_accepts_its_terms() {
-    let diff = || vec![get(0), get(1), row("sub")];
+    let diff = || vec![Ins::get(0), Ins::get(1), Ins::row("sub")];
     assert_eq!(verdict("(lam (a b) (sub a b))", diff()), Verdict::Accepted);
-    let branch = vec![get(0), get(1), row("lt"), Ins::If(diff(), vec![get(1)])];
+    let branch = vec![Ins::get(0), Ins::get(1), Ins::row("lt"), Ins::If(diff(), vec![Ins::get(1)])];
     assert_eq!(verdict("(lam (a b) (if (lt a b) (sub a b) b))", branch), Verdict::Accepted);
 }
 
 #[test]
 fn the_toy_table_rejects_its_mutant() {
-    let v = verdict("(lam (a b) (sub a b))", vec![get(1), get(0), row("sub")]);
+    let v = verdict("(lam (a b) (sub a b))", vec![Ins::get(1), Ins::get(0), Ins::row("sub")]);
     assert!(matches!(v, Verdict::Rejected(..)), "{v:?}");
 }
 
@@ -81,7 +74,7 @@ fn the_toy_table_rejects_its_mutant() {
 /// condition was checked against wasm's table and the row looked up in the toy's).
 #[test]
 fn a_comparison_the_toy_lacks_is_not_covered() {
-    let code = vec![get(0), get(1), row("lt"), Ins::If(vec![get(0)], vec![get(1)])]; // well-formed, so the shape check passes
+    let code = vec![Ins::get(0), Ins::get(1), Ins::row("lt"), Ins::If(vec![Ins::get(0)], vec![Ins::get(1)])]; // well-formed, so the shape check passes
     let v = verdict("(lam (a b) (if (le a b) a b))", code);
     assert!(matches!(v, Verdict::NotCovered(..)), "{v:?}");
 }
@@ -91,7 +84,7 @@ fn a_comparison_the_toy_lacks_is_not_covered() {
 #[test]
 fn a_table_without_eq_still_gates() {
     assert!(toy().row("eq").is_none());
-    assert_eq!(verdict("(lam (a b) (sub a b))", vec![get(0), get(1), row("sub")]), Verdict::Accepted);
+    assert_eq!(verdict("(lam (a b) (sub a b))", vec![Ins::get(0), Ins::get(1), Ins::row("sub")]), Verdict::Accepted);
 }
 
 /// The toy copies `local.get` whole, so it keeps `frame_slot`; its own `sub` is not one.

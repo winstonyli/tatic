@@ -183,6 +183,31 @@ pub enum Ins {
     Br,
 }
 
+/// The one place a table row instruction is built (`bash scripts/check/ins_row_check.sh` fails on a literal `Ins::Row`
+/// construction or a local builder anywhere else). They check nothing, so a test builds an ill-formed row the same way.
+impl Ins {
+    /// The row `name` at operand `operand`.
+    pub fn at(name: &'static str, operand: i64) -> Ins {
+        Ins::Row { name, operand }
+    }
+    /// The row `name`, operand 0 (a 2-to-1 row, or one that prints no operand).
+    pub fn row(name: &'static str) -> Ins {
+        Ins::at(name, 0)
+    }
+    /// `local.get` of frame slot `i`.
+    pub fn get(i: i64) -> Ins {
+        Ins::at("local.get", i)
+    }
+    /// `local.set` of frame slot `i`.
+    pub fn set(i: i64) -> Ins {
+        Ins::at("local.set", i)
+    }
+    /// `const v`.
+    pub fn konst(v: i64) -> Ins {
+        Ins::at("const", v)
+    }
+}
+
 /// One table of a module's table list: the callee width `width` of the closure calls that name it (the environment word
 /// and the arguments), and the positions `members` (sorted) a call through it may enter. `width` is kept beside the
 /// members because a table can be empty, and an empty table has no member to give it. Printed as a wasm table
@@ -427,11 +452,11 @@ mod tests {
     #[test]
     fn well_formed_rejects_unknown_rows_underflow_and_mismatched_arms() {
         let t = crate::wasm::table();
-        let cmp_if = |e: Vec<Ins>| vec![konst(1), konst(2), row("lt"), Ins::If(vec![konst(1)], e)];
-        assert!(!well_formed(&t, &[Ins::Row { name: "nop", operand: 0 }], &[], &[], &[]));
-        assert!(!well_formed(&t, &[row("add")], &[], &[], &[]));
+        let cmp_if = |e: Vec<Ins>| vec![Ins::konst(1), Ins::konst(2), Ins::row("lt"), Ins::If(vec![Ins::konst(1)], e)];
+        assert!(!well_formed(&t, &[Ins::row("nop")], &[], &[], &[]));
+        assert!(!well_formed(&t, &[Ins::row("add")], &[], &[], &[]));
         assert!(!well_formed(&t, &cmp_if(vec![]), &[], &[], &[]));
-        assert!(well_formed(&t, &cmp_if(vec![konst(2)]), &[], &[], &[]));
+        assert!(well_formed(&t, &cmp_if(vec![Ins::konst(2)]), &[], &[], &[]));
     }
 
     /// A wasm `if (result i64)` arm starts on an empty stack and leaves one word, so an arm that reads the outer stack
@@ -439,12 +464,12 @@ mod tests {
     #[test]
     fn if_arms_start_empty_and_leave_one_word() {
         let t = crate::wasm::table();
-        let under = |t_: Vec<Ins>, e: Vec<Ins>| vec![konst(7), konst(1), konst(2), row("lt"), Ins::If(t_, e)];
+        let under = |t_: Vec<Ins>, e: Vec<Ins>| vec![Ins::konst(7), Ins::konst(1), Ins::konst(2), Ins::row("lt"), Ins::If(t_, e)];
         assert!(!well_formed(&t, &under(vec![], vec![]), &[], &[], &[]), "both arms leave the outer word");
-        assert!(!well_formed(&t, &under(vec![konst(1), row("add")], vec![konst(1), row("add")]), &[], &[], &[]), "arms read it");
-        assert!(!well_formed(&t, &under(vec![konst(1), konst(2)], vec![konst(1), konst(2)]), &[], &[], &[]), "two words");
-        assert!(!well_formed(&t, &under(vec![konst(1), konst(2), row("lt")], vec![konst(3), konst(4), row("lt")]), &[], &[], &[]), "a bit");
-        let ok = under(vec![konst(1)], vec![konst(2)]);
+        assert!(!well_formed(&t, &under(vec![Ins::konst(1), Ins::row("add")], vec![Ins::konst(1), Ins::row("add")]), &[], &[], &[]), "arms read it");
+        assert!(!well_formed(&t, &under(vec![Ins::konst(1), Ins::konst(2)], vec![Ins::konst(1), Ins::konst(2)]), &[], &[], &[]), "two words");
+        assert!(!well_formed(&t, &under(vec![Ins::konst(1), Ins::konst(2), Ins::row("lt")], vec![Ins::konst(3), Ins::konst(4), Ins::row("lt")]), &[], &[], &[]), "a bit");
+        let ok = under(vec![Ins::konst(1)], vec![Ins::konst(2)]);
         assert!(well_formed(&t, &ok, &[], &[], &[]));
         assert_eq!(out_stack(&t, &ok, vec![], &[], &[]), vec![K::W, K::W], "the outer word stays under the arm's");
     }
@@ -454,19 +479,22 @@ mod tests {
     pub(super) fn take_mem(x: &[At], at: usize) -> (MemMarks, Vec<At>) {
         (MemMarks::of(x, at), x[..at].iter().chain(&x[at + 5..]).copied().collect())
     }
-    pub(super) fn konst(v: i64) -> Ins {
-        Ins::Row { name: "const", operand: v }
-    }
-    pub(super) fn row(name: &'static str) -> Ins {
-        Ins::Row { name, operand: 0 }
+    /// The constructors build the rows the lowering's literals spelled: the name, and the operand (0 for `row`).
+    #[test]
+    fn ins_constructors_build_the_literal_rows() {
+        assert_eq!(Ins::at("load", 8), Ins::Row { name: "load", operand: 8 });
+        assert_eq!(Ins::row("add"), Ins::Row { name: "add", operand: 0 });
+        assert_eq!(Ins::get(3), Ins::Row { name: "local.get", operand: 3 });
+        assert_eq!(Ins::set(-1), Ins::Row { name: "local.set", operand: -1 });
+        assert_eq!(Ins::konst(i64::MIN), Ins::Row { name: "const", operand: i64::MIN });
     }
 
     #[test]
     fn well_formed_rejects_unknown_rows_and_operands_on_binary_rows() {
         let t = crate::wasm::table();
-        assert!(!well_formed(&t, &[Ins::Row { name: "nope", operand: 0 }], &[], &[], &[]));
-        assert!(!well_formed(&t, &[konst(1), konst(2), Ins::Row { name: "add", operand: 7 }], &[], &[], &[]));
-        assert!(well_formed(&t, &[konst(1), konst(2), Ins::Row { name: "add", operand: 0 }], &[], &[], &[]));
+        assert!(!well_formed(&t, &[Ins::row("nope")], &[], &[], &[]));
+        assert!(!well_formed(&t, &[Ins::konst(1), Ins::konst(2), Ins::at("add", 7)], &[], &[], &[]));
+        assert!(well_formed(&t, &[Ins::konst(1), Ins::konst(2), Ins::row("add")], &[], &[], &[]));
     }
 
     /// A `Call(j)` pops its callee's arity and pushes one word; a position without an arity is ill formed.
@@ -474,10 +502,10 @@ mod tests {
     fn call_pops_the_callees_arity_and_pushes_one_word() {
         let t = crate::wasm::table();
         let ar = [Some(2), None, Some(0)];
-        assert!(well_formed(&t, &[konst(1), konst(2), Ins::Call(0)], &[], &ar, &[]));
-        assert_eq!(out_stack(&t, &[konst(1), konst(2), Ins::Call(0)], vec![], &ar, &[]), vec![K::W]);
+        assert!(well_formed(&t, &[Ins::konst(1), Ins::konst(2), Ins::Call(0)], &[], &ar, &[]));
+        assert_eq!(out_stack(&t, &[Ins::konst(1), Ins::konst(2), Ins::Call(0)], vec![], &ar, &[]), vec![K::W]);
         assert!(well_formed(&t, &[Ins::Call(2)], &[], &ar, &[]));
-        assert!(!well_formed(&t, &[konst(1), Ins::Call(0)], &[], &ar, &[]), "underflow");
+        assert!(!well_formed(&t, &[Ins::konst(1), Ins::Call(0)], &[], &ar, &[]), "underflow");
         assert!(!well_formed(&t, &[Ins::Call(1)], &[], &ar, &[]), "no arity");
         assert!(!well_formed(&t, &[Ins::Call(3)], &[], &ar, &[]), "no such position");
         assert!(!well_formed(&t, &[Ins::Call(2)], &[], &[], &[]), "no table of arities");
@@ -490,8 +518,7 @@ mod tests {
         let t = crate::wasm::table();
         let w = Machine { n: 8, fw: 2, table: t };
         let n = w.n;
-        let get = |i| Ins::Row { name: "local.get", operand: i };
-        let code = [get(1), get(0), row("sub")];
+        let code = [Ins::get(1), Ins::get(0), Ins::row("sub")];
         // S R Mem al nx ld st k a b s mu Z
         let law_for = |b_minus_a: bool| {
             let mut tys: Vec<Ty> = vec![ty!(|_c, _x| sort(2)), ty!(|_c, _x| sort(0))];
@@ -546,7 +573,7 @@ mod tests {
             let t = crate::wasm::table();
             let w = Machine { n: 8, fw: 2, table: t };
             Cx::default().under(sort(2), |c, base| {
-                w.prog(c, &[Ins::Row { name: "local.get", operand: 2 }], &[], base, &[], &[]);
+                w.prog(c, &[Ins::get(2)], &[], base, &[], &[]);
                 sort(0)
             })
         });
@@ -564,9 +591,9 @@ mod tests {
         let w = Machine { n: 8, fw: 3, table: t };
         let ar = [Some(1), Some(2), Some(3)];
         let calls: [(&str, Vec<Ins>); 3] = [
-            ("one argument", vec![konst(1), Ins::Call(0)]),
-            ("two arguments", vec![konst(1), konst(2), Ins::Call(1)]),
-            ("three arguments", vec![konst(1), konst(2), konst(3), Ins::Call(2)]),
+            ("one argument", vec![Ins::konst(1), Ins::Call(0)]),
+            ("two arguments", vec![Ins::konst(1), Ins::konst(2), Ins::Call(1)]),
+            ("three arguments", vec![Ins::konst(1), Ins::konst(2), Ins::konst(3), Ins::Call(2)]),
         ];
         let want = w.code_ty(&mut Cx::default(), K::W);
         for (name, code) in calls {

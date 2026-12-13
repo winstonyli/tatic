@@ -518,7 +518,7 @@ fn gate_accepts_mixed_tail_and_non_tail_calls() {
 /// as an `i32`) is a covered shape.
 #[test]
 fn a_pointer_record_passes_the_shape_check() {
-    let get1 = Ins::Row { name: "local.get", operand: 1 };
+    let get1 = Ins::get(1);
     let e = tatic_wasm::machine::Entry { width: 2, env: tatic_wasm::machine::EnvAccess::Pointer, code: vec![get1] };
     assert_eq!(tatic_wasm::machine::shape_check(tatic_wasm::wasm::table(), &[Some(&e)], &[]), Ok(()));
 }
@@ -527,7 +527,7 @@ fn a_pointer_record_passes_the_shape_check() {
 fn covered_code_with_an_unreadable_line_or_ill_formed_is_rejected_and_not_installed() {
     let (s, h, frag) = compiled(&factorial);
     let code = frag.entry().code.clone();
-    let unreadable = [code.clone(), vec![Ins::Row { name: "nop", operand: 0 }]].concat();
+    let unreadable = [code.clone(), vec![Ins::row("nop")]].concat();
     let short = code[..code.len() - 1].to_vec();
     for (what, bad) in [("an unknown row", unreadable), ("a dropped last instruction", short)] {
         let f = with_entry(compiled(&factorial).2, |e| tatic_wasm::machine::Entry { code: bad, ..e });
@@ -729,7 +729,7 @@ fn a_dropped_closure_call_is_rejected_by_pairing() {
     let hit = std::cell::Cell::new(false);
     let bad = rewrite_code(frag, &|code| {
         if let Some(i) = code.windows(3).position(is_tail) {
-            code.splice(i..i + 3, [Ins::Row { name: "add", operand: 0 }]);
+            code.splice(i..i + 3, [Ins::row("add")]);
             hit.set(true);
         }
     });
