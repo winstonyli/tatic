@@ -173,6 +173,18 @@ module where one callee has two callers, an assertion of the pieces' birth depth
 order), the order errors are reported in (callees first now), the suite, and the gate-work goldens (they move: the
 proof terms change). `law` taking fuel and pads stays open as a separate, additive step; the statement sharing the scope
 (about 12% of build by estimate) moves the trust boundary and needs its own decision.
+**Done 2026-12-12** (runs `2026-12-12-e3-sim-tests`, `2026-12-12-e3-wasm-suite2`, `2026-12-12-e3-tatic-suite`): `sim.rs#prove` binds the probe and
+the head telescope once; `Head` builds the one `Ctxt`, each callee-law type and each position's proof there
+(memoised, so a callee with two callers has one proof), the proof applied to its callees' proofs. `closed`,
+`proof_open`, the eta lambdas, the per-position telescope and `choose_fn` and the per-hypothesis `Ctxt` are gone. A guard
+(`Head::at_head`, an `assert_eq!` on the binder depth) refuses a piece, law or proof asked for under another binder,
+with a test that it trips (`the_head_scope_refuses_a_piece_built_deeper`); a diamond test (`prove_takes_a_callee_with_two_callers`)
+passes before and after; errors keep today's order (the entry's walk, then its callees in order; pinned by
+`the_entrys_refusal_comes_before_its_callees`). Size: `sim.rs` +158/-93 and `sim/tests.rs` +88, plus the two goldens. Gate-work goldens (61 rows, every
+verdict unchanged): census build 830659 to 699198 (0.842), check 604733 to 580087 (0.959); shape build 5366485 to
+5245818 (0.978), check 3760555 to 3713378 (0.987). Suites: tatic-wasm 81 passed (78 and three tests), tatic 387 passed
+in 7 binaries. PARKED's "One piece memo across `proof_open` calls" is replaced by "The statement and the proof share one
+`Ctxt`" (the part left: the statement's own `Ctxt` is trusted and separate).
 
 **TH4. The doubled walk under a call in one arm.** With a call in one arm the entry's walk goes from 97 steps to 203.
 (checked, run `2026-12-12-m4-misses`) No depth miss was found: of the continuation memo's misses over the whole
@@ -217,7 +229,7 @@ the remainder once for all its variables and applies it per copy; any build is i
   `2026-12-12-c7-wasm-suite`, `2026-12-12-c7-tatic-suite`).
 
 **Done 2026-12-12** (the first three bullets): `source_fn` returns the function alone; `ret_s` deleted, its four
-uses are `ret_m`; `machine.rs#runs_to_word` is the one test of a body, called by `shape_check` and `proof_open`
+uses are `ret_m`; `machine.rs#runs_to_word` is the one test of a body, called by `shape_check` and the proof generator
 (`check_code` deleted). 6 files with H2's two headers, 25 lines in and 31 out, against about 26 estimated. Check: the
 suite, 462 passed (run `2026-12-12-p1-h12-suite2`), which holds the gate-work goldens. The `Ins` bullet was done later (above).
 

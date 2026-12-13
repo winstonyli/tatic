@@ -305,7 +305,7 @@ pub(super) fn head_tys<'a>(w: Machine<'a>) -> Vec<Ty<'a>> {
 }
 
 /// `body` built under the probe `CH : ch_ty()`, then `choose_fn` put in for it: how the statement gets the real choice.
-/// The proof is built under the same probe and applied to `choose_fn` (`machine/sim.rs#closed`), so both state the
+/// The proof is built under the same probe and applied to `choose_fn` (`machine/sim.rs#prove`), so both state the
 /// same terms (`choose_fn`).
 pub(super) fn through_probe(body: impl FnOnce(&mut Cx, At) -> Expr) -> Expr {
     let open = Cx::default().under(ch_ty(), body);

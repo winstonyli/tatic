@@ -10,12 +10,12 @@
 //!     or not, of the entry itself or of a callee; ONE rule, through the induction's `j` for the entry and the outer fuel
 //!     `N` for a callee): that function's LAW (the induction hypothesis, or the callee's law, a hypothesis of this proof)
 //!     at the arguments read off the source side, the frame's parameter slots having been checked against them; the
-//!     slots past them are the entry's own law's pad binders (a loop's restart), 0 for a callee. A callee's law enters its caller's proof only as a hypothesis; `closed` discharges it with the
-//!     callee's own proof.
+//!     slots past them are the entry's own law's pad binders (a loop's restart), 0 for a callee. A callee's law enters its caller's proof only as a hypothesis; the caller's use of the callee discharges it with
+//!     the callee's own proof (`Head::build`).
 //!
 //! The proof and the statement are both built under the probe `CH`: the statement puts `choose_fn` in for it
-//! (`machine/statement.rs#through_probe`), and `closed` applies the proof to `choose_fn`, so both lift alike.
-use super::statement::{call_cycle, head_tys, records_of, widen, Ctxt, ModEntry, G};
+//! (`machine/statement.rs#through_probe`), and `prove` applies the proof to `choose_fn`, so both lift alike.
+use super::statement::{call_cycle, head_tys, records_of, widen, Ctxt, ModEntry, Real, G};
 use super::*;
 use std::cell::RefCell;
 
@@ -110,61 +110,132 @@ fn pad_tele(c: &mut Cx, p: usize, n: usize, wrap: &dyn Fn(Expr, Expr) -> Expr, b
     tele(c, &tys, &mut vec![], wrap, body)
 }
 
-/// The proof of entry `k`'s law with the probe `CH` as its first parameter and the callees' laws as hypotheses:
-/// `\CH N gn R z HC.. d x.. mu km ks rel. ..`, or why the two sides do not simulate each other.
-fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispatch]) -> Result<Expr, String> {
-    let e = module.get(k).and_then(|e| e.as_ref()).ok_or_else(|| format!("no module entry at position {k}"))?;
-    let arities: Vec<Option<usize>> = module.iter().map(|e| e.as_ref().map(|e| e.entry.width)).collect();
-    runs_to_word(w.table, &e.entry.code, &arities, tables)?;
-    let g = G::fixed(w, e.entry.width);
-    let m = g.m;
-    let pads = pad(w.table, e.entry, true);
-    let cs = callees(k, &e.entry.code, tables);
-    let err: RefCell<Option<String>> = RefCell::new(None);
-    let proof = Cx::default().lam(ch_ty(), |c, ch| {
-        // the head telescope, then one hypothesis per callee: its law, stated under the same probe
-        let mut tys = head_tys(w);
-        for &p in &cs {
-            tys.push(ty!(|c, x| Ctxt::new(c, w, module, tables, ch, x[0], x[2], x[3], MemMarks::of(x, 4)).law(c, p)));
+/// One `prove`'s head scope: the probe `CH` and the head telescope `N gn R z Mem al nx ld st` are bound ONCE, and every
+/// statement piece, every callee-law type and every position's proof is built at that depth (`depth`). So a piece is born
+/// where all its users are deeper (`Ctxt::real` memoises at its first caller's depth), a position's proof is one term
+/// whatever the number of its callers (`proofs`), and none is ever shifted: a proof is only the argument of its
+/// caller's hypothesis lambdas, at the head depth.
+struct Head<'a> {
+    w: Machine<'a>,
+    module: &'a [Option<ModEntry<'a>>],
+    tables: &'a [Dispatch],
+    ch: At,
+    /// The head telescope's variables.
+    x: Vec<At>,
+    mem: MemMarks,
+    cx: Ctxt<'a>,
+    /// The binder depth of the head scope: where every piece, law and proof is built.
+    depth: u32,
+    laws: RefCell<Vec<Option<At>>>,
+    proofs: RefCell<Vec<Option<Expr>>>,
+    /// The first place a walk refused, in the order `build` visits positions.
+    err: RefCell<Option<String>>,
+}
+
+impl<'a> Head<'a> {
+    /// The scope at the current depth, which must be the head telescope's: `x` is that telescope.
+    fn new(c: &mut Cx, w: Machine<'a>, module: &'a [Option<ModEntry<'a>>], tables: &'a [Dispatch], ch: At, x: &[At]) -> Self {
+        let mem = MemMarks::of(x, 4);
+        let cx = Ctxt::new(c, w, module, tables, ch, x[0], x[2], x[3], mem);
+        let n = module.len();
+        Head { w, module, tables, ch, x: x.to_vec(), mem, cx, depth: c.depth(), laws: RefCell::new(vec![None; n]), proofs: RefCell::new(vec![None; n]), err: RefCell::new(None) }
+    }
+
+    /// The guard of the scope: a piece, law or proof asked for under another binder would be born deeper than its other
+    /// users (`Ctxt::real` memoises where it is first asked), so it is refused here instead of built.
+    fn at_head(&self, c: &Cx, what: &str) {
+        assert_eq!(c.depth(), self.depth, "{what} must be built at the head depth: a piece born deeper is shifted (and rebuilt) at every other use");
+    }
+
+    /// Position `q`'s pieces, born at the head depth.
+    fn real(&self, c: &mut Cx, q: usize) -> Real {
+        self.at_head(c, "a statement piece");
+        self.cx.real(c, q)
+    }
+
+    /// The type of position `q`'s law, built once at the head depth.
+    fn law(&self, c: &mut Cx, q: usize) -> At {
+        self.at_head(c, "a law hypothesis");
+        let cached = self.laws.borrow()[q];
+        if let Some(l) = cached {
+            return l;
         }
-        tele(c, &tys, &mut vec![], &lam, &mut |c, x| {
-            let (fuel, gn, r, z, mem) = (x[0], x[1], x[2], x[3], MemMarks::of(x, 4));
-            let cx = Ctxt::new(c, w, module, tables, ch, fuel, r, z, mem);
-            let rules: Vec<CallRule> = cs
-                .iter()
-                .zip(&x[9..])
-                .map(|(p, hc)| {
-                    let re = cx.real(c, *p);
-                    CallRule { head: fuel, g: cx.g(*p), bm: re.bm, bs: re.bs, law: *hc, pad: pad(w.table, module[*p].as_ref().expect("callee").entry, false) }
-                })
-                .collect();
-            let (hm, tm) = (cx.hm, cx.tm);
-            let own = cx.real(c, k);
-            let (bm, bs) = (own.bm, own.bs);
-            let (hs0, ts0) = (g.hs(c, r, mem.mem), g.ts(c, r, mem.mem, z));
-            let (hs, ts) = (c.mark(hs0), c.mark(ts0));
-            g.binders(c, r, mem.mem, &lam, &mut |c, y| {
-                // the motive at a fuel: the binders, then the two sides
-                let mot = |c: &mut Cx, mm: Expr| {
-                    let mm = c.mark(mm);
-                    g.binders(c, r, mem.mem, &pi, &mut |c, y| {
-                        pad_tele(c, pads, w.n, &pi, &mut |c, pd| {
-                            let ya: Vec<Expr> = y[1..1 + m].iter().map(|a| c.at(*a)).collect();
-                            let yp: Vec<Expr> = pd.iter().map(|a| c.at(*a)).collect();
-                            let (mu, kmm, kss) = (y[1 + m], y[2 + m], y[3 + m]);
-                            let l = app3(apps(c.at(mm), vec![c.at(hm), c.at(tm), c.at(bm)]), g.frame(&[ya.clone(), yp].concat()), c.at(mu), c.at(kmm));
-                            let rhs = apps(c.at(mm), [vec![c.at(hs), c.at(ts), c.at(bs)], ya, vec![c.at(mu), c.at(kss)]].concat());
-                            id(c.at(r), l, rhs)
-                        })
+        let e = self.cx.law(c, q);
+        let l = c.mark(e);
+        self.laws.borrow_mut()[q] = Some(l);
+        l
+    }
+
+    /// The proof of position `k`'s law at the head depth, built once: the walk of its body under one lambda per callee
+    /// law, applied to the callees' proofs (built at the same depth, after the body, so the first refusal is the one
+    /// the entry's own walk meets first).
+    fn build(&self, c: &mut Cx, k: usize) -> Result<Expr, String> {
+        self.at_head(c, "a proof");
+        let cached = self.proofs.borrow()[k];
+        if let Some(p) = cached {
+            return Ok(p);
+        }
+        let e = self.module.get(k).and_then(|e| e.as_ref()).ok_or_else(|| format!("no module entry at position {k}"))?;
+        let arities: Vec<Option<usize>> = self.module.iter().map(|e| e.as_ref().map(|e| e.entry.width)).collect();
+        runs_to_word(self.w.table, &e.entry.code, &arities, self.tables)?;
+        let cs = callees(k, &e.entry.code, self.tables);
+        let below: Vec<Real> = cs.iter().map(|&q| self.real(c, q)).collect();
+        let own = self.real(c, k);
+        let tys: Vec<Ty> = cs
+            .iter()
+            .map(|&q| {
+                let l = self.law(c, q);
+                ty!(|c, _x| c.at(l))
+            })
+            .collect();
+        let open = tele(c, &tys, &mut vec![], &lam, &mut |c, hx| self.body(c, k, (&cs, &below, hx), own));
+        let proofs: Vec<Expr> = cs.iter().map(|&q| self.build(c, q)).collect::<Result<_, _>>()?;
+        let p = apps(open, proofs);
+        self.proofs.borrow_mut()[k] = Some(p);
+        Ok(p)
+    }
+
+    /// `\d x.. mu km ks rel. gn motive hz step d x.. mu km ks rel`, entry `k`'s law by induction on the fuel, under the
+    /// hypotheses `hx`, one per callee `cs` (its law; `below` its pieces).
+    fn body(&self, c: &mut Cx, k: usize, (cs, below, hx): (&[usize], &[Real], &[At]), own: Real) -> Expr {
+        let (w, cx, ch) = (self.w, &self.cx, self.ch);
+        let e = self.module[k].as_ref().expect("build found the entry");
+        let g = G::fixed(w, e.entry.width);
+        let m = g.m;
+        let pads = pad(w.table, e.entry, true);
+        let (fuel, gn, r, z, mem) = (self.x[0], self.x[1], self.x[2], self.x[3], self.mem);
+        let rules: Vec<CallRule> = cs
+            .iter()
+            .zip(below)
+            .zip(hx)
+            .map(|((p, re), hc)| CallRule { head: fuel, g: cx.g(*p), bm: re.bm, bs: re.bs, law: *hc, pad: pad(w.table, self.module[*p].as_ref().expect("callee").entry, false) })
+            .collect();
+        let (hm, tm) = (cx.hm, cx.tm);
+        let (bm, bs) = (own.bm, own.bs);
+        let (hs0, ts0) = (g.hs(c, r, mem.mem), g.ts(c, r, mem.mem, z));
+        let (hs, ts) = (c.mark(hs0), c.mark(ts0));
+        g.binders(c, r, mem.mem, &lam, &mut |c, y| {
+            // the motive at a fuel: the binders, then the two sides
+            let mot = |c: &mut Cx, mm: Expr| {
+                let mm = c.mark(mm);
+                g.binders(c, r, mem.mem, &pi, &mut |c, y| {
+                    pad_tele(c, pads, w.n, &pi, &mut |c, pd| {
+                        let ya: Vec<Expr> = y[1..1 + m].iter().map(|a| c.at(*a)).collect();
+                        let yp: Vec<Expr> = pd.iter().map(|a| c.at(*a)).collect();
+                        let (mu, kmm, kss) = (y[1 + m], y[2 + m], y[3 + m]);
+                        let l = app3(apps(c.at(mm), vec![c.at(hm), c.at(tm), c.at(bm)]), g.frame(&[ya.clone(), yp].concat()), c.at(mu), c.at(kmm));
+                        let rhs = apps(c.at(mm), [vec![c.at(hs), c.at(ts), c.at(bs)], ya, vec![c.at(mu), c.at(kss)]].concat());
+                        id(c.at(r), l, rhs)
                     })
-                };
-                let motive = c.lam(nat2(), |c, mm| mot(c, c.at(mm)));
-                let hz = g.binders(c, r, mem.mem, &lam, &mut |c, _| pad_tele(c, pads, w.n, &lam, &mut |c, _| refl(c.at(z))));
-                let step = c.lam(nat2(), |c, j| {
-                    let ih_ty = mot(c, c.at(j));
-                    c.lam(ih_ty, |c, ih| {
-                        g.binders(c, r, mem.mem, &lam, &mut |c, y| {
-                          pad_tele(c, pads, w.n, &lam, &mut |c, pd| {
+                })
+            };
+            let motive = c.lam(nat2(), |c, mm| mot(c, c.at(mm)));
+            let hz = g.binders(c, r, mem.mem, &lam, &mut |c, _| pad_tele(c, pads, w.n, &lam, &mut |c, _| refl(c.at(z))));
+            let step = c.lam(nat2(), |c, j| {
+                let ih_ty = mot(c, c.at(j));
+                c.lam(ih_ty, |c, ih| {
+                    g.binders(c, r, mem.mem, &lam, &mut |c, y| {
+                        pad_tele(c, pads, w.n, &lam, &mut |c, pd| {
                             // the entry itself is a call like any callee's: through `j`, with the hypothesis for its law
                             let own = CallRule { head: j, g, bm, bs, law: ih, pad: pads };
                             let all_rules: Vec<CallRule> = std::iter::once(own).chain(rules.iter().copied()).collect();
@@ -179,59 +250,53 @@ fn proof_open(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispa
                             match sim.sim(c, m0, s0, "body") {
                                 Ok(p) => p,
                                 Err(e) => {
-                                    err.borrow_mut().get_or_insert(e);
+                                    self.err.borrow_mut().get_or_insert(e);
                                     refl(m0)
                                 }
                             }
-                          })
                         })
                     })
-                });
-                let mut all = vec![motive, hz, step];
-                all.extend(y.iter().map(|a| c.at(*a)));
-                all.extend((0..pads).map(|_| lit(w.n, 0)));
-                apps(c.at(gn), all)
-            })
-        })
-    });
-    match err.into_inner() {
-        Some(e) => Err(e),
-        None => Ok(proof),
-    }
-}
-
-/// The closed proof of entry `k`'s law, `Pi N gn R z, law_k`: the probe applied to the real `choose`, every callee's
-/// law discharged by that callee's own closed proof (at the module's frame width). The module's calls, static and
-/// dynamic alike, form no cycle: `prove` has refused one.
-fn closed(w: Machine, module: &[Option<ModEntry>], k: usize, tables: &[Dispatch]) -> Result<Expr, String> {
-    let open = app(proof_open(w, module, k, tables)?, choose_fn());
-    let e = module[k].as_ref().expect("proof_open found the entry");
-    let cs = callees(k, &e.entry.code, tables);
-    let closed_callees: Vec<Expr> = cs.iter().map(|p| closed(w, module, *p, tables)).collect::<Result<_, _>>()?;
-    let tys = head_tys(w);
-    Ok(tele(&mut Cx::default(), &tys, &mut vec![], &lam, &mut |c, x| {
-        let nzs: Vec<At> = x.to_vec();
-        let mut all: Vec<Expr> = nzs.iter().map(|a| c.at(*a)).collect();
-        for (p, cl) in cs.iter().zip(&closed_callees) {
-            let gc = G::fixed(w, module[*p].as_ref().expect("proof_open found the callee").entry.width);
-            let law = gc.binders(c, nzs[2], nzs[4], &lam, &mut |c, y| {
-                apps(*cl, [nzs.iter().map(|a| c.at(*a)).collect::<Vec<_>>(), y.iter().map(|a| c.at(*a)).collect()].concat())
+                })
             });
-            all.push(law);
-        }
-        apps(open, all)
-    }))
+            let mut all = vec![motive, hz, step];
+            all.extend(y.iter().map(|a| c.at(*a)));
+            all.extend((0..pads).map(|_| lit(w.n, 0)));
+            apps(c.at(gn), all)
+        })
+    }
 }
 
 /// The proof of the statement `statement::statement(m, module, entry, tables)`: `Pi N gn R z, law_entry`, the probe applied to
 /// the real `choose`. `Err` names where the machine and the source part ways, or why the body is out of the walk's
 /// reach, or that the module's calls form a cycle; the kernel decides whether an `Ok` proof holds.
+///
+/// The probe and the head telescope are bound once (`Head`), and every position's proof is built there, each callee's law
+/// a hypothesis of its caller's proof that the callee's proof discharges at its caller's use. The module's calls, static
+/// and dynamic alike, form no cycle: this refuses one first.
 pub fn prove(m: &Machine, module: &[Option<ModEntry>], entry: usize, tables: &[Dispatch]) -> Result<Expr, String> {
     if let Some(p) = call_cycle(&records_of(module), tables) {
         return Err(format!("the module's calls form a cycle through position {p}"));
     }
+    if module.get(entry).and_then(|e| e.as_ref()).is_none() {
+        return Err(format!("no module entry at position {entry}"));
+    }
     let w = widen(m, module, tables);
-    closed(w, module, entry, tables)
+    let out: RefCell<Result<(), String>> = RefCell::new(Ok(()));
+    let open = Cx::default().lam(ch_ty(), |c, ch| {
+        tele(c, &head_tys(w), &mut vec![], &lam, &mut |c, x| {
+            let h = Head::new(c, w, module, tables, ch, x);
+            let built = h.build(c, entry);
+            // a walk's refusal comes before a later position's: the order the positions are visited in
+            match (built, h.err.take()) {
+                (_, Some(e)) | (Err(e), None) => {
+                    *out.borrow_mut() = Err(e);
+                    refl(lit(w.n, 0))
+                }
+                (Ok(p), None) => p,
+            }
+        })
+    });
+    out.into_inner().map(|()| app(open, choose_fn()))
 }
 
 /// One walk's fixed names.

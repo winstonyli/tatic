@@ -445,16 +445,15 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `NotCovered`, which is not installed (before stage 3 a second prover then decided it); a budget read from the source alone (the deleted `cost` and its
   `CALL_WEIGHT`) erred both ways by up to 3.5 times the anchor's work (same section). Status: decided against
   (decision e1, 2026-11-15).
-- **One piece memo across `proof_open` calls** - what: each `machine/sim.rs#proof_open` starts a fresh
-  `machine/statement.rs#Ctxt` and rebuilds its callees' statement pieces, 5.7 builds a position where the statement
-  makes one: 26.2% of gate work on modules of 40 positions or more. One memo for the whole gate run would remove the
-  rebuilds. A memo on `machine/sim.rs#closed` alone is another memo and changed nothing (`docs/tier-cycle/`, "The fold step
-  (2026-12-11)"). Why parked: unbuilt; inside one `prove` every `proof_open` has the same head telescope, so a piece is reusable
-  (checked in code and spiked 2026-12-12: item TH3 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`,
-  whose chosen shape, one head scope, is this memo). Held for that item. Trigger: gate
-  work becoming the JIT path's cost, or a hot over-budget term (stage 3 already sends over-budget terms to the
-  interpreter). Evidence: `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)",
-  verified 2026-12-04. Status: parked.
+- **The statement and the proof share one `Ctxt`** - what: `machine/statement.rs#statement` and `machine/sim.rs#prove` each
+  build the same pieces of every position once (the proof's `Head` has its own `Ctxt`, at the head telescope's
+  depth), so the pieces are built twice a gate run; the statement sharing the proof's scope is about 12% of gate
+  build by estimate (item TH3 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`, not run). Why parked:
+  the statement is trusted, and one scope for both moves the trust boundary: it needs its own decision. Trigger:
+  gate work becoming the JIT path's cost, or a hot over-budget term (stage 3 already sends over-budget terms to the
+  interpreter). Evidence: the same item; the per-`proof_open` rebuilds (26.2% of gate work on modules of 40
+  positions or more, `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)") are
+  gone since 2026-12-12. Status: parked.
 - **One position per lambda and class** - what: occurrences of a lambda with the same callees at every site share a
   position. Measured: work 0.78 times on the 103 terms over 2^23 (40 then fit in 2^23, 98 in 2^24), 0.966 on the 1058,
   every `Accepted` term kept. Why parked: the gate's reading run on the merged module merges contexts and reads it

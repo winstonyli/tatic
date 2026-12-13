@@ -372,6 +372,13 @@ shared `Ctxt` left it alone (cause not looked for). Over the 16 distinct rows th
 callers was not tried, the proof terms differ from the baseline's, and the suite and its gate-work goldens were not
 run under it.
 
+Built 2026-12-12 (plan item TH3; runs `2026-12-12-e3-sim-tests`, `2026-12-12-e3-tatic-suite`; nothing trusted changed):
+`sim.rs#Head` holds the one scope, with a guard that a piece, a law or a proof is asked for at the head depth and a test
+that it trips; a diamond (one callee, two callers) is proved and the kernel accepts it, as it did before the change. The
+gate-work goldens moved on all 61 rows with every verdict unchanged: the census rows' build falls 830659 to 699198
+(0.842) and check 604733 to 580087 (0.959); the shape rows' build 5366485 to 5245818 (0.978), where the large
+doubling and self-call rows hold a single position and move by 34 build, and check 3760555 to 3713378 (0.987).
+
 What a flat closure call is worth (run `2026-12-12-c2-flat-call-worth-4`): six loops of 40 million iterations whose
 body calls a closure of two or three parameters passed as an argument, compiled flat and through `compile_curried`,
 run in wasmtime with its fuel as the count (it repeats exactly) and timed on a second

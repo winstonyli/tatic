@@ -234,7 +234,7 @@ fn prove_refuses_a_swapped_call_argument() {
 }
 
 /// A two-entry module: the callee `\a b. a - b` at position 0 and the entry `\x. (g x 1) * 2` at position 1, whose
-/// callee law the entry's proof takes as a hypothesis and the callee's closed proof discharges. `swap` makes the entry's
+/// callee law the entry's proof takes as a hypothesis and the callee's proof discharges. `swap` makes the entry's
 /// code pass its arguments the other way round.
 fn two_entries(n: usize, swap: bool) -> Result<(), String> {
     std::thread::scope(|s| {
@@ -680,4 +680,92 @@ fn a_call_whose_memory_argument_disagrees_is_rejected() {
     })
     .expect_err("the source calls with the memory from before the store");
     assert!(err.contains("at the call, the source's memory is not the machine's"), "{err}");
+}
+
+/// A diamond: position 0 `\a b. a - b` has two callers, 1 `\x. (g0 x 1) * 2` and 2 `\x. (g0 x 2) + 1`, and the entry 3
+/// `\x. g1 x + g2 x` calls both. `swap2` makes position 2's code pass its arguments the other way round, so the shared
+/// callee's proof is used correctly by one caller and wrongly by the other.
+fn diamond(n: usize, swap2: bool) -> Result<(), String> {
+    let sub = |a: Src<'static>, b: Src<'static>| prim("sub", Box::new(a), Box::new(b));
+    let (c1, c2) = ([Ins::get(0), Ins::konst(1)], if swap2 { [Ins::konst(2), Ins::get(0)] } else { [Ins::get(0), Ins::konst(2)] });
+    let recs = vec![
+        rec(2, EnvAccess::Direct, vec![Ins::get(0), Ins::get(1), Ins::row("sub")], sub(Param(0), Param(1))),
+        rec(1, EnvAccess::Direct, [c1.to_vec(), vec![Ins::Call(0), Ins::konst(2), Ins::row("mul")]].concat(), prim("mul", Box::new(Call(Some(0), vec![Param(0), Lit(1)])), Box::new(Lit(2)))),
+        rec(1, EnvAccess::Direct, [c2.to_vec(), vec![Ins::Call(0), Ins::konst(1), Ins::row("add")]].concat(), prim("add", Box::new(Call(Some(0), vec![Param(0), Lit(2)])), Box::new(Lit(1)))),
+        rec(1, EnvAccess::Direct, vec![Ins::get(0), Ins::Call(1), Ins::get(0), Ins::Call(2), Ins::row("add")], prim("add", Box::new(Call(Some(1), vec![Param(0)])), Box::new(Call(Some(2), vec![Param(0)])))),
+    ];
+    on_module(n, &recs, |w, module, tb| {
+        let proof = prove(w, module, 3, tb)?;
+        holds(&proof, &statement(w, module, 3, tb))
+    })
+}
+
+#[test]
+fn prove_takes_a_callee_with_two_callers() {
+    for n in [8, 64] {
+        diamond(n, false).unwrap_or_else(|e| panic!("n={n}: {e}"));
+    }
+    let err = diamond(8, true).expect_err("position 2 passes its arguments the wrong way round");
+    assert!(err.starts_with("body") && err.contains("local 0"), "{err}");
+}
+
+/// The head scope's guard: a piece, a law hypothesis or a proof asked for under one more binder than the head telescope
+/// is refused (it would be born deeper than its other users), and the same asks at the head depth succeed.
+#[test]
+fn the_head_scope_refuses_a_piece_built_deeper() {
+    let recs = vec![rec(2, EnvAccess::Direct, vec![Ins::get(0), Ins::get(1), Ins::row("sub")], prim("sub", Box::new(Param(0)), Box::new(Param(1))))];
+    let refused = on_module(8, &recs, |w, module, tb| {
+        let w = widen(w, module, tb);
+        let refused = std::cell::Cell::new([false; 3]);
+        Cx::default().lam(ch_ty(), |c, ch| {
+            tele(c, &head_tys(w), &mut vec![], &lam, &mut |c, x| {
+                let h = Head::new(c, w, module, tb, ch, x);
+                h.real(c, 0);
+                h.law(c, 0);
+                h.build(c, 0).unwrap();
+                c.lam(nat2(), |c, _| {
+                    let c = std::cell::RefCell::new(c);
+                    // refused by the guard itself, not by some other failure
+                    let panics = |f: &dyn Fn()| {
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(f))
+                            .is_err_and(|p| p.downcast_ref::<String>().is_some_and(|m| m.contains("must be built at the head depth")))
+                    };
+                    refused.set([
+                        panics(&|| {
+                            h.real(&mut c.borrow_mut(), 0);
+                        }),
+                        panics(&|| {
+                            h.law(&mut c.borrow_mut(), 0);
+                        }),
+                        panics(&|| {
+                            let _ = h.build(&mut c.borrow_mut(), 0);
+                        }),
+                    ]);
+                    refl(lit(8, 0))
+                });
+                refl(lit(8, 0))
+            })
+        });
+        refused.get()
+    });
+    assert_eq!(refused, [true; 3], "a piece, a law and a proof asked for one binder below the head scope are each refused");
+}
+
+/// Where both the entry and its callee are wrong, the refusal is the entry's: positions are walked entry first, then
+/// callees in order (a callee's own refusal comes after every walk above it).
+#[test]
+fn the_entrys_refusal_comes_before_its_callees() {
+    let wrong_callee = rec(2, EnvAccess::Direct, vec![Ins::get(0), Ins::get(1), Ins::row("sub")], prim("add", Box::new(Param(0)), Box::new(Param(1))));
+    let swapped_entry = rec(
+        1,
+        EnvAccess::Direct,
+        vec![Ins::konst(1), Ins::get(0), Ins::Call(0)],
+        Call(Some(0), vec![Param(0), Lit(1)]),
+    );
+    let err = on_module(8, &[wrong_callee, swapped_entry], |w, module, tb| prove(w, module, 1, tb).map(|_| ())).expect_err("both are wrong");
+    assert!(err.starts_with("body") && err.contains("local 0"), "the entry's refusal first: {err}");
+    let right_entry = rec(1, EnvAccess::Direct, vec![Ins::get(0), Ins::konst(1), Ins::Call(0)], Call(Some(0), vec![Param(0), Lit(1)]));
+    let wrong_callee = rec(2, EnvAccess::Direct, vec![Ins::get(0), Ins::get(1), Ins::row("sub")], prim("add", Box::new(Param(0)), Box::new(Param(1))));
+    let err = on_module(8, &[wrong_callee, right_entry], |w, module, tb| prove(w, module, 1, tb).map(|_| ())).expect_err("the callee is wrong");
+    assert!(err.contains("both return, with different values"), "the callee's refusal when the entry's is fine: {err}");
 }

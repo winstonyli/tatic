@@ -115,5 +115,5 @@ joins the slots of every context it stands for; so this needs a reading that kee
 reading plus a checked merge. No mutant was run against the merged module.
 
 Candidates, none built, parked in `PARKED.md`, "Proof shapes and compiled evaluation": "A `call_indirect` handler
-over a piece's own tables", "One position per lambda and class", "One piece memo across `proof_open` calls", "A gate
-budget of 2^25" and "A work estimate from the position count".
+over a piece's own tables", "One position per lambda and class", "A gate
+budget of 2^25" and "A work estimate from the position count". (The piece memo this list once held was built as one head scope, 2026-12-12: "The fold step (2026-12-11)".)
