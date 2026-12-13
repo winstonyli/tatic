@@ -769,3 +769,46 @@ fn the_entrys_refusal_comes_before_its_callees() {
     let err = on_module(8, &[wrong_callee, right_entry], |w, module, tb| prove(w, module, 1, tb).map(|_| ())).expect_err("the callee is wrong");
     assert!(err.contains("both return, with different values"), "the callee's refusal when the entry's is fine: {err}");
 }
+
+/// A ladder of `depth` diamonds: position 0 is `\x. x - 1`, and each layer `m` adds `a` (`\x. (g_top x) * 2`) and `b`
+/// (`\x. (g_top x) + 1`), both calling the layer below's top, and a top `\x. a x + b x`. Returns the kernel work of
+/// proving the last top and checking the proof against its statement.
+fn ladder_work(depth: usize) -> u64 {
+    let mut recs = vec![rec(1, EnvAccess::Direct, vec![Ins::get(0), Ins::konst(1), Ins::row("sub")], prim("sub", Box::new(Param(0)), Box::new(Lit(1))))];
+    for m in 1..=depth {
+        let below = 3 * m - 3;
+        let (a, b) = (3 * m - 2, 3 * m - 1);
+        let layer = |op: &'static str, k: i64| {
+            rec(
+                1,
+                EnvAccess::Direct,
+                vec![Ins::get(0), Ins::Call(below), Ins::konst(k), Ins::row(op)],
+                prim(op, Box::new(Call(Some(below), vec![Param(0)])), Box::new(Lit(k as u128))),
+            )
+        };
+        recs.push(layer("mul", 2));
+        recs.push(layer("add", 1));
+        recs.push(rec(
+            1,
+            EnvAccess::Direct,
+            vec![Ins::get(0), Ins::Call(a), Ins::get(0), Ins::Call(b), Ins::row("add")],
+            prim("add", Box::new(Call(Some(a), vec![Param(0)])), Box::new(Call(Some(b), vec![Param(0)]))),
+        ));
+    }
+    let top = 3 * depth;
+    on_module(8, &recs, |w, module, tb| {
+        let before = tatic_kernel::work();
+        let proof = prove(w, module, top, tb).unwrap();
+        holds(&proof, &statement(w, module, top, tb)).unwrap();
+        tatic_kernel::work() - before
+    })
+}
+
+/// A callee's proof is built once however many callers it has (`Head::proofs`): over a ladder of diamonds the work of
+/// proving grows by a constant per layer. Without the memo each layer doubles the builds of everything below it.
+#[test]
+fn prove_work_grows_linearly_in_the_layers_of_diamonds() {
+    let (w2, w4, w6) = (ladder_work(2), ladder_work(4), ladder_work(6));
+    // linear: w6 - w4 is about w4 - w2; exponential: it is about four times as large
+    assert!(w6 - w4 < 2 * (w4 - w2), "work of 2, 4, 6 layers: {w2}, {w4}, {w6}");
+}
