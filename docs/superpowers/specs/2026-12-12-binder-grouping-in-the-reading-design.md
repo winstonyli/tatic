@@ -220,6 +220,16 @@ module") to this class, where today the reading does not cover it. That is a cos
 decision. In the spike the solver has unit tests and mutants, and is quadratic on a chain of passes-on (a chain
 of 256 is not read).
 
+Last on 2026-12-13 (same finding, "A search for a well-typed counterexample, and number marks in the reading";
+two spikes, not landed): a search over about 62700 well-typed terms found none whose accepted code is wrong; about 11000 of those
+accepted without the specialiser, and 4700 with it, have a call site that closures of two nestings enter at run
+time. And the reading can refuse the three wrong ill-typed terms itself, by marking number places and number
+births on its classes (about 30 lines, no kernel work, no census row moves; 20 ill-typed hand shapes the gate
+accepted are now declined by the reading, where the type check declined them). That is without the specialiser;
+with it one of the three is rewritten to a two-argument fragment that was not run. So the
+extended scan's reliance on the type check for this class can be removed, at the cost of one more rule in the
+reading whose soundness argument is not proved and of four tests that pin the old order of declines.
+
 ## End-state fit
 
 | Change | Where | Replaces | Deletes |

@@ -1,0 +1,964 @@
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index f5f7dbaf..51fd293e 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -9,3 +9,4 @@ mod loop_form;
+ mod toy_table;
+ mod replay;
+ mod closure_containment;
++mod m1_fuzz;
+diff --git a/crates/tatic/src/gate/tests/m1_fuzz.rs b/crates/tatic/src/gate/tests/m1_fuzz.rs
+new file mode 100644
+index 00000000..daa36a8c
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/m1_fuzz.rs
+@@ -0,0 +1,928 @@
++//! Spike m1: a search for a WELL-TYPED term the gate accepts whose compiled code answers differently from the interpreter.
++//!
++//! Two families: `templates` (a systematic enumeration: closure variants of one type written with different lambda
++//! nesting, put through every way of reaching one call site) and a typed random generator (`Gen`) aimed at crossed
++//! widths. Each term is type checked (the JIT's own check), compiled on both routes (`direct`: `try_compile_why`;
++//! `pipeline`: `compile_specialised_why`), put through the gate, and, if `Accepted`, run against the interpreter on a
++//! battery. For accepted terms the containment oracle (`testing::closure_trace`) says which lambdas entered each call
++//! site at run time, and a site entered by lambdas of different nesting is a run-time crossing.
++//!
++//! Deterministic: fixed seeds, no clock. `TATIC_M1_SEED`, `TATIC_M1_N`, `TATIC_M1_THREADS`, `TATIC_M1_FUEL` (the generator
++//! fuel), `TATIC_M1_FAMILY` (`gen` or `templates`).
++
++use std::collections::{BTreeMap, BTreeSet, HashSet};
++use std::hash::{Hash as _, Hasher};
++
++use tatic_rng::SplitMix64 as Rng;
++
++use crate::gate::reach::closures;
++use crate::gate::{gate_within, Verdict, MAX_GATE_WORK};
++use crate::lang::eval::{apply_term, EvalError};
++use crate::lang::term::{Hash, Term, TermStore};
++use crate::testing::closure_trace::{check, grid, inputs};
++
++// ---------------------------------------------------------------------------------------------------------------------
++// types and the generator
++
++#[derive(Clone, PartialEq, Eq, Debug)]
++enum Ty {
++    Int,
++    Fn(Box<Ty>, Box<Ty>),
++}
++
++impl Ty {
++    fn fun(a: Ty, b: Ty) -> Ty {
++        Ty::Fn(Box::new(a), Box::new(b))
++    }
++    fn spine(params: &[Ty], res: Ty) -> Ty {
++        params.iter().rev().fold(res, |acc, p| Ty::fun(p.clone(), acc))
++    }
++    fn params(&self) -> Vec<Ty> {
++        let (mut v, mut t) = (vec![], self);
++        while let Ty::Fn(a, b) = t {
++            v.push((**a).clone());
++            t = b;
++        }
++        v
++    }
++    fn arity(&self) -> usize {
++        self.params().len()
++    }
++    /// The type after `k` arguments.
++    fn after(&self, k: usize) -> Option<Ty> {
++        let mut t = self;
++        for _ in 0..k {
++            match t {
++                Ty::Fn(_, b) => t = b,
++                Ty::Int => return None,
++            }
++        }
++        Some(t.clone())
++    }
++}
++
++/// How a lambda whose result is a function is written.
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum Form {
++    Any,
++    /// Every lambda of the spine is a bare parameter list (one `lam`, no work between binders).
++    Flat,
++    /// The body is an `if` of two closures.
++    NestedIf,
++    /// The body computes an `Int`, then returns a closure.
++    NestedLet,
++}
++
++struct Gen {
++    rng: Rng,
++    next: u32,
++    env: Vec<(String, Ty)>,
++    /// The `rec`s whose else-branch we are in: (self name, guard parameter, the rec's type `Int -> ..`).
++    selfs: Vec<(String, String, Ty)>,
++}
++
++impl Gen {
++    fn new(seed: u64) -> Self {
++        Gen { rng: Rng::new(seed), next: 0, env: vec![], selfs: vec![] }
++    }
++    fn pct(&mut self, p: u32) -> bool {
++        self.rng.below(100) < p
++    }
++    fn name(&mut self, p: &str) -> String {
++        self.next += 1;
++        format!("{p}{}", self.next)
++    }
++    fn fn_ty(&mut self) -> Ty {
++        let n = match self.rng.below(100) {
++            0..=44 => 1,
++            45..=84 => 2,
++            _ => 3,
++        };
++        let mut params = vec![];
++        for _ in 0..n {
++            if self.pct(20) {
++                let k = 1 + self.rng.below(2) as usize;
++                params.push(Ty::spine(&vec![Ty::Int; k], Ty::Int));
++            } else {
++                params.push(Ty::Int);
++            }
++        }
++        Ty::spine(&params, Ty::Int)
++    }
++    fn leaf(&mut self) -> String {
++        let ints: Vec<String> = self.env.iter().filter(|(_, t)| *t == Ty::Int).map(|(n, _)| n.clone()).collect();
++        if !ints.is_empty() && self.pct(65) {
++            ints[self.rng.below(ints.len() as u32) as usize].clone()
++        } else {
++            self.rng.i64_range(-3, 4).to_string()
++        }
++    }
++    fn cond(&mut self) -> String {
++        let op = ["lt", "le", "eq"][self.rng.below(3) as usize];
++        let (a, b) = (self.leaf(), self.leaf());
++        format!("({op} {a} {b})")
++    }
++    fn body(&mut self, ty: &Ty, fuel: u32) -> String {
++        match ty {
++            Ty::Int => self.int(fuel),
++            _ => self.func(ty, fuel),
++        }
++    }
++    fn args(&mut self, params: &[Ty], fuel: u32) -> String {
++        let mut out = vec![];
++        for p in params {
++            out.push(self.body(p, fuel));
++        }
++        out.join(" ")
++    }
++    fn call_var(&mut self, v: &str, ty: &Ty, fuel: u32) -> String {
++        let a = self.args(&ty.params(), fuel);
++        format!("({v} {a})")
++    }
++
++    fn int(&mut self, fuel: u32) -> String {
++        if fuel == 0 {
++            return self.leaf();
++        }
++        let r = self.rng.below(100);
++        let out = match r {
++            0..=7 => Some(self.leaf()),
++            8..=19 => {
++                let op = ["add", "sub", "mul"][self.rng.below(3) as usize];
++                let (a, b) = (self.int(fuel - 1), self.int(fuel - 1));
++                Some(format!("({op} {a} {b})"))
++            }
++            20..=29 => {
++                let c = self.cond();
++                let (a, b) = (self.int(fuel - 1), self.int(fuel - 1));
++                Some(format!("(if {c} {a} {b})"))
++            }
++            30..=55 => self.call_env(fuel),
++            56..=62 => Some(self.call_any(fuel)),
++            63..=76 => Some(self.crossed_let(fuel)),
++            77..=92 => Some(self.let_int(fuel)),
++            _ => self.self_call(fuel),
++        };
++        out.unwrap_or_else(|| self.call_any(fuel))
++    }
++
++    /// `(callee args)`, with an `if`-headed callee let-bound first (a call headed by an `if` is outside the fragment: the
++    /// builder declines it and the specialiser distributes it, which would remove the very flow this searches for).
++    fn call_text(&mut self, callee: String, args: String) -> String {
++        if callee.starts_with("(if ") {
++            let h = self.name("h");
++            format!("(let ({h} {callee}) ({h} {args}))")
++        } else {
++            format!("({callee} {args})")
++        }
++    }
++
++    fn call_env(&mut self, fuel: u32) -> Option<String> {
++        let cands: Vec<(String, Ty)> = self.env.iter().filter(|(_, t)| t.arity() >= 1).cloned().collect();
++        if cands.is_empty() {
++            return None;
++        }
++        let (v, ty) = cands[self.rng.below(cands.len() as u32) as usize].clone();
++        Some(self.call_var(&v, &ty, fuel - 1))
++    }
++
++    fn call_any(&mut self, fuel: u32) -> String {
++        let ft = self.fn_ty();
++        let callee = self.func(&ft, fuel - 1);
++        let a = self.args(&ft.params(), fuel - 1);
++        self.call_text(callee, a)
++    }
++
++    fn let_int(&mut self, fuel: u32) -> String {
++        let ty = if self.pct(80) { self.fn_ty() } else { Ty::Int };
++        let e = self.body(&ty, fuel - 1);
++        let v = self.name("h");
++        self.env.push((v.clone(), ty.clone()));
++        let body = if ty.arity() >= 1 && self.pct(75) {
++            let c1 = self.call_var(&v, &ty, fuel - 1);
++            if self.pct(35) {
++                let c2 = self.call_var(&v, &ty, fuel - 1);
++                format!("(add {c1} {c2})")
++            } else {
++                let rest = self.int(fuel - 1);
++                format!("(add {c1} {rest})")
++            }
++        } else {
++            self.int(fuel - 1)
++        };
++        self.env.pop();
++        format!("(let ({v} {e}) {body})")
++    }
++
++    /// Two closures of one type written with different nesting, merged by an `if` ...
++    fn crossed_value(&mut self, ty: &Ty, fuel: u32) -> String {
++        let forms = [Form::Flat, Form::NestedIf, Form::NestedLet, Form::Any];
++        let f1 = forms[self.rng.below(4) as usize];
++        let f2 = forms[self.rng.below(4) as usize];
++        let c = self.cond();
++        let (a, b) = (self.lam(ty, fuel, f1), self.lam(ty, fuel, f2));
++        format!("(if {c} {a} {b})")
++    }
++
++    /// ... and then reaching one call site by a `let`, a parameter, a capture, a partial application or a returned closure.
++    fn crossed_let(&mut self, fuel: u32) -> String {
++        let n = 2 + self.rng.below(2) as usize;
++        let mut ps = vec![Ty::Int; n];
++        if self.pct(10) {
++            ps[0] = Ty::fun(Ty::Int, Ty::Int);
++        }
++        let ty = Ty::spine(&ps, Ty::Int);
++        let fuel = fuel.max(2);
++        match self.rng.below(8) {
++            0 => {
++                let e = self.crossed_value(&ty, fuel - 1);
++                let h = self.name("h");
++                self.env.push((h.clone(), ty.clone()));
++                let c = self.call_var(&h, &ty, fuel - 1);
++                let rest = self.int(fuel - 1);
++                self.env.pop();
++                format!("(let ({h} {e}) (add {c} {rest}))")
++            }
++            1 => {
++                let e = self.crossed_value(&ty, fuel - 1);
++                let h = self.name("h");
++                self.env.push((h.clone(), ty.clone()));
++                let c1 = self.call_var(&h, &ty, fuel - 1);
++                let first = self.body(&ps[0], fuel - 1);
++                let g = self.name("g");
++                let rest_ty = ty.after(1).unwrap();
++                self.env.push((g.clone(), rest_ty.clone()));
++                let c2 = self.call_var(&g, &rest_ty, fuel - 1);
++                self.env.pop();
++                self.env.pop();
++                format!("(let ({h} {e}) (add {c1} (let ({g} ({h} {first})) {c2})))")
++            }
++            2 => {
++                let f = self.name("f");
++                self.env.push((f.clone(), ty.clone()));
++                let c = self.call_var(&f, &ty, fuel - 1);
++                self.env.pop();
++                let ap = self.name("ap");
++                let (e1, e2) = (self.crossed_value(&ty, fuel - 1), self.crossed_value(&ty, fuel - 1));
++                format!("(let ({ap} (lam ({f}) {c})) (add ({ap} {e1}) ({ap} {e2})))")
++            }
++            3 => {
++                let e = self.crossed_value(&ty, fuel - 1);
++                let h = self.name("h");
++                self.env.push((h.clone(), ty.clone()));
++                let y = self.name("y");
++                self.env.push((y.clone(), Ty::Int));
++                let c = self.call_var(&h, &ty, fuel - 1);
++                self.env.pop();
++                let k = self.name("k");
++                let (a1, a2) = (self.int(fuel - 1), self.int(fuel - 1));
++                self.env.pop();
++                format!("(let ({h} {e}) (let ({k} (lam ({y}) {c})) (add ({k} {a1}) ({k} {a2}))))")
++            }
++            4 => {
++                let z = self.name("z");
++                self.env.push((z.clone(), Ty::Int));
++                let e = self.crossed_value(&ty, fuel - 1);
++                self.env.pop();
++                let args = self.args(&ps, fuel - 1);
++                let first = self.int(fuel - 1);
++                format!("((lam ({z}) {e}) {first} {args})")
++            }
++            6 => {
++                // one lambda text used as a head at two argument counts (one hash, two contexts)
++                let l = self.lam(&ty, fuel - 1, Form::Any);
++                let a1 = self.args(&ps, fuel - 1);
++                let first = self.args(&ps[..1], fuel - 1);
++                let g = self.name("g");
++                let rest_ty = ty.after(1).unwrap();
++                self.env.push((g.clone(), rest_ty.clone()));
++                let c2 = self.call_var(&g, &rest_ty, fuel - 1);
++                self.env.pop();
++                format!("(add ({l} {a1}) (let ({g} ({l} {first})) {c2}))")
++            }
++            7 => {
++                // one lambda text as a head and as a value
++                let l = self.lam(&ty, fuel - 1, Form::Any);
++                let (a1, a2) = (self.args(&ps, fuel - 1), self.args(&ps, fuel - 1));
++                let h = self.name("h");
++                format!("(add ({l} {a1}) (let ({h} {l}) ({h} {a2})))")
++            }
++            _ => {
++                let e = self.crossed_value(&ty, fuel - 1);
++                let id = self.name("c");
++                let args = self.args(&ps, fuel - 1);
++                format!("(let (h0 ((lam ({id}) {id}) {e})) (h0 {args}))")
++            }
++        }
++    }
++
++    fn self_call(&mut self, fuel: u32) -> Option<String> {
++        let (f, i, ty) = self.selfs.last()?.clone();
++        let rest = self.args(&ty.params()[1..], fuel - 1);
++        Some(format!("({f} (sub {i} 1) {rest})"))
++    }
++
++    fn func(&mut self, ty: &Ty, fuel: u32) -> String {
++        if fuel == 0 {
++            return self.lam(ty, 0, Form::Any);
++        }
++        let vars: Vec<String> = self.env.iter().filter(|(_, t)| t == ty).map(|(n, _)| n.clone()).collect();
++        let r = self.rng.below(100);
++        match r {
++            0..=34 => self.lam(ty, fuel, Form::Any),
++            35..=47 if !vars.is_empty() => vars[self.rng.below(vars.len() as u32) as usize].clone(),
++            48..=62 => {
++                let c = self.cond();
++                let (f1, f2) = match self.rng.below(4) {
++                    0 => (Form::Flat, Form::NestedIf),
++                    1 => (Form::Flat, Form::NestedLet),
++                    2 => (Form::Any, Form::Any),
++                    _ => (Form::Flat, Form::Any),
++                };
++                let (f1, f2) = if self.pct(50) { (f2, f1) } else { (f1, f2) };
++                let (a, b) = (self.lam_or_func(ty, fuel - 1, f1), self.lam_or_func(ty, fuel - 1, f2));
++                format!("(if {c} {a} {b})")
++            }
++            63..=72 => {
++                let k = 1 + self.rng.below(2) as usize;
++                let mut ps = vec![];
++                for _ in 0..k {
++                    ps.push(if self.pct(80) { Ty::Int } else { Ty::fun(Ty::Int, Ty::Int) });
++                }
++                let cty = Ty::spine(&ps, ty.clone());
++                let callee_vars: Vec<String> = self.env.iter().filter(|(_, t)| *t == cty).map(|(n, _)| n.clone()).collect();
++                let callee = if !callee_vars.is_empty() && self.pct(50) {
++                    callee_vars[self.rng.below(callee_vars.len() as u32) as usize].clone()
++                } else {
++                    self.func(&cty, fuel - 1)
++                };
++                let a = self.args(&ps, fuel - 1);
++                self.call_text(callee, a)
++            }
++            73..=82 => {
++                let vt = if self.pct(80) { self.fn_ty() } else { Ty::Int };
++                let e = self.body(&vt, fuel - 1);
++                let v = self.name("h");
++                self.env.push((v.clone(), vt));
++                let b = self.func(ty, fuel - 1);
++                self.env.pop();
++                format!("(let ({v} {e}) {b})")
++            }
++            83..=87 => {
++                let c = self.name("c");
++                let e = self.func(ty, fuel - 1);
++                format!("((lam ({c}) {c}) {e})")
++            }
++            88..=95 if ty.params()[0] == Ty::Int => self.rec(ty, fuel),
++            _ => {
++                if let Some((f, i, sty)) = self.selfs.last().cloned() {
++                    for k in 1..=sty.arity() {
++                        if sty.after(k).as_ref() == Some(ty) {
++                            let rest = self.args(&sty.params()[1..k], fuel - 1);
++                            return format!("({f} (sub {i} 1) {rest})");
++                        }
++                    }
++                }
++                self.lam(ty, fuel, Form::Any)
++            }
++        }
++    }
++
++    fn lam_or_func(&mut self, ty: &Ty, fuel: u32, form: Form) -> String {
++        self.lam(ty, fuel, form)
++    }
++
++    fn lam(&mut self, ty: &Ty, fuel: u32, form: Form) -> String {
++        let Ty::Fn(a, b) = ty else { unreachable!("lam of a non-function type") };
++        let p = self.name("a");
++        self.env.push((p.clone(), (**a).clone()));
++        let is_fn = matches!(**b, Ty::Fn(..));
++        let form = if form == Form::Any && is_fn && fuel > 0 {
++            match self.rng.below(100) {
++                0..=24 => Form::NestedIf,
++                25..=39 => Form::NestedLet,
++                _ => Form::Any,
++            }
++        } else {
++            form
++        };
++        let body = match form {
++            Form::Flat if is_fn => self.lam(b, fuel.saturating_sub(1), Form::Flat),
++            Form::NestedIf if is_fn => {
++                let c = self.cond();
++                let (x, y) = (self.func(b, fuel.saturating_sub(1)), self.func(b, fuel.saturating_sub(1)));
++                format!("(if {c} {x} {y})")
++            }
++            Form::NestedLet if is_fn => {
++                let k = self.name("k");
++                let e = self.int(fuel.min(2));
++                self.env.push((k.clone(), Ty::Int));
++                let x = self.func(b, fuel.saturating_sub(1));
++                self.env.pop();
++                format!("(let ({k} {e}) {x})")
++            }
++            _ => self.body(b, fuel.saturating_sub(1)),
++        };
++        self.env.pop();
++        format!("(lam ({p}) {body})")
++    }
++
++    /// `ty = Int -> B`: `\n. (rec f (i p1..pm) (if (le i 0) .. ..)) (clamp n)`, the guard bounding the recursion.
++    fn rec(&mut self, ty: &Ty, fuel: u32) -> String {
++        let Ty::Fn(_, b) = ty else { unreachable!() };
++        let b = (**b).clone();
++        let m = if b.arity() == 0 { 0 } else { self.rng.below(b.arity().min(2) as u32 + 1) as usize };
++        let (n, f, i) = (self.name("n"), self.name("f"), self.name("i"));
++        let mut names = vec![i.clone()];
++        self.env.push((i.clone(), Ty::Int));
++        for (k, p) in b.params().into_iter().take(m).enumerate() {
++            let pn = self.name(&format!("p{k}_"));
++            self.env.push((pn.clone(), p));
++            names.push(pn);
++        }
++        let r = b.after(m).unwrap();
++        let then = self.body(&r, fuel - 1);
++        self.selfs.push((f.clone(), i.clone(), ty.clone()));
++        let els = self.body(&r, fuel - 1);
++        self.selfs.pop();
++        for _ in 0..names.len() {
++            self.env.pop();
++        }
++        format!("(lam ({n}) ((rec {f} ({}) (if (le {i} 0) {then} {els})) (if (lt 3 {n}) 3 {n})))", names.join(" "))
++    }
++}
++
++/// Term number `idx` of the stream `seed`: its source and entry arity.
++fn generate(seed: u64, idx: u64, fuel: u32) -> (String, usize) {
++    let mut g = Gen::new(tatic_rng::mix64(seed ^ tatic_rng::mix64(idx.wrapping_add(1))));
++    let k = if g.pct(70) { 1 } else { 2 };
++    let mut names = vec![];
++    for j in 0..k {
++        let n = format!("x{j}");
++        g.env.push((n.clone(), Ty::Int));
++        names.push(n);
++    }
++    let fuel = fuel.saturating_sub(1) + g.rng.below(3);
++    let body = g.int(fuel);
++    (format!("(lam ({}) {body})", names.join(" ")), k)
++}
++
++// ---------------------------------------------------------------------------------------------------------------------
++// the systematic family
++
++/// Closure variants of the type `Int -> Int -> Int` that differ in how the lambdas nest. `{x}` is the entry's parameter
++/// (a capture); `{r}` is a `rec` of that type bound earlier by the site template.
++const VARIANTS2: &[(&str, &str)] = &[
++    ("flat", "(lam (a b) (add a b))"),
++    ("flat-capture", "(lam (a b) (add (add a b) x))"),
++    ("if-returns-lams", "(lam (a) (if (lt 0 a) (lam (b) (add b a)) (lam (b) (sub b 1))))"),
++    ("let-then-lam", "(lam (a) (let (k (add a x)) (lam (b) (mul k b))))"),
++    ("pap-of-flat", "(let (f2 (lam (a b) (sub a b))) (lam (a) (f2 a)))"),
++    ("eta-reduced", "(lam (a b) (sub a b))"),
++    ("id-call", "((lam (c) c) (lam (a b) (sub b a)))"),
++    ("if-of-flat-and-nested", "(if (lt x 2) (lam (a b) (add a b)) (lam (a) (let (k (mul a 2)) (lam (b) (sub k b)))))"),
++    ("rec-flat", "(rec r (a b) (if (lt 0 a) (if (lt a 5) (r (sub a 1) (add b a)) b) (add b x)))"),
++    ("rec-then-pap", "(lam (a) ((rec r (i b) (if (le i 0) (add b a) (r (sub i 1) (add b i)))) 2))"),
++    ("lam-returning-rec-pap", "(lam (a) (let (g (rec r (i) (if (le i 0) (lam (b) (add a b)) (r (sub i 1))))) (g 2)))"),
++    ("captured-closure", "(let (f2 (lam (a b) (sub b a))) (lam (a) (lam (b) (f2 b a))))"),
++];
++
++/// Ways two closures `A` and `B` of that type reach one call site (and, with the second, a call at a different width).
++const SITES2: &[(&str, &str)] = &[
++    ("if-then-call", "(lam (x) (let (h (if (lt x 3) A B)) (h x 1)))"),
++    ("if-then-call-both-ways", "(lam (x) (add (let (h (if (lt x 3) A B)) (h x 1)) (let (h (if (lt x 1) B A)) (h 2 x))))"),
++    ("param-called-flat", "(lam (x) (let (ap (lam (f) (f x 1))) (add (ap A) (ap B))))"),
++    ("param-called-flat-if", "(lam (x) (let (ap (lam (f) (f x 1))) (ap (if (lt x 0) A B))))"),
++    ("param-called-both-widths", "(lam (x) (let (ap (lam (f) (add (f x 1) (let (g (f 2)) (g x))))) (add (ap A) (ap B))))"),
++    ("param-called-nested", "(lam (x) (let (ap (lam (f) ((f x) 1))) (add (ap A) (ap B))))"),
++    ("capture-called", "(lam (x) (let (h (if (lt x 3) A B)) (let (k (lam (y) (h y x))) (add (k 1) (k x)))))"),
++    ("capture-called-nested", "(lam (x) (let (h (if (lt x 3) A B)) (let (k (lam (y) ((h y) x))) (add (k 1) (k x)))))"),
++    ("called-at-two-widths", "(lam (x) (let (h (if (lt x 3) A B)) (add (h x 1) (let (g (h x)) (g 2)))))"),
++    ("returned-from-if", "(lam (x) ((if (lt x 3) (lam (y) A) (lam (y) B)) 0 x 1))"),
++    ("returned-from-rec", "(lam (x) (let (m (rec r (i) (if (le i 0) A (if (lt i 2) B (r (sub i 1)))))) (add (m (if (lt x 0) 0 (if (lt x 3) 1 2)) x 1) 0)))"),
++    ("through-id-call", "(lam (x) (let (id (lam (c) c)) (add ((id A) x 1) 0)))"),
++    ("through-two-calls", "(lam (x) (let (id (lam (c) c)) (let (h (id (if (lt x 3) A B))) (h x 1))))"),
++    ("higher-order-twice", "(lam (x) (let (tw (lam (f y) (f (f y 1) 2))) (tw (if (lt x 3) A B) x)))"),
++    ("pap-then-call", "(lam (x) (let (h (if (lt x 3) A B)) (let (g (h x)) (add (g 1) (g x)))))"),
++    ("over-applied-head", "(lam (x) ((lam (z) (if (lt z 3) A B)) x x 1))"),
++    ("known-head-over-and-pap-same-text", "(lam (x) (add (A x 1) (let (g (A x)) (g 2))))"),
++    ("known-head-two-variants", "(lam (x) (add (A x 1) (B x 2)))"),
++    ("known-head-and-value-same-text", "(lam (x) (add (A x 1) (let (h A) (h 2 x))))"),
++    ("known-head-pap-and-value", "(lam (x) (add (let (h (A x)) (h 1)) (let (h2 (if (lt x 3) A B)) (h2 x 1))))"),
++    ("eta-expanded-param", "(lam (x) (let (ap (lam (f) (f x 1))) (add (ap (lam (u v) (A u v))) (ap B))))"),
++    ("in-a-loop", "(lam (x) ((rec r (i h) (if (le i 0) (h x 1) (r (sub i 1) (if (lt i 2) A B)))) 3 A))"),
++    ("loop-carried-swap", "(lam (x) ((rec r (i f g) (if (le i 0) (f x 1) (r (sub i 1) g f))) 3 A B))"),
++];
++
++fn templates() -> Vec<(String, usize, String)> {
++    let mut out = vec![];
++    for (sn, site) in SITES2 {
++        for (an, a) in VARIANTS2 {
++            for (bn, b) in VARIANTS2 {
++                out.push((site.replace('A', a).replace('B', b), 1, format!("{sn}/{an}/{bn}")));
++            }
++        }
++    }
++    out
++}
++
++// ---------------------------------------------------------------------------------------------------------------------
++// the harness
++
++type Answer = Result<i64, EvalError>;
++
++fn same(a: &Answer, b: &Answer) -> bool {
++    a == b || (a.is_err() && b.is_err())
++}
++
++fn shown(r: &Answer) -> String {
++    match r {
++        Ok(n) => n.to_string(),
++        Err(e) => format!("ERR({e:?})"),
++    }
++}
++
++fn battery(arity: usize) -> Vec<Vec<i64>> {
++    match arity {
++        1 => [-6, -3, -2, -1, 0, 1, 2, 3, 4, 5, 9, 1000, i64::MAX, i64::MIN].iter().map(|&v| vec![v]).collect(),
++        _ => {
++            let vs = [-3, -1, 0, 1, 2, 3, 5, i64::MAX];
++            vs.iter().flat_map(|&a| vs.iter().map(move |&b| vec![a, b])).collect()
++        }
++    }
++}
++
++#[derive(Default)]
++struct Tally {
++    c: BTreeMap<String, u64>,
++    /// A few examples per key (the first ones seen by this worker).
++    ex: BTreeMap<String, Vec<String>>,
++    findings: Vec<String>,
++    seen: HashSet<u64>,
++    /// Distinct (term, route, owner, ordinal) crossed sites.
++    crossed: HashSet<(u64, u8, usize, usize)>,
++}
++
++impl Tally {
++    fn bump(&mut self, k: impl Into<String>) {
++        *self.c.entry(k.into()).or_default() += 1;
++    }
++    fn add(&mut self, k: impl Into<String>, n: u64) {
++        *self.c.entry(k.into()).or_default() += n;
++    }
++    fn example(&mut self, k: &str, src: &str) {
++        let v = self.ex.entry(k.to_string()).or_default();
++        v.push(src.to_string());
++        v.sort_by_key(|s| (s.len(), s.clone()));
++        v.dedup();
++        v.truncate(2);
++    }
++    fn merge(&mut self, o: Tally) {
++        for (k, v) in o.c {
++            *self.c.entry(k).or_default() += v;
++        }
++        for (k, v) in o.ex {
++            let e = self.ex.entry(k).or_default();
++            e.extend(v);
++            e.sort_by_key(|s| (s.len(), s.clone()));
++            e.dedup();
++            e.truncate(2);
++        }
++        self.findings.extend(o.findings);
++        self.seen.extend(o.seen);
++        self.crossed.extend(o.crossed);
++    }
++}
++
++struct Worker {
++    engine: wasmtime::Engine,
++    t: Tally,
++    /// Run ill-typed terms too (the positive control: the search must see a disagreement the typing check normally hides).
++    lenient: bool,
++}
++
++fn verdict_label(v: &Verdict) -> String {
++    match v {
++        Verdict::Accepted => "accepted".into(),
++        Verdict::Rejected(l, _) => format!("rejected.{l:?}"),
++        Verdict::NotCovered(w) => {
++            let w: String = w.chars().filter(|c| !c.is_ascii_digit()).take(40).collect();
++            format!("notcovered.{w}")
++        }
++    }
++}
++
++fn run_wasm(engine: &wasmtime::Engine, frag: &crate::jit::compile::CompiledFragment, tuples: &[Vec<i64>]) -> Vec<Answer> {
++    let bytes = wat::parse_str(frag.wat()).expect("valid wat");
++    let module = wasmtime::Module::new(engine, &bytes).unwrap();
++    let mut store = wasmtime::Store::new(engine, ());
++    let instance = wasmtime::Instance::new(&mut store, &module, &[]).unwrap();
++    let func = instance.get_func(&mut store, "f").unwrap();
++    let hp = instance.get_global(&mut store, "hp");
++    tuples
++        .iter()
++        .map(|args| {
++            if let Some(hp) = hp {
++                hp.set(&mut store, wasmtime::Val::I32(0)).unwrap();
++            }
++            let a: Vec<wasmtime::Val> = args.iter().map(|&x| wasmtime::Val::I64(x)).collect();
++            let mut out = [wasmtime::Val::I64(0)];
++            func.call(&mut store, &a, &mut out).map_err(|_| EvalError::Trap)?;
++            match out[0] {
++                wasmtime::Val::I64(n) => Ok(n),
++                _ => Err(EvalError::TypeError),
++            }
++        })
++        .collect()
++}
++
++/// A lambda position's chain of bare parameters and whether it is a `rec`.
++fn chain_of(s: &TermStore, h: Hash) -> (usize, bool) {
++    let (mut t, is_rec) = match s.resolve(h) {
++        Term::Rec(i) => (*i, true),
++        _ => (h, false),
++    };
++    let mut n = 0;
++    while let Term::Abs(b) = s.resolve(t) {
++        n += 1;
++        t = *b;
++    }
++    (n, is_rec)
++}
++
++impl Worker {
++    fn process(&mut self, src: &str, arity: usize, label: &str) {
++        let mut s = TermStore::new();
++        let Ok(h) = crate::lang::syntax::parse(&mut s, src) else {
++            self.t.bump("parse_error");
++            self.t.example("parse_error", src);
++            return;
++        };
++        let key = {
++            let mut hs = std::collections::hash_map::DefaultHasher::new();
++            crate::lang::syntax::print(&s, h).hash(&mut hs);
++            hs.finish()
++        };
++        self.t.bump("generated");
++        self.t.add("source_bytes", src.len() as u64);
++        if !self.t.seen.insert(key) {
++            self.t.bump("duplicate");
++            return;
++        }
++        let typed = crate::verify::typing::well_typed(&s, h, arity).is_some();
++        if !typed {
++            self.t.bump("ill_typed");
++            self.t.bump(format!("by.{label}|ill_typed"));
++            self.t.example("ill_typed", src);
++            if !self.lenient {
++                return;
++            }
++        } else {
++            self.t.bump("well_typed");
++            if src.contains("(rec ") {
++                self.t.bump("well_typed_with_rec");
++            }
++        }
++        let tuples = battery(arity);
++        let want: Vec<Answer> = tuples.iter().map(|a| apply_term(&s, h, a)).collect();
++        if want.iter().any(|w| w.is_err()) {
++            self.t.bump("interp_fails_on_some_input");
++            self.t.example("interp_fails_on_some_input", src);
++        }
++        let routes = std::env::var("TATIC_M1_ROUTES").unwrap_or_else(|_| "dp".into());
++        for route in 0u8..2 {
++            if !routes.contains(if route == 0 { 'd' } else { 'p' }) {
++                continue;
++            }
++            let rn = if route == 0 { "direct" } else { "pipeline" };
++            let t0 = std::time::Instant::now();
++            let compiled = if route == 0 {
++                crate::jit::compile::try_compile_why(&s, h).map(|frag| crate::jit::compile::Compiled { frag, specialised: None })
++            } else {
++                crate::jit::compile::compile_specialised_why(&s, h)
++            };
++            self.t.add(format!("time_us.{rn}.compile"), t0.elapsed().as_micros() as u64);
++            let c = match compiled {
++                Ok(c) => c,
++                Err(d) => {
++                    self.t.bump(format!("{rn}.declined.{d:?}"));
++                    self.t.bump(format!("by.{label}|{rn}.declined"));
++                    self.t.example(&format!("{rn}.declined.{d:?}"), src);
++                    continue;
++                }
++            };
++            if c.specialised.is_some() {
++                self.t.bump(format!("{rn}.rewritten"));
++            }
++            if c.frag.arity != arity {
++                self.t.bump(format!("{rn}.arity_mismatch"));
++                continue;
++            }
++            let (gs, gh) = match &c.specialised {
++                Some((st, t)) => (st, *t),
++                None => (&s, h),
++            };
++            let t0 = std::time::Instant::now();
++            let v = gate_within(MAX_GATE_WORK, tatic_wasm::wasm::table(), gs, gh, &c.frag);
++            self.t.add(format!("time_us.{rn}.gate"), t0.elapsed().as_micros() as u64);
++            self.t.bump(format!("{rn}.{}", verdict_label(&v)));
++            if !matches!(v, Verdict::Accepted) {
++                if matches!(v, Verdict::Rejected(..)) {
++                    self.t.findings.push(format!("REJECTED on {rn} ({}): {src}", verdict_label(&v)));
++                }
++                continue;
++            }
++            // accepted and well typed: the compiled answers against the interpreter's
++            let got = run_wasm(&self.engine, &c.frag, &tuples);
++            let dis: Vec<String> = tuples
++                .iter()
++                .zip(got.iter().zip(&want))
++                .filter(|(_, (g, w))| !same(g, w))
++                .map(|(a, (g, w))| format!("{a:?}: compiled {} vs interp {}", shown(g), shown(w)))
++                .collect();
++            self.t.add(format!("{rn}.accepted.inputs_compared"), tuples.len() as u64);
++            if !dis.is_empty() {
++                self.t.bump(format!("{rn}.accepted.DISAGREES"));
++                let reading = closures(gs, gh).map_or("declined".to_string(), |r| crate::gate::reach::probe_extra(&r));
++                self.t.findings.push(format!(
++                    "DISAGREEMENT ({rn}, accepted, well_typed={typed}): src={src}\n  compiled from: {}\n  reading: {reading}\n  first: {}\n  count: {}",
++                    crate::lang::syntax::print(gs, gh),
++                    dis[0],
++                    dis.len()
++                ));
++            }
++            let t0 = std::time::Instant::now();
++            self.oracle(gs, gh, route, key, src);
++            self.t.add(format!("time_us.{rn}.oracle"), t0.elapsed().as_micros() as u64);
++        }
++    }
++
++    /// The containment oracle on an accepted term: crossings at run time, violations.
++    fn oracle(&mut self, s: &TermStore, h: Hash, route: u8, key: u64, src: &str) {
++        let rn = if route == 0 { "direct" } else { "pipeline" };
++        let Some(reach) = closures(s, h) else {
++            self.t.bump(format!("{rn}.oracle.reading_none"));
++            return;
++        };
++        let k = crate::jit::shape::peel(s, h).map_or(0, |p| p.0);
++        let tuples = grid(k, &inputs(s, h, &[0, 1, 3, 7, 1000], 6));
++        let ck = match check(s, h, &reach, &tuples, 50_000) {
++            Ok(None) => {
++                self.t.bump(format!("{rn}.oracle.too_large"));
++                return;
++            }
++            Ok(Some(c)) => c,
++            Err(e) => {
++                self.t.bump(format!("{rn}.oracle.error"));
++                self.t.findings.push(format!("ORACLE ERROR ({rn}): {e}: {src}"));
++                return;
++            }
++        };
++        self.t.bump(format!("{rn}.oracle.ran"));
++        self.t.add(format!("{rn}.oracle.calls"), ck.calls as u64);
++        self.t.add(format!("{rn}.oracle.sites_hit"), ck.sites_hit as u64);
++        self.t.add(format!("{rn}.oracle.sites_total"), ck.sites_total as u64);
++        if !ck.violations.is_empty() || !ck.width_violations.is_empty() {
++            self.t.bump(format!("{rn}.oracle.VIOLATION"));
++            self.t.findings.push(format!(
++                "ORACLE VIOLATION ({rn}): {} containment, {} width: {src}",
++                ck.violations.len(),
++                ck.width_violations.len()
++            ));
++        }
++        let mut term_crossed = false;
++        for (&(owner, ord), callees) in &ck.site_callees {
++            if callees.len() < 2 {
++                continue;
++            }
++            let info: Vec<(usize, bool, usize)> = callees
++                .iter()
++                .map(|&p| {
++                    let (chain, is_rec) = reach.positions.terms[p].map_or((0, false), |t| chain_of(s, t));
++                    (chain, is_rec, reach.positions.counts[p])
++                })
++                .collect();
++            let chains: BTreeSet<usize> = info.iter().map(|x| x.0).collect();
++            let counts: BTreeSet<usize> = info.iter().map(|x| x.2).collect();
++            if chains.len() < 2 && counts.len() < 2 {
++                continue;
++            }
++            term_crossed = true;
++            let sig = format!("{rn}.crossed_site.chains{chains:?}.counts{counts:?}");
++            if self.t.crossed.insert((key, route, owner, ord)) {
++                self.t.bump(format!("{rn}.crossed_sites"));
++                self.t.bump(sig.clone());
++            }
++            self.t.example(&sig, src);
++        }
++        if term_crossed {
++            self.t.bump(format!("{rn}.terms_with_runtime_crossing"));
++            if src.contains("(rec ") {
++                self.t.bump(format!("{rn}.crossing_terms_with_rec"));
++            }
++            if src.contains("((lam (") {
++                self.t.bump(format!("{rn}.crossing_terms_with_known_call"));
++            }
++        }
++    }
++}
++
++/// `n` terms of `make` over `threads` workers (term `i` goes to worker `i % threads`), each on a checker-sized stack.
++fn drive(n: u64, threads: u64, lenient: bool, make: &(dyn Fn(u64) -> (String, usize, String) + Sync)) -> Tally {
++    let mut total = Tally::default();
++    std::thread::scope(|sc| {
++        let hs: Vec<_> = (0..threads)
++            .map(|t| {
++                std::thread::Builder::new()
++                    .stack_size(tatic_kernel::CHECK_STACK)
++                    .spawn_scoped(sc, move || {
++                        let mut w = Worker { engine: wasmtime::Engine::default(), t: Tally::default(), lenient };
++                        let mut i = t;
++                        while i < n {
++                            let (src, arity, label) = make(i);
++                            if src.len() > 6000 {
++                                w.t.bump("skipped_too_long");
++                            } else {
++                                // a panic in one term (a builder or gate assert) is a finding, not the end of the run
++                                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.process(&src, arity, &label)));
++                                if r.is_err() {
++                                    w.t.bump("PANIC");
++                                    w.t.findings.push(format!("PANIC while processing: {src}"));
++                                }
++                            }
++                            i += threads;
++                        }
++                        w.t
++                    })
++                    .unwrap()
++            })
++            .collect();
++        for h in hs {
++            total.merge(h.join().unwrap());
++        }
++    });
++    total
++}
++
++fn report(what: &str, mut t: Tally) -> Tally {
++    println!("m1\t{what}\tdistinct_terms_union\t{}", t.seen.len());
++    for (k, v) in &t.c {
++        println!("m1\t{what}\t{k}\t{v}");
++    }
++    for (k, v) in &t.ex {
++        for s in v {
++            println!("m1\t{what}\texample\t{k}\t{s}");
++        }
++    }
++    t.findings.sort();
++    for f in &t.findings {
++        println!("m1\t{what}\tFINDING\t{f}");
++    }
++    t
++}
++
++fn env_u64(k: &str, d: u64) -> u64 {
++    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
++}
++
++/// The systematic family: every site template with every ordered pair of variants.
++#[test]
++#[ignore]
++fn m1_templates() {
++    let ts = templates();
++    println!("m1\ttemplates\tcount\t{}", ts.len());
++    let t = report("templates", drive(ts.len() as u64, env_u64("TATIC_M1_THREADS", 4), false, &|i| ts[i as usize].clone()));
++    assert!(t.findings.iter().all(|f| !f.starts_with("DISAGREEMENT")), "a disagreement was found");
++}
++
++/// The random family: `TATIC_M1_N` terms of seed `TATIC_M1_SEED`.
++#[test]
++#[ignore]
++fn m1_generated() {
++    let (seed, n, fuel) = (env_u64("TATIC_M1_SEED", 1), env_u64("TATIC_M1_N", 2000), env_u64("TATIC_M1_FUEL", 5) as u32);
++    let t = report(&format!("gen-seed{seed}"), drive(n, env_u64("TATIC_M1_THREADS", 4), false, &|i| { let (s, k) = generate(seed, i, fuel); (s, k, String::new()) }));
++    assert!(t.findings.iter().all(|f| !f.starts_with("DISAGREEMENT")), "a disagreement was found");
++}
++
++/// A small deterministic run that stays in the default suite: both families' first terms, the generator's well-typedness.
++#[test]
++fn m1_smoke() {
++    let t = drive(40, 2, false, &|i| { let (s, k) = generate(7, i, 4); (s, k, String::new()) });
++    assert_eq!(t.c.get("parse_error").copied().unwrap_or(0), 0, "{:?}", t.ex.get("parse_error"));
++    assert!(t.findings.iter().all(|f| !f.starts_with("DISAGREEMENT")), "{:?}", t.findings);
++}
++
++/// The positive control: the three ILL-typed crossed terms of k3 (T3, T5, T6) are accepted by the gate and wrong, and with the
++/// typing filter off the harness must report each as a disagreement on the direct route (so that it can see one).
++#[test]
++#[ignore]
++fn m1_control_sees_the_ill_typed_disagreements() {
++    let ts = [
++        "(lam (x) (let (f (lam (a) (add a 1))) (let (g (lam (a b) (add a b))) (let (h (if (lt 0 x) f g)) (h x)))))",
++        "(lam (x) (let (f (lam (a) (add a 1))) (add (f x) ((lam (a) (if (lt 0 a) (lam (b c) (add b c)) (lam (b c) (sub b c)))) x 3))))",
++        "(lam (x) (let (g (lam (a b) (add a b))) (let (h (lam (y) (g y))) (h x))))",
++    ];
++    let t = report("control", drive(ts.len() as u64, 1, true, &|i| (ts[i as usize].to_string(), 1, String::new())));
++    let n = t.findings.iter().filter(|f| f.starts_with("DISAGREEMENT (direct, accepted, well_typed=false)")).count();
++    assert_eq!(n, 3, "{:?}", t.findings);
++}
+diff --git a/crates/tatic/src/testing/closure_trace.rs b/crates/tatic/src/testing/closure_trace.rs
+index 2aa0af22..d36a0ab3 100644
+--- a/crates/tatic/src/testing/closure_trace.rs
++++ b/crates/tatic/src/testing/closure_trace.rs
+@@ -748,6 +748,8 @@ pub(crate) struct Checked {
+     pub(crate) forms_reading: usize,
+     /// Sites the runs derived flat.
+     pub(crate) flat_sites: usize,
++    /// Spike m1: for each `(owner, ordinal)` site a call entered, the set of lambda positions the runs entered there.
++    pub(crate) site_callees: std::collections::BTreeMap<(usize, usize), BTreeSet<usize>>,
+ }
+ 
+ /// Runs `entry` on each argument tuple and checks every closure call it makes against `reach`'s class of its site. `Ok(None)`
+@@ -797,6 +799,7 @@ pub(crate) fn check(store: &TermStore, entry: Hash, reach: &Reach, tuples: &[Vec
+         }
+         for c in run.calls.iter().collect::<BTreeSet<_>>() {
+             hit.insert((c.owner, c.ordinal));
++            out.site_callees.entry((c.owner, c.ordinal)).or_default().insert(c.callee);
+             let class = &reach.sites[c.owner][c.ordinal].members;
+             if !class.contains(&c.callee) {
+                 out.violations.push(Violation { args: args.clone(), call: *c, class: class.clone() });

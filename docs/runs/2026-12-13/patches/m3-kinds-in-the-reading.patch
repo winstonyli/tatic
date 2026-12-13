@@ -1,0 +1,589 @@
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 025b1fe8..96b908de 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -11,7 +11,7 @@
+ //! the IR. The compiler may use this reading (`compile::build` runs `closures` first and numbers its positions by it);
+ //! the reverse is what the independence test forbids.
+ //!
+-//! The reading is four passes over the term, in this order:
++//! The reading is five passes over the term, in this order:
+ //!
+ //! 1. The scan (`scan`, `UseCounts`), from syntax alone. A closure value written as a lambda takes `n` parameters when
+ //!    every use of the parameter it is bound to calls it with `n` arguments, or its whole chain when no use says anything.
+@@ -56,7 +56,14 @@
+ //!    one module can hold both. Every hop's argument count must equal the arity of every closure in its head's class,
+ //!    or the reading is `None`: the scan's counts are meant to make this hold, and this is what says it does. A head whose
+ //!    class holds no lambda reaches an empty table of the call's width, not a decline (spec D1): it answers `z` on both
+-//!    sides, which rests on the module being well typed (only an entry parameter's class is empty then).
++//!    sides, and the code traps there.
++//! 5. The kind check (`kinds_agree`, spike m3). The classes say which closures a slot can hold; they say nothing of a
++//!    number, so a closure could reach a place the evaluator wants an `Int` (an operand, a condition, the entry's result)
++//!    through a call the per-hop check finds legal (a partial application is a call of one argument). The walk therefore
++//!    marks the slots that hold a number (a literal, an arithmetic result, an entry parameter: the engine calls the entry
++//!    on `Int`s) or need one (an operand, a condition, the entry's result), and no class may hold a mark and a lambda's
++//!    birth: the reading is `None`. A call whose head's class holds a number and no lambda is not refused (it has an
++//!    empty table and traps, above).
+ //!
+ //! Soundness, by induction on a run: a closure value is born at a lambda occurrence, whose slot is seeded with its
+ //! position; a value moves from one slot to another only along the rules above (a variable read, an `If` arm, a body to
+@@ -67,10 +74,12 @@
+ //! how many parameters a closure takes and so which calls are flat, and a count that does not fit a call's arguments
+ //! fails the per-hop check.
+ //!
+-//! What it rests on. That the value a call's head has is a closure at all, and that a known call or a closure's
+-//! parameter gets the arguments the term gives it: the module is well typed (`verify::typing`, which runs before the gate,
+-//! `jit::prove_install`; its soundness is fuzzed, not proved: PARKED.md, "Closures of more than one arity in one module").
+-//! And that the records have the widths and environment kinds the term implies: `width_check` and, for a lambda used as a
++//! What it rests on. That a known call or a closure's parameter gets the arguments the term gives it (the walk takes only a
++//! saturated known call), and, for the kind check, that every flow of a value is a join the walk makes: a class holds the
++//! births of every value its slots can have, a closure's at its lambda and a number's at a literal, an arithmetic result
++//! or an entry parameter, so a slot whose class has no lambda holds no closure. It no longer rests on the module being
++//! well typed (`verify::typing`) for a closure to stay out of an `Int` place (an inference from the argument and the
++//! tests, not a proof). And that the records have the widths and environment kinds the term implies: `width_check` and, for a lambda used as a
+ //! value, `gate::build`'s `Pointer` record check.
+ //!
+ //! The scan and the walk are tree walks (as `parse`'s is), so each is charged one step per node, `solve` its
+@@ -296,6 +305,9 @@ struct Slots<'a> {
+     /// The value slots whose lambda the scan groups (a count of two or more): a call whose head's class holds one is read
+     /// as one call of all its arguments.
+     marks: Vec<usize>,
++    /// The value slots that hold a number, or that need one: a literal, an arithmetic result, an operand of an operation,
++    /// a condition, and the entry's parameters and result (`kinds_agree`).
++    nums: Vec<usize>,
+     /// What the scan found of the module's lambdas' uses.
+     uses: UseCounts,
+     /// Steps taken so far (`WALK_STEPS`).
+@@ -322,6 +334,9 @@ pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
+     phase_steps(3, fl.steps);
+     fixed?;
+     fl.sites_agree(&nest)?;
++    if !KINDS_OFF.get() && !kf('x') {
++        fl.kinds_agree(&nest)?;
++    }
+     let members = fl.members();
+     let mut sites_w = Vec::with_capacity(fl.fns.len());
+     for w in 0..fl.fns.len() {
+@@ -355,6 +370,22 @@ thread_local! {
+     pub(crate) static PHASE_STEPS: std::cell::Cell<[usize; 4]> = const { std::cell::Cell::new([0; 4]) };
+ }
+ 
++/// Spike m3 variants: the letters of env `TATIC_M3` (default `snp`) switch the parts of the kind check on: `s` number sinks
++/// (operands, conditions, the entry's result), `n` number births (literals, arithmetic results), `p` the entry's
++/// parameters as births, `h` the rule that no call's head holds a number (off by default: such a call has an empty
++/// table); `x` switches the whole check off; `R`, `C` and `O` (mutants for the tests) switch off the sink of the entry's
++/// result, of conditions and of operands.
++fn kf(c: char) -> bool {
++    static FLAGS: std::sync::OnceLock<String> = std::sync::OnceLock::new();
++    FLAGS.get_or_init(|| std::env::var("TATIC_M3").unwrap_or_else(|_| "snp".into())).contains(c)
++}
++
++thread_local! {
++    /// Spike m3 scaffolding: the kind check is off on this thread, so a test can compile a fragment the unchecked reading
++    /// takes and hand it to the checking gate.
++    pub(crate) static KINDS_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
+ fn phase_steps(phase: usize, steps: usize) {
+     let mut p = PHASE_STEPS.get();
+     p[phase] = steps;
+@@ -393,6 +424,7 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+         sites: vec![],
+         order: vec![],
+         marks: vec![],
++        nums: vec![],
+         uses: UseCounts { atom: vec![], deps: vec![], val: vec![], ids: HashMap::new() },
+         steps: 0,
+     };
+@@ -404,6 +436,16 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+     phase_steps(1, fl.steps);
+     solved?;
+     fl.add(entry, None)?;
++    // the entry takes numbers and answers a number (the engine calls it on `Int`s and reads an `Int`)
++    let f0 = &fl.fns[0];
++    let mut entry_nums: Vec<usize> = vec![];
++    if kf('p') {
++        entry_nums.extend(f0.params..f0.params + f0.arity);
++    }
++    if kf('s') && !kf('R') {
++        entry_nums.push(f0.ret);
++    }
++    fl.nums.extend(entry_nums);
+     let mut first = vec![];
+     let mut w = 0;
+     let mut walked = Some(());
+@@ -533,7 +575,10 @@ impl Slots<'_> {
+             let walks = |fl: &mut Self, hs: &[Hash]| hs.iter().map(|&a| fl.walk(w, a, None)).collect::<Option<Vec<usize>>>();
+             Some(match classify(store, h, arity, self_idx) {
+                 Shape::If(c, t, e) => {
+-                    self.walk(w, c, None)?;
++                    let c = self.walk(w, c, None)?;
++                    if kf('s') && !kf('C') {
++                        self.nums.push(c);
++                    }
+                     // the arms of an `If` that is a let's argument or an over-applied head's result are that value
+                     let (t, e) = (self.walk(w, t, scan)?, self.walk(w, e, scan)?);
+                     self.union(t, e);
+@@ -578,11 +623,24 @@ impl Slots<'_> {
+                     if args.len() == m { gret } else { self.call(w, gret, &args[m..])? }
+                 }
+                 Shape::Prim(_, a, b) => {
+-                    walks(self, &[a, b])?;
+-                    self.fresh()
++                    let ops = walks(self, &[a, b])?;
++                    let s = self.fresh();
++                    if kf('s') && !kf('O') {
++                        self.nums.extend(ops);
++                    }
++                    if kf('n') {
++                        self.nums.push(s);
++                    }
++                    s
+                 }
+                 Shape::Var(v) => self.var(w, v)?,
+-                Shape::Lit(_) => self.fresh(),
++                Shape::Lit(_) => {
++                    let s = self.fresh();
++                    if kf('n') {
++                        self.nums.push(s);
++                    }
++                    s
++                }
+                 Shape::Combinator => {
+                     // a `Rec` takes its whole chain, and only where the scan keeps it whole; a lambda takes the scan's count
+                     // (one parameter where nothing says more) and returns what is left of its chain
+@@ -782,6 +840,30 @@ impl Slots<'_> {
+         }
+         Some(())
+     }
++
++    /// Spike m3: no class holds both a closure and a number, and no call's head holds a number. A number is born at a
++    /// literal, an arithmetic result or an entry parameter (`nums`), a closure at a lambda (`seeds`); a value moves along
++    /// the same joins, so the class of a slot holds the births of every value the slot can ever have. A class with a
++    /// closure's birth and a number mark is a slot that can hold either: an operand that gets a closure, an `if` that
++    /// answers a number on one arm and a closure on the other, an entry that answers a closure. A call's head with a
++    /// number mark and no closure is a call of a number. Either way the reading is `None`. A class with no birth at all
++    /// holds no value (dead code).
++    fn kinds_agree(&mut self, nest: &[bool]) -> Option<()> {
++        let members = self.members();
++        let mut numeric = BTreeSet::new();
++        for i in 0..self.nums.len() {
++            let root = self.find(self.nums[i]);
++            (!members.contains_key(&root)).then_some(())?;
++            numeric.insert(root);
++        }
++        for s in (0..self.sites.len()).filter(|_| kf('h')) {
++            for (head, ..) in self.hops(s, nest[s]) {
++                let root = self.find(head);
++                (!numeric.contains(&root)).then_some(())?;
++            }
++        }
++        Some(())
++    }
+ }
+ 
+ /// What the de Bruijn index `i` is bound to in the scan's scope `env` (its last entry is index 0).
+diff --git a/crates/tatic/src/gate/reach/tests.rs b/crates/tatic/src/gate/reach/tests.rs
+index 1da174ae..6702238f 100644
+--- a/crates/tatic/src/gate/reach/tests.rs
++++ b/crates/tatic/src/gate/reach/tests.rs
+@@ -11,7 +11,11 @@ use crate::lang::syntax::parse;
+ fn wide(src: &str) -> Option<Vec<usize>> {
+     let mut s = TermStore::new();
+     let h = parse(&mut s, src).unwrap();
+-    let mut w: Vec<usize> = closures(&s, h)?.positions.counts.into_iter().filter(|&c| c >= 2).collect();
++    // the scan's rules are pinned on terms that are not all well typed, so the kind check (spike m3) is off here
++    KINDS_OFF.set(true);
++    let read = closures(&s, h);
++    KINDS_OFF.set(false);
++    let mut w: Vec<usize> = read?.positions.counts.into_iter().filter(|&c| c >= 2).collect();
+     w.sort_unstable();
+     Some(w)
+ }
+@@ -104,3 +108,67 @@ fn solve_charges_each_pass_and_stops_past_the_step_budget() {
+     let mut steps = WALK_STEPS - 14;
+     assert_eq!(chain().solve(&mut steps), None);
+ }
++
++/// Whether the reading, kind check included, takes the module.
++fn reads(src: &str) -> bool {
++    let mut s = TermStore::new();
++    let h = parse(&mut s, src).unwrap();
++    closures(&s, h).is_some()
++}
++
++/// Spike m3: a class that holds a closure is no operand, no condition and not the entry's result, wherever the closure
++/// comes from (a partial application, a branch, a capture, a callee's argument), so the reading never accepts a closure
++/// word where the evaluator wants an `Int`.
++#[test]
++fn a_closure_never_reaches_an_operand_a_condition_or_the_entrys_result() {
++    for (what, src) in [
++        ("an operand", "(lam (x) (let (f (lam (a) (add a 1))) (add f x)))"),
++        ("an operand, a partial application", "(lam (x) (add ((lam (a b) (add a b)) x) 1))"),
++        ("an operand, a branch of an `if` between arities called", "(lam (x) (let (f (lam (a) (add a 1))) (let (g (lam (a b) (add a b))) (add (let (h (if (lt 0 x) f g)) (h x)) 1))))"),
++        ("a condition", "(lam (x) (let (f (lam (a b) (add a b))) (if (f x) x 1)))"),
++        ("the entry's result, a partial application", "(lam (x) ((lam (a b) (add a b)) x))"),
++        ("the entry's result, through a capture called at another width", "(lam (x) (let (g (lam (a b) (add a b))) (let (h (lam (y) (g y))) (h x))))"),
++        ("the entry's result, an `if` between arities called", "(lam (x) (let (f (lam (a) (add a 1))) (let (g (lam (a b) (add a b))) (let (h (if (lt 0 x) f g)) (h x)))))"),
++        ("a callee's operand, the closure passed in", "(lam (x) (let (g (lam (a) (add a 1))) (g (lam (b) b))))"),
++        ("an operand, one argument too few to an over-applied head", "(lam (x) (let (f (lam (a) (add a 1))) (add (f x) ((lam (a) (if (lt 0 a) (lam (b c) (add b c)) (lam (b c) (sub b c)))) x 3))))"),
++    ] {
++        assert!(!reads(src), "{what}: {src}");
++    }
++}
++
++/// The same shapes with the closure called where it was a closure, and the closures the reading groups, are read.
++#[test]
++fn a_closure_that_is_called_where_it_is_a_closure_is_read() {
++    for (what, src) in [
++        ("a partial application, then called", "(lam (x) (add (let (h ((lam (a b) (add a b)) x)) (h 2)) 1))"),
++        ("an over-application of a one-argument closure", "(lam (x) (let (g (lam (a b) (add a b))) (let (f (lam (a) (if (lt 0 a) (lam (b) (add b 1)) (lam (b) (sub b 1))))) (add (g x 1) (f x 2)))))"),
++        ("a closure in a branch, both called", "(lam (x) (let (h (if (lt 0 x) (lam (a) (add a 1)) (lam (a) (sub a 1)))) (add (h x) 1)))"),
++    ] {
++        assert!(reads(src), "{what}: {src}");
++    }
++}
++
++/// Spike m3: a class that holds a number and a closure is refused even where no operand needs the number: a call through
++/// it that meets the number runs the closure's table on a number (a record pointer that is not one), which does not trap.
++/// The number is born at a literal, an arithmetic result or an entry parameter (the entry is called on `Int`s).
++#[test]
++fn a_class_that_holds_a_number_and_a_closure_is_refused() {
++    for (what, src) in [
++        ("an `if` between a closure and a literal, called", "(lam (x) (let (f (lam (a) (add a 1))) (let (h (if (lt 0 x) f 7)) (h x))))"),
++        ("an `id` used at a number and at a closure", "(lam (x) (let (id (lam (c) c)) (add (id x) ((id (lam (a) (add a 1))) 3))))"),
++        ("a closure handed to the entry's own parameter by a self call", "(rec f (n g) (if (le n 0) (g 1) (f (sub n 1) (lam (a) (add a 1)))))"),
++    ] {
++        assert!(!reads(src), "{what}: {src}");
++    }
++    // the same shapes where the `if` and the `id` keep to one kind are read
++    assert!(reads("(lam (x) (let (f (lam (a) (add a 1))) (let (h (if (lt 0 x) f (lam (b) (sub b 1)))) (h x))))"));
++    assert!(reads("(lam (x) (let (id (lam (c) c)) (add (id x) ((lam (a) (add a 1)) 3))))"));
++}
++
++/// What the check does not refuse, by design (spec D1: a call whose head holds no closure answers `z` on both sides and
++/// the code traps there): a number called, in code that runs or in a dead branch.
++#[test]
++fn a_number_called_is_still_read() {
++    assert!(reads("(lam (x) (let (f (lam (a) (add a 1))) (f x 2)))"));
++    assert!(reads("(lam (x) (x 1))"));
++}
+diff --git a/crates/tatic/src/gate/tests/gate_reach.rs b/crates/tatic/src/gate/tests/gate_reach.rs
+index ac77d10d..b452c0dd 100644
+--- a/crates/tatic/src/gate/tests/gate_reach.rs
++++ b/crates/tatic/src/gate/tests/gate_reach.rs
+@@ -1,7 +1,8 @@
+ //! The gate's own reading of the callee classes (`gate/reach.rs`): a flat module of closures of two widths is
+ //! `Accepted` when its flows keep the widths apart. The ways a call could reach a closure of another width are no longer
+-//! refused by the reading (spike g1 and after): `compile::build` emits them and the gate accepts the emitted module, so the
+-//! well-typed ones are correct and the typing gate stops the rest (`CROSSED` below, k3). The old by-width lowering
++//! refused by the per-hop check (spike g1 and after): `compile::build` emits them and the gate accepts the emitted module
++//! when the term is well kinded, so the well-typed ones are correct; the ones that put a closure where a number is wanted
++//! are refused by the kind check (`reach.rs#kinds_agree`, spike m3: `CROSSED` below). The old by-width lowering
+ //! (`testing::width_reach::by_width`) is still refused by the pairing layer.
+ 
+ use tatic_wasm::machine::Ins;
+@@ -70,28 +71,52 @@ fn a_flat_module_of_two_widths_whose_flows_keep_them_apart_is_accepted_and_insta
+     }
+ }
+ 
++/// Spike m3: ill-typed terms of other shapes than `CROSSED`'s, for the gate's own typing: a number called with too many
++/// arguments, a number called, a closure used as a number (an operand, a condition, the entry's result, an argument the
++/// callee adds), an `id` used at a number and at a closure, an `if` between a number and a closure that is then called.
++const EXTRA: &[(&str, &str)] = &[
++    ("a saturated call's number result called with one more argument", "(lam (x) (let (f (lam (a) (add a 1))) (f x 2)))"),
++    ("the entry's parameter called", "(lam (x) (x 1))"),
++    ("a let-bound number called", "(lam (x) (let (n (add x 1)) (n 2)))"),
++    ("a closure as an operand of add", "(lam (x) (let (f (lam (a) (add a 1))) (add f x)))"),
++    ("a partial application as an if condition", "(lam (x) (let (f (lam (a b) (add a b))) (if (f x) x 1)))"),
++    ("a partial application returned from the entry", "(lam (x) (let (f (lam (a b) (add a b))) (f x)))"),
++    ("the entry's parameter called beside a two-argument closure", "(lam (x) (let (g (lam (a b) (add a b))) (add (g x 1) (x 2))))"),
++    ("a let-bound number called beside a two-argument closure", "(lam (x) (let (g (lam (a b) (add a b))) (let (n (add x 0)) (add (g x 1) (n 2)))))"),
++    ("an id used at a number and at a closure", "(lam (x) (let (id (lam (c) c)) (add (id x) ((id (lam (a) (add a 1))) 3))))"),
++    ("an if between a number and a closure, then called", "(lam (x) (let (f (lam (a) (add a 1))) (let (h (if (lt 0 x) f 7)) (h x))))"),
++    ("a closure passed to a callee that adds it", "(lam (x) (let (g (lam (a) (add a 1))) (g (lam (b) b))))"),
++    ("a partial application of a known two-argument call added", "(lam (x) (add ((lam (a b) (add a b)) x) 1))"),
++];
++
+ /// Which of `CROSSED` is well typed (`verify::typing`), the filter the gate's verdict assumes (`typing::WellTyped`).
+ const CROSSED_TYPED: [bool; 6] = [true, true, false, false, false, false];
+ 
+-/// Each way a call reaches a closure of another width, on what the compiler now emits (k3: the gate no longer declines
+-/// these terms). Per case it pins: `compile::build` takes the term and the reading reads it; the gate `Accepted`s the
+-/// compiler's lowering; whether the term is well typed (cases 1 and 2 are; 3 to 6 are not: a closure word reaches an
+-/// `add` or the result, or the one `id` is used at two types); the `JitEngine` installs exactly the well-typed ones and
+-/// answers like the interpreter on every input; and the old by-width lowering (`unchecked`, not what the compiler emits)
+-/// is still `Rejected(Pairing)`. What it does not pin: that the gate refuses the ill-typed ones. It accepts them (cases 3,
+-/// 5, 6 compile to code that answers a closure word where the interpreter fails); only the typing gate stops them.
++/// Each way a call reaches a closure of another width (k3, m3). Per case it pins: whether the term is well typed (cases 1
++/// and 2 are; 3 to 6 are not: a closure word reaches an `add` or the result, or the one `id` is used at two types); that
++/// the reading reads exactly the well-typed ones (the kind check, `reach.rs#kinds_agree`: the gate alone, without the typing
++/// gate, refuses the others); that the gate `Accepted`s the compiler's lowering of those and says `NotCovered` to a
++/// lowering of the others made with the kind check off; that the `JitEngine` installs exactly the well-typed ones and
++/// answers like the interpreter on every input; and that the old by-width lowering (`unchecked`) is not accepted.
+ #[test]
+ fn every_way_a_call_reaches_a_closure_of_another_width_is_read_and_installed_only_when_well_typed() {
+     for ((what, src), typed) in CROSSED.iter().zip(CROSSED_TYPED) {
+-        let (s, h, frag) = lowered_with(src, checked);
+-        assert!(closures(&s, h).is_some(), "{what}: the reading declines it");
++        // spike m3: the compiler's own lowering exists only where the reading (kinds included) takes the term; for the
++        // rest, lower with the kind check off and hand it to the gate, which must still refuse it
++        let accepted = typed;
++        let (s, h, frag) = lowered_with(src, checked_unkinded);
++        assert_eq!(closures(&s, h).is_some(), accepted, "{what}: the reading");
+         assert_eq!(crate::verify::typing::well_typed(&s, h, 1).is_some(), typed, "{what}: well typed");
+         let v = gate_big(s, h, frag);
+-        assert_eq!(v, Verdict::Accepted, "{what}: the compiler's lowering");
++        if accepted {
++            assert_eq!(v, Verdict::Accepted, "{what}: the compiler's lowering");
++        } else {
++            assert!(matches!(v, Verdict::NotCovered(_)), "{what}: the gate alone: {v:?}");
++        }
+ 
+         let (s, h, frag) = lowered_with(src, unchecked);
+         let v = gate_big(s, h, frag);
+-        assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, _)), "{what}: the by-width lowering: {v:?}");
++        assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, _) | Verdict::NotCovered(_)), "{what}: the by-width lowering: {v:?}");
+ 
+         let mut s = TermStore::new();
+         let h = source(&mut s, src);
+@@ -104,6 +129,14 @@ fn every_way_a_call_reaches_a_closure_of_another_width_is_read_and_installed_onl
+     }
+ }
+ 
++/// The compiler's lowering with the reading's kind check off (spike m3 scaffolding).
++fn checked_unkinded(s: &TermStore, h: crate::lang::term::Hash) -> Option<super::gate::Built> {
++    crate::gate::reach::KINDS_OFF.set(true);
++    let built = checked(s, h);
++    crate::gate::reach::KINDS_OFF.set(false);
++    built
++}
++
+ /// A call whose table is swapped in the accepted module's code reaches the wrong width's set (or a table past the list): the gate refuses it.
+ #[test]
+ fn a_call_with_its_width_swapped_in_an_accepted_module_is_not_accepted() {
+@@ -1030,15 +1063,18 @@ fn k3_crossed_terms_through_the_gate() {
+     use crate::jit::compile::{compile_specialised_why, try_compile_why};
+     const GRID: [i64; 12] = [-1000, -5, -1, 0, 1, 2, 3, 5, 7, 1000, i64::MAX, i64::MIN];
+     let (mut fails, mut oracle_bad, mut ill_typed_gaps) = (vec![], 0usize, Vec::<(&str, &str)>::new());
+-    for (what, src) in CROSSED {
++    for (i, (what, src)) in CROSSED.iter().chain(EXTRA).enumerate() {
++        let (extra, mut ob) = (i >= CROSSED.len(), 0usize);
+         let mut s = TermStore::new();
+         let h = source(&mut s, src);
+         let typed = crate::verify::typing::well_typed(&s, h, 1).is_some();
+         let want: Vec<Answer> = GRID.iter().map(|&x| crate::lang::eval::apply_term(&s, h, &[x])).collect();
+         println!("k3\t{what}\tsource\t{src}\ttyped={typed}\tgrid={GRID:?}\tinterp={}", want.iter().map(shown).collect::<Vec<_>>().join(","));
+         println!("k3\t{what}\tsource-reading\t{}", closures(&s, h).map_or("declined".to_string(), |r| crate::gate::reach::probe_extra(&r)));
+-        println!("k3\t{what}\tsource-oracle\t{}", oracle_line(&s, h, &mut oracle_bad));
++        println!("k3\t{what}\tsource-oracle\t{}", oracle_line(&s, h, &mut ob));
+         for route in ["direct", "pipeline"] {
++            // spike m3: compile with the unchecked reading, so there is a fragment for the checking gate to refuse
++            crate::gate::reach::KINDS_OFF.set(true);
+             // the term the fragment was compiled from: the source, or the specialiser's or curry's rewrite of it
+             let (gs, gh, frag, from) = if route == "direct" {
+                 match try_compile_why(&s, h) {
+@@ -1068,13 +1104,17 @@ fn k3_crossed_terms_through_the_gate() {
+                     }
+                 }
+             };
++            crate::gate::reach::KINDS_OFF.set(false);
+             println!("k3\t{what}\t{route}\tcompiled from the {from}: {}", crate::lang::syntax::print(&gs, gh));
+             println!("k3\t{what}\t{route}\treading: {}", closures(&gs, gh).map_or("declined".to_string(), |r| crate::gate::reach::probe_extra(&r)));
+-            println!("k3\t{what}\t{route}\toracle: {}", oracle_line(&gs, gh, &mut oracle_bad));
++            println!("k3\t{what}\t{route}\toracle: {}", oracle_line(&gs, gh, &mut ob));
+             if frag.arity != 1 {
+                 println!("k3	{what}	{route}	fragment arity {} (the term's has 1): not run; the JIT serves it interpreted", frag.arity);
+                 let v = gate_big(gs, gh, frag);
+                 println!("k3	{what}	{route}	verdict={v:?}");
++                if route == "direct" && !extra && matches!(v, Verdict::Accepted) != (i < 2) {
++                    fails.push(format!("{what} (direct): verdict {v:?}"));
++                }
+                 continue;
+             }
+             let got = run_fragment(&frag, &GRID);
+@@ -1093,16 +1133,17 @@ fn k3_crossed_terms_through_the_gate() {
+             let v = gate_big(gs, gh, frag);
+             println!("k3\t{what}\t{route}\tcompiled term typed={frag_typed}\tverdict={v:?}");
+             if matches!(v, Verdict::Accepted) && !dis.is_empty() {
+-                // the gate's verdict is sound for a well-typed term only (`typing::WellTyped`): a gap on an ill-typed one
+-                // is recorded, and the engine below must still not install it
++                // spike m3: the gate's own reading refuses what it cannot type, so no Accepted fragment disagrees
+                 println!("k3\t{what}\t{route}\tGATE-ACCEPTS-AND-DISAGREES typed={frag_typed}");
+-                if frag_typed {
+-                    fails.push(format!("{what} ({route}): Accepted, well typed, and disagrees: {dis:?} for {module}"));
+-                } else {
+-                    ill_typed_gaps.push((*what, route));
+-                }
++                fails.push(format!("{what} ({route}): Accepted and disagrees (typed={frag_typed}): {dis:?} for {module}"));
++                ill_typed_gaps.push((*what, route));
++            }
++            // on the direct route the gate alone decides: it accepts exactly CROSSED's first two, which are well typed
++            if route == "direct" && !extra && matches!(v, Verdict::Accepted) != (i < 2) {
++                fails.push(format!("{what} (direct): verdict {v:?}"));
+             }
+         }
++        crate::gate::reach::KINDS_OFF.set(false);
+         for direct in [false, true] {
+             crate::jit::compile::DIRECT.set(direct);
+             let mut jit = JitEngine::new();
+@@ -1126,6 +1167,9 @@ fn k3_crossed_terms_through_the_gate() {
+                 fails.push(format!("{what}: the gate accepts a wrong ill-typed fragment and the engine installed it: {:?}", jit.stats));
+             }
+         }
++        if !extra {
++            oracle_bad += ob;
++        }
+     }
+     println!("k3 ill-typed fragments the gate accepted and that disagree (the typing gate stops them): {ill_typed_gaps:?}");
+     assert!(fails.is_empty(), "{}", fails.join("\n"));
+@@ -1206,3 +1250,149 @@ fn k4_budget_series() {
+         }
+     }
+ }
++
++/// Spike m3: whether each `SHAPES` row's source term is well typed (`verify::typing`), and the reading's answer on it.
++#[test]
++fn m3_shape_types() {
++    for &(name, src, _) in SHAPES {
++        let mut s = TermStore::new();
++        let h = source(&mut s, src);
++        let typed = crate::verify::typing::well_typed(&s, h, 1).is_some();
++        println!("m3shape\t{name}\ttyped={typed}\treads={}", closures(&s, h).is_some());
++    }
++}
++
++/// Spike m3: a random untyped term over literals, variables, `add`/`sub`/`mul`, `if (lt ..)`, one- and two-parameter
++/// lambdas, `let` and calls of one or two arguments (most are ill typed).
++fn m3_gen(rng: &mut tatic_rng::SplitMix64, depth: u32, scope: &[String], next: &mut u32) -> String {
++    let leaf = |rng: &mut tatic_rng::SplitMix64| -> String {
++        if !scope.is_empty() && rng.below(3) > 0 { scope[rng.below(scope.len() as u32) as usize].clone() } else { rng.below(6).to_string() }
++    };
++    if depth == 0 {
++        return leaf(rng);
++    }
++    let mut fresh = |next: &mut u32| {
++        *next += 1;
++        format!("v{next}")
++    };
++    match rng.below(11) {
++        0 => leaf(rng),
++        1 | 2 => {
++            let op = ["add", "sub", "mul"][rng.below(3) as usize];
++            format!("({op} {} {})", m3_gen(rng, depth - 1, scope, next), m3_gen(rng, depth - 1, scope, next))
++        }
++        3 => format!(
++            "(if (lt {} {}) {} {})",
++            m3_gen(rng, depth - 1, scope, next),
++            m3_gen(rng, depth - 1, scope, next),
++            m3_gen(rng, depth - 1, scope, next),
++            m3_gen(rng, depth - 1, scope, next)
++        ),
++        4 | 5 => {
++            let p = fresh(next);
++            let mut sc = scope.to_vec();
++            sc.push(p.clone());
++            format!("(lam ({p}) {})", m3_gen(rng, depth - 1, &sc, next))
++        }
++        6 => {
++            let (p, q) = (fresh(next), fresh(next));
++            let mut sc = scope.to_vec();
++            sc.extend([p.clone(), q.clone()]);
++            format!("(lam ({p} {q}) {})", m3_gen(rng, depth - 1, &sc, next))
++        }
++        7 => {
++            let n = fresh(next);
++            let e = m3_gen(rng, depth - 1, scope, next);
++            let mut sc = scope.to_vec();
++            sc.push(n.clone());
++            format!("(let ({n} {e}) {})", m3_gen(rng, depth - 1, &sc, next))
++        }
++        _ => {
++            let head = m3_gen(rng, depth - 1, scope, next);
++            let args = if rng.below(2) == 0 { 1 } else { 2 };
++            let a: Vec<String> = (0..args).map(|_| m3_gen(rng, depth - 1, scope, next)).collect();
++            format!("({head} {})", a.join(" "))
++        }
++    }
++}
++
++/// Whether some application `(v ..)` of a variable has `v` itself inside it: the shape of a self application, which can
++/// diverge in the interpreter (spike m3's generator skips such terms).
++fn m3_self_applies(src: &str) -> bool {
++    let b = src.as_bytes();
++    let mut i = 0;
++    while i < b.len() {
++        if b[i] == b'(' {
++            let rest = &src[i + 1..];
++            let name: String = rest.chars().take_while(|c| c.is_alphanumeric()).collect();
++            if !name.is_empty() && !["lam", "let", "if", "add", "sub", "mul", "lt"].contains(&name.as_str()) {
++                let mut depth = 1;
++                let mut j = i + 1;
++                while j < b.len() && depth > 0 {
++                    depth += i32::from(b[j] == b'(') - i32::from(b[j] == b')');
++                    j += 1;
++                }
++                let inner = &src[i + 1 + name.len()..j];
++                if inner.split(|c: char| !c.is_alphanumeric()).any(|tok| tok == name) {
++                    return true;
++                }
++            }
++        }
++        i += 1;
++    }
++    false
++}
++
++/// Spike m3 fuzz: `TATIC_M3_N` random terms (seed `TATIC_M3_SEED`), each compiled with the kind check off (so the gate sees
++/// what the unchecked reading emits), run on a grid against the interpreter, and gated (with whatever `TATIC_M3` says: `x`
++/// is the unmodified reading). One row per compiled term: `m3f index typed verdict disagreements source`.
++#[test]
++#[ignore]
++fn m3_fuzz() {
++    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(m3_fuzz_body).unwrap().join().unwrap();
++}
++
++fn m3_fuzz_body() {
++    use crate::jit::compile::try_compile_why;
++    const GRID: [i64; 8] = [-3, -1, 0, 1, 2, 5, 7, 1000];
++    let n: u64 = std::env::var("TATIC_M3_N").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
++    let seed: u64 = std::env::var("TATIC_M3_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
++    let mut rng = tatic_rng::SplitMix64::new(seed);
++    let (mut declined, mut other_arity) = (0usize, 0usize);
++    for i in 0..n {
++        let depth = 2 + rng.below(3);
++        let mut next = 0;
++        let src = format!("(lam (x) {})", m3_gen(&mut rng, depth, &["x".to_string()], &mut next));
++        if m3_self_applies(&src) {
++            continue;
++        }
++        println!("m3f-try	{i}");
++        let mut s = TermStore::new();
++        let Ok(h) = crate::lang::syntax::parse(&mut s, &src) else { continue };
++        let typed = crate::verify::typing::well_typed(&s, h, 1).is_some();
++        crate::gate::reach::KINDS_OFF.set(true);
++        let compiled = try_compile_why(&s, h);
++        crate::gate::reach::KINDS_OFF.set(false);
++        let Ok(frag) = compiled else {
++            declined += 1;
++            continue;
++        };
++        if frag.arity != 1 {
++            other_arity += 1;
++            continue;
++        }
++        let want: Vec<Answer> = GRID.iter().map(|&x| crate::lang::eval::apply_term(&s, h, &[x])).collect();
++        let got = run_fragment(&frag, &GRID);
++        let dis = got.iter().zip(&want).filter(|(g, w)| !same(g, w)).count();
++        let mut s2 = TermStore::new();
++        let h2 = source(&mut s2, &src);
++        let v = gate_big(s2, h2, frag);
++        let v = match v {
++            Verdict::Accepted => "Accepted".to_string(),
++            Verdict::NotCovered(_) => "NotCovered".to_string(),
++            Verdict::Rejected(l, _) => format!("Rejected({l:?})"),
++        };
++        println!("m3f\t{i}\t{typed}\t{v}\t{dis}\t{src}");
++    }
++    println!("m3f-summary\tn={n}\tseed={seed}\tcompile-declined={declined}\tother-arity={other_arity}");
++}

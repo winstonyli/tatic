@@ -621,6 +621,76 @@ scan. A worklist solver was not built. The suite under the tree is 388 passed, 1
 failed before less the replaced test (goldens, work and shape pins, tests of the curried route; messages not
 compared); tatic-wasm 82 passed; `gate/tests/gate_reach.rs` is 1208 lines there, past the limit of 1000.
 
+A search for a well-typed counterexample, and number marks in the reading (2026-12-13, last; two spikes on the tree
+above, nothing landed: `docs/runs/2026-12-13/patches/m1-typed-fuzz.patch` and
+`docs/runs/2026-12-13/patches/m3-kinds-in-the-reading.patch`, each applied after `k4-scan-hardened.patch`; runs
+`2026-12-13-m1-templates4`, `2026-12-13-m1-genA-d-seed11`, `2026-12-13-m1-genB-p-seed12`,
+`2026-12-13-m1-genC-d-seed13-fuel4`, `2026-12-13-m1-genD-d-seed14`, `2026-12-13-m1-control1`,
+`2026-12-13-m1-mutant1-gen` to `-mutant4-gen`, `2026-12-13-m1v-seed14`, `2026-12-13-m3-k3-base2`,
+`2026-12-13-m3-k3-snp`, `2026-12-13-m3-census-base`, `2026-12-13-m3-census-snp`, `2026-12-13-m3-final-suite2`,
+`2026-12-13-v3-census-snp`, `2026-12-13-v3-census-x`, `2026-12-13-v3-fuzz-11` to `-13`, `-21`, `-22`,
+`2026-12-13-v3-mut1` to `-mut3`). The search found no well-typed term that the gate accepts and whose code is
+wrong; that is "none found", not "none exists". Two generators made the terms: 3312 templates (23 kinds of call
+site against 12 ways of writing a closure of type Int to Int to Int, for each of two closures) and a type-directed
+random one (closures in an `if`, in a let, as a parameter, a capture, the result of a `Rec`, partial and
+over-application; entry arity 1 or 2). About 62700 terms, distinct within each run, passed `typing::well_typed`, the check `jit.rs`
+runs before the gate. The gate accepted about 40900 without the specialiser and about 17000 with it (by the rerun
+of one seed, about 0.16% of these are one term counted by two workers; an inference from equal distinct counts),
+and each that was run agreed with the interpreter on every input of a battery (14 inputs at arity 1, 64 at
+arity 2; about 1.6 million comparisons). A fragment whose arity the specialiser changed was not run (not
+counted), and most of the terms accepted with the specialiser are its rewrites, with fewer closures. Crossing was measured,
+not assumed: the containment oracle's own run of the term the gate saw (a trace of the source, not of the
+compiled code) names the lambdas that enter each call site, and a site counts when two of them differ in
+nesting or in count (every one seen differed in nesting). Without the specialiser 10970 accepted terms had such a site (28756 sites); with it 4674 (13201 sites).
+No verdict was `Rejected` and the oracle found no violation. The harness can fail: with the type filter off it
+reports the three wrong terms above (two of three with the specialiser, where the third is not run), and of
+four faults planted in the solver it finds three (in 1364 of 2563 accepted terms, 312 of 2424, and a single
+term of 2420). The fourth, the per-hop width check switched off, changes nothing
+(one run of 3000 terms): at every accepted crossing site all callees have count 1, so the search does not
+exercise the per-hop check. The likely reason, an inference with no instrument behind it, is that the scan's
+meet turns a mixed class into 1. A
+verifier's rerun of one seed reproduced the distinct-term and crossing counts, and about 50 hand terms of its own
+found nothing; it did not rerun the other seeds or the planted faults. Not covered: terms the compiler or the
+gate declines (a `Rec` that returns itself through an over-applying lambda is declined on both routes), entry
+arity above 2, inputs outside the battery, terms over 6000 bytes, the roughly 6% the gate's work budget refuses,
+and the engine end to end with its sample battery.
+
+The second spike makes the reading refuse the three wrong terms itself. Their cause is not a crossing of
+nestings: every count in them is 1, so each call is a legal partial application and the per-hop check passes.
+What is wrong is the kind of a result, which nothing asked: the reading's classes record where closures are born,
+and the places the evaluator reads a number (an operand, an `if` condition, the entry's result) were walked and
+their class dropped. The spike marks those places, and the births of numbers (a literal, an arithmetic result,
+the entry's parameters), on the classes the walk already builds, and after the fixpoint and the per-hop check
+the reading gives nothing when a class holds a lambda's birth and a number mark. It is about 30 lines beside
+about 25 of spike switches, adds no kernel work, and calls nothing of the typing module. Without the specialiser
+the gate accepts the two well-typed crossed terms and answers `NotCovered` for the other four; with it, the
+ill-typed term that was right is rewritten to typed code without closures and accepted, and the captured-closure
+term is again a two-argument fragment that was not run. Over the probe's 1870 rows 20 move from `Accepted` to
+declined, all hand shapes: `typing::well_typed` is false for exactly those 20 and true for the other 18 shapes,
+none of the 1806 census rows moves, and the 1849 rows accepted in both agree in every column (gate work
+148266802 in both). So "no row moves" holds for typed rows only, and cannot hold for a rule that refuses these
+terms. On untyped random terms (no `Rec`, two parameters at most, depth 4 at most, fragments of arity 1) and
+about 70 hand terms, the spike's runs and a verifier's found none that is ill-typed, accepted and wrong; in the
+verifier's five seeds 4911 terms whose code was wrong were all refused. Only fragments of arity 1 were gated;
+the compiled fragments of other arity, about as many, were not. The marks on sinks alone are not enough:
+one term stayed accepted and wrong, where a called class holds a closure and the literal 1 and the code calls
+the number as a record, which does not trap; the number births close it. The rule is not the type check. It
+accepts ill-typed terms that call a number, where the table is empty and the code traps as the interpreter
+fails (seen on input grids only; the lowering was not read for why). It refuses a typed term whose closure sits
+in a dead branch behind a constant condition (4 of about 8900 typed random terms: 1 in the spike's seeds, 3 in
+the verifier's), and, of the 2839 gated ill-typed random terms whose code agreed on the grid in the verifier's
+seeds, 1060 (one function used at a number and at a closure, for one; the other 1779 are accepted). Each part
+of the rule has a test that fails without it by the spike's flag mutants, which were not rerun; the verifier's
+three source mutants cover the whole check and the operand sink. Because
+the compiler shares the reading, these terms are now declined by the compiler and no longer by the type check:
+four tests that expect the old order fail, and the suite is 389 passed, 14 failed against 388 and 10. Not
+proved: that every move of a value is a join the walk makes (`jit/shape.rs` was not audited), on which the
+argument for the rule rests. Not run: accepted fragments of arity other than 1 that the specialiser rewrote.
+Considered and not built: a shape solved by the scan (the scan does not follow a head chosen by an `if` or a
+capture, so it would need the walk's flows and comes to the same rule); refusing any site that closures of two
+nestings reach (it misses the three wrong terms, whose counts are all 1, and refuses the two right ones); and a
+stronger kernel statement (a closure word is a bare integer there, so it needs a tag or a typing predicate).
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so
