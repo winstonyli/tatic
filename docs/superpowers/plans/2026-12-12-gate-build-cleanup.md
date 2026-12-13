@@ -107,13 +107,15 @@ function and a call the gate proves; nothing downstream special-cases it. Reader
 one rewrite with three leaf rules), sized against what D1 leaves.
 **Own plan 2026-12-12** (`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`, draft): the
 spec reads n1 as a rule of the reading with no mode value, and puts that and the `Rec` expansion to the user.
-The expansion's half landed 2026-12-13 (i4, runs `2026-12-13-i4-base-lib`, `2026-12-13-i4-lean-lib`, `2026-12-13-i4-fix-suite`):
+The expansion's half landed 2026-12-13 (i4, runs `2026-12-13-i4-base-lib`, `2026-12-13-i4-lean-lib`, `2026-12-13-i4-final`,
+`2026-12-13-i4-fix-suite`):
 `specialise.rs#curry` records each eta redex when `expand` builds it and emits the `Eta` steps outermost first;
-`contract`, `eta_shape`, the replay and the `R*` list are gone (`specialise.rs` +48/-76, tests +39). Over the lib suite's
-90 distinct curried bases the result term is the same for all; 4 traces differ, in the order of two `Eta` steps and in the
-outer redex's form. A base that holds an expansion's eta redex is found by rewriting and stripping each lambda of the base
-(the first cut compared the base's own hashes and missed a redex whose `Rec` holds an under-application; test added).
-tatic 389 passed. The grouping half is still open.
+`contract`, `eta_shape`, the replay and the `R*` list are gone (`specialise.rs` +47/-76, tests +38). Over the lib suite's
+90 distinct bases handed to `curry` (39 declined before and after, 51 curried) the result term is the same for all; 4
+traces differ, in the order of two `Eta` steps and in the outer redex's form. That comparison is of the first cut, which
+compared the base's own hashes and missed a held redex whose `Rec` holds an under-application (it returned a trace where
+the old code declined); the landed scan rewrites and strips each lambda of the base (an existing test extended with the
+case), and after it only the suites were rerun. tatic 389 passed, tatic-wasm 82. The grouping half is still open.
 
 **SP1. Counters.** Spike, one patch as `m-baseline.patch`, one build of each crate it touches: (a) `shift` work by caller: the walk's name lookups and
 rule scan, `Cx::at` in term building, the law hypotheses, inside `whnf`; (b) pairs `sim` meets twice that `conts` does
@@ -194,8 +196,8 @@ in 7 binaries. PARKED's "One piece memo across `proof_open` calls" is replaced b
 `Ctxt`" (the part left: the statement's own `Ctxt` is trusted and separate).
 Added 2026-12-13 (i6, runs `2026-12-13-i6-ladder2`, `2026-12-13-i6-nomemo`, `2026-12-13-i6-suite`): a test of the memo,
 `prove_work_grows_linearly_in_the_layers_of_diamonds`: kernel work over a ladder of 2, 4 and 6 diamonds is 64956, 125751
-and 195040 (steps 60795 and 69289); with the memo bypassed it is 80149, 280466 and 1000447 and the test fails, while the
-diamond test still passes. tatic-wasm 82 passed.
+and 195040 (increments 60795 and 69289); with the memo bypassed it is 80149, 280466 and 1000447 and the test fails, while
+`prove_takes_a_callee_with_two_callers` still passes. tatic-wasm 82 passed.
 
 **TH4. The doubled walk under a call in one arm.** With a call in one arm the entry's walk goes from 97 steps to 203.
 (checked, run `2026-12-12-m4-misses`) No depth miss was found: of the continuation memo's misses over the whole

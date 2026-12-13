@@ -515,9 +515,70 @@ refusal or agreement tests stop at a path assertion before their own check (a wr
 an ill-typed mixed-arity term, the review-focus shapes); the test of six ways a call reaches a closure of another
 width stops at its first case, so which of the six still refuse is unknown; and the `call_indirect` mutant test
 moved three fixtures' layer counts (no mutant accepted). No test or mutant was written for the new trusted code,
-and no run shows the per-hop check refusing anything. The scan itself has two special cases (a self call handing
+and no run shows the per-hop check refusing anything (one with a planted fault does, below). The scan itself has two special cases (a self call handing
 the parameter back, a pass-through to a literal head's parameter) where one fixpoint over parameter uses should
 stand.
+
+The scan as one fixpoint, and a containment oracle that reads each site (2026-12-13; two spikes on the tree above, as
+patches `docs/runs/2026-12-13/patches/i2-scan-as-fixpoint.patch` and `i3-per-site-oracle.patch`, both cumulative from
+the commit the tree above was a patch on (the first holds the tree above and the solver, the second the oracle too); reader `docs/runs/2026-12-13/scripts/i2_read.py`; hand modules
+`docs/runs/2026-12-13/i2-hand.tsv` and `i3-hand.tsv`; runs `2026-12-13-i2-g1-detail-probe`,
+`2026-12-13-i2-after-probe-directed`, `2026-12-13-i2-hand-directed`, `2026-12-13-i2-tatic-suite-directed`,
+`2026-12-13-i3-containment`, `2026-12-13-i3-census-final`, `2026-12-13-i3-plant-skip`, `2026-12-13-i3-plant-only`,
+`2026-12-13-i3-paths`,
+`2026-12-13-i3-tatic-suite`; kernel work, no timing; nothing landed).
+
+The scan's use counts become one solver. A node is a lambda's parameter or the value its body returns, keyed by the
+lambda's hash; its value is "no use seen", "every use calls it with n arguments" (n of 2 or more) or 1; a use
+lowers a node, a parameter passed on depends on the node it is passed to, and the greatest solution is taken before
+the walk, charged to the walk's step budget. The cases for a hand-back, a pass-through and a closure returned by an
+over-applied head are gone from the use counting. The scan still dispatches on the call head (a parameter, a self
+call, a literal lambda, anything else) and on whether the call is saturated, under- or over-applied, a test the walk
+repeats; the code that reads the solution clamps it against the value's own chain (a `Rec` keeps its whole chain or
+the term is not read); and the value 1 stands both for a call with one argument and for any other use. A first cut that merged the flows as
+equalities read one hand module less grouped than the cases did, so the flows are directed. Over 1876 probe rows no
+column differs from the cases' tree, the per-position counts and per-site forms included, so on the census (1806 of
+the rows) the generality buys nothing; of 6 hand modules written for it, three read more grouped (work 93822 to
+56557, 96844 to 66278, 97584 to 80036) and three the same, one of which (a pass-through and a hand-back) does not
+reach the case it was written for, its head being a bound parameter. The scan grows from about 115 lines to about
+220 (94 to 176 without comments), and it charges the step budget a second time for each node, so a term near the
+budget is refused sooner; none was tried. Lost, by reading the
+code and with no term built for it: the result node is per hash, so two calls of one head over-applied by different
+counts both read 1. Also by reading only: a literal lambda written as the argument of a self call is always read
+count 1, since the walk does not consult the solution there; where the `Rec`'s parameter is called with two or more
+arguments the per-hop check would then refuse the module. The scan has no unit test, and the module's header comment
+still describes the deleted flag. Against the tree rerun today the earlier record changes in two rows: the two terms
+said to cost more are at their old work (41610 and 50959), and 18 rows compile through the curry, not 19 (the
+spike's author puts it to scan fixes later than the recorded run; not checked).
+
+The containment oracle (`testing/closure_trace.rs`) then derives each lambda occurrence's count and each call's form
+from its own evaluation: a first pass runs the finest tree (every lambda value takes one parameter) and records how
+many arguments each call hands the closure it enters, and a second pass rebuilds the tree with those counts and
+checks containment, with a new check that a flat call enters a closure of exactly its argument count. It calls
+none of the reading's scan. It is not wholly independent: where no run enters an occurrence or reaches a site it
+copies the reading's value, so the comparison there is the reading against itself (census: 9,558 of 27,995 counts,
+34.1%, and 2,599 of 15,643 forms, 16.6%); where the reading is finer than the trace it takes the reading's count (3
+occurrences in all runs); and it shares the reading's definition of a count, the number of arguments a closure is
+called with, so a misreading common to both would pass. With the term's own literals added to the argument grid, the census replay (1806 terms) runs closure
+code in 1399 of the 1404 terms that have closure sites and hits 83.3% of the sites (17,971 of 21,579), over 12.7
+million closure calls, with no containment or width violation and no mismatch with the reading; the two
+containment tests pass. Nothing counts the census modules with a flat and a nested call of two or more arguments
+side by side, so that case still rests on hand modules. A planted fault (the first nested call of two or more
+arguments marked flat, the per-hop check skipped) fails the fixture test and 6 of the 14 hand modules (the 8 above
+and the solver's 6), by the comparison of forms, not by containment; the 800 generated terms do not notice it
+(inferred: no such call among them; not checked), and the census replay was not run with it. With the per-hop check
+on, the reading itself refuses the planted terms (10 fixtures and the same 6 modules), the first recorded run in
+which that check refuses anything. One kind of fault was planted, and the plant is not in the patch.
+
+The four tests that stopped at a path assertion, with that assertion turned into a print: the wrong-arity closure off
+the samples, the ill-typed mixed-arity term and the review-focus shapes pass their own assertions, as do two
+agreement tests of the compiler that had failed only in the path helper. The test of six
+ways a call reaches a closure of another width fails in all six: the compiler now accepts each term and the reading
+takes it, and the rejections it sees are of the old by-width lowering, which the compiler no longer emits; no test
+runs the new compiler's output for those six terms through the gate, and the refusal the test pinned has no test
+left. The tatic suite is at 376 passed, 11 failed (18 before the oracle; the 7 gone are the two containment tests
+and five that stopped at a path); 10 of the 11 are goldens, work pins, shape pins and pins of the curried route,
+none a disagreement with the interpreter. tatic-wasm's suite passes (81), its first run on this tree.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

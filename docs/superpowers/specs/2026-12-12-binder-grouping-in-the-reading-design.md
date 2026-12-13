@@ -203,6 +203,14 @@ refusal tests did not reach their assertions, the scan's two special cases want 
 suite was not run. No census module mixes wide flat and wide nested sites (counted by the earlier scan), so that
 case rests on three hand-written modules.
 
+2026-12-13, two more spikes (same finding, "The scan as one fixpoint, and a containment oracle that reads each
+site"): the scan's use counts as one solver read every census row as the cases did and three of six hand modules
+more grouped, at about twice the scan's lines; the containment oracle now derives counts and forms from its own
+runs and finds no violation over the census, though a third of its counts and a sixth of its forms are copied from the reading where no run
+reaches. Still open before the extended scan could land: the six crossed-width terms are now compiled and read, and
+no test puts the new compiler's output for them through the gate; the new trusted code has no unit tests or
+mutants; the goldens and route pins need new expectations.
+
 ## End-state fit
 
 | Change | Where | Replaces | Deletes |
