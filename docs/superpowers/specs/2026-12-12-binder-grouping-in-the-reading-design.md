@@ -14,34 +14,32 @@ block title. Nothing here is built until the user approves it.
 
 ## Open questions for the user (each blocks the stage named; the Decisions block S2 on; recommendation first)
 
-1. (S2) Split `gate/reach.rs`? It was 475 lines at d8f0cb7f; by the patches' line counts the patched file is about 980
-   (not built; scaffolding included), under 1000 but thinly, so a choice. Recommend `gate/reach/scan.rs` for the scan
-   and `UseCounts`.
-2. (S2) Where `min(chain, args)` and the call-head dispatch of the reading and the scan live: in `classify`, with an
+1. (S2) Where `min(chain, args)` and the call-head dispatch of the reading and the scan live: in `classify`, with an
    under-applied `Rec` head read as `OtherCall` (recommended: one spelling for `reach`, `gate`, the builder and the scan,
-   so the scan's second dispatch goes), or in each reader as the patches have it. Changing `classify` reruns the
-   three-reference comparison (block "The number marks audited").
-3. (S3) If the loss count fails: accept the loss (recommended if small), or keep the `I` curry as the fallback (it keeps
-   `id`, `inserted`, `strip`, the `BetaV` half and the `I` decline).
-4. (S1) Take captures by position into S1 (recommended: those sites change once), or into a stage after S2 (S1 is then
-   the counts alone).
+   so the scan's second dispatch goes; S2 then adds the `classify` edit as its own commit, the three-reference rerun
+   (block "The engine without the type check, ...") and its listed wat differences, and `classify` keeps `peel` of the
+   whole chain), or in each reader as the patches have it (S2 then tests the second dispatch).
 
 ## Goals
 
 - No identity is inserted, lifted, called or proved to group binders. Today `specialise.rs#curry` inserts `I = \z. z` per
   non-entry chain so that `shape.rs#peel` stops there: a lifted function and a call the gate proves (block "What a let
-  costs the gate"; plan ID1; measured on the k4 tree). Met at S3: until then the `I` curry still runs.
+  costs the gate"; plan ID1; measured on the k4 tree). Met at S3 if its loss count passes: until then the `I` curry
+  still runs.
 - The grouping is read from the term by the one trusted reading (`gate/reach.rs#closures`). The compiler and the gate
   take each position's count and captures and each call's form from `Positions` and `Reach::nested`; neither decides one.
 - A module that compiles uncurried and flat at d8f0cb7f keeps its module and its wat, except: where the marks refuse a
   typed term the reading does not follow (a dead branch behind a constant condition: 3 of 32,822 terms and 4 of about
-  8900; block "The number marks audited, ..."); a call on a class with no lambda in a flat module, now read nested (none
-  in the census; from the code, not built); and a `Rec` of two or more binders handed to a `Rec` head whose parameter a
-  self call can rebind, which reads count 1, so the reading is `None` until the term is expanded (the one census term
-  known to need it, `d2ddfdb1d7`, compiles without the curry on the k4 tree; block "The scan as one fixpoint, ...").
-  Measured on spike trees only (block "The extended scan built"; the m3 run, 1870 probe rows).
+  8900; blocks "The number marks audited, ..." and "A search for a well-typed counterexample, ..."); a call on a class
+  with no lambda in a flat module, now read nested (none in the census; from the code, not built); a `Rec` of two or
+  more binders handed to a `Rec` head whose parameter a self call can rebind, which reads count 1, so the reading is
+  `None` until the term is expanded (the one census term of that shape, `d2ddfdb1d7`, compiles without the curry on the
+  k4 tree; from a report, no run id recorded); and the accepted losses of S3's count. Gate work and verdicts are unchanged on spike trees (block "The extended scan
+  built"; the m3 run, 1870 probe rows); wat identity is the S2 check.
 
 ## What the code does today (read at d8f0cb7f)
+
+Terms (class, hop, join, birth, `Positions`) are defined in the header comment of `gate/reach.rs` and `docs/TOUR.md`.
 
 - `shape::peel` (over `peel_abs`, which counts every leading `Abs`) is called at seven sites outside `shape.rs`
   (`jit/compile.rs`: `Combinators::register`, `build_unchecked` twice; `gate.rs`: `captures`, `source_fn`, `width_check`;
@@ -61,7 +59,7 @@ block title. Nothing here is built until the user approves it.
    context; an over-applied call's result meets the arguments left over; a lambda used as a value meets `1` in all its
    nodes. What it does not follow reads `1`: the rest of a partly applied chain, the argument of an unknown head, a self
    call in the entry (untested). The scan matches `Term`, with a wildcard arm in its call-head dispatch: one more
-   spelling of `classify`'s cases, without the self-call-first precedence (question 2 removes it). A missed case costs precision, not
+   spelling of `classify`'s cases, without the self-call-first precedence (question 1). A missed case costs precision, not
    soundness, because `sites_agree` follows.
 2. **Solve** (`UseCounts::solve`, o5): the greatest solution of `val[n] = meet(atom[n], val[d] for d in deps[n])` by a
    worklist over reverse edges, at most `3 * (nodes + edges)` steps. A cycle of passes-on keeps its atoms' meet.
@@ -72,7 +70,7 @@ block title. Nothing here is built until the user approves it.
    1; a `Rec` value keeps its whole chain or the reading is `None`. A self call's arguments are read with the owner's own
    nodes (k4's fix of a term the first scan declined). The walk records `Positions::counts` (each position's count, the
    entry last), the grouped value slots (`Slots::marks`) and the number slots (`Slots::nums`).
-4. **Fixpoint** (`Slots::solve(nest)`), after `closures` has chosen each call site's form: flat when its head's class,
+4. **Fixpoint** (`Slots::solve`, per-site forms `nest: &[bool]` in the patch), after `closures` has chosen each call site's form: flat when its head's class,
    from the walk's joins, holds a grouped value, else nested, `(f a) b`. `Reach::nested` records the form of each
    closure call per owner in walk pre-order (a call before the calls of its arguments; a known over-application after
    its saturated part's arguments), not in the emission order of `sites`; the three readers must agree, so a test puts
@@ -85,15 +83,17 @@ block title. Nothing here is built until the user approves it.
 ### Where the count lives and who reads it
 
 `shape::peel_at(store, h, count)` is the one peel of a lambda occurrence: a `Rec` peels whole (`count` must be its
-chain), a lambda takes its first `count` binders (q4's form, pinned by `peel_at_takes_the_first_binders`). Six of the
-seven `peel` sites call it with `Positions::counts`; `Slots::add` takes the walk's own count and produces them.
-`reach.rs` reads whole chains with `peel` and `peel_abs` (six call sites on the s1 tree: the scan's chain lookups,
-`resolve`, the walk), so both stay crate-visible. S1's patch does not exist: it is cut from k4 (counts, `peel_at`) and s1
-(captures).
+chain), a lambda takes its first `count` binders (q4's form, pinned by `peel_at_takes_the_first_binders`). Three of the
+seven `peel` sites call it with `Positions::counts` (`source_fn`, `build_unchecked` twice); three read count and
+captures from `Positions` and peel nothing; `Slots::add` produces them: at S1 it takes the whole chain from
+`peel_abs`, from S2 the walk's own count. `reach.rs` reads whole chains with `peel` and `peel_abs` (eight call sites on
+the s1 tree: the scan's chain lookups, `resolve`, the walk), so both stay crate-visible. The patches for S1 and S2 do not
+exist: S1 is cut from k4 (counts, `peel_at`) and s1 (captures); S2 is k4, m3 and o5 minus S1's hunks, the hunk list
+produced with the plan.
 `captures` draws its position first and `width_check` gains `&Positions`. In `gate.rs#parse` the `CombinatorCall` arm
 checks the position's count against the term's. `gate.rs#Reading` carries `nested: &[bool]` and a form counter beside
 the site counter; `compile.rs#call_unknown` nests by `Reach::nested`; tatic-wasm `Src::apply` reads one class as a flat
-call and one class per argument as nested. `classify` is unchanged in the patches (question 2).
+call and one class per argument as nested. `classify` is unchanged in the patches (question 1).
 
 ### Captures from the reading (s1; block "Captures from the reading, s1")
 
@@ -103,26 +103,21 @@ last, as `counts`; a list depends on the term and its count there, not on the ha
 `free_vars` take it by position: `gate.rs#captures`, `source_fn`, `width_check` and `compile.rs#Combinators::register`
 (through `Combinators::layout(pos)` and a `registered` flag set, which replace the `info` vector and its per-site list
 clones). `free_vars` and `collect_free_vars` become `#[cfg(test)]`, the oracle of the assert in `Slots::add`: a
-production caller fails to compile. Size about the same (gate.rs +20/-21, compile.rs +32/-32).
+production caller fails to compile.
 
 Trust. `reach.rs` imports nothing from `gate.rs` or `compile.rs`; `the_width_check_shares_no_code_with_the_builder`
 passes; `closure_trace.rs` is untouched. The assert found the lists equal to `free_vars` in content and order at 50,546
 lambda positions of the g1 probe; 18 were skipped (memo over 2000 nodes) and rest on code reading. A builder that lays
-every list out reversed is `Rejected(Layer::Walk)` (`a_builder_that_lays_captures_out_in_another_order_than_the_reading_is_rejected`;
-the verifier's variant rejected 5 of 16 hand terms, accepted none wrong). A reading that drops the last capture of a list
-of two or more is declined, never accepted wrong; one hand term panicked under it and not without it (not investigated).
-Not caught: a wrong list that keeps every needed variable, common to builder and gate. Production has one implementation,
-`free_indices` (the more complex), where it had two compared only in test builds.
+every list out reversed is `Rejected(Layer::Walk)` (`a_builder_that_lays_captures_out_in_another_order_than_the_reading_is_rejected`). A
+reading that drops the last capture of a list of two or more is declined, never accepted wrong (one panic: Parked).
+Not caught: a wrong list that keeps every needed variable, common to builder and gate.
 
-Measured on the s1 tree (91c20bbf and the patches, uncommitted; single runs, shared machine). `--lib`: 374 passed, 12
-failed, the same 12 as without s1 (the d8f0cb7f baseline is not recorded). Census replay (1806 rows), both routes,
-byte-identical; the probe's 1869 rows (1848 accepted, 1 `NotCovered`, 20 declined; the m3 run counted 1870 and 1849)
-identical in every column. A chain of 5000 lambdas: `free_vars` visits 37,542,510 in compile and 112,657,555 in the gate
-(three sites) to 0 (by construction); compile 33.8 s to 75-77 ms (test-only differential off). The gate answered
-`NotCovered` (work budget 2097152) in both arms, in 120.7 s before and 2.7-4.5 s after, at d = 5000: the kernel cap bounds
-both, so its speed on a chain it can finish is not shown. Unmeasured: `caps.iter().position` per read in `read_var`,
-`build_read` and `Slots::var` is quadratic in a list's length (from the code). The s1 scaffolding (node counters,
-`ORACLE_CHECKED`, `TATIC_S1_NODIFF`, the `gate4k` timing, the probe print) must not land; the patch still holds it.
+Measured on the full s1 tree (91c20bbf and all patches, uncommitted; single runs, shared machine; block "Captures from
+the reading, s1"), not on S1's tree, so S1 retakes the replay, the probe and the 50,546-position assert count: census
+replay (1806 rows), both routes, byte-identical; the probe's 1869 rows identical in every column; a chain of 5000
+lambdas compiles in 75-77 ms where it took 33.8 s. The gate answered `NotCovered` at the work budget in both arms, so
+its speed on a chain it can finish is not shown. The s1 scaffolding
+(node counters, `ORACLE_CHECKED`, `TATIC_S1_NODIFF`, the `gate4k` timing, the probe print) must not land.
 
 ### Number marks (m3)
 
@@ -134,7 +129,7 @@ a call the per-hop check finds legal (a partial application is a call of one arg
 (block "The six crossed-width terms through the gate, ..."), the reading refuses the three ill-typed ones that compute
 wrong. The direct route accepts the two well typed ones and answers `NotCovered` for the other four; the pipeline route
 also accepts the ill-typed one that is right after the specialiser rewrites it (block "A search for a well-typed
-counterexample, ..."; without the marks the gate accepts the three wrong ones).
+counterexample, ...").
 
 A call whose head's class holds a number and no lambda is left to the empty table's trap on purpose: refusing it moves
 no probe row, fails 20 more tests and buys no soundness (block "The number marks audited, ..."; a PARKED `decided
@@ -143,18 +138,17 @@ against`). It depends on the marks refusing a class that mixes a number and a la
 ### Cost
 
 `WALK_STEPS` charges the scan, the solver, the walk and the fixpoint. The worklist solver (o5) is linear and reads 21800
-levels where the pass solver stopped at 253 (block "The six crossed-width terms through the gate, and the solver's cost").
+levels where the pass solver stopped at 253 (block "The number marks audited, changed-arity fragments run, number-called
+heads, and a worklist solver").
 
 The memo is landed (d8f0cb7f; block "The memo and the hand tests landed", run 2026-12-14-r-t1-memo-chain16000-before):
 a chain of 16000 nested lambdas cost 384,184,024 uncharged `free_vars` visits, now 48,014 steps. With captures by
 position it is the only production implementation. Costs that hold:
 - A chain whose lambdas capture everything (`capall`) is read at d = 100 (20,303 steps), declined at d = 400 to 4000;
-  before, every depth (from the code). Charging captures is intended: the walk allocates their slots. No census row moved; `the_captures_a_chain_holds_are_charged_against_the_walk_budget` (d = 100, 1000) and
-  `a_lambda_occurrence_is_charged_for_the_captures_it_holds` (an exact count) pin it.
-- Steps: the spike tree (k4, o5, q4; 13 steps a level) reads a chain to 20,162 levels, the landed tree (3d+14 steps) to
-  87,000 (t1 verifier: read at 87,000, `None` at 90,000). The compiler declines a tree over `MAX_TREE_NODES` (16,384) before any reading (finding),
-  so a production chain is under 20,162 (inference).
-- Still uncharged: `peel` per occurrence of a shared long chain; PARKED already holds it.
+  before, every depth (from the code). Charging captures is intended: the walk allocates their slots. No census row
+  moved; `the_captures_a_chain_holds_are_charged_against_the_walk_budget` pins it.
+- Steps: 3d+14 for a chain of d levels on the landed tree (same block). The compiler declines a tree
+  over `MAX_TREE_NODES` (16,384) before any reading, so a production chain is at most about 5,460 levels (finding).
 
 ## What is left of the curry
 
@@ -178,24 +172,26 @@ as one fixpoint, and a containment oracle that reads each site") compares counts
 - **Counts are outside the induction.** A count that does not fit a call with an unknown head fails `sites_agree`; a
   known head's count rests on the `want` check in `gate.rs#parse`. Support: the oracle found no containment or width
   violation over the census (block above; the earlier tree, rerun at S2, Checks). Mixed flat and nested modules rest
-  on 3 hand modules and the generated-term searches (block "A search for a well-typed counterexample, ..."); nobody
-  counted census modules with a flat and a nested call side by side (Checks). Not proved.
+  on 3 hand modules and the generated-term searches (block "A search for a well-typed counterexample, ..."); census
+  modules with a flat and a nested call side by side were counted once on the earlier spike's scan (none), not on the
+  built tree (Checks). Not proved.
 - **The marks rest on one premise**: every flow of a value is a join the walk makes, so a slot whose class has no lambda
   holds no closure. Audited, not proved (block "The number marks audited, ..."): 128 hand terms and random terms with
   `Rec`, none accepted and wrong; with the check off, 86 routes of the table of 128 terms (two routes each) and 1840
-  terms of seed 1 are wrong. The random terms have entry and fragment arity 1, and 59% are declined by the compiler.
-  Changed-arity fragments (same block): none accepted wrong, though most ill-typed ones agree only because both sides
-  fail.
+  terms of seed 1 are wrong. The random terms have arity 1; the compiler declines 59%.
+  Changed-arity fragments (same block): none accepted wrong.
 - **The type check is unchanged** (`jit.rs#try_install`: arity, `typing::well_typed`, sample verify, gate). With the
   marks on, removing it and the verify's verdict installs ill-typed fragments, almost all agreeing only by both
   failing, none differing from the interpreter: from random terms without `Rec` (block "The engine without the type
   check, ..."; arity-1, finite grids) and from 120,000 untyped `Rec` terms (block "The untyped `Rec` fuzz through the
   engine, t3": 9,534 installed, 0 differ, 6,987 by both failing; marks off 23,846 installed, 12,389 differ). Only 721
   fragments (20 direct) agree on a value after a `Rec` ran in compiled code; the marks-on arm has no planted-fault
-  control; the run's `BadTrace` finding is on the spike's curry, unchecked on the landed one. An inference.
+  control; the run's `BadTrace` finding (4,545 of 120,000 compiles) is on `expand_recs`, so the landed `expand`
+  likely has it (inference; Checks).
 - **A shared `shape.rs` fault** (three independent references agree with `shape.rs` on every subterm compared; a
-  separate run of 17 planted faults shows what the gate sees; block "The number marks audited, ..."). Captures: see
-  Captures. A shared fault in `classify`, `match_self_call` or `peel` is not seen by the gate alone: `try_compile`'s
+  separate run of 17 planted faults shows what the gate sees; block "The engine without the type check, an open entry
+  refused, `shape.rs` audited, ..."). Captures: see
+  "Captures from the reading". A shared fault in `classify`, `match_self_call` or `peel` is not seen by the gate alone: `try_compile`'s
   translation validation or `ir::check` stops each.
 - **A builder that groups otherwise than the reading** changes the occurrence list or a record's width, so the registry
   comparison or `width_check` fails: `Rejected` (argued from the code). Past `WALK_STEPS` the reading is `None`. The
@@ -205,11 +201,9 @@ as one fixpoint, and a containment oracle that reads each site") compares counts
 
 Proposed 2026-12-14, awaiting the user's confirmation (PARKED and plan ID1 still say "mode of the module"): grouping is
 the extended scan with number marks. Searched: nothing removed; no surveyed project uses it (inference: none in the
-2026-12-12 survey). Cost: `reach.rs` 475 lines (d8f0cb7f) to about 980 (question 1), one audited premise, a flat-call
-benefit measured on six synthetic loops (block "What a flat closure call is worth"). Rivals: plan ID1 (D1) and the
-2026-12-12 version (`git show d8f0cb7f:docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`; run
-2026-12-12-e1-scan6), and the scan without marks (the gate accepts three wrong ill-typed crossed-width terms; only the
-type check keeps them out).
+2026-12-12 survey). Rivals: plan ID1 (D1), and the scan without marks (the gate accepts three wrong ill-typed
+crossed-width terms; only the type check keeps them out: it drops `nums`, `kinds_agree` and their audits, at the cost
+of a gate that is sound only on well-typed terms).
 
 ## End-state fit
 
@@ -217,17 +211,19 @@ type check keeps them out).
 |---|---|---|---|
 | Count per position | `shape.rs#peel_at`, `Positions::counts`; `peel` and `peel_abs` stay for `reach.rs`'s whole-chain reads | `shape::peel` at 7 sites | none; no guard for `peel` (Checks) |
 | Captures by position | `reach.rs#Positions::caps`; `gate.rs#captures`, `source_fn`, `width_check`, `Combinators::layout` read it | `free_vars` at 4 production sites; the `info` list clones, `Combinators.store`, `width_check`'s `store` | `free_vars` and `collect_free_vars` go `cfg(test)`: a production caller no longer compiles, so no text guard |
-| Scan, worklist, `leaf_chain` (`body_scan`, `Slots::marks` are fields) | `gate/reach/scan.rs` (question 1) | module `nest` | `Reach::nest` |
+| Scan, worklist, `leaf_chain` (`body_scan`, `Slots::marks` are fields) | `gate/reach.rs` (about 980 lines patched, derived, not built; splits to `reach/scan.rs` as its own commit when `size_check.sh` fails) | module `nest` | `Reach::nest` |
 | Per-site forms | `Reach::nested`, `gate.rs#Reading`, `call_unknown`, tatic-wasm `Src::apply` | the `nest` flags (`Reach::nest`, `Reading.nest`, `Src::apply`'s parameter) | `nest_calls`, the flags |
 | Per-hop and kind checks | `reach.rs#Slots::sites_agree`, `nums`, `kinds_agree` | `widths_agree` | `widths_agree` |
-| Tests, comments, tour | `reach/tests.rs`; the oracle (`closure_trace.rs`, `closure_containment.rs`: its module `nest` goes); `Reach::unary`'s five call sites re-derived; `Decline::Outside` and `lower_wat.rs` comments; tour entries per stage (Landing) | the tests pinning old declines (to be listed with the plan) | none |
-| Expansion alone | `specialise.rs#expand_recs`, `compile_curried` renamed with its test callers | `curry` | `id`, `inserted`, `strip`, `BetaV` half, `I` decline |
+| Tests, comments, tour | `reach/tests.rs`; the oracle (`closure_trace.rs`, `closure_trace.rs`: `Tracer.nest` goes); `Reach::unary`'s five call sites re-derived; `Decline::Outside` and `lower_wat.rs` comments; tour entries per stage (Landing) | the tests pinning old declines (to be listed with the plan) | none |
+| Expansion alone (S3, if the loss count passes) | `specialise.rs#expand_recs`, `compile_curried` renamed with its test callers | `curry` | `id`, `inserted`, `strip`, `BetaV` half, `I` decline |
+| `classify` (question 1, if recommended) | `jit/shape.rs#classify` takes `min(chain, args)` and the call-head dispatch | the scan's second dispatch | none |
 
 ## Landing
 
-Rebase each patch onto d8f0cb7f. It added the open-entry line to `gate/reach.rs#read` (keep it after the patches'
-`fl.add(entry, None)`), `an_open_entry_is_not_read` and a forged-open-entry test to `gate_reach.rs` (k4, m3 and o5
-append there), and `free_indices` with `Slots::fv` (q4's hunks for them are dropped; `Slots::add(h)` gains the count). The
+Rebase each patch onto d8f0cb7f. f01d9d57 added the open-entry line to `gate/reach.rs#read` (keep it after the patches'
+`fl.add(entry, None)`) and `an_open_entry_is_not_read`; d8f0cb7f added a forged-open-entry test to `gate_reach.rs` (k4,
+m3 and o5 append there), and `free_indices` with `Slots::fv` (q4's hunks for them are dropped; `Slots::add(h)` gains
+the count). The
 plan's task lists (tests to re-derive, mutants per trusted part, what must not land) are written with the plan. Each stage
 updates the docs it makes stale:
 
@@ -238,22 +234,24 @@ updates the docs it makes stale:
 - S2: scan, worklist, per-site forms, `sites_agree`, the marks (m3), builder, gate, `Src::apply` and the oracle
   (containment goes unchecked without it), as one change with no tip between its commits: without the marks the gate
   accepts the three wrong crossed-width terms. `gate/tests/gate_reach.rs` (922 lines at d8f0cb7f, limit
-  1000; the patches took it from 870 to 1472, so about 1524 here; the ignored harnesses stay patches) splits at the
-  `SHAPES` table in the same commit. Gate-alone tests of fragments the marks
+  1000; the patches add about 600 lines, 825 to 1446 on 91c20bbf measured, so about 1525 here, derived; the ignored
+  harnesses stay patches) splits at the `SHAPES` table in the same commit. Gate-alone tests of fragments the marks
   refuse, and `KINDS_OFF`, take a `cfg(test)` parameter of `closures`, not the spike's thread-local. The tour entries
   naming `Reach::nest` and non-unary closures change here (CLAUDE.md's tour rule), and PARKED's and plan ID1's "mode of
-  the module" lines. Goldens and work move; each diff read once, after the marks. Four trusted parts have no test that
-  fails when they are dropped (k4's report): the scan's second dispatch, the `If` context, `resolve`'s `Rec` rule, the
-  entry-`Rec` case; S2 adds them. `mod tests;` goes at the end of `reach.rs` (k4 puts it at line 108, where
+  the module" lines. Goldens and work move; each diff read once, after the marks. Entry gates, counted before S2 and
+  kept as run records: tables per module, census modules with a flat and a nested call side by side (Checks) and the
+  d8f0cb7f wat baseline; a failed count stops S2 for the user's choice. Four trusted parts have no test that fails when
+  they are dropped (found by reading k4's tests, not by mutation; the six mutants k4-mut1 to -mut6 each fail a test):
+  the scan's second dispatch (only if question 1 keeps it), the `If` context, `resolve`'s `Rec` rule, the entry-`Rec`
+  case; S2 adds them (PARKED gets the four if S2 does not land). `mod tests;` goes at the end of `reach.rs` (k4 puts it at line 108, where
   `testing/independence.rs#assert_independent` stops checking, so `the_width_check_shares_no_code_with_the_builder` passed
-  vacuously); the test asserts its region contains `fn closures`, and names `reach/scan.rs` if question 1 splits it. `k3_crossed_terms_through_the_gate` asserts the two well typed accepted and the three wrong
-  refused.
-- S3: k4's switch of `compile_curried` to `expand_recs` and the deletions, after the loss count (Checks). The tour
-  entries for `specialise.rs#curry` and `compile_curried` (and the data flow's step 5) change with it (`tour_check.sh`
+  vacuously); the test asserts its region contains `fn closures`.
+- S3: k4's switch of `compile_curried` to `expand_recs` and the deletions, after the loss count and the `BadTrace`
+  check (Checks); expansion alone lands, and a follow-up deletes it if the count finds no term needing it. The tour entries for `specialise.rs#curry` and `compile_curried` (and the data flow's step 5) change with it (`tour_check.sh`
   fails on renamed cites); it moves the goldens of terms that compile through an `I`. Also `proven.md` ("A curried term
   is typable whenever its base is"), the comment sweeps and the 2026-11-17 curried-rows-as-unary spec.
 - No flag, env var (`TATIC_M3`), thread-local (`PHASE_STEPS`), counter, `#[ignore]` harness or switch of the spikes lands
-  (each stage greps `gate/reach.rs`, `gate.rs`, `jit/shape.rs`, `jit/compile.rs` for them). A seeded slice of the m3 fuzz
+  (each stage greps `crates/tatic/src` for `TATIC_`, `ORACLE_`, `PHASE_STEPS`, `FV_NODES`, `FI_NODES`, `KINDS_OFF`). A seeded slice of the m3 fuzz
   lands as an ordinary test; the full harnesses stay patches.
 
 ## Checks
@@ -261,21 +259,23 @@ updates the docs it makes stale:
 - Answers identical over corpus and census (compiled against interpreter, both routes). For terms that compile uncurried
   and flat at d8f0cb7f, wat byte-identical after S2 against a d8f0cb7f worktree build saved as a run record, the
   marks' refusals, the `Rec`-value terms and calls on lambda-less classes (Goals) listed as expected differences. The
-  oracle's census replay rerun on the final tree, gating: no containment or width violation.
+  oracle's census replay rerun after S2 and again after S3, gating: no containment or width violation.
 - Tables per module (`lower_wat::MAX_TABLES` = 100, a module over it is `TableCap`, which `compile_fuzz.rs` pins at 0)
-  counted over census, corpus and `compile_fuzz` on the spike tree before the plan (the number goes into this spec; the
+  counted over census, corpus and `compile_fuzz` on the spike tree before S2 (the number goes into this spec; the
   per-module maximum was never counted) and on the S2 tree, against d8f0cb7f; a module newly over it is declined as at
-  the cap today: a loss for PARKED, or S2 stops for the user's choice. Tables are one per distinct `{width, members}`
+  the cap today, and S2 stops for the user's choice (as in Landing). Tables are one per distinct `{width, members}`
   class (`lower_wat.rs#table_of`): a nested call of n arguments uses up to n (hops on empty classes share one), a flat
   call used one.
-- Census modules with a flat and a nested call side by side, counted on the spike tree before S2: if none, per-site forms
-  serve only 3 hand modules and generated terms, and a module-wide flag is the rival to test.
+- Census modules with a flat and a nested call side by side, counted on the spike tree before S2 (the earlier scan found
+  none): if none, per-site forms serve only 3 hand modules and generated terms, and a module-wide flag is the rival.
 - Before S3, on a throwaway worktree of the S2 tree with three arms (the `I` curry, expansion alone, no curry; a run
   record): terms that compile in one arm and are declined in another, over the typed generators, the corpus and the
   census, counted, `Rec` values among them (Goals). A class holding two counts compiled through the `I` before and has
-  no fallback after. Pass: none lost in corpus and census, every other loss listed with a PARKED entry; else question 3.
-  If no term needs the expansion, `expand_recs`, `Kind::Eta`, `compile_curried` and its expanded attempts go too
-  (`compile_candidate` keeps two), and the `Rec` terms read `None`, declined.
+  no fallback after. Pass: none lost in corpus and census, every other loss listed with a PARKED entry; else S3 stops and
+  the user chooses. If no term needs the expansion, a follow-up deletes `expand_recs`, `Kind::Eta`, `compile_curried`
+  and its expanded attempts (`compile_candidate` keeps two); the `Rec` terms then read `None`, declined. Before S3 also run the
+  PARKED `BadTrace` entry's minimal terms and the finding's three through the S2 tree's `curry` (the landed expansion): a
+  `BadTrace` there is fixed or declined without `builder_bug` before `expand_recs` becomes the only curry.
 - Gate tests: a module built with another grouping than the reading's is `Rejected`; a nested and a flat site of two or
   more arguments in one module is `Accepted`; of the six crossed-width terms the gate accepts the two well typed.
 - `free_vars` `cfg(test)` (S1) is compiler-guarded. `peel` is not (`reach.rs` keeps whole-chain reads), and no text guard
