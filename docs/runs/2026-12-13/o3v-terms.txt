@@ -1,0 +1,13 @@
+# o3 verifier's own terms
+V1-pap-of-3ary-one-arg :: (lam (x) (let (f (lam (a b c) (add a (sub b c)))) (f x)))
+V2-pap-chosen-by-if :: (lam (x) (let (f (lam (a b) (sub a b))) (let (g (lam (a b) (add a b))) (if (lt x 0) (f x) (g x)))))
+V3-closure-over-param-by-if :: (lam (x) (let (k (mul x x)) (if (lt x 0) (lam (a) (add a k)) (lam (a) (sub a k)))))
+V4-wide-closure-over-param :: (lam (x) (let (k (add x 1)) (lam (a b) (add k (mul a b)))))
+V5-ill-add-two-paps :: (lam (x) (let (f (lam (a b) (add a b))) (add (f x) (f x))))
+V6-ill-compare-pap :: (lam (x) (let (f (lam (a b) (add a b))) (if (lt (f x) 3) 1 2)))
+V7-ill-compare-pap-in-returned-closure :: (lam (x) (let (f (lam (a b c) (add a (add b c)))) (let (g (f x)) (lam (y) (if (lt g y) 1 0)))))
+V8-ill-add-if-of-paps :: (lam (x) (let (f (lam (a b) (add a b))) (add (if (lt 0 x) (f x) (f 1)) 2)))
+V9-ill-hof-3ary-pap-plus-one :: (lam (x) (let (ap (lam (f) (f x))) (add (ap (lam (a b c) (add a (add b c)))) 1)))
+V10-ill-sub-closure-in-returned :: (lam (x) (let (k (lam (a) (add a x))) (lam (b) (sub b k))))
+V11-pap-of-4ary-two-args :: (lam (x) (let (f (lam (a b c d) (add (add a b) (sub c d)))) (f x x)))
+V12-arity2-if-closures-over-params :: (lam (x y) (if (lt x y) (lam (a) (add a x)) (lam (a) (sub a y))))

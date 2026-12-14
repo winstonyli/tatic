@@ -1,0 +1,348 @@
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 96b908de..59936ccd 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -21,7 +21,7 @@
+ //!    literal head (or of a self call) goes to that head's parameter, a body's value to its result node, a saturated
+ //!    call's value to the call's context, an over-applied call's result meets the arguments left over, and a lambda used
+ //!    as a value, whose callers it does not see, meets `1` in all its nodes. `UseCounts::solve` takes the greatest
+-//!    solution by lowering until no node moves, so a cycle of passes-on (a `Rec` handing its parameters back swapped)
++//!    solution with a worklist (a node whose value moved lowers the nodes that depend on it), so a cycle of passes-on (a `Rec` handing its parameters back swapped)
+ //!    keeps the meet of its atoms. Nodes are keyed by the lambda's hash, so every occurrence of one lambda shares them
+ //!    (two calls of one head over-applied by different counts both read `1`). What it does not follow reads `1`: the
+ //!    rest of a partly applied chain, a closure bound to the variable of an unknown head, the argument of an unknown
+@@ -83,7 +83,8 @@
+ //! value, `gate::build`'s `Pointer` record check.
+ //!
+ //! The scan and the walk are tree walks (as `parse`'s is), so each is charged one step per node, `solve` its
+-//! dependencies and nodes per pass, and the fixpoint one per hop of each pass, all against one budget, `WALK_STEPS`;
++//! nodes and dependencies once to build the reverse edges and then one step per node popped and per edge out of it
++//! (at most `3 * (nodes + dependencies)`), and the fixpoint one per hop of each pass, all against one budget, `WALK_STEPS`;
+ //! the reading gives up past it (`free_vars` before it is a tree walk too, uncharged here as in `parse` and the builder):
+ //! a hash-consed doubling term is exponential to walk and the kernel's work budget does not see this module.
+ //!
+@@ -93,7 +94,7 @@
+ //!
+ //! `None` is "cannot show it": the verdict is `NotCovered`, never `Rejected` or `Accepted`.
+ 
+-use std::collections::BTreeSet;
++use std::collections::{BTreeSet, VecDeque};
+ 
+ use hashbrown::HashMap;
+ use tatic_wasm::machine::Dispatch;
+@@ -180,6 +181,7 @@ struct Scan {
+ /// `TOP` (no use says anything) > `n >= 2` (every use is a call of `n` arguments) > `1` (a use of another kind, calls of
+ /// different lengths, or unknown: one parameter), ordered by `meet`. A node's value is the meet of its own uses' counts
+ /// (`atom`) and the values of the nodes it is passed on to (`deps`); `solve` takes the greatest solution.
++#[cfg_attr(test, derive(Clone))]
+ struct UseCounts {
+     atom: Vec<usize>,
+     deps: Vec<Vec<usize>>,
+@@ -240,26 +242,38 @@ impl UseCounts {
+         }
+     }
+ 
+-    /// The greatest solution of `val[n] = meet(atom[n], val[d] for d in deps[n])`: start from the atoms and lower every
+-    /// node to the meet of its dependencies until none moves. Each node is lowered at most twice (`TOP`, a count, `1`),
+-    /// so it stops within `2 * nodes + 1` passes; a cycle of passes-on (a `Rec` handing a parameter to itself) keeps
+-    /// its atoms' meet. Each pass is charged its dependencies against `WALK_STEPS` (`steps`): `None` past it.
++    /// The greatest solution of `val[n] = meet(atom[n], val[d] for d in deps[n])`: start from the atoms and, from every
++    /// node that says something (not `TOP`) and has nodes that depend on it, lower those to the meet with its value,
++    /// queueing each node that moved (and has dependents). A value only goes down (`TOP`, a count, `1`), so a node is lowered and queued at most twice, and
++    /// an edge is looked at once per time its source is popped: `3 * (nodes + edges)` steps at the most, whatever the
++    /// order. A cycle of passes-on (a `Rec` handing a parameter to itself) keeps its atoms' meet. Building the reverse
++    /// edges costs `nodes + edges`, each pop one and one per edge out of it, all against `WALK_STEPS` (`steps`): `None`
++    /// past it.
+     fn solve(&mut self, steps: &mut usize) -> Option<()> {
+         self.val.clone_from(&self.atom);
+-        let edges = self.deps.iter().map(Vec::len).sum::<usize>() + self.val.len();
+-        loop {
+-            *steps += edges;
+-            (*steps <= WALK_STEPS).then_some(())?;
+-            let mut moved = false;
+-            for n in 0..self.val.len() {
+-                let v = self.deps[n].iter().fold(self.val[n], |v, &d| Self::meet(v, self.val[d]));
+-                moved |= v != self.val[n];
+-                self.val[n] = v;
++        let mut users = vec![vec![]; self.val.len()];
++        for (n, ds) in self.deps.iter().enumerate() {
++            for &d in ds {
++                users[d].push(n);
+             }
+-            if !moved {
+-                return Some(());
++        }
++        *steps += self.val.len() + users.iter().map(Vec::len).sum::<usize>();
++        (*steps <= WALK_STEPS).then_some(())?;
++        let mut queue: VecDeque<usize> = (0..self.val.len()).filter(|&n| self.val[n] != TOP && !users[n].is_empty()).collect();
++        while let Some(d) = queue.pop_front() {
++            *steps += 1 + users[d].len();
++            (*steps <= WALK_STEPS).then_some(())?;
++            for &n in &users[d] {
++                let v = Self::meet(self.val[n], self.val[d]);
++                if v != self.val[n] {
++                    self.val[n] = v;
++                    if !users[n].is_empty() {
++                        queue.push_back(n);
++                    }
++                }
+             }
+         }
++        Some(())
+     }
+ 
+     /// What the uses of `(h, k)` say, once the scan is done and solved.
+@@ -364,6 +378,11 @@ impl Reach {
+     }
+ }
+ 
++/// Spike o5: how many readings the worklist solver's answer was compared with the pass-until-stable solver's
++/// (`tests::same_fixpoint`, every reading of a test build).
++#[cfg(test)]
++pub(crate) static SOLVER_CHECKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++
+ thread_local! {
+     /// Spike k4: the steps charged (cumulative) at the end of the scan, `UseCounts::solve`, the walk and the fixpoint of
+     /// the thread's last reading; a phase not reached reads 0.
+@@ -432,7 +451,13 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+     let scanned = fl.scan(entry, UNKNOWN, &mut vec![]);
+     phase_steps(0, fl.steps);
+     scanned?;
++    #[cfg(test)]
++    let unsolved = fl.uses.clone();
+     let solved = fl.uses.solve(&mut fl.steps);
++    #[cfg(test)]
++    if solved.is_some() {
++        tests::same_fixpoint(&unsolved, &fl.uses);
++    }
+     phase_steps(1, fl.steps);
+     solved?;
+     fl.add(entry, None)?;
+diff --git a/crates/tatic/src/gate/reach/tests.rs b/crates/tatic/src/gate/reach/tests.rs
+index 6702238f..ec524772 100644
+--- a/crates/tatic/src/gate/reach/tests.rs
++++ b/crates/tatic/src/gate/reach/tests.rs
+@@ -84,10 +84,75 @@ fn a_literal_lambda_in_a_self_calls_argument_takes_the_parameters_count() {
+     assert_eq!(wide(term), Some(vec![2, 2, 2]));
+ }
+ 
+-/// `solve` charges every pass its dependencies and nodes against `WALK_STEPS`, and gives up past it. A chain of three
+-/// nodes that hand a count down takes three passes (the last finds nothing to lower) of 2 + 3 = 5.
++/// The pass-until-stable solver `UseCounts::solve` replaced (spike o5): lower every node to the meet of its dependencies
++/// until none moves, with no budget. It is the specification the worklist is checked against.
++fn solve_passes(u: &mut UseCounts) {
++    u.val.clone_from(&u.atom);
++    loop {
++        let mut moved = false;
++        for n in 0..u.val.len() {
++            let v = u.deps[n].iter().fold(u.val[n], |v, &d| UseCounts::meet(v, u.val[d]));
++            moved |= v != u.val[n];
++            u.val[n] = v;
++        }
++        if !moved {
++            return;
++        }
++    }
++}
++
++/// Called by `read` on every reading of a test build: the worklist's values are the passes' values, node for node (so
++/// every lambda's and every site's count is the same).
++pub(super) fn same_fixpoint(unsolved: &UseCounts, solved: &UseCounts) {
++    let mut passes = unsolved.clone();
++    solve_passes(&mut passes);
++    assert_eq!(passes.val, solved.val, "the worklist's fixpoint is not the passes'");
++    SOLVER_CHECKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++}
++
++/// The most steps `solve` may charge on a graph: building the reverse edges, then each node popped at most twice with
++/// its edges.
++fn bound(u: &UseCounts) -> usize {
++    3 * (u.val.len() + u.deps.iter().map(Vec::len).sum::<usize>())
++}
++
++/// Random graphs with cycles, self edges and every atom: the worklist's values are the passes', and its steps stay
++/// inside `3 * (nodes + edges)`.
++#[test]
++fn the_worklist_solves_every_random_graph_as_the_passes_do() {
++    let mut s = TermStore::new();
++    let h = parse(&mut s, "(lam (a) a)").unwrap();
++    let mut rng = tatic_rng::SplitMix64::new(5);
++    for round in 0..3000 {
++        let mut u = use_counts();
++        let n = 1 + rng.below(14) as usize;
++        let ids: Vec<usize> = (0..n).map(|k| u.node(h, k)).collect();
++        for &i in &ids {
++            match rng.below(5) {
++                0 => u.flow(i, Ctx::Count(1)),
++                1 => u.flow(i, Ctx::Count(2)),
++                2 => u.flow(i, Ctx::Count(3)),
++                _ => {}
++            }
++            for _ in 0..rng.below(4) {
++                let d = ids[rng.below(n as u32) as usize];
++                u.flow(i, Ctx::Node(d));
++            }
++        }
++        let mut want = u.clone();
++        solve_passes(&mut want);
++        let mut steps = 0;
++        assert_eq!(u.solve(&mut steps), Some(()), "round {round}");
++        assert_eq!(u.val, want.val, "round {round}");
++        assert!(steps <= bound(&u), "round {round}: {steps} steps for {} nodes", u.val.len());
++    }
++}
++
++/// `solve` charges the reverse edges (nodes + edges), each node popped and the edges out of it, against `WALK_STEPS`, and
++/// gives up past it. A chain of three nodes that hand a count down: 3 + 2, then two pops of 2 (the end of the chain has no
++/// dependents, so it is not queued) = 9.
+ #[test]
+-fn solve_charges_each_pass_and_stops_past_the_step_budget() {
++fn solve_charges_each_edge_visit_and_stops_past_the_step_budget() {
+     let mut s = TermStore::new();
+     let h = parse(&mut s, "(lam (a) a)").unwrap();
+     let chain = || {
+@@ -102,13 +167,89 @@ fn solve_charges_each_pass_and_stops_past_the_step_budget() {
+     let mut u = chain();
+     assert_eq!(u.solve(&mut steps), Some(()));
+     assert_eq!(u.val, vec![2, 2, 2]);
+-    assert_eq!(steps, 15);
+-    let mut steps = WALK_STEPS - 15;
++    assert_eq!(steps, 9);
++    let mut steps = WALK_STEPS - 9;
+     assert_eq!(chain().solve(&mut steps), Some(()));
+-    let mut steps = WALK_STEPS - 14;
++    let mut steps = WALK_STEPS - 8;
+     assert_eq!(chain().solve(&mut steps), None);
+ }
+ 
++/// The solver's worst case: every node lowered twice, each with its edges looked at twice. A chain of `d` nodes that hand
++/// a count down, with a source of 3 at its bottom and a source of 2 one hop behind it: the 3 runs up the chain, and the 2
++/// (which meets it as 1) follows one node behind, lowering each node again.
++fn two_waves(d: usize) -> UseCounts {
++    let mut s = TermStore::new();
++    let h = parse(&mut s, "(lam (a) a)").unwrap();
++    let mut u = use_counts();
++    let c: Vec<usize> = (0..d).map(|k| u.node(h, k)).collect();
++    for k in 0..d - 1 {
++        u.flow(c[k], Ctx::Node(c[k + 1]));
++    }
++    let (three, two, delay) = (u.node(h, d), u.node(h, d + 1), u.node(h, d + 2));
++    u.flow(three, Ctx::Count(3));
++    u.flow(two, Ctx::Count(2));
++    u.flow(c[d - 1], Ctx::Node(three));
++    u.flow(c[d - 1], Ctx::Node(delay));
++    u.flow(delay, Ctx::Node(two));
++    u
++}
++
++/// Linear on the family the passes took `d^2` on, and `3 * (nodes + edges)` on the one that hits the bound.
++#[test]
++fn the_worklist_is_linear_and_meets_its_bound_on_the_two_waves() {
++    let steps = |u: &mut UseCounts| {
++        let mut steps = 0;
++        let mut p = u.clone();
++        assert_eq!(u.solve(&mut steps), Some(()));
++        solve_passes(&mut p);
++        assert_eq!(u.val, p.val);
++        steps
++    };
++    for d in [10, 100, 1000, 10000] {
++        let mut u = two_waves(d);
++        let (n, e) = (u.val.len(), u.deps.iter().map(Vec::len).sum::<usize>());
++        let st = steps(&mut u);
++        // every chain node is 1 in the end (the 3 and the 2 meet), and every one was popped twice
++        assert!(u.val[..d].iter().all(|&v| v == 1));
++        assert!(st <= bound(&u), "d={d}: {st} steps");
++        assert!(st >= 3 * (n + e) - 12, "d={d}: {st} steps is not near the bound {}", bound(&u));
++    }
++}
++
++/// `d` lets that hand their parameter to the next, the innermost calling it with two arguments (the family
++/// `gate_reach::k4_budget_series` times); the passes took `4.1 d^2` steps on it and read it only up to 253 levels.
++fn chain_term(d: usize) -> String {
++    let mut body = format!("(add (p{d} x 1) 0)");
++    for i in (0..d).rev() {
++        body = format!("((lam (p{}) {body}) p{i})", i + 1);
++    }
++    format!("(lam (x) ((lam (p0) {body}) (lam (a b) (add a b))))")
++}
++
++/// The chain is read at depths past the passes' limit, in steps linear in the depth, and the closure is read as two
++/// parameters.
++#[test]
++fn a_chain_of_passes_on_is_read_far_past_the_old_limit() {
++    for d in [64, 253, 254, 256, 1250] {
++        let steps = std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn(move || {
++                let mut s = TermStore::new();
++                let h = parse(&mut s, &chain_term(d)).unwrap();
++                KINDS_OFF.set(true);
++                let read = closures(&s, h);
++                let steps = PHASE_STEPS.get()[1];
++                assert!(read.is_some_and(|r| r.positions.counts.iter().filter(|&&c| c == 2).count() == 1), "d={d}");
++                steps
++            })
++            .unwrap()
++            .join()
++            .unwrap();
++        // the scan's and the solver's share of the budget: linear (about 2 d scan steps and 5 d solver steps)
++        assert!(steps < 12 * d + 64, "d={d}: {steps} steps up to the solver");
++    }
++}
++
+ /// Whether the reading, kind check included, takes the module.
+ fn reads(src: &str) -> bool {
+     let mut s = TermStore::new();
+diff --git a/crates/tatic/src/gate/tests/gate_reach.rs b/crates/tatic/src/gate/tests/gate_reach.rs
+index b452c0dd..fa614b55 100644
+--- a/crates/tatic/src/gate/tests/gate_reach.rs
++++ b/crates/tatic/src/gate/tests/gate_reach.rs
+@@ -967,8 +967,9 @@ fn g1_probe() {
+                     Verdict::NotCovered(_) => ("NotCovered".into(), "-".into(), "-".into()),
+                 };
+                 let reach = closures(ps, pt);
++                let st = crate::gate::reach::PHASE_STEPS.get();
+                 let (npos, wide) = reach.as_ref().map_or((0, 0), |r| (r.positions.terms.len(), r.sites.iter().flatten().filter(|d| d.width >= 3).count()));
+-                let extra = reach.as_ref().map_or(String::new(), |r| crate::gate::reach::probe_extra(r));
++                let extra = reach.as_ref().map_or(String::new(), |r| crate::gate::reach::probe_extra(r)) + &format!(" st={},{},{},{}", st[0], st[1], st[2], st[3]);
+                 // the installed answers against the interpreter's, on the engine's own sample battery
+                 let mut jit = JitEngine::new();
+                 let (mut bad, mut n, mut hasher) = (0, 0, std::collections::hash_map::DefaultHasher::new());
+@@ -991,6 +992,7 @@ fn g1_probe() {
+             .unwrap_or_else(|_| format!("g1\t{label}\tpanicked"));
+         println!("{out}");
+     }
++    println!("o5\tsolver-checks\t{}", crate::gate::reach::SOLVER_CHECKS.load(std::sync::atomic::Ordering::Relaxed));
+ }
+ 
+ /// Spike k3: the answers of a compiled fragment of one parameter at each of `xs` (a trap or a non-integer result is an error).
+@@ -1193,11 +1195,19 @@ fn k4_budget_series() {
+         .split(',')
+         .map(|v| v.parse().unwrap())
+         .collect();
+-    for family in ["chain", "breadth"] {
++    // spike o5: env `TATIC_K4_FAMILIES` picks the families (comma separated)
++    let families = std::env::var("TATIC_K4_FAMILIES").unwrap_or_else(|_| "chain,twowave,breadth".into());
++    for family in families.split(',').map(|f| -> &'static str { Box::leak(f.to_string().into_boxed_str()) }) {
+         for &d in &sizes {
+             let d = if family == "breadth" { d * 16 } else { d };
+-            let src = if family == "chain" {
++            let src = if family == "chain" || family == "twowave" {
+                 let mut body = format!("(add (p{d} x 1) 0)");
++                if family == "twowave" {
++                    // spike o5: the innermost parameter is handed to a lambda that calls it with three arguments and, one
++                    // hop later, to one that calls it with two: a 3 runs up the chain and the 1 they meet as follows it a
++                    // node behind, so every node is lowered twice (the worklist's worst case, 3 * (nodes + edges))
++                    body = format!("(add ((lam (q) (q x 1 2)) p{d}) ((lam (r) ((lam (s) (s x 1)) r)) p{d}))");
++                }
+                 for i in (0..d).rev() {
+                     body = format!("((lam (p{}) {body}) p{i})", i + 1);
+                 }
+@@ -1394,5 +1404,6 @@ fn m3_fuzz_body() {
+         };
+         println!("m3f\t{i}\t{typed}\t{v}\t{dis}\t{src}");
+     }
++    println!("o5\tsolver-checks\t{}", crate::gate::reach::SOLVER_CHECKS.load(std::sync::atomic::Ordering::Relaxed));
+     println!("m3f-summary\tn={n}\tseed={seed}\tcompile-declined={declined}\tother-arity={other_arity}");
+ }

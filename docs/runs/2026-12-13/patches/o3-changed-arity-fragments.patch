@@ -1,0 +1,848 @@
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index 51fd293e..13b90710 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -10,3 +10,4 @@ mod toy_table;
+ mod replay;
+ mod closure_containment;
+ mod m1_fuzz;
++mod o3_arity;
+diff --git a/crates/tatic/src/gate/tests/gate_reach.rs b/crates/tatic/src/gate/tests/gate_reach.rs
+index b452c0dd..fee740eb 100644
+--- a/crates/tatic/src/gate/tests/gate_reach.rs
++++ b/crates/tatic/src/gate/tests/gate_reach.rs
+@@ -1343,9 +1343,51 @@ fn m3_self_applies(src: &str) -> bool {
+     false
+ }
+ 
+-/// Spike m3 fuzz: `TATIC_M3_N` random terms (seed `TATIC_M3_SEED`), each compiled with the kind check off (so the gate sees
+-/// what the unchecked reading emits), run on a grid against the interpreter, and gated (with whatever `TATIC_M3` says: `x`
+-/// is the unmodified reading). One row per compiled term: `m3f index typed verdict disagreements source`.
++/// Spike o3: an entry `(lam (x) ..)` whose body is a closure built from random `m3_gen` bodies: a partial application of a
++/// two- or three-parameter lambda, an `if` of closures, a nested lambda, a pipe of calls (untyped, so most are ill typed).
++fn m3_ret_entry(rng: &mut tatic_rng::SplitMix64, depth: u32, next: &mut u32) -> String {
++    let d = depth.max(1);
++    let mut fresh = |next: &mut u32| {
++        *next += 1;
++        format!("v{next}")
++    };
++    let sc = |names: &[&String]| -> Vec<String> { std::iter::once("x".to_string()).chain(names.iter().map(|n| (*n).clone())).collect() };
++    let (p, q, r) = (fresh(next), fresh(next), fresh(next));
++    match rng.below(6) {
++        0 => {
++            let g = m3_gen(rng, d, &sc(&[&p, &q]), next);
++            format!("(lam (x) (let (f (lam ({p} {q}) {g})) (f x)))")
++        }
++        1 => {
++            let g = m3_gen(rng, d, &sc(&[&p, &q]), next);
++            format!("(lam (x) ((lam ({p} {q}) {g}) x))")
++        }
++        2 => {
++            let (g1, g2) = (m3_gen(rng, d, &sc(&[&p]), next), m3_gen(rng, d, &sc(&[&q]), next));
++            let (a, b) = (m3_gen(rng, d - 1, &sc(&[]), next), m3_gen(rng, d - 1, &sc(&[]), next));
++            format!("(lam (x) (let (f (lam ({p}) {g1})) (if (lt {a} {b}) f (lam ({q}) {g2}))))")
++        }
++        3 => {
++            let g = m3_gen(rng, d, &sc(&[&p, &q, &r]), next);
++            let a = m3_gen(rng, d - 1, &sc(&[]), next);
++            format!("(lam (x) (let (f (lam ({p} {q} {r}) {g})) (f x {a})))")
++        }
++        4 => {
++            let g = m3_gen(rng, d, &sc(&[&p]), next);
++            format!("(lam (x) (lam ({p}) {g}))")
++        }
++        _ => {
++            let (g1, g2) = (m3_gen(rng, d, &sc(&[&p]), next), m3_gen(rng, d, &sc(&[&q, &r]), next));
++            format!("(lam (x) (let (g (lam ({p}) {g1})) (let (f (lam ({q} {r}) {g2})) (f (g x)))))")
++        }
++    }
++}
++
++/// Spike m3 fuzz, extended by spike o3: `TATIC_M3_N` random terms (seed `TATIC_M3_SEED`; the generator is m3's, unchanged),
++/// each compiled on the routes of `TATIC_M3_ROUTES` (`d` direct, `p` pipeline, default `dp`) with the kind check of the
++/// reading off, whatever arity the fragment has, then (`o3_arity::probe`) run on a grid of its own arity against the
++/// rewrite the gate saw AND the source, and gated with the check off and on. Prints per-key counts (`m3o seed route.fam...`),
++/// the shortest examples of each changed-arity key, and every FINDING (an Accepted fragment, check on, that disagrees).
+ #[test]
+ #[ignore]
+ fn m3_fuzz() {
+@@ -1353,46 +1395,75 @@ fn m3_fuzz() {
+ }
+ 
+ fn m3_fuzz_body() {
+-    use crate::jit::compile::try_compile_why;
++    use std::collections::BTreeMap;
+     const GRID: [i64; 8] = [-3, -1, 0, 1, 2, 5, 7, 1000];
+     let n: u64 = std::env::var("TATIC_M3_N").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
+     let seed: u64 = std::env::var("TATIC_M3_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
++    let routes = std::env::var("TATIC_M3_ROUTES").unwrap_or_else(|_| "dp".into());
++    let ret_pct: u32 = std::env::var("TATIC_M3_RET").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+     let mut rng = tatic_rng::SplitMix64::new(seed);
+-    let (mut declined, mut other_arity) = (0usize, 0usize);
++    let engine = wasmtime::Engine::default();
++    let mut c: BTreeMap<String, u64> = BTreeMap::new();
++    let mut examples: BTreeMap<String, Vec<String>> = BTreeMap::new();
++    let mut findings: Vec<String> = vec![];
+     for i in 0..n {
+         let depth = 2 + rng.below(3);
+         let mut next = 0;
+-        let src = format!("(lam (x) {})", m3_gen(&mut rng, depth, &["x".to_string()], &mut next));
++        // with TATIC_M3_RET > 0 that percent of the terms are closure-returning entries (no extra draw when it is 0: the stream is m3's)
++        let src = if ret_pct > 0 && rng.below(100) < ret_pct {
++            m3_ret_entry(&mut rng, depth, &mut next)
++        } else {
++            format!("(lam (x) {})", m3_gen(&mut rng, depth, &["x".to_string()], &mut next))
++        };
+         if m3_self_applies(&src) {
+             continue;
+         }
+-        println!("m3f-try	{i}");
++        println!("m3f-try\t{i}");
+         let mut s = TermStore::new();
+         let Ok(h) = crate::lang::syntax::parse(&mut s, &src) else { continue };
+-        let typed = crate::verify::typing::well_typed(&s, h, 1).is_some();
+-        crate::gate::reach::KINDS_OFF.set(true);
+-        let compiled = try_compile_why(&s, h);
+-        crate::gate::reach::KINDS_OFF.set(false);
+-        let Ok(frag) = compiled else {
+-            declined += 1;
+-            continue;
+-        };
+-        if frag.arity != 1 {
+-            other_arity += 1;
+-            continue;
++        *c.entry("terms".into()).or_default() += 1;
++        for (route, rn) in [(0u8, "direct"), (1u8, "pipeline")] {
++            if !routes.contains(if route == 0 { 'd' } else { 'p' }) {
++                continue;
++            }
++            let comp = match super::o3_arity::compile(&s, h, route) {
++                Ok(comp) => comp,
++                Err(d) => {
++                    *c.entry(format!("{rn}.declined.{d:?}")).or_default() += 1;
++                    continue;
++                }
++            };
++            *c.entry(format!("{rn}.compiled")).or_default() += 1;
++            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| super::o3_arity::probe(&engine, &s, h, &comp, &GRID, false, route)));
++            let Ok(p) = r else {
++                *c.entry(format!("{rn}.PANIC")).or_default() += 1;
++                findings.push(format!("PANIC {rn} term {i}: {src}"));
++                continue;
++            };
++            p.count(&mut c, rn, 1);
++            if p.frag_arity != 1 || p.rewritten {
++                let key = format!("{rn}.fa{}.rw={}.{}.off={}.on={}.{}", p.frag_arity, p.rewritten, if p.typed_src { "typed" } else { "ill" }, super::o3_arity::label(&p.off), super::o3_arity::label(&p.on), p.class());
++                let ex = examples.entry(key).or_default();
++                ex.push(src.clone());
++                ex.sort_by_key(|e| (e.len(), e.clone()));
++                ex.dedup();
++                ex.truncate(2);
++            }
++            if p.finding() {
++                findings.push(format!("FINDING (seed {seed}, term {i}) {}", p.describe(&src, rn)));
++            }
+         }
+-        let want: Vec<Answer> = GRID.iter().map(|&x| crate::lang::eval::apply_term(&s, h, &[x])).collect();
+-        let got = run_fragment(&frag, &GRID);
+-        let dis = got.iter().zip(&want).filter(|(g, w)| !same(g, w)).count();
+-        let mut s2 = TermStore::new();
+-        let h2 = source(&mut s2, &src);
+-        let v = gate_big(s2, h2, frag);
+-        let v = match v {
+-            Verdict::Accepted => "Accepted".to_string(),
+-            Verdict::NotCovered(_) => "NotCovered".to_string(),
+-            Verdict::Rejected(l, _) => format!("Rejected({l:?})"),
+-        };
+-        println!("m3f\t{i}\t{typed}\t{v}\t{dis}\t{src}");
+     }
+-    println!("m3f-summary\tn={n}\tseed={seed}\tcompile-declined={declined}\tother-arity={other_arity}");
++    for (k, v) in &c {
++        println!("m3o\t{seed}\t{k}\t{v}");
++    }
++    for (k, v) in &examples {
++        for e in v {
++            println!("m3o\t{seed}\texample\t{k}\t{e}");
++        }
++    }
++    for f in &findings {
++        println!("m3o\t{seed}\t{f}");
++    }
++    println!("m3o-summary\tn={n}\tseed={seed}\troutes={routes}\tfindings={}", findings.len());
+ }
+diff --git a/crates/tatic/src/gate/tests/m1_fuzz.rs b/crates/tatic/src/gate/tests/m1_fuzz.rs
+index daa36a8c..88e71909 100644
+--- a/crates/tatic/src/gate/tests/m1_fuzz.rs
++++ b/crates/tatic/src/gate/tests/m1_fuzz.rs
+@@ -388,6 +388,52 @@ impl Gen {
+         }
+     }
+ 
++    /// Spike o3: a partial application whose result type is `ty` (a callee of type `ps -> ty` applied to its `ps`).
++    fn pap(&mut self, ty: &Ty, fuel: u32) -> String {
++        let k = 1 + self.rng.below(2) as usize;
++        let ps: Vec<Ty> = (0..k).map(|_| if self.pct(85) { Ty::Int } else { Ty::fun(Ty::Int, Ty::Int) }).collect();
++        let cty = Ty::spine(&ps, ty.clone());
++        let callee = self.func(&cty, fuel.saturating_sub(1));
++        let a = self.args(&ps, fuel.saturating_sub(1));
++        self.call_text(callee, a)
++    }
++
++    /// Spike o3: the body of an entry that returns a closure of type `ty`, biased to the forms whose compiled arity can
++    /// differ from the entry's: a partial application of a literal or let-bound callee, an `if` of partial applications, a
++    /// closure bound by `let` and returned, an identity call, else anything `func` makes.
++    fn ret_body(&mut self, ty: &Ty, fuel: u32) -> String {
++        match self.rng.below(100) {
++            0..=24 => self.pap(ty, fuel),
++            25..=44 => {
++                let k = 1 + self.rng.below(2) as usize;
++                let ps: Vec<Ty> = (0..k).map(|_| if self.pct(85) { Ty::Int } else { Ty::fun(Ty::Int, Ty::Int) }).collect();
++                let cty = Ty::spine(&ps, ty.clone());
++                let e = self.func(&cty, fuel.saturating_sub(1));
++                let v = self.name("h");
++                self.env.push((v.clone(), cty));
++                let a = self.args(&ps, fuel.saturating_sub(1));
++                self.env.pop();
++                format!("(let ({v} {e}) ({v} {a}))")
++            }
++            45..=54 => {
++                let c = self.cond();
++                let (a, b) = (self.pap(ty, fuel), self.pap(ty, fuel));
++                format!("(if {c} {a} {b})")
++            }
++            55..=64 => {
++                let e = self.func(ty, fuel.saturating_sub(1));
++                let v = self.name("h");
++                format!("(let ({v} {e}) {v})")
++            }
++            65..=69 => {
++                let c = self.name("c");
++                let e = self.func(ty, fuel.saturating_sub(1));
++                format!("((lam ({c}) {c}) {e})")
++            }
++            _ => self.func(ty, fuel),
++        }
++    }
++
+     fn lam_or_func(&mut self, ty: &Ty, fuel: u32, form: Form) -> String {
+         self.lam(ty, fuel, form)
+     }
+@@ -452,8 +498,12 @@ impl Gen {
+     }
+ }
+ 
+-/// Term number `idx` of the stream `seed`: its source and entry arity.
+-fn generate(seed: u64, idx: u64, fuel: u32) -> (String, usize) {
++/// Term number `idx` of the stream `seed`: its source and entry arity. With `ret_pct` > 0 that percent of the terms (spike o3)
++/// return a closure of `m` more `Int` parameters (`Int^m -> Int`, `m` in 1..=3) from the entry body, built by `func`
++/// (a lambda, an `if` of closures, a partial application of a generated callee, a let-bound or identity-called closure, a
++/// `rec`), and the arity returned is the entry's TYPE arity `k + m`, so `well_typed(h, arity)` holds by construction.
++/// With `ret_pct` 0 the stream is the one of spike m1 (no extra random draw).
++fn generate(seed: u64, idx: u64, fuel: u32, ret_pct: u32) -> (String, usize) {
+     let mut g = Gen::new(tatic_rng::mix64(seed ^ tatic_rng::mix64(idx.wrapping_add(1))));
+     let k = if g.pct(70) { 1 } else { 2 };
+     let mut names = vec![];
+@@ -463,10 +513,46 @@ fn generate(seed: u64, idx: u64, fuel: u32) -> (String, usize) {
+         names.push(n);
+     }
+     let fuel = fuel.saturating_sub(1) + g.rng.below(3);
++    if ret_pct > 0 && g.pct(ret_pct) {
++        let m = 1 + g.rng.below(2) as usize + usize::from(g.pct(10));
++        let ty = Ty::spine(&vec![Ty::Int; m], Ty::Int);
++        let body = g.ret_body(&ty, fuel);
++        return (format!("(lam ({}) {body})", names.join(" ")), k + m);
++    }
+     let body = g.int(fuel);
+     (format!("(lam ({}) {body})", names.join(" ")), k)
+ }
+ 
++/// Spike o3: entries that RETURN a closure of the type `Int -> Int -> Int` (`A` or `B` of `VARIANTS2`) in the ways that make
++/// the specialiser or the curry give the fragment more parameters than the entry has; the last field is the entry's type arity.
++const RET_SITES: &[(&str, &str, usize)] = &[
++    ("ret-if", "(lam (x) (if (lt x 3) A B))", 3),
++    ("ret-let-if", "(lam (x) (let (h (if (lt x 3) A B)) h))", 3),
++    ("ret-pap-of-if", "(lam (x) (let (h (if (lt x 3) A B)) (h x)))", 2),
++    ("ret-pap-of-literal-a", "(lam (x) (A x))", 2),
++    ("ret-pap-of-literal-b", "(lam (x) (let (g (B x)) g))", 2),
++    ("ret-id-call", "(lam (x) ((lam (c) c) (if (lt x 3) A B)))", 3),
++    ("ret-pap-through-hof", "(lam (x) (let (ap (lam (f) (f x))) (ap (if (lt x 3) A B))))", 2),
++    ("ret-capturing-eta", "(lam (x) (let (h (if (lt x 3) A B)) (lam (y) (h y x))))", 2),
++    ("ret-capturing-eta-pap", "(lam (x) (let (h (if (lt x 3) A B)) (let (g (h x)) (lam (y) (g y)))))", 2),
++    ("ret-from-rec", "(lam (x) ((rec r (i) (if (le i 0) A (if (lt i 2) B (r (sub i 1))))) (if (lt x 0) 0 (if (lt x 3) 1 2))))", 3),
++    ("ret-pap-of-rec-result", "(lam (x) (let (m (rec r (i) (if (le i 0) A (if (lt i 2) B (r (sub i 1)))))) (m (if (lt x 0) 0 (if (lt x 3) 1 2)) x)))", 2),
++    ("ret-if-of-paps", "(lam (x) (if (lt x 3) (A x) (B 1)))", 2),
++    ("ret-arity2-entry", "(lam (x y) (if (lt x y) (A x) (B y)))", 3),
++];
++
++fn ret_templates() -> Vec<(String, usize, String)> {
++    let mut out = vec![];
++    for (sn, site, arity) in RET_SITES {
++        for (an, a) in VARIANTS2 {
++            for (bn, b) in VARIANTS2 {
++                out.push((site.replace('A', a).replace('B', b), *arity, format!("{sn}/{an}/{bn}")));
++            }
++        }
++    }
++    out
++}
++
+ // ---------------------------------------------------------------------------------------------------------------------
+ // the systematic family
+ 
+@@ -545,10 +631,12 @@ fn shown(r: &Answer) -> String {
+ fn battery(arity: usize) -> Vec<Vec<i64>> {
+     match arity {
+         1 => [-6, -3, -2, -1, 0, 1, 2, 3, 4, 5, 9, 1000, i64::MAX, i64::MIN].iter().map(|&v| vec![v]).collect(),
+-        _ => {
++        2 => {
+             let vs = [-3, -1, 0, 1, 2, 3, 5, i64::MAX];
+             vs.iter().flat_map(|&a| vs.iter().map(move |&b| vec![a, b])).collect()
+         }
++        // spike o3: a battery of the entry's own arity (before, any arity above 1 got pairs, which is vacuous from 3 on)
++        _ => super::o3_arity::tuples(arity, &[-3, -1, 0, 1, 2, 3, 5, i64::MAX]),
+     }
+ }
+ 
+@@ -612,7 +700,7 @@ fn verdict_label(v: &Verdict) -> String {
+     }
+ }
+ 
+-fn run_wasm(engine: &wasmtime::Engine, frag: &crate::jit::compile::CompiledFragment, tuples: &[Vec<i64>]) -> Vec<Answer> {
++pub(super) fn run_wasm(engine: &wasmtime::Engine, frag: &crate::jit::compile::CompiledFragment, tuples: &[Vec<i64>]) -> Vec<Answer> {
+     let bytes = wat::parse_str(frag.wat()).expect("valid wat");
+     let module = wasmtime::Module::new(engine, &bytes).unwrap();
+     let mut store = wasmtime::Store::new(engine, ());
+@@ -696,11 +784,8 @@ impl Worker {
+             }
+             let rn = if route == 0 { "direct" } else { "pipeline" };
+             let t0 = std::time::Instant::now();
+-            let compiled = if route == 0 {
+-                crate::jit::compile::try_compile_why(&s, h).map(|frag| crate::jit::compile::Compiled { frag, specialised: None })
+-            } else {
+-                crate::jit::compile::compile_specialised_why(&s, h)
+-            };
++            // spike o3: compiled with the reading's kind check off, so the gate (check on) sees the closure-returning entries the compiler would refuse
++            let compiled = super::o3_arity::compile(&s, h, route);
+             self.t.add(format!("time_us.{rn}.compile"), t0.elapsed().as_micros() as u64);
+             let c = match compiled {
+                 Ok(c) => c,
+@@ -711,11 +796,27 @@ impl Worker {
+                     continue;
+                 }
+             };
++            self.t.bump(format!("{rn}.compiled"));
+             if c.specialised.is_some() {
+                 self.t.bump(format!("{rn}.rewritten"));
+             }
+-            if c.frag.arity != arity {
+-                self.t.bump(format!("{rn}.arity_mismatch"));
++            let chain_src = crate::jit::shape::peel_abs(&s, h).0;
++            if c.frag.arity != arity || c.frag.arity != chain_src {
++                // spike o3: the fragment's arity is not the entry's (the leading binders of the source) or not the type's:
++                // it is gated (check off and on) and RUN on its own arity, against the rewrite and the source, and the engine is
++                // run on it too. (Before, this was skipped as `arity_mismatch`.)
++                if c.frag.arity != arity {
++                    self.t.bump(format!("{rn}.arity_mismatch"));
++                }
++                let p = super::o3_arity::probe(&self.engine, &s, h, &c, &O3_VALS, true, route);
++                p.count(&mut self.t.c, rn, arity);
++                if p.finding() {
++                    self.t.findings.push(format!("DISAGREEMENT chg ({rn}, declared arity {arity}, well_typed@declared={typed}) {}", p.describe(src, rn)));
++                }
++                if p.rewritten && !p.dis_rw.is_empty() && p.dis_src.is_empty() {
++                    self.t.example(&format!("{rn}.chg.compiled_wrong_vs_rewrite_only"), src);
++                }
++                self.t.example(&format!("{rn}.chg.fa{}.chain{}.type{:?}", p.frag_arity, p.chain_src, p.type_arity), src);
+                 continue;
+             }
+             let (gs, gh) = match &c.specialised {
+@@ -881,6 +982,9 @@ fn report(what: &str, mut t: Tally) -> Tally {
+     t
+ }
+ 
++/// Spike o3: the values the changed-arity fragments are run on.
++const O3_VALS: [i64; 13] = [-6, -3, -2, -1, 0, 1, 2, 3, 5, 9, 1000, i64::MAX, i64::MIN];
++
+ fn env_u64(k: &str, d: u64) -> u64 {
+     std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+ }
+@@ -900,20 +1004,42 @@ fn m1_templates() {
+ #[ignore]
+ fn m1_generated() {
+     let (seed, n, fuel) = (env_u64("TATIC_M1_SEED", 1), env_u64("TATIC_M1_N", 2000), env_u64("TATIC_M1_FUEL", 5) as u32);
+-    let t = report(&format!("gen-seed{seed}"), drive(n, env_u64("TATIC_M1_THREADS", 4), false, &|i| { let (s, k) = generate(seed, i, fuel); (s, k, String::new()) }));
++    let ret = env_u64("TATIC_M1_RET", 0) as u32;
++    let t = report(&format!("gen-seed{seed}"), drive(n, env_u64("TATIC_M1_THREADS", 4), false, &|i| { let (s, k) = generate(seed, i, fuel, ret); (s, k, String::new()) }));
++    assert!(t.findings.iter().all(|f| !f.starts_with("DISAGREEMENT")), "a disagreement was found");
++}
++
++/// Spike o3: the closure-returning templates (`RET_SITES` x `VARIANTS2`^2).
++#[test]
++#[ignore]
++fn m1_ret_templates() {
++    let ts = ret_templates();
++    println!("m1	ret-templates	count	{}", ts.len());
++    let t = report("ret-templates", drive(ts.len() as u64, env_u64("TATIC_M1_THREADS", 4), false, &|i| ts[i as usize].clone()));
+     assert!(t.findings.iter().all(|f| !f.starts_with("DISAGREEMENT")), "a disagreement was found");
+ }
+ 
+ /// A small deterministic run that stays in the default suite: both families' first terms, the generator's well-typedness.
+ #[test]
+ fn m1_smoke() {
+-    let t = drive(40, 2, false, &|i| { let (s, k) = generate(7, i, 4); (s, k, String::new()) });
++    let t = drive(40, 2, false, &|i| { let (s, k) = generate(7, i, 4, 0); (s, k, String::new()) });
++    assert_eq!(t.c.get("parse_error").copied().unwrap_or(0), 0, "{:?}", t.ex.get("parse_error"));
++    assert!(t.findings.iter().all(|f| !f.starts_with("DISAGREEMENT")), "{:?}", t.findings);
++}
++
++/// Spike o3: the closure-returning stream (every term returns a closure): no disagreement on any fragment, whatever its arity, and some
++/// fragments whose arity is not the source entry's are gated and run.
++#[test]
++fn m1_ret_smoke() {
++    let t = drive(60, 2, false, &|i| { let (s, k) = generate(9, i, 3, 100); (s, k, String::new()) });
+     assert_eq!(t.c.get("parse_error").copied().unwrap_or(0), 0, "{:?}", t.ex.get("parse_error"));
+     assert!(t.findings.iter().all(|f| !f.starts_with("DISAGREEMENT")), "{:?}", t.findings);
++    assert!(t.c.get("pipeline.chg.n").copied().unwrap_or(0) > 0, "no changed-arity fragment: {:?}", t.c);
+ }
+ 
+-/// The positive control: the three ILL-typed crossed terms of k3 (T3, T5, T6) are accepted by the gate and wrong, and with the
+-/// typing filter off the harness must report each as a disagreement on the direct route (so that it can see one).
++/// The control of spike m1: the three ILL-typed crossed terms of k3 (T3, T5, T6) were accepted by the gate and wrong; with the
++/// typing filter off the harness reported each as a disagreement on the direct route. On a tree with the number marks
++/// (`reach.rs#kinds_agree`, spike m3) the gate refuses all three, so the control now expects none (`TATIC_M3=x` brings the three back).
+ #[test]
+ #[ignore]
+ fn m1_control_sees_the_ill_typed_disagreements() {
+@@ -924,5 +1050,6 @@ fn m1_control_sees_the_ill_typed_disagreements() {
+     ];
+     let t = report("control", drive(ts.len() as u64, 1, true, &|i| (ts[i as usize].to_string(), 1, String::new())));
+     let n = t.findings.iter().filter(|f| f.starts_with("DISAGREEMENT (direct, accepted, well_typed=false)")).count();
+-    assert_eq!(n, 3, "{:?}", t.findings);
++    let want = if std::env::var("TATIC_M3").is_ok_and(|v| v.contains('x')) { 3 } else { 0 };
++    assert_eq!(n, want, "{:?}", t.findings);
+ }
+diff --git a/crates/tatic/src/gate/tests/o3_arity.rs b/crates/tatic/src/gate/tests/o3_arity.rs
+new file mode 100644
+index 00000000..cededfb1
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/o3_arity.rs
+@@ -0,0 +1,419 @@
++//! Spike o3: fragments whose arity differs from the source entry's, put through the gate AND RUN.
++//!
++//! The pipeline (`compile::compile_specialised_why`) compiles a REWRITE `t` of the source `h` (the specialiser's traces, or a
++//! curry's eta expansions), and the gate proves the compiled module equal to `t`, not to `h` (`jit.rs#try_install`:
++//! `proof_term` is the rewrite; `h ≡ t` is certificate-checked, not kernel-checked). A rewrite can have more parameters than
++//! `h` (an entry that returns a partial application becomes a function of its arguments and the partial application's rest),
++//! so `frag.arity` is not the arity of `h`'s entry. The engine installs such a fragment only for a call with exactly
++//! `frag.arity` arguments, and only if `well_typed(h, frag.arity)`; it then serves the call by the compiled code, and its
++//! sample `verify` compares against `eval::apply_term(h, args)` on those arguments (the source applied to its first argument,
++//! the result to the next, and so on).
++//!
++//! `probe` takes one compiled `Compiled` and runs it on a battery of `frag.arity`-tuples against BOTH references: the rewrite
++//! `t` (`apply_term(t, args)`) and the source (`apply_term(h, args)`), gates it with the kind check of the reading off and on
++//! (`reach::KINDS_OFF`), and optionally runs the real `JitEngine` end to end on the same tuples.
++
++use std::collections::BTreeMap;
++
++use crate::gate::reach::KINDS_OFF;
++use crate::gate::{gate_within, Verdict, MAX_GATE_WORK};
++use crate::jit::compile::{compile_specialised_why, try_compile_why, Compiled, Decline};
++use crate::jit::JitEngine;
++use crate::lang::eval::{apply_term, EvalError};
++use crate::lang::term::{Hash, TermStore};
++
++pub(super) type Answer = Result<i64, EvalError>;
++
++/// Equal values, or both fail (the JIT traps where the evaluator names a type error).
++pub(super) fn same(a: &Answer, b: &Answer) -> bool {
++    a == b || (a.is_err() && b.is_err())
++}
++
++pub(super) fn shown(r: &Answer) -> String {
++    match r {
++        Ok(n) => n.to_string(),
++        Err(e) => format!("ERR({e:?})"),
++    }
++}
++
++/// `arity`-tuples over `vals`: the whole product up to 600 tuples, else the all-equal tuples and 400 seeded random ones.
++pub(super) fn tuples(arity: usize, vals: &[i64]) -> Vec<Vec<i64>> {
++    if arity == 0 {
++        return vec![vec![]];
++    }
++    let n = vals.len() as u64;
++    let total = n.checked_pow(arity as u32).unwrap_or(u64::MAX);
++    if total <= 600 {
++        return (0..total)
++            .map(|mut i| {
++                let mut t = vec![0; arity];
++                for slot in t.iter_mut().rev() {
++                    *slot = vals[(i % n) as usize];
++                    i /= n;
++                }
++                t
++            })
++            .collect();
++    }
++    let mut out: Vec<Vec<i64>> = vals.iter().map(|&v| vec![v; arity]).collect();
++    let mut rng = tatic_rng::SplitMix64::new(0x9e37 + arity as u64);
++    for _ in 0..400 {
++        out.push((0..arity).map(|_| vals[rng.below(vals.len() as u32) as usize]).collect());
++    }
++    out
++}
++
++/// Compiles `h` on a route (`0` direct, `1` pipeline) with the reading's kind check OFF, so the gate sees what the unchecked
++/// reading emits (with the check on the compiler itself declines these terms).
++pub(super) fn compile(s: &TermStore, h: Hash, route: u8) -> Result<Compiled, Decline> {
++    KINDS_OFF.set(true);
++    let r = if route == 0 {
++        try_compile_why(s, h).map(|frag| Compiled { frag, specialised: None })
++    } else {
++        compile_specialised_why(s, h)
++    };
++    KINDS_OFF.set(false);
++    r
++}
++
++pub(super) fn label(v: &Verdict) -> char {
++    match v {
++        Verdict::Accepted => 'A',
++        Verdict::NotCovered(_) => 'N',
++        Verdict::Rejected(..) => 'R',
++    }
++}
++
++pub(super) struct Probe {
++    /// Leading binders of the source, and of the term the fragment was compiled from.
++    pub chain_src: usize,
++    pub chain_rw: usize,
++    pub frag_arity: usize,
++    pub rewritten: bool,
++    pub rw_text: String,
++    /// The `n` (0..=6) with `well_typed(source, n)`, if any: the source's type has that many arrows.
++    pub type_arity: Option<usize>,
++    /// The engine's install condition on the type: `well_typed(source, frag.arity)`.
++    pub typed_src: bool,
++    pub typed_rw: bool,
++    pub off: Verdict,
++    pub on: Verdict,
++    pub n: usize,
++    /// Per tuple where compiled differs from the rewrite / from the source: `args: compiled .. vs ..`.
++    pub dis_rw: Vec<String>,
++    pub dis_src: Vec<String>,
++    /// Tuples where the rewrite and the source disagree (the specialiser's certificate failing on this input).
++    pub rw_vs_src: usize,
++    /// Tuples where the compiled code and the source both return a value and it is the same (the rest of the agreement is both failing).
++    pub ok_agree: usize,
++    /// The real engine on `frag.arity`-argument calls: (compiled count, tuples where it differs from the source).
++    pub eng: Option<(u64, usize)>,
++    pub eng_first: Option<String>,
++}
++
++pub(super) fn probe(engine: &wasmtime::Engine, s: &TermStore, h: Hash, c: &Compiled, vals: &[i64], with_engine: bool, route: u8) -> Probe {
++    let (gs, gh) = match &c.specialised {
++        Some((st, t)) => (st, *t),
++        None => (s, h),
++    };
++    let fa = c.frag.arity;
++    let ts = tuples(fa, vals);
++    let mut got = super::m1_fuzz::run_wasm(engine, &c.frag, &ts);
++    // positive control (spike scaffolding): TATIC_O3_PLANT adds 1 to the compiled answer on the first tuple, which the probe must report
++    if std::env::var_os("TATIC_O3_PLANT").is_some() {
++        if let Some(Ok(v)) = got.get_mut(0) {
++            *v = v.wrapping_add(1);
++        }
++    }
++    let want_rw: Vec<Answer> = ts.iter().map(|a| apply_term(gs, gh, a)).collect();
++    let want_src: Vec<Answer> = if c.specialised.is_some() { ts.iter().map(|a| apply_term(s, h, a)).collect() } else { want_rw.clone() };
++    let diffs = |want: &[Answer]| -> Vec<String> {
++        ts.iter()
++            .zip(got.iter().zip(want))
++            .filter(|(_, (g, w))| !same(g, w))
++            .map(|(a, (g, w))| format!("{a:?}: compiled {} vs {}", shown(g), shown(w)))
++            .collect()
++    };
++    let (dis_rw, dis_src) = (diffs(&want_rw), diffs(&want_src));
++    let rw_vs_src = want_rw.iter().zip(&want_src).filter(|(a, b)| !same(a, b)).count();
++    let ok_agree = got.iter().zip(&want_src).filter(|(g, w)| g.is_ok() && g == w).count();
++    let type_arity = (0..=6).find(|&n| crate::verify::typing::well_typed(s, h, n).is_some());
++    let typed_src = crate::verify::typing::well_typed(s, h, fa).is_some();
++    let typed_rw = crate::verify::typing::well_typed(gs, gh, fa).is_some();
++    KINDS_OFF.set(true);
++    let off = gate_within(MAX_GATE_WORK, tatic_wasm::wasm::table(), gs, gh, &c.frag);
++    KINDS_OFF.set(false);
++    // the check only refuses more: a verdict that is not Accepted without it is the same with it
++    let on = if matches!(off, Verdict::Accepted) { gate_within(MAX_GATE_WORK, tatic_wasm::wasm::table(), gs, gh, &c.frag) } else { off.clone() };
++    let (mut eng, mut eng_first) = (None, None);
++    if with_engine {
++        crate::jit::compile::DIRECT.set(route == 0);
++        let mut jit = JitEngine::new();
++        let mut bad = 0usize;
++        for (a, w) in ts.iter().zip(&want_src) {
++            let g = jit.apply(s, h, a);
++            if !same(&g, w) {
++                bad += 1;
++                eng_first.get_or_insert_with(|| format!("{a:?}: engine {} vs source {}", shown(&g), shown(w)));
++            }
++        }
++        crate::jit::compile::DIRECT.set(false);
++        eng = Some((jit.stats.compiled, bad));
++    }
++    Probe {
++        chain_src: crate::jit::shape::peel_abs(s, h).0,
++        chain_rw: crate::jit::shape::peel_abs(gs, gh).0,
++        frag_arity: fa,
++        rewritten: c.specialised.is_some(),
++        rw_text: crate::lang::syntax::print(gs, gh),
++        type_arity,
++        typed_src,
++        typed_rw,
++        off,
++        on,
++        n: ts.len(),
++        dis_rw,
++        dis_src,
++        rw_vs_src,
++        ok_agree,
++        eng,
++        eng_first,
++    }
++}
++
++impl Probe {
++    /// `ok`, or which reference the compiled code disagrees with (`WRONG_RW`: the rewrite the gate proved it equal to).
++    pub fn class(&self) -> &'static str {
++        if !self.dis_rw.is_empty() {
++            "WRONG_RW"
++        } else if !self.dis_src.is_empty() {
++            "WRONG_SRC"
++        } else {
++            "ok"
++        }
++    }
++
++    pub fn describe(&self, src: &str, rn: &str) -> String {
++        format!(
++            "{rn}: src={src}\n  compiled from ({}): {}\n  chain src/rw={}/{} frag_arity={} type_arity={:?} typed_src@frag={} typed_rw@frag={} off={:?} on={:?}\n  tuples={} dis_rw={} dis_src={} rw_vs_src={}\n  first rw: {}\n  first src: {}\n  engine: {:?} {}",
++            if self.rewritten { "rewrite" } else { "source" },
++            self.rw_text,
++            self.chain_src,
++            self.chain_rw,
++            self.frag_arity,
++            self.type_arity,
++            self.typed_src,
++            self.typed_rw,
++            self.off,
++            self.on,
++            self.n,
++            self.dis_rw.len(),
++            self.dis_src.len(),
++            self.rw_vs_src,
++            self.dis_rw.first().map_or("-", String::as_str),
++            self.dis_src.first().map_or("-", String::as_str),
++            self.eng,
++            self.eng_first.as_deref().unwrap_or("")
++        )
++    }
++
++    /// Counts for the tally. `declared` is the arity the entry is declared (written) with.
++    pub fn count(&self, c: &mut BTreeMap<String, u64>, rn: &str, declared: usize) {
++        // changed: the fragment's arity differs from the number of leading binders of the source entry
++        let fam = if self.frag_arity == self.chain_src { "same" } else { "chg" };
++        let rw = if self.rewritten { "rw" } else { "norw" };
++        let mut bump = |k: String| *c.entry(k).or_default() += 1;
++        bump(format!("{rn}.{fam}.n"));
++        bump(format!("{rn}.{fam}.{rw}.n"));
++        bump(format!(
++            "{rn}.{fam}.{rw}.{}.off={}.on={}.{}",
++            if self.typed_src { "typed" } else { "ill" },
++            label(&self.off),
++            label(&self.on),
++            self.class()
++        ));
++        bump(format!(
++            "{rn}.byarity.fa{}.{}.rwtyped={}.off={}.on={}.{}",
++            self.frag_arity,
++            if self.typed_src { "typed" } else { "ill" },
++            self.typed_rw,
++            label(&self.off),
++            label(&self.on),
++            self.class()
++        ));
++        bump(format!("{rn}.shape.declared={declared}.chain_src={}.chain_rw={}.frag={}.type_arity={:?}", self.chain_src, self.chain_rw, self.frag_arity, self.type_arity));
++        bump(format!(
++            "{rn}.{fam}.frag_vs_type.{}",
++            match self.type_arity {
++                None => "no-type",
++                Some(t) if t == self.frag_arity => "eq",
++                Some(t) if t > self.frag_arity => "lt",
++                Some(_) => "gt",
++            }
++        ));
++        if matches!(self.on, Verdict::Accepted) && !self.typed_src {
++            // an ill-typed fragment the checked gate accepts: does it agree on a value anywhere, or only by both failing?
++            bump(format!("{rn}.{fam}.accepted_ill.{}", if self.ok_agree == 0 { "agree_only_by_both_failing" } else { "agree_on_a_value_somewhere" }));
++        }
++        if self.rw_vs_src > 0 {
++            bump(format!("{rn}.{fam}.{rw}.rewrite_differs_from_source_on_some_tuple"));
++        }
++        if let Some((compiled, bad)) = self.eng {
++            bump(format!("{rn}.{fam}.engine.compiled={compiled}.disagrees={}", bad > 0));
++        }
++    }
++
++    /// A finding: an Accepted fragment (checked gate) that disagrees with a reference, or an engine disagreement.
++    pub fn finding(&self) -> bool {
++        (matches!(self.on, Verdict::Accepted) && self.class() != "ok") || self.eng.is_some_and(|(_, bad)| bad > 0)
++    }
++}
++
++// ---------------------------------------------------------------------------------------------------------------------
++// hand terms
++
++/// Spike o3: hand terms whose rewrite has another arity than the entry (a partial application returned, an `if` of closures
++/// returned, a closure from a `rec`, ...), well typed (at the arity the name says) and ill typed. `name arity-note :: term`.
++pub(super) const HAND: &[(&str, &str)] = &[
++    // well typed: the entry returns a closure
++    ("A1-pap-of-2ary", "(lam (x) (let (f (lam (a b) (add a b))) (f x)))"),
++    ("A2-pap-of-3ary", "(lam (x) (let (f (lam (a b c) (add a (add b c)))) (f x 1)))"),
++    ("A3-if-of-pap-and-unary", "(lam (x) (let (f (lam (a b) (add a b))) (let (g (lam (a) (add a 1))) (if (lt 0 x) (f x) g))))"),
++    ("A4-if-of-lambdas", "(lam (x) (if (lt 0 x) (lam (a) (add a x)) (lam (a) (sub a x))))"),
++    ("A5-let-then-lam", "(lam (x) (let (k (add x 1)) (lam (a) (mul a k))))"),
++    ("A6-closure-from-rec", "(lam (x) ((rec go (n) (if (le n 0) (lam (a) (add a x)) (go (sub n 1)))) 3))"),
++    ("A7-identity-of-closure", "(lam (x) ((lam (c) c) (lam (a) (add a x))))"),
++    ("A8-mk-returns-2ary", "(lam (x) (let (mk (lam (a) (lam (b c) (add a (add b c))))) (mk x)))"),
++    ("A9-arity2-entry-returns-pap", "(lam (x y) (let (f (lam (a b) (add a b))) (f x)))"),
++    ("A10-let-bound-pap", "(lam (x) (let (f (lam (a b) (add a b))) (let (g (f x)) g)))"),
++    ("A11-pap-through-hof", "(lam (x) (let (ap (lam (f) (f x))) (ap (lam (a b) (add a b)))))"),
++    ("A12-compose-pap", "(lam (x) (let (compose (lam (f g y) (f (g y)))) (compose (lam (a) (add a 1)) (lam (b) (mul b x)))))"),
++    ("A13-twice-pap", "(lam (x) (let (twice (lam (f y) (f (f y)))) (twice (lam (a) (add a x)))))"),
++    ("A14-pap-of-rec", "(lam (x) ((rec r (i b) (if (le i 0) b (r (sub i 1) (add b x)))) 3))"),
++    ("A15-plain-chain-control", "(lam (x) (lam (a) (lam (b) (add x (add a b)))))"),
++    ("A16-nested-if-closure", "(lam (x) (let (f (lam (a) (if (lt a 0) (lam (b) (add a b)) (lam (b) (sub a b))))) (f x)))"),
++    ("A17-if-of-flat-and-curried", "(lam (x) (let (f (lam (a b) (add a b))) (let (g (lam (a) (lam (b) (sub a b)))) (if (lt 0 x) f g))))"),
++    ("A18-pap-called-twice-later", "(lam (x) (let (f (lam (a b) (add a b))) (let (g (f x)) (lam (y) (add (g y) (g 1))))))"),
++    ("A19-pap-returned-from-if-of-paps", "(lam (x) (let (f (lam (a b) (add a b))) (let (g (lam (a b) (sub a b))) (if (lt 0 x) (f x) (g 1)))))"),
++    ("A20-arity2-if-of-paps", "(lam (x y) (let (f (lam (a b) (add a b))) (let (g (lam (a b) (sub a b))) (if (lt x y) (f x) (g y)))))"),
++    ("A21-curried-3-via-pap", "(lam (x) (let (mk (lam (a) (lam (b) (lam (c) (add a (add b c)))))) (mk x)))"),
++    ("A22-pap-of-captured-closure", "(lam (x) (let (k (lam (a b) (add (add a b) x))) (let (m (lam (y) (k y))) (m x))))"),
++    // ill typed (at any arity or at the fragment's)
++    ("B1-pap-or-number", "(lam (x) (let (f (lam (a b) (add a b))) (if (lt 0 x) (f x) (add (f x 1) 1))))"),
++    ("B2-pap-or-literal", "(lam (x) (let (f (lam (a b) (add a b))) (if (lt 0 x) (f x) 7)))"),
++    ("B3-over-applied-pap-result", "(lam (x) (let (g (lam (a b) (add a b))) (let (h (lam (y) (g y))) (h x 1 2))))"),
++    ("B4-param-called-then-pap", "(lam (x) (let (f (lam (a b) (add a b))) (f (x 1))))"),
++    ("B5-pap-added", "(lam (x) (let (f (lam (a b) (add a b))) (add (f x) 1)))"),
++    ("B6-pap-as-argument", "(lam (x) (let (f (lam (a b) (add a b))) (f (f x))))"),
++    ("B7-pap-applied-to-itself", "(lam (x) (let (f (lam (a b) (add a b))) (let (p (f x)) (p p))))"),
++    ("B8-returned-closure-adds-closure", "(lam (x) (let (f (lam (a) a)) (lam (b) (add b f))))"),
++    ("B9-full-application-control", "(lam (x) (let (g (lam (a b) (add a b))) (let (h (lam (y) (g y))) (h x 3))))"),
++    ("B10-if-of-closure-and-number-then-pap", "(lam (x) (let (f (lam (a b) (add a b))) (let (h (if (lt 0 x) f 5)) (h x))))"),
++    ("B11-closure-returned-then-number-op", "(lam (x) (let (f (lam (a b) (add a b))) (let (g (f x)) (lam (y) (add g y)))))"),
++    ("B12-two-arities-returned", "(lam (x) (let (f (lam (a) (add a 1))) (let (g (lam (a b) (add a b))) (if (lt 0 x) f (g x)))))"),
++    ("B13-id-at-two-arities-returned", "(lam (x) (let (id (lam (c) c)) (let (f (lam (a) (add a 1))) (let (g (lam (a b) (add a b))) (add (let (h (id f)) (h x)) ((id g) x 2))))))"),
++    // crossed widths and recursion at a closure-returning entry
++    ("C1-pap-of-flat-or-curried", "(lam (x) (let (f (lam (a b) (add a b))) (let (g (lam (a) (lam (b) (sub a b)))) (let (h (if (lt 0 x) f g)) (h x)))))"),
++    ("C2-full-call-of-flat-or-curried", "(lam (x) (let (f (lam (a b) (add a b))) (let (g (lam (a) (lam (b) (sub a b)))) (let (h (if (lt 0 x) f g)) (h x 1)))))"),
++    ("C3-mk-returns-nested-if-pap", "(lam (x) (let (mk (lam (a) (if (lt a 0) (lam (b) (add a b)) (lam (b) (sub a b))))) (let (g (mk x)) g)))"),
++    ("C4-3ary-flat-or-curried-pap", "(lam (x) (let (f (lam (a b c) (add a (add b c)))) (let (g (lam (a) (lam (b c) (sub a (add b c))))) (let (h (if (lt 0 x) f g)) (h x 1)))))"),
++    ("C5-pap-used-at-two-widths-then-returned", "(lam (x) (let (h (if (lt 0 x) (lam (a b) (add a b)) (lam (a) (lam (b) (sub a b))))) (let (p (h x)) (lam (y) (add (p y) (p 1))))))"),
++    ("C6-arity2-entry-flat-or-curried-pap", "(lam (x y) (let (f (lam (a b) (add a b))) (let (g (lam (a) (lam (b) (sub a b)))) (let (h (if (lt x y) f g)) (h x)))))"),
++    ("C7-closure-through-rec-accumulator", "(lam (x) (let (r (rec go (n f) (if (le n 0) f (go (sub n 1) (lam (z) (f (add z 1))))))) (r 3 (lam (a) (add a x)))))"),
++    ("C8-rec-returns-closure-over-accumulator", "(lam (x) ((rec go (n a) (if (le n 0) (lam (b) (add a b)) (go (sub n 1) (add a x)))) 3 1))"),
++    ("C9-twice-returns-closure", "(lam (x) (let (twice (lam (f) (lam (y) (f (f y))))) (twice (lam (a) (add a x)))))"),
++    ("C10-compose-returns-closure", "(lam (x) (let (compose (lam (f g) (lam (y) (f (g y))))) (compose (lam (a) (add a 1)) (lam (b) (mul b x)))))"),
++    ("C11-pap-of-3ary-and-of-2ary-both-Int-to-Int", "(lam (x) (let (f (lam (a b) (add a b))) (let (g (lam (a b c) (add a (add b c)))) (if (lt 0 x) (f x) (g x 1)))))"),
++    ("C12-pap-of-2ary-or-of-3ary-different-types", "(lam (x) (let (f (lam (a b) (add a b))) (let (g (lam (a b c) (add a (add b c)))) (if (lt 0 x) (f x) (g x)))))"),
++    ("C13-closure-or-number-returned", "(lam (x) (if (lt 0 x) (lam (a) a) 5))"),
++    ("C14-param-applied-arity2", "(lam (x y) (x y))"),
++    ("C15-closure-returned-by-hof-then-called-wide", "(lam (x) (let (mk (lam (a) (lam (b) (add a b)))) (let (p (mk x)) (p 1 2))))"),
++    ("C16-pap-chain-through-id", "(lam (x) (let (id (lam (c) c)) (let (f (lam (a b c) (add a (add b c)))) ((id (id (f x))) 1))))"),
++    ("C17-closure-captured-in-returned-closure", "(lam (x) (let (f (lam (a b) (add a b))) (let (p (f x)) (let (q (lam (y) (p y))) q))))"),
++    ("C18-returned-closure-takes-closure", "(lam (x) (lam (f) (f x)))"),
++    ("C19-arity2-entry-returns-pap-of-param-closure", "(lam (x f) (f x))"),
++    ("C20-entry-returns-eta-expanded-pap", "(lam (x) (let (f (lam (a b) (add a b))) (lam (y) (f x y))))"),
++];
++
++fn o3_run_term(engine: &wasmtime::Engine, name: &str, src: &str, vals: &[i64]) {
++    let mut s = TermStore::new();
++    let Ok(h) = crate::lang::syntax::parse(&mut s, src) else {
++        println!("o3h\t{name}\tPARSE-ERROR\t{src}");
++        return;
++    };
++    let declared = crate::jit::shape::peel_abs(&s, h).0;
++    println!("o3h\t{name}\tsource\t{src}\tchain_src={declared}");
++    for (route, rn) in [(0u8, "direct"), (1u8, "pipeline")] {
++        let c = match compile(&s, h, route) {
++            Ok(c) => c,
++            Err(d) => {
++                println!("o3h\t{name}\t{rn}\tdeclined {d:?}");
++                continue;
++            }
++        };
++        let p = probe(engine, &s, h, &c, vals, true, route);
++        println!(
++            "o3h\t{name}\t{rn}\trewritten={}\tchain_src={}\tchain_rw={}\tfrag_arity={}\ttype_arity={:?}\ttyped_src@frag={}\ttyped_rw@frag={}\toff={}\ton={}\ttuples={}\tdis_rw={}\tdis_src={}\trw_vs_src={}\tengine={:?}\trw={}",
++            p.rewritten,
++            p.chain_src,
++            p.chain_rw,
++            p.frag_arity,
++            p.type_arity,
++            p.typed_src,
++            p.typed_rw,
++            label(&p.off),
++            label(&p.on),
++            p.n,
++            p.dis_rw.len(),
++            p.dis_src.len(),
++            p.rw_vs_src,
++            p.eng,
++            p.rw_text
++        );
++        if let Some(d) = p.dis_rw.first() {
++            println!("o3h\t{name}\t{rn}\tfirst-disagreement-vs-rewrite\t{d}");
++        }
++        if let Some(d) = p.dis_src.first() {
++            println!("o3h\t{name}\t{rn}\tfirst-disagreement-vs-source\t{d}");
++        }
++        if let Some(d) = &p.eng_first {
++            println!("o3h\t{name}\t{rn}\tfirst-engine-disagreement\t{d}");
++        }
++        if p.finding() {
++            println!("o3h\t{name}\t{rn}\tFINDING (an Accepted fragment disagrees with a reference, or the engine disagrees)");
++        }
++    }
++}
++
++/// Runs `HAND` and, if `TATIC_O3_FILE` names a file of `name :: term` lines (`#` comments), those terms too (the first word
++/// of a line is its name).
++#[test]
++#[ignore]
++fn o3_hand() {
++    let h = std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(|| {
++        const GRID: [i64; 12] = [-1000, -5, -1, 0, 1, 2, 3, 5, 7, 1000, i64::MAX, i64::MIN];
++        let engine = wasmtime::Engine::default();
++        let only = std::env::var("TATIC_O3_ONLY").ok();
++        let mut terms: Vec<(String, String)> = HAND.iter().map(|(n, t)| (n.to_string(), t.to_string())).collect();
++        if let Ok(f) = std::env::var("TATIC_O3_FILE") {
++            for line in std::fs::read_to_string(f).unwrap().lines() {
++                let line = line.trim();
++                if line.is_empty() || line.starts_with('#') {
++                    continue;
++                }
++                let (head, term) = line.split_once(" :: ").expect("name :: term");
++                terms.push((head.split_whitespace().next().unwrap().to_string(), term.to_string()));
++            }
++        }
++        for (name, src) in terms {
++            if only.as_ref().is_some_and(|o| !o.split(',').any(|x| x == name)) {
++                continue;
++            }
++            let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| o3_run_term(&engine, &name, &src, &GRID)));
++            if r.is_err() {
++                println!("o3h\t{name}\tPANIC");
++            }
++        }
++    });
++    h.unwrap().join().unwrap();
++}

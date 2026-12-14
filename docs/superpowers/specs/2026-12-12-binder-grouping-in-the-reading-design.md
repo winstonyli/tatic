@@ -230,6 +230,16 @@ with it one of the three is rewritten to a two-argument fragment that was not ru
 extended scan's reliance on the type check for this class can be removed, at the cost of one more rule in the
 reading whose soundness argument is not proved and of four tests that pin the old order of declines.
 
+After that on 2026-12-13 (same finding, "The number marks audited, changed-arity fragments run, number-called
+heads, and a worklist solver"; four spikes, not landed): an audit of the walk against every term shape found each
+either joined or declined and no accepted wrong term, an argument from code and tests, not a proof; fragments
+whose arity the specialiser changed were run and none accepted was wrong, though there the type check, not the
+marks, is still what keeps out the ill-typed ones that agree only by failing; a call of a number is safe to leave
+to the empty table's trap, and refusing it too would buy no soundness and fail 20 more tests; and the solver as a
+worklist is linear on the chain that was quadratic (a chain of at least 21800 is read where 253 was the limit), with the
+same fixpoint on every reading compared. So of the costs above, the solver's would go if that spike lands, and the marks' premise is
+audited but still unproved.
+
 ## End-state fit
 
 | Change | Where | Replaces | Deletes |

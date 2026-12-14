@@ -1,0 +1,9 @@
+# o5v adversarial hand modules: name<TAB>term
+v1-rec-swap-cycle	(lam (x) ((rec f (i p q) (if (le i 0) (p i 1) (f (sub i 1) q p))) x (lam (a b) (add a b)) (lam (a b) (sub a b))))
+v2-selfcall-two-literals	(lam (x) ((rec f (i p) (if (le i 0) (p i 1) (f (sub i 1) (lam (a b) (add a b))))) x (lam (a b) (sub a b))))
+v2b-selfcall-literal-mixed-arity	(lam (x) ((rec f (i p) (if (le i 0) (p i 1 2) (f (sub i 1) (lam (a b) (add a b))))) x (lam (a b c) (sub a (add b c)))))
+v3-two-overapplied-one-head	(lam (n) (let (h (lam (k) (lam (a b) (add k (add a b))))) (add (h n 1 2) (h n 3 4))))
+v4-diamond-higher-order	(lam (n) (let (f (lam (g) (add (g 1 2) (g 3 4)))) (let (u (lam (a b) (add a b))) (let (v (lam (c d) (sub c d))) (add (f u) (f v))))))
+v4b-diamond-passes-on	(lam (n) (let (id (lam (p) p)) (let (w (lam (a b) (add a b))) (let (l (id w)) (let (r (id w)) (add (l n 1) (r n 2)))))))
+v5-chain-into-cycle	(lam (x) ((lam (p) ((lam (q) ((rec f (i r) (if (le i 0) (r i 1) (f (sub i 1) r))) x q)) p)) (lam (a b) (add a b))))
+v5b-chain-into-cycle-mixed	(lam (x) ((lam (p) ((lam (q) ((rec f (i r) (if (le i 0) (r i 1) (f (sub i 1) (lam (a b) (sub a b))))) x q)) p)) (lam (a b) (add a b))))

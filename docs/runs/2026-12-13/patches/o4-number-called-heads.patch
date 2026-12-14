@@ -1,0 +1,139 @@
+diff --git a/crates/tatic/src/gate/tests/gate_reach.rs b/crates/tatic/src/gate/tests/gate_reach.rs
+index b452c0dd..f0f30f4e 100644
+--- a/crates/tatic/src/gate/tests/gate_reach.rs
++++ b/crates/tatic/src/gate/tests/gate_reach.rs
+@@ -1396,3 +1396,134 @@ fn m3_fuzz_body() {
+     }
+     println!("m3f-summary\tn={n}\tseed={seed}\tcompile-declined={declined}\tother-arity={other_arity}");
+ }
++
++/// Spike o4: terms from the file `O4_TERMS` (`name<TAB>source` per line, `#` comments), each through three routes: the
++/// compiler as it is (`direct`, `pipeline`: the specialiser first), and `gate-alone` (the direct compile with the kind
++/// check off, then the checking gate). The grid is the usual 12 values, the exact closure words `(ptr << 32) | pos` for
++/// ptr 0..=128 step 8 and pos 0..=16, the small numbers, their negations and the 32-bit edges. Per route: the reading, the
++/// tables, the verdict, the compiled answers against the interpreter's. `o4 ACCEPTED-AND-DISAGREES` marks the result that
++/// matters: an Accepted fragment that answers a value where the interpreter fails (or another value).
++#[test]
++#[ignore]
++fn o4_heads() {
++    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(o4_heads_body).unwrap().join().unwrap();
++}
++
++fn o4_heads_body() {
++    use crate::jit::compile::{compile_specialised_why, try_compile_why};
++    let path = std::env::var("O4_TERMS").expect("O4_TERMS");
++    let text = std::fs::read_to_string(&path).unwrap();
++    let mut grid: Vec<i64> = vec![-1000, -5, -1, 0, 1, 2, 3, 5, 7, 1000, i64::MAX, i64::MIN];
++    for ptr in (0..=128i64).step_by(8) {
++        for pos in 0..=16i64 {
++            grid.push((ptr << 32) | pos);
++        }
++    }
++    for p in 0..=16i64 {
++        grid.push(-p);
++        grid.push(p << 32);
++    }
++    grid.extend([u32::MAX as i64, u32::MAX as i64 + 1, -(1i64 << 32), 1i64 << 31, i32::MAX as i64, i32::MIN as i64]);
++    if let Ok(extra) = std::env::var("O4_ADDRS") {
++        grid.extend(extra.split(',').filter_map(|v| v.trim().parse::<i64>().ok()));
++    }
++    grid.sort();
++    grid.dedup();
++    let mut bad = vec![];
++    for line in text.lines().filter(|l| !l.trim().is_empty() && !l.starts_with('#')) {
++        let Some((name, src)) = line.split_once('\t') else { continue };
++        let mut s = TermStore::new();
++        let h = source(&mut s, src);
++        let typed = crate::verify::typing::well_typed(&s, h, 1).is_some();
++        let want: Vec<Answer> = grid.iter().map(|&x| crate::lang::eval::apply_term(&s, h, &[x])).collect();
++        let ok = want.iter().filter(|w| w.is_ok()).count();
++        println!("o4\t{name}\tsource\t{src}\ttyped={typed}\treading={}\tinterp: {} ok of {} (first ok: {})", closures(&s, h).is_some(), ok, grid.len(),
++            want.iter().zip(&grid).find(|(w, _)| w.is_ok()).map_or("-".to_string(), |(w, x)| format!("x={x} -> {}", shown(w))));
++        for route in ["direct", "pipeline", "gate-alone"] {
++            crate::gate::reach::KINDS_OFF.set(route == "gate-alone");
++            let got = if route == "pipeline" {
++                compile_specialised_why(&s, h).map(|c| match c.specialised {
++                    Some((s2, h2)) => (s2, h2, c.frag),
++                    None => {
++                        let mut s2 = TermStore::new();
++                        let h2 = source(&mut s2, src);
++                        (s2, h2, c.frag)
++                    }
++                })
++            } else {
++                try_compile_why(&s, h).map(|f| {
++                    let mut s2 = TermStore::new();
++                    let h2 = source(&mut s2, src);
++                    (s2, h2, f)
++                })
++            };
++            crate::gate::reach::KINDS_OFF.set(false);
++            let (gs, gh, frag) = match got {
++                Ok(t) => t,
++                Err(d) => {
++                    println!("o4\t{name}\t{route}\tdeclined {d:?}");
++                    continue;
++                }
++            };
++            let frag_typed = crate::verify::typing::well_typed(&gs, gh, frag.arity).is_some();
++            let tables = format!("{:?}", frag.tables);
++            let arity = frag.arity;
++            let dis: Vec<String> = if arity == 1 {
++                let got = run_fragment(&frag, &grid);
++                let vals = got.iter().filter(|g| g.is_ok()).count();
++                println!("o4\t{name}\t{route}\tcompiled returns a value on {vals} of {} grid points", grid.len());
++                grid.iter().zip(got.iter().zip(&want)).filter(|(_, (g, w))| !same(g, w)).map(|(x, (g, w))| format!("x={x}: compiled {} vs interp {}", shown(g), shown(w))).collect()
++            } else {
++                vec![]
++            };
++            let v = gate_big(gs, gh, frag);
++            let vs = match &v {
++                Verdict::Accepted => "Accepted".to_string(),
++                Verdict::NotCovered(m) => format!("NotCovered({m})"),
++                Verdict::Rejected(l, m) => format!("Rejected({l:?}: {m})"),
++            };
++            println!("o4\t{name}\t{route}\tarity={arity}\tcompiled-term typed={frag_typed}\ttables={tables}\tverdict={vs}\tdisagreements={}{}", dis.len(), if arity == 1 { "" } else { " (arity != 1: not run)" });
++            for d in dis.iter().take(4) {
++                println!("o4\t{name}\t{route}\tDISAGREE {d}");
++            }
++            if matches!(v, Verdict::Accepted) && !dis.is_empty() {
++                println!("o4\t{name}\t{route}\tACCEPTED-AND-DISAGREES");
++                bad.push(format!("{name} ({route})"));
++            }
++        }
++        let mut jit = JitEngine::new();
++        let dis = grid.iter().zip(&want).filter(|(x, w)| !same(&jit.apply(&s, h, &[**x]), w)).count();
++        println!("o4\t{name}\tjit\tstats={:?}\tdisagreements={dis}", jit.stats);
++        if dis > 0 {
++            bad.push(format!("{name} (jit)"));
++        }
++    }
++    println!("o4-summary\taccepted-and-disagreeing: {bad:?}");
++}
++
++/// Spike o4: the fixtures that fail when the reading refuses a number-called head, with their types and readings.
++#[test]
++#[ignore]
++fn o4_fixtures() {
++    use crate::testing::test_corpus as tc;
++    use crate::testing::fuzz_gen::{gen_inconsistent_arity, gen_over_applied};
++    use tatic_rng::SplitMix64 as Rng;
++    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(|| {
++        let mut rows: Vec<(String, TermStore, crate::lang::term::Hash)> = vec![];
++        let mut add = |name: &str, b: &dyn Fn(&mut TermStore) -> crate::lang::term::Hash| {
++            let mut s = TermStore::new();
++            let h = b(&mut s);
++            rows.push((name.to_string(), s, h));
++        };
++        add("twice", &crate::support::samples::twice);
++        add("inconsistent_arity_under_applying_instance", &tc::inconsistent_arity_under_applying_instance);
++        add("inconsistent_arity_iterate", &tc::inconsistent_arity_iterate);
++        add("inconsistent_arity_loop_carried_parameter_loop", &|s| crate::support::samples::inconsistent_arity_loop_carried_parameter_loop(s, 10));
++        add("over_applied seed0", &|s| gen_over_applied(&mut Rng::new(0x00BA_D111_0000_u64), s));
++        add("inconsistent_arity seed0", &|s| gen_inconsistent_arity(&mut Rng::new(0x00BA_D222_0000_u64), s));
++        for (name, s, h) in rows {
++            let typed: Vec<usize> = (0..4).filter(|&a| crate::verify::typing::well_typed(&s, h, a).is_some()).collect();
++            println!("o4fx\t{name}\t{}\twell_typed at arities {typed:?}\treading={}", crate::lang::syntax::print(&s, h), closures(&s, h).is_some());
++        }
++    }).unwrap().join().unwrap();
++}

@@ -1,0 +1,750 @@
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index f5f7dbaf..57f82b15 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -9,3 +9,4 @@ mod loop_form;
+ mod toy_table;
+ mod replay;
+ mod closure_containment;
++mod o1_audit;
+diff --git a/crates/tatic/src/gate/tests/o1_audit.rs b/crates/tatic/src/gate/tests/o1_audit.rs
+new file mode 100644
+index 00000000..a2c75d7f
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/o1_audit.rs
+@@ -0,0 +1,735 @@
++//! Spike o1 (throwaway): an audit of the reading's one premise, "a value moves between slots only along the joins the walk
++//! makes", through terms. `o1_premise_table` runs a table of hand terms (one family per shape of `jit::shape::classify`
++//! and per place the evaluator reads an `Int`) through the m3 harness: compile with the kind check off, gate with it on,
++//! run the accepted code against the interpreter on a grid. `o1_fuzz` (ignored) does the same for random untyped terms
++//! with `rec`, three-parameter lambdas and partial and over-applied calls, on a fuel-bounded copy of the interpreter.
++//! With `TATIC_M3` set (a variant of the check) the assertions are off and the rows are only printed.
++
++use std::rc::Rc;
++
++use super::gate::gate_big;
++use crate::gate::reach::{closures, KINDS_OFF};
++use crate::gate::{Layer, Verdict};
++use crate::jit::compile::{compile_specialised_why, try_compile_why, CompiledFragment};
++use crate::lang::eval::{apply_term, EvalError};
++use crate::lang::term::{Hash, Term, TermStore};
++use crate::support::samples::source;
++
++type Answer = Result<i64, EvalError>;
++
++fn same(a: &Answer, b: &Answer) -> bool {
++    a == b || (a.is_err() && b.is_err())
++}
++
++fn shown(r: &Answer) -> String {
++    match r {
++        Ok(n) => n.to_string(),
++        Err(_) => "ERR".to_string(),
++    }
++}
++
++/// The answers of a compiled fragment of `k` parameters at each tuple of `grid` (a trap or a non-integer is an error).
++fn run_k(frag: &CompiledFragment, grid: &[Vec<i64>]) -> Vec<Answer> {
++    let bytes = wat::parse_str(frag.wat()).expect("valid wat");
++    let engine = wasmtime::Engine::default();
++    let module = wasmtime::Module::new(&engine, &bytes).unwrap();
++    let mut store = wasmtime::Store::new(&engine, ());
++    let instance = wasmtime::Instance::new(&mut store, &module, &[]).unwrap();
++    let func = instance.get_func(&mut store, "f").unwrap();
++    let hp = instance.get_global(&mut store, "hp");
++    grid.iter()
++        .map(|xs| {
++            if let Some(hp) = hp {
++                hp.set(&mut store, wasmtime::Val::I32(0)).unwrap();
++            }
++            let args: Vec<wasmtime::Val> = xs.iter().map(|&a| wasmtime::Val::I64(a)).collect();
++            let mut out = [wasmtime::Val::I64(0)];
++            func.call(&mut store, &args, &mut out).map_err(|_| EvalError::Trap)?;
++            match out[0] {
++                wasmtime::Val::I64(n) => Ok(n),
++                _ => Err(EvalError::TypeError),
++            }
++        })
++        .collect()
++}
++
++/// The argument tuples a term of `k` parameters is run at.
++fn grid_for(k: usize) -> Vec<Vec<i64>> {
++    let base: &[i64] = match k {
++        0 => &[],
++        1 => &[-1000, -5, -1, 0, 1, 2, 3, 5, 7, 1000, i64::MAX, i64::MIN],
++        2 => &[-3, 0, 1, 2, 7, 1000],
++        // at most about 1000 tuples: a chain of ten parameters is ten values per parameter at most 2
++        3 | 4 => &[-1, 0, 1, 2, 5],
++        5 => &[-1, 0, 1, 2],
++        6 => &[0, 1, 2],
++        _ => &[0, 1],
++    };
++    let mut out = vec![vec![]];
++    for _ in 0..k {
++        out = out
++            .into_iter()
++            .flat_map(|p| {
++                base.iter().map(move |&v| {
++                    let mut q = p.clone();
++                    q.push(v);
++                    q
++                })
++            })
++            .collect();
++    }
++    out
++}
++
++fn short(v: &Verdict) -> String {
++    match v {
++        Verdict::Accepted => "A".into(),
++        Verdict::NotCovered(_) => "NC".into(),
++        Verdict::Rejected(l, _) => format!("Rej({})", match l {
++            Layer::Pairing => "pairing",
++            Layer::Shape => "shape",
++            Layer::Walk => "walk",
++            Layer::Kernel => "kernel",
++            #[allow(unreachable_patterns)]
++            _ => "other",
++        }),
++    }
++}
++
++struct Route {
++    name: &'static str,
++    /// the verdict, or why the compiler declined
++    note: String,
++    accepted: bool,
++    /// grid points where the compiled fragment and the interpreter differ (fragment of the term's arity only)
++    dis: usize,
++    ran: bool,
++}
++
++struct Probed {
++    typed: bool,
++    read_on: bool,
++    read_off: bool,
++    routes: Vec<Route>,
++}
++
++/// The harness: compile with the kind check off, gate with it on, run the fragment on the grid against the interpreter.
++fn probe_with(s: &TermStore, h: Hash, src: &str, want: &[Answer], arity: usize) -> Probed {
++    let typed = crate::verify::typing::well_typed(s, h, arity).is_some();
++    let read_on = closures(s, h).is_some();
++    KINDS_OFF.set(true);
++    let read_off = closures(s, h).is_some();
++    KINDS_OFF.set(false);
++    let grid = grid_for(arity);
++    let mut routes = vec![];
++    for name in ["direct", "pipeline"] {
++        KINDS_OFF.set(true);
++        let got: Result<(TermStore, Hash, CompiledFragment), String> = if name == "direct" {
++            try_compile_why(s, h).map(|f| {
++                let mut s2 = TermStore::new();
++                let h2 = source(&mut s2, src);
++                (s2, h2, f)
++            })
++            .map_err(|d| format!("{d:?}"))
++        } else {
++            compile_specialised_why(s, h)
++                .map(|c| match c.specialised {
++                    Some((s2, h2)) => (s2, h2, c.frag),
++                    None => {
++                        let mut s2 = TermStore::new();
++                        let h2 = source(&mut s2, src);
++                        (s2, h2, c.frag)
++                    }
++                })
++                .map_err(|d| format!("{d:?}"))
++        };
++        KINDS_OFF.set(false);
++        match got {
++            Err(d) => routes.push(Route { name, note: format!("declined {d}"), accepted: false, dis: 0, ran: false }),
++            Ok((gs, gh, frag)) => {
++                let (ran, dis) = if frag.arity == arity {
++                    let out = run_k(&frag, &grid);
++                    (true, out.iter().zip(want).filter(|(g, w)| !same(g, w)).count())
++                } else {
++                    (false, 0)
++                };
++                let fa = frag.arity;
++                let v = gate_big(gs, gh, frag);
++                let note = if fa == arity { short(&v) } else { format!("{} (fragment arity {fa})", short(&v)) };
++                routes.push(Route { name, note, accepted: matches!(v, Verdict::Accepted), dis, ran });
++            }
++        }
++    }
++    Probed { typed, read_on, read_off, routes }
++}
++
++fn probe(src: &str) -> Probed {
++    let mut s = TermStore::new();
++    let h = source(&mut s, src);
++    let arity = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
++    let want: Vec<Answer> = grid_for(arity).iter().map(|a| apply_term(&s, h, a)).collect();
++    probe_with(&s, h, src, &want, arity)
++}
++
++fn line(id: &str, kind: char, p: &Probed, src: &str) -> String {
++    let routes: Vec<String> = p.routes.iter().map(|r| format!("{}={} dis={}{}", r.name, r.note, r.dis, if r.ran { "" } else { " (not run)" })).collect();
++    format!("o1\t{id}\t{kind}\ttyped={}\tread(on/off)={}/{}\t{}\t{src}", p.typed, p.read_on, p.read_off, routes.join("\t"))
++}
++
++const F: &str = "(let (f (lam (a) a)) ";
++
++/// `(id, kind, source)`. Kinds: `W` well typed (the reading must read it); `R` the walk declines it whatever the kind
++/// check says (`read(off)` false); `K` read by the walk, refused by the kind check only; `I` ill typed, nothing asserted
++/// of the reading; `N` ill typed because a number is called (the reading may read it: the empty table traps). Every row:
++/// no route may be `Accepted` and disagree with the interpreter.
++fn terms() -> Vec<(String, char, String)> {
++    let mut v: Vec<(String, char, String)> = vec![];
++    let mut add = |id: &str, k: char, src: &str| v.push((id.to_string(), k, src.to_string()));
++    // heads the walk does not take (OtherCall) and variables
++    add("H1 prim head", 'R', "(lam (x) ((add x 1) 2))");
++    add("H2 if head", 'R', "(lam (x) ((if (lt x 0) (lam (a) a) (lam (a) (add a 1))) x))");
++    add("H3 rec of no params head", 'R', "(lam (x) ((rec f () 3) x))");
++    add("H4 if head two args", 'R', "(lam (x) ((if (lt x 0) (lam (a b) a) (lam (a b) b)) x 1))");
++    add("V1 id at a number", 'W', "(lam (x) (let (id (lam (c) c)) (add (id x) 1)))");
++    add("V2 self binder as a value", 'R', "(rec f (n) (if (le (mod n 4) 0) 0 (add 1 ((lam (g) (g (sub n 1))) f))))");
++    add("V3 self binder captured by a nested lambda", 'R', "(rec f (n) (if (le (mod n 4) 0) 0 (let (h (lam (k) (f k))) (add 1 (h (sub n 1))))))");
++    add("V4 partial self call", 'R', "(rec f (n m) (if (le (mod n 4) 0) m (let (g (f (sub n 1))) (g m))))");
++    add("V5 over-applied self call", 'R', "(rec f (n) (if (le (mod n 4) 0) (lam (a) a) (f (sub n 1) 1)))");
++    add("V6 closure shadows the entry parameter, added", 'K', "(lam (x) (let (x (lam (a) a)) (add x 1)))");
++    add("V7 number shadows a closure, added", 'W', "(lam (x) (let (f (lam (a) a)) (let (f 3) (add f x))))");
++    add("V8 closure passed for a shadowing parameter, added", 'K', "(lam (x) ((lam (x) (add x 1)) (lam (a) a)))");
++    // primitives: each operator, a closure in each operand place
++    for op in ["add", "sub", "mul", "div", "mod"] {
++        for (side, l, r) in [("lhs", "f", "x"), ("rhs", "x", "f"), ("both", "f", "f")] {
++            add(&format!("P {op} closure {side}"), 'K', &format!("(lam (x) {F}({op} {l} {r})))"));
++        }
++        add(&format!("P {op} numbers"), 'W', &format!("(lam (x) (let (a 3) ({op} x a)))"));
++    }
++    for op in ["lt", "le", "eq"] {
++        for (side, l, r) in [("lhs", "f", "x"), ("rhs", "x", "f"), ("both", "f", "f")] {
++            add(&format!("P {op} closure {side} in a condition"), 'K', &format!("(lam (x) {F}(if ({op} {l} {r}) 1 2)))"));
++        }
++        add(&format!("P {op} numbers in a condition"), 'W', &format!("(lam (x) (if ({op} x 3) 1 2))"));
++    }
++    add("P7 comparison results as values", 'W', "(lam (x) (add (lt x 1) (le x 2)))");
++    add("P8 closure captured, added in the capturer", 'K', &format!("(lam (x) {F}(let (g (lam (y) (add f y))) (g x))))"));
++    add("P9a closure through an if arm, added", 'K', &format!("(lam (x) {F}(add (if (lt x 0) f x) 1)))"));
++    add("P9b numbers through an if, added", 'W', "(lam (x) (add (if (lt x 0) x 3) 1))");
++    add("P10 partial application of a known 2-chain, added", 'K', "(lam (x) (add ((lam (a) (lam (b) b)) x) 1))");
++    add("P11 exact 2-chain, added", 'W', "(lam (x) (add ((lam (a) (lam (b) (add a b))) x 2) 1))");
++    add("P12 closure through a rec parameter, added", 'K', "(lam (x) ((rec f (n p) (if (le (mod n 4) 0) (add p 1) (f (sub n 1) p))) 3 (lam (a) a)))");
++    add("P13 a closure from the second hop, added", 'K', "(lam (x) (let (f (lam (a) (lam (b) (lam (c) c)))) (add ((f x) x) 1)))");
++    add("P14 curried 2-chain through a variable, added", 'W', "(lam (x) (let (f (lam (a) (lam (b) (add a b)))) (add ((f x) 2) 1)))");
++    add("P15 eq of closures", 'K', &format!("(lam (x) {F}(if (eq f f) x 0)))"));
++    add("P16 k combinator drops a closure", 'W', "(lam (x) (let (k (lam (a b) a)) (add (k x (lam (c) c)) 1)))");
++    // if
++    add("I1 condition is a call result", 'W', "(lam (x) (let (f (lam (a) (lt a 1))) (if (f x) 1 2)))");
++    add("I2 condition is a lambda", 'K', "(lam (x) (if (lam (a) a) 1 2))");
++    add("I3 if between a closure and a number, called", 'K', "(lam (x) (let (f (lam (a) (add a 1))) (let (h (if (lt 0 x) f 7)) (h x))))");
++    add("I4 if between two closures, called", 'W', "(lam (x) (let (f (lam (a) (add a 1))) (let (g (lam (a) (sub a 1))) (let (h (if (lt x 0) f g)) (h x)))))");
++    add("I5 entry answers a closure through an if", 'K', "(lam (x) (if (lt x 0) (lam (a) a) (lam (a) a)))");
++    add("I6 nested conditions", 'W', "(lam (x) (if (lt (if (lt x 0) 1 2) 3) 5 6))");
++    add("I7 condition is a partial application", 'K', "(lam (x) (let (k (lam (a) (lam (b) b))) (if (k x) 1 2)))");
++    // known calls: exact, partial, over-applied
++    add("K1 partial of a 2-chain, called", 'W', "(lam (x) (let (h ((lam (a b) (add a b)) x)) (h 2)))");
++    add("K2 partial returned from the entry", 'K', "(lam (x) ((lam (a b) (add a b)) x))");
++    add("K3 3-chain by one, then one, then one", 'W', "(lam (x) (let (h ((lam (a b c) (add a (add b c))) x)) (let (k (h 2)) (k 3))))");
++    add("K4 3-chain by two, added", 'K', "(lam (x) (add ((lam (a b c) (add a (add b c))) x 2) 1))");
++    add("K5 over-application of a closure returning if", 'W', "(lam (x) ((lam (a) (if (lt a 0) (lam (b) b) (lam (b) (add b 1)))) x 5))");
++    add("K6 over-application of a number", 'N', "(lam (x) ((lam (a) (add a 1)) x 5))");
++    add("K7 over-application by two", 'W', "(lam (x) ((lam (a) (lam (b c) (add b c))) x 1 2))");
++    add("K9 closure argument dropped", 'W', "(lam (x) ((lam (f a) a) (lam (z) z) x))");
++    add("K10 closure argument added by the callee", 'K', "(lam (x) ((lam (f) (add f 1)) (lam (z) z)))");
++    add("K11a id at numbers", 'W', "(lam (x) (let (id (lam (c) c)) (add (id x) (id 3))))");
++    add("K11b id at a number and a closure, added", 'K', "(lam (x) (let (id (lam (c) c)) (add (id x) (id (lam (z) z)))))");
++    add("K12 one lambda at two counts", 'W', "(lam (x) (add (let (g (lam (a b) (add a b))) (g x 1)) (let (g (lam (a b) (add a b))) ((g x) 1))))");
++    add("K13 rec known call exact", 'W', "(lam (x) ((rec f (n a) (if (le (mod n 4) 0) a (f (sub n 1) (add a n)))) x 0))");
++    add("K14 rec known call over-applied, closure result", 'W', "(lam (x) ((rec f (n) (lam (a) (add a n))) x 5))");
++    add("K15 rec known partial", 'R', "(lam (x) (let (h ((rec f (n a) (add n a)) x)) (h 1)))");
++    add("K16 rec value of one parameter", 'W', "(lam (x) (let (g (rec f (n) (if (le (mod n 4) 0) 0 (add n (f (sub n 1)))))) (g x)))");
++    add("K17a rec value of two, called with both", 'W', "(lam (x) (let (g (rec f (n a) (if (le (mod n 4) 0) a (f (sub n 1) (add a n))))) (g x 0)))");
++    add("K17b rec value of two, called with one", 'R', "(lam (x) (let (g (rec f (n a) (if (le (mod n 4) 0) a (f (sub n 1) (add a n))))) (let (h (g x)) (h 0))))");
++    add("K18 rec value of two handed to a one-argument caller", 'R', "(lam (x) (let (ap (lam (f) (f x))) (let (h (ap (rec g (a b) (add a b)))) (h 3))))");
++    add("K19 flat call of a grouped closure through a copy", 'W', "(lam (x) (let (g (lam (a b) (add a b))) (let (h g) (add (h x 1) 2))))");
++    // rec parameters across iterations
++    add("R1 closure carried through a rec, called", 'W', "(lam (x) ((rec f (n g) (if (le (mod n 4) 0) (g 1) (f (sub n 1) g))) x (lam (a) (add a 1))))");
++    add("R2 swapped parameters, a number and a closure", 'K', "(lam (x) ((rec f (n p q) (if (le (mod n 4) 0) (add p 1) (f (sub n 1) q p))) x 1 (lam (a) a)))");
++    add("R3 rec returns a closure, over-applied", 'W', "(lam (x) (((rec f (n) (if (le (mod n 4) 0) (lam (a) a) (f (sub n 1)))) x) 5))");
++    add("R4 rec returns a closure, added", 'K', "(lam (x) (add ((rec f (n) (if (le (mod n 4) 0) (lam (a) a) (f (sub n 1)))) x) 1))");
++    add("R5 entry rec of two", 'W', "(rec f (n a) (if (le (mod n 4) 0) a (f (sub n 1) (add a 1))))");
++    add("R6 entry rec self call passes a closure", 'K', "(rec f (n a) (if (le (mod n 4) 0) a (f (sub n 1) (lam (z) z))))");
++    add("R7 entry rec of three, swapped numbers", 'W', "(rec f (n a b) (if (le (mod n 4) 0) (add a b) (f (sub n 1) b a)))");
++    add("R8 closure carried and dropped", 'W', "(lam (x) ((rec f (n g) (if (le (mod n 4) 0) 0 (f (sub n 1) g))) x (lam (a) a)))");
++    add("R9 closure returned by a rec, then over-applied (hof)", 'W', "(lam (x) ((rec f (n g) (if (le (mod n 4) 0) g (f (sub n 1) g))) x (lam (a) (add a 1)) 5))");
++    add("R10 closure returned by a rec hof, added", 'K', "(lam (x) (add ((rec f (n g) (if (le (mod n 4) 0) g (f (sub n 1) g))) x (lam (a) (add a 1))) 5))");
++    add("R11 rec result used as the head", 'W', "(lam (x) (let (h ((rec f (n) (if (le (mod n 4) 0) (lam (a) (add a 1)) (f (sub n 1)))) x)) (h 2)))");
++    add("R12 entry rec answers a closure", 'K', "(rec f (n) (if (le (mod n 4) 0) (lam (a) a) (f (sub n 1))))");
++    // environments
++    add("C1 closure captured three deep, added", 'K', &format!("(lam (x) {F}(let (g (lam (b) (lam (c) (lam (d) (add f d))))) (((g 1) 2) 3))))"));
++    add("C2 number captured three deep", 'W', "(lam (x) (let (g (lam (b) (lam (c) (lam (d) (add x d))))) (((g 1) 2) 3)))");
++    add("C3 number captured, called", 'N', "(lam (x) (let (g (lam (b) (x b))) (g 1)))");
++    add("C4 closure captured by two lambdas, only called", 'W', "(lam (x) (let (f (lam (a) a)) (let (g (lam (b) (f b))) (let (h (lam (c) (add (f c) 1))) (add (g x) (h x))))))");
++    add("C5 self call under a let's lambda (the self binder is captured)", 'R', "(lam (x) ((rec f (n a) (if (le (mod n 4) 0) a (let (h (lam (k) (add k n))) (f (sub n 1) (h a))))) x 0))");
++    add("C5b rec parameter captured by a nested lambda, self call outside it", 'W', "(lam (x) ((rec f (n a) (if (le (mod n 4) 0) a (f (sub n 1) (let (h (lam (k) (add k n))) (h a))))) x 0))");
++    add("C6 closure captured by a closure that is returned and called", 'W', "(lam (x) (let (f (lam (a) (add a 1))) (let (mk (lam (y) (lam (z) (f (add y z))))) ((mk x) 2))))");
++    // the entry
++    add("E1 arity 0 number", 'W', "(add 1 2)");
++    add("E2 arity 0 closure", 'K', "(let (f (lam (a) a)) f)");
++    add("E3 arity 0 call", 'W', "(let (f (lam (a) (add a 1))) (f 3))");
++    add("E4 entry parameter called", 'N', "(lam (x) (x 1))");
++    add("E5 entry of two", 'W', "(lam (x y) (add x y))");
++    add("E6 entry of two, a parameter called", 'N', "(lam (x y) (x y))");
++    add("E7 entry chain of two", 'W', "(lam (x) (lam (y) (add x y)))");
++    add("E9 entry parameter through id", 'W', "(lam (x) ((lam (c) c) x))");
++    add("E10 entry parameter called by a callee", 'N', "(lam (x) (let (ap (lam (f a) (f a))) (ap x 1)))");
++    add("E11 id at the entry parameter and a closure", 'K', "(lam (x) (let (id (lam (c) c)) (add (id x) ((id (lam (a) (add a 1))) 3))))");
++    add("E12 entry parameter passed to a closure parameter then added", 'W', "(lam (x) (let (ap (lam (f a) (add (f a) 1))) (ap (lam (z) (mul z z)) x)))");
++    // a number called
++    add("N1 a number called beside a two-argument closure", 'N', "(lam (x) (let (g (lam (a b) (add a b))) (add (g x 1) (x 2))))");
++    add("N2 number called through an over-application remainder", 'N', "(lam (x) (let (g (lam (a) (lam (b) (add a b)))) (add (g x 1) ((lam (a) (add a 1)) x 2))))");
++    add("N3 call of a call of a number", 'N', "(lam (x) ((x 1) 2))");
++    add("N4 result of a number call added", 'N', "(lam (x) (add (x 1) 1))");
++    add("N5 number call result joins a closure, called", 'N', "(lam (x) (let (f (lam (a) (add a 1))) (let (h (if (lt x 0) f (x 1))) (add (h 2) 0))))");
++    add("N6 number of the entry called beside a same-width closure", 'N', "(lam (x) (let (f (lam (a) (add a 1))) (add (f x) (x 2))))");
++    add("N7 literal result called", 'N', "(lam (x) (let (h (add x 1)) (add (h 2) (h 3))))");
++    // mixed class through the remainder of an over-application
++    add("O1 over-application remainder is a closure or a number", 'K', "(lam (x) (add ((lam (a) (if (lt a 0) (lam (b) b) 7)) x 1) 2))");
++    // a class that holds a closure and a number, called: each birth of a number alone (literal, arithmetic result, entry parameter)
++    add("O2 literal and closure in the called class (m3's seed-1 case)", 'K', "(lam (x) ((let (v1 (lam (v2) x)) (if (lt 2 x) 1 v1)) (lam (v3 v4) (let (v5 v4) v4))))");
++    add("O3 entry parameter and closure in the called class", 'K', "(lam (x) (let (f (lam (a) (add a 1))) (let (h (if (lt x 0) f x)) (h 1))))");
++    add("O4 arithmetic result and closure in the called class", 'K', "(lam (x) (let (f (lam (a) (add a 1))) (let (h (if (lt x 0) f (add x 1))) (h 1))))");
++    add("O10 entry parameter that is never an operand, and a closure, in the called class", 'K', "(lam (x y) (let (f (lam (a) (add a 1))) (let (h (if (lt y 0) f x)) (h 1))))");
++    add("O6 entry parameter and closure joined through a capture, called", 'K', "(lam (x) (let (f (lam (a) (add a 1))) (let (g (lam (y) (if (lt y 0) f y))) ((g x) 3))))");
++    add("O8 closure and literal joined through a rec parameter, called", 'K', "(lam (x) ((rec f (n h) (if (le (mod n 4) 0) (h 1) (f (sub n 1) 5))) x (lam (a) a)))");
++    add("O9 closure and arithmetic result in an entry rec's result", 'K', "(rec f (n) (if (le (mod n 4) 0) (lam (a) a) (add n 1)))");
++    add("Q1 a closure passed for the second hop's argument", 'K', "(lam (x) (let (f (lam (a) (lam (b) (add a b)))) (let (g (f x)) (add (g 1) (g (lam (z) z))))))");
++    v
++}
++
++#[test]
++fn o1_premise_table() {
++    let strict = std::env::var("TATIC_M3").is_err();
++    let mut bad: Vec<String> = vec![];
++    let (mut n, mut accepted, mut wrong) = (0, 0, 0);
++    for (id, kind, src) in terms() {
++        let p = probe(&src);
++        println!("{}", line(&id, kind, &p, &src));
++        n += 1;
++        for r in &p.routes {
++            accepted += usize::from(r.accepted);
++            if r.accepted && r.dis > 0 {
++                wrong += 1;
++                bad.push(format!("{id}: {} is Accepted and disagrees on {} grid points (typed={})", r.name, r.dis, p.typed));
++            }
++        }
++        match kind {
++            'W' => {
++                if !p.typed {
++                    bad.push(format!("{id}: labelled well typed, typing says no"));
++                }
++                if !p.read_on {
++                    bad.push(format!("{id}: well typed, and the reading declines it (over-refusal)"));
++                }
++            }
++            'R' => {
++                if p.read_off {
++                    bad.push(format!("{id}: labelled walk-declined, read with the kind check off"));
++                }
++            }
++            'K' => {
++                if !p.read_off || p.read_on {
++                    bad.push(format!("{id}: labelled kind-refused, read(on/off)={}/{}", p.read_on, p.read_off));
++                }
++            }
++            'N' => {
++                if p.typed {
++                    bad.push(format!("{id}: labelled number-called, typing says well typed"));
++                }
++            }
++            _ => {}
++        }
++    }
++    println!("o1-summary\tterms={n}\troutes-accepted={accepted}\taccepted-and-wrong={wrong}\tmismatches={}", bad.len());
++    for b in &bad {
++        println!("o1-mismatch\t{b}");
++    }
++    if strict {
++        assert!(bad.is_empty(), "{bad:#?}");
++    }
++}
++
++// ----- a fuel-bounded copy of the interpreter, for random untyped terms that may diverge ---------------------------------
++
++#[derive(Clone)]
++enum OV {
++    Int(i64),
++    Clo(OEnv, Hash),
++    Rec(OEnv, Hash),
++}
++
++#[derive(Clone, Default)]
++struct OEnv(Option<Rc<(OV, OEnv)>>);
++
++impl OEnv {
++    fn push(&self, v: OV) -> OEnv {
++        OEnv(Some(Rc::new((v, self.clone()))))
++    }
++    fn get(&self, mut i: u32) -> Option<OV> {
++        let mut c = self;
++        loop {
++            let n = c.0.as_ref()?;
++            if i == 0 {
++                return Some(n.0.clone());
++            }
++            i -= 1;
++            c = &n.1;
++        }
++    }
++}
++
++enum OErr {
++    Fuel,
++    Fail,
++}
++
++fn oeval(st: &TermStore, env: &OEnv, h: Hash, fuel: &mut u32) -> Result<OV, OErr> {
++    let (mut env, mut h) = (env.clone(), h);
++    loop {
++        if *fuel == 0 {
++            return Err(OErr::Fuel);
++        }
++        *fuel -= 1;
++        match st.resolve(h) {
++            Term::Var(i) => return env.get(*i).ok_or(OErr::Fail),
++            Term::Lit(n) => return Ok(OV::Int(*n)),
++            Term::Prim(op, a, b) => {
++                let a = oeval(st, &env, *a, fuel)?;
++                let b = oeval(st, &env, *b, fuel)?;
++                let (OV::Int(x), OV::Int(y)) = (a, b) else { return Err(OErr::Fail) };
++                return op.value(x, y).map(OV::Int).ok_or(OErr::Fail);
++            }
++            Term::If(c, t, e) => {
++                let OV::Int(cv) = oeval(st, &env, *c, fuel)? else { return Err(OErr::Fail) };
++                h = if cv != 0 { *t } else { *e };
++            }
++            Term::Abs(b) => return Ok(OV::Clo(env.clone(), *b)),
++            Term::Rec(i) => return Ok(OV::Rec(env.clone(), *i)),
++            Term::App(f, a) => {
++                let fv = oeval(st, &env, *f, fuel)?;
++                let av = oeval(st, &env, *a, fuel)?;
++                let (ne, nh) = ostep(st, fv, av, fuel)?;
++                env = ne;
++                h = nh;
++            }
++        }
++    }
++}
++
++fn ostep(st: &TermStore, f: OV, arg: OV, fuel: &mut u32) -> Result<(OEnv, Hash), OErr> {
++    match f {
++        OV::Clo(env, body) => Ok((env.push(arg), body)),
++        OV::Rec(env, inner) => {
++            let ext = env.push(OV::Rec(env.clone(), inner));
++            let fv = oeval(st, &ext, inner, fuel)?;
++            ostep(st, fv, arg, fuel)
++        }
++        OV::Int(_) => Err(OErr::Fail),
++    }
++}
++
++/// `apply_term` with a step budget: `None` when the budget ran out.
++fn oapply(st: &TermStore, h: Hash, args: &[i64], fuel: &mut u32) -> Option<Answer> {
++    let run = |fuel: &mut u32| -> Result<i64, OErr> {
++        let mut v = oeval(st, &OEnv::default(), h, fuel)?;
++        for &a in args {
++            let (e, hh) = ostep(st, v, OV::Int(a), fuel)?;
++            v = oeval(st, &e, hh, fuel)?;
++        }
++        match v {
++            OV::Int(n) => Ok(n),
++            _ => Err(OErr::Fail),
++        }
++    };
++    match run(fuel) {
++        Ok(n) => Some(Ok(n)),
++        Err(OErr::Fail) => Some(Err(EvalError::TypeError)),
++        Err(OErr::Fuel) => None,
++    }
++}
++
++// ----- the generator ----------------------------------------------------------------------------------------------------
++
++struct Gen<'a> {
++    rng: &'a mut tatic_rng::SplitMix64,
++    next: u32,
++}
++
++impl Gen<'_> {
++    fn fresh(&mut self) -> String {
++        self.next += 1;
++        format!("v{}", self.next)
++    }
++
++    fn leaf(&mut self, scope: &[String]) -> String {
++        if !scope.is_empty() && self.rng.below(3) > 0 {
++            scope[self.rng.below(scope.len() as u32) as usize].clone()
++        } else {
++            self.rng.below(6).to_string()
++        }
++    }
++
++    /// A `rec` of one to three parameters whose recursion is bounded (`le (mod n 4) 0` decides, `n` falls by one), so a
++    /// self call of the right width always ends; a few have a self call of the wrong width (the walk declines those).
++    fn rec(&mut self, d: u32, scope: &[String]) -> String {
++        let name = self.fresh();
++        let k = 1 + self.rng.below(3) as usize;
++        let params: Vec<String> = (0..k).map(|_| self.fresh()).collect();
++        let mut sc = scope.to_vec();
++        sc.extend(params.iter().cloned());
++        let base = self.term(d.saturating_sub(1), &sc);
++        let extra: Vec<String> = (1..k).map(|_| self.term(d.saturating_sub(1), &sc)).collect();
++        let miss = self.rng.below(8) == 0;
++        let mut call_args = vec![format!("(sub {} 1)", params[0])];
++        call_args.extend(extra);
++        if miss {
++            if self.rng.below(2) == 0 && call_args.len() > 1 {
++                call_args.pop();
++            } else {
++                call_args.push(self.leaf(&sc));
++            }
++        }
++        let selfcall = format!("({name} {})", call_args.join(" "));
++        let step = match self.rng.below(4) {
++            0 | 1 => selfcall,
++            2 => {
++                let s = self.term(d.saturating_sub(1), &sc);
++                format!("(add {s} {selfcall})")
++            }
++            _ => {
++                let r = self.fresh();
++                let mut sc2 = sc.clone();
++                sc2.push(r.clone());
++                let body = self.term(d.saturating_sub(1), &sc2);
++                format!("(let ({r} {selfcall}) {body})")
++            }
++        };
++        format!("(rec {name} ({}) (if (le (mod {} 4) 0) {base} {step}))", params.join(" "), params[0])
++    }
++
++    fn term(&mut self, d: u32, scope: &[String]) -> String {
++        if d == 0 {
++            return self.leaf(scope);
++        }
++        match self.rng.below(17) {
++            0 => self.leaf(scope),
++            1 | 2 => {
++                let op = ["add", "sub", "mul", "div", "mod"][self.rng.below(5) as usize];
++                format!("({op} {} {})", self.term(d - 1, scope), self.term(d - 1, scope))
++            }
++            3 | 4 => {
++                let cmp = ["lt", "le", "eq"][self.rng.below(3) as usize];
++                let c = format!("({cmp} {} {})", self.term(d - 1, scope), self.term(d - 1, scope));
++                format!("(if {c} {} {})", self.term(d - 1, scope), self.term(d - 1, scope))
++            }
++            5 => format!("(if {} {} {})", self.term(d - 1, scope), self.term(d - 1, scope), self.term(d - 1, scope)),
++            6 | 7 => {
++                let p = self.fresh();
++                let mut sc = scope.to_vec();
++                sc.push(p.clone());
++                format!("(lam ({p}) {})", self.term(d - 1, &sc))
++            }
++            8 | 9 => {
++                let k = 2 + self.rng.below(2) as usize;
++                let ps: Vec<String> = (0..k).map(|_| self.fresh()).collect();
++                let mut sc = scope.to_vec();
++                sc.extend(ps.iter().cloned());
++                format!("(lam ({}) {})", ps.join(" "), self.term(d - 1, &sc))
++            }
++            10 | 11 => {
++                let n = self.fresh();
++                let e = self.term(d - 1, scope);
++                let mut sc = scope.to_vec();
++                sc.push(n.clone());
++                format!("(let ({n} {e}) {})", self.term(d - 1, &sc))
++            }
++            12 | 13 | 14 => {
++                let head = if !scope.is_empty() && self.rng.below(2) == 0 { scope[self.rng.below(scope.len() as u32) as usize].clone() } else { self.term(d - 1, scope) };
++                let k = 1 + self.rng.below(3) as usize;
++                let args: Vec<String> = (0..k).map(|_| self.term(d - 1, scope)).collect();
++                format!("({head} {})", args.join(" "))
++            }
++            15 => {
++                let r = self.rec(d - 1, scope);
++                let k = 1 + self.rng.below(3) as usize;
++                let args: Vec<String> = (0..k).map(|_| self.term(d - 1, scope)).collect();
++                format!("({r} {})", args.join(" "))
++            }
++            _ => {
++                let g = self.fresh();
++                let r = self.rec(d - 1, scope);
++                let mut sc = scope.to_vec();
++                sc.push(g.clone());
++                format!("(let ({g} {r}) {})", self.term(d - 1, &sc))
++            }
++        }
++    }
++
++    /// An entry of one parameter: a lambda, or (a seventh of them) a bounded `rec` that may call itself.
++    fn entry(&mut self, d: u32) -> String {
++        if self.rng.below(7) == 0 {
++            let sc = vec!["x".to_string()];
++            let base = self.term(d, &sc);
++            let mut sc2 = sc.clone();
++            sc2.push("(e (sub x 1))".to_string());
++            let step = self.term(d, &sc2);
++            format!("(rec e (x) (if (le (mod x 4) 0) {base} {step}))")
++        } else {
++            format!("(lam (x) {})", self.term(d, &["x".to_string()]))
++        }
++    }
++}
++
++/// The entry is closed in every term the engine hands the gate; the reading itself does not check it. Terms built by hand
++/// (the parser takes only closed terms) with a free variable: what the reading and the compiler say.
++#[test]
++fn o1_open_entry() {
++    use crate::lang::term::PrimOp;
++    let mut s = TermStore::new();
++    let (x, v1, v0) = (s.var(0), s.var(1), s.var(0));
++    let add = s.prim(PrimOp::Add, x, v1);
++    let lam_add = s.abs(add); // (lam (x) (add x <free>))
++    let call = s.app(v1, x);
++    let lam_call = s.abs(call); // (lam (x) (<free> x))
++    let two = s.lit(2);
++    let inner = s.prim(PrimOp::Add, v0, two); // `(add <free> 2)`, arity 0
++    let id_body = s.var(0);
++    let id = s.abs(id_body);
++    let app_id = s.app(id, v0); // `((lam (c) c) <free>)`, arity 0
++    for (what, h) in [("(lam (x) (add x v))", lam_add), ("(lam (x) (v x))", lam_call), ("(add v 2)", inner), ("((lam (c) c) v)", app_id), ("v", v0)] {
++        let read = closures(&s, h).is_some();
++        let compiled = try_compile_why(&s, h).map(|f| f.arity).map_err(|d| format!("{d:?}"));
++        println!("o1open\t{what}\treading={read}\tcompile={compiled:?}\teval={:?}", apply_term(&s, h, &grid_for(crate::jit::shape::peel(&s, h).map_or(0, |p| p.0))[0]));
++        assert!(compiled.is_err(), "{what}: the compiler took an open entry");
++    }
++}
++
++#[test]
++fn o1_oracle_agrees_with_the_interpreter() {
++    for src in ["(lam (x) (let (f (lam (a b) (add a b))) (f x 3)))", "(rec f (n a) (if (le (mod n 4) 0) a (f (sub n 1) (add a n))))", "(lam (x) (x 1))", "(lam (x) (lam (y) (add x y)))"] {
++        let mut s = TermStore::new();
++        let h = source(&mut s, src);
++        let arity = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
++        for args in grid_for(arity) {
++            let mut fuel = 100_000;
++            let got = oapply(&s, h, &args, &mut fuel).expect("terminates");
++            assert!(same(&got, &apply_term(&s, h, &args)), "{src} at {args:?}");
++        }
++    }
++    // a self application runs out of fuel instead of looping
++    let mut s = TermStore::new();
++    let h = source(&mut s, "(lam (x) (let (w (lam (g) (g g))) (w w)))");
++    let mut fuel = 100_000;
++    assert!(oapply(&s, h, &[1], &mut fuel).is_none());
++}
++
++/// `TATIC_O1_N` random terms (seed `TATIC_O1_SEED`, depth 2..4), each compiled with the kind check off, run on the grid
++/// against the fuel-bounded interpreter, and gated (the direct route). One row per compiled term.
++#[test]
++#[ignore]
++fn o1_fuzz() {
++    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(o1_fuzz_body).unwrap().join().unwrap();
++}
++
++fn o1_fuzz_body() {
++    let n: u64 = std::env::var("TATIC_O1_N").ok().and_then(|v| v.parse().ok()).unwrap_or(500);
++    let seed: u64 = std::env::var("TATIC_O1_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
++    let mut rng = tatic_rng::SplitMix64::new(seed);
++    let strict = std::env::var("TATIC_M3").is_err();
++    // counters: generated, unparsed, diverged, compile-declined, compiled, by arity-1 / other arity
++    let (mut parsed, mut diverged, mut declined, mut other_arity, mut compiled) = (0usize, 0usize, 0usize, 0usize, 0usize);
++    let (mut acc_wrong, mut acc_typed, mut acc_ill_right, mut ref_typed, mut ref_ill_wrong, mut ref_ill_right) = (0usize, 0usize, 0usize, 0usize, 0usize, 0usize);
++    let (mut has_rec, mut oracle_mismatch) = (0usize, 0usize);
++    let mut wrong_rows: Vec<String> = vec![];
++    for i in 0..n {
++        let depth = 2 + rng.below(3);
++        let src = {
++            let mut g = Gen { rng: &mut rng, next: 0 };
++            g.entry(depth)
++        };
++        println!("o1f-try\t{i}\t{src}");
++        let mut s = TermStore::new();
++        let Ok(h) = crate::lang::syntax::parse(&mut s, &src) else { continue };
++        parsed += 1;
++        let arity = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
++        let grid = grid_for(arity);
++        let mut want: Vec<Answer> = vec![];
++        let mut ok = true;
++        for a in &grid {
++            let mut fuel = 20_000;
++            match oapply(&s, h, a, &mut fuel) {
++                Some(r) => want.push(r),
++                None => {
++                    ok = false;
++                    break;
++                }
++            }
++        }
++        if !ok {
++            diverged += 1;
++            continue;
++        }
++        // the real interpreter agrees on every terminating term
++        for (a, w) in grid.iter().zip(&want) {
++            if !same(&apply_term(&s, h, a), w) {
++                oracle_mismatch += 1;
++            }
++        }
++        KINDS_OFF.set(true);
++        let c = try_compile_why(&s, h);
++        KINDS_OFF.set(false);
++        let Ok(frag) = c else {
++            declined += 1;
++            continue;
++        };
++        if frag.arity != arity {
++            other_arity += 1;
++            continue;
++        }
++        compiled += 1;
++        if src.contains("(rec ") {
++            has_rec += 1;
++        }
++        let typed = crate::verify::typing::well_typed(&s, h, arity).is_some();
++        let got = run_k(&frag, &grid);
++        let dis = got.iter().zip(&want).filter(|(g, w)| !same(g, w)).count();
++        let mut s2 = TermStore::new();
++        let h2 = source(&mut s2, &src);
++        let v = gate_big(s2, h2, frag);
++        let acc = matches!(v, Verdict::Accepted);
++        println!("o1f\t{i}\t{typed}\t{}\t{dis}\t{src}", short(&v));
++        match (acc, dis > 0, typed) {
++            (true, true, _) => {
++                acc_wrong += 1;
++                wrong_rows.push(format!("{i}: {src}"));
++            }
++            (true, false, true) => acc_typed += 1,
++            (true, false, false) => acc_ill_right += 1,
++            (false, _, true) => ref_typed += 1,
++            (false, true, false) => ref_ill_wrong += 1,
++            (false, false, false) => ref_ill_right += 1,
++        }
++    }
++    println!(
++        "o1f-summary\tn={n}\tseed={seed}\tparsed={parsed}\tdiverged={diverged}\tcompile-declined={declined}\tother-arity={other_arity}\tcompiled={compiled}\twith-rec={has_rec}\toracle-mismatch={oracle_mismatch}"
++    );
++    println!(
++        "o1f-verdicts\taccepted-and-wrong={acc_wrong}\taccepted-typed-right={acc_typed}\taccepted-ill-typed-right={acc_ill_right}\trefused-typed={ref_typed}\trefused-ill-typed-wrong={ref_ill_wrong}\trefused-ill-typed-right={ref_ill_right}"
++    );
++    for r in &wrong_rows {
++        println!("o1f-WRONG\t{r}");
++    }
++    if strict {
++        assert_eq!(acc_wrong, 0, "{wrong_rows:#?}");
++        assert_eq!(oracle_mismatch, 0);
++    }
++}

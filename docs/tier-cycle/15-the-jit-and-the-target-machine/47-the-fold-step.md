@@ -691,6 +691,89 @@ capture, so it would need the walk's flows and comes to the same rule); refusing
 nestings reach (it misses the three wrong terms, whose counts are all 1, and refuses the two right ones); and a
 stronger kernel statement (a closure word is a bare integer there, so it needs a tag or a typing predicate).
 
+The number marks audited, changed-arity fragments run, number-called heads, and a worklist solver (2026-12-13,
+after the two spikes above; four spikes on the tree with the number marks, nothing landed, each checked by a
+verifier, which for the number-called heads ran 17 new terms and re-read the recorded runs for the rest: `docs/runs/2026-12-13/patches/o1-walk-joins-audit.patch`, `o4-number-called-heads.patch` and
+`o5-worklist-solver.patch` beside it, each applied after `k4-scan-hardened.patch` and
+`m3-kinds-in-the-reading.patch`, and `o3-changed-arity-fragments.patch`, applied after those two and
+`m1-typed-fuzz.patch`; hand terms `docs/runs/2026-12-13/o3v-terms.txt`, `docs/runs/2026-12-13/o4-terms.txt`,
+`docs/runs/2026-12-13/o4v-terms.txt`, `docs/runs/2026-12-13/o5v-hand.tsv`; runs `2026-12-13-o1-table2`, `2026-12-13-o1-tb-x`, `-snpR`, `-snpC`, `-snpO`, `-sp`, `-sn`, `-np`,
+`2026-12-13-o1-fz-s1`, `-s2`, `-s3b`, `-s4`, `2026-12-13-o1-fzv-x`, `2026-12-13-o1-te-default`,
+`2026-12-13-o1-te-sn`, `2026-12-13-o1v-table`, `2026-12-13-o1v-rows1`, `2026-12-13-o1v-rows-x`,
+`2026-12-13-o1v-rows-np`, `2026-12-13-o1v-fz-s12d1`, `2026-12-13-o3-hand2`, `2026-12-13-o3-m3-r0-s1` to `-s102`,
+`2026-12-13-o3-m3-r60-s1` to `-s102`, `2026-12-13-o3-m3f-r0-s1`, `2026-12-13-o3-m3f-r60-s1`, `2026-12-13-o3-m1-ret-s41b`, `2026-12-13-o3-m1-mix-s43b`,
+`2026-12-13-o3v-m3-r0-s101`, `2026-12-13-o3v-m3-r60-s1`, `2026-12-13-o3v-build-plant`, `2026-12-13-o4-all-snp`,
+`2026-12-13-o4-all-x`, `2026-12-13-o4-all-sn`, `2026-12-13-o4-suite-snp`, `2026-12-13-o4-suite2-snhp`,
+`2026-12-13-o4-census-snp`, `2026-12-13-o4-census-snhp`, `2026-12-13-o4-fuzz-snp-1` to `-3`,
+`2026-12-13-o4-fuzz-snhp-1` to `-3`, `2026-12-13-o4v-terms2-snp`, `2026-12-13-o5-base-series`,
+`2026-12-13-o5-base-probe`, `2026-12-13-o5-new-probe`, `2026-12-13-o5-new-series4`,
+`2026-12-13-o5-new-series-big2` (killed at 21900 levels, its rows to 21800 intact), `2026-12-13-o5-fuzz-s1` to
+`-s3`, `2026-12-13-o5-mut-m1-3`, `2026-12-13-o5-mut-m2` to `-m9`,
+`2026-12-13-o5v-series`, `2026-12-13-o5v-series-big`, `2026-12-13-o5v-probe2`). None of the first three found a term
+that the gate accepts with the number marks on and whose code is wrong; the fourth is about cost.
+
+The audit read the premise the marks rest on, that every move of a value is a join the walk makes, against the
+code: the 7 term constructors, the 8 operators (one arm, no operator passes a closure on) and the 9 shapes of
+`jit/shape.rs#classify`. The walk has an arm per shape and no wildcard, and each shape is either joined or
+declined (a literal, operator or `if` in head position; a `Rec`'s own binder used other than in a saturated self
+call; a `Rec` value the scan does not keep whole); none is neither. This is an argument from the code and from
+tests, not a proof, and `shape.rs`'s `free_vars` and `peel` were used, not audited. A table of 128 hand terms and
+80000 untyped random terms with `Rec`, lambdas of up to three parameters, partial and over-application (four
+seeds; 32822 compiled, 10203 with a `Rec`; entry arity 1) had none accepted and wrong; a verifier's 75 further
+terms and 12000 random terms one level deeper had none. Each mark is needed but one: with the check off 86 routes
+of the table are accepted and wrong (1840 terms of the first seed), with the operand sinks off 71, the entry
+result's sink off 6, the number births off 4, the entry parameters' births off 2; with the `if` condition's sink
+off none, since the compiler and the gate's parser already decline a condition that is not a comparison. Three
+things qualify it. A call whose head class holds a number and no lambda is not refused (below). The reading does
+not itself require the entry to be closed; the compiler declines an open entry, so nothing reaches the gate (a
+one-line check in the reading would close it; not built). And the check is not a type check: it refuses a typed
+term whose closure sits behind a constant condition (3 of the 32822) and one function used at a number and at a
+closure. On the route with the specialiser some terms the reading declines as given are rewritten and then
+accepted, and agreed on the grid.
+
+A fragment whose arity the specialiser changed (the rewrite's lambda chain is longer than the source's, after a
+let is inlined) was run for the first time, against the rewrite applied to all its arguments and against the
+source applied one argument at a time. Of 5274 such fragments (3388 from untyped random terms in five seeds, 2919
+of them from runs where 60% of the entries return closures; 1886 from the typed generator in two seeds) and 60 hand terms, none
+accepted with the marks on disagreed with either reference; with the marks off 850 were accepted and wrong (the report says
+ill-typed of 304 of them and not of the other 546), and the marks refuse every one. The engine installed the 1597 typed ones of the typed generator's and
+agreed (its reference is the source's, so that adds the install path, not a third reference). The marks do not
+refuse every ill-typed fragment here: 664 ill-typed changed-arity fragments stayed accepted in the untyped runs,
+and in the one seed counted most of them agree only because both sides fail on every input (7 of 11, and 121 of
+139). The engine does not install those: it checks the source's type at the fragment's arity first. So for this
+family the marks refuse the wrong ones seen and the type check is still what keeps the rest out; an engine run
+without the type check was not made. A verifier's rerun of two seeds gave the same counts, a planted error in
+the source reference alone was reported, and its 12 further terms found nothing.
+
+A call of a number is sound to leave to the trap, by construction and not by layout. The call site pushes the
+head's two halves and calls through the table of the site's class, with no load or check on the head
+(`jit/lower_wat.rs`); a class with no lambda prints as a table of size 1 with no element (tatic-wasm
+`print.rs#print_tables`), so every index traps, and tables are one per class, so a class with members never
+shares it. The kernel's statement gives both sides the same answer at such a site. What is not proved there is
+that the interpreter fails, which is the reading's completeness again. Of 45 hand terms on three routes over 328
+inputs (closure words of live records among them) and a verifier's 17 over 2074, none accepted disagreed, which cannot
+show a hit, since a class of numbers alone has no member to hit; the runs with the check off show where the
+danger is. A
+number runs real code only when its class also holds a lambda, which the number births refuse: with the check
+off 24 term-routes are accepted and wrong, with the entry parameters' births off 8. Refusing number-called heads
+as well moves no row of the probe's 1870 (gate work equal) and refuses 372 ill-typed random terms, none wrong; it
+fails 20 more tests (34 against 14), among them typed terms with a call in dead code and the fixtures that call
+an entry's closure parameter. So it buys no soundness the marks do not give.
+
+The solver of the scan's use counts as a worklist over reverse edges reaches the same fixpoint: its values
+equalled the pass-until-stable solver's node for node on 11187 readings of the probe's rows, 11077 readings of
+12000 random terms and 3000 random graphs, and no column of the 1870 rows moved. On the chain of passes-on its
+steps are 8 per level where they were about 4 per level squared (259080 to 2040 at 253 levels); the longest
+chain read goes from 253 to at least 21800 (by arithmetic on the budget the limit is near 21842; 21900 did not finish, for a
+cost that is not in the solver's charged steps, probably the uncharged walks of `free_vars` or `peel`, not
+investigated). The breadth family is unchanged, and over the probe's rows the
+solver's steps fall by 26% and the reading's by 6% (499 small rows cost a little more, for the reverse edges).
+Its worst case is 3 steps per node and edge, met by a hand-built graph. The function grows from 17 lines to 26;
+nine mutants each fail a test, four of them (the budget check, the over-application count, a lambda
+used as a value, the self-call fix) one test only. A verifier's own mutant failed five tests, and
+its series gave 6 steps fewer than the spike's table at six sizes, cause not found. Counts are charged steps;
+nothing was timed.
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so
