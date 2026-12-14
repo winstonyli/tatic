@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Binder grouping in the reading
@@ -10,15 +10,7 @@ the extended scan with number marks, built as the spike patches in `docs/runs/20
 `m3-kinds-in-the-reading`, `o5-worklist-solver`, in this order, on 91c20bbf, `peel_at` from `q4-free-indices-memo` (its
 memo landed as `shape::free_indices` in d8f0cb7f; that hunk is dropped), and `s1-captures-from-the-reading` in
 `docs/runs/2026-12-14/patches/`, after them. Measurements: `docs/tier-cycle/`, "The fold step (2026-12-11)", cited by
-block title. Nothing here is built until the user approves it.
-
-## Open questions for the user (each blocks the stage named; the Decisions block S2 on; recommendation first)
-
-1. (S2) Where `min(chain, args)` and the call-head dispatch of the reading and the scan live: in `classify`, with an
-   under-applied `Rec` head read as `OtherCall` (recommended: one spelling for `reach`, `gate`, the builder and the scan,
-   so the scan's second dispatch goes; S2 then adds the `classify` edit as its own commit, the three-reference rerun
-   (block "The engine without the type check, ...") and its listed wat differences, and `classify` keeps `peel` of the
-   whole chain), or in each reader as the patches have it (S2 then tests the second dispatch).
+block title. Approved by the user 2026-12-14 (with u1, Decisions); nothing of it is built yet.
 
 ## Goals
 
@@ -59,7 +51,7 @@ Terms (class, hop, join, birth, `Positions`) are defined in the header comment o
    context; an over-applied call's result meets the arguments left over; a lambda used as a value meets `1` in all its
    nodes. What it does not follow reads `1`: the rest of a partly applied chain, the argument of an unknown head, a self
    call in the entry (untested). The scan matches `Term`, with a wildcard arm in its call-head dispatch: one more
-   spelling of `classify`'s cases, without the self-call-first precedence (question 1). A missed case costs precision, not
+   spelling of `classify`'s cases, without the self-call-first precedence; u1 (Decisions) moves it into `classify`. A missed case costs precision, not
    soundness, because `sites_agree` follows.
 2. **Solve** (`UseCounts::solve`, o5): the greatest solution of `val[n] = meet(atom[n], val[d] for d in deps[n])` by a
    worklist over reverse edges, at most `3 * (nodes + edges)` steps. A cycle of passes-on keeps its atoms' meet.
@@ -93,7 +85,7 @@ produced with the plan.
 `captures` draws its position first and `width_check` gains `&Positions`. In `gate.rs#parse` the `CombinatorCall` arm
 checks the position's count against the term's. `gate.rs#Reading` carries `nested: &[bool]` and a form counter beside
 the site counter; `compile.rs#call_unknown` nests by `Reach::nested`; tatic-wasm `Src::apply` reads one class as a flat
-call and one class per argument as nested. `classify` is unchanged in the patches (question 1).
+call and one class per argument as nested. `classify` is unchanged in the patches; u1 (Decisions) changes it.
 
 ### Captures from the reading (s1; block "Captures from the reading, s1")
 
@@ -199,11 +191,17 @@ as one fixpoint, and a containment oracle that reads each site") compares counts
 
 ## Decisions
 
-Proposed 2026-12-14, awaiting the user's confirmation (PARKED and plan ID1 still say "mode of the module"): grouping is
-the extended scan with number marks. Searched: nothing removed; no surveyed project uses it (inference: none in the
+Confirmed by the user 2026-12-14 (PARKED and plan ID1 still say "mode of the module" until S2): grouping is
+the extended scan with number marks, captures from the reading. Searched: nothing removed; no surveyed project uses it (inference: none in the
 2026-12-12 survey). Rivals: plan ID1 (D1), and the scan without marks (the gate accepts three wrong ill-typed
 crossed-width terms; only the type check keeps them out: it drops `nums`, `kinds_agree` and their audits, at the cost
 of a gate that is sound only on well-typed terms).
+
+u1, 2026-12-14: `min(chain, args)` and the call-head dispatch of the reading and the scan live once in
+`jit/shape.rs#classify`, with an under-applied `Rec` head read as `OtherCall`; the scan's second dispatch goes. S2 adds
+the `classify` edit as its own commit, with the three-reference rerun (block "The engine without the type check, ...")
+and its listed wat differences; `classify` keeps `peel` of the whole chain. Rival: each reader keeps its own copy, as
+the patches have it (three spellings that must agree by hand).
 
 ## End-state fit
 
@@ -216,7 +214,7 @@ of a gate that is sound only on well-typed terms).
 | Per-hop and kind checks | `reach.rs#Slots::sites_agree`, `nums`, `kinds_agree` | `widths_agree` | `widths_agree` |
 | Tests, comments, tour | `reach/tests.rs`; the oracle (`closure_trace.rs`, `closure_trace.rs`: `Tracer.nest` goes); `Reach::unary`'s five call sites re-derived; `Decline::Outside` and `lower_wat.rs` comments; tour entries per stage (Landing) | the tests pinning old declines (to be listed with the plan) | none |
 | Expansion alone (S3, if the loss count passes) | `specialise.rs#expand_recs`, `compile_curried` renamed with its test callers | `curry` | `id`, `inserted`, `strip`, `BetaV` half, `I` decline |
-| `classify` (question 1, if recommended) | `jit/shape.rs#classify` takes `min(chain, args)` and the call-head dispatch | the scan's second dispatch | none |
+| `classify` (u1) | `jit/shape.rs#classify` takes `min(chain, args)` and the call-head dispatch | the scan's second dispatch | none |
 
 ## Landing
 
@@ -240,10 +238,10 @@ updates the docs it makes stale:
   naming `Reach::nest` and non-unary closures change here (CLAUDE.md's tour rule), and PARKED's and plan ID1's "mode of
   the module" lines. Goldens and work move; each diff read once, after the marks. Entry gates, counted before S2 and
   kept as run records: tables per module, census modules with a flat and a nested call side by side (Checks) and the
-  d8f0cb7f wat baseline; a failed count stops S2 for the user's choice. Four trusted parts have no test that fails when
+  d8f0cb7f wat baseline; a failed count stops S2 for the user's choice. Three trusted parts have no test that fails when
   they are dropped (found by reading k4's tests, not by mutation; the six mutants k4-mut1 to -mut6 each fail a test):
-  the scan's second dispatch (only if question 1 keeps it), the `If` context, `resolve`'s `Rec` rule, the entry-`Rec`
-  case; S2 adds them (PARKED gets the four if S2 does not land). `mod tests;` goes at the end of `reach.rs` (k4 puts it at line 108, where
+  the `If` context, `resolve`'s `Rec` rule, the entry-`Rec`
+  case; S2 adds them (PARKED gets the three if S2 does not land). `mod tests;` goes at the end of `reach.rs` (k4 puts it at line 108, where
   `testing/independence.rs#assert_independent` stops checking, so `the_width_check_shares_no_code_with_the_builder` passed
   vacuously); the test asserts its region contains `fn closures`.
 - S3: k4's switch of `compile_curried` to `expand_recs` and the deletions, after the loss count and the `BadTrace`
