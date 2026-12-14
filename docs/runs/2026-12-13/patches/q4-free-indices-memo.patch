@@ -1,0 +1,303 @@
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 59936ccd..3ba84a7e 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -85,8 +85,10 @@
+ //! The scan and the walk are tree walks (as `parse`'s is), so each is charged one step per node, `solve` its
+ //! nodes and dependencies once to build the reverse edges and then one step per node popped and per edge out of it
+ //! (at most `3 * (nodes + dependencies)`), and the fixpoint one per hop of each pass, all against one budget, `WALK_STEPS`;
+-//! the reading gives up past it (`free_vars` before it is a tree walk too, uncharged here as in `parse` and the builder):
+-//! a hash-consed doubling term is exponential to walk and the kernel's work budget does not see this module.
++//! the reading gives up past it: a hash-consed doubling term is exponential to walk and the kernel's work budget does not see
++//! this module. What a lambda captures is read from `shape::free_indices`, one memoized merge per distinct node, charged
++//! for the captures beyond one a node holds, so a chain of nested lambdas costs a step a node, not a walk of everything
++//! below each lambda.
+ //!
+ //! `shape.rs` is trusted common code: `classify`, `peel` and `free_vars` are shared with the untrusted builder, so a bug
+ //! in them is common to this reading and the builder, and nothing here can see it. The reading `parse` already rests on
+@@ -95,11 +97,12 @@
+ //! `None` is "cannot show it": the verdict is `NotCovered`, never `Rejected` or `Accepted`.
+ 
+ use std::collections::{BTreeSet, VecDeque};
++use std::rc::Rc;
+ 
+ use hashbrown::HashMap;
+ use tatic_wasm::machine::Dispatch;
+ 
+-use crate::jit::shape::{classify, free_vars, peel, peel_abs, peel_at, unwind_app_spine, Shape};
++use crate::jit::shape::{classify, free_indices, peel, peel_abs, peel_at, unwind_app_spine, Shape};
+ use crate::lang::term::{Hash, Term, TermStore};
+ 
+ #[cfg(test)]
+@@ -326,6 +329,8 @@ struct Slots<'a> {
+     uses: UseCounts,
+     /// Steps taken so far (`WALK_STEPS`).
+     steps: usize,
++    /// The indices free in each term met, by hash (`free_indices`).
++    fv: HashMap<Hash, Rc<[u32]>>,
+ }
+ 
+ /// The walk alone: the positions of the module `entry` compiles to, for a caller that builds a module from them without
+@@ -367,7 +372,8 @@ pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
+         sites_w.push(out);
+     }
+     let forms = fl.order.iter().map(|ids| ids.iter().map(|&s| nest[s]).collect()).collect();
+-    Some(Reach { values: fl.values, sites: by_position(sites_w), nested: by_position(forms), positions, calls: by_position(fl.calls) })
++    let r = Reach { values: fl.values, sites: by_position(sites_w), nested: by_position(forms), positions, calls: by_position(fl.calls) };
++    Some(r)
+ }
+ 
+ #[cfg(test)]
+@@ -446,6 +452,7 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+         nums: vec![],
+         uses: UseCounts { atom: vec![], deps: vec![], val: vec![], ids: HashMap::new() },
+         steps: 0,
++        fv: HashMap::new(),
+     };
+     PHASE_STEPS.set([0; 4]);
+     let scanned = fl.scan(entry, UNKNOWN, &mut vec![]);
+@@ -531,7 +538,16 @@ impl Slots<'_> {
+             None => peel(self.store, h)?,
+             Some(n) => peel_at(self.store, h, n)?,
+         };
+-        let caps = free_vars(self.store, body, arity, is_rec);
++        let fi = free_indices(self.store, &mut self.fv, &mut self.steps, WALK_STEPS, body)?;
++        let base = (arity + usize::from(is_rec)) as u32;
++        let caps: Vec<u32> = fi.iter().filter(|&&i| i >= base).map(|&i| i - base).collect();
++        // a test build checks the memoized reading against the walk of the body, while the walk stays cheap
++        #[cfg(test)]
++        if self.fv.len() <= 2000 {
++            assert_eq!(caps, crate::jit::shape::free_vars(self.store, body, arity, is_rec));
++        }
++        self.steps += caps.len().saturating_sub(1);
++        (self.steps <= WALK_STEPS).then_some(())?;
+         let (params, envs, ret) = (self.fresh_n(arity), self.fresh_n(caps.len()), self.fresh());
+         self.fns.push(FnSlots { arity, is_rec, body, caps, params, envs, ret, body_scan: None });
+         self.calls.push(BTreeSet::new());
+@@ -669,11 +685,11 @@ impl Slots<'_> {
+                 Shape::Combinator => {
+                     // a `Rec` takes its whole chain, and only where the scan keeps it whole; a lambda takes the scan's count
+                     // (one parameter where nothing says more) and returns what is left of its chain
+-                    let chain = peel(store, h).map_or(1, |p| p.0);
++                    let chain = || peel(store, h).map_or(1, |p| p.0);
+                     let count = match (matches!(store.resolve(h), Term::Abs(_)), scan) {
+                         (true, sc) => Some(sc.map_or(1, |sc| sc.count)),
+-                        (false, Some(sc)) if chain < 2 || (!sc.unread && sc.count == chain) => None,
+-                        (false, None) if chain < 2 => None,
++                        (false, Some(sc)) if chain() < 2 || (!sc.unread && sc.count == chain()) => None,
++                        (false, None) if chain() < 2 => None,
+                         (false, _) => return None,
+                     };
+                     let (g, a) = self.lambda(w, h, count)?;
+diff --git a/crates/tatic/src/gate/reach/tests.rs b/crates/tatic/src/gate/reach/tests.rs
+index ec524772..518b7938 100644
+--- a/crates/tatic/src/gate/reach/tests.rs
++++ b/crates/tatic/src/gate/reach/tests.rs
+@@ -250,6 +250,62 @@ fn a_chain_of_passes_on_is_read_far_past_the_old_limit() {
+     }
+ }
+ 
++/// What a chain of nested lambdas costs the reading in captures: one merge of free indices for each distinct node (the
++/// memo holds about 4 nodes a level, not a walk of everything below each lambda), so the steps charged up to the end of
++/// the walk are linear in the depth at both sizes, and a depth the old walk took minutes over is read in the same count.
++#[test]
++fn a_chain_merges_the_free_indices_of_each_node_once() {
++    for d in [500, 2000] {
++        let (memo, steps) = std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn(move || {
++                let mut s = TermStore::new();
++                let h = parse(&mut s, &chain_term(d)).unwrap();
++                let (fl, _) = read(&s, h).expect("the chain is read");
++                (fl.fv.len(), fl.steps)
++            })
++            .unwrap()
++            .join()
++            .unwrap();
++        assert!((d..=4 * d + 16).contains(&memo), "d={d}: {memo} nodes merged");
++        // scan 2 d, solver 8 d, walk 2 d, and one step a level for the second capture a level's call holds
++        assert!(steps <= 14 * d + 64, "d={d}: {steps} steps up to the end of the walk");
++    }
++}
++
++/// A lambda value of `d` binders that its one call takes one at a time: each binder is its own position, whose body is
++/// the lambda that is left (the entry returns a closure, so only the walk reads it).
++fn nest_term(d: usize) -> String {
++    let mut body = "x".to_string();
++    for i in (0..d).rev() {
++        body = format!("(lam (a{i}) {body})");
++    }
++    format!("(lam (x) ((lam (f) (f 1)) {body}))")
++}
++
++/// A lambda that returns a lambda, d levels deep, is walked in a constant number of binders a level: `peel_at` takes the
++/// binders it is asked for, where `peel` counted the whole chain at every level (`d^2` binders for d levels).
++#[test]
++fn a_lambda_of_many_binders_is_not_peeled_whole_at_every_level() {
++    for d in [500, 2000] {
++        let (steps, positions) = std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn(move || {
++                let mut s = TermStore::new();
++                let h = parse(&mut s, &nest_term(d)).unwrap();
++                crate::jit::shape::PEEL_STEPS.set(0);
++                let (fl, p) = read(&s, h).expect("the nest is walked");
++                assert!(fl.steps <= 4 * d + 64, "d={d}: {} steps", fl.steps);
++                (crate::jit::shape::PEEL_STEPS.get(), p.counts.len())
++            })
++            .unwrap()
++            .join()
++            .unwrap();
++        assert!(positions > d, "d={d}: {positions} positions");
++        assert!(steps <= 4 * d + 64, "d={d}: {steps} binders looked at");
++    }
++}
++
+ /// Whether the reading, kind check included, takes the module.
+ fn reads(src: &str) -> bool {
+     let mut s = TermStore::new();
+diff --git a/crates/tatic/src/gate/tests/gate_reach.rs b/crates/tatic/src/gate/tests/gate_reach.rs
+index fa614b55..07ee4b8c 100644
+--- a/crates/tatic/src/gate/tests/gate_reach.rs
++++ b/crates/tatic/src/gate/tests/gate_reach.rs
+@@ -1212,6 +1212,24 @@ fn k4_budget_series() {
+                     body = format!("((lam (p{}) {body}) p{i})", i + 1);
+                 }
+                 format!("(lam (x) ((lam (p0) {body}) (lam (a b) (add a b))))")
++            } else if family == "nest" {
++                // spike q4: one lambda value of d binders that the scan reads as one parameter and its body the next lambda, d levels deep
++                let mut body = "x".to_string();
++                for i in (0..d).rev() {
++                    body = format!("(lam (a{i}) {body})");
++                }
++                format!("(lam (x) ((lam (f) (f 1)) {body}))")
++            } else if family == "capall" {
++                // spike q4: the chain whose innermost body uses every parameter, so lambda i captures i variables
++                let mut sum = format!("p{d}");
++                for i in (0..d).rev() {
++                    sum = format!("(add p{i} {sum})");
++                }
++                let mut body = sum;
++                for i in (0..d).rev() {
++                    body = format!("((lam (p{}) {body}) p{i})", i + 1);
++                }
++                format!("(lam (x) ((lam (p0) {body}) x))")
+             } else {
+                 let call = |j: usize| format!("((lam (f) (add (f x {j}) 0)) (lam (a b) (add a b)))");
+                 let mut sum = call(d);
+diff --git a/crates/tatic/src/jit/shape.rs b/crates/tatic/src/jit/shape.rs
+index b561ae7a..099caa22 100644
+--- a/crates/tatic/src/jit/shape.rs
++++ b/crates/tatic/src/jit/shape.rs
+@@ -5,10 +5,19 @@
+ //! emits IR or WAT, so the gate depends on this file, not on the code
+ //! generator.
+ 
++use std::rc::Rc;
++
++use hashbrown::HashMap;
+ use tatic_wasm::machine::Class;
+ 
+ use crate::lang::term::{Hash, PrimOp, Term, TermStore};
+ 
++#[cfg(test)]
++thread_local! {
++    // The binders `peel_abs` has looked at on this thread (a test counts what a reading costs in them).
++    pub(crate) static PEEL_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
++}
++
+ /// Peel a term into `(arity, body, is_recursive)`:
+ /// - `Rec(Abs(Abs(...body)))` -> `(k, body, true)`, self bound at `Var(k)`,
+ ///   `k > 0` (a 0-ary self-recursive definition would have no base case
+@@ -34,10 +43,12 @@ pub(crate) fn peel(store: &TermStore, h: Hash) -> Option<(usize, Hash, bool)> {
+ /// body is then a lambda). A `Rec` takes its whole chain, so `count` must be it. `None` where the chain is shorter than
+ /// `count`.
+ pub(crate) fn peel_at(store: &TermStore, h: Hash, count: usize) -> Option<(usize, Hash, bool)> {
+-    let (k, body, is_rec) = peel(store, h)?;
+-    if is_rec || count >= k {
++    if matches!(store.resolve(h), Term::Rec(_)) {
++        let (k, body, is_rec) = peel(store, h)?;
+         return (count == k).then_some((k, body, is_rec));
+     }
++    // a lambda takes its first `count` binders, however long its chain is: `peel` would count the whole of it at every
++    // level of a lambda that returns a lambda, `d^2 / 2` steps for d levels
+     let mut b = h;
+     for _ in 0..count {
+         let Term::Abs(inner) = store.resolve(b) else { return None };
+@@ -50,6 +61,8 @@ pub(crate) fn peel_at(store: &TermStore, h: Hash, count: usize) -> Option<(usize
+ pub(crate) fn peel_abs(store: &TermStore, mut h: Hash) -> (usize, Hash) {
+     let mut k = 0usize;
+     loop {
++        #[cfg(test)]
++        PEEL_STEPS.set(PEEL_STEPS.get() + 1);
+         match store.resolve(h) {
+             Term::Abs(body) => {
+                 k += 1;
+@@ -240,10 +253,67 @@ fn collect_free_vars(
+     }
+ }
+ 
++/// The indices free in `h` (de Bruijn, those not bound inside it), ascending, memoized by hash in `memo`: a node is merged once
++/// however many lambdas contain it, where `free_vars` walks it once per lambda (a chain of d nested lambdas is `d^2 / 2`
++/// node visits). The caller's walk has paid for the node, so a merge is charged to `steps` only for the elements its children's sets
++/// hold beyond one each (a lambda that captures nothing, or one variable, costs nothing more); `None` past `limit`.
++pub(crate) fn free_indices(store: &TermStore, memo: &mut HashMap<Hash, Rc<[u32]>>, steps: &mut usize, limit: usize, h: Hash) -> Option<Rc<[u32]>> {
++    if let Some(set) = memo.get(&h) {
++        return Some(set.clone());
++    }
++    let set: Rc<[u32]> = match store.resolve(h) {
++        Term::Var(i) => Rc::from([*i]),
++        t => {
++            let mut set = std::collections::BTreeSet::new();
++            for (c, n) in t.subterms() {
++                let sub = tatic_kernel::grow(|| free_indices(store, memo, steps, limit, c))?;
++                *steps += sub.len().saturating_sub(1);
++                set.extend(sub.iter().filter(|&&i| i >= n).map(|&i| i - n));
++            }
++            set.into_iter().collect()
++        }
++    };
++    (*steps <= limit).then_some(())?;
++    memo.insert(h, set.clone());
++    Some(set)
++}
++
+ #[cfg(test)]
+ mod tests {
+     use super::*;
+ 
++    /// `peel_at` as it was, from `peel`'s whole count of the chain (the oracle of `peel_at_takes_the_first_binders`).
++    fn peel_at_by_the_whole_chain(store: &TermStore, h: Hash, count: usize) -> Option<(usize, Hash, bool)> {
++        let (k, body, is_rec) = peel(store, h)?;
++        if is_rec || count >= k {
++            return (count == k).then_some((k, body, is_rec));
++        }
++        let mut b = h;
++        for _ in 0..count {
++            let Term::Abs(inner) = store.resolve(b) else { return None };
++            b = *inner;
++        }
++        Some((count, b, false))
++    }
++
++    /// `peel_at` takes the first `count` binders without counting the chain, and answers what the count did, for a lambda
++    /// of every chain length (and a `Rec`'s whole chain) at every count.
++    #[test]
++    fn peel_at_takes_the_first_binders() {
++        let mut s = TermStore::new();
++        for body in [s.lit(7), s.var(0)] {
++            let mut chain = body;
++            for k in 0..=4 {
++                for h in [chain, s.rec(chain)] {
++                    for count in 0..=6 {
++                        assert_eq!(peel_at(&s, h, count), peel_at_by_the_whole_chain(&s, h, count), "chain {k}, count {count}");
++                    }
++                }
++                chain = s.abs(chain);
++            }
++        }
++    }
++
+     /// `classify` is the one place both `build_node` and every
+     /// gate walker learn which case a node is, so its two
+     /// non-obvious rules are pinned here: a saturated self-call wins over

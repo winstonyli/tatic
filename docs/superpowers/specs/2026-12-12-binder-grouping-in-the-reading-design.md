@@ -240,6 +240,17 @@ worklist is linear on the chain that was quadratic (a chain of at least 21800 is
 same fixpoint on every reading compared. So of the costs above, the solver's would go if that spike lands, and the marks' premise is
 audited but still unproved.
 
+After that on 2026-12-13 again (same finding, "The engine without the type check, an open entry refused, `shape.rs`
+audited, and the uncharged walk of `free_vars`"; four spikes, one landed): with the marks on, the engine with its
+type check and its sample verify's verdict taken out installed no wrong fragment in the families run, so there the
+marks carry soundness and the type check only narrows (an inference from finite runs); the reading now refuses an
+open entry (landed); `shape.rs` matched three references everywhere compared, a fault in its `free_vars` fails
+closed, and a fault in `classify`, `match_self_call` or `peel` shared with the builder is caught by `try_compile`'s
+translation validation or `ir::check`, not by the gate; and the slow step is the uncharged quadratic walk of `free_vars` (and of
+`peel_at`), which a memo in the reading removes, with the same walk left in `gate.rs` and `jit/compile.rs`. So the
+number marks' cost above loses the worry that the type check is doing their work, and the reading's cost has a
+second fix waiting beside the worklist solver.
+
 ## End-state fit
 
 | Change | Where | Replaces | Deletes |

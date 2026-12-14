@@ -823,3 +823,48 @@ fn a_term_over_the_budget_maps_to_no_universal_proof() {
     let r = big(move || JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()));
     assert!(matches!(r, Err(CacheEntry::NoUniversalProof)), "{:?}", r.map_err(|_| "another entry"));
 }
+
+/// Open entries, built in the store by hand (the parser takes only closed terms): a free variable as an operand, as a call
+/// head, as a bare value, passed to a known lambda and inside a nested lambda that captures it.
+fn open_entries(s: &mut TermStore) -> Vec<(&'static str, crate::lang::term::Hash)> {
+    use crate::lang::term::PrimOp;
+    let (x, v1, v0) = (s.var(0), s.var(1), s.var(0));
+    let operand = s.prim(PrimOp::Add, x, v1);
+    let operand = s.abs(operand); // (lam (x) (add x <free>))
+    let call = s.app(v1, x);
+    let head = s.abs(call); // (lam (x) (<free> x))
+    let bare = v0; // `<free>`, arity 0
+    let id_body = s.var(0);
+    let id = s.abs(id_body);
+    let known = s.app(id, v0); // `((lam (c) c) <free>)`, arity 0
+    let (y, v2) = (s.var(0), s.var(2));
+    let inner = s.prim(PrimOp::Add, y, v2);
+    let inner = s.abs(inner);
+    let nested = s.abs(inner); // (lam (x) (lam (y) (add y <free>)))
+    vec![
+        ("a free variable as an operand", operand),
+        ("a free variable as a call head", head),
+        ("a free variable as the bare value", bare),
+        ("a free variable passed to a known lambda", known),
+        ("a free variable captured by a nested lambda", nested),
+    ]
+}
+
+/// The entry is called on `Int`s by the engine, with no environment, so a free variable of the entry has no value
+/// (`eval`: `UnboundVariable`) and nothing in the reading marks its environment slot. The reading takes only a closed
+/// entry; the compiler declines an open one too (`Decline::Outside`), but the gate's reading does not lean on that.
+#[test]
+fn an_open_entry_is_not_read() {
+    let mut s = TermStore::new();
+    for (what, h) in open_entries(&mut s) {
+        assert!(closures(&s, h).is_none(), "{what}: the reading takes an open entry");
+        assert!(crate::gate::reach::positions(&s, h).is_none(), "{what}: the positions are numbered for an open entry");
+        assert!(matches!(crate::jit::compile::try_compile_why(&s, h), Err(crate::jit::compile::Decline::Outside)), "{what}");
+    }
+    // the same shapes closed are read
+    for src in ["(lam (x) (add x 1))", "(lam (x) (let (f (lam (a) (add a x))) (f 2)))", "(lam (x) (lam (y) (add y x)))"] {
+        let mut s = TermStore::new();
+        let h = source(&mut s, src);
+        assert!(closures(&s, h).is_some(), "{src}: a closed entry is not read");
+    }
+}

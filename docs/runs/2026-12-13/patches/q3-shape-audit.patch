@@ -1,0 +1,1251 @@
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index f5f7dbaf..1c10ad24 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -9,3 +9,4 @@ mod loop_form;
+ mod toy_table;
+ mod replay;
+ mod closure_containment;
++mod q3_shape;
+diff --git a/crates/tatic/src/gate/tests/q3_shape.rs b/crates/tatic/src/gate/tests/q3_shape.rs
+new file mode 100644
+index 00000000..1d369fc5
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/q3_shape.rs
+@@ -0,0 +1,1130 @@
++//! Spike q3: an audit of `jit/shape.rs` (`free_vars`, `peel`, `peel_at`, `peel_abs`, `match_self_call`, `classify`)
++//! against references written here, not from shape.rs: `fv_db` (the textbook free-variable set of a de Bruijn term, by
++//! direct recursion), named-variable terms converted to de Bruijn by a separate converter with the free variables read
++//! off the names, and a spine-based classifier. Differential tests over every subterm of the corpus, the census and
++//! random terms; hand terms with literal expectations; and a pipeline probe (compile, gate, run against the evaluator)
++//! for the mutant runs.
++use std::collections::{BTreeSet, HashMap};
++
++use crate::jit::shape::{classify, free_vars, match_self_call, peel, peel_abs, peel_at, Shape};
++use crate::lang::term::{Hash, PrimOp, Term, TermStore};
++use tatic_rng::SplitMix64;
++
++// ---------------------------------------------------------------- references on de Bruijn terms
++
++/// The variables free in `h` (indices relative to `h`'s own scope): the textbook definition.
++fn fv_db(s: &TermStore, h: Hash, memo: &mut HashMap<Hash, BTreeSet<u32>>) -> BTreeSet<u32> {
++    if let Some(r) = memo.get(&h) {
++        return r.clone();
++    }
++    let r: BTreeSet<u32> = match s.resolve(h).clone() {
++        Term::Var(i) => BTreeSet::from([i]),
++        Term::Lit(_) => BTreeSet::new(),
++        Term::Prim(_, a, b) | Term::App(a, b) => fv_db(s, a, memo).union(&fv_db(s, b, memo)).copied().collect(),
++        Term::If(c, t, e) => {
++            let mut u = fv_db(s, c, memo);
++            u.extend(fv_db(s, t, memo));
++            u.extend(fv_db(s, e, memo));
++            u
++        }
++        Term::Abs(b) | Term::Rec(b) => fv_db(s, b, memo).into_iter().filter(|&j| j >= 1).map(|j| j - 1).collect(),
++    };
++    memo.insert(h, r.clone());
++    r
++}
++
++/// The leading `Abs` binders of `h`, by direct recursion.
++fn abs_chain(s: &TermStore, h: Hash) -> usize {
++    match s.resolve(h) {
++        Term::Abs(b) => 1 + abs_chain(s, *b),
++        _ => 0,
++    }
++}
++
++/// `h` below `k` leading `Abs`.
++fn strip_abs(s: &TermStore, h: Hash, k: usize) -> Hash {
++    if k == 0 {
++        return h;
++    }
++    match s.resolve(h) {
++        Term::Abs(b) => strip_abs(s, *b, k - 1),
++        _ => panic!("fewer binders than {k}"),
++    }
++}
++
++/// The reference `peel`: `(chain, body, is_rec)`; `None` for a `Rec` with no binder below it.
++fn ref_peel(s: &TermStore, h: Hash) -> Option<(usize, Hash, bool)> {
++    match s.resolve(h) {
++        Term::Rec(i) => {
++            let k = abs_chain(s, *i);
++            (k > 0).then(|| (k, strip_abs(s, *i, k), true))
++        }
++        _ => {
++            let k = abs_chain(s, h);
++            Some((k, strip_abs(s, h, k), false))
++        }
++    }
++}
++
++/// The spine of an application: root and arguments in application order.
++fn ref_spine(s: &TermStore, h: Hash) -> (Hash, Vec<Hash>) {
++    match s.resolve(h) {
++        Term::App(f, a) => {
++            let (r, mut args) = ref_spine(s, *f);
++            args.push(*a);
++            (r, args)
++        }
++        _ => (h, vec![]),
++    }
++}
++
++#[derive(Debug, PartialEq, Eq)]
++enum R {
++    If(Hash, Hash, Hash),
++    SelfCall(Vec<Hash>),
++    VarCall(u32, Vec<Hash>),
++    Comb(Hash, usize, Vec<Hash>),
++    Other,
++    Var(u32),
++    Lit(i64),
++    Prim(PrimOp, Hash, Hash),
++    Combinator,
++}
++
++fn of_shape(sh: Shape) -> R {
++    match sh {
++        Shape::If(c, t, e) => R::If(c, t, e),
++        Shape::SelfCall(a) => R::SelfCall(a),
++        Shape::VarCall { var, args } => R::VarCall(var, args),
++        Shape::CombinatorCall { root, arity, args } => R::Comb(root, arity, args),
++        Shape::OtherCall => R::Other,
++        Shape::Var(v) => R::Var(v),
++        Shape::Lit(n) => R::Lit(n),
++        Shape::Prim(p, a, b) => R::Prim(p, a, b),
++        Shape::Combinator => R::Combinator,
++    }
++}
++
++/// The reference classification, from the doc comments of `Shape`.
++fn ref_shape(s: &TermStore, h: Hash, arity: usize, self_idx: Option<u32>) -> R {
++    let (root, args) = ref_spine(s, h);
++    if let (Some(si), Term::Var(i)) = (self_idx, s.resolve(root)) {
++        if *i == si && args.len() == arity {
++            return R::SelfCall(args);
++        }
++    }
++    match s.resolve(h) {
++        Term::If(c, t, e) => R::If(*c, *t, *e),
++        Term::App(..) => match s.resolve(root) {
++            Term::Var(i) => R::VarCall(*i, args),
++            Term::Abs(_) | Term::Rec(_) => match ref_peel(s, root) {
++                Some((k, _, _)) if k > 0 => R::Comb(root, k, args),
++                _ => R::Other,
++            },
++            _ => R::Other,
++        },
++        Term::Var(i) => R::Var(*i),
++        Term::Lit(n) => R::Lit(*n),
++        Term::Prim(p, a, b) => R::Prim(*p, *a, *b),
++        Term::Abs(_) | Term::Rec(_) => R::Combinator,
++    }
++}
++
++// ---------------------------------------------------------------- the differential on one term
++
++#[derive(Default, Debug)]
++struct Tally {
++    subterms: usize,
++    lambdas: usize,
++    peel_at_calls: usize,
++    free_vars_calls: usize,
++    classify_calls: usize,
++    mismatches: Vec<String>,
++}
++
++/// The raw de Bruijn text of `h`, cut at `fuel` nodes (the printer refuses open terms).
++fn raw(s: &TermStore, h: Hash, fuel: usize) -> String {
++    fn go(s: &TermStore, h: Hash, fuel: &mut usize, out: &mut String) {
++        if *fuel == 0 {
++            out.push_str("..");
++            return;
++        }
++        *fuel -= 1;
++        match s.resolve(h) {
++            Term::Var(i) => out.push_str(&format!("#{i}")),
++            Term::Lit(n) => out.push_str(&n.to_string()),
++            Term::Prim(op, a, b) => {
++                out.push_str(&format!("({op:?} "));
++                go(s, *a, fuel, out);
++                out.push(' ');
++                go(s, *b, fuel, out);
++                out.push(')');
++            }
++            Term::If(c, a, b) => {
++                out.push_str("(if ");
++                for x in [c, a, b] {
++                    go(s, *x, fuel, out);
++                    out.push(' ');
++                }
++                out.push(')');
++            }
++            Term::Abs(b) => {
++                out.push_str("(lam ");
++                go(s, *b, fuel, out);
++                out.push(')');
++            }
++            Term::Rec(b) => {
++                out.push_str("(rec ");
++                go(s, *b, fuel, out);
++                out.push(')');
++            }
++            Term::App(f, a) => {
++                out.push('[');
++                go(s, *f, fuel, out);
++                out.push(' ');
++                go(s, *a, fuel, out);
++                out.push(']');
++            }
++        }
++    }
++    let (mut out, mut fuel) = (String::new(), fuel);
++    go(s, h, &mut fuel, &mut out);
++    out
++}
++
++fn note(t: &mut Tally, s: &TermStore, h: Hash, what: String) {
++    if t.mismatches.len() < 20 {
++        t.mismatches.push(format!("{what} in {}", raw(s, h, 40)));
++    }
++}
++
++/// Every check on the subterm `h`; the caller walks the subterms (a hash is one check, whatever its scope: every answer
++/// here is relative to the term alone).
++fn check_term(s: &TermStore, h: Hash, memo: &mut HashMap<Hash, BTreeSet<u32>>, t: &mut Tally) {
++    t.subterms += 1;
++    // peel / peel_abs
++    let want = ref_peel(s, h);
++    let got = peel(s, h);
++    if want != got {
++        note(t, s, h, format!("peel {got:?} want {want:?}"));
++    }
++    let (k_abs, b_abs) = peel_abs(s, h);
++    let wk = abs_chain(s, h);
++    if (k_abs, b_abs) != (wk, strip_abs(s, h, wk)) {
++        note(t, s, h, format!("peel_abs {k_abs} want {wk}"));
++    }
++    if let Some((k, body, is_rec)) = want {
++        if matches!(s.resolve(h), Term::Abs(_) | Term::Rec(_)) {
++            t.lambdas += 1;
++        }
++        // peel_at at every count from 0 to k + 2
++        for count in 0..=k + 2 {
++            t.peel_at_calls += 1;
++            let got = peel_at(s, h, count);
++            let want_at: Option<(usize, Hash, bool)> = if is_rec || count >= k {
++                (count == k).then_some((k, body, is_rec))
++            } else {
++                Some((count, strip_abs(s, h, count), false))
++            };
++            if got != want_at {
++                note(t, s, h, format!("peel_at {count}: {got:?} want {want_at:?}"));
++            }
++            // free_vars of the peel_at result is the whole lambda's capture set, whatever the count
++            if let Some((a, b, r)) = got {
++                let caps = free_vars(s, b, a, r);
++                let wantc: Vec<u32> = fv_db(s, h, memo).into_iter().collect();
++                if caps != wantc {
++                    note(t, s, h, format!("free_vars at peel_at {count}: {caps:?} want {wantc:?}"));
++                }
++            }
++        }
++    }
++    // free_vars as a function of any body: every arity and recursion flag
++    let fv = fv_db(s, h, memo);
++    for a in 0..=3usize {
++        for rec in [false, true] {
++            t.free_vars_calls += 1;
++            let base = a as u32 + u32::from(rec);
++            let mut want: Vec<u32> = fv.iter().filter(|&&j| j >= base).map(|&j| j - base).collect();
++            want.sort_unstable();
++            let got = free_vars(s, h, a, rec);
++            if got != want {
++                note(t, s, h, format!("free_vars arity {a} rec {rec}: {got:?} want {want:?}"));
++            }
++        }
++    }
++    // classify / match_self_call
++    for arity in 0..=3usize {
++        for self_idx in [None, Some(arity as u32), Some(0), Some(arity as u32 + 1)] {
++            t.classify_calls += 1;
++            let got = of_shape(classify(s, h, arity, self_idx));
++            let want = ref_shape(s, h, arity, self_idx);
++            if got != want {
++                note(t, s, h, format!("classify arity {arity} self {self_idx:?}: {got:?} want {want:?}"));
++            }
++            let (root, args) = ref_spine(s, h);
++            let want_m = match (self_idx, s.resolve(root)) {
++                (Some(si), Term::Var(i)) if *i == si && args.len() == arity => Some(args),
++                _ => None,
++            };
++            let got_m = match_self_call(s, h, arity, self_idx);
++            if got_m != want_m {
++                note(t, s, h, format!("match_self_call arity {arity} self {self_idx:?}: {got_m:?} want {want_m:?}"));
++            }
++        }
++    }
++}
++
++/// `check_term` on every distinct subterm of `h`.
++fn check_all(s: &TermStore, h: Hash, memo: &mut HashMap<Hash, BTreeSet<u32>>, seen: &mut std::collections::HashSet<Hash>, t: &mut Tally) {
++    if !seen.insert(h) {
++        return;
++    }
++    check_term(s, h, memo, t);
++    for (c, _) in s.resolve(h).subterms() {
++        check_all(s, c, memo, seen, t);
++    }
++}
++
++// ---------------------------------------------------------------- named terms and their conversion
++
++#[derive(Clone, Debug)]
++enum N {
++    Var(String),
++    Lit(i64),
++    Prim(PrimOp, Box<N>, Box<N>),
++    If(Box<N>, Box<N>, Box<N>),
++    Lam(Vec<String>, Box<N>),
++    Rec(String, Vec<String>, Box<N>),
++    App(Box<N>, Vec<N>),
++}
++
++fn v(x: &str) -> N {
++    N::Var(x.into())
++}
++fn lam(ps: &[&str], b: N) -> N {
++    N::Lam(ps.iter().map(|s| s.to_string()).collect(), Box::new(b))
++}
++fn recn(f: &str, ps: &[&str], b: N) -> N {
++    N::Rec(f.into(), ps.iter().map(|s| s.to_string()).collect(), Box::new(b))
++}
++fn app(f: N, args: Vec<N>) -> N {
++    N::App(Box::new(f), args)
++}
++fn add(a: N, b: N) -> N {
++    N::Prim(PrimOp::Add, Box::new(a), Box::new(b))
++}
++
++/// Free names, by the textbook rules over names.
++fn fv_named(n: &N) -> BTreeSet<String> {
++    match n {
++        N::Var(x) => BTreeSet::from([x.clone()]),
++        N::Lit(_) => BTreeSet::new(),
++        N::Prim(_, a, b) => fv_named(a).union(&fv_named(b)).cloned().collect(),
++        N::If(c, t, e) => {
++            let mut u = fv_named(c);
++            u.extend(fv_named(t));
++            u.extend(fv_named(e));
++            u
++        }
++        N::Lam(ps, b) => {
++            let mut u = fv_named(b);
++            for p in ps {
++                u.remove(p);
++            }
++            u
++        }
++        N::Rec(f, ps, b) => {
++            let mut u = fv_named(b);
++            for p in ps {
++                u.remove(p);
++            }
++            u.remove(f);
++            u
++        }
++        N::App(f, args) => {
++            let mut u = fv_named(f);
++            for a in args {
++                u.extend(fv_named(a));
++            }
++            u
++        }
++    }
++}
++
++/// Binders counted from the named structure: `Lam` binders chained directly under each other.
++fn named_chain(n: &N) -> usize {
++    match n {
++        N::Lam(ps, b) => ps.len() + named_chain(b),
++        _ => 0,
++    }
++}
++
++/// What the conversion expects of one lambda or `Rec` node: its hash, its captures (indices in the enclosing scope, sorted),
++/// its chain length and whether it is a `Rec` (`None` chain: peels to nothing).
++struct Expect {
++    h: Hash,
++    caps: Vec<u32>,
++    chain: Option<usize>,
++    is_rec: bool,
++}
++
++/// Named to de Bruijn. `scope` lists the binders outermost first; a name resolves to its nearest binder.
++fn convert(n: &N, scope: &mut Vec<String>, s: &mut TermStore, out: &mut Vec<Expect>) -> Hash {
++    let idx = |scope: &Vec<String>, x: &String| -> u32 {
++        let pos = scope.iter().rposition(|y| y == x).unwrap_or_else(|| panic!("unbound {x}"));
++        (scope.len() - 1 - pos) as u32
++    };
++    match n {
++        N::Var(x) => {
++            let i = idx(scope, x);
++            s.var(i)
++        }
++        N::Lit(k) => s.lit(*k),
++        N::Prim(op, a, b) => {
++            let (a, b) = (convert(a, scope, s, out), convert(b, scope, s, out));
++            s.prim(*op, a, b)
++        }
++        N::If(c, t, e) => {
++            let (c, t, e) = (convert(c, scope, s, out), convert(t, scope, s, out), convert(e, scope, s, out));
++            s.if_(c, t, e)
++        }
++        N::App(f, args) => {
++            let mut acc = convert(f, scope, s, out);
++            for a in args {
++                let a = convert(a, scope, s, out);
++                acc = s.app(acc, a);
++            }
++            acc
++        }
++        N::Lam(ps, b) => {
++            let mut caps: Vec<u32> = fv_named(n).iter().map(|x| idx(scope, x)).collect();
++            caps.sort_unstable();
++            let base = scope.len();
++            scope.extend(ps.iter().cloned());
++            let mut h = convert(b, scope, s, out);
++            scope.truncate(base);
++            for _ in ps {
++                h = s.abs(h);
++            }
++            out.push(Expect { h, caps, chain: Some(ps.len() + named_chain(b)), is_rec: false });
++            h
++        }
++        N::Rec(f, ps, b) => {
++            let mut caps: Vec<u32> = fv_named(n).iter().map(|x| idx(scope, x)).collect();
++            caps.sort_unstable();
++            let base = scope.len();
++            scope.push(f.clone());
++            scope.extend(ps.iter().cloned());
++            let mut h = convert(b, scope, s, out);
++            scope.truncate(base);
++            for _ in ps {
++                h = s.abs(h);
++            }
++            let h = s.rec(h);
++            let chain = ps.len() + named_chain(b);
++            out.push(Expect { h, caps, chain: (chain > 0).then_some(chain), is_rec: true });
++            h
++        }
++    }
++}
++
++/// The checks the named conversion adds: the captures and the chain against `Expect`.
++fn check_expect(s: &TermStore, e: &Expect, memo: &mut HashMap<Hash, BTreeSet<u32>>, t: &mut Tally) {
++    let got = peel(s, e.h);
++    match (e.chain, got) {
++        (None, None) => return,
++        (Some(k), Some((k2, body, r))) if k == k2 && r == e.is_rec => {
++            let caps = free_vars(s, body, k, r);
++            if caps != e.caps {
++                note(t, s, e.h, format!("named: free_vars {caps:?} want {:?}", e.caps));
++            }
++        }
++        (want, got) => note(t, s, e.h, format!("named: peel {got:?} want chain {want:?} rec {}", e.is_rec)),
++    }
++    let r: Vec<u32> = fv_db(s, e.h, memo).into_iter().collect();
++    if r != e.caps {
++        note(t, s, e.h, format!("REFERENCES DISAGREE: fv_db {r:?} named {:?}", e.caps));
++    }
++}
++
++// ---------------------------------------------------------------- the generator
++
++const POOL: [&str; 6] = ["a", "b", "c", "d", "f", "g"];
++
++struct Gen {
++    rng: SplitMix64,
++    /// Terminating terms only: a `Rec` is a counting loop whose self call sits in one fixed place.
++    safe: bool,
++    fresh: u32,
++}
++
++impl Gen {
++    fn name(&mut self) -> String {
++        POOL[self.rng.below(POOL.len() as u32) as usize].to_string()
++    }
++
++    fn var(&mut self, scope: &[String]) -> N {
++        let vis: Vec<&String> = scope.iter().filter(|x| !x.starts_with('_')).collect();
++        if vis.is_empty() {
++            return N::Lit(self.rng.below(4) as i64);
++        }
++        let n = vis.len() as u32;
++        let i = vis.len() - 1 - (self.rng.below(n).min(self.rng.below(n))) as usize;
++        N::Var(vis[i].clone())
++    }
++
++    fn params(&mut self, k: usize) -> Vec<String> {
++        (0..k).map(|_| self.name()).collect()
++    }
++
++    fn lam(&mut self, d: u32, scope: &[String], recs: &[(String, usize)]) -> N {
++        let k = 1 + self.rng.below(3) as usize;
++        let ps = self.params(k);
++        let mut sc = scope.to_vec();
++        sc.extend(ps.iter().cloned());
++        let body = if d > 1 && self.rng.below(5) == 0 { self.lam(d - 1, &sc, recs) } else { self.expr(d - 1, &sc, recs) };
++        N::Lam(ps, Box::new(body))
++    }
++
++    fn rec(&mut self, d: u32, scope: &[String], recs: &[(String, usize)]) -> N {
++        if self.safe {
++            let k = 1 + self.rng.below(3) as usize;
++            self.fresh += 1;
++            let f = format!("_f{}", self.fresh);
++            let ps: Vec<String> = (0..k).map(|i| format!("p{}_{}", self.fresh, i)).collect();
++            let mut sc = scope.to_vec();
++            sc.push(f.clone());
++            sc.extend(ps.iter().cloned());
++            let base = self.expr(d - 1, &sc, &[]);
++            let mut args = vec![N::Prim(PrimOp::Sub, Box::new(N::Var(ps[0].clone())), Box::new(N::Lit(1)))];
++            for _ in 1..k {
++                args.push(self.expr(d - 1, &sc, &[]));
++            }
++            let cond = N::Prim(PrimOp::Le, Box::new(N::Var(ps[0].clone())), Box::new(N::Lit(0)));
++            let body = N::If(Box::new(cond), Box::new(base), Box::new(app(N::Var(f.clone()), args)));
++            return N::Rec(f, ps, Box::new(body));
++        }
++        let k = self.rng.below(4) as usize;
++        let (f, ps) = (self.name(), self.params(k));
++        let mut sc = scope.to_vec();
++        sc.push(f.clone());
++        sc.extend(ps.iter().cloned());
++        let mut rs = recs.to_vec();
++        rs.push((f.clone(), k));
++        let body = if k == 0 { self.lam(d.max(2) - 1, &sc, &rs) } else { self.expr(d - 1, &sc, &rs) };
++        N::Rec(f, ps, Box::new(body))
++    }
++
++    /// An application whose head is not a variable that also occurs in its arguments (the one source of untyped divergence
++    /// the generator can see); in `safe` mode the heads are lambdas and variables only.
++    fn app(&mut self, d: u32, scope: &[String], recs: &[(String, usize)]) -> N {
++        let head = match self.rng.below(4) {
++            0 => self.lam(d, scope, recs),
++            1 if !self.safe => self.rec(d, scope, recs),
++            _ => self.var(scope),
++        };
++        let k = 1 + self.rng.below(3) as usize;
++        let args: Vec<N> = (0..k).map(|_| self.expr(d - 1, scope, recs)).collect();
++        if let N::Var(x) = &head {
++            if args.iter().any(|a| fv_named(a).contains(x)) {
++                return N::Lit(7);
++            }
++        }
++        app(head, args)
++    }
++
++    fn expr(&mut self, d: u32, scope: &[String], recs: &[(String, usize)]) -> N {
++        if d == 0 {
++            return if self.rng.below(3) == 0 { N::Lit(self.rng.below(5) as i64) } else { self.var(scope) };
++        }
++        match self.rng.below(16) {
++            0 | 1 => self.var(scope),
++            2 => N::Lit(self.rng.below(5) as i64),
++            3 | 4 => {
++                let op = [PrimOp::Add, PrimOp::Sub, PrimOp::Mul][self.rng.below(3) as usize];
++                N::Prim(op, Box::new(self.expr(d - 1, scope, recs)), Box::new(self.expr(d - 1, scope, recs)))
++            }
++            5 => {
++                let c = N::Prim(PrimOp::Lt, Box::new(self.expr(d - 1, scope, recs)), Box::new(self.expr(d - 1, scope, recs)));
++                N::If(Box::new(c), Box::new(self.expr(d - 1, scope, recs)), Box::new(self.expr(d - 1, scope, recs)))
++            }
++            6 | 7 => self.lam(d, scope, recs),
++            8 => self.rec(d, scope, recs),
++            9..=11 => self.app(d, scope, recs),
++            12 => {
++                let n = self.name();
++                let e = self.expr(d - 1, scope, recs);
++                let mut sc = scope.to_vec();
++                sc.push(n.clone());
++                app(N::Lam(vec![n], Box::new(self.expr(d - 1, &sc, recs))), vec![e])
++            }
++            13 if !recs.is_empty() => {
++                let (f, k) = recs[self.rng.below(recs.len() as u32) as usize].clone();
++                let n = (k as i64 + self.rng.below(3) as i64 - 1).max(1) as usize;
++                let args = (0..n).map(|_| self.expr(d - 1, scope, recs)).collect();
++                app(N::Var(f), args)
++            }
++            _ => self.app(d, scope, recs),
++        }
++    }
++}
++
++/// A random term over the globals `x2 x1 x0` (outermost first), or, when `entry`, the closed `(lam (x) ..)`.
++fn gen_term(seed: u64, safe: bool, entry: bool) -> (N, Vec<String>) {
++    let mut g = Gen { rng: SplitMix64::new(seed), safe, fresh: 0 };
++    let d = 1 + g.rng.below(4);
++    if entry {
++        let scope = vec!["x".to_string()];
++        let body = g.expr(d + 1, &scope, &[]);
++        (N::Lam(vec!["x".into()], Box::new(body)), vec![])
++    } else {
++        let scope: Vec<String> = ["x2", "x1", "x0"].iter().map(|s| s.to_string()).collect();
++        (g.expr(d + 1, &scope, &[]), scope)
++    }
++}
++
++// ---------------------------------------------------------------- tests
++
++fn big<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
++    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(f).unwrap().join().unwrap()
++}
++
++fn report(what: &str, t: &Tally) {
++    println!(
++        "q3\t{what}\tsubterms={} lambdas={} peel_at_calls={} free_vars_calls={} classify_calls={} mismatches={}",
++        t.subterms, t.lambdas, t.peel_at_calls, t.free_vars_calls, t.classify_calls, t.mismatches.len()
++    );
++    for m in &t.mismatches {
++        println!("q3\tMISMATCH\t{what}\t{m}");
++    }
++}
++
++/// (a) every subterm of the baseline census (`samples::corpus`, `test_corpus`) and of `census-fr.tsv`.
++#[test]
++fn q3_differential_on_the_corpus_and_the_census() {
++    big(|| {
++        let (mut t, mut memo) = (Tally::default(), HashMap::new());
++        let mut n_terms = 0;
++        for (_, s, h) in super::baseline::census() {
++            check_all(&s, h, &mut memo, &mut Default::default(), &mut t);
++            n_terms += 1;
++        }
++        report("corpus", &t);
++        let mut t2 = Tally::default();
++        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/runs/2026-12-11/census-fr.tsv");
++        let text = std::fs::read_to_string(path).unwrap();
++        let mut rows = 0;
++        for line in text.lines().filter(|l| !l.is_empty()) {
++            let mut s = TermStore::new();
++            let Ok(h) = crate::lang::syntax::parse(&mut s, line.rsplit('\t').next().unwrap()) else { continue };
++            check_all(&s, h, &mut HashMap::new(), &mut Default::default(), &mut t2);
++            rows += 1;
++        }
++        println!("q3\tcensus-rows\t{rows}\tcorpus-terms\t{n_terms}");
++        report("census-fr", &t2);
++        assert!(t.mismatches.is_empty() && t2.mismatches.is_empty());
++        assert!(rows > 1500);
++    });
++}
++
++/// (b) random terms: every subterm against the references, and the named conversion's expectations.
++fn random_differential(n: u64, seed0: u64, safe: bool, entry: bool) -> Tally {
++    let mut t = Tally::default();
++    let mut counts = (0usize, 0usize);
++    for i in 0..n {
++        let (term, scope0) = gen_term(seed0 + i, safe, entry);
++        let mut s = TermStore::new();
++        let mut out = vec![];
++        let mut scope = scope0;
++        let h = convert(&term, &mut scope, &mut s, &mut out);
++        let mut memo = HashMap::new();
++        for e in &out {
++            check_expect(&s, e, &mut memo, &mut t);
++            counts.0 += 1;
++            counts.1 += usize::from(e.is_rec);
++        }
++        check_all(&s, h, &mut memo, &mut Default::default(), &mut t);
++    }
++    println!("q3\trandom\tn={n} seed0={seed0} safe={safe} entry={entry} named-lambda-checks={} of-which-rec={}", counts.0, counts.1);
++    t
++}
++
++#[test]
++fn q3_differential_on_random_terms() {
++    big(|| {
++        let n: u64 = std::env::var("Q3_N").ok().and_then(|v| v.parse().ok()).unwrap_or(20_000);
++        let seed: u64 = std::env::var("Q3_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
++        let t = random_differential(n, seed, false, false);
++        report("random-open", &t);
++        let t2 = random_differential(n / 4, seed + 1_000_000, true, true);
++        report("random-safe-closed", &t2);
++        assert!(t.mismatches.is_empty() && t2.mismatches.is_empty());
++    });
++}
++
++/// (c) hand terms for each edge case, with literal expectations of the captures (indices in the enclosing scope, which is
++/// `x2 x1 x0` outermost first: `x0` is 0) and of the chain; and every one through the full differential.
++#[test]
++fn q3_hand_terms() {
++    big(|| {
++        let x = |i: u32| v(&format!("x{i}"));
++        // (name, term, [(position of the lambda in conversion order, caps, chain)]); position = index in `out`
++        let cases: Vec<(&str, N, Vec<(Vec<u32>, Option<usize>)>)> = vec![
++            ("abs-binder: captures x1 only", lam(&["a"], add(v("a"), x(1))), vec![(vec![1], Some(1))]),
++            ("abs-chain-2: params are not captures", lam(&["a", "b"], add(add(v("a"), v("b")), x(0))), vec![(vec![0], Some(2))]),
++            ("closed lambda", lam(&["a"], v("a")), vec![(vec![], Some(1))]),
++            ("rec self is not a capture", recn("f", &["a"], app(v("f"), vec![v("a")])), vec![(vec![], Some(1))]),
++            ("rec self, 2 params, plus capture x2", recn("f", &["a", "b"], add(app(v("f"), vec![v("a"), v("b")]), x(2))), vec![(vec![2], Some(2))]),
++            ("rec with zero params and a lambda below: chain 1", recn("f", &[], lam(&["a"], app(v("f"), vec![v("a")]))), vec![(vec![0], Some(1)), (vec![], Some(1))]),
++            ("rec with zero params and no lambda: peels to nothing", recn("f", &[], N::Lit(3)), vec![(vec![], None)]),
++            ("rec with zero params, body uses x0", recn("f", &[], x(0)), vec![(vec![0], None)]),
++            ("rec params then lam chain: chain 3", recn("f", &["a"], lam(&["b", "c"], add(v("a"), add(v("b"), add(v("c"), x(1)))))), vec![(vec![0, 3], Some(2)), (vec![1], Some(3))]),
++            (
++                "nested rec: inner captures the outer self and a param (transitive)",
++                recn("f", &["a"], recn("g", &["b"], add(app(v("g"), vec![v("b")]), app(v("f"), vec![v("a")])))),
++                // inner scope: enclosing = [x2 x1 x0 f a]: f is 1, a is 0 -> caps {0,1}; outer: self excluded -> {}
++                vec![(vec![0, 1], Some(1)), (vec![], Some(1))],
++            ),
++            (
++                "lambda under if/prim/app inside the body: captured through both",
++                lam(&["a"], N::If(Box::new(N::Prim(PrimOp::Lt, Box::new(v("a")), Box::new(x(0)))), Box::new(app(lam(&["b"], add(v("b"), x(2))), vec![v("a")])), Box::new(add(app(lam(&["c"], x(1)), vec![N::Lit(1)]), N::Lit(2))))),
++                vec![(vec![3], Some(1)), (vec![2], Some(1)), (vec![0, 1, 2], Some(1))],
++            ),
++            (
++                "transitivity: the innermost lambda's capture of x2 is the middle's and the outer's",
++                lam(&["a"], app(lam(&["b"], app(lam(&["c"], add(x(2), v("c"))), vec![v("b")])), vec![v("a")])),
++                // innermost: scope x2 x1 x0 a b -> x2 is 4 -> {4}; middle: scope .. a -> x2 is 3 -> {3}; outer {2}
++                vec![(vec![4], Some(1)), (vec![3], Some(1)), (vec![2], Some(1))],
++            ),
++            ("ordering and dedup: x2 then x0 then x2 again: sorted ascending, once", lam(&["a"], add(x(2), add(x(0), x(2)))), vec![(vec![0, 2], Some(1))]),
++            ("shadowing: inner a hides the outer a", lam(&["a"], app(lam(&["a"], v("a")), vec![v("a")])), vec![(vec![], Some(1)), (vec![], Some(1))]),
++            ("shadowing of the self name by a param: f is the param, self unused", recn("f", &["f"], v("f")), vec![(vec![], Some(1))]),
++            ("shadowing of the self name by an inner lambda", recn("f", &["a"], app(lam(&["f"], app(v("f"), vec![v("a")])), vec![v("a")])), vec![(vec![0], Some(1)), (vec![], Some(1))]),
++            ("peel mixing: lam over rec: chain 1, body is the rec", lam(&["a"], recn("f", &["b"], add(v("a"), app(v("f"), vec![v("b")])))), vec![(vec![0], Some(1)), (vec![], Some(1))]),
++            ("peel mixing: rec over rec: chain 1", recn("f", &["a"], recn("g", &["b"], add(v("a"), app(v("g"), vec![v("b")])))), vec![(vec![0], Some(1)), (vec![], Some(1))]),
++            ("variable free in the whole term, under three lambdas", lam(&["a"], lam(&["b"], lam(&["c"], x(2)))), vec![(vec![4], Some(1)), (vec![3], Some(2)), (vec![2], Some(3))]),
++        ];
++        let mut t = Tally::default();
++        for (name, term, want) in cases {
++            let mut s = TermStore::new();
++            let mut scope: Vec<String> = ["x2", "x1", "x0"].iter().map(|s| s.to_string()).collect();
++            let mut out = vec![];
++            let h = convert(&term, &mut scope, &mut s, &mut out);
++            let mut memo = HashMap::new();
++            let before = t.mismatches.len();
++            // the literal expectations, against the conversion's expectations first (the conversion itself is checked here)
++            let order: Vec<(Vec<u32>, Option<usize>)> = out.iter().map(|e| (e.caps.clone(), e.chain)).collect();
++            if order != want {
++                note(&mut t, &s, h, format!("HAND EXPECTATION vs CONVERSION [{name}]: conversion {order:?} hand {want:?}"));
++            }
++            for e in &out {
++                check_expect(&s, e, &mut memo, &mut t);
++            }
++            check_all(&s, h, &mut memo, &mut Default::default(), &mut t);
++            println!("q3\thand\t{name}\t{}\tmismatches={}", raw(&s, h, 60), t.mismatches.len() - before);
++        }
++        report("hand", &t);
++        assert!(t.mismatches.is_empty());
++    });
++}
++
++/// `match_self_call` and `classify` on hand-written open bodies (no conversion): partial, exact and over application of the
++/// self binder, the self binder in argument position, and a different variable in head position.
++#[test]
++fn q3_self_call_matching_hand_cases() {
++    let mut s = TermStore::new();
++    let (a, b, f, g) = (s.var(1), s.var(0), s.var(2), s.var(3));
++    let exact = s.app2(f, a, b);
++    let partial = s.app(f, a);
++    let over = s.app(exact, b);
++    let other = s.app2(g, a, b);
++    let as_arg = s.app2(g, f, b);
++    assert_eq!(match_self_call(&s, exact, 2, Some(2)), Some(vec![a, b]));
++    assert_eq!(match_self_call(&s, partial, 2, Some(2)), None);
++    assert_eq!(match_self_call(&s, over, 2, Some(2)), None);
++    assert_eq!(match_self_call(&s, other, 2, Some(2)), None);
++    assert_eq!(match_self_call(&s, as_arg, 2, Some(2)), None);
++    assert_eq!(match_self_call(&s, exact, 2, None), None);
++    assert_eq!(match_self_call(&s, exact, 2, Some(3)), None);
++    // arity 0 with a self binder cannot come from `peel` (a `Rec` has k > 0) but `match_self_call` takes the bare variable
++    assert_eq!(match_self_call(&s, f, 0, Some(2)), Some(vec![]));
++    assert!(peel(&s, f).is_some_and(|p| p.0 == 0 && !p.2));
++    let rec0 = s.rec(a);
++    assert_eq!(peel(&s, rec0), None);
++    // classify: the self call wins over a variable call only when saturated; `over` is a call of the self variable
++    assert!(matches!(classify(&s, over, 2, Some(2)), Shape::VarCall { var: 2, ref args } if args.len() == 3));
++    assert!(matches!(classify(&s, partial, 2, Some(2)), Shape::VarCall { var: 2, ref args } if args.len() == 1));
++}
++
++// ---------------------------------------------------------------- the pipeline probe (for the mutant runs)
++
++type Answer = Result<i64, crate::lang::eval::EvalError>;
++
++fn grid(arity: usize) -> Option<Vec<Vec<i64>>> {
++    (arity <= 3).then(|| crate::jit::sample_arg_vectors(arity))
++}
++
++/// The compiled fragment run on each argument list (a trap is an error).
++fn run_n(frag: &crate::jit::compile::CompiledFragment, argss: &[Vec<i64>]) -> Vec<Answer> {
++    use crate::lang::eval::EvalError;
++    let bytes = wat::parse_str(frag.wat()).expect("valid wat");
++    // fuel: a fault can compile a loop that never ends (a variable call read as a self call); out of fuel is a trap
++    let mut cfg = wasmtime::Config::new();
++    cfg.consume_fuel(true);
++    let engine = wasmtime::Engine::new(&cfg).unwrap();
++    let module = wasmtime::Module::new(&engine, &bytes).unwrap();
++    let mut store = wasmtime::Store::new(&engine, ());
++    let instance = wasmtime::Instance::new(&mut store, &module, &[]).unwrap();
++    let func = instance.get_func(&mut store, "f").unwrap();
++    let hp = instance.get_global(&mut store, "hp");
++    argss
++        .iter()
++        .map(|args| {
++            if let Some(hp) = hp {
++                hp.set(&mut store, wasmtime::Val::I32(0)).unwrap();
++            }
++            store.set_fuel(20_000_000).unwrap();
++            let vals: Vec<wasmtime::Val> = args.iter().map(|&a| wasmtime::Val::I64(a)).collect();
++            let mut out = [wasmtime::Val::I64(0)];
++            func.call(&mut store, &vals, &mut out).map_err(|_| EvalError::Trap)?;
++            match out[0] {
++                wasmtime::Val::I64(n) => Ok(n),
++                _ => Err(EvalError::TypeError),
++            }
++        })
++        .collect()
++}
++
++fn disagreements(s: &TermStore, h: Hash, frag: &crate::jit::compile::CompiledFragment) -> Option<usize> {
++    let g = grid(frag.arity)?;
++    let got = run_n(frag, &g);
++    Some(g.iter().zip(&got).filter(|(args, got)| {
++        let want = crate::lang::eval::apply_term(s, h, args);
++        !(**got == want || (got.is_err() && want.is_err()))
++    }).count())
++}
++
++fn panic_text(p: Box<dyn std::any::Any + Send>) -> String {
++    let m = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
++    m.chars().take(70).collect::<String>().replace(['\n', '\t'], " ")
++}
++
++/// One term through both paths. `T`: `try_compile_why` (the compiler with its translation validation); `G`: the compiler's
++/// reading and builder with no translation validation (`checked`), lowered, then the gate, then run against the evaluator.
++/// Returns `(T, G, wrong, tag)`: `wrong` is the number of grid points where the code disagrees with the evaluator.
++fn probe(s: &TermStore, h: Hash) -> (String, String, Option<usize>, bool) {
++    use crate::gate::{gate, Verdict};
++    use std::panic::{catch_unwind, AssertUnwindSafe};
++    let t = match catch_unwind(AssertUnwindSafe(|| crate::jit::compile::try_compile_why(s, h))) {
++        Ok(Ok(frag)) => match disagreements(s, h, &frag) {
++            Some(0) | None => "Ok".to_string(),
++            Some(n) => format!("Ok-WRONG{n}"),
++        },
++        Ok(Err(d)) => format!("Declined({d:?})"),
++        Err(p) => format!("Panic({})", panic_text(p)),
++    };
++    let g = catch_unwind(AssertUnwindSafe(|| {
++        let Some((m, sources, sites)) = super::gate::checked(s, h) else { return ("NoBuild".to_string(), None) };
++        let Ok(mut frag) = crate::jit::lower_wat::lower(&m, &sites) else { return ("NoLower".to_string(), None) };
++        for item in &mut frag.module {
++            if let crate::jit::compile::Item::Func { pos, source, .. } = item {
++                *source = if *pos == m.combinators.len() { Some(h) } else { sources[*pos] };
++            }
++        }
++        let v = gate(tatic_wasm::wasm::table(), s, h, &frag);
++        let name = match v {
++            Verdict::Accepted => "Accepted".to_string(),
++            Verdict::NotCovered(_) => "NotCovered".to_string(),
++            Verdict::Rejected(l, _) => format!("Rejected({l:?})"),
++        };
++        (name, disagreements(s, h, &frag))
++    }));
++    match g {
++        Ok((name, wrong)) => {
++            let unsound = name == "Accepted" && wrong.is_some_and(|n| n > 0);
++            (t, name, wrong, unsound)
++        }
++        Err(p) => (t, format!("Panic({})", panic_text(p)), None, false),
++    }
++}
++
++const HAND_PIPE: &[(&str, &str)] = &[
++    ("transitive", "(lam (x) (let (f (lam (a) ((lam (b) ((lam (c) (add x c)) b)) a))) (f 3)))"),
++    ("order-dedup", "(lam (x y z) (let (f (lam (a) (add z (add x (add z (add y a)))))) (f 1)))"),
++    ("rec-capture", "(lam (x) (let (h (rec f (n a) (if (le n 0) (add a x) (f (sub n 1) (add a 1))))) (h 3 0)))"),
++    ("rec-lam-chain", "(lam (x) (let (h (rec f (n) (lam (m k) (add (add n m) (add k x))))) ((h 1) 2 3)))"),
++    ("nested-rec-captures-outer-param", "(lam (x) ((rec f (n) (if (le n 0) x ((rec g (m) (if (le m 0) n (g (sub m 1)))) n))) 3))"),
++    ("nested-rec-captures-outer-self", "(lam (x) ((rec f (n) (if (le n 0) x ((rec g (m) (if (le m 0) (f 0) (g (sub m 1)))) n))) 3))"),
++    ("lam-under-if", "(lam (x) (if (lt x 3) ((lam (b) (add b x)) 1) ((lam (c) (sub c x)) 2)))"),
++    ("shadow-same-name", "(lam (a) (let (f (lam (a) (add a 1))) (f (f a))))"),
++    ("partial-self-call", "(lam (x) ((rec f (a b) (if (le a 0) b ((f (sub a 1)) (add b x)))) 3 0))"),
++    ("over-self-call", "(lam (x) ((rec f (a) (if (le a 0) (lam (z) z) (f (sub a 1)))) 3 x))"),
++    ("calls-captured-closure-in-rec", "(lam (x) (let (g (lam (p) (add p x))) ((rec f (n) (if (le n 0) (g 1) (f (sub n 1)))) 3)))"),
++    ("calls-param-closure-in-rec", "(lam (x) ((rec f (n k) (if (le n 0) (k 5 6) (f (sub n 1) k))) 2 (lam (a b) (add (add a b) x))))"),
++    ("partial-self-call-used", "(lam (x) ((rec f (a b) (if (le a 0) b (let (g (f (sub a 1))) (g (add b x))))) 3 0))"),
++    ("zero-param-rec-entry", "(rec f () 3)"),
++    ("zero-param-rec-in-lam", "(lam (x) (rec f () (add x 1)))"),
++];
++
++/// The probe's terms: `Q3_SRC` (a comma list of `hand`, `corpus`, `census`, `rand`, `safe`), `Q3_N`, `Q3_SEED`, `Q3_STRIDE`.
++fn load_terms() -> Vec<(String, TermStore, Hash)> {
++    let src = std::env::var("Q3_SRC").unwrap_or_else(|_| "hand,corpus".into());
++    let n: u64 = std::env::var("Q3_N").ok().and_then(|v| v.parse().ok()).unwrap_or(300);
++    let seed: u64 = std::env::var("Q3_SEED").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
++    let mut terms: Vec<(String, TermStore, Hash)> = vec![];
++    for part in src.split(',') {
++        match part {
++            "hand" => {
++                for (name, text) in HAND_PIPE {
++                    let mut s = TermStore::new();
++                    let h = match crate::lang::syntax::parse(&mut s, text) {
++                        Ok(h) => h,
++                        Err(e) => {
++                            println!("q3p-parse-error	{name}	{e}");
++                            continue;
++                        }
++                    };
++                    terms.push((format!("hand:{name}"), s, h));
++                }
++            }
++            "corpus" => {
++                for (name, s, h) in super::baseline::census() {
++                    terms.push((format!("corpus:{name}"), s, h));
++                }
++            }
++            "census" => {
++                let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/runs/2026-12-11/census-fr.tsv");
++                let stride: usize = std::env::var("Q3_STRIDE").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
++                for line in std::fs::read_to_string(path).unwrap().lines().filter(|l| !l.is_empty()).step_by(stride) {
++                    let mut s = TermStore::new();
++                    let Ok(h) = crate::lang::syntax::parse(&mut s, line.rsplit('\t').next().unwrap()) else { continue };
++                    terms.push((format!("census:{}", &line[..10]), s, h));
++                }
++            }
++            "rand" | "safe" => {
++                for i in 0..n {
++                    let (term, scope0) = gen_term(seed + i, part == "safe", true);
++                    let (mut s, mut out, mut scope) = (TermStore::new(), vec![], scope0);
++                    let h = convert(&term, &mut scope, &mut s, &mut out);
++                    terms.push((format!("{part}:{}", seed + i), s, h));
++                }
++            }
++            other => panic!("unknown source {other}"),
++        }
++    }
++    terms
++}
++
++/// Pipeline probe (ignored; the mutant runs): `Q3_SRC` is a comma list of `hand`, `corpus`, `census`, `rand`, `safe`;
++/// `Q3_N` and `Q3_SEED` size the random sources. One row per term (`q3p id T G wrong`), then a summary.
++#[test]
++#[ignore]
++fn q3_pipeline() {
++    big(|| {
++        let terms = load_terms();
++        let prev = std::panic::take_hook();
++        std::panic::set_hook(Box::new(|_| {}));
++        let mut sum: std::collections::BTreeMap<String, usize> = Default::default();
++        let mut unsound = vec![];
++        let workers: usize = std::env::var("Q3_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
++        let total = terms.len();
++        let mut parts: Vec<Vec<(String, TermStore, Hash)>> = (0..workers).map(|_| vec![]).collect();
++        for (i, t) in terms.into_iter().enumerate() {
++            parts[i % workers].push(t);
++        }
++        let handles: Vec<_> = parts
++            .into_iter()
++            .map(|part| {
++                std::thread::Builder::new()
++                    .stack_size(tatic_kernel::CHECK_STACK)
++                    .spawn(move || part.into_iter().map(|(id, s, h)| (id, probe(&s, h))).collect::<Vec<_>>())
++                    .unwrap()
++            })
++            .collect();
++        let mut rows: Vec<(String, (String, String, Option<usize>, bool))> = handles.into_iter().flat_map(|h| h.join().unwrap()).collect();
++        rows.sort_by(|a, b| a.0.cmp(&b.0));
++        for (id, (t, g, wrong, bad)) in rows {
++            println!("q3p\t{id}\t{t}\t{g}\t{}", wrong.map_or("-".to_string(), |n| n.to_string()));
++            let tkey = t.split(['(', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9']).next().unwrap_or("").to_string();
++            *sum.entry(format!("T:{tkey}")).or_default() += 1;
++            *sum.entry(format!("G:{g}")).or_default() += 1;
++            if wrong.is_some_and(|n| n > 0) {
++                *sum.entry(format!("G-code-wrong:{g}")).or_default() += 1;
++            }
++            if bad {
++                unsound.push(id.clone());
++            }
++        }
++        std::panic::set_hook(prev);
++        println!("q3p-summary\tterms={} {:?}", total, sum);
++        println!("q3p-unsound\t{}\t{:?}", unsound.len(), unsound);
++    });
++}
++
++/// Which side sees a fault in `shape.rs`: `Q3_FAULT` (a thread-local switch in shape.rs, off by default) lets one process
++/// run each fault in three modes per term. A: the fault on while building and while gating (the planted-mutant run).
++/// B: the module built clean, the gate's reading (`free_vars`, `peel`, `classify`) faulted. C: the module built faulted,
++/// the gate clean. Each row: `q3s fault mode verdict wrong` counts; the verdict of a gate that ran, `NoBuild` where the
++/// builder or the reading declined before a module existed.
++#[test]
++#[ignore]
++fn q3_split_faults() {
++    use crate::gate::{gate, Verdict};
++    use crate::jit::shape::Q3_FAULT;
++    use std::panic::{catch_unwind, AssertUnwindSafe};
++    big(|| {
++        let faults: Vec<u8> = std::env::var("Q3_FAULTS").unwrap_or_else(|_| "1,2,3,4,5,6,7,8,11,12,13".into()).split(',').map(|x| x.parse().unwrap()).collect();
++        let terms = load_terms();
++        let prev = std::panic::take_hook();
++        std::panic::set_hook(Box::new(|_| {}));
++        let workers: usize = std::env::var("Q3_THREADS").ok().and_then(|v| v.parse().ok()).unwrap_or(3);
++        let mut parts: Vec<Vec<(String, TermStore, Hash)>> = (0..workers).map(|_| vec![]).collect();
++        for (i, t) in terms.into_iter().enumerate() {
++            parts[i % workers].push(t);
++        }
++        let faults2 = faults.clone();
++        let handles: Vec<_> = parts
++            .into_iter()
++            .map(|part| {
++                let faults = faults2.clone();
++                std::thread::Builder::new()
++                    .stack_size(tatic_kernel::CHECK_STACK)
++                    .spawn(move || {
++                        let mut rows: Vec<(u8, char, String, String)> = vec![];
++                        for (id, s, h) in &part {
++                            // build (with `fault` set during the build) and lower; the gate's verdict with `gate_fault` set
++                            let build = |fault: u8| -> Option<crate::jit::compile::CompiledFragment> {
++                                Q3_FAULT.set(fault);
++                                let r = catch_unwind(AssertUnwindSafe(|| {
++                                    let (m, sources, sites) = super::gate::checked(s, *h)?;
++                                    let mut frag = crate::jit::lower_wat::lower(&m, &sites).ok()?;
++                                    for item in &mut frag.module {
++                                        if let crate::jit::compile::Item::Func { pos, source, .. } = item {
++                                            *source = if *pos == m.combinators.len() { Some(*h) } else { sources[*pos] };
++                                        }
++                                    }
++                                    Some(frag)
++                                }));
++                                Q3_FAULT.set(0);
++                                r.ok().flatten()
++                            };
++                            let verdict = |frag: &crate::jit::compile::CompiledFragment, fault: u8| -> String {
++                                Q3_FAULT.set(fault);
++                                let r = catch_unwind(AssertUnwindSafe(|| match gate(tatic_wasm::wasm::table(), s, *h, frag) {
++                                    Verdict::Accepted => "Accepted".to_string(),
++                                    Verdict::NotCovered(_) => "NotCovered".to_string(),
++                                    Verdict::Rejected(l, _) => format!("Rejected({l:?})"),
++                                }));
++                                Q3_FAULT.set(0);
++                                r.unwrap_or_else(|_| "GatePanic".to_string())
++                            };
++                            let clean = build(0);
++                            for &f in &faults {
++                                // A
++                                let a = build(f);
++                                let a_row = match &a {
++                                    None => ("NoBuild".to_string(), "-".to_string()),
++                                    Some(frag) => {
++                                        let v = verdict(frag, f);
++                                        let w = catch_unwind(AssertUnwindSafe(|| disagreements(s, *h, frag))).ok().flatten();
++                                        (v, w.map_or("-".into(), |n| n.to_string()))
++                                    }
++                                };
++                                rows.push((f, 'A', id.clone(), format!("{}\t{}", a_row.0, a_row.1)));
++                                // B
++                                let b_row = match &clean {
++                                    None => ("NoBuild".to_string(), "-".to_string()),
++                                    Some(frag) => {
++                                        let w = catch_unwind(AssertUnwindSafe(|| disagreements(s, *h, frag))).ok().flatten();
++                                        (verdict(frag, f), w.map_or("-".into(), |n| n.to_string()))
++                                    }
++                                };
++                                rows.push((f, 'B', id.clone(), format!("{}\t{}", b_row.0, b_row.1)));
++                                // C
++                                let c_row = match &a {
++                                    None => ("NoBuild".to_string(), "-".to_string()),
++                                    Some(frag) => {
++                                        let w = catch_unwind(AssertUnwindSafe(|| disagreements(s, *h, frag))).ok().flatten();
++                                        (verdict(frag, 0), w.map_or("-".into(), |n| n.to_string()))
++                                    }
++                                };
++                                rows.push((f, 'C', id.clone(), format!("{}\t{}", c_row.0, c_row.1)));
++                            }
++                        }
++                        rows
++                    })
++                    .unwrap()
++            })
++            .collect();
++        let mut rows: Vec<(u8, char, String, String)> = handles.into_iter().flat_map(|h| h.join().unwrap()).collect();
++        std::panic::set_hook(prev);
++        rows.sort();
++        let mut sum: std::collections::BTreeMap<(u8, char, String, bool), usize> = Default::default();
++        for (f, m, id, rest) in &rows {
++            println!("q3s\t{f}\t{m}\t{id}\t{rest}");
++            let (v, w) = rest.split_once('\t').unwrap();
++            *sum.entry((*f, *m, v.to_string(), w != "0" && w != "-")).or_default() += 1;
++        }
++        for ((f, m, v, wrong), n) in sum {
++            println!("q3s-sum\tfault {f}\tmode {m}\t{v}\twrong={wrong}\t{n}");
++        }
++    });
++}
++
++/// Cost and depth of `free_vars` (an uncharged tree walk, no memo, native recursion). `Q3_DEPTH`: a left-nested `add` chain of
++/// that depth, walked on a 2 MB thread (an overflow aborts the process, so one depth per invocation); `Q3_DOUBLING`: the
++/// hash-consed doubling term of that depth, timed.
++#[test]
++#[ignore]
++fn q3_free_vars_cost() {
++    if let Some(d) = std::env::var("Q3_DEPTH").ok().and_then(|v| v.parse::<u32>().ok()) {
++        let r = std::thread::Builder::new()
++            .stack_size(2 << 20)
++            .spawn(move || {
++                let mut s = TermStore::new();
++                let mut acc = s.var(1);
++                let one = s.lit(1);
++                for _ in 0..d {
++                    acc = s.prim(PrimOp::Add, acc, one);
++                }
++                let body = s.abs(acc);
++                let (k, b, r) = peel(&s, body).unwrap();
++                free_vars(&s, b, k, r)
++            })
++            .unwrap()
++            .join();
++        println!("q3c\tdepth {d}\ton a 2 MB stack: {:?}", r.map(|v| v.len()));
++    }
++    if let Some(d) = std::env::var("Q3_DOUBLING").ok().and_then(|v| v.parse::<u32>().ok()) {
++        let mut s = TermStore::new();
++        let h = crate::testing::test_corpus::doubling(&mut s, d);
++        let (k, b, r) = peel(&s, h).unwrap();
++        let t0 = std::time::Instant::now();
++        let caps = free_vars(&s, b, k, r);
++        println!("q3c\tdoubling {d}\tcaps {:?}\t{:?} (tree nodes {})", caps, t0.elapsed(), crate::jit::compile::tree_size(&s, h));
++    }
++}
++
++/// The same chain through the whole compiler (`try_compile_why`) on a 2 MB thread (`Q3_E2E` = depth): which recursion gives out first.
++#[test]
++#[ignore]
++fn q3_chain_through_the_compiler() {
++    if let Some(d) = std::env::var("Q3_E2E").ok().and_then(|v| v.parse::<u32>().ok()) {
++        let r = std::thread::Builder::new()
++            .stack_size(2 << 20)
++            .spawn(move || {
++                let mut s = TermStore::new();
++                let mut acc = s.var(0);
++                for i in 0..d {
++                    let k = s.lit(i as i64 + 1);
++                    acc = s.prim(PrimOp::Add, acc, k);
++                }
++                let h = s.abs(acc);
++                crate::jit::compile::try_compile_why(&s, h).map(|f| f.arity).map_err(|e| format!("{e:?}"))
++            })
++            .unwrap()
++            .join();
++        println!("q3c\tcompile chain depth {d} on a 2 MB stack: {r:?}");
++    }
++}
+diff --git a/crates/tatic/src/jit/shape.rs b/crates/tatic/src/jit/shape.rs
+index b561ae7a..21c442a9 100644
+--- a/crates/tatic/src/jit/shape.rs
++++ b/crates/tatic/src/jit/shape.rs
+@@ -9,6 +9,16 @@ use tatic_wasm::machine::Class;
+ 
+ use crate::lang::term::{Hash, PrimOp, Term, TermStore};
+ 
++// Spike q3: a thread-local fault switch (0 = none), so one process can run a fault in `shape.rs` on the builder side, the gate's
++// side or both (`gate/tests/q3_shape.rs`). The numbers are the planted mutants of the audit.
++thread_local! {
++    pub(crate) static Q3_FAULT: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
++}
++
++fn fault(n: u8) -> bool {
++    Q3_FAULT.with(|c| c.get() == n)
++}
++
+ /// Peel a term into `(arity, body, is_recursive)`:
+ /// - `Rec(Abs(Abs(...body)))` -> `(k, body, true)`, self bound at `Var(k)`,
+ ///   `k > 0` (a 0-ary self-recursive definition would have no base case
+@@ -21,7 +31,7 @@ pub(crate) fn peel(store: &TermStore, h: Hash) -> Option<(usize, Hash, bool)> {
+     match store.resolve(h) {
+         Term::Rec(inner) => {
+             let (k, body) = peel_abs(store, *inner);
+-            (k > 0).then_some((k, body, true))
++            (k > 0 || fault(12)).then_some((k, body, true))
+         }
+         _ => {
+             let (k, body) = peel_abs(store, h);
+@@ -36,7 +46,7 @@ pub(crate) fn peel(store: &TermStore, h: Hash) -> Option<(usize, Hash, bool)> {
+ pub(crate) fn peel_at(store: &TermStore, h: Hash, count: usize) -> Option<(usize, Hash, bool)> {
+     let (k, body, is_rec) = peel(store, h)?;
+     if is_rec || count >= k {
+-        return (count == k).then_some((k, body, is_rec));
++        return (if fault(6) { count >= k } else { count == k }).then_some((k, body, is_rec));
+     }
+     let mut b = h;
+     for _ in 0..count {
+@@ -51,7 +61,7 @@ pub(crate) fn peel_abs(store: &TermStore, mut h: Hash) -> (usize, Hash) {
+     let mut k = 0usize;
+     loop {
+         match store.resolve(h) {
+-            Term::Abs(body) => {
++            Term::Abs(body) if !(fault(5) && k >= 2) => {
+                 k += 1;
+                 h = *body;
+             }
+@@ -85,11 +95,12 @@ pub(crate) fn match_self_call(
+                 args_rev.push(*a);
+                 cur = *f;
+             }
++            _ if fault(8) => break,
+             _ => return None,
+         }
+     }
+     match store.resolve(cur) {
+-        Term::Var(i) if *i == self_idx => {
++        Term::Var(i) if *i == self_idx || fault(7) => {
+             args_rev.reverse();
+             Some(args_rev)
+         }
+@@ -151,7 +162,7 @@ pub(crate) enum Shape {
+ /// Classifies `h` within a function of `arity` parameters whose own
+ /// self-reference, if it is recursive, is `Var(self_idx)`. See [`Shape`].
+ pub(crate) fn classify(store: &TermStore, h: Hash, arity: usize, self_idx: Option<u32>) -> Shape {
+-    if let Some(args) = match_self_call(store, h, arity, self_idx) {
++    if let Some(args) = match_self_call(store, h, arity, self_idx).filter(|_| !fault(11)) {
+         return Shape::SelfCall(args);
+     }
+     match store.resolve(h) {
+@@ -205,7 +216,10 @@ pub(crate) fn is_comparison(op: PrimOp) -> bool {
+ pub(crate) fn free_vars(store: &TermStore, body: Hash, own_arity: usize, is_rec: bool) -> Vec<u32> {
+     let mut found = std::collections::BTreeSet::new();
+     collect_free_vars(store, body, own_arity as u32, is_rec, 0, &mut found);
+-    found.into_iter().collect()
++    {
++        let v: Vec<u32> = found.into_iter().collect();
++        if fault(13) { v.into_iter().rev().collect() } else { v }
++    }
+ }
+ 
+ fn collect_free_vars(
+@@ -223,18 +237,18 @@ fn collect_free_vars(
+                 return; // bound by a binder nested inside `body` itself
+             }
+             let rel = i - depth;
+-            if rel < own_arity {
++            if rel < own_arity || (fault(1) && rel == own_arity) {
+                 return; // bound by this lambda's own parameters
+             }
+             if is_rec && rel == own_arity {
+                 return; // the self-reference `Rec` binds, not a capture
+             }
+-            let capture_base = if is_rec { own_arity + 1 } else { own_arity };
++            let capture_base = if is_rec && !fault(3) { own_arity + 1 } else { own_arity };
+             found.insert(rel - capture_base);
+         }
+         u => {
+-            for (c, n) in u.subterms() {
+-                collect_free_vars(store, c, own_arity, is_rec, depth + n, found);
++            for (c, n) in u.subterms().filter(|&(_, n)| !(fault(4) && n > 0)) {
++                collect_free_vars(store, c, own_arity, is_rec, depth + if fault(2) { 2 * n } else { n }, found);
+             }
+         }
+     }

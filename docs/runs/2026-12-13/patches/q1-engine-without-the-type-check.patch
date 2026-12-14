@@ -1,0 +1,393 @@
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index 13b90710..d124d94e 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -11,3 +11,4 @@ mod replay;
+ mod closure_containment;
+ mod m1_fuzz;
+ mod o3_arity;
++mod q1_engine;
+diff --git a/crates/tatic/src/gate/tests/gate_reach.rs b/crates/tatic/src/gate/tests/gate_reach.rs
+index fee740eb..46f9bc92 100644
+--- a/crates/tatic/src/gate/tests/gate_reach.rs
++++ b/crates/tatic/src/gate/tests/gate_reach.rs
+@@ -1264,7 +1264,7 @@ fn m3_shape_types() {
+ 
+ /// Spike m3: a random untyped term over literals, variables, `add`/`sub`/`mul`, `if (lt ..)`, one- and two-parameter
+ /// lambdas, `let` and calls of one or two arguments (most are ill typed).
+-fn m3_gen(rng: &mut tatic_rng::SplitMix64, depth: u32, scope: &[String], next: &mut u32) -> String {
++pub(super) fn m3_gen(rng: &mut tatic_rng::SplitMix64, depth: u32, scope: &[String], next: &mut u32) -> String {
+     let leaf = |rng: &mut tatic_rng::SplitMix64| -> String {
+         if !scope.is_empty() && rng.below(3) > 0 { scope[rng.below(scope.len() as u32) as usize].clone() } else { rng.below(6).to_string() }
+     };
+@@ -1318,7 +1318,7 @@ fn m3_gen(rng: &mut tatic_rng::SplitMix64, depth: u32, scope: &[String], next: &
+ 
+ /// Whether some application `(v ..)` of a variable has `v` itself inside it: the shape of a self application, which can
+ /// diverge in the interpreter (spike m3's generator skips such terms).
+-fn m3_self_applies(src: &str) -> bool {
++pub(super) fn m3_self_applies(src: &str) -> bool {
+     let b = src.as_bytes();
+     let mut i = 0;
+     while i < b.len() {
+@@ -1345,7 +1345,7 @@ fn m3_self_applies(src: &str) -> bool {
+ 
+ /// Spike o3: an entry `(lam (x) ..)` whose body is a closure built from random `m3_gen` bodies: a partial application of a
+ /// two- or three-parameter lambda, an `if` of closures, a nested lambda, a pipe of calls (untyped, so most are ill typed).
+-fn m3_ret_entry(rng: &mut tatic_rng::SplitMix64, depth: u32, next: &mut u32) -> String {
++pub(super) fn m3_ret_entry(rng: &mut tatic_rng::SplitMix64, depth: u32, next: &mut u32) -> String {
+     let d = depth.max(1);
+     let mut fresh = |next: &mut u32| {
+         *next += 1;
+diff --git a/crates/tatic/src/gate/tests/m1_fuzz.rs b/crates/tatic/src/gate/tests/m1_fuzz.rs
+index 88e71909..3ed5e2e0 100644
+--- a/crates/tatic/src/gate/tests/m1_fuzz.rs
++++ b/crates/tatic/src/gate/tests/m1_fuzz.rs
+@@ -503,7 +503,7 @@ impl Gen {
+ /// (a lambda, an `if` of closures, a partial application of a generated callee, a let-bound or identity-called closure, a
+ /// `rec`), and the arity returned is the entry's TYPE arity `k + m`, so `well_typed(h, arity)` holds by construction.
+ /// With `ret_pct` 0 the stream is the one of spike m1 (no extra random draw).
+-fn generate(seed: u64, idx: u64, fuel: u32, ret_pct: u32) -> (String, usize) {
++pub(super) fn generate(seed: u64, idx: u64, fuel: u32, ret_pct: u32) -> (String, usize) {
+     let mut g = Gen::new(tatic_rng::mix64(seed ^ tatic_rng::mix64(idx.wrapping_add(1))));
+     let k = if g.pct(70) { 1 } else { 2 };
+     let mut names = vec![];
+diff --git a/crates/tatic/src/gate/tests/q1_engine.rs b/crates/tatic/src/gate/tests/q1_engine.rs
+new file mode 100644
+index 00000000..4c6509c6
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/q1_engine.rs
+@@ -0,0 +1,271 @@
++//! Spike q1: the engine with the type check (and, separately, the sample verify) switched off.
++//!
++//! `JitEngine::try_install` runs `well_typed(source, frag.arity)`, then the sample verify against `apply_term`, then the gate.
++//! `jit::Q1_SKIP` bit 0 skips the first, bit 1 ignores the verdict of the second (it still runs and its verdict is kept in
++//! `jit::Q1_VERIFY`). This harness runs every term on both routes (`direct`: no specialiser; `pipeline`), with the number marks
++//! on and off (`reach::KINDS_OFF`, which switches the reading's kind check off for the compile AND the gate on this thread),
++//! always with `Q1_SKIP = 3` (so a fragment is installed whenever the gate accepts it), and for each installed fragment runs the
++//! REAL `JitEngine::apply` on a grid of `frag.arity`-tuples against `apply_term(source, tuple)`.
++//! Because the verify's verdict is recorded, "type check off, verify on" is the subset of rows with `vp`.
++//!
++//! Per tuple: `equal` (the same value), `bothfail` (both fail; the pair of error classes is kept), or a DIFFER: `vv` (two
++//! different values), `vf` (engine value, interpreter fails), `fv` (engine fails, interpreter value).
++//!
++//! Env: `TATIC_Q1_FAMILY` = `hand` | `m3` | `m1`; `TATIC_Q1_SEED`, `TATIC_Q1_N`, `TATIC_Q1_RET` (percent), `TATIC_Q1_FUEL` (m1),
++//! `TATIC_Q1_FILE` (hand: extra `name :: term` lines). The cumulative tally is printed every 250 terms and at the end
++//! (`q1p`, last block wins).
++
++use std::collections::BTreeMap;
++
++use crate::gate::reach::KINDS_OFF;
++use crate::jit::compile::{compile_specialised_why, DIRECT};
++use crate::jit::{JitEngine, Q1_SKIP, Q1_VERIFY};
++use crate::lang::eval::{apply_term, EvalError};
++use crate::lang::term::{Hash, TermStore};
++
++use super::o3_arity::{shown, tuples};
++
++#[derive(Default)]
++struct Tally {
++    c: BTreeMap<String, u64>,
++    ex: BTreeMap<String, Vec<String>>,
++    lines: Vec<String>,
++}
++
++impl Tally {
++    fn bump(&mut self, k: impl Into<String>) {
++        *self.c.entry(k.into()).or_default() += 1;
++    }
++    fn example(&mut self, k: &str, v: &str) {
++        let e = self.ex.entry(k.to_string()).or_default();
++        if e.len() < 3 && !e.iter().any(|x| x == v) {
++            e.push(v.to_string());
++        }
++    }
++    fn print(&self, tag: &str, fam: &str) {
++        for (k, v) in &self.c {
++            println!("{tag}\t{fam}\t{k}\t{v}");
++        }
++        for (k, v) in &self.ex {
++            for e in v {
++                println!("{tag}\t{fam}\texample\t{k}\t{e}");
++            }
++        }
++    }
++}
++
++fn err_name(e: &EvalError) -> &'static str {
++    match e {
++        EvalError::UnboundVariable => "Unbound",
++        EvalError::TypeError => "TypeError",
++        EvalError::DivisionError => "Division",
++        EvalError::NotAFunction => "NotAFunction",
++        EvalError::Trap => "Trap",
++    }
++}
++
++/// The tuple's class, and for a DIFFER true.
++fn class(g: &Result<i64, EvalError>, w: &Result<i64, EvalError>) -> (String, bool) {
++    match (g, w) {
++        (Ok(a), Ok(b)) if a == b => ("equal".into(), false),
++        (Ok(_), Ok(_)) => ("DIFFER.vv".into(), true),
++        (Ok(_), Err(_)) => ("DIFFER.vf".into(), true),
++        (Err(_), Ok(_)) => ("DIFFER.fv".into(), true),
++        (Err(a), Err(b)) => (format!("bothfail.eng={}.interp={}", err_name(a), err_name(b)), false),
++    }
++}
++
++/// One (term, route, marks) run. Returns whether the engine installed the fragment.
++fn one(t: &mut Tally, fam: &str, src: &str, s: &TermStore, h: Hash, route: u8, marks: bool, vals: &[i64], on_installed: Option<bool>) -> bool {
++    let rn = if route == 0 { "direct" } else { "pipeline" };
++    let mk = if marks { "on" } else { "off" };
++    DIRECT.set(route == 0);
++    KINDS_OFF.set(!marks);
++    Q1_SKIP.set(3);
++    Q1_VERIFY.set(None);
++    let fa = match compile_specialised_why(s, h) {
++        Ok(c) => c.frag.arity,
++        Err(d) => {
++            t.bump(format!("{rn}.marks={mk}.declined.{d:?}"));
++            return false;
++        }
++    };
++    let chg = fa != crate::jit::shape::peel_abs(s, h).0;
++    let typed = crate::verify::typing::well_typed(s, h, fa).is_some();
++    let ts = tuples(fa, vals);
++    let mut jit = JitEngine::new();
++    Q1_VERIFY.set(None);
++    let _ = jit.apply(s, h, &ts[0]);
++    let v = match Q1_VERIFY.get() {
++        Some(true) => "vp",
++        Some(false) => "vf",
++        None => "vn",
++    };
++    let base = format!("{rn}.marks={mk}.{}.{}", if chg { "chg" } else { "same" }, if typed { "typed" } else { "ill" });
++    if !jit.is_kernel_verified(h) {
++        let why = if jit.stats.declined_no_universal_proof > 0 {
++            "notcovered"
++        } else if jit.stats.verification_failures > 0 {
++            "gate_rejected"
++        } else {
++            "other_decline"
++        };
++        t.bump(format!("{base}.not_installed.{why}"));
++        return false;
++    }
++    t.bump(format!("{base}.{v}.installed"));
++    let (mut n_eq, mut n_bf, mut differs): (usize, usize, Vec<(String, String)>) = (0, 0, vec![]);
++    for a in &ts {
++        let w = apply_term(s, h, a);
++        let g = jit.apply(s, h, a);
++        let (k, d) = class(&g, &w);
++        t.bump(format!("tuple.{rn}.marks={mk}.{}.{k}", if typed { "typed" } else { "ill" }));
++        if d {
++            differs.push((k, format!("{a:?}: engine {} vs interpreter {}", shown(&g), shown(&w))));
++        } else if k == "equal" {
++            n_eq += 1;
++        } else {
++            n_bf += 1;
++        }
++    }
++    let outcome = if !differs.is_empty() {
++        let mut kinds: Vec<&str> = differs.iter().map(|d| d.0.as_str()).collect();
++        kinds.sort();
++        kinds.dedup();
++        format!("DIFFER[{}]", kinds.join(","))
++    } else if n_eq > 0 {
++        "agree_on_a_value".to_string()
++    } else {
++        "agree_only_by_both_failing".to_string()
++    };
++    t.bump(format!("{base}.{v}.{outcome}"));
++    if !typed {
++        println!("q1i\t{fam}\t{rn} marks={mk} chg={chg} fa={fa} {v} {outcome} on_installed={on_installed:?}\t{src}");
++    }
++    if std::env::var_os("TATIC_Q1_NORMAL").is_some() {
++        // the unmodified engine (type check and verify on) on the same term: installed exactly when typed and the verify passes?
++        Q1_SKIP.set(0);
++        let mut norm = JitEngine::new();
++        let _ = norm.apply(s, h, &ts[0]);
++        Q1_SKIP.set(3);
++        t.bump(format!("{base}.{v}.normal_installed={}", norm.is_kernel_verified(h)));
++    }
++    if !differs.is_empty() {
++        { let l = format!(
++            "DIFFER fam={fam} route={rn} marks={mk} chg={chg} frag_arity={fa} typed={typed} sample_verify={v} marks_on_engine_installed={on_installed:?} ndiffer={}/{} first=[{}]\n    term: {src}",
++            differs.len(),
++            ts.len(),
++            differs[0].1
++        ); println!("q1l	{fam}	{l}"); t.lines.push(l); }
++    }
++    let _ = n_bf;
++    true
++}
++
++fn run_term(t: &mut Tally, fam: &str, src: &str, vals: &[i64]) {
++    let mut s = TermStore::new();
++    let Ok(h) = crate::lang::syntax::parse(&mut s, src) else {
++        t.bump("parse_error");
++        return;
++    };
++    t.bump("terms");
++    for route in 0u8..2 {
++        let on = one(t, fam, src, &s, h, route, true, vals, None);
++        one(t, fam, src, &s, h, route, false, vals, Some(on));
++    }
++    DIRECT.set(false);
++    KINDS_OFF.set(false);
++    Q1_SKIP.set(0);
++}
++
++fn guarded(t: &mut Tally, fam: &str, src: &str, vals: &[i64]) {
++    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_term(t, fam, src, vals)));
++    if r.is_err() {
++        DIRECT.set(false);
++        KINDS_OFF.set(false);
++        Q1_SKIP.set(0);
++        t.bump("PANIC");
++        t.lines.push(format!("PANIC {fam}: {src}"));
++    }
++}
++
++fn env_u64(k: &str, d: u64) -> u64 {
++    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
++}
++
++fn body() {
++    let fam = std::env::var("TATIC_Q1_FAMILY").unwrap_or_else(|_| "hand".into());
++    let (seed, n, ret) = (env_u64("TATIC_Q1_SEED", 1), env_u64("TATIC_Q1_N", 500), env_u64("TATIC_Q1_RET", 0) as u32);
++    let tag = format!("{fam}-s{seed}-r{ret}");
++    let mut t = Tally::default();
++    let mut srcs: Vec<(String, Vec<i64>)> = vec![];
++    match fam.as_str() {
++        "hand" => {
++            const GRID: [i64; 12] = [-1000, -5, -1, 0, 1, 2, 3, 5, 7, 1000, i64::MAX, i64::MIN];
++            for (_, term) in super::o3_arity::HAND {
++                srcs.push((term.to_string(), GRID.to_vec()));
++            }
++            for term in [
++                "(lam (x) (let (f (lam (a) (add a 1))) (let (g (lam (a b) (add a b))) (let (h (if (lt 0 x) f g)) (h x)))))",
++                "(lam (x) (let (f (lam (a) (add a 1))) (add (f x) ((lam (a) (if (lt 0 a) (lam (b c) (add b c)) (lam (b c) (sub b c)))) x 3))))",
++                "(lam (x) (let (g (lam (a b) (add a b))) (let (h (lam (y) (g y))) (h x))))",
++            ] {
++                srcs.push((term.to_string(), GRID.to_vec()));
++            }
++            if let Ok(f) = std::env::var("TATIC_Q1_FILE") {
++                for line in std::fs::read_to_string(f).unwrap().lines() {
++                    let line = line.trim();
++                    if line.is_empty() || line.starts_with('#') {
++                        continue;
++                    }
++                    let (_, term) = line.split_once(" :: ").expect("name :: term");
++                    srcs.push((term.to_string(), GRID.to_vec()));
++                }
++            }
++        }
++        "m3" => {
++            const GRID: [i64; 8] = [-3, -1, 0, 1, 2, 5, 7, 1000];
++            let mut rng = tatic_rng::SplitMix64::new(seed);
++            for _ in 0..n {
++                let depth = 2 + rng.below(3);
++                let mut next = 0;
++                let src = if ret > 0 && rng.below(100) < ret {
++                    super::gate_reach::m3_ret_entry(&mut rng, depth, &mut next)
++                } else {
++                    format!("(lam (x) {})", super::gate_reach::m3_gen(&mut rng, depth, &["x".to_string()], &mut next))
++                };
++                if super::gate_reach::m3_self_applies(&src) {
++                    continue;
++                }
++                srcs.push((src, GRID.to_vec()));
++            }
++        }
++        "m1" => {
++            const VALS: [i64; 13] = [-6, -3, -2, -1, 0, 1, 2, 3, 5, 9, 1000, i64::MAX, i64::MIN];
++            let fuel = env_u64("TATIC_Q1_FUEL", 5) as u32;
++            for i in 0..n {
++                let (src, _) = super::m1_fuzz::generate(seed, i, fuel, ret);
++                srcs.push((src, VALS.to_vec()));
++            }
++        }
++        other => panic!("unknown family {other}"),
++    }
++    println!("q1\t{tag}\tterms_generated\t{}", srcs.len());
++    for (i, (src, vals)) in srcs.iter().enumerate() {
++        println!("q1-try\t{tag}\t{i}");
++        guarded(&mut t, &tag, src, vals);
++        if (i + 1) % env_u64("TATIC_Q1_CK", 250) as usize == 0 {
++            println!("q1p-block\t{tag}\t{}", i + 1);
++            t.print("q1p", &tag);
++        }
++    }
++    println!("q1p-block\t{tag}\tfinal");
++    t.print("q1p", &tag);
++    println!("q1-summary\t{tag}\tterms={}\tdiffer_lines={}", t.c.get("terms").copied().unwrap_or(0), t.lines.len());
++}
++
++#[test]
++#[ignore]
++fn q1_engine() {
++    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(body).unwrap().join().unwrap();
++}
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 6f7759b7..dcf14e59 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -221,8 +221,14 @@ impl JitEngine {
+         // expansion of a `Rec` under-application eta-expands one occurrence
+         // of R and never copies it (`docs/proven.md`, same section,
+         // `specialise::tests::curry_output_is_typed_whenever_its_base_is`).
+-        let Some(typed) = crate::verify::typing::well_typed(terms, h, frag.arity) else {
+-            return Err(Some(CacheEntry::IllTyped));
++        // spike q1: bit 0 of `Q1_SKIP` skips this check (the arity check above and everything below stay)
++        let typed = if Q1_SKIP.get() & 1 != 0 {
++            crate::verify::typing::spike_token()
++        } else {
++            let Some(typed) = crate::verify::typing::well_typed(terms, h, frag.arity) else {
++                return Err(Some(CacheEntry::IllTyped));
++            };
++            typed
+         };
+ 
+         let Some((module, func, hp_global)) = self.instantiate(&frag.wat()) else {
+@@ -230,7 +236,10 @@ impl JitEngine {
+         };
+         debug_assert_eq!(hp_global.is_some(), frag.needs_hp_reset, "compile.rs's export and needs_hp_reset flag should always agree");
+ 
+-        if !self.verify(terms, h, func, hp_global, frag.arity) {
++        // spike q1: bit 1 of `Q1_SKIP` still runs the sample verify but ignores its verdict (kept in `Q1_VERIFY`)
++        let verified = self.verify(terms, h, func, hp_global, frag.arity);
++        Q1_VERIFY.set(Some(verified));
++        if !verified && Q1_SKIP.get() & 2 == 0 {
+             return Err(Some(CacheEntry::FailedVerification));
+         }
+         // The kernel theorems are about the term that was compiled, so for
+@@ -364,6 +373,13 @@ impl Default for JitEngine {
+     }
+ }
+ 
++thread_local! {
++    /// Spike q1: bit 0 skips `well_typed` in `try_install`, bit 1 ignores the sample verify's verdict. Default 0.
++    pub(crate) static Q1_SKIP: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
++    /// Spike q1: what the sample verify said in the last `try_install` that reached it.
++    pub(crate) static Q1_VERIFY: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
++}
++
+ pub(crate) fn sample_arg_vectors(arity: usize) -> Vec<Vec<i64>> {
+     // Small cartesian-ish sample set, capped so verification stays cheap
+     // even for higher-arity functions.
+diff --git a/crates/tatic/src/verify/typing.rs b/crates/tatic/src/verify/typing.rs
+index eb1f0077..4a075142 100644
+--- a/crates/tatic/src/verify/typing.rs
++++ b/crates/tatic/src/verify/typing.rs
+@@ -251,6 +251,11 @@ pub struct WellTyped(());
+ 
+ /// Whether the closed term `h` has type `Int -> ... -> Int`, with `arity`
+ /// arguments. See the module docs for what that rules out.
++/// Spike q1: a token without the check (the engine's `Q1_SKIP` switch).
++pub(crate) fn spike_token() -> WellTyped {
++    WellTyped(())
++}
++
+ pub fn well_typed(s: &TermStore, h: Hash, arity: usize) -> Option<WellTyped> {
+     well_typed_in(s, h, arity, Types::default()).then_some(WellTyped(()))
+ }

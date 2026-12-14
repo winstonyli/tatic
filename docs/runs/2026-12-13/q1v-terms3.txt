@@ -1,0 +1,3 @@
+W06b-forged-through-rec-param :: (lam (x) (let (f (lam (a) (add a 1))) (let (r (rec go (n g) (if (le n 0) (g 1) (go (sub n 1) g)))) (add (r 1 f) (r 1 (add x 4294967296))))))
+W06c-number-through-rec-param-beside-closure :: (lam (x) (let (f (lam (a) (add a 1))) (let (r (rec go (n g) (if (le n 0) (g 1) (go (sub n 1) g)))) (add (r 1 f) (r 1 x)))))
+W21-closure-through-rec-param-into-add :: (lam (x) (let (r (rec go (n a) (if (le n 0) (add a 1) (go (sub n 1) a)))) (add (r 1 (lam (u) u)) (r 1 x))))

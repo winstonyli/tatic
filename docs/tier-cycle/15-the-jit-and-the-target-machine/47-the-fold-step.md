@@ -717,19 +717,19 @@ code: the 7 term constructors, the 8 operators (one arm, no operator passes a cl
 `jit/shape.rs#classify`. The walk has an arm per shape and no wildcard, and each shape is either joined or
 declined (a literal, operator or `if` in head position; a `Rec`'s own binder used other than in a saturated self
 call; a `Rec` value the scan does not keep whole); none is neither. This is an argument from the code and from
-tests, not a proof, and `shape.rs`'s `free_vars` and `peel` were used, not audited. A table of 128 hand terms and
+tests, not a proof, and `shape.rs`'s `free_vars` and `peel` were used, not audited (they are below). A table of 128 hand terms and
 80000 untyped random terms with `Rec`, lambdas of up to three parameters, partial and over-application (four
 seeds; 32822 compiled, 10203 with a `Rec`; entry arity 1) had none accepted and wrong; a verifier's 75 further
 terms and 12000 random terms one level deeper had none. Each mark is needed but one: with the check off 86 routes
 of the table are accepted and wrong (1840 terms of the first seed), with the operand sinks off 71, the entry
 result's sink off 6, the number births off 4, the entry parameters' births off 2; with the `if` condition's sink
-off none, since the compiler and the gate's parser already decline a condition that is not a comparison. Three
-things qualify it. A call whose head class holds a number and no lambda is not refused (below). The reading does
-not itself require the entry to be closed; the compiler declines an open entry, so nothing reaches the gate (a
-one-line check in the reading would close it; not built). And the check is not a type check: it refuses a typed
+off none, since the compiler and the gate's parser already decline a condition that is not a comparison. Two
+things qualify it. A call whose head class holds a number and no lambda is not refused (below). And the check is
+not a type check: it refuses a typed
 term whose closure sits behind a constant condition (3 of the 32822) and one function used at a number and at a
 closure. On the route with the specialiser some terms the reading declines as given are rewritten and then
-accepted, and agreed on the grid.
+accepted, and agreed on the grid. A further qualification, that the reading did not itself require the entry to
+be closed, no longer holds (below).
 
 A fragment whose arity the specialiser changed (the rewrite's lambda chain is longer than the source's, after a
 let is inlined) was run for the first time, against the rewrite applied to all its arguments and against the
@@ -742,7 +742,7 @@ refuse every ill-typed fragment here: 664 ill-typed changed-arity fragments stay
 and in the one seed counted most of them agree only because both sides fail on every input (7 of 11, and 121 of
 139). The engine does not install those: it checks the source's type at the fragment's arity first. So for this
 family the marks refuse the wrong ones seen and the type check is still what keeps the rest out; an engine run
-without the type check was not made. A verifier's rerun of two seeds gave the same counts, a planted error in
+without the type check was not made here (it is below). A verifier's rerun of two seeds gave the same counts, a planted error in
 the source reference alone was reported, and its 12 further terms found nothing.
 
 A call of a number is sound to leave to the trap, by construction and not by layout. The call site pushes the
@@ -765,14 +765,113 @@ equalled the pass-until-stable solver's node for node on 11187 readings of the p
 12000 random terms and 3000 random graphs, and no column of the 1870 rows moved. On the chain of passes-on its
 steps are 8 per level where they were about 4 per level squared (259080 to 2040 at 253 levels); the longest
 chain read goes from 253 to at least 21800 (by arithmetic on the budget the limit is near 21842; 21900 did not finish, for a
-cost that is not in the solver's charged steps, probably the uncharged walks of `free_vars` or `peel`, not
-investigated). The breadth family is unchanged, and over the probe's rows the
+cost that is not in the solver's charged steps: the uncharged walk of `free_vars`, below). The breadth family is unchanged, and over the probe's rows the
 solver's steps fall by 26% and the reading's by 6% (499 small rows cost a little more, for the reverse edges).
 Its worst case is 3 steps per node and edge, met by a hand-built graph. The function grows from 17 lines to 26;
 nine mutants each fail a test, four of them (the budget check, the over-application count, a lambda
 used as a value, the self-call fix) one test only. A verifier's own mutant failed five tests, and
 its series gave 6 steps fewer than the spike's table at six sizes, cause not found. Counts are charged steps;
 nothing was timed.
+
+The engine without the type check, an open entry refused, `shape.rs` audited, and the uncharged walk of `free_vars`
+(2026-12-13, after the four spikes above; four more, each checked by a verifier. One landed, on the landed tree: the
+reading refuses an open entry. The other three are spikes on the tree with the number marks, not landed:
+`docs/runs/2026-12-13/patches/q1-engine-without-the-type-check.patch`, applied after `k4-scan-hardened.patch`,
+`m3-kinds-in-the-reading.patch`, `m1-typed-fuzz.patch` and `o3-changed-arity-fragments.patch`;
+`q3-shape-audit.patch`, after the first two; `q4-free-indices-memo.patch`, after the first two and
+`o5-worklist-solver.patch`. The verifier's hand terms are `docs/runs/2026-12-13/q1v-terms.txt`,
+`docs/runs/2026-12-13/q1v-terms2.txt` and `docs/runs/2026-12-13/q1v-terms3.txt`. Runs `2026-12-13-q1-hand3`,
+`2026-12-13-q1-hand-x`, `2026-12-13-q1-hand-o4`, `2026-12-13-q1-m3-r0-s1`, `-s2`, `-s3`, `-s101`, `-s102`,
+`2026-12-13-q1-m3-r60-s1`, `-s2`, `-s3`, `-s101`, `-s102`, `2026-12-13-q1-m1-r100-s41b`, `2026-12-13-q1-m1-r50-s43`,
+`2026-12-13-q1-m1-r100-s45`, `2026-12-13-q1-m1-r0-s44` (stopped at 160 terms, its tally to there used),
+`2026-12-13-q1v-terms`, `2026-12-13-q1v-terms2`, `2026-12-13-q1v-terms3`, `2026-12-13-q1v-hand3`,
+`2026-12-13-q1v-m3-r60-s1`, `2026-12-13-q1v-m1-r50-s43`, `2026-12-13-q2-build-probe`, `2026-12-13-q2-red`,
+`2026-12-13-q2-suite-before`, `2026-12-13-q2-suite-after`, `2026-12-13-q2-replay-before`,
+`2026-12-13-q2-replay-after` (stopped in its second part, its first complete), `2026-12-13-q2-replay-after-pipe`,
+`2026-12-13-q2v-mutant-build`, `2026-12-13-q2v-suite`, `2026-12-13-q3-base-suite`, `2026-12-13-q3-base-pipe`,
+`2026-12-13-q3-m1-suite` to `-m13-suite`, `2026-12-13-q3-m1-pipe` to `-m13-pipe`, `2026-12-13-q3-m7-h2`,
+`2026-12-13-q3-m8-h2`, `2026-12-13-q3-m12-h2`, `2026-12-13-q3-split1`, `2026-12-13-q3v-diff-seed1`,
+`2026-12-13-q3v-diff-seed777`, `2026-12-13-q3v-split-new`, `2026-12-13-q3v-m14-suite` to `-m17-suite`,
+`2026-12-13-q3v-m14-pipe` to `-m17-pipe`, `2026-12-13-q4-s1` to `-s4`, `2026-12-13-q4-b7` to `-b9`,
+`2026-12-13-q4-f1` to `-f3`, `2026-12-13-q4-n-new-nest` (killed at 100000 binders, its rows to 32000 intact),
+`2026-12-13-q4-n-old-capall`, `2026-12-13-q4-n-new-capall`, `2026-12-13-q4-p1`, `2026-12-13-q4-g2` to `-g4`,
+`2026-12-13-q4-pr-base`, `2026-12-13-q4-pr-new`, `2026-12-13-q4-suite`, `2026-12-13-q4-suite-base`,
+`2026-12-13-q4-final-chain`, `2026-12-13-q4-final-nest`, `2026-12-13-q4v-mut1`, `2026-12-13-q4v-mut2`; the suite
+runs of the two spike trees, the mutant runs and `2026-12-13-q2-red` exit 101 by design, for planted faults, the
+spike trees' 12 known failures or the test written first). Wall times below are rough: four spikes shared the
+machine. The counts repeat exactly.
+
+With the marks on, the engine installed no wrong fragment when its type check was taken out. The spike skips
+`typing::well_typed` in `JitEngine::try_install` and ignores the sample verify's verdict, then runs every installed
+fragment on its grid through `JitEngine::apply` against the interpreter on the source. It installed 2732 and 2066
+ill-typed fragments (counted per term and route) from untyped random terms without `Rec` (five seeds each, 13013 and
+12938 terms; in the second set 60% of the entries return closures), 28 from 134 hand terms and 96 from the 62 hand
+terms of the number-called heads with 58 of the 134 again. None gave a value where the interpreter gave another value or failed, and none failed
+where the interpreter gave a value. 664 of them are changed-arity fragments, the count above. Of the 4798 from random
+terms, 4613 agree only because both sides fail on every input, each time the engine's trap against the
+interpreter's "not a function": a number called. The other 185 agree on a value: ill-typed code that never runs, or a
+term that evaluates and that the one-type-per-name check refuses (a let-bound identity used at a number and at a
+closure, once the specialiser has inlined it). The harness sees the fault when it is there: with the marks off about
+10600 fragments from the random terms are installed and wrong, all a value where the interpreter fails, and with
+the marks off and the sample verify on, 10 fragments of 5 terms that return a closure on some inputs only are still
+installed and wrong. The typed generator's 406 installed fragments agree (760 terms, so a small control). The
+verifier's 57 terms (50 ill-typed, 7 typed controls) gave no difference with the marks on (the reading declines 34
+of them, 22 of which the engine installs wrong with the marks off) and its reruns of three runs gave the same tallies; it did not rebuild the
+exe. So on these families the marks, not the type check, keep a wrong fragment out, and the type check also keeps
+out some right ones. This is an inference from finite grids, entries called at the fragment's arity, random terms
+without `Rec` or self-application, and agreement that counts two failures as equal; it is not a proof. The marks are
+not landed, so the landed engine still needs the check; without it `prove_install`'s `WellTyped` argument and the note
+in `verify/typing.rs` would have to rest on the marks.
+
+The reading now refuses an open entry (landed). Before, `reach.rs#closures` read all five hand-built open entries (a
+free variable as an operand, as a call head, as the bare value, passed to a known lambda, captured by a nested
+lambda) and only the compiler declined them, since it builds the entry with no captures; two forged modules for
+them were rejected by the width check. One line in `reach.rs#read`, after the entry is added, gives `None` when the
+entry has a capture. The lib suite goes from 366 passed and the new test failing to 367 passed, and the census
+replay is byte for byte the same on both routes (1806 rows; gate work 811,988,856 as given and 174,564,558 through the
+specialiser). The verifier took the line out and the test failed; its 8 further open entries (a `Rec` entry, an
+entry that is not a lambda, an index past three binders) are refused with the line and read without it, and its 14
+closed ones are read either way. Not shown: a forged open-entry module with a matching record through the gate.
+
+`jit/shape.rs` has no bug that these checks see. Its `free_vars`, `peel`, `peel_at`, `classify` and
+`match_self_call` were compared on every distinct subterm with three references written in the test and calling
+none of them (the textbook free variables of a de Bruijn term, a named syntax tree with its own conversion, and a
+classifier on the application spine): no mismatch over the 41 corpus terms, the 1806 census rows (155757 subterms),
+25000 random terms and 19 hand terms with hand-computed captures, nor in the verifier's rerun and its 37500 terms
+of a new seed. The references share the convention (a `Rec`'s own binder above its parameters, the last parameter
+at 0), which rests on the 384 accepted probe terms agreeing with the interpreter. Seventeen planted faults say what
+the gate does and does not see. A fault in `free_vars` fails closed in all five tried: each reader resolves a
+variable with its own arithmetic and looks it up by value in the capture list, so a wrong list ends in no build or
+`NotCovered`, never in an accepted wrong module. A capture order changed everywhere and a `peel` that stops early
+are harmless (a prefix of a lambda chain is a valid reading). A fault in `classify`, `match_self_call` or `peel` that
+the builder and the reading share is not seen by the gate: with any variable taken for the self call, or a `Rec`
+with no binder peeled, one hand term each is accepted and wrong; with a self call's arguments reversed 56 of 491
+probe terms are (`gcd` among them), and with the arity one too high 199 are. In every one of those `try_compile`
+stops the module before the gate, by its translation validation (`verify/decompile.rs`) or `ir::check`, and a fault
+on one side alone the gate rejects (the walk or the pairing) or declines. So for those three functions the gate
+leans on the translation validation and `ir::check`, which are not part of it. Three of the faults fail no existing
+test (a `peel_at` that takes a count past the chain, which no caller is seen to ask for, the `Rec` with no binder,
+and the early stop in `peel`).
+
+The slow step past 21800 levels is `free_vars`, not the solver. `Slots::add` calls it once per lambda occurrence,
+and it walks the lambda's whole body with no charge: a chain of d nested lambdas costs 1.5 d^2 + 11.5 d + 24 node
+visits exactly (6,023,024 at 2000, 384,184,024 at 16000), about 99% or more of the reading's time from 1000 levels
+up (92% at 500; 626 s of 632 s at 16000). The step budget does stop the walk at 21900, after 99.98% of that work, since the outermost levels
+cost most and come first; that the earlier run seemed to hang there is the series' sum, by arithmetic and not
+rerun. A second walk is also uncharged and quadratic: a lambda of d binders read one parameter at a time has its
+whole chain counted at every level (d^2 steps, 728 s at 32000). The spike memoizes the free indices per node and
+charges for a set's elements beyond one per child, and has `peel_at` take the first binders only (about 45 lines,
+in the reading and `shape.rs`). Then the chain of 16000 reads in about 0.2 s, 21900 is declined in 0.3 s and the
+lambda of 130000 binders reads in 2.6 s. No column of the probe's 1870 rows moves but the step count (221,001 to
+235,882, the charge for captures beyond one), the longest chain read drops from at least 21800 to 20162, and a
+synthetic family in which every level captures every parameter is declined from about 500 levels. The spike tree's
+12 failing tests are the same before and after, and each cost test fails with its fix reverted. The verifier got the
+same counts, found seven more deep families linear in the reading or declined at its budget, and noted that the replay ran an earlier build
+than the final tree. Not fixed: `gate.rs` (three sites) and `jit/compile.rs` (one) call the same `free_vars`. The
+compiler declines a tree over `MAX_TREE_NODES` (16384) before any reading, so a chain there has at most about 5460
+levels, and the 600 s case needs a direct call of the reading; but at 5000 levels compile and gate still take 29 s
+and 97 s, to answer `NotCovered` at the work cap. What bounds the cost is that tree cap; the census, which nests
+binders 23 deep at most, only shows that the terms seen so far are far below it. The landed reading calls `free_vars` the same way (read, not timed).
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

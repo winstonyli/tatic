@@ -170,7 +170,8 @@ pub(crate) fn positions(store: &TermStore, entry: Hash) -> Option<Positions> {
 
 /// The closure reading of the module `entry` compiles to: its positions, then `nest`, then the classes. `None` when it
 /// cannot be shown that no closure call reaches a closure of another width, or the term is not a module the walk can read
-/// (a function without a body, an unread shape, a variable out of range, a call without arguments, past `WALK_STEPS`).
+/// (a function without a body, an unread shape, a variable out of range, a call without arguments, an entry with a free
+/// variable, past `WALK_STEPS`).
 pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
     let (mut fl, positions) = read(store, entry)?;
     let nest = fl.values.iter().all(|&g| fl.fns[g + 1].arity == 1);
@@ -215,6 +216,9 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
         steps: 0,
     };
     fl.add(entry)?;
+    // the engine calls the entry on `Int`s with no environment, so its free variables have no value and its environment
+    // slots no mark: an open entry is not a module (the compiler declines one too, but this reading must not lean on it)
+    fl.fns[0].caps.is_empty().then_some(())?;
     let mut first = vec![];
     let mut w = 0;
     while w < fl.fns.len() {
