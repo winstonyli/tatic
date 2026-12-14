@@ -871,7 +871,177 @@ than the final tree. Not fixed: `gate.rs` (three sites) and `jit/compile.rs` (on
 compiler declines a tree over `MAX_TREE_NODES` (16384) before any reading, so a chain there has at most about 5460
 levels, and the 600 s case needs a direct call of the reading; but at 5000 levels compile and gate still take 29 s
 and 97 s, to answer `NotCovered` at the work cap. What bounds the cost is that tree cap; the census, which nests
-binders 23 deep at most, only shows that the terms seen so far are far below it. The landed reading calls `free_vars` the same way (read, not timed).
+binders 23 deep at most, only shows that the terms seen so far are far below it. The landed reading called `free_vars` the same way (read, not timed); it takes its captures from `free_indices` since 2026-12-14 (below).
+
+The memo and the hand tests landed (2026-12-14, commit `d8f0cb7f` on the landed tree: t1 is the memo of q4, t2 the
+hand tests that q3 found missing, t4 the gate-level test of q2's open entry; each was built on its own worktree at
+`f01d9d57` and checked by a verifier). The lib suite there went from 367 passed to 371 with the memo's four tests
+(runs `2026-12-14-r-t1-memo-lib-before`, `-lib-final`, `2026-12-14-r-t1v-lib`) and, on the other worktree, from 367
+passed, 13 ignored to 370 with the two hand tests and the open-entry test (`2026-12-14-r-t24-tests-final-suite`,
+`2026-12-14-rv-t24-suite`); `bash scripts/check/all.sh` read `all: ok` on both. The landed tree has 375 passed: that
+count is from a bare `cargo test` run, not recorded; of the two recorded runs of the landing, `2026-12-14-r-land-lib` did not compile (one error,
+fixed) and `2026-12-14-r-land-lib2` (exit 101) read 374 passed and 1 failed, the added test before its count was pinned (below).
+
+t1, the memo. `jit/shape.rs#free_indices` returns the indices free in a term as a list, memoized by hash: one merge
+per distinct node, a charge of the child sets' elements beyond one per child, and `None` past a limit.
+`gate/reach.rs#Slots::add` takes a lambda's captures from it (the indices at or past its binders and its self binder,
+rebased), charges the captures beyond one against the walk budget a second time, and a test build asserts the list
+equals `free_vars`'s while the memo holds at most 2000 terms. A chain of d nested lambdas read before with 1.5 d^2 +
+11.5 d + 24 node visits of `free_vars` (1,511,524 at d = 1000, 24,046,024 at 4000, 384,184,024 at 16000, 280 s, run
+`2026-12-14-r-t1-memo-chain16000-before`; the first two rows have no saved raw output and are fitted by the formula)
+and 32010 steps at 16000. After, the reading merges 2d + 13 terms in 3d + 14 steps and makes no `free_vars` visit:
+2013 terms and 3014 steps at 1000, 8013 and 12014 at 4000, 32013 and 48014 at 16000 (about 0.1 s, shared machine),
+43813 and 65714 at 21900 (the verifier's run `2026-12-14-r-t1v-counts` reproduced them). On this tree the longest
+chain read is bounded by the walk budget, not by the solver: the verifier measured `closures()` as `Some` at d = 100,
+253, 254, 260, 400, 2000, 5000, 20000 and 87000 and `None` at 90000 (`2026-12-14-r-t1v-clos`, `-clos2`; 3d + 14 =
+261,014 at 87000 against `WALK_STEPS` of 2^18 = 262,144). The 253-level limit quoted above belongs to the
+spike tree's scan solver (k4, m3); the landed tree has no such solver, and its chain limit is the walk budget. The compiler declines a tree over `MAX_TREE_NODES` before any reading, so a
+chain that deep reaches the reading only by a direct call. The census replay (`census-fr.tsv`, 1806 rows) is
+byte-identical before and after on both routes (plain 1667 `Accepted`, 135 `NotCovered`, 4 `NotCompiled`; pipeline
+1805 and 1; runs `2026-12-14-r-t1-memo-rq-before-plain`, `-rq-before-pipe`, `-rr-after-plain`, `-rr-after-pipe`; the
+verifier compared the saved files and did not rerun the replay). One behaviour moves on purpose: a family in which
+lambda i captures i variables (the innermost body uses every parameter) was read at any depth before and is now read
+at d = 100 (20,303 steps) and declined at 400 to 4000, in milliseconds, since the captures are charged; no census row
+moves.
+
+What the tests pin, by planted faults (the verifier's runs `2026-12-14-r-t1v-mutA` to `-mutD`). The unit test of
+`free_indices` fails `i >= n` changed to `i > n`, which the chain and capture tests do not see; the chain test fails
+with the memo's insert removed; the capture test fails with both charges removed. With only `Slots::add`'s own charge
+removed all four tests passed (the merge's own charge already declines a chain at d = 1000), so a fifth test was added
+after the verifier, `a_lambda_occurrence_is_charged_for_the_captures_it_holds`: an exact count of 9 steps, 6 with that
+charge removed (checked by mutation by the implementer, not recorded). `a_lambda_of_many_binders_is_peeled_once` pins `peel`, which this change does not
+touch, and cannot fail for it.
+
+A different defect found on the way, not fixed: `peel`, and `classify`'s peel of a call's root, count a lambda's whole
+chain once per occurrence of the lambda, uncharged. A closed lambda of k binders doubled n times through `(add t t)`
+looks at k times 2^n binders: k = 1000, n = 10 gave 1,025,026 binders for 3071 steps, n = 13 gave 8,200,194 for 24,575,
+n = 16 gave 65,601,538 for 196,607; k = 4000, n = 13 gave 32,776,194 for 24,575 (direct runs of the implementer, not
+recorded; the verifier read the code, found it plausible and did not rerun them). A lambda of d binders read once is
+linear (4d + 9 steps of `peel_abs` for d = 250 to 16000), so the quadratic of the earlier round's `peel_at` does not
+exist on the landed tree. Bounded only by `WALK_STEPS` times k (`PARKED.md`, "Peel's uncharged work on a shared long
+chain"). Still uncharged and quadratic on a chain, untouched: the three `free_vars` calls in `gate.rs` and the one in
+`jit/compile.rs` (the earlier round's 29 s and 97 s at 5000 levels).
+
+t2, hand tests of `peel` and `match_self_call` (`jit/shape.rs`, inline). Faults planted one at a time in `shape.rs`,
+each run over the whole lib suite (`2026-12-14-r-t24-tests-mut-p1` to `-m8`): `peel` with no guard that a `Rec` has a
+binder (a `Rec` of a literal peels), `match_self_call` taking a head `Var(i)` with `i >= self_idx`, and its loop over
+`0..arity.max(1)` fail no test but the new ones (the verifier reran the first two: 369 passed and 1 failed each, the
+new test only). A partial application accepted as a self call fails the new test and two older ones (3 failed, the
+verifier reran it); a rise in arity of one fails 208 older tests and `peel` stopping at a chain of two fails 30. A
+`peel_abs` that stops before a lambda whose body is a `Rec` aborts the whole suite with `STATUS_STACK_OVERFLOW`
+(exit -1073741571, cause not diagnosed), so no older test is named for it, and the targeted run
+(`2026-12-14-r-t24-tests-mut-p3-targeted`) fails the new `peel` test. The verifier did not rerun the rows for the
+stop at two, the stack overflow, the arity, the over-application, the self head, the argument order and the loop bound.
+`peel_at` does not exist on the landed tree (only in `q3-shape-audit.patch`), so the fault the earlier round named
+for it cannot be planted here and has no test.
+
+t4, a forged open entry. `a_module_forged_for_an_open_entry_is_never_accepted` (`gate/tests/gate_reach.rs`) takes the
+checked module of a closed twin, replaces its entry's registry source by an open term (a free variable in the body, as
+a call head, in a capture, under a `Rec`) and asserts the verdict is not `Accepted`; each twin is first gated unforged
+and must be `Accepted`. With the reading's open-entry line present all four are `NotCovered`. With the line removed
+(`2026-12-14-r-t24-tests-noq2-suite`) the new test still passes and only `an_open_entry_is_not_read` fails (369 passed
+and 1 failed; the verifier reran it, `2026-12-14-rv-t24-noq2`): the four are then `Rejected` at the pairing layer
+(the registry's record width against the source's, or its terms against the gate's numbering of the lambda
+occurrences). So the test pins the verdict for forgeries from structurally different twins, not the layer, and not the
+refusal of a forged fragment whose records, widths and registry match the open term's, which was not tried.
+
+The untyped `Rec` fuzz through the engine, t3 (2026-12-14, a spike, not landed: `docs/runs/2026-12-14/patches/t3-untyped-rec-fuzz.patch`,
+applied after `k4-scan-hardened.patch`, `m3-kinds-in-the-reading.patch`, `m1-typed-fuzz.patch`,
+`o3-changed-arity-fragments.patch` and `q1-engine-without-the-type-check.patch`; hand terms
+`docs/runs/2026-12-14/t3-terms.txt` (48) and the verifier's `docs/runs/2026-12-14/t3v-terms.txt` (24); runs
+`2026-12-14-r-t3-fuzz-hand1` to `-hand3`, `-gen-probe1`, `-gen-probe2`, `-gen-s11` to `-gen-s13`, `-gen-s21` to
+`-gen-s23`, `2026-12-14-r-t3-fuzz-v-gen-s31`, `-v-gen-s32`, `-v-hand`, `-v-hand3`). The harness is q1's with the type
+check and the sample verify's verdict off, a generator of untyped terms that each contain a `Rec` (depth 1 to 4,
+8 operators, a `Rec` of 0 to 3 binders applied, passed, returned, let-bound or an operand, self calls with too few or
+too many arguments, numbers called), a fuel bound on both sides (interpreter 20,000 steps, wasm 4,000,000, a one-sided
+run again at 40 times) and a count of the interpreter's `Rec` unrollings. With the number marks on, over 120,000 terms
+(six seeds of 20,000; seeds 11 to 13 ran before a retry for engine stack overflows was added, seeds 21 to 23 with it),
+9,534 ill-typed fragments with a `Rec` (term by route, 5,338 distinct sources; 3,408 direct, 6,126 through the pipeline)
+were installed and run on their whole grid through `JitEngine::apply` against the interpreter: none differed, in any
+of the three kinds (value against value, value against failure, failure against value), and no tuple ran out of fuel
+on one side only. Their outcomes: 6,987 agree only because both sides fail on every tuple (any engine trap against any
+interpreter failure counts as agreement, the rule of `verify` itself), 2,259 agree on a value, 230 are unresolved
+(interpreter out of 20,000 steps and, in seeds 21 to 23, still out at 800,000, with the engine out of wasm stack: a
+bound, not a proof of divergence), 58 run out of fuel on both sides on every tuple. With the marks off the same seeds
+install 23,846 such fragments and 12,389 differ, all with the engine returning a value where the interpreter fails, so
+the harness can find a wrong install in this family; 22,864 typed fragments with the marks on, none differing, run
+as a control. An inference from finite runs of one grammar, not a proof. The verifier recomputed every count from the
+six raw logs, ran two new seeds of 6,000 (936 ill-typed installs with the marks on, none differing; 1,242 differing
+with the marks off) and 24 terms of its own, and read the harness: the typed and ill-typed split is the engine's own
+`well_typed` call, and an engine out-of-fuel is told from a trap by the trap's kind.
+
+Limits the verifier found, as the result should be read. (1) The engine ran compiled `Rec` code to a value on far
+fewer fragments than the headline: the interpreter unrolled a `Rec` on 7,634 of the 9,534, but only 721 (20 direct,
+701 pipeline) also have a tuple on which both sides return the same value after the `Rec` ran, and all 721 still hold
+a `Rec` in the compiled term; in about 6,900 the interpreter ran the `Rec` and then failed, and whether the engine
+entered the body before it trapped was not measured. (2) 76% (7,275 of 9,534) of the ill-typed fragments with the marks on are
+both-fail-only, unresolved or out of fuel on both sides, which is the weakest agreement; only 2,259 (24%) agree on a value. (3) The control shows only the engine-value,
+interpreter-failure kind of difference; the other two kinds have no planted-fault control. (4) The unresolved
+fragments hide a difference that depends on divergence by construction. (5) The report listed one hand term, `h13`,
+both as installed and as declined; the per-term table is the authority. (6) Seeds 11 to 13 lack the stack-overflow
+retry. (7) The check was run only with the type check off (q1's switches), never the normal engine, so "the type check
+is redundant given the marks" is an inference from none differing in 9,534. Not covered: a `Rec` of four or more
+binders, mutual recursion beyond nesting, inputs outside -3 to 1000, and an entry of arity above 2 except through
+returned lambdas. Hand terms: of the 48, five ill-typed install per route with the marks on and all agree (the rest
+are declined by the reading, which is the marks working); with the marks off 13 differ (6 direct, 7 pipeline). One
+unrelated finding, not soundness: the curry's expansion of a `Rec` raises `builder_bug` `BadTrace` ("rec arity differs
+from the binder count", "replay does not end at the claimed term") in 4,545 pipeline-route compiles of the 120,000
+terms with the marks on (4,445 with them off) and never on the direct route, for a `Rec` whose body is a `Rec` with
+more than one binder, or a multi-binder `Rec` in a `let` or an operand; some of those terms are well typed. The
+checker rejects the trace before anything is installed (a panic in a debug build, `Decline::Bug` in release
+behaviour). The pipeline here uses `specialise::expand_recs` (k4-scan-hardened, the curry without the `I`), so whether the landed
+tree's `Rec` expansion (`expand`) has the same fault was not checked (`PARKED.md`, "The curry's `BadTrace` on a multi-binder `Rec`"). The spike's four non-test edits
+(a step budget and a `Rec` counter in the interpreter, wasm fuel in `JitEngine`, a no-panic switch for `builder_bug`)
+are scaffolding.
+
+Captures from the reading, s1 (2026-12-14, a spike, not landed:
+`docs/runs/2026-12-14/patches/s1-captures-from-the-reading.patch`, applied after `k4-scan-hardened.patch`,
+`m3-kinds-in-the-reading.patch`, `o5-worklist-solver.patch` and `q4-free-indices-memo.patch`; `git apply --check` passes on that tree (91c20bbf with the four applied, 2026-12-14); the patch holds
+measurement scaffolding, the verifier found: the oracle counters `ORACLE_CHECKED` and `ORACLE_SKIPPED`, a
+`TATIC_S1_NODIFF` switch in `same_fixpoint` whose block is written twice, the timing and a 4096-cap row in
+`k4_budget_series`, a print in `g1_probe`, and the node counters `FV_NODES` and `FI_NODES` of the chain series; runs `2026-12-14-r-s1-caps-*`,
+`2026-12-14-r-s1-caps-v-*`). The reading stores each lambda's captures by position (`Positions::caps`, moved out of
+the walk's slots at the end), and `gate.rs` (`captures`, `source_fn`, `width_check`) and `jit/compile.rs`
+(`Combinators::register`) read the list of their position instead of calling `free_vars`, so the production code has
+no call of `free_vars` left and the function is `#[cfg(test)]`, where only the assertion in `Slots::add` calls it (a
+production caller is now a compile error: the guard, with no script). All four sites hold the reading's position
+when they ask (read from the code; the verifier agreed). Equality of the lists with `free_vars` in content and order
+was checked at run time on 50,546 lambda positions of the 1869-row probe (18 skipped, their memo past 2000 nodes, so
+those rest on the code only); the line counts of the production change are gate.rs +20/-21, reach.rs +26/-7,
+compile.rs +32/-32.
+Checks on the spike tree (which has 12 lib tests failing before and after, the same names): lib 373 passed and 12
+failed before, 374 and 12 after (the new test); `tatic-wasm` 82 passed; the integration binaries `compile_fuzz` (6
+passed, 1 failed) and `golden_wat` (3 and 1) fail the same way in a base build; the census replay (1806 rows) is
+byte-identical before and after on both routes (compared as saved files; not rerun by the verifier); the probe has
+1869 rows, not the 1870 the report gave: 1848 `Accepted`, 1 `NotCovered` and 20 declined by the reading, and no row
+differs in any column (the verifier's `diff` of the two outputs). The verifier's 16 hand terms in two forms (the same
+lambda at two counts, gaps, three levels, a `Rec` with captures, nested `Rec`, self as a value, mixed arity, wide
+captures, returned closures) gave 85 identical rows from the two builds, none disagreeing.
+Trust direction. The reading imports nothing from `gate.rs` or `compile.rs`, and `the_width_check_shares_no_code_with_the_builder`
+passes. A builder that lays the captures out in another order than the reading's (a copy of `Positions` with every
+list reversed, so callee and caller agree with each other) is `Rejected` at the walk layer, where with the reading's
+layout the term is `Accepted` (the new test `a_builder_that_lays_captures_out_in_another_order_than_the_reading_is_rejected`).
+The verifier planted two faults of its own: a builder that reverses lists of two or more captures leaves 5 of its
+16 terms `Rejected(Walk)` (27 of 85 rows) where all are accepted without it, and a reading that drops the last
+capture of a list of two or more makes those terms decline in the builder (it fails closed), never accepted wrong;
+under that second fault one row, `rec:k0_base_identity`, printed `panicked`, which does not occur without it and was
+not explained or investigated. A fault in the reading's own list that keeps every needed variable is common to
+builder and gate and is not seen, as a fault in `free_vars` was before.
+Cost. On a chain of nested lambdas the base spike tree walks, in `compile` and in `gate`, `free_vars` with 1,508,510
+and 4,531,555 node visits at d = 1000, 9,396,260 and 28,203,805 at 2500, 37,542,510 and 112,657,555 at 5000; the
+gate's count is 3.004 times the compile's (6d + 25 more than three times), not exactly 3. After, `free_vars` is 0 in
+production by construction and `free_indices` visits 2d + 13 nodes per stage (2013, 5013, 10013). Compile time falls
+from 395, 3835 and 33770 ms to 22 to 44, 43 to 53 and 75 to 77 ms (single runs, shared machine, with the test-only
+differential of the solver off; with it on, 44, 126 and 370 ms). The gate's gain is not shown end to end: on the chain
+the verdict is `NotCovered` at the work budget of 2,097,152 in both builds, so its 2.7 to 5.6 s after the change is
+the kernel's cap, and the 4096-cap rows (40 to 87 ms at d = 1000 to 5000) exist for the new build only and may stop
+before all three sites run, so they bound nothing. The reading still refuses the capture-every-parameter family from
+d = 400, before and after. Not measured by either side: `read_var` and `build_read` (and the reading's `Slots::var`)
+look a variable up in the capture list by position, so they are quadratic in a list's length for a lambda that reads
+many distinct captures, uncharged in the gate and the compiler. On the landed tree before the memo (read from `git show`, not run) the same four sites and the reading's
+`Slots::add` called `free_vars`, five walks; with the memo landed the reading is not one, so a port would take four
+walks to none, in a change the report reads as the same size or smaller (inference, not tried; `PARKED.md`,
+"Quadratic uncharged `free_vars` walks in the gate and the compiler").
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

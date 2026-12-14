@@ -1,0 +1,617 @@
+diff --git a/crates/tatic/src/gate.rs b/crates/tatic/src/gate.rs
+index e73b8a37..c87ac194 100644
+--- a/crates/tatic/src/gate.rs
++++ b/crates/tatic/src/gate.rs
+@@ -24,7 +24,7 @@ use tatic_wasm::machine::{shape_check, visit_ins, Class, Dispatch, EnvAccess, En
+ use tatic_wasm::print::{header_text, FOOTER};
+ 
+ use crate::jit::compile::{CompiledFragment, Item};
+-use crate::jit::shape::{classify, free_vars, peel_at, Shape};
++use crate::jit::shape::{classify, peel_at, Shape};
+ use crate::lang::term::{Hash, TermStore};
+ 
+ pub(crate) mod reach;
+@@ -74,7 +74,7 @@ impl tatic_kernel::Escape for Verdict {
+ 
+ /// What `parse` reads a function body against: the table, the store, the function's parameter count `arity` and
+ /// self-reference, its record's `width` and `env` (the width `width_check` has passed against the term) and the captures
+-/// of its body (`free_vars`), the module's records (a callee's `EnvAccess`), the module's positions (`reach::closures`'s
++/// of its body (`Positions::caps`), the module's records (a callee's `EnvAccess`), the module's positions (`reach::closures`'s
+ /// numbering: the closure words are table values, no closure call can reach a closure the call's class lacks) with the
+ /// function's own `owner` position and the classes of its closure calls, in emission order (`Reach::sites`), which of its
+ /// closure calls are read nested (`Reach::nested`, one per call in the walk's order), and the counters of the lambda
+@@ -86,7 +86,7 @@ struct Reading<'a, 't> {
+     arity: usize,
+     width: usize,
+     env: EnvAccess,
+-    caps: Vec<u32>,
++    caps: &'a [u32],
+     self_idx: Option<u32>,
+     records: &'a [Option<&'a Entry>],
+     positions: &'a Positions,
+@@ -130,7 +130,7 @@ fn apply<'t>(rd: &Reading<'_, 't>, head: Src<'t>, hs: Vec<Hash>) -> Option<Src<'
+ 
+ /// The variable `v` of the function's scope as a source: a parameter is slot `width - 1 - v` (de Bruijn 0 is the last
+ /// parameter, written here, not taken from `shape::local_index`); a capture is the rank `j` of `v - base` among
+-/// `free_vars` (`base` is the arity, or the arity + 1 under `Rec`): slot `j` in a `Direct` record, and in a `Pointer`
++/// the reading's captures (`Positions::caps`; `base` is the arity, or the arity + 1 under `Rec`): slot `j` in a `Direct` record, and in a `Pointer`
+ /// record the load at byte offset `CELL_BYTES * j` through its env word, slot 0, which reads the memory as it stands
+ /// (D4's `Record` stores at the same offsets). The self binder is not a value.
+ fn read_var<'t>(rd: &Reading<'_, 't>, v: u32) -> Option<Src<'t>> {
+@@ -146,19 +146,18 @@ fn read_var<'t>(rd: &Reading<'_, 't>, v: u32) -> Option<Src<'t>> {
+     }
+ }
+ 
+-/// The literal combinator `h`'s arity and its captures read in this scope, in `free_vars` order: `h` is the lambda
+-/// occurrence at module position `pos`, which takes the parameters the reading counted for it.
+-fn captures<'t>(rd: &Reading<'_, 't>, h: Hash, pos: usize) -> Option<(usize, Vec<Src<'t>>)> {
+-    let (a, body, is_rec) = peel_at(rd.store, h, *rd.positions.counts.get(pos)?)?;
+-    let caps = free_vars(rd.store, body, a, is_rec).into_iter().map(|v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
+-    Some((a, caps))
++/// The literal combinator at module position `pos`: the parameters and the captures the reading counted for it, the
++/// captures read in this scope, in the reading's order.
++fn captures<'t>(rd: &Reading<'_, 't>, pos: usize) -> Option<(usize, Vec<Src<'t>>)> {
++    let caps = rd.positions.caps.get(pos)?.iter().map(|&v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
++    Some((*rd.positions.counts.get(pos)?, caps))
+ }
+ 
+ /// The closure word of the combinator `h` (a `Pointer` record at module position `pos`): `or (shl (Record caps) 32) pos`,
+ /// the lowering's `pack`. `caps` are `h`'s captures read in this scope; none is `Record([])`, `Lit 0`.
+ fn closure_word<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+     let pos = occurrence(rd, h)?;
+-    let (a, caps) = captures(rd, h, pos)?;
++    let (a, caps) = captures(rd, pos)?;
+     (a > 0).then_some(())?;
+     let env = Src::op(rd.table, "shl", 0, vec![Src::record(rd.table, caps)?, Src::Lit(32)])?;
+     Src::op(rd.table, "or", 0, vec![env, Src::Lit(pos as u128)])
+@@ -195,7 +194,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+         // capture
+         Shape::CombinatorCall { root, arity: chain, args: mut hs } => {
+             let pos = occurrence(rd, root)?;
+-            let (callee, caps) = captures(rd, root, pos)?;
++            let (callee, caps) = captures(rd, pos)?;
+             // a lambda head takes as many parameters as it has arguments up to its chain, a `Rec` its whole chain
+             let want = if matches!(rd.store.resolve(root), crate::lang::term::Term::Abs(_)) { chain.min(hs.len()) } else { chain };
+             (callee == want).then_some(())?;
+@@ -212,7 +211,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+             apply(rd, call, extra)
+         }
+         // a closure value, packed as the lowering packs it: its captures stored in a record, `extend`ed and shifted into
+-        // the high half, the position in the low half. A `rec`'s too: its self binder is no capture (`free_vars` starts
++        // the high half, the position in the low half. A `rec`'s too: its self binder is no capture (the reading's captures start
+         // past it), and a body that uses it as a value is refused by the compiler and by `read_var`
+         Shape::Combinator => closure_word(rd, h),
+         _ => None,
+@@ -241,7 +240,7 @@ pub(crate) fn source_fn<'s>(
+     nested: &[bool],
+ ) -> Option<Box<SrcFn<'s>>> {
+     let (arity, body, is_rec) = peel_at(store, h, *positions.counts.get(owner)?)?;
+-    let caps = free_vars(store, body, arity, is_rec);
++    let caps = positions.caps.get(owner)?.as_slice();
+     let rd = Reading {
+         table,
+         store,
+@@ -296,16 +295,16 @@ fn header_check(frag: &CompiledFragment) -> Result<(), String> {
+ }
+ 
+ /// The registry pairing's width check (trusted), run first in `build`: each record that holds a source has the width the
+-/// term gives it, `a + |free_vars|` for a `Direct` record and `a + 1` for a `Pointer` one (`a` the source's parameter
++/// reading gives it, `a + |captures|` for a `Direct` record and `a + 1` for a `Pointer` one (`a` the source's parameter
+ /// count; the env words lead the frame). So `parse` reads a capture or a parameter at a slot of the record.
+-fn width_check(store: &TermStore, frag: &CompiledFragment, positions: &Positions) -> Result<(), String> {
++fn width_check(frag: &CompiledFragment, positions: &Positions) -> Result<(), String> {
+     for (p, (src, rec)) in frag.sources().iter().zip(frag.records()).enumerate() {
+-        let (Some(h), Some(rec)) = (src, rec) else { continue };
+-        let Some((a, body, is_rec)) = positions.counts.get(p).and_then(|&c| peel_at(store, *h, c)) else {
+-            return Err(format!("position {p}: the source is not a function"));
++        let (Some(_), Some(rec)) = (src, rec) else { continue };
++        let (Some(&a), Some(caps)) = (positions.counts.get(p), positions.caps.get(p)) else {
++            return Err(format!("position {p}: the reading has no such position"));
+         };
+         let want = a + match rec.env {
+-            EnvAccess::Direct => free_vars(store, body, a, is_rec).len(),
++            EnvAccess::Direct => caps.len(),
+             EnvAccess::Pointer => 1,
+         };
+         if want != rec.width {
+@@ -392,7 +391,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+     }
+     header_check(frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
+     // a wrong width is `Rejected(Pairing)` before `parse` reads at it; the rest of the pairing runs after the shape check
+-    width_check(store, frag, &reach.positions).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
++    width_check(frag, &reach.positions).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
+     // a lambda the term uses as a value sits in a table, which holds `Pointer` records
+     for &g in &reach.values {
+         if records[g].map(|r| r.env) != Some(EnvAccess::Pointer) {
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 3ba84a7e..02d95e52 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -7,7 +7,7 @@
+ //! lacks answers `z` on both sides where the term answers a value. The gate must therefore know, by its own reading of
+ //! the term, which closures each call can reach, and compare that with the table each `call_indirect` names
+ //! (`gate.rs#pairing`). It never asks `compile::build` or the IR, which are untrusted: the union-find over value slots is
+-//! written over terms (`classify`, `peel`, `free_vars`: the shape analysis the reading `parse` already trusts), not over
++//! written over terms (`classify`, `peel`, `free_indices`: the shape analysis the reading `parse` already trusts), not over
+ //! the IR. The compiler may use this reading (`compile::build` runs `closures` first and numbers its positions by it);
+ //! the reverse is what the independence test forbids.
+ //!
+@@ -35,7 +35,7 @@
+ //!    chain (`Positions::counts`): a lambda keeps what is left of its chain as the lambda its body returns, and a `Rec`
+ //!    keeps its whole chain or the reading is `None`.
+ //!
+-//!    The walk joins *slots*, one for each function's parameters, its environment (its captures, `free_vars`) and its
++//!    The walk joins *slots*, one for each function's parameters, its environment (its captures, `free_indices`) and its
+ //!    return, and for each node's value (a union-find):
+ //!    * a variable is the slot of its parameter or capture, so every use of it shares one;
+ //!    * an `If`'s two arms and a function's body and its return share one; a comparison, an `Arith` and a literal hold no
+@@ -88,9 +88,10 @@
+ //! the reading gives up past it: a hash-consed doubling term is exponential to walk and the kernel's work budget does not see
+ //! this module. What a lambda captures is read from `shape::free_indices`, one memoized merge per distinct node, charged
+ //! for the captures beyond one a node holds, so a chain of nested lambdas costs a step a node, not a walk of everything
+-//! below each lambda.
++//! below each lambda. The lists are the reading's to own: `Positions::caps` hands them, by position, to the builder
++//! and the gate, which take no capture list of their own.
+ //!
+-//! `shape.rs` is trusted common code: `classify`, `peel` and `free_vars` are shared with the untrusted builder, so a bug
++//! `shape.rs` is trusted common code: `classify`, `peel` and `free_indices` are shared with the untrusted builder, so a bug
+ //! in them is common to this reading and the builder, and nothing here can see it. The reading `parse` already rests on
+ //! them the same way (PARKED.md, "Closures of more than one arity in one module").
+ //!
+@@ -119,6 +120,11 @@ pub(crate) struct Positions {
+     /// Each position's parameter count, the entry last: a hash does not fix it (the same lambda is a head of one
+     /// argument at one occurrence and a value at another), so the reading says it per occurrence (`shape::peel_at`).
+     pub(crate) counts: Vec<usize>,
++    /// What each position's lambda captures, the entry last, ascending: slot `j` of its environment holds the enclosing
++    /// scope's variable `caps[p][j]` (the body's free indices past its parameters and its self binder). The reading's
++    /// own, from its memoized merge (`shape::free_indices`) and a function of the position's count, not of its hash. The
++    /// builder lays its environments out by it and the gate reads captures and checks widths by it.
++    pub(crate) caps: Vec<Vec<u32>>,
+ }
+ 
+ impl Positions {
+@@ -161,7 +167,8 @@ struct FnSlots {
+     arity: usize,
+     is_rec: bool,
+     body: Hash,
+-    /// `free_vars` of its body: slot `j` of its environment holds the enclosing scope's variable `caps[j]`.
++    /// The free indices of its body past its parameters and self binder: slot `j` of its environment holds the enclosing
++    /// scope's variable `caps[j]`. Moved to `Positions::caps` when the walk ends.
+     caps: Vec<u32>,
+     params: usize,
+     envs: usize,
+@@ -389,6 +396,13 @@ impl Reach {
+ #[cfg(test)]
+ pub(crate) static SOLVER_CHECKS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+ 
++/// Spike s1: how many lambda positions' captures were compared with the oracle (`shape::free_vars`) in `Slots::add`, and how
++/// many were not (the memo past 2000 nodes: the oracle's walk is quadratic).
++#[cfg(test)]
++pub(crate) static ORACLE_CHECKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++#[cfg(test)]
++pub(crate) static ORACLE_SKIPPED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++
+ thread_local! {
+     /// Spike k4: the steps charged (cumulative) at the end of the scan, `UseCounts::solve`, the walk and the fixpoint of
+     /// the thread's last reading; a phase not reached reads 0.
+@@ -496,7 +510,9 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+     first.push(fl.terms.len());
+     let terms = fl.terms.iter().copied().chain([entry]).map(Some).collect();
+     let counts = fl.fns.iter().skip(1).chain(fl.fns.first()).map(|f| f.arity).collect();
+-    Some((fl, Positions { first, terms, counts }))
++    // the walk has read every capture; the positions keep the lists
++    let caps = by_position(fl.fns.iter_mut().map(|f| std::mem::take(&mut f.caps)).collect());
++    Some((fl, Positions { first, terms, counts, caps }))
+ }
+ 
+ impl Slots<'_> {
+@@ -545,6 +561,9 @@ impl Slots<'_> {
+         #[cfg(test)]
+         if self.fv.len() <= 2000 {
+             assert_eq!(caps, crate::jit::shape::free_vars(self.store, body, arity, is_rec));
++            ORACLE_CHECKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++        } else {
++            ORACLE_SKIPPED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+         }
+         self.steps += caps.len().saturating_sub(1);
+         (self.steps <= WALK_STEPS).then_some(())?;
+@@ -557,7 +576,7 @@ impl Slots<'_> {
+     }
+ 
+     /// The slot of variable `v` of function `w`'s scope: a parameter (de Bruijn 0 is the last, slot `arity - 1`), or a
+-    /// capture, by its rank among `free_vars`. `None` for the self binder, which is no value, and for a variable out of range.
++    /// capture, by its rank among the captures. `None` for the self binder, which is no value, and for a variable out of range.
+     fn var(&self, w: usize, v: u32) -> Option<usize> {
+         let f = self.fns.get(w)?;
+         let v = v as usize;
+diff --git a/crates/tatic/src/gate/reach/tests.rs b/crates/tatic/src/gate/reach/tests.rs
+index 518b7938..2750d792 100644
+--- a/crates/tatic/src/gate/reach/tests.rs
++++ b/crates/tatic/src/gate/reach/tests.rs
+@@ -104,6 +104,14 @@ fn solve_passes(u: &mut UseCounts) {
+ /// Called by `read` on every reading of a test build: the worklist's values are the passes' values, node for node (so
+ /// every lambda's and every site's count is the same).
+ pub(super) fn same_fixpoint(unsolved: &UseCounts, solved: &UseCounts) {
++    // spike s1: env `TATIC_S1_NODIFF` skips the (quadratic) differential, so a timing sees the reading alone
++    if std::env::var_os("TATIC_S1_NODIFF").is_some() {
++        return;
++    }
++    // spike s1: env `TATIC_S1_NODIFF` skips the (quadratic) differential, so a timing sees the reading alone
++    if std::env::var_os("TATIC_S1_NODIFF").is_some() {
++        return;
++    }
+     let mut passes = unsolved.clone();
+     solve_passes(&mut passes);
+     assert_eq!(passes.val, solved.val, "the worklist's fixpoint is not the passes'");
+diff --git a/crates/tatic/src/gate/tests/capturing.rs b/crates/tatic/src/gate/tests/capturing.rs
+index f5b5742e..211f595b 100644
+--- a/crates/tatic/src/gate/tests/capturing.rs
++++ b/crates/tatic/src/gate/tests/capturing.rs
+@@ -3,7 +3,7 @@
+ 
+ use tatic_wasm::machine::{Entry, EnvAccess, Ins};
+ 
+-use super::gate::{compiled, gate_big, uncompiled};
++use super::gate::{checked, compiled, gate_big, lowered_with, uncompiled, Built};
+ use super::gate_mutants::args_swapped;
+ use crate::jit::compile::CompiledFragment;
+ use crate::jit::JitEngine;
+@@ -97,6 +97,30 @@ fn a_capture_gap_reads_by_free_vars_rank() {
+     assert!(matches!(&v, Verdict::Rejected(Layer::Walk, _)), "{v:?}");
+ }
+ 
++/// `compile::build`, but every environment is laid out in the reverse of the reading's order (a builder that takes its own
++/// capture order, here a reversed copy of `Positions::caps`).
++fn reversed_layout(s: &TermStore, h: crate::lang::term::Hash) -> Option<Built> {
++    let reach = crate::gate::reach::closures(s, h)?;
++    let mut positions = reach.positions.clone();
++    positions.caps.iter_mut().for_each(|c| c.reverse());
++    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions, &reach.nested)?;
++    Some((m, sources, reach.sites))
++}
++
++/// The reading owns what a lambda captures (`Positions::caps`) and the gate takes it from there, not from a walk of its own:
++/// a builder that lays the callee's two captures out the other way round (its record and the caller's words both agree
++/// with each other) is not the reading's layout, so the gate refuses it (`Rejected(Walk)`), where the reading's own is
++/// `Accepted`. A fault in the reading's list itself is outside this: both sides would take it.
++#[test]
++fn a_builder_that_lays_captures_out_in_another_order_than_the_reading_is_rejected() {
++    let src = "(lam (p q r) (let (x 1) (add (sub x p) r)))";
++    let (s, h, frag) = lowered_with(src, checked);
++    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
++    let (s, h, frag) = lowered_with(src, reversed_layout);
++    let v = gate_big(s, h, frag);
++    assert!(matches!(&v, Verdict::Rejected(Layer::Walk, _)), "{v:?}");
++}
++
+ /// A loop `g` capturing `k`, called directly: `Accepted` with the `JIT`'s answers equal to the evaluator's. Not a census row.
+ #[test]
+ fn a_capturing_direct_loop_is_accepted() {
+diff --git a/crates/tatic/src/gate/tests/gate_reach.rs b/crates/tatic/src/gate/tests/gate_reach.rs
+index 07ee4b8c..c82c53e5 100644
+--- a/crates/tatic/src/gate/tests/gate_reach.rs
++++ b/crates/tatic/src/gate/tests/gate_reach.rs
+@@ -993,6 +993,11 @@ fn g1_probe() {
+         println!("{out}");
+     }
+     println!("o5\tsolver-checks\t{}", crate::gate::reach::SOLVER_CHECKS.load(std::sync::atomic::Ordering::Relaxed));
++    println!(
++        "s1\toracle-checked\t{}\tskipped\t{}",
++        crate::gate::reach::ORACLE_CHECKED.load(std::sync::atomic::Ordering::Relaxed),
++        crate::gate::reach::ORACLE_SKIPPED.load(std::sync::atomic::Ordering::Relaxed)
++    );
+ }
+ 
+ /// Spike k3: the answers of a compiled fragment of one parameter at each of `xs` (a trap or a non-integer result is an error).
+@@ -1244,7 +1249,11 @@ fn k4_budget_series() {
+                 .spawn(move || {
+                     let mut s = TermStore::new();
+                     let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
++                    use crate::jit::shape::{FI_NODES, FV_NODES};
++                    // spike s1: node visits of free_vars (fv) and of free_indices (fi) and the milliseconds, per stage
++                    let (fv0, fi0, t0) = (FV_NODES.get(), FI_NODES.get(), std::time::Instant::now());
+                     let reading = closures(&s, h);
++                    let (rfv, rfi, rms) = (FV_NODES.get() - fv0, FI_NODES.get() - fi0, t0.elapsed().as_millis());
+                     let p = crate::gate::reach::PHASE_STEPS.get();
+                     let cell = |i: usize| if p[i] == 0 { "-".to_string() } else { (p[i] - (0..i).rev().map(|j| p[j]).find(|&v| v != 0).unwrap_or(0)).to_string() };
+                     let total = p.iter().copied().max().unwrap();
+@@ -1253,7 +1262,10 @@ fn k4_budget_series() {
+                         "-".to_string()
+                     } else {
+                         crate::jit::compile::DIRECT.set(true);
+-                        match crate::jit::compile::compile_specialised_why(&s, h) {
++                        let (cfv0, cfi0, ct0) = (FV_NODES.get(), FI_NODES.get(), std::time::Instant::now());
++                        let compiled = crate::jit::compile::compile_specialised_why(&s, h);
++                        let (cfv, cfi, cms) = (FV_NODES.get() - cfv0, FI_NODES.get() - cfi0, ct0.elapsed().as_millis());
++                        match compiled {
+                             Err(_) => "declined".to_string(),
+                             Ok(c) => {
+                                 use crate::gate::{gate_within, MAX_GATE_WORK};
+@@ -1261,15 +1273,22 @@ fn k4_budget_series() {
+                                     Some((st, pt)) => (st, *pt),
+                                     None => (&s, h),
+                                 };
+-                                match gate_within(MAX_GATE_WORK, tatic_wasm::wasm::table(), gs, gh, &c.frag) {
++                                // spike s1: the gate stopped at a small work cap: its term-side cost (reading, checks, parse), not the kernel's
++                                let g4t = std::time::Instant::now();
++                                let v4 = gate_within(1 << 12, tatic_wasm::wasm::table(), gs, gh, &c.frag);
++                                let (g4ms, g4v) = (g4t.elapsed().as_millis(), format!("{v4:?}").chars().take(24).collect::<String>());
++                                let (gfv0, gfi0, gt0) = (FV_NODES.get(), FI_NODES.get(), std::time::Instant::now());
++                                let v: String = match gate_within(MAX_GATE_WORK, tatic_wasm::wasm::table(), gs, gh, &c.frag) {
+                                     Verdict::Accepted => "Accepted".into(),
+                                     Verdict::Rejected(l, _) => format!("Rejected({l:?})"),
+                                     Verdict::NotCovered(why) => format!("NotCovered({why})"),
+-                                }
++                                };
++                                let (gfv, gfi, gms) = (FV_NODES.get() - gfv0, FI_NODES.get() - gfi0, gt0.elapsed().as_millis());
++                                format!("{v}\ts1 gate4k_ms={g4ms} gate4k={g4v} compile_ms={cms} compile_fv={cfv} compile_fi={cfi} gate_ms={gms} gate_fv={gfv} gate_fi={gfi}")
+                             }
+                         }
+                     };
+-                    format!("{bytes}\t{}\t{}\t{}\t{}\t{total}\t{}\t{base}\t{gate}", cell(0), cell(1), cell(2), cell(3), reading.is_some())
++                    format!("{bytes}\t{}\t{}\t{}\t{}\t{total}\t{}\t{base}\t{gate}\tread_ms={rms} read_fv={rfv} read_fi={rfi}", cell(0), cell(1), cell(2), cell(3), reading.is_some())
+                 })
+                 .unwrap()
+                 .join()
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index ce1f2788..5caca536 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -22,7 +22,8 @@
+ //! complete, only sound about what it accepts.
+ //!
+ //! This module holds the combinator registry and the builder (`build`); term
+-//! shape (`classify`, `free_vars`) is in `shape.rs`. How the IR becomes Wasm --
++//! shape (`classify`) is in `shape.rs`, and what a lambda captures is the reading's
++//! (`reach::Positions::caps`). How the IR becomes Wasm --
+ //! the closure representation, partial application and over-application --
+ //! is documented where it is implemented, in
+ //! `lower_wat.rs`'s module docs.
+@@ -33,7 +34,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
+ use hashbrown::HashMap;
+ 
+ use crate::jit::ir;
+-use crate::jit::shape::{Shape, classify, free_vars, is_comparison, local_index, peel_at};
++use crate::jit::shape::{Shape, classify, is_comparison, local_index, peel_at};
+ use crate::lang::term::{Hash, Term, TermStore};
+ use crate::gate::reach::{self, Positions, Reach};
+ use tatic_wasm::machine::{Dispatch, Entry};
+@@ -126,18 +127,24 @@ impl CompiledFragment {
+ 
+ /// The registry of lambda occurrences found while building a function. Each occurrence is its own combinator, at the
+ /// module position the gate's reading numbered (`positions`: the owner's position and the occurrence's ordinal in its
+-/// body, so two equal subterms are two positions); `info[pos]` is that combinator's arity and its own environment slot
+-/// layout (from `free_vars`) once registered; `pending` holds ones not yet built (to find what they themselves reference).
++/// body, so two equal subterms are two positions); a combinator's arity and its own environment slot layout are the
++/// reading's (`Positions::counts` and `Positions::caps`, `layout`); `registered[pos]` says it has been, and `pending`
++/// holds ones not yet built (to find what they themselves reference).
+ struct Combinators<'a> {
+-    store: &'a TermStore,
+     positions: &'a Positions,
+     pending: Vec<(Hash, usize)>,
+-    info: Vec<Option<(usize, Vec<u32>)>>,
++    registered: Vec<bool>,
+ }
+ 
+ impl<'a> Combinators<'a> {
+-    fn new(store: &'a TermStore, positions: &'a Positions) -> Self {
+-        Combinators { store, positions, pending: Vec::new(), info: vec![None; positions.terms.len()] }
++    fn new(positions: &'a Positions) -> Self {
++        Combinators { positions, pending: Vec::new(), registered: vec![false; positions.terms.len()] }
++    }
++
++    /// The combinator at `pos`: its arity and its environment layout (slot `j` holds the enclosing scope's variable
++    /// `caps[j]`), as the reading gave them.
++    fn layout(&self, pos: usize) -> (usize, &'a [u32]) {
++        (self.positions.counts[pos], &self.positions.caps[pos])
+     }
+ 
+     /// Registers `h` (a lambda value, i.e. an `Abs`-chain -- or a named
+@@ -145,21 +152,15 @@ impl<'a> Combinators<'a> {
+     /// `ordinal`th lambda occurrence in `owner`'s body, at the position the
+     /// gate's numbering gives it, which it returns. `None` if the numbering
+     /// has no such occurrence, holds another term there, or has registered
+-    /// it already, or if `h` doesn't even peel as a nonzero-arity function
+-    /// (a bare closure value always takes at least one argument -- if it
+-    /// didn't, there'd be nothing to apply). `is_rec` isn't recorded here --
+-    /// the loop in `build_unchecked` re-`peel`s each pending combinator when
+-    /// it actually builds its body, and determines `self_idx` from that;
+-    /// it's only needed here, transiently, for `free_vars` to correctly
+-    /// exclude a self-reference from the capture list.
++    /// it already, or if the reading gives it no parameter (a bare closure
++    /// value always takes at least one argument -- if it didn't, there'd be
++    /// nothing to apply). `is_rec` isn't recorded here -- the loop in
++    /// `build_unchecked` re-`peel`s each pending combinator when it
++    /// actually builds its body, and determines `self_idx` from that.
+     fn register(&mut self, owner: usize, ordinal: usize, h: Hash) -> Option<usize> {
+         let pos = self.positions.pos(owner, ordinal)?;
+-        (self.positions.terms[pos] == Some(h) && self.info[pos].is_none()).then_some(())?;
+-        let (arity, body, is_rec) = peel_at(self.store, h, self.positions.counts[pos])?;
+-        if arity == 0 {
+-            return None;
+-        }
+-        self.info[pos] = Some((arity, free_vars(self.store, body, arity, is_rec)));
++        (self.positions.terms[pos] == Some(h) && !self.registered[pos] && self.positions.counts[pos] > 0).then_some(())?;
++        self.registered[pos] = true;
+         self.pending.push((h, pos));
+         Some(pos)
+     }
+@@ -186,13 +187,12 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
+ pub(crate) fn build_unchecked(store: &TermStore, h: Hash, positions: &Positions, nested: &[Vec<bool>]) -> Option<(ir::Module, Vec<Option<Hash>>)> {
+     let (arity, body, is_rec) = peel_at(store, h, *positions.counts.last()?)?;
+     (positions.terms[positions.entry()] == Some(h)).then_some(())?;
+-    let mut reg = Combinators::new(store, positions);
++    let mut reg = Combinators::new(positions);
+     let entry = build_function(store, arity, body, is_rec, &[], positions.entry(), nested, &mut reg)?;
+     let mut lifted: HashMap<usize, ir::Func> = HashMap::new();
+     while let Some((h_c, pos)) = reg.pending.pop() {
+         let (c_arity, c_body, c_is_rec) = peel_at(store, h_c, positions.counts[pos])?;
+-        let captures = reg.info[pos].as_ref()?.1.clone();
+-        let func = build_function(store, c_arity, c_body, c_is_rec, &captures, pos, nested, &mut reg)?;
++        let func = build_function(store, c_arity, c_body, c_is_rec, reg.layout(pos).1, pos, nested, &mut reg)?;
+         lifted.insert(pos, func);
+     }
+     let combinators = (0..positions.entry()).map(|pos| lifted.remove(&pos)).collect::<Option<Vec<_>>>()?;
+@@ -215,7 +215,7 @@ struct BuildCtx<'a, 'b> {
+     store: &'a TermStore,
+     arity: usize,
+     self_idx: Option<u32>,
+-    /// This function's environment layout (from `free_vars`): slot `j`
++    /// This function's environment layout (the reading's, `Positions::caps`): slot `j`
+     /// holds the enclosing scope's relative variable `captures[j]`.
+     captures: &'b [u32],
+     /// This function's module position, and how many lambda occurrences its body has registered so far: the next one is
+@@ -280,16 +280,16 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
+         }
+         Shape::CombinatorCall { root, args, .. } => {
+             let idx = ctx.register(reg, root)?;
+-            let (root_arity, captures) = reg.info[idx].clone()?;
++            let (root_arity, captures) = reg.layout(idx);
+             match args.len().cmp(&root_arity) {
+                 std::cmp::Ordering::Equal => {
+-                    let env = build_env(ctx, &captures)?;
++                    let env = build_env(ctx, captures)?;
+                     Node::CallKnown { f: idx, env, args: build_args(ctx, reg, &args)? }
+                 }
+                 std::cmp::Ordering::Greater => {
+                     // Over-application: the saturated call's result is
+                     // itself called on the remaining arguments.
+-                    let env = build_env(ctx, &captures)?;
++                    let env = build_env(ctx, captures)?;
+                     let sat = Node::CallKnown { f: idx, env, args: build_args(ctx, reg, &args[..root_arity])? };
+                     let nested = ctx.next_call_nested();
+                     call_unknown(sat, build_args(ctx, reg, &args[root_arity..])?, nested)
+@@ -312,8 +312,7 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
+         }
+         Shape::Combinator => {
+             let idx = ctx.register(reg, h)?;
+-            let captures = reg.info[idx].as_ref()?.1.clone();
+-            Node::MakeClosure { f: idx, env: build_env(ctx, &captures)? }
++            Node::MakeClosure { f: idx, env: build_env(ctx, reg.layout(idx).1)? }
+         }
+     })
+ }
+@@ -327,8 +326,9 @@ fn build_read(ctx: &BuildCtx, v: u32) -> Option<ir::Read> {
+     if v < arity {
+         return Some(ir::Read::Param(local_index(v, ctx.arity)?));
+     }
+-    // Must match `free_vars`'s `capture_base`: `Rec` binds the
+-    // self-reference at `arity`, before any real capture.
++    // Must match the reading's captures (`Positions::caps`, which start
++    // past the parameters): `Rec` binds the self-reference at `arity`,
++    // before any real capture.
+     let capture_base = if ctx.self_idx.is_some() { arity + 1 } else { arity };
+     if v < capture_base {
+         return None;
+diff --git a/crates/tatic/src/jit/lower_wat.rs b/crates/tatic/src/jit/lower_wat.rs
+index 2aa06390..069ea963 100644
+--- a/crates/tatic/src/jit/lower_wat.rs
++++ b/crates/tatic/src/jit/lower_wat.rs
+@@ -35,8 +35,8 @@
+ //! `0 ..`, before its own parameters) instead, so calling it allocates
+ //! nothing.
+ //!
+-//! `shape::free_vars` finds what a lambda literal captures, relative to
+-//! its own parameter range, by walking its body (following *into* further
++//! The reading (`Positions::caps`, from `shape::free_indices`) says what a lambda literal captures, relative to
++//! its own parameter range, from its body (following *into* further
+ //! nested lambdas too, since a closure nested inside another one still
+ //! captures from the very same enclosing scope) -- this becomes the
+ //! environment's slot layout (`ir::Func::env_len`, and the `env` of every
+@@ -49,7 +49,7 @@
+ //! through as many levels as it needs to, uniformly). A self-recursive
+ //! value's own self-reference is never treated as a capture (it's bound
+ //! by `Rec`, resolved separately by `match_self_call`, and never itself a
+-//! plain readable value) -- `free_vars` excludes it explicitly rather than
++//! plain readable value) -- the reading excludes it explicitly rather than
+ //! have it (wrongly) show up as an uncapturable free variable in every
+ //! recursive function.
+ //!
+@@ -73,7 +73,7 @@
+ //!
+ //! What's out of scope: capturing an enclosing self-recursive binding's
+ //! own self-reference as a plain value from a *nested* closure (an honest,
+-//! structural rejection -- see `free_vars`'s self-exclusion -- rather than
++//! structural rejection -- see the reading's self-exclusion -- rather than
+ //! a special-cased check). Nothing statically checks that a value passed
+ //! into a closure-typed parameter actually has the arity that parameter's
+ //! own body expects of it -- `call_indirect`'s own dynamic type check
+diff --git a/crates/tatic/src/jit/shape.rs b/crates/tatic/src/jit/shape.rs
+index 099caa22..68e8e56f 100644
+--- a/crates/tatic/src/jit/shape.rs
++++ b/crates/tatic/src/jit/shape.rs
+@@ -1,7 +1,7 @@
+ //! Term-shape analysis shared by the IR builder (`compile.rs`), the IR
+ //! (`ir.rs`) and the gate (`gate*`): peeling a term into
+ //! `(arity, body, is_rec)`, `classify` (one level of a body's shape),
+-//! self-call matching and `free_vars` (what a lambda captures). None of it
++//! self-call matching and `free_indices` (what a lambda captures, memoized: the gate's reading owns it, `Positions::caps`). None of it
+ //! emits IR or WAT, so the gate depends on this file, not on the code
+ //! generator.
+ 
+@@ -16,6 +16,9 @@ use crate::lang::term::{Hash, PrimOp, Term, TermStore};
+ thread_local! {
+     // The binders `peel_abs` has looked at on this thread (a test counts what a reading costs in them).
+     pub(crate) static PEEL_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
++    // Spike s1: node visits of `free_vars` and of `free_indices` (memo misses) on this thread.
++    pub(crate) static FV_NODES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
++    pub(crate) static FI_NODES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+ }
+ 
+ /// Peel a term into `(arity, body, is_recursive)`:
+@@ -195,7 +198,8 @@ pub(crate) fn is_comparison(op: PrimOp) -> bool {
+     op.row().class == Class::Bit
+ }
+ 
+-/// Finds what a lambda literal (peeled to `own_arity`/`body`/`is_rec`,
++/// Test oracle (the reading's captures, `reach::Positions::caps`, are asserted equal to it, and no other code calls it):
++/// finds what a lambda literal (peeled to `own_arity`/`body`/`is_rec`,
+ /// same shape `peel` returns) captures from its enclosing scope: every
+ /// `Var` in `body` that isn't bound within `body` itself, expressed as
+ /// how far *beyond* `own_arity` it reaches (`0` = the nearest enclosing
+@@ -215,12 +219,14 @@ pub(crate) fn is_comparison(op: PrimOp) -> bool {
+ /// read as a plain value; without this exclusion *every* self-recursive
+ /// function would show up as having an uncapturable "capture" the moment
+ /// it made its own recursive call.
++#[cfg(test)]
+ pub(crate) fn free_vars(store: &TermStore, body: Hash, own_arity: usize, is_rec: bool) -> Vec<u32> {
+     let mut found = std::collections::BTreeSet::new();
+     collect_free_vars(store, body, own_arity as u32, is_rec, 0, &mut found);
+     found.into_iter().collect()
+ }
+ 
++#[cfg(test)]
+ fn collect_free_vars(
+     store: &TermStore,
+     h: Hash,
+@@ -229,6 +235,8 @@ fn collect_free_vars(
+     depth: u32,
+     found: &mut std::collections::BTreeSet<u32>,
+ ) {
++    #[cfg(test)]
++    FV_NODES.set(FV_NODES.get() + 1);
+     match store.resolve(h) {
+         Term::Var(i) => {
+             let i = *i;
+@@ -261,6 +269,8 @@ pub(crate) fn free_indices(store: &TermStore, memo: &mut HashMap<Hash, Rc<[u32]>
+     if let Some(set) = memo.get(&h) {
+         return Some(set.clone());
+     }
++    #[cfg(test)]
++    FI_NODES.set(FI_NODES.get() + 1);
+     let set: Rc<[u32]> = match store.resolve(h) {
+         Term::Var(i) => Rc::from([*i]),
+         t => {
+diff --git a/crates/tatic/src/testing/independence.rs b/crates/tatic/src/testing/independence.rs
+index b05f9f85..58d27620 100644
+--- a/crates/tatic/src/testing/independence.rs
++++ b/crates/tatic/src/testing/independence.rs
+@@ -6,7 +6,7 @@
+ /// The shared walk of `lang::term` (`Term::subterms`, `Term::map_subterms`): a trusted file, which may import
+ /// `lang::term`, still writes its own walk, so a bug in the shared one can't be in both the untrusted rewrite and its
+ /// check. Forbidden in every file checked, besides the caller's own list. The ban is on the token in the file itself:
+-/// a module on the caller's `allowed` list may use the walk (`gate/reach.rs` calls `jit::shape`'s `free_vars`, which
++/// a module on the caller's `allowed` list may use the walk (`gate/reach.rs` calls `jit::shape`'s `free_indices`, which
+ /// does), so that sharing is the caller's stated choice, not something this list rules out.
+ const SHARED_WALK: [&str; 2] = ["subterms", "map_subterms"];
+ 

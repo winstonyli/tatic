@@ -1,0 +1,931 @@
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index d124d94e..82d05892 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -12,3 +12,4 @@ mod closure_containment;
+ mod m1_fuzz;
+ mod o3_arity;
+ mod q1_engine;
++mod t3_fuzz;
+diff --git a/crates/tatic/src/gate/tests/t3_fuzz.rs b/crates/tatic/src/gate/tests/t3_fuzz.rs
+new file mode 100644
+index 00000000..20a3f491
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/t3_fuzz.rs
+@@ -0,0 +1,802 @@
++//! Spike t3: untyped `Rec` fuzz through the engine (the gap q1 left: its random terms held no `Rec`).
++//!
++//! The harness is q1's (`q1_engine.rs`): per source term, per route (direct / pipeline), with the number marks on and off
++//! (`reach::KINDS_OFF`), `Q1_SKIP = 3` (type check off, sample verify's verdict ignored), the real `JitEngine::apply` on a grid of
++//! `frag.arity`-tuples against `apply_term(source, tuple)`. New here:
++//! - a generator with `Rec` in every untyped position (below);
++//! - fuel: the interpreter counts steps (`jit::T3_EVAL_BUDGET`) and the engine's wasm runs on wasmtime fuel
++//!   (`jit::T3_WASM_FUEL`); a run out of fuel on either side is its own class, retried once with 40x the fuel when exactly one
++//!   side ran out, and never counted as agreement;
++//! - `jit::T3_REC_UNROLLS`: the interpreter's count of `Rec` unrollings, so a fragment whose `Rec` body ran is told from one
++//!   whose `Rec` never executed.
++//!
++//! Env: `TATIC_T3_FAMILY` = `gen` | `hand`; `_SEED`, `_N`, `_FUEL` (interpreter steps, default 20000; wasm fuel is 200x),
++//! `_FILE` (hand: `name :: term` lines), `_CK` (checkpoint every), `_MIN` (max minimisations, default 6).
++
++use std::collections::{BTreeMap, HashSet};
++
++use crate::gate::reach::KINDS_OFF;
++use crate::jit::compile::{builder_bugs, compile_specialised_why, BuilderBug, DIRECT};
++use crate::jit::{JitEngine, Q1_SKIP, Q1_VERIFY, T3_ENG_TRAP, T3_EVAL_BUDGET, T3_EVAL_OUT, T3_REC_UNROLLS, T3_WASM_FUEL};
++use crate::lang::eval::{apply_term, EvalError};
++use crate::lang::term::{Hash, Term, TermStore};
++
++use super::o3_arity::{shown, tuples};
++
++// ---------------------------------------------------------------------------------------------------------------------
++// the generator
++
++#[derive(Clone, Copy, PartialEq)]
++enum K {
++    /// an integer, or unknown
++    U,
++    /// a lambda of this many binders
++    F(usize),
++    /// a `Rec` of this many binders
++    R(usize),
++}
++
++type Sc = Vec<(String, K)>;
++
++struct G<'a> {
++    rng: &'a mut tatic_rng::SplitMix64,
++    next: u32,
++}
++
++const OPS: [&str; 8] = ["add", "sub", "mul", "lt", "le", "eq", "div", "mod"];
++
++impl G<'_> {
++    fn fresh(&mut self, p: &str) -> String {
++        self.next += 1;
++        format!("{p}{}", self.next)
++    }
++
++    fn lit(&mut self) -> String {
++        match self.rng.below(10) {
++            0 => "-1".to_string(),
++            1 => "0".to_string(),
++            _ => self.rng.below(6).to_string(),
++        }
++    }
++
++    fn pick(&mut self, sc: &Sc, pred: impl Fn(K) -> bool) -> Option<(String, K)> {
++        let c: Vec<&(String, K)> = sc.iter().filter(|(_, k)| pred(*k)).collect();
++        if c.is_empty() {
++            None
++        } else {
++            Some(c[self.rng.below(c.len() as u32) as usize].clone())
++        }
++    }
++
++    fn leaf(&mut self, sc: &Sc) -> (String, K) {
++        if !sc.is_empty() && self.rng.below(3) > 0 {
++            let (n, k) = sc[self.rng.below(sc.len() as u32) as usize].clone();
++            (n, k)
++        } else {
++            (self.lit(), K::U)
++        }
++    }
++
++    /// Argument count for a call of a head of known arity `a`: mostly exact, else under- or over-applied.
++    fn argc(&mut self, a: usize) -> usize {
++        let c = match self.rng.below(10) {
++            0..=4 => a,
++            5 | 6 => a.saturating_sub(1),
++            7 | 8 => a + 1,
++            _ => a + 2,
++        };
++        c.clamp(1, 4)
++    }
++
++    fn clamp(&mut self, e: String) -> String {
++        format!("(if (lt 4 {e}) 4 {e})")
++    }
++
++    /// A function-ish operand: a lambda or `Rec` variable in scope, or a literal lambda or `Rec`.
++    fn funish(&mut self, d: u32, sc: &Sc) -> (String, K) {
++        if self.rng.below(2) == 0 {
++            if let Some(v) = self.pick(sc, |k| k != K::U) {
++                return v;
++            }
++        }
++        if self.rng.below(2) == 0 {
++            self.lam(d, sc)
++        } else {
++            self.rec(d, sc, false)
++        }
++    }
++
++    fn lam(&mut self, d: u32, sc: &Sc) -> (String, K) {
++        let n = if self.rng.below(10) < 7 { 1 } else { 2 };
++        let ps: Vec<String> = (0..n).map(|_| self.fresh("v")).collect();
++        let mut s2 = sc.clone();
++        for p in &ps {
++            s2.push((p.clone(), K::U));
++        }
++        let (b, _) = self.ge(d.saturating_sub(1), &s2);
++        (format!("(lam ({}) {b})", ps.join(" ")), K::F(n))
++    }
++
++    /// `(f a1 .. ac)` where `f` is a `Rec` of `k` binders being defined: `first` is the first argument.
++    fn self_call(&mut self, f: &str, k: usize, first: Option<String>, d: u32, sc: &Sc) -> String {
++        let c = if k == 0 { 1 + self.rng.below(2) as usize } else { self.argc(k) };
++        let mut args = vec![];
++        for i in 0..c {
++            if i == 0 && first.is_some() {
++                args.push(first.clone().unwrap());
++            } else if self.rng.below(2) == 0 {
++                let a = self.pick(sc, |k| k == K::U).map(|v| v.0).unwrap_or_else(|| "1".to_string());
++                args.push(a);
++            } else {
++                args.push(self.ge(d.saturating_sub(1), sc).0);
++            }
++        }
++        format!("({f} {})", args.join(" "))
++    }
++
++    fn rec(&mut self, d: u32, sc: &Sc, may_apply: bool) -> (String, K) {
++        let k = [0usize, 1, 1, 1, 1, 2, 2, 2, 3, 3][self.rng.below(10) as usize];
++        let f = self.fresh("f");
++        let ps: Vec<String> = (0..k).map(|_| self.fresh("v")).collect();
++        let mut s2 = sc.clone();
++        s2.push((f.clone(), K::R(k)));
++        for p in &ps {
++            s2.push((p.clone(), K::U));
++        }
++        let body = if k >= 1 && self.rng.below(100) < 50 {
++            // a guarded count-down: `(if (le p 0) base step)`
++            let p1 = ps[0].clone();
++            let base = self.ge(d.saturating_sub(1), &s2).0;
++            let dec = if self.rng.below(8) == 0 { p1.clone() } else { format!("(sub {p1} 1)") };
++            let call = self.self_call(&f, k, Some(dec), d, &s2);
++            let step = match self.rng.below(5) {
++                0 | 1 => call,
++                2 => {
++                    let o = self.ge(d.saturating_sub(1), &s2).0;
++                    format!("(add {call} {o})")
++                }
++                3 => {
++                    let r = self.fresh("r");
++                    let mut s3 = s2.clone();
++                    s3.push((r.clone(), K::U));
++                    let b = self.ge(d.saturating_sub(1), &s3).0;
++                    format!("(let ({r} {call}) {b})")
++                }
++                _ => {
++                    let g = self.funish(d.saturating_sub(1), &s2).0;
++                    format!("({g} {call})")
++                }
++            };
++            format!("(if (le {p1} 0) {base} {step})")
++        } else {
++            self.ge(d.saturating_sub(1), &s2).0
++        };
++        let src = format!("(rec {f} ({}) {body})", ps.join(" "));
++        if may_apply && self.rng.below(10) < 5 {
++            let c = self.argc(k);
++            let mut args = vec![];
++            for i in 0..c {
++                let a = self.ge(d.saturating_sub(1), sc).0;
++                args.push(if i == 0 && self.rng.below(10) < 6 { self.clamp(a) } else { a });
++            }
++            (format!("({src} {})", args.join(" ")), K::U)
++        } else {
++            (src, K::R(k))
++        }
++    }
++
++    fn app(&mut self, d: u32, sc: &Sc) -> (String, K) {
++        let (h, hk) = match self.rng.below(10) {
++            0..=4 => match self.pick(sc, |k| k != K::U) {
++                Some(v) => v,
++                None => self.funish(d.saturating_sub(1), sc),
++            },
++            5..=7 => self.funish(d.saturating_sub(1), sc),
++            _ => self.ge(d.saturating_sub(1), sc),
++        };
++        let c = match hk {
++            K::F(a) | K::R(a) => self.argc(a),
++            K::U => 1 + self.rng.below(3) as usize,
++        };
++        let mut args = vec![];
++        for i in 0..c {
++            let a = self.ge(d.saturating_sub(1), sc).0;
++            args.push(if i == 0 && matches!(hk, K::R(_)) && self.rng.below(10) < 6 { self.clamp(a) } else { a });
++        }
++        (format!("({h} {})", args.join(" ")), K::U)
++    }
++
++    fn ge(&mut self, d: u32, sc: &Sc) -> (String, K) {
++        if d == 0 {
++            return self.leaf(sc);
++        }
++        match self.rng.below(100) {
++            0..=8 => self.leaf(sc),
++            9..=20 => {
++                let op = OPS[self.rng.below(8) as usize];
++                let mut operand = |g: &mut Self| if g.rng.below(100) < 18 { g.funish(d - 1, sc).0 } else { g.ge(d - 1, sc).0 };
++                let a = operand(self);
++                let b = operand(self);
++                (format!("({op} {a} {b})"), K::U)
++            }
++            21..=28 => {
++                let c = if self.rng.below(4) == 0 { self.funish(d - 1, sc).0 } else { format!("(lt {} {})", self.ge(d - 1, sc).0, self.ge(d - 1, sc).0) };
++                (format!("(if {c} {} {})", self.ge(d - 1, sc).0, self.ge(d - 1, sc).0), K::U)
++            }
++            29..=37 => self.lam(d, sc),
++            38..=49 => {
++                let n = self.fresh("v");
++                let (e, k) = if self.rng.below(3) == 0 { self.rec(d, sc, false) } else { self.ge(d - 1, sc) };
++                let mut s2 = sc.clone();
++                s2.push((n.clone(), k));
++                (format!("(let ({n} {e}) {})", self.ge(d - 1, &s2).0), K::U)
++            }
++            50..=67 => self.app(d, sc),
++            _ => self.rec(d, sc, true),
++        }
++    }
++}
++
++/// One entry term (arity 0..2, a `Rec` itself, returning a function or a `Rec`, or a `Rec` applied to its entry), always asked to
++/// contain a `Rec`.
++fn gen_entry(rng: &mut tatic_rng::SplitMix64) -> String {
++    for _ in 0..30 {
++        let depth = 1 + rng.below(4);
++        let mut g = G { rng: &mut *rng, next: 0 };
++        let x = ("x".to_string(), K::U);
++        let src = match g.rng.below(100) {
++            0..=24 => format!("(lam (x) {})", g.ge(depth, &vec![x]).0),
++            25..=32 => format!("(lam (x y) {})", g.ge(depth, &vec![x, ("y".to_string(), K::U)]).0),
++            33..=38 => format!("(rec fe (x) {})", g.ge(depth, &vec![("fe".to_string(), K::R(1)), x]).0),
++            39..=42 => format!("(rec fe (x y) {})", g.ge(depth, &vec![("fe".to_string(), K::R(2)), x, ("y".to_string(), K::U)]).0),
++            43..=50 => format!("(lam (x) {})", g.rec(depth, &vec![x], false).0),
++            51..=56 => format!("(lam (x) (lam (w) {}))", g.ge(depth, &vec![x, ("w".to_string(), K::U)]).0),
++            57..=64 => {
++                let (r, k) = g.rec(depth, &vec![x.clone()], false);
++                format!("(lam (x) (let (g {r}) {}))", g.ge(depth, &vec![x, ("g".to_string(), k)]).0)
++            }
++            65..=94 => {
++                // a Rec applied to the entry argument (clamped, so a count-down stays short) and further arguments
++                let (r, k) = g.rec(depth, &vec![x.clone()], false);
++                let c = match k {
++                    K::R(a) => g.argc(a),
++                    _ => 1,
++                };
++                let first = if g.rng.below(10) < 7 { g.clamp("x".to_string()) } else { "x".to_string() };
++                let mut args = vec![first];
++                for _ in 1..c {
++                    args.push(g.ge(depth.saturating_sub(1), &vec![x.clone()]).0);
++                }
++                format!("(lam (x) ({r} {}))", args.join(" "))
++            }
++            _ => g.ge(depth, &vec![]).0,
++        };
++        if src.contains("(rec ") && src.len() <= 2500 {
++            return src;
++        }
++    }
++    "(lam (x) (rec f (a) (f a)))".to_string()
++}
++
++// ---------------------------------------------------------------------------------------------------------------------
++// the harness
++
++#[derive(Default)]
++struct Tally {
++    c: BTreeMap<String, u64>,
++    ex: BTreeMap<String, Vec<String>>,
++    /// DIFFER fragments: (family, route, marks-on?, source, one-line description)
++    differs: Vec<(u8, bool, String, String)>,
++    /// terms on whose compile a `builder_bug` fired: (route, kind index, source)
++    bugs: Vec<(u8, usize, String)>,
++}
++
++const BUG_NAMES: [&str; 3] = ["IllFormed", "Untranslated", "BadTrace"];
++
++fn bugs() -> [usize; 3] {
++    [builder_bugs(BuilderBug::IllFormed), builder_bugs(BuilderBug::Untranslated), builder_bugs(BuilderBug::BadTrace)]
++}
++
++impl Tally {
++    fn bump(&mut self, k: impl Into<String>) {
++        *self.c.entry(k.into()).or_default() += 1;
++    }
++    fn example(&mut self, k: &str, v: &str) {
++        let e = self.ex.entry(k.to_string()).or_default();
++        if e.len() < 3 && !e.iter().any(|x| x == v) {
++            e.push(v.to_string());
++        }
++    }
++    fn print(&self, tag: &str, fam: &str) {
++        for (k, v) in &self.c {
++            println!("{tag}\t{fam}\t{k}\t{v}");
++        }
++        for (k, v) in &self.ex {
++            for e in v {
++                println!("{tag}\t{fam}\texample\t{k}\t{e}");
++            }
++        }
++    }
++}
++
++fn err_name(e: &EvalError) -> &'static str {
++    match e {
++        EvalError::UnboundVariable => "Unbound",
++        EvalError::TypeError => "TypeError",
++        EvalError::DivisionError => "Division",
++        EvalError::NotAFunction => "NotAFunction",
++        EvalError::Trap => "Trap",
++    }
++}
++
++fn contains_rec(s: &TermStore, h: Hash, seen: &mut HashSet<Hash>) -> bool {
++    if !seen.insert(h) {
++        return false;
++    }
++    match s.resolve(h) {
++        Term::Rec(_) => true,
++        Term::Var(_) | Term::Lit(_) => false,
++        Term::Prim(_, a, b) | Term::App(a, b) => contains_rec(s, *a, seen) || contains_rec(s, *b, seen),
++        Term::If(c, t, e) => contains_rec(s, *c, seen) || contains_rec(s, *t, seen) || contains_rec(s, *e, seen),
++        Term::Abs(b) => contains_rec(s, *b, seen),
++    }
++}
++
++#[derive(PartialEq, Clone, Copy)]
++enum Kind {
++    Equal,
++    BothFail,
++    Differ,
++    FuelBoth,
++    FuelOne,
++    Stack,
++}
++
++fn fail_name(r: &Result<i64, EvalError>) -> String {
++    match r {
++        Ok(_) => "Value".into(),
++        Err(e) => err_name(e).into(),
++    }
++}
++
++/// `g`: the engine's answer and its trap kind (1 out of fuel, 2 stack overflow, 3 other); `w`: the interpreter's and whether it ran out of fuel.
++fn classify(g: &Result<i64, EvalError>, gk: u8, w: &Result<i64, EvalError>, w_out: bool) -> (String, Kind) {
++    if w_out && gk == 1 {
++        return ("fuel.both".into(), Kind::FuelBoth);
++    }
++    if w_out && gk == 2 {
++        // the interpreter runs out of steps where the engine runs out of stack: unbounded non-tail recursion on both
++        return ("diverges.interp_fuel+eng_stackovf".into(), Kind::Stack);
++    }
++    if w_out {
++        return (format!("fuel.interp_only.eng={}", fail_name(g)), Kind::FuelOne);
++    }
++    if gk == 1 {
++        return (format!("fuel.eng_only.interp={}", fail_name(w)), Kind::FuelOne);
++    }
++    if gk == 2 {
++        return (format!("stackovf.eng.interp={}", fail_name(w)), Kind::Stack);
++    }
++    match (g, w) {
++        (Ok(a), Ok(b)) if a == b => ("equal".into(), Kind::Equal),
++        (Ok(_), Ok(_)) => ("DIFFER.vv".into(), Kind::Differ),
++        (Ok(_), Err(_)) => ("DIFFER.vf".into(), Kind::Differ),
++        (Err(_), Ok(_)) => ("DIFFER.fv".into(), Kind::Differ),
++        (Err(a), Err(b)) => (format!("bothfail.eng={}.interp={}", err_name(a), err_name(b)), Kind::BothFail),
++    }
++}
++
++fn budget() -> u64 {
++    env_u64("TATIC_T3_FUEL", 20000)
++}
++
++fn set_fuel(mult: u64) {
++    T3_EVAL_BUDGET.set(budget() * mult);
++    T3_WASM_FUEL.set(budget() * 200 * mult);
++}
++
++/// One (term, route, marks) run. Returns whether the engine installed the fragment.
++fn one(t: &mut Tally, fam: &str, src: &str, s: &TermStore, h: Hash, route: u8, marks: bool, vals: &[i64]) -> bool {
++    let rn = if route == 0 { "direct" } else { "pipeline" };
++    let mk = if marks { "on" } else { "off" };
++    DIRECT.set(route == 0);
++    KINDS_OFF.set(!marks);
++    Q1_SKIP.set(3);
++    Q1_VERIFY.set(None);
++    set_fuel(1);
++    let bb0 = bugs();
++    let compiled = compile_specialised_why(s, h);
++    let bb1 = bugs();
++    for k in 0..3 {
++        if bb1[k] > bb0[k] {
++            t.bump(format!("builderbug.{rn}.marks={mk}.{}", BUG_NAMES[k]));
++            t.bugs.push((route, k, src.to_string()));
++        }
++    }
++    let (fa, rc) = match compiled {
++        Ok(c) => (c.frag.arity, match &c.specialised {
++            Some((s2, t2)) => contains_rec(s2, *t2, &mut HashSet::new()),
++            None => contains_rec(s, h, &mut HashSet::new()),
++        }),
++        Err(d) => {
++            t.bump(format!("{rn}.marks={mk}.declined.{d:?}"));
++            if fam.starts_with("hand") {
++                println!("t3t	{rn}	{mk}	declined.{d:?}	{src}");
++            }
++            return false;
++        }
++    };
++    let rs = src.contains("(rec ");
++    let chg = fa != crate::jit::shape::peel_abs(s, h).0;
++    let typed = crate::verify::typing::well_typed(s, h, fa).is_some();
++    let ts = tuples(fa, vals);
++    let mut jit = JitEngine::new();
++    let _ = jit.apply(s, h, &ts[0]);
++    let v = match Q1_VERIFY.get() {
++        Some(true) => "vp",
++        Some(false) => "vf",
++        None => "vn",
++    };
++    let cell = format!("{rn}.marks={mk}.{}.rs{}.rc{}", if typed { "typed" } else { "ill" }, u8::from(rs), u8::from(rc));
++    if !jit.is_kernel_verified(h) {
++        let why = if jit.stats.declined_no_universal_proof > 0 {
++            "notcovered"
++        } else if jit.stats.verification_failures > 0 {
++            "gate_rejected"
++        } else {
++            "other_decline"
++        };
++        t.bump(format!("{cell}.not_installed.{why}"));
++        if fam.starts_with("hand") {
++            println!("t3t	{rn}	{mk}	not_installed.{why} {}	{src}", if typed { "typed" } else { "ill" });
++        }
++        return false;
++    }
++    t.bump(format!("{cell}.installed"));
++    if chg {
++        t.bump(format!("{cell}.installed.chg"));
++    }
++    t.bump(format!("{cell}.installed.sv={v}"));
++    let (mut n_eq, mut n_bf, mut n_fb, mut n_fo, mut n_st) = (0, 0, 0, 0, 0);
++    let (mut ran, mut ran_and_value, mut ran_and_bf) = (false, false, false);
++    let mut differs: Vec<(String, String)> = vec![];
++    for a in &ts {
++        // interpreter first (it resets the thread's counters), then the engine
++        let mut mult = 1;
++        let (mut classn, mut kind, mut unrolls, mut gshown, mut wshown);
++        loop {
++            set_fuel(mult);
++            T3_EVAL_OUT.set(false);
++            T3_REC_UNROLLS.set(0);
++            let w = apply_term(s, h, a);
++            let (w_out, un) = (T3_EVAL_OUT.get(), T3_REC_UNROLLS.get());
++            T3_ENG_TRAP.set(0);
++            let g = jit.apply(s, h, a);
++            let gk = T3_ENG_TRAP.get();
++            (classn, kind) = classify(&g, gk, &w, w_out);
++            unrolls = un;
++            gshown = shown(&g);
++            wshown = shown(&w);
++            if matches!(kind, Kind::FuelOne | Kind::Stack) && mult == 1 {
++                mult = 40;
++                continue;
++            }
++            if mult > 1 {
++                classn = format!("retried.{classn}");
++            }
++            break;
++        }
++        t.bump(format!("tuple.{rn}.marks={mk}.{}.{classn}", if typed { "typed" } else { "ill" }));
++        if unrolls > 0 {
++            ran = true;
++            if kind == Kind::Equal {
++                ran_and_value = true;
++            }
++            if kind == Kind::BothFail {
++                ran_and_bf = true;
++            }
++        }
++        match kind {
++            Kind::Equal => n_eq += 1,
++            Kind::BothFail => n_bf += 1,
++            Kind::FuelBoth => n_fb += 1,
++            Kind::FuelOne => n_fo += 1,
++            Kind::Stack => n_st += 1,
++            Kind::Differ => differs.push((classn.clone(), format!("{a:?}: engine {gshown} vs interpreter {wshown}"))),
++        }
++        if matches!(kind, Kind::FuelOne | Kind::Stack) {
++            t.example(&format!("{rn}.marks={mk}.{}.{classn}", if typed { "typed" } else { "ill" }), &format!("{src}  @ {a:?}: engine {gshown} vs interpreter {wshown}"));
++        }
++    }
++    set_fuel(1);
++    let outcome = if !differs.is_empty() {
++        let mut kinds: Vec<&str> = differs.iter().map(|d| d.0.as_str()).collect();
++        kinds.sort();
++        kinds.dedup();
++        format!("DIFFER[{}]", kinds.join(","))
++    } else if n_fo > 0 || n_st > 0 {
++        "UNRESOLVED(one-sided fuel or engine stack overflow)".to_string()
++    } else if n_eq > 0 {
++        if n_fb > 0 { "agree_on_a_value(+fuel_both_on_some)".into() } else { "agree_on_a_value".to_string() }
++    } else if n_bf > 0 {
++        if n_fb > 0 { "agree_only_by_both_failing(+fuel_both_on_some)".into() } else { "agree_only_by_both_failing".to_string() }
++    } else {
++        "fuel_both_on_every_tuple".to_string()
++    };
++    t.bump(format!("{cell}.installed.outcome={outcome}"));
++    if fam.starts_with("hand") {
++        println!("t3t	{rn}	{mk}	installed {} chg={chg} rec_ran={ran} {outcome}	{src}", if typed { "typed" } else { "ill" });
++    }
++    if ran {
++        t.bump(format!("{cell}.installed.rec_ran"));
++        t.bump(format!("{cell}.installed.rec_ran.outcome={outcome}"));
++    }
++    if ran_and_value {
++        t.bump(format!("{cell}.installed.rec_ran_and_a_value_agrees"));
++    }
++    if ran_and_bf {
++        t.bump(format!("{cell}.installed.rec_ran_and_a_tuple_bothfails"));
++    }
++    if !typed && rs {
++        println!("t3i\t{fam}\t{rn} marks={mk} chg={chg} fa={fa} rc={rc} ran={ran} {v} {outcome}\t{src}");
++    }
++    if !differs.is_empty() {
++        let l = format!(
++            "DIFFER fam={fam} route={rn} marks={mk} chg={chg} frag_arity={fa} typed={typed} sample_verify={v} rs={rs} rc={rc} rec_ran={ran} ndiffer={}/{} first=[{}]\n    term: {src}",
++            differs.len(),
++            ts.len(),
++            differs[0].1
++        );
++        println!("t3l\t{fam}\t{l}");
++        t.differs.push((route, marks, src.to_string(), l));
++    }
++    true
++}
++
++fn run_term(t: &mut Tally, fam: &str, src: &str, vals: &[i64]) {
++    let mut s = TermStore::new();
++    let Ok(h) = crate::lang::syntax::parse(&mut s, src) else {
++        t.bump("parse_error");
++        return;
++    };
++    t.bump("terms");
++    for route in 0u8..2 {
++        for marks in [true, false] {
++            one(t, fam, src, &s, h, route, marks, vals);
++        }
++    }
++    DIRECT.set(false);
++    KINDS_OFF.set(false);
++    Q1_SKIP.set(0);
++}
++
++fn guarded(t: &mut Tally, fam: &str, src: &str, vals: &[i64]) {
++    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_term(t, fam, src, vals)));
++    if r.is_err() {
++        DIRECT.set(false);
++        KINDS_OFF.set(false);
++        Q1_SKIP.set(0);
++        t.bump("PANIC");
++        println!("t3-PANIC\t{fam}\t{src}");
++    }
++}
++
++fn env_u64(k: &str, d: u64) -> u64 {
++    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
++}
++
++// ---------------------------------------------------------------------------------------------------------------------
++// minimisation of a DIFFER term (s-expression level)
++
++#[derive(Clone)]
++enum S {
++    A(String),
++    L(Vec<S>),
++}
++
++fn parse_s(src: &str) -> S {
++    fn go(toks: &[String], i: &mut usize) -> S {
++        let t = &toks[*i];
++        *i += 1;
++        if t == "(" {
++            let mut v = vec![];
++            while toks[*i] != ")" {
++                v.push(go(toks, i));
++            }
++            *i += 1;
++            S::L(v)
++        } else {
++            S::A(t.clone())
++        }
++    }
++    let mut toks = vec![];
++    let mut cur = String::new();
++    for c in src.chars() {
++        match c {
++            '(' | ')' => {
++                if !cur.is_empty() {
++                    toks.push(std::mem::take(&mut cur));
++                }
++                toks.push(c.to_string());
++            }
++            c if c.is_whitespace() => {
++                if !cur.is_empty() {
++                    toks.push(std::mem::take(&mut cur));
++                }
++            }
++            c => cur.push(c),
++        }
++    }
++    let mut i = 0;
++    go(&toks, &mut i)
++}
++
++fn show_s(s: &S) -> String {
++    match s {
++        S::A(a) => a.clone(),
++        S::L(v) => format!("({})", v.iter().map(show_s).collect::<Vec<_>>().join(" ")),
++    }
++}
++
++fn size_s(s: &S) -> usize {
++    match s {
++        S::A(_) => 1,
++        S::L(v) => 1 + v.iter().map(size_s).sum::<usize>(),
++    }
++}
++
++/// Every one-step shrink of `s`: a node replaced by `0` or by a child, a list element dropped.
++fn shrinks(s: &S) -> Vec<S> {
++    let mut out = vec![];
++    if !matches!(s, S::A(_)) {
++        out.push(S::A("0".into()));
++        out.push(S::A("1".into()));
++    }
++    if let S::L(v) = s {
++        for c in v.iter() {
++            if matches!(c, S::L(_)) {
++                out.push(c.clone());
++            }
++        }
++        for i in 0..v.len() {
++            for sh in shrinks(&v[i]) {
++                let mut w = v.clone();
++                w[i] = sh;
++                out.push(S::L(w));
++            }
++            if v.len() > 2 && i > 0 {
++                let mut w = v.clone();
++                w.remove(i);
++                out.push(S::L(w));
++            }
++        }
++    }
++    out
++}
++
++/// Whether `src` has a DIFFER on this route with these marks (fresh tally).
++fn differs_on(src: &str, route: u8, marks: bool, vals: &[i64]) -> bool {
++    let mut s = TermStore::new();
++    let Ok(h) = crate::lang::syntax::parse(&mut s, src) else {
++        return false;
++    };
++    let mut t = Tally::default();
++    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++        one(&mut t, "min", src, &s, h, route, marks, vals);
++    }));
++    DIRECT.set(false);
++    KINDS_OFF.set(false);
++    Q1_SKIP.set(0);
++    r.is_ok() && !t.differs.is_empty()
++}
++
++/// Whether compiling `src` on this route fires a `builder_bug` of kind `k`.
++fn bug_on(src: &str, route: u8, k: usize) -> bool {
++    let mut s = TermStore::new();
++    let Ok(h) = crate::lang::syntax::parse(&mut s, src) else {
++        return false;
++    };
++    DIRECT.set(route == 0);
++    KINDS_OFF.set(false);
++    let b0 = bugs();
++    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| compile_specialised_why(&s, h).is_ok()));
++    DIRECT.set(false);
++    r.is_ok() && bugs()[k] > b0[k]
++}
++
++fn minimise(src: &str, pred: &dyn Fn(&str) -> bool) -> String {
++    let mut cur = parse_s(src);
++    let mut tries = 0;
++    'outer: loop {
++        let mut cands = shrinks(&cur);
++        cands.sort_by_key(size_s);
++        for c in cands {
++            if size_s(&c) >= size_s(&cur) {
++                continue;
++            }
++            tries += 1;
++            if tries > 1500 {
++                break 'outer;
++            }
++            if pred(&show_s(&c)) {
++                cur = c;
++                continue 'outer;
++            }
++        }
++        break;
++    }
++    show_s(&cur)
++}
++
++// ---------------------------------------------------------------------------------------------------------------------
++
++fn body() {
++    crate::jit::T3_NO_PANIC.set(true);
++    let fam = std::env::var("TATIC_T3_FAMILY").unwrap_or_else(|_| "gen".into());
++    let (seed, n) = (env_u64("TATIC_T3_SEED", 1), env_u64("TATIC_T3_N", 500));
++    let tag = format!("{fam}-s{seed}");
++    let mut t = Tally::default();
++    let mut srcs: Vec<(String, Vec<i64>)> = vec![];
++    match fam.as_str() {
++        "hand" => {
++            const GRID: [i64; 9] = [-5, -1, 0, 1, 2, 3, 5, 12, 1000];
++            let f = std::env::var("TATIC_T3_FILE").expect("TATIC_T3_FILE");
++            for line in std::fs::read_to_string(f).unwrap().lines() {
++                let line = line.trim();
++                if line.is_empty() || line.starts_with('#') {
++                    continue;
++                }
++                let (_, term) = line.split_once(" :: ").expect("name :: term");
++                srcs.push((term.to_string(), GRID.to_vec()));
++            }
++        }
++        _ => {
++            const GRID: [i64; 8] = [-3, -1, 0, 1, 2, 5, 7, 1000];
++            let mut rng = tatic_rng::SplitMix64::new(seed);
++            for _ in 0..n {
++                srcs.push((gen_entry(&mut rng), GRID.to_vec()));
++            }
++        }
++    }
++    println!("t3\t{tag}\tterms_generated\t{}", srcs.len());
++    let ck = env_u64("TATIC_T3_CK", 250) as usize;
++    for (i, (src, vals)) in srcs.iter().enumerate() {
++        println!("t3-try\t{tag}\t{i}");
++        guarded(&mut t, &tag, src, vals);
++        if (i + 1) % ck == 0 {
++            println!("t3p-block\t{tag}\t{}", i + 1);
++            t.print("t3p", &tag);
++        }
++    }
++    println!("t3p-block\t{tag}\tfinal");
++    t.print("t3p", &tag);
++    // minimise: every marks-on DIFFER (up to the cap), then a few marks-off ones as the control's examples
++    let cap = env_u64("TATIC_T3_MIN", 6) as usize;
++    let (mut on_done, mut off_done) = (0, 0);
++    for (route, marks, src, _) in t.differs.clone() {
++        let done = if marks { &mut on_done } else { &mut off_done };
++        if *done >= if marks { 50 } else { cap } {
++            continue;
++        }
++        *done += 1;
++        let vals: Vec<i64> = if fam == "hand" { vec![-5, -1, 0, 1, 2, 3, 5, 12, 1000] } else { vec![-3, -1, 0, 1, 2, 5, 7, 1000] };
++        let m = minimise(&src, &|c| differs_on(c, route, marks, &vals));
++        println!("t3min\t{tag}\troute={route} marks={}\t{m}\t<=\t{src}", if marks { "on" } else { "off" });
++    }
++    let mut seen_kind = [0usize; 3];
++    for (route, k, src) in t.bugs.clone() {
++        if seen_kind[k] >= 4 {
++            continue;
++        }
++        seen_kind[k] += 1;
++        let m = minimise(&src, &|c| bug_on(c, route, k));
++        println!("t3bug	{tag}	{}	route={route}	{m}	<=	{src}", BUG_NAMES[k]);
++    }
++    println!("t3-summary\t{tag}\tterms={}\tdiffer_frags={}", t.c.get("terms").copied().unwrap_or(0), t.differs.len());
++}
++
++#[test]
++#[ignore]
++fn t3_fuzz() {
++    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(body).unwrap().join().unwrap();
++}
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index dcf14e59..61acfb49 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -119,7 +119,7 @@ pub struct JitEngine {
+ 
+ impl JitEngine {
+     pub fn new() -> Self {
+-        let engine = Engine::default();
++        let engine = Engine::new(wasmtime::Config::new().consume_fuel(true)).expect("engine");
+         let rt = Store::new(&engine, ());
+         JitEngine {
+             engine,
+@@ -349,8 +349,18 @@ impl JitEngine {
+             &heap_buf
+         };
+         let mut results = [Val::I64(0)];
++        self.rt.set_fuel(T3_WASM_FUEL.get()).expect("fuel");
+         func.call(&mut self.rt, wargs, &mut results)
+-            .map_err(|_| EvalError::Trap)?;
++            .map_err(|e| {
++                // spike t3: which trap (1 out of fuel, 2 stack overflow, 3 other)
++                let k = match e.downcast_ref::<wasmtime::Trap>() {
++                    Some(wasmtime::Trap::OutOfFuel) => 1,
++                    Some(wasmtime::Trap::StackOverflow) => 2,
++                    _ => 3,
++                };
++                T3_ENG_TRAP.set(k);
++                EvalError::Trap
++            })?;
+         match results[0] {
+             Val::I64(n) => Ok(n),
+             _ => Err(EvalError::TypeError),
+@@ -380,6 +390,37 @@ thread_local! {
+     pub(crate) static Q1_VERIFY: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
+ }
+ 
++thread_local! {
++    /// Spike t3: the interpreter's step budget (0 = unlimited), the steps left, whether a run ran out, Rec unrollings counted.
++    pub(crate) static T3_EVAL_BUDGET: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
++    pub(crate) static T3_EVAL_LEFT: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
++    pub(crate) static T3_EVAL_OUT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++    pub(crate) static T3_REC_UNROLLS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
++    /// Spike t3: the wasm fuel per call, and the kind of the last engine trap.
++    pub(crate) static T3_WASM_FUEL: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX / 2) };
++    pub(crate) static T3_ENG_TRAP: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
++    /// Spike t3: set, `builder_bug` counts and does not panic in a debug build (the release behaviour).
++    pub(crate) static T3_NO_PANIC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
++}
++
++pub(crate) fn t3_reset_fuel() {
++    T3_EVAL_LEFT.set(T3_EVAL_BUDGET.get());
++}
++
++/// One interpreter step; true when the budget is spent.
++pub(crate) fn t3_tick() -> bool {
++    if T3_EVAL_BUDGET.get() == 0 {
++        return false;
++    }
++    let l = T3_EVAL_LEFT.get();
++    if l == 0 {
++        T3_EVAL_OUT.set(true);
++        return true;
++    }
++    T3_EVAL_LEFT.set(l - 1);
++    false
++}
++
+ pub(crate) fn sample_arg_vectors(arity: usize) -> Vec<Vec<i64>> {
+     // Small cartesian-ish sample set, capped so verification stays cheap
+     // even for higher-arity functions.
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index ce1f2788..0559bd66 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -376,7 +376,7 @@ pub fn builder_bugs(kind: BuilderBug) -> usize {
+ /// Counts a `kind` bug, and panics with `msg` in debug and test builds.
+ fn builder_bug(kind: BuilderBug, msg: impl FnOnce() -> String) {
+     BUILDER_BUGS[kind as usize].fetch_add(1, Ordering::Relaxed);
+-    if cfg!(debug_assertions) {
++    if cfg!(debug_assertions) && !crate::jit::T3_NO_PANIC.get() {
+         panic!("{}", msg());
+     }
+ }
+diff --git a/crates/tatic/src/lang/eval.rs b/crates/tatic/src/lang/eval.rs
+index b4da1638..e788c0ce 100644
+--- a/crates/tatic/src/lang/eval.rs
++++ b/crates/tatic/src/lang/eval.rs
+@@ -155,6 +155,9 @@ pub fn eval(store: &TermStore, env: &Env, h: Hash) -> Result<Value, EvalError> {
+     let mut env = env.clone();
+     let mut h = h;
+     loop {
++        if crate::jit::t3_tick() {
++            return Err(EvalError::Trap);
++        }
+         match store.resolve(h) {
+             Term::Var(i) => return env.get(*i),
+             Term::Lit(n) => return Ok(Value::Int(*n)),
+@@ -203,6 +206,7 @@ fn apply_step(store: &TermStore, f: Value, arg: Value) -> Result<(Env, Hash), Ev
+             // Unroll one layer: bind the recursive value itself into scope,
+             // then evaluate `inner` (typically an `Abs`, so this just makes
+             // a closure) and apply as normal.
++            crate::jit::T3_REC_UNROLLS.with(|c| c.set(c.get() + 1));
+             let self_val = Value::Rec(env.clone(), inner);
+             let ext = env.push(self_val);
+             let fval = eval(store, &ext, inner)?;
+@@ -224,6 +228,7 @@ fn apply_value(store: &TermStore, f: Value, arg: Value) -> Result<Value, EvalErr
+ /// Evaluate `h` as a (possibly zero-arity) function and apply it to `args`
+ /// in order. This is the interpreter-only entry point mirrored by the JIT.
+ pub fn apply_term(store: &TermStore, h: Hash, args: &[i64]) -> Result<i64, EvalError> {
++    crate::jit::t3_reset_fuel();
+     let mut v = eval(store, &Env::Empty, h)?;
+     for &a in args {
+         v = apply_value(store, v, Value::Int(a))?;

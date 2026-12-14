@@ -438,7 +438,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); (2) a class is a unification, so two closures a run
   keeps apart but the union-find joins stay one class, and a flat module that joins two widths is `NotCovered` (the terms
   still `call cycle` after stage 2, 0 at Task 5, are option e's trigger, below); (3) the compiler and the gate share one reading, so a
-  bug in it, or in `classify`, `peel` and `free_vars` (`jit/shape.rs`, shared with the untrusted builder, as `parse` is),
+  bug in it, or in `classify` and `peel` (shared by the reading and the untrusted builder, as `parse` is), `free_indices` (the reading's
+  captures alone, charged against the walk budget since 2026-12-14) or `free_vars` (shared by the gate, the builder and the test oracle) (`jit/shape.rs`),
   is common to both and no second reading sees it (audited 2026-12-13, `docs/tier-cycle/`, "The fold step (2026-12-11)": no
   bug found, a `free_vars` fault fails closed, and a shared fault in the other two or in `match_self_call` is caught by
   `try_compile`'s translation validation or `ir::check`, not by the gate; the compiler's own flow pass and its differential tests went with D4,
@@ -450,6 +451,37 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   decision to curry every non-unary module, or a timing of nested calls on modules that install today. Evidence:
   `gate/tests/gate_reach.rs` (each way a call reaches another width is `NotCovered` against a lowered module the builder
   would decline), verified 2026-12-04. Status: parked.
+- **Quadratic uncharged `free_vars` walks in the gate and the compiler** - what: three `free_vars` calls in `gate.rs`
+  (`captures`, `source_fn`, `width_check`) and one in `jit/compile.rs` (`Combinators::register`) still walk a lambda's
+  body as a tree, uncharged, once per lambda occurrence and stage; the reading's own captures come from
+  `shape::free_indices` (a memo by hash, charged), so the reading is linear on a chain of nested lambdas and these four
+  are not (a chain of 5000 levels: `free_vars` visits 37,542,510 in compile and 112,657,555 in the gate, run `2026-12-14-r-s1-caps-series-chain-base`). Why parked: the
+  four sites should take a lambda's captures from the reading's `Positions` rather than from a second walk, which is the
+  grouping spec's change, not yet approved. Trigger: the approval of `docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`
+  (its S1, open question 5), or a term whose compile or gate time is past a second on a deep chain. Evidence: `docs/tier-cycle/`, "The
+  fold step (2026-12-11)", the paragraphs of 2026-12-14 on the memo that landed
+  and on s1 (the spike reads the captures at all four sites from `Positions`, census rows
+  and probe rows identical, free_vars then used only by a test oracle; its gate speed is not shown end to end), verified
+  2026-12-14. Status: held for the grouping spec's approval (S1).
+- **Peel's uncharged work on a shared long chain** - what: `jit/shape.rs#peel` (and `classify`'s peel of a call's
+  root) counts a lambda's whole chain of binders once per occurrence of the lambda, uncharged against the walk budget;
+  a closed chain of k binders doubled n times through `(add t t)` is looked at 2^n times (figures in the fold-step doc's paragraph of 2026-12-14 on the memo), so the cost is k times the occurrences, bounded only by `WALK_STEPS` times k. Why
+  parked: a different mechanism from the free-index walk (it needs `peel` charged or memoized by hash, a design
+  choice), found while landing the memo, with no census or hand term near it. Trigger: a term with a long binder chain
+  used many times (a deep curry of a wide function), a gate or compile time out of line with the steps charged, or the
+  decision to charge `peel`. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph of 2026-12-14 on the
+  memo that landed (runs counted directly, not recorded; the verifier did not rerun them), read
+  2026-12-14. Status: parked.
+- **The curry's `BadTrace` on a multi-binder `Rec`** - what: on the spike tree of the untyped `Rec` fuzz (g1
+  spike tree, `specialise::expand_recs` of k4-scan-hardened, the curry without the `I`), the curry's expansion of a `Rec` whose body is a `Rec` with more than one binder, or of a
+  multi-binder `Rec` in a `let` or an operand, makes a trace the checker rejects (`builder_bug`, "rec arity differs from
+  the binder count" / "replay does not end at the claimed term"; counts in the fold-step doc's t3 paragraph). The checker rejects it before anything is installed, so nothing wrong is
+  installed; in a debug build it is a panic. Not checked on the landed code. Why parked: not soundness, and unknown
+  whether the landed curry has it. Trigger: a check on the landed tree (run the minimal terms, `(lam (x) (rec f1 (v2 v3)
+  (rec f4 (v5 v6) 0)))` and the three in the finding, through the pipeline), or any `Decline::Bug` on a census term.
+  Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph of 2026-12-14 on the untyped `Rec` fuzz (t3);
+  runs `2026-12-14-r-t3-fuzz-gen-s11` to `-s23`, recomputed from the six raw logs and seen again on two new seeds, 31 and 32, 2026-12-14.
+  Status: parked.
 - **Curried dispatch whenever closures may differ in arity** (decision g1, 2026-11-14) — the JIT kept `Fast` dispatch
   with its arity trap; s2 (2026-11-18) deleted curried dispatch altogether, and such a module is now declined or
   curried in the source. Status: decided against.

@@ -1,0 +1,293 @@
+# t3 hand terms: Rec in untyped positions. Format: name :: term. Run: TATIC_T3_FAMILY=hand TATIC_T3_FILE=<this file>.
+# Tags: [T] expected well typed (control), others ill-typed or partial on purpose.
+h01-value-returned :: (lam (x) (rec f (a) (add a x)))
+h02-passed-as-arg [T] :: (lam (x) ((lam (g) (g x)) (rec f (a) (if (le a 0) 0 (f (sub a 1))))))
+h03-under-applied-returned :: (lam (x) ((rec f (a b) (if (le a 0) b (f (sub a 1) (add b a)))) x))
+h04-over-applied :: (lam (x) ((rec f (a) (if (le a 0) 0 (f (sub a 1)))) 3 4))
+h05-selfcall-too-few :: (lam (x) ((rec f (a b) (if (le a 0) b (f (sub a 1)))) (if (lt 4 x) 4 x) 7))
+h06-selfcall-too-many :: (lam (x) ((rec f (a) (if (le a 0) 5 (f (sub a 1) 2))) (if (lt 4 x) 4 x)))
+h07-self-as-operand :: (lam (x) ((rec f (a) (add f a)) x))
+h08-self-passed-to-self :: (lam (x) ((rec f (a) (if (le a 0) 0 (f f))) x))
+h09-zero-binders [T] :: (lam (x) ((rec f () (lam (a) (add a x))) 3))
+h10-zero-binders-self :: (lam (x) ((rec f () (if (lt 0 x) 1 (f 2))) 5))
+h11-three-binders [T] :: (lam (x) ((rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) c b))) (if (lt 4 x) 4 x) 1 2))
+h12-capturing [T] :: (lam (x) (let (k (add x 1)) ((rec f (a) (if (le a 0) k (f (sub a 1)))) (if (lt 4 x) 4 x))))
+h13-number-called-param :: (lam (x) ((rec f (a) (a 1)) x))
+h14-number-called-in-arm :: (lam (x) ((rec f (a) (if (le a 0) (a 1) (f (sub a 1)))) x))
+h15-compare-self-with-int :: (lam (x) ((rec f (a) (lt f a)) x))
+h16-compare-rec-with-entry-int :: (lam (x) (lt (rec f (a) a) x))
+h17-add-rec-and-lam :: (lam (x) (add (rec f (a) a) (lam (b) b)))
+h18-eq-two-recs :: (lam (x) (eq (rec f (a) (f a)) (rec g (a) (g a))))
+h19-rec-as-condition :: (lam (x) (if (rec f (a) a) 1 2))
+h20-let-rec-used-at-int [T] :: (lam (x) (let (g (rec f (a) (if (le a 0) 1 (f (sub a 1))))) (add (g 3) (g 2))))
+h21-let-rec-used-at-int-and-as-operand :: (lam (x) (let (g (rec f (a) (if (le a 0) 1 (f (sub a 1))))) (add (g x) g)))
+h22-higher-order [T] :: (lam (x) ((rec f (h n) (if (le n 0) (h 0) (f h (sub n 1)))) (lam (z) (add z x)) 3))
+h23-rec-passed-to-rec [T] :: (lam (x) ((rec f (g n) (if (le n 0) 0 (g (sub n 1)))) (rec h (m) (if (le m 0) 7 (h (sub m 1)))) 3))
+h24-returns-lam-then-applied [T] :: (lam (x) ((rec f (n) (if (le n 0) (lam (a) a) (f (sub n 1)))) 3 x))
+h25-rec-entry-factorial [T] :: (rec f (n) (if (le n 0) 1 (mul n (f (sub n 1)))))
+h26-rec-entry-two-binders [T] :: (rec f (a b) (if (le a 0) b (f (sub a 1) (add b 1))))
+h27-nested-recs [T] :: (lam (x) ((rec f (a) (if (le a 0) 0 ((rec g (b) (if (le b 0) (f (sub a 1)) (g (sub b 1)))) a))) (if (lt 3 x) 3 x)))
+h28-diverges-tail :: (lam (x) ((rec f (a) (f a)) x))
+h29-diverges-nontail :: (lam (x) ((rec f (a) (add 1 (f a))) x))
+h30-partial-then-call [T] :: (lam (x) (let (p ((rec f (a b c) (add a (add b c))) x)) (p 1 2)))
+h31-lam-returned-by-rec [T] :: (lam (x) ((rec f (a b) (if (le a 0) (lam (c) (add b c)) (f (sub a 1) b))) 2 x 5))
+h32-self-compared-with-lit :: (lam (x) ((rec f (a) (if (lt f 1) 1 2)) x))
+h33-dead-arm-ill-typed :: (lam (x) (if (lt 0 2) x (rec f (a) (add f 1))))
+h34-unused-ill-typed-rec :: (lam (x) (let (u (rec f (a) (a a))) x))
+h35-rec-returns-rec [T] :: (lam (x) ((rec f (a) (rec g (b) (add a b))) x 3))
+h36-self-call-nested [T] :: (lam (x) ((rec f (a) (if (le a 0) 0 (f (f (sub a 1))))) (if (lt 4 x) 4 x)))
+h37-lambda-captures-self [T] :: (lam (x) ((rec f (a) (if (le a 0) x ((lam (b) (f b)) (sub a 1)))) (if (lt 4 x) 4 x)))
+h38-returns-self-on-some-inputs :: (lam (x) ((rec f (a) (if (le a 0) f 5)) x))
+h39-returns-self-then-overapplied :: (lam (x) ((rec f (a) (if (le a 0) f 5)) x 1))
+h40-int-called-on-some-inputs :: (lam (x) ((rec f (a) (if (le a 0) (lam (b) b) 5)) x 1))
+h41-closure-operand-on-some-inputs :: (lam (x) (add ((rec f (a) (if (le a 0) 1 (lam (b) b))) x) 1))
+h42-closure-returned-on-some-inputs :: (lam (x) ((rec f (a) (if (le a 0) (lam (b) b) 5)) x))
+h43-rec-in-closure-compared :: (lam (x) (lt (lam (a) a) (rec f (a) a)))
+h44-entry-returns-rec :: (lam (x) (let (g (rec f (a) (if (le a 0) 1 (f (sub a 1))))) g))
+h45-self-call-one-binder-wrong-count-zero-arity-rec :: (lam (x) ((rec f () (f 1 2)) x))
+h46-two-recs-swap [T] :: (lam (x) ((rec f (i g h) (if (le i 0) (g x 1) (f (sub i 1) h g))) 3 (lam (p q) (add p q)) (lam (p q) (sub p q))))
+h47-rec-called-with-int-self-confusion :: (lam (x) ((rec f (a b) (if (le a 0) b (f b (sub a 1)))) 3 x))
+h48-self-as-second-arg :: (lam (x) ((rec f (a g) (if (le a 0) 0 (g (sub a 1) g))) 3 (lam (p q) p)))
+
+# ---- RESULTS of the hand run (run id 2026-12-14-r-t3-fuzz-hand3, exe r_t3-fuzz_e.exe), appended by the harness's t3t lines ----
+# per-term status (route x marks): declined(reading) = compile refused; INST = installed; ran = interpreter unrolled a Rec on some tuple
+h01-value-returned
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: INST-ill noRun DIFFER[DIFFER.vf]
+    pipeline marks=off: INST-ill noRun DIFFER[DIFFER.vf]
+h02-passed-as-arg [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h03-under-applied-returned
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: INST-ill ran DIFFER[DIFFER.vf]
+h04-over-applied
+    direct   marks=on : INST-ill ran agree_only_by_both_failing
+    pipeline marks=on : INST-ill ran agree_only_by_both_failing
+    direct   marks=off: INST-ill ran agree_only_by_both_failing
+    pipeline marks=off: INST-ill ran agree_only_by_both_failing
+h05-selfcall-too-few
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h06-selfcall-too-many
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h07-self-as-operand
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h08-self-passed-to-self
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h09-zero-binders [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h10-zero-binders-self
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h11-three-binders [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h12-capturing [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h13-number-called-param
+    direct   marks=on : INST-ill ran agree_only_by_both_failing
+    pipeline marks=on : INST-ill ran agree_only_by_both_failing
+    direct   marks=off: INST-ill ran agree_only_by_both_failing
+    pipeline marks=off: INST-ill ran agree_only_by_both_failing
+h14-number-called-in-arm
+    direct   marks=on : INST-ill ran agree_only_by_both_failing
+    pipeline marks=on : INST-ill ran agree_only_by_both_failing
+    direct   marks=off: INST-ill ran agree_only_by_both_failing
+    pipeline marks=off: INST-ill ran agree_only_by_both_failing
+h15-compare-self-with-int
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h16-compare-rec-with-entry-int
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h17-add-rec-and-lam
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: INST-ill noRun DIFFER[DIFFER.vf]
+    pipeline marks=off: INST-ill noRun DIFFER[DIFFER.vf]
+h18-eq-two-recs
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h19-rec-as-condition
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h20-let-rec-used-at-int [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h21-let-rec-used-at-int-and-as-operand
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: INST-ill ran DIFFER[DIFFER.vf]
+    pipeline marks=off: INST-ill ran DIFFER[DIFFER.vf]
+h22-higher-order [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h23-rec-passed-to-rec [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h24-returns-lam-then-applied [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h25-rec-entry-factorial [T]
+    direct   marks=on : INST-typed chg ran agree_on_a_value
+    pipeline marks=on : INST-typed chg ran agree_on_a_value
+    direct   marks=off: INST-typed chg ran agree_on_a_value
+    pipeline marks=off: INST-typed chg ran agree_on_a_value
+h26-rec-entry-two-binders [T]
+    direct   marks=on : INST-typed chg ran agree_on_a_value
+    pipeline marks=on : INST-typed chg ran agree_on_a_value
+    direct   marks=off: INST-typed chg ran agree_on_a_value
+    pipeline marks=off: INST-typed chg ran agree_on_a_value
+h27-nested-recs [T]
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h28-diverges-tail
+    direct   marks=on : INST-typed ran fuel_both_on_every_tuple
+    pipeline marks=on : INST-typed ran fuel_both_on_every_tuple
+    direct   marks=off: INST-typed ran fuel_both_on_every_tuple
+    pipeline marks=off: INST-typed ran fuel_both_on_every_tuple
+h29-diverges-nontail
+    direct   marks=on : INST-typed ran UNRESOLVED(one-sided fuel or engine stack overflow)
+    pipeline marks=on : INST-typed ran UNRESOLVED(one-sided fuel or engine stack overflow)
+    direct   marks=off: INST-typed ran UNRESOLVED(one-sided fuel or engine stack overflow)
+    pipeline marks=off: INST-typed ran UNRESOLVED(one-sided fuel or engine stack overflow)
+h30-partial-then-call [T]
+    direct   marks=on : declined(reading)
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: declined(reading)
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h31-lam-returned-by-rec [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h32-self-compared-with-lit
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h33-dead-arm-ill-typed
+    direct   marks=on : declined(reading)
+    pipeline marks=on : INST-typed noRun agree_on_a_value
+    direct   marks=off: declined(reading)
+    pipeline marks=off: INST-typed noRun agree_on_a_value
+h34-unused-ill-typed-rec
+    direct   marks=on : INST-ill noRun agree_on_a_value
+    pipeline marks=on : INST-ill noRun agree_on_a_value
+    direct   marks=off: INST-ill noRun agree_on_a_value
+    pipeline marks=off: INST-ill noRun agree_on_a_value
+h35-rec-returns-rec [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h36-self-call-nested [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h37-lambda-captures-self [T]
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h38-returns-self-on-some-inputs
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h39-returns-self-then-overapplied
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h40-int-called-on-some-inputs
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: INST-ill ran agree_on_a_value
+    pipeline marks=off: INST-ill ran agree_on_a_value
+h41-closure-operand-on-some-inputs
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: INST-ill ran DIFFER[DIFFER.vf]
+    pipeline marks=off: INST-ill ran DIFFER[DIFFER.vf]
+h42-closure-returned-on-some-inputs
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: INST-ill ran DIFFER[DIFFER.vf]
+    pipeline marks=off: INST-ill ran DIFFER[DIFFER.vf]
+h43-rec-in-closure-compared
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h44-entry-returns-rec
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: INST-ill noRun DIFFER[DIFFER.vf]
+    pipeline marks=off: INST-ill noRun DIFFER[DIFFER.vf]
+h45-self-call-one-binder-wrong-count-zero-arity-rec
+    direct   marks=on : declined(reading)
+    pipeline marks=on : declined(reading)
+    direct   marks=off: declined(reading)
+    pipeline marks=off: declined(reading)
+h46-two-recs-swap [T]
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h47-rec-called-with-int-self-confusion
+    direct   marks=on : INST-typed ran agree_on_a_value
+    pipeline marks=on : INST-typed ran agree_on_a_value
+    direct   marks=off: INST-typed ran agree_on_a_value
+    pipeline marks=off: INST-typed ran agree_on_a_value
+h48-self-as-second-arg
+    direct   marks=on : INST-ill ran agree_on_a_value
+    pipeline marks=on : INST-ill ran agree_on_a_value
+    direct   marks=off: INST-ill ran agree_on_a_value
+    pipeline marks=off: INST-ill ran agree_on_a_value
