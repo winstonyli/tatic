@@ -5,9 +5,19 @@
 //! emits IR or WAT, so the gate depends on this file, not on the code
 //! generator.
 
+use std::collections::BTreeSet;
+use std::rc::Rc;
+
+use hashbrown::HashMap;
 use tatic_wasm::machine::Class;
 
 use crate::lang::term::{Hash, PrimOp, Term, TermStore};
+
+#[cfg(test)]
+thread_local! {
+    // The binders `peel_abs` has looked at on this thread (a test counts what a reading costs in them).
+    pub(crate) static PEEL_STEPS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
 
 /// Peel a term into `(arity, body, is_recursive)`:
 /// - `Rec(Abs(Abs(...body)))` -> `(k, body, true)`, self bound at `Var(k)`,
@@ -34,6 +44,8 @@ pub(crate) fn peel(store: &TermStore, h: Hash) -> Option<(usize, Hash, bool)> {
 pub(crate) fn peel_abs(store: &TermStore, mut h: Hash) -> (usize, Hash) {
     let mut k = 0usize;
     loop {
+        #[cfg(test)]
+        PEEL_STEPS.set(PEEL_STEPS.get() + 1);
         match store.resolve(h) {
             Term::Abs(body) => {
                 k += 1;
@@ -224,9 +236,79 @@ fn collect_free_vars(
     }
 }
 
+/// The indices free in `h` (de Bruijn, those not bound inside it), ascending, memoized by hash in `memo`: a node is merged
+/// once however many lambdas contain it, where `free_vars` walks it once per lambda (a chain of d nested lambdas is
+/// `1.5 d^2` node visits, and a shared node is walked once per path to it). The caller's walk has paid for the node, so a
+/// merge is charged to `steps` only for the elements its children's sets hold beyond one each (a lambda that captures
+/// nothing, or one variable, costs nothing more); `None` past `limit`. It recurses on the native stack, as `free_vars`
+/// does, so a caller of a deep term runs on a thread with `tatic_kernel::CHECK_STACK`.
+pub(crate) fn free_indices(
+    store: &TermStore,
+    memo: &mut HashMap<Hash, Rc<[u32]>>,
+    steps: &mut usize,
+    limit: usize,
+    h: Hash,
+) -> Option<Rc<[u32]>> {
+    if let Some(set) = memo.get(&h) {
+        return Some(set.clone());
+    }
+    let set: Rc<[u32]> = match store.resolve(h) {
+        Term::Var(i) => Rc::from([*i]),
+        t => {
+            let mut set = BTreeSet::new();
+            for (c, n) in t.subterms() {
+                let sub = free_indices(store, memo, steps, limit, c)?;
+                *steps += sub.len().saturating_sub(1);
+                set.extend(sub.iter().filter(|&&i| i >= n).map(|&i| i - n));
+            }
+            set.into_iter().collect()
+        }
+    };
+    (*steps <= limit).then_some(())?;
+    memo.insert(h, set.clone());
+    Some(set)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `free_indices` is `free_vars` for every body, arity and `Rec`ness (`free_vars` reads a lambda's captures off the
+    /// indices free in its body), and a node met twice is merged once: a doubling term of depth 40 is a tree of 2^40
+    /// nodes that `free_vars` could not walk, and `free_indices` merges its 41 nodes; past the limit it says `None`.
+    #[test]
+    fn free_indices_are_the_captures_of_free_vars_and_merge_each_node_once() {
+        let mut s = TermStore::new();
+        let (v0, v1, v3, one) = (s.var(0), s.var(1), s.var(3), s.lit(1));
+        let inner = s.abs(v3);
+        let (sum, test) = (s.prim(PrimOp::Add, v1, inner), s.prim(PrimOp::Lt, v0, v3));
+        let bodies = [one, v0, v3, sum, s.if_(test, sum, v1), s.app2(v1, v0, inner), s.abs(sum), s.rec(inner)];
+        for body in bodies {
+            let fi = free_indices(&s, &mut HashMap::new(), &mut 0, usize::MAX, body).unwrap();
+            for arity in 0..4usize {
+                for is_rec in [false, true] {
+                    let base = (arity + usize::from(is_rec)) as u32;
+                    let caps: Vec<u32> = fi.iter().filter(|&&i| i >= base).map(|&i| i - base).collect();
+                    assert_eq!(caps, free_vars(&s, body, arity, is_rec), "arity {arity}, rec {is_rec}");
+                }
+            }
+        }
+        let mut t = s.var(2);
+        for _ in 0..40 {
+            t = s.prim(PrimOp::Add, t, t);
+        }
+        let (mut memo, mut steps) = (HashMap::new(), 0);
+        let fi = free_indices(&s, &mut memo, &mut steps, usize::MAX, t).unwrap();
+        assert_eq!((&*fi, memo.len(), steps), (&[2][..], 41, 0));
+        // a child that holds two indices costs its parent one step, and a limit under that is `None`
+        let (v2, v5) = (s.var(2), s.var(5));
+        let pair = s.prim(PrimOp::Add, v2, v5);
+        let parent = s.prim(PrimOp::Add, pair, one);
+        let mut steps = 0;
+        assert!(free_indices(&s, &mut HashMap::new(), &mut steps, 1, parent).is_some_and(|f| *f == [2, 5]));
+        assert_eq!(steps, 1);
+        assert!(free_indices(&s, &mut HashMap::new(), &mut 0, 0, parent).is_none());
+    }
 
     /// `classify` is the one place both `build_node` and every
     /// gate walker learn which case a node is, so its two
@@ -258,5 +340,90 @@ mod tests {
         let id = s.abs(id_body);
         let good_call = s.app(id, a);
         assert!(matches!(classify(&s, good_call, arity, None), Shape::CombinatorCall { arity: 1, .. }));
+    }
+
+    /// `peel` counts the whole leading `Abs` chain, and a `Rec` is a function
+    /// only with a binder under it: `Rec` with no `Abs` (a zero-binder `Rec`,
+    /// or `Rec` over `Rec`) peels to nothing, never to arity 0. Hand-built
+    /// terms, so a fault in the counting or the guard fails here, not only
+    /// through a compiler that shares it.
+    #[test]
+    fn peel_counts_the_whole_abs_chain_and_a_rec_needs_a_binder() {
+        let mut s = TermStore::new();
+        let x = s.var(0);
+        let a1 = s.abs(x);
+        let a2 = s.abs(a1);
+        let a3 = s.abs(a2);
+        let a4 = s.abs(a3);
+        assert!(peel(&s, x) == Some((0, x, false)));
+        assert!(peel(&s, a1) == Some((1, x, false)));
+        assert!(peel(&s, a3) == Some((3, x, false)));
+        assert!(peel(&s, a4) == Some((4, x, false)));
+        assert!(peel_abs(&s, a4) == (4, x));
+
+        // `Rec` takes its whole chain, self bound outside it.
+        let r1 = s.rec(a1);
+        let r3 = s.rec(a3);
+        let r4 = s.rec(a4);
+        assert!(peel(&s, r1) == Some((1, x, true)));
+        assert!(peel(&s, r3) == Some((3, x, true)));
+        assert!(peel(&s, r4) == Some((4, x, true)));
+
+        // No binder under the `Rec`: not a function.
+        let five = s.lit(5);
+        let rec_lit = s.rec(five);
+        let rec_var = s.rec(x);
+        let rec_rec = s.rec(r3);
+        assert!(peel(&s, rec_lit).is_none());
+        assert!(peel(&s, rec_var).is_none());
+        assert!(peel(&s, rec_rec).is_none());
+
+        // An `Abs` over a `Rec` has a chain of one, the `Rec` as its body (peel_abs
+        // stops at any non-`Abs`), and a `Rec` over `Abs` over `Rec` likewise.
+        let abs_rec = s.abs(r3);
+        let rec_abs_rec = s.rec(abs_rec);
+        assert!(peel(&s, abs_rec) == Some((1, r3, false)));
+        assert!(peel(&s, rec_abs_rec) == Some((1, r3, true)));
+        assert!(peel_abs(&s, r3) == (0, r3));
+    }
+
+    /// `match_self_call` takes exactly a saturated call whose head is the self
+    /// binder: not a partial or an over-application, not another variable, not
+    /// without a self binder; its arguments come in application order, and a
+    /// self call may sit among them.
+    #[test]
+    fn match_self_call_takes_only_the_exactly_saturated_call_of_the_self_binder() {
+        let mut s = TermStore::new();
+        // As in `rec f a b ..`: `a` is Var(1), `b` Var(0), `f` Var(2).
+        let (a, b, f, g) = (s.var(1), s.var(0), s.var(2), s.var(3));
+        let exact = s.app2(f, a, b);
+        let swapped = s.app2(f, b, a);
+        let partial = s.app(f, a);
+        let over = s.app(exact, b);
+        let other_head = s.app2(g, a, b);
+        let param_head = s.app2(a, a, b);
+        let lam = s.abs(a);
+        let lam_head = s.app2(lam, a, b);
+        let nested = s.app2(f, exact, b);
+
+        assert!(match_self_call(&s, exact, 2, Some(2)) == Some(vec![a, b]));
+        assert!(match_self_call(&s, swapped, 2, Some(2)) == Some(vec![b, a]));
+        assert!(match_self_call(&s, nested, 2, Some(2)) == Some(vec![exact, b]));
+        assert!(match_self_call(&s, partial, 2, Some(2)).is_none());
+        assert!(match_self_call(&s, over, 2, Some(2)).is_none());
+        assert!(match_self_call(&s, f, 2, Some(2)).is_none());
+        assert!(match_self_call(&s, other_head, 2, Some(2)).is_none());
+        assert!(match_self_call(&s, param_head, 2, Some(2)).is_none());
+        assert!(match_self_call(&s, lam_head, 2, Some(2)).is_none());
+        // The same term with another binder as self, or with none.
+        assert!(match_self_call(&s, exact, 2, Some(0)).is_none());
+        assert!(match_self_call(&s, exact, 2, Some(3)).is_none());
+        assert!(match_self_call(&s, exact, 2, None).is_none());
+        // Saturation is against the arity given: arity 1 sees `f a b` as over, 3 as partial.
+        assert!(match_self_call(&s, exact, 1, Some(2)).is_none());
+        assert!(match_self_call(&s, exact, 3, Some(2)).is_none());
+        // Arity 0: the bare self variable is its own saturated call.
+        assert!(match_self_call(&s, f, 0, Some(2)) == Some(vec![]));
+        assert!(match_self_call(&s, a, 0, Some(2)).is_none());
     }
 }

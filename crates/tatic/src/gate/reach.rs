@@ -6,7 +6,7 @@
 //! lacks answers `z` on both sides where the term answers a value. The gate must therefore know, by its own reading of
 //! the term, which closures each call can reach, and compare that with the table each `call_indirect` names
 //! (`gate.rs#pairing`). It never asks `compile::build` or the IR, which are untrusted: the union-find over value slots is
-//! written over terms (`classify`, `peel`, `free_vars`: the shape analysis the reading `parse` already trusts), not over
+//! written over terms (`classify`, `peel`, `free_indices`: the shape analysis the reading `parse` already trusts), not over
 //! the IR. The compiler may use this reading (`compile::build` runs `closures` first and numbers its positions by it);
 //! the reverse is what the independence test forbids.
 //!
@@ -16,7 +16,7 @@
 //! owner's and the occurrence's ordinal in it (`Positions::pos`); the entry is the last position. The compiler registers
 //! lambdas by that pair and the gate checks the registry it was handed against `Positions::terms`.
 //!
-//! The reading. A *slot* stands for each function's parameters, its environment slots (its captures, `free_vars`) and its
+//! The reading. A *slot* stands for each function's parameters, its environment slots (its captures, `free_indices`) and its
 //! return, and for each node's value. `walk` joins the slots between which a value can move (a union-find):
 //! * a variable is the slot of its parameter or capture, so every use of it shares one;
 //! * an `If`'s two arms and a function's body and its return share one; a comparison, an `Arith` and a literal hold no
@@ -53,21 +53,24 @@
 //! value, `gate::build`'s `Pointer` record check.
 //!
 //! The walk is a tree walk (as `parse`'s is), so it is charged one step per node and one per hop of each fixpoint pass,
-//! and gives up past `WALK_STEPS` (`free_vars` before it is a tree walk too, uncharged here as in `parse` and the
-//! builder): a hash-consed doubling term is exponential to walk and the kernel's work budget does not see this module.
+//! and gives up past `WALK_STEPS`: a hash-consed doubling term is exponential to walk and the kernel's work budget does not
+//! see this module. What a lambda captures is read from `shape::free_indices`, one memoized merge per distinct node, charged
+//! for the captures beyond one a node holds, so a chain of nested lambdas costs a step a node, not a walk of everything
+//! below each lambda (and a shared node is merged once, not once per path to it).
 //!
-//! `shape.rs` is trusted common code: `classify`, `peel` and `free_vars` are shared with the untrusted builder, so a bug
+//! `shape.rs` is trusted common code: `classify` and `peel` are shared with the untrusted builder, so a bug
 //! in them is common to this reading and the builder, and nothing here can see it. The reading `parse` already rests on
 //! them the same way (PARKED.md, "Closures of more than one arity in one module").
 //!
 //! `None` is "cannot show it": the verdict is `NotCovered`, never `Rejected` or `Accepted`.
 
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 use hashbrown::HashMap;
 use tatic_wasm::machine::Dispatch;
 
-use crate::jit::shape::{classify, free_vars, peel, Shape};
+use crate::jit::shape::{classify, free_indices, peel, Shape};
 use crate::lang::term::{Hash, TermStore};
 
 /// The module's positions as the walk numbered them: the lambda occurrences, then the entry.
@@ -119,7 +122,7 @@ struct FnSlots {
     arity: usize,
     is_rec: bool,
     body: Hash,
-    /// `free_vars` of its body: slot `j` of its environment holds the enclosing scope's variable `caps[j]`.
+    /// What its body captures (`free_indices`): slot `j` of its environment holds the enclosing scope's variable `caps[j]`.
     caps: Vec<u32>,
     params: usize,
     envs: usize,
@@ -159,6 +162,8 @@ struct Slots<'a> {
     sites: Vec<Site>,
     /// Steps taken so far (`WALK_STEPS`).
     steps: usize,
+    /// The indices free in each term met, by hash (`free_indices`).
+    fv: HashMap<Hash, Rc<[u32]>>,
 }
 
 /// The walk alone: the positions of the module `entry` compiles to, for a caller that builds a module from them without
@@ -166,6 +171,12 @@ struct Slots<'a> {
 #[cfg(test)]
 pub(crate) fn positions(store: &TermStore, entry: Hash) -> Option<Positions> {
     read(store, entry).map(|(_, p)| p)
+}
+
+/// What the walk alone cost: the distinct terms it merged free indices of, and the steps it took.
+#[cfg(test)]
+pub(crate) fn read_cost(store: &TermStore, entry: Hash) -> Option<(usize, usize)> {
+    read(store, entry).map(|(fl, _)| (fl.fv.len(), fl.steps))
 }
 
 /// The closure reading of the module `entry` compiles to: its positions, then `nest`, then the classes. `None` when it
@@ -214,6 +225,7 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
         events: vec![],
         sites: vec![],
         steps: 0,
+        fv: HashMap::new(),
     };
     fl.add(entry)?;
     // the engine calls the entry on `Int`s with no environment, so its free variables have no value and its environment
@@ -268,7 +280,16 @@ impl Slots<'_> {
     /// A function of the term `h`, its slots fresh; its walk order index.
     fn add(&mut self, h: Hash) -> Option<usize> {
         let (arity, body, is_rec) = peel(self.store, h)?;
-        let caps = free_vars(self.store, body, arity, is_rec);
+        let fi = free_indices(self.store, &mut self.fv, &mut self.steps, WALK_STEPS, body)?;
+        let base = (arity + usize::from(is_rec)) as u32;
+        let caps: Vec<u32> = fi.iter().filter(|&&i| i >= base).map(|&i| i - base).collect();
+        // a test build checks the memoized reading against the walk of the body, while the walk stays cheap
+        #[cfg(test)]
+        if self.fv.len() <= 2000 {
+            assert_eq!(caps, crate::jit::shape::free_vars(self.store, body, arity, is_rec));
+        }
+        self.steps += caps.len().saturating_sub(1);
+        (self.steps <= WALK_STEPS).then_some(())?;
         let (params, envs, ret) = (self.fresh_n(arity), self.fresh_n(caps.len()), self.fresh());
         self.fns.push(FnSlots { arity, is_rec, body, caps, params, envs, ret });
         self.calls.push(BTreeSet::new());
@@ -277,7 +298,7 @@ impl Slots<'_> {
     }
 
     /// The slot of variable `v` of function `w`'s scope: a parameter (de Bruijn 0 is the last, slot `arity - 1`), or a
-    /// capture, by its rank among `free_vars`. `None` for the self binder, which is no value, and for a variable out of range.
+    /// capture, by its rank among the captures. `None` for the self binder, which is no value, and for a variable out of range.
     fn var(&self, w: usize, v: u32) -> Option<usize> {
         let f = self.fns.get(w)?;
         let v = v as usize;

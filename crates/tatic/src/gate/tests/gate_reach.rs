@@ -868,3 +868,55 @@ fn an_open_entry_is_not_read() {
         assert!(closures(&s, h).is_some(), "{src}: a closed entry is not read");
     }
 }
+
+/// A module forged for an open entry: the checked module of the closed `twin`, its entry's registry source replaced by the
+/// open term `open_in` (a closed `(lam (v) <open>)`: the open entry is the lambda's body, `v` its free variable `Var(1)`
+/// or deeper). The compiler cannot produce a module for an open term, so this is the only way one reaches `gate`.
+fn forged_for_open_entry(twin: &str, open_in: &str) -> (TermStore, crate::lang::term::Hash, crate::jit::compile::CompiledFragment) {
+    use crate::jit::compile::Item;
+    let (mut s, _, mut frag) = lowered_with(twin, checked);
+    let outer = source(&mut s, open_in);
+    let crate::lang::term::Term::Abs(open) = s.resolve(outer) else { panic!("{open_in}: not a lambda") };
+    let open = *open;
+    let entry_pos = frag.entry_pos;
+    let mut hit = false;
+    for item in &mut frag.module {
+        if let Item::Func { pos, source, .. } = item
+            && *pos == entry_pos
+        {
+            *source = Some(open);
+            hit = true;
+        }
+    }
+    assert!(hit, "{twin}: no entry function in {:?}", frag.module);
+    (s, open, frag)
+}
+
+/// The gate never accepts a module forged for an open entry (a free variable in the body, as a call head, in a capture and
+/// under a `Rec`): its source is not the term the code was built from, and no walk, pairing or width check can pass it.
+/// Pins the verdict, not the layer that gives it. Each twin is first `Accepted` as itself, so the verdict is the forged
+/// source's.
+#[test]
+fn a_module_forged_for_an_open_entry_is_never_accepted() {
+    let cases = [
+        ("a free variable in the body", "(lam (x) (add x 1))", "(lam (v) (lam (x) (add x v)))"),
+        ("a free variable as a call head", "(lam (x) (let (f (lam (a) (add a 1))) (f x)))", "(lam (v) (lam (x) (v x)))"),
+        (
+            "a free variable in a capture",
+            "(lam (x) (let (f (lam (a) (add a x))) (f 2)))",
+            "(lam (v) (lam (x) (let (f (lam (a) (add a v))) (f 2))))",
+        ),
+        (
+            "a free variable under a rec",
+            "(rec f (n) (if (lt n 1) 7 (f (sub n 1))))",
+            "(lam (v) (rec f (n) (if (lt n 1) v (f (sub n 1)))))",
+        ),
+    ];
+    for (what, twin, open_in) in cases {
+        let (s, h, frag) = lowered_with(twin, checked);
+        assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "{what}: the twin {twin} unforged");
+        let (s, open, frag) = forged_for_open_entry(twin, open_in);
+        let v = gate_big(s, open, frag);
+        assert!(!matches!(v, Verdict::Accepted), "{what}: a forged module for the open entry {open_in} is accepted");
+    }
+}

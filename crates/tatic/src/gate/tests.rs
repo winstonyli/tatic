@@ -3,6 +3,7 @@ mod baseline;
 mod held_out;
 mod gate_mutants;
 pub(crate) mod gate_reach;
+mod reach_cost;
 mod capturing;
 mod modules;
 mod loop_form;
