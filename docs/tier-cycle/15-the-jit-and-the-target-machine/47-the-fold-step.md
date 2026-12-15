@@ -1040,8 +1040,26 @@ d = 400, before and after. Not measured by either side: `read_var` and `build_re
 look a variable up in the capture list by position, so they are quadratic in a list's length for a lambda that reads
 many distinct captures, uncharged in the gate and the compiler. On the landed tree before the memo (read from `git show`, not run) the same four sites and the reading's
 `Slots::add` called `free_vars`, five walks; with the memo landed the reading is not one, so a port would take four
-walks to none, in a change the report reads as the same size or smaller (inference, not tried; `PARKED.md`,
-"Quadratic uncharged `free_vars` walks in the gate and the compiler").
+walks to none, in a change the report reads as the same size or smaller (inference, not tried; that parked entry was
+deleted when the port landed, next paragraph).
+
+Landed as S1 of the grouping plan (2026-12-15). `Positions` carries each position's parameter count (`counts`, still
+`peel`'s whole chain) and its captures (`caps`, moved out of the walk's own lists), `shape::peel_at` takes a count, and
+the gate's `captures`, `source_fn` and `width_check` and the builder's registry read them by position; `free_vars` is
+compiled for tests only, so a production caller no longer builds. Against the baselines taken on the code before it,
+with a throwaway probe patch on both sides: the census replay's 1806 rows are byte-identical plain and through the
+pipeline and so is every row's module text (runs `2026-12-14-grouping-b0-plain` and `-pipe` against
+`2026-12-15-grouping-s1-plain` and `-pipe`), the probe's 1954 rows and 1939 module texts are identical
+(`2026-12-15-grouping-b0-probe2`, `2026-12-15-grouping-s1-probe`), `compile_fuzz` prints the same 943 table counts,
+and `cargo test -p tatic -p tatic-wasm` passes 483 where it passed 481 (six test binaries; the lib 377 for 375, the two new tests)
+(`2026-12-15-grouping-b0-lib`, `2026-12-15-grouping-s1-lib`). The oracle assert of `Slots::add` ran on 175,889 lambda
+positions in the plain replay, 31,771 in the pipeline replay and 67,233 in the probe, and was skipped on 9, 9 and 18
+(the memo past 2000 nodes; `PARKED.md`, "Capture lists past the oracle's 2000-node limit"). The probe's count differs
+from the spike's 50,546 because the trees and the probe's rows differ. No time was measured. The probe compares the
+installed fragment with `eval` by strict equality of the two results, and 8 installed rows differ on some sample,
+before and after alike; the first differing sample of each is a division failure, a trap in the fragment and a
+`DivisionError` in `eval` (a failure reported two ways; a filtered rerun of the probe, not recorded, and the later
+samples of each row were not printed).
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

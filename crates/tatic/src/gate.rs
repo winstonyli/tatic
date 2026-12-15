@@ -24,7 +24,7 @@ use tatic_wasm::machine::{shape_check, visit_ins, Class, Dispatch, EnvAccess, En
 use tatic_wasm::print::{header_text, FOOTER};
 
 use crate::jit::compile::{CompiledFragment, Item};
-use crate::jit::shape::{classify, free_vars, peel, Shape};
+use crate::jit::shape::{classify, peel_at, Shape};
 use crate::lang::term::{Hash, TermStore};
 
 pub(crate) mod reach;
@@ -74,7 +74,7 @@ impl tatic_kernel::Escape for Verdict {
 
 /// What `parse` reads a function body against: the table, the store, the function's parameter count `arity` and
 /// self-reference, its record's `width` and `env` (the width `width_check` has passed against the term) and the captures
-/// of its body (`free_vars`), the module's records (a callee's `EnvAccess`), the module's positions (`reach::closures`'s
+/// of its body (`Positions::caps`), the module's records (a callee's `EnvAccess`), the module's positions (`reach::closures`'s
 /// numbering: the closure words are table values, no closure call can reach a closure the call's class lacks) with the
 /// function's own `owner` position and the classes of its closure calls, in emission order (`Reach::sites`), whether
 /// closure calls are read nested (`Reach::nest`), and the counters of the lambda occurrences and closure calls read so far
@@ -85,7 +85,7 @@ struct Reading<'a, 't> {
     arity: usize,
     width: usize,
     env: EnvAccess,
-    caps: Vec<u32>,
+    caps: &'a [u32],
     self_idx: Option<u32>,
     records: &'a [Option<&'a Entry>],
     positions: &'a Positions,
@@ -127,7 +127,8 @@ fn apply<'t>(rd: &Reading<'_, 't>, head: Src<'t>, hs: Vec<Hash>) -> Option<Src<'
 
 /// The variable `v` of the function's scope as a source: a parameter is slot `width - 1 - v` (de Bruijn 0 is the last
 /// parameter, written here, not taken from `shape::local_index`); a capture is the rank `j` of `v - base` among
-/// `free_vars` (`base` is the arity, or the arity + 1 under `Rec`): slot `j` in a `Direct` record, and in a `Pointer`
+/// the reading's captures (`Positions::caps`; `base` is the arity, or the arity + 1 under `Rec`): slot `j` in a `Direct`
+/// record, and in a `Pointer`
 /// record the load at byte offset `CELL_BYTES * j` through its env word, slot 0, which reads the memory as it stands
 /// (D4's `Record` stores at the same offsets). The self binder is not a value.
 fn read_var<'t>(rd: &Reading<'_, 't>, v: u32) -> Option<Src<'t>> {
@@ -143,19 +144,19 @@ fn read_var<'t>(rd: &Reading<'_, 't>, v: u32) -> Option<Src<'t>> {
     }
 }
 
-/// The literal combinator `h`'s arity and its captures read in this scope, in `free_vars` order.
-fn captures<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<(usize, Vec<Src<'t>>)> {
-    let (a, body, is_rec) = peel(rd.store, h)?;
-    let caps = free_vars(rd.store, body, a, is_rec).into_iter().map(|v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
-    Some((a, caps))
+/// The literal combinator at module position `pos`: the parameters and the captures the reading counted for it, the
+/// captures read in this scope, in the reading's order.
+fn captures<'t>(rd: &Reading<'_, 't>, pos: usize) -> Option<(usize, Vec<Src<'t>>)> {
+    let caps = rd.positions.caps.get(pos)?.iter().map(|&v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
+    Some((*rd.positions.counts.get(pos)?, caps))
 }
 
 /// The closure word of the combinator `h` (a `Pointer` record at module position `pos`): `or (shl (Record caps) 32) pos`,
 /// the lowering's `pack`. `caps` are `h`'s captures read in this scope; none is `Record([])`, `Lit 0`.
 fn closure_word<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
-    let (a, caps) = captures(rd, h)?;
-    (a > 0).then_some(())?;
     let pos = occurrence(rd, h)?;
+    let (a, caps) = captures(rd, pos)?;
+    (a > 0).then_some(())?;
     let env = Src::op(rd.table, "shl", 0, vec![Src::record(rd.table, caps)?, Src::Lit(32)])?;
     Src::op(rd.table, "or", 0, vec![env, Src::Lit(pos as u128)])
 }
@@ -191,7 +192,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
         // capture
         Shape::CombinatorCall { root, arity: callee, args: mut hs } => {
             let pos = occurrence(rd, root)?;
-            let (_, caps) = captures(rd, root)?;
+            let (_, caps) = captures(rd, pos)?;
             let env = rd.records.get(pos).copied().flatten()?.env;
             let lead = match env {
                 EnvAccess::Direct => caps,
@@ -205,7 +206,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
             apply(rd, call, extra)
         }
         // a closure value, packed as the lowering packs it: its captures stored in a record, `extend`ed and shifted into
-        // the high half, the position in the low half. A `rec`'s too: its self binder is no capture (`free_vars` starts
+        // the high half, the position in the low half. A `rec`'s too: its self binder is no capture (the reading's captures start
         // past it), and a body that uses it as a value is refused by the compiler and by `read_var`
         Shape::Combinator => closure_word(rd, h),
         _ => None,
@@ -233,8 +234,8 @@ pub(crate) fn source_fn<'s>(
     sites: &[Dispatch],
     nest: bool,
 ) -> Option<Box<SrcFn<'s>>> {
-    let (arity, body, is_rec) = peel(store, h)?;
-    let caps = free_vars(store, body, arity, is_rec);
+    let (arity, body, is_rec) = peel_at(store, h, *positions.counts.get(owner)?)?;
+    let caps = positions.caps.get(owner)?.as_slice();
     let rd = Reading {
         table,
         store,
@@ -287,14 +288,16 @@ fn header_check(frag: &CompiledFragment) -> Result<(), String> {
 }
 
 /// The registry pairing's width check (trusted), run first in `build`: each record that holds a source has the width the
-/// term gives it, `a + |free_vars|` for a `Direct` record and `a + 1` for a `Pointer` one (`a` the source's parameter
+/// reading gives it, `a + |captures|` for a `Direct` record and `a + 1` for a `Pointer` one (`a` the source's parameter
 /// count; the env words lead the frame). So `parse` reads a capture or a parameter at a slot of the record.
-fn width_check(store: &TermStore, frag: &CompiledFragment) -> Result<(), String> {
+fn width_check(frag: &CompiledFragment, positions: &Positions) -> Result<(), String> {
     for (p, (src, rec)) in frag.sources().iter().zip(frag.records()).enumerate() {
-        let (Some(h), Some(rec)) = (src, rec) else { continue };
-        let Some((a, body, is_rec)) = peel(store, *h) else { return Err(format!("position {p}: the source is not a function")) };
+        let (Some(_), Some(rec)) = (src, rec) else { continue };
+        let (Some(&a), Some(caps)) = (positions.counts.get(p), positions.caps.get(p)) else {
+            return Err(format!("position {p}: the reading has no such position"));
+        };
         let want = a + match rec.env {
-            EnvAccess::Direct => free_vars(store, body, a, is_rec).len(),
+            EnvAccess::Direct => caps.len(),
             EnvAccess::Pointer => 1,
         };
         if want != rec.width {
@@ -381,7 +384,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     }
     header_check(frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
     // a wrong width is `Rejected(Pairing)` before `parse` reads at it; the rest of the pairing runs after the shape check
-    width_check(store, frag).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
+    width_check(frag, &reach.positions).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
     // a lambda the term uses as a value sits in a table, which holds `Pointer` records
     for &g in &reach.values {
         if records[g].map(|r| r.env) != Some(EnvAccess::Pointer) {

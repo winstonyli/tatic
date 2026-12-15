@@ -1,7 +1,7 @@
 //! Term-shape analysis shared by the IR builder (`compile.rs`), the IR
 //! (`ir.rs`) and the gate (`gate*`): peeling a term into
 //! `(arity, body, is_rec)`, `classify` (one level of a body's shape),
-//! self-call matching and `free_vars` (what a lambda captures). None of it
+//! self-call matching and `free_indices` (what a lambda captures, memoized: the gate's reading owns it, `Positions::caps`). None of it
 //! emits IR or WAT, so the gate depends on this file, not on the code
 //! generator.
 
@@ -38,6 +38,24 @@ pub(crate) fn peel(store: &TermStore, h: Hash) -> Option<(usize, Hash, bool)> {
             Some((k, body, false))
         }
     }
+}
+
+/// `peel` for a term whose binder count the caller already has: `(count, body, is_recursive)` below `h`'s first `count`
+/// binders (a lambda's chain may be longer: its body is then a lambda). A `Rec` takes its whole chain, so `count` must
+/// be it. `None` where the chain is shorter than `count`.
+pub(crate) fn peel_at(store: &TermStore, h: Hash, count: usize) -> Option<(usize, Hash, bool)> {
+    if matches!(store.resolve(h), Term::Rec(_)) {
+        let (k, body, is_rec) = peel(store, h)?;
+        return (count == k).then_some((k, body, is_rec));
+    }
+    // a lambda takes its first `count` binders, however long its chain is: `peel` would count the whole of it at every
+    // level of a lambda that returns a lambda, `d^2 / 2` steps for d levels
+    let mut b = h;
+    for _ in 0..count {
+        let Term::Abs(inner) = store.resolve(b) else { return None };
+        b = *inner;
+    }
+    Some((count, b, false))
 }
 
 /// `h`'s leading `Abs` binders counted, and the term below them (a `Rec` does not count).
@@ -178,7 +196,8 @@ pub(crate) fn is_comparison(op: PrimOp) -> bool {
     op.row().class == Class::Bit
 }
 
-/// Finds what a lambda literal (peeled to `own_arity`/`body`/`is_rec`,
+/// Test oracle (the reading's captures, `reach::Positions::caps`, are asserted equal to it, and no other code calls it):
+/// finds what a lambda literal (peeled to `own_arity`/`body`/`is_rec`,
 /// same shape `peel` returns) captures from its enclosing scope: every
 /// `Var` in `body` that isn't bound within `body` itself, expressed as
 /// how far *beyond* `own_arity` it reaches (`0` = the nearest enclosing
@@ -198,12 +217,14 @@ pub(crate) fn is_comparison(op: PrimOp) -> bool {
 /// read as a plain value; without this exclusion *every* self-recursive
 /// function would show up as having an uncapturable "capture" the moment
 /// it made its own recursive call.
+#[cfg(test)]
 pub(crate) fn free_vars(store: &TermStore, body: Hash, own_arity: usize, is_rec: bool) -> Vec<u32> {
     let mut found = std::collections::BTreeSet::new();
     collect_free_vars(store, body, own_arity as u32, is_rec, 0, &mut found);
     found.into_iter().collect()
 }
 
+#[cfg(test)]
 fn collect_free_vars(
     store: &TermStore,
     h: Hash,
@@ -272,6 +293,38 @@ pub(crate) fn free_indices(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `peel_at` from `peel`'s whole count of the chain (the oracle of `peel_at_takes_the_first_binders`).
+    fn peel_at_by_the_whole_chain(store: &TermStore, h: Hash, count: usize) -> Option<(usize, Hash, bool)> {
+        let (k, body, is_rec) = peel(store, h)?;
+        if is_rec || count >= k {
+            return (count == k).then_some((k, body, is_rec));
+        }
+        let mut b = h;
+        for _ in 0..count {
+            let Term::Abs(inner) = store.resolve(b) else { return None };
+            b = *inner;
+        }
+        Some((count, b, false))
+    }
+
+    /// `peel_at` takes the first `count` binders without counting the chain, and answers what the count did, for a lambda
+    /// of every chain length (and a `Rec`'s whole chain) at every count.
+    #[test]
+    fn peel_at_takes_the_first_binders() {
+        let mut s = TermStore::new();
+        for body in [s.lit(7), s.var(0)] {
+            let mut chain = body;
+            for k in 0..=4 {
+                for h in [chain, s.rec(chain)] {
+                    for count in 0..=6 {
+                        assert_eq!(peel_at(&s, h, count), peel_at_by_the_whole_chain(&s, h, count), "chain {k}, count {count}");
+                    }
+                }
+                chain = s.abs(chain);
+            }
+        }
+    }
 
     /// `free_indices` is `free_vars` for every body, arity and `Rec`ness (`free_vars` reads a lambda's captures off the
     /// indices free in its body), and a node met twice is merged once: a doubling term of depth 40 is a tree of 2^40

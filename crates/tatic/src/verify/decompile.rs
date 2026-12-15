@@ -10,7 +10,7 @@
 //! exactly the fields the spec's field-parity classes 1 and 2 name, and
 //! nothing the builder alone knows. This file shares nothing with the
 //! compiler but the IR and term types: no `classify`, `peel`,
-//! `local_index` or `free_vars`. A bug in one of those therefore cannot be
+//! `local_index` or `free_indices`. A bug in one of those therefore cannot be
 //! mirrored here and cancel itself out. A test enforces the separation.
 
 use hashbrown::HashMap;

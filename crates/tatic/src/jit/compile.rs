@@ -22,7 +22,8 @@
 //! complete, only sound about what it accepts.
 //!
 //! This module holds the combinator registry and the builder (`build`); term
-//! shape (`classify`, `free_vars`) is in `shape.rs`. How the IR becomes Wasm --
+//! shape (`classify`) is in `shape.rs`, and what a lambda captures is the reading's
+//! (`reach::Positions::caps`). How the IR becomes Wasm --
 //! the closure representation, partial application and over-application --
 //! is documented where it is implemented, in
 //! `lower_wat.rs`'s module docs.
@@ -33,7 +34,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use hashbrown::HashMap;
 
 use crate::jit::ir;
-use crate::jit::shape::{Shape, classify, free_vars, is_comparison, local_index, peel};
+use crate::jit::shape::{Shape, classify, is_comparison, local_index, peel_at};
 use crate::lang::term::{Hash, Term, TermStore};
 use crate::gate::reach::{self, Positions, Reach};
 use tatic_wasm::machine::{Dispatch, Entry};
@@ -126,18 +127,24 @@ impl CompiledFragment {
 
 /// The registry of lambda occurrences found while building a function. Each occurrence is its own combinator, at the
 /// module position the gate's reading numbered (`positions`: the owner's position and the occurrence's ordinal in its
-/// body, so two equal subterms are two positions); `info[pos]` is that combinator's arity and its own environment slot
-/// layout (from `free_vars`) once registered; `pending` holds ones not yet built (to find what they themselves reference).
+/// body, so two equal subterms are two positions); a combinator's arity and its own environment slot layout are the
+/// reading's (`Positions::counts` and `Positions::caps`, `layout`); `registered[pos]` says it has been, and `pending`
+/// holds ones not yet built (to find what they themselves reference).
 struct Combinators<'a> {
-    store: &'a TermStore,
     positions: &'a Positions,
     pending: Vec<(Hash, usize)>,
-    info: Vec<Option<(usize, Vec<u32>)>>,
+    registered: Vec<bool>,
 }
 
 impl<'a> Combinators<'a> {
-    fn new(store: &'a TermStore, positions: &'a Positions) -> Self {
-        Combinators { store, positions, pending: Vec::new(), info: vec![None; positions.terms.len()] }
+    fn new(positions: &'a Positions) -> Self {
+        Combinators { positions, pending: Vec::new(), registered: vec![false; positions.terms.len()] }
+    }
+
+    /// The combinator at `pos`: its arity and its environment layout (slot `j` holds the enclosing scope's variable
+    /// `caps[j]`), as the reading gave them.
+    fn layout(&self, pos: usize) -> (usize, &'a [u32]) {
+        (self.positions.counts[pos], &self.positions.caps[pos])
     }
 
     /// Registers `h` (a lambda value, i.e. an `Abs`-chain -- or a named
@@ -145,21 +152,15 @@ impl<'a> Combinators<'a> {
     /// `ordinal`th lambda occurrence in `owner`'s body, at the position the
     /// gate's numbering gives it, which it returns. `None` if the numbering
     /// has no such occurrence, holds another term there, or has registered
-    /// it already, or if `h` doesn't even peel as a nonzero-arity function
-    /// (a bare closure value always takes at least one argument -- if it
-    /// didn't, there'd be nothing to apply). `is_rec` isn't recorded here --
-    /// the loop in `build_unchecked` re-`peel`s each pending combinator when
-    /// it actually builds its body, and determines `self_idx` from that;
-    /// it's only needed here, transiently, for `free_vars` to correctly
-    /// exclude a self-reference from the capture list.
+    /// it already, or if the reading gives it no parameter (a bare closure
+    /// value always takes at least one argument -- if it didn't, there'd be
+    /// nothing to apply). `is_rec` isn't recorded here -- the loop in
+    /// `build_unchecked` re-`peel`s each pending combinator when it
+    /// actually builds its body, and determines `self_idx` from that.
     fn register(&mut self, owner: usize, ordinal: usize, h: Hash) -> Option<usize> {
         let pos = self.positions.pos(owner, ordinal)?;
-        (self.positions.terms[pos] == Some(h) && self.info[pos].is_none()).then_some(())?;
-        let (arity, body, is_rec) = peel(self.store, h)?;
-        if arity == 0 {
-            return None;
-        }
-        self.info[pos] = Some((arity, free_vars(self.store, body, arity, is_rec)));
+        (self.positions.terms[pos] == Some(h) && !self.registered[pos] && self.positions.counts[pos] > 0).then_some(())?;
+        self.registered[pos] = true;
         self.pending.push((h, pos));
         Some(pos)
     }
@@ -187,15 +188,14 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
 /// numbering does not fit it, but for the closure width rule: the IR of a term whose closure calls may reach a closure
 /// of another width comes back, and the tests lower it to hand the gate such a module (`gate/tests/gate_reach.rs`).
 pub(crate) fn build_unchecked(store: &TermStore, h: Hash, positions: &Positions) -> Option<(ir::Module, Vec<Option<Hash>>)> {
-    let (arity, body, is_rec) = peel(store, h)?;
+    let (arity, body, is_rec) = peel_at(store, h, *positions.counts.last()?)?;
     (positions.terms[positions.entry()] == Some(h)).then_some(())?;
-    let mut reg = Combinators::new(store, positions);
+    let mut reg = Combinators::new(positions);
     let entry = build_function(store, arity, body, is_rec, &[], positions.entry(), &mut reg)?;
     let mut lifted: HashMap<usize, ir::Func> = HashMap::new();
     while let Some((h_c, pos)) = reg.pending.pop() {
-        let (c_arity, c_body, c_is_rec) = peel(store, h_c)?;
-        let captures = reg.info[pos].as_ref()?.1.clone();
-        let func = build_function(store, c_arity, c_body, c_is_rec, &captures, pos, &mut reg)?;
+        let (c_arity, c_body, c_is_rec) = peel_at(store, h_c, positions.counts[pos])?;
+        let func = build_function(store, c_arity, c_body, c_is_rec, reg.layout(pos).1, pos, &mut reg)?;
         lifted.insert(pos, func);
     }
     let combinators = (0..positions.entry()).map(|pos| lifted.remove(&pos)).collect::<Option<Vec<_>>>()?;
@@ -221,7 +221,7 @@ struct BuildCtx<'a, 'b> {
     store: &'a TermStore,
     arity: usize,
     self_idx: Option<u32>,
-    /// This function's environment layout (from `free_vars`): slot `j`
+    /// This function's environment layout (the reading's, `Positions::caps`): slot `j`
     /// holds the enclosing scope's relative variable `captures[j]`.
     captures: &'b [u32],
     /// This function's module position, and how many lambda occurrences its body has registered so far: the next one is
@@ -275,16 +275,16 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
         }
         Shape::CombinatorCall { root, args, .. } => {
             let idx = ctx.register(reg, root)?;
-            let (root_arity, captures) = reg.info[idx].clone()?;
+            let (root_arity, captures) = reg.layout(idx);
             match args.len().cmp(&root_arity) {
                 std::cmp::Ordering::Equal => {
-                    let env = build_env(ctx, &captures)?;
+                    let env = build_env(ctx, captures)?;
                     Node::CallKnown { f: idx, env, args: build_args(ctx, reg, &args)? }
                 }
                 std::cmp::Ordering::Greater => {
                     // Over-application: the saturated call's result is
                     // itself called on the remaining arguments.
-                    let env = build_env(ctx, &captures)?;
+                    let env = build_env(ctx, captures)?;
                     let sat = Node::CallKnown { f: idx, env, args: build_args(ctx, reg, &args[..root_arity])? };
                     let extra = build_args(ctx, reg, &args[root_arity..])?;
                     Node::CallUnknown { callee: Box::new(sat), args: extra }
@@ -306,8 +306,7 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
         }
         Shape::Combinator => {
             let idx = ctx.register(reg, h)?;
-            let captures = reg.info[idx].as_ref()?.1.clone();
-            Node::MakeClosure { f: idx, env: build_env(ctx, &captures)? }
+            Node::MakeClosure { f: idx, env: build_env(ctx, reg.layout(idx).1)? }
         }
     })
 }
@@ -321,8 +320,9 @@ fn build_read(ctx: &BuildCtx, v: u32) -> Option<ir::Read> {
     if v < arity {
         return Some(ir::Read::Param(local_index(v, ctx.arity)?));
     }
-    // Must match `free_vars`'s `capture_base`: `Rec` binds the
-    // self-reference at `arity`, before any real capture.
+    // Must match the reading's captures (`Positions::caps`, which start
+    // past the parameters): `Rec` binds the self-reference at `arity`,
+    // before any real capture.
     let capture_base = if ctx.self_idx.is_some() { arity + 1 } else { arity };
     if v < capture_base {
         return None;

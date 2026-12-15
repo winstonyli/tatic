@@ -96,7 +96,7 @@ What counts as "a theorem covering every input" (reported by `JitEngine::is_kern
     instance of `Mem al nx ld st` (`al` the bump pointer, `nx` the memory after the bump, `ld` and `st` the `i64` cell
     at wasm's own effective address `a + off`; guard: `jit/op_table_tests.rs#memory_rows_agree_with_wasmtime_on_alloc`,
     which covers that instance's bump and read-after-write only);
-  - the source reading's layout (`machine/source.rs`: `Record`, `CELL_BYTES`): captures in `free_vars` order, capture j at
+  - the source reading's layout (`machine/source.rs`: `Record`, `CELL_BYTES`): captures in the reading's order (`reach::Positions::caps`, the ascending free indices of `shape::free_indices`), capture j at
     byte offset 8j of a block of 8 times the capture count, records allocated where the lowering allocates them. The
     source's answer depends on loads, so its faithfulness to the term rests on a semantic argument the kernel does not
     check: in an instance where each allocation is fresh and a load reads the last store to its cell (wasm's, with a
@@ -134,7 +134,7 @@ What counts as "a theorem covering every input" (reported by `JitEngine::is_kern
     not a per-class list; guard:
     `wasm.rs#the_operand_rule_admits_exactly_the_rows_that_print_it`); so `load`'s type no longer confines it to reading (w1's con: `load` takes an operand);
   - the registry pairing (`gate.rs#width_check`, `gate.rs#pairing`): each record's width is its source's arity plus its
-    captures (`Direct`: `|free_vars|`; `Pointer`: the env word), so a capture or parameter is read at the slot the printed
+    captures (`Direct`: the count of the reading's captures, `Positions::caps`; `Pointer`: the env word), so a capture or parameter is read at the slot the printed
     header gives it (`read_var`, which the width check makes sound), and each record's source term calls the positions
     its code calls other than its own, so a swapped registry entry or a mismatched callee is refused before any
     statement exists (guards: `gate/tests/modules.rs`, `gate/tests/capturing.rs#a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`);

@@ -56,9 +56,10 @@
 //! and gives up past `WALK_STEPS`: a hash-consed doubling term is exponential to walk and the kernel's work budget does not
 //! see this module. What a lambda captures is read from `shape::free_indices`, one memoized merge per distinct node, charged
 //! for the captures beyond one a node holds, so a chain of nested lambdas costs a step a node, not a walk of everything
-//! below each lambda (and a shared node is merged once, not once per path to it).
+//! below each lambda (and a shared node is merged once, not once per path to it). The lists are the reading's to own:
+//! `Positions::caps` hands them, by position, to the builder and the gate, which take no capture list of their own.
 //!
-//! `shape.rs` is trusted common code: `classify` and `peel` are shared with the untrusted builder, so a bug
+//! `shape.rs` is trusted common code: `classify`, `peel` and `free_indices` are shared with the untrusted builder, so a bug
 //! in them is common to this reading and the builder, and nothing here can see it. The reading `parse` already rests on
 //! them the same way (PARKED.md, "Closures of more than one arity in one module").
 //!
@@ -81,6 +82,14 @@ pub(crate) struct Positions {
     first: Vec<usize>,
     /// The registry's hash list by module position, the entry last: what each position's source term must be.
     pub(crate) terms: Vec<Option<Hash>>,
+    /// Each position's parameter count, the entry last: the reading says it per occurrence (`shape::peel_at` takes it),
+    /// here `peel`'s whole chain.
+    pub(crate) counts: Vec<usize>,
+    /// What each position's lambda captures, the entry last, ascending: slot `j` of its environment holds the enclosing
+    /// scope's variable `caps[p][j]` (the body's free indices past its parameters and its self binder). The reading's
+    /// own, from its memoized merge (`shape::free_indices`). The builder lays its environments out by it and the gate
+    /// reads captures and checks widths by it.
+    pub(crate) caps: Vec<Vec<u32>>,
 }
 
 impl Positions {
@@ -123,6 +132,7 @@ struct FnSlots {
     is_rec: bool,
     body: Hash,
     /// What its body captures (`free_indices`): slot `j` of its environment holds the enclosing scope's variable `caps[j]`.
+    /// Moved to `Positions::caps` when the walk ends.
     caps: Vec<u32>,
     params: usize,
     envs: usize,
@@ -242,7 +252,10 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
     }
     first.push(fl.terms.len());
     let terms = fl.terms.iter().copied().chain([entry]).map(Some).collect();
-    Some((fl, Positions { first, terms }))
+    let counts = fl.fns.iter().skip(1).chain(fl.fns.first()).map(|f| f.arity).collect();
+    // the walk has read every capture; the positions keep the lists
+    let caps = by_position(fl.fns.iter_mut().map(|f| std::mem::take(&mut f.caps)).collect());
+    Some((fl, Positions { first, terms, counts, caps }))
 }
 
 impl Slots<'_> {

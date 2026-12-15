@@ -439,7 +439,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   keeps apart but the union-find joins stay one class, and a flat module that joins two widths is `NotCovered` (the terms
   still `call cycle` after stage 2, 0 at Task 5, are option e's trigger, below); (3) the compiler and the gate share one reading, so a
   bug in it, or in `classify` and `peel` (shared by the reading and the untrusted builder, as `parse` is), `free_indices` (the reading's
-  captures alone, charged against the walk budget since 2026-12-14) or `free_vars` (shared by the gate, the builder and the test oracle) (`jit/shape.rs`),
+  captures alone, charged against the walk budget since 2026-12-14, and handed by position to the gate and the builder since S1, 2026-12-15, with `free_vars` its test oracle) (`jit/shape.rs`),
   is common to both and no second reading sees it (audited 2026-12-13, `docs/tier-cycle/`, "The fold step (2026-12-11)": no
   bug found, a `free_vars` fault fails closed, and a shared fault in the other two or in `match_self_call` is caught by
   `try_compile`'s translation validation or `ir::check`, not by the gate; the compiler's own flow pass and its differential tests went with D4,
@@ -451,18 +451,27 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   decision to curry every non-unary module, or a timing of nested calls on modules that install today. Evidence:
   `gate/tests/gate_reach.rs` (each way a call reaches another width is `NotCovered` against a lowered module the builder
   would decline), verified 2026-12-04. Status: parked.
-- **Quadratic uncharged `free_vars` walks in the gate and the compiler** - what: three `free_vars` calls in `gate.rs`
-  (`captures`, `source_fn`, `width_check`) and one in `jit/compile.rs` (`Combinators::register`) still walk a lambda's
-  body as a tree, uncharged, once per lambda occurrence and stage; the reading's own captures come from
-  `shape::free_indices` (a memo by hash, charged), so the reading is linear on a chain of nested lambdas and these four
-  are not (a chain of 5000 levels: `free_vars` visits 37,542,510 in compile and 112,657,555 in the gate, run `2026-12-14-r-s1-caps-series-chain-base`). Why parked: the
-  four sites should take a lambda's captures from the reading's `Positions` rather than from a second walk, which is the
-  grouping spec's change, not yet approved. Trigger: the approval of `docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`
-  (its S1, open question 5), or a term whose compile or gate time is past a second on a deep chain. Evidence: `docs/tier-cycle/`, "The
-  fold step (2026-12-11)", the paragraphs of 2026-12-14 on the memo that landed
-  and on s1 (the spike reads the captures at all four sites from `Positions`, census rows
-  and probe rows identical, free_vars then used only by a test oracle; its gate speed is not shown end to end), verified
-  2026-12-14. Status: held for the grouping spec's approval (S1).
+- **Capture lists past the oracle's 2000-node limit** - what: in a test build `gate/reach.rs#Slots::add` asserts each
+  lambda's captures equal to `shape::free_vars`, but only while the reading's memo holds at most 2000 nodes (the oracle
+  walks a body once per lambda, quadratic on a deep term); past it the captures the gate and the builder take
+  (`Positions::caps`) rest on `free_indices`' own test and on code reading. Why parked: 18 of 67,251 positions in the
+  probe and 9 of 175,898 in the census replay, with no finding on them. Trigger: a change to `free_indices`, or a
+  wrong capture on a term of more than 2000 nodes. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
+  paragraph on S1's landing (runs `2026-12-15-grouping-s1-probe`, `2026-12-15-grouping-s1-plain`), verified
+  2026-12-15. Status: parked.
+- **A capture looked up by position in its list** - what: `gate.rs#read_var`, `jit/compile.rs#build_read` and
+  `gate/reach.rs#Slots::var` find a capture's slot with `caps.iter().position`, so a lambda that reads many distinct
+  captures costs the square of its list's length, uncharged in the gate and the compiler. Why parked: unmeasured, and
+  no census or hand term has a long list. Trigger: a term with hundreds of captures in one lambda, or a gate or
+  compile time out of line with the steps charged. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
+  s1 paragraph on cost (read from the code, not run), read 2026-12-15. Status: parked.
+- **A panic under a planted capture fault** - what: on the s1 spike tree, a reading made to drop the last capture of a
+  list of two or more printed `panicked` for the probe row `rec:k0_base_identity`, where every other faulted term
+  declined in the builder; the row does not panic without the fault. Why parked: a planted fault only, never seen on
+  an unfaulted tree, and not investigated; a panic where a decline was expected may be an unwrap on the builder's
+  path. Trigger: a panic in `compile` or the gate on any term, or work on the builder's failure paths. Evidence:
+  `docs/tier-cycle/`, "The fold step (2026-12-11)", the s1 paragraph on trust direction, read 2026-12-15. Status:
+  parked.
 - **Peel's uncharged work on a shared long chain** - what: `jit/shape.rs#peel` (and `classify`'s peel of a call's
   root) counts a lambda's whole chain of binders once per occurrence of the lambda, uncharged against the walk budget;
   a closed chain of k binders doubled n times through `(add t t)` is looked at 2^n times (figures in the fold-step doc's paragraph of 2026-12-14 on the memo), so the cost is k times the occurrences, bounded only by `WALK_STEPS` times k. Why

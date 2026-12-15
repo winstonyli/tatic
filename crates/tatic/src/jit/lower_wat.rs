@@ -35,8 +35,8 @@
 //! `0 ..`, before its own parameters) instead, so calling it allocates
 //! nothing.
 //!
-//! `shape::free_vars` finds what a lambda literal captures, relative to
-//! its own parameter range, by walking its body (following *into* further
+//! The reading (`Positions::caps`, from `shape::free_indices`) says what a lambda literal captures, relative to
+//! its own parameter range, from its body (following *into* further
 //! nested lambdas too, since a closure nested inside another one still
 //! captures from the very same enclosing scope) -- this becomes the
 //! environment's slot layout (`ir::Func::env_len`, and the `env` of every
@@ -49,7 +49,7 @@
 //! through as many levels as it needs to, uniformly). A self-recursive
 //! value's own self-reference is never treated as a capture (it's bound
 //! by `Rec`, resolved separately by `match_self_call`, and never itself a
-//! plain readable value) -- `free_vars` excludes it explicitly rather than
+//! plain readable value) -- the reading excludes it explicitly rather than
 //! have it (wrongly) show up as an uncapturable free variable in every
 //! recursive function.
 //!
@@ -73,7 +73,7 @@
 //!
 //! What's out of scope: capturing an enclosing self-recursive binding's
 //! own self-reference as a plain value from a *nested* closure (an honest,
-//! structural rejection -- see `free_vars`'s self-exclusion -- rather than
+//! structural rejection -- see the reading's self-exclusion -- rather than
 //! a special-cased check). Nothing statically checks that a value passed
 //! into a closure-typed parameter actually has the arity that parameter's
 //! own body expects of it -- `call_indirect`'s own dynamic type check

@@ -23,7 +23,7 @@ Written in `ROADMAP.md#Goals`; status is in `ROADMAP.md#Milestones`, not here. C
 The JIT (`crates/tatic/src/`):
 - `crates/tatic/src/jit.rs`: the cache, the installation gate, wasmtime invocation. Start here to ask "why was this term not installed?"
 - `crates/tatic/src/jit/compile.rs`: the fragment test, IR builder and `try_compile`. "What can the compiler accept?"
-- `crates/tatic/src/jit/shape.rs`: term-shape analysis the builder and the gate share (`peel`, `classify`, `free_vars`, and `free_indices`, the free indices of a node merged once by hash, from which the source reading takes a lambda's captures); it emits nothing.
+- `crates/tatic/src/jit/shape.rs`: term-shape analysis the builder and the gate share (`peel`, `peel_at`, `classify`, and `free_indices`, the free indices of a node merged once by hash, from which the source reading takes a lambda's captures and hands them to the gate and the builder by position; `free_vars` is the test oracle of those captures); it emits nothing.
 - `crates/tatic/src/jit/specialise.rs` and `crates/tatic/src/verify/spec_check.rs`: the untrusted specialiser and curry rewrite (`crates/tatic/src/jit/specialise.rs#curry`) and their trusted replay checker.
 - `crates/tatic/src/verify/typing.rs`: the type check that keeps closures out of the entry point.
 - `crates/tatic/src/jit/ir.rs`, `crates/tatic/src/verify/decompile.rs`, `crates/tatic/src/jit/lower_wat.rs`: the IR, its validation, its WAT (the module text and the allocator are `crates/tatic-wasm/src/print.rs#header_text`, which the gate's header check compares). "How is a closure represented?" (`crates/tatic/src/jit/lower_wat.rs#Lowering`)

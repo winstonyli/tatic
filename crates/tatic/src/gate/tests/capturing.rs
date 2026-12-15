@@ -3,7 +3,7 @@
 
 use tatic_wasm::machine::{Entry, EnvAccess, Ins};
 
-use super::gate::{compiled, gate_big, uncompiled};
+use super::gate::{checked, compiled, gate_big, lowered_with, uncompiled, Built};
 use super::gate_mutants::args_swapped;
 use crate::jit::compile::CompiledFragment;
 use crate::jit::JitEngine;
@@ -55,7 +55,7 @@ fn factorial_in_the_pointer_layout_is_accepted() {
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
 }
 
-/// A `Direct` record whose width is not `a + |free_vars|` is the pairing's refusal, naming the position and widths.
+/// A `Direct` record whose width is not `a + |captures|` (the reading's, `Positions::caps`) is the pairing's refusal, naming the position and widths.
 #[test]
 fn a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing() {
     let (s, h, frag) = compiled(&tc::oversized_source_with_a_shrinking_step);
@@ -94,6 +94,30 @@ fn a_capture_gap_reads_by_free_vars_rank() {
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
     let mutant = with_entry(frag2, |e| Entry { code: swapped, ..e });
     let v = gate_big(s2, h2, mutant);
+    assert!(matches!(&v, Verdict::Rejected(Layer::Walk, _)), "{v:?}");
+}
+
+/// `compile::build`, but every environment is laid out in the reverse of the reading's order (a builder that takes its own
+/// capture order, here a reversed copy of `Positions::caps`). No call is nested: the test's term has no closure call.
+fn reversed_layout(s: &TermStore, h: crate::lang::term::Hash) -> Option<Built> {
+    let reach = crate::gate::reach::closures(s, h)?;
+    let mut positions = reach.positions.clone();
+    positions.caps.iter_mut().for_each(|c| c.reverse());
+    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions)?;
+    Some((m, sources, reach.sites))
+}
+
+/// The reading owns what a lambda captures (`Positions::caps`) and the gate takes it from there, not from a walk of its own:
+/// a builder that lays the callee's two captures out the other way round (its record and the caller's words both agree
+/// with each other) is not the reading's layout, so the gate refuses it (`Rejected(Walk)`), where the reading's own is
+/// `Accepted`. A fault in the reading's list itself is outside this: both sides would take it.
+#[test]
+fn a_builder_that_lays_captures_out_in_another_order_than_the_reading_is_rejected() {
+    let src = "(lam (p q r) (let (x 1) (add (sub x p) r)))";
+    let (s, h, frag) = lowered_with(src, checked);
+    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
+    let (s, h, frag) = lowered_with(src, reversed_layout);
+    let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::Rejected(Layer::Walk, _)), "{v:?}");
 }
 
