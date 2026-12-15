@@ -164,9 +164,9 @@ as one fixpoint, and a containment oracle that reads each site") compares counts
 - **Counts are outside the induction.** A count that does not fit a call with an unknown head fails `sites_agree`; a
   known head's count rests on the `want` check in `gate.rs#parse`. Support: the oracle found no containment or width
   violation over the census (block above; the earlier tree, rerun at S2, Checks). Mixed flat and nested modules rest
-  on 3 hand modules and the generated-term searches (block "A search for a well-typed counterexample, ..."); census
-  modules with a flat and a nested call side by side were counted once on the earlier spike's scan (none), not on the
-  built tree (Checks). Not proved.
+  on 5 hand modules and the generated-term searches (block "A search for a well-typed counterexample, ..."); census
+  modules with a flat and a nested call side by side were counted on the spike tree (none: Checks), not on the
+  built tree. Not proved.
 - **The marks rest on one premise**: every flow of a value is a join the walk makes, so a slot whose class has no lambda
   holds no closure. Audited, not proved (block "The number marks audited, ..."): 128 hand terms and random terms with
   `Rec`, none accepted and wrong; with the check off, 86 routes of the table of 128 terms (two routes each) and 1840
@@ -282,7 +282,8 @@ updates the docs it makes stale:
   probe's hand rows have 5 such modules, all compiled without the specialiser (the `g1:d:` rows of `i2`/`i3`
   `h3-arity-conflict` and `h5-pass-through-and-hand-back`, `i3` `m1`, `m3`, `m4`). Against the baseline probe no row
   that installed stops installing (the baseline's 1914 all install, and 10 more do: 1924); 21 rows the baseline compiled and did not install are declined (20 of `SHAPES`,
-  one hand term), and the rows that go through the curry fall from 292 to 15.
+  one hand term), and the rows that go through the curry fall from 292 to 15. With these counts the user chose per-site
+  forms over the module-wide flag (2026-12-15).
 - Before S3, on a throwaway worktree of the S2 tree with three arms (the `I` curry, expansion alone, no curry; a run
   record): terms that compile in one arm and are declined in another, over the typed generators, the corpus and the
   census, counted, `Rec` values among them (Goals). A class holding two counts compiled through the `I` before and has

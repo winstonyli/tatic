@@ -29,10 +29,12 @@ with u1. Cited below as "spec, <section>". Findings: `docs/tier-cycle/`, "The fo
   removed with its target dir when its task ends. `run.ps1` writes its `docs/runs.md` rows into that worktree: before
   a throwaway worktree is moved or removed, and before a STOP cites its run ids, copy its new rows into the main
   tree's `docs/runs.md` (fix the commit cell) and commit them there. `W-probe` is moved between commits (the patch
-  re-applied) and, with `W-spike` and `W-arms`, lives until Task 15, or until the user declines S3 (then all three are
-  removed); it also hosts Task 11 Step 3, Task 12 and the S3 replays and probe. Only saved outputs are kept.
-- Durations: a lib or full suite ran 2 to 2.5 minutes warm (`2026-12-13-m3-final-suite2`, `-o5-suite`); no cold
-  build, replay, fuzz, oracle or sweep is recorded. Task 0 records each; a run over twice its time is a stall.
+  re-applied) and, with `W-arms`, lives until Task 15, or until the user declines S3 (then both are removed); it also
+  hosts Task 11 Step 3, Task 12 and the S3 replays and probe. `W-spike` (91c20bbf with the five patches: the ported
+  reference for Task 8) is removed when S2 lands (Task 13). Only saved outputs are kept.
+- Durations (rows `grouping-b0-*`, `grouping-s1-*` of `docs/runs.md`): build 34 min cold; plain replay 27 min,
+  pipeline 9, probe 14, fuzz 4; lib 3.5 warm (47 cold). A run over twice its time is a stall (`b0-probe`'s 16 h was
+  one: every background run gets a deadline).
 - Targeted tests per edit: `cargo test -p tatic -j 8 --lib -- <filter>` (seconds). The lib suite, `tatic-wasm`,
   `golden_wat`, `compile_fuzz`, the census replays, the oracle and the probe run at stage end only, each through
   `powershell -NoProfile -File "$USERPROFILE/.claude/runs/run.ps1" -Kind <kind> -Name grouping-<name> -Affinity CFF
@@ -46,7 +48,7 @@ with u1. Cited below as "spec, <section>". Findings: `docs/tier-cycle/`, "The fo
   attribution line the session gives. Never push, tag or bump.
 - A patch hunk is ported, not pasted: the patches sit on 91c20bbf; `gate/reach.rs`, `gate/tests/gate_reach.rs` and
   `jit/shape.rs` moved in f01d9d57 and d8f0cb7f: rebase them by hand.
-- No scaffolding lands (list C). Each stage's last task greps `crates/` for it.
+- No scaffolding lands (list C). Tasks 13 and 15 grep `crates/` for it.
 - Every **STOP** writes its counts into the spec (Checks) and a run record, and commits both, before asking.
 
 ## End-state fit
@@ -61,26 +63,23 @@ Spec, End-state fit, is the table. The plan's own rows (target; replaces; delete
 
 ### A. Hunk map (read from the patches' hunk headers; `+N` is the hunk's start line in the patch)
 
+The S1 hunks of k4, q4 and s1 landed in b4e75e77 and are not listed.
+
 k4 (`docs/runs/2026-12-13/patches/k4-scan-hardened.patch`):
-- **S1** (`peel_at` and `captures` come from q4 and s1): `gate.rs` `+51` (import, minus `free_vars`), `+165`
-  (`source_fn`'s `peel_at` line; its `nested` parameter is S2), `+139` (only `captures(rd, pos)`; its `want` check is
-  S2), `+194`/`+209` (`width_check` with `&Positions`); `jit/compile.rs` `+1779`, `+1809` (`peel_at` in
-  `build_unchecked` only); `reach.rs` `+356` (`Positions::counts`), `+580` (the `counts` line of `read` only).
 - **S2:** tatic-wasm `source.rs` `+18`, `sim/tests.rs` `+5`; `gate.rs` `+60`, `+74`, `+86`, `+139` (`want` check),
   `+154`, `+177` (`nested`, `next_form`), `+218`; `reach.rs` `+231`..`+328` (module doc), `+342` (imports;
   `mod tests;` moves to the file's end), `+366`, `+383` (`Scan`, `UseCounts`, `Ctx`, `Binder`), `+495`, `+509`
   minus `phase_steps`, `+538` minus `PHASE_STEPS`, `phase_steps`, `probe_extra` (and `Reach::unary`, see B), `+580`
   minus `PHASE_STEPS`/`phase_steps`, `+623`..`+897` (`add` count, `lambda`, `call` order, `walk`, `scan*`,
   `unknown`, `solve(nest)`, `sites_agree`, `binder`, `resolve`, `leaf_chain`); `reach/tests.rs` `+979` (the six
-  scan tests); `gate/tests/baseline.rs` `+1090`; `closure_containment.rs` `+1103`, `+1112` minus `Tally` and
+  scan tests); `gate/tests/baseline.rs` `+1090`; `closure_containment.rs` `+1103`, `+1112` minus `Tally`, `contained_ref` and
   `TATIC_TRACE_LITS` (`inputs(.., 6)`), `+1182`..`+1258` minus the `Tally` lines and `hand_containment`;
   `gate/tests/gate.rs` `+1305`, `+1314` (both re-derived, B); `gate_reach.rs` `+1340` (only `CROSSED_TYPED`), `+1386`
   (re-derived, B); `jit/compile.rs` `+1797`, `+1809` (`nested`), `+1855`, `+1886`, `+1896`; `compile/tests.rs` `+1951`,
   `specialise/tests.rs` `+2044` (re-derived, B); `closure_trace.rs` `+2084`..`+2793`.
 - **S3:** `jit/compile.rs` `+1921` (the switch to `expand_recs`); `specialise.rs` `+1990`..`+2029` are the switch
   only: S3 deletes the `I` instead of adding `with_id`.
-- **Superseded:** `gate.rs` `+113`, `+127` and `compile.rs` `+1788` (S1) by s1's hunks, `shape.rs` `+1963` (S1) by q4
-  `+212`, `gate_reach.rs` `+1327` (doc) by m3 `+275` and the test of `+1340` by m3 `+286` (S2).
+- **Superseded:** `gate_reach.rs` `+1327` (doc) by m3 `+275` and the test of `+1340` by m3 `+286`.
 - **Must not land:** `jit.rs` `+1766` (`sample_arg_vectors` made `pub`), `compile.rs` `+1911`, `+1930` (C),
   `jit/tests.rs` `+2057`, `+2066` (path asserts turned into prints: restored and re-derived, B), `gate_reach.rs` `+1395`
   (`g1_shapes`, `g1_probe`, `run_fragment`, `same`, `shown`, `oracle_line`, `k3_crossed_terms_through_the_gate`,
@@ -105,20 +104,9 @@ edge-charge test, `two_waves`, `chain_term`, the chain test re-derived without `
 land:** `+95`, `+107` (C: the per-reading cross-check; the random-graph test keeps `solve_passes` as the specification),
 all `gate_reach.rs` hunks.
 
-q4 (`q4-free-indices-memo.patch`): **S1:** `shape.rs` `+212` (`peel_at` walking `count` binders) and the oracle
-`peel_at_by_the_whole_chain` with its test `peel_at_takes_the_first_binders` from `+236`; the rest of q4 landed in
-d8f0cb7f. **S2:** `reach.rs` `+77` (the lazy `chain` closure in the walk's `Shape::Combinator`
+q4 (`q4-free-indices-memo.patch`): **S2:** `reach.rs` `+77` (the lazy `chain` closure in the walk's `Shape::Combinator`
 arm: an eager `peel` there makes `a_lambda_of_many_binders_is_peeled_once` quadratic and uncharged); `reach/tests.rs`
 `+96` is covered by t1's tests in `gate/tests/reach_cost.rs`. **Must not land:** `gate_reach.rs` `+163`.
-
-s1 (`docs/runs/2026-12-14/patches/s1-captures-from-the-reading.patch`): **S1:** `gate.rs` all hunks (`peel_at` kept in
-`source_fn`; `nested` absent until S2), `reach.rs` `+148` (the added `Positions::caps` sentence, and `free_indices` in
-the shared-code sentence, which HEAD lacks at line 61; `+130`, `+139` and `+218` are in HEAD already), `+161`
-(`Positions::caps`), `+173`, `+197`; `capturing.rs` `+250`, `+259` (with
-`build_unchecked(s, h, &positions)` until S2 adds `nested`); `compile.rs` all hunks; `lower_wat.rs`
-`+510`..`+530`; `shape.rs` `+543`, `+562`, `+572` (both `cfg(test)` attributes); `independence.rs` `+609`.
-**Must not land:** `reach.rs` `+183`, `+208` (counters), `reach/tests.rs` `+231`, `gate_reach.rs` all,
-`shape.rs` `+552`, `+587`, `+596`.
 
 ### B. Tests pinning old declines, re-derived in S2 (12 lib tests failed on every spike tree, runs
 `2026-12-13-m3-final-suite2`, `2026-12-13-o5-suite`, `2026-12-14-r-s1-caps-lib-final`)
@@ -137,8 +125,8 @@ is_not_covered`, becomes m3's); `jit::tests::a_closure_of_the_wrong_arity_off_th
 
 ### C. Must not land (every stage greps `crates/` before its last commit)
 
-`TATIC_M3`, `TATIC_S1_NODIFF`, `TATIC_TRACE_LITS`, `TATIC_G1_HAND`, `TATIC_K4_*`, `TATIC_HAND`, `closures_with`,
-`build_from`, `PHASE_STEPS`, `phase_steps`, `probe_extra`, `KINDS_OFF`, `kf(`, `SOLVER_CHECKS`, `same_fixpoint`,
+`TATIC_M3`, `TATIC_S1_NODIFF`, `TATIC_TRACE_LITS`, `TATIC_G1_HAND`, `TATIC_K4_*`, `TATIC_HAND`, `contained_ref`,
+`PHASE_STEPS`, `phase_steps`, `probe_extra`, `KINDS_OFF`, `kf(`, `SOLVER_CHECKS`, `same_fixpoint`,
 `ORACLE_CHECKED`, `ORACLE_SKIPPED`, `FV_NODES`, `FI_NODES`, `DIRECT`, `CURRIED`, `Tally`, `with_id`, `curry_with`,
 `#[ignore]` tests named `g1_*`, `k4_*`, `m3_*`, `hand_containment`. `PEEL_STEPS` is landed (d8f0cb7f) and
 stays. The `TATIC_` grep over `crates/tatic/src` must show only the names present at d8f0cb7f:
@@ -173,7 +161,7 @@ Each line: fault; the test it must fail (k4's, o5's, m3's or this plan's). M1-M6
 ### Task 0: Baselines on the d8f0cb7f code (a throwaway probe patch; nothing lands)
 
 **Files:** none tracked but this plan's front matter (`status: active`), `docs/runs.md` rows and
-`docs/runs/<today>/patches/grouping-probe.patch` (the record).
+`docs/runs/2026-12-14/patches/grouping-probe.patch` (the record).
 
 **Interfaces:** HEAD's code is d8f0cb7f's (`git diff --stat d8f0cb7f HEAD -- crates scripts` is empty), so every
 baseline is taken now, in `W-probe` with the patch: B0 (plain replay), B0p (pipeline replay), B0g (probe), B0f
@@ -187,69 +175,21 @@ that integration crate: copied into the patch), its `extra` column `-`
 (Task 5 adds the per-module flat/nested-call columns on the spike tree only); and an `eprintln!` of
 `frag.tables.len()` per compiled term in `compile_fuzz`.
 
-- [ ] **Step 1: The patch.** In `W-probe`, write it; run its replay test; Expected: PASS. Save `git diff` as the
-  patch above.
-- [ ] **Step 2: Runs** (each `-Kind probe`; the first build is cold): `grouping-b0-plain` and `grouping-b0-pipe`
-  (`census_replay`, `#[ignore]`: `-- --ignored`, on `docs/runs/2026-12-11/census-fr.tsv`,
-  `TATIC_REPLAY_OUT=%RUN_DIR%\replay.tsv`, pipeline with `TATIC_REPLAY_PIPELINE=1`), `grouping-b0-probe`,
-  `grouping-b0-fuzz` (`compile_fuzz`), and on the main tree `grouping-b0-lib` (lib suite, `tatic-wasm`, `golden_wat`,
-  `compile_fuzz`). Expected: 1806 rows each; the probe's row count is whatever B0g gives (the recorded 1869 used a hand
-  file kept in a session scratchpad, not in the repo); the probe's installed disagreements with `eval` recorded (B0g);
-  lib all passed (counts recorded). The goldens and `gate_work_census.txt` are tracked: git is their baseline. Record
-  each run's wall time (Global Constraints, Durations).
-- [ ] **Step 3: Commit** this plan (`status: active`), the patch and the `docs/runs.md` rows.
+Done (81b26eef; runs `2026-12-14-grouping-b0-plain`, `-pipe`, `2026-12-15-grouping-b0-probe2`, `-fuzz`, `-lib`):
+1806 rows per replay; the probe 1954 rows (hand rows from the four tracked hand files), 8 installed rows differing
+from `eval` (the first differing sample of each is a division failure reported as a trap); 943 fuzz table lines;
+481 passed. Golden rejects are compiled and gated only (one diverges on every sample).
 
 ### Task 3: `peel_at`, counts and captures by position; the four `free_vars` callers read the reading (S1)
 
-**Files:** Modify `crates/tatic/src/gate/reach.rs`, `crates/tatic/src/gate.rs`, `crates/tatic/src/jit/compile.rs`,
-`crates/tatic/src/jit/shape.rs`, `crates/tatic/src/jit/lower_wat.rs` (comments),
-`crates/tatic/src/testing/independence.rs` (comment), `crates/tatic/src/gate/tests/capturing.rs`, `PARKED.md`,
-`docs/TOUR.md`, `docs/proven.md`, `docs/runs.md` (rows).
-**Interfaces:** The signatures are s1's (A). At S1 `counts[p]` is `peel`'s whole chain (spec, Where the count lives)
-and `caps[p]` is `Slots::add`'s list, moved out (`std::mem::take`) in `read` after the walk and already asserted equal
-to `free_vars` by `Slots::add` in test builds; `Slots::add(h)` keeps its signature. `parse`'s `CombinatorCall` arm
-discards the count `captures` returns (`let (_, caps) = captures(rd, pos)?`; S2 adds the check).
+Done (b4e75e77; runs `2026-12-15-grouping-s1-*`): replays, wat and probe rows identical to B0, 483 passed; the
+`Slots::add` assert ran 175,889 times plain, 31,771 pipeline, 67,233 in the probe (9, 9, 18 skipped). `Positions`
+carries `counts` and `caps`; `build_unchecked(s, h, &positions)` gains `nested` in Task 8.
 
-- [ ] **Step 0:** `peel_at` and q4's oracle and test (A, S1), tests first: `-- peel_at` FAILS to compile; add
-  `pub(crate) fn peel_at(store, h, count) -> Option<(usize, Hash, bool)>` in `shape.rs`; PASS.
-- [ ] **Step 1:** Port s1's test (A, `capturing.rs` `+259`) after adding the two `Positions` fields in `read`. Run;
-  Expected: compiles, FAILS at its `Rejected(Layer::Walk)` assertion (the builder ignores the reversed copy).
-- [ ] **Step 2:** Port s1's `gate.rs` and `compile.rs` hunks without `nested` (A). Run `-- capturing gate_reach`;
-  Expected: PASS. `positions(..)` and `read_cost(..)` still compile.
-- [ ] **Step 3:** The `cfg(test)` on `free_vars` and `collect_free_vars`, docs and comments (A, s1 `+543`..`+572`).
-  Expected: `cargo build -p tatic` (no test) has no `free_vars` caller left; that is the guard (spec, Checks:
-  compiler-guarded, no script).
-- [ ] **Step 4: Runs** as Task 0 Step 2, names `grouping-s1-*`, the replays and probe in `W-probe` moved to S1 with
-  the patch. Expected: replay files byte-identical to B0/B0p (`cmp`), probe rows identical but the `extra` column, lib
-  B0's count + 2 new passed (`peel_at_takes_the_first_binders`, the reversed-layout test), goldens and
-  `gate_work_census.txt` unchanged (`git status` clean after the run), `diff -r` of the wat directories empty. Count
-  the assert of `Slots::add` (a `W-probe`-only counter) and record it as the S1 baseline (the spec's 50,546 checked,
-  18 skipped were taken on the s1 spike tree, which reads differently: for comparison only). An assert failure or any
-  difference from B0: **STOP**.
-- [ ] **Step 5: Docs.** Delete PARKED "Quadratic uncharged `free_vars` walks in the gate and the compiler"; in PARKED
-  "Closures of more than one arity in one module" replace the `free_vars` clause ("shared by the gate, the builder and
-  the test oracle") by `free_indices` alone and `free_vars` as the test oracle; TOUR line 26 (`free_vars` is a test
-  oracle, captures by position); `docs/proven.md` lines 99, 137 (captures come from the reading, `free_indices` order).
-  Grep `docs/ PARKED.md crates/` for `free_vars` and fix every stale production claim. Add the entries of spec,
-  Parked on landing that S1 leaves (its captures' three), each with its trigger. One commit for Steps 0 to 5,
-  "Grouping S1: counts and captures by position".
+### Task 5: Entry gates before S2 (spike tree)
 
-### Task 5: Entry gates before S2 (spike tree; **STOP** on failure)
-
-**Files:** none tracked but `docs/runs.md` rows and the spec's Checks (the numbers).
-
-- [ ] **Step 1:** `W-spike` at 91c20bbf; `git apply` k4, m3, o5, q4, s1 (`git apply --check` passed on that tree: "The
-  fold step (2026-12-11)", s1 block); k4 brings `g1_probe`, so the Task 0 patch is not applied: add only its replay
-  cells and the `compile_fuzz` `eprintln!` of `frag.tables.len()` by hand, and the per-module flat and nested call
-  counts (arguments from `Reach::sites`; k4's `probe_extra` `fm` has none) to the probe's print. Probe run
-  `grouping-gate-spike` over the census, `SHAPES`, `rec_expansions`, the hand rows and `golden_wat`'s terms (add
-  those rows as in Task 0); `compile_fuzz` (`grouping-gate-fuzz`); both print the columns of B0g and B0f.
-- [ ] **Step 2: Tables per module.** The maximum over census, corpus and `compile_fuzz`, and every module over
-  `MAX_TABLES` (100), against B0g, B0 and B0f (same columns). Pass: no module newly over 100; else **STOP** (spec,
-  Checks). Write the maximum and the run ids (B0 baselines too) into the spec's Checks.
-- [ ] **Step 3: Mixed modules.** Count the census modules with a flat and a nested call of two or more arguments side
-  by side (spec, Checks, "Census modules with a flat and a nested call"). Either count: **STOP** and report; S2 starts
-  on the user's choice.
+Done (663a3083; runs `2026-12-15-grouping-gate-*`): both gates pass, counts in the spec's Checks; the user chose
+per-site forms (2026-12-15).
 
 ### Task 6: Split `gate_reach.rs` at `SHAPES` (S2, first commit)
 
@@ -261,14 +201,11 @@ create `gate/tests/gate_shapes.rs`.
   everything after it to the new file (`pub(crate) mod gate_shapes;`); `gate_reach.rs` imports `Expect` back if it
   still uses it, and `TWO_WIDTHS` (line 19) becomes `pub(super)` for the moved tests; `closure_containment.rs`
   imports `super::gate_shapes::SHAPES`; the independence test moves with them and
-  reads `include_str!("../reach.rs")`. Fix the cites of moved items (`jit/tests.rs`, `PARKED.md`, other
-  `gate_reach.rs#`): run `scripts/check/cite_check.sh` and fix what it names. Run `-- gate_reach` first and record
+  reads `include_str!("../reach.rs")`. Grep `gate_reach` over `crates docs PARKED.md` (outside `docs/runs`,
+  `docs/superpowers`, `docs/tier-cycle`) and repoint each cite of a moved item (`cite_check.sh` ignores `#symbol`). Run `-- gate_reach` first and record
   the count; after the move `-- gate_reach gate_shapes`; Expected: the same total.
-- [ ] **Step 2: The independence test sees `closures`.** In the moved
-  `the_width_check_shares_no_code_with_the_builder` (`gate_shapes.rs`) assert that `fn closures` occurs in `reach.rs`
-  before its `#[cfg(test)]` / `mod tests` pair (spec, Landing S2; `testing/independence.rs` is unchanged). Expected:
-  PASS (no `mod tests` in `reach.rs` yet; M18 in Task 12 shows it fails once `mod tests;` is misplaced). Commit both
-  steps.
+- [ ] **Step 2:** In the moved `the_width_check_shares_no_code_with_the_builder` assert that `fn closures` occurs in
+  `reach.rs` before its `#[cfg(test)]` / `mod tests` pair (spec, Landing S2; M18 shows it fails). Commit both steps.
 
 ### Task 8: The reading (S2)
 
@@ -278,7 +215,8 @@ create `gate/tests/gate_shapes.rs`.
 `crates/tatic/src/gate/tests/baseline.rs`, `crates/tatic/src/gate/tests/gate.rs`,
 `crates/tatic/src/gate/tests/reach_cost.rs`, `crates/tatic/src/gate/tests/capturing.rs`,
 `crates/tatic/src/gate/tests/gate_shapes.rs`, `crates/tatic/src/jit/compile/tests.rs` and
-`crates/tatic/src/jit/specialise/tests.rs` (`Reach::nest` readers); create `gate/reach/tests.rs`.
+`crates/tatic/src/jit/specialise/tests.rs` (`Reach::nest` readers), `docs/TOUR.md`; create `gate/reach/tests.rs`,
+`gate/reach/scan.rs`.
 **Interfaces:** signatures as in A's S2 hunks, except:
 - `closures(store, entry)` is the shared reading plus the kinds check; `#[cfg(test)] pub(crate) fn
   closures_unkinded(store, entry)` is the reading alone (Assumptions; no parameter in production).
@@ -299,17 +237,17 @@ create `gate/tests/gate_shapes.rs`.
   Run `-- gate::reach::tests the_width_check a_lambda_of_many_binders_is_peeled_once reach_cost`; Expected: the lib
   test crate compiles; the reach tests, the width check and that t1 test PASS; a `reach_cost` step bound may FAIL (B:
   re-derive in Task 10). `cargo test -p tatic-wasm -- sim apply`; Expected: PASS (the whole crate: Task 10 Step 1).
-- [ ] **Step 3: Size.** `reach.rs` is near 1000 lines (spec, End-state fit): when `size_check.sh` fails, the
-  scan and solver move to `reach/scan.rs` (a pure move of working code, with a TOUR line) in their own commit, which
-  already holds the marks and their consumers (no tip without them), and the independence test's region covers both
-  files in that commit. Commit (the old pins of B still failing: no tip until Task 13).
+- [ ] **Step 3: Size.** `reach.rs` would pass 1000 lines (488 at S1): the scan and solver are written into
+  `reach/scan.rs` from the start, with a TOUR line, and the independence test's region covers both files. Commit (the
+  old pins of B still failing: no tip until Task 13).
 
 ### Task 9: Gate-level tests (S2)
 
 **Files:** Modify `gate/tests/gate_reach.rs`, `gate/tests/gate_shapes.rs`.
 
-- [ ] **Step 1:** The `CROSSED` test and `CROSSED_TYPED` (A) with m3 `+350`'s `checked_unkinded`, ported to pass
-  `&reach.nested` (k4's `unchecked` passes `&[]`: not its model). Expected: the two well-typed cases `Accepted`, the
+- [ ] **Step 1:** The `CROSSED` test and `CROSSED_TYPED` (A) with `checked_unkinded` (m3 `+350` without `KINDS_OFF`:
+  `closures_unkinded`, then `build_unchecked(s, h, &reach.positions, &reach.nested)`, returning the build with
+  `reach.sites`). Expected: the two well-typed cases `Accepted`, the
   four ill-typed `NotCovered` from the gate alone, the engine installs exactly the typed ones and agrees with `eval`.
 - [ ] **Step 2:** New, in `gate_shapes.rs`: `a_module_with_a_flat_and_a_nested_call_of_two_arguments_is_accepted`;
   `a_builder_that_groups_otherwise_than_the_reading_is_rejected` (`build_unchecked` with every `nested` flag flipped,
@@ -317,12 +255,11 @@ create `gate/tests/gate_shapes.rs`.
   argument of a call of the other form, and `((lam (e) ..) (f x y) z w)`: `Accepted`, and `nested` lists equal what
   the builder drew);
   `a_seeded_slice_of_untyped_terms_never_installs_a_wrong_fragment` (m3's `m3_gen` and `m3_self_applies`, seed 1,
-  200 terms, compiled over `closures_unkinded`, run on m3's grid: no `Accepted` fragment disagrees with `eval`;
+  200 terms, lowered by `lowered_with(src, checked_unkinded)` (a `None` build skipped), run on m3's grid: no `Accepted` fragment disagrees with `eval`;
   about seconds, measured before committing, else fewer terms; M16 in Task 12 shows it holds a wrong fragment the
   marks stop, and records how many).
 - [ ] **Step 3:** Run `-- gate_reach gate_shapes`; Expected: PASS but B's `every_shape_has_its_answer` and
-  `call_indirect_mutants_keep_their_layers` (Task 10). Both files stay under 1000 lines. Commit. Their red step is
-  Task 12's M15 (they follow the code they pin).
+  `call_indirect_mutants_keep_their_layers` (Task 10). Commit.
 
 ### Task 10: Old pins re-derived (S2)
 
@@ -377,8 +314,10 @@ the test files Task 12 may add to (`gate/reach/tests.rs`, `gate_reach.rs`, `gate
 - [ ] **Step 1: Runs** `grouping-s2-*`: `compile_fuzz` (its `tables` print ported to the S2 `W-probe` tree) and the
   oracle (`census_containment`, `#[ignore]`: `-- --ignored`, `TATIC_TRACE_IN` on the census; 0 tests run is a
   failure), `golden_wat`, and the lib suite if Task 12
-  added a test (the replays are Task 11 Step 4's). Expected: the probe's disagreements with `eval` 0 over census
-  and corpus (pipeline; B0g its baseline; the direct route only by the hand `g1:d:` rows, Assumptions); oracle: 0
+  added a test (the replays are Task 11 Step 4's), and the probe once more with a `d:` row (the direct route,
+  `try_compile`) per census term. Expected: the probe's installed rows that differ from `eval` are B0g's 8 (same rows,
+  same counts) and no row installed in B0g stops installing; no direct census row differs but by B0g's kind (a
+  division failure against a trap); oracle: 0
   violations, 0 width violations; the `tables` maximum per module over census, corpus and `compile_fuzz` against
   B0, B0f and Task 5, no module newly over `MAX_TABLES`. Else **STOP**.
 - [ ] **Step 1b: WAT classes.** List every B0 census and probe row with `curried=0 nest=0` whose saved wat text
@@ -395,7 +334,8 @@ the test files Task 12 may add to (`gate/reach/tests.rs`, `gate_reach.rs`, `gate
   81 (the reading's declines). Reword `compile.rs#Decline::Outside`'s doc and `lower_wat.rs`'s comment (lines 132-138,
   "unless it is unary (`Reach::nest`)") for per-site forms and per-hop widths. `tour_check.sh` passes. Grep
   `Reach::nest`, `nest_calls`, `widths_agree`, "unary module", "non-unary", "is unary", `Reach::unary` over
-  `crates/tatic docs/ PARKED.md`. Commit "Grouping S2: the reading groups binders". S2 is landed here.
+  `crates/tatic docs/ PARKED.md`, and list C over `crates/` (the `TATIC_` names as C says). Commit "Grouping S2: the
+  reading groups binders". S2 is landed here: remove `W-spike` and its target dir.
 
 ### Task 14: Entry gates before S3 (throwaway; **STOP** on failure)
 
@@ -415,7 +355,7 @@ the test files Task 12 may add to (`gate/reach/tests.rs`, `gate_reach.rs`, `gate
   in another, `Rec` values and classes holding two counts among them; a `Decline::Bug` is counted apart from a loss.
   Pass and the no-expansion case: spec, Checks, "Before S3".
 - [ ] **Step 3: Record.** One PARKED entry per listed loss (what, why parked, trigger, evidence, status), committed with
-  the spec's counts; **STOP** for the user's go on S3 (a no removes the three throwaway worktrees: Global Constraints).
+  the spec's counts; **STOP** for the user's go on S3 (a no removes the throwaway worktrees: Global Constraints).
 
 ### Task 15: Expansion alone (S3), verification and docs
 
@@ -431,28 +371,26 @@ the test files Task 12 may add to (`gate/reach/tests.rs`, `gate_reach.rs`, `gate
   suite: only goldens of terms that compiled through an `I` move (diff read once). No commit until Step 3.
 - [ ] **Step 2: Runs** `grouping-s3-*`: lib, `tatic-wasm`, `golden_wat`, then Task 13 Step 1's `compile_fuzz` and
   oracle, and the plain and pipeline replays and probe in `W-probe` moved to this tree (S3 re-ports `DIRECT`/`CURRIED`
-  and the `tables` print). Expected: answers identical to the interpreter, 0 violations; the plain replay and its wat
+  and the `tables` print). Expected: the probe's differences from `eval` as Task 13 Step 1's, 0 violations; the plain replay and its wat
   as Task 13's (byte-identical: it never reaches the curry); the pipeline replay, probe and corpus tables and wat as
   Task 14's "expansion alone" arm (`diff -r` against its saved `wat/`). Else **STOP**.
 - [ ] **Step 3: Docs.** The docs of spec, Landing S3 (TOUR prose, glossary and data flow step 5; `docs/proven.md`; the
-  2026-11-17 spec marked superseded; the comment sweep `grep -rn 'curry\|the I\b' crates/tatic/src`); PARKED "The
+  2026-11-17 spec marked superseded; the comment sweep `grep -rn 'curry\|the I\b' crates/tatic/src`; list C over
+  `crates/`); PARKED "The
   curry's identity is a call the gate proves" and "The minimal curry rewrite set" (its `I`-closure premise is gone)
   deleted, "Curry declines a base its replay cannot reach" and "The curry's `BadTrace` ..." updated; the other PARKED
   entries ID1's row (gate-build-cleanup plan, End-state fit) says S3 closes or halves, found by grepping `curry` and
   `I` in `PARKED.md`; plan ID1's line; the spec (also its stale "not built" sentences) and this plan `status: done`.
-  One commit for Steps 1 to 3, "Grouping S3: the curry is the Rec expansion alone", then remove the three
-  worktrees and their target dirs (Global Constraints).
+  One commit for Steps 1 to 3, "Grouping S3: the curry is the Rec expansion alone", then remove the
+  throwaway worktrees and their target dirs (Global Constraints).
 
 ## Assumptions and unverified
 
 - The hunk map (A) is read from hunk headers and bodies, not applied; reach.rs line numbers after the rebase are not
-  known, and whether k4 `+1809` and s1's `compile.rs` hunks apply with `nested` split out is unverified (Task 3 ports
-  them by hand).
-- The Task 0 patch is unbuilt: it is expected to apply at HEAD and S1 only.
+  known.
 - "Corpus" means `SHAPES`, `rec_expansions`, the probe's hand rows and `golden_wat`'s terms; "typed generators" means
   `testing/fuzz_gen.rs` and m1's templates. The spec does not define either.
 - `closures_unkinded` and `compile_expanded` are this plan's names (the spec says "a `cfg(test)` parameter of
-  `closures`", here a `cfg(test)` function instead, and "renamed"). Only the hand `g1:d:` rows compare the direct
-  route (`try_compile`) with `eval`; no census run does. The spec is edited only for Checks numbers and its stale
-  "built yet", "not built" and "until S2" sentences (Tasks 5, 13, 14, 15); its 50,546 / 18 counts stay (Task 3
-  retakes them).
+  `closures`", here a `cfg(test)` function instead, and "renamed"). The spec is edited only for Checks numbers and
+  its stale "built yet", "not built" and "until S2" sentences (Tasks 13, 14, 15); its 50,546 / 18 counts stay (Task 3
+  retook them on the built tree).
