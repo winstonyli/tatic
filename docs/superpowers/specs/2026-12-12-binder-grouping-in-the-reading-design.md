@@ -263,9 +263,26 @@ updates the docs it makes stale:
   per-module maximum was never counted) and on the S2 tree, against d8f0cb7f; a module newly over it is declined as at
   the cap today, and S2 stops for the user's choice (as in Landing). Tables are one per distinct `{width, members}`
   class (`lower_wat.rs#table_of`): a nested call of n arguments uses up to n (hops on empty classes share one), a flat
-  call used one.
+  call used one. Counted 2026-12-15 (plan Task 5), the most tables in one module, d8f0cb7f then the spike tree
+  (91c20bbf with k4, m3, o5, q4, s1): the probe (census through the pipeline, `SHAPES`, the `Rec` expansions, hand
+  terms, corpus, 1954 rows) 28 then 10 (`2026-12-15-grouping-b0-probe2`, `2026-12-15-grouping-gate-spike`); the census
+  replay through the pipeline 28 then 10 (`2026-12-14-grouping-b0-pipe`, `2026-12-15-grouping-gate-pipe`); the plain
+  census replay 98 then 98, the three largest 95, 96 and 98 on both (`2026-12-14-grouping-b0-plain`,
+  `2026-12-15-grouping-gate-plain`); `compile_fuzz` 28 then 10 (`2026-12-15-grouping-b0-fuzz`, 943 compiled terms;
+  `2026-12-15-grouping-gate-fuzz`, 919). No module is over 100 on either tree. On the spike tree `compile_fuzz` fails one
+  test, `a_branch_that_goes_wrong_off_the_samples_is_never_installed`: its "closure as Int" terms (29, 32 and 41 in its
+  three hosts) are no longer compiled, where the type check refused them before, so its assert that each kind reaches
+  the ill-typed outcome is a pin S2 re-derives.
 - Census modules with a flat and a nested call side by side, counted on the spike tree before S2 (the earlier scan found
   none): if none, per-site forms serve only 3 hand modules and generated terms, and a module-wide flag is the rival.
+  Counted 2026-12-15 (plan Task 5, run `2026-12-15-grouping-gate-spike`, each module's closure calls by form and
+  argument count from the reading): of the 1806 census modules none has a flat call and a nested call of two or more
+  arguments each; 384 have a flat call of two or more arguments, 2 a nested one, and 251 have a flat call of two or
+  more arguments beside a nested call of one argument (which is the same call either way). Outside the census the
+  probe's hand rows have 5 such modules, all compiled without the specialiser (the `g1:d:` rows of `i2`/`i3`
+  `h3-arity-conflict` and `h5-pass-through-and-hand-back`, `i3` `m1`, `m3`, `m4`). Against the baseline probe no row
+  that installed stops installing (the baseline's 1914 all install, and 10 more do: 1924); 21 rows the baseline compiled and did not install are declined (20 of `SHAPES`,
+  one hand term), and the rows that go through the curry fall from 292 to 15.
 - Before S3, on a throwaway worktree of the S2 tree with three arms (the `I` curry, expansion alone, no curry; a run
   record): terms that compile in one arm and are declined in another, over the typed generators, the corpus and the
   census, counted, `Rec` values among them (Goals). A class holding two counts compiled through the `I` before and has
