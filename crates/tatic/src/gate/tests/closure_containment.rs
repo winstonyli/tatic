@@ -4,7 +4,7 @@
 //! --ignored census_containment`, through `run.ps1`).
 
 use super::baseline::census;
-use super::gate_reach::SHAPES;
+use super::gate_shapes::SHAPES;
 use crate::lang::term::{Hash, TermStore};
 use crate::gate::reach::closures;
 use crate::testing::closure_trace::{check, grid, Checked};

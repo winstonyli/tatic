@@ -444,7 +444,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   bug found, a `free_vars` fault fails closed, and a shared fault in the other two or in `match_self_call` is caught by
   `try_compile`'s translation validation or `ir::check`, not by the gate; the compiler's own flow pass and its differential tests went with D4,
   2026-12-04, with the one off-sample JIT-versus-`eval` run over the 38 shapes, `jit/flow_probe_tests.rs` (deleted in b64dbf3); restore it if a fuzz
-  misses a width bug; the shapes' asserted answers in `gate/tests/gate_reach.rs#SHAPES`, the mutant tests and the fuzz
+  misses a width bug; the shapes' asserted answers in `gate/tests/gate_shapes.rs#SHAPES`, the mutant tests and the fuzz
   remain), and its walk is a tree walk charged per node (`WALK_STEPS`), so a very large term is `NotCovered`. Reading a
   mixed-arity module as `Rejected` was weighed and declined
   (decision n1, 2026-11-14: it moves goldens and buys no row). Trigger: a census row `NotCovered` for its widths, a

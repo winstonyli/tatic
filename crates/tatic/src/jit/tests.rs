@@ -427,7 +427,7 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     // call. `g` is now called at two arities, but `it` makes no
     // closure value, so the module is unary: `compile::build` nests the
     // dead call (decision m6′). `jit.apply` installs the folded term (the pipeline folds the dead site away); the
-    // dead site itself is gated from the source in `gate_reach.rs#dead_over_application_sites_are_accepted_from_the_source`.
+    // dead site itself is gated from the source in `gate_shapes.rs#dead_over_application_sites_are_accepted_from_the_source`.
     let mut s = TermStore::new();
     let it = inconsistent_arity_iterate(&mut s);
     let top = inconsistent_arity_loop_carried_parameter_loop(&mut s, 10);
@@ -555,7 +555,7 @@ fn an_over_applied_literal_lambda_returning_a_closure_compiles_and_is_kernel_ver
 // `gate/tests/baseline.rs#every_census_term_curries_to_none_or_a_checked_trace`'s curried list), and the saturating
 // and under-applying instances are not curried: the pipeline folds them (the under-applying one drops its dead
 // over-application arm) before the gate sees them. The gate's reading of an inconsistent source itself is pinned in
-// `gate_reach.rs#dead_over_application_sites_are_accepted_from_the_source`.
+// `gate_shapes.rs#dead_over_application_sites_are_accepted_from_the_source`.
 
 #[test]
 fn an_inconsistently_called_parameters_saturating_instance_is_kernel_verified() {
@@ -572,7 +572,7 @@ fn an_inconsistently_called_parameters_saturating_instance_is_kernel_verified() 
 #[test]
 fn an_inconsistently_called_parameters_under_applying_instance_is_kernel_verified() {
     // The pipeline installs the folded term; its dead over-application site is gated from the source in
-    // `gate_reach.rs#dead_over_application_sites_are_accepted_from_the_source`.
+    // `gate_shapes.rs#dead_over_application_sites_are_accepted_from_the_source`.
     let mut s = TermStore::new();
     let top = inconsistent_arity_under_applying_instance(&mut s);
 
