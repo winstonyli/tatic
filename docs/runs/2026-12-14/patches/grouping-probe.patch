@@ -1,0 +1,306 @@
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index 7cf98633..e5c97385 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -9,4 +9,5 @@ mod modules;
+ mod loop_form;
+ mod toy_table;
+ mod replay;
++mod probe;
+ mod closure_containment;
+diff --git a/crates/tatic/src/gate/tests/probe.rs b/crates/tatic/src/gate/tests/probe.rs
+new file mode 100644
+index 00000000..092eedfc
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/probe.rs
+@@ -0,0 +1,142 @@
++//! Probe (throwaway, the grouping plan's Task 0; k4's `g1_probe` on a tree without k4): per input term, through the
++//! pipeline (`compile_specialised_why`): the form it installs, whether the curry produced it, the gate's verdict and work
++//! (build and check apart when `Accepted`), the tables, the reading's positions and wide sites, and the installed answers
++//! against the interpreter's on the engine's sample battery. One row per term: `g1 id form curried verdict work build
++//! check tables positions wide_sites installed disagreements/samples answers_hash extra`. Inputs: the census
++//! (`TATIC_REPLAY_IN`), `SHAPES`, `rec_expansions`, three hand rows, the tracked hand files of 2026-12-13 (each also by
++//! the direct route, `g1:d:`), `samples::corpus()` and `golden_wat.rs`'s rejects. With `TATIC_PROBE_WAT` set, each
++//! compiled row's wat text is written to `<dir>/<id>.wat`.
++
++use super::gate_reach::SHAPES;
++use crate::gate::reach::closures;
++use crate::gate::Verdict;
++use crate::jit::JitEngine;
++use crate::lang::term::TermStore;
++
++const HAND: [(&str, &str); 4] = [
++    ("i2", include_str!("../../../../../docs/runs/2026-12-13/i2-hand.tsv")),
++    ("i3", include_str!("../../../../../docs/runs/2026-12-13/i3-hand.tsv")),
++    ("k4", include_str!("../../../../../docs/runs/2026-12-13/k4-hand.tsv")),
++    ("o5v", include_str!("../../../../../docs/runs/2026-12-13/o5v-hand.tsv")),
++];
++
++/// `golden_wat.rs#rejects` (private to that integration crate), copied.
++const REJECTS: [(&str, &str); 5] = [
++    ("rejects_a_comparison_used_as_a_value", "(lam (x) (lt x 1))"),
++    ("rejects_a_non_comparison_condition", "(lam (x) (if (add x 1) 1 2))"),
++    ("rejects_a_literal_applied_as_a_function", "(lam (x) (1 x))"),
++    ("rejects_a_self_reference_read_as_a_value", "(rec f (x) f)"),
++    ("rejects_a_nested_closure_capturing_self", "(rec f (n) (let (y n) (f y)))"),
++];
++
++#[test]
++#[ignore]
++fn g1_probe() {
++    use std::hash::{Hash as _, Hasher as _};
++    let mut rows: Vec<(String, String)> = vec![];
++    if let Ok(input) = std::env::var("TATIC_REPLAY_IN") {
++        for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
++            rows.push((line.split('\t').next().unwrap()[..10].to_string(), line.rsplit('\t').next().unwrap().to_string()));
++        }
++    }
++    for &(name, src, _) in SHAPES {
++        rows.push((format!("shape:{name}"), src.to_string()));
++    }
++    for (name, src, _) in crate::testing::test_corpus::rec_expansions() {
++        rows.push((format!("rec:{name}"), src));
++    }
++    rows.push(("hand:second-walk".into(), "(lam (n) (let (f (lam (a b) (sub a (add b n)))) (let (g (f n)) (add (g 1) (f n 2)))))".into()));
++    rows.push(("hand:let-lambda".into(), "(lam (n) (let (h (let (k (add n 1)) (lam (m) (add k m)))) (let (add2 (lam (x y) (add x (add y n)))) (add (h 5) (add2 n 3)))))".into()));
++    rows.push(("hand:rec3".into(), "(lam (n) (let (g ((rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) b c))) n 1)) (g 2)))".into()));
++    for (file, text) in HAND {
++        for line in text.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
++            let (n, t) = line.split_once('\t').unwrap();
++            rows.push((format!("g1:{file}-{n}"), t.to_string()));
++            rows.push((format!("g1:d:{file}-{n}"), t.to_string()));
++        }
++    }
++    for (name, s, h) in crate::support::samples::corpus() {
++        rows.push((format!("corpus:{name}"), crate::lang::syntax::print(&s, h)));
++    }
++    for (name, src) in REJECTS {
++        rows.push((format!("golden:{name}"), src.to_string()));
++    }
++    let wat_dir = std::env::var("TATIC_PROBE_WAT").ok().map(std::path::PathBuf::from);
++    if let Some(d) = &wat_dir {
++        std::fs::create_dir_all(d).unwrap();
++    }
++    let n_rows = rows.len();
++    for (id, term) in rows {
++        let label = id.clone();
++        let wat_dir = wat_dir.clone();
++        let out = std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn(move || {
++                use crate::gate::{gate_within, MAX_GATE_WORK};
++                let mut s = TermStore::new();
++                let Ok(h) = crate::lang::syntax::parse(&mut s, &term) else { return format!("g1\t{id}\tparse-error") };
++                crate::jit::compile::DIRECT.set(id.starts_with("g1:d:"));
++                let before = crate::jit::compile::CURRIED.get();
++                let Ok(c) = crate::jit::compile::compile_specialised_why(&s, h) else {
++                    return format!("g1\t{id}\tdeclined\treading={}", closures(&s, h).is_some());
++                };
++                let curried = crate::jit::compile::CURRIED.get() - before;
++                let form = if c.specialised.is_none() { "source" } else if curried > 0 { "curried" } else { "specialised" };
++                let frag = c.frag;
++                if let Some(d) = &wat_dir {
++                    std::fs::write(d.join(format!("{}.wat", id.replace(':', "_"))), frag.wat()).unwrap();
++                }
++                let sp_store;
++                let (ps, pt) = match c.specialised {
++                    Some((st, pt)) => {
++                        sp_store = st;
++                        (&sp_store, pt)
++                    }
++                    None => (&s, h),
++                };
++                let table = tatic_wasm::wasm::table();
++                let w0 = tatic_kernel::work();
++                let v = gate_within(MAX_GATE_WORK, table, ps, pt, &frag);
++                let work = tatic_kernel::work() - w0;
++                let (verdict, build, check) = match &v {
++                    Verdict::Accepted => {
++                        let (ok, b, k) = super::gate::gate_work(ps, pt, &frag);
++                        (if ok { "Accepted" } else { "Accepted?" }.to_string(), b.to_string(), k.to_string())
++                    }
++                    Verdict::Rejected(layer, _) => (format!("Rejected({layer:?})"), "-".into(), "-".into()),
++                    Verdict::NotCovered(_) => ("NotCovered".into(), "-".into(), "-".into()),
++                };
++                let reach = closures(ps, pt);
++                let (npos, wide) = reach.as_ref().map_or((0, 0), |r| (r.positions.terms.len(), r.sites.iter().flatten().filter(|d| d.width >= 3).count()));
++                let nest = reach.as_ref().map_or("-".to_string(), |r| u8::from(r.nest).to_string());
++                // a golden reject is compiled and gated only, as in golden_wat.rs: one of them diverges on every argument
++                if id.starts_with("golden:") {
++                    return format!(
++                        "g1\t{id}\t{form}\t{curried}\t{verdict}\t{work}\t{build}\t{check}\t{}\t{npos}\t{wide}\t-\t-\t-\tnest={nest}\t-",
++                        frag.tables.len()
++                    );
++                }
++                // the installed answers against the interpreter's, on the engine's own sample battery
++                let mut jit = JitEngine::new();
++                let (mut bad, mut n, mut hasher) = (0, 0, std::collections::hash_map::DefaultHasher::new());
++                for sample in crate::jit::sample_arg_vectors(frag.arity) {
++                    let got = jit.apply(&s, h, &sample);
++                    let want = crate::lang::eval::apply_term(&s, h, &sample);
++                    n += 1;
++                    bad += usize::from(got != want);
++                    format!("{got:?}").hash(&mut hasher);
++                }
++                let inst = jit.is_kernel_verified(h);
++                format!(
++                    "g1\t{id}\t{form}\t{curried}\t{verdict}\t{work}\t{build}\t{check}\t{}\t{npos}\t{wide}\t{inst}\t{bad}/{n}\t{:x}\tnest={nest}\t-",
++                    frag.tables.len(),
++                    hasher.finish()
++                )
++            })
++            .unwrap()
++            .join()
++            .unwrap_or_else(|_| format!("g1\t{label}\tpanicked"));
++        println!("{out}");
++    }
++    println!("probe rows: {n_rows}");
++}
+diff --git a/crates/tatic/src/gate/tests/replay.rs b/crates/tatic/src/gate/tests/replay.rs
+index b47c423a..562a7017 100644
+--- a/crates/tatic/src/gate/tests/replay.rs
++++ b/crates/tatic/src/gate/tests/replay.rs
+@@ -23,7 +23,7 @@ fn cell(s: &str) -> String {
+ /// term that installs (the specialised one if any, else the source); the last cell is then `\t<form>\t<tree>\t<steps>`,
+ /// the form installed, the tree size of the specialiser's term (0 for an empty trace) and the length of its trace, and
+ /// empty otherwise.
+-fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, String, u64, usize, String) {
++fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, String, u64, usize, String, String) {
+     let (text, want) = (text.to_string(), want.to_string());
+     std::thread::Builder::new()
+         .stack_size(tatic_kernel::CHECK_STACK)
+@@ -49,20 +49,28 @@ fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, Strin
+             } else {
+                 try_compile(&s, h).map(|frag| (s, h, frag))
+             };
+-            let Some((s, h, frag)) = compiled else { return ("NotCompiled".into(), String::new(), 0, 0, tail) };
++            let Some((s, h, frag)) = compiled else {
++                tail.push_str("\tcurried=0\tnest=-\ttables=-");
++                return ("NotCompiled".into(), String::new(), 0, 0, tail, String::new());
++            };
++            // probe (throwaway): whether the curry produced the fragment, the reading's mode, the table count
++            let curried = crate::jit::compile::CURRIED.get().min(1);
++            let nest = crate::gate::reach::closures(&s, h).map_or("-".to_string(), |r| u8::from(r.nest).to_string());
++            tail.push_str(&format!("\tcurried={curried}\tnest={nest}\ttables={}", frag.tables.len()));
++            let text = frag.wat().to_string();
+             let bytes = wat::parse_str(frag.wat()).map_or(0, |b| b.len());
+             let w0 = tatic_kernel::work();
+             let v = gate_within(budget, tatic_wasm::wasm::table(), &s, h, &frag);
+             let work = tatic_kernel::work() - w0;
+             match v {
+-                Verdict::Accepted => ("Accepted".into(), String::new(), work, bytes, tail),
+-                Verdict::Rejected(layer, why) => (format!("Rejected({layer:?})"), cell(&why), work, bytes, tail),
+-                Verdict::NotCovered(why) => ("NotCovered".into(), cell(&why), work, bytes, tail),
++                Verdict::Accepted => ("Accepted".into(), String::new(), work, bytes, tail, text),
++                Verdict::Rejected(layer, why) => (format!("Rejected({layer:?})"), cell(&why), work, bytes, tail, text),
++                Verdict::NotCovered(why) => ("NotCovered".into(), cell(&why), work, bytes, tail, text),
+             }
+         })
+         .unwrap()
+         .join()
+-        .unwrap_or_else(|_| ("Panicked".into(), String::new(), 0, 0, String::new()))
++        .unwrap_or_else(|_| ("Panicked".into(), String::new(), 0, 0, String::new(), String::new()))
+ }
+ 
+ /// Writes `hash\tverdict\treason\twork\twasm_bytes` (and, through the pipeline, `\tform\ttree\tsteps`) for each row of `TATIC_REPLAY_IN` (the hash first, the printed term
+@@ -75,10 +83,15 @@ fn census_replay() {
+     let budget = std::env::var("TATIC_REPLAY_BUDGET").map_or(MAX_GATE_WORK, |b| b.parse().expect("TATIC_REPLAY_BUDGET is a number"));
+     let pipeline = std::env::var_os("TATIC_REPLAY_PIPELINE").is_some();
+     let mut out = std::io::BufWriter::new(std::fs::File::create(&output).unwrap());
++    let wat_dir = std::path::Path::new(&output).parent().unwrap().join("wat");
++    std::fs::create_dir_all(&wat_dir).unwrap();
+     let mut rows = 0;
+     for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
+         let (hash, term) = (line.split('\t').next().unwrap(), line.rsplit('\t').next().unwrap());
+-        let (verdict, why, work, bytes, tail) = replay(term, hash, budget, pipeline);
++        let (verdict, why, work, bytes, tail, text) = replay(term, hash, budget, pipeline);
++        if !text.is_empty() {
++            std::fs::write(wat_dir.join(format!("{hash}.wat")), text).unwrap();
++        }
+         writeln!(out, "{hash}\t{verdict}\t{why}\t{work}\t{bytes}{tail}").unwrap();
+         out.flush().unwrap();
+         rows += 1;
+@@ -93,11 +106,14 @@ fn a_pipeline_replay_gates_the_term_the_pipeline_installs() {
+     let mut s = TermStore::new();
+     let h = crate::support::samples::over_application_pap_producing_root(&mut s);
+     let (text, hex) = (crate::lang::syntax::print(&s, h), h.to_hex().as_str().to_string());
+-    let (verdict, why, work, bytes, tail) = replay(&text, &hex, MAX_GATE_WORK, true);
++    let (verdict, why, work, bytes, tail, wat) = replay(&text, &hex, MAX_GATE_WORK, true);
++    assert!(wat.starts_with("(module"), "{wat:?}");
+     assert_eq!((verdict.as_str(), why.as_str()), ("Accepted", ""));
+     assert!(tail.starts_with("\tspecialised\t") && tail != "\tspecialised\t0", "{tail:?}");
+     let steps = crate::jit::specialise::specialise(&s, h).trace.len();
+-    assert_eq!(tail.split('\t').count(), 4, "form, tree and trace length: {tail:?}");
+-    assert_eq!(tail.rsplit('\t').next(), Some(steps.to_string().as_str()), "{tail:?}");
++    assert_eq!(tail.split('\t').count(), 7, "form, tree, trace length and the three probe cells: {tail:?}");
++    assert_eq!(tail.split('\t').nth(3), Some(steps.to_string().as_str()), "{tail:?}");
++    let last: Vec<&str> = tail.split('\t').skip(4).collect();
++    assert!(last[0].starts_with("curried=") && last[1].starts_with("nest=") && last[2].starts_with("tables="), "{tail:?}");
+     assert!(work > 0 && bytes > 0, "work {work}, bytes {bytes}");
+ }
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 8e5d4b7f..6f7759b7 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -364,7 +364,7 @@ impl Default for JitEngine {
+     }
+ }
+ 
+-fn sample_arg_vectors(arity: usize) -> Vec<Vec<i64>> {
++pub(crate) fn sample_arg_vectors(arity: usize) -> Vec<Vec<i64>> {
+     // Small cartesian-ish sample set, capped so verification stays cheap
+     // even for higher-arity functions.
+     let mut out = Vec::new();
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index 308bc573..c8ef3e4d 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -492,6 +492,9 @@ pub fn compile_specialised(store: &TermStore, h: Hash) -> Option<Compiled> {
+ /// `compile_specialised`, naming why it declined: the furthest any attempt got (the specialised base, `h`, and the curry
+ /// of each), so a term whose only compilable form needs too many tables reads `TableCap` whatever the other attempts said.
+ pub fn compile_specialised_why(store: &TermStore, h: Hash) -> Result<Compiled, Decline> {
++    if DIRECT.get() {
++        return try_compile_why(store, h).map(|frag| Compiled { frag, specialised: None });
++    }
+     compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
+ }
+ 
+@@ -535,8 +538,16 @@ fn compile_curried(store: &TermStore, base: Hash) -> Result<Compiled, Decline> {
+         return Err(Decline::Bug);
+     }
+     let frag = try_compile_why(&c.store, c.term)?;
++    CURRIED.set(CURRIED.get() + 1);
+     Ok(Compiled { frag, specialised: Some((c.store, c.term)) })
+ }
+ 
++thread_local! {
++    /// Probe (throwaway): how many compiles of this thread ended by `compile_curried`.
++    pub(crate) static CURRIED: Cell<usize> = const { Cell::new(0) };
++    /// Probe (throwaway): `compile_specialised_why` compiles the term as it is (no specialiser, no curry).
++    pub(crate) static DIRECT: Cell<bool> = const { Cell::new(false) };
++}
++
+ #[cfg(test)]
+ mod tests;
+diff --git a/crates/tatic/tests/compile_fuzz.rs b/crates/tatic/tests/compile_fuzz.rs
+index 728db980..70c583ad 100644
+--- a/crates/tatic/tests/compile_fuzz.rs
++++ b/crates/tatic/tests/compile_fuzz.rs
+@@ -358,6 +358,9 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
+             );
+         }
+         assert_eq!(jit.stats.verification_failures, 0, "seed={seed}: the gate rejected a term, or a sample disagreed: {:?}", jit.stats);
++        if let Ok(c) = compile::compile_specialised_why(&s, term) {
++            eprintln!("tables\tover_application\t{seed}\t{}", c.frag.tables.len());
++        }
+         match compile::compile_specialised_why(&s, term) {
+             Ok(c) if !jit.is_kernel_verified(term) => {
+                 let (gs, gh) = c.specialised.as_ref().map_or((&s, term), |(s2, h2)| (s2, *h2));
+@@ -472,6 +475,7 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
+         }
+         let c = compile::compile_specialised(&s, h);
+         if let Some(c) = &c {
++            eprintln!("tables\tspecialisation\t{seed}\t{}", c.frag.tables.len());
+             compiled += 1;
+             if c.specialised.is_some() {
+                 compiled_specialised += 1;

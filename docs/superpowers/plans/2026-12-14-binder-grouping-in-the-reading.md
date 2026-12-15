@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Binder grouping in the reading: implementation plan
