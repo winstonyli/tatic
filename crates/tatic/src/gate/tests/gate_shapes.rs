@@ -74,7 +74,7 @@ fn every_shape_has_its_answer() {
         let h = crate::lang::syntax::parse(&mut s, src).unwrap_or_else(|e| panic!("{name}: {e}"));
         let got = match closures(&s, h) {
             None => Expect::Declined,
-            Some(r) if r.nest => Expect::Nested,
+            Some(r) if r.values.iter().all(|&g| r.positions.counts[g] == 1) => Expect::Nested,
             Some(_) => Expect::Flat,
         };
         assert_eq!(got, want, "{name}: {src}");
@@ -84,12 +84,15 @@ fn every_shape_has_its_answer() {
 /// The check is the gate's own: it names none of the builder, the lowering or the IR's flow (`testing/independence.rs`).
 #[test]
 fn the_width_check_shares_no_code_with_the_builder() {
-    crate::testing::independence::assert_independent(
-        "gate/reach.rs",
-        include_str!("../reach.rs"),
-        &["compile", "lower_wat", "ir", "used_as_bare_value"],
-        &["jit::shape", "lang::term"],
-    );
+    let shared = ["jit::shape", "lang::term"];
+    // the scan is a child module of the reading: of its parent it names the reading's state and its step budget alone
+    let scan = [shared.as_slice(), &["Slots", "WALK_STEPS"]].concat();
+    for (file, src, allowed) in [
+        ("gate/reach.rs", include_str!("../reach.rs"), shared.as_slice()),
+        ("gate/reach/scan.rs", include_str!("../reach/scan.rs"), scan.as_slice()),
+    ] {
+        crate::testing::independence::assert_independent(file, src, &["compile", "lower_wat", "ir", "used_as_bare_value"], allowed);
+    }
     // That region ends at `#[cfg(test)] mod tests`: the reading sits above it, or it is not checked.
     let lines: Vec<&str> = include_str!("../reach.rs").lines().collect();
     let reading = lines.iter().position(|l| l.contains("fn closures(")).expect("reach.rs#closures");

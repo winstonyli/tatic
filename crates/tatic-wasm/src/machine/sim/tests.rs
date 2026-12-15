@@ -17,7 +17,7 @@ fn iff(cmp: &str, a: Box<Src<'static>>, b: Box<Src<'static>>, t: Box<Src<'static
 /// word and `args`).
 fn app_(head: Box<Src<'static>>, args: Vec<Src<'static>>, members: Vec<usize>) -> Src<'static> {
     let class = Dispatch { width: args.len() + 1, members };
-    Src::apply(crate::wasm::table(), *head, args, vec![class], false).unwrap()
+    Src::apply(crate::wasm::table(), *head, args, vec![class]).unwrap()
 }
 
 /// The table list of the width rule, for the tests: table `w` holds the `Pointer` records of width `w`, for every width

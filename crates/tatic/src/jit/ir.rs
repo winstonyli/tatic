@@ -78,6 +78,7 @@ impl Node {
     }
 
     /// `children`, mutably, in the same order.
+    #[cfg(test)]
     pub(crate) fn children_mut(&mut self) -> Vec<&mut Node> {
         match self {
             Node::Lit(_) | Node::Read(_) | Node::MakeClosure { .. } => vec![],
@@ -96,6 +97,7 @@ impl Module {
     }
 
     /// `funcs`, mutably, in the same order.
+    #[cfg(test)]
     pub(crate) fn funcs_mut(&mut self) -> Vec<&mut Func> {
         std::iter::once(&mut self.entry).chain(self.combinators.iter_mut()).collect()
     }

@@ -76,9 +76,10 @@ impl tatic_kernel::Escape for Verdict {
 /// self-reference, its record's `width` and `env` (the width `width_check` has passed against the term) and the captures
 /// of its body (`Positions::caps`), the module's records (a callee's `EnvAccess`), the module's positions (`reach::closures`'s
 /// numbering: the closure words are table values, no closure call can reach a closure the call's class lacks) with the
-/// function's own `owner` position and the classes of its closure calls, in emission order (`Reach::sites`), whether
-/// closure calls are read nested (`Reach::nest`), and the counters of the lambda occurrences and closure calls read so far
-/// (the walk's order: each lambda occurrence is the owner's next one, each call draws its class right after its arguments).
+/// function's own `owner` position and the classes of its closure calls, in emission order (`Reach::sites`), which of its
+/// closure calls are read nested (`Reach::nested`, one per call in the walk's order), and the counters of the lambda
+/// occurrences and closure calls read so far (the walk's order: each lambda occurrence is the owner's next one, each call
+/// draws its form before its arguments and its class right after them).
 struct Reading<'a, 't> {
     table: &'t Table,
     store: &'a TermStore,
@@ -91,9 +92,10 @@ struct Reading<'a, 't> {
     positions: &'a Positions,
     owner: usize,
     sites: &'a [Dispatch],
-    nest: bool,
+    nested: &'a [bool],
     next_occurrence: Cell<usize>,
     next_site: Cell<usize>,
+    next_form: Cell<usize>,
 }
 
 /// The module position of the lambda occurrence `h` the reading meets next in the owner's body, which must be the term
@@ -109,20 +111,21 @@ fn next_class(rd: &Reading<'_, '_>) -> Option<Dispatch> {
     rd.sites.get(rd.next_site.replace(rd.next_site.get() + 1)).cloned()
 }
 
-/// `head` applied to `hs`: each argument is read, then the call's class is drawn (nested: one after each argument, as the
-/// lowering emits one `call_indirect` per hop; flat: one after the last).
+/// `head` applied to `hs`: the call's form is drawn, each argument is read, then the call's class (nested: one after each
+/// argument, as the lowering emits one `call_indirect` per hop; flat: one after the last).
 fn apply<'t>(rd: &Reading<'_, 't>, head: Src<'t>, hs: Vec<Hash>) -> Option<Src<'t>> {
+    let nested = *rd.nested.get(rd.next_form.replace(rd.next_form.get() + 1))?;
     let (mut args, mut classes) = (vec![], vec![]);
     for a in hs {
         args.push(parse(rd, a)?);
-        if rd.nest {
+        if nested {
             classes.push(next_class(rd)?);
         }
     }
-    if !rd.nest {
+    if !nested {
         classes.push(next_class(rd)?);
     }
-    Src::apply(rd.table, head, args, classes, rd.nest)
+    Src::apply(rd.table, head, args, classes)
 }
 
 /// The variable `v` of the function's scope as a source: a parameter is slot `width - 1 - v` (de Bruijn 0 is the last
@@ -190,9 +193,12 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
         // read in the caller and passed first; past its arity, the result is called. A `Pointer` callee takes one env
         // word, `wrap(Record caps)`, as the lowering's `push_closure_env` pushes it, where a `Direct` callee takes each
         // capture
-        Shape::CombinatorCall { root, arity: callee, args: mut hs } => {
+        Shape::CombinatorCall { root, arity: chain, args: mut hs } => {
             let pos = occurrence(rd, root)?;
-            let (_, caps) = captures(rd, pos)?;
+            let (callee, caps) = captures(rd, pos)?;
+            // a lambda head takes as many parameters as it has arguments up to its chain, a `Rec` its whole chain
+            let want = if matches!(rd.store.resolve(root), crate::lang::term::Term::Abs(_)) { chain.min(hs.len()) } else { chain };
+            (callee == want).then_some(())?;
             let env = rd.records.get(pos).copied().flatten()?.env;
             let lead = match env {
                 EnvAccess::Direct => caps,
@@ -219,8 +225,8 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
 /// table and the gate's reading (`reach.positions` and `sites`) alone, never from the `Ins` list, so a lowering bug
 /// cannot cancel itself. `owner` is `h`'s module position: its lambda occurrences are the owner's next ones in the walk's
 /// order, and `sites` are the classes of its closure calls in emission order (`Reach::sites[owner]`), every one of which
-/// the reading must draw (a count that disagrees is `None`). `nest` is `Reach::nest`: each closure call is read as
-/// one-argument `Apply`s, as `compile::build` nests a unary module's. Closures are read always (a row a constructor
+/// the reading must draw (a count that disagrees is `None`). `nested` is `Reach::nested[owner]`: each closure call it
+/// names is read as one-argument `Apply`s, as `compile::build` nests it. Closures are read always (a row a constructor
 /// needs that the table lacks makes the term unread).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn source_fn<'s>(
@@ -232,7 +238,7 @@ pub(crate) fn source_fn<'s>(
     owner: usize,
     positions: &Positions,
     sites: &[Dispatch],
-    nest: bool,
+    nested: &[bool],
 ) -> Option<Box<SrcFn<'s>>> {
     let (arity, body, is_rec) = peel_at(store, h, *positions.counts.get(owner)?)?;
     let caps = positions.caps.get(owner)?.as_slice();
@@ -248,12 +254,14 @@ pub(crate) fn source_fn<'s>(
         positions,
         owner,
         sites,
-        nest,
+        nested,
         next_occurrence: Cell::new(0),
         next_site: Cell::new(0),
+        next_form: Cell::new(0),
     };
     let src = parse(&rd, body)?;
-    (rd.next_site.get() == sites.len() && positions.pos(owner, rd.next_occurrence.get()).is_none()).then_some(())?;
+    (rd.next_site.get() == sites.len() && rd.next_form.get() == nested.len() && positions.pos(owner, rd.next_occurrence.get()).is_none())
+        .then_some(())?;
     let w = Machine { n: N, fw: 0, table };
     Some(src_fn(w, src))
 }
@@ -396,7 +404,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
         fns.push(match (rec, sources[p]) {
             (None, _) => None,
             (Some(_), None) => return Err(Verdict::NotCovered(format!("the record at position {p} has no source term"))),
-            (Some(r), Some(t)) => match source_fn(table, store, t, r, &records, p, &reach.positions, &reach.sites[p], reach.nest) {
+            (Some(r), Some(t)) => match source_fn(table, store, t, r, &records, p, &reach.positions, &reach.sites[p], &reach.nested[p]) {
                 Some(f) => Some(f),
                 None => return Err(Verdict::NotCovered(format!("position {p} is outside what the source reading takes"))),
             },

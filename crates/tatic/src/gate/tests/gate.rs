@@ -808,7 +808,7 @@ pub(super) fn checked(s: &TermStore, h: Hash) -> Option<Built> {
 /// module whose closure calls may reach another width, which the gate's reading declines.
 pub(super) fn unchecked(s: &TermStore, h: Hash) -> Option<Built> {
     let positions = crate::gate::reach::positions(s, h)?;
-    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions)?;
+    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions, &[])?;
     let sites = crate::testing::width_reach::by_width(&m);
     Some((m, sources, sites))
 }
@@ -829,7 +829,7 @@ pub(super) fn lowered_with(src: &str, builder: fn(&TermStore, Hash) -> Option<Bu
 
 /// Whether the gate reads the module's closure calls nested (`Reach::nest`); false too when it cannot read the term.
 pub(super) fn nests(s: &TermStore, h: Hash) -> bool {
-    crate::gate::reach::closures(s, h).is_some_and(|r| r.nest)
+    crate::gate::reach::closures(s, h).is_some_and(|r| r.nested.iter().flatten().all(|&n| n))
 }
 
 /// m6: with every closure value at arity 1, `build` nests `f 1 2` as `(f 1) 2` and the gate reads it as nested `Apply`s.

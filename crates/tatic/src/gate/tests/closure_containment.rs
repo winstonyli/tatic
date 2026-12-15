@@ -7,7 +7,7 @@ use super::baseline::census;
 use super::gate_shapes::SHAPES;
 use crate::lang::term::{Hash, TermStore};
 use crate::gate::reach::closures;
-use crate::testing::closure_trace::{check, grid, Checked};
+use crate::testing::closure_trace::{check, grid, inputs, Checked};
 
 /// The arguments a term is run on: the values the fixtures branch on (`1000` is the guard most of them test).
 const VALS: [i64; 5] = [0, 1, 3, 7, 1000];
@@ -31,7 +31,7 @@ fn contained(s: TermStore, h: Hash, fuel: usize) -> Result<Option<Checked>, Stri
         .spawn(move || {
             let Some(reach) = closures(&s, h) else { return Ok(None) };
             let k = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
-            check(&s, h, &reach, &grid(k, &VALS), fuel)
+            check(&s, h, &reach, &grid(k, &inputs(&s, h, &VALS, 6)), fuel)
         })
         .unwrap()
         .join()
@@ -53,11 +53,12 @@ fn every_closure_call_the_interpreter_makes_on_a_fixture_is_in_its_sites_class()
             Some(c) => {
                 read += 1;
                 calls += c.calls;
-                bad.extend(c.violations.into_iter().map(|v| format!("{name}: {v:?}")));
+                bad.extend(c.violations.iter().map(|v| format!("{name}: {v:?}")));
+                bad.extend(c.width_violations.iter().map(|v| format!("{name}: {v}")));
             }
         }
     }
-    assert!(bad.is_empty(), "a closure call entered a lambda its site's class lacks:\n{}", bad.join("\n"));
+    assert!(bad.is_empty(), "a closure call entered a lambda its site's class lacks, or a width the form does not give:\n{}", bad.join("\n"));
     assert!(read > 0 && calls > 0, "{read} terms read, {calls} closure calls observed: the check saw nothing");
     println!("closure_containment fixtures: {read} terms read, {calls} closure calls, 0 violations");
 }
@@ -86,11 +87,12 @@ fn every_closure_call_the_interpreter_makes_on_a_generated_term_is_in_its_sites_
             if let Some(c) = contained(s, h, 50_000).unwrap_or_else(|e| panic!("{name}: {e}")) {
                 read += 1;
                 calls += c.calls;
-                bad.extend(c.violations.into_iter().map(|v| format!("{name}: {v:?}")));
+                bad.extend(c.violations.iter().map(|v| format!("{name}: {v:?}")));
+                bad.extend(c.width_violations.iter().map(|v| format!("{name}: {v}")));
             }
         }
     }
-    assert!(bad.is_empty(), "a closure call entered a lambda its site's class lacks:\n{}", bad.join("\n"));
+    assert!(bad.is_empty(), "a closure call entered a lambda its site's class lacks, or a width the form does not give:\n{}", bad.join("\n"));
     assert!(read > 0 && calls > 0, "{read} terms read, {calls} closure calls observed: the check saw nothing");
     println!("closure_containment generated: {read} of {} terms read, {calls} closure calls, 0 violations", 2 * SEEDS);
 }
@@ -104,7 +106,7 @@ fn census_containment() {
     let input = std::env::var("TATIC_TRACE_IN").expect("TATIC_TRACE_IN is not set");
     let fuel = std::env::var("TATIC_TRACE_FUEL").map_or(20_000, |f| f.parse().expect("TATIC_TRACE_FUEL is a number"));
     let (mut rows, mut declined, mut huge, mut runs, mut finished, mut calls) = (0, 0, 0, 0, 0, 0);
-    let (mut violations, mut mismatches) = (0, 0);
+    let (mut violations, mut mismatches, mut widths) = (0, 0, 0);
     for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
         let (hash, term) = (line.split('\t').next().unwrap(), line.rsplit('\t').next().unwrap());
         let mut s = TermStore::new();
@@ -126,6 +128,10 @@ fn census_containment() {
                 runs += c.runs;
                 finished += c.finished;
                 calls += c.calls;
+                for w in &c.width_violations {
+                    widths += 1;
+                    println!("WIDTH {hash}: {w}\n  {term}");
+                }
                 for v in &c.violations {
                     violations += 1;
                     println!("VIOLATION {hash} args {:?}: owner {} site {} entered {}, class {:?}\n  {term}", v.args, v.call.owner, v.call.ordinal, v.call.callee, v.class);
@@ -138,8 +144,9 @@ fn census_containment() {
         }
     }
     println!(
-        "census_containment: {rows} terms, {declined} declined by the reading, {huge} too large for the tree, {runs} runs ({finished} finished within {fuel} steps), {calls} closure calls observed, {violations} violations, {mismatches} mapping or result mismatches"
+        "census_containment: {rows} terms, {declined} declined by the reading, {huge} too large for the tree, {runs} runs ({finished} finished within {fuel} steps), {calls} closure calls observed, {violations} violations, {widths} width violations, {mismatches} mapping or result mismatches"
     );
     assert_eq!(violations, 0, "the reading's class lacks a lambda the interpreter entered");
+    assert_eq!(widths, 0, "a site's form gives a width its callee does not take");
     assert_eq!(mismatches, 0, "the tree and the reading, or the tree and lang::eval, disagree");
 }

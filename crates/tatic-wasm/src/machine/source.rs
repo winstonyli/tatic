@@ -48,19 +48,20 @@ impl<'t> Src<'t> {
         Some(Src::If(Box::new(Src::op(t, cmp, 0, vec![a, b])?), Box::new(then), Box::new(els)))
     }
 
-    /// `head` applied to `args`: one `Apply` over the site's class (`classes[0]`), or, when `nest`, one per argument
-    /// (`(f a) b`, as `compile::build` nests a unary module's calls), over `classes[j]` for argument `j`. `None` if `t`
-    /// lacks the `shr_u` word row or the `wrap` unary row it reads, or `classes` is not one class per `Apply` (a class
-    /// whose width is not the env word plus that call's arguments is the caller's to refuse, not read here).
-    pub fn apply(t: &'t Table, head: Src<'t>, args: Vec<Src<'t>>, classes: Vec<Dispatch>, nest: bool) -> Option<Self> {
+    /// `head` applied to `args`: one `Apply` over the site's class when it has one class (`classes[0]`), or, with one class
+    /// per argument, one per argument (`(f a) b`, as `compile::build` nests a call the reading nests), over `classes[j]`
+    /// for argument `j`. `None` if `t` lacks the `shr_u` word row or the `wrap` unary row it reads, or `classes` is
+    /// neither (a class whose width is not the env word plus that call's arguments is the caller's to refuse, not read
+    /// here).
+    pub fn apply(t: &'t Table, head: Src<'t>, args: Vec<Src<'t>>, classes: Vec<Dispatch>) -> Option<Self> {
         let shr_u = t.row("shr_u").filter(|r| r.class == Class::Word)?;
         let wrap = t.row("wrap").filter(|r| r.class == Class::Unary)?;
         let call = |head, args, class| Src::Apply { head: Box::new(head), args, class, shr_u, wrap };
-        if nest {
-            (classes.len() == args.len()).then(|| args.into_iter().zip(classes).fold(head, |f, (a, d)| call(f, vec![a], d)))
-        } else {
+        if classes.len() == 1 {
             let [class] = <[Dispatch; 1]>::try_from(classes).ok()?;
             Some(call(head, args, class))
+        } else {
+            (classes.len() == args.len()).then(|| args.into_iter().zip(classes).fold(head, |f, (a, d)| call(f, vec![a], d)))
         }
     }
 

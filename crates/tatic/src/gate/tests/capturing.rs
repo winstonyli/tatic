@@ -98,12 +98,12 @@ fn a_capture_gap_reads_by_free_vars_rank() {
 }
 
 /// `compile::build`, but every environment is laid out in the reverse of the reading's order (a builder that takes its own
-/// capture order, here a reversed copy of `Positions::caps`). No call is nested: the test's term has no closure call.
+/// capture order, here a reversed copy of `Positions::caps`).
 fn reversed_layout(s: &TermStore, h: crate::lang::term::Hash) -> Option<Built> {
     let reach = crate::gate::reach::closures(s, h)?;
     let mut positions = reach.positions.clone();
     positions.caps.iter_mut().for_each(|c| c.reverse());
-    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions)?;
+    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions, &reach.nested)?;
     Some((m, sources, reach.sites))
 }
 

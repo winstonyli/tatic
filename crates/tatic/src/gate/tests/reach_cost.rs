@@ -38,8 +38,8 @@ fn a_chain_of_nested_lambdas_merges_the_free_indices_of_each_node_once() {
         let (cost, peeled) = read_costs(chain_term(d));
         let (memo, steps) = cost.expect("the chain is read");
         assert!((d..=4 * d + 16).contains(&memo), "d={d}: {memo} terms merged");
-        // the walk's 2 d, and one step a level for the second capture each level's call holds
-        assert!(steps <= 4 * d + 64, "d={d}: {steps} steps");
+        // the scan's 2 d, its solver's 8 d, the walk's 2 d, and one step a level for the second capture each level's call holds
+        assert!(steps <= 14 * d + 64, "d={d}: {steps} steps");
         assert!(peeled <= 6 * d + 64, "d={d}: {peeled} binders looked at");
     }
 }

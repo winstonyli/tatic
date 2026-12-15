@@ -174,10 +174,7 @@ impl<'a> Combinators<'a> {
 /// for the tables the lowering prints (`Reach::sites`).
 pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>, Reach)> {
     let reach = reach::closures(store, h)?;
-    let (mut module, sources) = build_unchecked(store, h, &reach.positions)?;
-    if reach.nest {
-        module.funcs_mut().into_iter().for_each(|f| nest_calls(&mut f.body));
-    }
+    let (module, sources) = build_unchecked(store, h, &reach.positions, &reach.nested)?;
     Some((module, sources, reach))
 }
 
@@ -187,32 +184,29 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Optio
 /// slot) is the gate's numbering, not the order it is built in. `None` exactly where the fragment rejects a term, or the
 /// numbering does not fit it, but for the closure width rule: the IR of a term whose closure calls may reach a closure
 /// of another width comes back, and the tests lower it to hand the gate such a module (`gate/tests/gate_reach.rs`).
-pub(crate) fn build_unchecked(store: &TermStore, h: Hash, positions: &Positions) -> Option<(ir::Module, Vec<Option<Hash>>)> {
+pub(crate) fn build_unchecked(store: &TermStore, h: Hash, positions: &Positions, nested: &[Vec<bool>]) -> Option<(ir::Module, Vec<Option<Hash>>)> {
     let (arity, body, is_rec) = peel_at(store, h, *positions.counts.last()?)?;
     (positions.terms[positions.entry()] == Some(h)).then_some(())?;
     let mut reg = Combinators::new(positions);
-    let entry = build_function(store, arity, body, is_rec, &[], positions.entry(), &mut reg)?;
+    let entry = build_function(store, arity, body, is_rec, &[], positions.entry(), nested, &mut reg)?;
     let mut lifted: HashMap<usize, ir::Func> = HashMap::new();
     while let Some((h_c, pos)) = reg.pending.pop() {
         let (c_arity, c_body, c_is_rec) = peel_at(store, h_c, positions.counts[pos])?;
-        let func = build_function(store, c_arity, c_body, c_is_rec, reg.layout(pos).1, pos, &mut reg)?;
+        let func = build_function(store, c_arity, c_body, c_is_rec, reg.layout(pos).1, pos, nested, &mut reg)?;
         lifted.insert(pos, func);
     }
     let combinators = (0..positions.entry()).map(|pos| lifted.remove(&pos)).collect::<Option<Vec<_>>>()?;
     Some((ir::Module { entry, combinators }, positions.terms[..positions.entry()].to_vec()))
 }
 
-/// Every k-argument `CallUnknown` in `n` as k nested one-argument ones, `f a b` as `(f a) b`. Run only on a nested
-/// module (`Reach::nest`), where a call cannot reach a closure of another arity. The decompiler folds a call's
-/// arguments one application at a time, so the nested IR decompiles to the term the flat one did.
-fn nest_calls(n: &mut ir::Node) {
-    n.children_mut().into_iter().for_each(nest_calls);
-    if let ir::Node::CallUnknown { args, .. } = n
-        && args.len() > 1
-        && let ir::Node::CallUnknown { callee, args } = std::mem::replace(n, ir::Node::Lit(0))
-    {
-        *n = args.into_iter().fold(*callee, |f, a| ir::Node::CallUnknown { callee: Box::new(f), args: vec![a] });
+/// `callee` called on `args`: one call of all of them, or, where the reading says the call is nested, `(f a) b`, one call
+/// per argument (a call cannot then reach a closure of another arity). The decompiler folds a call's arguments one
+/// application at a time, so either decompiles to the term it was built from.
+fn call_unknown(callee: ir::Node, args: Vec<ir::Node>, nested: bool) -> ir::Node {
+    if nested {
+        return args.into_iter().fold(callee, |f, a| ir::Node::CallUnknown { callee: Box::new(f), args: vec![a] });
     }
+    ir::Node::CallUnknown { callee: Box::new(callee), args }
 }
 
 /// Everything about the function being built that stays fixed across its
@@ -228,18 +222,28 @@ struct BuildCtx<'a, 'b> {
     /// the gate's numbering of (owner, ordinal).
     owner: usize,
     registered: Cell<usize>,
+    /// The reading's form of each closure call of this function's body, in the walk's order (`Reach::nested[owner]`; a
+    /// call past the list, or no list, is read whole), and how many calls the build has met so far.
+    nested: &'b [bool],
+    calls: Cell<usize>,
 }
 
 impl BuildCtx<'_, '_> {
+    /// Whether the next closure call of this function's body is read one argument at a time.
+    fn next_call_nested(&self) -> bool {
+        self.nested.get(self.calls.replace(self.calls.get() + 1)).copied().unwrap_or(false)
+    }
+
     /// Registers `h`, the next lambda occurrence of this function's body, in `reg`.
     fn register(&self, reg: &mut Combinators, h: Hash) -> Option<usize> {
         reg.register(self.owner, self.registered.replace(self.registered.get() + 1), h)
     }
 }
 
-fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], owner: usize, reg: &mut Combinators) -> Option<ir::Func> {
+#[allow(clippy::too_many_arguments)]
+fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], owner: usize, nested: &[Vec<bool>], reg: &mut Combinators) -> Option<ir::Func> {
     let self_idx = is_rec.then_some(arity as u32);
-    let ctx = BuildCtx { store, arity, self_idx, captures, owner, registered: Cell::new(0) };
+    let ctx = BuildCtx { store, arity, self_idx, captures, owner, registered: Cell::new(0), nested: nested.get(owner).map_or(&[], Vec::as_slice), calls: Cell::new(0) };
     let body = build_node(&ctx, reg, body)?;
     Some(ir::Func { arity, is_rec, env_len: captures.len(), body })
 }
@@ -271,7 +275,8 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
         Shape::SelfCall(args) => Node::SelfCall { args: build_args(ctx, reg, &args)? },
         Shape::VarCall { var, args, .. } => {
             let callee = Node::Read(build_read(ctx, var)?);
-            Node::CallUnknown { callee: Box::new(callee), args: build_args(ctx, reg, &args)? }
+            let nested = ctx.next_call_nested();
+            call_unknown(callee, build_args(ctx, reg, &args)?, nested)
         }
         Shape::CombinatorCall { root, args, .. } => {
             let idx = ctx.register(reg, root)?;
@@ -286,10 +291,11 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
                     // itself called on the remaining arguments.
                     let env = build_env(ctx, captures)?;
                     let sat = Node::CallKnown { f: idx, env, args: build_args(ctx, reg, &args[..root_arity])? };
-                    let extra = build_args(ctx, reg, &args[root_arity..])?;
-                    Node::CallUnknown { callee: Box::new(sat), args: extra }
+                    let nested = ctx.next_call_nested();
+                    call_unknown(sat, build_args(ctx, reg, &args[root_arity..])?, nested)
                 }
-                // An under-application is declined: curry (`specialise.rs`) leaves none.
+                // The reading gives a lambda head as many parameters as it has arguments (up to its chain), so a head is
+                // never under-applied; a `Rec` that is is declined.
                 std::cmp::Ordering::Less => return None,
             }
         }

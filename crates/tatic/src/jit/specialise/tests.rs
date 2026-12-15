@@ -276,7 +276,7 @@ fn curry_rewrites_check_and_are_unary() {
         if let Some(n) = steps {
             assert_eq!(c.trace.len(), n, "{:?}", c.trace);
         }
-        assert!(crate::jit::compile::build(&c.store, c.term).expect("builds").2.nest);
+        assert!(crate::jit::compile::build(&c.store, c.term).expect("builds").2.nested.iter().flatten().all(|&n| n));
     }
     let (s, h) = parsed(typed_twice);
     assert!(crate::verify::typing::well_typed(&s, h, 0).is_some(), "the base is typable");

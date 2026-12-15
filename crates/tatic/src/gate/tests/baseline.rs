@@ -397,7 +397,7 @@ fn unread_positions(src: &str) -> Vec<usize> {
     (0..records.len())
         .filter(|&p| match (records[p], sources[p]) {
             (Some(r), Some(t)) => {
-                crate::gate::source_fn(tatic_wasm::wasm::table(), &s, t, r, &records, p, &reach.positions, &reach.sites[p], reach.nest).is_none()
+                crate::gate::source_fn(tatic_wasm::wasm::table(), &s, t, r, &records, p, &reach.positions, &reach.sites[p], &reach.nested[p]).is_none()
             }
             _ => false,
         })
