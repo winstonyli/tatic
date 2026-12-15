@@ -4,6 +4,7 @@ mod held_out;
 mod gate_mutants;
 mod gate_reach;
 pub(crate) mod gate_shapes;
+mod untyped_slice;
 mod reach_cost;
 mod capturing;
 mod modules;

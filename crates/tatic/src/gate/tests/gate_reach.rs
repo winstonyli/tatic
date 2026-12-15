@@ -70,18 +70,57 @@ fn a_flat_module_of_two_widths_whose_flows_keep_them_apart_is_accepted_and_insta
     }
 }
 
+/// Which of `CROSSED` is well typed (`verify::typing`).
+const CROSSED_TYPED: [bool; 6] = [true, true, false, false, false, false];
+
+/// Each way a call reaches a closure of another width. Per case it pins: whether the term is well typed (cases 1 and 2
+/// are; 3 to 6 are not: a closure word reaches an `add` or the result, or the one `id` is used at two types); that the
+/// reading reads exactly the well-typed ones (the kind check, `reach.rs#kinds_agree`: the gate alone, without the typing
+/// gate, refuses the others); that the gate `Accepted`s the lowering of those and says `NotCovered` to a lowering of the
+/// others made from the reading without its kind check; that the `JitEngine` installs exactly the well-typed ones and
+/// answers like the interpreter on every input; and that the old by-width lowering (`unchecked`) is not accepted.
 #[test]
-fn every_way_a_call_reaches_a_closure_of_another_width_is_not_covered() {
-    for (what, src) in CROSSED {
-        let (s, h, frag) = lowered_with(src, unchecked);
-        let mut probe = TermStore::new();
-        let ph = source(&mut probe, src);
-        assert!(build(&probe, ph).is_none(), "{what}: `compile::build` accepts it, so it is not a case the gate must refuse itself");
-        let shown = format!("{:?}", frag.module);
-        assert!(closures(&s, h).is_none(), "{what}: the check shows it safe");
+fn every_way_a_call_reaches_a_closure_of_another_width_is_read_and_installed_only_when_well_typed() {
+    for ((what, src), typed) in CROSSED.iter().zip(CROSSED_TYPED) {
+        let (s, h, frag) = lowered_with(src, checked_unkinded);
+        assert_eq!(closures(&s, h).is_some(), typed, "{what}: the reading");
+        assert_eq!(build(&s, h).is_some(), typed, "{what}: `compile::build`");
+        assert_eq!(crate::verify::typing::well_typed(&s, h, 1).is_some(), typed, "{what}: well typed");
         let v = gate_big(s, h, frag);
-        assert!(matches!(&v, Verdict::NotCovered(m) if m.contains("outside what the source reading takes")), "{what}: {v:?} for {shown}");
+        if typed {
+            assert_eq!(v, Verdict::Accepted, "{what}: the compiler's lowering");
+        } else {
+            assert!(matches!(&v, Verdict::NotCovered(m) if m.contains("outside what the source reading takes")), "{what}: the gate alone: {v:?}");
+        }
+
+        let (s, h, frag) = lowered_with(src, unchecked);
+        let v = gate_big(s, h, frag);
+        assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, _) | Verdict::NotCovered(_)), "{what}: the by-width lowering: {v:?}");
+
+        let mut s = TermStore::new();
+        let h = source(&mut s, src);
+        let mut jit = JitEngine::new();
+        for x in [-1000i64, -1, 0, 1, 7, 1000] {
+            let (got, want) = (jit.apply(&s, h, &[x]), crate::lang::eval::apply_term(&s, h, &[x]));
+            assert!(same(&got, &want), "{what} at {x}: jit {got:?} vs eval {want:?}");
+        }
+        assert_eq!(jit.stats.compiled, u64::from(typed), "{what}: {:?}", jit.stats);
     }
+}
+
+/// The compiler's build from the reading without its kind check (`closures_unkinded`): the module the marks refuse, for
+/// the checking gate.
+pub(super) fn checked_unkinded(s: &TermStore, h: crate::lang::term::Hash) -> Option<super::gate::Built> {
+    let reach = crate::gate::reach::closures_unkinded(s, h)?;
+    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &reach.positions, &reach.nested)?;
+    Some((m, sources, reach.sites))
+}
+
+pub(super) type Answer = Result<i64, crate::lang::eval::EvalError>;
+
+/// Both answers agree: equal values, or both fail (the JIT traps where the evaluator names the error).
+pub(super) fn same(a: &Answer, b: &Answer) -> bool {
+    a == b || (a.is_err() && b.is_err())
 }
 
 /// A call whose table is swapped in the accepted module's code reaches the wrong width's set (or a table past the list): the gate refuses it.

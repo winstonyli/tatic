@@ -732,3 +732,91 @@ fn a_module_forged_for_an_open_entry_is_never_accepted() {
         assert!(!matches!(v, Verdict::Accepted), "{what}: a forged module for the open entry {open_in} is accepted");
     }
 }
+
+/// One module with a call of two arguments read whole (`(f n 1)`, a closure of two parameters) and one read an argument at
+/// a time (`(c n 2)`, a closure of one parameter that returns another): the form is per call, so the gate accepts it.
+const FLAT_BESIDE_NESTED: &str =
+    "(lam (n) (let (f (lam (a b) (sub a (add b n)))) (let (c (lam (x) (let (z (lam (y) (add x (mul y n)))) z))) (add (f n 1) (c n 2)))))";
+
+/// `src` as its reading, with the forms of each owner's closure calls.
+fn forms(src: &str) -> Vec<Vec<bool>> {
+    let mut s = TermStore::new();
+    let h = source(&mut s, src);
+    closures(&s, h).expect("read").nested
+}
+
+#[test]
+fn a_module_with_a_flat_and_a_nested_call_of_two_arguments_is_accepted() {
+    let mut s = TermStore::new();
+    let h = source(&mut s, FLAT_BESIDE_NESTED);
+    let reach = closures(&s, h).expect("read");
+    let mixed = reach.nested.iter().zip(&reach.sites).find(|(n, _)| n.contains(&true) && n.contains(&false)).expect("an owner with both forms");
+    // the flat call is one dispatch of width 3 (the env word and two arguments), the nested one two of width 2
+    assert_eq!(mixed.0, &vec![false, true]);
+    assert_eq!(mixed.1.iter().map(|d| d.width).collect::<Vec<_>>(), vec![3, 2, 2]);
+    let (s, h, frag) = lowered_with(FLAT_BESIDE_NESTED, checked);
+    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
+    let mut s = TermStore::new();
+    let h = source(&mut s, FLAT_BESIDE_NESTED);
+    super::gate::applies_like_eval(&s, h, &[&[-3], &[0], &[5], &[1000]]);
+}
+
+/// `compile::build_unchecked` from the reading with every call's form flipped, its classes by the width rule.
+fn forms_flipped(s: &TermStore, h: crate::lang::term::Hash) -> Option<super::gate::Built> {
+    let reach = closures(s, h)?;
+    let flipped: Vec<Vec<bool>> = reach.nested.iter().map(|o| o.iter().map(|n| !n).collect()).collect();
+    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &reach.positions, &flipped)?;
+    let sites = crate::testing::width_reach::by_width(&m);
+    Some((m, sources, sites))
+}
+
+/// `compile::build_unchecked` from the reading with the first closure value of two parameters given one.
+fn a_count_changed(s: &TermStore, h: crate::lang::term::Hash) -> Option<super::gate::Built> {
+    let reach = closures(s, h)?;
+    let mut positions = reach.positions.clone();
+    let g = reach.values.iter().copied().find(|&g| positions.counts[g] == 2)?;
+    positions.counts[g] = 1;
+    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions, &reach.nested)?;
+    let sites = crate::testing::width_reach::by_width(&m);
+    Some((m, sources, sites))
+}
+
+/// The grouping is the reading's: a builder that reads the calls in the other form, or gives a closure value another
+/// parameter count, hands the gate a module that is not the reading's, and the gate never accepts it.
+#[test]
+fn a_builder_that_groups_otherwise_than_the_reading_is_rejected() {
+    let (s, h, frag) = lowered_with(FLAT_BESIDE_NESTED, checked);
+    assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
+    let (s, h, frag) = lowered_with(FLAT_BESIDE_NESTED, forms_flipped);
+    let v = gate_big(s, h, frag);
+    assert!(matches!(&v, Verdict::Rejected(..)), "forms flipped: {v:?}");
+    let mut s = TermStore::new();
+    let h = source(&mut s, FLAT_BESIDE_NESTED);
+    // with one parameter the lambda's body is a lambda the reading gave no position: the builder has no module at all
+    match a_count_changed(&s, h) {
+        None => {}
+        Some(_) => {
+            let (s, h, frag) = lowered_with(FLAT_BESIDE_NESTED, a_count_changed);
+            let v = gate_big(s, h, frag);
+            assert!(matches!(&v, Verdict::Rejected(..)), "a count changed: {v:?}");
+        }
+    }
+}
+
+/// A call's form is drawn before its arguments' calls (the walk's pre-order), and an over-application's after the head's
+/// own arguments: the reading lists them so, and the gate, which draws in the same order, accepts the builder's module.
+#[test]
+fn forms_follow_the_walks_pre_order() {
+    // `(g (h x 1) 2)` is read whole and holds `(h x 1)`, read an argument at a time (`h` is also called with one)
+    let inside = "(lam (x) (let (g (lam (a b) (add a b))) (let (h (lam (c d) (sub c d))) (add (g (h x 1) 2) (let (k (h x)) (k 3))))))";
+    // the head's argument `(f x 1)` is read whole; what the head returns is then called an argument at a time
+    let over = "(lam (x) (let (f (lam (a b) (add a b))) ((lam (e) (if (lt 0 e) (lam (p) (lam (q) (add p q))) (lam (p) (if (lt 0 p) (lam (q) (sub q e)) (lam (q) (mul q e)))))) (f x 1) 2 3)))";
+    for (what, src, want) in [("a call inside an argument", inside, vec![false, true, true]), ("an over-application", over, vec![false, true])] {
+        assert!(forms(src).contains(&want), "{what}: {:?}", forms(src));
+        let (s, h, frag) = lowered_with(src, checked);
+        assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "{what}");
+        let mut s = TermStore::new();
+        let h = source(&mut s, src);
+        super::gate::applies_like_eval(&s, h, &[&[-3], &[0], &[5], &[1000]]);
+    }
+}
