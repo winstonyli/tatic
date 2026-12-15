@@ -272,12 +272,10 @@ fn calling_a_closure_reached_through_a_captured_free_variable_compiles() {
 /// either. The under-applying instance keeps a constant false condition
 /// (`1 < 0`) over a never-run over-application `f 1 2`, which the
 /// specialiser folds away. In every case `f` is called at two arities
-/// (both branches are read structurally). A module whose closure values take two arguments is not
-/// unary, so `build` declines it. A closed literal is inlined by
-/// `specialise`, which leaves no closure value; a capturing one is not,
-/// and `compile_specialised` compiles the curry rewrite's unary term
-/// (`specialise.rs#curry`). One whose closure takes one argument is unary
-/// already and compiles as it is.
+/// (both branches are read structurally), so the gate's reading gives its
+/// two-binder lambda one parameter and `build` nests every call of it. A
+/// closed literal is inlined by `specialise`, which leaves no closure
+/// value; a capturing one is not, and compiles as written.
 #[test]
 fn an_inconsistently_called_parameter_matching_its_own_saturating_arity_agrees_with_the_interpreter() {
     // f's own real arity (2) matches one arm's call (`f 1 2`) exactly; the other arm is the let-bound `f 1` then `2`.
@@ -318,13 +316,13 @@ fn an_inconsistently_called_parameter_matching_its_own_under_applying_arity_agre
 #[test]
 fn a_capturing_closure_reached_through_an_inconsistently_called_parameter_agrees_with_the_interpreter() {
     // f's own captured value (`k`, from the enclosing scope) has to survive
-    // the curry's `I`-wrapped stages. Checked at two different `k` values
+    // the nested calls. Checked at two different `k` values
     // so a stale/wrong capture offset would show up as a k-independent
     // (wrong) result, not just a rejection.
     let mut s = TermStore::new();
     let top = inconsistent_arity_capturing_instance(&mut s);
 
-    let frag = crate::jit::tests::compiled_from_the_curry(&s, top);
+    let frag = crate::jit::tests::compiled_nested(&s, top);
     assert!(frag.wat().contains("call $alloc"), "creating the capturing closure should need the allocator");
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<i64, i64>(&mut store, "f").unwrap();
@@ -344,7 +342,7 @@ fn a_parameters_own_value_arriving_via_an_if_between_two_literals_still_agrees_o
     let mut s = TermStore::new();
     let top = inconsistent_arity_runtime_chosen_instance(&mut s);
 
-    let frag = crate::jit::tests::compiled_from_the_curry(&s, top);
+    let frag = crate::jit::tests::compiled_nested(&s, top);
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<i64, i64>(&mut store, "f").unwrap();
 
@@ -365,13 +363,16 @@ fn partial_application_of_a_literal_lambda_compiles() {
     // collapse it into a single 2-ary call the way curried
     // application normally would -- see
     // `curried_application_is_indistinguishable_from_multi_arg_calls`)
-    // is a genuine under-application: `try_compile` declines it and
-    // the pipeline compiles its curried form, creating one closure value
-    // that, once called with the remaining argument through the caller's
-    // own `call_indirect`, completes the call.
+    // is a genuine under-application: the reading gives the lambda one
+    // parameter (its only call passes one argument), so `try_compile`
+    // takes the term as written, creating one closure value that, once
+    // called with the remaining argument through the caller's own
+    // `call_indirect`, completes the call.
     let mut s = TermStore::new();
     let top = a_pap_non_capturing(&mut s);
-    assert!(try_compile(&s, top).is_none(), "an under-application has no node of its own");
+    let (_, _, reach) = build(&s, top).expect("builds");
+    assert!(reach.nested.iter().flatten().all(|&n| n) && reach.nested.iter().any(|o| !o.is_empty()), "{:?}", reach.nested);
+    assert!(try_compile(&s, top).is_some(), "an under-application is a call of a one-parameter closure");
 
     let frag = compile_pipeline(&s, top);
     assert_eq!(frag.arity, 0);
@@ -631,11 +632,10 @@ fn a_trace_the_checker_rejects_falls_back_to_h_and_is_counted_in_release() {
     let before = builder_bugs(BuilderBug::BadTrace);
     let c = compile_candidate(&s, h, sp).expect("h itself compiles");
     assert_eq!(builder_bugs(BuilderBug::BadTrace), before + 1);
-    // `h` is a PAP loop `try_compile` declines, so its own compile is its curry (`compile_curried`), not the candidate
-    assert!(try_compile(&s, h).is_none());
-    let own = compile_curried(&s, h).expect("h compiles curried");
-    assert_eq!(c.specialised.map(|(_, t)| t), own.specialised.map(|(_, t)| t));
-    assert_eq!(c.frag.wat(), own.frag.wat());
+    // `h` is a PAP loop the reading takes as written, so its own compile is `try_compile`'s, not the candidate
+    let own = try_compile(&s, h).expect("h compiles");
+    assert!(c.specialised.is_none());
+    assert_eq!(c.frag.wat(), own.wat());
 }
 
 #[test]
@@ -791,14 +791,15 @@ fn a_unary_module_nests_every_closure_call_in_the_ir() {
 }
 
 /// The head is lowered once, so the nesting costs no `2^k - 1` calls and has no cap: a unary module whose variable is
-/// called at two arities nests a four-argument call too, and `build` does not decline it (the gate's reading is `nest`).
+/// called at two arities nests a four-argument call too, and `build` does not decline it (the gate's reading has every
+/// call nested). The one-argument call's closure is called on, not added: a closure operand is refused by the reading.
 #[test]
 fn a_mixed_arity_unary_module_nests_a_four_argument_call() {
     let mut s = TermStore::new();
     // Every lambda's body is an `if`, so none merges with the one inside it into a wider combinator.
     let c = "(lam (c) (if (lt 0 c) (lam (d) d) (lam (d) (add d 1))))";
     let b = format!("(lam (b) (if (lt 0 b) {c} {c}))");
-    let h = source(&mut s, &format!("(let (f (lam (a) (if (lt 0 a) {b} {b}))) (add (f 1) (f 1 2 3 4)))"));
+    let h = source(&mut s, &format!("(let (f (lam (a) (if (lt 0 a) {b} {b}))) (add (let (g (f 1)) (g 2 3 4)) (f 1 2 3 4)))"));
     let (m, _, reach) = build(&s, h).expect("builds");
     assert!(reach.nested.iter().flatten().all(|&n| n), "{m:?}");
     assert_eq!(widest_unknown_call(&m), 1, "{m:?}");

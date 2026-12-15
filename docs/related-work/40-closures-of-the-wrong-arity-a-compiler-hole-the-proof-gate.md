@@ -36,7 +36,10 @@ battery the comments in `compile.rs` credited. The test
 `a_closure_of_the_wrong_arity_off_the_samples_is_not_installed` runs the
 fragment directly to show it traps, and requires the JIT to agree with
 `eval` and to decline the term for want of a proof. With the gate relaxed
-to install proof-less terms, it fails at `n = 777`.
+to install proof-less terms, it fails at `n = 777`. (Since 2026-12-15 the
+test is `a_closure_of_the_wrong_arity_off_the_samples_installs_nested`:
+the gate's reading gives the two-binder closure one parameter, every call
+is nested, nothing traps and the term installs.)
 
 A static check in the compile path would make this independent of the
 proof gate: simple types extended with arity, where an arrow records how

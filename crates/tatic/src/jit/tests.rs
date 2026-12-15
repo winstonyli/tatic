@@ -23,7 +23,7 @@ use crate::testing::test_corpus::{
 use crate::lang::term::TermStore;
 
 #[test]
-fn a_closure_of_the_wrong_arity_off_the_samples_is_not_installed() {
+fn a_closure_of_the_wrong_arity_off_the_samples_installs_nested() {
     let mut s = TermStore::new();
     let h = source(
         &mut s,
@@ -32,16 +32,15 @@ fn a_closure_of_the_wrong_arity_off_the_samples_is_not_installed() {
     // Well typed, but `g` is called with one argument everywhere and
     // bound to a two-argument closure, so the fragment dispatches at the
     // wrong arity: it traps at n = 777, which no sample reaches. Types
-    // don't see arity, so typing.rs accepts it. What keeps it out is the
-    // gate's closure reading (`gate::reach::closures`): it cannot show
-    // that no closure call reaches a closure of another width.
+    // don't see arity, so typing.rs accepts it. What makes it sound is the
+    // gate's closure reading (`gate::reach::closures`, run first by `build`):
+    // `g` is only ever called with one argument, so its lambda is read one
+    // parameter at a time and every call is nested; the code no longer traps
+    // at 777 (this pin used to assert the trap, then a compile from the curry).
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_some());
-    let c = crate::jit::compile::compile_specialised(&s, h).unwrap();
-    // Moved by the gate's reading (`reach::closures`, run first by `build`): the width-2 closure reaches `g`'s width-1 calls, so `build` declines
-    // the module and the curry compiles it; the code no longer traps at 777 (this pin used to assert the trap).
-    assert!(c.specialised.is_some());
+    let frag = compiled_nested(&s, h);
     let mut raw = JitEngine::new();
-    let (_module, f, hp) = raw.instantiate(&c.frag.wat()).unwrap();
+    let (_module, f, hp) = raw.instantiate(&frag.wat()).unwrap();
     assert_eq!(raw.invoke(f, hp, &[777]), eval::apply_term(&s, h, &[777]));
     let mut jit = JitEngine::new();
     for n in [0, 1, 776, 777, 778] {
@@ -56,11 +55,16 @@ fn an_ill_typed_branch_off_the_samples_is_not_miscompiled() {
     // at n = 777, which no sample hits.
     let mut s = TermStore::new();
     let h = source(&mut s, "(lam (n) (let (g (lam (x) (add x n))) (if (eq n 777) (add (g 1) g) n)))");
+    // The closure is an operand of `add`: the reading's number marks refuse the term (`reach.rs#kinds_agree`), so no
+    // fragment is built and the typing gate, which would refuse it too, is never asked.
+    assert!(crate::verify::typing::well_typed(&s, h, 1).is_none());
+    assert!(crate::gate::reach::closures(&s, h).is_none());
+    assert!(crate::jit::compile::compile_specialised(&s, h).is_none());
     let mut jit = JitEngine::new();
     for n in [0, 1, 776, 777, 778] {
         assert_eq!(jit.apply(&s, h, &[n]), eval::apply_term(&s, h, &[n]), "n={n}");
     }
-    assert_eq!((jit.stats.compiled, jit.stats.declined_ill_typed), (0, 1));
+    assert_eq!((jit.stats.compiled, jit.stats.declined_ill_typed, jit.stats.interpreted), (0, 0, 5));
 }
 
 #[test]
@@ -471,8 +475,8 @@ fn a_closure_created_in_a_self_call_argument_capturing_a_closure_typed_loop_para
 
 #[test]
 fn partial_application_of_a_non_capturing_root_compiles_and_is_kernel_verified() {
-    // `curry` rewrites this partial application into nested one-argument lambdas, which the gate
-    // accepts, so this gets a kernel-checked proof, not just empirical sample verification.
+    // The gate's reading takes this partial application as written (its lambda is read one parameter at a time), so
+    // this gets a kernel-checked proof, not just empirical sample verification.
     let mut s = TermStore::new();
     let top = a_pap_non_capturing(&mut s);
 
@@ -583,35 +587,35 @@ fn an_inconsistently_called_parameters_under_applying_instance_is_kernel_verifie
 }
 
 #[test]
-fn a_captured_value_through_an_inconsistently_called_parameter_installs_curried() {
-    // The curry rewrite (`specialise.rs#curry`) makes the module unary, so `build` nests every closure call and the
-    // gate proves the curried term; before s2 it compiled to curried dispatch and was declined for want of a proof.
+fn a_captured_value_through_an_inconsistently_called_parameter_installs_nested() {
+    // `f` is called with one argument and with two, so the reading gives its lambda one parameter and `build` nests
+    // every closure call of the term as written; the gate proves it (it used to install from its curry).
     let mut s = TermStore::new();
     let top = inconsistent_arity_capturing_instance(&mut s);
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, top, &[100]).unwrap(), 103);
     assert_eq!(jit.apply(&s, top, &[-7]).unwrap(), -4);
-    installs_curried(&mut jit, &s, top);
+    installs_nested(&mut jit, &s, top);
 }
 
 #[test]
-fn a_runtime_chosen_literals_own_instance_installs_curried() {
-    // As above: the curry makes the module unary, and the gate proves it.
+fn a_runtime_chosen_literals_own_instance_installs_nested() {
+    // As above: the reading gives both literals one parameter, and the gate proves the nested module.
     let mut s = TermStore::new();
     let top = inconsistent_arity_runtime_chosen_instance(&mut s);
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, top, &[1]).unwrap(), 3);
     assert_eq!(jit.apply(&s, top, &[-1]).unwrap(), -1);
-    installs_curried(&mut jit, &s, top);
+    installs_nested(&mut jit, &s, top);
 }
 
-/// `top` installed from its curried term, proved, and agreeing with the interpreter.
-fn installs_curried(jit: &mut JitEngine, s: &TermStore, top: Hash) {
-    compiled_from_the_curry(s, top);
+/// `top` installed as written, every closure call nested, proved, and agreeing with the interpreter.
+fn installs_nested(jit: &mut JitEngine, s: &TermStore, top: Hash) {
+    compiled_nested(s, top);
     for a in [-3, 0, 1, 5, 100] {
         assert_eq!(jit.apply(s, top, &[a]), eval::apply_term(s, top, &[a]), "a={a}");
     }
-    assert_eq!((jit.stats.compiled, jit.stats.specialised, jit.stats.interpreted), (1, 1, 0));
+    assert_eq!((jit.stats.compiled, jit.stats.specialised, jit.stats.interpreted), (1, 0, 0));
     assert!(jit.is_kernel_verified(top));
 }
 
@@ -777,10 +781,11 @@ fn a_tail_loop_of_a_million_iterations_installs_and_runs() {
 }
 
 
-/// `samples::mixed_arity_closure_loop` at the old bench length: a two-binder closure called at two arities, so `build`
-/// declines `h` and the curry makes the module unary: it installs specialised and the gate proves it (run `2026-11-18-s2-bench-pair`).
+/// `samples::mixed_arity_closure_loop` at the old bench length: a two-binder closure called at two arities, so the
+/// reading gives it one parameter and `build` nests its calls: `h` installs as written and the gate proves it (it used
+/// to install from its curry, run `2026-11-18-s2-bench-pair`).
 #[test]
-fn the_mixed_arity_closure_loop_installs_curried_through_the_gate() {
+fn the_mixed_arity_closure_loop_installs_nested_through_the_gate() {
     use crate::support::samples::mixed_arity_closure_loop;
     // the gate's check needs the big stack; the store and fragment are built on that thread
     let (specialised, verdict) = std::thread::Builder::new()
@@ -805,8 +810,10 @@ fn the_mixed_arity_closure_loop_installs_curried_through_the_gate() {
     let installs = jit.stats.compiled == 1 && jit.is_kernel_verified(h);
     println!("installs={installs} specialised={specialised} verdict={verdict:?}");
     assert!(installs);
-    assert!(specialised);
-    assert_eq!(jit.stats.specialised, 1);
+    assert!(!specialised);
+    assert_eq!(jit.stats.specialised, 0);
+    let reach = crate::gate::reach::closures(&s, h).expect("read");
+    assert!(reach.nested.iter().flatten().any(|&n| n), "{:?}", reach.nested);
     assert!(matches!(verdict, crate::gate::Verdict::Accepted), "{verdict:?}");
 }
 
@@ -825,19 +832,20 @@ fn a_rec_value_called_at_two_arities_installs_curried() {
     assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0));
 }
 
-/// Review Focus 1: `specialise` contracts `(\u. ..) 5`, and its `sp.term` is still mixed-arity, so the curry runs
-/// on the specialised term, not on `h`.
+/// `specialise` contracts `(\u. ..) 5`, and its `sp.term` is still mixed-arity: the specialised term installs as it
+/// stands, its calls nested (until 2026-12-15 `a_specialised_term_that_needs_the_curry_installs`: it needed the curry).
 #[test]
-fn a_specialised_term_that_needs_the_curry_installs() {
+fn a_specialised_mixed_arity_term_installs_nested() {
     const TEXT: &str = "(lam (k) (let (u 5) (let (f (lam (a b) (add (add (add k a) b) u))) (if (lt 0 k) (f 1 2) (let (h (f 1)) (h 2))))))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
     let sp = crate::jit::specialise::specialise(&s, h);
     assert!(!sp.trace.is_empty());
     let c = crate::jit::compile::compile_specialised(&s, h).expect("compiles");
-    let (_, t) = c.specialised.expect("compiled from a rewrite");
-    let curried = crate::jit::specialise::curry(&sp.store, sp.term).expect("the specialised term curries");
-    assert_eq!(t, curried.term, "the compiled term is not the specialised term's curry");
+    let (st, t) = c.specialised.expect("compiled from a rewrite");
+    assert_eq!(t, sp.term, "the compiled term is not the specialised term");
+    let reach = crate::gate::reach::closures(&st, t).expect("read");
+    assert!(reach.nested.iter().flatten().all(|&n| n) && reach.nested.iter().any(|o| !o.is_empty()), "{:?}", reach.nested);
     let mut jit = JitEngine::new();
     for k in [100, -7] {
         assert_eq!(jit.apply(&s, h, &[k]), eval::apply_term(&s, h, &[k]), "k={k}");
@@ -845,18 +853,22 @@ fn a_specialised_term_that_needs_the_curry_installs() {
     assert_eq!(jit.stats.compiled, 1);
 }
 
-/// Review Focus 2: an ill-typed mixed-arity term (`f 1` is a closure added to an `Int`) compiles after the curry
-/// and is declined by the typing gate, never run compiled. The lambda captures `k`, so `specialise` keeps `f`
-/// abstract (a closed `\a b. a + b` is inlined and the term compiles with no curry).
+/// An ill-typed mixed-arity term (`f 1` is a closure added to an `Int`) is refused by the reading's number marks, so
+/// no candidate of `compile_specialised` compiles and it is never run compiled (until 2026-12-15
+/// `an_ill_typed_mixed_arity_term_is_declined_after_the_curry`: it compiled after the curry and the typing gate, which
+/// the reading now comes before, declined it). The lambda captures `k`, so `specialise` keeps `f` abstract (a closed
+/// `\a b. a + b` is inlined and the term compiles).
 #[test]
-fn an_ill_typed_mixed_arity_term_is_declined_after_the_curry() {
+fn an_ill_typed_mixed_arity_term_is_refused_by_the_reading() {
     const TEXT: &str = "(lam (k) (let (f (lam (a b) (add (add a b) k))) (add (f 1) (f 1 2))))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
-    compiled_from_the_curry(&s, h);
+    assert!(crate::verify::typing::well_typed(&s, h, 1).is_none());
+    assert!(crate::gate::reach::closures(&s, h).is_none());
+    assert!(crate::jit::compile::compile_specialised(&s, h).is_none());
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[3]), eval::apply_term(&s, h, &[3]));
-    assert_eq!((jit.stats.declined_ill_typed, jit.stats.compiled), (1, 0));
+    assert_eq!((jit.stats.declined_ill_typed, jit.stats.compiled, jit.stats.interpreted), (0, 0, 1));
 }
 
 /// A width-2 closure reaches a width-1 `CallUnknown` through a `let` (a `CallKnown` argument) in a module that is not
@@ -873,6 +885,16 @@ fn a_width_two_closure_reaching_a_width_one_call_through_a_flow_does_not_trap() 
         assert!(got.is_ok(), "n={n}: {got:?}");
         assert_eq!(got, eval::apply_term(&s, h, &[n]), "n={n}");
     }
+}
+
+/// Compiles `h` and asserts the installed term is `h` as written, no rewrite of it, read with every closure call
+/// nested (`Reach::nested`) and at least one such call; returns the fragment. The typing gate is not consulted.
+pub(crate) fn compiled_nested(s: &TermStore, h: Hash) -> crate::jit::compile::CompiledFragment {
+    let c = crate::jit::compile::compile_specialised(s, h).expect("compiles");
+    assert!(c.specialised.is_none(), "compiled from a rewrite");
+    let reach = crate::gate::reach::closures(s, h).expect("read");
+    assert!(reach.nested.iter().flatten().all(|&n| n) && reach.nested.iter().any(|o| !o.is_empty()), "{:?}", reach.nested);
+    c.frag
 }
 
 /// Compiles `h` and asserts the installed term is the curry of one of `compile_candidate`'s bases (the checked

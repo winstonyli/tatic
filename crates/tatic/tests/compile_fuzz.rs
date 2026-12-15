@@ -233,9 +233,12 @@ fn inconsistently_called_parameters_still_agree_with_the_interpreter() {
 fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
     // Every term here passes `verify()`'s samples wherever it compiles, since its bad branch is taken only at
     // `OFF_SAMPLE`. What keeps each ill-typed form out is a static gate: `typing::well_typed` (F3, §38: it declines
-    // a called parameter too); this test fails on a mismatch only with that gate disabled. The wrong-arity closure (§40) installs soundly (per-site classes), so
-    // agreement and some installs per loop host are asserted of it. Of 600 seeds (run `2026-12-04-cc-s2-t4-red`) 132
-    // install: 44, 40, 48. The mutant check below drops a table member of each installed fragment that has one.
+    // a called parameter too) or, for a closure used as an Int, the gate's reading (its number marks refuse the term
+    // first, so nothing is compiled); this test fails on a mismatch only with both disabled for that kind. The
+    // wrong-arity closure (§40) installs soundly (per-site classes), so
+    // agreement and some installs per loop host are asserted of it. Of 600 seeds (run `2026-12-15-grouping-s2-lib1`) 133
+    // install: 44, 41, 48 (132 before the reading grouped binders: 44, 40, 48, run `2026-12-04-cc-s2-t4-red`). The
+    // mutant check below drops a table member of each installed fragment that has one.
     const SEEDS: u64 = 600;
     const ARGS: [i64; 5] = [0, 1, -1, 7, OFF_SAMPLE];
     // What happened to each term (printed): declined as ill-typed, not
@@ -270,6 +273,9 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
             (0, 0, 0) => 3,
             _ => panic!("seed={seed}: more than one outcome for one term: {st:?}"),
         };
+        // A term that is not compiled never meets the typing gate in the engine: ask it here, so that "not compiled"
+        // is counted for an ill-typed kind only when the term is ill typed.
+        assert!(outcome != 3 || kind == 3 || tatic::verify::typing::well_typed(&s, h, arity).is_none(), "seed={seed}: a well-typed term of an ill-typed kind");
         tally[host][kind][outcome] += 1;
         if outcome == 2 {
             let c = compile::compile_specialised(&s, h).expect("installed, so compiled");
@@ -292,7 +298,7 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
             eprintln!("compile_fuzz off-sample: {host}, {kind}: {}", counts.join(", "));
         }
     }
-    // Each ill-typed kind reaches the typing gate in every host (the
+    // Each ill-typed kind reaches its static gate in every host (the
     // called-parameter host builds only "Int called"); otherwise the
     // generator has stopped testing what it is for.
     for (h, host) in HOSTS.iter().enumerate() {
@@ -300,8 +306,12 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
             if h == 3 && k != 1 {
                 continue;
             }
-            let o = if k == 3 { 2 } else { 0 };
+            // A closure used as an Int is refused by the gate's reading (its number marks, `reach.rs#kinds_agree`), so
+            // no fragment is built and the typing gate is never asked; a called Int and an over-application are read
+            // and reach the typing gate; the wrong arity installs.
+            let o = [3, 0, 0, 2][k];
             assert!(tally[h][k][o] > 0, "{host}, {kind}: never reached the {} outcome", OUTCOMES[o]);
+            assert!(k == 3 || tally[h][k][2] == 0, "{host}, {kind}: an ill-typed term installed");
         }
     }
     assert_no_ir_failures();

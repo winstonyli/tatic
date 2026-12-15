@@ -12,20 +12,26 @@ use crate::gate::reach::closures;
 use crate::gate::Verdict;
 use crate::support::samples::source;
 
-/// What the gate's reading says of a module: its closure calls read flat (every call at its closures' width, the
-/// widths of the module's closures differing), nested (every closure value of arity 1), or `closures` is `None`.
+/// What the gate's reading says of a module, by the forms of its closure calls (`Reach::nested`): every call read whole
+/// (flat, also a module with no closure call), every call read an argument at a time (nested), some of each (mixed), or
+/// `closures` is `None`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Expect {
     Flat,
     Nested,
+    Mixed,
     Declined,
 }
 
 /// An off-sample probe of the closure width rule: 38 shapes where a closure of one width may reach a call of another
 /// through a parameter, a capture, an `If` result, a loop-carried parameter or an over-application, each with the gate's
 /// answer. The answers equalled those of the compiler's own flow rule, deleted with it (D4 of the callee-certificate
-/// spec; the agreement was checked in 3f755f4 and is no longer rerunnable), on every shape: none differed, so no answer is a ruling. `Declined` is a width that can meet another (a1 to r4
-/// but the controls) or a call the walk does not read (a partial application: a3, b2, c2, p9, p11, q6).
+/// spec; the agreement was checked in 3f755f4 and is no longer rerunnable), on every shape: none differed, so no answer was a ruling. Since the
+/// reading groups binders call by call, twelve rows moved (2026-12-15): the well-typed partial applications (p1, q1 to q4,
+/// q6, q8, r1, r2, r4) are read with every call nested, and f2 and q7 with a call of each form. Of the 23 `Declined`
+/// rows the number marks refuse 17, all ill typed (a partial application left as a result or an operand: read by
+/// `closures_unkinded`); the walk does not read the other six: a `Rec` value called short of its chain (a1, d2, p11, ill
+/// typed; q5, r3, well typed) and an `if` as a call's head (p9, well typed).
 pub(crate) const SHAPES: &[(&str, &str, Expect)] = &[
     ("c0-control-same-width", "(lam (n) (let (g (lam (x y) (add (add x y) n))) (if (eq n 1000) (g 1 2) n)))", Expect::Flat),
     ("a1-param-rec2-value", "(lam (n) (let (g (rec f (a b) (add (add a b) n))) (if (eq n 1000) (g 1) n)))", Expect::Declined),
@@ -41,10 +47,10 @@ pub(crate) const SHAPES: &[(&str, &str, Expect)] = &[
     ("e1-overapp-result-pap", "(lam (n) (let (f ((let (a (add n 3)) (lam (b) (let (k (lam (c d e) (add (add (sub (add (mul a b) c) d) e) n))) k))) 1 2)) (if (eq n 1000) (f 5) n)))", Expect::Declined),
     ("e2-overapp-result-abs2", "(lam (n) (let (f ((let (a (add n 3)) (lam (b) (let (k (lam (c d) (add (sub (add (mul a b) c) d) n))) k))) 1)) (if (eq n 1000) (f 5) n)))", Expect::Declined),
     ("f1-swapped-two-vars", "(lam (n) ((let (g (lam (x y) (add x y))) (lam (h) (if (eq n 1000) (g 1) (h 1 2)))) (lam (x) (add x n))))", Expect::Declined),
-    ("f2-swapped-two-vars-unary-ok", "(lam (n) ((let (g (lam (x) (add x n))) (lam (h) (if (eq n 1000) (g 1) (h 1 2)))) (lam (x y) (add x y))))", Expect::Flat),
+    ("f2-swapped-two-vars-unary-ok", "(lam (n) ((let (g (lam (x) (add x n))) (lam (h) (if (eq n 1000) (g 1) (h 1 2)))) (lam (x y) (add x y))))", Expect::Mixed),
     ("g1-loop-carried", "(lam (n) ((rec f (k g) (if (le k 0) (if (eq n 1000) (g 1) n) (f (sub k 1) g))) 3 (lam (x y) (add (add x y) n))))", Expect::Declined),
     ("g2-loop-carried-curried-mix", "(lam (n) ((rec f (k g) (if (le k 0) (if (eq n 1000) (g 1) n) (f (sub k 1) g))) 3 (if (eq n 1000) (lam (x y) (add (add x y) n)) (lam (x) (add x n)))))", Expect::Declined),
-    ("p1-partial-call-then-call-result", "(lam (n) (let (g (lam (x y) (add (add x y) n))) (if (eq n 1000) (let (r (g 1)) (r 2)) n)))", Expect::Declined),
+    ("p1-partial-call-then-call-result", "(lam (n) (let (g (lam (x y) (add (add x y) n))) (if (eq n 1000) (let (r (g 1)) (r 2)) n)))", Expect::Nested),
     ("p2-curried-called-with-2", "(lam (n) (let (g (lam (x y) (add (add x y) n))) (if (eq n 1000) (g 1 2) n)))", Expect::Flat),
     ("p5-flow-through-param", "(lam (n) (let (g (lam (x y) (add x y))) (let (h g) (if (eq n 1000) (h 1) n))))", Expect::Declined),
     ("p6-poly-id-result-called", "(lam (n) (let (id (lam (k) k)) (if (eq n 1000) (id (lam (x y) (add x y)) 1) n)))", Expect::Declined),
@@ -53,32 +59,45 @@ pub(crate) const SHAPES: &[(&str, &str, Expect)] = &[
     ("p11-pap-of-rec3", "(lam (n) (let (g ((rec f (a b c) (add (add (add a b) c) n)) n)) (if (eq n 1000) (g 1) n)))", Expect::Declined),
     ("p12-loop-carried-partial", "(lam (n) ((rec f (k g) (if (le k 0) (g 5 6) (f (sub k 1) (g n)))) (if (eq n 1000) 1 0) (lam (x y) (add (add x y) n))))", Expect::Declined),
     ("p13-loop-carried-partial-rare", "(lam (n) ((rec f (k g) (if (le k 0) (if (eq n 1000) (g 5 6) n) (f (sub k 1) (g n)))) 1 (lam (x y) (add (add x y) n))))", Expect::Declined),
-    ("q1-param-wellTyped-nonconstant", "(lam (n) (let (g (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n)))) (if (eq n 1000) (let (r (g 1)) (r 2)) n)))", Expect::Declined),
-    ("q2-capture-wellTyped-nonconstant", "(lam (n) (let (g (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n)))) (let (k 1) (if (eq n 1000) (let (r (g k)) (r 2)) n))))", Expect::Declined),
-    ("q3-overapp-result", "(lam (n) (let (f ((let (a n) (lam (k) k)) (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n))))) (if (eq n 1000) (let (r (f 5)) (r 2)) n)))", Expect::Declined),
-    ("q4-if-result", "(lam (n) (let (h (if (eq n 7) (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n))) (lam (x y) (sub x y)))) (if (eq n 1000) (let (r (h 1)) (r 2)) n)))", Expect::Declined),
+    ("q1-param-wellTyped-nonconstant", "(lam (n) (let (g (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n)))) (if (eq n 1000) (let (r (g 1)) (r 2)) n)))", Expect::Nested),
+    ("q2-capture-wellTyped-nonconstant", "(lam (n) (let (g (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n)))) (let (k 1) (if (eq n 1000) (let (r (g k)) (r 2)) n))))", Expect::Nested),
+    ("q3-overapp-result", "(lam (n) (let (f ((let (a n) (lam (k) k)) (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n))))) (if (eq n 1000) (let (r (f 5)) (r 2)) n)))", Expect::Nested),
+    ("q4-if-result", "(lam (n) (let (h (if (eq n 7) (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n))) (lam (x y) (sub x y)))) (if (eq n 1000) (let (r (h 1)) (r 2)) n)))", Expect::Nested),
     ("q5-rec-value", "(lam (n) (let (v (rec f (a b) (if (le a 0) b (f (sub a 1) (add b n))))) (if (eq n 1000) (let (r (v 1)) (r 2)) n)))", Expect::Declined),
-    ("q6-pap-3-to-2", "(lam (n) (let (g (let (a (mul n n)) (lam (b c) (add (add (mul a b) c) n)))) (if (eq n 1000) (let (r (g 1)) (r 2)) n)))", Expect::Declined),
-    ("q7-swapped-vars-wellTyped", "(lam (n) ((let (g (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n)))) (lam (h) (if (eq n 1000) (let (r (g 1)) (r 2)) (h 1 2)))) (lam (x y) (add x y))))", Expect::Declined),
-    ("q8-captured-in-rec-loop", "(lam (n) ((rec f (k g) (if (le k 0) (if (eq n 1000) (let (r (g 1)) (r 2)) n) (f (sub k 1) g))) 3 (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n)))))", Expect::Declined),
-    ("r1-nocapture-if-value", "(lam (n) (let (g (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (mul x y)))) (if (eq n 1000) (let (r (g 1)) (r 2)) n)))", Expect::Declined),
-    ("r2-nocapture-capture-call", "(lam (n) (let (g (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (mul x y)))) (let (k 1) (if (eq n 1000) (let (r (g k)) (r 2)) n))))", Expect::Declined),
+    ("q6-pap-3-to-2", "(lam (n) (let (g (let (a (mul n n)) (lam (b c) (add (add (mul a b) c) n)))) (if (eq n 1000) (let (r (g 1)) (r 2)) n)))", Expect::Nested),
+    ("q7-swapped-vars-wellTyped", "(lam (n) ((let (g (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n)))) (lam (h) (if (eq n 1000) (let (r (g 1)) (r 2)) (h 1 2)))) (lam (x y) (add x y))))", Expect::Mixed),
+    ("q8-captured-in-rec-loop", "(lam (n) ((rec f (k g) (if (le k 0) (if (eq n 1000) (let (r (g 1)) (r 2)) n) (f (sub k 1) g))) 3 (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (add (mul x y) n)))))", Expect::Nested),
+    ("r1-nocapture-if-value", "(lam (n) (let (g (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (mul x y)))) (if (eq n 1000) (let (r (g 1)) (r 2)) n)))", Expect::Nested),
+    ("r2-nocapture-capture-call", "(lam (n) (let (g (if (eq n 5) (lam (x y) (add x y)) (lam (x y) (mul x y)))) (let (k 1) (if (eq n 1000) (let (r (g k)) (r 2)) n))))", Expect::Nested),
     ("r3-nocapture-rec-values", "(lam (n) (let (v (if (eq n 5) (rec f (a b) (add a b)) (rec f (a b) (sub a b)))) (if (eq n 1000) (let (r (v 1)) (r 2)) n)))", Expect::Declined),
-    ("r4-rec-loop-with-hole", "(lam (n) ((rec f (k m) (if (le k 0) 0 (add (if (eq m 1000) (let (g (if (eq m 5) (lam (x y) (add x y)) (lam (x y) (mul x y)))) (let (r (g 1)) (r 2))) m) (f (sub k 1) m)))) 3 n))", Expect::Declined),
+    ("r4-rec-loop-with-hole", "(lam (n) ((rec f (k m) (if (le k 0) 0 (add (if (eq m 1000) (let (g (if (eq m 5) (lam (x y) (add x y)) (lam (x y) (mul x y)))) (let (r (g 1)) (r 2))) m) (f (sub k 1) m)))) 3 n))", Expect::Nested),
 ];
 
 #[test]
 fn every_shape_has_its_answer() {
+    let mut moved = vec![];
     for &(name, src, want) in SHAPES {
         let mut s = TermStore::new();
         let h = crate::lang::syntax::parse(&mut s, src).unwrap_or_else(|e| panic!("{name}: {e}"));
         let got = match closures(&s, h) {
             None => Expect::Declined,
-            Some(r) if r.values.iter().all(|&g| r.positions.counts[g] == 1) => Expect::Nested,
-            Some(_) => Expect::Flat,
+            Some(r) => match (r.nested.iter().flatten().any(|&n| n), r.nested.iter().flatten().any(|&n| !n)) {
+                (true, true) => Expect::Mixed,
+                (true, false) => Expect::Nested,
+                (false, _) => Expect::Flat,
+            },
         };
-        assert_eq!(got, want, "{name}: {src}");
+        if got != want {
+            moved.push(format!("{name}: {got:?}, not {want:?}"));
+        }
+        // a declined row is refused by the number marks alone unless the walk does not read it
+        let unread = ["a1-", "d2-", "p11-", "q5-", "r3-", "p9-"].iter().any(|p| name.starts_with(p));
+        if want == Expect::Declined && crate::gate::reach::closures_unkinded(&s, h).is_some() == unread {
+            moved.push(format!("{name}: read without the kind check: {}", !unread));
+        }
     }
+    assert!(moved.is_empty(), "{}", moved.join("
+"));
 }
 
 /// The check is the gate's own: it names none of the builder, the lowering or the IR's flow (`testing/independence.rs`).
@@ -285,16 +304,20 @@ const BREAK_FIXTURES: &[(&str, &str)] = &[
 /// is a `Pairing` refusal (where the width's one table made it a no-op or a `Walk` one). `tail-into-indirect-callee` and `two-widths-in-callees` are `Accepted` now (the
 /// class of each site, not of each width, has no cycle there); the one `NotCovered` mutant left in the first is a retarget
 /// that makes a cycle (`call_cycle` runs before `pairing`). `nested-dispatch-2`'s pads are called now (see its source): an
-/// uncalled closure sits in no class, so a mutant of it is dead code and `Accepted`.
+/// uncalled closure sits in no class, so a mutant of it is dead code and `Accepted`. Since the reading groups binders
+/// (2026-12-15) a lambda of two binders passed to a let-bound function is the argument of a head the scan does not
+/// follow, so it is read one parameter at a time and its call nested: `two-closures-one-site` was `[0, 6, 4, 5, 0]`,
+/// `tail-into-indirect-callee` `[0, 10, 7, 6, 1]` and
+/// `two-widths-in-callees` `[0, 21, 6, 7, 0]`; more records, so more mutants, none `Accepted`.
 const BREAK_BASELINE: &[(&str, Option<(usize, [usize; 5])>)] = &[
     ("callee-indirect-tail", Some((0, [0, 4, 3, 5, 0]))),
     ("over-application", Some((0, [0, 2, 0, 3, 0]))),
     ("nested-dispatch-2", Some((0, [0, 11, 19, 12, 0]))),
     ("carrying-recursion", Some((0, [0, 4, 0, 6, 0]))),
-    ("two-closures-one-site", Some((0, [0, 6, 4, 5, 0]))),
-    ("tail-into-indirect-callee", Some((0, [0, 10, 7, 6, 1]))),
+    ("two-closures-one-site", Some((0, [0, 12, 6, 7, 0]))),
+    ("tail-into-indirect-callee", Some((0, [0, 18, 9, 7, 0]))),
     ("capturing-closure-callee", Some((0, [0, 2, 5, 4, 0]))),
-    ("two-widths-in-callees", Some((0, [0, 21, 6, 7, 0]))),
+    ("two-widths-in-callees", Some((0, [0, 22, 16, 8, 0]))),
     ("over-application-if", Some((0, [0, 1, 2, 5, 0]))),
     ("capturing-if-closure", Some((0, [0, 5, 2, 4, 0]))),
     ("applied-literal-lambdas", Some((0, [0, 9, 2, 6, 0]))),
@@ -770,19 +793,17 @@ fn forms_flipped(s: &TermStore, h: crate::lang::term::Hash) -> Option<super::gat
     Some((m, sources, sites))
 }
 
-/// `compile::build_unchecked` from the reading with the first closure value of two parameters given one.
-fn a_count_changed(s: &TermStore, h: crate::lang::term::Hash) -> Option<super::gate::Built> {
+/// `compile::build_unchecked` from the reading with the count of position `g` set to `to`, the reading's own classes.
+fn with_count(s: &TermStore, h: crate::lang::term::Hash, g: usize, to: usize) -> Option<super::gate::Built> {
     let reach = closures(s, h)?;
     let mut positions = reach.positions.clone();
-    let g = reach.values.iter().copied().find(|&g| positions.counts[g] == 2)?;
-    positions.counts[g] = 1;
+    positions.counts[g] = to;
     let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions, &reach.nested)?;
-    let sites = crate::testing::width_reach::by_width(&m);
-    Some((m, sources, sites))
+    Some((m, sources, reach.sites))
 }
 
-/// The grouping is the reading's: a builder that reads the calls in the other form, or gives a closure value another
-/// parameter count, hands the gate a module that is not the reading's, and the gate never accepts it.
+/// The grouping is the reading's: a builder that reads the calls in the other form hands the gate a module that is not
+/// the reading's, and the gate rejects it; one that gives a closure value another parameter count builds nothing.
 #[test]
 fn a_builder_that_groups_otherwise_than_the_reading_is_rejected() {
     let (s, h, frag) = lowered_with(FLAT_BESIDE_NESTED, checked);
@@ -790,17 +811,21 @@ fn a_builder_that_groups_otherwise_than_the_reading_is_rejected() {
     let (s, h, frag) = lowered_with(FLAT_BESIDE_NESTED, forms_flipped);
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::Rejected(..)), "forms flipped: {v:?}");
-    let mut s = TermStore::new();
-    let h = source(&mut s, FLAT_BESIDE_NESTED);
-    // with one parameter the lambda's body is a lambda the reading gave no position: the builder has no module at all
-    match a_count_changed(&s, h) {
-        None => {}
-        Some(_) => {
-            let (s, h, frag) = lowered_with(FLAT_BESIDE_NESTED, a_count_changed);
-            let v = gate_big(s, h, frag);
-            assert!(matches!(&v, Verdict::Rejected(..)), "a count changed: {v:?}");
+    // A count changed, at every position and both ways (a lambda of two parameters given one, and of one given two):
+    // the builder reads positions by the reading's counts and has no module at any other (12 of 12), so the gate is
+    // never handed one from it. A record forged at another width is the width check's (`capturing.rs`).
+    let mut tried = 0;
+    for src in [FLAT_BESIDE_NESTED, "(lam (n) (let (g (lam (x y) (add (add x y) n))) (if (eq n 1000) (let (r (g 1)) (r 2)) n)))"] {
+        let mut s = TermStore::new();
+        let h = source(&mut s, src);
+        let counts = closures(&s, h).expect("read").positions.counts;
+        for (g, &c) in counts.iter().enumerate() {
+            let to = if c == 1 { 2 } else { 1 };
+            assert!(with_count(&s, h, g, to).is_none(), "{src}: position {g} given {to} parameters builds");
+            tried += 1;
         }
     }
+    assert_eq!(tried, 12);
 }
 
 /// A call's form is drawn before its arguments' calls (the walk's pre-order), and an over-application's after the head's

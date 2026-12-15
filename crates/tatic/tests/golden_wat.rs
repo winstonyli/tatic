@@ -15,16 +15,6 @@ use tatic::jit::compile::try_compile;
 use tatic::support::samples;
 use tatic::lang::term::{Hash, TermStore};
 
-/// The corpus terms whose raw form ends in a partial application: `try_compile` declines them (the curry in
-/// `compile_specialised` compiles their curried form instead, see `specialised_benchmark_terms_..`).
-const RAW_PAPS: [&str; 5] = [
-    "partial_application_loop",
-    "a_pap_non_capturing",
-    "a_pap_capturing",
-    "over_application_pap_producing_root",
-    "tail_recursive_loop_with_pap_producing_root_self_call_arg",
-];
-
 /// Terms the fragment must reject, each in its own store. Nothing else
 /// pins "identical rejections" now that the legacy emitter is gone.
 fn rejects() -> Vec<(&'static str, TermStore, Hash)> {
@@ -70,6 +60,7 @@ fn every_benchmark_term_lowers_to_its_golden_wat() {
     let update = std::env::var_os("UPDATE_GOLDEN").is_some();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("golden");
     let mut changed = Vec::new();
+    let mut declined = Vec::new();
     for (name, s, h) in samples::corpus().into_iter().chain(rejects()) {
         let got = match try_compile(&s, h) {
             Some(frag) => frag.wat(),
@@ -78,9 +69,14 @@ fn every_benchmark_term_lowers_to_its_golden_wat() {
         // So that `UPDATE_GOLDEN=1` cannot quietly record one as accepted.
         assert!(!name.starts_with("rejects_") || got == "REJECTED\n", "{name} should be rejected, but compiled to:\n{got}");
         // Exactly the partial applications are declined.
-        assert_eq!(got == "REJECTED\n" && !name.starts_with("rejects_"), RAW_PAPS.contains(&name), "{name}: {got}");
+        if got == "REJECTED\n" && !name.starts_with("rejects_") {
+            declined.push(name);
+        }
         check_golden(&dir, name, &got, update, &mut changed);
     }
+    // The five whose raw form ends in a partial application were declined until the reading grouped binders call by
+    // call (their lambda takes one parameter where every call passes one); none is now.
+    assert!(declined.is_empty(), "corpus terms `try_compile` declines: {declined:?}");
     assert!(changed.is_empty(), "emitted WAT changed for {changed:?}; if intended, rerun with UPDATE_GOLDEN=1 and review the diff");
 }
 
