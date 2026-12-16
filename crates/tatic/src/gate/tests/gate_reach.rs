@@ -15,14 +15,14 @@ use crate::gate::reach::closures;
 use crate::gate::Verdict;
 use crate::support::samples::source;
 
-/// Two closure values of different arity, each called only at its own: flat, not unary, and every flow keeps one width.
+/// Two closure values of different arity, each called only at its own: the two-argument call is flat, and every flow keeps one width.
 pub(super) const TWO_WIDTHS: &str = "(lam (x) (let (f (lam (a) (add a 1))) (let (g (lam (a b) (add a b))) (add (f x) (g x 2)))))";
 
 /// A known call returns an arity-2 closure and the call passes both its arguments, beside an arity-1 closure.
 const RETURNED_AT_ITS_WIDTH: &str =
     "(lam (x) (let (f (lam (a) (add a 1))) (add (f x) ((lam (a) (if (lt 0 a) (lam (b c) (add b c)) (lam (b c) (sub b c)))) x 3 4))))";
 
-/// Each way a call reaches a closure of another width, in a module that is not unary (it has a closure of arity 2).
+/// Each way a call reaches a closure of another width, in a module that has a closure of arity 2.
 const CROSSED: &[(&str, &str)] = &[
     (
         "a partial application of a two-argument closure",

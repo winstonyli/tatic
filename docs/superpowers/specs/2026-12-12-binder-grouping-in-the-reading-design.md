@@ -10,7 +10,8 @@ the extended scan with number marks, built as the spike patches in `docs/runs/20
 `m3-kinds-in-the-reading`, `o5-worklist-solver`, in this order, on 91c20bbf, `peel_at` from `q4-free-indices-memo` (its
 memo landed as `shape::free_indices` in d8f0cb7f; that hunk is dropped), and `s1-captures-from-the-reading` in
 `docs/runs/2026-12-14/patches/`, after them. Measurements: `docs/tier-cycle/`, "The fold step (2026-12-11)", cited by
-block title. Approved by the user 2026-12-14 (with u1, Decisions); nothing of it is built yet.
+block title. Approved by the user 2026-12-14 (with u1, Decisions). S1 and S2 are built (2026-12-15: the two
+"Landed as" paragraphs of that section); S3 is not, and waits on its entry gates (Checks, "Before S3").
 
 ## Goals
 
@@ -23,7 +24,10 @@ block title. Approved by the user 2026-12-14 (with u1, Decisions); nothing of it
 - A module that compiles uncurried and flat at d8f0cb7f keeps its module and its wat, except: where the marks refuse a
   typed term the reading does not follow (a dead branch behind a constant condition: 3 of 32,822 terms and 4 of about
   8900; blocks "The number marks audited, ..." and "A search for a well-typed counterexample, ..."); a call on a class
-  with no lambda in a flat module, now read nested (none in the census; from the code, not built); a `Rec` of two or
+  with no lambda in a flat module, now read nested (none in the census: its flat modules keep their text, Checks); a
+  lambda of two or more binders handed to a let-bound function, a head the scan does not know, which reads one
+  parameter, so its call nests where it was flat (four hand rows of the probe's direct route and no census row;
+  accepted by the user 2026-12-15, `PARKED.md`, "A lambda handed to a let-bound function reads one parameter"); a `Rec` of two or
   more binders handed to a `Rec` head whose parameter a self call can rebind, which reads count 1, so the reading is
   `None` until the term is expanded (the one census term of that shape, `d2ddfdb1d7`, compiles without the curry on the
   k4 tree; from a report, no run id recorded); and the accepted losses of S3's count. Gate work and verdicts are unchanged on spike trees (block "The extended scan
@@ -162,7 +166,7 @@ walk makes, and a call enters only members of its head's class. The oracle `test
 as one fixpoint, and a containment oracle that reads each site") compares counts and forms with it from its own runs.
 
 - **Counts are outside the induction.** A count that does not fit a call with an unknown head fails `sites_agree`; a
-  known head's count rests on the `want` check in `gate.rs#parse`. Support: the oracle found no containment or width
+  known head's count is `shape::classify`'s (u1), which `gate.rs#parse` compares with the reading's. Support: the oracle found no containment or width
   violation over the census (block above; the earlier tree, rerun at S2, Checks). Mixed flat and nested modules rest
   on 5 hand modules and the generated-term searches (block "A search for a well-typed counterexample, ..."); census
   modules with a flat and a nested call side by side were counted on the spike tree (none: Checks), not on the
@@ -191,7 +195,7 @@ as one fixpoint, and a containment oracle that reads each site") compares counts
 
 ## Decisions
 
-Confirmed by the user 2026-12-14 (PARKED and plan ID1 still say "mode of the module" until S2): grouping is
+Confirmed by the user 2026-12-14 (PARKED and plan ID1 said "mode of the module" until S2 landed): grouping is
 the extended scan with number marks, captures from the reading. Searched: nothing removed; no surveyed project uses it (inference: none in the
 2026-12-12 survey). Rivals: plan ID1 (D1), and the scan without marks (the gate accepts three wrong ill-typed
 crossed-width terms; only the type check keeps them out: it drops `nums`, `kinds_agree` and their audits, at the cost
@@ -209,7 +213,7 @@ the patches have it (three spellings that must agree by hand).
 |---|---|---|---|
 | Count per position | `shape.rs#peel_at`, `Positions::counts`; `peel` and `peel_abs` stay for `reach.rs`'s whole-chain reads | `shape::peel` at 7 sites | none; no guard for `peel` (Checks) |
 | Captures by position | `reach.rs#Positions::caps`; `gate.rs#captures`, `source_fn`, `width_check`, `Combinators::layout` read it | `free_vars` at 4 production sites; the `info` list clones, `Combinators.store`, `width_check`'s `store` | `free_vars` and `collect_free_vars` go `cfg(test)`: a production caller no longer compiles, so no text guard |
-| Scan, worklist, `leaf_chain` (`body_scan`, `Slots::marks` are fields) | `gate/reach.rs` (about 980 lines patched, derived, not built; splits to `reach/scan.rs` as its own commit when `size_check.sh` fails) | module `nest` | `Reach::nest` |
+| Scan, worklist, `leaf_chain` (`body_scan`, `Slots::marks` are fields) | `gate/reach.rs` and `gate/reach/scan.rs` (624 and 278 lines as landed; the scan is a child module from the start) | module `nest` | `Reach::nest` |
 | Per-site forms | `Reach::nested`, `gate.rs#Reading`, `call_unknown`, tatic-wasm `Src::apply` | the `nest` flags (`Reach::nest`, `Reading.nest`, `Src::apply`'s parameter) | `nest_calls`, the flags |
 | Per-hop and kind checks | `reach.rs#Slots::sites_agree`, `nums`, `kinds_agree` | `widths_agree` | `widths_agree` |
 | Tests, comments, tour | `reach/tests.rs`; the oracle (`closure_trace.rs`, `closure_trace.rs`: `Tracer.nest` goes); `Reach::unary`'s five call sites re-derived; `Decline::Outside` and `lower_wat.rs` comments; tour entries per stage (Landing) | the tests pinning old declines (to be listed with the plan) | none |
@@ -217,6 +221,9 @@ the patches have it (three spellings that must agree by hand).
 | `classify` (u1) | `jit/shape.rs#classify` takes `min(chain, args)` and the call-head dispatch | the scan's second dispatch | none |
 
 ## Landing
+
+S1 and S2 landed 2026-12-15 as written below; the bullets keep the plan's tense as its record, and what the landing
+found is in Checks ("S2 as built") and the finding's two "Landed as" paragraphs.
 
 Rebase each patch onto d8f0cb7f. f01d9d57 added the open-entry line to `gate/reach.rs#read` (keep it after the patches'
 `fl.add(entry, None)`) and `an_open_entry_is_not_read`; d8f0cb7f added a forged-open-entry test to `gate_reach.rs` (k4,
@@ -294,6 +301,16 @@ updates the docs it makes stale:
   `BadTrace` there is fixed or declined without `builder_bug` before `expand_recs` becomes the only curry.
 - Gate tests: a module built with another grouping than the reading's is `Rejected`; a nested and a flat site of two or
   more arguments in one module is `Accepted`; of the six crossed-width terms the gate accepts the two well typed.
+  As built: the builder builds no module at any changed count (12 of 12 positions), so the first test pins that, and
+  the gate's refusal of a forged width rests on `width_check`'s tests in `gate/tests/capturing.rs` and the planted
+  faults; the other two are tests of `gate/tests/gate_shapes.rs` and `gate_reach.rs`.
+- S2 as built (2026-12-15; the numbers and run ids are in the "Landed as S2" paragraph of the finding): the census
+  replays keep every verdict through the pipeline and every flat uncurried module text on both routes; the direct route
+  declines 5 terms it accepted, the marks' refusal of a dead branch (Goals); the probe loses no installed row and gains
+  10; the oracle finds no containment or width violation; tables per module are at most 98 (direct route, as before)
+  and 10 through the pipeline and in `compile_fuzz`, none over the cap; 18 planted faults each fail a test, two of
+  them only after a test was added. One difference the Goals did not list was found, the lambda handed to a let-bound
+  function, and accepted.
 - `free_vars` `cfg(test)` (S1) is compiler-guarded. `peel` is not (`reach.rs` keeps whole-chain reads), and no text guard
   is written for it. Other new trusted code is covered by the tests of S2, not by a script.
 
@@ -303,4 +320,4 @@ Entries written in the commit that leaves each, with trigger: nodes keyed by has
 entry (untested); the marks' over-refusals and the `Rec`-value declines; rerun of the m3 fuzz and the oracle on a change
 to `shape.rs`; the panic of `rec:k0_base_identity` under a dropped last capture (not investigated); the quadratic
 `caps.iter().position` (unmeasured); the 18 positions past the 2000-node assert. `decided against`: refusing a
-number-called head (Number marks).
+number-called head (Number marks). Added at S2's landing: the lambda handed to a let-bound function (Goals).

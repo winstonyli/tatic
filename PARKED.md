@@ -259,11 +259,13 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   of one module (the A/A), `return_call` 38.7 ns, so any cost is inside the 4% A/A spread; depth is one frame more.
   Status: decided against (2026-12-06).
 - **The minimal curry rewrite set** — what: `jit/specialise.rs#curry` rewrites every non-entry lambda of two or more
-  binders; it could rewrite only the chains that keep `Reach::nest` false (closure values of more than one argument), leaving a
+  binders of a term the reading declines; it could rewrite only the chains the reading could not count, leaving a
   saturated head flat, so a saturated call stays one `call` instead of an over-application through an `I` closure. Why
-  parked: the rewrite runs only on terms that would otherwise decline, and choosing the chains would duplicate
-  `jit/shape.rs#classify`. Trigger: a timing that shows a rewritten module's saturated calls matter. Evidence: the s2
-  spec's D1 (`docs/superpowers/specs/2026-11-17-the-curried-rows-read-as-unary-design.md`), 2026-11-18. Status: parked.
+  parked: since S2 the reading counts binders itself and the curry is tried only on what it declines (15 of the
+  probe's 1954 rows, 292 before), and S3 of the grouping plan would replace the curry by expansion alone. Trigger: S3
+  decided against, or a timing that shows a rewritten module's saturated calls matter. Evidence: the s2
+  spec's D1 (`docs/superpowers/specs/2026-11-17-the-curried-rows-read-as-unary-design.md`), 2026-11-18; the count,
+  `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph on S2's landing, verified 2026-12-15. Status: parked.
 - **Curry declines a base its replay cannot reach** — what: `jit/specialise.rs#curry` returns `None` when the base holds
   an `I (\..)` of its own or an expansion's eta redex `\a b. R a b` (a scan of the base, since 2026-12-13 the lean
   expansion's, each lambda of the base compared rewritten and stripped, as the checker meets it: there is no replay in
@@ -422,13 +424,17 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   mismatches its fragment's arity. Evidence: `crates/tatic/src/gate.rs#width_check`, verified 2026-11-16.
   Status: parked.
 - **Closures of more than one arity in one module** (decision e1, 2026-11-14; flat modules lifted 2026-12-03; per-site
-  classes 2026-12-04) — what remains: the gate reads closure values and calls of several widths in one module (a closure
+  classes 2026-12-04; counts and per-site forms from the reading, S2, 2026-12-15) — what remains: the gate reads closure
+  values and calls of several widths in one module (a closure
   call dispatches over its site's class, a table of the module's table list) only when its own reading of the source terms
-  (`gate/reach.rs#closures`: a union-find over value slots, one class per call site by a fixpoint, the one reading
-  `compile::build` runs first) shows no class holds two widths; a module of one-argument closures needs no class check and
-  reads its calls nested (`Reach::nest`). Where it cannot show it, the verdict is `NotCovered`, and `compile::build`
-  declines the same flows (the curry makes the term unary in the source, `docs/tier-cycle/`, "The curried rows read as
-  unary (s2, 2026-11-18)"). Why parked: (1) the check, like the nested reading, rests on `well_typed` running before the gate
+  (`gate/reach.rs#closures`: a parameter count per lambda occurrence from the scan, a union-find over value slots, one
+  class per call site by a fixpoint, a form per call site, `Reach::nested`; the one reading `compile::build` runs first)
+  shows that no hop of a call reaches a closure of another width (`sites_agree`) and that no class holds a number and
+  a closure (`kinds_agree`). Where it cannot show it, the verdict is `NotCovered`, and `compile::build`
+  declines the same flows (the curry is then tried, `docs/tier-cycle/`, "The curried rows read as
+  unary (s2, 2026-11-18)"). The marks refuse a closure used as a number before the type check sees it (the reading takes none of
+  the four ill-typed crossed-width terms), but a number called and an over-applied closure are still the type check's to refuse.
+  Why parked: (1) the check, like the nested reading, rests on `well_typed` running before the gate
   (`prove_install` takes the `verify/typing.rs#WellTyped` that only `well_typed` makes, decision w1): a call whose head
   is not a closure, or a nested site that over-applies a closure (`f 1 2` over a one-argument `f` that returns an
   `Int`), is no flow it tracks, so under `Fast` it traps past the table where the reading answers `z` on both sides (the
@@ -436,7 +442,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `((lam (f) (f 1 2)) (lam (a) (add a 1)))`; `gate/tests/gate.rs`,
   `an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`); that type-safety argument is fuzzed, not
   proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); (2) a class is a unification, so two closures a run
-  keeps apart but the union-find joins stay one class, and a flat module that joins two widths is `NotCovered` (the terms
+  keeps apart but the union-find joins stay one class, and a call whose class joins two widths is `NotCovered` (the terms
   still `call cycle` after stage 2, 0 at Task 5, are option e's trigger, below); (3) the compiler and the gate share one reading, so a
   bug in it, or in `classify` and `peel` (shared by the reading and the untrusted builder, as `parse` is), `free_indices` (the reading's
   captures alone, charged against the walk budget since 2026-12-14, and handed by position to the gate and the builder since S1, 2026-12-15, with `free_vars` its test oracle) (`jit/shape.rs`),
@@ -447,10 +453,10 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   misses a width bug; the shapes' asserted answers in `gate/tests/gate_shapes.rs#SHAPES`, the mutant tests and the fuzz
   remain), and its walk is a tree walk charged per node (`WALK_STEPS`), so a very large term is `NotCovered`. Reading a
   mixed-arity module as `Rejected` was weighed and declined
-  (decision n1, 2026-11-14: it moves goldens and buys no row). Trigger: a census row `NotCovered` for its widths, a
-  decision to curry every non-unary module, or a timing of nested calls on modules that install today. Evidence:
-  `gate/tests/gate_reach.rs` (each way a call reaches another width is `NotCovered` against a lowered module the builder
-  would decline), verified 2026-12-04. Status: parked.
+  (decision n1, 2026-11-14: it moves goldens and buys no row). Trigger: a census row `NotCovered` for its widths,
+  or a timing of nested calls on modules that install today. Evidence:
+  `gate/tests/gate_reach.rs` (of the six ways a call reaches a closure of another width the two well typed are read and
+  installed, the other four are `NotCovered`), verified 2026-12-15. Status: parked.
 - **Capture lists past the oracle's 2000-node limit** - what: in a test build `gate/reach.rs#Slots::add` asserts each
   lambda's captures equal to `shape::free_vars`, but only while the reading's memo holds at most 2000 nodes (the oracle
   walks a body once per lambda, quadratic on a deep term); past it the captures the gate and the builder take
@@ -472,6 +478,52 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   path. Trigger: a panic in `compile` or the gate on any term, or work on the builder's failure paths. Evidence:
   `docs/tier-cycle/`, "The fold step (2026-12-11)", the s1 paragraph on trust direction, read 2026-12-15. Status:
   parked.
+- **A lambda handed to a let-bound function reads one parameter** - what: the scan (`gate/reach/scan.rs#scan`)
+  counts a lambda's parameters from its uses, and an argument of a head it does not know reads one; a variable bound
+  by a `let` to a literal lambda is such a head, so `(f u)` with `u` a lambda of two binders makes `u` a function of
+  one parameter that returns a lambda, and its call nests: two dispatches and a heap-allocated partial application
+  where the module was flat (one dispatch, no memory) before S2. Four hand rows of the probe's direct route moved
+  (`h5-pass-through-and-hand-back` twice, `v4-diamond-higher-order`, `v4b-diamond-passes-on`), all still installed and
+  equal to `eval`; no census row moved on either route (through the pipeline the specialiser inlines such a `let`; on
+  the direct route every module that was flat keeps its text, the cause not looked into). Why parked: by
+  decision (a1, 2026-12-15): no pipeline or census row pays, and following a let-bound head adds a binder kind to
+  trusted code whose use nodes are keyed by the lambda's hash. Trigger: a pipeline or census row that loses a flat
+  call this way, or a timing of higher-order code compiled without the specialiser. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)",
+  the paragraph on S2's landing (runs `2026-12-15-grouping-b0-probe2`, `2026-12-15-grouping-s2-probe`; the cause read
+  from the scan's rules and one module text, not traced), verified 2026-12-15. Status: parked.
+- **Use nodes keyed by the lambda's hash** - what: the scan keeps one use node per parameter and result of a lambda,
+  keyed by the lambda's hash (`gate/reach/scan.rs#UseCounts`), so two occurrences of one lambda share their counts and a
+  use of either lowers both. Why parked: precision only (a shared count is the meet of both occurrences' uses, and the
+  per-hop check refuses a wrong width whatever the count), and no census or hand row was seen to lose a flat call by
+  it. Trigger: a term that nests a call because an equal lambda elsewhere is called otherwise. Evidence: the spec's
+  Design, pass 1 (`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`), read 2026-12-15.
+  Status: parked.
+- **The marks' over-refusals and the `Rec` values the walk declines** - what: `kinds_agree` refuses a class that holds
+  a number and a closure even when the mix sits behind a dead branch (an `if` on a constant condition with a number on
+  one arm and a closure on the other: 5 census terms on the direct route, all installed through the pipeline), and the
+  walk declines a `Rec` value that is not called with its whole chain, so those terms go to the curry. Why parked: the
+  refusals are what keeps a closure out of an operand without the type check, and the reading does not evaluate
+  conditions; the `Rec` decline is precision only (with it planted off, the per-hop check still refuses every wrong
+  call, an argument from the code). Trigger: a census row through the pipeline that the marks or the `Rec` decline
+  keep from compiling as written, or S3's count of terms the curry still takes. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
+  paragraph on S2's landing (the 5 ids; run `2026-12-15-grouping-mutants`), verified 2026-12-15. Status: parked.
+- **A self call in the entry is untested in the scan** - what: the walk's `SelfCall` arm reads the owner's parameter
+  counts by its position's hash, and the entry has no position, so a self call of a `Rec` entry reads count one for
+  each argument; no test hands a lambda of two binders to an entry's self call. Why parked: the entry's parameters are
+  numbers (the engine calls it on `Int`s, and the marks refuse a closure there), so such a term is refused anyway;
+  untested, not known wrong. Trigger: an entry that may take a closure, or a change to the `SelfCall` arm. Evidence:
+  `gate/reach.rs#Slots::walk` (the `SelfCall` arm's comment), read 2026-12-15. Status: parked.
+- **Rerun the untyped fuzz and the oracle on a change to `shape.rs`** - what: the reading and the builder share
+  `jit/shape.rs` (`classify`, `peel`, `peel_at`, `match_self_call`, `free_indices`), and what shows they are right is
+  runs, not a guard: the three-reference differential, the untyped `Rec` fuzz through the engine and the containment
+  oracle on the census. Of these only a seeded slice of the fuzz (`gate/tests/untyped_slice.rs`) and the oracle's
+  hand cases run in the suite. Why parked: the full runs take minutes to hours and their harnesses are throwaway
+  patches (`docs/runs/2026-12-13/patches/`, `docs/runs/2026-12-14/patches/`). Trigger: any change to `jit/shape.rs` or
+  to the walk's reading of a `Shape`. Evidence: runs `2026-12-15-grouping-u1-q3` and `2026-12-15-grouping-s2-oracle`,
+  verified 2026-12-15. Status: parked.
+- **Refusing a call whose head is a number** - decided against (2026-12-13): the reading leaves a call on a class with
+  a number and no lambda to the empty table's trap; refusing it moved no probe row, failed 20 more tests and bought no
+  soundness. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", block "The number marks audited, ...". Status: decided against.
 - **Peel's uncharged work on a shared long chain** - what: `jit/shape.rs#peel` (and `classify`'s peel of a call's
   root) counts a lambda's whole chain of binders once per occurrence of the lambda, uncharged against the walk budget;
   a closed chain of k binders doubled n times through `(add t t)` is looked at 2^n times (figures in the fold-step doc's paragraph of 2026-12-14 on the memo), so the cost is k times the occurrences, bounded only by `WALK_STEPS` times k. Why
@@ -887,10 +939,14 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 - **The curry's identity is a call the gate proves** - what: `specialise.rs#curry` writes two adjacent binders as
   `\a. I (\b. ..)`; the compiled module holds `I` as a function and calls it, and the gate builds a proof of each
   call. What a call costs, and the estimate over the census, are in `docs/tier-cycle/`, "The fold step
-  (2026-12-11)". Decided (n1, 2026-12-12): the grouping of adjacent binders becomes a mode of the module, so no `I`
-  is written; item ID1 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`, which gets its own spec and plan.
-  Evidence: runs `2026-12-11-k-costlier-ablate` and `2026-12-12-l2-identity-census`, verified 2026-12-12.
-  Status: held for ID1's plan.
+  (2026-12-11)". Decided (n1, 2026-12-12, redesigned 2026-12-14): the grouping of adjacent binders is read from the
+  term by the gate's reading (the extended scan with number marks), so no `I` is written for a term the reading takes;
+  item ID1 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`, whose spec is
+  `docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`. S2 landed 2026-12-15: the curry, and
+  its `I`, is left for the terms the reading declines (15 of the probe's 1954 rows, 292 before); S3 would remove the
+  `I` from those too. Evidence: runs `2026-12-11-k-costlier-ablate` and `2026-12-12-l2-identity-census`, verified
+  2026-12-12; `2026-12-15-grouping-s2-probe`, verified 2026-12-15.
+  Status: held for S3's entry gates (the grouping plan's Task 14).
 - **A duplication policy for the distribute step** - what: a distribute step copies the argument into both arms, so a
   term can be within `jit/compile.rs#MAX_TREE_NODES` as a source and over it once distributed; `try_compile` then
   declines the specialised term and the pipeline installs the source
@@ -955,7 +1011,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 - **Belief layer stage 2: score unprovability (or the cheap path's misses)** — what: the counts and logistic arms, the grouped-fold comparison and the paired bootstrap of `docs/superpowers/specs/2026-10-31-belief-layer-design.md`, rerun with "unproved" as the negative class. Status: decided against (2026-11-01, f1: not run; predicting `verdict`'s miss is predicting a deterministic function that costs milliseconds, with no consumer). The belief layer (`belief.rs`) was deleted 2026-11-14 in aed1363, restore with `git revert aed1363` or `git show aed1363^:<path>`. Evidence: `docs/tier-cycle/`, "The belief layer's calibration milestone stops at its first gate".
 - **LLVM InstCombine tests as a corpus for the table and mined rules** — what: the integer-only functions of `llvm/test/Transforms/InstCombine` (about 1,700 entries of typed `.ll`) translated into the loop's term language, as a second external corpus beside Souper's. Why parked: by decision (2026-11-01): far larger translation work (an LLVM IR parser, filtering memory, casts, vectors, floats, `mul`/`div`) and a less fixed selection than Souper's `test/Infer`; the Souper corpus ran first (2026-11-01: the table changes 10 of 52 terms and nothing is left for a mined rule; `docs/tier-cycle/`, "Compiled evaluation, the wasm JIT and a formal target machine"). Trigger: the table or mined rules matter on external code and a wider sample is needed (not met by Souper). Evidence: directory listing read 2026-11-01 (file contents not opened). Status: parked.
 - **Stage-1 callee-tables final-review minors (m4, m6, m7)** - what: (m2, closed by stage 2: the duplicate-width check in `pairing` is deleted) (m4) none for modules with no combinators (they now validate; unreachable at install because `well_typed` refuses a parameter called as a closure); (m6) the pairing loop is O(T^2) plus O(T*R) outside the kernel work budget, a denial of service only on a forged list; (m7) the sim tests' `by_width` helper makes table index equal width (the tatic gate tests catch an index/width mix-up), and `gate_within` is `pub` where `pub(crate)` would do. Why parked: none affects soundness (final whole-branch review of `callee-stage1`, 2026-12-04, no critical or important findings); by instruction not fixed in the review pass. Trigger: a table list forged at scale (m6; stage 2's pairing loop is per call site and still outside the work budget), or a test-helper change (m7). Evidence: `crates/tatic/src/gate.rs#pairing`, `crates/tatic/src/gate/tests/gate.rs`, verified 2026-12-04; m1, m3 and m5 fixed (`gate::header_check`, the width-0 refusal in `pairing`). Status: parked.
-- **Stage-2 task-3 review minors (m3, m4, m7)** - what: (m3) `crates/tatic/src/gate/reach.rs#Slots::solve` calls `members()` once per fixpoint pass and those calls are not charged to `WALK_STEPS` (only hops are); the number of passes is bounded by steps / sites, so it is a cost note on trusted code, not a hole; (m4) `crates/tatic/src/gate.rs#source_fn` takes 9 arguments, of which `positions`, `sites[owner]` and `nest` all come from `Reach`: passing `&Reach` and the owner would shrink it and remove a seam; (m7) `CompiledFragment::records()` and `sources()` index `out[*pos]` with fragment data, so an `Item::Func` with `pos > entry_pos` panics before the gate's own checks (pre-existing, not from task 3). Why parked: none affects soundness (review of 3f755f4, 2026-12-04); a refactor of `source_fn`'s signature is a seam change for the stage-2 owner to settle. Trigger: m4 when `source_fn` next changes (stage 2 task 4/5); m3 if a gate-work census row shows `members()` cost; m7 when a forged fragment is fuzzed. Evidence: the named functions, read 2026-12-04. Status: parked.
+- **Stage-2 task-3 review minors (m3, m4, m7)** - what: (m3) `crates/tatic/src/gate/reach.rs#Slots::solve` calls `members()` once per fixpoint pass and those calls are not charged to `WALK_STEPS` (only hops are); the number of passes is bounded by steps / sites, so it is a cost note on trusted code, not a hole; (m4) `crates/tatic/src/gate.rs#source_fn` takes 9 arguments, of which `positions`, `sites[owner]` and `nested[owner]` all come from `Reach`: passing `&Reach` and the owner would shrink it and remove a seam; (m7) `CompiledFragment::records()` and `sources()` index `out[*pos]` with fragment data, so an `Item::Func` with `pos > entry_pos` panics before the gate's own checks (pre-existing, not from task 3). Why parked: none affects soundness (review of 3f755f4, 2026-12-04); a refactor of `source_fn`'s signature is a seam change for the stage-2 owner to settle. Trigger: m4 when `source_fn` next changes (stage 2 task 4/5); m3 if a gate-work census row shows `members()` cost; m7 when a forged fragment is fuzzed. Evidence: the named functions, read 2026-12-04. Status: parked.
 - **The 100-table cap (stage 2 task 5)** - what: `jit/lower_wat.rs#MAX_TABLES` = 100 (wasm's table limit) makes `lower` decline a module with more distinct site classes, so `try_compile` is `None` and the term runs interpreted; the table list is one table per class. Cost measured: 4 of the 746 call-cycle census terms (742 `Accepted` at 2^23), and `over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs` read 296/300 compiled under its old `compiled_count == SEEDS` assertion (run `2026-12-04-cc-s2-suite`); that test now states the bound instead: every seed that does not compile is declined for `compile::Decline::TableCap` (`compile_specialised_why`), and at most 4 of 300 may be (run `2026-12-05-s1-fuzz-debug3`); with the cap lifted the 4 compile and are `NotCovered` over the 2^21 work budget (run `2026-12-04-cc-s2-cap4-2`). Since the distribute step no census term and no seed of that test reaches the cap (`docs/tier-cycle/`, "The distribute step (2026-12-11)"), and the test pins 0 of 300. Why parked: by decision (s1, user, 2026-12-05): keep the decline and state the bound in the assertion. Rejected: merging classes until 100 fit, and one table per width with a per-site guard. Trigger: a census row that the cap declines and the budget would not, or a term class that needs more than 100 tables and matters. With the cap lifted all four are `Accepted` at 2^23 (run `2026-12-04-cc-s2-cap4-23-2`, work 5.6 to 6.6 M), so the cap alone is what keeps 742 of 746 at 2^23. Full hashes: bc27d0d6423658c5637bdfd3fb6f15225a4596e523c57ae6b55bd722cdcdbf38, 414869e57829df214b8bfc3ef9d7115d4f20876d7a57d2265364ffe31a4470f8, f6f0b15a58924d9b4de97853ed3400dbd19b6ea1f1e7125b94b2891d9aff6ff9, e9a55bf336f3ec1d9d7c5fa8f6406442625239abbee78d1668b679485f64e6a1. Evidence: `docs/superpowers/specs/2026-12-03-callee-certificate-design.md`, "Stage 2 result", verified 2026-12-05. Status: decided (by decision, s1).
 - **Stage-2 callee-classes final-review minors (m4 to m7, D5)** - what: (m4) the 4 terms the cap declines were installed by `prove_closure_expr` on main; stage 3 deleted that prover, so they are interpreted and no prover is left to install them (2107 calls against 2111 in the cleanup plan's RC1 census; the spec reports them as not compiled, not as lost installs); (m5) `gate::build` does not check `frag.entry_pos == reach.positions.entry()` (sound today: `sources == terms` plus `sources[entry_pos] == h` forces it, but implicitly; a one-line check makes it explicit); (m6) `gate()` can return `Accepted` without a `WellTyped` token (only `prove_install` requires one), and F3 is load-bearing for empty classes (main gave `Rejected(Walk)` there): make `gate` take the token; (m7) `lower` declines only an owner with fewer classes than calls (`short`), extra classes are caught by the gate's count check (sound, a builder-bug surface); (D5) optionally spec design e's D5 (re-run on a class-miss trap, since a trap now surfaces as `Err(EvalError::Trap)`, not a fallback). Why parked: none is a soundness hole by itself (final whole-branch review of `callee-stage2`, 2026-12-04, minors by instruction not fixed in the review pass; D5 is a design question for the user). Trigger: a change to `reach.rs`, `shape.rs` or `gate::build`, or the user choosing D5. Evidence: `crates/tatic/src/gate.rs#build`, `crates/tatic/src/gate.rs#gate`, `crates/tatic/src/jit/lower_wat.rs#lower`, run `2026-12-03-gatecov-census-fr` (the four terms), verified 2026-12-04. Status: parked.
 - **Release builds can read a builder Bug as TableCap (s1 review minor)** - what: `compile_candidate` keeps the furthest `Decline` over its attempts (TooLarge < Outside < Bug < TableCap), and the `Bug` variants come from `builder_bug`, which panics only under `debug_assertions`; in a release build a builder bug on one attempt could read as a `TableCap` decline from another, so the table-cap fuzz test's `Decline::TableCap` check would not see it (the tests run in debug, where it cannot hide). Why parked: theoretical, tests run in debug; reordering the decline ranking would be a design change. Trigger: running the fuzz tests in release, or a release-only miscompile report. Evidence: `crates/tatic/src/jit/compile.rs#compile_candidate`, read 2026-12-05 (review rv, 2026-12-05). Status: parked.

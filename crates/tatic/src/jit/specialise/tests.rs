@@ -262,7 +262,7 @@ fn curry_rewrites_check_and_are_unary() {
         ("((let (f (lam (a b) (add a b))) (lam (g) (add (f 1 2) (g 3 4)))) (lam (a b) (add a b)))", Some(2)),
         // a plain lambda equal to a link of another chain
         ("((let (f (lam (p a b) (add a b))) (lam (g) (add (f 1 2 3) (g 4 5)))) (lam (a b) (add a b)))", None),
-        // a `Rec` body equal to a plain lambda; the rec is called directly, so the module stays unary
+        // a `Rec` body equal to a plain lambda; the rec is called directly, so no closure value takes two arguments
         ("(let (h (lam (a b) (add a b))) (add (h 3 4) ((rec f (a b) (add a b)) 1 2)))", None),
         // the one shared `I` wraps `\b. a + b : Int -> Int` and `\h. h a : (Int -> Int) -> Int`
         ("((let (f (lam (a b) (add a b))) (lam (g) (add (f 1 2) (g 3 (lam (x) (add x 1)))))) (lam (a h) (h a)))", Some(3)),

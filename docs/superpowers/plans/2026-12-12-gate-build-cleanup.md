@@ -30,7 +30,9 @@ Baseline (checked):
 
 ## Order and decisions
 
-Decided 2026-12-12: the order below ("p all"); D1 is its first option, grouping as a mode of the module (n1); D2 is
+Decided 2026-12-12: the order below ("p all"); D1 is its first option, grouping as a mode of the module (n1;
+redesigned 2026-12-14 as the reading's extended scan with number marks, the spec
+`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`, whose S2 landed 2026-12-15); D2 is
 keep both (o1). The options stay below as the record.
 
 1. H1 (but its `Ins` bullet), H2: mechanical, independent, one suite run checks them together.

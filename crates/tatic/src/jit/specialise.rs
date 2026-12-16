@@ -398,7 +398,7 @@ fn size(s: &TermStore, t: Hash) -> usize {
 /// The curry rewrite, the second untrusted rewrite beside `specialise`. Every `Abs` chain of k ≥ 2 binders below the
 /// entry's own binders, `\a1 .. ak. e`, becomes `\a1. I (\a2. I (.. \ak. e))` with `I = \z. z` one shared node. The
 /// entry's chain and every `Rec` chain stay flat (a `Rec`'s body is rewritten), so `peel` stops at each `I` call, every
-/// closure value has arity 1 and the module can be `unary`. No de Bruijn shift is needed: each inner lambda is `I`'s
+/// closure value has arity 1 and every closure call nests. No de Bruijn shift is needed: each inner lambda is `I`'s
 /// argument, not under its binder.
 ///
 /// A `Rec` of n ≥ 2 binders under-applied to k < n arguments, or standing bare (k = 0, never the entry), is expanded

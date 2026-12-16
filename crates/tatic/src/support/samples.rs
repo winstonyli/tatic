@@ -91,7 +91,7 @@ pub fn closure_typed_loop_carried_parameter_loop(s: &mut TermStore, iters: i64) 
 /// one addition: a dead (never reached, `1 < 0` is always false) extra
 /// call site for `g` at arity 2, which makes `g` called at two arities.
 /// Its closures all take one argument, so `compile::build` nests the dead
-/// `g x 999` (unary nesting, decision m6′, 2026-11-14).
+/// `g x 999` (nested calls, decision m6′, 2026-11-14).
 pub fn inconsistent_arity_loop_carried_parameter_loop(s: &mut TermStore, iters: i64) -> Hash {
     source(
         s,

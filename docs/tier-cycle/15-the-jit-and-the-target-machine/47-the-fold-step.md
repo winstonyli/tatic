@@ -1061,6 +1061,54 @@ before and after alike; the first differing sample of each is a division failure
 `DivisionError` in `eval` (a failure reported two ways; a filtered rerun of the probe, not recorded, and the later
 samples of each row were not printed).
 
+Landed as S2 of the grouping plan (2026-12-15, commits 4309e432 to b5d06d1d). The reading's scan
+(`gate/reach/scan.rs`) gives each lambda occurrence a parameter count from how its values are called, each closure
+call has its own form (`Reach::nested`: one argument at a time unless its head's class holds a closure of two or more
+parameters), `sites_agree` checks every hop's width and `kinds_agree` the number marks; `Reach::nest`, `nest_calls`
+and `widths_agree` are gone. With u1 (25e6bb77) a literal head's count is `shape::classify`'s: both census replays, every
+module text and the probe's 1954 rows are the same before and after it (`2026-12-15-grouping-s2-pre-u1-plain2`,
+`-pipe2`, `-probe2` against `2026-12-15-grouping-u1-plain`, `-pipe`, `-probe`), and the three-reference differential
+with u1's rule in its reference has no mismatch on the corpus, the census and 25,000 random terms
+(`2026-12-15-grouping-u1-q3`). Against the baselines taken before S1, with the throwaway probe patch on both sides:
+
+- Census replay through the pipeline: 1805 `Accepted` and 1 `NotCovered` before and after; the 308 rows that were
+  uncurried and flat keep their module text byte for byte, and the most tables in one module falls from 28 to 10
+  (`2026-12-14-grouping-b0-pipe`, `2026-12-15-grouping-u1-pipe`).
+- Plain census replay (no specialiser): 1667 `Accepted`, 135 `NotCovered` and 4 not compiled before; 1662, 135 and 9
+  after. The 5 rows `Accepted` before and not compiled now are (`38a5b69564`, `403e1177fc`, `64d42b05ca`, `7cdf2ff5c3`,
+  `d481fa1a27`; each has an `if` on a constant condition with a number on one arm and a closure on the other, which
+  the marks refuse, and the pipeline installs all five). The 373 rows that were uncurried and flat keep their text; the
+  most tables in one module is 98 on both (`2026-12-14-grouping-b0-plain`, `2026-12-15-grouping-u1-plain`).
+- Probe (`2026-12-15-grouping-b0-probe2`, `2026-12-15-grouping-s2-probe`): of the baseline's 1954 rows 1914 installed
+  and 1924 do now, none stops installing, and the 8 installed rows that differ from `eval` are the same 8 with the same
+  counts. Rows that go through the curry fall from 292 to 15. A direct-route row per census term (`try_compile` alone,
+  1806 more rows) gives the plain replay's verdicts with 9 declined, and its 8 differing rows are those 8 terms.
+- Four hand rows of the direct route that were flat and uncurried have another module text: `h5-pass-through-and-hand-back`
+  (two copies) now has a flat and a nested call, `v4-diamond-higher-order` and `v4b-diamond-passes-on` are all nested,
+  each with 3 tables for 2. A lambda of two binders handed to a let-bound function is the argument of a head the scan
+  does not know, so it reads one parameter, and its call is two dispatches and a heap-allocated partial application
+  where it was one dispatch (read from the scan's rules and the text of `v4-diamond-higher-order`, not traced).
+  All four are `Accepted`, installed and equal to `eval`. Accepted as an exception by the user (2026-12-15; `PARKED.md`,
+  "A lambda handed to a let-bound function reads one parameter").
+- The oracle on the census: 1806 terms, 5 declined by the reading, 101,582 runs, 12,678,962 closure calls observed, no
+  containment and no width violation (`2026-12-15-grouping-s2-oracle`).
+- `compile_fuzz`: 919 compiled terms, at most 10 tables in a module (943 and 28 before), no ill-typed kind installs
+  (`2026-12-15-grouping-b0-fuzz`, `2026-12-15-grouping-s2-fuzz`).
+- Of 18 planted faults in the scan, the walk, the two checks, the gate's draw order and the width check, 16 failed a
+  test; a `Rec` value kept whole where the walk declines it and `sites_agree` answering yes survived, and each now
+  fails one test written for it (`2026-12-15-grouping-mutants`; the two checked by planting them again, not
+  recorded as runs). With the first of the two planted the per-hop check still refuses every wrong call, so that
+  decline costs precision only (an argument from the code).
+- Tests: the lib 401, `tatic-wasm` 82, `compile_fuzz` 7, `golden_wat` 4 (`2026-12-15-grouping-s2-lib`, `-fuzz`); the release-only twin of the rejected-trace test, edited at S2, passes in a release build
+  (`2026-12-15-grouping-s2-release-twin`).
+
+What changed in behaviour: a mixed-arity term the reading takes compiles as written, each call in its site's form (no
+curry; all nested in the tests that pinned the old curry, a flat and a nested call in the `h5` rows); a closure used as
+a number is refused by the reading before the type check sees it, where a number called and an over-applied closure
+still reach the type check; five goldens that were raw declines are modules; a builder handed a changed count
+builds no module at all (12 of 12 positions tried), so no test shows the gate rejecting a forged grouping, and that
+rests on the width check's own tests and the planted faults. No time was measured.
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so
