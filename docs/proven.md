@@ -161,20 +161,18 @@ budget (`MAX_GATE_WORK`, 2^21) is `NotCovered`: 183 terms of the default test se
 went, all `Accepted` at 2^23 (run `2026-12-04-cc-s2-replay23-2`), and they run interpreted. The budget stays; a larger
 one or a hotness-tiered re-gate is parked (`PARKED.md`, "A gate budget of 2^25").
 
-### A curried term is typable whenever its base is
+### An expanded term is typable whenever its base is
 
 The HM gate (`jit.rs#compile_verify_and_apply`) checks the base `h`, not the term the module was compiled from, which
-is its curry (`jit/specialise.rs#curry`). The two agree because each rewrite replaces a typed subterm by one of the
-same type:
+may be its `Rec` expansion (`jit/specialise.rs#expand_recs`). The two agree because the one rewrite replaces a typed
+subterm by one of the same type: it eta-expands one occurrence of a `Rec` R of n >= 2 binders, bare or applied to
+k < n arguments, `R e1 .. ek` becoming `((lam (x1 .. xn) (R↑ x1 .. xn)) e1 .. ek)`. It replaces R and never copies it,
+so R is typed once, at the type it had; the new lambda is R's own arrow, and the `ei` keep their types. A lambda chain is
+not rewritten at all, so nothing else needs the claim.
 
-- an inserted `I = (lam (z) z)` wraps one lambda and takes that lambda's type (`infer` memoises only ground types, so the one
-  shared `I` can take several);
-- an expansion of a `Rec` under-application `R e1 .. ek` (D1 of the s3 spec) eta-expands one occurrence of R, applied
-  or bare: `((lam (x1 .. xk) (I (lam (y1 ..) (R↑ x1 .. xk y1 .. ym)))) e1 .. ek)`. It replaces R and never copies it, so R is typed
-  once, at the type it had; the new lambdas are R's own arrows, and the `ei` keep their types.
-
-`jit/specialise/tests.rs#curry_output_is_typed_whenever_its_base_is` runs `well_typed` on a `Rec` partial application,
-a bare `Rec` under a base `I` (entry arity 1), and a bare `Rec` as a lambda's body, each on the base and on its curry.
+`jit/specialise/tests.rs#expand_recs_output_is_typed_whenever_its_base_is` runs `well_typed` on a `Rec` partial
+application, a bare `Rec` under a base identity (entry arity 1), and a bare `Rec` as a lambda's body, each on the base
+and on its expansion.
 
 ### A distributed term is typable whenever its source is
 

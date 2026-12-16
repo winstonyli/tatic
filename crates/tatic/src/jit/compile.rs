@@ -17,7 +17,7 @@
 //! closure; the reading also numbers the module's positions (one per lambda occurrence), says how many parameters each
 //! takes, and gives each call its class and its form: all its arguments at once where its head's class holds a closure
 //! of two or more parameters, else one argument at a time (`Reach::nested`).
-//! The curry rewrite (`specialise.rs#curry`) is tried on a term the reading declines. Anything else (a genuinely
+//! The `Rec` expansion (`specialise.rs#expand_recs`) is tried on a term the reading declines. Anything else (a genuinely
 //! free/unbound variable, ...) is rejected by returning `None`, and the
 //! caller falls back to the interpreter — the JIT never has to be
 //! complete, only sound about what it accepts.
@@ -171,7 +171,7 @@ impl<'a> Combinators<'a> {
 /// (see `ir.rs`), or `None` where the fragment rejects the term or the reading cannot show that no closure call reaches a
 /// closure of another width. Each closure call has its own form (`Reach::nested`): one argument at a time, or all at
 /// once where its head's class holds a closure of two or more parameters; a hop that meets another width is declined,
-/// for `compile_specialised`'s curry to try.
+/// for `compile_specialised`'s `Rec` expansion to try.
 /// The registry is read out beside the module: the source term at each combinator index; the reading is returned too,
 /// for the tables the lowering prints (`Reach::sites`).
 pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>, Reach)> {
@@ -361,7 +361,7 @@ pub enum BuilderBug {
     /// false alarm in the decompiler, and either way a bug.
     Untranslated,
     /// `compile_specialised` discarded a rewrite because `spec_check::check`
-    /// rejected its trace: a specialiser or curry bug.
+    /// rejected its trace: a specialiser or `Rec` expansion bug.
     BadTrace,
 }
 
@@ -485,20 +485,20 @@ pub struct Compiled {
 /// `try_compile` is a pure translation whose module decompiles to exactly
 /// the term it was given. This function adds only certificate-checked steps
 /// from `h` to that term. Each base in turn (the checked specialisation,
-/// then `h`) is compiled as it is, or, if that declines, curried
-/// (`specialise.rs#curry`), its reverse trace checked, and compiled once
+/// then `h`) is compiled as it is, or, if that declines, its `Rec`s are expanded
+/// (`specialise.rs#expand_recs`), its reverse trace checked, and compiled once
 /// more.
 ///
 /// The claim, stated here once: the installed module decompiles to `t`, and
-/// `t ≡ h` by at most two checked traces (βv, distribute and fold steps, and η for a curry's expansions), `h → sp.term` and
+/// `t ≡ h` by at most two checked traces (βv, distribute and fold steps, and η for the `Rec` expansions), `h → sp.term` and
 /// `t → sp.term`, or `t → h` alone when `t` comes from `h` (no specialisation
-/// applied, or the specialised term and its curry both declined). That
+/// applied, or the specialised term and its expansion both declined). That
 /// equivalence is not kernel-checked (docs/related-work/ §37).
 pub fn compile_specialised(store: &TermStore, h: Hash) -> Option<Compiled> {
     compile_specialised_why(store, h).ok()
 }
 
-/// `compile_specialised`, naming why it declined: the furthest any attempt got (the specialised base, `h`, and the curry
+/// `compile_specialised`, naming why it declined: the furthest any attempt got (the specialised base, `h`, and the `Rec` expansion
 /// of each), so a term whose only compilable form needs too many tables reads `TableCap` whatever the other attempts said.
 pub fn compile_specialised_why(store: &TermStore, h: Hash) -> Result<Compiled, Decline> {
     compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
@@ -516,7 +516,7 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
                     Ok(frag) => return Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) }),
                     Err(why) => furthest = furthest.max(why),
                 }
-                match compile_curried(&sp.store, sp.term) {
+                match compile_expanded(&sp.store, sp.term) {
                     Ok(c) => return Ok(c),
                     Err(why) => furthest = furthest.max(why),
                 }
@@ -528,18 +528,18 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
     }
     match try_compile_why(store, h) {
         Ok(frag) => Ok(Compiled { frag, specialised: None }),
-        Err(why) => compile_curried(store, h).map_err(|curried| furthest.max(why).max(curried)),
+        Err(why) => compile_expanded(store, h).map_err(|expanded| furthest.max(why).max(expanded)),
     }
 }
 
-/// Curries `base` (`specialise.rs#curry`) and compiles the result once its
-/// reverse trace checks back to `base`. The order, specialise then curry, is
-/// fixed: `specialise.rs#reducible` would contract every inserted `I` redex.
-fn compile_curried(store: &TermStore, base: Hash) -> Result<Compiled, Decline> {
-    let c = crate::jit::specialise::curry(store, base).ok_or(Decline::Outside)?;
+/// Expands the `Rec`s of `base` (`specialise.rs#expand_recs`) and compiles the result once its
+/// reverse trace checks back to `base`. The order, specialise then expand, is
+/// fixed: `specialise.rs#reducible` would contract every eta redex the expansion inserted.
+fn compile_expanded(store: &TermStore, base: Hash) -> Result<Compiled, Decline> {
+    let c = crate::jit::specialise::expand_recs(store, base).ok_or(Decline::Outside)?;
     if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &c.trace, base) {
         builder_bug(BuilderBug::BadTrace, || {
-            format!("the curry produced a trace the checker rejects for {base:?}: step {}: {}", e.step, e.reason)
+            format!("the `Rec` expansion produced a trace the checker rejects for {base:?}: step {}: {}", e.step, e.reason)
         });
         return Err(Decline::Bug);
     }

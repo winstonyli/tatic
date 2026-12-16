@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Binder grouping in the reading
@@ -10,15 +10,15 @@ the extended scan with number marks, built as the spike patches in `docs/runs/20
 `m3-kinds-in-the-reading`, `o5-worklist-solver`, in this order, on 91c20bbf, `peel_at` from `q4-free-indices-memo` (its
 memo landed as `shape::free_indices` in d8f0cb7f; that hunk is dropped), and `s1-captures-from-the-reading` in
 `docs/runs/2026-12-14/patches/`, after them. Measurements: `docs/tier-cycle/`, "The fold step (2026-12-11)", cited by
-block title. Approved by the user 2026-12-14 (with u1, Decisions). S1 and S2 are built (2026-12-15: the two
-"Landed as" paragraphs of that section); S3 is not: its entry gates are run (Checks, "Before S3"), and it waits on the user's go.
+block title. Approved by the user 2026-12-14 (with u1, Decisions). S1 and S2 are built (2026-12-15), and S3 (2026-12-16, on the user's go after its entry gates: Checks, "Before S3"
+and "S3 as built"): the three "Landed as" paragraphs of that section.
 
 ## Goals
 
-- No identity is inserted, lifted, called or proved to group binders. Today `specialise.rs#curry` inserts `I = \z. z` per
-  non-entry chain so that `shape.rs#peel` stops there: a lifted function and a call the gate proves (block "What a let
-  costs the gate"; plan ID1; measured on the k4 tree). Met at S3 if its loss count passes: until then the `I` curry
-  still runs.
+- No identity is inserted, lifted, called or proved to group binders. Until S3 the curry of `jit/specialise.rs` inserted `I = \z. z` per
+  non-entry chain so that `shape.rs#peel` stopped there: a lifted function and a call the gate proved (block "What a let
+  costs the gate"; plan ID1; measured on the k4 tree). Met at S3 (2026-12-16): the rewrite left is
+  `specialise.rs#expand_recs`.
 - The grouping is read from the term by the one trusted reading (`gate/reach.rs#closures`). The compiler and the gate
   take each position's count and captures and each call's form from `Positions` and `Reach::nested`; neither decides one.
 - A module that compiles uncurried and flat at d8f0cb7f keeps its module and its wat, except: where the marks refuse a
@@ -29,8 +29,8 @@ block title. Approved by the user 2026-12-14 (with u1, Decisions). S1 and S2 are
   parameter, so its call nests where it was flat (four hand rows of the probe's direct route and no census row;
   accepted by the user 2026-12-15, `PARKED.md`, "A lambda handed to a let-bound function reads one parameter"); a `Rec` of two or
   more binders handed to a `Rec` head whose parameter a self call can rebind, which reads count 1, so the reading is
-  `None` until the term is expanded (the one census term of that shape, `d2ddfdb1d7`, compiles without the curry on the
-  k4 tree; from a report, no run id recorded); and the accepted losses of S3's count. Gate work and verdicts are unchanged on spike trees (block "The extended scan
+  `None` until the term is expanded (no census term has the shape: `d2ddfdb1d7`, named here until 2026-12-16 as the
+  one, is read as written and `Accepted` in `2026-12-15-grouping-s2-probe`); and the accepted losses of S3's count. Gate work and verdicts are unchanged on spike trees (block "The extended scan
   built"; the m3 run, 1870 probe rows); wat identity is the S2 check.
 
 ## What the code does today (read at d8f0cb7f)
@@ -221,8 +221,8 @@ the patches have it (three spellings that must agree by hand).
 
 ## Landing
 
-S1 and S2 landed 2026-12-15 as written below; the bullets keep the plan's tense as its record, and what the landing
-found is in Checks ("S2 as built") and the finding's two "Landed as" paragraphs.
+S1 and S2 landed 2026-12-15 and S3 2026-12-16 as written below; the bullets keep the plan's tense as its record, and what the landing
+found is in Checks ("S2 as built", "S3 as built") and the finding's three "Landed as" paragraphs.
 
 Rebase each patch onto d8f0cb7f. f01d9d57 added the open-entry line to `gate/reach.rs#read` (keep it after the patches'
 `fl.add(entry, None)`) and `an_open_entry_is_not_read`; d8f0cb7f added a forged-open-entry test to `gate_reach.rs` (k4,
@@ -307,8 +307,14 @@ updates the docs it makes stale:
   (the pipeline replay's 1806 rows identical in both arms; the probe differs in the 15 curried rows alone, all
   `Accepted` and equal to `eval` in both, with fewer positions and less gate work without the `I`). Other losses: 75
   of 3312 typed templates and 6 of 3000 typed generated terms, one kind (`PARKED.md`, "Expansion alone declines a loop
-  parameter that holds closures of two widths"). The pass condition is met; S3 waits on the user's go. The expansion
+  parameter that holds closures of two widths"). The pass condition is met. The expansion
   is needed (the 15 rows), so the no-expansion follow-up does not apply.
+- S3 as built (2026-12-16; the numbers and run ids are in the "Landed as S3" paragraph of the finding): the pipeline
+  replay, the probe and their wat equal the "expansion alone" arm of the entry gates, file for file; the oracle's census
+  replay has no containment or width violation; no trace of 30000 generated terms is rejected. One behaviour the `I`
+  hid: a lambda whose body is a bare `Rec` takes the expansion's binders into its own chain, the entry's included, so
+  such an entry compiles at a larger arity (pinned by a test; `jit.rs` installs only for a call of the fragment's
+  arity).
 - Gate tests: a module built with another grouping than the reading's is `Rejected`; a nested and a flat site of two or
   more arguments in one module is `Accepted`; of the six crossed-width terms the gate accepts the two well typed.
   As built: the builder builds no module at any changed count (12 of 12 positions), so the first test pins that, and

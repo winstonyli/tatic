@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Binder grouping in the reading: implementation plan
@@ -9,7 +9,7 @@ status: active
 
 **Goal:** The gate's reading (`gate/reach.rs#closures`) decides how adjacent binders group into functions, each
 position's count and captures and each closure call's form; the builder and the gate take them from `Positions` and
-`Reach::nested`. The curry's identity `I` stops being inserted (S3, if its loss count passes).
+`Reach::nested`. The curry's identity `I` stops being inserted (S3, landed 2026-12-16).
 
 **Architecture:** the spec's Landing: S1 counts and captures by position (neutral); S2 the scan, solver, per-site
 forms, `sites_agree`, marks and their consumers (no tip between its commits), then u1; S3 `curry` is the `Rec` expansion
@@ -322,7 +322,7 @@ the test files Task 12 may add to (`gate/reach/tests.rs`, `gate_reach.rs`, `gate
   B0, B0f and Task 5, no module newly over `MAX_TABLES`. Else **STOP**.
 - [ ] **Step 1b: WAT classes.** List every B0 census and probe row with `curried=0 nest=0` whose saved wat text
   differs from B0's (`diff -r`) and class it by reading: the kind marks refuse a typed term; a `Rec` value the walk
-  declines (the spec's `Rec` exception is exactly census term `d2ddfdb1d7`); a lambda-less call (none expected). An
+  declines (the spec's `Rec` exception; this step named census term `d2ddfdb1d7` as it, wrongly: that term is read as written, `2026-12-15-grouping-s2-probe`, and no census row has the shape); a lambda-less call (none expected). An
   unclassed row, or a second `Rec` row: **STOP**.
 - [ ] **Step 2: PARKED.** Add the entries of spec, Parked on landing that S2 leaves (S1's three went in at Task 3),
   each with its trigger, and its `decided against`. Rewrite "Closures of more than one arity in one module",
@@ -372,15 +372,15 @@ spec, Checks, "Before S3". **STOP** here for the user's go on S3.
 `compile_curried` `compile_expanded` (S2's tests "through `curry`" and the cites follow); deleted: `id`, `inserted`,
 `strip`, the `BetaV` half of the trace and the base-holds-`I` decline.
 
-- [ ] **Step 1:** Delete and rename as above (the trace-replay tests cover `Kind::Eta`). Run `-- specialise compile
+- [x] **Step 1:** Delete and rename as above (the trace-replay tests cover `Kind::Eta`). Run `-- specialise compile
   baseline`; Expected: the tests asserting an inserted `I` FAIL (re-derived to the expansion), the rest PASS; lib
   suite: only goldens of terms that compiled through an `I` move (diff read once). No commit until Step 3.
-- [ ] **Step 2: Runs** `grouping-s3-*`: lib, `tatic-wasm`, `golden_wat`, then Task 13 Step 1's `compile_fuzz` and
+- [x] **Step 2: Runs** `grouping-s3-*`: lib, `tatic-wasm`, `golden_wat`, then Task 13 Step 1's `compile_fuzz` and
   oracle, and the plain and pipeline replays and probe in `W-probe` moved to this tree (S3 re-ports `DIRECT`/`CURRIED`
   and the `tables` print). Expected: the probe's differences from `eval` as Task 13 Step 1's, 0 violations; the plain replay and its wat
   as Task 13's (byte-identical: it never reaches the curry); the pipeline replay, probe and corpus tables and wat as
   Task 14's "expansion alone" arm (`diff -r` against its saved `wat/`). Else **STOP**.
-- [ ] **Step 3: Docs.** The docs of spec, Landing S3 (TOUR prose, glossary and data flow step 5; `docs/proven.md`; the
+- [x] **Step 3: Docs.** The docs of spec, Landing S3 (TOUR prose, glossary and data flow step 5; `docs/proven.md`; the
   2026-11-17 spec marked superseded; the comment sweep `grep -rn 'curry\|the I\b' crates/tatic/src`; list C over
   `crates/`); PARKED "The
   curry's identity is a call the gate proves" and "The minimal curry rewrite set" (its `I`-closure premise is gone)
@@ -389,6 +389,26 @@ spec, Checks, "Before S3". **STOP** here for the user's go on S3.
   `I` in `PARKED.md`; plan ID1's line; the spec (also its stale "not built" sentences) and this plan `status: done`.
   One commit for Steps 1 to 3, "Grouping S3: the curry is the Rec expansion alone", then remove the
   throwaway worktrees and their target dirs (Global Constraints).
+
+**As run (2026-12-16, on the user's go "e1").** Step 1: `curry` became `expand_recs` (the `Abs` arm is the plain
+rebuild; a review cut then replaced `go`'s entry flag by one helper, `whole`, for the three places a `Rec` is never a
+bare value) and `compile_curried` `compile_expanded`. Seven tests failed as expected (run `2026-12-16-grouping-s3-lib-first`:
+395 passed, 7 failed); five were re-derived and two deleted with the lambda-chain cases (`curry_rewrites_check_and_are_unary`,
+`curry_keeps_a_base_identity_redex_whose_argument_is_not_a_lambda`). Two that still passed, but for nothing they
+stated, went too: `curry_declines_what_it_cannot_certify` is deleted (its live case is a row of
+`expand_recs_leaves_what_is_not_an_under_application`) and `curry_declines_an_open_or_oversized_base` is
+`expand_recs_declines_an_open_base` (the oversized base has no test now). From the review: one new test (the entry
+that returns a `Rec`) and two cases (a control for the tree-size decline, a held redex that is a link of a `Rec`'s
+chain). The only golden
+that moved is `gate_work_census.txt`, two rows, both less work; no wat golden moved. Step 2: `2026-12-16-grouping-s3-lib1`
+(493 passed, 0 failed, 4 binaries); on the probe tree with this tree's `specialise.rs` copied in and the old names as
+three throwaway aliases (not saved: the arms patch of 2026-12-15 plus that copy), `2026-12-16-grouping-s3-probe` (before
+the review cut) and `2026-12-16-grouping-s3-probe2` (the final code): the pipeline replay, the 3760 probe rows and the
+5531 wat files equal Task 14's "expansion alone" arm exactly, the oracle reads 0 violations and 0 width violations,
+and 30000 generated terms (seeds 11 to 13) give no rejected trace. The plain replay was not rerun (it never reaches the
+rewrite, and the reading is untouched). Step 3: one Sonnet workflow did the comment and doc sweep by file group and
+three adversarial reviews (code, docs, a cut-only reviewer); their findings are fixed in the same commit, the cuts not
+taken are in the commit message.
 
 ## Assumptions and unverified
 

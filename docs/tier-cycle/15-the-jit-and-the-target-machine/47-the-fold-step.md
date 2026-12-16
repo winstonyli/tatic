@@ -20,7 +20,7 @@ roots it changed, and all 105 were declined as they stood. Over the census's 180
 fold changed 988; 786 of them still compiled, each cheaper (total 0.917 of before), and 198 no longer compiled (t2, runs
 `2026-12-10-t2-why2`, `-t2-why3`): on all 198 the taken branch is a lambda under a lambda, the two become one lambda
 of width 2, the closure reading declines the mixed widths, and the curry returns nothing because the term holds an
-`I (\..)` of its own (`PARKED.md`, "Curry declines a base its replay cannot reach"). A canonical form applied by the
+`I (\..)` of its own (`PARKED.md`, "Curry declines a base its replay cannot reach"; since S3, 2026-12-16, "The Rec expansion declines a base that holds its eta redex"). A canonical form applied by the
 checker was the survey's first choice and was not built. Re-measured on top of the built distribute step, untrusted
 (z3, runs `2026-12-11-z3-distfold-report`, `-z3-pipe2-a`, `-z3-pipe2-dist`, `-z3-pipe2-distfold`): fold changes 1215 of
 the 1806 terms, all 1215 compile, and at 2^23 all are `Accepted`, at 0.564 of the distributed terms' gate work. With
@@ -186,7 +186,7 @@ So the wrapper costs 12024 of build and 1017 of check here, and the two folds sa
 instead costs 11741 of build, on both arms 27550 (again more than twice one); L in both arms is 224878 and 49993; a
 condition reading `v2` in place of the constant, 223025 and 49298. The same shape folded standalone is cheaper (build
 41564 to 20720), so what an `I` costs depends on the term around it, as a copy's cost does (inferred from these rows,
-not shown in general). `PARKED.md`, "The curry's identity is a call the gate proves", holds the cost.
+not shown in general). `PARKED.md`, "The curry's identity is a call the gate proves", held the cost (the entry was deleted with the identity at S3, 2026-12-16).
 
 Copies outside the fuzz terms (k3). The repo has no corpus of real programs to replay: its hand-written terms are the
 41 named rows of `gate/tests/baseline.rs#census`, two of them held out, and 1722 of the census's 1806 rows come from
@@ -1126,7 +1126,7 @@ Two arms, the curry as landed (with the `I`) and its `Rec` expansions alone.
   pipeline no `builder_bug` in the generated terms of the table below, in either arm (a debug build, where it panics,
   and no `Decline::Bug` row either). The panic under the
   planted capture fault of the s1 paragraph was this second kind (`PARKED.md`, "A panic under a planted capture
-  fault"; an inference from its recorded message).
+  fault", an entry deleted at S3; an inference from its recorded message).
 - Census and corpus: nothing lost. The pipeline replay's 1806 rows are identical in both arms (1805 `Accepted`, 1
   `NotCovered`; 1353 specialised, 453 as written). The probe with the `I` equals the S2 probe row for row (so the fix
   moved none); without the `I` it differs in the 15 curried rows alone, each still `Accepted` and equal to `eval` on
@@ -1150,6 +1150,33 @@ Two arms, the curry as landed (with the `I`) and its `Rec` expansions alone.
   a bare multi-binder `Rec` returned as a value (`(lam (x) (rec f1 (v2 v3) x))`).
 
 The spec's pass condition holds (none lost in corpus and census, the other losses parked); S3 is the user's decision.
+
+Landed as S3 of the grouping plan (2026-12-16, on the user's go). `jit/specialise.rs#expand_recs` replaces the curry:
+the one rewrite left is the eta expansion of a bare or under-applied `Rec` of two or more binders, its trace `Eta`
+steps alone; the shared identity, `inserted`, `strip`, the `BetaV` half of the trace and the decline of a base holding
+an `I (\..)` are deleted, and a lambda chain is not rewritten at all (the reading counts its parameters).
+
+- Against the entry gates' "expansion alone" arm (`2026-12-15-grouping-arms-expand`), on the probe tree with the landed
+  `specialise.rs` (run `2026-12-16-grouping-s3-probe2`; that tree's `compile.rs` and `jit.rs` are the arms tree's, so the
+  landed renames are covered by the suites alone): the pipeline replay's 1806 rows, the probe's 3760 rows and the
+  5531 wat files are identical, so the 15 rows that needed the `I` curry are `Accepted` through the expansion with the
+  arm's fewer positions and less gate work, and nothing else moved.
+- The oracle's census replay in the same run: 1806 terms, 101582 runs, 0 violations, 0 width violations, 0 mapping or
+  result mismatches (the S2 figures).
+- The trace fuzz, recorded this time (same run; the t3 generator, 10000 terms at each of seeds 11 to 13): no trace the
+  checker rejects. 13557 terms have nothing to expand; of the 16443 expanded and checked, 836 then compile and 15607
+  are declined (`Outside`).
+- The suites (`2026-12-16-grouping-s3-lib1`): 493 passed, 0 failed. No wat golden moved; `gate_work_census.txt` moved in
+  two rows, the two partial applications of a self-recursive combinator, by less work (60137 to 50234 and 63973 to
+  53676 in the first count).
+- One behaviour the `I` hid: a lambda whose body is a bare `Rec` now takes the expansion's binders into its own chain,
+  the entry's included (`\u. R` becomes `\u x1 x2. R x1 x2`), so such an entry compiles at arity 3 (with the `I` its body was a closure; read from the code, not run). The 281
+  terms the entry gates counted as gained are likely this (an inference: only their two minimised examples were read,
+  both a lambda returning a bare `Rec`); a test pins it
+  (`expand_recs_lets_a_lambda_take_the_binders_of_the_rec_it_returns`), and `jit.rs` installs a fragment only for a
+  call of its arity.
+- What S3 costs is the entry gates' loss, now without a fallback: `PARKED.md`, "Expansion alone declines a loop
+  parameter that holds closures of two widths".
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

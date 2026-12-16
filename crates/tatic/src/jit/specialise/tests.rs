@@ -199,41 +199,19 @@ fn every_corpus_term_specialises_to_something_the_checker_accepts_and_that_evalu
     }
 }
 
-/// Curries `base`, requires the reverse trace to check back to `base`, the entry's arity to be unchanged, and `well_typed`
-/// to answer the same on the result as on `base`.
-fn curried_checked(s: &TermStore, base: Hash) -> Specialised {
-    let c = curry(s, base).expect("curry rewrites it");
-    assert_eq!(check(&c.store, c.term, &c.trace, base), Ok(()), "the checker rejected the curry's own trace");
+/// Expands `base`'s `Rec`s, requires the reverse trace to be `Eta` steps that check back to `base`, the entry's arity to
+/// be unchanged, and `well_typed` to answer the same on the result as on `base`.
+fn expanded_checked(s: &TermStore, base: Hash) -> Specialised {
+    let c = expand_recs(s, base).expect("a `Rec` is expanded");
+    assert_eq!(check(&c.store, c.term, &c.trace, base), Ok(()), "the checker rejected the expansion's own trace");
+    assert!(c.trace.iter().all(|t| t.kind == Kind::Eta), "{:?}", c.trace);
     // The full path: the bare `peel` here is this module's own.
     let arity = crate::jit::shape::peel(s, base).map(|p| p.0);
     assert_eq!(crate::jit::shape::peel(&c.store, c.term).map(|p| p.0), arity, "the entry's arity changed");
-    assert_eq!(rec_arities(&c.store, c.term), rec_arities(s, base), "a `Rec`'s arity changed");
     let k = arity.unwrap_or(0);
     let typed = |st: &TermStore, h| crate::verify::typing::well_typed(st, h, k).is_some();
-    assert_eq!(typed(&c.store, c.term), typed(s, base), "typing differs on the curried term");
+    assert_eq!(typed(&c.store, c.term), typed(s, base), "typing differs on the expanded term");
     c
-}
-
-/// The binder count of every distinct `Rec` below `t`, sorted: the curry leaves each `Rec`'s chain flat.
-fn rec_arities(s: &TermStore, t: Hash) -> Vec<usize> {
-    let (mut seen, mut stack, mut out) = (HashSet::new(), vec![t], Vec::new());
-    while let Some(u) = stack.pop() {
-        if !seen.insert(u) {
-            continue;
-        }
-        match *s.resolve(u) {
-            Term::Var(_) | Term::Lit(_) => {}
-            Term::Prim(_, a, b) | Term::App(a, b) => stack.extend([a, b]),
-            Term::If(c, x, y) => stack.extend([c, x, y]),
-            Term::Abs(b) => stack.push(b),
-            Term::Rec(b) => {
-                out.push(count_abs(s, b));
-                stack.push(b);
-            }
-        }
-    }
-    out.sort();
-    out
 }
 
 fn parsed(src: &str) -> (TermStore, Hash) {
@@ -243,96 +221,29 @@ fn parsed(src: &str) -> (TermStore, Hash) {
 }
 
 #[test]
-fn curry_rewrites_check_and_are_unary() {
-    let built: Vec<(TermStore, Hash)> = [
-        crate::testing::test_corpus::inconsistent_arity_runtime_chosen_instance as fn(&mut TermStore) -> Hash,
-        crate::testing::test_corpus::inconsistent_arity_capturing_instance,
-        |s| crate::support::samples::mixed_arity_closure_loop(s, 150),
-    ]
-    .into_iter()
-    .map(|f| {
-        let mut s = TermStore::new();
-        let h = f(&mut s);
-        (s, h)
-    })
-    .collect();
-    let sources = [
-        // a shared lambda: the App-headed root's `\f g` is not the entry, so it gets its own redex; the two `\a b`
-        // copies share one
-        ("((let (f (lam (a b) (add a b))) (lam (g) (add (f 1 2) (g 3 4)))) (lam (a b) (add a b)))", Some(2)),
-        // a plain lambda equal to a link of another chain
-        ("((let (f (lam (p a b) (add a b))) (lam (g) (add (f 1 2 3) (g 4 5)))) (lam (a b) (add a b)))", None),
-        // a `Rec` body equal to a plain lambda; the rec is called directly, so no closure value takes two arguments
-        ("(let (h (lam (a b) (add a b))) (add (h 3 4) ((rec f (a b) (add a b)) 1 2)))", None),
-        // the one shared `I` wraps `\b. a + b : Int -> Int` and `\h. h a : (Int -> Int) -> Int`
-        ("((let (f (lam (a b) (add a b))) (lam (g) (add (f 1 2) (g 3 (lam (x) (add x 1)))))) (lam (a h) (h a)))", Some(3)),
-    ];
-    let typed_twice = sources[3].0;
-    for (s, h, steps) in built.into_iter().map(|(s, h)| (s, h, None)).chain(sources.into_iter().map(|(src, n)| {
-        let (s, h) = parsed(src);
-        (s, h, n)
-    })) {
-        let c = curried_checked(&s, h);
-        if let Some(n) = steps {
-            assert_eq!(c.trace.len(), n, "{:?}", c.trace);
-        }
-        assert!(crate::jit::compile::build(&c.store, c.term).expect("builds").2.nested.iter().flatten().all(|&n| n));
+fn expand_recs_declines_an_open_base() {
+    // \x. R2 v: an under-application, expanded when `v` is `x` and declined when it is the free `v9`
+    let (mut s, r) = parsed(&crate::testing::test_corpus::expand_shorthand("R2"));
+    for (v, open) in [(0, false), (9, true)] {
+        let v = s.var(v);
+        let call = s.app(r, v);
+        let h = s.abs(call);
+        assert_eq!(expand_recs(&s, h).is_none(), open);
     }
-    let (s, h) = parsed(typed_twice);
-    assert!(crate::verify::typing::well_typed(&s, h, 0).is_some(), "the base is typable");
 }
 
+/// A bare `Rec` that is a lambda's body: the expansion's binders join the lambda's chain, the entry's included, so
+/// the rewritten entry takes them too (`\u. R2` becomes `\u x1 x2. R2 x1 x2`).
 #[test]
-fn curry_declines_what_it_cannot_certify() {
-    // nothing to insert: the entry's own chain stays flat
-    let (s, h) = parsed("(lam (a b) (add a b))");
-    assert!(curry(&s, h).is_none());
-    // the base holds `I (\..)`, which the replay contracts with the inserted ones, so it misses the base
-    let (s, h) = parsed("((let (f (lam (p a b) (add a b))) (lam (g) (add (f 1 2 3) (g 4 5)))) (let (z (lam (a b) (add a b))) z))");
-    assert!(curry(&s, h).is_none());
-}
-
-#[test]
-fn curry_keeps_a_base_identity_redex_whose_argument_is_not_a_lambda() {
-    // `(\k. k) (x + 1)` is the base's own `I e` with `e` not a lambda: kept, and only `\a b` is curried
-    let (s, h) = parsed("(lam (x) (add (let (k (add x 1)) k) (let (f (lam (a b) (add a b))) (f 1 2))))");
-    let c = curried_checked(&s, h);
-    assert_eq!(c.trace.len(), 1);
-}
-
-#[test]
-fn curry_declines_an_open_or_oversized_base() {
-    // \x. (\f. f 1 2) (\a b. a + b + v9), with v9 free
-    let mut s = TermStore::new();
-    let (a, b, v, one, two, f) = (s.var(1), s.var(0), s.var(9), s.lit(1), s.lit(2), s.var(0));
-    let ab = s.prim(PrimOp::Add, a, b);
-    let body = s.prim(PrimOp::Add, ab, v);
-    let inner = s.abs(body);
-    let lam = s.abs(inner);
-    let call = s.app2(f, one, two);
-    let fun = s.abs(call);
-    let app = s.app(fun, lam);
-    let h = s.abs(app);
-    assert!(curry(&s, h).is_none(), "an open base");
-    // \x. P0 + .. + P256 with Pi = (\a b. a + b + i) x x: one more distinct redex than the step cap
-    let mut s = TermStore::new();
-    let (a, b, x) = (s.var(1), s.var(0), s.var(0));
-    let ab = s.prim(PrimOp::Add, a, b);
-    let mut sum = None;
-    for i in 0..=MAX_STEPS as i64 {
-        let n = s.lit(i);
-        let body = s.prim(PrimOp::Add, ab, n);
-        let inner = s.abs(body);
-        let lam = s.abs(inner);
-        let p = s.app2(lam, x, x);
-        sum = Some(match sum {
-            None => p,
-            Some(t) => s.prim(PrimOp::Add, t, p),
-        });
+fn expand_recs_lets_a_lambda_take_the_binders_of_the_rec_it_returns() {
+    let (s, h) = parsed(&crate::testing::test_corpus::expand_shorthand("(lam (u) R2)"));
+    let c = expand_recs(&s, h).expect("a `Rec` is expanded");
+    assert_eq!(check(&c.store, c.term, &c.trace, h), Ok(()));
+    assert_eq!(crate::jit::shape::peel(&s, h).map(|p| p.0), Some(1));
+    assert_eq!(crate::jit::shape::peel(&c.store, c.term).map(|p| p.0), Some(3));
+    for args in [[9, 3, 1], [0, 0, 5]] {
+        assert_eq!(crate::lang::eval::apply_term(&c.store, c.term, &args), crate::lang::eval::apply_term(&s, h, &args));
     }
-    let h = s.abs(sum.unwrap());
-    assert!(size(&s, h) <= MAX_NODES, "the base is under the node cap, so the decline is the step cap's");
-    assert!(curry(&s, h).is_none(), "more redexes than MAX_STEPS");
 }
 
 fn eta_count(c: &Specialised) -> usize {
@@ -340,10 +251,10 @@ fn eta_count(c: &Specialised) -> usize {
 }
 
 #[test]
-fn curry_expands_every_rec_under_application() {
+fn expand_recs_expands_every_rec_under_application() {
     for (name, src, etas) in crate::testing::test_corpus::rec_expansions() {
         let (s, h) = parsed(&src);
-        let c = curried_checked(&s, h);
+        let c = expanded_checked(&s, h);
         assert_eq!(eta_count(&c), etas, "{name}: {:?}", c.trace);
         let args: &[i64] = if crate::jit::shape::peel(&s, h).is_some() { &[3] } else { &[] };
         assert_eq!(crate::lang::eval::apply_term(&c.store, c.term, args), crate::lang::eval::apply_term(&s, h, args), "{name}");
@@ -351,16 +262,16 @@ fn curry_expands_every_rec_under_application() {
 }
 
 #[test]
-fn curry_expands_one_rec_under_two_lambda_depths() {
+fn expand_recs_expands_one_rec_under_two_lambda_depths() {
     let src = crate::testing::test_corpus::expand_shorthand;
     // R2 is closed: the expansions at depth 0 and under `\u` are one eta redex, one `Eta` step
     let (s, h) = parsed(&src("(lam (p) (add (let (h (R2 3)) (h 1)) (let (g (lam (u) (let (k (R2 4)) (k u)))) (g 5))))"));
-    let c = curried_checked(&s, h);
+    let c = expanded_checked(&s, h);
     assert_eq!(eta_count(&c), 1, "{:?}", c.trace);
     // a `Rec` that mentions the outer `z` is a different term at each depth (its `Var` indices differ): two steps
     let rz = "(rec f (n acc) (if (le n 0) (add acc z) (f (sub n 1) (mul n acc))))";
     let (s, h) = parsed(&format!("(lam (z) (add (let (h ({rz} 3)) (h 1)) (let (g (lam (u) (let (k ({rz} 4)) (k u)))) (g 5))))"));
-    let c = curried_checked(&s, h);
+    let c = expanded_checked(&s, h);
     assert_eq!(eta_count(&c), 2, "{:?}", c.trace);
     for args in [[2], [7]] {
         assert_eq!(crate::lang::eval::apply_term(&c.store, c.term, &args), crate::lang::eval::apply_term(&s, h, &args));
@@ -368,14 +279,14 @@ fn curry_expands_one_rec_under_two_lambda_depths() {
 }
 
 #[test]
-fn curry_orders_nested_eta_steps_outermost_first() {
+fn expand_recs_orders_nested_eta_steps_outermost_first() {
     // an expansion inside another's `R`: the outer redex still holds the inner wrapper, so the inner step must follow it
     for (name, src, etas) in crate::testing::test_corpus::rec_expansions() {
         if etas < 2 {
             continue;
         }
         let (s, h) = parsed(&src);
-        let c = curried_checked(&s, h);
+        let c = expanded_checked(&s, h);
         let first = c.trace.iter().position(|t| t.kind == Kind::Eta).unwrap();
         let mut trace = c.trace.clone();
         trace[first..].reverse();
@@ -384,7 +295,7 @@ fn curry_orders_nested_eta_steps_outermost_first() {
 }
 
 #[test]
-fn curry_orders_eta_steps_by_containment_not_by_build_order() {
+fn expand_recs_orders_eta_steps_by_containment_not_by_build_order() {
     // `q` mentions `z`, so its expansion inside `f`'s is lifted in `f`'s redex; five binders deeper the same expansion
     // is that lifted term. Whichever is built last, the step for `f`'s redex must come before it.
     let q = "(rec q (a b) (if (le a 0) (add b z) (q (sub a 1) b)))";
@@ -392,8 +303,8 @@ fn curry_orders_eta_steps_by_containment_not_by_build_order() {
     let b = format!("((lam (p1 p2 p3 p4 p5) (let (k ({q} p1)) (k p2))) 1 2 3 4 5)");
     for src in [format!("(lam (z) (add {a} {b}))"), format!("(lam (z) (add {b} {a}))")] {
         let (s, h) = parsed(&src);
-        // not `curried_checked`: it counts distinct `Rec`s, and the lift makes two of the base's `q`s one term
-        let c = curry(&s, h).expect("curry rewrites it");
+        // not `expanded_checked`: it counts distinct `Rec`s, and the lift makes two of the base's `q`s one term
+        let c = expand_recs(&s, h).expect("a `Rec` is expanded");
         assert_eq!(check(&c.store, c.term, &c.trace, h), Ok(()), "{src}");
         assert_eq!(eta_count(&c), 3, "{src}");
         for args in [[2], [7]] {
@@ -403,8 +314,10 @@ fn curry_orders_eta_steps_by_containment_not_by_build_order() {
 }
 
 #[test]
-fn curry_leaves_what_is_not_an_under_application() {
+fn expand_recs_leaves_what_is_not_an_under_application() {
     for src in [
+        // no `Rec` at all: a lambda's chain is the reading's to count
+        "((let (f (lam (a b) (add a b))) (lam (g) (add (f 1 2) (g 3 4)))) (lam (a b) (add a b)))",
         // the entry rec itself
         "R2",
         // saturated
@@ -413,40 +326,42 @@ fn curry_leaves_what_is_not_an_under_application() {
         "(let (h (rec f (n) (if (le n 0) 0 (f (sub n 1))))) (h 3))",
     ] {
         let (s, h) = parsed(&crate::testing::test_corpus::expand_shorthand(src));
-        assert!(curry(&s, h).is_none(), "{src}");
+        assert!(expand_recs(&s, h).is_none(), "{src}");
     }
 }
 
 #[test]
-fn curry_keeps_a_base_identity_redex_over_a_rec_partial_application() {
+fn expand_recs_keeps_a_base_identity_redex_over_a_rec_partial_application() {
     let src = crate::testing::test_corpus::expand_shorthand;
     let (s, h) = parsed(&src("(lam (n) (let (g (let (k (R2 (add n 1))) k)) (g 9)))"));
-    assert_eq!(eta_count(&curried_checked(&s, h)), 1);
+    assert_eq!(eta_count(&expanded_checked(&s, h)), 1);
     let (s, h) = parsed(&src("(let (k R2) k)"));
-    assert_eq!(eta_count(&curried_checked(&s, h)), 1);
+    assert_eq!(eta_count(&expanded_checked(&s, h)), 1);
 }
 
 #[test]
-fn curry_declines_a_base_that_holds_an_expansions_eta_redex() {
+fn expand_recs_declines_a_base_that_holds_an_expansions_eta_redex() {
     let src = crate::testing::test_corpus::expand_shorthand;
     // `\a b. R2 a b` is the redex the expansion of the bare `R2` makes: contracting it too misses the base
     let (s, h) = parsed(&src("(lam (p) (add (let (h (lam (a b) (R2 a b))) (h 1 2)) (let (h R2) (h 3 4))))"));
-    assert!(curry(&s, h).is_none());
+    assert!(expand_recs(&s, h).is_none());
     let (s, h) = parsed(&src("(lam (p) (add (let (h (lam (a b) (R2 b a))) (h 1 2)) (let (h R2) (h 3 4))))"));
-    assert_eq!(eta_count(&curried_checked(&s, h)), 1);
-    // an eta shape and no expansion: curried with `BetaV` steps only
+    assert_eq!(eta_count(&expanded_checked(&s, h)), 1);
+    // an eta shape and no expansion: nothing to do
     let (s, h) = parsed(&src("(lam (p) (let (h (lam (a b) (R2 a b))) (h 1 2)))"));
-    let c = curried_checked(&s, h);
-    assert!(!c.trace.is_empty() && eta_count(&c) == 0, "{:?}", c.trace);
+    assert!(expand_recs(&s, h).is_none());
+    // the held redex is a link of a `Rec`'s chain
+    let (s, h) = parsed(&src("(lam (p) (add ((rec g (a b c) (R2 b c)) 1 2 3) (let (h R2) (h 3 4))))"));
+    assert!(expand_recs(&s, h).is_none());
     // the held redex's `Rec` has an under-application inside it: the base holds the redex with that one unexpanded, a
     // different term from the recorded redex, and the checker would still contract its rewritten form
     let f = src("(rec f (n acc) (if (le n 0) (let (k (R2 acc)) (k 2)) (f (sub n 1) (mul n acc))))");
     let (s, h) = parsed(&format!("(lam (p) (add (let (h (lam (a b) ({f} a b))) (h 1 2)) (let (h ({f} 3)) (h 1))))"));
-    assert!(curry(&s, h).is_none());
+    assert!(expand_recs(&s, h).is_none());
 }
 
 #[test]
-fn curry_output_is_typed_whenever_its_base_is() {
+fn expand_recs_output_is_typed_whenever_its_base_is() {
     use crate::testing::test_corpus as tc;
     let mut s = TermStore::new();
     let pap = tc::a_pap_of_a_self_recursive_combinator(&mut s);
@@ -459,24 +374,29 @@ fn curry_output_is_typed_whenever_its_base_is() {
     }
     assert_eq!(rows.len(), 3);
     for (s, h, arity) in rows {
-        let c = curry(&s, h).expect("curries");
+        let c = expand_recs(&s, h).expect("expands");
         let typed = |st: &TermStore, t| crate::verify::typing::well_typed(st, t, arity).is_some();
         assert!(typed(&s, h), "the base is typable");
-        assert!(typed(&c.store, c.term), "the curried term is typable");
+        assert!(typed(&c.store, c.term), "the expanded term is typable");
     }
 }
 
 #[test]
-fn curry_declines_expansions_past_the_step_cap() {
-    // \x. P0 + .. + P128, Pi = (\h. h 1) (Ri x) with Ri a rec of two binders whose base case is `acc + i`: each
-    // expansion is one `BetaV` and one `Eta`, so 129 of them need more than MAX_STEPS
-    let sum = (0..=128)
-        .map(|i| format!("(let (h ((rec f (n acc) (if (le n 0) (add acc {i}) (f (sub n 1) (mul n acc)))) x)) (h 1))"))
-        .reduce(|sum, p| format!("(add {sum} {p})"))
-        .unwrap();
-    let (s, h) = parsed(&format!("(lam (x) {sum})"));
+fn expand_recs_declines_expansions_past_the_step_cap() {
+    // \x. P0 + .. + Pn, Pi = (\h. h 1) (Ri x) with Ri the rec `\a b. b + i`: each expansion is one `Eta`, so
+    // MAX_STEPS of them certify and one more does not
+    let term = |n: usize| {
+        let sum = (0..n)
+            .map(|i| format!("(let (h ((rec f (a b) (add b {i})) x)) (h 1))"))
+            .reduce(|sum, p| format!("(add {sum} {p})"))
+            .unwrap();
+        parsed(&format!("(lam (x) {sum})"))
+    };
+    let (s, h) = term(MAX_STEPS);
+    assert_eq!(expanded_checked(&s, h).trace.len(), MAX_STEPS);
+    let (s, h) = term(MAX_STEPS + 1);
     assert!(size(&s, h) <= MAX_NODES, "the base is under the node cap, so the decline is the step cap's");
-    assert!(curry(&s, h).is_none());
+    assert!(expand_recs(&s, h).is_none());
     let _ = crate::jit::compile::compile_specialised(&s, h);
 }
 

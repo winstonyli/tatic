@@ -107,7 +107,8 @@ function and a call the gate proves; nothing downstream special-cases it. Reader
 **Held for** D1, then its own spec and plan; that plan's last task is `specialise.rs`'s step sites (the fold arm, the βv loop,
 `distribute` and `contract` (deleted by i4, 2026-12-13) repeat one stop, replace, size-test and push sequence; `import`, `replace` and `strip` are
 one rewrite with three leaf rules), sized against what D1 leaves.
-**Own plan 2026-12-12** (`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`, draft): the
+**Own plan 2026-12-12** (`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`, done
+2026-12-16: the identity, `inserted`, `strip` and the `BetaV` half are deleted, `curry` is `expand_recs`): the
 spec reads n1 as a rule of the reading with no mode value, and puts that and the `Rec` expansion to the user.
 The expansion's half landed 2026-12-13 (i4, runs `2026-12-13-i4-base-lib`, `2026-12-13-i4-lean-lib`, `2026-12-13-i4-final`,
 `2026-12-13-i4-fix-suite`):

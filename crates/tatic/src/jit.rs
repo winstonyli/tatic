@@ -6,7 +6,7 @@
 //!
 //! 1. First call: try to compile the term into the target-machine
 //!    fragment (`compile::compile_specialised`, which specialises `h`
-//!    first, then compiles with `try_compile`, currying a base that
+//!    first, then compiles with `try_compile`, expanding the `Rec`s of a base that
 //!    declines; its claim, by checked traces (βv, distribute, fold and η steps) and not kernel-checked, is
 //!    stated there). If that fails, the term simply isn't in the
 //!    compilable fragment — fall back to the interpreter and remember not
@@ -213,14 +213,11 @@ impl JitEngine {
         // types). So only a simply typed term is installed; see `typing.rs`
         // and `docs/related-work/` §38. The check is on `h`: the compiled
         // term is equivalent to it by checked steps (see `compile::compile_specialised`),
-        // and βv, distribute, fold and η steps preserve types (`docs/proven.md`, "A curried term is typable whenever its base is",
-        // "A distributed term is typable whenever its source is" and "A folded term is typable whenever its source is"). A curried
-        // term is typable whenever its base is: each `I` takes the type of the lambda it wraps, and `typing.rs`'s
-        // `infer` memoises only ground types, so the one shared `I` can take
-        // two (`specialise::tests::curry_rewrites_check_and_are_unary`); an
-        // expansion of a `Rec` under-application eta-expands one occurrence
-        // of R and never copies it (`docs/proven.md`, same section,
-        // `specialise::tests::curry_output_is_typed_whenever_its_base_is`).
+        // and βv, distribute, fold and η steps preserve types (`docs/proven.md`, "An expanded term is typable whenever its base is",
+        // "A distributed term is typable whenever its source is" and "A folded term is typable whenever its source is"). An expanded
+        // term is typable whenever its base is: the `Rec` expansion of an under-application or a bare `Rec`
+        // eta-expands one occurrence of R and never copies it (`docs/proven.md`, same section,
+        // `specialise::tests::expand_recs_output_is_typed_whenever_its_base_is`).
         let Some(typed) = crate::verify::typing::well_typed(terms, h, frag.arity) else {
             return Err(Some(CacheEntry::IllTyped));
         };

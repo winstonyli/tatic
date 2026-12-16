@@ -36,7 +36,7 @@ fn a_closure_of_the_wrong_arity_off_the_samples_installs_nested() {
     // gate's closure reading (`gate::reach::closures`, run first by `build`):
     // `g` is only ever called with one argument, so its lambda is read one
     // parameter at a time and every call is nested; the code no longer traps
-    // at 777 (this pin used to assert the trap, then a compile from the curry).
+    // at 777 (this pin used to assert the trap, then a compile from the `Rec` expansion).
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_some());
     let frag = compiled_nested(&s, h);
     let mut raw = JitEngine::new();
@@ -489,7 +489,7 @@ fn partial_application_of_a_non_capturing_root_compiles_and_is_kernel_verified()
 
 #[test]
 fn partial_application_of_a_capturing_root_compiles_and_is_kernel_verified() {
-    // The curried form's inner lambda captures the root's variable and the outer's argument, a closure
+    // The expanded form's inner lambda captures the root's variable and the outer's argument, a closure
     // the gate covers, so this
     // gets a kernel-checked proof, not just empirical sample
     // verification.
@@ -506,7 +506,7 @@ fn partial_application_of_a_capturing_root_compiles_and_is_kernel_verified() {
 #[test]
 fn partial_application_of_a_self_recursive_root_compiles_and_is_kernel_verified() {
     // The combinator is partially applied: under-applied by one argument.
-    // `curry` expands the rec's under-application (its eta steps checked), so
+    // `expand_recs` expands the rec's under-application (its eta steps checked), so
     // this gets a kernel-checked proof too.
     let mut s = TermStore::new();
     let top = a_pap_of_a_self_recursive_combinator(&mut s);
@@ -554,10 +554,9 @@ fn an_over_applied_literal_lambda_returning_a_closure_compiles_and_is_kernel_ver
 }
 
 // The four shapes below are `testing/test_corpus.rs#inconsistent_arity_*_instance`, the terms that compile.rs's own
-// canonical capability tests use too. Each is `is_kernel_verified` end to end, but not as its inconsistent source:
-// the capturing and runtime-chosen instances install their curried term (the only two of the four in
-// `gate/tests/baseline.rs#every_census_term_curries_to_none_or_a_checked_trace`'s curried list), and the saturating
-// and under-applying instances are not curried: the pipeline folds them (the under-applying one drops its dead
+// canonical capability tests use too. Each is `is_kernel_verified` end to end:
+// the capturing and runtime-chosen instances install as written with their closure calls nested (the two
+// `installs_nested` tests below), and the saturating and under-applying instances are folded by the pipeline (the under-applying one drops its dead
 // over-application arm) before the gate sees them. The gate's reading of an inconsistent source itself is pinned in
 // `gate_shapes.rs#dead_over_application_sites_are_accepted_from_the_source`.
 
@@ -589,7 +588,7 @@ fn an_inconsistently_called_parameters_under_applying_instance_is_kernel_verifie
 #[test]
 fn a_captured_value_through_an_inconsistently_called_parameter_installs_nested() {
     // `f` is called with one argument and with two, so the reading gives its lambda one parameter and `build` nests
-    // every closure call of the term as written; the gate proves it (it used to install from its curry).
+    // every closure call of the term as written; the gate proves it (it used to install from the curry, since deleted).
     let mut s = TermStore::new();
     let top = inconsistent_arity_capturing_instance(&mut s);
     let mut jit = JitEngine::new();
@@ -664,8 +663,8 @@ fn the_gates_verdict_is_final_for_covered_terms() {
 }
 
 #[test]
-fn a_curried_closure_over_applied_through_an_if_agrees_with_the_interpreter() {
-    // Found by the s3 spike's fuzzing: the curried branches were typed `Clo_1`, the call site `Clo_2`, and
+fn a_closure_over_applied_through_an_if_agrees_with_the_interpreter() {
+    // Found by the s3 spike's fuzzing: the curry's branches (a deleted rewrite) were typed `Clo_1`, the call site `Clo_2`, and
     // composing them panicked in a debug build (a deleted prover's type assert).
     let mut s = TermStore::new();
     let h = source(
@@ -783,7 +782,7 @@ fn a_tail_loop_of_a_million_iterations_installs_and_runs() {
 
 /// `samples::mixed_arity_closure_loop` at the old bench length: a two-binder closure called at two arities, so the
 /// reading gives it one parameter and `build` nests its calls: `h` installs as written and the gate proves it (it used
-/// to install from its curry, run `2026-11-18-s2-bench-pair`).
+/// to install from the curry, since deleted, run `2026-11-18-s2-bench-pair`).
 #[test]
 fn the_mixed_arity_closure_loop_installs_nested_through_the_gate() {
     use crate::support::samples::mixed_arity_closure_loop;
@@ -817,10 +816,10 @@ fn the_mixed_arity_closure_loop_installs_nested_through_the_gate() {
     assert!(matches!(verdict, crate::gate::Verdict::Accepted), "{verdict:?}");
 }
 
-/// A `rec` closure value called at two arities is not read as written (a `Rec` value keeps its whole chain): curry
-/// expands it at both (k = 0 and k = 1) with one eta step, and the curried term installs.
+/// A `rec` closure value called at two arities is not read as written (a `Rec` value keeps its whole chain): the `Rec`
+/// expansion expands it at both (k = 0 and k = 1) with one eta step, and the expanded term installs.
 #[test]
-fn a_rec_value_called_at_two_arities_installs_curried() {
+fn a_rec_value_called_at_two_arities_installs_expanded() {
     const TEXT: &str = "(lam (pick) (let (f (if (lt 0 pick) (rec g (a b) (if (le a 0) b (g (sub a 1) (add b 1)))) (rec g (a b) (if (le a 0) b (g (sub a 1) (add b 2)))))) (if (lt 0 pick) (f 100 2) (let (h (f 1)) (h 3)))))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
@@ -833,7 +832,7 @@ fn a_rec_value_called_at_two_arities_installs_curried() {
 }
 
 /// `specialise` contracts `(\u. ..) 5`, and its `sp.term` is still mixed-arity: the specialised term installs as it
-/// stands, its calls nested (until 2026-12-15 `a_specialised_term_that_needs_the_curry_installs`: it needed the curry).
+/// stands, its calls nested (until 2026-12-15 `a_specialised_term_that_needs_the_curry_installs`: it needed the curry, since deleted).
 #[test]
 fn a_specialised_mixed_arity_term_installs_nested() {
     const TEXT: &str = "(lam (k) (let (u 5) (let (f (lam (a b) (add (add (add k a) b) u))) (if (lt 0 k) (f 1 2) (let (h (f 1)) (h 2))))))";
@@ -873,7 +872,7 @@ fn an_ill_typed_mixed_arity_term_is_refused_by_the_reading() {
 
 /// A width-2 closure reaches a width-1 `CallUnknown` through a `let` (a `CallKnown` argument) in a module that is not
 /// unary: it used to compile flat and trap at `n = 1000`, which the gate cannot see (fixed by the gate's reading,
-/// `reach::closures`, run first by `build`). It now compiles curried (or is interpreted) and agrees with `eval` on every input.
+/// `reach::closures`, run first by `build`). It now compiles as written (or is interpreted) and agrees with `eval` on every input.
 #[test]
 fn a_width_two_closure_reaching_a_width_one_call_through_a_flow_does_not_trap() {
     const TEXT: &str = "(lam (n) ((rec f (k m) (if (le k 0) 0 (add (if (eq m 1000) (let (g (if (eq m 5) (lam (x y) (add x y)) (lam (x y) (mul x y)))) (let (r (g 1)) (r 2))) m) (f (sub k 1) m)))) 3 n))";
@@ -897,37 +896,37 @@ pub(crate) fn compiled_nested(s: &TermStore, h: Hash) -> crate::jit::compile::Co
     c.frag
 }
 
-/// Compiles `h` and asserts the installed term is the curry of one of `compile_candidate`'s bases (the checked
+/// Compiles `h` and asserts the installed term is the `Rec` expansion of one of `compile_candidate`'s bases (the checked
 /// specialisation or `h`), not either base itself; returns the fragment. The typing gate is not consulted.
-pub(crate) fn compiled_from_the_curry(s: &TermStore, h: Hash) -> crate::jit::compile::CompiledFragment {
+pub(crate) fn compiled_from_the_expansion(s: &TermStore, h: Hash) -> crate::jit::compile::CompiledFragment {
     let c = crate::jit::compile::compile_specialised(s, h).expect("compiles");
     let (_, t) = c.specialised.as_ref().expect("compiled from a rewrite");
     let sp = crate::jit::specialise::specialise(s, h);
-    let curried = [crate::jit::specialise::curry(&sp.store, sp.term), crate::jit::specialise::curry(s, h)];
-    assert!(curried.iter().flatten().any(|cu| cu.term == *t), "the compiled term is not the curry's");
+    let expanded = [crate::jit::specialise::expand_recs(&sp.store, sp.term), crate::jit::specialise::expand_recs(s, h)];
+    assert!(expanded.iter().flatten().any(|ex| ex.term == *t), "the compiled term is not the expansion's");
     c.frag
 }
 
 #[test]
 fn the_review_focus_shapes_agree_with_eval() {
     // Agreement with eval, and the path each shape takes today (checked 2026-11-19): shape 1 is declined (no
-    // fragment compiles), shape 4 is saturated by `specialise` (no curry), shapes 2, 3 and 5 install the curry of a
-    // base. A regression that stops currying fails the path assert, not only the agreement one.
+    // fragment compiles), shape 4 is saturated by `specialise` (no expansion), shapes 2, 3 and 5 install the `Rec` expansion of a
+    // base. A regression that stops expanding fails the path assert, not only the agreement one.
     #[derive(Clone, Copy)]
     enum Path {
         Declined,
         Saturated,
-        Curried,
+        Expanded,
     }
     use Path::*;
     let shapes: [(&str, Path, &[&[i64]]); 5] = [
         ("(rec f (a b) (if (le a 0) b (let (h (f (sub a 1))) (h b))))", Declined, &[&[3, 1], &[0, 5]]),
-        ("(lam (c) (let (g (if (lt 0 c) (R2 3) (R2 4))) (g 1)))", Curried, &[&[-1], &[1]]),
-        ("(lam (z) (let (g (R2 z)) (add (g 1) (g 2))))", Curried, &[&[0], &[3]]),
+        ("(lam (c) (let (g (if (lt 0 c) (R2 3) (R2 4))) (g 1)))", Expanded, &[&[-1], &[1]]),
+        ("(lam (z) (let (g (R2 z)) (add (g 1) (g 2))))", Expanded, &[&[0], &[3]]),
         ("(lam (z) (let (mk (lam (u) (R2 u))) (mk z 5)))", Saturated, &[&[0], &[3]]),
         (
             "(lam (x) (let (h ((rec f (n acc) (if (le n 0) (add acc x) (f (sub n 1) (mul n acc)))) x)) (h 1)))",
-            Curried,
+            Expanded,
             &[&[-2], &[0], &[3]],
         ),
     ];
@@ -937,8 +936,8 @@ fn the_review_focus_shapes_agree_with_eval() {
         let h = source(&mut s, &src);
         match path {
             Declined => assert!(crate::jit::compile::compile_specialised(&s, h).is_none(), "{src} now compiles"),
-            Curried => {
-                compiled_from_the_curry(&s, h);
+            Expanded => {
+                compiled_from_the_expansion(&s, h);
             }
             Saturated => {
                 let c = crate::jit::compile::compile_specialised(&s, h).expect("compiles");

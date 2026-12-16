@@ -32,8 +32,8 @@ census_work inconsistent_arity_iterate true 7663 6067
 census_work iterate_creating_a_closure_over_g true 8543 6701
 census_work let_bound_factorial_10 true 18745 29142
 census_work calls_a_capturing_closure_picked_by_if true 30875 15294
-census_work a_pap_of_a_self_recursive_combinator true 60137 39475
-census_work a_pap_of_a_capturing_self_recursive_combinator true 63973 41372
+census_work a_pap_of_a_self_recursive_combinator true 50234 38226
+census_work a_pap_of_a_capturing_self_recursive_combinator true 53676 39963
 census_work over_application_if_between_closures_of_params true 5278 5188
 census_work held_out_a true 16895 7176
 census_work held_out_b true 5910 27814

@@ -412,24 +412,19 @@ fn the_capturing_if_row_is_read() {
     assert!(unread.is_empty(), "{unread:?}");
 }
 
-/// The curry's construction, beyond the terms that reach it in the pipeline: every census term (which holds every
-/// `samples::corpus()` term) curries to `None` or to a trace the checker accepts, whether or not the term compiles.
+/// The `Rec` expansion's construction, beyond the terms that reach it in the pipeline: every census term (which holds
+/// every `samples::corpus()` term) expands to `None` or to a trace the checker accepts, whether or not the term compiles.
 #[test]
-fn every_census_term_curries_to_none_or_a_checked_trace() {
-    let mut curried = Vec::new();
+fn every_census_term_expands_to_none_or_a_checked_trace() {
+    let mut expanded = Vec::new();
     for (name, s, h) in census() {
-        if let Some(c) = crate::jit::specialise::curry(&s, h) {
+        if let Some(c) = crate::jit::specialise::expand_recs(&s, h) {
             assert_eq!(crate::verify::spec_check::check(&c.store, c.term, &c.trace, h), Ok(()), "{name}");
-            curried.push(name);
+            expanded.push(name);
         }
     }
-    for row in [
-        "inconsistent_arity_capturing_instance",
-        "inconsistent_arity_runtime_chosen_instance",
-        "a_pap_of_a_self_recursive_combinator",
-        "a_pap_of_a_capturing_self_recursive_combinator",
-    ] {
-        assert!(curried.contains(&row), "{row} is not curried: {curried:?}");
+    for row in ["a_pap_of_a_self_recursive_combinator", "a_pap_of_a_capturing_self_recursive_combinator"] {
+        assert!(expanded.contains(&row), "{row} is not expanded: {expanded:?}");
     }
 }
 
@@ -439,11 +434,11 @@ fn is_permutation(a: &[crate::verify::spec_check::Step], b: &[crate::verify::spe
     a.len() == b.len() && a.iter().all(|x| rest.iter().position(|y| y == x).map(|i| rest.swap_remove(i)).is_some())
 }
 
-/// Every curry trace of the census and of the expansion shapes: a trace with a step dropped, or an `Eta` retargeted at
+/// Every expansion trace of the census and of the expansion shapes: a trace with a step dropped, or an `Eta` retargeted at
 /// another redex of the trace or at the result, is rejected by `check` unless it is a permutation of the trace; two
 /// adjacent steps swapped are tolerated only when `check` accepts them (a valid reordering).
 #[test]
-fn every_mutated_curry_trace_is_rejected_unless_it_reorders_the_same_steps() {
+fn every_mutated_expansion_trace_is_rejected_unless_it_reorders_the_same_steps() {
     use crate::verify::spec_check::{check, Kind, Step};
     let expansions = tc::rec_expansions().into_iter().map(|(name, src, _)| {
         let mut s = TermStore::new();
@@ -452,7 +447,7 @@ fn every_mutated_curry_trace_is_rejected_unless_it_reorders_the_same_steps() {
     });
     let (mut mutants, mut reorderings) = (0, 0);
     for (name, s, base) in census().into_iter().chain(expansions) {
-        let Some(c) = crate::jit::specialise::curry(&s, base) else { continue };
+        let Some(c) = crate::jit::specialise::expand_recs(&s, base) else { continue };
         let t = &c.trace;
         let mut must_reject = Vec::new();
         for i in 0..t.len() {
@@ -485,6 +480,6 @@ fn every_mutated_curry_trace_is_rejected_unless_it_reorders_the_same_steps() {
             }
         }
     }
-    eprintln!("curry trace mutants: {mutants}, accepted reorderings: {reorderings}");
+    eprintln!("expansion trace mutants: {mutants}, accepted reorderings: {reorderings}");
     assert!(mutants > 0);
 }

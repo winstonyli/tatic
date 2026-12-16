@@ -1,8 +1,12 @@
 ---
-status: done
+status: "superseded-by: 2026-12-12-binder-grouping-in-the-reading-design.md"
 ---
 
 # The curried rows read as unary
+
+Superseded 2026-12-16 in its curry half: the identity `I`, the unary reading of a curried module and the `BetaV` half
+of the trace are deleted (S3 of the superseding spec). D1, the expansion of a `Rec` under-application, is what is left
+of it: `jit/specialise.rs#expand_recs`.
 
 ## Intent
 

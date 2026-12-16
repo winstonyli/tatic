@@ -134,8 +134,8 @@
 //! one width per hop's class of value flow). A call is one hop of all its
 //! arguments where its head's class holds a closure of two or more
 //! parameters, else `build` nests it into one-argument hops, each a table of width
-//! two, one more than its argument (`Dispatch::width`; `Reach::nested`, a form per call site). The curry rewrite
-//! (`specialise.rs#curry`) is tried on a source the reading declines, with
+//! two, one more than its argument (`Dispatch::width`; `Reach::nested`, a form per call site). The `Rec` expansion
+//! (`specialise.rs#expand_recs`) is tried on a source the reading declines, with
 //! a checked trace back to the original.
 
 use std::cell::Cell;

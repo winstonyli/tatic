@@ -13,8 +13,8 @@ fn each_fixture_decompiles_to_its_source_term() {
     }
 }
 
-/// The module the pipeline compiles for a corpus term, and the term it was built from: the specialised or curried
-/// form `compile_specialised` compiled (a partial application is curried there), else the corpus term itself.
+/// The module the pipeline compiles for a corpus term, and the term it was built from: the specialised or expanded
+/// form `compile_specialised` compiled (a bare or under-applied `Rec` is expanded there), else the corpus term itself.
 fn pipeline_module(name: &str, s: TermStore, h: Hash) -> (TermStore, Hash, Module) {
     let c = crate::jit::compile::compile_specialised(&s, h).unwrap_or_else(|| panic!("{name} compiles"));
     let (s, h) = c.specialised.unwrap_or((s, h));

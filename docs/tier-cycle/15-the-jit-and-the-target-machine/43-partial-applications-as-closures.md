@@ -82,7 +82,7 @@ over flow that `ir::flow_widths_agree` computes moved 97. It is the third that i
 counts (a search of `docs/runs.md` and the `2026-11-18-s3-*` `out.log` files finds none); they are quoted from the
 spec's C6 Docs bullet, not re-run.
 
-**Parked from this work.** "Curry declines a base its replay cannot reach" (a base `I (\..)`, or one holding an
+**Parked from this work.** "Curry declines a base its replay cannot reach" (since S3 of the binder grouping, 2026-12-16, "The Rec expansion declines a base that holds its eta redex": the `I` half below is gone) (a base `I (\..)`, or one holding an
 expansion's eta redex; the fix is a marker absent from the base) is in `PARKED.md`. "A once-used syntactic PAP of a
 literal `rec` as a value" is now `decided against`, and the entry "A multi-arity `rec` closure value" is deleted: D1's
 k = 0 expansion compiles it (`jit/tests.rs#a_rec_value_called_at_two_arities_installs_curried`).

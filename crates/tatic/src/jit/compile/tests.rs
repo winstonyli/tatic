@@ -10,7 +10,7 @@ use crate::testing::test_corpus::{
 };
 
 /// The fragment the pipeline compiles for `h`: a partial application has no node of its own, so `try_compile` declines
-/// it and `compile_specialised` compiles its curried (or specialised) form.
+/// it and `compile_specialised` compiles its expanded (or specialised) form.
 fn compile_pipeline(s: &TermStore, h: Hash) -> CompiledFragment {
     compile_specialised(s, h).expect("the pipeline should compile this term").frag
 }
@@ -285,7 +285,7 @@ fn an_inconsistently_called_parameter_matching_its_own_saturating_arity_agrees_w
 
     let c = compile_specialised(&s, top).expect("compiles specialised");
     let (_, t) = c.specialised.as_ref().expect("compiled from a rewrite");
-    assert_eq!(*t, crate::jit::specialise::specialise(&s, top).term, "the closed literal is inlined, not curried");
+    assert_eq!(*t, crate::jit::specialise::specialise(&s, top).term, "the closed literal is inlined, not expanded");
     let frag = c.frag;
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<i64, i64>(&mut store, "f").unwrap();
@@ -416,7 +416,7 @@ fn a_nested_closure_argument_to_a_partial_application_compiles_to_the_interprete
     // applied literal lambda whose *supplied* argument itself creates
     // more closures/partial applications. The deleted partial-application
     // wrapper's environment builder once corrupted its own scratch local
-    // there. Every partial application now compiles curried, and the term
+    // there. Every partial application now compiles through the reading, and the term
     // stays as the nested-argument regression: its value is -370.
     //
     // The term at seed 2117 (a tail-recursive loop whose payload is a
@@ -581,7 +581,7 @@ fn a_term_with_nothing_to_specialise_compiles_exactly_as_try_compile_does() {
 #[test]
 fn a_checked_specialisation_that_does_not_compile_falls_back_to_h() {
     // `f p 3 E`, `f = \a b. if 0 < a then \c. .. else \c. ..`, `E` a non-value over the parameter `p` (so no fold
-    // empties it) that is 12287 nodes as a tree and 15 as a DAG. The specialiser distributes `E` into both arms, so the distributed form, and any curry of it, is over
+    // empties it) that is 12287 nodes as a tree and 15 as a DAG. The specialiser distributes `E` into both arms, so the distributed form, and any `Rec` expansion of it, is over
     // MAX_TREE_NODES as a tree while the source is under it: `try_compile` declines the specialised term and the
     // pipeline compiles `h`.
     let mut t = String::from("(add p 2)");
@@ -599,7 +599,7 @@ fn a_checked_specialisation_that_does_not_compile_falls_back_to_h() {
     assert!(sp.trace.iter().any(|t| t.kind == crate::verify::spec_check::Kind::Dist));
     assert_eq!(crate::verify::spec_check::check(&s, h, &sp.trace, sp.term), Ok(()));
     assert!(tree_size(&sp.store, sp.term) > MAX_TREE_NODES, "h' is within the tree cap; this test needs a larger E");
-    assert!(crate::jit::specialise::curry(&sp.store, sp.term).is_none_or(|c| tree_size(&c.store, c.term) > MAX_TREE_NODES));
+    assert!(crate::jit::specialise::expand_recs(&sp.store, sp.term).is_none_or(|c| tree_size(&c.store, c.term) > MAX_TREE_NODES));
     assert!(try_compile(&sp.store, sp.term).is_none());
     let c = compile_specialised(&s, h).expect("h compiles");
     assert!(c.specialised.is_none());
@@ -654,10 +654,10 @@ fn a_term_is_compiled_only_up_to_a_tree_size() {
 }
 
 #[test]
-fn a_rec_whose_body_is_a_rec_curries_to_a_trace_the_checker_takes() {
+fn a_rec_whose_body_is_a_rec_expands_to_a_trace_the_checker_takes() {
     // A multi-binder `Rec` used as a value is expanded. Were the `Rec` that is its body expanded too, the expansion's
     // binders would join the outer chain and the outer `Eta` step would meet a `Rec` of four binders under two
-    // (`BadTrace`: a panic in a debug build). The pipeline reaches the curry for each: the reading takes none as written.
+    // (`BadTrace`: a panic in a debug build). The pipeline reaches the expansion for each: the reading takes none as written.
     for src in [
         "(lam (x) (rec f1 (v2 v3) (rec f4 (v5 v6) 0)))",
         "(lam (x) (let (r (rec f (a b) (rec g (c d) (add (add a b) (add c d))))) (r x 1 2 3)))",
@@ -666,8 +666,8 @@ fn a_rec_whose_body_is_a_rec_curries_to_a_trace_the_checker_takes() {
     ] {
         let mut s = TermStore::new();
         let h = source(&mut s, src);
-        assert!(try_compile(&s, h).is_none(), "{src}: the curry is reached only when the term as written declines");
-        let c = crate::jit::specialise::curry(&s, h).unwrap_or_else(|| panic!("{src}: curried"));
+        assert!(try_compile(&s, h).is_none(), "{src}: the expansion is reached only when the term as written declines");
+        let c = crate::jit::specialise::expand_recs(&s, h).unwrap_or_else(|| panic!("{src}: expanded"));
         let checked = crate::verify::spec_check::check(&c.store, c.term, &c.trace, h);
         assert!(checked.is_ok(), "{src}: step {}: {}", checked.as_ref().unwrap_err().step, checked.as_ref().unwrap_err().reason);
         // No `builder_bug` on the way (it panics in a debug build).
@@ -676,26 +676,30 @@ fn a_rec_whose_body_is_a_rec_curries_to_a_trace_the_checker_takes() {
 }
 
 #[test]
-fn a_curried_term_still_over_the_tree_size_is_declined() {
-    // \x. (\f. T) (\a b. a + b + x), T the 14-fold doubling of `f x x`: the capturing argument is used too often to be
-    // substituted, so the tree stays over the cap; the curry rewrites it, and the second attempt declines too.
+fn an_expanded_term_still_over_the_tree_size_is_declined() {
+    // \x. (\f. T) (R2 x), T the 14-fold doubling of `f x`: the argument is a call, never substituted, so the tree stays
+    // over the cap; the `Rec` is expanded, and the second attempt declines too.
     let mut s = TermStore::new();
-    let (f, x) = (s.var(0), s.var(1));
-    let mut t = s.app2(f, x, x);
-    for _ in 0..14 {
-        t = s.prim(crate::lang::term::PrimOp::Add, t, t);
-    }
-    let fun = s.abs(t);
-    let (a, b, xx) = (s.var(1), s.var(0), s.var(2));
-    let ab = s.prim(crate::lang::term::PrimOp::Add, a, b);
-    let body = s.prim(crate::lang::term::PrimOp::Add, ab, xx);
-    let inner = s.abs(body);
-    let lam = s.abs(inner);
-    let app = s.app(fun, lam);
-    let h = s.abs(app);
+    let r = source(&mut s, &crate::testing::test_corpus::expand_shorthand("R2"));
+    let mut term = |doublings| {
+        let (f, x) = (s.var(0), s.var(1));
+        let mut t = s.app(f, x);
+        for _ in 0..doublings {
+            t = s.prim(crate::lang::term::PrimOp::Add, t, t);
+        }
+        let fun = s.abs(t);
+        let x = s.var(0);
+        let pap = s.app(r, x);
+        let app = s.app(fun, pap);
+        s.abs(app)
+    };
+    let (small, h) = (term(2), term(14));
+    // the control: the same shape under the cap compiles, from its expansion
+    assert!(try_compile(&s, small).is_none());
+    assert!(compile_specialised(&s, small).is_some());
     assert!(tree_size(&s, h) > MAX_TREE_NODES);
     assert!(try_compile(&s, h).is_none());
-    assert!(crate::jit::specialise::curry(&s, h).is_some());
+    assert!(crate::jit::specialise::expand_recs(&s, h).is_some());
     // A `BadTrace` would panic here.
     assert!(compile_specialised(&s, h).is_none());
 }

@@ -258,32 +258,16 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   call of `f`, arms interleaved, best of 15 rounds of 2e7, 43% machine load): `call` 40.2 and 41.8 ns in two instances
   of one module (the A/A), `return_call` 38.7 ns, so any cost is inside the 4% A/A spread; depth is one frame more.
   Status: decided against (2026-12-06).
-- **The minimal curry rewrite set** — what: `jit/specialise.rs#curry` rewrites every non-entry lambda of two or more
-  binders of a term the reading declines; it could rewrite only the chains the reading could not count, leaving a
-  saturated head flat, so a saturated call stays one `call` instead of an over-application through an `I` closure. Why
-  parked: since S2 the reading counts binders itself and the curry is tried only on what it declines (15 of the
-  probe's 1954 rows, 292 before), and S3 of the grouping plan would replace the curry by expansion alone. Trigger: S3
-  decided against, or a timing that shows a rewritten module's saturated calls matter. Evidence: the s2
-  spec's D1 (`docs/superpowers/specs/2026-11-17-the-curried-rows-read-as-unary-design.md`), 2026-11-18; the count,
-  `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph on S2's landing, verified 2026-12-15. Status: parked.
-- **Curry declines a base its replay cannot reach** — what: `jit/specialise.rs#curry` returns `None` when the base holds
-  an `I (\..)` of its own or an expansion's eta redex `\a b. R a b` (a scan of the base, since 2026-12-13 the lean
-  expansion's, each lambda of the base compared rewritten and stripped, as the checker meets it: there is no replay in
-  the curry, the checker is the replay and would contract it too); a base `I e`
-  with `e` not a lambda is kept and certifies. Why parked: by decision (a1, s3
-  spec D0a); the fix needs a marker absent from the base (`(lam (z) ((lam (w) z) n))` with a literal `n` the base lacks, two `BetaV`
-  steps per insertion), at the cost of an extra combinator in every curried module. Resurveyed (u3, 2026-12-10, three
-  surveys and a fact-check, read only): the checker is not the blocker (it contracts by hash; the decline is the
-  curry's own pre-check, whose `strip` and trace filter take every `I (\..)` by shape), and the marker ranks last (most
-  concepts, a cost on every curried module, and it does not cover the eta half). Two candidates need no trusted
-  change: trace only the redexes the curry inserted (measured untrusted, x3, run `2026-12-10-x3-curry-w2` against
-  `-x1-spec-sites`, the `CURRY_W2` switch of `docs/superpowers/spikes/2026-12-10-m1-binder-dup-spike.patch`: 139 of
-  the 198 folded census terms then compile through the pipeline, their traces accepted by the checker, and 59 still
-  miss the base, each because a redex the base holds has the hash of an inserted one, which no hash-level trace can
-  tell apart, y3, run `2026-12-10-y3-w2-miss`), or a second checked trace taking the base to the stripped form, which removes the
-  decline, eta half included, and needs an eta pass outside the curry (not built). Left parked by decision (w1,
-  2026-12-10); if it fires, the second trace is the fix to build, not the marker. Trigger: a term that loses an
-  install to it (none seen in the built pipeline: the survey's fold without distribution stopped 198 census terms, whose sources compile uncurried, `docs/tier-cycle/`, "The fold step (2026-12-11)", t2, 2026-12-10). Evidence: `jit/specialise/tests.rs#curry_declines_what_it_cannot_certify` and `#curry_declines_a_base_that_holds_an_expansions_eta_redex` (2026-11-19). Status: parked.
+- **The Rec expansion declines a base that holds its eta redex** — what: `jit/specialise.rs#expand_recs` returns `None`
+  when the base holds an expansion's eta redex `\a b. R a b` of its own (a scan of the base, each lambda compared
+  rewritten, as the checker meets it: there is no replay in the expansion, the checker is the replay and would contract
+  it too, missing the base). The decline that a base `I (\..)` once caused went with the `I` (S3, 2026-12-16). Why
+  parked: by decision (a1, s3 spec D0a, w1 2026-12-10); the fix is a second checked trace taking the base to its
+  stripped form, which removes the decline and needs an eta pass outside the expansion (not built). Trigger: a term that
+  loses an install to it (none seen in the built pipeline: the survey's fold without distribution stopped 198 census
+  terms, whose sources compile unexpanded, `docs/tier-cycle/`, "The fold step (2026-12-11)", t2, 2026-12-10). Evidence:
+  `jit/specialise/tests.rs#expand_recs_declines_a_base_that_holds_an_expansions_eta_redex` (renamed from
+  `curry_declines_a_base_that_holds_an_expansions_eta_redex`, S3). Status: parked.
 - **The straight-line gate's leftovers (v0.7 final review)** — what: the arm part is fixed (`shape` starts each `If` arm from an empty stack, `machine.rs#if_arms_start_empty_and_leave_one_word`, 2026-11-12; `Loop` is gone since v0.8); left: Goal 4's 8 table edges run ignored (`op_table_agrees_at_n64_on_all_edges`, 4-6 s, nearly all `Mul`; why parked: too slow for every run; trigger: a change to the operator table), and `negative_literals.wat` pins the printer's negative literals (both 2026-11-08). Nested `Mul` and the post-`grow` rerun were measured 2026-11-08 (doc 15, same section): no rule needed. The slow statement build was `karrow`'s nested shifts, fixed 2026-11-08 (doc 15, same section); the check is now the gate's cost. Evidence: doc 15, "The gate's costs, and the rules they triggered", verified 2026-11-08. Status: parked.
 
 - **The gate's time on an operator swap that changes nothing** — what: `redundant_arithmetic_recursion` (`n * 8 + 0 + f (n - 1)`) with its first `add` swapped for `sub` (`x + 0` to `x - 0`, the same function) neither settles nor fails inside 60 s (killed, not run to completion; whether the time is in the walk or the kernel check is not yet told apart); a swap that changes the function is refused in milliseconds. Why parked: found while pinning S2c's operator-swap carriers (T11), which therefore pin `fib` and `factorial` instead of "the first covered census term"; a gate with no deadline on an equivalent mutant is a time risk, not a soundness one (nothing is accepted). Trigger: a gate target whose lowering emits an identity operand, or a deadline on the gate's run. Evidence: `gate/tests/gate_mutants.rs#every_row_has_an_operator_swap_mutant` (2026-11-11). Status: parked.
@@ -390,14 +374,13 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   (read from the code; only the curried loop was run), and the curried form of a
   call builds one record for each argument past the first. An installed module that runs out answers a trap and is
   not retried in the interpreter; the gate and the samples do not see it (a trap is no answer, and the abstract
-  memory has no bound). Options, by end state: keep closure calls flat (the grouping decision of
-  `docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`, open; removes the curried records
-  only, and only if a lambda passed as a value is read flat); release to a mark at a tail loop's back-edge when no argument can point above it (adds rows and replaces
+  memory has no bound). Options, by end state: keep closure calls flat (done where the reading can, by
+  `docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`: a call the reading gives one argument
+  at a time still builds a record for each argument past the first); release to a mark at a tail loop's back-edge when no argument can point above it (adds rows and replaces
   "each allocation is fresh" in the trusted model; the IR carries no types to decide it); check the grow and rerun
   a memory trap in the interpreter (additive; the rows and the statement keep their meaning, but the allocator's
   text, which the gate compares, changes). Why parked: the only loops known to reach it are
-  synthetic, and the first option waits on a decision. Trigger: a census, test or mined term that traps in the JIT
-  and finishes interpreted, or grouping decided as values unary. Evidence: `docs/tier-cycle/`, "The fold step
+  synthetic. Trigger: a census, test or mined term that traps in the JIT and finishes interpreted. Evidence: `docs/tier-cycle/`, "The fold step
   (2026-12-11)" (run `2026-12-12-c2-flat-call-worth-2`: a memory fault at the 4 GiB end, 200 million iterations),
   read 2026-12-12; that the interpreter stays bounded on that curried loop is from reading `lang/eval.rs`, not a run (a closure
   carried round the loop grows there too).
@@ -414,7 +397,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 - **A once-used syntactic PAP of a literal `rec` as a value** (O5, decision o2, 2026-11-16) — what: let the βv
   specialiser and `verify/spec_check.rs` treat a once-used syntactic PAP of a literal `rec` as a value (spike n2,
   `docs/superpowers/spikes/2026-11-16-n2-pap-value-spike.patch`). Why: decided against (x1, 2026-11-18): it left a
-  run-time PAP `NotCovered` and put validity in the specialiser; s3 expands every PAP in curry instead, with a checked
+  run-time PAP `NotCovered` and put validity in the specialiser; s3 expands every PAP in the `Rec` expansion instead, with a checked
   eta step (`docs/tier-cycle/`, "Partial applications as closures (s3, 2026-11-19)"), and both PAP rows are
   `Accepted`. Status: decided against.
 - **The entry record's width against the fragment's arity** (v0.12 step 1) — what: `width_check` checks each record
@@ -431,7 +414,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   class per call site by a fixpoint, a form per call site, `Reach::nested`; the one reading `compile::build` runs first)
   shows that no hop of a call reaches a closure of another width (`sites_agree`) and that no class holds a number and
   a closure (`kinds_agree`). Where it cannot show it, the verdict is `NotCovered`, and `compile::build`
-  declines the same flows (the curry is then tried, `docs/tier-cycle/`, "The curried rows read as
+  declines the same flows (the `Rec` expansion is then tried, which rewrites no lambda, so a term declined for its lambdas
+  has no fallback since S3; before it the `I` curry was tried, `docs/tier-cycle/`, "The curried rows read as
   unary (s2, 2026-11-18)"). The marks refuse a closure used as a number before the type check sees it (the reading takes none of
   the four ill-typed crossed-width terms), but a number called and an over-applied closure are still the type check's to refuse.
   Why parked: (1) the check, like the nested reading, rests on `well_typed` running before the gate
@@ -471,31 +455,19 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   no census or hand term has a long list. Trigger: a term with hundreds of captures in one lambda, or a gate or
   compile time out of line with the steps charged. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
   s1 paragraph on cost (read from the code, not run), read 2026-12-15. Status: parked.
-- **A panic under a planted capture fault** - what: on the s1 spike tree, a reading made to drop the last capture of a
-  list of two or more printed `panicked` for the probe row `rec:k0_base_identity`, where every other faulted term
-  declined in the builder. The run's log names the panic: `builder_bug` `BadTrace` in `compile_curried`, "step 2:
-  replay does not end at the claimed term" (`2026-12-14-r-s1-caps-v-probe-f2`, `err.log`), not an unwrap. Explained
-  2026-12-15, an inference from that message, not rerun (the fault's text was not saved): the spike tree's curry was
-  k4's `expand_recs`, which without the `I` still took an identity applied to a lambda as an inserted redex; the row's
-  base holds `(let (k REC) k)`, the expansion makes `REC` a lambda, so the trace contracted the base's own redex. With
-  the fault the pipeline's earlier attempt declined and this one was reached. The landed curry (with the `I`) checks
-  on this row, and so does expansion alone once it recognises no inserted redex (the arms of 2026-12-15). Why parked:
-  the landed tree does not have it; it is a condition on S3. Trigger: S3 (expansion alone as the only curry): `inserted`,
-  `strip` and the `BetaV` half go with the `I`, and `rec:k0_base_identity` is run through the expansion with the
-  earlier attempts made to decline. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the s1 paragraph on
-  trust direction and the paragraph on the entry gates before S3, read 2026-12-15. Status: held for S3.
 - **Expansion alone declines a loop parameter that holds closures of two widths** - what: with the curry reduced to
-  its `Rec` expansions (S3), a term whose call site is reached by a lambda of two binders in one iteration and by a
-  lambda of one binder that returns a lambda in another is declined (`Outside`): the reading refuses a class of two
-  counts, and the `I` curry, which made every closure take one argument, was the fallback. Counted on the throwaway
+  its `Rec` expansions (S3, landed 2026-12-16), a term whose call site is reached by a lambda of two binders in one
+  iteration and by a lambda of one binder that returns a lambda in another is declined (`Outside`): the reading refuses
+  a class of two counts, and the `I` curry (deleted in S3), which made every closure take one argument, was the
+  fallback. Counted on the throwaway
   arms tree: 75 of 3312 typed template terms (25 at the site `in-a-loop`, 50 at `loop-carried-swap`; counted directly,
   the terms in `docs/runs/2026-12-15/arms-templates-lost.tsv`) and 6 of 3000 typed generated terms (not classified)
   compile with the `I` and are declined without it; none of the census (1806 rows) or the corpus, shape and hand rows of the probe. Why parked: the
-  loss is the price of S3, to be weighed against what S3 deletes and gains (66 of the 3000 and 281 of 12000 untyped
-  terms compile only without the `I`); the user decides S3. Trigger: the decision on S3; after it, a census or corpus
-  term declined for a class of two counts, or the reading learning to split such a class (per-member forms). Evidence:
+  loss is the price of S3, weighed against what S3 deletes and gains (66 of the 3000 and 281 of 12000 untyped
+  terms compile only without the `I`); the user approved S3 on 2026-12-16. Trigger: a census or corpus term declined
+  for a class of two counts, or the reading learning to split such a class (per-member forms). Evidence:
   `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph on the entry gates before S3; runs
-  `2026-12-15-grouping-arms-gen`, `-arms-id`, `-arms-expand`, 2026-12-15. Status: held for the decision on S3.
+  `2026-12-15-grouping-arms-gen`, `-arms-id`, `-arms-expand`, 2026-12-15. Status: parked.
 - **A lambda handed to a let-bound function reads one parameter** - what: the scan (`gate/reach/scan.rs#scan`)
   counts a lambda's parameters from its uses, and an argument of a head it does not know reads one; a variable bound
   by a `let` to a literal lambda is such a head, so `(f u)` with `u` a lambda of two binders makes `u` a function of
@@ -519,11 +491,11 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 - **The marks' over-refusals and the `Rec` values the walk declines** - what: `kinds_agree` refuses a class that holds
   a number and a closure even when the mix sits behind a dead branch (an `if` on a constant condition with a number on
   one arm and a closure on the other: 5 census terms on the direct route, all installed through the pipeline), and the
-  walk declines a `Rec` value that is not called with its whole chain, so those terms go to the curry. Why parked: the
+  walk declines a `Rec` value that is not called with its whole chain, so those terms go to the `Rec` expansion. Why parked: the
   refusals are what keeps a closure out of an operand without the type check, and the reading does not evaluate
   conditions; the `Rec` decline is precision only (with it planted off, the per-hop check still refuses every wrong
   call, an argument from the code). Trigger: a census row through the pipeline that the marks or the `Rec` decline
-  keep from compiling as written, or S3's count of terms the curry still takes. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
+  keep from compiling as written, or the count of terms the `Rec` expansion still takes. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
   paragraph on S2's landing (the 5 ids; run `2026-12-15-grouping-mutants`), verified 2026-12-15. Status: parked.
 - **A self call in the entry is untested in the scan** - what: the walk's `SelfCall` arm reads the owner's parameter
   counts by its position's hash, and the entry has no position, so a self call of a `Rec` entry reads count one for
@@ -543,11 +515,13 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   a number and no lambda to the empty table's trap; refusing it moved no probe row, failed 20 more tests and bought no
   soundness. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", block "The number marks audited, ...". Status: decided against.
 - **Peel's uncharged work on a shared long chain** - what: `jit/shape.rs#peel` (and `classify`'s peel of a call's
-  root) counts a lambda's whole chain of binders once per occurrence of the lambda, uncharged against the walk budget;
+  root) counts a lambda's whole chain of binders once per occurrence of the lambda, uncharged against the walk budget
+  (the scan peels it again, `gate/reach/scan.rs#scan_lambda`, so an occurrence is peeled more than once; `peel_at`'s
+  walk of its `count` binders is not in `PEEL_STEPS`, the test's counter);
   a closed chain of k binders doubled n times through `(add t t)` is looked at 2^n times (figures in the fold-step doc's paragraph of 2026-12-14 on the memo), so the cost is k times the occurrences, bounded only by `WALK_STEPS` times k. Why
   parked: a different mechanism from the free-index walk (it needs `peel` charged or memoized by hash, a design
   choice), found while landing the memo, with no census or hand term near it. Trigger: a term with a long binder chain
-  used many times (a deep curry of a wide function), a gate or compile time out of line with the steps charged, or the
+  used many times (a wide function's long lambda chain), a gate or compile time out of line with the steps charged, or the
   decision to charge `peel`. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph of 2026-12-14 on the
   memo that landed (runs counted directly, not recorded; the verifier did not rerun them), read
   2026-12-14. Status: parked.
@@ -944,17 +918,6 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   2026-12-11 it does the first two (`docs/tier-cycle/`, "The fold step (2026-12-11)"; r1, 2026-12-10, measured
   specialise and fold to a fixpoint as merging 118 of the 352), so what is left needs the identity; an arithmetic identity needs a law step church-bv cannot state (it has no `mul`), and the fold survey ranked a canonical form applied by the checker first, not built (`docs/tier-cycle/`, "The fold step (2026-12-11)").
 - **A step budget that literal-dense terms outgrow** - what: `verify/spec_check.rs#MAX_STEPS` (256) bounds βv, distribute and fold steps together, and the fold step lengthened the longest census certificate. Why parked: no census trace reaches it. Trigger: a census or held-out term whose trace is cut at `MAX_STEPS`. Evidence: run `2026-12-11-fold-pipe-after`'s `longest certificate` line (227, `at MAX_STEPS: 0`), `jit/specialise/tests.rs#a_trace_cut_at_max_steps_among_folds_is_a_valid_prefix` (a cut trace is a valid prefix, so a longer one loses specialisation, not correctness), verified 2026-12-11. Status: parked.
-- **The curry's identity is a call the gate proves** - what: `specialise.rs#curry` writes two adjacent binders as
-  `\a. I (\b. ..)`; the compiled module holds `I` as a function and calls it, and the gate builds a proof of each
-  call. What a call costs, and the estimate over the census, are in `docs/tier-cycle/`, "The fold step
-  (2026-12-11)". Decided (n1, 2026-12-12, redesigned 2026-12-14): the grouping of adjacent binders is read from the
-  term by the gate's reading (the extended scan with number marks), so no `I` is written for a term the reading takes;
-  item ID1 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`, whose spec is
-  `docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`. S2 landed 2026-12-15: the curry, and
-  its `I`, is left for the terms the reading declines (15 of the probe's 1954 rows, 292 before); S3 would remove the
-  `I` from those too. Evidence: runs `2026-12-11-k-costlier-ablate` and `2026-12-12-l2-identity-census`, verified
-  2026-12-12; `2026-12-15-grouping-s2-probe`, verified 2026-12-15.
-  Status: held for the decision on S3 (its entry gates are run: the grouping spec's Checks, "Before S3").
 - **A duplication policy for the distribute step** - what: a distribute step copies the argument into both arms, so a
   term can be within `jit/compile.rs#MAX_TREE_NODES` as a source and over it once distributed; `try_compile` then
   declines the specialised term and the pipeline installs the source

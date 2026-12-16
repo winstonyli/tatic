@@ -1,8 +1,8 @@
 //! A `Rec` closure over-applied by fewer arguments than it has arrows (spec D4): the JIT answers like `eval`.
 //!
 //! The saturated call of each term returns a `Rec` closure value, and the extra arguments leave it short of its
-//! arrows, so the `CallUnknown` it reaches has another width than the closure. Curry expands the `Rec` into an exact curried
-//! call (spec D1), so each installs.
+//! arrows, so the `CallUnknown` it reaches has another width than the closure. The `Rec` expansion makes each call of the `Rec` exact
+//! (spec D1), so each installs.
 
 use crate::jit::JitEngine;
 use crate::lang::eval;
@@ -42,7 +42,7 @@ fn a_rec_closure_over_applied_by_fewer_arguments_than_its_arrows_agrees_with_eva
 }
 
 #[test]
-fn the_uncurried_over_application_sources_install_and_agree() {
+fn the_flat_over_application_sources_install_and_agree() {
     // Spec D4's flat sources: the over-applied lambda's result is a closure used as a value (a captured `n`, then the
     // computed variant), and the term installs.
     for (src, inputs) in [
