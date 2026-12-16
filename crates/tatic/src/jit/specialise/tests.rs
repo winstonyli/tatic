@@ -400,6 +400,32 @@ fn expand_recs_declines_expansions_past_the_step_cap() {
     let _ = crate::jit::compile::compile_specialised(&s, h);
 }
 
+/// The node cap, on the base and on the result: a base over `MAX_NODES` is declined, and so is a base under it whose
+/// expansion is over it. An expansion only adds nodes, so the result's cap alone would give the first answer too; the
+/// base's test is what keeps the rebuild from walking a term of any size.
+#[test]
+fn expand_recs_declines_a_base_or_a_result_over_the_node_cap() {
+    // \x. (0 + 1 + .. + n) + P, P one under-applied rec: each literal past the first adds two nodes, and the sum is
+    // balanced, so shallow enough for the recursive passes
+    fn sum(lo: usize, hi: usize) -> String {
+        match hi - lo {
+            1 => lo.to_string(),
+            d => format!("(add {} {})", sum(lo, lo + d / 2), sum(lo + d / 2, hi)),
+        }
+    }
+    let at = |n: usize| {
+        let (s, h) = parsed(&format!("(lam (x) (add {} (let (h ((rec f (a b) (add b a)) x)) (h 1))))", sum(0, n + 1)));
+        (size(&s, h), expand_recs(&s, h).map(|c| size(&c.store, c.term)))
+    };
+    let over = (MAX_NODES - at(1).0) / 2 + 2;
+    let (base, out) = at(over);
+    assert!(base > MAX_NODES && out.is_none(), "a base of {base} nodes, over the cap: {out:?}");
+    let (base, out) = at(over - 1);
+    assert!(base <= MAX_NODES && out.is_none(), "a base of {base} nodes, under the cap, whose expansion is over it: {out:?}");
+    let (base, out) = at(over - 8);
+    assert!(out.is_some_and(|n| base < n && n <= MAX_NODES), "a base of {base} nodes expands under the cap: {out:?}");
+}
+
 /// The trace as one letter per step: B (βv), E (η), D (distribute), F (fold).
 fn kinds(trace: &[Step]) -> String {
     trace.iter().map(|t| match t.kind { Kind::BetaV => 'B', Kind::Eta => 'E', Kind::Dist => 'D', Kind::Fold => 'F' }).collect()
