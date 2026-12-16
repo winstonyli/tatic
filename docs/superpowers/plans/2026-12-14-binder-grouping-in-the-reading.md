@@ -339,14 +339,14 @@ the test files Task 12 may add to (`gate/reach/tests.rs`, `gate_reach.rs`, `gate
 
 ### Task 14: Entry gates before S3 (throwaway; **STOP** on failure)
 
-- [ ] **Step 1: `BadTrace`** (first: it changes the curry the arms measure). In the main tree (S2's), tests first in
+- [x] **Step 1: `BadTrace`** (first: it changes the curry the arms measure). In the main tree (S2's), tests first in
   `jit/compile/tests.rs` (`BadTrace` is raised in `compile.rs` after `curry`, lines 515 and 532, so `curry`'s own tests
   cannot see it), through `compile_specialised` (pipeline): PARKED's minimal term
   `(lam (x) (rec f1 (v2 v3) (rec f4 (v5 v6) 0)))` and one term each for the finding's three shapes (a `Rec` whose body
   is a multi-binder `Rec`, a multi-binder `Rec` in a `let`, in an operand). A `BadTrace` FAILS its test; fix it or
   decline the term without `builder_bug` in `specialise.rs#curry` or `compile.rs`, PASS, commit "curry: no BadTrace on
   a multi-binder Rec". No fix found: **STOP**, S3 held. Record counts in the spec.
-- [ ] **Step 2: Three arms.** `W-arms` at Step 1's commit with k4's `specialise.rs` hunks (`+1990..+2029`) as the
+- [x] **Step 2: Three arms.** `W-arms` at Step 1's commit with k4's `specialise.rs` hunks (`+1990..+2029`) as the
   one switch between three arms (the `I` curry as is; expansion alone; no curry: `compile_candidate` keeping only its
   specialised-term and base attempts), the Task 0 `wat` and `tables` cells ported, and `m1_fuzz.rs` from
   `m1-typed-fuzz.patch` ported by hand (its `closure_trace.rs` hunks conflict with S2). Over the typed generators
@@ -354,8 +354,14 @@ the test files Task 12 may add to (`gate/reach/tests.rs`, `gate_reach.rs`, `gate
   per arm, `grouping-arms-<arm>`, each a `-Kind sweep` run through `run.ps1`): terms compiled in one arm and declined
   in another, `Rec` values and classes holding two counts among them; a `Decline::Bug` is counted apart from a loss.
   Pass and the no-expansion case: spec, Checks, "Before S3".
-- [ ] **Step 3: Record.** One PARKED entry per listed loss (what, why parked, trigger, evidence, status), committed with
+- [x] **Step 3: Record.** One PARKED entry per listed loss (what, why parked, trigger, evidence, status), committed with
   the spec's counts; **STOP** for the user's go on S3 (a no removes the throwaway worktrees: Global Constraints).
+
+As run (2026-12-15), in the shape the user chose (c1): the no-`I` switch first, on the S2 probe tree as `W-arms`; the
+`BadTrace` tests with it, the fix in the main tree (4f6e6d7b); two arms, not three (the no-curry arm's loss is the 15
+curried rows by their terms); m1's generator and templates and t3's generator ported as a driver that puts each term
+through the pipeline in both arms in one process (`docs/runs/2026-12-15/patches/grouping-arms.patch`). Counts: the
+spec, Checks, "Before S3". **STOP** here for the user's go on S3.
 
 ### Task 15: Expansion alone (S3), verification and docs
 
@@ -378,7 +384,7 @@ the test files Task 12 may add to (`gate/reach/tests.rs`, `gate_reach.rs`, `gate
   2026-11-17 spec marked superseded; the comment sweep `grep -rn 'curry\|the I\b' crates/tatic/src`; list C over
   `crates/`); PARKED "The
   curry's identity is a call the gate proves" and "The minimal curry rewrite set" (its `I`-closure premise is gone)
-  deleted, "Curry declines a base its replay cannot reach" and "The curry's `BadTrace` ..." updated; the other PARKED
+  deleted, "Curry declines a base its replay cannot reach" updated ("The curry's `BadTrace` ..." was deleted at Task 14, fixed), "A panic under a planted capture fault" closed by its test; the other PARKED
   entries ID1's row (gate-build-cleanup plan, End-state fit) says S3 closes or halves, found by grepping `curry` and
   `I` in `PARKED.md`; plan ID1's line; the spec (also its stale "not built" sentences) and this plan `status: done`.
   One commit for Steps 1 to 3, "Grouping S3: the curry is the Rec expansion alone", then remove the

@@ -11,7 +11,7 @@ the extended scan with number marks, built as the spike patches in `docs/runs/20
 memo landed as `shape::free_indices` in d8f0cb7f; that hunk is dropped), and `s1-captures-from-the-reading` in
 `docs/runs/2026-12-14/patches/`, after them. Measurements: `docs/tier-cycle/`, "The fold step (2026-12-11)", cited by
 block title. Approved by the user 2026-12-14 (with u1, Decisions). S1 and S2 are built (2026-12-15: the two
-"Landed as" paragraphs of that section); S3 is not, and waits on its entry gates (Checks, "Before S3").
+"Landed as" paragraphs of that section); S3 is not: its entry gates are run (Checks, "Before S3"), and it waits on the user's go.
 
 ## Goals
 
@@ -182,8 +182,7 @@ as one fixpoint, and a containment oracle that reads each site") compares counts
   check, ..."; arity-1, finite grids) and from 120,000 untyped `Rec` terms (block "The untyped `Rec` fuzz through the
   engine, t3": 9,534 installed, 0 differ, 6,987 by both failing; marks off 23,846 installed, 12,389 differ). Only 721
   fragments (20 direct) agree on a value after a `Rec` ran in compiled code; the marks-on arm has no planted-fault
-  control; the run's `BadTrace` finding (4,545 of 120,000 compiles) is on `expand_recs`, so the landed `expand`
-  likely has it (inference; Checks).
+  control; the run's `BadTrace` finding (4,545 of 120,000 compiles) is on `expand_recs` (the landed `expand` had the first of its two kinds, fixed 2026-12-15: Checks, "Before S3").
 - **A shared `shape.rs` fault** (three independent references agree with `shape.rs` on every subterm compared; a
   separate run of 17 planted faults shows what the gate sees; block "The engine without the type check, an open entry
   refused, `shape.rs` audited, ..."). Captures: see
@@ -252,7 +251,7 @@ updates the docs it makes stale:
   `testing/independence.rs#assert_independent` stops checking, so `the_width_check_shares_no_code_with_the_builder` passed
   vacuously); the test asserts its region contains `fn closures`.
 - S3: k4's switch of `compile_curried` to `expand_recs` and the deletions, after the loss count and the `BadTrace`
-  check (Checks); expansion alone lands, and a follow-up deletes it if the count finds no term needing it. The tour entries for `specialise.rs#curry` and `compile_curried` (and the data flow's step 5) change with it (`tour_check.sh`
+  check (Checks; both done 2026-12-15); expansion alone lands, and a follow-up deletes it if the count finds no term needing it. The tour entries for `specialise.rs#curry` and `compile_curried` (and the data flow's step 5) change with it (`tour_check.sh`
   fails on renamed cites); it moves the goldens of terms that compile through an `I`. Also `proven.md` ("A curried term
   is typable whenever its base is"), the comment sweeps and the 2026-11-17 curried-rows-as-unary spec.
 - No flag, env var (`TATIC_M3`), thread-local (`PHASE_STEPS`), counter, `#[ignore]` harness or switch of the spikes lands
@@ -299,6 +298,17 @@ updates the docs it makes stale:
   and its expanded attempts (`compile_candidate` keeps two); the `Rec` terms then read `None`, declined. Before S3 also run the
   PARKED `BadTrace` entry's minimal terms and the finding's three through the S2 tree's `curry` (the landed expansion): a
   `BadTrace` there is fixed or declined without `builder_bug` before `expand_recs` becomes the only curry.
+  As run (2026-12-15; two arms, the `I` curry and expansion alone, by the user's choice, the no-curry arm's loss being
+  the 15 curried rows by their terms; the switch applied before the `BadTrace` tests): the landed curry had the
+  `BadTrace` too, for a multi-binder `Rec` value whose body is a multi-binder `Rec`, fixed in 4f6e6d7b (the inner
+  `Rec` is rebuilt as it is); k4's switch had a second one of its own (an identity of the base applied to an expansion
+  read as an inserted redex), gone once the arm recognises no inserted redex; after both, no rejected trace in 30000
+  generated terms per arm and no `builder_bug` in the generated terms put through the pipeline. Census and corpus: nothing lost
+  (the pipeline replay's 1806 rows identical in both arms; the probe differs in the 15 curried rows alone, all
+  `Accepted` and equal to `eval` in both, with fewer positions and less gate work without the `I`). Other losses: 75
+  of 3312 typed templates and 6 of 3000 typed generated terms, one kind (`PARKED.md`, "Expansion alone declines a loop
+  parameter that holds closures of two widths"). The pass condition is met; S3 waits on the user's go. The expansion
+  is needed (the 15 rows), so the no-expansion follow-up does not apply.
 - Gate tests: a module built with another grouping than the reading's is `Rejected`; a nested and a flat site of two or
   more arguments in one module is `Accepted`; of the six crossed-width terms the gate accepts the two well typed.
   As built: the builder builds no module at any changed count (12 of 12 positions), so the first test pins that, and

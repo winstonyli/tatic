@@ -990,7 +990,7 @@ terms with the marks on (4,445 with them off) and never on the direct route, for
 more than one binder, or a multi-binder `Rec` in a `let` or an operand; some of those terms are well typed. The
 checker rejects the trace before anything is installed (a panic in a debug build, `Decline::Bug` in release
 behaviour). The pipeline here uses `specialise::expand_recs` (k4-scan-hardened, the curry without the `I`), so whether the landed
-tree's `Rec` expansion (`expand`) has the same fault was not checked (`PARKED.md`, "The curry's `BadTrace` on a multi-binder `Rec`"). The spike's four non-test edits
+tree's `Rec` expansion (`expand`) has the same fault was not checked then (it has the first of the two, fixed 2026-12-15: the paragraph on the entry gates before S3, below). The spike's four non-test edits
 (a step budget and a `Rec` counter in the interpreter, wasm fuel in `JitEngine`, a no-panic switch for `builder_bug`)
 are scaffolding.
 
@@ -1108,6 +1108,48 @@ a number is refused by the reading before the type check sees it, where a number
 still reach the type check; five goldens that were raw declines are modules; a builder handed a changed count
 builds no module at all (12 of 12 positions tried), so no test shows the gate rejecting a forged grouping, and that
 rests on the width check's own tests and the planted faults. No time was measured.
+
+The entry gates before S3 (2026-12-15; a throwaway tree, the S2 probe tree with k4's no-`I` switch,
+`docs/runs/2026-12-15/patches/grouping-arms.patch`; runs `2026-12-15-grouping-arms-gen`, `-arms-id`, `-arms-expand`).
+Two arms, the curry as landed (with the `I`) and its `Rec` expansions alone.
+
+- `BadTrace`. The parked fault is on the landed curry too: a multi-binder `Rec` used as a value whose body is itself
+  a multi-binder `Rec` (minimal: `(lam (x) (rec f1 (v2 v3) (rec f4 (v5 v6) 0)))`). Both were expanded; once the `I`
+  redexes are contracted the inner expansion's binders join the outer chain, and the outer `Eta` step meets a `Rec` of
+  four binders under two ("rec arity differs from the binder count"). Fixed in 4f6e6d7b: a `Rec` that is a `Rec`'s
+  body is rebuilt as it is, and the trace's `Eta` steps are those of the rewrite alone (the scan for redexes the base
+  holds could add one). The second message of the t3 paragraph, "replay does not end at the claimed term", is k4's
+  switch alone: without the `I` it still read an identity applied to a lambda as an inserted redex, so a base holding
+  `(let (v REC) v)` had its own redex contracted; the arm here recognises no inserted redex, as S3's code would. With
+  the generator of t3 on the curry and the checker directly: 76 of 4000 terms failed in both arms before (and 83 more
+  under k4's switch alone), none of 30000 (seeds 11 to 13) in either arm after (counted directly, not recorded). Through the
+  pipeline no `builder_bug` in the generated terms of the table below, in either arm (a debug build, where it panics,
+  and no `Decline::Bug` row either). The panic under the
+  planted capture fault of the s1 paragraph was this second kind (`PARKED.md`, "A panic under a planted capture
+  fault"; an inference from its recorded message).
+- Census and corpus: nothing lost. The pipeline replay's 1806 rows are identical in both arms (1805 `Accepted`, 1
+  `NotCovered`; 1353 specialised, 453 as written). The probe with the `I` equals the S2 probe row for row (so the fix
+  moved none); without the `I` it differs in the 15 curried rows alone, each still `Accepted` and equal to `eval` on
+  every sample, with one to six fewer positions and less gate work (`rec:value_argument` 99612 to 88460), and
+  `rec:k0_and_k1_of_one_rec` now mixes a flat and a nested call (4 tables to 2). Of 5531 wat files 5516 are identical.
+- Generated terms, through the pipeline in both arms (the templates' row counted directly, not recorded, its lost
+  terms kept in `docs/runs/2026-12-15/arms-templates-lost.tsv`; the other rows are `-arms-gen`):
+
+  | family | terms | compiled with the `I` only | compiled without it only |
+  | --- | --- | --- | --- |
+  | m1's typed templates | 3312 | 75 | 0 |
+  | m1's typed generator, seeds 1 and 2 | 3000 | 6 | 66 |
+  | the compile fuzz's generators | 6000 | 0 | 0 |
+  | t3's untyped `Rec` generator, seeds 11 and 12 | 12000 | 0 | 281 |
+
+  The 75 lost templates are one kind: a call site reached by a lambda of two binders and by a lambda of one binder
+  that returns a lambda (the sites `in-a-loop`, 25, and `loop-carried-swap`, 50); the reading refuses a class of two
+  counts, and the `I` curry was its fallback (`PARKED.md`, "Expansion alone declines a loop parameter that holds
+  closures of two widths"). The 6 lost generated terms were not classified (one minimised example per seed is in the
+  run's log). The 66 gained hit the table cap with the `I`; of the 281 only the two minimised examples were read, each
+  a bare multi-binder `Rec` returned as a value (`(lam (x) (rec f1 (v2 v3) x))`).
+
+The spec's pass condition holds (none lost in corpus and census, the other losses parked); S3 is the user's decision.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

@@ -473,11 +473,29 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   s1 paragraph on cost (read from the code, not run), read 2026-12-15. Status: parked.
 - **A panic under a planted capture fault** - what: on the s1 spike tree, a reading made to drop the last capture of a
   list of two or more printed `panicked` for the probe row `rec:k0_base_identity`, where every other faulted term
-  declined in the builder; the row does not panic without the fault. Why parked: a planted fault only, never seen on
-  an unfaulted tree, and not investigated; a panic where a decline was expected may be an unwrap on the builder's
-  path. Trigger: a panic in `compile` or the gate on any term, or work on the builder's failure paths. Evidence:
-  `docs/tier-cycle/`, "The fold step (2026-12-11)", the s1 paragraph on trust direction, read 2026-12-15. Status:
-  parked.
+  declined in the builder. The run's log names the panic: `builder_bug` `BadTrace` in `compile_curried`, "step 2:
+  replay does not end at the claimed term" (`2026-12-14-r-s1-caps-v-probe-f2`, `err.log`), not an unwrap. Explained
+  2026-12-15, an inference from that message, not rerun (the fault's text was not saved): the spike tree's curry was
+  k4's `expand_recs`, which without the `I` still took an identity applied to a lambda as an inserted redex; the row's
+  base holds `(let (k REC) k)`, the expansion makes `REC` a lambda, so the trace contracted the base's own redex. With
+  the fault the pipeline's earlier attempt declined and this one was reached. The landed curry (with the `I`) checks
+  on this row, and so does expansion alone once it recognises no inserted redex (the arms of 2026-12-15). Why parked:
+  the landed tree does not have it; it is a condition on S3. Trigger: S3 (expansion alone as the only curry): `inserted`,
+  `strip` and the `BetaV` half go with the `I`, and `rec:k0_base_identity` is run through the expansion with the
+  earlier attempts made to decline. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the s1 paragraph on
+  trust direction and the paragraph on the entry gates before S3, read 2026-12-15. Status: held for S3.
+- **Expansion alone declines a loop parameter that holds closures of two widths** - what: with the curry reduced to
+  its `Rec` expansions (S3), a term whose call site is reached by a lambda of two binders in one iteration and by a
+  lambda of one binder that returns a lambda in another is declined (`Outside`): the reading refuses a class of two
+  counts, and the `I` curry, which made every closure take one argument, was the fallback. Counted on the throwaway
+  arms tree: 75 of 3312 typed template terms (25 at the site `in-a-loop`, 50 at `loop-carried-swap`; counted directly,
+  the terms in `docs/runs/2026-12-15/arms-templates-lost.tsv`) and 6 of 3000 typed generated terms (not classified)
+  compile with the `I` and are declined without it; none of the census (1806 rows) or the corpus, shape and hand rows of the probe. Why parked: the
+  loss is the price of S3, to be weighed against what S3 deletes and gains (66 of the 3000 and 281 of 12000 untyped
+  terms compile only without the `I`); the user decides S3. Trigger: the decision on S3; after it, a census or corpus
+  term declined for a class of two counts, or the reading learning to split such a class (per-member forms). Evidence:
+  `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph on the entry gates before S3; runs
+  `2026-12-15-grouping-arms-gen`, `-arms-id`, `-arms-expand`, 2026-12-15. Status: held for the decision on S3.
 - **A lambda handed to a let-bound function reads one parameter** - what: the scan (`gate/reach/scan.rs#scan`)
   counts a lambda's parameters from its uses, and an argument of a head it does not know reads one; a variable bound
   by a `let` to a literal lambda is such a head, so `(f u)` with `u` a lambda of two binders makes `u` a function of
@@ -533,16 +551,6 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   decision to charge `peel`. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph of 2026-12-14 on the
   memo that landed (runs counted directly, not recorded; the verifier did not rerun them), read
   2026-12-14. Status: parked.
-- **The curry's `BadTrace` on a multi-binder `Rec`** - what: on the spike tree of the untyped `Rec` fuzz (g1
-  spike tree, `specialise::expand_recs` of k4-scan-hardened, the curry without the `I`), the curry's expansion of a `Rec` whose body is a `Rec` with more than one binder, or of a
-  multi-binder `Rec` in a `let` or an operand, makes a trace the checker rejects (`builder_bug`, "rec arity differs from
-  the binder count" / "replay does not end at the claimed term"; counts in the fold-step doc's t3 paragraph). The checker rejects it before anything is installed, so nothing wrong is
-  installed; in a debug build it is a panic. Not checked on the landed code. Why parked: not soundness, and unknown
-  whether the landed curry has it. Trigger: a check on the landed tree (run the minimal terms, `(lam (x) (rec f1 (v2 v3)
-  (rec f4 (v5 v6) 0)))` and the three in the finding, through the pipeline), or any `Decline::Bug` on a census term.
-  Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph of 2026-12-14 on the untyped `Rec` fuzz (t3);
-  runs `2026-12-14-r-t3-fuzz-gen-s11` to `-s23`, recomputed from the six raw logs and seen again on two new seeds, 31 and 32, 2026-12-14.
-  Status: parked.
 - **Curried dispatch whenever closures may differ in arity** (decision g1, 2026-11-14) — the JIT kept `Fast` dispatch
   with its arity trap; s2 (2026-11-18) deleted curried dispatch altogether, and such a module is now declined or
   curried in the source. Status: decided against.
@@ -946,7 +954,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   its `I`, is left for the terms the reading declines (15 of the probe's 1954 rows, 292 before); S3 would remove the
   `I` from those too. Evidence: runs `2026-12-11-k-costlier-ablate` and `2026-12-12-l2-identity-census`, verified
   2026-12-12; `2026-12-15-grouping-s2-probe`, verified 2026-12-15.
-  Status: held for S3's entry gates (the grouping plan's Task 14).
+  Status: held for the decision on S3 (its entry gates are run: the grouping spec's Checks, "Before S3").
 - **A duplication policy for the distribute step** - what: a distribute step copies the argument into both arms, so a
   term can be within `jit/compile.rs#MAX_TREE_NODES` as a source and over it once distributed; `try_compile` then
   declines the specialised term and the pipeline installs the source
