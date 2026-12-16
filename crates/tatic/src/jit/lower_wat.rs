@@ -74,9 +74,10 @@
 //! What's out of scope: capturing an enclosing self-recursive binding's
 //! own self-reference as a plain value from a *nested* closure (an honest,
 //! structural rejection -- see the reading's self-exclusion -- rather than
-//! a special-cased check). Nothing statically checks that a value passed
-//! into a closure-typed parameter actually has the arity that parameter's
-//! own body expects of it -- `call_indirect`'s own dynamic type check
+//! a special-cased check). This lowering does not check that a value passed
+//! into a closure-typed parameter has the arity that parameter's
+//! own body expects of it (the gate's reading does, per hop, before a module
+//! is built: `reach.rs#sites_agree`) -- `call_indirect`'s own dynamic type check
 //! catches a mismatch as a trap, caught safely by `jit.rs`'s sample
 //! verification the same way any other compiler bug would be.
 //!
@@ -132,8 +133,8 @@
 //! closure call can reach a closure of another width (`reach::closures`:
 //! one width per hop's class of value flow). A call is one hop of all its
 //! arguments where its head's class holds a closure of two or more
-//! parameters, else `build` nests it into one-argument hops, each of width
-//! one (`Reach::nested`, a form per call site). The curry rewrite
+//! parameters, else `build` nests it into one-argument hops, each a table of width
+//! two, one more than its argument (`Dispatch::width`; `Reach::nested`, a form per call site). The curry rewrite
 //! (`specialise.rs#curry`) is tried on a source the reading declines, with
 //! a checked trace back to the original.
 

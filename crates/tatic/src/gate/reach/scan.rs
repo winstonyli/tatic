@@ -267,12 +267,12 @@ pub(super) fn resolve(store: &TermStore, d: usize, v: Hash) -> usize {
 
 /// The chain every leaf of the `If` tree `h` shares, when each leaf is a lambda of that many binders.
 fn leaf_chain(store: &TermStore, h: Hash) -> Option<usize> {
-    match store.resolve(h) {
+    tatic_kernel::grow(|| match store.resolve(h) {
         Term::Abs(_) => Some(peel_abs(store, h).0),
         Term::If(_, t, e) => {
             let (a, b) = (leaf_chain(store, *t)?, leaf_chain(store, *e)?);
             (a == b).then_some(a)
         }
         _ => None,
-    }
+    })
 }
