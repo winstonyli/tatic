@@ -249,12 +249,11 @@ fn binder(env: &[Binder], i: u32) -> Binder {
 
 /// How many parameters the closure value `v` (a lambda, or an `If` tree of lambdas of one chain) takes, when its node's
 /// uses say `d`: its whole chain where no use says anything (`TOP`) or the uses call it with the chain's length, that
-/// many when they call it with two or more but fewer arguments, else one. A `Rec` given fewer than its chain is not a
-/// function the walk reads (it keeps its whole chain or the reading is `None`).
+/// many when they call it with two or more but fewer arguments, else one. A `Rec` is not asked: the walk reads it with
+/// its whole chain.
 pub(super) fn resolve(store: &TermStore, d: usize, v: Hash) -> usize {
     let chain = match store.resolve(v) {
         Term::Abs(_) => peel_abs(store, v).0,
-        Term::Rec(_) => peel(store, v).map_or(1, |p| p.0),
         Term::If(..) => leaf_chain(store, v).unwrap_or(1),
         _ => 1,
     };

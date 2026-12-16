@@ -30,8 +30,9 @@ pub(crate) enum Expect {
 /// reading groups binders call by call, twelve rows moved (2026-12-15): the well-typed partial applications (p1, q1 to q4,
 /// q6, q8, r1, r2, r4) are read with every call nested, and f2 and q7 with a call of each form. Of the 23 `Declined`
 /// rows the number marks refuse 17, all ill typed (a partial application left as a result or an operand: read by
-/// `closures_unkinded`); the walk does not read the other six: a `Rec` value called short of its chain (a1, d2, p11, ill
-/// typed; q5, r3, well typed) and an `if` as a call's head (p9, well typed).
+/// `closures_unkinded`); the reading is `None` for the other six: a `Rec` value called short of its chain (a1, d2, p11,
+/// ill typed; q5, r3, well typed), which the per-hop check or `classify` refuses, and an `if` as a call's head (p9,
+/// well typed).
 pub(crate) const SHAPES: &[(&str, &str, Expect)] = &[
     ("c0-control-same-width", "(lam (n) (let (g (lam (x y) (add (add x y) n))) (if (eq n 1000) (g 1 2) n)))", Expect::Flat),
     ("a1-param-rec2-value", "(lam (n) (let (g (rec f (a b) (add (add a b) n))) (if (eq n 1000) (g 1) n)))", Expect::Declined),
@@ -90,7 +91,7 @@ fn every_shape_has_its_answer() {
         if got != want {
             moved.push(format!("{name}: {got:?}, not {want:?}"));
         }
-        // a declined row is refused by the number marks alone unless the walk does not read it
+        // a declined row is refused by the number marks alone unless the reading without them is `None` too
         let unread = ["a1-", "d2-", "p11-", "q5-", "r3-", "p9-"].iter().any(|p| name.starts_with(p));
         if want == Expect::Declined && crate::gate::reach::closures_unkinded(&s, h).is_some() == unread {
             moved.push(format!("{name}: read without the kind check: {}", !unread));

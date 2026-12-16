@@ -534,8 +534,8 @@ lowers a node, a parameter passed on depends on the node it is passed to, and th
 the walk, charged to the walk's step budget. The cases for a hand-back, a pass-through and a closure returned by an
 over-applied head are gone from the use counting. The scan still dispatches on the call head (a parameter, a self
 call, a literal lambda, anything else) and on whether the call is saturated, under- or over-applied, a test the walk
-repeats; the code that reads the solution clamps it against the value's own chain (a `Rec` keeps its whole chain or
-the term is not read); and the value 1 stands both for a call with one argument and for any other use. A first cut that merged the flows as
+repeats; the code that reads the solution clamps it against the value's own chain (a `Rec` kept its whole chain or
+the term was not read, until 2026-12-16: the paragraph on the `Rec` decline below); and the value 1 stands both for a call with one argument and for any other use. A first cut that merged the flows as
 equalities read one hand module less grouped than the cases did, so the flows are directed. Over 1876 probe rows no
 column differs from the cases' tree, the per-position counts and per-site forms included, so on the census (1806 of
 the rows) the generality buys nothing; of 6 hand modules written for it, three read more grouped (work 93822 to
@@ -1177,6 +1177,34 @@ an `I (\..)` are deleted, and a lambda chain is not rewritten at all (the readin
   call of its arity.
 - What S3 costs is the entry gates' loss, now without a fallback: `PARKED.md`, "Expansion alone declines a loop
   parameter that holds closures of two widths".
+
+The `Rec` decline, removed (2026-12-16). The walk declined a `Rec` value the scan did not see called with its whole
+chain, and `resolve` answered for it; both are deleted. A `Rec` is now read with its whole chain whatever the scan
+says, and a call that gives it fewer arguments fails `sites_agree`, the check that already refused every such call
+with the decline planted off. Measured on a throwaway tree with the old arm behind a test-only switch
+(`docs/runs/2026-12-16/patches/grouping-h2-probe.patch`, on top of the S3 harness), old arm against new on each term:
+
+- The census, through the pipeline (`2026-12-16-grouping-h2-arms2`): the replay's 1806 rows, the probe's 3760 rows
+  and the 5531 wat files are identical to S3's (`2026-12-16-grouping-s3-probe2`), and the oracle's line is S3's
+  (5 declined by the reading, 0 violations, 0 width violations, 0 mismatches). No census term reaches the deleted arm
+  with a different outcome.
+- A template family built for the arm, 7 `Rec` values in every context by 7 call forms (1079 terms,
+  `2026-12-16-grouping-h2-arms`): 88 move, all from unread to read, all still `Accepted`; 70 of them now compile as
+  written where they needed the `Rec` expansion, and 18 are read but still take the expansion. The m1 templates
+  (3312): 18 move the same way, 5 to as written. On both families the engine's answer equals `eval`'s on every term,
+  moved or not.
+- Random terms, outcome only (the engine step is skipped: `eval` has no step budget, and the first run died of a
+  stack overflow in its t3 step, exit -1073741571; that the term it died on diverges was read off the term, not
+  shown by the log): t3 at seeds 21 to 23, 9000 terms,
+  12 move (2 to as written, 8 read and still expanded, 2 read and still `Outside`); the m1 generator at seeds 21 and
+  22, 3000 terms, none move. No term goes from read to unread, and none changes verdict.
+- The suites with the change (`2026-12-16-grouping-h2-lib2`): 494 passed, 0 failed, no golden moved; one reading test
+  changed its claim, a `Rec` handed to an unknown head, which was `None` and is now read with its whole chain.
+
+What is left of the limit: a `Rec` that reaches a call only through an unknown head is still read nested and
+declined, as a lambda is (the nest is decided from the walk's joins before the solve). 122 + 88 of the 1079 template
+terms stay unread and take the expansion (488 more are unread and `Outside`); that this limit is their cause is an
+inference, since the run records outcomes and not reasons.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

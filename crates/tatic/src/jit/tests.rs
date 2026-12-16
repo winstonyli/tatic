@@ -816,7 +816,7 @@ fn the_mixed_arity_closure_loop_installs_nested_through_the_gate() {
     assert!(matches!(verdict, crate::gate::Verdict::Accepted), "{verdict:?}");
 }
 
-/// A `rec` closure value called at two arities is not read as written (a `Rec` value keeps its whole chain): the `Rec`
+/// A `rec` closure value called at two arities is not read as written (a `Rec` takes its whole chain, and one call gives it less): the `Rec`
 /// expansion expands it at both (k = 0 and k = 1) with one eta step, and the expanded term installs.
 #[test]
 fn a_rec_value_called_at_two_arities_installs_expanded() {

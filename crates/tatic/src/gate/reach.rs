@@ -23,7 +23,7 @@
 //!    the last position. The compiler registers lambdas by that pair and the gate checks the registry it was handed
 //!    against `Positions::terms`. A closure value takes the parameter count `resolve` makes of its node's value and its
 //!    chain (`Positions::counts`): a lambda keeps what is left of its chain as the lambda its body returns, and a `Rec`
-//!    keeps its whole chain or the reading is `None`.
+//!    always takes its whole chain, so a call that gives one fewer arguments fails the per-hop check.
 //!
 //!    The walk joins *slots*, one for each function's parameters, its environment (its captures, `free_indices`) and its
 //!    return, and for each node's value (a union-find):
@@ -231,8 +231,7 @@ pub(crate) fn read_cost(store: &TermStore, entry: Hash) -> Option<(usize, usize)
 /// The closure reading of the module `entry` compiles to: its positions, each call's form, then the classes. `None` when
 /// it cannot be shown that no closure call reaches a closure of another width, or that no closure reaches a number's
 /// place, or the term is not a module the walk can read (a function without a body, an unread shape, a variable out of
-/// range, a call without arguments, an entry with a free variable, a `Rec` value the scan cannot keep whole, past
-/// `WALK_STEPS`).
+/// range, a call without arguments, an entry with a free variable, past `WALK_STEPS`).
 pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
     let (mut fl, positions, nest) = classes(store, entry)?;
     fl.kinds_agree()?;
@@ -511,14 +510,10 @@ impl Slots<'_> {
                     s
                 }
                 Shape::Combinator => {
-                    // a `Rec` takes its whole chain, and only where the scan keeps it whole; a lambda takes the scan's count
-                    // (one parameter where nothing says more) and returns what is left of its chain
-                    let chain = || peel(store, h).map_or(1, |p| p.0);
-                    let count = match (matches!(store.resolve(h), Term::Abs(_)), scan) {
-                        (true, count) => Some(count.unwrap_or(1)),
-                        (false, count) if chain() == count.unwrap_or(1) => None,
-                        (false, _) => return None,
-                    };
+                    // a `Rec` takes its whole chain whatever the scan says (a call short of it fails `sites_agree`); a
+                    // lambda takes the scan's count (one parameter where nothing says more) and returns what is left of
+                    // its chain
+                    let count = matches!(store.resolve(h), Term::Abs(_)).then(|| scan.unwrap_or(1));
                     let (g, a) = self.lambda(w, h, count)?;
                     (a > 0).then_some(())?;
                     self.values.insert(g);

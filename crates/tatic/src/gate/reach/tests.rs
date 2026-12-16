@@ -306,8 +306,9 @@ fn an_ifs_arms_take_the_count_of_its_context() {
     assert_eq!(wide(&term("(let (g (f x)) (g 1))")), Some(vec![]));
 }
 
-/// A `Rec` keeps its whole chain or is not read: a `Rec` of two binders bound by a let and called with one argument
-/// would be a function of one parameter that returns a lambda under its own self binder.
+/// A `Rec` takes its whole chain: a `Rec` of two binders bound by a let and called with one argument would be a
+/// function of one parameter that returns a lambda under its own self binder, so the call's hop meets a member of
+/// another width and the per-hop check refuses the term.
 #[test]
 fn a_rec_value_called_short_of_its_chain_is_not_read() {
     let term = |call: &str| format!("(lam (x) (let (g (rec f (a b) (if (le a 0) b (f (sub a 1) b)))) {call}))");
@@ -323,14 +324,14 @@ fn a_rec_entry_is_read_with_its_whole_chain() {
     assert_eq!(closures(&s, h).expect("read").positions.counts.last(), Some(&2));
 }
 
-/// A `Rec` value that nothing calls with its whole chain is not read even where nothing calls it at all: handed to a
-/// head the scan does not know, it reads count one, and the walk declines it itself (`sites_agree` would not: no call
-/// reaches it). A `Rec` of one binder in the same place is read.
+/// A `Rec` value that nothing calls is read with its whole chain, whatever its binder count: handed to a head the scan
+/// does not know, it is one function of all its parameters (until 2026-12-16 the walk declined one of two binders
+/// here, for the scan's count of one).
 #[test]
-fn a_rec_value_handed_to_an_unknown_head_is_not_read() {
+fn a_rec_value_handed_to_an_unknown_head_is_read_with_its_whole_chain() {
     let term = |rec: &str| format!("(lam (x) ((lam (k) (add (k {rec}) x)) (lam (r) 7)))");
-    assert!(reads(&term("(rec f (a) (if (le a 0) a (f (sub a 1))))")));
-    assert!(!reads(&term("(rec f (a b) (if (le a 0) b (f (sub a 1) b)))")));
+    assert_eq!(wide(&term("(rec f (a) (if (le a 0) a (f (sub a 1))))")), Some(vec![]));
+    assert_eq!(wide(&term("(rec f (a b) (if (le a 0) b (f (sub a 1) b)))")), Some(vec![2]));
 }
 
 /// The per-hop check is what refuses a call that meets two widths when the scan's counts disagree: `f` is called with

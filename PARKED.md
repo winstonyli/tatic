@@ -488,15 +488,15 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   it. Trigger: a term that nests a call because an equal lambda elsewhere is called otherwise. Evidence: the spec's
   Design, pass 1 (`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`), read 2026-12-15.
   Status: parked.
-- **The marks' over-refusals and the `Rec` values the walk declines** - what: `kinds_agree` refuses a class that holds
+- **The marks' over-refusals** - what: `kinds_agree` refuses a class that holds
   a number and a closure even when the mix sits behind a dead branch (an `if` on a constant condition with a number on
-  one arm and a closure on the other: 5 census terms on the direct route, all installed through the pipeline), and the
-  walk declines a `Rec` value that is not called with its whole chain, so those terms go to the `Rec` expansion. Why parked: the
+  one arm and a closure on the other: 5 census terms on the direct route, all installed through the pipeline). Why parked: the
   refusals are what keeps a closure out of an operand without the type check, and the reading does not evaluate
-  conditions; the `Rec` decline is precision only (with it planted off, the per-hop check still refuses every wrong
-  call, an argument from the code). Trigger: a census row through the pipeline that the marks or the `Rec` decline
-  keep from compiling as written, or the count of terms the `Rec` expansion still takes. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
+  conditions. Trigger: a census row through the pipeline that the marks
+  keep from compiling as written. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
   paragraph on S2's landing (the 5 ids; run `2026-12-15-grouping-mutants`), verified 2026-12-15. Status: parked.
+  (The walk's decline of a `Rec` value, once the other half of this entry, was removed 2026-12-16: same finding, the
+  paragraph on the `Rec` decline.)
 - **A self call in the entry is untested in the scan** - what: the walk's `SelfCall` arm reads the owner's parameter
   counts by its position's hash, and the entry has no position, so a self call of a `Rec` entry reads count one for
   each argument; no test hands a lambda of two binders to an entry's self call. Why parked: the entry's parameters are
