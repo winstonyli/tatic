@@ -322,3 +322,26 @@ fn a_rec_entry_is_read_with_its_whole_chain() {
     let h = parse(&mut s, "(rec f (n m) (if (le n 0) m (f (sub n 1) m)))").unwrap();
     assert_eq!(closures(&s, h).expect("read").positions.counts.last(), Some(&2));
 }
+
+/// A `Rec` value that nothing calls with its whole chain is not read even where nothing calls it at all: handed to a
+/// head the scan does not know, it reads count one, and the walk declines it itself (`sites_agree` would not: no call
+/// reaches it). A `Rec` of one binder in the same place is read.
+#[test]
+fn a_rec_value_handed_to_an_unknown_head_is_not_read() {
+    let term = |rec: &str| format!("(lam (x) ((lam (k) (add (k {rec}) x)) (lam (r) 7)))");
+    assert!(reads(&term("(rec f (a) (if (le a 0) a (f (sub a 1))))")));
+    assert!(!reads(&term("(rec f (a b) (if (le a 0) b (f (sub a 1) b)))")));
+}
+
+/// The per-hop check is what refuses a call that meets two widths when the scan's counts disagree: `f` is called with
+/// two arguments, so its lambda takes two, while the lambda that reaches the same call through the identity `k` (an
+/// unknown head to the scan) takes one. No number meets a closure here, so only `sites_agree` says no. The same term
+/// with both lambdas bound directly is read.
+#[test]
+fn a_call_that_meets_two_widths_through_an_unknown_head_is_refused_by_the_hop_check() {
+    let term = |g: &str| {
+        format!("(lam (p) (let (k (lam (x) x)) (let (f (lam (a b) (add a b))) (let (g {g}) (let (h (if (lt 0 p) f g)) (h 1 2))))))")
+    };
+    assert!(reads(&term("(lam (a b) (sub a b))")));
+    assert!(!reads(&term("(k (lam (a b) (sub a b)))")));
+}

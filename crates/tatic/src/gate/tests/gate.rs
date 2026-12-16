@@ -779,7 +779,7 @@ fn gate_work_is_linear_in_sequenced_dispatches() {
         let src = nested_dispatch_src(d, 5);
         // the source's own fragment: the specialiser distributes these calls into `f`'s arms and no dispatch is left
         let (s, h, frag) = unspecialised(&|s: &mut TermStore| source(s, &src));
-        assert!(nests(&s, h), "the module is unary, so the call is read nested");
+        assert!(nests(&s, h), "every closure takes one argument, so each call is read nested");
         let width = frag.records().iter().flatten().filter(|r| r.env == tatic_wasm::machine::EnvAccess::Pointer).count();
         assert_eq!(width, 8, "every closure is in the dispatch");
         let mut calls = 0u64;
@@ -827,7 +827,7 @@ pub(super) fn lowered_with(src: &str, builder: fn(&TermStore, Hash) -> Option<Bu
     (s, h, frag)
 }
 
-/// Whether the gate reads the module's closure calls nested (`Reach::nest`); false too when it cannot read the term.
+/// Whether the gate reads every closure call of the module nested (`Reach::nested`); false too when it cannot read the term.
 pub(super) fn nests(s: &TermStore, h: Hash) -> bool {
     crate::gate::reach::closures(s, h).is_some_and(|r| r.nested.iter().flatten().all(|&n| n))
 }
@@ -843,7 +843,7 @@ fn a_unary_module_reads_a_two_argument_call_as_nested() {
     assert!(matches!(&v, Verdict::Accepted), "{v:?} for {shown}");
 }
 
-/// With the head lowered once there is no `2^k - 1` doubling to cap: a unary module's four-argument closure call nests
+/// With the head lowered once there is no `2^k - 1` doubling to cap: a four-argument call of one-argument closures nests
 /// like a three-argument one (`nested`), and is `Accepted`. (`nested` is pinned directly: the verdict alone does not say
 /// which reading gave it.)
 #[test]

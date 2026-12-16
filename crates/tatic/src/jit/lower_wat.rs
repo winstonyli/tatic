@@ -80,11 +80,11 @@
 //! catches a mismatch as a trap, caught safely by `jit.rs`'s sample
 //! verification the same way any other compiler bug would be.
 //!
-//! ## Partial application: curried before it gets here
+//! ## Partial application: a count per lambda occurrence
 //!
-//! An *under*-applied literal lambda has no node of its own: the builder declines it (`compile::build_node`), and
-//! `specialise.rs#curry` has already rewritten every partial application into nested one-argument lambdas, with a
-//! checked trace, so a module reaches this lowering holding only saturated calls and closure values. A variable (not
+//! An *under*-applied literal lambda has no node of its own: the gate's reading gives the occurrence as many parameters
+//! as the call has arguments (`shape.rs#classify`), and what is left of its chain is the lambda its body returns, so a
+//! module reaches this lowering holding only saturated calls and closure values (an under-applied `Rec` is declined). A variable (not
 //! a literal lambda) applied with inconsistent arities has no fixed arity to compare against -- see "Mixed-arity
 //! closure calls" below. Over-application of a literal lambda is a different, *narrower* problem: `root`'s own
 //! identity and arity are still statically known (it's *what its body computes* that isn't) -- see
@@ -128,13 +128,14 @@
 //! closure-typed variable called with a different number of arguments at
 //! different call sites is one such case, a closure of another width flowing
 //! into a call through a parameter, a capture, an `If` result or an argument
-//! is another. `compile::build` declines a module in which a closure of one
-//! width can reach a call of another (`reach::closures`: one
-//! width per class of value flow) unless it is unary (`Reach::nest`):
-//! every closure value then takes one argument, and `build` nests each
-//! k-argument call into k one-argument ones. The curry rewrite
-//! (`specialise.rs#curry`) makes such a source unary, with a checked trace
-//! back to the original.
+//! is another. `compile::build` declines a module in which a hop of a
+//! closure call can reach a closure of another width (`reach::closures`:
+//! one width per hop's class of value flow). A call is one hop of all its
+//! arguments where its head's class holds a closure of two or more
+//! parameters, else `build` nests it into one-argument hops, each of width
+//! one (`Reach::nested`, a form per call site). The curry rewrite
+//! (`specialise.rs#curry`) is tried on a source the reading declines, with
+//! a checked trace back to the original.
 
 use std::cell::Cell;
 

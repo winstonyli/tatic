@@ -305,7 +305,7 @@ fn an_inconsistently_called_parameter_matching_its_own_under_applying_arity_agre
     let mut s = TermStore::new();
     let top = inconsistent_arity_under_applying_instance(&mut s);
 
-    let frag = try_compile(&s, top).expect("a unary module compiles as it is");
+    let frag = try_compile(&s, top).expect("a module of nested calls compiles as it is");
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<(), i64>(&mut store, "f").unwrap();
     let compiled = func.call(&mut store, ()).unwrap();
@@ -457,8 +457,8 @@ fn curried_application_is_indistinguishable_from_multi_arg_calls() {
     // "call f with 2 args" -- which is what it actually gets treated
     // as by every other part of this module too, not just an oversight
     // in one place. No closure value
-    // reaches `f` here, so the module is unary (`Reach::nest`) and the
-    // call is emitted as two nested one-argument calls.
+    // reaches `f` here, so the call's site is nested (`Reach::nested`) and
+    // it is emitted as two nested one-argument calls.
     let mut s = TermStore::new();
     let g = source(&mut s, "(lam (f x) (f x x))");
     let frag = try_compile(&s, g).expect("compiles as a 2-ary call to f");
@@ -790,7 +790,7 @@ fn a_unary_module_nests_every_closure_call_in_the_ir() {
     }
 }
 
-/// The head is lowered once, so the nesting costs no `2^k - 1` calls and has no cap: a unary module whose variable is
+/// The head is lowered once, so the nesting costs no `2^k - 1` calls and has no cap: a module of one-argument closures whose variable is
 /// called at two arities nests a four-argument call too, and `build` does not decline it (the gate's reading has every
 /// call nested). The one-argument call's closure is called on, not added: a closure operand is refused by the reading.
 #[test]

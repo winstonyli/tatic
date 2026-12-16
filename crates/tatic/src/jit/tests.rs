@@ -429,7 +429,7 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     // `1 < 0` is always false) extra call site `g x 999` for `g` at
     // arity 2, alongside the live, tail-recursive arity-1
     // call. `g` is now called at two arities, but `it` makes no
-    // closure value, so the module is unary: `compile::build` nests the
+    // closure value, so the site is read nested: `compile::build` nests the
     // dead call (decision m6′). `jit.apply` installs the folded term (the pipeline folds the dead site away); the
     // dead site itself is gated from the source in `gate_shapes.rs#dead_over_application_sites_are_accepted_from_the_source`.
     let mut s = TermStore::new();
@@ -817,8 +817,8 @@ fn the_mixed_arity_closure_loop_installs_nested_through_the_gate() {
     assert!(matches!(verdict, crate::gate::Verdict::Accepted), "{verdict:?}");
 }
 
-/// A `rec` closure value called at two arities: curry expands it at both (k = 0 and k = 1) with one eta step, so the
-/// module is unary and installs.
+/// A `rec` closure value called at two arities is not read as written (a `Rec` value keeps its whole chain): curry
+/// expands it at both (k = 0 and k = 1) with one eta step, and the curried term installs.
 #[test]
 fn a_rec_value_called_at_two_arities_installs_curried() {
     const TEXT: &str = "(lam (pick) (let (f (if (lt 0 pick) (rec g (a b) (if (le a 0) b (g (sub a 1) (add b 1)))) (rec g (a b) (if (le a 0) b (g (sub a 1) (add b 2)))))) (if (lt 0 pick) (f 100 2) (let (h (f 1)) (h 3)))))";

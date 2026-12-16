@@ -10,13 +10,14 @@
 //! either a variable (a parameter *or* a captured free variable) or a
 //! literal lambda value ("combinator" below, *capturing* or not) holding a
 //! closure, and an *over*-applied literal lambda (calling whatever its saturated
-//! call returns with more arguments); an *under*-applied one is declined, the curry leaves none. A module is in the fragment only if the
+//! call returns with more arguments); an *under*-applied lambda takes the arguments it is given and returns the lambda
+//! of the rest of its chain, and an under-applied `Rec` is declined (`shape.rs#classify`). A module is in the fragment only if the
 //! gate's reading of the term (`gate/reach.rs`, run first by `build`)
-//! shows no closure call can reach a closure of another width; the reading
-//! also numbers the module's positions (one per lambda occurrence) and gives
-//! each call its class. A module of one-argument closures nests every call
-//! into one-argument calls.
-//! The curry rewrite (`specialise.rs#curry`) makes a source unary. Anything else (a genuinely
+//! shows that no hop of a closure call can reach a closure of another width and that no value is both a number and a
+//! closure; the reading also numbers the module's positions (one per lambda occurrence), says how many parameters each
+//! takes, and gives each call its class and its form: all its arguments at once where its head's class holds a closure
+//! of two or more parameters, else one argument at a time (`Reach::nested`).
+//! The curry rewrite (`specialise.rs#curry`) is tried on a term the reading declines. Anything else (a genuinely
 //! free/unbound variable, ...) is rejected by returning `None`, and the
 //! caller falls back to the interpreter — the JIT never has to be
 //! complete, only sound about what it accepts.
@@ -168,8 +169,9 @@ impl<'a> Combinators<'a> {
 
 /// `build_unchecked` at the positions and the nesting of the gate's reading (`reach::closures`, run first): the IR of `h`
 /// (see `ir.rs`), or `None` where the fragment rejects the term or the reading cannot show that no closure call reaches a
-/// closure of another width. A module whose closures all take one argument nests its calls, one whose classes each keep
-/// one width stays flat, and a class that meets two widths is declined for `compile_specialised`'s curry to make unary.
+/// closure of another width. Each closure call has its own form (`Reach::nested`): one argument at a time, or all at
+/// once where its head's class holds a closure of two or more parameters; a hop that meets another width is declined,
+/// for `compile_specialised`'s curry to try.
 /// The registry is read out beside the module: the source term at each combinator index; the reading is returned too,
 /// for the tables the lowering prints (`Reach::sites`).
 pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>, Reach)> {
@@ -418,7 +420,8 @@ pub(crate) fn tree_size(store: &TermStore, h: Hash) -> u64 {
 pub enum Decline {
     /// Larger as a tree than `MAX_TREE_NODES`.
     TooLarge,
-    /// Outside the compilable fragment, or its closure calls are not all of one width (`build`).
+    /// Outside the compilable fragment, or not read by the gate's reading (`build`): a hop of a closure call that may
+    /// reach a closure of another width, a value that may be a number or a closure, a `Rec` not called with its chain.
     Outside,
     /// A builder bug (`BuilderBug`): an ill-formed or untranslated module, or a class missing from the reading.
     Bug,
