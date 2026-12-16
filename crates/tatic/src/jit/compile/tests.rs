@@ -654,6 +654,28 @@ fn a_term_is_compiled_only_up_to_a_tree_size() {
 }
 
 #[test]
+fn a_rec_whose_body_is_a_rec_curries_to_a_trace_the_checker_takes() {
+    // A multi-binder `Rec` used as a value is expanded. Were the `Rec` that is its body expanded too, the expansion's
+    // binders would join the outer chain and the outer `Eta` step would meet a `Rec` of four binders under two
+    // (`BadTrace`: a panic in a debug build). The pipeline reaches the curry for each: the reading takes none as written.
+    for src in [
+        "(lam (x) (rec f1 (v2 v3) (rec f4 (v5 v6) 0)))",
+        "(lam (x) (let (r (rec f (a b) (rec g (c d) (add (add a b) (add c d))))) (r x 1 2 3)))",
+        "(lam (x) (add 1 ((let (r (rec f (a b) (rec g (c d) (add a c)))) (r x 1)) 2 3)))",
+        "(lam (x) (rec f (a b) (rec g (c d) (rec h (e i) (add a (add c e))))))",
+    ] {
+        let mut s = TermStore::new();
+        let h = source(&mut s, src);
+        assert!(try_compile(&s, h).is_none(), "{src}: the curry is reached only when the term as written declines");
+        let c = crate::jit::specialise::curry(&s, h).unwrap_or_else(|| panic!("{src}: curried"));
+        let checked = crate::verify::spec_check::check(&c.store, c.term, &c.trace, h);
+        assert!(checked.is_ok(), "{src}: step {}: {}", checked.as_ref().unwrap_err().step, checked.as_ref().unwrap_err().reason);
+        // No `builder_bug` on the way (it panics in a debug build).
+        let _ = compile_specialised_why(&s, h);
+    }
+}
+
+#[test]
 fn a_curried_term_still_over_the_tree_size_is_declined() {
     // \x. (\f. T) (\a b. a + b + x), T the 14-fold doubling of `f x x`: the capturing argument is used too often to be
     // substituted, so the tree stays over the cap; the curry rewrites it, and the second attempt declines too.

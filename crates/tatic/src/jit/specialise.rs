@@ -485,11 +485,13 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
         cx.memo.insert((h, entry), c);
         c
     }
-    /// A `Rec` rebuilt with its binder count (its body rewritten).
+    /// A `Rec` rebuilt with its binder count (its body rewritten). A `Rec` that is the body is rebuilt as it is, never
+    /// expanded: the expansion's binders would join this chain, and an `Eta` step on this `Rec` would meet another arity.
     fn rec(from: &TermStore, cx: &mut Cx, h: Hash) -> Hash {
         let Term::Rec(b) = *from.resolve(h) else { unreachable!("`rec` takes a `Rec`") };
         let k = count_abs(from, b);
-        let mut r = go(from, cx, peel(from, b, k), false);
+        let body = peel(from, b, k);
+        let mut r = if rec_binders(from, body).is_some() { rec(from, cx, body) } else { go(from, cx, body, false) };
         for _ in 0..k {
             r = cx.to.abs(r);
         }
@@ -557,7 +559,10 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
     // A base that holds an `I (\..)` or an expansion's eta redex of its own: the checker would contract it too and miss
     // the base, so there is nothing to certify. A held redex is compared as the checker meets it, rewritten and
     // stripped: its `Rec` may hold under-applications, which the base has unexpanded and the recorded redex expanded.
-    let recorded: HashSet<Hash> = cx.etas.iter().copied().collect();
+    // The rewrite's expansions are taken here: the scan below rebuilds lambdas the rewrite never met on their own (a
+    // link of a `Rec`'s chain), and an expansion made there is in no step of the trace.
+    let mut etas = std::mem::take(&mut cx.etas);
+    let recorded: HashSet<Hash> = etas.iter().copied().collect();
     let mut held = HashSet::new();
     let mut stack = vec![base];
     while let Some(t) = stack.pop() {
@@ -576,7 +581,7 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
         }
         stack.extend(from.resolve(t).subterms().map(|(c, _)| c));
     }
-    let Cx { to, out, id, mut etas, .. } = cx;
+    let Cx { to, out, id, .. } = cx;
     // Every node once, children before parents; reversed, parents come first, so contracting one inserted redex
     // leaves every later one's hash intact.
     let mut order = Vec::new();
