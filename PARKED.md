@@ -467,7 +467,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   terms compile only without the `I`); the user approved S3 on 2026-12-16. Trigger: a census or corpus term declined
   for a class of two counts, or the reading learning to split such a class (per-member forms). Evidence:
   `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph on the entry gates before S3; runs
-  `2026-12-15-grouping-arms-gen`, `-arms-id`, `-arms-expand`, 2026-12-15. Status: parked.
+  `2026-12-15-grouping-arms-gen`, `-arms-id`, `-arms-expand`, 2026-12-15. Three prototypes that read such a class at
+  one parameter each recover all 75 (2026-12-16, none built: same finding, the paragraph on splitting a class of two
+  widths). Status: parked.
 - **A lambda handed to a let-bound function reads one parameter** - what: the scan (`gate/reach/scan.rs#scan`)
   counts a lambda's parameters from its uses, and an argument of a head it does not know reads one; a variable bound
   by a `let` to a literal lambda is such a head, so `(f u)` with `u` a lambda of two binders makes `u` a function of

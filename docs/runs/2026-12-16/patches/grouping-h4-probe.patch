@@ -1,0 +1,293 @@
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 48744b37..5645503a 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -234,10 +234,28 @@ pub(crate) fn read_cost(store: &TermStore, entry: Hash) -> Option<(usize, usize)
+ /// range, a call without arguments, an entry with a free variable, a `Rec` value the scan cannot keep whole, past
+ /// `WALK_STEPS`).
+ pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
+-    let (mut fl, positions, nest) = classes(store, entry)?;
+-    fl.kinds_agree()?;
+-    Some(reach(fl, positions, &nest))
++    let once = |curried: bool| {
++        CURRIED.with(|c| c.set(curried));
++        let out = (|| {
++            let (mut fl, positions, nest) = classes(store, entry)?;
++            fl.kinds_agree()?;
++            Some(reach(fl, positions, &nest))
++        })();
++        CURRIED.with(|c| c.set(false));
++        out
++    };
++    once(false).or_else(|| if h4() == 3 { once(true) } else { None })
++}
++
++/// Probe (throwaway): h4's mode. 255: read `TATIC_H4` (default 0).
++pub(crate) static H4: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(255);
++pub(crate) fn h4() -> u8 {
++    match H4.load(std::sync::atomic::Ordering::SeqCst) {
++        255 => std::env::var("TATIC_H4").ok().and_then(|v| v.parse().ok()).unwrap_or(0),
++        v => v,
++    }
+ }
++thread_local! { static CURRIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+ 
+ /// The reading without the kind check: a test builds from it the module the marks refuse, to hand the checking gate.
+ #[cfg(test)]
+@@ -248,6 +266,10 @@ pub(crate) fn closures_unkinded(store: &TermStore, entry: Hash) -> Option<Reach>
+ 
+ /// Passes 1 to 4: the scan and the walk (`read`), each call's form, the fixpoint and the per-hop check. `nest[s]` is
+ /// whether site `s` is read one argument at a time.
++/// Probe (throwaway): the old arm, a `Rec` whose scan count is not its chain is not read.
++#[cfg(test)]
++pub(crate) static REC_DECLINE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++
+ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<bool>)> {
+     let (mut fl, positions) = read(store, entry)?;
+     // Per call: one argument at a time unless its head's class holds a grouped value (from the walk's own joins, before
+@@ -448,6 +470,7 @@ impl Slots<'_> {
+     /// of its use node's value); `None` for any other position, where a value takes one parameter.
+     fn walk(&mut self, w: usize, h: Hash, scan: Option<usize>) -> Option<usize> {
+         self.charge()?;
++        let scan = if CURRIED.with(|c| c.get()) { scan.map(|_| 1) } else { scan };
+         tatic_kernel::grow(|| {
+             let (store, f) = (self.store, &self.fns[w]);
+             let (arity, self_idx, params, ret) = (f.arity, f.is_rec.then_some(f.arity as u32), f.params, f.ret);
+@@ -513,12 +536,14 @@ impl Slots<'_> {
+                 Shape::Combinator => {
+                     // a `Rec` takes its whole chain, and only where the scan keeps it whole; a lambda takes the scan's count
+                     // (one parameter where nothing says more) and returns what is left of its chain
+-                    let chain = || peel(store, h).map_or(1, |p| p.0);
+-                    let count = match (matches!(store.resolve(h), Term::Abs(_)), scan) {
+-                        (true, count) => Some(count.unwrap_or(1)),
+-                        (false, count) if chain() == count.unwrap_or(1) => None,
+-                        (false, _) => return None,
+-                    };
++                    #[cfg(test)]
++                    if REC_DECLINE.load(std::sync::atomic::Ordering::SeqCst)
++                        && !matches!(store.resolve(h), Term::Abs(_))
++                        && peel(store, h).map_or(1, |p| p.0) != scan.unwrap_or(1)
++                    {
++                        return None;
++                    }
++                    let count = matches!(store.resolve(h), Term::Abs(_)).then(|| scan.unwrap_or(1));
+                     let (g, a) = self.lambda(w, h, count)?;
+                     (a > 0).then_some(())?;
+                     self.values.insert(g);
+diff --git a/crates/tatic/src/gate/reach/scan.rs b/crates/tatic/src/gate/reach/scan.rs
+index d8395cf1..91f6cf87 100644
+--- a/crates/tatic/src/gate/reach/scan.rs
++++ b/crates/tatic/src/gate/reach/scan.rs
+@@ -169,6 +169,10 @@ impl Slots<'_> {
+                 }
+                 Term::Abs(_) | Term::Rec(_) => {
+                     let (m, ..) = peel(store, h)?;
++                    let mode = super::h4();
++                    if let (Ctx::Node(n), true) = (ctx, mode == 2 || (mode == 1 && (m == 1 || matches!(store.resolve(h), Term::Rec(_))))) {
++                        self.uses.flow(n, Ctx::Count(m));
++                    }
+                     self.unknown(h, m);
+                     self.scan_lambda(h, env)?;
+                 }
+@@ -254,7 +258,8 @@ fn binder(env: &[Binder], i: u32) -> Binder {
+ pub(super) fn resolve(store: &TermStore, d: usize, v: Hash) -> usize {
+     let chain = match store.resolve(v) {
+         Term::Abs(_) => peel_abs(store, v).0,
+-        Term::Rec(_) => peel(store, v).map_or(1, |p| p.0),
++        #[cfg(test)]
++        Term::Rec(_) if super::REC_DECLINE.load(std::sync::atomic::Ordering::SeqCst) => crate::jit::shape::peel(store, v).map_or(1, |p| p.0),
+         Term::If(..) => leaf_chain(store, v).unwrap_or(1),
+         _ => 1,
+     };
+diff --git a/crates/tatic/src/gate/tests/t3_gen.rs b/crates/tatic/src/gate/tests/t3_gen.rs
+index cc53adbc..ed9cdfd8 100644
+--- a/crates/tatic/src/gate/tests/t3_gen.rs
++++ b/crates/tatic/src/gate/tests/t3_gen.rs
+@@ -583,3 +583,167 @@ fn t14_arms() {
+         }
+     }
+ }
++
++/// h2 (throwaway): `Rec`s and lambdas of several widths, each as a value in each context and under each call form.
++fn h2_templates() -> Vec<String> {
++    let vals = [
++        "(rec f (a) (if (le a 0) a (f (sub a 1))))",
++        "(rec f (a b) (if (le a 0) b (f (sub a 1) (add b 1))))",
++        "(rec f (a b) (if (le a 0) (add b x) (f (sub a 1) b)))",
++        "(rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) c b)))",
++        "(lam (a b) (sub a b))",
++        "(lam (a) (lam (b) (add a b)))",
++        "(rec f (a) (if (le a 0) (rec g (b c) (if (le b 0) c (g (sub b 1) c))) (f (sub a 1))))",
++    ];
++    type Call = fn(&str) -> String;
++    let calls: [Call; 7] = [
++        |g| format!("({g} x 1)"),
++        |g| format!("({g} x 1 2)"),
++        |g| format!("({g} x)"),
++        |g| format!("(let (h ({g} x)) (h 1))"),
++        |g| format!("(let (h ({g} x)) (add (h 1) (h 2)))"),
++        |_| "x".to_string(),
++        |g| format!("(({g} x 1) 2)"),
++    ];
++    type Ctx = fn(&str, &str, Call) -> String;
++    let one: [Ctx; 9] = [
++        |v, _, c| format!("(let (g {v}) {})", c("g")),
++        |v, _, c| format!("(let (k (lam (v) v)) (let (g (k {v})) {}))", c("g")),
++        |v, _, c| format!("(let (mk (lam (u) {v})) {})", c("(mk x)")),
++        |v, _, c| format!("(let (g ((rec m (u) (if (le u 0) {v} (m (sub u 1)))) x)) {})", c("g")),
++        |v, _, c| format!("((rec lp (k g) (if (le k 0) {} (lp (sub k 1) g))) 2 {v})", c("g")),
++        |v, _, c| format!("((lam (g) {}) {v})", c("g")),
++        |v, _, c| format!("(let (ap (lam (h) {})) (ap {v}))", c("h")),
++        |v, _, _| format!("((lam (k) (add (k {v}) x)) (lam (r) 7))"),
++        |v, _, c| c(v),
++    ];
++    let two: [Ctx; 2] = [
++        |v, w, c| format!("(let (g (if (lt 0 x) {v} {w})) {})", c("g")),
++        |v, w, c| format!("((rec lp (k g) (if (le k 0) {} (lp (sub k 1) {w}))) 2 {v})", c("g")),
++    ];
++    let mut out = std::collections::BTreeSet::new();
++    for v in vals {
++        for c in calls {
++            for ctx in one {
++                out.insert(format!("(lam (x) {})", ctx(v, v, c)));
++            }
++            for w in vals {
++                for ctx in two {
++                    out.insert(format!("(lam (x) {})", ctx(v, w, c)));
++                }
++            }
++        }
++    }
++    out.into_iter().collect()
++}
++
++/// h2 (throwaway): the reading (with the containment oracle), the pipeline with the gate's verdict, and the engine
++/// against the evaluator, for `src`.
++fn h2_outcome(src: &str) -> String {
++    use crate::testing::closure_trace::{check, grid, inputs};
++    let mut s = TermStore::new();
++    let Ok(h) = crate::lang::syntax::parse(&mut s, src) else { return "noparse".into() };
++    let k = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
++    let read = match crate::gate::reach::closures(&s, h) {
++        None => "unread".to_string(),
++        Some(reach) => match check(&s, h, &reach, &grid(k, &inputs(&s, h, &[0, 1, 3, 7, 1000], 6)), 20_000) {
++            Err(e) => format!("read MISMATCH {e}"),
++            Ok(None) => "read huge".into(),
++            Ok(Some(c)) if c.violations.is_empty() && c.width_violations.is_empty() => "read ok".into(),
++            Ok(Some(_)) => "read VIOLATION".into(),
++        },
++    };
++    let pipe = match crate::jit::compile::compile_specialised_why(&s, h) {
++        Err(d) => format!("declined {}", format!("{d:?}").chars().take_while(|c| c.is_alphanumeric()).collect::<String>()),
++        Ok(c) => {
++            let form = if c.specialised.is_some() { "rewritten" } else { "as-written" };
++            let (ps, pt) = c.specialised.as_ref().map_or((&s, h), |(st, t)| (st, *t));
++            let v = match crate::gate::gate(tatic_wasm::wasm::table(), ps, pt, &c.frag) {
++                crate::gate::Verdict::Accepted => "Accepted",
++                crate::gate::Verdict::Rejected(..) => "REJECTED",
++                crate::gate::Verdict::NotCovered(_) => "NotCovered",
++            };
++            format!("{form} {v}")
++        }
++    };
++    if std::env::var_os("TATIC_H2_NOENGINE").is_some() {
++        return format!("{read} | {pipe}");
++    }
++    let mut jit = crate::jit::JitEngine::new();
++    let mut eng = "same";
++    for v in [0i64, 1, 3, 7] {
++        let args = vec![v; k];
++        let (got, want) = (jit.apply(&s, h, &args), crate::lang::eval::apply_term(&s, h, &args));
++        if !(got == want || (got.is_err() && want.is_err())) {
++            eng = "WRONG";
++        }
++    }
++    format!("{read} | {pipe} | {} {eng}", if jit.is_kernel_verified(h) { "installed" } else { "interpreted" })
++}
++
++fn h2_arm(src: &str, decline: bool) -> String {
++    let src = src.to_string();
++    std::thread::Builder::new()
++        .stack_size(tatic_kernel::CHECK_STACK)
++        .spawn(move || {
++            // h4: with `TATIC_H4_MODE` set, the arms are the mode off (old) and on (new), the `Rec` decline dropped in both
++            let mode: Option<u8> = std::env::var("TATIC_H4_MODE").ok().and_then(|v| v.parse().ok());
++            crate::gate::reach::H4.store(match mode { Some(m) if !decline => m, _ => 0 }, std::sync::atomic::Ordering::SeqCst);
++            let decline = decline && mode.is_none();
++            crate::gate::reach::REC_DECLINE.store(decline, std::sync::atomic::Ordering::SeqCst);
++            std::panic::catch_unwind(|| h2_outcome(&src)).unwrap_or_else(|_| "PANIC".into())
++        })
++        .unwrap()
++        .join()
++        .unwrap_or_else(|_| "PANIC".into())
++}
++
++/// h2 (throwaway): every term of a family in both arms of the reading's `Rec` decline (old, then dropped):
++/// `TATIC_T14_FAMILY` = `t3` | `m1gen` | `m1tpl` | `h2tpl`. Run alone, `--test-threads 1` (the switch is one static).
++#[test]
++#[ignore]
++fn h2_arms() {
++    std::panic::set_hook(Box::new(|_| {}));
++    let fam = std::env::var("TATIC_T14_FAMILY").unwrap();
++    let (seed, n) = (env_u64("TATIC_T3_SEED", 1), env_u64("TATIC_T3_N", 2000));
++    let srcs: Vec<String> = match fam.as_str() {
++        "t3" => {
++            let mut rng = tatic_rng::SplitMix64::new(seed);
++            (0..n).map(|_| gen_entry(&mut rng)).collect()
++        }
++        "m1gen" => (0..n).map(|i| super::m1_gen::generate(seed, i, 5).0).collect(),
++        "m1tpl" => super::m1_gen::templates().into_iter().map(|t| t.0).collect(),
++        "h2tpl" => h2_templates(),
++        "file" => std::fs::read_to_string(std::env::var("TATIC_H4_FILE").unwrap())
++            .unwrap()
++            .lines()
++            .filter_map(|l| l.split(char::from(9u8)).nth(1).map(str::to_string))
++            .collect(),
++        "one" => vec![std::env::var("TATIC_H2_SRC").unwrap()],
++        f => panic!("family {f}"),
++    };
++    let mut tally: BTreeMap<(String, String), (usize, Vec<String>)> = BTreeMap::new();
++    let mut bad = 0;
++    for src in &srcs {
++        if std::env::var_os("TATIC_H2_ECHO").is_some() {
++            eprintln!("h2term	{src}");
++        }
++        let (a, b) = (h2_arm(src, true), h2_arm(src, false));
++        if ["VIOLATION", "MISMATCH", "REJECTED", "WRONG", "PANIC"].iter().any(|f| b.contains(f) || a.contains(f)) {
++            bad += 1;
++            println!("H2BAD\t{fam}\tseed={seed}\told={a}\tnew={b}\t{src}");
++        }
++        let e = tally.entry((a.clone(), b.clone())).or_default();
++        e.0 += 1;
++        if a != b && e.1.len() < 3 {
++            e.1.push(src.clone());
++        }
++    }
++    for ((a, b), (count, ex)) in &tally {
++        println!("h2\t{fam}\tseed={seed}\t{count}\tof {}\t{}\told={a}\tnew={b}", srcs.len(), if a == b { "same" } else { "MOVED" });
++        for src in ex {
++            println!("h2ex\t{fam}\tseed={seed}\told={a}\tnew={b}\t{src}");
++        }
++    }
++    println!("h2sum\t{fam}\tseed={seed}\t{} terms\t{bad} bad", srcs.len());
++}
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index 5fd049d0..7823c327 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -576,5 +576,15 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
+     Some((s, cur))
+ }
+ 
++/// Probe (throwaway): the arms harness's names for the one expansion.
++#[cfg(test)]
++pub(crate) fn curry_with(from: &TermStore, base: Hash, _with_id: bool) -> Option<Specialised> {
++    expand_recs(from, base)
++}
++#[cfg(test)]
++thread_local! {
++    pub(crate) static ARM_EXPAND: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
++}
++
+ #[cfg(test)]
+ mod tests;

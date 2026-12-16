@@ -1206,6 +1206,53 @@ declined, as a lambda is (the nest is decided from the walk's joins before the s
 terms stay unread and take the expansion (488 more are unread and `Outside`); that this limit is their cause is an
 inference, since the run records outcomes and not reasons.
 
+Splitting a class of two widths, three prototypes (2026-12-16; none is built). The 75 template terms S3 lost
+(`PARKED.md`, "Expansion alone declines a loop parameter that holds closures of two widths") end in `None`, by a reading of the code and of the first term (no run records which step declines), because
+the loop parameter's use node says 2 (it is called with two arguments), the lambda of two binders handed to it is
+read at 2, and the `if` that hands it a lambda of one binder resolves to 1: one class, two arities, and `sites_agree`
+refuses. Three ways to read every member at one parameter, behind a switch on the throwaway tree
+(`docs/runs/2026-12-16/patches/grouping-h4-probe.patch`, against a4fa5f18 with the S3 harness applied; it holds the
+h2 harness too, and the `Rec` decline is dropped in both arms), switch off against on:
+
+- Mode 1, an atom from a supplier of one width: in the scan, a lambda of one binder or a `Rec` that is passed on to
+  a use node tells the node its chain (`flow(n, Count(m))`), so the node's count meets what it is given as well as
+  how it is called.
+- Mode 2, the same from every supplier, lambdas of two or more binders included.
+- Mode 3, a second reading: when the reading is `None`, read once more with every lambda value at one parameter
+  (what the `I` curry did, as a reading and with no rewrite).
+
+| | mode 1 | mode 2 | mode 3 |
+|---|---|---|---|
+| the 75 lost terms: `Accepted`, installed, equal to `eval` | 75 | 75 | 75 |
+| of them read as written (27 compile as written, 21 rewritten) | 48 | 48 | 48 |
+| of them unread as written, `Accepted` through the `Rec` expansion, which now reads | 27 | 27 | 27 |
+| m1 templates (3312) that move, the 75 among them | 146 | 146 | 233 |
+| of them, as written before and rewritten after | 24 | 24 | 24 |
+| of them, unread before and read after, rewritten both times | 47 | 47 | 134 |
+| h2 templates (1079) that move, all `Outside` to rewritten `Accepted` | 4 | 4 | 4 |
+| census replay (1806 rows) | same | same | same |
+| probe rows (3760) that differ from S3's | 0 | 3 | 0 |
+| oracle on the census | S3's line | S3's line | S3's line |
+
+(`2026-12-16-grouping-h4-proto2` for the templates, `2026-12-16-grouping-h4-census` for the census; `-h4-proto` is a
+failed build of the harness. No template term is bad in any mode: no violation, mismatch, rejection, wrong answer or
+panic; the probe's 16 rows with a wrong engine answer are S3's own 16, unchanged.) What the table says:
+
+- All three recover every lost term through the pipeline, but only 48 by reading the term as written: the other 27
+  stay unread as written in every mode and are `Accepted` because their `Rec` expansion, declined before, now reads.
+  So the account above does not cover those 27 as written (why they stay unread was not looked at; the two-feeder
+  case the survey named, two widths entering through different parameters, is a candidate).
+- Mode 2 costs what the survey said it would: the read of part of a chain. Three hand rows of the probe
+  (`i2-h3-arity-conflict`, `i3-h3-arity-conflict`, `k4-a4-call-over-by-2`) go from one grouped call to all calls
+  nested, still `Accepted`, with more gate work (181205 to 191598 and 77275 to 99526 in the first count). Mode 1 keeps them.
+- Mode 3 is not free of movement, though it only acts where the first reading is `None`: 24 templates that compiled
+  as written now compile rewritten, in every mode (likely because the pipeline tries the specialised term first and
+  that term, unread before, now reads: an inference, the run records outcomes). Which of the two modules is cheaper
+  to gate or run was not measured. Mode 3 also reads 87 more of the already rewritten templates than mode 1.
+- The wat files: the probe's 3725 are byte-identical to S3's in modes 1 and 3 (3 differ in mode 2, the three rows
+  above). The replay's 1806 census modules went to one folder that each mode overwrote, so only mode 3's survive,
+  identical to S3's; for modes 1 and 2 the census check is the replay table and the probe rows.
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so
