@@ -1,0 +1,1774 @@
+diff --git a/crates/tatic/src/gate/reach/tests.rs b/crates/tatic/src/gate/reach/tests.rs
+index 0bd7e0e7..e23b6043 100644
+--- a/crates/tatic/src/gate/reach/tests.rs
++++ b/crates/tatic/src/gate/reach/tests.rs
+@@ -322,3 +322,26 @@ fn a_rec_entry_is_read_with_its_whole_chain() {
+     let h = parse(&mut s, "(rec f (n m) (if (le n 0) m (f (sub n 1) m)))").unwrap();
+     assert_eq!(closures(&s, h).expect("read").positions.counts.last(), Some(&2));
+ }
++
++/// A `Rec` value that nothing calls with its whole chain is not read even where nothing calls it at all: handed to a
++/// head the scan does not know, it reads count one, and the walk declines it itself (`sites_agree` would not: no call
++/// reaches it). A `Rec` of one binder in the same place is read.
++#[test]
++fn a_rec_value_handed_to_an_unknown_head_is_not_read() {
++    let term = |rec: &str| format!("(lam (x) ((lam (k) (add (k {rec}) x)) (lam (r) 7)))");
++    assert!(reads(&term("(rec f (a) (if (le a 0) a (f (sub a 1))))")));
++    assert!(!reads(&term("(rec f (a b) (if (le a 0) b (f (sub a 1) b)))")));
++}
++
++/// The per-hop check is what refuses a call that meets two widths when the scan's counts disagree: `f` is called with
++/// two arguments, so its lambda takes two, while the lambda that reaches the same call through the identity `k` (an
++/// unknown head to the scan) takes one. No number meets a closure here, so only `sites_agree` says no. The same term
++/// with both lambdas bound directly is read.
++#[test]
++fn a_call_that_meets_two_widths_through_an_unknown_head_is_refused_by_the_hop_check() {
++    let term = |g: &str| {
++        format!("(lam (p) (let (k (lam (x) x)) (let (f (lam (a b) (add a b))) (let (g {g}) (let (h (if (lt 0 p) f g)) (h 1 2))))))")
++    };
++    assert!(reads(&term("(lam (a b) (sub a b))")));
++    assert!(!reads(&term("(k (lam (a b) (sub a b)))")));
++}
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index da807ee4..effea850 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -11,4 +11,7 @@ mod modules;
+ mod loop_form;
+ mod toy_table;
+ mod replay;
++mod probe;
+ mod closure_containment;
++mod t3_gen;
++mod m1_gen;
+diff --git a/crates/tatic/src/gate/tests/m1_gen.rs b/crates/tatic/src/gate/tests/m1_gen.rs
+new file mode 100644
+index 00000000..07b2f7aa
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/m1_gen.rs
+@@ -0,0 +1,508 @@
++//! Task 14 (throwaway): the typed generator and the templates of spike m1.
++
++#![allow(dead_code)]
++
++use tatic_rng::SplitMix64 as Rng;
++
++#[derive(Clone, PartialEq, Eq, Debug)]
++enum Ty {
++    Int,
++    Fn(Box<Ty>, Box<Ty>),
++}
++
++impl Ty {
++    fn fun(a: Ty, b: Ty) -> Ty {
++        Ty::Fn(Box::new(a), Box::new(b))
++    }
++    fn spine(params: &[Ty], res: Ty) -> Ty {
++        params.iter().rev().fold(res, |acc, p| Ty::fun(p.clone(), acc))
++    }
++    fn params(&self) -> Vec<Ty> {
++        let (mut v, mut t) = (vec![], self);
++        while let Ty::Fn(a, b) = t {
++            v.push((**a).clone());
++            t = b;
++        }
++        v
++    }
++    fn arity(&self) -> usize {
++        self.params().len()
++    }
++    /// The type after `k` arguments.
++    fn after(&self, k: usize) -> Option<Ty> {
++        let mut t = self;
++        for _ in 0..k {
++            match t {
++                Ty::Fn(_, b) => t = b,
++                Ty::Int => return None,
++            }
++        }
++        Some(t.clone())
++    }
++}
++
++/// How a lambda whose result is a function is written.
++#[derive(Clone, Copy, PartialEq, Eq)]
++enum Form {
++    Any,
++    /// Every lambda of the spine is a bare parameter list (one `lam`, no work between binders).
++    Flat,
++    /// The body is an `if` of two closures.
++    NestedIf,
++    /// The body computes an `Int`, then returns a closure.
++    NestedLet,
++}
++
++struct Gen {
++    rng: Rng,
++    next: u32,
++    env: Vec<(String, Ty)>,
++    /// The `rec`s whose else-branch we are in: (self name, guard parameter, the rec's type `Int -> ..`).
++    selfs: Vec<(String, String, Ty)>,
++}
++
++impl Gen {
++    fn new(seed: u64) -> Self {
++        Gen { rng: Rng::new(seed), next: 0, env: vec![], selfs: vec![] }
++    }
++    fn pct(&mut self, p: u32) -> bool {
++        self.rng.below(100) < p
++    }
++    fn name(&mut self, p: &str) -> String {
++        self.next += 1;
++        format!("{p}{}", self.next)
++    }
++    fn fn_ty(&mut self) -> Ty {
++        let n = match self.rng.below(100) {
++            0..=44 => 1,
++            45..=84 => 2,
++            _ => 3,
++        };
++        let mut params = vec![];
++        for _ in 0..n {
++            if self.pct(20) {
++                let k = 1 + self.rng.below(2) as usize;
++                params.push(Ty::spine(&vec![Ty::Int; k], Ty::Int));
++            } else {
++                params.push(Ty::Int);
++            }
++        }
++        Ty::spine(&params, Ty::Int)
++    }
++    fn leaf(&mut self) -> String {
++        let ints: Vec<String> = self.env.iter().filter(|(_, t)| *t == Ty::Int).map(|(n, _)| n.clone()).collect();
++        if !ints.is_empty() && self.pct(65) {
++            ints[self.rng.below(ints.len() as u32) as usize].clone()
++        } else {
++            self.rng.i64_range(-3, 4).to_string()
++        }
++    }
++    fn cond(&mut self) -> String {
++        let op = ["lt", "le", "eq"][self.rng.below(3) as usize];
++        let (a, b) = (self.leaf(), self.leaf());
++        format!("({op} {a} {b})")
++    }
++    fn body(&mut self, ty: &Ty, fuel: u32) -> String {
++        match ty {
++            Ty::Int => self.int(fuel),
++            _ => self.func(ty, fuel),
++        }
++    }
++    fn args(&mut self, params: &[Ty], fuel: u32) -> String {
++        let mut out = vec![];
++        for p in params {
++            out.push(self.body(p, fuel));
++        }
++        out.join(" ")
++    }
++    fn call_var(&mut self, v: &str, ty: &Ty, fuel: u32) -> String {
++        let a = self.args(&ty.params(), fuel);
++        format!("({v} {a})")
++    }
++
++    fn int(&mut self, fuel: u32) -> String {
++        if fuel == 0 {
++            return self.leaf();
++        }
++        let r = self.rng.below(100);
++        let out = match r {
++            0..=7 => Some(self.leaf()),
++            8..=19 => {
++                let op = ["add", "sub", "mul"][self.rng.below(3) as usize];
++                let (a, b) = (self.int(fuel - 1), self.int(fuel - 1));
++                Some(format!("({op} {a} {b})"))
++            }
++            20..=29 => {
++                let c = self.cond();
++                let (a, b) = (self.int(fuel - 1), self.int(fuel - 1));
++                Some(format!("(if {c} {a} {b})"))
++            }
++            30..=55 => self.call_env(fuel),
++            56..=62 => Some(self.call_any(fuel)),
++            63..=76 => Some(self.crossed_let(fuel)),
++            77..=92 => Some(self.let_int(fuel)),
++            _ => self.self_call(fuel),
++        };
++        out.unwrap_or_else(|| self.call_any(fuel))
++    }
++
++    /// `(callee args)`, with an `if`-headed callee let-bound first (a call headed by an `if` is outside the fragment: the
++    /// builder declines it and the specialiser distributes it, which would remove the very flow this searches for).
++    fn call_text(&mut self, callee: String, args: String) -> String {
++        if callee.starts_with("(if ") {
++            let h = self.name("h");
++            format!("(let ({h} {callee}) ({h} {args}))")
++        } else {
++            format!("({callee} {args})")
++        }
++    }
++
++    fn call_env(&mut self, fuel: u32) -> Option<String> {
++        let cands: Vec<(String, Ty)> = self.env.iter().filter(|(_, t)| t.arity() >= 1).cloned().collect();
++        if cands.is_empty() {
++            return None;
++        }
++        let (v, ty) = cands[self.rng.below(cands.len() as u32) as usize].clone();
++        Some(self.call_var(&v, &ty, fuel - 1))
++    }
++
++    fn call_any(&mut self, fuel: u32) -> String {
++        let ft = self.fn_ty();
++        let callee = self.func(&ft, fuel - 1);
++        let a = self.args(&ft.params(), fuel - 1);
++        self.call_text(callee, a)
++    }
++
++    fn let_int(&mut self, fuel: u32) -> String {
++        let ty = if self.pct(80) { self.fn_ty() } else { Ty::Int };
++        let e = self.body(&ty, fuel - 1);
++        let v = self.name("h");
++        self.env.push((v.clone(), ty.clone()));
++        let body = if ty.arity() >= 1 && self.pct(75) {
++            let c1 = self.call_var(&v, &ty, fuel - 1);
++            if self.pct(35) {
++                let c2 = self.call_var(&v, &ty, fuel - 1);
++                format!("(add {c1} {c2})")
++            } else {
++                let rest = self.int(fuel - 1);
++                format!("(add {c1} {rest})")
++            }
++        } else {
++            self.int(fuel - 1)
++        };
++        self.env.pop();
++        format!("(let ({v} {e}) {body})")
++    }
++
++    /// Two closures of one type written with different nesting, merged by an `if` ...
++    fn crossed_value(&mut self, ty: &Ty, fuel: u32) -> String {
++        let forms = [Form::Flat, Form::NestedIf, Form::NestedLet, Form::Any];
++        let f1 = forms[self.rng.below(4) as usize];
++        let f2 = forms[self.rng.below(4) as usize];
++        let c = self.cond();
++        let (a, b) = (self.lam(ty, fuel, f1), self.lam(ty, fuel, f2));
++        format!("(if {c} {a} {b})")
++    }
++
++    /// ... and then reaching one call site by a `let`, a parameter, a capture, a partial application or a returned closure.
++    fn crossed_let(&mut self, fuel: u32) -> String {
++        let n = 2 + self.rng.below(2) as usize;
++        let mut ps = vec![Ty::Int; n];
++        if self.pct(10) {
++            ps[0] = Ty::fun(Ty::Int, Ty::Int);
++        }
++        let ty = Ty::spine(&ps, Ty::Int);
++        let fuel = fuel.max(2);
++        match self.rng.below(8) {
++            0 => {
++                let e = self.crossed_value(&ty, fuel - 1);
++                let h = self.name("h");
++                self.env.push((h.clone(), ty.clone()));
++                let c = self.call_var(&h, &ty, fuel - 1);
++                let rest = self.int(fuel - 1);
++                self.env.pop();
++                format!("(let ({h} {e}) (add {c} {rest}))")
++            }
++            1 => {
++                let e = self.crossed_value(&ty, fuel - 1);
++                let h = self.name("h");
++                self.env.push((h.clone(), ty.clone()));
++                let c1 = self.call_var(&h, &ty, fuel - 1);
++                let first = self.body(&ps[0], fuel - 1);
++                let g = self.name("g");
++                let rest_ty = ty.after(1).unwrap();
++                self.env.push((g.clone(), rest_ty.clone()));
++                let c2 = self.call_var(&g, &rest_ty, fuel - 1);
++                self.env.pop();
++                self.env.pop();
++                format!("(let ({h} {e}) (add {c1} (let ({g} ({h} {first})) {c2})))")
++            }
++            2 => {
++                let f = self.name("f");
++                self.env.push((f.clone(), ty.clone()));
++                let c = self.call_var(&f, &ty, fuel - 1);
++                self.env.pop();
++                let ap = self.name("ap");
++                let (e1, e2) = (self.crossed_value(&ty, fuel - 1), self.crossed_value(&ty, fuel - 1));
++                format!("(let ({ap} (lam ({f}) {c})) (add ({ap} {e1}) ({ap} {e2})))")
++            }
++            3 => {
++                let e = self.crossed_value(&ty, fuel - 1);
++                let h = self.name("h");
++                self.env.push((h.clone(), ty.clone()));
++                let y = self.name("y");
++                self.env.push((y.clone(), Ty::Int));
++                let c = self.call_var(&h, &ty, fuel - 1);
++                self.env.pop();
++                let k = self.name("k");
++                let (a1, a2) = (self.int(fuel - 1), self.int(fuel - 1));
++                self.env.pop();
++                format!("(let ({h} {e}) (let ({k} (lam ({y}) {c})) (add ({k} {a1}) ({k} {a2}))))")
++            }
++            4 => {
++                let z = self.name("z");
++                self.env.push((z.clone(), Ty::Int));
++                let e = self.crossed_value(&ty, fuel - 1);
++                self.env.pop();
++                let args = self.args(&ps, fuel - 1);
++                let first = self.int(fuel - 1);
++                format!("((lam ({z}) {e}) {first} {args})")
++            }
++            6 => {
++                // one lambda text used as a head at two argument counts (one hash, two contexts)
++                let l = self.lam(&ty, fuel - 1, Form::Any);
++                let a1 = self.args(&ps, fuel - 1);
++                let first = self.args(&ps[..1], fuel - 1);
++                let g = self.name("g");
++                let rest_ty = ty.after(1).unwrap();
++                self.env.push((g.clone(), rest_ty.clone()));
++                let c2 = self.call_var(&g, &rest_ty, fuel - 1);
++                self.env.pop();
++                format!("(add ({l} {a1}) (let ({g} ({l} {first})) {c2}))")
++            }
++            7 => {
++                // one lambda text as a head and as a value
++                let l = self.lam(&ty, fuel - 1, Form::Any);
++                let (a1, a2) = (self.args(&ps, fuel - 1), self.args(&ps, fuel - 1));
++                let h = self.name("h");
++                format!("(add ({l} {a1}) (let ({h} {l}) ({h} {a2})))")
++            }
++            _ => {
++                let e = self.crossed_value(&ty, fuel - 1);
++                let id = self.name("c");
++                let args = self.args(&ps, fuel - 1);
++                format!("(let (h0 ((lam ({id}) {id}) {e})) (h0 {args}))")
++            }
++        }
++    }
++
++    fn self_call(&mut self, fuel: u32) -> Option<String> {
++        let (f, i, ty) = self.selfs.last()?.clone();
++        let rest = self.args(&ty.params()[1..], fuel - 1);
++        Some(format!("({f} (sub {i} 1) {rest})"))
++    }
++
++    fn func(&mut self, ty: &Ty, fuel: u32) -> String {
++        if fuel == 0 {
++            return self.lam(ty, 0, Form::Any);
++        }
++        let vars: Vec<String> = self.env.iter().filter(|(_, t)| t == ty).map(|(n, _)| n.clone()).collect();
++        let r = self.rng.below(100);
++        match r {
++            0..=34 => self.lam(ty, fuel, Form::Any),
++            35..=47 if !vars.is_empty() => vars[self.rng.below(vars.len() as u32) as usize].clone(),
++            48..=62 => {
++                let c = self.cond();
++                let (f1, f2) = match self.rng.below(4) {
++                    0 => (Form::Flat, Form::NestedIf),
++                    1 => (Form::Flat, Form::NestedLet),
++                    2 => (Form::Any, Form::Any),
++                    _ => (Form::Flat, Form::Any),
++                };
++                let (f1, f2) = if self.pct(50) { (f2, f1) } else { (f1, f2) };
++                let (a, b) = (self.lam_or_func(ty, fuel - 1, f1), self.lam_or_func(ty, fuel - 1, f2));
++                format!("(if {c} {a} {b})")
++            }
++            63..=72 => {
++                let k = 1 + self.rng.below(2) as usize;
++                let mut ps = vec![];
++                for _ in 0..k {
++                    ps.push(if self.pct(80) { Ty::Int } else { Ty::fun(Ty::Int, Ty::Int) });
++                }
++                let cty = Ty::spine(&ps, ty.clone());
++                let callee_vars: Vec<String> = self.env.iter().filter(|(_, t)| *t == cty).map(|(n, _)| n.clone()).collect();
++                let callee = if !callee_vars.is_empty() && self.pct(50) {
++                    callee_vars[self.rng.below(callee_vars.len() as u32) as usize].clone()
++                } else {
++                    self.func(&cty, fuel - 1)
++                };
++                let a = self.args(&ps, fuel - 1);
++                self.call_text(callee, a)
++            }
++            73..=82 => {
++                let vt = if self.pct(80) { self.fn_ty() } else { Ty::Int };
++                let e = self.body(&vt, fuel - 1);
++                let v = self.name("h");
++                self.env.push((v.clone(), vt));
++                let b = self.func(ty, fuel - 1);
++                self.env.pop();
++                format!("(let ({v} {e}) {b})")
++            }
++            83..=87 => {
++                let c = self.name("c");
++                let e = self.func(ty, fuel - 1);
++                format!("((lam ({c}) {c}) {e})")
++            }
++            88..=95 if ty.params()[0] == Ty::Int => self.rec(ty, fuel),
++            _ => {
++                if let Some((f, i, sty)) = self.selfs.last().cloned() {
++                    for k in 1..=sty.arity() {
++                        if sty.after(k).as_ref() == Some(ty) {
++                            let rest = self.args(&sty.params()[1..k], fuel - 1);
++                            return format!("({f} (sub {i} 1) {rest})");
++                        }
++                    }
++                }
++                self.lam(ty, fuel, Form::Any)
++            }
++        }
++    }
++
++    fn lam_or_func(&mut self, ty: &Ty, fuel: u32, form: Form) -> String {
++        self.lam(ty, fuel, form)
++    }
++
++    fn lam(&mut self, ty: &Ty, fuel: u32, form: Form) -> String {
++        let Ty::Fn(a, b) = ty else { unreachable!("lam of a non-function type") };
++        let p = self.name("a");
++        self.env.push((p.clone(), (**a).clone()));
++        let is_fn = matches!(**b, Ty::Fn(..));
++        let form = if form == Form::Any && is_fn && fuel > 0 {
++            match self.rng.below(100) {
++                0..=24 => Form::NestedIf,
++                25..=39 => Form::NestedLet,
++                _ => Form::Any,
++            }
++        } else {
++            form
++        };
++        let body = match form {
++            Form::Flat if is_fn => self.lam(b, fuel.saturating_sub(1), Form::Flat),
++            Form::NestedIf if is_fn => {
++                let c = self.cond();
++                let (x, y) = (self.func(b, fuel.saturating_sub(1)), self.func(b, fuel.saturating_sub(1)));
++                format!("(if {c} {x} {y})")
++            }
++            Form::NestedLet if is_fn => {
++                let k = self.name("k");
++                let e = self.int(fuel.min(2));
++                self.env.push((k.clone(), Ty::Int));
++                let x = self.func(b, fuel.saturating_sub(1));
++                self.env.pop();
++                format!("(let ({k} {e}) {x})")
++            }
++            _ => self.body(b, fuel.saturating_sub(1)),
++        };
++        self.env.pop();
++        format!("(lam ({p}) {body})")
++    }
++
++    /// `ty = Int -> B`: `\n. (rec f (i p1..pm) (if (le i 0) .. ..)) (clamp n)`, the guard bounding the recursion.
++    fn rec(&mut self, ty: &Ty, fuel: u32) -> String {
++        let Ty::Fn(_, b) = ty else { unreachable!() };
++        let b = (**b).clone();
++        let m = if b.arity() == 0 { 0 } else { self.rng.below(b.arity().min(2) as u32 + 1) as usize };
++        let (n, f, i) = (self.name("n"), self.name("f"), self.name("i"));
++        let mut names = vec![i.clone()];
++        self.env.push((i.clone(), Ty::Int));
++        for (k, p) in b.params().into_iter().take(m).enumerate() {
++            let pn = self.name(&format!("p{k}_"));
++            self.env.push((pn.clone(), p));
++            names.push(pn);
++        }
++        let r = b.after(m).unwrap();
++        let then = self.body(&r, fuel - 1);
++        self.selfs.push((f.clone(), i.clone(), ty.clone()));
++        let els = self.body(&r, fuel - 1);
++        self.selfs.pop();
++        for _ in 0..names.len() {
++            self.env.pop();
++        }
++        format!("(lam ({n}) ((rec {f} ({}) (if (le {i} 0) {then} {els})) (if (lt 3 {n}) 3 {n})))", names.join(" "))
++    }
++}
++
++/// Term number `idx` of the stream `seed`: its source and entry arity.
++pub(super) fn generate(seed: u64, idx: u64, fuel: u32) -> (String, usize) {
++    let mut g = Gen::new(tatic_rng::mix64(seed ^ tatic_rng::mix64(idx.wrapping_add(1))));
++    let k = if g.pct(70) { 1 } else { 2 };
++    let mut names = vec![];
++    for j in 0..k {
++        let n = format!("x{j}");
++        g.env.push((n.clone(), Ty::Int));
++        names.push(n);
++    }
++    let fuel = fuel.saturating_sub(1) + g.rng.below(3);
++    let body = g.int(fuel);
++    (format!("(lam ({}) {body})", names.join(" ")), k)
++}
++
++// ---------------------------------------------------------------------------------------------------------------------
++// the systematic family
++
++/// Closure variants of the type `Int -> Int -> Int` that differ in how the lambdas nest. `{x}` is the entry's parameter
++/// (a capture); `{r}` is a `rec` of that type bound earlier by the site template.
++const VARIANTS2: &[(&str, &str)] = &[
++    ("flat", "(lam (a b) (add a b))"),
++    ("flat-capture", "(lam (a b) (add (add a b) x))"),
++    ("if-returns-lams", "(lam (a) (if (lt 0 a) (lam (b) (add b a)) (lam (b) (sub b 1))))"),
++    ("let-then-lam", "(lam (a) (let (k (add a x)) (lam (b) (mul k b))))"),
++    ("pap-of-flat", "(let (f2 (lam (a b) (sub a b))) (lam (a) (f2 a)))"),
++    ("eta-reduced", "(lam (a b) (sub a b))"),
++    ("id-call", "((lam (c) c) (lam (a b) (sub b a)))"),
++    ("if-of-flat-and-nested", "(if (lt x 2) (lam (a b) (add a b)) (lam (a) (let (k (mul a 2)) (lam (b) (sub k b)))))"),
++    ("rec-flat", "(rec r (a b) (if (lt 0 a) (if (lt a 5) (r (sub a 1) (add b a)) b) (add b x)))"),
++    ("rec-then-pap", "(lam (a) ((rec r (i b) (if (le i 0) (add b a) (r (sub i 1) (add b i)))) 2))"),
++    ("lam-returning-rec-pap", "(lam (a) (let (g (rec r (i) (if (le i 0) (lam (b) (add a b)) (r (sub i 1))))) (g 2)))"),
++    ("captured-closure", "(let (f2 (lam (a b) (sub b a))) (lam (a) (lam (b) (f2 b a))))"),
++];
++
++/// Ways two closures `A` and `B` of that type reach one call site (and, with the second, a call at a different width).
++const SITES2: &[(&str, &str)] = &[
++    ("if-then-call", "(lam (x) (let (h (if (lt x 3) A B)) (h x 1)))"),
++    ("if-then-call-both-ways", "(lam (x) (add (let (h (if (lt x 3) A B)) (h x 1)) (let (h (if (lt x 1) B A)) (h 2 x))))"),
++    ("param-called-flat", "(lam (x) (let (ap (lam (f) (f x 1))) (add (ap A) (ap B))))"),
++    ("param-called-flat-if", "(lam (x) (let (ap (lam (f) (f x 1))) (ap (if (lt x 0) A B))))"),
++    ("param-called-both-widths", "(lam (x) (let (ap (lam (f) (add (f x 1) (let (g (f 2)) (g x))))) (add (ap A) (ap B))))"),
++    ("param-called-nested", "(lam (x) (let (ap (lam (f) ((f x) 1))) (add (ap A) (ap B))))"),
++    ("capture-called", "(lam (x) (let (h (if (lt x 3) A B)) (let (k (lam (y) (h y x))) (add (k 1) (k x)))))"),
++    ("capture-called-nested", "(lam (x) (let (h (if (lt x 3) A B)) (let (k (lam (y) ((h y) x))) (add (k 1) (k x)))))"),
++    ("called-at-two-widths", "(lam (x) (let (h (if (lt x 3) A B)) (add (h x 1) (let (g (h x)) (g 2)))))"),
++    ("returned-from-if", "(lam (x) ((if (lt x 3) (lam (y) A) (lam (y) B)) 0 x 1))"),
++    ("returned-from-rec", "(lam (x) (let (m (rec r (i) (if (le i 0) A (if (lt i 2) B (r (sub i 1)))))) (add (m (if (lt x 0) 0 (if (lt x 3) 1 2)) x 1) 0)))"),
++    ("through-id-call", "(lam (x) (let (id (lam (c) c)) (add ((id A) x 1) 0)))"),
++    ("through-two-calls", "(lam (x) (let (id (lam (c) c)) (let (h (id (if (lt x 3) A B))) (h x 1))))"),
++    ("higher-order-twice", "(lam (x) (let (tw (lam (f y) (f (f y 1) 2))) (tw (if (lt x 3) A B) x)))"),
++    ("pap-then-call", "(lam (x) (let (h (if (lt x 3) A B)) (let (g (h x)) (add (g 1) (g x)))))"),
++    ("over-applied-head", "(lam (x) ((lam (z) (if (lt z 3) A B)) x x 1))"),
++    ("known-head-over-and-pap-same-text", "(lam (x) (add (A x 1) (let (g (A x)) (g 2))))"),
++    ("known-head-two-variants", "(lam (x) (add (A x 1) (B x 2)))"),
++    ("known-head-and-value-same-text", "(lam (x) (add (A x 1) (let (h A) (h 2 x))))"),
++    ("known-head-pap-and-value", "(lam (x) (add (let (h (A x)) (h 1)) (let (h2 (if (lt x 3) A B)) (h2 x 1))))"),
++    ("eta-expanded-param", "(lam (x) (let (ap (lam (f) (f x 1))) (add (ap (lam (u v) (A u v))) (ap B))))"),
++    ("in-a-loop", "(lam (x) ((rec r (i h) (if (le i 0) (h x 1) (r (sub i 1) (if (lt i 2) A B)))) 3 A))"),
++    ("loop-carried-swap", "(lam (x) ((rec r (i f g) (if (le i 0) (f x 1) (r (sub i 1) g f))) 3 A B))"),
++];
++
++pub(super) fn templates() -> Vec<(String, usize, String)> {
++    let mut out = vec![];
++    for (sn, site) in SITES2 {
++        for (an, a) in VARIANTS2 {
++            for (bn, b) in VARIANTS2 {
++                out.push((site.replace('A', a).replace('B', b), 1, format!("{sn}/{an}/{bn}")));
++            }
++        }
++    }
++    out
++}
++
+diff --git a/crates/tatic/src/gate/tests/probe.rs b/crates/tatic/src/gate/tests/probe.rs
+new file mode 100644
+index 00000000..34702c83
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/probe.rs
+@@ -0,0 +1,143 @@
++//! Probe (throwaway, the grouping plan's Task 0; k4's `g1_probe` on a tree without k4): per input term, through the
++//! pipeline (`compile_specialised_why`): the form it installs, whether the curry produced it, the gate's verdict and work
++//! (build and check apart when `Accepted`), the tables, the reading's positions and wide sites, and the installed answers
++//! against the interpreter's on the engine's sample battery. One row per term: `g1 id form curried verdict work build
++//! check tables positions wide_sites installed disagreements/samples answers_hash extra`. Inputs: the census
++//! (`TATIC_REPLAY_IN`), `SHAPES`, `rec_expansions`, three hand rows, the tracked hand files of 2026-12-13 (each also by
++//! the direct route, `g1:d:`), `samples::corpus()` and `golden_wat.rs`'s rejects. With `TATIC_PROBE_WAT` set, each
++//! compiled row's wat text is written to `<dir>/<id>.wat`.
++
++use super::gate_shapes::SHAPES;
++use crate::gate::reach::closures;
++use crate::gate::Verdict;
++use crate::jit::JitEngine;
++use crate::lang::term::TermStore;
++
++const HAND: [(&str, &str); 4] = [
++    ("i2", include_str!("../../../../../docs/runs/2026-12-13/i2-hand.tsv")),
++    ("i3", include_str!("../../../../../docs/runs/2026-12-13/i3-hand.tsv")),
++    ("k4", include_str!("../../../../../docs/runs/2026-12-13/k4-hand.tsv")),
++    ("o5v", include_str!("../../../../../docs/runs/2026-12-13/o5v-hand.tsv")),
++];
++
++/// `golden_wat.rs#rejects` (private to that integration crate), copied.
++const REJECTS: [(&str, &str); 5] = [
++    ("rejects_a_comparison_used_as_a_value", "(lam (x) (lt x 1))"),
++    ("rejects_a_non_comparison_condition", "(lam (x) (if (add x 1) 1 2))"),
++    ("rejects_a_literal_applied_as_a_function", "(lam (x) (1 x))"),
++    ("rejects_a_self_reference_read_as_a_value", "(rec f (x) f)"),
++    ("rejects_a_nested_closure_capturing_self", "(rec f (n) (let (y n) (f y)))"),
++];
++
++#[test]
++#[ignore]
++fn g1_probe() {
++    use std::hash::{Hash as _, Hasher as _};
++    let mut rows: Vec<(String, String)> = vec![];
++    if let Ok(input) = std::env::var("TATIC_REPLAY_IN") {
++        for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
++            rows.push((line.split('\t').next().unwrap()[..10].to_string(), line.rsplit('\t').next().unwrap().to_string()));
++            rows.push((format!("d:{}", &line.split('\t').next().unwrap()[..10]), line.rsplit('\t').next().unwrap().to_string()));
++        }
++    }
++    for &(name, src, _) in SHAPES {
++        rows.push((format!("shape:{name}"), src.to_string()));
++    }
++    for (name, src, _) in crate::testing::test_corpus::rec_expansions() {
++        rows.push((format!("rec:{name}"), src));
++    }
++    rows.push(("hand:second-walk".into(), "(lam (n) (let (f (lam (a b) (sub a (add b n)))) (let (g (f n)) (add (g 1) (f n 2)))))".into()));
++    rows.push(("hand:let-lambda".into(), "(lam (n) (let (h (let (k (add n 1)) (lam (m) (add k m)))) (let (add2 (lam (x y) (add x (add y n)))) (add (h 5) (add2 n 3)))))".into()));
++    rows.push(("hand:rec3".into(), "(lam (n) (let (g ((rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) b c))) n 1)) (g 2)))".into()));
++    for (file, text) in HAND {
++        for line in text.lines().filter(|l| !l.is_empty() && !l.starts_with('#')) {
++            let (n, t) = line.split_once('\t').unwrap();
++            rows.push((format!("g1:{file}-{n}"), t.to_string()));
++            rows.push((format!("g1:d:{file}-{n}"), t.to_string()));
++        }
++    }
++    for (name, s, h) in crate::support::samples::corpus() {
++        rows.push((format!("corpus:{name}"), crate::lang::syntax::print(&s, h)));
++    }
++    for (name, src) in REJECTS {
++        rows.push((format!("golden:{name}"), src.to_string()));
++    }
++    let wat_dir = std::env::var("TATIC_PROBE_WAT").ok().map(std::path::PathBuf::from);
++    if let Some(d) = &wat_dir {
++        std::fs::create_dir_all(d).unwrap();
++    }
++    let n_rows = rows.len();
++    for (id, term) in rows {
++        let label = id.clone();
++        let wat_dir = wat_dir.clone();
++        let out = std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn(move || {
++                use crate::gate::{gate_within, MAX_GATE_WORK};
++                let mut s = TermStore::new();
++                let Ok(h) = crate::lang::syntax::parse(&mut s, &term) else { return format!("g1\t{id}\tparse-error") };
++                crate::jit::compile::DIRECT.set(id.starts_with("g1:d:") || id.starts_with("d:"));
++                let before = crate::jit::compile::CURRIED.get();
++                let Ok(c) = crate::jit::compile::compile_specialised_why(&s, h) else {
++                    return format!("g1\t{id}\tdeclined\treading={}", closures(&s, h).is_some());
++                };
++                let curried = crate::jit::compile::CURRIED.get() - before;
++                let form = if c.specialised.is_none() { "source" } else if curried > 0 { "curried" } else { "specialised" };
++                let frag = c.frag;
++                if let Some(d) = &wat_dir {
++                    std::fs::write(d.join(format!("{}.wat", id.replace(':', "_"))), frag.wat()).unwrap();
++                }
++                let sp_store;
++                let (ps, pt) = match c.specialised {
++                    Some((st, pt)) => {
++                        sp_store = st;
++                        (&sp_store, pt)
++                    }
++                    None => (&s, h),
++                };
++                let table = tatic_wasm::wasm::table();
++                let w0 = tatic_kernel::work();
++                let v = gate_within(MAX_GATE_WORK, table, ps, pt, &frag);
++                let work = tatic_kernel::work() - w0;
++                let (verdict, build, check) = match &v {
++                    Verdict::Accepted => {
++                        let (ok, b, k) = super::gate::gate_work(ps, pt, &frag);
++                        (if ok { "Accepted" } else { "Accepted?" }.to_string(), b.to_string(), k.to_string())
++                    }
++                    Verdict::Rejected(layer, _) => (format!("Rejected({layer:?})"), "-".into(), "-".into()),
++                    Verdict::NotCovered(_) => ("NotCovered".into(), "-".into(), "-".into()),
++                };
++                let reach = closures(ps, pt);
++                let (npos, wide) = reach.as_ref().map_or((0, 0), |r| (r.positions.terms.len(), r.sites.iter().flatten().filter(|d| d.width >= 3).count()));
++                let nest = reach.as_ref().map_or("-".to_string(), |r| match (r.nested.iter().flatten().any(|&n| n), r.nested.iter().flatten().any(|&n| !n)) { (true, true) => "m", (true, false) => "n", (false, true) => "f", _ => "0" }.to_string());
++                // a golden reject is compiled and gated only, as in golden_wat.rs: one of them diverges on every argument
++                if id.starts_with("golden:") {
++                    return format!(
++                        "g1\t{id}\t{form}\t{curried}\t{verdict}\t{work}\t{build}\t{check}\t{}\t{npos}\t{wide}\t-\t-\t-\tnest={nest}\t-",
++                        frag.tables.len()
++                    );
++                }
++                // the installed answers against the interpreter's, on the engine's own sample battery
++                let mut jit = JitEngine::new();
++                let (mut bad, mut n, mut hasher) = (0, 0, std::collections::hash_map::DefaultHasher::new());
++                for sample in crate::jit::sample_arg_vectors(frag.arity) {
++                    let got = jit.apply(&s, h, &sample);
++                    let want = crate::lang::eval::apply_term(&s, h, &sample);
++                    n += 1;
++                    bad += usize::from(got != want);
++                    format!("{got:?}").hash(&mut hasher);
++                }
++                let inst = jit.is_kernel_verified(h);
++                format!(
++                    "g1\t{id}\t{form}\t{curried}\t{verdict}\t{work}\t{build}\t{check}\t{}\t{npos}\t{wide}\t{inst}\t{bad}/{n}\t{:x}\tnest={nest}\t-",
++                    frag.tables.len(),
++                    hasher.finish()
++                )
++            })
++            .unwrap()
++            .join()
++            .unwrap_or_else(|_| format!("g1\t{label}\tpanicked"));
++        println!("{out}");
++    }
++    println!("probe rows: {n_rows}");
++}
+diff --git a/crates/tatic/src/gate/tests/replay.rs b/crates/tatic/src/gate/tests/replay.rs
+index b47c423a..d348aeae 100644
+--- a/crates/tatic/src/gate/tests/replay.rs
++++ b/crates/tatic/src/gate/tests/replay.rs
+@@ -23,7 +23,7 @@ fn cell(s: &str) -> String {
+ /// term that installs (the specialised one if any, else the source); the last cell is then `\t<form>\t<tree>\t<steps>`,
+ /// the form installed, the tree size of the specialiser's term (0 for an empty trace) and the length of its trace, and
+ /// empty otherwise.
+-fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, String, u64, usize, String) {
++fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, String, u64, usize, String, String) {
+     let (text, want) = (text.to_string(), want.to_string());
+     std::thread::Builder::new()
+         .stack_size(tatic_kernel::CHECK_STACK)
+@@ -49,20 +49,28 @@ fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, Strin
+             } else {
+                 try_compile(&s, h).map(|frag| (s, h, frag))
+             };
+-            let Some((s, h, frag)) = compiled else { return ("NotCompiled".into(), String::new(), 0, 0, tail) };
++            let Some((s, h, frag)) = compiled else {
++                tail.push_str("\tcurried=0\tnest=-\ttables=-");
++                return ("NotCompiled".into(), String::new(), 0, 0, tail, String::new());
++            };
++            // probe (throwaway): whether the curry produced the fragment, the reading's mode, the table count
++            let curried = crate::jit::compile::CURRIED.get().min(1);
++            let nest = crate::gate::reach::closures(&s, h).map_or("-".to_string(), |r| match (r.nested.iter().flatten().any(|&n| n), r.nested.iter().flatten().any(|&n| !n)) { (true, true) => "m", (true, false) => "n", (false, true) => "f", _ => "0" }.to_string());
++            tail.push_str(&format!("\tcurried={curried}\tnest={nest}\ttables={}", frag.tables.len()));
++            let text = frag.wat().to_string();
+             let bytes = wat::parse_str(frag.wat()).map_or(0, |b| b.len());
+             let w0 = tatic_kernel::work();
+             let v = gate_within(budget, tatic_wasm::wasm::table(), &s, h, &frag);
+             let work = tatic_kernel::work() - w0;
+             match v {
+-                Verdict::Accepted => ("Accepted".into(), String::new(), work, bytes, tail),
+-                Verdict::Rejected(layer, why) => (format!("Rejected({layer:?})"), cell(&why), work, bytes, tail),
+-                Verdict::NotCovered(why) => ("NotCovered".into(), cell(&why), work, bytes, tail),
++                Verdict::Accepted => ("Accepted".into(), String::new(), work, bytes, tail, text),
++                Verdict::Rejected(layer, why) => (format!("Rejected({layer:?})"), cell(&why), work, bytes, tail, text),
++                Verdict::NotCovered(why) => ("NotCovered".into(), cell(&why), work, bytes, tail, text),
+             }
+         })
+         .unwrap()
+         .join()
+-        .unwrap_or_else(|_| ("Panicked".into(), String::new(), 0, 0, String::new()))
++        .unwrap_or_else(|_| ("Panicked".into(), String::new(), 0, 0, String::new(), String::new()))
+ }
+ 
+ /// Writes `hash\tverdict\treason\twork\twasm_bytes` (and, through the pipeline, `\tform\ttree\tsteps`) for each row of `TATIC_REPLAY_IN` (the hash first, the printed term
+@@ -75,10 +83,15 @@ fn census_replay() {
+     let budget = std::env::var("TATIC_REPLAY_BUDGET").map_or(MAX_GATE_WORK, |b| b.parse().expect("TATIC_REPLAY_BUDGET is a number"));
+     let pipeline = std::env::var_os("TATIC_REPLAY_PIPELINE").is_some();
+     let mut out = std::io::BufWriter::new(std::fs::File::create(&output).unwrap());
++    let wat_dir = std::path::Path::new(&output).parent().unwrap().join("wat");
++    std::fs::create_dir_all(&wat_dir).unwrap();
+     let mut rows = 0;
+     for line in std::fs::read_to_string(&input).unwrap().lines().filter(|l| !l.is_empty()) {
+         let (hash, term) = (line.split('\t').next().unwrap(), line.rsplit('\t').next().unwrap());
+-        let (verdict, why, work, bytes, tail) = replay(term, hash, budget, pipeline);
++        let (verdict, why, work, bytes, tail, text) = replay(term, hash, budget, pipeline);
++        if !text.is_empty() {
++            std::fs::write(wat_dir.join(format!("{hash}.wat")), text).unwrap();
++        }
+         writeln!(out, "{hash}\t{verdict}\t{why}\t{work}\t{bytes}{tail}").unwrap();
+         out.flush().unwrap();
+         rows += 1;
+@@ -93,11 +106,14 @@ fn a_pipeline_replay_gates_the_term_the_pipeline_installs() {
+     let mut s = TermStore::new();
+     let h = crate::support::samples::over_application_pap_producing_root(&mut s);
+     let (text, hex) = (crate::lang::syntax::print(&s, h), h.to_hex().as_str().to_string());
+-    let (verdict, why, work, bytes, tail) = replay(&text, &hex, MAX_GATE_WORK, true);
++    let (verdict, why, work, bytes, tail, wat) = replay(&text, &hex, MAX_GATE_WORK, true);
++    assert!(wat.starts_with("(module"), "{wat:?}");
+     assert_eq!((verdict.as_str(), why.as_str()), ("Accepted", ""));
+     assert!(tail.starts_with("\tspecialised\t") && tail != "\tspecialised\t0", "{tail:?}");
+     let steps = crate::jit::specialise::specialise(&s, h).trace.len();
+-    assert_eq!(tail.split('\t').count(), 4, "form, tree and trace length: {tail:?}");
+-    assert_eq!(tail.rsplit('\t').next(), Some(steps.to_string().as_str()), "{tail:?}");
++    assert_eq!(tail.split('\t').count(), 7, "form, tree, trace length and the three probe cells: {tail:?}");
++    assert_eq!(tail.split('\t').nth(3), Some(steps.to_string().as_str()), "{tail:?}");
++    let last: Vec<&str> = tail.split('\t').skip(4).collect();
++    assert!(last[0].starts_with("curried=") && last[1].starts_with("nest=") && last[2].starts_with("tables="), "{tail:?}");
+     assert!(work > 0 && bytes > 0, "work {work}, bytes {bytes}");
+ }
+diff --git a/crates/tatic/src/gate/tests/t3_gen.rs b/crates/tatic/src/gate/tests/t3_gen.rs
+new file mode 100644
+index 00000000..cc53adbc
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/t3_gen.rs
+@@ -0,0 +1,585 @@
++//! Task 14 (throwaway): the generator and minimiser of spike t3, and the curry-trace check per arm.
++
++use std::collections::BTreeMap;
++
++use crate::lang::term::TermStore;
++
++#[derive(Clone, Copy, PartialEq)]
++enum K {
++    /// an integer, or unknown
++    U,
++    /// a lambda of this many binders
++    F(usize),
++    /// a `Rec` of this many binders
++    R(usize),
++}
++
++type Sc = Vec<(String, K)>;
++
++struct G<'a> {
++    rng: &'a mut tatic_rng::SplitMix64,
++    next: u32,
++}
++
++const OPS: [&str; 8] = ["add", "sub", "mul", "lt", "le", "eq", "div", "mod"];
++
++impl G<'_> {
++    fn fresh(&mut self, p: &str) -> String {
++        self.next += 1;
++        format!("{p}{}", self.next)
++    }
++
++    fn lit(&mut self) -> String {
++        match self.rng.below(10) {
++            0 => "-1".to_string(),
++            1 => "0".to_string(),
++            _ => self.rng.below(6).to_string(),
++        }
++    }
++
++    fn pick(&mut self, sc: &Sc, pred: impl Fn(K) -> bool) -> Option<(String, K)> {
++        let c: Vec<&(String, K)> = sc.iter().filter(|(_, k)| pred(*k)).collect();
++        if c.is_empty() {
++            None
++        } else {
++            Some(c[self.rng.below(c.len() as u32) as usize].clone())
++        }
++    }
++
++    fn leaf(&mut self, sc: &Sc) -> (String, K) {
++        if !sc.is_empty() && self.rng.below(3) > 0 {
++            let (n, k) = sc[self.rng.below(sc.len() as u32) as usize].clone();
++            (n, k)
++        } else {
++            (self.lit(), K::U)
++        }
++    }
++
++    /// Argument count for a call of a head of known arity `a`: mostly exact, else under- or over-applied.
++    fn argc(&mut self, a: usize) -> usize {
++        let c = match self.rng.below(10) {
++            0..=4 => a,
++            5 | 6 => a.saturating_sub(1),
++            7 | 8 => a + 1,
++            _ => a + 2,
++        };
++        c.clamp(1, 4)
++    }
++
++    fn clamp(&mut self, e: String) -> String {
++        format!("(if (lt 4 {e}) 4 {e})")
++    }
++
++    /// A function-ish operand: a lambda or `Rec` variable in scope, or a literal lambda or `Rec`.
++    fn funish(&mut self, d: u32, sc: &Sc) -> (String, K) {
++        if self.rng.below(2) == 0 {
++            if let Some(v) = self.pick(sc, |k| k != K::U) {
++                return v;
++            }
++        }
++        if self.rng.below(2) == 0 {
++            self.lam(d, sc)
++        } else {
++            self.rec(d, sc, false)
++        }
++    }
++
++    fn lam(&mut self, d: u32, sc: &Sc) -> (String, K) {
++        let n = if self.rng.below(10) < 7 { 1 } else { 2 };
++        let ps: Vec<String> = (0..n).map(|_| self.fresh("v")).collect();
++        let mut s2 = sc.clone();
++        for p in &ps {
++            s2.push((p.clone(), K::U));
++        }
++        let (b, _) = self.ge(d.saturating_sub(1), &s2);
++        (format!("(lam ({}) {b})", ps.join(" ")), K::F(n))
++    }
++
++    /// `(f a1 .. ac)` where `f` is a `Rec` of `k` binders being defined: `first` is the first argument.
++    fn self_call(&mut self, f: &str, k: usize, first: Option<String>, d: u32, sc: &Sc) -> String {
++        let c = if k == 0 { 1 + self.rng.below(2) as usize } else { self.argc(k) };
++        let mut args = vec![];
++        for i in 0..c {
++            if i == 0 && first.is_some() {
++                args.push(first.clone().unwrap());
++            } else if self.rng.below(2) == 0 {
++                let a = self.pick(sc, |k| k == K::U).map(|v| v.0).unwrap_or_else(|| "1".to_string());
++                args.push(a);
++            } else {
++                args.push(self.ge(d.saturating_sub(1), sc).0);
++            }
++        }
++        format!("({f} {})", args.join(" "))
++    }
++
++    fn rec(&mut self, d: u32, sc: &Sc, may_apply: bool) -> (String, K) {
++        let k = [0usize, 1, 1, 1, 1, 2, 2, 2, 3, 3][self.rng.below(10) as usize];
++        let f = self.fresh("f");
++        let ps: Vec<String> = (0..k).map(|_| self.fresh("v")).collect();
++        let mut s2 = sc.clone();
++        s2.push((f.clone(), K::R(k)));
++        for p in &ps {
++            s2.push((p.clone(), K::U));
++        }
++        let body = if k >= 1 && self.rng.below(100) < 50 {
++            // a guarded count-down: `(if (le p 0) base step)`
++            let p1 = ps[0].clone();
++            let base = self.ge(d.saturating_sub(1), &s2).0;
++            let dec = if self.rng.below(8) == 0 { p1.clone() } else { format!("(sub {p1} 1)") };
++            let call = self.self_call(&f, k, Some(dec), d, &s2);
++            let step = match self.rng.below(5) {
++                0 | 1 => call,
++                2 => {
++                    let o = self.ge(d.saturating_sub(1), &s2).0;
++                    format!("(add {call} {o})")
++                }
++                3 => {
++                    let r = self.fresh("r");
++                    let mut s3 = s2.clone();
++                    s3.push((r.clone(), K::U));
++                    let b = self.ge(d.saturating_sub(1), &s3).0;
++                    format!("(let ({r} {call}) {b})")
++                }
++                _ => {
++                    let g = self.funish(d.saturating_sub(1), &s2).0;
++                    format!("({g} {call})")
++                }
++            };
++            format!("(if (le {p1} 0) {base} {step})")
++        } else {
++            self.ge(d.saturating_sub(1), &s2).0
++        };
++        let src = format!("(rec {f} ({}) {body})", ps.join(" "));
++        if may_apply && self.rng.below(10) < 5 {
++            let c = self.argc(k);
++            let mut args = vec![];
++            for i in 0..c {
++                let a = self.ge(d.saturating_sub(1), sc).0;
++                args.push(if i == 0 && self.rng.below(10) < 6 { self.clamp(a) } else { a });
++            }
++            (format!("({src} {})", args.join(" ")), K::U)
++        } else {
++            (src, K::R(k))
++        }
++    }
++
++    fn app(&mut self, d: u32, sc: &Sc) -> (String, K) {
++        let (h, hk) = match self.rng.below(10) {
++            0..=4 => match self.pick(sc, |k| k != K::U) {
++                Some(v) => v,
++                None => self.funish(d.saturating_sub(1), sc),
++            },
++            5..=7 => self.funish(d.saturating_sub(1), sc),
++            _ => self.ge(d.saturating_sub(1), sc),
++        };
++        let c = match hk {
++            K::F(a) | K::R(a) => self.argc(a),
++            K::U => 1 + self.rng.below(3) as usize,
++        };
++        let mut args = vec![];
++        for i in 0..c {
++            let a = self.ge(d.saturating_sub(1), sc).0;
++            args.push(if i == 0 && matches!(hk, K::R(_)) && self.rng.below(10) < 6 { self.clamp(a) } else { a });
++        }
++        (format!("({h} {})", args.join(" ")), K::U)
++    }
++
++    fn ge(&mut self, d: u32, sc: &Sc) -> (String, K) {
++        if d == 0 {
++            return self.leaf(sc);
++        }
++        match self.rng.below(100) {
++            0..=8 => self.leaf(sc),
++            9..=20 => {
++                let op = OPS[self.rng.below(8) as usize];
++                let mut operand = |g: &mut Self| if g.rng.below(100) < 18 { g.funish(d - 1, sc).0 } else { g.ge(d - 1, sc).0 };
++                let a = operand(self);
++                let b = operand(self);
++                (format!("({op} {a} {b})"), K::U)
++            }
++            21..=28 => {
++                let c = if self.rng.below(4) == 0 { self.funish(d - 1, sc).0 } else { format!("(lt {} {})", self.ge(d - 1, sc).0, self.ge(d - 1, sc).0) };
++                (format!("(if {c} {} {})", self.ge(d - 1, sc).0, self.ge(d - 1, sc).0), K::U)
++            }
++            29..=37 => self.lam(d, sc),
++            38..=49 => {
++                let n = self.fresh("v");
++                let (e, k) = if self.rng.below(3) == 0 { self.rec(d, sc, false) } else { self.ge(d - 1, sc) };
++                let mut s2 = sc.clone();
++                s2.push((n.clone(), k));
++                (format!("(let ({n} {e}) {})", self.ge(d - 1, &s2).0), K::U)
++            }
++            50..=67 => self.app(d, sc),
++            _ => self.rec(d, sc, true),
++        }
++    }
++}
++
++/// One entry term (arity 0..2, a `Rec` itself, returning a function or a `Rec`, or a `Rec` applied to its entry), always asked to
++/// contain a `Rec`.
++fn gen_entry(rng: &mut tatic_rng::SplitMix64) -> String {
++    for _ in 0..30 {
++        let depth = 1 + rng.below(4);
++        let mut g = G { rng: &mut *rng, next: 0 };
++        let x = ("x".to_string(), K::U);
++        let src = match g.rng.below(100) {
++            0..=24 => format!("(lam (x) {})", g.ge(depth, &vec![x]).0),
++            25..=32 => format!("(lam (x y) {})", g.ge(depth, &vec![x, ("y".to_string(), K::U)]).0),
++            33..=38 => format!("(rec fe (x) {})", g.ge(depth, &vec![("fe".to_string(), K::R(1)), x]).0),
++            39..=42 => format!("(rec fe (x y) {})", g.ge(depth, &vec![("fe".to_string(), K::R(2)), x, ("y".to_string(), K::U)]).0),
++            43..=50 => format!("(lam (x) {})", g.rec(depth, &vec![x], false).0),
++            51..=56 => format!("(lam (x) (lam (w) {}))", g.ge(depth, &vec![x, ("w".to_string(), K::U)]).0),
++            57..=64 => {
++                let (r, k) = g.rec(depth, &vec![x.clone()], false);
++                format!("(lam (x) (let (g {r}) {}))", g.ge(depth, &vec![x, ("g".to_string(), k)]).0)
++            }
++            65..=94 => {
++                // a Rec applied to the entry argument (clamped, so a count-down stays short) and further arguments
++                let (r, k) = g.rec(depth, &vec![x.clone()], false);
++                let c = match k {
++                    K::R(a) => g.argc(a),
++                    _ => 1,
++                };
++                let first = if g.rng.below(10) < 7 { g.clamp("x".to_string()) } else { "x".to_string() };
++                let mut args = vec![first];
++                for _ in 1..c {
++                    args.push(g.ge(depth.saturating_sub(1), &vec![x.clone()]).0);
++                }
++                format!("(lam (x) ({r} {}))", args.join(" "))
++            }
++            _ => g.ge(depth, &vec![]).0,
++        };
++        if src.contains("(rec ") && src.len() <= 2500 {
++            return src;
++        }
++    }
++    "(lam (x) (rec f (a) (f a)))".to_string()
++}
++
++// ---------------------------------------------------------------------------------------------------------------------
++// the harness
++
++#[derive(Default)]
++struct Tally {
++    c: BTreeMap<String, u64>,
++    ex: BTreeMap<String, Vec<String>>,
++    /// DIFFER fragments: (family, route, marks-on?, source, one-line description)
++    differs: Vec<(u8, bool, String, String)>,
++    /// terms on whose compile a `builder_bug` fired: (route, kind index, source)
++    bugs: Vec<(u8, usize, String)>,
++}
++
++#[derive(Clone)]
++enum S {
++    A(String),
++    L(Vec<S>),
++}
++
++fn parse_s(src: &str) -> S {
++    fn go(toks: &[String], i: &mut usize) -> S {
++        let t = &toks[*i];
++        *i += 1;
++        if t == "(" {
++            let mut v = vec![];
++            while toks[*i] != ")" {
++                v.push(go(toks, i));
++            }
++            *i += 1;
++            S::L(v)
++        } else {
++            S::A(t.clone())
++        }
++    }
++    let mut toks = vec![];
++    let mut cur = String::new();
++    for c in src.chars() {
++        match c {
++            '(' | ')' => {
++                if !cur.is_empty() {
++                    toks.push(std::mem::take(&mut cur));
++                }
++                toks.push(c.to_string());
++            }
++            c if c.is_whitespace() => {
++                if !cur.is_empty() {
++                    toks.push(std::mem::take(&mut cur));
++                }
++            }
++            c => cur.push(c),
++        }
++    }
++    let mut i = 0;
++    go(&toks, &mut i)
++}
++
++fn show_s(s: &S) -> String {
++    match s {
++        S::A(a) => a.clone(),
++        S::L(v) => format!("({})", v.iter().map(show_s).collect::<Vec<_>>().join(" ")),
++    }
++}
++
++fn size_s(s: &S) -> usize {
++    match s {
++        S::A(_) => 1,
++        S::L(v) => 1 + v.iter().map(size_s).sum::<usize>(),
++    }
++}
++
++/// Every one-step shrink of `s`: a node replaced by `0` or by a child, a list element dropped.
++fn shrinks(s: &S) -> Vec<S> {
++    let mut out = vec![];
++    if !matches!(s, S::A(_)) {
++        out.push(S::A("0".into()));
++        out.push(S::A("1".into()));
++    }
++    if let S::L(v) = s {
++        for c in v.iter() {
++            if matches!(c, S::L(_)) {
++                out.push(c.clone());
++            }
++        }
++        for i in 0..v.len() {
++            for sh in shrinks(&v[i]) {
++                let mut w = v.clone();
++                w[i] = sh;
++                out.push(S::L(w));
++            }
++            if v.len() > 2 && i > 0 {
++                let mut w = v.clone();
++                w.remove(i);
++                out.push(S::L(w));
++            }
++        }
++    }
++    out
++}
++
++fn minimise(src: &str, pred: &dyn Fn(&str) -> bool) -> String {
++    let mut cur = parse_s(src);
++    let mut tries = 0;
++    'outer: loop {
++        let mut cands = shrinks(&cur);
++        cands.sort_by_key(size_s);
++        for c in cands {
++            if size_s(&c) >= size_s(&cur) {
++                continue;
++            }
++            tries += 1;
++            if tries > 1500 {
++                break 'outer;
++            }
++            if pred(&show_s(&c)) {
++                cur = c;
++                continue 'outer;
++            }
++        }
++        break;
++    }
++    show_s(&cur)
++}
++
++fn env_u64(k: &str, d: u64) -> u64 {
++    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
++}
++
++/// What `compile_curried` would see for `src` in an arm: no curry, a rejected trace (with the reason), or a checked one.
++fn arm(src: &str, with_id: bool) -> String {
++    let mut s = TermStore::new();
++    let Ok(h) = crate::lang::syntax::parse(&mut s, src) else {
++        return "noparse".into();
++    };
++    match crate::jit::specialise::curry_with(&s, h, with_id) {
++        None => "none".into(),
++        Some(c) => match crate::verify::spec_check::check(&c.store, c.term, &c.trace, h) {
++            Ok(()) => match crate::jit::compile::try_compile_why(&c.store, c.term) {
++                Ok(_) => "ok compiled".into(),
++                Err(d) => format!("ok declined {d:?}"),
++            },
++            Err(e) => format!("BADTRACE {}", e.reason),
++        },
++    }
++}
++
++#[test]
++#[ignore]
++fn t14_badtrace_gen() {
++    let (seed, n) = (env_u64("TATIC_T3_SEED", 1), env_u64("TATIC_T3_N", 2000));
++    let mut rng = tatic_rng::SplitMix64::new(seed);
++    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
++    let mut first: BTreeMap<String, String> = BTreeMap::new();
++    for _ in 0..n {
++        let src = gen_entry(&mut rng);
++        let (a, b) = (arm(&src, true), arm(&src, false));
++        *tally.entry(format!("I={a} | expand={b}")).or_default() += 1;
++        for (w, r) in [(true, &a), (false, &b)] {
++            if r.starts_with("BADTRACE") {
++                first.entry(format!("with_id={w} {r}")).or_insert_with(|| src.clone());
++            }
++        }
++        if a == "ok compiled" && b != "ok compiled" {
++            first.entry(format!("LOST in expand: {b}")).or_insert_with(|| src.clone());
++        }
++        if b == "ok compiled" && a != "ok compiled" {
++            first.entry(format!("GAINED in expand: I={a}")).or_insert_with(|| src.clone());
++        }
++    }
++    for (k, v) in &tally {
++        println!("t14\tseed={seed}\t{v}\t{k}");
++    }
++    for (k, src) in &first {
++        let min = if let Some(rest) = k.strip_prefix("with_id=") {
++            let w = rest.starts_with("true");
++            let want = rest.split_once(' ').unwrap().1.to_string();
++            minimise(src, &|c| arm(c, w) == want)
++        } else if k.starts_with("LOST") {
++            let want = k["LOST in expand: ".len()..].to_string();
++            minimise(src, &|c| arm(c, true) == "ok compiled" && arm(c, false) == want)
++        } else {
++            minimise(src, &|c| arm(c, false) == "ok compiled" && arm(c, true) != "ok compiled")
++        };
++        println!("t14min\tseed={seed}\t{k}\t{min}");
++    }
++}
++
++fn db(s: &TermStore, h: crate::lang::term::Hash) -> String {
++    use crate::lang::term::Term;
++    match s.resolve(h).clone() {
++        Term::Var(i) => format!("#{i}"),
++        Term::Lit(k) => format!("{k}"),
++        Term::Abs(b) => format!("(lam {})", db(s, b)),
++        Term::Rec(b) => format!("(rec {})", db(s, b)),
++        Term::App(f, a) => format!("({} {})", db(s, f), db(s, a)),
++        Term::If(c, t, e) => format!("(if {} {} {})", db(s, c), db(s, t), db(s, e)),
++        Term::Prim(op, a, b) => format!("({op:?} {} {})", db(s, a), db(s, b)),
++    }
++}
++
++#[test]
++#[ignore]
++fn t14_dbg() {
++    let src = std::env::var("TATIC_T14_SRC").unwrap();
++    let mut s = TermStore::new();
++    let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
++    println!("dbg base  {}", db(&s, h));
++    for w in [true, false] {
++        let Some(c) = crate::jit::specialise::curry_with(&s, h, w) else { println!("dbg with_id={w} none"); continue };
++        println!("dbg with_id={w} term  {}", db(&c.store, c.term));
++        for st in &c.trace {
++            println!("dbg   step {:?} {:?}", st.kind, st.redex);
++        }
++        println!("dbg   check {:?}", crate::verify::spec_check::check(&c.store, c.term, &c.trace, h).map_err(|e| (e.step, e.reason)));
++    }
++}
++
++/// The pipeline's outcome for `h` in an arm: `ok`, the decline, or `BUG` (a `builder_bug` panic).
++fn pipe(s: &TermStore, h: crate::lang::term::Hash, expand: bool) -> String {
++    crate::jit::specialise::ARM_EXPAND.set(Some(expand));
++    let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| crate::jit::compile::compile_specialised_why(s, h)));
++    crate::jit::specialise::ARM_EXPAND.set(None);
++    match r {
++        Err(_) => "BUG".into(),
++        Ok(Ok(c)) => if c.specialised.is_some() { "ok rewritten".into() } else { "ok as written".into() },
++        Ok(Err(d)) => format!("declined {d:?}"),
++    }
++}
++
++fn pipe_src(src: &str, expand: bool) -> String {
++    let mut s = TermStore::new();
++    let t = std::time::Instant::now();
++    let r = match crate::lang::syntax::parse(&mut s, src) {
++        Ok(h) => pipe(&s, h, expand),
++        Err(_) => "noparse".into(),
++    };
++    if t.elapsed().as_secs() >= 2 {
++        eprintln!("armslow\t{:?}\texpand={expand}\t{r}\t{src}", t.elapsed());
++    }
++    r
++}
++
++/// Every generated family through the pipeline in both arms: `TATIC_T14_FAMILY` = `t3` | `m1gen` | `m1tpl` | `fuzzgen`.
++#[test]
++#[ignore]
++fn t14_arms() {
++    std::panic::set_hook(Box::new(|_| {}));
++    let fam = std::env::var("TATIC_T14_FAMILY").unwrap();
++    let (seed, n) = (env_u64("TATIC_T3_SEED", 1), env_u64("TATIC_T3_N", 2000));
++    let mut tally: BTreeMap<String, usize> = BTreeMap::new();
++    let mut first: BTreeMap<String, Vec<String>> = BTreeMap::new();
++    let mut note = |a: String, b: String, src: &dyn Fn() -> String| {
++        if a != b && (a.starts_with("ok") != b.starts_with("ok") || a == "BUG" || b == "BUG") {
++            let v = first.entry(format!("I={a} | expand={b}")).or_default();
++            if v.is_empty() {
++                v.push(src());
++            }
++        } else if a == "BUG" {
++            let v = first.entry("BUG in both".to_string()).or_default();
++            if v.len() < 3 {
++                v.push(src());
++            }
++        }
++        *tally.entry(format!("I={a} | expand={b}")).or_default() += 1;
++    };
++    match fam.as_str() {
++        "t3" => {
++            let mut rng = tatic_rng::SplitMix64::new(seed);
++            for _ in 0..n {
++                let src = gen_entry(&mut rng);
++                note(pipe_src(&src, false), pipe_src(&src, true), &|| src.clone());
++            }
++        }
++        "m1gen" => {
++            for i in 0..n {
++                let src = super::m1_gen::generate(seed, i, 5).0;
++                if std::env::var_os("TATIC_T14_ECHO").is_some() {
++                    eprintln!("armsterm\t{i}\t{src}");
++                }
++                note(pipe_src(&src, false), pipe_src(&src, true), &|| src.clone());
++            }
++        }
++        "m1tpl" => {
++            for (src, _, name) in super::m1_gen::templates() {
++                let (a, b) = (pipe_src(&src, false), pipe_src(&src, true));
++                if a.starts_with("ok") && !b.starts_with("ok") {
++                    println!("armslost\t{name}\t{src}");
++                }
++                note(a, b, &|| format!("{name} :: {src}"));
++            }
++        }
++        "fuzzgen" => {
++            use crate::testing::fuzz_gen::{gen_program, gen_redex_rich};
++            for i in 0..n {
++                for kind in 0..2u64 {
++                    let mut rng = tatic_rng::SplitMix64::new(seed.wrapping_mul(0x9E37_79B9) ^ (kind << 32) ^ i);
++                    let mut s = TermStore::new();
++                    let h = if kind == 0 {
++                        gen_program(&mut rng, &mut s).0
++                    } else {
++                        let e = gen_redex_rich(&mut rng, &mut s, 2, 4);
++                        let inner = s.abs(e);
++                        s.abs(inner)
++                    };
++                    note(pipe(&s, h, false), pipe(&s, h, true), &|| format!("kind {kind} i {i}: {}", db(&s, h)));
++                }
++            }
++        }
++        f => panic!("family {f}"),
++    }
++    let total: usize = tally.values().sum();
++    for (k, v) in &tally {
++        println!("arms\t{fam}\tseed={seed}\t{v}\tof {total}\t{k}");
++    }
++    for (k, v) in &first {
++        for src in v {
++            let min = if fam == "t3" || fam == "m1gen" {
++                let (a, b) = (pipe_src(src, false), pipe_src(src, true));
++                // A minimisation stops shrinking after 40 s.
++                let t0 = std::time::Instant::now();
++                minimise(src, &|c| t0.elapsed().as_secs() < 40 && pipe_src(c, false) == a && pipe_src(c, true) == b)
++            } else {
++                src.clone()
++            };
++            println!("armsex\t{fam}\tseed={seed}\t{k}\t{min}");
++        }
++    }
++}
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 8e5d4b7f..6f7759b7 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -364,7 +364,7 @@ impl Default for JitEngine {
+     }
+ }
+ 
+-fn sample_arg_vectors(arity: usize) -> Vec<Vec<i64>> {
++pub(crate) fn sample_arg_vectors(arity: usize) -> Vec<Vec<i64>> {
+     // Small cartesian-ish sample set, capped so verification stays cheap
+     // even for higher-arity functions.
+     let mut out = Vec::new();
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index f12da664..6be9d88f 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -498,6 +498,9 @@ pub fn compile_specialised(store: &TermStore, h: Hash) -> Option<Compiled> {
+ /// `compile_specialised`, naming why it declined: the furthest any attempt got (the specialised base, `h`, and the curry
+ /// of each), so a term whose only compilable form needs too many tables reads `TableCap` whatever the other attempts said.
+ pub fn compile_specialised_why(store: &TermStore, h: Hash) -> Result<Compiled, Decline> {
++    if DIRECT.get() {
++        return try_compile_why(store, h).map(|frag| Compiled { frag, specialised: None });
++    }
+     compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
+ }
+ 
+@@ -541,8 +544,16 @@ fn compile_curried(store: &TermStore, base: Hash) -> Result<Compiled, Decline> {
+         return Err(Decline::Bug);
+     }
+     let frag = try_compile_why(&c.store, c.term)?;
++    CURRIED.set(CURRIED.get() + 1);
+     Ok(Compiled { frag, specialised: Some((c.store, c.term)) })
+ }
+ 
++thread_local! {
++    /// Probe (throwaway): how many compiles of this thread ended by `compile_curried`.
++    pub(crate) static CURRIED: Cell<usize> = const { Cell::new(0) };
++    /// Probe (throwaway): `compile_specialised_why` compiles the term as it is (no specialiser, no curry).
++    pub(crate) static DIRECT: Cell<bool> = const { Cell::new(false) };
++}
++
+ #[cfg(test)]
+ mod tests;
+diff --git a/crates/tatic/src/jit/compile/tests.rs b/crates/tatic/src/jit/compile/tests.rs
+index b1e3244b..3250ae36 100644
+--- a/crates/tatic/src/jit/compile/tests.rs
++++ b/crates/tatic/src/jit/compile/tests.rs
+@@ -804,3 +804,36 @@ fn a_mixed_arity_unary_module_nests_a_four_argument_call() {
+     assert!(reach.nested.iter().flatten().all(|&n| n), "{m:?}");
+     assert_eq!(widest_unknown_call(&m), 1, "{m:?}");
+ }
++
++/// Task 14 Step 1 (throwaway): each term's curry, with and without the `I`, checked as `compile_curried` checks it.
++#[test]
++fn badtrace_probe() {
++    let terms = [
++        ("parked-minimal", "(lam (x) (rec f1 (v2 v3) (rec f4 (v5 v6) 0)))"),
++        ("rec-body-rec-called", "(lam (x) ((rec f (a b) (rec g (c d) (add (add a b) (add c d)))) x 1 2 3))"),
++        ("rec-body-rec-value", "(lam (x) (let (r (rec f (a b) (rec g (c d) (add c d)))) (r x 1 2 3)))"),
++        ("rec-in-let-short", "(lam (x) (let (r (rec f (a b) (add a b))) ((r x) 1)))"),
++        ("rec-in-let-bare", "(lam (x) (let (r (rec f (a b) (add a b))) (let (k r) (k x 1))))"),
++        ("rec-in-operand", "(lam (x) (add ((rec f (a b) (add a b)) x) 1))"),
++        ("rec-in-operand-if", "(lam (x) (add (if (lt 0 x) 1 2) (((rec f (a b) (add a b)) x) 1)))"),
++        ("rec-under-lam", "(lam (x) ((lam (y) (rec f (a b) (add a y))) x 1 2))"),
++        ("rec-under-lam2", "(lam (x) (((lam (y z) (rec f (a b) (add a y))) x 1) 2 3))"),
++        ("rec-arg-of-rec", "(lam (x) ((rec f (g n) (if (le n 0) 0 (g n n))) (rec h (a b) (add a b)) x))"),
++    ];
++    for (name, src) in terms {
++        let mut s = TermStore::new();
++        let h = source(&mut s, src);
++        for with_id in [true, false] {
++            let r = match crate::jit::specialise::curry_with(&s, h, with_id) {
++                None => "curry None".to_string(),
++                Some(c) => match crate::verify::spec_check::check(&c.store, c.term, &c.trace, h) {
++                    Ok(()) => format!("trace ok ({} steps), compile {:?}", c.trace.len(), try_compile_why(&c.store, c.term).map(|_| ()).map_err(|d| format!("{d:?}"))),
++                    Err(e) => format!("BADTRACE step {}: {}", e.step, e.reason),
++                },
++            };
++            println!("bt\t{name}\twith_id={with_id}\t{r}");
++        }
++        let direct = try_compile_why(&s, h).map(|_| ()).map_err(|d| format!("{d:?}"));
++        println!("bt\t{name}\tdirect\t{direct:?}");
++    }
++}
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index 85082421..bef22f5e 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -395,72 +395,56 @@ fn size(s: &TermStore, t: Hash) -> usize {
+     seen.len()
+ }
+ 
+-/// The curry rewrite, the second untrusted rewrite beside `specialise`. Every `Abs` chain of k ≥ 2 binders below the
+-/// entry's own binders, `\a1 .. ak. e`, becomes `\a1. I (\a2. I (.. \ak. e))` with `I = \z. z` one shared node. The
+-/// entry's chain and every `Rec` chain stay flat (a `Rec`'s body is rewritten), so `peel` stops at each `I` call, every
+-/// closure value has arity 1 and the module can be `unary`. No de Bruijn shift is needed: each inner lambda is `I`'s
+-/// argument, not under its binder.
++/// The `Rec` expansion, the second untrusted rewrite beside `specialise`. A `Rec` of n ≥ 2 binders under-applied to
++/// k < n arguments, or standing bare (k = 0, never the entry and never the body of another `Rec`), is eta-expanded:
++/// `R e1 .. ek` becomes `(\x1 .. xn. R↑ x1 .. xn) e1 .. ek`, `R↑` = R rewritten and lifted past the n new binders, so
++/// every call of the `Rec` is exact and the value the module passes is a lambda the gate's reading counts. A `Rec` in
++/// head position with n or more arguments is left as it is, and so is every lambda.
+ ///
+-/// A `Rec` of n ≥ 2 binders under-applied to k < n arguments, or standing bare (k = 0, never the entry), is expanded
+-/// (spec D1): `R e1 .. ek` becomes `(\x1 .. xk. I (\y1. I (.. I (\ym. R↑ x1 .. xk y1 .. ym)))) e1 .. ek`, so every
+-/// call the module makes is exact. A `Rec` in head position, and any saturated call, is left as it is.
+-///
+-/// The returned trace runs the other way from `specialise`'s: from the rewritten `term` back to `base`, one `BetaV`
+-/// per distinct inserted redex `App(I, Abs ..)`, parents first, then one `Eta` per distinct expansion, each redex
+-/// `\x1 .. xn. R x1 .. xn` recorded when `expand` built it, a redex before any redex it holds, so
+-/// `check(&c.store, c.term, &c.trace, base)` certifies it. There is no replay here: the checker is the replay. `None` when the base is over `MAX_NODES` or open
+-/// (the checker would reject it whatever the trace), when the base holds an `I (\..)` or an expansion's eta redex of its
+-/// own (the checker would contract it too and miss the base; a base `I e` with `e` not a lambda is kept and certifies),
+-/// when nothing is inserted, or when the result needs more than `MAX_STEPS` steps or is over `MAX_NODES`.
+-pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
++/// The returned trace runs the other way from `specialise`'s: from the rewritten `term` back to `base`, one `Eta` per
++/// distinct expansion, each redex `\x1 .. xn. R x1 .. xn` recorded when `expand` built it, a redex before any redex it
++/// holds, so `check(&c.store, c.term, &c.trace, base)` certifies it. There is no replay here: the checker is the
++/// replay. `None` when the base is over `MAX_NODES` or open (the checker would reject it whatever the trace), when the
++/// base holds an expansion's eta redex of its own (the checker would contract it too and miss the base), when nothing
++/// is expanded, or when the result needs more than `MAX_STEPS` steps or is over `MAX_NODES`.
++pub(crate) fn expand_recs(from: &TermStore, base: Hash) -> Option<Specialised> {
+     // `specialise`'s own entry test; it also bounds the recursion below at `MAX_NODES` deep.
+     if size(from, base) > MAX_NODES || has_free(from, base, 0, &mut HashMap::new()) {
+         return None;
+     }
+-    let mut to = TermStore::new();
+-    let id = {
+-        let v = to.var(0);
+-        to.abs(v)
+-    };
+-    /// What the rebuild carries: the rewritten term's store `to`; `out`, where each eta redex (`strip`ped) is built, with
+-    /// `strip`'s memo; the shared `I`; `go`'s memo; and the eta redexes of the expansions, in the order they were built.
++    /// What the rebuild carries: the rewritten term's store, `go`'s memo, and the eta redexes of the expansions, in
++    /// the order they were built.
+     struct Cx {
+         to: TermStore,
+-        out: TermStore,
+-        id: Hash,
+-        memo: HashMap<(Hash, bool), Hash>,
+-        smemo: HashMap<Hash, Hash>,
++        memo: HashMap<Hash, Hash>,
+         etas: Vec<Hash>,
+     }
+-    let mut cx = Cx { to, out: TermStore::new(), id, memo: HashMap::new(), smemo: HashMap::new(), etas: Vec::new() };
++    let mut cx = Cx { to: TermStore::new(), memo: HashMap::new(), etas: Vec::new() };
+     fn rec_binders(s: &TermStore, t: Hash) -> Option<usize> {
+         match *s.resolve(t) {
+             Term::Rec(b) => Some(count_abs(s, b)),
+             _ => None,
+         }
+     }
+-    /// Rebuilds `h` into `cx.to`. Memoised by `(h, entry)`: only the root is the entry, and the entry's and each `Rec`'s
+-    /// chain are peeled by a loop, never memoised, so a plain lambda equal to a `Rec`'s body is still rewritten. A
+-    /// `Rec` of n >= 2 binders that is not the entry and not a spine head is expanded (k = 0), and so is a spine headed
+-    /// by one with fewer than n arguments.
+-    fn go(from: &TermStore, cx: &mut Cx, h: Hash, entry: bool) -> Hash {
+-        if let Some(&c) = cx.memo.get(&(h, entry)) {
++    /// Rebuilds `h` into `cx.to`, where `h` stands as a value: a `Rec` of n >= 2 binders met here is bare and is
++    /// expanded (k = 0), and so is a spine headed by one with fewer than n arguments.
++    fn go(from: &TermStore, cx: &mut Cx, h: Hash) -> Hash {
++        if let Some(&c) = cx.memo.get(&h) {
+             return c;
+         }
+         let c = match from.resolve(h).clone() {
+-            t @ (Term::Var(_) | Term::Lit(_) | Term::Prim(..) | Term::If(..)) => {
+-                let t = t.map_subterms(|c, _| go(from, cx, c, false));
++            t @ (Term::Var(_) | Term::Lit(_) | Term::Prim(..) | Term::If(..) | Term::Abs(_)) => {
++                let t = t.map_subterms(|c, _| go(from, cx, c));
+                 cx.to.intern(t)
+             }
+             Term::App(..) => {
+                 let (head, args) = unwind(from, h);
+                 match rec_binders(from, head) {
+                     Some(n) if n >= 2 && args.len() < n => expand(from, cx, head, &args),
+-                    // A spine head is never a bare value, so a `Rec` there is rebuilt as it is.
+-                    heads => {
+-                        let mut f = if heads.is_some() { rec(from, cx, head) } else { go(from, cx, head, false) };
++                    _ => {
++                        let mut f = whole(from, cx, head);
+                         for a in args {
+-                            let a = go(from, cx, a, false);
++                            let a = go(from, cx, a);
+                             f = cx.to.app(f, a);
+                         }
+                         f
+@@ -468,138 +452,73 @@ pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
+                 }
+             }
+             Term::Rec(_) => match rec_binders(from, h) {
+-                Some(n) if n >= 2 && !entry => expand(from, cx, h, &[]),
+-                _ => rec(from, cx, h),
++                Some(n) if n >= 2 => expand(from, cx, h, &[]),
++                _ => whole(from, cx, h),
+             },
+-            Term::Abs(_) => {
+-                let k = count_abs(from, h);
+-                let body = go(from, cx, peel(from, h, k), false);
+-                let mut r = cx.to.abs(body);
+-                for _ in 1..k {
+-                    r = if entry { r } else { cx.to.app(cx.id, r) };
+-                    r = cx.to.abs(r);
+-                }
+-                r
+-            }
+         };
+-        cx.memo.insert((h, entry), c);
++        cx.memo.insert(h, c);
+         c
+     }
+-    /// A `Rec` rebuilt with its binder count (its body rewritten).
+-    fn rec(from: &TermStore, cx: &mut Cx, h: Hash) -> Hash {
+-        let Term::Rec(b) = *from.resolve(h) else { unreachable!("`rec` takes a `Rec`") };
+-        let k = count_abs(from, b);
+-        let mut r = go(from, cx, peel(from, b, k), false);
++    /// `h` where a `Rec` is never a bare value, so one is rebuilt with its binder count and its body rewritten, not
++    /// expanded: the entry, a spine's head, and the body of a `Rec` (the expansion's binders would join that `Rec`'s
++    /// chain, and an `Eta` step on it would meet another arity). Anything else is `go`'s.
++    fn whole(from: &TermStore, cx: &mut Cx, h: Hash) -> Hash {
++        let Term::Rec(b) = *from.resolve(h) else { return go(from, cx, h) };
++        let (k, body) = crate::jit::shape::peel_abs(from, b);
++        let mut r = whole(from, cx, body);
+         for _ in 0..k {
+             r = cx.to.abs(r);
+         }
+         cx.to.rec(r)
+     }
+     /// The expansion of `R e1 .. ek` (R the `Rec` `r` of n binders, k = `args.len()` < n, possibly 0):
+-    /// `(\x1 .. xk. I (\y1. I (.. I (\ym. R↑ x1 .. xk y1 .. ym)))) e1' .. ek'`, m = n - k, `R↑` = R rewritten and lifted
+-    /// past the n new binders. Records the expansion's eta redex, as it is when the checker's `Eta` step reaches it.
++    /// `(\x1 .. xn. R↑ x1 .. xn) e1' .. ek'`. Records the eta redex, the lambda itself: an `Eta` step meets it before
++    /// any step has removed an inner expansion's wrapper (a redex's step runs before those of the redexes in it).
+     fn expand(from: &TermStore, cx: &mut Cx, r: Hash, args: &[Hash]) -> Hash {
+         let n = rec_binders(from, r).expect("`expand` takes a `Rec`") as u32;
+-        let rewritten = rec(from, cx, r);
+-        // The eta redex as the checker will find it: after the `BetaV` steps have removed every `I`, and before any
+-        // `Eta` step has removed an inner expansion's wrapper (a redex's step runs before those of the redexes in it).
+-        let stripped = strip(&cx.to, &mut cx.out, cx.id, rewritten, &mut cx.smemo);
+-        let mut redex = lift(&mut cx.out, stripped, n, 0, &mut HashMap::new());
+-        for j in (0..n).rev() {
+-            let x = cx.out.var(j);
+-            redex = cx.out.app(redex, x);
+-        }
+-        for _ in 0..n {
+-            redex = cx.out.abs(redex);
+-        }
+-        if !cx.etas.contains(&redex) {
+-            cx.etas.push(redex);
+-        }
++        let rewritten = whole(from, cx, r);
+         let mut t = lift(&mut cx.to, rewritten, n, 0, &mut HashMap::new());
+         for j in (0..n).rev() {
+             let x = cx.to.var(j);
+             t = cx.to.app(t, x);
+         }
+-        for _ in args.len()..n as usize {
++        for _ in 0..n {
+             t = cx.to.abs(t);
+-            t = cx.to.app(cx.id, t);
+         }
+-        for _ in args {
+-            t = cx.to.abs(t);
++        if !cx.etas.contains(&t) {
++            cx.etas.push(t);
+         }
+         for &a in args {
+-            let a = go(from, cx, a, false);
++            let a = go(from, cx, a);
+             t = cx.to.app(t, a);
+         }
+         t
+     }
+-    /// An inserted redex: `I` applied to a lambda. The only `App(I, _)` curry makes, and the only one `strip` removes.
+-    fn inserted(to: &TermStore, id: Hash, t: Hash) -> bool {
+-        matches!(*to.resolve(t), Term::App(f, a) if f == id && matches!(to.resolve(a), Term::Abs(_)))
+-    }
+-    /// `t` with every inserted redex contracted: what the `BetaV` steps replay to. Tests the pre-strip node, as the
+-    /// trace filter does, and rebuilds into `out` (hashes are content hashes, so the result compares with `base`).
+-    fn strip(to: &TermStore, out: &mut TermStore, id: Hash, t: Hash, memo: &mut HashMap<Hash, Hash>) -> Hash {
+-        if let Some(&c) = memo.get(&t) {
+-            return c;
+-        }
+-        let c = match *to.resolve(t) {
+-            Term::App(_, a) if inserted(to, id, t) => strip(to, out, id, a, memo),
+-            ref u => {
+-                let u = u.clone().map_subterms(|c, _| strip(to, out, id, c, memo));
+-                out.intern(u)
+-            }
+-        };
+-        memo.insert(t, c);
+-        c
+-    }
+-    let term = go(from, &mut cx, base, true);
+-    // A base that holds an `I (\..)` or an expansion's eta redex of its own: the checker would contract it too and miss
+-    // the base, so there is nothing to certify. A held redex is compared as the checker meets it, rewritten and
+-    // stripped: its `Rec` may hold under-applications, which the base has unexpanded and the recorded redex expanded.
+-    let recorded: HashSet<Hash> = cx.etas.iter().copied().collect();
++    let term = whole(from, &mut cx, base);
++    // A base that holds an expansion's eta redex of its own: the checker would contract it too and miss the base, so
++    // there is nothing to certify. A held redex is compared as the checker meets it, rewritten: its `Rec` may hold
++    // under-applications, which the base has unexpanded and the recorded redex expanded. The rewrite's expansions are
++    // taken here: the scan below rebuilds lambdas the rewrite never met on their own (a link of a `Rec`'s chain), and
++    // an expansion made there is in no step of the trace.
++    let mut etas = std::mem::take(&mut cx.etas);
++    let recorded: HashSet<Hash> = etas.iter().copied().collect();
+     let mut held = HashSet::new();
+     let mut stack = vec![base];
+     while let Some(t) = stack.pop() {
+         if !held.insert(t) {
+             continue;
+         }
+-        if inserted(from, cx.id, t) {
++        if matches!(from.resolve(t), Term::Abs(_)) && recorded.contains(&go(from, &mut cx, t)) {
+             return None;
+         }
+-        if matches!(from.resolve(t), Term::Abs(_)) {
+-            let rewritten = go(from, &mut cx, t, false);
+-            let met = strip(&cx.to, &mut cx.out, cx.id, rewritten, &mut cx.smemo);
+-            if recorded.contains(&met) {
+-                return None;
+-            }
+-        }
+         stack.extend(from.resolve(t).subterms().map(|(c, _)| c));
+     }
+-    let Cx { to, out, id, mut etas, .. } = cx;
+-    // Every node once, children before parents; reversed, parents come first, so contracting one inserted redex
+-    // leaves every later one's hash intact.
+-    let mut order = Vec::new();
+-    let mut seen = HashSet::new();
+-    let mut stack = vec![(term, false)];
+-    while let Some((t, done)) = stack.pop() {
+-        if done {
+-            order.push(t);
+-            continue;
+-        }
+-        if !seen.insert(t) {
+-            continue;
+-        }
+-        stack.push((t, true));
+-        stack.extend(to.resolve(t).subterms().map(|(c, _)| (c, false)));
+-    }
+-    let mut trace: Vec<Step> =
+-        order.into_iter().rev().filter(|&t| inserted(&to, id, t)).map(|redex| Step { kind: Kind::BetaV, redex }).collect();
+-    // The `Eta` steps follow, largest redex first: a redex has more nodes than any term in it, so each precedes the
+-    // redexes it holds, and contracting it leaves their hashes intact. Build order does not give this: a redex built
+-    // later can equal an inner redex as an earlier one holds it, lifted.
+-    etas.sort_by_key(|&r| std::cmp::Reverse(size(&out, r)));
+-    trace.extend(etas.into_iter().map(|redex| Step { kind: Kind::Eta, redex }));
++    let to = cx.to;
++    // Largest redex first: a redex has more nodes than any term in it, so each precedes the redexes it holds, and
++    // contracting it leaves their hashes intact. Build order does not give this: a redex built later can equal an
++    // inner redex as an earlier one holds it, lifted.
++    etas.sort_by_key(|&r| std::cmp::Reverse(size(&to, r)));
++    let trace: Vec<Step> = etas.into_iter().map(|redex| Step { kind: Kind::Eta, redex }).collect();
+     if trace.is_empty() || trace.len() > MAX_STEPS || size(&to, term) > MAX_NODES {
+         return None;
+     }
+@@ -658,3 +577,14 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
+ 
+ #[cfg(test)]
+ mod tests;
++
++// Throwaway (S3 verification on the probe tree): the old names, all the expansion alone.
++pub(crate) fn curry(from: &TermStore, base: Hash) -> Option<Specialised> {
++    expand_recs(from, base)
++}
++pub(crate) fn curry_with(from: &TermStore, base: Hash, _with_id: bool) -> Option<Specialised> {
++    expand_recs(from, base)
++}
++thread_local! {
++    pub(crate) static ARM_EXPAND: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
++}
+diff --git a/crates/tatic/tests/compile_fuzz.rs b/crates/tatic/tests/compile_fuzz.rs
+index 3e1347b8..556a9667 100644
+--- a/crates/tatic/tests/compile_fuzz.rs
++++ b/crates/tatic/tests/compile_fuzz.rs
+@@ -368,6 +368,9 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
+             );
+         }
+         assert_eq!(jit.stats.verification_failures, 0, "seed={seed}: the gate rejected a term, or a sample disagreed: {:?}", jit.stats);
++        if let Ok(c) = compile::compile_specialised_why(&s, term) {
++            eprintln!("tables\tover_application\t{seed}\t{}", c.frag.tables.len());
++        }
+         match compile::compile_specialised_why(&s, term) {
+             Ok(c) if !jit.is_kernel_verified(term) => {
+                 let (gs, gh) = c.specialised.as_ref().map_or((&s, term), |(s2, h2)| (s2, *h2));
+@@ -482,6 +485,7 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
+         }
+         let c = compile::compile_specialised(&s, h);
+         if let Some(c) = &c {
++            eprintln!("tables\tspecialisation\t{seed}\t{}", c.frag.tables.len());
+             compiled += 1;
+             if c.specialised.is_some() {
+                 compiled_specialised += 1;

@@ -402,7 +402,7 @@ that returns a `Rec`) and two cases (a control for the tree-size decline, a held
 chain). The only golden
 that moved is `gate_work_census.txt`, two rows, both less work; no wat golden moved. Step 2: `2026-12-16-grouping-s3-lib1`
 (493 passed, 0 failed, 4 binaries); on the probe tree with this tree's `specialise.rs` copied in and the old names as
-three throwaway aliases (not saved: the arms patch of 2026-12-15 plus that copy), `2026-12-16-grouping-s3-probe` (before
+three throwaway aliases (the whole tree against 25e6bb77 is `docs/runs/2026-12-16/patches/grouping-s3-probe.patch`; the worktree and its target dir are removed), `2026-12-16-grouping-s3-probe` (before
 the review cut) and `2026-12-16-grouping-s3-probe2` (the final code): the pipeline replay, the 3760 probe rows and the
 5531 wat files equal Task 14's "expansion alone" arm exactly, the oracle reads 0 violations and 0 width violations,
 and 30000 generated terms (seeds 11 to 13) give no rejected trace. The plain replay was not rerun (it never reaches the
