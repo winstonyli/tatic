@@ -476,16 +476,14 @@ impl Slots<'_> {
                     let head = self.var(w, var)?;
                     self.call(w, head, &args)?
                 }
-                Shape::CombinatorCall { root, arity: chain, args } => {
-                    // a lambda head takes as many parameters as it has arguments, up to its chain, and what is left of the
-                    // chain is the lambda its body returns; a `Rec` takes all its binders, saturated
+                Shape::CombinatorCall { root, arity: m, args } => {
+                    // the head takes `m` parameters (`classify`): of a lambda's chain what is left is the lambda its body
+                    // returns, and only a head that takes its whole chain has its body's value as its result
                     let lam = matches!(store.resolve(root), Term::Abs(_));
-                    let m = if lam { chain.min(args.len()) } else { chain };
-                    (args.len() >= m).then_some(())?;
                     let (g, _) = self.lambda(w, root, lam.then_some(m))?;
                     self.calls[w].insert(g);
-                    if m == chain {
-                        let body = self.fns[g + 1].body;
+                    let body = self.fns[g + 1].body;
+                    if !lam || !matches!(store.resolve(body), Term::Abs(_)) {
                         self.fns[g + 1].body_scan = Some(resolve(store, self.uses.get(root, RESULT), body));
                     }
                     let (gparams, gret) = (self.fns[g + 1].params, self.fns[g + 1].ret);

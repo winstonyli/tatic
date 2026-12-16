@@ -294,8 +294,8 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
                     let nested = ctx.next_call_nested();
                     call_unknown(sat, build_args(ctx, reg, &args[root_arity..])?, nested)
                 }
-                // The reading gives a lambda head as many parameters as it has arguments (up to its chain), so a head is
-                // never under-applied; a `Rec` that is is declined.
+                // `classify` gives a head no more parameters than it has arguments (an under-applied `Rec` is an
+                // `OtherCall`), and the reading's count is `classify`'s.
                 std::cmp::Ordering::Less => return None,
             }
         }

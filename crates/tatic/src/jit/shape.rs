@@ -142,12 +142,15 @@ pub(crate) enum Shape {
     /// An application headed by a variable (the `Var` node itself) -- a
     /// parameter or a captured free variable, whichever it resolves to.
     VarCall { var: u32, args: Vec<Hash> },
-    /// An application headed by a literal lambda or `Rec` combinator that
-    /// peels to `arity > 0`. `args.len()` against `arity` says whether it
-    /// is exact, over- or partial application.
+    /// An application headed by a literal lambda or `Rec` combinator, which
+    /// takes `arity > 0` of the arguments: a lambda as many parameters as it
+    /// has arguments, up to its chain (what is left of the chain is the
+    /// lambda its body returns), a `Rec` its whole chain. `args.len()` is
+    /// `arity` or more: the rest are applied to the call's result.
     CombinatorCall { root: Hash, arity: usize, args: Vec<Hash> },
     /// An application headed by anything else (a literal, a primitive, an
-    /// `If`, a combinator that doesn't peel to a function): outside every
+    /// `If`, a combinator that doesn't peel to a function, a `Rec` given
+    /// fewer arguments than its chain): outside every
     /// fragment. The specialiser distributes an `If`-headed call's arguments
     /// into its arms (`verify/spec_check.rs`, `Kind::Dist`), so such a call
     /// reaches a reader only when no checked specialisation removed it (a
@@ -175,7 +178,8 @@ pub(crate) fn classify(store: &TermStore, h: Hash, arity: usize, self_idx: Optio
             match store.resolve(root) {
                 Term::Var(i) => Shape::VarCall { var: *i, args },
                 Term::Abs(_) | Term::Rec(_) => match peel(store, root) {
-                    Some((arity, _, _)) if arity > 0 => Shape::CombinatorCall { root, arity, args },
+                    Some((chain, _, false)) if chain > 0 => Shape::CombinatorCall { root, arity: chain.min(args.len()), args },
+                    Some((chain, _, true)) if chain > 0 && args.len() >= chain => Shape::CombinatorCall { root, arity: chain, args },
                     _ => Shape::OtherCall,
                 },
                 _ => Shape::OtherCall,
@@ -478,5 +482,28 @@ mod tests {
         // Arity 0: the bare self variable is its own saturated call.
         assert!(match_self_call(&s, f, 0, Some(2)) == Some(vec![]));
         assert!(match_self_call(&s, a, 0, Some(2)).is_none());
+    }
+
+    /// A call headed by a literal takes the head's count from `classify`: a lambda as many parameters as it has
+    /// arguments, up to its chain (what is left of the chain is the lambda its body returns); a `Rec` its whole chain,
+    /// and an under-applied `Rec` is no call any reader takes.
+    #[test]
+    fn classify_takes_the_head_count_and_refuses_an_under_applied_rec() {
+        let head = |src: &str| {
+            let mut s = TermStore::new();
+            let h = crate::lang::syntax::parse(&mut s, src).unwrap();
+            match classify(&s, h, 0, None) {
+                Shape::CombinatorCall { arity, args, .. } => Some((arity, args.len())),
+                Shape::OtherCall => None,
+                _ => panic!("{src}: not a call of a literal head"),
+            }
+        };
+        assert_eq!(head("((lam (a b c) (add a (add b c))) 1 2)"), Some((2, 2)));
+        assert_eq!(head("((lam (a b c) (add a (add b c))) 1 2 3)"), Some((3, 3)));
+        // the body is an `if`, so the chain ends at three binders and the fourth argument goes to the result
+        assert_eq!(head("((lam (a b c) (if (lt a b) (lam (d) (add c d)) (lam (d) d))) 1 2 3 4)"), Some((3, 4)));
+        assert_eq!(head("((rec f (a b) (add a b)) 1)"), None);
+        assert_eq!(head("((rec f (a b) (add a b)) 1 2)"), Some((2, 2)));
+        assert_eq!(head("((rec f (a b) (if (lt a b) (lam (c) (add a c)) (lam (c) c))) 1 2 3)"), Some((2, 3)));
     }
 }

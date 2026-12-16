@@ -24,7 +24,7 @@ use hashbrown::HashMap;
 
 use super::Slots;
 use super::WALK_STEPS;
-use crate::jit::shape::{peel, peel_abs, unwind_app_spine};
+use crate::jit::shape::{classify, peel, peel_abs, unwind_app_spine, Shape};
 use crate::lang::term::{Hash, Term, TermStore};
 
 /// The scan's use counts (decided from syntax before the walk). A *use node* is a lambda's parameter `k` (`(h, k)`) or the
@@ -172,28 +172,27 @@ impl Slots<'_> {
                     self.unknown(h, m);
                     self.scan_lambda(h, env)?;
                 }
-                Term::App(..) => {
-                    let (root, args) = unwind_app_spine(store, h);
-                    match store.resolve(root) {
-                        Term::Var(i) => match binder(env, *i) {
-                            Binder::Param(n) => {
-                                self.uses.flow(n, Ctx::Count(args.len()));
-                                self.scan_args(None, &args, ctx, env)?;
-                            }
-                            Binder::SelfOf(r, m) => self.scan_args(Some((r, m)), &args, ctx, env)?,
-                            Binder::Other => self.scan_args(None, &args, ctx, env)?,
-                        },
-                        Term::Abs(_) | Term::Rec(_) => {
-                            let (m, ..) = peel(store, root)?;
-                            self.scan_lambda(root, env)?;
-                            self.scan_args(Some((root, m)), &args, ctx, env)?;
-                        }
-                        _ => {
-                            self.scan(root, UNKNOWN, env)?;
+                // the call's head by `classify` (no self call is asked for: the scope says which variable is one)
+                Term::App(..) => match classify(store, h, 0, None) {
+                    Shape::VarCall { var, args } => match binder(env, var) {
+                        Binder::Param(n) => {
+                            self.uses.flow(n, Ctx::Count(args.len()));
                             self.scan_args(None, &args, ctx, env)?;
                         }
+                        Binder::SelfOf(r, m) => self.scan_args(Some((r, m)), &args, ctx, env)?,
+                        Binder::Other => self.scan_args(None, &args, ctx, env)?,
+                    },
+                    // the use nodes are those of the head's whole chain, whatever part of it this call takes
+                    Shape::CombinatorCall { root, args, .. } => {
+                        let m = self.scan_lambda(root, env)?;
+                        self.scan_args(Some((root, m)), &args, ctx, env)?;
                     }
-                }
+                    _ => {
+                        let (root, args) = unwind_app_spine(store, h);
+                        self.scan(root, UNKNOWN, env)?;
+                        self.scan_args(None, &args, ctx, env)?;
+                    }
+                },
             }
             Some(())
         })
@@ -218,8 +217,8 @@ impl Slots<'_> {
     }
 
     /// The body of the lambda `h` (a `Rec`'s self binder, then its parameters, are the scope's last binders), its result
-    /// used as its result node says.
-    fn scan_lambda(&mut self, h: Hash, env: &mut Vec<Binder>) -> Option<()> {
+    /// used as its result node says; the length of `h`'s chain.
+    fn scan_lambda(&mut self, h: Hash, env: &mut Vec<Binder>) -> Option<usize> {
         let (m, body, is_rec) = peel(self.store, h)?;
         let base = env.len();
         if is_rec {
@@ -231,7 +230,7 @@ impl Slots<'_> {
         let res = Ctx::Node(self.uses.node(h, RESULT));
         let out = self.scan(body, res, env);
         env.truncate(base);
-        out
+        out.map(|()| m)
     }
 
     /// The lambda `h` of `m` parameters has callers the scan does not see.

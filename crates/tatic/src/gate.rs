@@ -193,12 +193,11 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
         // read in the caller and passed first; past its arity, the result is called. A `Pointer` callee takes one env
         // word, `wrap(Record caps)`, as the lowering's `push_closure_env` pushes it, where a `Direct` callee takes each
         // capture
-        Shape::CombinatorCall { root, arity: chain, args: mut hs } => {
+        Shape::CombinatorCall { root, arity, args: mut hs } => {
             let pos = occurrence(rd, root)?;
             let (callee, caps) = captures(rd, pos)?;
-            // a lambda head takes as many parameters as it has arguments up to its chain, a `Rec` its whole chain
-            let want = if matches!(rd.store.resolve(root), crate::lang::term::Term::Abs(_)) { chain.min(hs.len()) } else { chain };
-            (callee == want).then_some(())?;
+            // the reading's count of the head is the one `classify` gives it
+            (callee == arity).then_some(())?;
             let env = rd.records.get(pos).copied().flatten()?.env;
             let lead = match env {
                 EnvAccess::Direct => caps,
