@@ -324,6 +324,19 @@ fn a_rec_entry_is_read_with_its_whole_chain() {
     assert_eq!(closures(&s, h).expect("read").positions.counts.last(), Some(&2));
 }
 
+/// An `if` with a `Rec` leaf has the chain its leaves share: a `Rec` of two binders beside a lambda of two binders,
+/// called with two arguments, is one class of functions of two parameters (until 2026-12-16 the lambda was read at
+/// one and the hop check refused the class). Leaves of different chains still share none, and the term is not read.
+#[test]
+fn an_if_with_a_rec_leaf_takes_the_chain_its_leaves_share() {
+    let term = |other: &str| {
+        format!("(lam (x) (let (h (if (lt x 3) (rec r (a b) (if (lt 0 a) (r (sub a 1) (add b a)) b)) {other})) (h x 1)))")
+    };
+    assert_eq!(wide(&term("(lam (a b) (add a b))")), Some(vec![2, 2]));
+    assert!(reads(&term("(lam (a b) (add a b))")));
+    assert_eq!(wide(&term("(lam (a b c) (add a (add b c)))")), None);
+}
+
 /// A `Rec` value that nothing calls is read with its whole chain, whatever its binder count: handed to a head the scan
 /// does not know, it is one function of all its parameters (until 2026-12-16 the walk declined one of two binders
 /// here, for the scan's count of one).

@@ -247,7 +247,7 @@ fn binder(env: &[Binder], i: u32) -> Binder {
     env.len().checked_sub(1 + i as usize).map_or(Binder::Other, |x| env[x])
 }
 
-/// How many parameters the closure value `v` (a lambda, or an `If` tree of lambdas of one chain) takes, when its node's
+/// How many parameters the closure value `v` (a lambda, or an `If` tree of lambdas and `Rec`s of one chain) takes, when its node's
 /// uses say `d`: its whole chain where no use says anything (`TOP`) or the uses call it with the chain's length, that
 /// many when they call it with two or more but fewer arguments, else one. A `Rec` is not asked: the walk reads it with
 /// its whole chain.
@@ -264,10 +264,12 @@ pub(super) fn resolve(store: &TermStore, d: usize, v: Hash) -> usize {
     }
 }
 
-/// The chain every leaf of the `If` tree `h` shares, when each leaf is a lambda of that many binders.
+/// The chain every leaf of the `If` tree `h` shares, when each leaf is a lambda or a `Rec` of that many binders (a
+/// `Rec` leaf takes its whole chain, so the lambdas beside it are read at that count or the hop check refuses the class).
 fn leaf_chain(store: &TermStore, h: Hash) -> Option<usize> {
     tatic_kernel::grow(|| match store.resolve(h) {
         Term::Abs(_) => Some(peel_abs(store, h).0),
+        Term::Rec(_) => peel(store, h).map(|p| p.0),
         Term::If(_, t, e) => {
             let (a, b) = (leaf_chain(store, *t)?, leaf_chain(store, *e)?);
             (a == b).then_some(a)

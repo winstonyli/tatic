@@ -1254,7 +1254,7 @@ panic; the probe's 16 rows with a wrong engine answer are S3's own 16, unchanged
   above). The replay's 1806 census modules went to one folder that each mode overwrote, so only mode 3's survive,
   identical to S3's; for modes 1 and 2 the census check is the replay table and the probe rows.
 
-The 27 and the 24, looked at (2026-12-16; nothing is built). A marker on the throwaway tree
+The 27 and the 24, looked at (2026-12-16; of this only the `Rec` leaf's count is built). A marker on the throwaway tree
 (`docs/runs/2026-12-16/patches/grouping-j-probe.patch`, against the h4 tree) records the stage at which the reading
 of a term as written stops, with mode 1 off and on (`2026-12-16-grouping-j-probe`: the 75 lost terms and the 3312 m1
 templates; `-j-probe2`: the 75 again with the walk's stop named, and six minimal terms; the six and the 75 are the 81 lines of
@@ -1278,8 +1278,10 @@ templates; `-j-probe2`: the 75 again with the walk's stop named, and six minimal
   written, 9 stay rewritten) and 8 of the 1079 h2 templates (all to as written); none of 3000 + 3000 generated terms
   moves (t3 and m1gen, seed 21, without the engine); no term is bad in any family
   (`2026-12-16-grouping-j-leaf`, whose t3 family overflowed the stack for want of `TATIC_H2_NOENGINE`, a limit of
-  the harness, after the three template families had finished; `-j-leaf-t3` reran t3 and m1gen with it). Not built;
-  parked (`PARKED.md`, "An `if` with a `Rec` leaf has no chain count"). Three more minimal terms hand the closures to a let-bound
+  the harness, after the three template families had finished; `-j-leaf-t3` reran t3 and m1gen with it). Built the same
+  day (k1): `leaf_chain` counts a `Rec` leaf with its chain, pinned by
+  `gate/reach/tests.rs#an_if_with_a_rec_leaf_takes_the_chain_its_leaves_share`; the suite passes with no other test
+  changed (`2026-12-16-grouping-k1-suite`, 426 tests). Three more minimal terms hand the closures to a let-bound
   function, which the scan does not follow (`PARKED.md`, "A lambda handed to a let-bound function reads one parameter"), so they say nothing here.
 - The 24 templates that go from as written to rewritten under mode 1 gain on every static measure: the rewritten
   module takes less gate work in all 24 (new over old 0.62 to 0.86, median 0.76; 3,467,931 to 2,620,878 in all) and
