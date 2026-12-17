@@ -1,0 +1,154 @@
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 5645503a..de45f7fe 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -238,7 +238,9 @@ pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
+         CURRIED.with(|c| c.set(curried));
+         let out = (|| {
+             let (mut fl, positions, nest) = classes(store, entry)?;
++            STAGE.with(|c| c.set("kinds"));
+             fl.kinds_agree()?;
++            STAGE.with(|c| c.set("ok"));
+             Some(reach(fl, positions, &nest))
+         })();
+         CURRIED.with(|c| c.set(false));
+@@ -255,6 +257,7 @@ pub(crate) fn h4() -> u8 {
+         v => v,
+     }
+ }
++thread_local! { pub(crate) static STAGE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("-") }; }
+ thread_local! { static CURRIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+ 
+ /// The reading without the kind check: a test builds from it the module the marks refuse, to hand the checking gate.
+@@ -280,7 +283,9 @@ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<
+         let head = fl.find(fl.sites[s].head);
+         nest.push(!grouped.contains(&head));
+     }
++    STAGE.with(|c| c.set("solve"));
+     fl.solve(&nest)?;
++    STAGE.with(|c| c.set("sites"));
+     fl.sites_agree(&nest)?;
+     Some((fl, positions, nest))
+ }
+@@ -332,8 +337,11 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+         steps: 0,
+         fv: HashMap::new(),
+     };
++    STAGE.with(|c| c.set("scan"));
+     fl.scan(entry, UNKNOWN, &mut vec![])?;
++    STAGE.with(|c| c.set("uses"));
+     fl.uses.solve(&mut fl.steps)?;
++    STAGE.with(|c| c.set("walk"));
+     fl.add(entry, None)?;
+     // the engine calls the entry on `Int`s with no environment, so its free variables have no value and its environment
+     // slots no mark: an open entry is not a module (the compiler declines one too, but this reading must not lean on it)
+@@ -554,7 +562,10 @@ impl Slots<'_> {
+                     }
+                     s
+                 }
+-                Shape::OtherCall => return None,
++                Shape::OtherCall => {
++                    STAGE.with(|c| c.set("walk:other-call"));
++                    return None;
++                }
+             })
+         })
+     }
+@@ -622,6 +633,9 @@ impl Slots<'_> {
+             for (head, args, _) in self.hops(s, nest[s]) {
+                 let root = self.find(head);
+                 let ok = members.get(&root).is_none_or(|ms| ms.iter().all(|&g| self.fns[g + 1].arity == args.len()));
++                if !ok && std::env::var_os("TATIC_J_SITES").is_some() {
++                    eprintln!("jsites site={s} nest={} hop_args={} members={:?}", nest[s], args.len(), members.get(&root).map(|ms| ms.iter().map(|&g| (g, self.fns[g + 1].arity, self.fns[g + 1].is_rec)).collect::<Vec<_>>()));
++                }
+                 ok.then_some(())?;
+             }
+         }
+diff --git a/crates/tatic/src/gate/reach/scan.rs b/crates/tatic/src/gate/reach/scan.rs
+index 91f6cf87..31e84ec7 100644
+--- a/crates/tatic/src/gate/reach/scan.rs
++++ b/crates/tatic/src/gate/reach/scan.rs
+@@ -274,6 +274,7 @@ pub(super) fn resolve(store: &TermStore, d: usize, v: Hash) -> usize {
+ fn leaf_chain(store: &TermStore, h: Hash) -> Option<usize> {
+     tatic_kernel::grow(|| match store.resolve(h) {
+         Term::Abs(_) => Some(peel_abs(store, h).0),
++        Term::Rec(_) if super::h4() == 4 => peel(store, h).map(|p| p.0),
+         Term::If(_, t, e) => {
+             let (a, b) = (leaf_chain(store, *t)?, leaf_chain(store, *e)?);
+             (a == b).then_some(a)
+diff --git a/crates/tatic/src/gate/tests/t3_gen.rs b/crates/tatic/src/gate/tests/t3_gen.rs
+index ed9cdfd8..38119a84 100644
+--- a/crates/tatic/src/gate/tests/t3_gen.rs
++++ b/crates/tatic/src/gate/tests/t3_gen.rs
+@@ -747,3 +747,71 @@ fn h2_arms() {
+     }
+     println!("h2sum\t{fam}\tseed={seed}\t{} terms\t{bad} bad", srcs.len());
+ }
++
++/// j1, j2 (throwaway): per term and arm, where the reading of the term as written stops, the form the pipeline
++/// installs, the gate's work on it and the module's size. Arms: old (h4 off), new (`TATIC_H4_MODE`), each also direct.
++#[test]
++#[ignore]
++fn j_probe() {
++    std::panic::set_hook(Box::new(|_| {}));
++    let fam = std::env::var("TATIC_T14_FAMILY").unwrap();
++    let mode: u8 = std::env::var("TATIC_H4_MODE").ok().and_then(|v| v.parse().ok()).unwrap_or(1);
++    let rows: Vec<(String, String)> = match fam.as_str() {
++        "m1tpl" => super::m1_gen::templates().into_iter().map(|t| (t.2, t.0)).collect(),
++        "file" => std::fs::read_to_string(std::env::var("TATIC_H4_FILE").unwrap())
++            .unwrap()
++            .lines()
++            .filter_map(|l| l.split_once(char::from(9u8)).map(|(a, b)| (a.to_string(), b.to_string())))
++            .collect(),
++        f => panic!("family {f}"),
++    };
++    for (name, src) in rows {
++        for (arm, m, direct) in [("old", 0u8, false), ("new", mode, false), ("old-direct", 0, true), ("new-direct", mode, true)] {
++            let (name2, src2) = (name.clone(), src.clone());
++            let out = std::thread::Builder::new()
++                .stack_size(tatic_kernel::CHECK_STACK)
++                .spawn(move || {
++                    use crate::gate::reach::{closures, STAGE};
++                    crate::gate::reach::H4.store(m, std::sync::atomic::Ordering::SeqCst);
++                    crate::gate::reach::REC_DECLINE.store(false, std::sync::atomic::Ordering::SeqCst);
++                    let mut s = TermStore::new();
++                    let h = crate::lang::syntax::parse(&mut s, &src2).unwrap();
++                    STAGE.with(|c| c.set("-"));
++                    let _ = closures(&s, h);
++                    let stage = STAGE.with(|c| c.get());
++                    crate::jit::compile::DIRECT.set(direct);
++                    let c = match crate::jit::compile::compile_specialised_why(&s, h) {
++                        Ok(c) => c,
++                        Err(d) => return format!("{stage}\tdeclined {d:?}"),
++                    };
++                    let form = if c.specialised.is_some() { "rewritten" } else { "as-written" };
++                    let (ps, pt) = c.specialised.as_ref().map_or((&s, h), |(st, t)| (st, *t));
++                    let w0 = tatic_kernel::work();
++                    let v = crate::gate::gate_within(crate::gate::MAX_GATE_WORK, tatic_wasm::wasm::table(), ps, pt, &c.frag);
++                    let work = tatic_kernel::work() - w0;
++                    let verdict = match v {
++                        crate::gate::Verdict::Accepted => "Accepted",
++                        crate::gate::Verdict::Rejected(..) => "REJECTED",
++                        crate::gate::Verdict::NotCovered(_) => "NotCovered",
++                    };
++                    let (mut ins, mut ind, mut calls) = (0u64, 0u64, 0u64);
++                    let recs = c.frag.records();
++                    for r in recs.iter().flatten() {
++                        tatic_wasm::machine::visit_ins(&r.code, &mut |i| {
++                            ins += 1;
++                            ind += matches!(i, tatic_wasm::machine::Ins::CallIndirect(_)) as u64;
++                            calls += matches!(i, tatic_wasm::machine::Ins::Call(_)) as u64;
++                        });
++                    }
++                    let reach = closures(ps, pt);
++                    let nest = reach.as_ref().map_or("-", |r| match (r.nested.iter().flatten().any(|&n| n), r.nested.iter().flatten().any(|&n| !n)) { (true, true) => "m", (true, false) => "n", (false, true) => "f", _ => "0" });
++                    let text = if c.specialised.is_some() { crate::lang::syntax::print(ps, pt) } else { "-".into() };
++                    format!("{stage}\t{form}\t{verdict}\t{work}\t{ins}\t{ind}\t{calls}\t{}\t{}\tnest={nest}\t{text}", recs.iter().flatten().count(), c.frag.tables.len())
++                })
++                .unwrap()
++                .join()
++                .unwrap_or_else(|_| "PANIC".into());
++            println!("j\t{fam}\t{name2}\t{arm}\t{out}");
++        }
++    }
++}

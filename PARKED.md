@@ -469,7 +469,24 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph on the entry gates before S3; runs
   `2026-12-15-grouping-arms-gen`, `-arms-id`, `-arms-expand`, 2026-12-15. Three prototypes that read such a class at
   one parameter each recover all 75 (2026-12-16, none built: same finding, the paragraph on splitting a class of two
-  widths). Status: parked.
+  widths; the paragraph after it has what each move costs and why 27 of the 75 stay unread as written). Status: parked.
+- **A literal `Rec` called short of its chain has no shape** - what: `jit/shape.rs#classify` gives `Shape::OtherCall`
+  to a `Rec` head given fewer arguments than its chain (`((rec r (i b) ..) 2)`), and the walk of the reading stops
+  there, so the term is unread as written. Why parked: no term is lost to it alone: of the 499 m1 templates with
+  that variant that stop in the walk (named `OtherCall` for 15 of them, the rest unnamed), 484 are installed
+  rewritten and those 15 are among the 75 of the entry above, declined, by inference, because their expansion
+  holds a class of two counts. Trigger: a census or corpus term declined
+  with this as its only stop, or `classify` gaining the shape. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
+  paragraph on the 27 and the 24 (runs `2026-12-16-grouping-j-probe`, `-j-probe2`), 2026-12-16. Status: parked.
+- **An `if` with a `Rec` leaf has no chain count** - what: `gate/reach/scan.rs#leaf_chain` returns no count for an
+  `if` tree with a `Rec` leaf, so a lambda of two binders on the other arm is read at one parameter and the class,
+  the `Rec` at two, is refused by `sites_agree` though both take two. A one-row prototype (a `Rec` leaf counts its
+  chain) reads 39 of 3312 m1 templates and 8 of 1079 h2 templates that were unread (38 then compile as written),
+  moves none of 6000 generated terms (run without the engine), and no term is bad. Why parked: not asked for; every term that moved was
+  already installed rewritten, so the gain is the written term in place of the rewritten one, not
+  measured in work or time. Trigger: a census or corpus term unread for this, or a build of one of the readings of a
+  class of two widths (same code). Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph on the 27 and the 24
+  (runs `2026-12-16-grouping-j-leaf`, `-j-leaf-t3`), 2026-12-16. Status: parked.
 - **A lambda handed to a let-bound function reads one parameter** - what: the scan (`gate/reach/scan.rs#scan`)
   counts a lambda's parameters from its uses, and an argument of a head it does not know reads one; a variable bound
   by a `let` to a literal lambda is such a head, so `(f u)` with `u` a lambda of two binders makes `u` a function of

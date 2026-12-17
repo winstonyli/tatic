@@ -1240,18 +1240,56 @@ panic; the probe's 16 rows with a wrong engine answer are S3's own 16, unchanged
 
 - All three recover every lost term through the pipeline, but only 48 by reading the term as written: the other 27
   stay unread as written in every mode and are `Accepted` because their `Rec` expansion, declined before, now reads.
-  So the account above does not cover those 27 as written (why they stay unread was not looked at; the two-feeder
-  case the survey named, two widths entering through different parameters, is a candidate).
+  So the account above does not cover those 27 as written (why they stay unread is in the next paragraph: 15 hold a
+  `Rec` called short of its chain, 12 a `Rec` value in a class with a lambda read at one parameter).
 - Mode 2 costs what the survey said it would: the read of part of a chain. Three hand rows of the probe
   (`i2-h3-arity-conflict`, `i3-h3-arity-conflict`, `k4-a4-call-over-by-2`) go from one grouped call to all calls
   nested, still `Accepted`, with more gate work (181205 to 191598 and 77275 to 99526 in the first count). Mode 1 keeps them.
 - Mode 3 is not free of movement, though it only acts where the first reading is `None`: 24 templates that compiled
   as written now compile rewritten, in every mode (likely because the pipeline tries the specialised term first and
-  that term, unread before, now reads: an inference, the run records outcomes). Which of the two modules is cheaper
-  to gate or run was not measured. Mode 3 also reads 87 more of the already rewritten templates than mode 1.
+  that term, unread before, now reads: an inference, the run records outcomes). The rewritten module is the cheaper
+  one to gate and the smaller (next paragraph); run time was not measured. Mode 3 also reads 87 more of the already
+  rewritten templates than mode 1.
 - The wat files: the probe's 3725 are byte-identical to S3's in modes 1 and 3 (3 differ in mode 2, the three rows
   above). The replay's 1806 census modules went to one folder that each mode overwrote, so only mode 3's survive,
   identical to S3's; for modes 1 and 2 the census check is the replay table and the probe rows.
+
+The 27 and the 24, looked at (2026-12-16; nothing is built). A marker on the throwaway tree
+(`docs/runs/2026-12-16/patches/grouping-j-probe.patch`, against the h4 tree) records the stage at which the reading
+of a term as written stops, with mode 1 off and on (`2026-12-16-grouping-j-probe`: the 75 lost terms and the 3312 m1
+templates; `-j-probe2`: the 75 again with the walk's stop named, and six minimal terms; the six and the 75 are the 81 lines of
+`docs/runs/2026-12-16/j-min-terms.tsv`, which the run rows call `j_min_probe.tsv`).
+
+- The 27 stop at the same stage with the switch off as with it on, for two causes, and in neither is the second
+  width a lambda's, so no reading of the lambdas removes it. 15 stop in the walk at a call that `jit/shape.rs#classify` gives no shape (`Shape::OtherCall`): each holds
+  the variant `rec-then-pap`, `(lam (a) ((rec r (i b) ..) 2))`, a literal `Rec` head given fewer arguments than its
+  chain, and the minimal term `min/rec-pap-head` stops the same way. Of the 529 m1 templates that hold the variant,
+  499 stop in the walk as written in both arms (that run does not name the walk's stop, so `OtherCall` for them is
+  read from the 15). The other 12 stop at `sites_agree`: each holds `rec-flat`, a `Rec` of two binders as a value,
+  in one class with a lambda read at one parameter. A `Rec` value always takes its whole chain, so no reading of
+  the lambdas gives the class one count while a lambda in it is read at one; the expansion wraps the `Rec` in a
+  lambda of two binders, which can be. (A print of the failing hop's members showed a `Rec` at 2 beside lambdas at 1
+  in the terms looked at; that quick run has no row and its output was not kept.)
+- A gap beside the 12: `gate/reach/scan.rs#leaf_chain` has no count for an `if` with a `Rec` leaf, so in
+  `(if c (rec r (a b) ..) (lam (a b) ..))` the lambda is read at one parameter and the class stops at `sites_agree`
+  though both arms take two (`min/if-rec-and-flat`; with two lambdas, `min/if-flat-and-flat`, it reads). A fourth
+  switch, one row in `leaf_chain` (a `Rec` leaf counts its chain), off against on: the minimal term goes from
+  unread to read and compiles as written; 39 of the 3312 m1 templates move from unread to read (30 then compile as
+  written, 9 stay rewritten) and 8 of the 1079 h2 templates (all to as written); none of 3000 + 3000 generated terms
+  moves (t3 and m1gen, seed 21, without the engine); no term is bad in any family
+  (`2026-12-16-grouping-j-leaf`, whose t3 family overflowed the stack for want of `TATIC_H2_NOENGINE`, a limit of
+  the harness, after the three template families had finished; `-j-leaf-t3` reran t3 and m1gen with it). Not built;
+  parked (`PARKED.md`, "An `if` with a `Rec` leaf has no chain count"). Three more minimal terms hand the closures to a let-bound
+  function, which the scan does not follow (`PARKED.md`, "A lambda handed to a let-bound function reads one parameter"), so they say nothing here.
+- The 24 templates that go from as written to rewritten under mode 1 gain on every static measure: the rewritten
+  module takes less gate work in all 24 (new over old 0.62 to 0.86, median 0.76; 3,467,931 to 2,620,878 in all) and
+  has fewer instructions in all 24 (0.58 to 0.82; 3570 to 2542), fewer functions (266 to 196) and fewer
+  `call_indirect`s and tables (86 to 48 each). The module of the term as written is the same with the switch off
+  and on (24 of 24 rows equal), so mode 1 changes which term is installed, not how the written one compiles. Six
+  more templates stay rewritten and get a cheaper module (173,691 less work in all). Run time was not measured.
+- Mode 1's moves of the installed form over the 3312, counted: 24 as written to rewritten, 27 declined to as
+  written, 48 declined to rewritten (the 75), 1 declined in both (`eta-expanded-param/rec-flat/rec-flat`), 388 as
+  written and 2824 rewritten in both (47 of those go from unread to read).
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
