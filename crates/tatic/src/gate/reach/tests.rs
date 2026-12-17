@@ -337,6 +337,33 @@ fn an_if_with_a_rec_leaf_takes_the_chain_its_leaves_share() {
     assert_eq!(wide(&term("(lam (a b c) (add a (add b c)))")), None);
 }
 
+/// A lambda of one binder tells the node it is handed to: a loop parameter called with two arguments that
+/// holds a lambda of two binders in one iteration and a lambda of one binder that returns a lambda in another is read
+/// at one parameter throughout, since the lambda of one binder can be read no other way (until 2026-12-17 the node
+/// said two, the class held two counts and the hop check refused the term). With lambdas of two binders only, the
+/// node keeps two, with the rule and without: the last line pins that such a lambda says nothing.
+#[test]
+fn a_lambda_of_one_binder_handed_to_a_node_lowers_it_to_one() {
+    let term = |other: &str| {
+        format!("(lam (x) ((rec r (i h) (if (le i 0) (h x 1) (r (sub i 1) (if (lt i 2) (lam (a b) (add a b)) {other})))) 3 (lam (a b) (add a b))))")
+    };
+    assert!(reads(&term("(lam (a) (if (lt 0 a) (lam (b) (add b a)) (lam (b) (sub b 1))))")));
+    assert_eq!(wide(&term("(lam (a) (if (lt 0 a) (lam (b) (add b a)) (lam (b) (sub b 1))))")), Some(vec![2]));
+    assert_eq!(wide(&term("(lam (a b) (sub a b))")), Some(vec![2, 2, 2, 2]));
+}
+
+/// The rule's cost, through the shared use nodes: one head lambda written twice is one node (keyed by its hash), so a
+/// lambda of one binder handed to one occurrence lowers the lambda of two binders handed to the other, whose call was
+/// grouped before the rule (`PARKED.md`, "Use nodes keyed by the lambda's hash"). Both are still read.
+#[test]
+fn a_lambda_of_one_binder_lowers_an_equal_heads_other_occurrence() {
+    let term = |second: &str| format!("(lam (x) (add ((lam (f) (f x 1)) (lam (a b) (add a b))) ((lam (f) (f x 1)) {second})))");
+    assert_eq!(wide(&term("(lam (a b) (sub a b))")), Some(vec![2, 2]));
+    let nested = "(lam (a) (if (lt 0 a) (lam (b) (add b a)) (lam (b) (sub b 1))))";
+    assert_eq!(wide(&term(nested)), Some(vec![]));
+    assert!(reads(&term(nested)));
+}
+
 /// A `Rec` value that nothing calls is read with its whole chain, whatever its binder count: handed to a head the scan
 /// does not know, it is one function of all its parameters (until 2026-12-16 the walk declined one of two binders
 /// here, for the scan's count of one).

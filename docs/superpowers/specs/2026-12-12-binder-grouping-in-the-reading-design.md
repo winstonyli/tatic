@@ -306,8 +306,7 @@ updates the docs it makes stale:
   generated terms per arm and no `builder_bug` in the generated terms put through the pipeline. Census and corpus: nothing lost
   (the pipeline replay's 1806 rows identical in both arms; the probe differs in the 15 curried rows alone, all
   `Accepted` and equal to `eval` in both, with fewer positions and less gate work without the `I`). Other losses: 75
-  of 3312 typed templates and 6 of 3000 typed generated terms, one kind (`PARKED.md`, "Expansion alone declines a loop
-  parameter that holds closures of two widths"). The pass condition is met. The expansion
+  of 3312 typed templates and 6 of 3000 typed generated terms, one kind (`PARKED.md`, "What the one-count rule still declines" (the 75 compile since 2026-12-17)). The pass condition is met. The expansion
   is needed (the 15 rows), so the no-expansion follow-up does not apply.
 - S3 as built (2026-12-16; the numbers and run ids are in the "Landed as S3" paragraph of the finding): the pipeline
   replay, the probe and their wat equal the "expansion alone" arm of the entry gates, file for file; the oracle's census

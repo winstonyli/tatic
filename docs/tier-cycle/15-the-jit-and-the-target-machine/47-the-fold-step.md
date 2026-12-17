@@ -1144,8 +1144,7 @@ Two arms, the curry as landed (with the `I`) and its `Rec` expansions alone.
 
   The 75 lost templates are one kind: a call site reached by a lambda of two binders and by a lambda of one binder
   that returns a lambda (the sites `in-a-loop`, 25, and `loop-carried-swap`, 50); the reading refuses a class of two
-  counts, and the `I` curry was its fallback (`PARKED.md`, "Expansion alone declines a loop parameter that holds
-  closures of two widths"). The 6 lost generated terms were not classified (one minimised example per seed is in the
+  counts, and the `I` curry was its fallback (`PARKED.md`, "What the one-count rule still declines" (the 75 compile since 2026-12-17)). The 6 lost generated terms were not classified (one minimised example per seed is in the
   run's log). The 66 gained hit the table cap with the `I`; of the 281 only the two minimised examples were read, each
   a bare multi-binder `Rec` returned as a value (`(lam (x) (rec f1 (v2 v3) x))`).
 
@@ -1175,8 +1174,7 @@ an `I (\..)` are deleted, and a lambda chain is not rewritten at all (the readin
   both a lambda returning a bare `Rec`); a test pins it
   (`expand_recs_lets_a_lambda_take_the_binders_of_the_rec_it_returns`), and `jit.rs` installs a fragment only for a
   call of its arity.
-- What S3 costs is the entry gates' loss, now without a fallback: `PARKED.md`, "Expansion alone declines a loop
-  parameter that holds closures of two widths".
+- What S3 costs is the entry gates' loss, now without a fallback: `PARKED.md`, "What the one-count rule still declines" (the 75 compile since 2026-12-17).
 
 The `Rec` decline, removed (2026-12-16). The walk declined a `Rec` value the scan did not see called with its whole
 chain, and `resolve` answered for it; both are deleted. A `Rec` is now read with its whole chain whatever the scan
@@ -1206,8 +1204,8 @@ declined, as a lambda is (the nest is decided from the walk's joins before the s
 terms stay unread and take the expansion (488 more are unread and `Outside`); that this limit is their cause is an
 inference, since the run records outcomes and not reasons.
 
-Splitting a class of two widths, three prototypes (2026-12-16; none is built). The 75 template terms S3 lost
-(`PARKED.md`, "Expansion alone declines a loop parameter that holds closures of two widths") end in `None`, by a reading of the code and of the first term (no run records which step declines), because
+Splitting a class of two widths, three prototypes (2026-12-16; mode 1 was built the next day, two paragraphs down). The 75 template terms S3 lost
+(`PARKED.md`, "What the one-count rule still declines" (the 75 compile since 2026-12-17)) end in `None`, by a reading of the code and of the first term (no run records which step declines), because
 the loop parameter's use node says 2 (it is called with two arguments), the lambda of two binders handed to it is
 read at 2, and the `if` that hands it a lambda of one binder resolves to 1: one class, two arities, and `sites_agree`
 refuses. Three ways to read every member at one parameter, behind a switch on the throwaway tree
@@ -1254,7 +1252,7 @@ panic; the probe's 16 rows with a wrong engine answer are S3's own 16, unchanged
   above). The replay's 1806 census modules went to one folder that each mode overwrote, so only mode 3's survive,
   identical to S3's; for modes 1 and 2 the census check is the replay table and the probe rows.
 
-The 27 and the 24, looked at (2026-12-16; of this only the `Rec` leaf's count is built). A marker on the throwaway tree
+The 27 and the 24, looked at (2026-12-16; of this the `Rec` leaf's count is built, and mode 1 the next day, below). A marker on the throwaway tree
 (`docs/runs/2026-12-16/patches/grouping-j-probe.patch`, against the h4 tree) records the stage at which the reading
 of a term as written stops, with mode 1 off and on (`2026-12-16-grouping-j-probe`: the 75 lost terms and the 3312 m1
 templates; `-j-probe2`: the 75 again with the walk's stop named, and six minimal terms; the six and the 75 are the 81 lines of
@@ -1307,6 +1305,35 @@ templates; `-j-probe2`: the 75 again with the walk's stop named, and six minimal
 - Mode 1's moves of the installed form over the 3312, counted: 24 as written to rewritten, 27 declined to as
   written, 48 declined to rewritten (the 75), 1 declined in both (`eta-expanded-param/rec-flat/rec-flat`), 388 as
   written and 2824 rewritten in both (47 of those go from unread to read).
+
+The one-count rule, built (m1, 2026-12-17; decision i1). Mode 1's lambda half is now a rule of the scan
+(`gate/reach/scan.rs#scan`): a lambda of one binder, which can be read at one parameter only, says one to the node
+it is handed to, so the other values the node holds are read at one too. A lambda of more binders says nothing,
+since it can be read at fewer (mode 2's cost above). Mode 1's other half, a `Rec` saying its chain, is cut: with
+it off, the 75, the 3312 m1 and the 1079 h2 templates fall in the same categories and the probe's 122 hand,
+corpus and shape modules are byte-identical (`2026-12-17-grouping-m1-norec`, a mode 6), and no test could pin it.
+The rule has a cost through the shared use nodes: one head lambda written twice is one node, so a lambda of one
+binder handed to one occurrence ungroups the call of the other (`PARKED.md`, "Use nodes keyed by the lambda's hash"; no census, template or
+probe row shows it). It is pinned by
+`gate/reach/tests.rs#a_lambda_of_one_binder_handed_to_a_node_lowers_it_to_one` and
+`#a_lambda_of_one_binder_lowers_an_equal_heads_other_occurrence`, and the suite passes with no other test changed
+(`2026-12-17-grouping-m1-suite2`). Mode 1 and the `Rec` leaf's count were run together on the throwaway tree, off
+against on (a mode 5 that is modes 1 and 4, and the mode 6 above, `matches!` edits to the j tree, not saved as a
+patch; `2026-12-17-grouping-m1-both`, `-m1-census`; the built rule itself ran in the suite only):
+
+- All 75 lost terms are `Accepted`, installed and equal to `eval` (27 as written, 48 rewritten; 48 are read as
+  written, the other 27 through their expansion).
+- 185 of the 3312 m1 templates move, each category the sum of mode 1's (146) and mode 4's (39) alone, so no overlap
+  shows: 24 from as written to
+  rewritten, the 75, and 86 from unread to read (30 then compile as written, 56 stay rewritten). One stays
+  declined (`eta-expanded-param/rec-flat/rec-flat`).
+- 12 of the 1079 h2 templates move (4 from `Outside` to rewritten, 8 from rewritten to as written), and none of
+  3000 generated terms (t3, seed 21, without the engine). No term is bad in any family.
+- The census: the pipeline replay's 1806 rows are byte-identical to mode 1's (which were S3's), the probe's 3725
+  wat files are byte-identical to mode 1's, and containment has 0 violations over 1806 terms.
+
+A `Rec` called short of its chain keeps no shape, by decision (l1, 2026-12-17; `PARKED.md`, "A literal `Rec` called short of its chain has no shape"). What is still declined:
+`PARKED.md`, "What the one-count rule still declines".
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

@@ -455,31 +455,24 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   no census or hand term has a long list. Trigger: a term with hundreds of captures in one lambda, or a gate or
   compile time out of line with the steps charged. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
   s1 paragraph on cost (read from the code, not run), read 2026-12-15. Status: parked.
-- **Expansion alone declines a loop parameter that holds closures of two widths** - what: with the curry reduced to
-  its `Rec` expansions (S3, landed 2026-12-16), a term whose call site is reached by a lambda of two binders in one
-  iteration and by a lambda of one binder that returns a lambda in another is declined (`Outside`): the reading refuses
-  a class of two counts, and the `I` curry (deleted in S3), which made every closure take one argument, was the
-  fallback. Counted on the throwaway
-  arms tree: 75 of 3312 typed template terms (25 at the site `in-a-loop`, 50 at `loop-carried-swap`; counted directly,
-  the terms in `docs/runs/2026-12-15/arms-templates-lost.tsv`) and 6 of 3000 typed generated terms (not classified)
-  compile with the `I` and are declined without it; none of the census (1806 rows) or the corpus, shape and hand rows of the probe. Why parked: the
-  loss is the price of S3, weighed against what S3 deletes and gains (66 of the 3000 and 281 of 12000 untyped
-  terms compile only without the `I`); the user approved S3 on 2026-12-16. Trigger: a census or corpus term declined
-  for a class of two counts, or the reading learning to split such a class (per-member forms). Evidence:
-  `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraph on the entry gates before S3; runs
-  `2026-12-15-grouping-arms-gen`, `-arms-id`, `-arms-expand`, 2026-12-15. Three prototypes that read such a class at
-  one parameter each recover all 75 (2026-12-16, none built: same finding, the paragraph on splitting a class of two
-  widths; the paragraph after it has what each move costs and why 27 of the 75 stay unread as written). Status: parked.
+- **What the one-count rule still declines** - what: S3 (2026-12-16) lost 75 of 3312 typed template terms and 6 of
+  3000 typed generated terms that had compiled through the `I` curry: a class that holds closures of two counts
+  is refused. With the scan's one-count rule (2026-12-17) all 75 compile (`Accepted`, installed; 27 of them through their expansion). Still declined: one template,
+  `eta-expanded-param/rec-flat/rec-flat` (not one of the 75: declined with the switch off and on; cause not looked at), and
+  the 6 generated terms were not rerun (never classified). Why parked: no census, corpus, shape or hand row is
+  among them. Trigger: a census or corpus term declined for a class of two counts. Evidence: `docs/tier-cycle/`,
+  "The fold step (2026-12-11)", the paragraphs on the entry gates before S3 and on the one-count rule (runs
+  `2026-12-15-grouping-arms-gen`, `2026-12-17-grouping-m1-both`), 2026-12-17. Status: parked.
 - **A literal `Rec` called short of its chain has no shape** - what: `jit/shape.rs#classify` gives `Shape::OtherCall`
   to a `Rec` head given fewer arguments than its chain (`((rec r (i b) ..) 2)`), and the walk of the reading stops
   there, so the term is unread as written. Why parked: no term is lost to it alone: of the 499 m1 templates with
   that variant that stop in the walk (named `OtherCall` for 15 of them, the rest unnamed), 484 are installed
-  rewritten and those 15 are among the 75 of the entry above, declined, by inference, because their expansion
-  holds a class of two counts. A shape for it means a run-time partial
+  rewritten and those 15 were declined until the one-count rule and compile rewritten since (the entry above; that the rule reads
+  their expansion is an inference). A shape for it means a run-time partial
   application of a `Rec`, decided against in favour of the checked expansion ("A once-used syntactic PAP of a literal
   `rec` as a value", above). Trigger: a census or corpus term declined
-  with this as its only stop. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
-  paragraph on the 27 and the 24 (runs `2026-12-16-grouping-j-probe`, `-j-probe2`), 2026-12-16. Status: parked.
+  with this as its only stop (kept by decision l1, 2026-12-17). Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
+  paragraph on the 27 and the 24 (runs `2026-12-16-grouping-j-probe`, `-j-probe2`), 2026-12-16. Status: decided against.
 - **A lambda handed to a let-bound function reads one parameter** - what: the scan (`gate/reach/scan.rs#scan`)
   counts a lambda's parameters from its uses, and an argument of a head it does not know reads one; a variable bound
   by a `let` to a literal lambda is such a head, so `(f u)` with `u` a lambda of two binders makes `u` a function of
@@ -497,7 +490,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   keyed by the lambda's hash (`gate/reach/scan.rs#UseCounts`), so two occurrences of one lambda share their counts and a
   use of either lowers both. Why parked: precision only (a shared count is the meet of both occurrences' uses, and the
   per-hop check refuses a wrong width whatever the count), and no census or hand row was seen to lose a flat call by
-  it. Trigger: a term that nests a call because an equal lambda elsewhere is called otherwise. Evidence: the spec's
+  it; since the one-count rule (2026-12-17) a hand term does, pinned by
+  `gate/reach/tests.rs#a_lambda_of_one_binder_lowers_an_equal_heads_other_occurrence`: a head lambda written twice,
+  handed a lambda of two binders at one occurrence and of one binder at the other, calls both nested. Trigger: a census, corpus or template term that nests a call because an equal lambda elsewhere is used otherwise. Evidence: the spec's
   Design, pass 1 (`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`), read 2026-12-15.
   Status: parked.
 - **The marks' over-refusals** - what: `kinds_agree` refuses a class that holds
