@@ -1,0 +1,134 @@
+diff --git a/crates/tatic/src/gate/tests/k_names.tsv b/crates/tatic/src/gate/tests/k_names.tsv
+new file mode 100644
+index 00000000..6636b325
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/k_names.tsv
+@@ -0,0 +1,30 @@
++in-a-loop/pap-of-flat/if-returns-lams	written-to-rewritten
++in-a-loop/pap-of-flat/let-then-lam	written-to-rewritten
++in-a-loop/pap-of-flat/if-of-flat-and-nested	written-to-rewritten
++in-a-loop/pap-of-flat/rec-then-pap	rewritten-both
++in-a-loop/pap-of-flat/lam-returning-rec-pap	written-to-rewritten
++in-a-loop/captured-closure/if-returns-lams	written-to-rewritten
++in-a-loop/captured-closure/let-then-lam	written-to-rewritten
++in-a-loop/captured-closure/if-of-flat-and-nested	written-to-rewritten
++in-a-loop/captured-closure/rec-then-pap	rewritten-both
++in-a-loop/captured-closure/lam-returning-rec-pap	written-to-rewritten
++loop-carried-swap/if-returns-lams/pap-of-flat	written-to-rewritten
++loop-carried-swap/if-returns-lams/captured-closure	written-to-rewritten
++loop-carried-swap/let-then-lam/pap-of-flat	written-to-rewritten
++loop-carried-swap/let-then-lam/captured-closure	written-to-rewritten
++loop-carried-swap/pap-of-flat/if-returns-lams	written-to-rewritten
++loop-carried-swap/pap-of-flat/let-then-lam	written-to-rewritten
++loop-carried-swap/pap-of-flat/if-of-flat-and-nested	written-to-rewritten
++loop-carried-swap/pap-of-flat/rec-then-pap	rewritten-both
++loop-carried-swap/pap-of-flat/lam-returning-rec-pap	written-to-rewritten
++loop-carried-swap/if-of-flat-and-nested/pap-of-flat	written-to-rewritten
++loop-carried-swap/if-of-flat-and-nested/captured-closure	written-to-rewritten
++loop-carried-swap/rec-then-pap/pap-of-flat	rewritten-both
++loop-carried-swap/rec-then-pap/captured-closure	rewritten-both
++loop-carried-swap/lam-returning-rec-pap/pap-of-flat	written-to-rewritten
++loop-carried-swap/lam-returning-rec-pap/captured-closure	written-to-rewritten
++loop-carried-swap/captured-closure/if-returns-lams	written-to-rewritten
++loop-carried-swap/captured-closure/let-then-lam	written-to-rewritten
++loop-carried-swap/captured-closure/if-of-flat-and-nested	written-to-rewritten
++loop-carried-swap/captured-closure/rec-then-pap	rewritten-both
++loop-carried-swap/captured-closure/lam-returning-rec-pap	written-to-rewritten
+diff --git a/crates/tatic/src/gate/tests/t3_gen.rs b/crates/tatic/src/gate/tests/t3_gen.rs
+index 38119a84..95f86df0 100644
+--- a/crates/tatic/src/gate/tests/t3_gen.rs
++++ b/crates/tatic/src/gate/tests/t3_gen.rs
+@@ -815,3 +815,93 @@ fn j_probe() {
+         }
+     }
+ }
++
++/// k2 (throwaway): run time and work of the m1 templates whose installed module moves under mode 1. Per term, one
++/// engine per arm installs it (switch off, switch on); rounds of calls alternate between the arms and the least round of
++/// each is kept. The calls go through `JitEngine::apply`, whose own cost is in every arm.
++fn k_run(arms: &'static [u8], group: Option<&'static str>, calls: u32, rounds: u32) {
++    let names: Vec<(String, String)> = include_str!("k_names.tsv")
++        .lines()
++        .filter_map(|l| l.split_once(char::from(9u8)).map(|(a, b)| (a.to_string(), b.to_string())))
++        .filter(|n| group.is_none_or(|g| n.1 == g))
++        .collect();
++    let tpl: Vec<(String, String)> = super::m1_gen::templates().into_iter().map(|t| (t.2, t.0)).collect();
++    std::thread::Builder::new()
++        .stack_size(tatic_kernel::CHECK_STACK)
++        .spawn(move || {
++            use std::sync::atomic::Ordering::SeqCst;
++            crate::gate::reach::REC_DECLINE.store(false, SeqCst);
++            for (name, group) in names {
++                let src = &tpl.iter().find(|t| t.0 == name).expect("template").1;
++                let mut s = TermStore::new();
++                let h = crate::lang::syntax::parse(&mut s, src).unwrap();
++                let k = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
++                let inputs: Vec<Vec<i64>> = [0i64, 1, 3, 7].iter().map(|&v| vec![v; k]).collect();
++                let mut engines = Vec::new();
++                for &mode in arms {
++                    crate::gate::reach::H4.store(mode, SeqCst);
++                    let mut jit = crate::jit::JitEngine::new();
++                    let got: Vec<_> = inputs.iter().map(|a| jit.apply(&s, h, a)).collect();
++                    let want: Vec<_> = inputs.iter().map(|a| crate::lang::eval::apply_term(&s, h, a)).collect();
++                    assert!(got.iter().zip(&want).all(|(g, w)| g == w || (g.is_err() && w.is_err())), "{name} mode {mode}");
++                    assert!(jit.is_kernel_verified(h), "{name} mode {mode} not installed");
++                    engines.push(jit);
++                }
++                let mut best = vec![u128::MAX; arms.len()];
++                let mut sum = vec![0i64; arms.len()];
++                for _ in 0..rounds {
++                    for (e, jit) in engines.iter_mut().enumerate() {
++                        let t0 = std::time::Instant::now();
++                        let mut acc = 0i64;
++                        for _ in 0..calls {
++                            for a in &inputs {
++                                acc = acc.wrapping_add(jit.apply(&s, h, std::hint::black_box(a)).unwrap_or(0));
++                            }
++                        }
++                        best[e] = best[e].min(t0.elapsed().as_nanos());
++                        sum[e] = acc;
++                    }
++                }
++                assert!(sum.iter().all(|&x| x == sum[0]), "{name}");
++                let per: Vec<String> = best.iter().map(|&b| format!("{:.1}", b as f64 / (calls.max(1) as f64 * inputs.len() as f64))).collect();
++                println!("k\t{name}\t{group}\t{}", per.join("\t"));
++            }
++        })
++        .unwrap()
++        .join()
++        .unwrap();
++}
++
++#[test]
++#[ignore]
++fn k_time() {
++    let calls: u32 = std::env::var("TATIC_K_CALLS").ok().and_then(|v| v.parse().ok()).unwrap_or(20000);
++    let rounds: u32 = std::env::var("TATIC_K_ROUNDS").ok().and_then(|v| v.parse().ok()).unwrap_or(21);
++    k_run(&[0, 1], None, calls, rounds);
++}
++
++const K_GROUP: Option<&str> = Some("written-to-rewritten");
++
++#[test]
++#[ignore]
++fn k_count_off_base() {
++    k_run(&[0], K_GROUP, 0, 1);
++}
++
++#[test]
++#[ignore]
++fn k_count_off_calls() {
++    k_run(&[0], K_GROUP, 50000, 1);
++}
++
++#[test]
++#[ignore]
++fn k_count_on_base() {
++    k_run(&[1], K_GROUP, 0, 1);
++}
++
++#[test]
++#[ignore]
++fn k_count_on_calls() {
++    k_run(&[1], K_GROUP, 50000, 1);
++}

@@ -1248,7 +1248,7 @@ panic; the probe's 16 rows with a wrong engine answer are S3's own 16, unchanged
 - Mode 3 is not free of movement, though it only acts where the first reading is `None`: 24 templates that compiled
   as written now compile rewritten, in every mode (likely because the pipeline tries the specialised term first and
   that term, unread before, now reads: an inference, the run records outcomes). The rewritten module is the cheaper
-  one to gate and the smaller (next paragraph); run time was not measured. Mode 3 also reads 87 more of the already
+  one to gate and the smaller, with no sign of running slower (next paragraph, its bullet on run time). Mode 3 also reads 87 more of the already
   rewritten templates than mode 1.
 - The wat files: the probe's 3725 are byte-identical to S3's in modes 1 and 3 (3 differ in mode 2, the three rows
   above). The replay's 1806 census modules went to one folder that each mode overwrote, so only mode 3's survive,
@@ -1288,7 +1288,22 @@ templates; `-j-probe2`: the 75 again with the walk's stop named, and six minimal
   has fewer instructions in all 24 (0.58 to 0.82; 3570 to 2542), fewer functions (266 to 196) and fewer
   `call_indirect`s and tables (86 to 48 each). The module of the term as written is the same with the switch off
   and on (24 of 24 rows equal), so mode 1 changes which term is installed, not how the written one compiles. Six
-  more templates stay rewritten and get a cheaper module (173,691 less work in all). Run time was not measured.
+  more templates stay rewritten and get a cheaper module (173,691 less work in all).
+- Run time of the 24 (k2, 2026-12-17; `docs/runs/2026-12-16/patches/grouping-k-probe.patch`, the names in
+  `docs/runs/2026-12-16/k-moved-templates.tsv`): per term one engine installs it with the switch off and one with
+  it on, and each is called through `JitEngine::apply` on four inputs. Counted in retired instructions
+  (`2026-12-17-grouping-k2-icount2`, `docs/runs/2026-12-16/scripts/k2_icount.ps1`: each arm with and without
+  50,000 calls on each input, 3 runs each, medians; the rows name next-f's commit, the exe is the probe tree's):
+  the test process without calls (the templates built, the 24 parsed, installed and checked against `eval`) takes
+  9.50 G with the switch off and 7.76 G with it on (0.82), and the 4.8 M calls add 15.71 G against 15.17 G (0.966: about 3270 against 3160
+  instructions a call, the engine's own call path included in both). The counts without calls repeat to 0.2% but
+  for a first run 1.6% and 3% high, so the ratio is good to about 0.02 (`2026-12-16-grouping-k2-icount`, with a
+  tenth of the calls, could not tell the arms apart). Timed (`2026-12-17-grouping-k2-time2`: rounds of 20,000
+  calls on each input, off then on in every round, the least of 21 kept, no lease, total load 36%; the leased run
+  `2026-12-16-grouping-k2-time` was refused for a busy machine): on over off is 0.974 summed over the 24 (median
+  0.98, 0.88 to 1.09, 18 faster and 6 slower) at about 600 ns a call. The six that stay
+  rewritten read 1.03 summed (3 faster and 3 slower), as far from 1 the other way. So the rewritten module does
+  slightly less work a call, by the count, and the timing shows no sign of it being slower and cannot size a gain.
 - Mode 1's moves of the installed form over the 3312, counted: 24 as written to rewritten, 27 declined to as
   written, 48 declined to rewritten (the 75), 1 declined in both (`eta-expanded-param/rec-flat/rec-flat`), 388 as
   written and 2824 rewritten in both (47 of those go from unread to read).
