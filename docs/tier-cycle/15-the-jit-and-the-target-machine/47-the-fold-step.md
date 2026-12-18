@@ -1356,8 +1356,10 @@ on the throwaway switch alone:
   2026-12-17): the rule drops its lambda-only test, so a lambda or a `Rec` of one binder says one
   (`gate/reach/tests.rs#a_rec_of_one_binder_handed_to_a_node_lowers_it_to_one`,
   `jit/compile/tests.rs#a_loop_parameter_holding_recs_of_one_and_three_binders_compiles_expanded`, one of the 4; suite
-  `2026-12-17-grouping-q1-suite`). The corpora numbers are the switch's: the rule as built ran in the suite only, and
-  the switch's edit is the built one.
+  `2026-12-17-grouping-q1-suite`). The built rule on the corpora (s2, `2026-12-17-grouping-s2-built2`, the harness on the built
+  tree, `docs/runs/2026-12-17/patches/grouping-s-probe.patch`) is the switch's, by category of every corpus and row for row in the census: the 75, the 6, the 1079 h2
+  and 3312 m1 templates and 3000 generated terms keep their categories, the census replay and the 3725 wat files are
+  byte-identical, and containment has 0 violations.
 - The 6 generated terms S3 lost were recovered by rerunning the arms tree with each lost term printed
   (`2026-12-17-grouping-p4-six2`; `docs/runs/2026-12-17/p4-six-terms.tsv`; the first try, `-p4-six`, ran no test: the
   saved arms patch left out the two `mod` lines of `gate/tests.rs`, added to it since; the print is
@@ -1394,6 +1396,21 @@ on the throwaway switch alone:
   (`2026-12-17-grouping-r1-tagged`) wrapped a body without a number in a dead `let`, whose head lambda holds no tag,
   so sharing survived it in 5 of 12 expansions; that run's tagged terms did compile, and the pinned hand term's
   nested call became a mix of nested and grouped under it.
+- Why the 6 stop at the per-hop check (s3; the check printing the hop and its class, same patch, run
+  `2026-12-17-grouping-s3-off`). In 5 of them a hop of one argument meets a class with closures counted at their
+  whole chain: every member in `m1gen-1-374` (5 binders), `m1gen-1-943` (3) and `m1gen-2-274` (2), and two members
+  of two binders beside members counted at one in `m1gen-2-208` and `m1gen-2-411`. Nothing told the scan those are
+  read one argument at a time. The scan says
+  nothing about the result of a known lambda called with fewer arguments than its chain
+  (`gate/reach/scan.rs#scan_args`, the `Less` arm). With that result said to be used in an unknown way, which counts it at one parameter (a switch,
+  `TATIC_S_LESS`, in the same patch), both expansions of those 5 are read, and through the pipeline 2 of the 5
+  (`m1gen-2-274`, `m1gen-2-411`) are `Accepted` and installed; 3 are read and `NotCovered`, two of them
+  (`m1gen-1-374`, `m1gen-2-208`) at the work cap and `m1gen-1-943` with no work counted (reason not looked at).
+  The sixth, `m1gen-2-86`, is another case and stays declined: a hop of two arguments meets a class of one closure
+  counted at one and two counted at two. Nothing else moves under the switch (`2026-12-17-grouping-s3-less` against
+  `-s2-built2`): the 75, the h2 and m1 templates and the 3000 generated terms keep their categories, the census
+  replay and the wat files are byte-identical, containment has 0 violations. Not built (`PARKED.md`, "What the
+  one-count rule still declines").
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

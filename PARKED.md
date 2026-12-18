@@ -459,13 +459,17 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   3000 typed generated terms that had compiled through the `I` curry: a class that holds closures of two counts
   is refused. With the scan's one-count rule (2026-12-17) all 75 compile (`Accepted`, installed; 27 of them through their expansion). Still declined:
   (1) the 6 generated terms (`docs/runs/2026-12-17/p4-six-terms.tsv`): each stops as written in the walk at a call without a shape
-  (likely a `Rec` called short of its chain), and its expansion at the per-hop check; (2) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
+  (likely a `Rec` called short of its chain), and its expansion at the per-hop check. For 5 of them the cause is
+  that the scan says nothing of the result of a known lambda called short of its chain; with that result said to be
+  used in an unknown way (a switch, not built) all 5 are read, 2 are installed and 3 are `NotCovered` (two at the
+  work cap), and nothing else in the corpora moves; the sixth, `m1gen-2-86`, mixes closures of one and two binders
+  under a call of two arguments; (2) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
   (o1, 2026-12-17): it hands one `Rec` bare beside its own eta wrapper, and `expand_recs` refuses a base that holds the
   expansion's redex (`jit/compile/tests.rs#a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined`). Why parked: no
   census, corpus, shape or hand row is among them. Trigger: a census or corpus term declined for a class of two
   counts. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraphs on the entry gates before S3, on
   the one-count rule and on the built rule on the corpora (runs `2026-12-17-grouping-p2-built`, `-p2-rec1`,
-  `-p3-occ`, `-p4-six2`, `-p4-expanded`), 2026-12-17. Status: parked.
+  `-p3-occ`, `-p4-six2`, `-p4-expanded`, `-s2-built2`, `-s3-less`), 2026-12-17. Status: parked.
 - **A literal `Rec` called short of its chain has no shape** - what: `jit/shape.rs#classify` gives `Shape::OtherCall`
   to a `Rec` head given fewer arguments than its chain (`((rec r (i b) ..) 2)`), and the walk of the reading stops
   there, so the term is unread as written. Why parked: no term is lost to it alone: of the 499 m1 templates with
