@@ -470,7 +470,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   to one does, and the gate then leaves it `NotCovered` at the work cap, so no arm installs it. That retry also
   subsumes the one-binder and short-call rules on every corpus measured (same categories with them off), at 2374
   rereads against 286, and moves nothing else but 87 m1 templates from unread to read as written (verdicts the
-  same). Not built: awaiting a decision; (2) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
+  same). Not built, by decision (w1, 2026-12-18): no corpus term gains an install from any arm; (2) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
   (o1, 2026-12-17): it hands one `Rec` bare beside its own eta wrapper, and `expand_recs` refuses a base that holds the
   expansion's redex (`jit/compile/tests.rs#a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined`). Why parked: no
   census, corpus, shape or hand row is among them. Trigger: a census or corpus term declined for a class of two
