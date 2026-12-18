@@ -462,15 +462,22 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   (likely a `Rec` called short of its chain), and its expansion stopped at the per-hop check. Since the scan says
   one to the result of a known lambda called short of its chain (t1, 2026-12-17), 5 of them are read through
   their expansion: 2 are installed, 2 are `NotCovered` at the work cap (the entry "A gate budget of 2^25") and 1,
-  `m1gen-1-943`, because its module's calls form a cycle. The sixth, `m1gen-2-86`, is still declined: a lambda of
-  one binder is handed to a parameter that is passed on to a loop's parameter holding a lambda of two, and the
-  one does not travel along the pass-on; (2) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
+  `m1gen-1-943`, because its module's calls form a cycle (through a lambda of one parameter, not a `rec`: closures
+  that call each other through a class, so not the trigger of the entry "Real recursion stays cyclic under every
+  class"). The sixth, `m1gen-2-86`, is still declined: a hop of two arguments meets a class of one closure counted
+  at one and two counted at two. Prototypes (v2, 2026-12-18): making the one travel along a pass-on (nodes unified,
+  or forward from a node that holds a closure) does not read it; rereading with the failing class's nodes lowered
+  to one does, and the gate then leaves it `NotCovered` at the work cap, so no arm installs it. That retry also
+  subsumes the one-binder and short-call rules on every corpus measured (same categories with them off), at 2374
+  rereads against 286, and moves nothing else but 87 m1 templates from unread to read as written (verdicts the
+  same). Not built: awaiting a decision; (2) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
   (o1, 2026-12-17): it hands one `Rec` bare beside its own eta wrapper, and `expand_recs` refuses a base that holds the
   expansion's redex (`jit/compile/tests.rs#a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined`). Why parked: no
   census, corpus, shape or hand row is among them. Trigger: a census or corpus term declined for a class of two
   counts. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraphs on the entry gates before S3, on
   the one-count rule and on the built rule on the corpora (runs `2026-12-17-grouping-p2-built`, `-p2-rec1`,
-  `-p3-occ`, `-p4-six2`, `-p4-expanded`, `-s2-built2`, `-s3-less`, `-t1-built`), 2026-12-17. Status: parked.
+  `-p3-occ`, `-p4-six2`, `-p4-expanded`, `-s2-built2`, `-s3-less`, `-t1-built`), 2026-12-17, and the paragraph on
+  the three prototypes (runs `2026-12-18-grouping-v2-screen`, `-v2-arm3`, `-v2-arm4`, `-v2-hand`), 2026-12-18. Status: parked.
 - **A literal `Rec` called short of its chain has no shape** - what: `jit/shape.rs#classify` gives `Shape::OtherCall`
   to a `Rec` head given fewer arguments than its chain (`((rec r (i b) ..) 2)`), and the walk of the reading stops
   there, so the term is unread as written. Why parked: no term is lost to it alone: of the 499 m1 templates with

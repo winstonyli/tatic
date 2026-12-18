@@ -1,0 +1,298 @@
+Applies after grouping-s-probe.patch and grouping-u-probe.patch (docs/runs/2026-12-17/patches/) on 6f6cce3a, the s patch's two conflicts resolved to keep the built lines: the v2 arms behind TATIC_V_ARM (1 unify, 2 forward, 3 retry from the hop check, 4 retry without the one-binder and short-call rules), the vretry and vcyc prints (TATIC_V_LOG) and the hand terms zz_v2.
+diff --git a/crates/tatic/src/gate.rs b/crates/tatic/src/gate.rs
+index 52e12aca..f5d53e9c 100644
+--- a/crates/tatic/src/gate.rs
++++ b/crates/tatic/src/gate.rs
+@@ -411,6 +411,11 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+     }
+     shape_check(table, &records, &frag.tables).map_err(|m| Verdict::Rejected(Layer::Shape, m))?;
+     if let Some(p) = call_cycle(&records, &frag.tables) {
++        if std::env::var_os("TATIC_V_LOG").is_some() {
++            let recs: Vec<usize> = (0..records.len()).filter(|&k| sources[k].is_some_and(|t| matches!(store.resolve(t), crate::lang::term::Term::Rec(_)))).collect();
++            let with_p: Vec<(usize, Vec<usize>)> = frag.tables.iter().filter(|d| d.members.contains(&p)).map(|d| (d.width, d.members.clone())).collect();
++            eprintln!("vcyc\tp={p}\tpositions={}\trecs={recs:?}\ttables_with_p={with_p:?}\tall_tables={}", records.len(), frag.tables.len());
++        }
+         return Err(Verdict::NotCovered(format!("the module's calls form a cycle through position {p}")));
+     }
+     pairing(frag, &reach).map_err(|m| Verdict::Rejected(Layer::Pairing, m))?;
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 16ff4095..4e78262f 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -213,6 +213,10 @@ struct Slots<'a> {
+     steps: usize,
+     /// The indices free in each term met, by hash (`free_indices`).
+     fv: HashMap<Hash, Rc<[u32]>>,
++    cur_key: Option<(Hash, usize)>,
++    src: HashMap<usize, (Hash, usize)>,
++    body_keys: HashMap<usize, (Hash, usize)>,
++    blame: Vec<(Hash, usize)>,
+ }
+ 
+ /// The walk alone: the positions of the module `entry` compiles to, for a caller that builds a module from them without
+@@ -277,6 +281,11 @@ pub(crate) fn p3_counts(store: &TermStore, entry: Hash, occ: bool) -> Option<Vec
+     rows.filter(|r| !r.is_empty())
+ }
+ thread_local! { pub(crate) static WHY: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
++/// v2 (throwaway): the arm, `TATIC_V_ARM`.
++pub(crate) fn varm() -> u8 {
++    static A: std::sync::OnceLock<u8> = std::sync::OnceLock::new();
++    *A.get_or_init(|| std::env::var("TATIC_V_ARM").ok().and_then(|v| v.parse().ok()).unwrap_or(0))
++}
+ thread_local! { static CURRIED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
+ 
+ /// The reading without the kind check: a test builds from it the module the marks refuse, to hand the checking gate.
+@@ -293,7 +302,11 @@ pub(crate) fn closures_unkinded(store: &TermStore, entry: Hash) -> Option<Reach>
+ pub(crate) static REC_DECLINE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+ 
+ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<bool>)> {
+-    let (mut fl, positions) = read(store, entry)?;
++    let mut low: Vec<(Hash, usize)> = vec![];
++    let mut steps = 0;
++    let mut tries = 0;
++    loop {
++    let (mut fl, positions) = read_low(store, entry, &low, steps)?;
+     // Per call: one argument at a time unless its head's class holds a grouped value (from the walk's own joins, before
+     // the fixpoint adds any).
+     let grouped: BTreeSet<usize> = fl.marks.clone().into_iter().map(|m| fl.find(m)).collect();
+@@ -305,8 +318,23 @@ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<
+     STAGE.with(|c| c.set("solve"));
+     fl.solve(&nest)?;
+     STAGE.with(|c| c.set("sites"));
+-    fl.sites_agree(&nest)?;
+-    Some((fl, positions, nest))
++    if fl.sites_agree(&nest).is_some() {
++        if tries > 0 && std::env::var_os("TATIC_V_LOG").is_some() {
++            eprintln!("vretry\t{tries}\t{}\t{}", low.len(), fl.steps);
++        }
++        return Some((fl, positions, nest));
++    }
++    if varm() < 3 {
++        return None;
++    }
++    let new: Vec<(Hash, usize)> = fl.blame.iter().copied().filter(|k| !low.contains(k)).collect();
++    if new.is_empty() {
++        return None;
++    }
++    low.extend(new);
++    steps = fl.steps;
++    tries += 1;
++    }
+ }
+ 
+ /// The classes as the module's tables: each owner's `call_indirect`s in emission order, and its calls' forms.
+@@ -339,6 +367,10 @@ fn by_position<T>(mut v: Vec<T>) -> Vec<T> {
+ /// Passes 1 and 2: the scan, then the walk, the entry first, then each position in turn, numbering the lambda
+ /// occurrences.
+ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
++    read_low(store, entry, &[], 0)
++}
++
++fn read_low<'a>(store: &'a TermStore, entry: Hash, low: &[(Hash, usize)], steps: usize) -> Option<(Slots<'a>, Positions)> {
+     let mut fl = Slots {
+         store,
+         parent: vec![],
+@@ -353,11 +385,19 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+         marks: vec![],
+         nums: vec![],
+         uses: UseCounts::default(),
+-        steps: 0,
++        steps,
+         fv: HashMap::new(),
++        cur_key: None,
++        src: HashMap::new(),
++        body_keys: HashMap::new(),
++        blame: vec![],
+     };
+     STAGE.with(|c| c.set("scan"));
+     fl.scan(entry, UNKNOWN, &mut vec![])?;
++    for &(h, k) in low {
++        let n = fl.uses.node(h, k);
++        fl.uses.flow(n, UNKNOWN);
++    }
+     STAGE.with(|c| c.set("uses"));
+     fl.uses.solve(&mut fl.steps)?;
+     #[cfg(test)]
+@@ -382,6 +422,7 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+     while w < fl.fns.len() {
+         first.push(fl.terms.len());
+         let (body, ret, scan) = (fl.fns[w].body, fl.fns[w].ret, fl.fns[w].body_scan);
++        fl.cur_key = fl.body_keys.get(&w).copied();
+         let b = fl.walk(w, body, scan)?;
+         fl.union(b, ret);
+         w += 1;
+@@ -504,6 +545,7 @@ impl Slots<'_> {
+     /// `scan` is what the parent says of this node when it is a closure value: the parameter count it takes (`resolve`
+     /// of its use node's value); `None` for any other position, where a value takes one parameter.
+     fn walk(&mut self, w: usize, h: Hash, scan: Option<usize>) -> Option<usize> {
++        let key = self.cur_key.take();
+         self.charge()?;
+         let scan = if CURRIED.with(|c| c.get()) { scan.map(|_| 1) } else { scan };
+         tatic_kernel::grow(|| {
+@@ -515,7 +557,10 @@ impl Slots<'_> {
+                     let c = self.walk(w, c, None)?;
+                     self.nums.push(c);
+                     // the arms of an `If` that is a let's argument or an over-applied head's result are that value
+-                    let (t, e) = (self.walk(w, t, scan)?, self.walk(w, e, scan)?);
++                    self.cur_key = key;
++                    let t = self.walk(w, t, scan)?;
++                    self.cur_key = key;
++                    let e = self.walk(w, e, scan)?;
+                     self.union(t, e);
+                     t
+                 }
+@@ -525,6 +570,7 @@ impl Slots<'_> {
+                     let owner = w.checked_sub(1).map(|p| self.terms[p]);
+                     for (k, &a) in hs.iter().enumerate() {
+                         let scan = owner.map(|o| resolve(store, self.uses.get(o, k), a));
++                        self.cur_key = owner.map(|o| (o, k));
+                         let s = self.walk(w, a, scan)?;
+                         self.union(s, params + k);
+                     }
+@@ -543,11 +589,13 @@ impl Slots<'_> {
+                     let body = self.fns[g + 1].body;
+                     if !lam || !matches!(store.resolve(body), Term::Abs(_)) {
+                         self.fns[g + 1].body_scan = Some(resolve(store, self.uses.get(root, RESULT), body));
++                        self.body_keys.insert(g + 1, (root, RESULT));
+                     }
+                     let (gparams, gret) = (self.fns[g + 1].params, self.fns[g + 1].ret);
+                     let mut slots = Vec::with_capacity(m);
+                     for (k, &a) in args[..m].iter().enumerate() {
+                         let scan = Some(resolve(store, self.uses.get(root, k), a));
++                        self.cur_key = Some((root, k));
+                         slots.push(self.walk(w, a, scan)?);
+                     }
+                     for (k, s) in slots.into_iter().enumerate() {
+@@ -580,6 +628,9 @@ impl Slots<'_> {
+                     }
+                     let count = matches!(store.resolve(h), Term::Abs(_)).then(|| scan.unwrap_or(1));
+                     let (g, a) = self.lambda(w, h, count)?;
++                    if let Some(k) = key {
++                        self.src.insert(g, k);
++                    }
+                     (a > 0).then_some(())?;
+                     self.values.insert(g);
+                     let s = self.fresh();
+@@ -664,6 +715,9 @@ impl Slots<'_> {
+                     let why = format!("jsites site={s} nest={} hop_args={} members={:?}", nest[s], args.len(), members.get(&root).map(|ms| ms.iter().map(|&g| (g, self.fns[g + 1].arity, self.fns[g + 1].is_rec, crate::jit::shape::peel(self.store, self.terms[g]).map(|p| p.0), "")).collect::<Vec<_>>()));
+                     WHY.with(|c| *c.borrow_mut() = why);
+                 }
++                if !ok {
++                    self.blame = members.get(&root).map(|ms| ms.iter().filter_map(|g| self.src.get(g).copied()).collect()).unwrap_or_default();
++                }
+                 ok.then_some(())?;
+             }
+         }
+diff --git a/crates/tatic/src/gate/reach/scan.rs b/crates/tatic/src/gate/reach/scan.rs
+index 40e8315a..37859110 100644
+--- a/crates/tatic/src/gate/reach/scan.rs
++++ b/crates/tatic/src/gate/reach/scan.rs
+@@ -40,6 +40,7 @@ pub(super) struct UseCounts {
+     pub(super) atom: Vec<usize>,
+     pub(super) deps: Vec<Vec<usize>>,
+     pub(super) val: Vec<usize>,
++    pub(super) holds: Vec<bool>,
+     pub(super) ids: HashMap<(Hash, usize, u32), usize>,
+     next_occ: u32,
+     pub(super) reads: Vec<(Hash, usize, u32, Hash)>,
+@@ -89,6 +90,7 @@ impl UseCounts {
+             self.atom.push(TOP);
+             self.deps.push(vec![]);
+             self.val.push(TOP);
++            self.holds.push(false);
+         }
+         id
+     }
+@@ -106,7 +108,12 @@ impl UseCounts {
+     pub(super) fn flow(&mut self, n: usize, ctx: Ctx) {
+         match ctx {
+             Ctx::Count(c) => self.atom[n] = Self::meet(self.atom[n], c),
+-            Ctx::Node(m) => self.deps[n].push(m),
++            Ctx::Node(m) => {
++                self.deps[n].push(m);
++                if super::varm() == 1 {
++                    self.deps[m].push(n);
++                }
++            }
+         }
+     }
+ 
+@@ -118,6 +125,29 @@ impl UseCounts {
+     /// itself) keeps its atoms' meet. Building the reverse edges costs `nodes + edges`, each pop one and one per edge out
+     /// of it, all against `WALK_STEPS` (`steps`): `None` past it.
+     pub(super) fn solve(&mut self, steps: &mut usize) -> Option<()> {
++        if super::varm() == 2 {
++            let mut q: Vec<usize> = (0..self.holds.len()).filter(|&n| self.holds[n]).collect();
++            while let Some(n) = q.pop() {
++                for i in 0..self.deps[n].len() {
++                    let m = self.deps[n][i];
++                    if !self.holds[m] {
++                        self.holds[m] = true;
++                        q.push(m);
++                    }
++                }
++            }
++            let mut extra = vec![];
++            for n in 0..self.holds.len() {
++                if self.holds[n] {
++                    for &m in &self.deps[n] {
++                        extra.push((m, n));
++                    }
++                }
++            }
++            for (m, n) in extra {
++                self.deps[m].push(n);
++            }
++        }
+         self.val.clone_from(&self.atom);
+         let mut users = vec![vec![]; self.val.len()];
+         for (n, ds) in self.deps.iter().enumerate() {
+@@ -191,7 +221,10 @@ impl Slots<'_> {
+                 Term::Abs(_) | Term::Rec(_) => {
+                     let (m, ..) = peel(store, h)?;
+                     // a lambda or `Rec` of one binder can be read at one parameter only, and says so to the node it goes to
+-                    if let (Ctx::Node(n), 1) = (ctx, m) {
++                    if let Ctx::Node(n) = ctx {
++                        self.uses.holds[n] = true;
++                    }
++                    if let (Ctx::Node(n), 1, true) = (ctx, m, super::varm() != 4) {
+                         self.uses.flow(n, Ctx::Count(1));
+                     }
+                     let o = self.uses.occ();
+@@ -240,7 +273,11 @@ impl Slots<'_> {
+             match args.len().cmp(&m) {
+                 // a call short of the chain (a self call too) leaves a closure the scan does not follow, so it does not
+                 // see how the body's value is used either
+-                std::cmp::Ordering::Less => self.uses.flow(res, UNKNOWN),
++                std::cmp::Ordering::Less => {
++                    if super::varm() != 4 {
++                        self.uses.flow(res, UNKNOWN)
++                    }
++                }
+                 std::cmp::Ordering::Equal => self.uses.flow(res, ctx),
+                 std::cmp::Ordering::Greater => self.uses.flow(res, Ctx::Count(args.len() - m)),
+             }
+diff --git a/crates/tatic/src/gate/reach/tests.rs b/crates/tatic/src/gate/reach/tests.rs
+index 001f4202..303313f2 100644
+--- a/crates/tatic/src/gate/reach/tests.rs
++++ b/crates/tatic/src/gate/reach/tests.rs
+@@ -489,3 +489,19 @@ fn zz_u3() {
+         eprintln!("zzu3 reads={} why={:?}", reads(t), zwhy(t).map(|w| w.chars().skip(7).take(110).collect::<String>()));
+     }
+ }
++
++#[test]
++#[ignore]
++fn zz_v2() {
++    for (name, t) in [
++        ("86-reduced", "(lam (v0) ((let (v2 0) (lam (v3) ((rec v4 (v5 v6) (v6 0 (v4 0 (lam (v7 v8) v8)))) v2 v3))) (lam (v1) 0)))"),
++        ("u3-passed-on", "(lam (x) ((lam (h) ((rec r (i g) (if (le i 0) (g x 1) (r (sub i 1) (lam (a b) (add a b))))) 2 h)) (lam (a) (if (le a 0) (lam (b) (add b a)) (lam (b) (sub b a))))))"),
++        ("u3-direct", "(lam (x) ((rec r (i g) (if (le i 0) (g x 1) (r (sub i 1) (lam (a b) (add a b))))) 2 (lam (a) (if (le a 0) (lam (b) (add b a)) (lam (b) (sub b a))))))"),
++        ("partial-app-supply", "(lam (x) ((rec r (i g) (if (le i 0) (g x 1) (r (sub i 1) (lam (a b) (add a b))))) 2 ((lam (p q) (lam (c) (add (add p q) c))) x)))"),
++        ("two-binder-lowered-then-passed", "(lam (x) ((lam (h) (add (let (k (h x)) (k 1)) ((rec r (i g) (if (le i 0) (g x 1) (r (sub i 1) (lam (a b) (add a b))))) 2 h))) (lam (a b) (sub a b))))"),
++        ("shared-head-rec", "(lam (x) (let (k (lam (z) z)) (add ((lam (f e) (let (h (if (lt 0 x) f e)) (h 1 2))) (lam (a b) (add a b)) (k (lam (a b) (sub a b)))) ((lam (f e) (let (h (if (lt 0 x) f e)) (h 1 2))) (lam (a b) (mul a b)) (rec r (a b) (add a b))))))"),
++        ("through-identity", "(lam (x) ((rec r (i g) (if (le i 0) (g x 1) (r (sub i 1) (lam (a b) (add a b))))) 2 ((lam (y) y) (lam (a) (if (le a 0) (lam (b) (add b a)) (lam (b) (sub b a)))))))"),
++    ] {
++        eprintln!("zzv2\tarm={}\t{name}\treads={}\twide={:?}", super::varm(), reads(t), wide(t));
++    }
++}

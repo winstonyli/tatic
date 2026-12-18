@@ -1423,7 +1423,47 @@ on the throwaway switch alone:
   lambda of two keeps its chain and the hop of two meets both. Handed to the loop directly the same pair is read;
   through one more parameter it is not (two hand terms in the same patch, run in a scratch build, not recorded).
   The nodes' dependencies run from a use back to what is passed to it; the one would have to travel the other way,
-  along the pass-on. Not built (`PARKED.md`, "What the one-count rule still declines").
+  along the pass-on (that explains the hand term only: the next bullet). Not built (`PARKED.md`, "What the one-count rule still declines").
+- Three ways to get `m1gen-2-86` read, as prototypes (v2, 2026-12-18; `docs/runs/2026-12-18/patches/grouping-v-probe.patch`,
+  arms behind `TATIC_V_ARM`, run from a throwaway tree with the patch, by the scripts in `docs/runs/2026-12-18/scripts/`;
+  none built). (1) Unify: a pass-on makes the two nodes equal (each depends on the other).
+  (2) Forward: only a node that holds a closure passes its count on to the nodes it is passed on to. Both read the
+  hand term of u3 and two more (a lambda of two binders lowered by another use and then passed on; a lambda of one
+  binder through an identity; `2026-12-18-grouping-v2-hand`), and neither reads `m1gen-2-86` itself, in any form: the
+  pass-on u3 names is not all that stops the real term (`2026-12-18-grouping-v2-screen`; what else stops it was
+  not traced). Neither reads a closure the scan never sees as one of one parameter, such as what
+  is left of a known lambda called short of its chain and handed on (hand term `partial-app-supply`, same run).
+  (3) Retry from the per-hop check: when a hop's class disagrees with its argument count, the use nodes the class's
+  closures were read under are lowered to one and the term is read again, until the check holds or nothing new can be
+  lowered. It reads those hand terms and `m1gen-2-86`'s rewritten form and both its expansions (the term as written
+  is still declined, as the other five are), which the gate then leaves `NotCovered` over the work budget of 2^21
+  (not installed). With the retry the one-binder rule and the short-call rule can be switched off (arm 4): the
+  three tests written for those two rules pass without them (`2026-12-18-grouping-v2-hand`), and two of the
+  reading's tests change, both for the better:
+  `a_call_that_meets_two_widths_through_an_unknown_head_is_refused_by_the_hop_check` is now read (with the rules
+  on too), and `a_lambda_of_one_binder_lowers_an_equal_heads_other_occurrence` keeps the one grouped lambda the
+  one-binder rule lowers (rules off only). What the retry does not read: a class with a `Rec` of two binders or
+  more beside a closure of another count (a `Rec` is never lowered), and, since nodes are keyed by the lambda's
+  hash, a head written twice where lowering for one occurrence puts a lambda at one beside such a `Rec` at the
+  other (hand term `shared-head-rec`, read by no arm, the built tree included). On the corpora (`2026-12-18-grouping-v2-arm3` with the two rules, `-arm4` without, against
+  `2026-12-17-grouping-t1-built`) the two arms agree with each other row for row in the categories, and against
+  the built tree two things move: `m1gen-2-86` from declined to `NotCovered`, and 87 of the 3312 m1 templates from
+  `unread | rewritten Accepted | installed` to `read ok | rewritten Accepted | installed` (the reading now takes
+  the term as written; the verdict still comes from the rewritten form). The 75, the h2 templates and the 3000 generated terms keep their categories, 0 bad in every
+  family, the census replay and the 3725 wat files are byte-identical. Every reading that retried and then agreed
+  did so after one retry (a reading that retried and still failed is not logged): 286 such readings in the whole
+  sweep with the two rules on, 2374 with them off (readings, not terms: a term is read in several forms), the
+  most steps of one 4328 and 10010 of the 2^18 the reading may take (the sum over its passes). The retry's cost on
+  terms it does not get read was not measured. So on these corpora the retry installs no term the built tree
+  does not.
+- Why `m1gen-1-943`'s calls form a cycle (v3, 2026-12-18; the patch's `vcyc` print, in `2026-12-18-grouping-v2-arm4`):
+  the position the check names, 2, is a lambda of one parameter, not a `Rec`, in a table of three such lambdas (four
+  in the larger of the two modules the probe compiles for it); the module's two `Rec`s (three in the larger) are
+  other positions. Read from the term, not
+  traced: a let-bound lambda applies its parameter to closures that capture that parameter and call it again, so
+  the closures call each other through the class. That is not the trigger of `PARKED.md`, "Real recursion stays
+  cyclic under every class" (a census term, a cycle whose source is a `rec`): the term is generated, and the
+  position named is no `rec`.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
