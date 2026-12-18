@@ -352,6 +352,17 @@ fn a_lambda_of_one_binder_handed_to_a_node_lowers_it_to_one() {
     assert_eq!(wide(&term("(lam (a b) (sub a b))")), Some(vec![2, 2, 2, 2]));
 }
 
+/// A `Rec` of one binder tells the node too: it takes its whole chain, one parameter, so a lambda of two binders in the
+/// same loop parameter is read at one (until 2026-12-17 only a lambda said so, and the hop check refused the term).
+#[test]
+fn a_rec_of_one_binder_handed_to_a_node_lowers_it_to_one() {
+    let term = |other: &str| {
+        format!("(lam (x) ((rec r (i h) (if (le i 0) (h x 1) (r (sub i 1) {other}))) 3 (lam (a b) (add a b))))")
+    };
+    assert!(reads(&term("(rec g (a) (if (le a 0) (lam (b) (add b a)) (g (sub a 1))))")));
+    assert_eq!(wide(&term("(rec g (a b) (if (le a 0) b (g (sub a 1) b)))")), Some(vec![2, 2, 2]));
+}
+
 /// The rule's cost, through the shared use nodes: one head lambda written twice is one node (keyed by its hash), so a
 /// lambda of one binder handed to one occurrence lowers the lambda of two binders handed to the other, whose call was
 /// grouped before the rule (`PARKED.md`, "Use nodes keyed by the lambda's hash"). Both are still read.

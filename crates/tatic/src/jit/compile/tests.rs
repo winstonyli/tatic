@@ -850,3 +850,21 @@ fn a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined() {
         }
     }
 }
+
+/// A loop parameter that holds a `Rec` of three binders and a `Rec` of one binder that returns a `Rec` compiles
+/// through its expansion: the `Rec` of one binder says one to the parameter (`gate/reach/scan.rs#scan`), so the expanded
+/// `Rec` of three is read at one beside it. One of the four h2 templates the lambda-only rule declined.
+#[test]
+fn a_loop_parameter_holding_recs_of_one_and_three_binders_compiles_expanded() {
+    let one = "(rec f (a) (if (le a 0) (rec g (b c) (if (le b 0) c (g (sub b 1) c))) (f (sub a 1))))";
+    let three = "(rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) c b)))";
+    let mut s = TermStore::new();
+    let h = source(&mut s, &format!("(lam (x) ((rec lp (k g) (if (le k 0) (g x 1 2) (lp (sub k 1) {three}))) 2 {one}))"));
+    let c = compile_specialised_why(&s, h).unwrap_or_else(|d| panic!("declined {d:?}"));
+    assert!(c.specialised.is_some());
+    for x in [0i64, 1, 3] {
+        let mut jit = crate::jit::JitEngine::new();
+        assert_eq!(jit.apply(&s, h, &[x]), apply_term(&s, h, &[x]), "x = {x}");
+        assert!(jit.is_kernel_verified(h));
+    }
+}

@@ -457,12 +457,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   s1 paragraph on cost (read from the code, not run), read 2026-12-15. Status: parked.
 - **What the one-count rule still declines** - what: S3 (2026-12-16) lost 75 of 3312 typed template terms and 6 of
   3000 typed generated terms that had compiled through the `I` curry: a class that holds closures of two counts
-  is refused. With the scan's one-count rule (2026-12-17) all 75 compile (`Accepted`, installed; 27 of them through their expansion). Still declined on the tree as built:
+  is refused. With the scan's one-count rule (2026-12-17) all 75 compile (`Accepted`, installed; 27 of them through their expansion). Still declined:
   (1) the 6 generated terms (`docs/runs/2026-12-17/p4-six-terms.tsv`): each stops as written in the walk at a call without a shape
-  (likely a `Rec` called short of its chain), and its expansion at the per-hop check; (2) 4 of the 1079 h2 templates the prototype compiled, which need a
-  `Rec` of one binder to say one as a lambda of one binder does (measured as a switch: the 4 compile and no other term,
-  census row or wat file moves; not built, the rule's `Term::Abs` test in `gate/reach/scan.rs#scan` is the whole
-  difference); (3) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
+  (likely a `Rec` called short of its chain), and its expansion at the per-hop check; (2) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
   (o1, 2026-12-17): it hands one `Rec` bare beside its own eta wrapper, and `expand_recs` refuses a base that holds the
   expansion's redex (`jit/compile/tests.rs#a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined`). Why parked: no
   census, corpus, shape or hand row is among them. Trigger: a census or corpus term declined for a class of two

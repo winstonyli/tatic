@@ -1312,7 +1312,7 @@ it is handed to, so the other values the node holds are read at one too. A lambd
 since it can be read at fewer (mode 2's cost above). Mode 1's other half, a `Rec` saying its chain, is cut: with
 it off, the 75, the 3312 m1 and the 1079 h2 templates fall in the same categories and the probe's 122 hand,
 corpus and shape modules are byte-identical (`2026-12-17-grouping-m1-norec`, a mode 6), and no test could pin it
-(mode 6, by its results, kept a `Rec` of one binder, which the built rule does not: the paragraph on the built rule on the corpora, below).
+(mode 6, by its results, kept a `Rec` of one binder, which the built rule did not until q1: the paragraph on the built rule on the corpora, below).
 The rule has a cost through the shared use nodes: one head lambda written twice is one node, so a lambda of one
 binder handed to one occurrence ungroups the call of the other (`PARKED.md`, "Use nodes keyed by the lambda's hash"; no census
 row shows it; counted over the corpora below). It is pinned by
@@ -1352,8 +1352,12 @@ on the throwaway switch alone:
   moving is true of mode 6, which kept the one-binder `Rec`, and not of the built rule. With the built rule widened
   to a `Rec` of one binder (an environment switch on the ported tree, `2026-12-17-grouping-p2-rec1`), the 4 compile
   again and nothing else moves: the 75, the m1 templates and the generated terms keep their categories, the census
-  replay and the 3725 wat files are byte-identical to the built tree's, and containment has 0 violations. Not built:
-  `PARKED.md`, "What the one-count rule still declines".
+  replay and the 3725 wat files are byte-identical to the built tree's, and containment has 0 violations. Built since (q1,
+  2026-12-17): the rule drops its lambda-only test, so a lambda or a `Rec` of one binder says one
+  (`gate/reach/tests.rs#a_rec_of_one_binder_handed_to_a_node_lowers_it_to_one`,
+  `jit/compile/tests.rs#a_loop_parameter_holding_recs_of_one_and_three_binders_compiles_expanded`, one of the 4; suite
+  `2026-12-17-grouping-q1-suite`). The corpora numbers are the switch's: the rule as built ran in the suite only, and
+  the switch's edit is the built one.
 - The 6 generated terms S3 lost were recovered by rerunning the arms tree with each lost term printed
   (`2026-12-17-grouping-p4-six2`; `docs/runs/2026-12-17/p4-six-terms.tsv`; the first try, `-p4-six`, ran no test: the
   saved arms patch leaves out the two `mod` lines of `gate/tests.rs`, added with the print by

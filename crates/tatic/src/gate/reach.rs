@@ -15,7 +15,7 @@
 //!
 //! 1. The scan (`reach/scan.rs`), from syntax alone: how many parameters each closure value written as a lambda takes,
 //!    `n` when every use of the parameter it is bound to calls it with `n` arguments, its whole chain when no use says
-//!    anything, else one (one too when a lambda of one binder is handed to that parameter).
+//!    anything, else one (one too when a lambda or `Rec` of one binder is handed to that parameter).
 //! 2. The walk (`walk`), one tree walk from the entry. Every lambda occurrence (a closure value, or the root of a known
 //!    call) is its own module position, numbered by the walk: the entry's body first, then position 0's, 1's, ..., each
 //!    occurrence the next number as the walk meets it (a known call's root before its arguments). An owner's occurrences

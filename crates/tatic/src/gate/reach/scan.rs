@@ -7,8 +7,8 @@
 //! ordered by `meet`. The scan gives each node its own uses' count (its atom) and the nodes it is passed on to (its
 //! dependencies): an argument of a literal head (or of a self call) goes to that head's parameter, a body's value to its
 //! result node, a saturated call's value to the call's context, an over-applied call's result meets the arguments left
-//! over, and a lambda used as a value, whose callers it does not see, meets `1` in all its nodes (and a lambda of one
-//! binder says `1` to the node it goes to). `UseCounts::solve`
+//! over, and a lambda used as a value, whose callers it does not see, meets `1` in all its nodes (and a lambda or `Rec`
+//! of one binder says `1` to the node it goes to). `UseCounts::solve`
 //! takes the greatest solution with a worklist (a node whose value moved lowers the nodes that depend on it), so a cycle
 //! of passes-on (a `Rec` handing its parameters back swapped) keeps the meet of its atoms. Nodes are keyed by the
 //! lambda's hash, so every occurrence of one lambda shares them (two calls of one head over-applied by different counts
@@ -147,10 +147,11 @@ impl Slots<'_> {
     ///   context's: its node depends on that node (the closure it holds is used as that node's uses call it);
     /// * a call of a known head `g` of `m` parameters: its arguments go to `g`'s parameters, and its value to `g`'s result
     ///   node when saturated (`n == m`), or meets `n - m` when over-applied; `g`'s result node takes its context's count;
-    /// * a lambda used as a value has callers the scan does not see: its parameters and result meet `1`; a lambda of one
+    /// * a lambda used as a value has callers the scan does not see: its parameters and result meet `1`; a lambda or `Rec` of one
     ///   binder that goes to a node can be read at one parameter only, so the node meets `1` and the other values it
     ///   holds are read at one too (a lambda of more binders, which can be read at fewer, says nothing: it would cost a
-    ///   grouped call wherever part of its chain is called; a `Rec` says nothing either: no measured term needs it).
+    ///   grouped call wherever part of its chain is called; a `Rec` of more binders says nothing either: no measured term
+    ///   needs it).
     pub(super) fn scan(&mut self, h: Hash, ctx: Ctx, env: &mut Vec<Binder>) -> Option<()> {
         self.charge()?;
         let store = self.store;
@@ -173,8 +174,8 @@ impl Slots<'_> {
                 }
                 Term::Abs(_) | Term::Rec(_) => {
                     let (m, ..) = peel(store, h)?;
-                    // a lambda of one binder can be read at one parameter only, and says so to the node it goes to
-                    if let (Ctx::Node(n), Term::Abs(_), 1) = (ctx, store.resolve(h), m) {
+                    // a lambda or `Rec` of one binder can be read at one parameter only, and says so to the node it goes to
+                    if let (Ctx::Node(n), 1) = (ctx, m) {
                         self.uses.flow(n, Ctx::Count(1));
                     }
                     self.unknown(h, m);
