@@ -1,3 +1,13 @@
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index da807ee4..15eaaa2e 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -12,3 +12,5 @@ mod loop_form;
+ mod toy_table;
+ mod replay;
+ mod closure_containment;
++mod t3_gen;
++mod m1_gen;
 diff --git a/crates/tatic/src/gate/tests/m1_gen.rs b/crates/tatic/src/gate/tests/m1_gen.rs
 new file mode 100644
 index 00000000..07b2f7aa

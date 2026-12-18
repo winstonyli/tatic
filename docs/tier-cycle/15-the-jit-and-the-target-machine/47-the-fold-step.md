@@ -1360,7 +1360,7 @@ on the throwaway switch alone:
   the switch's edit is the built one.
 - The 6 generated terms S3 lost were recovered by rerunning the arms tree with each lost term printed
   (`2026-12-17-grouping-p4-six2`; `docs/runs/2026-12-17/p4-six-terms.tsv`; the first try, `-p4-six`, ran no test: the
-  saved arms patch leaves out the two `mod` lines of `gate/tests.rs`, added with the print by
+  saved arms patch left out the two `mod` lines of `gate/tests.rs`, added to it since; the print is
   `docs/runs/2026-12-17/patches/grouping-arms-six.patch`). All 6 are still declined `Outside` as built
   (`2026-12-17-grouping-p3-occ`) and with the widened rule (`-p2-rec1`). As written each stops in the walk at a call
   `classify` gives no shape (`-p3-occ`; each holds a `Rec` of two or more binders, and a `Rec` called short of its
