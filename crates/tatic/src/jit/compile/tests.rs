@@ -868,3 +868,21 @@ fn a_loop_parameter_holding_recs_of_one_and_three_binders_compiles_expanded() {
         assert!(jit.is_kernel_verified(h));
     }
 }
+
+/// A generated term that calls a known lambda short of its chain compiles through its expansion: the lambdas the
+/// call's result answers are read one argument at a time (`gate/reach/scan.rs#scan_args`). `m1gen-2-274`, one of the
+/// six generated terms the reading declined, as written and expanded, until 2026-12-17.
+#[test]
+fn a_generated_term_calling_a_known_lambda_short_of_its_chain_compiles_expanded() {
+    let rows = include_str!("../../../../../docs/runs/2026-12-17/p4-six-terms.tsv");
+    let text = rows.lines().find_map(|l| l.strip_prefix("m1gen-2-274\t")).unwrap();
+    let mut s = TermStore::new();
+    let h = source(&mut s, text.trim());
+    let c = compile_specialised_why(&s, h).unwrap_or_else(|d| panic!("declined {d:?}"));
+    assert!(c.specialised.is_some());
+    for x in [-3i64, 0, 2, 5] {
+        let mut jit = crate::jit::JitEngine::new();
+        assert_eq!(jit.apply(&s, h, &[x]), apply_term(&s, h, &[x]), "x = {x}");
+        assert!(jit.is_kernel_verified(h));
+    }
+}

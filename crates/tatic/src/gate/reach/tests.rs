@@ -397,3 +397,16 @@ fn a_call_that_meets_two_widths_through_an_unknown_head_is_refused_by_the_hop_ch
     assert!(reads(&term("(lam (a b) (sub a b))")));
     assert!(!reads(&term("(k (lam (a b) (sub a b)))")));
 }
+
+/// A known lambda called short of its chain says one to its result: what is left of it is a closure the scan does not
+/// follow, so the closures its body answers are read one argument at a time. Here the `let`'s lambda `(n a b)` is given
+/// `n` alone, the loop inside answers lambdas of two binders, and they are called one argument at a time through `f`
+/// (until 2026-12-17 the result node heard nothing, those lambdas kept their chain of two, and the hop check refused
+/// the term; reduced from `m1gen-2-274`, `docs/runs/2026-12-17/p4-six-expansions.tsv`).
+#[test]
+fn a_known_lambda_called_short_of_its_chain_says_one_to_its_result() {
+    let term = "(lam (x) (let (f ((lam (k) (let (n 0) (lam (a b) ((rec r (i p q) (if (le i 0) (lam (c d) (add c x)) \
+                (lam (c d) (sub d 2)))) n a b)))) 0 0)) (f x x 1)))";
+    assert!(reads(term));
+    assert_eq!(wide(term), Some(vec![3]));
+}
