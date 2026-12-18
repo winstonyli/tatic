@@ -1,0 +1,107 @@
+Applies after grouping-v-probe.patch (same folder; itself after the s and u patches of docs/runs/2026-12-17/patches/): arm 5 of TATIC_V_ARM (no scan; a failing class's nodes are lowered to the hop's argument count, then to one), a vfail line for a reading that retried and still failed, whether each member of a failing class was read under a use node (the last field of jwhy), and the j probe's gate budget from TATIC_X_BUDGET_LOG2.
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 4e78262f..64f2d2b4 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -217,6 +217,7 @@ struct Slots<'a> {
+     src: HashMap<usize, (Hash, usize)>,
+     body_keys: HashMap<usize, (Hash, usize)>,
+     blame: Vec<(Hash, usize)>,
++    blame_args: usize,
+ }
+ 
+ /// The walk alone: the positions of the module `entry` compiles to, for a caller that builds a module from them without
+@@ -302,7 +303,7 @@ pub(crate) fn closures_unkinded(store: &TermStore, entry: Hash) -> Option<Reach>
+ pub(crate) static REC_DECLINE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+ 
+ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<bool>)> {
+-    let mut low: Vec<(Hash, usize)> = vec![];
++    let mut low: Vec<((Hash, usize), usize)> = vec![];
+     let mut steps = 0;
+     let mut tries = 0;
+     loop {
+@@ -327,11 +328,27 @@ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<
+     if varm() < 3 {
+         return None;
+     }
+-    let new: Vec<(Hash, usize)> = fl.blame.iter().copied().filter(|k| !low.contains(k)).collect();
+-    if new.is_empty() {
++    let want = if varm() == 5 { fl.blame_args } else { 1 };
++    let mut changed = false;
++    for &k in &fl.blame {
++        match low.iter_mut().find(|e| e.0 == k) {
++            None => {
++                low.push((k, want));
++                changed = true;
++            }
++            Some(e) if e.1 != 1 => {
++                e.1 = 1;
++                changed = true;
++            }
++            Some(_) => {}
++        }
++    }
++    if !changed {
++        if std::env::var_os("TATIC_V_LOG").is_some() {
++            eprintln!("vfail	{tries}	{}	{}", low.len(), fl.steps);
++        }
+         return None;
+     }
+-    low.extend(new);
+     steps = fl.steps;
+     tries += 1;
+     }
+@@ -370,7 +387,7 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+     read_low(store, entry, &[], 0)
+ }
+ 
+-fn read_low<'a>(store: &'a TermStore, entry: Hash, low: &[(Hash, usize)], steps: usize) -> Option<(Slots<'a>, Positions)> {
++fn read_low<'a>(store: &'a TermStore, entry: Hash, low: &[((Hash, usize), usize)], steps: usize) -> Option<(Slots<'a>, Positions)> {
+     let mut fl = Slots {
+         store,
+         parent: vec![],
+@@ -391,12 +408,15 @@ fn read_low<'a>(store: &'a TermStore, entry: Hash, low: &[(Hash, usize)], steps:
+         src: HashMap::new(),
+         body_keys: HashMap::new(),
+         blame: vec![],
++        blame_args: 0,
+     };
+     STAGE.with(|c| c.set("scan"));
+-    fl.scan(entry, UNKNOWN, &mut vec![])?;
+-    for &(h, k) in low {
++    if varm() != 5 {
++        fl.scan(entry, UNKNOWN, &mut vec![])?;
++    }
++    for &((h, k), c) in low {
+         let n = fl.uses.node(h, k);
+-        fl.uses.flow(n, UNKNOWN);
++        fl.uses.flow(n, scan::Ctx::Count(c));
+     }
+     STAGE.with(|c| c.set("uses"));
+     fl.uses.solve(&mut fl.steps)?;
+@@ -712,10 +732,11 @@ impl Slots<'_> {
+                 let root = self.find(head);
+                 let ok = members.get(&root).is_none_or(|ms| ms.iter().all(|&g| self.fns[g + 1].arity == args.len()));
+                 if !ok && std::env::var_os("TATIC_J_SITES").is_some() {
+-                    let why = format!("jsites site={s} nest={} hop_args={} members={:?}", nest[s], args.len(), members.get(&root).map(|ms| ms.iter().map(|&g| (g, self.fns[g + 1].arity, self.fns[g + 1].is_rec, crate::jit::shape::peel(self.store, self.terms[g]).map(|p| p.0), "")).collect::<Vec<_>>()));
++                    let why = format!("jsites site={s} nest={} hop_args={} members={:?}", nest[s], args.len(), members.get(&root).map(|ms| ms.iter().map(|&g| (g, self.fns[g + 1].arity, self.fns[g + 1].is_rec, crate::jit::shape::peel(self.store, self.terms[g]).map(|p| p.0), self.src.get(&g).map(|k| (k.1, self.uses.get(k.0, k.1))))).collect::<Vec<_>>()));
+                     WHY.with(|c| *c.borrow_mut() = why);
+                 }
+                 if !ok {
++                    self.blame_args = args.len();
+                     self.blame = members.get(&root).map(|ms| ms.iter().filter_map(|g| self.src.get(g).copied()).collect()).unwrap_or_default();
+                 }
+                 ok.then_some(())?;
+diff --git a/crates/tatic/src/gate/tests/t3_gen.rs b/crates/tatic/src/gate/tests/t3_gen.rs
+index eac84fa6..41224be6 100644
+--- a/crates/tatic/src/gate/tests/t3_gen.rs
++++ b/crates/tatic/src/gate/tests/t3_gen.rs
+@@ -792,7 +792,7 @@ fn j_probe() {
+                     let form = if c.specialised.is_some() { "rewritten" } else { "as-written" };
+                     let (ps, pt) = c.specialised.as_ref().map_or((&s, h), |(st, t)| (st, *t));
+                     let w0 = tatic_kernel::work();
+-                    let v = crate::gate::gate_within(crate::gate::MAX_GATE_WORK, tatic_wasm::wasm::table(), ps, pt, &c.frag);
++                    let v = crate::gate::gate_within(std::env::var("TATIC_X_BUDGET_LOG2").ok().and_then(|v| v.parse::<u32>().ok()).map_or(crate::gate::MAX_GATE_WORK, |n| 1 << n), tatic_wasm::wasm::table(), ps, pt, &c.frag);
+                     let work = tatic_kernel::work() - w0;
+                     let verdict = match v {
+                         crate::gate::Verdict::Accepted => "Accepted",

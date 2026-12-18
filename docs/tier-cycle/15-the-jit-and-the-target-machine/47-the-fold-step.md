@@ -1430,8 +1430,8 @@ on the throwaway switch alone:
   (2) Forward: only a node that holds a closure passes its count on to the nodes it is passed on to. Both read the
   hand term of u3 and two more (a lambda of two binders lowered by another use and then passed on; a lambda of one
   binder through an identity; `2026-12-18-grouping-v2-hand`), and neither reads `m1gen-2-86` itself, in any form: the
-  pass-on u3 names is not all that stops the real term (`2026-12-18-grouping-v2-screen`; what else stops it was
-  not traced). Neither reads a closure the scan never sees as one of one parameter, such as what
+  pass-on u3 names is not all that stops the real term (`2026-12-18-grouping-v2-screen`; what else stops it under the unify arm:
+  the x2 bullet below; the forward arm was not traced). Neither reads a closure the scan never sees as one of one parameter, such as what
   is left of a known lambda called short of its chain and handed on (hand term `partial-app-supply`, same run).
   (3) Retry from the per-hop check: when a hop's class disagrees with its argument count, the use nodes the class's
   closures were read under are lowered to one and the term is read again, until the check holds or nothing new can be
@@ -1456,6 +1456,37 @@ on the throwaway switch alone:
   most steps of one 4328 and 10010 of the 2^18 the reading may take (the sum over its passes). The retry's cost on
   terms it does not get read was not measured. So on these corpora the retry installs no term the built tree
   does not.
+- What stops `m1gen-2-86` under the unify arm (x2, 2026-12-18; `docs/runs/2026-12-18/patches/grouping-x-probe.patch`,
+  run `2026-12-18-grouping-x2-unify-trace`): in both expansions the failing hop of two arguments meets a class of
+  three, two lambdas of two binders read under a use node that says two, and one lambda of one binder read under
+  no node at all. A closure value has a node only as an argument of a known head or of a self call, or as the
+  result of a known head's body where that is not a lambda's own lambda body (each also through `If` arms; the
+  patch's key tracking); this one is born elsewhere (which position was not traced), so its count is one from
+  birth. An inference from that, not a measurement: no flow between nodes, in either direction, can tell the
+  class; only something that sees the class, as the per-hop check does, can.
+- The retry with no scan (x3, 2026-12-18; arm 5 of the same patch, run `2026-12-18-grouping-x3-arm5`; not built): every
+  closure starts at its whole chain, and a failing class's nodes are lowered to the hop's argument count, then to
+  one if they fail again. Its categories on every corpus are the retry's with the two rules off (`-v2-arm4`), row
+  for row (the j rows' work differs for one direct form, `m1gen-2-411-src`: 1876872 against 1917703); the census
+  replay is byte-identical and containment has 0 violations; 1 of the 3725 files of `watp/` differs (the g1
+  template `k4-a4-call-over-by-2`, still `Accepted`, its gate work 99526 against 77275 and its row's `nest=m`
+  now `nest=n`: read from the row, a call it grouped is now nested; the wat was not inspected). The cost is in rereads: 7789 readings retried and then agreed (6268 once, 1465 twice, 56 three
+  times) against 2374 with the scan, and 3623 retried and still failed (3365 once, 254 twice, 4 three times; 1260
+  more failed with nothing to lower; this line was not logged in the earlier arms, so there is nothing to compare
+  it with); the most steps of any 6863 of
+  2^18. Two of the reading's tests change beyond the retry's two: one more grouped lambda kept
+  (`a_lambda_used_as_a_value_has_its_parameters_read_as_one`), and one partial grouping lost
+  (`an_over_applied_heads_result_takes_the_arguments_left_over`, its second term: two lambdas of three binders
+  that the scan reads at two are read at one); both seen in a scratch run, not recorded, so unverified. So the scan is not needed for any
+  verdict on these corpora; what it buys is fewer rereads and the groupings of part of a chain.
+- The over-budget terms at larger budgets (x4, 2026-12-18; run `2026-12-18-grouping-x4-budgets`, the j probe with the
+  gate's budget from `TATIC_X_BUDGET_LOG2`, under the retry arm so `m1gen-2-86` is read): through their expansion
+  `m1gen-2-86` is `Accepted` at 2438662 work (1.16 times the cap of 2^21) and `m1gen-2-208` at 4263842, both
+  within 2^23; `m1gen-1-374` is `NotCovered` at 2^23 and `Accepted` at 11846131 within 2^25. `m1gen-1-943` is
+  `NotCovered` at each of them before any work (the cycle, below). As written, without the expansion, `m1gen-2-208`
+  takes 5642064 and `m1gen-2-274` 2447729. The whole pass over the 12 expansions took 75 s at 2^23 and 84 s
+  at 2^25 (wall, one thread, the machine shared), peak commit 972 MB. The cap was not changed (`PARKED.md`, "A gate
+  budget of 2^25").
 - Why `m1gen-1-943`'s calls form a cycle (v3, 2026-12-18; the patch's `vcyc` print, in `2026-12-18-grouping-v2-arm4`):
   the position the check names, 2, is a lambda of one parameter, not a `Rec`, in a table of three such lambdas (four
   in the larger of the two modules the probe compiles for it); the module's two `Rec`s (three in the larger) are
