@@ -457,12 +457,18 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   s1 paragraph on cost (read from the code, not run), read 2026-12-15. Status: parked.
 - **What the one-count rule still declines** - what: S3 (2026-12-16) lost 75 of 3312 typed template terms and 6 of
   3000 typed generated terms that had compiled through the `I` curry: a class that holds closures of two counts
-  is refused. With the scan's one-count rule (2026-12-17) all 75 compile (`Accepted`, installed; 27 of them through their expansion). Still declined: one template,
-  `eta-expanded-param/rec-flat/rec-flat` (not one of the 75: declined with the switch off and on; cause not looked at), and
-  the 6 generated terms were not rerun (never classified). Why parked: no census, corpus, shape or hand row is
-  among them. Trigger: a census or corpus term declined for a class of two counts. Evidence: `docs/tier-cycle/`,
-  "The fold step (2026-12-11)", the paragraphs on the entry gates before S3 and on the one-count rule (runs
-  `2026-12-15-grouping-arms-gen`, `2026-12-17-grouping-m1-both`), 2026-12-17. Status: parked.
+  is refused. With the scan's one-count rule (2026-12-17) all 75 compile (`Accepted`, installed; 27 of them through their expansion). Still declined on the tree as built:
+  (1) the 6 generated terms (`docs/runs/2026-12-17/p4-six-terms.tsv`): each stops as written in the walk at a call without a shape
+  (likely a `Rec` called short of its chain), and its expansion at the per-hop check; (2) 4 of the 1079 h2 templates the prototype compiled, which need a
+  `Rec` of one binder to say one as a lambda of one binder does (measured as a switch: the 4 compile and no other term,
+  census row or wat file moves; not built, the rule's `Term::Abs` test in `gate/reach/scan.rs#scan` is the whole
+  difference); (3) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
+  (o1, 2026-12-17): it hands one `Rec` bare beside its own eta wrapper, and `expand_recs` refuses a base that holds the
+  expansion's redex (`jit/compile/tests.rs#a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined`). Why parked: no
+  census, corpus, shape or hand row is among them. Trigger: a census or corpus term declined for a class of two
+  counts. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraphs on the entry gates before S3, on
+  the one-count rule and on the built rule on the corpora (runs `2026-12-17-grouping-p2-built`, `-p2-rec1`,
+  `-p3-occ`, `-p4-six2`, `-p4-expanded`), 2026-12-17. Status: parked.
 - **A literal `Rec` called short of its chain has no shape** - what: `jit/shape.rs#classify` gives `Shape::OtherCall`
   to a `Rec` head given fewer arguments than its chain (`((rec r (i b) ..) 2)`), and the walk of the reading stops
   there, so the term is unread as written. Why parked: no term is lost to it alone: of the 499 m1 templates with
@@ -492,8 +498,16 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   per-hop check refuses a wrong width whatever the count), and no census or hand row was seen to lose a flat call by
   it; since the one-count rule (2026-12-17) a hand term does, pinned by
   `gate/reach/tests.rs#a_lambda_of_one_binder_lowers_an_equal_heads_other_occurrence`: a head lambda written twice,
-  handed a lambda of two binders at one occurrence and of one binder at the other, calls both nested. Trigger: a census, corpus or template term that nests a call because an equal lambda elsewhere is used otherwise. Evidence: the spec's
-  Design, pass 1 (`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`), read 2026-12-15.
+  handed a lambda of two binders at one occurrence and of one binder at the other, calls both nested. Counted with a scan keyed by occurrence (2026-12-17): a closure would be read at another count in 0 of 1803 census
+  terms, 0 of 1079 h2 templates, 20 of 3312 m1 templates (all 20 install rewritten today), 2 of 2141 generated terms, and in
+  all 6 generated terms still declined (the entry "What the one-count rule still declines"); whether occurrence keys
+  would compile those 6 is not known, since the walk reads by hash. A build has two costs the count does not show: the
+  scan cannot use the walk's positions (they depend on its counts), so it needs its own occurrence table the walk
+  follows, and the node count is then bounded by scan steps, not by the store, so node creation must be charged.
+  Trigger: a census or corpus term that nests a call, or is declined, because an equal lambda elsewhere is used
+  otherwise. Evidence: the spec's Design, pass 1
+  (`docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`), read 2026-12-15; `docs/tier-cycle/`,
+  "The fold step (2026-12-11)", the paragraph on the built rule on the corpora (run `2026-12-17-grouping-p3-occ`).
   Status: parked.
 - **The marks' over-refusals** - what: `kinds_agree` refuses a class that holds
   a number and a closure even when the mix sits behind a dead branch (an `if` on a constant condition with a number on

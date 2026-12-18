@@ -1,0 +1,28 @@
+file	m1gen-1-374	{"arg:1>2": 3, "arg:1>3": 1}
+file	m1gen-1-943	{"arg:1>2": 5, "arg:1>3": 1}
+file	m1gen-2-86	{"arg:1>2": 3, "arg:1>3": 1}
+file	m1gen-2-208	{"arg:1>2": 8}
+file	m1gen-2-274	{"arg:1>2": 4, "arg:1>3": 1}
+file	m1gen-2-411	{"arg:1>2": 1, "arg:1>3": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/flat	{"arg:1>2": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/flat-capture	{"arg:1>2": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/if-returns-lams	{"arg:1>2": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/let-then-lam	{"arg:1>2": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/pap-of-flat	{"arg:1>2": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/eta-reduced	{"arg:1>2": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/id-call	{"arg:1>2": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/if-of-flat-and-nested	{"arg:1>2": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/rec-flat	{"arg:1>2": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/rec-then-pap	{"arg:1>2": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/lam-returning-rec-pap	{"arg:1>2": 1}
+m1tpl	known-head-over-and-pap-same-text/id-call/captured-closure	{"arg:1>2": 1}
+m1tpl	known-head-pap-and-value/id-call/flat	{"arg:1>2": 1}
+m1tpl	known-head-pap-and-value/id-call/flat-capture	{"arg:1>2": 1}
+m1tpl	known-head-pap-and-value/id-call/pap-of-flat	{"arg:1>2": 1}
+m1tpl	known-head-pap-and-value/id-call/eta-reduced	{"arg:1>2": 1}
+m1tpl	known-head-pap-and-value/id-call/id-call	{"arg:1>2": 2}
+m1tpl	known-head-pap-and-value/id-call/rec-flat	{"arg:1>2": 1}
+m1tpl	known-head-pap-and-value/id-call/captured-closure	{"arg:1>2": 1}
+m1tpl	eta-expanded-param/id-call/id-call	{"arg:1>2": 1}
+t3	t3-21-1837	{"arg:1>2": 1}
+t3	t3-21-2928	{"arg:1>2": 1}

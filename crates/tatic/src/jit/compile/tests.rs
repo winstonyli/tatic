@@ -830,3 +830,23 @@ fn a_mixed_arity_unary_module_nests_a_four_argument_call() {
     assert!(reach.nested.iter().flatten().all(|&n| n), "{m:?}");
     assert_eq!(widest_unknown_call(&m), 1, "{m:?}");
 }
+
+/// A `Rec` handed bare beside its own eta wrapper is declined: the term as written does not compile, and expanding the
+/// bare `Rec` gives the wrapper the base already holds, which `expand_recs` refuses (the checker would contract both).
+/// With both bare, or the second `Rec` another one, the term as written does not compile either and its expansion does.
+#[test]
+fn a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined() {
+    let rec = |bound: u32| format!("(rec r (a b) (if (lt 0 a) (if (lt a {bound}) (r (sub a 1) (add b a)) b) (add b x)))");
+    let wrapped = format!("(lam (u v) ({} u v))", rec(5));
+    let term = |a: &str, b: &str| format!("(lam (x) (let (ap (lam (f) (f x 1))) (add (ap {a}) (ap {b}))))");
+    for (a, b, compiles) in [(wrapped.clone(), rec(5), false), (rec(5), rec(5), true), (wrapped, rec(6), true)] {
+        let mut s = TermStore::new();
+        let h = source(&mut s, &term(&a, &b));
+        assert!(try_compile(&s, h).is_none(), "{a} {b}: not read as written");
+        assert_eq!(crate::jit::specialise::expand_recs(&s, h).is_some(), compiles, "{a} {b}");
+        match compile_specialised_why(&s, h) {
+            Ok(c) => assert!(compiles && c.specialised.is_some(), "{a} {b}"),
+            Err(d) => assert!(!compiles && matches!(d, Decline::Outside), "{a} {b}: {d:?}"),
+        }
+    }
+}

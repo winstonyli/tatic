@@ -1,0 +1,27 @@
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index da807ee4..15eaaa2e 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -12,3 +12,5 @@ mod loop_form;
+ mod toy_table;
+ mod replay;
+ mod closure_containment;
++mod t3_gen;
++mod m1_gen;
+diff --git a/crates/tatic/src/gate/tests/t3_gen.rs b/crates/tatic/src/gate/tests/t3_gen.rs
+index cc53adbc..ab1d6d1c 100644
+--- a/crates/tatic/src/gate/tests/t3_gen.rs
++++ b/crates/tatic/src/gate/tests/t3_gen.rs
+@@ -534,7 +534,11 @@ fn t14_arms() {
+                 if std::env::var_os("TATIC_T14_ECHO").is_some() {
+                     eprintln!("armsterm\t{i}\t{src}");
+                 }
+-                note(pipe_src(&src, false), pipe_src(&src, true), &|| src.clone());
++                let (a, b) = (pipe_src(&src, false), pipe_src(&src, true));
++                if a.starts_with("ok") && !b.starts_with("ok") {
++                    println!("armslost6\t{seed}\t{i}\t{a}\t{b}\t{src}");
++                }
++                note(a, b, &|| src.clone());
+             }
+         }
+         "m1tpl" => {

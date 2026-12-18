@@ -1311,15 +1311,16 @@ The one-count rule, built (m1, 2026-12-17; decision i1). Mode 1's lambda half is
 it is handed to, so the other values the node holds are read at one too. A lambda of more binders says nothing,
 since it can be read at fewer (mode 2's cost above). Mode 1's other half, a `Rec` saying its chain, is cut: with
 it off, the 75, the 3312 m1 and the 1079 h2 templates fall in the same categories and the probe's 122 hand,
-corpus and shape modules are byte-identical (`2026-12-17-grouping-m1-norec`, a mode 6), and no test could pin it.
+corpus and shape modules are byte-identical (`2026-12-17-grouping-m1-norec`, a mode 6), and no test could pin it
+(mode 6, by its results, kept a `Rec` of one binder, which the built rule does not: the paragraph on the built rule on the corpora, below).
 The rule has a cost through the shared use nodes: one head lambda written twice is one node, so a lambda of one
-binder handed to one occurrence ungroups the call of the other (`PARKED.md`, "Use nodes keyed by the lambda's hash"; no census, template or
-probe row shows it). It is pinned by
+binder handed to one occurrence ungroups the call of the other (`PARKED.md`, "Use nodes keyed by the lambda's hash"; no census
+row shows it; counted over the corpora below). It is pinned by
 `gate/reach/tests.rs#a_lambda_of_one_binder_handed_to_a_node_lowers_it_to_one` and
 `#a_lambda_of_one_binder_lowers_an_equal_heads_other_occurrence`, and the suite passes with no other test changed
 (`2026-12-17-grouping-m1-suite2`). Mode 1 and the `Rec` leaf's count were run together on the throwaway tree, off
 against on (a mode 5 that is modes 1 and 4, and the mode 6 above, `matches!` edits to the j tree, not saved as a
-patch; `2026-12-17-grouping-m1-both`, `-m1-census`; the built rule itself ran in the suite only):
+patch; `2026-12-17-grouping-m1-both`, `-m1-census`; the built rule itself ran in the suite only, until the p runs below):
 
 - All 75 lost terms are `Accepted`, installed and equal to `eval` (27 as written, 48 rewritten; 48 are read as
   written, the other 27 through their expansion).
@@ -1334,6 +1335,48 @@ patch; `2026-12-17-grouping-m1-both`, `-m1-census`; the built rule itself ran in
 
 A `Rec` called short of its chain keeps no shape, by decision (l1, 2026-12-17; `PARKED.md`, "A literal `Rec` called short of its chain has no shape"). What is still declined:
 `PARKED.md`, "What the one-count rule still declines".
+
+The built rule on the corpora (p, 2026-12-17). The harness was ported once to the tree as built (8cb38a73;
+`docs/runs/2026-12-17/patches/grouping-p-probe.patch`, both arms the built tree), so the numbers above no longer rest
+on the throwaway switch alone:
+
+- Same as mode 5 (`2026-12-17-grouping-p2-built`): the 75 (27 as written, 48 rewritten, all `Accepted`, installed and
+  equal to `eval`), the 3312 m1 templates and the 3000 generated terms fall in the same categories; the 30 names of
+  `docs/runs/2026-12-16/k-moved-templates.tsv` install rewritten; the census replay's 1806 rows and the probe's 3725
+  wat files are byte-identical to mode 5's, and containment has 0 violations. No term is bad.
+- Not the same: 4 of the 1079 h2 templates that modes 5 and 6 compiled (rewritten, installed) are declined `Outside`
+  as built (488 declined against 484). The built rule says one for a lambda only; the prototype's lambda half said it
+  for a `Rec` of one binder too (an inference from the results below: the mode edits were not saved). The three of
+  the 4 the prototype printed hand a `Rec` of one binder to a
+  parameter that also holds a `Rec` of three. So the sentence above that the `Rec` half is cut without a category
+  moving is true of mode 6, which kept the one-binder `Rec`, and not of the built rule. With the built rule widened
+  to a `Rec` of one binder (an environment switch on the ported tree, `2026-12-17-grouping-p2-rec1`), the 4 compile
+  again and nothing else moves: the 75, the m1 templates and the generated terms keep their categories, the census
+  replay and the 3725 wat files are byte-identical to the built tree's, and containment has 0 violations. Not built:
+  `PARKED.md`, "What the one-count rule still declines".
+- The 6 generated terms S3 lost were recovered by rerunning the arms tree with each lost term printed
+  (`2026-12-17-grouping-p4-six2`; `docs/runs/2026-12-17/p4-six-terms.tsv`; the first try, `-p4-six`, ran no test: the
+  saved arms patch leaves out the two `mod` lines of `gate/tests.rs`, added with the print by
+  `docs/runs/2026-12-17/patches/grouping-arms-six.patch`). All 6 are still declined `Outside` as built
+  (`2026-12-17-grouping-p3-occ`) and with the widened rule (`-p2-rec1`). As written each stops in the walk at a call
+  `classify` gives no shape (`-p3-occ`; each holds a `Rec` of two or more binders, and a `Rec` called short of its
+  chain is the likely call, not shown); its expansion,
+  of the source and of the specialised base alike (`docs/runs/2026-12-17/p4-six-expansions.tsv`), stops at the
+  per-hop check (`2026-12-17-grouping-p4-expanded`).
+- The one declined template, `eta-expanded-param/rec-flat/rec-flat`, hands one `Rec` to a parameter twice, once bare
+  and once inside its own eta wrapper. Expanding the bare one gives the wrapper the base already holds, and
+  `expand_recs` refuses a base that holds an expansion's redex. With both bare, or the second `Rec` differing in one
+  literal, the expansion compiles (`jit/compile/tests.rs#a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined`).
+  Left declined by decision (o1, 2026-12-17).
+- How often the shared use nodes cost a count (`2026-12-17-grouping-p3-occ`). The ported scan can key its nodes by
+  occurrence instead of by hash; the probe solves both and counts the terms where some argument or body a node
+  stands for would be read at another count (`scan.rs#resolve` of the two values). It finds the pinned hand term (a scratch run, not recorded).
+  None of the 1803 census terms it scans (of 1806) has one, and none of the 1079 h2 templates; 20 of the 3312 m1
+  templates do (12 of the site `known-head-over-and-pap-same-text` and 7 of `known-head-pap-and-value`, both written
+  to put one head at two occurrences, and 1 of `eta-expanded-param`; all 20 install
+  rewritten), 2 of the 2141 generated terms it scans (of 3000), and all 6 of the lost generated terms, in their
+  source's expansion too (`docs/runs/2026-12-17/p3-wider.tsv`; the expansions in `2026-12-17-grouping-p4-expanded`). A wider count is not a gained call: the walk still
+  reads by hash, so whether occurrence keys would compile the 6 is not known.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
