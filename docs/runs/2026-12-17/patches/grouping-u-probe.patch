@@ -1,0 +1,104 @@
+Applies after grouping-s-probe.patch on 0dcad395 (resolve its Less arm of scan_args to the built line): the j probe prints a NotCovered verdict's reason (jnc), and a throwaway greedy reducer test over one failing term (zz_reduce) with the two hand terms of u3 (zz_u3).
+diff --git a/crates/tatic/src/gate/reach/tests.rs b/crates/tatic/src/gate/reach/tests.rs
+index c58c62fd..001f4202 100644
+--- a/crates/tatic/src/gate/reach/tests.rs
++++ b/crates/tatic/src/gate/reach/tests.rs
+@@ -410,3 +410,82 @@ fn a_known_lambda_called_short_of_its_chain_says_one_to_its_result() {
+     assert!(reads(term));
+     assert_eq!(wide(term), Some(vec![3]));
+ }
++
++#[derive(Clone, Debug)]
++enum Zx { A(String), L(Vec<Zx>) }
++fn zparse(t: &[u8], i: &mut usize) -> Zx {
++    while t[*i] == b' ' { *i += 1; }
++    if t[*i] == b'(' {
++        *i += 1;
++        let mut v = vec![];
++        loop {
++            while t[*i] == b' ' { *i += 1; }
++            if t[*i] == b')' { *i += 1; return Zx::L(v); }
++            v.push(zparse(t, i));
++        }
++    }
++    let st = *i;
++    while t[*i] != b' ' && t[*i] != b')' && t[*i] != b'(' { *i += 1; }
++    Zx::A(String::from_utf8(t[st..*i].to_vec()).unwrap())
++}
++fn zshow(x: &Zx) -> String { match x { Zx::A(a) => a.clone(), Zx::L(v) => format!("({})", v.iter().map(zshow).collect::<Vec<_>>().join(" ")) } }
++fn zcount(x: &Zx) -> usize { match x { Zx::A(_) => 1, Zx::L(v) => 1 + v.iter().map(zcount).sum::<usize>() } }
++fn zat(x: &Zx, k: &mut usize, target: usize, rebuild: &dyn Fn(&Zx) -> Vec<Zx>) -> Vec<Zx> {
++    let me = *k; *k += 1;
++    if me == target { return rebuild(x); }
++    if let Zx::L(v) = x {
++        for (j, c) in v.iter().enumerate() {
++            let before = *k;
++            let sub = zat(c, k, target, rebuild);
++            if target >= before && target < *k {
++                return sub.into_iter().map(|n| { let mut w = v.clone(); w[j] = n; Zx::L(w) }).collect();
++            }
++        }
++    }
++    vec![]
++}
++fn zwhy(t: &str) -> Option<String> {
++    unsafe { std::env::set_var("TATIC_J_SITES", "1") }
++    let mut s = TermStore::new();
++    let h = parse(&mut s, t).ok()?;
++    super::STAGE.with(|c| c.set("-"));
++    super::WHY.with(|c| c.borrow_mut().clear());
++    if closures(&s, h).is_some() { return None; }
++    (super::STAGE.with(|c| c.get()) == "sites").then(|| super::WHY.with(|c| c.borrow().clone()))
++}
++fn zprop(t: &str) -> bool {
++    zwhy(t).is_some_and(|w| w.contains("hop_args=2") && w.contains(", 1, false, Some(1)") && w.contains(", 2, false, Some(2)"))
++}
++#[test]
++fn zz_reduce() {
++    let src = "(lam (v0) ((let (v1 (let (v1 (if (le v0 -3) v0 ((let (v1 (let (v1 (lam (v1) v0)) (add (v1 v0) (v1 v0)))) (let (v2 ((rec v2 (v3) (if (le v3 0) (lam (v4) v0) (lam (v4) v1))) (if (lt 3 v0) 3 v0) (lam (v2) v2))) (lam (v3) -2))) (if (le v0 v0) ((let (v1 (add ((let (v1 (lam (v1) 0)) (lam (v2) v0)) (let (v1 (lam (v1) (v1 (add -1 v0) 0))) (add (v1 (if (le 2 v0) (lam (v2 v3) v3) (lam (v2 v3) v3))) (v1 (if (lt v0 v0) (lam (v2 v3) -1) (lam (v2) (if (eq v2 v0) (lam (v3) v2) (lam (v3) v3)))))))) (let (v1 (lam (v1) v0)) (v1 (v1 3))))) (if (eq v1 3) (lam (v2 v3 v4) -1) (lam (v2) (if (le v0 v1) (lam (v3 v4) v3) (lam (v3 v4) v0))))) (add v0 v0) (if (le v0 v0) 4 v0) 3) -2)))) (let (v2 (if (eq v1 4) (lam (v2) v2) (lam (v2) v2))) (let (v3 (if (lt v1 v1) (lam (v3) (if (eq 1 v3) (lam (v4 v5) v3) (lam (v4 v5) -2))) (lam (v3 v4 v5) 0))) (let (v4 (lam (v4) (v3 (add (if (lt v0 v1) (let (v5 (add ((let (v5 (v3 v1 v1 -2)) (lam (v6 v7) v5)) 1 v0) ((let (v5 (add ((let (v5 (add 1 v0)) (lam (v6) 2)) v4) (let (v5 (let (v5 (v2 v0)) (lam (v6) 2))) (v5 (add (if (lt v4 3) v0 v0) ((let (v6 (mul v4 4)) (if (lt v4 3) (lam (v7) v0) (lam (v7) v0))) 4)))))) (lam (v6) 2)) -1))) v1) (let (v5 (add ((let (v5 (v3 v1 v1 -2)) (lam (v6 v7) v5)) 1 v0) ((let (v5 (add ((let (v5 (add 1 v0)) (lam (v6) 2)) v4) (let (v5 (let (v5 (v2 v0)) (lam (v6) 2))) (v5 (add (if (lt v4 3) v0 v0) ((let (v6 (mul v4 4)) (if (lt v4 3) (lam (v7) v0) (lam (v7) v0))) 4)))))) (lam (v6) 2)) -1))) -1)) (let (v5 (if (lt v0 v1) (lam (v5) v1) (lam (v5) -1))) (v5 v1))) (v2 -2) (v3 2 v0 v1)))) (add (v4 -1) (v4 (v2 4)))))))) (let (v2 (if (lt 3 v1) 3 v1)) (lam (v3) ((rec v4 (v5 v6) (if (le v5 0) (let (v7 (let (v7 (add v5 v0)) (add v7 v7))) v7) (v6 (add (v6 (if (eq v0 v0) v5 v5) (v6 v0 2)) (add (v6 1 4) -5)) (v6 (v6 (v6 v5 v5) (v6 v5 v5)) (v4 (sub v5 1) (if (le v0 v0) (lam (v7 v8) v8) (lam (v7 v8) v8))))))) v2 v3)))) (lam (v1) (let (v2 ((let (v2 (lam (v2 v3) 0)) (lam (v3) v1)) (let (v2 (lam (v2 v3) v1)) (let (v3 (lam (v3) (v2 (v2 v0 v3) (if (le v1 v3) v1 v3)))) (add (v3 (let (v4 (lam (v4) (v4 (add v1 -3) -2 v1))) (add (v4 (if (le v1 v1) (lam (v5) (if (eq v5 v1) (lam (v6 v7) v5) (lam (v6 v7) 2))) (lam (v5 v6 v7) v1))) (v4 (if (le 4 v1) (lam (v5 v6 v7) v1) (lam (v5) (let (v6 (v2 4 v0)) (lam (v7 v8) v1)))))))) (v3 (v2 v0 v0))))))) (if (lt 3 v1) (lam (v3) -3) (lam (v3) 3))))))";
++    let mut cur = zparse(src.as_bytes(), &mut 0);
++    eprintln!("zzwhy {:?}", zwhy(&zshow(&cur)));
++    assert!(zprop(&zshow(&cur)));
++    let rebuild = |x: &Zx| -> Vec<Zx> {
++        let mut out = vec![Zx::A("0".into()), Zx::A("v0".into())];
++        if let Zx::L(v) = x { out.extend(v.iter().skip(1).cloned()); if v.len() > 2 { for j in 1..v.len() { let mut w = v.clone(); w.remove(j); out.push(Zx::L(w)); } } }
++        out
++    };
++    loop {
++        let n = zcount(&cur);
++        let mut better = None;
++        'o: for target in 1..n {
++            for c in zat(&cur, &mut 0, target, &rebuild) {
++                if zcount(&c) < n && std::panic::catch_unwind(|| zprop(&zshow(&c))).unwrap_or(false) { better = Some(c); break 'o; }
++            }
++        }
++        match better { Some(c) => cur = c, None => break }
++    }
++    eprintln!("zzmin {}", zshow(&cur));
++    eprintln!("zzwhy {:?}", zwhy(&zshow(&cur)));
++}
++#[test]
++fn zz_u3() {
++    for t in [
++        "(lam (x) ((lam (h) ((rec r (i g) (if (le i 0) (g x 1) (r (sub i 1) (lam (a b) (add a b))))) 2 h)) (lam (a) (if (le a 0) (lam (b) (add b a)) (lam (b) (sub b a))))))",
++        "(lam (x) ((rec r (i g) (if (le i 0) (g x 1) (r (sub i 1) (lam (a b) (add a b))))) 2 (lam (a) (if (le a 0) (lam (b) (add b a)) (lam (b) (sub b a))))))",
++    ] {
++        eprintln!("zzu3 reads={} why={:?}", reads(t), zwhy(t).map(|w| w.chars().skip(7).take(110).collect::<String>()));
++    }
++}
+diff --git a/crates/tatic/src/gate/tests/t3_gen.rs b/crates/tatic/src/gate/tests/t3_gen.rs
+index b5c828d8..eac84fa6 100644
+--- a/crates/tatic/src/gate/tests/t3_gen.rs
++++ b/crates/tatic/src/gate/tests/t3_gen.rs
+@@ -797,7 +797,10 @@ fn j_probe() {
+                     let verdict = match v {
+                         crate::gate::Verdict::Accepted => "Accepted",
+                         crate::gate::Verdict::Rejected(..) => "REJECTED",
+-                        crate::gate::Verdict::NotCovered(_) => "NotCovered",
++                        crate::gate::Verdict::NotCovered(ref why) => {
++                            println!("jnc	{}", why.chars().take(300).collect::<String>());
++                            "NotCovered"
++                        }
+                     };
+                     let (mut ins, mut ind, mut calls) = (0u64, 0u64, 0u64);
+                     let recs = c.frag.records();

@@ -7,8 +7,9 @@
 //! ordered by `meet`. The scan gives each node its own uses' count (its atom) and the nodes it is passed on to (its
 //! dependencies): an argument of a literal head (or of a self call) goes to that head's parameter, a body's value to its
 //! result node, a saturated call's value to the call's context, an over-applied call's result meets the arguments left
-//! over, a call short of the head's chain says `1` to the head's result, and a lambda used as a value, whose callers it does not see, meets `1` in all its nodes (and a lambda or `Rec`
-//! of one binder says `1` to the node it goes to). `UseCounts::solve`
+//! over, a call short of the head's chain says `1` to the head's result, and a lambda used as a value, whose callers
+//! it does not see, meets `1` in all its nodes (and a lambda or `Rec` of one binder says `1` to the node it goes to).
+//! `UseCounts::solve`
 //! takes the greatest solution with a worklist (a node whose value moved lowers the nodes that depend on it), so a cycle
 //! of passes-on (a `Rec` handing its parameters back swapped) keeps the meet of its atoms. Nodes are keyed by the
 //! lambda's hash, so every occurrence of one lambda shares them (two calls of one head over-applied by different counts
@@ -146,7 +147,8 @@ impl Slots<'_> {
     ///   standing for an `If`'s arm, takes that head's parameter `j`'s count, the body's result's, or the `If`'s own
     ///   context's: its node depends on that node (the closure it holds is used as that node's uses call it);
     /// * a call of a known head `g` of `m` parameters: its arguments go to `g`'s parameters, and its value to `g`'s result
-    ///   node when saturated (`n == m`), or meets `n - m` when over-applied; `g`'s result node takes its context's count;
+    ///   node when saturated (`n == m`), or meets `n - m` when over-applied; `g`'s result node takes its context's count,
+    ///   and meets `1` when the call is short of the chain (`n < m`);
     /// * a lambda used as a value has callers the scan does not see: its parameters and result meet `1`; a lambda or `Rec` of one
     ///   binder that goes to a node can be read at one parameter only, so the node meets `1` and the other values it
     ///   holds are read at one too (a lambda of more binders, which can be read at fewer, says nothing: it would cost a
@@ -217,7 +219,8 @@ impl Slots<'_> {
         if let Some((g, m)) = head {
             let res = self.uses.node(g, RESULT);
             match args.len().cmp(&m) {
-                // what is left of the chain is a closure the scan does not follow, and neither what its body returns
+                // a call short of the chain (a self call too) leaves a closure the scan does not follow, so it does not
+                // see how the body's value is used either
                 std::cmp::Ordering::Less => self.uses.flow(res, UNKNOWN),
                 std::cmp::Ordering::Equal => self.uses.flow(res, ctx),
                 std::cmp::Ordering::Greater => self.uses.flow(res, Ctx::Count(args.len() - m)),

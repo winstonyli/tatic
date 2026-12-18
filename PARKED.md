@@ -459,17 +459,18 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   3000 typed generated terms that had compiled through the `I` curry: a class that holds closures of two counts
   is refused. With the scan's one-count rule (2026-12-17) all 75 compile (`Accepted`, installed; 27 of them through their expansion). Still declined:
   (1) the 6 generated terms (`docs/runs/2026-12-17/p4-six-terms.tsv`): each stops as written in the walk at a call without a shape
-  (likely a `Rec` called short of its chain), and its expansion at the per-hop check. For 5 of them the cause is
-  that the scan says nothing of the result of a known lambda called short of its chain; with that result said to be
-  used in an unknown way (a switch, not built) all 5 are read, 2 are installed and 3 are `NotCovered` (two at the
-  work cap), and nothing else in the corpora moves; the sixth, `m1gen-2-86`, mixes closures of one and two binders
-  under a call of two arguments; (2) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
+  (likely a `Rec` called short of its chain), and its expansion stopped at the per-hop check. Since the scan says
+  one to the result of a known lambda called short of its chain (t1, 2026-12-17), 5 of them are read through
+  their expansion: 2 are installed, 2 are `NotCovered` at the work cap (the entry "A gate budget of 2^25") and 1,
+  `m1gen-1-943`, because its module's calls form a cycle. The sixth, `m1gen-2-86`, is still declined: a lambda of
+  one binder is handed to a parameter that is passed on to a loop's parameter holding a lambda of two, and the
+  one does not travel along the pass-on; (2) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
   (o1, 2026-12-17): it hands one `Rec` bare beside its own eta wrapper, and `expand_recs` refuses a base that holds the
   expansion's redex (`jit/compile/tests.rs#a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined`). Why parked: no
   census, corpus, shape or hand row is among them. Trigger: a census or corpus term declined for a class of two
   counts. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraphs on the entry gates before S3, on
   the one-count rule and on the built rule on the corpora (runs `2026-12-17-grouping-p2-built`, `-p2-rec1`,
-  `-p3-occ`, `-p4-six2`, `-p4-expanded`, `-s2-built2`, `-s3-less`), 2026-12-17. Status: parked.
+  `-p3-occ`, `-p4-six2`, `-p4-expanded`, `-s2-built2`, `-s3-less`, `-t1-built`), 2026-12-17. Status: parked.
 - **A literal `Rec` called short of its chain has no shape** - what: `jit/shape.rs#classify` gives `Shape::OtherCall`
   to a `Rec` head given fewer arguments than its chain (`((rec r (i b) ..) 2)`), and the walk of the reading stops
   there, so the term is unread as written. Why parked: no term is lost to it alone: of the 499 m1 templates with
@@ -501,8 +502,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `gate/reach/tests.rs#a_lambda_of_one_binder_lowers_an_equal_heads_other_occurrence`: a head lambda written twice,
   handed a lambda of two binders at one occurrence and of one binder at the other, calls both nested. Counted with a scan keyed by occurrence (2026-12-17): a closure would be read at another count in 0 of 1803 census
   terms, 0 of 1079 h2 templates, 20 of 3312 m1 templates (all 20 install rewritten today), 2 of 2141 generated terms, and in
-  all 6 generated terms still declined (the entry "What the one-count rule still declines"); occurrence keys
-  do not get them read: with every lambda occurrence made textually unique by a value-keeping tag (no lambda is then
+  all 6 generated terms S3 lost (the entry "What the one-count rule still declines"); occurrence keys
+  did not get them read: with every lambda occurrence made textually unique by a value-keeping tag (no lambda is then
   met at two occurrences), each stops in the reading where it did, as written and in both expansions (run
   `2026-12-17-grouping-r1-tagged2`). A build has two costs the count does not show: the
   scan cannot use the walk's positions (they depend on its counts), so it needs its own occurrence table the walk

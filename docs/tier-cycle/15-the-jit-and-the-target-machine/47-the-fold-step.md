@@ -1400,17 +1400,30 @@ on the throwaway switch alone:
   `2026-12-17-grouping-s3-off`). In 5 of them a hop of one argument meets a class with closures counted at their
   whole chain: every member in `m1gen-1-374` (5 binders), `m1gen-1-943` (3) and `m1gen-2-274` (2), and two members
   of two binders beside members counted at one in `m1gen-2-208` and `m1gen-2-411`. Nothing told the scan those are
-  read one argument at a time. The scan says
-  nothing about the result of a known lambda called with fewer arguments than its chain
+  read one argument at a time. The scan said
+  nothing (until t1, below) about the result of a known lambda called with fewer arguments than its chain
   (`gate/reach/scan.rs#scan_args`, the `Less` arm). With that result said to be used in an unknown way, which counts it at one parameter (a switch,
   `TATIC_S_LESS`, in the same patch), both expansions of those 5 are read, and through the pipeline 2 of the 5
   (`m1gen-2-274`, `m1gen-2-411`) are `Accepted` and installed; 3 are read and `NotCovered`, two of them
-  (`m1gen-1-374`, `m1gen-2-208`) at the work cap and `m1gen-1-943` with no work counted (reason not looked at).
+  (`m1gen-1-374`, `m1gen-2-208`) at the work cap and `m1gen-1-943` before any work: its module's calls form a
+  cycle, which the gate does not cover (`gate.rs`, the verdict's text, printed in `2026-12-17-grouping-t1-built`).
   The sixth, `m1gen-2-86`, is another case and stays declined: a hop of two arguments meets a class of one closure
   counted at one and two counted at two. Nothing else moves under the switch (`2026-12-17-grouping-s3-less` against
   `-s2-built2`): the 75, the h2 and m1 templates and the 3000 generated terms keep their categories, the census
-  replay and the wat files are byte-identical, containment has 0 violations. Not built (`PARKED.md`, "What the
-  one-count rule still declines").
+  replay and the wat files are byte-identical, containment has 0 violations. Built since (t1, 2026-12-17): a call short of the head's chain says one to the
+  head's result (`gate/reach/tests.rs#a_known_lambda_called_short_of_its_chain_says_one_to_its_result`, a term
+  reduced from `m1gen-2-274`;
+  `jit/compile/tests.rs#a_generated_term_calling_a_known_lambda_short_of_its_chain_compiles_expanded`; suite
+  `2026-12-17-grouping-t1-suite`), and the built tree's corpora are the switch's (`2026-12-17-grouping-t1-built`
+  against `-s3-less`: same categories, replay and wat files byte-identical, containment 0 violations).
+- Why `m1gen-2-86` stays declined (u3; reduced with a throwaway greedy reducer,
+  `docs/runs/2026-12-17/patches/grouping-u-probe.patch`). A lambda of one binder says one only to the node it is
+  handed to. Here it is handed to a parameter that is then passed on as a loop's parameter, which also gets a
+  lambda of two binders and is called with two arguments: the loop's parameter hears nothing of the one, so the
+  lambda of two keeps its chain and the hop of two meets both. Handed to the loop directly the same pair is read;
+  through one more parameter it is not (two hand terms in the same patch, run in a scratch build, not recorded).
+  The nodes' dependencies run from a use back to what is passed to it; the one would have to travel the other way,
+  along the pass-on. Not built (`PARKED.md`, "What the one-count rule still declines").
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
