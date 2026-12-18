@@ -410,3 +410,12 @@ fn a_known_lambda_called_short_of_its_chain_says_one_to_its_result() {
     assert!(reads(term));
     assert_eq!(wide(term), Some(vec![3]));
 }
+
+/// A self call short of its chain is not a call the walk takes (only a saturated self call is one), so the term is not
+/// read: the short-call rule fires there too (the scan lowers the `Rec`'s result node), and changes nothing.
+#[test]
+fn a_self_call_short_of_its_chain_is_not_read() {
+    let term = |call: &str| format!("(lam (x) ((rec f (a b) (if (le a 0) b {call})) x 1))");
+    assert_eq!(wide(&term("(f (sub a 1) b)")), Some(vec![2]));
+    assert_eq!(wide(&term("(let (h (f (sub a 1))) (h b))")), None);
+}
