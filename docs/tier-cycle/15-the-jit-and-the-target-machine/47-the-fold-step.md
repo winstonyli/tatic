@@ -1307,7 +1307,7 @@ templates; `-j-probe2`: the 75 again with the walk's stop named, and six minimal
   written and 2824 rewritten in both (47 of those go from unread to read).
 
 The one-count rule, built (m1, 2026-12-17; decision i1). Mode 1's lambda half is now a rule of the scan
-(`gate/reach/scan.rs#scan`): a lambda of one binder, which can be read at one parameter only, says one to the node
+(`gate/reach/scan.rs#scan`): a lambda of one binder (a `Rec` of one binder too since q1, below), which can be read at one parameter only, says one to the node
 it is handed to, so the other values the node holds are read at one too. A lambda of more binders says nothing,
 since it can be read at fewer (mode 2's cost above). Mode 1's other half, a `Rec` saying its chain, is cut: with
 it off, the 75, the 3312 m1 and the 1079 h2 templates fall in the same categories and the probe's 122 hand,
@@ -1345,7 +1345,7 @@ on the throwaway switch alone:
   `docs/runs/2026-12-16/k-moved-templates.tsv` install rewritten; the census replay's 1806 rows and the probe's 3725
   wat files are byte-identical to mode 5's, and containment has 0 violations. No term is bad.
 - Not the same: 4 of the 1079 h2 templates that modes 5 and 6 compiled (rewritten, installed) are declined `Outside`
-  as built (488 declined against 484). The built rule says one for a lambda only; the prototype's lambda half said it
+  as built (488 declined against 484). The rule as first built said one for a lambda only; the prototype's lambda half said it
   for a `Rec` of one binder too (an inference from the results below: the mode edits were not saved). The three of
   the 4 the prototype printed hand a `Rec` of one binder to a
   parameter that also holds a `Rec` of three. So the sentence above that the `Rec` half is cut without a category
@@ -1380,7 +1380,20 @@ on the throwaway switch alone:
   to put one head at two occurrences, and 1 of `eta-expanded-param`; all 20 install
   rewritten), 2 of the 2141 generated terms it scans (of 3000), and all 6 of the lost generated terms, in their
   source's expansion too (`docs/runs/2026-12-17/p3-wider.tsv`; the expansions in `2026-12-17-grouping-p4-expanded`). A wider count is not a gained call: the walk still
-  reads by hash, so whether occurrence keys would compile the 6 is not known.
+  reads by hash.
+- Occurrence keys do not get the 6 read (r1, `2026-12-17-grouping-r1-tagged2`, the ported tree with the widened
+  rule as a switch). Instead of a walk that follows occurrences, each lambda occurrence of a term is made textually
+  unique by a tag that keeps its value (`docs/runs/2026-12-17/scripts/tag_occurrences.py`), and the probe above then
+  finds no lambda at two occurrences in any tagged term, so the hash-keyed reading of the tagged term is its
+  occurrence-keyed reading. Only the reading's stage is compared: the tagged terms do not compile (the builder
+  declines a tag form; not looked at). The 75 tagged stop in the reading where the 75 untagged do, term by term (48
+  read, 12 at the hop check, 15 at a call without a shape), so the tag adds no refusal of its own. The 6 tagged stop
+  where the 6 untagged do, by every route the pipeline has: as written at a call without a shape, and both
+  expansions of each at the per-hop check (`docs/runs/2026-12-17/p4-six-expansions-tagged.tsv`, 18 rows). What this
+  shows is for the tagged terms, which differ from the originals by the tags alone. A first tag form
+  (`2026-12-17-grouping-r1-tagged`) wrapped a body without a number in a dead `let`, whose head lambda holds no tag,
+  so sharing survived it in 5 of 12 expansions; that run's tagged terms did compile, and the pinned hand term's
+  nested call became a mix of nested and grouped under it.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

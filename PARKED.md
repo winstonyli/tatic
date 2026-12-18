@@ -497,8 +497,10 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `gate/reach/tests.rs#a_lambda_of_one_binder_lowers_an_equal_heads_other_occurrence`: a head lambda written twice,
   handed a lambda of two binders at one occurrence and of one binder at the other, calls both nested. Counted with a scan keyed by occurrence (2026-12-17): a closure would be read at another count in 0 of 1803 census
   terms, 0 of 1079 h2 templates, 20 of 3312 m1 templates (all 20 install rewritten today), 2 of 2141 generated terms, and in
-  all 6 generated terms still declined (the entry "What the one-count rule still declines"); whether occurrence keys
-  would compile those 6 is not known, since the walk reads by hash. A build has two costs the count does not show: the
+  all 6 generated terms still declined (the entry "What the one-count rule still declines"); occurrence keys
+  do not get them read: with every lambda occurrence made textually unique by a value-keeping tag (no lambda is then
+  met at two occurrences), each stops in the reading where it did, as written and in both expansions (run
+  `2026-12-17-grouping-r1-tagged2`). A build has two costs the count does not show: the
   scan cannot use the walk's positions (they depend on its counts), so it needs its own occurrence table the walk
   follows, and the node count is then bounded by scan steps, not by the store, so node creation must be charged.
   Trigger: a census or corpus term that nests a call, or is declined, because an equal lambda elsewhere is used

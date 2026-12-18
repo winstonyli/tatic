@@ -1,0 +1,4 @@
+hand-two	(lam (x) (add ((lam (f) (f x 1)) (lam (a b) (add a b))) ((lam (f) (f x 1)) (lam (a b) (sub a b)))))
+hand-one	(lam (x) (add ((lam (f) (f x 1)) (lam (a b) (add a b))) ((lam (f) (f x 1)) (lam (a) (if (lt 0 a) (lam (b) (add b a)) (lam (b) (sub b 1)))))))
+hand-two-tagged	(lam (x) (sub (add (add ((lam (f) (f x (sub (add 1 100001) 100001))) (lam (a b) (sub (add (add a b) 100002) 100002))) ((lam (f) (f x (sub (add 1 100003) 100003))) (lam (a b) (sub (add (sub a b) 100004) 100004)))) 100005) 100005))
+hand-one-tagged	(lam (x) (sub (add (add ((lam (f) (f x (sub (add 1 100006) 100006))) (lam (a b) (sub (add (add a b) 100007) 100007))) ((lam (f) (f x (sub (add 1 100008) 100008))) (lam (a) (if (sub (add (lt 0 a) 100011) 100011) (lam (b) (sub (add (add b a) 100009) 100009)) (lam (b) (sub (add (sub b 1) 100010) 100010)))))) 100012) 100012))
