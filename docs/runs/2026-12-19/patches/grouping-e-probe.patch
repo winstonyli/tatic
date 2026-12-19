@@ -1,0 +1,327 @@
+e1, e2 probe (throwaway, 2026-12-19): on cc46ca47 plus grouping-y-, -a-, -b- and -c-probe.patch of docs/runs/2026-12-18/patches (in that order); logs each pipeline call (vpipe, with the term's typing at its own parameter count, at the first of the counts 0 to 6 that types it, and at the fragment's arity as the engine checks it; vsp, vtc), the gate's verdict (vgate), a kinds decline (vkinds), what is under a Rec whose peel fails (sixth field of vdecl), the entry's own name apart (var-self-entry), and for a nested own-name decline the reading again with the own name seeded as its closure and the probe's own cycle test over that reading's call edges (vself). Throwaway, never merged.
+diff --git a/crates/tatic/src/gate.rs b/crates/tatic/src/gate.rs
+index f5d53e9c..df9e7e1c 100644
+--- a/crates/tatic/src/gate.rs
++++ b/crates/tatic/src/gate.rs
+@@ -433,6 +433,18 @@ pub fn gate(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment)
+ 
+ /// `gate` with the work cap `budget` (the census replay's, `gate/tests/replay.rs`, takes a larger or smaller one).
+ pub fn gate_within(budget: u64, table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
++    let v = gate_within0(budget, table, store, h, frag);
++    if std::env::var_os("TATIC_V_LOG").is_some() {
++        let line = match &v {
++            Verdict::Accepted => "Accepted".to_string(),
++            Verdict::Rejected(l, m) => format!("Rejected\t{l:?}\t{m}"),
++            Verdict::NotCovered(m) => format!("NotCovered\t{m}"),
++        };
++        eprintln!("vgate\t{h}\t{}", line.chars().take(160).map(|c| if c == char::from(10u8) { ' ' } else { c }).collect::<String>());
++    }
++    v
++}
++fn gate_within0(budget: u64, table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Verdict {
+     scoped(|| {
+         within_work(budget, || match build(table, store, h, frag) {
+             Err(v) => v,
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 4b8df434..454d20cf 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -245,7 +245,12 @@ pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
+         let out = (|| {
+             let (mut fl, positions, nest) = classes(store, entry)?;
+             STAGE.with(|c| c.set("kinds"));
+-            fl.kinds_agree()?;
++            if fl.kinds_agree().is_none() {
++                if vlog() {
++                    eprintln!("vkinds	{entry}");
++                }
++                return None;
++            }
+             STAGE.with(|c| c.set("ok"));
+             Some(reach(fl, positions, &nest))
+         })();
+@@ -265,6 +270,83 @@ pub(crate) fn h4() -> u8 {
+ }
+ thread_local! { pub(crate) static WHYD: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") }; }
+ pub(crate) fn dwhy<T>(l: &'static str) -> Option<T> { WHYD.with(|c| if c.get().is_empty() { c.set(l) }); None }
++thread_local! { pub(crate) static SELFV: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
++thread_local! { pub(crate) static SELFN: std::cell::Cell<usize> = const { std::cell::Cell::new(0) }; }
++thread_local! { pub(crate) static ENTRY: std::cell::Cell<Option<Hash>> = const { std::cell::Cell::new(None) }; }
++thread_local! { pub(crate) static WHYX: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
++pub(crate) fn vlog() -> bool { std::env::var_os("TATIC_V_LOG").is_some() && !SELFV.with(|c| c.get()) }
++fn mentions(store: &TermStore, t: Hash, d: u32, memo: &mut HashMap<(Hash, u32), bool>) -> bool {
++    if let Some(&b) = memo.get(&(t, d)) { return b; }
++    let b = tatic_kernel::grow(|| match store.resolve(t) {
++        Term::Var(i) => *i == d,
++        Term::Lit(_) => false,
++        Term::Prim(_, a, b) => mentions(store, *a, d, memo) || mentions(store, *b, d, memo),
++        Term::If(c, a, b) => mentions(store, *c, d, memo) || mentions(store, *a, d, memo) || mentions(store, *b, d, memo),
++        Term::App(a, b) => mentions(store, *a, d, memo) || mentions(store, *b, d, memo),
++        Term::Abs(b) | Term::Rec(b) => mentions(store, *b, d + 1, memo),
++    });
++    memo.insert((t, d), b);
++    b
++}
++fn variant(store: &TermStore, t: Hash) -> &'static str {
++    match store.resolve(t) { Term::Var(_) => "Var", Term::Lit(_) => "Lit", Term::Prim(..) => "Prim", Term::If(..) => "If", Term::App(..) => "App", Term::Abs(_) => "Abs", Term::Rec(_) => "Rec" }
++}
++/// e1 (throwaway): `dwhy` at a failed `peel` of `h`, with what is under the `Rec`, whether it names itself, whether it is the entry.
++pub(crate) fn dwhy_rec<T>(l: &'static str, store: &TermStore, h: Hash, role: &str) -> Option<T> {
++    WHYD.with(|c| if c.get().is_empty() {
++        c.set(l);
++        let top = ENTRY.with(|e| e.get()) == Some(h);
++        let info = match store.resolve(h) {
++            Term::Rec(inner) => format!("under={} self={} top={top} role={role}", variant(store, *inner), mentions(store, *inner, 0, &mut HashMap::new())),
++            _ => format!("notrec={} top={top} role={role}", variant(store, h)),
++        };
++        WHYX.with(|x| *x.borrow_mut() = info);
++    });
++    None
++}
++/// e2 (throwaway): the reading of `entry` with a nested `Rec`'s own name read as its closure: where it stops next, or whether its calls form a cycle.
++fn self_probe(store: &TermStore, entry: Hash) -> String {
++    SELFN.with(|c| c.set(0));
++    let Some((mut fl, _p, nest)) = classes(store, entry) else {
++        return format!("decl:{}:{}\tselfreads={}", STAGE.with(|c| c.get()), WHYD.with(|c| c.get()), SELFN.with(|c| c.get()));
++    };
++    let n = SELFN.with(|c| c.get());
++    if fl.kinds_agree().is_none() {
++        return format!("kinds\tselfreads={n}");
++    }
++    let members = fl.members();
++    let mut edges: Vec<BTreeSet<usize>> = vec![BTreeSet::new(); fl.fns.len()];
++    for w in 0..fl.fns.len() {
++        edges[w].extend(fl.calls[w].iter().map(|g| g + 1));
++        for ev in fl.events[w].clone() {
++            let head = match ev {
++                Event::Hop(s, j) if nest[s] => if j == 0 { fl.sites[s].head } else { fl.sites[s].hops[j - 1] },
++                Event::Done(s) if !nest[s] => fl.sites[s].head,
++                _ => continue,
++            };
++            let root = fl.find(head);
++            if let Some(ms) = members.get(&root) { edges[w].extend(ms.iter().map(|g| g + 1)); }
++        }
++        edges[w].remove(&w);
++    }
++    // 0 unseen, 1 on the path, 2 done (iterative, the order `call_cycle` takes)
++    let mut state = vec![0u8; edges.len()];
++    let mut cyclic = false;
++    'all: for k in 0..edges.len() {
++        if state[k] != 0 { continue; }
++        let mut stack = vec![(k, edges[k].iter().copied().collect::<Vec<_>>())];
++        state[k] = 1;
++        while let Some((u, rest)) = stack.last_mut() {
++            match rest.pop() {
++                None => { state[*u] = 2; stack.pop(); }
++                Some(j) if state[j] == 1 => { cyclic = true; break 'all; }
++                Some(j) if state[j] == 0 => { state[j] = 1; stack.push((j, edges[j].iter().copied().collect())); }
++                Some(_) => {}
++            }
++        }
++    }
++    format!("{}\tselfreads={n}\tfns={}", if cyclic { "cyclic" } else { "acyclic" }, fl.fns.len())
++}
+ thread_local! { pub(crate) static STAGE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("-") }; }
+ #[cfg(test)]
+ thread_local! { pub(crate) static P3: std::cell::RefCell<Option<Vec<(Hash, usize, u32, usize)>>> = const { std::cell::RefCell::new(None) }; }
+@@ -310,14 +392,21 @@ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<
+     let mut low: Vec<((Hash, usize), usize)> = vec![];
+     let mut steps = 0;
+     let mut tries = 0;
+-    if std::env::var_os("TATIC_V_LOG").is_some() {
++    if vlog() {
+         eprintln!("vread");
+     }
+     loop {
+-    STAGE.with(|c| c.set("pre")); WHYD.with(|c| c.set(""));
++    STAGE.with(|c| c.set("pre")); WHYD.with(|c| c.set("")); WHYX.with(|x| x.borrow_mut().clear()); ENTRY.with(|e| e.set(Some(entry)));
+     let Some((mut fl, positions)) = read_low(store, entry, &low, steps) else {
+-        if std::env::var_os("TATIC_V_LOG").is_some() {
+-            eprintln!("vdecl\t{}\t{tries}\t{entry}\t{}", STAGE.with(|c| c.get()), WHYD.with(|c| c.get()));
++        if vlog() {
++            let why = WHYD.with(|c| c.get());
++            eprintln!("vdecl\t{}\t{tries}\t{entry}\t{why}\t{}", STAGE.with(|c| c.get()), WHYX.with(|x| x.borrow().clone()));
++            if tries == 0 && why == "var-self" {
++                SELFV.with(|c| c.set(true));
++                let r = self_probe(store, entry);
++                SELFV.with(|c| c.set(false));
++                eprintln!("vself\t{entry}\t{r}");
++            }
+         }
+         return None;
+     };
+@@ -331,17 +420,17 @@ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<
+     }
+     STAGE.with(|c| c.set("solve"));
+     if fl.solve(&nest).is_none() {
+-        if std::env::var_os("TATIC_V_LOG").is_some() {
++        if vlog() {
+             eprintln!("vdecl\tsolve\t{tries}\t{entry}");
+         }
+         return None;
+     }
+     STAGE.with(|c| c.set("sites"));
+     if fl.sites_agree(&nest).is_some() {
+-        if tries == 0 && std::env::var_os("TATIC_V_LOG").is_some() {
++        if tries == 0 && vlog() {
+             eprintln!("vok\t{entry}");
+         }
+-        if tries > 0 && std::env::var_os("TATIC_V_LOG").is_some() {
++        if tries > 0 && vlog() {
+             eprintln!("vretry\t{tries}\t{}\t{}\t{entry}", low.len(), fl.steps);
+         }
+         return Some((fl, positions, nest));
+@@ -365,7 +454,7 @@ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<
+         }
+     }
+     if !changed {
+-        if std::env::var_os("TATIC_V_LOG").is_some() {
++        if vlog() {
+             eprintln!("vfail\t{tries}\t{}\t{}\t{entry}", low.len(), fl.steps);
+         }
+         return None;
+@@ -515,7 +604,7 @@ impl Slots<'_> {
+     /// index. What is left of the chain is the body, which is the lambda the function returns.
+     fn add(&mut self, h: Hash, count: Option<usize>) -> Option<usize> {
+         let (arity, body, is_rec) = match count {
+-            None => peel(self.store, h).or_else(|| dwhy("add-peel"))?,
++            None => peel(self.store, h).or_else(|| dwhy_rec("add-peel", self.store, h, "add"))?,
+             Some(n) => peel_at(self.store, h, n).or_else(|| dwhy("add-peel-at"))?,
+         };
+         let fi = free_indices(self.store, &mut self.fv, &mut self.steps, WALK_STEPS, body).or_else(|| dwhy("free-steps"))?;
+@@ -538,12 +627,29 @@ impl Slots<'_> {
+ 
+     /// The slot of variable `v` of function `w`'s scope: a parameter (de Bruijn 0 is the last, slot `arity - 1`), or a
+     /// capture, by its rank among the captures. `None` for the self binder, which is no value, and for a variable out of range.
+-    fn var(&self, w: usize, v: u32) -> Option<usize> {
++    fn var(&mut self, w: usize, v: u32) -> Option<usize> {
+         let f = self.fns.get(w).or_else(|| dwhy("var-fn"))?;
+         let v = v as usize;
+         if v < f.arity {
+             return Some(f.params + (f.arity - 1 - v));
+         }
++        if v == f.arity && f.is_rec {
++            if w == 0 {
++                return dwhy("var-self-entry");
++            }
++            if SELFV.with(|c| c.get()) {
++                let a = f.arity;
++                SELFN.with(|c| c.set(c.get() + 1));
++                let s = self.fresh();
++                self.seeds.push((s, w - 1));
++                self.values.insert(w - 1);
++                if a >= 2 {
++                    self.marks.push(s);
++                }
++                return Some(s);
++            }
++        }
++        let f = &self.fns[w];
+         let rel = u32::try_from(v.checked_sub(f.arity + usize::from(f.is_rec)).or_else(|| dwhy("var-self"))?).ok()?;
+         Some(f.envs + f.caps.iter().position(|&c| c == rel).or_else(|| dwhy("var-range"))?)
+     }
+@@ -711,7 +817,7 @@ impl Slots<'_> {
+                         },
+                         _ => "oc-other",
+                     };
+-                    return dwhy(l);
++                    return if l == "oc-rec-chain0" { dwhy_rec(l, store, root, "head") } else { dwhy(l) };
+                 }
+             })
+         })
+diff --git a/crates/tatic/src/gate/reach/scan.rs b/crates/tatic/src/gate/reach/scan.rs
+index a65f6c85..397f173d 100644
+--- a/crates/tatic/src/gate/reach/scan.rs
++++ b/crates/tatic/src/gate/reach/scan.rs
+@@ -219,7 +219,7 @@ impl Slots<'_> {
+                     self.scan(*e, ctx, env)?;
+                 }
+                 Term::Abs(_) | Term::Rec(_) => {
+-                    let (m, ..) = peel(store, h).or_else(|| super::dwhy("scan-peel"))?;
++                    let (m, ..) = peel(store, h).or_else(|| super::dwhy_rec("scan-peel", store, h, match ctx { Ctx::Node(_) => "node", Ctx::Count(1) => "count1", Ctx::Count(_) => "countN" }))?;
+                     // a lambda or `Rec` of one binder can be read at one parameter only, and says so to the node it goes to
+                     if let Ctx::Node(n) = ctx {
+                         self.uses.holds[n] = true;
+@@ -288,7 +288,7 @@ impl Slots<'_> {
+     /// The body of the lambda `h` (a `Rec`'s self binder, then its parameters, are the scope's last binders), its result
+     /// used as its result node says; the length of `h`'s chain.
+     fn scan_lambda(&mut self, h: Hash, env: &mut Vec<Binder>, o: u32) -> Option<usize> {
+-        let (m, body, is_rec) = peel(self.store, h).or_else(|| super::dwhy("scan-lambda-peel"))?;
++        let (m, body, is_rec) = peel(self.store, h).or_else(|| super::dwhy_rec("scan-lambda-peel", self.store, h, "lambda"))?;
+         let base = env.len();
+         if is_rec {
+             env.push(Binder::SelfOf(h, m, o));
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index be6d6c66..cf931f86 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -441,6 +441,13 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
+ 
+ /// `try_compile`, naming the reason it declined.
+ pub fn try_compile_why(store: &TermStore, h: Hash) -> Result<CompiledFragment, Decline> {
++    let r = try_compile_why0(store, h);
++    if std::env::var_os("TATIC_V_LOG").is_some() {
++        eprintln!("vtc	{h}	{}", match &r { Ok(_) => "ok".to_string(), Err(d) => format!("{d:?}") });
++    }
++    r
++}
++fn try_compile_why0(store: &TermStore, h: Hash) -> Result<CompiledFragment, Decline> {
+     if tree_size(store, h) > MAX_TREE_NODES {
+         return Err(Decline::TooLarge);
+     }
+@@ -504,8 +511,29 @@ pub fn compile_specialised_why(store: &TermStore, h: Hash) -> Result<Compiled, D
+     if DIRECT.get() {
+         return try_compile_why(store, h).map(|frag| Compiled { frag, specialised: None });
+     }
+-    compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
++    let log = std::env::var_os("TATIC_V_LOG").is_some();
++    let wt = |s: &TermStore, t: Hash| crate::verify::typing::well_typed(s, t, crate::jit::shape::peel(s, t).map_or(0, |p| p.0)).is_some();
++    if log {
++        eprintln!("vpipe\tbegin\t{h}\twt={}\twta={}", wt(store, h), (0..=6usize).find(|&k| crate::verify::typing::well_typed(store, h, k).is_some()).map_or("-".to_string(), |k| k.to_string()));
++    }
++    let sp = crate::jit::specialise::specialise(store, h);
++    if log {
++        eprintln!("vsp\t{h}\t{}\ttrace={}\twt={}", sp.term, sp.trace.len(), wt(&sp.store, sp.term));
++    }
++    EPATH.with(|c| c.set("-"));
++    let r = compile_candidate(store, h, sp);
++    if log {
++        match &r {
++            Ok(c) => {
++                let (ps, pt) = c.specialised.as_ref().map_or((store, h), |(s, t)| (s, *t));
++                eprintln!("vpipe\tend\t{h}\tok\t{}\t{pt}\twt={}\twtf={}\tarity={}", EPATH.with(|c| c.get()), wt(ps, pt), crate::verify::typing::well_typed(store, h, c.frag.arity).is_some(), c.frag.arity);
++            }
++            Err(d) => eprintln!("vpipe\tend\t{h}\tdeclined\t{d:?}"),
++        }
++    }
++    r
+ }
++thread_local! { static EPATH: std::cell::Cell<&'static str> = const { std::cell::Cell::new("-") }; }
+ 
+ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
+     let mut furthest = Decline::TooLarge;
+@@ -516,11 +544,11 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
+             // holds, and the checker accepted that hash.
+             Ok(()) => {
+                 match try_compile_why(&sp.store, sp.term) {
+-                    Ok(frag) => return Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) }),
++                    Ok(frag) => { EPATH.with(|c| c.set("sp")); return Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) }) }
+                     Err(why) => furthest = furthest.max(why),
+                 }
+                 match compile_expanded(&sp.store, sp.term) {
+-                    Ok(c) => return Ok(c),
++                    Ok(c) => { EPATH.with(|c| c.set("sp-exp")); return Ok(c) }
+                     Err(why) => furthest = furthest.max(why),
+                 }
+             }
+@@ -530,8 +558,8 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
+         }
+     }
+     match try_compile_why(store, h) {
+-        Ok(frag) => Ok(Compiled { frag, specialised: None }),
+-        Err(why) => compile_expanded(store, h).map_err(|expanded| furthest.max(why).max(expanded)),
++        Ok(frag) => { EPATH.with(|c| c.set("h")); Ok(Compiled { frag, specialised: None }) }
++        Err(why) => { EPATH.with(|c| c.set("h-exp")); compile_expanded(store, h).map_err(|expanded| furthest.max(why).max(expanded)) }
+     }
+ }
+ 

@@ -393,7 +393,11 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   has no table slot (`docs/tier-cycle/`, "A rec's self as a value, and a PAP as a value: two spikes"). Why parked: no
   census row needs it, and a self value captured by a nested closure needs linked records. Trigger: a census row or
   hot JIT term with such a nested self. Evidence: `crates/tatic/src/jit/compile.rs` (`build_read`), verified
-  2026-11-16. Status: parked.
+  2026-11-16. Measured 2026-12-19 (e1, e2; run `2026-12-19-grouping-e1-arm3b`; `docs/tier-cycle/`, "The fold step
+  (2026-12-11)", the sentences on what the declined terms end as): the trigger is not met. Every term whose reading
+  stops at a nested own name comes from the untyped fuzz family t3, 13 of the 988 are well typed and 6 of those are
+  `Accepted` rewritten; read with the own name as a closure of its own position (a reading only), 77 of 2691 entries
+  are read with no cycle among their calls, two of them well-typed terms not `Accepted` today. Status: parked.
 - **A once-used syntactic PAP of a literal `rec` as a value** (O5, decision o2, 2026-11-16) — what: let the βv
   specialiser and `verify/spec_check.rs` treat a once-used syntactic PAP of a literal `rec` as a value (spike n2,
   `docs/superpowers/spikes/2026-11-16-n2-pap-value-spike.patch`). Why: decided against (x1, 2026-11-18): it left a
@@ -480,7 +484,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   counts. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraphs on the entry gates before S3, on
   the one-count rule and on the built rule on the corpora (runs `2026-12-17-grouping-p2-built`, `-p2-rec1`,
   `-p3-occ`, `-p4-six2`, `-p4-expanded`, `-s2-built2`, `-s3-less`, `-t1-built`), 2026-12-17, and the paragraph on
-  the three prototypes (runs `2026-12-18-grouping-v2-screen`, `-v2-arm3`, `-v2-arm4`, `-v2-hand`, `-x2-unify-trace`, `-x3-arm5`, `-x4-budgets`, `-y2-born`, `-y3-arm3`, `-y3-arm4`, `-a2-arm3`, `-a2-arm4`, `-a2-arm5`, `-a3-reading-tests`, `-b2-arm3`, `-b2-arm4`, `-b2-arm5`, `2026-12-19-grouping-c2-arm3`, `2026-12-19-grouping-c2-arm5`), 2026-12-18. Status: parked.
+  the three prototypes (runs `2026-12-18-grouping-v2-screen`, `-v2-arm3`, `-v2-arm4`, `-v2-hand`, `-x2-unify-trace`, `-x3-arm5`, `-x4-budgets`, `-y2-born`, `-y3-arm3`, `-y3-arm4`, `-a2-arm3`, `-a2-arm4`, `-a2-arm5`, `-a3-reading-tests`, `-b2-arm3`, `-b2-arm4`, `-b2-arm5`, `2026-12-19-grouping-c2-arm3`, `2026-12-19-grouping-c2-arm5`, `2026-12-19-grouping-e1-arm3`, `2026-12-19-grouping-e1-arm3b`), 2026-12-18. Status: parked.
 - **A literal `Rec` called short of its chain has no shape** - what: `jit/shape.rs#classify` gives `Shape::OtherCall`
   to a `Rec` head given fewer arguments than its chain (`((rec r (i b) ..) 2)`), and the walk of the reading stops
   there, so the term is unread as written. Why parked: no term is lost to it alone: of the 499 m1 templates with
@@ -489,7 +493,10 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   their expansion is an inference). A shape for it means a run-time partial
   application of a `Rec`, decided against in favour of the checked expansion ("A once-used syntactic PAP of a literal
   `rec` as a value", above). Trigger: a census or corpus term declined
-  with this as its only stop (kept by decision l1, 2026-12-17). Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
+  with this as its only stop (kept by decision l1, 2026-12-17). Measured 2026-12-19 (e1; run
+  `2026-12-19-grouping-e1-arm3b`, same sentences of the fold step's section): not met. Of the 702 terms whose own reading stops there 426 are
+  well typed, and 421 of those `Accepted` rewritten; the other five of the 426 are four terms `NotCovered` after their expansion compiles
+  (three over the budget, one on a cycle) and one fuzz term whose expansion stops at an own name. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
   paragraph on the 27 and the 24 (runs `2026-12-16-grouping-j-probe`, `-j-probe2`), 2026-12-16. Status: decided against.
 - **A lambda handed to a let-bound function reads one parameter** - what: the scan (`gate/reach/scan.rs#scan`)
   counts a lambda's parameters from its uses, and an argument of a head it does not know reads one; a variable bound

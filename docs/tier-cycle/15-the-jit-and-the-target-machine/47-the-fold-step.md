@@ -1523,6 +1523,56 @@ on the throwaway switch alone:
   other term gets the label it has with the scan. So for 1349 of the scan's 2273 terms (3858 readings) the
   `Rec` with no lambda directly under it is also the walk's first obstacle, and for the other 924 (2472) the walk meets one of
   the other five first. The labels say where a reading first stops, not that it would be read past that point.
+  What the declined terms end as (e1, e2, 2026-12-19; run `2026-12-19-grouping-e1-arm3b`, the scan's arm again under
+  `docs/runs/2026-12-19/patches/grouping-e-probe.patch`, which logs each pipeline call, its compile attempts and the
+  gate's verdict; tables by `docs/runs/2026-12-19/scripts/e_tab.py`; readings, declines and failures as in c2; the
+  run before it, `-e1-arm3`, typed every term at its own parameter count, which is not the engine's check for a
+  compiled term): the
+  sweep makes 29616 pipeline calls (`compile_specialised_why`) on 8277 distinct terms. A compiled term counts as well
+  typed by the engine's own check (`well_typed` of the term as written at the fragment's arity), a declined one by
+  `well_typed` at its own parameter count; a term has one outcome, its calls agreeing but for 164 terms that the
+  harness gates in some calls and not in others, counted as gated. 5075 of the terms are well
+  typed and `Accepted` (1087 as written, 3298
+  specialised, 690 through the `Rec` expansion); 2603 are ill typed and declined, and 257 more are declined and typed
+  only at a higher count than their own (their result is a function); 310 are ill typed and `Accepted`
+  (the engine checks the type before it instantiates or gates, so it installs none of them); 19 are well typed and declined, and 13 well typed
+  and `NotCovered` (10 over the budget, 3 on a cycle). The 6703 declined entries of c2 are every term the reading
+  was given, specialised and expanded forms among them; 2909 of them are a pipeline call's own term. By the first
+  cause of that term's own reading, as terms, well typed, and well typed and `Accepted`: a nested `Rec`'s own
+  name 988, 13, 6; the entry's own name (labelled apart here: 972 of the 8320 readings, 316 entries) 155, 7, 6; a
+  `Rec` with no lambda directly under it 820, 0, 0; an under-applied `Rec` head 702, 426, 421 (205 through the
+  expansion of the specialised term, 160 through the expansion of the term as written, 56 specialised alone); an
+  `If` head 195, 192, 192; a literal head 38, 0, 0; a prim head 11, 0, 0. The terms whose own reading fails the hop
+  check: 732, 351, 350. So 14 well-typed terms whose own reading declines or fails are not `Accepted`: four of
+  `docs/runs/2026-12-17/p4-six-terms.tsv` that compile through their expansion and are `NotCovered` (three over
+  the budget, one on a cycle), one m1 template that fails the hop check, and nine terms of the untyped fuzz family t3
+  (seven at a nested own name, one at the entry's own name, one at an under-applied `Rec` whose expansion then stops
+  at an own name). Of the 257 declined terms typed only at a higher count, 144 have an own reading that declines or fails (91 fail
+  the hop check, 45 stop at an under-applied `Rec` head, 7 at a nested own name, 1 at the entry's) and the own
+  reading of the other 113 passes the hop check. All 2691 nested own-name entries and all 2273 entries with a `Rec` that has no lambda under it
+  come from the family t3; no entry of the census, the templates or m1 declines for either cause.
+  The own name read as the function's closure (e2, the same run: on a nested own-name decline the probe reads the
+  term once more with the own name seeded as a closure value of its own position, a reading only, nothing compiled):
+  of the 2691 entries 1440 then fail the hop check, 921 put a closure and a number in one class, 249 stop at an
+  unread call (136 an under-applied `Rec`, 98 a literal, 12 a prim, 3 an `If`), 77 are read with no cycle among
+  the reading's call edges and 4 with one (the probe's own test over the calls the reading records, self calls left
+  out, standing in for the gate's `call_cycle`, which runs on the compiled records). So the hop check and the kind check stop them, not a cycle. Of the 77, five
+  are a pipeline call's well-typed term and three of those are `Accepted` rewritten already: the own name as a value
+  (`PARKED.md`, "A `rec`'s self binder as a value") could add at most two terms of the 8277, both fuzz terms, and
+  neither was compiled or gated that way.
+  Under such a `Rec` with no lambda (the 2273 entries): a variable 981, a literal 488, an application 442, another `Rec` 155,
+  a prim 120, an `If` 87; 742 name themselves and 3 are the entry itself. It is a `rec` with an empty
+  parameter list whose body is not a lambda, which the grammar takes and `well_typed` refuses wherever it types it
+  (it does not type the arm a closed condition leaves out). None of the 820 is well typed, so none can be installed whatever
+  the reading does with it (16 are `Accepted` rewritten, 14 specialised and 2 through the expansion as well, and ill typed).
+  The under-applied `Rec` head is read through the checked expansion as designed (`PARKED.md`, "A literal `Rec`
+  called short of its chain has no shape"): the reading thrown away before an expansion that compiles is one per
+  call, 1796 of the sweep's 98719 readings (966 calls on the specialised term, 830 on the term as written).
+  Expanding before the reading was surveyed and not built (e4, 2026-12-19, read from the code, nothing run):
+  expanding every term first would install some terms expanded that compile as written today (`expand_recs` also
+  expands a `Rec` of two or more binders used as a value, which the reading takes whole), and expanding first only
+  where a walk finds an under-applied `Rec` head installs the same terms as today at the price of a second walk
+  that repeats `classify`'s rule, to save those 1796 readings, each of which stops early.
   Of those 78464 the first hop check fails on 5172 with the two rules on (5.2% of all), 7264 with them off
   (7.4%) and 12680 with no scan (12.8%); the retry rescues 288 (5.6% of those), 2380 (32.8%) and 7796 (61.5%),
   and 73580 end read in every arm. So the scan and its rules decide how many readings need a reread, not how
