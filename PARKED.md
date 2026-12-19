@@ -480,7 +480,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   counts. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraphs on the entry gates before S3, on
   the one-count rule and on the built rule on the corpora (runs `2026-12-17-grouping-p2-built`, `-p2-rec1`,
   `-p3-occ`, `-p4-six2`, `-p4-expanded`, `-s2-built2`, `-s3-less`, `-t1-built`), 2026-12-17, and the paragraph on
-  the three prototypes (runs `2026-12-18-grouping-v2-screen`, `-v2-arm3`, `-v2-arm4`, `-v2-hand`, `-x2-unify-trace`, `-x3-arm5`, `-x4-budgets`, `-y2-born`, `-y3-arm3`, `-y3-arm4`), 2026-12-18. Status: parked.
+  the three prototypes (runs `2026-12-18-grouping-v2-screen`, `-v2-arm3`, `-v2-arm4`, `-v2-hand`, `-x2-unify-trace`, `-x3-arm5`, `-x4-budgets`, `-y2-born`, `-y3-arm3`, `-y3-arm4`, `-a2-arm3`, `-a2-arm4`, `-a2-arm5`, `-a3-reading-tests`), 2026-12-18. Status: parked.
 - **A literal `Rec` called short of its chain has no shape** - what: `jit/shape.rs#classify` gives `Shape::OtherCall`
   to a `Rec` head given fewer arguments than its chain (`((rec r (i b) ..) 2)`), and the walk of the reading stops
   there, so the term is unread as written. Why parked: no term is lost to it alone: of the 499 m1 templates with

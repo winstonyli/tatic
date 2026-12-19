@@ -1476,7 +1476,10 @@ on the throwaway switch alone:
   2^18. Two of the reading's tests change beyond the retry's two: one more grouped lambda kept
   (`a_lambda_used_as_a_value_has_its_parameters_read_as_one`), and one partial grouping lost
   (`an_over_applied_heads_result_takes_the_arguments_left_over`, its second term: two lambdas of three binders
-  that the scan reads at two are read at one); both seen in a scratch run, not recorded, so unverified. So the scan is not needed for any
+  that the scan reads at two are read at one); recorded in run `2026-12-18-grouping-a3-reading-tests`
+  (`docs/runs/2026-12-18/scripts/a_tests.sh`: the 26 `gate::reach` tests pass under the base arm, the retry fails
+  the hop-check test, the retry with the rules off that and the one-binder test, and this arm those two and these
+  two; the probe tree's own `zz_reduce`, which asserts the base arm's failure, fails under all three). So the scan is not needed for any
   verdict on these corpora; what it buys is fewer rereads and the groupings of part of a chain.
 - Where that lambda is born (y2, 2026-12-18; `docs/runs/2026-12-18/patches/grouping-y-probe.patch`, run
   `2026-12-18-grouping-y2-born`): it is the argument left over at the entry body's call, a `let` (a known head of
@@ -1494,8 +1497,16 @@ on the throwaway switch alone:
   steps of a failed one 496 (326 with no scan). So a failed reading pays at most one reread with the scan (3504 and 3528 rereads a sweep) and up to three
   without (3886 rereads), and the saving of the scan and its two rules is mostly on readings that end agreed (288,
   2380 and 9376 rereads). Categories, the
-  census replay and all 3725 files of `watp/` are as in the v2 sweeps. How many readings a sweep makes in all was
-  not counted, so these are counts, not shares. (The retry counts in these bullets take every logged line; the
+  census replay and all 3725 files of `watp/` are as in the v2 sweeps. As shares (a2, 2026-12-18; runs
+  `2026-12-18-grouping-a2-arm3`, `-a2-arm4` and `-a2-arm5`, the sweeps again with every reading logged,
+  `docs/runs/2026-12-18/patches/grouping-a-probe.patch`): a sweep makes 98719 readings in each arm; 20255 (20.5%)
+  end with no hop-check verdict (the walk or the fixpoint declines, unlogged, so which was not split, nor whether
+  any did so on a reread; the equal counts across arms suggest none, an inference), 78464 end at the check, and
+  4884 (4.9% of all) end failed in every arm (equal counts; that they are the same readings was not checked).
+  Of those 78464 the first hop check fails on 5172 with the two rules on (5.2% of all), 7264 with them off
+  (7.4%) and 12680 with no scan (12.8%); the retry rescues 288 (5.6% of those), 2380 (32.8%) and 7796 (61.5%),
+  and 73580 end read in every arm. So the scan and its rules decide how many readings need a reread, not how
+  many end read. (The retry counts in these bullets take every logged line; the
   lower numbers in the commits before this one, 286, 2374, 7789 and 3623 among them, missed the few lines printed on a test's own line.)
 - The over-budget terms at larger budgets (x4, 2026-12-18; run `2026-12-18-grouping-x4-budgets`, the j probe with the
   gate's budget from `TATIC_X_BUDGET_LOG2`, under the retry arm so `m1gen-2-86` is read): through their expansion
