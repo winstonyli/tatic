@@ -1,0 +1,170 @@
+c2, c3, c4 probe (throwaway, 2026-12-19): on cc46ca47 plus grouping-y-probe.patch, grouping-a-probe.patch and grouping-b-probe.patch (in that order); each decline's first origin as a fifth field of vdecl. Throwaway, never merged.
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index ec9b197a..4b8df434 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -263,6 +263,8 @@ pub(crate) fn h4() -> u8 {
+         v => v,
+     }
+ }
++thread_local! { pub(crate) static WHYD: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") }; }
++pub(crate) fn dwhy<T>(l: &'static str) -> Option<T> { WHYD.with(|c| if c.get().is_empty() { c.set(l) }); None }
+ thread_local! { pub(crate) static STAGE: std::cell::Cell<&'static str> = const { std::cell::Cell::new("-") }; }
+ #[cfg(test)]
+ thread_local! { pub(crate) static P3: std::cell::RefCell<Option<Vec<(Hash, usize, u32, usize)>>> = const { std::cell::RefCell::new(None) }; }
+@@ -312,10 +314,10 @@ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<
+         eprintln!("vread");
+     }
+     loop {
+-    STAGE.with(|c| c.set("pre"));
++    STAGE.with(|c| c.set("pre")); WHYD.with(|c| c.set(""));
+     let Some((mut fl, positions)) = read_low(store, entry, &low, steps) else {
+         if std::env::var_os("TATIC_V_LOG").is_some() {
+-            eprintln!("vdecl\t{}\t{tries}\t{entry}", STAGE.with(|c| c.get()));
++            eprintln!("vdecl\t{}\t{tries}\t{entry}\t{}", STAGE.with(|c| c.get()), WHYD.with(|c| c.get()));
+         }
+         return None;
+     };
+@@ -453,7 +455,7 @@ fn read_low<'a>(store: &'a TermStore, entry: Hash, low: &[((Hash, usize), usize)
+     fl.add(entry, None)?;
+     // the engine calls the entry on `Int`s with no environment, so its free variables have no value and its environment
+     // slots no mark: an open entry is not a module (the compiler declines one too, but this reading must not lean on it)
+-    fl.fns[0].caps.is_empty().then_some(())?;
++    fl.fns[0].caps.is_empty().then_some(()).or_else(|| dwhy("entry-open"))?;
+     // the entry takes numbers and answers a number (the engine calls it on `Int`s and reads an `Int`)
+     let f0 = &fl.fns[0];
+     let entry_nums: Vec<usize> = (f0.params..f0.params + f0.arity).chain([f0.ret]).collect();
+@@ -506,17 +508,17 @@ impl Slots<'_> {
+     /// Charges one step: `None` past `WALK_STEPS`.
+     fn charge(&mut self) -> Option<()> {
+         self.steps += 1;
+-        (self.steps <= WALK_STEPS).then_some(())
++        (self.steps <= WALK_STEPS).then_some(()).or_else(|| dwhy("steps"))
+     }
+ 
+     /// A function of the term `h` taking `count` parameters (`None`: the whole chain), its slots fresh; its walk order
+     /// index. What is left of the chain is the body, which is the lambda the function returns.
+     fn add(&mut self, h: Hash, count: Option<usize>) -> Option<usize> {
+         let (arity, body, is_rec) = match count {
+-            None => peel(self.store, h)?,
+-            Some(n) => peel_at(self.store, h, n)?,
++            None => peel(self.store, h).or_else(|| dwhy("add-peel"))?,
++            Some(n) => peel_at(self.store, h, n).or_else(|| dwhy("add-peel-at"))?,
+         };
+-        let fi = free_indices(self.store, &mut self.fv, &mut self.steps, WALK_STEPS, body)?;
++        let fi = free_indices(self.store, &mut self.fv, &mut self.steps, WALK_STEPS, body).or_else(|| dwhy("free-steps"))?;
+         let base = (arity + usize::from(is_rec)) as u32;
+         let caps: Vec<u32> = fi.iter().filter(|&&i| i >= base).map(|&i| i - base).collect();
+         // a test build checks the memoized reading against the walk of the body, while the walk stays cheap
+@@ -525,7 +527,7 @@ impl Slots<'_> {
+             assert_eq!(caps, crate::jit::shape::free_vars(self.store, body, arity, is_rec));
+         }
+         self.steps += caps.len().saturating_sub(1);
+-        (self.steps <= WALK_STEPS).then_some(())?;
++        (self.steps <= WALK_STEPS).then_some(()).or_else(|| dwhy("caps-steps"))?;
+         let (params, envs, ret) = (self.fresh_n(arity), self.fresh_n(caps.len()), self.fresh());
+         self.fns.push(FnSlots { arity, is_rec, body, caps, params, envs, ret, body_scan: None });
+         self.calls.push(BTreeSet::new());
+@@ -537,13 +539,13 @@ impl Slots<'_> {
+     /// The slot of variable `v` of function `w`'s scope: a parameter (de Bruijn 0 is the last, slot `arity - 1`), or a
+     /// capture, by its rank among the captures. `None` for the self binder, which is no value, and for a variable out of range.
+     fn var(&self, w: usize, v: u32) -> Option<usize> {
+-        let f = self.fns.get(w)?;
++        let f = self.fns.get(w).or_else(|| dwhy("var-fn"))?;
+         let v = v as usize;
+         if v < f.arity {
+             return Some(f.params + (f.arity - 1 - v));
+         }
+-        let rel = u32::try_from(v.checked_sub(f.arity + usize::from(f.is_rec))?).ok()?;
+-        Some(f.envs + f.caps.iter().position(|&c| c == rel)?)
++        let rel = u32::try_from(v.checked_sub(f.arity + usize::from(f.is_rec)).or_else(|| dwhy("var-self"))?).ok()?;
++        Some(f.envs + f.caps.iter().position(|&c| c == rel).or_else(|| dwhy("var-range"))?)
+     }
+ 
+     /// `h`, a lambda occurrence (a known call's root or a closure value) in function `w`: the next position, with its
+@@ -564,7 +566,7 @@ impl Slots<'_> {
+     /// A call through the head slot `head` with the arguments `hs`, in function `w`: each argument is walked, and a hop
+     /// recorded right after it (the emission order), then the call as a whole. The value is the call's result slot.
+     fn call(&mut self, w: usize, head: usize, hs: &[Hash]) -> Option<usize> {
+-        (!hs.is_empty()).then_some(())?;
++        (!hs.is_empty()).then_some(()).or_else(|| dwhy("call-no-args"))?;
+         let pre = std::mem::take(&mut self.ctx);
+         let (id, res) = (self.sites.len(), self.fresh());
+         self.sites.push(Site { head, args: vec![], hops: vec![], res });
+@@ -676,7 +678,7 @@ impl Slots<'_> {
+                         && !matches!(store.resolve(h), Term::Abs(_))
+                         && peel(store, h).map_or(1, |p| p.0) != scan.unwrap_or(1)
+                     {
+-                        return None;
++                        return dwhy("rec-decline");
+                     }
+                     let count = matches!(store.resolve(h), Term::Abs(_)).then(|| scan.unwrap_or(1));
+                     let (g, a) = self.lambda(w, h, count)?;
+@@ -684,7 +686,7 @@ impl Slots<'_> {
+                         self.src.insert(g, k);
+                     }
+                     self.born.insert(g, (ctx.clone(), w));
+-                    (a > 0).then_some(())?;
++                    (a > 0).then_some(()).or_else(|| dwhy("lambda-arity0"))?;
+                     self.values.insert(g);
+                     let s = self.fresh();
+                     self.seeds.push((s, g));
+@@ -695,7 +697,21 @@ impl Slots<'_> {
+                 }
+                 Shape::OtherCall => {
+                     STAGE.with(|c| c.set("walk:other-call"));
+-                    return None;
++                    let (root, args) = crate::jit::shape::unwind_app_spine(store, h);
++                    let l = match store.resolve(root) {
++                        Term::If(..) => "oc-if",
++                        Term::Prim(..) => "oc-prim",
++                        Term::Lit(_) => "oc-lit",
++                        Term::Var(_) => "oc-var",
++                        Term::Abs(_) => "oc-abs",
++                        Term::Rec(_) => match peel(store, root) {
++                            None => "oc-rec-chain0",
++                            Some((c, _, _)) if args.len() < c => "oc-rec-under",
++                            _ => "oc-rec-other",
++                        },
++                        _ => "oc-other",
++                    };
++                    return dwhy(l);
+                 }
+             })
+         })
+diff --git a/crates/tatic/src/gate/reach/scan.rs b/crates/tatic/src/gate/reach/scan.rs
+index 37859110..a65f6c85 100644
+--- a/crates/tatic/src/gate/reach/scan.rs
++++ b/crates/tatic/src/gate/reach/scan.rs
+@@ -156,11 +156,11 @@ impl UseCounts {
+             }
+         }
+         *steps += self.val.len() + users.iter().map(Vec::len).sum::<usize>();
+-        (*steps <= WALK_STEPS).then_some(())?;
++        (*steps <= WALK_STEPS).then_some(()).or_else(|| super::dwhy("uses-steps"))?;
+         let mut queue: VecDeque<usize> = (0..self.val.len()).filter(|&n| self.val[n] != TOP && !users[n].is_empty()).collect();
+         while let Some(d) = queue.pop_front() {
+             *steps += 1 + users[d].len();
+-            (*steps <= WALK_STEPS).then_some(())?;
++            (*steps <= WALK_STEPS).then_some(()).or_else(|| super::dwhy("uses-steps"))?;
+             for &n in &users[d] {
+                 let v = Self::meet(self.val[n], self.val[d]);
+                 if v != self.val[n] {
+@@ -219,7 +219,7 @@ impl Slots<'_> {
+                     self.scan(*e, ctx, env)?;
+                 }
+                 Term::Abs(_) | Term::Rec(_) => {
+-                    let (m, ..) = peel(store, h)?;
++                    let (m, ..) = peel(store, h).or_else(|| super::dwhy("scan-peel"))?;
+                     // a lambda or `Rec` of one binder can be read at one parameter only, and says so to the node it goes to
+                     if let Ctx::Node(n) = ctx {
+                         self.uses.holds[n] = true;
+@@ -288,7 +288,7 @@ impl Slots<'_> {
+     /// The body of the lambda `h` (a `Rec`'s self binder, then its parameters, are the scope's last binders), its result
+     /// used as its result node says; the length of `h`'s chain.
+     fn scan_lambda(&mut self, h: Hash, env: &mut Vec<Binder>, o: u32) -> Option<usize> {
+-        let (m, body, is_rec) = peel(self.store, h)?;
++        let (m, body, is_rec) = peel(self.store, h).or_else(|| super::dwhy("scan-lambda-peel"))?;
+         let base = env.len();
+         if is_rec {
+             env.push(Binder::SelfOf(h, m, o));

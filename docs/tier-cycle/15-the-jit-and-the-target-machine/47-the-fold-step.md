@@ -1504,11 +1504,25 @@ on the throwaway switch alone:
   and matched by entry hash (b2, b3, 2026-12-18; runs `2026-12-18-grouping-b2-arm3`, `-b2-arm4` and `-b2-arm5`,
   `docs/runs/2026-12-18/patches/grouping-b-probe.patch`): all 20255 decline on the first try, none on a reread
   and none in the fixpoint; with the scan 6330 decline in the scan, 5605 at a call of a shape the walk does not
-  read (`Shape::OtherCall`) and 8320 elsewhere in the walk (the last stage set, so its step budget too; not
-  split further), and with no scan the scan's 6330 decline in the walk instead (2916 of them at such a call and
+  read (`Shape::OtherCall`) and 8320 elsewhere in the walk, and with no scan the scan's 6330 decline in the walk
+  instead (2916 of them at such a call and
   3414 elsewhere, making 8521 and 11734). The declined, failed
   and read readings are the same entries, with the same repeats, in all three arms: 6703 distinct terms
   declined, 811 failed, and none of the 811 is read by any arm.
+  By the first point that declines (c2, c3, c4, 2026-12-19; runs `2026-12-19-grouping-c2-arm3` and `-c2-arm5`,
+  `docs/runs/2026-12-18/patches/grouping-c-probe.patch`, which labels 24 decline points; counts, replay and
+  `watp/` as in the b2 sweeps): no reading declines on a step budget, and six causes cover all 20255 (every one carries a label). With the
+  scan: the walk's 8320 (3007 terms) are all a recursive function's own name read through `var` (as a bare
+  value, as the head of a self call with fewer or more arguments than parameters, or captured by an inner lambda; the three not
+  split); the 5605 unread calls are headed by a `Rec` given fewer arguments than its chain (4554, 1016 terms),
+  an `If` (448, 199), a literal (428, 177) or a prim (175, 31), none by a variable, a lambda or a `Rec` with
+  enough arguments; and the scan's 6330 (2273 terms) all meet a `Rec` with no lambda directly under it, which `peel`
+  does not take. With no scan those 2273 terms stop at a call headed by such a `Rec` (2188 readings, 766
+  terms), at such a `Rec` as a value or as the entry itself (1670, 583; the two not told apart), at the own-name read (1744, 669), or at an unread call
+  headed by an under-applied `Rec` (488, 160), a literal (120, 52), a prim (82, 31) or an `If` (38, 12); every
+  other term gets the label it has with the scan. So for 1349 of the scan's 2273 terms (3858 readings) the
+  `Rec` with no lambda directly under it is also the walk's first obstacle, and for the other 924 (2472) the walk meets one of
+  the other five first. The labels say where a reading first stops, not that it would be read past that point.
   Of those 78464 the first hop check fails on 5172 with the two rules on (5.2% of all), 7264 with them off
   (7.4%) and 12680 with no scan (12.8%); the retry rescues 288 (5.6% of those), 2380 (32.8%) and 7796 (61.5%),
   and 73580 end read in every arm. So the scan and its rules decide how many readings need a reread, not how
