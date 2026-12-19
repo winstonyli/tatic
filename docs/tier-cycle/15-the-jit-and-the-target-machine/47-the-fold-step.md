@@ -1500,9 +1500,15 @@ on the throwaway switch alone:
   census replay and all 3725 files of `watp/` are as in the v2 sweeps. As shares (a2, 2026-12-18; runs
   `2026-12-18-grouping-a2-arm3`, `-a2-arm4` and `-a2-arm5`, the sweeps again with every reading logged,
   `docs/runs/2026-12-18/patches/grouping-a-probe.patch`): a sweep makes 98719 readings in each arm; 20255 (20.5%)
-  end with no hop-check verdict (the walk or the fixpoint declines, unlogged, so which was not split, nor whether
-  any did so on a reread; the equal counts across arms suggest none, an inference), 78464 end at the check, and
-  4884 (4.9% of all) end failed in every arm (equal counts; that they are the same readings was not checked).
+  end with no hop-check verdict, 78464 end at the check, and 4884 (4.9% of all) end failed in every arm. Split
+  and matched by entry hash (b2, b3, 2026-12-18; runs `2026-12-18-grouping-b2-arm3`, `-b2-arm4` and `-b2-arm5`,
+  `docs/runs/2026-12-18/patches/grouping-b-probe.patch`): all 20255 decline on the first try, none on a reread
+  and none in the fixpoint; with the scan 6330 decline in the scan, 5605 at a call of a shape the walk does not
+  read (`Shape::OtherCall`) and 8320 elsewhere in the walk (the last stage set, so its step budget too; not
+  split further), and with no scan the scan's 6330 decline in the walk instead (2916 of them at such a call and
+  3414 elsewhere, making 8521 and 11734). The declined, failed
+  and read readings are the same entries, with the same repeats, in all three arms: 6703 distinct terms
+  declined, 811 failed, and none of the 811 is read by any arm.
   Of those 78464 the first hop check fails on 5172 with the two rules on (5.2% of all), 7264 with them off
   (7.4%) and 12680 with no scan (12.8%); the retry rescues 288 (5.6% of those), 2380 (32.8%) and 7796 (61.5%),
   and 73580 end read in every arm. So the scan and its rules decide how many readings need a reread, not how

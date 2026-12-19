@@ -1,0 +1,52 @@
+b2, b3 probe (throwaway, 2026-12-18): on grouping-a-probe.patch, log a vdecl line (last stage set, try, entry hash) where the walk or the fixpoint declines, and the entry hash on vok, vretry and vfail.
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 23782cb5..ec9b197a 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -312,7 +312,13 @@ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<
+         eprintln!("vread");
+     }
+     loop {
+-    let (mut fl, positions) = read_low(store, entry, &low, steps)?;
++    STAGE.with(|c| c.set("pre"));
++    let Some((mut fl, positions)) = read_low(store, entry, &low, steps) else {
++        if std::env::var_os("TATIC_V_LOG").is_some() {
++            eprintln!("vdecl\t{}\t{tries}\t{entry}", STAGE.with(|c| c.get()));
++        }
++        return None;
++    };
+     // Per call: one argument at a time unless its head's class holds a grouped value (from the walk's own joins, before
+     // the fixpoint adds any).
+     let grouped: BTreeSet<usize> = fl.marks.clone().into_iter().map(|m| fl.find(m)).collect();
+@@ -322,14 +328,19 @@ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<
+         nest.push(!grouped.contains(&head));
+     }
+     STAGE.with(|c| c.set("solve"));
+-    fl.solve(&nest)?;
++    if fl.solve(&nest).is_none() {
++        if std::env::var_os("TATIC_V_LOG").is_some() {
++            eprintln!("vdecl\tsolve\t{tries}\t{entry}");
++        }
++        return None;
++    }
+     STAGE.with(|c| c.set("sites"));
+     if fl.sites_agree(&nest).is_some() {
+         if tries == 0 && std::env::var_os("TATIC_V_LOG").is_some() {
+-            eprintln!("vok");
++            eprintln!("vok\t{entry}");
+         }
+         if tries > 0 && std::env::var_os("TATIC_V_LOG").is_some() {
+-            eprintln!("vretry\t{tries}\t{}\t{}", low.len(), fl.steps);
++            eprintln!("vretry\t{tries}\t{}\t{}\t{entry}", low.len(), fl.steps);
+         }
+         return Some((fl, positions, nest));
+     }
+@@ -353,7 +364,7 @@ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<
+     }
+     if !changed {
+         if std::env::var_os("TATIC_V_LOG").is_some() {
+-            eprintln!("vfail	{tries}	{}	{}", low.len(), fl.steps);
++            eprintln!("vfail\t{tries}\t{}\t{}\t{entry}", low.len(), fl.steps);
+         }
+         return None;
+     }
