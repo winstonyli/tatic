@@ -468,11 +468,11 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   at one and two counted at two. Prototypes (v2, 2026-12-18): making the one travel along a pass-on (nodes unified,
   or forward from a node that holds a closure) does not read it; rereading with the failing class's nodes lowered
   to one does, and the gate then leaves it `NotCovered` at the work cap, so no arm installs it. That retry also
-  subsumes the one-binder and short-call rules on every corpus measured (same categories with them off), at 2374
-  rereads against 286, and moves nothing else but 87 m1 templates from unread to read as written (verdicts the
+  subsumes the one-binder and short-call rules on every corpus measured (same categories with them off), at 2380
+  rereads against 288, and moves nothing else but 87 m1 templates from unread to read as written (verdicts the
   same). Not built, by decision (w1, 2026-12-18): no corpus term gains an install from any arm. Since (x2 to x4,
-  2026-12-18): the lambda of one binder in that class is read under no use node, so no flow between nodes can
-  reach it; the same retry with no scan at all keeps every category (one g1 template's row goes from grouped to nested, 3.3
+  2026-12-18): the lambda of one binder in that class is read under no use node (it is the argument left over at the entry body's over-applied `let`, y2), so no flow between nodes can
+  reach it; a reading the retry does not rescue pays at most one reread with the scan (about 3500 of them a sweep) and up to three without (y3); the same retry with no scan at all keeps every category (one g1 template's row goes from grouped to nested, 3.3
   times the rereads of the retry with the scan and the two rules off); and with the retry `m1gen-2-86` would be `Accepted` at 2438662 work, 1.16 times the cap; (2) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
   (o1, 2026-12-17): it hands one `Rec` bare beside its own eta wrapper, and `expand_recs` refuses a base that holds the
   expansion's redex (`jit/compile/tests.rs#a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined`). Why parked: no
@@ -480,7 +480,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   counts. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraphs on the entry gates before S3, on
   the one-count rule and on the built rule on the corpora (runs `2026-12-17-grouping-p2-built`, `-p2-rec1`,
   `-p3-occ`, `-p4-six2`, `-p4-expanded`, `-s2-built2`, `-s3-less`, `-t1-built`), 2026-12-17, and the paragraph on
-  the three prototypes (runs `2026-12-18-grouping-v2-screen`, `-v2-arm3`, `-v2-arm4`, `-v2-hand`, `-x2-unify-trace`, `-x3-arm5`, `-x4-budgets`), 2026-12-18. Status: parked.
+  the three prototypes (runs `2026-12-18-grouping-v2-screen`, `-v2-arm3`, `-v2-arm4`, `-v2-hand`, `-x2-unify-trace`, `-x3-arm5`, `-x4-budgets`, `-y2-born`, `-y3-arm3`, `-y3-arm4`), 2026-12-18. Status: parked.
 - **A literal `Rec` called short of its chain has no shape** - what: `jit/shape.rs#classify` gives `Shape::OtherCall`
   to a `Rec` head given fewer arguments than its chain (`((rec r (i b) ..) 2)`), and the walk of the reading stops
   there, so the term is unread as written. Why parked: no term is lost to it alone: of the 499 m1 templates with

@@ -1,0 +1,146 @@
+Applies after grouping-x-probe.patch (same folder): the j probe's jsites line says where each member of a failing class was born (the parent shape, the function, and that function's own birth, outward).
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 97899ff0..93aa70f0 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -218,6 +218,8 @@ struct Slots<'a> {
+     body_keys: HashMap<usize, (Hash, usize)>,
+     blame: Vec<(Hash, usize)>,
+     blame_args: usize,
++    ctx: String,
++    born: HashMap<usize, (String, usize)>,
+ }
+ 
+ /// The walk alone: the positions of the module `entry` compiles to, for a caller that builds a module from them without
+@@ -409,6 +411,8 @@ fn read_low<'a>(store: &'a TermStore, entry: Hash, low: &[((Hash, usize), usize)
+         body_keys: HashMap::new(),
+         blame: vec![],
+         blame_args: 0,
++        ctx: String::new(),
++        born: HashMap::new(),
+     };
+     STAGE.with(|c| c.set("scan"));
+     if varm() != 5 {
+@@ -443,6 +447,7 @@ fn read_low<'a>(store: &'a TermStore, entry: Hash, low: &[((Hash, usize), usize)
+         first.push(fl.terms.len());
+         let (body, ret, scan) = (fl.fns[w].body, fl.fns[w].ret, fl.fns[w].body_scan);
+         fl.cur_key = fl.body_keys.get(&w).copied();
++        fl.ctx = "body".into();
+         let b = fl.walk(w, body, scan)?;
+         fl.union(b, ret);
+         w += 1;
+@@ -543,10 +548,12 @@ impl Slots<'_> {
+     /// recorded right after it (the emission order), then the call as a whole. The value is the call's result slot.
+     fn call(&mut self, w: usize, head: usize, hs: &[Hash]) -> Option<usize> {
+         (!hs.is_empty()).then_some(())?;
++        let pre = std::mem::take(&mut self.ctx);
+         let (id, res) = (self.sites.len(), self.fresh());
+         self.sites.push(Site { head, args: vec![], hops: vec![], res });
+         self.order[w].push(id);
+-        for &a in hs {
++        for (j0, &a) in hs.iter().enumerate() {
++            self.ctx = format!("{pre}arg{j0}of{} site{id}", hs.len());
+             let s = self.walk(w, a, None)?;
+             let hop = self.fresh();
+             let site = &mut self.sites[id];
+@@ -566,20 +573,24 @@ impl Slots<'_> {
+     /// of its use node's value); `None` for any other position, where a value takes one parameter.
+     fn walk(&mut self, w: usize, h: Hash, scan: Option<usize>) -> Option<usize> {
+         let key = self.cur_key.take();
++        let ctx = std::mem::take(&mut self.ctx);
+         self.charge()?;
+         let scan = if CURRIED.with(|c| c.get()) { scan.map(|_| 1) } else { scan };
+         tatic_kernel::grow(|| {
+             let (store, f) = (self.store, &self.fns[w]);
+             let (arity, self_idx, params, ret) = (f.arity, f.is_rec.then_some(f.arity as u32), f.params, f.ret);
+-            let walks = |fl: &mut Self, hs: &[Hash]| hs.iter().map(|&a| fl.walk(w, a, None)).collect::<Option<Vec<usize>>>();
++            let walks = |fl: &mut Self, hs: &[Hash]| hs.iter().map(|&a| { fl.ctx = "prim-operand".into(); fl.walk(w, a, None) }).collect::<Option<Vec<usize>>>();
+             Some(match classify(store, h, arity, self_idx) {
+                 Shape::If(c, t, e) => {
++                    self.ctx = "if-cond".into();
+                     let c = self.walk(w, c, None)?;
+                     self.nums.push(c);
+                     // the arms of an `If` that is a let's argument or an over-applied head's result are that value
+                     self.cur_key = key;
++                    self.ctx = format!("if-then<{ctx}");
+                     let t = self.walk(w, t, scan)?;
+                     self.cur_key = key;
++                    self.ctx = format!("if-else<{ctx}");
+                     let e = self.walk(w, e, scan)?;
+                     self.union(t, e);
+                     t
+@@ -591,6 +602,7 @@ impl Slots<'_> {
+                     for (k, &a) in hs.iter().enumerate() {
+                         let scan = owner.map(|o| resolve(store, self.uses.get(o, k), a));
+                         self.cur_key = owner.map(|o| (o, k));
++                        self.ctx = format!("selfcall-arg{k}");
+                         let s = self.walk(w, a, scan)?;
+                         self.union(s, params + k);
+                     }
+@@ -598,6 +610,7 @@ impl Slots<'_> {
+                 }
+                 Shape::VarCall { var, args, .. } => {
+                     let head = self.var(w, var)?;
++                    self.ctx = format!("varcall(v{var})-");
+                     self.call(w, head, &args)?
+                 }
+                 Shape::CombinatorCall { root, arity: m, args } => {
+@@ -605,6 +618,7 @@ impl Slots<'_> {
+                     // returns, and only a head that takes its whole chain has its body's value as its result
+                     let lam = matches!(store.resolve(root), Term::Abs(_));
+                     let (g, _) = self.lambda(w, root, lam.then_some(m))?;
++                    self.born.insert(g, (format!("known-head(m={m},args={},lam={lam})<{ctx}", args.len()), w));
+                     self.calls[w].insert(g);
+                     let body = self.fns[g + 1].body;
+                     if !lam || !matches!(store.resolve(body), Term::Abs(_)) {
+@@ -616,12 +630,13 @@ impl Slots<'_> {
+                     for (k, &a) in args[..m].iter().enumerate() {
+                         let scan = Some(resolve(store, self.uses.get(root, k), a));
+                         self.cur_key = Some((root, k));
++                        self.ctx = format!("known-arg{k}of{m} head-pos{g}");
+                         slots.push(self.walk(w, a, scan)?);
+                     }
+                     for (k, s) in slots.into_iter().enumerate() {
+                         self.union(s, gparams + k);
+                     }
+-                    if args.len() == m { gret } else { self.call(w, gret, &args[m..])? }
++                    if args.len() == m { gret } else { self.ctx = format!("over(head-pos{g})-"); self.call(w, gret, &args[m..])? }
+                 }
+                 Shape::Prim(_, a, b) => {
+                     let ops = walks(self, &[a, b])?;
+@@ -651,6 +666,7 @@ impl Slots<'_> {
+                     if let Some(k) = key {
+                         self.src.insert(g, k);
+                     }
++                    self.born.insert(g, (ctx.clone(), w));
+                     (a > 0).then_some(())?;
+                     self.values.insert(g);
+                     let s = self.fresh();
+@@ -668,6 +684,18 @@ impl Slots<'_> {
+         })
+     }
+ 
++    fn born_chain(&self, mut g: usize) -> String {
++        let mut out = String::new();
++        for _ in 0..8 {
++            let Some((c, w)) = self.born.get(&g) else { out += &format!("pos{g}:?"); break };
++            out += &format!("pos{g}:[{c}] in fn{w}");
++            if *w == 0 { break }
++            out += " <- ";
++            g = w - 1;
++        }
++        out
++    }
++
+     /// The positions seeded in each class.
+     fn members(&mut self) -> HashMap<usize, BTreeSet<usize>> {
+         let mut m: HashMap<usize, BTreeSet<usize>> = HashMap::new();
+@@ -732,7 +760,7 @@ impl Slots<'_> {
+                 let root = self.find(head);
+                 let ok = members.get(&root).is_none_or(|ms| ms.iter().all(|&g| self.fns[g + 1].arity == args.len()));
+                 if !ok && std::env::var_os("TATIC_J_SITES").is_some() {
+-                    let why = format!("jsites site={s} nest={} hop_args={} members={:?}", nest[s], args.len(), members.get(&root).map(|ms| ms.iter().map(|&g| (g, self.fns[g + 1].arity, self.fns[g + 1].is_rec, crate::jit::shape::peel(self.store, self.terms[g]).map(|p| p.0), self.src.get(&g).map(|k| (k.1, self.uses.get(k.0, k.1))))).collect::<Vec<_>>()));
++                    let why = format!("jsites site={s} nest={} hop_args={} members={:?}", nest[s], args.len(), members.get(&root).map(|ms| ms.iter().map(|&g| (g, self.fns[g + 1].arity, self.fns[g + 1].is_rec, crate::jit::shape::peel(self.store, self.terms[g]).map(|p| p.0), self.src.get(&g).map(|k| (k.1, self.uses.get(k.0, k.1))), self.born_chain(g))).collect::<Vec<_>>()));
+                     WHY.with(|c| *c.borrow_mut() = why);
+                 }
+                 if !ok {

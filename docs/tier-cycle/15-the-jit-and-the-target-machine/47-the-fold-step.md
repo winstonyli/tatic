@@ -1431,7 +1431,7 @@ on the throwaway switch alone:
   hand term of u3 and two more (a lambda of two binders lowered by another use and then passed on; a lambda of one
   binder through an identity; `2026-12-18-grouping-v2-hand`), and neither reads `m1gen-2-86` itself, in any form: the
   pass-on u3 names is not all that stops the real term (`2026-12-18-grouping-v2-screen`; what else stops it under the unify arm:
-  the x2 bullet below; the forward arm was not traced). Neither reads a closure the scan never sees as one of one parameter, such as what
+  the x2 bullet below; the forward arm shows the same class, the y2 bullet). Neither reads a closure the scan never sees as one of one parameter, such as what
   is left of a known lambda called short of its chain and handed on (hand term `partial-app-supply`, same run).
   (3) Retry from the per-hop check: when a hop's class disagrees with its argument count, the use nodes the class's
   closures were read under are lowered to one and the term is read again, until the check holds or nothing new can be
@@ -1451,17 +1451,17 @@ on the throwaway switch alone:
   `unread | rewritten Accepted | installed` to `read ok | rewritten Accepted | installed` (the reading now takes
   the term as written; the verdict still comes from the rewritten form). The 75, the h2 templates and the 3000 generated terms keep their categories, 0 bad in every
   family, the census replay and the 3725 wat files are byte-identical. Every reading that retried and then agreed
-  did so after one retry (a reading that retried and still failed is not logged): 286 such readings in the whole
-  sweep with the two rules on, 2374 with them off (readings, not terms: a term is read in several forms), the
+  did so after one retry (a reading that retried and still failed is not logged here; the y3 bullet below): 288 such readings in the whole
+  sweep with the two rules on, 2380 with them off (readings, not terms: a term is read in several forms), the
   most steps of one 4328 and 10010 of the 2^18 the reading may take (the sum over its passes). The retry's cost on
-  terms it does not get read was not measured. So on these corpora the retry installs no term the built tree
+  terms it does not get read: the y3 bullet below. So on these corpora the retry installs no term the built tree
   does not.
 - What stops `m1gen-2-86` under the unify arm (x2, 2026-12-18; `docs/runs/2026-12-18/patches/grouping-x-probe.patch`,
   run `2026-12-18-grouping-x2-unify-trace`): in both expansions the failing hop of two arguments meets a class of
   three, two lambdas of two binders read under a use node that says two, and one lambda of one binder read under
   no node at all. A closure value has a node only as an argument of a known head or of a self call, or as the
   result of a known head's body where that is not a lambda's own lambda body (each also through `If` arms; the
-  patch's key tracking); this one is born elsewhere (which position was not traced), so its count is one from
+  patch's key tracking); this one is born elsewhere (the y2 bullet below), so its count is one from
   birth. An inference from that, not a measurement: no flow between nodes, in either direction, can tell the
   class; only something that sees the class, as the per-hop check does, can.
 - The retry with no scan (x3, 2026-12-18; arm 5 of the same patch, run `2026-12-18-grouping-x3-arm5`; not built): every
@@ -1470,15 +1470,33 @@ on the throwaway switch alone:
   for row (the j rows' work differs for one direct form, `m1gen-2-411-src`: 1876872 against 1917703); the census
   replay is byte-identical and containment has 0 violations; 1 of the 3725 files of `watp/` differs (the g1
   template `k4-a4-call-over-by-2`, still `Accepted`, its gate work 99526 against 77275 and its row's `nest=m`
-  now `nest=n`: read from the row, a call it grouped is now nested; the wat was not inspected). The cost is in rereads: 7789 readings retried and then agreed (6268 once, 1465 twice, 56 three
-  times) against 2374 with the scan, and 3623 retried and still failed (3365 once, 254 twice, 4 three times; 1260
-  more failed with nothing to lower; this line was not logged in the earlier arms, so there is nothing to compare
-  it with); the most steps of any 6863 of
+  now `nest=n`: read from the row, a call it grouped is now nested; the wat was not inspected). The cost is in rereads: 7796 readings retried and then agreed (6272 once, 1468 twice, 56 three
+  times) against 2380 with the scan, and 3624 retried and still failed (3366 once, 254 twice, 4 three times; 1260
+  more failed with nothing to lower; the arms with the scan: the y3 bullet below); the most steps of any 6863 of
   2^18. Two of the reading's tests change beyond the retry's two: one more grouped lambda kept
   (`a_lambda_used_as_a_value_has_its_parameters_read_as_one`), and one partial grouping lost
   (`an_over_applied_heads_result_takes_the_arguments_left_over`, its second term: two lambdas of three binders
   that the scan reads at two are read at one); both seen in a scratch run, not recorded, so unverified. So the scan is not needed for any
   verdict on these corpora; what it buys is fewer rereads and the groupings of part of a chain.
+- Where that lambda is born (y2, 2026-12-18; `docs/runs/2026-12-18/patches/grouping-y-probe.patch`, run
+  `2026-12-18-grouping-y2-born`): it is the argument left over at the entry body's call, a `let` (a known head of
+  one parameter) called with its value and one more argument. The walk reads a leftover argument as the argument of a call through
+  the head's result, under no node. Its chain is one, so it can never take two: for the class to agree the
+  two lambdas of two binders have to be lowered (as the retry of v2 does), and those are the arms of an `if` in argument 1 of a self call, four
+  functions below the entry. A scan rule would have to carry "meets a closure of chain one" from the leftover
+  argument to that self call's parameter node, through the head's result and whatever the body does with it,
+  which is the flow the walk's classes compute (an inference; no such rule was tried). The base and forward arms
+  show the same class and the same births as unify, in both expansions.
+- What the retry costs on readings it does not rescue (y3, 2026-12-18; runs `2026-12-18-grouping-y3-arm3` and
+  `2026-12-18-grouping-y3-arm4`, the v2 sweeps again with the failed retries logged): with the two rules on, 3504
+  readings retried once and still failed and 1380 failed with nothing to lower; with the rules off 3528 and 1356;
+  with no scan 3624 (above) and 1260. No reading with the scan retried more than once, agreed or failed; the most
+  steps of a failed one 496 (326 with no scan). So a failed reading pays at most one reread with the scan (3504 and 3528 rereads a sweep) and up to three
+  without (3886 rereads), and the saving of the scan and its two rules is mostly on readings that end agreed (288,
+  2380 and 9376 rereads). Categories, the
+  census replay and all 3725 files of `watp/` are as in the v2 sweeps. How many readings a sweep makes in all was
+  not counted, so these are counts, not shares. (The retry counts in these bullets take every logged line; the
+  lower numbers in the commits before this one, 286, 2374, 7789 and 3623 among them, missed the few lines printed on a test's own line.)
 - The over-budget terms at larger budgets (x4, 2026-12-18; run `2026-12-18-grouping-x4-budgets`, the j probe with the
   gate's budget from `TATIC_X_BUDGET_LOG2`, under the retry arm so `m1gen-2-86` is read): through their expansion
   `m1gen-2-86` is `Accepted` at 2438662 work (1.16 times the cap of 2^21) and `m1gen-2-208` at 4263842, both
