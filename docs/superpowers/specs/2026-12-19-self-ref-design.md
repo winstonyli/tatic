@@ -22,7 +22,8 @@ on what declines the 257.
   reading, with no new machine row, no allocation for the name itself and no change to the call interface.
 - Not the entry: a top-level `rec` is lowered `Direct`, has no table position and is called by the engine with its
   arguments alone, so its name stays no value. This design is additive toward either way of covering it later (the
-  same read with a `Pointer` entry, or an eta wrap that makes the entry's `rec` a nested one).
+  same read with a `Pointer` entry, or an eta wrap that makes the entry's `rec` a nested one; the wrap, spiked on
+  this design's spike, takes 127 of the 268: `docs/tier-cycle/`, "The fold step (2026-12-11)", the r3 sentences).
 - Not a cycle: a name handed to another function that calls it makes a call cycle between two positions, which
   `tatic-wasm` `machine/statement.rs#call_cycle` answers `NotCovered`. That check is unchanged.
 - No rewrite: an unfold cannot stand in for the name (`docs/tier-cycle/`, "A rec's self as a value, and a PAP as a
@@ -49,7 +50,7 @@ One new read, `ir::Read::SelfRef`, and one arm for it in each place a read is ha
 | Place | Change |
 |---|---|
 | `jit/ir.rs#Read` | add `SelfRef` |
-| `jit/compile.rs#build_read` | `SelfRef` for the function's own name when `ctx.owner` is not the entry (today `None`); `BuildCtx` gains the entry's position |
+| `jit/compile.rs#build_read` | `SelfRef` for the function's own name when `ctx.owner` is not the entry (today `Err(Why::OwnName)`); `BuildCtx` gains the entry's position |
 | `jit/ir.rs#check_read` | `SelfRef` only in a recursive function (`f.is_rec`) |
 | `jit/ir.rs#used_as_bare_value` | the positions packed by a `MakeClosure`, plus every function with a `SelfRef` in its body or in the env of one of its `MakeClosure` or `CallKnown` nodes; such a function takes its captures by pointer (its doc and its other reader, `testing/width_reach.rs#by_width`, follow) |
 | `jit/lower_wat.rs#read` | in a `Pointer` function `SelfRef` is `local.get 0`, `extend`, `konst 32`, `shl`, `konst` own position, `or` (the rows of `pack`, which `read` cannot call); in a `Direct` function it is `Decline::Bug`. The entry is always `Direct`, so this one arm is the entry rule; also reached from `push_closure_env` |
@@ -104,8 +105,7 @@ recorded rows ran scratch copies).
   of the 14 read by hand the function holding the word is never called, or the word is passed on and never used;
   the other 12 rest on the grid (under four of the mutants 10 equal `eval`, one traps at every point and one at 15
   of 25). With local 1 the 14 modules are not valid wasm (4 seen refused by the engine, 10 by reading the WAT): the
-  gate does not check a dead word's type (`PARKED.md`, "The entry record's width against the fragment's arity",
-  relies on wasm validation in a similar way).
+  gate does not check a dead word's type (`PARKED.md`, "A module that is not valid wasm can be `Accepted`").
 - The function lowered `Direct` is `Rejected` on 424 and leaves the WAT unchanged on 27; `SelfRef` decompiled as
   another variable fails translation validation on all 451, before the gate.
 - With the spike on, `cargo test -p tatic` passes with no golden changed, the census replay of 1806 terms is equal
@@ -133,7 +133,7 @@ recorded rows ran scratch copies).
 ## End-state fit
 
 - Location: the arms above, in the files that own each read today. No new module, row, record kind or pipeline step.
-- Replaces: the `None` for the self slot in `build_read`, `Slots::var` and `read_var`.
+- Replaces: the refusal of the self slot in `build_read` and `Slots::var` (`Why::OwnName`) and in `read_var` (`None`).
 - Deletes: the comments that say the self binder is no value (`gate.rs#read_var` and `#parse`, `reach.rs#Slots::var`,
   `compile.rs#build_read`, `shape.rs#free_vars`, `lower_wat.rs`'s module doc, and `ir.rs#check_acyclic`'s "the only
   way a function refers to itself"), and the `PARKED.md` entry, leaving a shorter one for the entry's own name and for cycles.

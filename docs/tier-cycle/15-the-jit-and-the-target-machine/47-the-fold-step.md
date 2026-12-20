@@ -1671,6 +1671,27 @@ on the throwaway switch alone:
   cyclic under every class" (a census term, a cycle whose source is a `rec`): the term is generated, and the
   position named is no `rec`.
 
+- The compiler names why it declines (q1, 2026-12-20): `Decline::Outside` carries a cause
+  (`crates/tatic/src/jit/shape.rs#Why`, eleven of them), the first one the gate's reading or the builder met, and of
+  the pipeline's attempts the cause of the first to get furthest; the gate's `NotCovered` text for a term outside its
+  reading names the same cause, and the census replay writes it in a `NotCompiled` row. The typed family's 563
+  declined terms (`crates/tatic/tests/golden/typed_family.txt`, recorded and checked again in run
+  `2026-12-20-q1-family-record`) split: 228 at a value that may be a number or a closure (`Kind`), 184 at an
+  under-applied `Rec` (`ShortRec`), 128 at an own name as a value (`OwnName`), 19 at a comparison as a value
+  (`CmpValue`) and 4 at a closure call that may reach a closure of another width (`Width`). The cause is the first met, not the only one: of the 162 declined
+  terms that hold an own name, 128 stop at it and 34 at another cause first.
+- The entry's own name by an eta wrap (r3 spike, 2026-12-20; `docs/superpowers/spikes/2026-12-20-r3-entry-wrap-spike.patch`
+  on the k2 spike's build, table `docs/runs/2026-12-20/r3_wrap.tsv`, runs `2026-12-20-spike-r3-build2` and
+  `2026-12-20-spike-r3-arms`): each of the 268 well-typed terms declined at the entry's own name was wrapped as
+  `(lam (x1 .. xn) (R x1 .. xn))`, one `Eta` step back to the term checked for all 268, and tried after every other
+  attempt had declined. 127 are `Accepted` (119 from the wrapped term as it is, 8 through its `Rec` expansion), 86
+  `NotCovered` at a call cycle and 55 declined (9 at a comparison as a value, 46 by the reading, its cause not
+  logged: the spike's build is older than the causes). With the wrap off all 268 decline; with the word built from
+  the next position the 127 are `Rejected`. On the k1 grid 54 of the 127 equal `eval` at every point and 73 trap at
+  some point, 42 of them at every point, so the gate alone vouches for those; no disagreement was seen (`eval` is
+  asked at a term's first trapping point only, and a trap on both sides counts as equal). Not run on the spike's
+  build: the crate's tests, the census replay, a repeat of the arms.
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so

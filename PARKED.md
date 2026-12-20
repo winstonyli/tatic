@@ -390,8 +390,10 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   binder other than as a saturated call (passed as an argument, under- or over-applied, captured by an inner lambda)
   is declined by the compiler (`jit/compile.rs#build_read`: below `capture_base`) and runs interpreted. The shape that
   would cover it is an `ir::Read::SelfRef` that rebuilds the self word in a `Pointer` record from its own env word and
-  table position; an unfold rewrite cannot stand in for it, and a top-level `rec` stays out either way, since the entry
-  has no table slot (`docs/tier-cycle/`, "A rec's self as a value, and a PAP as a value: two spikes"). Why parked: no
+  table position; an unfold rewrite cannot stand in for it, and a top-level `rec` stays out of that read, since the entry
+  has no table slot (`docs/tier-cycle/`, "A rec's self as a value, and a PAP as a value: two spikes"); an eta wrap
+  that makes the entry's `rec` a nested one took 127 of 268 such terms on the spike's build (r3, 2026-12-20;
+  `docs/tier-cycle/`, "The fold step (2026-12-11)"). Why parked: no
   census row needs it. Trigger: a census row or
   hot JIT term with such a nested self. Evidence: `crates/tatic/src/jit/compile.rs` (`build_read`), verified
   2026-11-16. Measured 2026-12-19 (e1, e2; run `2026-12-19-grouping-e1-arm3b`; `docs/tier-cycle/`, "The fold step
@@ -446,6 +448,18 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   host's argument-count check before anything runs (inference, not tested). Trigger: an entry that validates but
   mismatches its fragment's arity. Evidence: `crates/tatic/src/gate.rs#width_check`, verified 2026-11-16.
   Status: parked.
+- **A module that is not valid wasm can be `Accepted`** (k2 control, 2026-12-19) — what: the gate's statement is about
+  what a module computes and does not say the module validates. On the self-reference spike's build, with the own-name
+  word built from local 1 in place of local 0 (mutant 2 of the k2 control), the gate `Accepted` 14 of the 451 terms
+  though their modules are not valid wasm (4 seen refused by the engine, 10 by reading the WAT); in the two of the 14
+  read by hand the function holding the word is never called, or the word is passed on and never used. No production
+  lowering is known to emit such a module: it was seen only under a planted mutant. Why parked: the engine validates
+  a module before it runs, so an invalid one is refused there and nothing wrong runs; the cost is a verdict that says
+  `Accepted` for a module the engine will not take. Trigger: a use of the gate's verdict with no engine behind it (a
+  verdict cached or exported, a second back end), or a production lowering found to emit an invalid module the gate
+  accepts. Evidence: `docs/superpowers/specs/2026-12-19-self-ref-design.md`, "Spike (k1 and its control k2,
+  2026-12-19)"; `docs/runs/2026-12-19/k2_mutants.tsv` (column `m2`);
+  `docs/superpowers/spikes/2026-12-19-k2-self-ref-control.patch`. Status: parked.
 - **Closures of more than one arity in one module** (decision e1, 2026-11-14; flat modules lifted 2026-12-03; per-site
   classes 2026-12-04; counts and per-site forms from the reading, S2, 2026-12-15) — what remains: the gate reads closure
   values and calls of several widths in one module (a closure
