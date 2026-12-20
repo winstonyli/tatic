@@ -1573,6 +1573,31 @@ on the throwaway switch alone:
   expands a `Rec` of two or more binders used as a value, which the reading takes whole), and expanding first only
   where a walk finds an under-applied `Rec` head installs the same terms as today at the price of a second walk
   that repeats `classify`'s rule, to save those 1796 readings, each of which stops early.
+  The same on a typed draw (f2, f3, 2026-12-19; run `2026-12-19-grouping-g1-typed`, probe
+  `docs/runs/2026-12-19/patches/grouping-g-probe.patch`, tables by `docs/runs/2026-12-19/scripts/g_tab.py`, then
+  `e_tab.py` on the log it filters): family t3 drawn until 20000 terms are well typed at some parameter count up to 6
+  took 120351 draws, so five draws in six are ill typed, and gave 10318 distinct terms. 6100 are well typed and
+  `Accepted` (2301 as written, 2582 specialised, 658 through the expansion of the term as written, 559 through the
+  expansion of the specialised term). 461 are well typed at their own parameter count and declined: 141 at a nested
+  own name, 57 at the entry's own name, 6 at an under-applied `Rec` head (by the decline of the term's own reading;
+  3 of the 6 also meet a nested own name in a later form), and 257 whose every reading inside the call succeeds, so
+  the compiler declines them (why was not looked into; a `Rec` that never uses its name is not it, 340 compiled
+  terms of a 1500-term sample hold one). No reading of the draw met a `Rec` with an empty parameter list and no
+  lambda under it. Read with the own name as a closure, 43 of the 141 are read with no cycle,
+  73 fail the hop check and 25 have a cycle. The other 3757 are declined and typed only at a higher count than their own (the
+  term answers a function; 1401 of the 6100 are typed only at a higher count too and compile at that arity,
+  1177 through the `Rec` expansion, which takes its binders into the entry's chain where the body is a bare `Rec`,
+  and 224 specialised). Each was tried again eta-expanded to the count that types it,
+  `(lam (e1 .. ej) (T e1 .. ej))`, through the same pipeline and gate: 3282 are `Accepted` and well typed at the
+  fragment's arity, 475 are declined (by the last decline inside the attempt: 264 at a nested own name, 74 at the
+  hop check, 42 at an under-applied `Rec` head, 95 with none). All 116 such terms of the h2 templates are
+  `Accepted` eta-expanded. Nothing is built: the engine compiles a term at the arity its fragment has and
+  interprets a call with any other argument count (`PARKED.md`, "A term that answers a function is not compiled
+  at the count it is called with").
+  The one m1 template of e1 that fails the hop check and is declined (f5) is `eta-expanded-param/rec-flat/rec-flat`,
+  the declined template of an earlier bullet of this section: each of the 45 other templates of the sites
+  `param-called-flat` and `eta-expanded-param` that hold that `Rec` is `Accepted`, the 35 whose own reading fails or
+  declines through an expansion, and this one holds the expansion's own eta redex.
   Of those 78464 the first hop check fails on 5172 with the two rules on (5.2% of all), 7264 with them off
   (7.4%) and 12680 with no scan (12.8%); the retry rescues 288 (5.6% of those), 2380 (32.8%) and 7796 (61.5%),
   and 73580 end read in every arm. So the scan and its rules decide how many readings need a reread, not how

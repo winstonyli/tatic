@@ -1,0 +1,82 @@
+grouping g probe (f2, f3; throwaway, on cc46ca47 after grouping-{y,a,b,c}-probe.patch of 2026-12-18 and grouping-e-probe.patch): a typed draw of fuzz family t3 (TATIC_T3_TYPED), one arm per term (TATIC_H2_ONEARM), and each declined term typed only at a higher count tried again eta-expanded (TATIC_G_ETA, lines veta). Apply: tail -n +2 <this file> | git apply --whitespace=nowarn -
+diff --git a/crates/tatic/src/gate/tests/t3_gen.rs b/crates/tatic/src/gate/tests/t3_gen.rs
+index 7d899a3a..48b68172 100644
+--- a/crates/tatic/src/gate/tests/t3_gen.rs
++++ b/crates/tatic/src/gate/tests/t3_gen.rs
+@@ -666,6 +666,31 @@ fn h2_outcome(src: &str) -> String {
+             format!("{form} {v}")
+         }
+     };
++    // g (f3): a declined term well typed only at a higher count `j` than its own `k` is tried again eta-expanded to `j`
++    // parameters, `(lam (e1 .. ej) (T e1 .. ej))`: the pipeline, then the gate. Logged between `veta begin` and `end`.
++    if pipe.starts_with("declined") && std::env::var_os("TATIC_G_ETA").is_some() {
++        let typed_at = |s: &TermStore, t, j| crate::verify::typing::well_typed(s, t, j).is_some();
++        if let Some(j) = (0..=6usize).find(|&j| typed_at(&s, h, j)).filter(|&j| j > k) {
++            let ps: Vec<String> = (0..j).map(|i| format!("eta{i}")).collect();
++            let esrc = format!("(lam ({}) ({src} {}))", ps.join(" "), ps.join(" "));
++            let mut es = TermStore::new();
++            let eh = crate::lang::syntax::parse(&mut es, &esrc).unwrap();
++            eprintln!("veta\tbegin\t{h}");
++            let r = match crate::jit::compile::compile_specialised_why(&es, eh) {
++                Err(d) => format!("declined {}", format!("{d:?}").chars().take_while(|c| c.is_alphanumeric()).collect::<String>()),
++                Ok(c) => {
++                    let (ps, pt) = c.specialised.as_ref().map_or((&es, eh), |(st, t)| (st, *t));
++                    let v = match crate::gate::gate(tatic_wasm::wasm::table(), ps, pt, &c.frag) {
++                        crate::gate::Verdict::Accepted => "Accepted".to_string(),
++                        crate::gate::Verdict::Rejected(..) => "REJECTED".to_string(),
++                        crate::gate::Verdict::NotCovered(m) => format!("NotCovered:{}", if format!("{m:?}").contains("budget") { "budget" } else if format!("{m:?}").contains("cycle") { "cycle" } else { "other" }),
++                    };
++                    format!("{v}{}", if typed_at(&es, eh, c.frag.arity) { "" } else { " ill-typed-at-arity" })
++                }
++            };
++            eprintln!("veta\tend\t{h}\t{k}\t{j}\t{eh}\t{}\t{r}", typed_at(&es, eh, j));
++        }
++    }
+     if std::env::var_os("TATIC_H2_NOENGINE").is_some() {
+         return format!("{read} | {pipe}");
+     }
+@@ -708,8 +733,31 @@ fn h2_arms() {
+     let (seed, n) = (env_u64("TATIC_T3_SEED", 1), env_u64("TATIC_T3_N", 2000));
+     let srcs: Vec<String> = match fam.as_str() {
+         "t3" => {
+-            let mut rng = tatic_rng::SplitMix64::new(seed);
+-            (0..n).map(|_| gen_entry(&mut rng)).collect()
++            // g (f2): with `TATIC_T3_TYPED`, only the draws well typed at some count up to 6 are kept, `n` of them.
++            let typed = std::env::var_os("TATIC_T3_TYPED").is_some();
++            std::thread::Builder::new()
++                .stack_size(tatic_kernel::CHECK_STACK)
++                .spawn(move || {
++                    let mut rng = tatic_rng::SplitMix64::new(seed);
++                    let (mut out, mut draws) = (vec![], 0u64);
++                    while (out.len() as u64) < n {
++                        let src = gen_entry(&mut rng);
++                        draws += 1;
++                        if typed {
++                            let mut s = TermStore::new();
++                            let ok = crate::lang::syntax::parse(&mut s, &src).ok().is_some_and(|h| (0..=6usize).any(|k| crate::verify::typing::well_typed(&s, h, k).is_some()));
++                            if !ok {
++                                continue;
++                            }
++                        }
++                        out.push(src);
++                    }
++                    println!("t3draws\tseed={seed}\ttyped={typed}\tdraws={draws}\tkept={}", out.len());
++                    out
++                })
++                .unwrap()
++                .join()
++                .unwrap()
+         }
+         "m1gen" => (0..n).map(|i| super::m1_gen::generate(seed, i, 5).0).collect(),
+         "m1tpl" => super::m1_gen::templates().into_iter().map(|t| t.0).collect(),
+@@ -728,7 +776,9 @@ fn h2_arms() {
+         if std::env::var_os("TATIC_H2_ECHO").is_some() {
+             eprintln!("h2term	{src}");
+         }
+-        let (a, b) = (h2_arm(src, true), h2_arm(src, false));
++        // g: with `TATIC_H2_ONEARM` the second arm is not run (under `TATIC_H4_MODE=0` the two arms are one).
++        let a = h2_arm(src, true);
++        let b = if std::env::var_os("TATIC_H2_ONEARM").is_some() { a.clone() } else { h2_arm(src, false) };
+         if ["VIOLATION", "MISMATCH", "REJECTED", "WRONG", "PANIC"].iter().any(|f| b.contains(f) || a.contains(f)) {
+             bad += 1;
+             println!("H2BAD\t{fam}\tseed={seed}\told={a}\tnew={b}\t{src}");

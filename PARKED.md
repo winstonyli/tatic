@@ -264,7 +264,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   it too, missing the base). The decline that a base `I (\..)` once caused went with the `I` (S3, 2026-12-16). Why
   parked: by decision (a1, s3 spec D0a, w1 2026-12-10); the fix is a second checked trace taking the base to its
   stripped form, which removes the decline and needs an eta pass outside the expansion (not built). Trigger: a term that
-  loses an install to it (none seen in the built pipeline: the survey's fold without distribution stopped 198 census
+  loses an install to it outside the m1 template `eta-expanded-param/rec-flat/rec-flat` (left declined by decision o1,
+  2026-12-17, and still the only one in the sweep of 2026-12-19; no other seen in the built pipeline: the survey's fold without distribution stopped 198 census
   terms, whose sources compile unexpanded, `docs/tier-cycle/`, "The fold step (2026-12-11)", t2, 2026-12-10). Evidence:
   `jit/specialise/tests.rs#expand_recs_declines_a_base_that_holds_an_expansions_eta_redex` (renamed from
   `curry_declines_a_base_that_holds_an_expansions_eta_redex`, S3). Status: parked.
@@ -397,7 +398,24 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   (2026-12-11)", the sentences on what the declined terms end as): the trigger is not met. Every term whose reading
   stops at a nested own name comes from the untyped fuzz family t3, 13 of the 988 are well typed and 6 of those are
   `Accepted` rewritten; read with the own name as a closure of its own position (a reading only), 77 of 2691 entries
-  are read with no cycle among their calls, two of them well-typed terms not `Accepted` today. Status: parked.
+  are read with no cycle among their calls, two of them well-typed terms not `Accepted` today. On a typed draw of
+  that family (f2, 2026-12-19, run `2026-12-19-grouping-g1-typed`, same section, the sentences on the typed draw):
+  of 10318 distinct typed terms 141 well typed at their own count are declined at a nested own name and 57 at the
+  entry's, and the seeded reading reads 43 of the 141 with no cycle; still fuzz terms only. Status: parked.
+- **A `rec` with an empty parameter list and no lambda under it is not read** (f4, 2026-12-19) - what:
+  `(rec f () body)` with a body that is not a lambda stops the gate's reading. Status: decided against: it is never
+  well typed, so no reading could install it (none of the 820 such terms of run `2026-12-19-grouping-e1-arm3b`, and
+  no reading of 20000 typed draws of the family that makes them met one, run `2026-12-19-grouping-g1-typed`;
+  `docs/tier-cycle/`, "The fold step (2026-12-11)", the sentences on what the declined terms end as).
+- **A term that answers a function is not compiled at the count it is called with** (f3, 2026-12-19) - what: a term
+  well typed only at a higher parameter count than its own (`(lam (x) ((rec r (a b) ..) x))`) can be declined by the
+  pipeline (some compile, with a fragment of the higher arity), and `jit.rs#try_install` interprets any call whose argument count is not the fragment's arity. Compiling
+  the wrapper `(lam (e1 .. ej) (T e1 .. ej))` for a call of j arguments would serve it: of 3757 such declined fuzz terms 3282
+  are `Accepted` that way, and all 116 of the h2 templates (run `2026-12-19-grouping-g1-typed`, a probe in the test
+  harness; nothing built). Why parked: no census, m1 or template entry of the corpora is such a term, and the engine's
+  cache is keyed by the term alone. Trigger: a census row or hot term called with more arguments than its own
+  parameter count. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the sentences on the typed draw,
+  2026-12-19. Status: parked.
 - **A once-used syntactic PAP of a literal `rec` as a value** (O5, decision o2, 2026-11-16) — what: let the βv
   specialiser and `verify/spec_check.rs` treat a once-used syntactic PAP of a literal `rec` as a value (spike n2,
   `docs/superpowers/spikes/2026-11-16-n2-pap-value-spike.patch`). Why: decided against (x1, 2026-11-18): it left a
