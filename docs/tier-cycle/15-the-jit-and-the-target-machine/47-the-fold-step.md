@@ -1628,6 +1628,24 @@ on the throwaway switch alone:
   936 have no cycle (the name a plain value in 261, under an inner binder in 160, both in 54, over-applied in 12),
   261 have one, 126 fail the hop check and 62 stop at an unread call. The design for those is
   `docs/superpowers/specs/2026-12-19-self-ref-design.md`.
+  Of the 4046 typed only at a higher count, the 480 that eta-expansion leaves (474 declined, 6 `NotCovered`; m2, same run;
+  `docs/runs/2026-12-19/scripts/m_eta.py`) end at an own name in 403 (read with the name as a closure: 217 with no
+  cycle, 117 with one, 69 fail the hop check), hold a comparison as a value in 70 of the other 77 (28 of them at an
+  under-applied `Rec` head, 2 at the hop check), and 7 are neither (5 with no decline logged, 2 at the hop check).
+  The family is now a pinned test in `main` (l1, 2026-12-19): `crates/tatic/src/gate/tests/typed_family.rs` draws
+  2000 terms at one seed, 1918 distinct, and pins in `crates/tatic/tests/golden/typed_family.txt` what the pipeline
+  answers for each beside what the term holds, read from its shape: an own name other than as an exact call at its
+  own level, a comparison as a value, or a type only at a count past its own binders ("answers a function"). 1352
+  are `Accepted`, 3 `NotCovered`, 563 declined, and every declined term carries at least one of the three tags (373
+  only the last). A tag is a reading of the shape, not the cause: 45 `Accepted` terms carry one too. The answer
+  pinned is the gate's verdict, before the engine's own sample check. It is `#[ignore]`d (about four minutes; runs `2026-12-19-l1-typed-family-record` and
+  `-record-check`, the second a record then a check that repeated every count).
+  The design's first risk is answered by a throwaway spike (k1, 2026-12-19;
+  `docs/superpowers/spikes/2026-12-19-k1-self-ref-spike.patch`, run `2026-12-19-spike-k1-all`): with the own name
+  rebuilt from local 0, 451 of the 487 terms are `Accepted`, 32 are declined by the compiler (each holds a comparison
+  as a value), 4 are `NotCovered` at the gate's work budget, none is `Rejected`; with the word mis-built two ways the
+  gate rejects each of the 11 terms it is handed, of the first 12 (run `2026-12-19-spike-k1-control`). The numbers and what was not run are in
+  the design's "Spike" section.
   Of those 78464 the first hop check fails on 5172 with the two rules on (5.2% of all), 7264 with them off
   (7.4%) and 12680 with no scan (12.8%); the retry rescues 288 (5.6% of those), 2380 (32.8%) and 7796 (61.5%),
   and 73580 end read in every arm. So the scan and its rules decide how many readings need a reread, not how

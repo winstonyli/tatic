@@ -4,7 +4,8 @@ status: draft
 
 # A nested `rec`'s own name as a value (design)
 
-Draft for review (j4, 2026-12-19). Nothing is built. It replaces the shape sketched in `PARKED.md`, "A `rec`'s self
+Draft for review (j4, 2026-12-19). Nothing is built; a throwaway spike (k1, "Spike" below) answered the first risk.
+It replaces the shape sketched in `PARKED.md`, "A `rec`'s self
 binder as a value", which stays parked until this is approved.
 
 ## Why
@@ -73,13 +74,34 @@ over-applied in 12). The 487 is a ceiling from the reading alone: the probe comp
 
 ## Risks
 
-- The gate must resolve a call through the function's own word: `wrap (or (shl x 32) p)` is `p` for an env word `x`
-  it knows nothing about, and the source side has to read the same call as the function's own call. The first task is a gate test of a name called through its own word; if that is `NotCovered`,
-  the design stops there.
+- Answered by the spike: the gate resolves a call through the function's own word (`wrap (or (shl x 32) p)` is `p`
+  for an env word `x` it knows nothing about), and the source side reads the same call.
 - A call through the word is a table call, never the loop form, so recursion through the name uses the wasm stack
-  where an exact self call loops. A deep-recursion test says whether the engine traps where `eval` answers.
+  where an exact self call loops. On a grid of small arguments the spike found `eval` not answering either at the
+  first point of each term where the wasm trapped; a deep-recursion test is still owed.
 - A capturing function that becomes `Pointer` because of `SelfRef` allocates a record at each known call. Only
   terms declined today change; a loop of such calls grows the heap until the entry returns.
+
+## Spike (k1, 2026-12-19)
+
+`docs/superpowers/spikes/2026-12-19-k1-self-ref-spike.patch` on `f9035ded`: the eight arms cut to the minimum (about
+60 lines outside its test), run on the 487 terms of `docs/runs/2026-12-19/k1_terms.tsv` (run
+`2026-12-19-spike-k1-all`, whose log keeps only the last lines; every term's line, its source cut at 100 characters,
+is `docs/runs/2026-12-19/k1_spike_lines.tsv`; scripts `k_spike_run.sh` and `k_control.sh` beside the j ones).
+
+- 451 of the 487 are `Accepted`, each well typed and each with a `SelfRef` in its IR; 32 are declined by the
+  compiler, each holding a comparison outside an `if` condition (read by pattern, not by the decline point); 4 are
+  `NotCovered` at the gate's work budget. None is `Rejected` and no builder bug fired.
+- Of the 451, 234 equal `eval` on a grid of 3 to 5 values a parameter; in the other 217 the wasm ran out of stack or
+  fuel at some point and `eval` did not answer at the first such point either (the term loops through its own name).
+  At every point the wasm answered, it equals `eval`; the later points where it did not answer were not compared.
+- Control (run `2026-12-19-spike-k1-control`, first 12 terms): with the next position packed, or local 1 read for
+  local 0, all 11 terms that reach the gate are `Rejected`; as built, the same 11 are `Accepted`.
+- Four tests named as at risk pass (`rec_closure_value_mutants_are_rejected`, the capturing self-recursive
+  combinator, the env slot past the self binder, `baseline::verdicts_match`). Not run: the WAT goldens, the census
+  replay, the church-bv suite, `kernel::work()`.
+- What the table above misses: `reach.rs`'s per-function slots need a field for the name's slot, and
+  `compile.rs#BuildCtx` needs the entry's position. The spike left `ir::check` without the entry rule.
 
 ## Tests
 
@@ -94,9 +116,8 @@ over-applied in 12). The 487 is a ceiling from the reading alone: the probe comp
 
 ## Measure of done
 
-- The j probe's family through the built pipeline: at least 400 of the 487 are `Accepted` and well typed (the gap
-  allowed for size caps, the gate's budget and cycles through other members of the same table; a lower count is reported as a finding, not tuned), none `Rejected`,
-  and no builder bug of any kind.
+- The j probe's family through the built pipeline: the 451 of the 487 the spike saw `Accepted` stay `Accepted` and
+  well typed (a lower count is reported as a finding, not tuned), none `Rejected`, and no builder bug of any kind.
 - The WAT of every term with no `SelfRef` is unchanged (the golden snapshots and the census replay), the church-bv
   suite passes, and `kernel::work()` on the census is within the A/A tolerance.
 
@@ -110,5 +131,5 @@ over-applied in 12). The 487 is a ceiling from the reading alone: the probe comp
 
 ## Open decision
 
-Whether to build at all. The evidence is fuzz terms only; the trigger in `PARKED.md` (a census row or hot term) is
-not met.
+Whether to build at all. The spike removes the technical doubt; the evidence of need is still fuzz terms only, and
+the trigger in `PARKED.md` (a census row or hot term) is not met.

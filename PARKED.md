@@ -408,7 +408,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   inner binder in 193, both in 66. None compiled: that is this entry's `Read::SelfRef`. With comparisons rare in
   that family (j2, run `2026-12-19-grouping-j2-t4-cmp2`) own names are the first cause of decline, 1204 of 18296
   terms, 487 of the 936 nested ones readable with no cycle. A design that needs no linked records and no new
-  machine row is drafted in `docs/superpowers/specs/2026-12-19-self-ref-design.md` (j4). Status: parked.
+  machine row is drafted in `docs/superpowers/specs/2026-12-19-self-ref-design.md` (j4), and a throwaway spike of
+  it (k1) had 451 of those 487 `Accepted` and none `Rejected`. The pinned family
+  (`crates/tatic/src/gate/tests/typed_family.rs`) counts the terms that hold such a name. Status: parked.
 - **A comparison as a value is outside the compiled fragment** (h2, 2026-12-19) - what: `jit/compile.rs#build_node`
   takes `lt`, `le` and `eq` only as the condition of an `if` (the machine row answers a bit), so `(add x (lt x 3))`
   is declined and runs interpreted, though it is well typed and `eval` gives 0 or 1. Why parked: no census row holds
