@@ -251,7 +251,7 @@ fn an_extra_table_no_call_names_is_rejected_by_pairing() {
 /// Each cause of decline (`shape.rs#Why`) on one term that has it: what the reading answers, and that one compile
 /// attempt (`try_compile_why`) names the same cause, or the builder's own where the reading takes the term (a comparison
 /// as a value, an `If` on no comparison). `Open` and `Steps` are pinned where their terms are built
-/// (`gate_shapes.rs`); no term is known to give `Misfit`.
+/// (`gate_shapes.rs`); no term is known to give `Misfit`, and `Row` is the source reading's (`toy_table.rs`).
 #[test]
 fn each_cause_of_decline_is_named_by_the_reading_and_by_the_compile_attempt() {
     use crate::jit::compile::{try_compile_why, Decline};

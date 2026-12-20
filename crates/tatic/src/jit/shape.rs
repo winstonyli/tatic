@@ -165,9 +165,9 @@ pub(crate) enum Shape {
     Combinator,
 }
 
-/// Why a reader does not take a term: the one vocabulary of the gate's reading (`gate/reach.rs`) and of the IR builder
-/// (`compile.rs`), which runs the reading first and adds the two shapes only it refuses. It lives here because this is
-/// the one module the reading shares with the builder. A cause names the first refusal the reader met in its own walk
+/// Why a reader does not take a term: the one vocabulary of the gate's reading (`gate/reach.rs`), of its source reading
+/// (`gate.rs#source_fn`, which alone gives `Row`) and of the IR builder (`compile.rs`), which runs the reading first and
+/// adds the two shapes only it refuses. It lives here because this is the one module the readings share with the builder. A cause names the first refusal the reader met in its own walk
 /// order, not every one the term holds.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Why {
@@ -194,6 +194,14 @@ pub enum Why {
     /// A position, count or slot the reader's own tables do not hold. No term is known to give it: the reader declines
     /// where it would otherwise index out of range.
     Misfit,
+    /// An operator, or a row the reading of a closure needs, that the target's table lacks or holds in another class. The
+    /// gate's source reading alone gives it: the term is fine, the table is not the one it was compiled for.
+    Row,
+}
+
+/// `Why::Misfit` unless `ok`: the reading's numbering holds what its reader met.
+pub(crate) fn fits(ok: bool) -> Result<(), Why> {
+    ok.then_some(()).ok_or(Why::Misfit)
 }
 
 impl std::fmt::Display for Why {
@@ -210,6 +218,7 @@ impl std::fmt::Display for Why {
             Why::Kind => "a value that may be a number or a closure",
             Why::Steps => "past the reading's step budget",
             Why::Misfit => "a position the reader's tables do not hold",
+            Why::Row => "a row the target's table lacks or holds in another class",
         })
     }
 }

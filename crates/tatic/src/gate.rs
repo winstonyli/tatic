@@ -24,7 +24,7 @@ use tatic_wasm::machine::{shape_check, visit_ins, Class, Dispatch, EnvAccess, En
 use tatic_wasm::print::{header_text, FOOTER};
 
 use crate::jit::compile::{CompiledFragment, Item};
-use crate::jit::shape::{classify, peel_at, Shape};
+use crate::jit::shape::{classify, fits, is_comparison, peel_at, Shape, Why};
 use crate::lang::term::{Hash, TermStore};
 
 pub(crate) mod reach;
@@ -100,21 +100,22 @@ struct Reading<'a, 't> {
 
 /// The module position of the lambda occurrence `h` the reading meets next in the owner's body, which must be the term
 /// the walk numbered there.
-fn occurrence(rd: &Reading<'_, '_>, h: Hash) -> Option<usize> {
+fn occurrence(rd: &Reading<'_, '_>, h: Hash) -> Result<usize, Why> {
     let ordinal = rd.next_occurrence.replace(rd.next_occurrence.get() + 1);
-    let pos = rd.positions.pos(rd.owner, ordinal)?;
-    (rd.positions.terms[pos] == Some(h)).then_some(pos)
+    let pos = rd.positions.pos(rd.owner, ordinal).ok_or(Why::Misfit)?;
+    fits(rd.positions.terms[pos] == Some(h))?;
+    Ok(pos)
 }
 
 /// The class of the owner's next closure call, in emission order.
-fn next_class(rd: &Reading<'_, '_>) -> Option<Dispatch> {
-    rd.sites.get(rd.next_site.replace(rd.next_site.get() + 1)).cloned()
+fn next_class(rd: &Reading<'_, '_>) -> Result<Dispatch, Why> {
+    rd.sites.get(rd.next_site.replace(rd.next_site.get() + 1)).cloned().ok_or(Why::Misfit)
 }
 
 /// `head` applied to `hs`: the call's form is drawn, each argument is read, then the call's class (nested: one after each
 /// argument, as the lowering emits one `call_indirect` per hop; flat: one after the last).
-fn apply<'t>(rd: &Reading<'_, 't>, head: Src<'t>, hs: Vec<Hash>) -> Option<Src<'t>> {
-    let nested = *rd.nested.get(rd.next_form.replace(rd.next_form.get() + 1))?;
+fn apply<'t>(rd: &Reading<'_, 't>, head: Src<'t>, hs: Vec<Hash>) -> Result<Src<'t>, Why> {
+    let nested = *rd.nested.get(rd.next_form.replace(rd.next_form.get() + 1)).ok_or(Why::Misfit)?;
     let (mut args, mut classes) = (vec![], vec![]);
     for a in hs {
         args.push(parse(rd, a)?);
@@ -125,7 +126,7 @@ fn apply<'t>(rd: &Reading<'_, 't>, head: Src<'t>, hs: Vec<Hash>) -> Option<Src<'
     if !nested {
         classes.push(next_class(rd)?);
     }
-    Src::apply(rd.table, head, args, classes)
+    Src::apply(rd.table, head, args, classes).ok_or(Why::Row)
 }
 
 /// The variable `v` of the function's scope as a source: a parameter is slot `width - 1 - v` (de Bruijn 0 is the last
@@ -134,59 +135,60 @@ fn apply<'t>(rd: &Reading<'_, 't>, head: Src<'t>, hs: Vec<Hash>) -> Option<Src<'
 /// record, and in a `Pointer`
 /// record the load at byte offset `CELL_BYTES * j` through its env word, slot 0, which reads the memory as it stands
 /// (D4's `Record` stores at the same offsets). The self binder is not a value.
-fn read_var<'t>(rd: &Reading<'_, 't>, v: u32) -> Option<Src<'t>> {
+fn read_var<'t>(rd: &Reading<'_, 't>, v: u32) -> Result<Src<'t>, Why> {
     let v = v as usize;
     if v < rd.arity {
-        return Some(Src::Param(rd.width - 1 - v));
+        return Ok(Src::Param(rd.width - 1 - v));
     }
-    let rel = u32::try_from(v.checked_sub(rd.arity + usize::from(rd.self_idx.is_some()))?).ok()?;
-    let j = rd.caps.iter().position(|&c| c == rel)?;
+    let rel = v.checked_sub(rd.arity + usize::from(rd.self_idx.is_some())).ok_or(Why::OwnName)?;
+    let j = rd.caps.iter().position(|&c| c as usize == rel).ok_or(Why::Misfit)?;
     match rd.env {
-        EnvAccess::Direct => Some(Src::Param(j)),
-        EnvAccess::Pointer => Src::op(rd.table, "load", (CELL_BYTES * j as u128) as i64, vec![Src::Param(0)]),
+        EnvAccess::Direct => Ok(Src::Param(j)),
+        EnvAccess::Pointer => Src::op(rd.table, "load", (CELL_BYTES * j as u128) as i64, vec![Src::Param(0)]).ok_or(Why::Row),
     }
 }
 
 /// The literal combinator at module position `pos`: the parameters and the captures the reading counted for it, the
 /// captures read in this scope, in the reading's order.
-fn captures<'t>(rd: &Reading<'_, 't>, pos: usize) -> Option<(usize, Vec<Src<'t>>)> {
-    let caps = rd.positions.caps.get(pos)?.iter().map(|&v| read_var(rd, v)).collect::<Option<Vec<_>>>()?;
-    Some((*rd.positions.counts.get(pos)?, caps))
+fn captures<'t>(rd: &Reading<'_, 't>, pos: usize) -> Result<(usize, Vec<Src<'t>>), Why> {
+    let caps = rd.positions.caps.get(pos).ok_or(Why::Misfit)?.iter().map(|&v| read_var(rd, v)).collect::<Result<Vec<_>, _>>()?;
+    Ok((*rd.positions.counts.get(pos).ok_or(Why::Misfit)?, caps))
 }
 
 /// The closure word of the combinator `h` (a `Pointer` record at module position `pos`): `or (shl (Record caps) 32) pos`,
 /// the lowering's `pack`. `caps` are `h`'s captures read in this scope; none is `Record([])`, `Lit 0`.
-fn closure_word<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+fn closure_word<'t>(rd: &Reading<'_, 't>, h: Hash) -> Result<Src<'t>, Why> {
     let pos = occurrence(rd, h)?;
     let (a, caps) = captures(rd, pos)?;
-    (a > 0).then_some(())?;
-    let env = Src::op(rd.table, "shl", 0, vec![Src::record(rd.table, caps)?, Src::Lit(32)])?;
-    Src::op(rd.table, "or", 0, vec![env, Src::Lit(pos as u128)])
+    fits(a > 0)?;
+    let env = Src::op(rd.table, "shl", 0, vec![Src::record(rd.table, caps).ok_or(Why::Row)?, Src::Lit(32)]).ok_or(Why::Row)?;
+    Src::op(rd.table, "or", 0, vec![env, Src::Lit(pos as u128)]).ok_or(Why::Row)
 }
 
-/// `h` as a `Src`. `None` outside what `cps` reads, and where `rd.table` lacks a row the reading needs (each constructor
-/// looks its rows up).
-fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
+/// `h` as a `Src`, or why not: the cause that puts it outside what `cps` reads, `Why::Row` where `rd.table` lacks a row
+/// the reading needs (each constructor looks its rows up).
+fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Result<Src<'t>, Why> {
     let (arity, store) = (rd.arity, rd.store);
     let sub = |h| parse(rd, h);
-    let all = |hs: Vec<Hash>| -> Option<Vec<Src<'t>>> { hs.into_iter().map(|a| parse(rd, a)).collect() };
-    let args = |hs: Vec<Hash>, want: usize| -> Option<Vec<Src<'t>>> {
-        let args = all(hs)?;
-        (args.len() == want).then_some(args)
+    let args = |hs: Vec<Hash>, want: usize| -> Result<Vec<Src<'t>>, Why> {
+        fits(hs.len() == want)?;
+        hs.into_iter().map(|a| parse(rd, a)).collect()
     };
     match classify(store, h, arity, rd.self_idx) {
         Shape::If(c, t, e) => {
-            let Shape::Prim(p, a, b) = classify(store, c, arity, rd.self_idx) else { return None };
-            Src::cond(rd.table, p.name(), sub(a)?, sub(b)?, sub(t)?, sub(e)?)
+            let Shape::Prim(p, a, b) = classify(store, c, arity, rd.self_idx) else { return Err(Why::Cond) };
+            // a condition that is no comparison is the term's; a comparison the table has no `Bit` row for is the table's
+            Src::cond(rd.table, p.name(), sub(a)?, sub(b)?, sub(t)?, sub(e)?).ok_or(if is_comparison(p) { Why::Row } else { Why::Cond })
         }
         Shape::Var(i) => read_var(rd, i),
-        Shape::Lit(v) => Some(Src::Lit((v as u64 as u128) & low_bits(N))),
+        Shape::Lit(v) => Ok(Src::Lit((v as u64 as u128) & low_bits(N))),
         Shape::Prim(p, a, b) => {
-            rd.table.row(p.name()).is_some_and(|r| r.class == Class::Word).then_some(())?;
-            Src::op(rd.table, p.name(), 0, vec![sub(a)?, sub(b)?])
+            let row = rd.table.row(p.name()).ok_or(Why::Row)?;
+            (row.class == Class::Word).then_some(()).ok_or(if is_comparison(p) { Why::CmpValue } else { Why::Row })?;
+            Src::op(rd.table, p.name(), 0, vec![sub(a)?, sub(b)?]).ok_or(Why::Row)
         }
         // a self call passes its own env words, the slots before its parameters, then its arguments
-        Shape::SelfCall(hs) => Some(Src::Call(None, (0..rd.width - arity).map(Src::Param).chain(args(hs, arity)?).collect())),
+        Shape::SelfCall(hs) => Ok(Src::Call(None, (0..rd.width - arity).map(Src::Param).chain(args(hs, arity)?).collect())),
         // a call of a parameter or a capture: a closure call
         Shape::VarCall { var, args: hs, .. } => apply(rd, read_var(rd, var)?, hs),
         // a saturated call of a literal combinator the registry holds (the owner's next lambda occurrence), its captures
@@ -197,16 +199,16 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
             let pos = occurrence(rd, root)?;
             let (callee, caps) = captures(rd, pos)?;
             // the reading's count of the head is the one `classify` gives it
-            (callee == arity).then_some(())?;
-            let env = rd.records.get(pos).copied().flatten()?.env;
+            fits(callee == arity)?;
+            let env = rd.records.get(pos).copied().flatten().ok_or(Why::Misfit)?.env;
             let lead = match env {
                 EnvAccess::Direct => caps,
-                EnvAccess::Pointer => vec![Src::op(rd.table, "wrap", 0, vec![Src::record(rd.table, caps)?])?],
+                EnvAccess::Pointer => vec![Src::op(rd.table, "wrap", 0, vec![Src::record(rd.table, caps).ok_or(Why::Row)?]).ok_or(Why::Row)?],
             };
             let extra = hs.split_off(callee.min(hs.len()));
             let call = Src::Call(Some(pos), lead.into_iter().chain(args(hs, callee)?).collect());
             if extra.is_empty() {
-                return Some(call);
+                return Ok(call);
             }
             apply(rd, call, extra)
         }
@@ -214,19 +216,19 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Option<Src<'t>> {
         // the high half, the position in the low half. A `rec`'s too: its self binder is no capture (the reading's captures start
         // past it), and a body that uses it as a value is refused by the compiler and by `read_var`
         Shape::Combinator => closure_word(rd, h),
-        _ => None,
+        Shape::OtherCall(why) => Err(why),
     }
 }
 
-/// `h`'s arity and its source function for the statement (D4's seam), or `None` when `cps` cannot take the term. `rec`
+/// `h`'s arity and its source function for the statement (D4's seam), or why `cps` cannot take the term. `rec`
 /// is `h`'s record, whose width and `EnvAccess` (checked against the term by `width_check`) say where its parameters
 /// and captures sit; `records` is the module's, for a callee's `EnvAccess`. The closure is built from the term, the
 /// table and the gate's reading (`reach.positions` and `sites`) alone, never from the `Ins` list, so a lowering bug
 /// cannot cancel itself. `owner` is `h`'s module position: its lambda occurrences are the owner's next ones in the walk's
 /// order, and `sites` are the classes of its closure calls in emission order (`Reach::sites[owner]`), every one of which
-/// the reading must draw (a count that disagrees is `None`). `nested` is `Reach::nested[owner]`: each closure call it
+/// the reading must draw (a count that disagrees is `Why::Misfit`). `nested` is `Reach::nested[owner]`: each closure call it
 /// names is read as one-argument `Apply`s, as `compile::build` nests it. Closures are read always (a row a constructor
-/// needs that the table lacks makes the term unread).
+/// needs that the table lacks makes the term unread, `Why::Row`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn source_fn<'s>(
     table: &'s Table,
@@ -238,9 +240,9 @@ pub(crate) fn source_fn<'s>(
     positions: &Positions,
     sites: &[Dispatch],
     nested: &[bool],
-) -> Option<Box<SrcFn<'s>>> {
-    let (arity, body, is_rec) = peel_at(store, h, *positions.counts.get(owner)?)?;
-    let caps = positions.caps.get(owner)?.as_slice();
+) -> Result<Box<SrcFn<'s>>, Why> {
+    let (arity, body, is_rec) = peel_at(store, h, *positions.counts.get(owner).ok_or(Why::Misfit)?).ok_or(Why::Misfit)?;
+    let caps = positions.caps.get(owner).ok_or(Why::Misfit)?.as_slice();
     let rd = Reading {
         table,
         store,
@@ -259,10 +261,9 @@ pub(crate) fn source_fn<'s>(
         next_form: Cell::new(0),
     };
     let src = parse(&rd, body)?;
-    (rd.next_site.get() == sites.len() && rd.next_form.get() == nested.len() && positions.pos(owner, rd.next_occurrence.get()).is_none())
-        .then_some(())?;
+    fits(rd.next_site.get() == sites.len() && rd.next_form.get() == nested.len() && positions.pos(owner, rd.next_occurrence.get()).is_none())?;
     let w = Machine { n: N, fw: 0, table };
-    Some(src_fn(w, src))
+    Ok(src_fn(w, src))
 }
 
 /// The fragment's untyped text is the lowering's scaffolding and nothing else (trusted), run first in `build`. The printed
@@ -401,10 +402,10 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
         fns.push(match (rec, sources[p]) {
             (None, _) => None,
             (Some(_), None) => return Err(Verdict::NotCovered(format!("the record at position {p} has no source term"))),
-            (Some(r), Some(t)) => match source_fn(table, store, t, r, &records, p, &reach.positions, &reach.sites[p], &reach.nested[p]) {
-                Some(f) => Some(f),
-                None => return Err(Verdict::NotCovered(format!("position {p} is outside what the source reading takes"))),
-            },
+            (Some(r), Some(t)) => Some(
+                source_fn(table, store, t, r, &records, p, &reach.positions, &reach.sites[p], &reach.nested[p])
+                    .map_err(|why| Verdict::NotCovered(format!("position {p} is outside what the source reading takes: {why}")))?,
+            ),
         });
     }
     shape_check(table, &records, &frag.tables).map_err(|m| Verdict::Rejected(Layer::Shape, m))?;

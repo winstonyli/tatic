@@ -35,7 +35,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use hashbrown::HashMap;
 
 use crate::jit::ir;
-use crate::jit::shape::{Shape, Why, classify, is_comparison, local_index, peel_at};
+use crate::jit::shape::{Shape, Why, classify, fits, is_comparison, local_index, peel_at};
 use crate::lang::term::{Hash, Term, TermStore};
 use crate::gate::reach::{self, Positions, Reach};
 use tatic_wasm::machine::{Dispatch, Entry};
@@ -210,11 +210,6 @@ fn call_unknown(callee: ir::Node, args: Vec<ir::Node>, nested: bool) -> ir::Node
         return args.into_iter().fold(callee, |f, a| ir::Node::CallUnknown { callee: Box::new(f), args: vec![a] });
     }
     ir::Node::CallUnknown { callee: Box::new(callee), args }
-}
-
-/// `Why::Misfit` unless `ok`: the reading's numbering holds what the builder met.
-fn fits(ok: bool) -> Result<(), Why> {
-    ok.then_some(()).ok_or(Why::Misfit)
 }
 
 /// Everything about the function being built that stays fixed across its

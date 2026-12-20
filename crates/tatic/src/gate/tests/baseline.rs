@@ -388,7 +388,7 @@ fn census_gate_work() {
     super::gate::check_work_golden("gate_work_census", &out);
 }
 
-/// The positions of `src`'s compiled module whose record has no source reading (`source_fn` is `None`), as the gate's
+/// The positions of `src`'s compiled module whose record has no source reading (`source_fn` declines), as the gate's
 /// `build` reads them (the gate's `reach::closures` numbering, classes and nesting).
 fn unread_positions(src: &str) -> Vec<usize> {
     let (s, h, frag) = super::gate::uncompiled(src);
@@ -397,7 +397,7 @@ fn unread_positions(src: &str) -> Vec<usize> {
     (0..records.len())
         .filter(|&p| match (records[p], sources[p]) {
             (Some(r), Some(t)) => {
-                crate::gate::source_fn(tatic_wasm::wasm::table(), &s, t, r, &records, p, &reach.positions, &reach.sites[p], &reach.nested[p]).is_none()
+                crate::gate::source_fn(tatic_wasm::wasm::table(), &s, t, r, &records, p, &reach.positions, &reach.sites[p], &reach.nested[p]).is_err()
             }
             _ => false,
         })

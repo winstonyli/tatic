@@ -413,7 +413,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   machine row is drafted in `docs/superpowers/specs/2026-12-19-self-ref-design.md` (j4), and a throwaway spike of
   it (k1, and its control k2) had 451 of those 487 `Accepted` and none `Rejected`, with no golden, census row or
   church-bv test changed. The pinned family
-  (`crates/tatic/src/gate/tests/typed_family.rs`) counts the terms that hold such a name. Status: parked.
+  (`crates/tatic/src/gate/tests/typed_family.rs`) counts the terms declined at such a name (`Outside(OwnName)`). Status: parked.
 - **A comparison as a value is outside the compiled fragment** (h2, 2026-12-19) - what: `jit/compile.rs#build_node`
   takes `lt`, `le` and `eq` only as the condition of an `if` (the machine row answers a bit), so `(add x (lt x 3))`
   is declined and runs interpreted, though it is well typed and `eval` gives 0 or 1. Why parked: no census row holds

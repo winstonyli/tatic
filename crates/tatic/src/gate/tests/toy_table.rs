@@ -76,7 +76,18 @@ fn the_toy_table_rejects_its_mutant() {
 fn a_comparison_the_toy_lacks_is_not_covered() {
     let code = vec![Ins::get(0), Ins::get(1), Ins::row("lt"), Ins::If(vec![Ins::get(0)], vec![Ins::get(1)])]; // well-formed, so the shape check passes
     let v = verdict("(lam (a b) (if (le a b) a b))", code);
-    assert!(matches!(v, Verdict::NotCovered(..)), "{v:?}");
+    assert!(matches!(&v, Verdict::NotCovered(m) if m.ends_with("takes: a row the target's table lacks or holds in another class")), "{v:?}");
+}
+
+/// The source reading names its cause from the list the builder uses (`shape.rs#Why`): a comparison as a value where
+/// the table has the row, the missing row where it has none.
+#[test]
+fn the_source_reading_names_why_a_position_is_outside_it() {
+    let code = || vec![Ins::get(0), Ins::get(1), Ins::row("sub")];
+    for (src, why) in [("(lam (a b) (sub (lt a b) b))", "a comparison used as a value"), ("(lam (a b) (add a b))", "a row the target's table lacks or holds in another class")] {
+        let v = verdict(src, code());
+        assert_eq!(v, Verdict::NotCovered(format!("position 0 is outside what the source reading takes: {why}")), "{src}");
+    }
 }
 
 /// The toy has no `eq` row, and `Ctor::CallIndirect` (whose dispatch tests an index with `eq_bit`, never a row lookup)

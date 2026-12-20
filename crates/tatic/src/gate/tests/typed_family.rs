@@ -1,10 +1,10 @@
 //! A family of random terms typed by construction, and the pinned count of what the pipeline does with each: compiled
-//! and `Accepted`, `NotCovered`, or declined, split by what the term holds (a comparison used as a value, a `Rec`'s own
-//! name used other than as an exact call at its own level, a term that answers a function). A cause of decline that grows or shrinks moves the golden.
+//! and `Accepted`, `NotCovered`, or declined, split by the cause the pipeline names (`shape.rs#Why`). A cause of decline
+//! that grows or shrinks moves the golden.
 
 use super::gate::{big, check_work_golden};
 use crate::gate::{gate, Verdict};
-use crate::lang::term::{Hash, PrimOp, Term, TermStore};
+use crate::lang::term::TermStore;
 use std::collections::{BTreeMap, HashSet};
 use tatic_rng::SplitMix64;
 
@@ -239,67 +239,11 @@ fn entry(rng: &mut SplitMix64) -> String {
     "(lam (x) ((rec f (a) (if (le a 0) 0 (f (sub a 1)))) x))".to_string()
 }
 
-/// What `h` holds that the compiled fragment or the reading leaves out today: a reading of its shape, not the cause of
-/// a decline (a specialised term can lose what its source held).
-#[derive(Default)]
-struct Holds {
-    /// A comparison other than as an `if`'s condition.
-    cmp_value: bool,
-    /// The entry `Rec`'s own name, other than as an exact call at its own level.
-    own_entry: bool,
-    /// A nested `Rec`'s own name, likewise.
-    own_nested: bool,
-}
-
-/// `selfs` is each enclosing `Rec` as (binders between it and here, its parameter count, whether it is the entry).
-/// `args` is how many arguments `h` is applied to here.
-fn holds(s: &TermStore, h: Hash, cond: bool, args: usize, selfs: &[(u32, usize, bool)], root: bool, out: &mut Holds) {
-    let under = |n: u32| -> Vec<(u32, usize, bool)> { selfs.iter().map(|&(d, k, e)| (d + n, k, e)).collect() };
-    match s.resolve(h).clone() {
-        Term::Lit(_) => {}
-        Term::Var(v) => {
-            for &(d, k, e) in selfs {
-                // the own name sits just past the `Rec`'s own k binders: an exact call there is the one use not counted
-                if v == d && !(d as usize == k && args == k) {
-                    if e { out.own_entry = true } else { out.own_nested = true }
-                }
-            }
-        }
-        Term::Prim(op, a, b) => {
-            out.cmp_value |= matches!(op, PrimOp::Lt | PrimOp::Le | PrimOp::Eq) && !cond;
-            holds(s, a, false, 0, selfs, false, out);
-            holds(s, b, false, 0, selfs, false, out);
-        }
-        Term::If(c, t, e) => {
-            holds(s, c, true, 0, selfs, false, out);
-            holds(s, t, false, 0, selfs, false, out);
-            holds(s, e, false, 0, selfs, false, out);
-        }
-        Term::Abs(b) => holds(s, b, false, 0, &under(1), false, out),
-        Term::App(f, a) => {
-            holds(s, f, false, args + 1, selfs, false, out);
-            holds(s, a, false, 0, selfs, false, out);
-        }
-        Term::Rec(inner) => {
-            let (mut k, mut b) = (0usize, inner);
-            while let Term::Abs(n) = s.resolve(b) {
-                k += 1;
-                b = *n;
-            }
-            let mut inside = under(k as u32 + 1);
-            inside.push((k as u32, k, root));
-            holds(s, b, false, 0, &inside, false, out);
-        }
-    }
-}
-
 /// One line of the golden: what the pipeline answers for the term (the gate's verdict, before the engine instantiates
-/// the module and runs its sample check), then what the term holds.
+/// the module and runs its sample check) and the cause it names, a position's number written `N`.
 fn outcome(src: &str) -> String {
     let mut s = TermStore::new();
     let h = crate::lang::syntax::parse(&mut s, src).unwrap_or_else(|e| panic!("{src}: {e:?}"));
-    let mut held = Holds::default();
-    holds(&s, h, false, 0, &[], true, &mut held);
     let answer = match crate::jit::compile::compile_specialised_why(&s, h) {
         Err(why) => format!("declined {why:?}"),
         Ok(c) => {
@@ -309,38 +253,31 @@ fn outcome(src: &str) -> String {
                 let (ps, pt) = c.specialised.as_ref().map_or((&s, h), |(st, t)| (st, *t));
                 match gate(tatic_wasm::wasm::table(), ps, pt, &c.frag) {
                     Verdict::Accepted => "Accepted".to_string(),
-                    Verdict::NotCovered(_) => "NotCovered".to_string(),
+                    Verdict::NotCovered(m) => {
+                        let mut text = String::from("NotCovered: ");
+                        for c in m.chars() {
+                            match c.is_ascii_digit() {
+                                false => text.push(c),
+                                true if text.ends_with('N') => {}
+                                true => text.push('N'),
+                            }
+                        }
+                        text
+                    }
                     Verdict::Rejected(_, why) => panic!("Rejected: {src}: {why}"),
                 }
             }
         }
     };
     assert_ne!(answer, "declined Bug", "a builder bug: {src}");
-    // the entry's own binders, and whether the term is typed only when called with more arguments than those
-    let (mut binders, mut b) = (0usize, h);
-    loop {
-        match s.resolve(b) {
-            Term::Abs(n) => (binders, b) = (binders + 1, *n),
-            Term::Rec(n) if b == h => b = *n,
-            _ => break,
-        }
-    }
-    let typed = |k: usize| crate::verify::typing::well_typed(&s, h, k).is_some();
-    let function_valued = !typed(binders) && (1..=3).any(|more| typed(binders + more));
-    let mut tags = vec![];
-    for (on, tag) in [(function_valued, "answers a function"), (held.own_entry, "own name (entry)"), (held.own_nested, "own name (nested)"), (held.cmp_value, "comparison as a value")] {
-        if on {
-            tags.push(tag);
-        }
-    }
-    format!("{answer}; holds: {}", if tags.is_empty() { "none of them".to_string() } else { tags.join(", ") })
+    answer
 }
 
-/// The family's first `DRAWS` terms at one seed, each distinct term through the pipeline once, counted by outcome and
-/// by what the term holds. Pinned in `tests/golden/typed_family.txt`; a `Rejected` or a builder bug fails outright.
-/// Three to five minutes, so it runs at the pre-tag cadence (`--ignored`), not in the edit loop.
+/// The family's first `DRAWS` terms at one seed, each distinct term through the pipeline once, counted by outcome.
+/// Pinned in `tests/golden/typed_family.txt`; a `Rejected` or a builder bug fails outright.
+/// Five to eight minutes, so it runs at the pre-tag cadence (`--ignored`), not in the edit loop.
 #[test]
-#[ignore = "three to five minutes: 2000 random terms through the compiler and the gate"]
+#[ignore = "five to eight minutes: 2000 random terms through the compiler and the gate"]
 fn the_typed_family_is_answered_as_pinned() {
     const DRAWS: u32 = 2000;
     let got = big(|| {
@@ -359,23 +296,4 @@ fn the_typed_family_is_answered_as_pinned() {
         out
     });
     check_work_golden("typed_family", &got);
-}
-
-/// The reading of what a term holds, on one term of each kind.
-#[test]
-fn what_a_term_holds_is_read_from_its_shape() {
-    for (src, want) in [
-        ("(lam (x) ((rec f (n) (if (le n 0) 0 (f (sub n 1)))) x))", (false, false, false)),
-        ("(lam (x) (add (lt x 1) 2))", (true, false, false)),
-        ("(lam (x) ((rec f (n) (if (le n 0) 0 ((lam (g) (g 0)) f))) x))", (false, false, true)),
-        ("(lam (x) ((rec f (n m) (if (le n 0) m ((f (sub n 1)) m))) x x))", (false, false, false)),
-        ("(lam (x) ((rec f (n) (lam (y) (f y))) x))", (false, false, true)),
-        ("(rec f (n) (if (le n 0) 0 ((lam (g) (g 0)) f)))", (false, true, false)),
-    ] {
-        let mut s = TermStore::new();
-        let h = crate::lang::syntax::parse(&mut s, src).unwrap();
-        let mut held = Holds::default();
-        holds(&s, h, false, 0, &[], true, &mut held);
-        assert_eq!((held.cmp_value, held.own_entry, held.own_nested), want, "{src}");
-    }
 }
