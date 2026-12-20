@@ -1619,6 +1619,15 @@ on the throwaway switch alone:
   in 13 (2 of those under an inner binder too). None was compiled: the compiler has no read for the own name (`build_read` answers nothing below
   `capture_base`), so compiling them is the `Read::SelfRef` of `PARKED.md`, "A `rec`'s self binder as a value",
   through the IR, the lowering, the decompiler and the gate, not a probe.
+  With comparisons 2% of t4's value operators (j2, 2026-12-19; run `2026-12-19-grouping-j2-t4-cmp2`, probe
+  `docs/runs/2026-12-19/patches/grouping-j-probe.patch`, same tables), the own names are the first cause: of 18296
+  distinct terms 12638 are well typed and `Accepted`, 15 `NotCovered`, 4046 typed only at a higher count and
+  declined (3566 `Accepted` eta-expanded), and 1596 well typed at their own count and declined: 936 at a nested own
+  name, 268 at the entry's, 255 at a comparison as a value, 135 at an under-applied `Rec` head, 2 at the hop check.
+  1180 of the 1204 own-name terms meet no other decline in the call. Read with the name as a closure, 487 of the
+  936 have no cycle (the name a plain value in 261, under an inner binder in 160, both in 54, over-applied in 12),
+  261 have one, 126 fail the hop check and 62 stop at an unread call. The design for those is
+  `docs/superpowers/specs/2026-12-19-self-ref-design.md`.
   Of those 78464 the first hop check fails on 5172 with the two rules on (5.2% of all), 7264 with them off
   (7.4%) and 12680 with no scan (12.8%); the retry rescues 288 (5.6% of those), 2380 (32.8%) and 7796 (61.5%),
   and 73580 end read in every arm. So the scan and its rules decide how many readings need a reread, not how

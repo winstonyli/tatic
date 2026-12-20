@@ -392,7 +392,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   would cover it is an `ir::Read::SelfRef` that rebuilds the self word in a `Pointer` record from its own env word and
   table position; an unfold rewrite cannot stand in for it, and a top-level `rec` stays out either way, since the entry
   has no table slot (`docs/tier-cycle/`, "A rec's self as a value, and a PAP as a value: two spikes"). Why parked: no
-  census row needs it, and a self value captured by a nested closure needs linked records. Trigger: a census row or
+  census row needs it. Trigger: a census row or
   hot JIT term with such a nested self. Evidence: `crates/tatic/src/jit/compile.rs` (`build_read`), verified
   2026-11-16. Measured 2026-12-19 (e1, e2; run `2026-12-19-grouping-e1-arm3b`; `docs/tier-cycle/`, "The fold step
   (2026-12-11)", the sentences on what the declined terms end as): the trigger is not met. Every term whose reading
@@ -405,14 +405,17 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   construction (h3, run `2026-12-19-grouping-h1-typed`, same section, the sentences on what declines the 257): of
   17682 distinct terms (those not in the t3 draw run before it) 1031 well typed are declined at a nested own name and 299 at the entry's; the seeded reading
   reads 579 of the 1031 with no cycle, the name a plain value at the `Rec`'s own level in 307 of them, under an
-  inner binder in 193, both in 66. None compiled: that is this entry's `Read::SelfRef`. Status: parked.
+  inner binder in 193, both in 66. None compiled: that is this entry's `Read::SelfRef`. With comparisons rare in
+  that family (j2, run `2026-12-19-grouping-j2-t4-cmp2`) own names are the first cause of decline, 1204 of 18296
+  terms, 487 of the 936 nested ones readable with no cycle. A design that needs no linked records and no new
+  machine row is drafted in `docs/superpowers/specs/2026-12-19-self-ref-design.md` (j4). Status: parked.
 - **A comparison as a value is outside the compiled fragment** (h2, 2026-12-19) - what: `jit/compile.rs#build_node`
   takes `lt`, `le` and `eq` only as the condition of an `if` (the machine row answers a bit), so `(add x (lt x 3))`
   is declined and runs interpreted, though it is well typed and `eval` gives 0 or 1. Why parked: no census row holds
   one (0 of the 1806 of `docs/runs/2026-12-11/census-fr.tsv`); the fuzz families do (257 of 10320 typed terms of t3,
   3306 of 17682 of t4, where it is the first cause of decline). Trigger: a census row or hot term with a comparison
   outside an `if` condition. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the sentences on what
-  declines the 257, 2026-12-19. Status: parked.
+  declines the 257, 2026-12-19. Kept parked by decision (i1, 2026-12-19). Status: parked.
 - **A `rec` with an empty parameter list and no lambda under it is not read** (f4, 2026-12-19) - what:
   `(rec f () body)` with a body that is not a lambda stops the gate's reading. Status: decided against: it is never
   well typed, so no reading could install it (none of the 820 such terms of run `2026-12-19-grouping-e1-arm3b`, and

@@ -1,0 +1,19 @@
+grouping j probe (j2; throwaway, on cc46ca47 after grouping-{y,a,b,c}-probe.patch of 2026-12-18 and grouping-e-, -g- and -h-probe.patch): family t4's share of comparisons among its value operators set by TATIC_T4_CMP (percent). Apply: tail -n +2 <this file> | git apply --whitespace=nowarn -
+diff --git a/crates/tatic/src/gate/tests/t3_gen.rs b/crates/tatic/src/gate/tests/t3_gen.rs
+index 54efb8a2..99792d0e 100644
+--- a/crates/tatic/src/gate/tests/t3_gen.rs
++++ b/crates/tatic/src/gate/tests/t3_gen.rs
+@@ -410,7 +410,12 @@ impl T4<'_> {
+         match self.rng.below(100) {
+             0..=9 => self.leaf(want, sc),
+             10..=24 if *want == Ty::I => {
+-                let op = OPS[self.rng.below(8) as usize];
++                // j2: `TATIC_T4_CMP` is the percent of value operators that are comparisons (unset: the uniform draw, 3 of 8)
++                let op = match std::env::var("TATIC_T4_CMP").ok().and_then(|v| v.parse::<u32>().ok()) {
++                    None => OPS[self.rng.below(8) as usize],
++                    Some(pct) if self.rng.below(100) < pct => ["lt", "le", "eq"][self.rng.below(3) as usize],
++                    Some(_) => ["add", "sub", "mul", "div", "mod"][self.rng.below(5) as usize],
++                };
+                 format!("({op} {} {})", self.e(&Ty::I, d - 1, sc), self.e(&Ty::I, d - 1, sc))
+             }
+             25..=34 => format!("(if (lt {} {}) {} {})", self.e(&Ty::I, d - 1, sc), self.e(&Ty::I, d - 1, sc), self.e(want, d - 1, sc), self.e(want, d - 1, sc)),
