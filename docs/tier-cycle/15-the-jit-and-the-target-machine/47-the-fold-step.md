@@ -1644,8 +1644,11 @@ on the throwaway switch alone:
   `docs/superpowers/spikes/2026-12-19-k1-self-ref-spike.patch`, run `2026-12-19-spike-k1-all`): with the own name
   rebuilt from local 0, 451 of the 487 terms are `Accepted`, 32 are declined by the compiler (each holds a comparison
   as a value), 4 are `NotCovered` at the gate's work budget, none is `Rejected`; with the word mis-built two ways the
-  gate rejects each of the 11 terms it is handed, of the first 12 (run `2026-12-19-spike-k1-control`). The numbers and what was not run are in
-  the design's "Spike" section.
+  gate rejects each of the 11 terms it is handed, of the first 12 (run `2026-12-19-spike-k1-control`). Run over all
+  451 (k2, runs `2026-12-19-spike-k2-*`), five ways of mis-building the word are each `Rejected` on the same 437 and
+  `Accepted` on the same 14, where the word looks unused (2 read by hand, the rest by the grid); 118 of the 451
+  trap at every grid point, so the gate alone vouches for them; and with the spike on, the crate's tests, the
+  census replay and the church-bv suite are unchanged. The numbers are in the design's "Spike" section.
   Of those 78464 the first hop check fails on 5172 with the two rules on (5.2% of all), 7264 with them off
   (7.4%) and 12680 with no scan (12.8%); the retry rescues 288 (5.6% of those), 2380 (32.8%) and 7796 (61.5%),
   and 73580 end read in every arm. So the scan and its rules decide how many readings need a reread, not how

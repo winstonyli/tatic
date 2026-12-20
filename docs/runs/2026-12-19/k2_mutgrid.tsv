@@ -1,0 +1,83 @@
+m1	SPIKE 88	captured	Accepted eval-equal(25) [spec caps=1 typed=true selfref=true]	(lam (x y) ((lam (v1 v2) (let (v3 2) ((lam (v4) v1) (if (lt 4 y) 4 y)))) ((lam (v5) 0) ((rec f7 (v6)
+m1	SPIKE 156	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (mul 1 ((rec f6 (v4 v5) (lam (v7) 3)) (if (lt 4 1) 4 1) (lam (v8 v9) 4) -1
+m1	SPIKE 188	value	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) ((rec f8 (v5 v6 v7) (mod v7 v5)) (if (lt 4 (if (lt x 0) v2 x)) 4 (if (l
+m1	SPIKE 240	value	Accepted eval-equal(5) [plain caps=0 typed=true selfref=true]	(lam (x) ((lam (v1 v2) ((rec f5 (v3 v4) v4) ((rec f8 (v6 v7) (if (le v6 0) v6 (let (r9 (f8 (sub v6 1
+m1	SPIKE 264	value	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (sub (if (lt 2 v2) 1 v2) (if (lt v1 4) v2 1))) (if (lt 4 x) 4 x) (if (lt (
+m1	SPIKE 284	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (if (lt v2 1) v1 v2)) (if (lt 4 x) 4 x) ((rec f7 (v4 v5 v6) (if (le v4 0) 
+m1	SPIKE 416	value	Accepted BOTH-DIVERGE (wasm diverges at 15 of 25 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x y) (mod (mod ((rec f3 (v1 v2) (if (le v1 0) ((lam (v4 v5 v6) 0) 5 4) (f3 (sub v1 1) ((lam (v
+m1	SPIKE 69	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) v3) x (rec f6 (v5) (if (le v5 0) ((rec f9 (v7 v8) ((lam (v10) v7) (if (
+m1	SPIKE 289	captured	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((rec f2 (v1) ((rec f6 (v3 v4 v5) (if (lt ((lam (v7) x) (if (lt 4 x) 4 x)) (mul v1 -1)) ((r
+m1	SPIKE 182	value	Accepted eval-equal(5) [spec caps=0 typed=true selfref=true]	(lam (x) (sub ((rec f3 (v1 v2) (if (le v1 0) x (add (f3 (sub v1 1) (if (lt 0 x) v2 (lam (v4) -1))) (
+m1	SPIKE 198	value	Accepted eval-equal(25) [spec caps=0 typed=true selfref=true]	(lam (x y) ((rec f4 (v1 v2 v3) (if (le v1 0) v2 (f4 (sub v1 1) (if (lt ((rec f6 (v5) 2) (if (lt 4 v2
+m1	SPIKE 79	captured	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) v1) (if (lt 4 x) 4 x) (rec f6 (v5) (if (le v5 0) (if (lt ((rec f8 (v7) 
+m1	SPIKE 387	value	Accepted BOTH-DIVERGE (wasm diverges at 5 of 5 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) ((lam (v4) ((rec f7 (v5 v6) v2) v4 3)) (rec f9 (v8) (if (le v8 0) ((rec f1
+m1	SPIKE 407	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2) ((rec f4 (v3) (if (lt 1 x) (lam (v5) 2) (lam (v6) 0))) (if (lt 4 ((rec f10 (v
+m3	SPIKE 88	captured	Accepted eval-equal(25) [spec caps=1 typed=true selfref=true]	(lam (x y) ((lam (v1 v2) (let (v3 2) ((lam (v4) v1) (if (lt 4 y) 4 y)))) ((lam (v5) 0) ((rec f7 (v6)
+m3	SPIKE 156	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (mul 1 ((rec f6 (v4 v5) (lam (v7) 3)) (if (lt 4 1) 4 1) (lam (v8 v9) 4) -1
+m3	SPIKE 188	value	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) ((rec f8 (v5 v6 v7) (mod v7 v5)) (if (lt 4 (if (lt x 0) v2 x)) 4 (if (l
+m3	SPIKE 240	value	Accepted eval-equal(5) [plain caps=0 typed=true selfref=true]	(lam (x) ((lam (v1 v2) ((rec f5 (v3 v4) v4) ((rec f8 (v6 v7) (if (le v6 0) v6 (let (r9 (f8 (sub v6 1
+m3	SPIKE 264	value	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (sub (if (lt 2 v2) 1 v2) (if (lt v1 4) v2 1))) (if (lt 4 x) 4 x) (if (lt (
+m3	SPIKE 284	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (if (lt v2 1) v1 v2)) (if (lt 4 x) 4 x) ((rec f7 (v4 v5 v6) (if (le v4 0) 
+m3	SPIKE 416	value	Accepted BOTH-DIVERGE (wasm diverges at 15 of 25 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x y) (mod (mod ((rec f3 (v1 v2) (if (le v1 0) ((lam (v4 v5 v6) 0) 5 4) (f3 (sub v1 1) ((lam (v
+m3	SPIKE 69	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) v3) x (rec f6 (v5) (if (le v5 0) ((rec f9 (v7 v8) ((lam (v10) v7) (if (
+m3	SPIKE 289	captured	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((rec f2 (v1) ((rec f6 (v3 v4 v5) (if (lt ((lam (v7) x) (if (lt 4 x) 4 x)) (mul v1 -1)) ((r
+m3	SPIKE 182	value	Accepted eval-equal(5) [spec caps=0 typed=true selfref=true]	(lam (x) (sub ((rec f3 (v1 v2) (if (le v1 0) x (add (f3 (sub v1 1) (if (lt 0 x) v2 (lam (v4) -1))) (
+m3	SPIKE 198	value	Accepted eval-equal(25) [spec caps=0 typed=true selfref=true]	(lam (x y) ((rec f4 (v1 v2 v3) (if (le v1 0) v2 (f4 (sub v1 1) (if (lt ((rec f6 (v5) 2) (if (lt 4 v2
+m3	SPIKE 79	captured	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) v1) (if (lt 4 x) 4 x) (rec f6 (v5) (if (le v5 0) (if (lt ((rec f8 (v7) 
+m3	SPIKE 387	value	Accepted BOTH-DIVERGE (wasm diverges at 5 of 5 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) ((lam (v4) ((rec f7 (v5 v6) v2) v4 3)) (rec f9 (v8) (if (le v8 0) ((rec f1
+m3	SPIKE 407	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2) ((rec f4 (v3) (if (lt 1 x) (lam (v5) 2) (lam (v6) 0))) (if (lt 4 ((rec f10 (v
+m4	SPIKE 88	captured	Accepted eval-equal(25) [spec caps=1 typed=true selfref=true]	(lam (x y) ((lam (v1 v2) (let (v3 2) ((lam (v4) v1) (if (lt 4 y) 4 y)))) ((lam (v5) 0) ((rec f7 (v6)
+m4	SPIKE 156	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (mul 1 ((rec f6 (v4 v5) (lam (v7) 3)) (if (lt 4 1) 4 1) (lam (v8 v9) 4) -1
+m4	SPIKE 188	value	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) ((rec f8 (v5 v6 v7) (mod v7 v5)) (if (lt 4 (if (lt x 0) v2 x)) 4 (if (l
+m4	SPIKE 240	value	Accepted eval-equal(5) [plain caps=0 typed=true selfref=true]	(lam (x) ((lam (v1 v2) ((rec f5 (v3 v4) v4) ((rec f8 (v6 v7) (if (le v6 0) v6 (let (r9 (f8 (sub v6 1
+m4	SPIKE 264	value	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (sub (if (lt 2 v2) 1 v2) (if (lt v1 4) v2 1))) (if (lt 4 x) 4 x) (if (lt (
+m4	SPIKE 284	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (if (lt v2 1) v1 v2)) (if (lt 4 x) 4 x) ((rec f7 (v4 v5 v6) (if (le v4 0) 
+m4	SPIKE 416	value	Accepted BOTH-DIVERGE (wasm diverges at 15 of 25 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x y) (mod (mod ((rec f3 (v1 v2) (if (le v1 0) ((lam (v4 v5 v6) 0) 5 4) (f3 (sub v1 1) ((lam (v
+m4	SPIKE 69	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) v3) x (rec f6 (v5) (if (le v5 0) ((rec f9 (v7 v8) ((lam (v10) v7) (if (
+m4	SPIKE 289	captured	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((rec f2 (v1) ((rec f6 (v3 v4 v5) (if (lt ((lam (v7) x) (if (lt 4 x) 4 x)) (mul v1 -1)) ((r
+m4	SPIKE 182	value	Accepted eval-equal(5) [spec caps=0 typed=true selfref=true]	(lam (x) (sub ((rec f3 (v1 v2) (if (le v1 0) x (add (f3 (sub v1 1) (if (lt 0 x) v2 (lam (v4) -1))) (
+m4	SPIKE 198	value	Accepted eval-equal(25) [spec caps=0 typed=true selfref=true]	(lam (x y) ((rec f4 (v1 v2 v3) (if (le v1 0) v2 (f4 (sub v1 1) (if (lt ((rec f6 (v5) 2) (if (lt 4 v2
+m4	SPIKE 79	captured	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) v1) (if (lt 4 x) 4 x) (rec f6 (v5) (if (le v5 0) (if (lt ((rec f8 (v7) 
+m4	SPIKE 387	value	Accepted BOTH-DIVERGE (wasm diverges at 5 of 5 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) ((lam (v4) ((rec f7 (v5 v6) v2) v4 3)) (rec f9 (v8) (if (le v8 0) ((rec f1
+m4	SPIKE 407	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2) ((rec f4 (v3) (if (lt 1 x) (lam (v5) 2) (lam (v6) 0))) (if (lt 4 ((rec f10 (v
+m5	SPIKE 88	captured	Accepted eval-equal(25) [spec caps=1 typed=true selfref=true]	(lam (x y) ((lam (v1 v2) (let (v3 2) ((lam (v4) v1) (if (lt 4 y) 4 y)))) ((lam (v5) 0) ((rec f7 (v6)
+m5	SPIKE 156	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (mul 1 ((rec f6 (v4 v5) (lam (v7) 3)) (if (lt 4 1) 4 1) (lam (v8 v9) 4) -1
+m5	SPIKE 188	value	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) ((rec f8 (v5 v6 v7) (mod v7 v5)) (if (lt 4 (if (lt x 0) v2 x)) 4 (if (l
+m5	SPIKE 240	value	Accepted eval-equal(5) [plain caps=0 typed=true selfref=true]	(lam (x) ((lam (v1 v2) ((rec f5 (v3 v4) v4) ((rec f8 (v6 v7) (if (le v6 0) v6 (let (r9 (f8 (sub v6 1
+m5	SPIKE 264	value	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (sub (if (lt 2 v2) 1 v2) (if (lt v1 4) v2 1))) (if (lt 4 x) 4 x) (if (lt (
+m5	SPIKE 284	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (if (lt v2 1) v1 v2)) (if (lt 4 x) 4 x) ((rec f7 (v4 v5 v6) (if (le v4 0) 
+m5	SPIKE 416	value	Accepted BOTH-DIVERGE (wasm diverges at 15 of 25 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x y) (mod (mod ((rec f3 (v1 v2) (if (le v1 0) ((lam (v4 v5 v6) 0) 5 4) (f3 (sub v1 1) ((lam (v
+m5	SPIKE 69	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) v3) x (rec f6 (v5) (if (le v5 0) ((rec f9 (v7 v8) ((lam (v10) v7) (if (
+m5	SPIKE 289	captured	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((rec f2 (v1) ((rec f6 (v3 v4 v5) (if (lt ((lam (v7) x) (if (lt 4 x) 4 x)) (mul v1 -1)) ((r
+m5	SPIKE 182	value	Accepted eval-equal(5) [spec caps=0 typed=true selfref=true]	(lam (x) (sub ((rec f3 (v1 v2) (if (le v1 0) x (add (f3 (sub v1 1) (if (lt 0 x) v2 (lam (v4) -1))) (
+m5	SPIKE 198	value	Accepted eval-equal(25) [spec caps=0 typed=true selfref=true]	(lam (x y) ((rec f4 (v1 v2 v3) (if (le v1 0) v2 (f4 (sub v1 1) (if (lt ((rec f6 (v5) 2) (if (lt 4 v2
+m5	SPIKE 79	captured	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) v1) (if (lt 4 x) 4 x) (rec f6 (v5) (if (le v5 0) (if (lt ((rec f8 (v7) 
+m5	SPIKE 387	value	Accepted BOTH-DIVERGE (wasm diverges at 5 of 5 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) ((lam (v4) ((rec f7 (v5 v6) v2) v4 3)) (rec f9 (v8) (if (le v8 0) ((rec f1
+m5	SPIKE 407	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2) ((rec f4 (v3) (if (lt 1 x) (lam (v5) 2) (lam (v6) 0))) (if (lt 4 ((rec f10 (v
+m6	SPIKE 88	captured	Accepted eval-equal(25) [spec caps=1 typed=true selfref=true]	(lam (x y) ((lam (v1 v2) (let (v3 2) ((lam (v4) v1) (if (lt 4 y) 4 y)))) ((lam (v5) 0) ((rec f7 (v6)
+m6	SPIKE 156	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (mul 1 ((rec f6 (v4 v5) (lam (v7) 3)) (if (lt 4 1) 4 1) (lam (v8 v9) 4) -1
+m6	SPIKE 188	value	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) ((rec f8 (v5 v6 v7) (mod v7 v5)) (if (lt 4 (if (lt x 0) v2 x)) 4 (if (l
+m6	SPIKE 240	value	Accepted eval-equal(5) [plain caps=0 typed=true selfref=true]	(lam (x) ((lam (v1 v2) ((rec f5 (v3 v4) v4) ((rec f8 (v6 v7) (if (le v6 0) v6 (let (r9 (f8 (sub v6 1
+m6	SPIKE 264	value	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (sub (if (lt 2 v2) 1 v2) (if (lt v1 4) v2 1))) (if (lt 4 x) 4 x) (if (lt (
+m6	SPIKE 280	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2) (rec f4 (v3) (if (le v3 0) ((rec f6 (v5) (if (le v5 0) v2 (f6 (sub v5 1)))) (
+m6	SPIKE 284	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) (if (lt v2 1) v1 v2)) (if (lt 4 x) 4 x) ((rec f7 (v4 v5 v6) (if (le v4 0) 
+m6	SPIKE 416	value	Accepted BOTH-DIVERGE (wasm diverges at 15 of 25 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x y) (mod (mod ((rec f3 (v1 v2) (if (le v1 0) ((lam (v4 v5 v6) 0) 5 4) (f3 (sub v1 1) ((lam (v
+m6	SPIKE 432	value	Accepted eval-equal(5) [spec caps=2 typed=true selfref=true]	(lam (x) (if (lt (let (v1 (let (v2 (rec f4 (v3) 3)) ((lam (v5 v6) x) (if (lt 4 x) 4 x) x))) (add ((r
+m6	SPIKE 456	value	Accepted BOTH-DIVERGE (wasm diverges at 3 of 5 points, eval confirmed diverging in a child: 1) [spec caps=2 typed=true selfref=true]	(lam (x) ((rec f2 (v1) (if (lt ((lam (v3 v4) ((lam (v5) v1) (if (lt 4 v1) 4 v1))) (if (lt 4 (if (lt 
+m6	SPIKE 17	captured	Accepted BOTH-DIVERGE (wasm diverges at 5 of 5 points, eval confirmed diverging in a child: 1) [plain caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2) (rec f4 (v3) ((rec f6 (v5) f4) (if (lt 4 x) 4 x) 3))) (if (lt 4 x) 4 x) (let 
+m6	SPIKE 69	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) v3) x (rec f6 (v5) (if (le v5 0) ((rec f9 (v7 v8) ((lam (v10) v7) (if (
+m6	SPIKE 261	captured	Accepted BOTH-DIVERGE (wasm diverges at 25 of 25 points, eval confirmed diverging in a child: 1) [spec caps=0 typed=true selfref=true]	(rec f3 (v1 v2) (if (le v1 0) ((rec f5 (v4) (rec f7 (v6) ((rec f10 (v8 v9) f7) v6 v6 4))) (mul (mod 
+m6	SPIKE 269	captured	Accepted BOTH-DIVERGE (wasm diverges at 4 of 5 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2) ((lam (v3 v4 v5) ((rec f7 (v6) (if (le v6 0) ((lam (v8 v9 v10) 4) v1 v6 v1) (
+m6	SPIKE 289	captured	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((rec f2 (v1) ((rec f6 (v3 v4 v5) (if (lt ((lam (v7) x) (if (lt 4 x) 4 x)) (mul v1 -1)) ((r
+m6	SPIKE 437	value	Accepted BOTH-DIVERGE (wasm diverges at 3 of 5 points, eval confirmed diverging in a child: 1) [spec caps=2 typed=true selfref=true]	(lam (x) ((lam (v1 v2) (rec f4 (v3) (if (le v3 0) (if (lt (let (v5 v2) v3) (f4 (if (lt 4 x) 4 x))) (
+m6	SPIKE 18	captured value	Accepted eval-equal(5) [spec caps=2 typed=true selfref=true]	(lam (x) ((rec f2 (v1) (rec f4 (v3) ((lam (v5 v6 v7) x) (if (lt 1 x) x v1) (if (lt v1 v1) (lam (v8) 
+m6	SPIKE 182	value	Accepted eval-equal(5) [spec caps=0 typed=true selfref=true]	(lam (x) (sub ((rec f3 (v1 v2) (if (le v1 0) x (add (f3 (sub v1 1) (if (lt 0 x) v2 (lam (v4) -1))) (
+m6	SPIKE 198	value	Accepted eval-equal(25) [spec caps=0 typed=true selfref=true]	(lam (x y) ((rec f4 (v1 v2 v3) (if (le v1 0) v2 (f4 (sub v1 1) (if (lt ((rec f6 (v5) 2) (if (lt 4 v2
+m6	SPIKE 342	value	Accepted BOTH-DIVERGE (wasm diverges at 5 of 5 points, eval confirmed diverging in a child: 1) [spec caps=2 typed=true selfref=true]	(lam (x) ((rec f2 (v1) (rec f4 (v3) (if (le v3 0) ((lam (v5 v6) x) (if (lt 4 v1) 4 v1) f4) (add (f4 
+m6	SPIKE 374	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1) ((rec f5 (v2 v3 v4) ((lam (v6 v7) ((lam (v8) v1) (if (lt 4 v1) 4 v1))) (if (lt 4
+m6	SPIKE 71	captured value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1) ((rec f3 (v2) (rec f5 (v4) (if (le v4 0) ((lam (v6 v7) (lam (v8) 3)) (if (lt 4 1
+m6	SPIKE 79	captured	Accepted eval-equal(5) [plain caps=1 typed=true selfref=true]	(lam (x) ((rec f4 (v1 v2 v3) v1) (if (lt 4 x) 4 x) (rec f6 (v5) (if (le v5 0) (if (lt ((rec f8 (v7) 
+m6	SPIKE 319	captured	Accepted BOTH-DIVERGE (wasm diverges at 3 of 5 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x) ((rec f3 (v1 v2) (rec f5 (v4) (if (le v4 0) ((rec f7 (v6) (if (le v6 0) f5 (f7 (sub v6 1)))
+m6	SPIKE 387	value	Accepted BOTH-DIVERGE (wasm diverges at 5 of 5 points, eval confirmed diverging in a child: 1) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2 v3) ((lam (v4) ((rec f7 (v5 v6) v2) v4 3)) (rec f9 (v8) (if (le v8 0) ((rec f1
+m6	SPIKE 407	value	Accepted eval-equal(5) [spec caps=1 typed=true selfref=true]	(lam (x) ((lam (v1 v2) ((rec f4 (v3) (if (lt 1 x) (lam (v5) 2) (lam (v6) 0))) (if (lt 4 ((rec f10 (v
+m6	SPIKE 479	value	Accepted BOTH-DIVERGE (wasm diverges at 25 of 25 points, eval confirmed diverging in a child: 1) [spec caps=2 typed=true selfref=true]	(lam (x y) ((rec f4 (v1 v2 v3) (if (le v1 0) ((lam (v5 v6) (add ((lam (v7 v8 v9) 5) (if (lt 4 v1) 4 

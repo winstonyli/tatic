@@ -1,0 +1,32 @@
+8	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x y) ((rec f2 (v1) (let (v3 f2) (lam (v4) 5))) (div y (eq 4 x)) ((lam (v5) (sub y y)) y)))
+26	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) (if (lt (let (v1 x) (eq 4 x)) (mul (let (v2 x) 2) ((lam (v3) -1) 5))) ((rec f5 (v4) (if (le
+77	declined-by-compiler:Outside	DECLINE build:cmp-as-value	(lam (x y) ((rec f2 (v1) (if (le v1 0) (sub ((rec f5 (v3 v4) (if (le v3 0) ((lam (v6 v7) v6) (if (lt
+172	declined-by-compiler:Outside	DECLINE build:cmp-as-value	(lam (x) ((rec f2 (v1) (if (le v1 0) ((lam (v3 v4 v5) v1) (if (lt 4 ((rec f7 (v6) (if (le v6 0) f2 (
+187	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f2 (v1) (add (let (v3 x) 2) ((lam (v4 v5) f2) 2 x x))) ((lam (v6 v7 v8) ((rec f12 (v9
+207	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f3 (v1 v2) (if (le v1 0) ((lam (v4 v5 v6) ((lam (v7 v8) (lam (v9) 0)) (if (lt 4 x) 4 
+210	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((lam (v1) (let (v2 (let (v3 (lam (v4 v5) 1)) x)) (lam (v6 v7) 2))) (if (lt 4 x) 4 x) (div 
+233	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f2 (v1) (if (le v1 0) (lt ((lam (v3) f2) (if (lt 4 5) 4 5) (let (v4 x) 0)) ((rec f7 (
+235	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f2 (v1) ((rec f4 (v3) (if (le v3 0) v3 (add (f4 (sub v3 1)) v1))) (if (lt 4 (mod (let
+254	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f2 (v1) (if (le v1 0) (let (v3 (mod x v1)) ((lam (v4 v5) 5) v3 v3)) (let (r6 (f2 (sub
+278	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f3 (v1 v2) (if (le v1 0) (let (v4 (mul v1 v1)) (if (lt v2 x) v1 v4)) (f3 (sub v1 1) (
+294	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((lam (v1) (if (lt v1 ((rec f4 (v2 v3) (if (le v2 0) x (f4 (sub v2 1) ((lam (v5) v1) f4))))
+301	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f2 (v1) ((lam (v3) ((lam (v4) (lam (v5 v6) 3)) v1 f2 v3)) (f2 (if (lt 4 x) 4 x)))) (i
+306	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((lam (v1 v2) ((rec f5 (v3 v4) (if (le v3 0) ((rec f9 (v6 v7 v8) (let (v10 (lam (v11) 0)) v
+334	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x y) (if (lt ((lam (v1) v1) (let (v2 x) y)) (sub ((lam (v3) x) (if (lt 4 y) 4 y)) y)) ((rec f5
+344	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f3 (v1 v2) (if (le v1 0) (sub (let (v4 (lam (v5 v6) 0)) (eq 0 v2)) v2) (add (f3 (sub 
+349	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) (if (lt x ((rec f3 (v1 v2) (if (le v1 0) 4 (let (r12 (f3 (sub v1 1) ((rec f6 (v4 v5) (if (l
+351	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f4 (v1 v2 v3) (if (le v1 0) (let (v5 v3) ((rec f9 (v6 v7 v8) (if (le v6 0) (eq 2 v2) 
+357	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f4 (v1 v2 v3) (if (le v1 0) ((lam (v5) (lam (v6) 0)) (if (lt 4 v3) 4 v3) (let (v7 (re
+365	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value;DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f4 (v1 v2 v3) (if (le v1 0) (mod (mod ((rec f7 (v5 v6) -1) (lam (v8) 4) v3) (let (v9 
+369	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x y) (if (lt (let (v1 (lam (v2) ((lam (v3 v4) 3) (if (lt 4 y) 4 y) 0))) ((rec f8 (v5 v6 v7) (i
+375	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f3 (v1 v2) (if (le v1 0) (f3 (if (lt ((rec f7 (v4 v5 v6) v5) (if (lt 4 v1) 4 v1) v2 v
+388	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value;DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x y) ((lam (v1 v2) ((lam (v3 v4 v5) (let (v6 (lam (v7 v8) 2)) (let (v9 1) -1))) (mod (if (lt x
+391	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f3 (v1 v2) (if (lt (sub 1 v1) v2) ((rec f7 (v4 v5 v6) (if (le v4 0) v6 (let (r10 (f7 
+426	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f2 (v1) ((lam (v3 v4 v5) ((lam (v6 v7) ((rec f9 (v8) (if (le v8 0) v6 (add (f9 (sub v
+430	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) (eq ((lam (v1) (mod (if (lt v1 x) x x) (div x x))) (if (lt 4 (if (lt ((rec f3 (v2) (if (le 
+450	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x y) ((rec f2 (v1) (if (le v1 0) (rec f4 (v3) (if (lt (add y v1) ((rec f6 (v5) (if (le v5 0) (
+458	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value;DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) (if (lt x ((lam (v1 v2 v3) x) (if (lt 4 (mul (let (v4 (lam (v5 v6) 3)) x) (if (lt x x) 3 x)
+459	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value;DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) ((rec f4 (v1 v2 v3) (if (le v1 0) (div (if (lt 2 x) (le 5 x) ((lam (v5) v5) 4)) (let (v6 (l
+461	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) (if (lt ((rec f2 (v1) ((lam (v3 v4 v5) ((lam (v6 v7) 0) x -1)) (if (lt 4 ((rec f10 (v8 v9) 
+463	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x y) ((rec f3 (v1 v2) ((lam (v4 v5) (lam (v6) (div y 5))) (if (lt 4 (if (lt (let (v7 0) y) (su
+469	declined-by-compiler:Outside	DECLINE build:cmp-as-value;DECLINE build:cmp-as-value	(lam (x) (if (lt ((rec f2 (v1) ((rec f6 (v3 v4 v5) (if (le v3 0) (mod v5 v5) (let (r9 (f6 (sub v3 1)
