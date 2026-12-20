@@ -26,7 +26,7 @@ use hashbrown::HashMap;
 
 use super::Slots;
 use super::WALK_STEPS;
-use crate::jit::shape::{classify, peel, peel_abs, unwind_app_spine, Shape, Why};
+use crate::jit::shape::{classify, ensure, peel, peel_abs, unwind_app_spine, Shape, Why};
 use crate::lang::term::{Hash, Term, TermStore};
 
 /// The scan's use counts (decided from syntax before the walk). A *use node* is a lambda's parameter `k` (`(h, k)`) or the
@@ -112,11 +112,11 @@ impl UseCounts {
             }
         }
         *steps += self.val.len() + users.iter().map(Vec::len).sum::<usize>();
-        (*steps <= WALK_STEPS).then_some(()).ok_or(Why::Steps)?;
+        ensure(*steps <= WALK_STEPS, Why::Steps)?;
         let mut queue: VecDeque<usize> = (0..self.val.len()).filter(|&n| self.val[n] != TOP && !users[n].is_empty()).collect();
         while let Some(d) = queue.pop_front() {
             *steps += 1 + users[d].len();
-            (*steps <= WALK_STEPS).then_some(()).ok_or(Why::Steps)?;
+            ensure(*steps <= WALK_STEPS, Why::Steps)?;
             for &n in &users[d] {
                 let v = Self::meet(self.val[n], self.val[d]);
                 if v != self.val[n] {

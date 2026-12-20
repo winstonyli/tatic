@@ -199,9 +199,9 @@ pub enum Why {
     Row,
 }
 
-/// `Why::Misfit` unless `ok`: the reading's numbering holds what its reader met.
-pub(crate) fn fits(ok: bool) -> Result<(), Why> {
-    ok.then_some(()).ok_or(Why::Misfit)
+/// `why` unless `ok`: the one spelling of a decline at a condition.
+pub(crate) fn ensure(ok: bool, why: Why) -> Result<(), Why> {
+    ok.then_some(()).ok_or(why)
 }
 
 impl std::fmt::Display for Why {

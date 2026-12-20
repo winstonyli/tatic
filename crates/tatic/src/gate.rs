@@ -24,7 +24,7 @@ use tatic_wasm::machine::{shape_check, visit_ins, Class, Dispatch, EnvAccess, En
 use tatic_wasm::print::{header_text, FOOTER};
 
 use crate::jit::compile::{CompiledFragment, Item};
-use crate::jit::shape::{classify, fits, is_comparison, peel_at, Shape, Why};
+use crate::jit::shape::{classify, ensure, is_comparison, peel_at, Shape, Why};
 use crate::lang::term::{Hash, TermStore};
 
 pub(crate) mod reach;
@@ -103,7 +103,7 @@ struct Reading<'a, 't> {
 fn occurrence(rd: &Reading<'_, '_>, h: Hash) -> Result<usize, Why> {
     let ordinal = rd.next_occurrence.replace(rd.next_occurrence.get() + 1);
     let pos = rd.positions.pos(rd.owner, ordinal).ok_or(Why::Misfit)?;
-    fits(rd.positions.terms[pos] == Some(h))?;
+    ensure(rd.positions.terms[pos] == Some(h), Why::Misfit)?;
     Ok(pos)
 }
 
@@ -160,7 +160,7 @@ fn captures<'t>(rd: &Reading<'_, 't>, pos: usize) -> Result<(usize, Vec<Src<'t>>
 fn closure_word<'t>(rd: &Reading<'_, 't>, h: Hash) -> Result<Src<'t>, Why> {
     let pos = occurrence(rd, h)?;
     let (a, caps) = captures(rd, pos)?;
-    fits(a > 0)?;
+    ensure(a > 0, Why::Misfit)?;
     let env = Src::op(rd.table, "shl", 0, vec![Src::record(rd.table, caps).ok_or(Why::Row)?, Src::Lit(32)]).ok_or(Why::Row)?;
     Src::op(rd.table, "or", 0, vec![env, Src::Lit(pos as u128)]).ok_or(Why::Row)
 }
@@ -171,7 +171,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Result<Src<'t>, Why> {
     let (arity, store) = (rd.arity, rd.store);
     let sub = |h| parse(rd, h);
     let args = |hs: Vec<Hash>, want: usize| -> Result<Vec<Src<'t>>, Why> {
-        fits(hs.len() == want)?;
+        ensure(hs.len() == want, Why::Misfit)?;
         hs.into_iter().map(|a| parse(rd, a)).collect()
     };
     match classify(store, h, arity, rd.self_idx) {
@@ -184,7 +184,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Result<Src<'t>, Why> {
         Shape::Lit(v) => Ok(Src::Lit((v as u64 as u128) & low_bits(N))),
         Shape::Prim(p, a, b) => {
             let row = rd.table.row(p.name()).ok_or(Why::Row)?;
-            (row.class == Class::Word).then_some(()).ok_or(if is_comparison(p) { Why::CmpValue } else { Why::Row })?;
+            ensure(row.class == Class::Word, if is_comparison(p) { Why::CmpValue } else { Why::Row })?;
             Src::op(rd.table, p.name(), 0, vec![sub(a)?, sub(b)?]).ok_or(Why::Row)
         }
         // a self call passes its own env words, the slots before its parameters, then its arguments
@@ -199,7 +199,7 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Result<Src<'t>, Why> {
             let pos = occurrence(rd, root)?;
             let (callee, caps) = captures(rd, pos)?;
             // the reading's count of the head is the one `classify` gives it
-            fits(callee == arity)?;
+            ensure(callee == arity, Why::Misfit)?;
             let env = rd.records.get(pos).copied().flatten().ok_or(Why::Misfit)?.env;
             let lead = match env {
                 EnvAccess::Direct => caps,
@@ -261,7 +261,7 @@ pub(crate) fn source_fn<'s>(
         next_form: Cell::new(0),
     };
     let src = parse(&rd, body)?;
-    fits(rd.next_site.get() == sites.len() && rd.next_form.get() == nested.len() && positions.pos(owner, rd.next_occurrence.get()).is_none())?;
+    ensure(rd.next_site.get() == sites.len() && rd.next_form.get() == nested.len() && positions.pos(owner, rd.next_occurrence.get()).is_none(), Why::Misfit)?;
     let w = Machine { n: N, fw: 0, table };
     Ok(src_fn(w, src))
 }

@@ -41,6 +41,9 @@ the history (`git tag -n99`).
   `bash scripts/check/row_value_check.sh` fails on `row().value` in a tracked `crates/` `.rs` file other than
   `crates/tatic/src/lang/term.rs` (no allowlist; `row_value_check_check.sh` tests it). It matches that one spelling on
   one line only: a let-bound row, or a row reached by name, is not seen.
+- A decline at a condition is spelled `ensure(ok, why)` (`crates/tatic/src/jit/shape.rs`), the one home.
+  `bash scripts/check/ensure_check.sh` fails on `.then_some(()).ok_or(Why::` (or `.ok_or(if `) in a tracked `crates/` `.rs` file
+  other than `shape.rs` (no allowlist; `ensure_check_check.sh` tests it). It matches that spelling on one line only.
 - A row whose operand is a frame slot says so in `Row::frame_slot` (tatic-wasm `machine.rs`), which the shape check and
   `Entry::locals` read. `bash scripts/check/frame_slot_check.sh` fails on a pattern naming both rows
   (`"local.get" | "local.set"`, either order, one line) in a tracked `crates/` `.rs` file (no allowlist;

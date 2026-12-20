@@ -35,7 +35,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use hashbrown::HashMap;
 
 use crate::jit::ir;
-use crate::jit::shape::{Shape, Why, classify, fits, is_comparison, local_index, peel_at};
+use crate::jit::shape::{Shape, Why, classify, ensure, is_comparison, local_index, peel_at};
 use crate::lang::term::{Hash, Term, TermStore};
 use crate::gate::reach::{self, Positions, Reach};
 use tatic_wasm::machine::{Dispatch, Entry};
@@ -160,7 +160,7 @@ impl<'a> Combinators<'a> {
     /// actually builds its body, and determines `self_idx` from that.
     fn register(&mut self, owner: usize, ordinal: usize, h: Hash) -> Result<usize, Why> {
         let pos = self.positions.pos(owner, ordinal).ok_or(Why::Misfit)?;
-        fits(self.positions.terms[pos] == Some(h) && !self.registered[pos] && self.positions.counts[pos] > 0)?;
+        ensure(self.positions.terms[pos] == Some(h) && !self.registered[pos] && self.positions.counts[pos] > 0, Why::Misfit)?;
         self.registered[pos] = true;
         self.pending.push((h, pos));
         Ok(pos)
@@ -189,7 +189,7 @@ pub(crate) fn build(store: &TermStore, h: Hash) -> Result<(ir::Module, Vec<Optio
 /// of another width comes back, and the tests lower it to hand the gate such a module (`gate/tests/gate_reach.rs`).
 pub(crate) fn build_unchecked(store: &TermStore, h: Hash, positions: &Positions, nested: &[Vec<bool>]) -> Result<(ir::Module, Vec<Option<Hash>>), Why> {
     let (arity, body, is_rec) = positions.counts.last().and_then(|&n| peel_at(store, h, n)).ok_or(Why::Misfit)?;
-    fits(positions.terms[positions.entry()] == Some(h))?;
+    ensure(positions.terms[positions.entry()] == Some(h), Why::Misfit)?;
     let mut reg = Combinators::new(positions);
     let entry = build_function(store, arity, body, is_rec, &[], positions.entry(), nested, &mut reg)?;
     let mut lifted: HashMap<usize, ir::Func> = HashMap::new();

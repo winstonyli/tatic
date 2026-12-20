@@ -95,16 +95,11 @@ use std::rc::Rc;
 use hashbrown::HashMap;
 use tatic_wasm::machine::Dispatch;
 
-use crate::jit::shape::{classify, free_indices, peel, peel_at, Shape, Why};
+use crate::jit::shape::{classify, ensure, free_indices, peel, peel_at, Shape, Why};
 use crate::lang::term::{Hash, Term, TermStore};
 
 mod scan;
 use scan::{resolve, UseCounts, RESULT, UNKNOWN};
-
-/// Whether `steps` is within the reading's budget.
-fn within(steps: usize) -> Result<(), Why> {
-    (steps <= WALK_STEPS).then_some(()).ok_or(Why::Steps)
-}
 
 /// The module's positions as the walk numbered them: the lambda occurrences, then the entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -322,7 +317,7 @@ fn read(store: &TermStore, entry: Hash) -> Result<(Slots<'_>, Positions), Why> {
     fl.add(entry, None)?;
     // the engine calls the entry on `Int`s with no environment, so its free variables have no value and its environment
     // slots no mark: an open entry is not a module (the compiler declines one too, but this reading must not lean on it)
-    fl.fns[0].caps.is_empty().then_some(()).ok_or(Why::Open)?;
+    ensure(fl.fns[0].caps.is_empty(), Why::Open)?;
     // the entry takes numbers and answers a number (the engine calls it on `Int`s and reads an `Int`)
     let f0 = &fl.fns[0];
     let entry_nums: Vec<usize> = (f0.params..f0.params + f0.arity).chain([f0.ret]).collect();
@@ -373,7 +368,7 @@ impl Slots<'_> {
     /// Charges one step: `Why::Steps` past `WALK_STEPS`.
     fn charge(&mut self) -> Result<(), Why> {
         self.steps += 1;
-        within(self.steps)
+        ensure(self.steps <= WALK_STEPS, Why::Steps)
     }
 
     /// A function of the term `h` taking `count` parameters (`None`: the whole chain), its slots fresh; its walk order
@@ -392,7 +387,7 @@ impl Slots<'_> {
             assert_eq!(caps, crate::jit::shape::free_vars(self.store, body, arity, is_rec));
         }
         self.steps += caps.len().saturating_sub(1);
-        within(self.steps)?;
+        ensure(self.steps <= WALK_STEPS, Why::Steps)?;
         let (params, envs, ret) = (self.fresh_n(arity), self.fresh_n(caps.len()), self.fresh());
         self.fns.push(FnSlots { arity, is_rec, body, caps, params, envs, ret, body_scan: None });
         self.calls.push(BTreeSet::new());
@@ -434,7 +429,7 @@ impl Slots<'_> {
     /// A call through the head slot `head` with the arguments `hs`, in function `w`: each argument is walked, and a hop
     /// recorded right after it (the emission order), then the call as a whole. The value is the call's result slot.
     fn call(&mut self, w: usize, head: usize, hs: &[Hash]) -> Result<usize, Why> {
-        (!hs.is_empty()).then_some(()).ok_or(Why::Misfit)?;
+        ensure(!hs.is_empty(), Why::Misfit)?;
         let (id, res) = (self.sites.len(), self.fresh());
         self.sites.push(Site { head, args: vec![], hops: vec![], res });
         self.order[w].push(id);
@@ -526,7 +521,7 @@ impl Slots<'_> {
                     // its chain
                     let count = matches!(store.resolve(h), Term::Abs(_)).then(|| scan.unwrap_or(1));
                     let (g, a) = self.lambda(w, h, count)?;
-                    (a > 0).then_some(()).ok_or(Why::Misfit)?;
+                    ensure(a > 0, Why::Misfit)?;
                     self.values.insert(g);
                     let s = self.fresh();
                     self.seeds.push((s, g));
@@ -603,7 +598,7 @@ impl Slots<'_> {
             for (head, args, _) in self.hops(s, nest[s]) {
                 let root = self.find(head);
                 let ok = members.get(&root).is_none_or(|ms| ms.iter().all(|&g| self.fns[g + 1].arity == args.len()));
-                ok.then_some(()).ok_or(Why::Width)?;
+                ensure(ok, Why::Width)?;
             }
         }
         Ok(())
@@ -620,7 +615,7 @@ impl Slots<'_> {
         let members = self.members();
         for i in 0..self.nums.len() {
             let root = self.find(self.nums[i]);
-            (!members.contains_key(&root)).then_some(()).ok_or(Why::Kind)?;
+            ensure(!members.contains_key(&root), Why::Kind)?;
         }
         Ok(())
     }

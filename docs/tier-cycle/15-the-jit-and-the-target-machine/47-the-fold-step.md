@@ -1711,6 +1711,19 @@ on the throwaway switch alone:
   pipeline reports is not that one: the attempts before the wrap decline first and as far (`OwnName` for 52, `CmpValue`
   for 2, `ShortRec` for 1), so the earliest-of-the-furthest rule names them. Only the wrap-on arm was rerun.
 
+- The width crossing looks like the term's own, not the wrap's, for 41 of the 46 (u4, 2026-12-20; no run, a count over the
+  sources in `docs/runs/2026-12-20/t4_causes.tsv` by `docs/runs/2026-12-20/scripts/u4_uses.py`): 41 call the entry's
+  own name with fewer arguments than it has parameters (`(rec f3 (v1 v2) (let (v4 (f3 v2)) (add v2 v1)))`), and none
+  of the other 222 terms does (127 `Accepted`, 86 `NotCovered`, 9 `CmpValue`). The other 5 (rows 80, 108, 186, 188,
+  257) only pass the name on as a value, as 126 of the 127 `Accepted` terms do, so that use alone does not separate
+  them. Inference, not run: the short call and the full calls call one `Rec` at two lengths, which the wrap leaves as
+  it found; the wrap-on arm on a term with its short call made full would confirm it. Two more causes of the gate got
+  a test of their text (u3: a condition that is no comparison, and an own name as a value, which the reading of the
+  whole term names before any position's), and `Why::Misfit` has none: four fragments numbered otherwise than the
+  gate numbers them were `Rejected(Pairing)` before the source reading ran. A fifth, a function position past the
+  entry's, panics in `CompiledFragment::sources` (an index out of range) instead of being rejected; the builder makes
+  no such fragment. A decline at a condition is now spelled `ensure(ok, why)` everywhere (u2).
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so
