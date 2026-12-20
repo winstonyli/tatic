@@ -1,0 +1,645 @@
+diff --git a/crates/tatic/src/gate.rs b/crates/tatic/src/gate.rs
+index d3e2d7d1..a44c0ab8 100644
+--- a/crates/tatic/src/gate.rs
++++ b/crates/tatic/src/gate.rs
+@@ -139,6 +139,13 @@ fn read_var<'t>(rd: &Reading<'_, 't>, v: u32) -> Option<Src<'t>> {
+     if v < rd.arity {
+         return Some(Src::Param(rd.width - 1 - v));
+     }
++    // SPIKE: a non-entry rec's own name, from its Pointer record's env word: `or (shl (extend Param(0)) 32) position`
++    if v == rd.arity && rd.self_idx.is_some() && rd.owner != rd.positions.entry() {
++        (rd.env == EnvAccess::Pointer).then_some(())?;
++        let env = Src::op(rd.table, "extend", 0, vec![Src::Param(0)])?;
++        let env = Src::op(rd.table, "shl", 0, vec![env, Src::Lit(32)])?;
++        return Src::op(rd.table, "or", 0, vec![env, Src::Lit(rd.owner as u128)]);
++    }
+     let rel = u32::try_from(v.checked_sub(rd.arity + usize::from(rd.self_idx.is_some()))?).ok()?;
+     let j = rd.caps.iter().position(|&c| c == rel)?;
+     match rd.env {
+diff --git a/crates/tatic/src/gate/reach.rs b/crates/tatic/src/gate/reach.rs
+index 4523bf12..c103b8ac 100644
+--- a/crates/tatic/src/gate/reach.rs
++++ b/crates/tatic/src/gate/reach.rs
+@@ -173,6 +173,8 @@ struct FnSlots {
+     /// What the scan says of the closures this function's result is, when its call is over-applied (the result node's
+     /// value, `resolve`).
+     body_scan: Option<usize>,
++    /// SPIKE: the slot of the function's own name as a value, made on first read.
++    self_slot: Option<usize>,
+ }
+ 
+ /// A call through a head: `hops[j]` is the result slot after argument `j` (the nested reading), `res` the whole value.
+@@ -394,7 +396,7 @@ impl Slots<'_> {
+         self.steps += caps.len().saturating_sub(1);
+         within(self.steps)?;
+         let (params, envs, ret) = (self.fresh_n(arity), self.fresh_n(caps.len()), self.fresh());
+-        self.fns.push(FnSlots { arity, is_rec, body, caps, params, envs, ret, body_scan: None });
++        self.fns.push(FnSlots { arity, is_rec, body, caps, params, envs, ret, body_scan: None, self_slot: None });
+         self.calls.push(BTreeSet::new());
+         self.events.push(vec![]);
+         self.order.push(vec![]);
+@@ -404,12 +406,28 @@ impl Slots<'_> {
+     /// The slot of variable `v` of function `w`'s scope: a parameter (de Bruijn 0 is the last, slot `arity - 1`), or a
+     /// capture, by its rank among the captures. `Why::OwnName` for the self binder, which is no value, and `Why::Misfit` for a
+     /// variable the captures do not list.
+-    fn var(&self, w: usize, v: u32) -> Result<usize, Why> {
++    fn var(&mut self, w: usize, v: u32) -> Result<usize, Why> {
+         let f = self.fns.get(w).ok_or(Why::Misfit)?;
+         let v = v as usize;
+         if v < f.arity {
+             return Ok(f.params + (f.arity - 1 - v));
+         }
++        // SPIKE: a non-entry rec's own name is a closure value seeded with its own position
++        if f.is_rec && v == f.arity && w != 0 {
++            if let Some(s) = f.self_slot {
++                return Ok(s);
++            }
++            let (g, a) = (w - 1, f.arity);
++            let s = self.fresh();
++            self.fns[w].self_slot = Some(s);
++            self.values.insert(g);
++            self.seeds.push((s, g));
++            if a >= 2 {
++                self.marks.push(s);
++            }
++            return Ok(s);
++        }
++        let f = &self.fns[w];
+         // below the captures there is only the self binder
+         let rel = v.checked_sub(f.arity + usize::from(f.is_rec)).ok_or(Why::OwnName)?;
+         let slot = f.caps.iter().position(|&c| c as usize == rel).ok_or(Why::Misfit)?;
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index e718f6de..c9b20769 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -13,3 +13,4 @@ mod toy_table;
+ mod replay;
+ mod closure_containment;
+ mod typed_family;
++mod self_ref_spike;
+diff --git a/crates/tatic/src/gate/tests/self_ref_spike.rs b/crates/tatic/src/gate/tests/self_ref_spike.rs
+new file mode 100644
+index 00000000..fda58677
+--- /dev/null
++++ b/crates/tatic/src/gate/tests/self_ref_spike.rs
+@@ -0,0 +1,273 @@
++//! SPIKE (throwaway): the self-ref design's first risk. Reads a term list by absolute path at run time.
++use super::gate::big;
++use crate::gate::{gate, Verdict};
++use crate::jit::compile::compile_specialised_why;
++use crate::lang::eval::apply_term;
++use crate::lang::syntax;
++use crate::lang::term::TermStore;
++
++const LIST: &str = "C:/Users/WINSTO~1/AppData/Local/Temp/claude/27cb72438f7e3ef4/d8825919-238b-4ff2-8936-4befd526fedc/scratchpad/k2/terms.tsv";
++
++/// A numeric knob from the environment (k2 spike): `SPIKE_<name>`, else `default`.
++fn knob(name: &str, default: u64) -> u64 {
++    std::env::var(format!("SPIKE_{name}")).ok().and_then(|v| v.parse().ok()).unwrap_or(default)
++}
++
++fn has_selfref(n: &crate::jit::ir::Node) -> bool {
++    use crate::jit::ir::{Node, Read};
++    let here = match n {
++        Node::Read(Read::SelfRef) => true,
++        Node::MakeClosure { env, .. } | Node::CallKnown { env, .. } => env.contains(&Read::SelfRef),
++        _ => false,
++    };
++    here || n.children().into_iter().any(has_selfref)
++}
++
++/// `None` when eval does not answer (the child crashed or ran past its deadline), else its result text.
++fn eval_child(src: &str, args: &[i64]) -> Result<String, String> {
++    use std::io::Read as _;
++    let csv: Vec<String> = args.iter().map(|a| a.to_string()).collect();
++    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
++        .args(["--ignored", "--exact", "--nocapture", "gate::tests::self_ref_spike::eval_child_main"])
++        .env("SPIKE_SRC", src)
++        .env("SPIKE_ARGS", csv.join(","))
++        .stdout(std::process::Stdio::piped())
++        .stderr(std::process::Stdio::null())
++        .spawn()
++        .unwrap();
++    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(4 * knob("EVALMULT", 1));
++    loop {
++        if let Some(st) = child.try_wait().unwrap() {
++            if !st.success() {
++                return Err(format!("crash:{st}"));
++            }
++            break;
++        }
++        if std::time::Instant::now() > deadline {
++            let _ = child.kill();
++            let _ = child.wait();
++            return Err("timeout".into());
++        }
++        std::thread::sleep(std::time::Duration::from_millis(20));
++    }
++    let mut out = String::new();
++    child.stdout.take().unwrap().read_to_string(&mut out).unwrap();
++    out.lines().find_map(|l| l.strip_prefix("EVALRESULT ").map(str::to_string)).ok_or_else(|| "noresult".to_string())
++}
++
++#[test]
++#[ignore]
++fn eval_child_main() {
++    let Ok(src) = std::env::var("SPIKE_SRC") else { return };
++    let args: Vec<i64> = std::env::var("SPIKE_ARGS").unwrap().split(',').filter(|s| !s.is_empty()).map(|s| s.parse().unwrap()).collect();
++    let r = std::thread::Builder::new()
++        .stack_size(tatic_kernel::CHECK_STACK * knob("STACKMULT", 1) as usize)
++        .spawn(move || {
++            let mut s = TermStore::new();
++            let h = syntax::parse(&mut s, &src).unwrap();
++            format!("{:?}", apply_term(&s, h, &args))
++        })
++        .unwrap()
++        .join()
++        .unwrap();
++    println!("EVALRESULT {r}");
++}
++
++static LEAKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++
++fn grid(arity: usize) -> Vec<Vec<i64>> {
++    let vals = [-2i64, 0, 1, 3, 7];
++    match arity {
++        0 => vec![vec![]],
++        1 => vals.iter().map(|&a| vec![a]).collect(),
++        2 => vals.iter().flat_map(|&a| vals.iter().map(move |&b| vec![a, b])).collect(),
++        n => vec![vec![1; n], vec![3; n], vec![0; n]],
++    }
++}
++
++/// One line for `src`: the verdict, and for `Accepted` whether the compiled code equals `eval` on the grid.
++fn run(src: String, k: usize) -> String {
++    let _ = crate::jit::compile::spike_take();
++    let line = run_inner(src, k);
++    format!("{line} {{log={}}}", crate::jit::compile::spike_take())
++}
++
++fn run_inner(src: String, k: usize) -> String {
++    let mut s = TermStore::new();
++    let Ok(h) = syntax::parse(&mut s, &src) else { return "parse-error".into() };
++    let c = match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
++        if std::env::var("SPIKE_NOSPEC").is_ok() {
++            crate::jit::compile::try_compile_why(&s, h).map(|frag| crate::jit::compile::Compiled { frag, specialised: None })
++        } else {
++            compile_specialised_why(&s, h)
++        }
++    })) {
++        Err(p) => {
++            let m = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
++            return format!("BUILDER-BUG:{}", m.chars().take(160).collect::<String>());
++        }
++        Ok(Err(d)) => return format!("declined-by-compiler:{d:?}"),
++        Ok(Ok(c)) => c,
++    };
++    eprintln!("STAGE compiled");
++    let typed = crate::verify::typing::well_typed(&s, h, c.frag.arity).is_some();
++    let (s2, h2) = match &c.specialised {
++        Some((s2, h2)) => (s2, *h2),
++        None => (&s, h),
++    };
++    eprintln!("STAGE typed={typed}, gating");
++    let caps = crate::jit::compile::build(s2, h2).map_or(-1, |(m, ..)| m.funcs().filter(|f| has_selfref(&f.body)).map(|f| f.env_len as i64).max().unwrap_or(-1));
++    let selfref = caps >= 0;
++    let v = if std::env::var("SPIKE_NOGATE").is_ok() { Verdict::Accepted } else { crate::gate::gate_within(crate::gate::MAX_GATE_WORK * knob("BUDGETMULT", 1), tatic_wasm::wasm::table(), s2, h2, &c.frag) };
++    eprintln!("STAGE gated");
++    let spec = if c.specialised.is_some() { "spec" } else { "plain" };
++    let spec = format!("{spec} caps={caps}");
++    match v {
++        Verdict::NotCovered(m) => format!("NotCovered:{m} [{spec} typed={typed}]"),
++        Verdict::Rejected(l, m) => format!("Rejected:{l:?}:{m} [{spec} typed={typed}]"),
++        Verdict::Accepted => {
++            let wat = c.frag.wat();
++            if let Ok(dir) = std::env::var("SPIKE_WATDIR") {
++                std::fs::write(format!("{dir}/{k}_m{}.wat", knob("MUT", 0)), &wat).unwrap();
++            }
++            if std::env::var("SPIKE_NOGRID").is_ok() {
++                return format!("Accepted NOGRID [{spec} typed={typed} selfref={selfref}]");
++            }
++            let mut cfg = wasmtime::Config::new();
++            cfg.consume_fuel(true);
++            if knob("STACKMULT", 1) > 1 {
++                cfg.async_stack_size(512 * 1024 * knob("STACKMULT", 1) as usize + (1 << 20));
++                cfg.max_wasm_stack(512 * 1024 * knob("STACKMULT", 1) as usize);
++            }
++            let engine = wasmtime::Engine::new(&cfg).unwrap();
++            let module = match wasmtime::Module::new(&engine, wat::parse_str(&wat).unwrap()) {
++                Ok(m) => m,
++                Err(e) => return format!("Accepted WASM-INVALID [{spec} typed={typed} selfref={selfref}] {}", format!("{e:#}").replace('\n', " ").chars().take(160).collect::<String>()),
++            };
++            let mut st = wasmtime::Store::new(&engine, ());
++            let inst = wasmtime::Instance::new(&mut st, &module, &[]).unwrap();
++            let f = inst.get_func(&mut st, "f").unwrap();
++            let hp = inst.get_global(&mut st, "hp");
++            let (mut bad, mut n, mut diverge, mut confirmed) = (vec![], 0, 0, 0);
++            let (mut traps, mut child) = (String::new(), String::new());
++            for args in grid(c.frag.arity) {
++                n += 1;
++                if let Some(hp) = hp {
++                    hp.set(&mut st, wasmtime::Val::I32(0)).unwrap();
++                }
++                let a: Vec<wasmtime::Val> = args.iter().map(|&x| wasmtime::Val::I64(x)).collect();
++                let mut out = [wasmtime::Val::I64(0)];
++                st.set_fuel(200_000_000 * knob("FUELMULT", 1)).unwrap();
++                let got = f.call(&mut st, &a, &mut out).map(|_| out[0].unwrap_i64());
++                if let Err(e) = &got {
++                    if matches!(e.downcast_ref::<wasmtime::Trap>(), Some(wasmtime::Trap::StackOverflow | wasmtime::Trap::OutOfFuel)) {
++                        // wasm diverges here (stack or fuel): ask a child process whether eval does (it may abort or spin)
++                        diverge += 1;
++                        traps.push(if matches!(e.downcast_ref::<wasmtime::Trap>(), Some(wasmtime::Trap::StackOverflow)) { 's' } else { 'f' });
++                        if diverge == 1 {
++                            match eval_child(&src, &args) {
++                                Err(why) => {
++                                    confirmed += 1;
++                                    child = why;
++                                }
++                                Ok(r) => bad.push(format!("{args:?}: wasm {e:?} vs eval {r}")),
++                            }
++                        }
++                        continue;
++                    }
++                }
++                let (src2, args2) = (src.clone(), args.clone());
++                let (tx, rx) = std::sync::mpsc::channel();
++                std::thread::Builder::new()
++                    .stack_size(tatic_kernel::CHECK_STACK * knob("STACKMULT", 1) as usize)
++                    .spawn(move || {
++                        let mut s = TermStore::new();
++                        let h = syntax::parse(&mut s, &src2).unwrap();
++                        let _ = tx.send(apply_term(&s, h, &args2));
++                    })
++                    .unwrap();
++                let Ok(want) = rx.recv_timeout(std::time::Duration::from_secs(3 * knob("EVALMULT", 1))) else {
++                    LEAKED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
++                    bad.push(format!("{args:?}: wasm {got:?} vs eval TIMEOUT"));
++                    break;
++                };
++                let ok = match (&got, &want) {
++                    (Ok(a), Ok(b)) => a == b,
++                    (Err(_), Err(_)) => true,
++                    _ => false,
++                };
++                if !ok {
++                    bad.push(format!("{args:?}: wasm {got:?} vs eval {want:?}"));
++                }
++            }
++            if bad.is_empty() && diverge > 0 {
++                format!("Accepted BOTH-DIVERGE (wasm diverges at {diverge} of {n} points, eval confirmed diverging in a child: {confirmed}; child={child} traps={traps}) [{spec} typed={typed} selfref={selfref}]")
++            } else if bad.is_empty() {
++                format!("Accepted eval-equal({n}) [{spec} typed={typed} selfref={selfref}]")
++            } else {
++                format!("Accepted EVAL-DISAGREES [{spec} typed={typed} selfref={selfref}] {}", bad.join("; "))
++            }
++        }
++    }
++}
++
++#[test]
++#[ignore]
++fn self_ref_terms_through_the_pipeline() {
++    let n: usize = std::env::var("SPIKE_N").ok().and_then(|v| v.parse().ok()).unwrap_or(40);
++    let skip: usize = std::env::var("SPIKE_SKIP").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
++    let text = std::fs::read_to_string(LIST).expect("the term list");
++    let rows: Vec<(String, String)> = text.lines().filter_map(|l| l.split_once('\t')).map(|(k, s)| (k.to_string(), s.to_string())).collect();
++    // round-robin over the kinds, each kind shortest first (the file order)
++    let kinds = ["value", "captured", "captured value", "over"];
++    let mut per: Vec<Vec<&(String, String)>> = kinds.iter().map(|k| rows.iter().filter(|r| r.0 == *k).collect()).collect();
++    let mut picked = vec![];
++    let mut i = 0;
++    while picked.len() < n + skip && per.iter().any(|p| i < p.len()) {
++        for p in &per {
++            if let Some(r) = p.get(i) {
++                picked.push((*r).clone());
++            }
++        }
++        i += 1;
++    }
++    per.clear();
++    let only: Option<std::collections::BTreeSet<usize>> = std::env::var("SPIKE_IDX").ok().map(|f| std::fs::read_to_string(f).unwrap().split_whitespace().map(|x| x.parse().unwrap()).collect());
++    let (shard, shards) = (knob("SHARD", 0) as usize, knob("SHARDS", 1) as usize);
++    for (k, (kind, src)) in picked.into_iter().skip(skip).take(n).enumerate() {
++        if only.as_ref().is_some_and(|o| !o.contains(&k)) || k % shards != shard {
++            continue;
++        }
++        if LEAKED.load(std::sync::atomic::Ordering::Relaxed) >= 12 {
++            println!("SPIKE stopped at {k}: 12 diverging evals are still spinning");
++            break;
++        }
++        let src2 = src.clone();
++        eprintln!("STAGE start {k} {kind}");
++        let line = big(move || run(src2, k));
++        println!("SPIKE {k}\t{kind}\t{line}\t{}", src.chars().take(100).collect::<String>());
++    }
++}
++
++/// r3: every term of a `hash<TAB>source` list (`SPIKE_R3LIST`) through the pipeline, one `SPIKE k<TAB>hash<TAB>line<TAB>source` line each.
++#[test]
++#[ignore]
++fn r3_entry_wrap_terms() {
++    let list = std::env::var("SPIKE_R3LIST").expect("SPIKE_R3LIST");
++    let text = std::fs::read_to_string(list).expect("the term list");
++    let rows: Vec<(String, String)> = text.lines().filter_map(|l| l.split_once('\t')).map(|(h, s)| (h.to_string(), s.to_string())).collect();
++    let (shard, shards) = (knob("SHARD", 0) as usize, knob("SHARDS", 1) as usize);
++    for (k, (hash, src)) in rows.into_iter().enumerate() {
++        if k % shards != shard {
++            continue;
++        }
++        if LEAKED.load(std::sync::atomic::Ordering::Relaxed) >= 12 {
++            println!("SPIKE stopped at {k}: 12 diverging evals are still spinning");
++            break;
++        }
++        let src2 = src.clone();
++        eprintln!("STAGE start {k} entry");
++        let line = big(move || run(src2, k));
++        println!("SPIKE {k}\t{hash}\t{line}\t{}", src.chars().take(100).collect::<String>());
++    }
++}
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index 7b3e52f6..9868e7f5 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -176,9 +176,28 @@ impl<'a> Combinators<'a> {
+ /// The registry is read out beside the module: the source term at each combinator index; the reading is returned too,
+ /// for the tables the lowering prints (`Reach::sites`).
+ pub(crate) fn build(store: &TermStore, h: Hash) -> Result<(ir::Module, Vec<Option<Hash>>, Reach), Why> {
+-    let reach = reach::closures(store, h)?;
+-    let (module, sources) = build_unchecked(store, h, &reach.positions, &reach.nested)?;
+-    Ok((module, sources, reach))
++    let r = (|| {
++        let reach = reach::closures(store, h)?;
++        let (module, sources) = build_unchecked(store, h, &reach.positions, &reach.nested)?;
++        Ok((module, sources, reach))
++    })();
++    if let Err(why) = &r {
++        spike_log(format!("build:{why:?}"));
++    }
++    r
++}
++
++thread_local! {
++    /// SPIKE (r3): what the attempts of one term did, in order (read and cleared by the test).
++    static SPIKE_LOG: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
++}
++
++pub(crate) fn spike_log(s: String) {
++    SPIKE_LOG.with(|l| l.borrow_mut().push(s));
++}
++
++pub(crate) fn spike_take() -> String {
++    SPIKE_LOG.with(|l| std::mem::take(&mut *l.borrow_mut()).join("|"))
+ }
+ 
+ /// Builds the IR for `h` (see `ir.rs`) at the module positions `positions` (`reach::positions`): the whole term-analysis
+@@ -229,6 +248,8 @@ struct BuildCtx<'a, 'b> {
+     /// This function's module position, and how many lambda occurrences its body has registered so far: the next one is
+     /// the gate's numbering of (owner, ordinal).
+     owner: usize,
++    /// SPIKE: the entry's module position.
++    entry_pos: usize,
+     registered: Cell<usize>,
+     /// The reading's form of each closure call of this function's body, in the walk's order (`Reach::nested[owner]`; a
+     /// call past the list, or no list, is read whole), and how many calls the build has met so far.
+@@ -251,7 +272,7 @@ impl BuildCtx<'_, '_> {
+ #[allow(clippy::too_many_arguments)]
+ fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], owner: usize, nested: &[Vec<bool>], reg: &mut Combinators) -> Result<ir::Func, Why> {
+     let self_idx = is_rec.then_some(arity as u32);
+-    let ctx = BuildCtx { store, arity, self_idx, captures, owner, registered: Cell::new(0), nested: nested.get(owner).map_or(&[], Vec::as_slice), calls: Cell::new(0) };
++    let ctx = BuildCtx { store, arity, self_idx, captures, owner, entry_pos: reg.positions.entry(), registered: Cell::new(0), nested: nested.get(owner).map_or(&[], Vec::as_slice), calls: Cell::new(0) };
+     let body = build_node(&ctx, reg, body)?;
+     Ok(ir::Func { arity, is_rec, env_len: captures.len(), body })
+ }
+@@ -339,7 +360,8 @@ fn build_read(ctx: &BuildCtx, v: u32) -> Result<ir::Read, Why> {
+     // before any real capture.
+     let capture_base = if ctx.self_idx.is_some() { arity + 1 } else { arity };
+     if v < capture_base {
+-        return Err(Why::OwnName);
++        // SPIKE: the own name of a non-entry rec is a value
++        return if ctx.self_idx.is_some() && v == arity && ctx.owner != ctx.entry_pos { Ok(ir::Read::SelfRef) } else { Err(Why::OwnName) };
+     }
+     let rel = v - capture_base;
+     let slot = ctx.captures.iter().position(|&c| c == rel).ok_or(Why::Misfit)?;
+@@ -527,12 +549,14 @@ pub fn compile_specialised_why(store: &TermStore, h: Hash) -> Result<Compiled, D
+ 
+ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
+     let mut furthest = Decline::TooLarge;
++    let mut sp_checked = false;
+     if !sp.trace.is_empty() {
+         match crate::verify::spec_check::check(store, h, &sp.trace, sp.term) {
+             // `sp.store` is the specialiser's, but it can't lie about
+             // `sp.term`: a store's hashes are the content hashes of what it
+             // holds, and the checker accepted that hash.
+             Ok(()) => {
++                sp_checked = true;
+                 match try_compile_why(&sp.store, sp.term) {
+                     Ok(frag) => return Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) }),
+                     Err(why) => furthest = furthest.further(why),
+@@ -548,13 +572,71 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
+             }),
+         }
+     }
+-    match try_compile_why(store, h) {
+-        Ok(frag) => Ok(Compiled { frag, specialised: None }),
++    let r = match try_compile_why(store, h) {
++        Ok(frag) => return Ok(Compiled { frag, specialised: None }),
+         Err(why) => match compile_expanded(store, h) {
+-            Some(Ok(c)) => Ok(c),
++            Some(Ok(c)) => return Ok(c),
+             Some(Err(expanded)) => Err(furthest.further(why).further(expanded)),
+             None => Err(furthest.further(why)),
+         },
++    };
++    // SPIKE (r3): the entry wrap, after every other attempt has declined
++    match r {
++        Err(d) if std::env::var("SPIKE_WRAP").is_ok() => {
++            let mut reported = d;
++            match compile_wrapped(store, h, "base") {
++                Ok(c) => return Ok(c),
++                Err(w) => reported = reported.further(w),
++            }
++            if sp_checked {
++                match compile_wrapped(&sp.store, sp.term, "spec") {
++                    Ok(c) => return Ok(c),
++                    Err(w) => reported = reported.further(w),
++                }
++            }
++            spike_log(format!("reported:{reported:?}"));
++            Err(reported)
++        }
++        r => r,
++    }
++}
++
++/// SPIKE (r3): `base` wrapped (`specialise.rs#wrap_entry`), its `Eta` trace checked back to `base`, compiled as it is or
++/// through `compile_expanded` (whose own trace is checked there). Every outcome is logged (`spike_log`).
++fn compile_wrapped(store: &TermStore, base: Hash, label: &str) -> Result<Compiled, Decline> {
++    let w = crate::jit::specialise::wrap_entry(store, base).ok_or_else(|| {
++        spike_log(format!("wrap[{label}]:not-wrappable"));
++        Decline::Outside(Why::Misfit)
++    })?;
++    if let Err(e) = crate::verify::spec_check::check(&w.store, w.term, &w.trace, base) {
++        spike_log(format!("wrap[{label}]:ETA-CHECK-FAILED step {}: {}", e.step, e.reason));
++        return Err(Decline::Bug);
++    }
++    spike_log(format!("wrap[{label}]:eta-checked"));
++    let mut last = Decline::TooLarge;
++    match try_compile_why(&w.store, w.term) {
++        Ok(frag) => {
++            spike_log(format!("wrap[{label}]:compiled-as-is"));
++            return Ok(Compiled { frag, specialised: Some((w.store, w.term)) });
++        }
++        Err(why) => {
++            spike_log(format!("wrap[{label}]:as-is-declined-{why:?}"));
++            last = last.further(why);
++        }
++    }
++    match compile_expanded(&w.store, w.term) {
++        Some(Ok(c)) => {
++            spike_log(format!("wrap[{label}]:compiled-via-expanded"));
++            Ok(c)
++        }
++        Some(Err(why)) => {
++            spike_log(format!("wrap[{label}]:expanded-declined-{why:?}"));
++            Err(last.further(why))
++        }
++        None => {
++            spike_log(format!("wrap[{label}]:no-expansion"));
++            Err(last)
++        }
+     }
+ }
+ 
+diff --git a/crates/tatic/src/jit/ir.rs b/crates/tatic/src/jit/ir.rs
+index 41049a47..e8d653f2 100644
+--- a/crates/tatic/src/jit/ir.rs
++++ b/crates/tatic/src/jit/ir.rs
+@@ -45,6 +45,8 @@ pub(crate) struct Func {
+ pub(crate) enum Read {
+     Param(u32),
+     Env(u32),
++    /// SPIKE: the function's own closure word (`env << 32 | own position`), a recursive non-entry function only.
++    SelfRef,
+ }
+ 
+ #[derive(Clone, Debug, PartialEq, Eq)]
+@@ -120,6 +122,22 @@ impl Module {
+         for f in self.funcs() {
+             go(&f.body, &mut out);
+         }
++        // SPIKE: a function that reads its own word takes its captures by pointer
++        fn has_self(n: &Node) -> bool {
++            let env_has = |env: &Vec<Read>| env.contains(&Read::SelfRef);
++            let here = match n {
++                Node::Read(Read::SelfRef) => true,
++                Node::MakeClosure { env, .. } | Node::CallKnown { env, .. } => env_has(env),
++                _ => false,
++            };
++            here || n.children().into_iter().any(has_self)
++        }
++        let mutant6 = std::env::var("SPIKE_MUT").ok().as_deref() == Some("6");
++        for (idx, f) in self.combinators.iter().enumerate() {
++            if !mutant6 && has_self(&f.body) {
++                out.insert(idx);
++            }
++        }
+         out
+     }
+ }
+@@ -212,6 +230,8 @@ fn check_read(f: &Func, r: Read) -> Result<(), String> {
+     match r {
+         Read::Param(li) if (li as usize) < f.arity => Ok(()),
+         Read::Env(k) if (k as usize) < f.env_len => Ok(()),
++        // SPIKE hack: not checked against the entry (the builder never makes one there)
++        Read::SelfRef if f.is_rec => Ok(()),
+         _ => Err(format!("{r:?} is out of range (arity {}, env_len {})", f.arity, f.env_len)),
+     }
+ }
+diff --git a/crates/tatic/src/jit/lower_wat.rs b/crates/tatic/src/jit/lower_wat.rs
+index a8dbf191..5671b48d 100644
+--- a/crates/tatic/src/jit/lower_wat.rs
++++ b/crates/tatic/src/jit/lower_wat.rs
+@@ -366,6 +366,23 @@ fn read(cx: &FnCx, r: Read, w: &mut Vec<Ins>) {
+             w.push(Ins::get(0));
+             w.push(Ins::at("load", (k as usize * WORD_BYTES) as i64));
+         }
++        // SPIKE: `extend(local 0) << 32 | own position` (a Pointer record, by `used_as_bare_value`)
++        (Read::SelfRef, _) => {
++            let m: i64 = std::env::var("SPIKE_MUT").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
++            if m == 4 {
++                // env half replaced by the constant 0
++                w.push(Ins::konst(0));
++            } else {
++                w.push(Ins::get(if m == 2 { 1 } else { 0 }));
++                w.push(Ins::row("extend"));
++            }
++            if m != 3 {
++                w.push(Ins::konst(if m == 5 { 31 } else { 32 }));
++                w.push(Ins::row("shl"));
++            }
++            w.push(Ins::konst(cx.pos as i64 + i64::from(m == 1)));
++            w.push(Ins::row("or"));
++        }
+     }
+ }
+ 
+diff --git a/crates/tatic/src/jit/specialise.rs b/crates/tatic/src/jit/specialise.rs
+index 5fd049d0..83389336 100644
+--- a/crates/tatic/src/jit/specialise.rs
++++ b/crates/tatic/src/jit/specialise.rs
+@@ -526,6 +526,31 @@ pub(crate) fn expand_recs(from: &TermStore, base: Hash) -> Option<Specialised> {
+     Some(Specialised { store: to, term, trace })
+ }
+ 
++/// SPIKE (r3): the entry wrap. The base `R = rec f x1..xn. body` at the root becomes `\x1..xn. R↑ x1..xn` (the shape
++/// `expand_recs` builds for a bare `Rec`), with the one `Eta` step that contracts it. `None` unless the base is a closed
++/// root `Rec` of n >= 1 binders.
++pub(crate) fn wrap_entry(from: &TermStore, base: Hash) -> Option<Specialised> {
++    if size(from, base) > MAX_NODES || has_free(from, base, 0, &mut HashMap::new()) {
++        return None;
++    }
++    let Term::Rec(b) = *from.resolve(base) else { return None };
++    let n = count_abs(from, b) as u32;
++    if n == 0 {
++        return None;
++    }
++    let mut to = TermStore::new();
++    let r = import(from, &mut to, base, &mut HashMap::new());
++    let mut t = lift(&mut to, r, n, 0, &mut HashMap::new());
++    for j in (0..n).rev() {
++        let x = to.var(j);
++        t = to.app(t, x);
++    }
++    for _ in 0..n {
++        t = to.abs(t);
++    }
++    Some(Specialised { store: to, term: t, trace: vec![Step { kind: Kind::Eta, redex: t }] })
++}
++
+ /// A second, independent replay of `trace` from `h`, using the
+ /// specialiser's own substitution (`import`, `instantiate`, `replace`) --
+ /// never `spec_check`'s. Used only as `spec_check.rs`'s mutation test's
+diff --git a/crates/tatic/src/verify/decompile.rs b/crates/tatic/src/verify/decompile.rs
+index 6b2c963d..245cb491 100644
+--- a/crates/tatic/src/verify/decompile.rs
++++ b/crates/tatic/src/verify/decompile.rs
+@@ -73,6 +73,7 @@ impl Decompiler<'_, '_> {
+         match r {
+             Read::Param(li) => (li < arity).then(|| arity - 1 - li),
+             Read::Env(k) => Some(env.get(k as usize)? + arity + u32::from(f.is_rec)),
++            Read::SelfRef => f.is_rec.then_some(if std::env::var("SPIKE_MUT").ok().as_deref() == Some("7") { arity + 1 } else { arity }),
+         }
+     }
+ 
+diff --git a/crates/tatic/src/verify/decompile/tests.rs b/crates/tatic/src/verify/decompile/tests.rs
+index da67a9fe..c21dc2f7 100644
+--- a/crates/tatic/src/verify/decompile/tests.rs
++++ b/crates/tatic/src/verify/decompile/tests.rs
+@@ -184,6 +184,7 @@ fn swap_adjacent<T: PartialEq>(v: &mut [T], i: usize) -> bool {
+ fn shift(r: &mut Read, up: bool) -> bool {
+     let k = match r {
+         Read::Param(k) | Read::Env(k) => k,
++        Read::SelfRef => return false,
+     };
+     if up {
+         *k += 1;

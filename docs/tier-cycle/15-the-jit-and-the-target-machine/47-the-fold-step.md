@@ -1634,7 +1634,8 @@ on the throwaway switch alone:
   under-applied `Rec` head, 2 at the hop check), and 7 are neither (5 with no decline logged, 2 at the hop check).
   The family is now a pinned test in `main` (l1, 2026-12-19): `crates/tatic/src/gate/tests/typed_family.rs` draws
   2000 terms at one seed, 1918 distinct, and pins in `crates/tatic/tests/golden/typed_family.txt` what the pipeline
-  answers for each beside what the term holds, read from its shape: an own name other than as an exact call at its
+  answers for each beside what the term holds, read from its shape
+  (those tags were removed by t3, below): an own name other than as an exact call at its
   own level, a comparison as a value, or a type only at a count past its own binders ("answers a function"). 1352
   are `Accepted`, 3 `NotCovered`, 563 declined, and every declined term carries at least one of the three tags (373
   only the last). A tag is a reading of the shape, not the cause: 45 `Accepted` terms carry one too. The answer
@@ -1672,7 +1673,7 @@ on the throwaway switch alone:
   position named is no `rec`.
 
 - The compiler names why it declines (q1, 2026-12-20): `Decline::Outside` carries a cause
-  (`crates/tatic/src/jit/shape.rs#Why`, eleven of them), the first one the gate's reading or the builder met, and of
+  (`crates/tatic/src/jit/shape.rs#Why`, eleven of them then), the first one the gate's reading or the builder met, and of
   the pipeline's attempts the cause of the first to get furthest; the gate's `NotCovered` text for a term outside its
   reading names the same cause, and the census replay writes it in a `NotCompiled` row. The typed family's 563
   declined terms (`crates/tatic/tests/golden/typed_family.txt`, recorded and checked again in run
@@ -1691,6 +1692,24 @@ on the throwaway switch alone:
   some point, 42 of them at every point, so the gate alone vouches for those; no disagreement was seen (`eval` is
   asked at a term's first trapping point only, and a trap on both sides counts as equal). Not run on the spike's
   build: the crate's tests, the census replay, a repeat of the arms.
+
+- The gate's source reading names its cause from the same list, and the family's golden splits by cause alone (t2,
+  t3, 2026-12-20): `crates/tatic/src/gate.rs#source_fn` returns a `Why` where it returned `None`, so the second
+  `NotCovered` text that says a position is outside a reading ends in it, and the list gains a twelfth cause, a row
+  the target's table lacks (`Row`), which that reading alone gives. The family's test no longer reads a term's shape
+  for itself (the tags "answers a function", "own name", "comparison as a value" are gone with the function that
+  made them): a line of the golden is the pipeline's answer, and a `NotCovered` line carries the gate's text with
+  each number written `N`. Recorded in run `2026-12-20-t23-suite-family` and checked in `2026-12-20-t3-family-check`:
+  of 1918 distinct terms 1352 are `Accepted`, 563 declined by cause as above, and the 3 `NotCovered` are all over the
+  gate's work budget, none outside a reading.
+
+- The 46 are a call that may reach a closure of another width (t4, 2026-12-20): the r3 spike carried onto the
+  causes (`docs/superpowers/spikes/2026-12-20-t4-entry-wrap-on-q1-spike.patch`, runs `2026-12-20-t4-build` and
+  `2026-12-20-t4-armb`, rows in `docs/runs/2026-12-20/t4_causes.tsv`) answers the 268 terms as before, term by term
+  (127, 86, 55). Of the 55 the wrapped attempts stop at `Width` for 46 and at `CmpValue` for 9, the same 9; for 6 of
+  them the wrapped term as it is stops at `ShortRec` and its `Rec` expansion gives the cause counted. The cause the
+  pipeline reports is not that one: the attempts before the wrap decline first and as far (`OwnName` for 52, `CmpValue`
+  for 2, `ShortRec` for 1), so the earliest-of-the-furthest rule names them. Only the wrap-on arm was rerun.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
