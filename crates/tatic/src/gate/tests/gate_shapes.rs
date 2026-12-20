@@ -81,8 +81,8 @@ fn every_shape_has_its_answer() {
         let mut s = TermStore::new();
         let h = crate::lang::syntax::parse(&mut s, src).unwrap_or_else(|e| panic!("{name}: {e}"));
         let got = match closures(&s, h) {
-            None => Expect::Declined,
-            Some(r) => match (r.nested.iter().flatten().any(|&n| n), r.nested.iter().flatten().any(|&n| !n)) {
+            Err(_) => Expect::Declined,
+            Ok(r) => match (r.nested.iter().flatten().any(|&n| n), r.nested.iter().flatten().any(|&n| !n)) {
                 (true, true) => Expect::Mixed,
                 (true, false) => Expect::Nested,
                 (false, _) => Expect::Flat,
@@ -93,7 +93,7 @@ fn every_shape_has_its_answer() {
         }
         // a declined row is refused by the number marks alone unless the reading without them is `None` too
         let unread = ["a1-", "d2-", "p11-", "q5-", "r3-", "p9-"].iter().any(|p| name.starts_with(p));
-        if want == Expect::Declined && crate::gate::reach::closures_unkinded(&s, h).is_some() == unread {
+        if want == Expect::Declined && crate::gate::reach::closures_unkinded(&s, h).is_ok() == unread {
             moved.push(format!("{name}: read without the kind check: {}", !unread));
         }
     }
@@ -165,7 +165,7 @@ fn a_doubling_term_exhausts_the_checks_walk_budget_instead_of_running_exponentia
     let call = s.app(with_f, inc);
     let h = s.abs(call);
     let got = closures(&s, h);
-    assert!(got.is_none(), "the walk finished within its budget on a tree of 2^{DEPTH} nodes");
+    assert!(matches!(got, Err(crate::jit::shape::Why::Steps)), "the walk finished within its budget on a tree of 2^{DEPTH} nodes");
 }
 
 /// A fragment's `Item::Text` is untyped scaffolding the gate does not read, and the printed module is its text beside the
@@ -693,15 +693,15 @@ fn open_entries(s: &mut TermStore) -> Vec<(&'static str, crate::lang::term::Hash
 fn an_open_entry_is_not_read() {
     let mut s = TermStore::new();
     for (what, h) in open_entries(&mut s) {
-        assert!(closures(&s, h).is_none(), "{what}: the reading takes an open entry");
-        assert!(crate::gate::reach::positions(&s, h).is_none(), "{what}: the positions are numbered for an open entry");
-        assert!(matches!(crate::jit::compile::try_compile_why(&s, h), Err(crate::jit::compile::Decline::Outside)), "{what}");
+        assert!(matches!(closures(&s, h), Err(crate::jit::shape::Why::Open)), "{what}: the reading takes an open entry");
+        assert!(crate::gate::reach::positions(&s, h).is_err(), "{what}: the positions are numbered for an open entry");
+        assert!(matches!(crate::jit::compile::try_compile_why(&s, h), Err(crate::jit::compile::Decline::Outside(crate::jit::shape::Why::Open))), "{what}");
     }
     // the same shapes closed are read
     for src in ["(lam (x) (add x 1))", "(lam (x) (let (f (lam (a) (add a x))) (f 2)))", "(lam (x) (lam (y) (add y x)))"] {
         let mut s = TermStore::new();
         let h = source(&mut s, src);
-        assert!(closures(&s, h).is_some(), "{src}: a closed entry is not read");
+        assert!(closures(&s, h).is_ok(), "{src}: a closed entry is not read");
     }
 }
 
@@ -787,19 +787,19 @@ fn a_module_with_a_flat_and_a_nested_call_of_two_arguments_is_accepted() {
 
 /// `compile::build_unchecked` from the reading with every call's form flipped, its classes by the width rule.
 fn forms_flipped(s: &TermStore, h: crate::lang::term::Hash) -> Option<super::gate::Built> {
-    let reach = closures(s, h)?;
+    let reach = closures(s, h).ok()?;
     let flipped: Vec<Vec<bool>> = reach.nested.iter().map(|o| o.iter().map(|n| !n).collect()).collect();
-    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &reach.positions, &flipped)?;
+    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &reach.positions, &flipped).ok()?;
     let sites = crate::testing::width_reach::by_width(&m);
     Some((m, sources, sites))
 }
 
 /// `compile::build_unchecked` from the reading with the count of position `g` set to `to`, the reading's own classes.
 fn with_count(s: &TermStore, h: crate::lang::term::Hash, g: usize, to: usize) -> Option<super::gate::Built> {
-    let reach = closures(s, h)?;
+    let reach = closures(s, h).ok()?;
     let mut positions = reach.positions.clone();
     positions.counts[g] = to;
-    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions, &reach.nested)?;
+    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions, &reach.nested).ok()?;
     Some((m, sources, reach.sites))
 }
 

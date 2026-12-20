@@ -846,7 +846,7 @@ fn a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined() {
         assert_eq!(crate::jit::specialise::expand_recs(&s, h).is_some(), compiles, "{a} {b}");
         match compile_specialised_why(&s, h) {
             Ok(c) => assert!(compiles && c.specialised.is_some(), "{a} {b}"),
-            Err(d) => assert!(!compiles && matches!(d, Decline::Outside), "{a} {b}: {d:?}"),
+            Err(d) => assert!(!compiles && matches!(d, Decline::Outside(_)), "{a} {b}: {d:?}"),
         }
     }
 }
@@ -885,4 +885,15 @@ fn a_generated_term_calling_a_known_lambda_short_of_its_chain_compiles_expanded(
         assert_eq!(jit.apply(&s, h, &[x]), apply_term(&s, h, &[x]), "x = {x}");
         assert!(jit.is_kernel_verified(h));
     }
+}
+
+/// Of its attempts' declines the pipeline reports the one that got furthest, and of two that got as far the earlier
+/// attempt's (`Decline::further`): a cause is never replaced by a later attempt's cause.
+#[test]
+fn the_furthest_decline_is_reported_and_of_two_as_far_the_earlier() {
+    use crate::jit::shape::Why;
+    let (a, b) = (Decline::Outside(Why::OwnName), Decline::Outside(Why::CmpValue));
+    assert_eq!(Decline::TooLarge.further(a).further(b), a);
+    assert_eq!(a.further(Decline::TableCap).further(b), Decline::TableCap);
+    assert_eq!(Decline::Bug.further(a), Decline::Bug);
 }

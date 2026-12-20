@@ -21,7 +21,7 @@ fn read_costs(src: String) -> (Option<(usize, usize)>, usize) {
             let mut s = TermStore::new();
             let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
             crate::jit::shape::PEEL_STEPS.set(0);
-            let cost = crate::gate::reach::read_cost(&s, h);
+            let cost = crate::gate::reach::read_cost(&s, h).ok();
             (cost, crate::jit::shape::PEEL_STEPS.get())
         })
         .unwrap()

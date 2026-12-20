@@ -29,7 +29,7 @@ fn contained(s: TermStore, h: Hash, fuel: usize) -> Result<Option<Checked>, Stri
     std::thread::Builder::new()
         .stack_size(tatic_kernel::CHECK_STACK)
         .spawn(move || {
-            let Some(reach) = closures(&s, h) else { return Ok(None) };
+            let Ok(reach) = closures(&s, h) else { return Ok(None) };
             let k = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
             check(&s, h, &reach, &grid(k, &inputs(&s, h, &VALS, 6)), fuel)
         })
@@ -118,7 +118,7 @@ fn census_containment() {
                 // the reading declined it, or the tree is too large: told apart by asking the reading again
                 let mut s = TermStore::new();
                 let h = crate::lang::syntax::parse(&mut s, term).unwrap();
-                if std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(move || closures(&s, h).is_none()).unwrap().join().unwrap() {
+                if std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(move || closures(&s, h).is_err()).unwrap().join().unwrap() {
                     declined += 1;
                 } else {
                     huge += 1;

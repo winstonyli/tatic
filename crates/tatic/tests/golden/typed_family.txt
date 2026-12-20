@@ -6,15 +6,24 @@
 28	Accepted; holds: own name (nested)
 1	NotCovered; holds: none of them
 2	NotCovered; holds: own name (nested)
-373	declined Outside; holds: answers a function
-7	declined Outside; holds: answers a function, comparison as a value
-3	declined Outside; holds: answers a function, own name (entry)
-40	declined Outside; holds: answers a function, own name (nested)
-2	declined Outside; holds: answers a function, own name (nested), comparison as a value
-21	declined Outside; holds: comparison as a value
-20	declined Outside; holds: own name (entry)
-2	declined Outside; holds: own name (entry), comparison as a value
-1	declined Outside; holds: own name (entry), own name (nested)
-1	declined Outside; holds: own name (entry), own name (nested), comparison as a value
-88	declined Outside; holds: own name (nested)
-5	declined Outside; holds: own name (nested), comparison as a value
+18	declined Outside(CmpValue); holds: comparison as a value
+1	declined Outside(CmpValue); holds: own name (nested), comparison as a value
+215	declined Outside(Kind); holds: answers a function
+4	declined Outside(Kind); holds: answers a function, comparison as a value
+9	declined Outside(Kind); holds: answers a function, own name (nested)
+3	declined Outside(OwnName); holds: answers a function, own name (entry)
+18	declined Outside(OwnName); holds: answers a function, own name (nested)
+19	declined Outside(OwnName); holds: own name (entry)
+2	declined Outside(OwnName); holds: own name (entry), comparison as a value
+1	declined Outside(OwnName); holds: own name (entry), own name (nested)
+1	declined Outside(OwnName); holds: own name (entry), own name (nested), comparison as a value
+80	declined Outside(OwnName); holds: own name (nested)
+4	declined Outside(OwnName); holds: own name (nested), comparison as a value
+154	declined Outside(ShortRec); holds: answers a function
+3	declined Outside(ShortRec); holds: answers a function, comparison as a value
+13	declined Outside(ShortRec); holds: answers a function, own name (nested)
+2	declined Outside(ShortRec); holds: answers a function, own name (nested), comparison as a value
+3	declined Outside(ShortRec); holds: comparison as a value
+1	declined Outside(ShortRec); holds: own name (entry)
+8	declined Outside(ShortRec); holds: own name (nested)
+4	declined Outside(Width); holds: answers a function

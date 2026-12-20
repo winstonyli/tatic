@@ -381,9 +381,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     // code but answers in the term: closures are read only when the gate's own reading of the term gives every call its
     // class (`reach::closures`); the reading also numbers the positions. It depends on the term alone, so a fragment of a
     // term outside the reading is `NotCovered` before the header and width layers (never `Accepted`)
-    let Some(reach) = reach::closures(store, h) else {
-        return Err(Verdict::NotCovered("the module is outside what the source reading takes: its closure calls cannot be shown to reach only closures of their width".into()));
-    };
+    let reach = reach::closures(store, h).map_err(|why| Verdict::NotCovered(format!("the module is outside what the source reading takes: {why}")))?;
     // the registry is the gate's numbering, not the compiler's: a registry that differs (two occurrences exchanged, a
     // text slot) would pair the wrong sources with the records
     if sources != reach.positions.terms {

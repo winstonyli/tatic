@@ -83,8 +83,8 @@ const CROSSED_TYPED: [bool; 6] = [true, true, false, false, false, false];
 fn every_way_a_call_reaches_a_closure_of_another_width_is_read_and_installed_only_when_well_typed() {
     for ((what, src), typed) in CROSSED.iter().zip(CROSSED_TYPED) {
         let (s, h, frag) = lowered_with(src, checked_unkinded);
-        assert_eq!(closures(&s, h).is_some(), typed, "{what}: the reading");
-        assert_eq!(build(&s, h).is_some(), typed, "{what}: `compile::build`");
+        assert_eq!(closures(&s, h).is_ok(), typed, "{what}: the reading");
+        assert_eq!(build(&s, h).is_ok(), typed, "{what}: `compile::build`");
         assert_eq!(crate::verify::typing::well_typed(&s, h, 1).is_some(), typed, "{what}: well typed");
         let v = gate_big(s, h, frag);
         if typed {
@@ -111,8 +111,8 @@ fn every_way_a_call_reaches_a_closure_of_another_width_is_read_and_installed_onl
 /// The compiler's build from the reading without its kind check (`closures_unkinded`): the module the marks refuse, for
 /// the checking gate.
 pub(super) fn checked_unkinded(s: &TermStore, h: crate::lang::term::Hash) -> Option<super::gate::Built> {
-    let reach = crate::gate::reach::closures_unkinded(s, h)?;
-    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &reach.positions, &reach.nested)?;
+    let reach = crate::gate::reach::closures_unkinded(s, h).ok()?;
+    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &reach.positions, &reach.nested).ok()?;
     Some((m, sources, reach.sites))
 }
 
@@ -246,4 +246,37 @@ fn an_extra_table_no_call_names_is_rejected_by_pairing() {
         let v = gate_big(s, h, frag);
         assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, m) if m.contains(want)), "{what}: {v:?}");
     }
+}
+
+/// Each cause of decline (`shape.rs#Why`) on one term that has it: what the reading answers, and that one compile
+/// attempt (`try_compile_why`) names the same cause, or the builder's own where the reading takes the term (a comparison
+/// as a value, an `If` on no comparison). `Open` and `Steps` are pinned where their terms are built
+/// (`gate_shapes.rs`); no term is known to give `Misfit`.
+#[test]
+fn each_cause_of_decline_is_named_by_the_reading_and_by_the_compile_attempt() {
+    use crate::jit::compile::{try_compile_why, Decline};
+    use crate::jit::shape::Why;
+    for (src, read, built) in [
+        ("(lam (x) (add (lt x 1) 2))", None, Why::CmpValue),
+        ("(lam (x) (if x 1 2))", None, Why::Cond),
+        ("(lam (x) ((rec f (n) (if (le n 0) 0 ((lam (g) (g 0)) f))) x))", Some(Why::OwnName), Why::OwnName),
+        ("(lam (x) ((rec f (n) (if (le n 0) 0 ((lam (y) (f y)) n))) x))", Some(Why::OwnName), Why::OwnName),
+        ("(lam (x) ((rec f (n m) (if (le n 0) m (f (sub n 1) m))) x))", Some(Why::ShortRec), Why::ShortRec),
+        ("(lam (x) ((if (le x 0) (lam (y) y) (lam (y) (add y 1))) x))", Some(Why::Head), Why::Head),
+        ("(lam (x) (add (lam (y) y) x))", Some(Why::Kind), Why::Kind),
+        // a `Rec` of two binders called with both arguments and with one: it takes its whole chain, so the short call's hop
+        // meets another width
+        ("(lam (x) ((lam (g) (add (g x x) ((lam (h) (h x)) (g x)))) (rec f (n m) (if (le n 0) m (f (sub n 1) m)))))", Some(Why::Width), Why::Width),
+    ] {
+        let mut s = TermStore::new();
+        let h = source(&mut s, src);
+        assert_eq!(closures(&s, h).err(), read, "{src}: the reading");
+        assert_eq!(try_compile_why(&s, h).err(), Some(Decline::Outside(built)), "{src}: the attempt");
+    }
+    // a `Rec` with no parameter has no surface form
+    let mut s = TermStore::new();
+    let five = s.lit(5);
+    let h = s.rec(five);
+    assert_eq!(closures(&s, h).err(), Some(Why::NoChain));
+    assert_eq!(try_compile_why(&s, h).err(), Some(Decline::Outside(Why::NoChain)));
 }

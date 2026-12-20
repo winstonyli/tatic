@@ -9,7 +9,7 @@
 
 use std::io::Write;
 
-use crate::jit::compile::{compile_specialised, try_compile};
+use crate::jit::compile::{compile_specialised_why, try_compile_why};
 use crate::lang::term::TermStore;
 use crate::gate::{gate_within, Verdict, MAX_GATE_WORK};
 
@@ -19,7 +19,7 @@ fn cell(s: &str) -> String {
 }
 
 /// `(verdict, reason, work, wasm bytes)` of the term `text`, parsed and compiled and gated on a checker-sized stack:
-/// `NotCompiled` where `try_compile` declines. With `pipeline`, it compiles through `compile_specialised` and gates the
+/// `NotCompiled`, with the cause as its reason (`compile.rs#Decline`), where the compiler declines. With `pipeline`, it compiles through `compile_specialised` and gates the
 /// term that installs (the specialised one if any, else the source); the last cell is then `\t<form>\t<tree>\t<steps>`,
 /// the form installed, the tree size of the specialiser's term (0 for an empty trace) and the length of its trace, and
 /// empty otherwise.
@@ -36,7 +36,7 @@ fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, Strin
                 let sp = crate::jit::specialise::specialise(&s, h);
                 let tree = if sp.trace.is_empty() { 0 } else { crate::jit::compile::tree_size(&sp.store, sp.term) };
                 let steps = sp.trace.len();
-                compile_specialised(&s, h).map(|c| match c.specialised {
+                compile_specialised_why(&s, h).map(|c| match c.specialised {
                     Some((ps, pt)) => {
                         tail = format!("\tspecialised\t{tree}\t{steps}");
                         (ps, pt, c.frag)
@@ -47,9 +47,12 @@ fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, Strin
                     }
                 })
             } else {
-                try_compile(&s, h).map(|frag| (s, h, frag))
+                try_compile_why(&s, h).map(|frag| (s, h, frag))
             };
-            let Some((s, h, frag)) = compiled else { return ("NotCompiled".into(), String::new(), 0, 0, tail) };
+            let (s, h, frag) = match compiled {
+                Ok(c) => c,
+                Err(why) => return ("NotCompiled".into(), format!("{why:?}"), 0, 0, tail),
+            };
             let bytes = wat::parse_str(frag.wat()).map_or(0, |b| b.len());
             let w0 = tatic_kernel::work();
             let v = gate_within(budget, tatic_wasm::wasm::table(), &s, h, &frag);

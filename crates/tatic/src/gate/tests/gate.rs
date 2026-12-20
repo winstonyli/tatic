@@ -801,14 +801,14 @@ pub(super) type Built = (crate::jit::ir::Module, Vec<Option<Hash>>, Vec<Vec<tati
 
 /// `compile::build`, with the gate's classes as the sites.
 pub(super) fn checked(s: &TermStore, h: Hash) -> Option<Built> {
-    crate::jit::compile::build(s, h).map(|(m, sources, reach)| (m, sources, reach.sites))
+    crate::jit::compile::build(s, h).ok().map(|(m, sources, reach)| (m, sources, reach.sites))
 }
 
 /// `build_unchecked` at the gate's positions with the classes of the width rule (`testing::width_reach::by_width`): a
 /// module whose closure calls may reach another width, which the gate's reading declines.
 pub(super) fn unchecked(s: &TermStore, h: Hash) -> Option<Built> {
-    let positions = crate::gate::reach::positions(s, h)?;
-    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions, &[])?;
+    let positions = crate::gate::reach::positions(s, h).ok()?;
+    let (m, sources) = crate::jit::compile::build_unchecked(s, h, &positions, &[]).ok()?;
     let sites = crate::testing::width_reach::by_width(&m);
     Some((m, sources, sites))
 }
@@ -829,7 +829,7 @@ pub(super) fn lowered_with(src: &str, builder: fn(&TermStore, Hash) -> Option<Bu
 
 /// Whether the gate reads every closure call of the module nested (`Reach::nested`); false too when it cannot read the term.
 pub(super) fn nests(s: &TermStore, h: Hash) -> bool {
-    crate::gate::reach::closures(s, h).is_some_and(|r| r.nested.iter().flatten().all(|&n| n))
+    crate::gate::reach::closures(s, h).is_ok_and(|r| r.nested.iter().flatten().all(|&n| n))
 }
 
 /// m6: with every closure value at arity 1, `build` nests `f 1 2` as `(f 1) 2` and the gate reads it as nested `Apply`s.

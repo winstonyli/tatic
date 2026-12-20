@@ -26,7 +26,7 @@ use hashbrown::HashMap;
 
 use super::Slots;
 use super::WALK_STEPS;
-use crate::jit::shape::{classify, peel, peel_abs, unwind_app_spine, Shape};
+use crate::jit::shape::{classify, peel, peel_abs, unwind_app_spine, Shape, Why};
 use crate::lang::term::{Hash, Term, TermStore};
 
 /// The scan's use counts (decided from syntax before the walk). A *use node* is a lambda's parameter `k` (`(h, k)`) or the
@@ -102,8 +102,8 @@ impl UseCounts {
     /// lowered and queued at most twice, and an edge is looked at once per time its source is popped:
     /// `3 * (nodes + edges)` steps at the most, whatever the order. A cycle of passes-on (a `Rec` handing a parameter to
     /// itself) keeps its atoms' meet. Building the reverse edges costs `nodes + edges`, each pop one and one per edge out
-    /// of it, all against `WALK_STEPS` (`steps`): `None` past it.
-    pub(super) fn solve(&mut self, steps: &mut usize) -> Option<()> {
+    /// of it, all against `WALK_STEPS` (`steps`): `Why::Steps` past it.
+    pub(super) fn solve(&mut self, steps: &mut usize) -> Result<(), Why> {
         self.val.clone_from(&self.atom);
         let mut users = vec![vec![]; self.val.len()];
         for (n, ds) in self.deps.iter().enumerate() {
@@ -112,11 +112,11 @@ impl UseCounts {
             }
         }
         *steps += self.val.len() + users.iter().map(Vec::len).sum::<usize>();
-        (*steps <= WALK_STEPS).then_some(())?;
+        (*steps <= WALK_STEPS).then_some(()).ok_or(Why::Steps)?;
         let mut queue: VecDeque<usize> = (0..self.val.len()).filter(|&n| self.val[n] != TOP && !users[n].is_empty()).collect();
         while let Some(d) = queue.pop_front() {
             *steps += 1 + users[d].len();
-            (*steps <= WALK_STEPS).then_some(())?;
+            (*steps <= WALK_STEPS).then_some(()).ok_or(Why::Steps)?;
             for &n in &users[d] {
                 let v = Self::meet(self.val[n], self.val[d]);
                 if v != self.val[n] {
@@ -127,7 +127,7 @@ impl UseCounts {
                 }
             }
         }
-        Some(())
+        Ok(())
     }
 
     /// What the uses of `(h, k)` say, once the scan is done and solved.
@@ -154,7 +154,7 @@ impl Slots<'_> {
     ///   holds are read at one too (a lambda of more binders, which can be read at fewer, says nothing: it would cost a
     ///   grouped call wherever part of its chain is called; a `Rec` of more binders says nothing either: no measured term
     ///   needs it).
-    pub(super) fn scan(&mut self, h: Hash, ctx: Ctx, env: &mut Vec<Binder>) -> Option<()> {
+    pub(super) fn scan(&mut self, h: Hash, ctx: Ctx, env: &mut Vec<Binder>) -> Result<(), Why> {
         self.charge()?;
         let store = self.store;
         tatic_kernel::grow(|| {
@@ -175,7 +175,7 @@ impl Slots<'_> {
                     self.scan(*e, ctx, env)?;
                 }
                 Term::Abs(_) | Term::Rec(_) => {
-                    let (m, ..) = peel(store, h)?;
+                    let (m, ..) = peel(store, h).ok_or(Why::NoChain)?;
                     // a lambda or `Rec` of one binder can be read at one parameter only, and says so to the node it goes to
                     if let (Ctx::Node(n), 1) = (ctx, m) {
                         self.uses.flow(n, Ctx::Count(1));
@@ -205,13 +205,13 @@ impl Slots<'_> {
                     }
                 },
             }
-            Some(())
+            Ok(())
         })
     }
 
     /// The arguments `args` of a call of `head` (the lambda `g` of `m` parameters, when it is known), whose value is used
     /// as `ctx` says.
-    fn scan_args(&mut self, head: Option<(Hash, usize)>, args: &[Hash], ctx: Ctx, env: &mut Vec<Binder>) -> Option<()> {
+    fn scan_args(&mut self, head: Option<(Hash, usize)>, args: &[Hash], ctx: Ctx, env: &mut Vec<Binder>) -> Result<(), Why> {
         for (j, &a) in args.iter().enumerate() {
             let c = head.filter(|&(_, m)| j < m).map_or(UNKNOWN, |(g, _)| Ctx::Node(self.uses.node(g, j)));
             self.scan(a, c, env)?;
@@ -226,13 +226,13 @@ impl Slots<'_> {
                 std::cmp::Ordering::Greater => self.uses.flow(res, Ctx::Count(args.len() - m)),
             }
         }
-        Some(())
+        Ok(())
     }
 
     /// The body of the lambda `h` (a `Rec`'s self binder, then its parameters, are the scope's last binders), its result
     /// used as its result node says; the length of `h`'s chain.
-    fn scan_lambda(&mut self, h: Hash, env: &mut Vec<Binder>) -> Option<usize> {
-        let (m, body, is_rec) = peel(self.store, h)?;
+    fn scan_lambda(&mut self, h: Hash, env: &mut Vec<Binder>) -> Result<usize, Why> {
+        let (m, body, is_rec) = peel(self.store, h).ok_or(Why::NoChain)?;
         let base = env.len();
         if is_rec {
             env.push(Binder::SelfOf(h, m));

@@ -58,7 +58,7 @@ fn an_ill_typed_branch_off_the_samples_is_not_miscompiled() {
     // The closure is an operand of `add`: the reading's number marks refuse the term (`reach.rs#kinds_agree`), so no
     // fragment is built and the typing gate, which would refuse it too, is never asked.
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_none());
-    assert!(crate::gate::reach::closures(&s, h).is_none());
+    assert!(crate::gate::reach::closures(&s, h).is_err());
     assert!(crate::jit::compile::compile_specialised(&s, h).is_none());
     let mut jit = JitEngine::new();
     for n in [0, 1, 776, 777, 778] {
@@ -863,7 +863,7 @@ fn an_ill_typed_mixed_arity_term_is_refused_by_the_reading() {
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_none());
-    assert!(crate::gate::reach::closures(&s, h).is_none());
+    assert!(crate::gate::reach::closures(&s, h).is_err());
     assert!(crate::jit::compile::compile_specialised(&s, h).is_none());
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[3]), eval::apply_term(&s, h, &[3]));

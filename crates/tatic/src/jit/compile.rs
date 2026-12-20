@@ -18,7 +18,7 @@
 //! takes, and gives each call its class and its form: all its arguments at once where its head's class holds a closure
 //! of two or more parameters, else one argument at a time (`Reach::nested`).
 //! The `Rec` expansion (`specialise.rs#expand_recs`) is tried on a term the reading declines. Anything else (a genuinely
-//! free/unbound variable, ...) is rejected by returning `None`, and the
+//! free/unbound variable, ...) is rejected with its cause (`shape.rs#Why`), and the
 //! caller falls back to the interpreter — the JIT never has to be
 //! complete, only sound about what it accepts.
 //!
@@ -35,7 +35,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use hashbrown::HashMap;
 
 use crate::jit::ir;
-use crate::jit::shape::{Shape, classify, is_comparison, local_index, peel_at};
+use crate::jit::shape::{Shape, Why, classify, is_comparison, local_index, peel_at};
 use crate::lang::term::{Hash, Term, TermStore};
 use crate::gate::reach::{self, Positions, Reach};
 use tatic_wasm::machine::{Dispatch, Entry};
@@ -158,47 +158,48 @@ impl<'a> Combinators<'a> {
     /// nothing to apply). `is_rec` isn't recorded here -- the loop in
     /// `build_unchecked` re-`peel`s each pending combinator when it
     /// actually builds its body, and determines `self_idx` from that.
-    fn register(&mut self, owner: usize, ordinal: usize, h: Hash) -> Option<usize> {
-        let pos = self.positions.pos(owner, ordinal)?;
-        (self.positions.terms[pos] == Some(h) && !self.registered[pos] && self.positions.counts[pos] > 0).then_some(())?;
+    fn register(&mut self, owner: usize, ordinal: usize, h: Hash) -> Result<usize, Why> {
+        let pos = self.positions.pos(owner, ordinal).ok_or(Why::Misfit)?;
+        fits(self.positions.terms[pos] == Some(h) && !self.registered[pos] && self.positions.counts[pos] > 0)?;
         self.registered[pos] = true;
         self.pending.push((h, pos));
-        Some(pos)
+        Ok(pos)
     }
 }
 
 /// `build_unchecked` at the positions and the nesting of the gate's reading (`reach::closures`, run first): the IR of `h`
-/// (see `ir.rs`), or `None` where the fragment rejects the term or the reading cannot show that no closure call reaches a
-/// closure of another width. Each closure call has its own form (`Reach::nested`): one argument at a time, or all at
-/// once where its head's class holds a closure of two or more parameters; a hop that meets another width is declined,
-/// for `compile_specialised`'s `Rec` expansion to try.
+/// (see `ir.rs`), or the cause (`shape.rs#Why`) where the reading or the fragment does not take the term: the reading's
+/// first, then the two shapes only the builder refuses (a comparison as a value, an `If` on no comparison). Each
+/// closure call has its own form (`Reach::nested`): one argument at a time, or all at once where its head's class
+/// holds a closure of two or more parameters; a hop that meets another width is declined, for
+/// `compile_specialised`'s `Rec` expansion to try.
 /// The registry is read out beside the module: the source term at each combinator index; the reading is returned too,
 /// for the tables the lowering prints (`Reach::sites`).
-pub(crate) fn build(store: &TermStore, h: Hash) -> Option<(ir::Module, Vec<Option<Hash>>, Reach)> {
+pub(crate) fn build(store: &TermStore, h: Hash) -> Result<(ir::Module, Vec<Option<Hash>>, Reach), Why> {
     let reach = reach::closures(store, h)?;
     let (module, sources) = build_unchecked(store, h, &reach.positions, &reach.nested)?;
-    Some((module, sources, reach))
+    Ok((module, sources, reach))
 }
 
 /// Builds the IR for `h` (see `ir.rs`) at the module positions `positions` (`reach::positions`): the whole term-analysis
 /// half of compilation, with none of the representation choices. It is one walk: `$f`'s body first, then every registered
 /// combinator's body, dequeued in the LIFO order the registry fills; each combinator's index (and therefore its table
-/// slot) is the gate's numbering, not the order it is built in. `None` exactly where the fragment rejects a term, or the
-/// numbering does not fit it, but for the closure width rule: the IR of a term whose closure calls may reach a closure
+/// slot) is the gate's numbering, not the order it is built in. `Err` exactly where the fragment rejects a term, or the
+/// numbering does not fit it (`Why::Misfit`), but for the closure width rule: the IR of a term whose closure calls may reach a closure
 /// of another width comes back, and the tests lower it to hand the gate such a module (`gate/tests/gate_reach.rs`).
-pub(crate) fn build_unchecked(store: &TermStore, h: Hash, positions: &Positions, nested: &[Vec<bool>]) -> Option<(ir::Module, Vec<Option<Hash>>)> {
-    let (arity, body, is_rec) = peel_at(store, h, *positions.counts.last()?)?;
-    (positions.terms[positions.entry()] == Some(h)).then_some(())?;
+pub(crate) fn build_unchecked(store: &TermStore, h: Hash, positions: &Positions, nested: &[Vec<bool>]) -> Result<(ir::Module, Vec<Option<Hash>>), Why> {
+    let (arity, body, is_rec) = positions.counts.last().and_then(|&n| peel_at(store, h, n)).ok_or(Why::Misfit)?;
+    fits(positions.terms[positions.entry()] == Some(h))?;
     let mut reg = Combinators::new(positions);
     let entry = build_function(store, arity, body, is_rec, &[], positions.entry(), nested, &mut reg)?;
     let mut lifted: HashMap<usize, ir::Func> = HashMap::new();
     while let Some((h_c, pos)) = reg.pending.pop() {
-        let (c_arity, c_body, c_is_rec) = peel_at(store, h_c, positions.counts[pos])?;
+        let (c_arity, c_body, c_is_rec) = peel_at(store, h_c, positions.counts[pos]).ok_or(Why::Misfit)?;
         let func = build_function(store, c_arity, c_body, c_is_rec, reg.layout(pos).1, pos, nested, &mut reg)?;
         lifted.insert(pos, func);
     }
-    let combinators = (0..positions.entry()).map(|pos| lifted.remove(&pos)).collect::<Option<Vec<_>>>()?;
-    Some((ir::Module { entry, combinators }, positions.terms[..positions.entry()].to_vec()))
+    let combinators = (0..positions.entry()).map(|pos| lifted.remove(&pos)).collect::<Option<Vec<_>>>().ok_or(Why::Misfit)?;
+    Ok((ir::Module { entry, combinators }, positions.terms[..positions.entry()].to_vec()))
 }
 
 /// `callee` called on `args`: one call of all of them, or, where the reading says the call is nested, `(f a) b`, one call
@@ -209,6 +210,11 @@ fn call_unknown(callee: ir::Node, args: Vec<ir::Node>, nested: bool) -> ir::Node
         return args.into_iter().fold(callee, |f, a| ir::Node::CallUnknown { callee: Box::new(f), args: vec![a] });
     }
     ir::Node::CallUnknown { callee: Box::new(callee), args }
+}
+
+/// `Why::Misfit` unless `ok`: the reading's numbering holds what the builder met.
+fn fits(ok: bool) -> Result<(), Why> {
+    ok.then_some(()).ok_or(Why::Misfit)
 }
 
 /// Everything about the function being built that stays fixed across its
@@ -237,36 +243,36 @@ impl BuildCtx<'_, '_> {
     }
 
     /// Registers `h`, the next lambda occurrence of this function's body, in `reg`.
-    fn register(&self, reg: &mut Combinators, h: Hash) -> Option<usize> {
+    fn register(&self, reg: &mut Combinators, h: Hash) -> Result<usize, Why> {
         reg.register(self.owner, self.registered.replace(self.registered.get() + 1), h)
     }
 }
 
 #[allow(clippy::too_many_arguments)]
-fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], owner: usize, nested: &[Vec<bool>], reg: &mut Combinators) -> Option<ir::Func> {
+fn build_function(store: &TermStore, arity: usize, body: Hash, is_rec: bool, captures: &[u32], owner: usize, nested: &[Vec<bool>], reg: &mut Combinators) -> Result<ir::Func, Why> {
     let self_idx = is_rec.then_some(arity as u32);
     let ctx = BuildCtx { store, arity, self_idx, captures, owner, registered: Cell::new(0), nested: nested.get(owner).map_or(&[], Vec::as_slice), calls: Cell::new(0) };
     let body = build_node(&ctx, reg, body)?;
-    Some(ir::Func { arity, is_rec, env_len: captures.len(), body })
+    Ok(ir::Func { arity, is_rec, env_len: captures.len(), body })
 }
 
-fn build_args(ctx: &BuildCtx, reg: &mut Combinators, args: &[Hash]) -> Option<Vec<ir::Node>> {
+fn build_args(ctx: &BuildCtx, reg: &mut Combinators, args: &[Hash]) -> Result<Vec<ir::Node>, Why> {
     args.iter().map(|&a| build_node(ctx, reg, a)).collect()
 }
 
 /// One node. Sub-terms are built in the order their code is emitted, and
 /// that order is combinator registration order, which is table-index
 /// order (pinned by the golden WAT snapshots, `tests/golden_wat.rs`).
-fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node> {
+fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Result<ir::Node, Why> {
     use ir::Node;
-    Some(match classify(ctx.store, h, ctx.arity, ctx.self_idx) {
+    Ok(match classify(ctx.store, h, ctx.arity, ctx.self_idx) {
         Shape::If(c, t, e) => {
             // The condition must be a direct comparison, a source op that
             // `PrimOp::name` maps to a bit-result row.
-            let Term::Prim(cmp, a, b) = ctx.store.resolve(c) else { return None };
+            let Term::Prim(cmp, a, b) = ctx.store.resolve(c) else { return Err(Why::Cond) };
             let (cmp, a, b) = (*cmp, *a, *b);
             if !is_comparison(cmp) {
-                return None;
+                return Err(Why::Cond);
             }
             let a = build_node(ctx, reg, a)?;
             let b = build_node(ctx, reg, b)?;
@@ -298,15 +304,15 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
                 }
                 // `classify` gives a head no more parameters than it has arguments (an under-applied `Rec` is an
                 // `OtherCall`), and the reading's count is `classify`'s.
-                std::cmp::Ordering::Less => return None,
+                std::cmp::Ordering::Less => return Err(Why::Misfit),
             }
         }
-        Shape::OtherCall => return None,
+        Shape::OtherCall(why) => return Err(why),
         Shape::Var(i) => Node::Read(build_read(ctx, i)?),
         Shape::Lit(n) => Node::Lit(n),
         Shape::Prim(op, a, b) => {
             if is_comparison(op) {
-                return None; // a comparison is only legal as an `If` condition
+                return Err(Why::CmpValue); // a comparison is only legal as an `If` condition
             }
             let a = build_node(ctx, reg, a)?;
             let b = build_node(ctx, reg, b)?;
@@ -320,31 +326,31 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
 }
 
 /// Resolves absolute variable `v` to one of this function's parameters or
-/// one of its environment slots. `None` if it is neither: out of range, or
-/// this function's own self-reference used as a plain value, which the
-/// fragment does not support.
-fn build_read(ctx: &BuildCtx, v: u32) -> Option<ir::Read> {
+/// one of its environment slots. `Err` if it is neither: a variable the
+/// captures do not list, or this function's own self-reference used as a
+/// plain value, which the fragment does not support.
+fn build_read(ctx: &BuildCtx, v: u32) -> Result<ir::Read, Why> {
     let arity = ctx.arity as u32;
     if v < arity {
-        return Some(ir::Read::Param(local_index(v, ctx.arity)?));
+        return local_index(v, ctx.arity).map(ir::Read::Param).ok_or(Why::Misfit);
     }
     // Must match the reading's captures (`Positions::caps`, which start
     // past the parameters): `Rec` binds the self-reference at `arity`,
     // before any real capture.
     let capture_base = if ctx.self_idx.is_some() { arity + 1 } else { arity };
     if v < capture_base {
-        return None;
+        return Err(Why::OwnName);
     }
     let rel = v - capture_base;
-    let slot = ctx.captures.iter().position(|&c| c == rel)?;
-    Some(ir::Read::Env(slot as u32))
+    let slot = ctx.captures.iter().position(|&c| c == rel).ok_or(Why::Misfit)?;
+    Ok(ir::Read::Env(slot as u32))
 }
 
 /// The reads that fill an environment with layout `captures`. Each entry
 /// is a variable of *this* scope: a lambda literal is always found at the
 /// top level of the function building it, because every nested lambda is
 /// lifted into a combinator of its own.
-fn build_env(ctx: &BuildCtx, captures: &[u32]) -> Option<Vec<ir::Read>> {
+fn build_env(ctx: &BuildCtx, captures: &[u32]) -> Result<Vec<ir::Read>, Why> {
     captures.iter().map(|&rel| build_read(ctx, rel)).collect()
 }
 
@@ -414,20 +420,35 @@ pub(crate) fn tree_size(store: &TermStore, h: Hash) -> u64 {
     size[&h]
 }
 
-/// Why `try_compile_why` declined a term. Ordered by how far the term got, so the pipeline (`compile_specialised_why`) reports
-/// the furthest of its attempts.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+/// Why `try_compile_why` declined a term. `Decline::further` ranks the variants by how far the term got (the order
+/// they are written in), so the pipeline (`compile_specialised_why`) reports the furthest of its attempts. An attempt
+/// that has no `Rec` expansion to try adds no decline, so a term every attempt finds too large reads `TooLarge`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Decline {
     /// Larger as a tree than `MAX_TREE_NODES`.
     TooLarge,
-    /// Outside the compilable fragment, or not read by the gate's reading (`build`): a hop of a closure call that may
-    /// reach a closure of another width, a value that may be a number or a closure, a `Rec` not called with its chain.
-    Outside,
+    /// Outside the compilable fragment, or not read by the gate's reading (`build`), for the cause it names.
+    Outside(Why),
     /// A builder bug (`BuilderBug`): an ill-formed or untranslated module, or a class missing from the reading.
     Bug,
     /// The module needs more tables than a wasm module may declare (`lower_wat::MAX_TABLES`): by decision it runs
     /// interpreted (`PARKED.md`, "The 100-table cap").
     TableCap,
+}
+
+impl Decline {
+    /// The one of two attempts' declines that got further; of two that got as far, the earlier attempt's, so a cause
+    /// (`Outside`) is that of the first attempt to get there: the specialised term's before the source term's, each as
+    /// it is before its `Rec` expansion.
+    fn further(self, later: Decline) -> Decline {
+        let rank = |d: Decline| match d {
+            Decline::TooLarge => 0,
+            Decline::Outside(_) => 1,
+            Decline::Bug => 2,
+            Decline::TableCap => 3,
+        };
+        if rank(later) > rank(self) { later } else { self }
+    }
 }
 
 /// Try to compile `h` as an `arity`-ary numeric function (or, for `arity`
@@ -444,7 +465,7 @@ pub fn try_compile_why(store: &TermStore, h: Hash) -> Result<CompiledFragment, D
     if tree_size(store, h) > MAX_TREE_NODES {
         return Err(Decline::TooLarge);
     }
-    let (m, sources, reach) = build(store, h).ok_or(Decline::Outside)?;
+    let (m, sources, reach) = build(store, h).map_err(Decline::Outside)?;
     if let Err(e) = ir::check(&m) {
         builder_bug(BuilderBug::IllFormed, || format!("the IR builder produced an ill-formed module for {h:?}: {e}"));
         return Err(Decline::Bug);
@@ -514,11 +535,12 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
             Ok(()) => {
                 match try_compile_why(&sp.store, sp.term) {
                     Ok(frag) => return Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) }),
-                    Err(why) => furthest = furthest.max(why),
+                    Err(why) => furthest = furthest.further(why),
                 }
                 match compile_expanded(&sp.store, sp.term) {
-                    Ok(c) => return Ok(c),
-                    Err(why) => furthest = furthest.max(why),
+                    Some(Ok(c)) => return Ok(c),
+                    Some(Err(why)) => furthest = furthest.further(why),
+                    None => {}
                 }
             }
             Err(e) => builder_bug(BuilderBug::BadTrace, || {
@@ -528,23 +550,27 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
     }
     match try_compile_why(store, h) {
         Ok(frag) => Ok(Compiled { frag, specialised: None }),
-        Err(why) => compile_expanded(store, h).map_err(|expanded| furthest.max(why).max(expanded)),
+        Err(why) => match compile_expanded(store, h) {
+            Some(Ok(c)) => Ok(c),
+            Some(Err(expanded)) => Err(furthest.further(why).further(expanded)),
+            None => Err(furthest.further(why)),
+        },
     }
 }
 
 /// Expands the `Rec`s of `base` (`specialise.rs#expand_recs`) and compiles the result once its
 /// reverse trace checks back to `base`. The order, specialise then expand, is
-/// fixed: `specialise.rs#reducible` would contract every eta redex the expansion inserted.
-fn compile_expanded(store: &TermStore, base: Hash) -> Result<Compiled, Decline> {
-    let c = crate::jit::specialise::expand_recs(store, base).ok_or(Decline::Outside)?;
+/// fixed: `specialise.rs#reducible` would contract every eta redex the expansion inserted. `None` when there is no
+/// expansion to try (`expand_recs`): no attempt, so no cause.
+fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, Decline>> {
+    let c = crate::jit::specialise::expand_recs(store, base)?;
     if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &c.trace, base) {
         builder_bug(BuilderBug::BadTrace, || {
             format!("the `Rec` expansion produced a trace the checker rejects for {base:?}: step {}: {}", e.step, e.reason)
         });
-        return Err(Decline::Bug);
+        return Some(Err(Decline::Bug));
     }
-    let frag = try_compile_why(&c.store, c.term)?;
-    Ok(Compiled { frag, specialised: Some((c.store, c.term)) })
+    Some(try_compile_why(&c.store, c.term).map(|frag| Compiled { frag, specialised: Some((c.store, c.term)) }))
 }
 
 #[cfg(test)]

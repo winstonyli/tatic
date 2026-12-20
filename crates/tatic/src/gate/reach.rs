@@ -44,7 +44,8 @@
 //!    the walk's own joins, holds a closure of two or more parameters (`Slots::marks`), else *nested* (one argument at a
 //!    time, `(f a) b`, hop `j`'s head being hop `j - 1`'s result slot): the form is per call site (`Reach::nested`), so
 //!    one module can hold both. Every hop's argument count must equal the arity of every closure in its head's class,
-//!    or the reading is `None`: the scan's counts are meant to make this hold, and this is what says it does. A head whose
+//!    or the reading is `Err(Why::Width)`: the scan's counts are meant to make this hold, and this is what says it
+//!    does. A head whose
 //!    class holds no lambda reaches an empty table of the call's width, not a decline (spec D1): it answers `z` on both
 //!    sides, and the code traps there.
 //! 5. The kind check (`kinds_agree`). The classes say which closures a slot can hold; they say nothing of a
@@ -52,7 +53,7 @@
 //!    through a call the per-hop check finds legal (a partial application is a call of one argument). The walk therefore
 //!    marks the slots that hold a number (a literal, an arithmetic result, an entry parameter: the engine calls the entry
 //!    on `Int`s) or need one (an operand, a condition, the entry's result), and no class may hold a mark and a lambda's
-//!    birth: the reading is `None`. A call whose head's class holds a number and no lambda is not refused (it has an
+//!    birth: the reading is `Err(Why::Kind)`. A call whose head's class holds a number and no lambda is not refused (it has an
 //!    empty table and traps, above).
 //!
 //! Soundness, by induction on a run: a closure value is born at a lambda occurrence, whose slot is seeded with its
@@ -85,7 +86,8 @@
 //! in them is common to this reading and the builder, and nothing here can see it. The reading `parse` already rests on
 //! them the same way (PARKED.md, "Closures of more than one arity in one module").
 //!
-//! `None` is "cannot show it": the verdict is `NotCovered`, never `Rejected` or `Accepted`.
+//! `Err` is "cannot show it", with the first cause met (`shape.rs#Why`): the verdict is `NotCovered`, never `Rejected`
+//! or `Accepted`.
 
 use std::collections::BTreeSet;
 use std::rc::Rc;
@@ -93,11 +95,16 @@ use std::rc::Rc;
 use hashbrown::HashMap;
 use tatic_wasm::machine::Dispatch;
 
-use crate::jit::shape::{classify, free_indices, peel, peel_at, Shape};
+use crate::jit::shape::{classify, free_indices, peel, peel_at, Shape, Why};
 use crate::lang::term::{Hash, Term, TermStore};
 
 mod scan;
 use scan::{resolve, UseCounts, RESULT, UNKNOWN};
+
+/// Whether `steps` is within the reading's budget.
+fn within(steps: usize) -> Result<(), Why> {
+    (steps <= WALK_STEPS).then_some(()).ok_or(Why::Steps)
+}
 
 /// The module's positions as the walk numbered them: the lambda occurrences, then the entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -149,7 +156,7 @@ pub(crate) struct Reach {
 
 /// The most steps the reading takes: nodes the walk visits plus fixpoint hops, over the whole module. A term is read as
 /// a tree, so a hash-consed DAG that doubles (`t + t`, repeated) is exponential to walk; past this the reading says
-/// "cannot show it" (`None`, `NotCovered`).
+/// "cannot show it" (`Err`, `NotCovered`).
 const WALK_STEPS: usize = 1 << 18;
 
 /// One function of the module (the source at a position) and its slots.
@@ -218,36 +225,37 @@ struct Slots<'a> {
 /// The walk alone: the positions of the module `entry` compiles to, for a caller that builds a module from them without
 /// the classes.
 #[cfg(test)]
-pub(crate) fn positions(store: &TermStore, entry: Hash) -> Option<Positions> {
+pub(crate) fn positions(store: &TermStore, entry: Hash) -> Result<Positions, Why> {
     read(store, entry).map(|(_, p)| p)
 }
 
 /// What the walk alone cost: the distinct terms it merged free indices of, and the steps it took.
 #[cfg(test)]
-pub(crate) fn read_cost(store: &TermStore, entry: Hash) -> Option<(usize, usize)> {
+pub(crate) fn read_cost(store: &TermStore, entry: Hash) -> Result<(usize, usize), Why> {
     read(store, entry).map(|(fl, _)| (fl.fv.len(), fl.steps))
 }
 
-/// The closure reading of the module `entry` compiles to: its positions, each call's form, then the classes. `None` when
-/// it cannot be shown that no closure call reaches a closure of another width, or that no closure reaches a number's
-/// place, or the term is not a module the walk can read (a function without a body, an unread shape, a variable out of
-/// range, a call without arguments, an entry with a free variable, past `WALK_STEPS`).
-pub(crate) fn closures(store: &TermStore, entry: Hash) -> Option<Reach> {
+/// The closure reading of the module `entry` compiles to: its positions, each call's form, then the classes. `Err`,
+/// with the first cause the passes meet (`shape.rs#Why`), when it cannot be shown that no closure call reaches a
+/// closure of another width, or that no closure reaches a number's place, or the term is not a module the walk can
+/// read (a function without a body, an unread shape, a variable out of range, a call without arguments, an entry with
+/// a free variable, past `WALK_STEPS`).
+pub(crate) fn closures(store: &TermStore, entry: Hash) -> Result<Reach, Why> {
     let (mut fl, positions, nest) = classes(store, entry)?;
     fl.kinds_agree()?;
-    Some(reach(fl, positions, &nest))
+    Ok(reach(fl, positions, &nest))
 }
 
 /// The reading without the kind check: a test builds from it the module the marks refuse, to hand the checking gate.
 #[cfg(test)]
-pub(crate) fn closures_unkinded(store: &TermStore, entry: Hash) -> Option<Reach> {
+pub(crate) fn closures_unkinded(store: &TermStore, entry: Hash) -> Result<Reach, Why> {
     let (fl, positions, nest) = classes(store, entry)?;
-    Some(reach(fl, positions, &nest))
+    Ok(reach(fl, positions, &nest))
 }
 
 /// Passes 1 to 4: the scan and the walk (`read`), each call's form, the fixpoint and the per-hop check. `nest[s]` is
 /// whether site `s` is read one argument at a time.
-fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<bool>)> {
+fn classes(store: &TermStore, entry: Hash) -> Result<(Slots<'_>, Positions, Vec<bool>), Why> {
     let (mut fl, positions) = read(store, entry)?;
     // Per call: one argument at a time unless its head's class holds a grouped value (from the walk's own joins, before
     // the fixpoint adds any).
@@ -259,7 +267,7 @@ fn classes(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions, Vec<
     }
     fl.solve(&nest)?;
     fl.sites_agree(&nest)?;
-    Some((fl, positions, nest))
+    Ok((fl, positions, nest))
 }
 
 /// The classes as the module's tables: each owner's `call_indirect`s in emission order, and its calls' forms.
@@ -291,7 +299,7 @@ fn by_position<T>(mut v: Vec<T>) -> Vec<T> {
 
 /// Passes 1 and 2: the scan, then the walk, the entry first, then each position in turn, numbering the lambda
 /// occurrences.
-fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
+fn read(store: &TermStore, entry: Hash) -> Result<(Slots<'_>, Positions), Why> {
     let mut fl = Slots {
         store,
         parent: vec![],
@@ -314,7 +322,7 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
     fl.add(entry, None)?;
     // the engine calls the entry on `Int`s with no environment, so its free variables have no value and its environment
     // slots no mark: an open entry is not a module (the compiler declines one too, but this reading must not lean on it)
-    fl.fns[0].caps.is_empty().then_some(())?;
+    fl.fns[0].caps.is_empty().then_some(()).ok_or(Why::Open)?;
     // the entry takes numbers and answers a number (the engine calls it on `Int`s and reads an `Int`)
     let f0 = &fl.fns[0];
     let entry_nums: Vec<usize> = (f0.params..f0.params + f0.arity).chain([f0.ret]).collect();
@@ -333,7 +341,7 @@ fn read(store: &TermStore, entry: Hash) -> Option<(Slots<'_>, Positions)> {
     let counts = fl.fns.iter().skip(1).chain(fl.fns.first()).map(|f| f.arity).collect();
     // the walk has read every capture; the positions keep the lists
     let caps = by_position(fl.fns.iter_mut().map(|f| std::mem::take(&mut f.caps)).collect());
-    Some((fl, Positions { first, terms, counts, caps }))
+    Ok((fl, Positions { first, terms, counts, caps }))
 }
 
 impl Slots<'_> {
@@ -362,20 +370,20 @@ impl Slots<'_> {
         a != b
     }
 
-    /// Charges one step: `None` past `WALK_STEPS`.
-    fn charge(&mut self) -> Option<()> {
+    /// Charges one step: `Why::Steps` past `WALK_STEPS`.
+    fn charge(&mut self) -> Result<(), Why> {
         self.steps += 1;
-        (self.steps <= WALK_STEPS).then_some(())
+        within(self.steps)
     }
 
     /// A function of the term `h` taking `count` parameters (`None`: the whole chain), its slots fresh; its walk order
     /// index. What is left of the chain is the body, which is the lambda the function returns.
-    fn add(&mut self, h: Hash, count: Option<usize>) -> Option<usize> {
+    fn add(&mut self, h: Hash, count: Option<usize>) -> Result<usize, Why> {
         let (arity, body, is_rec) = match count {
-            None => peel(self.store, h)?,
-            Some(n) => peel_at(self.store, h, n)?,
+            None => peel(self.store, h).ok_or(Why::NoChain)?,
+            Some(n) => peel_at(self.store, h, n).ok_or(Why::Misfit)?,
         };
-        let fi = free_indices(self.store, &mut self.fv, &mut self.steps, WALK_STEPS, body)?;
+        let fi = free_indices(self.store, &mut self.fv, &mut self.steps, WALK_STEPS, body).ok_or(Why::Steps)?;
         let base = (arity + usize::from(is_rec)) as u32;
         let caps: Vec<u32> = fi.iter().filter(|&&i| i >= base).map(|&i| i - base).collect();
         // a test build checks the memoized reading against the walk of the body, while the walk stays cheap
@@ -384,30 +392,33 @@ impl Slots<'_> {
             assert_eq!(caps, crate::jit::shape::free_vars(self.store, body, arity, is_rec));
         }
         self.steps += caps.len().saturating_sub(1);
-        (self.steps <= WALK_STEPS).then_some(())?;
+        within(self.steps)?;
         let (params, envs, ret) = (self.fresh_n(arity), self.fresh_n(caps.len()), self.fresh());
         self.fns.push(FnSlots { arity, is_rec, body, caps, params, envs, ret, body_scan: None });
         self.calls.push(BTreeSet::new());
         self.events.push(vec![]);
         self.order.push(vec![]);
-        Some(self.fns.len() - 1)
+        Ok(self.fns.len() - 1)
     }
 
     /// The slot of variable `v` of function `w`'s scope: a parameter (de Bruijn 0 is the last, slot `arity - 1`), or a
-    /// capture, by its rank among the captures. `None` for the self binder, which is no value, and for a variable out of range.
-    fn var(&self, w: usize, v: u32) -> Option<usize> {
-        let f = self.fns.get(w)?;
+    /// capture, by its rank among the captures. `Why::OwnName` for the self binder, which is no value, and `Why::Misfit` for a
+    /// variable the captures do not list.
+    fn var(&self, w: usize, v: u32) -> Result<usize, Why> {
+        let f = self.fns.get(w).ok_or(Why::Misfit)?;
         let v = v as usize;
         if v < f.arity {
-            return Some(f.params + (f.arity - 1 - v));
+            return Ok(f.params + (f.arity - 1 - v));
         }
-        let rel = u32::try_from(v.checked_sub(f.arity + usize::from(f.is_rec))?).ok()?;
-        Some(f.envs + f.caps.iter().position(|&c| c == rel)?)
+        // below the captures there is only the self binder
+        let rel = v.checked_sub(f.arity + usize::from(f.is_rec)).ok_or(Why::OwnName)?;
+        let slot = f.caps.iter().position(|&c| c as usize == rel).ok_or(Why::Misfit)?;
+        Ok(f.envs + slot)
     }
 
     /// `h`, a lambda occurrence (a known call's root or a closure value) in function `w`: the next position, with its
     /// arity, each variable it captures read in `w`'s scope and joined to its environment slot.
-    fn lambda(&mut self, w: usize, h: Hash, count: Option<usize>) -> Option<(usize, usize)> {
+    fn lambda(&mut self, w: usize, h: Hash, count: Option<usize>) -> Result<(usize, usize), Why> {
         let g = self.terms.len();
         let wg = self.add(h, count)?;
         debug_assert_eq!(wg, g + 1);
@@ -417,13 +428,13 @@ impl Slots<'_> {
             let s = self.var(w, v)?;
             self.union(s, envs + j);
         }
-        Some((g, arity))
+        Ok((g, arity))
     }
 
     /// A call through the head slot `head` with the arguments `hs`, in function `w`: each argument is walked, and a hop
     /// recorded right after it (the emission order), then the call as a whole. The value is the call's result slot.
-    fn call(&mut self, w: usize, head: usize, hs: &[Hash]) -> Option<usize> {
-        (!hs.is_empty()).then_some(())?;
+    fn call(&mut self, w: usize, head: usize, hs: &[Hash]) -> Result<usize, Why> {
+        (!hs.is_empty()).then_some(()).ok_or(Why::Misfit)?;
         let (id, res) = (self.sites.len(), self.fresh());
         self.sites.push(Site { head, args: vec![], hops: vec![], res });
         self.order[w].push(id);
@@ -437,21 +448,21 @@ impl Slots<'_> {
             self.events[w].push(Event::Hop(id, j));
         }
         self.events[w].push(Event::Done(id));
-        Some(res)
+        Ok(res)
     }
 
-    /// The value slot of `h` in function `w`, with every join its subterm adds. `None` for what the reading does not
+    /// The value slot of `h` in function `w`, with every join its subterm adds. `Err` for what the reading does not
     /// take. There is no wildcard arm: a new `Shape` must say how it moves a value.
     ///
     /// `scan` is what the parent says of this node when it is a closure value: the parameter count it takes (`resolve`
     /// of its use node's value); `None` for any other position, where a value takes one parameter.
-    fn walk(&mut self, w: usize, h: Hash, scan: Option<usize>) -> Option<usize> {
+    fn walk(&mut self, w: usize, h: Hash, scan: Option<usize>) -> Result<usize, Why> {
         self.charge()?;
         tatic_kernel::grow(|| {
             let (store, f) = (self.store, &self.fns[w]);
             let (arity, self_idx, params, ret) = (f.arity, f.is_rec.then_some(f.arity as u32), f.params, f.ret);
-            let walks = |fl: &mut Self, hs: &[Hash]| hs.iter().map(|&a| fl.walk(w, a, None)).collect::<Option<Vec<usize>>>();
-            Some(match classify(store, h, arity, self_idx) {
+            let walks = |fl: &mut Self, hs: &[Hash]| hs.iter().map(|&a| fl.walk(w, a, None)).collect::<Result<Vec<usize>, Why>>();
+            Ok(match classify(store, h, arity, self_idx) {
                 Shape::If(c, t, e) => {
                     let c = self.walk(w, c, None)?;
                     self.nums.push(c);
@@ -515,7 +526,7 @@ impl Slots<'_> {
                     // its chain
                     let count = matches!(store.resolve(h), Term::Abs(_)).then(|| scan.unwrap_or(1));
                     let (g, a) = self.lambda(w, h, count)?;
-                    (a > 0).then_some(())?;
+                    (a > 0).then_some(()).ok_or(Why::Misfit)?;
                     self.values.insert(g);
                     let s = self.fresh();
                     self.seeds.push((s, g));
@@ -524,7 +535,7 @@ impl Slots<'_> {
                     }
                     s
                 }
-                Shape::OtherCall => return None,
+                Shape::OtherCall(why) => return Err(why),
             })
         })
     }
@@ -551,10 +562,10 @@ impl Slots<'_> {
     }
 
     /// The fixpoint: each hop joins its arguments to the parameters, and its result to the return, of every lambda seeded
-    /// in its head's class, until no class changes. `None` past `WALK_STEPS`.
-    fn solve(&mut self, nest: &[bool]) -> Option<()> {
+    /// in its head's class, until no class changes. `Why::Steps` past `WALK_STEPS`.
+    fn solve(&mut self, nest: &[bool]) -> Result<(), Why> {
         for s in (0..self.sites.len()).filter(|&s| nest[s]) {
-            let (last, res) = (*self.sites[s].hops.last()?, self.sites[s].res);
+            let (last, res) = (*self.sites[s].hops.last().ok_or(Why::Misfit)?, self.sites[s].res);
             self.union(last, res);
         }
         loop {
@@ -578,7 +589,7 @@ impl Slots<'_> {
                 }
             }
             if !changed {
-                return Some(());
+                return Ok(());
             }
         }
     }
@@ -586,16 +597,16 @@ impl Slots<'_> {
     /// Every hop reaches only closures of its width: the hop's argument count against the arity of each closure seeded in
     /// its head's class (so a call read one argument at a time never meets a grouped closure, and one read whole never
     /// meets another width). The scan's classes are meant to make this hold; this is what says it does.
-    fn sites_agree(&mut self, nest: &[bool]) -> Option<()> {
+    fn sites_agree(&mut self, nest: &[bool]) -> Result<(), Why> {
         let members = self.members();
         for s in 0..self.sites.len() {
             for (head, args, _) in self.hops(s, nest[s]) {
                 let root = self.find(head);
                 let ok = members.get(&root).is_none_or(|ms| ms.iter().all(|&g| self.fns[g + 1].arity == args.len()));
-                ok.then_some(())?;
+                ok.then_some(()).ok_or(Why::Width)?;
             }
         }
-        Some(())
+        Ok(())
     }
 
     /// No class holds both a closure and a number. A number is born at a literal, an arithmetic result or an entry
@@ -603,15 +614,15 @@ impl Slots<'_> {
     /// (`seeds`); a value moves along the same joins, so the class of a slot holds the births of every value the slot can
     /// ever have. A class with a closure's birth and a number mark is a slot that can hold either: an operand that gets a
     /// closure, an `if` that answers a number on one arm and a closure on the other, an entry that answers a closure:
-    /// the reading is `None`. A call whose head's class holds a number and no closure is not refused (an empty table,
+    /// the reading is `Err(Why::Kind)`. A call whose head's class holds a number and no closure is not refused (an empty table,
     /// which traps), and a class with no birth at all holds no value (dead code).
-    fn kinds_agree(&mut self) -> Option<()> {
+    fn kinds_agree(&mut self) -> Result<(), Why> {
         let members = self.members();
         for i in 0..self.nums.len() {
             let root = self.find(self.nums[i]);
-            (!members.contains_key(&root)).then_some(())?;
+            (!members.contains_key(&root)).then_some(()).ok_or(Why::Kind)?;
         }
-        Some(())
+        Ok(())
     }
 }
 

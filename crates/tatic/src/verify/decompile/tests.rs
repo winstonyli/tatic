@@ -18,14 +18,14 @@ fn each_fixture_decompiles_to_its_source_term() {
 fn pipeline_module(name: &str, s: TermStore, h: Hash) -> (TermStore, Hash, Module) {
     let c = crate::jit::compile::compile_specialised(&s, h).unwrap_or_else(|| panic!("{name} compiles"));
     let (s, h) = c.specialised.unwrap_or((s, h));
-    let m = crate::jit::compile::build(&s, h).unwrap_or_else(|| panic!("{name} builds")).0;
+    let m = crate::jit::compile::build(&s, h).unwrap_or_else(|why| panic!("{name} builds: {why}")).0;
     (s, h, m)
 }
 
 /// The modules of a corpus term to mutate, each with the hash it decompiles to: the one the pipeline installs and,
 /// where specialisation changed the term, the source's own, which keeps the closures the specialiser removes.
 fn mutation_subjects(name: &'static str, s: TermStore, h: Hash) -> Vec<(&'static str, Hash, Module)> {
-    let own = crate::jit::compile::build(&s, h).map(|b| (name, h, b.0));
+    let own = crate::jit::compile::build(&s, h).ok().map(|b| (name, h, b.0));
     let (_, installed, m) = pipeline_module(name, s, h);
     std::iter::once((name, installed, m)).chain(own.filter(|o| o.1 != installed)).collect()
 }
@@ -119,7 +119,7 @@ fn an_environment_slot_in_a_recursive_combinator_is_offset_past_its_self_binder(
     // The fixture is real: it is exactly what `compile::build` produces
     // for this source term, not just a module the decompiler happens to
     // accept.
-    assert_eq!(crate::jit::compile::build(&s, h).map(|r| r.0), Some(m));
+    assert_eq!(crate::jit::compile::build(&s, h).ok().map(|r| r.0), Some(m));
 }
 
 #[test]

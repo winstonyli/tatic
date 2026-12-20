@@ -12,7 +12,7 @@ use crate::lang::syntax::parse;
 fn wide(src: &str) -> Option<Vec<usize>> {
     let mut s = TermStore::new();
     let h = parse(&mut s, src).unwrap();
-    let mut w: Vec<usize> = closures_unkinded(&s, h)?.positions.counts.into_iter().filter(|&c| c >= 2).collect();
+    let mut w: Vec<usize> = closures_unkinded(&s, h).ok()?.positions.counts.into_iter().filter(|&c| c >= 2).collect();
     w.sort_unstable();
     Some(w)
 }
@@ -126,7 +126,7 @@ fn the_worklist_solves_every_random_graph_as_the_passes_do() {
         let mut want = u.clone();
         solve_passes(&mut want);
         let mut steps = 0;
-        assert_eq!(u.solve(&mut steps), Some(()), "round {round}");
+        assert_eq!(u.solve(&mut steps), Ok(()), "round {round}");
         assert_eq!(u.val, want.val, "round {round}");
         assert!(steps <= bound(&u), "round {round}: {steps} steps for {} nodes", u.val.len());
     }
@@ -149,13 +149,13 @@ fn solve_charges_each_edge_visit_and_stops_past_the_step_budget() {
     };
     let mut steps = 0;
     let mut u = chain();
-    assert_eq!(u.solve(&mut steps), Some(()));
+    assert_eq!(u.solve(&mut steps), Ok(()));
     assert_eq!(u.val, vec![2, 2, 2]);
     assert_eq!(steps, 9);
     let mut steps = WALK_STEPS - 9;
-    assert_eq!(chain().solve(&mut steps), Some(()));
+    assert_eq!(chain().solve(&mut steps), Ok(()));
     let mut steps = WALK_STEPS - 8;
-    assert_eq!(chain().solve(&mut steps), None);
+    assert_eq!(chain().solve(&mut steps), Err(crate::jit::shape::Why::Steps));
 }
 
 /// The solver's worst case: every node lowered twice, each with its edges looked at twice. A chain of `d` nodes that hand
@@ -184,7 +184,7 @@ fn the_worklist_is_linear_and_meets_its_bound_on_the_two_waves() {
     let steps = |u: &mut UseCounts| {
         let mut steps = 0;
         let mut p = u.clone();
-        assert_eq!(u.solve(&mut steps), Some(()));
+        assert_eq!(u.solve(&mut steps), Ok(()));
         solve_passes(&mut p);
         assert_eq!(u.val, p.val);
         steps
@@ -221,7 +221,7 @@ fn a_chain_of_passes_on_is_read_far_past_the_old_limit() {
                 let mut s = TermStore::new();
                 let h = parse(&mut s, &chain_term(d)).unwrap();
                 let read = closures_unkinded(&s, h);
-                assert!(read.is_some_and(|r| r.positions.counts.iter().filter(|&&c| c == 2).count() == 1), "d={d}");
+                assert!(read.is_ok_and(|r| r.positions.counts.iter().filter(|&&c| c == 2).count() == 1), "d={d}");
                 read_cost(&s, h).expect("read").1
             })
             .unwrap()
@@ -236,7 +236,7 @@ fn a_chain_of_passes_on_is_read_far_past_the_old_limit() {
 fn reads(src: &str) -> bool {
     let mut s = TermStore::new();
     let h = parse(&mut s, src).unwrap();
-    closures(&s, h).is_some()
+    closures(&s, h).is_ok()
 }
 
 /// A class that holds a closure is no operand, no condition and not the entry's result, wherever the closure

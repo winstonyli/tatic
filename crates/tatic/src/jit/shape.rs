@@ -155,14 +155,63 @@ pub(crate) enum Shape {
     /// into its arms (`verify/spec_check.rs`, `Kind::Dist`), so such a call
     /// reaches a reader only when no checked specialisation removed it (a
     /// limit cut the trace, or the specialiser left the source alone: over
-    /// `MAX_NODES` or open).
-    OtherCall,
+    /// `MAX_NODES` or open). It says which of the three it is.
+    OtherCall(Why),
     Var(u32),
     Lit(i64),
     Prim(PrimOp, Hash, Hash),
     /// A literal lambda or `Rec` combinator used as a value. Consumers
     /// peel it themselves: they differ on whether they accept a `Rec`.
     Combinator,
+}
+
+/// Why a reader does not take a term: the one vocabulary of the gate's reading (`gate/reach.rs`) and of the IR builder
+/// (`compile.rs`), which runs the reading first and adds the two shapes only it refuses. It lives here because this is
+/// the one module the reading shares with the builder. A cause names the first refusal the reader met in its own walk
+/// order, not every one the term holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Why {
+    /// A `Rec` with no parameter (`peel`).
+    NoChain,
+    /// An application headed by no variable, lambda or `Rec`: a literal, a primitive or an `If`.
+    Head,
+    /// A `Rec` given fewer arguments than its chain.
+    ShortRec,
+    /// A `Rec`'s own name used as a value: anywhere but the head of a call with its whole chain, at its own level.
+    OwnName,
+    /// A variable bound outside the entry.
+    Open,
+    /// A comparison used as a value, where only an `If`'s condition may hold one.
+    CmpValue,
+    /// An `If` whose condition is no comparison.
+    Cond,
+    /// A closure call that may reach a closure of another width (`reach.rs#sites_agree`).
+    Width,
+    /// A value that may be a number or a closure (`reach.rs#kinds_agree`).
+    Kind,
+    /// Past the reading's step budget (`reach.rs#WALK_STEPS`).
+    Steps,
+    /// A position, count or slot the reader's own tables do not hold. No term is known to give it: the reader declines
+    /// where it would otherwise index out of range.
+    Misfit,
+}
+
+impl std::fmt::Display for Why {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Why::NoChain => "a `Rec` with no parameter",
+            Why::Head => "a call whose head is no variable, lambda or `Rec`",
+            Why::ShortRec => "a `Rec` given fewer arguments than its chain",
+            Why::OwnName => "a `Rec`'s own name used as a value",
+            Why::Open => "a variable bound outside the entry",
+            Why::CmpValue => "a comparison used as a value",
+            Why::Cond => "an `If` whose condition is no comparison",
+            Why::Width => "a closure call that may reach a closure of another width",
+            Why::Kind => "a value that may be a number or a closure",
+            Why::Steps => "past the reading's step budget",
+            Why::Misfit => "a position the reader's tables do not hold",
+        })
+    }
 }
 
 /// Classifies `h` within a function of `arity` parameters whose own
@@ -180,9 +229,10 @@ pub(crate) fn classify(store: &TermStore, h: Hash, arity: usize, self_idx: Optio
                 Term::Abs(_) | Term::Rec(_) => match peel(store, root) {
                     Some((chain, _, false)) if chain > 0 => Shape::CombinatorCall { root, arity: chain.min(args.len()), args },
                     Some((chain, _, true)) if chain > 0 && args.len() >= chain => Shape::CombinatorCall { root, arity: chain, args },
-                    _ => Shape::OtherCall,
+                    Some(_) => Shape::OtherCall(Why::ShortRec),
+                    None => Shape::OtherCall(Why::NoChain),
                 },
-                _ => Shape::OtherCall,
+                _ => Shape::OtherCall(Why::Head),
             }
         }
         Term::Var(i) => Shape::Var(*i),
@@ -392,7 +442,7 @@ mod tests {
         let five = s.lit(5);
         let not_a_function = s.rec(five);
         let bad_call = s.app(not_a_function, a);
-        assert!(matches!(classify(&s, bad_call, arity, None), Shape::OtherCall));
+        assert!(matches!(classify(&s, bad_call, arity, None), Shape::OtherCall(Why::NoChain)));
         let id_body = s.var(0);
         let id = s.abs(id_body);
         let good_call = s.app(id, a);
@@ -494,7 +544,10 @@ mod tests {
             let h = crate::lang::syntax::parse(&mut s, src).unwrap();
             match classify(&s, h, 0, None) {
                 Shape::CombinatorCall { arity, args, .. } => Some((arity, args.len())),
-                Shape::OtherCall => None,
+                Shape::OtherCall(why) => {
+                    assert_eq!(why, Why::ShortRec, "{src}");
+                    None
+                }
                 _ => panic!("{src}: not a call of a literal head"),
             }
         };
