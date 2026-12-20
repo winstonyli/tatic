@@ -1598,6 +1598,27 @@ on the throwaway switch alone:
   the declined template of an earlier bullet of this section: each of the 45 other templates of the sites
   `param-called-flat` and `eta-expanded-param` that hold that `Rec` is `Accepted`, the 35 whose own reading fails or
   declines through an expansion, and this one holds the expansion's own eta redex.
+  What declines the 257, and a family typed by construction (h2 to h4, 2026-12-19; run
+  `2026-12-19-grouping-h1-typed`, probe `docs/runs/2026-12-19/patches/grouping-h-probe.patch`, tables by
+  `docs/runs/2026-12-19/scripts/h_tab.py`; the typed draw of t3 again, 10320 distinct terms counted without the h2
+  templates before it, and the compiler's decline point named). All 257 hold a comparison used as a value:
+  `jit/compile.rs#build_node` takes `lt`, `le` and `eq` only as an `if`'s condition (`PARKED.md`, "A comparison
+  as a value is outside the compiled fragment"); no row of `docs/runs/2026-12-11/census-fr.tsv` holds one. Family t4
+  builds each term from a type (an integer or an arrow; a lambda or `Rec` of k binders takes k arrows), so
+  under- and over-application, a function handed on and an own name used as a value arise typed: all 20000 draws
+  are well typed, 17682 distinct terms beyond the 566 the t3 draw before it already gave. Of them 8688 are well typed and `Accepted` (2758 as written, 5346
+  specialised, 104 and 480 through the two expansions) and 8 `NotCovered`; 5165 are well typed at their own count
+  and declined, by the first decline of the term's own reading, else the compiler's: a comparison as a value 3306
+  (three of the family's eight operators are comparisons), a nested own name 1031, an under-applied `Rec` head
+  513, the entry's own name 299, the hop check 16; and 3821 are typed only at a higher count and declined, of which
+  2571 are `Accepted` eta-expanded, 3 `NotCovered` and 1247 declined. Of the 513 all but one also meet a
+  comparison as a value (425) or an own name in the same call; the one fails the hop check. The nested own names (h3): read with the
+  name as a closure, 579 of the 1031 are read with no cycle, 252 with one, 151 fail the hop check and 49 stop at
+  an unread call (t3: 43, 25 and 73 of the 141). In the 579 the name is a plain value at the `Rec`'s own level
+  (an argument, a result, a bound value) in 307, used under an inner binder in 193, both in 66, and over-applied
+  in 13 (2 of those under an inner binder too). None was compiled: the compiler has no read for the own name (`build_read` answers nothing below
+  `capture_base`), so compiling them is the `Read::SelfRef` of `PARKED.md`, "A `rec`'s self binder as a value",
+  through the IR, the lowering, the decompiler and the gate, not a probe.
   Of those 78464 the first hop check fails on 5172 with the two rules on (5.2% of all), 7264 with them off
   (7.4%) and 12680 with no scan (12.8%); the retry rescues 288 (5.6% of those), 2380 (32.8%) and 7796 (61.5%),
   and 73580 end read in every arm. So the scan and its rules decide how many readings need a reread, not how

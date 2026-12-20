@@ -1,0 +1,342 @@
+grouping h probe (h2, h4; throwaway, on cc46ca47 after grouping-{y,a,b,c}-probe.patch of 2026-12-18 and grouping-e- and -g-probe.patch): the compiler's decline point named in each vtc line (BWHY), and fuzz family t4, typed by construction (TATIC_T14_FAMILY=t4). Apply: tail -n +2 <this file> | git apply --whitespace=nowarn -
+diff --git a/crates/tatic/src/gate/tests/t3_gen.rs b/crates/tatic/src/gate/tests/t3_gen.rs
+index 48b68172..54efb8a2 100644
+--- a/crates/tatic/src/gate/tests/t3_gen.rs
++++ b/crates/tatic/src/gate/tests/t3_gen.rs
+@@ -256,6 +256,232 @@ fn gen_entry(rng: &mut tatic_rng::SplitMix64) -> String {
+     "(lam (x) (rec f (a) (f a)))".to_string()
+ }
+ 
++// ---------------------------------------------------------------------------------------------------------------------
++// h4 (throwaway): family t4, typed by construction. A type is an integer or an arrow; a lambda or `Rec` of k binders
++// takes k arrows, so under- and over-application, a function handed on and an own name used as a value all arise typed.
++
++#[derive(Clone, PartialEq)]
++enum Ty {
++    I,
++    A(Box<Ty>, Box<Ty>),
++}
++
++fn arrows(ps: &[Ty], r: Ty) -> Ty {
++    ps.iter().rev().fold(r, |acc, p| Ty::A(Box::new(p.clone()), Box::new(acc)))
++}
++
++/// `t` as its parameter types and its final integer.
++fn params(t: &Ty) -> Vec<Ty> {
++    let (mut out, mut t) = (vec![], t);
++    while let Ty::A(a, r) = t {
++        out.push((**a).clone());
++        t = r;
++    }
++    out
++}
++
++type Tsc = Vec<(String, Ty)>;
++
++struct T4<'a> {
++    rng: &'a mut tatic_rng::SplitMix64,
++    next: u32,
++}
++
++impl T4<'_> {
++    fn fresh(&mut self, p: &str) -> String {
++        self.next += 1;
++        format!("{p}{}", self.next)
++    }
++
++    fn lit(&mut self) -> String {
++        match self.rng.below(10) {
++            0 => "-1".to_string(),
++            1 => "0".to_string(),
++            _ => self.rng.below(6).to_string(),
++        }
++    }
++
++    /// A parameter's type: mostly an integer, else a function of one or two integers.
++    fn pty(&mut self) -> Ty {
++        match self.rng.below(100) {
++            0..=79 => Ty::I,
++            80..=93 => arrows(&[Ty::I], Ty::I),
++            _ => arrows(&[Ty::I, Ty::I], Ty::I),
++        }
++    }
++
++    /// A function type: one to three parameters, answering an integer or, sometimes, a function of one.
++    fn fty(&mut self) -> Ty {
++        let n = 1 + [0usize, 0, 0, 1, 1, 2][self.rng.below(6) as usize];
++        let ps: Vec<Ty> = (0..n).map(|_| self.pty()).collect();
++        let r = if self.rng.below(100) < 15 { arrows(&[Ty::I], Ty::I) } else { Ty::I };
++        arrows(&ps, r)
++    }
++
++    /// Every way a variable in scope gives a `want`: the variable and the types of the arguments to hand it.
++    fn uses(&self, sc: &Tsc, want: &Ty) -> Vec<(String, Vec<Ty>)> {
++        let mut out = vec![];
++        for (n, t) in sc {
++            let (mut args, mut t) = (vec![], t);
++            loop {
++                if t == want {
++                    out.push((n.clone(), args.clone()));
++                }
++                let Ty::A(a, r) = t else { break };
++                args.push((**a).clone());
++                t = r;
++            }
++        }
++        out
++    }
++
++    fn call(&mut self, head: String, args: &[Ty], d: u32, sc: &Tsc) -> String {
++        if args.is_empty() {
++            return head;
++        }
++        let mut out = vec![];
++        for (i, a) in args.iter().enumerate() {
++            let e = self.e(a, d.saturating_sub(1), sc);
++            out.push(if i == 0 && *a == Ty::I && self.rng.below(10) < 6 { format!("(if (lt 4 {e}) 4 {e})") } else { e });
++        }
++        format!("({head} {})", out.join(" "))
++    }
++
++    fn leaf(&mut self, want: &Ty, sc: &Tsc) -> String {
++        let plain: Vec<String> = self.uses(sc, want).into_iter().filter(|u| u.1.is_empty()).map(|u| u.0).collect();
++        if !plain.is_empty() && self.rng.below(3) > 0 {
++            return plain[self.rng.below(plain.len() as u32) as usize].clone();
++        }
++        match want {
++            Ty::I => self.lit(),
++            _ => {
++                let ps: Vec<String> = params(want).iter().map(|_| self.fresh("v")).collect();
++                format!("(lam ({}) {})", ps.join(" "), self.lit())
++            }
++        }
++    }
++
++    /// A literal lambda or `Rec` of type `ty` (an arrow), of one binder up to all of its parameters.
++    fn f(&mut self, ty: &Ty, d: u32, sc: &Tsc) -> String {
++        let all = params(ty);
++        let k = if self.rng.below(10) < 6 { all.len() } else { 1 + self.rng.below(all.len() as u32) as usize };
++        let rest = arrows(&all[k..], Ty::I);
++        let ps: Vec<String> = (0..k).map(|_| self.fresh("v")).collect();
++        let mut s2 = sc.clone();
++        if self.rng.below(2) == 0 {
++            s2.extend(ps.iter().cloned().zip(all[..k].iter().cloned()));
++            return format!("(lam ({}) {})", ps.join(" "), self.e(&rest, d.saturating_sub(1), &s2));
++        }
++        let name = self.fresh("f");
++        s2.push((name.clone(), ty.clone()));
++        s2.extend(ps.iter().cloned().zip(all[..k].iter().cloned()));
++        let body = if all[0] == Ty::I && self.rng.below(100) < 60 {
++            // a guarded count-down on the first parameter
++            let p1 = ps[0].clone();
++            let base = self.e(&rest, d.saturating_sub(1), &s2);
++            let dec = if self.rng.below(8) == 0 { p1.clone() } else { format!("(sub {p1} 1)") };
++            let mut args = vec![dec];
++            for a in &all[1..k] {
++                args.push(self.e(a, d.saturating_sub(1), &s2));
++            }
++            let call = format!("({name} {})", args.join(" "));
++            let step = match self.rng.below(4) {
++                0 | 1 => call,
++                2 if rest == Ty::I => format!("(add {call} {})", self.e(&Ty::I, d.saturating_sub(1), &s2)),
++                _ => {
++                    let r = self.fresh("r");
++                    let mut s3 = s2.clone();
++                    s3.push((r.clone(), rest.clone()));
++                    format!("(let ({r} {call}) {})", self.e(&rest, d.saturating_sub(1), &s3))
++                }
++            };
++            format!("(if (le {p1} 0) {base} {step})")
++        } else {
++            self.e(&rest, d.saturating_sub(1), &s2)
++        };
++        format!("(rec {name} ({}) {body})", ps.join(" "))
++    }
++
++    /// An expression of type `want`.
++    fn e(&mut self, want: &Ty, d: u32, sc: &Tsc) -> String {
++        if d == 0 {
++            return self.leaf(want, sc);
++        }
++        match self.rng.below(100) {
++            0..=9 => self.leaf(want, sc),
++            10..=24 if *want == Ty::I => {
++                let op = OPS[self.rng.below(8) as usize];
++                format!("({op} {} {})", self.e(&Ty::I, d - 1, sc), self.e(&Ty::I, d - 1, sc))
++            }
++            25..=34 => format!("(if (lt {} {}) {} {})", self.e(&Ty::I, d - 1, sc), self.e(&Ty::I, d - 1, sc), self.e(want, d - 1, sc), self.e(want, d - 1, sc)),
++            35..=46 => {
++                let n = self.fresh("v");
++                let t = if self.rng.below(3) == 0 { self.fty() } else { Ty::I };
++                let bound = self.e(&t, d - 1, sc);
++                let mut s2 = sc.clone();
++                s2.push((n.clone(), t));
++                format!("(let ({n} {bound}) {})", self.e(want, d - 1, &s2))
++            }
++            47..=70 => {
++                let cands = self.uses(sc, want);
++                if !cands.is_empty() && self.rng.below(10) < 6 {
++                    let (n, args) = cands[self.rng.below(cands.len() as u32) as usize].clone();
++                    return self.call(n, &args, d, sc);
++                }
++                let n = 1 + self.rng.below(2) as usize;
++                let ps: Vec<Ty> = (0..n).map(|_| self.pty()).collect();
++                let head = self.f(&arrows(&ps, want.clone()), d - 1, sc);
++                // called on some or all of the parameters the literal's own binders leave it
++                self.call(head, &ps, d, sc)
++            }
++            _ => match want {
++                Ty::I => {
++                    let n = 1 + self.rng.below(3) as usize;
++                    let mut ps = vec![Ty::I];
++                    ps.extend((1..n).map(|_| self.pty()));
++                    let head = self.f(&arrows(&ps, Ty::I), d, sc);
++                    self.call(head, &ps, d, sc)
++                }
++                _ => self.f(want, d, sc),
++            },
++        }
++    }
++}
++
++/// One entry of family t4: one or two integer parameters, a lambda or a `Rec`, answering an integer or (one in four) a
++/// function; always holding a `Rec`.
++fn gen_entry4(rng: &mut tatic_rng::SplitMix64) -> String {
++    for _ in 0..30 {
++        let depth = 1 + rng.below(4);
++        let mut g = T4 { rng: &mut *rng, next: 0 };
++        let res = if g.rng.below(4) == 0 { arrows(&[Ty::I], Ty::I) } else { Ty::I };
++        let x = ("x".to_string(), Ty::I);
++        let src = match g.rng.below(100) {
++            0..=39 => format!("(lam (x) {})", g.e(&res, depth, &vec![x])),
++            40..=54 => format!("(lam (x y) {})", g.e(&res, depth, &vec![x, ("y".to_string(), Ty::I)])),
++            55..=69 => {
++                let n = 1 + g.rng.below(2) as usize;
++                g.f(&arrows(&vec![Ty::I; n], res), depth, &vec![])
++            }
++            _ => {
++                let n = 1 + g.rng.below(3) as usize;
++                let mut ps = vec![Ty::I];
++                ps.extend((1..n).map(|_| g.pty()));
++                let head = g.f(&arrows(&ps, res), depth, &vec![x.clone()]);
++                let mut args = vec![if g.rng.below(10) < 7 { "(if (lt 4 x) 4 x)".to_string() } else { "x".to_string() }];
++                for a in &ps[1..] {
++                    args.push(g.e(a, depth.saturating_sub(1), &vec![x.clone()]));
++                }
++                format!("(lam (x) ({head} {}))", args.join(" "))
++            }
++        };
++        if src.contains("(rec ") && src.len() <= 2500 {
++            return src;
++        }
++    }
++    "(lam (x) ((rec f (a) (if (le a 0) 0 (f (sub a 1)))) x))".to_string()
++}
++
+ // ---------------------------------------------------------------------------------------------------------------------
+ // the harness
+ 
+@@ -759,6 +985,31 @@ fn h2_arms() {
+                 .join()
+                 .unwrap()
+         }
++        "t4" => std::thread::Builder::new()
++            .stack_size(tatic_kernel::CHECK_STACK)
++            .spawn(move || {
++                // h4: `n` draws of the family typed by construction; a draw `well_typed` refuses at every count is counted, kept out.
++                let mut rng = tatic_rng::SplitMix64::new(seed);
++                let (mut out, mut untyped) = (vec![], 0u64);
++                for _ in 0..n {
++                    let src = gen_entry4(&mut rng);
++                    let mut s = TermStore::new();
++                    let ok = crate::lang::syntax::parse(&mut s, &src).ok().is_some_and(|h| (0..=6usize).any(|k| crate::verify::typing::well_typed(&s, h, k).is_some()));
++                    if ok {
++                        out.push(src);
++                    } else {
++                        untyped += 1;
++                        if untyped <= 5 {
++                            println!("t4untyped\t{src}");
++                        }
++                    }
++                }
++                println!("t4draws\tseed={seed}\tdraws={n}\tkept={}\tuntyped={untyped}", out.len());
++                out
++            })
++            .unwrap()
++            .join()
++            .unwrap(),
+         "m1gen" => (0..n).map(|i| super::m1_gen::generate(seed, i, 5).0).collect(),
+         "m1tpl" => super::m1_gen::templates().into_iter().map(|t| t.0).collect(),
+         "h2tpl" => h2_templates(),
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index cf931f86..ec0fc2d4 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -257,16 +257,21 @@ fn build_args(ctx: &BuildCtx, reg: &mut Combinators, args: &[Hash]) -> Option<Ve
+ /// One node. Sub-terms are built in the order their code is emitted, and
+ /// that order is combinator registration order, which is table-index
+ /// order (pinned by the golden WAT snapshots, `tests/golden_wat.rs`).
++thread_local! { static BWHY: std::cell::Cell<&'static str> = const { std::cell::Cell::new("") }; }
++fn bwhy<T>(w: &'static str) -> Option<T> {
++    BWHY.with(|c| if c.get().is_empty() { c.set(w) });
++    None
++}
+ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node> {
+     use ir::Node;
+     Some(match classify(ctx.store, h, ctx.arity, ctx.self_idx) {
+         Shape::If(c, t, e) => {
+             // The condition must be a direct comparison, a source op that
+             // `PrimOp::name` maps to a bit-result row.
+-            let Term::Prim(cmp, a, b) = ctx.store.resolve(c) else { return None };
++            let Term::Prim(cmp, a, b) = ctx.store.resolve(c) else { return bwhy("if-cond-not-prim") };
+             let (cmp, a, b) = (*cmp, *a, *b);
+             if !is_comparison(cmp) {
+-                return None;
++                return bwhy("if-cond-not-cmp");
+             }
+             let a = build_node(ctx, reg, a)?;
+             let b = build_node(ctx, reg, b)?;
+@@ -298,15 +303,15 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Option<ir::Node
+                 }
+                 // `classify` gives a head no more parameters than it has arguments (an under-applied `Rec` is an
+                 // `OtherCall`), and the reading's count is `classify`'s.
+-                std::cmp::Ordering::Less => return None,
++                std::cmp::Ordering::Less => return bwhy("under-applied"),
+             }
+         }
+-        Shape::OtherCall => return None,
++        Shape::OtherCall => return bwhy("other-call"),
+         Shape::Var(i) => Node::Read(build_read(ctx, i)?),
+         Shape::Lit(n) => Node::Lit(n),
+         Shape::Prim(op, a, b) => {
+             if is_comparison(op) {
+-                return None; // a comparison is only legal as an `If` condition
++                return bwhy("cmp-as-value"); // a comparison is only legal as an `If` condition
+             }
+             let a = build_node(ctx, reg, a)?;
+             let b = build_node(ctx, reg, b)?;
+@@ -333,10 +338,11 @@ fn build_read(ctx: &BuildCtx, v: u32) -> Option<ir::Read> {
+     // before any real capture.
+     let capture_base = if ctx.self_idx.is_some() { arity + 1 } else { arity };
+     if v < capture_base {
++        BWHY.with(|c| if c.get().is_empty() { c.set("self-as-value") });
+         return None;
+     }
+     let rel = v - capture_base;
+-    let slot = ctx.captures.iter().position(|&c| c == rel)?;
++    let slot = ctx.captures.iter().position(|&c| c == rel).or_else(|| { BWHY.with(|c| if c.get().is_empty() { c.set("no-capture") }); None })?;
+     Some(ir::Read::Env(slot as u32))
+ }
+ 
+@@ -441,9 +447,10 @@ pub fn try_compile(store: &TermStore, h: Hash) -> Option<CompiledFragment> {
+ 
+ /// `try_compile`, naming the reason it declined.
+ pub fn try_compile_why(store: &TermStore, h: Hash) -> Result<CompiledFragment, Decline> {
++    BWHY.with(|c| c.set(""));
+     let r = try_compile_why0(store, h);
+     if std::env::var_os("TATIC_V_LOG").is_some() {
+-        eprintln!("vtc	{h}	{}", match &r { Ok(_) => "ok".to_string(), Err(d) => format!("{d:?}") });
++        eprintln!("vtc	{h}	{}	{}", match &r { Ok(_) => "ok".to_string(), Err(d) => format!("{d:?}") }, BWHY.with(|c| c.get()));
+     }
+     r
+ }

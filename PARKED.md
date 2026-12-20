@@ -401,7 +401,18 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   are read with no cycle among their calls, two of them well-typed terms not `Accepted` today. On a typed draw of
   that family (f2, 2026-12-19, run `2026-12-19-grouping-g1-typed`, same section, the sentences on the typed draw):
   of 10318 distinct typed terms 141 well typed at their own count are declined at a nested own name and 57 at the
-  entry's, and the seeded reading reads 43 of the 141 with no cycle; still fuzz terms only. Status: parked.
+  entry's, and the seeded reading reads 43 of the 141 with no cycle; still fuzz terms only. On family t4, typed by
+  construction (h3, run `2026-12-19-grouping-h1-typed`, same section, the sentences on what declines the 257): of
+  17682 distinct terms (those not in the t3 draw run before it) 1031 well typed are declined at a nested own name and 299 at the entry's; the seeded reading
+  reads 579 of the 1031 with no cycle, the name a plain value at the `Rec`'s own level in 307 of them, under an
+  inner binder in 193, both in 66. None compiled: that is this entry's `Read::SelfRef`. Status: parked.
+- **A comparison as a value is outside the compiled fragment** (h2, 2026-12-19) - what: `jit/compile.rs#build_node`
+  takes `lt`, `le` and `eq` only as the condition of an `if` (the machine row answers a bit), so `(add x (lt x 3))`
+  is declined and runs interpreted, though it is well typed and `eval` gives 0 or 1. Why parked: no census row holds
+  one (0 of the 1806 of `docs/runs/2026-12-11/census-fr.tsv`); the fuzz families do (257 of 10320 typed terms of t3,
+  3306 of 17682 of t4, where it is the first cause of decline). Trigger: a census row or hot term with a comparison
+  outside an `if` condition. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the sentences on what
+  declines the 257, 2026-12-19. Status: parked.
 - **A `rec` with an empty parameter list and no lambda under it is not read** (f4, 2026-12-19) - what:
   `(rec f () body)` with a body that is not a lambda stops the gate's reading. Status: decided against: it is never
   well typed, so no reading could install it (none of the 820 such terms of run `2026-12-19-grouping-e1-arm3b`, and
@@ -415,7 +426,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   harness; nothing built). Why parked: no census, m1 or template entry of the corpora is such a term, and the engine's
   cache is keyed by the term alone. Trigger: a census row or hot term called with more arguments than its own
   parameter count. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the sentences on the typed draw,
-  2026-12-19. Status: parked.
+  2026-12-19; on family t4 2571 of 3821 (the sentences on what declines the 257). Kept parked by decision (g1,
+  2026-12-19). Status: parked.
 - **A once-used syntactic PAP of a literal `rec` as a value** (O5, decision o2, 2026-11-16) — what: let the βv
   specialiser and `verify/spec_check.rs` treat a once-used syntactic PAP of a literal `rec` as a value (spike n2,
   `docs/superpowers/spikes/2026-11-16-n2-pap-value-spike.patch`). Why: decided against (x1, 2026-11-18): it left a
