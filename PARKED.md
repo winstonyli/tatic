@@ -430,7 +430,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   (`crates/tatic/src/gate/tests/typed_family.rs`) counts the terms declined at such a name (`Outside(OwnName)`). Rerun on main, 2026-12-21 (same section, the
   sentences on today's main): of that family's 128 `OwnName` terms the spike has 44 `Accepted` and leaves 26, all with a root `Rec`; of those
   the entry wrap has 9 more `Accepted`, 8 staying `OwnName` as reported, none of them declining first at an own name
-  once wrapped (g3). Status: parked.
+  once wrapped (g3). With the applied term as the source the spike has 1814 of the family `Accepted` against 1737
+  without it, and a term that recurses through its name traps at about 8000 deep where the interpreter answers
+  (`docs/tier-cycle/`, "The applied entry (2026-12-21)"). Status: parked.
 - **A comparison as a value is outside the compiled fragment** (h2, 2026-12-19) - what: `jit/compile.rs#build_node`
   takes `lt`, `le` and `eq` only as the condition of an `if` (the machine row answers a bit), so `(add x (lt x 3))`
   is declined and runs interpreted, though it is well typed and `eval` gives 0 or 1. Why parked: no census row holds

@@ -1,0 +1,4 @@
+J1CHK	structural applied term equals the parsed wrapped text for 1918, differs for 0
+J1BIG	census41	oversized_source_with_a_shrinking_step	lam	1	8196	8196	8199	8199	true		false	Accepted	23432	true		false	Accepted
+J1BIG	census_fr	6d1fa264:proof::tests::baseline::baseline_fixture_matches	lam	1	8196	8196	8199	8199	true		false	Accepted	23432	true		false	Accepted
+J1BIG	census_fr	324d3ecf:proof::tests::gate::a_term_over_the_budget_is_not_covered	lam	1	16384	15	16387	17	true		false	NotCovered	2097153	true		true	NotCovered

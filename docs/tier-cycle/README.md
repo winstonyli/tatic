@@ -81,6 +81,7 @@ The tier-cycle findings log, one file per section (the two long sections are spl
 - [15-the-jit-and-the-target-machine/45-what-gate-work-is-made-of-once-lambdas-are-unshared.md](15-the-jit-and-the-target-machine/45-what-gate-work-is-made-of-once-lambdas-are-unshared.md): What gate work is made of once lambdas are unshared (g4, 2026-12-04)
 - [15-the-jit-and-the-target-machine/46-the-distribute-step.md](15-the-jit-and-the-target-machine/46-the-distribute-step.md): The distribute step (2026-12-11)
 - [15-the-jit-and-the-target-machine/47-the-fold-step.md](15-the-jit-and-the-target-machine/47-the-fold-step.md): The fold step (2026-12-11)
+- [15-the-jit-and-the-target-machine/48-the-applied-entry.md](15-the-jit-and-the-target-machine/48-the-applied-entry.md): The applied entry (2026-12-21)
 - [16-other-theories.md](16-other-theories.md): Other theories
 - [17-learned-and-fixed-parts.md](17-learned-and-fixed-parts.md): Learned and fixed parts
 - [18-related-work-surveyed-2026-10-10.md](18-related-work-surveyed-2026-10-10.md): Related work (surveyed 2026-10-10)

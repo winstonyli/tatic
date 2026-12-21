@@ -91,7 +91,8 @@ building it.
   nested one, so the entry needs no rule of its own in the own-name design
   (`docs/superpowers/specs/2026-12-19-self-ref-design.md`, unbuilt). Every install then checks a trace, every root
   `Rec`'s module changes, and a term past the checker's `MAX_NODES` that compiles unspecialised today declines. It
-  moves no verdict of the family (i3). It is this spec with the binder test deleted, so it can follow.
+  moves no verdict of the family (i3); what it changes is measured in `docs/tier-cycle/`, "The applied entry
+  (2026-12-21)". It is this spec with the binder test deleted, so it can follow.
 - **Eta at the entry as a checked step** (the parked design): valid only at the root, so a positional side
   condition in the checker that serves only the entry.
 

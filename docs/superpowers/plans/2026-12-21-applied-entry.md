@@ -58,7 +58,7 @@ Input classes no other step exercises; each is pinned by the named test.
 | z1's second attempt, e3's skip | `compile.rs#compile_expanded` | nothing | its second half and doc; its test is rewritten |
 | flow steps 2, 3, 4, 5, 7, glossary "Installation gate"; the compile step and cache key lines | `docs/TOUR.md`; `README.md` | the count-mismatch, source and second-attempt sentences | nothing |
 | both parked entries | `PARKED.md` | one `decided against` line for eta at the entry | both |
-| the findings | new `docs/tier-cycle/15-the-jit-and-the-target-machine/48-the-applied-entry.md`, indexed in `docs/tier-cycle/README.md` | nothing | nothing |
+| the findings | `docs/tier-cycle/15-the-jit-and-the-target-machine/48-the-applied-entry.md` (appended) | nothing | nothing |
 
 Tests go into the existing test files; each stays under 1000 lines after its task's own deletions (`jit/tests.rs`: 953
 less a 33-line test plus about 45; `jit/compile/tests.rs`: 920 plus about 45), so no new test file; `wc -l` confirms,
@@ -156,9 +156,8 @@ pub fn applied(store: &TermStore, h: Hash, n: usize) -> Option<(TermStore, Hash)
 behaviour, since the cache is keyed by `h` until Task 3),
 `jit/compile/tests.rs` and `jit/specialise/tests.rs` (append), `gate/tests/typed_family.rs`,
 `tests/golden/typed_family.txt`, `docs/proven.md`, `docs/TOUR.md` step 5, `README.md` (the compile-step paragraph),
-`docs/tier-cycle/README.md` (after 47: `- [15-the-jit-and-the-target-machine/48-the-applied-entry.md](15-the-jit-and-the-target-machine/48-the-applied-entry.md): The applied entry (2026-12-21)`).
-Create `docs/runs/2026-12-21/b2_applied.tsv` and `docs/tier-cycle/15-the-jit-and-the-target-machine/48-the-applied-entry.md`
-(heading `### The applied entry (2026-12-21)`). Migrate every caller of `compile_specialised(_why)`:
+`docs/tier-cycle/15-the-jit-and-the-target-machine/48-the-applied-entry.md` (the section exists, with the surveys'
+bullets: append). Create `docs/runs/2026-12-21/b2_applied.tsv`. Migrate every caller of `compile_specialised(_why)`:
 `gate/tests/{baseline,gate,gate_mutants,held_out,replay,typed_family}.rs`, `jit/compile/tests.rs`, `jit/tests.rs`,
 `jit/specialise/tests.rs`, `verify/decompile/tests.rs`, `tests/compile_fuzz.rs`, `tests/golden_wat.rs`.
 
@@ -313,7 +312,7 @@ fn the_applied_term_of_an_entry_is_typed_whenever_the_entry_is() {
 - [ ] `docs/TOUR.md` step 5: `compile_specialised` takes the call's count and starts from `h` when `h` writes that many
   binders (or is open), else from `crates/tatic/src/verify/spec_check.rs#applied`, the call closed over its arguments;
   the rest as it stands. `README.md`'s compile-step paragraph: the same in one clause.
-- [ ] The findings section with its index line: the golden's move (1390 to 1737 and the tally above), the b2 table by
+- [ ] Append to the findings section: the golden's move (1390 to 1737 and the tally above), the b2 table by
   outcome, run ids, Task 4's stop rule.
 - [ ] `all.sh`; commit all files above and `docs/runs.md`:
   `compile: the pipeline takes the call's count and starts from the applied term where h writes another`.

@@ -1,0 +1,1919 @@
+k	kind	written	own	n	w_ok	w_why	w_arity	w_spec	w_verdict	w_work	w_bytes	a_ok	a_why	a_arity	a_spec	a_verdict	a_work	a_bytes	w_watlen	a_watlen	w_watlines	a_watlines	wat_same
+0	lam	1	1	1	true		1	true	Accepted	49388	176	true		1	true	Accepted	49388	176	965	965	56	56	true
+1	lam	1	1	1	true		1	true	Accepted	113146	323	true		1	true	Accepted	113146	323	1805	1805	100	100	true
+2	lam	1	1	2	true		2	true	Accepted	30211	100	true		2	true	Accepted	30211	100	492	492	28	28	true
+3	lam	1	1	1	true		1	false	Accepted	55674	71	true		1	true	Accepted	55674	71	219	219	13	13	true
+4	rec	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+5	lam	1	1	1	true		1	false	Accepted	63463	322	true		1	true	Accepted	63463	322	1753	1753	98	98	true
+6	lam	1	1	1	true		1	false	Accepted	30757	105	true		1	true	Accepted	30757	105	536	536	33	33	true
+7	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20617	66	0	173	0	10	false
+8	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	162693	225	0	1228	0	66	false
+9	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	35354	91	0	362	0	22	false
+10	rec	1	1	1	true		1	true	Accepted	107923	390	true		1	true	Accepted	121171	402	2364	2434	121	125	false
+11	lam	1	1	1	true		1	true	Accepted	95763	131	true		1	true	Accepted	95763	131	752	752	48	48	true
+12	lam	1	2	2	true		2	false	Accepted	60160	192	true		2	true	Accepted	60160	192	1083	1083	61	61	true
+13	lam	1	1	1	true		1	true	Accepted	119890	214	true		1	true	Accepted	119890	214	1362	1362	77	77	true
+14	rec	1	1	1	true		1	false	Accepted	9769	79	true		1	false	Accepted	25000	91	316	386	19	23	false
+15	lam	2	2	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+16	lam	2	2	2	true		2	true	Accepted	48592	181	true		2	true	Accepted	48592	181	1069	1069	58	58	true
+17	lam	1	1	1	true		1	true	Accepted	234417	369	true		1	true	Accepted	234417	369	2505	2505	142	142	true
+18	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20976	63	0	201	0	11	false
+19	lam	1	1	1	true		1	true	Accepted	143661	254	true		1	true	Accepted	143661	254	1581	1581	87	87	true
+20	rec	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+21	lam	1	1	1	true		1	true	Accepted	224356	773	true		1	true	Accepted	224356	773	5342	5342	288	288	true
+22	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+23	lam	2	2	2	true		2	false	Accepted	35418	158	true		2	true	Accepted	35418	158	775	775	40	40	true
+24	lam	1	1	1	true		1	false	Accepted	20763	68	true		1	true	Accepted	20763	68	189	189	11	11	true
+25	lam	1	1	1	true		1	true	Accepted	43573	323	true		1	true	Accepted	43573	323	1733	1733	93	93	true
+26	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	472041	809	0	5647	0	308	false
+27	lam	1	1	1	true		1	true	Accepted	76509	196	true		1	true	Accepted	76509	196	1179	1179	68	68	true
+28	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	58565	159	0	895	0	55	false
+29	rec	1	1	1	true		1	false	Accepted	29284	76	true		1	false	Accepted	35220	88	311	382	20	24	false
+30	lam	1	1	1	true		1	true	Accepted	58788	227	true		1	true	Accepted	58788	227	1402	1402	76	76	true
+31	lam	1	1	1	true		1	true	Accepted	24083	79	true		1	true	Accepted	24083	79	291	291	18	18	true
+32	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	319543	744	0	5177	0	287	false
+33	lam	1	1	1	true		1	true	Accepted	153414	465	true		1	true	Accepted	153414	465	2920	2920	160	160	true
+34	lam	2	2	2	true		2	true	Accepted	38756	123	true		2	true	Accepted	38756	123	702	702	38	38	true
+35	lam	2	2	2	true		2	true	Accepted	112396	476	true		2	true	Accepted	112396	476	3142	3142	167	167	true
+36	lam	1	1	1	true		1	false	Accepted	27478	102	true		1	true	Accepted	27478	102	488	488	30	30	true
+37	lam	1	1	1	true		1	false	Accepted	24797	82	true		1	true	Accepted	24797	82	319	319	19	19	true
+38	lam	1	1	1	true		1	false	Accepted	45316	162	true		1	true	Accepted	45316	162	949	949	55	55	true
+39	lam	1	1	1	true		1	true	Accepted	107273	177	true		1	true	Accepted	107273	177	1129	1129	68	68	true
+40	lam	2	2	2	true		2	true	Accepted	40360	113	true		2	true	Accepted	40360	113	591	591	36	36	true
+41	lam	2	2	2	true		2	true	Accepted	186411	609	true		2	true	Accepted	186411	609	3998	3998	222	222	true
+42	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	47400	162	0	845	0	45	false
+43	lam	1	1	1	true		1	true	Accepted	20983	71	true		1	true	Accepted	20983	71	217	217	12	12	true
+44	lam	1	1	1	true		1	true	Accepted	271584	549	true		1	true	Accepted	271584	549	3939	3939	209	209	true
+45	lam	1	1	1	true		1	true	Accepted	119770	491	true		1	true	Accepted	119770	491	3169	3169	172	172	true
+46	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+47	lam	1	1	1	true		1	true	Accepted	20763	68	true		1	true	Accepted	20763	68	189	189	11	11	true
+48	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+49	rec	2	2	2	true		2	false	Accepted	29946	84	true		2	false	Accepted	36452	98	341	440	21	26	false
+50	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	87760	451	0	2865	0	154	false
+51	lam	1	1	1	true		1	true	Accepted	39880	127	true		1	true	Accepted	39880	127	572	572	32	32	true
+52	rec	3	3	3	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+53	rec	1	1	1	true		1	false	Accepted	4844	48	true		1	false	Accepted	19939	60	91	161	6	10	false
+54	lam	1	1	1	true		1	true	Accepted	30846	128	true		1	true	Accepted	30846	128	722	722	42	42	true
+55	lam	1	1	1	true		1	false	Accepted	27075	104	true		1	true	Accepted	27075	104	444	444	26	26	true
+56	lam	1	1	1	true		1	true	Accepted	96311	276	true		1	true	Accepted	96311	276	1808	1808	96	96	true
+57	lam	1	1	1	true		1	true	Accepted	154938	221	true		1	true	Accepted	154938	221	1493	1493	93	93	true
+58	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	90104	213	0	1307	0	76	false
+59	lam	1	1	2	true		2	true	Accepted	24069	86	true		2	true	Accepted	24069	86	338	338	18	18	true
+60	lam	1	1	1	true		1	true	Accepted	84444	396	true		1	true	Accepted	84444	396	2340	2340	128	128	true
+61	rec	3	3	3	true		3	true	Accepted	21797	76	true		3	true	Accepted	33110	92	271	397	13	19	false
+62	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	577956	792	0	5717	0	316	false
+63	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+64	rec	1	1	1	true		1	false	Accepted	9776	79	true		1	false	Accepted	25007	91	317	387	19	23	false
+65	lam	1	1	1	true		1	true	Accepted	485491	881	true		1	true	Accepted	485491	881	6481	6481	352	352	true
+66	lam	1	1	1	true		1	false	Accepted	19495	60	true		1	true	Accepted	19495	60	161	161	10	10	true
+67	lam	1	1	1	true		1	true	Accepted	95754	183	true		1	true	Accepted	95754	183	1011	1011	61	61	true
+68	lam	1	1	1	true		1	false	Accepted	28658	118	true		1	true	Accepted	28658	118	588	588	34	34	true
+69	lam	1	1	1	true		1	true	Accepted	70430	397	true		1	true	Accepted	70430	397	2491	2491	128	128	true
+70	lam	1	1	1	true		1	false	Accepted	23583	71	true		1	true	Accepted	23583	71	263	263	17	17	true
+71	rec	1	1	1	true		1	false	Accepted	29838	84	true		1	false	Accepted	35789	96	341	412	21	25	false
+72	lam	1	1	1	true		1	true	Accepted	59149	165	true		1	true	Accepted	59149	165	950	950	58	58	true
+73	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	46904	112	0	540	0	31	false
+74	lam	1	1	1	true		1	false	Accepted	39029	117	true		1	true	Accepted	39029	117	558	558	33	33	true
+75	lam	1	1	1	true		1	true	Accepted	488562	740	true		1	true	Accepted	488562	740	5618	5618	308	308	true
+76	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	86480	391	0	2314	0	123	false
+77	lam	1	1	1	true		1	true	Accepted	66298	161	true		1	true	Accepted	66298	161	810	810	46	46	true
+78	lam	1	1	1	true		1	true	Accepted	163958	332	true		1	true	Accepted	163958	332	2148	2148	114	114	true
+79	rec	1	1	1	true		1	true	Accepted	29253	76	true		1	true	Accepted	35191	88	312	383	20	24	false
+80	lam	1	1	1	true		1	true	Accepted	176857	305	true		1	true	Accepted	176857	305	1986	1986	115	115	true
+81	lam	1	1	1	true		1	true	Accepted	23783	93	true		1	true	Accepted	23783	93	342	342	19	19	true
+82	lam	1	1	1	true		1	true	Accepted	417344	507	true		1	true	Accepted	417344	507	3370	3370	183	183	true
+83	lam	1	1	1	true		1	true	Accepted	43042	148	true		1	true	Accepted	43042	148	773	773	42	42	true
+84	lam	1	1	1	true		1	false	Accepted	28162	108	true		1	true	Accepted	28162	108	485	485	28	28	true
+85	lam	1	1	1	true		1	true	Accepted	77645	376	true		1	true	Accepted	77645	376	2110	2110	118	118	true
+86	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	42811	141	0	807	0	44	false
+87	lam	1	1	1	true		1	false	Accepted	32031	143	true		1	true	Accepted	32031	143	749	749	43	43	true
+88	lam	2	2	2	true		2	true	Accepted	76984	150	true		2	true	Accepted	76984	150	766	766	44	44	true
+89	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	122508	328	0	1949	0	103	false
+90	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	66019	168	0	1046	0	59	false
+91	lam	1	1	1	true		1	false	Accepted	158897	241	true		1	true	Accepted	158897	241	1473	1473	86	86	true
+92	lam	1	1	1	true		1	true	Accepted	367943	558	true		1	true	Accepted	367943	558	4230	4230	242	242	true
+93	lam	1	1	1	true		1	false	Accepted	20633	68	true		1	true	Accepted	20633	68	189	189	11	11	true
+94	lam	1	1	1	true		1	false	Accepted	38922	111	true		1	true	Accepted	38922	111	504	504	29	29	true
+95	rec	2	2	2	true		2	true	Accepted	149991	310	true		2	true	Accepted	162186	324	2145	2243	121	126	false
+96	lam	1	1	1	true		1	true	Accepted	58682	94	true		1	true	Accepted	58682	94	438	438	28	28	true
+97	lam	1	1	1	true		1	false	Accepted	63272	119	true		1	true	Accepted	63272	119	597	597	35	35	true
+99	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+100	lam	1	1	1	true		1	false	Accepted	24158	79	true		1	true	Accepted	24158	79	291	291	18	18	true
+101	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	205452	535	0	3543	0	196	false
+102	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+103	rec	1	1	1	true		1	false	Accepted	9778	79	true		1	false	Accepted	25008	91	316	386	19	23	false
+104	lam	2	2	2	true		2	false	Accepted	42246	147	true		2	true	Accepted	42246	147	836	836	48	48	true
+105	lam	1	1	2	true		2	true	Accepted	104142	227	true		2	true	Accepted	104283	214	1400	1320	80	76	false
+106	lam	1	1	1	true		1	false	Accepted	26778	102	true		1	true	Accepted	26778	102	428	428	25	25	true
+108	lam	1	1	1	true		1	false	Accepted	124513	228	true		1	true	Accepted	124513	228	1428	1428	84	84	true
+109	lam	1	1	1	true		1	true	Accepted	42968	159	true		1	true	Accepted	42968	159	905	905	50	50	true
+110	lam	1	1	1	true		1	true	Accepted	27298	110	true		1	true	Accepted	27298	110	522	522	29	29	true
+111	lam	1	1	1	true		1	true	Accepted	29151	113	true		1	true	Accepted	29151	113	590	590	37	37	true
+112	rec	2	2	2	true		2	false	Accepted	9663	81	true		2	false	Accepted	25577	95	332	430	19	24	false
+113	lam	1	1	1	true		1	true	Accepted	161042	247	true		1	true	Accepted	161042	247	1507	1507	91	91	true
+114	lam	1	2	2	true		2	true	Accepted	117525	297	true		2	true	Accepted	117525	297	1942	1942	110	110	true
+115	lam	1	1	1	true		1	true	Accepted	64772	181	true		1	true	Accepted	64772	181	1129	1129	68	68	true
+116	lam	2	2	2	true		2	true	Accepted	39553	103	true		2	true	Accepted	39553	103	494	494	30	30	true
+117	lam	1	1	1	true		1	true	Accepted	63369	219	true		1	true	Accepted	63369	219	1308	1308	75	75	true
+118	lam	1	1	1	true		1	true	Accepted	538794	642	true		1	true	Accepted	538794	642	4717	4717	270	270	true
+119	lam	2	2	2	true		2	true	Accepted	219632	356	true		2	true	Accepted	219632	356	2462	2462	131	131	true
+120	lam	2	2	2	true		2	false	Accepted	59283	154	true		2	true	Accepted	59283	154	871	871	45	45	true
+121	rec	2	2	2	true		2	true	Accepted	70204	186	true		2	true	Accepted	77774	200	1207	1306	71	76	false
+122	lam	1	1	1	true		1	false	Accepted	99960	466	true		1	true	Accepted	99960	466	2870	2870	154	154	true
+123	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	24921	83	0	331	0	19	false
+124	lam	1	1	1	true		1	false	Accepted	124849	214	true		1	true	Accepted	124849	214	1275	1275	71	71	true
+125	lam	1	1	1	true		1	false	Accepted	29762	100	true		1	true	Accepted	29762	100	490	490	31	31	true
+126	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	35541	161	0	811	0	42	false
+127	rec	3	3	3	true		3	false	Accepted	20611	73	true		3	false	Accepted	28939	89	331	458	20	26	false
+128	rec	2	2	2	true		2	false	Accepted	45801	93	true		2	false	Accepted	61932	107	480	578	27	32	false
+129	lam	1	1	1	true		1	true	Accepted	48614	402	true		1	true	Accepted	48614	402	2451	2451	135	135	true
+130	lam	2	2	2	true		2	true	Accepted	121526	130	true		2	true	Accepted	121526	130	762	762	45	45	true
+131	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	39717	113	0	660	0	37	false
+132	lam	2	2	2	true		2	true	Accepted	82619	145	true		2	true	Accepted	82619	145	764	764	44	44	true
+133	lam	1	1	1	true		1	true	Accepted	97905	191	true		1	true	Accepted	97905	191	1084	1084	61	61	true
+134	lam	1	1	1	true		1	true	Accepted	128084	343	true		1	true	Accepted	128084	343	2381	2381	125	125	true
+135	rec	2	2	2	true		2	true	Accepted	4934	49	true		2	true	Accepted	20934	63	104	202	6	11	false
+136	lam	1	1	1	true		1	true	Accepted	116754	222	true		1	true	Accepted	116754	222	1342	1342	79	79	true
+137	rec	3	3	3	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+138	rec	3	3	3	true		3	false	Accepted	47977	158	true		3	false	Accepted	60441	174	1021	1147	61	67	false
+139	lam	2	2	2	true		2	true	Accepted	27110	230	true		2	true	Accepted	27110	230	1164	1164	63	63	true
+140	rec	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+141	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	27201	85	0	354	0	22	false
+142	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	27349	105	0	478	0	26	false
+143	lam	1	1	1	true		1	true	Accepted	107281	217	true		1	true	Accepted	107281	217	1386	1386	80	80	true
+144	rec	2	2	2	true		2	false	Accepted	19351	67	true		2	false	Accepted	27195	81	269	368	17	22	false
+145	lam	1	1	1	true		1	true	Accepted	52423	289	true		1	true	Accepted	52423	289	1626	1626	91	91	true
+146	lam	1	1	1	true		1	true	Accepted	61693	168	true		1	true	Accepted	61693	168	917	917	56	56	true
+147	lam	1	1	1	true		1	true	Accepted	73783	235	true		1	true	Accepted	73783	235	1420	1420	78	78	true
+148	rec	1	1	1	true		1	true	Accepted	5426	65	true		1	true	Accepted	20645	77	160	230	10	14	false
+149	lam	2	2	2	true		2	true	Accepted	92863	250	true		2	true	Accepted	92863	250	1647	1647	94	94	true
+150	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	67105	156	0	988	0	57	false
+151	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	97918	342	0	2050	0	114	false
+152	rec	2	2	2	true		2	true	Accepted	20219	85	true		2	true	Accepted	28041	99	368	467	21	26	false
+153	lam	1	1	1	true		1	true	Accepted	287565	334	true		1	true	Accepted	287565	334	2265	2265	132	132	true
+154	lam	2	2	2	true		2	false	Accepted	20822	63	true		2	true	Accepted	20822	63	201	201	11	11	true
+155	lam	1	1	1	true		1	true	Accepted	30764	132	true		1	true	Accepted	30764	132	747	747	43	43	true
+156	lam	1	1	1	true		1	true	Accepted	86984	281	true		1	true	Accepted	86984	281	2041	2041	112	112	true
+157	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	76962	127	0	706	0	41	false
+158	lam	1	1	1	true		1	true	Accepted	290909	746	true		1	true	Accepted	290909	746	5369	5369	290	290	true
+159	lam	1	1	1	true		1	true	Accepted	24573	82	true		1	true	Accepted	24573	82	319	319	19	19	true
+160	lam	1	1	1	true		1	false	Accepted	28697	90	true		1	true	Accepted	28697	90	445	445	29	29	true
+161	rec	3	3	3	true		3	true	Accepted	262431	290	true		3	true	Accepted	271036	306	2372	2500	122	128	false
+162	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	64352	241	0	1412	0	77	false
+163	lam	2	2	2	true		2	true	Accepted	277323	664	true		2	true	Accepted	277323	664	4576	4576	242	242	true
+164	lam	1	1	1	true		1	true	Accepted	72710	273	true		1	true	Accepted	72710	273	1714	1714	94	94	true
+165	lam	1	1	1	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+166	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	25687	86	0	359	0	20	false
+167	lam	2	2	2	true		2	true	Accepted	109999	206	true		2	true	Accepted	109999	206	1272	1272	72	72	true
+168	lam	2	2	2	true		2	true	Accepted	174354	268	true		2	true	Accepted	174354	268	1784	1784	99	99	true
+169	lam	1	1	1	true		1	true	Accepted	180639	248	true		1	true	Accepted	180639	248	1648	1648	98	98	true
+170	lam	1	1	1	true		1	false	Accepted	38194	178	true		1	true	Accepted	38194	178	969	969	52	52	true
+171	lam	1	1	1	true		1	true	Accepted	87845	234	true		1	true	Accepted	87845	234	1490	1490	84	84	true
+172	lam	1	1	1	true		1	false	Accepted	69411	148	true		1	true	Accepted	69411	148	761	761	46	46	true
+173	rec	1	1	1	true		1	false	Accepted	75408	345	true		1	false	Accepted	81893	357	2004	2075	111	115	false
+174	lam	1	1	1	true		1	true	Accepted	75959	352	true		1	true	Accepted	75959	352	2035	2035	112	112	true
+175	lam	1	2	2	true		2	true	Accepted	259182	515	true		2	true	Accepted	259182	515	3619	3619	202	202	true
+176	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	39681	120	0	720	0	43	false
+177	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	25772	97	0	398	0	23	false
+178	lam	1	1	1	true		1	true	Accepted	41268	126	true		1	true	Accepted	41268	126	709	709	44	44	true
+179	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+180	rec	2	2	2	true		2	true	Accepted	88000	141	true		2	true	Accepted	98618	155	853	951	47	52	false
+181	lam	1	1	1	true		1	true	Accepted	305165	530	true		1	true	Accepted	305165	530	3900	3900	210	210	true
+182	lam	2	2	2	true		2	true	Accepted	269797	629	true		2	true	Accepted	269797	629	4524	4524	249	249	true
+183	lam	1	1	1	true		1	true	Accepted	77356	132	true		1	true	Accepted	77356	132	684	684	40	40	true
+184	lam	2	2	2	true		2	true	Accepted	75233	186	true		2	true	Accepted	75233	186	1083	1083	58	58	true
+185	lam	1	1	1	true		1	false	Accepted	29857	100	true		1	true	Accepted	29857	100	490	490	31	31	true
+186	rec	1	1	1	true		1	true	Accepted	31344	87	true		1	true	Accepted	37200	99	359	430	22	26	false
+187	lam	1	1	1	true		1	true	Accepted	44464	352	true		1	true	Accepted	44464	352	2039	2039	111	111	true
+188	rec	2	2	2	true		2	false	Accepted	5088	49	true		2	false	Accepted	21030	63	103	201	6	11	false
+189	lam	1	1	1	true		1	true	Accepted	105568	214	true		1	true	Accepted	105568	214	1315	1315	76	76	true
+190	lam	2	2	2	true		2	true	Accepted	155556	348	true		2	true	Accepted	155556	348	2205	2205	116	116	true
+191	rec	2	2	2	true		2	false	Accepted	5034	49	true		2	false	Accepted	20976	63	103	201	6	11	false
+192	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	350155	794	0	5661	0	301	false
+193	lam	2	2	2	true		2	true	Accepted	54529	102	true		2	true	Accepted	54529	102	503	503	28	28	true
+194	lam	1	1	1	true		1	true	Accepted	622513	642	true		1	true	Accepted	622513	642	5320	5320	313	313	true
+195	rec	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	54056	204	0	1166	0	60	false
+196	lam	2	2	2	true		2	true	Accepted	148530	177	true		2	true	Accepted	148530	177	1026	1026	60	60	true
+197	lam	1	1	1	true		1	false	Accepted	47618	82	true		1	true	Accepted	47618	82	319	319	20	20	true
+198	lam	1	1	1	true		1	true	Accepted	48191	162	true		1	true	Accepted	48191	162	920	920	52	52	true
+199	lam	1	1	1	true		1	false	Accepted	24903	82	true		1	true	Accepted	24903	82	319	319	19	19	true
+200	lam	2	2	2	true		2	false	Accepted	41088	117	true		2	true	Accepted	41088	117	618	618	36	36	true
+201	lam	1	1	1	true		1	false	Accepted	72612	312	true		1	true	Accepted	72612	312	1714	1714	94	94	true
+202	lam	1	1	1	true		1	false	Accepted	24083	79	true		1	true	Accepted	24083	79	291	291	18	18	true
+203	lam	1	1	1	true		1	false	Accepted	102891	164	true		1	true	Accepted	102891	164	938	938	54	54	true
+204	lam	1	1	2	true		2	true	Accepted	66182	270	true		2	true	Accepted	66182	270	1743	1743	94	94	true
+205	lam	1	1	1	true		1	true	Accepted	207840	633	true		1	true	Accepted	207840	633	4225	4225	231	231	true
+206	rec	3	3	3	true		3	true	Accepted	672251	775	true		3	true	Accepted	680650	792	6013	6145	319	325	false
+207	lam	2	2	2	true		2	true	Accepted	89826	115	true		2	true	Accepted	89826	115	466	466	25	25	true
+208	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+209	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	169375	324	0	2204	0	117	false
+210	lam	1	1	1	true		1	true	Accepted	177143	553	true		1	true	Accepted	177143	553	3688	3688	202	202	true
+211	lam	1	1	1	true		1	true	Accepted	204605	343	true		1	true	Accepted	204605	343	2229	2229	129	129	true
+212	lam	1	1	2	true		2	true	Accepted	33348	128	true		2	true	Accepted	33348	128	675	675	37	37	true
+213	lam	1	1	1	true		1	true	Accepted	83031	97	true		1	true	Accepted	83031	97	464	464	28	28	true
+214	lam	1	1	1	true		1	true	Accepted	93528	178	true		1	true	Accepted	93528	178	967	967	54	54	true
+215	rec	1	1	1	true		1	false	Accepted	29839	84	true		1	false	Accepted	35791	96	341	412	21	25	false
+216	lam	1	1	1	true		1	true	Accepted	115352	190	true		1	true	Accepted	115352	190	1007	1007	54	54	true
+217	rec	1	2	2	true		2	false	Accepted	4932	49	true		2	false	Accepted	20932	63	103	201	6	11	false
+218	lam	2	2	2	true		2	false	Accepted	57802	183	true		2	true	Accepted	57802	183	1056	1056	58	58	true
+219	rec	1	1	1	true		1	false	Accepted	18866	64	true		1	false	Accepted	25958	76	239	310	16	20	false
+220	lam	1	1	2	true		2	true	Accepted	27688	111	true		2	true	Accepted	27688	111	534	534	29	29	true
+221	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	134805	296	0	2022	0	113	false
+222	lam	3	3	3	true		3	true	Accepted	41265	270	true		3	true	Accepted	41265	270	1372	1372	73	73	true
+223	lam	1	1	1	true		1	true	Accepted	52887	375	true		1	true	Accepted	52887	375	2258	2258	123	123	true
+224	lam	1	1	1	true		1	false	Accepted	71342	248	true		1	true	Accepted	71342	248	1421	1421	76	76	true
+225	lam	1	1	1	true		1	true	Accepted	58186	160	true		1	true	Accepted	58186	160	956	956	56	56	true
+226	lam	2	2	2	true		2	true	Accepted	30991	133	true		2	true	Accepted	30991	133	736	736	40	40	true
+227	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	349509	994	0	6925	0	367	false
+228	lam	1	1	1	true		1	true	Accepted	80588	256	true		1	true	Accepted	80588	256	1646	1646	97	97	true
+229	rec	2	2	2	true		2	false	Accepted	19456	70	true		2	false	Accepted	27364	84	301	400	19	24	false
+230	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	75796	197	0	1118	0	61	false
+231	lam	1	2	2	true		2	false	Accepted	26677	98	true		2	true	Accepted	26677	98	466	466	26	26	true
+232	lam	1	1	1	true		1	true	Accepted	185493	572	true		1	true	Accepted	185493	572	3709	3709	204	204	true
+233	lam	1	1	1	true		1	true	Accepted	187975	546	true		1	true	Accepted	187975	546	3622	3622	204	204	true
+234	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	125229	500	0	3072	0	162	false
+235	lam	1	1	1	true		1	false	Accepted	75358	244	true		1	true	Accepted	75358	244	1483	1483	79	79	true
+236	rec	2	2	2	true		2	true	Accepted	44182	183	true		2	true	Accepted	55275	197	1239	1337	68	73	false
+237	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	39842	127	0	739	0	40	false
+238	lam	1	1	1	true		1	true	Accepted	168183	243	true		1	true	Accepted	168183	243	1647	1647	97	97	true
+239	lam	1	2	2	true		2	true	Accepted	115610	359	true		2	true	Accepted	115610	359	2339	2339	127	127	true
+240	lam	1	1	1	true		1	true	Accepted	884488	1041	true		1	true	Accepted	884488	1041	7654	7654	415	415	true
+241	lam	1	1	1	true		1	true	Accepted	46967	382	true		1	true	Accepted	46967	382	2227	2227	121	121	true
+242	lam	1	1	1	true		1	false	Accepted	67743	139	true		1	true	Accepted	67743	139	751	751	45	45	true
+243	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+244	lam	1	1	1	true		1	true	Accepted	70893	416	true		1	true	Accepted	70893	416	2579	2579	140	140	true
+245	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20617	66	0	173	0	10	false
+246	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+247	lam	1	1	1	true		1	true	Accepted	34929	138	true		1	true	Accepted	34929	138	763	763	47	47	true
+248	lam	2	2	2	true		2	true	Accepted	65101	373	true		2	true	Accepted	65101	373	2371	2371	128	128	true
+249	lam	1	1	1	true		1	true	Accepted	186860	538	true		1	true	Accepted	186860	538	3601	3601	204	204	true
+250	rec	2	2	2	true		2	false	Accepted	10299	84	true		2	false	Accepted	26323	98	368	466	21	26	false
+251	lam	1	1	1	true		1	true	Accepted	230732	571	true		1	true	Accepted	230732	571	3810	3810	203	203	true
+252	lam	1	1	1	true		1	true	Accepted	208302	266	true		1	true	Accepted	208302	266	1700	1700	98	98	true
+253	lam	1	1	1	true		1	true	Accepted	52305	318	true		1	true	Accepted	52305	318	1854	1854	104	104	true
+254	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	68215	137	0	733	0	44	false
+255	rec	1	1	1	true		1	false	Accepted	8918	76	true		1	false	Accepted	24092	88	280	350	17	21	false
+256	lam	1	1	1	true		1	true	Accepted	34214	316	true		1	true	Accepted	34214	316	1841	1841	99	99	true
+257	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+258	lam	1	1	1	true		1	true	Accepted	325250	426	true		1	true	Accepted	325250	426	3068	3068	176	176	true
+259	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	52107	196	0	1218	0	68	false
+260	lam	1	1	1	true		1	false	Accepted	24362	96	true		1	true	Accepted	24362	96	371	371	20	20	true
+261	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	68257	246	0	1510	0	80	false
+262	lam	3	3	3	true		3	false	Accepted	62422	193	true		3	true	Accepted	62422	193	1143	1143	64	64	true
+263	lam	2	2	2	true		2	true	Accepted	234263	413	true		2	true	Accepted	234263	413	2830	2830	156	156	true
+264	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	61358	111	0	568	0	32	false
+265	lam	1	1	1	true		1	false	Accepted	41035	115	true		1	true	Accepted	41035	115	590	590	37	37	true
+266	lam	1	1	1	true		1	false	Accepted	31884	110	true		1	true	Accepted	31884	110	582	582	35	35	true
+267	lam	1	1	1	true		1	true	Accepted	48013	77	true		1	true	Accepted	48013	77	319	319	21	21	true
+268	lam	1	1	1	true		1	false	Accepted	119113	119	true		1	true	Accepted	119113	119	577	577	35	35	true
+269	lam	1	1	1	true		1	false	Accepted	57185	193	true		1	true	Accepted	57185	193	1097	1097	62	62	true
+270	rec	2	2	2	true		2	true	Accepted	64791	87	true		2	true	Accepted	80814	101	406	504	23	28	false
+271	lam	1	1	1	true		1	true	Accepted	7138	59	true		1	true	Accepted	7138	59	193	193	13	13	true
+272	lam	2	2	2	true		2	true	Accepted	21515	72	true		2	true	Accepted	21515	72	229	229	12	12	true
+273	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+274	lam	1	1	1	true		1	true	Accepted	121144	319	true		1	true	Accepted	121144	319	2163	2163	123	123	true
+275	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+276	lam	2	2	2	true		2	false	Accepted	28558	118	true		2	true	Accepted	28558	118	602	602	32	32	true
+277	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	410826	676	0	5056	0	287	false
+278	lam	1	1	1	true		1	true	Accepted	221653	653	true		1	true	Accepted	221653	653	4348	4348	240	240	true
+279	lam	1	1	1	true		1	true	Accepted	64738	134	true		1	true	Accepted	64738	134	693	693	41	41	true
+280	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	41108	112	0	531	0	31	false
+281	lam	1	1	1	true		1	true	Accepted	161081	294	true		1	true	Accepted	161081	294	2060	2060	122	122	true
+282	lam	1	1	1	true		1	true	Accepted	327891	636	true		1	true	Accepted	327891	636	4072	4072	221	221	true
+283	lam	1	1	1	true		1	false	Accepted	74761	117	true		1	true	Accepted	74761	117	616	616	39	39	true
+284	lam	1	1	1	true		1	true	Accepted	177277	434	true		1	true	Accepted	177277	434	2664	2664	148	148	true
+285	lam	1	1	1	true		1	true	Accepted	32944	115	true		1	true	Accepted	32944	115	639	639	40	40	true
+287	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	473204	724	0	5469	0	291	false
+288	lam	1	1	1	true		1	true	Accepted	164947	349	true		1	true	Accepted	164947	349	2327	2327	125	125	true
+289	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	429250	536	0	3937	0	227	false
+290	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	40947	112	0	513	0	28	false
+291	lam	1	1	1	true		1	true	Accepted	193195	463	true		1	true	Accepted	193195	463	2952	2952	168	168	true
+292	rec	2	2	2	true		2	false	Accepted	28523	52	true		2	false	Accepted	44485	66	131	229	8	13	false
+293	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20617	66	0	173	0	10	false
+294	lam	1	1	1	true		1	false	Accepted	104462	129	true		1	true	Accepted	104462	129	598	598	35	35	true
+295	lam	1	1	1	true		1	true	Accepted	64393	162	true		1	true	Accepted	64393	162	877	877	53	53	true
+296	lam	1	1	1	true		1	true	Accepted	86933	235	true		1	true	Accepted	86933	235	1485	1485	82	82	true
+297	lam	1	1	1	true		1	false	Accepted	24682	82	true		1	true	Accepted	24682	82	319	319	19	19	true
+298	lam	2	2	2	true		2	true	Accepted	163600	567	true		2	true	Accepted	163600	567	3779	3779	204	204	true
+299	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	86090	206	0	1235	0	70	false
+300	lam	1	1	1	true		1	true	Accepted	137369	189	true		1	true	Accepted	137369	189	1082	1082	61	61	true
+301	lam	1	1	1	true		1	true	Accepted	35738	93	true		1	true	Accepted	35738	93	389	389	23	23	true
+302	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	117490	168	0	982	0	56	false
+303	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+304	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	41581	125	0	634	0	37	false
+305	lam	1	1	1	true		1	true	Accepted	162795	540	true		1	true	Accepted	162795	540	3609	3609	190	190	true
+306	lam	1	1	1	true		1	true	Accepted	53782	204	true		1	true	Accepted	53782	204	1233	1233	70	70	true
+307	lam	2	2	2	true		2	false	Accepted	24404	74	true		2	true	Accepted	24404	74	303	303	18	18	true
+308	lam	1	1	2	true		2	true	Accepted	23952	86	true		2	true	Accepted	23952	86	338	338	18	18	true
+309	lam	2	2	2	true		2	true	Accepted	104794	174	true		2	true	Accepted	104794	174	1014	1014	53	53	true
+310	lam	1	1	1	true		1	true	Accepted	74026	204	true		1	true	Accepted	74026	204	1239	1239	73	73	true
+311	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+312	lam	1	1	1	true		1	false	Accepted	29819	133	true		1	true	Accepted	29819	133	760	760	45	45	true
+313	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+314	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	79890	86	0	361	0	21	false
+315	rec	1	1	1	true		1	true	Accepted	32514	112	true		1	true	Accepted	38458	124	541	612	32	36	false
+316	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	53387	126	0	606	0	36	false
+317	lam	1	1	1	true		1	false	Accepted	21144	71	true		1	true	Accepted	21144	71	217	217	12	12	true
+318	lam	1	1	1	true		1	false	Accepted	98443	140	true		1	true	Accepted	98443	140	706	706	41	41	true
+319	lam	1	1	1	true		1	true	Accepted	108637	210	true		1	true	Accepted	108637	210	1262	1262	73	73	true
+320	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+321	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	36709	99	0	503	0	30	false
+322	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+323	lam	1	1	1	true		1	false	Accepted	24254	79	true		1	true	Accepted	24254	79	291	291	18	18	true
+324	lam	1	1	1	true		1	true	Accepted	135850	337	true		1	true	Accepted	135850	337	2280	2280	134	134	true
+325	lam	1	1	1	true		1	true	Accepted	112345	521	true		1	true	Accepted	112345	521	3550	3550	198	198	true
+326	lam	1	1	1	true		1	true	Accepted	69555	145	true		1	true	Accepted	69555	145	844	844	53	53	true
+327	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	287235	658	0	4958	0	261	false
+328	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+329	lam	1	1	1	true		1	false	Accepted	24301	79	true		1	true	Accepted	24301	79	291	291	18	18	true
+330	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	99042	562	0	3793	0	195	false
+331	lam	1	1	1	true		1	false	Accepted	67803	237	true		1	true	Accepted	67803	237	1573	1573	88	88	true
+332	lam	1	1	1	true		1	true	Accepted	143479	251	true		1	true	Accepted	143479	251	1513	1513	85	85	true
+333	rec	2	2	2	true		2	true	Accepted	5088	49	true		2	true	Accepted	21030	63	103	201	6	11	false
+334	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	51134	173	0	947	0	52	false
+335	lam	1	1	1	true		1	true	Accepted	36314	94	true		1	true	Accepted	36314	94	345	345	19	19	true
+336	lam	1	1	1	true		1	true	Accepted	91825	105	true		1	true	Accepted	91825	105	513	513	31	31	true
+337	lam	1	1	1	true		1	true	Accepted	35189	91	true		1	true	Accepted	35189	91	315	315	17	17	true
+338	lam	1	1	1	true		1	true	Accepted	58724	176	true		1	true	Accepted	58724	176	1031	1031	58	58	true
+339	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	21463	70	0	213	0	11	false
+340	lam	2	3	3	true		3	true	Accepted	101996	173	true		3	true	Accepted	101996	173	1159	1159	68	68	true
+341	lam	1	1	1	true		1	true	Accepted	292113	858	true		1	true	Accepted	292113	858	6257	6257	332	332	true
+343	lam	1	1	1	true		1	true	Accepted	96756	257	true		1	true	Accepted	96756	257	1806	1806	105	105	true
+344	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	350791	794	0	5736	0	307	false
+345	lam	1	1	1	true		1	true	Accepted	122542	186	true		1	true	Accepted	122542	186	1160	1160	71	71	true
+346	lam	1	1	1	true		1	false	Accepted	175459	568	true		1	true	Accepted	175459	568	3841	3841	209	209	true
+347	lam	1	1	1	true		1	true	Accepted	31988	290	true		1	true	Accepted	31988	290	1595	1595	87	87	true
+348	lam	1	1	1	true		1	true	Accepted	67563	167	true		1	true	Accepted	67563	167	943	943	56	56	true
+349	lam	1	1	1	true		1	true	Accepted	112838	157	true		1	true	Accepted	112838	157	930	930	54	54	true
+350	lam	1	1	1	true		1	true	Accepted	25008	91	true		1	true	Accepted	25008	91	386	386	23	23	true
+351	lam	1	1	1	true		1	true	Accepted	57919	82	true		1	true	Accepted	57919	82	323	323	20	20	true
+352	lam	2	2	2	true		2	true	Accepted	135890	281	true		2	true	Accepted	135890	281	1964	1964	109	109	true
+353	lam	1	1	1	true		1	false	Accepted	37243	107	true		1	true	Accepted	37243	107	515	515	32	32	true
+354	lam	1	1	1	true		1	true	Accepted	25248	77	true		1	true	Accepted	25248	77	320	320	21	21	true
+355	lam	2	2	2	true		2	true	Accepted	671522	925	true		2	true	Accepted	671522	925	7123	7123	384	384	true
+356	rec	1	3	3	true		3	false	Accepted	5013	50	true		3	false	Accepted	21556	66	115	241	6	12	false
+357	lam	1	1	1	true		1	false	Accepted	69314	349	true		1	true	Accepted	69314	349	1990	1990	109	109	true
+358	lam	1	1	1	true		1	true	Accepted	453037	913	true		1	true	Accepted	453037	913	6657	6657	365	365	true
+359	lam	1	1	1	true		1	false	Accepted	19939	60	true		1	true	Accepted	19939	60	161	161	10	10	true
+360	lam	1	1	1	true		1	true	Accepted	37776	111	true		1	true	Accepted	37776	111	505	505	29	29	true
+361	rec	3	3	3	true		3	true	Accepted	61382	164	true		3	true	Accepted	69613	180	1159	1286	66	72	false
+362	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+363	lam	1	1	1	true		1	true	Accepted	306303	742	true		1	true	Accepted	306303	742	5060	5060	270	270	true
+364	lam	1	1	1	true		1	true	Accepted	638630	1336	true		1	true	Accepted	638630	1336	10075	10075	541	541	true
+365	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	28228	109	0	514	0	30	false
+366	lam	1	1	1	true		1	true	Accepted	27488	102	true		1	true	Accepted	27488	102	488	488	30	30	true
+367	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	78424	418	0	2546	0	139	false
+368	lam	1	1	1	true		1	true	Accepted	23475	90	true		1	true	Accepted	23475	90	315	315	18	18	true
+369	lam	1	1	1	true		1	false	Accepted	27088	104	true		1	true	Accepted	27088	104	445	445	26	26	true
+370	lam	1	1	1	true		1	false	Accepted	40340	130	true		1	true	Accepted	40340	130	597	597	34	34	true
+371	lam	1	1	1	true		1	true	Accepted	118197	197	true		1	true	Accepted	118197	197	1096	1096	59	59	true
+372	lam	2	2	2	true		2	true	Accepted	321175	735	true		2	true	Accepted	321175	735	5492	5492	296	296	true
+373	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	60941	101	0	504	0	28	false
+374	lam	1	1	1	true		1	true	Accepted	58612	322	true		1	true	Accepted	58612	322	1713	1713	94	94	true
+375	lam	2	2	2	true		2	true	Accepted	35422	93	true		2	true	Accepted	35422	93	394	394	23	23	true
+376	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	103328	502	0	3156	0	178	false
+377	lam	2	2	2	true		2	true	Accepted	48726	342	true		2	true	Accepted	48726	342	2020	2020	111	111	true
+378	lam	1	1	1	true		1	true	Accepted	68482	435	true		1	true	Accepted	68482	435	2751	2751	149	149	true
+379	lam	1	1	1	true		1	true	Accepted	78732	282	true		1	true	Accepted	78732	282	1520	1520	83	83	true
+380	lam	1	1	2	true		2	true	Accepted	32073	123	true		2	true	Accepted	32073	123	629	629	35	35	true
+381	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+382	lam	2	2	2	true		2	true	Accepted	69532	422	true		2	true	Accepted	69532	422	2626	2626	138	138	true
+383	lam	1	1	1	true		1	true	Accepted	248174	728	true		1	true	Accepted	248174	728	5031	5031	274	274	true
+384	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+385	lam	1	1	1	true		1	true	Accepted	46538	178	true		1	true	Accepted	46538	178	1003	1003	58	58	true
+386	lam	2	2	2	true		2	true	Accepted	251633	582	true		2	true	Accepted	251633	582	4118	4118	226	226	true
+387	rec	1	1	1	true		1	false	Accepted	10890	94	true		1	false	Accepted	26207	106	482	552	28	32	false
+388	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	114382	368	0	2583	0	142	false
+390	lam	2	2	2	true		2	true	Accepted	100394	215	true		2	true	Accepted	100394	215	1394	1394	81	81	true
+391	lam	2	3	3	true		3	true	Accepted	281910	759	true		3	true	Accepted	281910	759	5469	5469	292	292	true
+392	lam	1	1	1	true		1	true	Accepted	63354	200	true		1	true	Accepted	63354	200	1078	1078	58	58	true
+393	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	113665	250	0	1564	0	87	false
+394	rec	2	2	2	true		2	true	Accepted	84131	289	true		2	true	Accepted	96507	303	2203	2301	119	124	false
+395	lam	1	1	1	true		1	true	Accepted	97079	227	true		1	true	Accepted	97079	227	1390	1390	82	82	true
+396	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	174952	385	0	3094	0	161	false
+397	lam	1	1	1	true		1	true	Accepted	111819	251	true		1	true	Accepted	111819	251	1508	1508	88	88	true
+398	lam	1	1	1	true		1	true	Accepted	399317	1106	true		1	true	Accepted	399317	1106	8506	8506	463	463	true
+399	lam	1	1	1	true		1	true	Accepted	77246	406	true		1	true	Accepted	77246	406	2427	2427	133	133	true
+400	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+401	lam	1	1	1	true		1	true	Accepted	129662	366	true		1	true	Accepted	129662	366	2535	2535	134	134	true
+402	lam	2	2	2	true		2	true	Accepted	65414	281	true		2	true	Accepted	65414	281	1485	1485	81	81	true
+403	lam	1	1	1	true		1	true	Accepted	355983	928	true		1	true	Accepted	355983	928	6740	6740	374	374	true
+404	lam	1	1	1	true		1	true	Accepted	190892	529	true		1	true	Accepted	190892	529	3474	3474	190	190	true
+405	rec	1	1	1	true		1	true	Accepted	21372	78	true		1	true	Accepted	28529	90	387	458	25	29	false
+406	rec	1	1	1	true		1	false	Accepted	9776	79	true		1	false	Accepted	25007	91	316	386	19	23	false
+407	lam	1	1	1	true		1	true	Accepted	89419	129	true		1	true	Accepted	89419	129	688	688	42	42	true
+408	lam	1	1	1	true		1	true	Accepted	105069	176	true		1	true	Accepted	105069	176	1036	1036	58	58	true
+409	lam	1	1	1	true		1	false	Accepted	43606	144	true		1	true	Accepted	43606	144	731	731	43	43	true
+410	lam	1	1	1	true		1	true	Accepted	150262	163	true		1	true	Accepted	150262	163	997	997	56	56	true
+411	lam	2	2	2	true		2	false	Accepted	28889	104	true		2	true	Accepted	28889	104	522	522	30	30	true
+412	lam	1	1	1	true		1	false	Accepted	23523	71	true		1	true	Accepted	23523	71	263	263	17	17	true
+413	lam	1	1	1	true		1	false	Accepted	46952	82	true		1	true	Accepted	46952	82	319	319	20	20	true
+414	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	25012	83	0	332	0	19	false
+415	lam	1	1	1	true		1	false	Accepted	56979	418	true		1	true	Accepted	56979	418	2590	2590	139	139	true
+416	lam	1	1	1	true		1	true	Accepted	143059	493	true		1	true	Accepted	143059	493	3311	3311	189	189	true
+417	lam	1	1	1	true		1	true	Accepted	432533	461	true		1	true	Accepted	432533	461	3258	3258	183	183	true
+418	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+419	lam	1	1	1	true		1	true	Accepted	215086	612	true		1	true	Accepted	215086	612	4734	4734	259	259	true
+420	lam	1	1	1	true		1	true	Accepted	185040	423	true		1	true	Accepted	185040	423	2921	2921	171	171	true
+421	lam	2	2	2	true		2	true	Accepted	96709	168	true		2	true	Accepted	96709	168	1018	1018	62	62	true
+422	lam	1	1	1	true		1	true	Accepted	27471	102	true		1	true	Accepted	27471	102	488	488	30	30	true
+423	lam	1	1	1	true		1	false	Accepted	24222	79	true		1	true	Accepted	24222	79	291	291	18	18	true
+424	lam	1	1	1	true		1	true	Accepted	86639	201	true		1	true	Accepted	86639	201	1297	1297	71	71	true
+425	lam	1	1	1	true		1	true	Accepted	114951	221	true		1	true	Accepted	114951	221	1532	1532	92	92	true
+426	lam	1	1	1	true		1	true	Accepted	57542	165	true		1	true	Accepted	57542	165	867	867	50	50	true
+428	lam	1	1	1	true		1	true	Accepted	129009	214	true		1	true	Accepted	129009	214	1236	1236	70	70	true
+429	lam	1	1	1	true		1	false	Accepted	68374	400	true		1	true	Accepted	68374	400	2523	2523	140	140	true
+430	lam	1	1	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	154337	360	0	2420	0	128	false
+431	lam	1	1	1	true		1	true	Accepted	50242	122	true		1	true	Accepted	50242	122	627	627	37	37	true
+432	lam	1	1	1	true		1	true	Accepted	28844	90	true		1	true	Accepted	28844	90	444	444	29	29	true
+433	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	251511	499	0	3687	0	207	false
+434	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	234247	361	0	2577	0	142	false
+435	lam	1	1	2	true		2	true	Accepted	42982	170	true		2	true	Accepted	42982	170	967	967	51	51	true
+436	lam	1	1	1	true		1	true	Accepted	48248	85	true		1	true	Accepted	48248	85	347	347	21	21	true
+437	lam	1	1	1	true		1	true	Accepted	19894	60	true		1	true	Accepted	19894	60	161	161	10	10	true
+438	lam	1	1	1	true		1	false	Accepted	81342	110	true		1	true	Accepted	81342	110	516	516	29	29	true
+439	lam	1	1	1	true		1	true	Accepted	104457	388	true		1	true	Accepted	104457	388	2465	2465	141	141	true
+440	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+441	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+442	lam	1	2	2	true		2	false	Accepted	52197	119	true		2	true	Accepted	52197	119	594	594	36	36	true
+443	lam	2	2	2	true		2	true	Accepted	87739	147	true		2	true	Accepted	87739	147	884	884	52	52	true
+444	lam	1	1	1	true		1	true	Accepted	147743	437	true		1	true	Accepted	147743	437	3135	3135	170	170	true
+445	lam	1	1	1	true		1	true	Accepted	342319	896	true		1	true	Accepted	342319	896	6309	6309	338	338	true
+446	lam	1	1	1	true		1	true	Accepted	209196	326	true		1	true	Accepted	209196	326	2188	2188	128	128	true
+447	lam	1	1	1	true		1	true	Accepted	20178	68	true		1	true	Accepted	20178	68	189	189	11	11	true
+448	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	181307	472	0	2857	0	155	false
+449	lam	1	1	1	true		1	true	Accepted	166287	223	true		1	true	Accepted	166287	223	1466	1466	85	85	true
+450	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	74424	250	0	1630	0	86	false
+451	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+452	lam	1	1	1	true		1	false	Accepted	75141	107	true		1	true	Accepted	75141	107	521	521	32	32	true
+453	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	105745	203	0	1241	0	72	false
+454	lam	1	1	1	true		1	true	Accepted	121753	268	true		1	true	Accepted	121753	268	1939	1939	113	113	true
+455	lam	1	1	1	true		1	true	Accepted	37845	224	true		1	true	Accepted	37845	224	1283	1283	67	67	true
+456	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	431454	1096	0	8162	0	440	false
+457	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	66673	146	0	830	0	46	false
+458	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+459	lam	1	1	1	true		1	true	Accepted	289316	391	true		1	true	Accepted	289316	391	2749	2749	154	154	true
+460	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	20711	67	0	185	0	10	false
+461	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	28705	107	0	530	0	32	false
+463	lam	1	1	1	true		1	true	Accepted	213729	1075	true		1	true	Accepted	213729	1075	7859	7859	420	420	true
+464	lam	1	1	1	true		1	true	Accepted	112894	233	true		1	true	Accepted	112894	233	1484	1484	87	87	true
+465	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	75963	66	0	231	0	13	false
+466	lam	1	1	1	true		1	false	Accepted	104663	138	true		1	true	Accepted	104663	138	848	848	50	50	true
+467	lam	2	2	2	true		2	true	Accepted	183630	373	true		2	true	Accepted	183630	373	2640	2640	155	155	true
+469	lam	1	1	1	true		1	true	Accepted	156496	600	true		1	true	Accepted	156496	600	3921	3921	214	214	true
+470	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	37329	165	0	859	0	44	false
+471	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+472	rec	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	false	Accepted	56505	306	0	1649	0	89	false
+473	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+474	lam	2	2	2	true		2	true	Accepted	133315	349	true		2	true	Accepted	133315	349	2179	2179	118	118	true
+475	lam	1	1	2	true		2	true	Accepted	37006	100	true		2	true	Accepted	37006	100	401	401	23	23	true
+476	lam	1	1	2	true		2	true	Accepted	31982	156	true		2	true	Accepted	31982	156	868	868	46	46	true
+477	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	20781	67	0	185	0	10	false
+478	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	58192	141	0	705	0	40	false
+479	rec	3	3	3	true		3	true	Accepted	72289	167	true		3	true	Accepted	80738	183	1033	1160	57	63	false
+480	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+481	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	46850	158	0	799	0	43	false
+482	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	248164	824	0	6320	0	339	false
+483	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	25761	86	0	359	0	20	false
+484	rec	1	1	1	true		1	true	Accepted	28363	73	true		1	true	Accepted	34240	85	279	350	18	22	false
+485	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20546	66	0	173	0	10	false
+486	lam	1	1	1	true		1	true	Accepted	208629	371	true		1	true	Accepted	208629	371	2499	2499	144	144	true
+487	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	90892	184	0	1267	0	67	false
+488	lam	1	1	1	true		1	false	Accepted	95986	241	true		1	true	Accepted	95986	241	1573	1573	93	93	true
+489	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+490	lam	2	2	2	true		2	false	Accepted	73394	134	true		2	true	Accepted	73394	134	619	619	33	33	true
+491	lam	1	1	1	true		1	false	Accepted	26627	103	true		1	true	Accepted	26627	103	454	454	26	26	true
+493	lam	2	2	2	true		2	true	Accepted	105765	111	true		2	true	Accepted	105765	111	598	598	37	37	true
+494	lam	1	1	1	true		1	true	Accepted	425451	801	true		1	true	Accepted	425451	801	5491	5491	303	303	true
+495	lam	1	1	1	true		1	false	Accepted	24710	109	true		1	true	Accepted	24710	109	467	467	26	26	true
+496	lam	1	1	1	true		1	false	Accepted	58970	164	true		1	true	Accepted	58970	164	962	962	55	55	true
+497	lam	1	1	1	true		1	false	Accepted	20843	68	true		1	true	Accepted	20843	68	189	189	11	11	true
+499	lam	1	1	1	true		1	true	Accepted	115505	404	true		1	true	Accepted	115505	404	2371	2371	128	128	true
+500	lam	1	1	1	true		1	false	Accepted	24083	79	true		1	true	Accepted	24083	79	291	291	18	18	true
+501	lam	1	1	1	true		1	true	Accepted	63957	124	true		1	true	Accepted	63957	124	662	662	38	38	true
+502	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	28060	84	0	400	0	24	false
+503	lam	1	1	1	true		1	true	Accepted	114992	230	true		1	true	Accepted	114992	230	1409	1409	81	81	true
+504	lam	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+505	lam	1	1	1	true		1	true	Accepted	107423	172	true		1	true	Accepted	107423	172	1014	1014	61	61	true
+507	lam	2	2	2	true		2	true	Accepted	5088	49	true		2	true	Accepted	5088	49	103	103	6	6	true
+508	lam	1	1	1	true		1	true	Accepted	95760	97	true		1	true	Accepted	95760	97	419	419	26	26	true
+509	lam	2	2	2	true		2	false	Accepted	135632	186	true		2	true	Accepted	135632	186	1175	1175	71	71	true
+510	lam	1	1	1	true		1	true	Accepted	569505	953	true		1	true	Accepted	569505	953	6925	6925	391	391	true
+511	lam	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+512	lam	2	2	2	true		2	false	Accepted	62223	137	true		2	true	Accepted	62223	137	683	683	38	38	true
+513	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	57926	417	0	2418	0	130	false
+514	rec	1	1	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	83784	376	0	2205	0	114	false
+515	rec	1	1	1	true		1	false	Accepted	26696	95	true		1	false	Accepted	36735	107	426	496	25	29	false
+516	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20617	66	0	173	0	10	false
+517	lam	1	1	1	true		1	false	Accepted	129664	210	true		1	true	Accepted	129664	210	1353	1353	82	82	true
+518	lam	2	2	2	true		2	true	Accepted	92269	395	true		2	true	Accepted	92269	395	2382	2382	133	133	true
+519	lam	1	1	1	true		1	true	Accepted	60568	169	true		1	true	Accepted	60568	169	930	930	51	51	true
+520	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	30281	95	0	502	0	31	false
+521	lam	1	1	1	true		1	true	Accepted	31280	246	true		1	true	Accepted	31280	246	1254	1254	70	70	true
+522	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	242931	313	0	2210	0	123	false
+523	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	98865	214	0	1306	0	71	false
+524	lam	1	1	2	true		2	true	Accepted	24093	94	true		2	true	Accepted	24093	94	354	354	19	19	true
+525	lam	1	1	1	true		1	false	Accepted	169921	283	true		1	true	Accepted	169921	283	1992	1992	123	123	true
+526	lam	1	1	1	true		1	true	Accepted	106795	456	true		1	true	Accepted	106795	456	2824	2824	156	156	true
+527	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	65229	322	0	1809	0	99	false
+528	lam	1	1	1	true		1	true	Accepted	7327	59	true		1	true	Accepted	7327	59	193	193	13	13	true
+529	lam	1	1	1	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+530	lam	1	1	1	true		1	false	Accepted	31947	144	true		1	true	Accepted	31947	144	761	761	43	43	true
+531	lam	1	1	1	true		1	true	Accepted	60924	96	true		1	true	Accepted	60924	96	417	417	25	25	true
+532	lam	1	1	1	true		1	true	Accepted	45889	128	true		1	true	Accepted	45889	128	718	718	45	45	true
+533	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	55839	66	0	231	0	13	false
+534	lam	1	1	1	true		1	true	Accepted	60464	127	true		1	true	Accepted	60464	127	660	660	41	41	true
+535	lam	2	2	2	true		2	true	Accepted	53584	197	true		2	true	Accepted	53584	197	1141	1141	66	66	true
+536	lam	2	2	2	true		2	true	Accepted	161265	227	true		2	true	Accepted	161265	227	1481	1481	86	86	true
+537	lam	1	1	1	true		1	true	Accepted	413894	1021	true		1	true	Accepted	413894	1021	7667	7667	410	410	true
+538	lam	1	1	1	true		1	false	Accepted	44505	149	true		1	true	Accepted	44505	149	777	777	45	45	true
+539	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	38444	122	0	654	0	37	false
+540	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	25880	98	0	410	0	23	false
+541	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	24533	74	0	303	0	18	false
+542	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	67901	284	0	1959	0	105	false
+543	lam	1	1	1	true		1	true	Accepted	118339	238	true		1	true	Accepted	118339	238	1341	1341	75	75	true
+544	lam	1	1	1	true		1	true	Accepted	245423	761	true		1	true	Accepted	245423	761	5384	5384	294	294	true
+545	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+546	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	31044	133	0	766	0	43	false
+547	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	27905	108	0	503	0	30	false
+548	lam	1	1	1	true		1	true	Accepted	40354	118	true		1	true	Accepted	40354	118	636	636	37	37	true
+549	lam	1	1	1	true		1	false	Accepted	24764	82	true		1	true	Accepted	24764	82	319	319	19	19	true
+550	lam	1	1	1	true		1	false	Accepted	27150	104	true		1	true	Accepted	27150	104	444	444	26	26	true
+551	rec	2	2	2	true		2	false	Accepted	4934	49	true		2	false	Accepted	20934	63	104	202	6	11	false
+552	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	114087	292	0	2053	0	109	false
+553	lam	1	1	1	true		1	false	Accepted	76849	328	true		1	true	Accepted	76849	328	1977	1977	107	107	true
+554	lam	2	2	2	true		2	true	Accepted	89298	140	true		2	true	Accepted	89298	140	806	806	49	49	true
+555	lam	2	2	2	true		2	true	Accepted	198996	384	true		2	true	Accepted	198996	384	2793	2793	156	156	true
+556	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	80719	89	0	389	0	22	false
+557	lam	2	2	2	true		2	true	Accepted	63140	121	true		2	true	Accepted	63140	121	632	632	34	34	true
+558	lam	1	1	1	true		1	true	Accepted	38350	125	true		1	true	Accepted	38350	125	522	522	29	29	true
+559	lam	1	1	1	true		1	true	Accepted	147864	255	true		1	true	Accepted	147864	255	1656	1656	96	96	true
+560	lam	1	1	1	true		1	true	Accepted	207117	332	true		1	true	Accepted	207117	332	2356	2356	140	140	true
+561	lam	1	1	1	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+562	lam	1	1	1	true		1	true	Accepted	45861	152	true		1	true	Accepted	45861	152	787	787	43	43	true
+563	lam	1	1	1	true		1	false	Accepted	27115	104	true		1	true	Accepted	27115	104	444	444	26	26	true
+564	rec	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	36123	161	0	811	0	42	false
+565	lam	1	1	1	true		1	true	Accepted	242697	905	true		1	true	Accepted	242697	905	6463	6463	341	341	true
+566	lam	1	2	2	true		2	false	Accepted	49712	91	true		2	true	Accepted	49712	91	465	465	29	29	true
+567	lam	3	3	3	true		3	false	Accepted	27393	105	true		3	true	Accepted	27393	105	478	478	26	26	true
+568	lam	2	2	2	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+569	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+570	lam	1	1	1	true		1	true	Accepted	95114	196	true		1	true	Accepted	95114	196	1175	1175	68	68	true
+571	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	24921	83	0	331	0	19	false
+572	lam	1	1	1	true		1	false	Accepted	44231	188	true		1	true	Accepted	44231	188	1106	1106	59	59	true
+574	lam	1	1	1	true		1	false	Accepted	26709	102	true		1	true	Accepted	26709	102	428	428	25	25	true
+575	lam	1	1	2	true		2	true	Accepted	37072	106	true		2	true	Accepted	37072	106	455	455	26	26	true
+576	lam	1	1	1	true		1	true	Accepted	50317	166	true		1	true	Accepted	50317	166	860	860	48	48	true
+577	lam	1	1	1	true		1	true	Accepted	119726	217	true		1	true	Accepted	119726	217	1274	1274	72	72	true
+578	rec	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	83537	194	0	1005	0	55	false
+579	rec	1	1	1	true		1	true	Accepted	42588	149	true		1	true	Accepted	53959	161	841	911	48	52	false
+580	lam	1	1	1	true		1	true	Accepted	24688	91	true		1	true	Accepted	24688	91	386	386	23	23	true
+581	lam	1	1	2	true		2	true	Accepted	65861	191	true		2	true	Accepted	65861	191	1251	1251	72	72	true
+582	lam	1	1	1	true		1	false	Accepted	30782	105	true		1	true	Accepted	30782	105	536	536	33	33	true
+583	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	25871	98	0	410	0	23	false
+584	lam	2	2	2	true		2	false	Accepted	82232	125	true		2	true	Accepted	82232	125	639	639	35	35	true
+585	lam	2	3	3	true		3	false	Accepted	28375	109	true		3	true	Accepted	28375	109	512	512	30	30	true
+586	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	81361	196	0	1123	0	65	false
+588	lam	1	1	1	true		1	true	Accepted	77600	209	true		1	true	Accepted	77600	209	1198	1198	67	67	true
+589	lam	1	1	1	true		1	true	Accepted	98798	213	true		1	true	Accepted	98798	213	1340	1340	76	76	true
+590	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+591	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	21534	70	0	213	0	11	false
+592	lam	2	2	2	true		2	false	Accepted	35792	91	true		2	true	Accepted	35792	91	374	374	22	22	true
+593	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+594	lam	1	1	1	true		1	true	Accepted	23523	71	true		1	true	Accepted	23523	71	263	263	17	17	true
+595	lam	2	2	2	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+597	lam	1	1	1	true		1	true	Accepted	113997	178	true		1	true	Accepted	113997	178	1021	1021	53	53	true
+598	lam	1	1	1	true		1	false	Accepted	38982	125	true		1	true	Accepted	38982	125	660	660	41	41	true
+599	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	214956	488	0	3535	0	188	false
+600	lam	1	1	1	true		1	true	Accepted	95728	443	true		1	true	Accepted	95728	443	2783	2783	158	158	true
+601	lam	1	1	1	true		1	false	Accepted	104832	184	true		1	true	Accepted	104832	184	1171	1171	70	70	true
+602	lam	1	1	1	true		1	true	Accepted	274103	651	true		1	true	Accepted	274103	651	4433	4433	247	247	true
+603	lam	1	1	1	true		1	true	Accepted	92737	356	true		1	true	Accepted	92737	356	2043	2043	109	109	true
+604	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+605	lam	2	2	2	true		2	true	Accepted	118437	288	true		2	true	Accepted	118437	288	1860	1860	99	99	true
+606	lam	1	1	1	true		1	true	Accepted	237129	895	true		1	true	Accepted	237129	895	6805	6805	367	367	true
+607	lam	2	2	3	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+608	lam	1	1	1	true		1	false	Accepted	27115	105	true		1	true	Accepted	27115	105	456	456	26	26	true
+609	lam	1	1	1	true		1	false	Accepted	93887	136	true		1	true	Accepted	93887	136	754	754	44	44	true
+610	rec	2	2	2	true		2	true	Accepted	52230	188	true		2	true	Accepted	64623	202	1227	1325	66	71	false
+611	lam	1	1	1	true		1	false	Accepted	46942	230	true		1	true	Accepted	46942	230	1444	1444	80	80	true
+612	rec	2	2	2	true		2	true	Accepted	10532	84	true		2	true	Accepted	26511	98	368	466	21	26	false
+613	lam	1	1	1	true		1	true	Accepted	69263	241	true		1	true	Accepted	69263	241	1376	1376	75	75	true
+614	lam	2	2	2	true		2	true	Accepted	35346	266	true		2	true	Accepted	35346	266	1437	1437	80	80	true
+615	lam	1	1	1	true		1	false	Accepted	35333	149	true		1	true	Accepted	35333	149	864	864	49	49	true
+616	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	74487	124	0	753	0	46	false
+617	lam	1	1	1	true		1	true	Accepted	74679	227	true		1	true	Accepted	74679	227	1397	1397	81	81	true
+618	lam	1	1	1	true		1	true	Accepted	323181	723	true		1	true	Accepted	323181	723	5075	5075	275	275	true
+619	lam	1	1	1	true		1	false	Accepted	24158	79	true		1	true	Accepted	24158	79	291	291	18	18	true
+620	lam	1	1	1	true		1	true	Accepted	171306	259	true		1	true	Accepted	171306	259	1629	1629	97	97	true
+621	lam	1	1	1	true		1	true	Accepted	24711	82	true		1	true	Accepted	24711	82	319	319	19	19	true
+622	lam	1	1	1	true		1	true	Accepted	29498	94	true		1	true	Accepted	29498	94	420	420	26	26	true
+623	lam	1	1	1	true		1	true	Accepted	138319	335	true		1	true	Accepted	138319	335	2119	2119	116	116	true
+624	lam	1	1	1	true		1	true	Accepted	45979	152	true		1	true	Accepted	45979	152	824	824	48	48	true
+625	lam	1	1	1	true		1	true	Accepted	102462	502	true		1	true	Accepted	102462	502	3263	3263	175	175	true
+626	rec	2	2	2	true		2	true	Accepted	76027	69	true		2	true	Accepted	86773	83	203	301	12	17	false
+627	rec	2	2	2	true		2	false	Accepted	19572	70	true		2	false	Accepted	27440	84	301	400	19	24	false
+628	lam	1	1	1	true		1	false	Accepted	27471	102	true		1	true	Accepted	27471	102	488	488	30	30	true
+629	lam	1	1	1	true		1	true	Accepted	99381	142	true		1	true	Accepted	99381	142	716	716	42	42	true
+630	lam	1	1	1	true		1	true	Accepted	112280	392	true		1	true	Accepted	112280	392	2404	2404	132	132	true
+631	lam	1	1	1	true		1	true	Accepted	182983	449	true		1	true	Accepted	182983	449	2929	2929	166	166	true
+632	lam	1	1	1	true		1	true	Accepted	250477	464	true		1	true	Accepted	250477	464	3738	3738	207	207	true
+633	lam	2	2	2	true		2	false	Accepted	29916	122	true		2	true	Accepted	29916	122	636	636	36	36	true
+634	rec	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+635	lam	2	2	2	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+636	lam	1	1	1	true		1	true	Accepted	92177	213	true		1	true	Accepted	92177	213	1284	1284	75	75	true
+637	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	58878	141	0	822	0	48	false
+638	rec	1	1	1	true		1	false	Accepted	4748	48	true		1	false	Accepted	19894	60	91	161	6	10	false
+639	lam	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+640	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+641	lam	1	1	1	true		1	false	Accepted	25372	90	true		1	true	Accepted	25372	90	394	394	25	25	true
+642	lam	1	1	1	true		1	true	Accepted	26496	103	true		1	true	Accepted	26496	103	454	454	26	26	true
+643	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	42866	139	0	706	0	40	false
+644	lam	1	1	1	true		1	false	Accepted	98729	137	true		1	true	Accepted	98729	137	748	748	46	46	true
+645	lam	1	1	1	true		1	true	Accepted	64933	128	true		1	true	Accepted	64933	128	590	590	33	33	true
+646	rec	2	2	2	true		2	false	Accepted	19622	70	true		2	false	Accepted	27544	84	301	400	19	24	false
+647	lam	1	1	1	true		1	false	Accepted	24592	82	true		1	true	Accepted	24592	82	319	319	19	19	true
+648	lam	1	1	1	true		1	false	Accepted	77776	203	true		1	true	Accepted	77776	203	1163	1163	65	65	true
+649	lam	1	2	2	true		2	false	Accepted	23457	89	true		2	true	Accepted	23457	89	311	311	17	17	true
+650	lam	2	2	2	true		2	false	Accepted	40629	128	true		2	true	Accepted	40629	128	604	604	33	33	true
+651	lam	1	1	1	true		1	false	Accepted	39735	126	true		1	true	Accepted	39735	126	658	658	37	37	true
+652	rec	1	1	1	true		1	true	Accepted	180751	454	true		1	true	Accepted	187644	466	3136	3214	175	179	false
+653	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+654	lam	1	1	1	true		1	true	Accepted	39254	122	true		1	true	Accepted	39254	122	586	586	35	35	true
+655	lam	1	1	1	true		1	false	Accepted	43049	139	true		1	true	Accepted	43049	139	756	756	45	45	true
+656	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20976	63	0	201	0	11	false
+657	lam	2	2	2	true		2	true	Accepted	1004683	978	true		2	true	Accepted	1004683	978	6800	6800	372	372	true
+658	rec	2	2	2	true		2	true	Accepted	4934	49	true		2	true	Accepted	20934	63	104	202	6	11	false
+659	lam	2	2	2	true		2	true	Accepted	100446	397	true		2	true	Accepted	100446	397	2370	2370	131	131	true
+660	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	168461	354	0	2544	0	137	false
+661	lam	1	1	1	true		1	true	Accepted	79109	143	true		1	true	Accepted	79109	143	729	729	44	44	true
+662	lam	2	2	2	true		2	true	Accepted	56215	172	true		2	true	Accepted	56215	172	899	899	48	48	true
+663	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+664	lam	2	2	2	true		2	true	Accepted	143390	528	true		2	true	Accepted	143390	528	3600	3600	193	193	true
+665	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+666	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+667	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	152904	342	0	2161	0	120	false
+668	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	44539	143	0	802	0	44	false
+669	rec	1	1	1	true		1	false	Accepted	50806	118	true		1	false	Accepted	61481	130	589	659	35	39	false
+670	lam	2	2	2	true		2	true	Accepted	20934	63	true		2	true	Accepted	20934	63	201	201	11	11	true
+671	lam	1	1	1	true		1	false	Accepted	25008	91	true		1	true	Accepted	25008	91	386	386	23	23	true
+672	lam	1	1	1	true		1	true	Accepted	26030	79	true		1	true	Accepted	26030	79	342	342	22	22	true
+673	lam	1	1	1	true		1	false	Accepted	131197	238	true		1	true	Accepted	131197	238	1419	1419	80	80	true
+674	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+675	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	140434	303	0	2438	0	130	false
+676	rec	1	2	2	true		2	false	Accepted	7587	60	true		2	false	Accepted	23538	74	205	303	13	18	false
+677	rec	1	1	1	true		1	false	Accepted	19290	67	true		1	false	Accepted	26450	79	271	342	18	22	false
+679	lam	1	1	1	true		1	true	Accepted	55991	175	true		1	true	Accepted	55991	175	997	997	59	59	true
+680	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+681	rec	3	3	3	true		3	false	Accepted	5013	50	true		3	false	Accepted	21556	66	115	241	6	12	false
+682	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	25770	97	0	398	0	23	false
+684	rec	3	3	3	true		3	true	Accepted	30110	120	true		3	true	Accepted	41611	136	657	783	35	41	false
+685	lam	1	1	1	true		1	true	Accepted	106725	284	true		1	true	Accepted	106725	284	1797	1797	102	102	true
+686	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	25268	80	0	305	0	19	false
+687	rec	2	2	2	true		2	true	Accepted	51341	142	true		2	true	Accepted	58663	156	868	968	51	56	false
+688	lam	1	1	2	true		2	true	Accepted	86046	109	true		2	true	Accepted	86046	109	580	580	35	35	true
+689	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	175235	409	0	2866	0	149	false
+690	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+691	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	100233	149	0	854	0	50	false
+692	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	95084	271	0	1588	0	85	false
+693	rec	1	1	1	true		1	false	Accepted	29742	84	true		1	false	Accepted	35692	96	341	412	21	25	false
+694	lam	1	1	1	true		1	true	Accepted	49118	93	true		1	true	Accepted	49118	93	421	421	27	27	true
+695	lam	1	1	2	true		2	true	Accepted	25630	84	true		2	true	Accepted	25630	84	330	330	19	19	true
+696	lam	1	1	1	true		1	false	Accepted	67696	213	true		1	true	Accepted	67696	213	1394	1394	79	79	true
+697	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	108740	166	0	969	0	56	false
+698	rec	2	2	2	true		2	true	Accepted	119320	207	true		2	true	Accepted	130844	221	1484	1582	82	87	false
+699	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	198389	279	0	2120	0	112	false
+700	lam	1	1	1	true		1	true	Accepted	68104	239	true		1	true	Accepted	68104	239	1385	1385	74	74	true
+701	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	42366	132	0	622	0	33	false
+702	lam	1	1	1	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+703	lam	1	1	1	true		1	true	Accepted	173789	329	true		1	true	Accepted	173789	329	2278	2278	131	131	true
+704	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	78032	117	0	621	0	37	false
+705	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	292093	560	0	4285	0	221	false
+706	lam	1	1	1	true		1	true	Accepted	68687	361	true		1	true	Accepted	68687	361	2090	2090	114	114	true
+707	lam	1	1	1	true		1	true	Accepted	107764	204	true		1	true	Accepted	107764	204	1204	1204	65	65	true
+708	lam	1	1	1	true		1	true	Accepted	88893	403	true		1	true	Accepted	88893	403	2340	2340	128	128	true
+710	lam	1	1	1	true		1	true	Accepted	141528	289	true		1	true	Accepted	141528	289	1802	1802	101	101	true
+711	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	144368	357	0	2452	0	136	false
+712	lam	1	1	1	true		1	false	Accepted	111014	137	true		1	true	Accepted	111014	137	774	774	47	47	true
+713	lam	1	1	1	true		1	true	Accepted	122493	177	true		1	true	Accepted	122493	177	1042	1042	61	61	true
+714	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	173060	366	0	2582	0	140	false
+715	lam	2	2	3	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+716	lam	1	1	1	true		1	true	Accepted	113971	143	true		1	true	Accepted	113971	143	742	742	44	44	true
+717	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	287055	428	0	3097	0	170	false
+718	lam	2	2	2	true		2	true	Accepted	542253	793	true		2	true	Accepted	542253	793	5510	5510	288	288	true
+719	lam	1	1	1	true		1	true	Accepted	1099663	1275	true		1	true	Accepted	1099663	1275	9556	9556	534	534	true
+720	lam	2	2	2	true		2	true	Accepted	173336	264	true		2	true	Accepted	173336	264	1736	1736	99	99	true
+722	rec	1	1	3	false	Outside(Kind)	0	false	declined	0	0	true		3	false	Accepted	47705	162	0	851	0	44	false
+723	lam	1	1	1	true		1	true	Accepted	452582	1095	true		1	true	Accepted	452582	1095	8159	8159	437	437	true
+724	lam	2	2	2	true		2	true	Accepted	60920	148	true		2	true	Accepted	60920	148	809	809	44	44	true
+725	lam	1	1	1	true		1	true	Accepted	47335	155	true		1	true	Accepted	47335	155	816	816	45	45	true
+726	lam	1	1	1	true		1	true	Accepted	245499	574	true		1	true	Accepted	245499	574	3991	3991	212	212	true
+727	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	139403	365	0	2566	0	147	false
+728	lam	1	1	1	true		1	false	Accepted	56671	216	true		1	true	Accepted	56671	216	1242	1242	69	69	true
+729	lam	1	1	1	true		1	true	Accepted	70336	265	true		1	true	Accepted	70336	265	1751	1751	99	99	true
+730	lam	1	1	1	true		1	true	Accepted	105090	158	true		1	true	Accepted	105090	158	873	873	52	52	true
+731	lam	1	1	1	true		1	false	Accepted	20715	68	true		1	true	Accepted	20715	68	189	189	11	11	true
+732	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	41752	259	0	1405	0	77	false
+733	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	537801	901	0	6426	0	346	false
+734	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	77571	153	0	947	0	52	false
+735	lam	1	1	1	true		1	true	Accepted	211006	494	true		1	true	Accepted	211006	494	3309	3309	177	177	true
+736	lam	1	1	1	true		1	true	Accepted	335499	574	true		1	true	Accepted	335499	574	4334	4334	248	248	true
+737	lam	1	1	1	true		1	false	Accepted	27208	89	true		1	true	Accepted	27208	89	388	388	24	24	true
+738	lam	1	1	1	true		1	true	Accepted	82508	92	true		1	true	Accepted	82508	92	418	418	26	26	true
+739	lam	1	1	1	true		1	true	Accepted	125895	521	true		1	true	Accepted	125895	521	3310	3310	173	173	true
+740	lam	2	2	2	true		2	true	Accepted	81234	94	true		2	true	Accepted	81234	94	520	520	31	31	true
+742	rec	1	1	1	true		1	false	Accepted	9769	79	true		1	false	Accepted	25000	91	316	386	19	23	false
+743	rec	2	3	3	true		3	false	Accepted	5013	50	true		3	false	Accepted	21556	66	116	242	6	12	false
+744	lam	2	2	2	true		2	true	Accepted	72716	243	true		2	true	Accepted	72716	243	1490	1490	83	83	true
+745	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	55892	200	0	1168	0	61	false
+746	lam	2	2	2	true		2	false	Accepted	66784	200	true		2	true	Accepted	66784	200	1280	1280	73	73	true
+747	lam	1	1	1	true		1	true	Accepted	26707	235	true		1	true	Accepted	26707	235	1152	1152	63	63	true
+748	lam	2	2	2	true		2	true	Accepted	4934	49	true		2	true	Accepted	4934	49	103	103	6	6	true
+749	lam	1	1	1	true		1	true	Accepted	94680	167	true		1	true	Accepted	94680	167	952	952	55	55	true
+750	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	511892	706	0	5260	0	288	false
+751	lam	2	2	2	true		2	true	Accepted	30272	118	true		2	true	Accepted	30272	118	739	739	46	46	true
+752	lam	1	1	1	true		1	true	Accepted	167757	574	true		1	true	Accepted	167757	574	3735	3735	204	204	true
+753	rec	1	1	1	true		1	false	Accepted	44830	110	true		1	false	Accepted	51897	122	557	628	34	38	false
+754	lam	1	1	1	true		1	true	Accepted	4748	48	true		1	true	Accepted	4748	48	91	91	6	6	true
+755	lam	1	1	1	true		1	true	Accepted	117991	188	true		1	true	Accepted	117991	188	1071	1071	61	61	true
+756	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+757	lam	1	1	1	true		1	true	Accepted	82625	176	true		1	true	Accepted	82625	176	1000	1000	59	59	true
+759	lam	1	1	1	true		1	true	NotCovered	2097153	771	true		1	true	NotCovered	2097153	771	6017	6017	335	335	true
+760	rec	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+761	lam	1	1	1	true		1	true	Accepted	151325	246	true		1	true	Accepted	151325	246	1584	1584	93	93	true
+762	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	40701	307	0	1681	0	87	false
+763	lam	1	1	1	true		1	false	Accepted	47706	166	true		1	true	Accepted	47706	166	1027	1027	57	57	true
+764	lam	1	1	1	true		1	true	Accepted	49188	187	true		1	true	Accepted	49188	187	1205	1205	70	70	true
+765	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	188301	544	0	3526	0	194	false
+766	lam	2	2	2	true		2	true	Accepted	166570	296	true		2	true	Accepted	166570	296	2041	2041	117	117	true
+767	lam	1	1	1	true		1	true	Accepted	43724	63	true		1	true	Accepted	43724	63	189	189	12	12	true
+768	lam	1	1	1	true		1	true	Accepted	150391	291	true		1	true	Accepted	150391	291	2035	2035	117	117	true
+769	lam	2	2	2	true		2	true	Accepted	246903	600	true		2	true	Accepted	246903	600	4747	4747	248	248	true
+770	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	80854	156	0	903	0	52	false
+772	lam	1	1	1	true		1	true	Accepted	234970	502	true		1	true	Accepted	234970	502	3835	3835	207	207	true
+773	lam	1	1	1	true		1	false	Accepted	36790	114	true		1	true	Accepted	36790	114	498	498	29	29	true
+774	lam	1	1	1	true		1	true	Accepted	117452	248	true		1	true	Accepted	117452	248	1457	1457	81	81	true
+775	rec	1	1	1	true		1	true	Accepted	63552	79	true		1	true	Accepted	78780	91	318	388	19	23	false
+776	lam	1	1	1	true		1	true	Accepted	79148	94	true		1	true	Accepted	79148	94	416	416	25	25	true
+777	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+779	lam	1	1	1	true		1	true	Accepted	55797	170	true		1	true	Accepted	55797	170	969	969	55	55	true
+780	lam	1	1	1	true		1	true	Accepted	54068	128	true		1	true	Accepted	54068	128	686	686	41	41	true
+781	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+782	lam	1	1	1	true		1	false	Accepted	123972	201	true		1	true	Accepted	123972	201	1103	1103	62	62	true
+783	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	25772	97	0	398	0	23	false
+784	lam	1	1	1	true		1	true	Accepted	34565	85	true		1	true	Accepted	34565	85	315	315	18	18	true
+786	lam	1	1	1	true		1	false	Accepted	27241	121	true		1	true	Accepted	27241	121	609	609	33	33	true
+787	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+788	lam	1	1	1	true		1	true	Accepted	35095	158	true		1	true	Accepted	35095	158	839	839	43	43	true
+789	lam	1	1	1	true		1	true	Accepted	88585	177	true		1	true	Accepted	88585	177	992	992	61	61	true
+790	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	44485	66	0	229	0	13	false
+791	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	147245	268	0	1919	0	115	false
+792	lam	1	1	1	true		1	false	Accepted	39061	166	true		1	true	Accepted	39061	166	901	901	49	49	true
+793	lam	2	2	2	true		2	false	Accepted	93688	91	true		2	true	Accepted	93688	91	431	431	25	25	true
+794	lam	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+795	lam	1	1	1	true		1	true	Accepted	93708	162	true		1	true	Accepted	93708	162	981	981	59	59	true
+796	lam	1	1	1	true		1	true	Accepted	369446	502	true		1	true	Accepted	369446	502	4203	4203	230	230	true
+798	lam	1	1	1	true		1	false	Accepted	67346	143	true		1	true	Accepted	67346	143	790	790	45	45	true
+799	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+800	lam	1	1	1	true		1	true	Accepted	84901	113	true		1	true	Accepted	84901	113	615	615	37	37	true
+801	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20976	63	0	201	0	11	false
+802	lam	1	1	1	true		1	true	Accepted	449373	873	true		1	true	Accepted	449373	873	6556	6556	344	344	true
+803	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+804	lam	1	1	1	true		1	false	Accepted	81922	194	true		1	true	Accepted	81922	194	1171	1171	65	65	true
+805	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+806	lam	2	2	2	true		2	false	Accepted	115016	232	true		2	true	Accepted	115016	232	1370	1370	73	73	true
+807	lam	1	1	2	false	Outside(Width)	0	false	declined	0	0	true		2	true	Accepted	153502	602	0	4137	0	217	false
+808	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	67773	200	0	1295	0	75	false
+809	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	66521	231	0	1371	0	75	false
+810	lam	2	2	2	true		2	false	Accepted	63896	112	true		2	true	Accepted	63896	112	598	598	35	35	true
+811	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	54725	102	0	503	0	28	false
+812	rec	2	2	2	true		2	true	Accepted	59946	165	true		2	true	Accepted	71788	179	907	1005	47	52	false
+814	lam	1	2	2	true		2	true	Accepted	28448	84	true		2	true	Accepted	28448	84	396	396	24	24	true
+815	lam	1	1	1	true		1	true	Accepted	363195	921	true		1	true	Accepted	363195	921	6598	6598	359	359	true
+816	rec	1	1	1	true		1	false	Accepted	25000	91	true		1	false	Accepted	34956	103	386	456	23	27	false
+817	lam	1	1	1	true		1	false	Accepted	26458	79	true		1	true	Accepted	26458	79	342	342	22	22	true
+818	lam	1	1	1	true		1	false	Accepted	20993	71	true		1	true	Accepted	20993	71	217	217	12	12	true
+819	lam	2	2	2	true		2	true	Accepted	102928	235	true		2	true	Accepted	102928	235	1541	1541	82	82	true
+820	lam	1	1	1	true		1	false	Accepted	93032	100	true		1	true	Accepted	93032	100	449	449	27	27	true
+821	lam	1	1	1	true		1	true	Accepted	167616	528	true		1	true	Accepted	167616	528	3364	3364	187	187	true
+822	lam	1	1	1	true		1	true	Accepted	173215	336	true		1	true	Accepted	173215	336	2179	2179	126	126	true
+823	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	25153	81	0	316	0	18	false
+824	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	44475	163	0	913	0	49	false
+825	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	87422	258	0	1476	0	78	false
+826	lam	1	1	1	true		1	false	Accepted	37769	96	true		1	true	Accepted	37769	96	418	418	25	25	true
+827	lam	1	1	1	true		1	true	Accepted	153741	201	true		1	true	Accepted	153741	201	1194	1194	68	68	true
+828	lam	2	2	3	false	Outside(Width)	0	false	declined	0	0	true		3	true	Accepted	799939	1449	0	11436	0	600	false
+829	lam	2	2	2	true		2	true	Accepted	190650	523	true		2	true	Accepted	190650	523	3308	3308	181	181	true
+830	rec	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	false	Accepted	97941	343	0	1946	0	106	false
+831	lam	1	1	1	true		1	true	Accepted	73079	171	true		1	true	Accepted	73079	171	912	912	54	54	true
+832	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+833	lam	1	1	1	true		1	true	Accepted	4844	48	true		1	true	Accepted	4844	48	91	91	6	6	true
+834	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+835	lam	1	1	1	true		1	true	Accepted	62477	199	true		1	true	Accepted	62477	199	1160	1160	65	65	true
+836	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	24593	74	0	303	0	18	false
+837	lam	1	1	1	true		1	false	Accepted	84026	141	true		1	true	Accepted	84026	141	763	763	43	43	true
+838	lam	3	3	3	true		3	false	Accepted	20888	70	true		3	true	Accepted	20888	70	214	214	11	11	true
+839	lam	1	1	1	true		1	true	Accepted	147634	559	true		1	true	Accepted	147634	559	3576	3576	194	194	true
+840	lam	1	1	1	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+841	lam	2	2	2	true		2	false	Accepted	89416	145	true		2	true	Accepted	89416	145	789	789	46	46	true
+842	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+843	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	35623	158	0	775	0	40	false
+844	lam	2	3	3	true		3	true	Accepted	176840	264	true		3	true	Accepted	176840	264	1778	1778	98	98	true
+845	lam	1	1	1	true		1	true	Accepted	121368	430	true		1	true	Accepted	121368	430	2577	2577	141	141	true
+846	lam	1	1	1	true		1	true	Accepted	65365	115	true		1	true	Accepted	65365	115	588	588	37	37	true
+847	lam	1	1	1	true		1	true	Accepted	100973	426	true		1	true	Accepted	100973	426	2644	2644	140	140	true
+848	lam	1	1	1	true		1	true	Accepted	182104	393	true		1	true	Accepted	182104	393	2700	2700	145	145	true
+849	lam	1	1	1	true		1	true	Accepted	81506	154	true		1	true	Accepted	81506	154	877	877	52	52	true
+850	lam	1	1	2	true		2	true	Accepted	27320	111	true		2	true	Accepted	27320	111	534	534	29	29	true
+851	lam	1	1	1	true		1	true	Accepted	78216	158	true		1	true	Accepted	78216	158	835	835	49	49	true
+852	rec	1	1	1	true		1	false	Accepted	42469	73	true		1	false	Accepted	49682	85	335	406	22	26	false
+853	lam	1	1	1	true		1	true	Accepted	191897	257	true		1	true	Accepted	191897	257	1773	1773	106	106	true
+855	lam	1	1	1	true		1	true	Accepted	192652	556	true		1	true	Accepted	192652	556	4130	4130	225	225	true
+856	lam	1	1	1	true		1	true	Accepted	30098	100	true		1	true	Accepted	30098	100	490	490	31	31	true
+857	lam	1	1	1	true		1	false	Accepted	84987	237	true		1	true	Accepted	84987	237	1354	1354	73	73	true
+858	lam	1	1	1	true		1	true	Accepted	44551	156	true		1	true	Accepted	44551	156	850	850	51	51	true
+859	lam	1	1	1	true		1	true	Accepted	206865	543	true		1	true	Accepted	206865	543	3824	3824	211	211	true
+860	lam	1	1	1	true		1	false	Accepted	61139	162	true		1	true	Accepted	61139	162	882	882	51	51	true
+861	rec	2	2	2	true		2	false	Accepted	4934	49	true		2	false	Accepted	20934	63	103	201	6	11	false
+862	lam	1	1	1	true		1	false	Accepted	31351	140	true		1	true	Accepted	31351	140	713	713	41	41	true
+863	rec	1	1	1	true		1	false	Accepted	29289	76	true		1	false	Accepted	35225	88	311	382	20	24	false
+864	lam	1	1	1	true		1	true	Accepted	98057	134	true		1	true	Accepted	98057	134	641	641	37	37	true
+865	lam	1	1	1	true		1	false	Accepted	38562	109	true		1	true	Accepted	38562	109	544	544	33	33	true
+866	lam	1	1	1	true		1	true	Accepted	171693	360	true		1	true	Accepted	171693	360	2383	2383	138	138	true
+867	rec	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+868	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	1039319	1022	0	7345	0	398	false
+869	lam	2	2	2	true		2	false	Accepted	132441	295	true		2	true	Accepted	132441	295	2124	2124	120	120	true
+870	lam	1	1	1	true		1	true	Accepted	203687	560	true		1	true	Accepted	203687	560	3648	3648	202	202	true
+871	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+872	lam	1	1	1	true		1	true	Accepted	29620	121	true		1	true	Accepted	29620	121	624	624	36	36	true
+873	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	156083	456	0	2939	0	158	false
+874	rec	2	2	2	true		2	true	Accepted	88909	123	true		2	true	Accepted	100291	137	720	818	43	48	false
+875	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+876	rec	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+877	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	27199	85	0	354	0	22	false
+878	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	26678	98	0	466	0	26	false
+879	rec	1	1	1	true		1	true	Accepted	46148	319	true		1	true	Accepted	58298	331	1752	1822	93	97	false
+880	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	29759	92	0	470	0	29	false
+881	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	39901	110	0	619	0	37	false
+882	lam	1	1	1	true		1	true	Accepted	41709	131	true		1	true	Accepted	41709	131	692	692	42	42	true
+883	rec	2	2	2	true		2	false	Accepted	30351	81	true		2	false	Accepted	36748	95	371	470	22	27	false
+884	rec	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+885	lam	1	1	1	true		1	true	Accepted	42144	144	true		1	true	Accepted	42144	144	746	746	43	43	true
+886	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+887	lam	1	1	1	true		1	true	Accepted	51157	186	true		1	true	Accepted	51157	186	1114	1114	67	67	true
+888	lam	1	1	1	true		1	true	Accepted	254669	546	true		1	true	Accepted	254669	546	3929	3929	213	213	true
+889	lam	1	1	1	true		1	true	Accepted	26675	89	true		1	true	Accepted	26675	89	388	388	24	24	true
+890	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	95802	114	0	543	0	32	false
+891	rec	1	1	1	true		1	true	Accepted	99517	234	true		1	true	Accepted	107171	246	1567	1638	89	93	false
+893	lam	1	1	2	true		2	true	Accepted	92856	296	true		2	true	Accepted	92856	296	1650	1650	91	91	true
+894	lam	1	1	1	true		1	true	Accepted	71770	171	true		1	true	Accepted	71770	171	916	916	53	53	true
+895	lam	1	1	1	true		1	true	Accepted	87937	248	true		1	true	Accepted	87937	248	1449	1449	80	80	true
+896	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	204225	568	0	4066	0	216	false
+897	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	24954	83	0	331	0	19	false
+898	lam	1	1	1	true		1	true	Accepted	61776	384	true		1	true	Accepted	61776	384	2353	2353	133	133	true
+899	lam	1	1	1	true		1	false	Accepted	69581	94	true		1	true	Accepted	69581	94	345	345	19	19	true
+900	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	76851	409	0	2410	0	127	false
+901	lam	1	1	1	true		1	false	Accepted	42237	145	true		1	true	Accepted	42237	145	854	854	49	49	true
+902	lam	2	2	2	true		2	true	Accepted	126168	407	true		2	true	Accepted	126168	407	2470	2470	134	134	true
+903	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	25772	97	0	398	0	23	false
+904	rec	1	1	1	true		1	false	Accepted	18860	64	true		1	false	Accepted	25953	76	239	310	16	20	false
+905	lam	2	2	2	true		2	false	Accepted	24069	86	true		2	true	Accepted	24069	86	338	338	18	18	true
+906	lam	1	1	1	true		1	false	Accepted	19894	60	true		1	true	Accepted	19894	60	161	161	10	10	true
+907	lam	1	1	1	true		1	true	Accepted	560391	898	true		1	true	Accepted	560391	898	6632	6632	368	368	true
+909	rec	1	1	1	true		1	false	Accepted	29248	76	true		1	false	Accepted	35185	88	311	382	20	24	false
+910	lam	1	1	1	true		1	true	Accepted	28817	114	true		1	true	Accepted	28817	114	556	556	33	33	true
+911	lam	2	2	2	true		2	true	Accepted	103711	166	true		2	true	Accepted	103711	166	1009	1009	55	55	true
+912	lam	1	1	1	true		1	false	Accepted	61271	88	true		1	true	Accepted	61271	88	379	379	23	23	true
+913	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	27146	105	0	457	0	26	false
+914	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+915	lam	1	1	1	true		1	false	Accepted	28666	114	true		1	true	Accepted	28666	114	556	556	33	33	true
+916	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	142468	174	0	1073	0	63	false
+917	lam	1	1	1	true		1	false	Accepted	41173	133	true		1	true	Accepted	41173	133	629	629	36	36	true
+918	lam	1	1	1	true		1	true	Accepted	119405	197	true		1	true	Accepted	119405	197	1149	1149	65	65	true
+920	lam	1	2	2	true		2	false	Accepted	72489	172	true		2	true	Accepted	72489	172	1030	1030	58	58	true
+921	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+922	lam	1	1	1	true		1	true	Accepted	35105	88	true		1	true	Accepted	35105	88	378	378	24	24	true
+923	lam	1	1	1	true		1	true	Accepted	138513	423	true		1	true	Accepted	138513	423	2534	2534	139	139	true
+924	lam	1	1	1	true		1	true	Accepted	100475	206	true		1	true	Accepted	100475	206	1361	1361	79	79	true
+925	lam	1	1	1	true		1	true	Accepted	224982	544	true		1	true	Accepted	224982	544	3504	3504	190	190	true
+926	lam	1	1	1	true		1	false	Accepted	30116	100	true		1	true	Accepted	30116	100	490	490	31	31	true
+928	lam	1	1	1	true		1	false	Accepted	25007	91	true		1	true	Accepted	25007	91	386	386	23	23	true
+929	lam	2	2	2	true		2	true	Accepted	329755	608	true		2	true	Accepted	329755	608	4587	4587	253	253	true
+930	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+931	lam	1	1	1	true		1	true	Accepted	205554	493	true		1	true	Accepted	205554	493	3101	3101	170	170	true
+933	lam	1	1	1	true		1	true	Accepted	113797	239	true		1	true	Accepted	113797	239	1579	1579	94	94	true
+934	lam	1	1	1	true		1	true	Accepted	474688	1011	true		1	true	Accepted	474688	1011	7262	7262	398	398	true
+935	rec	2	2	2	true		2	false	Accepted	29576	55	true		2	false	Accepted	45564	69	159	257	10	15	false
+936	lam	1	1	1	true		1	false	Accepted	39989	129	true		1	true	Accepted	39989	129	624	624	33	33	true
+937	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	90109	151	0	1032	0	63	false
+938	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20617	66	0	173	0	10	false
+939	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	207017	295	0	1900	0	109	false
+940	lam	2	2	2	true		2	false	Accepted	45262	132	true		2	true	Accepted	45262	132	754	754	44	44	true
+941	lam	1	1	1	true		1	true	Accepted	185273	617	true		1	true	Accepted	185273	617	4232	4232	232	232	true
+942	lam	1	1	1	true		1	false	Accepted	74583	118	true		1	true	Accepted	74583	118	623	623	39	39	true
+943	rec	2	2	2	true		2	true	Accepted	38916	108	true		2	true	Accepted	45688	122	635	734	39	44	false
+944	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+945	lam	1	1	1	true		1	true	Accepted	114413	291	true		1	true	Accepted	114413	291	1992	1992	111	111	true
+946	lam	1	1	1	true		1	true	Accepted	69801	248	true		1	true	Accepted	69801	248	1483	1483	81	81	true
+947	lam	1	1	1	true		1	true	Accepted	93559	153	true		1	true	Accepted	93559	153	1000	1000	57	57	true
+948	lam	2	2	2	true		2	true	Accepted	160667	274	true		2	true	Accepted	160667	274	1798	1798	103	103	true
+949	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	108152	242	0	1439	0	84	false
+950	lam	1	1	2	true		2	true	Accepted	4934	49	true		2	true	Accepted	4934	49	103	103	6	6	true
+951	lam	2	2	2	true		2	true	Accepted	26487	94	true		2	true	Accepted	26487	94	433	433	26	26	true
+952	lam	1	1	1	true		1	true	Accepted	24592	82	true		1	true	Accepted	24592	82	319	319	19	19	true
+953	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	24646	74	0	303	0	18	false
+954	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+955	lam	1	1	1	true		1	true	Accepted	394591	732	true		1	true	Accepted	394591	732	5063	5063	272	272	true
+956	lam	1	1	1	true		1	true	Accepted	161156	304	true		1	true	Accepted	161156	304	1900	1900	107	107	true
+957	lam	2	2	2	true		2	true	Accepted	582186	936	true		2	true	Accepted	582186	936	6860	6860	377	377	true
+958	rec	1	1	1	true		1	true	Accepted	59723	51	true		1	true	Accepted	74870	63	121	191	8	12	false
+959	lam	1	1	1	true		1	true	Accepted	31017	106	true		1	true	Accepted	31017	106	550	550	35	35	true
+960	lam	1	1	1	true		1	false	Accepted	49540	238	true		1	true	Accepted	49540	238	1180	1180	65	65	true
+961	lam	1	1	1	true		1	true	Accepted	164593	451	true		1	true	Accepted	164593	451	2720	2720	148	148	true
+962	lam	2	2	2	true		2	true	Accepted	35346	89	true		2	true	Accepted	35346	89	299	299	16	16	true
+963	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20548	66	0	174	0	10	false
+964	lam	2	2	2	true		2	true	Accepted	295314	643	true		2	true	Accepted	295314	643	4680	4680	260	260	true
+965	lam	1	1	1	true		1	true	Accepted	4748	48	true		1	true	Accepted	4748	48	91	91	6	6	true
+966	lam	1	1	1	true		1	true	Accepted	163113	197	true		1	true	Accepted	163113	197	1167	1167	70	70	true
+967	lam	1	1	1	true		1	true	Accepted	24455	82	true		1	true	Accepted	24455	82	325	325	19	19	true
+968	lam	1	1	1	true		1	true	Accepted	124429	140	true		1	true	Accepted	124429	140	791	791	50	50	true
+969	rec	1	1	1	true		1	true	Accepted	47330	172	true		1	true	Accepted	59205	184	971	1041	55	59	false
+970	lam	2	2	2	true		2	true	Accepted	101633	369	true		2	true	Accepted	101633	369	2187	2187	119	119	true
+971	lam	1	1	1	true		1	true	Accepted	187181	259	true		1	true	Accepted	187181	259	1754	1754	105	105	true
+972	lam	1	1	1	true		1	true	Accepted	185446	673	true		1	true	Accepted	185446	673	4619	4619	253	253	true
+973	lam	1	1	1	true		1	false	Accepted	38760	129	true		1	true	Accepted	38760	129	565	565	31	31	true
+974	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	60152	136	0	772	0	44	false
+975	lam	1	1	1	true		1	false	Accepted	23525	71	true		1	true	Accepted	23525	71	263	263	17	17	true
+976	lam	1	1	1	true		1	true	Accepted	162739	305	true		1	true	Accepted	162739	305	2111	2111	112	112	true
+977	lam	1	1	1	true		1	true	Accepted	74888	435	true		1	true	Accepted	74888	435	2613	2613	140	140	true
+978	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	134557	523	0	3264	0	174	false
+979	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	32933	253	0	1322	0	72	false
+980	lam	1	1	1	true		1	false	Accepted	32313	111	true		1	true	Accepted	32313	111	606	606	38	38	true
+981	lam	2	2	2	true		2	true	Accepted	60587	200	true		2	true	Accepted	60587	200	1210	1210	70	70	true
+982	rec	3	3	3	true		3	false	Accepted	11069	89	true		3	false	Accepted	27543	105	420	546	23	29	false
+983	lam	1	1	1	true		1	true	Accepted	140250	514	true		1	true	Accepted	140250	514	3341	3341	186	186	true
+984	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	44734	147	0	759	0	44	false
+985	lam	1	2	2	true		2	false	Accepted	28614	118	true		2	true	Accepted	28614	118	602	602	32	32	true
+986	lam	1	1	1	true		1	false	Accepted	62424	156	true		1	true	Accepted	62424	156	814	814	48	48	true
+987	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	33467	80	0	327	0	18	false
+988	rec	1	1	1	true		1	false	Accepted	4748	48	true		1	false	Accepted	19896	60	92	162	6	10	false
+989	lam	1	1	1	true		1	true	Accepted	127423	380	true		1	true	Accepted	127423	380	2582	2582	143	143	true
+990	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	452109	886	0	6656	0	358	false
+991	lam	2	2	2	true		2	true	Accepted	5088	49	true		2	true	Accepted	5088	49	103	103	6	6	true
+992	lam	1	1	1	true		1	true	Accepted	163725	325	true		1	true	Accepted	163725	325	2406	2406	142	142	true
+993	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	147128	366	0	2055	0	109	false
+994	lam	1	1	1	true		1	true	Accepted	39390	112	true		1	true	Accepted	39390	112	514	514	30	30	true
+995	lam	1	1	1	true		1	false	Accepted	30055	100	true		1	true	Accepted	30055	100	490	490	31	31	true
+996	lam	2	2	2	true		2	true	Accepted	175248	461	true		2	true	Accepted	175248	461	3403	3403	182	182	true
+997	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	41536	173	0	987	0	52	false
+998	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	45256	118	0	628	0	37	false
+999	rec	1	2	2	true		2	false	Accepted	4934	49	true		2	false	Accepted	20934	63	103	201	6	11	false
+1000	lam	2	2	2	true		2	true	Accepted	69773	204	true		2	true	Accepted	69773	204	1351	1351	79	79	true
+1001	lam	1	1	1	true		1	false	Accepted	191169	538	true		1	true	Accepted	191169	538	3485	3485	192	192	true
+1003	rec	3	3	3	true		3	true	Accepted	53964	384	true		3	true	Accepted	67487	400	2489	2615	132	138	false
+1004	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	27349	105	0	478	0	26	false
+1005	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1006	lam	1	1	1	true		1	false	Accepted	31219	282	true		1	true	Accepted	31219	282	1503	1503	84	84	true
+1007	rec	2	2	2	true		2	false	Accepted	4932	49	true		2	false	Accepted	20932	63	103	201	6	11	false
+1008	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	145670	317	0	2030	0	117	false
+1009	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20548	66	0	173	0	10	false
+1010	lam	2	2	2	true		2	false	Accepted	154891	300	true		2	true	Accepted	154891	300	2075	2075	121	121	true
+1011	lam	2	2	2	true		2	true	Accepted	127242	254	true		2	true	Accepted	127242	254	1651	1651	93	93	true
+1012	lam	1	1	1	true		1	true	Accepted	252275	622	true		1	true	Accepted	252275	622	4019	4019	219	219	true
+1013	lam	2	2	2	true		2	false	Accepted	75116	144	true		2	true	Accepted	75116	144	879	879	52	52	true
+1014	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	55442	113	0	483	0	28	false
+1015	lam	1	1	1	true		1	false	Accepted	29607	121	true		1	true	Accepted	29607	121	624	624	36	36	true
+1016	lam	1	1	1	true		1	true	Accepted	165749	436	true		1	true	Accepted	165749	436	2646	2646	151	151	true
+1017	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1018	lam	2	2	2	true		2	true	Accepted	187367	425	true		2	true	Accepted	187367	425	3041	3041	158	158	true
+1019	lam	2	2	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+1020	lam	1	1	1	true		1	false	Accepted	27316	110	true		1	true	Accepted	27316	110	522	522	29	29	true
+1021	lam	2	2	2	true		2	true	Accepted	127990	425	true		2	true	Accepted	127990	425	2712	2712	150	150	true
+1022	lam	1	1	1	true		1	true	Accepted	88249	215	true		1	true	Accepted	88249	215	1366	1366	75	75	true
+1023	lam	1	1	1	true		1	true	Accepted	101854	270	true		1	true	Accepted	101854	270	1762	1762	101	101	true
+1024	lam	1	1	1	true		1	true	Accepted	237255	638	true		1	true	Accepted	237255	638	4868	4868	256	256	true
+1025	lam	1	1	1	true		1	true	Accepted	282049	752	true		1	true	Accepted	282049	752	5330	5330	288	288	true
+1026	rec	3	3	3	true		3	false	Accepted	10695	89	true		3	false	Accepted	27259	105	420	546	23	29	false
+1028	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	94353	209	0	1171	0	64	false
+1029	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	48993	121	0	624	0	37	false
+1030	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1031	lam	2	2	2	true		2	true	NotCovered	2097153	627	true		2	true	NotCovered	2097153	627	4827	4827	286	286	true
+1032	lam	1	1	1	true		1	true	Accepted	106275	216	true		1	true	Accepted	106275	216	1286	1286	71	71	true
+1033	lam	1	1	1	true		1	false	Accepted	61905	123	true		1	true	Accepted	61905	123	615	615	35	35	true
+1034	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	44233	157	0	921	0	49	false
+1035	lam	2	2	2	true		2	true	Accepted	210767	427	true		2	true	Accepted	210767	427	3122	3122	168	168	true
+1036	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1037	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1038	lam	1	1	1	true		1	true	Accepted	155704	399	true		1	true	Accepted	155704	399	2633	2633	143	143	true
+1039	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1040	rec	1	1	1	true		1	false	Accepted	39700	51	true		1	false	Accepted	54849	63	121	191	8	12	false
+1041	lam	1	1	1	true		1	true	Accepted	54081	190	true		1	true	Accepted	54081	190	1046	1046	56	56	true
+1042	rec	1	1	1	true		1	false	Accepted	27307	89	true		1	false	Accepted	37708	101	389	459	24	28	false
+1043	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	268679	362	0	2546	0	145	false
+1044	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	142218	285	0	1867	0	106	false
+1045	lam	1	1	1	true		1	true	Accepted	115930	250	true		1	true	Accepted	115930	250	1572	1572	88	88	true
+1046	lam	1	1	1	true		1	false	Accepted	30098	100	true		1	true	Accepted	30098	100	490	490	31	31	true
+1047	lam	2	2	2	true		2	false	Accepted	72755	305	true		2	true	Accepted	72755	305	1770	1770	97	97	true
+1048	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1049	lam	1	1	1	true		1	false	Accepted	77797	144	true		1	true	Accepted	77797	144	778	778	45	45	true
+1050	rec	2	2	2	true		2	true	Accepted	39925	106	true		2	true	Accepted	51920	120	458	556	26	31	false
+1051	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	100599	282	0	1822	0	104	false
+1052	lam	2	2	2	true		2	true	Accepted	312481	517	true		2	true	Accepted	312481	517	3877	3877	218	218	true
+1053	lam	1	1	1	true		1	true	Accepted	114757	139	true		1	true	Accepted	114757	139	722	722	44	44	true
+1054	rec	1	1	1	true		1	false	Accepted	63971	82	true		1	false	Accepted	79255	94	354	424	21	25	false
+1055	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	39481	120	0	570	0	34	false
+1056	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	74842	367	0	2280	0	124	false
+1057	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1058	rec	1	1	1	true		1	true	Accepted	9875	83	true		1	true	Accepted	25124	95	352	422	21	25	false
+1059	lam	1	1	1	true		1	true	Accepted	381628	712	true		1	true	Accepted	381628	712	5298	5298	291	291	true
+1060	lam	2	2	2	true		2	true	Accepted	60450	229	true		2	true	Accepted	60450	229	1511	1511	87	87	true
+1061	lam	1	1	1	true		1	false	Accepted	35210	175	true		1	true	Accepted	35210	175	1109	1109	67	67	true
+1062	lam	1	1	1	true		1	true	Accepted	65055	126	true		1	true	Accepted	65055	126	648	648	39	39	true
+1063	rec	2	2	2	true		2	false	Accepted	19733	70	true		2	false	Accepted	27615	84	301	400	19	24	false
+1064	lam	1	1	1	true		1	true	Accepted	408606	579	true		1	true	Accepted	408606	579	4484	4484	252	252	true
+1065	lam	1	1	1	true		1	false	Accepted	110313	153	true		1	true	Accepted	110313	153	844	844	49	49	true
+1066	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+1067	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	49822	104	0	538	0	30	false
+1068	lam	1	1	1	true		1	true	Accepted	79560	153	true		1	true	Accepted	79560	153	902	902	53	53	true
+1069	rec	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1070	lam	1	1	1	true		1	false	Accepted	70718	159	true		1	true	Accepted	70718	159	879	879	53	53	true
+1071	lam	1	1	1	true		1	true	Accepted	53564	139	true		1	true	Accepted	53564	139	676	676	37	37	true
+1072	lam	1	1	1	true		1	true	Accepted	55541	391	true		1	true	Accepted	55541	391	2488	2488	134	134	true
+1073	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	177564	577	0	4279	0	244	false
+1074	lam	1	1	1	true		1	true	Accepted	94620	252	true		1	true	Accepted	94620	252	1627	1627	94	94	true
+1075	rec	2	2	2	true		2	true	Accepted	35942	107	true		2	true	Accepted	42320	121	579	678	33	38	false
+1076	lam	2	2	2	true		2	true	Accepted	39067	102	true		2	true	Accepted	39067	102	490	490	29	29	true
+1077	lam	1	1	1	true		1	false	Accepted	29787	100	true		1	true	Accepted	29787	100	490	490	31	31	true
+1078	lam	1	1	1	true		1	true	Accepted	87694	383	true		1	true	Accepted	87694	383	2254	2254	126	126	true
+1079	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	324857	517	0	3892	0	230	false
+1081	lam	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1082	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	25313	77	0	332	0	20	false
+1083	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1084	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	25280	77	0	343	0	19	false
+1085	lam	1	1	1	true		1	true	Accepted	86280	234	true		1	true	Accepted	86280	234	1392	1392	81	81	true
+1086	lam	1	1	1	true		1	true	Accepted	55061	162	true		1	true	Accepted	55061	162	956	956	56	56	true
+1087	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1088	lam	2	2	2	true		2	true	Accepted	220129	500	true		2	true	Accepted	220129	500	3657	3657	194	194	true
+1089	lam	1	1	1	true		1	false	Accepted	111093	232	true		1	true	Accepted	111093	232	1399	1399	79	79	true
+1090	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	29565	109	0	556	0	33	false
+1091	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	109790	247	0	1590	0	86	false
+1092	lam	1	1	1	true		1	false	Accepted	26836	118	true		1	true	Accepted	26836	118	581	581	32	32	true
+1093	lam	1	1	1	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+1094	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1095	lam	1	1	1	true		1	true	Accepted	78487	320	true		1	true	Accepted	78487	320	1745	1745	97	97	true
+1096	lam	2	2	2	true		2	true	Accepted	152538	346	true		2	true	Accepted	152538	346	2294	2294	127	127	true
+1097	lam	1	1	1	true		1	true	Accepted	70777	389	true		1	true	Accepted	70777	389	2463	2463	135	135	true
+1098	lam	1	1	1	true		1	true	Accepted	146865	248	true		1	true	Accepted	146865	248	1578	1578	89	89	true
+1099	lam	1	1	1	true		1	false	Accepted	40010	182	true		1	true	Accepted	40010	182	1026	1026	56	56	true
+1100	lam	1	1	2	true		2	true	Accepted	39239	108	true		2	true	Accepted	39239	108	530	530	29	29	true
+1101	lam	1	1	1	true		1	true	Accepted	152337	348	true		1	true	Accepted	152337	348	2417	2417	142	142	true
+1102	lam	1	1	1	true		1	false	Accepted	82180	110	true		1	true	Accepted	82180	110	503	503	29	29	true
+1103	lam	1	1	1	true		1	true	Accepted	45589	150	true		1	true	Accepted	45589	150	859	859	52	52	true
+1104	lam	1	1	1	true		1	true	Accepted	107530	193	true		1	true	Accepted	107530	193	1142	1142	67	67	true
+1105	lam	1	1	1	true		1	true	Accepted	97092	268	true		1	true	Accepted	97092	268	1878	1878	101	101	true
+1106	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	25770	97	0	399	0	23	false
+1107	rec	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1108	lam	1	1	1	true		1	true	Accepted	112271	456	true		1	true	Accepted	112271	456	2820	2820	152	152	true
+1110	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1111	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20548	66	0	173	0	10	false
+1112	rec	2	2	2	true		2	true	Accepted	153517	263	true		2	true	Accepted	161699	277	1824	1923	107	112	false
+1113	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	62393	100	0	517	0	30	false
+1114	lam	2	2	2	true		2	true	Accepted	27495	121	true		2	true	Accepted	27495	121	597	597	33	33	true
+1115	lam	1	1	2	true		2	true	Accepted	4934	49	true		2	true	Accepted	4934	49	103	103	6	6	true
+1116	lam	1	1	1	true		1	true	Accepted	90540	189	true		1	true	Accepted	90540	189	1229	1229	74	74	true
+1117	lam	1	1	1	true		1	false	Accepted	34408	167	true		1	true	Accepted	34408	167	983	983	53	53	true
+1118	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	38586	125	0	632	0	34	false
+1119	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1120	lam	1	1	1	true		1	true	Accepted	118252	195	true		1	true	Accepted	118252	195	1098	1098	64	64	true
+1121	lam	1	1	1	true		1	true	Accepted	56499	112	true		1	true	Accepted	56499	112	515	515	31	31	true
+1122	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1123	lam	1	1	1	true		1	false	Accepted	43618	63	true		1	true	Accepted	43618	63	189	189	12	12	true
+1124	lam	1	1	1	true		1	true	Accepted	493721	934	true		1	true	Accepted	493721	934	6945	6945	384	384	true
+1125	lam	1	1	1	true		1	true	Accepted	42483	123	true		1	true	Accepted	42483	123	617	617	37	37	true
+1126	lam	1	1	2	true		2	true	Accepted	23948	86	true		2	true	Accepted	23948	86	338	338	18	18	true
+1127	lam	2	2	2	true		2	false	Accepted	28080	108	true		2	true	Accepted	28080	108	500	500	30	30	true
+1129	lam	1	1	1	true		1	false	Accepted	64447	123	true		1	true	Accepted	64447	123	656	656	39	39	true
+1130	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	289218	435	0	3038	0	172	false
+1131	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1132	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	29345	100	0	489	0	30	false
+1133	lam	2	2	3	true		3	true	Accepted	24325	88	true		3	true	Accepted	24325	88	366	366	19	19	true
+1134	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1135	lam	1	1	1	true		1	true	Accepted	560514	817	true		1	true	Accepted	560514	817	6500	6500	345	345	true
+1136	lam	1	1	1	true		1	true	Accepted	134171	154	true		1	true	Accepted	134171	154	854	854	52	52	true
+1137	lam	1	1	1	true		1	false	Accepted	29634	121	true		1	true	Accepted	29634	121	624	624	36	36	true
+1138	lam	2	2	3	true		3	true	Accepted	21413	66	true		3	true	Accepted	21413	66	241	241	12	12	true
+1139	lam	1	1	1	true		1	false	Accepted	103488	274	true		1	true	Accepted	103488	274	1725	1725	96	96	true
+1140	lam	1	1	1	true		1	true	Accepted	27184	110	true		1	true	Accepted	27184	110	514	514	29	29	true
+1141	lam	1	1	1	true		1	false	Accepted	27595	106	true		1	true	Accepted	27595	106	524	524	32	32	true
+1142	lam	1	1	1	true		1	true	Accepted	136891	357	true		1	true	Accepted	136891	357	2371	2371	127	127	true
+1143	lam	1	1	1	true		1	false	Accepted	93810	227	true		1	true	Accepted	93810	227	1409	1409	75	75	true
+1144	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	189979	757	0	5199	0	274	false
+1145	lam	1	1	1	true		1	true	Accepted	106222	392	true		1	true	Accepted	106222	392	2295	2295	126	126	true
+1146	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1147	lam	1	1	1	true		1	false	Accepted	56353	163	true		1	true	Accepted	56353	163	958	958	51	51	true
+1148	lam	1	2	2	true		2	true	Accepted	69098	168	true		2	true	Accepted	69098	168	963	963	56	56	true
+1149	lam	1	1	2	true		2	true	Accepted	27581	115	true		2	true	Accepted	27581	115	567	567	30	30	true
+1150	lam	2	2	2	true		2	true	Accepted	109954	362	true		2	true	Accepted	109954	362	2207	2207	121	121	true
+1151	lam	1	1	1	true		1	true	Accepted	176869	266	true		1	true	Accepted	176869	266	1659	1659	93	93	true
+1152	lam	1	1	1	true		1	true	Accepted	4844	48	true		1	true	Accepted	4844	48	91	91	6	6	true
+1153	lam	1	1	1	true		1	false	Accepted	37462	100	true		1	true	Accepted	37462	100	459	459	27	27	true
+1154	lam	1	1	1	true		1	false	Accepted	37551	98	true		1	true	Accepted	37551	98	428	428	26	26	true
+1155	rec	1	1	1	true		1	true	Accepted	4748	48	true		1	true	Accepted	19894	60	91	161	6	10	false
+1156	rec	2	2	2	true		2	true	Accepted	89785	171	true		2	true	Accepted	101057	185	1146	1244	62	67	false
+1157	lam	1	1	1	true		1	true	Accepted	55981	168	true		1	true	Accepted	55981	168	916	916	51	51	true
+1158	lam	1	1	1	true		1	true	Accepted	492140	937	true		1	true	Accepted	492140	937	6650	6650	373	373	true
+1159	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1160	lam	1	1	1	true		1	true	Accepted	195341	223	true		1	true	Accepted	195341	223	1424	1424	84	84	true
+1161	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	48843	123	0	640	0	38	false
+1162	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	67445	139	0	810	0	45	false
+1163	lam	1	1	1	true		1	true	Accepted	89598	315	true		1	true	Accepted	89598	315	2106	2106	115	115	true
+1164	lam	1	1	1	true		1	true	Accepted	68227	137	true		1	true	Accepted	68227	137	746	746	46	46	true
+1165	rec	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1167	lam	1	1	1	true		1	true	Accepted	134011	413	true		1	true	Accepted	134011	413	2813	2813	144	144	true
+1168	lam	1	1	1	true		1	true	Accepted	39635	120	true		1	true	Accepted	39635	120	553	553	33	33	true
+1170	lam	2	2	2	true		2	true	Accepted	27209	108	true		2	true	Accepted	27209	108	484	484	27	27	true
+1171	lam	1	1	1	true		1	true	Accepted	52931	189	true		1	true	Accepted	52931	189	1027	1027	55	55	true
+1172	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1173	rec	1	1	1	true		1	true	Accepted	30187	87	true		1	true	Accepted	36176	99	427	498	27	31	false
+1174	lam	1	1	1	true		1	true	Accepted	167292	397	true		1	true	Accepted	167292	397	2389	2389	130	130	true
+1176	lam	1	1	1	true		1	false	Accepted	49730	166	true		1	true	Accepted	49730	166	930	930	51	51	true
+1177	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	55213	171	0	911	0	51	false
+1178	lam	1	1	2	true		2	true	Accepted	90893	232	true		2	true	Accepted	90893	232	1561	1561	89	89	true
+1179	lam	2	2	2	true		2	true	Accepted	19971	66	true		2	true	Accepted	19971	66	173	173	10	10	true
+1180	lam	2	2	2	true		2	true	Accepted	39121	112	true		2	true	Accepted	39121	112	564	564	31	31	true
+1181	rec	1	1	1	true		1	true	Accepted	33930	98	true		1	true	Accepted	39868	110	489	560	30	34	false
+1182	lam	2	2	2	true		2	true	Accepted	363003	817	true		2	true	Accepted	363003	817	5790	5790	314	314	true
+1183	lam	1	1	1	true		1	false	Accepted	42621	147	true		1	true	Accepted	42621	147	788	788	47	47	true
+1184	lam	1	1	1	true		1	false	Accepted	28444	114	true		1	true	Accepted	28444	114	557	557	33	33	true
+1185	lam	1	1	1	true		1	true	Accepted	135108	284	true		1	true	Accepted	135108	284	1995	1995	112	112	true
+1186	lam	1	1	1	true		1	false	Accepted	64957	138	true		1	true	Accepted	64957	138	672	672	40	40	true
+1187	lam	1	1	1	true		1	false	Accepted	24108	79	true		1	true	Accepted	24108	79	291	291	18	18	true
+1189	lam	2	2	2	true		2	true	Accepted	260783	670	true		2	true	Accepted	260783	670	4490	4490	245	245	true
+1190	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	32340	328	0	1874	0	100	false
+1191	rec	2	2	2	true		2	false	Accepted	28460	112	true		2	false	Accepted	39480	126	572	670	32	37	false
+1192	lam	1	1	1	true		1	true	Accepted	40383	324	true		1	true	Accepted	40383	324	1802	1802	95	95	true
+1193	lam	1	1	1	true		1	true	Accepted	88159	137	true		1	true	Accepted	88159	137	804	804	48	48	true
+1194	lam	1	1	1	true		1	true	Accepted	513207	449	true		1	true	Accepted	513207	449	3299	3299	188	188	true
+1195	lam	1	2	2	true		2	true	Accepted	23446	88	true		2	true	Accepted	23446	88	298	298	17	17	true
+1196	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	124068	602	0	3912	0	200	false
+1197	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	25880	98	0	410	0	23	false
+1198	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	44837	134	0	718	0	42	false
+1199	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	301023	660	0	4450	0	246	false
+1200	lam	1	1	1	true		1	true	Accepted	289143	467	true		1	true	Accepted	289143	467	3325	3325	183	183	true
+1202	lam	1	1	1	true		1	true	Accepted	56064	143	true		1	true	Accepted	56064	143	758	758	46	46	true
+1203	lam	1	1	1	true		1	false	Accepted	63024	117	true		1	true	Accepted	63024	117	594	594	35	35	true
+1204	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	28811	109	0	569	0	33	false
+1205	lam	2	2	2	true		2	true	Accepted	243950	453	true		2	true	Accepted	243950	453	3426	3426	194	194	true
+1206	lam	1	1	1	true		1	true	Accepted	194359	514	true		1	true	Accepted	194359	514	3385	3385	187	187	true
+1207	rec	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	false	Accepted	59555	358	0	2070	0	109	false
+1208	lam	1	1	1	true		1	true	Accepted	100822	272	true		1	true	Accepted	100822	272	1632	1632	92	92	true
+1209	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	25896	86	0	359	0	20	false
+1210	lam	1	1	2	true		2	true	Accepted	21347	72	true		2	true	Accepted	21347	72	229	229	12	12	true
+1211	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	81040	89	0	391	0	23	false
+1212	rec	2	2	2	true		2	false	Accepted	10491	84	true		2	false	Accepted	26470	98	369	467	21	26	false
+1213	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	51408	216	0	1328	0	71	false
+1214	lam	2	2	2	true		2	true	Accepted	75496	412	true		2	true	Accepted	75496	412	2510	2510	134	134	true
+1216	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	105506	225	0	1603	0	86	false
+1217	lam	1	1	1	true		1	false	Accepted	28675	120	true		1	true	Accepted	28675	120	569	569	33	33	true
+1218	lam	1	1	1	true		1	true	Accepted	245050	462	true		1	true	Accepted	245050	462	3321	3321	187	187	true
+1219	lam	1	1	1	true		1	true	Accepted	62150	99	true		1	true	Accepted	62150	99	445	445	27	27	true
+1220	lam	1	2	2	true		2	false	Accepted	25565	77	true		2	true	Accepted	25565	77	331	331	20	20	true
+1221	lam	1	1	3	true		3	true	Accepted	28161	108	true		3	true	Accepted	28161	108	582	582	31	31	true
+1222	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1223	lam	2	3	3	true		3	false	Accepted	63493	165	true		3	true	Accepted	63493	165	930	930	54	54	true
+1224	lam	1	1	1	true		1	false	Accepted	112674	185	true		1	true	Accepted	112674	185	1113	1113	63	63	true
+1225	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+1226	lam	1	1	1	true		1	true	Accepted	277840	505	true		1	true	Accepted	277840	505	3909	3909	218	218	true
+1227	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1228	lam	2	2	2	true		2	false	Accepted	29461	96	true		2	true	Accepted	29461	96	457	457	29	29	true
+1231	lam	2	2	2	true		2	true	Accepted	392716	658	true		2	true	Accepted	392716	658	4300	4300	242	242	true
+1232	lam	1	1	1	true		1	true	Accepted	306856	620	true		1	true	Accepted	306856	620	4603	4603	259	259	true
+1233	lam	2	2	2	true		2	false	Accepted	50350	108	true		2	true	Accepted	50350	108	492	492	29	29	true
+1234	lam	1	1	1	true		1	true	Accepted	70291	258	true		1	true	Accepted	70291	258	1733	1733	92	92	true
+1235	lam	1	1	1	true		1	true	Accepted	104940	277	true		1	true	Accepted	104940	277	1732	1732	96	96	true
+1236	lam	1	1	1	true		1	true	Accepted	24083	79	true		1	true	Accepted	24083	79	291	291	18	18	true
+1237	lam	1	1	1	true		1	true	Accepted	61033	104	true		1	true	Accepted	61033	104	446	446	27	27	true
+1238	lam	1	1	2	true		2	true	Accepted	36347	98	true		2	true	Accepted	36347	98	440	440	26	26	true
+1239	lam	1	1	1	true		1	true	Accepted	180731	487	true		1	true	Accepted	180731	487	3187	3187	170	170	true
+1240	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	159083	281	0	2008	0	105	false
+1241	lam	2	2	2	true		2	true	Accepted	70941	169	true		2	true	Accepted	70941	169	963	963	54	54	true
+1242	lam	1	1	1	true		1	true	Accepted	232216	430	true		1	true	Accepted	232216	430	2915	2915	165	165	true
+1243	lam	1	1	1	true		1	true	Accepted	104181	156	true		1	true	Accepted	104181	156	768	768	44	44	true
+1244	lam	1	1	1	true		1	true	Accepted	143628	324	true		1	true	Accepted	143628	324	1824	1824	103	103	true
+1245	lam	1	1	2	true		2	true	Accepted	66631	147	true		2	true	Accepted	66631	147	894	894	52	52	true
+1246	lam	1	1	1	true		1	true	Accepted	116370	520	true		1	true	Accepted	116370	520	3391	3391	188	188	true
+1247	lam	1	1	1	true		1	true	Accepted	265023	795	true		1	true	Accepted	265023	795	5715	5715	312	312	true
+1248	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	666309	636	0	4713	0	274	false
+1249	lam	1	1	1	true		1	true	Accepted	256014	677	true		1	true	Accepted	256014	677	4827	4827	255	255	true
+1250	lam	1	1	1	true		1	true	Accepted	366243	579	true		1	true	Accepted	366243	579	4398	4398	236	236	true
+1251	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1252	lam	1	1	1	true		1	true	Accepted	93753	165	true		1	true	Accepted	93753	165	980	980	59	59	true
+1253	lam	1	1	1	true		1	true	Accepted	61196	128	true		1	true	Accepted	61196	128	621	621	34	34	true
+1254	lam	2	2	2	true		2	true	Accepted	427494	848	true		2	true	Accepted	427494	848	5811	5811	312	312	true
+1255	lam	2	2	2	true		2	true	Accepted	80896	99	true		2	true	Accepted	80896	99	551	551	34	34	true
+1256	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	55672	152	0	792	0	44	false
+1257	lam	1	1	1	true		1	true	Accepted	62893	120	true		1	true	Accepted	62893	120	580	580	33	33	true
+1258	lam	1	1	1	true		1	true	Accepted	32666	334	true		1	true	Accepted	32666	334	1904	1904	108	108	true
+1259	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	133574	239	0	1534	0	87	false
+1260	lam	1	1	1	true		1	true	Accepted	99234	395	true		1	true	Accepted	99234	395	2402	2402	129	129	true
+1261	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	44436	322	0	1792	0	97	false
+1262	lam	1	1	1	true		1	true	Accepted	26050	88	true		1	true	Accepted	26050	88	381	381	23	23	true
+1263	lam	1	1	1	true		1	true	Accepted	327245	571	true		1	true	Accepted	327245	571	4453	4453	246	246	true
+1264	lam	1	1	1	true		1	false	Accepted	24145	79	true		1	true	Accepted	24145	79	291	291	18	18	true
+1265	lam	2	2	2	true		2	true	Accepted	60956	178	true		2	true	Accepted	60956	178	975	975	50	50	true
+1266	lam	1	1	1	true		1	true	Accepted	94063	106	true		1	true	Accepted	94063	106	520	520	31	31	true
+1267	lam	1	2	2	true		2	false	Accepted	24230	77	true		2	true	Accepted	24230	77	275	275	17	17	true
+1268	rec	2	2	2	true		2	false	Accepted	10389	84	true		2	false	Accepted	26374	98	368	466	21	26	false
+1269	lam	1	1	1	true		1	true	Accepted	36022	105	true		1	true	Accepted	36022	105	458	458	28	28	true
+1270	lam	1	1	1	true		1	true	Accepted	84190	124	true		1	true	Accepted	84190	124	654	654	38	38	true
+1271	lam	3	3	3	true		3	true	Accepted	105202	185	true		3	true	Accepted	105202	185	1029	1029	57	57	true
+1272	lam	1	1	1	true		1	true	Accepted	120602	243	true		1	true	Accepted	120602	243	1556	1556	88	88	true
+1273	lam	1	1	1	true		1	true	Accepted	61545	353	true		1	true	Accepted	61545	353	2072	2072	112	112	true
+1274	lam	1	1	1	true		1	true	Accepted	43825	71	true		1	true	Accepted	43825	71	217	217	13	13	true
+1275	lam	1	1	1	true		1	true	Accepted	139738	275	true		1	true	Accepted	139738	275	1788	1788	103	103	true
+1276	lam	1	1	1	true		1	true	Accepted	31280	271	true		1	true	Accepted	31280	271	1479	1479	84	84	true
+1277	lam	1	1	1	true		1	true	Accepted	27273	106	true		1	true	Accepted	27273	106	482	482	28	28	true
+1278	lam	1	1	1	true		1	false	Accepted	28817	114	true		1	true	Accepted	28817	114	556	556	33	33	true
+1279	lam	1	1	1	true		1	true	Accepted	126201	177	true		1	true	Accepted	126201	177	1032	1032	62	62	true
+1280	lam	1	1	1	true		1	true	Accepted	55177	150	true		1	true	Accepted	55177	150	815	815	48	48	true
+1281	lam	1	1	1	true		1	true	Accepted	102721	376	true		1	true	Accepted	102721	376	2297	2297	124	124	true
+1282	lam	2	2	2	true		2	false	Accepted	38968	111	true		2	true	Accepted	38968	111	503	503	30	30	true
+1283	rec	1	1	1	true		1	true	Accepted	60877	109	true		1	true	Accepted	70905	121	600	670	34	38	false
+1284	lam	1	1	1	true		1	true	Accepted	226706	579	true		1	true	Accepted	226706	579	4136	4136	231	231	true
+1285	rec	1	1	3	false	Outside(Kind)	0	false	declined	0	0	true		3	false	Accepted	46168	344	0	2006	0	103	false
+1286	lam	1	1	1	true		1	true	Accepted	43341	153	true		1	true	Accepted	43341	153	936	936	54	54	true
+1287	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	128069	294	0	2039	0	114	false
+1288	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1289	lam	1	1	1	true		1	false	Accepted	88696	150	true		1	true	Accepted	88696	150	898	898	53	53	true
+1290	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	67677	139	0	699	0	40	false
+1291	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	24593	74	0	303	0	18	false
+1292	lam	1	1	1	true		1	true	Accepted	50037	163	true		1	true	Accepted	50037	163	886	886	50	50	true
+1293	lam	2	2	2	true		2	true	Accepted	212806	441	true		2	true	Accepted	212806	441	3148	3148	182	182	true
+1294	lam	1	1	1	true		1	true	Accepted	219881	332	true		1	true	Accepted	219881	332	2242	2242	126	126	true
+1295	lam	1	1	1	true		1	false	Accepted	29561	121	true		1	true	Accepted	29561	121	624	624	36	36	true
+1296	lam	1	1	2	true		2	true	Accepted	24093	94	true		2	true	Accepted	24093	94	354	354	19	19	true
+1297	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	26382	102	0	442	0	24	false
+1298	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1299	lam	1	1	1	true		1	true	Accepted	114792	234	true		1	true	Accepted	114792	234	1481	1481	86	86	true
+1300	lam	1	1	1	true		1	false	Accepted	20636	68	true		1	true	Accepted	20636	68	189	189	11	11	true
+1301	rec	3	3	3	true		3	true	Accepted	337115	557	true		3	true	Accepted	345943	574	3875	4005	203	209	false
+1302	lam	1	1	1	true		1	true	Accepted	68138	401	true		1	true	Accepted	68138	401	2273	2273	123	123	true
+1303	lam	1	1	1	true		1	false	Accepted	20009	68	true		1	true	Accepted	20009	68	189	189	11	11	true
+1304	lam	1	1	1	true		1	true	Accepted	382436	971	true		1	true	Accepted	382436	971	6906	6906	366	366	true
+1305	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1306	lam	1	1	1	true		1	true	Accepted	63543	192	true		1	true	Accepted	63543	192	1209	1209	70	70	true
+1307	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	25206	83	0	331	0	19	false
+1308	rec	1	1	1	true		1	false	Accepted	46567	138	true		1	false	Accepted	52479	150	738	809	45	49	false
+1309	lam	1	1	1	true		1	true	Accepted	231161	581	true		1	true	Accepted	231161	581	4307	4307	239	239	true
+1310	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	85756	285	0	2025	0	108	false
+1311	lam	1	1	1	true		1	false	Accepted	71944	222	true		1	true	Accepted	71944	222	1368	1368	81	81	true
+1312	rec	2	2	2	true		2	true	Accepted	38619	142	true		2	true	Accepted	45642	156	840	939	47	52	false
+1313	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	60494	149	0	835	0	46	false
+1314	lam	1	1	1	true		1	true	Accepted	47609	103	true		1	true	Accepted	47609	103	431	431	26	26	true
+1315	lam	1	1	1	true		1	true	Accepted	58244	216	true		1	true	Accepted	58244	216	1258	1258	69	69	true
+1316	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+1317	lam	1	1	1	true		1	true	Accepted	201264	430	true		1	true	Accepted	201264	430	2703	2703	150	150	true
+1318	lam	1	1	1	true		1	true	Accepted	110880	252	true		1	true	Accepted	110880	252	1540	1540	87	87	true
+1319	lam	2	2	2	true		2	true	Accepted	87891	162	true		2	true	Accepted	87891	162	946	946	54	54	true
+1320	lam	2	2	2	true		2	false	Accepted	65769	182	true		2	true	Accepted	65769	182	1112	1112	64	64	true
+1321	rec	1	1	1	true		1	true	Accepted	4748	48	true		1	true	Accepted	19894	60	91	161	6	10	false
+1322	lam	1	1	1	true		1	false	Accepted	46709	190	true		1	true	Accepted	46709	190	1046	1046	56	56	true
+1323	lam	1	1	1	true		1	true	Accepted	20558	68	true		1	true	Accepted	20558	68	189	189	11	11	true
+1324	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	125782	217	0	1300	0	72	false
+1325	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1326	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	225793	515	0	3588	0	195	false
+1327	lam	2	2	2	true		2	true	Accepted	1148666	1472	true		2	true	Accepted	1148666	1472	11126	11126	581	581	true
+1328	lam	1	1	1	true		1	false	Accepted	60610	140	true		1	true	Accepted	60610	140	747	747	44	44	true
+1329	lam	2	2	3	true		3	true	Accepted	32144	123	true		3	true	Accepted	32144	123	629	629	35	35	true
+1330	lam	1	1	1	true		1	false	Accepted	44757	202	true		1	true	Accepted	44757	202	1139	1139	60	60	true
+1331	lam	1	1	1	true		1	true	Accepted	237154	494	true		1	true	Accepted	237154	494	3463	3463	190	190	true
+1332	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+1333	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1334	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	119994	239	0	1586	0	87	false
+1335	lam	1	1	1	true		1	true	Accepted	561809	868	true		1	true	Accepted	561809	868	6558	6558	357	357	true
+1336	lam	2	2	2	true		2	false	Accepted	44322	66	true		2	true	Accepted	44322	66	230	230	13	13	true
+1337	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1338	lam	1	1	1	true		1	false	Accepted	27143	114	true		1	true	Accepted	27143	114	554	554	30	30	true
+1339	lam	2	2	2	true		2	false	Accepted	60720	140	true		2	true	Accepted	60720	140	835	835	47	47	true
+1340	lam	2	2	2	true		2	true	Accepted	59457	178	true		2	true	Accepted	59457	178	1026	1026	57	57	true
+1341	lam	2	2	2	true		2	true	Accepted	69635	123	true		2	true	Accepted	69635	123	730	730	45	45	true
+1342	lam	2	2	2	true		2	true	Accepted	136940	222	true		2	true	Accepted	136940	222	1301	1301	77	77	true
+1343	lam	1	1	1	true		1	true	Accepted	399146	747	true		1	true	Accepted	399146	747	5169	5169	287	287	true
+1344	lam	1	1	1	true		1	true	Accepted	269653	666	true		1	true	Accepted	269653	666	4793	4793	257	257	true
+1345	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	52316	137	0	637	0	35	false
+1346	lam	1	1	1	true		1	false	Accepted	28669	90	true		1	true	Accepted	28669	90	444	444	29	29	true
+1347	rec	2	2	2	true		2	true	Accepted	57649	158	true		2	true	Accepted	69038	172	947	1045	53	58	false
+1348	lam	1	1	1	true		1	false	Accepted	39915	111	true		1	true	Accepted	39915	111	560	560	34	34	true
+1349	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	122943	209	0	1357	0	76	false
+1351	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1352	lam	1	1	1	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+1353	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	38285	116	0	574	0	30	false
+1354	rec	2	2	2	true		2	false	Accepted	25095	83	true		2	false	Accepted	35820	97	331	429	19	24	false
+1355	lam	1	1	1	true		1	false	Accepted	68544	83	true		1	true	Accepted	68544	83	289	289	17	17	true
+1356	lam	1	1	1	true		1	true	Accepted	186357	623	true		1	true	Accepted	186357	623	4166	4166	226	226	true
+1357	lam	1	1	1	true		1	true	Accepted	37741	94	true		1	true	Accepted	37741	94	389	389	23	23	true
+1358	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1359	rec	2	2	2	true		2	true	Accepted	44595	87	true		2	true	Accepted	60630	101	407	505	23	28	false
+1360	rec	1	1	1	true		1	false	Accepted	9875	83	true		1	false	Accepted	25119	95	352	422	21	25	false
+1361	lam	1	1	2	true		2	true	Accepted	34107	144	true		2	true	Accepted	34107	144	820	820	44	44	true
+1362	rec	1	1	1	true		1	false	Accepted	4748	48	true		1	false	Accepted	19896	60	91	161	6	10	false
+1363	lam	1	1	1	true		1	false	Accepted	27421	110	true		1	true	Accepted	27421	110	522	522	29	29	true
+1364	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	34756	88	0	401	0	23	false
+1366	lam	2	2	2	true		2	false	Accepted	24341	94	true		2	true	Accepted	24341	94	362	362	21	21	true
+1367	lam	1	2	2	true		2	true	Accepted	69730	204	true		2	true	Accepted	69730	204	1281	1281	73	73	true
+1368	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	128643	366	0	2132	0	118	false
+1369	lam	1	1	1	true		1	true	Accepted	36027	93	true		1	true	Accepted	36027	93	389	389	23	23	true
+1370	lam	1	1	1	true		1	true	Accepted	44824	159	true		1	true	Accepted	44824	159	926	926	53	53	true
+1371	lam	1	1	1	true		1	true	Accepted	114417	138	true		1	true	Accepted	114417	138	785	785	48	48	true
+1372	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1373	lam	1	1	1	true		1	false	Accepted	93633	162	true		1	true	Accepted	93633	162	956	956	56	56	true
+1374	rec	1	1	1	true		1	true	Accepted	118745	279	true		1	true	Accepted	125670	291	1850	1921	103	107	false
+1375	lam	1	1	1	true		1	false	Accepted	84808	367	true		1	true	Accepted	84808	367	2108	2108	114	114	true
+1376	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	37890	109	0	542	0	33	false
+1377	lam	1	1	1	true		1	true	Accepted	94511	409	true		1	true	Accepted	94511	409	2341	2341	123	123	true
+1379	lam	1	1	1	true		1	true	Accepted	172907	445	true		1	true	Accepted	172907	445	3455	3455	197	197	true
+1380	lam	1	1	1	true		1	false	Accepted	24797	82	true		1	true	Accepted	24797	82	320	320	19	19	true
+1381	lam	1	1	1	true		1	true	Accepted	52670	126	true		1	true	Accepted	52670	126	646	646	39	39	true
+1382	lam	1	1	1	true		1	false	Accepted	26778	102	true		1	true	Accepted	26778	102	428	428	25	25	true
+1383	lam	1	1	1	true		1	true	Accepted	4748	48	true		1	true	Accepted	4748	48	92	92	6	6	true
+1385	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	102866	214	0	1273	0	74	false
+1386	lam	2	2	2	true		2	true	Accepted	404941	580	true		2	true	Accepted	404941	580	4497	4497	243	243	true
+1387	rec	2	2	2	true		2	true	Accepted	163781	545	true		2	true	Accepted	171184	559	3716	3816	200	205	false
+1388	lam	1	1	1	true		1	false	Accepted	51025	189	true		1	true	Accepted	51025	189	1060	1060	59	59	true
+1389	lam	1	1	1	true		1	true	Accepted	59441	140	true		1	true	Accepted	59441	140	767	767	44	44	true
+1390	lam	2	2	2	true		2	false	Accepted	22531	69	true		2	true	Accepted	22531	69	201	201	12	12	true
+1391	lam	1	1	1	true		1	true	Accepted	311102	681	true		1	true	Accepted	311102	681	5338	5338	295	295	true
+1392	lam	1	1	1	true		1	true	Accepted	85086	280	true		1	true	Accepted	85086	280	1763	1763	98	98	true
+1393	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+1394	lam	1	1	1	true		1	true	Accepted	53032	143	true		1	true	Accepted	53032	143	752	752	44	44	true
+1395	lam	1	1	2	true		2	true	Accepted	100342	386	true		2	true	Accepted	100342	386	2252	2252	123	123	true
+1396	lam	1	1	1	true		1	true	Accepted	22614	71	true		1	true	Accepted	22614	71	217	217	13	13	true
+1397	lam	1	1	1	true		1	true	Accepted	124841	426	true		1	true	Accepted	124841	426	2716	2716	155	155	true
+1398	lam	1	1	1	true		1	false	Accepted	72469	193	true		1	true	Accepted	72469	193	1154	1154	66	66	true
+1399	lam	1	1	1	true		1	true	Accepted	130804	195	true		1	true	Accepted	130804	195	1237	1237	76	76	true
+1400	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	62879	132	0	683	0	37	false
+1402	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1403	lam	2	2	2	true		2	false	Accepted	55024	195	true		2	true	Accepted	55024	195	1039	1039	55	55	true
+1404	lam	2	2	2	true		2	true	Accepted	408068	603	true		2	true	Accepted	408068	603	4352	4352	246	246	true
+1405	rec	3	3	3	true		3	false	Accepted	10981	89	true		3	false	Accepted	27495	105	420	546	23	29	false
+1406	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1407	lam	2	2	2	true		2	false	Accepted	27479	111	true		2	true	Accepted	27479	111	534	534	29	29	true
+1408	lam	1	1	1	true		1	false	Accepted	47145	175	true		1	true	Accepted	47145	175	961	961	55	55	true
+1409	lam	2	3	3	true		3	true	Accepted	33212	296	true		3	true	Accepted	33212	296	1629	1629	89	89	true
+1410	lam	1	1	1	true		1	true	Accepted	173792	281	true		1	true	Accepted	173792	281	1646	1646	89	89	true
+1411	rec	3	3	3	true		3	false	Accepted	5013	50	true		3	false	Accepted	21556	66	116	242	6	12	false
+1412	lam	1	1	1	true		1	true	Accepted	212368	555	true		1	true	Accepted	212368	555	3630	3630	200	200	true
+1413	lam	1	1	1	true		1	true	Accepted	24628	82	true		1	true	Accepted	24628	82	319	319	19	19	true
+1414	lam	2	2	2	true		2	true	Accepted	113777	274	true		2	true	Accepted	113777	274	1655	1655	95	95	true
+1415	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	121595	384	0	2246	0	122	false
+1416	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	45659	127	0	729	0	42	false
+1417	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1418	lam	1	1	1	true		1	true	Accepted	71625	164	true		1	true	Accepted	71625	164	934	934	55	55	true
+1419	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	38580	120	0	566	0	31	false
+1420	lam	2	2	2	true		2	true	Accepted	244954	593	true		2	true	Accepted	244954	593	3960	3960	228	228	true
+1421	lam	2	2	2	true		2	true	Accepted	533028	1220	true		2	true	Accepted	533028	1220	9373	9373	502	502	true
+1422	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	25012	83	0	332	0	19	false
+1423	lam	1	1	1	true		1	true	Accepted	1765034	1426	true		1	true	Accepted	1765034	1426	11082	11082	594	594	true
+1424	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	36911	98	0	440	0	26	false
+1425	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	72410	109	0	616	0	36	false
+1426	lam	1	1	1	true		1	true	Accepted	118307	341	true		1	true	Accepted	118307	341	2509	2509	142	142	true
+1427	lam	1	1	1	true		1	true	Accepted	136544	266	true		1	true	Accepted	136544	266	1696	1696	96	96	true
+1428	lam	2	2	2	true		2	true	Accepted	21900	75	true		2	true	Accepted	21900	75	258	258	13	13	true
+1429	lam	2	2	2	true		2	false	Accepted	99773	323	true		2	true	Accepted	99773	323	2212	2212	119	119	true
+1430	lam	1	1	1	true		1	false	Accepted	139373	392	true		1	true	Accepted	139373	392	2707	2707	154	154	true
+1431	lam	1	1	1	true		1	true	Accepted	152396	411	true		1	true	Accepted	152396	411	2614	2614	145	145	true
+1432	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	31912	111	0	594	0	35	false
+1433	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	260114	438	0	3175	0	165	false
+1434	lam	1	1	1	true		1	true	Accepted	618654	861	true		1	true	Accepted	618654	861	6785	6785	370	370	true
+1435	lam	1	1	2	true		2	true	Accepted	28214	115	true		2	true	Accepted	28214	115	566	566	30	30	true
+1436	lam	1	1	1	true		1	true	Accepted	101146	467	true		1	true	Accepted	101146	467	2997	2997	166	166	true
+1437	lam	1	1	1	true		1	true	Accepted	77711	173	true		1	true	Accepted	77711	173	991	991	57	57	true
+1438	rec	2	2	2	true		2	false	Accepted	4934	49	true		2	false	Accepted	20934	63	103	201	6	11	false
+1439	lam	1	1	1	true		1	true	Accepted	24547	74	true		1	true	Accepted	24547	74	293	293	19	19	true
+1441	lam	2	2	2	true		2	false	Accepted	150899	245	true		2	true	Accepted	150899	245	1442	1442	81	81	true
+1442	lam	1	1	1	true		1	true	Accepted	30677	148	true		1	true	Accepted	30677	148	788	788	43	43	true
+1443	lam	1	1	1	true		1	true	Accepted	142980	482	true		1	true	Accepted	142980	482	3093	3093	166	166	true
+1444	lam	1	1	2	true		2	true	Accepted	41407	136	true		2	true	Accepted	41407	136	657	657	37	37	true
+1445	lam	2	2	2	true		2	false	Accepted	21345	72	true		2	true	Accepted	21345	72	229	229	12	12	true
+1446	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	65620	145	0	795	0	49	false
+1447	lam	1	1	1	true		1	true	Accepted	95576	298	true		1	true	Accepted	95576	298	1893	1893	106	106	true
+1448	lam	1	1	1	true		1	false	Accepted	73224	189	true		1	true	Accepted	73224	189	1213	1213	69	69	true
+1449	lam	1	1	1	true		1	true	Accepted	50385	108	true		1	true	Accepted	50385	108	484	484	28	28	true
+1450	rec	2	2	2	true		2	false	Accepted	31221	138	true		2	false	Accepted	41698	152	833	931	46	51	false
+1451	lam	1	1	1	true		1	true	Accepted	4844	48	true		1	true	Accepted	4844	48	91	91	6	6	true
+1452	lam	2	2	2	true		2	true	Accepted	43885	308	true		2	true	Accepted	43885	308	1620	1620	86	86	true
+1453	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	32144	111	0	594	0	35	false
+1454	lam	1	1	1	true		1	false	Accepted	21125	71	true		1	true	Accepted	21125	71	217	217	12	12	true
+1455	lam	1	1	1	true		1	true	Accepted	56325	332	true		1	true	Accepted	56325	332	1827	1827	97	97	true
+1456	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	260093	645	0	4257	0	223	false
+1457	lam	1	2	2	true		2	false	Accepted	25247	97	true		2	true	Accepted	25247	97	398	398	23	23	true
+1458	lam	1	1	1	true		1	true	Accepted	128384	172	true		1	true	Accepted	128384	172	1059	1059	66	66	true
+1459	lam	1	1	1	true		1	false	Accepted	29686	133	true		1	true	Accepted	29686	133	659	659	36	36	true
+1460	lam	2	2	2	true		2	false	Accepted	75057	261	true		2	true	Accepted	75057	261	1610	1610	89	89	true
+1461	lam	1	1	1	true		1	false	Accepted	29026	123	true		1	true	Accepted	29026	123	597	597	34	34	true
+1462	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	27844	84	0	400	0	24	false
+1463	lam	1	1	1	true		1	true	Accepted	68059	172	true		1	true	Accepted	68059	172	925	925	54	54	true
+1464	lam	1	1	1	true		1	true	Accepted	37712	91	true		1	true	Accepted	37712	91	361	361	22	22	true
+1465	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	95057	275	0	1861	0	107	false
+1466	lam	1	1	1	true		1	true	Accepted	103157	307	true		1	true	Accepted	103157	307	2005	2005	111	111	true
+1467	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	93570	115	0	613	0	36	false
+1468	lam	2	2	2	true		2	true	Accepted	71512	170	true		2	true	Accepted	71512	170	913	913	54	54	true
+1469	lam	1	1	1	true		1	true	Accepted	363169	684	true		1	true	Accepted	363169	684	5156	5156	286	286	true
+1470	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+1471	lam	2	2	2	true		2	true	Accepted	65965	392	true		2	true	Accepted	65965	392	2344	2344	123	123	true
+1472	lam	2	2	3	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1473	lam	1	1	1	true		1	true	Accepted	134969	292	true		1	true	Accepted	134969	292	1918	1918	106	106	true
+1475	lam	1	1	1	true		1	false	Accepted	23400	79	true		1	true	Accepted	23400	79	291	291	18	18	true
+1476	lam	1	1	1	true		1	true	Accepted	25007	91	true		1	true	Accepted	25007	91	386	386	23	23	true
+1477	lam	1	1	1	true		1	true	Accepted	336538	867	true		1	true	Accepted	336538	867	6263	6263	351	351	true
+1478	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	26976	112	0	564	0	32	false
+1479	lam	1	1	1	true		1	true	Accepted	54118	123	true		1	true	Accepted	54118	123	609	609	38	38	true
+1481	lam	1	1	1	true		1	true	Accepted	271046	602	true		1	true	Accepted	271046	602	3923	3923	214	214	true
+1482	lam	2	2	2	true		2	false	Accepted	69190	192	true		2	true	Accepted	69190	192	1315	1315	79	79	true
+1483	lam	1	1	1	true		1	true	Accepted	58026	90	true		1	true	Accepted	58026	90	371	371	20	20	true
+1484	lam	1	1	1	true		1	true	Accepted	219325	395	true		1	true	Accepted	219325	395	2806	2806	158	158	true
+1485	lam	1	1	1	true		1	false	Accepted	31277	141	true		1	true	Accepted	31277	141	725	725	41	41	true
+1486	lam	1	1	1	true		1	true	Accepted	76523	122	true		1	true	Accepted	76523	122	608	608	35	35	true
+1487	lam	2	2	2	true		2	true	Accepted	116563	473	true		2	true	Accepted	116563	473	3010	3010	168	168	true
+1488	lam	1	1	1	true		1	false	Accepted	23430	91	true		1	true	Accepted	23430	91	326	326	18	18	true
+1489	lam	1	1	1	true		1	true	Accepted	47082	377	true		1	true	Accepted	47082	377	2441	2441	134	134	true
+1490	lam	1	1	1	true		1	true	Accepted	54790	201	true		1	true	Accepted	54790	201	1250	1250	66	66	true
+1491	lam	1	1	1	true		1	true	Accepted	236148	571	true		1	true	Accepted	236148	571	3791	3791	210	210	true
+1492	lam	1	1	1	true		1	true	Accepted	46214	324	true		1	true	Accepted	46214	324	1829	1829	97	97	true
+1493	rec	1	1	1	true		1	false	Accepted	44066	147	true		1	false	Accepted	55080	159	775	845	46	50	false
+1494	lam	1	1	1	true		1	true	Accepted	86658	210	true		1	true	Accepted	86658	210	1400	1400	76	76	true
+1495	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1496	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	62894	105	0	542	0	30	false
+1498	lam	1	1	1	true		1	true	Accepted	111090	128	true		1	true	Accepted	111090	128	620	620	37	37	true
+1499	lam	1	1	1	true		1	false	Accepted	291078	826	true		1	true	Accepted	291078	826	5674	5674	307	307	true
+1500	lam	1	1	1	true		1	true	Accepted	23777	88	true		1	true	Accepted	23777	88	350	350	21	21	true
+1501	lam	1	1	1	true		1	true	Accepted	37906	248	true		1	true	Accepted	37906	248	1234	1234	67	67	true
+1502	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	127770	213	0	1383	0	79	false
+1504	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1506	lam	1	1	1	true		1	true	Accepted	88690	304	true		1	true	Accepted	88690	304	2122	2122	116	116	true
+1508	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	52878	356	0	2134	0	115	false
+1509	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	29207	90	0	464	0	28	false
+1510	rec	2	2	2	true		2	false	Accepted	10491	84	true		2	false	Accepted	26470	98	368	466	21	26	false
+1511	lam	1	1	1	true		1	true	Accepted	147216	279	true		1	true	Accepted	147216	279	1842	1842	107	107	true
+1512	lam	2	2	2	true		2	true	Accepted	122458	407	true		2	true	Accepted	122458	407	2351	2351	126	126	true
+1513	lam	1	1	1	true		1	false	Accepted	20713	68	true		1	true	Accepted	20713	68	189	189	11	11	true
+1514	rec	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	false	Accepted	56385	335	0	1905	0	100	false
+1515	lam	2	2	2	true		2	true	Accepted	41535	123	true		2	true	Accepted	41535	123	538	538	30	30	true
+1516	lam	1	1	1	true		1	true	Accepted	39646	102	true		1	true	Accepted	39646	102	463	463	29	29	true
+1517	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	294833	585	0	4572	0	234	false
+1518	lam	1	1	1	true		1	true	Accepted	126248	257	true		1	true	Accepted	126248	257	1679	1679	95	95	true
+1519	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20617	66	0	173	0	10	false
+1520	lam	2	2	2	true		2	false	Accepted	29733	92	true		2	true	Accepted	29733	92	470	470	29	29	true
+1521	lam	1	1	1	true		1	true	Accepted	38412	102	true		1	true	Accepted	38412	102	477	477	29	29	true
+1522	lam	1	1	1	true		1	true	Accepted	175547	246	true		1	true	Accepted	175547	246	1580	1580	92	92	true
+1523	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	182299	282	0	2075	0	120	false
+1524	lam	1	1	1	true		1	true	Accepted	1344797	1224	true		1	true	Accepted	1344797	1224	9330	9330	498	498	true
+1525	lam	2	2	2	true		2	true	Accepted	138493	410	true		2	true	Accepted	138493	410	2832	2832	159	159	true
+1526	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1527	lam	1	1	2	true		2	true	Accepted	24064	85	true		2	true	Accepted	24064	85	326	326	18	18	true
+1528	lam	2	2	2	true		2	true	Accepted	235978	433	true		2	true	Accepted	235978	433	2952	2952	160	160	true
+1529	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	28046	84	0	400	0	24	false
+1532	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	64997	125	0	648	0	38	false
+1533	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1534	lam	1	1	1	true		1	false	Accepted	57792	211	true		1	true	Accepted	57792	211	1215	1215	69	69	true
+1535	lam	1	1	1	true		1	false	Accepted	89690	97	true		1	true	Accepted	89690	97	425	425	26	26	true
+1536	lam	1	1	1	true		1	true	Accepted	39791	111	true		1	true	Accepted	39791	111	560	560	34	34	true
+1537	lam	1	1	1	true		1	true	Accepted	608910	1409	true		1	true	Accepted	608910	1409	10735	10735	562	562	true
+1538	lam	1	1	1	true		1	true	Accepted	19604	60	true		1	true	Accepted	19604	60	161	161	10	10	true
+1539	rec	1	1	1	true		1	false	Accepted	19297	67	true		1	false	Accepted	26457	79	271	342	18	22	false
+1540	lam	2	2	2	true		2	true	Accepted	51981	159	true		2	true	Accepted	51981	159	970	970	56	56	true
+1541	lam	1	1	1	true		1	true	Accepted	123132	172	true		1	true	Accepted	123132	172	965	965	54	54	true
+1542	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1543	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	265424	305	0	2303	0	126	false
+1544	lam	2	2	2	true		2	true	Accepted	106240	383	true		2	true	Accepted	106240	383	2691	2691	145	145	true
+1545	lam	1	1	1	true		1	true	Accepted	584913	1076	true		1	true	Accepted	584913	1076	7946	7946	447	447	true
+1546	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+1547	lam	1	1	2	true		2	true	Accepted	26511	98	true		2	true	Accepted	26511	98	466	466	26	26	true
+1548	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	27909	108	0	514	0	28	false
+1549	lam	1	1	1	true		1	true	Accepted	280561	622	true		1	true	Accepted	280561	622	4088	4088	233	233	true
+1550	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	39393	122	0	594	0	32	false
+1551	lam	1	1	1	true		1	true	Accepted	41877	128	true		1	true	Accepted	41877	128	650	650	38	38	true
+1552	lam	1	1	1	true		1	true	Accepted	151199	300	true		1	true	Accepted	151199	300	2170	2170	123	123	true
+1553	lam	1	1	1	true		1	false	Accepted	41206	122	true		1	true	Accepted	41206	122	606	606	36	36	true
+1554	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	39913	102	0	477	0	29	false
+1555	lam	1	1	1	true		1	true	Accepted	23692	74	true		1	true	Accepted	23692	74	295	295	19	19	true
+1556	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	150374	301	0	2279	0	123	false
+1558	lam	1	1	1	true		1	false	Accepted	23913	93	true		1	true	Accepted	23913	93	342	342	19	19	true
+1559	lam	1	1	1	true		1	true	Accepted	146896	260	true		1	true	Accepted	146896	260	1544	1544	87	87	true
+1560	lam	2	2	2	true		2	true	Accepted	289600	656	true		2	true	Accepted	289600	656	5200	5200	275	275	true
+1561	lam	2	2	2	true		2	false	Accepted	53416	143	true		2	true	Accepted	53416	143	770	770	46	46	true
+1562	lam	1	1	1	true		1	true	Accepted	52510	116	true		1	true	Accepted	52510	116	622	622	39	39	true
+1563	lam	1	1	1	true		1	true	Accepted	115928	236	true		1	true	Accepted	115928	236	1550	1550	83	83	true
+1564	lam	1	1	1	true		1	true	Accepted	130255	177	true		1	true	Accepted	130255	177	1059	1059	63	63	true
+1565	rec	1	1	1	true		1	false	Accepted	9776	79	true		1	false	Accepted	25007	91	316	386	19	23	false
+1566	lam	1	1	2	false	Outside(Width)	0	false	declined	0	0	true		2	true	Accepted	103215	402	0	2366	0	129	false
+1567	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1568	rec	1	1	1	true		1	true	Accepted	47397	152	true		1	true	Accepted	53436	164	1048	1121	57	61	false
+1569	lam	1	1	1	true		1	true	Accepted	206089	389	true		1	true	Accepted	206089	389	3030	3030	161	161	true
+1570	lam	1	1	1	true		1	false	Accepted	43765	122	true		1	true	Accepted	43765	122	607	607	37	37	true
+1571	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1572	lam	2	2	2	true		2	true	Accepted	213392	573	true		2	true	Accepted	213392	573	3961	3961	214	214	true
+1573	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	39153	117	0	679	0	41	false
+1574	rec	3	3	3	true		3	false	Accepted	6836	53	true		3	false	Accepted	23324	69	143	269	8	14	false
+1575	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	448247	775	0	6105	0	330	false
+1576	lam	1	1	1	true		1	true	Accepted	94833	154	true		1	true	Accepted	94833	154	879	879	52	52	true
+1577	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	25770	97	0	398	0	23	false
+1578	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	23622	74	0	303	0	18	false
+1579	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1580	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	213397	464	0	2929	0	164	false
+1581	lam	2	2	2	true		2	false	Accepted	23747	125	true		2	true	Accepted	23747	125	643	643	35	35	true
+1582	lam	2	2	2	true		2	true	Accepted	168998	318	true		2	true	Accepted	168998	318	2165	2165	126	126	true
+1583	lam	1	1	1	true		1	true	Accepted	118764	190	true		1	true	Accepted	118764	190	1187	1187	68	68	true
+1584	rec	1	1	1	true		1	false	Accepted	28965	119	true		1	false	Accepted	38912	131	615	685	36	40	false
+1585	lam	1	1	1	true		1	true	Accepted	265496	408	true		1	true	Accepted	265496	408	2892	2892	164	164	true
+1586	lam	1	1	1	true		1	true	Accepted	87507	279	true		1	true	Accepted	87507	279	1800	1800	97	97	true
+1587	lam	1	1	1	true		1	true	Accepted	145202	376	true		1	true	Accepted	145202	376	2339	2339	134	134	true
+1588	lam	1	1	1	true		1	true	Accepted	36941	160	true		1	true	Accepted	36941	160	825	825	44	44	true
+1589	lam	1	1	1	true		1	true	Accepted	109084	327	true		1	true	Accepted	109084	327	2179	2179	122	122	true
+1590	lam	1	1	1	true		1	true	Accepted	502909	797	true		1	true	Accepted	502909	797	5343	5343	301	301	true
+1591	lam	1	1	1	true		1	true	Accepted	23523	71	true		1	true	Accepted	23523	71	263	263	17	17	true
+1592	lam	1	1	1	true		1	true	Accepted	704298	959	true		1	true	Accepted	704298	959	7008	7008	376	376	true
+1593	rec	1	1	1	true		1	true	Accepted	282293	525	true		1	true	Accepted	289270	538	3882	3955	207	211	false
+1594	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	36863	98	0	440	0	26	false
+1595	lam	1	1	1	true		1	true	Accepted	188280	723	true		1	true	Accepted	188280	723	5059	5059	279	279	true
+1596	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1597	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	30232	95	0	502	0	31	false
+1598	lam	1	1	1	true		1	true	Accepted	71646	200	true		1	true	Accepted	71646	200	1210	1210	70	70	true
+1599	rec	2	2	2	true		2	false	Accepted	29539	78	true		2	false	Accepted	35891	92	339	438	20	25	false
+1600	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	131459	180	0	1079	0	63	false
+1601	lam	1	2	2	true		2	true	Accepted	27097	101	true		2	true	Accepted	27097	101	494	494	28	28	true
+1602	lam	1	1	1	true		1	false	Accepted	137262	201	true		1	true	Accepted	137262	201	1286	1286	75	75	true
+1603	lam	1	1	1	true		1	true	Accepted	4748	48	true		1	true	Accepted	4748	48	91	91	6	6	true
+1604	lam	1	1	1	true		1	true	Accepted	26774	136	true		1	true	Accepted	26774	136	681	681	40	40	true
+1605	lam	1	1	2	false	Outside(Width)	0	false	declined	0	0	true		2	true	Accepted	117012	539	0	3648	0	195	false
+1606	lam	1	1	1	true		1	true	Accepted	23523	71	true		1	true	Accepted	23523	71	263	263	17	17	true
+1607	lam	1	1	1	true		1	false	Accepted	80012	94	true		1	true	Accepted	80012	94	396	396	25	25	true
+1608	lam	1	1	1	true		1	false	Accepted	26274	79	true		1	true	Accepted	26274	79	342	342	22	22	true
+1609	lam	1	1	1	true		1	true	Accepted	251654	577	true		1	true	Accepted	251654	577	4002	4002	212	212	true
+1610	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	225911	486	0	3112	0	179	false
+1611	lam	1	1	1	true		1	true	Accepted	74150	434	true		1	true	Accepted	74150	434	2691	2691	143	143	true
+1612	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	70332	428	0	2723	0	145	false
+1613	lam	1	1	1	true		1	true	Accepted	68799	159	true		1	true	Accepted	68799	159	878	878	52	52	true
+1614	lam	1	1	1	true		1	true	Accepted	35997	114	true		1	true	Accepted	35997	114	452	452	24	24	true
+1615	lam	1	1	1	true		1	false	Accepted	42558	147	true		1	true	Accepted	42558	147	789	789	47	47	true
+1618	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	50474	169	0	901	0	50	false
+1619	rec	3	3	3	true		3	false	Accepted	11230	89	true		3	false	Accepted	27696	105	420	546	23	29	false
+1620	lam	2	2	2	true		2	true	Accepted	128058	172	true		2	true	Accepted	128058	172	954	954	53	53	true
+1621	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	38155	156	0	880	0	51	false
+1622	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	27039	97	0	461	0	27	false
+1623	lam	1	1	1	true		1	true	Accepted	584793	626	true		1	true	Accepted	584793	626	4254	4254	231	231	true
+1624	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	89783	464	0	3095	0	162	false
+1625	lam	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1626	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	132534	291	0	1853	0	100	false
+1627	lam	1	1	1	true		1	true	Accepted	82299	179	true		1	true	Accepted	82299	179	1024	1024	59	59	true
+1628	lam	1	1	1	true		1	false	Accepted	31916	363	true		1	true	Accepted	31916	363	2197	2197	117	117	true
+1629	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	266871	393	0	2849	0	161	false
+1630	lam	1	1	1	true		1	true	Accepted	117745	218	true		1	true	Accepted	117745	218	1273	1273	76	76	true
+1631	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	25082	83	0	331	0	19	false
+1632	lam	1	1	1	true		1	true	Accepted	91414	367	true		1	true	Accepted	91414	367	2101	2101	112	112	true
+1633	lam	1	1	1	true		1	true	Accepted	118696	387	true		1	true	Accepted	118696	387	2294	2294	127	127	true
+1634	lam	1	1	1	true		1	true	Accepted	235640	377	true		1	true	Accepted	235640	377	2578	2578	153	153	true
+1635	lam	1	1	1	true		1	true	Accepted	118383	274	true		1	true	Accepted	118383	274	1683	1683	97	97	true
+1636	lam	1	1	1	true		1	true	Accepted	394972	797	true		1	true	Accepted	394972	797	6026	6026	337	337	true
+1638	lam	1	1	2	true		2	true	Accepted	113950	161	true		2	true	Accepted	113950	161	977	977	54	54	true
+1639	lam	1	1	1	true		1	false	Accepted	113256	213	true		1	true	Accepted	113256	213	1273	1273	71	71	true
+1640	lam	1	1	1	true		1	true	Accepted	86946	159	true		1	true	Accepted	86946	159	932	932	56	56	true
+1641	rec	2	2	2	true		2	true	Accepted	10245	84	true		2	true	Accepted	26269	98	368	466	21	26	false
+1642	lam	1	1	1	true		1	false	Accepted	27155	104	true		1	true	Accepted	27155	104	444	444	26	26	true
+1643	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	58131	418	0	2596	0	140	false
+1645	lam	1	1	1	true		1	true	Accepted	58100	183	true		1	true	Accepted	58100	183	1136	1136	65	65	true
+1646	lam	1	1	1	true		1	true	Accepted	72610	161	true		1	true	Accepted	72610	161	904	904	53	53	true
+1647	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	82988	177	0	1111	0	61	false
+1648	lam	1	1	1	true		1	true	Accepted	123741	190	true		1	true	Accepted	123741	190	1137	1137	66	66	true
+1649	lam	1	1	1	true		1	false	Accepted	35185	88	true		1	true	Accepted	35185	88	382	382	24	24	true
+1650	lam	1	1	1	true		1	true	Accepted	96384	136	true		1	true	Accepted	96384	136	718	718	44	44	true
+1651	lam	1	1	1	true		1	true	Accepted	440180	1217	true		1	true	Accepted	440180	1217	8989	8989	479	479	true
+1652	lam	1	1	1	true		1	true	Accepted	75508	71	true		1	true	Accepted	75508	71	219	219	13	13	true
+1653	lam	2	2	2	true		2	true	Accepted	80597	83	true		2	true	Accepted	80597	83	397	397	24	24	true
+1654	lam	1	1	1	true		1	true	Accepted	55257	148	true		1	true	Accepted	55257	148	760	760	43	43	true
+1655	lam	2	2	3	false	Outside(ShortRec)	0	false	declined	0	0	true		3	true	Accepted	85698	182	0	1105	0	65	false
+1656	lam	1	1	1	true		1	true	Accepted	192125	416	true		1	true	Accepted	192125	416	3198	3198	182	182	true
+1657	lam	2	2	2	true		2	true	Accepted	79405	239	true		2	true	Accepted	79405	239	1433	1433	77	77	true
+1658	lam	1	1	1	true		1	true	Accepted	408817	899	true		1	true	Accepted	408817	899	6278	6278	333	333	true
+1659	lam	1	1	1	true		1	true	Accepted	892277	1707	true		1	true	Accepted	892277	1707	13488	13488	704	704	true
+1660	rec	2	2	2	true		2	true	Accepted	283603	469	true		2	true	Accepted	296486	483	3872	3970	199	204	false
+1661	lam	1	1	1	true		1	false	Accepted	71152	187	true		1	true	Accepted	71152	187	1166	1166	68	68	true
+1662	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	25880	98	0	410	0	23	false
+1663	lam	1	1	1	true		1	true	Accepted	112325	197	true		1	true	Accepted	112325	197	1171	1171	69	69	true
+1664	lam	1	1	1	true		1	true	Accepted	35365	155	true		1	true	Accepted	35365	155	799	799	42	42	true
+1665	lam	1	1	2	true		2	true	Accepted	27632	111	true		2	true	Accepted	27632	111	534	534	29	29	true
+1666	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1667	rec	1	1	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	37042	165	0	863	0	43	false
+1668	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1669	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	818805	1430	0	11048	0	598	false
+1670	rec	2	2	2	true		2	false	Accepted	19952	70	true		2	false	Accepted	27815	84	301	400	19	24	false
+1671	lam	1	1	1	true		1	true	Accepted	262172	674	true		1	true	Accepted	262172	674	4717	4717	261	261	true
+1672	lam	2	2	2	true		2	true	Accepted	87224	268	true		2	true	Accepted	87224	268	1660	1660	94	94	true
+1673	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1674	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1675	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	142372	573	0	3955	0	206	false
+1677	lam	1	1	1	true		1	true	Accepted	57411	177	true		1	true	Accepted	57411	177	970	970	56	56	true
+1678	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	79091	203	0	1104	0	60	false
+1679	lam	1	1	1	true		1	true	Accepted	110999	149	true		1	true	Accepted	110999	149	803	803	46	46	true
+1680	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	66300	158	0	869	0	51	false
+1681	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1682	lam	2	2	2	true		2	true	Accepted	34458	152	true		2	true	Accepted	34458	152	936	936	58	58	true
+1683	lam	1	1	1	true		1	false	Accepted	49435	163	true		1	true	Accepted	49435	163	889	889	50	50	true
+1684	lam	1	1	1	true		1	true	Accepted	61150	156	true		1	true	Accepted	61150	156	814	814	48	48	true
+1685	lam	1	1	1	true		1	true	Accepted	71902	147	true		1	true	Accepted	71902	147	797	797	43	43	true
+1686	lam	1	1	1	true		1	false	Accepted	34102	163	true		1	true	Accepted	34102	163	906	906	51	51	true
+1687	lam	1	1	1	true		1	true	Accepted	106660	135	true		1	true	Accepted	106660	135	790	790	50	50	true
+1688	lam	1	1	1	true		1	false	Accepted	43069	118	true		1	true	Accepted	43069	118	675	675	43	43	true
+1689	lam	1	1	1	true		1	true	Accepted	69990	356	true		1	true	Accepted	69990	356	2076	2076	109	109	true
+1690	lam	1	1	2	true		2	true	Accepted	23947	85	true		2	true	Accepted	23947	85	326	326	18	18	true
+1691	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	69776	235	0	1556	0	89	false
+1692	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	30026	128	0	750	0	45	false
+1693	lam	1	1	1	true		1	true	Accepted	99681	492	true		1	true	Accepted	99681	492	3255	3255	177	177	true
+1694	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1695	lam	2	2	2	true		2	false	Accepted	197999	354	true		2	true	Accepted	197999	354	2336	2336	129	129	true
+1696	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1697	lam	2	2	2	true		2	true	Accepted	188222	439	true		2	true	Accepted	188222	439	3325	3325	182	182	true
+1698	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+1699	lam	1	1	1	true		1	true	Accepted	122512	249	true		1	true	Accepted	122512	249	1646	1646	92	92	true
+1700	lam	1	1	1	true		1	true	Accepted	109171	293	true		1	true	Accepted	109171	293	1855	1855	105	105	true
+1701	lam	1	1	1	true		1	true	Accepted	92196	222	true		1	true	Accepted	92196	222	1462	1462	81	81	true
+1702	lam	1	1	1	true		1	false	Accepted	43873	136	true		1	true	Accepted	43873	136	723	723	42	42	true
+1703	rec	2	2	2	true		2	true	Accepted	32330	130	true		2	true	Accepted	43046	144	739	837	41	46	false
+1704	lam	1	1	1	true		1	true	Accepted	95916	290	true		1	true	Accepted	95916	290	2127	2127	116	116	true
+1705	lam	1	1	1	true		1	true	Accepted	196375	348	true		1	true	Accepted	196375	348	2426	2426	137	137	true
+1706	lam	1	1	1	true		1	true	Accepted	179298	333	true		1	true	Accepted	179298	333	2211	2211	126	126	true
+1707	lam	1	1	1	true		1	true	Accepted	4844	48	true		1	true	Accepted	4844	48	91	91	6	6	true
+1708	lam	2	2	2	true		2	true	Accepted	290831	627	true		2	true	Accepted	290831	627	4216	4216	231	231	true
+1709	lam	1	1	1	true		1	true	Accepted	211356	413	true		1	true	Accepted	211356	413	3082	3082	168	168	true
+1710	lam	1	1	1	true		1	true	Accepted	308434	580	true		1	true	Accepted	308434	580	4180	4180	223	223	true
+1711	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1712	lam	1	1	1	true		1	true	Accepted	105267	247	true		1	true	Accepted	105267	247	1625	1625	98	98	true
+1713	lam	1	1	1	true		1	true	Accepted	41153	122	true		1	true	Accepted	41153	122	586	586	35	35	true
+1714	lam	1	1	1	true		1	true	Accepted	156711	247	true		1	true	Accepted	156711	247	1693	1693	99	99	true
+1716	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	78987	81	0	319	0	19	false
+1717	lam	1	1	1	true		1	true	Accepted	116370	219	true		1	true	Accepted	116370	219	1365	1365	78	78	true
+1718	lam	1	1	1	true		1	true	Accepted	289543	582	true		1	true	Accepted	289543	582	4224	4224	226	226	true
+1719	lam	1	1	1	true		1	true	Accepted	125086	240	true		1	true	Accepted	125086	240	1528	1528	86	86	true
+1720	lam	1	1	1	true		1	true	Accepted	227138	406	true		1	true	Accepted	227138	406	2765	2765	155	155	true
+1721	lam	1	1	1	true		1	true	Accepted	23583	71	true		1	true	Accepted	23583	71	263	263	17	17	true
+1722	lam	1	1	1	true		1	true	Accepted	58510	189	true		1	true	Accepted	58510	189	1089	1089	61	61	true
+1723	lam	1	1	1	true		1	true	Accepted	58019	74	true		1	true	Accepted	58019	74	293	293	19	19	true
+1724	lam	2	2	2	true		2	true	Accepted	168177	324	true		2	true	Accepted	168177	324	2087	2087	116	116	true
+1725	rec	1	1	1	true		1	false	Accepted	9864	91	true		1	false	Accepted	25108	103	446	516	26	30	false
+1727	lam	1	1	1	true		1	true	Accepted	39378	116	true		1	true	Accepted	39378	116	527	527	30	30	true
+1728	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1729	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	21534	70	0	213	0	11	false
+1730	lam	1	1	1	true		1	false	Accepted	42178	127	true		1	true	Accepted	42178	127	652	652	38	38	true
+1731	lam	1	1	1	true		1	true	Accepted	94400	133	true		1	true	Accepted	94400	133	650	650	36	36	true
+1732	rec	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1733	lam	1	1	1	true		1	false	Accepted	25087	85	true		1	true	Accepted	25087	85	347	347	20	20	true
+1734	lam	1	1	2	true		2	true	Accepted	22346	84	true		2	true	Accepted	22346	84	306	306	17	17	true
+1735	lam	2	2	2	true		2	true	Accepted	72997	109	true		2	true	Accepted	72997	109	546	546	31	31	true
+1736	lam	1	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1737	lam	1	1	1	true		1	true	Accepted	434256	657	true		1	true	Accepted	434256	657	4869	4869	268	268	true
+1738	lam	1	1	1	true		1	true	Accepted	67406	152	true		1	true	Accepted	67406	152	820	820	49	49	true
+1739	lam	1	1	1	true		1	true	Accepted	73548	114	true		1	true	Accepted	73548	114	604	604	36	36	true
+1740	lam	1	1	1	true		1	false	Accepted	26582	99	true		1	true	Accepted	26582	99	452	452	28	28	true
+1741	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	27511	134	0	722	0	42	false
+1742	lam	1	1	1	true		1	true	Accepted	611543	1088	true		1	true	Accepted	611543	1088	8253	8253	468	468	true
+1743	lam	1	1	1	true		1	false	Accepted	249655	447	true		1	true	Accepted	249655	447	3378	3378	188	188	true
+1744	lam	1	1	1	true		1	true	Accepted	91478	248	true		1	true	Accepted	91478	248	1580	1580	92	92	true
+1745	lam	1	1	1	true		1	false	Accepted	24105	79	true		1	true	Accepted	24105	79	291	291	18	18	true
+1746	rec	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	false	Accepted	51295	182	0	968	0	51	false
+1747	lam	1	1	1	true		1	true	Accepted	170515	582	true		1	true	Accepted	170515	582	3695	3695	204	204	true
+1748	rec	3	3	3	true		3	false	Accepted	7839	61	true		3	false	Accepted	24313	77	217	343	13	19	false
+1749	lam	1	1	1	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+1750	lam	1	1	1	true		1	true	Accepted	54126	199	true		1	true	Accepted	54126	199	1202	1202	69	69	true
+1751	lam	1	1	1	true		1	false	Accepted	58531	99	true		1	true	Accepted	58531	99	480	480	31	31	true
+1753	lam	1	1	1	true		1	false	Accepted	36665	99	true		1	true	Accepted	36665	99	484	484	31	31	true
+1754	rec	2	2	2	true		2	false	Accepted	4934	49	true		2	false	Accepted	20932	63	103	201	6	11	false
+1755	lam	1	1	1	true		1	true	Accepted	247554	507	true		1	true	Accepted	247554	507	3366	3366	188	188	true
+1757	lam	1	1	1	true		1	false	Accepted	28698	90	true		1	true	Accepted	28698	90	444	444	29	29	true
+1758	lam	1	1	1	true		1	true	Accepted	64953	385	true		1	true	Accepted	64953	385	2338	2338	131	131	true
+1759	lam	1	1	1	true		1	true	Accepted	30643	124	true		1	true	Accepted	30643	124	698	698	44	44	true
+1760	lam	2	2	2	true		2	false	Accepted	41087	95	true		2	true	Accepted	41087	95	466	466	27	27	true
+1761	lam	1	1	1	true		1	true	Accepted	67966	162	true		1	true	Accepted	67966	162	909	909	54	54	true
+1762	rec	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	false	Accepted	35635	158	0	776	0	40	false
+1763	lam	1	1	2	true		2	true	Accepted	142956	315	true		2	true	Accepted	142956	315	2060	2060	116	116	true
+1764	lam	1	1	1	true		1	false	Accepted	131760	533	true		1	true	Accepted	131760	533	3560	3560	199	199	true
+1765	lam	1	1	1	true		1	true	Accepted	218585	677	true		1	true	Accepted	218585	677	4740	4740	254	254	true
+1766	lam	1	1	1	true		1	false	Accepted	36593	104	true		1	true	Accepted	36593	104	412	412	23	23	true
+1767	lam	1	1	1	true		1	true	Accepted	87164	424	true		1	true	Accepted	87164	424	2565	2565	140	140	true
+1768	lam	1	1	1	true		1	false	Accepted	61340	172	true		1	true	Accepted	61340	172	1150	1150	61	61	true
+1769	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+1770	lam	1	1	1	true		1	true	Accepted	59408	96	true		1	true	Accepted	59408	96	417	417	25	25	true
+1771	lam	2	2	2	true		2	true	Accepted	43845	143	true		2	true	Accepted	43845	143	797	797	46	46	true
+1772	lam	1	1	2	true		2	true	Accepted	93024	354	true		2	true	Accepted	93024	354	2615	2615	134	134	true
+1774	rec	1	1	3	false	Outside(Kind)	0	false	declined	0	0	true		3	false	Accepted	36888	165	0	863	0	43	false
+1775	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	46630	171	0	928	0	50	false
+1776	rec	2	2	2	true		2	false	Accepted	12010	103	true		2	false	Accepted	28089	117	574	672	32	37	false
+1777	lam	1	1	1	true		1	true	Accepted	58518	129	true		1	true	Accepted	58518	129	710	710	42	42	true
+1778	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1779	lam	1	1	1	true		1	true	Accepted	187123	298	true		1	true	Accepted	187123	298	1852	1852	107	107	true
+1780	lam	1	1	1	true		1	true	Accepted	78261	93	true		1	true	Accepted	78261	93	344	344	20	20	true
+1781	lam	1	1	1	true		1	true	Accepted	119501	382	true		1	true	Accepted	119501	382	2568	2568	144	144	true
+1782	lam	1	1	1	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+1783	lam	2	2	2	true		2	true	Accepted	5088	49	true		2	true	Accepted	5088	49	103	103	6	6	true
+1784	lam	1	1	1	true		1	true	Accepted	31586	132	true		1	true	Accepted	31586	132	726	726	43	43	true
+1785	lam	1	1	1	true		1	true	NotCovered	2097153	1235	true		1	true	NotCovered	2097153	1235	9726	9726	550	550	true
+1787	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	82387	185	0	1019	0	55	false
+1789	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	40690	130	0	714	0	38	false
+1790	rec	1	1	1	true		1	false	Accepted	18714	64	true		1	false	Accepted	25791	76	239	310	16	20	false
+1791	lam	1	1	1	true		1	true	Accepted	132945	398	true		1	true	Accepted	132945	398	2445	2445	140	140	true
+1792	lam	1	1	1	true		1	false	Accepted	54057	149	true		1	true	Accepted	54057	149	834	834	49	49	true
+1793	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	66489	138	0	675	0	40	false
+1794	lam	1	1	1	true		1	true	Accepted	23442	71	true		1	true	Accepted	23442	71	263	263	17	17	true
+1795	lam	1	1	1	true		1	false	Accepted	24542	82	true		1	true	Accepted	24542	82	319	319	19	19	true
+1796	lam	1	2	2	true		2	true	Accepted	175024	421	true		2	true	Accepted	175024	421	2621	2621	149	149	true
+1797	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	54761	312	0	1710	0	93	false
+1798	lam	1	1	1	true		1	true	Accepted	600325	676	true		1	true	Accepted	600325	676	5091	5091	285	285	true
+1799	lam	1	1	1	true		1	false	Accepted	84456	363	true		1	true	Accepted	84456	363	2091	2091	118	118	true
+1800	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1801	lam	1	1	1	true		1	true	Accepted	109016	139	true		1	true	Accepted	109016	139	721	721	44	44	true
+1802	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	62402	185	0	1004	0	54	false
+1803	lam	1	1	1	true		1	true	Accepted	140727	282	true		1	true	Accepted	140727	282	1840	1840	105	105	true
+1804	lam	1	1	1	true		1	true	Accepted	40219	111	true		1	true	Accepted	40219	111	505	505	29	29	true
+1805	rec	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	false	Accepted	55662	238	0	1403	0	72	false
+1806	lam	1	1	1	true		1	true	Accepted	49023	116	true		1	true	Accepted	49023	116	561	561	34	34	true
+1807	lam	1	1	1	true		1	false	Accepted	39049	166	true		1	true	Accepted	39049	166	901	901	49	49	true
+1808	lam	2	2	2	true		2	false	Accepted	77331	192	true		2	true	Accepted	77331	192	1109	1109	66	66	true
+1809	lam	1	1	1	true		1	true	Accepted	183420	545	true		1	true	Accepted	183420	545	3498	3498	188	188	true
+1810	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	65097	98	0	479	0	28	false
+1811	lam	1	1	1	true		1	true	Accepted	180975	576	true		1	true	Accepted	180975	576	3961	3961	219	219	true
+1812	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	28656	91	0	412	0	24	false
+1813	rec	1	1	1	true		1	true	Accepted	120208	378	true		1	true	Accepted	128362	390	2371	2442	131	135	false
+1814	lam	2	2	2	true		2	true	Accepted	106146	348	true		2	true	Accepted	106146	348	1972	1972	106	106	true
+1815	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	235127	457	0	3627	0	198	false
+1816	lam	1	1	1	true		1	true	Accepted	103889	432	true		1	true	Accepted	103889	432	2616	2616	143	143	true
+1817	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1818	lam	1	1	1	true		1	true	Accepted	145856	542	true		1	true	Accepted	145856	542	3447	3447	179	179	true
+1819	lam	1	1	1	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(ShortRec)	0	false	declined	0	0	0	0	0	0	false
+1820	lam	2	2	2	true		2	true	Accepted	42649	140	true		2	true	Accepted	42649	140	755	755	43	43	true
+1821	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	142992	327	0	2172	0	115	false
+1822	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	38580	357	0	1998	0	106	false
+1823	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	541721	784	0	5777	0	320	false
+1824	rec	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	false	Accepted	36135	161	0	811	0	42	false
+1825	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	136215	476	0	3012	0	172	false
+1826	lam	1	1	1	true		1	false	Accepted	27095	104	true		1	true	Accepted	27095	104	445	445	26	26	true
+1827	lam	1	1	1	true		1	true	Accepted	19604	60	true		1	true	Accepted	19604	60	161	161	10	10	true
+1828	rec	1	1	1	true		1	false	Accepted	5854	65	true		1	false	Accepted	21008	77	160	230	10	14	false
+1829	rec	1	1	1	true		1	false	Accepted	27345	110	true		1	false	Accepted	37646	122	552	622	31	35	false
+1830	lam	1	1	1	true		1	true	Accepted	103685	99	true		1	true	Accepted	103685	99	483	483	31	31	true
+1831	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	57091	159	0	841	0	49	false
+1832	lam	1	1	1	true		1	false	Accepted	24158	79	true		1	true	Accepted	24158	79	291	291	18	18	true
+1833	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	74720	458	0	2956	0	159	false
+1834	lam	1	1	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	96724	188	0	1096	0	57	false
+1835	lam	1	1	1	true		1	true	Accepted	115586	150	true		1	true	Accepted	115586	150	867	867	52	52	true
+1836	lam	1	1	1	true		1	true	Accepted	192445	259	true		1	true	Accepted	192445	259	1708	1708	101	101	true
+1838	lam	1	1	1	true		1	true	Accepted	75876	293	true		1	true	Accepted	75876	293	1553	1553	82	82	true
+1839	lam	1	1	1	true		1	true	Accepted	305024	535	true		1	true	Accepted	305024	535	3636	3636	200	200	true
+1840	lam	1	1	1	true		1	true	Accepted	466624	729	true		1	true	Accepted	466624	729	5063	5063	284	284	true
+1841	lam	1	1	1	true		1	true	Accepted	190267	474	true		1	true	Accepted	190267	474	3254	3254	183	183	true
+1842	lam	2	2	2	true		2	true	Accepted	177856	475	true		2	true	Accepted	177856	475	3063	3063	173	173	true
+1843	lam	2	2	2	true		2	false	Accepted	24432	74	true		2	true	Accepted	24432	74	303	303	18	18	true
+1844	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1845	lam	1	1	1	true		1	false	Accepted	78787	339	true		1	true	Accepted	78787	339	1912	1912	109	109	true
+1846	lam	1	2	2	true		2	true	Accepted	36485	141	true		2	true	Accepted	36485	141	672	672	36	36	true
+1848	lam	1	1	1	true		1	false	Accepted	26948	110	true		1	true	Accepted	26948	110	522	522	29	29	true
+1849	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	339197	561	0	4625	0	270	false
+1850	lam	1	1	1	true		1	true	Accepted	26407	94	true		1	true	Accepted	26407	94	414	414	25	25	true
+1851	rec	1	1	1	true		1	true	Accepted	52292	174	true		1	true	Accepted	58099	186	979	1051	54	58	false
+1852	lam	1	1	1	true		1	true	Accepted	26507	103	true		1	true	Accepted	26507	103	454	454	26	26	true
+1853	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	61744	178	0	1063	0	59	false
+1854	rec	2	2	2	true		2	false	Accepted	29906	84	true		2	false	Accepted	36409	98	341	440	21	26	false
+1855	lam	1	1	1	true		1	false	Accepted	53538	154	true		1	true	Accepted	53538	154	781	781	46	46	true
+1856	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1857	lam	2	2	2	true		2	true	Accepted	172232	338	true		2	true	Accepted	172232	338	2376	2376	134	134	true
+1859	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	73173	179	0	1151	0	66	false
+1860	rec	1	1	1	true		1	true	Accepted	108323	229	true		1	true	Accepted	115916	241	1766	1838	94	98	false
+1861	lam	1	1	1	true		1	true	Accepted	199696	388	true		1	true	Accepted	199696	388	2666	2666	151	151	true
+1863	lam	1	1	1	true		1	false	Accepted	41042	122	true		1	true	Accepted	41042	122	606	606	36	36	true
+1864	lam	2	2	2	true		2	true	Accepted	47309	94	true		2	true	Accepted	47309	94	354	354	21	21	true
+1865	rec	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	52090	332	0	1908	0	101	false
+1866	lam	1	1	1	true		1	false	Accepted	39237	113	true		1	true	Accepted	39237	113	579	579	36	36	true
+1867	lam	1	1	1	true		1	true	Accepted	66287	200	true		1	true	Accepted	66287	200	1271	1271	75	75	true
+1868	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1869	lam	1	1	1	true		1	true	Accepted	27691	107	true		1	true	Accepted	27691	107	472	472	28	28	true
+1870	lam	1	1	1	true		1	true	Accepted	80946	99	true		1	true	Accepted	80946	99	402	402	24	24	true
+1871	lam	1	1	1	true		1	true	Accepted	130992	172	true		1	true	Accepted	130992	172	1030	1030	60	60	true
+1872	lam	1	1	1	true		1	true	Accepted	354305	771	true		1	true	Accepted	354305	771	5230	5230	282	282	true
+1873	lam	1	1	1	true		1	false	Accepted	33058	119	true		1	true	Accepted	33058	119	666	666	42	42	true
+1874	lam	1	1	1	true		1	true	Accepted	235674	435	true		1	true	Accepted	235674	435	3112	3112	175	175	true
+1875	lam	1	1	1	true		1	true	Accepted	279136	698	true		1	true	Accepted	279136	698	5185	5185	282	282	true
+1876	lam	1	1	1	true		1	true	Accepted	261386	472	true		1	true	Accepted	261386	472	3656	3656	211	211	true
+1877	rec	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	false	Accepted	37529	169	0	891	0	45	false
+1878	lam	2	2	2	true		2	true	Accepted	40022	117	true		2	true	Accepted	40022	117	618	618	36	36	true
+1879	lam	1	1	1	true		1	true	Accepted	27478	102	true		1	true	Accepted	27478	102	488	488	30	30	true
+1880	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	59069	293	0	1620	0	89	false
+1881	lam	1	1	1	true		1	true	Accepted	181404	368	true		1	true	Accepted	181404	368	2368	2368	125	125	true
+1882	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	96159	114	0	589	0	34	false
+1883	lam	1	1	1	true		1	true	Accepted	24561	90	true		1	true	Accepted	24561	90	407	407	25	25	true
+1884	lam	1	1	1	true		1	true	Accepted	55533	154	true		1	true	Accepted	55533	154	937	937	58	58	true
+1885	lam	1	1	1	true		1	true	Accepted	115231	200	true		1	true	Accepted	115231	200	1169	1169	67	67	true
+1886	lam	1	1	1	true		1	true	Accepted	107277	369	true		1	true	Accepted	107277	369	2075	2075	114	114	true
+1887	lam	1	1	1	true		1	true	Accepted	49943	113	true		1	true	Accepted	49943	113	558	558	31	31	true
+1888	lam	1	1	1	true		1	true	Accepted	79734	193	true		1	true	Accepted	79734	193	1158	1158	68	68	true
+1889	lam	1	1	1	true		1	false	Accepted	24156	79	true		1	true	Accepted	24156	79	291	291	18	18	true
+1890	lam	1	1	1	true		1	false	Accepted	26589	99	true		1	true	Accepted	26589	99	453	453	28	28	true
+1891	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	20548	66	0	173	0	10	false
+1893	lam	1	2	2	true		2	false	Accepted	110364	174	true		2	true	Accepted	110364	174	1072	1072	57	57	true
+1894	lam	1	1	1	true		1	true	Accepted	43073	330	true		1	true	Accepted	43073	330	1890	1890	102	102	true
+1895	lam	1	1	1	true		1	true	Accepted	118160	509	true		1	true	Accepted	118160	509	3422	3422	191	191	true
+1897	lam	1	1	1	true		1	true	Accepted	27115	104	true		1	true	Accepted	27115	104	444	444	26	26	true
+1898	lam	1	1	1	true		1	true	Accepted	24768	97	true		1	true	Accepted	24768	97	382	382	21	21	true
+1899	rec	3	3	3	true		3	false	Accepted	12790	100	true		3	false	Accepted	29338	116	550	676	30	36	false
+1900	lam	1	1	1	true		1	false	Accepted	26190	103	true		1	true	Accepted	26190	103	454	454	26	26	true
+1901	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1902	lam	1	1	2	true		2	true	Accepted	29139	95	true		2	true	Accepted	29139	95	446	446	26	26	true
+1903	lam	1	1	1	true		1	false	Accepted	121146	241	true		1	true	Accepted	121146	241	1626	1626	88	88	true
+1904	lam	1	1	1	true		1	false	Accepted	52450	115	true		1	true	Accepted	52450	115	563	563	33	33	true
+1905	lam	1	1	1	true		1	true	Accepted	123426	702	true		1	true	Accepted	123426	702	4841	4841	261	261	true
+1906	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+1907	lam	2	2	2	true		2	false	Accepted	20883	63	true		2	true	Accepted	20883	63	201	201	11	11	true
+1908	rec	2	3	3	true		3	false	Accepted	5013	50	true		3	false	Accepted	21556	66	115	241	6	12	false
+1909	lam	1	1	1	true		1	true	Accepted	62265	105	true		1	true	Accepted	62265	105	518	518	32	32	true
+1910	lam	1	1	1	true		1	true	Accepted	31285	374	true		1	true	Accepted	31285	374	2233	2233	123	123	true
+1911	lam	1	1	1	true		1	true	Accepted	23583	71	true		1	true	Accepted	23583	71	263	263	17	17	true
+1912	lam	1	1	1	true		1	true	Accepted	80820	228	true		1	true	Accepted	80820	228	1441	1441	84	84	true
+1913	lam	2	2	2	true		2	true	Accepted	91765	198	true		2	true	Accepted	91765	198	1328	1328	76	76	true
+1914	lam	1	1	2	true		2	true	Accepted	23952	86	true		2	true	Accepted	23952	86	338	338	18	18	true
+1915	lam	1	1	1	true		1	true	Accepted	55710	362	true		1	true	Accepted	55710	362	2266	2266	124	124	true
+1916	lam	1	1	1	true		1	false	Accepted	266748	673	true		1	true	Accepted	266748	673	4805	4805	256	256	true
+1917	lam	2	2	2	true		2	true	Accepted	101532	464	true		2	true	Accepted	101532	464	3019	3019	164	164	true
+1918	lam	2	2	2	true		2	true	Accepted	178929	488	true		2	true	Accepted	178929	488	3148	3148	177	177	true
+1919	lam	1	1	1	true		1	true	Accepted	103041	111	true		1	true	Accepted	103041	111	472	472	26	26	true
+1920	lam	1	1	1	true		1	true	Accepted	145512	228	true		1	true	Accepted	145512	228	1354	1354	79	79	true
+1921	rec	2	2	2	true		2	true	Accepted	141436	220	true		2	true	Accepted	148876	234	1440	1539	82	87	false
+1922	rec	1	1	1	true		1	true	Accepted	134443	278	true		1	true	Accepted	141029	290	1836	1907	109	113	false
+1923	rec	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1924	rec	2	2	2	true		2	true	Accepted	5034	49	true		2	true	Accepted	20976	63	103	201	6	11	false
+1925	lam	2	2	2	true		2	false	Accepted	149464	299	true		2	true	Accepted	149464	299	2096	2096	124	124	true
+1926	lam	2	2	2	true		2	true	Accepted	138583	205	true		2	true	Accepted	138583	205	1321	1321	79	79	true
+1927	lam	1	1	1	true		1	false	Accepted	76988	124	true		1	true	Accepted	76988	124	681	681	43	43	true
+1928	lam	1	1	1	true		1	false	Accepted	44069	264	true		1	true	Accepted	44069	264	1380	1380	77	77	true
+1929	rec	2	2	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1931	lam	2	3	3	true		3	false	Accepted	27349	105	true		3	true	Accepted	27349	105	478	478	26	26	true
+1932	lam	1	1	1	true		1	true	Accepted	85531	364	true		1	true	Accepted	85531	364	2092	2092	111	111	true
+1933	lam	2	3	3	true		3	true	Accepted	86412	123	true		3	true	Accepted	86412	123	644	644	39	39	true
+1934	lam	1	1	2	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1935	lam	1	1	1	true		1	false	Accepted	30024	148	true		1	true	Accepted	30024	148	788	788	43	43	true
+1936	lam	2	2	2	true		2	false	Accepted	57620	144	true		2	true	Accepted	57620	144	757	757	41	41	true
+1937	rec	1	1	1	true		1	false	Accepted	39642	51	true		1	false	Accepted	54798	63	121	191	8	12	false
+1938	lam	1	1	1	true		1	true	Accepted	54265	219	true		1	true	Accepted	54265	219	1325	1325	72	72	true
+1939	lam	1	1	3	true		3	true	Accepted	21598	66	true		3	true	Accepted	21598	66	241	241	12	12	true
+1940	lam	1	1	1	true		1	false	Accepted	201440	341	true		1	true	Accepted	201440	341	2291	2291	124	124	true
+1941	lam	1	1	1	true		1	false	Accepted	42012	111	true		1	true	Accepted	42012	111	551	551	34	34	true
+1942	lam	1	1	1	true		1	false	Accepted	26291	79	true		1	true	Accepted	26291	79	342	342	22	22	true
+1943	lam	1	1	1	true		1	true	Accepted	64227	126	true		1	true	Accepted	64227	126	557	557	32	32	true
+1944	lam	2	2	2	true		2	true	Accepted	98420	163	true		2	true	Accepted	98420	163	931	931	53	53	true
+1945	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	88012	239	0	1396	0	78	false
+1947	lam	1	1	1	true		1	false	Accepted	41519	177	true		1	true	Accepted	41519	177	1003	1003	56	56	true
+1948	lam	1	1	1	true		1	false	Accepted	55705	71	true		1	true	Accepted	55705	71	219	219	13	13	true
+1949	lam	1	1	1	true		1	true	Accepted	179800	273	true		1	true	Accepted	179800	273	1815	1815	105	105	true
+1950	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	45633	208	0	1312	0	67	false
+1951	lam	1	1	1	true		1	true	Accepted	64501	192	true		1	true	Accepted	64501	192	1124	1124	62	62	true
+1952	lam	1	1	1	true		1	true	Accepted	62486	157	true		1	true	Accepted	62486	157	909	909	55	55	true
+1953	lam	3	3	3	true		3	false	Accepted	106598	278	true		3	true	Accepted	106598	278	1892	1892	104	104	true
+1954	lam	2	2	2	true		2	true	Accepted	92287	448	true		2	true	Accepted	92287	448	2805	2805	156	156	true
+1955	lam	1	1	1	true		1	true	Accepted	140655	504	true		1	true	Accepted	140655	504	3180	3180	172	172	true
+1957	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	63037	126	0	694	0	40	false
+1958	lam	1	1	1	true		1	true	Accepted	174978	461	true		1	true	Accepted	174978	461	2835	2835	158	158	true
+1959	lam	1	1	1	true		1	true	Accepted	423472	663	true		1	true	Accepted	423472	663	4290	4290	240	240	true
+1960	lam	1	1	2	true		2	true	Accepted	21444	72	true		2	true	Accepted	21444	72	229	229	12	12	true
+1961	lam	1	1	1	true		1	false	Accepted	28676	114	true		1	true	Accepted	28676	114	556	556	33	33	true
+1962	lam	1	1	1	true		1	true	Accepted	97414	454	true		1	true	Accepted	97414	454	2980	2980	172	172	true
+1963	lam	1	1	2	true		2	true	Accepted	24029	94	true		2	true	Accepted	24029	94	354	354	19	19	true
+1964	lam	1	1	1	true		1	true	Accepted	48143	85	true		1	true	Accepted	48143	85	347	347	22	22	true
+1965	lam	1	1	1	true		1	false	Accepted	31205	132	true		1	true	Accepted	31205	132	692	692	40	40	true
+1966	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1967	lam	2	2	3	false	Outside(Kind)	0	false	declined	0	0	true		3	true	Accepted	63931	169	0	991	0	56	false
+1968	lam	1	1	2	false	Outside(Kind)	0	false	declined	0	0	true		2	true	Accepted	273080	535	0	3768	0	207	false
+1969	lam	1	1	1	true		1	false	Accepted	35192	88	true		1	true	Accepted	35192	88	382	382	24	24	true
+1970	lam	1	1	1	true		1	false	Accepted	20489	68	true		1	true	Accepted	20489	68	189	189	11	11	true
+1971	lam	1	1	1	false	Outside(OwnName)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1972	lam	1	1	1	true		1	true	Accepted	309706	765	true		1	true	Accepted	309706	765	5499	5499	287	287	true
+1973	lam	2	2	2	false	Outside(CmpValue)	0	false	declined	0	0	false	Outside(CmpValue)	0	false	declined	0	0	0	0	0	0	false
+1974	lam	1	2	2	true		2	true	Accepted	50944	172	true		2	true	Accepted	50944	172	941	941	51	51	true
+1975	rec	2	2	2	true		2	true	Accepted	83762	101	true		2	true	Accepted	94811	115	504	602	30	35	false
+1976	lam	2	2	2	true		2	true	Accepted	357006	555	true		2	true	Accepted	357006	555	3971	3971	216	216	true
+1978	lam	1	1	1	true		1	true	Accepted	186696	397	true		1	true	Accepted	186696	397	3035	3035	174	174	true
+1979	rec	1	1	1	true		1	true	Accepted	30465	93	true		1	true	Accepted	36377	105	406	477	24	28	false
+1980	lam	1	1	1	true		1	false	Accepted	29026	124	true		1	true	Accepted	29026	124	622	622	34	34	true
+1981	lam	2	2	2	true		2	true	Accepted	38670	111	true		2	true	Accepted	38670	111	496	496	28	28	true
+1982	lam	1	1	1	true		1	true	Accepted	340287	922	true		1	true	Accepted	340287	922	6772	6772	354	354	true
+1983	lam	1	1	1	true		1	true	Accepted	67971	296	true		1	true	Accepted	67971	296	1865	1865	105	105	true
+1984	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	true		2	true	Accepted	232445	617	0	4123	0	227	false
+1985	lam	2	2	2	true		2	true	Accepted	27256	101	true		2	true	Accepted	27256	101	502	502	28	28	true
+1986	lam	2	2	2	true		2	false	Accepted	25025	83	true		2	true	Accepted	25025	83	331	331	19	19	true
+1987	lam	1	1	1	true		1	true	Accepted	313934	646	true		1	true	Accepted	313934	646	4428	4428	242	242	true
+1988	lam	1	1	2	false	Outside(ShortRec)	0	false	declined	0	0	false	Outside(OwnName)	0	false	declined	0	0	0	0	0	0	false
+1989	lam	2	2	2	true		2	false	Accepted	32558	144	true		2	true	Accepted	32558	144	761	761	43	43	true
+1991	lam	1	1	1	true		1	true	Accepted	66578	348	true		1	true	Accepted	66578	348	1983	1983	105	105	true
+1992	lam	1	1	1	true		1	true	Accepted	35814	168	true		1	true	Accepted	35814	168	1016	1016	62	62	true
+1993	lam	2	2	2	true		2	true	Accepted	150098	187	true		2	true	Accepted	150098	187	1149	1149	63	63	true
+1994	lam	1	1	1	true		1	true	Accepted	38523	111	true		1	true	Accepted	38523	111	504	504	29	29	true
+1995	lam	1	1	1	true		1	true	Accepted	165930	273	true		1	true	Accepted	165930	273	1737	1737	102	102	true
+1996	lam	1	1	1	true		1	true	Accepted	77219	124	true		1	true	Accepted	77219	124	688	688	41	41	true
+1997	lam	1	1	2	true		2	true	Accepted	5034	49	true		2	true	Accepted	5034	49	103	103	6	6	true
+1998	lam	1	1	1	true		1	false	Accepted	24156	79	true		1	true	Accepted	24156	79	291	291	18	18	true
+1999	lam	1	1	1	true		1	false	Accepted	23913	93	true		1	true	Accepted	23913	93	342	342	19	19	true

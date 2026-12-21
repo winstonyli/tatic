@@ -1,0 +1,153 @@
+RUN term=0 d=100 which=jit rc=0
+K3R	warm	0	100	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	0	100	Ok(100)	compiled=1 interpreted=0 cache_hits=2
+RUN term=0 d=100 which=eval rc=0
+K3R	eval	0	100	Ok(100)
+RUN term=0 d=1000 which=jit rc=0
+K3R	warm	0	1000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	0	1000	Ok(1000)	compiled=1 interpreted=0 cache_hits=2
+RUN term=0 d=1000 which=eval rc=0
+K3R	eval	0	1000	Ok(1000)
+RUN term=0 d=10000 which=jit rc=0
+K3R	warm	0	10000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	0	10000	Ok(10000)	compiled=1 interpreted=0 cache_hits=2
+RUN term=0 d=10000 which=eval rc=0
+K3R	eval	0	10000	Ok(10000)
+RUN term=0 d=100000 which=jit rc=0
+K3R	warm	0	100000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	0	100000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+RUN term=0 d=100000 which=eval rc=0
+K3R	eval	0	100000	Ok(100000)
+RUN term=0 d=1000000 which=jit rc=0
+K3R	warm	0	1000000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	0	1000000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+RUN term=0 d=1000000 which=eval rc=127
+RUN term=8 d=100 which=jit rc=0
+K3R	warm	8	100	Ok(0)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	8	100	Ok(0)	compiled=1 interpreted=0 cache_hits=2
+RUN term=8 d=100 which=eval rc=0
+K3R	eval	8	100	Ok(0)
+RUN term=8 d=1000 which=jit rc=0
+K3R	warm	8	1000	Ok(0)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	8	1000	Ok(0)	compiled=1 interpreted=0 cache_hits=2
+RUN term=8 d=1000 which=eval rc=0
+K3R	eval	8	1000	Ok(0)
+RUN term=8 d=10000 which=jit rc=0
+K3R	warm	8	10000	Ok(0)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	8	10000	Ok(0)	compiled=1 interpreted=0 cache_hits=2
+RUN term=8 d=10000 which=eval rc=0
+K3R	eval	8	10000	Ok(0)
+RUN term=8 d=100000 which=jit rc=0
+K3R	warm	8	100000	Ok(0)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	8	100000	Ok(0)	compiled=1 interpreted=0 cache_hits=2
+RUN term=8 d=100000 which=eval rc=0
+K3R	eval	8	100000	Ok(0)
+RUN term=8 d=1000000 which=jit rc=0
+K3R	warm	8	1000000	Ok(0)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	8	1000000	Ok(0)	compiled=1 interpreted=0 cache_hits=2
+RUN term=8 d=1000000 which=eval rc=0
+K3R	eval	8	1000000	Ok(0)
+RUN term=19 d=100 which=jit rc=0
+K3R	warm	19	100	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	19	100	Ok(100)	compiled=1 interpreted=0 cache_hits=2
+RUN term=19 d=100 which=eval rc=0
+K3R	eval	19	100	Ok(100)
+RUN term=19 d=1000 which=jit rc=0
+K3R	warm	19	1000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	19	1000	Ok(1000)	compiled=1 interpreted=0 cache_hits=2
+RUN term=19 d=1000 which=eval rc=0
+K3R	eval	19	1000	Ok(1000)
+RUN term=19 d=10000 which=jit rc=0
+K3R	warm	19	10000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	19	10000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+RUN term=19 d=10000 which=eval rc=0
+K3R	eval	19	10000	Ok(10000)
+RUN term=19 d=100000 which=jit rc=0
+K3R	warm	19	100000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	19	100000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+RUN term=19 d=100000 which=eval rc=0
+K3R	eval	19	100000	Ok(100000)
+RUN term=19 d=1000000 which=jit rc=0
+K3R	warm	19	1000000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	19	1000000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+RUN term=19 d=1000000 which=eval rc=127
+RUN term=20 d=100 which=jit rc=0
+K3R	warm	20	100	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	20	100	Ok(100)	compiled=1 interpreted=0 cache_hits=2
+RUN term=20 d=100 which=eval rc=0
+K3R	eval	20	100	Ok(100)
+RUN term=20 d=1000 which=jit rc=0
+K3R	warm	20	1000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	20	1000	Ok(1000)	compiled=1 interpreted=0 cache_hits=2
+RUN term=20 d=1000 which=eval rc=0
+K3R	eval	20	1000	Ok(1000)
+RUN term=20 d=10000 which=jit rc=0
+K3R	warm	20	10000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	20	10000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+RUN term=20 d=10000 which=eval rc=0
+K3R	eval	20	10000	Ok(10000)
+RUN term=20 d=100000 which=jit rc=0
+K3R	warm	20	100000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	20	100000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+RUN term=20 d=100000 which=eval rc=0
+K3R	eval	20	100000	Ok(100000)
+RUN term=20 d=1000000 which=jit rc=0
+K3R	warm	20	1000000	Ok(3)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	20	1000000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+RUN term=20 d=1000000 which=eval rc=0
+K3R	eval	20	1000000	Ok(1000000)
+RUN term=21 d=100 which=jit rc=0
+K3R	warm	21	100	Ok(6)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	21	100	Ok(5050)	compiled=1 interpreted=0 cache_hits=2
+RUN term=21 d=100 which=eval rc=0
+K3R	eval	21	100	Ok(5050)
+RUN term=21 d=1000 which=jit rc=0
+K3R	warm	21	1000	Ok(6)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	21	1000	Ok(500500)	compiled=1 interpreted=0 cache_hits=2
+RUN term=21 d=1000 which=eval rc=0
+K3R	eval	21	1000	Ok(500500)
+RUN term=21 d=10000 which=jit rc=0
+K3R	warm	21	10000	Ok(6)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	21	10000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+RUN term=21 d=10000 which=eval rc=0
+K3R	eval	21	10000	Ok(50005000)
+RUN term=21 d=100000 which=jit rc=0
+K3R	warm	21	100000	Ok(6)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	21	100000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+RUN term=21 d=100000 which=eval rc=0
+K3R	eval	21	100000	Ok(5000050000)
+RUN term=21 d=1000000 which=jit rc=0
+K3R	warm	21	1000000	Ok(6)	compiled=1 interpreted=0 cache_hits=1
+K3R	jit	21	1000000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+RUN term=21 d=1000000 which=eval rc=127
+K3R	jit	0	20000	Ok(20000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	0	30000	Ok(30000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	0	40000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	0	60000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	0	80000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	19	1500	Ok(1500)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	19	2000	Ok(2000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	19	3000	Ok(3000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	19	4000	Ok(4000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	19	6000	Ok(6000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	19	8000	Ok(8000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	20	1500	Ok(1500)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	20	2000	Ok(2000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	20	3000	Ok(3000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	20	4000	Ok(4000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	20	6000	Ok(6000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	20	8000	Ok(8000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	21	1500	Ok(1125750)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	21	2000	Ok(2001000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	21	3000	Ok(4501500)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	21	4000	Ok(8002000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	21	6000	Ok(18003000)	compiled=1 interpreted=0 cache_hits=2
+K3R	jit	21	8000	Ok(32004000)	compiled=1 interpreted=0 cache_hits=2
+EVAL term=0 d=200000 rc=0 Ok(200000)
+EVAL term=0 d=400000 rc=0 Ok(400000)
+EVAL term=0 d=600000 rc=0 Ok(600000)
+EVAL term=0 d=800000 rc=127 
+EVAL term=19 d=200000 rc=0 Ok(200000)
+EVAL term=19 d=400000 rc=0 Ok(400000)
+EVAL term=19 d=600000 rc=0 Ok(600000)
+EVAL term=19 d=800000 rc=127 

@@ -1,0 +1,8 @@
+# 19 the own name captured by an inner lambda that calls it (the inner closure is the recursion)
+(lam (x) (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add 1 ((f (sub n 1)) a))))) x) 0))
+# 20 same, tail position in the inner lambda
+(lam (x) (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) ((f (sub n 1)) (add a 1))))) x) 0))
+# 21 the inner lambda also captures n
+(lam (x) (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add n ((f (sub n 1)) a))))) x) 0))
+# 22 the own name returned inside an if-chosen lambda, two binders in the rec
+(lam (x) ((rec f (n a) (if (le n 0) a (add 1 ((rec g (k) (if (le k 0) 0 (g (sub k 1)))) (f (sub n 1) a))))) x 0))
