@@ -267,6 +267,10 @@ fn each_cause_of_decline_is_named_by_the_reading_and_by_the_compile_attempt() {
         // a `Rec` of two binders called with both arguments and with one: it takes its whole chain, so the short call's hop
         // meets another width
         ("(lam (x) ((lam (g) (add (g x x) ((lam (h) (h x)) (g x)))) (rec f (n m) (if (le n 0) m (f (sub n 1) m)))))", Some(Why::Width), Why::Width),
+        // a closure held by a variable beside a lambda of its count, the two arms of a result called at that count: the
+        // lambda is read at one parameter (`scan.rs#resolve` asks the result's shape, an `If` with a leaf that is no
+        // lambda) and the variable's closure at two, so the hop meets two widths though both take the call's count
+        ("(lam (x) ((lam (g) ((lam (v) (if (le v 0) g (lam (a b) 0))) x 1 x)) (lam (n m) m)))", Some(Why::Width), Why::Width),
     ] {
         let mut s = TermStore::new();
         let h = source(&mut s, src);

@@ -1734,7 +1734,7 @@ on the throwaway switch alone:
   name's own parameter count (the body of a `Let` in all five), and the result is called at that count. With that lambda replaced by the name 4 are `Accepted` and 1 is `NotCovered` at a cycle;
   with the name replaced by `(lam (w1 w2) 0)` all 5 are `Accepted`; with it written `(lam (w1 w2) (f w1 w2))` all 5
   are `NotCovered` at a cycle. So the name alone in the class passes and so does a lambda in its place, and the two
-  together stop at `Width` though both take the call's count: why the reading sees two widths there was not traced.
+  together stop at `Width` though both take the call's count (traced in w2, below).
   The 7 of the 41 that also use the name bare keep `Width` under either change of the bare use alone, as their short
   calls remain. One run, no repeat; the exe is the t4 build, older than t2, t3 and u2, none of which changes an answer.
   The gate now rejects, as `Rejected(Pairing)` and before it reads by position, a fragment with a function past the
@@ -1742,6 +1742,31 @@ on the throwaway switch alone:
   `gate/tests/gate_shapes.rs`): the first panicked, and the second was read as its last function alone while the
   module printed both (inference from `sources` and `records`, which overwrite; no fragment like it was gated before
   the fix).
+
+- The mixed class is the scan's count asked of a result's shape, on `main` and not the spike's alone (w2,
+  2026-12-20; no recorded run, six probe terms through `reach::closures` and one prototype, both reverted). A term
+  with no own name as a value declines the same way: `(lam (x) ((lam (g) ((lam (v) (if (le v 0) g (lam (a b) 0))) x 1
+  x)) (lam (n m) m)))` is `Width`, now a row of `each_cause_of_decline_is_named_by_the_reading_and_by_the_compile_attempt`
+  (`gate/tests/gate_reach.rs`); with `g` in both arms, or a lambda in both, it is read. The result node says two (the
+  call's two arguments left over), and the closure bound to `g` takes it through `g`'s node; the lambda arm takes
+  `scan.rs#resolve` of that count and the body, and an `If` with a leaf that is no lambda has no chain there, so it
+  reads one. Two readers of one node's value disagree. Prototype, negative alone: handing the node's value down the
+  `If` and resolving at each lambda leaf reads the two forms whose arms are direct, breaks one read today (a lambda
+  arm beside a lambda that is a `Let`'s body, which the scan reads at one: a call short of the let head's whole chain
+  says `1` to its result), and fails `an_if_with_a_rec_leaf_takes_the_chain_its_leaves_share`. The five terms have
+  the lambda under a `Let`, so they need that second rule moved too. Neither is built.
+
+- Eta-expanding every short call of a `Rec` would take 120 more of the family's 1918 terms (w3, 2026-12-20; runs
+  `2026-12-20-w3-family-terms` and `2026-12-20-w3-eta-rerun`, a probe test not committed, rows in
+  `docs/runs/2026-12-20/w3_eta.tsv`, terms by `docs/runs/2026-12-20/scripts/w3_eta.py`). Of the 563 declined terms
+  183 hold a short call by name or of a literal `Rec` head (168 of the 184 `ShortRec`, 15 of the 128 `OwnName`, none
+  of the others). With each written `(lam (w) (HEAD a w))`, 120 are `Accepted` (119 from `ShortRec`, 1 from
+  `OwnName`), which would move the family from 1352 to 1472 `Accepted`; 32 decline at `OwnName` (18 of them were
+  `ShortRec`: some already held an own name as a value, which the short call declined ahead of, as rows 165 and 529
+  do; in the rest the expansion itself puts the name of a `Rec` inside a lambda of its body; the two were not
+  counted apart), 24 at `Kind`, 6 at `CmpValue` and 1 at `ShortRec` still. The rewrite is on the source text, by
+  name: a `Rec` reached through a variable is not seen, and of the 16 `ShortRec` terms it leaves alone 15 are a `Rec`
+  that returns a lambda or is itself returned and 1 (row 1291) a `Rec` whose body calls a plain lambda short. One run.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
