@@ -1901,8 +1901,7 @@ on the throwaway switch alone:
   templates of b2 replay with every row equal to z1's (the run's headline compares hash, verdict and reason; the
   whole files were compared by hand and are equal). The form kept differs from that only where an expansion
   declines with no cause, where it does what z1 did; the suite and the family were rerun on it (run
-  `2026-12-21-e3-suite`). By d2's count that skips 76 of the family's 330 attempts; the instructions saved
-  were not counted.
+  `2026-12-21-e3-suite`). By d2's count that skips 76 of the family's 330 attempts (counted in g4, below).
 
 - An entry wrapped in the source to its typed count is `Accepted` for 340 of the 357 (e2, 2026-12-21; run
   `2026-12-21-e2-eta-wrap3`, a test-only probe, `docs/superpowers/spikes/2026-12-21-e2-entry-typed-wrap-probe.patch`;
@@ -1929,9 +1928,30 @@ on the throwaway switch alone:
   `Accepted`, 27 are `NotCovered` at a call cycle, 17 stop at `Kind`, 13 at `Width` and 1 at `CmpValue`; of the 27,
   one is `Accepted` and 26 stay. Nine `ShortRec` terms also move (6 `Accepted`, 3 `NotCovered` at a cycle), and a tenth only with the wrap. With the
   entry's `Rec` wrapped as well, 9 of the 26 are `Accepted`, 9 are `NotCovered` at a cycle and 8 stay `OwnName`
-  (one read by hand, row 138, has an inner `Rec` that uses the enclosing `Rec`'s name as a value; the other seven
-  were not read). `Accepted` in the family goes 1390, 1440, 1449. No term is `Rejected` and no builder bug fires in
+  (read in g3, below). `Accepted` in the family goes 1390, 1440, 1449. No term is `Rejected` and no builder bug fires in
   any arm; as in the spike of 2026-12-19, `Accepted` is the gate's verdict and was not compared with `eval`.
+
+- None of the eight terms left at `OwnName` stops at an own name once its entry is wrapped (g3, 2026-12-21; run
+  `2026-12-21-g3-eight`, the a2 patch with its wrap on and each wrapped attempt's own decline printed,
+  `docs/runs/2026-12-21/scripts/g3_ed.py` and `g3_run.sh`, reverted; table `docs/runs/2026-12-21/g3_eight.tsv`).
+  The spike reports the earliest attempt's cause, which is the unwrapped entry's `OwnName`. The wrapped term itself
+  declines at `Kind` in three (rows 4, 138, 841: each entry answers a function, read from its source), at `Width` in four (rows 135, 319,
+  886, 1244: each calls the entry's own name short, read by hand) and at `CmpValue` in one (row 1313). So the
+  first decline of each wrapped term is no own name; whether one would follow once that cause was taken was not
+  tested (rows 135, 138, 319 and 1244 also hold the name as a plain value), and the templates were not run.
+
+- e3's skip saves 7% of the compile pipeline's instructions over the family (g4, 2026-12-21; run
+  `2026-12-21-g4-skip-counts`, `docs/runs/2026-12-21/scripts/g4_ed.py` and `g4_run.sh`, counts in
+  `docs/runs/2026-12-21/g4_counts.tsv`). As in b3 the pipeline alone, counted over the whole test process, best of 3
+  a batch on CPU 4, in the order skip, without, skip, without: 10,994,107,953; 11,801,369,739; 11,002,935,651;
+  11,858,979,241. The skip is 6.8% and 7.2% under the batch after it (0.81 and 0.86 G; batches of one arm differ by
+  0.1% and 0.5%); 254 second attempts are made against 330, and 1393 terms compile in each arm. That is 10.6 to 11.3 M
+  an attempt skipped, against b3's 4.5 M for the average attempt: so the attempts after `OwnName` and `CmpValue` look the
+  dearer ones (an inference: b3 was counted on an earlier tree). A count, not a time.
+
+- A design that takes the entries that answer a function with no new step kind is drafted in
+  `docs/superpowers/specs/2026-12-21-applied-entry-design.md` (g2, 2026-12-21): the pipeline starts from the term
+  applied to its call's arguments.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

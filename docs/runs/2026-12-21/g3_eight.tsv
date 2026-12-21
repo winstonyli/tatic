@@ -1,0 +1,9 @@
+row	wrapped_base	wrapped_spec	reported
+4	Outside(Kind)	Outside(Kind)	Outside(OwnName)
+135	Outside(Width)	Outside(Width)	Outside(OwnName)
+138	Outside(Kind)		Outside(OwnName)
+319	Outside(Width)	Outside(Width)	Outside(OwnName)
+841	Outside(Kind)	Outside(Kind)	Outside(OwnName)
+886	Outside(Width)	Outside(Width)	Outside(OwnName)
+1244	Outside(Width)	Outside(Width)	Outside(OwnName)
+1313	Outside(CmpValue)	Outside(CmpValue)	Outside(OwnName)

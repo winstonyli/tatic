@@ -279,7 +279,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   or `Width`: an upper bound, d3, 2026-12-21; 86 would be `Accepted` by w3's rewrite of short calls alone). Evidence:
   `docs/tier-cycle/`, "The fold step (2026-12-11)" (w3, y2, z1, 2026-12-20; d3, 2026-12-21). Wrapped in the source to their typed count, 340 of the 357 are
   `Accepted` (e2, 2026-12-21, same section): the gate's verdict on the wrapped term, with the step from the source
-  term still to be trusted. Status: parked.
+  term still to be trusted. A design with no new step kind is drafted in
+  `docs/superpowers/specs/2026-12-21-applied-entry-design.md` (g2, 2026-12-21). Status: parked.
 - **The straight-line gate's leftovers (v0.7 final review)** — what: the arm part is fixed (`shape` starts each `If` arm from an empty stack, `machine.rs#if_arms_start_empty_and_leave_one_word`, 2026-11-12; `Loop` is gone since v0.8); left: Goal 4's 8 table edges run ignored (`op_table_agrees_at_n64_on_all_edges`, 4-6 s, nearly all `Mul`; why parked: too slow for every run; trigger: a change to the operator table), and `negative_literals.wat` pins the printer's negative literals (both 2026-11-08). Nested `Mul` and the post-`grow` rerun were measured 2026-11-08 (doc 15, same section): no rule needed. The slow statement build was `karrow`'s nested shifts, fixed 2026-11-08 (doc 15, same section); the check is now the gate's cost. Evidence: doc 15, "The gate's costs, and the rules they triggered", verified 2026-11-08. Status: parked.
 
 - **The gate's time on an operator swap that changes nothing** — what: `redundant_arithmetic_recursion` (`n * 8 + 0 + f (n - 1)`) with its first `add` swapped for `sub` (`x + 0` to `x - 0`, the same function) neither settles nor fails inside 60 s (killed, not run to completion; whether the time is in the walk or the kernel check is not yet told apart); a swap that changes the function is refused in milliseconds. Why parked: found while pinning S2c's operator-swap carriers (T11), which therefore pin `fib` and `factorial` instead of "the first covered census term"; a gate with no deadline on an equivalent mutant is a time risk, not a soundness one (nothing is accepted). Trigger: a gate target whose lowering emits an identity operand, or a deadline on the gate's run. Evidence: `gate/tests/gate_mutants.rs#every_row_has_an_operator_swap_mutant` (2026-11-11). Status: parked.
@@ -426,7 +427,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   church-bv test changed. The pinned family
   (`crates/tatic/src/gate/tests/typed_family.rs`) counts the terms declined at such a name (`Outside(OwnName)`). Rerun on main, 2026-12-21 (same section, the
   sentences on today's main): of that family's 128 `OwnName` terms the spike has 44 `Accepted` and leaves 26, all with a root `Rec`; of those
-  the entry wrap has 9 more `Accepted`, 8 staying `OwnName`. Status: parked.
+  the entry wrap has 9 more `Accepted`, 8 staying `OwnName` as reported, none of them declining first at an own name
+  once wrapped (g3). Status: parked.
 - **A comparison as a value is outside the compiled fragment** (h2, 2026-12-19) - what: `jit/compile.rs#build_node`
   takes `lt`, `le` and `eq` only as the condition of an `if` (the machine row answers a bit), so `(add x (lt x 3))`
   is declined and runs interpreted, though it is well typed and `eval` gives 0 or 1. Why parked: no census row holds
