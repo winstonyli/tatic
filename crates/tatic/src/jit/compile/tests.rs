@@ -897,3 +897,24 @@ fn the_furthest_decline_is_reported_and_of_two_as_far_the_earlier() {
     assert_eq!(a.further(Decline::TableCap).further(b), Decline::TableCap);
     assert_eq!(Decline::Bug.further(a), Decline::Bug);
 }
+
+/// An entry whose result is a `Rec` called short on values compiles at the `Rec`'s count: the expansion's wrapper,
+/// applied to those values, is contracted by βv (`compile_expanded`), so the entry's chain takes the binders left.
+/// With a call as the argument the wrapper stays, and the entry still answers a closure.
+#[test]
+fn an_entry_that_returns_a_rec_called_short_on_values_takes_the_binders_left() {
+    let rec = "(rec f (a b) (if (le a 0) b (f (sub a 1) (add b a))))";
+    for (arg, arity) in [("x", Some(2)), ("3", Some(2)), ("(add x 1)", None)] {
+        let mut s = TermStore::new();
+        let h = source(&mut s, &format!("(lam (x) ({rec} {arg}))"));
+        assert!(try_compile(&s, h).is_none(), "{arg}: not read as written");
+        match compile_specialised_why(&s, h) {
+            Ok(c) => {
+                assert_eq!(Some(c.frag.arity), arity, "{arg}");
+                let (st, t) = c.specialised.as_ref().expect("compiled from a rewrite");
+                assert_eq!(crate::jit::shape::peel_abs(st, *t).0, 2, "{arg}");
+            }
+            Err(d) => assert!(arity.is_none() && matches!(d, Decline::Outside(Why::ShortRec)), "{arg}: {d:?}"),
+        }
+    }
+}

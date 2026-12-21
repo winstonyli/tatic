@@ -1778,8 +1778,8 @@ on the throwaway switch alone:
   of two, called with two arguments, now passes the hop check and stops at the kind check
   (`an_if_with_a_rec_leaf_takes_the_chain_its_leaves_share`). Nothing measured moves: the crate's tests pass, no
   golden changes, and the family's golden is re-recorded identical, its 4 `Width` terms included (y3: none is the
-  mixed class; rows 807 and 1566, read by hand, are a `Rec` a function returns, called short). Not run: the five
-  spike terms on a spike build with x1, the census replay, the template corpora.
+  mixed class; rows 807 and 1566, read by hand, are a `Rec` a function returns, called short). The five spike terms
+  and the census replay were run after (a2, a3, below); the template corpora were not.
 
 - 118 of the 120 are entries that return a function, not short calls the pipeline cannot rewrite (y2, 2026-12-20; a probe
   of each attempt's cause, not committed and not a recorded run, over the 183 terms of `docs/runs/2026-12-20/w3_eta.tsv`).
@@ -1793,6 +1793,44 @@ on the throwaway switch alone:
   a bare `Rec` already is; a short-call step alone would take 2. With the arguments inside the new lambda they are
   evaluated at the call, not before it, so that form is no `Eta` step the checker has (its redex is a `Rec` applied
   to the binders alone).
+
+- An expansion that declines is specialised once, and 38 more of the family's 1918 terms are `Accepted` (z1,
+  2026-12-20; runs `2026-12-20-z1-suite-family-record` and `2026-12-20-z1-family-terms`, the 38 in
+  `docs/runs/2026-12-20/z1_moved.tsv`, classed by `docs/runs/2026-12-20/scripts/z1_tab.py`). `compile_expanded` now
+  runs `specialise` on an expansion the compiler declines, checks that trace, and compiles the result: the βv policy
+  contracts each wrapper `((lam (x1 .. xn) (R x1 .. xn)) v1 .. vk)` whose arguments are values to the lambda of the
+  binders left, which, as the entry's result, joins the entry's chain. No new step kind and no test of where the
+  wrapper stands (the policy moves a variable, a literal, a closed lambda or `Rec`, and a capturing one used once
+  outside any lambda left unapplied): the equivalence is a third checked trace, from the expansion to the term compiled. The family's
+  golden moves from 1352 to 1390 `Accepted` and from 184 to 146 `ShortRec`, nothing else. Of the 38, 30 are an
+  entry whose result is a literal `Rec` called short on values (of the 35 such rows of `w3_eta.tsv`; the other 5,
+  rows 1159, 1533, 1988, 1624 and 1822, did not move: w3's rewrite left the first three at `OwnName`, and in the
+  last two a lambda or `Rec` argument holds `x`, which the policy may leave in place, an inference not checked), 4 are that with an argument the specialiser first reduces to a value (a `Let` of a
+  variable, an `If` on a literal, a lambda called on literals), and 4 are short only by the `Rec`'s whole chain, its
+  body ending in a lambda (`(lam (x) ((rec f3 (v1 v2) (lam (v4) 0)) x x))`, three binders and two arguments), which
+  w3's probe, counting the written parameter list, did not list. y2 estimated 32; of the 120 terms
+  w3's rewrite took, 34 are among the 38 and 86 stay declined, most with an argument that is a call or an `If` the
+  policy does not move (a checked step that expands the entry itself would be needed; not built, `PARKED.md`, "An
+  entry that answers a function is compiled at its own count"). The crate's tests pass with one added
+  (`jit/compile/tests.rs#an_entry_that_returns_a_rec_called_short_on_values_takes_the_binders_left`).
+
+- x1 takes the five mixed-class terms of the spike and no other of its rows, and neither x1 nor z1 moves a census
+  verdict (a2, a3, 2026-12-20; runs `2026-12-20-a23-build`, `2026-12-20-a23-arms` and `2026-12-20-a2-spike-x1`,
+  scripts `docs/runs/2026-12-20/scripts/a23_build.sh`, `a23_arms.sh` and `a2_build_run.sh` beside it). The t4 spike
+  carried onto x1 (`docs/superpowers/spikes/2026-12-20-a2-entry-wrap-on-x1-spike.patch`: one conflict, the spike's
+  own-name read in `gate.rs#read_var` put on the `Result` the reading returns since t2) answers v3's 164 rows as
+  the t4 build did but for five (`docs/runs/2026-12-20/a2_spike_x1.tsv`, by `docs/runs/2026-12-20/scripts/a2_tab.py`):
+  rows 80, 186, 188 and 257 as written are `Accepted` (`BOTH-DIVERGE` in the table: the module diverges at some grid points and the evaluator was
+  confirmed diverging), and row 108 is `NotCovered` at a call cycle, the outcomes v4 got by writing the name in place of the
+  lambda. The 41 short-call terms still decline. One run, no repeat. The census
+  (`docs/runs/2026-12-11/census-fr.tsv`, 1806 rows) replayed by a build before x1 (382112ef, the commit the
+  worktree `replay-ab` was made at), at x1 (03e8a6c6) and at z1 (the test exe of run
+  `2026-12-20-z1-suite-family-record`, copied), through the pipeline, and by the first two as written: every verdict and reason is the same in each pair,
+  and one row differs at all, a term installed specialised whose gate work fell from 109407 to 98516 and whose
+  module from 483 to 397 bytes under x1 (not read further). The first build of the spike compiled nothing: three
+  worktrees built in turn into one target dir, and cargo judged the third fresh from the second's output though
+  its sources differed, so its exe held no spike test (`running 0 tests`); rebuilt after touching `lib.rs`. The two
+  replay exes before it were each compiled (their logs show it, and the exes differ). The replay outputs were in a scratch folder and are not tracked.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
