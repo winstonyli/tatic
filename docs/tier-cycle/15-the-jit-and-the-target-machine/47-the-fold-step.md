@@ -1950,8 +1950,24 @@ on the throwaway switch alone:
   dearer ones (an inference: b3 was counted on an earlier tree). A count, not a time.
 
 - A design that takes the entries that answer a function with no new step kind is drafted in
-  `docs/superpowers/specs/2026-12-21-applied-entry-design.md` (g2, 2026-12-21): the pipeline starts from the term
-  applied to its call's arguments.
+  `docs/superpowers/specs/2026-12-21-applied-entry-design.md` (g2, 2026-12-21): the pipeline may start from the
+  term applied to its call's arguments.
+
+- **Every entry wrapped to its least typed count: 1737 of the 1918 are `Accepted`, the second attempt moving none**
+  (i3, 2026-12-21; run `2026-12-21-i3-applied-z1b`, `docs/runs/2026-12-21/scripts/i3_ed.py`, `i3_run.sh` and
+  `i3_tab.py`, rows in `docs/runs/2026-12-21/i3_applied.tsv`; the run `2026-12-21-i3-applied-z1` before it failed
+  in its edit script and ran nothing). Each term's outcome as written and wrapped in the source,
+  `(lam (w1 .. wn) (E w1 .. wn))`, at the least count it is typed at (0 to 6 searched, 1 to 3 found), with z1's second attempt and with
+  it removed. 1872 terms are typed at one count, 14 at five and 32 at six; the count is the written parameters for
+  1444 terms, one more for 464 and two more for 10 (e2's 464 are 454 of the first and the 10; the other 10 are typed at five
+  counts). Wrapped, 1737 are `Accepted`, 138 stop at `OwnName`, 25 at
+  `CmpValue`, 15 at `ShortRec` and 3 are `NotCovered`, the same in both arms; as written 1390 are `Accepted` with the
+  second attempt and 1352 without. The 1444 terms that write their count keep their answer under the wrapper, a root
+  `Rec` included (1304 `Accepted`, 106 `OwnName`, 19 `CmpValue`, 12 `ShortRec`, 3 `NotCovered`). Of the 474 that
+  write fewer, 433 are `Accepted` wrapped (48 as written without the second attempt, 86 with it: its 38 terms are all
+  here), 32 stop at `OwnName` (10 of them at `ShortRec` as written, in both arms), 6 at `CmpValue` and 3 at `ShortRec`. So with the
+  call as the source the second attempt takes nothing in this family; the templates it took (b2) were not run. As in
+  e2 this is the gate's verdict on a wrapper in the source, not an install; none is `Rejected` and none panics.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

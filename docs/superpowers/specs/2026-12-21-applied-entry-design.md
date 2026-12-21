@@ -4,23 +4,22 @@ status: draft
 
 # The applied entry: a term is compiled as its call
 
-Design only; nothing is built. It replaces the parked step of `PARKED.md`, "An entry that answers a function is
-compiled at its own count". The measurements it rests on are in `docs/tier-cycle/`, "The fold step (2026-12-11)"
-(d3, e2 and g3, 2026-12-21), and are not repeated here.
+Design only; nothing is built. It replaces two parked entries of `PARKED.md`: "An entry that answers a function is
+compiled at its own count" and "A term that answers a function is not compiled at the count it is called with". The measurements it rests on are in `docs/tier-cycle/`, "The fold step (2026-12-11)"
+(d3, e2, g3 and i3, 2026-12-21), and are not repeated here.
 
 ## The problem
 
 The engine installs a term `h` for calls of `n` arguments (`crates/tatic/src/jit.rs#try_install`), but asks the
 compiler about `h` alone, and the fragment's arity is the number of binders `h`'s reading has. An entry that writes
 fewer parameters than its call passes, because it answers a function, declines or compiles at the wrong count: most
-of the typed family's declined terms (d3). The parked step took these with a new trusted rewrite, eta at the entry,
-whose equivalence holds only under full application.
+of the typed family's declined terms (d3).
 
 ## The design
 
 An install at `n` arguments claims one thing: for every `a1 .. an`, the code answers what
 `eval::apply_term(h, [a1 .. an])` answers. That is a claim about `h` applied to `n` numbers, not about `h` in every
-context. So the term the pipeline starts from is the call, closed over its arguments:
+context. So the call, closed over its arguments, is as good a source for the pipeline as `h`:
 
     applied(h, n) = \w1 .. wn. h w1 .. wn        (h closed, so unshifted)
 
@@ -29,91 +28,81 @@ length `n`: the first binds the `wi`, then evaluates `h` and applies it to each 
 does with `h`. The two terms are not equal in every context (`applied(h, 1)` is a closure where `h` may fail or
 loop), and nothing here says they are. `applied(h, n)` is a proof device: it is never evaluated.
 
-The compiler then contracts the entry's own spine, giving the **entry form**, and today's pipeline runs on the entry
-form exactly as it runs on `h` now:
-
-βv steps while the head is a lambda and arguments remain (a bound `Var` is a value); or, when `h` is a `Rec` of
-exactly `n` binders, the one `Eta` step; otherwise nothing. The builder stops at `MAX_STEPS` and `MAX_NODES` as the
-specialiser does, and declines. So a lambda chain or a `Rec` of `n` binders has `h` itself as its entry form, node
-for node, and everything after is today's; so has any `h` when `n` is 0. An
-`h` with fewer binders leaves its body applied to the remaining `wi`, which the specialiser contracts, distributes
-or folds, and where `expand_recs` wraps a short `Rec`: the case e2 measured, by writing the wrapper in the source.
-
-The entry-form trace is one more checked trace in front of today's (`applied(h, n)` to the entry form, by
-`spec_check::check`). No step kind is added, and the spine steps are emitted by the compiler, untrusted.
+The compiler picks the source: `h` itself when `h` writes exactly `n` binders (its leading `Abs` count, or a root
+`Rec`'s own count) or is open, and `applied(h, n)` otherwise. From there the pipeline is today's: under a lambda
+chain or an `if` the specialiser contracts the applied spine (a bound `Var` is a value) and distributes or folds
+what is left, and any other head (a short `Rec`, an application) is tried as the applied term stands. No step
+kind is added and no trace is new.
 
 ### What is trusted
 
-- `spec_check::applied(store, h, n)`, new, in the trusted file: `None` unless `h` is closed (its own
-  `has_free_var`; `check` cannot see this, since the new binders would capture a free index) and the result is
-  within `MAX_NODES`; else `n` applications to `Var(n-1) .. Var(0)`
-  under `n` binders, in a store of its own, as `check` copies. About fifteen lines, no substitution.
-- The statement above, as a paragraph of the `spec_check.rs` header beside the step arguments.
-- Typing: `well_typed` is asked of `h` at `n`, before the compile, so a call at a count `h` is not typed at (more
-  binders than arguments, say) is `IllTyped` there. If `h` has type `Int^n -> Int` so has `applied(h, n)` (the
-  application rule), and the steps keep it; `docs/proven.md` gains the βv case, which `jit.rs`'s comment names and
-  the file lacks.
+- `spec_check::applied(store, h, n)`, new, in the trusted file: `None` when `h` is open (its own `has_free_var`;
+  `check` cannot see this, since the new binders would capture a free index); else `n` applications to
+  `Var(n-1) .. Var(0)` under `n` binders, in a store of its own, as `check` copies. About fifteen lines, no
+  substitution. The statement above goes in the `spec_check.rs` header beside the step arguments.
+- The driver that calls it (`compile.rs`), as it is trusted today to call `check`.
+- Typing stays where it is, after the compile, asked of `h` at `n`. If `h` has type `Int^n -> Int` so has
+  `applied(h, n)`, and the steps keep it; `docs/proven.md` gains the βv case, which it lacks.
 
 `verify`'s sample battery compares the code with `apply_term(h, sample)`, the same claim, independently.
 
 ### The interface
 
-- `compile::compile_specialised(store, h, n)` and `compile_specialised_why` take the count. `Compiled::specialised`
-  is always the term compiled; the `None` arm and `try_install`'s `map_or((terms, h), ..)` go.
-- The fragment's arity is `n` when every step keeps the type, and the call is typed by then. `try_install` keeps
-  the test as a builder bug (a new `BuilderBug` variant): it replaces the mismatch branch and its comment.
-- Every outcome, a decline included, is now a fact about `h` at a count. Proposed: the cache is keyed by `(h, n)`,
-  so `CacheEntry::Compiled`'s `arity`, `apply`'s arity guard and the "leave the cache untouched" case go,
-  `is_kernel_verified` takes the count, and a term typed at several counts is installed at each it is called with
-  (open decision 1).
+- `compile::compile_specialised(store, h, n)` and `compile_specialised_why` take the count.
+  `Compiled::specialised` is `None` only when the term compiled is `h`: from the applied source every return,
+  the unreduced fallback of `compile_candidate` included, carries the term compiled, so the gate's proof term is
+  never `h` there.
+- A fragment whose arity is not `n` is `NotCompilable`, as any decline.
+  `try_install` returns `Result<(), CacheEntry>`: the "cache nothing" case goes.
+- Every outcome is now a fact about `h` at a count, so the cache is keyed by `(h, n)` (decided 2026-12-21, over
+  keeping `h` and caching nothing reached at a count): `CacheEntry::Compiled`'s `arity` and the two tests on it
+  (`apply`, `call_compiled`) go, `is_kernel_verified` takes the count (the repl and the demo pass their call's), and a term typed at several
+  counts is installed at each it is called with.
+- z1's second attempt (the half of `compile_expanded` after an expansion declines) and e3's skip go: with the
+  call as the source it moves no verdict of the typed family (i3: the family only, a wrapper in the source).
 
-## What it does not do
-
-- The causes that stop a wrapped term stay: a call cycle, a comparison as a value, a short call of an own name
-  (g3).
-- An entry `Rec` that uses its own name as a value is not taken: its entry form is the `Rec`. Keeping the wrapper
-  where that declines is the entry half of the own-name design
-  (`docs/superpowers/specs/2026-12-19-self-ref-design.md`, unbuilt), and needs nothing trusted beyond this.
-- Whether z1's second attempt is still needed once the pipeline starts here is not decided here.
+Before the second attempt is deleted the plan runs the typed family and the templates z1 took (b2) from the built
+source, with and without it, at the level of the family's `outcome` (compile, typing, gate: the engine cannot run
+the family, whose terms may loop on its samples). A verdict the second attempt alone takes keeps it, and this spec
+is amended.
 
 ## Costs and risks
 
-- Every install checks one more trace of at most `n` steps, and `Stats::specialised` no longer tells an install
-  that was rewritten from one that was not: it is redefined as a trace beyond the entry form's, or removed.
-- 43 calls of `compile_specialised` in 12 test files pass a count, the `specialised.is_some()` assertions of
-  `compile/tests.rs` lose their meaning, and the pinned family's `outcome`, which reads the count from the fragment,
-  takes the least count the term is typed at.
-- e2 measured the gate's verdict on a wrapper written in the source, for the 464 terms typed at exactly one count,
-  above their written parameters: not an install, and not compared with `eval`. A plan's first task is the whole family
-  through `try_install`, with its golden moving only by the terms taken.
+- 43 calls of `compile_specialised` and `compile_specialised_why` in 12 files and 59 of `is_kernel_verified` in 8
+  (`demo` and `repl` among them) pass a count. The pinned family's `outcome` takes the least count from 0 to 6 the
+  term is typed at, so its golden moves by the terms taken and its "not typed at its count" branch goes.
+- A wrong-count call is now cached as a decline at that count: `jit/tests.rs`'s mismatched-count test changes its
+  premise.
+- The causes that stop an applied term stay: a call cycle, a comparison as a value, an own name, a short `Rec`
+  (g3, i3).
 
 ## Approaches
 
-Searched: for each piece of the parked step, what would have to be true for it not to exist. The step kind goes if
-the claim is the call's. A second entry point to the checker (from `h`, and from the applied form) goes because the
-entry form of a full lambda chain is `h`. A search for the typed count goes because the caller's count is the count.
-A forward eta in the specialiser, and an order between a contracted and a kept wrapper, go once the entry form is
-defined by the spine alone. Asking the program to write the wrapper, and justifying the expansion by an analysis of
-uses (GHC's call arity), were dropped: the engine's one use is the call it installs for. Nothing found removes
-`applied` itself: a check that a compiler-built term is `h` applied to `n` binders is no smaller than building it.
+Searched: for each piece of the parked step and of this spec's drafts, what would have to be true for it not to
+exist. The step kind goes if the claim is the call's. A search for the typed count goes because the caller's count
+is the count. A builder that contracted the applied spine itself, with a trace of its own, goes once `h` is a source
+in its own right. Moving the typing before the compile goes with the arity test read as a decline. Nothing found
+removes `applied` itself: a check that a compiler-built term is `h` applied to `n` binders is no smaller than
+building it.
 
-The one rival with a mechanism is the parked design, eta at the entry as a checked step: valid only at the root,
-since `\x. h x` and `h` differ under a context, so a positional side condition in the checker that serves only the
-entry. This design is not one any surveyed project states: the install claim is the call's.
-
-## Open decisions
-
-1. The cache key `(h, n)` against keeping `h` and caching nothing that was reached at a count: the first is one
-   rule and installs each count; the second keeps the cache's shape and retypes a mistyped call each time.
+- **Two sources** (this spec; no surveyed design states the install claim this way): `h` when it writes its `n`
+  binders, the applied term otherwise. Modules and proof terms of today's installs are untouched.
+- **One source**: always the applied term. One path and no `Option` in `Compiled`, and a root `Rec` becomes a
+  nested one, so the entry needs no rule of its own in the own-name design
+  (`docs/superpowers/specs/2026-12-19-self-ref-design.md`, unbuilt). Every install then checks a trace, every root
+  `Rec`'s module changes, and a term past the checker's `MAX_NODES` that compiles unspecialised today declines. It
+  moves no verdict of the family (i3). It is this spec with the binder test deleted, so it can follow.
+- **Eta at the entry as a checked step** (the parked design): valid only at the root, so a positional side
+  condition in the checker that serves only the entry.
 
 ## End-state fit
 
 | Change | Where | Replaces | Deletes |
 |---|---|---|---|
 | `applied` and its paragraph | `crates/tatic/src/verify/spec_check.rs` | nothing | nothing |
-| the count, the entry-form builder (new), the claim comment (four traces for three) | `crates/tatic/src/jit/compile.rs`, `compile_specialised` and `compile_candidate` | starting from `h` | `specialised: None` |
-| typing first, the arity bug check, the cache key | `crates/tatic/src/jit.rs` | the mismatch branch | `CacheEntry::Compiled::arity`, `apply`'s arity guard, `map_or((terms, h), ..)` |
+| the count, the choice of source, the doc comments on the attempts | `crates/tatic/src/jit/compile.rs` | starting from `h` always | the second half of `compile_expanded` (z1's attempt, e3's skip) |
+| the cache key, `is_kernel_verified(h, n)`, the comments on arity and on the second attempt | `crates/tatic/src/jit.rs` | the mismatch branch | `CacheEntry::Compiled::arity`, `apply`'s arity guard, the `Option` in `try_install`'s error |
 | the βv typing lemma | `docs/proven.md` | nothing | nothing |
-| steps 4 and 5, the installation gate's glossary line | `docs/TOUR.md` | the sentences on a count mismatch and on what is compiled | nothing |
-| the parked entry | `PARKED.md` | nothing | the entry; a new one asks whether z1's attempt is still needed |
-| tests | `jit/compile/tests.rs` (a row per kind of entry, `applied` on an open term), `gate/tests/typed_family.rs` and its golden, the callers | nothing | nothing |
+| flow steps 3, 4, 5 and 7, the installation gate's glossary line | `docs/TOUR.md` | the sentences on a count mismatch, on what is compiled and on the second attempt | nothing |
+| the two parked entries | `PARKED.md` | both, by one `decided against` line for eta at the entry | both |
+| tests and callers | per Costs; the compile tests gain a row per kind of entry and `applied` on an open term | nothing | the second attempt's tests |
