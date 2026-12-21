@@ -1,0 +1,66 @@
+diff --git a/crates/tatic/src/gate/tests/typed_family.rs b/crates/tatic/src/gate/tests/typed_family.rs
+index a647e3c5..40d8d7cf 100644
+--- a/crates/tatic/src/gate/tests/typed_family.rs
++++ b/crates/tatic/src/gate/tests/typed_family.rs
+@@ -297,3 +297,61 @@ fn the_typed_family_is_answered_as_pinned() {
+     });
+     check_work_golden("typed_family", &got);
+ }
++
++/// Spike e2: the entry's written binder count.
++fn written_binders(src: &str) -> usize {
++    let rest = match src.strip_prefix("(lam (") {
++        Some(r) => r,
++        None => src.strip_prefix("(rec ").and_then(|r| r.split_once(" (")).map(|x| x.1).expect("entry form"),
++    };
++    rest.split(')').next().unwrap().split_whitespace().count()
++}
++
++/// Spike e2: `(lam (w1 .. wn) (E w1 .. wn))`.
++fn eta_wrap(src: &str, n: usize) -> String {
++    let a: Vec<String> = (1..=n).map(|i| format!("w{i}")).collect();
++    format!("(lam ({}) ({src} {}))", a.join(" "), a.join(" "))
++}
++
++/// Spike e2: `outcome`, with a panic (a `Rejected`, a builder bug) reported as text.
++fn probe_outcome(src: &str) -> String {
++    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| outcome(src))) {
++        Ok(a) => a,
++        Err(p) => {
++            let m = p.downcast_ref::<String>().cloned().or_else(|| p.downcast_ref::<&str>().map(|s| s.to_string())).unwrap_or_default();
++            format!("PANIC {}", m.chars().take(120).collect::<String>().replace('\n', " "))
++        }
++    }
++}
++
++/// Spike e2: for each single-count term typed at more parameters than it writes, the outcome as written and eta-wrapped.
++#[test]
++#[ignore = "spike e2"]
++fn spike_e2_eta_wrap() {
++    big(|| {
++        let mut rng = SplitMix64::new(21);
++        let mut seen = HashSet::new();
++        for k in 0..2000u32 {
++            let src = entry(&mut rng);
++            if !seen.insert(src.clone()) {
++                continue;
++            }
++            let mut s = TermStore::new();
++            let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
++            let typed: Vec<usize> = (1..=6).filter(|&n| crate::verify::typing::well_typed(&s, h, n).is_some()).collect();
++            let w = written_binders(&src);
++            if typed.len() != 1 || typed[0] <= w {
++                if k == 2 {
++                    println!("E2SKIP	{k}	{w}	{typed:?}	{src}");
++                }
++                continue;
++            }
++            let n = typed[0];
++            let wrapped = eta_wrap(&src, n);
++            let mut s2 = TermStore::new();
++            let h2 = crate::lang::syntax::parse(&mut s2, &wrapped).unwrap();
++            let wt: Vec<usize> = (1..=6).filter(|&m| crate::verify::typing::well_typed(&s2, h2, m).is_some()).collect();
++            println!("E2\t{k}\t{w}\t{n}\t{}\t{}\t{}\t{wt:?}\t{}", n - w, probe_outcome(&src), probe_outcome(&wrapped), src);
++        }
++    });
++}

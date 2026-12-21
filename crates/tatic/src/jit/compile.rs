@@ -503,7 +503,8 @@ pub struct Compiled {
 /// from `h` to that term. Each base in turn (the checked specialisation,
 /// then `h`) is compiled as it is, or, if that declines, its `Rec`s are expanded
 /// (`specialise.rs#expand_recs`), its reverse trace checked, and compiled once
-/// more; an expansion that declines is specialised once, that trace checked, and compiled (`compile_expanded`).
+/// more; an expansion that declines, other than at a cause that is not `Why::Kind`, is specialised once, that trace
+/// checked, and compiled (`compile_expanded`).
 ///
 /// The claim, stated here once: the installed module decompiles to `t`, and
 /// `t ≡ h` by at most three checked traces (βv, distribute and fold steps, and η for the `Rec` expansions): `h → sp.term`,
@@ -573,7 +574,13 @@ fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, De
     };
     // The expansion declined: specialise it once, which contracts each wrapper the expansion applied to values
     // (`specialise.rs#reducible`), so `(\x1 .. xn. R x1 .. xn) v1 .. vk` is the lambda of the binders left and, as an
-    // entry's result, joins the entry's chain. A third checked trace, `c.term -> sp.term`.
+    // entry's result, joins the entry's chain. A third checked trace, `c.term -> sp.term`. Not tried where the
+    // expansion stops at a cause other than a value that may be a number or a closure (`Why::Kind`, as when the
+    // entry answers a closure): measured over the typed family and the templates, every second attempt that compiles
+    // follows a `Kind` (`docs/tier-cycle/`, "The fold step (2026-12-11)"). A decline with no cause is tried as before.
+    if matches!(why, Decline::Outside(w) if !matches!(w, Why::Kind)) {
+        return Some(Err(why));
+    }
     let sp = crate::jit::specialise::specialise(&c.store, c.term);
     if sp.trace.is_empty() {
         return Some(Err(why));

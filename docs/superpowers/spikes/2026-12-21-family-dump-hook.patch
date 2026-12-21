@@ -1,0 +1,24 @@
+diff --git a/crates/tatic/src/gate/tests/typed_family.rs b/crates/tatic/src/gate/tests/typed_family.rs
+index a647e3c5..54e4dc31 100644
+--- a/crates/tatic/src/gate/tests/typed_family.rs
++++ b/crates/tatic/src/gate/tests/typed_family.rs
+@@ -283,12 +283,18 @@ fn the_typed_family_is_answered_as_pinned() {
+     let got = big(|| {
+         let mut rng = SplitMix64::new(21);
+         let (mut seen, mut counts) = (HashSet::new(), BTreeMap::<String, u32>::new());
++        let mut dump = String::new(); // SPIKE: per-term outcomes, written to $TF_DUMP
+         for _ in 0..DRAWS {
+             let src = entry(&mut rng);
+             if seen.insert(src.clone()) {
+-                *counts.entry(outcome(&src)).or_default() += 1;
++                let o = outcome(&src);
++                dump.push_str(&format!("{}\t{o}\t{}\n", seen.len() - 1, src.replace('\n', " ")));
++                *counts.entry(o).or_default() += 1;
+             }
+         }
++        if let Some(p) = std::env::var_os("TF_DUMP") {
++            std::fs::write(p, &dump).unwrap();
++        }
+         let mut out = format!("{} distinct of {DRAWS} draws\n", seen.len());
+         for (k, n) in counts {
+             out.push_str(&format!("{n}\t{k}\n"));

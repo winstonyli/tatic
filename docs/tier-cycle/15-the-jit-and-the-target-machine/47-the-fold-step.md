@@ -1891,8 +1891,47 @@ on the throwaway switch alone:
   decline and the attempt's result: `Kind` 254 (115 no step, 101 `Kind` again, 38 compile), `OwnName` 66 (23 no
   step, 37 `OwnName` again, 6 `Kind`), `CmpValue` 10 (2 no step, 8 `CmpValue` again). Every attempt that compiles
   follows a `Kind` decline; skipping the attempt after any other decline would skip 76 of the 292 that fail and lose
-  none here (not checked on the templates, and not built: the attempt is 15% of a pipeline that is itself a small
-  part of the gate's time).
+  none here (built as e3, below).
+
+- With the second attempt skipped after a cause other than `Kind`, no answer moves (e3, 2026-12-21; runs
+  `2026-12-21-e3-kind-only` and `2026-12-21-e3-family`, `docs/runs/2026-12-21/scripts/e3_run.sh` and `e3_fam.sh`).
+  `compile.rs#compile_expanded` no longer specialises an expansion that stops at a cause other than `Kind` (a
+  value that may be a number or a closure); a decline with no cause (too large, the table cap) is tried as before.
+  As first built (the attempt only after `Kind`) the pinned family passes with its golden unchanged, and the 4391
+  templates of b2 replay with every row equal to z1's (the run's headline compares hash, verdict and reason; the
+  whole files were compared by hand and are equal). The form kept differs from that only where an expansion
+  declines with no cause, where it does what z1 did; the suite and the family were rerun on it (run
+  `2026-12-21-e3-suite`). By d2's count that skips 76 of the family's 330 attempts; the instructions saved
+  were not counted.
+
+- An entry wrapped in the source to its typed count is `Accepted` for 340 of the 357 (e2, 2026-12-21; run
+  `2026-12-21-e2-eta-wrap3`, a test-only probe, `docs/superpowers/spikes/2026-12-21-e2-entry-typed-wrap-probe.patch`;
+  table `docs/runs/2026-12-21/e2_wrap.tsv`, by `docs/runs/2026-12-21/scripts/e2p_tab.py`). For each of the 464 terms
+  typed at exactly one count, above their written parameters (454 by one, 10 by two), the probe answers `(lam (w1 .. wn) (E w1 .. wn))` as the family
+  test answers a term. Of the 224 `Kind`, 220 are `Accepted` and 4 stop at `CmpValue`; of the 129 `ShortRec`, 116
+  are `Accepted`, 9 stop at `OwnName`, 3 at `ShortRec` and 1 at `CmpValue`; the 4 `Width` are `Accepted`; the 22
+  `OwnName` stay; the 85 already compiled stay `Accepted`. None is `Rejected` or `NotCovered`, and each wrapped term
+  is typed at that count alone (the first run's headline says 463 rows: one line shared the harness's). This is the gate's verdict on the wrapped term, not an install: the engine proves a
+  statement about the source term, and the wrapped term is no step of `spec_check` away from it (`Eta` takes a
+  literal `Rec` at its own binder count; the equality holds only under full application). So the measurement sizes
+  the parked step (`PARKED.md`, "An entry that answers a function is compiled at its own count") and does not
+  remove its trusted step.
+
+- On today's main the own-name spike takes 44 of the family's 128 `OwnName` terms, and the entry wrap 9 more (the
+  resurvey of the self-reference decision, 2026-12-21; runs `2026-12-21-pk1-arm0`, `2026-12-21-pk1-arm1b-2` and
+  `2026-12-21-pk1-arm3-wrap`, arms 0, 1 and 3 of the driver, whose rows were not kept (the spike's worktree was
+  reset; the raw folders hold them); the k1 spike ported to main,
+  `docs/superpowers/spikes/2026-12-21-k1-self-ref-on-main.patch`, with the per-term dump of
+  `2026-12-21-family-dump-hook.patch`, and `2026-12-20-a2-entry-wrap-on-x1-spike.patch`, which applies to main as it
+  is, with its wrap on; driver `docs/runs/2026-12-21/scripts/p_arm.sh`; the 138 terms that are `OwnName` or move, in
+  `docs/runs/2026-12-21/p_k1_moved.tsv`, by `e2p_tab.py`). Of the 128, 101 are entries with a root lambda, whose
+  own name is a nested `Rec`'s, and 27 have a root `Rec`. With a nested own name read as a value: of the 101, 43 are
+  `Accepted`, 27 are `NotCovered` at a call cycle, 17 stop at `Kind`, 13 at `Width` and 1 at `CmpValue`; of the 27,
+  one is `Accepted` and 26 stay. Nine `ShortRec` terms also move (6 `Accepted`, 3 `NotCovered` at a cycle), and a tenth only with the wrap. With the
+  entry's `Rec` wrapped as well, 9 of the 26 are `Accepted`, 9 are `NotCovered` at a cycle and 8 stay `OwnName`
+  (one read by hand, row 138, has an inner `Rec` that uses the enclosing `Rec`'s name as a value; the other seven
+  were not read). `Accepted` in the family goes 1390, 1440, 1449. No term is `Rejected` and no builder bug fires in
+  any arm; as in the spike of 2026-12-19, `Accepted` is the gate's verdict and was not compared with `eval`.
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
