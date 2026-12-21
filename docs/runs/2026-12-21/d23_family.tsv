@@ -1,0 +1,1919 @@
+k	answer	written	typed_at	extra	second_attempts
+0	compiled	1	1	0	
+1	compiled	1	1	0	
+2	compiled	1	2	1	Outside(Kind)>compiles
+3	compiled	1	1	0	
+4	Outside(OwnName)	1	2	1	
+5	compiled	1	1	0	
+6	compiled	1	1	0	
+7	Outside(Kind)	1	2	1	
+8	Outside(Kind)	1	2	1	Outside(Kind)>Outside(Kind)
+9	Outside(Kind)	1	2	1	
+10	compiled	1	1	0	
+11	compiled	1	1	0	
+12	compiled	1	2	1	
+13	compiled	1	1	0	
+14	compiled	1	1	0	
+15	Outside(ShortRec)	2	2	0	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+16	compiled	2	2	0	
+17	compiled	1	1	0	
+18	Outside(Kind)	1	2	1	
+19	compiled	1	1	0	
+20	Outside(OwnName)	1	1	0	
+21	compiled	1	1	0	
+22	Outside(ShortRec)	1	2	1	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+23	compiled	2	2	0	
+24	compiled	1	1	0	
+25	compiled	1	1	0	
+26	Outside(Kind)	1	2	1	
+27	compiled	1	1	0	
+28	Outside(Kind)	1	2	1	
+29	compiled	1	1	0	
+30	compiled	1	1	0	
+31	compiled	1	1	0	
+32	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+33	compiled	1	1	0	
+34	compiled	2	2	0	
+35	compiled	2	2	0	
+36	compiled	1	1	0	
+37	compiled	1	1	0	
+38	compiled	1	1	0	
+39	compiled	1	1	0	
+40	compiled	2	2	0	
+41	compiled	2	2	0	
+42	Outside(Kind)	1	2	1	
+43	compiled	1	1	0	
+44	compiled	1	1	0	
+45	compiled	1	1	0	
+46	Outside(CmpValue)	1	1	0	
+47	compiled	1	1	0	
+48	Outside(OwnName)	1	1	0	
+49	compiled	2	2	0	
+50	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+51	compiled	1	1	0	
+52	Outside(ShortRec)	3	3	0	Outside(OwnName)>Outside(OwnName) | Outside(OwnName)>Outside(OwnName)
+53	compiled	1	1	0	
+54	compiled	1	1	0	
+55	compiled	1	1	0	
+56	compiled	1	1	0	
+57	compiled	1	1	0	
+58	Outside(Kind)	1	2	1	
+59	compiled	1	2	1	Outside(Kind)>compiles
+60	compiled	1	1	0	
+61	compiled	3	3	0	
+62	Outside(Kind)	2	3	1	Outside(Kind)>Outside(Kind)
+63	Outside(OwnName)	1	2	1	
+64	compiled	1	1	0	
+65	compiled	1	1	0	
+66	compiled	1	1	0	
+67	compiled	1	1	0	
+68	compiled	1	1	0	
+69	compiled	1	1	0	
+70	compiled	1	1	0	
+71	compiled	1	1	0	
+72	compiled	1	1	0	
+73	Outside(Kind)	1	2	1	
+74	compiled	1	1	0	
+75	compiled	1	1	0	
+76	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+77	compiled	1	1	0	
+78	compiled	1	1	0	
+79	compiled	1	1	0	
+80	compiled	1	1	0	
+81	compiled	1	1	0	
+82	compiled	1	1	0	
+83	compiled	1	1	0	
+84	compiled	1	1	0	
+85	compiled	1	1	0	
+86	Outside(Kind)	1	2	1	
+87	compiled	1	1	0	
+88	compiled	2	2	0	
+89	Outside(Kind)	1	2	1	
+90	Outside(Kind)	1	2	1	
+91	compiled	1	1	0	
+92	compiled	1	1	0	
+93	compiled	1	1	0	
+94	compiled	1	1	0	
+95	compiled	2	2	0	
+96	compiled	1	1	0	
+97	compiled	1	1	0	
+99	Outside(OwnName)	1	1	0	
+100	compiled	1	1	0	
+101	Outside(Kind)	1	2	1	
+102	Outside(OwnName)	1	1	0	
+103	compiled	1	1	0	
+104	compiled	2	2	0	
+105	compiled	1	2	1	Outside(Kind)>compiles
+106	compiled	1	1	0	
+108	compiled	1	1	0	
+109	compiled	1	1 2 3 4 5 6	any	
+110	compiled	1	1	0	
+111	compiled	1	1	0	
+112	compiled	2	2	0	
+113	compiled	1	1	0	
+114	compiled	1	2	1	
+115	compiled	1	1	0	
+116	compiled	2	2	0	
+117	compiled	1	1	0	
+118	compiled	1	1	0	
+119	compiled	2	2	0	
+120	compiled	2	2	0	
+121	compiled	2	2	0	
+122	compiled	1	1	0	
+123	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+124	compiled	1	1	0	
+125	compiled	1	1	0	
+126	Outside(Kind)	1	2	1	
+127	compiled	3	3	0	
+128	compiled	2	2	0	
+129	compiled	1	1	0	
+130	compiled	2	2	0	
+131	Outside(Kind)	2	3	1	
+132	compiled	2	2	0	
+133	compiled	1	1	0	
+134	compiled	1	1	0	
+135	compiled	2	2	0	
+136	compiled	1	1	0	
+137	Outside(OwnName)	3	3	0	
+138	compiled	3	3	0	
+139	compiled	2	2	0	
+140	Outside(OwnName)	1	2	1	
+141	Outside(Kind)	1	2	1	
+142	Outside(Kind)	2	3	1	
+143	compiled	1	1	0	
+144	compiled	2	2	0	
+145	compiled	1	1	0	
+146	compiled	1	1	0	
+147	compiled	1	1	0	
+148	compiled	1	1 2 3 4 5 6	any	
+149	compiled	2	2	0	
+150	Outside(Kind)	2	3	1	
+151	Outside(Kind)	1	2	1	
+152	compiled	2	2	0	
+153	compiled	1	1	0	
+154	compiled	2	2	0	
+155	compiled	1	1	0	
+156	compiled	1	1	0	
+157	Outside(Kind)	1	2	1	
+158	compiled	1	1	0	
+159	compiled	1	1	0	
+160	compiled	1	1	0	
+161	compiled	3	3	0	
+162	Outside(Kind)	1	2	1	
+163	compiled	2	2	0	
+164	compiled	1	1	0	
+165	Outside(ShortRec)	1	1	0	Outside(OwnName)>Outside(OwnName) | Outside(OwnName)>Outside(OwnName)
+166	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+167	compiled	2	2	0	
+168	compiled	2	2	0	
+169	compiled	1	1	0	
+170	compiled	1	1	0	
+171	compiled	1	1	0	
+172	compiled	1	1	0	
+173	compiled	1	1	0	
+174	compiled	1	1	0	
+175	compiled	1	2	1	
+176	Outside(Kind)	1	2	1	
+177	Outside(Kind)	1	2	1	
+178	compiled	1	1	0	
+179	Outside(OwnName)	2	2	0	
+180	compiled	2	2 3 4 5 6	any	
+181	compiled	1	1	0	
+182	compiled	2	2	0	
+183	compiled	1	1	0	
+184	compiled	2	2	0	
+185	compiled	1	1	0	
+186	compiled	1	1	0	
+187	compiled	1	1	0	
+188	compiled	2	2	0	
+189	compiled	1	1	0	
+190	compiled	2	2	0	
+191	compiled	2	2	0	
+192	Outside(ShortRec)	2	3	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+193	compiled	2	2	0	
+194	compiled	1	1	0	
+195	Outside(Kind)	2	3	1	
+196	compiled	2	2	0	
+197	compiled	1	1	0	
+198	compiled	1	1	0	
+199	compiled	1	1	0	
+200	compiled	2	2	0	
+201	compiled	1	1	0	
+202	compiled	1	1	0	
+203	compiled	1	1	0	
+204	compiled	1	2	1	Outside(Kind)>compiles
+205	compiled	1	1	0	
+206	compiled	3	3	0	
+207	compiled	2	2	0	
+208	Outside(OwnName)	1	1 2 3 4 5 6	any	
+209	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+210	compiled	1	1	0	
+211	compiled	1	1	0	
+212	compiled	1	2	1	Outside(Kind)>compiles
+213	compiled	1	1	0	
+214	compiled	1	1	0	
+215	compiled	1	1	0	
+216	compiled	1	1	0	
+217	compiled	1	2	1	
+218	compiled	2	2	0	
+219	compiled	1	1	0	
+220	compiled	1	2	1	Outside(Kind)>compiles
+221	Outside(Kind)	1	2	1	
+222	compiled	3	3	0	
+223	compiled	1	1	0	
+224	compiled	1	1	0	
+225	compiled	1	1	0	
+226	compiled	2	2	0	
+227	Outside(Kind)	1	2	1	
+228	compiled	1	1	0	
+229	compiled	2	2	0	
+230	Outside(ShortRec)	2	3	1	Outside(Kind)>no step | Outside(OwnName)>Outside(Kind)
+231	compiled	1	2	1	
+232	compiled	1	1	0	
+233	compiled	1	1	0	
+234	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+235	compiled	1	1	0	
+236	compiled	2	2	0	
+237	Outside(Kind)	1	2	1	
+238	compiled	1	1	0	
+239	compiled	1	2	1	
+240	compiled	1	1	0	
+241	compiled	1	1	0	
+242	compiled	1	1	0	
+243	Outside(OwnName)	1	2	1	
+244	compiled	1	1	0	
+245	Outside(Kind)	1	2	1	
+246	Outside(OwnName)	1	1	0	
+247	compiled	1	1	0	
+248	compiled	2	2	0	
+249	compiled	1	1	0	
+250	compiled	2	2	0	
+251	compiled	1	1	0	
+252	compiled	1	1	0	
+253	compiled	1	1	0	
+254	Outside(Kind)	1	2	1	
+255	compiled	1	1	0	
+256	compiled	1	1	0	
+257	Outside(OwnName)	1	1	0	
+258	compiled	1	1	0	
+259	Outside(Kind)	1	2	1	
+260	compiled	1	1	0	
+261	Outside(Kind)	1	2	1	
+262	compiled	3	3	0	
+263	compiled	2	2	0	
+264	Outside(Kind)	1	2	1	
+265	compiled	1	1	0	
+266	compiled	1	1	0	
+267	compiled	1	1	0	
+268	compiled	1	1	0	
+269	compiled	1	1	0	
+270	compiled	2	2	0	
+271	compiled	1	1	0	
+272	compiled	2	2	0	
+273	Outside(OwnName)	2	2	0	
+274	compiled	1	1	0	
+275	Outside(OwnName)	1	1	0	
+276	compiled	2	2	0	
+277	Outside(Kind)	2	3	1	
+278	compiled	1	1	0	
+279	compiled	1	1	0	
+280	Outside(Kind)	2	3	1	
+281	compiled	1	1	0	
+282	compiled	1	1	0	
+283	compiled	1	1	0	
+284	compiled	1	1	0	
+285	compiled	1	1	0	
+287	Outside(Kind)	1	2	1	
+288	compiled	1	1	0	
+289	Outside(Kind)	1	2	1	
+290	Outside(Kind)	1	2	1	
+291	compiled	1	1	0	
+292	compiled	2	2	0	
+293	Outside(Kind)	1	2	1	
+294	compiled	1	1	0	
+295	compiled	1	1	0	
+296	compiled	1	1	0	
+297	compiled	1	1	0	
+298	compiled	2	2	0	
+299	Outside(Kind)	1	2	1	
+300	compiled	1	1	0	
+301	compiled	1	1	0	
+302	Outside(Kind)	1	2	1	
+303	Outside(OwnName)	1	2	1	
+304	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+305	compiled	1	1	0	
+306	compiled	1	1	0	
+307	compiled	2	2	0	
+308	compiled	1	2	1	Outside(Kind)>compiles
+309	compiled	2	2	0	
+310	compiled	1	1	0	
+311	Outside(OwnName)	1	1 2 3 4 5 6	any	
+312	compiled	1	1 2 3 4 5 6	any	
+313	Outside(OwnName)	1	1	0	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+314	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+315	compiled	1	1	0	
+316	Outside(Kind)	2	3	1	
+317	compiled	1	1	0	
+318	compiled	1	1	0	
+319	compiled	1	1	0	
+320	Outside(OwnName)	1	2	1	
+321	Outside(Kind)	1	2	1	
+322	Outside(OwnName)	2	2	0	
+323	compiled	1	1	0	
+324	compiled	1	1	0	
+325	compiled	1	1	0	
+326	compiled	1	1	0	
+327	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+328	Outside(OwnName)	1	2	1	
+329	compiled	1	1	0	
+330	Outside(Kind)	1	2	1	Outside(Kind)>no step | Outside(OwnName)>Outside(Kind)
+331	compiled	1	1	0	
+332	compiled	1	1	0	
+333	compiled	2	2	0	
+334	Outside(Kind)	1	2	1	
+335	compiled	1	1	0	
+336	compiled	1	1	0	
+337	compiled	1	1	0	
+338	compiled	1	1	0	
+339	Outside(Kind)	2	3	1	
+340	compiled	2	3	1	
+341	compiled	1	1	0	
+343	compiled	1	1	0	
+344	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+345	compiled	1	1	0	
+346	compiled	1	1	0	
+347	compiled	1	1	0	
+348	compiled	1	1	0	
+349	compiled	1	1	0	
+350	compiled	1	1	0	
+351	compiled	1	1	0	
+352	compiled	2	2	0	
+353	compiled	1	1	0	
+354	compiled	1	1	0	
+355	compiled	2	2	0	
+356	compiled	1	3	2	
+357	compiled	1	1	0	
+358	compiled	1	1	0	
+359	compiled	1	1	0	
+360	compiled	1	1	0	
+361	compiled	3	3	0	
+362	Outside(OwnName)	1	1	0	
+363	compiled	1	1 2 3 4 5 6	any	
+364	compiled	1	1	0	
+365	Outside(Kind)	2	3	1	
+366	compiled	1	1	0	
+367	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+368	compiled	1	1	0	
+369	compiled	1	1	0	
+370	compiled	1	1	0	
+371	compiled	1	1	0	
+372	compiled	2	2	0	
+373	Outside(Kind)	1	2	1	
+374	compiled	1	1	0	
+375	compiled	2	2	0	
+376	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+377	compiled	2	2	0	
+378	compiled	1	1	0	
+379	compiled	1	1	0	
+380	compiled	1	2	1	Outside(Kind)>compiles
+381	Outside(Kind)	1	2	1	
+382	compiled	2	2	0	
+383	compiled	1	1	0	
+384	Outside(OwnName)	1	2	1	
+385	compiled	1	1	0	
+386	compiled	2	2	0	
+387	compiled	1	1 2 3 4 5 6	any	
+388	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+390	compiled	2	2	0	
+391	compiled	2	3	1	
+392	compiled	1	1	0	
+393	Outside(Kind)	1	2	1	
+394	compiled	2	2	0	
+395	compiled	1	1	0	
+396	Outside(Kind)	1	2 3 4 5 6	any	
+397	compiled	1	1	0	
+398	compiled	1	1	0	
+399	compiled	1	1	0	
+400	Outside(OwnName)	1	2	1	
+401	compiled	1	1	0	
+402	compiled	2	2	0	
+403	compiled	1	1	0	
+404	compiled	1	1	0	
+405	compiled	1	1	0	
+406	compiled	1	1	0	
+407	compiled	1	1	0	
+408	compiled	1	1	0	
+409	compiled	1	1	0	
+410	compiled	1	1	0	
+411	compiled	2	2	0	
+412	compiled	1	1	0	
+413	compiled	1	1	0	
+414	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+415	compiled	1	1	0	
+416	compiled	1	1	0	
+417	compiled	1	1	0	
+418	Outside(OwnName)	1	1	0	
+419	compiled	1	1	0	
+420	compiled	1	1	0	
+421	compiled	2	2	0	
+422	compiled	1	1	0	
+423	compiled	1	1	0	
+424	compiled	1	1	0	
+425	compiled	1	1	0	
+426	compiled	1	1	0	
+428	compiled	1	1	0	
+429	compiled	1	1	0	
+430	Outside(Kind)	1	3	2	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+431	compiled	1	1	0	
+432	compiled	1	1	0	
+433	Outside(Kind)	1	2	1	
+434	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+435	compiled	1	2	1	Outside(Kind)>compiles
+436	compiled	1	1	0	
+437	compiled	1	1	0	
+438	compiled	1	1	0	
+439	compiled	1	1	0	
+440	Outside(OwnName)	1	1	0	
+441	Outside(Kind)	1	2	1	
+442	compiled	1	2	1	
+443	compiled	2	2	0	
+444	compiled	1	1	0	
+445	compiled	1	1	0	
+446	compiled	1	1	0	
+447	compiled	1	1	0	
+448	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+449	compiled	1	1	0	
+450	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+451	Outside(OwnName)	1	1	0	
+452	compiled	1	1	0	
+453	Outside(Kind)	1	2	1	
+454	compiled	1	1	0	
+455	compiled	1	1	0	
+456	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+457	Outside(Kind)	1	2	1	
+458	Outside(OwnName)	1	1	0	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+459	compiled	1	1	0	
+460	Outside(Kind)	2	3	1	
+461	Outside(Kind)	1	2	1	
+463	compiled	1	1	0	
+464	compiled	1	1	0	
+465	Outside(Kind)	1	2	1	
+466	compiled	1	1	0	
+467	compiled	2	2	0	
+469	compiled	1	1	0	
+470	Outside(Kind)	1	2	1	
+471	Outside(OwnName)	1	1	0	
+472	Outside(Kind)	1	2	1	
+473	Outside(OwnName)	1	2	1	
+474	compiled	2	2	0	
+475	compiled	1	2	1	Outside(Kind)>compiles
+476	compiled	1	2	1	Outside(Kind)>compiles
+477	Outside(Kind)	2	3	1	
+478	Outside(Kind)	1	2	1	
+479	compiled	3	3	0	
+480	Outside(OwnName)	1	1	0	Outside(OwnName)>Outside(OwnName)
+481	Outside(Kind)	1	2	1	
+482	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+483	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+484	compiled	1	1	0	
+485	Outside(Kind)	1	2	1	
+486	compiled	1	1	0	
+487	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+488	compiled	1	1	0	
+489	Outside(OwnName)	1	1	0	
+490	compiled	2	2	0	
+491	compiled	1	1	0	
+493	compiled	2	2	0	
+494	compiled	1	1	0	
+495	compiled	1	1	0	
+496	compiled	1	1	0	
+497	compiled	1	1	0	
+499	compiled	1	1	0	
+500	compiled	1	1	0	
+501	compiled	1	1	0	
+502	Outside(Kind)	1	2	1	
+503	compiled	1	1	0	
+504	Outside(OwnName)	2	2	0	
+505	compiled	1	1	0	
+507	compiled	2	2	0	
+508	compiled	1	1	0	
+509	compiled	2	2	0	
+510	compiled	1	1	0	
+511	Outside(OwnName)	2	2	0	
+512	compiled	2	2	0	
+513	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+514	Outside(ShortRec)	1	3	2	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+515	compiled	1	1 2 3 4 5 6	any	
+516	Outside(Kind)	1	2	1	
+517	compiled	1	1	0	
+518	compiled	2	2	0	
+519	compiled	1	1	0	
+520	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+521	compiled	1	1	0	
+522	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+523	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+524	compiled	1	2	1	Outside(Kind)>compiles
+525	compiled	1	1	0	
+526	compiled	1	1	0	
+527	Outside(Kind)	1	2	1	
+528	compiled	1	1	0	
+529	Outside(ShortRec)	1	1	0	Outside(OwnName)>Outside(OwnName)
+530	compiled	1	1	0	
+531	compiled	1	1	0	
+532	compiled	1	1	0	
+533	Outside(Kind)	1	2	1	
+534	compiled	1	1	0	
+535	compiled	2	2	0	
+536	compiled	2	2	0	
+537	compiled	1	1	0	
+538	compiled	1	1	0	
+539	Outside(Kind)	1	2	1	
+540	Outside(Kind)	2	3	1	
+541	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+542	Outside(Kind)	1	2	1	
+543	compiled	1	1	0	
+544	compiled	1	1	0	
+545	Outside(OwnName)	1	1	0	
+546	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+547	Outside(Kind)	1	2	1	
+548	compiled	1	1	0	
+549	compiled	1	1	0	
+550	compiled	1	1	0	
+551	compiled	2	2	0	
+552	Outside(Kind)	1	2	1	
+553	compiled	1	1	0	
+554	compiled	2	2	0	
+555	compiled	2	2	0	
+556	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+557	compiled	2	2	0	
+558	compiled	1	1	0	
+559	compiled	1	1	0	
+560	compiled	1	1	0	
+561	Outside(ShortRec)	1	1	0	Outside(CmpValue)>Outside(CmpValue) | Outside(CmpValue)>Outside(CmpValue)
+562	compiled	1	1	0	
+563	compiled	1	1	0	
+564	Outside(Kind)	1	2	1	
+565	compiled	1	1	0	
+566	compiled	1	2	1	
+567	compiled	3	3	0	
+568	Outside(CmpValue)	2	2	0	
+569	Outside(OwnName)	1	1	0	
+570	compiled	1	1	0	
+571	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+572	compiled	1	1 2 3 4 5 6	any	
+574	compiled	1	1	0	
+575	compiled	1	2	1	Outside(Kind)>compiles
+576	compiled	1	1	0	
+577	compiled	1	1	0	
+578	Outside(Kind)	1	2 3 4 5 6	any	
+579	compiled	1	1	0	
+580	compiled	1	1	0	
+581	compiled	1	2	1	
+582	compiled	1	1	0	
+583	Outside(Kind)	2	3	1	
+584	compiled	2	2	0	
+585	compiled	2	3	1	
+586	Outside(Kind)	1	2	1	
+588	compiled	1	1	0	
+589	compiled	1	1	0	
+590	Outside(CmpValue)	1	1	0	
+591	Outside(Kind)	2	3	1	
+592	compiled	2	2	0	
+593	Outside(Kind)	1	2	1	
+594	compiled	1	1	0	
+595	Outside(CmpValue)	2	2	0	
+597	compiled	1	1	0	
+598	compiled	1	1	0	
+599	Outside(Kind)	1	2	1	
+600	compiled	1	1	0	
+601	compiled	1	1	0	
+602	compiled	1	1	0	
+603	compiled	1	1	0	
+604	Outside(OwnName)	1	1	0	
+605	compiled	2	2	0	
+606	compiled	1	1	0	
+607	Outside(OwnName)	2	3	1	
+608	compiled	1	1	0	
+609	compiled	1	1	0	
+610	compiled	2	2	0	
+611	compiled	1	1 2 3 4 5 6	any	
+612	compiled	2	2	0	
+613	compiled	1	1	0	
+614	compiled	2	2	0	
+615	compiled	1	1	0	
+616	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+617	compiled	1	1	0	
+618	compiled	1	1	0	
+619	compiled	1	1	0	
+620	compiled	1	1	0	
+621	compiled	1	1	0	
+622	compiled	1	1	0	
+623	compiled	1	1	0	
+624	compiled	1	1	0	
+625	compiled	1	1	0	
+626	compiled	2	2	0	
+627	compiled	2	2	0	
+628	compiled	1	1	0	
+629	compiled	1	1	0	
+630	compiled	1	1	0	
+631	compiled	1	1	0	
+632	compiled	1	1	0	
+633	compiled	2	2	0	
+634	Outside(OwnName)	1	1	0	
+635	Outside(CmpValue)	2	2	0	
+636	compiled	1	1	0	
+637	Outside(Kind)	2	3	1	
+638	compiled	1	1	0	
+639	Outside(OwnName)	2	2	0	
+640	Outside(OwnName)	1	1	0	
+641	compiled	1	1	0	
+642	compiled	1	1	0	
+643	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+644	compiled	1	1	0	
+645	compiled	1	1	0	
+646	compiled	2	2	0	
+647	compiled	1	1	0	
+648	compiled	1	1	0	
+649	compiled	1	2	1	
+650	compiled	2	2	0	
+651	compiled	1	1	0	
+652	compiled	1	1	0	
+653	Outside(OwnName)	1	1	0	
+654	compiled	1	1	0	
+655	compiled	1	1	0	
+656	Outside(Kind)	1	2	1	
+657	compiled	2	2	0	
+658	compiled	2	2	0	
+659	compiled	2	2	0	
+660	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+661	compiled	1	1	0	
+662	compiled	2	2	0	
+663	Outside(CmpValue)	1	1	0	
+664	compiled	2	2	0	
+665	Outside(ShortRec)	1	2	1	Outside(OwnName)>no step
+666	Outside(OwnName)	1	1	0	
+667	Outside(Kind)	1	2	1	
+668	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+669	compiled	1	1	0	
+670	compiled	2	2	0	
+671	compiled	1	1	0	
+672	compiled	1	1	0	
+673	compiled	1	1	0	
+674	Outside(CmpValue)	1	1	0	
+675	Outside(Kind)	1	2	1	
+676	compiled	1	2	1	
+677	compiled	1	1	0	
+679	compiled	1	1	0	
+680	Outside(OwnName)	2	2	0	
+681	compiled	3	3	0	
+682	Outside(Kind)	1	2	1	
+684	compiled	3	3	0	
+685	compiled	1	1	0	
+686	Outside(Kind)	1	2	1	
+687	compiled	2	2	0	
+688	compiled	1	2	1	
+689	Outside(Kind)	1	2	1	
+690	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+691	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+692	Outside(Kind)	1	2	1	
+693	compiled	1	1	0	
+694	compiled	1	1	0	
+695	compiled	1	2	1	Outside(Kind)>compiles
+696	compiled	1	1	0	
+697	Outside(ShortRec)	2	3	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+698	compiled	2	2	0	
+699	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+700	compiled	1	1	0	
+701	Outside(Kind)	1	2	1	
+702	Outside(ShortRec)	1	1	0	Outside(CmpValue)>Outside(CmpValue) | Outside(CmpValue)>Outside(CmpValue)
+703	compiled	1	1	0	
+704	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+705	Outside(Kind)	1	2	1	
+706	compiled	1	1	0	
+707	compiled	1	1	0	
+708	compiled	1	1	0	
+710	compiled	1	1	0	
+711	Outside(Kind)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+712	compiled	1	1	0	
+713	compiled	1	1	0	
+714	Outside(Kind)	1	2	1	
+715	Outside(OwnName)	2	3	1	
+716	compiled	1	1	0	
+717	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+718	compiled	2	2	0	
+719	compiled	1	1	0	
+720	compiled	2	2	0	
+722	Outside(Kind)	1	3	2	
+723	compiled	1	1	0	
+724	compiled	2	2	0	
+725	compiled	1	1	0	
+726	compiled	1	1	0	
+727	Outside(ShortRec)	2	3	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+728	compiled	1	1	0	
+729	compiled	1	1	0	
+730	compiled	1	1	0	
+731	compiled	1	1	0	
+732	Outside(Kind)	1	2	1	
+733	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+734	Outside(Kind)	1	2	1	
+735	compiled	1	1	0	
+736	compiled	1	1	0	
+737	compiled	1	1	0	
+738	compiled	1	1	0	
+739	compiled	1	1	0	
+740	compiled	2	2	0	
+742	compiled	1	1	0	
+743	compiled	2	3	1	
+744	compiled	2	2 3 4 5 6	any	
+745	Outside(Kind)	1	2	1	
+746	compiled	2	2	0	
+747	compiled	1	1	0	
+748	compiled	2	2	0	
+749	compiled	1	1	0	
+750	Outside(Kind)	1	2	1	
+751	compiled	2	2	0	
+752	compiled	1	1	0	
+753	compiled	1	1	0	
+754	compiled	1	1	0	
+755	compiled	1	1	0	
+756	Outside(ShortRec)	1	2	1	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+757	compiled	1	1	0	
+759	compiled	1	1	0	
+760	Outside(OwnName)	1	1	0	
+761	compiled	1	1	0	
+762	Outside(Kind)	1	2	1	
+763	compiled	1	1	0	
+764	compiled	1	1	0	
+765	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+766	compiled	2	2	0	
+767	compiled	1	1	0	
+768	compiled	1	1	0	
+769	compiled	2	2 3 4 5 6	any	
+770	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+772	compiled	1	1 2 3 4 5 6	any	
+773	compiled	1	1	0	
+774	compiled	1	1	0	
+775	compiled	1	1	0	
+776	compiled	1	1	0	
+777	Outside(OwnName)	1	1	0	
+779	compiled	1	1	0	
+780	compiled	1	1	0	
+781	Outside(OwnName)	1	1	0	
+782	compiled	1	1	0	
+783	Outside(Kind)	1	2	1	
+784	compiled	1	1	0	
+786	compiled	1	1	0	
+787	Outside(CmpValue)	1	1	0	
+788	compiled	1	1	0	
+789	compiled	1	1	0	
+790	Outside(Kind)	1	2	1	
+791	Outside(Kind)	1	2	1	
+792	compiled	1	1	0	
+793	compiled	2	2	0	
+794	Outside(OwnName)	2	2	0	
+795	compiled	1	1	0	
+796	compiled	1	1	0	
+798	compiled	1	1	0	
+799	Outside(OwnName)	1	1	0	
+800	compiled	1	1	0	
+801	Outside(Kind)	1	2	1	
+802	compiled	1	1	0	
+803	Outside(ShortRec)	1	2 3 4 5 6	any	Outside(Kind)>no step | Outside(OwnName)>Outside(Kind)
+804	compiled	1	1	0	
+805	Outside(OwnName)	1	1	0	
+806	compiled	2	2	0	
+807	Outside(Width)	1	2	1	
+808	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+809	Outside(Kind)	1	2	1	
+810	compiled	2	2	0	
+811	Outside(Kind)	1	2	1	
+812	compiled	2	2	0	
+814	compiled	1	2	1	
+815	compiled	1	1	0	
+816	compiled	1	1	0	
+817	compiled	1	1	0	
+818	compiled	1	1	0	
+819	compiled	2	2	0	
+820	compiled	1	1	0	
+821	compiled	1	1	0	
+822	compiled	1	1	0	
+823	Outside(ShortRec)	2	3	1	Outside(Kind)>no step
+824	Outside(Kind)	1	2	1	
+825	Outside(Kind)	1	2	1	
+826	compiled	1	1	0	
+827	compiled	1	1	0	
+828	Outside(Width)	2	3	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+829	compiled	2	2	0	
+830	Outside(Kind)	1	2	1	
+831	compiled	1	1	0	
+832	Outside(OwnName)	1	1	0	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+833	compiled	1	1	0	
+834	Outside(OwnName)	1	2	1	
+835	compiled	1	1	0	
+836	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+837	compiled	1	1	0	
+838	compiled	3	3	0	
+839	compiled	1	1	0	
+840	Outside(ShortRec)	1	1	0	Outside(OwnName)>Outside(OwnName) | Outside(OwnName)>Outside(OwnName)
+841	compiled	2	2	0	
+842	Outside(OwnName)	1	1	0	
+843	Outside(Kind)	1	2	1	
+844	compiled	2	3	1	
+845	compiled	1	1	0	
+846	compiled	1	1	0	
+847	compiled	1	1	0	
+848	compiled	1	1	0	
+849	compiled	1	1	0	
+850	compiled	1	2	1	Outside(Kind)>compiles
+851	compiled	1	1	0	
+852	compiled	1	1	0	
+853	compiled	1	1	0	
+855	compiled	1	1	0	
+856	compiled	1	1	0	
+857	compiled	1	1	0	
+858	compiled	1	1	0	
+859	compiled	1	1	0	
+860	compiled	1	1	0	
+861	compiled	2	2	0	
+862	compiled	1	1	0	
+863	compiled	1	1	0	
+864	compiled	1	1	0	
+865	compiled	1	1	0	
+866	compiled	1	1	0	
+867	Outside(OwnName)	1	2	1	
+868	Outside(Kind)	2	3	1	
+869	compiled	2	2	0	
+870	compiled	1	1	0	
+871	Outside(ShortRec)	1	2	1	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+872	compiled	1	1	0	
+873	Outside(Kind)	1	2	1	
+874	compiled	2	2	0	
+875	Outside(OwnName)	1	1	0	
+876	Outside(OwnName)	1	1	0	
+877	Outside(Kind)	1	2	1	
+878	Outside(Kind)	1	2	1	
+879	compiled	1	1	0	
+880	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+881	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+882	compiled	1	1	0	
+883	compiled	2	2	0	
+884	Outside(OwnName)	1	1	0	
+885	compiled	1	1	0	
+886	Outside(OwnName)	1	1	0	
+887	compiled	1	1	0	
+888	compiled	1	1	0	
+889	compiled	1	1	0	
+890	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+891	compiled	1	1	0	
+893	compiled	1	2	1	
+894	compiled	1	1	0	
+895	compiled	1	1	0	
+896	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+897	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+898	compiled	1	1	0	
+899	compiled	1	1	0	
+900	Outside(ShortRec)	2	3	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+901	compiled	1	1	0	
+902	compiled	2	2	0	
+903	Outside(Kind)	1	2	1	
+904	compiled	1	1	0	
+905	compiled	2	2	0	
+906	compiled	1	1	0	
+907	compiled	1	1	0	
+909	compiled	1	1	0	
+910	compiled	1	1	0	
+911	compiled	2	2	0	
+912	compiled	1	1	0	
+913	Outside(Kind)	1	2	1	
+914	Outside(OwnName)	2	2	0	
+915	compiled	1	1	0	
+916	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+917	compiled	1	1	0	
+918	compiled	1	1	0	
+920	compiled	1	2	1	
+921	Outside(OwnName)	1	1	0	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+922	compiled	1	1	0	
+923	compiled	1	1	0	
+924	compiled	1	1	0	
+925	compiled	1	1	0	
+926	compiled	1	1	0	
+928	compiled	1	1	0	
+929	compiled	2	2	0	
+930	Outside(CmpValue)	1	1	0	
+931	compiled	1	1	0	
+933	compiled	1	1	0	
+934	compiled	1	1	0	
+935	compiled	2	2	0	
+936	compiled	1	1	0	
+937	Outside(Kind)	2	3	1	
+938	Outside(Kind)	1	2	1	
+939	Outside(Kind)	1	2	1	Outside(Kind)>Outside(Kind)
+940	compiled	2	2	0	
+941	compiled	1	1	0	
+942	compiled	1	1	0	
+943	compiled	2	2	0	
+944	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+945	compiled	1	1	0	
+946	compiled	1	1 2 3 4 5 6	any	
+947	compiled	1	1	0	
+948	compiled	2	2	0	
+949	Outside(Kind)	1	2	1	
+950	compiled	1	2	1	
+951	compiled	2	2	0	
+952	compiled	1	1	0	
+953	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+954	Outside(OwnName)	1	1 2 3 4 5 6	any	
+955	compiled	1	1	0	
+956	compiled	1	1	0	
+957	compiled	2	2	0	
+958	compiled	1	1	0	
+959	compiled	1	1	0	
+960	compiled	1	1	0	
+961	compiled	1	1	0	
+962	compiled	2	2	0	
+963	Outside(Kind)	1	2	1	
+964	compiled	2	2	0	
+965	compiled	1	1	0	
+966	compiled	1	1	0	
+967	compiled	1	1	0	
+968	compiled	1	1	0	
+969	compiled	1	1	0	
+970	compiled	2	2	0	
+971	compiled	1	1	0	
+972	compiled	1	1	0	
+973	compiled	1	1	0	
+974	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+975	compiled	1	1	0	
+976	compiled	1	1	0	
+977	compiled	1	1	0	
+978	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+979	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+980	compiled	1	1	0	
+981	compiled	2	2	0	
+982	compiled	3	3	0	
+983	compiled	1	1	0	
+984	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+985	compiled	1	2	1	
+986	compiled	1	1	0	
+987	Outside(Kind)	1	2	1	
+988	compiled	1	1	0	
+989	compiled	1	1	0	
+990	Outside(ShortRec)	2	3	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+991	compiled	2	2	0	
+992	compiled	1	1	0	
+993	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+994	compiled	1	1	0	
+995	compiled	1	1	0	
+996	compiled	2	2	0	
+997	Outside(Kind)	1	2	1	
+998	Outside(Kind)	1	2	1	
+999	compiled	1	2	1	
+1000	compiled	2	2	0	
+1001	compiled	1	1	0	
+1003	compiled	3	3	0	
+1004	Outside(Kind)	2	3	1	
+1005	Outside(OwnName)	1	1	0	
+1006	compiled	1	1	0	
+1007	compiled	2	2	0	
+1008	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1009	Outside(Kind)	1	2	1	
+1010	compiled	2	2	0	
+1011	compiled	2	2	0	
+1012	compiled	1	1	0	
+1013	compiled	2	2	0	
+1014	Outside(Kind)	2	3	1	
+1015	compiled	1	1	0	
+1016	compiled	1	1	0	
+1017	Outside(OwnName)	1	1	0	Outside(OwnName)>Outside(OwnName)
+1018	compiled	2	2	0	
+1019	Outside(ShortRec)	2	2	0	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1020	compiled	1	1	0	
+1021	compiled	2	2	0	
+1022	compiled	1	1	0	
+1023	compiled	1	1	0	
+1024	compiled	1	1	0	
+1025	compiled	1	1	0	
+1026	compiled	3	3	0	
+1028	Outside(Kind)	1	2	1	
+1029	Outside(Kind)	1	2	1	
+1030	Outside(OwnName)	1	2	1	
+1031	compiled	2	2	0	
+1032	compiled	1	1	0	
+1033	compiled	1	1	0	
+1034	Outside(Kind)	2	3	1	
+1035	compiled	2	2	0	
+1036	Outside(OwnName)	1	1	0	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1037	Outside(OwnName)	1	1	0	
+1038	compiled	1	1	0	
+1039	Outside(OwnName)	1	1	0	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1040	compiled	1	1	0	
+1041	compiled	1	1	0	
+1042	compiled	1	1	0	
+1043	Outside(ShortRec)	2	3	1	Outside(Kind)>no step | Outside(OwnName)>Outside(Kind)
+1044	Outside(Kind)	1	2	1	
+1045	compiled	1	1	0	
+1046	compiled	1	1	0	
+1047	compiled	2	2	0	
+1048	Outside(OwnName)	1	1 2 3 4 5 6	any	
+1049	compiled	1	1	0	
+1050	compiled	2	2	0	
+1051	Outside(Kind)	1	2	1	
+1052	compiled	2	2	0	
+1053	compiled	1	1	0	
+1054	compiled	1	1	0	
+1055	Outside(Kind)	1	2	1	
+1056	Outside(Kind)	1	2	1	
+1057	Outside(OwnName)	1	1	0	
+1058	compiled	1	1 2 3 4 5 6	any	
+1059	compiled	1	1	0	
+1060	compiled	2	2	0	
+1061	compiled	1	1	0	
+1062	compiled	1	1	0	
+1063	compiled	2	2	0	
+1064	compiled	1	1	0	
+1065	compiled	1	1	0	
+1066	Outside(CmpValue)	1	1	0	Outside(CmpValue)>no step | Outside(CmpValue)>Outside(CmpValue)
+1067	Outside(Kind)	1	2	1	
+1068	compiled	1	1	0	
+1069	Outside(OwnName)	1	1	0	
+1070	compiled	1	1	0	
+1071	compiled	1	1	0	
+1072	compiled	1	1	0	
+1073	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(OwnName)>Outside(Kind)
+1074	compiled	1	1	0	
+1075	compiled	2	2	0	
+1076	compiled	2	2	0	
+1077	compiled	1	1	0	
+1078	compiled	1	1	0	
+1079	Outside(Kind)	1	2	1	
+1081	Outside(OwnName)	2	2	0	
+1082	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1083	Outside(OwnName)	1	2	1	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1084	Outside(ShortRec)	2	3	1	Outside(Kind)>no step
+1085	compiled	1	1	0	
+1086	compiled	1	1	0	
+1087	Outside(OwnName)	1	1	0	
+1088	compiled	2	2	0	
+1089	compiled	1	1	0	
+1090	Outside(ShortRec)	1	2 3 4 5 6	any	Outside(Kind)>no step
+1091	Outside(Kind)	1	2 3 4 5 6	any	
+1092	compiled	1	1	0	
+1093	Outside(ShortRec)	1	1	0	Outside(OwnName)>Outside(OwnName) | Outside(OwnName)>Outside(OwnName)
+1094	Outside(OwnName)	1	1	0	
+1095	compiled	1	1	0	
+1096	compiled	2	2	0	
+1097	compiled	1	1	0	
+1098	compiled	1	1	0	
+1099	compiled	1	1	0	
+1100	compiled	1	2	1	Outside(Kind)>compiles
+1101	compiled	1	1	0	
+1102	compiled	1	1	0	
+1103	compiled	1	1	0	
+1104	compiled	1	1	0	
+1105	compiled	1	1	0	
+1106	Outside(Kind)	1	2	1	
+1107	Outside(OwnName)	1	1	0	
+1108	compiled	1	1	0	
+1110	Outside(OwnName)	1	1	0	
+1111	Outside(Kind)	1	2	1	
+1112	compiled	2	2	0	
+1113	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1114	compiled	2	2	0	
+1115	compiled	1	2	1	
+1116	compiled	1	1	0	
+1117	compiled	1	1	0	
+1118	Outside(Kind)	1	2	1	
+1119	Outside(OwnName)	1	2	1	
+1120	compiled	1	1	0	
+1121	compiled	1	1	0	
+1122	Outside(OwnName)	1	1	0	
+1123	compiled	1	1	0	
+1124	compiled	1	1	0	
+1125	compiled	1	1	0	
+1126	compiled	1	2	1	Outside(Kind)>compiles
+1127	compiled	2	2	0	
+1129	compiled	1	1	0	
+1130	Outside(Kind)	1	2	1	
+1131	Outside(OwnName)	1	1	0	
+1132	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1133	compiled	2	3	1	Outside(Kind)>compiles
+1134	Outside(OwnName)	1	1	0	
+1135	compiled	1	1	0	
+1136	compiled	1	1	0	
+1137	compiled	1	1	0	
+1138	compiled	2	3	1	Outside(Kind)>compiles
+1139	compiled	1	1	0	
+1140	compiled	1	1	0	
+1141	compiled	1	1 2 3 4 5 6	any	
+1142	compiled	1	1	0	
+1143	compiled	1	1	0	
+1144	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+1145	compiled	1	1	0	
+1146	Outside(OwnName)	1	1	0	
+1147	compiled	1	1	0	
+1148	compiled	1	2	1	
+1149	compiled	1	2	1	Outside(Kind)>compiles
+1150	compiled	2	2	0	
+1151	compiled	1	1	0	
+1152	compiled	1	1	0	
+1153	compiled	1	1	0	
+1154	compiled	1	1	0	
+1155	compiled	1	1	0	
+1156	compiled	2	2	0	
+1157	compiled	1	1	0	
+1158	compiled	1	1	0	
+1159	Outside(ShortRec)	1	2	1	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1160	compiled	1	1	0	
+1161	Outside(Kind)	1	2	1	
+1162	Outside(ShortRec)	2	3	1	Outside(Kind)>no step
+1163	compiled	1	1	0	
+1164	compiled	1	1	0	
+1165	Outside(OwnName)	1	1	0	Outside(OwnName)>Outside(OwnName) | Outside(OwnName)>Outside(OwnName)
+1167	compiled	1	1	0	
+1168	compiled	1	1	0	
+1170	compiled	2	2	0	
+1171	compiled	1	1	0	
+1172	Outside(OwnName)	1	1	0	
+1173	compiled	1	1	0	
+1174	compiled	1	1	0	
+1176	compiled	1	1	0	
+1177	Outside(Kind)	1	2	1	
+1178	compiled	1	2	1	
+1179	compiled	2	2	0	
+1180	compiled	2	2	0	
+1181	compiled	1	1	0	
+1182	compiled	2	2	0	
+1183	compiled	1	1	0	
+1184	compiled	1	1	0	
+1185	compiled	1	1	0	
+1186	compiled	1	1	0	
+1187	compiled	1	1	0	
+1189	compiled	2	2	0	
+1190	Outside(Kind)	1	2	1	
+1191	compiled	2	2	0	
+1192	compiled	1	1	0	
+1193	compiled	1	1	0	
+1194	compiled	1	1	0	
+1195	compiled	1	2	1	
+1196	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+1197	Outside(Kind)	2	3	1	
+1198	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1199	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+1200	compiled	1	1	0	
+1202	compiled	1	1	0	
+1203	compiled	1	1	0	
+1204	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1205	compiled	2	2	0	
+1206	compiled	1	1	0	
+1207	Outside(Kind)	1	2	1	
+1208	compiled	1	1	0	
+1209	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1210	compiled	1	2	1	Outside(Kind)>compiles
+1211	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1212	compiled	2	2	0	
+1213	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1214	compiled	2	2	0	
+1216	Outside(ShortRec)	1	2 3 4 5 6	any	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1217	compiled	1	1	0	
+1218	compiled	1	1	0	
+1219	compiled	1	1	0	
+1220	compiled	1	2	1	
+1221	compiled	1	3	2	
+1222	Outside(OwnName)	1	2	1	
+1223	compiled	2	3	1	
+1224	compiled	1	1 2 3 4 5 6	any	
+1225	Outside(CmpValue)	1	1	0	
+1226	compiled	1	1	0	
+1227	Outside(OwnName)	1	1	0	
+1228	compiled	2	2	0	
+1231	compiled	2	2	0	
+1232	compiled	1	1	0	
+1233	compiled	2	2	0	
+1234	compiled	1	1	0	
+1235	compiled	1	1	0	
+1236	compiled	1	1	0	
+1237	compiled	1	1	0	
+1238	compiled	1	2	1	Outside(Kind)>compiles
+1239	compiled	1	1	0	
+1240	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1241	compiled	2	2	0	
+1242	compiled	1	1	0	
+1243	compiled	1	1	0	
+1244	compiled	1	1	0	
+1245	compiled	1	2	1	
+1246	compiled	1	1	0	
+1247	compiled	1	1	0	
+1248	Outside(Kind)	1	2	1	
+1249	compiled	1	1	0	
+1250	compiled	1	1	0	
+1251	Outside(OwnName)	1	1	0	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1252	compiled	1	1	0	
+1253	compiled	1	1	0	
+1254	compiled	2	2	0	
+1255	compiled	2	2	0	
+1256	Outside(Kind)	1	2	1	
+1257	compiled	1	1	0	
+1258	compiled	1	1 2 3 4 5 6	any	
+1259	Outside(Kind)	1	2	1	
+1260	compiled	1	1	0	
+1261	Outside(ShortRec)	2	3	1	Outside(Kind)>no step
+1262	compiled	1	1	0	
+1263	compiled	1	1	0	
+1264	compiled	1	1	0	
+1265	compiled	2	2	0	
+1266	compiled	1	1	0	
+1267	compiled	1	2	1	
+1268	compiled	2	2	0	
+1269	compiled	1	1	0	
+1270	compiled	1	1	0	
+1271	compiled	3	3	0	
+1272	compiled	1	1	0	
+1273	compiled	1	1	0	
+1274	compiled	1	1	0	
+1275	compiled	1	1	0	
+1276	compiled	1	1	0	
+1277	compiled	1	1	0	
+1278	compiled	1	1	0	
+1279	compiled	1	1	0	
+1280	compiled	1	1	0	
+1281	compiled	1	1	0	
+1282	compiled	2	2	0	
+1283	compiled	1	1	0	
+1284	compiled	1	1	0	
+1285	Outside(Kind)	1	3	2	Outside(Kind)>no step
+1286	compiled	1	1	0	
+1287	Outside(Kind)	1	2	1	Outside(OwnName)>Outside(Kind)
+1288	Outside(OwnName)	2	2	0	
+1289	compiled	1	1	0	
+1290	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1291	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1292	compiled	1	1	0	
+1293	compiled	2	2	0	
+1294	compiled	1	1	0	
+1295	compiled	1	1	0	
+1296	compiled	1	2	1	Outside(Kind)>compiles
+1297	Outside(Kind)	2	3	1	
+1298	Outside(OwnName)	1	1	0	
+1299	compiled	1	1	0	
+1300	compiled	1	1	0	
+1301	compiled	3	3	0	
+1302	compiled	1	1	0	
+1303	compiled	1	1	0	
+1304	compiled	1	1	0	
+1305	Outside(OwnName)	1	1	0	
+1306	compiled	1	1	0	
+1307	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1308	compiled	1	1	0	
+1309	compiled	1	1	0	
+1310	Outside(Kind)	1	2	1	
+1311	compiled	1	1	0	
+1312	compiled	2	2	0	
+1313	Outside(Kind)	1	2	1	
+1314	compiled	1	1	0	
+1315	compiled	1	1	0	
+1316	Outside(CmpValue)	1	1	0	
+1317	compiled	1	1	0	
+1318	compiled	1	1	0	
+1319	compiled	2	2	0	
+1320	compiled	2	2	0	
+1321	compiled	1	1	0	
+1322	compiled	1	1	0	
+1323	compiled	1	1	0	
+1324	Outside(Kind)	1	2	1	
+1325	Outside(ShortRec)	1	2	1	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1326	Outside(Kind)	1	2	1	
+1327	compiled	2	2	0	
+1328	compiled	1	1	0	
+1329	compiled	2	3	1	
+1330	compiled	1	1	0	
+1331	compiled	1	1	0	
+1332	Outside(CmpValue)	1	1	0	
+1333	Outside(OwnName)	1	1	0	
+1334	Outside(Kind)	1	2	1	
+1335	compiled	1	1	0	
+1336	compiled	2	2	0	
+1337	Outside(OwnName)	1	1	0	
+1338	compiled	1	1	0	
+1339	compiled	2	2	0	
+1340	compiled	2	2	0	
+1341	compiled	2	2	0	
+1342	compiled	2	2	0	
+1343	compiled	1	1	0	
+1344	compiled	1	1	0	
+1345	Outside(Kind)	1	2	1	
+1346	compiled	1	1	0	
+1347	compiled	2	2	0	
+1348	compiled	1	1	0	
+1349	Outside(Kind)	1	2	1	
+1351	Outside(OwnName)	2	2	0	
+1352	Outside(ShortRec)	1	1	0	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1353	Outside(Kind)	1	2	1	
+1354	compiled	2	2	0	
+1355	compiled	1	1	0	
+1356	compiled	1	1	0	
+1357	compiled	1	1	0	
+1358	Outside(OwnName)	2	2	0	
+1359	compiled	2	2	0	
+1360	compiled	1	1 2 3 4 5 6	any	
+1361	compiled	1	2	1	Outside(Kind)>compiles
+1362	compiled	1	1	0	
+1363	compiled	1	1	0	
+1364	Outside(Kind)	1	2	1	
+1366	compiled	2	2	0	
+1367	compiled	1	2	1	
+1368	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+1369	compiled	1	1	0	
+1370	compiled	1	1	0	
+1371	compiled	1	1	0	
+1372	Outside(OwnName)	1	1	0	
+1373	compiled	1	1	0	
+1374	compiled	1	1	0	
+1375	compiled	1	1	0	
+1376	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1377	compiled	1	1	0	
+1379	compiled	1	1	0	
+1380	compiled	1	1	0	
+1381	compiled	1	1	0	
+1382	compiled	1	1	0	
+1383	compiled	1	1	0	
+1385	Outside(Kind)	1	2	1	
+1386	compiled	2	2	0	
+1387	compiled	2	2	0	
+1388	compiled	1	1	0	
+1389	compiled	1	1	0	
+1390	compiled	2	2	0	
+1391	compiled	1	1	0	
+1392	compiled	1	1	0	
+1393	Outside(CmpValue)	1	1	0	Outside(CmpValue)>no step | Outside(CmpValue)>Outside(CmpValue)
+1394	compiled	1	1	0	
+1395	compiled	1	2	1	Outside(Kind)>compiles
+1396	compiled	1	1	0	
+1397	compiled	1	1	0	
+1398	compiled	1	1	0	
+1399	compiled	1	1	0	
+1400	Outside(Kind)	2	3	1	
+1402	Outside(OwnName)	2	2	0	
+1403	compiled	2	2	0	
+1404	compiled	2	2	0	
+1405	compiled	3	3	0	
+1406	Outside(OwnName)	1	1 2 3 4 5 6	any	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1407	compiled	2	2	0	
+1408	compiled	1	1	0	
+1409	compiled	2	3	1	
+1410	compiled	1	1	0	
+1411	compiled	3	3	0	
+1412	compiled	1	1	0	
+1413	compiled	1	1	0	
+1414	compiled	2	2	0	
+1415	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+1416	Outside(Kind)	2	3	1	
+1417	Outside(OwnName)	1	1 2 3 4 5 6	any	
+1418	compiled	1	1	0	
+1419	Outside(Kind)	1	2	1	
+1420	compiled	2	2	0	
+1421	compiled	2	2	0	
+1422	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1423	compiled	1	1	0	
+1424	Outside(Kind)	1	2	1	
+1425	Outside(Kind)	1	2	1	
+1426	compiled	1	1	0	
+1427	compiled	1	1 2 3 4 5 6	any	
+1428	compiled	2	2	0	
+1429	compiled	2	2	0	
+1430	compiled	1	1	0	
+1431	compiled	1	1	0	
+1432	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1433	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1434	compiled	1	1	0	
+1435	compiled	1	2	1	Outside(Kind)>compiles
+1436	compiled	1	1	0	
+1437	compiled	1	1	0	
+1438	compiled	2	2	0	
+1439	compiled	1	1	0	
+1441	compiled	2	2	0	
+1442	compiled	1	1	0	
+1443	compiled	1	1	0	
+1444	compiled	1	2	1	Outside(Kind)>compiles
+1445	compiled	2	2	0	
+1446	Outside(Kind)	1	2	1	
+1447	compiled	1	1	0	
+1448	compiled	1	1	0	
+1449	compiled	1	1	0	
+1450	compiled	2	2	0	
+1451	compiled	1	1	0	
+1452	compiled	2	2	0	
+1453	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1454	compiled	1	1	0	
+1455	compiled	1	1	0	
+1456	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1457	compiled	1	2	1	
+1458	compiled	1	1	0	
+1459	compiled	1	1	0	
+1460	compiled	2	2	0	
+1461	compiled	1	1	0	
+1462	Outside(Kind)	1	2	1	
+1463	compiled	1	1	0	
+1464	compiled	1	1	0	
+1465	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1466	compiled	1	1	0	
+1467	Outside(Kind)	1	2	1	
+1468	compiled	2	2	0	
+1469	compiled	1	1	0	
+1470	Outside(CmpValue)	1	1	0	
+1471	compiled	2	2	0	
+1472	Outside(OwnName)	2	3	1	
+1473	compiled	1	1	0	
+1475	compiled	1	1	0	
+1476	compiled	1	1	0	
+1477	compiled	1	1	0	
+1478	Outside(Kind)	1	2 3 4 5 6	any	
+1479	compiled	1	1 2 3 4 5 6	any	
+1481	compiled	1	1	0	
+1482	compiled	2	2	0	
+1483	compiled	1	1	0	
+1484	compiled	1	1	0	
+1485	compiled	1	1	0	
+1486	compiled	1	1	0	
+1487	compiled	2	2	0	
+1488	compiled	1	1	0	
+1489	compiled	1	1 2 3 4 5 6	any	
+1490	compiled	1	1	0	
+1491	compiled	1	1	0	
+1492	compiled	1	1	0	
+1493	compiled	1	1 2 3 4 5 6	any	
+1494	compiled	1	1	0	
+1495	Outside(OwnName)	2	2	0	
+1496	Outside(Kind)	1	2	1	
+1498	compiled	1	1	0	
+1499	compiled	1	1	0	
+1500	compiled	1	1	0	
+1501	compiled	1	1	0	
+1502	Outside(Kind)	2	3	1	
+1504	Outside(OwnName)	1	1	0	
+1506	compiled	1	1	0	
+1508	Outside(ShortRec)	1	2 3 4 5 6	any	Outside(Kind)>no step
+1509	Outside(Kind)	1	2	1	
+1510	compiled	2	2	0	
+1511	compiled	1	1	0	
+1512	compiled	2	2	0	
+1513	compiled	1	1	0	
+1514	Outside(Kind)	1	2	1	
+1515	compiled	2	2	0	
+1516	compiled	1	1	0	
+1517	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1518	compiled	1	1	0	
+1519	Outside(Kind)	1	2	1	
+1520	compiled	2	2	0	
+1521	compiled	1	1	0	
+1522	compiled	1	1	0	
+1523	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1524	compiled	1	1	0	
+1525	compiled	2	2	0	
+1526	Outside(OwnName)	1	1	0	
+1527	compiled	1	2	1	Outside(Kind)>compiles
+1528	compiled	2	2	0	
+1529	Outside(Kind)	1	2	1	
+1532	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1533	Outside(ShortRec)	1	2 3 4 5 6	any	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1534	compiled	1	1	0	
+1535	compiled	1	1	0	
+1536	compiled	1	1	0	
+1537	compiled	1	1	0	
+1538	compiled	1	1	0	
+1539	compiled	1	1	0	
+1540	compiled	2	2	0	
+1541	compiled	1	1	0	
+1542	Outside(OwnName)	2	2	0	
+1543	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1544	compiled	2	2	0	
+1545	compiled	1	1	0	
+1546	Outside(CmpValue)	1	1	0	
+1547	compiled	1	2	1	Outside(Kind)>compiles
+1548	Outside(Kind)	2	3	1	
+1549	compiled	1	1	0	
+1550	Outside(Kind)	1	2	1	
+1551	compiled	1	1	0	
+1552	compiled	1	1	0	
+1553	compiled	1	1	0	
+1554	Outside(Kind)	1	2	1	
+1555	compiled	1	1	0	
+1556	Outside(Kind)	2	3	1	
+1558	compiled	1	1	0	
+1559	compiled	1	1	0	
+1560	compiled	2	2	0	
+1561	compiled	2	2	0	
+1562	compiled	1	1	0	
+1563	compiled	1	1	0	
+1564	compiled	1	1	0	
+1565	compiled	1	1	0	
+1566	Outside(Width)	1	2	1	Outside(Kind)>no step
+1567	Outside(OwnName)	1	1	0	
+1568	compiled	1	1	0	
+1569	compiled	1	1	0	
+1570	compiled	1	1	0	
+1571	Outside(OwnName)	1	2	1	
+1572	compiled	2	2	0	
+1573	Outside(Kind)	1	2	1	
+1574	compiled	3	3	0	
+1575	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1576	compiled	1	1	0	
+1577	Outside(Kind)	1	2	1	
+1578	Outside(Kind)	1	2	1	
+1579	Outside(OwnName)	1	1	0	
+1580	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1581	compiled	2	2	0	
+1582	compiled	2	2	0	
+1583	compiled	1	1	0	
+1584	compiled	1	1	0	
+1585	compiled	1	1	0	
+1586	compiled	1	1	0	
+1587	compiled	1	1	0	
+1588	compiled	1	1	0	
+1589	compiled	1	1	0	
+1590	compiled	1	1	0	
+1591	compiled	1	1	0	
+1592	compiled	1	1	0	
+1593	compiled	1	1	0	
+1594	Outside(Kind)	1	2	1	
+1595	compiled	1	1	0	
+1596	Outside(OwnName)	1	1	0	
+1597	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1598	compiled	1	1	0	
+1599	compiled	2	2	0	
+1600	Outside(Kind)	1	2	1	
+1601	compiled	1	2	1	
+1602	compiled	1	1	0	
+1603	compiled	1	1	0	
+1604	compiled	1	1	0	
+1605	Outside(Width)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1606	compiled	1	1	0	
+1607	compiled	1	1 2 3 4 5 6	any	
+1608	compiled	1	1	0	
+1609	compiled	1	1	0	
+1610	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1611	compiled	1	1	0	
+1612	Outside(Kind)	1	2	1	
+1613	compiled	1	1	0	
+1614	compiled	1	1	0	
+1615	compiled	1	1	0	
+1618	Outside(Kind)	1	2	1	
+1619	compiled	3	3	0	
+1620	compiled	2	2	0	
+1621	Outside(Kind)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1622	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1623	compiled	1	1	0	
+1624	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1625	Outside(OwnName)	2	2	0	
+1626	Outside(Kind)	1	2	1	
+1627	compiled	1	1	0	
+1628	compiled	1	1	0	
+1629	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1630	compiled	1	1	0	
+1631	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1632	compiled	1	1	0	
+1633	compiled	1	1	0	
+1634	compiled	1	1	0	
+1635	compiled	1	1	0	
+1636	compiled	1	1	0	
+1638	compiled	1	2	1	Outside(Kind)>compiles
+1639	compiled	1	1	0	
+1640	compiled	1	1	0	
+1641	compiled	2	2	0	
+1642	compiled	1	1	0	
+1643	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+1645	compiled	1	1	0	
+1646	compiled	1	1	0	
+1647	Outside(Kind)	2	3	1	
+1648	compiled	1	1	0	
+1649	compiled	1	1	0	
+1650	compiled	1	1	0	
+1651	compiled	1	1	0	
+1652	compiled	1	1	0	
+1653	compiled	2	2	0	
+1654	compiled	1	1	0	
+1655	Outside(ShortRec)	2	3	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1656	compiled	1	1	0	
+1657	compiled	2	2	0	
+1658	compiled	1	1	0	
+1659	compiled	1	1	0	
+1660	compiled	2	2	0	
+1661	compiled	1	1	0	
+1662	Outside(Kind)	2	3	1	
+1663	compiled	1	1	0	
+1664	compiled	1	1	0	
+1665	compiled	1	2	1	Outside(Kind)>compiles
+1666	Outside(OwnName)	1	1	0	
+1667	Outside(Kind)	1	3	2	
+1668	Outside(OwnName)	2	2	0	
+1669	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+1670	compiled	2	2	0	
+1671	compiled	1	1	0	
+1672	compiled	2	2	0	
+1673	Outside(OwnName)	1	1	0	
+1674	Outside(ShortRec)	1	2	1	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1675	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+1677	compiled	1	1	0	
+1678	Outside(Kind)	2	3	1	
+1679	compiled	1	1	0	
+1680	Outside(Kind)	1	2	1	
+1681	Outside(OwnName)	1	1	0	
+1682	compiled	2	2	0	
+1683	compiled	1	1	0	
+1684	compiled	1	1	0	
+1685	compiled	1	1	0	
+1686	compiled	1	1	0	
+1687	compiled	1	1	0	
+1688	compiled	1	1	0	
+1689	compiled	1	1	0	
+1690	compiled	1	2	1	Outside(Kind)>compiles
+1691	Outside(Kind)	1	2	1	
+1692	Outside(ShortRec)	1	2	1	Outside(Kind)>no step
+1693	compiled	1	1	0	
+1694	Outside(OwnName)	1	1	0	
+1695	compiled	2	2	0	
+1696	Outside(OwnName)	1	1	0	
+1697	compiled	2	2	0	
+1698	Outside(CmpValue)	1	1	0	
+1699	compiled	1	1	0	
+1700	compiled	1	1	0	
+1701	compiled	1	1 2 3 4 5 6	any	
+1702	compiled	1	1	0	
+1703	compiled	2	2	0	
+1704	compiled	1	1	0	
+1705	compiled	1	1	0	
+1706	compiled	1	1	0	
+1707	compiled	1	1	0	
+1708	compiled	2	2	0	
+1709	compiled	1	1	0	
+1710	compiled	1	1	0	
+1711	Outside(OwnName)	1	1	0	
+1712	compiled	1	1	0	
+1713	compiled	1	1	0	
+1714	compiled	1	1	0	
+1716	Outside(Kind)	2	3	1	
+1717	compiled	1	1	0	
+1718	compiled	1	1	0	
+1719	compiled	1	1	0	
+1720	compiled	1	1	0	
+1721	compiled	1	1	0	
+1722	compiled	1	1	0	
+1723	compiled	1	1	0	
+1724	compiled	2	2	0	
+1725	compiled	1	1 2 3 4 5 6	any	
+1727	compiled	1	1	0	
+1728	Outside(OwnName)	1	1	0	
+1729	Outside(Kind)	2	3	1	
+1730	compiled	1	1	0	
+1731	compiled	1	1	0	
+1732	Outside(OwnName)	1	1	0	
+1733	compiled	1	1	0	
+1734	compiled	1	2 3 4 5 6	any	Outside(Kind)>compiles
+1735	compiled	2	2	0	
+1736	Outside(OwnName)	1	2	1	
+1737	compiled	1	1	0	
+1738	compiled	1	1	0	
+1739	compiled	1	1	0	
+1740	compiled	1	1	0	
+1741	Outside(Kind)	1	2	1	
+1742	compiled	1	1	0	
+1743	compiled	1	1	0	
+1744	compiled	1	1	0	
+1745	compiled	1	1	0	
+1746	Outside(Kind)	1	2	1	
+1747	compiled	1	1	0	
+1748	compiled	3	3	0	
+1749	Outside(ShortRec)	1	1	0	Outside(CmpValue)>Outside(CmpValue) | Outside(CmpValue)>Outside(CmpValue)
+1750	compiled	1	1	0	
+1751	compiled	1	1	0	
+1753	compiled	1	1	0	
+1754	compiled	2	2	0	
+1755	compiled	1	1	0	
+1757	compiled	1	1	0	
+1758	compiled	1	1	0	
+1759	compiled	1	1	0	
+1760	compiled	2	2	0	
+1761	compiled	1	1	0	
+1762	Outside(Kind)	1	2	1	
+1763	compiled	1	2	1	
+1764	compiled	1	1	0	
+1765	compiled	1	1	0	
+1766	compiled	1	1	0	
+1767	compiled	1	1	0	
+1768	compiled	1	1 2 3 4 5 6	any	
+1769	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1770	compiled	1	1	0	
+1771	compiled	2	2	0	
+1772	compiled	1	2	1	Outside(Kind)>compiles
+1774	Outside(Kind)	1	3	2	
+1775	Outside(Kind)	1	2	1	
+1776	compiled	2	2 3 4 5 6	any	
+1777	compiled	1	1	0	
+1778	Outside(ShortRec)	1	2	1	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1779	compiled	1	1	0	
+1780	compiled	1	1	0	
+1781	compiled	1	1	0	
+1782	Outside(CmpValue)	1	1	0	
+1783	compiled	2	2	0	
+1784	compiled	1	1	0	
+1785	compiled	1	1	0	
+1787	Outside(Kind)	1	2	1	
+1789	Outside(Kind)	2	3	1	
+1790	compiled	1	1	0	
+1791	compiled	1	1	0	
+1792	compiled	1	1	0	
+1793	Outside(Kind)	1	2	1	
+1794	compiled	1	1	0	
+1795	compiled	1	1	0	
+1796	compiled	1	2	1	
+1797	Outside(Kind)	1	2	1	
+1798	compiled	1	1	0	
+1799	compiled	1	1	0	
+1800	Outside(OwnName)	1	1	0	
+1801	compiled	1	1	0	
+1802	Outside(Kind)	2	3	1	
+1803	compiled	1	1	0	
+1804	compiled	1	1	0	
+1805	Outside(Kind)	1	2	1	
+1806	compiled	1	1	0	
+1807	compiled	1	1	0	
+1808	compiled	2	2	0	
+1809	compiled	1	1	0	
+1810	Outside(Kind)	2	3	1	
+1811	compiled	1	1	0	
+1812	Outside(Kind)	2	3	1	
+1813	compiled	1	1	0	
+1814	compiled	2	2	0	
+1815	Outside(Kind)	1	2	1	
+1816	compiled	1	1	0	
+1817	Outside(OwnName)	1	1	0	
+1818	compiled	1	1	0	
+1819	Outside(ShortRec)	1	1	0	Outside(OwnName)>no step | Outside(OwnName)>Outside(OwnName)
+1820	compiled	2	2	0	
+1821	Outside(Kind)	1	2	1	
+1822	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1823	Outside(Kind)	2	3	1	
+1824	Outside(Kind)	1	2	1	
+1825	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1826	compiled	1	1	0	
+1827	compiled	1	1	0	
+1828	compiled	1	1 2 3 4 5 6	any	
+1829	compiled	1	1	0	
+1830	compiled	1	1	0	
+1831	Outside(Kind)	1	2	1	
+1832	compiled	1	1	0	
+1833	Outside(ShortRec)	1	2	1	Outside(Kind)>Outside(Kind) | Outside(Kind)>Outside(Kind)
+1834	Outside(Kind)	1	3	2	
+1835	compiled	1	1	0	
+1836	compiled	1	1	0	
+1838	compiled	1	1	0	
+1839	compiled	1	1	0	
+1840	compiled	1	1	0	
+1841	compiled	1	1	0	
+1842	compiled	2	2	0	
+1843	compiled	2	2	0	
+1844	Outside(OwnName)	1	1 2 3 4 5 6	any	
+1845	compiled	1	1	0	
+1846	compiled	1	2	1	
+1848	compiled	1	1	0	
+1849	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1850	compiled	1	1	0	
+1851	compiled	1	1	0	
+1852	compiled	1	1	0	
+1853	Outside(Kind)	1	2	1	
+1854	compiled	2	2	0	
+1855	compiled	1	1	0	
+1856	Outside(ShortRec)	1	2	1	Outside(OwnName)>no step
+1857	compiled	2	2	0	
+1859	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1860	compiled	1	1	0	
+1861	compiled	1	1	0	
+1863	compiled	1	1	0	
+1864	compiled	2	2	0	
+1865	Outside(Kind)	1	2	1	
+1866	compiled	1	1	0	
+1867	compiled	1	1	0	
+1868	Outside(OwnName)	1	1	0	
+1869	compiled	1	1	0	
+1870	compiled	1	1	0	
+1871	compiled	1	1	0	
+1872	compiled	1	1	0	
+1873	compiled	1	1	0	
+1874	compiled	1	1	0	
+1875	compiled	1	1	0	
+1876	compiled	1	1	0	
+1877	Outside(Kind)	2	3	1	
+1878	compiled	2	2	0	
+1879	compiled	1	1	0	
+1880	Outside(Kind)	1	2	1	
+1881	compiled	1	1	0	
+1882	Outside(Kind)	1	2	1	
+1883	compiled	1	1	0	
+1884	compiled	1	1	0	
+1885	compiled	1	1	0	
+1886	compiled	1	1	0	
+1887	compiled	1	1	0	
+1888	compiled	1	1	0	
+1889	compiled	1	1	0	
+1890	compiled	1	1	0	
+1891	Outside(Kind)	1	2	1	
+1893	compiled	1	2	1	
+1894	compiled	1	1	0	
+1895	compiled	1	1	0	
+1897	compiled	1	1	0	
+1898	compiled	1	1	0	
+1899	compiled	3	3	0	
+1900	compiled	1	1	0	
+1901	Outside(OwnName)	1	1	0	
+1902	compiled	1	2	1	Outside(Kind)>compiles
+1903	compiled	1	1	0	
+1904	compiled	1	1	0	
+1905	compiled	1	1	0	
+1906	Outside(Kind)	2	3	1	
+1907	compiled	2	2	0	
+1908	compiled	2	3	1	
+1909	compiled	1	1	0	
+1910	compiled	1	1	0	
+1911	compiled	1	1	0	
+1912	compiled	1	1	0	
+1913	compiled	2	2	0	
+1914	compiled	1	2	1	Outside(Kind)>compiles
+1915	compiled	1	1	0	
+1916	compiled	1	1	0	
+1917	compiled	2	2	0	
+1918	compiled	2	2	0	
+1919	compiled	1	1	0	
+1920	compiled	1	1	0	
+1921	compiled	2	2	0	
+1922	compiled	1	1	0	
+1923	Outside(OwnName)	1	1	0	
+1924	compiled	2	2	0	
+1925	compiled	2	2	0	
+1926	compiled	2	2	0	
+1927	compiled	1	1	0	
+1928	compiled	1	1	0	
+1929	Outside(OwnName)	2	2	0	
+1931	compiled	2	3	1	
+1932	compiled	1	1	0	
+1933	compiled	2	3	1	
+1934	Outside(OwnName)	1	2	1	
+1935	compiled	1	1	0	
+1936	compiled	2	2	0	
+1937	compiled	1	1	0	
+1938	compiled	1	1	0	
+1939	compiled	1	3	2	
+1940	compiled	1	1	0	
+1941	compiled	1	1	0	
+1942	compiled	1	1	0	
+1943	compiled	1	1	0	
+1944	compiled	2	2	0	
+1945	Outside(Kind)	1	2	1	
+1947	compiled	1	1	0	
+1948	compiled	1	1	0	
+1949	compiled	1	1	0	
+1950	Outside(Kind)	1	2	1	
+1951	compiled	1	1	0	
+1952	compiled	1	1	0	
+1953	compiled	3	3	0	
+1954	compiled	2	2	0	
+1955	compiled	1	1	0	
+1957	Outside(Kind)	1	2	1	
+1958	compiled	1	1	0	
+1959	compiled	1	1	0	
+1960	compiled	1	2	1	Outside(Kind)>compiles
+1961	compiled	1	1	0	
+1962	compiled	1	1	0	
+1963	compiled	1	2	1	Outside(Kind)>compiles
+1964	compiled	1	1	0	
+1965	compiled	1	1	0	
+1966	Outside(OwnName)	1	1	0	
+1967	Outside(Kind)	2	3	1	Outside(Kind)>Outside(Kind)
+1968	Outside(Kind)	1	2	1	
+1969	compiled	1	1	0	
+1970	compiled	1	1	0	
+1971	Outside(OwnName)	1	1	0	Outside(OwnName)>Outside(OwnName)
+1972	compiled	1	1	0	
+1973	Outside(CmpValue)	2	2	0	
+1974	compiled	1	2	1	
+1975	compiled	2	2	0	
+1976	compiled	2	2	0	
+1978	compiled	1	1	0	
+1979	compiled	1	1 2 3 4 5 6	any	
+1980	compiled	1	1	0	
+1981	compiled	2	2	0	
+1982	compiled	1	1	0	
+1983	compiled	1	1	0	
+1984	Outside(ShortRec)	1	2	1	Outside(Kind)>no step | Outside(Kind)>Outside(Kind)
+1985	compiled	2	2	0	
+1986	compiled	2	2	0	
+1987	compiled	1	1	0	
+1988	Outside(ShortRec)	1	2	1	Outside(OwnName)>Outside(OwnName) | Outside(OwnName)>Outside(OwnName)
+1989	compiled	2	2	0	
+1991	compiled	1	1	0	
+1992	compiled	1	1	0	
+1993	compiled	2	2	0	
+1994	compiled	1	1	0	
+1995	compiled	1	1	0	
+1996	compiled	1	1	0	
+1997	compiled	1	2	1	
+1998	compiled	1	1	0	
+1999	compiled	1	1	0	

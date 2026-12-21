@@ -1872,6 +1872,28 @@ on the throwaway switch alone:
   attempts, one short each: a test's first printed line shares the harness's header line, which the script's count
   missed; the tables hold 6 and 330.
 
+- 379 of the family's 525 declined terms are entries that answer a function, and a second attempt that takes steps
+  and fails keeps its cause (d2, d3, 2026-12-21; run `2026-12-21-d23-probe`, a temporary probe,
+  `docs/runs/2026-12-21/scripts/d23_ed.py` and `d23_run.sh`, reverted; one row a term in
+  `docs/runs/2026-12-21/d23_family.tsv`, by `d23_tab.py` beside them; the pipeline alone, no gate, so the 3
+  `NotCovered` terms count as compiled). Every one of the 1918 terms is typed (`typing::well_typed` at one to six
+  parameters); the count a term is typed at, less its written parameters, says what its entry answers. Declined and
+  answering a function of one or two more parameters: 224 of the 228 `Kind`, 129 of the 146 `ShortRec`, all 4
+  `Width`, 22 of the 128 `OwnName`; declined and answering a number as written: 12 `ShortRec`, 99 `OwnName`, all 19
+  `CmpValue`; the other 16 are typed at every count from their least (a result never forced to a number). Of the
+  1393 that compile, 1278 answer a number as written, 85 a function (compiled at the higher count) and 30 are typed
+  at every count. So the family's loss to a short call that is not also an entry answering a function is 12 terms
+  (17 with the 5 `ShortRec` typed at every count), each of the 12 also stopping at `OwnName` or `CmpValue` in its
+  attempts, and the parked entry step (`PARKED.md`, "An
+  entry that answers a function is compiled at its own count") is sized at up to 357 (`Kind`, `ShortRec` and
+  `Width`), an upper bound: no rewrite was run, and 15 of the 357 also stop at `OwnName` or `CmpValue` in their
+  attempts. The probe's raw output is kept as `d23_out.txt` in the run's folder. The 330 second attempts come from 212 terms. By the expansion's own
+  decline and the attempt's result: `Kind` 254 (115 no step, 101 `Kind` again, 38 compile), `OwnName` 66 (23 no
+  step, 37 `OwnName` again, 6 `Kind`), `CmpValue` 10 (2 no step, 8 `CmpValue` again). Every attempt that compiles
+  follows a `Kind` decline; skipping the attempt after any other decline would skip 76 of the 292 that fail and lose
+  none here (not checked on the templates, and not built: the attempt is 15% of a pipeline that is itself a small
+  part of the gate's time).
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so
