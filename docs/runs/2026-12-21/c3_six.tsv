@@ -1,0 +1,7 @@
+typed_at_1_2_3	source
+[false, false, false]	(lam (x) ((lam (g) (let (h (g x)) (add (h 1) (h 2)))) (rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) c b)))))
+[false, false, false]	(lam (x) (let (ap (lam (h) (let (h (h x)) (add (h 1) (h 2))))) (ap (rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) c b))))))
+[false, false, false]	(lam (x) (let (g (rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) c b)))) (let (h (g x)) (add (h 1) (h 2)))))
+[false, false, false]	(lam (x) (let (h ((rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) c b))) x)) (add (h 1) (h 2))))
+[false, false, false]	(lam (x) (let (k (lam (v) v)) (let (g (k (rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) c b))))) (let (h (g x)) (add (h 1) (h 2))))))
+[false, false, false]	(lam (x) (let (mk (lam (u) (rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) c b))))) (let (h ((mk x) x)) (add (h 1) (h 2)))))

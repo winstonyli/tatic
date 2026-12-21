@@ -1857,6 +1857,21 @@ on the throwaway switch alone:
   time; run directly once, untimed, the test took 3.67 s on and 3.21 s off, beside about 170 s for the pinned family
   test, most of which is the gate.
 
+- The six templates z1 leaves at `ShortRec` are ill-typed, and no cheap test found predicts a second attempt that
+  fails (c3, c4, 2026-12-21; run `2026-12-21-c34-probes`, a temporary probe, `docs/runs/2026-12-21/scripts/c34_ed.py`
+  and `c34_run.sh`, reverted; tables `docs/runs/2026-12-21/c3_six.tsv` and `c4_attempts.tsv`). The six are one shape:
+  the `Rec` of three binders called on one argument, the result bound to `h`, and `(add (h 1) (h 2))`, which adds two
+  functions, ill-typed at any count; the probe asked `typing::well_typed` at one, two and three parameters and none
+  is typed, so the engine, which asks it of the source before installing, would refuse them. Of the family's 330 second attempts, 292 fail: in 140 the specialiser finds no
+  step (the cost is its size and free-variable tests, its import, and the fold and spine scans), and in 152 it takes steps and the result still declines. The test
+  tried, whether the expansion holds a wrapper applied to an argument (an eta redex of the expansion's trace as the
+  function of an application, matched by hash), is false for 42 attempts, none of which
+  compiles, and true for 288, of which 38 compile: it would skip 42 of the 292, so it is not built. A test narrow
+  enough to skip more (the wrapper as the entry's result) would lose most of b2's 30 templates, few of which return
+  a function as written: an inference from b2's reading, not measured. The run's headline says 5 rows and 329
+  attempts, one short each: a test's first printed line shares the harness's header line, which the script's count
+  missed; the tables hold 6 and 330.
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so
