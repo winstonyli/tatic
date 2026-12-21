@@ -1832,6 +1832,31 @@ on the throwaway switch alone:
   its sources differed, so its exe held no spike test (`running 0 tests`); rebuilt after touching `lib.rs`. The two
   replay exes before it were each compiled (their logs show it, and the exes differ). The replay outputs were in a scratch folder and are not tracked.
 
+- On the template corpora x1 moves no verdict and z1 takes 30 more (b2, 2026-12-21; run `2026-12-21-b2-templates2`,
+  rows that differ in `docs/runs/2026-12-21/b2_templates.tsv`, by `docs/runs/2026-12-21/scripts/b2_tab.py`). The
+  1079 h2 and 3312 m1 templates, their generators lifted from `docs/runs/2026-12-17/patches/grouping-s-probe.patch`
+  into a throwaway test (`docs/runs/2026-12-21/scripts/b2_extract.py`; 3511 distinct terms), went through the
+  pipeline replay on the three exes of a3. Before x1 and at x1: 3906 `Accepted`, 367 declined at `Width`, 82 at
+  `Kind`, 36 at `ShortRec`, the same rows; 56 `Accepted` rows have a smaller module under x1, 50 of them with less
+  gate work and 6 with more. At z1 30 of the 36 `ShortRec` rows are `Accepted`, all h2 templates, and nothing else moves. Few are
+  an entry that returns a function as written: the `Rec` is called short directly, through a `let`, through a
+  lambda's parameter (`(lam (x) ((lam (g) (g x 1)) (rec f (a b c) ..)))`) or as the result of a lambda that
+  returns it, and specialising the expansion brings the wrapper to the call. The first run (`2026-12-21-b2-templates`) replayed nothing: the replay asserts each row's hash, which the
+  dump lacked, and every row panicked; the hashes were taken from those assertions (`b2_hashes.py`).
+
+- z1's second attempt costs the compile pipeline 15% more instructions over the typed family, counted over the whole
+  test process, and is made 330 times over its 1918 terms (b3, 2026-12-21; runs `2026-12-21-b3-build` and `2026-12-21-b3-counts`, scripts
+  `docs/runs/2026-12-21/scripts/b3_ed.py`, `b3_build.sh` and `b3_count.sh`; a temporary switch and counter in
+  `compile_expanded`, reverted). The family's distinct terms went through `compile_specialised_why` alone, no gate,
+  in one test process: with the attempt on, 1393 compile and 330 second attempts are made (a term can make two, one from
+  its specialised form and one from itself; 38 more terms compile); off, 1355 compile. Retired instructions, three runs a batch, batches in the order on, off, on, off, best
+  of each: 11.725 G, 10.231 G, 11.659 G, 10.136 G, so on is 14.6% and 15.0% over the off batch after it (1.49 and
+  1.52 G, 4.5 to 4.6 M a second attempt, which includes compiling the 38 it takes). Runs of one batch spread 0.2% at
+  most and the two batches of an arm differ by 0.6% and 0.9%, far under the effect. The count is the whole test
+  process, generation and start-up included, so the pipeline's own ratio is a little higher. It is a count, not a
+  time; run directly once, untimed, the test took 3.67 s on and 3.21 s off, beside about 170 s for the pinned family
+  test, most of which is the gate.
+
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on
 a parameter, `Accepted` at 2^23; `PARKED.md`, "A gate budget of 2^25"). The census is mostly fuzz terms, dense in literals, so
