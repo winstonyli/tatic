@@ -326,7 +326,9 @@ fn a_rec_entry_is_read_with_its_whole_chain() {
 
 /// An `if` with a `Rec` leaf has the chain its leaves share: a `Rec` of two binders beside a lambda of two binders,
 /// called with two arguments, is one class of functions of two parameters (until 2026-12-16 the lambda was read at
-/// one and the hop check refused the class). Leaves of different chains still share none, and the term is not read.
+/// one and the hop check refused the class). A lambda of three binders beside it takes the two the call gives (each
+/// lambda resolves the node's count for itself) and returns a closure where the `Rec` returns a number, so the kind
+/// check refuses the term, not the hop check; with no call to say two it takes its whole chain and the hop check does.
 #[test]
 fn an_if_with_a_rec_leaf_takes_the_chain_its_leaves_share() {
     let term = |other: &str| {
@@ -334,7 +336,29 @@ fn an_if_with_a_rec_leaf_takes_the_chain_its_leaves_share() {
     };
     assert_eq!(wide(&term("(lam (a b) (add a b))")), Some(vec![2, 2]));
     assert!(reads(&term("(lam (a b) (add a b))")));
-    assert_eq!(wide(&term("(lam (a b c) (add a (add b c)))")), None);
+    assert_eq!(wide(&term("(lam (a b c) (add a (add b c)))")), Some(vec![2, 2]));
+    assert!(!reads(&term("(lam (a b c) (add a (add b c)))")));
+}
+
+/// Every value that reaches a node reads the node's one count: a lambda beside a variable in an `If`, with the `If`
+/// as a result called with two arguments, takes two as the closure the variable holds does, under a `Let` or not
+/// (until 2026-12-20 the lambda's count was asked of the result's shape, which read one beside a leaf that is no
+/// lambda, and of a `Let`'s body, which read one always: the class held two counts and the hop check refused it).
+#[test]
+fn a_lambda_beside_a_variable_takes_the_nodes_count() {
+    let rec = "(rec h (n m) (if (le n 0) m (h (sub n 1) m)))";
+    let term = |head: &str, held: &str| format!("(lam (x) ((lam (g) ({head} x 1 x)) {held}))");
+    for held in [rec, "(lam (n m) m)"] {
+        for head in [
+            "(lam (v) (if (le v 0) g (lam (a b) 0)))",
+            "(rec f (v) (if (le v 0) g (lam (a b) 0)))",
+            "(rec f (v) (if (le v 0) g (let (r (f (sub v 1))) (lam (a b) 0))))",
+            "(rec f (v) (if (le v 0) (lam (c d) 1) (let (r (f (sub v 1))) (lam (a b) 0))))",
+        ] {
+            assert!(reads(&term(head, held)), "{head} with {held}");
+        }
+    }
+    assert_eq!(wide(&term("(lam (v) (if (le v 0) g (lam (a b) 0)))", "(lam (n m) m)")), Some(vec![2, 2]));
 }
 
 /// A lambda of one binder tells the node it is handed to: a loop parameter called with two arguments that

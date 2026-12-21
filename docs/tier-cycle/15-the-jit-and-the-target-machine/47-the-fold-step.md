@@ -1746,7 +1746,7 @@ on the throwaway switch alone:
 - The mixed class is the scan's count asked of a result's shape, on `main` and not the spike's alone (w2,
   2026-12-20; no recorded run, six probe terms through `reach::closures` and one prototype, both reverted). A term
   with no own name as a value declines the same way: `(lam (x) ((lam (g) ((lam (v) (if (le v 0) g (lam (a b) 0))) x 1
-  x)) (lam (n m) m)))` is `Width`, now a row of `each_cause_of_decline_is_named_by_the_reading_and_by_the_compile_attempt`
+  x)) (lam (n m) m)))` was `Width`, a row of `each_cause_of_decline_is_named_by_the_reading_and_by_the_compile_attempt` until x1
   (`gate/tests/gate_reach.rs`); with `g` in both arms, or a lambda in both, it is read. The result node says two (the
   call's two arguments left over), and the closure bound to `g` takes it through `g`'s node; the lambda arm takes
   `scan.rs#resolve` of that count and the body, and an `If` with a leaf that is no lambda has no chain there, so it
@@ -1754,9 +1754,10 @@ on the throwaway switch alone:
   `If` and resolving at each lambda leaf reads the two forms whose arms are direct, breaks one read today (a lambda
   arm beside a lambda that is a `Let`'s body, which the scan reads at one: a call short of the let head's whole chain
   says `1` to its result), and fails `an_if_with_a_rec_leaf_takes_the_chain_its_leaves_share`. The five terms have
-  the lambda under a `Let`, so they need that second rule moved too. Neither is built.
+  the lambda under a `Let`, so they need that second rule moved too. Both are built in x1, below.
 
-- Eta-expanding every short call of a `Rec` would take 120 more of the family's 1918 terms (w3, 2026-12-20; runs
+- Eta-expanding every short call of a `Rec` takes 120 more of the family's 1918 terms, 118 of them by giving the entry
+  more parameters (w3, read again in y2, below; 2026-12-20; runs
   `2026-12-20-w3-family-terms` and `2026-12-20-w3-eta-rerun`, a probe test not committed, rows in
   `docs/runs/2026-12-20/w3_eta.tsv`, terms by `docs/runs/2026-12-20/scripts/w3_eta.py`). Of the 563 declined terms
   183 hold a short call by name or of a literal `Rec` head (168 of the 184 `ShortRec`, 15 of the 128 `OwnName`, none
@@ -1767,6 +1768,31 @@ on the throwaway switch alone:
   counted apart), 24 at `Kind`, 6 at `CmpValue` and 1 at `ShortRec` still. The rewrite is on the source text, by
   name: a `Rec` reached through a variable is not seen, and of the 16 `ShortRec` terms it leaves alone 15 are a `Rec`
   that returns a lambda or is itself returned and 1 (row 1291) a `Rec` whose body calls a plain lambda short. One run.
+
+- Every value that reaches a node reads the node's one count (x1, 2026-12-20; run `2026-12-20-x1-suite-family-record`).
+  The walk hands a node's value down an `If` to both arms and each lambda makes its count of it (`scan.rs#resolve`,
+  now of a lambda alone; `leaf_chain` and the `If` case are deleted), and a lambda head called short of its chain
+  hands its context to the node of the rest of the chain (`scan.rs#part`), which the walk gives the lambda that call
+  returns. The term w2 pinned is read, with seven more of its shape
+  (`gate/reach/tests.rs#a_lambda_beside_a_variable_takes_the_nodes_count`); a lambda of three binders beside a `Rec`
+  of two, called with two arguments, now passes the hop check and stops at the kind check
+  (`an_if_with_a_rec_leaf_takes_the_chain_its_leaves_share`). Nothing measured moves: the crate's tests pass, no
+  golden changes, and the family's golden is re-recorded identical, its 4 `Width` terms included (y3: none is the
+  mixed class; rows 807 and 1566, read by hand, are a `Rec` a function returns, called short). Not run: the five
+  spike terms on a spike build with x1, the census replay, the template corpora.
+
+- 118 of the 120 are entries that return a function, not short calls the pipeline cannot rewrite (y2, 2026-12-20; a probe
+  of each attempt's cause, not committed and not a recorded run, over the 183 terms of `docs/runs/2026-12-20/w3_eta.tsv`).
+  `specialise.rs#expand_recs` already rewrites a literal `Rec` called short, as `((lam (x1 .. xn) (R x1 .. xn)) e ..)`
+  with the arguments outside, and for 142 of the 168 `ShortRec` terms that form is built and then declined at `Kind`:
+  the short call is the entry's result, so the entry answers a closure. w3's form, `(lam (w) (R e .. w))`, puts the
+  new binder in the entry's chain where the call is the entry's result, so the entry takes one more parameter and
+  answers a number: 118 of its 120 `Accepted` terms are that (all 118 a literal head; in 32 every argument is a
+  variable, a literal or a lambda, in 86 one is a call or an `If`), and 2 are a short call inside the term. So what
+  w3 sized is whether an entry whose result is a function is compiled at its type's count, as an entry whose body is
+  a bare `Rec` already is; a short-call step alone would take 2. With the arguments inside the new lambda they are
+  evaluated at the call, not before it, so that form is no `Eta` step the checker has (its redex is a `Rec` applied
+  to the binders alone).
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

@@ -7,13 +7,15 @@
 //! ordered by `meet`. The scan gives each node its own uses' count (its atom) and the nodes it is passed on to (its
 //! dependencies): an argument of a literal head (or of a self call) goes to that head's parameter, a body's value to its
 //! result node, a saturated call's value to the call's context, an over-applied call's result meets the arguments left
-//! over, a call short of the head's chain says `1` to the head's result, and a lambda used as a value, whose callers
+//! over, a call short of the head's chain says `1` to the head's result (and, of a lambda head, hands its context to the
+//! node of the rest of the chain, `part`, the closure value that call returns), and a lambda used as a value, whose callers
 //! it does not see, meets `1` in all its nodes (and a lambda or `Rec` of one binder says `1` to the node it goes to).
 //! `UseCounts::solve`
 //! takes the greatest solution with a worklist (a node whose value moved lowers the nodes that depend on it), so a cycle
 //! of passes-on (a `Rec` handing its parameters back swapped) keeps the meet of its atoms. Nodes are keyed by the
 //! lambda's hash, so every occurrence of one lambda shares them (two calls of one head over-applied by different counts
-//! both read `1`). What it does not follow reads `1`: the rest of a partly applied chain, a closure bound to the variable
+//! both read `1`). What it does not follow reads `1`: the uses of the rest of a partly applied chain past the call's own
+//! context, a closure bound to the variable
 //! of an unknown head, the argument of an unknown head, the parameter of a lambda used as a value, a self call in the
 //! entry.
 //!
@@ -45,6 +47,11 @@ pub(super) struct UseCounts {
 
 pub(super) const TOP: usize = usize::MAX;
 pub(super) const RESULT: usize = usize::MAX - 1;
+/// The use node key of what is left of a lambda's chain after a call of `n` arguments, `n` short of the chain: the
+/// closure value that call returns.
+pub(super) fn part(n: usize) -> usize {
+    RESULT - n
+}
 /// What a use says when the scan cannot follow it: one parameter.
 pub(super) const UNKNOWN: Ctx = Ctx::Count(1);
 
@@ -148,7 +155,7 @@ impl Slots<'_> {
     ///   context's: its node depends on that node (the closure it holds is used as that node's uses call it);
     /// * a call of a known head `g` of `m` parameters: its arguments go to `g`'s parameters, and its value to `g`'s result
     ///   node when saturated (`n == m`), or meets `n - m` when over-applied; `g`'s result node takes its context's count,
-    ///   and meets `1` when the call is short of the chain (`n < m`);
+    ///   and meets `1` when the call is short of the chain (`n < m`), where the node of the rest of a lambda's chain (`part`) takes the context's count;
     /// * a lambda used as a value has callers the scan does not see: its parameters and result meet `1`; a lambda or `Rec` of one
     ///   binder that goes to a node can be read at one parameter only, so the node meets `1` and the other values it
     ///   holds are read at one too (a lambda of more binders, which can be read at fewer, says nothing: it would cost a
@@ -220,8 +227,15 @@ impl Slots<'_> {
             let res = self.uses.node(g, RESULT);
             match args.len().cmp(&m) {
                 // a call short of the chain (a self call too) leaves a closure the scan does not follow, so it does not
-                // see how the body's value is used either
-                std::cmp::Ordering::Less => self.uses.flow(res, UNKNOWN),
+                // see how the body's value is used either; the rest of a lambda's chain is a closure value the call's
+                // context uses, and that node (`part`) takes the context's count
+                std::cmp::Ordering::Less => {
+                    self.uses.flow(res, UNKNOWN);
+                    if matches!(self.store.resolve(g), Term::Abs(_)) {
+                        let rest = self.uses.node(g, part(args.len()));
+                        self.uses.flow(rest, ctx);
+                    }
+                }
                 std::cmp::Ordering::Equal => self.uses.flow(res, ctx),
                 std::cmp::Ordering::Greater => self.uses.flow(res, Ctx::Count(args.len() - m)),
             }
@@ -260,33 +274,16 @@ fn binder(env: &[Binder], i: u32) -> Binder {
     env.len().checked_sub(1 + i as usize).map_or(Binder::Other, |x| env[x])
 }
 
-/// How many parameters the closure value `v` (a lambda, or an `If` tree of lambdas and `Rec`s of one chain) takes, when its node's
-/// uses say `d`: its whole chain where no use says anything (`TOP`) or the uses call it with the chain's length, that
-/// many when they call it with two or more but fewer arguments, else one. A `Rec` is not asked: the walk reads it with
-/// its whole chain.
+/// How many parameters the lambda `v` takes as a closure value, when its node's uses say `d`: its whole chain where no
+/// use says anything (`TOP`) or the uses call it with the chain's length, that many when they call it with two or more
+/// but fewer arguments, else one. Asked at each lambda, never of a result's shape: every value that reaches a node (an
+/// `If`'s arms, a `Let`'s body, the closure a variable holds) reads the node's one count. A `Rec` is not asked: the walk
+/// reads it with its whole chain.
 pub(super) fn resolve(store: &TermStore, d: usize, v: Hash) -> usize {
-    let chain = match store.resolve(v) {
-        Term::Abs(_) => peel_abs(store, v).0,
-        Term::If(..) => leaf_chain(store, v).unwrap_or(1),
-        _ => 1,
-    };
+    let chain = peel_abs(store, v).0;
     match d {
         TOP => chain,
         n if n == chain || (2..chain).contains(&n) => n,
         _ => 1,
     }
-}
-
-/// The chain every leaf of the `If` tree `h` shares, when each leaf is a lambda or a `Rec` of that many binders (a
-/// `Rec` leaf takes its whole chain, so the lambdas beside it are read at that count or the hop check refuses the class).
-fn leaf_chain(store: &TermStore, h: Hash) -> Option<usize> {
-    tatic_kernel::grow(|| match store.resolve(h) {
-        Term::Abs(_) => Some(peel_abs(store, h).0),
-        Term::Rec(_) => peel(store, h).map(|p| p.0),
-        Term::If(_, t, e) => {
-            let (a, b) = (leaf_chain(store, *t)?, leaf_chain(store, *e)?);
-            (a == b).then_some(a)
-        }
-        _ => None,
-    })
 }

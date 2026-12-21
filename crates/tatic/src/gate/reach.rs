@@ -99,7 +99,7 @@ use crate::jit::shape::{classify, ensure, free_indices, peel, peel_at, Shape, Wh
 use crate::lang::term::{Hash, Term, TermStore};
 
 mod scan;
-use scan::{resolve, UseCounts, RESULT, UNKNOWN};
+use scan::{part, resolve, UseCounts, RESULT, UNKNOWN};
 
 /// The module's positions as the walk numbered them: the lambda occurrences, then the entry.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -165,8 +165,8 @@ struct FnSlots {
     params: usize,
     envs: usize,
     ret: usize,
-    /// What the scan says of the closures this function's result is, when its call is over-applied (the result node's
-    /// value, `resolve`).
+    /// What the scan says of the closures this function's result is (the result node's value; of a lambda head called
+    /// short of its chain, the node of the rest of it), which the lambdas its body returns resolve.
     body_scan: Option<usize>,
 }
 
@@ -449,8 +449,9 @@ impl Slots<'_> {
     /// The value slot of `h` in function `w`, with every join its subterm adds. `Err` for what the reading does not
     /// take. There is no wildcard arm: a new `Shape` must say how it moves a value.
     ///
-    /// `scan` is what the parent says of this node when it is a closure value: the parameter count it takes (`resolve`
-    /// of its use node's value); `None` for any other position, where a value takes one parameter.
+    /// `scan` is what the parent says of this node when it is a closure value: its use node's value, which an `If` hands
+    /// to both arms and each lambda makes its parameter count of (`resolve`); `None` for any other position, where a
+    /// value takes one parameter.
     fn walk(&mut self, w: usize, h: Hash, scan: Option<usize>) -> Result<usize, Why> {
         self.charge()?;
         tatic_kernel::grow(|| {
@@ -471,7 +472,7 @@ impl Slots<'_> {
                     // no position, so no hash here, and reads count one)
                     let owner = w.checked_sub(1).map(|p| self.terms[p]);
                     for (k, &a) in hs.iter().enumerate() {
-                        let scan = owner.map(|o| resolve(store, self.uses.get(o, k), a));
+                        let scan = owner.map(|o| self.uses.get(o, k));
                         let s = self.walk(w, a, scan)?;
                         self.union(s, params + k);
                     }
@@ -488,13 +489,13 @@ impl Slots<'_> {
                     let (g, _) = self.lambda(w, root, lam.then_some(m))?;
                     self.calls[w].insert(g);
                     let body = self.fns[g + 1].body;
-                    if !lam || !matches!(store.resolve(body), Term::Abs(_)) {
-                        self.fns[g + 1].body_scan = Some(resolve(store, self.uses.get(root, RESULT), body));
-                    }
+                    // a lambda head called short of its chain returns the rest of it, a closure value the call's context uses
+                    let rest = lam && matches!(store.resolve(body), Term::Abs(_));
+                    self.fns[g + 1].body_scan = Some(self.uses.get(root, if rest { part(m) } else { RESULT }));
                     let (gparams, gret) = (self.fns[g + 1].params, self.fns[g + 1].ret);
                     let mut slots = Vec::with_capacity(m);
                     for (k, &a) in args[..m].iter().enumerate() {
-                        let scan = Some(resolve(store, self.uses.get(root, k), a));
+                        let scan = Some(self.uses.get(root, k));
                         slots.push(self.walk(w, a, scan)?);
                     }
                     for (k, s) in slots.into_iter().enumerate() {
@@ -519,7 +520,7 @@ impl Slots<'_> {
                     // a `Rec` takes its whole chain whatever the scan says (a call short of it fails `sites_agree`); a
                     // lambda takes the scan's count (one parameter where nothing says more) and returns what is left of
                     // its chain
-                    let count = matches!(store.resolve(h), Term::Abs(_)).then(|| scan.unwrap_or(1));
+                    let count = matches!(store.resolve(h), Term::Abs(_)).then(|| scan.map_or(1, |d| resolve(store, d, h)));
                     let (g, a) = self.lambda(w, h, count)?;
                     ensure(a > 0, Why::Misfit)?;
                     self.values.insert(g);
