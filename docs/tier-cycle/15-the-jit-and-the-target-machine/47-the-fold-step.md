@@ -1716,13 +1716,32 @@ on the throwaway switch alone:
   own name with fewer arguments than it has parameters (`(rec f3 (v1 v2) (let (v4 (f3 v2)) (add v2 v1)))`), and none
   of the other 222 terms does (127 `Accepted`, 86 `NotCovered`, 9 `CmpValue`). The other 5 (rows 80, 108, 186, 188,
   257) only pass the name on as a value, as 126 of the 127 `Accepted` terms do, so that use alone does not separate
-  them. Inference, not run: the short call and the full calls call one `Rec` at two lengths, which the wrap leaves as
-  it found; the wrap-on arm on a term with its short call made full would confirm it. Two more causes of the gate got
+  them. The short call and the full calls call one `Rec` at two lengths, which the wrap leaves as it found: an
+  inference here, confirmed by the run of v3, below. Two more causes of the gate got
   a test of their text (u3: a condition that is no comparison, and an own name as a value, which the reading of the
   whole term names before any position's), and `Why::Misfit` has none: four fragments numbered otherwise than the
   gate numbers them were `Rejected(Pairing)` before the source reading ran. A fifth, a function position past the
-  entry's, panics in `CompiledFragment::sources` (an index out of range) instead of being rejected; the builder makes
-  no such fragment. A decline at a condition is now spelled `ensure(ok, why)` everywhere (u2).
+  entry's, panicked in `CompiledFragment::sources` (an index out of range) instead of being rejected; the builder makes
+  no such fragment (fixed in v2, below). A decline at a condition is now spelled `ensure(ok, why)` everywhere (u2).
+
+- The short call is the cause for the 41, and a class that mixes the name with a lambda for the other 5 (v3, v4,
+  2026-12-20; run `2026-12-20-v3-variants` on t4's spike exe with the wrap on, rows in
+  `docs/runs/2026-12-20/v3_variants.tsv`, terms made by `docs/runs/2026-12-20/scripts/v3_variants.py`). The 46 terms
+  unchanged decline at `Width` again. With each short call `(f a)` written `(lam (w) (f a w))`, so every call of the
+  name is full, none of the 41 stops at `Width`: 22 are `Accepted`, 17 `NotCovered` at a call cycle, 2 declined at a
+  comparison as a value; with the short call cut to `(lam (w) 0)` it is 32, 7 and 2. In each of the other 5 the name
+  is one arm of an `If` inside an inner `Rec` (under a `Let` or a second `If` in two), the other arm a lambda of the
+  name's own parameter count (the body of a `Let` in all five), and the result is called at that count. With that lambda replaced by the name 4 are `Accepted` and 1 is `NotCovered` at a cycle;
+  with the name replaced by `(lam (w1 w2) 0)` all 5 are `Accepted`; with it written `(lam (w1 w2) (f w1 w2))` all 5
+  are `NotCovered` at a cycle. So the name alone in the class passes and so does a lambda in its place, and the two
+  together stop at `Width` though both take the call's count: why the reading sees two widths there was not traced.
+  The 7 of the 41 that also use the name bare keep `Width` under either change of the bare use alone, as their short
+  calls remain. One run, no repeat; the exe is the t4 build, older than t2, t3 and u2, none of which changes an answer.
+  The gate now rejects, as `Rejected(Pairing)` and before it reads by position, a fragment with a function past the
+  entry's position or two functions at one position (v2; `a_position_past_the_entry_or_held_twice_is_rejected` in
+  `gate/tests/gate_shapes.rs`): the first panicked, and the second was read as its last function alone while the
+  module printed both (inference from `sources` and `records`, which overwrite; no fragment like it was gated before
+  the fix).
 
 Left open: a step budget that literal-dense terms outgrow, a duplication policy for the distribute step (kept parked
 by decision j1, with a sharper trigger), and the cost of the curry's identity (`PARKED.md`, three entries); one census term is still `NotCovered` at the production cap (a tower of `add`s on

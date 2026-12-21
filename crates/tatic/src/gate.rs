@@ -374,6 +374,17 @@ fn pairing(frag: &CompiledFragment, reach: &Reach) -> Result<(), String> {
 /// take the term or one of the registry's callees, or a record has no source term;
 /// `Rejected(Shape)` when the records fail the shape check; `Rejected(Pairing)` when the sources are not the records'.
 pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFragment) -> Result<(Expr, Result<Expr, String>), Verdict> {
+    // `sources` and `records` index by position and keep one function a position: a position past the entry's has no
+    // slot, and of two functions at one position the printed module holds both and the reading the last
+    let mut held = vec![false; frag.entry_pos + 1];
+    for item in &frag.module {
+        let Item::Func { pos, .. } = item else { continue };
+        match held.get_mut(*pos) {
+            None => return Err(Verdict::Rejected(Layer::Pairing, format!("a function at position {pos} is past the entry's, {}", frag.entry_pos))),
+            Some(slot) if *slot => return Err(Verdict::Rejected(Layer::Pairing, format!("two functions hold position {pos}"))),
+            Some(slot) => *slot = true,
+        }
+    }
     let (sources, records) = (frag.sources(), frag.records());
     if sources[frag.entry_pos] != Some(h) {
         return Err(Verdict::Rejected(Layer::Pairing, "the entry's source is not the term".into()));

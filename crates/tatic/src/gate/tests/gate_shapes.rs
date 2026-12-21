@@ -617,6 +617,27 @@ fn a_text_slot_beside_a_closure_call_is_rejected() {
     assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, _)), "{v:?}");
 }
 
+/// The registry is read by position, so a function numbered past the entry, or a position two functions hold, has no
+/// reading: the gate rejects both before it indexes by position (the first indexed out of range, the second was read as
+/// its last function alone while the module printed both).
+#[test]
+fn a_position_past_the_entry_or_held_twice_is_rejected() {
+    use crate::jit::compile::Item;
+    let func = |frag: &crate::jit::compile::CompiledFragment| frag.module.iter().position(|i| matches!(i, Item::Func { .. })).expect("twice has a combinator");
+    let (s, h, mut frag) = super::gate::compiled(&crate::support::samples::twice);
+    let (at, past) = (func(&frag), frag.entry_pos + 1);
+    if let Item::Func { pos, .. } = &mut frag.module[at] {
+        *pos = past;
+    }
+    let v = gate_big(s, h, frag);
+    assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, m) if m.contains("past the entry")), "{v:?}");
+    let (s, h, mut frag) = super::gate::compiled(&crate::support::samples::twice);
+    let at = func(&frag);
+    frag.module.insert(at, frag.module[at].clone());
+    let v = gate_big(s, h, frag);
+    assert!(matches!(&v, Verdict::Rejected(crate::gate::Layer::Pairing, m) if m.contains("two functions")), "{v:?}");
+}
+
 /// Installation reads the gate's verdict alone (`JitEngine::prove_install`): a `Rejected` term is a compiler bug and caches
 /// `FailedVerification` (the If-swap mutant of `straight_line`, which the gate rejects, not skips).
 #[test]
