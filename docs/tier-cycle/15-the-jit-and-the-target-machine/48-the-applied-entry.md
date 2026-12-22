@@ -22,7 +22,8 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
 - **No corpus term is declined by the applied term's size** (same run, `docs/runs/2026-12-21/j1_sizes.tsv`: the
   family, the 41 census builders, the 1806 terms of `docs/runs/2026-12-11/census-fr.tsv` and the 4391 templates).
   The applied term adds 3n nodes to the tree. Two census rows (one fixture in both corpora, by name and size) have more than 4096 distinct nodes and
-  are `Accepted` at the same gate work from either source; one term, a tree of exactly 16384, is 16387 applied, three
+  are `Accepted` from either source (at the same gate work as this probe read it; the spike below builds another
+  module for it, at more); one term, a tree of exactly 16384, is 16387 applied, three
   over the compiler's limit, compiles from its specialised form and is `NotCovered` at the gate's budget as it is
   written (`docs/runs/2026-12-21/j1_big.txt`). No root `Rec` of a corpus sits within three nodes of the compiler's limit, where the wrapper alone
   would decline it (an inference from the sizes, not a run). The fuzzers' terms and the hand-built unit tests were
@@ -66,3 +67,49 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   `Accepted` terms hold a self reference was not counted, and the heap growth the design warns of was not tested.
   Of the other shapes tried (the name let-bound, chosen by an `if`, or passed to a function that calls it back)
   none compiles with a self reference: each is contracted away by the specialiser or is a call cycle.
+- **One source, spiked: 29 tests fail and no verdict or answer moves** (2026-12-21; run `2026-12-21-osspike-suite3`,
+  the patch `docs/runs/2026-12-21/patches/one_source.patch` on 27702638, a throwaway worktree; failures and their
+  classes in `docs/runs/2026-12-21/os_failures.txt`). The whole suite less its ignored tests: 28 of the library's
+  tests and one of `golden_wat` fail, the fuzzers pass, the 41 pinned verdicts and installs are unchanged (run
+  `2026-12-21-osspike-dump`); the typed family was not rerun. Ten failures pin a term compiled as written or the
+  `specialised` statistic. Three tests pin data: three `_specialised.wat` goldens, 15 rows of the census work
+  golden (the 14 root `Rec`s and the oversized term) and five `single_entry` rows. Sixteen edit or read the entry's
+  code: 14 on a root `Rec`, whose body is now a nested function under an entry that is its arguments and one direct
+  `call` (no table, no allocation; a tail loop keeps its `loop` and `br`), and 2 on the oversized census term, whose
+  module gains a function (126152 to 126222 bytes of WAT, the gate's build work 17277 to 26224); its applied form is
+  over the checker's node limit, so it is compiled unspecialised (an inference from the module, not traced). Giving those tests the written module clears the 14 only with today's
+  driver kept beside the new one (`docs/runs/2026-12-21/patches/one_source_p2_written_module.patch`, run
+  `2026-12-21-osspike-p2b`; `try_compile` alone leaves two more failing). Following the engine was tried on the loop
+  form's tests: 26 lines added and 9 removed, the 54 mutants rejected at their recorded layers
+  (`docs/runs/2026-12-21/patches/one_source_p1_loop_form.patch`, run `2026-12-21-osspike-p1b`); the other families
+  were not converted.
+- **The wrapper costs a root `Rec` 7 to 12 instructions a call** (runs `2026-12-21-q3-os-icount`,
+  `2026-12-21-q3-os-icount3` and `2026-12-21-q3-os-timed2`; `docs/runs/2026-12-21/q3_time.rs.txt`,
+  `docs/runs/2026-12-21/scripts/q3_timed_ab.sh` and `q3_icount_all.sh`; rows in `docs/runs/2026-12-21/q3_icount.tsv`,
+  `q3_icount_n3.tsv` and `q3_timed.tsv`). Instructions per `JitEngine::apply` of an installed term, today against
+  the spike: factorial 901 and 913, gcd 1891 and 1902, a two-argument tail loop 6554 and 6561 (medians of 6); fib's difference
+  is inside its noise. Timed once, arms interleaved, 16 rounds an arm on a machine at 22 to 27% load with the timing core not
+  checked quiet: factorial 1.014 of today's at the best round and 1.032 at the median, fib, gcd and the loop between
+  0.98 and 1.00; the two lambda-chain controls, whose code is identical, read 0.99 to 1.01, so only factorial's median
+  stands out, and narrowly. The install of a root `Rec` takes 12 to 17 M more instructions (fib unresolved).
+- **The 77 terms the own-name spike adds are the 77 that hold a self reference** (run `2026-12-21-q5m-k1`,
+  `docs/runs/2026-12-21/scripts/q5_ed.py` and `q5_tab.py`, rows in `docs/runs/2026-12-21/q5_selfref.tsv`): of the 1814 `Accepted`
+  with every term applied, 77 modules hold one (63 lambda roots, 14 `Rec` roots; in one function for 68, two for 9)
+  and none of the 1737 `Accepted` without the spike does.
+- **A loop that calls a capturing self-referencing function grows the heap by 8 to 112 bytes an iteration, and two
+  of five such terms trap at their third wrap of the allocation pointer** (runs `2026-12-21-q5m-gridA`,
+  `2026-12-21-q5m-wrap` and `2026-12-21-q5m-edge`; terms in `docs/runs/2026-12-21/q5_terms.txt`, rows in
+  `docs/runs/2026-12-21/q5_gridA.tsv`, `q5_wrap.tsv` and `q5_edge.tsv`). Each term is an exact tail loop with one
+  such call an iteration (one term has two), `Accepted` with a self reference: 32 or 56 bytes a call, and 8 for the
+  term whose recursion is zero deep. The same loop over a capturing function with no self reference takes 8. The engine and `eval` agree at every point to 10^7 iterations; past that
+  the answers were checked against a closed form. The memory reaches its 65536 pages (by 10^8 iterations for the two largest terms), the
+  32-bit pointer wraps and the loop goes on with right answers; the terms of 56 and 112 bytes an iteration
+  then trap (`MemoryOutOfBounds`) at 230,087,534 and 115,043,767 iterations, the third wrap, and the engine
+  answers the trap. Why the first two wraps pass was not found, and a term that reads an old record after a wrap
+  was not tried (`PARKED.md`, "Allocator bounds and the 32-bit allocation pointer").
+- **Deleting the support for an entry that is a `Rec` would delete about three lines** (a reading, nothing run):
+  `shape.rs#peel`'s `Rec` case and the function's own-name flag serve every nested `Rec` as well. Ten plain WAT
+  goldens and 9 of the 21 rows of `tests/golden/gate_work_shape.txt` are root `Rec`s compiled by `try_compile`.
+- **What the engine does at a trap, as read** (nothing run): `jit.rs#invoke` turns every error of the call into
+  `EvalError::Trap`, which `apply` answers with no rerun; the engine is wasmtime 42.0.1's default, a 512 KiB Wasm
+  stack; no test drives a deep recursion that is not a tail loop.

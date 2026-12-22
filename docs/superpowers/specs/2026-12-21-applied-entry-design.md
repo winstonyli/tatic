@@ -65,11 +65,11 @@ has no applied term and the driver declines it (`Outside(Open)`; today it reache
 - Measured (j survey): the compile stage takes 1.06 times today's instructions over the family, 347 more terms
   compiled and the second attempt still in place; every compiled root `Rec`'s module is larger (1.15 times at the
   median) and its gate work 1.37 times (4.3 at most; the family's largest is a third of the budget); no verdict
-  moves. Not measured: the run time of a root `Rec` entered through its wrapper.
+  moves. A root `Rec` is entered through one more direct call, 7 to 12 instructions (q3).
 - The applied term has `3n` more nodes, and under a root `Rec` they stay. Within `3n` of the compiler's tree limit
   such a term declines; within `3n` of the checker's node limit a term is compiled unspecialised. No corpus term is
   in either band (j survey; the fuzzers' and the unit tests' terms were not sized). The one census term over the
-  node limit reports the same gate work applied as written, which the plan checks against its module.
+  node limit gains a function, compiled unspecialised from its applied form by the module's look, and stays `Accepted` (spike).
 - Every caller passes a count (44 calls of the two drivers, 42 of `is_kernel_verified`); a test with no call in
   hand passes the count the term writes (`shape::peel`). The pinned family's `outcome` takes the least count from 0
   to 6 the term is typed at, so its golden moves and its "not typed at its count" branch goes.

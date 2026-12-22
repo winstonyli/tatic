@@ -1,0 +1,13 @@
+term	d	which	rc	secs	result	extra
+0	100000000	jit	0	12	Ok(10000000100000000)	compiled=1 interpreted=0 cache_hits=2
+0	230087533	jit	0	58	Ok(52940273072113622)	compiled=1 interpreted=0 cache_hits=2
+0	230087533	wasm	0	58	Ok(52940273072113622)	pages=Some(65536) hp=Some(-40)
+0	230087534	wasm	0	57	Err trap=Some(MemoryOutOfBounds)	pages=Some(65536) hp=Some(16)
+0	230087535	jit	0	57	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+0	230087535	wasm	0	58	Err trap=Some(MemoryOutOfBounds)	pages=Some(65536) hp=Some(16)
+10	100000000	jit	0	48	Ok(20000000200000000)	compiled=1 interpreted=0 cache_hits=2
+10	115043766	jit	0	59	Ok(26470136421013044)	compiled=1 interpreted=0 cache_hits=2
+10	115043766	wasm	0	67	Ok(26470136421013044)	pages=Some(65536) hp=Some(-96)
+10	115043767	wasm	0	63	Err trap=Some(MemoryOutOfBounds)	pages=Some(65536) hp=Some(16)
+10	115043768	jit	0	58	Err(Trap)	compiled=1 interpreted=0 cache_hits=2
+10	115043768	wasm	0	63	Err trap=Some(MemoryOutOfBounds)	pages=Some(65536) hp=Some(16)

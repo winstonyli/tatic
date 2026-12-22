@@ -1,0 +1,71 @@
+
+fn q5_terms() -> Vec<String> {
+    let f = std::env::var("Q5_FILE").unwrap();
+    std::fs::read_to_string(f).unwrap().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+}
+
+#[test]
+#[ignore = "probe q5"]
+fn q5_compile() {
+    big(|| {
+        for (i, src) in q5_terms().iter().enumerate() {
+            let mut s = TermStore::new();
+            let h = crate::lang::syntax::parse(&mut s, src).unwrap();
+            let line = match crate::jit::compile::compile_specialised_why(&s, h) {
+                Err(d) => format!("declined {d:?}"),
+                Ok(c) => {
+                    let typed = crate::verify::typing::well_typed(&s, h, c.frag.arity).is_some();
+                    let (s2, h2) = match &c.specialised { Some((s2, h2)) => (s2, *h2), None => (&s, h) };
+                    let (sr, nsr, nf) = k_sr_of(s2, h2);
+                    let v = match gate(tatic_wasm::wasm::table(), s2, h2, &c.frag) {
+                        Verdict::Accepted => "Accepted".to_string(),
+                        Verdict::NotCovered(m) => format!("NotCovered: {m}"),
+                        Verdict::Rejected(_, m) => format!("Rejected: {m}"),
+                    };
+                    format!("compiled arity={} typed={typed} spec={} selfref={sr} nselfref={nsr} nfuncs={nf} hp_reset={} gate={v}", c.frag.arity, c.specialised.is_some(), c.frag.needs_hp_reset)
+                }
+            };
+            println!("\nQ5C\t{i}\t{line}\t{src}");
+        }
+    });
+}
+
+#[test]
+#[ignore = "probe q5"]
+fn q5_run() {
+    let i: usize = std::env::var("Q5_TERM").unwrap().parse().unwrap();
+    let d: i64 = std::env::var("Q5_D").unwrap().parse().unwrap();
+    let which = std::env::var("Q5_WHICH").unwrap();
+    big(move || {
+        let mut s = TermStore::new();
+        let src = q5_terms()[i].clone();
+        let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
+        if which == "eval" {
+            let r = crate::lang::eval::apply_term(&s, h, &[d]);
+            println!("\nQ5R\teval\t{i}\t{d}\t{r:?}");
+        } else if which == "jit" {
+            let mut e = crate::jit::JitEngine::new();
+            let warm = e.apply(&s, h, &[3]);
+            let st = e.stats;
+            println!("\nQ5R\twarm\t{i}\t{d}\t{warm:?}\tcompiled={} interpreted={} cache_hits={}", st.compiled, st.interpreted, st.cache_hits);
+            let r = e.apply(&s, h, &[d]);
+            let st = e.stats;
+            println!("\nQ5R\tjit\t{i}\t{d}\t{r:?}\tcompiled={} interpreted={} cache_hits={}", st.compiled, st.interpreted, st.cache_hits);
+        } else {
+            let c = crate::jit::compile::compile_specialised_why(&s, h).unwrap();
+            let engine = wasmtime::Engine::default();
+            let module = wasmtime::Module::new(&engine, wat::parse_str(&c.frag.wat()).unwrap()).unwrap();
+            let mut st = wasmtime::Store::new(&engine, ());
+            let inst = wasmtime::Instance::new(&mut st, &module, &[]).unwrap();
+            let f = inst.get_func(&mut st, "f").unwrap();
+            let mut out = [wasmtime::Val::I64(0)];
+            let r = f.call(&mut st, &[wasmtime::Val::I64(d)], &mut out);
+            let pages = inst.get_memory(&mut st, "memory").map(|m| m.size(&st));
+            let hp = inst.get_global(&mut st, "hp").map(|g| g.get(&mut st).unwrap_i32());
+            match r {
+                Ok(()) => println!("\nQ5R\twasm\t{i}\t{d}\tOk({})\tpages={pages:?}\thp={hp:?}", out[0].unwrap_i64()),
+                Err(e) => println!("\nQ5R\twasm\t{i}\t{d}\tErr trap={:?}\tpages={pages:?}\thp={hp:?}", e.downcast_ref::<wasmtime::Trap>()),
+            }
+        }
+    });
+}

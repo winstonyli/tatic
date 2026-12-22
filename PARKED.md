@@ -250,9 +250,10 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   (`docs/superpowers/specs/2026-12-21-applied-entry-design.md`, one source, unbuilt) a root `Rec` is compiled as a nested
   one under its call's binders, so the compiler's and the gate's support for an entry that is itself a `Rec` (its
   loop in the entry's code) is reached only through `try_compile`: by tests, the plain WAT goldens and
-  `tests/golden/gate_work_shape.txt`. Open: whether the about nineteen gate tests that take a root `Rec`'s module
-  from the pipeline and edit its entry's code (loop form, the mutants, the pointer layout; tests read, not run) follow
-  the engine's module or keep the written one, and whether that support is then deleted. Trigger: the plan's
+  `tests/golden/gate_work_shape.txt`. Open: whether the 14 tests that take a root `Rec`'s module
+  from the pipeline and edit its entry's code (loop form, the mutants, the pointer layout) follow
+  the engine's module or keep the written one, and whether that support is then deleted (about three lines, by a reading: `docs/tier-cycle/`,
+  "The applied entry (2026-12-21)", the spike's bullets). Trigger: the plan's
   rewrite, which cannot place those tests without an answer. Status: held for the user's decision.
 - **A proved tail call** (n1's option k1) — what: an `Ins::ReturnCall` with its own meaning, `calls idx fr2 mu ret`
   where `ret` is the activation's continuation, in place of the printer's tail rule. Why decided against (decision i1,

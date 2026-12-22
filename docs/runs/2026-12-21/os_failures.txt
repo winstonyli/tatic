@@ -1,0 +1,198 @@
+FAIL gate::tests::baseline::membership_matches
+    thread 'gate::tests::baseline::membership_matches' (53344) panicked at crates\tatic\src\gate\tests\baseline.rs:201:5:
+    assertion `left == right` failed
+      left: [Member { name: "capturing_closure_loop", single_entry: false, stage: "S2c" }, Member { name: "partial_application_loop", single_entry: false, stage: "S2c" }, Member { name: "factorial", single_entry: false, stage: "S2c" }, Member { name: "redundant_arithmetic_recursion", single_entry: false, stage: "S2c" }, Member { name: "fib", single_entry: false, stage: "S2c" }, Member { name: "twice_inc_n", single_entry: false, stage: "S3" }, Member { name: "let_bound_factorial_10", single_entry: false, stage: "S3" }, Member { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", single_entry: false, stage: "S3" }]
+     right: [Member { name: "capturing_closure_loop", single_entry: true, stage: "S2c" }, Member { name: "partial_application_loop", single_entry: true, stage: "S2c" }, Member { name: "factorial", single_entry: true, stage: "S2c" }, Member { name: "redundant_arithmetic_recursion", single_entry: true, stage: "S2c" }, Member { name: "fib", single_entry: true, stage: "S2c" }, Member { name: "twice_inc_n", single_entry: false, stage: "S3" }, Member { name: "let_bound_factorial_10", single_entry: false, stage: "S3" }, Member { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", single_entry: false, stage: "S3" }]
+
+FAIL gate::tests::capturing::factorial_in_the_pointer_layout_is_accepted
+    thread 'gate::tests::capturing::factorial_in_the_pointer_layout_is_accepted' (57664) panicked at crates\tatic\src\gate\tests\capturing.rs:55:5:
+    assertion `left == right` failed
+      left: Rejected(Shape, "position 1: the body ends on [W, W], not one word")
+     right: Accepted
+
+FAIL gate::tests::baseline::baseline_fixture_matches
+    thread 'gate::tests::baseline::baseline_fixture_matches' (53508) panicked at crates\tatic\src\gate\tests\baseline.rs:128:13:
+    assertion `left == right` failed: factorial
+      left: (true, 1, 1)
+     right: (true, 1, 0)
+
+FAIL gate::tests::capturing::a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing
+    thread 'gate::tests::capturing::a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing' (61952) panicked at crates\tatic\src\gate\tests\capturing.rs:62:5:
+    assertion `left == right` failed: [Text("(module\n"), Func { pos: 0, entry: Entry { width: 1, env: Direct, code: [Row { name: "local.get", operand: 0 }, Row { name: "const", operand: 0 }, Row { name: "const", operand: 32 }, Row { name: "shl", operand: 0 }, Row { name: "const", operand: 2 }, Row { name: "or", operand: 0 }, Call(1)] }, source: Some(Hash("6d1fa2640510a4a8a69c829a7fc06aeb72fd8b3dcedefb686b20038a476e0d9f")) }, Func { pos: 1, entry: Entry { width: 2, env: Direct, code: [Row { name: "local.get", operand: 0 }] }, source: Some(Hash("8e62adcae7db4d51ce1c7a3345586a33a2ef81196048a254dd990a36865280f5")) }, Func { pos: 2, entry: Entry { width: 2, env: Pointer, code: [Row { name: "const", 
+      left: Some((Direct, 1))
+     right: Some((Direct, 2))
+
+FAIL gate::tests::gate::covered_code_with_an_unreadable_line_or_ill_formed_is_rejected_and_not_installed
+    thread 'gate::tests::gate::covered_code_with_an_unreadable_line_or_ill_formed_is_rejected_and_not_installed' (59388) panicked at crates\tatic\src\gate\tests\gate.rs:535:9:
+    a dropped last instruction: Rejected(Pairing, "position 1: the source calls {0}, the code {}")
+
+FAIL gate::tests::gate_mutants::every_row_has_an_operator_swap_mutant
+    thread 'gate::tests::gate_mutants::every_row_has_an_operator_swap_mutant' (58892) panicked at crates\tatic\src\gate\tests\gate_mutants.rs:351:17:
+    fib holds add
+
+FAIL gate::tests::gate_mutants::no_loop_spike_controls_are_rejected
+    thread 'gate::tests::gate_mutants::no_loop_spike_controls_are_rejected' (51404) panicked at crates\tatic\src\gate\tests\gate_mutants.rs:252:13:
+    assertion `left != right` failed: sum loop: 'branches swapped' did not change the body
+      left: [Row { name: "local.get", operand: 0 }, Row { name: "local.get", operand: 1 }, Call(0)]
+     right: [Row { name: "local.get", operand: 0 }, Row { name: "local.get", operand: 1 }, Call(0)]
+
+FAIL gate::tests::gate_mutants::an_if_arm_swap_is_rejected
+    thread '<unnamed>' (58904) panicked at crates\tatic\src\gate\tests\gate_mutants.rs:30:18:
+    factorial: if arms swapped: wanted Rejected(Walk), got Accepted
+
+FAIL gate::tests::gate_mutants::step1_capture_mutants_are_rejected
+    thread 'gate::tests::gate_mutants::step1_capture_mutants_are_rejected' (59760) panicked at crates\tatic\src\gate\tests\gate_mutants.rs:476:5:
+    assertion `left == right` failed: [Row { name: "local.get", operand: 0 }, Row { name: "const", operand: 0 }, Row { name: "const", operand: 32 }, Row { name: "shl", operand: 0 }, Row { name: "const", operand: 2 }, Row { name: "or", operand: 0 }, Call(1)]
+      left: [Row { name: "local.get", operand: 0 }, Row { name: "const", operand: 0 }, Row { name: "const", operand: 32 }, Row { name: "shl", operand: 0 }, Row { name: "const", operand: 2 }, Row { name: "or", operand: 0 }, Call(1)]
+     right: [Row { name: "local.get", operand: 0 }]
+
+FAIL gate::tests::gate_mutants::real_term_controls_are_rejected
+    thread '<unnamed>' (54824) panicked at crates\tatic\src\gate\tests\gate_mutants.rs:30:18:
+    factorial: mul -> add: wanted Rejected(Walk), got Accepted
+
+FAIL gate::tests::gate_mutants::self_call_site_mutants_are_rejected
+    thread '<unnamed>' (54764) panicked at crates\tatic\src\gate\tests\gate_mutants.rs:30:18:
+    factorial: the Call dropped (site 0): wanted Rejected(Walk), got Rejected(Pairing, "position 1: the source calls {0}, the code {}")
+
+FAIL gate::tests::loop_form::setbr_targets_are_accepted
+    thread 'gate::tests::loop_form::setbr_targets_are_accepted' (57540) panicked at crates\tatic\src\gate\tests\loop_form.rs:120:9:
+    capturing_closure_loop: no loop form
+
+FAIL gate::tests::loop_form::a_mixed_self_call_body_is_accepted
+    thread 'gate::tests::loop_form::a_mixed_self_call_body_is_accepted' (51928) panicked at crates\tatic\src\gate\tests\loop_form.rs:285:5:
+    [Row { name: "local.get", operand: 0 }, Row { name: "local.get", operand: 1 }, Call(0)]
+
+FAIL gate::tests::modules::swapped_call_indices_are_rejected
+    thread '<unnamed>' (61728) panicked at crates\tatic\src\gate\tests\gate_mutants.rs:30:18:
+    two callees: Call(0) and Call(1) exchanged: wanted Rejected(Walk), got Rejected(Pairing, "position 3: the source calls {0}, the code {1}")
+
+FAIL gate::tests::modules::call_site_mutants_are_rejected
+    thread '<unnamed>' (62304) panicked at crates\tatic\src\gate\tests\gate_mutants.rs:30:18:
+    tail_recursive_loop_with_pap: site 0 of Call(0) in position 0 -> Call(2): wanted Rejected(Shape), got NotCovered("the module's calls form a cycle through position 0")
+
+FAIL jit::compile::tests::a_capturing_closure_reached_through_an_inconsistently_called_parameter_agrees_with_the_interpreter
+    thread 'jit::compile::tests::a_capturing_closure_reached_through_an_inconsistently_called_parameter_agrees_with_the_interpreter' (60136) panicked at crates\tatic\src\jit\tests.rs:893:5:
+    compiled from a rewrite
+
+FAIL jit::compile::tests::a_checked_specialisation_that_does_not_compile_falls_back_to_h
+    thread 'jit::compile::tests::a_checked_specialisation_that_does_not_compile_falls_back_to_h' (58952) panicked at crates\tatic\src\jit\compile\tests.rs:605:5:
+    assertion failed: c.specialised.is_none()
+
+FAIL jit::compile::tests::a_parameters_own_value_arriving_via_an_if_between_two_literals_still_agrees_once_dispatched_generically
+    thread 'jit::compile::tests::a_parameters_own_value_arriving_via_an_if_between_two_literals_still_agrees_once_dispatched_generically' (16528) panicked at crates\tatic\src\jit\tests.rs:893:5:
+    compiled from a rewrite
+
+FAIL jit::compile::tests::a_term_with_nothing_to_specialise_compiles_exactly_as_try_compile_does
+    thread 'jit::compile::tests::a_term_with_nothing_to_specialise_compiles_exactly_as_try_compile_does' (59460) panicked at crates\tatic\src\jit\compile\tests.rs:577:5:
+    assertion failed: c.specialised.is_none()
+
+FAIL jit::compile::tests::an_oversized_source_compiles_without_consulting_the_checker
+    thread 'jit::compile::tests::an_oversized_source_compiles_without_consulting_the_checker' (24076) panicked at crates\tatic\src\jit\compile\tests.rs:714:9:
+    assertion failed: c.specialised.is_none()
+
+FAIL jit::tests::a_closure_of_the_wrong_arity_off_the_samples_installs_nested
+    thread 'jit::tests::a_closure_of_the_wrong_arity_off_the_samples_installs_nested' (46456) panicked at crates\tatic\src\jit\tests.rs:893:5:
+    compiled from a rewrite
+
+FAIL jit::tests::a_captured_value_through_an_inconsistently_called_parameter_installs_nested
+    thread 'jit::tests::a_captured_value_through_an_inconsistently_called_parameter_installs_nested' (61760) panicked at crates\tatic\src\jit\tests.rs:893:5:
+    compiled from a rewrite
+
+FAIL gate::tests::gate_mutants::gate_rejects_mutations
+    thread 'gate::tests::gate_mutants::gate_rejects_mutations' (60844) panicked at crates\tatic\src\gate\tests\gate_mutants.rs:116:13:
+    assertion `left == right` failed: factorial: 'swap if arms' did not change the body
+      left: false
+     right: true
+
+FAIL jit::tests::a_runtime_chosen_literals_own_instance_installs_nested
+    thread 'jit::tests::a_runtime_chosen_literals_own_instance_installs_nested' (10096) panicked at crates\tatic\src\jit\tests.rs:893:5:
+    compiled from a rewrite
+
+FAIL gate::tests::loop_form::setbr_mutants_are_rejected
+    thread 'gate::tests::loop_form::setbr_mutants_are_rejected' (57400) panicked at crates\tatic\src\gate\tests\loop_form.rs:277:5:
+    unexpected verdicts:
+    capturing_closure_loop: (a) Sets in forward order [0,1]: NOT REJECTED: Accepted
+    capturing_closure_loop: (b1) one Set dropped (only slot 1): NOT REJECTED: Accepted
+    capturing_closure_loop: (b2) one Set dropped (only slot 0): NOT REJECTED: Accepted
+    capturing_closure_loop: (b3/g) Br with no Sets, args changed: NOT REJECTED: Accepted
+    capturing_closure_loop: (h1) both Sets to slot 0: NOT REJECTED: Accepted
+
+FAIL jit::tests::the_gates_verdict_is_final_for_covered_terms
+    thread 'jit::tests::the_gates_verdict_is_final_for_covered_terms' (60304) panicked at crates\tatic\src\jit\tests.rs:658:9:
+    assertion `left != right` failed
+      left: [Row { name: "local.get", operand: 0 }, Call(0)]
+     right: [Row { name: "local.get", operand: 0 }, Call(0)]
+
+FAIL jit::tests::the_mixed_arity_closure_loop_installs_nested_through_the_gate
+    thread 'jit::tests::the_mixed_arity_closure_loop_installs_nested_through_the_gate' (60664) panicked at crates\tatic\src\jit\tests.rs:812:5:
+    assertion failed: !specialised
+
+FAIL gate::tests::baseline::census_gate_work
+    thread 'gate::tests::baseline::census_gate_work' (59908) panicked at crates\tatic\src\gate\tests\gate.rs:223:5:
+    gate_work_census: gate work moved; review, then rerun with UPDATE_GOLDEN=1:
+      was census_work factorial true 13508 27324
+      now census_work factorial true 19001 29013
+      was census_work redundant_arithmetic_recursion true 14038 28024
+      now census_work redundant_arithmetic_recursion true 19567 29783
+      was census_work fib true 15282 6423
+
+FAIL specialised_benchmark_terms_lower_to_their_golden_wat
+    thread 'specialised_benchmark_terms_lower_to_their_golden_wat' (13092) panicked at crates\tatic\tests\golden_wat.rs:105:5:
+    emitted WAT changed for ["partial_application_loop_specialised", "capturing_closure_loop_specialised", "tail_recursive_loop_with_pap_producing_root_self_call_arg_specialised"]; if intended, rerun with UPDATE_GOLDEN=1 and review the diff
+
+
+==== CLASSIFICATION (29 failures: 28 lib, 1 golden_wat; compile_fuzz 7/7, syntax_fuzz, repl, demo ok) ====
+Run: 2026-12-21-osspike-suite3 (exit 101). Messages above are the FIRST assertion only (each test stops there).
+
+(a) pins "compiled as written" / specialised None / stats.specialised  [10]
+  gate::tests::baseline::baseline_fixture_matches            (stats.specialised 0 -> 1: 16 rows, see below)
+  jit::tests::a_closure_of_the_wrong_arity_off_the_samples_installs_nested           (compiled_nested, jit/tests.rs:893)
+  jit::tests::a_captured_value_through_an_inconsistently_called_parameter_installs_nested  (same helper)
+  jit::tests::a_runtime_chosen_literals_own_instance_installs_nested                  (same helper)
+  jit::tests::the_mixed_arity_closure_loop_installs_nested_through_the_gate           (jit/tests.rs:812 assert!(!specialised))
+  jit::compile::tests::a_capturing_closure_reached_through_an_inconsistently_called_parameter_agrees_with_the_interpreter (compiled_nested)
+  jit::compile::tests::a_parameters_own_value_arriving_via_an_if_between_two_literals_still_agrees_once_dispatched_generically (compiled_nested)
+  jit::compile::tests::a_term_with_nothing_to_specialise_compiles_exactly_as_try_compile_does   (factorial; compile/tests.rs:577)
+  jit::compile::tests::a_checked_specialisation_that_does_not_compile_falls_back_to_h          (compile/tests.rs:605)
+  jit::compile::tests::an_oversized_source_compiles_without_consulting_the_checker             (compile/tests.rs:714)
+
+(b) golden / hand-edited pinned data  [3 tests]
+  specialised_benchmark_terms_lower_to_their_golden_wat (tests/golden_wat.rs): 3 files differ, all root Rec:
+      partial_application_loop_specialised.wat, capturing_closure_loop_specialised.wat,
+      tail_recursive_loop_with_pap_producing_root_self_call_arg_specialised.wat
+      (the other 4 *_specialised.wat and all 36 plain goldens unchanged)
+  gate::tests::baseline::census_gate_work (tests/golden/gate_work_census.txt): 15 rows move, all up
+      14 root Rec: factorial, redundant_arithmetic_recursion, fib, gcd, gcd_with_two_base_cases, capturing_closure_loop,
+         partial_application_loop, iterate, tail_recursive_loop_with_if_between_closures_self_call_arg,
+         tail_recursive_loop_with_pap_producing_root_self_call_arg, inconsistent_arity_iterate,
+         iterate_creating_a_closure_over_g, held_out_a, held_out_b
+      1 NOT a root Rec: oversized_source_with_a_shrinking_step 17277/6155 -> 26224/7586 (x1.52)
+      (first column "build work" 13508->19001 factorial; the rows use a "b k" pair, see the was/now lines in suite.log)
+  gate::tests::baseline::membership_matches (hand-edited MEMBERSHIP const): 5 root Rec rows single_entry true -> false
+      (capturing_closure_loop, partial_application_loop, factorial, redundant_arithmetic_recursion, fib)
+
+(c) edits or reads the entry's code  [16]
+ c1: root Rec subject, the loop/If is no longer in the entry (entry = [local.get.. , Call(p)])  [14]
+  gate::tests::capturing::factorial_in_the_pointer_layout_is_accepted
+  gate::tests::gate::covered_code_with_an_unreadable_line_or_ill_formed_is_rejected_and_not_installed
+  gate::tests::gate_mutants::gate_rejects_mutations
+  gate::tests::gate_mutants::an_if_arm_swap_is_rejected
+  gate::tests::gate_mutants::self_call_site_mutants_are_rejected
+  gate::tests::gate_mutants::no_loop_spike_controls_are_rejected
+  gate::tests::gate_mutants::every_row_has_an_operator_swap_mutant
+  gate::tests::gate_mutants::real_term_controls_are_rejected
+  gate::tests::loop_form::setbr_targets_are_accepted
+  gate::tests::loop_form::setbr_mutants_are_rejected
+  gate::tests::loop_form::a_mixed_self_call_body_is_accepted
+  gate::tests::modules::call_site_mutants_are_rejected     (tail_pap: positions of the callee/loop shift; NotCovered cycle / Pairing instead of Shape)
+  gate::tests::modules::swapped_call_indices_are_rejected  (got Rejected(Pairing) not Rejected(Walk): still rejected, other layer)
+  jit::tests::the_gates_verdict_is_final_for_covered_terms (factorial: swapping the entry's If changes nothing)
+ c2: NOT a root Rec: oversized_source_with_a_shrinking_step, whose module now has one more record (entry calls a lifted lambda)  [2]
+  gate::tests::capturing::a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing
+  gate::tests::gate_mutants::step1_capture_mutants_are_rejected
+
+(d) term compared with specialise(h)  [0]   (estimate: ~3 likely; all three passed)
+(e) a verdict or an answer changed  [0]    VERDICTS: 41/41 rows identical (print_verdict_rows vs the const); BASELINE installs: 41/41
+    identical; compile_fuzz 7/7 ok (answers vs interpreter); no panic in non-test code. Mutant layers moved in 3 tests (Walk->Pairing etc.),
+    all still Rejected; all inside class c.
+(f) other  [0]

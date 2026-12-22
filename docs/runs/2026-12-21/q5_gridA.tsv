@@ -1,0 +1,106 @@
+term	d	which	rc	secs	result	extra
+0	1000	eval	0	1	Ok(1001000)	
+0	1000	jit	0	1	Ok(1001000)	compiled=1 interpreted=0 cache_hits=2
+0	1000	wasm	0	2	Ok(1001000)	pages=Some(1) hp=Some(56000)
+0	10000	eval	0	0	Ok(100010000)	
+0	10000	jit	0	1	Ok(100010000)	compiled=1 interpreted=0 cache_hits=2
+0	10000	wasm	0	1	Ok(100010000)	pages=Some(9) hp=Some(560000)
+0	100000	eval	0	1	Ok(10000100000)	
+0	100000	jit	0	1	Ok(10000100000)	compiled=1 interpreted=0 cache_hits=2
+0	100000	wasm	0	0	Ok(10000100000)	pages=Some(86) hp=Some(5600000)
+0	1000000	eval	0	4	Ok(1000001000000)	
+0	1000000	jit	0	1	Ok(1000001000000)	compiled=1 interpreted=0 cache_hits=2
+0	1000000	wasm	0	2	Ok(1000001000000)	pages=Some(855) hp=Some(56000000)
+0	10000000	eval	0	36	Ok(100000010000000)	
+0	10000000	jit	0	2	Ok(100000010000000)	compiled=1 interpreted=0 cache_hits=2
+0	10000000	wasm	0	1	Ok(100000010000000)	pages=Some(8545) hp=Some(560000000)
+1	1000	eval	0	0	Ok(2000)	
+1	1000	jit	0	1	Ok(2000)	compiled=1 interpreted=0 cache_hits=2
+1	1000	wasm	0	1	Ok(2000)	pages=Some(1) hp=Some(32000)
+1	10000	eval	0	1	Ok(20000)	
+1	10000	jit	0	0	Ok(20000)	compiled=1 interpreted=0 cache_hits=2
+1	10000	wasm	0	1	Ok(20000)	pages=Some(5) hp=Some(320000)
+1	100000	eval	0	1	Ok(200000)	
+1	100000	jit	0	0	Ok(200000)	compiled=1 interpreted=0 cache_hits=2
+1	100000	wasm	0	0	Ok(200000)	pages=Some(49) hp=Some(3200000)
+1	1000000	eval	0	4	Ok(2000000)	
+1	1000000	jit	0	0	Ok(2000000)	compiled=1 interpreted=0 cache_hits=2
+1	1000000	wasm	0	0	Ok(2000000)	pages=Some(489) hp=Some(32000000)
+1	10000000	eval	0	34	Ok(20000000)	
+1	10000000	jit	0	1	Ok(20000000)	compiled=1 interpreted=0 cache_hits=2
+1	10000000	wasm	0	1	Ok(20000000)	pages=Some(4883) hp=Some(320000000)
+2	1000	eval	0	1	Ok(3000)	
+2	1000	jit	0	1	Ok(3000)	compiled=1 interpreted=0 cache_hits=2
+2	1000	wasm	0	1	Ok(3000)	pages=Some(1) hp=Some(32000)
+2	10000	eval	0	1	Ok(30000)	
+2	10000	jit	0	1	Ok(30000)	compiled=1 interpreted=0 cache_hits=2
+2	10000	wasm	0	1	Ok(30000)	pages=Some(5) hp=Some(320000)
+2	100000	eval	0	1	Ok(300000)	
+2	100000	jit	0	0	Ok(300000)	compiled=1 interpreted=0 cache_hits=2
+2	100000	wasm	0	0	Ok(300000)	pages=Some(49) hp=Some(3200000)
+2	1000000	eval	0	5	Ok(3000000)	
+2	1000000	jit	0	0	Ok(3000000)	compiled=1 interpreted=0 cache_hits=2
+2	1000000	wasm	0	1	Ok(3000000)	pages=Some(489) hp=Some(32000000)
+2	10000000	eval	0	41	Ok(30000000)	
+2	10000000	jit	0	1	Ok(30000000)	compiled=1 interpreted=0 cache_hits=2
+2	10000000	wasm	0	1	Ok(30000000)	pages=Some(4883) hp=Some(320000000)
+3	1000	eval	0	0	Ok(500500)	
+3	1000	jit	0	0	Ok(500500)	compiled=1 interpreted=0 cache_hits=2
+3	1000	wasm	0	1	Ok(500500)	pages=Some(1) hp=Some(8000)
+3	10000	eval	0	0	Ok(50005000)	
+3	10000	jit	0	0	Ok(50005000)	compiled=1 interpreted=0 cache_hits=2
+3	10000	wasm	0	0	Ok(50005000)	pages=Some(2) hp=Some(80000)
+3	100000	eval	0	1	Ok(5000050000)	
+3	100000	jit	0	1	Ok(5000050000)	compiled=1 interpreted=0 cache_hits=2
+3	100000	wasm	0	0	Ok(5000050000)	pages=Some(13) hp=Some(800000)
+3	1000000	eval	0	4	Ok(500000500000)	
+3	1000000	jit	0	1	Ok(500000500000)	compiled=1 interpreted=0 cache_hits=2
+3	1000000	wasm	0	1	Ok(500000500000)	pages=Some(123) hp=Some(8000000)
+3	10000000	eval	0	29	Ok(50000005000000)	
+3	10000000	jit	0	3	Ok(50000005000000)	compiled=1 interpreted=0 cache_hits=2
+3	10000000	wasm	0	2	Ok(50000005000000)	pages=Some(1221) hp=Some(80000000)
+4	1000	eval	0	1	Ok(502500)	
+4	1000	jit	0	1	Ok(502500)	compiled=1 interpreted=0 cache_hits=2
+4	1000	wasm	0	1	Ok(502500)	pages=None hp=None
+4	10000	eval	0	0	Ok(50025000)	
+4	10000	jit	0	1	Ok(50025000)	compiled=1 interpreted=0 cache_hits=2
+4	10000	wasm	0	1	Ok(50025000)	pages=None hp=None
+4	100000	eval	0	1	Ok(5000250000)	
+4	100000	jit	0	1	Ok(5000250000)	compiled=1 interpreted=0 cache_hits=2
+4	100000	wasm	0	1	Ok(5000250000)	pages=None hp=None
+4	1000000	eval	0	3	Ok(500002500000)	
+4	1000000	jit	0	1	Ok(500002500000)	compiled=1 interpreted=0 cache_hits=2
+4	1000000	wasm	0	1	Ok(500002500000)	pages=None hp=None
+4	10000000	eval	0	28	Ok(50000025000000)	
+4	10000000	jit	0	1	Ok(50000025000000)	compiled=1 interpreted=0 cache_hits=2
+4	10000000	wasm	0	1	Ok(50000025000000)	pages=None hp=None
+10	1000	eval	0	1	Ok(2002000)	
+10	1000	jit	0	1	Ok(2002000)	compiled=1 interpreted=0 cache_hits=2
+10	1000	wasm	0	2	Ok(2002000)	pages=Some(2) hp=Some(112000)
+10	10000	eval	0	1	Ok(200020000)	
+10	10000	jit	0	0	Ok(200020000)	compiled=1 interpreted=0 cache_hits=2
+10	10000	wasm	0	0	Ok(200020000)	pages=Some(18) hp=Some(1120000)
+10	100000	eval	0	2	Ok(20000200000)	
+10	100000	jit	0	2	Ok(20000200000)	compiled=1 interpreted=0 cache_hits=2
+10	100000	wasm	0	1	Ok(20000200000)	pages=Some(171) hp=Some(11200000)
+10	1000000	eval	0	11	Ok(2000002000000)	
+10	1000000	jit	0	1	Ok(2000002000000)	compiled=1 interpreted=0 cache_hits=2
+10	1000000	wasm	0	1	Ok(2000002000000)	pages=Some(1709) hp=Some(112000000)
+10	10000000	eval	0	136	Ok(200000020000000)	
+10	10000000	jit	0	6	Ok(200000020000000)	compiled=1 interpreted=0 cache_hits=2
+10	10000000	wasm	0	3	Ok(200000020000000)	pages=Some(17090) hp=Some(1120000000)
+11	1000	eval	0	1	Ok(1000)	
+11	1000	jit	0	1	Ok(1000)	compiled=1 interpreted=0 cache_hits=2
+11	1000	wasm	0	1	Ok(1000)	pages=Some(1) hp=Some(8000)
+11	10000	eval	0	1	Ok(10000)	
+11	10000	jit	0	1	Ok(10000)	compiled=1 interpreted=0 cache_hits=2
+11	10000	wasm	0	1	Ok(10000)	pages=Some(2) hp=Some(80000)
+11	100000	eval	0	1	Ok(100000)	
+11	100000	jit	0	1	Ok(100000)	compiled=1 interpreted=0 cache_hits=2
+11	100000	wasm	0	0	Ok(100000)	pages=Some(13) hp=Some(800000)
+11	1000000	eval	0	3	Ok(1000000)	
+11	1000000	jit	0	2	Ok(1000000)	compiled=1 interpreted=0 cache_hits=2
+11	1000000	wasm	0	1	Ok(1000000)	pages=Some(123) hp=Some(8000000)
+11	10000000	eval	0	25	Ok(10000000)	
+11	10000000	jit	0	1	Ok(10000000)	compiled=1 interpreted=0 cache_hits=2
+11	10000000	wasm	0	1	Ok(10000000)	pages=Some(1221) hp=Some(80000000)

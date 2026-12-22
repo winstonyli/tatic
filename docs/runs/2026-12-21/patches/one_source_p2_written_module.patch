@@ -1,0 +1,145 @@
+diff --git a/crates/tatic/src/gate/tests.rs b/crates/tatic/src/gate/tests.rs
+index e718f6de..225e00e5 100644
+--- a/crates/tatic/src/gate/tests.rs
++++ b/crates/tatic/src/gate/tests.rs
+@@ -13,3 +13,4 @@ mod toy_table;
+ mod replay;
+ mod closure_containment;
+ mod typed_family;
++mod os_dump;
+diff --git a/crates/tatic/src/gate/tests/gate.rs b/crates/tatic/src/gate/tests/gate.rs
+index e1ce53f7..ca5af450 100644
+--- a/crates/tatic/src/gate/tests/gate.rs
++++ b/crates/tatic/src/gate/tests/gate.rs
+@@ -20,6 +20,15 @@ use crate::testing::test_corpus::doubling;
+ pub(super) fn compiled(build: &dyn Fn(&mut TermStore) -> Hash) -> (TermStore, Hash, CompiledFragment) {
+     let mut s = TermStore::new();
+     let h = build(&mut s);
++    // P2 SPIKE: a root `Rec` keeps the module written for it
++    if matches!(s.resolve(h), crate::lang::term::Term::Rec(_)) {
++        if let Some(c) = crate::jit::compile::compile_specialised_written(&s, h) {
++            return match c.specialised {
++                Some((s2, h2)) => (s2, h2, c.frag),
++                None => (s, h, c.frag),
++            };
++        }
++    }
+     let c = compile_specialised(&s, h).expect("compiles");
+     match c.specialised {
+         Some((s2, h2)) => (s2, h2, c.frag),
+diff --git a/crates/tatic/src/gate/tests/gate_mutants.rs b/crates/tatic/src/gate/tests/gate_mutants.rs
+index 0592b154..0046a0c7 100644
+--- a/crates/tatic/src/gate/tests/gate_mutants.rs
++++ b/crates/tatic/src/gate/tests/gate_mutants.rs
+@@ -294,6 +294,15 @@ fn no_loop_spike_controls_are_rejected() {
+ /// The census term `i` as the gate sees it; `None` when it does not compile.
+ fn census_subject(i: usize) -> Option<(TermStore, Hash, CompiledFragment)> {
+     let (_, s, h) = census().swap_remove(i);
++    // P2 SPIKE: a root `Rec` keeps the module written for it
++    if matches!(s.resolve(h), crate::lang::term::Term::Rec(_)) {
++        if let Some(c) = crate::jit::compile::compile_specialised_written(&s, h) {
++            return Some(match c.specialised {
++                Some((s2, h2)) => (s2, h2, c.frag),
++                None => (s, h, c.frag),
++            });
++        }
++    }
+     let c = compile_specialised(&s, h)?;
+     Some(match c.specialised {
+         Some((s2, h2)) => (s2, h2, c.frag),
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 3ac24e7e..0b5d9c66 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -192,7 +192,7 @@ impl JitEngine {
+     /// Compiles, checks and installs `h` for calls of `nargs` arguments, or the entry that caches why not (`None`: this
+     /// call's argument count is not `h`'s arity, which says nothing about `h`).
+     fn try_install(&mut self, terms: &TermStore, h: Hash, nargs: usize) -> Result<(), Option<CacheEntry>> {
+-        let Some(crate::jit::compile::Compiled { frag, specialised }) = crate::jit::compile::compile_specialised(terms, h) else {
++        let Some(crate::jit::compile::Compiled { frag, specialised }) = crate::jit::compile::compile_specialised_at(terms, h, nargs) else {
+             return Err(Some(CacheEntry::NotCompilable));
+         };
+ 
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index 0501d0b0..e7410322 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -515,10 +515,27 @@ pub fn compile_specialised(store: &TermStore, h: Hash) -> Option<Compiled> {
+     compile_specialised_why(store, h).ok()
+ }
+ 
++/// SPIKE: `compile_specialised` at an explicit count.
++pub fn compile_specialised_at(store: &TermStore, h: Hash, n: usize) -> Option<Compiled> {
++    compile_specialised_why_at(store, h, n).ok()
++}
++
+ /// `compile_specialised`, naming why it declined: the furthest any attempt got (the specialised base, `h`, and the `Rec` expansion
+ /// of each), so a term whose only compilable form needs too many tables reads `TableCap` whatever the other attempts said.
+ pub fn compile_specialised_why(store: &TermStore, h: Hash) -> Result<Compiled, Decline> {
+-    compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
++    compile_specialised_why_at(store, h, crate::jit::shape::peel(store, h).map_or(0, |p| p.0))
++}
++
++/// SPIKE, one source: always compile `applied(h, n)`; `specialised` is always `Some`.
++pub fn compile_specialised_why_at(store: &TermStore, h: Hash, n: usize) -> Result<Compiled, Decline> {
++    let Some((s, a)) = crate::verify::spec_check::applied(store, h, n) else { return Err(Decline::Outside(Why::Open)) };
++    let c = compile_candidate(&s, a, crate::jit::specialise::specialise(&s, a))?;
++    Ok(Compiled { frag: c.frag, specialised: Some(c.specialised.unwrap_or((s, a))) })
++}
++
++/// P2 SPIKE: the pre-spike driver (h, then its specialisation), kept for tests that edit a root `Rec`'s entry.
++pub fn compile_specialised_written(store: &TermStore, h: Hash) -> Option<Compiled> {
++    compile_candidate(store, h, crate::jit::specialise::specialise(store, h)).ok()
+ }
+ 
+ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
+diff --git a/crates/tatic/src/jit/tests.rs b/crates/tatic/src/jit/tests.rs
+index 0397fbbe..0b952d2c 100644
+--- a/crates/tatic/src/jit/tests.rs
++++ b/crates/tatic/src/jit/tests.rs
+@@ -646,8 +646,12 @@ fn the_gates_verdict_is_final_for_covered_terms() {
+     for build in [crate::support::samples::straight_line, crate::support::samples::factorial] {
+         let mut s = TermStore::new();
+         let h = build(&mut s);
+-        let crate::jit::compile::Compiled { frag, specialised } =
+-            crate::jit::compile::compile_specialised(&s, h).expect("compiles");
++        let c = if matches!(s.resolve(h), crate::lang::term::Term::Rec(_)) {
++            crate::jit::compile::compile_specialised_written(&s, h)
++        } else {
++            crate::jit::compile::compile_specialised(&s, h)
++        };
++        let crate::jit::compile::Compiled { frag, specialised } = c.expect("compiles");
+         let (s, h) = specialised.unwrap_or((s, h));
+         assert!(JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()).is_ok());
+         let code = frag.entry().code.clone();
+diff --git a/crates/tatic/src/verify/spec_check.rs b/crates/tatic/src/verify/spec_check.rs
+index bec175f1..afdd4785 100644
+--- a/crates/tatic/src/verify/spec_check.rs
++++ b/crates/tatic/src/verify/spec_check.rs
+@@ -261,6 +261,26 @@ fn node_count(s: &TermStore, h: Hash) -> usize {
+     seen.len()
+ }
+ 
++/// `\w1 .. wn. h w1 .. wn` in a store of its own, the source the pipeline compiles for calls of `h` at `n` arguments.
++/// `None` when `h` is open: the new binders would capture its free variables. A closed `h` goes under the binders
++/// unshifted.
++pub fn applied(store: &TermStore, h: Hash, n: usize) -> Option<(TermStore, Hash)> {
++    if has_free_var(store, h, 0, &mut HashMap::new()) {
++        return None;
++    }
++    let mut s = TermStore::new();
++    let mut t = copy(store, &mut s, h, &mut HashMap::new());
++    // The outermost application takes the first argument, `Var(n - 1)`.
++    for i in (0..n).rev() {
++        let w = s.var(u32::try_from(i).ok()?);
++        t = s.app(t, w);
++    }
++    for _ in 0..n {
++        t = s.abs(t);
++    }
++    Some((s, t))
++}
++
+ /// Whether `t`, under `depth` enclosing binders, has a variable those
+ /// binders don't bind. The checker's own walk, sharing nothing with the
+ /// specialiser's `has_free`.
