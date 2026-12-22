@@ -10,7 +10,7 @@ use crate::jit::JitEngine;
 use crate::lang::term::TermStore;
 use crate::gate::{Layer, Verdict};
 use crate::support::samples::factorial;
-use crate::testing::ins_mutate::{arities, count_call_sites, edit_call_site, with_entry, with_record};
+use crate::testing::ins_mutate::{arities, body_pos, count_call_sites, edit_call_site, with_entry, with_record};
 use crate::testing::test_corpus as tc;
 
 /// `code` with every `local.get i` read one slot up: the env word took slot 0.
@@ -70,7 +70,8 @@ fn a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing() {
 #[test]
 fn a_width_zero_pointer_record_fails_the_width_check() {
     let (s, h, frag) = compiled(&factorial);
-    let frag = with_entry(frag, |e| Entry { width: 0, env: EnvAccess::Pointer, ..e });
+    let p = body_pos(&frag);
+    let frag = with_record(frag, p, |e| Entry { width: 0, env: EnvAccess::Pointer, ..e });
     let v = gate_big(s, h, frag);
     assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, _)), "{v:?}");
 }

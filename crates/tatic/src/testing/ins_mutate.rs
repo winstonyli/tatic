@@ -182,6 +182,17 @@ pub(crate) fn with_record(
     frag
 }
 
+/// The position of the record that holds the term's body: the callee of an entry that only forwards its `width`
+/// arguments (`local.get 0 .. local.get (width - 1)` in order, then one `Call(p)`, the applied entry's wrapper
+/// `\w1 .. wn. R w1 .. wn`), else the entry's own.
+pub(crate) fn body_pos(frag: &crate::jit::compile::CompiledFragment) -> usize {
+    let entry = frag.entry();
+    match entry.code.split_last() {
+        Some((Ins::Call(p), gets)) if !gets.is_empty() && gets.len() == entry.width && gets.iter().zip(0i64..).all(|(i, k)| *i == Ins::get(k)) => *p,
+        _ => frag.entry_pos,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

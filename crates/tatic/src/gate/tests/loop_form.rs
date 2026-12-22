@@ -13,7 +13,7 @@ use crate::gate::{gate, Layer, Verdict};
 use crate::support::samples::{
     capturing_closure_loop, factorial, fib, partial_application_loop, source, tail_recursive_loop_with_pap_producing_root_self_call_arg,
 };
-use crate::testing::ins_mutate::with_entry;
+use crate::testing::ins_mutate::{body_pos, with_record};
 
 type Build = Box<dyn Fn(&mut TermStore) -> Hash + Send + Sync>;
 type Transform = Box<dyn Fn(&[Ins], usize, usize) -> Vec<Ins>>;
@@ -71,6 +71,17 @@ fn replace_nth_call(code: &[Ins], own: usize, n: &mut usize, repl: &[Ins], trunc
     out
 }
 
+/// The position of the first callee other than `own` that `code` calls.
+fn callee_of(code: &[Ins], own: usize) -> usize {
+    code.iter()
+        .find_map(|i| match i {
+            Ins::Call(j) if *j != own => Some(*j),
+            Ins::If(t, e) => Some(callee_of(t, own)).filter(|j| *j != own).or_else(|| Some(callee_of(e, own)).filter(|j| *j != own)),
+            _ => None,
+        })
+        .unwrap_or(own)
+}
+
 /// `code` with each `Call(j)` removed (the callee's call dropped).
 fn strip_call(code: &[Ins], j: usize) -> Vec<Ins> {
     code.iter()
@@ -82,17 +93,15 @@ fn strip_call(code: &[Ins], j: usize) -> Vec<Ins> {
         .collect()
 }
 
-fn with_code(frag: CompiledFragment, code: Vec<Ins>) -> CompiledFragment {
-    with_entry(frag, |e| Entry { code, ..e })
-}
-
-/// The gate's verdict on the entry's `Call`-form code transformed by `code(list, own, arity)`, and that code.
+/// The gate's verdict on the `Call`-form code of the record that holds the loop (`body_pos`) transformed by
+/// `code(list, own, arity)`, and that code.
 fn run(b: &Build, code: &dyn Fn(&[Ins], usize, usize) -> Vec<Ins>) -> (Verdict, Vec<Ins>) {
     let (s, h, frag) = compiled(&**b);
     let frag = call_form_frag(frag);
-    let (own, arity) = (frag.entry_pos, frag.entry().width);
-    let new = code(&frag.entry().code, own, arity);
-    let mutant = with_code(frag, new.clone());
+    let own = body_pos(&frag);
+    let rec = frag.records()[own].expect("the loop's record").clone();
+    let new = code(&rec.code, own, rec.width);
+    let mutant = with_record(frag, own, |e| Entry { code: new.clone(), ..e });
     (big(move || gate(tatic_wasm::wasm::table(), &s, h, &mutant)), new)
 }
 
@@ -229,7 +238,7 @@ fn setbr_mutants_are_rejected() {
     ms.push((
         "tail_pap: (e1) both Calls dropped, [Br] after the callee's arguments (callee pending)".into(),
         tp(),
-        Box::new(|c, o, _| replace_nth_call(&strip_call(c, 0), o, &mut 0, &[Ins::Br], true)),
+        Box::new(|c, o, _| replace_nth_call(&strip_call(c, callee_of(c, o)), o, &mut 0, &[Ins::Br], true)),
         Layer::Shape,
     ));
     ms.push((
@@ -254,7 +263,7 @@ fn setbr_mutants_are_rejected() {
     ms.push((
         "tail_pap: (e3) callee Call dropped, its pending args' top written by Set0, then Br (value-equal, callee skipped)".into(),
         tp(),
-        Box::new(|c, o, _| loop_form(&strip_call(c, 0), o, &[0])),
+        Box::new(|c, o, _| loop_form(&strip_call(c, callee_of(c, o)), o, &[0])),
         Layer::Shape,
     ));
     ms.push((

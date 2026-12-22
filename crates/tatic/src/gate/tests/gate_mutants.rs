@@ -11,7 +11,7 @@ use crate::jit::compile::{compile_specialised, CompiledFragment};
 use crate::lang::term::{Hash, TermStore};
 use crate::gate::{build, gate, Layer, Verdict};
 use crate::support::samples::{capturing_closure_loop, factorial, fib, non_tail_closure_carrying_recursion, source, straight_line, twice};
-use crate::testing::ins_mutate::{arities, count_call_sites, edit_call_site, mutate, with_entry, with_record};
+use crate::testing::ins_mutate::{arities, body_pos, count_call_sites, edit_call_site, mutate, with_entry, with_record};
 use Layer::{Shape, Walk};
 
 type Build = Box<dyn Fn(&mut TermStore) -> Hash>;
@@ -43,10 +43,12 @@ pub(super) fn forged_rejected(table: &Table, pos: (&TermStore, Hash, &CompiledFr
     })
 }
 
-/// One mutant of the subject's entry body: `Rejected` at `layer` by the gate, and forged-rejected where `build` gives it
-/// a statement (a mutant `build` refuses must be a shape rejection).
+/// One mutant of the body of the subject's term (the record `body_pos` names): `Rejected` at `layer` by the gate, and
+/// forged-rejected where `build` gives it a statement (a mutant `build` refuses must be a shape rejection).
 fn check(label: &str, subject: Subject, code: Vec<Ins>, layer: Layer) {
-    check_frag(label, subject, with_entry(subject().2, |e| Entry { code, ..e }), layer)
+    let frag = subject().2;
+    let p = body_pos(&frag);
+    check_frag(label, subject, with_record(frag, p, |e| Entry { code, ..e }), layer)
 }
 
 /// `check` for a mutant module (any record or source edited), given whole. A mutant `build` refuses at the shape or
@@ -72,8 +74,13 @@ fn the_six() -> Vec<(&'static str, Build)> {
     v
 }
 
+/// The code of the record `body_pos` names.
+fn body_code(frag: &CompiledFragment) -> Vec<Ins> {
+    frag.records()[body_pos(frag)].expect("the body's record").code.clone()
+}
+
 fn code_of(subject: Subject) -> Vec<Ins> {
-    subject().2.entry().code.clone()
+    body_code(&subject().2)
 }
 
 #[test]
@@ -141,15 +148,15 @@ const SUM: &str = "(rec f (n acc) (if (le n 0) acc (f (sub n 1) (add acc n))))";
 /// An edit of one call site: the block, the call's index and the argument ranges; false when it does not apply.
 pub(super) type SiteEdit<'a> = &'a dyn Fn(&mut Vec<Ins>, usize, &[std::ops::Range<usize>]) -> bool;
 
-/// Each site of `Call(0)` in the subject's body edited by `edit` (where it applies) is `Rejected` at `layer`; returns
-/// how many sites it applied to.
+/// Each site of the body's self call (`Call(p)`, `p` its `body_pos`) in the subject's body edited by `edit` (where it
+/// applies) is `Rejected` at `layer`; returns how many sites it applied to.
 fn at_each_site(name: &str, what: &str, subject: Subject, layer: Layer, edit: SiteEdit) -> usize {
     let (_, _, frag) = subject();
-    let (code, arities) = (frag.entry().code.clone(), arities(&frag));
+    let (p, code, arities) = (body_pos(&frag), body_code(&frag), arities(&frag));
     let mut applied = 0;
-    for site in 0..count_call_sites(&code, 0) {
+    for site in 0..count_call_sites(&code, p) {
         let changed = std::cell::Cell::new(false);
-        let mutated = edit_call_site(&code, site, 0, &arities, tatic_wasm::wasm::table(), &|b, i, args| changed.set(edit(b, i, args)));
+        let mutated = edit_call_site(&code, site, p, &arities, tatic_wasm::wasm::table(), &|b, i, args| changed.set(edit(b, i, args)));
         if changed.get() {
             assert_ne!(mutated, code, "{name}: '{what}' at site {site} did not change the body");
             check(&format!("{name}: {what} (site {site})"), subject, mutated, layer);

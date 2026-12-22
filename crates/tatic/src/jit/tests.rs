@@ -650,14 +650,15 @@ fn the_gates_verdict_is_final_for_covered_terms() {
             crate::jit::compile::compile_specialised(&s, h).expect("compiles");
         let (s, h) = specialised.unwrap_or((s, h));
         assert!(JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()).is_ok());
-        let code = frag.entry().code.clone();
+        let p = crate::testing::ins_mutate::body_pos(&frag);
+        let code = frag.records()[p].expect("the body's record").code.clone();
         let swapped = crate::testing::ins_mutate::mutate(&code, &|i| match i {
             Ins::If(t, e) => Some(Ins::If(e.clone(), t.clone())),
             _ => None,
         });
         assert_ne!(swapped, code);
         // the mutant is not installed: the gate's verdict is the only way in
-        let frag = crate::testing::ins_mutate::with_entry(frag, |e| tatic_wasm::machine::Entry { code: swapped, ..e });
+        let frag = crate::testing::ins_mutate::with_record(frag, p, |e| tatic_wasm::machine::Entry { code: swapped, ..e });
         assert!(JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()).is_err());
     }
 }

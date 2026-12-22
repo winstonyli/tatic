@@ -13,7 +13,7 @@ use crate::support::samples::{
     non_tail_closure_carrying_recursion,
     tail_recursive_loop_with_pap_producing_root_self_call_arg,
 };
-use crate::testing::ins_mutate::with_entry;
+use crate::testing::ins_mutate::{body_pos, with_record};
 use crate::testing::test_corpus::doubling;
 
 /// The term the gate sees (the specialised one, if `specialise` changed it) and its compiled fragment.
@@ -526,11 +526,12 @@ fn a_pointer_record_passes_the_shape_check() {
 #[test]
 fn covered_code_with_an_unreadable_line_or_ill_formed_is_rejected_and_not_installed() {
     let (s, h, frag) = compiled(&factorial);
-    let code = frag.entry().code.clone();
+    let p = body_pos(&frag);
+    let code = frag.records()[p].expect("the body's record").code.clone();
     let unreadable = [code.clone(), vec![Ins::row("nop")]].concat();
     let short = code[..code.len() - 1].to_vec();
     for (what, bad) in [("an unknown row", unreadable), ("a dropped last instruction", short)] {
-        let f = with_entry(compiled(&factorial).2, |e| tatic_wasm::machine::Entry { code: bad, ..e });
+        let f = with_record(compiled(&factorial).2, p, |e| tatic_wasm::machine::Entry { code: bad, ..e });
         let v = gate(tatic_wasm::wasm::table(), &s, h, &f);
         assert!(matches!(v, Verdict::Rejected(Layer::Shape, _)), "{what}: {v:?}");
         assert!(JitEngine::prove_install(&s, h, &f, crate::verify::typing::well_typed(&s, h, f.arity).unwrap()).is_err(), "{what} was installed");
@@ -667,13 +668,13 @@ fn a_closed_straight_line_term_takes_the_gate() {
 #[test]
 fn extra_calls_in_covered_code_are_rejected_not_uncovered() {
     let (s, h, frag) = compiled(&factorial);
-    let entry = frag.entry_pos;
-    let code = frag.entry().code.clone();
-    let calls = vec![Ins::Call(entry); 64];
+    let p = body_pos(&frag);
+    let code = frag.records()[p].expect("the body's record").code.clone();
+    let calls = vec![Ins::Call(p); 64];
     let appended = [code.clone(), calls.clone()].concat();
     let inserted = [&code[..code.len() - 1], &calls[..], &code[code.len() - 1..]].concat();
     for (what, bad) in [("appended", appended), ("inserted", inserted)] {
-        let f = with_entry(compiled(&factorial).2, |e| tatic_wasm::machine::Entry { code: bad, ..e });
+        let f = with_record(compiled(&factorial).2, p, |e| tatic_wasm::machine::Entry { code: bad, ..e });
         let v = gate(tatic_wasm::wasm::table(), &s, h, &f);
         assert!(matches!(v, Verdict::Rejected(..)), "{what}: {v:?}");
         assert!(JitEngine::prove_install(&s, h, &f, crate::verify::typing::well_typed(&s, h, f.arity).unwrap()).is_err(), "{what} was installed");
