@@ -1,0 +1,39 @@
+diff --git a/crates/tatic/src/jit/stack_tests.rs b/crates/tatic/src/jit/stack_tests.rs
+index b8311cfd..72014ae1 100644
+--- a/crates/tatic/src/jit/stack_tests.rs
++++ b/crates/tatic/src/jit/stack_tests.rs
+@@ -98,3 +98,34 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+         assert_eq!(jit.stats.compiled, 1);
+     });
+ }
++
++// x4 probe (temporary): one (source, depth, which, thread) per process, env-driven. which = jit | eval | wat.
++#[test]
++#[ignore = "probe x4"]
++fn x4_depth() {
++    let src = std::env::var("X4_SRC").unwrap();
++    let d: i64 = std::env::var("X4_D").unwrap().parse().unwrap();
++    let which = std::env::var("X4_WHICH").unwrap();
++    let size = if std::env::var("X4_THREAD").unwrap() == "big" { CHECK_STACK } else { 2 << 20 };
++    std::thread::Builder::new()
++        .stack_size(size)
++        .spawn(move || {
++            let mut s = TermStore::new();
++            let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
++            if which == "wat" {
++                match crate::jit::compile::compile_specialised_why(&s, h, 1) {
++                    Ok(c) => println!("\nX4WAT\n{}\nX4END", c.frag.wat()),
++                    Err(e) => println!("\nX4R\twat\tDECLINED {e:?}"),
++                }
++            } else if which == "eval" {
++                println!("\nX4R\teval\t{d}\t{:?}", eval::apply_term(&s, h, &[d]));
++            } else {
++                let mut e = JitEngine::new();
++                let r = e.apply(&s, h, &[d]);
++                println!("\nX4R\tjit\t{d}\t{r:?}\tcompiled={} interpreted={} wasm_stack={}", e.stats.compiled, e.stats.interpreted, e.wasm_stack);
++            }
++        })
++        .unwrap()
++        .join()
++        .unwrap();
++}

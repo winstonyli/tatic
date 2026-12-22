@@ -1,0 +1,3 @@
+t0_root_tail_self rc=0 wall=55s X4R	eval	100000000	Ok(0)
+t2_cps_closure_chain rc=127 wall=476s 
+t9_name_in_inner_lam_k3t20 rc=0 wall=85s X4R	eval	100000000	Ok(100000000)

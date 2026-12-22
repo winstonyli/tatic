@@ -1,0 +1,18 @@
+x4 result table (tatic 5791f271 + probe x4_probe.diff; t9/t10/t4-spike on the ported own-name spike, x4_probe_plus_spike_ported.diff)
+Thread: CHECK_STACK (256 MB reserved); the engine's wasm stack = 134,201,xxx bytes (128 MiB). Each (term, depth, engine) in its own process.
+Depths: powers of ten to 1e8 then bisection (2 steps; 6 more for the two that trap). "ok" = answered and, where checked, equals closed form.
+
+name                          shape                                            compiled?  eval                      compiled                       bytes/level (128MiB / fail depth)
+t0_root_tail_self             root rec, exact tail self call                   yes (loop) ok 1e8 (55 s)             ok 1e8                         0
+t5_beta_redex_tail            self call under an applied inner lambda          yes (loop) ok 1e8                    ok 1e8                         0
+t6_overapp_tail               rec returns closure by tail self call, applied   yes (loop) ok 1e8                    ok 1e8                         0 (one non-recursive call_indirect)
+t7_curried_loop               2-arg root rec, tail self                        yes (loop) ok 1e8                    ok 1e8                         0
+t8_known_lambda_tail          tail self call, arg through let-bound lambda     yes (loop) ok 1e8                    ok 1e8                         0
+t1_nontail_baseline           (add 1 (f (sub n 1)))                            yes        ok 550,000; ABORT 775,000 ok 7,750,000; trap 10,000,000  13-17
+t2_cps_closure_chain          CPS: continuation lam tail-calls outer k         yes        ok 1e7; 1e8 killed by     ok 2,792,968; trap 2,828,125   ~48
+                                                                                          12 GB memory cap (rc 127)
+t9_name_in_inner_lam (k3 t20) f's own name read in inner lam, tail           spike only ok 1e8 (85 s)             ok 2,089,843; trap 2,125,000   ~63-64
+                              closure call
+t10 same, non-tail (v3 t19)                                                    spike only ok 550,000; ABORT 775,000 ok 1,000,000; trap 3,250,000 (not refined)  41-134
+t3_selfapp_param              (w w x 0) self-application through a parameter   NO: compiled=0 interpreted=1 (reason not extracted; inference: untypeable)
+t4_mutual_via_params          even/odd through parameters                      NO: Outside(OwnName) without spike, Outside(Width) with it

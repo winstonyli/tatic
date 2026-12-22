@@ -156,7 +156,8 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   closed form and every compiled failure was a trap. `eval` on the same thread answers the three non-tail terms at
   550,000 and overflows its stack (an abort) at 775,000, so compiled code answered 1.8 times as deep through a name
   and 14 times on the self call as `eval`'s deepest answer (at least 1.3 and 10 times). One term is the other way: its recursion is a tail call in an inner lambda, which
-  `eval` runs at 10^8 deep and the compiled code traps on at 3,250,000 (not examined further).
+  `eval` runs at 10^8 deep and the compiled code traps on at 3,250,000 (bisected to 2,125,000 and explained in "A tail
+  call through a closure value takes a frame", below).
 - **The room check costs 50 to 58 instructions an `apply`, about 3% of a call** (v4, 2026-12-21; retired instructions,
   six runs a cell on CPU 4, the difference of 5e6 and 1e6 calls, `docs/runs/2026-12-21/v4_roomcost_table.txt`, probe
   `docs/runs/2026-12-21/v4_roomcost.rs.txt`, scripts `docs/runs/2026-12-21/scripts/v4_ic.ps1` and `v4_tab.py`). An
@@ -204,3 +205,36 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   verdict. The release-only test `a_trace_the_checker_rejects_falls_back_to_h_and_is_counted_in_release`, built but not
   run since the driver changed, passes against the applied source (run `2026-12-22-x2-release-one`: 1 passed, 440
   filtered; the whole release lib suite in `2026-12-22-x2-release-lib`: 426 passed, 0 failed, 15 ignored). The own-name design (`docs/superpowers/specs/2026-12-19-self-ref-design.md`) needs no entry rule.
+- **A tail call through a closure value takes a frame** (x4, 2026-12-22, on 5791f271; runs `2026-12-22-x4-grid-nospike2`,
+  `2026-12-22-x4-grid-spike` and `2026-12-22-x4-eval1e8`, table `docs/runs/2026-12-22/x4_result_table.txt`, terms
+  `docs/runs/2026-12-22/x4_terms.tsv`, probe `docs/runs/2026-12-22/patches/x4_probe.patch`, driver
+  `docs/runs/2026-12-22/scripts/x4_run.sh`; the bisected depths are in `docs/runs/2026-12-22/x4_bisect.txt`, from
+  `docs/runs/2026-12-22/scripts/x4_bisect.sh`, twelve runs under a minute with no run row). The tail-call term of
+  "Recursion through a name reaches a million levels" (`t9`), which `eval` runs at 10^8 and the compiled code traps
+  on, ends its inner lambda with a `call_indirect` whose table holds that lambda's own position
+  (`docs/runs/2026-12-22/x4_wat_spike_t9.txt`). `statement.rs#call_cycle` leaves a self-edge out, so the gate accepts
+  it; `lower_wat.rs#loop_form` rewrites a tail `Call` of the function itself and nothing else, and the machine has no
+  tail-call instruction; `eval` loops on every application in tail position. That term compiles only with the
+  own-name spike. On the tree as it is, a continuation-passing loop has the same shape (`t2` of the terms file, WAT
+  in `docs/runs/2026-12-22/x4_wat_t2.txt`): compiled it answers at 2,792,968 deep and traps at 2,828,125, about 48
+  bytes a level (the own-name term: 2,089,843 and 2,125,000, about 64; neither frame size explained further), where
+  `eval` answers at 10^7 (its 10^8 run died at the wrapper's 12 GB cap, by inference). Five shapes run at 10^8 both
+  ways, each a `loop`: an exact tail self call, one under an applied inner lambda, one returning a closure, a
+  curried one, one with a let-bound lambda in the argument. Mutual recursion through parameters is declined at the
+  entry (the result table's line; no raw output saved). So the class is a tail call through a closure whose table holds the caller; a chain with no self-edge is
+  bounded by the module's size (`PARKED.md`, "A proved tail call"). Such loops also allocate at each level, so with
+  no frames they would stop at the 4 GiB memory instead (about 2.7e8 levels at 16 bytes). Options, none built: guard the tail `call_indirect` with a test
+  of the index against the function's own and loop on it (no new instruction; a new rule in the gate's walk, and
+  the index test needs rows not checked for); a `return_call_indirect` row for the tail closure call alone, keeping
+  the loop (not priced; as a replacement of the loop it costs 1.5 ns against 0.25 ns an iteration, the loop-form
+  spec's figure); state the bound; rerun in the interpreter on a stack trap. Parked as `PARKED.md`, "A tail call
+  through a closure that may be the caller takes a frame".
+- **The 86 recorded templates give the same outcome with the second attempt present and deleted** (x5, 2026-12-22;
+  runs `2026-12-22-x5-templates-built2` on 5791f271 and `2026-12-22-x5-templates-control` on 41b082bc, tables
+  `docs/runs/2026-12-22/x5_templates_5791f271.tsv` and `docs/runs/2026-12-22/x5_templates_41b082bc.tsv`, probe
+  `docs/runs/2026-12-22/patches/x5_probe.patch`, driver `docs/runs/2026-12-22/scripts/x5_run.sh`). Each template of
+  `docs/runs/2026-12-21/b2_templates.tsv` was compiled at its least typed count (its own count when typed at none)
+  and gated: 86 `Accepted` on both commits, the two tables identical in verdict, arity, count and gate work. In all
+  86 the compiled term is a rewrite of the applied term, so the second attempt was probably never reached on them
+  (not counted). Four are typed at no count and are `Accepted` by the gate here; the engine declines them as
+  ill-typed. Only the compile and the gate were run, not the engine's install.

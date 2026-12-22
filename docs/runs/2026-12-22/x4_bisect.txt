@@ -1,0 +1,14 @@
+t9_name_in_inner_lam_k3t20 d=2125000 Err(Trap)	compiled=1 interpreted=0 wasm_stack=134201280
+t9_name_in_inner_lam_k3t20 d=1562500 Ok(1562500)	compiled=1 interpreted=0 wasm_stack=134201328
+t9_name_in_inner_lam_k3t20 d=1843750 Ok(1843750)	compiled=1 interpreted=0 wasm_stack=134201496
+t9_name_in_inner_lam_k3t20 d=1984375 Ok(1984375)	compiled=1 interpreted=0 wasm_stack=134201416
+t9_name_in_inner_lam_k3t20 d=2054687 Ok(2054687)	compiled=1 interpreted=0 wasm_stack=134201296
+t9_name_in_inner_lam_k3t20 d=2089843 Ok(2089843)	compiled=1 interpreted=0 wasm_stack=134202064
+BIS t9_name_in_inner_lam_k3t20 ok=2089843 fail=2125000
+t2_cps_closure_chain d=2125000 Ok(2125000)	compiled=1 interpreted=0 wasm_stack=134201464
+t2_cps_closure_chain d=2687500 Ok(2687500)	compiled=1 interpreted=0 wasm_stack=134201992
+t2_cps_closure_chain d=2968750 Err(Trap)	compiled=1 interpreted=0 wasm_stack=134201848
+t2_cps_closure_chain d=2828125 Err(Trap)	compiled=1 interpreted=0 wasm_stack=134201824
+t2_cps_closure_chain d=2757812 Ok(2757812)	compiled=1 interpreted=0 wasm_stack=134201232
+t2_cps_closure_chain d=2792968 Ok(2792968)	compiled=1 interpreted=0 wasm_stack=134201488
+BIS t2_cps_closure_chain ok=2792968 fail=2828125

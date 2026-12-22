@@ -1,0 +1,148 @@
+RUN name=t0_root_tail_self which=jit d=10 rc=0 X4R	jit	10	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201344
+RUN name=t0_root_tail_self which=jit d=100 rc=0 X4R	jit	100	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201680
+RUN name=t0_root_tail_self which=jit d=1000 rc=0 X4R	jit	1000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134202072
+RUN name=t0_root_tail_self which=jit d=10000 rc=0 X4R	jit	10000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134202104
+RUN name=t0_root_tail_self which=jit d=100000 rc=0 X4R	jit	100000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201696
+RUN name=t0_root_tail_self which=jit d=1000000 rc=0 X4R	jit	1000000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201960
+RUN name=t0_root_tail_self which=jit d=10000000 rc=0 X4R	jit	10000000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134202160
+RUN name=t0_root_tail_self which=jit d=100000000 rc=0 X4R	jit	100000000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201424
+SUMMARY name=t0_root_tail_self which=jit deepest_ok=100000000 first_fail=0
+RUN name=t0_root_tail_self which=eval d=10 rc=0 X4R	eval	10	Ok(0)
+RUN name=t0_root_tail_self which=eval d=100 rc=0 X4R	eval	100	Ok(0)
+RUN name=t0_root_tail_self which=eval d=1000 rc=0 X4R	eval	1000	Ok(0)
+RUN name=t0_root_tail_self which=eval d=10000 rc=0 X4R	eval	10000	Ok(0)
+RUN name=t0_root_tail_self which=eval d=100000 rc=0 X4R	eval	100000	Ok(0)
+RUN name=t0_root_tail_self which=eval d=1000000 rc=0 X4R	eval	1000000	Ok(0)
+RUN name=t0_root_tail_self which=eval d=10000000 rc=0 X4R	eval	10000000	Ok(0)
+RUN name=t0_root_tail_self which=eval d=100000000 rc=124 
+SUMMARY name=t0_root_tail_self which=eval deepest_ok=10000000 first_fail=TIMEOUT
+RUN name=t1_nontail_baseline which=jit d=10 rc=0 X4R	jit	10	Ok(10)	compiled=1 interpreted=0 wasm_stack=134201600
+RUN name=t1_nontail_baseline which=jit d=100 rc=0 X4R	jit	100	Ok(100)	compiled=1 interpreted=0 wasm_stack=134202056
+RUN name=t1_nontail_baseline which=jit d=1000 rc=0 X4R	jit	1000	Ok(1000)	compiled=1 interpreted=0 wasm_stack=134201368
+RUN name=t1_nontail_baseline which=jit d=10000 rc=0 X4R	jit	10000	Ok(10000)	compiled=1 interpreted=0 wasm_stack=134201872
+RUN name=t1_nontail_baseline which=jit d=100000 rc=0 X4R	jit	100000	Ok(100000)	compiled=1 interpreted=0 wasm_stack=134201288
+RUN name=t1_nontail_baseline which=jit d=1000000 rc=0 X4R	jit	1000000	Ok(1000000)	compiled=1 interpreted=0 wasm_stack=134202056
+RUN name=t1_nontail_baseline which=jit d=10000000 rc=0 X4R	jit	10000000	Err(Trap)	compiled=1 interpreted=0 wasm_stack=134201808
+RUN name=t1_nontail_baseline which=jit d=5500000 rc=0 X4R	jit	5500000	Ok(5500000)	compiled=1 interpreted=0 wasm_stack=134201360
+RUN name=t1_nontail_baseline which=jit d=7750000 rc=0 X4R	jit	7750000	Ok(7750000)	compiled=1 interpreted=0 wasm_stack=134201208
+SUMMARY name=t1_nontail_baseline which=jit deepest_ok=7750000 first_fail=10000000
+RUN name=t1_nontail_baseline which=eval d=10 rc=0 X4R	eval	10	Ok(10)
+RUN name=t1_nontail_baseline which=eval d=100 rc=0 X4R	eval	100	Ok(100)
+RUN name=t1_nontail_baseline which=eval d=1000 rc=0 X4R	eval	1000	Ok(1000)
+RUN name=t1_nontail_baseline which=eval d=10000 rc=0 X4R	eval	10000	Ok(10000)
+RUN name=t1_nontail_baseline which=eval d=100000 rc=0 X4R	eval	100000	Ok(100000)
+RUN name=t1_nontail_baseline which=eval d=1000000 rc=127 
+thread '<unknown>' (59488) has overflowed its stack
+RUN name=t1_nontail_baseline which=eval d=550000 rc=0 X4R	eval	550000	Ok(550000)
+RUN name=t1_nontail_baseline which=eval d=775000 rc=127 
+thread '<unknown>' (56980) has overflowed its stack
+SUMMARY name=t1_nontail_baseline which=eval deepest_ok=550000 first_fail=775000
+RUN name=t2_cps_closure_chain which=jit d=10 rc=0 X4R	jit	10	Ok(10)	compiled=1 interpreted=0 wasm_stack=134201976
+RUN name=t2_cps_closure_chain which=jit d=100 rc=0 X4R	jit	100	Ok(100)	compiled=1 interpreted=0 wasm_stack=134201800
+RUN name=t2_cps_closure_chain which=jit d=1000 rc=0 X4R	jit	1000	Ok(1000)	compiled=1 interpreted=0 wasm_stack=134201280
+RUN name=t2_cps_closure_chain which=jit d=10000 rc=0 X4R	jit	10000	Ok(10000)	compiled=1 interpreted=0 wasm_stack=134201576
+RUN name=t2_cps_closure_chain which=jit d=100000 rc=0 X4R	jit	100000	Ok(100000)	compiled=1 interpreted=0 wasm_stack=134201904
+RUN name=t2_cps_closure_chain which=jit d=1000000 rc=0 X4R	jit	1000000	Ok(1000000)	compiled=1 interpreted=0 wasm_stack=134201688
+RUN name=t2_cps_closure_chain which=jit d=10000000 rc=0 X4R	jit	10000000	Err(Trap)	compiled=1 interpreted=0 wasm_stack=134201288
+RUN name=t2_cps_closure_chain which=jit d=5500000 rc=0 X4R	jit	5500000	Err(Trap)	compiled=1 interpreted=0 wasm_stack=134202120
+RUN name=t2_cps_closure_chain which=jit d=3250000 rc=0 X4R	jit	3250000	Err(Trap)	compiled=1 interpreted=0 wasm_stack=134201192
+SUMMARY name=t2_cps_closure_chain which=jit deepest_ok=1000000 first_fail=3250000
+RUN name=t2_cps_closure_chain which=eval d=10 rc=0 X4R	eval	10	Ok(10)
+RUN name=t2_cps_closure_chain which=eval d=100 rc=0 X4R	eval	100	Ok(100)
+RUN name=t2_cps_closure_chain which=eval d=1000 rc=0 X4R	eval	1000	Ok(1000)
+RUN name=t2_cps_closure_chain which=eval d=10000 rc=0 X4R	eval	10000	Ok(10000)
+RUN name=t2_cps_closure_chain which=eval d=100000 rc=0 X4R	eval	100000	Ok(100000)
+RUN name=t2_cps_closure_chain which=eval d=1000000 rc=0 X4R	eval	1000000	Ok(1000000)
+RUN name=t2_cps_closure_chain which=eval d=10000000 rc=0 X4R	eval	10000000	Ok(10000000)
+RUN name=t2_cps_closure_chain which=eval d=100000000 rc=124 
+SUMMARY name=t2_cps_closure_chain which=eval deepest_ok=10000000 first_fail=TIMEOUT
+RUN name=t3_selfapp_param which=jit d=10 rc=0 X4R	jit	10	Ok(10)	compiled=0 interpreted=1 wasm_stack=134201296
+RUN name=t3_selfapp_param which=jit d=100 rc=0 X4R	jit	100	Ok(100)	compiled=0 interpreted=1 wasm_stack=134201496
+RUN name=t3_selfapp_param which=jit d=1000 rc=0 X4R	jit	1000	Ok(1000)	compiled=0 interpreted=1 wasm_stack=134201384
+RUN name=t3_selfapp_param which=jit d=10000 rc=0 X4R	jit	10000	Ok(10000)	compiled=0 interpreted=1 wasm_stack=134202160
+RUN name=t3_selfapp_param which=jit d=100000 rc=0 X4R	jit	100000	Ok(100000)	compiled=0 interpreted=1 wasm_stack=134201520
+RUN name=t3_selfapp_param which=jit d=1000000 rc=0 X4R	jit	1000000	Ok(1000000)	compiled=0 interpreted=1 wasm_stack=134201808
+RUN name=t3_selfapp_param which=jit d=10000000 rc=0 X4R	jit	10000000	Ok(10000000)	compiled=0 interpreted=1 wasm_stack=134201976
+RUN name=t3_selfapp_param which=jit d=100000000 rc=124 
+SUMMARY name=t3_selfapp_param which=jit deepest_ok=10000000 first_fail=TIMEOUT
+RUN name=t3_selfapp_param which=eval d=10 rc=0 X4R	eval	10	Ok(10)
+RUN name=t3_selfapp_param which=eval d=100 rc=0 X4R	eval	100	Ok(100)
+RUN name=t3_selfapp_param which=eval d=1000 rc=0 X4R	eval	1000	Ok(1000)
+RUN name=t3_selfapp_param which=eval d=10000 rc=0 X4R	eval	10000	Ok(10000)
+RUN name=t3_selfapp_param which=eval d=100000 rc=0 X4R	eval	100000	Ok(100000)
+RUN name=t3_selfapp_param which=eval d=1000000 rc=0 X4R	eval	1000000	Ok(1000000)
+RUN name=t3_selfapp_param which=eval d=10000000 rc=0 X4R	eval	10000000	Ok(10000000)
+RUN name=t3_selfapp_param which=eval d=100000000 rc=0 X4R	eval	100000000	Ok(100000000)
+SUMMARY name=t3_selfapp_param which=eval deepest_ok=100000000 first_fail=0
+RUN name=t5_beta_redex_tail which=jit d=10 rc=0 X4R	jit	10	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201192
+RUN name=t5_beta_redex_tail which=jit d=100 rc=0 X4R	jit	100	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201920
+RUN name=t5_beta_redex_tail which=jit d=1000 rc=0 X4R	jit	1000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134202176
+RUN name=t5_beta_redex_tail which=jit d=10000 rc=0 X4R	jit	10000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201512
+RUN name=t5_beta_redex_tail which=jit d=100000 rc=0 X4R	jit	100000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134202168
+RUN name=t5_beta_redex_tail which=jit d=1000000 rc=0 X4R	jit	1000000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201256
+RUN name=t5_beta_redex_tail which=jit d=10000000 rc=0 X4R	jit	10000000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134202000
+RUN name=t5_beta_redex_tail which=jit d=100000000 rc=0 X4R	jit	100000000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134202112
+SUMMARY name=t5_beta_redex_tail which=jit deepest_ok=100000000 first_fail=0
+RUN name=t5_beta_redex_tail which=eval d=10 rc=0 X4R	eval	10	Ok(0)
+RUN name=t5_beta_redex_tail which=eval d=100 rc=0 X4R	eval	100	Ok(0)
+RUN name=t5_beta_redex_tail which=eval d=1000 rc=0 X4R	eval	1000	Ok(0)
+RUN name=t5_beta_redex_tail which=eval d=10000 rc=0 X4R	eval	10000	Ok(0)
+RUN name=t5_beta_redex_tail which=eval d=100000 rc=0 X4R	eval	100000	Ok(0)
+RUN name=t5_beta_redex_tail which=eval d=1000000 rc=0 X4R	eval	1000000	Ok(0)
+RUN name=t5_beta_redex_tail which=eval d=10000000 rc=0 X4R	eval	10000000	Ok(0)
+RUN name=t5_beta_redex_tail which=eval d=100000000 rc=0 X4R	eval	100000000	Ok(0)
+SUMMARY name=t5_beta_redex_tail which=eval deepest_ok=100000000 first_fail=0
+RUN name=t6_overapp_tail which=jit d=10 rc=0 X4R	jit	10	Ok(7)	compiled=1 interpreted=0 wasm_stack=134201952
+RUN name=t6_overapp_tail which=jit d=100 rc=0 X4R	jit	100	Ok(7)	compiled=1 interpreted=0 wasm_stack=134201248
+RUN name=t6_overapp_tail which=jit d=1000 rc=0 X4R	jit	1000	Ok(7)	compiled=1 interpreted=0 wasm_stack=134202032
+RUN name=t6_overapp_tail which=jit d=10000 rc=0 X4R	jit	10000	Ok(7)	compiled=1 interpreted=0 wasm_stack=134201768
+RUN name=t6_overapp_tail which=jit d=100000 rc=0 X4R	jit	100000	Ok(7)	compiled=1 interpreted=0 wasm_stack=134202144
+RUN name=t6_overapp_tail which=jit d=1000000 rc=0 X4R	jit	1000000	Ok(7)	compiled=1 interpreted=0 wasm_stack=134201432
+RUN name=t6_overapp_tail which=jit d=10000000 rc=0 X4R	jit	10000000	Ok(7)	compiled=1 interpreted=0 wasm_stack=134201712
+RUN name=t6_overapp_tail which=jit d=100000000 rc=0 X4R	jit	100000000	Ok(7)	compiled=1 interpreted=0 wasm_stack=134202048
+SUMMARY name=t6_overapp_tail which=jit deepest_ok=100000000 first_fail=0
+RUN name=t6_overapp_tail which=eval d=10 rc=0 X4R	eval	10	Ok(7)
+RUN name=t6_overapp_tail which=eval d=100 rc=0 X4R	eval	100	Ok(7)
+RUN name=t6_overapp_tail which=eval d=1000 rc=0 X4R	eval	1000	Ok(7)
+RUN name=t6_overapp_tail which=eval d=10000 rc=0 X4R	eval	10000	Ok(7)
+RUN name=t6_overapp_tail which=eval d=100000 rc=0 X4R	eval	100000	Ok(7)
+RUN name=t6_overapp_tail which=eval d=1000000 rc=0 X4R	eval	1000000	Ok(7)
+RUN name=t6_overapp_tail which=eval d=10000000 rc=0 X4R	eval	10000000	Ok(7)
+RUN name=t6_overapp_tail which=eval d=100000000 rc=0 X4R	eval	100000000	Ok(7)
+SUMMARY name=t6_overapp_tail which=eval deepest_ok=100000000 first_fail=0
+RUN name=t7_curried_loop which=jit d=10 rc=0 X4R	jit	10	Ok(10)	compiled=1 interpreted=0 wasm_stack=134201600
+RUN name=t7_curried_loop which=jit d=100 rc=0 X4R	jit	100	Ok(100)	compiled=1 interpreted=0 wasm_stack=134201832
+RUN name=t7_curried_loop which=jit d=1000 rc=0 X4R	jit	1000	Ok(1000)	compiled=1 interpreted=0 wasm_stack=134201808
+RUN name=t7_curried_loop which=jit d=10000 rc=0 X4R	jit	10000	Ok(10000)	compiled=1 interpreted=0 wasm_stack=134201824
+RUN name=t7_curried_loop which=jit d=100000 rc=0 X4R	jit	100000	Ok(100000)	compiled=1 interpreted=0 wasm_stack=134201832
+RUN name=t7_curried_loop which=jit d=1000000 rc=0 X4R	jit	1000000	Ok(1000000)	compiled=1 interpreted=0 wasm_stack=134202128
+RUN name=t7_curried_loop which=jit d=10000000 rc=0 X4R	jit	10000000	Ok(10000000)	compiled=1 interpreted=0 wasm_stack=134202160
+RUN name=t7_curried_loop which=jit d=100000000 rc=0 X4R	jit	100000000	Ok(100000000)	compiled=1 interpreted=0 wasm_stack=134201320
+SUMMARY name=t7_curried_loop which=jit deepest_ok=100000000 first_fail=0
+RUN name=t7_curried_loop which=eval d=10 rc=0 X4R	eval	10	Ok(10)
+RUN name=t7_curried_loop which=eval d=100 rc=0 X4R	eval	100	Ok(100)
+RUN name=t7_curried_loop which=eval d=1000 rc=0 X4R	eval	1000	Ok(1000)
+RUN name=t7_curried_loop which=eval d=10000 rc=0 X4R	eval	10000	Ok(10000)
+RUN name=t7_curried_loop which=eval d=100000 rc=0 X4R	eval	100000	Ok(100000)
+RUN name=t7_curried_loop which=eval d=1000000 rc=0 X4R	eval	1000000	Ok(1000000)
+RUN name=t7_curried_loop which=eval d=10000000 rc=0 X4R	eval	10000000	Ok(10000000)
+RUN name=t7_curried_loop which=eval d=100000000 rc=0 X4R	eval	100000000	Ok(100000000)
+SUMMARY name=t7_curried_loop which=eval deepest_ok=100000000 first_fail=0
+RUN name=t8_known_lambda_tail which=jit d=10 rc=0 X4R	jit	10	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201736
+RUN name=t8_known_lambda_tail which=jit d=100 rc=0 X4R	jit	100	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201856
+RUN name=t8_known_lambda_tail which=jit d=1000 rc=0 X4R	jit	1000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201976
+RUN name=t8_known_lambda_tail which=jit d=10000 rc=0 X4R	jit	10000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201224
+RUN name=t8_known_lambda_tail which=jit d=100000 rc=0 X4R	jit	100000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201608
+RUN name=t8_known_lambda_tail which=jit d=1000000 rc=0 X4R	jit	1000000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201912
+RUN name=t8_known_lambda_tail which=jit d=10000000 rc=0 X4R	jit	10000000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201168
+RUN name=t8_known_lambda_tail which=jit d=100000000 rc=0 X4R	jit	100000000	Ok(0)	compiled=1 interpreted=0 wasm_stack=134201720
+SUMMARY name=t8_known_lambda_tail which=jit deepest_ok=100000000 first_fail=0
+RUN name=t8_known_lambda_tail which=eval d=10 rc=0 X4R	eval	10	Ok(0)
+RUN name=t8_known_lambda_tail which=eval d=100 rc=0 X4R	eval	100	Ok(0)
+RUN name=t8_known_lambda_tail which=eval d=1000 rc=0 X4R	eval	1000	Ok(0)
+RUN name=t8_known_lambda_tail which=eval d=10000 rc=0 X4R	eval	10000	Ok(0)
+RUN name=t8_known_lambda_tail which=eval d=100000 rc=0 X4R	eval	100000	Ok(0)
+RUN name=t8_known_lambda_tail which=eval d=1000000 rc=0 X4R	eval	1000000	Ok(0)
+RUN name=t8_known_lambda_tail which=eval d=10000000 rc=0 X4R	eval	10000000	Ok(0)
+RUN name=t8_known_lambda_tail which=eval d=100000000 rc=0 X4R	eval	100000000	Ok(0)
+SUMMARY name=t8_known_lambda_tail which=eval deepest_ok=100000000 first_fail=0

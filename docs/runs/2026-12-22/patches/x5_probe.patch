@@ -1,0 +1,43 @@
+diff --git a/crates/tatic/src/gate/tests/typed_family.rs b/crates/tatic/src/gate/tests/typed_family.rs
+index a935e58f..9f357716 100644
+--- a/crates/tatic/src/gate/tests/typed_family.rs
++++ b/crates/tatic/src/gate/tests/typed_family.rs
+@@ -295,3 +295,38 @@ fn the_typed_family_is_answered_as_pinned() {
+     });
+     check_work_golden("typed_family", &got);
+ }
++
++/// x5 (temporary probe, not kept): the 86 recorded b2 templates (`X5_IN`: `name<TAB>source` lines) through the engine's path at
++/// the least typed count (the term's own count where typed at none), one `X5` row each.
++#[test]
++#[ignore = "x5 probe"]
++fn x5_templates() {
++    big(|| {
++        let path = std::env::var("X5_IN").unwrap();
++        for line in std::fs::read_to_string(path).unwrap().lines().filter(|l| !l.is_empty()) {
++            let (name, src) = line.split_once('\t').unwrap();
++            let mut s = TermStore::new();
++            let h = crate::lang::syntax::parse(&mut s, src).unwrap();
++            let own = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
++            let typed: Vec<usize> = (0..=6).filter(|&n| crate::verify::typing::well_typed(&s, h, n).is_some()).collect();
++            let n = typed.first().copied().unwrap_or(own);
++            let (outcome, arity, differs, work) = match crate::jit::compile::compile_specialised_why(&s, h, n) {
++                Err(why) => (format!("declined {why:?}"), 0, String::from("-"), 0),
++                Ok(c) => {
++                    let (_a_store, a) = crate::verify::spec_check::applied(&s, h, n).unwrap();
++                    let w0 = tatic_kernel::work();
++                    let v = gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
++                    let work = tatic_kernel::work() - w0;
++                    let o = match v {
++                        Verdict::Accepted => "Accepted".to_string(),
++                        Verdict::NotCovered(m) => format!("NotCovered: {}", m.chars().take(80).collect::<String>()),
++                        Verdict::Rejected(_, why) => format!("Rejected: {why}"),
++                    };
++                    (o, c.frag.arity, (c.term.1 != a).to_string(), work)
++                }
++            };
++            let tl = typed.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(",");
++            println!("X5\t{name}\t{own}\t{n}\t{tl}\t{outcome}\t{arity}\t{differs}\t{work}");
++        }
++    });
++}

@@ -138,7 +138,7 @@ fn print_baseline_rows() {
     }
 }
 
-/// What the gate's statement would need of one term's specialised fragment (spec S2c and S3 targets).
+/// A membership target and the stage whose statement is to cover it (spec S2c and S3 targets).
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Member {
     name: &'static str,

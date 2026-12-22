@@ -1,0 +1,40 @@
+RUN name=t9_name_in_inner_lam_k3t20 which=jit d=10 rc=0 X4R	jit	10	Ok(10)	compiled=1 interpreted=0 wasm_stack=134201880
+RUN name=t9_name_in_inner_lam_k3t20 which=jit d=100 rc=0 X4R	jit	100	Ok(100)	compiled=1 interpreted=0 wasm_stack=134201760
+RUN name=t9_name_in_inner_lam_k3t20 which=jit d=1000 rc=0 X4R	jit	1000	Ok(1000)	compiled=1 interpreted=0 wasm_stack=134201504
+RUN name=t9_name_in_inner_lam_k3t20 which=jit d=10000 rc=0 X4R	jit	10000	Ok(10000)	compiled=1 interpreted=0 wasm_stack=134201464
+RUN name=t9_name_in_inner_lam_k3t20 which=jit d=100000 rc=0 X4R	jit	100000	Ok(100000)	compiled=1 interpreted=0 wasm_stack=134201640
+RUN name=t9_name_in_inner_lam_k3t20 which=jit d=1000000 rc=0 X4R	jit	1000000	Ok(1000000)	compiled=1 interpreted=0 wasm_stack=134201408
+RUN name=t9_name_in_inner_lam_k3t20 which=jit d=10000000 rc=0 X4R	jit	10000000	Err(Trap)	compiled=1 interpreted=0 wasm_stack=134201728
+RUN name=t9_name_in_inner_lam_k3t20 which=jit d=5500000 rc=0 X4R	jit	5500000	Err(Trap)	compiled=1 interpreted=0 wasm_stack=134201880
+RUN name=t9_name_in_inner_lam_k3t20 which=jit d=3250000 rc=0 X4R	jit	3250000	Err(Trap)	compiled=1 interpreted=0 wasm_stack=134201960
+SUMMARY name=t9_name_in_inner_lam_k3t20 which=jit deepest_ok=1000000 first_fail=3250000
+RUN name=t9_name_in_inner_lam_k3t20 which=eval d=10 rc=0 X4R	eval	10	Ok(10)
+RUN name=t9_name_in_inner_lam_k3t20 which=eval d=100 rc=0 X4R	eval	100	Ok(100)
+RUN name=t9_name_in_inner_lam_k3t20 which=eval d=1000 rc=0 X4R	eval	1000	Ok(1000)
+RUN name=t9_name_in_inner_lam_k3t20 which=eval d=10000 rc=0 X4R	eval	10000	Ok(10000)
+RUN name=t9_name_in_inner_lam_k3t20 which=eval d=100000 rc=0 X4R	eval	100000	Ok(100000)
+RUN name=t9_name_in_inner_lam_k3t20 which=eval d=1000000 rc=0 X4R	eval	1000000	Ok(1000000)
+RUN name=t9_name_in_inner_lam_k3t20 which=eval d=10000000 rc=0 X4R	eval	10000000	Ok(10000000)
+RUN name=t9_name_in_inner_lam_k3t20 which=eval d=100000000 rc=124 
+SUMMARY name=t9_name_in_inner_lam_k3t20 which=eval deepest_ok=10000000 first_fail=TIMEOUT
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=jit d=10 rc=0 X4R	jit	10	Ok(10)	compiled=1 interpreted=0 wasm_stack=134201520
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=jit d=100 rc=0 X4R	jit	100	Ok(100)	compiled=1 interpreted=0 wasm_stack=134201472
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=jit d=1000 rc=0 X4R	jit	1000	Ok(1000)	compiled=1 interpreted=0 wasm_stack=134201904
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=jit d=10000 rc=0 X4R	jit	10000	Ok(10000)	compiled=1 interpreted=0 wasm_stack=134201200
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=jit d=100000 rc=0 X4R	jit	100000	Ok(100000)	compiled=1 interpreted=0 wasm_stack=134201248
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=jit d=1000000 rc=0 X4R	jit	1000000	Ok(1000000)	compiled=1 interpreted=0 wasm_stack=134202056
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=jit d=10000000 rc=0 X4R	jit	10000000	Err(Trap)	compiled=1 interpreted=0 wasm_stack=134202024
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=jit d=5500000 rc=0 X4R	jit	5500000	Err(Trap)	compiled=1 interpreted=0 wasm_stack=134201496
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=jit d=3250000 rc=0 X4R	jit	3250000	Err(Trap)	compiled=1 interpreted=0 wasm_stack=134202048
+SUMMARY name=t10_name_in_inner_lam_nontail_v3t19 which=jit deepest_ok=1000000 first_fail=3250000
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=eval d=10 rc=0 X4R	eval	10	Ok(10)
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=eval d=100 rc=0 X4R	eval	100	Ok(100)
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=eval d=1000 rc=0 X4R	eval	1000	Ok(1000)
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=eval d=10000 rc=0 X4R	eval	10000	Ok(10000)
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=eval d=100000 rc=0 X4R	eval	100000	Ok(100000)
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=eval d=1000000 rc=127 
+thread '<unknown>' (59888) has overflowed its stack
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=eval d=550000 rc=0 X4R	eval	550000	Ok(550000)
+RUN name=t10_name_in_inner_lam_nontail_v3t19 which=eval d=775000 rc=127 
+thread '<unknown>' (52412) has overflowed its stack
+SUMMARY name=t10_name_in_inner_lam_nontail_v3t19 which=eval deepest_ok=550000 first_fail=775000

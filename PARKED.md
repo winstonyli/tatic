@@ -258,6 +258,14 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   call of `f`, arms interleaved, best of 15 rounds of 2e7, 43% machine load): `call` 40.2 and 41.8 ns in two instances
   of one module (the A/A), `return_call` 38.7 ns, so any cost is inside the 4% A/A spread; depth is one frame more.
   Status: decided against (2026-12-06).
+- **A tail call through a closure that may be the caller takes a frame** (2026-12-22) — what: the entry above covers
+  non-self chains only. A tail `call_indirect` whose table holds the caller's own position is a self-edge the gate
+  accepts and the loop form does not rewrite (it rewrites `Call(own)` alone), so a continuation-passing loop traps at
+  about 2.8 million levels on a `CHECK_STACK` thread where `eval` answers 10^7 deep with no stack growth. A trap is no answer, not a
+  wrong one. Why parked: found by a survey; the options are in the evidence's section and none is built. Trigger: a
+  target term in that shape, or the user's decision. Evidence: `docs/tier-cycle/`, "The applied entry (2026-12-21)",
+  the bullet "A tail call through a closure value takes a frame"; verified 2026-12-22. Status: held for the user's
+  decision.
 - **The Rec expansion declines a base that holds its eta redex** — what: `jit/specialise.rs#expand_recs` returns `None`
   when the base holds an expansion's eta redex `\a b. R a b` of its own (a scan of the base, each lambda compared
   rewritten, as the checker meets it: there is no replay in the expansion, the checker is the replay and would contract

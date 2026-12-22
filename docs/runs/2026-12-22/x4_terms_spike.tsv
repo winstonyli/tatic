@@ -1,0 +1,2 @@
+t9_name_in_inner_lam_k3t20	(lam (x) (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) ((f (sub n 1)) (add a 1))))) x) 0))
+t10_name_in_inner_lam_nontail_v3t19	(lam (x) (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add 1 ((f (sub n 1)) a))))) x) 0))
