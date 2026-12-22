@@ -7,7 +7,7 @@ license.workspace = true
 [dependencies]
 hashbrown.workspace = true
 im = "15.1.0"
-stacker = "0.1.25"
+stacker.workspace = true
 
 [dev-dependencies]
 tatic-rng.workspace = true

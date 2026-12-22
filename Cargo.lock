@@ -1470,6 +1470,7 @@ dependencies = [
  "criterion",
  "hashbrown 0.16.1",
  "mimalloc",
+ "stacker",
  "tatic-kernel",
  "tatic-rng",
  "tatic-wasm",

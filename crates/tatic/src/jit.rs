@@ -49,6 +49,8 @@ mod op_table_tests;
 mod over_application_tests;
 pub(crate) mod shape;
 pub mod specialise;
+#[cfg(test)]
+mod stack_tests;
 
 use hashbrown::HashMap;
 use wasmtime::{Engine, Instance, Module, Store, Val};
@@ -113,26 +115,56 @@ pub struct Stats {
 pub struct JitEngine {
     engine: Engine,
     rt: Store<()>,
+    /// The engine's `max_wasm_stack` (see `new`); `apply` refuses a call from a thread with less room.
+    wasm_stack: usize,
     cache: HashMap<Hash, CacheEntry>,
     pub stats: Stats,
 }
 
+/// Stack `has_wasm_room` wants beyond the engine's limit: wasmtime counts the limit from where wasm is entered, and the
+/// host frames of the call itself sit above that.
+const WASM_STACK_MARGIN: usize = 256 * 1024;
+const MIN_WASM_STACK: usize = 512 * 1024;
+
 impl JitEngine {
+    /// An engine whose Wasm stack limit is half the building thread's remaining stack (at least wasmtime's 512 KiB
+    /// default), so a compiled recursion reaches a depth that follows that thread. An engine built with little room
+    /// keeps wasmtime's default limit and no thread is refused. A `Trap` is no answer; `Ok(v)` agrees with `eval`.
+    /// `apply` from a thread with less room than the limit traps (`has_wasm_room`).
     pub fn new() -> Self {
-        let engine = Engine::default();
+        let wasm_stack = stacker::remaining_stack().map_or(MIN_WASM_STACK, |room| MIN_WASM_STACK.max(room / 2));
+        let mut config = wasmtime::Config::new();
+        // wasmtime rejects `max_wasm_stack` above `async_stack_size` (default 2 MiB; sync calls never use that stack).
+        config.max_wasm_stack(wasm_stack).async_stack_size(wasm_stack + 2 * 1024 * 1024);
+        let engine = Engine::new(&config).expect("a nonzero max_wasm_stack below async_stack_size is a valid config");
         let rt = Store::new(&engine, ());
         JitEngine {
             engine,
             rt,
+            wasm_stack,
             cache: HashMap::new(),
             stats: Stats::default(),
         }
     }
 
+    /// Whether this thread has room for the engine's Wasm stack limit (a limit above the real room would abort the
+    /// process on overflow, not trap). An engine at the floor limit reads no room: it behaves as wasmtime's default.
+    fn has_wasm_room(&self) -> bool {
+        self.wasm_stack == MIN_WASM_STACK
+            || stacker::remaining_stack().is_none_or(|room| room >= self.wasm_stack + WASM_STACK_MARGIN)
+    }
+
     /// Apply the term `h` (a function of `args.len()` integer arguments) to
     /// `args`, transparently using a JIT-compiled implementation once one
-    /// has been compiled and verified for this exact term.
+    /// has been compiled and verified for this exact term. `Ok(v)` agrees with
+    /// `eval`; `Err(Trap)` is no answer (the depth a recursion reaches follows
+    /// the stack of the thread that built the engine, see `new`). A call from a
+    /// thread with less room than the engine's limit answers `Err(Trap)` before
+    /// anything is cached or run.
     pub fn apply(&mut self, terms: &TermStore, h: Hash, args: &[i64]) -> Result<i64, EvalError> {
+        if !self.has_wasm_room() {
+            return Err(EvalError::Trap);
+        }
         match self.cache.get(&h) {
             Some(CacheEntry::Compiled { arity, .. }) if *arity == args.len() => {
                 self.stats.cache_hits += 1;

@@ -31,6 +31,7 @@ license = "Apache-2.0"
 hashbrown = "0.16.1"
 libmimalloc-sys = { version = "0.1.49", features = ["extended"] }
 mimalloc = "0.1.52"
+stacker = "0.1.25"
 tatic-kernel = { path = "crates/tatic-kernel" }
 tatic-rng = { path = "crates/tatic-rng" }
 tatic-wasm = { path = "crates/tatic-wasm" }

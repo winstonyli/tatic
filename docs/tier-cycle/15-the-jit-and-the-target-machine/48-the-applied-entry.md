@@ -110,8 +110,8 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   `shape.rs#peel`'s `Rec` case and the function's own-name flag serve every nested `Rec` as well. Ten plain WAT
   goldens and 9 of the 21 rows of `tests/golden/gate_work_shape.txt` are root `Rec`s compiled by `try_compile`.
 - **What the engine does at a trap, as read** (nothing run): `jit.rs#invoke` turns every error of the call into
-  `EvalError::Trap`, which `apply` answers with no rerun; the engine is wasmtime 42.0.1's default, a 512 KiB Wasm
-  stack; no test drives a deep recursion that is not a tail loop.
+  `EvalError::Trap`, which `apply` answers with no rerun; the engine was wasmtime 42.0.1's default, a 512 KiB Wasm
+  stack (now sized, last bullet); no test drives a deep recursion that is not a tail loop.
 - **An installed term answers wrongly, with no trap, once the allocation pointer wraps** (2026-12-21, on 57e207c1
   with no patch; runs `2026-12-21-wrapmain-build` and `2026-12-21-wrapmain-wrap`; term 4 of
   `docs/runs/2026-12-21/t5m_terms.txt`, rows in `docs/runs/2026-12-21/t5m_wrap.tsv`, the probe
@@ -139,3 +139,12 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   tree give the same outcome for all 1918 terms, 1390 `Accepted`. The pinned test compiles each term at the count
   it writes, so it does not exercise the engine's count, the least typed count of the j survey or the second
   attempt.
+- **The engine's Wasm stack limit follows the thread that builds it** (decision s1, 2026-12-21; `jit.rs#JitEngine::new`,
+  tests in `crates/tatic/src/jit/stack_tests.rs`; runs `2026-12-21-s1-red2`, `2026-12-21-s1-green`,
+  `2026-12-21-s1fix-red`, `2026-12-21-s1fix-full-tatic` and `2026-12-21-s1land-suite`). The limit is half the
+  thread's remaining stack and at least wasmtime's 512 KiB, so the depths above are those of an engine built with
+  little room. On a `CHECK_STACK` thread an exact self call that is not a tail call answers at 8,126,464 deep and
+  traps at 8,388,608 (one probe, about 16 bytes a level; other shapes not measured), and a diverging one traps
+  after about 1.4 s. `apply` from a thread with less room than the limit answers a trap before anything is cached
+  or run, compiled or not; an engine at the 512 KiB floor refuses no thread. Recursion through a name was not
+  remeasured (it needs the own-name spike).

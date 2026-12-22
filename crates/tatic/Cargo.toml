@@ -13,6 +13,7 @@ tatic-kernel.workspace = true
 tatic-wasm.workspace = true
 hashbrown.workspace = true
 mimalloc.workspace = true
+stacker.workspace = true
 wasmtime = "42.0.1"
 wat = "1.245.1"
 

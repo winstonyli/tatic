@@ -1,0 +1,100 @@
+//! The Wasm stack limit follows the thread the engine was built on (`JitEngine::new`): a compiled
+//! non-tail recursion reaches the depth `eval` does on a `CHECK_STACK` thread, a diverging one still
+//! traps, and a call from a thread with less room than the limit traps without calling.
+
+use super::*;
+use crate::lang::term::TermStore;
+use tatic_kernel::CHECK_STACK;
+
+const SELF_CALL: &str = "(rec f (n) (if (le n 0) 0 (add 1 (f (sub n 1)))))";
+
+fn on_big_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+    std::thread::Builder::new().stack_size(CHECK_STACK).spawn(f).unwrap().join().unwrap()
+}
+
+#[test]
+fn a_non_tail_self_recursion_reaches_eval_depth_on_a_check_stack_thread() {
+    on_big_thread(|| {
+        let mut s = TermStore::new();
+        let h = crate::support::samples::source(&mut s, SELF_CALL);
+        let mut jit = JitEngine::new();
+        let n = 200_000i64;
+        assert_eq!(jit.apply(&s, h, &[n]), Ok(n));
+        assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0));
+        assert_eq!(eval::apply_term(&s, h, &[n]), Ok(n));
+    });
+}
+
+/// Regression pin: a diverging compiled recursion is still a `Trap`, not a process abort. It asserts no time bound.
+#[test]
+fn a_diverging_non_tail_recursion_still_traps() {
+    on_big_thread(|| {
+        let mut s = TermStore::new();
+        // diverges only at n = 987654, so the verification samples (which `eval` would not survive) terminate
+        let h = crate::support::samples::source(&mut s, "(rec f (n) (if (le n 987653) 0 (if (le n 987654) (add 1 (f n)) 0)))");
+        let mut jit = JitEngine::new();
+        assert_eq!(jit.apply(&s, h, &[5]), Ok(0));
+        assert_eq!(jit.stats.compiled, 1);
+        assert_eq!(jit.apply(&s, h, &[987654]), Err(EvalError::Trap));
+    });
+}
+
+#[test]
+fn an_engine_built_on_a_big_thread_traps_without_calling_from_a_small_one() {
+    let (mut jit, s, h) = on_big_thread(|| {
+        let mut s = TermStore::new();
+        let h = crate::support::samples::source(&mut s, SELF_CALL);
+        let mut jit = JitEngine::new();
+        assert_eq!(jit.apply(&s, h, &[10]), Ok(10));
+        (jit, s, h)
+    });
+    let r = std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(move || jit.apply(&s, h, &[10]))
+        .unwrap()
+        .join()
+        .unwrap();
+    assert_eq!(r, Err(EvalError::Trap));
+}
+
+#[test]
+fn a_default_thread_still_answers_a_shallow_call() {
+    let mut s = TermStore::new();
+    let h = crate::support::samples::source(&mut s, SELF_CALL);
+    let mut jit = JitEngine::new();
+    assert_eq!(jit.apply(&s, h, &[100]), Ok(100));
+}
+
+fn on_small_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+    std::thread::Builder::new().stack_size(1 << 20).spawn(f).unwrap().join().unwrap()
+}
+
+#[test]
+fn a_first_call_from_a_small_thread_traps_and_caches_nothing() {
+    let (mut jit, s, h) = on_big_thread(|| {
+        let mut s = TermStore::new();
+        let h = crate::support::samples::source(&mut s, SELF_CALL);
+        (JitEngine::new(), s, h)
+    });
+    let (mut jit, s, r) = on_small_thread(move || {
+        let r = jit.apply(&s, h, &[10]);
+        (jit, s, r)
+    });
+    assert_eq!(r, Err(EvalError::Trap));
+    assert_eq!((jit.stats.compiled, jit.stats.interpreted, jit.stats.verification_failures), (0, 0, 0));
+    on_big_thread(move || {
+        assert_eq!(jit.apply(&s, h, &[10]), Ok(10));
+        assert_eq!((jit.stats.compiled, jit.stats.verification_failures), (1, 0));
+    });
+}
+
+#[test]
+fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+    on_small_thread(|| {
+        let mut s = TermStore::new();
+        let h = crate::support::samples::source(&mut s, SELF_CALL);
+        let mut jit = JitEngine::new();
+        assert_eq!(jit.apply(&s, h, &[10]), Ok(10));
+        assert_eq!(jit.stats.compiled, 1);
+    });
+}
