@@ -54,32 +54,111 @@ mod tests {
         assert_eq!(memory.data(&store)[second as usize + 59_999], 0xCD);
     }
 
-    /// A refused `memory.grow` (here a 2-page cap, standing in for the 4 GiB
-    /// edge) is dropped by the allocator, so `alloc` still returns a pointer,
-    /// but its block lies past the end of memory: a later access traps
-    /// instead of reading a wrong value. (Does not exercise the `i32` wrap
-    /// itself, which needs 4 GiB.)
-    #[test]
-    fn alloc_past_a_refused_grow_hands_out_an_out_of_bounds_block() {
-        let mut w = String::new();
-        w.push_str("(module\n");
-        emit_allocator(&mut w);
-        w.push_str("  (export \"alloc\" (func $alloc))\n");
-        w.push_str("  (export \"memory\" (memory 0))\n");
-        w.push_str(")\n");
-        let engine = wasmtime::Engine::default();
-        let module = wasmtime::Module::new(&engine, wat::parse_str(&w).unwrap()).unwrap();
-        let limits = wasmtime::StoreLimitsBuilder::new().memory_size(2 * PAGE_BYTES).build();
-        let mut store = wasmtime::Store::new(&engine, limits);
-        store.limiter(|l| l);
-        let instance = wasmtime::Instance::new(&mut store, &module, &[]).unwrap();
-        let alloc = instance.get_typed_func::<i32, i32>(&mut store, "alloc").unwrap();
-        let memory = instance.get_memory(&mut store, "memory").unwrap();
+    /// The allocator alone under wasmtime, with `$hp` and the memory exported so a test can set the pointer and read it back
+    /// (the header's text is unchanged: the exports are in this wrapper). `limit_pages` is a store limiter standing in for a
+    /// host that refuses a grow.
+    struct Rig {
+        store: wasmtime::Store<wasmtime::StoreLimits>,
+        alloc: wasmtime::TypedFunc<i32, i32>,
+        hp: wasmtime::Global,
+        memory: wasmtime::Memory,
+    }
 
-        let ok = alloc.call(&mut store, 100_000).unwrap(); // grows to 2 pages, allowed
-        assert!(ok as usize + 100_000 <= memory.data_size(&store));
-        let bad = alloc.call(&mut store, 100_000).unwrap(); // needs 4 pages, refused
-        assert_eq!(memory.size(&store), 2);
-        assert!(bad as usize + 100_000 > memory.data_size(&store), "block must lie out of bounds");
+    impl Rig {
+        fn new(limit_pages: Option<usize>) -> Rig {
+            let mut w = String::from("(module\n");
+            emit_allocator(&mut w);
+            w.push_str("  (export \"alloc\" (func $alloc))\n  (export \"hp\" (global $hp))\n  (export \"memory\" (memory 0))\n)\n");
+            let engine = wasmtime::Engine::default();
+            let module = wasmtime::Module::new(&engine, wat::parse_str(&w).unwrap()).unwrap();
+            let mut b = wasmtime::StoreLimitsBuilder::new();
+            if let Some(p) = limit_pages {
+                b = b.memory_size(p * PAGE_BYTES);
+            }
+            let mut store = wasmtime::Store::new(&engine, b.build());
+            store.limiter(|l| l);
+            let instance = wasmtime::Instance::new(&mut store, &module, &[]).unwrap();
+            Rig {
+                alloc: instance.get_typed_func(&mut store, "alloc").unwrap(),
+                hp: instance.get_global(&mut store, "hp").unwrap(),
+                memory: instance.get_memory(&mut store, "memory").unwrap(),
+                store,
+            }
+        }
+        /// `Ok(block)` or `Err(())` for a trap.
+        fn call(&mut self, n: u32) -> Result<u32, ()> {
+            self.alloc.call(&mut self.store, n as i32).map(|b| b as u32).map_err(|_| ())
+        }
+        fn hp(&mut self) -> u32 {
+            self.hp.get(&mut self.store).unwrap_i32() as u32
+        }
+        fn set_hp(&mut self, v: u32) {
+            self.hp.set(&mut self.store, wasmtime::Val::I32(v as i32)).unwrap();
+        }
+        fn pages(&self) -> u64 {
+            self.memory.size(&self.store)
+        }
+    }
+
+    /// The declared maximum, in pages and bytes: the allocator's `hp <= memory bytes <= CAP` invariant keeps every sum below
+    /// 2^32.
+    const CAP_PAGES: u64 = 65535;
+    const CAP: u32 = (CAP_PAGES as u32) * (PAGE_BYTES as u32);
+
+    /// A request wholly inside the space left is served without growing; one byte more grows by exactly one page.
+    #[test]
+    fn alloc_grows_by_exactly_the_pages_a_request_lacks() {
+        let mut r = Rig::new(None);
+        r.set_hp(65536 - 8);
+        assert_eq!(r.call(8), Ok(65536 - 8));
+        assert_eq!((r.hp(), r.pages()), (65536, 1), "an exact fit does not grow");
+        assert_eq!(r.call(1), Ok(65536));
+        assert_eq!((r.hp(), r.pages()), (65537, 2), "one byte more grows one page");
+        assert_eq!(r.call(0), Ok(65537));
+        assert_eq!((r.hp(), r.pages()), (65537, 2), "a zero request returns hp and changes nothing");
+        let mut r = Rig::new(None);
+        assert_eq!(r.call(100_000), Ok(0));
+        assert_eq!((r.hp(), r.pages()), (100_000, 2));
+    }
+
+    /// A grow the host refuses traps and leaves the pointer where it was (it used to be dropped, handing out a block past the
+    /// end of memory).
+    #[test]
+    fn alloc_traps_when_the_grow_is_refused() {
+        let mut r = Rig::new(Some(2));
+        assert_eq!(r.call(100_000), Ok(0)); // grows to 2 pages, allowed
+        assert_eq!((r.hp(), r.pages()), (100_000, 2));
+        assert_eq!(r.call(100_000), Err(()), "needs 4 pages, refused");
+        assert_eq!((r.hp(), r.pages()), (100_000, 2), "hp unchanged after the trap");
+        assert_eq!(r.call(8), Ok(100_000), "and the allocator still serves what fits");
+    }
+
+    /// 2^32 - 1 bytes asks for more than the declared maximum from any pointer: a trap, never a wrapped sum.
+    #[test]
+    fn alloc_of_the_largest_size_traps() {
+        let mut r = Rig::new(None);
+        assert_eq!(r.call(u32::MAX), Err(()));
+        assert_eq!((r.hp(), r.pages()), (0, 1));
+    }
+
+    /// The edge of the declared maximum: the memory grown from the host to 65535 pages and the pointer 8 bytes short of its
+    /// end. Commits 4 GiB, so ignored: run on any change to `emit_allocator`.
+    #[test]
+    #[ignore = "commits 4 GiB; run on any change to emit_allocator"]
+    fn alloc_at_the_declared_maximum_fits_exactly_then_traps() {
+        let mut r = Rig::new(None);
+        r.memory.grow(&mut r.store, CAP_PAGES - 1).unwrap();
+        assert_eq!(r.pages(), CAP_PAGES);
+        r.set_hp(CAP - 8);
+        assert_eq!(r.call(8), Ok(CAP - 8));
+        assert_eq!(r.hp(), CAP);
+        assert_eq!(r.call(1), Err(()), "no byte left: the grow past the maximum is refused");
+        assert_eq!(r.hp(), CAP, "hp unchanged after the trap");
+        r.set_hp(CAP - 8);
+        assert_eq!(r.call(16), Err(()), "16 bytes from 8 short of the end");
+        assert_eq!(r.hp(), CAP - 8);
+        assert_eq!(r.call(u32::MAX), Err(()));
+        assert_eq!(r.call(0), Ok(CAP - 8));
+        r.memory.data_mut(&mut r.store)[CAP as usize - 1] = 7; // the last byte is addressable
     }
 }

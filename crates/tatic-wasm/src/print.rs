@@ -176,45 +176,40 @@ pub fn header_text(alloc: bool) -> String {
     w
 }
 
-/// Emits a bump allocator: one page (64KiB) of linear memory, a mutable global `$hp` tracking the next free byte, and an
-/// `$alloc` function that hands out `$n` bytes at a time, growing the memory (via `memory.grow`) whenever `$hp` would run
-/// past the end of what's currently allocated. Never reclaimed: compiled instances are short-lived and per-call (see
+/// Emits a bump allocator: one page (64KiB) of linear memory declared with a maximum of 65535 pages, a mutable global `$hp`
+/// tracking the next free byte, and an `$alloc` function that hands out `$n` bytes at a time, growing the memory (via
+/// `memory.grow`) when fewer than `$n` bytes remain. Never reclaimed: compiled instances are short-lived and per-call (see
 /// `jit.rs`). The lowering emits it only when something allocates (a combinator with a non-empty environment).
+///
+/// The claim, for any `$n` as an unsigned 32-bit number: `$alloc` returns a block wholly inside the memory, disjoint from
+/// every earlier block since `$hp` was last reset to 0, or traps. It holds because `$hp <= memory bytes <= 65535 * 65536 <
+/// 2^32` always (the maximum is declared, and the grow's result is tested), so the space left, `memory bytes - $hp`, never
+/// wraps; the request is compared with it, never added to `$hp` before the test; and a refused grow is `unreachable`. The
+/// pointer moves only after the block is secured, so a trap leaves it where it was.
 pub fn emit_allocator(w: &mut String) {
     fn line(w: &mut String, indent: usize, s: &str) {
         w.push_str(&" ".repeat(indent));
         w.push_str(s);
         w.push('\n');
     }
-    w.push_str("  (memory 1)\n");
+    w.push_str("  (memory 1 65535)\n");
     w.push_str("  (global $hp (mut i32) (i32.const 0))\n");
     w.push_str("  (func $alloc (param $n i32) (result i32)\n");
     w.push_str("    (local $base i32)\n");
-    w.push_str("    (local $need i32)\n");
-    for l in ["global.get $hp", "local.set $base", "local.get $base", "local.get $n", "i32.add", "local.set $need"] {
-        line(w, 4, l);
-    }
-    // Grow if $need would exceed the current memory size in bytes.
-    for l in ["local.get $need", "memory.size"] {
+    w.push_str("    (local $avail i32)\n");
+    for l in ["global.get $hp", "local.set $base", "memory.size"] {
         line(w, 4, l);
     }
     line(w, 4, &format!("i32.const {PAGE_BYTES}"));
-    for l in ["i32.mul", "i32.gt_u", "if"] {
+    // avail = memory bytes - base
+    for l in ["i32.mul", "local.get $base", "i32.sub", "local.set $avail", "local.get $n", "local.get $avail", "i32.gt_u", "if"] {
         line(w, 4, l);
     }
-    // pages_needed = ceil(($need - current_bytes) / PAGE_BYTES)
-    for l in ["local.get $need", "memory.size"] {
+    // pages = ((n - avail - 1) >> 16) + 1: the fewest whole pages that cover the shortfall; a grow past the maximum is -1
+    for l in ["local.get $n", "local.get $avail", "i32.sub", "i32.const 1", "i32.sub", "i32.const 16", "i32.shr_u", "i32.const 1", "i32.add", "memory.grow", "i32.const -1", "i32.eq", "if", "unreachable", "end"] {
         line(w, 6, l);
     }
-    line(w, 6, &format!("i32.const {PAGE_BYTES}"));
-    for l in ["i32.mul", "i32.sub", "i32.const 65535", "i32.add"] {
-        line(w, 6, l);
-    }
-    line(w, 6, &format!("i32.const {PAGE_BYTES}"));
-    for l in ["i32.div_u", "memory.grow", "drop"] {
-        line(w, 6, l);
-    }
-    for l in ["end", "local.get $need", "global.set $hp", "local.get $base"] {
+    for l in ["end", "local.get $base", "local.get $n", "i32.add", "global.set $hp", "local.get $base"] {
         line(w, 4, l);
     }
     w.push_str("  )\n");

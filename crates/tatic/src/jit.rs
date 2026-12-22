@@ -45,6 +45,8 @@ pub(crate) mod lower_wat;
 mod op_table_tests;
 #[cfg(test)]
 mod over_application_tests;
+#[cfg(test)]
+mod memory_cap_tests;
 pub(crate) mod shape;
 pub mod specialise;
 #[cfg(test)]

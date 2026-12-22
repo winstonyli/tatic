@@ -1,34 +1,40 @@
 (module
-  (memory 1)
+  (memory 1 65535)
   (global $hp (mut i32) (i32.const 0))
   (func $alloc (param $n i32) (result i32)
     (local $base i32)
-    (local $need i32)
+    (local $avail i32)
     global.get $hp
     local.set $base
-    local.get $base
-    local.get $n
-    i32.add
-    local.set $need
-    local.get $need
     memory.size
     i32.const 65536
     i32.mul
+    local.get $base
+    i32.sub
+    local.set $avail
+    local.get $n
+    local.get $avail
     i32.gt_u
     if
-      local.get $need
-      memory.size
-      i32.const 65536
-      i32.mul
+      local.get $n
+      local.get $avail
       i32.sub
-      i32.const 65535
+      i32.const 1
+      i32.sub
+      i32.const 16
+      i32.shr_u
+      i32.const 1
       i32.add
-      i32.const 65536
-      i32.div_u
       memory.grow
-      drop
+      i32.const -1
+      i32.eq
+      if
+      unreachable
+      end
     end
-    local.get $need
+    local.get $base
+    local.get $n
+    i32.add
     global.set $hp
     local.get $base
   )
