@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # The applied entry: implementation plan
@@ -11,8 +11,7 @@ status: draft
 caches every outcome at `(h, n)`, and deletes z1's second attempt and e3's skip once the typed family shows they take
 no verdict.
 
-**Architecture:** the spec's design (`spec_check::applied`, one driver taking the count, a cache keyed by term and
-count); tests that edit the entry's code use one helper beside `with_entry` (decision r1).
+**Architecture:** the spec's design; tests that edit the entry's code use one helper beside `with_entry` (r1).
 
 **Spec (binding):** `docs/superpowers/specs/2026-12-21-applied-entry-design.md` (one source, decision m1; r1 in its
 Costs). This plan adds no design beyond the rulings marked "Ruling" below. Findings: `docs/tier-cycle/`, "The applied
@@ -37,6 +36,7 @@ entry (2026-12-21)" (the spike bullets) and "The fold step (2026-12-11)" (i3). E
   this plan are LF).
 - Before each commit: `bash scripts/check/all.sh` prints `all: ok`; `git add <explicit paths>` and `docs/runs.md`
   (the wrapper's rows); `git diff --cached --stat`; the message ends with the session's attribution line. Never push, tag or bump.
+- A task starts from a clean tree (`git status --short` is empty): the stop rules' `git checkout` assume it.
 - Size: split `jit/tests.rs` (953) or `jit/compile/tests.rs` (920) to a sibling if `wc -l` reads over 990 after Task 3.
 - A count where a test has no call in hand: `crate::jit::shape::peel(s, h).map_or(0, |p| p.0)` (spec, Costs). Ruling:
   the integration tests cannot reach `peel` (`pub(crate)`): `tests/golden_wat.rs` passes each sample's written count as
@@ -49,7 +49,7 @@ The spec's "End-state fit" table (`Stats::specialised`, `Compiled::specialised`,
 these deltas: `body_pos` in `testing/ins_mutate.rs` beside `with_record`, replacing the entry-position addressing of
 the tests Tasks 2 and 3 list and deleting `loop_form.rs`'s local `with_code`; the cache's `call_compiled` loses its
 `debug_assert`; `PARKED.md` also loses "An entry that is a `Rec` is no longer installed". Guard: none added; the count is a required parameter of both drivers (a
-compile without one does not build) and the engine calls only `compile_specialised` (`jit.rs:195`).
+compile without one does not build) and the engine calls only `compile_specialised` (in `try_install`; cite by symbol, lines move).
 
 ### Task 1: `spec_check::applied`, the trusted constructor
 
@@ -132,15 +132,18 @@ and `README.md`, the goldens `crates/tatic/tests/golden/typed_family.txt`,
   `a_term_with_nothing_to_specialise_compiles_exactly_as_try_compile_does`; also asserting `ins_mutate::body_pos` is
   the callee of the wrapper, not `entry_pos`, and on the chain row equals it; `body_pos`'s negative cases on edited
   fragments); an entry answering a function at its call's count (arity 2, term not `h`); a chain called short
-  (`(lam (x y) (add x y))` at 1: arity 2, the engine's decline); a count of 0 on a closed term the specialiser leaves
+  (`(lam (x y) (add x y))` at 1: arity 2, the engine's decline); an entry answering a function with a `Rec`-short
+  term, `(lam (x) (REC x))` with `an_entry_that_returns_a_rec_called_short..`'s `REC` (a plain nested lambda hashes to the chain); a count of 0 on a closed term the specialiser leaves
   alone (an `App(Rec, Lit)` of arity 0: term `h`); an open term at 1 (`Err(Outside(Open))`); and a root `Rec`
   padded to tree size `16385 - 3n` (declines; `16384 - 3n` compiles; spec, Costs; a padding helper local to the test,
-  as `doubling` gives powers of two only). `jit/specialise/tests.rs`:
+  as `doubling` gives powers of two only; padding that depends on variables, or the specialiser folds it; not run: a
+  mismatch is reported). `jit/specialise/tests.rs`:
   `the_applied_term_of_an_entry_is_typed_whenever_the_entry_is` (two entries answering a function: `well_typed` at 2
   holds of `h`, of `applied(h, 2)` and of its specialised term). `jit/tests.rs`:
   `a_call_at_another_count_is_declined_at_that_count_only` (factorial at 0 args: `NotCompilable` at `(fact, 0)` and the
   interpreter's answer; then `[5]` installs; `is_kernel_verified(fact, 1)` and not at 0; `stats.compiled == 1`; and
-  `(lam (x) ((rec f (a b) ..) (add x 1)))` at 2 agrees with `eval`, installs, and is not verified at 1). Delete
+  `(lam (x) ((rec f (a b) ..) (add x 1)))` at 2 agrees with `eval`, installs, and is not verified at 1; never run, a
+  failure of that one assert is reported, not a reason to revert). Delete
   `a_mismatched_arg_count_does_not_poison_the_cache_and_is_served_by_the_interpreter`. Run `cargo test -p tatic -j 6
   --lib -- each_kind_of_entry the_applied_term_of_an_entry jit::tests`. Expected: build errors on the new arities.
 - [ ] Implement the driver, `compile_candidate`'s owned store, `compile_expanded`'s returns (`term:` its `c.store`
@@ -156,8 +159,8 @@ and `README.md`, the goldens `crates/tatic/tests/golden/typed_family.txt`,
   `c.specialised.unwrap_or((s, h))` and `map_or((&s, h), ..)` read `c.term`; `specialised.is_none()` reads `c.term.1
   == h`, `is_some()` reads `!=`; `stats.specialised` leaves every tuple it is in. Ruling, the readers whose meaning
   moves: `compile_fuzz.rs`'s "compiled from h'" counter and its assert message (line 537) count `c.term.1 != h` (floor `SEEDS / 10` holds);
-  `replay.rs`'s form cell is `source` when `c.term.1 == h`, else `specialised` (its comment at line 93 names the
-  deleted column); `BaseRow::specialised` goes with the stat; `tests/golden_wat.rs` gains a written-count field in its
+  `replay.rs`'s form cell is `source` when `c.term.1 == h`, else `specialised` (its comment at line 93 cites BASELINE's
+  "`specialised: 1`", reworded with the cell); `gate/tests/gate.rs#compiled(build)` has no count parameter: it passes `peel`'s; `BaseRow::specialised` goes with the stat; `tests/golden_wat.rs` gains a written-count field in its
   sample table, and its two `c.specialised.is_some()` asserts (lines 102, 140) read `c.term.1 != h`;
   `typed_family.rs#outcome` computes `n` as the least of `0..=6` with `well_typed(&s, h, n)` (i3's `count` column),
   panics where none is or `frag.arity != n` (a golden label for neither), else answers the gate's verdict on
@@ -187,7 +190,7 @@ and `README.md`, the goldens `crates/tatic/tests/golden/typed_family.txt`,
   `check_frag` and `with_record` (its entry no longer forwards, so not through `check`); the two oversized-term tests
   (`a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`, `step1_capture_mutants_are_rejected`)
   read `$c0` at position 1, the one the new module gives it (os_failures.txt's dump): their `position 0` text becomes
-  `position 1`, the rest of each assert kept; `modules.rs#swapped_call_indices_are_rejected` skips `entry_pos` in its swap loop where
+  `position 1`, as are their `records()[0]` and `with_record(.., 0, ..)`, the rest of each assert kept; `modules.rs#swapped_call_indices_are_rejected` skips `entry_pos` in its swap loop where
   `body_pos != entry_pos` (the swapped wrapper meets Pairing first and would mask the Walk layer of the loop and callee
   records: none weakened; inference, not run, that Walk then holds) and gains one row swapping the wrapper's own calls, at
   Pairing; `#call_site_mutants_are_rejected` re-records layers and totals from one run, only where the wrapper site is
@@ -229,12 +232,14 @@ and `README.md`, the goldens `crates/tatic/tests/golden/typed_family.txt`,
 - [ ] `docs/proven.md`: a section before "An expanded term ..." on the applied term (spec, "What is trusted", third
   bullet; the parenthetical is this plan's own sketch, not the spec's: a copied value keeps the constraints its source met, a dropped one drops its own, a condition made constant
   types the taken arm), citing the specialise test; in "What's actually proven", the `h ≡ h'` line gains "from `applied(h, n)` at `n` arguments (`spec_check.rs`'s header)"; its `is_kernel_verified` line and
-  `docs/benchmarks.md:42`'s gain the count.
+  `docs/benchmarks.md:42`'s gain the count; grep `docs/proven.md`'s other install-claim sentences (lines 195-251) and
+  `docs/related-work/18-a-mismatched-call-arity-could-permanently-poison-the-jit.md` (its cache-poisoning story now
+  holds per count) for the old key and the "specialised" install form, and fix each hit.
 - [ ] `docs/TOUR.md` step 5: `compile_specialised` compiles the call
   `crates/tatic/src/verify/spec_check.rs#applied` (an open term declines), the expansion as today (no task name or date in the TOUR); steps 2
   (the term's identity and, with the call's count, the cache key), 3 (a hit at `(h, n)` calls, a decline interprets), 4
   (every decline cached at its count) and 7 (the arity and type check at the call's count); the glossary: "CacheEntry"
-  (per term and count), "Installation gate" and a line "Applied term". `README.md`: the compile paragraph names the call
+  (per term and count), "Installation gate" and a line "Applied term"; step 3 keeps its `has_wasm_room` sentence. `README.md`: the compile paragraph names the call
   as the source, in one clause; identical terms share one cache entry per call count. `bash scripts/check/tour_check.sh`.
 - [ ] Whole suite (`-Kind gate -Name applied-t3-suite`), bins' tests included. Expected: `0 failed` on every binary,
   the 41 pinned verdicts and installs unchanged (`BASELINE`'s `installs` and `compiled` columns did not move);
@@ -296,4 +301,5 @@ applied-entry spec and this plan (front matter `status: done`). The self-ref spe
 ## Assumptions and unverified
 
 - os_failures.txt holds each test's first failing assertion only: a converted test may fail further down, so each is
-  run alone after its conversion. `factorial_in_the_pointer_layout_is_accepted` (a Direct wrapper calling a Pointer loop record, `Accepted`) is a new shape, not run: a `Rejected` is reported, not loosened. The b2 templates are not rerun on the built source (j3, a probe, and the family).
+  run alone after its conversion. Left unrun by design: the mutant layers after the `body_pos` conversion, the
+  `swapped_call_indices` layers and `pointer_called_directly` on factorial. `factorial_in_the_pointer_layout_is_accepted` (a Direct wrapper calling a Pointer loop record, `Accepted`) is a new shape, not run: a `Rejected` is reported, not loosened. The b2 templates are not rerun on the built source (j3, a probe, and the family).

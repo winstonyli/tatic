@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # The applied entry: a term is compiled as its call
