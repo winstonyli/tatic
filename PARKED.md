@@ -369,30 +369,27 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 - **Guard Bit sites** — what: carry the row's domain at Bit (comparison) sites as at Word sites. Why parked: every Bit
   row is total today, so the guard would always be taken. Trigger: the first partial Bit row (`tatic-wasm/src/wasm.rs#wasm_rows_are_closed_and_typed` fails on one). Evidence:
   `tatic-wasm/src/machine.rs#interp` (its `binop` guards only Word rows), verified 2026-11-13. Status: parked.
-- **Allocator bounds and the 32-bit allocation pointer** (v0.12 step 3) — what: out of memory is outside the proof.
-  `$alloc` drops `memory.grow`'s result, so a refused grow goes unnoticed and the next store past the memory traps;
-  wasm's allocation pointer is an `i32` and wraps past 2^32 with no test: a record that straddles 2^32 traps, and when
-  the allocations end exactly at 2^32 the next record lands on address 0, over a live one, and an installed term
-  answers wrongly with no trap (measured on a tail loop of 2^29 or more iterations that carries a closure, 2026-12-21). So a
-  trap is no answer, but a wrap can be a wrong one (when the allocations end exactly at 2^32 and a record from before is read again); the abstract memory `Mem al nx ld st` has no bound. Why parked: no target allocates near the limit
-  (a synthetic loop does: "A tail loop never frees what it allocates", below).
-  Trigger: met for the wrap (a wrong answer is installed); held for the user's decision on the fix (the options and
-  the memory-cap spike are in the evidence's section, "A memory cap of 65535 pages turns the wrap into a trap"). Evidence:
-  `docs/tier-cycle/`, "The applied entry (2026-12-21)"; `crates/tatic-wasm/src/print.rs#emit_allocator`; `docs/proven.md`, "What's actually proven, and what
-  isn't", verified 2026-12-21. Status: held for the user's decision on the fix.
+- **Allocator bounds and the 32-bit allocation pointer** (v0.12 step 3) — what: `$alloc`'s claim (a block wholly inside a
+  memory of at most 65535 pages, disjoint from every earlier block of the run, or a trap) is tested, not proved, and the
+  abstract memory `Mem al nx ld st` has no bound, so the statement does not say a run fits. The wrap of the `i32` pointer
+  and the dropped grow result are closed (2026-12-22). Why parked: a trap is no answer, and no target allocates near the
+  limit (a synthetic loop does: "A tail loop never frees what it allocates", below). Trigger: a wrong value from a run
+  that allocates near 65535 pages (none seen), or a spec that wants the statement to carry memory laws. Evidence:
+  `docs/tier-cycle/`, "The applied entry (2026-12-21)", its bullet "The allocator tests the remaining space";
+  `crates/tatic-wasm/src/print.rs#emit_allocator`; `docs/proven.md`, "What's actually proven, and what isn't", verified
+  2026-12-22. Status: parked.
 - **A tail loop never frees what it allocates** (2026-12-12) — what: compiled code bump-allocates a closure's
   environment (`crates/tatic/src/jit/lower_wat.rs#push_closure_env`, `crates/tatic-wasm/src/print.rs#emit_allocator`)
   and nothing frees it until the host zeroes the pointer before the next top-level call (`jit.rs#invoke`), so a
   tail loop that builds a capturing closure each iteration, one that escapes as a value, holds it until it returns
   (read from the code; only the curried loop was run), and the curried form of a
   call builds one record for each argument past the first. An installed module that runs out answers a trap and is
-  not retried in the interpreter; the gate and the samples do not see it (a trap is no answer, though a wrap past 2^32 can be a wrong one, see the entry above; the abstract
-  memory has no bound). Options, by end state: keep closure calls flat (done where the reading can, by
+  not retried in the interpreter; the gate and the samples do not see it (a trap is no answer; the abstract
+  memory has no bound, see the entry above). Options, by end state: keep closure calls flat (done where the reading can, by
   `docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`: a call the reading gives one argument
   at a time still builds a record for each argument past the first); release to a mark at a tail loop's back-edge when no argument can point above it (adds rows and replaces
-  "each allocation is fresh" in the trusted model; the IR carries no types to decide it); check the grow and rerun
-  a memory trap in the interpreter (additive; the rows and the statement keep their meaning, but the allocator's
-  text, which the gate compares, changes). Why parked: the only loops known to reach it are
+  "each allocation is fresh" in the trusted model; the IR carries no types to decide it); rerun
+  a memory trap in the interpreter (additive; the rows and the statement keep their meaning). Why parked: the only loops known to reach it are
   synthetic. Trigger: a census, test or mined term that traps in the JIT and finishes interpreted. Evidence: `docs/tier-cycle/`, "The fold step
   (2026-12-11)" (run `2026-12-12-c2-flat-call-worth-2`: a memory fault at the 4 GiB end, 200 million iterations),
   read 2026-12-12; that the interpreter stays bounded on that curried loop is from reading `lang/eval.rs`, not a run (a closure

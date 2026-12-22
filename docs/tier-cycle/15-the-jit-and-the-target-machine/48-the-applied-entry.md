@@ -238,3 +238,24 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   86 the compiled term is a rewrite of the applied term, so the second attempt was probably never reached on them
   (not counted). Four are typed at no count and are `Accepted` by the gate here; the engine declines them as
   ill-typed. Only the compile and the gate were run, not the engine's install.
+- **The allocator tests the remaining space** (w1, 2026-12-22, decision w1; `print.rs#emit_allocator` declares
+  `(memory 1 65535)`, compares the request with `memory.size * 65536 - $hp` and traps (`unreachable`) when
+  `memory.grow` answers -1; five WAT goldens move, only the memory line and the allocator body). It holds for any
+  `u32` request because `$hp <= memory bytes <= 65535 * 65536 < 2^32`, so the space left never wraps and the sum
+  `$hp + n` is formed only after the test. The boundary tests (`jit/lower_wat/templates.rs`) were written first. RED
+  on the old allocator (run `2026-12-22-w1-red`, 3 failed of 6): a refused grow (the old text handed out a block past
+  the end), `alloc(2^32 - 1)` (it returned 0; that it grew to 4 GiB is inferred), and the edge test (at `hp` = cap, `alloc(1)` grew a
+  further page instead of trapping). GREEN on the new text (`2026-12-22-w1-green`, 6 of 6, 0.27 s, peak commit
+  4358 MB with the build; the edge test commits 4 GiB, so it is ignored: run on any change to `emit_allocator`):
+  `hp` = cap - 8: `alloc(8)` returns cap - 8 and leaves `hp` = cap; `alloc(1)` then traps; `hp` = cap - 8,
+  `alloc(16)` traps and `alloc(2^32 - 1)` traps, `hp` unchanged each time; on a 1-page memory `alloc(100000)` returns 0
+  and leaves 2 pages, `alloc(0)` returns `hp`, an exact fit at 65536 - 8 does not grow and one more byte grows exactly
+  one page; a store limiter of 2 pages makes the second `alloc(100000)` trap with `hp` unchanged. At term level
+  (`jit/memory_cap_tests.rs`, ignored, run `2026-12-22-w1-term`, 2 of 2, 38.9 s, peak commit 4422 MB): term 4 of
+  `docs/runs/2026-12-21/t5m_terms.txt` answers 576443159177871359 at 536,862,719 and is `Err(Trap)` at 536,862,720 and
+  at 2^29 (where the old text answered wrongly); term 5 answers its closed form at 268,431,359 and traps at
+  268,431,360; a small call on the same engine answers rightly after each trap (the cached instance holds 65535
+  pages and `hp` is reset). Whole suite `cargo test -p tatic -p tatic-wasm` (run `2026-12-22-w1-suite`): 534 passed, 0
+  failed, the census and work goldens unmoved. Executed instructions on a call that does not grow, counted from the
+  text: 16 before, 18 now. Still open: the instance claim is tested, not proved, and the abstract memory has no bound
+  (`PARKED.md`, "Allocator bounds and the 32-bit allocation pointer").

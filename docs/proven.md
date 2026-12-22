@@ -104,10 +104,12 @@ What counts as "a theorem covering every input" (reported by `JitEngine::is_kern
     `EnvAccess` only picks the layout the reading predicts, which the walk checks against the machine's, so a wrong
     value yields `Rejected` or `NotCovered`, never `Accepted` (guards: `gate/tests/capturing.rs`,
     `gate/tests/gate_mutants.rs#step3_memory_mutants_are_rejected`);
-  - out of memory is outside the proof: `$alloc` drops `memory.grow`'s result, so a refused grow goes unnoticed and the
-    next store past the memory traps, and the 32-bit allocation pointer wraps with no test: a run that allocates
-    2^32 bytes in all can answer wrongly, when the total ends exactly there and an earlier record is read again (`PARKED.md`, "Allocator bounds and the
-    32-bit allocation pointer");
+  - out of memory: `$alloc` returns a block wholly inside a memory of at most 65535 pages (declared `(memory 1 65535)`),
+    disjoint from every earlier block of the run, or traps, and a trapping run answers no value (a refused grow is
+    `unreachable`; the space left is compared with the request, the request is never added to the pointer first). That
+    is outside the proof: it is a claim about the instance, tested at the declared maximum and at term level
+    (`jit/lower_wat/templates.rs`, `jit/memory_cap_tests.rs`), and the abstract memory `Mem al nx ld st` has no bound, so
+    the statement does not say a run fits (`PARKED.md`, "Allocator bounds and the 32-bit allocation pointer");
   - the body printer, `Ins` to WAT one-to-one (guard: the golden WAT),
     with no position rule: every `Call` prints `call` (a tail self call
     reaches the printer already in the loop form, `local.set`s then `Br`
