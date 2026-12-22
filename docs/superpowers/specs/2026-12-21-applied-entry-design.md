@@ -87,7 +87,7 @@ a check that a compiler-built term is `h` applied to `n` binders is no smaller t
 
 - **One source** (this spec; no surveyed design states the install claim this way): always the applied term. The
   own-name design (`docs/superpowers/specs/2026-12-19-self-ref-design.md`, unbuilt) then needs no rule for the
-  entry.
+  entry beyond the reading's one test (`Slots::var` declines the entry's own name as `OwnName`).
 - **Two sources**: `h` when it writes its `n` binders, the applied term otherwise. Cheaper and the same verdicts
   (j survey), at the price of a binder test and, with own names, of a retry or a source test to pick the applied
   term for a root `Rec`. A root-kind test in place of the binder test has one source's costs and keeps a test.

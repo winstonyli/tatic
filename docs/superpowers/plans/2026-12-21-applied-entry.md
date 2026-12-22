@@ -4,458 +4,296 @@ status: draft
 
 # The applied entry: implementation plan
 
-**Stale since 2026-12-21:** written for two sources; the spec is one source. Not to be executed before its rewrite,
-which waits on `PARKED.md`, "An entry that is a `Rec` is no longer installed".
+> **For agentic workers:** REQUIRED SUB-SKILL: superpowers:executing-plans (the tasks share one interface change and
+> run in order). Steps use checkbox (`- [ ]`) syntax. A step marked **STOP** ends the run until the user chooses.
 
-**Goal:** The engine compiles a term for calls of `n` arguments from the call itself, `applied(h, n)`, wherever `h`
-writes another count, so an entry that answers a function installs with no new step kind.
+**Goal:** The engine compiles a term `h` for calls of `n` arguments from the call itself, `applied(h, n)`, always,
+caches every outcome at `(h, n)`, and deletes z1's second attempt and e3's skip once the typed family shows they take
+no verdict.
 
-**Architecture:** A trusted constructor `spec_check::applied` builds `\w1 .. wn. h w1 .. wn`; the one pipeline driver
-(`compile_specialised_why`) takes the count and starts from `h` or from that term; the engine caches every outcome at
-`(h, n)`. z1's second attempt and e3's skip are deleted once a rerun shows no verdict class moves.
+**Architecture:** the spec's design (`spec_check::applied`, one driver taking the count, a cache keyed by term and
+count); tests that edit the entry's code use one helper beside `with_entry` (decision r1).
 
-**Spec:** `docs/superpowers/specs/2026-12-21-applied-entry-design.md` (binding; this plan adds no design). Measurement
-is at the level of the family's `outcome` (compile, typing, gate), as the spec says: the engine cannot run the family,
-whose terms may loop on `verify`'s samples.
+**Spec (binding):** `docs/superpowers/specs/2026-12-21-applied-entry-design.md` (one source, decision m1; r1 in its
+Costs). This plan adds no design beyond the rulings marked "Ruling" below. Findings: `docs/tier-cycle/`, "The applied
+entry (2026-12-21)" (the spike bullets) and "The fold step (2026-12-11)" (i3). Evidence for the test conversions:
+`docs/runs/2026-12-21/os_failures.txt` (29 failures by class, first assertion of each only) and
+`docs/runs/2026-12-21/patches/one_source_p1_loop_form.patch` (the loop form's tests, converted and run).
 
 ## Global Constraints
 
-- Precondition: the spec, the i3 records (`docs/runs/2026-12-21/`, their `docs/runs.md` rows, the i3 bullet of
-  `47-the-fold-step.md`, the `PARKED.md` edit) and this plan are committed before Task 1 starts.
-- Cargo: `CARGO_TARGET_DIR="$LOCALAPPDATA/cargo-targets/tatic-grouping"`, `-j 6`, no other cargo on that dir at once.
-- Runs over a minute go through `~/.claude/runs/run.ps1` per RUNS.md (`-Detach`, plus a watcher on `run.json`): the
-  pinned family takes five to eight minutes, the whole suite about nine with a cold build.
-- `bash scripts/check/all.sh` prints `all: ok` before each commit; explicit pathspecs, attribution per the harness's
-  reminder; never push, tag or merge.
-- Size facts that place files: `jit/tests.rs` has 953 lines and `jit/compile/tests.rs` 920 (limit 1000);
-  `47-the-fold-step.md` has 1975 (limit 2000). `crates/` `.rs`, `PARKED.md` and `docs/proven.md` are CRLF,
-  `docs/TOUR.md` and `README.md` LF: edits keep each file's endings.
-
-## Review Focus
-
-Input classes no other step exercises; each is pinned by the named test.
-
-1. A call of zero arguments to a term of positive count: `applied(h, 0)` is `h`; the decline is cached at `(h, 0)`
-   only (Task 1 `applied_at_zero_is_the_term_and_an_open_term_has_none`; Task 3
-   `a_call_at_another_count_is_declined_at_that_count_only`).
-2. An open term at a count it does not write: `applied` is `None`, the driver compiles `h`, declines, no `BadTrace`
-   (Task 1, same test; Task 2 `an_open_term_is_compiled_as_itself_at_any_count`).
-3. A root `Rec` at its own count, which is its inner term's `Abs` count, not `peel_abs` of the `Rec` (0): the source is
-   `h` (Task 2 `the_source_is_h_at_its_own_count_and_the_call_otherwise`, row 2).
-4. A call with fewer arguments than `h` writes: the compile succeeds at `h`'s count, never `n`; the engine caches
-   `NotCompilable` at `(h, n)` and never calls the Wasm function with the wrong signature (Task 2 row 5; Task 3
-   `a_call_with_fewer_arguments_than_h_writes_is_cached_at_its_count`, a positive count below `h`'s).
-5. An applied source the specialiser leaves as it stands (head a `Rec`, no step): the unreduced fallback still returns
-   `specialised: Some` with the applied term, so the gate never proves `h` there (Task 2
-   `an_applied_source_with_no_step_returns_itself_as_the_term_compiled`).
+- Prelude: `cd "C:/Users/Winston Li/Documents/GitHub/tatic/.claude/worktrees/next-f"`. Cargo uses this worktree's own
+  `CARGO_TARGET_DIR=%LOCALAPPDATA%\cargo-targets\tatic-applied` (`tatic-grouping` is the earlier plan's: not ours) and
+  `-j 6`; delete the dir when Task 5 lands. Check the log for `Compiling tatic` before trusting a test count, and
+  `(Get-PSDrive C).Free/1GB` (stop under 5) before the first build.
+- Every cargo run goes through `run.ps1` (RUNS.md: `-Kind <kind> -Name applied-<task>-<what> -Affinity CFF -Command
+  'set "CARGO_TARGET_DIR=%LOCALAPPDATA%\cargo-targets\tatic-applied" && <cargo ...>'`, not timed). Per step: a targeted
+  `cargo test -p tatic -j 6 --lib -- <filter>` (`-Kind probe`). At named points only: the whole `--lib`, the whole
+  suite `cargo test -p tatic -j 6` (about 5 min warm, `-Kind gate`) and the typed family `cargo test -p tatic -j 6
+  --lib -- --ignored the_typed_family_is_answered_as_pinned` (5 to 8 min, `-Kind sweep`). Detached runs get a watcher.
+- Edit with the Edit tool, keeping each file's endings, read per file from the `w/` column of `git ls-files --eol` (`PARKED.md`,
+  `README.md`, `ROADMAP.md`, `docs/proven.md`, `docs/benchmarks.md` and most `crates/` `.rs` files are CRLF; 17 `.rs` files, among them `gate_mutants.rs`,
+  `loop_form.rs`, `modules.rs`, `gate_shapes.rs` and `tests/compile_fuzz.rs`, `docs/TOUR.md`, the goldens, the spec and
+  this plan are LF).
+- Before each commit: `bash scripts/check/all.sh` prints `all: ok`; `git add <explicit paths>` and `docs/runs.md`
+  (the wrapper's rows); `git diff --cached --stat`; the message ends with the session's attribution line. Never push, tag or bump.
+- Size: split `jit/tests.rs` (953) or `jit/compile/tests.rs` (920) to a sibling if `wc -l` reads over 990 after Task 3.
+- A count where a test has no call in hand: `crate::jit::shape::peel(s, h).map_or(0, |p| p.0)` (spec, Costs). Ruling:
+  the integration tests cannot reach `peel` (`pub(crate)`): `tests/golden_wat.rs` passes each sample's written count as
+  a literal, `tests/compile_fuzz.rs` the generator's `arity` or the `args.len()` it applies with.
+- "The term compiled is `h`" is a hash comparison, `c.term.1 == h`: a store's hashes are content hashes.
 
 ## End-state fit
 
-| Change | Target location | Replaces | Deletes |
-|---|---|---|---|
-| `applied`, its header paragraph | `verify/spec_check.rs`; tests in `verify/spec_check/tests.rs` | nothing | nothing |
-| the count, `own_count`, the choice of source, the claim's doc | `jit/compile.rs`; tests in `jit/compile/tests.rs` | starting from `h` always | nothing |
-| βv typing lemma | `docs/proven.md`; test in `jit/specialise/tests.rs` | nothing | nothing |
-| the family's outcome at its least typed count; the b2 table | `gate/tests/typed_family.rs`, its golden, `docs/runs/2026-12-21/b2_applied.tsv` | the own-count outcome | the "not typed at its count" branch |
-| cache key `(h, n)`, `try_install -> Result<(), CacheEntry>`, `is_kernel_verified(h, n)` | `jit.rs`; tests in `jit/tests.rs` | the mismatch branch and its test | `CacheEntry::Compiled::arity`, `apply`'s arity guard, `call_compiled`'s `debug_assert`, the `Option` in the error |
-| z1's second attempt, e3's skip | `compile.rs#compile_expanded` | nothing | its second half and doc; its test is rewritten |
-| flow steps 2, 3, 4, 5, 7, glossary "Installation gate"; the compile step and cache key lines | `docs/TOUR.md`; `README.md` | the count-mismatch, source and second-attempt sentences | nothing |
-| both parked entries | `PARKED.md` | one `decided against` line for eta at the entry | both |
-| the findings | `docs/tier-cycle/15-the-jit-and-the-target-machine/48-the-applied-entry.md` (appended) | nothing | nothing |
-
-Tests go into the existing test files; each stays under 1000 lines after its task's own deletions (`jit/tests.rs`: 953
-less a 33-line test plus about 45; `jit/compile/tests.rs`: 920 plus about 45), so no new test file; `wc -l` confirms,
-and a `*_tests.rs` sibling is the fallback only if `size_check` fails.
-
-Order: the constructor before its one caller; the compiler and the golden before the engine, which consumes the count;
-the deletion after the golden and the b2 table, so its rerun checks that nothing moves; the closing docs last.
+The spec's "End-state fit" table (`Stats::specialised`, `Compiled::specialised`, z1's attempt and e3's skip go), plus
+these deltas: `body_pos` in `testing/ins_mutate.rs` beside `with_record`, replacing the entry-position addressing of
+the tests Tasks 2 and 3 list and deleting `loop_form.rs`'s local `with_code`; the cache's `call_compiled` loses its
+`debug_assert`; `PARKED.md` also loses "An entry that is a `Rec` is no longer installed". Guard: none added; the count is a required parameter of both drivers (a
+compile without one does not build) and the engine calls only `compile_specialised` (`jit.rs:195`).
 
 ### Task 1: `spec_check::applied`, the trusted constructor
 
-**Files:** Modify `crates/tatic/src/verify/spec_check.rs`, `verify/spec_check/tests.rs`, the spec's and this plan's
-front matter (`status: active`). **Produces** `pub fn applied(store: &TermStore, h: Hash, n: usize) -> Option<(TermStore, Hash)>`.
+**Files:** `crates/tatic/src/verify/spec_check.rs`, `crates/tatic/src/verify/spec_check/tests.rs`; front matter of the
+spec and this plan (`status: active`).
 
-- [ ] Tests, appended to `spec_check/tests.rs`:
+**Interfaces:** `pub fn applied(store: &TermStore, h: Hash, n: usize) -> Option<(TermStore, Hash)>`, after `check`:
+`None` when `has_free_var(store, h, 0, ..)`; else `copy` into a fresh store, `n` applications to `Var(n-1) .. Var(0)`,
+`n` `Abs`, unshifted (the body of `docs/runs/2026-12-21/patches/one_source.patch`'s hunk, which compiled and ran).
 
-```rust
-/// `applied(h, n)` is `\w1 .. wn. h w1 .. wn` in a store of its own and answers what `h` answers at `n` arguments,
-/// a failure included: a lambda called short, an entry answering a function, a root `Rec`, a division.
-#[test]
-fn applied_is_the_call_closed_over_its_arguments() {
-    use crate::lang::eval::apply_term;
-    use crate::support::samples::source;
-    let rec = "((rec f (a b) (if (le a 0) b (f (sub a 1) (add b a)))) x)";
-    for (src, n) in [
-        ("(lam (a b) (sub a b))".to_string(), 2),
-        ("(lam (a b) (sub a b))".to_string(), 1),
-        (format!("(lam (x) {rec})"), 2),
-        ("(rec f (a) (if (le a 0) 0 (f (sub a 1))))".to_string(), 1),
-        ("(lam (x) (div 1 x))".to_string(), 1),
-    ] {
-        let mut s = TermStore::new();
-        let h = source(&mut s, &src);
-        let (st, a) = applied(&s, h, n).expect("a closed term");
-        let w: Vec<String> = (1..=n).map(|i| format!("w{i}")).collect();
-        let want = source(&mut TermStore::new(), &format!("(lam ({}) ({src} {}))", w.join(" "), w.join(" ")));
-        assert_eq!(a, want, "{src} at {n}");
-        for args in [[0, 0], [3, -1], [-2, 5]] {
-            assert_eq!(apply_term(&st, a, &args[..n]), apply_term(&s, h, &args[..n]), "{src} at {args:?}");
-        }
-    }
-}
+- [ ] Tests first, appended to `spec_check/tests.rs`: `applied_is_the_call_closed_over_its_arguments` (for a chain at
+  its count and called short, an entry answering a function, a root `Rec`, a division: the term equals the parsed
+  `(lam (w1 .. wn) (SRC w1 .. wn))`, and `apply_term` on it equals `apply_term` on `h` for three argument vectors,
+  errors included); `applied_at_zero_is_the_term_and_an_open_term_has_none` (`applied(h, 0)` is `h` by hash; `\. Var 1`
+  is `None` at 0, 1 and 2).
+- [ ] Run `cargo test -p tatic -j 6 --lib -- verify::spec_check`. Expected: build error, ``cannot find function
+  `applied` ``.
+- [ ] Implement; the header paragraph after the η paragraph is the spec's "The design" paragraph. Rerun. Expected:
+  `test result: ok`, the two new tests and the independence test (`spec_check.rs` imports only `lang::term`) passed.
+- [ ] Commit the four files and `docs/runs.md`: `spec_check: applied, the call closed over its arguments`.
 
-/// At zero arguments the call is the term; an open term has no applied form (the new binders would capture it).
-#[test]
-fn applied_at_zero_is_the_term_and_an_open_term_has_none() {
-    let mut s = TermStore::new();
-    let h = crate::support::samples::source(&mut s, "(lam (x) (add x 1))");
-    assert_eq!(applied(&s, h, 0).map(|(_, a)| a), Some(h));
-    let v1 = s.var(1);
-    let open = s.abs(v1);
-    for n in 0..3 {
-        assert!(applied(&s, open, n).is_none(), "n = {n}");
-    }
-}
-```
+### Task 2: `body_pos`, on today's driver
 
-- [ ] Implement after `check` (trusted code, in full):
+**Files:** `crates/tatic/src/testing/ins_mutate.rs`, `gate_mutants.rs`, `loop_form.rs`, `gate.rs` and `capturing.rs` under
+`crates/tatic/src/gate/tests/`, `crates/tatic/src/jit/tests.rs`.
 
-```rust
-/// `\w1 .. wn. h w1 .. wn` in a store of its own, the source the pipeline compiles for calls of `h` at `n` arguments
-/// (the header's argument). `None` when `h` is open: the new binders would capture its free variables, which `check`
-/// cannot see. A closed `h` goes under the binders unshifted.
-pub fn applied(store: &TermStore, h: Hash, n: usize) -> Option<(TermStore, Hash)> {
-    if has_free_var(store, h, 0, &mut HashMap::new()) {
-        return None;
-    }
-    let mut s = TermStore::new();
-    let mut t = copy(store, &mut s, h, &mut HashMap::new());
-    // The outermost application takes the first argument, `Var(n - 1)`.
-    for i in (0..n).rev() {
-        let w = s.var(u32::try_from(i).ok()?);
-        t = s.app(t, w);
-    }
-    for _ in 0..n {
-        t = s.abs(t);
-    }
-    Some((s, t))
-}
-```
+**Interfaces:** `pub(crate) fn body_pos(frag: &CompiledFragment) -> usize`: the `p` of an entry whose code is exactly
+`local.get 0 .. local.get (width-1)` (width at least 1) in order then `Call(p)`, else `frag.entry_pos`. Ruling: named for what it returns
+in every module (the p1 patch's local `loop_pos` names the case it was written for), and exact where the p1 patch
+accepted any `local.get`s: the wrapper forwards in order (os_failures.txt shows `[get 0, get 1, Call(0)]`).
 
-- [ ] Header paragraph, after the η paragraph (before "The source must be closed"): an install at `n` arguments
-  claims that for every `a1 .. an` the code answers what `eval::apply_term(h, [a1 .. an])` answers. For a closed `h`,
-  `apply_term(applied(h, n), a)` and `apply_term(h, a)` are the same `Result` for every `a` of length `n`: the first
-  binds the `wi`, then evaluates `h` and applies it to each in order, which is what `apply_term` does with `h`. The
-  two are not equal in every context (`applied(h, 1)` is a closure where `h` may fail or loop): `applied` is a proof
-  device, never evaluated, and its claim holds at `n` arguments only.
-- [ ] Run `cargo test -p tatic -j 6 --lib spec_check` (`run.ps1`). Expected: `0 failed`, the two new tests and the
-  independence test (`spec_check.rs` imports only `lang::term`) among them.
-- [ ] `all.sh`; commit the four files: `spec_check: applied, the call closed over its arguments`.
+- [ ] First, run the filter of the Run step below and note its passed count (the baseline).
+- [ ] Implement beside `with_record`, comparing with `Ins::get(i)` and `Ins::Call(p)` by equality or pattern (a literal
+  `Ins::Row { .. }` outside `machine.rs` trips `ins_row_check`, a pattern naming both `local.get` and `local.set`
+  trips `frame_slot_check`). Its wrapper branch has no subject until Task 3, whose tests pin both branches and the
+  negative cases (gets out of order, an extra instruction, width 0: `entry_pos`); here every routed subject's
+  `body_pos` equals its `entry_pos`: check it by a temporary `assert_eq!` in `check`, `code_of` and `at_each_site`,
+  run, remove. Each conversion keeps its own "the mutant changed the body" assert.
+- [ ] Route through it, with a fragment's record read as `frag.records()[p]` and edited by `with_record(frag, p, ..)`:
+  - `gate_mutants.rs`: `check`, `code_of` and `at_each_site` (whose self call is `Call(p)`, not `Call(0)`).
+  - `loop_form.rs`: the p1 patch's hunks with `body_pos` for its `loop_pos` (`run`, `callee_of`; `with_code` goes).
+  - `gate.rs`: `covered_code_with_an_unreadable_line_or_ill_formed_is_rejected_and_not_installed` and
+    `extra_calls_in_covered_code_are_rejected_not_uncovered` (its `Call(entry)` becomes `Call(p)`).
+  - `capturing.rs`: `a_width_zero_pointer_record_fails_the_width_check` (factorial's body record).
+  - `jit/tests.rs`: `the_gates_verdict_is_final_for_covered_terms`.
+  Ruling: the two tests that pass either way edit factorial's entry (r1), and left alone would edit the wrapper
+  unnoticed. Tests that edit a root `Rec` through `unspecialised` (`gate_mutants.rs`'s `looped`, found by search) stay
+  on the written module: the support stays under r1, not a kept second driver.
+- [ ] Run `cargo test -p tatic -j 6 --lib -- gate::tests::gate_mutants gate::tests::loop_form gate::tests::gate
+  gate::tests::capturing jit::tests::the_gates_verdict`. Expected: `0 failed`, the baseline's passed count, every
+  mutant at its recorded layer (the five lambda subjects of `the_six` are inferred to hold their body in the entry).
+  A moved count or layer: `git checkout` the task's files (not `docs/runs.md`), report.
+- [ ] Commit (with `docs/runs.md`): `tests: address the record holding the body through ins_mutate::body_pos`.
 
-### Task 2: The compiler takes the count; the family at its least typed count
+### Task 3: The pipeline takes the call's count, and the cache is keyed by term and count
 
-**Files:** Modify `jit/compile.rs` (`own_count`, both drivers, the docs of `Compiled::specialised` and
-`compile_specialised`), `jit.rs` (`try_install`'s one call: `compile_specialised(terms, h, compile::own_count(terms, h))`, today's
-behaviour, since the cache is keyed by `h` until Task 3),
-`jit/compile/tests.rs` and `jit/specialise/tests.rs` (append), `gate/tests/typed_family.rs`,
-`tests/golden/typed_family.txt`, `docs/proven.md`, `docs/TOUR.md` step 5, `README.md` (the compile-step paragraph),
-`docs/tier-cycle/15-the-jit-and-the-target-machine/48-the-applied-entry.md` (the section exists, with the surveys'
-bullets: append). Create `docs/runs/2026-12-21/b2_applied.tsv`. Migrate every caller of `compile_specialised(_why)`:
-`gate/tests/{baseline,gate,gate_mutants,held_out,replay,typed_family}.rs`, `jit/compile/tests.rs`, `jit/tests.rs`,
-`jit/specialise/tests.rs`, `verify/decompile/tests.rs`, `tests/compile_fuzz.rs`, `tests/golden_wat.rs`.
+**Files:** `crates/tatic/src/jit/compile.rs`, `crates/tatic/src/jit.rs` (module doc steps 1 and 3, `CacheEntry`,
+`JitEngine::cache`, `apply`, `compile_verify_and_apply`, `try_install` and its typing comment, `prove_install`'s doc,
+`is_kernel_verified`, `call_compiled`, the `Stats::specialised` field and its count), every caller of the two drivers,
+of `is_kernel_verified` and every reader of `specialised` (`baseline.rs`, `gate.rs`, `gate_mutants.rs`, `held_out.rs`,
+`replay.rs`, `typed_family.rs`, `capturing.rs` and `modules.rs` under `gate/tests/`; `jit/compile/tests.rs`,
+`jit/tests.rs`, `jit/specialise/tests.rs`, `verify/decompile/tests.rs`, `lang/syntax/tests.rs`, `bin/demo.rs`,
+`bin/repl.rs`, `tests/compile_fuzz.rs`, `tests/golden_wat.rs`; `testing/fuzz_gen.rs`'s two comments), `docs/TOUR.md`
+and `README.md`, the goldens `crates/tatic/tests/golden/typed_family.txt`,
+`crates/tatic/tests/golden/gate_work_census.txt` and three `_specialised.wat`, `docs/proven.md`, `docs/benchmarks.md`.
 
-**Produces** `pub fn own_count(store: &TermStore, h: Hash) -> usize`,
-`pub fn compile_specialised(store, h, n: usize) -> Option<Compiled>`,
-`pub fn compile_specialised_why(store, h, n: usize) -> Result<Compiled, Decline>`; `compile_candidate` is unchanged.
+**Interfaces:**
+- `pub struct Compiled { pub frag: CompiledFragment, pub term: (TermStore, Hash) }`: the store and term compiled,
+  `applied(h, n)` or a checked rewrite of it, always the gate's proof term.
+- Both drivers take `n: usize` after `h`; `compile_specialised_why` is `applied` or `Err(Decline::Outside(Why::Open))`,
+  then `let sp = specialise(&s, a); compile_candidate(s, a, sp)` (spec, Interface).
+- `fn compile_candidate(store: TermStore, ..)` takes the store by value (`TermStore` is not `Clone`) so its last arm
+  returns `term: (store, h)`; its two test callers rebuild the corpus term for their later `try_compile`.
+- `jit.rs`: (spec, Interface) `try_install` returns `Result<(), CacheEntry>`, calls `compile_specialised(terms, h,
+  nargs)` and proves `c.term`; `CacheEntry::Compiled { func, _module, hp_global }`.
 
-- [ ] `own_count` is the plan's choice: the driver needs the count `h` writes, and the corpus loops of the integration
-  tests have no per-term count and cannot reach `shape::peel` (`pub(crate)`). It is `peel(store, h).map_or(0, |p| p.0)`
-  (a root `Rec` with no inner `Abs` is 0); add `peel` to `compile.rs`'s `shape::{.., peel_at}` import. The driver
-  (trusted, as it is to call `check`):
+- [ ] Tests first. `jit/compile/tests.rs`: `each_kind_of_entry_compiles_from_its_call`, one row per kind, each
+  asserting `frag.arity` and the term compiled: a chain at its count (term `h`, WAT equal to `try_compile(h)`'s); a
+  root `Rec` (term `applied(h, 1)`, an empty trace, WAT equal to `try_compile` of it, replacing
+  `a_term_with_nothing_to_specialise_compiles_exactly_as_try_compile_does`; also asserting `ins_mutate::body_pos` is
+  the callee of the wrapper, not `entry_pos`, and on the chain row equals it; `body_pos`'s negative cases on edited
+  fragments); an entry answering a function at its call's count (arity 2, term not `h`); a chain called short
+  (`(lam (x y) (add x y))` at 1: arity 2, the engine's decline); a count of 0 on a closed term the specialiser leaves
+  alone (an `App(Rec, Lit)` of arity 0: term `h`); an open term at 1 (`Err(Outside(Open))`); and a root `Rec`
+  padded to tree size `16385 - 3n` (declines; `16384 - 3n` compiles; spec, Costs; a padding helper local to the test,
+  as `doubling` gives powers of two only). `jit/specialise/tests.rs`:
+  `the_applied_term_of_an_entry_is_typed_whenever_the_entry_is` (two entries answering a function: `well_typed` at 2
+  holds of `h`, of `applied(h, 2)` and of its specialised term). `jit/tests.rs`:
+  `a_call_at_another_count_is_declined_at_that_count_only` (factorial at 0 args: `NotCompilable` at `(fact, 0)` and the
+  interpreter's answer; then `[5]` installs; `is_kernel_verified(fact, 1)` and not at 0; `stats.compiled == 1`; and
+  `(lam (x) ((rec f (a b) ..) (add x 1)))` at 2 agrees with `eval`, installs, and is not verified at 1). Delete
+  `a_mismatched_arg_count_does_not_poison_the_cache_and_is_served_by_the_interpreter`. Run `cargo test -p tatic -j 6
+  --lib -- each_kind_of_entry the_applied_term_of_an_entry jit::tests`. Expected: build errors on the new arities.
+- [ ] Implement the driver, `compile_candidate`'s owned store, `compile_expanded`'s returns (`term:` its `c.store`
+  or `sp.store`), `Compiled`'s doc and the claim in `compile_specialised`'s doc: `applied(h, n)` answers what `h`
+  answers at `n` arguments (`spec_check.rs`'s header), then at most three checked traces from it, as today. The cache:
+  `apply` looks up `(h, args.len())` (a `Compiled` calls, a decline interprets, a miss goes on);
+  `compile_verify_and_apply` counts and caches every `Err`; `try_install`: `NotCompilable` for no compile or `frag.arity
+  != n`, then `well_typed(terms, h, n)`, instantiate, `verify(.., n)`, `prove_install` on `c.term`; `call_compiled`
+  loses its assert. Comments: the typing check is on `h` at the call's count, the compiled term having the same type
+  there (`docs/proven.md`).
+- [ ] Migrate mechanically: each call passes a count (the `apply`'s, else `peel`'s, per Global Constraints; the repl's
+  call and its tests: 0; the demo: each of its calls'); `is_kernel_verified` gains the same count;
+  `c.specialised.unwrap_or((s, h))` and `map_or((&s, h), ..)` read `c.term`; `specialised.is_none()` reads `c.term.1
+  == h`, `is_some()` reads `!=`; `stats.specialised` leaves every tuple it is in. Ruling, the readers whose meaning
+  moves: `compile_fuzz.rs`'s "compiled from h'" counter and its assert message (line 537) count `c.term.1 != h` (floor `SEEDS / 10` holds);
+  `replay.rs`'s form cell is `source` when `c.term.1 == h`, else `specialised` (its comment at line 93 names the
+  deleted column); `BaseRow::specialised` goes with the stat; `tests/golden_wat.rs` gains a written-count field in its
+  sample table, and its two `c.specialised.is_some()` asserts (lines 102, 140) read `c.term.1 != h`;
+  `typed_family.rs#outcome` computes `n` as the least of `0..=6` with `well_typed(&s, h, n)` (i3's `count` column),
+  panics where none is or `frag.arity != n` (a golden label for neither), else answers the gate's verdict on
+  `c.term`; the "not typed at its count" branch goes. The `stats.specialised` asserts at `jit/tests.rs:78,112,617,628,813`
+  become `c.term.1 != h` where a `c` is in hand, else go (their "installed from a rewrite" coverage is
+  `each_kind_of_entry`'s).
+- [ ] Debug builds never compile `a_trace_the_checker_rejects_falls_back_to_h_and_is_counted_in_release`
+  (`cfg(not(debug_assertions))`, reads `c.specialised`, calls `compile_candidate` then `try_compile(&s, h)`): migrate it
+  too (rebuild the term for `try_compile`, as `compile_candidate` now owns its store), then `cargo test -p tatic -j 6
+  --release --lib --no-run` (`-Kind probe`; a cold release build with wasmtime, duration unmeasured, inference: over
+  10 min; re-check C: free space first and `peak_commit_mb` in `run.json` against the 12 GB cap) must build.
+- [ ] Run `cargo test -p tatic -j 6 --lib`. Expected: the three new tests pass, and every failure is one of
+  os_failures.txt's 29 less Task 2's 11; any other failure: **STOP**, `git checkout` the task's files and report it.
+- [ ] Convert class (a), asserting the term compiled where the old test asserted "as written":
+  `compiled_nested` and `the_mixed_arity_closure_loop_installs_nested_through_the_gate` assert `c.term.1 == h` (their
+  subjects are lambdas, bar the closed `mixed_arity_closure_loop` at count 0, none a root `Rec`; the applied spine
+  contracting back to `h` is an inference from j2's 1189 identical modules, a row where it does not is a finding,
+  reported, not loosened); `a_checked_specialisation_that_does_not_compile_falls_back_to_h` becomes
+  `..._falls_back_to_the_applied_term` (term `applied(h, 1)`, WAT `try_compile` of it);
+  `an_oversized_source_compiles_without_consulting_the_checker` asserts the term is `applied(h, n)` (confirms the
+  spike's inference that it is compiled unspecialised).
+- [ ] Convert what needs the new module: `capturing.rs#pointer_called_directly` takes `build: &dyn Fn(&mut TermStore)
+  -> Hash` (the record `p` the entry's one `Call` targets, read from the unmodified fragment before any edit, to the `Pointer` layout, the env word at the entry's call into it; not `body_pos`: the let-bound entry has width 0, so `body_pos` is `entry_pos`, and the spliced wrapper no longer forwards; its three callers pass
+  `tc::let_bound_factorial_10`, and `gate_mutants.rs`'s `&pointer_called_directly` subject becomes a closure
+  `&|| pointer_called_directly(&tc::let_bound_factorial_10)`); `factorial_in_the_pointer_layout_is_accepted` is `pointer_called_directly(&factorial)`
+  `Accepted`; `step1_capture_mutants_are_rejected`'s factorial arm builds the same and edits that record `p` (the one with the `Pointer` layout; never `body_pos` of the spliced fragment) with
+  `check_frag` and `with_record` (its entry no longer forwards, so not through `check`); the two oversized-term tests
+  (`a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`, `step1_capture_mutants_are_rejected`)
+  read `$c0` at position 1, the one the new module gives it (os_failures.txt's dump): their `position 0` text becomes
+  `position 1`, the rest of each assert kept; `modules.rs#swapped_call_indices_are_rejected` skips `entry_pos` in its swap loop where
+  `body_pos != entry_pos` (the swapped wrapper meets Pairing first and would mask the Walk layer of the loop and callee
+  records: none weakened; inference, not run, that Walk then holds) and gains one row swapping the wrapper's own calls, at
+  Pairing; `#call_site_mutants_are_rejected` re-records layers and totals from one run, only where the wrapper site is
+  the one mutated, as its comment says they were. Ruling (round 4; `site_mutants` retargets every site to every position, wrapper included): a wrong callee that
+  is the wrapper (`entry_pos`, where `body_pos != entry_pos`) closes a call cycle, `NotCovered` not `Rejected`
+  (os_failures.txt: `tail_recursive_loop_with_pap`, site 0 in position 0 -> `Call(2)`), so `site_mutants` skips it,
+  its comment saying why; every other mutant stays `Rejected` and none is weakened. Read `wrapper site -> itself` as
+  the same cycle (inference, not run); a mutant that is neither `Rejected` nor that cycle is a finding, reported.
+- [ ] Run the converted tests alone (`--lib -- <their names>`). Expected: `0 failed`.
+- [ ] Goldens, each reviewed against `git diff` before staging:
+  (`UPDATE_GOLDEN=1` reaches cargo as `-Command 'set "UPDATE_GOLDEN=1" && set "CARGO_TARGET_DIR=..." && cargo ..'`.)
+  - `--test golden_wat` with it: exactly the three root-`Rec` files move (`partial_application_loop_`,
+    `capturing_closure_loop_` and `tail_recursive_loop_with_pap_producing_root_self_call_arg_specialised.wat`).
+  - `--lib -- census_gate_work` with it: exactly the 15 rows of os_failures.txt (14 root `Rec`s and
+    `oversized_source_with_a_shrinking_step`), all up.
+  - `--lib -- --ignored --nocapture print_baseline_rows print_membership_rows`, pasted into `BASELINE` and `MEMBERSHIP`:
+    in `BASELINE` the `specialised` column goes and `tree` (of the compiled term) moves for the root-`Rec` rows (`3n`
+    nodes, `n` its binders, for a row not specialised before, so `gcd`'s 15 reads 21 and the oversized row 8196 to 8199; a row that was moves by another amount: the pasted output decides), its doc comment loses "`specialised`"; in `MEMBERSHIP` exactly the
+    five root `Rec` rows go `single_entry: false`.
+  - The typed family with it, `-- --ignored the_typed_family_is_answered_as_pinned` (`-Kind sweep`). The golden moves
+    because of the count the test passes, not the driver: the test calls `compile_specialised_why` per term, and
+    `typed_family.rs#outcome` now passes the least typed count (above) where today's golden is each term's `peel`
+    count. Compiled at its own `peel` count, the one-source spike gives all 1918 outcomes identical to today's (runs
+    `2026-12-21-osfam-control` and `2026-12-21-osfam-spike`): 1390 `Accepted`, 228 `Kind`, 146 `ShortRec`, 128
+    `OwnName`, 19 `CmpValue`, 4 `Width`, 3 over the work budget (today's tally, in the file before this step).
+    `git diff crates/tatic/tests/golden/typed_family.txt` gives exactly (i3's tally, section "The fold step
+    (2026-12-11)"; 1737 is also section 48's count without the own-name spike):
 
-```rust
-pub fn compile_specialised_why(store: &TermStore, h: Hash, n: usize) -> Result<Compiled, Decline> {
-    if own_count(store, h) != n {
-        if let Some((s, a)) = crate::verify::spec_check::applied(store, h, n) {
-            let c = compile_candidate(&s, a, crate::jit::specialise::specialise(&s, a))?;
-            return Ok(Compiled { specialised: Some(c.specialised.unwrap_or((s, a))), frag: c.frag });
-        }
-    }
-    compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
-}
-```
+    ```
+    1918 distinct of 2000 draws
+    1737	Accepted
+    3	NotCovered: over the work budget of N
+    25	declined Outside(CmpValue)
+    138	declined Outside(OwnName)
+    15	declined Outside(ShortRec)
+    ```
 
-  `compile_specialised` is `compile_specialised_why(..).ok()`. `Compiled::specialised`'s doc: `Some((store, t))` when
-  the fragment was compiled from a term other than `h` (`applied(h, n)` or a checked rewrite of it or of `h`), `None`
-  only when from `h`. The claim in `compile_specialised`'s doc gains its first link: the source is `h` or `applied(h,
-  n)`, which answers what `h` answers at `n` arguments (`spec_check.rs`'s header; not kernel-checked).
-- [ ] Migrate callers: a call that names one term passes a literal count (the arity the test asserts, or its `apply`'s
-  argument count); only loops over a corpus (the census replay, the fuzzers, a golden loop, the helpers
-  `jit/tests.rs#compiled_nested`, `#compiled_from_the_expansion` and `jit/compile/tests.rs#compile_pipeline`) pass
-  `own_count(s, h)`. `an_entry_that_returns_a_rec_called_short_on_values_takes_the_binders_left` passes 1 (Task 4
-  rewrites it).
-- [ ] Tests, appended to `jit/compile/tests.rs` (grep first that the names are free):
-
-```rust
-const SHORT_X: &str = "(lam (x) ((rec f (a b) (if (le a 0) b (f (sub a 1) (add b a)))) x))";
-const SHORT_CALL: &str = "(lam (x) ((rec f (a b) (if (le a 0) b (f (sub a 1) (add b a)))) (add x 1)))";
-/// A root `Rec` of one binder answering one of two lambdas: called at two, its applied term has no redex.
-const NO_STEP: &str = "(rec f (a) (if (le a 0) (lam (b) (add b 1)) (lam (b) (add b 2))))";
-
-/// The source is `h` where `h` writes the call's count (a root `Rec`'s own count is its inner term's), else the call.
-#[test]
-fn the_source_is_h_at_its_own_count_and_the_call_otherwise() {
-    // (source, count, own count, compiled arity)
-    let rows = [
-        ("(lam (x) (add x 1))", 1, 1, 1),
-        ("(rec f (a) (if (le a 0) 0 (f (sub a 1))))", 1, 1, 1),
-        (SHORT_X, 2, 1, 2),
-        (SHORT_CALL, 2, 1, 2),
-        ("(lam (x y) (add x y))", 1, 2, 2),
-    ];
-    for (src, n, own, arity) in rows {
-        let mut s = TermStore::new();
-        let h = source(&mut s, src);
-        assert_eq!(own_count(&s, h), own, "{src}");
-        let c = compile_specialised_why(&s, h, n).unwrap_or_else(|d| panic!("{src} at {n}: {d:?}"));
-        assert_eq!(c.frag.arity, arity, "{src} at {n}");
-        if own == n {
-            assert!(c.specialised.is_none(), "{src}");
-            assert_eq!(c.frag.wat(), try_compile(&s, h).expect("compiles as written").wat(), "{src}");
-        } else {
-            // `t == h` is expected when `h` writes more binders than the call passes (`\w. (\x y. M) w` contracts
-            // back to `h`), and only then.
-            let (_, t) = c.specialised.as_ref().expect("compiled from the applied term");
-            assert_eq!(*t == h, own > n, "{src}");
-        }
-    }
-}
-
-/// An applied source the specialiser leaves as it stands still returns the term compiled. That `NO_STEP` compiles
-/// at arity 2 is an inference (`shape.rs#classify` makes a `Rec` head with enough arguments a `CombinatorCall`), not
-/// measured: run this row first. If it declines, assert the decline here and pin the fallback on the first other row
-/// above whose applied term has an empty trace.
-#[test]
-fn an_applied_source_with_no_step_returns_itself_as_the_term_compiled() {
-    let mut s = TermStore::new();
-    let h = source(&mut s, NO_STEP);
-    let (st, a) = crate::verify::spec_check::applied(&s, h, 2).expect("closed");
-    assert!(crate::jit::specialise::specialise(&st, a).trace.is_empty());
-    let c = compile_specialised_why(&s, h, 2).expect("compiles");
-    assert_eq!(c.specialised.map(|(_, t)| t), Some(a));
-}
-
-/// An open term has no applied form: compiled as written at any count and declined, with no `BadTrace`.
-#[test]
-fn an_open_term_is_compiled_as_itself_at_any_count() {
-    let mut s = TermStore::new();
-    let v1 = s.var(1);
-    let open = s.abs(v1);
-    for n in 0..3 {
-        assert!(compile_specialised_why(&s, open, n).is_err(), "n = {n}");
-    }
-}
-```
-
-  and in `jit/specialise/tests.rs`:
-
-```rust
-/// βv keeps the applied term of an entry typed whenever the entry is (`docs/proven.md`, "The applied term is typed at
-/// its count whenever its entry is"): typed at its count before and after `specialise`.
-#[test]
-fn the_applied_term_of_an_entry_is_typed_whenever_the_entry_is() {
-    use crate::verify::typing::well_typed;
-    let rec = "(rec f (a b) (if (le a 0) b (f (sub a 1) (add b a))))";
-    for src in [format!("(lam (x) ({rec} x))"), format!("(lam (x) ({rec} (add x 1)))")] {
-        let mut s = TermStore::new();
-        let h = crate::support::samples::source(&mut s, &src);
-        let (st, a) = crate::verify::spec_check::applied(&s, h, 2).unwrap();
-        let sp = specialise(&st, a);
-        assert!(well_typed(&s, h, 2).is_some() && well_typed(&st, a, 2).is_some(), "{src}");
-        assert!(!sp.trace.is_empty() && well_typed(&sp.store, sp.term, 2).is_some(), "{src}");
-    }
-}
-```
-
-- [ ] `typed_family.rs#outcome(src)`: `n` is the least of `0..=6` with `well_typed(&s, h, n)` `Some` (none: the answer is
-  `untyped`; the family test asserts it never occurs, beside its `declined Bug` assert: the family is typed by
-  construction, d2). Then `compile_specialised_why(&s, h, n)`: `Err` is `declined {why:?}`; a fragment of arity other
-  than `n` is `compiled at another count`; else the gate's verdict as today. The "not typed at its count" branch goes;
-  the doc says the answer is what the engine would install for a call of that count, before instantiation and samples.
-  The b2 probe is a temporary edit, never committed (as `docs/runs/2026-12-21/scripts/i3_ed.py` is; its script is
-  recorded beside it as `b2a_ed.py`, with a header, and reverted with git after each use): an ignored test
-  `the_b2_templates_are_answered` that prints `B2<TAB>name<TAB>outcome(source)` for each of the 86 rows of
-  `docs/runs/2026-12-21/b2_templates.tsv` (the 30 templates z1 took and the 56 it left as they were; name in column
-  1, source in the last).
-- [ ] In one `run.sh` (`run.ps1 -Kind gate`, the probe applied for it): `UPDATE_GOLDEN=1 cargo test -p tatic -j 6 --lib -- --ignored
-  the_typed_family_is_answered_as_pinned`; `cargo test -p tatic -j 6 --lib -- --ignored --nocapture
-  the_b2_templates_are_answered`; `cargo test -p tatic -j 6`. Expected: the suite `0 failed`, no other golden moved (a
-  test whose term is called at a count it does not write may now install where it was interpreted: that is the
-  design's effect, so update its assertion and name it in the commit message; fewer installs, or another golden moved:
-  stop and report); and `git diff crates/tatic/tests/golden/typed_family.txt` is exactly (i3's tally under the same
-  source; the old golden has 1390 `Accepted`):
-
-```
-1918 distinct of 2000 draws
-1737	Accepted
-3	NotCovered: over the work budget of N
-25	declined Outside(CmpValue)
-138	declined Outside(OwnName)
-15	declined Outside(ShortRec)
-```
-
-  Any other line, a `compiled at another count` included, is a finding: `git checkout -- crates/tatic/tests/golden/typed_family.txt`,
-  stop and report. Save the b2 rows as `docs/runs/2026-12-21/b2_applied.tsv` (`grep -a '^B2' <raw>/out.log | cut -f2-`).
-- [ ] `docs/proven.md`: section `### The applied term is typed at its count whenever its entry is` before "An expanded
-  term ...": `applied(h, n)` has type `Int^n -> Int` whenever `h` has; βv keeps it because a copied value keeps the
-  constraints the source's value met, a dropped value drops its constraints (a subset), and a condition made constant
-  types the taken arm only (a subset, as for the fold step); the converse is not needed (the gate types `h` at `n`).
-  Cite the specialise test. In "What's actually proven", the `h ≡ h'` line gains "or `applied(h, n)` at `n` arguments
-  (`spec_check.rs`'s header)".
-- [ ] `docs/TOUR.md` step 5: `compile_specialised` takes the call's count and starts from `h` when `h` writes that many
-  binders (or is open), else from `crates/tatic/src/verify/spec_check.rs#applied`, the call closed over its arguments;
-  the rest as it stands. `README.md`'s compile-step paragraph: the same in one clause.
-- [ ] Append to the findings section: the golden's move (1390 to 1737 and the tally above), the b2 table by
-  outcome, run ids, Task 4's stop rule.
-- [ ] `all.sh`; commit all files above and `docs/runs.md`:
-  `compile: the pipeline takes the call's count and starts from the applied term where h writes another`.
-
-### Task 3: The engine keys its cache by term and count
-
-**Files:** Modify `jit.rs` (module doc steps 1 and 3, `CacheEntry`, `Stats::specialised`'s doc, `JitEngine::cache`,
-`apply`, `compile_verify_and_apply`, `try_install`, `prove_install`'s doc, `is_kernel_verified`, `call_compiled`),
-`jit/tests.rs` (delete `a_mismatched_arg_count_does_not_poison_the_cache_and_is_served_by_the_interpreter`; add the
-tests below), `docs/TOUR.md` (step 2's "the JIT cache key", steps 3, 4, 7, glossary "Installation gate"), `README.md`
-(the "one cache key" line), `docs/proven.md` (the `is_kernel_verified` lines). Migrate every caller of
-`is_kernel_verified` (`bin/demo.rs`, `bin/repl.rs`, `jit/tests.rs`, `jit/compile/tests.rs`, `jit/specialise/tests.rs`,
-`lang/syntax/tests.rs`, `tests/compile_fuzz.rs`): each passes the argument count of the `apply` call before it (the
-repl and its tests pass 0).
-
-**Produces** `cache: HashMap<(Hash, usize), CacheEntry>`,
-`fn try_install(&mut self, terms: &TermStore, h: Hash, n: usize) -> Result<(), CacheEntry>`,
-`pub fn is_kernel_verified(&self, h: Hash, n: usize) -> bool`; `CacheEntry::Compiled` without `arity`.
-
-- [ ] Tests, appended to `jit/tests.rs` (`use super::*` reaches the private cache; `source` and `factorial` are imported):
-
-```rust
-/// A call at a count `h` is not installed at is cached as a decline at that count only.
-#[test]
-fn a_call_at_another_count_is_declined_at_that_count_only() {
-    let mut s = TermStore::new();
-    let fact = factorial(&mut s);
-    let mut jit = JitEngine::new();
-    assert_eq!(jit.apply(&s, fact, &[]), eval::apply_term(&s, fact, &[]));
-    assert!(matches!(jit.cache.get(&(fact, 0)), Some(CacheEntry::NotCompilable)));
-    assert_eq!(jit.apply(&s, fact, &[5]), Ok(120));
-    assert!(jit.is_kernel_verified(fact, 1) && !jit.is_kernel_verified(fact, 0));
-    assert_eq!(jit.apply(&s, fact, &[]), eval::apply_term(&s, fact, &[]));
-    assert_eq!(jit.stats.compiled, 1);
-}
-
-/// Fewer arguments than `h` writes: it compiles at `h`'s count, never `n`, so `(h, n)` is `NotCompilable` and the
-/// Wasm function is never called with the wrong signature.
-#[test]
-fn a_call_with_fewer_arguments_than_h_writes_is_cached_at_its_count() {
-    let mut s = TermStore::new();
-    let h = source(&mut s, "(lam (x y) (add x y))");
-    let mut jit = JitEngine::new();
-    assert_eq!(jit.apply(&s, h, &[3]), eval::apply_term(&s, h, &[3]));
-    assert!(matches!(jit.cache.get(&(h, 1)), Some(CacheEntry::NotCompilable)));
-    assert_eq!(jit.apply(&s, h, &[3, 4]), Ok(7));
-    assert!(jit.is_kernel_verified(h, 2) && !jit.is_kernel_verified(h, 1));
-}
-
-/// An entry that answers a function installs at its call's count, from the applied term, and agrees with `eval`.
-#[test]
-fn an_entry_that_answers_a_function_installs_at_its_calls_count() {
-    let mut s = TermStore::new();
-    let h = source(&mut s, "(lam (x) ((rec f (a b) (if (le a 0) b (f (sub a 1) (add b a)))) (add x 1)))");
-    let mut jit = JitEngine::new();
-    for args in [[3, 4], [0, 5], [-2, 1]] {
-        assert_eq!(jit.apply(&s, h, &args), eval::apply_term(&s, h, &args), "{args:?}");
-    }
-    assert!(jit.is_kernel_verified(h, 2));
-    assert_eq!((jit.stats.compiled, jit.stats.specialised), (1, 1));
-    assert!(!jit.is_kernel_verified(h, 1));
-}
-```
-
-- [ ] Implement. `apply` looks up `(h, args.len())`: `Compiled` calls, a decline interprets, a miss goes to
-  `compile_verify_and_apply`, which caches the `Err` entry at that key after counting it in `stats` as today.
-  `try_install(terms, h, n)`: `compile_specialised(terms, h, n)`, the call's count now (`None` is `NotCompilable`); `frag.arity != n` is
-  `NotCompilable`; then `well_typed(terms, h, n)`, instantiate, `verify(.., n)`, `prove_install` on
-  `specialised.map_or((terms, h), ..)`, insert `Compiled` at `(h, n)`. `call_compiled` looks up `(h, args.len())`; its
-  `debug_assert` goes. Update every comment that names the arity or the old source (`try_install`'s typing paragraph:
-  the check is on `h` at the call's count, the compiled term being `h` or `applied(h, n)`, the same type at `n` by
-  `docs/proven.md`).
-- [ ] Docs: TOUR step 2 reads "the term's identity, and with the call's count the JIT cache key"; steps 3, 4, 7 and the
-  glossary line describe the `(h, n)` key, a decline cached at its count, and the arity and type check at that count;
-  `README.md` says identical terms share one cache entry per call count; `docs/proven.md` names `is_kernel_verified(h, n)`.
-- [ ] Run the whole suite (`run.ps1 -Kind gate -Name applied-t3-suite`). Expected: `0 failed` on every line.
-- [ ] `all.sh`; commit: `jit: the cache is keyed by term and count, and every outcome of try_install is cached`.
+    Any other line: `git checkout -- crates/tatic/tests/golden/typed_family.txt`, **STOP**, leave the rest uncommitted and report.
+- [ ] `docs/proven.md`: a section before "An expanded term ..." on the applied term (spec, "What is trusted", third
+  bullet; the parenthetical is this plan's own sketch, not the spec's: a copied value keeps the constraints its source met, a dropped one drops its own, a condition made constant
+  types the taken arm), citing the specialise test; in "What's actually proven", the `h ≡ h'` line gains "from `applied(h, n)` at `n` arguments (`spec_check.rs`'s header)"; its `is_kernel_verified` line and
+  `docs/benchmarks.md:42`'s gain the count.
+- [ ] `docs/TOUR.md` step 5: `compile_specialised` compiles the call
+  `crates/tatic/src/verify/spec_check.rs#applied` (an open term declines), the expansion as today (no task name or date in the TOUR); steps 2
+  (the term's identity and, with the call's count, the cache key), 3 (a hit at `(h, n)` calls, a decline interprets), 4
+  (every decline cached at its count) and 7 (the arity and type check at the call's count); the glossary: "CacheEntry"
+  (per term and count), "Installation gate" and a line "Applied term". `README.md`: the compile paragraph names the call
+  as the source, in one clause; identical terms share one cache entry per call count. `bash scripts/check/tour_check.sh`.
+- [ ] Whole suite (`-Kind gate -Name applied-t3-suite`), bins' tests included. Expected: `0 failed` on every binary,
+  the 41 pinned verdicts and installs unchanged (`BASELINE`'s `installs` and `compiled` columns did not move);
+  `wc -l` of the two big test files under 990. Any failure: **STOP**, `git checkout` the task's files (not `docs/runs.md`, and delete a new sibling file), report.
+- [ ] Commit (all files above and `docs/runs.md`): `compile: the pipeline takes the call's count and compiles the
+  call, and the cache is keyed by term and count`, naming the moved goldens and the run ids.
 
 ### Task 4: Delete z1's second attempt and e3's skip
 
-**Files:** Modify `jit/compile.rs` (`compile_expanded`, its doc, the docs of `compile_candidate` and
-`compile_specialised` where they name a third trace), `jit.rs` (the typing comment's clause on an expansion specialised
-after), `jit/compile/tests.rs` (rewrite `an_entry_that_returns_a_rec_called_short_on_values_takes_the_binders_left`;
-the comment in `an_expanded_term_still_over_the_tree_size_is_declined` loses "and the second attempt declines too"),
-`docs/TOUR.md` step 5 ("and compiled once more; an expansion that does not compile, ... and compiled:" becomes "and
-compiled once more:"), `48-the-applied-entry.md`. `compile_expanded`'s signature is unchanged.
+**Files:** `crates/tatic/src/jit/compile.rs` (`compile_expanded` and its doc; `compile_specialised`'s claim),
+`crates/tatic/src/jit.rs` (the typing comment's clause on an expansion specialised after),
+`crates/tatic/src/jit/compile/tests.rs`, `docs/TOUR.md` (step 5: no second attempt). `compile_expanded`'s signature is
+unchanged.
 
-- [ ] Rewrite the test first, as `an_entry_that_returns_a_rec_called_short_compiles_at_its_calls_count`:
-
-```rust
-/// An entry whose result is a `Rec` called short declines at the count it writes and compiles at the count it is
-/// called with, from the applied term, whatever the argument: a value or a call.
-#[test]
-fn an_entry_that_returns_a_rec_called_short_compiles_at_its_calls_count() {
-    let rec = "(rec f (a b) (if (le a 0) b (f (sub a 1) (add b a))))";
-    for arg in ["x", "3", "(add x 1)"] {
-        let mut s = TermStore::new();
-        let h = source(&mut s, &format!("(lam (x) ({rec} {arg}))"));
-        assert!(matches!(compile_specialised_why(&s, h, 1), Err(Decline::Outside(Why::ShortRec))), "{arg}");
-        let c = compile_specialised_why(&s, h, 2).unwrap_or_else(|d| panic!("{arg}: {d:?}"));
-        assert_eq!(c.frag.arity, 2, "{arg}");
-        assert!(c.specialised.is_some(), "{arg}");
-    }
-}
-```
-
-- [ ] Run `cargo test -p tatic -j 6 --lib called_short_compiles_at_its_calls_count` (`run.ps1`). Expected: fails on the `x` and `3` rows at count 1
-  (the second attempt compiles them at arity 2).
-- [ ] Delete from `compile_expanded` everything after the first `try_compile_why`: it returns
-  `Some(try_compile_why(&c.store, c.term).map(|frag| Compiled { frag, specialised: Some((c.store, c.term)) }))`; its doc
-  drops "That contraction is tried second ...". `compile_specialised`'s claim is at most two checked traces
-  (`s -> sp.term`, then `e -> sp.term` or `e -> s`).
-- [ ] In one `run.sh` (`run.ps1 -Kind gate`): the whole suite; the pinned family with no `UPDATE_GOLDEN`; the b2 probe as
-  in Task 2. Expected: `0 failed`, the family passes with Task 2's golden, and the b2 rows equal
-  `docs/runs/2026-12-21/b2_applied.tsv` row by row in verdict class (the outcome's first word: `Accepted`,
-  `NotCovered`, `declined`, `untyped`; a differing decline cause does not count). Stop rule: a moved golden, a failing
-  pinned test or any row whose class differs is a verdict the second attempt alone took; `git checkout -- crates/tatic/src/jit/compile.rs
-  crates/tatic/src/jit/compile/tests.rs crates/tatic/src/jit.rs docs/TOUR.md`, report the rows and stop (the spec is
-  amended by the user).
-- [ ] Bullet in `48-the-applied-entry.md`: run id; the family and the 86 b2 rows unchanged by class; b3 and g4 sized the
-  cost removed (15% of the pipeline's instructions over the family, 330 attempts).
-- [ ] `all.sh`; commit: `compile: delete z1's second attempt and e3's skip, which the applied source makes idle`.
+- [ ] Rewrite the test first: `an_entry_that_returns_a_rec_called_short_on_values_takes_the_binders_left` becomes
+  `an_entry_that_returns_a_rec_called_short_compiles_at_its_calls_count`: for the arguments `x`, `3` and `(add x 1)`,
+  at count 1 `Err(Outside(ShortRec))`, at count 2 arity 2 and a term other than `h` (no spike behind the count-1 declines
+  of `x` and `3`, nor the `(add x 1)` row at count 2: if one fails, report it, do not loosen it). The comment of
+  `an_expanded_term_still_over_the_tree_size_is_declined` drops "and the second attempt declines too".
+- [ ] Run `cargo test -p tatic -j 6 --lib -- called_short_compiles_at_its_calls_count`. Expected: 1 failed, on the
+  `x` row at count 1 (the second attempt compiles it at arity 2).
+- [ ] Delete everything in `compile_expanded` after its first `try_compile_why`; its doc drops the paragraph on the
+  contraction tried second; the claim is at most two checked traces (`a -> sp.term`, then `e -> sp.term` or `e -> a`).
+  Rerun. Expected: `0 failed`. Then grep for what only it used: "second attempt", `Decline::further` (stays:
+  `compile_candidate` still uses it; edit its doc "the specialised term's before the source term's" only),
+  `compile/tests.rs` near 681 and 902, and `docs/TOUR.md` step 5's clause "an expansion that does not compile, unless ..., is specialised once (...), that trace checked, and compiled" (delete it); fix each hit.
+- [ ] The check that gates the deletion, in one run (`-Kind gate -Name applied-t4-check`): the typed family with no
+  `UPDATE_GOLDEN`, then the whole suite. Expected: the family passes against Task 3's golden (1737 `Accepted`, the
+  tally unchanged from Task 3's, not from the 1390 tally: that move was Task 3's count change, already committed, i3
+  and j3 measured it so, section 48), and `0 failed`. Stop rule: a golden moved against Task 3's committed file or a
+  failing pinned test is a verdict only the second attempt takes: `git checkout` `jit/compile.rs`, `jit.rs`,
+  `jit/compile/tests.rs` and `docs/TOUR.md`, write the rows into section 48 with the run id, **STOP** (the spec says
+  the attempt then stays and the spec is amended).
+- [ ] Commit: `compile: delete z1's second attempt and e3's skip, which the applied source leaves idle`.
 
 ### Task 5: Close the docs
 
-**Files:** Modify `PARKED.md`, `48-the-applied-entry.md`, the spec's and this plan's front matter (`status: done`).
+**Files:** `PARKED.md`, `docs/tier-cycle/15-the-jit-and-the-target-machine/48-the-applied-entry.md`, the
+applied-entry spec and this plan (front matter `status: done`). The self-ref spec is left alone.
 
-- [ ] `PARKED.md`: replace both entries, "An entry that answers a function is compiled at its own count" and "A term
-  that answers a function is not compiled at the count it is called with" (f3), by one line: `- **Eta at the entry as a
-  checked step** — what: a spec_check step that eta-expands an entry answering a function, valid only at the root.
-  Why: decided against 2026-12-21: the install's claim is about the call, and `spec_check::applied` makes the call the
-  source with no positional side condition (`docs/superpowers/specs/2026-12-21-applied-entry-design.md`). Evidence:
-  `docs/tier-cycle/`, "The applied entry (2026-12-21)". Status: decided against.` Grep `PARKED.md`, `ROADMAP.md`,
-  `README.md`, `docs/TOUR.md`, `docs/proven.md` and the specs for both old titles, "second attempt" and "cache key";
-  the dated bullets of `47-the-fold-step.md` stay as history.
-- [ ] Close `48-the-applied-entry.md` with what is left: the golden's last four lines (the first at the self-reference
-  design, `docs/superpowers/specs/2026-12-19-self-ref-design.md`, unbuilt), and that "One source" (spec, "Approaches")
-  can follow by deleting the binder test.
-- [ ] `all.sh`; commit: `Applied entry: close the parked entries, the findings and the spec`.
+- [ ] `PARKED.md`: replace "An entry that answers a function is compiled at its own count" and "A term that answers a
+  function is not compiled at the count it is called with" by one line, **Eta at the entry as a checked step**,
+  decided against 2026-12-21: the install's claim is about the call, and `spec_check::applied` makes the call the
+  source with no positional side condition (spec; evidence `docs/tier-cycle/`, "The applied entry (2026-12-21)").
+  Delete "An entry that is a `Rec` is no longer installed" (r1 is built: the tests follow the engine's module and the
+  support stays, nested `Rec`s using it). Its r1 text lives in the applied-entry spec's Costs, last bullet, which drops
+  its cite of the entry (the self-ref spec's nested-only bullet, lines 22-25, already says it; that file has another
+  session's pending edits and stays untouched). Also delete the applied-entry spec's "Design only; nothing is built"
+  (line 7). Grep `PARKED.md` (lines 465, 938, 1002: 465 and 1002 say the cache is keyed by the term alone),
+  `ROADMAP.md`, `README.md`, `docs/TOUR.md`, `docs/proven.md`, `docs/benchmarks.md` and the specs for the old titles,
+  "second attempt", "cache key", "keyed by", "own count", "not typed at its count", "unbuilt" and "applied entry first"
+  (self-ref spec lines 92, 144 go stale: report them, they are the other session's); dated bullets of section 47 stay.
+- [ ] Section 48, one bullet: built 2026-MM-DD; the run ids of Task 3 (goldens) and Task 4 (family unchanged after the
+  deletion); what stays open: the own-name design (`docs/superpowers/specs/2026-12-19-self-ref-design.md`) needs no
+  entry rule.
+- [ ] Spec and plan `status: done`; delete the `tatic-applied` target dir. `bash scripts/check/all.sh`: `all: ok`.
+- [ ] Commit: `Applied entry: close the parked entries, the tour and the findings`.
 
-## Open questions for the user
+## Assumptions and unverified
 
-None.
+- os_failures.txt holds each test's first failing assertion only: a converted test may fail further down, so each is
+  run alone after its conversion. `factorial_in_the_pointer_layout_is_accepted` (a Direct wrapper calling a Pointer loop record, `Accepted`) is a new shape, not run: a `Rejected` is reported, not loosened. The b2 templates are not rerun on the built source (j3, a probe, and the family).
