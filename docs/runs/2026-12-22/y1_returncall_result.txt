@@ -1,0 +1,12 @@
+== t2_base.wat
+Y1R file d=10 -> Ok(10) (12.4875ms)
+Y1R file d=2500000 -> Err("trap: error while executing at wasm backtrace:\n    0: <unknown>!c2\n    1:    0x105 - <unknown>!c2\n    2:    0x105 - <unk
+Y1R file d=3000000 -> Err("trap: error while executing at wasm backtrace:\n    0: <unknown>!c2\n    1:    0x105 - <unknown>!c2\n    2:    0x105 - <unk
+Y1R file d=10000000 -> Err("trap: error while executing at wasm backtrace:\n    0: <unknown>!c2\n    1:    0x105 - <unknown>!c2\n    2:    0x105 - <un
+Y1R file d=100000000 -> Err("trap: error while executing at wasm backtrace:\n    0: <unknown>!c2\n    1:    0x105 - <unknown>!c2\n    2:    0x105 - <u
+== t2_return_call.wat
+Y1R file d=10 -> Ok(10) (7.5561ms)
+Y1R file d=2500000 -> Ok(2500000) (44.6301ms)
+Y1R file d=3000000 -> Ok(3000000) (56.4738ms)
+Y1R file d=10000000 -> Ok(10000000) (199.3212ms)
+Y1R file d=100000000 -> Ok(100000000) (1.6595965s)

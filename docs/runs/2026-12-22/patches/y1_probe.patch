@@ -1,0 +1,109 @@
+diff --git a/crates/tatic/src/jit/stack_tests.rs b/crates/tatic/src/jit/stack_tests.rs
+index b8311cfd..219afe5f 100644
+--- a/crates/tatic/src/jit/stack_tests.rs
++++ b/crates/tatic/src/jit/stack_tests.rs
+@@ -98,3 +98,104 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+         assert_eq!(jit.stats.compiled, 1);
+     });
+ }
++
++// y1 probe (temporary): env-driven, one process per mode. Y1_WHICH = wat | ungated | gate | terms. Y1_SRC the term (n = 1),
++// Y1_D depths (comma list) for `ungated`; `terms` reads the TSV at Y1_TERMS (name TAB source), compares ungated answers
++// with `eval` at small depths and prints the gate's verdict for each.
++fn y1_run(wat: &str, d: i64) -> Result<i64, String> {
++    let bytes = wat::parse_str(wat).map_err(|e| format!("wat: {e}"))?;
++    let engine = wasmtime::Engine::default();
++    let module = wasmtime::Module::new(&engine, &bytes).map_err(|e| format!("module: {e}"))?;
++    let mut store = wasmtime::Store::new(&engine, ());
++    let inst = wasmtime::Instance::new(&mut store, &module, &[]).map_err(|e| format!("inst: {e}"))?;
++    let f = inst.get_typed_func::<(i64,), i64>(&mut store, "f").map_err(|e| format!("func: {e}"))?;
++    f.call(&mut store, (d,)).map_err(|e| format!("trap: {e}"))
++}
++
++#[test]
++#[ignore = "probe y1"]
++fn y1_probe() {
++    let which = std::env::var("Y1_WHICH").unwrap();
++    on_big_thread(move || {
++        if which == "terms" {
++            let tsv = std::fs::read_to_string(std::env::var("Y1_TERMS").unwrap()).unwrap();
++            for line in tsv.lines() {
++                let Some((name, src)) = line.split_once('\t') else { continue };
++                let mut s = TermStore::new();
++                let Ok(h) = crate::lang::syntax::parse(&mut s, src) else { println!("Y1T {name} parse-fail"); continue };
++                match crate::jit::compile::compile_specialised_why(&s, h, 1) {
++                    Err(e) => println!("Y1T {name} DECLINED {e:?}"),
++                    Ok(c) => {
++                        let mut rows = vec![];
++                        for d in [-1i64, 0, 1, 2, 5, 10, 100, 1000] {
++                            let want = eval::apply_term(&s, h, &[d]);
++                            let got = y1_run(&c.frag.wat(), d);
++                            rows.push(format!("{d}:{}", if want.as_ref().ok() == got.as_ref().ok() { "same".to_string() } else { format!("DIFF want={want:?} got={got:?}") }));
++                        }
++                        let v = crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
++                        println!("Y1T {name} ungated-vs-eval [{}] gate={v:?}", rows.join(" "));
++                    }
++                }
++            }
++            return;
++        }
++        if which == "file" {
++            // a WAT file (Y1_WATFILE) run at the depths Y1_D, as it is: for hand-edited modules (return_call_indirect)
++            let wat = std::fs::read_to_string(std::env::var("Y1_WATFILE").unwrap()).unwrap();
++            for d in std::env::var("Y1_D").unwrap().split(',').map(|x| x.parse::<i64>().unwrap()) {
++                let t = std::time::Instant::now();
++                println!("Y1R file d={d} -> {:?} ({:?})", y1_run(&wat, d), t.elapsed());
++            }
++            return;
++        }
++        if which == "b2" {
++            // the recorded b2 templates (name TAB .. TAB source, header first), as x5 does: least typed count, compile, gate
++            let tsv = std::fs::read_to_string(std::env::var("Y1_B2").unwrap()).unwrap();
++            for line in tsv.lines().skip(1).filter(|l| !l.is_empty()) {
++                let cols: Vec<&str> = line.split('\t').collect();
++                let (name, src) = (cols[0], cols[cols.len() - 1]);
++                let mut s = TermStore::new();
++                let h = crate::lang::syntax::parse(&mut s, src).unwrap();
++                let own = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
++                let n = (0..=6).find(|&n| crate::verify::typing::well_typed(&s, h, n).is_some()).unwrap_or(own);
++                match crate::jit::compile::compile_specialised_why(&s, h, n) {
++                    Err(why) => println!("Y1B\t{name}\t{n}\tdeclined {why:?}\t-\t-"),
++                    Ok(c) => {
++                        let wat = c.frag.wat();
++                        let v = crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
++                        let o = match v {
++                            crate::gate::Verdict::Accepted => "Accepted".to_string(),
++                            crate::gate::Verdict::NotCovered(m) => format!("NotCovered: {}", m.chars().take(80).collect::<String>()),
++                            crate::gate::Verdict::Rejected(l, why) => format!("Rejected({l:?}): {why}"),
++                        };
++                        let h64 = wat.bytes().fold(0xcbf29ce484222325u64, |a, b| (a ^ b as u64).wrapping_mul(0x100000001b3));
++                        println!("Y1B\t{name}\t{n}\t{o}\t{h64:016x}\t{}", wat.matches("call_indirect").count());
++                    }
++                }
++            }
++            return;
++        }
++        let src = std::env::var("Y1_SRC").unwrap();
++        let mut s = TermStore::new();
++        let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
++        let c = match crate::jit::compile::compile_specialised_why(&s, h, 1) {
++            Ok(c) => c,
++            Err(e) => return println!("Y1R DECLINED {e:?}"),
++        };
++        match which.as_str() {
++            "wat" => println!("\nY1WAT\n{}\nY1END", c.frag.wat()),
++            "gate" => {
++                let t = std::time::Instant::now();
++                let w0 = tatic_kernel::work();
++                let v = crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
++                println!("Y1R gate {v:?} in {:?} work={}", t.elapsed(), tatic_kernel::work() - w0);
++            }
++            _ => {
++                for d in std::env::var("Y1_D").unwrap().split(',').map(|x| x.parse::<i64>().unwrap()) {
++                    let t = std::time::Instant::now();
++                    println!("Y1R ungated d={d} -> {:?} ({:?})", y1_run(&c.frag.wat(), d), t.elapsed());
++                }
++            }
++        }
++    });
++}

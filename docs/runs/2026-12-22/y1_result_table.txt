@@ -1,0 +1,33 @@
+y1 result table (tatic 4fade830 + y1_proto.patch + y1_probe.patch; probe exe = the lib test exe, ignored test y1_probe)
+Machine: wasmtime 42 default Engine (no JitEngine), CHECK_STACK thread; each row one fresh instance. Gate runs: the probe's `gate` mode.
+
+UNGATED, t2 (cps closure chain; closed form max(n,0)), guard prototype (own-containing tail closure call loops):
+  d=-5 -> 0 | 0 -> 0 | 1 -> 1 | 2 -> 2 | 10 -> 10 | 1000 -> 1000 | 1e6 -> 1000000 (24 ms) | 1e7 -> 10000000 (214 ms)
+  5e7 -> 50000000 (1.00 s) | 1e8 -> 100000000 (1.80 s)         all equal the closed form; no trap
+  baseline module (x4_wat_t2.txt, plain wasmtime Engine::default, 512 KiB wasm stack): d=10 ok, d=2.5e6 trap, 3e6 trap, 1e7 trap, 1e8 trap
+  hand-edited baseline with `return_call_indirect` for both call_indirect (y1_returncall_result.txt): 10, 2.5e6, 3e6, 1e7, 1e8 all ok (1e8: 1.66 s)
+
+UNGATED vs eval (d in -1,0,1,2,5,10,100,1000), x4 terms (y1_terms_result.txt):
+  t0 t1 t2 t3 t5 t6 t7 t8: same at every d; gate Accepted for all of them
+  t4, t9: DECLINED Outside(OwnName) (the own-name spike is not in this tree)
+
+GATE on t2:
+  before the source rule (lowering guard only):  Rejected(Walk, "body/then/then: the branch conditions differ")
+  with the source rule (tail Apply with own in class read own-first): Accepted, work 70043 (control = no guard anywhere: Accepted, work 57064; +22.7%)
+
+MUTANTS of the guard (gate on t2; y1_mutants.txt):
+  none         Accepted
+  pos          guard tests own+1                       Rejected(Walk, "body/then/then: the branch conditions differ")
+  unwrapped    guard tests the unmasked closure word   Rejected(Walk, "body/then/then: the branch conditions differ")
+  env          equal arm keeps this level's env word   Rejected(Walk, "body/then/then/then: at the call, local 0 does not hold the source's argument 0 (order or values)")
+  arg          equal arm's argument is the env word    Rejected(Walk, "body/then/then/then: at the call, local 1 does not hold the source's argument 1 (order or values)")
+  noelse       else arm returns 0, no call_indirect    Rejected(Pairing, "position 2: the code makes 0 closure calls, the source 1")
+  swap         arms swapped                            Rejected(Walk, "body/then/then/then: the machine branches but the source calls a function")
+  noguard      source reads own-first, code has no guard  Rejected(Walk, "body/then/then: the branch conditions differ")
+  nosrc        code guards, source unchanged (= the first run)  Rejected(Walk, "body/then/then: the branch conditions differ")
+
+SUITES on the prototype (run 2026-12-22-y1-tests): golden_wat 4 passed; tatic --lib 426 passed, 0 failed, 15 ignored (the ignored not run).
+b2 templates (run 2026-12-22-y1-b2): 86 rows, 86 Accepted with the prototype and 86 with it off; WAT hash and call_indirect count identical in all 86 (0 rows differ).
+
+INSTRUCTIONS per level of t2's c2 (looped path): baseline 13 (get0 load set2 get2 c32 shr wrap get1 c1 add get2 wrap call_indirect); prototype 25 (+12:
+  guard get-h wrap extend const-own eq if = 6; env temp extend set + get wrap = 4; arg temp set get = 2; the three Set/Br and the three get-wrap-call_indirect balance).

@@ -1,0 +1,2 @@
+mut=[control] Y1R gate Accepted in 30.8299ms work=57064
+mut=[] Y1R gate Accepted in 25.9056ms work=70043

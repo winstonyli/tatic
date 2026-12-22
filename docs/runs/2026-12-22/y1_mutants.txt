@@ -1,0 +1,10 @@
+﻿
+mut=none  Y1R gate Accepted in 45.1972ms
+mut=pos  Y1R gate Rejected(Walk, "body/then/then: the branch conditions differ") in 16.6446ms
+mut=unwrapped  Y1R gate Rejected(Walk, "body/then/then: the branch conditions differ") in 16.7168ms
+mut=env  Y1R gate Rejected(Walk, "body/then/then/then: at the call, local 0 does not hold the source's argument 0 (order or values)") in 18.2082ms
+mut=arg  Y1R gate Rejected(Walk, "body/then/then/then: at the call, local 1 does not hold the source's argument 1 (order or values)") in 23.2985ms
+mut=noelse  Y1R gate Rejected(Pairing, "position 2: the code makes 0 closure calls, the source 1") in 223.1µs
+mut=swap  Y1R gate Rejected(Walk, "body/then/then/then: the machine branches but the source calls a function") in 16.9761ms
+mut=noguard  Y1R gate Rejected(Walk, "body/then/then: the branch conditions differ") in 16.326ms
+mut=nosrc  Y1R gate Rejected(Walk, "body/then/then: the branch conditions differ") in 18.8662ms

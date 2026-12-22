@@ -262,7 +262,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   non-self chains only. A tail `call_indirect` whose table holds the caller's own position is a self-edge the gate
   accepts and the loop form does not rewrite (it rewrites `Call(own)` alone), so a continuation-passing loop traps at
   about 2.8 million levels on a `CHECK_STACK` thread where `eval` answers 10^7 deep with no stack growth. A trap is no answer, not a
-  wrong one. Why parked: found by a survey; the options are in the evidence's section and none is built. Trigger: a
+  wrong one. Why parked: the user chose the guarded loop (decision y1, 2026-12-22) and its spike found it needs a rule in the trusted source reading, so the mechanism is back with the user; nothing is built. Trigger: a
   target term in that shape, or the user's decision. Evidence: `docs/tier-cycle/`, "The applied entry (2026-12-21)",
   the bullet "A tail call through a closure value takes a frame"; verified 2026-12-22. Status: held for the user's
   decision.

@@ -1,0 +1,10 @@
+﻿Y1T t0_root_tail_self ungated-vs-eval [-1:same 0:same 1:same 2:same 5:same 10:same 100:same 1000:same] gate=Accepted
+Y1T t1_nontail_baseline ungated-vs-eval [-1:same 0:same 1:same 2:same 5:same 10:same 100:same 1000:same] gate=Accepted
+Y1T t2_cps_closure_chain ungated-vs-eval [-1:same 0:same 1:same 2:same 5:same 10:same 100:same 1000:same] gate=Accepted
+Y1T t3_selfapp_param ungated-vs-eval [-1:same 0:same 1:same 2:same 5:same 10:same 100:same 1000:same] gate=Accepted
+Y1T t4_mutual_via_params DECLINED Outside(OwnName)
+Y1T t5_beta_redex_tail ungated-vs-eval [-1:same 0:same 1:same 2:same 5:same 10:same 100:same 1000:same] gate=Accepted
+Y1T t6_overapp_tail ungated-vs-eval [-1:same 0:same 1:same 2:same 5:same 10:same 100:same 1000:same] gate=Accepted
+Y1T t7_curried_loop ungated-vs-eval [-1:same 0:same 1:same 2:same 5:same 10:same 100:same 1000:same] gate=Accepted
+Y1T t8_known_lambda_tail ungated-vs-eval [-1:same 0:same 1:same 2:same 5:same 10:same 100:same 1000:same] gate=Accepted
+Y1T t9_name_in_inner_lam_k3t20 DECLINED Outside(OwnName)

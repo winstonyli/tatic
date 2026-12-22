@@ -234,9 +234,13 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   `docs/runs/2026-12-22/x5_templates_5791f271.tsv` and `docs/runs/2026-12-22/x5_templates_41b082bc.tsv`, probe
   `docs/runs/2026-12-22/patches/x5_probe.patch`, driver `docs/runs/2026-12-22/scripts/x5_run.sh`). Each template of
   `docs/runs/2026-12-21/b2_templates.tsv` was compiled at its least typed count (its own count when typed at none)
-  and gated: 86 `Accepted` on both commits, the two tables identical in verdict, arity, count and gate work. In all
-  86 the compiled term is a rewrite of the applied term, so the second attempt was probably never reached on them
-  (not counted). Four are typed at no count and are `Accepted` by the gate here; the engine declines them as
+  and gated: 86 `Accepted` on both commits, the two tables identical in verdict, arity, count and gate work. Counted at
+  41b082bc with e3's skip in place (z3; runs `2026-12-22-z3-templates` and `2026-12-22-z3-typed-family2`, counters
+  `docs/runs/2026-12-22/patches/z3_counters.patch`, raw `docs/runs/2026-12-22/z3_templates_out.txt` and
+  `docs/runs/2026-12-22/z3_typed_out.txt`): the second attempt never started, on the 86 templates (6 reached
+  `compile_expanded`, each compiled at the first attempt) or on the typed family (324 of 1918 terms reached it, in 496
+  entries; 69 first attempts declined, all at `OwnName` or `CmpValue`: the skip fired 69 times and the second attempt
+  0; the 76 skips counted by d2 on an earlier tree are not reconciled). Four are typed at no count and are `Accepted` by the gate here; the engine declines them as
   ill-typed. Only the compile and the gate were run, not the engine's install.
 - **The allocator tests the remaining space** (w1, 2026-12-22, decision w1; `print.rs#emit_allocator` declares
   `(memory 1 65535)`, compares the request with `memory.size * 65536 - $hp` and traps (`unreachable`) when
@@ -259,3 +263,31 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   failed, the census and work goldens unmoved. Executed instructions on a call that does not grow, counted from the
   text: 16 before, 18 now. Still open: the instance claim is tested, not proved, and the abstract memory has no bound
   (`PARKED.md`, "Allocator bounds and the 32-bit allocation pointer").
+- **The guarded loop needs a rule in the trusted source reading; a tail-call print probably needs none** (y1
+  spike, 2026-12-22, on 4fade830, nothing kept; prototype `docs/runs/2026-12-22/patches/y1_proto.patch`, probe
+  `docs/runs/2026-12-22/patches/y1_probe.patch`, results `docs/runs/2026-12-22/y1_result_table.txt`, runs
+  `2026-12-22-y1-tests` and `2026-12-22-y1-b2`). The prototype lowers a tail closure call whose class holds the
+  caller to `if (index == own) { Call(own) } else { call_indirect }`, with the environment half and the arguments
+  held in scratch slots, and the unchanged loop form turns the `Call(own)` into sets and a `br`
+  (`docs/runs/2026-12-22/y1_wat_t2.txt`). With the lowering alone the gate answers `Rejected(Walk, "body/then/then:
+  the branch conditions differ")`: the walk compares branch conditions term for term and has no rule that reads a
+  path condition (that the kernel could not derive one is an inference, not tried). With about 25 lines in
+  `crates/tatic-wasm/src/machine/source.rs` and one call in `gate.rs#source_fn`, reading such a call as "the index is
+  own: call own; else the dispatch chain", the continuation-passing term is `Accepted` (walk, statement and kernel
+  unchanged). That reading states by hand what the kernel derived before by evaluating the chain: at the own index the
+  chain is the call of own, true because a class's members are distinct and own is one of them. Costs measured on
+  that term: 13 to 25 instructions a level (counted from `docs/runs/2026-12-22/x4_wat_t2.txt` and the prototype's WAT), gate
+  work 57,064 to 70,043 (`docs/runs/2026-12-22/y1_gate_work_t2.txt`).
+  Eight mutants of the guard are each rejected, seven by the walk and one by the pairing
+  (`docs/runs/2026-12-22/y1_mutants.txt`); a reading that marks a call whose class lacks own, with the lowering wrong the
+  same way, was not tested. Unchanged with the prototype: the 4 WAT golden tests, the lib suite (426
+  passed, 15 ignored not run) and the WAT and verdict of the 86 templates (`docs/runs/2026-12-22/y1_b2_proto.tsv` against
+  `docs/runs/2026-12-22/y1_b2_control.tsv`); not run: the typed family, the work goldens, tatic-wasm's tests, a
+  nested or wider call, `JitEngine::apply`. Ungated the prototype answered the term rightly to 10^8 (the summary
+  table only; no raw log). The other route: the same term's WAT with its two `call_indirect` hand-edited to
+  `return_call_indirect` (`docs/runs/2026-12-22/y1_t2_return_call.wat.txt`) answers rightly to 10^8 in a default
+  wasmtime 42 engine (`docs/runs/2026-12-22/y1_returncall_result.txt`). As a printer rule for a `CallIndirect` in
+  tail position it would touch `print.rs` alone, by inference (no rule was written, and it reopens decision i1's
+  "the printer has no position rule"); about 8 or 9 WAT goldens would move (a text count). Its cost a level is not
+  measured for a closure call. The choice is the user's (`PARKED.md`, "A tail call through a closure that may be
+  the caller takes a frame").
