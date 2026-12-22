@@ -1,0 +1,63 @@
+// t5m: temporary integration probe (not committed). Env: Q5_FILE (terms, one per line, # comments), Q5_TERM, Q5_D, Q5_WHICH=compile|eval|jit|wasm
+use tatic::jit::compile::compile_specialised_why;
+use tatic::lang::term::TermStore;
+
+fn terms() -> Vec<String> {
+    let f = std::env::var("Q5_FILE").unwrap();
+    std::fs::read_to_string(f).unwrap().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+}
+
+fn big<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(f).unwrap().join().unwrap()
+}
+
+#[test]
+#[ignore = "probe"]
+fn t5m() {
+    let which = std::env::var("Q5_WHICH").unwrap();
+    big(move || {
+        if which == "compile" {
+            for (i, src) in terms().iter().enumerate() {
+                let mut s = TermStore::new();
+                let h = tatic::lang::syntax::parse(&mut s, src).unwrap();
+                let line = match compile_specialised_why(&s, h) {
+                    Err(d) => format!("declined {d:?}"),
+                    Ok(c) => format!("compiled arity={} spec={} hp_reset={}", c.frag.arity, c.specialised.is_some(), c.frag.needs_hp_reset),
+                };
+                println!("\nQ5C\t{i}\t{line}\t{src}");
+            }
+            return;
+        }
+        let i: usize = std::env::var("Q5_TERM").unwrap().parse().unwrap();
+        let d: i64 = std::env::var("Q5_D").unwrap().parse().unwrap();
+        let mut s = TermStore::new();
+        let src = terms()[i].clone();
+        let h = tatic::lang::syntax::parse(&mut s, &src).unwrap();
+        if which == "eval" {
+            println!("\nQ5R\teval\t{i}\t{d}\t{:?}", tatic::lang::eval::apply_term(&s, h, &[d]));
+        } else if which == "jit" {
+            let mut e = tatic::jit::JitEngine::new();
+            let warm = e.apply(&s, h, &[3]);
+            let st = e.stats;
+            println!("\nQ5R\twarm\t{i}\t{warm:?}\tcompiled={} interpreted={} cache_hits={}", st.compiled, st.interpreted, st.cache_hits);
+            let r = e.apply(&s, h, &[d]);
+            let st = e.stats;
+            println!("\nQ5R\tjit\t{i}\t{d}\t{r:?}\tcompiled={} interpreted={} cache_hits={}", st.compiled, st.interpreted, st.cache_hits);
+        } else {
+            let c = compile_specialised_why(&s, h).unwrap();
+            let engine = wasmtime::Engine::default();
+            let module = wasmtime::Module::new(&engine, wat::parse_str(&c.frag.wat()).unwrap()).unwrap();
+            let mut st = wasmtime::Store::new(&engine, ());
+            let inst = wasmtime::Instance::new(&mut st, &module, &[]).unwrap();
+            let f = inst.get_func(&mut st, "f").unwrap();
+            let mut out = [wasmtime::Val::I64(0)];
+            let r = f.call(&mut st, &[wasmtime::Val::I64(d)], &mut out);
+            let pages = inst.get_memory(&mut st, "memory").map(|m| m.size(&st));
+            let hp = inst.get_global(&mut st, "hp").map(|g| g.get(&mut st).unwrap_i32());
+            match r {
+                Ok(()) => println!("\nQ5R\twasm\t{i}\t{d}\tOk({})\tpages={pages:?}\thp={hp:?}", out[0].unwrap_i64()),
+                Err(e) => println!("\nQ5R\twasm\t{i}\t{d}\tErr trap={:?}\tpages={pages:?}\thp={hp:?}", e.downcast_ref::<wasmtime::Trap>()),
+            }
+        }
+    });
+}

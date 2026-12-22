@@ -105,11 +105,37 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   the answers were checked against a closed form. The memory reaches its 65536 pages (by 10^8 iterations for the two largest terms), the
   32-bit pointer wraps and the loop goes on with right answers; the terms of 56 and 112 bytes an iteration
   then trap (`MemoryOutOfBounds`) at 230,087,534 and 115,043,767 iterations, the third wrap, and the engine
-  answers the trap. Why the first two wraps pass was not found, and a term that reads an old record after a wrap
-  was not tried (`PARKED.md`, "Allocator bounds and the 32-bit allocation pointer").
+  answers the trap. Both are explained below: a wrong answer on the unpatched tree, then the cause (`PARKED.md`, "Allocator bounds and the 32-bit allocation pointer").
 - **Deleting the support for an entry that is a `Rec` would delete about three lines** (a reading, nothing run):
   `shape.rs#peel`'s `Rec` case and the function's own-name flag serve every nested `Rec` as well. Ten plain WAT
   goldens and 9 of the 21 rows of `tests/golden/gate_work_shape.txt` are root `Rec`s compiled by `try_compile`.
 - **What the engine does at a trap, as read** (nothing run): `jit.rs#invoke` turns every error of the call into
   `EvalError::Trap`, which `apply` answers with no rerun; the engine is wasmtime 42.0.1's default, a 512 KiB Wasm
   stack; no test drives a deep recursion that is not a tail loop.
+- **An installed term answers wrongly, with no trap, once the allocation pointer wraps** (2026-12-21, on 57e207c1
+  with no patch; runs `2026-12-21-wrapmain-build` and `2026-12-21-wrapmain-wrap`; term 4 of
+  `docs/runs/2026-12-21/t5m_terms.txt`, rows in `docs/runs/2026-12-21/t5m_wrap.tsv`, the probe
+  `docs/runs/2026-12-21/t5m.rs.txt`, `docs/runs/2026-12-21/scripts/t5m_run.sh` and `t5m_check.py`). The term is a
+  tail loop that carries a capturing closure made before the loop, the first record allocated, and a fresh
+  capturing closure each iteration, 8 bytes. `JitEngine::apply` installs it and agrees with `eval` at 10 and 11
+  iterations (not recorded) and with the closed form at 536,870,000. After 2^29 - 1 iterations the pointer is exactly
+  2^32, so the next record lands on address 0, over the first closure's capture, and that iteration's call of it
+  and every later one read the new value (a model inferred from the answers; the memory was not dumped): at 600,000,000
+  iterations the engine answers 686107829677969920 where the closed form is 720000001199999999, and that model gives
+  the wrong value exactly at the three points past the wrap. `eval` was not run there (too slow).
+- **Why two wraps pass and the third traps: a record that straddles 2^32 traps at its store, and a wrap passes only
+  when the allocations so far end exactly there** (spike tree; runs `2026-12-21-wrap3-build`, `2026-12-21-wrap3-points`
+  and `2026-12-21-wrap3-held`; `docs/runs/2026-12-21/scripts/t5_predict.py`, `t5_points.sh`, `t5_hp0.sh` and
+  `t5_held.sh`; rows in `docs/runs/2026-12-21/t5_points.txt` (terms `t5_points_terms.txt`) and `t5_held.txt` (a control that
+  traps; terms `t5_terms.txt`), the module `t5_term0.wat.txt`, the probe `docs/runs/2026-12-21/patches/t5_probe_edits.patch`). `print.rs#emit_allocator`
+  adds the size to the 32-bit pointer with no test for a wrap, and `lower_wat.rs#push_closure_env` stores each
+  slot at the record's base plus an offset, which is past the memory for a record that crosses 2^32. The term of 56
+  bytes an iteration allocates 8, 24 and 24: its first two wraps fall on a record's end and the third inside a
+  record. The model, fitted to those rows, then gave the trapping iteration exactly for three terms not run before
+  (80, 224 and 248 bytes an iteration: at the first, second and third wrap), and for four preset pointer values (output not kept).
+- **The pinned typed family keeps every outcome with each term compiled at its own count** (runs
+  `2026-12-21-osfam-control` and `2026-12-21-osfam-spike`, `docs/runs/2026-12-21/scripts/t4_family.sh`, per-term
+  outcomes in `docs/runs/2026-12-21/t4_family_spike.tsv`, identical for both runs): the one-source spike and today's
+  tree give the same outcome for all 1918 terms, 1390 `Accepted`. The pinned test compiles each term at the count
+  it writes, so it does not exercise the engine's count, the least typed count of the j survey or the second
+  attempt.

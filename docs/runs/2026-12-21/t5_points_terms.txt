@@ -1,0 +1,6 @@
+# t5 terms (indexes 0..4): 0 = q5 term 0 with the call depth 9; 1 = depth 10; 2 = depth 3; 3 = q5 term 0 (depth 2); 4 = q5 term 10
+(lam (x) ((rec loop (i acc) (if (le i 0) acc (loop (sub i 1) (add acc (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add i ((f (sub n 1)) a))))) 9) 0))))) x 0))
+(lam (x) ((rec loop (i acc) (if (le i 0) acc (loop (sub i 1) (add acc (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add i ((f (sub n 1)) a))))) 10) 0))))) x 0))
+(lam (x) ((rec loop (i acc) (if (le i 0) acc (loop (sub i 1) (add acc (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add i ((f (sub n 1)) a))))) 3) 0))))) x 0))
+(lam (x) ((rec loop (i acc) (if (le i 0) acc (loop (sub i 1) (add acc (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add i ((f (sub n 1)) a))))) 2) 0))))) x 0))
+(lam (x) ((rec loop (i acc) (if (le i 0) acc (loop (sub i 1) (add acc (add (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add i ((f (sub n 1)) a))))) 2) 0) (((rec f2 (n) (if (le n 0) (lam (a) a) (lam (a) (add i ((f2 (sub n 1)) a))))) 2) 0)))))) x 0))

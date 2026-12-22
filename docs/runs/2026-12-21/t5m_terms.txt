@@ -1,0 +1,13 @@
+# t5m terms (unpatched 57e207c1). Loop carries a capturing closure g made before the loop (record at heap start), called every iteration.
+# 0: g held + 8 B/iter capturing closure (q5 term 3 shape). Closed form 2x^2+3x
+(lam (x) ((rec loop (i g acc) (if (le i 0) acc (loop (sub i 1) g (add acc (add (g i) (((lam (n) (lam (a) (add i (add n a)))) 2) 0)))))) x (lam (a) (add x a)) 0))
+# 1: g held + fresh capturing lambda applied at once. (g i)=x+i, block=i+1
+(lam (x) ((rec loop (i g acc) (if (le i 0) acc (loop (sub i 1) g (add acc (add (g i) ((lam (a) (add i a)) 1)))))) x (lam (a) (add x a)) 0))
+# 2: g held, no block (control)
+(lam (x) ((rec loop (i g acc) (if (le i 0) acc (loop (sub i 1) g (add acc (g i))))) x (lam (a) (add x a)) 0))
+# 3: g held + block via let-bound lambda called once
+(lam (x) ((rec loop (i g acc) (if (le i 0) acc (loop (sub i 1) g (add acc (add (g i) (let (h (lam (a) (add i a))) (h 1))))))) x (lam (a) (add x a)) 0))
+# 4: g held (record at heap start) + h = fresh capturing lambda each iteration, carried to the next iteration and called there (8 B/iter expected). h 1 = (i+1)+1 for k>=2, 1 for k=1
+(lam (x) ((rec loop (i g h acc) (if (le i 0) acc (loop (sub i 1) g (lam (a) (add i a)) (add acc (add (g i) (h 1)))))) x (lam (a) (add x a)) (lam (a) a) 0))
+# 5: as 4 but the carried h captures i and x (16 B/iter expected)
+(lam (x) ((rec loop (i g h acc) (if (le i 0) acc (loop (sub i 1) g (lam (a) (add i (add x a))) (add acc (add (g i) (h 1)))))) x (lam (a) (add x a)) (lam (a) a) 0))

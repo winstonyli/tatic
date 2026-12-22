@@ -1,0 +1,6 @@
+RUN term=0 d=10 expect=265
+Q5R	wasm	0	10	Ok(265)	pages=Some(1)	hp=Some(568)
+RUN term=0 d=50000000 expect=6250000075000000
+Q5R	wasm	0	50000000	Ok(6250000075000000)	pages=Some(42725)	hp=Some(-1494967288)
+RUN term=0 d=100000000 expect=25000000150000000
+Q5R	wasm	0	100000000	Err trap=Some(MemoryOutOfBounds)	pages=Some(65536)	hp=Some(8)

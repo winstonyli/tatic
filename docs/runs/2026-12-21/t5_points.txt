@@ -1,0 +1,20 @@
+RUN term=2 d=53687091
+Q5R	wasm	2	53687091	Ok(4323455690594058)	pages=Some(65536)	hp=Some(-16)
+secs=4
+RUN term=2 d=53687092
+Q5R	wasm	2	53687092	Err trap=Some(MemoryOutOfBounds)	pages=Some(65536)	hp=Some(16)
+secs=4
+RUN term=0 d=38347922
+Q5R	wasm	0	38347922	Ok(6617534220297027)	pages=Some(65536)	hp=Some(-64)
+C:/Users/WINSTO~1/AppData/Local/Temp/claude/27cb72438f7e3ef4/d8825919-238b-4ff2-8936-4befd526fedc/scratchpad/t5/t5_run.sh: line 11: syntax error near unexpected token `|'
+C:/Users/WINSTO~1/AppData/Local/Temp/claude/27cb72438f7e3ef4/d8825919-238b-4ff2-8936-4befd526fedc/scratchpad/t5/t5_run.sh: line 11: ` |panicked"'
+secs=23
+RUN term=0 d=38347923
+Q5R	wasm	0	38347923	Err trap=Some(MemoryOutOfBounds)	pages=Some(65536)	hp=Some(16)
+secs=23
+RUN term=1 d=51955249
+Q5R	wasm	1	51955249	Ok(13496739753036250)	pages=Some(65536)	hp=Some(-136)
+secs=46
+RUN term=1 d=51955250
+Q5R	wasm	1	51955250	Err trap=Some(MemoryOutOfBounds)	pages=Some(65536)	hp=Some(16)
+secs=49

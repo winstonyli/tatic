@@ -1,0 +1,11 @@
+# t5 terms2: records held across iterations (a function value passed as a loop parameter)
+# 0: g = capturing lambda made before the loop, called every iteration, plus the 56 B/iter block of q5 term 0
+(lam (x) ((rec loop (i g acc) (if (le i 0) acc (loop (sub i 1) g (add acc (add (g i) (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add i ((f (sub n 1)) a))))) 2) 0)))))) x (lam (a) (add x a)) 0))
+# 1: the same without the block (control: 0 B/iter beyond the one record)
+(lam (x) ((rec loop (i g acc) (if (le i 0) acc (loop (sub i 1) g (add acc (g i))))) x (lam (a) (add x a)) 0))
+# 2: the closure g built inside the loop body and passed on (a record carried to the next iteration)
+(lam (x) ((rec loop (i g acc) (if (le i 0) acc (loop (sub i 1) (lam (a) (add i a)) (add acc (g i))))) x (lam (a) (add x a)) 0))
+# 3: g held (a record at address 0, 8 B) plus an 8 B/iter capturing closure (q5 term 3 shape): every wrap lands exactly on a record boundary
+(lam (x) ((rec loop (i g acc) (if (le i 0) acc (loop (sub i 1) g (add acc (add (g i) (((lam (n) (lam (a) (add i (add n a)))) 2) 0)))))) x (lam (a) (add x a)) 0))
+# 4: g held (record at address 0, 8 B) plus q5 term 11's block (8 B/iter, the depth-0 selfref call; not specialised away); each block value is 1
+(lam (x) ((rec loop (i g acc) (if (le i 0) acc (loop (sub i 1) g (add acc (add (g i) (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add i ((f (sub n 1)) a))))) 0) 1)))))) x (lam (a) (add x a)) 0))

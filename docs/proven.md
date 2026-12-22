@@ -105,7 +105,8 @@ What counts as "a theorem covering every input" (reported by `JitEngine::is_kern
     value yields `Rejected` or `NotCovered`, never `Accepted` (guards: `gate/tests/capturing.rs`,
     `gate/tests/gate_mutants.rs#step3_memory_mutants_are_rejected`);
   - out of memory is outside the proof: `$alloc` drops `memory.grow`'s result, so a refused grow goes unnoticed and the
-    next store past the memory traps; a trap is no answer, not a wrong one (`PARKED.md`, "Allocator bounds and the
+    next store past the memory traps, and the 32-bit allocation pointer wraps with no test: a run that allocates
+    2^32 bytes in all can answer wrongly, when the total ends exactly there and an earlier record is read again (`PARKED.md`, "Allocator bounds and the
     32-bit allocation pointer");
   - the body printer, `Ins` to WAT one-to-one (guard: the golden WAT),
     with no position rule: every `Call` prints `call` (a tail self call

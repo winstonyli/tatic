@@ -385,19 +385,21 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `tatic-wasm/src/machine.rs#interp` (its `binop` guards only Word rows), verified 2026-11-13. Status: parked.
 - **Allocator bounds and the 32-bit allocation pointer** (v0.12 step 3) — what: out of memory is outside the proof.
   `$alloc` drops `memory.grow`'s result, so a refused grow goes unnoticed and the next store past the memory traps;
-  wasm's allocation pointer is an `i32` and wraps only past 2^32, after that a trap (inference). A trap is no answer,
-  not a wrong one; the abstract memory `Mem al nx ld st` has no bound. Why parked: no target allocates near the limit
+  wasm's allocation pointer is an `i32` and wraps past 2^32 with no test: a record that straddles 2^32 traps, and when
+  the allocations end exactly at 2^32 the next record lands on address 0, over a live one, and an installed term
+  answers wrongly with no trap (measured on a tail loop of 2^29 or more iterations that carries a closure, 2026-12-21). So a
+  trap is no answer, but a wrap can be a wrong one (when the allocations end exactly at 2^32 and a record from before is read again); the abstract memory `Mem al nx ld st` has no bound. Why parked: no target allocates near the limit
   (a synthetic loop does: "A tail loop never frees what it allocates", below).
-  Trigger: a row that allocates near the memory limit, or an allocator change. Evidence:
-  `crates/tatic-wasm/src/print.rs#emit_allocator`; `docs/proven.md`, "What's actually proven, and what
-  isn't", verified 2026-11-16. Status: parked.
+  Trigger: met for the wrap (a wrong answer is installed); held for the user's decision on the fix. Evidence:
+  `docs/tier-cycle/`, "The applied entry (2026-12-21)"; `crates/tatic-wasm/src/print.rs#emit_allocator`; `docs/proven.md`, "What's actually proven, and what
+  isn't", verified 2026-12-21. Status: held for the user's decision on the fix.
 - **A tail loop never frees what it allocates** (2026-12-12) — what: compiled code bump-allocates a closure's
   environment (`crates/tatic/src/jit/lower_wat.rs#push_closure_env`, `crates/tatic-wasm/src/print.rs#emit_allocator`)
   and nothing frees it until the host zeroes the pointer before the next top-level call (`jit.rs#invoke`), so a
   tail loop that builds a capturing closure each iteration, one that escapes as a value, holds it until it returns
   (read from the code; only the curried loop was run), and the curried form of a
   call builds one record for each argument past the first. An installed module that runs out answers a trap and is
-  not retried in the interpreter; the gate and the samples do not see it (a trap is no answer, and the abstract
+  not retried in the interpreter; the gate and the samples do not see it (a trap is no answer, though a wrap past 2^32 can be a wrong one, see the entry above; the abstract
   memory has no bound). Options, by end state: keep closure calls flat (done where the reading can, by
   `docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md`: a call the reading gives one argument
   at a time still builds a record for each argument past the first); release to a mark at a tail loop's back-edge when no argument can point above it (adds rows and replaces
