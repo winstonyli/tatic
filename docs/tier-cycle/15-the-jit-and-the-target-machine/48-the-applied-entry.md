@@ -148,3 +148,11 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   after about 1.4 s. `apply` from a thread with less room than the limit answers a trap before anything is cached
   or run, compiled or not; an engine at the 512 KiB floor refuses no thread. Recursion through a name was not
   remeasured (it needs the own-name spike).
+- **The applied entry is built** (2026-12-21; `docs/superpowers/specs/2026-12-21-applied-entry-design.md`, commits
+  966f0904, 87b85bdb, 41b082bc and 37a987e0). The engine compiles `spec_check::applied(h, n)` for every call and caches
+  every outcome at `(h, n)`. Task 3's goldens moved in runs `2026-12-21-applied-t3-gw` (the three root-`Rec` WAT files),
+  `2026-12-21-applied-t3-cgw` (the census work rows), `2026-12-21-applied-t3-rows` (`BASELINE` and `MEMBERSHIP`) and
+  `2026-12-21-applied-t3-typed` (the typed family), and its whole suite passed in `2026-12-21-applied-t3-suite` (450
+  tests, 7 binaries). With z1's second attempt and e3's skip deleted (Task 4), the typed family and the whole suite
+  passed against Task 3's golden unchanged in `2026-12-21-applied-t4-check` (451 tests, 8 binaries), so neither took a
+  verdict. Open: the own-name design (`docs/superpowers/specs/2026-12-19-self-ref-design.md`) needs no entry rule.

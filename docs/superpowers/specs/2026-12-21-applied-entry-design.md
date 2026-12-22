@@ -1,11 +1,12 @@
 ---
-status: active
+status: done
 ---
 
 # The applied entry: a term is compiled as its call
 
-Design only; nothing is built. It replaces two parked entries of `PARKED.md`: "An entry that answers a function is
-compiled at its own count" and "A term that answers a function is not compiled at the count it is called with". Its
+It replaced two parked entries of `PARKED.md`: "An entry that answers a function is
+compiled at its own count" and "A term that answers a function is not compiled at the count it is called with" (now one
+`decided against` line, "Eta at the entry as a checked step"). Its
 measurements are in `docs/tier-cycle/`, "The fold step (2026-12-11)" (d3, e2, g3, i3) and "The applied entry
 (2026-12-21)" (the j and k surveys), and are not repeated here.
 
@@ -76,7 +77,7 @@ has no applied term and the driver declines it (`Outside(Open)`; today it reache
 - The goldens and tests that pin a root `Rec`'s module, or a term compiled as written, move; the plan lists them.
   Decided 2026-12-21 (r1): the tests that edit a root `Rec`'s entry code follow the engine's module, addressing
   the function that holds the loop through one shared helper; the support for an entry that is a `Rec` stays, since
-  nested `Rec`s use it (`PARKED.md`, "An entry that is a `Rec` is no longer installed").
+  nested `Rec`s use it.
 
 ## Approaches
 

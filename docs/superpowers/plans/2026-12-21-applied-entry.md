@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # The applied entry: implementation plan

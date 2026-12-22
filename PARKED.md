@@ -246,15 +246,6 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   past a quarter of the cap fails `gate/tests/baseline.rs#census_gate_work` first). Next to it, and not shown to be the same thing: with a call copied into one arm of an `If` the generator's walk of the entry doubles (`31007a8141`; `docs/tier-cycle/`, "The fold step (2026-12-11)"; item TH4 of
   `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`). Evidence: `docs/tier-cycle/`,
   "A non-tail If in the source reading: a spike" (2026-11-16). Status: parked.
-- **An entry that is a `Rec` is no longer installed** — what: under the applied entry
-  (`docs/superpowers/specs/2026-12-21-applied-entry-design.md`, one source, unbuilt) a root `Rec` is compiled as a nested
-  one under its call's binders, so the compiler's and the gate's support for an entry that is itself a `Rec` (its
-  loop in the entry's code) is reached only through `try_compile`: by tests, the plain WAT goldens and
-  `tests/golden/gate_work_shape.txt`. Open: whether the 14 tests that take a root `Rec`'s module
-  from the pipeline and edit its entry's code (loop form, the mutants, the pointer layout) follow
-  the engine's module or keep the written one, and whether that support is then deleted (about three lines, by a reading: `docs/tier-cycle/`,
-  "The applied entry (2026-12-21)", the spike's bullets). Decided 2026-12-21 (r1): they follow the engine's
-  module and the support stays; the plan's rewrite places them. Status: held for the plan's rewrite.
 - **A proved tail call** (n1's option k1) — what: an `Ins::ReturnCall` with its own meaning, `calls idx fr2 mu ret`
   where `ret` is the activation's continuation, in place of the printer's tail rule. Why decided against (decision i1,
   2026-12-06): the non-self tail-call form is deleted instead, so `Call` always prints `call` and the printer has no
@@ -278,20 +269,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   terms, whose sources compile unexpanded, `docs/tier-cycle/`, "The fold step (2026-12-11)", t2, 2026-12-10). Evidence:
   `jit/specialise/tests.rs#expand_recs_declines_a_base_that_holds_an_expansions_eta_redex` (renamed from
   `curry_declines_a_base_that_holds_an_expansions_eta_redex`, S3). Status: parked.
-- **An entry that answers a function is compiled at its own count** — what: an entry whose result is a `Rec` called
-  short declines (`ShortRec`; its expansion answers a closure) unless the βv policy moves every argument, in which
-  case the expansion is specialised and the entry takes the binders left (z1, `jit/compile.rs#compile_expanded`). A
-  checked step that eta-expands the entry's own body, for any arguments, would take the rest. Why parked: by decision
-  (z1 chosen over it, 2026-12-20); it is a new trusted step whose equivalence holds only under full application, and
-  needs its own spec. Trigger: a program outside the typed family that loses an install to it, or the family's share
-  mattering (379 of its 525 declined terms are entries that answer a function, 357 of them at `Kind`, `ShortRec`
-  or `Width`: an upper bound, d3, 2026-12-21; 86 would be `Accepted` by w3's rewrite of short calls alone). Evidence:
-  `docs/tier-cycle/`, "The fold step (2026-12-11)" (w3, y2, z1, 2026-12-20; d3, 2026-12-21). Wrapped in the source to their typed count, 340 of the 357 are
-  `Accepted` (e2, 2026-12-21, same section): the gate's verdict on the wrapped term, with the step from the source
-  term still to be trusted. A design with no new step kind is drafted in
-  `docs/superpowers/specs/2026-12-21-applied-entry-design.md` (g2, 2026-12-21), with a plan in
-  `docs/superpowers/plans/2026-12-21-applied-entry.md`; with every entry wrapped to its least typed count the
-  second attempt moves no verdict of the family (i3, 2026-12-21, same section). Status: parked.
+- **Eta at the entry as a checked step** (decided against 2026-12-21) - what: a checked step that eta-expands the entry's own body, valid only at the root, so a positional side condition in the checker serving only the entry. Why: the install's claim is about the call, and `verify/spec_check.rs#applied` makes the call the source with no such condition (`docs/superpowers/specs/2026-12-21-applied-entry-design.md`). Evidence: `docs/tier-cycle/`, "The applied entry (2026-12-21)". Status: decided against.
 - **The straight-line gate's leftovers (v0.7 final review)** — what: the arm part is fixed (`shape` starts each `If` arm from an empty stack, `machine.rs#if_arms_start_empty_and_leave_one_word`, 2026-11-12; `Loop` is gone since v0.8); left: Goal 4's 8 table edges run ignored (`op_table_agrees_at_n64_on_all_edges`, 4-6 s, nearly all `Mul`; why parked: too slow for every run; trigger: a change to the operator table), and `negative_literals.wat` pins the printer's negative literals (both 2026-11-08). Nested `Mul` and the post-`grow` rerun were measured 2026-11-08 (doc 15, same section): no rule needed. The slow statement build was `karrow`'s nested shifts, fixed 2026-11-08 (doc 15, same section); the check is now the gate's cost. Evidence: doc 15, "The gate's costs, and the rules they triggered", verified 2026-11-08. Status: parked.
 
 - **The gate's time on an operator swap that changes nothing** — what: `redundant_arithmetic_recursion` (`n * 8 + 0 + f (n - 1)`) with its first `add` swapped for `sub` (`x + 0` to `x - 0`, the same function) neither settles nor fails inside 60 s (killed, not run to completion; whether the time is in the walk or the kernel check is not yet told apart); a swap that changes the function is refused in milliseconds. Why parked: found while pinning S2c's operator-swap carriers (T11), which therefore pin `fib` and `factorial` instead of "the first covered census term"; a gate with no deadline on an equivalent mutant is a time risk, not a soundness one (nothing is accepted). Trigger: a gate target whose lowering emits an identity operand, or a deadline on the gate's run. Evidence: `gate/tests/gate_mutants.rs#every_row_has_an_operator_swap_mutant` (2026-11-11). Status: parked.
@@ -456,16 +434,6 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   well typed, so no reading could install it (none of the 820 such terms of run `2026-12-19-grouping-e1-arm3b`, and
   no reading of 20000 typed draws of the family that makes them met one, run `2026-12-19-grouping-g1-typed`;
   `docs/tier-cycle/`, "The fold step (2026-12-11)", the sentences on what the declined terms end as).
-- **A term that answers a function is not compiled at the count it is called with** (f3, 2026-12-19) - what: a term
-  well typed only at a higher parameter count than its own (`(lam (x) ((rec r (a b) ..) x))`) can be declined by the
-  pipeline (some compile, with a fragment of the higher arity), and `jit.rs#try_install` interprets any call whose argument count is not the fragment's arity. Compiling
-  the wrapper `(lam (e1 .. ej) (T e1 .. ej))` for a call of j arguments would serve it: of 3757 such declined fuzz terms 3282
-  are `Accepted` that way, and all 116 of the h2 templates (run `2026-12-19-grouping-g1-typed`, a probe in the test
-  harness; nothing built). Why parked: no census, m1 or template entry of the corpora is such a term, and the engine's
-  cache is keyed by the term alone. Trigger: a census row or hot term called with more arguments than its own
-  parameter count. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the sentences on the typed draw,
-  2026-12-19; on family t4 2571 of 3821 (the sentences on what declines the 257). Kept parked by decision (g1,
-  2026-12-19). Status: parked.
 - **A once-used syntactic PAP of a literal `rec` as a value** (O5, decision o2, 2026-11-16) — what: let the βv
   specialiser and `verify/spec_check.rs` treat a once-used syntactic PAP of a literal `rec` as a value (spike n2,
   `docs/superpowers/spikes/2026-11-16-n2-pap-value-spike.patch`). Why: decided against (x1, 2026-11-18): it left a
@@ -999,7 +967,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   positional `Abs` chains stay, and the shape is not closed: it stays open for exploration, so (1) and (3) are parked,
   not decided against, and no hold remains. What it found: no option deletes a concept (arity is derived by
   `crates/tatic/src/jit/shape.rs#peel`, captures are a sorted set, names live beside the term, so only the order of a
-  function's own parameters is a choice); no consumer of an order-free identity exists (the JIT cache is keyed by the
+  function's own parameters is a choice); no consumer of an order-free identity exists (the JIT cache is keyed by the call's count and the
   root's hash, and the gate proves and installs each term alone, every lambda occurrence its own position); and since
   2026-12-01 more rests on position (one dispatch table per site class at the callee's width, the `parse(print(h)) == h`
   law). The b1 count above is narrower than it reads: its corpus was the strings `parse` saw in the lib and golden tests
