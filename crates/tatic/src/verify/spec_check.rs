@@ -30,6 +30,13 @@
 //! the same body, so they are equal in every context. It is not a βv step, and
 //! the head must be a literal `Rec` (an `Abs` is never expanded, a `Var` may
 //! hold an `Int`).
+//! An install at `n` arguments claims one thing: for every `a1 .. an`, the code answers what
+//! `eval::apply_term(h, [a1 .. an])` answers. That is a claim about `h` applied to `n` numbers, not about `h` in every
+//! context, so the compiler's source is the call closed over its arguments, `applied(h, n) = \w1 .. wn. h w1 .. wn`
+//! (`h` closed, so unshifted), and never `h`. For a closed `h`, `apply_term(applied(h, n), a)` and `apply_term(h, a)`
+//! are the same `Result` for every `a` of length `n`: the first binds the `wi`, then evaluates `h` and applies it to each
+//! in order, which is what `apply_term` does with `h`. The two terms are not equal in every context (`applied(h, 1)`
+//! is a closure where `h` may fail or loop): `applied` builds a proof device that is never evaluated.
 //! The source must be closed, so that every `Var` is bound and so a value
 //! (see `check`).
 //!
@@ -259,6 +266,26 @@ fn node_count(s: &TermStore, h: Hash) -> usize {
         }
     }
     seen.len()
+}
+
+/// `\w1 .. wn. h w1 .. wn` in a store of its own, the source the pipeline compiles for calls of `h` at `n` arguments
+/// (the header's last paragraph). `None` when `h` is open: the new binders would capture its free variables, which
+/// `check` cannot see. A closed `h` goes under the binders unshifted.
+pub fn applied(store: &TermStore, h: Hash, n: usize) -> Option<(TermStore, Hash)> {
+    if has_free_var(store, h, 0, &mut HashMap::new()) {
+        return None;
+    }
+    let mut s = TermStore::new();
+    let mut t = copy(store, &mut s, h, &mut HashMap::new());
+    // `w1` is the outermost binder, `Var(n - 1)` under all `n`, and is applied first.
+    for i in (0..n).rev() {
+        let w = s.var(u32::try_from(i).ok()?);
+        t = s.app(t, w);
+    }
+    for _ in 0..n {
+        t = s.abs(t);
+    }
+    Some((s, t))
 }
 
 /// Whether `t`, under `depth` enclosing binders, has a variable those

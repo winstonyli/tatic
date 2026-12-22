@@ -580,3 +580,56 @@ fn rejects_a_fold_step_off_its_shape() {
     let lit_if = s.if_(one, one, two);
     assert_eq!(reason(one_fold(&s, lit_if, lit_if, two)), "replay does not end at the claimed term");
 }
+
+/// `(lam (w1 .. wn) (SRC w1 .. wn))` read from text: the call closed over its arguments, as the spec writes it.
+fn written_applied(s: &mut TermStore, src: &str, n: usize) -> Hash {
+    let ws: Vec<String> = (1..=n).map(|i| format!("w{i}")).collect();
+    let ws = ws.join(" ");
+    crate::lang::syntax::parse(s, &format!("(lam ({ws}) ({src} {ws}))")).unwrap()
+}
+
+#[test]
+fn applied_is_the_call_closed_over_its_arguments() {
+    use crate::lang::eval::apply_term;
+    use crate::lang::syntax::parse;
+    // (source, count): a chain at its count and called short, an entry answering a function, a root `Rec`, a division.
+    let cases = [
+        ("(lam (x y) (add x y))", 2),
+        ("(lam (x y) (add x y))", 1),
+        ("(lam (x) (let (g (lam (y) (add x y))) g))", 2),
+        ("(rec f (n) (if (le n 1) 1 (mul n (f (sub n 1)))))", 1),
+        ("(lam (x y) (div x y))", 2),
+    ];
+    let vectors: [[i64; 3]; 3] = [[0, 0, 0], [5, 2, -3], [7, 0, 1]];
+    for (src, n) in cases {
+        let mut s = TermStore::new();
+        let h = parse(&mut s, src).unwrap();
+        let (a_store, a) = applied(&s, h, n).unwrap_or_else(|| panic!("{src} at {n}: closed, so it has an applied term"));
+        let mut w = TermStore::new();
+        let want = written_applied(&mut w, src, n);
+        assert_eq!(a, want, "{src} at {n}: the applied term is the written one");
+        for v in vectors {
+            let args = &v[..n];
+            assert_eq!(apply_term(&a_store, a, args), apply_term(&s, h, args), "{src} at {n} on {args:?}");
+        }
+    }
+    // The division's errors are among the compared answers: the zero divisor is an error on both sides.
+    let mut s = TermStore::new();
+    let h = parse(&mut s, "(lam (x y) (div x y))").unwrap();
+    let (a_store, a) = applied(&s, h, 2).unwrap();
+    assert!(apply_term(&a_store, a, &[7, 0]).is_err());
+}
+
+#[test]
+fn applied_at_zero_is_the_term_and_an_open_term_has_none() {
+    let mut s = TermStore::new();
+    let h = crate::lang::syntax::parse(&mut s, "(lam (x) (add x 1))").unwrap();
+    let (_, a) = applied(&s, h, 0).unwrap();
+    assert_eq!(a, h);
+    // `\. Var 1` has a free variable: no binder count closes it.
+    let v1 = s.var(1);
+    let open = s.abs(v1);
+    for n in 0..=2 {
+        assert!(applied(&s, open, n).is_none(), "open term at {n}");
+    }
+}
