@@ -226,8 +226,7 @@ impl JitEngine {
         // "A distributed term is typable whenever its source is" and "A folded term is typable whenever its source is"). An expanded
         // term is typable whenever its base is: the `Rec` expansion of an under-application or a bare `Rec`
         // eta-expands one occurrence of R and never copies it (`docs/proven.md`, same section,
-        // `specialise::tests::expand_recs_output_is_typed_whenever_its_base_is`), and an expansion specialised after
-        // (`compile::compile_expanded`) moves by βv, distribute and fold steps alone.
+        // `specialise::tests::expand_recs_output_is_typed_whenever_its_base_is`).
         let Some(typed) = crate::verify::typing::well_typed(terms, h, nargs) else {
             return Err(CacheEntry::IllTyped);
         };

@@ -501,14 +501,13 @@ pub struct Compiled {
 /// only certificate-checked steps from `applied(h, n)` to that term. Each base in turn (the checked specialisation,
 /// then `applied(h, n)`) is compiled as it is, or, if that declines, its `Rec`s are expanded
 /// (`specialise.rs#expand_recs`), its reverse trace checked, and compiled once
-/// more; an expansion that declines, other than at a cause that is not `Why::Kind`, is specialised once, that trace
-/// checked, and compiled (`compile_expanded`).
+/// more (`compile_expanded`).
 ///
 /// The claim, stated here once: the installed module decompiles to `t`, `applied(h, n)` answers what `h` answers at
-/// `n` arguments (`spec_check.rs`'s header), and `t ≡ applied(h, n)` by at most three checked traces (βv, distribute and
-/// fold steps, and η for the `Rec` expansions): `applied → sp.term`, then `e → sp.term` for its expansion `e`, then
-/// `e → t` where the expansion is specialised; from `applied` itself (no specialisation applied, or the specialised
-/// term and its expansions declined) the first is absent and `e → applied`. That equivalence is not kernel-checked
+/// `n` arguments (`spec_check.rs`'s header), and `t ≡ applied(h, n)` by at most two checked traces (βv, distribute and
+/// fold steps, and η for the `Rec` expansions): `applied → sp.term`, then `e → sp.term` for its expansion `e`; from
+/// `applied` itself (no specialisation applied, or the specialised term and its expansion declined) the first is
+/// absent and the second is `e → applied`. That equivalence is not kernel-checked
 /// (docs/related-work/ §37).
 pub fn compile_specialised(store: &TermStore, h: Hash, n: usize) -> Option<Compiled> {
     compile_specialised_why(store, h, n).ok()
@@ -558,10 +557,8 @@ fn compile_candidate(store: TermStore, h: Hash, sp: crate::jit::specialise::Spec
 }
 
 /// Expands the `Rec`s of `base` (`specialise.rs#expand_recs`) and compiles the result once its
-/// reverse trace checks back to `base`. The order, specialise then expand, is
-/// fixed: `specialise.rs#reducible` would contract every wrapper the expansion applied to values its policy moves. That contraction is
-/// tried second, on an expansion that declines: where the wrapper is the entry's result, the entry takes the binders
-/// left and answers what the `Rec` answers, not a closure. `None` when there is no
+/// reverse trace checks back to `base`. The expansion is compiled as it stands: the call's own variables were
+/// already contracted into the entry by the applied term (`spec_check::applied`). `None` when there is no
 /// expansion to try (`expand_recs`): no attempt, so no cause.
 fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, Decline>> {
     let c = crate::jit::specialise::expand_recs(store, base)?;
@@ -571,33 +568,7 @@ fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, De
         });
         return Some(Err(Decline::Bug));
     }
-    let why = match try_compile_why(&c.store, c.term) {
-        Ok(frag) => return Some(Ok(Compiled { frag, term: (c.store, c.term) })),
-        Err(why) => why,
-    };
-    // The expansion declined: specialise it once, which contracts each wrapper the expansion applied to values
-    // (`specialise.rs#reducible`), so `(\x1 .. xn. R x1 .. xn) v1 .. vk` is the lambda of the binders left and, as an
-    // entry's result, joins the entry's chain. A third checked trace, `c.term -> sp.term`. Not tried where the
-    // expansion stops at a cause other than a value that may be a number or a closure (`Why::Kind`, as when the
-    // entry answers a closure): measured over the typed family and the templates, every second attempt that compiles
-    // follows a `Kind` (`docs/tier-cycle/`, "The fold step (2026-12-11)"). A decline with no cause is tried as before.
-    if matches!(why, Decline::Outside(w) if !matches!(w, Why::Kind)) {
-        return Some(Err(why));
-    }
-    let sp = crate::jit::specialise::specialise(&c.store, c.term);
-    if sp.trace.is_empty() {
-        return Some(Err(why));
-    }
-    if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &sp.trace, sp.term) {
-        builder_bug(BuilderBug::BadTrace, || {
-            format!("the specialiser produced a trace the checker rejects for the expansion of {base:?}: step {}: {}", e.step, e.reason)
-        });
-        return Some(Err(Decline::Bug));
-    }
-    Some(match try_compile_why(&sp.store, sp.term) {
-        Ok(frag) => Ok(Compiled { frag, term: (sp.store, sp.term) }),
-        Err(contracted) => Err(why.further(contracted)),
-    })
+    Some(try_compile_why(&c.store, c.term).map(|frag| Compiled { frag, term: (c.store, c.term) }))
 }
 
 #[cfg(test)]

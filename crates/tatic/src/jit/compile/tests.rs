@@ -675,7 +675,7 @@ fn a_rec_whose_body_is_a_rec_expands_to_a_trace_the_checker_takes() {
 #[test]
 fn an_expanded_term_still_over_the_tree_size_is_declined() {
     // \x. (\f. T) (R2 x), T the 14-fold doubling of `f x`: the argument is a call, never substituted, so the tree stays
-    // over the cap; the `Rec` is expanded, and the second attempt declines too.
+    // over the cap; the `Rec` is expanded, and that declines too.
     let mut s = TermStore::new();
     let r = source(&mut s, &crate::testing::test_corpus::expand_shorthand("R2"));
     let mut term = |doublings| {
@@ -896,23 +896,22 @@ fn the_furthest_decline_is_reported_and_of_two_as_far_the_earlier() {
     assert_eq!(Decline::Bug.further(a), Decline::Bug);
 }
 
-/// An entry whose result is a `Rec` called short on values compiles at the `Rec`'s count: the expansion's wrapper,
-/// applied to those values, is contracted by βv (`compile_expanded`), so the entry's chain takes the binders left.
-/// With a call as the argument the wrapper stays, and the entry still answers a closure.
+/// An entry whose result is a `Rec` called short is declined at the count it writes (the call returns a closure),
+/// and compiled at the count that gives the `Rec` its binders: the applied term of that call (`spec_check::applied`)
+/// has the wrapper applied to the call's own variables, which βv contracts.
 #[test]
-fn an_entry_that_returns_a_rec_called_short_on_values_takes_the_binders_left() {
+fn an_entry_that_returns_a_rec_called_short_compiles_at_its_calls_count() {
     let rec = "(rec f (a b) (if (le a 0) b (f (sub a 1) (add b a))))";
-    for (arg, arity) in [("x", Some(2)), ("3", Some(2)), ("(add x 1)", None)] {
+    for arg in ["x", "3", "(add x 1)"] {
         let mut s = TermStore::new();
         let h = source(&mut s, &format!("(lam (x) ({rec} {arg}))"));
         assert!(try_compile(&s, h).is_none(), "{arg}: not read as written");
         match compile_specialised_why(&s, h, 1) {
-            Ok(c) => {
-                assert_eq!(Some(c.frag.arity), arity, "{arg}");
-                let (st, t) = &c.term;
-                assert_eq!(crate::jit::shape::peel_abs(st, *t).0, 2, "{arg}");
-            }
-            Err(d) => assert!(arity.is_none() && matches!(d, Decline::Outside(Why::ShortRec)), "{arg}: {d:?}"),
+            Err(Decline::Outside(Why::ShortRec)) => {}
+            other => panic!("{arg} at 1: {:?}", other.map(|c| c.frag.arity)),
         }
+        let c = compile_specialised_why(&s, h, 2).unwrap_or_else(|d| panic!("{arg} at 2: {d:?}"));
+        assert_eq!(c.frag.arity, 2, "{arg}");
+        assert_ne!(c.term.1, h, "{arg}: compiled from the applied term");
     }
 }
