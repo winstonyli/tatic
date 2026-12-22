@@ -201,4 +201,6 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   `2026-12-21-applied-t3-typed` (the typed family), and its whole suite passed in `2026-12-21-applied-t3-suite` (450
   tests, 7 binaries). With z1's second attempt and e3's skip deleted (Task 4), the typed family and the whole suite
   passed against Task 3's golden unchanged in `2026-12-21-applied-t4-check` (451 tests, 8 binaries), so neither took a
-  verdict. The own-name design (`docs/superpowers/specs/2026-12-19-self-ref-design.md`) needs no entry rule.
+  verdict. The release-only test `a_trace_the_checker_rejects_falls_back_to_h_and_is_counted_in_release`, built but not
+  run since the driver changed, passes against the applied source (run `2026-12-22-x2-release-one`: 1 passed, 440
+  filtered; the whole release lib suite in `2026-12-22-x2-release-lib`: 426 passed, 0 failed, 15 ignored). The own-name design (`docs/superpowers/specs/2026-12-19-self-ref-design.md`) needs no entry rule.
