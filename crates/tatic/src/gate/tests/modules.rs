@@ -5,7 +5,7 @@ use crate::jit::JitEngine;
 use crate::lang::term::{Hash, TermStore};
 use crate::gate::{gate, Verdict};
 use crate::support::samples::{source, tail_recursive_loop_with_pap_producing_root_self_call_arg};
-use crate::testing::ins_mutate::{arities, count_call_sites, edit_call_site, mutate, with_record};
+use crate::testing::ins_mutate::{arities, body_pos, count_call_sites, edit_call_site, mutate, with_record};
 use crate::testing::test_corpus as tc;
 use super::gate_mutants::{arg_instruction_added, arg_instruction_dropped, args_swapped, check_frag, rejected_by, SiteEdit};
 use crate::jit::compile::{CompiledFragment, Item};
@@ -173,7 +173,9 @@ fn site_mutants(frag: &CompiledFragment) -> Vec<(&'static str, String, CompiledF
     let mut out = vec![];
     for site @ (caller, callee, k) in sites {
         let at = format!("site {k} of Call({callee}) in position {caller}");
-        for &other in positions.iter().filter(|o| **o != callee) {
+        // a wrong callee that is the applied wrapper closes a call cycle (`NotCovered`, not `Rejected`): not a mutant of this kind
+        let wrapper = (body_pos(frag) != frag.entry_pos).then_some(frag.entry_pos);
+        for &other in positions.iter().filter(|o| **o != callee && Some(**o) != wrapper) {
             let wrong = |b: &mut Vec<Ins>, i: usize, _: &[std::ops::Range<usize>]| {
                 b[i] = Ins::Call(other);
                 true
@@ -230,11 +232,12 @@ fn call_site_mutants_are_rejected() {
             *seen.entry(kind).or_default() += 1;
         }
     }
-    // every mutator applied: the sites are 1 (twice_inc_n), 2 (let_bound_factorial_10) and 2 (the pap loop)
-    assert_eq!(seen["a wrong callee index"], 5);
+    // every mutator applied: the sites are 1 (twice_inc_n), 2 (let_bound_factorial_10) and 3 (the pap loop: its wrapper's
+    // call too); a wrong callee is never the wrapper, so the pap loop's sites take one wrong callee each
+    assert_eq!(seen["a wrong callee index"], 6);
     assert_eq!(seen["two arguments swapped"], 1);
-    assert_eq!(seen["an argument instruction dropped"], 5);
-    assert_eq!(seen["an argument instruction added"], 5);
+    assert_eq!(seen["an argument instruction dropped"], 6);
+    assert_eq!(seen["an argument instruction added"], 6);
     for (name, b, from, to) in [("twice_inc_n", Box::new(tc::twice_inc_n) as Build, "add", "sub"), ("let_bound_factorial_10", Box::new(tc::let_bound_factorial_10), "mul", "add")] {
         let subject = subject_of(&b);
         check_frag(&format!("{name}: a false callee law ({from} -> {to} in $c0)"), &subject, flip_row(subject().2, 0, from, to), Layer::Walk);
@@ -347,12 +350,32 @@ fn swapped_call_indices_are_rejected() {
     for (name, b) in m2_terms() {
         let subject = subject_of(&b);
         let mut mutant = subject().2;
-        for pos in 0..=mutant.entry_pos {
+        // The applied wrapper's own call is swapped below: swapped here, it meets the pairing first and would mask the walk
+        // layer of the loop and callee records.
+        let wrapper = (body_pos(&mutant) != mutant.entry_pos).then_some(mutant.entry_pos);
+        for pos in (0..=mutant.entry_pos).filter(|p| Some(*p) != wrapper) {
             mutant = with_record(mutant, pos, |e| Entry { code: swap_calls(&e.code, 0, 1), ..e });
         }
-        // the callee that calls itself and another has its self-call read as a call to position 1: a pairing mismatch
-        let layer = if name == "callee calls callee" { Layer::Pairing } else { Layer::Walk };
-        check_frag(&format!("{name}: Call(0) and Call(1) exchanged"), &subject, mutant, layer);
+        if name == "callee calls callee" {
+            // the callee that calls itself and another has its self-call read as a call to position 1, and the two
+            // callees then call each other: a call cycle, which no source term names (`Rejected(Pairing)` while the
+            // wrapper was swapped too, before the wrapper existed)
+            let (s, h, _) = subject();
+            let v = big(move || gate(tatic_wasm::wasm::table(), &s, h, &mutant));
+            assert!(matches!(&v, Verdict::NotCovered(why) if why.contains("calls form a cycle")), "{name}: {v:?}");
+            continue;
+        }
+        check_frag(&format!("{name}: Call(0) and Call(1) exchanged"), &subject, mutant, Layer::Walk);
+    }
+    // the wrapper's own call exchanged with another position's: the source calls the loop, the code does not
+    for (name, b) in m2_terms() {
+        let subject = subject_of(&b);
+        let frag = subject().2;
+        let (p, wrapper) = (body_pos(&frag), frag.entry_pos);
+        assert_ne!(p, wrapper, "{name}: the term compiles to an applied wrapper");
+        let other = usize::from(p == 0);
+        let mutant = with_record(frag, wrapper, |e| Entry { code: swap_calls(&e.code, p, other), ..e });
+        check_frag(&format!("{name}: the wrapper's Call({p}) and Call({other}) exchanged"), &subject, mutant, Layer::Pairing);
     }
 }
 

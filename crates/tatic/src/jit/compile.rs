@@ -489,48 +489,51 @@ pub fn try_compile_why(store: &TermStore, h: Hash) -> Result<CompiledFragment, D
 /// What `compile_specialised` compiled.
 pub struct Compiled {
     pub frag: CompiledFragment,
-    /// `Some((store, t))` when the fragment was compiled from `t`, a rewrite
-    /// of `h` by checked traces (βv, distribute, fold, η; see `compile_specialised`). `None` when
-    /// it was compiled from `h` itself.
-    pub specialised: Option<(TermStore, Hash)>,
+    /// The store and term the fragment was compiled from: `applied(h, n)` (`spec_check.rs`) or a rewrite of it by
+    /// checked traces (βv, distribute, fold, η; see `compile_specialised`). Always the gate's proof term.
+    pub term: (TermStore, Hash),
 }
 
-/// The one pipeline driver: specialise `h` (`specialise.rs`, untrusted),
-/// check the certificate (`spec_check.rs`, trusted and independent), and
-/// compile the result with `try_compile`. The passes stay separate:
-/// `try_compile` is a pure translation whose module decompiles to exactly
-/// the term it was given. This function adds only certificate-checked steps
-/// from `h` to that term. Each base in turn (the checked specialisation,
-/// then `h`) is compiled as it is, or, if that declines, its `Rec`s are expanded
+/// The one pipeline driver: for calls of `h` at `n` arguments, compile `applied(h, n)` (`spec_check.rs`, trusted: the
+/// call, closed over its arguments), specialising it first (`specialise.rs`, untrusted), checking the certificate
+/// (`spec_check.rs`, trusted and independent), and compiling the result with `try_compile`. The passes stay separate:
+/// `try_compile` is a pure translation whose module decompiles to exactly the term it was given. This function adds
+/// only certificate-checked steps from `applied(h, n)` to that term. Each base in turn (the checked specialisation,
+/// then `applied(h, n)`) is compiled as it is, or, if that declines, its `Rec`s are expanded
 /// (`specialise.rs#expand_recs`), its reverse trace checked, and compiled once
 /// more; an expansion that declines, other than at a cause that is not `Why::Kind`, is specialised once, that trace
 /// checked, and compiled (`compile_expanded`).
 ///
-/// The claim, stated here once: the installed module decompiles to `t`, and
-/// `t ≡ h` by at most three checked traces (βv, distribute and fold steps, and η for the `Rec` expansions): `h → sp.term`,
-/// then `e → sp.term` for its expansion `e`, then `e → t` where the expansion is specialised; from `h` itself (no
-/// specialisation applied, or the specialised term and its expansions declined) the first is absent and `e → h`. That
-/// equivalence is not kernel-checked (docs/related-work/ §37).
-pub fn compile_specialised(store: &TermStore, h: Hash) -> Option<Compiled> {
-    compile_specialised_why(store, h).ok()
+/// The claim, stated here once: the installed module decompiles to `t`, `applied(h, n)` answers what `h` answers at
+/// `n` arguments (`spec_check.rs`'s header), and `t ≡ applied(h, n)` by at most three checked traces (βv, distribute and
+/// fold steps, and η for the `Rec` expansions): `applied → sp.term`, then `e → sp.term` for its expansion `e`, then
+/// `e → t` where the expansion is specialised; from `applied` itself (no specialisation applied, or the specialised
+/// term and its expansions declined) the first is absent and `e → applied`. That equivalence is not kernel-checked
+/// (docs/related-work/ §37).
+pub fn compile_specialised(store: &TermStore, h: Hash, n: usize) -> Option<Compiled> {
+    compile_specialised_why(store, h, n).ok()
 }
 
-/// `compile_specialised`, naming why it declined: the furthest any attempt got (the specialised base, `h`, and the `Rec` expansion
+/// `compile_specialised`, naming why it declined: the furthest any attempt got (the specialised base, `applied(h, n)`, and the `Rec` expansion
 /// of each), so a term whose only compilable form needs too many tables reads `TableCap` whatever the other attempts said.
-pub fn compile_specialised_why(store: &TermStore, h: Hash) -> Result<Compiled, Decline> {
-    compile_candidate(store, h, crate::jit::specialise::specialise(store, h))
+/// An open `h` has no applied term: `Outside(Why::Open)`.
+pub fn compile_specialised_why(store: &TermStore, h: Hash, n: usize) -> Result<Compiled, Decline> {
+    let Some((s, a)) = crate::verify::spec_check::applied(store, h, n) else { return Err(Decline::Outside(Why::Open)) };
+    let sp = crate::jit::specialise::specialise(&s, a);
+    compile_candidate(s, a, sp)
 }
 
-fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
+/// Compiles `h`, a term of `store` (taken by value: the result's `term` may be it), through the checked specialisation `sp` of it.
+fn compile_candidate(store: TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
     let mut furthest = Decline::TooLarge;
     if !sp.trace.is_empty() {
-        match crate::verify::spec_check::check(store, h, &sp.trace, sp.term) {
+        match crate::verify::spec_check::check(&store, h, &sp.trace, sp.term) {
             // `sp.store` is the specialiser's, but it can't lie about
             // `sp.term`: a store's hashes are the content hashes of what it
             // holds, and the checker accepted that hash.
             Ok(()) => {
                 match try_compile_why(&sp.store, sp.term) {
-                    Ok(frag) => return Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) }),
+                    Ok(frag) => return Ok(Compiled { frag, term: (sp.store, sp.term) }),
                     Err(why) => furthest = furthest.further(why),
                 }
                 match compile_expanded(&sp.store, sp.term) {
@@ -544,9 +547,9 @@ fn compile_candidate(store: &TermStore, h: Hash, sp: crate::jit::specialise::Spe
             }),
         }
     }
-    match try_compile_why(store, h) {
-        Ok(frag) => Ok(Compiled { frag, specialised: None }),
-        Err(why) => match compile_expanded(store, h) {
+    match try_compile_why(&store, h) {
+        Ok(frag) => Ok(Compiled { frag, term: (store, h) }),
+        Err(why) => match compile_expanded(&store, h) {
             Some(Ok(c)) => Ok(c),
             Some(Err(expanded)) => Err(furthest.further(why).further(expanded)),
             None => Err(furthest.further(why)),
@@ -569,7 +572,7 @@ fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, De
         return Some(Err(Decline::Bug));
     }
     let why = match try_compile_why(&c.store, c.term) {
-        Ok(frag) => return Some(Ok(Compiled { frag, specialised: Some((c.store, c.term)) })),
+        Ok(frag) => return Some(Ok(Compiled { frag, term: (c.store, c.term) })),
         Err(why) => why,
     };
     // The expansion declined: specialise it once, which contracts each wrapper the expansion applied to values
@@ -592,10 +595,12 @@ fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, De
         return Some(Err(Decline::Bug));
     }
     Some(match try_compile_why(&sp.store, sp.term) {
-        Ok(frag) => Ok(Compiled { frag, specialised: Some((sp.store, sp.term)) }),
+        Ok(frag) => Ok(Compiled { frag, term: (sp.store, sp.term) }),
         Err(contracted) => Err(why.further(contracted)),
     })
 }
 
+#[cfg(test)]
+mod applied_tests;
 #[cfg(test)]
 mod tests;

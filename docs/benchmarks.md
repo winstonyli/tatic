@@ -39,5 +39,5 @@ deleted with them in the commit `proof: delete the model provers`, and its numbe
   has a closure-typed loop-carried parameter; since a `Clo`-typed parameter can't be
   supplied through `jit.apply`'s plain-`i64` args from the outside, the
   benchmark itself bakes an initial closure in and calls through a
-  wrapper, and `is_kernel_verified` on that wrapped term is the gate's
+  wrapper, and `is_kernel_verified` on that wrapped term at its count is the gate's
   verdict (`proven.md`).

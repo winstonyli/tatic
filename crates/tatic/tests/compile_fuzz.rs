@@ -95,7 +95,7 @@ fn compiled_and_interpreted_agree_on_random_terms() {
         }
         // The gate's verdict is final, so an installed term has its proof; a seed over the gate's work budget is not
         // installed (census seed b2fb11d7), so the count is a floor, not every such seed.
-        if closure_typed_recursive && jit.is_kernel_verified(h) {
+        if closure_typed_recursive && jit.is_kernel_verified(h, arity) {
             closure_typed_installed_count += 1;
         }
     }
@@ -278,8 +278,8 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
         assert!(outcome != 3 || kind == 3 || tatic::verify::typing::well_typed(&s, h, arity).is_none(), "seed={seed}: a well-typed term of an ill-typed kind");
         tally[host][kind][outcome] += 1;
         if outcome == 2 {
-            let c = compile::compile_specialised(&s, h).expect("installed, so compiled");
-            let (gs, gh) = c.specialised.as_ref().map_or((&s, h), |(s2, h2)| (s2, *h2));
+            let c = compile::compile_specialised(&s, h, arity).expect("installed, so compiled");
+            let (gs, gh) = (&c.term.0, c.term.1);
             let mut frag = c.frag;
             if let Some(t) = frag.tables.iter_mut().find(|t| !t.members.is_empty()) {
                 t.members.pop();
@@ -368,9 +368,9 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
             );
         }
         assert_eq!(jit.stats.verification_failures, 0, "seed={seed}: the gate rejected a term, or a sample disagreed: {:?}", jit.stats);
-        match compile::compile_specialised_why(&s, term) {
-            Ok(c) if !jit.is_kernel_verified(term) => {
-                let (gs, gh) = c.specialised.as_ref().map_or((&s, term), |(s2, h2)| (s2, *h2));
+        match compile::compile_specialised_why(&s, term, arity) {
+            Ok(c) if !jit.is_kernel_verified(term, arity) => {
+                let (gs, gh) = (&c.term.0, c.term.1);
                 let v = gate::gate(tatic_wasm::wasm::table(), gs, gh, &c.frag);
                 assert!(matches!(&v, gate::Verdict::NotCovered(why) if why.starts_with("over the work budget")), "seed={seed}: compiled, not installed, not over the work budget: {v:?}");
             }
@@ -380,7 +380,7 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
                 capped_count += 1;
             }
         }
-        if jit.is_kernel_verified(term) {
+        if jit.is_kernel_verified(term, arity) {
             kernel_verified_count += 1;
         }
     }
@@ -480,10 +480,10 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
         if sp.trace.iter().any(|t| t.kind == spec_check::Kind::Fold) {
             folded += 1;
         }
-        let c = compile::compile_specialised(&s, h);
+        let c = compile::compile_specialised(&s, h, arity);
         if let Some(c) = &c {
             compiled += 1;
-            if c.specialised.is_some() {
+            if c.term.1 != h {
                 compiled_specialised += 1;
             }
             assert_eq!(c.frag.arity, arity, "seed={seed}");
@@ -534,7 +534,7 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
                     run_fragment(&engine, module, &args).ok(),
                     interpreted.as_ref().ok().copied(),
                     "seed={seed} trial={trial} args={args:?} specialised={} interpreted={interpreted:?} h={}",
-                    c.specialised.is_some(),
+                    c.term.1 != h,
                     tatic::lang::syntax::print(&s, h)
                 );
             }

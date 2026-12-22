@@ -397,7 +397,7 @@ fn expand_recs_declines_expansions_past_the_step_cap() {
     let (s, h) = term(MAX_STEPS + 1);
     assert!(size(&s, h) <= MAX_NODES, "the base is under the node cap, so the decline is the step cap's");
     assert!(expand_recs(&s, h).is_none());
-    let _ = crate::jit::compile::compile_specialised(&s, h);
+    let _ = crate::jit::compile::compile_specialised(&s, h, 1);
 }
 
 /// The node cap, on the base and on the result: a base over `MAX_NODES` is declined, and so is a base under it whose
@@ -630,7 +630,7 @@ fn a_taken_lambda_arm_raises_the_entry_arity_and_the_jit_agrees() {
     assert_eq!(crate::lang::eval::apply_term(&s, h, &[3, 4]), Ok(7));
     // the folded term really installed (`jit.rs`: `stats.compiled` and `stats.interpreted` are `u64`s, `is_kernel_verified(h)` exists)
     assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0));
-    assert!(jit.is_kernel_verified(h));
+    assert!(jit.is_kernel_verified(h, 2));
 }
 
 #[test]
@@ -641,6 +641,22 @@ fn a_trace_cut_at_max_steps_among_folds_is_a_valid_prefix() {
     let sp = specialise_checked(&s, h);
     assert_eq!(kinds(&sp.trace), "F".repeat(MAX_STEPS));
     assert!(find_fold(&sp.store, sp.term).is_some(), "a fold is left past the budget");
+}
+
+/// The engine asks `well_typed` of `h` at the call's count and compiles `applied(h, n)` (`spec_check.rs`) or a rewrite of
+/// it: for an entry that answers a function, all three are typed at that count (`docs/proven.md`, "The applied term of a
+/// typed entry is typed").
+#[test]
+fn the_applied_term_of_an_entry_is_typed_whenever_the_entry_is() {
+    for src in ["(lam (x) ((lam (a b) (add a b)) x))", "(lam (x) (let (g (lam (y) (add x y))) g))"] {
+        let (s, h) = parsed(src);
+        let typed = |st: &TermStore, t| crate::verify::typing::well_typed(st, t, 2).is_some();
+        assert!(typed(&s, h), "{src}: the entry is typed at 2");
+        let (a_store, a) = crate::verify::spec_check::applied(&s, h, 2).expect("closed");
+        assert!(typed(&a_store, a), "{src}: the applied term");
+        let sp = specialise_checked(&a_store, a);
+        assert!(typed(&sp.store, sp.term), "{src}: the specialised applied term");
+    }
 }
 
 /// The walk on a call whose `if` has a constant condition, a shape `specialise` folds before any distribute step

@@ -81,7 +81,7 @@ runs. The kernel theorem is the only check that says anything about inputs outsi
 emitted instruction list itself, not a model of the compiler. Together they are strictly stronger than either alone, and
 still short of end-to-end soundness.
 
-What counts as "a theorem covering every input" (reported by `JitEngine::is_kernel_verified`):
+What counts as "a theorem covering every input" (reported by `JitEngine::is_kernel_verified(h, n)`, for calls of `n` arguments):
 
 - The gate's theorem (`jit.rs#prove_install`; `gate.rs#Verdict`: `Accepted` installs, `Rejected` and `NotCovered` do not):
   the emitted instruction list, run on `tatic_wasm`'s machine at n = 64
@@ -152,8 +152,9 @@ What counts as "a theorem covering every input" (reported by `JitEngine::is_kern
     meanings, the shape check and the budget
     check; the walk that proves the statement (`machine/sim.rs`) is not
     trusted, the kernel checks what it builds;
-  - for a specialised term, `h ≡ h'`, certified by `spec_check`, not the
-    kernel (docs/related-work/ §37).
+  - for the term the gate proves (`Compiled::term`), `h ≡ h'`, certified by `spec_check`, not the kernel
+    (docs/related-work/ §37): `h'` is `applied(h, n)` or a rewrite of it, and `applied(h, n)` answers what `h` answers
+    at `n` arguments (`verify/spec_check.rs`'s header).
 
 The price is real: a term the gate does not accept is not installed. Two classes are declined. A term that calls a
 parameter, or is otherwise ill-typed, never reaches the gate (`typing::well_typed` declines it, F3; a theorem that types
@@ -162,9 +163,23 @@ budget (`MAX_GATE_WORK`, 2^21) is `NotCovered`: 183 terms of the default test se
 went, all `Accepted` at 2^23 (run `2026-12-04-cc-s2-replay23-2`), and they run interpreted. The budget stays; a larger
 one or a hotness-tiered re-gate is parked (`PARKED.md`, "A gate budget of 2^25").
 
+### The applied term of a typed entry is typed
+
+The engine installs `h` for calls of `n` arguments and compiles `applied(h, n)` (`verify/spec_check.rs#applied`:
+`\w1 .. wn. h w1 .. wn`, `h` closed), or a rewrite of it, never `h` itself. The HM gate asks `well_typed(h, n)`, that
+`h : Int^n -> Int`, and then `applied(h, n)` has that type: each `wi` is an `Int` by its binder, and `h w1 .. wn` applies
+`h` to `n` of them. The rewrites after it are the sections below's, and the βv step, `(lam t) v` becoming `t[v/0]` for a
+value `v` (a bound variable, a literal, a lambda or a `Rec`), which contracts the entry's own redexes. It keeps the type: a
+copy of `v` keeps the constraints its source met there; where `t` does not use its parameter, `v` is dropped and its own
+constraints go with it (a subset of solvable constraints is solvable); a condition the substitution makes constant types
+only the taken arm (`verify/typing.rs#infer`'s rule for a literal condition). The converse does not hold and is not needed.
+
+`jit/specialise/tests.rs#the_applied_term_of_an_entry_is_typed_whenever_the_entry_is` runs `well_typed` at 2 on two
+entries that answer a function, on each entry's applied term and on that term specialised.
+
 ### An expanded term is typable whenever its base is
 
-The HM gate (`jit.rs#compile_verify_and_apply`) checks the base `h`, not the term the module was compiled from, which
+The HM gate (`jit.rs#try_install`) checks the base `h` at the call's count, not the term the module was compiled from, which
 may be its `Rec` expansion (`jit/specialise.rs#expand_recs`). The two agree because the one rewrite replaces a typed
 subterm by one of the same type: it eta-expands one occurrence of a `Rec` R of n >= 2 binders, bare or applied to
 k < n arguments, `R e1 .. ek` becoming `((lam (x1 .. xn) (R↑ x1 .. xn)) e1 .. ek)`. It replaces R and never copies it,

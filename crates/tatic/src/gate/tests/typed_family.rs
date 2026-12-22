@@ -244,28 +244,26 @@ fn entry(rng: &mut SplitMix64) -> String {
 fn outcome(src: &str) -> String {
     let mut s = TermStore::new();
     let h = crate::lang::syntax::parse(&mut s, src).unwrap_or_else(|e| panic!("{src}: {e:?}"));
-    let answer = match crate::jit::compile::compile_specialised_why(&s, h) {
+    // The count the call passes: the least the term is typed at (every family term is typed at one).
+    let n = (0..=6).find(|&n| crate::verify::typing::well_typed(&s, h, n).is_some()).unwrap_or_else(|| panic!("{src}: typed at no count"));
+    let answer = match crate::jit::compile::compile_specialised_why(&s, h, n) {
         Err(why) => format!("declined {why:?}"),
         Ok(c) => {
-            if crate::verify::typing::well_typed(&s, h, c.frag.arity).is_none() {
-                "compiled, not typed at its count".to_string()
-            } else {
-                let (ps, pt) = c.specialised.as_ref().map_or((&s, h), |(st, t)| (st, *t));
-                match gate(tatic_wasm::wasm::table(), ps, pt, &c.frag) {
-                    Verdict::Accepted => "Accepted".to_string(),
-                    Verdict::NotCovered(m) => {
-                        let mut text = String::from("NotCovered: ");
-                        for c in m.chars() {
-                            match c.is_ascii_digit() {
-                                false => text.push(c),
-                                true if text.ends_with('N') => {}
-                                true => text.push('N'),
-                            }
+            assert_eq!(c.frag.arity, n, "{src}: compiled at another count than its call's");
+            match gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag) {
+                Verdict::Accepted => "Accepted".to_string(),
+                Verdict::NotCovered(m) => {
+                    let mut text = String::from("NotCovered: ");
+                    for c in m.chars() {
+                        match c.is_ascii_digit() {
+                            false => text.push(c),
+                            true if text.ends_with('N') => {}
+                            true => text.push('N'),
                         }
-                        text
                     }
-                    Verdict::Rejected(_, why) => panic!("Rejected: {src}: {why}"),
+                    text
                 }
+                Verdict::Rejected(_, why) => panic!("Rejected: {src}: {why}"),
             }
         }
     };

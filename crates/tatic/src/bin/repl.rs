@@ -170,7 +170,7 @@ fn repl() {
         match jit.apply(&store, h, &[]) {
             Ok(n) => println!(
                 "= {n}  (kernel-checked equivalence proof: {})",
-                if jit.is_kernel_verified(h) { "yes -- covers every input" } else { "no" }
+                if jit.is_kernel_verified(h, 0) { "yes -- covers every input" } else { "no" }
             ),
             // not a plain integer: most likely a function value, else an error the interpreter names
             Err(EvalError::TypeError) => println!("({})", describe(&mut store, line, h)),
@@ -279,7 +279,7 @@ mod tests {
         let h = s.read("((id (lam (y) (add y 1))) (id 5))");
         let mut jit = JitEngine::new();
         assert_eq!(jit.apply(&s.store, h, &[]), Ok(6));
-        assert!(jit.is_kernel_verified(h), "a let of `id` is typed at one type and loses this proof");
+        assert!(jit.is_kernel_verified(h, 0), "a let of `id` is typed at one type and loses this proof");
     }
 
     #[test]

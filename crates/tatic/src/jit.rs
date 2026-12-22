@@ -2,15 +2,13 @@
 //! found to be equivalent to a low-level sequence of operations on the
 //! target machine, use that for future invocations."
 //!
-//! For a given term hash we only ever pay the compile cost once:
+//! For a given term hash and call count we only ever pay the compile cost once:
 //!
-//! 1. First call: try to compile the term into the target-machine
-//!    fragment (`compile::compile_specialised`, which specialises `h`
-//!    first, then compiles with `try_compile`, expanding the `Rec`s of a base that
-//!    declines; its claim, by checked traces (βv, distribute, fold and η steps) and not kernel-checked, is
-//!    stated there). If that fails, the term simply isn't in the
-//!    compilable fragment — fall back to the interpreter and remember not
-//!    to try again.
+//! 1. First call: try to compile the call (`compile::compile_specialised`, which builds `applied(h, n)`, the
+//!    term `h` closed over the call's `n` arguments (`verify/spec_check.rs`), specialises it, then compiles with
+//!    `try_compile`, expanding the `Rec`s of a base that declines; its claim, by checked traces (βv, distribute, fold
+//!    and η steps) and not kernel-checked, is stated there). If that fails, the term at this count simply isn't in the
+//!    compilable fragment — fall back to the interpreter and remember not to try again, at this count.
 //! 2. If it compiles, don't trust it blindly. Three things must hold before
 //!    it is installed: it is simply typed as `Int -> ... -> Int`
 //!    (`typing::well_typed`: compiled code can't tell an `Int` from a
@@ -21,9 +19,9 @@
 //!    that the gate does not cover, is cached as `NoUniversalProof` and served by
 //!    the interpreter forever after -- see `compile_verify_and_apply` for why
 //!    per-sample certificates don't substitute.
-//! 3. Every later call for that same hash — content-addressed, so any
+//! 3. Every later call for that same hash at the same count — content-addressed, so any
 //!    structurally identical term anywhere hits the same entry — skips
-//!    straight to the compiled, native-speed path.
+//!    straight to the compiled, native-speed path (or, for a decline, the interpreter).
 //!
 //! If verification ever fails (a compiler bug, in principle), the term is
 //! blacklisted and permanently served by the interpreter instead, rather
@@ -66,7 +64,6 @@ const SAMPLE_ARGS: &[i64] = &[0, 1, 2, 3, 5, -1, -3, 7, 12];
 pub(crate) enum CacheEntry {
     Compiled {
         func: wasmtime::Func,
-        arity: usize,
         // Kept alive only so the module backing `func` isn't dropped.
         _module: Module,
         /// The exported `"hp"` global (`compile::CompiledFragment`'s
@@ -106,10 +103,6 @@ pub struct Stats {
     /// typed (`typing::well_typed`). Served by the interpreter, so they
     /// also count toward `interpreted` on every call.
     pub declined_ill_typed: u64,
-    /// Of `compiled`, how many were compiled from a certificate-checked
-    /// rewrite of the term (see `compile::compile_specialised`) rather than
-    /// from the term itself.
-    pub specialised: u64,
 }
 
 pub struct JitEngine {
@@ -117,7 +110,8 @@ pub struct JitEngine {
     rt: Store<()>,
     /// The engine's `max_wasm_stack` (see `new`); `apply` refuses a call from a thread with less room.
     wasm_stack: usize,
-    cache: HashMap<Hash, CacheEntry>,
+    /// Every outcome is a fact about a term at a call count (`compile::compile_specialised`), so the key is both.
+    cache: HashMap<(Hash, usize), CacheEntry>,
     pub stats: Stats,
 }
 
@@ -156,7 +150,7 @@ impl JitEngine {
 
     /// Apply the term `h` (a function of `args.len()` integer arguments) to
     /// `args`, transparently using a JIT-compiled implementation once one
-    /// has been compiled and verified for this exact term. `Ok(v)` agrees with
+    /// has been compiled and verified for this exact term at this count. `Ok(v)` agrees with
     /// `eval`; `Err(Trap)` is no answer (the depth a recursion reaches follows
     /// the stack of the thread that built the engine, see `new`). A call from a
     /// thread with less room than the engine's limit answers `Err(Trap)` before
@@ -165,23 +159,11 @@ impl JitEngine {
         if !self.has_wasm_room() {
             return Err(EvalError::Trap);
         }
-        match self.cache.get(&h) {
-            Some(CacheEntry::Compiled { arity, .. }) if *arity == args.len() => {
-                self.stats.cache_hits += 1;
-                self.call_compiled(h, args)
-            }
+        let key = (h, args.len());
+        match self.cache.get(&key) {
             Some(CacheEntry::Compiled { .. }) => {
-                // This call's arg count doesn't match the arity `h` was
-                // actually compiled for. `eval::apply_term` is fully
-                // generic over arg count (applies one at a time), so a
-                // mismatched call here is a legitimate shape this cache
-                // entry just can't serve -- fall back rather than
-                // feeding the compiled function's fixed Wasm signature
-                // the wrong number of arguments (a debug-build panic via
-                // `call_compiled`'s own assertion, or a spurious `Trap`
-                // in release).
-                self.stats.interpreted += 1;
-                eval::apply_term(terms, h, args)
+                self.stats.cache_hits += 1;
+                self.call_compiled(key, args)
             }
             Some(CacheEntry::NotCompilable)
             | Some(CacheEntry::IllTyped)
@@ -200,42 +182,36 @@ impl JitEngine {
         h: Hash,
         args: &[i64],
     ) -> Result<i64, EvalError> {
+        let key = (h, args.len());
         match self.try_install(terms, h, args.len()) {
             Ok(()) => {
                 self.stats.cache_hits += 1;
-                self.call_compiled(h, args)
+                self.call_compiled(key, args)
             }
-            Err(declined) => {
-                if let Some(entry) = declined {
-                    match entry {
-                        CacheEntry::IllTyped => self.stats.declined_ill_typed += 1,
-                        CacheEntry::NoUniversalProof => self.stats.declined_no_universal_proof += 1,
-                        CacheEntry::FailedVerification => self.stats.verification_failures += 1,
-                        _ => {}
-                    }
-                    self.cache.insert(h, entry);
+            Err(entry) => {
+                match entry {
+                    CacheEntry::IllTyped => self.stats.declined_ill_typed += 1,
+                    CacheEntry::NoUniversalProof => self.stats.declined_no_universal_proof += 1,
+                    CacheEntry::FailedVerification => self.stats.verification_failures += 1,
+                    _ => {}
                 }
+                self.cache.insert(key, entry);
                 self.stats.interpreted += 1;
                 eval::apply_term(terms, h, args)
             }
         }
     }
 
-    /// Compiles, checks and installs `h` for calls of `nargs` arguments, or the entry that caches why not (`None`: this
-    /// call's argument count is not `h`'s arity, which says nothing about `h`).
-    fn try_install(&mut self, terms: &TermStore, h: Hash, nargs: usize) -> Result<(), Option<CacheEntry>> {
-        let Some(crate::jit::compile::Compiled { frag, specialised }) = crate::jit::compile::compile_specialised(terms, h) else {
-            return Err(Some(CacheEntry::NotCompilable));
+    /// Compiles, checks and installs `h` for calls of `nargs` arguments, or the entry that caches why not at this count.
+    fn try_install(&mut self, terms: &TermStore, h: Hash, nargs: usize) -> Result<(), CacheEntry> {
+        let Some(crate::jit::compile::Compiled { frag, term }) = crate::jit::compile::compile_specialised(terms, h, nargs) else {
+            return Err(CacheEntry::NotCompilable);
         };
 
+        // The call passes `nargs` arguments; a module of another arity (a chain called short, or past, its binders)
+        // cannot serve it.
         if frag.arity != nargs {
-            // Don't cache this as `NotCompilable` -- that would conflate
-            // "is `h` compilable at all" (a property of `h` alone) with
-            // "did this one call's arg count match `h`'s own arity" (a
-            // property of this call), permanently defeating compilation
-            // for `h` even once a later, correctly-sized call comes in.
-            // Just interpret this one call and leave the cache untouched.
-            return Err(None);
+            return Err(CacheEntry::NotCompilable);
         }
 
         // Compiled code is untyped: an `Int` and a closure are the same
@@ -243,51 +219,40 @@ impl JitEngine {
         // and neither half of the gate below sees it unless a sample reaches
         // that code (the kernel theorem is over postulated symbols with no
         // types). So only a simply typed term is installed; see `typing.rs`
-        // and `docs/related-work/` §38. The check is on `h`: the compiled
-        // term is equivalent to it by checked steps (see `compile::compile_specialised`),
-        // and βv, distribute, fold and η steps preserve types (`docs/proven.md`, "An expanded term is typable whenever its base is",
+        // and `docs/related-work/` §38. The check is on `h` at the call's count: the compiled
+        // term has the same type there (`docs/proven.md`, "The applied term of a typed entry is typed"), `applied(h, n)` being
+        // `h` applied to `n` binders and the rewrites after it
+        // (see `compile::compile_specialised`) βv, distribute, fold and η steps, which preserve types (`docs/proven.md`, "An expanded term is typable whenever its base is",
         // "A distributed term is typable whenever its source is" and "A folded term is typable whenever its source is"). An expanded
         // term is typable whenever its base is: the `Rec` expansion of an under-application or a bare `Rec`
         // eta-expands one occurrence of R and never copies it (`docs/proven.md`, same section,
         // `specialise::tests::expand_recs_output_is_typed_whenever_its_base_is`), and an expansion specialised after
         // (`compile::compile_expanded`) moves by βv, distribute and fold steps alone.
-        let Some(typed) = crate::verify::typing::well_typed(terms, h, frag.arity) else {
-            return Err(Some(CacheEntry::IllTyped));
+        let Some(typed) = crate::verify::typing::well_typed(terms, h, nargs) else {
+            return Err(CacheEntry::IllTyped);
         };
 
         let Some((module, func, hp_global)) = self.instantiate(&frag.wat()) else {
-            return Err(Some(CacheEntry::NotCompilable));
+            return Err(CacheEntry::NotCompilable);
         };
         debug_assert_eq!(hp_global.is_some(), frag.needs_hp_reset, "compile.rs's export and needs_hp_reset flag should always agree");
 
-        if !self.verify(terms, h, func, hp_global, frag.arity) {
-            return Err(Some(CacheEntry::FailedVerification));
+        if !self.verify(terms, h, func, hp_global, nargs) {
+            return Err(CacheEntry::FailedVerification);
         }
-        // The kernel theorems are about the term that was compiled, so for
-        // a rewritten fragment they are proved about that term; its
-        // equivalence to `h` is certificate-checked, not kernel-checked (see
+        // The kernel theorems are about the term that was compiled, `term`: `applied(h, n)` or a rewrite of it, whose
+        // equivalence to `h` at `n` arguments is certificate-checked, not kernel-checked (see
         // `compile::compile_specialised`).
-        let (proof_store, proof_term) = specialised.as_ref().map_or((terms, h), |(s, t)| (s, *t));
+        let (proof_store, proof_term) = (&term.0, term.1);
         // The installation gate. `verify()` agreeing on the sample
         // battery is necessary but not sufficient: it is a finite
         // probe of an `i64` domain, and a compiled form installed on
         // that alone goes on to serve arbitrary arguments no evidence
         // ever covered, so only a theorem covering every input earns
         // installation (`prove_install`).
-        Self::prove_install(proof_store, proof_term, &frag, typed).map_err(Some)?;
-        self.cache.insert(
-            h,
-            CacheEntry::Compiled {
-                func,
-                arity: frag.arity,
-                _module: module,
-                hp_global,
-            },
-        );
+        Self::prove_install(proof_store, proof_term, &frag, typed)?;
+        self.cache.insert((h, nargs), CacheEntry::Compiled { func, _module: module, hp_global });
         self.stats.compiled += 1;
-        if specialised.is_some() {
-            self.stats.specialised += 1;
-        }
         Ok(())
     }
 
@@ -297,9 +262,9 @@ impl JitEngine {
     /// instruction lists that run, so a wrong body is refused even where a
     /// theorem about `h` would hold. The entry to cache otherwise:
     /// `FailedVerification` for `Rejected` (a compiler bug, counted),
-    /// `NoUniversalProof` for `NotCovered`. `_typed` says `h`, or the term it
-    /// was specialised from, passed `well_typed`, which the gate's verdict
-    /// assumes (`typing::WellTyped`).
+    /// `NoUniversalProof` for `NotCovered`. `_typed` says the entry `h` passed
+    /// `well_typed` at the call's count, which the gate's verdict assumes (`typing::WellTyped`); `h` here is the
+    /// compiled term, `Compiled::term`.
     pub(crate) fn prove_install(terms: &TermStore, h: Hash, frag: &compile::CompiledFragment, _typed: crate::verify::typing::WellTyped) -> Result<(), CacheEntry> {
         match gate::gate(tatic_wasm::wasm::table(), terms, h, frag) {
             gate::Verdict::Accepted => Ok(()),
@@ -327,18 +292,17 @@ impl JitEngine {
         true
     }
 
-    /// Whether `h` is installed: compiled, and carrying a kernel-checked
+    /// Whether `h` is installed for calls of `n` arguments: compiled, and carrying a kernel-checked
     /// equivalence theorem covering *every* input (the gate's `Accepted`).
-    /// `false` for anything not yet compiled, not compilable, or declined.
-    pub fn is_kernel_verified(&self, h: Hash) -> bool {
-        matches!(self.cache.get(&h), Some(CacheEntry::Compiled { .. }))
+    /// `false` for anything not yet compiled, not compilable, or declined, at that count.
+    pub fn is_kernel_verified(&self, h: Hash, n: usize) -> bool {
+        matches!(self.cache.get(&(h, n)), Some(CacheEntry::Compiled { .. }))
     }
 
-    fn call_compiled(&mut self, h: Hash, args: &[i64]) -> Result<i64, EvalError> {
-        let Some(CacheEntry::Compiled { func, arity, hp_global, .. }) = self.cache.get(&h) else {
+    fn call_compiled(&mut self, key: (Hash, usize), args: &[i64]) -> Result<i64, EvalError> {
+        let Some(CacheEntry::Compiled { func, hp_global, .. }) = self.cache.get(&key) else {
             unreachable!("call_compiled invoked without a compiled cache entry");
         };
-        debug_assert_eq!(*arity, args.len());
         let (func, hp_global) = (*func, *hp_global);
         self.invoke(func, hp_global, args)
     }

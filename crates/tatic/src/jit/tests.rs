@@ -59,7 +59,7 @@ fn an_ill_typed_branch_off_the_samples_is_not_miscompiled() {
     // fragment is built and the typing gate, which would refuse it too, is never asked.
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_none());
     assert!(crate::gate::reach::closures(&s, h).is_err());
-    assert!(crate::jit::compile::compile_specialised(&s, h).is_none());
+    assert!(crate::jit::compile::compile_specialised(&s, h, 1).is_none());
     let mut jit = JitEngine::new();
     for n in [0, 1, 776, 777, 778] {
         assert_eq!(jit.apply(&s, h, &[n]), eval::apply_term(&s, h, &[n]), "n={n}");
@@ -75,7 +75,7 @@ fn a_closure_argument_of_the_wrong_arity_installs_the_specialisation() {
     // JIT installs the specialisation `\n. 1 + n` instead.
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[4]), Ok(5));
-    assert_eq!(jit.stats.specialised, 1);
+    assert_eq!(jit.stats.compiled, 1);
 }
 
 #[test]
@@ -104,12 +104,12 @@ fn the_installation_proof_is_about_the_specialised_term() {
     let sp = crate::jit::specialise::specialise(&s, h);
     let mut jit = JitEngine::new();
     // `n + 1` is a fragment term: the gate proves its emitted body
-    let c = crate::jit::compile::compile_specialised(&sp.store, sp.term).expect("n + 1 compiles");
-    assert!(JitEngine::prove_install(&sp.store, sp.term, &c.frag, crate::verify::typing::well_typed(&sp.store, sp.term, c.frag.arity).unwrap()).is_ok());
+    let c = crate::jit::compile::compile_specialised(&sp.store, sp.term, 1).expect("n + 1 compiles");
+    assert!(JitEngine::prove_install(&c.term.0, c.term.1, &c.frag, crate::verify::typing::well_typed(&c.term.0, c.term.1, c.frag.arity).unwrap()).is_ok());
     for n in [0, 5, -7] {
         assert_eq!(jit.apply(&s, h, &[n]), Ok(n + 1));
     }
-    assert_eq!((jit.stats.compiled, jit.stats.specialised, jit.stats.declined_no_universal_proof), (1, 1, 0));
+    assert_eq!((jit.stats.compiled, jit.stats.declined_no_universal_proof), (1, 0));
 }
 
 #[test]
@@ -167,32 +167,33 @@ fn invoke_agrees_with_the_interpreter_past_the_stack_buffer_threshold() {
 }
 
 #[test]
-fn a_mismatched_arg_count_does_not_poison_the_cache_and_is_served_by_the_interpreter() {
-    // `eval::apply_term` is fully generic over arg count -- under-
-    // applying `factorial` (arity 1) with 0 args is a legitimate
-    // shape it handles (evaluates to an unapplied closure, then
-    // fails the final `Value::Int` match with a clean `TypeError`,
-    // not a panic). This call's arity not matching `h`'s own must
-    // not get cached as permanently `NotCompilable`, conflating "is
-    // `h` compilable at all" with "did this one call's arg count
-    // match".
+fn a_call_at_another_count_is_declined_at_that_count_only() {
+    // `eval::apply_term` is fully generic over arg count: `factorial` (a `Rec` of one binder) called with 0 args
+    // answers an unapplied closure and fails with a clean `TypeError`. The cache is keyed by the term and the call's
+    // count, so that decline says nothing about the same term at another count.
     let mut s = TermStore::new();
     let fact = factorial(&mut s);
     let mut jit = JitEngine::new();
 
-    assert!(jit.apply(&s, fact, &[]).is_err());
-    assert_eq!(jit.stats.compiled, 0, "a mismatched call must not poison the cache");
+    assert_eq!(jit.apply(&s, fact, &[]), eval::apply_term(&s, fact, &[]));
+    assert!(matches!(jit.cache.get(&(fact, 0)), Some(CacheEntry::NotCompilable)));
+    assert_eq!(jit.stats.compiled, 0);
 
-    // A later, correctly-sized call must still compile normally.
+    // A later call of the right count compiles normally and is served from its own entry.
     assert_eq!(jit.apply(&s, fact, &[5]).unwrap(), 120);
     assert_eq!(jit.stats.compiled, 1);
+    assert!(jit.is_kernel_verified(fact, 1) && !jit.is_kernel_verified(fact, 0));
 
-    // A further mismatched call against the now-cached, *compiled*
-    // entry must fall back to the interpreter cleanly too, not
-    // panic via `call_compiled`'s own debug_assert or return a
-    // spurious `Trap` from feeding the compiled function's fixed
-    // Wasm signature the wrong number of arguments.
-    assert_eq!(jit.apply(&s, fact, &[]).unwrap_err(), eval::apply_term(&s, fact, &[]).unwrap_err());
+    // The count-0 decline is cached and served by the interpreter, with the compiled entry beside it.
+    assert_eq!(jit.apply(&s, fact, &[]), eval::apply_term(&s, fact, &[]));
+    assert_eq!(jit.stats.compiled, 1);
+
+    // An entry that answers a function installs at the count its call passes, not at one.
+    let h = source(&mut s, "(lam (x) ((rec f (a b) (if (le a 0) b (f (sub a 1) (add b a)))) (add x 1)))");
+    for args in [[3, 4], [0, 9], [-2, 5]] {
+        assert_eq!(jit.apply(&s, h, &args), eval::apply_term(&s, h, &args), "{args:?}");
+    }
+    assert!(jit.is_kernel_verified(h, 2) && !jit.is_kernel_verified(h, 1));
 }
 
 #[test]
@@ -249,14 +250,14 @@ fn kernel_proof_recorded_for_straight_line_and_tail_recursive_terms() {
 
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, straight_line, &[3, 5]).unwrap(), 6);
-    assert!(jit.is_kernel_verified(straight_line));
+    assert!(jit.is_kernel_verified(straight_line, 2));
     assert_eq!(jit.stats.compiled, 1);
 
     // gcd is Rec-wrapped and tail-recursive (a single self-call in tail
     // position): the gate accepts it.
     let gcd_term = gcd(&mut s);
     assert_eq!(jit.apply(&s, gcd_term, &[48, 18]).unwrap(), 6);
-    assert!(jit.is_kernel_verified(gcd_term));
+    assert!(jit.is_kernel_verified(gcd_term, 2));
     assert_eq!(jit.stats.compiled, 2);
 
     // factorial is Rec-wrapped and *not* tail-recursive (the self-call
@@ -265,7 +266,7 @@ fn kernel_proof_recorded_for_straight_line_and_tail_recursive_terms() {
     // too.
     let fact = factorial(&mut s);
     assert_eq!(jit.apply(&s, fact, &[5]).unwrap(), 120);
-    assert!(jit.is_kernel_verified(fact));
+    assert!(jit.is_kernel_verified(fact, 1));
     assert_eq!(jit.stats.compiled, 3);
 }
 
@@ -278,7 +279,7 @@ fn branching_recursion_gets_the_universal_theorem() {
 
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, fibonacci, &[10]).unwrap(), 55);
-    assert!(jit.is_kernel_verified(fibonacci));
+    assert!(jit.is_kernel_verified(fibonacci, 1));
     assert_eq!(jit.stats.compiled, 1);
 }
 
@@ -296,7 +297,7 @@ fn non_capturing_higher_order_terms_now_compile() {
     assert_eq!(jit.apply(&s, applied, &[]).unwrap(), 7);
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(jit.is_kernel_verified(applied));
+    assert!(jit.is_kernel_verified(applied, 0));
     assert_eq!(jit.stats.compiled, 1);
 }
 
@@ -315,7 +316,7 @@ fn a_let_bound_self_recursive_function_compiles_and_is_kernel_verified() {
     assert_eq!(jit.apply(&s, applied, &[]).unwrap(), 3628800);
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(jit.is_kernel_verified(applied));
+    assert!(jit.is_kernel_verified(applied, 0));
 }
 
 #[test]
@@ -340,7 +341,7 @@ fn a_returned_closure_now_compiles_via_over_application() {
     assert_eq!(jit.apply(&s, applied, &[]).unwrap(), 7); // 3 > 0, so 3 + 4
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(jit.is_kernel_verified(applied));
+    assert!(jit.is_kernel_verified(applied, 0));
 }
 
 #[test]
@@ -394,7 +395,7 @@ fn a_self_recursive_closure_created_and_called_each_iteration_is_kernel_verified
     let mut jit = JitEngine::new();
 
     assert_eq!(jit.apply(&s, h, &[5, 0]).unwrap(), 15); // sum 1..=5
-    assert!(jit.is_kernel_verified(h));
+    assert!(jit.is_kernel_verified(h, 2));
     assert_eq!(jit.stats.compiled, 1);
 }
 
@@ -418,7 +419,7 @@ fn a_closure_typed_loop_carried_parameter_compiles_and_is_kernel_verified() {
     assert_eq!(jit.apply(&s, top, &[]).unwrap(), 10); // 0 incremented 10 times
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(jit.is_kernel_verified(top));
+    assert!(jit.is_kernel_verified(top, 0));
 }
 
 #[test]
@@ -444,7 +445,7 @@ fn a_tail_recursive_loop_compiles_and_is_kernel_verified_once_its_own_closure_pa
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
     // What installs is the folded, consistent loop (above), and install rests on the gate's verdict on it.
-    assert!(jit.is_kernel_verified(top));
+    assert!(jit.is_kernel_verified(top, 0));
     assert_eq!(jit.stats.compiled, 1);
 }
 
@@ -484,7 +485,7 @@ fn partial_application_of_a_non_capturing_root_compiles_and_is_kernel_verified()
     assert_eq!(jit.apply(&s, top, &[]).unwrap(), 7);
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(jit.is_kernel_verified(top));
+    assert!(jit.is_kernel_verified(top, 0));
 }
 
 #[test]
@@ -500,7 +501,7 @@ fn partial_application_of_a_capturing_root_compiles_and_is_kernel_verified() {
     assert_eq!(jit.apply(&s, g, &[10]).unwrap(), 17); // (3 + 4 + 10)
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(jit.is_kernel_verified(g));
+    assert!(jit.is_kernel_verified(g, 1));
 }
 
 #[test]
@@ -515,7 +516,7 @@ fn partial_application_of_a_self_recursive_root_compiles_and_is_kernel_verified(
     assert_eq!(jit.apply(&s, top, &[]).unwrap(), 6); // 3*2*1
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(jit.is_kernel_verified(top));
+    assert!(jit.is_kernel_verified(top, 0));
 }
 
 #[test]
@@ -530,7 +531,7 @@ fn partial_application_of_a_capturing_self_recursive_root_compiles_and_is_kernel
     assert_eq!(jit.apply(&s, top, &[10]).unwrap(), 46);
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(jit.is_kernel_verified(top));
+    assert!(jit.is_kernel_verified(top, 1));
 }
 
 #[test]
@@ -550,7 +551,7 @@ fn an_over_applied_literal_lambda_returning_a_closure_compiles_and_is_kernel_ver
     assert_eq!(jit.apply(&s, top, &[-5, 3, 100]).unwrap(), 92);
     assert_eq!(jit.stats.compiled, 1);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(jit.is_kernel_verified(top));
+    assert!(jit.is_kernel_verified(top, 3));
 }
 
 // The four shapes below are `testing/test_corpus.rs#inconsistent_arity_*_instance`, the terms that compile.rs's own
@@ -569,7 +570,7 @@ fn an_inconsistently_called_parameters_saturating_instance_is_kernel_verified() 
     assert_eq!(jit.apply(&s, top, &[1]).unwrap(), 3);
     assert_eq!(jit.apply(&s, top, &[-1]).unwrap(), 3);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(jit.is_kernel_verified(top));
+    assert!(jit.is_kernel_verified(top, 1));
 }
 
 #[test]
@@ -582,7 +583,7 @@ fn an_inconsistently_called_parameters_under_applying_instance_is_kernel_verifie
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, top, &[]).unwrap(), 101);
     assert_eq!(jit.stats.interpreted, 0);
-    assert!(jit.is_kernel_verified(top));
+    assert!(jit.is_kernel_verified(top, 0));
 }
 
 #[test]
@@ -614,8 +615,8 @@ fn installs_nested(jit: &mut JitEngine, s: &TermStore, top: Hash) {
     for a in [-3, 0, 1, 5, 100] {
         assert_eq!(jit.apply(s, top, &[a]), eval::apply_term(s, top, &[a]), "a={a}");
     }
-    assert_eq!((jit.stats.compiled, jit.stats.specialised, jit.stats.interpreted), (1, 0, 0));
-    assert!(jit.is_kernel_verified(top));
+    assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0));
+    assert!(jit.is_kernel_verified(top, 1));
 }
 
 #[test]
@@ -625,8 +626,8 @@ fn a_known_partial_application_is_installed_specialised_with_a_universal_proof()
     for args in [[0, 0], [1, 0], [5, 3], [100, -7]] {
         assert_eq!(jit.apply(&s, h, &args), eval::apply_term(&s, h, &args), "args={args:?}");
     }
-    assert_eq!((jit.stats.compiled, jit.stats.specialised), (1, 1));
-    assert!(jit.is_kernel_verified(h));
+    assert_eq!(jit.stats.compiled, 1);
+    assert!(jit.is_kernel_verified(h, 2));
 }
 
 /// The goal-1 terms in the gate's fragment, with an argument list of their arity.
@@ -646,9 +647,8 @@ fn the_gates_verdict_is_final_for_covered_terms() {
     for build in [crate::support::samples::straight_line, crate::support::samples::factorial] {
         let mut s = TermStore::new();
         let h = build(&mut s);
-        let crate::jit::compile::Compiled { frag, specialised } =
-            crate::jit::compile::compile_specialised(&s, h).expect("compiles");
-        let (s, h) = specialised.unwrap_or((s, h));
+        let n = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
+        let crate::jit::compile::Compiled { frag, term: (s, h) } = crate::jit::compile::compile_specialised(&s, h, n).expect("compiles");
         assert!(JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()).is_ok());
         let p = crate::testing::ins_mutate::body_pos(&frag);
         let code = frag.records()[p].expect("the body's record").code.clone();
@@ -702,14 +702,14 @@ fn closure_shapes_that_only_the_deleted_model_provers_tests_compiled_still_compi
     for (src, arg_sets, verified) in terms {
         let mut s = TermStore::new();
         let h = source(&mut s, src);
-        assert!(crate::jit::compile::compile_specialised(&s, h).is_some(), "{src} no longer compiles");
+        assert!(crate::jit::compile::compile_specialised(&s, h, arg_sets[0].len()).is_some(), "{src} no longer compiles");
         for args in *arg_sets {
             let mut jit = crate::jit::JitEngine::new();
             assert_eq!(jit.apply(&s, h, args), eval::apply_term(&s, h, args), "{src} at {args:?}");
             // `apply` falls back to the interpreter, so agreement alone proves nothing about the gate: pin its verdict
             // (the `cb` term is declined today, and only its agreement is asserted).
             if *verified {
-                assert!(jit.is_kernel_verified(h), "{src} at {args:?}: the gate no longer accepts it");
+                assert!(jit.is_kernel_verified(h, args.len()), "{src} at {args:?}: the gate no longer accepts it");
             }
         }
     }
@@ -723,7 +723,7 @@ fn closure_shapes_that_only_the_deleted_model_provers_tests_compiled_still_compi
             assert_eq!(jit.apply(&s, h, &args), eval::apply_term(&s, h, &args), "{src} at {args:?}");
             // The gate reads the pair differently: the conflated term (branches of different arity under one
             // call) must never be accepted, its twin (one arity) is.
-            assert_eq!(jit.is_kernel_verified(h), verified, "{src} at {args:?}");
+            assert_eq!(jit.is_kernel_verified(h, args.len()), verified, "{src} at {args:?}");
         }
     }
 }
@@ -736,7 +736,7 @@ fn fragment_terms_install() {
         let mut jit = JitEngine::new();
         assert_eq!(jit.apply(&s, h, &args), eval::apply_term(&s, h, &args), "{name}");
         assert_eq!(jit.stats.compiled, 1, "{name} should install");
-        assert!(jit.is_kernel_verified(h), "{name}");
+        assert!(jit.is_kernel_verified(h, args.len()), "{name}");
     }
 }
 
@@ -749,8 +749,8 @@ fn an_operand_if_installs_through_the_gate() {
         .spawn(|| {
             let mut s = TermStore::new();
             let h = crate::support::samples::source(&mut s, TEXT);
-            let c = crate::jit::compile::compile_specialised(&s, h).unwrap();
-            crate::gate::gate(tatic_wasm::wasm::table(), &s, h, &c.frag)
+            let c = crate::jit::compile::compile_specialised(&s, h, 2).unwrap();
+            crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag)
         })
         .unwrap()
         .join()
@@ -793,12 +793,9 @@ fn the_mixed_arity_closure_loop_installs_nested_through_the_gate() {
         .spawn(|| {
             let mut s = TermStore::new();
             let h = mixed_arity_closure_loop(&mut s, 150);
-            let c = crate::jit::compile::compile_specialised(&s, h).expect("compiles");
-            let verdict = match &c.specialised {
-                Some((st, t)) => crate::gate::gate(tatic_wasm::wasm::table(), st, *t, &c.frag),
-                None => crate::gate::gate(tatic_wasm::wasm::table(), &s, h, &c.frag),
-            };
-            (c.specialised.is_some(), verdict)
+            let c = crate::jit::compile::compile_specialised(&s, h, 0).expect("compiles");
+            let verdict = crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
+            (c.term.1 != h, verdict)
         })
         .unwrap()
         .join()
@@ -807,11 +804,10 @@ fn the_mixed_arity_closure_loop_installs_nested_through_the_gate() {
     let h = mixed_arity_closure_loop(&mut s, 150);
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[]).unwrap(), 150);
-    let installs = jit.stats.compiled == 1 && jit.is_kernel_verified(h);
+    let installs = jit.stats.compiled == 1 && jit.is_kernel_verified(h, 0);
     println!("installs={installs} specialised={specialised} verdict={verdict:?}");
     assert!(installs);
     assert!(!specialised);
-    assert_eq!(jit.stats.specialised, 0);
     let reach = crate::gate::reach::closures(&s, h).expect("read");
     assert!(reach.nested.iter().flatten().any(|&n| n), "{:?}", reach.nested);
     assert!(matches!(verdict, crate::gate::Verdict::Accepted), "{verdict:?}");
@@ -824,7 +820,7 @@ fn a_rec_value_called_at_two_arities_installs_expanded() {
     const TEXT: &str = "(lam (pick) (let (f (if (lt 0 pick) (rec g (a b) (if (le a 0) b (g (sub a 1) (add b 1)))) (rec g (a b) (if (le a 0) b (g (sub a 1) (add b 2)))))) (if (lt 0 pick) (f 100 2) (let (h (f 1)) (h 3)))))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
-    assert!(crate::jit::compile::compile_specialised(&s, h).is_some());
+    assert!(crate::jit::compile::compile_specialised(&s, h, 1).is_some());
     let mut jit = JitEngine::new();
     for pick in [1, -1] {
         assert_eq!(jit.apply(&s, h, &[pick]), eval::apply_term(&s, h, &[pick]), "pick={pick}");
@@ -841,8 +837,8 @@ fn a_specialised_mixed_arity_term_installs_nested() {
     let h = crate::support::samples::source(&mut s, TEXT);
     let sp = crate::jit::specialise::specialise(&s, h);
     assert!(!sp.trace.is_empty());
-    let c = crate::jit::compile::compile_specialised(&s, h).expect("compiles");
-    let (st, t) = c.specialised.expect("compiled from a rewrite");
+    let c = crate::jit::compile::compile_specialised(&s, h, 1).expect("compiles");
+    let (st, t) = c.term;
     assert_eq!(t, sp.term, "the compiled term is not the specialised term");
     let reach = crate::gate::reach::closures(&st, t).expect("read");
     assert!(reach.nested.iter().flatten().all(|&n| n) && reach.nested.iter().any(|o| !o.is_empty()), "{:?}", reach.nested);
@@ -865,7 +861,7 @@ fn an_ill_typed_mixed_arity_term_is_refused_by_the_reading() {
     let h = crate::support::samples::source(&mut s, TEXT);
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_none());
     assert!(crate::gate::reach::closures(&s, h).is_err());
-    assert!(crate::jit::compile::compile_specialised(&s, h).is_none());
+    assert!(crate::jit::compile::compile_specialised(&s, h, 1).is_none());
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[3]), eval::apply_term(&s, h, &[3]));
     assert_eq!((jit.stats.declined_ill_typed, jit.stats.compiled, jit.stats.interpreted), (0, 0, 1));
@@ -887,24 +883,25 @@ fn a_width_two_closure_reaching_a_width_one_call_through_a_flow_does_not_trap() 
     }
 }
 
-/// Compiles `h` and asserts the installed term is `h` as written, no rewrite of it, read with every closure call
+/// Compiles `h` at the count it writes and asserts the installed term is `h` as written, no rewrite of it, read with every closure call
 /// nested (`Reach::nested`) and at least one such call; returns the fragment. The typing gate is not consulted.
 pub(crate) fn compiled_nested(s: &TermStore, h: Hash) -> crate::jit::compile::CompiledFragment {
-    let c = crate::jit::compile::compile_specialised(s, h).expect("compiles");
-    assert!(c.specialised.is_none(), "compiled from a rewrite");
+    let c = crate::jit::compile::compile_specialised(s, h, crate::jit::shape::peel(s, h).map_or(0, |p| p.0)).expect("compiles");
+    assert_eq!(c.term.1, h, "compiled from a rewrite");
     let reach = crate::gate::reach::closures(s, h).expect("read");
     assert!(reach.nested.iter().flatten().all(|&n| n) && reach.nested.iter().any(|o| !o.is_empty()), "{:?}", reach.nested);
     c.frag
 }
 
-/// Compiles `h` and asserts the installed term is the `Rec` expansion of one of `compile_candidate`'s bases (the checked
-/// specialisation or `h`), not either base itself; returns the fragment. The typing gate is not consulted.
+/// Compiles `h` at the count it writes and asserts the installed term is the `Rec` expansion of one of `compile_candidate`'s bases (the checked
+/// specialisation of `applied(h, n)` or it), not either base itself; returns the fragment. The typing gate is not consulted.
 pub(crate) fn compiled_from_the_expansion(s: &TermStore, h: Hash) -> crate::jit::compile::CompiledFragment {
-    let c = crate::jit::compile::compile_specialised(s, h).expect("compiles");
-    let (_, t) = c.specialised.as_ref().expect("compiled from a rewrite");
-    let sp = crate::jit::specialise::specialise(s, h);
-    let expanded = [crate::jit::specialise::expand_recs(&sp.store, sp.term), crate::jit::specialise::expand_recs(s, h)];
-    assert!(expanded.iter().flatten().any(|ex| ex.term == *t), "the compiled term is not the expansion's");
+    let n = crate::jit::shape::peel(s, h).map_or(0, |p| p.0);
+    let c = crate::jit::compile::compile_specialised(s, h, n).expect("compiles");
+    let (a_store, a) = crate::verify::spec_check::applied(s, h, n).expect("closed");
+    let sp = crate::jit::specialise::specialise(&a_store, a);
+    let expanded = [crate::jit::specialise::expand_recs(&sp.store, sp.term), crate::jit::specialise::expand_recs(&a_store, a)];
+    assert!(expanded.iter().flatten().any(|ex| ex.term == c.term.1), "the compiled term is not the expansion's");
     c.frag
 }
 
@@ -936,14 +933,15 @@ fn the_review_focus_shapes_agree_with_eval() {
         let mut s = TermStore::new();
         let h = source(&mut s, &src);
         match path {
-            Declined => assert!(crate::jit::compile::compile_specialised(&s, h).is_none(), "{src} now compiles"),
+            Declined => assert!(crate::jit::compile::compile_specialised(&s, h, inputs[0].len()).is_none(), "{src} now compiles"),
             Expanded => {
                 compiled_from_the_expansion(&s, h);
             }
             Saturated => {
-                let c = crate::jit::compile::compile_specialised(&s, h).expect("compiles");
-                let (_, t) = c.specialised.as_ref().expect("compiled from a rewrite");
-                assert_eq!(*t, crate::jit::specialise::specialise(&s, h).term, "{src}: not the specialised term");
+                let n = inputs[0].len();
+                let c = crate::jit::compile::compile_specialised(&s, h, n).expect("compiles");
+                let (a_store, a) = crate::verify::spec_check::applied(&s, h, n).expect("closed");
+                assert_eq!(c.term.1, crate::jit::specialise::specialise(&a_store, a).term, "{src}: not the specialised term");
             }
         }
         let mut jit = JitEngine::new();

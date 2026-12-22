@@ -332,7 +332,7 @@ fn higher_order_let_chain_evaluates_like_the_inlined_sample() {
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, parsed, &[]).unwrap(), 7);
     assert!(
-        jit.is_kernel_verified(parsed),
+        jit.is_kernel_verified(parsed, 0),
         "the gate accepts this term (its fragment is read as the gate reads any other), so it is installed"
     );
     assert_eq!(jit.stats.compiled, 1);
@@ -353,7 +353,7 @@ fn a_single_let_around_a_closure_still_compiles() {
     use crate::jit::JitEngine;
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, parsed, &[]).unwrap(), 7);
-    assert!(jit.is_kernel_verified(parsed));
+    assert!(jit.is_kernel_verified(parsed, 0));
 }
 
 #[test]
@@ -364,7 +364,7 @@ fn compiles_and_runs_through_the_jit_like_any_hand_built_term() {
     let parsed = parse(&mut s, "(rec f (a b) (if (eq b 0) a (f b (mod a b))))").unwrap();
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, parsed, &[270, 192]).unwrap(), 6);
-    assert!(jit.is_kernel_verified(parsed));
+    assert!(jit.is_kernel_verified(parsed, 2));
 }
 
 fn rows(s: &mut TermStore, rows: &[(&str, i64)]) -> Vec<(String, Hash)> {

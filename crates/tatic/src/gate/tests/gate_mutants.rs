@@ -301,11 +301,8 @@ fn no_loop_spike_controls_are_rejected() {
 /// The census term `i` as the gate sees it; `None` when it does not compile.
 fn census_subject(i: usize) -> Option<(TermStore, Hash, CompiledFragment)> {
     let (_, s, h) = census().swap_remove(i);
-    let c = compile_specialised(&s, h)?;
-    Some(match c.specialised {
-        Some((s2, h2)) => (s2, h2, c.frag),
-        None => (s, h, c.frag),
-    })
+    let c = compile_specialised(&s, h, crate::jit::shape::peel(&s, h).map_or(0, |p| p.0))?;
+    Some((c.term.0, c.term.1, c.frag))
 }
 
 /// For each Word and Bit row `r` of the wasm table that has a source operator (not `shl`, `shr_u`, `or`), plus `lt_u`: `r` replaced by another row of its class in a covered term that
@@ -475,25 +472,21 @@ fn an_argument_into_an_empty_set_is_unobserved() {
 /// on factorial in the `Pointer` layout (env word in slot 0), each `Rejected` and never `NotCovered`.
 #[test]
 fn step1_capture_mutants_are_rejected() {
-    use super::capturing::pointer_layout;
     use tatic_wasm::machine::EnvAccess;
     // a `Direct` capture read one slot off: `$c0`'s `get 0` (the capture) reads the argument
     let over = || compiled(&crate::testing::test_corpus::oversized_source_with_a_shrinking_step);
-    let c0 = over().2.records()[0].expect("$c0").code.clone();
+    let c0 = over().2.records()[1].expect("$c0").code.clone();
     assert_eq!(c0, [Ins::get(0)], "{c0:?}");
-    let off = with_record(over().2, 0, |e| Entry { code: vec![Ins::get(1)], ..e });
+    let off = with_record(over().2, 1, |e| Entry { code: vec![Ins::get(1)], ..e });
     check_frag("a Direct capture read one slot off", &over, off, Walk);
 
-    // the env word in the wrong slot: factorial's self call pushes `get 1` (the parameter) where `get 0` is the env word
-    let fact = || {
-        let (s, h, frag) = compiled(&factorial);
-        let ars = arities(&frag);
-        (s, h, with_entry(frag, |e| pointer_layout(e, 0, &ars)))
-    };
-    let code = fact().2.entry().code.clone();
-    assert_eq!(fact().2.entry().env, EnvAccess::Pointer);
-    let wrong = edit_call_site(&code, 0, 0, &arities(&fact().2), tatic_wasm::wasm::table(), &|b, _i, args| b[args[0].start] = Ins::get(1));
-    check("the env word in the wrong slot", &fact, wrong, Walk);
+    // the env word in the wrong slot: factorial's self call pushes `get 1` (the parameter) where `get 0` is the env word;
+    // the `Pointer` record is the loop's, which the entry calls (the entry no longer forwards, so not through `check`)
+    let fact = || super::capturing::pointer_called_directly(&factorial);
+    let p = fact().2.records().iter().position(|r| r.is_some_and(|e| e.env == EnvAccess::Pointer)).expect("a Pointer record");
+    let code = fact().2.records()[p].expect("the loop's record").code.clone();
+    let wrong = edit_call_site(&code, 0, p, &arities(&fact().2), tatic_wasm::wasm::table(), &|b, _i, args| b[args[0].start] = Ins::get(1));
+    check_frag("the env word in the wrong slot", &fact, with_record(fact().2, p, |e| Entry { code: wrong, ..e }), Walk);
 
     // a `CallIndirect` naming a table past the list: the carrying recursion's closure call through table 1 of one
     let carry = || compiled(&non_tail_closure_carrying_recursion);
@@ -506,13 +499,14 @@ fn step1_capture_mutants_are_rejected() {
 #[test]
 fn step4_dropped_env_word_is_rejected() {
     use super::capturing::pointer_called_directly;
-    let (_, _, frag) = pointer_called_directly();
+    let subject = || pointer_called_directly(&crate::testing::test_corpus::let_bound_factorial_10);
+    let frag = subject().2;
     let at = frag.entry().code.clone();
     let dropped = edit_call_site(&at, 0, 0, &arities(&frag), tatic_wasm::wasm::table(), &|b, _i, args| {
         b.drain(args[0].start..args[0].start + 2);
     });
     assert_ne!(dropped, at);
-    check_frag("the env word dropped from a direct call into a Pointer record", &pointer_called_directly, with_entry(frag, |e| Entry { code: dropped, ..e }), Shape);
+    check_frag("the env word dropped from a direct call into a Pointer record", &subject, with_entry(frag, |e| Entry { code: dropped, ..e }), Shape);
 }
 
 /// Mutants of a `rec` closure value (decision q1): the entry of `gate/tests/capturing.rs#a_capturing_pointer_loop_built_as_a_rec_closure_value_is_accepted`

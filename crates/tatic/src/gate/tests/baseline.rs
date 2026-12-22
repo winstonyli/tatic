@@ -11,12 +11,11 @@ pub(super) struct BaseRow {
     pub(super) name: &'static str,
     pub(super) installs: bool,
     pub(super) compiled: u64,
-    pub(super) specialised: u64,
     pub(super) tree: u64,
 }
 
 /// Rows whose `installs` may go from false to true and never back (Goal 5's one exception); for these,
-/// when `installs` changed, `compiled` and `specialised` are not compared.
+/// when `installs` changed, `compiled` is not compared.
 pub(super) const HELD_OUT: &[&str] = &["held_out_a", "held_out_b"];
 
 /// Census 1-23 (`samples::corpus`) then 24-39 (`test_corpus`), in the census list's order.
@@ -54,58 +53,55 @@ fn measure(name: &'static str, s: &TermStore, h: Hash) -> BaseRow {
     let arity = shape::peel(s, h).map(|p| p.0).unwrap_or(0);
     let mut jit = JitEngine::new();
     let _ = jit.apply(s, h, &vec![5; arity]);
-    let tree = match compile::compile_specialised(s, h) {
-        Some(c) => match &c.specialised {
-            Some((ss, t)) => compile::tree_size(ss, *t),
-            None => compile::tree_size(s, h),
-        },
+    let tree = match compile::compile_specialised(s, h, arity) {
+        Some(c) => compile::tree_size(&c.term.0, c.term.1),
         None => compile::tree_size(s, h),
     };
-    BaseRow { name, installs: jit.stats.compiled == 1, compiled: jit.stats.compiled, specialised: jit.stats.specialised, tree }
+    BaseRow { name, installs: jit.stats.compiled == 1, compiled: jit.stats.compiled, tree }
 }
 
 const BASELINE: &[BaseRow] = &[
-    BaseRow { name: "factorial", installs: true, compiled: 1, specialised: 0, tree: 14 },
-    BaseRow { name: "redundant_arithmetic_recursion", installs: true, compiled: 1, specialised: 0, tree: 18 },
-    BaseRow { name: "fib", installs: true, compiled: 1, specialised: 0, tree: 18 },
-    BaseRow { name: "gcd", installs: true, compiled: 1, specialised: 0, tree: 15 },
-    BaseRow { name: "gcd_with_two_base_cases", installs: true, compiled: 1, specialised: 0, tree: 20 },
-    BaseRow { name: "capturing_closure_loop", installs: true, compiled: 1, specialised: 1, tree: 17 },
-    BaseRow { name: "partial_application_loop", installs: true, compiled: 1, specialised: 1, tree: 17 },
-    BaseRow { name: "closure_typed_loop_carried_parameter_loop", installs: true, compiled: 1, specialised: 0, tree: 29 },
-    BaseRow { name: "inconsistent_arity_loop_carried_parameter_loop", installs: true, compiled: 1, specialised: 1, tree: 29 },
-    BaseRow { name: "straight_line", installs: true, compiled: 1, specialised: 0, tree: 12 },
-    BaseRow { name: "twice", installs: false, compiled: 0, specialised: 0, tree: 7 },
-    BaseRow { name: "inc", installs: true, compiled: 1, specialised: 0, tree: 4 },
-    BaseRow { name: "twice_inc_5", installs: true, compiled: 1, specialised: 1, tree: 1 },
-    BaseRow { name: "a_capturing_closure_call", installs: true, compiled: 1, specialised: 1, tree: 4 },
-    BaseRow { name: "a_pap_non_capturing", installs: true, compiled: 1, specialised: 1, tree: 1 },
-    BaseRow { name: "a_pap_capturing", installs: true, compiled: 1, specialised: 1, tree: 4 },
-    BaseRow { name: "iterate", installs: false, compiled: 0, specialised: 0, tree: 20 },
-    BaseRow { name: "non_tail_closure_carrying_recursion", installs: true, compiled: 1, specialised: 0, tree: 31 },
-    BaseRow { name: "branching_non_tail_closure_carrying_recursion", installs: true, compiled: 1, specialised: 0, tree: 32 },
-    BaseRow { name: "over_application_if_between_closures", installs: true, compiled: 1, specialised: 1, tree: 1 },
-    BaseRow { name: "over_application_pap_producing_root", installs: true, compiled: 1, specialised: 1, tree: 1 },
-    BaseRow { name: "tail_recursive_loop_with_if_between_closures_self_call_arg", installs: true, compiled: 1, specialised: 1, tree: 25 },
-    BaseRow { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", installs: true, compiled: 1, specialised: 1, tree: 18 },
-    BaseRow { name: "open_redex_probe", installs: false, compiled: 0, specialised: 0, tree: 10 },
-    BaseRow { name: "oversized_source_with_a_shrinking_step", installs: true, compiled: 1, specialised: 0, tree: 8196 },
-    BaseRow { name: "doubling_d4", installs: true, compiled: 1, specialised: 0, tree: 32 },
-    BaseRow { name: "inconsistent_arity_parameter", installs: false, compiled: 0, specialised: 0, tree: 10 },
-    BaseRow { name: "inconsistent_arity_saturating_instance", installs: true, compiled: 1, specialised: 1, tree: 7 },
-    BaseRow { name: "inconsistent_arity_under_applying_instance", installs: true, compiled: 1, specialised: 1, tree: 1 },
-    BaseRow { name: "inconsistent_arity_capturing_instance", installs: true, compiled: 1, specialised: 0, tree: 27 },
-    BaseRow { name: "inconsistent_arity_runtime_chosen_instance", installs: true, compiled: 1, specialised: 0, tree: 34 },
-    BaseRow { name: "inconsistent_arity_iterate", installs: false, compiled: 0, specialised: 0, tree: 20 },
-    BaseRow { name: "iterate_creating_a_closure_over_g", installs: false, compiled: 0, specialised: 0, tree: 26 },
-    BaseRow { name: "let_bound_factorial_10", installs: true, compiled: 1, specialised: 1, tree: 16 },
-    BaseRow { name: "calls_a_capturing_closure_picked_by_if", installs: true, compiled: 1, specialised: 1, tree: 18 },
-    BaseRow { name: "a_pap_of_a_self_recursive_combinator", installs: true, compiled: 1, specialised: 1, tree: 33 },
-    BaseRow { name: "a_pap_of_a_capturing_self_recursive_combinator", installs: true, compiled: 1, specialised: 1, tree: 36 },
-    BaseRow { name: "over_application_if_between_closures_of_params", installs: true, compiled: 1, specialised: 1, tree: 17 },
-    BaseRow { name: "held_out_a", installs: true, compiled: 1, specialised: 0, tree: 28 },
-    BaseRow { name: "held_out_b", installs: true, compiled: 1, specialised: 0, tree: 19 },
-    BaseRow { name: "twice_inc_n", installs: true, compiled: 1, specialised: 1, tree: 9 },
+    BaseRow { name: "factorial", installs: true, compiled: 1, tree: 17 },
+    BaseRow { name: "redundant_arithmetic_recursion", installs: true, compiled: 1, tree: 21 },
+    BaseRow { name: "fib", installs: true, compiled: 1, tree: 21 },
+    BaseRow { name: "gcd", installs: true, compiled: 1, tree: 21 },
+    BaseRow { name: "gcd_with_two_base_cases", installs: true, compiled: 1, tree: 26 },
+    BaseRow { name: "capturing_closure_loop", installs: true, compiled: 1, tree: 23 },
+    BaseRow { name: "partial_application_loop", installs: true, compiled: 1, tree: 23 },
+    BaseRow { name: "closure_typed_loop_carried_parameter_loop", installs: true, compiled: 1, tree: 29 },
+    BaseRow { name: "inconsistent_arity_loop_carried_parameter_loop", installs: true, compiled: 1, tree: 29 },
+    BaseRow { name: "straight_line", installs: true, compiled: 1, tree: 12 },
+    BaseRow { name: "twice", installs: false, compiled: 0, tree: 7 },
+    BaseRow { name: "inc", installs: true, compiled: 1, tree: 4 },
+    BaseRow { name: "twice_inc_5", installs: true, compiled: 1, tree: 1 },
+    BaseRow { name: "a_capturing_closure_call", installs: true, compiled: 1, tree: 4 },
+    BaseRow { name: "a_pap_non_capturing", installs: true, compiled: 1, tree: 1 },
+    BaseRow { name: "a_pap_capturing", installs: true, compiled: 1, tree: 4 },
+    BaseRow { name: "iterate", installs: false, compiled: 0, tree: 29 },
+    BaseRow { name: "non_tail_closure_carrying_recursion", installs: true, compiled: 1, tree: 31 },
+    BaseRow { name: "branching_non_tail_closure_carrying_recursion", installs: true, compiled: 1, tree: 32 },
+    BaseRow { name: "over_application_if_between_closures", installs: true, compiled: 1, tree: 1 },
+    BaseRow { name: "over_application_pap_producing_root", installs: true, compiled: 1, tree: 1 },
+    BaseRow { name: "tail_recursive_loop_with_if_between_closures_self_call_arg", installs: true, compiled: 1, tree: 28 },
+    BaseRow { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", installs: true, compiled: 1, tree: 21 },
+    BaseRow { name: "open_redex_probe", installs: false, compiled: 0, tree: 10 },
+    BaseRow { name: "oversized_source_with_a_shrinking_step", installs: true, compiled: 1, tree: 8199 },
+    BaseRow { name: "doubling_d4", installs: true, compiled: 1, tree: 32 },
+    BaseRow { name: "inconsistent_arity_parameter", installs: false, compiled: 0, tree: 10 },
+    BaseRow { name: "inconsistent_arity_saturating_instance", installs: true, compiled: 1, tree: 7 },
+    BaseRow { name: "inconsistent_arity_under_applying_instance", installs: true, compiled: 1, tree: 1 },
+    BaseRow { name: "inconsistent_arity_capturing_instance", installs: true, compiled: 1, tree: 27 },
+    BaseRow { name: "inconsistent_arity_runtime_chosen_instance", installs: true, compiled: 1, tree: 34 },
+    BaseRow { name: "inconsistent_arity_iterate", installs: false, compiled: 0, tree: 29 },
+    BaseRow { name: "iterate_creating_a_closure_over_g", installs: false, compiled: 0, tree: 35 },
+    BaseRow { name: "let_bound_factorial_10", installs: true, compiled: 1, tree: 16 },
+    BaseRow { name: "calls_a_capturing_closure_picked_by_if", installs: true, compiled: 1, tree: 18 },
+    BaseRow { name: "a_pap_of_a_self_recursive_combinator", installs: true, compiled: 1, tree: 30 },
+    BaseRow { name: "a_pap_of_a_capturing_self_recursive_combinator", installs: true, compiled: 1, tree: 33 },
+    BaseRow { name: "over_application_if_between_closures_of_params", installs: true, compiled: 1, tree: 17 },
+    BaseRow { name: "held_out_a", installs: true, compiled: 1, tree: 34 },
+    BaseRow { name: "held_out_b", installs: true, compiled: 1, tree: 25 },
+    BaseRow { name: "twice_inc_n", installs: true, compiled: 1, tree: 9 },
 ];
 
 #[test]
@@ -125,7 +121,7 @@ fn baseline_fixture_matches() {
             assert_eq!((got.tree, got.name), (want.tree, want.name), "{name}");
         } else {
             // after S2b the tree is not compared: only what the pipeline does with the term
-            assert_eq!((got.installs, got.compiled, got.specialised), (want.installs, want.compiled, want.specialised), "{name}");
+            assert_eq!((got.installs, got.compiled), (want.installs, want.compiled), "{name}");
         }
     }
 }
@@ -136,8 +132,8 @@ fn print_baseline_rows() {
     for (name, s, h) in census() {
         let r = measure(name, &s, h);
         println!(
-            "    BaseRow {{ name: {:?}, installs: {}, compiled: {}, specialised: {}, tree: {} }},",
-            r.name, r.installs, r.compiled, r.specialised, r.tree
+            "    BaseRow {{ name: {:?}, installs: {}, compiled: {}, tree: {} }},",
+            r.name, r.installs, r.compiled, r.tree
         );
     }
 }
@@ -153,7 +149,7 @@ pub(super) struct Member {
 }
 
 fn measure_member(name: &'static str, stage: &'static str, s: &TermStore, h: Hash) -> Member {
-    let c = compile::compile_specialised(s, h).expect("a membership target compiles");
+    let c = compile::compile_specialised(s, h, shape::peel(s, h).map_or(0, |p| p.0)).expect("a membership target compiles");
     let records = c.frag.records();
     Member {
         name,
@@ -186,11 +182,11 @@ fn measure_members() -> Vec<Member> {
 }
 
 const MEMBERSHIP: &[Member] = &[
-    Member { name: "capturing_closure_loop", single_entry: true, stage: "S2c" },
-    Member { name: "partial_application_loop", single_entry: true, stage: "S2c" },
-    Member { name: "factorial", single_entry: true, stage: "S2c" },
-    Member { name: "redundant_arithmetic_recursion", single_entry: true, stage: "S2c" },
-    Member { name: "fib", single_entry: true, stage: "S2c" },
+    Member { name: "capturing_closure_loop", single_entry: false, stage: "S2c" },
+    Member { name: "partial_application_loop", single_entry: false, stage: "S2c" },
+    Member { name: "factorial", single_entry: false, stage: "S2c" },
+    Member { name: "redundant_arithmetic_recursion", single_entry: false, stage: "S2c" },
+    Member { name: "fib", single_entry: false, stage: "S2c" },
     Member { name: "twice_inc_n", single_entry: false, stage: "S3" },
     Member { name: "let_bound_factorial_10", single_entry: false, stage: "S3" },
     Member { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", single_entry: false, stage: "S3" },
@@ -218,7 +214,8 @@ fn print_membership_rows() {
 fn every_function_header_declares_exactly_its_scratch_locals() {
     let mut funcs = 0;
     for (name, s, h) in census() {
-        for frag in compile::compile_specialised(&s, h).map(|c| c.frag).into_iter().chain(compile::try_compile(&s, h)) {
+        let n = shape::peel(&s, h).map_or(0, |p| p.0);
+        for frag in compile::compile_specialised(&s, h, n).map(|c| c.frag).into_iter().chain(compile::try_compile(&s, h)) {
             let wat = frag.wat();
             for (pos, rec) in frag.records().iter().enumerate() {
                 let Some(e) = rec else { continue };
@@ -242,15 +239,12 @@ pub(super) enum Kind {
     NotCovered,
 }
 
-/// The verdict on the form `try_install` proves: the specialised term and fragment if there is one, else the term and
-/// its own fragment; a term with no fragment never reaches `prove_install` and is `NotCovered`.
+/// The verdict on the form `try_install` proves: the term compiled (`Compiled::term`) and its fragment, at the count the
+/// term writes; a term with no fragment never reaches `prove_install` and is `NotCovered`.
 fn measure_verdict(s: &TermStore, h: Hash) -> Kind {
     use crate::gate::{gate, Verdict};
-    let Some(c) = compile::compile_specialised(s, h) else { return Kind::NotCovered };
-    let v = match &c.specialised {
-        Some((s2, h2)) => gate(tatic_wasm::wasm::table(), s2, *h2, &c.frag),
-        None => gate(tatic_wasm::wasm::table(), s, h, &c.frag),
-    };
+    let Some(c) = compile::compile_specialised(s, h, shape::peel(s, h).map_or(0, |p| p.0)) else { return Kind::NotCovered };
+    let v = gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
     match v {
         Verdict::Accepted => Kind::Accepted,
         Verdict::Rejected(..) => Kind::Rejected,
@@ -359,11 +353,8 @@ fn census_gate_work() {
         let row = std::thread::Builder::new()
             .stack_size(tatic_kernel::CHECK_STACK)
             .spawn(move || {
-                let c = compile::compile_specialised(&s, h)?;
-                let (s, h) = match &c.specialised {
-                    Some((s2, h2)) => (s2, *h2),
-                    None => (&s, h),
-                };
+                let c = compile::compile_specialised(&s, h, shape::peel(&s, h).map_or(0, |p| p.0))?;
+                let (s, h) = (&c.term.0, c.term.1);
                 let work = super::gate::gate_work(s, h, &c.frag);
                 // the proof's inferred type is the statement as built, not only `def_eq` to it (decision t2)
                 let (p, st) = super::gate::built(s, h, &c.frag);

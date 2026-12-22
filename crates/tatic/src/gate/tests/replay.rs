@@ -4,7 +4,7 @@
 //! `TATIC_REPLAY_IN=<census.tsv> TATIC_REPLAY_OUT=<out.tsv> [TATIC_REPLAY_BUDGET=<work>] [TATIC_REPLAY_PIPELINE=1] cargo
 //! test -p tatic --lib -j 4 -- --ignored census_replay`. With `TATIC_REPLAY_PIPELINE` set, each term goes through
 //! `compile_specialised` and the gate checks the term it installs; each row then ends with the form installed
-//! (`specialised` or `source`), the tree size of the specialiser's own term (0 when its trace is empty), so a term
+//! (`source` when it is the term itself, else `specialised`), the tree size of the specialiser's own term (0 when its trace is empty), so a term
 //! that fell back to its source past the tree cap can be counted, and the length of the specialiser's trace.
 
 use std::io::Write;
@@ -20,7 +20,7 @@ fn cell(s: &str) -> String {
 
 /// `(verdict, reason, work, wasm bytes)` of the term `text`, parsed and compiled and gated on a checker-sized stack:
 /// `NotCompiled`, with the cause as its reason (`compile.rs#Decline`), where the compiler declines. With `pipeline`, it compiles through `compile_specialised` and gates the
-/// term that installs (the specialised one if any, else the source); the last cell is then `\t<form>\t<tree>\t<steps>`,
+/// term that installs (the compiled one: the source itself or a rewrite of its call); the last cell is then `\t<form>\t<tree>\t<steps>`,
 /// the form installed, the tree size of the specialiser's term (0 for an empty trace) and the length of its trace, and
 /// empty otherwise.
 fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, String, u64, usize, String) {
@@ -36,15 +36,11 @@ fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, Strin
                 let sp = crate::jit::specialise::specialise(&s, h);
                 let tree = if sp.trace.is_empty() { 0 } else { crate::jit::compile::tree_size(&sp.store, sp.term) };
                 let steps = sp.trace.len();
-                compile_specialised_why(&s, h).map(|c| match c.specialised {
-                    Some((ps, pt)) => {
-                        tail = format!("\tspecialised\t{tree}\t{steps}");
-                        (ps, pt, c.frag)
-                    }
-                    None => {
-                        tail = format!("\tsource\t{tree}\t{steps}");
-                        (s, h, c.frag)
-                    }
+                let n = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
+                compile_specialised_why(&s, h, n).map(|c| {
+                    let form = if c.term.1 == h { "source" } else { "specialised" };
+                    tail = format!("\t{form}\t{tree}\t{steps}");
+                    (c.term.0, c.term.1, c.frag)
                 })
             } else {
                 try_compile_why(&s, h).map(|frag| (s, h, frag))
@@ -90,7 +86,7 @@ fn census_replay() {
 }
 
 /// The pipeline switch gates the term the pipeline installs: `over_application_pap_producing_root` installs
-/// specialised (`baseline.rs#BASELINE`, `specialised: 1`), and its gate verdict there is `Accepted`.
+/// as a rewrite of its call (its compiled term is not the source), and its gate verdict there is `Accepted`.
 #[test]
 fn a_pipeline_replay_gates_the_term_the_pipeline_installs() {
     let mut s = TermStore::new();

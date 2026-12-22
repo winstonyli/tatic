@@ -45,13 +45,12 @@ fn a_direct_record_reads_its_capture() {
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
 }
 
-/// Factorial moved by hand to the `Pointer` layout (width 2, the parameter read at slot 1, the self call pushing
-/// `local.get 0` first) is `Accepted`: the same term, read through `read_var`'s rule for a `Pointer` record.
+/// Factorial's loop record moved by hand to the `Pointer` layout (width 2, the parameter read at slot 1, the self call
+/// pushing `local.get 0` first), called by the entry that forwards its argument with the env word pushed first, is
+/// `Accepted`: the same term, read through `read_var`'s rule for a `Pointer` record.
 #[test]
 fn factorial_in_the_pointer_layout_is_accepted() {
-    let (s, h, frag) = compiled(&factorial);
-    let ars = arities(&frag);
-    let frag = with_entry(frag, |e| pointer_layout(e, 0, &ars));
+    let (s, h, frag) = pointer_called_directly(&factorial);
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
 }
 
@@ -59,11 +58,11 @@ fn factorial_in_the_pointer_layout_is_accepted() {
 #[test]
 fn a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing() {
     let (s, h, frag) = compiled(&tc::oversized_source_with_a_shrinking_step);
-    assert_eq!(frag.records()[0].map(|r| (r.env, r.width)), Some((EnvAccess::Direct, 2)), "{:?}", frag.module);
-    let frag = with_record(frag, 0, |e| Entry { width: 3, ..e });
+    assert_eq!(frag.records()[1].map(|r| (r.env, r.width)), Some((EnvAccess::Direct, 2)), "{:?}", frag.module);
+    let frag = with_record(frag, 1, |e| Entry { width: 3, ..e });
     let v = gate_big(s, h, frag);
     let Verdict::Rejected(Layer::Pairing, why) = &v else { panic!("{v:?}") };
-    assert!(why.contains("position 0") && why.contains("width 3") && why.contains("needs 2"), "{why}");
+    assert!(why.contains("position 1") && why.contains("width 3") && why.contains("needs 2"), "{why}");
 }
 
 /// A `Pointer` record of width 0 has no slot for its env word: the width check refuses it, with no underflow.
@@ -140,15 +139,23 @@ fn a_capturing_direct_loop_is_accepted() {
     assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0), "the loop runs as installed code: {:?}", jit.stats);
 }
 
-/// `let_bound_factorial_10` with record 0 moved by hand to the `Pointer` layout and its one direct `call` pushing the env
-/// word, `wrap(Record [])` (`i32.const 0; i32.wrap_i64`), before its arguments.
-pub(super) fn pointer_called_directly() -> (TermStore, crate::lang::term::Hash, CompiledFragment) {
-    let (s, h, frag) = compiled(&tc::let_bound_factorial_10);
+/// `build`'s term with the record `p` its entry's one direct `call` targets (read before any edit) moved by hand to the
+/// `Pointer` layout, and that call pushing the env word, `wrap(Record [])` (`i32.const 0; i32.wrap_i64`), before its
+/// arguments. Not `body_pos`: a width-0 entry has none, and the spliced entry no longer forwards.
+pub(super) fn pointer_called_directly(build: &dyn Fn(&mut TermStore) -> crate::lang::term::Hash) -> (TermStore, crate::lang::term::Hash, CompiledFragment) {
+    let (s, h, frag) = compiled(build);
     let ars = arities(&frag);
     let at = frag.entry().code.clone();
-    assert_eq!(count_call_sites(&at, 0), 1, "{at:?}");
-    let frag = with_record(frag, 0, |e| pointer_layout(e, 0, &ars));
-    let caller = edit_call_site(&at, 0, 0, &ars, tatic_wasm::wasm::table(), &|b, _i, args| {
+    let mut callees = vec![];
+    tatic_wasm::machine::visit_ins(&at, &mut |i| {
+        if let Ins::Call(q) = i {
+            callees.push(*q);
+        }
+    });
+    let [p] = callees[..] else { panic!("the entry makes one call: {at:?}") };
+    assert_eq!(count_call_sites(&at, p), 1, "{at:?}");
+    let frag = with_record(frag, p, |e| pointer_layout(e, p, &ars));
+    let caller = edit_call_site(&at, 0, p, &ars, tatic_wasm::wasm::table(), &|b, _i, args| {
         b.splice(args[0].start..args[0].start, [Ins::konst(0), Ins::row("wrap")]);
     });
     (s, h, with_entry(frag, |e| Entry { code: caller, ..e }))
@@ -158,7 +165,7 @@ pub(super) fn pointer_called_directly() -> (TermStore, crate::lang::term::Hash, 
 /// `Call(pos, [wrap(Record [])] ++ args)` (step 4, y2): `Accepted`.
 #[test]
 fn a_direct_call_into_a_pointer_record_is_accepted() {
-    let (s, h, frag) = pointer_called_directly();
+    let (s, h, frag) = pointer_called_directly(&tc::let_bound_factorial_10);
     assert_eq!(gate_big(s, h, frag), Verdict::Accepted);
 }
 

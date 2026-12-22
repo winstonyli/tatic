@@ -23,16 +23,20 @@ function's fixed Wasm signature the wrong number of `Val`s, surfacing as
 a spurious `Trap` rather than the correct, ordinary interpreter fallback
 every other "can't serve this shape from the cache" path already gets.
 
-Fixed by (1) no longer caching `NotCompilable` on an arity mismatch --
+Fixed first by (1) no longer caching `NotCompilable` on an arity mismatch --
 just interpreting that one call and leaving the cache untouched so a
 later, correctly-sized call gets a fresh attempt, and (2) checking a
 `Compiled` entry's own stored `arity` against the call's `args.len()`
 in `apply` itself before ever reaching `call_compiled`, falling back to
 `eval::apply_term` on a mismatch exactly like every other "not servable
 from the cache" case already does.
-`jit::tests::a_mismatched_arg_count_does_not_poison_the_cache_and_is_served_by_the_interpreter`
-covers both: a mismatched call followed by a correctly-sized one (which
+A test covered both: a mismatched call followed by a correctly-sized one (which
 must still compile), and a mismatched call against an already-compiled
-entry (which must fall back cleanly, not panic or trap) -- reverting
-either half of the fix makes it fail immediately.
+entry (which must fall back cleanly, not panic or trap).
+
+That fix is superseded: the cache is keyed by the term and the call's count, `(Hash, usize)`, and a term is compiled
+from its call at that count (`verify/spec_check.rs#applied`), so a call at another count has its own entry and no
+entry is ever served at a count it was not built for. A decline is cached at its count only.
+`jit::tests::a_call_at_another_count_is_declined_at_that_count_only` covers it: a call at the wrong count is
+interpreted and leaves the entry for the right count to compile.
 

@@ -63,31 +63,31 @@ fn main() {
     println!("\n-- factorial(10) --");
     println!("interpreted: {}", eval::apply_term(&store, fact, &[10]).unwrap());
     println!("jit:         {}", jit.apply(&store, fact, &[10]).unwrap());
-    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(fact));
+    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(fact, 1));
 
     println!("\n-- gcd(270, 192), 2-ary tail recursion --");
     println!("jit: {}", jit.apply(&store, gcd_term, &[270, 192]).unwrap());
-    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(gcd_term));
+    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(gcd_term, 2));
 
     println!("\n-- straight_line(3, 5), no recursion --");
     println!("jit: {}", jit.apply(&store, sl, &[3, 5]).unwrap());
     println!(
         "kernel-checked equivalence proof: {} (install needs the gate's Accepted; samples only reject; see gate.rs)",
-        jit.is_kernel_verified(sl)
+        jit.is_kernel_verified(sl, 2)
     );
 
     println!("\n-- (twice inc) 5, non-capturing closures via a shared function table --");
     println!("interpreted: {}", eval::apply_term(&store, hof, &[]).unwrap());
     println!("jit:         {}", jit.apply(&store, hof, &[]).unwrap());
     println!("compiled so far: {}, interpreted so far: {}", jit.stats.compiled, jit.stats.interpreted);
-    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(hof));
+    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(hof, 0));
 
     let capturing = syntax::parse(&mut store, OVER_APPLIED_CAPTURING_CLOSURE).unwrap();
     println!("\n-- over-applying a literal lambda that returns a capturing closure --");
     println!("interpreted: {}", eval::apply_term(&store, capturing, &[]).unwrap());
     println!("jit:         {}", jit.apply(&store, capturing, &[]).unwrap());
     println!("compiled so far: {}, interpreted so far: {}", jit.stats.compiled, jit.stats.interpreted);
-    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(capturing));
+    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(capturing, 0));
 
     let compiled_capturing = syntax::parse(&mut store, COMPILED_CAPTURING_CLOSURE).unwrap();
     println!("\n-- a capturing closure real closure conversion *does* compile --");
@@ -96,7 +96,7 @@ fn main() {
         let jitted = jit.apply(&store, compiled_capturing, &[x]).unwrap();
         println!("x={x}: interpreted={interp}, jit={jitted}");
     }
-    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(compiled_capturing));
+    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(compiled_capturing, 1));
 
     let ite_closures = syntax::parse(&mut store, ITE_BETWEEN_CLOSURES_USED_AS_A_VALUE).unwrap();
     println!("\n-- the same If-between-closures shape, but used as a value instead of called --");
@@ -105,7 +105,7 @@ fn main() {
         let jitted = jit.apply(&store, ite_closures, &[w]).unwrap();
         println!("w={w}: interpreted={interp}, jit={jitted}");
     }
-    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(ite_closures));
+    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(ite_closures, 1));
 
     let capturing_pap = samples::a_pap_capturing(&mut store);
     println!("\n-- partial application of a capturing closure --");
@@ -114,7 +114,7 @@ fn main() {
         let jitted = jit.apply(&store, capturing_pap, &[z]).unwrap();
         println!("z={z}: interpreted={interp}, jit={jitted}");
     }
-    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(capturing_pap));
+    println!("kernel-checked equivalence proof: {}", jit.is_kernel_verified(capturing_pap, 1));
 
     println!("\n-- fib(30), naive exponential recursion: interpreter vs JIT --");
     let t0 = Instant::now();

@@ -16,15 +16,14 @@ use crate::support::samples::{
 use crate::testing::ins_mutate::{body_pos, with_record};
 use crate::testing::test_corpus::doubling;
 
-/// The term the gate sees (the specialised one, if `specialise` changed it) and its compiled fragment.
+/// The term the gate sees (the one the pipeline compiled, `applied(h, n)` at the count `h` writes, or a rewrite of it)
+/// and its compiled fragment.
 pub(super) fn compiled(build: &dyn Fn(&mut TermStore) -> Hash) -> (TermStore, Hash, CompiledFragment) {
     let mut s = TermStore::new();
     let h = build(&mut s);
-    let c = compile_specialised(&s, h).expect("compiles");
-    match c.specialised {
-        Some((s2, h2)) => (s2, h2, c.frag),
-        None => (s, h, c.frag),
-    }
+    let n = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
+    let c = compile_specialised(&s, h, n).expect("compiles");
+    (c.term.0, c.term.1, c.frag)
 }
 
 /// Goal 1's five terms, by name, with their arity.

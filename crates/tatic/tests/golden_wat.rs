@@ -85,21 +85,23 @@ fn specialised_benchmark_terms_lower_to_their_golden_wat() {
     let update = std::env::var_os("UPDATE_GOLDEN").is_some();
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests").join("golden");
     let mut changed = Vec::new();
-    let terms: [(&str, fn(&mut TermStore) -> Hash); 5] = [
-        ("partial_application_loop", samples::partial_application_loop),
-        ("capturing_closure_loop", samples::capturing_closure_loop),
-        ("a_pap_non_capturing", samples::a_pap_non_capturing),
-        ("over_application_pap_producing_root", samples::over_application_pap_producing_root),
+    // each term's written count: the call the pipeline compiles (`spec_check::applied`)
+    let terms: [(&str, fn(&mut TermStore) -> Hash, usize); 5] = [
+        ("partial_application_loop", samples::partial_application_loop, 2),
+        ("capturing_closure_loop", samples::capturing_closure_loop, 2),
+        ("a_pap_non_capturing", samples::a_pap_non_capturing, 0),
+        ("over_application_pap_producing_root", samples::over_application_pap_producing_root, 0),
         (
             "tail_recursive_loop_with_pap_producing_root_self_call_arg",
             samples::tail_recursive_loop_with_pap_producing_root_self_call_arg,
+            2,
         ),
     ];
-    for (name, build) in terms {
+    for (name, build, n) in terms {
         let mut s = TermStore::new();
         let h = build(&mut s);
-        let c = tatic::jit::compile::compile_specialised(&s, h).unwrap_or_else(|| panic!("{name} should compile"));
-        assert!(c.specialised.is_some(), "{name} should be specialised");
+        let c = tatic::jit::compile::compile_specialised(&s, h, n).unwrap_or_else(|| panic!("{name} should compile"));
+        assert!(c.term.1 != h, "{name} should be specialised");
         check_golden(&dir, &format!("{name}_specialised"), &c.frag.wat(), update, &mut changed);
     }
     assert!(changed.is_empty(), "emitted WAT changed for {changed:?}; if intended, rerun with UPDATE_GOLDEN=1 and review the diff");
@@ -131,13 +133,13 @@ fn fragment_modules_lower_to_their_golden_wat() {
     let h = s.abs(e);
     let frag = try_compile(&s, h).expect("negative literals should compile");
     check_golden(&dir, "negative_literals", &frag.wat(), update, &mut changed);
-    let terms: [(&str, fn(&mut TermStore) -> Hash); 2] =
-        [("a_capturing_closure_call", samples::a_capturing_closure_call), ("a_pap_capturing", samples::a_pap_capturing)];
-    for (name, build) in terms {
+    let terms: [(&str, fn(&mut TermStore) -> Hash, usize); 2] =
+        [("a_capturing_closure_call", samples::a_capturing_closure_call, 1), ("a_pap_capturing", samples::a_pap_capturing, 1)];
+    for (name, build, n) in terms {
         let mut s = TermStore::new();
         let h = build(&mut s);
-        let c = tatic::jit::compile::compile_specialised(&s, h).unwrap_or_else(|| panic!("{name} should compile"));
-        assert!(c.specialised.is_some(), "{name} should be specialised");
+        let c = tatic::jit::compile::compile_specialised(&s, h, n).unwrap_or_else(|| panic!("{name} should compile"));
+        assert!(c.term.1 != h, "{name} should be specialised");
         check_golden(&dir, &format!("{name}_specialised"), &c.frag.wat(), update, &mut changed);
     }
     assert!(changed.is_empty(), "emitted WAT changed for {changed:?}; if intended, rerun with UPDATE_GOLDEN=1 and review the diff");
