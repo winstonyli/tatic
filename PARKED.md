@@ -253,8 +253,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `tests/golden/gate_work_shape.txt`. Open: whether the 14 tests that take a root `Rec`'s module
   from the pipeline and edit its entry's code (loop form, the mutants, the pointer layout) follow
   the engine's module or keep the written one, and whether that support is then deleted (about three lines, by a reading: `docs/tier-cycle/`,
-  "The applied entry (2026-12-21)", the spike's bullets). Trigger: the plan's
-  rewrite, which cannot place those tests without an answer. Status: held for the user's decision.
+  "The applied entry (2026-12-21)", the spike's bullets). Decided 2026-12-21 (r1): they follow the engine's
+  module and the support stays; the plan's rewrite places them. Status: held for the plan's rewrite.
 - **A proved tail call** (n1's option k1) — what: an `Ins::ReturnCall` with its own meaning, `calls idx fr2 mu ret`
   where `ret` is the activation's continuation, in place of the printer's tail rule. Why decided against (decision i1,
   2026-12-06): the non-self tail-call form is deleted instead, so `Call` always prints `call` and the printer has no

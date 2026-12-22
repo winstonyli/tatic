@@ -74,8 +74,9 @@ has no applied term and the driver declines it (`Outside(Open)`; today it reache
   hand passes the count the term writes (`shape::peel`). The pinned family's `outcome` takes the least count from 0
   to 6 the term is typed at, so its golden moves and its "not typed at its count" branch goes.
 - The goldens and tests that pin a root `Rec`'s module, or a term compiled as written, move; the plan lists them.
-  Open: the gate tests that edit a root `Rec`'s entry code, and the support for such an entry (`PARKED.md`, "An
-  entry that is a `Rec` is no longer installed").
+  Decided 2026-12-21 (r1): the tests that edit a root `Rec`'s entry code follow the engine's module, addressing
+  the function that holds the loop through one shared helper; the support for an entry that is a `Rec` stays, since
+  nested `Rec`s use it (`PARKED.md`, "An entry that is a `Rec` is no longer installed").
 
 ## Approaches
 
