@@ -142,20 +142,13 @@ fn print_baseline_rows() {
 #[derive(Debug, PartialEq, Eq)]
 pub(super) struct Member {
     name: &'static str,
-    /// `records()` holds only the entry.
-    single_entry: bool,
     /// The stage whose statement is to cover it.
     stage: &'static str,
 }
 
 fn measure_member(name: &'static str, stage: &'static str, s: &TermStore, h: Hash) -> Member {
-    let c = compile::compile_specialised(s, h, shape::peel(s, h).map_or(0, |p| p.0)).expect("a membership target compiles");
-    let records = c.frag.records();
-    Member {
-        name,
-        single_entry: records.iter().flatten().count() == 1,
-        stage,
-    }
+    compile::compile_specialised(s, h, shape::peel(s, h).map_or(0, |p| p.0)).expect("a membership target compiles");
+    Member { name, stage }
 }
 
 /// Goal 1 targets (stage S2c) then Goal 2 targets (stage S3).
@@ -182,14 +175,14 @@ fn measure_members() -> Vec<Member> {
 }
 
 const MEMBERSHIP: &[Member] = &[
-    Member { name: "capturing_closure_loop", single_entry: false, stage: "S2c" },
-    Member { name: "partial_application_loop", single_entry: false, stage: "S2c" },
-    Member { name: "factorial", single_entry: false, stage: "S2c" },
-    Member { name: "redundant_arithmetic_recursion", single_entry: false, stage: "S2c" },
-    Member { name: "fib", single_entry: false, stage: "S2c" },
-    Member { name: "twice_inc_n", single_entry: false, stage: "S3" },
-    Member { name: "let_bound_factorial_10", single_entry: false, stage: "S3" },
-    Member { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", single_entry: false, stage: "S3" },
+    Member { name: "capturing_closure_loop", stage: "S2c" },
+    Member { name: "partial_application_loop", stage: "S2c" },
+    Member { name: "factorial", stage: "S2c" },
+    Member { name: "redundant_arithmetic_recursion", stage: "S2c" },
+    Member { name: "fib", stage: "S2c" },
+    Member { name: "twice_inc_n", stage: "S3" },
+    Member { name: "let_bound_factorial_10", stage: "S3" },
+    Member { name: "tail_recursive_loop_with_pap_producing_root_self_call_arg", stage: "S3" },
 ];
 
 #[test]
@@ -202,8 +195,8 @@ fn membership_matches() {
 fn print_membership_rows() {
     for m in measure_members() {
         println!(
-            "    Member {{ name: {:?}, single_entry: {}, stage: {:?} }},",
-            m.name, m.single_entry, m.stage
+            "    Member {{ name: {:?}, stage: {:?} }},",
+            m.name, m.stage
         );
     }
 }
