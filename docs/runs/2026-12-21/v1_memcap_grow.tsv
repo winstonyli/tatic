@@ -1,0 +1,9 @@
+GBR	lim=false	trap=false	n=16384	ns_per_grow best=1355.2 median=1566.1 max=1926.0
+GBR	lim=true	trap=false	n=16384	ns_per_grow best=1663.1 median=1983.3 max=3541.7
+GBR	lim=true	trap=true	n=16384	ns_per_grow best=1538.3 median=1998.0 max=3354.3
+GBR	lim=false	trap=false	n=16384	ns_per_grow best=1448.1 median=1751.9 max=2547.6
+GBR	lim=true	trap=false	n=16384	ns_per_grow best=1434.2 median=1803.3 max=2916.3
+GBR	lim=true	trap=true	n=16384	ns_per_grow best=1598.9 median=2064.0 max=2743.6
+GBR	lim=false	trap=false	n=16384	ns_per_grow best=1625.4 median=2341.2 max=5556.4
+GBR	lim=true	trap=false	n=16384	ns_per_grow best=1605.9 median=1844.3 max=2058.6
+GBR	lim=true	trap=true	n=16384	ns_per_grow best=1518.8 median=1745.8 max=2711.0

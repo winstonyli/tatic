@@ -146,8 +146,54 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   little room. On a `CHECK_STACK` thread an exact self call that is not a tail call answers at 8,126,464 deep and
   traps at 8,388,608 (one probe, about 16 bytes a level; other shapes not measured), and a diverging one traps
   after about 1.4 s. `apply` from a thread with less room than the limit answers a trap before anything is cached
-  or run, compiled or not; an engine at the 512 KiB floor refuses no thread. Recursion through a name was not
-  remeasured (it needs the own-name spike).
+  or run, compiled or not; an engine at the 512 KiB floor refuses no thread.
+- **Recursion through a name reaches a million levels on a `CHECK_STACK` thread** (v3, 2026-12-21; 09cb2603 plus the own-name spike,
+  `docs/superpowers/spikes/2026-12-21-k1-self-ref-on-main.patch`, run `2026-12-21-v3-namerec-depth2`, raw `docs/runs/2026-12-21/v3_depth_out.txt`, probe
+  `docs/runs/2026-12-21/patches/v3_depth_probe.patch`, script `docs/runs/2026-12-21/scripts/v3_run.sh`; a coarse grid,
+  two bisection steps). The three name-recursion terms answer at 1,000,000 deep and trap at 3,250,000 (41 to 134
+  bytes a level), the exact self call answers at 7,750,000 and traps at 10,000,000; with the engine built on a 2 MiB
+  thread the same terms answer at 10,000 and 55,000 and trap at 32,500 and 77,500. Every compiled answer matched its
+  closed form and every compiled failure was a trap. `eval` on the same thread answers the three non-tail terms at
+  550,000 and overflows its stack (an abort) at 775,000, so compiled code answered 1.8 times as deep through a name
+  and 14 times on the self call as `eval`'s deepest answer (at least 1.3 and 10 times). One term is the other way: its recursion is a tail call in an inner lambda, which
+  `eval` runs at 10^8 deep and the compiled code traps on at 3,250,000 (not examined further).
+- **The room check costs 50 to 58 instructions an `apply`, about 3% of a call** (v4, 2026-12-21; retired instructions,
+  six runs a cell on CPU 4, the difference of 5e6 and 1e6 calls, `docs/runs/2026-12-21/v4_roomcost_table.txt`, probe
+  `docs/runs/2026-12-21/v4_roomcost.rs.txt`, scripts `docs/runs/2026-12-21/scripts/v4_ic.ps1` and `v4_tab.py`). An
+  `apply` of `(lam (y) (add y 1))` is 1663 instructions on an engine above the floor and 1605 on one at the floor
+  (factorial of 10: 1907 and 1851); the same exe counted twice differs by 2 (7.6 in one cell). Comparing with the
+  kernel's cached per-thread floor (`docs/runs/2026-12-21/patches/v4_cheap_room_form.patch`, not applied) saves 27 of
+  them and would need a `tatic_kernel` path in `jit.rs`, which `one_prover_check` refuses: not taken. Not timed: the
+  timed run was refused on a busy machine (`2026-12-21-roomcost-timed`).
+- **A memory cap of 65535 pages turns the wrap into a trap** (v1, 2026-12-21; runs `2026-12-21-memcap-*`, tables
+  `docs/runs/2026-12-21/v1_memcap_*.tsv`, probe `docs/runs/2026-12-21/v1_t5m_probe.rs.txt`, scripts
+  `docs/runs/2026-12-21/scripts/v1_matrix.sh` and `v1_check.py`; nothing built into the tree). Three placements were
+  run, each a patch under `docs/runs/2026-12-21/patches/`: the declared maximum `(memory 1 65535)` in
+  `print.rs#emit_allocator` (`v1_memcap_a_declared_max.patch`; trusted header text, five WAT goldens move), a
+  wasmtime `StoreLimits` on the engine's store (`v1_memcap_b_store_limits.patch`) and a wasmtime `Config`
+  reservation with `memory_may_move(false)` (`v1_memcap_c_config.patch`); the last two change no module text and bind
+  only `JitEngine`'s engine. Under each, the wrong-answer term answers rightly up to 536,862,719 iterations (its
+  records end exactly at the cap) and traps from 536,862,720, where the unpatched tree answered rightly to 536,870,000
+  (`docs/runs/2026-12-21/t5m_wrap.tsv`) and wrongly from 2^29; a term with 16-byte records answers at 268,431,359 and traps at 268,431,360, where its last
+  record straddles the cap. No wrong value appeared. The cap must be below 65536 pages: at 65536 `memory.size * 65536`
+  reads 0 as an `i32`, every later allocation attempts a grow that fails unnoticed, and the pointer runs on. Why the
+  cap suffices (read from the code, not proved): `lower_wat.rs#push_closure_env` is the one caller of `$alloc` and
+  stores every slot, a store's address is a 33-bit sum that traps past the memory, so a record whose end passes the
+  memory traps at its last store, and the pointer never passes 4,294,901,760 after a completed record. The three
+  straddle terms of the t5 survey were not rerun (the spike reported them declined as `OwnName` on 09cb2603; the 16-byte term stands in).
+- **The options for the wrap, surveyed** (2026-12-21, read-only; a Sonnet survey and its fact-check, no builds).
+  A check of `memory.grow`'s result alone is not a fix: it traps every allocation of a cached instance whose memory
+  reached 65536 pages in an earlier call, since the pointer is reset and the memory is not. A wrap test in `$alloc`
+  (trap when the sum is below the base) is a fix alone, at about 5 executed instructions on a fast path of 16.
+  The declared maximum plus the grow check keeps the fast path as it is and makes a refused grow trap at the
+  allocation; a compare of the remaining space in place of the sum (not built, not run) would also hold for any
+  size, at about 2 more instructions, which no caller needs: a record is 8 bytes a capture and a tree has at most
+  16384 nodes, so it is under 2^17 bytes (read from the code). A 64-bit pointer or memory64 rewrites six rows and every golden and still needs the grow
+  check; a bound in the abstract memory adds nothing while the statement has no memory laws; releasing at a loop's
+  back-edge and rerunning in the interpreter change which loops finish, not whether a wrap is caught. The gate reads
+  none of the allocator's body (`gate.rs#header_check` compares the header as text), so every other in-module option is one
+  edit of `emit_allocator` and the same five goldens. The decision is the user's (`PARKED.md`, "Allocator bounds and
+  the 32-bit allocation pointer").
 - **The applied entry is built** (2026-12-21; `docs/superpowers/specs/2026-12-21-applied-entry-design.md`, commits
   966f0904, 87b85bdb, 41b082bc and 37a987e0). The engine compiles `spec_check::applied(h, n)` for every call and caches
   every outcome at `(h, n)`. Task 3's goldens moved in runs `2026-12-21-applied-t3-gw` (the three root-`Rec` WAT files),
@@ -155,4 +201,4 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   `2026-12-21-applied-t3-typed` (the typed family), and its whole suite passed in `2026-12-21-applied-t3-suite` (450
   tests, 7 binaries). With z1's second attempt and e3's skip deleted (Task 4), the typed family and the whole suite
   passed against Task 3's golden unchanged in `2026-12-21-applied-t4-check` (451 tests, 8 binaries), so neither took a
-  verdict. Open: the own-name design (`docs/superpowers/specs/2026-12-19-self-ref-design.md`) needs no entry rule.
+  verdict. The own-name design (`docs/superpowers/specs/2026-12-19-self-ref-design.md`) needs no entry rule.

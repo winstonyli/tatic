@@ -1,0 +1,45 @@
+diff --git a/crates/tatic/src/jit/stack_tests.rs b/crates/tatic/src/jit/stack_tests.rs
+index b8311cfd..4047b46f 100644
+--- a/crates/tatic/src/jit/stack_tests.rs
++++ b/crates/tatic/src/jit/stack_tests.rs
+@@ -98,3 +98,40 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+         assert_eq!(jit.stats.compiled, 1);
+     });
+ }
++
++// v3 probe (temporary): one (term, depth, which, thread) per process, env-driven.
++const V3_TERMS: [&str; 4] = [
++    "(lam (x) ((rec f (n) (if (le n 0) 0 (add 1 (f (sub n 1))))) x))",
++    "(lam (x) (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add 1 ((f (sub n 1)) a))))) x) 0))",
++    "(lam (x) (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) ((f (sub n 1)) (add a 1))))) x) 0))",
++    "(lam (x) (((rec f (n) (if (le n 0) (lam (a) a) (lam (a) (add n ((f (sub n 1)) a))))) x) 0))",
++];
++
++#[test]
++#[ignore = "probe v3"]
++fn v3_depth() {
++    let i: usize = std::env::var("V3_TERM").unwrap().parse().unwrap();
++    let d: i64 = std::env::var("V3_D").unwrap().parse().unwrap();
++    let which = std::env::var("V3_WHICH").unwrap();
++    let size = if std::env::var("V3_THREAD").unwrap() == "big" { CHECK_STACK } else { 2 << 20 };
++    std::thread::Builder::new()
++        .stack_size(size)
++        .spawn(move || {
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, V3_TERMS[i]);
++            if which == "eval" {
++                println!("\nV3R\teval\t{i}\t{d}\t{:?}", eval::apply_term(&s, h, &[d]));
++            } else {
++                let mut e = JitEngine::new();
++                let warm = e.apply(&s, h, &[3]);
++                let r = e.apply(&s, h, &[d]);
++                println!(
++                    "\nV3R\tjit\t{i}\t{d}\t{r:?}\twarm={warm:?} wasm_stack={} compiled={} interpreted={}",
++                    e.wasm_stack, e.stats.compiled, e.stats.interpreted
++                );
++            }
++        })
++        .unwrap()
++        .join()
++        .unwrap();
++}

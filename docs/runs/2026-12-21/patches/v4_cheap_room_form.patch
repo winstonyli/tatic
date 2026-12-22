@@ -1,0 +1,30 @@
+diff --git a/crates/tatic-kernel/src/stack.rs b/crates/tatic-kernel/src/stack.rs
+index ba423846..29a6699a 100644
+--- a/crates/tatic-kernel/src/stack.rs
++++ b/crates/tatic-kernel/src/stack.rs
+@@ -74,6 +74,12 @@ pub fn has_check_room() -> bool {
+     room(CHECK_SEGMENT)
+ }
+ 
++/// Whether the current thread's stack has at least `size` bytes left (past [`RED_ZONE`]); per thread, so an
++/// engine moved between threads is asked about the thread it is called on.
++pub fn has_room(size: usize) -> bool {
++    room(size)
++}
++
+ /// Runs `f`, first moving onto a fresh stack segment if fewer than
+ /// [`RED_ZONE`] bytes remain. Wraps the body of every recursive function
+ /// in this module, and `Debug` for `Expr` -- so their depth is bounded by
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 6214e0de..e02bc70e 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -151,7 +151,7 @@ impl JitEngine {
+     /// process on overflow, not trap). An engine at the floor limit reads no room: it behaves as wasmtime's default.
+     fn has_wasm_room(&self) -> bool {
+         self.wasm_stack == MIN_WASM_STACK
+-            || stacker::remaining_stack().is_none_or(|room| room >= self.wasm_stack + WASM_STACK_MARGIN)
++            || tatic_kernel::has_room(self.wasm_stack + WASM_STACK_MARGIN)
+     }
+ 
+     /// Apply the term `h` (a function of `args.len()` integer arguments) to

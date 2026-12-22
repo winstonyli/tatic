@@ -1,0 +1,102 @@
+RUN term=0 thread=big which=jit d=100 rc=0 V3R	jit	0	100	Ok(100)	warm=Ok(3) wasm_stack=134201720 compiled=1 interpreted=0
+RUN term=0 thread=big which=jit d=1000 rc=0 V3R	jit	0	1000	Ok(1000)	warm=Ok(3) wasm_stack=134201800 compiled=1 interpreted=0
+RUN term=0 thread=big which=jit d=10000 rc=0 V3R	jit	0	10000	Ok(10000)	warm=Ok(3) wasm_stack=134201656 compiled=1 interpreted=0
+RUN term=0 thread=big which=jit d=100000 rc=0 V3R	jit	0	100000	Ok(100000)	warm=Ok(3) wasm_stack=134201856 compiled=1 interpreted=0
+RUN term=0 thread=big which=jit d=1000000 rc=0 V3R	jit	0	1000000	Ok(1000000)	warm=Ok(3) wasm_stack=134201416 compiled=1 interpreted=0
+RUN term=0 thread=big which=jit d=10000000 rc=0 V3R	jit	0	10000000	Err(Trap)	warm=Ok(3) wasm_stack=134201928 compiled=1 interpreted=0
+RUN term=0 thread=big which=jit d=5500000 rc=0 V3R	jit	0	5500000	Ok(5500000)	warm=Ok(3) wasm_stack=134202128 compiled=1 interpreted=0
+RUN term=0 thread=big which=jit d=7750000 rc=0 V3R	jit	0	7750000	Ok(7750000)	warm=Ok(3) wasm_stack=134201984 compiled=1 interpreted=0
+SUMMARY term=0 thread=big which=jit deepest_ok=7750000 first_fail=10000000
+RUN term=0 thread=big which=eval d=100 rc=0 V3R	eval	0	100	Ok(100)
+RUN term=0 thread=big which=eval d=1000 rc=0 V3R	eval	0	1000	Ok(1000)
+RUN term=0 thread=big which=eval d=10000 rc=0 V3R	eval	0	10000	Ok(10000)
+RUN term=0 thread=big which=eval d=100000 rc=0 V3R	eval	0	100000	Ok(100000)
+RUN term=0 thread=big which=eval d=1000000 rc=127 
+thread '<unknown>' (61952) has overflowed its stack
+RUN term=0 thread=big which=eval d=550000 rc=0 V3R	eval	0	550000	Ok(550000)
+RUN term=0 thread=big which=eval d=775000 rc=127 
+thread '<unknown>' (59912) has overflowed its stack
+SUMMARY term=0 thread=big which=eval deepest_ok=550000 first_fail=775000
+RUN term=1 thread=big which=jit d=100 rc=0 V3R	jit	1	100	Ok(100)	warm=Ok(3) wasm_stack=134201536 compiled=1 interpreted=0
+RUN term=1 thread=big which=jit d=1000 rc=0 V3R	jit	1	1000	Ok(1000)	warm=Ok(3) wasm_stack=134202272 compiled=1 interpreted=0
+RUN term=1 thread=big which=jit d=10000 rc=0 V3R	jit	1	10000	Ok(10000)	warm=Ok(3) wasm_stack=134201960 compiled=1 interpreted=0
+RUN term=1 thread=big which=jit d=100000 rc=0 V3R	jit	1	100000	Ok(100000)	warm=Ok(3) wasm_stack=134201440 compiled=1 interpreted=0
+RUN term=1 thread=big which=jit d=1000000 rc=0 V3R	jit	1	1000000	Ok(1000000)	warm=Ok(3) wasm_stack=134202248 compiled=1 interpreted=0
+RUN term=1 thread=big which=jit d=10000000 rc=0 V3R	jit	1	10000000	Err(Trap)	warm=Ok(3) wasm_stack=134201984 compiled=1 interpreted=0
+RUN term=1 thread=big which=jit d=5500000 rc=0 V3R	jit	1	5500000	Err(Trap)	warm=Ok(3) wasm_stack=134201824 compiled=1 interpreted=0
+RUN term=1 thread=big which=jit d=3250000 rc=0 V3R	jit	1	3250000	Err(Trap)	warm=Ok(3) wasm_stack=134201352 compiled=1 interpreted=0
+SUMMARY term=1 thread=big which=jit deepest_ok=1000000 first_fail=3250000
+RUN term=1 thread=big which=eval d=100 rc=0 V3R	eval	1	100	Ok(100)
+RUN term=1 thread=big which=eval d=1000 rc=0 V3R	eval	1	1000	Ok(1000)
+RUN term=1 thread=big which=eval d=10000 rc=0 V3R	eval	1	10000	Ok(10000)
+RUN term=1 thread=big which=eval d=100000 rc=0 V3R	eval	1	100000	Ok(100000)
+RUN term=1 thread=big which=eval d=1000000 rc=127 
+thread '<unknown>' (444) has overflowed its stack
+RUN term=1 thread=big which=eval d=550000 rc=0 V3R	eval	1	550000	Ok(550000)
+RUN term=1 thread=big which=eval d=775000 rc=127 
+thread '<unknown>' (36772) has overflowed its stack
+SUMMARY term=1 thread=big which=eval deepest_ok=550000 first_fail=775000
+RUN term=2 thread=big which=jit d=100 rc=0 V3R	jit	2	100	Ok(100)	warm=Ok(3) wasm_stack=134202008 compiled=1 interpreted=0
+RUN term=2 thread=big which=jit d=1000 rc=0 V3R	jit	2	1000	Ok(1000)	warm=Ok(3) wasm_stack=134202168 compiled=1 interpreted=0
+RUN term=2 thread=big which=jit d=10000 rc=0 V3R	jit	2	10000	Ok(10000)	warm=Ok(3) wasm_stack=134201848 compiled=1 interpreted=0
+RUN term=2 thread=big which=jit d=100000 rc=0 V3R	jit	2	100000	Ok(100000)	warm=Ok(3) wasm_stack=134202216 compiled=1 interpreted=0
+RUN term=2 thread=big which=jit d=1000000 rc=0 V3R	jit	2	1000000	Ok(1000000)	warm=Ok(3) wasm_stack=134202168 compiled=1 interpreted=0
+RUN term=2 thread=big which=jit d=10000000 rc=0 V3R	jit	2	10000000	Err(Trap)	warm=Ok(3) wasm_stack=134202064 compiled=1 interpreted=0
+RUN term=2 thread=big which=jit d=5500000 rc=0 V3R	jit	2	5500000	Err(Trap)	warm=Ok(3) wasm_stack=134201344 compiled=1 interpreted=0
+RUN term=2 thread=big which=jit d=3250000 rc=0 V3R	jit	2	3250000	Err(Trap)	warm=Ok(3) wasm_stack=134202176 compiled=1 interpreted=0
+SUMMARY term=2 thread=big which=jit deepest_ok=1000000 first_fail=3250000
+RUN term=2 thread=big which=eval d=100 rc=0 V3R	eval	2	100	Ok(100)
+RUN term=2 thread=big which=eval d=1000 rc=0 V3R	eval	2	1000	Ok(1000)
+RUN term=2 thread=big which=eval d=10000 rc=0 V3R	eval	2	10000	Ok(10000)
+RUN term=2 thread=big which=eval d=100000 rc=0 V3R	eval	2	100000	Ok(100000)
+RUN term=2 thread=big which=eval d=1000000 rc=0 V3R	eval	2	1000000	Ok(1000000)
+RUN term=2 thread=big which=eval d=10000000 rc=0 V3R	eval	2	10000000	Ok(10000000)
+RUN term=2 thread=big which=eval d=100000000 rc=0 V3R	eval	2	100000000	Ok(100000000)
+SUMMARY term=2 thread=big which=eval deepest_ok=100000000 first_fail=0
+RUN term=3 thread=big which=jit d=100 rc=0 V3R	jit	3	100	Ok(5050)	warm=Ok(6) wasm_stack=134202192 compiled=1 interpreted=0
+RUN term=3 thread=big which=jit d=1000 rc=0 V3R	jit	3	1000	Ok(500500)	warm=Ok(6) wasm_stack=134201976 compiled=1 interpreted=0
+RUN term=3 thread=big which=jit d=10000 rc=0 V3R	jit	3	10000	Ok(50005000)	warm=Ok(6) wasm_stack=134201336 compiled=1 interpreted=0
+RUN term=3 thread=big which=jit d=100000 rc=0 V3R	jit	3	100000	Ok(5000050000)	warm=Ok(6) wasm_stack=134201704 compiled=1 interpreted=0
+RUN term=3 thread=big which=jit d=1000000 rc=0 V3R	jit	3	1000000	Ok(500000500000)	warm=Ok(6) wasm_stack=134201824 compiled=1 interpreted=0
+RUN term=3 thread=big which=jit d=10000000 rc=0 V3R	jit	3	10000000	Err(Trap)	warm=Ok(6) wasm_stack=134201712 compiled=1 interpreted=0
+RUN term=3 thread=big which=jit d=5500000 rc=0 V3R	jit	3	5500000	Err(Trap)	warm=Ok(6) wasm_stack=134202280 compiled=1 interpreted=0
+RUN term=3 thread=big which=jit d=3250000 rc=0 V3R	jit	3	3250000	Err(Trap)	warm=Ok(6) wasm_stack=134202104 compiled=1 interpreted=0
+SUMMARY term=3 thread=big which=jit deepest_ok=1000000 first_fail=3250000
+RUN term=3 thread=big which=eval d=100 rc=0 V3R	eval	3	100	Ok(5050)
+RUN term=3 thread=big which=eval d=1000 rc=0 V3R	eval	3	1000	Ok(500500)
+RUN term=3 thread=big which=eval d=10000 rc=0 V3R	eval	3	10000	Ok(50005000)
+RUN term=3 thread=big which=eval d=100000 rc=0 V3R	eval	3	100000	Ok(5000050000)
+RUN term=3 thread=big which=eval d=1000000 rc=127 
+thread '<unknown>' (59488) has overflowed its stack
+RUN term=3 thread=big which=eval d=550000 rc=0 V3R	eval	3	550000	Ok(151250275000)
+RUN term=3 thread=big which=eval d=775000 rc=127 
+thread '<unknown>' (59192) has overflowed its stack
+SUMMARY term=3 thread=big which=eval deepest_ok=550000 first_fail=775000
+RUN term=0 thread=small which=jit d=100 rc=0 V3R	jit	0	100	Ok(100)	warm=Ok(3) wasm_stack=1032768 compiled=1 interpreted=0
+RUN term=0 thread=small which=jit d=1000 rc=0 V3R	jit	0	1000	Ok(1000)	warm=Ok(3) wasm_stack=1032520 compiled=1 interpreted=0
+RUN term=0 thread=small which=jit d=10000 rc=0 V3R	jit	0	10000	Ok(10000)	warm=Ok(3) wasm_stack=1032992 compiled=1 interpreted=0
+RUN term=0 thread=small which=jit d=100000 rc=0 V3R	jit	0	100000	Err(Trap)	warm=Ok(3) wasm_stack=1032704 compiled=1 interpreted=0
+RUN term=0 thread=small which=jit d=55000 rc=0 V3R	jit	0	55000	Ok(55000)	warm=Ok(3) wasm_stack=1033120 compiled=1 interpreted=0
+RUN term=0 thread=small which=jit d=77500 rc=0 V3R	jit	0	77500	Err(Trap)	warm=Ok(3) wasm_stack=1032768 compiled=1 interpreted=0
+SUMMARY term=0 thread=small which=jit deepest_ok=55000 first_fail=77500
+RUN term=1 thread=small which=jit d=100 rc=0 V3R	jit	1	100	Ok(100)	warm=Ok(3) wasm_stack=1032768 compiled=1 interpreted=0
+RUN term=1 thread=small which=jit d=1000 rc=0 V3R	jit	1	1000	Ok(1000)	warm=Ok(3) wasm_stack=1032704 compiled=1 interpreted=0
+RUN term=1 thread=small which=jit d=10000 rc=0 V3R	jit	1	10000	Ok(10000)	warm=Ok(3) wasm_stack=1032712 compiled=1 interpreted=0
+RUN term=1 thread=small which=jit d=100000 rc=0 V3R	jit	1	100000	Err(Trap)	warm=Ok(3) wasm_stack=1032544 compiled=1 interpreted=0
+RUN term=1 thread=small which=jit d=55000 rc=0 V3R	jit	1	55000	Err(Trap)	warm=Ok(3) wasm_stack=1032336 compiled=1 interpreted=0
+RUN term=1 thread=small which=jit d=32500 rc=0 V3R	jit	1	32500	Err(Trap)	warm=Ok(3) wasm_stack=1032600 compiled=1 interpreted=0
+SUMMARY term=1 thread=small which=jit deepest_ok=10000 first_fail=32500
+RUN term=2 thread=small which=jit d=100 rc=0 V3R	jit	2	100	Ok(100)	warm=Ok(3) wasm_stack=1032584 compiled=1 interpreted=0
+RUN term=2 thread=small which=jit d=1000 rc=0 V3R	jit	2	1000	Ok(1000)	warm=Ok(3) wasm_stack=1032528 compiled=1 interpreted=0
+RUN term=2 thread=small which=jit d=10000 rc=0 V3R	jit	2	10000	Ok(10000)	warm=Ok(3) wasm_stack=1033024 compiled=1 interpreted=0
+RUN term=2 thread=small which=jit d=100000 rc=0 V3R	jit	2	100000	Err(Trap)	warm=Ok(3) wasm_stack=1032296 compiled=1 interpreted=0
+RUN term=2 thread=small which=jit d=55000 rc=0 V3R	jit	2	55000	Err(Trap)	warm=Ok(3) wasm_stack=1032632 compiled=1 interpreted=0
+RUN term=2 thread=small which=jit d=32500 rc=0 V3R	jit	2	32500	Err(Trap)	warm=Ok(3) wasm_stack=1032736 compiled=1 interpreted=0
+SUMMARY term=2 thread=small which=jit deepest_ok=10000 first_fail=32500
+RUN term=3 thread=small which=jit d=100 rc=0 V3R	jit	3	100	Ok(5050)	warm=Ok(6) wasm_stack=1032768 compiled=1 interpreted=0
+RUN term=3 thread=small which=jit d=1000 rc=0 V3R	jit	3	1000	Ok(500500)	warm=Ok(6) wasm_stack=1032192 compiled=1 interpreted=0
+RUN term=3 thread=small which=jit d=10000 rc=0 V3R	jit	3	10000	Ok(50005000)	warm=Ok(6) wasm_stack=1033152 compiled=1 interpreted=0
+RUN term=3 thread=small which=jit d=100000 rc=0 V3R	jit	3	100000	Err(Trap)	warm=Ok(6) wasm_stack=1032232 compiled=1 interpreted=0
+RUN term=3 thread=small which=jit d=55000 rc=0 V3R	jit	3	55000	Err(Trap)	warm=Ok(6) wasm_stack=1032448 compiled=1 interpreted=0
+RUN term=3 thread=small which=jit d=32500 rc=0 V3R	jit	3	32500	Err(Trap)	warm=Ok(6) wasm_stack=1032632 compiled=1 interpreted=0
+SUMMARY term=3 thread=small which=jit deepest_ok=10000 first_fail=32500

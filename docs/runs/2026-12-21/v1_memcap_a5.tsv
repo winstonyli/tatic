@@ -1,0 +1,12 @@
+MX	a5	wasm	5	268431358	Q5R	wasm	5	268431358	Ok(216166182141603849)	pages=Some(65535)	hp=Some(-65560) 	secs=3
+MX	a5	jit	5	268431358	Q5R	jit	5	268431358	Ok(216166182141603849)	compiled=1 interpreted=0 cache_hits=2 	secs=4
+MX	a5	wasm	5	268431359	Q5R	wasm	5	268431359	Ok(216166183752192001)	pages=Some(65535)	hp=Some(-65544) 	secs=3
+MX	a5	jit	5	268431359	Q5R	jit	5	268431359	Ok(216166183752192001)	compiled=1 interpreted=0 cache_hits=2 	secs=3
+MX	a5	wasm	5	268431360	Q5R	wasm	5	268431360	Err trap=Some(MemoryOutOfBounds)	pages=Some(65535)	hp=Some(-65528) 	secs=3
+MX	a5	jit	5	268431360	Q5R	jit	5	268431360	Err(Trap)	compiled=1 interpreted=0 cache_hits=2 	secs=3
+MX	a5	wasm	5	268431361	Q5R	wasm	5	268431361	Err trap=Some(MemoryOutOfBounds)	pages=Some(65535)	hp=Some(-65528) 	secs=3
+MX	a5	jit	5	268431361	Q5R	jit	5	268431361	Err(Trap)	compiled=1 interpreted=0 cache_hits=2 	secs=4
+MX	a5	wasm	5	268435456	Q5R	wasm	5	268435456	Err trap=Some(MemoryOutOfBounds)	pages=Some(65535)	hp=Some(-65528) 	secs=3
+MX	a5	jit	5	268435456	Q5R	jit	5	268435456	Err(Trap)	compiled=1 interpreted=0 cache_hits=2 	secs=5
+MX	a5	wasm	5	300000000	Q5R	wasm	5	300000000	Err trap=Some(MemoryOutOfBounds)	pages=Some(65535)	hp=Some(-65528) 	secs=3
+MX	a5	jit	5	300000000	Q5R	jit	5	300000000	Err(Trap)	compiled=1 interpreted=0 cache_hits=2 	secs=3

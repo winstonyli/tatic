@@ -1,0 +1,23 @@
+// Temporary probe (not kept): instructions per `JitEngine::apply` call. Args: big|small inc|fact N.
+// big = 64 MiB thread (limit above the floor, room check reads); small = 1 MiB thread (floor, no read).
+use std::hint::black_box;
+use tatic::jit::JitEngine;
+use tatic::lang::term::TermStore;
+use tatic::support::samples;
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let (mode, term, n) = (a[1].clone(), a[2].clone(), a[3].parse::<u64>().unwrap());
+    let stack = if mode == "big" { 64 << 20 } else { 1 << 20 };
+    std::thread::Builder::new().stack_size(stack).spawn(move || {
+        let mut store = TermStore::new();
+        let (h, arg, want) = if term == "inc" { (samples::inc(&mut store), 41, 42) } else { (samples::factorial(&mut store), 10, 3628800) };
+        let mut jit = JitEngine::new();
+        assert_eq!(jit.apply(&store, h, &[arg]).unwrap(), want);
+        assert_eq!(jit.stats.compiled, 1, "{:?}", jit.stats);
+        let mut s = 0i64;
+        for _ in 0..n { s = s.wrapping_add(jit.apply(&store, h, black_box(&[arg])).unwrap()); }
+        eprintln!("room={:?} sum={}", stacker::remaining_stack(), s);
+        assert_eq!(s, want * n as i64);
+    }).unwrap().join().unwrap();
+}

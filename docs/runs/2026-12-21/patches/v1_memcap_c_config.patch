@@ -1,0 +1,21 @@
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index 6214e0de..13a25f58 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -125,6 +125,8 @@ pub struct JitEngine {
+ /// host frames of the call itself sit above that.
+ const WASM_STACK_MARGIN: usize = 256 * 1024;
+ const MIN_WASM_STACK: usize = 512 * 1024;
++/// Spike (u1b): the most pages a module's memory may grow to; one page short of 4 GiB, so `$alloc`'s pointer cannot wrap.
++const MAX_MEMORY_PAGES: usize = 65535;
+ 
+ impl JitEngine {
+     /// An engine whose Wasm stack limit is half the building thread's remaining stack (at least wasmtime's 512 KiB
+@@ -136,6 +138,7 @@ impl JitEngine {
+         let mut config = wasmtime::Config::new();
+         // wasmtime rejects `max_wasm_stack` above `async_stack_size` (default 2 MiB; sync calls never use that stack).
+         config.max_wasm_stack(wasm_stack).async_stack_size(wasm_stack + 2 * 1024 * 1024);
++        config.memory_reservation(MAX_MEMORY_PAGES as u64 * 65536).memory_may_move(false);
+         let engine = Engine::new(&config).expect("a nonzero max_wasm_stack below async_stack_size is a valid config");
+         let rt = Store::new(&engine, ());
+         JitEngine {

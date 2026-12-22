@@ -368,7 +368,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   answers wrongly with no trap (measured on a tail loop of 2^29 or more iterations that carries a closure, 2026-12-21). So a
   trap is no answer, but a wrap can be a wrong one (when the allocations end exactly at 2^32 and a record from before is read again); the abstract memory `Mem al nx ld st` has no bound. Why parked: no target allocates near the limit
   (a synthetic loop does: "A tail loop never frees what it allocates", below).
-  Trigger: met for the wrap (a wrong answer is installed); held for the user's decision on the fix. Evidence:
+  Trigger: met for the wrap (a wrong answer is installed); held for the user's decision on the fix (the options and
+  the memory-cap spike are in the evidence's section, "A memory cap of 65535 pages turns the wrap into a trap"). Evidence:
   `docs/tier-cycle/`, "The applied entry (2026-12-21)"; `crates/tatic-wasm/src/print.rs#emit_allocator`; `docs/proven.md`, "What's actually proven, and what
   isn't", verified 2026-12-21. Status: held for the user's decision on the fix.
 - **A tail loop never frees what it allocates** (2026-12-12) — what: compiled code bump-allocates a closure's

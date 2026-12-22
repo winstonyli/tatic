@@ -1,0 +1,13 @@
+diff --git a/crates/tatic-wasm/src/print.rs b/crates/tatic-wasm/src/print.rs
+index 0c8909b3..85952d54 100644
+--- a/crates/tatic-wasm/src/print.rs
++++ b/crates/tatic-wasm/src/print.rs
+@@ -186,7 +186,7 @@ pub fn emit_allocator(w: &mut String) {
+         w.push_str(s);
+         w.push('\n');
+     }
+-    w.push_str("  (memory 1)\n");
++    w.push_str("  (memory 1 65535)\n");
+     w.push_str("  (global $hp (mut i32) (i32.const 0))\n");
+     w.push_str("  (func $alloc (param $n i32) (result i32)\n");
+     w.push_str("    (local $base i32)\n");

@@ -1,0 +1,3 @@
+MX	b4trap	wasm	4	536862719	Q5R	wasm	4	536862719	Ok(576443159177871359)	pages=Some(65535)	hp=Some(-65536) 	secs=5
+MX	b4trap	wasm	4	536862720	Q5R	wasm	4	536862720	Err trap=None	pages=Some(65535)	hp=Some(-65536) 	secs=5
+MX	b4trap	wasm	4	600000000	Q5R	wasm	4	600000000	Err trap=None	pages=Some(65535)	hp=Some(-65536) 	secs=6
