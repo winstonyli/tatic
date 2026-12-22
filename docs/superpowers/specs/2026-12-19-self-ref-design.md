@@ -24,6 +24,8 @@ on what declines the 257.
   arguments alone, so its name stays no value. This design is additive toward either way of covering it later (the
   same read with a `Pointer` entry, or an eta wrap that makes the entry's `rec` a nested one; the wrap, spiked on
   this design's spike, takes 127 of the 268: `docs/tier-cycle/`, "The fold step (2026-12-11)", the r3 sentences).
+  Decided 2026-12-21 (n1): nested only; `docs/superpowers/specs/2026-12-21-applied-entry-design.md` makes every
+  entry's `rec` a nested one (measured in `docs/tier-cycle/`, "The applied entry (2026-12-21)").
 - Not a cycle: a name handed to another function that calls it makes a call cycle between two positions, which
   `tatic-wasm` `machine/statement.rs#call_cycle` answers `NotCovered`. That check is unchanged.
 - No rewrite: an unfold cannot stand in for the name (`docs/tier-cycle/`, "A rec's self as a value, and a PAP as a
@@ -136,7 +138,7 @@ recorded rows ran scratch copies).
 - Replaces: the refusal of the self slot in `build_read` and `Slots::var` (`Why::OwnName`) and in `read_var` (`None`).
 - Deletes: the comments that say the self binder is no value (`gate.rs#read_var` and `#parse`, `reach.rs#Slots::var`,
   `compile.rs#build_read`, `shape.rs#free_vars`, `lower_wat.rs`'s module doc, and `ir.rs#check_acyclic`'s "the only
-  way a function refers to itself"), and the `PARKED.md` entry, leaving a shorter one for the entry's own name and for cycles.
+  way a function refers to itself"), and the `PARKED.md` entry, leaving a shorter one for cycles.
 
 ## Open decision
 

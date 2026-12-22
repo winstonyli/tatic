@@ -53,8 +53,8 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   as the head of a call of all its binders, or under an inner binder, a `let` body included", marks all 26 root
   `Rec`s the spike declines at their name and 5 others, 4 `Accepted` either way and 1 `ShortRec` as written and a call cycle applied (1814
   again); it was fitted on this family, its first form missing one term, and has no held-out check.
-- **Recursion through the name runs out of Wasm stack at about 8000 deep, a quarter of an exact self call's
-  depth, and the engine then answers a trap where the interpreter answers** (runs `2026-12-21-k-survey-k3depth`
+- **Recursion through the name runs out of Wasm stack between 8000 and 10000 deep, a quarter of an exact self
+  call's depth, and the engine then answers a trap where the interpreter answers** (runs `2026-12-21-k-survey-k3depth`
   and `2026-12-21-k-survey-k3bisect`, `docs/runs/2026-12-21/scripts/k3_run.sh`, lines in
   `docs/runs/2026-12-21/k3_depth.txt`; the terms are `docs/runs/2026-12-21/k3_terms.txt`, their compile rows
   `docs/runs/2026-12-21/k3_compile.tsv`, all on the spike's tree). Three hand-written terms whose `Rec` answers a closure that calls the name

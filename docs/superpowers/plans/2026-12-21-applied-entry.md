@@ -4,6 +4,9 @@ status: draft
 
 # The applied entry: implementation plan
 
+**Stale since 2026-12-21:** written for two sources; the spec is one source. Not to be executed before its rewrite,
+which waits on `PARKED.md`, "An entry that is a `Rec` is no longer installed".
+
 **Goal:** The engine compiles a term for calls of `n` arguments from the call itself, `applied(h, n)`, wherever `h`
 writes another count, so an entry that answers a function installs with no new step kind.
 

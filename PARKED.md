@@ -246,6 +246,14 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   past a quarter of the cap fails `gate/tests/baseline.rs#census_gate_work` first). Next to it, and not shown to be the same thing: with a call copied into one arm of an `If` the generator's walk of the entry doubles (`31007a8141`; `docs/tier-cycle/`, "The fold step (2026-12-11)"; item TH4 of
   `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`). Evidence: `docs/tier-cycle/`,
   "A non-tail If in the source reading: a spike" (2026-11-16). Status: parked.
+- **An entry that is a `Rec` is no longer installed** — what: under the applied entry
+  (`docs/superpowers/specs/2026-12-21-applied-entry-design.md`, one source, unbuilt) a root `Rec` is compiled as a nested
+  one under its call's binders, so the compiler's and the gate's support for an entry that is itself a `Rec` (its
+  loop in the entry's code) is reached only through `try_compile`: by tests, the plain WAT goldens and
+  `tests/golden/gate_work_shape.txt`. Open: whether the about nineteen gate tests that take a root `Rec`'s module
+  from the pipeline and edit its entry's code (loop form, the mutants, the pointer layout; tests read, not run) follow
+  the engine's module or keep the written one, and whether that support is then deleted. Trigger: the plan's
+  rewrite, which cannot place those tests without an answer. Status: held for the user's decision.
 - **A proved tail call** (n1's option k1) — what: an `Ins::ReturnCall` with its own meaning, `calls idx fr2 mu ret`
   where `ret` is the activation's continuation, in place of the printer's tail rule. Why decided against (decision i1,
   2026-12-06): the non-self tail-call form is deleted instead, so `Call` always prints `call` and the printer has no
@@ -431,7 +439,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   sentences on today's main): of that family's 128 `OwnName` terms the spike has 44 `Accepted` and leaves 26, all with a root `Rec`; of those
   the entry wrap has 9 more `Accepted`, 8 staying `OwnName` as reported, none of them declining first at an own name
   once wrapped (g3). With the applied term as the source the spike has 1814 of the family `Accepted` against 1737
-  without it, and a term that recurses through its name traps at about 8000 deep where the interpreter answers
+  without it, and a term that recurses through its name traps between 8000 and 10000 deep, where the interpreter answers
   (`docs/tier-cycle/`, "The applied entry (2026-12-21)"). Status: parked.
 - **A comparison as a value is outside the compiled fragment** (h2, 2026-12-19) - what: `jit/compile.rs#build_node`
   takes `lt`, `le` and `eq` only as the condition of an `if` (the machine row answers a bit), so `(add x (lt x 3))`
