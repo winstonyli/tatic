@@ -353,17 +353,19 @@ fn swapped_call_indices_are_rejected() {
         // The applied wrapper's own call is swapped below: swapped here, it meets the pairing first and would mask the walk
         // layer of the loop and callee records.
         let wrapper = (body_pos(&mutant) != mutant.entry_pos).then_some(mutant.entry_pos);
-        for pos in (0..=mutant.entry_pos).filter(|p| Some(*p) != wrapper) {
-            mutant = with_record(mutant, pos, |e| Entry { code: swap_calls(&e.code, 0, 1), ..e });
-        }
-        if name == "callee calls callee" {
-            // the callee that calls itself and another has its self-call read as a call to position 1, and the two
-            // callees then call each other: a call cycle, which no source term names (`Rejected(Pairing)` while the
-            // wrapper was swapped too, before the wrapper existed)
-            let (s, h, _) = subject();
-            let v = big(move || gate(tatic_wasm::wasm::table(), &s, h, &mutant));
+        // A callee that calls itself, its self-call read as a call to the loop, closes a call cycle, which the gate
+        // answers `NotCovered` before any layer: that row swaps the loop record alone (the walk still rejects it), and
+        // the cycle's own verdict is pinned beside it.
+        let cyclic = name == "callee calls callee";
+        if cyclic {
+            let (s, h, frag) = subject();
+            let looped = with_record(frag, 1, |e| Entry { code: swap_calls(&e.code, 0, 1), ..e });
+            let v = big(move || gate(tatic_wasm::wasm::table(), &s, h, &looped));
             assert!(matches!(&v, Verdict::NotCovered(why) if why.contains("calls form a cycle")), "{name}: {v:?}");
-            continue;
+        }
+        let body = body_pos(&mutant);
+        for pos in (0..=mutant.entry_pos).filter(|p| Some(*p) != wrapper && !(cyclic && *p != body)) {
+            mutant = with_record(mutant, pos, |e| Entry { code: swap_calls(&e.code, 0, 1), ..e });
         }
         check_frag(&format!("{name}: Call(0) and Call(1) exchanged"), &subject, mutant, Layer::Walk);
     }

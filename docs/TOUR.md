@@ -162,7 +162,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Held-out M**: M of a loop's final rules on the held-out bands. `docs/tier-cycle/#Metrics`
 - **hp reset**: the host zeroes the bump-allocator pointer before every compiled call. `crates/tatic/src/jit.rs#invoke`
 - **Independence**: a test that restricts which modules a trusted file may use. `crates/tatic/src/testing/independence.rs#assert_independent`; it also bars the shared term walk (`Term::map_subterms`, `Term::subterms`: `crates/tatic/src/lang/term.rs#map_subterms`), so a trusted file writes its own
-- **Applied term**: a closed term closed over `n` fresh arguments, the compiler's source for calls of `n` arguments. `crates/tatic/src/verify/spec_check.rs#applied`
+- **Applied term**: a closed term `h` wrapped as `\w1..wn. h w1..wn`, the compiler's source for calls of `n` arguments. `crates/tatic/src/verify/spec_check.rs#applied`
 - **Installation gate**: arity at the call's count, type check at that count, instantiate, samples, then kernel theorem (a term that calls its own parameter is refused first); only then `Compiled`. `crates/tatic/src/jit.rs#try_install`
 - **Job / Setup**: one thread's rewriting state over the per-task shared configuration. `crates/church-bv/src/job.rs#Job`, `crates/church-bv/src/job.rs#Setup`
 - **Kernel**: the trusted checker; the only place typing and definitional equality are decided. `crates/tatic-kernel/src/check.rs#check_in`

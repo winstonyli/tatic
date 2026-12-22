@@ -33,12 +33,13 @@ fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, Strin
             assert_eq!(h.to_hex().as_str(), want, "the term `{text}` is not the row's");
             let mut tail = String::new();
             let compiled = if pipeline {
-                let sp = crate::jit::specialise::specialise(&s, h);
+                let n = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
+                let (applied_s, applied_h) = crate::verify::spec_check::applied(&s, h, n).expect("a closed term");
+                let sp = crate::jit::specialise::specialise(&applied_s, applied_h);
                 let tree = if sp.trace.is_empty() { 0 } else { crate::jit::compile::tree_size(&sp.store, sp.term) };
                 let steps = sp.trace.len();
-                let n = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
                 compile_specialised_why(&s, h, n).map(|c| {
-                    let form = if c.term.1 == h { "source" } else { "specialised" };
+                    let form = if c.term.1 == applied_h { "source" } else { "specialised" };
                     tail = format!("\t{form}\t{tree}\t{steps}");
                     (c.term.0, c.term.1, c.frag)
                 })

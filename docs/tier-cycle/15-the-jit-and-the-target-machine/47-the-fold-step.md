@@ -1913,7 +1913,8 @@ on the throwaway switch alone:
   is typed at that count alone (the first run's headline says 463 rows: one line shared the harness's). This is the gate's verdict on the wrapped term, not an install: the engine proves a
   statement about the source term, and the wrapped term is no step of `spec_check` away from it (`Eta` takes a
   literal `Rec` at its own binder count; the equality holds only under full application). So the measurement sizes
-  the parked step (`PARKED.md`, "An entry that answers a function is compiled at its own count") and does not
+  the parked step (`PARKED.md`, "An entry that answers a function is compiled at its own count"; since decided
+  against as "Eta at the entry as a checked step") and does not
   remove its trusted step.
 
 - On today's main the own-name spike takes 44 of the family's 128 `OwnName` terms, and the entry wrap 9 more (the

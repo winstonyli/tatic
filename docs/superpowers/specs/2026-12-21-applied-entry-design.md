@@ -58,8 +58,7 @@ has no applied term and the driver declines it (`Outside(Open)`; today it reache
   and the demo pass their call's).
 - z1's second attempt (the half of `compile_expanded` after an expansion declines) and e3's skip go: with the
   call as the source it moves no verdict of the typed family (i3) or of the 86 recorded templates (j survey).
-  If the plan's rerun from the built source finds a verdict only the second attempt takes, it stays and this spec
-  is amended.
+  The rerun from the built source found none (run `2026-12-21-applied-t4-check`), and both are deleted.
 
 ## Costs and risks
 

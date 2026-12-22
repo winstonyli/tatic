@@ -73,6 +73,8 @@ fn a_closure_argument_of_the_wrong_arity_installs_the_specialisation() {
     let h = source(&mut s, "(lam (n) ((let (g (lam (x y) (add x y))) (g 1)) n))");
     // `\g. g 1` gives `g : Clo_1`, but the argument is a `Clo_2`. The
     // JIT installs the specialisation `\n. 1 + n` instead.
+    let c = crate::jit::compile::compile_specialised(&s, h, 1).expect("the call compiles");
+    assert_eq!(c.term.1, source(&mut TermStore::new(), "(lam (n) (add 1 n))"));
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[4]), Ok(5));
     assert_eq!(jit.stats.compiled, 1);

@@ -540,7 +540,7 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
             }
         }
     }
-    eprintln!("specialisation fuzz: {specialised}/{SEEDS} terms specialised, {compiled} compiled ({compiled_specialised} from h'), {ran} compiled runs compared, {declined} compiled but ill-typed, {distributed} with a distribute step, {folded} with a fold step");
+    eprintln!("specialisation fuzz: {specialised}/{SEEDS} terms specialised, {compiled} compiled ({compiled_specialised} from a rewrite of the call), {ran} compiled runs compared, {declined} compiled but ill-typed, {distributed} with a distribute step, {folded} with a fold step");
     assert!(distributed > 0, "no random term met a distribute step");
     assert!(folded > 0, "no random term met a fold step");
     assert!(declined > 0, "no ill-typed term compiled, so the typing gate went untested");

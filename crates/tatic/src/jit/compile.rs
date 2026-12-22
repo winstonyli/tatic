@@ -433,7 +433,7 @@ pub enum Decline {
 
 impl Decline {
     /// The one of two attempts' declines that got further; of two that got as far, the earlier attempt's, so a cause
-    /// (`Outside`) is that of the first attempt to get there: the specialised term's before the source term's, each as
+    /// (`Outside`) is that of the first attempt to get there: the specialised term's before the applied term's, each as
     /// it is before its `Rec` expansion.
     fn further(self, later: Decline) -> Decline {
         let rank = |d: Decline| match d {

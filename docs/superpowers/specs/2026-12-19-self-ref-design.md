@@ -89,7 +89,7 @@ terms 71 become `Accepted`, 44 a call cycle, 21 `Width` and 2 `CmpValue`; 6 of t
 lines outside its test), run on 487 terms (`docs/runs/2026-12-19/k1_terms.tsv`, lines in `k1_spike_lines.tsv`). The
 control is `docs/superpowers/spikes/2026-12-19-k2-self-ref-control.patch` on `498deabc` (runs `2026-12-19-spike-k2-*`,
 results `k2_*.tsv`). The rerun on main is `docs/superpowers/spikes/2026-12-21-k1-self-ref-on-main.patch`: it wraps each
-term as its applied form in the source (the applied entry is unbuilt), and its throwaway test needs porting to
+term as its applied form in the source (it predates the built applied entry), and its throwaway test needs porting to
 `Compiled::term` and the count.
 
 - The gate resolves a call through the function's own word (`wrap (or (shl x 32) p)` is `p` for an env word `x` it
@@ -141,4 +141,4 @@ term as its applied form in the source (the applied entry is unbuilt), and its t
 
 Whether to build at all, the user's. Benefit: 77 more `Accepted` of 1918, all fuzz terms, none on a census row; cost:
 the trap depth above; the 47 call cycles are untouched. The trigger in `PARKED.md`, "A `rec`'s self binder as a
-value", is not met, and building depends on the applied entry first.
+value", is not met; the applied entry it builds on has landed.

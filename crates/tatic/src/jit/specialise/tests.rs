@@ -628,7 +628,7 @@ fn a_taken_lambda_arm_raises_the_entry_arity_and_the_jit_agrees() {
     let mut jit = crate::jit::JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[3, 4]), crate::lang::eval::apply_term(&s, h, &[3, 4]));
     assert_eq!(crate::lang::eval::apply_term(&s, h, &[3, 4]), Ok(7));
-    // the folded term really installed (`jit.rs`: `stats.compiled` and `stats.interpreted` are `u64`s, `is_kernel_verified(h)` exists)
+    // the folded term really installed (`jit.rs`: `stats.compiled` and `stats.interpreted` are `u64`s, `is_kernel_verified(h, n)` exists)
     assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0));
     assert!(jit.is_kernel_verified(h, 2));
 }
