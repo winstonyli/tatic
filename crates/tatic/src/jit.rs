@@ -233,8 +233,10 @@ impl JitEngine {
             return Err(CacheEntry::IllTyped);
         };
 
+        // A module the engine refuses is a compiler bug like a `Rejected` one, and counted with it: the gate's shape
+        // check has no `i32` kind, so it can accept a module that is not valid wasm (`PARKED.md`), and this is where that shows.
         let Some((module, func, hp_global)) = self.instantiate(&frag.wat()) else {
-            return Err(CacheEntry::NotCompilable);
+            return Err(CacheEntry::FailedVerification);
         };
         debug_assert_eq!(hp_global.is_some(), frag.needs_hp_reset, "compile.rs's export and needs_hp_reset flag should always agree");
 
