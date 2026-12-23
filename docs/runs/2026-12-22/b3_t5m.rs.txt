@@ -1,0 +1,115 @@
+// t5m: temporary integration probe (not committed). Env: Q5_FILE (terms, one per line, # comments), Q5_TERM, Q5_D, Q5_WHICH=compile|eval|jit|wasm
+use tatic::jit::compile::compile_specialised_why;
+use tatic::lang::term::TermStore;
+
+fn terms() -> Vec<String> {
+    let f = std::env::var("Q5_FILE").unwrap();
+    std::fs::read_to_string(f).unwrap().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty() && !l.starts_with('#')).collect()
+}
+
+fn big<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(f).unwrap().join().unwrap()
+}
+
+#[test]
+#[ignore = "probe"]
+fn t5m() {
+    let which = std::env::var("Q5_WHICH").unwrap();
+    big(move || {
+        if which == "compile" {
+            for (i, src) in terms().iter().enumerate() {
+                let mut s = TermStore::new();
+                let h = tatic::lang::syntax::parse(&mut s, src).unwrap();
+                let line = match compile_specialised_why(&s, h, 1) {
+                    Err(d) => format!("declined {d:?}"),
+                    Ok(c) => format!("compiled arity={} hp_reset={}", c.frag.arity, c.frag.needs_hp_reset),
+                };
+                println!("\nQ5C\t{i}\t{line}\t{src}");
+            }
+            return;
+        }
+        let i: usize = std::env::var("Q5_TERM").unwrap().parse().unwrap();
+        let d: i64 = std::env::var("Q5_D").unwrap().parse().unwrap();
+        let mut s = TermStore::new();
+        let src = terms()[i].clone();
+        let h = tatic::lang::syntax::parse(&mut s, &src).unwrap();
+        if which == "eval" {
+            println!("\nQ5R\teval\t{i}\t{d}\t{:?}", tatic::lang::eval::apply_term(&s, h, &[d]));
+        } else if which == "jit" {
+            let mut e = tatic::jit::JitEngine::new();
+            let warm = e.apply(&s, h, &[3]);
+            let st = e.stats;
+            println!("\nQ5R\twarm\t{i}\t{warm:?}\tcompiled={} interpreted={} cache_hits={}", st.compiled, st.interpreted, st.cache_hits);
+            let r = e.apply(&s, h, &[d]);
+            let st = e.stats;
+            println!("\nQ5R\tjit\t{i}\t{d}\t{r:?}\tcompiled={} interpreted={} cache_hits={}", st.compiled, st.interpreted, st.cache_hits);
+        } else {
+            let c = compile_specialised_why(&s, h, 1).unwrap();
+            let mut cfg = wasmtime::Config::new();
+            if let Ok(c) = std::env::var("Q5_CFG") {
+                cfg.memory_reservation(c.parse().unwrap()).memory_may_move(false);
+            }
+            let engine = wasmtime::Engine::new(&cfg).unwrap();
+            let module = wasmtime::Module::new(&engine, wat::parse_str(&c.frag.wat()).unwrap()).unwrap();
+            let mut lim = wasmtime::StoreLimitsBuilder::new();
+            if let Ok(c) = std::env::var("Q5_CAP") {
+                lim = lim.memory_size(c.parse().unwrap());
+            }
+            if std::env::var("Q5_TRAPGROW").is_ok() {
+                lim = lim.trap_on_grow_failure(true);
+            }
+            let mut st = wasmtime::Store::new(&engine, lim.build());
+            st.limiter(|l| l);
+            let inst = wasmtime::Instance::new(&mut st, &module, &[]).unwrap();
+            let f = inst.get_func(&mut st, "f").unwrap();
+            let mut out = [wasmtime::Val::I64(0)];
+            let r = f.call(&mut st, &[wasmtime::Val::I64(d)], &mut out);
+            let pages = inst.get_memory(&mut st, "memory").map(|m| m.size(&st));
+            let hp = inst.get_global(&mut st, "hp").map(|g| g.get(&mut st).unwrap_i32());
+            match r {
+                Ok(()) => println!("\nQ5R\twasm\t{i}\t{d}\tOk({})\tpages={pages:?}\thp={hp:?}", out[0].unwrap_i64()),
+                Err(e) => println!("\nQ5R\twasm\t{i}\t{d}\tErr trap={:?}\tpages={pages:?}\thp={hp:?}", e.downcast_ref::<wasmtime::Trap>()),
+            }
+        }
+    });
+}
+
+// growbench: time `memory.grow 1` called N times in a wasm loop, one fresh instance per rep.
+// Env: GB_N (pages, default 16384), GB_REPS (default 7), GB_LIM=1 installs StoreLimits (memory_size = 65535 pages), GB_TRAP=1 adds trap_on_grow_failure.
+#[test]
+#[ignore = "probe"]
+fn growbench() {
+    let n: i32 = std::env::var("GB_N").ok().map_or(16384, |v| v.parse().unwrap());
+    let reps: usize = std::env::var("GB_REPS").ok().map_or(7, |v| v.parse().unwrap());
+    let wat = r#"(module (memory 1)
+      (func (export "g") (param $n i32) (result i32)
+        (loop $l
+          (drop (memory.grow (i32.const 1)))
+          (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+          (br_if $l (local.get $n)))
+        (memory.size)))"#;
+    let engine = wasmtime::Engine::default();
+    let module = wasmtime::Module::new(&engine, wat::parse_str(wat).unwrap()).unwrap();
+    let mut times = vec![];
+    for _ in 0..reps {
+        let mut lim = wasmtime::StoreLimitsBuilder::new();
+        if std::env::var("GB_LIM").is_ok() {
+            lim = lim.memory_size(65535 * 65536);
+        }
+        if std::env::var("GB_TRAP").is_ok() {
+            lim = lim.trap_on_grow_failure(true);
+        }
+        let mut st = wasmtime::Store::new(&engine, lim.build());
+        if std::env::var("GB_LIM").is_ok() {
+            st.limiter(|l| l);
+        }
+        let inst = wasmtime::Instance::new(&mut st, &module, &[]).unwrap();
+        let f = inst.get_typed_func::<i32, i32>(&mut st, "g").unwrap();
+        let t = std::time::Instant::now();
+        let pages = f.call(&mut st, n).unwrap();
+        times.push(t.elapsed().as_secs_f64() * 1e9 / n as f64);
+        assert!(pages > n);
+    }
+    times.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    println!("\nGBR\tlim={}\ttrap={}\tn={n}\tns_per_grow best={:.1} median={:.1} max={:.1}", std::env::var("GB_LIM").is_ok(), std::env::var("GB_TRAP").is_ok(), times[0], times[times.len() / 2], times[times.len() - 1]);
+}

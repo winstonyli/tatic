@@ -1,0 +1,24 @@
+// b4b probe (not kept): one JitEngine::apply at depth d of t5m term 5 (the carried lambda captures i and x: one 16-byte $alloc per iteration).
+// usage: b4_alloc <d> | b4_alloc check   (check: the engine's answer at 1000 against the interpreter's). Run under icount.ps1.
+use tatic::jit::JitEngine;
+use tatic::lang::term::TermStore;
+
+const SRC: &str = "(lam (x) ((rec loop (i g h acc) (if (le i 0) acc (loop (sub i 1) g (lam (a) (add i (add x a))) (add acc (add (g i) (h 1)))))) x (lam (a) (add x a)) (lam (a) a) 0))";
+
+fn main() {
+    let a = std::env::args().nth(1).unwrap();
+    std::thread::Builder::new().stack_size(64 << 20).spawn(move || {
+        let mut store = TermStore::new();
+        let h = tatic::lang::syntax::parse(&mut store, SRC).unwrap();
+        let mut jit = JitEngine::new();
+        let d: i64 = if a == "check" { 1000 } else { a.parse().unwrap() };
+        let r = jit.apply(&store, h, &[d]).unwrap();
+        eprintln!("d={d} r={r} stats={:?}", jit.stats);
+        assert_eq!(jit.stats.compiled, 1, "{:?}", jit.stats);
+        assert_eq!(jit.stats.interpreted, 0, "{:?}", jit.stats);
+        if a == "check" {
+            assert_eq!(Ok(r), tatic::lang::eval::apply_term(&store, h, &[d]).map_err(|_| ()));
+            eprintln!("check ok");
+        }
+    }).unwrap().join().unwrap();
+}

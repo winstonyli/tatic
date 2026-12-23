@@ -181,7 +181,7 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   cap suffices (read from the code, not proved): `lower_wat.rs#push_closure_env` is the one caller of `$alloc` and
   stores every slot, a store's address is a 33-bit sum that traps past the memory, so a record whose end passes the
   memory traps at its last store, and the pointer never passes 4,294,901,760 after a completed record. The three
-  straddle terms of the t5 survey were not rerun (the spike reported them declined as `OwnName` on 09cb2603; the 16-byte term stands in).
+  straddle terms of the t5 survey were rerun on the built allocator (b3, below).
 - **The options for the wrap, surveyed** (2026-12-21, read-only; a Sonnet survey and its fact-check, no builds).
   A check of `memory.grow`'s result alone is not a fix: it traps every allocation of a cached instance whose memory
   reached 65536 pages in an earlier call, since the pointer is reset and the memory is not. A wrap test in `$alloc`
@@ -240,7 +240,10 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   `docs/runs/2026-12-22/z3_typed_out.txt`): the second attempt never started, on the 86 templates (6 reached
   `compile_expanded`, each compiled at the first attempt) or on the typed family (324 of 1918 terms reached it, in 496
   entries; 69 first attempts declined, all at `OwnName` or `CmpValue`: the skip fired 69 times and the second attempt
-  0; the 76 skips counted by d2 on an earlier tree are not reconciled). Four are typed at no count and are `Accepted` by the gate here; the engine declines them as
+  0; d2's 76 was counted on the earlier tree, which compiled the term itself: joined term by term
+  (`docs/runs/2026-12-22/scripts/b2_join.py`), 30 terms carry 54 events that agree in count and cause, and 22 events in
+  17 other terms become 15 here; that the cause is `applied(h, n)` is inferred from 41b082bc being the one change
+  to the first attempt between the trees (9aa4bab0 adds the skip after it), the 17 terms not traced). Four are typed at no count and are `Accepted` by the gate here; the engine declines them as
   ill-typed. Only the compile and the gate were run, not the engine's install.
 - **The allocator tests the remaining space** (w1, 2026-12-22, decision w1; `print.rs#emit_allocator` declares
   `(memory 1 65535)`, compares the request with `memory.size * 65536 - $hp` and traps (`unreachable`) when
@@ -261,7 +264,7 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   268,431,360; a small call on the same engine answers rightly after each trap (the cached instance holds 65535
   pages and `hp` is reset). Whole suite `cargo test -p tatic -p tatic-wasm` (run `2026-12-22-w1-suite`): 534 passed, 0
   failed, the census and work goldens unmoved. Executed instructions on a call that does not grow, counted from the
-  text: 16 before, 18 now. Still open: the instance claim is tested, not proved, and the abstract memory has no bound
+  text: 16 before, 18 now (retired count +2: b4, below). Still open: the instance claim is tested, not proved, and the abstract memory has no bound
   (`PARKED.md`, "Allocator bounds and the 32-bit allocation pointer").
 - **The guarded loop needs a rule in the trusted source reading; a tail-call print probably needs none** (y1
   spike, 2026-12-22, on 4fade830, nothing kept; prototype `docs/runs/2026-12-22/patches/y1_proto.patch`, probe
@@ -291,3 +294,26 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   "the printer has no position rule"); about 8 or 9 WAT goldens would move (a text count). Its cost a level is not
   measured for a closure call. The choice is the user's (`PARKED.md`, "A tail call through a closure that may be
   the caller takes a frame").
+- **The three straddle terms trap at the cap and answer rightly below it** (b3, 2026-12-22, on b417adcc with the own-name
+  spike `docs/superpowers/spikes/2026-12-21-k1-self-ref-on-main.patch`, a plain wasmtime engine; runs `2026-12-22-b3-points`
+  and `2026-12-22-b3-points2`, peak commit 4331 and 4330 MB; rows `docs/runs/2026-12-22/b3_points.txt` and `b3_points2.txt`, probe
+  `docs/runs/2026-12-22/b3_t5m.rs.txt`, scripts `b3_points.sh`, `b3_points2.sh` and `b3_check.py` in
+  `docs/runs/2026-12-22/scripts/`; terms `docs/runs/2026-12-21/t5_points_terms.txt`). Each term's last right depth,
+  bisected, is the cap of 4,294,901,760 bytes over its bytes an iteration, rounded down: 53,686,272 at 80 bytes (the pointer
+  ends exactly at the cap), 19,173,668 at 224 and 17,318,152 at 248; one deeper is `unreachable` at 65535 pages. The 10
+  answers returned equal the closed form K d (d+1) / 2 and the other 45 runs trap, so no wrong value. The old allocator
+  answered the 224 and 248-byte terms rightly to 38,347,922 and 51,955,249, at the second and third wrap
+  (`docs/runs/2026-12-21/t5_points.txt`); those depths, and every depth past the cap, now trap.
+- **The allocator's test costs 2 retired instructions an allocation** (b4, 2026-12-22, 4fade830 against b417adcc, one
+  `JitEngine::apply` of a loop that allocates once an iteration, `icount.ps1` with 6 runs a cell on CPU 4, two batches, depths
+  2, 8 and 20 million; runs `2026-12-22-b4-icount3`, `2026-12-22-b4b-icount` (a rerun; two more were not kept) and `2026-12-22-b4b-icount4`;
+  tables `docs/runs/2026-12-22/b4_table.txt`, `b4_table_rerun.txt`, `b4b_table.txt`, `b4_grows.txt` and `b4_ctrl_table.txt`, probes `b4_alloc.rs.txt` and `b4b_alloc.rs.txt`, scripts
+  `b4_build.sh`, `b4b_both.sh`, `b4_ic.ps1` and `b4_tab.py` in `docs/runs/2026-12-22/scripts/`, which name the session's scratch paths). The cost is the slope of
+  the count over the depth, which drops start-up, compile and gate. With 8 bytes an iteration (term 4 of
+  `docs/runs/2026-12-21/t5m_terms.txt`): 115.8 retired instructions an iteration before, 117.8 after, a difference of 1.98
+  (1.95 to 2.12 over the batch pairings; 2.01 in a rerun, 1.93 by its medians), 1.7% of the iteration. With 16 bytes (term 5), which grows twice
+  as often an allocation: 124.5 and 126.4, a difference of 1.94 (2.02 by medians). The difference does not move with the
+  grows, so it is the path that does not grow, and a grow costs the same within a few thousand instructions (noise of about
+  0.2 an iteration on each difference, over 8,195 iterations a grow). The text predicts 2 more wasm instructions; that the machine count is
+  also 2 is not derived. Counts only: no time was measured. The specialised `partial_application_loop` has no allocator,
+  and its slope is 7.0 on both trees (run `2026-12-22-b4-icount2`).

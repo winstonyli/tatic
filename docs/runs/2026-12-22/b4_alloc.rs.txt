@@ -1,0 +1,20 @@
+// b4 probe (not kept): one JitEngine::apply at depth d of t5m term 4 (a fresh capturing lambda per iteration, carried and called next iteration: one 8-byte $alloc per iteration, kept after specialisation).
+// usage: b4_alloc <d>   (run under icount.ps1; exe output is dropped, exit code != 0 on a wrong answer). Closed form 2d^2+2d-1.
+use tatic::jit::JitEngine;
+use tatic::lang::term::TermStore;
+
+const SRC: &str = "(lam (x) ((rec loop (i g h acc) (if (le i 0) acc (loop (sub i 1) g (lam (a) (add i a)) (add acc (add (g i) (h 1)))))) x (lam (a) (add x a)) (lam (a) a) 0))";
+
+fn main() {
+    let d: i64 = std::env::args().nth(1).unwrap().parse().unwrap();
+    std::thread::Builder::new().stack_size(64 << 20).spawn(move || {
+        let mut store = TermStore::new();
+        let h = tatic::lang::syntax::parse(&mut store, SRC).unwrap();
+        let mut jit = JitEngine::new();
+        let r = jit.apply(&store, h, &[d]).unwrap();
+        eprintln!("d={d} r={r} stats={:?}", jit.stats);
+        assert_eq!(jit.stats.compiled, 1, "{:?}", jit.stats);
+        assert_eq!(jit.stats.interpreted, 0, "{:?}", jit.stats);
+        assert_eq!(r, 2 * d * d + 2 * d - 1);
+    }).unwrap().join().unwrap();
+}

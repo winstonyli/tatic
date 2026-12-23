@@ -1,0 +1,9 @@
+2000000 bytes 16000008 pages 245 grows 244 iters/grow 8196.7
+8000000 bytes 64000008 pages 977 grows 976 iters/grow 8196.7
+20000000 bytes 160000008 pages 2442 grows 2441 iters/grow 8193.4
+batch 1 {'old': 115.7846, 'new': 117.9072} delta 2.1226
+batch 2 {'old': 115.8221, 'new': 117.7702} delta 1.9481
+old b1 new b1 delta 2.1226
+old b1 new b2 delta 1.9856
+old b2 new b1 delta 2.0851
+old b2 new b2 delta 1.9481
