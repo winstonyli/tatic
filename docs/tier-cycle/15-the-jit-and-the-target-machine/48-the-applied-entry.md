@@ -286,14 +286,12 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   (`docs/runs/2026-12-22/y1_mutants.txt`); a reading that marks a call whose class lacks own, with the lowering wrong the
   same way, was not tested. Unchanged with the prototype: the 4 WAT golden tests, the lib suite (426
   passed, 15 ignored not run) and the WAT and verdict of the 86 templates (`docs/runs/2026-12-22/y1_b2_proto.tsv` against
-  `docs/runs/2026-12-22/y1_b2_control.tsv`); not run: the typed family, the work goldens, tatic-wasm's tests, a
-  nested or wider call, `JitEngine::apply`. Ungated the prototype answered the term rightly to 10^8 (the summary
-  table only; no raw log). The a1 and a2 bullets below ran what this one left out. The other route: the same term's WAT with its two `call_indirect` hand-edited to
+  `docs/runs/2026-12-22/y1_b2_control.tsv`); the typed family, the work goldens, tatic-wasm's tests, nested
+  and wider calls and `JitEngine::apply` were run later (a2, below). The other route: the same term's WAT with its two `call_indirect` hand-edited to
   `return_call_indirect` (`docs/runs/2026-12-22/y1_t2_return_call.wat.txt`) answers rightly to 10^8 in a default
   wasmtime 42 engine (`docs/runs/2026-12-22/y1_returncall_result.txt`). As a printer rule for a `CallIndirect` in
-  tail position it would touch `print.rs` alone, by inference (no rule was written, and it reopens decision i1's
-  "the printer has no position rule"); about 8 or 9 WAT goldens would move (a text count). Its cost a level is not
-  measured for a closure call. The choice is the user's (`PARKED.md`, "A tail call through a closure that may be
+  tail position it reopens decision i1's "the printer has no position rule"; the rule was written and measured later
+  (a1, below). The choice is the user's (`PARKED.md`, "A tail call through a closure that may be
   the caller takes a frame").
 - **The three straddle terms trap at the cap and answer rightly below it** (b3, 2026-12-22, on b417adcc with the own-name
   spike `docs/superpowers/spikes/2026-12-21-k1-self-ref-on-main.patch`, a plain wasmtime engine; runs `2026-12-22-b3-points`
