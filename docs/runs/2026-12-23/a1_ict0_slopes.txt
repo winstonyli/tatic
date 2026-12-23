@@ -1,0 +1,8 @@
+loop 100000000 6 478043065 479665981 1.0064
+loop 20000000 6 156885905 157381634 1.00553
+retcall 100000000 6 1480509502 1481014917 1.00181
+retcall 20000000 6 360593329 361045235 1.00359
+loop best: 4.014 instr/iteration (2e7->1e8)
+loop median: 4.029 instr/iteration (2e7->1e8)
+retcall best: 13.999 instr/iteration (2e7->1e8)
+retcall median: 14.000 instr/iteration (2e7->1e8)

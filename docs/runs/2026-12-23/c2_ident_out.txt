@@ -1,0 +1,6 @@
+old 1918 new 1918
+source mismatches 0 []
+distinct old 1918 distinct new 1918
+old D3 outcome vs tsv answer mismatch (rough) 0 []
+differing 17 sum old 22 sum new 15
+diff idx [(23, 1), (229, 1), (328, 1), (519, -1), (675, -2), (846, 1), (914, -1), (1011, 1), (1041, 1), (1124, 1), (1244, 1), (1282, 1), (1476, 1), (1612, 1), (1702, -2), (1710, 1), (1908, 1)]

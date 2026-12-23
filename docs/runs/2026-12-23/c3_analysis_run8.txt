@@ -1,0 +1,16 @@
+old: n=200 best=6.543 median=14.571 max=43.832 ns/iter
+old first half: n=100 best=6.543 median=13.682 max=24.569 ns/iter
+old second half: n=100 best=9.032 median=15.604 max=43.832 ns/iter
+  old A/A spread: best 38.02%  median 14.05%
+  old warm(n>=1): best=6.543 median=14.248
+new: n=200 best=6.264 median=14.732 max=40.010 ns/iter
+new first half: n=100 best=6.264 median=13.889 max=24.352 ns/iter
+new second half: n=100 best=8.879 median=15.972 max=40.010 ns/iter
+  new A/A spread: best 41.75%  median 15.00%
+  new warm(n>=1): best=6.264 median=14.240
+best all: new-old = -0.280 ns/iter = -4.27%
+best warm: new-old = -0.280 ns/iter = -4.27%
+median all: new-old = +0.161 ns/iter = +1.10%
+median warm: new-old = -0.008 ns/iter = -0.06%
+paired per-rep median diff % : +14.4 +9.1 +6.8 -4.0 +6.1 -22.5 -19.6 +3.1 +9.7 -2.4 +2.4 -16.5 -0.1 +8.8 +1.9 -10.8 +15.3 -32.1 +38.7 -5.3 +3.2 -14.1 +30.2 +2.5 +2.0 -32.2 +30.5 +14.6 -54.4 +9.2 +82.9 -28.5 -10.9 -47.1 +14.0 -7.3 +0.3 -1.5 +11.8 -7.3
+paired median +1.97%  new faster in 18/40 reps

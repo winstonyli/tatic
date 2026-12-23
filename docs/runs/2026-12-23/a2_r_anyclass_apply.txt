@@ -1,0 +1,12 @@
+== anyclass (all owners) t2: gate
+Y2G t2_cps_closure_chain gate=Accepted work=77107 (43.3141ms) call_indirect=2 []
+== anyclass t2: ungated d=10
+Y2U t2_cps_closure_chain ungated d=10 -> Err("module: failed to compile: wasm[0]::function[1]::c0") (8.0789ms) cf=Some(10) cf-n/a
+== anyclass t2: apply d=10
+Y2A t2_cps_closure_chain apply d=10 -> Ok(10) (9.034ms) stats=Stats { compiled: 0, cache_hits: 0, interpreted: 1, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(10)
+== anyclass (all owners) n1: gate
+Y2G n1_nested_if gate=Accepted work=90516 (47.1997ms) call_indirect=4 []
+== anyclass n1: ungated d=10
+Y2U n1_nested_if ungated d=10 -> Err("module: failed to compile: wasm[0]::function[1]::c0") (8.6533ms) cf=Some(10) cf-n/a
+== anyclass n1: apply d=10
+Y2A n1_nested_if apply d=10 -> Ok(10) (8.9756ms) stats=Stats { compiled: 0, cache_hits: 0, interpreted: 1, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(10)

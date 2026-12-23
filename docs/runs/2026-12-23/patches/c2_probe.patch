@@ -1,0 +1,197 @@
+diff --git a/crates/tatic/src/gate/tests/typed_family.rs b/crates/tatic/src/gate/tests/typed_family.rs
+index a935e58f..005b2cfb 100644
+--- a/crates/tatic/src/gate/tests/typed_family.rs
++++ b/crates/tatic/src/gate/tests/typed_family.rs
+@@ -284,7 +284,14 @@ fn the_typed_family_is_answered_as_pinned() {
+         for _ in 0..DRAWS {
+             let src = entry(&mut rng);
+             if seen.insert(src.clone()) {
++                crate::jit::compile::z3_drain();
++                crate::jit::compile::c2_drain();
+                 *counts.entry(outcome(&src)).or_default() += 1;
++                println!("Z3S\t{}\t{src}", seen.len());
++                for l in crate::jit::compile::c2_drain() {
++                    println!("Z3E\t{}\t{l}", seen.len());
++                }
++                println!("Z3T\t{}\t{}", seen.len(), crate::jit::compile::z3_drain().join(" "));
+             }
+         }
+         let mut out = format!("{} distinct of {DRAWS} draws\n", seen.len());
+@@ -295,3 +302,74 @@ fn the_typed_family_is_answered_as_pinned() {
+     });
+     check_work_golden("typed_family", &got);
+ }
++
++/// c2 matrix probe (temporary, not kept): per term of `C2_IN` (`idx<TAB>source` lines), the compile events of four
++/// configurations: the term applied (`A`) or itself (`H`, the older tree's entry), the skip on or off.
++#[test]
++#[ignore = "c2 probe"]
++fn c2_matrix() {
++    use std::sync::atomic::Ordering::Relaxed;
++    big(|| {
++        let path = std::env::var("C2_IN").unwrap();
++        let verbose = std::env::var("C2_VERBOSE").is_ok();
++        for line in std::fs::read_to_string(path).unwrap().lines().filter(|l| !l.is_empty()) {
++            let (idx, src) = line.split_once('\t').unwrap();
++            for (cfg, applied, noskip) in [("A_skip", true, false), ("A_noskip", true, true), ("H_skip", false, false), ("H_noskip", false, true)] {
++                crate::jit::compile::C2_NOSKIP.store(noskip, Relaxed);
++                let mut s = TermStore::new();
++                let h = crate::lang::syntax::parse(&mut s, src).unwrap();
++                let n = (0..=6).find(|&n| crate::verify::typing::well_typed(&s, h, n).is_some()).unwrap();
++                crate::jit::compile::z3_drain();
++                crate::jit::compile::c2_drain();
++                let r = if applied { crate::jit::compile::compile_specialised_why(&s, h, n) } else { crate::jit::compile::c2_old(s, h) };
++                let out = match r {
++                    Ok(c) => format!("compiled arity {}", c.frag.arity),
++                    Err(w) => format!("declined {w:?}"),
++                };
++                println!("C2M\t{idx}\t{cfg}\t{n}\t{out}\t{}", crate::jit::compile::z3_drain().join(" "));
++                for l in crate::jit::compile::c2_drain() {
++                    if verbose {
++                        println!("C2V\t{idx}\t{cfg}\t{l}");
++                    }
++                }
++            }
++        }
++    });
++}
++
++/// x5 (temporary probe, not kept): the 86 recorded b2 templates (`X5_IN`: `name<TAB>source` lines) through the engine's path at
++/// the least typed count (the term's own count where typed at none), one `X5` row each.
++#[test]
++#[ignore = "x5 probe"]
++fn x5_templates() {
++    big(|| {
++        let path = std::env::var("X5_IN").unwrap();
++        for line in std::fs::read_to_string(path).unwrap().lines().filter(|l| !l.is_empty()) {
++            let (name, src) = line.split_once('\t').unwrap();
++            let mut s = TermStore::new();
++            let h = crate::lang::syntax::parse(&mut s, src).unwrap();
++            let own = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
++            let typed: Vec<usize> = (0..=6).filter(|&n| crate::verify::typing::well_typed(&s, h, n).is_some()).collect();
++            let n = typed.first().copied().unwrap_or(own);
++            crate::jit::compile::z3_drain();
++            let (outcome, arity, differs, work) = match crate::jit::compile::compile_specialised_why(&s, h, n) {
++                Err(why) => (format!("declined {why:?}"), 0, String::from("-"), 0),
++                Ok(c) => {
++                    let (_a_store, a) = crate::verify::spec_check::applied(&s, h, n).unwrap();
++                    let w0 = tatic_kernel::work();
++                    let v = gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
++                    let work = tatic_kernel::work() - w0;
++                    let o = match v {
++                        Verdict::Accepted => "Accepted".to_string(),
++                        Verdict::NotCovered(m) => format!("NotCovered: {}", m.chars().take(80).collect::<String>()),
++                        Verdict::Rejected(_, why) => format!("Rejected: {why}"),
++                    };
++                    (o, c.frag.arity, (c.term.1 != a).to_string(), work)
++                }
++            };
++            println!("Z3\t{name}\t{}", crate::jit::compile::z3_drain().join(" "));
++            let tl = typed.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(",");
++            println!("X5\t{name}\t{own}\t{n}\t{tl}\t{outcome}\t{arity}\t{differs}\t{work}");
++        }
++    });
++}
+diff --git a/crates/tatic/src/jit/compile.rs b/crates/tatic/src/jit/compile.rs
+index d4d83c60..d710068d 100644
+--- a/crates/tatic/src/jit/compile.rs
++++ b/crates/tatic/src/jit/compile.rs
+@@ -30,6 +30,29 @@
+ //! `lower_wat.rs`'s module docs.
+ 
+ use std::cell::Cell;
++
++/// z3 probe (temporary): event log of `compile_expanded`.
++pub static Z3_LOG: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
++pub fn z3(s: &str) {
++    Z3_LOG.lock().unwrap().push(s.to_string());
++}
++pub fn z3_drain() -> Vec<String> {
++    std::mem::take(&mut *Z3_LOG.lock().unwrap())
++}
++/// c2 probe (temporary): term-text log (one line per call of `compile_specialised_why` and per entry of `compile_expanded`).
++pub static C2_LOG: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
++pub fn c2(s: String) {
++    C2_LOG.lock().unwrap().push(s);
++}
++pub fn c2_drain() -> Vec<String> {
++    std::mem::take(&mut *C2_LOG.lock().unwrap())
++}
++/// c2 matrix probe (temporary): the skip off when set; and the older tree's entry, `h` itself (not `applied(h, n)`).
++pub static C2_NOSKIP: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++pub fn c2_old(store: TermStore, h: Hash) -> Result<Compiled, Decline> {
++    let sp = crate::jit::specialise::specialise(&store, h);
++    compile_candidate(store, h, sp)
++}
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ 
+ use hashbrown::HashMap;
+@@ -519,6 +542,7 @@ pub fn compile_specialised(store: &TermStore, h: Hash, n: usize) -> Option<Compi
+ /// An open `h` has no applied term: `Outside(Why::Open)`.
+ pub fn compile_specialised_why(store: &TermStore, h: Hash, n: usize) -> Result<Compiled, Decline> {
+     let Some((s, a)) = crate::verify::spec_check::applied(store, h, n) else { return Err(Decline::Outside(Why::Open)) };
++    c2(format!("CALL\tn={n}\tapplied={}", crate::lang::syntax::print(&s, a)));
+     let sp = crate::jit::specialise::specialise(&s, a);
+     compile_candidate(s, a, sp)
+ }
+@@ -564,7 +588,13 @@ fn compile_candidate(store: TermStore, h: Hash, sp: crate::jit::specialise::Spec
+ /// left and answers what the `Rec` answers, not a closure. `None` when there is no
+ /// expansion to try (`expand_recs`): no attempt, so no cause.
+ fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, Decline>> {
+-    let c = crate::jit::specialise::expand_recs(store, base)?;
++    z3("ENTRY");
++    c2(format!("ENTRY\tbase={}", crate::lang::syntax::print(store, base)));
++    let Some(c) = crate::jit::specialise::expand_recs(store, base) else {
++        z3("NOEXP");
++        return None;
++    };
++    c2(format!("EXP\texpanded={}", crate::lang::syntax::print(&c.store, c.term)));
+     if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &c.trace, base) {
+         builder_bug(BuilderBug::BadTrace, || {
+             format!("the `Rec` expansion produced a trace the checker rejects for {base:?}: step {}: {}", e.step, e.reason)
+@@ -573,7 +603,10 @@ fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, De
+     }
+     let why = match try_compile_why(&c.store, c.term) {
+         Ok(frag) => return Some(Ok(Compiled { frag, term: (c.store, c.term) })),
+-        Err(why) => why,
++        Err(why) => {
++            z3(&format!("D1:{why:?}"));
++            why
++        }
+     };
+     // The expansion declined: specialise it once, which contracts each wrapper the expansion applied to values
+     // (`specialise.rs#reducible`), so `(\x1 .. xn. R x1 .. xn) v1 .. vk` is the lambda of the binders left and, as an
+@@ -582,10 +615,15 @@ fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, De
+     // entry answers a closure): measured over the typed family and the templates, every second attempt that compiles
+     // follows a `Kind` (`docs/tier-cycle/`, "The fold step (2026-12-11)"). A decline with no cause is tried as before.
+     if matches!(why, Decline::Outside(w) if !matches!(w, Why::Kind)) {
+-        return Some(Err(why));
++        z3("SKIP");
++        if !C2_NOSKIP.load(Ordering::Relaxed) {
++            return Some(Err(why));
++        }
+     }
++    z3("S2START");
+     let sp = crate::jit::specialise::specialise(&c.store, c.term);
+     if sp.trace.is_empty() {
++        z3("S2EMPTY");
+         return Some(Err(why));
+     }
+     if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &sp.trace, sp.term) {
+@@ -595,8 +633,14 @@ fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, De
+         return Some(Err(Decline::Bug));
+     }
+     Some(match try_compile_why(&sp.store, sp.term) {
+-        Ok(frag) => Ok(Compiled { frag, term: (sp.store, sp.term) }),
+-        Err(contracted) => Err(why.further(contracted)),
++        Ok(frag) => {
++            z3("S2FRAG");
++            Ok(Compiled { frag, term: (sp.store, sp.term) })
++        }
++        Err(contracted) => {
++            z3("S2DECLINE");
++            Err(why.further(contracted))
++        }
+     })
+ }
+ 

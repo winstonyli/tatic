@@ -1,0 +1,355 @@
+diff --git a/crates/tatic-wasm/src/print.rs b/crates/tatic-wasm/src/print.rs
+index cd6b328a..43446599 100644
+--- a/crates/tatic-wasm/src/print.rs
++++ b/crates/tatic-wasm/src/print.rs
+@@ -35,10 +35,10 @@ pub fn print_func(table: &Table, tables: &[Dispatch], pos: usize, entry_pos: usi
+     (e.width..e.locals(table)).for_each(|_| out.push_str("    (local i64)\n"));
+     if holds_br(&e.code) {
+         out.push_str("    loop $top (result i64)\n");
+-        print_body(table, tables, &e.code, 6, entry_pos, out);
++        print_body(table, tables, &e.code, 6, entry_pos, true, out);
+         out.push_str("    end\n");
+     } else {
+-        print_body(table, tables, &e.code, 4, entry_pos, out);
++        print_body(table, tables, &e.code, 4, entry_pos, true, out);
+     }
+     out.push_str("  )\n");
+ }
+@@ -47,13 +47,17 @@ pub fn print_func(table: &Table, tables: &[Dispatch], pos: usize, entry_pos: usi
+ /// its arms at +2, `Br` as `br $top`. A `Call(j)` prints `call`, in every position; `entry_pos` is the position printed `$f`. A
+ /// `CallIndirect(t)` prints `call_indirect $t{t}` with the inline type use of `tables[t].width` (the environment pointer,
+ /// then the arguments); `t` must index `tables`.
+-pub fn print_body(table: &Table, tables: &[Dispatch], code: &[Ins], depth: usize, entry_pos: usize, out: &mut String) {
++pub fn print_body(table: &Table, tables: &[Dispatch], code: &[Ins], depth: usize, entry_pos: usize, tail: bool, out: &mut String) {
+     let line = |out: &mut String, s: &str| {
+         out.extend(std::iter::repeat_n(' ', depth));
+         out.push_str(s);
+         out.push('\n');
+     };
+-    for ins in code {
++    // a1 spike: A1 = off | ind (default) | all | mutant (every CallIndirect, any position)
++    let mode = std::env::var("A1").unwrap_or_else(|_| "ind".into());
++    for (k, ins) in code.iter().enumerate() {
++        // tail position: the last instruction of a body in tail position (a function body, or an arm of a tail `If`)
++        let tail = tail && k + 1 == code.len();
+         match ins {
+             Ins::Row { name, operand } => {
+                 let row = table.row(name).unwrap_or_else(|| panic!("print_body: no row {name:?}"));
+@@ -61,16 +65,18 @@ pub fn print_body(table: &Table, tables: &[Dispatch], code: &[Ins], depth: usize
+             }
+             Ins::If(t, e) => {
+                 line(out, "if (result i64)");
+-                print_body(table, tables, t, depth + 2, entry_pos, out);
++                let arm_tail = tail || mode == "armtail"; // mutant: an arm of any `If` is a tail
++                print_body(table, tables, t, depth + 2, entry_pos, arm_tail, out);
+                 line(out, "else");
+-                print_body(table, tables, e, depth + 2, entry_pos, out);
++                print_body(table, tables, e, depth + 2, entry_pos, arm_tail, out);
+                 line(out, "end");
+             }
+-            Ins::Call(j) => line(out, &format!("call {}", label(*j, entry_pos))),
++            Ins::Call(j) => line(out, &format!("{} {}", if tail && mode == "all" { "return_call" } else { "call" }, label(*j, entry_pos))),
+             Ins::CallIndirect(t) => {
+                 let width = tables.get(*t).unwrap_or_else(|| panic!("print_body: no table {t}")).width;
+                 let params = " (param i64)".repeat(width.saturating_sub(1));
+-                line(out, &format!("call_indirect $t{t} (param i32){params} (result i64)"))
++                let op = if (tail && mode != "off") || mode == "mutant" { "return_call_indirect" } else { "call_indirect" };
++                line(out, &format!("{op} $t{t} (param i32){params} (result i64)"))
+             }
+             Ins::Br => line(out, "br $top"),
+         }
+@@ -89,7 +95,7 @@ fn print_body_shapes() {
+         Ins::If(vec![Ins::konst(1)], vec![Ins::konst(2)]),
+     ];
+     let mut out = String::new();
+-    print_body(crate::wasm::table(), &[], &code, 4, 1, &mut out);
++    print_body(crate::wasm::table(), &[], &code, 4, 1, false, &mut out);
+     let want = "    local.get 0
+     i64.const -1
+     i64.add
+@@ -112,12 +118,12 @@ fn call_prints_as_call_in_every_position() {
+     let t = crate::wasm::table();
+     let both = [Ins::konst(1), Ins::konst(2), Ins::row("lt"), Ins::If(vec![Ins::Call(0)], vec![Ins::Call(2), Ins::Call(2)])];
+     let mut out = String::new();
+-    print_body(&t, &[], &both, 0, 2, &mut out);
++    print_body(&t, &[], &both, 0, 2, false, &mut out);
+     assert!(out.contains("else\n  call $f\n  call $f\nend"), "{out}");
+     assert!(out.contains("if (result i64)\n  call $c0\n"), "{out}");
+     assert!(!out.contains("return_call"), "{out}");
+     let mut out = String::new();
+-    print_body(&t, &[], &[Ins::konst(1), Ins::Call(0)], 0, 2, &mut out);
++    print_body(&t, &[], &[Ins::konst(1), Ins::Call(0)], 0, 2, false, &mut out);
+     assert_eq!(out, "i64.const 1\ncall $c0\n");
+     let mut f = String::new();
+     let e = Entry { width: 3, env: EnvAccess::Direct, code: vec![Ins::Call(1)] };
+@@ -125,6 +131,34 @@ fn call_prints_as_call_in_every_position() {
+     assert_eq!(f, "  (func $c1 (param i64) (param i64) (param i64) (result i64)\n    call $c1\n  )\n");
+ }
+ 
++/// a1 spike: a `CallIndirect` prints `return_call_indirect` exactly when it is the last instruction of a body in tail position
++/// (a function body, or an arm of an `If` that is the last instruction of one); a non-last one and one under a non-last `If`
++/// stay `call_indirect`.
++#[test]
++fn a_tail_call_indirect_prints_as_return_call_indirect() {
++    let t = crate::wasm::table();
++    let tables = [Dispatch { width: 2, members: vec![1] }];
++    let ci = Ins::CallIndirect(0);
++    let cond = [Ins::konst(1), Ins::konst(2), Ins::row("lt")];
++    let mut tail_if = String::new();
++    let code = [cond.clone().to_vec(), vec![Ins::If(vec![Ins::konst(0), Ins::konst(1), Ins::konst(2), ci.clone()], vec![Ins::konst(3)])]].concat();
++    print_body(&t, &tables, &code, 0, 0, true, &mut tail_if);
++    assert_eq!(tail_if.matches("return_call_indirect").count(), 1, "{tail_if}");
++    assert!(!tail_if.contains("\ncall_indirect") && !tail_if.starts_with("call_indirect"), "{tail_if}");
++    // the same code where the `If` is not last, and a non-last call: no return_call_indirect
++    let mut not_last = String::new();
++    let code = [code.clone(), vec![Ins::konst(1), Ins::row("add")]].concat();
++    print_body(&t, &tables, &code, 0, 0, true, &mut not_last);
++    assert!(!not_last.contains("return_call"), "{not_last}");
++    let mut mid = String::new();
++    print_body(&t, &tables, &[Ins::konst(0), Ins::konst(1), ci.clone(), Ins::konst(1), Ins::row("add")], 0, 0, true, &mut mid);
++    assert!(!mid.contains("return_call"), "{mid}");
++    // a body not in tail position (`tail = false`) never prints it
++    let mut off = String::new();
++    print_body(&t, &tables, &[Ins::konst(0), Ins::konst(1), ci], 0, 0, false, &mut off);
++    assert!(!off.contains("return_call"), "{off}");
++}
++
+ /// The header declares one `(local i64)` per slot in `width .. locals()`: the scratch slots the code names, even at depth.
+ #[test]
+ fn scratch_slots_print_as_locals() {
+@@ -152,7 +186,7 @@ fn a_table_prints_its_segments_and_call_indirect_its_table() {
+ ";
+     assert_eq!(out, want);
+     let mut out = String::new();
+-    print_body(&t, &tables, &[Ins::CallIndirect(1)], 2, 0, &mut out);
++    print_body(&t, &tables, &[Ins::CallIndirect(1)], 2, 0, false, &mut out);
+     assert_eq!(out, "  call_indirect $t1 (param i32) (param i64) (param i64) (result i64)\n");
+ }
+ 
+diff --git a/crates/tatic/src/jit/lower_wat.rs b/crates/tatic/src/jit/lower_wat.rs
+index a8dbf191..b5b5487e 100644
+--- a/crates/tatic/src/jit/lower_wat.rs
++++ b/crates/tatic/src/jit/lower_wat.rs
+@@ -269,7 +269,8 @@ impl Lowering<'_> {
+         let cx = FnCx { pos, env, env_len, next: Cell::new(width), calls: Cell::new(0) };
+         let mut code = Vec::new();
+         self.node(&cx, &f.body, &mut code);
+-        let code = loop_form(&code, pos, &rev_slots(width));
++        // a1 spike: A1_NOLOOP set = no loop form (with A1=all, a tail self call prints `return_call`)
++        let code = if std::env::var("A1_NOLOOP").is_ok() { code } else { loop_form(&code, pos, &rev_slots(width)) };
+         Item::Func { pos, entry: Entry { width, env, code }, source: None }
+     }
+ 
+diff --git a/crates/tatic/src/jit/stack_tests.rs b/crates/tatic/src/jit/stack_tests.rs
+index b8311cfd..a138fa63 100644
+--- a/crates/tatic/src/jit/stack_tests.rs
++++ b/crates/tatic/src/jit/stack_tests.rs
+@@ -98,3 +98,78 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+         assert_eq!(jit.stats.compiled, 1);
+     });
+ }
++
++// a1 probe (temporary): env-driven, one process per mode. A1_WHICH = wat | gate | jit | plain | terms. A1_SRC the term (n = 1),
++// A1_D depths (comma list) for `jit` and `plain`; `terms` reads the TSV at A1_TERMS (name TAB source).
++fn a1_plain(wat: &str, d: i64) -> Result<i64, String> {
++    let bytes = wat::parse_str(wat).map_err(|e| format!("wat: {e}"))?;
++    let engine = wasmtime::Engine::default();
++    let module = wasmtime::Module::new(&engine, &bytes).map_err(|e| format!("module: {e}"))?;
++    let mut store = wasmtime::Store::new(&engine, ());
++    let inst = wasmtime::Instance::new(&mut store, &module, &[]).map_err(|e| format!("inst: {e}"))?;
++    let f = inst.get_typed_func::<(i64,), i64>(&mut store, "f").map_err(|e| format!("func: {e}"))?;
++    f.call(&mut store, (d,)).map_err(|e| format!("trap: {e}"))
++}
++
++#[test]
++#[ignore = "probe a1"]
++fn a1_probe() {
++    let which = std::env::var("A1_WHICH").unwrap();
++    on_big_thread(move || {
++        if which == "terms" {
++            let tsv = std::fs::read_to_string(std::env::var("A1_TERMS").unwrap()).unwrap();
++            for line in tsv.lines() {
++                let Some((name, src)) = line.split_once('\t') else { continue };
++                let mut s = TermStore::new();
++                let Ok(h) = crate::lang::syntax::parse(&mut s, src) else { println!("A1T {name} parse-fail"); continue };
++                let (verdict, wat) = match crate::jit::compile::compile_specialised_why(&s, h, 1) {
++                    Err(e) => (format!("DECLINED {e:?}"), String::new()),
++                    Ok(c) => (format!("{:?}", crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag)), c.frag.wat()),
++                };
++                let mut jit = JitEngine::new();
++                let mut rows = vec![];
++                for d in [-1i64, 0, 1, 2, 5, 10, 100, 1000] {
++                    let want = eval::apply_term(&s, h, &[d]);
++                    let got = jit.apply(&s, h, &[d]);
++                    rows.push(format!("{d}:{}", if want == got { "same".to_string() } else { format!("DIFF want={want:?} got={got:?}") }));
++                }
++                let rc = wat.matches("return_call").count();
++                println!("A1T {name} gate={verdict} return_calls={rc} jit-vs-eval [{}] stats={:?}", rows.join(" "), jit.stats);
++            }
++            return;
++        }
++        let src = std::env::var("A1_SRC").unwrap();
++        let mut s = TermStore::new();
++        let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
++        let c = match crate::jit::compile::compile_specialised_why(&s, h, 1) {
++            Ok(c) => c,
++            Err(e) => return println!("A1R DECLINED {e:?}"),
++        };
++        match which.as_str() {
++            "wat" => println!("\nA1WAT\n{}\nA1END", c.frag.wat()),
++            "gate" => {
++                let t = std::time::Instant::now();
++                let w0 = tatic_kernel::work();
++                let v = crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
++                println!("A1R gate {v:?} in {:?} work={}", t.elapsed(), tatic_kernel::work() - w0);
++            }
++            "plain" => {
++                for d in std::env::var("A1_D").unwrap().split(',').map(|x| x.parse::<i64>().unwrap()) {
++                    let t = std::time::Instant::now();
++                    println!("A1R plain d={d} -> {:?} ({:?})", a1_plain(&c.frag.wat(), d), t.elapsed());
++                }
++            }
++            _ => {
++                let mut jit = JitEngine::new();
++                println!("A1R wasm_stack={}", jit.wasm_stack);
++                for d in std::env::var("A1_D").unwrap().split(',').map(|x| x.parse::<i64>().unwrap()) {
++                    let t = std::time::Instant::now();
++                    let r = jit.apply(&s, h, &[d]);
++                    println!("A1R jit d={d} -> {r:?} want={} ({:?}) stats={:?}", d.max(0), t.elapsed(), jit.stats);
++                }
++                // after any trap, the engine still answers
++                println!("A1R after: d=10 -> {:?}", jit.apply(&s, h, &[10]));
++            }
++        }
++    });
++}
+diff --git a/crates/tatic/tests/golden/a_pap_capturing.wat b/crates/tatic/tests/golden/a_pap_capturing.wat
+index 666853ce..700f73cc 100644
+--- a/crates/tatic/tests/golden/a_pap_capturing.wat
++++ b/crates/tatic/tests/golden/a_pap_capturing.wat
+@@ -53,7 +53,7 @@
+     i64.const 4
+     local.get 1
+     i32.wrap_i64
+-    call_indirect $t0 (param i32) (param i64) (result i64)
++    return_call_indirect $t0 (param i32) (param i64) (result i64)
+   )
+   (func $c1 (param i64) (param i64) (result i64)
+     (local i64)
+diff --git a/crates/tatic/tests/golden/a_pap_non_capturing.wat b/crates/tatic/tests/golden/a_pap_non_capturing.wat
+index fe772957..932d614b 100644
+--- a/crates/tatic/tests/golden/a_pap_non_capturing.wat
++++ b/crates/tatic/tests/golden/a_pap_non_capturing.wat
+@@ -53,7 +53,7 @@
+     i64.const 4
+     local.get 1
+     i32.wrap_i64
+-    call_indirect $t0 (param i32) (param i64) (result i64)
++    return_call_indirect $t0 (param i32) (param i64) (result i64)
+   )
+   (func $c1 (param i64) (result i64)
+     (local i64)
+diff --git a/crates/tatic/tests/golden/branching_non_tail_closure_carrying_recursion.wat b/crates/tatic/tests/golden/branching_non_tail_closure_carrying_recursion.wat
+index aa0803d2..38ddb499 100644
+--- a/crates/tatic/tests/golden/branching_non_tail_closure_carrying_recursion.wat
++++ b/crates/tatic/tests/golden/branching_non_tail_closure_carrying_recursion.wat
+@@ -16,7 +16,7 @@
+       local.get 0
+       local.get 2
+       i32.wrap_i64
+-      call_indirect $t0 (param i32) (param i64) (result i64)
++      return_call_indirect $t0 (param i32) (param i64) (result i64)
+     else
+       local.get 0
+       i64.const 1
+diff --git a/crates/tatic/tests/golden/inconsistent_arity_loop_carried_parameter_loop.wat b/crates/tatic/tests/golden/inconsistent_arity_loop_carried_parameter_loop.wat
+index ae4ff95a..11c55397 100644
+--- a/crates/tatic/tests/golden/inconsistent_arity_loop_carried_parameter_loop.wat
++++ b/crates/tatic/tests/golden/inconsistent_arity_loop_carried_parameter_loop.wat
+@@ -27,7 +27,7 @@
+         i64.const 999
+         local.get 3
+         i32.wrap_i64
+-        call_indirect $t1 (param i32) (param i64) (result i64)
++        return_call_indirect $t1 (param i32) (param i64) (result i64)
+       else
+         local.get 0
+         i64.const 0
+diff --git a/crates/tatic/tests/golden/over_application_if_between_closures.wat b/crates/tatic/tests/golden/over_application_if_between_closures.wat
+index 29432886..84c979fa 100644
+--- a/crates/tatic/tests/golden/over_application_if_between_closures.wat
++++ b/crates/tatic/tests/golden/over_application_if_between_closures.wat
+@@ -117,7 +117,7 @@
+     i64.const 100
+     local.get 0
+     i32.wrap_i64
+-    call_indirect $t0 (param i32) (param i64) (result i64)
++    return_call_indirect $t0 (param i32) (param i64) (result i64)
+   )
+   (export "f" (func $f))
+ )
+diff --git a/crates/tatic/tests/golden/over_application_pap_producing_root.wat b/crates/tatic/tests/golden/over_application_pap_producing_root.wat
+index 0d2e6122..db807767 100644
+--- a/crates/tatic/tests/golden/over_application_pap_producing_root.wat
++++ b/crates/tatic/tests/golden/over_application_pap_producing_root.wat
+@@ -82,7 +82,7 @@
+     i64.const 3
+     local.get 0
+     i32.wrap_i64
+-    call_indirect $t0 (param i32) (param i64) (result i64)
++    return_call_indirect $t0 (param i32) (param i64) (result i64)
+   )
+   (export "f" (func $f))
+ )
+diff --git a/crates/tatic/tests/golden/partial_application_loop.wat b/crates/tatic/tests/golden/partial_application_loop.wat
+index 989b9161..1ac391fb 100644
+--- a/crates/tatic/tests/golden/partial_application_loop.wat
++++ b/crates/tatic/tests/golden/partial_application_loop.wat
+@@ -53,7 +53,7 @@
+     local.get 1
+     local.get 2
+     i32.wrap_i64
+-    call_indirect $t0 (param i32) (param i64) (result i64)
++    return_call_indirect $t0 (param i32) (param i64) (result i64)
+   )
+   (func $c1 (param i64) (result i64)
+     (local i64)
+diff --git a/crates/tatic/tests/golden/tail_recursive_loop_with_pap_producing_root_self_call_arg_specialised.wat b/crates/tatic/tests/golden/tail_recursive_loop_with_pap_producing_root_self_call_arg_specialised.wat
+index 7cb6b20b..7665ba39 100644
+--- a/crates/tatic/tests/golden/tail_recursive_loop_with_pap_producing_root_self_call_arg_specialised.wat
++++ b/crates/tatic/tests/golden/tail_recursive_loop_with_pap_producing_root_self_call_arg_specialised.wat
+@@ -33,7 +33,7 @@
+     local.get 1
+     local.get 2
+     i32.wrap_i64
+-    call_indirect $t0 (param i32) (param i64) (result i64)
++    return_call_indirect $t0 (param i32) (param i64) (result i64)
+   )
+   (export "f" (func $f))
+ )
+diff --git a/crates/tatic/tests/golden/twice.wat b/crates/tatic/tests/golden/twice.wat
+index bb17a8bf..cdc4b8a0 100644
+--- a/crates/tatic/tests/golden/twice.wat
++++ b/crates/tatic/tests/golden/twice.wat
+@@ -21,7 +21,7 @@
+     call_indirect $t0 (param i32) (param i64) (result i64)
+     local.get 2
+     i32.wrap_i64
+-    call_indirect $t0 (param i32) (param i64) (result i64)
++    return_call_indirect $t0 (param i32) (param i64) (result i64)
+   )
+   (export "f" (func $f))
+ )
+diff --git a/crates/tatic/tests/golden/twice_inc_5.wat b/crates/tatic/tests/golden/twice_inc_5.wat
+index 89ffed9d..b5ae98f6 100644
+--- a/crates/tatic/tests/golden/twice_inc_5.wat
++++ b/crates/tatic/tests/golden/twice_inc_5.wat
+@@ -22,7 +22,7 @@
+     call_indirect $t0 (param i32) (param i64) (result i64)
+     local.get 2
+     i32.wrap_i64
+-    call_indirect $t0 (param i32) (param i64) (result i64)
++    return_call_indirect $t0 (param i32) (param i64) (result i64)
+   )
+   (func $c1 (param i32) (param i64) (result i64)
+     local.get 1

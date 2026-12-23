@@ -1,0 +1,120 @@
+=== variant none: terms
+Y2G t0_root_tail_self gate=Accepted work=25000 (20.6737ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t1_nontail_baseline gate=Accepted work=26136 (15.4339ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t2_cps_closure_chain gate=Accepted work=70043 (37.1171ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t3_selfapp_param gate=Accepted work=120443 (62.7353ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2 t4_mutual_via_params DECLINED Outside(OwnName)
+Y2G t5_beta_redex_tail gate=Accepted work=25000 (16.1264ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t6_overapp_tail gate=Accepted work=35311 (19.6677ms) call_indirect=1 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t7_curried_loop gate=Accepted work=27234 (14.586ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t8_known_lambda_tail gate=Accepted work=25000 (13.3762ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2 t9_name_in_inner_lam_k3t20 DECLINED Outside(OwnName)
+Y2G n1_nested_if gate=Accepted work=83281 (50.3967ms) call_indirect=4 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n2_width4 gate=Accepted work=83124 (38.2651ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n3_curried gate=Accepted work=76789 (37.9593ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n4_alt gate=NotCovered("the module's calls form a cycle through position 2") work=0 (19.4807ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n5_selfapp_width4 gate=Accepted work=163536 (59.2146ms) call_indirect=8 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n6_selfapp_nested_if gate=Accepted work=138155 (55.3129ms) call_indirect=12 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n7_selfapp_if3 gate=Accepted work=140900 (63.105ms) call_indirect=18 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n8_selfapp_curried gate=Accepted work=120443 (41.7367ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n9_two_members_one_caller gate=Accepted work=141404 (62.3284ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q1_static_callee_in_cont gate=Accepted work=120295 (53.6725ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q2_capturing_rec_in_cont gate=Accepted work=98973 (599.7155ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q3_capturing_known_in_cont gate=Accepted work=128551 (55.2864ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q4_owner_not_in_class gate=Accepted work=56278 (27.9188ms) call_indirect=1 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q5_tail_closure_call_owner_not_in_class gate=Accepted work=70148 (38.125ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+=== variant none: t2 / n1 / n2 / n6 ungated 1e6
+Y2U t2_cps_closure_chain ungated d=1000000 -> Ok(1000000) (15.688ms) cf=Some(1000000) cf-ok
+Y2U n1_nested_if ungated d=1000000 -> Ok(1000000) (15.6425ms) cf=Some(1000000) cf-ok
+Y2U n2_width4 ungated d=1000000 -> Ok(6000000) (16.0678ms) cf=Some(6000000) cf-ok
+Y2U n6_selfapp_nested_if ungated d=1000000 -> Ok(1000000) (44.1464ms) cf=Some(1000000) cf-ok
+=== variant notemps: terms
+Y2G t0_root_tail_self gate=Accepted work=25000 (21.2966ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t1_nontail_baseline gate=Accepted work=26136 (17.7183ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t2_cps_closure_chain gate=Rejected(Walk, "body: the branch conditions differ") work=36663 (31.8962ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t3_selfapp_param gate=Rejected(Walk, "body/else/then/then/after/then/then/then/after: the branch conditions differ") work=81327 (50.9039ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:sam
+Y2 t4_mutual_via_params DECLINED Outside(OwnName)
+Y2G t5_beta_redex_tail gate=Accepted work=25000 (18.944ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t6_overapp_tail gate=Accepted work=35311 (25.3498ms) call_indirect=1 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t7_curried_loop gate=Accepted work=27234 (19.3759ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t8_known_lambda_tail gate=Accepted work=25000 (16.2532ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2 t9_name_in_inner_lam_k3t20 DECLINED Outside(OwnName)
+Y2G n1_nested_if gate=Rejected(Walk, "body/then: the branch conditions differ") work=39699 (38.6808ms) call_indirect=4 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n2_width4 gate=Rejected(Walk, "body: the branch conditions differ") work=40939 (33.6525ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n3_curried gate=Rejected(Walk, "body: the branch conditions differ") work=38813 (27.5977ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n4_alt gate=NotCovered("the module's calls form a cycle through position 2") work=0 (19.1502ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n5_selfapp_width4 gate=Rejected(Walk, "body/else/then/then/after/then/then/then/after/then/then/then/after: the branch conditions differ") work=116388 (55.2541ms) call_indirect=8 [-1:same 0:same 1:same 2:sa
+Y2G n6_selfapp_nested_if gate=Rejected(Walk, "body/else/then/then/then/after/then/then/then/after: the branch conditions differ") work=89037 (54.0329ms) call_indirect=12 [-1:same 0:same 1:same 2:same 3:same 5:s
+Y2G n7_selfapp_if3 gate=Rejected(Walk, "body/else/then/then/then/after/then/then/then/after: the branch conditions differ") work=90798 (57.6423ms) call_indirect=18 [-1:same 0:same 1:same 2:same 3:same 5:same 10
+Y2G n8_selfapp_curried gate=Rejected(Walk, "body/else/then/then/after/then/then/then/after: the branch conditions differ") work=81327 (40.2301ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:s
+Y2G n9_two_members_one_caller gate=Rejected(Walk, "body/else/then/then/after/then/then/then/after: the branch conditions differ") work=87360 (43.6925ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:sa
+Y2G q1_static_callee_in_cont gate=Accepted work=120295 (57.3728ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q2_capturing_rec_in_cont gate=Accepted work=98973 (573.8929ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q3_capturing_known_in_cont gate=Accepted work=128551 (50.793ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q4_owner_not_in_class gate=Accepted work=56278 (27.4469ms) call_indirect=1 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q5_tail_closure_call_owner_not_in_class gate=Accepted work=70148 (33.6897ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+=== variant notemps: t2 / n1 / n2 / n6 ungated 1e6
+Y2U t2_cps_closure_chain ungated d=1000000 -> Ok(1000000) (15.9796ms) cf=Some(1000000) cf-ok
+Y2U n1_nested_if ungated d=1000000 -> Ok(1000000) (16.8704ms) cf=Some(1000000) cf-ok
+Y2U n2_width4 ungated d=1000000 -> Ok(6000000) (15.8965ms) cf=Some(6000000) cf-ok
+Y2U n6_selfapp_nested_if ungated d=1000000 -> Ok(1000000) (37.9106ms) cf=Some(1000000) cf-ok
+=== variant i32eq: terms
+Y2G t0_root_tail_self gate=Accepted work=25000 (21.1073ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t1_nontail_baseline gate=Accepted work=26136 (18.8603ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t2_cps_closure_chain gate=Accepted work=66365 (45.5565ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t3_selfapp_param gate=Accepted work=116707 (49.8961ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2 t4_mutual_via_params DECLINED Outside(OwnName)
+Y2G t5_beta_redex_tail gate=Accepted work=25000 (13.2703ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t6_overapp_tail gate=Accepted work=35311 (20.992ms) call_indirect=1 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t7_curried_loop gate=Accepted work=27234 (13.28ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t8_known_lambda_tail gate=Accepted work=25000 (12.747ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2 t9_name_in_inner_lam_k3t20 DECLINED Outside(OwnName)
+Y2G n1_nested_if gate=Accepted work=79257 (43.1955ms) call_indirect=4 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n2_width4 gate=Accepted work=79440 (46.3469ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n3_curried gate=Accepted work=73108 (42.2559ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n4_alt gate=NotCovered("the module's calls form a cycle through position 2") work=0 (16.6906ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n5_selfapp_width4 gate=Accepted work=159773 (59.2824ms) call_indirect=8 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n6_selfapp_nested_if gate=Accepted work=134246 (60.2552ms) call_indirect=12 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n7_selfapp_if3 gate=Accepted work=136989 (60.8316ms) call_indirect=18 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n8_selfapp_curried gate=Accepted work=116707 (47.713ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n9_two_members_one_caller gate=Accepted work=137665 (49.2837ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q1_static_callee_in_cont gate=Accepted work=116566 (45.6107ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q2_capturing_rec_in_cont gate=Accepted work=95320 (571.8988ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q3_capturing_known_in_cont gate=Accepted work=124820 (57.183ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q4_owner_not_in_class gate=Accepted work=56278 (27.1119ms) call_indirect=1 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q5_tail_closure_call_owner_not_in_class gate=Accepted work=70148 (36.8895ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+=== variant i32eq: t2 / n1 / n2 / n6 ungated 1e6
+Y2U t2_cps_closure_chain ungated d=1000000 -> Ok(1000000) (16.6737ms) cf=Some(1000000) cf-ok
+Y2U n1_nested_if ungated d=1000000 -> Ok(1000000) (15.258ms) cf=Some(1000000) cf-ok
+Y2U n2_width4 ungated d=1000000 -> Ok(6000000) (16.1197ms) cf=Some(6000000) cf-ok
+Y2U n6_selfapp_nested_if ungated d=1000000 -> Ok(1000000) (36.8796ms) cf=Some(1000000) cf-ok
+=== variant notemps+i32eq: terms
+Y2G t0_root_tail_self gate=Accepted work=25000 (19.6029ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t1_nontail_baseline gate=Accepted work=26136 (15.6211ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t2_cps_closure_chain gate=Rejected(Walk, "body: the branch conditions differ") work=36462 (22.9258ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t3_selfapp_param gate=Rejected(Walk, "body/else/then/then/after/then/then/then/after: the branch conditions differ") work=81075 (33.4209ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:sam
+Y2 t4_mutual_via_params DECLINED Outside(OwnName)
+Y2G t5_beta_redex_tail gate=Accepted work=25000 (14.2335ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t6_overapp_tail gate=Accepted work=35311 (18.3906ms) call_indirect=1 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t7_curried_loop gate=Accepted work=27234 (12.3892ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t8_known_lambda_tail gate=Accepted work=25000 (11.7402ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2 t9_name_in_inner_lam_k3t20 DECLINED Outside(OwnName)
+Y2G n1_nested_if gate=Rejected(Walk, "body/then: the branch conditions differ") work=39468 (24.4896ms) call_indirect=4 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n2_width4 gate=Rejected(Walk, "body: the branch conditions differ") work=40734 (24.4842ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n3_curried gate=Rejected(Walk, "body: the branch conditions differ") work=38610 (20.6681ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n4_alt gate=NotCovered("the module's calls form a cycle through position 2") work=0 (16.2642ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n5_selfapp_width4 gate=Rejected(Walk, "body/else/then/then/after/then/then/then/after/then/then/then/after: the branch conditions differ") work=116108 (47.4649ms) call_indirect=8 [-1:same 0:same 1:same 2:sa
+Y2G n6_selfapp_nested_if gate=Rejected(Walk, "body/else/then/then/then/after/then/then/then/after: the branch conditions differ") work=88768 (39.8978ms) call_indirect=12 [-1:same 0:same 1:same 2:same 3:same 5:s
+Y2G n7_selfapp_if3 gate=Rejected(Walk, "body/else/then/then/then/after/then/then/then/after: the branch conditions differ") work=90527 (43.0562ms) call_indirect=18 [-1:same 0:same 1:same 2:same 3:same 5:same 10
+Y2G n8_selfapp_curried gate=Rejected(Walk, "body/else/then/then/after/then/then/then/after: the branch conditions differ") work=81075 (29.1694ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:s
+Y2G n9_two_members_one_caller gate=Rejected(Walk, "body/else/then/then/after/then/then/then/after: the branch conditions differ") work=87107 (35.2902ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:sa
+Y2G q1_static_callee_in_cont gate=Accepted work=116566 (58.2225ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q2_capturing_rec_in_cont gate=Accepted work=95320 (531.0332ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q3_capturing_known_in_cont gate=Accepted work=124820 (45.901ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q4_owner_not_in_class gate=Accepted work=56278 (24.2909ms) call_indirect=1 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q5_tail_closure_call_owner_not_in_class gate=Accepted work=70148 (34.2704ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+=== variant notemps+i32eq: t2 / n1 / n2 / n6 ungated 1e6
+Y2U t2_cps_closure_chain ungated d=1000000 -> Ok(1000000) (14.9477ms) cf=Some(1000000) cf-ok
+Y2U n1_nested_if ungated d=1000000 -> Ok(1000000) (16.2402ms) cf=Some(1000000) cf-ok
+Y2U n2_width4 ungated d=1000000 -> Ok(6000000) (15.5891ms) cf=Some(6000000) cf-ok
+Y2U n6_selfapp_nested_if ungated d=1000000 -> Ok(1000000) (36.8305ms) cf=Some(1000000) cf-ok

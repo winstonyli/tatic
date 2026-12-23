@@ -1,0 +1,16 @@
+# an: raw notes (read-only research, no builds). Sources are repo files at bd4aed64 and URLs below.
+t2 (x4_wat_t2.txt): table t0 = {1:c1 identity, 2:c2 continuation}; c2 (own=2) tail call_indirect over {1,2}. Class size 2, own member.
+t9 spike (x4_wat_spike_t9.txt lines 41-45): t0={1,2} (base lam, inner lam); t1={0} singleton, but called non-tail from c2 (own=2, not in t1).
+pairing (gate.rs:327-370): kth call_indirect names table == kth class; counts must agree; every table named; no duplicates.
+dispatch_chain (machine.rs:406): ascending members, final else z. call_dyn (statement.rs:90) binds kont once outside chain.
+spec_check Kind = BetaV, Eta, Dist, Fold only (spec_check.rs:66-86). compile.rs doc: t == applied equivalence "not kernel-checked (related-work 37)".
+jit.rs:126-135: wasm stack = half of building thread's remaining stack (design already makes the bound follow the thread).
+Loop-form spec 2026-11-12: return_call 1.5 ns/iter vs loop 0.25 (wasmtime 42, 50.0.1, 51.0.0-rc.1); v0.8 printed tail self call as return_call and was reverted.
+Cargo.lock wasmtime 42.0.1.
+Web: tail-call overview typing https://github.com/WebAssembly/tail-call/blob/main/proposals/tail-call/Overview.md (return_call_indirect: [t3* t1* i32]->[t4*], caller result must equal callee result)
+ V8 v11.2 https://v8.dev/blog/wasm-tail-call ; Firefox 121 https://bugzilla.mozilla.org/show_bug.cgi?id=1846789 (via caniuse) ; Baseline 2024-12-11 https://web.dev/blog/wasmgc-wasm-tail-call-optimizations-baseline
+ wasmtime default-on 2024 (PR 8540, 8682, 9052 s390x) https://bytecodealliance.github.io/zulip-archive/stream/225357-git-wasmtime/topic/wasmtime.20.2F.20PR.20.238540.20Enable.20the.20tail.20calling.20convention.20by.2E.2E.2E.html ; exact release not found
+ JSC: WebKit bug 215275 (Dec 2022 commit). wasmer, WAMR: nothing found.
+ CompCert Tailcall pass https://compcert.org/doc/html/compcert.backend.Tailcall.html ; CakeML tail-recursion transformation https://arxiv.org/pdf/2312.08117v1 (as returned by search; not opened)
+ Hoot CPS all-tail-calls https://files.spritely.institute/docs/guile-hoot/latest/Status.html ; wasm_of_ocaml tail_call.ml https://ocaml.org/p/wasm_of_ocaml-compiler/6.0.1/doc/src/wasm_of_ocaml-compiler/tail_call.ml.html
+ No published return_call_indirect cost measurement found (leaningtech article has none).

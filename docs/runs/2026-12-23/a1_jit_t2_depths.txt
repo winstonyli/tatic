@@ -1,0 +1,18 @@
+== A1=off
+A1R wasm_stack=134201616
+A1R jit d=10 -> Ok(10) want=10 (44.0846ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R jit d=1000000 -> Ok(1000000) want=1000000 (90.4956ms) stats=Stats { compiled: 1, cache_hits: 2, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R jit d=3000000 -> Err(Trap) want=3000000 (1.4141862s) stats=Stats { compiled: 1, cache_hits: 3, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R jit d=10000000 -> Err(Trap) want=10000000 (1.1354298s) stats=Stats { compiled: 1, cache_hits: 4, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R jit d=100000000 -> Err(Trap) want=100000000 (1.7896028s) stats=Stats { compiled: 1, cache_hits: 5, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R after: d=10 -> Ok(10)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 445 filtered out; finished in 4.58s
+== A1=ind
+A1R wasm_stack=134200984
+A1R jit d=10 -> Ok(10) want=10 (40.9443ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R jit d=1000000 -> Ok(1000000) want=1000000 (18.8828ms) stats=Stats { compiled: 1, cache_hits: 2, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R jit d=3000000 -> Ok(3000000) want=3000000 (54.3319ms) stats=Stats { compiled: 1, cache_hits: 3, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R jit d=10000000 -> Ok(10000000) want=10000000 (184.0341ms) stats=Stats { compiled: 1, cache_hits: 4, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R jit d=100000000 -> Ok(100000000) want=100000000 (2.1768785s) stats=Stats { compiled: 1, cache_hits: 5, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R after: d=10 -> Ok(10)
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 445 filtered out; finished in 2.55s

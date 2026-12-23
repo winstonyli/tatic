@@ -1,0 +1,30 @@
+=== proto d=10
+Y2A t2_cps_closure_chain apply d=10 -> Ok(10) (30.9314ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(10)
+exit=0
+=== proto d=1000000
+Y2A t2_cps_closure_chain apply d=1000000 -> Ok(1000000) (38.2796ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(1000000)
+exit=0
+=== proto d=3000000
+Y2A t2_cps_closure_chain apply d=3000000 -> Ok(3000000) (56.801ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(3000000)
+exit=0
+=== proto d=10000000
+Y2A t2_cps_closure_chain apply d=10000000 -> Ok(10000000) (93.7864ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(10000000)
+exit=0
+=== proto d=100000000
+Y2A t2_cps_closure_chain apply d=100000000 -> Ok(100000000) (827.2813ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(100000000)
+exit=0
+=== control d=10
+Y2A t2_cps_closure_chain apply d=10 -> Ok(10) (26.2963ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(10)
+exit=0
+=== control d=1000000
+Y2A t2_cps_closure_chain apply d=1000000 -> Ok(1000000) (84.7805ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(1000000)
+exit=0
+=== control d=3000000
+Y2A t2_cps_closure_chain apply d=3000000 -> Err(Trap) (735.052ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(3000000)
+exit=0
+=== control d=10000000
+Y2A t2_cps_closure_chain apply d=10000000 -> Err(Trap) (767.2158ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(10000000)
+exit=0
+=== control d=100000000
+Y2A t2_cps_closure_chain apply d=100000000 -> Err(Trap) (1.1516722s) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } cf=Some(100000000)
+exit=0

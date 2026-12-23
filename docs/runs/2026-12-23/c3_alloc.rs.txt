@@ -1,0 +1,29 @@
+// c3 probe (not kept): b4_alloc modified to time only the apply. One untimed apply at depth 10 (compile+install), then K timed applies at depth d (cache hits); each printed in ns to stderr.
+// usage: c3_<arm> <d> <K>. Closed form 2d^2+2d-1.
+use tatic::jit::JitEngine;
+use tatic::lang::term::TermStore;
+
+const SRC: &str = "(lam (x) ((rec loop (i g h acc) (if (le i 0) acc (loop (sub i 1) g (lam (a) (add i a)) (add acc (add (g i) (h 1)))))) x (lam (a) (add x a)) (lam (a) a) 0))";
+
+fn main() {
+    let d: i64 = std::env::args().nth(1).unwrap().parse().unwrap();
+    let k: usize = std::env::args().nth(2).unwrap().parse().unwrap();
+    std::thread::Builder::new().stack_size(64 << 20).spawn(move || {
+        let mut store = TermStore::new();
+        let h = tatic::lang::syntax::parse(&mut store, SRC).unwrap();
+        let mut jit = JitEngine::new();
+        let w = jit.apply(&store, h, &[10]).unwrap();
+        assert_eq!(w, 2 * 100 + 2 * 10 - 1);
+        assert_eq!(jit.stats.compiled, 1, "{:?}", jit.stats);
+        assert_eq!(jit.stats.interpreted, 0, "{:?}", jit.stats);
+        for n in 0..k {
+            let t = std::time::Instant::now();
+            let r = jit.apply(&store, h, &[d]).unwrap();
+            let ns = t.elapsed().as_nanos();
+            assert_eq!(r, 2 * d * d + 2 * d - 1);
+            eprintln!("apply d={d} n={n} ns={ns}");
+        }
+        eprintln!("stats={:?}", jit.stats);
+        assert_eq!(jit.stats.compiled, 1, "{:?}", jit.stats);
+    }).unwrap().join().unwrap();
+}

@@ -1,0 +1,29 @@
+terms 1918 cfg rows 7672
+eligible (SKIP-event) totals: {'A_skip': 69, 'A_noskip': 69, 'H_skip': 76, 'H_noskip': 76, 'OLD_d23': 76, 'FULLRUN_Z3T': 69}
+A_skip vs full-run Z3T (SKIP count): 1918 of 1918 terms agree; differ: []
+A_skip vs full-run Z3T (whole event string): 1918 of 1918 terms agree; differ: []
+H_noskip vs d23 older tree (eligible count): 1918 of 1918 terms agree; differ: []
+H_noskip D1-cause sequence vs d23 attempt causes: 1918 of 1918 terms agree; differ: []
+H_skip vs H_noskip (eligible count): 1918 of 1918 terms agree; differ: []
+A_skip vs A_noskip (eligible count): 1918 of 1918 terms agree; differ: []
+A_noskip vs H_noskip (eligible count): 1901 of 1918 terms agree; differ: [23, 229, 328, 519, 675, 846, 914, 1011, 1041, 1124, 1244, 1282, 1476, 1612, 1702, 1710, 1908]
+A_skip vs H_skip (eligible count): 1901 of 1918 terms agree; differ: [23, 229, 328, 519, 675, 846, 914, 1011, 1041, 1124, 1244, 1282, 1476, 1612, 1702, 1710, 1908]
+outcome class counts [(('A_noskip', 'compiled'), 1740), (('A_noskip', 'declined'), 178), (('A_skip', 'compiled'), 1740), (('A_skip', 'declined'), 178), (('H_noskip', 'compiled'), 1393), (('H_noskip', 'declined'), 525), (('H_skip', 'compiled'), 1393), (('H_skip', 'declined'), 525)]
+--- the 17: eligible counts old(d23) / H_noskip / H_skip / A_noskip / A_skip / full-run
+23 LOST 2 2 2 1 1 1
+229 LOST 1 1 1 0 0 0
+328 LOST 1 1 1 0 0 0
+519 GAIN 1 1 1 2 2 2
+675 GAIN 0 0 0 2 2 2
+846 LOST 2 2 2 1 1 1
+914 GAIN 0 0 0 1 1 1
+1011 LOST 1 1 1 0 0 0
+1041 LOST 1 1 1 0 0 0
+1124 LOST 2 2 2 1 1 1
+1244 LOST 1 1 1 0 0 0
+1282 LOST 2 2 2 1 1 1
+1476 LOST 2 2 2 1 1 1
+1612 LOST 2 2 2 1 1 1
+1702 GAIN 0 0 0 2 2 2
+1710 LOST 2 2 2 1 1 1
+1908 LOST 2 2 2 1 1 1

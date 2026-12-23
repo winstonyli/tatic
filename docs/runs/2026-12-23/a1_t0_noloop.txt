@@ -1,0 +1,25 @@
+== t0 gate+jit: A1=all NOLOOP
+== A1=all A1_NOLOOP='1'
+A1R gate Accepted in 6.889ms work=25234
+A1R wasm_stack=134201320
+A1R jit d=10 -> Ok(0) want=10 (15.6252ms)
+A1R jit d=1000000 -> Ok(0) want=1000000 (2.2274ms)
+A1R jit d=10000000 -> Ok(0) want=10000000 (21.2351ms)
+A1R jit d=100000000 -> Ok(0) want=100000000 (203.6385ms)
+A1R after: d=10 -> Ok(0)
+== A1=off A1_NOLOOP='1'
+A1R gate Accepted in 8.3104ms work=25234
+A1R wasm_stack=134201736
+A1R jit d=10 -> Ok(0) want=10 (11.739ms)
+A1R jit d=1000000 -> Ok(0) want=1000000 (18.5451ms)
+A1R jit d=10000000 -> Err(Trap) want=10000000 (1.714834s)
+A1R jit d=100000000 -> Err(Trap) want=100000000 (1.2354295s)
+A1R after: d=10 -> Ok(0)
+== A1=ind A1_NOLOOP=''
+A1R gate Accepted in 5.2119ms work=25000
+A1R wasm_stack=134201240
+A1R jit d=10 -> Ok(0) want=10 (10.6908ms)
+A1R jit d=1000000 -> Ok(0) want=1000000 (453.8µs)
+A1R jit d=10000000 -> Ok(0) want=10000000 (4.6066ms)
+A1R jit d=100000000 -> Ok(0) want=100000000 (35.0851ms)
+A1R after: d=10 -> Ok(0)

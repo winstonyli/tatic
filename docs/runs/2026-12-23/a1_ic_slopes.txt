@@ -1,0 +1,23 @@
+mode depth batch n best median spread(max/best)
+ind 500000 1 6 199787659 200402501 1.05409
+ind 500000 2 6 200539821 201414018 1.0176
+ind 2000000 1 6 349040641 349836733 1.0038
+ind 2000000 2 6 347817581 349675636 1.00687
+ind 20000000 1 6 2107346110 2108409887 1.00072
+ind 20000000 2 6 2108561795 2109718565 1.00127
+off 500000 1 6 260266338 261153208 1.00982
+off 500000 2 6 259306967 261225985 1.00875
+off 2000000 1 6 579637740 580711483 1.00497
+off 2000000 2 6 579015859 580379100 1.00359
+
+slope = (count(d2) - count(d1)) / (d2 - d1), pooled over both batches
+off 500000->2000000 best: 213.14 instr/level, intercept 152.7 M
+off 500000->2000000 median: 212.77 instr/level, intercept 154.8 M
+ind 500000->2000000 best: 98.69 instr/level, intercept 150.4 M
+ind 500000->2000000 median: 99.21 instr/level, intercept 151.3 M
+ind 2000000->20000000 best: 97.75 instr/level, intercept 152.3 M
+ind 2000000->20000000 median: 97.73 instr/level, intercept 154.3 M
+ind 500000->20000000 best: 97.82 instr/level, intercept 150.9 M
+ind 500000->20000000 median: 97.84 instr/level, intercept 152.0 M
+difference at 5e5->2e6 (best): 114.45 instr/level; ratio 2.160
+difference at 5e5->2e6 (median): 113.55 instr/level; ratio 2.145

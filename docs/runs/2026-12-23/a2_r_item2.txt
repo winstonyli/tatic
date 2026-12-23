@@ -1,0 +1,238 @@
+=== proto terms
+Y2 t4_mutual_via_params DECLINED Outside(OwnName)
+Y2 t9_name_in_inner_lam_k3t20 DECLINED Outside(OwnName)
+Y2G n5_selfapp_width4 gate=Accepted work=163536 (150.0655ms) call_indirect=8 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n6_selfapp_nested_if gate=Accepted work=138155 (141.1494ms) call_indirect=12 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n7_selfapp_if3 gate=Accepted work=140900 (161.1519ms) call_indirect=18 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n8_selfapp_curried gate=Accepted work=120443 (123.1822ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n9_two_members_one_caller gate=Accepted work=141404 (140.2359ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q1_static_callee_in_cont gate=Accepted work=120295 (115.4199ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+=== proto ungated n1
+Y2U n1_nested_if ungated d=-1 -> Ok(0) (12.3541ms) cf=Some(0) cf-ok
+Y2U n1_nested_if ungated d=0 -> Ok(0) (5.6573ms) cf=Some(0) cf-ok
+Y2U n1_nested_if ungated d=1 -> Ok(1) (5.9004ms) cf=Some(1) cf-ok
+Y2U n1_nested_if ungated d=2 -> Ok(2) (4.6599ms) cf=Some(2) cf-ok
+Y2U n1_nested_if ungated d=5 -> Ok(5) (5.7003ms) cf=Some(5) cf-ok
+Y2U n1_nested_if ungated d=10 -> Ok(10) (5.6168ms) cf=Some(10) cf-ok
+Y2U n1_nested_if ungated d=1000 -> Ok(1000) (4.9581ms) cf=Some(1000) cf-ok
+Y2U n1_nested_if ungated d=1000000 -> Ok(1000000) (24.3019ms) cf=Some(1000000) cf-ok
+Y2U n1_nested_if ungated d=10000000 -> Ok(10000000) (192.6057ms) cf=Some(10000000) cf-ok
+=== proto ungated n2
+Y2U n2_width4 ungated d=-1 -> Ok(0) (12.5266ms) cf=Some(0) cf-ok
+Y2U n2_width4 ungated d=0 -> Ok(0) (4.8283ms) cf=Some(0) cf-ok
+Y2U n2_width4 ungated d=1 -> Ok(6) (5.0517ms) cf=Some(6) cf-ok
+Y2U n2_width4 ungated d=2 -> Ok(12) (5.1382ms) cf=Some(12) cf-ok
+Y2U n2_width4 ungated d=5 -> Ok(30) (4.4033ms) cf=Some(30) cf-ok
+Y2U n2_width4 ungated d=10 -> Ok(60) (4.7348ms) cf=Some(60) cf-ok
+Y2U n2_width4 ungated d=1000 -> Ok(6000) (4.0474ms) cf=Some(6000) cf-ok
+Y2U n2_width4 ungated d=1000000 -> Ok(6000000) (24.0684ms) cf=Some(6000000) cf-ok
+Y2U n2_width4 ungated d=10000000 -> Ok(60000000) (194.7104ms) cf=Some(60000000) cf-ok
+=== proto ungated n3
+Y2U n3_curried ungated d=-1 -> Ok(0) (13.0194ms) cf=Some(0) cf-ok
+Y2U n3_curried ungated d=0 -> Ok(0) (4.4756ms) cf=Some(0) cf-ok
+Y2U n3_curried ungated d=1 -> Ok(3) (4.9225ms) cf=Some(3) cf-ok
+Y2U n3_curried ungated d=2 -> Ok(6) (4.5243ms) cf=Some(6) cf-ok
+Y2U n3_curried ungated d=5 -> Ok(15) (4.5075ms) cf=Some(15) cf-ok
+Y2U n3_curried ungated d=10 -> Ok(30) (4.4289ms) cf=Some(30) cf-ok
+Y2U n3_curried ungated d=1000 -> Ok(3000) (3.9907ms) cf=Some(3000) cf-ok
+Y2U n3_curried ungated d=1000000 -> Ok(3000000) (21.71ms) cf=Some(3000000) cf-ok
+Y2U n3_curried ungated d=10000000 -> Ok(30000000) (186.361ms) cf=Some(30000000) cf-ok
+=== proto ungated n4
+Y2U n4_alt ungated d=-1 -> Ok(0) (12.3894ms) cf=Some(0) cf-ok
+Y2U n4_alt ungated d=0 -> Ok(0) (5.7646ms) cf=Some(0) cf-ok
+Y2U n4_alt ungated d=1 -> Ok(2) (5.0545ms) cf=Some(2) cf-ok
+Y2U n4_alt ungated d=2 -> Ok(3) (4.0026ms) cf=Some(3) cf-ok
+Y2U n4_alt ungated d=5 -> Ok(8) (5.3911ms) cf=Some(8) cf-ok
+Y2U n4_alt ungated d=10 -> Ok(15) (4.1875ms) cf=Some(15) cf-ok
+Y2U n4_alt ungated d=1000 -> Ok(1500) (4.8593ms) cf=Some(1500) cf-ok
+Y2U n4_alt ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (34.6585ms) cf=Some(1500000) cf-n/a
+Y2U n4_alt ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (176.1353ms) cf=Some(15000000) cf-n/a
+=== proto ungated n5
+Y2U n5_selfapp_width4 ungated d=-1 -> Ok(0) (14.6046ms) cf=Some(0) cf-ok
+Y2U n5_selfapp_width4 ungated d=0 -> Ok(0) (6.6051ms) cf=Some(0) cf-ok
+Y2U n5_selfapp_width4 ungated d=1 -> Ok(3) (6.0027ms) cf=Some(1) cf-DIFF
+Y2U n5_selfapp_width4 ungated d=2 -> Ok(6) (5.7669ms) cf=Some(2) cf-DIFF
+Y2U n5_selfapp_width4 ungated d=5 -> Ok(15) (6.0713ms) cf=Some(5) cf-DIFF
+Y2U n5_selfapp_width4 ungated d=10 -> Ok(30) (5.7289ms) cf=Some(10) cf-DIFF
+Y2U n5_selfapp_width4 ungated d=1000 -> Ok(3000) (6.2018ms) cf=Some(1000) cf-DIFF
+Y2U n5_selfapp_width4 ungated d=1000000 -> Ok(3000000) (91.2639ms) cf=Some(1000000) cf-DIFF
+Y2U n5_selfapp_width4 ungated d=10000000 -> Ok(30000000) (866.6175ms) cf=Some(10000000) cf-DIFF
+=== proto ungated n6
+Y2U n6_selfapp_nested_if ungated d=-1 -> Ok(0) (16.521ms) cf=Some(0) cf-ok
+Y2U n6_selfapp_nested_if ungated d=0 -> Ok(0) (7.3122ms) cf=Some(0) cf-ok
+Y2U n6_selfapp_nested_if ungated d=1 -> Ok(1) (7.6275ms) cf=Some(1) cf-ok
+Y2U n6_selfapp_nested_if ungated d=2 -> Ok(2) (5.5287ms) cf=Some(2) cf-ok
+Y2U n6_selfapp_nested_if ungated d=5 -> Ok(5) (6.773ms) cf=Some(5) cf-ok
+Y2U n6_selfapp_nested_if ungated d=10 -> Ok(10) (6.7709ms) cf=Some(10) cf-ok
+Y2U n6_selfapp_nested_if ungated d=1000 -> Ok(1000) (6.7137ms) cf=Some(1000) cf-ok
+Y2U n6_selfapp_nested_if ungated d=1000000 -> Ok(1000000) (60.151ms) cf=Some(1000000) cf-ok
+Y2U n6_selfapp_nested_if ungated d=10000000 -> Ok(10000000) (553.4671ms) cf=Some(10000000) cf-ok
+=== proto ungated n7
+Y2U n7_selfapp_if3 ungated d=-1 -> Ok(0) (16.4025ms) cf=Some(0) cf-ok
+Y2U n7_selfapp_if3 ungated d=0 -> Ok(0) (7.6608ms) cf=Some(0) cf-ok
+Y2U n7_selfapp_if3 ungated d=1 -> Ok(1) (9.0877ms) cf=Some(1) cf-ok
+Y2U n7_selfapp_if3 ungated d=2 -> Ok(2) (8.5183ms) cf=Some(2) cf-ok
+Y2U n7_selfapp_if3 ungated d=5 -> Ok(5) (8.8988ms) cf=Some(5) cf-ok
+Y2U n7_selfapp_if3 ungated d=10 -> Ok(10) (7.6132ms) cf=Some(10) cf-ok
+Y2U n7_selfapp_if3 ungated d=1000 -> Ok(1000) (7.8027ms) cf=Some(1000) cf-ok
+Y2U n7_selfapp_if3 ungated d=1000000 -> Ok(1000000) (59.9862ms) cf=Some(1000000) cf-ok
+Y2U n7_selfapp_if3 ungated d=10000000 -> Ok(10000000) (553.5692ms) cf=Some(10000000) cf-ok
+=== proto ungated n8
+Y2U n8_selfapp_curried ungated d=-1 -> Ok(0) (13.2193ms) cf=Some(0) cf-ok
+Y2U n8_selfapp_curried ungated d=0 -> Ok(0) (5.5106ms) cf=Some(0) cf-ok
+Y2U n8_selfapp_curried ungated d=1 -> Ok(1) (5.1991ms) cf=Some(1) cf-ok
+Y2U n8_selfapp_curried ungated d=2 -> Ok(2) (6.1452ms) cf=Some(2) cf-ok
+Y2U n8_selfapp_curried ungated d=5 -> Ok(5) (5.607ms) cf=Some(5) cf-ok
+Y2U n8_selfapp_curried ungated d=10 -> Ok(10) (5.4565ms) cf=Some(10) cf-ok
+Y2U n8_selfapp_curried ungated d=1000 -> Ok(1000) (4.2111ms) cf=Some(1000) cf-ok
+Y2U n8_selfapp_curried ungated d=1000000 -> Ok(1000000) (55.5215ms) cf=Some(1000000) cf-ok
+Y2U n8_selfapp_curried ungated d=10000000 -> Ok(10000000) (465.3631ms) cf=Some(10000000) cf-ok
+=== proto ungated n9
+Y2U n9_two_members_one_caller ungated d=-1 -> Ok(7) (10.6502ms) cf=Some(7) cf-ok
+Y2U n9_two_members_one_caller ungated d=0 -> Ok(7) (5.1923ms) cf=Some(7) cf-ok
+Y2U n9_two_members_one_caller ungated d=1 -> Ok(1) (5.074ms) cf=Some(1) cf-ok
+Y2U n9_two_members_one_caller ungated d=2 -> Ok(2) (4.7221ms) cf=Some(2) cf-ok
+Y2U n9_two_members_one_caller ungated d=5 -> Ok(5) (5.2216ms) cf=Some(5) cf-ok
+Y2U n9_two_members_one_caller ungated d=10 -> Ok(10) (4.9592ms) cf=Some(10) cf-ok
+Y2U n9_two_members_one_caller ungated d=1000 -> Ok(1000) (4.968ms) cf=Some(1000) cf-ok
+Y2U n9_two_members_one_caller ungated d=1000000 -> Ok(1000000) (47.2899ms) cf=Some(1000000) cf-ok
+Y2U n9_two_members_one_caller ungated d=10000000 -> Ok(10000000) (479.3697ms) cf=Some(10000000) cf-ok
+=== proto ungated q1
+Y2U q1_static_callee_in_cont ungated d=-1 -> Ok(0) (11.9868ms) cf=Some(0) cf-ok
+Y2U q1_static_callee_in_cont ungated d=0 -> Ok(0) (4.793ms) cf=Some(0) cf-ok
+Y2U q1_static_callee_in_cont ungated d=1 -> Ok(1) (4.5525ms) cf=Some(1) cf-ok
+Y2U q1_static_callee_in_cont ungated d=2 -> Ok(2) (4.3586ms) cf=Some(2) cf-ok
+Y2U q1_static_callee_in_cont ungated d=5 -> Ok(5) (4.9518ms) cf=Some(5) cf-ok
+Y2U q1_static_callee_in_cont ungated d=10 -> Ok(10) (4.2491ms) cf=Some(10) cf-ok
+Y2U q1_static_callee_in_cont ungated d=1000 -> Ok(1000) (4.4503ms) cf=Some(1000) cf-ok
+Y2U q1_static_callee_in_cont ungated d=1000000 -> Ok(1000000) (27.8307ms) cf=Some(1000000) cf-ok
+Y2U q1_static_callee_in_cont ungated d=10000000 -> Ok(10000000) (215.8541ms) cf=Some(10000000) cf-ok
+=== proto ungated t3
+Y2U t3_selfapp_param ungated d=-1 -> Ok(0) (11.1664ms) cf=Some(0) cf-ok
+Y2U t3_selfapp_param ungated d=0 -> Ok(0) (4.8043ms) cf=Some(0) cf-ok
+Y2U t3_selfapp_param ungated d=1 -> Ok(1) (4.6121ms) cf=Some(1) cf-ok
+Y2U t3_selfapp_param ungated d=2 -> Ok(2) (5.3739ms) cf=Some(2) cf-ok
+Y2U t3_selfapp_param ungated d=5 -> Ok(5) (4.4923ms) cf=Some(5) cf-ok
+Y2U t3_selfapp_param ungated d=10 -> Ok(10) (4.6311ms) cf=Some(10) cf-ok
+Y2U t3_selfapp_param ungated d=1000 -> Ok(1000) (4.2071ms) cf=Some(1000) cf-ok
+Y2U t3_selfapp_param ungated d=1000000 -> Ok(1000000) (56.2188ms) cf=Some(1000000) cf-ok
+Y2U t3_selfapp_param ungated d=10000000 -> Ok(10000000) (493.9742ms) cf=Some(10000000) cf-ok
+=== control terms
+Y2 t4_mutual_via_params DECLINED Outside(OwnName)
+Y2 t9_name_in_inner_lam_k3t20 DECLINED Outside(OwnName)
+Y2G n5_selfapp_width4 gate=Accepted work=152283 (126.5507ms) call_indirect=8 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n6_selfapp_nested_if gate=Accepted work=127265 (107.1878ms) call_indirect=12 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n7_selfapp_if3 gate=Accepted work=129797 (135.471ms) call_indirect=18 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n8_selfapp_curried gate=Accepted work=111106 (100.5745ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n9_two_members_one_caller gate=Accepted work=129714 (128.8778ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G q1_static_callee_in_cont gate=Accepted work=103871 (100.1752ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+=== control ungated n1
+Y2U n1_nested_if ungated d=-1 -> Ok(0) (10.5595ms) cf=Some(0) cf-ok
+Y2U n1_nested_if ungated d=0 -> Ok(0) (4.303ms) cf=Some(0) cf-ok
+Y2U n1_nested_if ungated d=1 -> Ok(1) (4.6333ms) cf=Some(1) cf-ok
+Y2U n1_nested_if ungated d=2 -> Ok(2) (4.8795ms) cf=Some(2) cf-ok
+Y2U n1_nested_if ungated d=5 -> Ok(5) (4.7539ms) cf=Some(5) cf-ok
+Y2U n1_nested_if ungated d=10 -> Ok(10) (3.8919ms) cf=Some(10) cf-ok
+Y2U n1_nested_if ungated d=1000 -> Ok(1000) (5.5187ms) cf=Some(1000) cf-ok
+Y2U n1_nested_if ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (32.7933ms) cf=Some(1000000) cf-n/a
+Y2U n1_nested_if ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (137.807ms) cf=Some(10000000) cf-n/a
+=== control ungated n2
+Y2U n2_width4 ungated d=-1 -> Ok(0) (9.0848ms) cf=Some(0) cf-ok
+Y2U n2_width4 ungated d=0 -> Ok(0) (4.3314ms) cf=Some(0) cf-ok
+Y2U n2_width4 ungated d=1 -> Ok(6) (3.8459ms) cf=Some(6) cf-ok
+Y2U n2_width4 ungated d=2 -> Ok(12) (3.1392ms) cf=Some(12) cf-ok
+Y2U n2_width4 ungated d=5 -> Ok(30) (3.4865ms) cf=Some(30) cf-ok
+Y2U n2_width4 ungated d=10 -> Ok(60) (3.4684ms) cf=Some(60) cf-ok
+Y2U n2_width4 ungated d=1000 -> Ok(6000) (3.8831ms) cf=Some(6000) cf-ok
+Y2U n2_width4 ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (26.0463ms) cf=Some(6000000) cf-n/a
+Y2U n2_width4 ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (146.1512ms) cf=Some(60000000) cf-n/a
+=== control ungated n3
+Y2U n3_curried ungated d=-1 -> Ok(0) (13.8816ms) cf=Some(0) cf-ok
+Y2U n3_curried ungated d=0 -> Ok(0) (5.7967ms) cf=Some(0) cf-ok
+Y2U n3_curried ungated d=1 -> Ok(3) (5.816ms) cf=Some(3) cf-ok
+Y2U n3_curried ungated d=2 -> Ok(6) (4.9091ms) cf=Some(6) cf-ok
+Y2U n3_curried ungated d=5 -> Ok(15) (5.1268ms) cf=Some(15) cf-ok
+Y2U n3_curried ungated d=10 -> Ok(30) (5.4195ms) cf=Some(30) cf-ok
+Y2U n3_curried ungated d=1000 -> Ok(3000) (4.7653ms) cf=Some(3000) cf-ok
+Y2U n3_curried ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (33.3357ms) cf=Some(3000000) cf-n/a
+Y2U n3_curried ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (149.2037ms) cf=Some(30000000) cf-n/a
+=== control ungated n4
+Y2U n4_alt ungated d=-1 -> Ok(0) (11.1714ms) cf=Some(0) cf-ok
+Y2U n4_alt ungated d=0 -> Ok(0) (4.987ms) cf=Some(0) cf-ok
+Y2U n4_alt ungated d=1 -> Ok(2) (3.6893ms) cf=Some(2) cf-ok
+Y2U n4_alt ungated d=2 -> Ok(3) (3.6698ms) cf=Some(3) cf-ok
+Y2U n4_alt ungated d=5 -> Ok(8) (3.6674ms) cf=Some(8) cf-ok
+Y2U n4_alt ungated d=10 -> Ok(15) (3.4461ms) cf=Some(15) cf-ok
+Y2U n4_alt ungated d=1000 -> Ok(1500) (3.6707ms) cf=Some(1500) cf-ok
+Y2U n4_alt ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (27.2335ms) cf=Some(1500000) cf-n/a
+Y2U n4_alt ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (152.7536ms) cf=Some(15000000) cf-n/a
+=== control ungated n5
+Y2U n5_selfapp_width4 ungated d=-1 -> Ok(0) (13.3844ms) cf=Some(0) cf-ok
+Y2U n5_selfapp_width4 ungated d=0 -> Ok(0) (6.7418ms) cf=Some(0) cf-ok
+Y2U n5_selfapp_width4 ungated d=1 -> Ok(3) (5.6337ms) cf=Some(1) cf-DIFF
+Y2U n5_selfapp_width4 ungated d=2 -> Ok(6) (5.6378ms) cf=Some(2) cf-DIFF
+Y2U n5_selfapp_width4 ungated d=5 -> Ok(15) (5.1861ms) cf=Some(5) cf-DIFF
+Y2U n5_selfapp_width4 ungated d=10 -> Ok(30) (4.3172ms) cf=Some(10) cf-DIFF
+Y2U n5_selfapp_width4 ungated d=1000 -> Ok(3000) (6.2176ms) cf=Some(1000) cf-DIFF
+Y2U n5_selfapp_width4 ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (14.8727ms) cf=Some(1000000) cf-n/a
+Y2U n5_selfapp_width4 ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (13.2364ms) cf=Some(10000000) cf-n/a
+=== control ungated n6
+Y2U n6_selfapp_nested_if ungated d=-1 -> Ok(0) (12.2533ms) cf=Some(0) cf-ok
+Y2U n6_selfapp_nested_if ungated d=0 -> Ok(0) (5.6531ms) cf=Some(0) cf-ok
+Y2U n6_selfapp_nested_if ungated d=1 -> Ok(1) (4.8833ms) cf=Some(1) cf-ok
+Y2U n6_selfapp_nested_if ungated d=2 -> Ok(2) (5.529ms) cf=Some(2) cf-ok
+Y2U n6_selfapp_nested_if ungated d=5 -> Ok(5) (5.184ms) cf=Some(5) cf-ok
+Y2U n6_selfapp_nested_if ungated d=10 -> Ok(10) (5.2406ms) cf=Some(10) cf-ok
+Y2U n6_selfapp_nested_if ungated d=1000 -> Ok(1000) (5.5819ms) cf=Some(1000) cf-ok
+Y2U n6_selfapp_nested_if ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (14.2034ms) cf=Some(1000000) cf-n/a
+Y2U n6_selfapp_nested_if ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (12.8554ms) cf=Some(10000000) cf-n/a
+=== control ungated n7
+Y2U n7_selfapp_if3 ungated d=-1 -> Ok(0) (13.8965ms) cf=Some(0) cf-ok
+Y2U n7_selfapp_if3 ungated d=0 -> Ok(0) (6.982ms) cf=Some(0) cf-ok
+Y2U n7_selfapp_if3 ungated d=1 -> Ok(1) (7.3151ms) cf=Some(1) cf-ok
+Y2U n7_selfapp_if3 ungated d=2 -> Ok(2) (7.1076ms) cf=Some(2) cf-ok
+Y2U n7_selfapp_if3 ungated d=5 -> Ok(5) (7.1821ms) cf=Some(5) cf-ok
+Y2U n7_selfapp_if3 ungated d=10 -> Ok(10) (7.5105ms) cf=Some(10) cf-ok
+Y2U n7_selfapp_if3 ungated d=1000 -> Ok(1000) (7.9953ms) cf=Some(1000) cf-ok
+Y2U n7_selfapp_if3 ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (17.7322ms) cf=Some(1000000) cf-n/a
+Y2U n7_selfapp_if3 ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (17.0768ms) cf=Some(10000000) cf-n/a
+=== control ungated n8
+Y2U n8_selfapp_curried ungated d=-1 -> Ok(0) (14.0104ms) cf=Some(0) cf-ok
+Y2U n8_selfapp_curried ungated d=0 -> Ok(0) (5.0394ms) cf=Some(0) cf-ok
+Y2U n8_selfapp_curried ungated d=1 -> Ok(1) (5.3423ms) cf=Some(1) cf-ok
+Y2U n8_selfapp_curried ungated d=2 -> Ok(2) (6.8538ms) cf=Some(2) cf-ok
+Y2U n8_selfapp_curried ungated d=5 -> Ok(5) (5.1139ms) cf=Some(5) cf-ok
+Y2U n8_selfapp_curried ungated d=10 -> Ok(10) (4.8435ms) cf=Some(10) cf-ok
+Y2U n8_selfapp_curried ungated d=1000 -> Ok(1000) (5.4493ms) cf=Some(1000) cf-ok
+Y2U n8_selfapp_curried ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (14.0084ms) cf=Some(1000000) cf-n/a
+Y2U n8_selfapp_curried ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (13.3388ms) cf=Some(10000000) cf-n/a
+=== control ungated n9
+Y2U n9_two_members_one_caller ungated d=-1 -> Ok(7) (13.7919ms) cf=Some(7) cf-ok
+Y2U n9_two_members_one_caller ungated d=0 -> Ok(7) (6.5235ms) cf=Some(7) cf-ok
+Y2U n9_two_members_one_caller ungated d=1 -> Ok(1) (6.3156ms) cf=Some(1) cf-ok
+Y2U n9_two_members_one_caller ungated d=2 -> Ok(2) (5.2319ms) cf=Some(2) cf-ok
+Y2U n9_two_members_one_caller ungated d=5 -> Ok(5) (5.0975ms) cf=Some(5) cf-ok
+Y2U n9_two_members_one_caller ungated d=10 -> Ok(10) (5.566ms) cf=Some(10) cf-ok
+Y2U n9_two_members_one_caller ungated d=1000 -> Ok(1000) (4.7634ms) cf=Some(1000) cf-ok
+Y2U n9_two_members_one_caller ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (11.1795ms) cf=Some(1000000) cf-n/a
+Y2U n9_two_members_one_caller ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (12.4097ms) cf=Some(10000000) cf-n/a
+=== control ungated q1
+Y2U q1_static_callee_in_cont ungated d=-1 -> Ok(0) (12.2112ms) cf=Some(0) cf-ok
+Y2U q1_static_callee_in_cont ungated d=0 -> Ok(0) (5.0415ms) cf=Some(0) cf-ok
+Y2U q1_static_callee_in_cont ungated d=1 -> Ok(1) (4.2945ms) cf=Some(1) cf-ok
+Y2U q1_static_callee_in_cont ungated d=2 -> Ok(2) (3.9582ms) cf=Some(2) cf-ok
+Y2U q1_static_callee_in_cont ungated d=5 -> Ok(5) (5.0558ms) cf=Some(5) cf-ok
+Y2U q1_static_callee_in_cont ungated d=10 -> Ok(10) (4.4792ms) cf=Some(10) cf-ok
+Y2U q1_static_callee_in_cont ungated d=1000 -> Ok(1000) (4.2578ms) cf=Some(1000) cf-ok
+Y2U q1_static_callee_in_cont ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (20.433ms) cf=Some(1000000) cf-n/a
+Y2U q1_static_callee_in_cont ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (154.5519ms) cf=Some(10000000) cf-n/a
+=== control ungated t3
+Y2U t3_selfapp_param ungated d=-1 -> Ok(0) (11.7895ms) cf=Some(0) cf-ok
+Y2U t3_selfapp_param ungated d=0 -> Ok(0) (5.6455ms) cf=Some(0) cf-ok
+Y2U t3_selfapp_param ungated d=1 -> Ok(1) (4.7377ms) cf=Some(1) cf-ok
+Y2U t3_selfapp_param ungated d=2 -> Ok(2) (4.4323ms) cf=Some(2) cf-ok
+Y2U t3_selfapp_param ungated d=5 -> Ok(5) (4.6091ms) cf=Some(5) cf-ok
+Y2U t3_selfapp_param ungated d=10 -> Ok(10) (4.0795ms) cf=Some(10) cf-ok
+Y2U t3_selfapp_param ungated d=1000 -> Ok(1000) (3.7077ms) cf=Some(1000) cf-ok
+Y2U t3_selfapp_param ungated d=1000000 -> Err("trap: error while executing at wasm backtrace:") (11.2716ms) cf=Some(1000000) cf-n/a
+Y2U t3_selfapp_param ungated d=10000000 -> Err("trap: error while executing at wasm backtrace:") (12.1387ms) cf=Some(10000000) cf-n/a

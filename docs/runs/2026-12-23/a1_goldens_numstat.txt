@@ -1,0 +1,10 @@
+1	1	crates/tatic/tests/golden/a_pap_capturing.wat
+1	1	crates/tatic/tests/golden/a_pap_non_capturing.wat
+1	1	crates/tatic/tests/golden/branching_non_tail_closure_carrying_recursion.wat
+1	1	crates/tatic/tests/golden/inconsistent_arity_loop_carried_parameter_loop.wat
+1	1	crates/tatic/tests/golden/over_application_if_between_closures.wat
+1	1	crates/tatic/tests/golden/over_application_pap_producing_root.wat
+1	1	crates/tatic/tests/golden/partial_application_loop.wat
+1	1	crates/tatic/tests/golden/tail_recursive_loop_with_pap_producing_root_self_call_arg_specialised.wat
+1	1	crates/tatic/tests/golden/twice.wat
+1	1	crates/tatic/tests/golden/twice_inc_5.wat

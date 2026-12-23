@@ -242,8 +242,9 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   entries; 69 first attempts declined, all at `OwnName` or `CmpValue`: the skip fired 69 times and the second attempt
   0; d2's 76 was counted on the earlier tree, which compiled the term itself: joined term by term
   (`docs/runs/2026-12-22/scripts/b2_join.py`), 30 terms carry 54 events that agree in count and cause, and 22 events in
-  17 other terms become 15 here; that the cause is `applied(h, n)` is inferred from 41b082bc being the one change
-  to the first attempt between the trees (9aa4bab0 adds the skip after it), the 17 terms not traced). Four are typed at no count and are `Accepted` by the gate here; the engine declines them as
+  17 other terms become 15 here; that the cause is `applied(h, n)` is shown by compiling `h` itself at 41b082bc with the skip
+  off, which gives the older run's attempts for all 1918 terms and differs from the applied term on those 17 (c2, run
+  `2026-12-23-c2-matrix`, `docs/runs/2026-12-23/c2_matrix_an_out.txt`; sources match row for row, `c2_ident_out.txt`). Four are typed at no count and are `Accepted` by the gate here; the engine declines them as
   ill-typed. Only the compile and the gate were run, not the engine's install.
 - **The allocator tests the remaining space** (w1, 2026-12-22, decision w1; `print.rs#emit_allocator` declares
   `(memory 1 65535)`, compares the request with `memory.size * 65536 - $hp` and traps (`unreachable`) when
@@ -287,7 +288,7 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   passed, 15 ignored not run) and the WAT and verdict of the 86 templates (`docs/runs/2026-12-22/y1_b2_proto.tsv` against
   `docs/runs/2026-12-22/y1_b2_control.tsv`); not run: the typed family, the work goldens, tatic-wasm's tests, a
   nested or wider call, `JitEngine::apply`. Ungated the prototype answered the term rightly to 10^8 (the summary
-  table only; no raw log). The other route: the same term's WAT with its two `call_indirect` hand-edited to
+  table only; no raw log). The a1 and a2 bullets below ran what this one left out. The other route: the same term's WAT with its two `call_indirect` hand-edited to
   `return_call_indirect` (`docs/runs/2026-12-22/y1_t2_return_call.wat.txt`) answers rightly to 10^8 in a default
   wasmtime 42 engine (`docs/runs/2026-12-22/y1_returncall_result.txt`). As a printer rule for a `CallIndirect` in
   tail position it would touch `print.rs` alone, by inference (no rule was written, and it reopens decision i1's
@@ -315,5 +316,69 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   as often an allocation: 124.5 and 126.4, a difference of 1.94 (2.02 by medians). The difference does not move with the
   grows, so it is the path that does not grow, and a grow costs the same within a few thousand instructions (noise of about
   0.2 an iteration on each difference, over 8,195 iterations a grow). The text predicts 2 more wasm instructions; that the machine count is
-  also 2 is not derived. Counts only: no time was measured. The specialised `partial_application_loop` has no allocator,
+  also 2 is not derived. Timed under load (c3, 2026-12-23: six quiet-machine requests refused at 43 to 77% load; runs
+  `2026-12-23-c3-timed-6`, `-8` and `-10`, arms alternated; `docs/runs/2026-12-23/c3_analysis_run10.txt` and its two
+  siblings, raw `c3_times_run10.txt`): the medians differ by +0.4 to +1.1%, the bests by -4.3 to +8.4% and the paired medians by -2.5 to
+  +2.0%; the two halves of one arm differ by 2.5 to 15% on medians and an apply takes 110 to 780 ms, so no difference is
+  detectable and a 1.7% one could not have been seen. The specialised `partial_application_loop` has no allocator,
   and its slope is 7.0 on both trees (run `2026-12-22-b4-icount2`).
+- **Printed as a tail call, the closure call runs to 10^8 through the engine, and only tests guard the rule** (a1 spike,
+  2026-12-23, on bd4aed64, nothing kept; `docs/runs/2026-12-23/patches/a1_spike.patch`; runs `2026-12-23-a1-cargotest2`,
+  `2026-12-23-a1-typed`, `2026-12-23-a1-icount`, `2026-12-23-a1-icount2`, `2026-12-23-a1-trap` and `2026-12-23-a1-mutants`).
+  The rule: a `CallIndirect` last in a body, or last in an arm of a last `If`, prints `return_call_indirect`; about 6 lines
+  of `print.rs`, the `tail` parameter that 9052b150 deleted with its exhaustive 176-line test. The gate reads no printed
+  body (`gate.rs#header_check` compares the scaffolding text alone), so its verdict and work cannot move and a wrong rule
+  is not the gate's to catch. Through `JitEngine::apply` the continuation-passing term answers its closed form at 10, 10^6,
+  3 million, 10^7 and 10^8, where the unchanged tree traps from 3 million (`docs/runs/2026-12-23/a1_jit_t2_depths.txt`);
+  at 600 million it traps at the allocator's cap with 4428 MB committed and the engine answers afterwards
+  (`a1_trap_t2.txt`), so the stack bound becomes the memory bound. wasmtime 42.0.1 has tail calls on by default and
+  `jit.rs` does not turn them off. The suite is 535 passed, 0 failed once 10 WAT goldens change by a line each
+  (`a1_goldens_numstat.txt`; the text count had said 8 or 9); the typed family passes and no work golden moves. Retired
+  instructions a level through `apply`, a fresh process a run: 98 with the rule against 213 without (`a1_ic_slopes.txt`;
+  the gap includes the unchanged tree's first touches of its stack pages, an inference). Two wrong rules were tried. Every
+  `CallIndirect` printed as a tail call is valid wasm and fails 17 lib tests. The arms of an `If` that is not last, taken
+  as tail, fail one fuzz seed and the spike's own unit test and nothing else in the lib suite (the golden and compile-fuzz
+  tests were not run under it). One mechanism for both kinds of tail call loses: with a static tail call also printed
+  `return_call` and the loop form off, the root's self loop is `Accepted` (`a1_t0_noloop.txt`) and costs 14.0
+  instructions an iteration against the loop's 4.0 (`a1_ict0_slopes.txt`).
+- **The guarded loop holds on the shapes and suites the first spike skipped, and its claim is not a conversion** (a2,
+  2026-12-23, y1's prototype on bd4aed64, nothing kept; `docs/runs/2026-12-23/patches/a2_spike_switches.patch`, the
+  variants in `a2_spike_variants.patch`; runs `2026-12-23-a2-test-whole`, `2026-12-23-a2-typed-family`,
+  `2026-12-23-a2-icount` and `2026-12-23-a2-icount2`). The suite has 0 failed, the typed family passes and no work golden
+  moves; how many pinned terms reach the guard was not counted. Nine more shapes (nested `If`s, three and four arguments,
+  curried, a class of two with one caller, a static callee in the continuation; terms `docs/runs/2026-12-23/a2_terms_x4.tsv`
+  and `a2_terms_extra.tsv`, rows `a2_r_item2.txt`, `a2_r_terms_proto.txt` and `a2_r_terms_control.txt`; one of them has
+  the gate work of an x4 term and is probably that term) are `Accepted`, agree with `eval` to 1000 and with their closed
+  forms at 10^6 and 10^7 (the file's `cf-DIFF` lines for n5 are the harness's wrong closed form: it is 3d), where the
+  control traps at 10^6; their gate work rises 7 to 31%. Two continuations that call each other stay `NotCovered` (the
+  cycle) and trap with the guard or without. Through `JitEngine::apply` the term answers to 10^8 (`a2_r_apply_t2.txt`).
+  Retired instructions a level through `apply` (`a2_ic_table.txt`): 62, against the tail-call print's 98 above (two
+  harnesses, one term); the control reads 216 there and 49.5 in a plain engine, a gap not explained. Marking every tail
+  closure call whatever its class, in the reading and the lowering alike (`a2_r_mut_gate.txt`, `a2_r_mut2.txt`,
+  `a2_r_mut_q5.txt`, `a2_r_anyclass_apply.txt`): `Accepted` on two terms whose wasm wasmtime then refuses (an `i32` passed
+  to an `i64` parameter, inferred; the shape check counts words), so the engine interprets them; `Accepted` with right values on a
+  term whose owner is outside the class, where the guard is dead. A then-arm that calls another function is rejected by
+  the pairing or the shape check, or `NotCovered` for a cycle, in every case tried (`a2_r_mut_q1.txt`). No accepted wrong value was built; a static
+  callee with the closure's signature was not tried. The claim itself, `(index == own) (call own) chain = chain`, is not a
+  conversion with the index free even at one bit and one member, holds at every literal index up to 8 bits
+  when own is a member, and fails in the one case tried where it is not (`a2_r_lemma.txt`). Variants (`a2_r_variants.txt`): without the scratch slots the walk rejects it
+  and no instruction is saved; an `i32.eq` row is `Accepted`, takes 5.3% off the gate work and 3.0 instructions off a
+  level, and trusts that an `i32` word is zero-extended (suites not run with it).
+- **Other routes for the tail closure call, surveyed** (2026-12-23, read-only, nothing built; notes and URLs
+  `docs/runs/2026-12-23/an_notes.txt`). Unbuilt and alive: (1) the guard by class, not by position: the source reads a
+  class that holds own as own first, then the chain over the rest; the lowering guards every such site, its table is the
+  class less own, and the pairing compares against that. It drops the prototype's flag and its walk for tail position; a
+  guarded site that is not a tail is a non-tail `If`, which doubles the continuation, and each owner gets its own table,
+  toward the table cap. (2) A proved tail constructor
+  (`PARKED.md`, "A proved tail call", narrowed to closure calls): the printed text would be the proved form and a
+  misplaced mark would fail the gate; the kernel's conversion has no eta (`tatic-kernel` `reduce.rs`), and the machine has
+  no stack depth, so it proves nothing more about values: what it adds is a checked tail position, at about 800 lines and a twelfth
+  constructor by the earlier spike; it reopens decision i1. (3) A larger stack: the engine takes half the thread's
+  remaining stack at about 48 bytes a level, so 10^7 levels want a thread of about 1 GiB; nothing trusted changes, it
+  reaches calls that are not tails and mutual chains, and it is never a loop. Dead: a rewrite of the term (the
+  specialiser's steps are replayed by `spec_check`, not the kernel, and this term's class has two members, which needs a
+  first-order encoding of closures the term language has no data for); a class of own alone (neither affected term has
+  one); a trampoline (the proved tail call with more machinery); the dispatch as an `If` chain (needs a trap row and breaks
+  the pairing); declining such terms to `eval` (it answers 10^7 and dies at a 12 GB cap at 10^8). Elsewhere, as fetched
+  and not checked again: CompCert proves a tail-call pass and CakeML a tail-recursion transformation, wasm_of_ocaml and Guile Hoot emit them
+  unproved, and the tail-call typing rule lets a misplaced `return_call_indirect` validate, as the spike saw.

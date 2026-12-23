@@ -1,0 +1,203 @@
+diff --git a/crates/tatic-wasm/src/machine/source.rs b/crates/tatic-wasm/src/machine/source.rs
+index 7bf5d9bb..9d9bea03 100644
+--- a/crates/tatic-wasm/src/machine/source.rs
++++ b/crates/tatic-wasm/src/machine/source.rs
+@@ -27,7 +27,8 @@ pub enum Src<'t> {
+     /// `If(cond, then, else)`: `cond` is an `Op` of a `Bit` row.
+     If(Box<Src<'t>>, Box<Src<'t>>, Box<Src<'t>>),
+     Call(Option<usize>, Vec<Src<'t>>),
+-    Apply { head: Box<Src<'t>>, args: Vec<Src<'t>>, class: Dispatch, shr_u: &'t Row, wrap: &'t Row },
++    /// `own_first` (y1 prototype): a tail call whose class holds the function itself is read `(idx == own) (call own) (dispatch)`.
++    Apply { head: Box<Src<'t>>, args: Vec<Src<'t>>, class: Dispatch, shr_u: &'t Row, wrap: &'t Row, own_first: bool },
+     /// The captures `caps`, stored in order into a fresh block (`alloc` of `CELL_BYTES * |caps|` bytes, `extend`; each
+     /// capture `wrap`ped address, its value read against the memory as it stands, `store` at offset `CELL_BYTES * j`).
+     Record { caps: Vec<Src<'t>>, alloc: &'t Row, extend: &'t Row, wrap: &'t Row, store: &'t Row },
+@@ -56,7 +57,7 @@ impl<'t> Src<'t> {
+     pub fn apply(t: &'t Table, head: Src<'t>, args: Vec<Src<'t>>, classes: Vec<Dispatch>) -> Option<Self> {
+         let shr_u = t.row("shr_u").filter(|r| r.class == Class::Word)?;
+         let wrap = t.row("wrap").filter(|r| r.class == Class::Unary)?;
+-        let call = |head, args, class| Src::Apply { head: Box::new(head), args, class, shr_u, wrap };
++        let call = |head, args, class| Src::Apply { head: Box::new(head), args, class, shr_u, wrap, own_first: false };
+         if classes.len() == 1 {
+             let [class] = <[Dispatch; 1]>::try_from(classes).ok()?;
+             Some(call(head, args, class))
+@@ -65,6 +66,20 @@ impl<'t> Src<'t> {
+         }
+     }
+ 
++    /// y1 prototype: `self` read as a function body of the module position `own`: each closure call in tail position (the
++    /// body, and the arms of a tail `If`) whose class holds `own` is read own-first.
++    pub fn tail_own_first(self, own: usize) -> Self {
++        match self {
++            Src::If(c, t, e) => Src::If(c, Box::new(t.tail_own_first(own)), Box::new(e.tail_own_first(own))),
++            Src::Apply { head, args, class, shr_u, wrap, .. } => {
++                let only: Option<usize> = std::env::var("Y1_ONLY").ok().and_then(|s| s.parse().ok()); // a2: restrict the anyclass / otherthen mutants to one owner
++                let own_first = class.members.contains(&own) || (matches!(std::env::var("Y1_MUT").as_deref(), Ok("anyclass" | "otherthen")) && only.is_none_or(|p| p == own)); // y1 mutant switch
++                Src::Apply { head, args, class, shr_u, wrap, own_first }
++            }
++            other => other,
++        }
++    }
++
+     /// The record of `caps`: `Lit 0` for none (the lowering's `i64.const 0`, no allocation); else a `Record` holding the
+     /// `alloc`, `extend`, `wrap` and `store` rows of `t`, `None` if one is missing or of another class.
+     pub fn record(t: &'t Table, caps: Vec<Src<'t>>) -> Option<Self> {
+@@ -149,7 +164,7 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
+         // the lowering's order: the head, once (held in a scratch slot), its environment half (`wrap` of `shr_u` 32, the
+         // shift guarded), which is the callee's first word, the arguments, then the dispatch on the held head's table
+         // index (`wrap`)
+-        Src::Apply { head, args, class, shr_u, wrap } => cps(w, e, c, mu, head, &|c, x, m1| {
++        Src::Apply { head, args, class, shr_u, wrap, own_first } => cps(w, e, c, mu, head, &|c, x, m1| {
+             let (x, m1) = (c.mark(x), c.mark(m1));
+             let y = c.mark(lit(e.n, 32));
+             let (dom, xy, zz) = (constant_n(shr_u.dom.circuit, w.n), [c.at(x), c.at(y)], c.at(e.z));
+@@ -157,7 +172,17 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
+                 let env = c.mark(app(meaning(w, wrap, 0), hi.expect("a word row pushes a word")));
+                 let mu1 = c.at(m1);
+                 // the head is evaluated once and held: the dispatch reads the same word the shift did
+-                cps_args(w, e, c, mu1, args, vec![env], &|c, xs, m2| e.call_dyn(c, app(meaning(w, wrap, 0), c.at(x)), xs, class, m2, k))
++                cps_args(w, e, c, mu1, args, vec![env], &|c, xs, m2| {
++                    let idx = app(meaning(w, wrap, 0), c.at(x));
++                    if !*own_first {
++                        return e.call_dyn(c, idx, xs, class, m2, k);
++                    }
++                    let cond = app2(eq_bit(w.n), idx, lit(w.n, e.own as u128));
++                    let only: Option<usize> = std::env::var("Y1_ONLY").ok().and_then(|s| s.parse().ok());
++                    let target = if std::env::var("Y1_MUT").as_deref() == Ok("otherthen") && only.is_none_or(|p| p == e.own) { std::env::var("Y1_OTHER").unwrap().parse().unwrap() } else { e.own }; // y1 mutant switch
++                    let (own_call, rest) = (e.call(c, target, xs, m2, k), e.call_dyn(c, idx, xs, class, m2, k));
++                    e.choose(c, cond, own_call, rest)
++                })
+             })
+         }),
+         // the lowering's `push_closure_env`: the size, `alloc`, `extend` (the word `s`, which D2's scratch slot holds),
+diff --git a/crates/tatic/src/gate.rs b/crates/tatic/src/gate.rs
+index a3b255ee..40276b0c 100644
+--- a/crates/tatic/src/gate.rs
++++ b/crates/tatic/src/gate.rs
+@@ -261,6 +261,7 @@ pub(crate) fn source_fn<'s>(
+         next_form: Cell::new(0),
+     };
+     let src = parse(&rd, body)?;
++    let src = if matches!(std::env::var("Y1_MUT").as_deref(), Ok("nosrc" | "control")) { src } else { src.tail_own_first(owner) }; // y1 mutant switch
+     ensure(rd.next_site.get() == sites.len() && rd.next_form.get() == nested.len() && positions.pos(owner, rd.next_occurrence.get()).is_none(), Why::Misfit)?;
+     let w = Machine { n: N, fw: 0, table };
+     Ok(src_fn(w, src))
+diff --git a/crates/tatic/src/jit/lower_wat.rs b/crates/tatic/src/jit/lower_wat.rs
+index a8dbf191..efd06a12 100644
+--- a/crates/tatic/src/jit/lower_wat.rs
++++ b/crates/tatic/src/jit/lower_wat.rs
+@@ -268,12 +268,17 @@ impl Lowering<'_> {
+         let width = env_len + f.arity;
+         let cx = FnCx { pos, env, env_len, next: Cell::new(width), calls: Cell::new(0) };
+         let mut code = Vec::new();
+-        self.node(&cx, &f.body, &mut code);
++        self.node_t(&cx, &f.body, &mut code, true);
+         let code = loop_form(&code, pos, &rev_slots(width));
+         Item::Func { pos, entry: Entry { width, env, code }, source: None }
+     }
+ 
+     fn node(&mut self, cx: &FnCx, n: &Node, w: &mut Vec<Ins>) {
++        self.node_t(cx, n, w, false)
++    }
++
++    /// `tail`: `n` is in tail position of the function body (y1 prototype).
++    fn node_t(&mut self, cx: &FnCx, n: &Node, w: &mut Vec<Ins>, tail: bool) {
+         match n {
+             Node::Lit(v) => w.push(Ins::konst(*v)),
+             Node::Read(r) => read(cx, *r, w),
+@@ -287,8 +292,8 @@ impl Lowering<'_> {
+                 self.node(cx, b, w);
+                 w.push(row_of(*cmp, Class::Bit, "ir::check: If carries a comparison (wasm::table)"));
+                 let (mut t, mut e) = (Vec::new(), Vec::new());
+-                self.node(cx, then, &mut t);
+-                self.node(cx, els, &mut e);
++                self.node_t(cx, then, &mut t, tail);
++                self.node_t(cx, els, &mut e, tail);
+                 w.push(Ins::If(t, e));
+             }
+             Node::SelfCall { args } => {
+@@ -318,6 +323,57 @@ impl Lowering<'_> {
+                 }
+                 w.push(Ins::Call(*f));
+             }
++            Node::CallUnknown { callee, args } if tail && self.own_in_class(cx, callee, args) => {
++                // y1 prototype: a tail closure call whose class holds this function. Callee, env half and arguments
++                // go to scratch slots (in the source's order), then `if wrap(h) == own { frame := temps; Call(own) }
++                // else { temps; call_indirect }`; `loop_form` turns the `Call(own)` into `Set`s and `Br`.
++                self.node(cx, callee, w);
++                let h = cx.take();
++                w.push(Ins::set(h as i64));
++                let temps: Vec<usize> = (0..=args.len()).map(|_| cx.take()).collect();
++                w.push(Ins::get(h as i64));
++                w.push(Ins::konst(32));
++                w.push(Ins::row("shr_u"));
++                w.push(Ins::row("wrap"));
++                w.push(Ins::row("extend")); // the temp is an i64 local; the env word is an i32 (a `Pointer` record's slot 0)
++                w.push(Ins::set(temps[0] as i64));
++                for (a, t) in args.iter().zip(&temps[1..]) {
++                    self.node(cx, a, w);
++                    w.push(Ins::set(*t as i64));
++                }
++                let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
++                let mutm = std::env::var("Y1_MUT").unwrap_or_default(); // y1: mutants of this lowering, one per process
++                let other: Option<usize> = std::env::var("Y1_OTHER").ok().and_then(|s| s.parse().ok());
++                w.push(Ins::get(h as i64));
++                if mutm != "unwrapped" {
++                    w.push(Ins::row("wrap"));
++                    w.push(Ins::row("extend"));
++                }
++                w.push(Ins::konst((cx.pos + usize::from(mutm == "pos")) as i64));
++                w.push(Ins::row("eq"));
++                let load: Vec<Ins> = temps.iter().enumerate().flat_map(|(i, t)| [Some(Ins::get(*t as i64)), (i == 0).then(|| Ins::row("wrap"))]).flatten().collect();
++                let only: Option<usize> = std::env::var("Y1_ONLY").ok().and_then(|s| s.parse().ok());
++                let target = if mutm == "otherthen" && only.is_none_or(|p| p == cx.pos) { other.unwrap() } else { cx.pos };
++                let mut then = [load.clone(), vec![Ins::Call(target)]].concat();
++                if mutm == "env" {
++                    then.splice(0..2, [Ins::get(0)]); // the equal arm keeps this level's env word
++                }
++                if mutm == "arg" {
++                    then.splice(2..3, [Ins::get(temps[0] as i64)]); // the equal arm's argument is the env word
++                }
++                let mut els = [load, vec![Ins::get(h as i64), Ins::row("wrap"), Ins::CallIndirect(t)]].concat();
++                if mutm == "noelse" {
++                    els = vec![Ins::konst(0)];
++                }
++                if mutm == "swap" {
++                    std::mem::swap(&mut then, &mut els);
++                }
++                w.push(Ins::If(then, els));
++                for t in temps.iter().rev() {
++                    cx.release(*t);
++                }
++                cx.release(h);
++            }
+             Node::CallUnknown { callee, args } => {
+                 // `call_indirect` needs the environment pointer (high 32 bits) before the arguments and the
+                 // table index (low 32 bits) after them, so the head is lowered once and held in a scratch slot
+@@ -345,6 +401,26 @@ impl Lowering<'_> {
+         }
+     }
+ 
++    /// y1 prototype: whether the class of the closure call `callee args` (the `k`th of the owner, counting those inside
++    /// `callee` and `args`, which are emitted first) holds the owner itself.
++    fn own_in_class(&self, cx: &FnCx, callee: &Node, args: &[Node]) -> bool {
++        fn calls(n: &Node) -> usize {
++            usize::from(matches!(n, Node::CallUnknown { .. })) + n.children().into_iter().map(calls).sum::<usize>()
++        }
++        let mutm = std::env::var("Y1_MUT").unwrap_or_default();
++        if matches!(mutm.as_str(), "noguard" | "control") {
++            return false;
++        }
++        if mutm == "anyclass" || mutm == "otherthen" {
++            let only: Option<usize> = std::env::var("Y1_ONLY").ok().and_then(|s| s.parse().ok()); // a2: restrict the mutant to one owner
++            if only.is_none_or(|p| p == cx.pos) {
++                return true;
++            }
++        }
++        let k = cx.calls.get() + calls(callee) + args.iter().map(calls).sum::<usize>();
++        self.sites.get(cx.pos).and_then(|s| s.get(k)).is_some_and(|d| d.members.contains(&cx.pos))
++    }
++
+     /// Packs the environment word on the stack (an `i64`, see `push_closure_env`) and combinator `f`'s table index into
+     /// the closure word: `env << 32 | f`.
+     fn pack(&self, f: usize, w: &mut Vec<Ins>) {

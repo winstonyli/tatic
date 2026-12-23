@@ -1,0 +1,14 @@
+Y2G t0_root_tail_self gate=Accepted work=25000 (40.5734ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t1_nontail_baseline gate=Accepted work=26136 (28.989ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t2_cps_closure_chain gate=Accepted work=70043 (69.9102ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t3_selfapp_param gate=Accepted work=120443 (111.1714ms) call_indirect=6 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2 t4_mutual_via_params DECLINED Outside(OwnName)
+Y2G t5_beta_redex_tail gate=Accepted work=25000 (35.662ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t6_overapp_tail gate=Accepted work=35311 (46.9277ms) call_indirect=1 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t7_curried_loop gate=Accepted work=27234 (38.0145ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G t8_known_lambda_tail gate=Accepted work=25000 (28.6176ms) call_indirect=0 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2 t9_name_in_inner_lam_k3t20 DECLINED Outside(OwnName)
+Y2G n1_nested_if gate=Accepted work=83281 (106.6104ms) call_indirect=4 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n2_width4 gate=Accepted work=83124 (99.1882ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n3_curried gate=Accepted work=76789 (84.9455ms) call_indirect=2 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]
+Y2G n4_alt gate=NotCovered("the module's calls form a cycle through position 2") work=0 (36.7383ms) call_indirect=3 [-1:same 0:same 1:same 2:same 3:same 5:same 10:same 100:same 1000:same]

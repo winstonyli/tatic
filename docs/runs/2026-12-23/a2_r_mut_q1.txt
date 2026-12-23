@@ -1,0 +1,6 @@
+otherthen other=0 q1: Y2G q1_static_callee_in_cont gate=NotCovered("the module's calls form a cycle through position 0") work=0 (391.4µs) call_indirect=3 []
+otherthen other=1 q1: Y2G q1_static_callee_in_cont gate=Rejected(Pairing, "position 2: the source calls {}, the code {1}") work=0 (421.5µs) call_indirect=3 []
+otherthen other=2 q1: Y2G q1_static_callee_in_cont gate=Rejected(Shape, "position 2: stack [] lacks [W]") work=0 (261.2µs) call_indirect=3 []
+otherthen other=3 q1: Y2G q1_static_callee_in_cont gate=Rejected(Pairing, "position 2: the source calls {}, the code {3}") work=0 (236µs) call_indirect=3 []
+otherthen other=4 q1: Y2G q1_static_callee_in_cont gate=Rejected(Pairing, "position 2: the source calls {}, the code {4}") work=0 (343.1µs) call_indirect=3 []
+anyclass q1: Y2G q1_static_callee_in_cont gate=Rejected(Shape, "position 2: stack [] lacks [W]") work=0 (233.6µs) call_indirect=3 []

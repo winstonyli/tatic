@@ -1,0 +1,11 @@
+
+running 1 test
+A1R wasm_stack=134201672
+A1R jit d=10 -> Ok(10) want=10 (79.5053ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R jit d=600000000 -> Err(Trap) want=600000000 (7.3961077s) stats=Stats { compiled: 1, cache_hits: 2, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R jit d=10 -> Ok(10) want=10 (14.2µs) stats=Stats { compiled: 1, cache_hits: 3, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+A1R after: d=10 -> Ok(10)
+test jit::stack_tests::a1_probe ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 445 filtered out; finished in 8.03s
+
