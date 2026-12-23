@@ -1,0 +1,282 @@
+//! e3 probe (temporary research, never committed): does the gate answer Accepted for a module wasm refuses?
+//! Env-driven, one process per mode. E3_WHICH = repro | matrix. E3_TERMS = TSV (name TAB source), E3_NAMES = comma
+//! list of names to keep (default all). repro: per term, the WAT, the gate verdict, wasmtime's parse / validate /
+//! compile verdicts with the error chain, and what `JitEngine::apply` does. matrix: hand-mutated record lists.
+use super::*;
+use crate::gate::{gate, Layer, Verdict};
+use crate::jit::compile::{compile_specialised_why, CompiledFragment, Item};
+use crate::lang::term::TermStore;
+use tatic_kernel::CHECK_STACK;
+use tatic_wasm::machine::{visit_ins, Ins};
+
+fn on_big_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+    std::thread::Builder::new().stack_size(CHECK_STACK).spawn(f).unwrap().join().unwrap()
+}
+
+fn vstr(v: &Verdict) -> String {
+    match v {
+        Verdict::Accepted => "Accepted".into(),
+        Verdict::NotCovered(m) => format!("NotCovered({})", m.chars().take(60).collect::<String>()),
+        Verdict::Rejected(l, m) => format!("Rejected({l:?}: {})", m.chars().take(70).collect::<String>()),
+    }
+}
+
+fn layer(v: &Verdict) -> &'static str {
+    match v {
+        Verdict::Accepted => "Accepted",
+        Verdict::NotCovered(_) => "NotCovered",
+        Verdict::Rejected(Layer::Shape, _) => "Rejected-Shape",
+        Verdict::Rejected(Layer::Pairing, _) => "Rejected-Pairing",
+        Verdict::Rejected(Layer::Walk, _) => "Rejected-Walk",
+        Verdict::Rejected(Layer::Kernel, _) => "Rejected-Kernel",
+    }
+}
+
+/// wasmtime's three stages on `wat`: (parse, validate, compile) each `Ok` or the error chain.
+fn stages(engine: &wasmtime::Engine, wat: &str) -> (Result<Vec<u8>, String>, Result<(), String>, Result<wasmtime::Module, String>) {
+    let bytes = match wat::parse_str(wat) {
+        Ok(b) => b,
+        Err(e) => return (Err(format!("{e}")), Err("-".into()), Err("-".into())),
+    };
+    let val = wasmtime::Module::validate(engine, &bytes).map_err(|e| format!("{e:#}"));
+    let comp = if val.is_ok() || std::env::var("E3_WHICH").as_deref() == Ok("files") { wasmtime::Module::new(engine, &bytes).map_err(|e| format!("{e:#}")) } else { Err("-".into()) };
+    (Ok(bytes), val, comp)
+}
+
+fn run(engine: &wasmtime::Engine, m: &wasmtime::Module, d: i64) -> Result<i64, String> {
+    let mut store = wasmtime::Store::new(engine, ());
+    let inst = wasmtime::Instance::new(&mut store, m, &[]).map_err(|e| format!("inst: {e}"))?;
+    if let Some(hp) = inst.get_global(&mut store, "hp") {
+        hp.set(&mut store, wasmtime::Val::I32(0)).unwrap();
+    }
+    let f = inst.get_typed_func::<(i64,), i64>(&mut store, "f").map_err(|e| format!("func: {e}"))?;
+    f.call(&mut store, (d,)).map_err(|e| format!("trap: {}", e.to_string().lines().next().unwrap_or("")))
+}
+
+fn load_terms() -> Vec<(String, String)> {
+    let tsv = std::fs::read_to_string(std::env::var("E3_TERMS").unwrap()).unwrap();
+    let keep: Option<Vec<String>> = std::env::var("E3_NAMES").ok().map(|s| s.split(',').map(String::from).collect());
+    tsv.lines()
+        .filter_map(|l| l.split_once('\t'))
+        .filter(|(n, _)| keep.as_ref().is_none_or(|k| k.iter().any(|x| x == n)))
+        .map(|(n, s)| (n.to_string(), s.to_string()))
+        .collect()
+}
+
+#[derive(Clone, Debug)]
+enum Op {
+    Del,
+    InsWrap,
+    InsExtend,
+    InsWrapExtend,
+    WrapToExtend,
+    ExtendToWrap,
+    ConstToI32,
+    I32ToConst,
+    GetTo(i64),
+    SetTo(i64),
+    GetToI32Const,
+}
+
+fn name_of(i: &Ins) -> String {
+    match i {
+        Ins::Row { name, operand } => format!("{name}:{operand}"),
+        Ins::If(..) => "if".into(),
+        Ins::Call(j) => format!("call:{j}"),
+        Ins::CallIndirect(t) => format!("call_indirect:{t}"),
+        Ins::Br => "br".into(),
+    }
+}
+
+/// Applies `op` to the `k`th instruction (pre-order, arms after their `If`) of `code`; whether it applied.
+fn edit(code: &mut Vec<Ins>, k: &mut usize, target: usize, op: &Op) -> bool {
+    let mut idx = 0;
+    while idx < code.len() {
+        if *k == target {
+            let ok = match (&code[idx], op) {
+                (Ins::If(..), _) => false,
+                (_, Op::Del) => {
+                    code.remove(idx);
+                    true
+                }
+                (_, Op::InsWrap) => {
+                    code.insert(idx + 1, Ins::row("wrap"));
+                    true
+                }
+                (_, Op::InsExtend) => {
+                    code.insert(idx + 1, Ins::row("extend"));
+                    true
+                }
+                (_, Op::InsWrapExtend) => {
+                    code.insert(idx + 1, Ins::row("extend"));
+                    code.insert(idx + 1, Ins::row("wrap"));
+                    true
+                }
+                (Ins::Row { name: "wrap", .. }, Op::WrapToExtend) => {
+                    code[idx] = Ins::row("extend");
+                    true
+                }
+                (Ins::Row { name: "extend", .. }, Op::ExtendToWrap) => {
+                    code[idx] = Ins::row("wrap");
+                    true
+                }
+                (Ins::Row { name: "const", operand }, Op::ConstToI32) => {
+                    code[idx] = Ins::at("i32.const", *operand);
+                    true
+                }
+                (Ins::Row { name: "i32.const", operand }, Op::I32ToConst) => {
+                    code[idx] = Ins::konst(*operand);
+                    true
+                }
+                (Ins::Row { name: "local.get", .. }, Op::GetTo(j)) => {
+                    code[idx] = Ins::get(*j);
+                    true
+                }
+                (Ins::Row { name: "local.set", .. }, Op::SetTo(j)) => {
+                    code[idx] = Ins::set(*j);
+                    true
+                }
+                (Ins::Row { name: "local.get", .. }, Op::GetToI32Const) => {
+                    code[idx] = Ins::at("i32.const", 0);
+                    true
+                }
+                _ => false,
+            };
+            return ok;
+        }
+        *k += 1;
+        if let Ins::If(t, e) = &mut code[idx] {
+            if edit(t, k, target, op) {
+                return true;
+            }
+            if edit(e, k, target, op) {
+                return true;
+            }
+        }
+        idx += 1;
+    }
+    false
+}
+
+fn mutate_frag(frag: &mut CompiledFragment, pos: usize, target: usize, op: &Op) -> bool {
+    for item in &mut frag.module {
+        if let Item::Func { pos: p, entry, .. } = item {
+            if *p == pos {
+                let mut k = 0;
+                let before = entry.code.clone();
+                edit(&mut entry.code, &mut k, target, op);
+                return entry.code != before;
+            }
+        }
+    }
+    false
+}
+
+fn flat(code: &[Ins]) -> Vec<Ins> {
+    let mut v = vec![];
+    visit_ins(code, &mut |i| v.push(i.clone()));
+    v
+}
+
+#[test]
+#[ignore = "probe e3"]
+fn e3_probe() {
+    let which = std::env::var("E3_WHICH").unwrap();
+    on_big_thread(move || {
+        let engine = wasmtime::Engine::default();
+        if which == "files" {
+            for f in std::env::var("E3_WATFILES").unwrap().split(',') {
+                let wat = std::fs::read_to_string(f).unwrap();
+                let (p, val, comp) = stages(&engine, &wat);
+                println!("E3F {f} parse={:?} validate={val:?} compile={:?}", p.as_ref().map(|b| b.len()), comp.as_ref().map(|_| ()));
+                if let Ok(m) = &comp {
+                    println!("E3F {f} run d=10 -> {:?}", run(&engine, m, 10));
+                }
+            }
+            return;
+        }
+        for (name, src) in load_terms() {
+            let mut s = TermStore::new();
+            let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
+            let fresh = || compile_specialised_why(&s, h, 1);
+            let c = match fresh() {
+                Ok(c) => c,
+                Err(e) => {
+                    println!("E3 {name} DECLINED {e:?}");
+                    continue;
+                }
+            };
+            let table = tatic_wasm::wasm::table();
+            if which == "repro" {
+                let wat = c.frag.wat();
+                println!("E3WAT {name}\n{wat}\nE3WATEND");
+                let t = std::time::Instant::now();
+                let v = gate(table, &c.term.0, c.term.1, &c.frag);
+                println!("E3 {name} gate={} ({:?})", vstr(&v), t.elapsed());
+                let (p, val, comp) = stages(&engine, &wat);
+                println!("E3 {name} wat-parse={:?}", p.as_ref().map(|b| b.len()));
+                println!("E3 {name} validate={val:?}");
+                println!("E3 {name} compile={:?}", comp.as_ref().map(|_| ()));
+                let mut jit = JitEngine::new();
+                let r = jit.apply(&s, h, &[10]);
+                println!("E3 {name} apply(10)={r:?} stats={:?}", jit.stats);
+                continue;
+            }
+            // matrix
+            let base_wat = c.frag.wat();
+            let (_, bv, bc) = stages(&engine, &base_wat);
+            let bg = gate(table, &c.term.0, c.term.1, &c.frag);
+            println!("E3B {name} baseline gate={} validate_ok={} compile_ok={}", layer(&bg), bv.is_ok(), bc.is_ok());
+            let recs: Vec<(usize, Vec<Ins>, usize, usize)> = c.frag.module.iter().filter_map(|it| if let Item::Func { pos, entry, .. } = it { Some((*pos, flat(&entry.code), entry.width, entry.locals(table))) } else { None }).collect();
+            drop(c);
+            let depths = [-1i64, 0, 1, 2, 3, 5, 10, 100];
+            for (pos, ins, _width, locals) in recs {
+                for (k, i) in ins.iter().enumerate() {
+                    let mut ops = vec![Op::Del, Op::InsWrap, Op::InsExtend, Op::InsWrapExtend];
+                    match i {
+                        Ins::Row { name: "wrap", .. } => ops.push(Op::WrapToExtend),
+                        Ins::Row { name: "extend", .. } => ops.push(Op::ExtendToWrap),
+                        Ins::Row { name: "const", .. } => ops.push(Op::ConstToI32),
+                        Ins::Row { name: "i32.const", .. } => ops.push(Op::I32ToConst),
+                        Ins::Row { name: "local.get", operand } => {
+                            ops.push(Op::GetToI32Const);
+                            ops.extend((0..locals as i64).filter(|j| j != operand).map(Op::GetTo));
+                        }
+                        Ins::Row { name: "local.set", operand } => ops.extend((0..locals as i64).filter(|j| j != operand).map(Op::SetTo)),
+                        _ => {}
+                    }
+                    for op in ops {
+                        let Ok(mut m) = fresh() else { continue };
+                        if !mutate_frag(&mut m.frag, pos, k, &op) {
+                            continue;
+                        }
+                        let wat = m.frag.wat();
+                        let v = gate(table, &m.term.0, m.term.1, &m.frag);
+                        let (p, val, comp) = stages(&engine, &wat);
+                        let wasm = if p.is_err() { "parse-fail" } else if val.is_err() { "invalid" } else if comp.is_err() { "compile-fail" } else { "valid" };
+                        let detail = match (&p, &val, &comp) {
+                            (Err(e), _, _) => e.lines().next().unwrap_or("").to_string(),
+                            (_, Err(e), _) => e.chars().take(110).collect(),
+                            (_, _, Err(e)) => e.chars().take(110).collect(),
+                            _ => String::new(),
+                        };
+                        let mut vals = String::new();
+                        if let (Verdict::Accepted, Ok(module)) = (&v, &comp) {
+                            let mut diffs = 0;
+                            for d in depths {
+                                let want = eval::apply_term(&s, h, &[d]).ok();
+                                let got = run(&engine, module, d).ok();
+                                if want != got {
+                                    diffs += 1;
+                                    vals.push_str(&format!(" d={d}:want={want:?},got={got:?}"));
+                                }
+                            }
+                            vals = format!("diffs={diffs}{vals}");
+                        }
+                        println!("E3M\t{name}\t{pos}\t{k}\t{}\t{op:?}\t{}\t{wasm}\t{detail}\t{vals}", name_of(i), layer(&v));
+                    }
+                }
+            }
+        }
+    });
+}

@@ -1,0 +1,15 @@
+=== d2 t2 d=10
+E2A apply d=10 -> Ok(10) (33.5494ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+exit=0
+=== d2 t2 d=1000000
+E2A apply d=1000000 -> Ok(1000000) (31.5109ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+exit=0
+=== d2 t2 d=3000000
+E2A apply d=3000000 -> Ok(3000000) (46.1689ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+exit=0
+=== d2 t2 d=10000000
+E2A apply d=10000000 -> Ok(10000000) (83.9519ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+exit=0
+=== d2 t2 d=100000000
+E2A apply d=100000000 -> Ok(100000000) (665.7261ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+exit=0

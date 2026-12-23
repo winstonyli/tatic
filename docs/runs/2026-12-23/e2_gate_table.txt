@@ -1,0 +1,27 @@
+term | verdict ctl/d1/d2 | work ctl d1 d2 | d1% d2% | tables ctl d1 d2 | wat==ctl d1 d2 | any DIFF vs eval (ctl d1 d2)
+t0_root_tail_self | Accepted Accepted Accepted | 25000 25000 25000 | +0.0 +0.0 | 0 0 0 | True True | False False False
+t1_nontail_baseline | Accepted Accepted Accepted | 26136 26136 26136 | +0.0 +0.0 | 0 0 0 | True True | False False False
+t2_cps_closure_chain | Accepted Accepted Accepted | 57064 70043 72967 | +22.7 +27.9 | 1 1 2 | False False | False False False
+t3_selfapp_param | Accepted Accepted Accepted | 111106 120443 125229 | +8.4 +12.7 | 3 3 4 | False False | False False False
+t4_mutual_via_params | DECLINED DECLINED DECLINED | None None None | - - | None None None | True True | False False False
+t5_beta_redex_tail | Accepted Accepted Accepted | 25000 25000 25000 | +0.0 +0.0 | 0 0 0 | True True | False False False
+t6_overapp_tail | Accepted Accepted Accepted | 35311 35311 35311 | +0.0 +0.0 | 1 1 1 | True True | False False False
+t7_curried_loop | Accepted Accepted Accepted | 27234 27234 27234 | +0.0 +0.0 | 0 0 0 | True True | False False False
+t8_known_lambda_tail | Accepted Accepted Accepted | 25000 25000 25000 | +0.0 +0.0 | 0 0 0 | True True | False False False
+t9_name_in_inner_lam_k3t20 | DECLINED DECLINED DECLINED | None None None | - - | None None None | True True | False False False
+n5_selfapp_width4 | Accepted Accepted Accepted | 152283 163536 170328 | +7.4 +11.8 | 4 4 5 | False False | False False False
+n6_selfapp_nested_if | Accepted Accepted Accepted | 127265 138155 142405 | +8.6 +11.9 | 3 3 4 | False False | False False False
+n7_selfapp_if3 | Accepted Accepted Accepted | 129797 140900 145128 | +8.6 +11.8 | 3 3 4 | False False | False False False
+n8_selfapp_curried | Accepted Accepted Accepted | 111106 120443 125229 | +8.4 +12.7 | 3 3 4 | False False | False False False
+n9_two_members_one_caller | Accepted Accepted Accepted | 129714 141404 148520 | +9.0 +14.5 | 3 3 4 | False False | False False False
+q1_static_callee_in_cont | Accepted Accepted Accepted | 103871 120295 118635 | +15.8 +14.2 | 2 2 3 | False False | False False False
+q2_capturing_rec_in_cont | Accepted Accepted Accepted | 86646 98973 101776 | +14.2 +17.5 | 1 1 2 | False False | False False False
+q3_capturing_known_in_cont | Accepted Accepted Accepted | 112269 128551 126939 | +14.5 +13.1 | 2 2 3 | False False | False False False
+q4_owner_not_in_class | Accepted Accepted Accepted | 56278 56278 56278 | +0.0 +0.0 | 1 1 1 | True True | False False False
+q5_tail_closure_call_owner_not_in_class | Accepted Accepted Accepted | 70148 70148 70148 | +0.0 +0.0 | 2 2 2 | True True | False False False
+nt1_selfapp_nontail_1site | Accepted Accepted Accepted | 77366 77366 98216 | +0.0 +26.9 | 2 2 3 | True False | False False False
+nt2_selfapp_nontail_2sites | Accepted Accepted Accepted | 137204 137204 172993 | +0.0 +26.1 | 4 4 5 | True False | False False False
+nt3_selfapp_nontail_3sites | Accepted Accepted Accepted | 212574 212574 265679 | +0.0 +25.0 | 6 6 7 | True False | False False False
+nt4_cps_nontail_k | Accepted Accepted Accepted | 57234 57234 77892 | +0.0 +36.1 | 1 1 2 | True False | False False False
+nt5_cps_nontail_k_2sites | Accepted Accepted Accepted | 62423 62423 84258 | +0.0 +35.0 | 1 1 2 | True False | False False False
+nt6_selfapp_nontail_and_tail | Accepted Accepted Accepted | 212565 225430 253133 | +6.1 +19.1 | 6 6 7 | False False | False False False

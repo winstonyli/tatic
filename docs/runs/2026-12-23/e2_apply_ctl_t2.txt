@@ -1,0 +1,15 @@
+=== ctl t2 d=10
+E2A apply d=10 -> Ok(10) (25.6186ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+exit=0
+=== ctl t2 d=1000000
+E2A apply d=1000000 -> Ok(1000000) (83.0831ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+exit=0
+=== ctl t2 d=3000000
+E2A apply d=3000000 -> Err(Trap) (680.5226ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+exit=1
+=== ctl t2 d=10000000
+E2A apply d=10000000 -> Err(Trap) (627.4944ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+exit=1
+=== ctl t2 d=100000000
+E2A apply d=100000000 -> Err(Trap) (1.032955s) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+exit=1

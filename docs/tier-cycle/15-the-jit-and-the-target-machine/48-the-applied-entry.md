@@ -318,7 +318,12 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   `2026-12-23-c3-timed-6`, `-8` and `-10`, arms alternated; `docs/runs/2026-12-23/c3_analysis_run10.txt` and its two
   siblings, raw `c3_times_run10.txt`): the medians differ by +0.4 to +1.1%, the bests by -4.3 to +8.4% and the paired medians by -2.5 to
   +2.0%; the two halves of one arm differ by 2.5 to 15% on medians and an apply takes 110 to 780 ms, so no difference is
-  detectable and a 1.7% one could not have been seen. The specialised `partial_application_loop` has no allocator,
+  detectable and a 1.7% one could not have been seen. Timed again at 21 to 38% load (e4, 2026-12-23, 4fade830 against
+  254d0428, arm order swapped every repetition, `docs/runs/2026-12-23/scripts/e4_timed.sh`): three quiet-machine requests
+  were refused with the timing core at 8 to 16% (runs `2026-12-23-e4-timed-1` to `-3`), and three runs under the total-load
+  check alone (`2026-12-23-e4-timed-4` to `-6`, `e4_analysis_run4.txt` and its two siblings, raw `e4_times_run4.txt`) give
+  medians that differ by -0.7 to +6.6%, bests by -1.8 to +5.5% and paired medians by -1.5 to +4.9%, with single pairs from
+  -29 to +25% and the halves of one arm 1.5 to 15% apart on medians: again nothing detectable. The specialised `partial_application_loop` has no allocator,
   and its slope is 7.0 on both trees (run `2026-12-22-b4-icount2`).
 - **Printed as a tail call, the closure call runs to 10^8 through the engine, and only tests guard the rule** (a1 spike,
   2026-12-23, on bd4aed64, nothing kept; `docs/runs/2026-12-23/patches/a1_spike.patch`; runs `2026-12-23-a1-cargotest2`,
@@ -363,11 +368,11 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   and no instruction is saved; an `i32.eq` row is `Accepted`, takes 5.3% off the gate work and 3.0 instructions off a
   level, and trusts that an `i32` word is zero-extended (suites not run with it).
 - **Other routes for the tail closure call, surveyed** (2026-12-23, read-only, nothing built; notes and URLs
-  `docs/runs/2026-12-23/an_notes.txt`). Unbuilt and alive: (1) the guard by class, not by position: the source reads a
+  `docs/runs/2026-12-23/an_notes.txt`). Unbuilt and alive when surveyed: (1) the guard by class, not by position: the source reads a
   class that holds own as own first, then the chain over the rest; the lowering guards every such site, its table is the
   class less own, and the pairing compares against that. It drops the prototype's flag and its walk for tail position; a
   guarded site that is not a tail is a non-tail `If`, which doubles the continuation, and each owner gets its own table,
-  toward the table cap. (2) A proved tail constructor
+  toward the table cap (built since, in the bullet "The guard by class is built"; the continuation did not double). (2) A proved tail constructor
   (`PARKED.md`, "A proved tail call", narrowed to closure calls): the printed text would be the proved form and a
   misplaced mark would fail the gate; the kernel's conversion has no eta (`tatic-kernel` `reduce.rs`), and the machine has
   no stack depth, so it proves nothing more about values: what it adds is a checked tail position, at about 800 lines and a twelfth
@@ -380,3 +385,76 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   the pairing); declining such terms to `eval` (it answers 10^7 and dies at a 12 GB cap at 10^8). Elsewhere, as fetched
   and not checked again: CompCert proves a tail-call pass and CakeML a tail-recursion transformation, wasm_of_ocaml and Guile Hoot emit them
   unproved, and the tail-call typing rule lets a misplaced `return_call_indirect` validate, as the spike saw.
+- **The guard by class is built: no flag and no walk, and it guards the sites that are not tails too** (e2 spike,
+  2026-12-23, on d7b07d0f, nothing kept; `docs/runs/2026-12-23/patches/e2_d2_clean.patch`, with the probe in
+  `e2_spike.patch` and the mutant switches in `e2_d2_with_switches.patch`; runs `2026-12-23-e2-terms-ctl`,
+  `2026-12-23-e2-terms-d1`, `2026-12-23-e2-terms-d2`, `2026-12-23-e2-apply-d2`, `2026-12-23-e2-suite-d2`,
+  `2026-12-23-e2-typed-d2`, `2026-12-23-e2-mut2`, `2026-12-23-e2-mut3`, `2026-12-23-e2-icount` and
+  `2026-12-23-e2-icount2b`; the guarded loop it is compared with is a2's switch patch with its switches off, not a clean
+  build). The trusted change is three edits, 12 code lines added and 4 removed in 3 files of 2 crates
+  (`docs/runs/2026-12-23/e2_count_out.txt`), against about 23 and 4 for the guarded loop (estimated from a2's patch):
+  `Dispatch::without` in tatic-wasm's `machine.rs`; `SEnv::call_dyn` (`machine/statement.rs`) reads a class that holds
+  own as own first and then the chain over the rest; `gate.rs#pairing` wants each `call_indirect`'s table to be the class
+  less its owner. Nothing in `machine/source.rs` changes: no field on `Src::Apply`, no walk for tail position. The claim
+  stated by hand is that the chain's order is free, since the members are distinct (they come from a sorted set and each
+  step tests the index against a literal); like the guarded loop's it is a reading, not a conversion, and it does not
+  name a position. The lowering is 39 lines added and 3 removed in `jit/lower_wat.rs`: a site whose class holds the owner
+  tests the index against own, calls own directly in the then-arm (which the loop form turns into sets and a branch when
+  it is a tail) and calls through the smaller table in the else-arm; a class of own alone gets an empty table. Of 26 terms
+  (`e2_terms_all.tsv`: a2's twenty and six with sites that are not tails, `e2_terms_nontail.tsv`) 24 compile, and all 24
+  are `Accepted` on the unchanged tree, the guarded loop and this, and agree with `eval` at nine depths to 1000
+  (`e2_gate_table.txt`). Through `JitEngine::apply` the continuation-passing term answers its closed form to 10^8
+  (`e2_apply_d2_t2.txt`). Gate work against the guarded loop: 2.8 to 5.0% more on eight tail terms and 1.3 to 1.4% less on
+  two; on the continuation-passing term 27.9% over the unchanged tree against the loop's 22.7%. The five terms whose only
+  such sites are not tails, which the guarded loop leaves as they are, cost 25 to 36% more gate work, and the term with
+  both kinds 19.1% against 6.1%. The continuation does not double: one guard adds 14 to 21 thousand work and 21 to 26 lines
+  of WAT, nine guards 53 thousand and 169 lines (`e2_guards_out.txt`). Each guarded owner adds a table, on 16 of the 24 terms and at most 7
+  in a module; `MAX_TABLES` (100) counts a module's tables, so a module near it can pass it by this (not built). The 86
+  recorded templates change in nothing, WAT, verdict, tables or work: none has the owner in a class it calls
+  (`e2_b2cmp_out.txt`). The suite is 533 passed and 1 failed, `a_pointer_record_calling_its_own_class_pairs`, whose
+  precondition (a table that holds the owner) no longer exists, so its verdict assertion never ran
+  (`e2_suite_d2_failure.txt`); the typed family passes and no golden moves. Fourteen mutants over the 26 terms
+  (`e2_mutsum_out.txt`): a guard against own plus one, swapped arms, a then-arm that calls another member, an else table
+  that keeps own or drops another member, a wrong environment or argument word, an unguarded lowering, a reading without
+  own first; each is rejected by the pairing, the walk or the shape check, or `NotCovered` for a cycle, on every term
+  whose class holds its owner, and no accepted wrong value was built. The one exception is the mutant that marks a class
+  without own, in the reading and the lowering alike: 8 terms `Accepted` whose modules wasmtime refuses
+  (`e2_mut_anyclass.txt`; the next bullet). With the pairing loosened to take the full table as well, the full table is
+  rejected by the walk on all 16 (`e2_mut2_elsefull.txt`), and the unguarded lowering is `Accepted` on the 9 terms whose
+  class is own alone, where there is no chain to reorder, and rejected on the other 7, whose class has another member
+  (`e2_mut2_noguard.txt`).
+  Retired instructions a level through `apply` (`e2_ic_slopes.txt`, 6 runs a cell on CPU 4, two batches): 62.8 on the
+  continuation-passing term against the guarded loop's 61.7 and the unchanged tree's 213.6; the gap of about 1.1 is not
+  explained, the two WATs differing by one table and its name. On the one term measured with a guarded site that is not a
+  tail: 196.4 a level against 214.0 unchanged, with about 21.5 million more at start-up, so it is cheaper past about 1.2 million
+  levels (cause inferred: a direct call in place of the table call). Not done: a clean build of the guarded loop; the doc
+  comments and the tour; a variant that guards tail sites alone, which needs the position walk back in the trusted part and
+  so is the guarded loop; a variant where the lowering's table picks the reading site by site.
+- **The gate accepts modules wasmtime refuses, and the engine never asks it about one** (e3, 2026-12-23, on d7b07d0f,
+  nothing kept; probe `docs/runs/2026-12-23/e3_probe.rs.txt`; runs `2026-12-23-e3-repro-anyclass2`, `2026-12-23-e3-files`,
+  `2026-12-23-e3-files2`, `2026-12-23-e3-matrix-t2`, `2026-12-23-e3-matrix-x4` and `2026-12-23-e3-matrix-extra`;
+  `PARKED.md`, "A module that is not valid wasm can be `Accepted`", holds the item). The machine's stack kinds are a word
+  and a compare bit (`K` in tatic-wasm's `machine.rs`): it has no `i32` apart from `i64`. `wrap` and `extend` are unary word rows
+  and `extend` is the identity, so the shape check counts words, and which words are `i32` is left to the printed header
+  and to wasm validation. No doc claims otherwise: `docs/proven.md` names the order as a precondition ("the gate still
+  runs after wasmtime has validated the module"). `jit.rs#try_install` instantiates before it calls the gate, and a
+  refusal there is `CacheEntry::NotCompilable`, the entry of a term outside the fragment, which no counter records: for
+  a2's mutant the engine answered through the interpreter with every counter but `interpreted` at 0
+  (`a2_r_anyclass_apply.txt`), and the `Accepted` came from calling the gate directly. The refusal is "type mismatch:
+  expected i64, found i32" at offset 214: an `i32.wrap_i64` whose result `local.set 0` stores into the `i64` first
+  parameter of a `Direct` record (`e3_repro_anyclass_out.txt`, `e3_files2_out.txt`, `e3_t2_anyclass.wat.txt`); with the
+  wrap deleted, or an extend added after it, the module validates and answers 10 at 10 (`e3_files_out.txt`). On the
+  unchanged tree, mutating one instruction site at a time from a fixed operator list over 13 compiled terms gives 5020 mutants
+  (`e3_cats_all.txt`; raw `e3_matrix_t2_out.txt` and `e3_matrix_x4_out.txt` for 6 of the terms, the other 4457 lines in the
+  folder of run `2026-12-23-e3-matrix-extra` alone): 1609
+  `Accepted` and refused by wasmtime, 377 `Accepted` and valid, 3034 rejected. The accepted and refused are the edits that
+  leave the word at their site unchanged and change a wasm type: an `extend`, or a `wrap` on a word already below 2^32,
+  dropped, inserted or swapped, a `const` turned into an `i32.const` or back. A slot retargeted or any other instruction dropped is never among them. The 377
+  valid ones answer as `eval` at eight depths, which is weak evidence: 352 are insertions the model reads as the identity, 25 are slot
+  swaps that happen to agree, and a trap on both sides counts as agreeing. Not tried: the record's environment flag, its width, the tables, a call's target, a
+  `call_indirect` whose callee has another signature, traps. That a valid module cannot differ is argued, not proved:
+  every producer of an `i32` has a zero-extended word in the model, so the identity agrees with `i64.extend_i32_u`.
+  Options, none built: count the refusal (a failed `instantiate` as `FailedVerification`, one line; what else relies on
+  `NotCompilable` there was not checked); an `i32` kind in `machine.rs`'s shape check, so that `Accepted` implies a body
+  that validates (60 to 80 lines by estimate); a wasmtime validation inside the gate, which puts wasmtime in the trusted
+  layer.

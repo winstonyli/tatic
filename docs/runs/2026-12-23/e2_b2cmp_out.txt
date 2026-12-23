@@ -1,0 +1,7 @@
+rows 86 86 86
+d1 wat changed 0 verdict changed 0 tables changed 0 work changed 0 wat-changed names [] verdicts ['Accepted']
+d2 wat changed 0 verdict changed 0 tables changed 0 work changed 0 wat-changed names [] verdicts ['Accepted']
+ctl verdicts ['Accepted']
+ctl max tables 2 d2 max tables 2 d1 max 2
+ctl total work 4024613 d1 4024613 d2 4024613
+templates with call_indirect>0 (ctl) 56

@@ -1,0 +1,297 @@
+
+running 1 test
+test jit::e3_probe::e3_probe ... E3B t0_root_tail_self baseline gate=Accepted validate_ok=true compile_ok=true
+E3M	t0_root_tail_self	0	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x25)	
+E3M	t0_root_tail_self	0	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t0_root_tail_self	0	0	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x25)	
+E3M	t0_root_tail_self	0	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t0_root_tail_self	0	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x27)	
+E3M	t0_root_tail_self	0	1	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x25)	
+E3M	t0_root_tail_self	0	1	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t0_root_tail_self	0	1	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x27)	
+E3M	t0_root_tail_self	0	1	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t0_root_tail_self	0	1	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x27)	
+E3M	t0_root_tail_self	0	2	le:0	Del	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0x27)	
+E3M	t0_root_tail_self	0	2	le:0	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t0_root_tail_self	0	2	le:0	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0x29)	
+E3M	t0_root_tail_self	0	2	le:0	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t0_root_tail_self	0	4	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x2a)	
+E3M	t0_root_tail_self	0	4	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x2d)	
+E3M	t0_root_tail_self	0	4	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x2c)	
+E3M	t0_root_tail_self	0	4	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t0_root_tail_self	0	4	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x2c)	
+E3M	t0_root_tail_self	0	5	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x2f)	
+E3M	t0_root_tail_self	0	5	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x32)	
+E3M	t0_root_tail_self	0	5	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x2f)	
+E3M	t0_root_tail_self	0	5	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t0_root_tail_self	0	5	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x31)	
+E3M	t0_root_tail_self	0	6	const:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x2f)	
+E3M	t0_root_tail_self	0	6	const:1	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x32)	
+E3M	t0_root_tail_self	0	6	const:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x31)	
+E3M	t0_root_tail_self	0	6	const:1	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t0_root_tail_self	0	6	const:1	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x31)	
+E3M	t0_root_tail_self	0	7	sub:0	Del	Rejected-Shape	valid		
+E3M	t0_root_tail_self	0	7	sub:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x33)	
+E3M	t0_root_tail_self	0	7	sub:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x32)	
+E3M	t0_root_tail_self	0	7	sub:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t0_root_tail_self	0	8	local.set:0	Del	Rejected-Shape	valid		
+E3M	t0_root_tail_self	0	8	local.set:0	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x34)	
+E3M	t0_root_tail_self	0	8	local.set:0	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32 but nothing on stack (at offset 0x34)	
+E3M	t0_root_tail_self	0	8	local.set:0	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x34)	
+E3M	t0_root_tail_self	0	9	br	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x32)	
+E3M	t0_root_tail_self	0	9	br	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x37)	
+E3M	t0_root_tail_self	0	9	br	InsExtend	Accepted	valid		diffs=0
+E3M	t0_root_tail_self	0	9	br	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t0_root_tail_self	1	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x3b)	
+E3M	t0_root_tail_self	1	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3e)	
+E3M	t0_root_tail_self	1	0	local.get:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x3d)	
+E3M	t0_root_tail_self	1	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t0_root_tail_self	1	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3d)	
+E3M	t0_root_tail_self	1	1	call:0	Del	Rejected-Pairing	valid		
+E3M	t0_root_tail_self	1	1	call:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x40)	
+E3M	t0_root_tail_self	1	1	call:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x3f)	
+E3M	t0_root_tail_self	1	1	call:0	InsWrapExtend	Rejected-Walk	valid		
+E3B t1_nontail_baseline baseline gate=Accepted validate_ok=true compile_ok=true
+E3M	t1_nontail_baseline	0	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x23)	
+E3M	t1_nontail_baseline	0	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x26)	
+E3M	t1_nontail_baseline	0	0	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x23)	
+E3M	t1_nontail_baseline	0	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t1_nontail_baseline	0	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x25)	
+E3M	t1_nontail_baseline	0	1	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x23)	
+E3M	t1_nontail_baseline	0	1	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x26)	
+E3M	t1_nontail_baseline	0	1	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x25)	
+E3M	t1_nontail_baseline	0	1	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t1_nontail_baseline	0	1	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x25)	
+E3M	t1_nontail_baseline	0	2	le:0	Del	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0x25)	
+E3M	t1_nontail_baseline	0	2	le:0	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x26)	
+E3M	t1_nontail_baseline	0	2	le:0	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0x27)	
+E3M	t1_nontail_baseline	0	2	le:0	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x26)	
+E3M	t1_nontail_baseline	0	4	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x28)	
+E3M	t1_nontail_baseline	0	4	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x2b)	
+E3M	t1_nontail_baseline	0	4	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x2a)	
+E3M	t1_nontail_baseline	0	4	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t1_nontail_baseline	0	4	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x2a)	
+E3M	t1_nontail_baseline	0	5	const:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x32)	
+E3M	t1_nontail_baseline	0	5	const:1	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x35)	
+E3M	t1_nontail_baseline	0	5	const:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x2d)	
+E3M	t1_nontail_baseline	0	5	const:1	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t1_nontail_baseline	0	5	const:1	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x34)	
+E3M	t1_nontail_baseline	0	6	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x32)	
+E3M	t1_nontail_baseline	0	6	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x32)	
+E3M	t1_nontail_baseline	0	6	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x2f)	
+E3M	t1_nontail_baseline	0	6	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t1_nontail_baseline	0	6	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x31)	
+E3M	t1_nontail_baseline	0	7	const:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x32)	
+E3M	t1_nontail_baseline	0	7	const:1	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x32)	
+E3M	t1_nontail_baseline	0	7	const:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x31)	
+E3M	t1_nontail_baseline	0	7	const:1	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t1_nontail_baseline	0	7	const:1	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x31)	
+E3M	t1_nontail_baseline	0	8	sub:0	Del	Rejected-Shape	invalid	type mismatch: values remaining on stack at end of block (at offset 0x34)	
+E3M	t1_nontail_baseline	0	8	sub:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x33)	
+E3M	t1_nontail_baseline	0	8	sub:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x32)	
+E3M	t1_nontail_baseline	0	8	sub:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t1_nontail_baseline	0	9	call:0	Del	Rejected-Walk	valid		
+E3M	t1_nontail_baseline	0	9	call:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x35)	
+E3M	t1_nontail_baseline	0	9	call:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x34)	
+E3M	t1_nontail_baseline	0	9	call:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t1_nontail_baseline	0	10	add:0	Del	Rejected-Shape	invalid	type mismatch: values remaining on stack at end of block (at offset 0x34)	
+E3M	t1_nontail_baseline	0	10	add:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x36)	
+E3M	t1_nontail_baseline	0	10	add:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x35)	
+E3M	t1_nontail_baseline	0	10	add:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t1_nontail_baseline	1	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x39)	
+E3M	t1_nontail_baseline	1	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3c)	
+E3M	t1_nontail_baseline	1	0	local.get:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x3b)	
+E3M	t1_nontail_baseline	1	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t1_nontail_baseline	1	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3b)	
+E3M	t1_nontail_baseline	1	1	call:0	Del	Rejected-Pairing	valid		
+E3M	t1_nontail_baseline	1	1	call:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3e)	
+E3M	t1_nontail_baseline	1	1	call:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x3d)	
+E3M	t1_nontail_baseline	1	1	call:0	InsWrapExtend	Rejected-Walk	valid		
+E3 t4_mutual_via_params DECLINED Outside(OwnName)
+E3B t5_beta_redex_tail baseline gate=Accepted validate_ok=true compile_ok=true
+E3M	t5_beta_redex_tail	0	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x25)	
+E3M	t5_beta_redex_tail	0	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t5_beta_redex_tail	0	0	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x25)	
+E3M	t5_beta_redex_tail	0	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t5_beta_redex_tail	0	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x27)	
+E3M	t5_beta_redex_tail	0	1	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x25)	
+E3M	t5_beta_redex_tail	0	1	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t5_beta_redex_tail	0	1	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x27)	
+E3M	t5_beta_redex_tail	0	1	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t5_beta_redex_tail	0	1	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x27)	
+E3M	t5_beta_redex_tail	0	2	le:0	Del	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0x27)	
+E3M	t5_beta_redex_tail	0	2	le:0	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t5_beta_redex_tail	0	2	le:0	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0x29)	
+E3M	t5_beta_redex_tail	0	2	le:0	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t5_beta_redex_tail	0	4	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x2a)	
+E3M	t5_beta_redex_tail	0	4	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x2d)	
+E3M	t5_beta_redex_tail	0	4	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x2c)	
+E3M	t5_beta_redex_tail	0	4	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t5_beta_redex_tail	0	4	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x2c)	
+E3M	t5_beta_redex_tail	0	5	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x2f)	
+E3M	t5_beta_redex_tail	0	5	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x32)	
+E3M	t5_beta_redex_tail	0	5	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x2f)	
+E3M	t5_beta_redex_tail	0	5	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t5_beta_redex_tail	0	5	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x31)	
+E3M	t5_beta_redex_tail	0	6	const:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x2f)	
+E3M	t5_beta_redex_tail	0	6	const:1	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x32)	
+E3M	t5_beta_redex_tail	0	6	const:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x31)	
+E3M	t5_beta_redex_tail	0	6	const:1	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t5_beta_redex_tail	0	6	const:1	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x31)	
+E3M	t5_beta_redex_tail	0	7	sub:0	Del	Rejected-Shape	valid		
+E3M	t5_beta_redex_tail	0	7	sub:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x33)	
+E3M	t5_beta_redex_tail	0	7	sub:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x32)	
+E3M	t5_beta_redex_tail	0	7	sub:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t5_beta_redex_tail	0	8	local.set:0	Del	Rejected-Shape	valid		
+E3M	t5_beta_redex_tail	0	8	local.set:0	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x34)	
+E3M	t5_beta_redex_tail	0	8	local.set:0	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32 but nothing on stack (at offset 0x34)	
+E3M	t5_beta_redex_tail	0	8	local.set:0	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x34)	
+E3M	t5_beta_redex_tail	0	9	br	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x32)	
+E3M	t5_beta_redex_tail	0	9	br	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x37)	
+E3M	t5_beta_redex_tail	0	9	br	InsExtend	Accepted	valid		diffs=0
+E3M	t5_beta_redex_tail	0	9	br	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t5_beta_redex_tail	1	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x3b)	
+E3M	t5_beta_redex_tail	1	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3e)	
+E3M	t5_beta_redex_tail	1	0	local.get:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x3d)	
+E3M	t5_beta_redex_tail	1	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t5_beta_redex_tail	1	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3d)	
+E3M	t5_beta_redex_tail	1	1	call:0	Del	Rejected-Pairing	valid		
+E3M	t5_beta_redex_tail	1	1	call:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x40)	
+E3M	t5_beta_redex_tail	1	1	call:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x3f)	
+E3M	t5_beta_redex_tail	1	1	call:0	InsWrapExtend	Rejected-Walk	valid		
+E3B t7_curried_loop baseline gate=Accepted validate_ok=true compile_ok=true
+E3M	t7_curried_loop	0	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x2b)	
+E3M	t7_curried_loop	0	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x2e)	
+E3M	t7_curried_loop	0	0	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x2b)	
+E3M	t7_curried_loop	0	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x2d)	
+E3M	t7_curried_loop	0	0	local.get:0	GetTo(1)	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	1	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x2b)	
+E3M	t7_curried_loop	0	1	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x2e)	
+E3M	t7_curried_loop	0	1	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x2d)	
+E3M	t7_curried_loop	0	1	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t7_curried_loop	0	1	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x2d)	
+E3M	t7_curried_loop	0	2	le:0	Del	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0x2d)	
+E3M	t7_curried_loop	0	2	le:0	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x2e)	
+E3M	t7_curried_loop	0	2	le:0	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0x2f)	
+E3M	t7_curried_loop	0	2	le:0	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x2e)	
+E3M	t7_curried_loop	0	4	local.get:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x30)	
+E3M	t7_curried_loop	0	4	local.get:1	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x33)	
+E3M	t7_curried_loop	0	4	local.get:1	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x32)	
+E3M	t7_curried_loop	0	4	local.get:1	InsWrapExtend	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	4	local.get:1	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x32)	
+E3M	t7_curried_loop	0	4	local.get:1	GetTo(0)	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	5	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x35)	
+E3M	t7_curried_loop	0	5	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x38)	
+E3M	t7_curried_loop	0	5	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x35)	
+E3M	t7_curried_loop	0	5	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	5	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x37)	
+E3M	t7_curried_loop	0	5	local.get:0	GetTo(1)	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	6	const:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x35)	
+E3M	t7_curried_loop	0	6	const:1	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x38)	
+E3M	t7_curried_loop	0	6	const:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x37)	
+E3M	t7_curried_loop	0	6	const:1	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t7_curried_loop	0	6	const:1	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x37)	
+E3M	t7_curried_loop	0	7	sub:0	Del	Rejected-Shape	valid		
+E3M	t7_curried_loop	0	7	sub:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x40)	
+E3M	t7_curried_loop	0	7	sub:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x38)	
+E3M	t7_curried_loop	0	7	sub:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	8	local.get:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x3d)	
+E3M	t7_curried_loop	0	8	local.get:1	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3d)	
+E3M	t7_curried_loop	0	8	local.get:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x3a)	
+E3M	t7_curried_loop	0	8	local.get:1	InsWrapExtend	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	8	local.get:1	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3c)	
+E3M	t7_curried_loop	0	8	local.get:1	GetTo(0)	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	9	const:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x3d)	
+E3M	t7_curried_loop	0	9	const:1	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x3d)	
+E3M	t7_curried_loop	0	9	const:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x3c)	
+E3M	t7_curried_loop	0	9	const:1	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t7_curried_loop	0	9	const:1	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x3c)	
+E3M	t7_curried_loop	0	10	add:0	Del	Rejected-Shape	valid		
+E3M	t7_curried_loop	0	10	add:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3e)	
+E3M	t7_curried_loop	0	10	add:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x3d)	
+E3M	t7_curried_loop	0	10	add:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	11	local.set:1	Del	Rejected-Shape	valid		
+E3M	t7_curried_loop	0	11	local.set:1	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x40)	
+E3M	t7_curried_loop	0	11	local.set:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x3f)	
+E3M	t7_curried_loop	0	11	local.set:1	InsWrapExtend	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	11	local.set:1	SetTo(0)	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	12	local.set:0	Del	Rejected-Shape	valid		
+E3M	t7_curried_loop	0	12	local.set:0	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x41)	
+E3M	t7_curried_loop	0	12	local.set:0	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32 but nothing on stack (at offset 0x41)	
+E3M	t7_curried_loop	0	12	local.set:0	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x41)	
+E3M	t7_curried_loop	0	12	local.set:0	SetTo(1)	Rejected-Walk	valid		
+E3M	t7_curried_loop	0	13	br	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x3f)	
+E3M	t7_curried_loop	0	13	br	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x44)	
+E3M	t7_curried_loop	0	13	br	InsExtend	Accepted	valid		diffs=0
+E3M	t7_curried_loop	0	13	br	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t7_curried_loop	1	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x4a)	
+E3M	t7_curried_loop	1	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x4d)	
+E3M	t7_curried_loop	1	0	local.get:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x4a)	
+E3M	t7_curried_loop	1	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t7_curried_loop	1	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x4c)	
+E3M	t7_curried_loop	1	1	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x4a)	
+E3M	t7_curried_loop	1	1	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x4d)	
+E3M	t7_curried_loop	1	1	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x4c)	
+E3M	t7_curried_loop	1	1	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t7_curried_loop	1	1	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x4c)	
+E3M	t7_curried_loop	1	2	call:0	Del	Rejected-Shape	invalid	type mismatch: values remaining on stack at end of block (at offset 0x4c)	
+E3M	t7_curried_loop	1	2	call:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x4f)	
+E3M	t7_curried_loop	1	2	call:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x4e)	
+E3M	t7_curried_loop	1	2	call:0	InsWrapExtend	Rejected-Walk	valid		
+E3B t8_known_lambda_tail baseline gate=Accepted validate_ok=true compile_ok=true
+E3M	t8_known_lambda_tail	0	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x25)	
+E3M	t8_known_lambda_tail	0	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t8_known_lambda_tail	0	0	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x25)	
+E3M	t8_known_lambda_tail	0	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t8_known_lambda_tail	0	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x27)	
+E3M	t8_known_lambda_tail	0	1	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x25)	
+E3M	t8_known_lambda_tail	0	1	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t8_known_lambda_tail	0	1	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x27)	
+E3M	t8_known_lambda_tail	0	1	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t8_known_lambda_tail	0	1	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x27)	
+E3M	t8_known_lambda_tail	0	2	le:0	Del	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0x27)	
+E3M	t8_known_lambda_tail	0	2	le:0	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t8_known_lambda_tail	0	2	le:0	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0x29)	
+E3M	t8_known_lambda_tail	0	2	le:0	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x28)	
+E3M	t8_known_lambda_tail	0	4	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x2a)	
+E3M	t8_known_lambda_tail	0	4	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x2d)	
+E3M	t8_known_lambda_tail	0	4	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x2c)	
+E3M	t8_known_lambda_tail	0	4	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t8_known_lambda_tail	0	4	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x2c)	
+E3M	t8_known_lambda_tail	0	5	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x2f)	
+E3M	t8_known_lambda_tail	0	5	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x32)	
+E3M	t8_known_lambda_tail	0	5	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x2f)	
+E3M	t8_known_lambda_tail	0	5	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t8_known_lambda_tail	0	5	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x31)	
+E3M	t8_known_lambda_tail	0	6	const:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x2f)	
+E3M	t8_known_lambda_tail	0	6	const:1	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x32)	
+E3M	t8_known_lambda_tail	0	6	const:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x31)	
+E3M	t8_known_lambda_tail	0	6	const:1	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t8_known_lambda_tail	0	6	const:1	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x31)	
+E3M	t8_known_lambda_tail	0	7	sub:0	Del	Rejected-Shape	valid		
+E3M	t8_known_lambda_tail	0	7	sub:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x33)	
+E3M	t8_known_lambda_tail	0	7	sub:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x32)	
+E3M	t8_known_lambda_tail	0	7	sub:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t8_known_lambda_tail	0	8	local.set:0	Del	Rejected-Shape	valid		
+E3M	t8_known_lambda_tail	0	8	local.set:0	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x34)	
+E3M	t8_known_lambda_tail	0	8	local.set:0	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32 but nothing on stack (at offset 0x34)	
+E3M	t8_known_lambda_tail	0	8	local.set:0	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x34)	
+E3M	t8_known_lambda_tail	0	9	br	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x32)	
+E3M	t8_known_lambda_tail	0	9	br	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x37)	
+E3M	t8_known_lambda_tail	0	9	br	InsExtend	Accepted	valid		diffs=0
+E3M	t8_known_lambda_tail	0	9	br	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t8_known_lambda_tail	1	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x3b)	
+E3M	t8_known_lambda_tail	1	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3e)	
+E3M	t8_known_lambda_tail	1	0	local.get:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x3d)	
+E3M	t8_known_lambda_tail	1	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t8_known_lambda_tail	1	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x3d)	
+E3M	t8_known_lambda_tail	1	1	call:0	Del	Rejected-Pairing	valid		
+E3M	t8_known_lambda_tail	1	1	call:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x40)	
+E3M	t8_known_lambda_tail	1	1	call:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x3f)	
+E3M	t8_known_lambda_tail	1	1	call:0	InsWrapExtend	Rejected-Walk	valid		
+E3 t9_name_in_inner_lam_k3t20 DECLINED Outside(OwnName)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 445 filtered out; finished in 1.90s
+

@@ -1,0 +1,249 @@
+diff --git a/crates/tatic-wasm/src/machine.rs b/crates/tatic-wasm/src/machine.rs
+index 721ce021..c0819976 100644
+--- a/crates/tatic-wasm/src/machine.rs
++++ b/crates/tatic-wasm/src/machine.rs
+@@ -218,6 +218,13 @@ pub struct Dispatch {
+     pub members: Vec<usize>,
+ }
+ 
++impl Dispatch {
++    /// The class less position `p`: the table of a closure call whose owner `p` is guarded out (`SEnv::call_dyn`, `gate.rs#pairing`).
++    pub fn without(&self, p: usize) -> Dispatch {
++        Dispatch { width: self.width, members: self.members.iter().copied().filter(|m| *m != p).collect() }
++    }
++}
++
+ /// How a function reaches its captures: `Direct` as leading frame slots (its env words, then its parameters); `Pointer`
+ /// through slot 0, a pointer to its environment slots in linear memory. The record's env-word count is not stated; the
+ /// gate's registry pairing checks the width against the term.
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index f354f981..3107659f 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -89,9 +89,14 @@ impl SEnv {
+     /// the chain.
+     pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], class: &Dispatch, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
+         let kont = self.kont(c, k);
+-        let set = class.members.as_slice();
++        // a class that holds the function itself is read own first, `(idx == own) (call own) (the chain over the class less own)`:
++        // the members are distinct, so the order is free, and the lowering guards every such site the same way (`Dispatch::without`)
++        let mut set = class.without(self.own).members;
++        if class.members.contains(&self.own) {
++            set.insert(0, self.own);
++        }
+         let z = c.at(self.z);
+-        dispatch_chain(c, set, z, &mut |c, p, rest| {
++        dispatch_chain(c, &set, z, &mut |c, p, rest| {
+             let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
+             xs.push(mu);
+             xs.push(kont);
+diff --git a/crates/tatic/src/gate.rs b/crates/tatic/src/gate.rs
+index a3b255ee..78c98fab 100644
+--- a/crates/tatic/src/gate.rs
++++ b/crates/tatic/src/gate.rs
+@@ -354,8 +354,9 @@ fn pairing(frag: &CompiledFragment, reach: &Reach) -> Result<(), String> {
+         }
+         for (k, (t, class)) in tables.iter().zip(classes).enumerate() {
+             let Some(table) = frag.tables.get(*t) else { return Err(format!("position {p}, call {k}: table {t} is past the {} tables", frag.tables.len())) };
+-            if table != class {
+-                return Err(format!("position {p}, call {k}: table {t} is {table:?}, the source's class is {class:?}"));
++            // the owner is guarded out of its own calls' tables: the source reads it first (`SEnv::call_dyn`), the code tests it before the call
++            if *table != class.without(p) {
++                return Err(format!("position {p}, call {k}: table {t} is {table:?}, the source's class less the owner is {:?}", class.without(p)));
+             }
+             named.insert(*t);
+         }
+diff --git a/crates/tatic/src/jit/lower_wat.rs b/crates/tatic/src/jit/lower_wat.rs
+index a8dbf191..027eb154 100644
+--- a/crates/tatic/src/jit/lower_wat.rs
++++ b/crates/tatic/src/jit/lower_wat.rs
+@@ -246,18 +246,24 @@ impl FnCx {
+ 
+ impl Lowering<'_> {
+     /// The index of the table of the `k`th closure call of function `pos`, in emission order: the table holding its class
+-    /// (`sites[pos][k]`), added on its first use. Past the classes it is table 0 and `short` is set (`lower` is then `Err(Bug)`).
++    /// (`sites[pos][k]`) less `pos` itself, which the call's guard answers (`guarded`), added on its first use. Past the classes it is
++    /// table 0 and `short` is set (`lower` is then `Err(Bug)`).
+     fn table_of(&mut self, pos: usize, k: usize) -> usize {
+-        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)) else {
++        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)).map(|c| c.without(pos)) else {
+             self.short = true;
+             return 0;
+         };
+-        self.tables.iter().position(|d| d == class).unwrap_or_else(|| {
+-            self.tables.push(class.clone());
++        self.tables.iter().position(|d| *d == class).unwrap_or_else(|| {
++            self.tables.push(class);
+             self.tables.len() - 1
+         })
+     }
+ 
++    /// Whether the `k`th closure call of function `pos` has a class that holds `pos`: the call is guarded, `if the head is pos { call pos } else { call_indirect }`.
++    fn guarded(&self, pos: usize, k: usize) -> bool {
++        self.sites.get(pos).and_then(|s| s.get(k)).is_some_and(|d| d.members.contains(&pos))
++    }
++
+     /// A lowered function at module position `pos`: its record (width, env access, body); the printer derives the header.
+     /// Its frame is its env words, then its parameters.
+     fn function(&mut self, pos: usize, f: &Func, env: EnvAccess) -> Item {
+@@ -318,6 +324,39 @@ impl Lowering<'_> {
+                 }
+                 w.push(Ins::Call(*f));
+             }
++            Node::CallUnknown { callee, args } if self.guarded(cx.pos, cx.calls.get() + closure_calls(callee) + args.iter().map(closure_calls).sum::<usize>()) => {
++                // a closure call whose class holds this function: the head, its env half and the arguments go to scratch slots
++                // (in the source's order), then `if wrap(h) == own { frame := temps; Call(own) } else { temps; call_indirect }`,
++                // the table the class less `own`; `loop_form` turns a tail `Call(own)` into `Set`s and `Br`.
++                self.node(cx, callee, w);
++                let h = cx.take();
++                w.push(Ins::set(h as i64));
++                let temps: Vec<usize> = (0..=args.len()).map(|_| cx.take()).collect();
++                w.push(Ins::get(h as i64));
++                w.push(Ins::konst(32));
++                w.push(Ins::row("shr_u"));
++                w.push(Ins::row("wrap"));
++                w.push(Ins::row("extend")); // the temp is an i64 local; the env word is an i32 (a `Pointer` record's slot 0)
++                w.push(Ins::set(temps[0] as i64));
++                for (a, t) in args.iter().zip(&temps[1..]) {
++                    self.node(cx, a, w);
++                    w.push(Ins::set(*t as i64));
++                }
++                let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
++                w.push(Ins::get(h as i64));
++                w.push(Ins::row("wrap"));
++                w.push(Ins::row("extend"));
++                w.push(Ins::konst(cx.pos as i64));
++                w.push(Ins::row("eq"));
++                let load: Vec<Ins> = temps.iter().enumerate().flat_map(|(i, t)| [Some(Ins::get(*t as i64)), (i == 0).then(|| Ins::row("wrap"))]).flatten().collect();
++                let then = [load.clone(), vec![Ins::Call(cx.pos)]].concat();
++                let els = [load, vec![Ins::get(h as i64), Ins::row("wrap"), Ins::CallIndirect(t)]].concat();
++                w.push(Ins::If(then, els));
++                for t in temps.iter().rev() {
++                    cx.release(*t);
++                }
++                cx.release(h);
++            }
+             Node::CallUnknown { callee, args } => {
+                 // `call_indirect` needs the environment pointer (high 32 bits) before the arguments and the
+                 // table index (low 32 bits) after them, so the head is lowered once and held in a scratch slot
+@@ -356,6 +395,11 @@ impl Lowering<'_> {
+ 
+ }
+ 
++/// The closure calls in `n` (itself included): the ones emitted before a call whose head and arguments are `n`'s parts, which fix its class's index.
++fn closure_calls(n: &Node) -> usize {
++    usize::from(matches!(n, Node::CallUnknown { .. })) + n.children().into_iter().map(closure_calls).sum::<usize>()
++}
++
+ /// Reads `r`: a parameter is slot `env_len + li`; a capture is slot `k` of a `Direct` record, or a load at offset `8k`
+ /// through the env word in slot 0 of a `Pointer` one.
+ fn read(cx: &FnCx, r: Read, w: &mut Vec<Ins>) {
+diff --git a/crates/tatic/src/jit/stack_tests.rs b/crates/tatic/src/jit/stack_tests.rs
+index b8311cfd..2b46fd83 100644
+--- a/crates/tatic/src/jit/stack_tests.rs
++++ b/crates/tatic/src/jit/stack_tests.rs
+@@ -98,3 +98,104 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+         assert_eq!(jit.stats.compiled, 1);
+     });
+ }
++
++// e2 probe (temporary, never committed): env-driven, one process per mode. E2_WHICH = terms | wat | b2 | ungated.
++// terms: E2_TERMS = TSV (name TAB source); prints the gate verdict and work, the closure-call count, the table count and the WAT hash,
++// and compares the ungated module's answers with `eval` at small depths. b2: E2_B2 = the recorded templates TSV. wat: E2_SRC. ungated: E2_SRC, E2_D.
++fn e2_run(wat: &str, d: i64) -> Result<i64, String> {
++    let bytes = wat::parse_str(wat).map_err(|e| format!("wat: {e}"))?;
++    let mut cfg = wasmtime::Config::new();
++    cfg.consume_fuel(true); // e2: a mutant's wrong loop must end (out of fuel is a trap, not an answer)
++    let engine = wasmtime::Engine::new(&cfg).map_err(|e| format!("engine: {e}"))?;
++    let module = wasmtime::Module::new(&engine, &bytes).map_err(|e| format!("module: {e}"))?;
++    let mut store = wasmtime::Store::new(&engine, ());
++    store.set_fuel(200_000_000).map_err(|e| format!("fuel: {e}"))?;
++    let inst = wasmtime::Instance::new(&mut store, &module, &[]).map_err(|e| format!("inst: {e}"))?;
++    let f = inst.get_typed_func::<(i64,), i64>(&mut store, "f").map_err(|e| format!("func: {e}"))?;
++    f.call(&mut store, (d,)).map_err(|e| format!("trap: {e}"))
++}
++
++fn e2_gate(c: &crate::jit::compile::Compiled) -> (String, u64) {
++    let w0 = tatic_kernel::work();
++    let v = crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
++    let work = tatic_kernel::work() - w0;
++    let o = match v {
++        crate::gate::Verdict::Accepted => "Accepted".to_string(),
++        crate::gate::Verdict::NotCovered(m) => format!("NotCovered: {}", m.chars().take(90).collect::<String>()),
++        crate::gate::Verdict::Rejected(l, why) => format!("Rejected({l:?}): {}", why.chars().take(160).collect::<String>()),
++    };
++    (o, work)
++}
++
++fn e2_hash(wat: &str) -> u64 {
++    wat.bytes().fold(0xcbf29ce484222325u64, |a, b| (a ^ b as u64).wrapping_mul(0x100000001b3))
++}
++
++#[test]
++#[ignore = "probe e2"]
++fn e2_probe() {
++    let which = std::env::var("E2_WHICH").unwrap();
++    on_big_thread(move || {
++        if which == "terms" {
++            let tsv = std::fs::read_to_string(std::env::var("E2_TERMS").unwrap()).unwrap();
++            for line in tsv.lines() {
++                let Some((name, src)) = line.split_once('\t') else { continue };
++                let mut s = TermStore::new();
++                let Ok(h) = crate::lang::syntax::parse(&mut s, src) else { println!("E2T {name} parse-fail"); continue };
++                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match crate::jit::compile::compile_specialised_why(&s, h, 1) {
++                    Err(e) => println!("E2T {name} DECLINED {e:?}"),
++                    Ok(c) => {
++                        let wat = c.frag.wat();
++                        let mut rows = vec![];
++                        for d in [-1i64, 0, 1, 2, 3, 5, 10, 100, 1000] {
++                            let want = eval::apply_term(&s, h, &[d]);
++                            let got = e2_run(&wat, d);
++                            rows.push(format!("{d}:{}", if want.as_ref().ok() == got.as_ref().ok() { "same".to_string() } else { format!("DIFF want={want:?} got={got:?}") }));
++                        }
++                        let (o, work) = e2_gate(&c);
++                        println!("E2T {name} gate={o} work={work} call_indirect={} tables={} wat={:016x} [{}]", wat.matches("call_indirect").count(), c.frag.tables.len(), e2_hash(&wat), rows.join(" "));
++                    }
++                }));
++                if r.is_err() {
++                    println!("E2T {name} PANIC");
++                }
++            }
++            return;
++        }
++        if which == "b2" {
++            let tsv = std::fs::read_to_string(std::env::var("E2_B2").unwrap()).unwrap();
++            for line in tsv.lines().skip(1).filter(|l| !l.is_empty()) {
++                let cols: Vec<&str> = line.split('\t').collect();
++                let (name, src) = (cols[0], cols[cols.len() - 1]);
++                let mut s = TermStore::new();
++                let h = crate::lang::syntax::parse(&mut s, src).unwrap();
++                let own = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
++                let n = (0..=6).find(|&n| crate::verify::typing::well_typed(&s, h, n).is_some()).unwrap_or(own);
++                match crate::jit::compile::compile_specialised_why(&s, h, n) {
++                    Err(why) => println!("E2B\t{name}\t{n}\tdeclined {why:?}\t-\t-\t-\t-"),
++                    Ok(c) => {
++                        let wat = c.frag.wat();
++                        let (o, work) = e2_gate(&c);
++                        println!("E2B\t{name}\t{n}\t{o}\t{:016x}\t{}\t{}\t{work}", e2_hash(&wat), wat.matches("call_indirect").count(), c.frag.tables.len());
++                    }
++                }
++            }
++            return;
++        }
++        let src = std::env::var("E2_SRC").unwrap();
++        let mut s = TermStore::new();
++        let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
++        let c = match crate::jit::compile::compile_specialised_why(&s, h, 1) {
++            Ok(c) => c,
++            Err(e) => return println!("E2R DECLINED {e:?}"),
++        };
++        match which.as_str() {
++            "wat" => println!("\nE2WAT\n{}\nE2END", c.frag.wat()),
++            _ => {
++                for d in std::env::var("E2_D").unwrap().split(',').map(|x| x.parse::<i64>().unwrap()) {
++                    println!("E2R ungated d={d} -> {:?}", e2_run(&c.frag.wat(), d));
++                }
++            }
++        }
++    });
++}

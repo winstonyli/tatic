@@ -1,0 +1,11 @@
+
+running 1 test
+test jit::e3_probe::e3_probe ... E3F C:\Users\WINSTO~1\AppData\Local\Temp\claude\s\313291975619\scratchpad\e3\t2_cps_closure_chain_anyclass.wat parse=Ok(437) validate=Err("type mismatch: expected i64, found i32 (at offset 0xd6)") compile=Err("-")
+E3F C:\Users\WINSTO~1\AppData\Local\Temp\claude\s\313291975619\scratchpad\e3\t2_v1_nowrap.wat parse=Ok(436) validate=Ok(()) compile=Ok(())
+E3F C:\Users\WINSTO~1\AppData\Local\Temp\claude\s\313291975619\scratchpad\e3\t2_v1_nowrap.wat run d=10 -> Ok(10)
+E3F C:\Users\WINSTO~1\AppData\Local\Temp\claude\s\313291975619\scratchpad\e3\t2_v2_extend.wat parse=Ok(438) validate=Ok(()) compile=Ok(())
+E3F C:\Users\WINSTO~1\AppData\Local\Temp\claude\s\313291975619\scratchpad\e3\t2_v2_extend.wat run d=10 -> Ok(10)
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 445 filtered out; finished in 0.01s
+

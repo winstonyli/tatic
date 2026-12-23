@@ -1,0 +1,286 @@
+
+running 1 test
+test jit::e3_probe::e3_probe ... E3B t2_cps_closure_chain baseline gate=Accepted validate_ok=true compile_ok=true
+E3M	t2_cps_closure_chain	0	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xb0)	
+E3M	t2_cps_closure_chain	0	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xb3)	
+E3M	t2_cps_closure_chain	0	0	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xb0)	
+E3M	t2_cps_closure_chain	0	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xb2)	
+E3M	t2_cps_closure_chain	0	0	local.get:0	GetTo(1)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	0	local.get:0	GetTo(2)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	1	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xb0)	
+E3M	t2_cps_closure_chain	0	1	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xb3)	
+E3M	t2_cps_closure_chain	0	1	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xb2)	
+E3M	t2_cps_closure_chain	0	1	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	1	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xb2)	
+E3M	t2_cps_closure_chain	0	2	le:0	Del	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0xb2)	
+E3M	t2_cps_closure_chain	0	2	le:0	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0xb3)	
+E3M	t2_cps_closure_chain	0	2	le:0	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0xb4)	
+E3M	t2_cps_closure_chain	0	2	le:0	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0xb3)	
+E3M	t2_cps_closure_chain	0	4	local.get:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xb5)	
+E3M	t2_cps_closure_chain	0	4	local.get:1	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xb8)	
+E3M	t2_cps_closure_chain	0	4	local.get:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xb7)	
+E3M	t2_cps_closure_chain	0	4	local.get:1	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	4	local.get:1	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xb7)	
+E3M	t2_cps_closure_chain	0	4	local.get:1	GetTo(0)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	4	local.get:1	GetTo(2)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	5	local.set:2	Del	Rejected-Shape	invalid	type mismatch: values remaining on stack at end of block (at offset 0xc5)	
+E3M	t2_cps_closure_chain	0	5	local.set:2	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xb9)	
+E3M	t2_cps_closure_chain	0	5	local.set:2	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32 but nothing on stack (at offset 0xb9)	
+E3M	t2_cps_closure_chain	0	5	local.set:2	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xb9)	
+E3M	t2_cps_closure_chain	0	5	local.set:2	SetTo(0)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	5	local.set:2	SetTo(1)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	6	local.get:2	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xbb)	
+E3M	t2_cps_closure_chain	0	6	local.get:2	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xbe)	
+E3M	t2_cps_closure_chain	0	6	local.get:2	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xbb)	
+E3M	t2_cps_closure_chain	0	6	local.get:2	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	6	local.get:2	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xbd)	
+E3M	t2_cps_closure_chain	0	6	local.get:2	GetTo(0)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	6	local.get:2	GetTo(1)	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	7	const:32	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xbb)	
+E3M	t2_cps_closure_chain	0	7	const:32	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xbe)	
+E3M	t2_cps_closure_chain	0	7	const:32	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xbd)	
+E3M	t2_cps_closure_chain	0	7	const:32	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	7	const:32	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xbd)	
+E3M	t2_cps_closure_chain	0	8	shr_u:0	Del	Rejected-Shape	invalid	type mismatch: values remaining on stack at end of block (at offset 0xc6)	
+E3M	t2_cps_closure_chain	0	8	shr_u:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xbf)	
+E3M	t2_cps_closure_chain	0	8	shr_u:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xbe)	
+E3M	t2_cps_closure_chain	0	8	shr_u:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	9	wrap:0	Del	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xc3)	
+E3M	t2_cps_closure_chain	0	9	wrap:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xbf)	
+E3M	t2_cps_closure_chain	0	9	wrap:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xc5)	
+E3M	t2_cps_closure_chain	0	9	wrap:0	InsWrapExtend	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xbf)	
+E3M	t2_cps_closure_chain	0	9	wrap:0	WrapToExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xbe)	
+E3M	t2_cps_closure_chain	0	10	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0xc2)	
+E3M	t2_cps_closure_chain	0	10	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xc5)	
+E3M	t2_cps_closure_chain	0	10	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xc1)	
+E3M	t2_cps_closure_chain	0	10	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	10	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xc4)	
+E3M	t2_cps_closure_chain	0	11	local.get:2	Del	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0xc2)	
+E3M	t2_cps_closure_chain	0	11	local.get:2	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xc4)	
+E3M	t2_cps_closure_chain	0	11	local.get:2	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xc3)	
+E3M	t2_cps_closure_chain	0	11	local.get:2	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	11	local.get:2	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xc3)	
+E3M	t2_cps_closure_chain	0	11	local.get:2	GetTo(0)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	11	local.get:2	GetTo(1)	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	12	wrap:0	Del	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0xc3)	
+E3M	t2_cps_closure_chain	0	12	wrap:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xc4)	
+E3M	t2_cps_closure_chain	0	12	wrap:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xc5)	
+E3M	t2_cps_closure_chain	0	12	wrap:0	InsWrapExtend	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xc4)	
+E3M	t2_cps_closure_chain	0	12	wrap:0	WrapToExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0xc3)	
+E3M	t2_cps_closure_chain	0	13	call_indirect:0	Del	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0xc4)	
+E3M	t2_cps_closure_chain	0	13	call_indirect:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xc8)	
+E3M	t2_cps_closure_chain	0	13	call_indirect:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0xc7)	
+E3M	t2_cps_closure_chain	0	13	call_indirect:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	14	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xca)	
+E3M	t2_cps_closure_chain	0	14	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xcd)	
+E3M	t2_cps_closure_chain	0	14	local.get:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xca)	
+E3M	t2_cps_closure_chain	0	14	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	14	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xcc)	
+E3M	t2_cps_closure_chain	0	14	local.get:0	GetTo(1)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	14	local.get:0	GetTo(2)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	15	const:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xca)	
+E3M	t2_cps_closure_chain	0	15	const:1	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xcd)	
+E3M	t2_cps_closure_chain	0	15	const:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xcc)	
+E3M	t2_cps_closure_chain	0	15	const:1	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	15	const:1	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xcc)	
+E3M	t2_cps_closure_chain	0	16	sub:0	Del	Rejected-Shape	valid		
+E3M	t2_cps_closure_chain	0	16	sub:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xe7)	
+E3M	t2_cps_closure_chain	0	16	sub:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xcd)	
+E3M	t2_cps_closure_chain	0	16	sub:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	17	i32.const:8	Del	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0xcd)	
+E3M	t2_cps_closure_chain	0	17	i32.const:8	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xcf)	
+E3M	t2_cps_closure_chain	0	17	i32.const:8	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xd0)	
+E3M	t2_cps_closure_chain	0	17	i32.const:8	InsWrapExtend	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xcf)	
+E3M	t2_cps_closure_chain	0	17	i32.const:8	I32ToConst	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xcf)	
+E3M	t2_cps_closure_chain	0	18	alloc:0	Del	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	18	alloc:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xd1)	
+E3M	t2_cps_closure_chain	0	18	alloc:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xd2)	
+E3M	t2_cps_closure_chain	0	18	alloc:0	InsWrapExtend	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xd1)	
+E3M	t2_cps_closure_chain	0	19	extend:0	Del	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xd1)	
+E3M	t2_cps_closure_chain	0	19	extend:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xd3)	
+E3M	t2_cps_closure_chain	0	19	extend:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xd2)	
+E3M	t2_cps_closure_chain	0	19	extend:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	19	extend:0	ExtendToWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xd1)	
+E3M	t2_cps_closure_chain	0	20	local.set:2	Del	Rejected-Shape	valid		
+E3M	t2_cps_closure_chain	0	20	local.set:2	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xe7)	
+E3M	t2_cps_closure_chain	0	20	local.set:2	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xd4)	
+E3M	t2_cps_closure_chain	0	20	local.set:2	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	20	local.set:2	SetTo(0)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	20	local.set:2	SetTo(1)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	21	local.get:2	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xe4)	
+E3M	t2_cps_closure_chain	0	21	local.get:2	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xd7)	
+E3M	t2_cps_closure_chain	0	21	local.get:2	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xd6)	
+E3M	t2_cps_closure_chain	0	21	local.get:2	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	21	local.get:2	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xd6)	
+E3M	t2_cps_closure_chain	0	21	local.get:2	GetTo(0)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	21	local.get:2	GetTo(1)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	22	wrap:0	Del	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0xd8)	
+E3M	t2_cps_closure_chain	0	22	wrap:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xd7)	
+E3M	t2_cps_closure_chain	0	22	wrap:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xda)	
+E3M	t2_cps_closure_chain	0	22	wrap:0	InsWrapExtend	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xd7)	
+E3M	t2_cps_closure_chain	0	22	wrap:0	WrapToExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0xd6)	
+E3M	t2_cps_closure_chain	0	23	local.get:1	Del	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0xd7)	
+E3M	t2_cps_closure_chain	0	23	local.get:1	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xda)	
+E3M	t2_cps_closure_chain	0	23	local.get:1	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0xd9)	
+E3M	t2_cps_closure_chain	0	23	local.get:1	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	23	local.get:1	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xd9)	
+E3M	t2_cps_closure_chain	0	23	local.get:1	GetTo(0)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	23	local.get:1	GetTo(2)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	24	store:0	Del	Rejected-Shape	valid		
+E3M	t2_cps_closure_chain	0	24	store:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xe7)	
+E3M	t2_cps_closure_chain	0	24	store:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xdc)	
+E3M	t2_cps_closure_chain	0	24	store:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	25	local.get:2	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xe4)	
+E3M	t2_cps_closure_chain	0	25	local.get:2	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xe1)	
+E3M	t2_cps_closure_chain	0	25	local.get:2	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xde)	
+E3M	t2_cps_closure_chain	0	25	local.get:2	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	25	local.get:2	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xe0)	
+E3M	t2_cps_closure_chain	0	25	local.get:2	GetTo(0)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	25	local.get:2	GetTo(1)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	26	const:32	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xe4)	
+E3M	t2_cps_closure_chain	0	26	const:32	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xe1)	
+E3M	t2_cps_closure_chain	0	26	const:32	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xe0)	
+E3M	t2_cps_closure_chain	0	26	const:32	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	26	const:32	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xe0)	
+E3M	t2_cps_closure_chain	0	27	shl:0	Del	Rejected-Shape	valid		
+E3M	t2_cps_closure_chain	0	27	shl:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xe4)	
+E3M	t2_cps_closure_chain	0	27	shl:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xe1)	
+E3M	t2_cps_closure_chain	0	27	shl:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	28	const:2	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xe4)	
+E3M	t2_cps_closure_chain	0	28	const:2	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xe4)	
+E3M	t2_cps_closure_chain	0	28	const:2	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xe3)	
+E3M	t2_cps_closure_chain	0	28	const:2	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	28	const:2	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xe3)	
+E3M	t2_cps_closure_chain	0	29	or:0	Del	Rejected-Shape	valid		
+E3M	t2_cps_closure_chain	0	29	or:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xe5)	
+E3M	t2_cps_closure_chain	0	29	or:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xe4)	
+E3M	t2_cps_closure_chain	0	29	or:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	30	local.set:1	Del	Rejected-Shape	valid		
+E3M	t2_cps_closure_chain	0	30	local.set:1	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xe7)	
+E3M	t2_cps_closure_chain	0	30	local.set:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xe6)	
+E3M	t2_cps_closure_chain	0	30	local.set:1	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	30	local.set:1	SetTo(0)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	30	local.set:1	SetTo(2)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	31	local.set:0	Del	Rejected-Shape	valid		
+E3M	t2_cps_closure_chain	0	31	local.set:0	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xe8)	
+E3M	t2_cps_closure_chain	0	31	local.set:0	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32 but nothing on stack (at offset 0xe8)	
+E3M	t2_cps_closure_chain	0	31	local.set:0	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xe8)	
+E3M	t2_cps_closure_chain	0	31	local.set:0	SetTo(1)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	31	local.set:0	SetTo(2)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	0	32	br	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xe6)	
+E3M	t2_cps_closure_chain	0	32	br	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0xeb)	
+E3M	t2_cps_closure_chain	0	32	br	InsExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	0	32	br	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	1	0	local.get:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xef)	
+E3M	t2_cps_closure_chain	1	0	local.get:1	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xf2)	
+E3M	t2_cps_closure_chain	1	0	local.get:1	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0xf1)	
+E3M	t2_cps_closure_chain	1	0	local.get:1	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	1	0	local.get:1	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xf1)	
+E3M	t2_cps_closure_chain	1	0	local.get:1	GetTo(0)	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xf1)	
+E3M	t2_cps_closure_chain	2	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i32 but nothing on stack (at offset 0xf6)	
+E3M	t2_cps_closure_chain	2	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xf8)	
+E3M	t2_cps_closure_chain	2	0	local.get:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0xf9)	
+E3M	t2_cps_closure_chain	2	0	local.get:0	InsWrapExtend	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xf8)	
+E3M	t2_cps_closure_chain	2	0	local.get:0	GetToI32Const	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	2	0	local.get:0	GetTo(1)	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0xf8)	
+E3M	t2_cps_closure_chain	2	0	local.get:0	GetTo(2)	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0xf8)	
+E3M	t2_cps_closure_chain	2	1	load:0	Del	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xf8)	
+E3M	t2_cps_closure_chain	2	1	load:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0xfc)	
+E3M	t2_cps_closure_chain	2	1	load:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xfb)	
+E3M	t2_cps_closure_chain	2	1	load:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	2	2	local.set:2	Del	Rejected-Shape	invalid	type mismatch: values remaining on stack at end of block (at offset 0x10c)	
+E3M	t2_cps_closure_chain	2	2	local.set:2	InsWrap	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xfd)	
+E3M	t2_cps_closure_chain	2	2	local.set:2	InsExtend	Rejected-Shape	invalid	type mismatch: expected i32 but nothing on stack (at offset 0xfd)	
+E3M	t2_cps_closure_chain	2	2	local.set:2	InsWrapExtend	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xfd)	
+E3M	t2_cps_closure_chain	2	2	local.set:2	SetTo(0)	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0xfb)	
+E3M	t2_cps_closure_chain	2	2	local.set:2	SetTo(1)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	2	3	local.get:2	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xff)	
+E3M	t2_cps_closure_chain	2	3	local.get:2	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x102)	
+E3M	t2_cps_closure_chain	2	3	local.get:2	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0xff)	
+E3M	t2_cps_closure_chain	2	3	local.get:2	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	2	3	local.get:2	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x101)	
+E3M	t2_cps_closure_chain	2	3	local.get:2	GetTo(0)	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x101)	
+E3M	t2_cps_closure_chain	2	3	local.get:2	GetTo(1)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	2	4	const:32	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0xff)	
+E3M	t2_cps_closure_chain	2	4	const:32	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x102)	
+E3M	t2_cps_closure_chain	2	4	const:32	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x101)	
+E3M	t2_cps_closure_chain	2	4	const:32	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	2	4	const:32	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x101)	
+E3M	t2_cps_closure_chain	2	5	shr_u:0	Del	Rejected-Shape	invalid	type mismatch: values remaining on stack at end of block (at offset 0x10d)	
+E3M	t2_cps_closure_chain	2	5	shr_u:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x103)	
+E3M	t2_cps_closure_chain	2	5	shr_u:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x102)	
+E3M	t2_cps_closure_chain	2	5	shr_u:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	2	6	wrap:0	Del	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x10a)	
+E3M	t2_cps_closure_chain	2	6	wrap:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x103)	
+E3M	t2_cps_closure_chain	2	6	wrap:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x10c)	
+E3M	t2_cps_closure_chain	2	6	wrap:0	InsWrapExtend	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x103)	
+E3M	t2_cps_closure_chain	2	6	wrap:0	WrapToExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x102)	
+E3M	t2_cps_closure_chain	2	7	local.get:1	Del	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x105)	
+E3M	t2_cps_closure_chain	2	7	local.get:1	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x108)	
+E3M	t2_cps_closure_chain	2	7	local.get:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x105)	
+E3M	t2_cps_closure_chain	2	7	local.get:1	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	2	7	local.get:1	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x107)	
+E3M	t2_cps_closure_chain	2	7	local.get:1	GetTo(0)	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x107)	
+E3M	t2_cps_closure_chain	2	7	local.get:1	GetTo(2)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	2	8	const:1	Del	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x105)	
+E3M	t2_cps_closure_chain	2	8	const:1	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x108)	
+E3M	t2_cps_closure_chain	2	8	const:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x107)	
+E3M	t2_cps_closure_chain	2	8	const:1	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	2	8	const:1	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x107)	
+E3M	t2_cps_closure_chain	2	9	add:0	Del	Rejected-Shape	invalid	type mismatch: expected i32, found i64 (at offset 0x10a)	
+E3M	t2_cps_closure_chain	2	9	add:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x10c)	
+E3M	t2_cps_closure_chain	2	9	add:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x108)	
+E3M	t2_cps_closure_chain	2	9	add:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	2	10	local.get:2	Del	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x109)	
+E3M	t2_cps_closure_chain	2	10	local.get:2	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x10b)	
+E3M	t2_cps_closure_chain	2	10	local.get:2	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x10a)	
+E3M	t2_cps_closure_chain	2	10	local.get:2	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	2	10	local.get:2	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x10a)	
+E3M	t2_cps_closure_chain	2	10	local.get:2	GetTo(0)	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x10a)	
+E3M	t2_cps_closure_chain	2	10	local.get:2	GetTo(1)	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	2	11	wrap:0	Del	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x10a)	
+E3M	t2_cps_closure_chain	2	11	wrap:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x10b)	
+E3M	t2_cps_closure_chain	2	11	wrap:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x10c)	
+E3M	t2_cps_closure_chain	2	11	wrap:0	InsWrapExtend	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x10b)	
+E3M	t2_cps_closure_chain	2	11	wrap:0	WrapToExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x10a)	
+E3M	t2_cps_closure_chain	2	12	call_indirect:0	Del	Rejected-Shape	invalid	type mismatch: expected i64, found i32 (at offset 0x10b)	
+E3M	t2_cps_closure_chain	2	12	call_indirect:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x10f)	
+E3M	t2_cps_closure_chain	2	12	call_indirect:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x10e)	
+E3M	t2_cps_closure_chain	2	12	call_indirect:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	3	0	local.get:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x119)	
+E3M	t2_cps_closure_chain	3	0	local.get:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x11c)	
+E3M	t2_cps_closure_chain	3	0	local.get:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x113)	
+E3M	t2_cps_closure_chain	3	0	local.get:0	InsWrapExtend	Rejected-Walk	valid		
+E3M	t2_cps_closure_chain	3	0	local.get:0	GetToI32Const	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x11b)	
+E3M	t2_cps_closure_chain	3	1	const:0	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x119)	
+E3M	t2_cps_closure_chain	3	1	const:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x118)	
+E3M	t2_cps_closure_chain	3	1	const:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x115)	
+E3M	t2_cps_closure_chain	3	1	const:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	3	1	const:0	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x117)	
+E3M	t2_cps_closure_chain	3	2	const:32	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x119)	
+E3M	t2_cps_closure_chain	3	2	const:32	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x118)	
+E3M	t2_cps_closure_chain	3	2	const:32	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x117)	
+E3M	t2_cps_closure_chain	3	2	const:32	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	3	2	const:32	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x117)	
+E3M	t2_cps_closure_chain	3	3	shl:0	Del	Rejected-Shape	invalid	type mismatch: values remaining on stack at end of block (at offset 0x11c)	
+E3M	t2_cps_closure_chain	3	3	shl:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x11b)	
+E3M	t2_cps_closure_chain	3	3	shl:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x118)	
+E3M	t2_cps_closure_chain	3	3	shl:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	3	4	const:1	Del	Rejected-Shape	invalid	type mismatch: expected i64 but nothing on stack (at offset 0x119)	
+E3M	t2_cps_closure_chain	3	4	const:1	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x11b)	
+E3M	t2_cps_closure_chain	3	4	const:1	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x11a)	
+E3M	t2_cps_closure_chain	3	4	const:1	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	3	4	const:1	ConstToI32	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x11a)	
+E3M	t2_cps_closure_chain	3	5	or:0	Del	Rejected-Shape	invalid	type mismatch: values remaining on stack at end of block (at offset 0x11c)	
+E3M	t2_cps_closure_chain	3	5	or:0	InsWrap	Accepted	invalid	type mismatch: expected i64, found i32 (at offset 0x11c)	
+E3M	t2_cps_closure_chain	3	5	or:0	InsExtend	Accepted	invalid	type mismatch: expected i32, found i64 (at offset 0x11b)	
+E3M	t2_cps_closure_chain	3	5	or:0	InsWrapExtend	Accepted	valid		diffs=0
+E3M	t2_cps_closure_chain	3	6	call:0	Del	Rejected-Shape	invalid	type mismatch: values remaining on stack at end of block (at offset 0x11b)	
+E3M	t2_cps_closure_chain	3	6	call:0	InsWrap	Rejected-Walk	invalid	type mismatch: expected i64, found i32 (at offset 0x11e)	
+E3M	t2_cps_closure_chain	3	6	call:0	InsExtend	Rejected-Walk	invalid	type mismatch: expected i32, found i64 (at offset 0x11d)	
+E3M	t2_cps_closure_chain	3	6	call:0	InsWrapExtend	Rejected-Walk	valid		
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 445 filtered out; finished in 5.68s
+

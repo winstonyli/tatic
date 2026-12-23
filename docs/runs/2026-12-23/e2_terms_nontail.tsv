@@ -1,0 +1,6 @@
+nt1_selfapp_nontail_1site	(lam (x) (let (w (lam (f n) (if (le n 0) 0 (add 1 (f f (sub n 1)))))) (w w x)))
+nt2_selfapp_nontail_2sites	(lam (x) (let (w (lam (f n) (if (le n 0) 0 (if (lt n 3) (add 1 (f f (sub n 1))) (add 2 (f f (sub n 1))))))) (w w x)))
+nt3_selfapp_nontail_3sites	(lam (x) (let (w (lam (f n) (if (le n 0) 0 (if (lt n 3) (add 1 (f f (sub n 1))) (if (lt n 6) (add 2 (f f (sub n 1))) (add 3 (f f (sub n 1)))))))) (w w x)))
+nt4_cps_nontail_k	(lam (x) ((rec f (n k) (if (le n 0) (k 0) (f (sub n 1) (lam (r) (add 1 (k r)))))) x (lam (r) r)))
+nt5_cps_nontail_k_2sites	(lam (x) ((rec f (n k) (if (le n 0) (k 0) (f (sub n 1) (lam (r) (if (lt r 7) (add 1 (k r)) (add 2 (k r))))))) x (lam (r) r)))
+nt6_selfapp_nontail_and_tail	(lam (x) (let (w (lam (f n a) (if (le n 0) a (if (lt n 4) (add 1 (f f (sub n 1) a)) (f f (sub n 1) (add a 1)))))) (w w x 0)))

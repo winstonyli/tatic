@@ -262,7 +262,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   non-self chains only. A tail `call_indirect` whose table holds the caller's own position is a self-edge the gate
   accepts and the loop form does not rewrite (it rewrites `Call(own)` alone), so a continuation-passing loop traps at
   about 2.8 million levels on a `CHECK_STACK` thread where `eval` answers 10^7 deep with no stack growth. A trap is no answer, not a
-  wrong one. Why parked: the user chose the guarded loop (decision y1, 2026-12-22) and its spike found it needs a rule in the trusted source reading, so the mechanism is back with the user, with both mechanisms spiked further and three more routes surveyed (2026-12-23, the section's last three bullets); nothing is built. Trigger: a
+  wrong one. Why parked: the user chose the guarded loop (decision y1, 2026-12-22) and its spike found it needs a rule in the trusted source reading, so the mechanism is back with the user, with both mechanisms spiked further, three more routes surveyed and one of them, the guard by class, spiked too (2026-12-23, the section's bullets from "Printed as a tail call" to "The guard by class is built"); nothing is built. Trigger: a
   target term in that shape, or the user's decision. Evidence: `docs/tier-cycle/`, "The applied entry (2026-12-21)",
   the bullet "A tail call through a closure value takes a frame"; verified 2026-12-23. Status: held for the user's
   decision.
@@ -463,7 +463,11 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   verdict cached or exported, a second back end), or a production lowering found to emit an invalid module the gate
   accepts. Evidence: `docs/superpowers/specs/2026-12-19-self-ref-design.md`, "Spike (k1 and its control k2,
   2026-12-19)"; `docs/runs/2026-12-19/k2_mutants.tsv` (column `m2`);
-  `docs/superpowers/spikes/2026-12-19-k2-self-ref-control.patch`. Status: parked.
+  `docs/superpowers/spikes/2026-12-19-k2-self-ref-control.patch`. The mechanism and the engine's side (e3, 2026-12-23):
+  the machine has no `i32` kind, so edits that are the identity on words pass (1609 of 5020 mutants from a fixed operator list), and the
+  engine's refusal of such a module is an interpreter fallback no counter records; `docs/tier-cycle/`, "The applied
+  entry (2026-12-21)", the bullet "The gate accepts modules wasmtime refuses, and the engine never asks it about one",
+  with three options, none built. Status: parked.
 - **Closures of more than one arity in one module** (decision e1, 2026-11-14; flat modules lifted 2026-12-03; per-site
   classes 2026-12-04; counts and per-site forms from the reading, S2, 2026-12-15) — what remains: the gate reads closure
   values and calls of several widths in one module (a closure

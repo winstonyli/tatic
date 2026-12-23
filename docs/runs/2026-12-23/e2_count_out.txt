@@ -1,0 +1,4 @@
+crates/tatic-wasm/src/machine.rs {'add_code': 5, 'add_cmt': 2, 'del_code': 0, 'del_cmt': 0}
+crates/tatic-wasm/src/machine/statement.rs {'add_code': 5, 'add_cmt': 2, 'del_code': 2, 'del_cmt': 0}
+crates/tatic/src/gate.rs {'add_code': 2, 'add_cmt': 1, 'del_code': 2, 'del_cmt': 0}
+crates/tatic/src/jit/lower_wat.rs {'add_code': 39, 'add_cmt': 9, 'del_code': 3, 'del_cmt': 1}

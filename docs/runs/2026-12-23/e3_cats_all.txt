@@ -1,0 +1,12 @@
+const -> i32.const               total=  185 acc+valid=   0 acc+invalid= 185 rejected=    0 notcovered=0
+drop extend                      total=   13 acc+valid=   0 acc+invalid=  13 rejected=    0 notcovered=0
+drop other instr                 total=  823 acc+valid=   0 acc+invalid=   0 rejected=  823 notcovered=0
+drop wrap                        total=  101 acc+valid=   0 acc+invalid=  40 rejected=   61 notcovered=0
+i32.const -> const               total=   13 acc+valid=   0 acc+invalid=  13 rejected=    0 notcovered=0
+insert extend after any          total=  937 acc+valid=   8 acc+invalid= 705 rejected=  224 notcovered=0
+insert wrap after any            total=  937 acc+valid=   0 acc+invalid= 472 rejected=  465 notcovered=0
+insert wrap+extend after any     total=  937 acc+valid= 344 acc+invalid= 128 rejected=  465 notcovered=0
+local.get -> i32.const 0         total=  261 acc+valid=   0 acc+invalid=   0 rejected=  261 notcovered=0
+local.get slot swapped           total=  543 acc+valid=  23 acc+invalid=   0 rejected=  520 notcovered=0
+local.set slot swapped           total=  156 acc+valid=   2 acc+invalid=   0 rejected=  154 notcovered=0
+swap wrap<->extend               total=  114 acc+valid=   0 acc+invalid=  53 rejected=   61 notcovered=0
