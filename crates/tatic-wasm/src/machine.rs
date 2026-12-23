@@ -218,6 +218,13 @@ pub struct Dispatch {
     pub members: Vec<usize>,
 }
 
+impl Dispatch {
+    /// The class less position `p`: the table of a closure call whose owner `p` is guarded out (`SEnv::call_dyn`, `gate.rs#pairing`).
+    pub fn without(&self, p: usize) -> Dispatch {
+        Dispatch { width: self.width, members: self.members.iter().copied().filter(|m| *m != p).collect() }
+    }
+}
+
 /// How a function reaches its captures: `Direct` as leading frame slots (its env words, then its parameters); `Pointer`
 /// through slot 0, a pointer to its environment slots in linear memory. The record's env-word count is not stated; the
 /// gate's registry pairing checks the width against the term.

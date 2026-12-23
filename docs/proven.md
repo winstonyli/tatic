@@ -142,8 +142,10 @@ What counts as "a theorem covering every input" (reported by `JitEngine::is_kern
     its code calls other than its own, so a swapped registry entry or a mismatched callee is refused before any
     statement exists (guards: `gate/tests/modules.rs`, `gate/tests/capturing.rs#a_direct_width_that_disagrees_with_its_captures_is_rejected_by_pairing`);
   - the `Pointer` flag as dispatch semantics, and `CallIndirect`'s operand as a table of the module's table list: the table of a
-    call site holds the `Pointer` records of the site's class, as the gate's reading gives it and `pairing` checks per
-    site, so a closure call enters exactly those, with the env word as the
+    call site holds the `Pointer` records of the site's class other than the function the site is in, as the gate's reading gives it and `pairing` checks per
+    site (`Dispatch::without`); the source side reads that function first (`SEnv::call_dyn`), so the code must test for it ahead of the
+    `call_indirect`, and a tail call found there is the loop's `Br` and takes no frame
+    (guard: `gate/tests/gate.rs#a_record_calling_its_own_class_is_guarded_and_pairs`); so a closure call enters exactly those, with the env word as the
     first word of the frame (guards: `machine/sim/tests.rs#call_dyn_finds_a_pointer_record_with_its_env_word`,
     `factorial_in_the_pointer_layout_is_proved`);
   - the statement builder (`machine/statement.rs`: the module fixpoint over

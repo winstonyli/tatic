@@ -25,6 +25,21 @@ fn a_non_tail_self_recursion_reaches_eval_depth_on_a_check_stack_thread() {
     });
 }
 
+/// A tail call through a closure that may be the caller takes no frame: the continuation `(lam (r) (k (add r 1)))` calls
+/// `k`, whose class holds it, in tail position, and the guard ahead of the `call_indirect` makes the own case the loop's
+/// jump (`lower_wat.rs`, `Dispatch::without`). Without the guard this trapped at about 2.8 million levels.
+#[test]
+fn a_tail_closure_call_that_may_be_the_caller_takes_no_frame() {
+    on_big_thread(|| {
+        let mut s = TermStore::new();
+        let h = crate::support::samples::source(&mut s, "(lam (x) ((rec f (n k) (if (le n 0) (k 0) (f (sub n 1) (lam (r) (k (add r 1)))))) x (lam (r) r)))");
+        let mut jit = JitEngine::new();
+        let n = 10_000_000i64;
+        assert_eq!(jit.apply(&s, h, &[n]), Ok(n));
+        assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0));
+    });
+}
+
 /// Regression pin: a diverging compiled recursion is still a `Trap`, not a process abort. It asserts no time bound.
 #[test]
 fn a_diverging_non_tail_recursion_still_traps() {

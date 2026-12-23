@@ -738,25 +738,30 @@ fn a_dropped_closure_call_is_rejected_by_pairing() {
     assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, _)), "{v:?} for {shown}");
 }
 
-/// A `Pointer` record whose body makes a closure call whose class holds its own position (`f f x`: `f` is handed itself and
-/// calls it): `callees` drops the own position from the code side's edges and `pairing` removes it from the source side's,
-/// so the two agree.
+/// A record whose body makes a closure call whose class holds its own position (`f f x`: `f` is handed itself and calls
+/// it) guards the call: the test and a jump back (a tail call) ahead of a `call_indirect` whose table is the class less
+/// the owner, which `pairing` wants. The class's own table in its place is refused.
 #[test]
-fn a_pointer_record_calling_its_own_class_pairs() {
-    let (s, h, frag) = uncompiled("(lam (x) (let (f (lam (g y) (if (lt y 1) 0 (g g (sub y 1))))) (f f x)))");
+fn a_record_calling_its_own_class_is_guarded_and_pairs() {
+    let src = "(lam (x) (let (f (lam (g y) (if (lt y 1) 0 (g g (sub y 1))))) (f f x)))";
+    let (s, h, frag) = uncompiled(src);
     let shown = format!("{:?}", frag.module);
-    let own = frag.records().iter().enumerate().any(|(p, r)| {
-        r.is_some_and(|r| {
-            let mut own = false;
-            tatic_wasm::machine::visit_ins(&r.code, &mut |i| {
-                own |= matches!(i, Ins::CallIndirect(t) if r.env == tatic_wasm::machine::EnvAccess::Pointer && frag.tables[*t].members.contains(&p))
-            });
-            own
-        })
+    let site = frag.records().iter().enumerate().find_map(|(p, r)| {
+        let (mut back, mut table) = (false, None);
+        tatic_wasm::machine::visit_ins(&(*r)?.code, &mut |i| match i {
+            Ins::Br => back = true,
+            Ins::CallIndirect(t) => table = Some(*t),
+            _ => {}
+        });
+        back.then_some((p, table?))
     });
-    assert!(own, "no Pointer record calls a class that holds it in {shown}");
+    let (p, t) = site.unwrap_or_else(|| panic!("no record jumps back ahead of a closure call in {shown}"));
+    assert!(!frag.tables[t].members.contains(&p), "table {t} holds its guarded owner {p} in {shown}");
+    assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "for {shown}");
+    let (s, h, mut frag) = uncompiled(src);
+    frag.tables[t].members.push(p);
     let v = gate_big(s, h, frag);
-    assert_eq!(v, Verdict::Accepted, "for {shown}");
+    assert!(matches!(&v, Verdict::Rejected(Layer::Pairing, _)), "{v:?} for {shown}");
 }
 
 /// `f (.. (f 1 3) ..) 3`, `depth` calls of `f` deep, where `f` returns one of two closures, so every call through its

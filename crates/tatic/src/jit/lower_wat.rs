@@ -246,16 +246,22 @@ impl FnCx {
 
 impl Lowering<'_> {
     /// The index of the table of the `k`th closure call of function `pos`, in emission order: the table holding its class
-    /// (`sites[pos][k]`), added on its first use. Past the classes it is table 0 and `short` is set (`lower` is then `Err(Bug)`).
+    /// (`sites[pos][k]`) less `pos` itself, which the call's guard answers (`guarded`), added on its first use. Past the classes it is
+    /// table 0 and `short` is set (`lower` is then `Err(Bug)`).
     fn table_of(&mut self, pos: usize, k: usize) -> usize {
-        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)) else {
+        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)).map(|c| c.without(pos)) else {
             self.short = true;
             return 0;
         };
-        self.tables.iter().position(|d| d == class).unwrap_or_else(|| {
-            self.tables.push(class.clone());
+        self.tables.iter().position(|d| *d == class).unwrap_or_else(|| {
+            self.tables.push(class);
             self.tables.len() - 1
         })
+    }
+
+    /// Whether the `k`th closure call of function `pos` has a class that holds `pos`: the call is guarded, `if the head is pos { call pos } else { call_indirect }`.
+    fn guarded(&self, pos: usize, k: usize) -> bool {
+        self.sites.get(pos).and_then(|s| s.get(k)).is_some_and(|d| d.members.contains(&pos))
     }
 
     /// A lowered function at module position `pos`: its record (width, env access, body); the printer derives the header.
@@ -328,14 +334,42 @@ impl Lowering<'_> {
                 w.push(Ins::get(h as i64));
                 w.push(Ins::konst(32));
                 w.push(Ins::row("shr_u"));
-                w.push(Ins::row("wrap"));
-                for a in args {
-                    self.node(cx, a, w);
+                // the head's calls are emitted, the arguments' come next: this call's class is the one after them
+                if !self.guarded(cx.pos, cx.calls.get() + args.iter().map(closure_calls).sum::<usize>()) {
+                    w.push(Ins::row("wrap"));
+                    for a in args {
+                        self.node(cx, a, w);
+                    }
+                    w.push(Ins::get(h as i64));
+                    w.push(Ins::row("wrap"));
+                    let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
+                    w.push(Ins::CallIndirect(t));
+                    cx.release(h);
+                    return;
                 }
+                // the class holds this function: the env half and the arguments go to scratch slots, then
+                // `if low(h) == own { temps; Call(own) } else { temps; call_indirect }`, the table the class less `own`
+                // (`Dispatch::without`); `loop_form` turns a tail `Call(own)` into `Set`s and `Br`, so the call takes no frame.
+                let temps: Vec<usize> = (0..=args.len()).map(|_| cx.take()).collect();
+                w.push(Ins::set(temps[0] as i64));
+                for (a, t) in args.iter().zip(&temps[1..]) {
+                    self.node(cx, a, w);
+                    w.push(Ins::set(*t as i64));
+                }
+                let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
                 w.push(Ins::get(h as i64));
                 w.push(Ins::row("wrap"));
-                let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
-                w.push(Ins::CallIndirect(t));
+                w.push(Ins::row("extend"));
+                w.push(Ins::konst(cx.pos as i64));
+                w.push(Ins::row("eq"));
+                // slot 0 of a `Pointer` record is an `i32`
+                let load: Vec<Ins> = temps.iter().enumerate().flat_map(|(i, t)| [Some(Ins::get(*t as i64)), (i == 0).then(|| Ins::row("wrap"))]).flatten().collect();
+                let then = [load.clone(), vec![Ins::Call(cx.pos)]].concat();
+                let els = [load, vec![Ins::get(h as i64), Ins::row("wrap"), Ins::CallIndirect(t)]].concat();
+                w.push(Ins::If(then, els));
+                for t in temps.iter().rev() {
+                    cx.release(*t);
+                }
                 cx.release(h);
             }
             Node::MakeClosure { f, env } => {
@@ -354,6 +388,11 @@ impl Lowering<'_> {
         w.push(Ins::row("or"));
     }
 
+}
+
+/// The closure calls in `n`, itself included: as many classes of the owner as its lowering uses.
+fn closure_calls(n: &Node) -> usize {
+    usize::from(matches!(n, Node::CallUnknown { .. })) + n.children().into_iter().map(closure_calls).sum::<usize>()
 }
 
 /// Reads `r`: a parameter is slot `env_len + li`; a capture is slot `k` of a `Direct` record, or a load at offset `8k`

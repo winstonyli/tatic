@@ -89,9 +89,12 @@ impl SEnv {
     /// the chain.
     pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], class: &Dispatch, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
         let kont = self.kont(c, k);
-        let set = class.members.as_slice();
+        // a class that holds the function itself is read own first, `(idx == own) (call own) (the chain over the class less own)`:
+        // the members are distinct, so the order is free, and the lowering guards every such site the same way (`Dispatch::without`)
+        let own = class.members.contains(&self.own).then_some(self.own);
+        let set: Vec<usize> = own.into_iter().chain(class.without(self.own).members).collect();
         let z = c.at(self.z);
-        dispatch_chain(c, set, z, &mut |c, p, rest| {
+        dispatch_chain(c, &set, z, &mut |c, p, rest| {
             let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
             xs.push(mu);
             xs.push(kont);

@@ -319,10 +319,10 @@ fn width_check(frag: &CompiledFragment, positions: &Positions) -> Result<(), Str
 /// calls are the positions the record's code calls, and each closure call's class is the table its `call_indirect` names.
 /// The static half: the positions of the source's known calls (`Reach::calls`) against the targets of the code's `Call`s,
 /// each without the record's own position (a self call). The dynamic half, per call site and not per owner: the owner's
-/// `k`th `call_indirect` in emission order names the table (`frag.tables[t]`, the machine's list) that is equal to the owner's `k`th class (`Reach::sites`), and the counts agree. So a statement built
+/// `k`th `call_indirect` in emission order names the table (`frag.tables[t]`, the machine's list) that is equal to the owner's `k`th class (`Reach::sites`) less the owner itself (`Dispatch::without`: the source reads the owner first, `SEnv::call_dyn`, so code that does not test for it ahead of the call proves nothing), and the counts agree. So a statement built
 /// from the sources is about the functions the code calls, and `SEnv::call` and `SEnv::call_dyn` find each callee. The
 /// widths are `width_check`'s. The table list is exactly the distinct classes the sites name: no table that no
-/// `call_indirect` names, and no two equal (the lowering numbers one table per distinct class). An empty class
+/// `call_indirect` names, and no two equal (the lowering numbers one table per distinct class less its owner). An empty class
 /// (an empty table, the sites' own) is a table like another.
 fn pairing(frag: &CompiledFragment, reach: &Reach) -> Result<(), String> {
     let (sources, records) = (frag.sources(), frag.records());
@@ -354,8 +354,9 @@ fn pairing(frag: &CompiledFragment, reach: &Reach) -> Result<(), String> {
         }
         for (k, (t, class)) in tables.iter().zip(classes).enumerate() {
             let Some(table) = frag.tables.get(*t) else { return Err(format!("position {p}, call {k}: table {t} is past the {} tables", frag.tables.len())) };
-            if table != class {
-                return Err(format!("position {p}, call {k}: table {t} is {table:?}, the source's class is {class:?}"));
+            // the owner is guarded out of its own calls' tables: the source reads it first (`SEnv::call_dyn`), the code tests it before the call
+            if *table != class.without(p) {
+                return Err(format!("position {p}, call {k}: table {t} is {table:?}, the source's class less the owner is {:?}", class.without(p)));
             }
             named.insert(*t);
         }
