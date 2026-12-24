@@ -1,0 +1,93 @@
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index ec4914c5..29003a66 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -161,9 +161,14 @@ impl JitEngine {
+     /// `verify` included.
+     pub fn apply(&mut self, terms: &TermStore, h: Hash, args: &[i64]) -> Result<i64, EvalError> {
+         if !self.has_wasm_room() {
+-            self.stats.interpreted += 1;
+-            return eval::apply_term(terms, h, args);
++            let need = self.wasm_stack + WASM_STACK_MARGIN + 64 * 1024;
++            return stacker::grow(need, || self.apply_with_room(terms, h, args));
+         }
++        self.apply_with_room(terms, h, args)
++    }
++
++    fn apply_with_room(&mut self, terms: &TermStore, h: Hash, args: &[i64]) -> Result<i64, EvalError> {
++        assert!(self.has_wasm_room(), "spike: no room on the grown segment");
+         let key = (h, args.len());
+         match self.cache.get(&key) {
+             Some(CacheEntry::Compiled(_)) => {
+diff --git a/crates/tatic/src/jit/stack_tests.rs b/crates/tatic/src/jit/stack_tests.rs
+index 6fc546bb..fd14591b 100644
+--- a/crates/tatic/src/jit/stack_tests.rs
++++ b/crates/tatic/src/jit/stack_tests.rs
+@@ -154,3 +154,67 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+         assert_eq!(jit.stats.compiled, 1);
+     });
+ }
++
++const CPS: &str = "(lam (x) ((rec f (n k) (if (le n 0) (k 0) (f (sub n 1) (lam (r) (k (add r 1)))))) x (lam (r) r)))";
++const DIVERGE: &str = "(rec f (n) (if (le n 987653) 0 (if (le n 987654) (add 1 (f n)) 0)))";
++
++fn spike_case(name: &str, src: &'static str, build_big: bool, first: i64, then: &'static [i64]) {
++    let build = move || {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, src);
++        (JitEngine::new(), s, h)
++    };
++    let (mut jit, s, h) = if build_big { on_big_thread(build) } else { on_small_thread(build) };
++    let t0 = std::time::Instant::now();
++    let out = on_small_thread(move || {
++        let mut out = vec![(first, jit.apply(&s, h, &[first]))];
++        for &n in then {
++            out.push((n, jit.apply(&s, h, &[n])));
++        }
++        (out, jit.stats.compiled, jit.stats.interpreted, jit.stats.cache_hits, jit.wasm_stack)
++    });
++    eprintln!("SPIKE {name} big_engine={build_big} {:?} in {:?}", out, t0.elapsed());
++}
++
++#[test] fn zz_spike_a_shallow() { spike_case("shallow", SELF_CALL, true, 10, &[100, 1000]); }
++#[test] fn zz_spike_b_deep() { spike_case("deep", SELF_CALL, true, 10, &[200_000, 3_000_000]); }
++#[test] fn zz_spike_c_diverge() { spike_case("diverge", DIVERGE, true, 5, &[987654, 5]); }
++#[test] fn zz_spike_d_cps() { spike_case("cps", CPS, true, 10, &[10_000_000]); }
++#[test] fn zz_spike_e_many() {
++    let (mut jit, s, h) = on_big_thread(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        (JitEngine::new(), s, h)
++    });
++    let r = on_small_thread(move || {
++        let t0 = std::time::Instant::now();
++        let mut sum = 0i64;
++        for i in 0..2000 { sum += jit.apply(&s, h, &[i % 50]).unwrap(); }
++        (sum, t0.elapsed())
++    });
++    eprintln!("SPIKE many 2000 calls {:?}", r);
++}
++#[test] fn zz_spike_f_many_big() {
++    on_big_thread(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let t0 = std::time::Instant::now();
++        let mut sum = 0i64;
++        for i in 0..2000 { sum += jit.apply(&s, h, &[i % 50]).unwrap(); }
++        eprintln!("SPIKE many-big 2000 calls {:?}", (sum, t0.elapsed()));
++    });
++}
++#[test] fn zz_spike_g_many_small_engine() {
++    on_small_thread(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let t0 = std::time::Instant::now();
++        let mut sum = 0i64;
++        for i in 0..2000 { sum += jit.apply(&s, h, &[i % 50]).unwrap(); }
++        eprintln!("SPIKE many-small-engine 2000 calls {:?} wasm_stack {}", (sum, t0.elapsed()), jit.wasm_stack);
++    });
++}

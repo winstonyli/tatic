@@ -1,0 +1,22 @@
+# m2 spike (2026-12-23, on 9b59ca33 with patches/m2_grown_stack_spike.patch; cargo's test profile (opt-level 1), affinity CFF, machine under load): a call from a 1 MiB thread run on a stacker segment of the engine's Wasm stack limit plus margin.
+# Each SPIKE line: the answers by argument, then compiled, interpreted, cache_hits and the engine's limit in bytes. Run 2026-12-23-m2-grown-stack:
+== zz_spike_a
+SPIKE shallow big_engine=true ([(10, Ok(10)), (100, Ok(100)), (1000, Ok(1000))], 1, 0, 3, 134201688) in 39.7992ms
+== zz_spike_b
+SPIKE deep big_engine=true ([(10, Ok(10)), (200000, Ok(200000)), (3000000, Ok(3000000))], 1, 0, 3, 134201768) in 240.2119ms
+== zz_spike_c
+SPIKE diverge big_engine=true ([(5, Ok(0)), (987654, Err(Trap)), (5, Ok(0))], 1, 0, 3, 134202184) in 3.2284482s
+== zz_spike_d
+SPIKE cps big_engine=true ([(10, Ok(10)), (10000000, Ok(10000000))], 1, 0, 2, 134201896) in 182.6381ms
+== zz_spike_e
+SPIKE many 2000 calls (49000, 2.6566788s)
+# Cost, 2000 shallow calls, three rounds (many: grown segment; many-big: a thread with room; many-small-engine: engine and call on a 1 MiB thread). Run 2026-12-23-m2-grown-stack-cost:
+SPIKE many 2000 calls (49000, 1.8011848s)
+SPIKE many-big 2000 calls (49000, 589.3µs)
+SPIKE many-small-engine 2000 calls (49000, 700.1µs) wasm_stack 524288
+SPIKE many 2000 calls (49000, 1.9089602s)
+SPIKE many-big 2000 calls (49000, 794.6µs)
+SPIKE many-small-engine 2000 calls (49000, 637.9µs) wasm_stack 524288
+SPIKE many 2000 calls (49000, 1.9830948s)
+SPIKE many-big 2000 calls (49000, 975.9µs)
+SPIKE many-small-engine 2000 calls (49000, 832.8µs) wasm_stack 524288

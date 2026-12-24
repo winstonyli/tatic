@@ -146,7 +146,7 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   little room. On a `CHECK_STACK` thread an exact self call that is not a tail call answers at 8,126,464 deep and
   traps at 8,388,608 (one probe, about 16 bytes a level; other shapes not measured), and a diverging one traps
   after about 1.4 s. `apply` from a thread with less room than the limit answers a trap before anything is cached
-  or run, compiled or not; an engine at the 512 KiB floor refuses no thread.
+  or run, compiled or not (until decision l1, which interprets that call: the last bullet); an engine at the 512 KiB floor counts every thread as having room.
 - **Recursion through a name reaches a million levels on a `CHECK_STACK` thread** (v3, 2026-12-21; 09cb2603 plus the own-name spike,
   `docs/superpowers/spikes/2026-12-21-k1-self-ref-on-main.patch`, run `2026-12-21-v3-namerec-depth2`, raw `docs/runs/2026-12-21/v3_depth_out.txt`, probe
   `docs/runs/2026-12-21/patches/v3_depth_probe.patch`, script `docs/runs/2026-12-21/scripts/v3_run.sh`; a coarse grid,
@@ -559,6 +559,42 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   the mutants, and the one with the arms swapped printed nothing there inside 300 s and was read in a second call that did not run the module, not recorded as a run): all
   114 are `Rejected`, and the unmutated lowering is `Accepted` on the six. The mutant that swaps the loads in both arms
   now changes the WAT; under it and the two one-arm swaps five of the six modules answer differently from `eval` (the sixth continuation is commutative). Each differs at a depth among the
-  engine's verification samples, so in the engine the samples would refuse them too: the run shows the gate refusing them alone, not that only the gate does. Not tried on these terms: the mutants of the source reading, and the loosened pairing.
+  engine's verification samples, so in the engine the samples would refuse them too: the run shows the gate refusing them alone, not that only the gate does. Not tried on these terms: the mutants of the source reading, and the loosened pairing (both tried in the next bullet).
   Not done: the allocator's timing (one 5 s sample by hand, not recorded, read 77% for the machine and 72% on each timing core; no
-  timed run was launched).
+  timed run was launched; a request made later was refused, next bullet).
+- **A short thread is interpreted; a grown stack worked in four spiked cases at about a millisecond a call; the trusted reading and the pairing hold on sites with several arguments** (decision l1, items m2 to m4,
+  2026-12-23; commit 9b59ca33; evidence in `docs/runs/2026-12-23/`).
+  A short thread (l1): `JitEngine::apply` from a thread with less room than the engine's Wasm stack limit is served by
+  `eval`, whatever the cache holds, counted as interpreted, and nothing is compiled or cached there
+  (`jit.rs#apply`; `stack_tests.rs#a_first_call_from_a_small_thread_is_interpreted_and_caches_nothing` and
+  `#an_installed_entry_is_not_entered_from_a_small_thread`, which failed with `Err(Trap)` against `Ok(10)` on the tree
+  before, run `2026-12-23-l1-red`, and pass after, run `2026-12-23-l1-green`, 177 passed). Its cost: `eval` recurses on the native stack with no depth test, so from
+  such a thread a deep recursion that is not a tail call ends the process where the trap was an answer. One probe
+  (cargo's test profile, which is opt-level 1 here, a 1 MiB thread, an engine built on a `CHECK_STACK` thread, the self-call that adds 1 a level; by hand, not
+  recorded) answered at depth 1000 and overflowed at 3000 (`PARKED.md`, "The interpreter overflows the native stack at depth, and a short thread now reaches it for a compiled term").
+  A grown stack (m2, spike, nothing kept; `patches/m2_grown_stack_spike.patch`, `m2_grown_stack.txt`; runs
+  `2026-12-23-m2-grown-stack` and `2026-12-23-m2-grown-stack-cost`): the short-room call run inside `stacker::grow` at
+  the limit plus the margin and 64 KiB. From a 1 MiB thread with an engine whose limit is 128 MiB, the first call compiles,
+  passes the gate and installs on the segment (compiled 1, interpreted 0); the self-call answers at 200,000 and 3
+  million levels; the diverging term answers `Err(Trap)` after about 3 s and the engine answers the next call; the
+  continuation-passing loop answers at 10 million. So wasmtime enters, traps and returns on a stacker segment on
+  Windows, in these four cases. The cost: 2000 calls at depths under 50 took 1.8 to 2.0 s in all on a grown segment (2.7 s in the first run) against 0.6
+  to 1.0 ms in all on a thread with room, 0.3 to 0.5 microseconds a call (three rounds, the test profile at opt-level 1, machine under load, wall time of one process each, no
+  lease): 0.90 to 0.99 ms a call. The cause is not isolated; a new segment of the engine's 128 MiB limit for each call is the inference, and the grown arm's loop also holds the first call's compile and gate (about 40 ms for three calls in the first case). Not tried: one segment kept
+  for the thread, a smaller limit, a release build, or the interpreter's time for the same calls.
+  The allocator's timing (m3): not done. One quiet-machine request was refused at 41% for the machine and 29% and 31%
+  on the timing cores (run `2026-12-23-m3-alloc-timed-1`); the two exes of `docs/runs/2026-12-23/scripts/e4_timed.sh` are no longer in the
+  session's scratch folder and were not rebuilt for a run that could not start.
+  The source reading and the pairing on sites with several arguments (m4; `m4_multiarg_src_mutants.txt`,
+  `docs/runs/2026-12-23/scripts/m4_matrix.sh`; run `2026-12-23-m4-multiarg-src-mutants`, the gate called alone on the six terms of k2, 38
+  configurations, 228 rows): each of the three source-reading mutants of `patches/f1_rt_mutants.patch` (the owner dropped, the owner last, the
+  whole class) against the built lowering is `Rejected` on all six, under the pairing as built and loosened. Under the
+  loosened pairing the built lowering stays `Accepted` on the six and the 19 lowering mutants stay `Rejected` on all
+  six (the one with the arms swapped did not return inside 120 s again and its verdict was read without running the
+  module). 24 rows are `Accepted`: the 6 of the built lowering under the loosened pairing, agreeing with `eval`; 6 of
+  the whole-class reading with the unguarded lowering over the whole table under the loosened pairing, which agree with
+  `eval` at the six depths (the coherent unguarded design, which takes a frame a call); and 12 of the reading without
+  the owner with the unguarded lowering over the table less the owner, under either pairing, which answer `Err(Trap)`
+  at depths 2, 3, 7 and 1000 where `eval` answers, and no other value at the six depths. As on the one-argument terms, a wrong module is accepted
+  only with the trusted reading itself changed to match it. Not recorded: which check refuses each rejected row.
+  The suite of tatic and tatic-wasm at 9b59ca33: 538 passed, 0 failed (run `2026-12-23-l1-suite`, ignored tests not run; two comment lines of `jit.rs` changed after it).

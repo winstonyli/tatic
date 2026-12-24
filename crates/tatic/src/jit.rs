@@ -98,6 +98,7 @@ pub(crate) enum CacheEntry {
 pub struct Stats {
     pub compiled: u64,
     pub cache_hits: u64,
+    /// Calls `eval` answered: a decline entry's, and any call from a thread without room for the Wasm stack limit.
     pub interpreted: u64,
     pub verification_failures: u64,
     /// Terms that compiled and passed `verify()` but were declined
@@ -158,7 +159,8 @@ impl JitEngine {
     /// the stack of the thread that built the engine, see `new`). A call from a
     /// thread with less room than the engine's limit is interpreted, whatever the
     /// cache holds, and caches nothing: no Wasm is entered there, the samples of
-    /// `verify` included.
+    /// `verify` included. An engine at the floor limit counts every thread as
+    /// having room (`has_wasm_room`), as wasmtime's default does.
     pub fn apply(&mut self, terms: &TermStore, h: Hash, args: &[i64]) -> Result<i64, EvalError> {
         if !self.has_wasm_room() {
             self.stats.interpreted += 1;

@@ -263,11 +263,13 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   that is not a tail call ends the process at depth (a stack overflow, not an `Err`). Every interpreted call could
   always do this. Since decision l1 `JitEngine::apply` interprets every call from a thread with less room than the
   engine's Wasm stack limit, where it answered a trap, so a term that is installed, and traps at depth on a thread with
-  room, ends the process from a short thread instead. One probe (debug build, a 1 MiB thread, the engine built on a
+  room, ends the process from a short thread, where the call answered `Err(Trap)`. One probe (cargo's test profile, opt-level 1, a 1 MiB thread, the engine built on a
   `CHECK_STACK` thread, `(rec f (n) (if (le n 0) 0 (add 1 (f (sub n 1)))))`; run by hand, not recorded) answered at
-  depth 1000 and overflowed at 3000. Candidates, neither built: `eval` answers `Trap` when the thread's remaining
+  depth 1000 and overflowed at 3000. Candidates, neither kept: `eval` answers `Trap` when the thread's remaining
   stack is under a margin, one rule for every interpreted call; or the call runs on a grown stack segment and no
-  thread is short. Why parked: l1 is the decision (user, 2026-12-23) and this was its stated cost; `eval` is the
+  thread is short (spiked on four terms: it worked from a 1 MiB thread, at about 1 ms a call for the self-call;
+  `docs/tier-cycle/`, "The applied entry (2026-12-21)", its bullet "A short thread is interpreted; a grown stack
+  worked in four spiked cases at about a millisecond a call"). Why parked: l1 is the decision (user, 2026-12-23) and this was its stated cost; `eval` is the
   reference `verify` and the gate's samples compare against, so a change to what it answers is the user's. Trigger: a
   caller that must survive an interpreted call past a few thousand levels, or an engine shared with threads of default
   stack that are given deep arguments. Evidence: `crates/tatic/src/lang/eval.rs#eval`, `crates/tatic/src/jit.rs#apply`,
