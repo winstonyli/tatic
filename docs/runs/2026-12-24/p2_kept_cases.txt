@@ -1,0 +1,40 @@
+# p2 spike (2026-12-24, on deb468f6 with patches/p2_probe.patch, which holds o_probe.patch; cargo's test profile at opt-level 1, affinity CFF, machine under load, no lease): the kept segment's untried cases on a 1 MiB thread, and two rival designs. Script scripts/p2_run.sh. Run 2026-12-24-p2-kept-cases-2 (all nine cases; run 2026-12-24-p2-kept-cases held the first seven, with the same answers).
+# a: doubling(13), over the gate's work budget, first called on the segment. b, c: a panic caught on the segment, and one caught there and raised again on the caller's stack. d: the segment's pages after the thread ends, the fiber left or deleted. e: a thread that is already a fiber. f: commit of the process. g: what stacker and the kernel read for room on the segment. h: a scoped thread of the segment's size for each call. i: an empty round trip to a kept worker thread over two channels.
+== zz_p2_a
+P2 workcap got=Ok(24576) again=Ok(24576) eval=Ok(24576) stats=Stats { compiled: 0, cache_hits: 0, interpreted: 2, verification_failures: 0, declined_no_universal_proof: 1, declined_ill_typed: 0 } segment_switches=0 in 470.2496ms
+rc=0
+== zz_p2_b
+thread '<unnamed>' (96452) panicked at crates\tatic\src\jit\stack_tests.rs:379:118:
+P2 panic caught on the segment: true, the segment answers after: 7
+rc=0
+== zz_p2_c
+thread '<unnamed>' (79780) panicked at crates\tatic\src\jit\stack_tests.rs:388:102:
+P2 panic relayed to the caller's stack: Some("relayed"), the segment answers after: 7
+rc=0
+== zz_p2_d
+P2 exit close=false: the segment's page state 0x1000 while alive, 0x1000 after the thread ended (0x10000 is free)
+P2 exit close=true: the segment's page state 0x1000 while alive, 0x10000 after the thread ended (0x10000 is free)
+P2 exit commit MB: start 65.4, after 200 threads leaving the fiber 69.8, after 200 closing it 69.8
+rc=0
+== zz_p2_e
+P2 already a fiber: ConvertThreadToFiber null inside stacker::grow = true, a segment made there answers 42; stacker::grow inside the segment answers 20005; stacker::grow after it 9
+rc=0
+== zz_p2_f
+P2 commit MB inside a stacker::grow of the same size: 195.2
+P2 commit MB: before 65.4, segment made 65.5, after a shallow call 67.0, after 3 million levels 112.6, closed 66.7
+rc=0
+== zz_p2_g
+P2 floors: on the thread sp=0x931c9ffb48 stacker_remaining=Some(1018240) check_room=false; on the segment sp=0x9324a7fbcf stacker_remaining=Some(135760544) check_room=true (segment above the thread's stack)
+rc=0
+== zz_p2_h
+P2 many-scoped-thread round 0 2000 calls sum 49000 202.5319ms first=Ok(10) deep=Ok(3000000) compiled=1 interpreted=0
+P2 many-scoped-thread round 1 2000 calls sum 49000 197.0188ms first=Ok(10) deep=Ok(3000000) compiled=1 interpreted=0
+P2 many-scoped-thread round 2 2000 calls sum 49000 199.9994ms first=Ok(10) deep=Ok(3000000) compiled=1 interpreted=0
+thread '<unnamed>' (60604) panicked at crates\tatic\src\jit\stack_tests.rs:468:178:
+P2 scoped-thread panic relayed by join: Some("from the thread")
+rc=0
+== zz_p2_i
+P2 worker round trip round 0 2000 empty calls sum 2001000 3.1482ms
+P2 worker round trip round 1 2000 empty calls sum 2001000 2.5781ms
+P2 worker round trip round 2 2000 empty calls sum 2001000 2.5335ms
+rc=0

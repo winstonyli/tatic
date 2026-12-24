@@ -614,7 +614,7 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   128 MiB of the grown-stack spike: about two thirds of that spike's 0.9 to 1.0 ms a call, measured in another run, the rest unexplained. Not tried: a
   panic or the gate's unwind at its work cap crossing the fiber, a term whose compile or gate recurses deeply on the fiber (the terms are small, and deep checks run on `CHECK_STACK`), the thread's exit with the fiber alive, a thread that is
   already a fiber or calls again from inside the segment, more than one thread, two engines of
-  different limits on one thread, a smaller limit, the memory a kept 128 MiB reservation commits, any platform but Windows, a release build. The spike enters past the room check by a
+  different limits on one thread, a smaller limit, the memory a kept 128 MiB reservation commits, any platform but Windows, a release build (the panic, the work cap, the thread's exit, a thread that is a fiber and the commit are tried in the next bullet). The spike enters past the room check by a
   door added for it (`call_with_room_for_spike` in the patch), since `stacker::remaining_stack` reads a limit that only `stacker::grow` sets (read in stacker's source, not run): a built version needs the
   room check to know the segment.
   The refusing check (o4; `o4_refusing_check.txt`, `docs/runs/2026-12-24/scripts/o4_matrix.sh`; run `2026-12-24-o4-refusing-check`): the
@@ -629,4 +629,42 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   The allocator's timing (o2): still not done. The two exes were rebuilt (run `2026-12-24-o2-build`, scripts `docs/runs/2026-12-24/scripts/o2_build_both.sh` and `o2_build.sh`, which name the session's scratch paths; kept with
   their source in that run's folder, while `docs/runs/2026-12-23/scripts/e4_timed.sh` reads them from the session's
   scratch folder), and three quiet-machine requests were refused at 34%, 47% and 49% for the machine with the timing
-  cores at 14 to 38% (runs `2026-12-24-o2-alloc-timed-1` to `-3`).
+  cores at 14 to 38% (runs `2026-12-24-o2-alloc-timed-1` to `-3`; a later request was admitted, next bullet).
+- **The kept segment passes seven more cases and needs four things on Windows; two thread designs rival it; the allocator's change does not show in medians on a quiet machine** (decision n2, items p2 and p3,
+  2026-12-24, spikes on deb468f6, nothing kept; evidence in `docs/runs/2026-12-24/`). The user chose the kept segment
+  (n2, in the session; recorded here and in `PARKED.md`) over a depth test in `eval`; it is not built, its home and shape being open (below).
+  Seven cases (p2; `p2_kept_cases.txt`, `patches/p2_probe.patch`, which also carries the mutant switches of the bullet before, inert here, `docs/runs/2026-12-24/scripts/p2_run.sh`; run
+  `2026-12-24-p2-kept-cases-2`, and `2026-12-24-p2-kept-cases` for the first seven, with the same answers), each from a 1 MiB thread on the
+  fiber of the bullet before. The gate's stop at its work cap: `doubling(13)`, which a test pins over the budget, first called on the segment is declined
+  once for no proof, answers as `eval` both times and is interpreted on the second call from the cached decline (the reason string was not printed; that the kernel's unwind is caught where it is
+  raised, on the segment, is `within_work`'s code, not something the probe saw). A panic caught on the segment leaves it usable; one caught there and raised again on the
+  caller's stack arrives with its payload, and the segment answers after. A thread that ends with the fiber alive:
+  the page probed stays committed, and is free when the fiber was deleted first; 200 such threads added 4.4 MiB of
+  commit against none for 200 that delete it (the reservation was not measured; presumably 128.5 MiB each stays). On a thread that is already a fiber (inside `stacker::grow`)
+  `ConvertThreadToFiber` answers null, a segment made from the current fiber answers, and `stacker::grow` runs inside
+  a segment and after it. Commit: making the segment adds 0.1 MiB, a call of 3 million levels leaves 46 MiB committed over the closed baseline
+  until the fiber is deleted, and one `stacker::grow` of that size commits about 128 MiB. What reads the room: on the
+  segment `stacker::remaining_stack` answered 129.5 MiB against a segment of 128.5, and the kernel's
+  `has_check_room` answered true: both measure against the thread's own limit, learned before the segment, and the segment happened to lie above
+  the thread's stack; below it both would read no room, and above it a recursion can run off the segment's end unwarned. So a built segment on Windows needs four things the spike does not have: the fiber deleted when the thread
+  ends (and a choice about converting the thread back); the current fiber taken where the thread already is one; a panic caught on the segment and raised again off
+  it, which is a `catch_unwind` outside test code (`scripts/check/catch_unwind_check.sh`: a catch that re-raises is what its list admits, and the list only shrinks, so an exception to that rule), or
+  a guard at the fiber's entry that aborts; and the kernel's floor (`crates/tatic-kernel/src/stack.rs`) and the engine's room check told of the
+  segment, with the thread's own limit learned first (`stack.rs#learn_floor`), stacker having no way to be told. Elsewhere than Windows nothing was tried. Still untried from the bullet before: a deep compile or gate on the
+  segment, more than one thread, two engines of different limits, a smaller limit, a release build.
+  Two rivals (three rounds each, cargo's test profile at opt-level 1,
+  under load, no lease). A scoped thread of the segment's size for each call, timed as the kept segment was (2000 calls at depths under 50): 197 to 203 ms, about 100
+  microseconds a call; the call compiles and runs on the thread, answers at 3 million levels, and a panic comes back through `join`, which built code would raise again with no
+  `catch_unwind`, in safe code. A kept worker thread: 2000 empty round trips over two channels take 2.5 to 3.1 ms,
+  1.3 to 1.6 microseconds a trip; that is the trip alone, with no engine call, no depth, no panic and no engine or store lent across it, all untried. On a thread of its own the
+  limits stacker and the kernel read are the thread's, and its stack goes when it ends. Against these: a third of a
+  microsecond on the kept fiber or a thread with room, and 10 to 14 interpreted.
+  The allocator's timing (p3; `p3_analysis_run6.txt`, raw `p3_times_run6.txt`; run `2026-12-24-p3-alloc-timed-6`,
+  admitted at 20.6% for the machine and 2.4% and 2.7% on the timing cores, after five requests refused at 17 to 41%,
+  two of them, at 17% and 25.5%, for the first timing core alone at 5.3% and 6.0%; runs `2026-12-24-p3-alloc-timed-1` to `-5`): the alternation of e4, 12 repetitions of 5 applies an arm at 20 million
+  iterations. The rebuilt exes are named the other way round from their trees' order (the one named old is 254d0428, with the
+  allocator's change; the one named new is 4fade830, before it; checked by the allocator's text in each exe), so the file's signs are reversed; read the right way,
+  the tree with the change against the tree before it differs by -0.2% on medians (+0.6% without each process's first
+  apply), +1.5% on bests and +0.2% on paired medians, with single pairs from -2.7 to +6.2%, and the two halves of one
+  arm differ by 3.2 and 3.5% on medians and 0.3 and 2.1% on bests, at medians of 5.8 to 5.9 ns an iteration (5.3 to 8.1 over all applies). On medians no difference is detectable: the 1.7% the count gives is under the spread between halves. The bests differ by about what the count gives, with one arm's halves 0.3% apart and the other's 2.1%, so they do not settle it either way. The
+  two exes differ by all of b9a94796's allocator (the declared maximum, the space-left test, the trap on a refused grow) and by nothing else in a release build.

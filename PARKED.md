@@ -271,7 +271,8 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `docs/tier-cycle/`, "The applied entry (2026-12-21)", its bullet "A short thread is interpreted; a grown stack
   worked in four spiked cases at about a millisecond a call"; with one segment kept for the thread the same four
   cases answered at the speed of a thread with room, 31 to 43 times the interpreter's on shallow calls, its
-  bullet "One kept segment runs a short thread's calls at the speed of a thread with room; the walk refuses most of the mutants"). Why parked: l1 is the decision (user, 2026-12-23) and this was its stated cost; `eval` is the
+  bullet "One kept segment runs a short thread's calls at the speed of a thread with room; the walk refuses most of the mutants"). The user chose the kept segment (n2, 2026-12-24); it is not built, its home and shape
+  being open, and what a built one needs, with two thread designs that rival it, is in that section's bullet "The kept segment passes seven more cases and needs four things on Windows". Why parked: l1 is the decision (user, 2026-12-23) and this was its stated cost; `eval` is the
   reference `verify` and the gate's samples compare against, so a change to what it answers is the user's. Trigger: a
   caller that must survive an interpreted call past a few thousand levels, or an engine shared with threads of default
   stack that are given deep arguments. Evidence: `crates/tatic/src/lang/eval.rs#eval`, `crates/tatic/src/jit.rs#apply`,

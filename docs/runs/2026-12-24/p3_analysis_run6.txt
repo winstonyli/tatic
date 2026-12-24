@@ -1,0 +1,17 @@
+# p3: the e4 timed alternation (docs/runs/2026-12-23/scripts/e4_timed.sh 12 20000000 5) admitted by the quiet-machine check, run 2026-12-24-p3-alloc-timed-6. ARM LABELS ARE SWAPPED against e4: here the exe named old is 254d0428 (the allocator's test present) and the exe named new is 4fade830 (before it), as scripts/o2_build_both.sh built them. So the allocator's test costs old minus new: the signs of the new-old lines below are reversed.
+old: n=60 best=5.416 median=5.855 max=8.110 ns/iter
+old first half: n=30 best=5.416 median=5.820 max=8.110 ns/iter
+old second half: n=30 best=5.532 median=6.024 max=7.707 ns/iter
+  old A/A spread: best 2.14%  median 3.51%
+  old warm(n>=1): best=5.416 median=5.807
+new: n=60 best=5.335 median=5.868 max=7.922 ns/iter
+new first half: n=30 best=5.335 median=5.801 max=7.580 ns/iter
+new second half: n=30 best=5.352 median=5.984 max=7.922 ns/iter
+  new A/A spread: best 0.34%  median 3.15%
+  new warm(n>=1): best=5.335 median=5.771
+best all: new-old = -0.081 ns/iter = -1.50%
+best warm: new-old = -0.081 ns/iter = -1.50%
+median all: new-old = +0.013 ns/iter = +0.22%
+median warm: new-old = -0.035 ns/iter = -0.61%
+paired per-rep median diff % : +2.7 -1.2 -0.2 -2.8 -3.1 -0.1 +0.6 +2.7 +2.4 +1.9 -5.8 -5.3
+paired median -0.16%  new faster in 7/12 reps
