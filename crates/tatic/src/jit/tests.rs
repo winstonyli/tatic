@@ -39,9 +39,8 @@ fn a_closure_of_the_wrong_arity_off_the_samples_installs_nested() {
     // at 777 (this pin used to assert the trap, then a compile from the `Rec` expansion).
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_some());
     let frag = compiled_nested(&s, h);
-    let mut raw = JitEngine::new();
-    let (_module, f, hp) = raw.instantiate(&frag.wat()).unwrap();
-    assert_eq!(raw.invoke(f, hp, &[777]), eval::apply_term(&s, h, &[777]));
+    let raw = JitEngine::new();
+    assert_eq!(raw.instantiate(&frag.wat()).unwrap().invoke(&[777]), eval::apply_term(&s, h, &[777]));
     let mut jit = JitEngine::new();
     for n in [0, 1, 776, 777, 778] {
         assert_eq!(jit.apply(&s, h, &[n]), eval::apply_term(&s, h, &[n]), "n={n}");
@@ -206,6 +205,36 @@ fn a_term_too_big_as_a_tree_is_interpreted() {
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[3]).unwrap(), 3 << 16);
     assert_eq!((jit.stats.compiled, jit.stats.interpreted), (0, 1));
+}
+
+#[test]
+#[should_panic(expected = "wrong store")]
+fn each_installed_entry_has_a_store_of_its_own() {
+    // wasmtime panics on a function called with a store that does not own it, the one way it shows ownership.
+    let mut s = TermStore::new();
+    let mut jit = JitEngine::new();
+    let tops = [0, 1].map(|i| source(&mut s, &format!("(lam (x) (add x {i}))")));
+    for top in tops {
+        jit.apply(&s, top, &[1]).unwrap();
+    }
+    let [Some(CacheEntry::Compiled(a)), Some(CacheEntry::Compiled(mut b))] = tops.map(|top| jit.cache.remove(&(top, 1))) else {
+        panic!("both terms install");
+    };
+    let _ = a.func.call(&mut b.store, &[wasmtime::Val::I64(1)], &mut [wasmtime::Val::I64(0)]);
+}
+
+#[test]
+#[ignore = "about a minute: 10001 installs. Run with --ignored after a change to how an entry is instantiated"]
+fn an_engine_installs_more_entries_than_one_store_holds_instances() {
+    // wasmtime allows a store 10000 instances. Each entry owns its store, so the entries of an engine are not counted
+    // against that, and none is refused as if its proof had failed.
+    let mut s = TermStore::new();
+    let mut jit = JitEngine::new();
+    for i in 0..10_001i64 {
+        let top = source(&mut s, &format!("(lam (x) (add x {i}))"));
+        assert_eq!(jit.apply(&s, top, &[1]).unwrap(), 1 + i);
+    }
+    assert_eq!((jit.stats.compiled, jit.stats.verification_failures), (10_001, 0));
 }
 
 #[test]

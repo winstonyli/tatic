@@ -63,20 +63,24 @@ use crate::lang::term::{Hash, TermStore};
 // alone was 4.6 of a 15.5 ms cold-call total (docs/related-work/ §71).
 const SAMPLE_ARGS: &[i64] = &[0, 1, 2, 3, 5, -1, -3, 7, 12];
 
+/// A module instantiated in a store of its own: dropping it frees the instance, so a refused candidate leaves nothing
+/// behind and an engine's entries are not counted against one store's limits (10000 instances, tables and memories).
+pub(crate) struct Installed {
+    /// Owns the instance, and through it the module behind `func`.
+    store: Store<()>,
+    func: wasmtime::Func,
+    /// The exported `"hp"` global (`compile::CompiledFragment`'s
+    /// `needs_hp_reset` docs), for a fragment with at least one
+    /// capturing closure -- `invoke` resets it to `0` before every
+    /// call, since this same compiled instance is reused across many
+    /// separate calls (that's the whole point of this cache), and
+    /// the bump allocator itself never reclaims anything. `None` for
+    /// a fragment with no capturing closures at all.
+    hp_global: Option<wasmtime::Global>,
+}
+
 pub(crate) enum CacheEntry {
-    Compiled {
-        func: wasmtime::Func,
-        // Kept alive only so the module backing `func` isn't dropped.
-        _module: Module,
-        /// The exported `"hp"` global (`compile::CompiledFragment`'s
-        /// `needs_hp_reset` docs), for a fragment with at least one
-        /// capturing closure -- `invoke` resets it to `0` before every
-        /// call, since this same compiled instance is reused across many
-        /// separate calls (that's the whole point of this cache), and
-        /// the bump allocator itself never reclaims anything. `None` for
-        /// a fragment with no capturing closures at all.
-        hp_global: Option<wasmtime::Global>,
-    },
+    Compiled(Installed),
     NotCompilable,
     /// Compiled, but not simply typed as `Int -> ... -> Int`
     /// (`typing::well_typed`). Compiled code can't tell an `Int` from a
@@ -109,7 +113,6 @@ pub struct Stats {
 
 pub struct JitEngine {
     engine: Engine,
-    rt: Store<()>,
     /// The engine's `max_wasm_stack` (see `new`); `apply` refuses a call from a thread with less room.
     wasm_stack: usize,
     /// Every outcome is a fact about a term at a call count (`compile::compile_specialised`), so the key is both.
@@ -133,10 +136,8 @@ impl JitEngine {
         // wasmtime rejects `max_wasm_stack` above `async_stack_size` (default 2 MiB; sync calls never use that stack).
         config.max_wasm_stack(wasm_stack).async_stack_size(wasm_stack + 2 * 1024 * 1024);
         let engine = Engine::new(&config).expect("a nonzero max_wasm_stack below async_stack_size is a valid config");
-        let rt = Store::new(&engine, ());
         JitEngine {
             engine,
-            rt,
             wasm_stack,
             cache: HashMap::new(),
             stats: Stats::default(),
@@ -163,7 +164,7 @@ impl JitEngine {
         }
         let key = (h, args.len());
         match self.cache.get(&key) {
-            Some(CacheEntry::Compiled { .. }) => {
+            Some(CacheEntry::Compiled(_)) => {
                 self.stats.cache_hits += 1;
                 self.call_compiled(key, args)
             }
@@ -235,12 +236,12 @@ impl JitEngine {
 
         // A module the engine refuses is a compiler bug like a `Rejected` one, and counted with it: the gate's shape
         // check has no `i32` kind, so it can accept a module that is not valid wasm (`PARKED.md`), and this is where that shows.
-        let Some((module, func, hp_global)) = self.instantiate(&frag.wat()) else {
+        let Some(mut installed) = self.instantiate(&frag.wat()) else {
             return Err(CacheEntry::FailedVerification);
         };
-        debug_assert_eq!(hp_global.is_some(), frag.needs_hp_reset, "compile.rs's export and needs_hp_reset flag should always agree");
+        debug_assert_eq!(installed.hp_global.is_some(), frag.needs_hp_reset, "compile.rs's export and needs_hp_reset flag should always agree");
 
-        if !self.verify(terms, h, func, hp_global, nargs) {
+        if !Self::verify(terms, h, &mut installed, nargs) {
             return Err(CacheEntry::FailedVerification);
         }
         // The kernel theorems are about the term that was compiled, `term`: `applied(h, n)` or a rewrite of it, whose
@@ -254,7 +255,7 @@ impl JitEngine {
         // ever covered, so only a theorem covering every input earns
         // installation (`prove_install`).
         Self::prove_install(proof_store, proof_term, &frag, typed)?;
-        self.cache.insert((h, nargs), CacheEntry::Compiled { func, _module: module, hp_global });
+        self.cache.insert((h, nargs), CacheEntry::Compiled(installed));
         self.stats.compiled += 1;
         Ok(())
     }
@@ -279,10 +280,10 @@ impl JitEngine {
     /// Run the compiled candidate against the interpreter (reference
     /// semantics) on a battery of sample inputs and confirm they agree.
     /// This is the "found to be equivalent" check.
-    fn verify(&mut self, terms: &TermStore, h: Hash, func: wasmtime::Func, hp_global: Option<wasmtime::Global>, arity: usize) -> bool {
+    fn verify(terms: &TermStore, h: Hash, installed: &mut Installed, arity: usize) -> bool {
         for sample in sample_arg_vectors(arity) {
             let interpreted = eval::apply_term(terms, h, &sample);
-            let compiled = self.invoke(func, hp_global, &sample);
+            let compiled = installed.invoke(&sample);
             let agree = match (interpreted, compiled) {
                 (Ok(a), Ok(b)) => a == b,
                 (Err(_), Err(_)) => true, // both error/trap: agree they're undefined here
@@ -299,26 +300,37 @@ impl JitEngine {
     /// equivalence theorem covering *every* input (the gate's `Accepted`).
     /// `false` for anything not yet compiled, not compilable, or declined, at that count.
     pub fn is_kernel_verified(&self, h: Hash, n: usize) -> bool {
-        matches!(self.cache.get(&(h, n)), Some(CacheEntry::Compiled { .. }))
+        matches!(self.cache.get(&(h, n)), Some(CacheEntry::Compiled(_)))
     }
 
     fn call_compiled(&mut self, key: (Hash, usize), args: &[i64]) -> Result<i64, EvalError> {
-        let Some(CacheEntry::Compiled { func, hp_global, .. }) = self.cache.get(&key) else {
+        let Some(CacheEntry::Compiled(installed)) = self.cache.get_mut(&key) else {
             unreachable!("call_compiled invoked without a compiled cache entry");
         };
-        let (func, hp_global) = (*func, *hp_global);
-        self.invoke(func, hp_global, args)
+        installed.invoke(args)
     }
 
+    fn instantiate(&self, wat: &str) -> Option<Installed> {
+        let bytes = wat::parse_str(wat).ok()?;
+        let module = Module::new(&self.engine, &bytes).ok()?;
+        let mut store = Store::new(&self.engine, ());
+        let instance = Instance::new(&mut store, &module, &[]).ok()?;
+        let func = instance.get_func(&mut store, "f")?;
+        let hp_global = instance.get_global(&mut store, "hp");
+        Some(Installed { store, func, hp_global })
+    }
+}
+
+impl Installed {
     /// Calls `func`, first resetting `hp_global` to `0` if present (see
-    /// `CacheEntry::Compiled::hp_global`'s docs) -- every call site goes
+    /// `Installed::hp_global`'s docs) -- every call site goes
     /// through here (both `verify`'s own sample calls and every real,
     /// cached call `call_compiled` makes), so every actual invocation of
     /// a compiled function gets a fresh bump allocator regardless of how
     /// many times this same instance has been called before.
-    fn invoke(&mut self, func: wasmtime::Func, hp_global: Option<wasmtime::Global>, args: &[i64]) -> Result<i64, EvalError> {
-        if let Some(hp) = hp_global {
-            hp.set(&mut self.rt, Val::I32(0)).expect("hp is always a mutable i32 global when exported");
+    fn invoke(&mut self, args: &[i64]) -> Result<i64, EvalError> {
+        if let Some(hp) = self.hp_global {
+            hp.set(&mut self.store, Val::I32(0)).expect("hp is always a mutable i32 global when exported");
         }
         // `Val` is `Copy`, so the common case (every combinator arity this
         // project's own demo/bench/test corpus ever reaches is well under
@@ -337,21 +349,12 @@ impl JitEngine {
             &heap_buf
         };
         let mut results = [Val::I64(0)];
-        func.call(&mut self.rt, wargs, &mut results)
+        self.func.call(&mut self.store, wargs, &mut results)
             .map_err(|_| EvalError::Trap)?;
         match results[0] {
             Val::I64(n) => Ok(n),
             _ => Err(EvalError::TypeError),
         }
-    }
-
-    fn instantiate(&mut self, wat: &str) -> Option<(Module, wasmtime::Func, Option<wasmtime::Global>)> {
-        let bytes = wat::parse_str(wat).ok()?;
-        let module = Module::new(&self.engine, &bytes).ok()?;
-        let instance = Instance::new(&mut self.rt, &module, &[]).ok()?;
-        let func = instance.get_func(&mut self.rt, "f")?;
-        let hp_global = instance.get_global(&mut self.rt, "hp");
-        Some((module, func, hp_global))
     }
 }
 
