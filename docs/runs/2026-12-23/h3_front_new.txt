@@ -1,0 +1,19 @@
+   Compiling tatic v0.15.0 (C:\Users\Winston Li\Documents\GitHub\tatic\.claude\worktrees\wf_12320143-b21-5\crates\tatic)
+    Finished `release` profile [optimized] target(s) in 3m 31s
+     Running unittests src\lib.rs (C:\Users\Winston Li\AppData\Local/cargo-targets/tatic-g-h3\release\build\tatic/3fbb0dc036e04383\out\tatic-3fbb0dc036e04383.exe)
+
+running 1 test
+test jit::stack_tests::h3_probe ... H3 b21 compiled tables=42 call_indirect=42 gate=Accepted work=1481631 funcs=66 | apply=Ok(22365) eval=Ok(22365) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+H3 b22 compiled tables=44 call_indirect=44 gate=Accepted work=1571282 funcs=69 | apply=Ok(23496) eval=Ok(23496) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+H3 b23 compiled tables=46 call_indirect=46 gate=Accepted work=1684906 funcs=72 | apply=Ok(24633) eval=Ok(24633) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+H3 b24 compiled tables=48 call_indirect=48 gate=Accepted work=1779431 funcs=75 | apply=Ok(25776) eval=Ok(25776) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+H3 b25 compiled tables=50 call_indirect=50 gate=Accepted work=1899535 funcs=78 | apply=Ok(26925) eval=Ok(26925) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+H3 b26 compiled tables=52 call_indirect=52 gate=Accepted work=1999527 funcs=81 | apply=Ok(28080) eval=Ok(28080) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+H3 b27 compiled tables=54 call_indirect=54 gate=NotCovered(over the work budget of 2097152) work=2097153 funcs=84 | apply=Ok(29241) eval=Ok(29241) stats compiled=0 interp=1 vf=0 nouniv=1 illtyped=0
+H3 b28 compiled tables=56 call_indirect=56 gate=NotCovered(over the work budget of 2097152) work=2097153 funcs=87 | apply=Ok(30408) eval=Ok(30408) stats compiled=0 interp=1 vf=0 nouniv=1 illtyped=0
+H3 b29 compiled tables=58 call_indirect=58 gate=NotCovered(over the work budget of 2097152) work=2097153 funcs=90 | apply=Ok(31581) eval=Ok(31581) stats compiled=0 interp=1 vf=0 nouniv=1 illtyped=0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 447 filtered out; finished in 35.46s
+
+exit 0

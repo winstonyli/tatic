@@ -1,0 +1,17 @@
+
+running 1 test
+test jit::rl_probe::rl_lower_cost ... RLC n=500 guarded=false lower_best_us=180
+RLC n=500 guarded=true lower_best_us=139
+RLC n=1000 guarded=false lower_best_us=573
+RLC n=1000 guarded=true lower_best_us=422
+RLC n=2000 guarded=false lower_best_us=1301
+RLC n=2000 guarded=true lower_best_us=594
+RLC n=4000 guarded=false lower_best_us=2344
+RLC n=4000 guarded=true lower_best_us=973
+RLC n=8000 guarded=false lower_best_us=7041
+RLC n=8000 guarded=true lower_best_us=3636
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 447 filtered out; finished in 0.16s
+
+exit 0

@@ -1,0 +1,17 @@
+    Finished `release` profile [optimized] target(s) in 2.67s
+     Running unittests src\lib.rs (C:\Users\Winston Li\AppData\Local/cargo-targets/tatic-g-h3\release\build\tatic/3fbb0dc036e04383\out\tatic-3fbb0dc036e04383.exe)
+
+running 1 test
+test jit::stack_tests::h3_probe ... H3 b30 compiled tables=60 call_indirect=60 gate=NotCovered(over the work budget of 2097152) work=2097153 funcs=93 | apply=Ok(32760) eval=Ok(32760) stats compiled=0 interp=1 vf=0 nouniv=1 illtyped=0
+H3 b40 compiled tables=80 call_indirect=80 gate=NotCovered(over the work budget of 2097152) work=2097153 funcs=123 | apply=Ok(44880) eval=Ok(44880) stats compiled=0 interp=1 vf=0 nouniv=1 illtyped=0
+H3 b50 compiled tables=100 call_indirect=100 gate=NotCovered(over the work budget of 2097152) work=2097153 funcs=153 | apply=Ok(57600) eval=Ok(57600) stats compiled=0 interp=1 vf=0 nouniv=1 illtyped=0
+H3 b51 DECLINED TableCap | apply=Ok(58905) eval=Ok(58905) stats compiled=0 interp=1 vf=0 nouniv=0 illtyped=0
+H3 b52 DECLINED TableCap | apply=Ok(60216) eval=Ok(60216) stats compiled=0 interp=1 vf=0 nouniv=0 illtyped=0
+H3 b60 DECLINED TableCap | apply=Ok(70920) eval=Ok(70920) stats compiled=0 interp=1 vf=0 nouniv=0 illtyped=0
+H3 b80 DECLINED TableCap | apply=Ok(99360) eval=Ok(99360) stats compiled=0 interp=1 vf=0 nouniv=0 illtyped=0
+H3 b100 DECLINED TableCap | apply=Ok(130200) eval=Ok(130200) stats compiled=0 interp=1 vf=0 nouniv=0 illtyped=0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 447 filtered out; finished in 12.83s
+
+exit 0

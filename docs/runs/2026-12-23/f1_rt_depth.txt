@@ -1,0 +1,36 @@
+TERM nt1_selfapp_nontail_1site
+RTD d=1000 jit=Ok(1000) eval=Ok(1000) compiled=0 interpreted=1 same
+RTD d=50000 jit=Ok(50000) eval=Ok(50000) compiled=0 interpreted=1 same
+RTD d=100000 jit=Ok(100000) eval=Ok(100000) compiled=0 interpreted=1 same
+RTD d=200000 jit=Ok(200000) eval=Ok(200000) compiled=0 interpreted=1 same
+RTD d=400000 jit=Ok(400000) eval=Ok(400000) compiled=0 interpreted=1 same
+thread '<unknown>' (92188) has overflowed its stack
+TERM nt3_selfapp_nontail_3sites
+RTD d=1000 jit=Ok(2993) eval=Ok(2993) compiled=0 interpreted=1 same
+RTD d=50000 jit=Ok(149993) eval=Ok(149993) compiled=0 interpreted=1 same
+RTD d=100000 jit=Ok(299993) eval=Ok(299993) compiled=0 interpreted=1 same
+RTD d=200000 jit=Ok(599993) eval=Ok(599993) compiled=0 interpreted=1 same
+RTD d=400000 jit=Ok(1199993) eval=Ok(1199993) compiled=0 interpreted=1 same
+thread '<unknown>' (120976) has overflowed its stack
+TERM r9_nontail_own_two_members
+RTD d=1000 jit=Ok(1000) eval=Ok(1000) compiled=0 interpreted=1 same
+RTD d=50000 jit=Ok(50000) eval=Ok(50000) compiled=0 interpreted=1 same
+RTD d=100000 jit=Ok(100000) eval=Ok(100000) compiled=0 interpreted=1 same
+RTD d=200000 jit=Ok(200000) eval=Ok(200000) compiled=0 interpreted=1 same
+RTD d=400000 jit=Ok(400000) eval=Ok(400000) compiled=0 interpreted=1 same
+thread '<unknown>' (98544) has overflowed its stack
+TERM t1_nontail_baseline
+RTD d=1000 jit=Ok(1000) eval=Ok(1000) compiled=1 interpreted=0 same
+RTD d=50000 jit=Ok(50000) eval=Ok(50000) compiled=1 interpreted=0 same
+RTD d=100000 jit=Ok(100000) eval=Ok(100000) compiled=1 interpreted=0 same
+RTD d=200000 jit=Ok(200000) eval=Ok(200000) compiled=1 interpreted=0 same
+RTD d=400000 jit=Ok(400000) eval=Ok(400000) compiled=1 interpreted=0 same
+thread '<unknown>' (87376) has overflowed its stack
+TERM t3_selfapp_param
+RTD d=1000 jit=Ok(1000) eval=Ok(1000) compiled=0 interpreted=1 same
+RTD d=50000 jit=Ok(50000) eval=Ok(50000) compiled=0 interpreted=1 same
+RTD d=100000 jit=Ok(100000) eval=Ok(100000) compiled=0 interpreted=1 same
+RTD d=200000 jit=Ok(200000) eval=Ok(200000) compiled=0 interpreted=1 same
+RTD d=400000 jit=Ok(400000) eval=Ok(400000) compiled=0 interpreted=1 same
+RTD d=800000 jit=Ok(800000) eval=Ok(800000) compiled=0 interpreted=1 same
+RTD d=1600000 jit=Ok(1600000) eval=Ok(1600000) compiled=0 interpreted=1 same

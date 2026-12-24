@@ -1,0 +1,10 @@
+rows 86 86 same names True
+n changed 0 []
+verdict changed 0 []
+wat changed 0 []
+call_indirect changed 0 []
+tables changed 0 []
+work changed 0 []
+verdicts base ['Accepted'] head ['Accepted']
+total work base 4024613 head 4024613 max tables base 2 head 2
+templates with call_indirect>0 base 56

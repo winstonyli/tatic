@@ -1,0 +1,18 @@
+== C:/Users/Winston Li/AppData/Local/Temp/claude/s/313291975619/scratchpad/wfg/h3/fuzz_new.txt
+a_branch_that_goes_wrong_off_the_samples_is_never_installed: lower calls=631 max=14 nonzero-hist={1: 219, 2: 249, 3: 87, 4: 33, 5: 15, 6: 6, 7: 5, 8: 8, 9: 2, 10: 2, 12: 1, 13: 2, 14: 2}
+compiled_and_interpreted_agree_on_random_terms: lower calls=1000 max=4 nonzero-hist={0: 540, 1: 354, 2: 88, 3: 16, 4: 2}
+inconsistently_called_parameters_still_agree_with_the_interpreter: lower calls=1500 max=1 nonzero-hist={1: 1500}
+over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs: lower calls=600 max=10 nonzero-hist={0: 96, 1: 88, 2: 72, 3: 128, 4: 88, 5: 46, 6: 38, 7: 24, 8: 14, 9: 4, 10: 2}
+over_applied_ill_typed_terms_still_agree_with_the_interpreter: lower calls=300 max=6 nonzero-hist={1: 131, 2: 77, 3: 58, 4: 22, 5: 10, 6: 2}
+specialisation_is_checked_and_preserves_meaning_on_random_terms: lower calls=1238 max=4 nonzero-hist={0: 864, 1: 282, 2: 78, 3: 12, 4: 2}
+TOTAL: lower calls=5269 max=14 hist={0: 1500, 1: 2574, 2: 564, 3: 301, 4: 147, 5: 71, 6: 46, 7: 29, 8: 22, 9: 6, 10: 4, 12: 1, 13: 2, 14: 2}
+TOTAL calls with >50 tables: 0; >100: 0
+== C:/Users/Winston Li/AppData/Local/Temp/claude/s/313291975619/scratchpad/wfg/h3/fuzz_base.txt
+a_branch_that_goes_wrong_off_the_samples_is_never_installed: lower calls=631 max=14 nonzero-hist={1: 219, 2: 249, 3: 87, 4: 33, 5: 15, 6: 6, 7: 5, 8: 8, 9: 2, 10: 2, 12: 1, 13: 2, 14: 2}
+compiled_and_interpreted_agree_on_random_terms: lower calls=1000 max=4 nonzero-hist={0: 540, 1: 354, 2: 88, 3: 16, 4: 2}
+inconsistently_called_parameters_still_agree_with_the_interpreter: lower calls=1500 max=1 nonzero-hist={1: 1500}
+over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs: lower calls=600 max=10 nonzero-hist={0: 96, 1: 88, 2: 72, 3: 128, 4: 88, 5: 46, 6: 38, 7: 24, 8: 14, 9: 4, 10: 2}
+over_applied_ill_typed_terms_still_agree_with_the_interpreter: lower calls=300 max=6 nonzero-hist={1: 131, 2: 77, 3: 58, 4: 22, 5: 10, 6: 2}
+specialisation_is_checked_and_preserves_meaning_on_random_terms: lower calls=1238 max=4 nonzero-hist={0: 864, 1: 282, 2: 78, 3: 12, 4: 2}
+TOTAL: lower calls=5269 max=14 hist={0: 1500, 1: 2574, 2: 564, 3: 301, 4: 147, 5: 71, 6: 46, 7: 29, 8: 22, 9: 6, 10: 4, 12: 1, 13: 2, 14: 2}
+TOTAL calls with >50 tables: 0; >100: 0

@@ -1,0 +1,12 @@
+
+running 1 test
+test g1_probe ... G1S plain: instances_ok=10000 first_error=resource limit exceeded: instance count too high at 10001 ms=67
+G1S mem: instances_ok=10000 first_error=resource limit exceeded: instance count too high at 10001 ms=27913
+G1S t1: instances_ok=10000 first_error=resource limit exceeded: instance count too high at 10001 ms=93
+G1S t7: instances_ok=1428 first_error=resource limit exceeded: table count too high at 10003 ms=36
+G1S t7mem: instances_ok=1428 first_error=resource limit exceeded: table count too high at 10003 ms=241
+G1S t100: instances_ok=100 first_error=resource limit exceeded: table count too high at 10100 ms=14
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 32.02s
+

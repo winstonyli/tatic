@@ -1,0 +1,17 @@
+
+running 1 test
+test jit::rl_probe::rl_probe ... RL m_ks_3 compile=Ok wasm=valid gate=Accepted ci=6 tables=3 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=1343 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=10 DIFFS=[]
+RL m_ks_24 compile=Ok wasm=valid gate=NotCovered:over the work budget of 2097152 ci=48 tables=24 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=4987 apply[compiled=0 interp=10 vf=0 ill=0 nouniv=1] agree=10 DIFFS=[]
+RL m_ks_25 compile=Ok wasm=valid gate=NotCovered:over the work budget of 2097152 ci=50 tables=25 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=17232 apply[compiled=0 interp=10 vf=0 ill=0 nouniv=1] agree=10 DIFFS=[]
+RL m_ks_26 compile=Ok wasm=valid gate=NotCovered:over the work budget of 2097152 ci=52 tables=26 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=22316 apply[compiled=0 interp=10 vf=0 ill=0 nouniv=1] agree=10 DIFFS=[]
+RL m_ks_33 compile=Ok wasm=valid gate=NotCovered:over the work budget of 2097152 ci=66 tables=33 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=19032 apply[compiled=0 interp=10 vf=0 ill=0 nouniv=1] agree=10 DIFFS=[]
+RL m_ks_34 compile=Ok wasm=valid gate=NotCovered:over the work budget of 2097152 ci=68 tables=34 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=18329 apply[compiled=0 interp=10 vf=0 ill=0 nouniv=1] agree=10 DIFFS=[]
+RL m_ks_40 compile=Ok wasm=valid gate=NotCovered:over the work budget of 2097152 ci=80 tables=40 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=14675 apply[compiled=0 interp=10 vf=0 ill=0 nouniv=1] agree=10 DIFFS=[]
+RL m_ks_49 compile=Ok wasm=valid gate=NotCovered:over the work budget of 2097152 ci=98 tables=49 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=12109 apply[compiled=0 interp=10 vf=0 ill=0 nouniv=1] agree=10 DIFFS=[]
+RL m_ks_50 compile=Ok wasm=valid gate=NotCovered:over the work budget of 2097152 ci=100 tables=50 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=8162 apply[compiled=0 interp=10 vf=0 ill=0 nouniv=1] agree=10 DIFFS=[]
+RL m_ks_51 compile=Ok wasm=valid gate=NotCovered:over the work budget of 2097152 ci=102 tables=51 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=10285 apply[compiled=0 interp=10 vf=0 ill=0 nouniv=1] agree=10 DIFFS=[]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 447 filtered out; finished in 121.73s
+
+exit 0

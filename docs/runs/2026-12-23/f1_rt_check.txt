@@ -1,0 +1,42 @@
+# Fact-check of the rt report (no report.md exists; checked the pasted summary against out/, suite/, depth*.txt, rows.diff, build.*, rt_mutants.patch and the code at 5be622a9)
+
+Recounted from out/mut_*.txt with fc/s.py (verdicts, DIFF, Accepted+DIFF per file).
+
+## (1) Wrong claims
+- "43 terms per mutant": wrong. The lowering mutants noguard, fulltable, guardall, siteoff1, nowrap, high, cond_other, pos1, swaploads, then_other, swaparms, env_to_arg0, arg0_clobber_env and noguard_full, each strict and loose, have 35 rows. Only cond_temp0, skipenv, skipset and the five S* files have 43 (35 plus the 8 flat). The d1..d4 run has 4 terms. Source: out/mut_*.txt row counts, mutsum.txt "terms 35".
+- "nowrap and siteoff1: closure_containment hung (timeout at 300 s)": wrong. suite/L_nowrap.txt and L_siteoff1.txt finished (426 passed, 3 failed, 99.76 s and 88.62 s). The test logged "running for over 60 seconds" and then "... ok". Both belong in the "finished, same 3 failures" group. Only swaparms (stack test) and guardall (untyped_slice) did not finish.
+- "Timeouts at 300 s" is shown by nothing for swaparms. L_swaparms.txt ends at "running for over 60 seconds" and run_suite.sh sets timeout 300, so the timeout is inferred. The only measured hang is guardall: 1500 s cap, g-rt-14 ran 25 min, base took 0.49 s (hang_base.txt).
+- "base ... ~1 min": base.txt says "finished in 39.83s", and g-rt-12 took 42 s end to end. ~40 s is right.
+- "build.log shows Compiling tatic" for the cold build: build.log was overwritten by the last incremental build (59.81 s). The 47m58s cold build is evidenced only by the g-rt-2 row, 13:38:32 to 14:26:32. The -j 2 is correct (build.sh).
+- "Accepted with a wrong answer": the 25 DIFFs in Snoown.noguard are all traps against eval's Ok(..) (e.g. t3 at depth 3, n9 at depth 1). They are not wrong values. The stated sets (25 Accepted+DIFF, 33 Accepted) are correct.
+
+## (2) No evidence behind
+- "Own-alone class gives an empty table ... Pre-existing; the guard does not worsen it", cited to mut_Snoown.noguard.txt. That file is the double mutant (trusted source and lowering both mutated), so it shows the double-mutant failure, not a pre-existing hole. On base all 25 guarded terms, own-alone included, are Accepted and agree with eval. No run isolates an own-alone class with idx != own on unmutated code.
+- "14 Accepted under noguard_full_loose are all own-alone classes": the 14 names are listed in mutsum.txt, but no file records class shape. r5/r6 are "two classes", so the claim is an inference from names and tables counts. The 14 do agree with eval at 9 depths (accDIFF 0).
+- "swaploads inert because every site is one-argument": inertness is supported (the WAT is identical to base, 0 verdicts moved, wat_.txt equals wat_swaploads.txt). "Every site is one-argument" is an assumption.
+- "d1 really shares a table": the report itself flags this as unverified, and only tables=4 supports it.
+- "call_cycle: no change; g1..g8 NotCovered on base": mut_base.txt has only 35 rows, so no base run covers the flat terms. NotCovered (cycle) appears only in mutated runs (Sfull.base, skipenv and others). It is plausible that call_cycle is independent of the mutants, but "on base" is not shown.
+- "At 800000 the host stack overflow is eval's (inference)": depth.txt shows the unguarded non-tail baseline t1 (compiled=1) overflows at the same step, and non-tail JIT code recurses natively. So the overflow cannot be attributed to eval, nor to the guard. It is unattributed.
+- "Direct owner never in a class; a Direct owner in a class would fail wasm validation": the first half matches lower_wat.rs (line 170 sets Pointer or Direct, and the i32 slot at 365). The second half rests on the PARKED i32-kind gap and was not run (the report lists it as NOT TRIED).
+
+## (3) Conclusions that do not follow
+- "No mutant of the lowering alone was Accepted with a wrong answer" holds only for the 9 depths, the 35 non-flat terms and the mutants tried. Multi-argument guarded sites are never accepted (NotCovered), so swaploads and arg-order mutants are untested there. Say "none found in this set", not "refuted".
+- "The lowering is not trusted; load-bearing are call_dyn's own-first read and pairing's class-less-owner": the Rejected(Pairing), Rejected(Walk) and Rejected(Shape) split shows that the pairing, the walk and the shape check each reject different mutants. Under loose pairing the walk alone still rejects 11 of the 25 and accepts 14, so the walk is not a sufficient second line for own-alone classes. The conclusion drops that.
+- "Combined noown+noguard ... fails only 2 tests" is true (LS_noown_noguard.failed). The corollary that this wrong-answer case is pinned by two tests is fine, but a_class_that_holds_its_own_owner_is_paired passes, so the suite does not pin pairing against the combined mutant.
+
+## (4) Evidence contradicting the summary
+- nowrap and siteoff1 finished (see above).
+- guardall: L_guardall.txt shows the stack test FAILED before the hang, so "fails 3" is unknown, since the run never finished.
+- Everything else (verdict tables for the 25 guarded terms, the 8 unguarded accepted terms t0,t1,t5,t6,t7,t8,q4,q5, depth tables to 600k for nt4/nt5 and 10^6 for t2, the 3 pinned tests, the S* results, d1..d4) matches the files.
+
+## Corrected summary
+- Detached at 5be622a9. Cold build about 48 min (g-rt-2 row), then two incremental builds. Edits are in a scratch worktree (rt_mutants.patch).
+- Base: 33 of 35 non-flat terms Accepted, t4 and t9 DECLINED, all agree with eval at 9 depths. 25 terms hold their owner in a class (Rejected under noguard) and 8 do not.
+- 20 lowering mutants, each strict and loose pairing (35 terms each, 43 for skipenv, skipset, cond_temp0): no Accepted module differs from eval. The 25 guarded terms are Rejected(Walk) for noguard, swaparms, pos1, cond_other, high, nowrap, cond_temp0, env_to_arg0, arg0_clobber_env and siteoff1. Fulltable gives Pairing strict and Walk loose. skipenv and skipset give Shape. then_other gives 11 Pairing and 14 Shape. guardall gives 13 Walk and 15 Shape. swaploads changes nothing.
+- noguard_full (the pre-commit lowering): 25 Rejected(Pairing) strict. Loose pairing: 14 Accepted and agree with eval, 11 Rejected(Walk).
+- Only the double mutant (source drops owner AND lowering noguard) gives 33 Accepted, 25 of which trap where eval answers (t3 at depth 3, n9 at depth 1). Source noown with the shipped lowering gives 25 Rejected(Walk).
+- Source order full or ownlast with the shipped lowering: 22 Accepted, 11 Rejected(Walk). This is conservative.
+- d1..d4 (dup tests): Accepted and agree with eval at base, Rejected(Walk) under noguard and swaparms.
+- JIT matches eval to 600000 for nt4 and nt5 and to 10^6 for t2. Beyond that it is unmeasured, and the overflow at 800000 is unattributed.
+- Suite: base 429 passed in 40 s. 10 lowering mutants (those with a .failed list) and the noown/ownlast/full source mutants finish and fail only the 3 tests (ownlast and full fail only the stack test). Combined mutant fails 2. swaparms and guardall did not finish. nowrap and siteoff1 are slow but finish.
+- Unpinned: JIT-vs-eval for non-tail guarded sites and multi-member classes, flat sites, Dispatch::without, dups, and the shared table. Not tried: flat sites, hand-built dups, Direct owner in a class, wasmtime refusal, JIT beyond 600k, r10.

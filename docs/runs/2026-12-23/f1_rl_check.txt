@@ -1,0 +1,42 @@
+# Fact-check of the rl report (36c63ab6 lowering, 5be622a9 vs base 9aae47cc)
+
+Note: report.md does not exist in the directory; I checked the summary text given in the task against the evidence files (cost_*, out*/outb_*, ks_*, *.tsv, suite_full.log, rl_probe.rs.txt) and the code at next-f (HEAD 5be622a9, only docs/runs.md modified).
+
+## Verified as stated
+- Lowering-only table (cost_b_lower.txt / cost_5_lower.txt): every number matches (e.g. unguarded 2000: 1301 us -> 214885 us; guarded 8000: 3636 us -> 5954386 us). Best of 5 (rl_probe.rs.txt:120).
+- Compile-deep numbers (cost_b/5_compile_deep.txt): N=500 11.8->18.2 ms, 1000 36->68, 2000 88->254, 4000 183 ms->1.03 s, 8000 199 ms->6.56 s; knest 1000 25->170, 2000 56->876, 4000 141 ms->3.73 s, 8000 140->8.44 s. N<=250 adds 1.7 ms (deep) to 9.4 ms (knest). All correct.
+- Suite: suite_full.log has 9 "test result" lines, 429+0+11+7+4+2+82+0+0 = 535 passed, 0 failed, 17+4 = 21 ignored, "cargo exit 0", "Compiling tatic" present. It ran in worktree wf_12320143-b21-2, HEAD 5be622a9 with only docs/runs.md modified (checked).
+- Code reading: lower_wat.rs diff matches the description (guarded() before the args, table_of after, closure_calls re-walked on every CallUnknown including the unguarded path, Node::children() returns a Vec, ir.rs:70). MAX_TABLES = 100 (lower_wat.rs:190). table_of keys tables by class.without(pos).
+- 0 failed verification (vf=0 on all 120 apply stat lines), 0 invalid wasm (all wasm=valid), TableCap-only compile losses (h_members_101, t_cont_members_100..102, m_ks_51), none installed on either tree.
+- Base-only traps for the ungated tail terms g01, g05-g09, g11, g16, g19, g20 at 1M; g15 traps on both. Gate-test weakness claim holds (gate.rs:~750 keeps the LAST CallIndirect via `table = Some(*t)` in the first record with a Br).
+
+## (1) Wrong claims
+1. "apply vs eval disagreements: 0 on both trees." Wrong for base. outb_c.txt shows DIFFS non-empty on c01, c02, c05, c09, c13 (e.g. `3000000:want=Ok(5999993) got=Err(Trap)`, agree=10 of 11). 5be: DIFFS=[] everywhere. These are trap-vs-value, not wrong values, and the report's own later bullet ("Base traps through apply at 3M") says so, so the headline sentence contradicts it. Right wording: 0 value disagreements on both trees; 5 apply trap-vs-eval disagreements on base, 0 on 5be.
+2. "TableCap now hits at 50 independent guarded classes instead of 100" (verdict (b)) is too narrow. Evidence shows it is about call-site/owner pairs, not classes: t_cont_members_N is ONE class with N+1 call sites, tables=1 on base but tables=ci on 5be (out5_typedm.txt: members_99 -> 100 tables, members_100 DECLINED); h_members_60 goes from 3 tables (outb_members.txt) to 63 (out5_members.txt) and h_members_101 declines on 5be only. Tables are now one per distinct (class minus owner), so a single class with about 100 guarded members hits the cap. In m_ks_N, 5be tables = ci: m_ks_50 has ci=100, tables 100 on 5be vs 50 on base; m_ks_51 declines. The "instead of 100" for base was never measured (base manyks stops at 51 tables); it is an inference from MAX_TABLES=100.
+3. Cost ratio "3x to 15x from about N=2000" understates the trend: at N=2000 it is 2.9x (deep) and 15.6x (knest), but at 4000 it is 5.6x / 26x and at 8000 33x / 60x (base 8000 = 199 ms / 140 ms). Also the quadratic is only for nests in ARGUMENT position: closure_calls is summed over args only, so a head-only nest is not re-walked.
+
+## (2) Claims with no (or only indirect) evidence
+- "A mismatch would give a pairing Rejected or `short`/Err(Bug), never a silent wrong table": reasoning from code, not tested (no mutants, as the report concedes). table_of now always uses class.without(pos) even on the unguarded path, so a wrong k that flips guarded() is a plausible silent-wrong case that only the pairing check would catch; unverified.
+- "The fix is small: return the count from node() or lower the args first": untested; lowering the args first does not work as stated because whether args go to temps depends on guarded(), decided before the args are emitted. Memoizing/returning a count is the plausible one.
+- "Take order ... release assert never fired, including 8000-deep IR nests": the release assert is not in any evidence file I could find; only the lowering-only runs at 8000 (which completed).
+- "from 24 loops up" (work budget): only m_ks_3 (Accepted) and m_ks_24+ were run, so the threshold lies somewhere in 4..24.
+- "Load was 90%+ for parts of the session": no load log in the evidence files; Defender/CPU state was not recorded (the report says so).
+- Probe count "70 terms in total (58 on both trees, 12 compile-only)": 58 = 20+13+6+9+10 checks out; 12 = deep2.tsv. But deep.tsv (5 lines, d_deep_*) and terms2.tsv (20 lines) are not accounted for; out*_deep.txt shows `d_deep_1000 TIMEOUT` / exit 3 on BOTH trees after d_deep_250 and 500 (NotCovered, work budget), which the report does not mention.
+
+## (3) Conclusions that do not follow
+- "no wrong answer" is a statement about 58 probes only; the evidence does not exclude the unguarded-path wrong-k case above.
+- "5be improves 5 terms" (apply at 3M) is incomplete in the other direction: ungated non-tail runs also changed from trap to ok on 5be (g03, g04, g10, g14, g18 at 5000/20000; c08 at 5000), probably less stack per guarded call; g02 and c03 still trap at 20000 on 5be.
+- Verdict (b) as "performance or limit effects, not soundness" is fine, but presenting it as 50 classes would mislead a reader about which programs lose compilation.
+
+## (4) Evidence contradicting the summary
+- outb_c.txt DIFFS (item 1) contradicts "0 disagreements on both trees".
+- out5_typedm.txt / out5_members.txt contradict the "50 independent classes" framing (item 2).
+- cost_*_compile_deep.txt ratios exceed "3x to 15x" (item 3).
+
+## Corrected summary
+Commit 36c63ab6 (lowering), 5be622a9 vs 9aae47cc: no wrong value, no FailedVerification and no invalid wasm in 58 probe terms on both trees (plus 12 compile-only); suite 535 passed / 0 failed / 21 ignored on a clean 5be622a9 tree.
+Base shows 5 apply trap-vs-eval disagreements at 3M (c01, c02, c05, c09, c13); 5be shows none, and more ungated deep runs now succeed (g01, g05-g09, g11, g16, g19, g20 tail; g03, g04, g10, g14, g18, c08 non-tail).
+Cost 1: closure_calls is re-walked on every CallUnknown, so lowering is quadratic in the depth of ARGUMENT-position nests (IR-level 2000 deep: 1.3 -> 215 ms; whole compile 3x at N=2000 growing to 33x-60x at N=8000; N<=250 adds 1.7-9 ms).
+Cost 2: tables are now one per (class minus owner), so the 100-table cap (MAX_TABLES) is hit by about 100 guarded call-site/owner pairs, e.g. one 100-member class (t_cont_members_100, h_members_101) or 51 CPS loops (m_ks_51) instead of base's 100 classes (base cap not measured, inferred).
+None of the TableCap terms is installed on either tree (NotCovered or ill-typed), so engine answers are unchanged.
+Unverified: site-index mismatch safety (no mutants), the proposed fix, the release-assert claim, the 24-loop work-budget threshold; d_deep_1000 timed out on both trees (unreported); no quiet-machine timing, Defender/load not recorded.

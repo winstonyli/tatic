@@ -1,0 +1,23 @@
+test jit::rl_probe::rl_compile_only ... RLO d_deep_250 compile_best_us=3014 Ok tables=1 ci=250
+RLO d_deep_500 compile_best_us=7132 Ok tables=1 ci=500
+RLO d_deep_1000 compile_best_us=20995 Ok tables=1 ci=1000
+RLO d_deep_2000 compile_best_us=47438 Ok tables=1 ci=2000
+RLO d_deep_4000 compile_best_us=70246 Ok tables=1 ci=4000
+RLO d_deep_8000 compile_best_us=90622 Ok tables=1 ci=8000
+RLO d_knest_250 compile_best_us=2803 Ok tables=2 ci=251
+RLO d_knest_500 compile_best_us=4957 Ok tables=2 ci=501
+RLO d_knest_1000 compile_best_us=14274 Ok tables=2 ci=1001
+RLO d_knest_2000 compile_best_us=28726 Ok tables=2 ci=2001
+RLO d_knest_4000 compile_best_us=71586 Ok tables=2 ci=4001
+RLO d_knest_8000 compile_best_us=82115 Ok tables=2 ci=8001
+test jit::rl_probe::rl_lower_cost ... RLC n=500 guarded=false lower_best_us=204
+RLC n=500 guarded=true lower_best_us=443
+RLC n=1000 guarded=false lower_best_us=706
+RLC n=1000 guarded=true lower_best_us=864
+RLC n=2000 guarded=false lower_best_us=858
+RLC n=2000 guarded=true lower_best_us=1887
+RLC n=4000 guarded=false lower_best_us=3291
+RLC n=4000 guarded=true lower_best_us=6461
+RLC n=8000 guarded=false lower_best_us=7099
+RLC n=8000 guarded=true lower_best_us=12392
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 2.04s

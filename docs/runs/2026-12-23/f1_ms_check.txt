@@ -1,0 +1,34 @@
+# Fact-check of the ms summary (report.md does not exist; summary text checked against the files in this folder and docs/runs/2026-12-23)
+
+Checked: compare.tsv, terms_*.tsv/txt, b2_compare.txt, apply_*.txt, fuzz_*.out, and spike files e2_terms_ctl/d2.txt, e2_apply_ctl_t2/d2_t2.txt, e2_b2cmp_out.txt. Recomputed the ctl and call_indirect/tables comparisons with fc_ctl.py.
+
+## (1) Wrong claims
+- "Base work equals the spike's control column on all 26 rows, 0 differences": only 24 rows exist on each side (t4 and t9 DECLINED on both trees). Right: 24 of 24 compiled rows equal, 0 differences; call_indirect and tables also equal the spike ctl on all 24 (fc_ctl.py). Minor.
+- "Spike's non-tail-only terms went from 25-36%": right for nt1-nt5 (26.9, 26.1, 25.0, 36.1, 35.0 from d2/base work); nt6 is 19.1% (stated separately, correct). Not wrong, only note the range excludes nt6.
+- Everything else numeric matches compare.tsv: the 8 unchanged terms; the 10 tail-site deltas (+8.3 to +20.5); the 6 non-tail deltas (+16.6 to +28.7); tables +1 on exactly 16 (max 7, nt3); WAT lines t2 115->139, t3 194->217, nt3 722->873; head vs d2 -2.12 (nt6) to -5.79 (t2); spike t2 +27.9% (72967/57064); nt6 19.1%; 16 WAT hashes differ from spike; 24/2 compile/decline; all Accepted; all eval same9; b2 0/86 changed, total work 4024613 equal to spike's e2_b2cmp_out total; 56 templates with call_indirect, max tables 2; fuzz 7 passed on both (143.08 s / 112.75 s) with identical printed counts (only line order differs, which is parallel-test interleaving); "0 over the table cap" present; apply stats and Ok/Trap results as quoted.
+
+## (2) Claims with no evidence behind them
+- "The harness/Write refused report.md": no file evidence, and report.md is absent; nothing checkable.
+- "Both trees' probe edits were reverted ... worktree clean": git status shows only docs/runs.md modified (one added row, which was already modified at conversation start). So tree is clean apart from the run-wrapper row; cannot verify the base tree (deleted).
+- "Dropped wrap/extend pair and merged arms" as the cause of lower head work vs spike: flagged as inference by the agent; no WAT diff was produced. Correct to treat as unproven.
+- Machine "may have been shared": no load record in the files.
+- "Target dirs deleted", "base worktree removed": not checkable from the files.
+
+## (3) Conclusions that do not follow
+- Implied "head fixes the 3*10^6 trap on t2" is not shown directly: head was run at 10, 1e6, 1e7, 1e8 and never at 3e6; base only at 3e6 (Trap). The pair is covered only by chaining against the spike (ctl traps at 3e6/1e7/1e8, d2 OK at all). Supported: head OK at 1e7 and 1e8; base traps at 3e6. Not run: base at 1e6/1e7, head at 3e6.
+- Timings (head 1655 ms at 1e8 vs spike d2 666 ms; base trap 2449 ms vs spike ctl 681 ms) are 2.5-3.6x slower than the spike's runs; they include compile and verify and a debug profile, so they say nothing about speed. Do not read them as a regression or an improvement.
+- Work deltas (+8 to +29% on guarded terms) are work() units around gate::gate, a proof-work count, not runtime cost of the compiled code; "work" rising is gate/verification effort for a larger module (+1 table, more WAT lines), not execution cost. The summary calls it "work" without saying so beyond "measured as the spike did".
+- compile_fuzz in debug, 7 tests, no new failures: supports "no regression on those fuzz generators", not correctness in general. Lib suite, typed family, goldens, mutants, --release fuzz were not run.
+
+## (4) Evidence that contradicts the summary
+- None found. Closest tension: apply timings vs spike (above), and head work being lower than the spike's d2 on all 16 guarded terms despite spike d2 and 5be622a9 being supposedly the same design; the summary attributes it to later commits (36c63ab6, 5be622a9) which is plausible but unisolated.
+
+## Corrected short summary
+- 5be622a9 (head) vs 9aae47cc (base), debug builds, probe from the spike patch. 26 terms: 24 compile (t4, t9 DECLINED Outside(OwnName) on both); all 24 Accepted on both trees; all 24 agree with eval at 9 depths on both trees.
+- Base work, call_indirect and tables equal the spike's ctl column on all 24 compiled terms.
+- Gate work, head vs base: 8 terms +0.0% (t0, t1, t5, t6, t7, t8, q4, q5); 10 tail-site guarded terms +8.3..+20.5%; 6 non-tail terms (nt1-nt6) +16.6..+28.7%. Tables +1 on those 16 (max 7), call_indirect unchanged, WAT longer (t2 115->139, t3 194->217, nt3 722->873).
+- Head vs spike d2: 8 unguarded identical; 16 guarded lower by 2.12% (nt6) to 5.79% (t2); WAT hashes differ on all 16 (cause not isolated).
+- 86 recorded templates: WAT, verdict, tables, call_indirect, work unchanged on all 86 (total 4024613 on both = spike).
+- JitEngine::apply t2_cps_closure_chain: head Ok at depth 10, 1e6, 1e7, 1e8 (compiled 1, interpreted 0, no failures); base Err(Trap) at 3e6 without aborting. Head not run at 3e6, base not run elsewhere; timings (debug, compile included) are 2.5-3.6x slower than the spike's and not comparable.
+- compile_fuzz (debug): 7/7 pass on both trees, identical counts (1000/1000 compiled, 300/300 installed, 0 over table cap, 650/1000 specialised).
+- Not run: lib suite, typed family, goldens, mutants, --release fuzz, any timing.

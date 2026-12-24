@@ -1,0 +1,41 @@
+# h2 fact-check (adversarial). D = scratchpad/wfg/h2. report.md does not exist (the summary was the report); checked the summary against D/* and the repo.
+
+## Verified exact (no change needed)
+- counts.txt: vs 36c63ab6 +17 -6 (statement.rs +2 -3, gate.rs +15 -3); vs 9aae47cc +20 -3; built vs 9aae47cc +10 -4; lowering vs 36c63ab6 +18 -18. cnt.py counts non-blank non-`//` lines, so `}` lines count.
+- work_table.txt / terms_*.txt: 26 terms, 24 Accepted, 2 DECLINED (t4, t9) in all three trees; 0 DIFF; every Accepted row reads 9 depths "same" vs eval.
+  Tail terms (t2,t3,n5-n9,q1-q3): var == built (WAT hash equal), +8.3..+20.5% over base, t2 +20.5. nt1-nt5: var == base (WAT equal, 0.0%, no extra tables), built +21.5/+22.5/+22.1/+28.7/+27.7. nt6: base 212565, built 247768 (+16.6), var 235042 (+10.6). No-own-class terms identical.
+- apply_t2.txt: var Ok 10^7 (146.5 ms), 10^8 (1.12 s), interpreted 0; built the same (1.08 s); base Ok at 10^6, Err(Trap) from 3x10^6.
+- suite_full.txt: 429+11+7+4+2+82 = 535 passed, 0 failed, 18+4 = 22 ignored. chk.patch is byte-identical to h2_variant.patch, so the suite ran on the clean variant.
+- mut_summary.txt: all mutant verdict counts match (plain_lessown 6 Walk, tailplain_lessown 16, guard_full/pos1/swap/env/arg 11 Walk, otherthen 5 Pairing, elsedrop 5 Pairing, reads_plain 5 Walk, reads_guard 2 Walk). 15 mutants = 13 lowering + 2 gate (mut_off is the control). anytail WAT hash and work equal terms_built exactly, so "anytail = built's lowering" holds. invtail/kshift tail terms have base work (loop lost). Accepted+wrong VALUE is empty in every file.
+- Code claims: variant patch matches the description (site_reads, pairing accepts class or class.without(p), tail threaded, statement.rs back to 9aae47cc's `class.members.as_slice()`). Built's pairing line (git diff) demands table == class.without(p), so "built rejects an unguarded lowering" follows from the code. 5be622a9 differs from 36c63ab6 only in jit.rs, so the "vs 5be622a9" base is fine.
+- Stray state: python count 0; tatic-g-h2* target dirs and h2 worktrees absent. The variant tree is not in next-f (git diff there is only docs/runs.md +1 line); it is in b21-4 (not checked, other session's tree).
+
+## (1) Wrong or misleading
+1. "+20 vs +10 code lines, all in gate.rs": not all in gate.rs. vs 9aae47cc the variant is machine.rs +5, gate.rs +15 -3 (counts.txt); built is machine.rs +5, statement.rs +3 -2, gate.rs +2 -2. The machine.rs 5 lines are shared; the difference between the designs is gate.rs (+15 -3 vs +2 -2) and built's statement.rs +3 -2. In net lines it is +17 vs +6 (2.8x), not 2x.
+2. "Lowering (untrusted) +18 -18" understates the variant's lowering: vs 9aae47cc it is +49 -20 against built's +36 -7 (lower_vs_9aae47cc.diff, lower_built_vs_9aae47cc.diff); the 18/18 figure is mostly signature churn against built.
+3. "interpreted 0 ... the machine heavily loaded": loaded is supported (run rows show cpu 83-97%), but the report never says apply_t2 timings (146 ms, 1.12 s) come from that loaded machine only in a clause; fine, but they are not comparable to anything.
+
+## (2) No evidence behind
+- "others have class {own} only, nothing to reorder" (reads_guard 2 Walk): no file names the 2 terms or their classes; it is an inference. The same holds for why reads_plain hits only 5 of the 10 tail terms.
+- "known e3 i32 gap" for nowrap: files show only "failed to compile: wasm[0]::function[3]::c2" and 11 invalid modules; the identification with the 9aae47cc finding is inferred (plausible, not demonstrated).
+- "both readings mean the same function of the term": argument only (the report says so).
+- "Machine heavily loaded by other sessions": cpu% in run rows only; no per-process attribution.
+- The two mutants otherthen/elsedrop being rejected by Pairing rather than Walk is reported without any explanation; for otherthen (a call-target change) Pairing is surprising.
+
+## (3) Conclusions that do not follow, or are weaker than stated
+- "no Accepted, valid, wrong-answer mutant found" is true but weak: no mutant was run ungated, so nothing shows swap/pos1/env/arg actually give wrong answers, and the value detector was never shown to fire. Also `Err == Err` counts as "same" in the probe (probe_add.rs line 53), so negative depths prove little. Depths stop at 1000.
+- "the gate no longer even forces the guard": true for the variant (kshift/invtail Accepted), but 9aae47cc did not force it either; the claim is a regression only against built.
+- "neither design proves the jump" and the e3 gap are carried over, not tested here.
+- 36c63ab6 test a_record_calling_its_own_class_is_guarded_and_pairs passing "only because members.push(p) leaves the table unsorted" is an inference (marked as one); its doc comment ("which pairing wants") is now stale under the variant.
+
+## (4) Evidence against the summary
+- None contradicts a number. The only tension: the summary frames kshift/invtail as "Accepted and correct", yet both lose the loop on all tail terms (t2 work 57064 = base), so they are correct but defeat the purpose, and the gate cannot tell.
+
+## Corrected summary
+Variant (D/h2_variant.patch vs 5be622a9): gate.rs builds each site's reading from the table the code names (class holds owner and table == class less owner -> owner then table, else class), pairing accepts table == class or class less owner, statement.rs back to 9aae47cc, lowering threads `tail`.
+Work (26 terms, 24 Accepted, 2 declined t4/t9 in all trees, all agree with eval at 9 depths, small only): tail terms equal built (+8.3..+20.5% over base); nt1-nt5 equal base (built +21.5..+28.7%); nt6 +10.6% (built +16.6%).
+t2 through JitEngine::apply: Ok at 10^8 (1.12 s, loaded machine), base traps from 3x10^6.
+Suite: 535 passed, 0 failed, 22 ignored on the clean variant.
+Mutants: 15 mutants x 26 terms; 13 of them Rejected on 5-16 terms (Walk or Pairing); anytail, invtail, kshift Accepted and value-correct; nowrap Accepted but 11 modules refused by wasmtime. No Accepted wrong-value mutant, but none was shown to be wrong ungated.
+Cost: trusted code +17 -6 vs 36c63ab6, +20 -3 vs 9aae47cc (machine.rs +5, gate.rs +15) against built's +10 -4; untrusted lowering larger than built's too (+49 -20 vs +36 -7 vs 9aae47cc). The variant trades a larger gate and fragment-dependent reading for no extra tables on non-tail terms; the gate no longer forces the guard or tail position.
+Not tried: instruction counts/timing, 86 templates, depth tests of invtail/kshift.

@@ -1,0 +1,36 @@
+
+running 7 tests
+test compile_rejects_out_of_scope_terms_cleanly ... ok
+test inconsistently_called_parameters_still_agree_with_the_interpreter ... ok
+test over_applied_ill_typed_terms_still_agree_with_the_interpreter ... ok
+test a_branch_that_goes_wrong_off_the_samples_is_never_installed has been running for over 60 seconds
+test compiled_and_interpreted_agree_on_random_terms has been running for over 60 seconds
+test over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs has been running for over 60 seconds
+test specialisation_is_checked_and_preserves_meaning_on_random_terms has been running for over 60 seconds
+specialisation fuzz: 650/1000 terms specialised, 619 compiled (521 from a rewrite of the call), 4824 compiled runs compared, 16 compiled but ill-typed, 109 with a distribute step, 443 with a fold step
+test specialisation_is_checked_and_preserves_meaning_on_random_terms ... ok
+compile_fuzz: 1000/1000 generated programs actually compiled (255 closure-typed-recursive, installed)
+test compiled_and_interpreted_agree_on_random_terms ... ok
+compile_fuzz off-sample: 133 installed terms mutated (a table member dropped)
+compile_fuzz off-sample: function, closure as Int: ill-typed 0, no proof 0, installed 0, not compiled 29
+compile_fuzz off-sample: function, Int called: ill-typed 34, no proof 0, installed 0, not compiled 0
+compile_fuzz off-sample: function, over-applied: ill-typed 45, no proof 0, installed 0, not compiled 0
+compile_fuzz off-sample: function, wrong arity: ill-typed 0, no proof 0, installed 44, not compiled 0
+compile_fuzz off-sample: tail loop, closure as Int: ill-typed 0, no proof 0, installed 0, not compiled 32
+compile_fuzz off-sample: tail loop, Int called: ill-typed 45, no proof 0, installed 0, not compiled 0
+compile_fuzz off-sample: tail loop, over-applied: ill-typed 24, no proof 0, installed 0, not compiled 0
+compile_fuzz off-sample: tail loop, wrong arity: ill-typed 0, no proof 0, installed 41, not compiled 0
+compile_fuzz off-sample: non-tail recursion, closure as Int: ill-typed 0, no proof 0, installed 0, not compiled 41
+compile_fuzz off-sample: non-tail recursion, Int called: ill-typed 34, no proof 0, installed 0, not compiled 0
+compile_fuzz off-sample: non-tail recursion, over-applied: ill-typed 44, no proof 0, installed 0, not compiled 0
+compile_fuzz off-sample: non-tail recursion, wrong arity: ill-typed 0, no proof 0, installed 48, not compiled 0
+compile_fuzz off-sample: called parameter, closure as Int: ill-typed 0, no proof 0, installed 0, not compiled 0
+compile_fuzz off-sample: called parameter, Int called: ill-typed 139, no proof 0, installed 0, not compiled 0
+compile_fuzz off-sample: called parameter, over-applied: ill-typed 0, no proof 0, installed 0, not compiled 0
+compile_fuzz off-sample: called parameter, wrong arity: ill-typed 0, no proof 0, installed 0, not compiled 0
+test a_branch_that_goes_wrong_off_the_samples_is_never_installed ... ok
+over-application fuzz: 300/300 installed, 0 over the table cap
+test over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 143.08s
+

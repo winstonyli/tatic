@@ -1,0 +1,174 @@
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index af04da37..f354f981 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -89,12 +89,9 @@ impl SEnv {
+     /// the chain.
+     pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], class: &Dispatch, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {
+         let kont = self.kont(c, k);
+-        // a class that holds the function itself is read own first, `(idx == own) (call own) (the chain over the class less own)`:
+-        // the members are distinct, so the order is free, and the lowering guards every such site the same way (`Dispatch::without`)
+-        let own = class.members.contains(&self.own).then_some(self.own);
+-        let set: Vec<usize> = own.into_iter().chain(class.without(self.own).members).collect();
++        let set = class.members.as_slice();
+         let z = c.at(self.z);
+-        dispatch_chain(c, &set, z, &mut |c, p, rest| {
++        dispatch_chain(c, set, z, &mut |c, p, rest| {
+             let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
+             xs.push(mu);
+             xs.push(kont);
+diff --git a/crates/tatic/src/gate.rs b/crates/tatic/src/gate.rs
+index 721e3e8a..c5825994 100644
+--- a/crates/tatic/src/gate.rs
++++ b/crates/tatic/src/gate.rs
+@@ -355,8 +355,8 @@ fn pairing(frag: &CompiledFragment, reach: &Reach) -> Result<(), String> {
+         for (k, (t, class)) in tables.iter().zip(classes).enumerate() {
+             let Some(table) = frag.tables.get(*t) else { return Err(format!("position {p}, call {k}: table {t} is past the {} tables", frag.tables.len())) };
+             // the owner is guarded out of its own calls' tables: the source reads it first (`SEnv::call_dyn`), the code tests it before the call
+-            if *table != class.without(p) {
+-                return Err(format!("position {p}, call {k}: table {t} is {table:?}, the source's class less the owner is {:?}", class.without(p)));
++            if *table != *class && *table != class.without(p) {
++                return Err(format!("position {p}, call {k}: table {t} is {table:?}, the source's class is {class:?} (or less the owner {:?})", class.without(p)));
+             }
+             named.insert(*t);
+         }
+@@ -370,6 +370,22 @@ fn pairing(frag: &CompiledFragment, reach: &Reach) -> Result<(), String> {
+     Ok(())
+ }
+ 
++/// The classes the source reads at owner `p`'s closure calls, by the table each `call_indirect` names: a site whose class holds `p`
++/// and whose table is the class less `p` is guarded, read `p` first and then the table; any other site is read as its class.
++/// A table that is neither is read as the class and `pairing` rejects it.
++fn site_reads(frag: &CompiledFragment, reach: &Reach, p: usize, rec: &Entry) -> Vec<Dispatch> {
++    let mut tables = vec![];
++    visit_ins(&rec.code, &mut |i| if let Ins::CallIndirect(t) = i { tables.push(*t) });
++    reach.sites[p]
++        .iter()
++        .enumerate()
++        .map(|(k, class)| match tables.get(k).and_then(|t| frag.tables.get(*t)) {
++            Some(table) if class.members.contains(&p) && *table == class.without(p) => Dispatch { width: class.width, members: [vec![p], table.members.clone()].concat() },
++            _ => class.clone(),
++        })
++        .collect()
++}
++
+ /// `(statement, the generator's proof)` for `h` and the module `frag` it compiled to, apart (the measurements time
+ /// them apart from the check). `Err` is the verdict when there is no statement to build: `NotCovered` when `cps` cannot
+ /// take the term or one of the registry's callees, or a record has no source term;
+@@ -415,7 +431,7 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
+             (None, _) => None,
+             (Some(_), None) => return Err(Verdict::NotCovered(format!("the record at position {p} has no source term"))),
+             (Some(r), Some(t)) => Some(
+-                source_fn(table, store, t, r, &records, p, &reach.positions, &reach.sites[p], &reach.nested[p])
++                source_fn(table, store, t, r, &records, p, &reach.positions, &site_reads(frag, &reach, p, r), &reach.nested[p])
+                     .map_err(|why| Verdict::NotCovered(format!("position {p} is outside what the source reading takes: {why}")))?,
+             ),
+         });
+diff --git a/crates/tatic/src/jit/lower_wat.rs b/crates/tatic/src/jit/lower_wat.rs
+index c95ef3cb..e9610cfd 100644
+--- a/crates/tatic/src/jit/lower_wat.rs
++++ b/crates/tatic/src/jit/lower_wat.rs
+@@ -248,8 +248,8 @@ impl Lowering<'_> {
+     /// The index of the table of the `k`th closure call of function `pos`, in emission order: the table holding its class
+     /// (`sites[pos][k]`) less `pos` itself, which the call's guard answers (`guarded`), added on its first use. Past the classes it is
+     /// table 0 and `short` is set (`lower` is then `Err(Bug)`).
+-    fn table_of(&mut self, pos: usize, k: usize) -> usize {
+-        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)).map(|c| c.without(pos)) else {
++    fn table_of(&mut self, pos: usize, k: usize, guarded: bool) -> usize {
++        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)).map(|c| if guarded { c.without(pos) } else { c.clone() }) else {
+             self.short = true;
+             return 0;
+         };
+@@ -274,27 +274,27 @@ impl Lowering<'_> {
+         let width = env_len + f.arity;
+         let cx = FnCx { pos, env, env_len, next: Cell::new(width), calls: Cell::new(0) };
+         let mut code = Vec::new();
+-        self.node(&cx, &f.body, &mut code);
++        self.node(&cx, &f.body, true, &mut code);
+         let code = loop_form(&code, pos, &rev_slots(width));
+         Item::Func { pos, entry: Entry { width, env, code }, source: None }
+     }
+ 
+-    fn node(&mut self, cx: &FnCx, n: &Node, w: &mut Vec<Ins>) {
++    fn node(&mut self, cx: &FnCx, n: &Node, tail: bool, w: &mut Vec<Ins>) {
+         match n {
+             Node::Lit(v) => w.push(Ins::konst(*v)),
+             Node::Read(r) => read(cx, *r, w),
+             Node::Arith(op, a, b) => {
+-                self.node(cx, a, w);
+-                self.node(cx, b, w);
++                self.node(cx, a, false, w);
++                self.node(cx, b, false, w);
+                 w.push(row_of(*op, Class::Word, "ir::check: Arith carries an arithmetic op (wasm::table)"));
+             }
+             Node::If { cmp, a, b, then, els } => {
+-                self.node(cx, a, w);
+-                self.node(cx, b, w);
++                self.node(cx, a, false, w);
++                self.node(cx, b, false, w);
+                 w.push(row_of(*cmp, Class::Bit, "ir::check: If carries a comparison (wasm::table)"));
+                 let (mut t, mut e) = (Vec::new(), Vec::new());
+-                self.node(cx, then, &mut t);
+-                self.node(cx, els, &mut e);
++                self.node(cx, then, tail, &mut t);
++                self.node(cx, els, tail, &mut e);
+                 w.push(Ins::If(t, e));
+             }
+             Node::SelfCall { args } => {
+@@ -305,7 +305,7 @@ impl Lowering<'_> {
+                     w.push(Ins::get(k as i64));
+                 }
+                 for a in args {
+-                    self.node(cx, a, w);
++                    self.node(cx, a, false, w);
+                 }
+                 w.push(Ins::Call(cx.pos));
+             }
+@@ -320,7 +320,7 @@ impl Lowering<'_> {
+                     w.push(Ins::row("wrap"));
+                 }
+                 for a in args {
+-                    self.node(cx, a, w);
++                    self.node(cx, a, false, w);
+                 }
+                 w.push(Ins::Call(*f));
+             }
+@@ -328,21 +328,21 @@ impl Lowering<'_> {
+                 // `call_indirect` needs the environment pointer (high 32 bits) before the arguments and the
+                 // table index (low 32 bits) after them, so the head is lowered once and held in a scratch slot
+                 // across the arguments (D6); the slot is below every one an argument's lowering takes.
+-                self.node(cx, callee, w);
++                self.node(cx, callee, false, w);
+                 let h = cx.take();
+                 w.push(Ins::set(h as i64));
+                 w.push(Ins::get(h as i64));
+                 w.push(Ins::konst(32));
+                 w.push(Ins::row("shr_u"));
+                 // the head's calls are emitted, the arguments' come next: this call's class is the one after them
+-                if !self.guarded(cx.pos, cx.calls.get() + args.iter().map(closure_calls).sum::<usize>()) {
++                if !(tail && self.guarded(cx.pos, cx.calls.get() + args.iter().map(closure_calls).sum::<usize>())) {
+                     w.push(Ins::row("wrap"));
+                     for a in args {
+-                        self.node(cx, a, w);
++                        self.node(cx, a, false, w);
+                     }
+                     w.push(Ins::get(h as i64));
+                     w.push(Ins::row("wrap"));
+-                    let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
++                    let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1), false);
+                     w.push(Ins::CallIndirect(t));
+                     cx.release(h);
+                     return;
+@@ -353,10 +353,10 @@ impl Lowering<'_> {
+                 let temps: Vec<usize> = (0..=args.len()).map(|_| cx.take()).collect();
+                 w.push(Ins::set(temps[0] as i64));
+                 for (a, t) in args.iter().zip(&temps[1..]) {
+-                    self.node(cx, a, w);
++                    self.node(cx, a, false, w);
+                     w.push(Ins::set(*t as i64));
+                 }
+-                let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
++                let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1), true);
+                 w.push(Ins::get(h as i64));
+                 w.push(Ins::row("wrap"));
+                 w.push(Ins::row("extend"));

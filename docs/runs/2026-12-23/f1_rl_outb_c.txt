@@ -1,0 +1,20 @@
+
+running 1 test
+test jit::rl_probe::rl_probe ... RL c01_tail_if_arms_in_cont compile=Ok wasm=valid gate=Accepted ci=3 tables=1 ifs=0 ungated[ok=9 DIFF=[] trap=[1000000:trap: error while executing at wasm back; 3000000:trap: error while executing at wasm back]] ct_us=772 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=10 DIFFS=[3000000:want=Ok(5999993) got=Err(Trap)]
+RL c02_capture_n_alloc_cont compile=Ok wasm=valid gate=Accepted ci=2 tables=1 ifs=0 ungated[ok=9 DIFF=[] trap=[1000000:trap: error while executing at wasm back; 3000000:trap: error while executing at wasm back]] ct_us=428 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=10 DIFFS=[3000000:want=Ok(4500001500000) got=Err(Trap)]
+RL c03_nontail_k compile=Ok wasm=valid gate=Accepted ci=2 tables=1 ifs=0 ungated[ok=10 DIFF=[] trap=[20000:trap: error while executing at wasm back]] ct_us=266 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=11 DIFFS=[]
+RL c04_triple_k_in_arg compile=Ok wasm=valid gate=Accepted ci=4 tables=1 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=328 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=10 DIFFS=[]
+RL c05_other_class_in_arg compile=Ok wasm=valid gate=Accepted ci=3 tables=2 ifs=0 ungated[ok=9 DIFF=[] trap=[1000000:trap: error while executing at wasm back; 3000000:trap: error while executing at wasm back]] ct_us=489 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=10 DIFFS=[3000000:want=Ok(6000000) got=Err(Trap)]
+RL c06_two_ks_if_choice compile=Ok wasm=valid gate=NotCovered:the module's calls form a cycle through position 2 ci=3 tables=1 ifs=0 ungated[ok=9 DIFF=[] trap=[1000000:trap: error while executing at wasm back; 3000000:trap: error while executing at wasm back]] ct_us=403 apply[compiled=0 interp=11 vf=0 ill=0 nouniv=1] agree=11 DIFFS=[]
+RL c07_width2_cont_nested compile=Ok wasm=valid gate=Accepted ci=3 tables=1 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=356 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=10 DIFFS=[]
+RL c08_closure_value_alloc_in_arg compile=Ok wasm=valid gate=Accepted ci=4 tables=2 ifs=0 ungated[ok=10 DIFF=[] trap=[5000:trap: error while executing at wasm back]] ct_us=342 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=11 DIFFS=[]
+RL c09_head_is_call_returning_closure compile=Ok wasm=valid gate=Accepted ci=2 tables=1 ifs=0 ungated[ok=9 DIFF=[] trap=[1000000:trap: error while executing at wasm back; 3000000:trap: error while executing at wasm back]] ct_us=470 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=10 DIFFS=[3000000:want=Ok(3000000) got=Err(Trap)]
+RL c10_two_ks_nested_arg_calls compile=Ok wasm=valid gate=Accepted ci=5 tables=2 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=442 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=10 DIFFS=[]
+RL c11_k_in_if_cond_and_arm compile=Ok wasm=valid gate=Accepted ci=4 tables=1 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=428 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=10 DIFFS=[]
+RL c12_three_ks compile=Ok wasm=valid gate=Accepted ci=6 tables=3 ifs=0 ungated[ok=10 DIFF=[] trap=[]] ct_us=563 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=10 DIFFS=[]
+RL c13_arg_closure_calls_other_in_arg compile=Ok wasm=valid gate=Accepted ci=2 tables=1 ifs=0 ungated[ok=9 DIFF=[] trap=[1000000:trap: error while executing at wasm back; 3000000:trap: error while executing at wasm back]] ct_us=423 apply[compiled=1 interp=0 vf=0 ill=0 nouniv=0] agree=10 DIFFS=[3000000:want=Ok(4500001500000) got=Err(Trap)]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 446 filtered out; finished in 43.26s
+
+exit 0

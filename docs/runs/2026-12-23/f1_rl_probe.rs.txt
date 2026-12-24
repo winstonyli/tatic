@@ -1,0 +1,198 @@
+//! rl probe (temporary, never committed): RL_TERMS = TSV (name TAB nargs TAB source). One line per term.
+use super::*;
+use crate::lang::term::TermStore;
+use tatic_kernel::CHECK_STACK;
+
+fn wasm_valid(wat: &str) -> Result<(), String> {
+    let bytes = wat::parse_str(wat).map_err(|e| format!("wat: {e}"))?;
+    let engine = wasmtime::Engine::default();
+    wasmtime::Module::new(&engine, &bytes).map(|_| ()).map_err(|e| format!("{e}").lines().next().unwrap_or("").to_string())
+}
+
+/// Runs the compiled module's `f` directly (no typing check, no gate), fuel-limited.
+fn ungated(wat: &str, a: &[i64]) -> Result<i64, String> {
+    let bytes = wat::parse_str(wat).map_err(|e| format!("wat: {e}"))?;
+    let mut cfg = wasmtime::Config::new();
+    cfg.consume_fuel(true);
+    let engine = wasmtime::Engine::new(&cfg).map_err(|e| format!("engine: {e}"))?;
+    let module = wasmtime::Module::new(&engine, &bytes).map_err(|e| format!("module: {e}"))?;
+    let mut store = wasmtime::Store::new(&engine, ());
+    store.set_fuel(4_000_000_000).map_err(|e| format!("fuel: {e}"))?;
+    let inst = wasmtime::Instance::new(&mut store, &module, &[]).map_err(|e| format!("inst: {e}"))?;
+    match a {
+        [x] => inst.get_typed_func::<(i64,), i64>(&mut store, "f").map_err(|e| format!("func: {e}"))?.call(&mut store, (*x,)).map_err(|e| format!("trap: {e}")),
+        [x, y] => inst.get_typed_func::<(i64, i64), i64>(&mut store, "f").map_err(|e| format!("func: {e}"))?.call(&mut store, (*x, *y)).map_err(|e| format!("trap: {e}")),
+        _ => Err("nargs".into()),
+    }
+}
+
+fn run_term(name: &str, nargs: usize, src: &str, deep: &[i64]) -> String {
+    let mut s = TermStore::new();
+    let Ok(h) = crate::lang::syntax::parse(&mut s, src) else { return format!("RL {name} parse-fail") };
+    let t0 = std::time::Instant::now();
+    let comp = crate::jit::compile::compile_specialised_why(&s, h, nargs);
+    let ct = t0.elapsed().as_micros();
+    let head = match &comp {
+        Err(e) => format!("compile=DECLINED({e:?})"),
+        Ok(c) => {
+            let wat = c.frag.wat();
+            let v = crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
+            let g = match v {
+                crate::gate::Verdict::Accepted => "Accepted".to_string(),
+                crate::gate::Verdict::NotCovered(m) => format!("NotCovered:{}", m.chars().take(60).collect::<String>()),
+                crate::gate::Verdict::Rejected(l, why) => format!("Rejected({l:?}):{}", why.chars().take(120).collect::<String>()),
+            };
+            format!(
+                "compile=Ok wasm={} gate={g} ci={} tables={} ifs={}",
+                match wasm_valid(&wat) {
+                    Ok(()) => "valid".into(),
+                    Err(e) => format!("INVALID({e})"),
+                },
+                wat.matches("call_indirect").count(),
+                c.frag.tables.len(),
+                wat.matches("(if").count()
+            )
+        }
+    };
+    let mut jit = JitEngine::new();
+    let mut diffs = vec![];
+    let mut n_ok = 0;
+    let mut args: Vec<i64> = vec![-1, 0, 1, 2, 3, 5, 10, 100, 1000];
+    args.extend_from_slice(deep);
+    let (mut ung_ok, mut ung_trap, mut ung_diff) = (0, vec![], vec![]);
+    for d in args {
+        let a: Vec<i64> = (0..nargs).map(|i| d + i as i64).collect();
+        let want = eval::apply_term(&s, h, &a);
+        let got = jit.apply(&s, h, &a);
+        let same = match (&want, &got) {
+            (Ok(x), Ok(y)) => x == y,
+            (Err(_), Err(_)) => true,
+            _ => false,
+        };
+        if same {
+            n_ok += 1
+        } else {
+            diffs.push(format!("{d}:want={want:?} got={got:?}"))
+        }
+        if let Ok(c) = &comp {
+            match (&want, ungated(&c.frag.wat(), &a)) {
+                (Ok(x), Ok(y)) if *x == y => ung_ok += 1,
+                (Ok(x), Ok(y)) => ung_diff.push(format!("{d}:want={x} got={y}")),
+                (Ok(_), Err(e)) => ung_trap.push(format!("{d}:{}", e.chars().take(40).collect::<String>())),
+                (Err(_), Ok(y)) => ung_diff.push(format!("{d}:eval-err got={y}")),
+                (Err(_), Err(_)) => ung_ok += 1,
+            }
+        }
+    }
+    let head = format!("{head} ungated[ok={ung_ok} DIFF=[{}] trap=[{}]]", ung_diff.join("; "), ung_trap.join("; "));
+    format!(
+        "RL {name} {head} ct_us={ct} apply[compiled={} interp={} vf={} ill={} nouniv={}] agree={n_ok} DIFFS=[{}]",
+        jit.stats.compiled,
+        jit.stats.interpreted,
+        jit.stats.verification_failures,
+        jit.stats.declined_ill_typed,
+        jit.stats.declined_no_universal_proof,
+        diffs.join("; ")
+    )
+}
+
+/// Lowering cost alone: a depth-N nest of closure calls in argument position, in the entry (unguarded) and in a packed combinator (guarded at every level).
+#[test]
+#[ignore = "probe rl"]
+fn rl_lower_cost() {
+    use crate::jit::ir::{Func, Module, Node, Read};
+    let ns: Vec<usize> = std::env::var("RL_NS").unwrap_or("500,1000,2000,4000".into()).split(',').map(|x| x.parse().unwrap()).collect();
+    let h = std::thread::Builder::new()
+        .stack_size(CHECK_STACK)
+        .spawn(move || {
+            for n in ns {
+                for guarded in [false, true] {
+                    let mut body = Node::Read(Read::Param(0));
+                    for _ in 0..n {
+                        let callee = if guarded { Node::Read(Read::Param(0)) } else { Node::MakeClosure { f: 0, env: vec![] } };
+                        body = Node::CallUnknown { callee: Box::new(callee), args: vec![body] };
+                    }
+                    let c0 = Func { arity: 1, is_rec: false, env_len: 0, body: if guarded { body.clone() } else { Node::Read(Read::Param(0)) } };
+                    let entry = Func { arity: 1, is_rec: false, env_len: 0, body: if guarded { Node::MakeClosure { f: 0, env: vec![] } } else { body } };
+                    let m = Module { entry, combinators: vec![c0] };
+                    let sites = crate::testing::width_reach::by_width(&m);
+                    let mut best = u128::MAX;
+                    for _ in 0..5 {
+                        let t0 = std::time::Instant::now();
+                        let r = crate::jit::lower_wat::lower(&m, &sites);
+                        best = best.min(t0.elapsed().as_micros());
+                        assert!(r.is_ok(), "{:?}", r.err());
+                    }
+                    println!("RLC n={n} guarded={guarded} lower_best_us={best}");
+                }
+            }
+        })
+        .unwrap();
+    h.join().unwrap();
+}
+
+/// Compile only (no eval, no gate, no run), best of 3: RL_TERMS as `rl_probe`.
+#[test]
+#[ignore = "probe rl"]
+fn rl_compile_only() {
+    let tsv = std::fs::read_to_string(std::env::var("RL_TERMS").unwrap()).unwrap();
+    let h = std::thread::Builder::new()
+        .stack_size(CHECK_STACK)
+        .spawn(move || {
+            for line in tsv.lines() {
+                let cols: Vec<&str> = line.split('\t').collect();
+                if cols.len() < 3 {
+                    continue;
+                }
+                let (name, nargs) = (cols[0], cols[1].parse::<usize>().unwrap());
+                let mut s = TermStore::new();
+                let h = crate::lang::syntax::parse(&mut s, cols[2]).unwrap();
+                let mut best = u128::MAX;
+                let mut what = String::new();
+                for _ in 0..3 {
+                    let t0 = std::time::Instant::now();
+                    let c = crate::jit::compile::compile_specialised_why(&s, h, nargs);
+                    best = best.min(t0.elapsed().as_micros());
+                    what = match &c {
+                        Ok(c) => format!("Ok tables={} ci={}", c.frag.tables.len(), c.frag.wat().matches("call_indirect").count()),
+                        Err(e) => format!("DECLINED({e:?})"),
+                    };
+                }
+                println!("RLO {name} compile_best_us={best} {what}");
+            }
+        })
+        .unwrap();
+    h.join().unwrap();
+}
+
+#[test]
+#[ignore = "probe rl"]
+fn rl_probe() {
+    let path = std::env::var("RL_TERMS").unwrap();
+    let deep: Vec<i64> = std::env::var("RL_DEEP").unwrap_or_default().split(',').filter_map(|x| x.parse().ok()).collect();
+    let tsv = std::fs::read_to_string(path).unwrap();
+    for line in tsv.lines() {
+        let cols: Vec<&str> = line.split('\t').collect();
+        if cols.len() < 3 {
+            continue;
+        }
+        let (name, nargs, src) = (cols[0].to_string(), cols[1].parse::<usize>().unwrap(), cols[2].to_string());
+        let deep = cols.get(3).map_or(deep.clone(), |c| c.split(',').filter_map(|x| x.parse().ok()).collect());
+        let (tx, rx) = std::sync::mpsc::channel();
+        let n2 = name.clone();
+        std::thread::Builder::new()
+            .stack_size(CHECK_STACK)
+            .spawn(move || {
+                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| run_term(&name, nargs, &src, &deep)));
+                let _ = tx.send(r.unwrap_or_else(|_| format!("RL {} PANIC", name)));
+            })
+            .unwrap();
+        match rx.recv_timeout(std::time::Duration::from_secs(180)) {
+            Ok(l) => println!("{l}"),
+            Err(_) => {
+                println!("RL {n2} TIMEOUT");
+                std::process::exit(3)
+            }
+        }
+    }
+}

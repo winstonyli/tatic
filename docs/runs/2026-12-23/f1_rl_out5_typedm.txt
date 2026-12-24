@@ -1,0 +1,16 @@
+
+running 1 test
+test jit::rl_probe::rl_probe ... RL t_cont_members_2 compile=Ok wasm=valid gate=NotCovered:the module's calls form a cycle through position 2 ci=3 tables=3 ifs=0 ungated[ok=11 DIFF=[] trap=[]] ct_us=859 apply[compiled=0 interp=11 vf=0 ill=0 nouniv=1] agree=11 DIFFS=[]
+RL t_cont_members_4 compile=Ok wasm=valid gate=NotCovered:the module's calls form a cycle through position 2 ci=5 tables=5 ifs=0 ungated[ok=11 DIFF=[] trap=[]] ct_us=1259 apply[compiled=0 interp=11 vf=0 ill=0 nouniv=1] agree=11 DIFFS=[]
+RL t_cont_members_30 compile=Ok wasm=valid gate=NotCovered:the module's calls form a cycle through position 2 ci=31 tables=31 ifs=0 ungated[ok=11 DIFF=[] trap=[]] ct_us=4320 apply[compiled=0 interp=11 vf=0 ill=0 nouniv=1] agree=11 DIFFS=[]
+RL t_cont_members_60 compile=Ok wasm=valid gate=NotCovered:the module's calls form a cycle through position 2 ci=61 tables=61 ifs=0 ungated[ok=11 DIFF=[] trap=[]] ct_us=17447 apply[compiled=0 interp=11 vf=0 ill=0 nouniv=1] agree=11 DIFFS=[]
+RL t_cont_members_98 compile=Ok wasm=valid gate=NotCovered:the module's calls form a cycle through position 2 ci=99 tables=99 ifs=0 ungated[ok=11 DIFF=[] trap=[]] ct_us=22658 apply[compiled=0 interp=11 vf=0 ill=0 nouniv=1] agree=11 DIFFS=[]
+RL t_cont_members_99 compile=Ok wasm=valid gate=NotCovered:the module's calls form a cycle through position 2 ci=100 tables=100 ifs=0 ungated[ok=11 DIFF=[] trap=[]] ct_us=13174 apply[compiled=0 interp=11 vf=0 ill=0 nouniv=1] agree=11 DIFFS=[]
+RL t_cont_members_100 compile=DECLINED(TableCap) ungated[ok=0 DIFF=[] trap=[]] ct_us=32843 apply[compiled=0 interp=11 vf=0 ill=0 nouniv=0] agree=11 DIFFS=[]
+RL t_cont_members_101 compile=DECLINED(TableCap) ungated[ok=0 DIFF=[] trap=[]] ct_us=23502 apply[compiled=0 interp=11 vf=0 ill=0 nouniv=0] agree=11 DIFFS=[]
+RL t_cont_members_102 compile=DECLINED(TableCap) ungated[ok=0 DIFF=[] trap=[]] ct_us=38172 apply[compiled=0 interp=11 vf=0 ill=0 nouniv=0] agree=11 DIFFS=[]
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 9.13s
+
+exit 0

@@ -1,0 +1,4 @@
+MSA d=10 -> Ok(10) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=78
+MSA d=1000000 -> Ok(1000000) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=108
+MSA d=10000000 -> Ok(10000000) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=250
+MSA d=100000000 -> Ok(100000000) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=1655

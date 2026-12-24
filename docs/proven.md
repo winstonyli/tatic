@@ -72,7 +72,8 @@ result" (`docs/superpowers/specs/2026-12-03-callee-certificate-design.md`). The 
 Installing a compiled form takes three checks. The term must be simply typed (`typing::well_typed`; compiled code can't
 tell an `Int` from a closure, docs/related-work/ §38). `jit.rs` runs the candidate against the interpreter on a battery
 of sample inputs, *and* requires the gate's verdict to be `Accepted`. `Rejected` (the emitted code does not match the
-source: a compiler bug) is cached as `FailedVerification` and counted (`Stats::verification_failures`). `NotCovered` (a
+source: a compiler bug) is cached as `FailedVerification` and counted (`Stats::verification_failures`), as is a module
+the engine refuses to instantiate after lowering. `NotCovered` (a
 shape the gate's reading does not cover, or a run past its work budget) is cached as `NoUniversalProof` and served by
 the interpreter from then on (`Stats::declined_no_universal_proof`).
 

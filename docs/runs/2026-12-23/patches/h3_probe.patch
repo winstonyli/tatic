@@ -1,0 +1,42 @@
+diff --git a/crates/tatic/src/jit/stack_tests.rs b/crates/tatic/src/jit/stack_tests.rs
+index 9679b5ec..4a78c6da 100644
+--- a/crates/tatic/src/jit/stack_tests.rs
++++ b/crates/tatic/src/jit/stack_tests.rs
+@@ -113,3 +113,37 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+         assert_eq!(jit.stats.compiled, 1);
+     });
+ }
++
++// h3 probe (temporary, never committed): H3_TERMS = TSV (name TAB source), one term per line. Prints the compile outcome
++// (declined, or tables and call_indirect count), the gate verdict and work, and what `JitEngine::apply` does at x = 5.
++#[test]
++#[ignore = "probe h3"]
++fn h3_probe() {
++    on_big_thread(|| {
++        let tsv = std::fs::read_to_string(std::env::var("H3_TERMS").unwrap()).unwrap();
++        for line in tsv.lines() {
++            let Some((name, src)) = line.split_once('\t') else { continue };
++            let mut s = TermStore::new();
++            let Ok(h) = crate::lang::syntax::parse(&mut s, src) else { println!("H3 {name} parse-fail"); continue };
++            let c = crate::jit::compile::compile_specialised_why(&s, h, 1);
++            let compiled = match &c {
++                Err(e) => format!("DECLINED {e:?}"),
++                Ok(c) => {
++                    let w0 = tatic_kernel::work();
++                    let v = crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
++                    let work = tatic_kernel::work() - w0;
++                    let vs = match v {
++                        crate::gate::Verdict::Accepted => "Accepted".to_string(),
++                        crate::gate::Verdict::NotCovered(m) => format!("NotCovered({})", m.chars().take(50).collect::<String>()),
++                        crate::gate::Verdict::Rejected(l, why) => format!("Rejected({l:?}: {})", why.chars().take(80).collect::<String>()),
++                    };
++                    format!("compiled tables={} call_indirect={} gate={vs} work={work} funcs={}", c.frag.tables.len(), c.frag.wat().matches("call_indirect").count(), c.frag.module.len())
++                }
++            };
++            let mut jit = JitEngine::new();
++            let got = jit.apply(&s, h, &[5]);
++            let want = eval::apply_term(&s, h, &[5]);
++            println!("H3 {name} {compiled} | apply={got:?} eval={want:?} stats compiled={} interp={} vf={} nouniv={} illtyped={}", jit.stats.compiled, jit.stats.interpreted, jit.stats.verification_failures, jit.stats.declined_no_universal_proof, jit.stats.declined_ill_typed);
++        }
++    });
++}

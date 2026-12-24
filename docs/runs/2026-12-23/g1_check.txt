@@ -1,0 +1,46 @@
+# g1 fact-check (adversarial)
+
+Note: report.md does not exist; checked the pasted summary against the evidence files and code at HEAD 5be622a9.
+
+## (1) Wrong claims
+- "The next 21 terms also fail" (plain), "21 of 21 after it fail" (t7, cps): the logs show 21 failures TOTAL including the first
+  (plain STOP i=10021 first_fail=10000 verification_failures 21; t7 STOP i=1449 first_fail=1428, 21; cps STOP i=5021 first_fail=5000, 21).
+  So 20 more after the first, not 21. Source: drv4_out.log, cps_run8.log.
+- "Long-lived engines: bin/repl.rs:109 and :280": repl.rs:280 is inside a #[test] (a_definition_used_at_two_types_is_proved), not a session engine.
+  Only repl.rs:109 (and demo.rs:53, benches/execution.rs) are real long-lived engines. benches/execution.rs:54,86 build per-iteration engines, :61 one long-lived.
+- "compile 10 s, Module::new 21 s" for calls1_d8000: wasm_ms=20886 in terms_run4.log covers wat parse + Module::new + Instance::new, not Module::new alone.
+- Probe and suite ran in worktree .../worktrees/wf_12320143-b21-6 (p.sh, suite_out.log "Compiling ... wf_12320143-b21-6"), not next-f.
+  It is also at 5be622a9, so the commit claim holds, but "the worktree's only change is docs/runs.md" is about next-f, not where the probe ran.
+
+## (2) No evidence behind
+- "An entry later refused by verify/Rejected/NotCovered keeps its instance": code reading only (instantiate at jit.rs:238 precedes verify :243); never probed. Stated as such, OK.
+- "calls max about 8000 locals under the node cap": inference (d9000 TooLarge, d8000 passes); fine, no proof it is the maximum.
+- "No block, br or operand-stack depth limit in the validator": not shown by any evidence file (absence claim, not grepped in the evidence).
+- "e3 case is a Module::new failure": no evidence file for e3 here.
+- params_k500 G1T line is missing from terms_run4.log (hidden by drv grep); the Outside(Steps) for k500 comes from terms_run6.log only. Fine.
+
+## (3) Conclusions that do not follow
+- "Instance::new Err => NotCompilable (uncounted) is safe because it is the only stage that reads Store state." Not enough:
+  Instance::new also runs active element/data segment initialisation and any start function, which can fail from a compiler bug
+  (e.g. out-of-bounds elem into the module's tables, which the lowered WAT emits). Making all Instance::new errors uncounted would hide those.
+  Safer: classify only the wasmtime resource-limit error (or use a ResourceLimiter / own Store) as uncounted. Nothing in the evidence tests this.
+- "The cause is wasmtime's per-Store limits only; no module-shape limit is reachable": shown empirically for the families probed, and the
+  largest wasm was 152 KB; large terms never finished the gate (TIMEOUT>45s, stats unknown), so "wasm=ok then compiled/no_proof" holds only for those that finished.
+  The "not safe as is" verdict is supported for the limit-after-10000/tables case, but its practical severity (needs >10000/max(1,tables) distinct entries in one engine;
+  answers remain correct; only the counter and lost compilation) is real but modest.
+
+## (4) Evidence contradicting the summary
+- None material. Numbers verified: wasmtime 42.0.1, wasmparser 0.244.0 (Cargo.lock), limits.rs values (types/functions 1M, fn size 7_654_321, locals 50000, params 1000, tables 100),
+  DEFAULT_*_LIMIT 10000, instance_count only at store.rs:509/764/1666, caps (compile.rs:393 16384; spec_check 256/4096; lower_wat MAX_TABLES 100 at :190, check :176),
+  store_run2 table (10000/10000/10000/1428/1428/100), mem run 27.9 s, plain first fail at 10000 (52 s), t7 at 1428 (156 s), cps at 5000 (361 s),
+  suite 21 binaries, 864 passed, 0 failed, 53 ignored (summed from suite_out.log), g-g1-3 row has no end (rows.diff).
+
+## Corrected summary
+- Reclassifying every instantiate failure as FailedVerification (5be622a9, jit.rs:238) miscounts one real case: wasmtime's per-Store limits.
+- Each (hash,nargs) entry reaching instantiate costs 1 instance, never freed; limits 10000 instances / 10000 tables / 10000 memories per Store.
+- Measured: first failure at entry 10000 (0 tables), 1428 (7 tables), 5000 (2 tables + alloc memory); after that every new term is interpreted and counted as a failure
+  (21 failures in 21 terms including the first). Answers stay correct.
+- No module-shape limit was reached under the compile caps (largest wasm 152 KB; locals <= ~8000 vs 50000; params decline at k=500 by Steps before 1000; tables capped at 100).
+- Unverified: whether the proposed fix (Instance::new Err => NotCompilable) hides real compiler bugs from elem/data/start initialisation; narrow it to the limit error.
+- Suite at 5be622a9: 864 passed, 0 failed, 53 ignored, 21 binaries (run in the wf_12320143-b21-6 worktree, same commit).
+- Corrections: failures count 21 total not 21 after first; repl.rs:280 is a test; wasm_ms is not Module::new alone.

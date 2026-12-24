@@ -1,0 +1,22 @@
+trusted_vs_36c63ab6.diff
+  crates/tatic-wasm/src/machine/statement.rs: code +2 -3; all lines +2 -5
+  crates/tatic/src/gate.rs: code +15 -3; all lines +19 -3
+  total: code +17 -6; all lines +21 -8
+trusted_vs_9aae47cc.diff
+  crates/tatic-wasm/src/machine.rs: code +5 -0; all lines +7 -0
+  crates/tatic/src/gate.rs: code +15 -3; all lines +22 -5
+  total: code +20 -3; all lines +29 -5
+trusted_built_vs_9aae47cc.diff
+  crates/tatic-wasm/src/machine.rs: code +5 -0; all lines +7 -0
+  crates/tatic-wasm/src/machine/statement.rs: code +3 -2; all lines +5 -2
+  crates/tatic/src/gate.rs: code +2 -2; all lines +5 -4
+  total: code +10 -4; all lines +17 -6
+lower_vs_36c63ab6.diff
+  crates/tatic/src/jit/lower_wat.rs: code +18 -18; all lines +18 -18
+  total: code +18 -18; all lines +18 -18
+lower_vs_9aae47cc.diff
+  crates/tatic/src/jit/lower_wat.rs: code +49 -20; all lines +60 -21
+  total: code +49 -20; all lines +60 -21
+lower_built_vs_9aae47cc.diff
+  crates/tatic/src/jit/lower_wat.rs: code +36 -7; all lines +47 -8
+  total: code +36 -7; all lines +47 -8

@@ -1,0 +1,233 @@
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index af04da37..342313b6 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -92,7 +92,15 @@ impl SEnv {
+         // a class that holds the function itself is read own first, `(idx == own) (call own) (the chain over the class less own)`:
+         // the members are distinct, so the order is free, and the lowering guards every such site the same way (`Dispatch::without`)
+         let own = class.members.contains(&self.own).then_some(self.own);
+-        let set: Vec<usize> = own.into_iter().chain(class.without(self.own).members).collect();
++        let src_mut = std::env::var("RT_SRC").unwrap_or_default();
++        let mut set: Vec<usize> = own.into_iter().chain(class.without(self.own).members).collect();
++        if src_mut == "noown" {
++            set = class.without(self.own).members;
++        } else if src_mut == "ownlast" {
++            set = class.without(self.own).members.into_iter().chain(own).collect();
++        } else if src_mut == "full" {
++            set = class.members.clone();
++        }
+         let z = c.at(self.z);
+         dispatch_chain(c, &set, z, &mut |c, p, rest| {
+             let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
+diff --git a/crates/tatic/src/gate.rs b/crates/tatic/src/gate.rs
+index 721e3e8a..58e43d7f 100644
+--- a/crates/tatic/src/gate.rs
++++ b/crates/tatic/src/gate.rs
+@@ -355,7 +355,8 @@ fn pairing(frag: &CompiledFragment, reach: &Reach) -> Result<(), String> {
+         for (k, (t, class)) in tables.iter().zip(classes).enumerate() {
+             let Some(table) = frag.tables.get(*t) else { return Err(format!("position {p}, call {k}: table {t} is past the {} tables", frag.tables.len())) };
+             // the owner is guarded out of its own calls' tables: the source reads it first (`SEnv::call_dyn`), the code tests it before the call
+-            if *table != class.without(p) {
++            let loose = std::env::var("RT_PAIR").map_or(false, |v| v == "loose");
++            if *table != class.without(p) && !(loose && table == class) {
+                 return Err(format!("position {p}, call {k}: table {t} is {table:?}, the source's class less the owner is {:?}", class.without(p)));
+             }
+             named.insert(*t);
+diff --git a/crates/tatic/src/jit/lower_wat.rs b/crates/tatic/src/jit/lower_wat.rs
+index c95ef3cb..a9981750 100644
+--- a/crates/tatic/src/jit/lower_wat.rs
++++ b/crates/tatic/src/jit/lower_wat.rs
+@@ -249,7 +249,7 @@ impl Lowering<'_> {
+     /// (`sites[pos][k]`) less `pos` itself, which the call's guard answers (`guarded`), added on its first use. Past the classes it is
+     /// table 0 and `short` is set (`lower` is then `Err(Bug)`).
+     fn table_of(&mut self, pos: usize, k: usize) -> usize {
+-        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)).map(|c| c.without(pos)) else {
++        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)).map(|c| if rt("fulltable") || rt("noguard_full") { c.clone() } else { c.without(pos) }) else {
+             self.short = true;
+             return 0;
+         };
+@@ -261,6 +261,9 @@ impl Lowering<'_> {
+ 
+     /// Whether the `k`th closure call of function `pos` has a class that holds `pos`: the call is guarded, `if the head is pos { call pos } else { call_indirect }`.
+     fn guarded(&self, pos: usize, k: usize) -> bool {
++        if rt("noguard") || rt("noguard_full") { return false; }
++        if rt("guardall") { return self.sites.get(pos).and_then(|s| s.get(k)).is_some(); }
++        let k = if rt("siteoff1") { k + 1 } else { k };
+         self.sites.get(pos).and_then(|s| s.get(k)).is_some_and(|d| d.members.contains(&pos))
+     }
+ 
+@@ -351,22 +354,29 @@ impl Lowering<'_> {
+                 // `if low(h) == own { temps; Call(own) } else { temps; call_indirect }`, the table the class less `own`
+                 // (`Dispatch::without`); `loop_form` turns a tail `Call(own)` into `Set`s and `Br`, so the call takes no frame.
+                 let temps: Vec<usize> = (0..=args.len()).map(|_| cx.take()).collect();
+-                w.push(Ins::set(temps[0] as i64));
+-                for (a, t) in args.iter().zip(&temps[1..]) {
++                if !rt("skipenv") { w.push(Ins::set(if rt("env_to_arg0") && temps.len() > 1 { temps[1] } else { temps[0] } as i64)); }
++                for (i, (a, t)) in args.iter().zip(&temps[1..]).enumerate() {
+                     self.node(cx, a, w);
+-                    w.push(Ins::set(*t as i64));
++                    if !(rt("skipset") && i == 0) { w.push(Ins::set(if rt("arg0_clobber_env") && i == 0 { temps[0] } else { *t } as i64)); }
+                 }
++                let k_site = cx.calls.get();
+                 let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
+-                w.push(Ins::get(h as i64));
++                w.push(Ins::get(if rt("cond_temp0") { temps[0] } else { h } as i64));
+                 w.push(Ins::row("wrap"));
+                 w.push(Ins::row("extend"));
+-                w.push(Ins::konst(cx.pos as i64));
++                if rt("nowrap") { w.pop(); w.pop(); }
++                if rt("high") { w.pop(); w.pop(); w.push(Ins::konst(32)); w.push(Ins::row("shr_u")); }
++                if rt("cond_other") && !rt("zz") { w.push(Ins::konst(0)); } else if rt("pos1") { w.push(Ins::konst(cx.pos as i64 + 1)); } else { w.push(Ins::konst(cx.pos as i64)); }
+                 w.push(Ins::row("eq"));
+                 // slot 0 of a `Pointer` record is an `i32`
+                 let load: Vec<Ins> = temps.iter().enumerate().flat_map(|(i, t)| [Some(Ins::get(*t as i64)), (i == 0).then(|| Ins::row("wrap"))]).flatten().collect();
+-                let then = [load.clone(), vec![Ins::Call(cx.pos)]].concat();
++                let mut load = load;
++                if rt("swaploads") && temps.len() >= 3 { let a = load.iter().position(|i| *i == Ins::get(temps[1] as i64)).unwrap(); let b = load.iter().position(|i| *i == Ins::get(temps[2] as i64)).unwrap(); load.swap(a, b); }
++                let other = self.sites[cx.pos][k_site].members.iter().copied().find(|m| *m != cx.pos).unwrap_or(cx.pos + 1);
++                let target = if rt("then_other") { other } else { cx.pos };
++                let then = [load.clone(), vec![Ins::Call(target)]].concat();
+                 let els = [load, vec![Ins::get(h as i64), Ins::row("wrap"), Ins::CallIndirect(t)]].concat();
+-                w.push(Ins::If(then, els));
++                if rt("swaparms") { w.push(Ins::If(els, then)); } else { w.push(Ins::If(then, els)); }
+                 for t in temps.iter().rev() {
+                     cx.release(*t);
+                 }
+@@ -391,6 +401,10 @@ impl Lowering<'_> {
+ }
+ 
+ /// The closure calls in `n`, itself included: as many classes of the owner as its lowering uses.
++fn rt(m: &str) -> bool {
++    std::env::var("RT_MUT").map_or(false, |v| v == m)
++}
++
+ fn closure_calls(n: &Node) -> usize {
+     usize::from(matches!(n, Node::CallUnknown { .. })) + n.children().into_iter().map(closure_calls).sum::<usize>()
+ }
+diff --git a/crates/tatic/src/jit/stack_tests.rs b/crates/tatic/src/jit/stack_tests.rs
+index 9679b5ec..55a0ca60 100644
+--- a/crates/tatic/src/jit/stack_tests.rs
++++ b/crates/tatic/src/jit/stack_tests.rs
+@@ -113,3 +113,122 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+         assert_eq!(jit.stats.compiled, 1);
+     });
+ }
++
++// e2 probe (temporary, never committed): env-driven, one process per mode. E2_WHICH = terms | wat | b2 | ungated.
++// terms: E2_TERMS = TSV (name TAB source); prints the gate verdict and work, the closure-call count, the table count and the WAT hash,
++// and compares the ungated module's answers with `eval` at small depths. b2: E2_B2 = the recorded templates TSV. wat: E2_SRC. ungated: E2_SRC, E2_D.
++fn e2_run(wat: &str, d: i64) -> Result<i64, String> {
++    let bytes = wat::parse_str(wat).map_err(|e| format!("wat: {e}"))?;
++    let mut cfg = wasmtime::Config::new();
++    cfg.consume_fuel(true); // e2: a mutant's wrong loop must end (out of fuel is a trap, not an answer)
++    let engine = wasmtime::Engine::new(&cfg).map_err(|e| format!("engine: {e}"))?;
++    let module = wasmtime::Module::new(&engine, &bytes).map_err(|e| format!("module: {e}"))?;
++    let mut store = wasmtime::Store::new(&engine, ());
++    store.set_fuel(200_000_000).map_err(|e| format!("fuel: {e}"))?;
++    let inst = wasmtime::Instance::new(&mut store, &module, &[]).map_err(|e| format!("inst: {e}"))?;
++    let f = inst.get_typed_func::<(i64,), i64>(&mut store, "f").map_err(|e| format!("func: {e}"))?;
++    f.call(&mut store, (d,)).map_err(|e| format!("trap: {e}"))
++}
++
++fn e2_gate(c: &crate::jit::compile::Compiled) -> (String, u64) {
++    let w0 = tatic_kernel::work();
++    let v = crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
++    let work = tatic_kernel::work() - w0;
++    let o = match v {
++        crate::gate::Verdict::Accepted => "Accepted".to_string(),
++        crate::gate::Verdict::NotCovered(m) => format!("NotCovered: {}", m.chars().take(90).collect::<String>()),
++        crate::gate::Verdict::Rejected(l, why) => format!("Rejected({l:?}): {}", why.chars().take(160).collect::<String>()),
++    };
++    (o, work)
++}
++
++fn e2_hash(wat: &str) -> u64 {
++    wat.bytes().fold(0xcbf29ce484222325u64, |a, b| (a ^ b as u64).wrapping_mul(0x100000001b3))
++}
++
++#[test]
++#[ignore = "probe e2"]
++fn e2_probe() {
++    let which = std::env::var("E2_WHICH").unwrap();
++    on_big_thread(move || {
++        if which == "terms" {
++            let tsv = std::fs::read_to_string(std::env::var("E2_TERMS").unwrap()).unwrap();
++            for line in tsv.lines() {
++                let Some((name, src)) = line.split_once('\t') else { continue };
++                let mut s = TermStore::new();
++                let Ok(h) = crate::lang::syntax::parse(&mut s, src) else { println!("E2T {name} parse-fail"); continue };
++                let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match crate::jit::compile::compile_specialised_why(&s, h, 1) {
++                    Err(e) => println!("E2T {name} DECLINED {e:?}"),
++                    Ok(c) => {
++                        let wat = c.frag.wat();
++                        let mut rows = vec![];
++                        for d in [-1i64, 0, 1, 2, 3, 5, 10, 100, 1000] {
++                            let want = eval::apply_term(&s, h, &[d]);
++                            let got = e2_run(&wat, d);
++                            rows.push(format!("{d}:{}", if want.as_ref().ok() == got.as_ref().ok() { "same".to_string() } else { format!("DIFF want={want:?} got={got:?}") }));
++                        }
++                        let (o, work) = e2_gate(&c);
++                        println!("E2T {name} gate={o} work={work} call_indirect={} tables={} wat={:016x} [{}]", wat.matches("call_indirect").count(), c.frag.tables.len(), e2_hash(&wat), rows.join(" "));
++                    }
++                }));
++                if r.is_err() {
++                    println!("E2T {name} PANIC");
++                }
++            }
++            return;
++        }
++        if which == "b2" {
++            let tsv = std::fs::read_to_string(std::env::var("E2_B2").unwrap()).unwrap();
++            for line in tsv.lines().skip(1).filter(|l| !l.is_empty()) {
++                let cols: Vec<&str> = line.split('\t').collect();
++                let (name, src) = (cols[0], cols[cols.len() - 1]);
++                let mut s = TermStore::new();
++                let h = crate::lang::syntax::parse(&mut s, src).unwrap();
++                let own = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
++                let n = (0..=6).find(|&n| crate::verify::typing::well_typed(&s, h, n).is_some()).unwrap_or(own);
++                match crate::jit::compile::compile_specialised_why(&s, h, n) {
++                    Err(why) => println!("E2B\t{name}\t{n}\tdeclined {why:?}\t-\t-\t-\t-"),
++                    Ok(c) => {
++                        let wat = c.frag.wat();
++                        let (o, work) = e2_gate(&c);
++                        println!("E2B\t{name}\t{n}\t{o}\t{:016x}\t{}\t{}\t{work}", e2_hash(&wat), wat.matches("call_indirect").count(), c.frag.tables.len());
++                    }
++                }
++            }
++            return;
++        }
++        let src = std::env::var("E2_SRC").unwrap();
++        let mut s = TermStore::new();
++        let h = crate::lang::syntax::parse(&mut s, &src).unwrap();
++        let c = match crate::jit::compile::compile_specialised_why(&s, h, 1) {
++            Ok(c) => c,
++            Err(e) => return println!("E2R DECLINED {e:?}"),
++        };
++        match which.as_str() {
++            "wat" => println!("\nE2WAT\n{}\nE2END", c.frag.wat()),
++            _ => {
++                for d in std::env::var("E2_D").unwrap().split(',').map(|x| x.parse::<i64>().unwrap()) {
++                    println!("E2R ungated d={d} -> {:?}", e2_run(&c.frag.wat(), d));
++                }
++            }
++        }
++    });
++}
++
++// rt probe: E2_SRC, E2_D (comma list); JitEngine::apply against eval::apply_term at each depth, with the engine's counters.
++#[test]
++#[ignore = "probe rt"]
++fn rt_depth() {
++    let src = std::env::var("E2_SRC").unwrap();
++    let ds: Vec<i64> = std::env::var("E2_D").unwrap().split(',').map(|x| x.parse().unwrap()).collect();
++    on_big_thread(move || {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, &src);
++        for d in ds {
++            let mut jit = JitEngine::new();
++            let got = jit.apply(&s, h, &[d]);
++            let want = eval::apply_term(&s, h, &[d]);
++            println!("RTD d={d} jit={got:?} eval={want:?} compiled={} interpreted={} {}", jit.stats.compiled, jit.stats.interpreted, if got == want { "same" } else { "DIFF" });
++        }
++    });
++}

@@ -1,0 +1,333 @@
+//! g1 probe (temporary, never committed). G1_WHICH = terms | store | engine | wat.
+use tatic::jit::compile;
+use tatic::jit::JitEngine;
+use tatic::lang::syntax;
+use tatic::lang::term::TermStore;
+use tatic_kernel::CHECK_STACK;
+
+fn on_big<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+    std::thread::Builder::new().stack_size(CHECK_STACK).spawn(f).unwrap().join().unwrap()
+}
+
+fn nest(f: &str, d: usize, base: &str) -> String {
+    let mut s = base.to_string();
+    for _ in 0..d {
+        s = format!("({f} {s})");
+    }
+    s
+}
+
+fn gen_terms() -> Vec<(String, String, usize)> {
+    let mut v: Vec<(String, String, usize)> = Vec::new();
+    let sizes: Vec<usize> = std::env::var("G1_SIZES").unwrap_or("10,100,1000,5000,8000".into()).split(',').map(|x| x.parse().unwrap()).collect();
+    for &d in &sizes {
+        // many scratch locals: closure call nest through an unknown parameter
+        v.push((format!("calls1_d{d}"), format!("(lam (x) ((rec g (n f) (if (le n 0) 0 {})) x (lam (r) (add r 1))))", nest("f", d, "n")), 1));
+        // binary closure nest
+        let mut s = "n".to_string();
+        for _ in 0..d {
+            s = format!("(f {s} 1)");
+        }
+        v.push((format!("calls2_d{d}"), format!("(lam (x) ((rec g (n f) (if (le n 0) 0 {s})) x (lam (a b) (add a b))))"), 1));
+        // closure nest in the last argument of a 4-ary closure
+        let mut s = "n".to_string();
+        for _ in 0..d {
+            s = format!("(f 1 1 1 {s})");
+        }
+        v.push((format!("calls4last_d{d}"), format!("(lam (x) ((rec g (n f) (if (le n 0) 0 {s})) x (lam (a b c e) (add a e))))"), 1));
+        // deep if nest in else
+        let mut s = "0".to_string();
+        for i in 0..d {
+            s = format!("(if (le x {i}) {i} {s})");
+        }
+        v.push((format!("ifelse_d{d}"), format!("(lam (x) {s})"), 1));
+        // deep if nest in then
+        let mut s = "0".to_string();
+        for i in 0..d {
+            s = format!("(if (le x {i}) {s} {i})");
+        }
+        v.push((format!("ifthen_d{d}"), format!("(lam (x) {s})"), 1));
+        // deep operand stack
+        let mut s = "x".to_string();
+        for _ in 0..d {
+            s = format!("(add 1 {s})");
+        }
+        v.push((format!("operand_d{d}"), format!("(lam (x) {s})"), 1));
+        // many params
+        let ps: Vec<String> = (0..d).map(|i| format!("x{i}")).collect();
+        let mut body = "x0".to_string();
+        for p in &ps[1..] {
+            body = format!("(add {p} {body})");
+        }
+        v.push((format!("params_k{d}"), format!("(lam ({}) {body})", ps.join(" ")), d));
+        // many distinct closures into one rec
+        let mut body = "0".to_string();
+        for i in 0..d {
+            body = format!("(add ((rec g (n f) (if (le n 0) 0 (f n))) x (lam (y) (add y {i}))) {body})");
+        }
+        v.push((format!("funcs_m{d}"), format!("(lam (x) {body})"), 1));
+    }
+    v
+}
+
+fn wasm_stages(engine: &wasmtime::Engine, wat: &str) -> String {
+    let bytes = match wat::parse_str(wat) {
+        Ok(b) => b,
+        Err(e) => return format!("wat-parse-ERR {}", format!("{e}").lines().next().unwrap_or("")),
+    };
+    let module = match wasmtime::Module::new(engine, &bytes) {
+        Ok(m) => m,
+        Err(e) => return format!("Module::new-ERR {}", format!("{e:#}").chars().take(160).collect::<String>()),
+    };
+    let mut store = wasmtime::Store::new(engine, ());
+    match wasmtime::Instance::new(&mut store, &module, &[]) {
+        Ok(_) => format!("ok bytes={}", bytes.len()),
+        Err(e) => format!("Instance::new-ERR {e:#}"),
+    }
+}
+
+fn count(s: &str, pat: &str) -> usize {
+    s.matches(pat).count()
+}
+
+#[test]
+fn g1_probe() {
+    let which = std::env::var("G1_WHICH").unwrap_or("terms".into());
+    match which.as_str() {
+        "terms" => terms2(),
+        "store" => store(),
+        "engine" => engine_loop(),
+        "watstack" => {
+            // wasmtime's three stages on a small-stack thread; a stack overflow aborts the process
+            let name = std::env::var("G1_NAMES").unwrap();
+            let kb: usize = std::env::var("G1_STACK_KB").unwrap().parse().unwrap();
+            let (_, src, n) = gen_terms().into_iter().find(|(nm, _, _)| *nm == name).unwrap();
+            let wat = on_big(move || {
+                let mut s = TermStore::new();
+                let h = syntax::parse(&mut s, &src).unwrap();
+                compile::compile_specialised_why(&s, h, n).ok().unwrap().frag.wat()
+            });
+            println!("G1W {name} wat_bytes={} stack_kb={kb} starting", wat.len());
+            let r = std::thread::Builder::new().stack_size(kb * 1024).spawn(move || {
+                let engine = wasmtime::Engine::default();
+                wasm_stages(&engine, &wat)
+            }).unwrap().join();
+            println!("G1W {name} stack_kb={kb} result={r:?}");
+        }
+        "wat" => {
+            let src = std::env::var("G1_SRC").unwrap();
+            let n: usize = std::env::var("G1_N").unwrap().parse().unwrap();
+            on_big(move || {
+                let mut s = TermStore::new();
+                let h = syntax::parse(&mut s, &src).unwrap();
+                match compile::compile_specialised_why(&s, h, n) {
+                    Ok(c) => println!("{}", c.frag.wat()),
+                    Err(e) => println!("decline {e:?}"),
+                }
+            });
+        }
+        _ => panic!(),
+    }
+}
+
+fn terms() {
+    let only: Option<Vec<String>> = std::env::var("G1_NAMES").ok().map(|s| s.split(',').map(String::from).collect());
+    for (name, src, n) in gen_terms() {
+        if let Some(o) = &only {
+            if !o.iter().any(|x| name.starts_with(x.as_str())) {
+                continue;
+            }
+        }
+        let name2 = name.clone();
+        let line = on_big(move || {
+            let mut s = TermStore::new();
+            let h = match syntax::parse(&mut s, &src) {
+                Ok(h) => h,
+                Err(e) => return format!("{name2}\tparse-ERR {e:?}"),
+            };
+            let tree = src.len();
+            let t0 = std::time::Instant::now();
+            let why = compile::compile_specialised_why(&s, h, n);
+            let t_compile = t0.elapsed().as_millis();
+            let comp = match &why {
+                Ok(c) => {
+                    let wat = c.frag.wat();
+                    let engine = wasmtime::Engine::default();
+                    format!(
+                        "compiled wat_bytes={} funcs={} local_decls={} tables={} alloc={} wasm={}",
+                        wat.len(),
+                        count(&wat, "(func "),
+                        count(&wat, "(local "),
+                        c.frag.tables.len(),
+                        c.frag.needs_hp_reset,
+                        wasm_stages(&engine, &wat)
+                    )
+                }
+                Err(e) => format!("decline {e:?}"),
+            };
+            // engine: stats after apply with all-zero args and a second arg vector
+            let mut jit = JitEngine::new();
+            let t1 = std::time::Instant::now();
+            let args = vec![3i64; n];
+            let r1 = jit.apply(&s, h, &args);
+            let t_apply = t1.elapsed().as_millis();
+            let st = jit.stats;
+            format!(
+                "{name2}\tsrc_bytes={tree}\tcompile_ms={t_compile}\t{comp}\tapply={r1:?} apply_ms={t_apply} compiled={} interpreted={} verification_failures={} no_proof={} ill_typed={}",
+                st.compiled, st.interpreted, st.verification_failures, st.declined_no_universal_proof, st.declined_ill_typed
+            )
+        });
+        println!("G1T {line}");
+    }
+}
+
+fn terms2() {
+    let only: Option<Vec<String>> = std::env::var("G1_NAMES").ok().map(|s| s.split(',').map(String::from).collect());
+    let tmo: u64 = std::env::var("G1_APPLY_SECS").map(|x| x.parse().unwrap()).unwrap_or(90);
+    for (name, src, n) in gen_terms() {
+        if let Some(o) = &only {
+            if !o.iter().any(|x| name == x.as_str()) {
+                continue;
+            }
+        }
+        let (tx, rx) = std::sync::mpsc::channel::<String>();
+        let name2 = name.clone();
+        let src2 = src.clone();
+        // phase 1: compile + the three wasmtime stages `instantiate` runs (wat parse, Module::new, Instance::new)
+        let h1 = std::thread::Builder::new().stack_size(CHECK_STACK).spawn(move || {
+            let mut s = TermStore::new();
+            let h = match syntax::parse(&mut s, &src2) {
+                Ok(h) => h,
+                Err(e) => return format!("{name2}\tparse-ERR {e:?}"),
+            };
+            let t0 = std::time::Instant::now();
+            let why = compile::compile_specialised_why(&s, h, n);
+            let t_compile = t0.elapsed().as_millis();
+            let comp = match &why {
+                Ok(c) => {
+                    let wat = c.frag.wat();
+                    let engine = wasmtime::Engine::default();
+                    let t1 = std::time::Instant::now();
+                    let st = wasm_stages(&engine, &wat);
+                    format!(
+                        "compiled wat_bytes={} funcs={} local_decls={} tables={} alloc={} wasm_ms={} wasm={}",
+                        wat.len(),
+                        count(&wat, "(func "),
+                        count(&wat, "(local "),
+                        c.frag.tables.len(),
+                        c.frag.needs_hp_reset,
+                        t1.elapsed().as_millis(),
+                        st
+                    )
+                }
+                Err(e) => format!("decline {e:?}"),
+            };
+            let declined = why.is_err();
+            let line = format!("{name2}\tsrc_bytes={}\tcompile_ms={t_compile}\t{comp}", src2.len());
+            let _ = declined;
+            line
+        }).unwrap();
+        let line = h1.join().unwrap();
+        println!("G1T {line}");
+        // phase 2: JitEngine::apply on a CHECK_STACK thread, timeboxed (the gate is superlinear in size)
+        let (src3, name3) = (src.clone(), name.clone());
+        let _h2 = std::thread::Builder::new().stack_size(CHECK_STACK).spawn(move || {
+            let mut s = TermStore::new();
+            let h = syntax::parse(&mut s, &src3).unwrap();
+            let mut jit = JitEngine::new();
+            let t1 = std::time::Instant::now();
+            let r1 = jit.apply(&s, h, &vec![3i64; n]);
+            let st = jit.stats;
+            let _ = tx.send(format!(
+                "{name3}\tapply={r1:?} apply_ms={} compiled={} interpreted={} verification_failures={} no_proof={} ill_typed={}",
+                t1.elapsed().as_millis(), st.compiled, st.interpreted, st.verification_failures, st.declined_no_universal_proof, st.declined_ill_typed
+            ));
+        }).unwrap();
+        match rx.recv_timeout(std::time::Duration::from_secs(tmo)) {
+            Ok(l) => println!("G1A {l}"),
+            Err(_) => println!("G1A {name}\tapply=TIMEOUT>{tmo}s (stats unknown)"),
+        }
+    }
+}
+
+/// A trivial module of `t` tables (and optionally the 65535-page memory) instantiated in one Store until it fails.
+fn store() {
+    let engine = wasmtime::Engine::default();
+    for (label, tables, mem) in [("plain", 0usize, false), ("mem", 0, true), ("t1", 1, false), ("t7", 7, false), ("t7mem", 7, true), ("t100", 100, false)] {
+        let mut wat = String::from("(module\n");
+        if mem {
+            wat.push_str("  (memory 1 65535)\n");
+        }
+        for t in 0..tables {
+            wat.push_str(&format!("  (table $t{t} 1 funcref)\n"));
+        }
+        wat.push_str("  (func $f (export \"f\") (param i64) (result i64) local.get 0)\n)\n");
+        let module = wasmtime::Module::new(&engine, wat::parse_str(&wat).unwrap()).unwrap();
+        let mut store = wasmtime::Store::new(&engine, ());
+        let cap: usize = std::env::var("G1_CAP").map(|x| x.parse().unwrap()).unwrap_or(20000);
+        let t0 = std::time::Instant::now();
+        let mut n = 0usize;
+        let err = loop {
+            if n >= cap {
+                break "none-within-cap".to_string();
+            }
+            match wasmtime::Instance::new(&mut store, &module, &[]) {
+                Ok(_) => n += 1,
+                Err(e) => break format!("{e:#}"),
+            }
+        };
+        println!("G1S {label}: instances_ok={n} first_error={err} ms={}", t0.elapsed().as_millis());
+    }
+}
+
+/// Distinct terms through one JitEngine: how many are installed before a verification failure appears.
+fn engine_loop() {
+    let total: usize = std::env::var("G1_TOTAL").map(|x| x.parse().unwrap()).unwrap_or(500);
+    let shape = std::env::var("G1_SHAPE").unwrap_or("plain".into());
+    let deadline: u64 = std::env::var("G1_DEADLINE").map(|x| x.parse().unwrap()).unwrap_or(600);
+    on_big(move || {
+        let mut s = TermStore::new();
+        let mut jit = JitEngine::new();
+        let t0 = std::time::Instant::now();
+        let mut first_fail: Option<usize> = None;
+        for i in 0..total {
+            let src = match shape.as_str() {
+                // no closures: no memory, no tables
+                "plain" => format!("(lam (x) (add x {i}))"),
+                // a closure call through a rec: allocates (memory) and has tables
+                "closure" => format!("(lam (x) ((rec g (n f) (if (le n 0) 0 (f n))) x (lam (y) (add y {i}))))"),
+                // seven distinct closures into one rec: 7 tables per module
+                "t7" => {
+                    let mut body = "0".to_string();
+                    for j in 0..7 {
+                        body = format!("(add ((rec g (n f) (if (le n 0) 0 (f n))) x (lam (y) (add y {}))) {body})", i * 7 + j);
+                    }
+                    format!("(lam (x) {body})")
+                }
+                // the continuation-passing chain (e2 t2): the gate does not cover it (NotCovered), so the instance is made and refused
+                "cps" => format!("(lam (x) ((rec f (n k) (if (le n 0) (k 0) (f (sub n 1) (lam (r) (k (add r 1)))))) x (lam (r) (add r {i}))))"),
+                _ => panic!(),
+            };
+            let h = syntax::parse(&mut s, &src).unwrap();
+            if i == 0 {
+                match compile::compile_specialised_why(&s, h, 1) {
+                    Ok(c) => println!("G1E {shape} term0: tables={} funcs={} alloc={}", c.frag.tables.len(), count(&c.frag.wat(), "(func "), c.frag.needs_hp_reset),
+                    Err(e) => println!("G1E {shape} term0: decline {e:?}"),
+                }
+            }
+            if first_fail.is_some_and(|f| i > f + 20) || t0.elapsed().as_secs() > deadline {
+                println!("G1E {shape} STOP at i={i} first_fail={first_fail:?} {:?} secs={}", jit.stats, t0.elapsed().as_secs());
+                return;
+            }
+            let r = jit.apply(&s, h, &[3]);
+            assert!(r.is_ok(), "{r:?}");
+            if first_fail.is_none() && jit.stats.verification_failures > 0 {
+                first_fail = Some(i);
+            }
+            if i % 500 == 0 {
+                println!("G1E {shape} i={i} {:?} ms={}", jit.stats, t0.elapsed().as_millis());
+            }
+        }
+        println!("G1E {shape} DONE total={total} first_verification_failure_at_term={first_fail:?} {:?} ms={}", jit.stats, t0.elapsed().as_millis());
+    });
+}

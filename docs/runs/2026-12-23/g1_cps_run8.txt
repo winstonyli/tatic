@@ -1,0 +1,11 @@
+=== engine cps
+test g1_probe ... G1E cps term0: tables=2 funcs=6 alloc=true
+G1E cps i=0 Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=63
+G1E cps i=1000 Stats { compiled: 1001, cache_hits: 1001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=60981
+G1E cps i=2000 Stats { compiled: 2001, cache_hits: 2001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=118098
+G1E cps i=3000 Stats { compiled: 3001, cache_hits: 3001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=186724
+G1E cps i=4000 Stats { compiled: 4001, cache_hits: 4001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=257640
+G1E cps i=5000 Stats { compiled: 5000, cache_hits: 5000, interpreted: 1, verification_failures: 1, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=361859
+G1E cps STOP at i=5021 first_fail=Some(5000) Stats { compiled: 5000, cache_hits: 5000, interpreted: 21, verification_failures: 21, declined_no_universal_proof: 0, declined_ill_typed: 0 } secs=361
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 362.82s
+exit=0

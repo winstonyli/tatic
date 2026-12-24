@@ -1,0 +1,30 @@
+TERM nt4_cps_nontail_k
+[1000] RTD d=1000 jit=Ok(1000) eval=Ok(1000) compiled=1 interpreted=0 same
+[100000] RTD d=100000 jit=Ok(100000) eval=Ok(100000) compiled=1 interpreted=0 same
+[200000] RTD d=200000 jit=Ok(200000) eval=Ok(200000) compiled=1 interpreted=0 same
+[300000] RTD d=300000 jit=Ok(300000) eval=Ok(300000) compiled=1 interpreted=0 same
+[400000] RTD d=400000 jit=Ok(400000) eval=Ok(400000) compiled=1 interpreted=0 same
+[500000] RTD d=500000 jit=Ok(500000) eval=Ok(500000) compiled=1 interpreted=0 same
+[600000] RTD d=600000 jit=Ok(600000) eval=Ok(600000) compiled=1 interpreted=0 same
+[800000] thread '<unknown>' (100232) has overflowed its stack
+[1000000] thread '<unknown>' (96220) has overflowed its stack
+TERM nt5_cps_nontail_k_2sites
+[1000] RTD d=1000 jit=Ok(1000) eval=Ok(1000) compiled=1 interpreted=0 same
+[100000] RTD d=100000 jit=Ok(100000) eval=Ok(100000) compiled=1 interpreted=0 same
+[200000] RTD d=200000 jit=Ok(200000) eval=Ok(200000) compiled=1 interpreted=0 same
+[300000] RTD d=300000 jit=Ok(300000) eval=Ok(300000) compiled=1 interpreted=0 same
+[400000] RTD d=400000 jit=Ok(400000) eval=Ok(400000) compiled=1 interpreted=0 same
+[500000] RTD d=500000 jit=Ok(500000) eval=Ok(500000) compiled=1 interpreted=0 same
+[600000] RTD d=600000 jit=Ok(600000) eval=Ok(600000) compiled=1 interpreted=0 same
+[800000] thread '<unknown>' (82772) has overflowed its stack
+[1000000] thread '<unknown>' (76812) has overflowed its stack
+TERM t2_cps_closure_chain
+[1000] RTD d=1000 jit=Ok(1000) eval=Ok(1000) compiled=1 interpreted=0 same
+[100000] RTD d=100000 jit=Ok(100000) eval=Ok(100000) compiled=1 interpreted=0 same
+[200000] RTD d=200000 jit=Ok(200000) eval=Ok(200000) compiled=1 interpreted=0 same
+[300000] RTD d=300000 jit=Ok(300000) eval=Ok(300000) compiled=1 interpreted=0 same
+[400000] RTD d=400000 jit=Ok(400000) eval=Ok(400000) compiled=1 interpreted=0 same
+[500000] RTD d=500000 jit=Ok(500000) eval=Ok(500000) compiled=1 interpreted=0 same
+[600000] RTD d=600000 jit=Ok(600000) eval=Ok(600000) compiled=1 interpreted=0 same
+[800000] RTD d=800000 jit=Ok(800000) eval=Ok(800000) compiled=1 interpreted=0 same
+[1000000] RTD d=1000000 jit=Ok(1000000) eval=Ok(1000000) compiled=1 interpreted=0 same

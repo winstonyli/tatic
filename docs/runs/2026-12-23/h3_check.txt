@@ -1,0 +1,37 @@
+# h3 fact-check (report.md does not exist; the checked text is the agent's message summary)
+
+Method: read every *_base/_new.txt, fuzz_*.txt, hist_out.txt, gen.py, probe patches, rows.diff, fuzz.sh/build_probe.sh; read lower_wat.rs (MAX_TABLES=100, table_of, guarded) and call_cycle (statement.rs:449) in the repo.
+
+## (1) Wrong or imprecise claims
+- "guard adds about 9-11% gate work on family b": only true for m>=20 (m=20 +10.9%, m=26 +9.5%). Small m is higher: m=1 70,012 vs 58,343 (+20%), m=2 +16.7%, m=3 +19.3%, m=5 +17%, m=10 +14% (b_small_*.txt). Also a1: 121,027 vs 111,106 (+8.9%). Correct: roughly +9% to +20%, falling with m.
+- "run.ps1 rows g-h3-1..72": rows.diff holds only 23 added rows (ids g-h3-1..72 span, 23 distinct). The others are not in the diff.
+- Family e: the gen.py comment says "two classes per loop" but measured base tables = m (e1 1, e51 51); only the 2m new vs m base figure is evidenced.
+- "Family d was killed ... counts grow factorially": no data or file shows factorial growth; d terms exist (td.tsv, terms_cd.tsv: d10,d20,d40) but no output. The cd_base/cd_new runs both crashed after c40 (exit 0xffffffff, "exit 127") on both trees, and the report does not say so.
+
+## (2) Claims with no evidence behind them
+- "Two or more member-callers of one class form a call cycle ... NotCovered on both trees": supported by code reading (call_cycle excludes only self-edges) and by ill-typed family a only; no well-typed instance was run (the report admits this).
+- "at most x2 per class": derived from table_of (class vs class-without-owner); consistent with code, untested for classes called at several widths or by several non-members (listed as not tried).
+- "fuzz generators never put an owner in a class it calls": inferred from identical table histograms on both trees, not checked in the generators.
+- "Single runs; CPU load 20-78%": rows.diff has cpu figures only for some rows; not verified per run.
+- Work numbers for m>=30 (b30 2,270,838; b40 3,577,246; b51 5,349,860; e51 5,391,112; c40 3,466,551) come from runs with H3_BUDGET=200000000 (rows.diff args work_*, e_*, cd_*), i.e. a lifted budget. The report does not say so. Under the real budget, b30+ show work=2,097,153 (cut off) on both trees (b_big_*.txt).
+
+## (3) Conclusions that do not follow
+- "The cap only bites where base is already NotCovered": shown only for the families a, b, c, e tried. The agent itself lists untried shapes (several widths, cheaper-per-class loops, other table sources), so the general sentence is "none found in these families". The 100-table cap (not 50) and x2 per class mean 51 classes is the minimum only if every table is doubled and no other tables exist.
+- "Costs nothing real" for family a: true for installs (both trees decline, a1 illtyped=1 on both), but the decline reason changes from declined_ill_typed to TableCap at n>=98, so stats differ.
+- The side finding is bigger than presented: b27 and b28 install on base (2,042,013 at b28 is below 2^21) and are NotCovered on new (front_*.txt). That IS a term base installs and new declines, though through the work budget, not TableCap. It is labelled "different regression" correctly, but the headline ANSWER reads as "no regression", which overstates.
+
+## (4) Evidence that contradicts or qualifies the summary
+- Provenance: the "new" tree was built from worktree wf_12320143-b21-5 (build_probe.sh, fuzz.sh, front_new.txt compile line), not next-f; it is at 5be622a9, with docs/runs.md modified only (verified), so equal in code. Base was a scratchpad worktree (since removed), at 9aae47cc per the task; not re-verifiable now. rows.diff labels base runs "5be622a9-dirty" (wrapper cwd).
+- The two probe patches differ in context hashes only (diff of patches): probe code is identical on both trees.
+
+## Verified correct
+Cap = MAX_TABLES 100 (lower_wat.rs:190), declines when >100. Family a new tables = n+3 (a1 4 ... a97 100, a98/a99 DECLINED TableCap), base 3 for all n, base NotCovered(cycle) for n>=2. Family b base tables m, new 2m; base work m=1 58,343; 10 492,728; 20 1,242,232; 26 1,825,278; 28 2,042,013 installed; 29 over 2^21; 40 3,577,246; 51 5,349,860 (2.55x budget; marginal (5,349,860-3,577,246)/11 = 161k). New m=26 1,999,527 installed; m=27,28 NotCovered over budget with 54 and 56 tables. New TableCap at b51,52,60,80,100 with base NotCovered by work at each. e51 base 5,391,112, new TableCap; c10/c20/c40 as stated. Fuzz: both trees "7 passed", identical output apart from timing; 1000/1000 compiled, 255 closure-typed; 300/300 over-application, 0 over cap; 650/1000 specialised, 619 compiled; histogram sums to 5269, max 14, none above 50, identical on both trees.
+
+## Corrected summary
+- No term found in families a, b, c, e that base installs and 5be622a9 declines for TableCap; wherever new hits TableCap (b/e m>=51) base is already NotCovered by work budget (5.35M vs 2.10M).
+- Mechanism (code-read): table_of drops the owner from the class, so a class with one member-caller and a non-member caller needs 2 tables instead of 1; two member-callers give a call cycle (NotCovered on both, tested only ill-typed). Cap is 100 tables, so >=51 doubled classes are needed.
+- Family a: n+3 tables new vs 3 base; TableCap at n>=98; irrelevant since ill-typed and not installed on either tree.
+- Family b: 2m vs m tables; base installs up to m=28, new up to m=26.
+- Real regression found, not TableCap: guard raises gate work about 9% to 20% (m=26 +9.5%, m=1 +20%), so b27 and b28 install on base and are NotCovered over the work budget on new.
+- compile_fuzz identical on both trees (7 passed each; max 14 tables per lower call, none over 50), but it never exercises the guard, so it says nothing about the cap.
+- Caveats: work numbers for m>=30 used a lifted budget; cd runs crashed on both trees; single runs under 20-78% CPU load; untried: multi-width classes, cheaper loops, well-typed 2-member-caller class.

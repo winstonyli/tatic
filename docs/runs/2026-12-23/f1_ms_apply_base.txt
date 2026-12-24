@@ -1,0 +1,1 @@
+MSA d=3000000 -> Err(Trap) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=2449

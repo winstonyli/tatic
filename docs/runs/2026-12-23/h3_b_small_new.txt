@@ -1,0 +1,15 @@
+    Finished `release` profile [optimized] target(s) in 3.00s
+     Running unittests src\lib.rs (C:\Users\Winston Li\AppData\Local/cargo-targets/tatic-g-h3\release\build\tatic/3fbb0dc036e04383\out\tatic-3fbb0dc036e04383.exe)
+
+running 1 test
+test jit::stack_tests::h3_probe ... H3 b1 compiled tables=2 call_indirect=2 gate=Accepted work=70012 funcs=6 | apply=Ok(1005) eval=Ok(1005) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+H3 b2 compiled tables=4 call_indirect=4 gate=Accepted work=112326 funcs=9 | apply=Ok(2016) eval=Ok(2016) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+H3 b3 compiled tables=6 call_indirect=6 gate=Accepted work=158249 funcs=12 | apply=Ok(3033) eval=Ok(3033) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+H3 b5 compiled tables=10 call_indirect=10 gate=Accepted work=259576 funcs=18 | apply=Ok(5085) eval=Ok(5085) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+H3 b10 compiled tables=20 call_indirect=20 gate=Accepted work=561722 funcs=33 | apply=Ok(10320) eval=Ok(10320) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+H3 b20 compiled tables=40 call_indirect=40 gate=Accepted work=1377066 funcs=63 | apply=Ok(21240) eval=Ok(21240) stats compiled=1 interp=0 vf=0 nouniv=0 illtyped=0
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 447 filtered out; finished in 7.34s
+
+exit 0

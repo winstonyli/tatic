@@ -1,0 +1,27 @@
+term | verdict base/built/var | work base | work built (d%) | work var (d%) | var vs built % | tables b/g/v | wat var==base | wat var==built
+t0_root_tail_self | Acc/Acc/Acc | 25000 | 25000 (+0.0) | 25000 (+0.0) | +0.0 | 0/0/0 | True | True
+t1_nontail_baseline | Acc/Acc/Acc | 26136 | 26136 (+0.0) | 26136 (+0.0) | +0.0 | 0/0/0 | True | True
+t2_cps_closure_chain | Acc/Acc/Acc | 57064 | 68740 (+20.5) | 68740 (+20.5) | +0.0 | 1/2/2 | False | True
+t3_selfapp_param | Acc/Acc/Acc | 111106 | 121027 (+8.9) | 121027 (+8.9) | +0.0 | 3/4/4 | False | True
+t4_mutual_via_params declined
+t5_beta_redex_tail | Acc/Acc/Acc | 25000 | 25000 (+0.0) | 25000 (+0.0) | +0.0 | 0/0/0 | True | True
+t6_overapp_tail | Acc/Acc/Acc | 35311 | 35311 (+0.0) | 35311 (+0.0) | +0.0 | 1/1/1 | True | True
+t7_curried_loop | Acc/Acc/Acc | 27234 | 27234 (+0.0) | 27234 (+0.0) | +0.0 | 0/0/0 | True | True
+t8_known_lambda_tail | Acc/Acc/Acc | 25000 | 25000 (+0.0) | 25000 (+0.0) | +0.0 | 0/0/0 | True | True
+t9_name_in_inner_lam_k3t20 declined
+n5_selfapp_width4 | Acc/Acc/Acc | 152283 | 166067 (+9.1) | 166067 (+9.1) | +0.0 | 4/5/5 | False | True
+n6_selfapp_nested_if | Acc/Acc/Acc | 127265 | 137825 (+8.3) | 137825 (+8.3) | +0.0 | 3/4/4 | False | True
+n7_selfapp_if3 | Acc/Acc/Acc | 129797 | 140542 (+8.3) | 140542 (+8.3) | +0.0 | 3/4/4 | False | True
+n8_selfapp_curried | Acc/Acc/Acc | 111106 | 121027 (+8.9) | 121027 (+8.9) | +0.0 | 3/4/4 | False | True
+n9_two_members_one_caller | Acc/Acc/Acc | 129714 | 144163 (+11.1) | 144163 (+11.1) | +0.0 | 3/4/4 | False | True
+q1_static_callee_in_cont | Acc/Acc/Acc | 103871 | 114368 (+10.1) | 114368 (+10.1) | +0.0 | 2/3/3 | False | True
+q2_capturing_rec_in_cont | Acc/Acc/Acc | 86646 | 97527 (+12.6) | 97527 (+12.6) | +0.0 | 1/2/2 | False | True
+q3_capturing_known_in_cont | Acc/Acc/Acc | 112269 | 122670 (+9.3) | 122670 (+9.3) | +0.0 | 2/3/3 | False | True
+q4_owner_not_in_class | Acc/Acc/Acc | 56278 | 56278 (+0.0) | 56278 (+0.0) | +0.0 | 1/1/1 | True | True
+q5_tail_closure_call_owner_not_in_class | Acc/Acc/Acc | 70148 | 70148 (+0.0) | 70148 (+0.0) | +0.0 | 2/2/2 | True | True
+nt1_selfapp_nontail_1site | Acc/Acc/Acc | 77366 | 94014 (+21.5) | 77366 (+0.0) | -17.7 | 2/3/2 | True | False
+nt2_selfapp_nontail_2sites | Acc/Acc/Acc | 137204 | 168023 (+22.5) | 137204 (+0.0) | -18.3 | 4/5/4 | True | False
+nt3_selfapp_nontail_3sites | Acc/Acc/Acc | 212574 | 259571 (+22.1) | 212574 (+0.0) | -18.1 | 6/7/6 | True | False
+nt4_cps_nontail_k | Acc/Acc/Acc | 57234 | 73653 (+28.7) | 57234 (+0.0) | -22.3 | 1/2/1 | True | False
+nt5_cps_nontail_k_2sites | Acc/Acc/Acc | 62423 | 79687 (+27.7) | 62423 (+0.0) | -21.7 | 1/2/1 | True | False
+nt6_selfapp_nontail_and_tail | Acc/Acc/Acc | 212565 | 247768 (+16.6) | 235042 (+10.6) | -5.1 | 6/7/7 | False | False

@@ -1,0 +1,19 @@
+
+running 1 test
+test jit::rl_probe::rl_compile_only ... RLO d_deep_250 compile_best_us=6159 Ok tables=1 ci=250
+RLO d_deep_500 compile_best_us=18210 Ok tables=1 ci=500
+RLO d_deep_1000 compile_best_us=68290 Ok tables=1 ci=1000
+RLO d_deep_2000 compile_best_us=254494 Ok tables=1 ci=2000
+RLO d_deep_4000 compile_best_us=1025272 Ok tables=1 ci=4000
+RLO d_deep_8000 compile_best_us=6556231 Ok tables=1 ci=8000
+RLO d_knest_250 compile_best_us=14697 Ok tables=2 ci=251
+RLO d_knest_500 compile_best_us=50590 Ok tables=2 ci=501
+RLO d_knest_1000 compile_best_us=169937 Ok tables=2 ci=1001
+RLO d_knest_2000 compile_best_us=876044 Ok tables=2 ci=2001
+RLO d_knest_4000 compile_best_us=3734211 Ok tables=2 ci=4001
+RLO d_knest_8000 compile_best_us=8439842 Ok tables=2 ci=8001
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 448 filtered out; finished in 86.95s
+
+exit 0

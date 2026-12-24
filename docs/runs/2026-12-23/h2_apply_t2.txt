@@ -1,0 +1,21 @@
+== var
+test jit::stack_tests::e2_probe ... E2A apply d=10 -> Ok(10) (67.3098ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=1000000 -> Ok(1000000) (61.2656ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=3000000 -> Ok(3000000) (85.096ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=10000000 -> Ok(10000000) (146.5287ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=100000000 -> Ok(100000000) (1.1199584s) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 446 filtered out; finished in 1.61s
+== built
+test jit::stack_tests::e2_probe ... E2A apply d=10 -> Ok(10) (58.0057ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=1000000 -> Ok(1000000) (63.9842ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=3000000 -> Ok(3000000) (87.0043ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=10000000 -> Ok(10000000) (148.9494ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=100000000 -> Ok(100000000) (1.0831646s) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 446 filtered out; finished in 1.54s
+== base
+test jit::stack_tests::e2_probe ... E2A apply d=10 -> Ok(10) (42.9972ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=1000000 -> Ok(1000000) (138.867ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=3000000 -> Err(Trap) (988.8575ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=10000000 -> Err(Trap) (976.5891ms) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+E2A apply d=100000000 -> Err(Trap) (1.9128913s) stats=Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 }
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 446 filtered out; finished in 4.17s

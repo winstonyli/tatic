@@ -223,12 +223,12 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   curried one, one with a let-bound lambda in the argument. Mutual recursion through parameters is declined at the
   entry (the result table's line; no raw output saved). So the class is a tail call through a closure whose table holds the caller; a chain with no self-edge is
   bounded by the module's size (`PARKED.md`, "A proved tail call"). Such loops also allocate at each level, so with
-  no frames they would stop at the 4 GiB memory instead (about 2.7e8 levels at 16 bytes). Options, none built: guard the tail `call_indirect` with a test
+  no frames they would stop at the 4 GiB memory instead (about 2.7e8 levels at 16 bytes). Options, none built at the time (the guard by class was built later: the bullet "The guard by class in the tree"): guard the tail `call_indirect` with a test
   of the index against the function's own and loop on it (no new instruction; a new rule in the gate's walk, and
   the index test needs rows not checked for); a `return_call_indirect` row for the tail closure call alone, keeping
   the loop (not priced; as a replacement of the loop it costs 1.5 ns against 0.25 ns an iteration, the loop-form
-  spec's figure); state the bound; rerun in the interpreter on a stack trap. Parked as `PARKED.md`, "A tail call
-  through a closure that may be the caller takes a frame".
+  spec's figure); state the bound; rerun in the interpreter on a stack trap. Its cost once built is parked as `PARKED.md`, "The guard by class costs a
+  table for each guarded owner and 8 to 29% of the gate's work".
 - **The 86 recorded templates give the same outcome with the second attempt present and deleted** (x5, 2026-12-22;
   runs `2026-12-22-x5-templates-built2` on 5791f271 and `2026-12-22-x5-templates-control` on 41b082bc, tables
   `docs/runs/2026-12-22/x5_templates_5791f271.tsv` and `docs/runs/2026-12-22/x5_templates_41b082bc.tsv`, probe
@@ -291,8 +291,8 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   `return_call_indirect` (`docs/runs/2026-12-22/y1_t2_return_call.wat.txt`) answers rightly to 10^8 in a default
   wasmtime 42 engine (`docs/runs/2026-12-22/y1_returncall_result.txt`). As a printer rule for a `CallIndirect` in
   tail position it reopens decision i1's "the printer has no position rule"; the rule was written and measured later
-  (a1, below). The choice is the user's (`PARKED.md`, "A tail call through a closure that may be
-  the caller takes a frame").
+  (a1, below). The user chose the guard by class (decision f1, 2026-12-23: the bullet "The guard by class in the
+  tree").
 - **The three straddle terms trap at the cap and answer rightly below it** (b3, 2026-12-22, on b417adcc with the own-name
   spike `docs/superpowers/spikes/2026-12-21-k1-self-ref-on-main.patch`, a plain wasmtime engine; runs `2026-12-22-b3-points`
   and `2026-12-22-b3-points2`, peak commit 4331 and 4330 MB; rows `docs/runs/2026-12-22/b3_points.txt` and `b3_points2.txt`, probe
@@ -409,7 +409,7 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   such sites are not tails, which the guarded loop leaves as they are, cost 25 to 36% more gate work, and the term with
   both kinds 19.1% against 6.1%. The continuation does not double: one guard adds 14 to 21 thousand work and 21 to 26 lines
   of WAT, nine guards 53 thousand and 169 lines (`e2_guards_out.txt`). Each guarded owner adds a table, on 16 of the 24 terms and at most 7
-  in a module; `MAX_TABLES` (100) counts a module's tables, so a module near it can pass it by this (not built). The 86
+  in a module; `MAX_TABLES` (100) counts a module's tables, so a module near it can pass it by this (no such module was built in this spike). The 86
   recorded templates change in nothing, WAT, verdict, tables or work: none has the owner in a class it calls
   (`e2_b2cmp_out.txt`). The suite is 533 passed and 1 failed, `a_pointer_record_calling_its_own_class_pairs`, whose
   precondition (a table that holds the owner) no longer exists, so its verdict assertion never ran
@@ -438,7 +438,7 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   and `extend` is the identity, so the shape check counts words, and which words are `i32` is left to the printed header
   and to wasm validation. No doc claims otherwise: `docs/proven.md` names the order as a precondition ("the gate still
   runs after wasmtime has validated the module"). `jit.rs#try_install` instantiates before it calls the gate, and a
-  refusal there is `CacheEntry::NotCompilable`, the entry of a term outside the fragment, which no counter records: for
+  refusal there was, at 9aae47cc, `CacheEntry::NotCompilable`, the entry of a term outside the fragment, which no counter records: for
   a2's mutant the engine answered through the interpreter with every counter but `interpreted` at 0
   (`a2_r_anyclass_apply.txt`), and the `Accepted` came from calling the gate directly. The refusal is "type mismatch:
   expected i64, found i32" at offset 214: an `i32.wrap_i64` whose result `local.set 0` stores into the `i64` first
@@ -454,7 +454,82 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   swaps that happen to agree, and a trap on both sides counts as agreeing. Not tried: the record's environment flag, its width, the tables, a call's target, a
   `call_indirect` whose callee has another signature, traps. That a valid module cannot differ is argued, not proved:
   every producer of an `i32` has a zero-extended word in the model, so the identity agrees with `i64.extend_i32_u`.
-  Options, none built: count the refusal (a failed `instantiate` as `FailedVerification`, one line; what else relies on
+  Options, the first built later (the bullet "The guard by class in the tree"), the others not: count the refusal (a failed `instantiate` as `FailedVerification`, one line; what else relies on
   `NotCompilable` there was not checked); an `i32` kind in `machine.rs`'s shape check, so that `Accepted` implies a body
   that validates (60 to 80 lines by estimate); a wasmtime validation inside the gate, which puts wasmtime in the trusted
   layer.
+- **The guard by class in the tree** (decisions f1 and g1, 2026-12-23; commits 36c63ab6 and 5be622a9, and the one after
+  them for the fix below; six reviews and probes on 5be622a9 against 9aae47cc, each then fact-checked, the corrected
+  summaries kept as `docs/runs/2026-12-23/f1_rt_check.txt`, `docs/runs/2026-12-23/f1_rl_check.txt`,
+  `docs/runs/2026-12-23/f1_ms_check.txt`, `docs/runs/2026-12-23/h2_check.txt`, `docs/runs/2026-12-23/h3_check.txt` and
+  `docs/runs/2026-12-23/g1_check.txt`; their runs are the rows `2026-12-23-g-rt-1` to `-16`, `-g-rl-1` to `-10`, the six
+  `-g-ms-` rows, `-g-h2-1` to `-9`, the 23 `-g-h3-` rows and `-g-g1-1` to `-9`; a loaded machine throughout, so no time below is one
+  side of a comparison). A closure call whose class holds its own function tests the head's index against that function ahead of the
+  `call_indirect` and calls it directly, and `loop_form` turns the tail case into the loop's jump. The trusted half is
+  `Dispatch::without`, a source reading that tries the owner first and then the class less it (`SEnv::call_dyn`), and a
+  pairing that wants each call's table to be its class less its owner (`gate.rs#pairing`). A module the engine refuses
+  after lowering is now `CacheEntry::FailedVerification`, which `stats.verification_failures` counts. The suite is 536
+  passed, 0 failed (run `2026-12-23-f1-suite-2`).
+  On the final code (`f1_ms_compare.tsv`): of the 26 probe terms 24 compile on both trees, all 24 are `Accepted` and
+  agree with `eval` at nine depths to 1000. Gate work is unchanged on the 8 terms with no guarded site, 8.3 to 20.5% more
+  on the 10 whose guarded sites are tails and 16.6 to 28.7% more on the 6 with a guarded site that is not a tail, each of
+  the 16 with one more table (at most 7); that is 2.1 to 5.8% under the spike's figures for the same 16 (cause not
+  isolated). The 86 recorded templates are unchanged in WAT, verdict and work (`f1_ms_b2_compare.txt`). Through
+  `JitEngine::apply` the continuation-passing term answers at 10^6, 10^7 and 10^8, and the unchanged tree traps at
+  3 million (`f1_ms_apply_head.txt`, `f1_ms_apply_base.txt`).
+  The trusted half, attacked (`f1_rt_mutsum.txt`, `f1_rt_mutsum_src.txt`, patch `patches/f1_rt_mutants.patch`; the
+  per-term rows in the folder of run `2026-12-23-g-rt-16`, `mutant_out`): 17
+  mutants of the lowering over 35 terms (43 for three of them), each under the pairing as built and under one loosened
+  to take the whole class too, and 3 of the source reading. No `Accepted` module differs from `eval` at nine depths; the 25 terms with a guarded
+  site are rejected, by the walk, the pairing or the shape check according to the mutant, and one mutant (the argument
+  loads swapped) changes no WAT. The lowering of 9aae47cc under the loosened pairing has 14 of the 25 `Accepted`, agreeing
+  with `eval`, and 11 rejected by the walk. Only with the source reading also changed to drop the owner, and the lowering
+  left unguarded, are 33 `Accepted` of which 25 trap where `eval` answers (`f1_rt_mut_Snoown_noguard.txt`): in these runs it is the
+  reading's owner-first rule and the pairing that hold, and under the loosened pairing the walk alone lets 14 through. A source reading with the owner last, or the whole class, rejects 11 terms the built one
+  accepts. In the suite (`f1_rt_suite_failed.txt`) the ten lowering mutants that finished fail the same three tests, as does the
+  reading without the owner; the other two readings fail one, the double mutant two, and two lowering mutants did not finish. Not covered: a
+  guarded site with several arguments (the flat self-application terms are `NotCovered` for a call cycle, so none was
+  `Accepted`), a class with a member listed twice, depths past 600000 for the two compiled terms with a guarded site that is not a
+  tail (`f1_rt_depth2.txt`; the other three ran interpreted through `apply`).
+  The lowering, reviewed (58 probe terms on both trees by its count; the `f1_rl_out5_` and `f1_rl_outb_` files): no wrong value, no
+  module wasmtime refuses, no verification failure. It found the lowering counting an argument's closure calls by
+  walking the argument again at every call, quadratic in the depth of a nest of calls in argument position: compiling
+  an 8000-deep nest took 6.6 s and 8.4 s on two shapes against 0.20 s and 0.14 s on the unchanged tree
+  (`f1_rl_cost_5_compile_deep.txt`, `f1_rl_cost_b_compile_deep.txt`). Fixed: one walk a function records each node's
+  count (`lower_wat.rs#closure_calls`), and the same two compile in 91 ms and 82 ms (`f1_i1_lower_cost.txt`, run
+  `2026-12-23-i1-lower-cost-2`; another session of the same machine, so the two sets of times are not an A/B). A test
+  now pins a guarded call under an operator against the interpreter
+  (`stack_tests.rs#a_guarded_closure_call_under_an_operator_answers_as_the_interpreter`).
+  The table cap (h3; `h3_b_small_base.txt` to `h3_front_new.txt`, `f1_rl_out5_typedm.txt`, `f1_rl_out5_members.txt`):
+  tables are one for each class less its owner, so a class called by a member and by another function takes two. One
+  class with 100 guarded members, or 51 continuation-passing loops in one module, is declined for `TableCap` where the
+  unchanged tree has 1 and 51 tables (`f1_rl_outb_typedm.txt`, `h3_work_base.txt`). In the four families tried and the
+  fuzz, no term was found that the unchanged tree installs and the cap now declines: the
+  100-member terms are ill-typed or `NotCovered` there, and the 51 loops are `NotCovered` over the work budget on both
+  (5.35 million against 2^21, measured with the budget lifted, `h3_work_base.txt`). The guard's work did move two terms: on the family of m
+  loops it adds 20% at m = 1 falling to 9.5% at m = 26, so 27 and 28 loops are installed on the unchanged tree and
+  `NotCovered` over the budget here. `compile_fuzz` prints the same counts on both trees (0 of 300 over the cap; `f1_ms_fuzz_head.txt`, `f1_ms_fuzz_base.txt`) and no
+  generator of it puts an owner in a class it calls (inferred from equal table histograms). Not tried: a class called
+  at several widths, a well-typed class with two member callers.
+  The variant that guards tail sites alone (h2, spiked, `patches/h2_variant.patch`, not built; `h2_work_table.txt`,
+  `h2_mut_summary.txt`, `h2_counts.txt`): the gate takes each site's reading from the table the lowering names (the
+  class less the owner reads owner first, the whole class reads as before) and the pairing takes either. The 10 tail
+  terms cost what the built guard costs, the 5 terms whose guarded sites are not tails cost what the unchanged tree
+  does, with no added table, and the term with both costs 10.6% over the unchanged tree against 16.6%; the suite is 535
+  passed, 0 failed. Its trusted part is 20 code lines added and 3 removed over 9aae47cc against the built one's 10 and
+  4, and the gate no longer forces the guard: of 15 mutants 11 are rejected on 2 to 16 terms, and four are `Accepted`
+  on all 24, three of them with the answers of `eval` (two lose the loop on every tail term) and one with 11 modules
+  wasmtime refuses (a dropped `wrap`). No mutant was run without the gate, so none is known to give a wrong value.
+  The counted refusal (g1 survey; `g1_store_run2.txt`, `g1_drv4_out.txt`, `g1_cps_run8.txt`, probe `g1_probe.rs.txt`):
+  an `instantiate` can fail with no fault in the compiler. `JitEngine` keeps one wasmtime `Store` and each cache
+  entry that reaches `instantiate` leaves an instance in it; wasmtime 42.0.1 allows a store 10000 instances, 10000
+  tables and 10000 memories. One engine's first refusal came at entry 10000 for terms with no table, 5000 with two
+  tables and the allocator's memory, and 1428 with seven tables, and each term after it was interpreted, with the right
+  answer, and counted as a verification failure (21 failures in the 21 terms from the first refused one on). In the
+  families probed no limit on a module's shape was reached under the compile caps; the largest terms did not finish the
+  gate inside the probe's 45 s. Before 5be622a9 the same engine would stop compiling at the same entry with
+  no counter moving (read in the code, not run). Parked as `PARKED.md`, "An engine stops compiling once its store holds 10000 instances"; the
+  guard's costs as "The guard by class costs a table for each guarded owner and 8 to 29% of the gate's work".
+  Not done: any timing or retired-instruction count of the final code; the allocator's timing on an idle machine (the
+  timing cores read 18% and 34% and the machine 39% in one 5 s sample taken by hand, over the timed wrapper's limits; no
+  timed run was launched).

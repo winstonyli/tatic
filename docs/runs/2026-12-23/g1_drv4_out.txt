@@ -1,0 +1,94 @@
+=== watstack ifelse_d1000 kb=256
+test g1_probe ... G1W ifelse_d1000 wat_bytes=7098871 stack_kb=256 starting
+G1W ifelse_d1000 stack_kb=256 result=Ok("ok bytes=12922")
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+exit=0
+=== watstack ifelse_d1000 kb=1024
+test g1_probe ... G1W ifelse_d1000 wat_bytes=7098871 stack_kb=1024 starting
+G1W ifelse_d1000 stack_kb=1024 result=Ok("ok bytes=12922")
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+exit=0
+=== watstack ifelse_d1000 kb=2048
+test g1_probe ... G1W ifelse_d1000 wat_bytes=7098871 stack_kb=2048 starting
+G1W ifelse_d1000 stack_kb=2048 result=Ok("ok bytes=12922")
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+exit=0
+=== watstack ifelse_d1000 kb=8192
+test g1_probe ... G1W ifelse_d1000 wat_bytes=7098871 stack_kb=8192 starting
+G1W ifelse_d1000 stack_kb=8192 result=Ok("ok bytes=12922")
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+exit=0
+=== watstack ifelse_d3000 kb=2048
+test g1_probe ... G1W ifelse_d3000 wat_bytes=63300941 stack_kb=2048 starting
+G1W ifelse_d3000 stack_kb=2048 result=Ok("ok bytes=38936")
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+exit=0
+=== watstack ifelse_d3000 kb=8192
+test g1_probe ... G1W ifelse_d3000 wat_bytes=63300941 stack_kb=8192 starting
+G1W ifelse_d3000 stack_kb=8192 result=Ok("ok bytes=38936")
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.53s
+exit=0
+=== params boundary
+test g1_probe ... G1T params_k150	src_bytes=2181	compile_ms=185	compiled wat_bytes=6241 funcs=2 local_decls=0 tables=0 alloc=false wasm_ms=6 wasm=ok bytes=670
+G1A params_k150	apply=Ok(450) apply_ms=1590 compiled=0 interpreted=1 verification_failures=0 no_proof=1 ill_typed=0
+G1T params_k200	src_bytes=2981	compile_ms=349	compiled wat_bytes=8341 funcs=2 local_decls=0 tables=0 alloc=false wasm_ms=4 wasm=ok bytes=920
+G1A params_k200	apply=Ok(600) apply_ms=2482 compiled=0 interpreted=1 verification_failures=0 no_proof=1 ill_typed=0
+G1T params_k250	src_bytes=3781	compile_ms=659	compiled wat_bytes=10441 funcs=2 local_decls=0 tables=0 alloc=false wasm_ms=7 wasm=ok bytes=1170
+G1A params_k250	apply=Ok(750) apply_ms=2833 compiled=0 interpreted=1 verification_failures=0 no_proof=1 ill_typed=0
+G1T params_k256	src_bytes=3877	compile_ms=688	compiled wat_bytes=10693 funcs=2 local_decls=0 tables=0 alloc=false wasm_ms=7 wasm=ok bytes=1200
+G1A params_k256	apply=Ok(768) apply_ms=2799 compiled=0 interpreted=1 verification_failures=0 no_proof=1 ill_typed=0
+G1T params_k260	src_bytes=3941	compile_ms=645	compiled wat_bytes=18593 funcs=3 local_decls=0 tables=0 alloc=false wasm_ms=6 wasm=ok bytes=1883
+G1A params_k260	apply=Ok(780) apply_ms=3991 compiled=0 interpreted=1 verification_failures=0 no_proof=1 ill_typed=0
+G1T params_k300	src_bytes=4581	compile_ms=885	compiled wat_bytes=21473 funcs=3 local_decls=0 tables=0 alloc=false wasm_ms=10 wasm=ok bytes=2203
+G1A params_k300	apply=Ok(900) apply_ms=4800 compiled=0 interpreted=1 verification_failures=0 no_proof=1 ill_typed=0
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 22.00s
+exit=0
+=== engine plain
+test g1_probe ... G1E plain term0: tables=0 funcs=2 alloc=false
+G1E plain i=0 Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=9
+G1E plain i=500 Stats { compiled: 501, cache_hits: 501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=2363
+G1E plain i=1000 Stats { compiled: 1001, cache_hits: 1001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=4663
+G1E plain i=1500 Stats { compiled: 1501, cache_hits: 1501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=6903
+G1E plain i=2000 Stats { compiled: 2001, cache_hits: 2001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=9173
+G1E plain i=2500 Stats { compiled: 2501, cache_hits: 2501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=11424
+G1E plain i=3000 Stats { compiled: 3001, cache_hits: 3001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=13853
+G1E plain i=3500 Stats { compiled: 3501, cache_hits: 3501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=16474
+G1E plain i=4000 Stats { compiled: 4001, cache_hits: 4001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=19288
+G1E plain i=4500 Stats { compiled: 4501, cache_hits: 4501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=21948
+G1E plain i=5000 Stats { compiled: 5001, cache_hits: 5001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=24865
+G1E plain i=5500 Stats { compiled: 5501, cache_hits: 5501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=27294
+G1E plain i=6000 Stats { compiled: 6001, cache_hits: 6001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=29757
+G1E plain i=6500 Stats { compiled: 6501, cache_hits: 6501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=32527
+G1E plain i=7000 Stats { compiled: 7001, cache_hits: 7001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=35281
+G1E plain i=7500 Stats { compiled: 7501, cache_hits: 7501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=38277
+G1E plain i=8000 Stats { compiled: 8001, cache_hits: 8001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=41012
+G1E plain i=8500 Stats { compiled: 8501, cache_hits: 8501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=43862
+G1E plain i=9000 Stats { compiled: 9001, cache_hits: 9001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=46406
+G1E plain i=9500 Stats { compiled: 9501, cache_hits: 9501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=48910
+G1E plain i=10000 Stats { compiled: 10000, cache_hits: 10000, interpreted: 1, verification_failures: 1, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=51546
+G1E plain STOP at i=10021 first_fail=Some(10000) Stats { compiled: 10000, cache_hits: 10000, interpreted: 21, verification_failures: 21, declined_no_universal_proof: 0, declined_ill_typed: 0 } secs=51
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 52.46s
+exit=0
+=== engine t7
+test g1_probe ... G1E t7 term0: tables=7 funcs=16 alloc=false
+G1E t7 i=0 Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=82
+G1E t7 i=500 Stats { compiled: 501, cache_hits: 501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=39159
+G1E t7 i=1000 Stats { compiled: 1001, cache_hits: 1001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=99043
+G1E t7 STOP at i=1449 first_fail=Some(1428) Stats { compiled: 1428, cache_hits: 1428, interpreted: 21, verification_failures: 21, declined_no_universal_proof: 0, declined_ill_typed: 0 } secs=156
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 156.67s
+exit=0
+=== engine cps
+test g1_probe ... G1E cps term0: tables=2 funcs=6 alloc=true
+G1E cps i=0 Stats { compiled: 1, cache_hits: 1, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=57
+G1E cps i=500 Stats { compiled: 501, cache_hits: 501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=29887
+G1E cps i=1000 Stats { compiled: 1001, cache_hits: 1001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=60380
+G1E cps i=1500 Stats { compiled: 1501, cache_hits: 1501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=92915
+G1E cps i=2000 Stats { compiled: 2001, cache_hits: 2001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=125875
+G1E cps i=2500 Stats { compiled: 2501, cache_hits: 2501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=156438
+G1E cps i=3000 Stats { compiled: 3001, cache_hits: 3001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=187381
+G1E cps i=3500 Stats { compiled: 3501, cache_hits: 3501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=218848
+G1E cps i=4000 Stats { compiled: 4001, cache_hits: 4001, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=251115
+G1E cps i=4500 Stats { compiled: 4501, cache_hits: 4501, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } ms=284983
+G1E cps STOP at i=4751 first_fail=None Stats { compiled: 4751, cache_hits: 4751, interpreted: 0, verification_failures: 0, declined_no_universal_proof: 0, declined_ill_typed: 0 } secs=301
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 301.62s
+exit=0
