@@ -1,6 +1,6 @@
 //! The Wasm stack limit follows the thread the engine was built on (`JitEngine::new`): a compiled
 //! non-tail recursion reaches the depth `eval` does on a `CHECK_STACK` thread, a diverging one still
-//! traps, and a call from a thread with less room than the limit traps without calling.
+//! traps, and a call from a thread with less room than the limit is the interpreter's, with nothing cached.
 
 use super::*;
 use crate::lang::term::TermStore;
@@ -96,21 +96,21 @@ fn a_diverging_non_tail_recursion_still_traps() {
 }
 
 #[test]
-fn an_engine_built_on_a_big_thread_traps_without_calling_from_a_small_one() {
+fn an_installed_entry_is_not_entered_from_a_small_thread() {
     let (mut jit, s, h) = on_big_thread(|| {
         let mut s = TermStore::new();
         let h = crate::support::samples::source(&mut s, SELF_CALL);
         let mut jit = JitEngine::new();
         assert_eq!(jit.apply(&s, h, &[10]), Ok(10));
+        assert_eq!((jit.stats.compiled, jit.stats.cache_hits, jit.stats.interpreted), (1, 1, 0));
         (jit, s, h)
     });
-    let r = std::thread::Builder::new()
-        .stack_size(1 << 20)
-        .spawn(move || jit.apply(&s, h, &[10]))
-        .unwrap()
-        .join()
-        .unwrap();
-    assert_eq!(r, Err(EvalError::Trap));
+    let (jit, r) = on_small_thread(move || {
+        let r = jit.apply(&s, h, &[10]);
+        (jit, r)
+    });
+    assert_eq!(r, Ok(10));
+    assert_eq!((jit.stats.compiled, jit.stats.cache_hits, jit.stats.interpreted), (1, 1, 1));
 }
 
 #[test]
@@ -126,7 +126,7 @@ fn on_small_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) ->
 }
 
 #[test]
-fn a_first_call_from_a_small_thread_traps_and_caches_nothing() {
+fn a_first_call_from_a_small_thread_is_interpreted_and_caches_nothing() {
     let (mut jit, s, h) = on_big_thread(|| {
         let mut s = TermStore::new();
         let h = crate::support::samples::source(&mut s, SELF_CALL);
@@ -136,11 +136,11 @@ fn a_first_call_from_a_small_thread_traps_and_caches_nothing() {
         let r = jit.apply(&s, h, &[10]);
         (jit, s, r)
     });
-    assert_eq!(r, Err(EvalError::Trap));
-    assert_eq!((jit.stats.compiled, jit.stats.interpreted, jit.stats.verification_failures), (0, 0, 0));
+    assert_eq!(r, Ok(10));
+    assert_eq!((jit.stats.compiled, jit.stats.interpreted, jit.stats.verification_failures), (0, 1, 0));
     on_big_thread(move || {
         assert_eq!(jit.apply(&s, h, &[10]), Ok(10));
-        assert_eq!((jit.stats.compiled, jit.stats.verification_failures), (1, 0));
+        assert_eq!((jit.stats.compiled, jit.stats.interpreted, jit.stats.verification_failures), (1, 1, 0));
     });
 }
 

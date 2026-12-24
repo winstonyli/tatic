@@ -113,7 +113,7 @@ pub struct Stats {
 
 pub struct JitEngine {
     engine: Engine,
-    /// The engine's `max_wasm_stack` (see `new`); `apply` refuses a call from a thread with less room.
+    /// The engine's `max_wasm_stack` (see `new`); `apply` interprets a call from a thread with less room.
     wasm_stack: usize,
     /// Every outcome is a fact about a term at a call count (`compile::compile_specialised`), so the key is both.
     cache: HashMap<(Hash, usize), CacheEntry>,
@@ -128,8 +128,8 @@ const MIN_WASM_STACK: usize = 512 * 1024;
 impl JitEngine {
     /// An engine whose Wasm stack limit is half the building thread's remaining stack (at least wasmtime's 512 KiB
     /// default), so a compiled recursion reaches a depth that follows that thread. An engine built with little room
-    /// keeps wasmtime's default limit and no thread is refused. A `Trap` is no answer; `Ok(v)` agrees with `eval`.
-    /// `apply` from a thread with less room than the limit traps (`has_wasm_room`).
+    /// keeps wasmtime's default limit and every thread enters Wasm. A `Trap` is no answer; `Ok(v)` agrees with `eval`.
+    /// `apply` from a thread with less room than the limit is the interpreter's (`has_wasm_room`).
     pub fn new() -> Self {
         let wasm_stack = stacker::remaining_stack().map_or(MIN_WASM_STACK, |room| MIN_WASM_STACK.max(room / 2));
         let mut config = wasmtime::Config::new();
@@ -156,11 +156,13 @@ impl JitEngine {
     /// has been compiled and verified for this exact term at this count. `Ok(v)` agrees with
     /// `eval`; `Err(Trap)` is no answer (the depth a recursion reaches follows
     /// the stack of the thread that built the engine, see `new`). A call from a
-    /// thread with less room than the engine's limit answers `Err(Trap)` before
-    /// anything is cached or run.
+    /// thread with less room than the engine's limit is interpreted, whatever the
+    /// cache holds, and caches nothing: no Wasm is entered there, the samples of
+    /// `verify` included.
     pub fn apply(&mut self, terms: &TermStore, h: Hash, args: &[i64]) -> Result<i64, EvalError> {
         if !self.has_wasm_room() {
-            return Err(EvalError::Trap);
+            self.stats.interpreted += 1;
+            return eval::apply_term(terms, h, args);
         }
         let key = (h, args.len());
         match self.cache.get(&key) {

@@ -258,6 +258,20 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   call of `f`, arms interleaved, best of 15 rounds of 2e7, 43% machine load): `call` 40.2 and 41.8 ns in two instances
   of one module (the A/A), `return_call` 38.7 ns, so any cost is inside the 4% A/A spread; depth is one frame more.
   Status: decided against (2026-12-06).
+- **The interpreter overflows the native stack at depth, and a short thread now reaches it for a compiled term** (2026-12-23) — what:
+  `eval` recurses on the native stack for an operand, a condition and an argument and tests no depth, so a recursion
+  that is not a tail call ends the process at depth (a stack overflow, not an `Err`). Every interpreted call could
+  always do this. Since decision l1 `JitEngine::apply` interprets every call from a thread with less room than the
+  engine's Wasm stack limit, where it answered a trap, so a term that is installed, and traps at depth on a thread with
+  room, ends the process from a short thread instead. One probe (debug build, a 1 MiB thread, the engine built on a
+  `CHECK_STACK` thread, `(rec f (n) (if (le n 0) 0 (add 1 (f (sub n 1)))))`; run by hand, not recorded) answered at
+  depth 1000 and overflowed at 3000. Candidates, neither built: `eval` answers `Trap` when the thread's remaining
+  stack is under a margin, one rule for every interpreted call; or the call runs on a grown stack segment and no
+  thread is short. Why parked: l1 is the decision (user, 2026-12-23) and this was its stated cost; `eval` is the
+  reference `verify` and the gate's samples compare against, so a change to what it answers is the user's. Trigger: a
+  caller that must survive an interpreted call past a few thousand levels, or an engine shared with threads of default
+  stack that are given deep arguments. Evidence: `crates/tatic/src/lang/eval.rs#eval`, `crates/tatic/src/jit.rs#apply`,
+  `jit/stack_tests.rs#an_installed_entry_is_not_entered_from_a_small_thread`. Status: parked.
 - **The guard by class costs a table for each guarded owner and 8 to 29% of the gate's work** (2026-12-23) — what: a
   closure call whose class holds its own function tests for it ahead of the `call_indirect` and calls itself directly
   (`jit/lower_wat.rs`, and `Dispatch::without` in tatic-wasm's `machine.rs`; built by decision f1), so a tail call through a closure that may be the caller
