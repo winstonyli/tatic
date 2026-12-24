@@ -136,6 +136,9 @@ impl JitEngine {
         let mut config = wasmtime::Config::new();
         // wasmtime rejects `max_wasm_stack` above `async_stack_size` (default 2 MiB; sync calls never use that stack).
         config.max_wasm_stack(wasm_stack).async_stack_size(wasm_stack + 2 * 1024 * 1024);
+        // A trap is `EvalError::Trap` and nothing reads its backtrace; capturing one cost a diverging call over a
+        // second and about 1 GB (`docs/tier-cycle/`, "The applied entry (2026-12-21)").
+        config.wasm_backtrace(false);
         let engine = Engine::new(&config).expect("a nonzero max_wasm_stack below async_stack_size is a valid config");
         JitEngine {
             engine,
