@@ -581,7 +581,7 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   Windows, in these four cases. The cost: 2000 calls at depths under 50 took 1.8 to 2.0 s in all on a grown segment (2.7 s in the first run) against 0.6
   to 1.0 ms in all on a thread with room, 0.3 to 0.5 microseconds a call (three rounds, the test profile at opt-level 1, machine under load, wall time of one process each, no
   lease): 0.90 to 0.99 ms a call. The cause is not isolated; a new segment of the engine's 128 MiB limit for each call is the inference, and the grown arm's loop also holds the first call's compile and gate (about 40 ms for three calls in the first case). Not tried: one segment kept
-  for the thread, a smaller limit, a release build, or the interpreter's time for the same calls.
+  for the thread, a smaller limit, a release build, or the interpreter's time for the same calls (the kept segment and the interpreter's time are in the next bullet).
   The allocator's timing (m3): not done. One quiet-machine request was refused at 41% for the machine and 29% and 31%
   on the timing cores (run `2026-12-23-m3-alloc-timed-1`); the two exes of `docs/runs/2026-12-23/scripts/e4_timed.sh` are no longer in the
   session's scratch folder and were not rebuilt for a run that could not start.
@@ -596,5 +596,37 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   `eval` at the six depths (the coherent unguarded design, which takes a frame a call); and 12 of the reading without
   the owner with the unguarded lowering over the table less the owner, under either pairing, which answer `Err(Trap)`
   at depths 2, 3, 7 and 1000 where `eval` answers, and no other value at the six depths. As on the one-argument terms, a wrong module is accepted
-  only with the trusted reading itself changed to match it. Not recorded: which check refuses each rejected row.
+  only with the trusted reading itself changed to match it. Not recorded: which check refuses each rejected row (recorded in the next bullet).
   The suite of tatic and tatic-wasm at 9b59ca33: 538 passed, 0 failed (run `2026-12-23-l1-suite`, ignored tests not run; two comment lines of `jit.rs` changed after it).
+- **One kept segment runs a short thread's calls at the speed of a thread with room; the walk refuses most of the mutants** (items o2 to o4,
+  2026-12-24, spikes on 737abeed, nothing kept; evidence in `docs/runs/2026-12-24/`).
+  A kept segment (o3; `o3_kept_segment.txt`, `patches/o_probe.patch`, `docs/runs/2026-12-24/scripts/o3_run.sh`; run
+  `2026-12-24-o3-kept-segment-2`, after a first run that found no exe, the spike's code not compiling, as a build by hand showed, not recorded): one Windows fiber of the engine's limit plus
+  the margin and 64 KiB, made once on a 1 MiB thread by test code, each call switched to it. The four cases of the
+  grown-stack spike answer the same: the first call compiles, passes the gate and installs on the fiber (compiled 1,
+  interpreted 0), the self-call answers at 200,000 and 3 million levels, the diverging term answers `Err(Trap)` (1.3 s for its three calls) and
+  the next call answers, and the continuation-passing loop answers at 10 million. 2000 calls at depths under 50 took
+  0.66 to 0.67 ms in all on the kept segment, 0.67 to 0.71 ms on a thread with room and 20.6 to 28.8 ms through l1's
+  interpreter path on the 1 MiB thread (three rounds in one process each, cargo's test profile at opt-level 1, machine
+  under load, wall time, no lease): about a third of a microsecond a call kept or with room, and 10 to 14 microseconds
+  interpreted, 31 to 43 times the kept segment. 2000 empty `stacker::grow` calls took 16 to 24 ms at 1 MiB, 159 to 197 ms
+  at 16 MiB and 1.19 to 1.23 s at 128 MiB, so a new segment costs about 4.6 microseconds a MiB from 16 MiB up (about 10 microseconds at 1 MiB), some 0.6 ms at the
+  128 MiB of the grown-stack spike: about two thirds of that spike's 0.9 to 1.0 ms a call, measured in another run, the rest unexplained. Not tried: a
+  panic or the gate's unwind at its work cap crossing the fiber, a term whose compile or gate recurses deeply on the fiber (the terms are small, and deep checks run on `CHECK_STACK`), the thread's exit with the fiber alive, a thread that is
+  already a fiber or calls again from inside the segment, more than one thread, two engines of
+  different limits on one thread, a smaller limit, the memory a kept 128 MiB reservation commits, any platform but Windows, a release build. The spike enters past the room check by a
+  door added for it (`call_with_room_for_spike` in the patch), since `stacker::remaining_stack` reads a limit that only `stacker::grow` sets (read in stacker's source, not run): a built version needs the
+  room check to know the segment.
+  The refusing check (o4; `o4_refusing_check.txt`, `docs/runs/2026-12-24/scripts/o4_matrix.sh`; run `2026-12-24-o4-refusing-check`): the
+  matrix of the bullet before, the probe printing the gate's layer and reason. All 228 verdicts are the same as there.
+  Of the 204 `Rejected` rows the walk refuses 156, the pairing 30 and the shape check 18; none reaches the kernel. The
+  three source-reading mutants against the built lowering are all refused by the walk (36 rows). Of the 19 lowering
+  mutants under the loosened pairing, the walk refuses 15, the shape check 3 (`guardall`, `skipenv`, `skipset`) and the
+  pairing 1 (`then_other`, a callee the source does not call). The pairing as built refuses the whole-table lowerings
+  (`fulltable`, `noguard_full`) under the two changed readings tried with them (24 rows); loosened, it leaves them to the walk, which refuses all but the
+  whole-class reading with the unguarded whole-table lowering. The commonest reason, 96 rows, is that the branch
+  conditions differ: the machine and the reading both branch at that point, on conditions that are not equal (read in `sim.rs`, where the walk raises it; the rows do not say which test is the odd one).
+  The allocator's timing (o2): still not done. The two exes were rebuilt (run `2026-12-24-o2-build`, scripts `docs/runs/2026-12-24/scripts/o2_build_both.sh` and `o2_build.sh`, which name the session's scratch paths; kept with
+  their source in that run's folder, while `docs/runs/2026-12-23/scripts/e4_timed.sh` reads them from the session's
+  scratch folder), and three quiet-machine requests were refused at 34%, 47% and 49% for the machine with the timing
+  cores at 14 to 38% (runs `2026-12-24-o2-alloc-timed-1` to `-3`).

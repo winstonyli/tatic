@@ -1,0 +1,297 @@
+diff --git a/crates/tatic-wasm/src/machine/statement.rs b/crates/tatic-wasm/src/machine/statement.rs
+index af04da37..342313b6 100644
+--- a/crates/tatic-wasm/src/machine/statement.rs
++++ b/crates/tatic-wasm/src/machine/statement.rs
+@@ -92,7 +92,15 @@ impl SEnv {
+         // a class that holds the function itself is read own first, `(idx == own) (call own) (the chain over the class less own)`:
+         // the members are distinct, so the order is free, and the lowering guards every such site the same way (`Dispatch::without`)
+         let own = class.members.contains(&self.own).then_some(self.own);
+-        let set: Vec<usize> = own.into_iter().chain(class.without(self.own).members).collect();
++        let src_mut = std::env::var("RT_SRC").unwrap_or_default();
++        let mut set: Vec<usize> = own.into_iter().chain(class.without(self.own).members).collect();
++        if src_mut == "noown" {
++            set = class.without(self.own).members;
++        } else if src_mut == "ownlast" {
++            set = class.without(self.own).members.into_iter().chain(own).collect();
++        } else if src_mut == "full" {
++            set = class.members.clone();
++        }
+         let z = c.at(self.z);
+         dispatch_chain(c, &set, z, &mut |c, p, rest| {
+             let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
+diff --git a/crates/tatic/src/gate.rs b/crates/tatic/src/gate.rs
+index 721e3e8a..58e43d7f 100644
+--- a/crates/tatic/src/gate.rs
++++ b/crates/tatic/src/gate.rs
+@@ -355,7 +355,8 @@ fn pairing(frag: &CompiledFragment, reach: &Reach) -> Result<(), String> {
+         for (k, (t, class)) in tables.iter().zip(classes).enumerate() {
+             let Some(table) = frag.tables.get(*t) else { return Err(format!("position {p}, call {k}: table {t} is past the {} tables", frag.tables.len())) };
+             // the owner is guarded out of its own calls' tables: the source reads it first (`SEnv::call_dyn`), the code tests it before the call
+-            if *table != class.without(p) {
++            let loose = std::env::var("RT_PAIR").map_or(false, |v| v == "loose");
++            if *table != class.without(p) && !(loose && table == class) {
+                 return Err(format!("position {p}, call {k}: table {t} is {table:?}, the source's class less the owner is {:?}", class.without(p)));
+             }
+             named.insert(*t);
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index dabfc2e1..f8781bb5 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -166,6 +166,10 @@ impl JitEngine {
+             self.stats.interpreted += 1;
+             return eval::apply_term(terms, h, args);
+         }
++        self.call_with_room_for_spike(terms, h, args)
++    }
++
++    pub(crate) fn call_with_room_for_spike(&mut self, terms: &TermStore, h: Hash, args: &[i64]) -> Result<i64, EvalError> {
+         let key = (h, args.len());
+         match self.cache.get(&key) {
+             Some(CacheEntry::Compiled(_)) => {
+diff --git a/crates/tatic/src/jit/lower_wat.rs b/crates/tatic/src/jit/lower_wat.rs
+index 6c556e5d..fd5386c1 100644
+--- a/crates/tatic/src/jit/lower_wat.rs
++++ b/crates/tatic/src/jit/lower_wat.rs
+@@ -252,7 +252,7 @@ impl Lowering<'_> {
+     /// (`sites[pos][k]`) less `pos` itself, which the call's guard answers (`guarded`), added on its first use. Past the classes it is
+     /// table 0 and `short` is set (`lower` is then `Err(Bug)`).
+     fn table_of(&mut self, pos: usize, k: usize) -> usize {
+-        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)).map(|c| c.without(pos)) else {
++        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)).map(|c| if rt("fulltable") || rt("noguard_full") { c.clone() } else { c.without(pos) }) else {
+             self.short = true;
+             return 0;
+         };
+@@ -264,6 +264,9 @@ impl Lowering<'_> {
+ 
+     /// Whether the `k`th closure call of function `pos` has a class that holds `pos`: the call is guarded, `if the head is pos { call pos } else { call_indirect }`.
+     fn guarded(&self, pos: usize, k: usize) -> bool {
++        if rt("noguard") || rt("noguard_full") { return false; }
++        if rt("guardall") { return self.sites.get(pos).and_then(|s| s.get(k)).is_some(); }
++        let k = if rt("siteoff1") { k + 1 } else { k };
+         self.sites.get(pos).and_then(|s| s.get(k)).is_some_and(|d| d.members.contains(&pos))
+     }
+ 
+@@ -356,22 +359,31 @@ impl Lowering<'_> {
+                 // `if low(h) == own { temps; Call(own) } else { temps; call_indirect }`, the table the class less `own`
+                 // (`Dispatch::without`); `loop_form` turns a tail `Call(own)` into `Set`s and `Br`, so the call takes no frame.
+                 let temps: Vec<usize> = (0..=args.len()).map(|_| cx.take()).collect();
+-                w.push(Ins::set(temps[0] as i64));
+-                for (a, t) in args.iter().zip(&temps[1..]) {
++                if !rt("skipenv") { w.push(Ins::set(if rt("env_to_arg0") && temps.len() > 1 { temps[1] } else { temps[0] } as i64)); }
++                for (i, (a, t)) in args.iter().zip(&temps[1..]).enumerate() {
+                     self.node(cx, a, w);
+-                    w.push(Ins::set(*t as i64));
++                    if !(rt("skipset") && i == 0) { w.push(Ins::set(if rt("arg0_clobber_env") && i == 0 { temps[0] } else { *t } as i64)); }
+                 }
++                let k_site = cx.calls.get();
+                 let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
+-                w.push(Ins::get(h as i64));
++                w.push(Ins::get(if rt("cond_temp0") { temps[0] } else { h } as i64));
+                 w.push(Ins::row("wrap"));
+                 w.push(Ins::row("extend"));
+-                w.push(Ins::konst(cx.pos as i64));
++                if rt("nowrap") { w.pop(); w.pop(); }
++                if rt("high") { w.pop(); w.pop(); w.push(Ins::konst(32)); w.push(Ins::row("shr_u")); }
++                if rt("cond_other") && !rt("zz") { w.push(Ins::konst(0)); } else if rt("pos1") { w.push(Ins::konst(cx.pos as i64 + 1)); } else { w.push(Ins::konst(cx.pos as i64)); }
+                 w.push(Ins::row("eq"));
+                 // slot 0 of a `Pointer` record is an `i32`
+                 let load: Vec<Ins> = temps.iter().enumerate().flat_map(|(i, t)| [Some(Ins::get(*t as i64)), (i == 0).then(|| Ins::row("wrap"))]).flatten().collect();
+-                let then = [load.clone(), vec![Ins::Call(cx.pos)]].concat();
++                let mut load = load;
++                if rt("swaploads") && temps.len() >= 3 { let a = load.iter().position(|i| *i == Ins::get(temps[1] as i64)).unwrap(); let b = load.iter().position(|i| *i == Ins::get(temps[2] as i64)).unwrap(); load.swap(a, b); }
++                let other = self.sites[cx.pos][k_site].members.iter().copied().find(|m| *m != cx.pos).unwrap_or(cx.pos + 1);
++                let target = if rt("then_other") { other } else { cx.pos };
++                let mut tl = load.clone();
++                if (rt("swapthen") || rt("swapelse")) && temps.len() >= 3 { let x = load.iter().position(|i| *i == Ins::get(temps[1] as i64)).unwrap(); let y = load.iter().position(|i| *i == Ins::get(temps[2] as i64)).unwrap(); if rt("swapthen") { tl.swap(x, y); } else { load.swap(x, y); } }
++                let then = [tl, vec![Ins::Call(target)]].concat();
+                 let els = [load, vec![Ins::get(h as i64), Ins::row("wrap"), Ins::CallIndirect(t)]].concat();
+-                w.push(Ins::If(then, els));
++                if rt("swaparms") { w.push(Ins::If(els, then)); } else { w.push(Ins::If(then, els)); }
+                 for t in temps.iter().rev() {
+                     cx.release(*t);
+                 }
+@@ -397,6 +409,10 @@ impl Lowering<'_> {
+ 
+ /// The closure calls in `n`, itself included: as many classes of the owner as its lowering uses. Each node's count
+ /// goes to `within`, by address, so the whole body is walked once.
++fn rt(m: &str) -> bool {
++    std::env::var("RT_MUT").map_or(false, |v| v == m)
++}
++
+ fn closure_calls(n: &Node, within: &mut HashMap<*const Node, usize>) -> usize {
+     let k = usize::from(matches!(n, Node::CallUnknown { .. })) + n.children().into_iter().map(|c| closure_calls(c, within)).sum::<usize>();
+     within.insert(n, k);
+diff --git a/crates/tatic/src/jit/stack_tests.rs b/crates/tatic/src/jit/stack_tests.rs
+index 6fc546bb..e562dadb 100644
+--- a/crates/tatic/src/jit/stack_tests.rs
++++ b/crates/tatic/src/jit/stack_tests.rs
+@@ -154,3 +154,169 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+         assert_eq!(jit.stats.compiled, 1);
+     });
+ }
++
++#[test]
++fn k2_mut() {
++    on_big_thread(|| {
++        for (name, src) in [
++            ("m2tail", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5) (f (sub n 1) (lam (a b) (k b (add a 1)))))) x (lam (a b) (sub a b))))"),
++            ("m3tail", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5 9) (f (sub n 1) (lam (a b c) (k c a (add b 1)))))) x (lam (a b c) (sub a (sub b c)))))"),
++            ("m2add", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5) (f (sub n 1) (lam (a b) (add 1 (k b (add a 1))))))) x (lam (a b) (sub a b))))"),
++            ("m2if", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5) (f (sub n 1) (lam (a b) (if (lt a b) (k b (add a 1)) (add 2 (k b a))))))) x (lam (a b) (sub a b))))"),
++            ("m3add", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5 9) (f (sub n 1) (lam (a b c) (add b (k c a (add b 1))))))) x (lam (a b c) (sub a (sub b c)))))"),
++            ("m2same", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 0) (f (sub n 1) (lam (a b) (k (add a 1) b))))) x (lam (a b) (add a b))))"),
++        ] {
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, src);
++            let Some(crate::jit::compile::Compiled { frag, term }) = crate::jit::compile::compile_specialised(&s, h, 1) else {
++                eprintln!("K2M {name} NOTCOMPILED");
++                continue;
++            };
++            let verdict = match crate::gate::gate(tatic_wasm::wasm::table(), &term.0, term.1, &frag) {
++                crate::gate::Verdict::Accepted => "Accepted".to_string(),
++                crate::gate::Verdict::Rejected(l, why) => format!("Rejected:{l:?}:{}", why.replace(' ', "_").chars().take(110).collect::<String>()),
++                crate::gate::Verdict::NotCovered(why) => format!("NotCovered:{}", why.replace(' ', "_").chars().take(110).collect::<String>()),
++            };
++            if std::env::var("K2_NORUN").is_ok() {
++                eprintln!("K2M {name} {verdict} diff=notrun");
++                continue;
++            }
++            let raw = JitEngine::new();
++            let diff: Vec<String> = match raw.instantiate(&frag.wat()) {
++                None => vec!["refused".into()],
++                Some(mut m) => [0i64, 1, 2, 3, 7, 1000].iter().filter_map(|&n| {
++                    let (got, want) = (m.invoke(&[n]), crate::lang::eval::apply_term(&s, h, &[n]));
++                    (got != want).then(|| format!("{n}:{got:?}/{want:?}"))
++                }).collect(),
++            };
++            eprintln!("K2M {name} {verdict} diff={}", if diff.is_empty() { "none".to_string() } else { diff.join(",") });
++        }
++    });
++}
++
++#[cfg(windows)]
++mod zz_fiber {
++    use std::ffi::c_void;
++    #[link(name = "kernel32")]
++    unsafe extern "system" {
++        fn ConvertThreadToFiber(p: *mut c_void) -> *mut c_void;
++        fn CreateFiberEx(commit: usize, reserve: usize, flags: u32, start: extern "system" fn(*mut c_void), p: *mut c_void) -> *mut c_void;
++        fn SwitchToFiber(f: *mut c_void);
++        fn DeleteFiber(f: *mut c_void);
++    }
++    /// One stack segment kept for the thread: a fiber that runs each job handed to it and switches back.
++    pub struct Kept { main: *mut c_void, worker: *mut c_void, job: Option<*mut dyn FnMut()> }
++    extern "system" fn run(p: *mut c_void) {
++        let k = p as *mut Kept;
++        loop {
++            unsafe {
++                if let Some(j) = (*k).job.take() { (*j)(); }
++                SwitchToFiber((*k).main);
++            }
++        }
++    }
++    impl Kept {
++        pub fn new(size: usize) -> Box<Kept> {
++            unsafe {
++                let main = ConvertThreadToFiber(std::ptr::null_mut());
++                let mut k = Box::new(Kept { main, worker: std::ptr::null_mut(), job: None });
++                k.worker = CreateFiberEx(0, size, 0, run, &mut *k as *mut Kept as *mut c_void);
++                assert!(!main.is_null() && !k.worker.is_null());
++                k
++            }
++        }
++        pub fn call<R>(&mut self, f: impl FnOnce() -> R) -> R {
++            let mut out = None;
++            {
++                let mut f = Some(f);
++                let mut job = || { out = Some((f.take().unwrap())()); };
++                let j: &mut dyn FnMut() = &mut job;
++                self.job = Some(unsafe { std::mem::transmute::<&mut dyn FnMut(), *mut (dyn FnMut() + 'static)>(j) });
++                unsafe { SwitchToFiber(self.worker) };
++            }
++            out.unwrap()
++        }
++        pub fn close(self: Box<Self>) { unsafe { DeleteFiber(self.worker) } }
++    }
++}
++
++const O3_CPS: &str = "(lam (x) ((rec f (n k) (if (le n 0) (k 0) (f (sub n 1) (lam (r) (k (add r 1)))))) x (lam (r) r)))";
++const O3_DIVERGE: &str = "(rec f (n) (if (le n 987653) 0 (if (le n 987654) (add 1 (f n)) 0)))";
++
++fn o3_big_engine(src: &'static str) -> (JitEngine, TermStore, crate::lang::term::Hash) {
++    on_big_thread(move || {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, src);
++        (JitEngine::new(), s, h)
++    })
++}
++
++fn o3_kept_case(name: &str, src: &'static str, args: &'static [i64]) {
++    let (mut jit, s, h) = o3_big_engine(src);
++    let name = name.to_string();
++    on_small_thread(move || {
++        let mut kept = zz_fiber::Kept::new(jit.wasm_stack + WASM_STACK_MARGIN + 64 * 1024);
++        let t0 = std::time::Instant::now();
++        let out: Vec<_> = args.iter().map(|&n| (n, kept.call(|| jit.call_with_room_for_spike(&s, h, &[n])))).collect();
++        eprintln!("O3 kept {name} {:?} compiled={} interpreted={} hits={} in {:?}", out, jit.stats.compiled, jit.stats.interpreted, jit.stats.cache_hits, t0.elapsed());
++        kept.close();
++    });
++}
++
++#[test] fn zz_o3_a_shallow() { o3_kept_case("shallow", SELF_CALL, &[10, 100, 1000]); }
++#[test] fn zz_o3_b_deep() { o3_kept_case("deep", SELF_CALL, &[10, 200_000, 3_000_000]); }
++#[test] fn zz_o3_c_diverge() { o3_kept_case("diverge", O3_DIVERGE, &[5, 987654, 5]); }
++#[test] fn zz_o3_d_cps() { o3_kept_case("cps", O3_CPS, &[10, 10_000_000]); }
++
++#[test] fn zz_o3_e_many_kept() {
++    let (mut jit, s, h) = o3_big_engine(SELF_CALL);
++    on_small_thread(move || {
++        let mut kept = zz_fiber::Kept::new(jit.wasm_stack + WASM_STACK_MARGIN + 64 * 1024);
++        kept.call(|| jit.call_with_room_for_spike(&s, h, &[1])).unwrap();
++        for round in 0..3 {
++            let t0 = std::time::Instant::now();
++            let mut sum = 0i64;
++            for i in 0..2000 { sum += kept.call(|| jit.call_with_room_for_spike(&s, h, &[i % 50])).unwrap(); }
++            eprintln!("O3 many-kept round {round} 2000 calls sum {sum} {:?} compiled={} interpreted={}", t0.elapsed(), jit.stats.compiled, jit.stats.interpreted);
++        }
++        kept.close();
++    });
++}
++#[test] fn zz_o3_f_many_interp() {
++    let (mut jit, s, h) = o3_big_engine(SELF_CALL);
++    on_small_thread(move || {
++        jit.apply(&s, h, &[1]).unwrap();
++        for round in 0..3 {
++            let t0 = std::time::Instant::now();
++            let mut sum = 0i64;
++            for i in 0..2000 { sum += jit.apply(&s, h, &[i % 50]).unwrap(); }
++            eprintln!("O3 many-interp round {round} 2000 calls sum {sum} {:?} compiled={} interpreted={}", t0.elapsed(), jit.stats.compiled, jit.stats.interpreted);
++        }
++    });
++}
++#[test] fn zz_o3_g_many_room() {
++    on_big_thread(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        for round in 0..3 {
++            let t0 = std::time::Instant::now();
++            let mut sum = 0i64;
++            for i in 0..2000 { sum += jit.apply(&s, h, &[i % 50]).unwrap(); }
++            eprintln!("O3 many-room round {round} 2000 calls sum {sum} {:?}", t0.elapsed());
++        }
++    });
++}
++#[test] fn zz_o3_h_grow_sizes() {
++    on_small_thread(|| {
++        for round in 0..3 {
++            for mib in [1usize, 16, 128, 136] {
++                let t0 = std::time::Instant::now();
++                let mut sum = 0u64;
++                for i in 0..2000u64 { sum += stacker::grow(mib << 20, || std::hint::black_box(i)); }
++                eprintln!("O3 grow round {round} {mib} MiB 2000 empty calls sum {sum} {:?}", t0.elapsed());
++            }
++        }
++    });
++}

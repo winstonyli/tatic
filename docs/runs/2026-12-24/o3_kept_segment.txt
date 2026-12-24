@@ -1,0 +1,43 @@
+# o3 spike (2026-12-24, on 737abeed with patches/o_probe.patch; cargo's test profile at opt-level 1, affinity CFF, machine under load, no lease): calls from a 1 MiB thread on one kept stack segment (a Windows fiber of the engine's Wasm stack limit plus margin, made once for the thread), the engine built on a CHECK_STACK thread. Run 2026-12-24-o3-kept-segment-2, script scripts/o3_run.sh.
+# kept: answers by argument, then the engine's counters. many-kept / many-interp / many-room: 2000 calls at depths under 50 on the kept segment, through l1's interpreter path on the 1 MiB thread, and on a thread with room. grow: 2000 empty stacker::grow calls by segment size.
+== zz_o3_a
+O3 kept shallow [(10, Ok(10)), (100, Ok(100)), (1000, Ok(1000))] compiled=1 interpreted=0 hits=3 in 10.7139ms
+rc=0
+== zz_o3_b
+O3 kept deep [(10, Ok(10)), (200000, Ok(200000)), (3000000, Ok(3000000))] compiled=1 interpreted=0 hits=3 in 51.2718ms
+rc=0
+== zz_o3_c
+O3 kept diverge [(5, Ok(0)), (987654, Err(Trap)), (5, Ok(0))] compiled=1 interpreted=0 hits=3 in 1.343745s
+rc=0
+== zz_o3_d
+O3 kept cps [(10, Ok(10)), (10000000, Ok(10000000))] compiled=1 interpreted=0 hits=2 in 67.7795ms
+rc=0
+== zz_o3_e
+O3 many-kept round 0 2000 calls sum 49000 673.1µs compiled=1 interpreted=0
+O3 many-kept round 1 2000 calls sum 49000 662.8µs compiled=1 interpreted=0
+O3 many-kept round 2 2000 calls sum 49000 667.4µs compiled=1 interpreted=0
+rc=0
+== zz_o3_f
+O3 many-interp round 0 2000 calls sum 49000 28.7938ms compiled=0 interpreted=2001
+O3 many-interp round 1 2000 calls sum 49000 22.8722ms compiled=0 interpreted=4001
+O3 many-interp round 2 2000 calls sum 49000 20.649ms compiled=0 interpreted=6001
+rc=0
+== zz_o3_g
+O3 many-room round 0 2000 calls sum 49000 669.5µs
+O3 many-room round 1 2000 calls sum 49000 688.4µs
+O3 many-room round 2 2000 calls sum 49000 712.3µs
+rc=0
+== zz_o3_h
+O3 grow round 0 1 MiB 2000 empty calls sum 1999000 18.1663ms
+O3 grow round 0 16 MiB 2000 empty calls sum 1999000 197.4136ms
+O3 grow round 0 128 MiB 2000 empty calls sum 1999000 1.2336928s
+O3 grow round 0 136 MiB 2000 empty calls sum 1999000 1.3376856s
+O3 grow round 1 1 MiB 2000 empty calls sum 1999000 23.5345ms
+O3 grow round 1 16 MiB 2000 empty calls sum 1999000 171.1648ms
+O3 grow round 1 128 MiB 2000 empty calls sum 1999000 1.2116659s
+O3 grow round 1 136 MiB 2000 empty calls sum 1999000 1.284133s
+O3 grow round 2 1 MiB 2000 empty calls sum 1999000 16.2295ms
+O3 grow round 2 16 MiB 2000 empty calls sum 1999000 158.976ms
+O3 grow round 2 128 MiB 2000 empty calls sum 1999000 1.1864821s
+O3 grow round 2 136 MiB 2000 empty calls sum 1999000 1.2556458s
+rc=0
