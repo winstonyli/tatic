@@ -58,6 +58,29 @@ fn a_guarded_closure_call_under_an_operator_answers_as_the_interpreter() {
     });
 }
 
+/// The guard at a site with several arguments, which each continuation passes on in another order: a tail site (the
+/// loop jump sets every parameter) at two arguments and at three, and a site under an `add` (a real `call`).
+#[test]
+fn a_guarded_closure_call_with_several_arguments_answers_as_the_interpreter() {
+    on_big_thread(|| {
+        for src in [
+            "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5) (f (sub n 1) (lam (a b) (k b (add a 1)))))) x (lam (a b) (sub a b))))",
+            "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5 9) (f (sub n 1) (lam (a b c) (k c a (add b 1)))))) x (lam (a b c) (sub a (sub b c)))))",
+            "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5) (f (sub n 1) (lam (a b) (add 1 (k b (add a 1))))))) x (lam (a b) (sub a b))))",
+        ] {
+            let mut s = TermStore::new();
+            let h = crate::support::samples::source(&mut s, src);
+            let mut jit = JitEngine::new();
+            for n in [0, 1, 2, 3, 7, 1000] {
+                let want = crate::lang::eval::apply_term(&s, h, &[n]);
+                assert!(want.is_ok(), "{src} at {n}");
+                assert_eq!(jit.apply(&s, h, &[n]), want, "{src} at {n}");
+            }
+            assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0), "{src}");
+        }
+    });
+}
+
 /// Regression pin: a diverging compiled recursion is still a `Trap`, not a process abort. It asserts no time bound.
 #[test]
 fn a_diverging_non_tail_recursion_still_traps() {
