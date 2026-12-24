@@ -1,0 +1,119 @@
+# y1: a second engine at the floor limit called directly from a 1 MiB thread, rerun through call_async on the large engine on a stack overflow (spike patches/y_probe.patch on ae2f7a2f; docs/runs/2026-12-24/scripts/y_run.sh), release builds: Windows (run 2026-12-24-y1-win-release, pinned off the timing cores, BelowNormal) and WSL2 (2026-12-24-y1-wsl-release, not pinned). 'reruns' counts calls that overflowed the small limit. Memory is commit on Windows and resident size on Linux. In the gaps test the caller is busy for the gap before each call and only the calls are timed.
+#### y1-win-release
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_y_a
+Y case self (n, answer, reruns, time) [(10, Ok(10), 0, 10.6951ms), (1000, Ok(1000), 0, 3.9µs), (200000, Ok(200000), 1, 9.4088ms), (3000000, Ok(3000000), 1, 87.8057ms), (10, Ok(10), 0, 9.6µs)] compiled=1 interpreted=0 hits=5 in 107.9319ms; small instance built in 487us; memory MiB 65.5 -> 67.3
+Y case diverge (n, answer, reruns, time) [(5, Ok(0), 0, 8.8615ms), (987654, Err(Trap), 1, 1.4185356s), (5, Ok(0), 0, 11.1µs)] compiled=1 interpreted=0 hits=3 in 1.4274143s; small instance built in 543us; memory MiB 66.8 -> 1093.6
+Y case cps (n, answer, reruns, time) [(10, Ok(10), 0, 28.3141ms), (10000000, Ok(10000000), 0, 75.2472ms), (10, Ok(10), 0, 10.1µs)] compiled=1 interpreted=0 hits=3 in 103.5755ms; small instance built in 821us; memory MiB 1093.0 -> 1201.1
+rc=0
+== zz_y_b
+Y many round 0 2000 calls sum 49000 391.6µs reruns 0 compiled=1 interpreted=0
+Y many round 1 2000 calls sum 49000 388.9µs reruns 0 compiled=1 interpreted=0
+Y many round 2 2000 calls sum 49000 397.2µs reruns 0 compiled=1 interpreted=0
+rc=0
+== zz_y_c
+Y threshold: deepest call the small limit answers 32722; best of 20: at it 74.8µs, one over (rerun) 3.1702ms, 3 million levels (rerun) 79.5203ms
+Y threshold: 3 million levels direct on a thread with room, best of 20: 42.8067ms
+rc=0
+== zz_y_d
+Y gaps y1 gap 0us round 0 500 calls sum 12250 in calls 221.1µs
+Y gaps y1 gap 0us round 1 500 calls sum 12250 in calls 213.9µs
+Y gaps y1 gap 100us round 0 500 calls sum 12250 in calls 937.8µs
+Y gaps y1 gap 100us round 1 500 calls sum 12250 in calls 606.2µs
+Y gaps y1 gap 2000us round 0 500 calls sum 12250 in calls 10.5166ms
+Y gaps y1 gap 2000us round 1 500 calls sum 12250 in calls 21.7725ms
+Y gaps call_async gap 0us round 0 500 calls sum 12250 in calls 65.3852ms
+Y gaps call_async gap 0us round 1 500 calls sum 12250 in calls 26.7779ms
+Y gaps call_async gap 100us round 0 500 calls sum 12250 in calls 137.0124ms
+Y gaps call_async gap 100us round 1 500 calls sum 12250 in calls 70.7021ms
+Y gaps call_async gap 2000us round 0 500 calls sum 12250 in calls 51.5097ms
+Y gaps call_async gap 2000us round 1 500 calls sum 12250 in calls 51.7608ms
+Y gaps interpreted gap 0us round 0 500 calls sum 12250 in calls 5.3821ms
+Y gaps interpreted gap 0us round 1 500 calls sum 12250 in calls 5.166ms
+Y gaps interpreted gap 100us round 0 500 calls sum 12250 in calls 5.3393ms
+Y gaps interpreted gap 100us round 1 500 calls sum 12250 in calls 5.8692ms
+Y gaps interpreted gap 2000us round 0 500 calls sum 12250 in calls 14.4952ms
+Y gaps interpreted gap 2000us round 1 500 calls sum 12250 in calls 12.3794ms
+Y gaps room gap 0us round 0 500 calls sum 12250 in calls 113.3µs
+Y gaps room gap 0us round 1 500 calls sum 12250 in calls 106.2µs
+Y gaps room gap 100us round 0 500 calls sum 12250 in calls 407.2µs
+Y gaps room gap 100us round 1 500 calls sum 12250 in calls 465.9µs
+Y gaps room gap 2000us round 0 500 calls sum 12250 in calls 3.5996ms
+Y gaps room gap 2000us round 1 500 calls sum 12250 in calls 3.5895ms
+rc=0
+== zz_r_j
+R many-async round 0 2000 calls sum 49000 60.7988ms compiled=1 interpreted=0
+R many-async round 1 2000 calls sum 49000 60.1443ms compiled=1 interpreted=0
+R many-async round 2 2000 calls sum 49000 48.1828ms compiled=1 interpreted=0
+R async: commit MiB before 65.4, after 6000 calls 66.9, after 3 million levels 66.9; limit 134201408 async stack 136298560
+rc=0
+== zz_r_l
+R many-room round 0 2000 calls sum 49000 412.1µs
+R many-room round 1 2000 calls sum 49000 395µs
+R many-room round 2 2000 calls sum 49000 391.8µs
+rc=0
+== zz_r_m
+R many-interpreted round 0 2000 calls sum 49000 18.2868ms compiled=0 interpreted=2001
+R many-interpreted round 1 2000 calls sum 49000 21.7426ms compiled=0 interpreted=4001
+R many-interpreted round 2 2000 calls sum 49000 17.8624ms compiled=0 interpreted=6001
+rc=0
+#### y1-wsl-release
+Linux 6.18.58.1-microsoft-standard-WSL2
+rustc 1.97.0-nightly (f53b654a8 2026-04-30)
+== zz_y_a
+Y case self (n, answer, reruns, time) [(10, Ok(10), 0, 32.078456ms), (1000, Ok(1000), 0, 6.715µs), (200000, Ok(200000), 1, 13.358506ms), (3000000, Ok(3000000), 1, 85.961722ms), (10, Ok(10), 0, 9.377µs)] compiled=1 interpreted=0 hits=5 in 131.418929ms; small instance built in 4182us; memory MiB 13.3 -> 106.2
+Y case diverge (n, answer, reruns, time) [(5, Ok(0), 0, 17.470798ms), (987654, Err(Trap), 1, 1.660726008s), (5, Ok(0), 0, 16.232µs)] compiled=1 interpreted=0 hits=3 in 1.678217578s; small instance built in 1319us; memory MiB 59.9 -> 965.4
+Y case cps (n, answer, reruns, time) [(10, Ok(10), 0, 28.258754ms), (10000000, Ok(10000000), 0, 118.489488ms), (10, Ok(10), 0, 12.558µs)] compiled=1 interpreted=0 hits=3 in 146.765458ms; small instance built in 2035us; memory MiB 836.9 -> 916.2
+rc=0
+== zz_y_b
+Y many round 0 2000 calls sum 49000 598.371µs reruns 0 compiled=1 interpreted=0
+Y many round 1 2000 calls sum 49000 616.702µs reruns 0 compiled=1 interpreted=0
+Y many round 2 2000 calls sum 49000 649.084µs reruns 0 compiled=1 interpreted=0
+rc=0
+== zz_y_c
+Y threshold: deepest call the small limit answers 32736; best of 20: at it 89.338µs, one over (rerun) 3.563384ms, 3 million levels (rerun) 56.826944ms
+Y threshold: 3 million levels direct on a thread with room, best of 20: 55.338245ms
+rc=0
+== zz_y_d
+Y gaps y1 gap 0us round 0 500 calls sum 12250 in calls 161.154µs
+Y gaps y1 gap 0us round 1 500 calls sum 12250 in calls 243.782µs
+Y gaps y1 gap 100us round 0 500 calls sum 12250 in calls 899.288µs
+Y gaps y1 gap 100us round 1 500 calls sum 12250 in calls 749.879µs
+Y gaps y1 gap 2000us round 0 500 calls sum 12250 in calls 7.457006ms
+Y gaps y1 gap 2000us round 1 500 calls sum 12250 in calls 12.933551ms
+Y gaps call_async gap 0us round 0 500 calls sum 12250 in calls 236.383µs
+Y gaps call_async gap 0us round 1 500 calls sum 12250 in calls 250.535µs
+Y gaps call_async gap 100us round 0 500 calls sum 12250 in calls 1.289306ms
+Y gaps call_async gap 100us round 1 500 calls sum 12250 in calls 1.262334ms
+Y gaps call_async gap 2000us round 0 500 calls sum 12250 in calls 16.180734ms
+Y gaps call_async gap 2000us round 1 500 calls sum 12250 in calls 21.089356ms
+Y gaps interpreted gap 0us round 0 500 calls sum 12250 in calls 5.872097ms
+Y gaps interpreted gap 0us round 1 500 calls sum 12250 in calls 5.773187ms
+Y gaps interpreted gap 100us round 0 500 calls sum 12250 in calls 5.407667ms
+Y gaps interpreted gap 100us round 1 500 calls sum 12250 in calls 6.252331ms
+Y gaps interpreted gap 2000us round 0 500 calls sum 12250 in calls 17.697641ms
+Y gaps interpreted gap 2000us round 1 500 calls sum 12250 in calls 17.111642ms
+Y gaps room gap 0us round 0 500 calls sum 12250 in calls 114.117µs
+Y gaps room gap 0us round 1 500 calls sum 12250 in calls 131.12µs
+Y gaps room gap 100us round 0 500 calls sum 12250 in calls 616.365µs
+Y gaps room gap 100us round 1 500 calls sum 12250 in calls 963.12µs
+Y gaps room gap 2000us round 0 500 calls sum 12250 in calls 7.082688ms
+Y gaps room gap 2000us round 1 500 calls sum 12250 in calls 8.7201ms
+rc=0
+== zz_r_j
+R many-async round 0 2000 calls sum 49000 714.761µs compiled=1 interpreted=0
+R many-async round 1 2000 calls sum 49000 788.649µs compiled=1 interpreted=0
+R many-async round 2 2000 calls sum 49000 760.015µs compiled=1 interpreted=0
+R async: commit MiB before 15.4, after 6000 calls 55.6, after 3 million levels 101.3; limit 134213264 async stack 136310416
+rc=0
+== zz_r_l
+R many-room round 0 2000 calls sum 49000 575.925µs
+R many-room round 1 2000 calls sum 49000 453.12µs
+R many-room round 2 2000 calls sum 49000 507.221µs
+rc=0
+== zz_r_m
+R many-interpreted round 0 2000 calls sum 49000 17.966925ms compiled=0 interpreted=2001
+R many-interpreted round 1 2000 calls sum 49000 18.034235ms compiled=0 interpreted=4001
+R many-interpreted round 2 2000 calls sum 49000 16.134688ms compiled=0 interpreted=6001
+rc=0
