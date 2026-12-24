@@ -269,21 +269,11 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   unguarded tree installs and the cap now declines. A variant that guards tail sites alone (h2, spiked, not built) leaves
   the terms whose guarded sites are not tails at the unguarded work and tables, for a larger trusted part (17 lines added
   and 6 removed over the built one) whose reading of a site depends on the table the lowering names, and a gate that no
-  longer forces the guard. Why parked: the guard was built by decision (f1, user, 2026-12-23) and its cost measured after.
-  Trigger: a target term the work budget or the cap declines for the guard, or the user choosing the variant. Evidence:
-  `docs/tier-cycle/`, "The applied entry (2026-12-21)", the bullet "The guard by class in the tree"; verified
+  longer forces the guard. Why parked: the guard was built by decision (f1, user, 2026-12-23) and its cost measured after;
+  with the costs in hand the user kept it over the variant (j1, 2026-12-23).
+  Trigger: a target term the work budget or the cap declines for the guard. Evidence:
+  `docs/tier-cycle/`, "The applied entry (2026-12-21)", the bullets "The guard by class in the tree" and "After the guard: a store for each entry, and guarded sites with several arguments"; verified
   2026-12-23. Status: parked.
-- **An engine stops compiling once its store holds 10000 instances** (g1 survey, 2026-12-23) — what: `JitEngine` keeps one
-  wasmtime `Store` (`jit.rs`, field `rt`), and every cache entry that reaches `instantiate` leaves an instance in it, never
-  freed; an entry the gate then refuses keeps its instance too (read in the code, not probed). wasmtime's defaults allow a
-  store 10000 instances, 10000 tables and 10000 memories. Measured first refusal in one engine: at entry 10000 for terms
-  with no table, 5000 with two tables and the allocator's memory, 1428 with seven tables. From there every new term is
-  interpreted, with the right answer, and since 5be622a9 each counts as a verification failure (before, by the code, no
-  counter moved), though no proof failed. In the families probed no limit on a module's shape was reached under the compile caps. Why parked: found by
-  the survey after g1 was built; the fix is a choice (name the store's refusal apart from a proof failure, lift the
-  store's limits, or a store for each entry). Trigger: a run with thousands of distinct compiled terms in one engine,
-  or `verification_failures` read as a count of failed proofs. Evidence: `docs/tier-cycle/`, "The applied entry
-  (2026-12-21)", the bullet "The guard by class in the tree"; verified 2026-12-23. Status: held for the user's decision.
 - **The Rec expansion declines a base that holds its eta redex** — what: `jit/specialise.rs#expand_recs` returns `None`
   when the base holds an expansion's eta redex `\a b. R a b` of its own (a scan of the base, each lambda compared
   rewritten, as the checker meets it: there is no replay in the expansion, the checker is the replay and would contract

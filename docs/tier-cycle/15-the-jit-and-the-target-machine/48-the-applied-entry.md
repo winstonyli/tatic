@@ -487,9 +487,9 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   left unguarded, are 33 `Accepted` of which 25 trap where `eval` answers (`f1_rt_mut_Snoown_noguard.txt`): in these runs it is the
   reading's owner-first rule and the pairing that hold, and under the loosened pairing the walk alone lets 14 through. A source reading with the owner last, or the whole class, rejects 11 terms the built one
   accepts. In the suite (`f1_rt_suite_failed.txt`) the ten lowering mutants that finished fail the same three tests, as does the
-  reading without the owner; the other two readings fail one, the double mutant two, and two lowering mutants did not finish. Not covered: a
-  guarded site with several arguments (the flat self-application terms are `NotCovered` for a call cycle, so none was
-  `Accepted`), a class with a member listed twice, depths past 600000 for the two compiled terms with a guarded site that is not a
+  reading without the owner; the other two readings fail one, the double mutant two, and two lowering mutants did not finish. Not covered there: a
+  guarded site with several arguments (the flat self-application terms tried are `NotCovered` for a call cycle; such
+  sites are taken up in the next bullet), a class with a member listed twice, depths past 600000 for the two compiled terms with a guarded site that is not a
   tail (`f1_rt_depth2.txt`; the other three ran interpreted through `apply`).
   The lowering, reviewed (58 probe terms on both trees by its count; the `f1_rl_out5_` and `f1_rl_outb_` files): no wrong value, no
   module wasmtime refuses, no verification failure. It found the lowering counting an argument's closure calls by
@@ -528,8 +528,37 @@ are in "The fold step (2026-12-11)" (e2, g3, i3).
   answer, and counted as a verification failure (21 failures in the 21 terms from the first refused one on). In the
   families probed no limit on a module's shape was reached under the compile caps; the largest terms did not finish the
   gate inside the probe's 45 s. Before 5be622a9 the same engine would stop compiling at the same entry with
-  no counter moving (read in the code, not run). Parked as `PARKED.md`, "An engine stops compiling once its store holds 10000 instances"; the
-  guard's costs as "The guard by class costs a table for each guarded owner and 8 to 29% of the gate's work".
+  no counter moving (read in the code, not run). The limit went with a store for each entry (next bullet); the
+  guard's costs are parked as `PARKED.md`, "The guard by class costs a table for each guarded owner and 8 to 29% of the gate's work".
   Not done: any timing or retired-instruction count of the final code; the allocator's timing on an idle machine (the
   timing cores read 18% and 34% and the machine 39% in one 5 s sample taken by hand, over the timed wrapper's limits; no
+  timed run was launched).
+- **After the guard: a store for each entry, and guarded sites with several arguments** (decisions i1 and j1, item k2,
+  2026-12-23; commits bd65592b and 71f60be9; evidence in `docs/runs/2026-12-23/`).
+  A store for each entry (i1): an installed entry owns its wasmtime `Store` (`jit.rs#Installed`) and the engine keeps
+  none, so a candidate refused after `instantiate` drops its instance with its store (read in the code; an installed
+  entry is dropped only with the engine), and the entries of an engine are not counted against one store's 10000
+  instances, tables and memories. 10001 distinct terms
+  install in one engine with no verification failure
+  (`jit/tests.rs#an_engine_installs_more_entries_than_one_store_holds_instances`, ignored, about a minute; on the tree
+  before, the same loop ended at 10000 compiled and 1 verification failure, run by hand and not recorded), and
+  `jit/tests.rs#each_installed_entry_has_a_store_of_its_own` reads the ownership in the default suite. The peak commit of that
+  test's process tree was 491 MB with 10001 entries and a store each against 505 MB with 10000 entries in one store
+  (runs `2026-12-23-i1-store-mem` and `2026-12-23-i1-store-mem-base-2`: debug build, cargo included, one run each at 89%
+  and 97% machine load; a first base run, `2026-12-23-i1-store-mem-base`, rebuilt the crate and read 1425 MB), so
+  a store's cost did not show at that resolution, which is coarse. Not measured: the time of an install or of a call. The suite of tatic and tatic-wasm is 539
+  passed, 0 failed (run `2026-12-23-i1-suite`, on the work tree that became the two commits, the ignored test counted).
+  The guard's shape (j1): the built guard stays, over the variant that guards tail sites alone.
+  Guarded sites with several arguments (k2): they are accepted. Continuation-passing loops whose continuation takes two
+  or three arguments, passed on in another order, are `Accepted` and installed, the tail site as the loop's jump and a
+  site under an `add` as a call (read in the WAT by hand; the test asserts the answers and the install), and agree with `eval` at six depths to 1000
+  (`stack_tests.rs#a_guarded_closure_call_with_several_arguments_answers_as_the_interpreter`); the review's "none was
+  `Accepted`" held for the flat self-application terms it tried. The 17 lowering mutants of
+  `patches/f1_rt_mutants.patch` and two more that swap the argument loads in one arm of the guard alone, over six such
+  terms, the gate called alone (`k2_multiarg_mutants.txt`, `patches/k2_multiarg_mutants.patch`; run `2026-12-23-k2-multiarg-mutants` holds 18 of
+  the mutants, and the one with the arms swapped printed nothing there inside 300 s and was read in a second call that did not run the module, not recorded as a run): all
+  114 are `Rejected`, and the unmutated lowering is `Accepted` on the six. The mutant that swaps the loads in both arms
+  now changes the WAT; under it and the two one-arm swaps five of the six modules answer differently from `eval` (the sixth continuation is commutative). Each differs at a depth among the
+  engine's verification samples, so in the engine the samples would refuse them too: the run shows the gate refusing them alone, not that only the gate does. Not tried on these terms: the mutants of the source reading, and the loosened pairing.
+  Not done: the allocator's timing (one 5 s sample by hand, not recorded, read 77% for the machine and 72% on each timing core; no
   timed run was launched).

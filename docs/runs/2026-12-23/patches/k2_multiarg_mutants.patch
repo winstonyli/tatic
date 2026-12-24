@@ -1,0 +1,120 @@
+diff --git a/crates/tatic/src/jit/lower_wat.rs b/crates/tatic/src/jit/lower_wat.rs
+index 6c556e5d..fd5386c1 100644
+--- a/crates/tatic/src/jit/lower_wat.rs
++++ b/crates/tatic/src/jit/lower_wat.rs
+@@ -252,7 +252,7 @@ impl Lowering<'_> {
+     /// (`sites[pos][k]`) less `pos` itself, which the call's guard answers (`guarded`), added on its first use. Past the classes it is
+     /// table 0 and `short` is set (`lower` is then `Err(Bug)`).
+     fn table_of(&mut self, pos: usize, k: usize) -> usize {
+-        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)).map(|c| c.without(pos)) else {
++        let Some(class) = self.sites.get(pos).and_then(|s| s.get(k)).map(|c| if rt("fulltable") || rt("noguard_full") { c.clone() } else { c.without(pos) }) else {
+             self.short = true;
+             return 0;
+         };
+@@ -264,6 +264,9 @@ impl Lowering<'_> {
+ 
+     /// Whether the `k`th closure call of function `pos` has a class that holds `pos`: the call is guarded, `if the head is pos { call pos } else { call_indirect }`.
+     fn guarded(&self, pos: usize, k: usize) -> bool {
++        if rt("noguard") || rt("noguard_full") { return false; }
++        if rt("guardall") { return self.sites.get(pos).and_then(|s| s.get(k)).is_some(); }
++        let k = if rt("siteoff1") { k + 1 } else { k };
+         self.sites.get(pos).and_then(|s| s.get(k)).is_some_and(|d| d.members.contains(&pos))
+     }
+ 
+@@ -356,22 +359,31 @@ impl Lowering<'_> {
+                 // `if low(h) == own { temps; Call(own) } else { temps; call_indirect }`, the table the class less `own`
+                 // (`Dispatch::without`); `loop_form` turns a tail `Call(own)` into `Set`s and `Br`, so the call takes no frame.
+                 let temps: Vec<usize> = (0..=args.len()).map(|_| cx.take()).collect();
+-                w.push(Ins::set(temps[0] as i64));
+-                for (a, t) in args.iter().zip(&temps[1..]) {
++                if !rt("skipenv") { w.push(Ins::set(if rt("env_to_arg0") && temps.len() > 1 { temps[1] } else { temps[0] } as i64)); }
++                for (i, (a, t)) in args.iter().zip(&temps[1..]).enumerate() {
+                     self.node(cx, a, w);
+-                    w.push(Ins::set(*t as i64));
++                    if !(rt("skipset") && i == 0) { w.push(Ins::set(if rt("arg0_clobber_env") && i == 0 { temps[0] } else { *t } as i64)); }
+                 }
++                let k_site = cx.calls.get();
+                 let t = self.table_of(cx.pos, cx.calls.replace(cx.calls.get() + 1));
+-                w.push(Ins::get(h as i64));
++                w.push(Ins::get(if rt("cond_temp0") { temps[0] } else { h } as i64));
+                 w.push(Ins::row("wrap"));
+                 w.push(Ins::row("extend"));
+-                w.push(Ins::konst(cx.pos as i64));
++                if rt("nowrap") { w.pop(); w.pop(); }
++                if rt("high") { w.pop(); w.pop(); w.push(Ins::konst(32)); w.push(Ins::row("shr_u")); }
++                if rt("cond_other") && !rt("zz") { w.push(Ins::konst(0)); } else if rt("pos1") { w.push(Ins::konst(cx.pos as i64 + 1)); } else { w.push(Ins::konst(cx.pos as i64)); }
+                 w.push(Ins::row("eq"));
+                 // slot 0 of a `Pointer` record is an `i32`
+                 let load: Vec<Ins> = temps.iter().enumerate().flat_map(|(i, t)| [Some(Ins::get(*t as i64)), (i == 0).then(|| Ins::row("wrap"))]).flatten().collect();
+-                let then = [load.clone(), vec![Ins::Call(cx.pos)]].concat();
++                let mut load = load;
++                if rt("swaploads") && temps.len() >= 3 { let a = load.iter().position(|i| *i == Ins::get(temps[1] as i64)).unwrap(); let b = load.iter().position(|i| *i == Ins::get(temps[2] as i64)).unwrap(); load.swap(a, b); }
++                let other = self.sites[cx.pos][k_site].members.iter().copied().find(|m| *m != cx.pos).unwrap_or(cx.pos + 1);
++                let target = if rt("then_other") { other } else { cx.pos };
++                let mut tl = load.clone();
++                if (rt("swapthen") || rt("swapelse")) && temps.len() >= 3 { let x = load.iter().position(|i| *i == Ins::get(temps[1] as i64)).unwrap(); let y = load.iter().position(|i| *i == Ins::get(temps[2] as i64)).unwrap(); if rt("swapthen") { tl.swap(x, y); } else { load.swap(x, y); } }
++                let then = [tl, vec![Ins::Call(target)]].concat();
+                 let els = [load, vec![Ins::get(h as i64), Ins::row("wrap"), Ins::CallIndirect(t)]].concat();
+-                w.push(Ins::If(then, els));
++                if rt("swaparms") { w.push(Ins::If(els, then)); } else { w.push(Ins::If(then, els)); }
+                 for t in temps.iter().rev() {
+                     cx.release(*t);
+                 }
+@@ -397,6 +409,10 @@ impl Lowering<'_> {
+ 
+ /// The closure calls in `n`, itself included: as many classes of the owner as its lowering uses. Each node's count
+ /// goes to `within`, by address, so the whole body is walked once.
++fn rt(m: &str) -> bool {
++    std::env::var("RT_MUT").map_or(false, |v| v == m)
++}
++
+ fn closure_calls(n: &Node, within: &mut HashMap<*const Node, usize>) -> usize {
+     let k = usize::from(matches!(n, Node::CallUnknown { .. })) + n.children().into_iter().map(|c| closure_calls(c, within)).sum::<usize>();
+     within.insert(n, k);
+diff --git a/crates/tatic/src/jit/stack_tests.rs b/crates/tatic/src/jit/stack_tests.rs
+index 41b3671e..e093d91a 100644
+--- a/crates/tatic/src/jit/stack_tests.rs
++++ b/crates/tatic/src/jit/stack_tests.rs
+@@ -154,3 +154,42 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+         assert_eq!(jit.stats.compiled, 1);
+     });
+ }
++
++#[test]
++fn k2_mut() {
++    on_big_thread(|| {
++        for (name, src) in [
++            ("m2tail", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5) (f (sub n 1) (lam (a b) (k b (add a 1)))))) x (lam (a b) (sub a b))))"),
++            ("m3tail", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5 9) (f (sub n 1) (lam (a b c) (k c a (add b 1)))))) x (lam (a b c) (sub a (sub b c)))))"),
++            ("m2add", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5) (f (sub n 1) (lam (a b) (add 1 (k b (add a 1))))))) x (lam (a b) (sub a b))))"),
++            ("m2if", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5) (f (sub n 1) (lam (a b) (if (lt a b) (k b (add a 1)) (add 2 (k b a))))))) x (lam (a b) (sub a b))))"),
++            ("m3add", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 5 9) (f (sub n 1) (lam (a b c) (add b (k c a (add b 1))))))) x (lam (a b c) (sub a (sub b c)))))"),
++            ("m2same", "(lam (x) ((rec f (n k) (if (le n 0) (k 0 0) (f (sub n 1) (lam (a b) (k (add a 1) b))))) x (lam (a b) (add a b))))"),
++        ] {
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, src);
++            let Some(crate::jit::compile::Compiled { frag, term }) = crate::jit::compile::compile_specialised(&s, h, 1) else {
++                eprintln!("K2M {name} NOTCOMPILED");
++                continue;
++            };
++            let verdict = match crate::gate::gate(tatic_wasm::wasm::table(), &term.0, term.1, &frag) {
++                crate::gate::Verdict::Accepted => "Accepted",
++                crate::gate::Verdict::Rejected(..) => "Rejected",
++                crate::gate::Verdict::NotCovered(_) => "NotCovered",
++            };
++            if std::env::var("K2_NORUN").is_ok() {
++                eprintln!("K2M {name} {verdict} diff=notrun");
++                continue;
++            }
++            let raw = JitEngine::new();
++            let diff: Vec<String> = match raw.instantiate(&frag.wat()) {
++                None => vec!["refused".into()],
++                Some(mut m) => [0i64, 1, 2, 3, 7, 1000].iter().filter_map(|&n| {
++                    let (got, want) = (m.invoke(&[n]), crate::lang::eval::apply_term(&s, h, &[n]));
++                    (got != want).then(|| format!("{n}:{got:?}/{want:?}"))
++                }).collect(),
++            };
++            eprintln!("K2M {name} {verdict} diff={}", if diff.is_empty() { "none".to_string() } else { diff.join(",") });
++        }
++    });
++}
