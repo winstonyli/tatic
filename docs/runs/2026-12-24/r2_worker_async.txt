@@ -1,0 +1,48 @@
+# r2 and the survey of q: a kept worker thread and wasmtime's call_async against the same cases, from a 1 MiB thread (spike patches/r2_probe.patch on f216a6a6; docs/runs/2026-12-24/scripts/r2_run.sh; run 2026-12-24-r2-worker-async). The panic line in zz_r_i is the test's own, relayed.
+== zz_r_a
+R worker shallow [(10, Ok(10)), (100, Ok(100)), (1000, Ok(1000))] compiled=1 interpreted=0 hits=3 in 15.4925ms
+rc=0
+== zz_r_b
+R worker deep [(10, Ok(10)), (200000, Ok(200000)), (3000000, Ok(3000000))] compiled=1 interpreted=0 hits=3 in 63.1898ms
+rc=0
+== zz_r_c
+R worker diverge [(5, Ok(0)), (987654, Err(Trap)), (5, Ok(0))] compiled=1 interpreted=0 hits=3 in 1.5270489s
+rc=0
+== zz_r_d
+R worker cps [(10, Ok(10)), (10000000, Ok(10000000))] compiled=1 interpreted=0 hits=2 in 97.2352ms
+rc=0
+== zz_r_e
+R async shallow [(10, Ok(10)), (100, Ok(100)), (1000, Ok(1000))] compiled=1 interpreted=0 hits=3 in 12.1659ms
+rc=0
+== zz_r_f
+R async deep [(10, Ok(10)), (200000, Ok(200000)), (3000000, Ok(3000000))] compiled=1 interpreted=0 hits=3 in 70.9751ms
+rc=0
+== zz_r_g
+R async diverge [(5, Ok(0)), (987654, Err(Trap)), (5, Ok(0))] compiled=1 interpreted=0 hits=3 in 1.7559861s
+rc=0
+== zz_r_h
+R async cps [(10, Ok(10)), (10000000, Ok(10000000))] compiled=1 interpreted=0 hits=2 in 147.9782ms
+rc=0
+== zz_r_i
+R many-worker round 0 2000 calls sum 49000 4.1337ms compiled=1 interpreted=0
+R many-worker round 1 2000 calls sum 49000 3.6611ms compiled=1 interpreted=0
+R many-worker round 2 2000 calls sum 49000 5.0526ms compiled=1 interpreted=0
+thread '<unnamed>' (121884) panicked at crates\tatic\src\jit\stack_tests.rs:245:93:
+R worker: commit MiB before 65.4, started 67.1, after 3 million levels 112.7, joined 66.8; rooms on it (Some(134514304), true); panic relayed Some("on the worker"); after it Ok(7)
+rc=0
+== zz_r_j
+R many-async round 0 2000 calls sum 49000 59.15ms compiled=1 interpreted=0
+R many-async round 1 2000 calls sum 49000 65.4546ms compiled=1 interpreted=0
+R many-async round 2 2000 calls sum 49000 60.5327ms compiled=1 interpreted=0
+R async: commit MiB before 65.4, after 6000 calls 66.8, after 3 million levels 66.8; limit 134201992 async stack 136299144
+rc=0
+== zz_r_k
+R many-async-small-engine round 0 2000 calls sum 49000 32.3702ms limit 524288
+R many-async-small-engine round 1 2000 calls sum 49000 26.8733ms limit 524288
+R many-async-small-engine round 2 2000 calls sum 49000 27.2779ms limit 524288
+rc=0
+== zz_r_l
+R many-room round 0 2000 calls sum 49000 893.2µs
+R many-room round 1 2000 calls sum 49000 830.6µs
+R many-room round 2 2000 calls sum 49000 722.7µs
+rc=0
