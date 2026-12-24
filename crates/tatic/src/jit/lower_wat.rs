@@ -140,7 +140,7 @@
 
 use std::cell::Cell;
 
-use hashbrown::HashSet;
+use hashbrown::{HashMap, HashSet};
 
 use tatic_wasm::machine::{Class, Dispatch, EnvAccess, Entry, Ins};
 use tatic_wasm::print::{header_text, FOOTER};
@@ -227,6 +227,9 @@ struct FnCx {
     next: Cell<usize>,
     /// How many closure calls (`call_indirect`s) it has emitted so far: the next one's class is the owner's next one.
     calls: Cell<usize>,
+    /// The closure calls in each node of the body, itself included, by address (`closure_calls`): a call reads its
+    /// arguments' count here, without walking them again.
+    within: HashMap<*const Node, usize>,
 }
 
 impl FnCx {
@@ -272,7 +275,9 @@ impl Lowering<'_> {
             EnvAccess::Pointer => 1,
         };
         let width = env_len + f.arity;
-        let cx = FnCx { pos, env, env_len, next: Cell::new(width), calls: Cell::new(0) };
+        let mut within = HashMap::new();
+        closure_calls(&f.body, &mut within);
+        let cx = FnCx { pos, env, env_len, next: Cell::new(width), calls: Cell::new(0), within };
         let mut code = Vec::new();
         self.node(&cx, &f.body, &mut code);
         let code = loop_form(&code, pos, &rev_slots(width));
@@ -335,7 +340,7 @@ impl Lowering<'_> {
                 w.push(Ins::konst(32));
                 w.push(Ins::row("shr_u"));
                 // the head's calls are emitted, the arguments' come next: this call's class is the one after them
-                if !self.guarded(cx.pos, cx.calls.get() + args.iter().map(closure_calls).sum::<usize>()) {
+                if !self.guarded(cx.pos, cx.calls.get() + args.iter().map(|a| cx.within[&std::ptr::from_ref(a)]).sum::<usize>()) {
                     w.push(Ins::row("wrap"));
                     for a in args {
                         self.node(cx, a, w);
@@ -390,9 +395,12 @@ impl Lowering<'_> {
 
 }
 
-/// The closure calls in `n`, itself included: as many classes of the owner as its lowering uses.
-fn closure_calls(n: &Node) -> usize {
-    usize::from(matches!(n, Node::CallUnknown { .. })) + n.children().into_iter().map(closure_calls).sum::<usize>()
+/// The closure calls in `n`, itself included: as many classes of the owner as its lowering uses. Each node's count
+/// goes to `within`, by address, so the whole body is walked once.
+fn closure_calls(n: &Node, within: &mut HashMap<*const Node, usize>) -> usize {
+    let k = usize::from(matches!(n, Node::CallUnknown { .. })) + n.children().into_iter().map(|c| closure_calls(c, within)).sum::<usize>();
+    within.insert(n, k);
+    k
 }
 
 /// Reads `r`: a parameter is slot `env_len + li`; a capture is slot `k` of a `Direct` record, or a load at offset `8k`

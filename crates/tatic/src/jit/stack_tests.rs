@@ -40,6 +40,24 @@ fn a_tail_closure_call_that_may_be_the_caller_takes_no_frame() {
     });
 }
 
+/// The guard on a call that is not a tail call: the continuations call `k`, whose class holds them, under an `add`, at one
+/// site and at two. The own case is then a real `call`, and the answers are the interpreter's.
+#[test]
+fn a_guarded_closure_call_under_an_operator_answers_as_the_interpreter() {
+    on_big_thread(|| {
+        for (src, want) in [
+            ("(lam (x) ((rec f (n k) (if (le n 0) (k 0) (f (sub n 1) (lam (r) (add 1 (k r)))))) x (lam (r) r)))", 1000),
+            ("(lam (x) ((rec f (n k) (if (le n 0) (k 0) (f (sub n 1) (lam (r) (if (lt r 7) (add 1 (k r)) (add 2 (k r))))))) x (lam (r) r)))", 1000),
+        ] {
+            let mut s = TermStore::new();
+            let h = crate::support::samples::source(&mut s, src);
+            let mut jit = JitEngine::new();
+            assert_eq!(jit.apply(&s, h, &[1000]), Ok(want), "{src}");
+            assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0), "{src}");
+        }
+    });
+}
+
 /// Regression pin: a diverging compiled recursion is still a `Trap`, not a process abort. It asserts no time bound.
 #[test]
 fn a_diverging_non_tail_recursion_still_traps() {
