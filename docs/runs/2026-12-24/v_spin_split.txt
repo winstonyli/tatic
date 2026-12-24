@@ -1,0 +1,157 @@
+# v2 and v3: a worker whose hand-off spins before it parks, and the round trip split (spike patches/v_probe.patch on bed92fe4; docs/runs/2026-12-24/scripts/v_run.sh), release builds: Windows (run 2026-12-24-v-win-release, pinned off the timing cores, BelowNormal) and WSL2 (2026-12-24-v-wsl-release, not pinned). 'window' is the time the spin count takes alone; 'parks' counts both sides. On Linux the memory figures are resident size. The panic lines are the tests' own, relayed.
+#### v-win-release
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_v_a
+thread '<unnamed>' (100104) panicked at crates\tatic\src\jit\stack_tests.rs:379:93:
+V spin cases [Ok(10), Ok(1000), Ok(3000000)] compiled=1 interpreted=0; rooms (Some(134514880), true); panic relayed Some("on the spin worker"); after it Ok(7) spawned=2
+V spin diverge [Ok(0), Err(Trap), Ok(0)]
+rc=0
+== zz_v_b
+V burst spin 0 (window 100ns) round 0 2000 calls sum 49000 9.7364ms parks 4000
+V burst spin 0 (window 100ns) round 1 2000 calls sum 49000 10.7972ms parks 4000
+V burst spin 0 (window 100ns) round 2 2000 calls sum 49000 4.3597ms parks 4000
+V burst spin 200 (window 4.2µs) round 0 2000 calls sum 49000 1.8373ms parks 59
+V burst spin 200 (window 4.2µs) round 1 2000 calls sum 49000 4.1483ms parks 38
+V burst spin 200 (window 4.2µs) round 2 2000 calls sum 49000 4.647ms parks 108
+V burst spin 2000 (window 39.5µs) round 0 2000 calls sum 49000 1.2582ms parks 2
+V burst spin 2000 (window 39.5µs) round 1 2000 calls sum 49000 1.6036ms parks 2
+V burst spin 2000 (window 39.5µs) round 2 2000 calls sum 49000 2.7385ms parks 10
+V burst spin 20000 (window 722.8µs) round 0 2000 calls sum 49000 5.3119ms parks 6
+V burst spin 20000 (window 722.8µs) round 1 2000 calls sum 49000 1.5597ms parks 2
+V burst spin 20000 (window 722.8µs) round 2 2000 calls sum 49000 901.3µs parks 0
+V burst spin 200000 (window 4.0327ms) round 0 2000 calls sum 49000 3.1506ms parks 0
+V burst spin 200000 (window 4.0327ms) round 1 2000 calls sum 49000 2.8637ms parks 0
+V burst spin 200000 (window 4.0327ms) round 2 2000 calls sum 49000 4.1783ms parks 0
+rc=0
+== zz_v_c
+V sparse gap 100us spin 0 round 0 500 calls sum 12250 in calls 14.5075ms parks 1000
+V sparse gap 100us spin 0 round 1 500 calls sum 12250 in calls 16.0258ms parks 1000
+V sparse gap 100us spin 200 round 0 500 calls sum 12250 in calls 24.2641ms parks 1000
+V sparse gap 100us spin 200 round 1 500 calls sum 12250 in calls 90.9382ms parks 1000
+V sparse gap 100us spin 2000 round 0 500 calls sum 12250 in calls 163.7278ms parks 766
+V sparse gap 100us spin 2000 round 1 500 calls sum 12250 in calls 66.0943ms parks 646
+V sparse gap 100us spin 20000 round 0 500 calls sum 12250 in calls 7.1045ms parks 19
+V sparse gap 100us spin 20000 round 1 500 calls sum 12250 in calls 43.3024ms parks 38
+V sparse gap 100us spin 200000 round 0 500 calls sum 12250 in calls 39.443ms parks 4
+V sparse gap 100us spin 200000 round 1 500 calls sum 12250 in calls 14.703ms parks 4
+V sparse gap 2000us spin 0 round 0 500 calls sum 12250 in calls 214.6757ms parks 1000
+V sparse gap 2000us spin 0 round 1 500 calls sum 12250 in calls 132.7177ms parks 999
+V sparse gap 2000us spin 200 round 0 500 calls sum 12250 in calls 258.0323ms parks 996
+V sparse gap 2000us spin 200 round 1 500 calls sum 12250 in calls 139.483ms parks 995
+V sparse gap 2000us spin 2000 round 0 500 calls sum 12250 in calls 50.8721ms parks 811
+V sparse gap 2000us spin 2000 round 1 500 calls sum 12250 in calls 43.899ms parks 752
+V sparse gap 2000us spin 20000 round 0 500 calls sum 12250 in calls 42.1051ms parks 512
+V sparse gap 2000us spin 20000 round 1 500 calls sum 12250 in calls 26.4228ms parks 500
+V sparse gap 2000us spin 200000 round 0 500 calls sum 12250 in calls 92.0977ms parks 16
+V sparse gap 2000us spin 200000 round 1 500 calls sum 12250 in calls 27.0076ms parks 2
+rc=0
+== zz_v_d
+V split channel round 0 2000 calls 4.1414ms: to the worker 1.5801ms, the call 721.9µs, back 1.7555ms
+V split spin round 0 2000 calls 1.7397ms: to the worker 463.3µs, the call 913.2µs, back 279µs
+V split channel round 1 2000 calls 8.1744ms: to the worker 3.2919ms, the call 1.4732ms, back 3.3004ms
+V split spin round 1 2000 calls 1.8288ms: to the worker 607.3µs, the call 810.4µs, back 300.4µs
+V split channel round 2 2000 calls 4.0557ms: to the worker 1.3149ms, the call 1.1128ms, back 1.5272ms
+V split spin round 2 2000 calls 1.7472ms: to the worker 561.1µs, the call 784.5µs, back 298.5µs
+rc=0
+== zz_r_i
+R many-worker round 0 2000 calls sum 49000 4.1997ms compiled=1 interpreted=0
+R many-worker round 1 2000 calls sum 49000 3.3706ms compiled=1 interpreted=0
+R many-worker round 2 2000 calls sum 49000 3.9079ms compiled=1 interpreted=0
+thread '<unnamed>' (93628) panicked at crates\tatic\src\jit\stack_tests.rs:250:93:
+R worker: commit MiB before 65.4, started 67.0, after 3 million levels 112.6, joined 66.7; rooms on it (Some(134515392), true); panic relayed Some("on the worker"); after it Ok(7)
+rc=0
+== zz_r_j
+R many-async round 0 2000 calls sum 49000 63.9356ms compiled=1 interpreted=0
+R many-async round 1 2000 calls sum 49000 67.7348ms compiled=1 interpreted=0
+R many-async round 2 2000 calls sum 49000 73.7795ms compiled=1 interpreted=0
+R async: commit MiB before 65.4, after 6000 calls 66.8, after 3 million levels 66.8; limit 134201352 async stack 136298504
+rc=0
+== zz_r_l
+R many-room round 0 2000 calls sum 49000 538.9µs
+R many-room round 1 2000 calls sum 49000 617.4µs
+R many-room round 2 2000 calls sum 49000 698.5µs
+rc=0
+== zz_r_m
+R many-interpreted round 0 2000 calls sum 49000 22.2574ms compiled=0 interpreted=2001
+R many-interpreted round 1 2000 calls sum 49000 20.494ms compiled=0 interpreted=4001
+R many-interpreted round 2 2000 calls sum 49000 22.1337ms compiled=0 interpreted=6001
+rc=0
+#### v-wsl-release
+Linux 6.18.58.1-microsoft-standard-WSL2
+rustc 1.97.0-nightly (f53b654a8 2026-04-30)
+== zz_v_a
+thread '<unnamed>' (403618) panicked at crates/tatic/src/jit/stack_tests.rs:379:93:
+V spin cases [Ok(10), Ok(1000), Ok(3000000)] compiled=1 interpreted=0; rooms (Some(134534144), true); panic relayed Some("on the spin worker"); after it Ok(7) spawned=2
+V spin diverge [Ok(0), Err(Trap), Ok(0)]
+rc=0
+== zz_v_b
+V burst spin 0 (window 320ns) round 0 2000 calls sum 49000 140.126692ms parks 4000
+V burst spin 0 (window 320ns) round 1 2000 calls sum 49000 145.622826ms parks 3999
+V burst spin 0 (window 320ns) round 2 2000 calls sum 49000 151.287939ms parks 3997
+V burst spin 200 (window 2.471µs) round 0 2000 calls sum 49000 23.91313ms parks 611
+V burst spin 200 (window 2.471µs) round 1 2000 calls sum 49000 134.338126ms parks 3577
+V burst spin 200 (window 2.471µs) round 2 2000 calls sum 49000 153.21031ms parks 3199
+V burst spin 2000 (window 23.614µs) round 0 2000 calls sum 49000 1.682293ms parks 4
+V burst spin 2000 (window 23.614µs) round 1 2000 calls sum 49000 1.421974ms parks 2
+V burst spin 2000 (window 23.614µs) round 2 2000 calls sum 49000 1.717283ms parks 2
+V burst spin 20000 (window 292.697µs) round 0 2000 calls sum 49000 2.595176ms parks 0
+V burst spin 20000 (window 292.697µs) round 1 2000 calls sum 49000 2.322009ms parks 0
+V burst spin 20000 (window 292.697µs) round 2 2000 calls sum 49000 2.435725ms parks 2
+V burst spin 200000 (window 4.028106ms) round 0 2000 calls sum 49000 2.043493ms parks 0
+V burst spin 200000 (window 4.028106ms) round 1 2000 calls sum 49000 1.714552ms parks 0
+V burst spin 200000 (window 4.028106ms) round 2 2000 calls sum 49000 2.344141ms parks 0
+rc=0
+== zz_v_c
+V sparse gap 100us spin 0 round 0 500 calls sum 12250 in calls 51.954241ms parks 992
+V sparse gap 100us spin 0 round 1 500 calls sum 12250 in calls 50.091226ms parks 998
+V sparse gap 100us spin 200 round 0 500 calls sum 12250 in calls 47.180842ms parks 999
+V sparse gap 100us spin 200 round 1 500 calls sum 12250 in calls 41.313353ms parks 1000
+V sparse gap 100us spin 2000 round 0 500 calls sum 12250 in calls 30.058598ms parks 729
+V sparse gap 100us spin 2000 round 1 500 calls sum 12250 in calls 31.565476ms parks 749
+V sparse gap 100us spin 20000 round 0 500 calls sum 12250 in calls 7.285306ms parks 9
+V sparse gap 100us spin 20000 round 1 500 calls sum 12250 in calls 5.122351ms parks 3
+V sparse gap 100us spin 200000 round 0 500 calls sum 12250 in calls 4.875994ms parks 0
+V sparse gap 100us spin 200000 round 1 500 calls sum 12250 in calls 4.383556ms parks 0
+V sparse gap 2000us spin 0 round 0 500 calls sum 12250 in calls 84.079933ms parks 997
+V sparse gap 2000us spin 0 round 1 500 calls sum 12250 in calls 124.383286ms parks 959
+V sparse gap 2000us spin 200 round 0 500 calls sum 12250 in calls 451.639563ms parks 988
+V sparse gap 2000us spin 200 round 1 500 calls sum 12250 in calls 408.389561ms parks 986
+V sparse gap 2000us spin 2000 round 0 500 calls sum 12250 in calls 132.809281ms parks 995
+V sparse gap 2000us spin 2000 round 1 500 calls sum 12250 in calls 112.747015ms parks 952
+V sparse gap 2000us spin 20000 round 0 500 calls sum 12250 in calls 367.190154ms parks 562
+V sparse gap 2000us spin 20000 round 1 500 calls sum 12250 in calls 1.958911269s parks 637
+V sparse gap 2000us spin 200000 round 0 500 calls sum 12250 in calls 131.576219ms parks 12
+V sparse gap 2000us spin 200000 round 1 500 calls sum 12250 in calls 71.963232ms parks 10
+rc=0
+== zz_v_d
+V split channel round 0 2000 calls 168.299072ms: to the worker 80.740009ms, the call 4.977569ms, back 82.192037ms
+V split spin round 0 2000 calls 1.859994ms: to the worker 587.765µs, the call 728.85µs, back 418.159µs
+V split channel round 1 2000 calls 178.156661ms: to the worker 86.055149ms, the call 5.184073ms, back 86.50918ms
+V split spin round 1 2000 calls 2.424297ms: to the worker 724.509µs, the call 924.714µs, back 595.269µs
+V split channel round 2 2000 calls 190.011881ms: to the worker 91.457236ms, the call 5.727269ms, back 92.372039ms
+V split spin round 2 2000 calls 2.038257ms: to the worker 694.503µs, the call 804.672µs, back 407.321µs
+rc=0
+== zz_r_i
+R many-worker round 0 2000 calls sum 49000 173.234422ms compiled=1 interpreted=0
+R many-worker round 1 2000 calls sum 49000 181.659529ms compiled=1 interpreted=0
+R many-worker round 2 2000 calls sum 49000 181.564048ms compiled=1 interpreted=0
+thread '<unnamed>' (407858) panicked at crates/tatic/src/jit/stack_tests.rs:250:93:
+R worker: commit MiB before 15.2, started 51.4, after 3 million levels 96.9, joined 51.8; rooms on it (Some(134534096), true); panic relayed Some("on the worker"); after it Ok(7)
+rc=0
+== zz_r_j
+R many-async round 0 2000 calls sum 49000 839.991µs compiled=1 interpreted=0
+R many-async round 1 2000 calls sum 49000 1.103852ms compiled=1 interpreted=0
+R many-async round 2 2000 calls sum 49000 947.353µs compiled=1 interpreted=0
+R async: commit MiB before 15.3, after 6000 calls 51.4, after 3 million levels 97.2; limit 134213624 async stack 136310776
+rc=0
+== zz_r_l
+R many-room round 0 2000 calls sum 49000 600.82µs
+R many-room round 1 2000 calls sum 49000 500.461µs
+R many-room round 2 2000 calls sum 49000 418.5µs
+rc=0
+== zz_r_m
+R many-interpreted round 0 2000 calls sum 49000 21.256942ms compiled=0 interpreted=2001
+R many-interpreted round 1 2000 calls sum 49000 23.529112ms compiled=0 interpreted=4001
+R many-interpreted round 2 2000 calls sum 49000 20.029002ms compiled=0 interpreted=6001
+rc=0

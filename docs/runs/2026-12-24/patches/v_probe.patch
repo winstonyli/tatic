@@ -1,0 +1,337 @@
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index dabfc2e1..1161fba5 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -162,7 +162,7 @@ impl JitEngine {
+     /// `verify` included. An engine at the floor limit counts every thread as
+     /// having room (`has_wasm_room`), as wasmtime's default does.
+     pub fn apply(&mut self, terms: &TermStore, h: Hash, args: &[i64]) -> Result<i64, EvalError> {
+-        if !self.has_wasm_room() {
++        if !SPIKE_ASYNC.with(|c| c.get()) && !self.has_wasm_room() {
+             self.stats.interpreted += 1;
+             return eval::apply_term(terms, h, args);
+         }
+@@ -353,8 +353,16 @@ impl Installed {
+             &heap_buf
+         };
+         let mut results = [Val::I64(0)];
++        if SPIKE_ASYNC.with(|c| c.get()) {
++            let fut = std::pin::pin!(self.func.call_async(&mut self.store, wargs, &mut results));
++            let mut fut = fut;
++            let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
++            let std::task::Poll::Ready(r) = std::future::Future::poll(fut.as_mut(), &mut cx) else { panic!("spike: the call suspended") };
++            r.map_err(|_| EvalError::Trap)?;
++        } else {
+         self.func.call(&mut self.store, wargs, &mut results)
+             .map_err(|_| EvalError::Trap)?;
++        }
+         match results[0] {
+             Val::I64(n) => Ok(n),
+             _ => Err(EvalError::TypeError),
+@@ -362,6 +370,8 @@ impl Installed {
+     }
+ }
+ 
++thread_local! { pub(crate) static SPIKE_ASYNC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) }; }
++
+ impl Default for JitEngine {
+     fn default() -> Self {
+         Self::new()
+diff --git a/crates/tatic/src/jit/stack_tests.rs b/crates/tatic/src/jit/stack_tests.rs
+index 6fc546bb..4d739259 100644
+--- a/crates/tatic/src/jit/stack_tests.rs
++++ b/crates/tatic/src/jit/stack_tests.rs
+@@ -154,3 +154,293 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
+         assert_eq!(jit.stats.compiled, 1);
+     });
+ }
++
++use std::future::Future as _;
++const R_CPS: &str = "(lam (x) ((rec f (n k) (if (le n 0) (k 0) (f (sub n 1) (lam (r) (k (add r 1)))))) x (lam (r) r)))";
++const R_DIVERGE: &str = "(rec f (n) (if (le n 987653) 0 (if (le n 987654) (add 1 (f n)) 0)))";
++fn r_big_engine(src: &'static str) -> (JitEngine, TermStore, crate::lang::term::Hash) {
++    on_big_thread(move || {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, src);
++        (JitEngine::new(), s, h)
++    })
++}
++#[cfg(windows)]
++#[link(name = "kernel32")]
++unsafe extern "system" { fn GetCurrentProcess() -> *mut std::ffi::c_void; fn K32GetProcessMemoryInfo(h: *mut std::ffi::c_void, c: *mut RPmc, n: u32) -> i32; }
++#[cfg(windows)]
++#[repr(C)] struct RPmc { cb: u32, faults: u32, peak_ws: usize, ws: usize, a: usize, b: usize, c: usize, d: usize, pagefile: usize, peak_pagefile: usize }
++#[cfg(not(windows))]
++fn r_commit_mib() -> f64 { std::fs::read_to_string("/proc/self/status").ok().and_then(|t| t.lines().find(|l| l.starts_with("VmRSS:")).and_then(|l| l.split_whitespace().nth(1).and_then(|k| k.parse::<f64>().ok()))).unwrap_or(0.0) / 1024.0 }
++#[cfg(windows)]
++fn r_commit_mib() -> f64 { unsafe { let mut c: RPmc = std::mem::zeroed(); c.cb = std::mem::size_of::<RPmc>() as u32; K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb); c.pagefile as f64 / 1048576.0 } }
++
++/// A kept thread with a large stack: a job is lent to it and the caller waits. A job that panics ends the thread, and
++/// the caller raises the payload from `join`; the next call starts a new thread.
++struct Worker { size: usize, tx: Option<std::sync::mpsc::Sender<Box<dyn FnOnce() + Send>>>, done: Option<std::sync::mpsc::Receiver<()>>, h: Option<std::thread::JoinHandle<()>>, spawned: u32 }
++impl Worker {
++    fn new(size: usize) -> Self { Worker { size, tx: None, done: None, h: None, spawned: 0 } }
++    fn call<R: Send>(&mut self, f: impl FnOnce() -> R + Send) -> R {
++        if self.h.is_none() {
++            let (tx, rx) = std::sync::mpsc::channel::<Box<dyn FnOnce() + Send>>();
++            let (dtx, drx) = std::sync::mpsc::channel::<()>();
++            self.h = Some(std::thread::Builder::new().stack_size(self.size).spawn(move || { for job in rx { job(); if dtx.send(()).is_err() { break } } }).unwrap());
++            self.tx = Some(tx); self.done = Some(drx); self.spawned += 1;
++        }
++        let mut out: Option<R> = None;
++        {
++            let job: Box<dyn FnOnce() + Send + '_> = Box::new(|| { out = Some(f()); });
++            let job: Box<dyn FnOnce() + Send + 'static> = unsafe { std::mem::transmute(job) };
++            self.tx.as_ref().unwrap().send(job).unwrap();
++            if self.done.as_ref().unwrap().recv().is_err() {
++                self.tx = None; self.done = None;
++                let p = self.h.take().unwrap().join().unwrap_err();
++                std::panic::resume_unwind(p);
++            }
++        }
++        out.unwrap()
++    }
++}
++impl Drop for Worker { fn drop(&mut self) { self.tx = None; if let Some(h) = self.h.take() { let _ = h.join(); } } }
++
++fn r_worker_case(name: &str, src: &'static str, args: &'static [i64]) {
++    let (mut jit, s, h) = r_big_engine(src);
++    let name = name.to_string();
++    on_small_thread(move || {
++        let mut w = Worker::new(jit.wasm_stack + WASM_STACK_MARGIN + 64 * 1024);
++        let t0 = std::time::Instant::now();
++        let out: Vec<_> = args.iter().map(|&n| (n, w.call(|| jit.apply(&s, h, &[n])))).collect();
++        eprintln!("R worker {name} {:?} compiled={} interpreted={} hits={} in {:?}", out, jit.stats.compiled, jit.stats.interpreted, jit.stats.cache_hits, t0.elapsed());
++    });
++}
++fn r_async_case(name: &str, src: &'static str, args: &'static [i64]) {
++    let (mut jit, s, h) = r_big_engine(src);
++    let name = name.to_string();
++    on_small_thread(move || {
++        SPIKE_ASYNC.with(|c| c.set(true));
++        let t0 = std::time::Instant::now();
++        let out: Vec<_> = args.iter().map(|&n| (n, jit.apply(&s, h, &[n]))).collect();
++        eprintln!("R async {name} {:?} compiled={} interpreted={} hits={} in {:?}", out, jit.stats.compiled, jit.stats.interpreted, jit.stats.cache_hits, t0.elapsed());
++    });
++}
++#[test] fn zz_r_a_worker_shallow() { r_worker_case("shallow", SELF_CALL, &[10, 100, 1000]); }
++#[test] fn zz_r_b_worker_deep() { r_worker_case("deep", SELF_CALL, &[10, 200_000, 3_000_000]); }
++#[test] fn zz_r_c_worker_diverge() { r_worker_case("diverge", R_DIVERGE, &[5, 987654, 5]); }
++#[test] fn zz_r_d_worker_cps() { r_worker_case("cps", R_CPS, &[10, 10_000_000]); }
++#[test] fn zz_r_e_async_shallow() { r_async_case("shallow", SELF_CALL, &[10, 100, 1000]); }
++#[test] fn zz_r_f_async_deep() { r_async_case("deep", SELF_CALL, &[10, 200_000, 3_000_000]); }
++#[test] fn zz_r_g_async_diverge() { r_async_case("diverge", R_DIVERGE, &[5, 987654, 5]); }
++#[test] fn zz_r_h_async_cps() { r_async_case("cps", R_CPS, &[10, 10_000_000]); }
++#[test] fn zz_r_i_many_worker() {
++    let (mut jit, s, h) = r_big_engine(SELF_CALL);
++    on_small_thread(move || {
++        let c0 = r_commit_mib();
++        let mut w = Worker::new(jit.wasm_stack + WASM_STACK_MARGIN + 64 * 1024);
++        w.call(|| jit.apply(&s, h, &[1])).unwrap();
++        let c1 = r_commit_mib();
++        for round in 0..3 {
++            let t0 = std::time::Instant::now();
++            let mut sum = 0i64;
++            for i in 0..2000 { sum += w.call(|| jit.apply(&s, h, &[i % 50])).unwrap(); }
++            eprintln!("R many-worker round {round} 2000 calls sum {sum} {:?} compiled={} interpreted={}", t0.elapsed(), jit.stats.compiled, jit.stats.interpreted);
++        }
++        w.call(|| jit.apply(&s, h, &[3_000_000])).unwrap();
++        let c2 = r_commit_mib();
++        let rooms = w.call(|| (stacker::remaining_stack(), tatic_kernel::has_check_room()));
++        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.call(|| -> i32 { panic!("on the worker") })));
++        let msg = r.err().and_then(|p| p.downcast_ref::<&str>().map(|m| m.to_string()));
++        let after = w.call(|| jit.apply(&s, h, &[7]));
++        drop(w);
++        eprintln!("R worker: commit MiB before {c0:.1}, started {c1:.1}, after 3 million levels {c2:.1}, joined {:.1}; rooms on it {rooms:?}; panic relayed {msg:?}; after it {after:?}", r_commit_mib());
++    });
++}
++#[test] fn zz_r_j_many_async() {
++    let (mut jit, s, h) = r_big_engine(SELF_CALL);
++    on_small_thread(move || {
++        SPIKE_ASYNC.with(|c| c.set(true));
++        let c0 = r_commit_mib();
++        jit.apply(&s, h, &[1]).unwrap();
++        for round in 0..3 {
++            let t0 = std::time::Instant::now();
++            let mut sum = 0i64;
++            for i in 0..2000 { sum += jit.apply(&s, h, &[i % 50]).unwrap(); }
++            eprintln!("R many-async round {round} 2000 calls sum {sum} {:?} compiled={} interpreted={}", t0.elapsed(), jit.stats.compiled, jit.stats.interpreted);
++        }
++        let c1 = r_commit_mib();
++        jit.apply(&s, h, &[3_000_000]).unwrap();
++        eprintln!("R async: commit MiB before {c0:.1}, after 6000 calls {c1:.1}, after 3 million levels {:.1}; limit {} async stack {}", r_commit_mib(), jit.wasm_stack, jit.wasm_stack + 2 * 1024 * 1024);
++    });
++}
++#[test] fn zz_r_k_many_async_small_engine() {
++    on_small_thread(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        SPIKE_ASYNC.with(|c| c.set(true));
++        jit.apply(&s, h, &[1]).unwrap();
++        for round in 0..3 {
++            let t0 = std::time::Instant::now();
++            let mut sum = 0i64;
++            for i in 0..2000 { sum += jit.apply(&s, h, &[i % 50]).unwrap(); }
++            eprintln!("R many-async-small-engine round {round} 2000 calls sum {sum} {:?} limit {}", t0.elapsed(), jit.wasm_stack);
++        }
++    });
++}
++#[test] fn zz_r_l_many_room() {
++    on_big_thread(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        for round in 0..3 {
++            let t0 = std::time::Instant::now();
++            let mut sum = 0i64;
++            for i in 0..2000 { sum += jit.apply(&s, h, &[i % 50]).unwrap(); }
++            eprintln!("R many-room round {round} 2000 calls sum {sum} {:?}", t0.elapsed());
++        }
++    });
++}
++
++#[test] fn zz_r_m_many_interpreted() {
++    let (mut jit, s, h) = r_big_engine(SELF_CALL);
++    on_small_thread(move || {
++        jit.apply(&s, h, &[1]).unwrap();
++        for round in 0..3 {
++            let t0 = std::time::Instant::now();
++            let mut sum = 0i64;
++            for i in 0..2000 { sum += jit.apply(&s, h, &[i % 50]).unwrap(); }
++            eprintln!("R many-interpreted round {round} 2000 calls sum {sum} {:?} compiled={} interpreted={}", t0.elapsed(), jit.stats.compiled, jit.stats.interpreted);
++        }
++    });
++}
++
++use std::sync::atomic::{AtomicU32, AtomicU64, Ordering::{Acquire, Release, Relaxed}};
++type VJob = (Box<dyn FnOnce() + Send>, std::thread::Thread);
++struct VShared { state: AtomicU32, job: std::sync::Mutex<Option<VJob>>, parks: AtomicU64 }
++const V_IDLE: u32 = 0; const V_JOB: u32 = 1; const V_DONE: u32 = 2; const V_DEAD: u32 = 3; const V_QUIT: u32 = 4;
++struct VGuard(std::sync::Arc<VShared>, std::thread::Thread);
++impl Drop for VGuard { fn drop(&mut self) { if std::thread::panicking() { self.0.state.store(V_DEAD, Release); self.1.unpark(); } } }
++/// A kept thread with a large stack whose hand-off spins `spin` times on an atomic before it parks, on both sides.
++struct SpinWorker { size: usize, spin: u32, sh: std::sync::Arc<VShared>, h: Option<std::thread::JoinHandle<()>>, spawned: u32 }
++impl SpinWorker {
++    fn new(size: usize, spin: u32) -> Self { SpinWorker { size, spin, sh: Self::fresh(), h: None, spawned: 0 } }
++    fn fresh() -> std::sync::Arc<VShared> { std::sync::Arc::new(VShared { state: AtomicU32::new(V_IDLE), job: std::sync::Mutex::new(None), parks: AtomicU64::new(0) }) }
++    fn parks(&self) -> u64 { self.sh.parks.load(Relaxed) }
++    fn call<R: Send>(&mut self, f: impl FnOnce() -> R + Send) -> R {
++        if self.h.is_none() {
++            self.sh = Self::fresh();
++            let (sh, spin) = (self.sh.clone(), self.spin);
++            self.h = Some(std::thread::Builder::new().stack_size(self.size).spawn(move || loop {
++                let mut n = 0;
++                let st = loop {
++                    let st = sh.state.load(Acquire);
++                    if st == V_JOB || st == V_QUIT { break st }
++                    if n < spin { n += 1; std::hint::spin_loop() } else { sh.parks.fetch_add(1, Relaxed); std::thread::park() }
++                };
++                if st == V_QUIT { return }
++                let (job, caller) = sh.job.lock().unwrap().take().unwrap();
++                let g = VGuard(sh.clone(), caller.clone());
++                job();
++                drop(g);
++                sh.state.store(V_DONE, Release);
++                caller.unpark();
++            }).unwrap());
++            self.spawned += 1;
++        }
++        let mut out: Option<R> = None;
++        {
++            let job: Box<dyn FnOnce() + Send + '_> = Box::new(|| { out = Some(f()); });
++            let job: Box<dyn FnOnce() + Send + 'static> = unsafe { std::mem::transmute(job) };
++            *self.sh.job.lock().unwrap() = Some((job, std::thread::current()));
++            self.sh.state.store(V_JOB, Release);
++            self.h.as_ref().unwrap().thread().unpark();
++            let mut n = 0;
++            loop {
++                let st = self.sh.state.load(Acquire);
++                if st == V_DONE { break }
++                if st == V_DEAD { let p = self.h.take().unwrap().join().unwrap_err(); std::panic::resume_unwind(p) }
++                if n < self.spin { n += 1; std::hint::spin_loop() } else { self.sh.parks.fetch_add(1, Relaxed); std::thread::park() }
++            }
++            self.sh.state.store(V_IDLE, Release);
++        }
++        out.unwrap()
++    }
++}
++impl Drop for SpinWorker { fn drop(&mut self) { if let Some(h) = self.h.take() { self.sh.state.store(V_QUIT, Release); h.thread().unpark(); let _ = h.join(); } } }
++const V_SPINS: [u32; 5] = [0, 200, 2000, 20000, 200000];
++fn v_busy(us: u64) { let t = std::time::Instant::now(); while t.elapsed().as_micros() < us as u128 { std::hint::spin_loop() } }
++
++#[test] fn zz_v_a_spin_cases() {
++    let (mut jit, s, h) = r_big_engine(SELF_CALL);
++    on_small_thread(move || {
++        let mut w = SpinWorker::new(jit.wasm_stack + WASM_STACK_MARGIN + 64 * 1024, 20000);
++        let out: Vec<_> = [10i64, 1000, 3_000_000].iter().map(|&n| w.call(|| jit.apply(&s, h, &[n]))).collect();
++        let rooms = w.call(|| (stacker::remaining_stack(), tatic_kernel::has_check_room()));
++        let r = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| w.call(|| -> i32 { panic!("on the spin worker") })));
++        let msg = r.err().and_then(|p| p.downcast_ref::<&str>().map(|m| m.to_string()));
++        let after = w.call(|| jit.apply(&s, h, &[7]));
++        eprintln!("V spin cases {out:?} compiled={} interpreted={}; rooms {rooms:?}; panic relayed {msg:?}; after it {after:?} spawned={}", jit.stats.compiled, jit.stats.interpreted, w.spawned);
++    });
++    let (mut jit, s, h) = r_big_engine(R_DIVERGE);
++    on_small_thread(move || {
++        let mut w = SpinWorker::new(jit.wasm_stack + WASM_STACK_MARGIN + 64 * 1024, 20000);
++        let out: Vec<_> = [5i64, 987654, 5].iter().map(|&n| w.call(|| jit.apply(&s, h, &[n]))).collect();
++        eprintln!("V spin diverge {out:?}");
++    });
++}
++#[test] fn zz_v_b_spin_burst() {
++    let (mut jit, s, h) = r_big_engine(SELF_CALL);
++    on_small_thread(move || {
++        for spin in V_SPINS {
++            let t = std::time::Instant::now(); for _ in 0..spin { std::hint::spin_loop() } let window = t.elapsed();
++            let mut w = SpinWorker::new(jit.wasm_stack + WASM_STACK_MARGIN + 64 * 1024, spin);
++            w.call(|| jit.apply(&s, h, &[1])).unwrap();
++            for round in 0..3 {
++                let p0 = w.parks();
++                let t0 = std::time::Instant::now();
++                let mut sum = 0i64;
++                for i in 0..2000 { sum += w.call(|| jit.apply(&s, h, &[i % 50])).unwrap(); }
++                eprintln!("V burst spin {spin} (window {window:?}) round {round} 2000 calls sum {sum} {:?} parks {}", t0.elapsed(), w.parks() - p0);
++            }
++        }
++    });
++}
++#[test] fn zz_v_c_spin_sparse() {
++    let (mut jit, s, h) = r_big_engine(SELF_CALL);
++    on_small_thread(move || {
++        for gap in [100u64, 2000] { for spin in V_SPINS {
++            let mut w = SpinWorker::new(jit.wasm_stack + WASM_STACK_MARGIN + 64 * 1024, spin);
++            w.call(|| jit.apply(&s, h, &[1])).unwrap();
++            for round in 0..2 {
++                let p0 = w.parks();
++                let mut in_calls = std::time::Duration::ZERO;
++                let mut sum = 0i64;
++                for i in 0..500 { v_busy(gap); let t0 = std::time::Instant::now(); sum += w.call(|| jit.apply(&s, h, &[i % 50])).unwrap(); in_calls += t0.elapsed(); }
++                eprintln!("V sparse gap {gap}us spin {spin} round {round} 500 calls sum {sum} in calls {in_calls:?} parks {}", w.parks() - p0);
++            }
++        } }
++    });
++}
++#[test] fn zz_v_d_split() {
++    let (mut jit, s, h) = r_big_engine(SELF_CALL);
++    on_small_thread(move || {
++        let size = jit.wasm_stack + WASM_STACK_MARGIN + 64 * 1024;
++        let mut w = Worker::new(size);
++        let mut sw = SpinWorker::new(size, 20000);
++        w.call(|| jit.apply(&s, h, &[1])).unwrap(); sw.call(|| jit.apply(&s, h, &[1])).unwrap();
++        for round in 0..3 {
++            for which in ["channel", "spin"] {
++                let (mut to, mut work, mut back) = (std::time::Duration::ZERO, std::time::Duration::ZERO, std::time::Duration::ZERO);
++                let t = std::time::Instant::now();
++                for i in 0..2000 {
++                    let t0 = std::time::Instant::now();
++                    let job = || { let t1 = std::time::Instant::now(); let r = jit.apply(&s, h, &[i % 50]); (r, t1, std::time::Instant::now()) };
++                    let (r, t1, t2) = if which == "channel" { w.call(job) } else { sw.call(job) };
++                    let t3 = std::time::Instant::now();
++                    r.unwrap(); to += t1 - t0; work += t2 - t1; back += t3 - t2;
++                }
++                eprintln!("V split {which} round {round} 2000 calls {:?}: to the worker {to:?}, the call {work:?}, back {back:?}", t.elapsed());
++            }
++        }
++    });
++}
