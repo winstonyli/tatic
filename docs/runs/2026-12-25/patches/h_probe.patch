@@ -1,0 +1,837 @@
+diff --git a/crates/tatic/src/jit.rs b/crates/tatic/src/jit.rs
+index fd59a9f8..7f87bf6c 100644
+--- a/crates/tatic/src/jit.rs
++++ b/crates/tatic/src/jit.rs
+@@ -51,6 +51,8 @@ pub(crate) mod shape;
+ pub mod specialise;
+ #[cfg(test)]
+ mod stack_tests;
++#[cfg(test)]
++mod probe_tests;
+ 
+ use hashbrown::HashMap;
+ use wasmtime::{Engine, Instance, Module, Store, Val};
+diff --git a/crates/tatic/src/jit/probe_tests.rs b/crates/tatic/src/jit/probe_tests.rs
+new file mode 100644
+index 00000000..cb545664
+--- /dev/null
++++ b/crates/tatic/src/jit/probe_tests.rs
+@@ -0,0 +1,818 @@
++//! Probe (not kept): the fiber at depth (page faults a call) and what a gap costs by pages and by lines. Lines "C ...".
++use super::*;
++use crate::lang::term::{Hash, TermStore};
++use std::sync::{Arc, Mutex};
++use tatic_kernel::CHECK_STACK;
++
++const SELF_CALL: &str = "(rec f (n) (if (le n 0) 0 (add 1 (f (sub n 1)))))";
++type Dur = std::time::Duration;
++
++fn big<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
++    std::thread::Builder::new().stack_size(CHECK_STACK).spawn(f).unwrap().join().unwrap()
++}
++#[inline(never)]
++fn under<R>(below: usize, f: impl FnOnce() -> R) -> R {
++    if stacker::remaining_stack().is_none_or(|room| room < below) { return f(); }
++    let pad = [0u8; 8192];
++    let r = under(below, f);
++    std::hint::black_box(&pad);
++    r
++}
++fn tiny<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
++    std::thread::Builder::new().stack_size(1 << 20).spawn(|| under(600 * 1024, f)).unwrap().join().unwrap()
++}
++fn kind(jit: &JitEngine) -> &'static str { match jit.room() { Room::Large => "large", Room::Small => "small", Room::Fiber => "fiber" } }
++
++#[cfg(windows)]
++#[link(name = "kernel32")]
++unsafe extern "system" { fn GetCurrentProcess() -> *mut std::ffi::c_void; fn K32GetProcessMemoryInfo(h: *mut std::ffi::c_void, c: *mut Pmc, n: u32) -> i32; }
++#[cfg(windows)]
++#[repr(C)] struct Pmc { cb: u32, faults: u32, peak_ws: usize, ws: usize, a: usize, b: usize, c: usize, d: usize, pagefile: usize, peak_pagefile: usize }
++/// Page faults of the process so far (Windows: all; Linux: minor).
++#[cfg(windows)]
++fn faults() -> u64 { unsafe { let mut c: Pmc = std::mem::zeroed(); c.cb = std::mem::size_of::<Pmc>() as u32; K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb); c.faults as u64 } }
++#[cfg(not(windows))]
++fn faults() -> u64 { std::fs::read_to_string("/proc/self/stat").ok().and_then(|t| t.rsplit(')').next().and_then(|r| r.split_whitespace().nth(7).and_then(|k| k.parse().ok()))).unwrap_or(0) }
++
++type Shared = Arc<Mutex<(JitEngine, TermStore)>>;
++fn calls(sh: &Shared, h: Hash, depth: i64, n: usize) -> (Vec<(Dur, u64)>, &'static str) {
++    let mut g = sh.lock().unwrap();
++    let (jit, s) = &mut *g;
++    let v = (0..n).map(|_| { let f0 = faults(); let t = std::time::Instant::now(); assert_eq!(jit.apply(s, h, &[depth]), Ok(depth)); (t.elapsed(), faults().wrapping_sub(f0)) }).collect();
++    (v, kind(jit))
++}
++fn show(v: &[(Dur, u64)]) -> String {
++    let mut later: Vec<_> = v[1..].to_vec(); later.sort();
++    format!("first {:?} with {} faults; the 7 after it: best {:?}, median {:?}, faults {}..{}", v[0].0, v[0].1, later[0].0, later[later.len() / 2].0, later.iter().map(|x| x.1).min().unwrap(), later.iter().map(|x| x.1).max().unwrap())
++}
++#[test] fn zz_c_a_fiber_depth() {
++    let (sh, h) = big(|| { let mut s = TermStore::new(); let h = crate::support::samples::source(&mut s, SELF_CALL); let mut jit = JitEngine::new(); jit.apply(&s, h, &[1]).unwrap(); (Arc::new(Mutex::new((jit, s))), h) });
++    eprintln!("C depth: faults are page faults of the whole process during the call (Windows: all kinds; Linux: minor); 8 calls an arm at each depth");
++    for depth in [30_000i64, 300_000, 1_000_000, 3_000_000] {
++        let a = sh.clone();
++        big(move || { let (v, k) = calls(&a, h, depth, 8); eprintln!("C depth {depth} direct on one thread (room {k}): {}", show(&v)); });
++        let v: Vec<(Dur, u64)> = (0..8).map(|_| { let a = sh.clone(); big(move || calls(&a, h, depth, 1).0[0]) }).collect();
++        eprintln!("C depth {depth} direct, a new thread each call: {}", show(&v));
++        let a = sh.clone();
++        tiny(move || { let (v, k) = calls(&a, h, depth, 8); eprintln!("C depth {depth} on the fiber (room {k}): {}", show(&v)); });
++    }
++}
++
++#[allow(unused_unsafe)]
++fn tsc() -> u64 { unsafe { core::arch::x86_64::_rdtsc() } }
++/// Spins (`sleep` false) or sleeps for `us`; returns how many clock reads of the spin came over 0.3 and over 3 microseconds late.
++fn gap(sleep: bool, us: u64, tpu: f64) -> (u32, u32) {
++    if us == 0 { return (0, 0) }
++    if sleep { std::thread::sleep(Dur::from_micros(us)); return (0, 0) }
++    let (ticks, blip, late) = ((us as f64 * tpu) as u64, (0.3 * tpu) as u64, (3.0 * tpu) as u64);
++    let start = tsc();
++    let (mut prev, mut nb, mut nl) = (start, 0u32, 0u32);
++    loop {
++        let now = tsc();
++        if now - prev > late { nl += 1 } else if now - prev > blip { nb += 1 }
++        if now - start >= ticks { return (nb, nl) }
++        prev = now;
++    }
++}
++/// 256 dependent reads: each slot holds the offset of the next.
++#[inline(never)]
++fn chase(base: *const u8, start: u32) -> u32 {
++    let mut o = start;
++    for _ in 0..256 { o = unsafe { (base.add(o as usize) as *const u32).read_volatile() }; }
++    o
++}
++/// Lays a random cycle through the 256 offsets `at(i)`; returns where to start.
++fn lay(base: *mut u8, at: impl Fn(u32) -> u32) -> u32 {
++    let mut p: Vec<u32> = (0..256).collect();
++    let mut r = 0x9E3779B97F4A7C15u64;
++    for i in (1..256usize).rev() { r ^= r << 13; r ^= r >> 7; r ^= r << 17; p.swap(i, (r % i as u64) as usize); }
++    for k in 0..256 { unsafe { (base.add(at(p[k]) as usize) as *mut u32).write_volatile(at(p[(k + 1) % 256])) } }
++    at(p[0])
++}
++#[cfg(unix)]
++unsafe extern "C" { fn madvise(addr: *mut std::ffi::c_void, len: usize, advice: i32) -> i32; }
++#[cfg(unix)]
++fn huge_kb() -> u64 { std::fs::read_to_string("/proc/self/smaps_rollup").ok().and_then(|t| t.lines().find(|l| l.starts_with("AnonHugePages:")).and_then(|l| l.split_whitespace().nth(1).and_then(|k| k.parse().ok()))).unwrap_or(0) }
++/// A 2 MiB region aligned to 2 MiB inside a fresh allocation, written through; `huge` asks for one huge page first (Linux).
++fn region(huge: bool) -> (Vec<u8>, *mut u8) {
++    let mut v = vec![0u8; 6 << 20];
++    let base = ((v.as_mut_ptr() as usize + (2 << 20) - 1) & !((2 << 20) - 1)) as *mut u8;
++    #[cfg(unix)]
++    if huge { let k0 = huge_kb(); let rc = unsafe { madvise(base.cast(), 2 << 20, 14) }; for i in (0..2 << 20).step_by(4096) { unsafe { base.add(i).write_volatile(1) } } eprintln!("C gap: madvise(MADV_HUGEPAGE) returned {rc}; AnonHugePages {k0} -> {} kB", huge_kb()); }
++    let _ = huge;
++    for i in (0..2 << 20).step_by(4096) { unsafe { base.add(i).write_volatile(1) } }
++    (v, base)
++}
++fn q(v: &mut Vec<u64>, p: usize, tpu: f64) -> f64 { if v.is_empty() { return f64::NAN } v.sort_unstable(); v[(v.len() - 1) * p / 100] as f64 * 1000.0 / tpu }
++
++#[test] fn zz_c_b_gap_pages() {
++    big(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (_k2, b2) = region(cfg!(unix));
++        // 256 lines each: in 4 pages, in 64 pages, in 256 pages, and (Linux) in 256 small-page offsets of one huge page.
++        let probes: Vec<(&str, *const u8, u32)> = vec![
++            ("lines4p", b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64)),
++            ("lines64p", b1 as *const u8, lay(b1, |i| (1 << 20) + (64 << 10) + (i % 64) * 4096 + (i / 64) * 1024)),
++            ("lines256p", b1 as *const u8, lay(b1, |i| i * 4096)),
++            ("huge256p", b2 as *const u8, lay(b2, |i| i * 4096 + 2048)),
++        ];
++        eprintln!("C gap: {tpu:.1} ticks a microsecond; ns, median (10th..90th centile) of 400; each probe is 256 dependent reads of 256 cache lines, laid in 4 pages, 64 pages, 256 pages, and 256 page offsets of a region asked as one huge page (Linux; elsewhere a second small-page region); call = one compiled call of depth i mod 50 on a thread with room; first = straight after the gap, second = straight after the first; by gap: quiet = no clock read of the spin over 0.3 us late, blip = some over 0.3 but none over 3, late = some over 3");
++        for (sleep, name) in [(false, "spin"), (true, "sleep")] {
++            for us in [0u64, 100, 300, 1000, 2000, 5000] {
++                if us == 0 && sleep { continue }
++                for pi in 0..=probes.len() {
++                    let (mut f, mut g, mut by) = (vec![], vec![], [vec![], vec![], vec![]]);
++                    for i in 0..400i64 {
++                        let (nb, nl) = gap(sleep, us, tpu);
++                        let a; let b; let c;
++                        if pi < probes.len() {
++                            let (_, base, start) = probes[pi];
++                            a = tsc(); let x = chase(base, start); b = tsc(); let y = chase(base, x); c = tsc();
++                            std::hint::black_box(y);
++                        } else {
++                            a = tsc(); let x = jit.apply(&s, h, &[i % 50]).unwrap(); b = tsc(); let y = jit.apply(&s, h, &[i % 50]).unwrap(); c = tsc();
++                            assert_eq!(x, y);
++                        }
++                        f.push(b - a); g.push(c - b);
++                        by[if nl > 0 { 2 } else if nb > 0 { 1 } else { 0 }].push(b - a);
++                    }
++                    let label = if pi < probes.len() { probes[pi].0 } else { "call" };
++                    let [mut q0, mut q1, mut q2] = by;
++                    eprintln!("C gap {name} {us}us {label}: first {:.0} ({:.0}..{:.0}) second {:.0}; first by gap: quiet {:.0} (n {}), blip {:.0} (n {}), late {:.0} (n {})",
++                        q(&mut f, 50, tpu), q(&mut f, 10, tpu), q(&mut f, 90, tpu), q(&mut g, 50, tpu), q(&mut q0, 50, tpu), q0.len(), q(&mut q1, 50, tpu), q1.len(), q(&mut q2, 50, tpu), q2.len());
++                }
++            }
++        }
++    });
++}
++
++#[cfg(windows)]
++#[link(name = "kernel32")]
++unsafe extern "system" { fn GetCurrentProcessorNumber() -> u32; fn GetCurrentThread() -> *mut std::ffi::c_void; fn SetThreadAffinityMask(h: *mut std::ffi::c_void, mask: usize) -> usize; }
++#[cfg(windows)]
++fn cpu() -> u32 { unsafe { GetCurrentProcessorNumber() } }
++#[cfg(windows)]
++fn pin(c: u32) -> bool { unsafe { SetThreadAffinityMask(GetCurrentThread(), 1usize << c) != 0 } }
++#[cfg(unix)]
++unsafe extern "C" { fn sched_getcpu() -> i32; fn sched_setaffinity(pid: i32, len: usize, mask: *const u64) -> i32; }
++#[cfg(unix)]
++fn cpu() -> u32 { unsafe { sched_getcpu() as u32 } }
++#[cfg(unix)]
++fn pin(c: u32) -> bool { let mut m = [0u64; 16]; m[(c / 64) as usize] = 1 << (c % 64); unsafe { sched_setaffinity(0, 128, m.as_ptr()) == 0 } }
++
++/// The gap again with the thread's CPU read before the gap and after the first probe, free and then pinned to one CPU.
++#[test] fn zz_c_c_gap_cpu() {
++    big(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let probes: Vec<(&str, *const u8, u32)> = vec![("lines4p", b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64)), ("lines256p", b1 as *const u8, lay(b1, |i| i * 4096))];
++        eprintln!("C cpu: {tpu:.1} ticks a microsecond; ns, medians of 400; the thread's CPU is read before the gap and after the first probe; same = the same CPU and no clock read of the spin over 3 us late (a sleep counts as none late), same+late = the same CPU with one, moved = another CPU");
++        for pinned in [false, true] {
++            let at = cpu();
++            if pinned { eprintln!("C cpu: pinning to CPU {at}: {}", pin(at)); }
++            let mode = if pinned { "pinned" } else { "free" };
++            for (sleep, name) in [(false, "spin"), (true, "sleep")] {
++                for us in [0u64, 300, 1000, 5000] {
++                    if us == 0 && sleep { continue }
++                    for pi in 0..=probes.len() {
++                        let (mut f, mut g, mut by) = (vec![], vec![], [vec![], vec![], vec![]]);
++                        let mut seen = std::collections::BTreeSet::new();
++                        for i in 0..400i64 {
++                            let c0 = cpu();
++                            let (_, nl) = gap(sleep, us, tpu);
++                            let a; let b; let c;
++                            if pi < probes.len() {
++                                let (_, base, start) = probes[pi];
++                                a = tsc(); let x = chase(base, start); b = tsc(); let y = chase(base, x); c = tsc();
++                                std::hint::black_box(y);
++                            } else {
++                                a = tsc(); let x = jit.apply(&s, h, &[i % 50]).unwrap(); b = tsc(); let y = jit.apply(&s, h, &[i % 50]).unwrap(); c = tsc();
++                                assert_eq!(x, y);
++                            }
++                            let c1 = cpu();
++                            seen.insert(c1);
++                            f.push(b - a); g.push(c - b);
++                            by[if c0 != c1 { 2 } else if nl > 0 { 1 } else { 0 }].push(b - a);
++                        }
++                        let label = if pi < probes.len() { probes[pi].0 } else { "call" };
++                        let [mut q0, mut q1, mut q2] = by;
++                        eprintln!("C cpu {mode} {name} {us}us {label}: first {:.0} ({:.0}..{:.0}) second {:.0}; first by gap: same {:.0} (n {}), same+late {:.0} (n {}), moved {:.0} (n {}); CPUs seen {:?}",
++                            q(&mut f, 50, tpu), q(&mut f, 10, tpu), q(&mut f, 90, tpu), q(&mut g, 50, tpu), q(&mut q0, 50, tpu), q0.len(), q(&mut q1, 50, tpu), q1.len(), q(&mut q2, 50, tpu), q2.len(), seen);
++                    }
++                }
++            }
++        }
++    });
++}
++
++// ---- d: the fiber's last milliseconds, and the gap binned by its longest late clock read (lines "D ...")
++fn med(mut v: Vec<Dur>) -> Dur { v.sort(); v[v.len() / 2] }
++#[test] fn zz_d_a_fiber_teardown() {
++    let (sh, h) = big(|| { let mut s = TermStore::new(); let h = crate::support::samples::source(&mut s, SELF_CALL); let mut jit = JitEngine::new(); jit.apply(&s, h, &[1]).unwrap(); (Arc::new(Mutex::new((jit, s))), h) });
++    eprintln!("D fiber: medians of 8; inner = the call alone; outer = from before the thread is made to after it is joined (its stack is freed in between); the fiber's call holds the making and the deleting of its fiber");
++    for depth in [10i64, 1_000_000, 3_000_000] {
++        let a = sh.clone();
++        let fiber = tiny(move || calls(&a, h, depth, 9).0);
++        let (mut inner, mut outer) = (vec![], vec![]);
++        for _ in 0..8 { let a = sh.clone(); let t = std::time::Instant::now(); let r = big(move || calls(&a, h, depth, 1).0[0]); outer.push(t.elapsed()); inner.push(r.0); }
++        let (i, o) = (med(inner), med(outer));
++        eprintln!("D fiber depth {depth}: on the fiber {:?} ({} faults); direct on a new thread: inner {:?}, outer {:?}, outer less inner {:?}", med(fiber[1..].iter().map(|x| x.0).collect()), fiber[1].1, i, o, o.saturating_sub(i));
++    }
++}
++
++#[cfg(unix)]
++unsafe extern "C" { fn getrusage(who: i32, r: *mut [i64; 18]) -> i32; }
++/// The thread's voluntary and involuntary context switches so far (Linux; elsewhere zeros).
++#[cfg(unix)]
++fn switches() -> (i64, i64) { let mut r = [0i64; 18]; unsafe { getrusage(1, &mut r) }; (r[16], r[17]) }
++#[cfg(not(unix))]
++fn switches() -> (i64, i64) { (0, 0) }
++/// Spins for `us`; returns the longest step between two clock reads, in ticks.
++fn gap_longest(us: u64, tpu: f64) -> u64 {
++    let ticks = (us as f64 * tpu) as u64;
++    let start = tsc();
++    let (mut prev, mut longest) = (start, 0u64);
++    loop {
++        let now = tsc();
++        longest = longest.max(now - prev);
++        if now - start >= ticks { return longest }
++        prev = now;
++    }
++}
++#[test] fn zz_d_b_gap_longest() {
++    big(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (base, start) = (b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64));
++        const EDGES: [f64; 8] = [0.3, 1.0, 3.0, 10.0, 30.0, 100.0, 300.0, 1000.0];
++        eprintln!("D gap: {tpu:.1} ticks a microsecond; ns, medians; 2000 spins a cell; each spin's first probe is binned by the spin's longest step between two clock reads, in microseconds: under 0.3, 0.3-1, 1-3, 3-10, 10-30, 30-100, 100-300, 300-1000, over 1000; switches (Linux) = the thread's context switches across the spin and the probe");
++        for pinned in [false, true] {
++            if pinned { let at = cpu(); eprintln!("D gap: pinning to CPU {at}: {}", pin(at)); }
++            let mode = if pinned { "pinned" } else { "free" };
++            for us in [0u64, 1000, 2000, 5000] {
++                for label in ["lines4p", "call"] {
++                    let n = if us == 0 { 400 } else { 2000 };
++                    let mut bins: Vec<Vec<u64>> = vec![vec![]; 9];
++                    let (mut all, mut sw_none, mut sw_some, mut sw_none_late, mut moved) = (vec![], vec![], vec![], vec![], 0);
++                    for i in 0..n as i64 {
++                        let (c0, w0) = (cpu(), switches());
++                        let longest = if us == 0 { 0 } else { gap_longest(us, tpu) };
++                        let a = tsc();
++                        if label == "call" { std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); } else { std::hint::black_box(chase(base, start)); }
++                        let first = tsc() - a;
++                        let (c1, w1) = (cpu(), switches());
++                        let lus = longest as f64 / tpu;
++                        bins[EDGES.iter().filter(|e| lus >= **e).count()].push(first);
++                        all.push(first);
++                        if c0 != c1 { moved += 1 }
++                        if w1 == w0 { sw_none.push(first); if lus >= 3.0 { sw_none_late.push(first) } } else { sw_some.push(first) }
++                    }
++                    let by: Vec<String> = bins.iter_mut().map(|b| format!("{:.0} (n {})", q(b, 50, tpu), b.len())).collect();
++                    eprintln!("D gap {mode} {us}us {label}: first {:.0}; moved {moved}; by longest step: {}; switches none {:.0} (n {}), some {:.0} (n {}), none with a step over 3 {:.0} (n {})",
++                        q(&mut all, 50, tpu), by.join(", "), q(&mut sw_none, 50, tpu), sw_none.len(), q(&mut sw_some, 50, tpu), sw_some.len(), q(&mut sw_none_late, 50, tpu), sw_none_late.len());
++                }
++            }
++        }
++    });
++}
++
++// ---- e: the gap by the thread's context switches and by the count and total of its late steps; and with a busy neighbour (lines "E ...")
++#[cfg(windows)]
++#[link(name = "ntdll")]
++unsafe extern "system" { fn NtQuerySystemInformation(class: u32, buf: *mut u8, len: u32, ret: *mut u32) -> i32; }
++#[cfg(windows)]
++#[link(name = "kernel32")]
++unsafe extern "system" { fn GetCurrentThreadId() -> u32; fn GetCurrentProcessId() -> u32; }
++/// The calling thread's context switches so far (Windows: from the system's process list, a costly read; Linux: getrusage). Negative: not found.
++#[cfg(windows)]
++fn ctx_switches(buf: &mut Vec<u8>) -> i64 {
++    let (pid, tid) = unsafe { (GetCurrentProcessId() as usize, GetCurrentThreadId() as usize) };
++    loop {
++        let mut need = 0u32;
++        let rc = unsafe { NtQuerySystemInformation(5, buf.as_mut_ptr(), buf.len() as u32, &mut need) };
++        if rc == 0 { break }
++        if rc as u32 == 0xC000_0004 { buf.resize(need as usize + 65536, 0); continue }
++        return -1;
++    }
++    let rd = |o: usize, n: usize| -> usize { let mut b = [0u8; 8]; b[..n].copy_from_slice(&buf[o..o + n]); usize::from_le_bytes(b) };
++    let mut at = 0;
++    loop {
++        let (next, threads, p) = (rd(at, 4), rd(at + 4, 4), rd(at + 0x50, 8));
++        if p == pid { for k in 0..threads { let t = at + 0x100 + k * 0x50; if rd(t + 0x30, 8) == tid { return rd(t + 0x40, 4) as i64 } } return -2 }
++        if next == 0 { return -3 }
++        at += next;
++    }
++}
++#[cfg(unix)]
++fn ctx_switches(_: &mut Vec<u8>) -> i64 { let (a, b) = switches(); a + b }
++/// Spins for `us`; returns the longest step between clock reads (ticks), the count of steps over 3 us and the sum of steps over 0.3 us (ticks).
++fn gap_stats(us: u64, tpu: f64) -> (u64, u32, u64) {
++    if us == 0 { return (0, 0, 0) }
++    let (ticks, blip, late) = ((us as f64 * tpu) as u64, (0.3 * tpu) as u64, (3.0 * tpu) as u64);
++    let start = tsc();
++    let (mut prev, mut longest, mut n, mut lost) = (start, 0u64, 0u32, 0u64);
++    loop {
++        let now = tsc();
++        let d = now - prev;
++        if d > blip { lost += d; if d > late { n += 1 } }
++        longest = longest.max(d);
++        if now - start >= ticks { return (longest, n, lost) }
++        prev = now;
++    }
++}
++struct Rec { first: u64, longest: f64, late: u32, lost: f64, sw: i64 }
++fn groups(recs: &[Rec], tpu: f64, names: &[&str], key: impl Fn(&Rec) -> Option<usize>) -> String {
++    let mut g: Vec<Vec<u64>> = vec![vec![]; names.len()];
++    for r in recs { if let Some(k) = key(r) { g[k].push(r.first) } }
++    names.iter().zip(g.iter_mut()).map(|(n, v)| format!("{n} {:.0} (n {})", q(v, 50, tpu), v.len())).collect::<Vec<_>>().join(", ")
++}
++fn step_bin(us: f64) -> usize { [3.0, 30.0, 300.0].iter().filter(|e| us >= **e).count() }
++const STEPS: [&str; 4] = ["under 3", "3-30", "30-300", "over 300"];
++
++#[test] fn zz_e_a_gap_switches() {
++    big(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (base, start) = (b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64));
++        let mut buf = vec![1u8; 8 << 20];
++        let s0 = ctx_switches(&mut buf);
++        for _ in 0..20 { std::thread::sleep(Dur::from_millis(1)); }
++        let s1 = ctx_switches(&mut buf);
++        let t = std::time::Instant::now(); for _ in 0..20 { ctx_switches(&mut buf); } let cost = t.elapsed() / 20;
++        eprintln!("E check: the thread's switch count read {s0}, and {s1} after 20 sleeps of 1 ms (rose by {}); one read takes {cost:?}", s1 - s0);
++        eprintln!("E gap: {tpu:.1} ticks a microsecond; ns, medians; 2000 spins a cell; before each spin the probe is run 3 times (the switch read before it is costly on Windows), then the spin, then the probe timed; switches = the thread's context switches from one read to the next (the warm-up, the spin, the probe and the read itself); step = a step between two clock reads of the spin, in microseconds; late steps = those over 3; lost = the sum of the steps over 0.3");
++        for pinned in [false, true] {
++            if pinned { let at = cpu(); eprintln!("E gap: pinning to CPU {at}: {}", pin(at)); }
++            let mode = if pinned { "pinned" } else { "free" };
++            for us in [1000u64, 2000, 5000] {
++                for label in ["lines4p", "call"] {
++                    let mut recs = vec![];
++                    let mut prev = ctx_switches(&mut buf);
++                    for i in 0..2000i64 {
++                        for _ in 0..3 { if label == "call" { std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); } else { std::hint::black_box(chase(base, start)); } }
++                        let (longest, late, lost) = gap_stats(us, tpu);
++                        let a = tsc();
++                        if label == "call" { std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); } else { std::hint::black_box(chase(base, start)); }
++                        let first = tsc() - a;
++                        let cur = ctx_switches(&mut buf);
++                        recs.push(Rec { first, longest: longest as f64 / tpu, late, lost: lost as f64 / tpu, sw: cur - prev });
++                        prev = cur;
++                    }
++                    let mut all: Vec<u64> = recs.iter().map(|r| r.first).collect();
++                    eprintln!("E gap {mode} {us}us {label}: first {:.0}", q(&mut all, 50, tpu));
++                    eprintln!("E gap {mode} {us}us {label} by switches: {}", groups(&recs, tpu, &["none", "one", "two or more"], |r| Some((r.sw.max(0) as usize).min(2))));
++                    eprintln!("E gap {mode} {us}us {label} no switch, by longest step: {}", groups(&recs, tpu, &STEPS, |r| (r.sw == 0).then(|| step_bin(r.longest))));
++                    eprintln!("E gap {mode} {us}us {label} a switch, by longest step: {}", groups(&recs, tpu, &STEPS, |r| (r.sw > 0).then(|| step_bin(r.longest))));
++                    eprintln!("E gap {mode} {us}us {label} by late steps: {}", groups(&recs, tpu, &["none", "1", "2-3", "4-7", "8-15", "16 or more"], |r| Some([1, 2, 4, 8, 16].iter().filter(|e| r.late >= **e).count())));
++                    eprintln!("E gap {mode} {us}us {label} by lost: {}", groups(&recs, tpu, &["under 3", "3-10", "10-30", "30-100", "100-300", "300-1000", "over 1000"], |r| Some([3.0, 10.0, 30.0, 100.0, 300.0, 1000.0].iter().filter(|e| r.lost >= **e).count())));
++                    eprintln!("E gap {mode} {us}us {label} longest step under 30, by late steps: {}", groups(&recs, tpu, &["none", "1", "2-3", "4-7", "8 or more"], |r| (r.longest < 30.0).then(|| [1, 2, 4, 8].iter().filter(|e| r.late >= **e).count())));
++                }
++            }
++        }
++    });
++}
++
++/// The CPUs sharing a core with `c` (Linux: from sysfs; Windows: taken as the pair 2k, 2k+1).
++fn sibling(c: u32) -> u32 {
++    #[cfg(unix)]
++    if let Ok(t) = std::fs::read_to_string(format!("/sys/devices/system/cpu/cpu{c}/topology/thread_siblings_list")) {
++        if let Some(o) = t.trim().split([',', '-']).filter_map(|x| x.parse::<u32>().ok()).find(|x| *x != c) { return o }
++    }
++    c ^ 1
++}
++#[test] fn zz_e_b_gap_neighbour() {
++    big(|| {
++        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (base, start) = (b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64));
++        let (me, sib) = (4u32, sibling(4));
++        let other = [6u32, 2, 0].into_iter().find(|c| *c != me && *c != sib && sibling(*c) != me).unwrap();
++        eprintln!("E neighbour: {tpu:.1} ticks a microsecond; ns; the probe's thread pinned to CPU {me}: {}; its core's other CPU is taken as {sib}; the other core's CPU {other}; a neighbour is one thread of the probe's own pinned there, spinning on registers alone or reading through 64 MiB a line at a time; 1000 spins a cell (400 back to back), the probe run 3 times before each spin; step = a step between two clock reads of the spin, in microseconds", pin(me));
++        for (arm, at, thrash) in [("none", None, false), ("sibling spin", Some(sib), false), ("sibling thrash", Some(sib), true), ("other core spin", Some(other), false), ("other core thrash", Some(other), true), ("none again", None, false)] {
++            let (stop, ready) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(at.is_none())));
++            let th = at.map(|c| { let (stop, ready) = (stop.clone(), ready.clone()); std::thread::spawn(move || {
++                let ok = pin(c);
++                let buf = vec![1u8; if thrash { 64 << 20 } else { 64 }];
++                let (mut i, mut x) = (0usize, 1u64);
++                ready.store(ok, Relaxed);
++                while !stop.load(Relaxed) { for _ in 0..4096 { if thrash { x = x.wrapping_add(buf[i] as u64); i = (i + 64) % buf.len(); } else { x ^= x << 13; x ^= x >> 7; x ^= x << 17; } } }
++                std::hint::black_box(x); ok
++            }) });
++            let t0 = std::time::Instant::now();
++            while !ready.load(Relaxed) && t0.elapsed().as_secs() < 5 { std::hint::spin_loop() }
++            for us in [0u64, 1000, 5000] {
++                for label in ["lines4p", "call"] {
++                    let mut recs = vec![];
++                    for i in 0..(if us == 0 { 400 } else { 1000 }) as i64 {
++                        for _ in 0..3 { if label == "call" { std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); } else { std::hint::black_box(chase(base, start)); } }
++                        let (longest, late, lost) = gap_stats(us, tpu);
++                        let a = tsc();
++                        if label == "call" { std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); } else { std::hint::black_box(chase(base, start)); }
++                        recs.push(Rec { first: tsc() - a, longest: longest as f64 / tpu, late, lost: lost as f64 / tpu, sw: 0 });
++                    }
++                    let mut all: Vec<u64> = recs.iter().map(|r| r.first).collect();
++                    eprintln!("E neighbour {arm} {us}us {label}: first {:.0} ({:.0}..{:.0}); by longest step: {}; CPU now {}", q(&mut all, 50, tpu), q(&mut all, 10, tpu), q(&mut all, 90, tpu),
++                        groups(&recs, tpu, &["under 0.3", "0.3-3", "3-30", "30-300", "over 300"], |r| Some([0.3, 3.0, 30.0, 300.0].iter().filter(|e| r.longest >= **e).count())), cpu());
++                }
++            }
++            stop.store(true, Relaxed);
++            if let Some(th) = th { eprintln!("E neighbour {arm}: neighbour pinned: {}", th.join().unwrap()); }
++        }
++    });
++}
++
++fn reg(seed: u64) -> u64 { let mut x = std::hint::black_box(seed | 1); for _ in 0..512 { x ^= x << 13; x ^= x >> 7; x ^= x << 17; } x }
++/// A neighbour on another core reading through sets of four sizes, with no neighbour between each, at 0 and 1 ms.
++#[test] fn zz_e_c_neighbour_size() {
++    big(|| {
++        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (base, start) = (b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64));
++        let (me, sib) = (4u32, sibling(4));
++        let other = [6u32, 2, 0].into_iter().find(|c| *c != me && *c != sib && sibling(*c) != me).unwrap();
++        eprintln!("E size: {tpu:.1} ticks a microsecond; ns, medians; the probe's thread pinned to CPU {me}: {}; a neighbour is one thread pinned to CPU {other} (another core), spinning on registers or reading a line at a time through a set of the size named; 1500 spins of 1 ms a cell (400 back to back), the probe run 3 times before each; quiet = spins with no step between clock reads over 0.3 microseconds; reg = 512 register-only steps, lines4p = 256 dependent reads in 4 pages, call = one compiled call", pin(me));
++        for (arm, size) in [("none 1", None), ("registers", Some(0usize)), ("none 2", None), ("256 KiB", Some(256 << 10)), ("none 3", None), ("4 MiB", Some(4 << 20)), ("none 4", None), ("64 MiB", Some(64 << 20)), ("none 5", None)] {
++            let (stop, ready) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(size.is_none())));
++            let th = size.map(|size| { let (stop, ready) = (stop.clone(), ready.clone()); std::thread::spawn(move || {
++                let ok = pin(other);
++                let buf = vec![1u8; size.max(64)];
++                let (mut i, mut x) = (0usize, 1u64);
++                ready.store(ok, Relaxed);
++                while !stop.load(Relaxed) { for _ in 0..4096 { if size > 0 { x = x.wrapping_add(buf[i] as u64); i = (i + 64) % buf.len(); } else { x ^= x << 13; x ^= x >> 7; x ^= x << 17; } } }
++                std::hint::black_box(x); ok
++            }) });
++            let t0 = std::time::Instant::now();
++            while !ready.load(Relaxed) && t0.elapsed().as_secs() < 5 { std::hint::spin_loop() }
++            let mut line = format!("E size {arm}:");
++            for us in [0u64, 1000] {
++                for label in ["reg", "lines4p", "call"] {
++                    let (mut all, mut quiet) = (vec![], vec![]);
++                    for i in 0..(if us == 0 { 400 } else { 1500 }) as i64 {
++                        let run = |jit: &mut JitEngine| match label { "call" => { std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); } "reg" => { std::hint::black_box(reg(i as u64)); } _ => { std::hint::black_box(chase(base, start)); } };
++                        for _ in 0..3 { run(&mut jit) }
++                        let (longest, _, _) = gap_stats(us, tpu);
++                        let a = tsc(); run(&mut jit); let first = tsc() - a;
++                        all.push(first);
++                        if (longest as f64) < 0.3 * tpu { quiet.push(first) }
++                    }
++                    line += &format!(" {us}us {label} {:.0} (quiet {:.0}, n {});", q(&mut all, 50, tpu), q(&mut quiet, 50, tpu), quiet.len());
++                }
++            }
++            stop.store(true, Relaxed);
++            if let Some(th) = th { line += &format!(" neighbour pinned {}", th.join().unwrap()); }
++            eprintln!("{line}");
++        }
++    });
++}
++
++#[cfg(unix)]
++fn thread_id() -> u64 { 0 }
++#[cfg(windows)]
++fn thread_id() -> u64 { unsafe { GetCurrentThreadId() as u64 } }
++/// For a kernel trace: 3000 spins of 5 ms pinned to CPU 4, the late steps counted by size, and the thread's id to find its switches by.
++#[test] fn zz_e_d_for_trace() {
++    big(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let ok = pin(4);
++        let (mut counts, mut firsts) = ([0u64; 5], vec![]);
++        let t = std::time::Instant::now();
++        for i in 0..3000i64 {
++            let ticks = (5000.0 * tpu) as u64;
++            let start = tsc();
++            let mut prev = start;
++            loop {
++                let now = tsc();
++                let us = (now - prev) as f64 / tpu;
++                if us >= 0.3 { counts[[3.0, 30.0, 300.0, 1000.0].iter().filter(|e| us >= **e).count()] += 1 }
++                if now - start >= ticks { break }
++                prev = now;
++            }
++            let a = tsc(); std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); firsts.push(tsc() - a);
++        }
++        eprintln!("E trace: process {} thread {} pinned to CPU 4: {ok}; 3000 spins of 5 ms in {:?}; steps between clock reads by size in microseconds: 0.3-3 {}, 3-30 {}, 30-300 {}, 300-1000 {}, over 1000 {}; median first call {:.0} ns", std::process::id(), thread_id(), t.elapsed(), counts[0], counts[1], counts[2], counts[3], counts[4], q(&mut firsts, 50, tpu));
++    });
++}
++
++/// f: the gap beside a neighbour, arms in three orders with a no-neighbour arm before each and after the last (lines "F ..."). CPUs from F_CPUS ("me,sibling,other"; default 8,9,10).
++#[test] fn zz_f_neighbour_orders() {
++    big(|| {
++        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (base, start) = (b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64));
++        let cpus: Vec<u32> = std::env::var("F_CPUS").unwrap_or("8,9,10".into()).split(',').map(|x| x.parse().unwrap()).collect();
++        let (me, sib, other) = (cpus[0], cpus[1], cpus[2]);
++        eprintln!("F: {tpu:.1} ticks a microsecond; ns, medians; the probe's thread pinned to CPU {me}: {}; its core's other CPU {sib}, another core's CPU {other}; a neighbour is one thread of the probe's own pinned there, spinning on registers alone (spin) or reading through 64 MiB a line at a time (thrash); 600 spins a cell, the probe run 3 times before each spin; quiet = spins with no step between clock reads over 0.3 microseconds; late = median count of steps over 3 microseconds in a spin", pin(me));
++        let arms = [("sibling spin", sib, false), ("sibling thrash", sib, true), ("other spin", other, false), ("other thrash", other, true)];
++        for (o, order) in [[0usize, 1, 2, 3], [3, 2, 1, 0], [1, 3, 0, 2]].iter().enumerate() {
++            let mut seq: Vec<Option<usize>> = vec![];
++            for a in order { seq.push(None); seq.push(Some(*a)); }
++            seq.push(None);
++            for (k, arm) in seq.iter().enumerate() {
++                let name = arm.map_or("none", |a| arms[a].0);
++                let (stop, ready) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(arm.is_none())));
++                let th = arm.map(|a| { let (stop, ready, c, thrash) = (stop.clone(), ready.clone(), arms[a].1, arms[a].2); std::thread::spawn(move || {
++                    let ok = pin(c);
++                    let buf = vec![1u8; if thrash { 64 << 20 } else { 64 }];
++                    let (mut i, mut x) = (0usize, 1u64);
++                    ready.store(ok, Relaxed);
++                    while !stop.load(Relaxed) { for _ in 0..4096 { if thrash { x = x.wrapping_add(buf[i] as u64); i = (i + 64) % buf.len(); } else { x ^= x << 13; x ^= x >> 7; x ^= x << 17; } } }
++                    std::hint::black_box(x); ok
++                }) });
++                let t0 = std::time::Instant::now();
++                while !ready.load(Relaxed) && t0.elapsed().as_secs() < 5 { std::hint::spin_loop() }
++                let mut line = format!("F order {o} slot {k} {name}:");
++                for us in [1000u64, 5000] {
++                    for label in ["lines4p", "call"] {
++                        let (mut all, mut quiet, mut lates) = (vec![], vec![], vec![]);
++                        for i in 0..600i64 {
++                            for _ in 0..3 { if label == "call" { std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); } else { std::hint::black_box(chase(base, start)); } }
++                            let (longest, late, _) = gap_stats(us, tpu);
++                            let a = tsc();
++                            if label == "call" { std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); } else { std::hint::black_box(chase(base, start)); }
++                            let first = tsc() - a;
++                            all.push(first); lates.push(late as u64);
++                            if (longest as f64) < 0.3 * tpu { quiet.push(first) }
++                        }
++                        lates.sort();
++                        line += &format!(" {us}us {label} {:.0} (quiet {:.0}, n {}; late {});", q(&mut all, 50, tpu), q(&mut quiet, 50, tpu), quiet.len(), lates[300]);
++                    }
++                }
++                stop.store(true, Relaxed);
++                if let Some(th) = th { line += &format!(" neighbour pinned {}", th.join().unwrap()); }
++                eprintln!("{line} CPU now {}", cpu());
++            }
++        }
++    });
++}
++
++/// g: the gap beside a neighbour on another core, by what the neighbour does, with the probe's core's other CPU left alone or held by a register spinner of the probe's own (lines "G ..."). CPUs from F_CPUS ("me,sibling,other"; default 8,9,10).
++#[test] fn zz_g_neighbour_kinds() {
++    big(|| {
++        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (base, start) = (b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64));
++        let cpus: Vec<u32> = std::env::var("F_CPUS").unwrap_or("8,9,10".into()).split(',').map(|x| x.parse().unwrap()).collect();
++        let (me, sib, other) = (cpus[0], cpus[1], cpus[2]);
++        eprintln!("G: {tpu:.1} ticks a microsecond; ns, medians; the probe's thread pinned to CPU {me}: {}; a neighbour is one thread of the probe's own pinned to CPU {other} (another core): registers alone, or a set of the size named read a line at a time in order (read), read at random lines (random) or written a line at a time (write); held = a second thread of the probe's own spinning on registers on CPU {sib}, the probe's core's other CPU; 300 spins back to back and 600 of 1 ms a cell, the probe run 3 times before each spin; quiet = spins with no step between clock reads over 0.3 microseconds; reg = 512 register-only steps, lines4p = 256 dependent reads in 4 pages, call = one compiled call", pin(me));
++        // (name, bytes, mode): mode 0 registers, 1 read in order, 2 read at random, 3 write in order
++        let kinds: [(&str, usize, u8); 7] = [("registers", 64, 0), ("read 256 KiB", 256 << 10, 1), ("read 4 MiB", 4 << 20, 1), ("read 16 MiB", 16 << 20, 1), ("read 64 MiB", 64 << 20, 1), ("random 64 MiB", 64 << 20, 2), ("write 64 MiB", 64 << 20, 3)];
++        let busy = |c: u32, bytes: usize, mode: u8, stop: Arc<AtomicBool>, ready: Arc<AtomicBool>| std::thread::spawn(move || {
++            let ok = pin(c);
++            let mut buf = vec![1u8; bytes];
++            let (mut i, mut x, lines) = (0usize, 0x9E3779B97F4A7C15u64, bytes / 64);
++            ready.store(true, Relaxed);
++            while !stop.load(Relaxed) { for _ in 0..4096 { match mode {
++                0 => { x ^= x << 13; x ^= x >> 7; x ^= x << 17; }
++                1 => { x = x.wrapping_add(buf[i] as u64); i = (i + 64) % bytes; }
++                2 => { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x = x.wrapping_add(buf[(x as usize % lines) * 64] as u64); }
++                _ => { buf[i] = x as u8; x = x.wrapping_add(1); i = (i + 64) % bytes; }
++            } } }
++            std::hint::black_box((x, &buf)); ok
++        });
++        for (r, order) in [[0usize, 1, 2, 3, 4, 5, 6], [4, 6, 1, 5, 0, 3, 2], [5, 2, 6, 0, 4, 1, 3]].iter().enumerate() {
++            for (j, k) in order.iter().enumerate() {
++                // the held and unheld halves alternate which comes first
++                for held in if (r + j) % 2 == 0 { [false, true] } else { [true, false] } {
++                    let hold = held.then(|| { let (stop, ready) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false))); (busy(sib, 64, 0, stop.clone(), ready.clone()), stop, ready) });
++                    for arm in [None, Some(*k)] {
++                        let name = arm.map_or("none", |a| kinds[a].0);
++                        let (stop, ready) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(arm.is_none())));
++                        let th = arm.map(|a| busy(other, kinds[a].1, kinds[a].2, stop.clone(), ready.clone()));
++                        let t0 = std::time::Instant::now();
++                        while !(ready.load(Relaxed) && hold.as_ref().is_none_or(|h| h.2.load(Relaxed))) && t0.elapsed().as_secs() < 5 { std::hint::spin_loop() }
++                        let mut line = format!("G round {r} {} {name}:", if held { "held" } else { "free" });
++                        for us in [0u64, 1000] {
++                            for label in ["reg", "lines4p", "call"] {
++                                let (mut all, mut quiet) = (vec![], vec![]);
++                                for i in 0..(if us == 0 { 300 } else { 600 }) as i64 {
++                                    let run = |jit: &mut JitEngine| match label { "call" => { std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); } "reg" => { std::hint::black_box(reg(i as u64)); } _ => { std::hint::black_box(chase(base, start)); } };
++                                    for _ in 0..3 { run(&mut jit) }
++                                    let (longest, _, _) = gap_stats(us, tpu);
++                                    let a = tsc(); run(&mut jit); let first = tsc() - a;
++                                    all.push(first);
++                                    if (longest as f64) < 0.3 * tpu { quiet.push(first) }
++                                }
++                                line += &format!(" {us}us {label} {:.0} (quiet {:.0}, n {});", q(&mut all, 50, tpu), q(&mut quiet, 50, tpu), quiet.len());
++                            }
++                        }
++                        stop.store(true, Relaxed);
++                        if let Some(th) = th { line += &format!(" neighbour pinned {}", th.join().unwrap()); }
++                        eprintln!("{line} CPU now {}", cpu());
++                    }
++                    if let Some((th, stop, _)) = hold { stop.store(true, Relaxed); th.join().unwrap(); }
++                }
++            }
++        }
++    });
++}
++
++/// g: what the gap beside a reader costs by the pages the probe's 256 lines lie in and by the gap's length (lines "G pages ..."). The neighbour is on another core. CPUs from F_CPUS.
++#[test] fn zz_g_b_pages_and_length() {
++    big(|| {
++        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let base = b1 as *const u8;
++        let probes: [(&str, u32); 3] = [("lines4p", lay(b1, |i| (1 << 20) + i * 64)), ("lines64p", lay(b1, |i| (1 << 20) + (64 << 10) + (i % 64) * 4096 + (i / 64) * 1024)), ("lines256p", lay(b1, |i| i * 4096))];
++        let cpus: Vec<u32> = std::env::var("F_CPUS").unwrap_or("8,9,10".into()).split(',').map(|x| x.parse().unwrap()).collect();
++        let (me, other) = (cpus[0], cpus[2]);
++        eprintln!("G pages: {tpu:.1} ticks a microsecond; ns, medians; the probe's thread pinned to CPU {me}: {}; a neighbour is one thread of the probe's own pinned to CPU {other} (another core) reading a set a line at a time in order (read) or at random lines (random); each lines probe is 256 dependent reads of 256 cache lines laid in 4, 64 or 256 pages; call = one compiled call; 300 spins back to back, 400 of 1 ms and 60 of 20 ms a cell, the probe run 3 times before each spin; quiet = spins with no step between clock reads over 0.3 microseconds", pin(me));
++        let kinds: [(&str, usize, bool); 3] = [("read 64 MiB", 64 << 20, false), ("random 64 MiB", 64 << 20, true), ("read 16 MiB", 16 << 20, false)];
++        for (r, order) in [[0usize, 1, 2], [2, 0, 1], [1, 2, 0]].iter().enumerate() {
++            let mut seq: Vec<Option<usize>> = vec![];
++            for a in order { seq.push(None); seq.push(Some(*a)); }
++            if r == 2 { seq.push(None) }
++            for arm in seq {
++                let name = arm.map_or("none", |a| kinds[a].0);
++                let (stop, ready) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(arm.is_none())));
++                let th = arm.map(|a| { let (stop, ready, bytes, random) = (stop.clone(), ready.clone(), kinds[a].1, kinds[a].2); std::thread::spawn(move || {
++                    let ok = pin(other);
++                    let buf = vec![1u8; bytes];
++                    let (mut i, mut x, lines) = (0usize, 0x9E3779B97F4A7C15u64, bytes / 64);
++                    ready.store(true, Relaxed);
++                    while !stop.load(Relaxed) { for _ in 0..4096 {
++                        if random { x ^= x << 13; x ^= x >> 7; x ^= x << 17; x = x.wrapping_add(buf[(x as usize % lines) * 64] as u64); } else { x = x.wrapping_add(buf[i] as u64); i = (i + 64) % bytes; }
++                    } }
++                    std::hint::black_box(x); ok
++                }) });
++                let t0 = std::time::Instant::now();
++                while !ready.load(Relaxed) && t0.elapsed().as_secs() < 5 { std::hint::spin_loop() }
++                let mut line = format!("G pages round {r} {name}:");
++                for (us, n) in [(0u64, 300i64), (1000, 400), (20000, 60)] {
++                    for p in 0..4usize {
++                        let (mut all, mut quiet) = (vec![], vec![]);
++                        for i in 0..n {
++                            let run = |jit: &mut JitEngine| if p == 3 { std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); } else { std::hint::black_box(chase(base, probes[p].1)); };
++                            for _ in 0..3 { run(&mut jit) }
++                            let (longest, _, _) = gap_stats(us, tpu);
++                            let a = tsc(); run(&mut jit); let first = tsc() - a;
++                            all.push(first);
++                            if (longest as f64) < 0.3 * tpu { quiet.push(first) }
++                        }
++                        line += &format!(" {us}us {} {:.0} (quiet {:.0}, n {});", if p == 3 { "call" } else { probes[p].0 }, q(&mut all, 50, tpu), q(&mut quiet, 50, tpu), quiet.len());
++                    }
++                }
++                stop.store(true, Relaxed);
++                if let Some(th) = th { line += &format!(" neighbour pinned {}", th.join().unwrap()); }
++                eprintln!("{line} CPU now {}", cpu());
++            }
++        }
++    });
++}
++
++/// For a kernel trace with interrupt events: 3000 spins of 5 ms pinned to CPU 4, every step of 3 microseconds or more written to `g_steps.txt` in the current folder as "end duration" in microseconds from the first clock read, and every call as "call start duration".
++#[test] fn zz_g_d_for_trace() {
++    big(|| {
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu0 = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let ok = pin(4);
++        let (mut steps, mut firsts): (Vec<(u64, u64)>, Vec<(u64, u64)>) = (vec![(1, 1); 400_000], vec![(1, 1); 3000]);
++        steps.clear(); firsts.clear();
++        let (late, ticks) = ((3.0 * tpu0) as u64, (5000.0 * tpu0) as u64);
++        let (t, c0) = (std::time::Instant::now(), tsc());
++        for i in 0..3000i64 {
++            let start = tsc();
++            let mut prev = start;
++            loop {
++                let now = tsc();
++                if now - prev >= late && steps.len() < 400_000 { steps.push((now - c0, now - prev)) }
++                if now - start >= ticks { break }
++                prev = now;
++            }
++            let a = tsc(); std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); firsts.push((a - c0, tsc() - a));
++        }
++        let (el, c1) = (t.elapsed(), tsc());
++        let tpu = (c1 - c0) as f64 / (el.as_nanos() as f64 / 1000.0);
++        let mut out = String::new();
++        for (e, d) in &steps { out += &format!("{:.2} {:.2}\n", *e as f64 / tpu, *d as f64 / tpu); }
++        for (a, d) in &firsts { out += &format!("call {:.2} {:.2}\n", *a as f64 / tpu, *d as f64 / tpu); }
++        std::fs::write("g_steps.txt", out).unwrap();
++        let mut f: Vec<u64> = firsts.iter().map(|x| x.1).collect();
++        eprintln!("G trace: process {} thread {} pinned to CPU 4: {ok}; 3000 spins of 5 ms in {el:?}; {:.3} ticks a microsecond over the run ({tpu0:.3} over the first 100 ms); {} steps of 3 microseconds or more; median first call {:.0} ns", std::process::id(), thread_id(), tpu, steps.len(), q(&mut f, 50, tpu));
++    });
++}
++
++#[cfg(windows)]
++#[link(name = "kernel32")]
++unsafe extern "system" { fn SetThreadPriority(h: *mut std::ffi::c_void, p: i32) -> i32; }
++/// Raises the calling thread to time-critical within its process's class (Windows; elsewhere nothing).
++#[cfg(windows)]
++fn critical() -> bool { unsafe { SetThreadPriority(GetCurrentThread(), 15) != 0 } }
++#[cfg(not(windows))]
++fn critical() -> bool { false }
++/// The spin of `gap_stats`, with the probe's lines read again every 100 microseconds when `touch` is given; the clock read after a touch starts a new step. Returns the longest step.
++fn gap_touch(us: u64, tpu: f64, touch: Option<(*const u8, u32)>) -> u64 {
++    let (ticks, every) = ((us as f64 * tpu) as u64, (100.0 * tpu) as u64);
++    let start = tsc();
++    let (mut prev, mut longest, mut last) = (start, 0u64, start);
++    loop {
++        let mut now = tsc();
++        longest = longest.max(now - prev);
++        if now - start >= ticks { return longest }
++        if let Some((base, at)) = touch { if now - last >= every { std::hint::black_box(chase(base, at)); now = tsc(); last = now; } }
++        prev = now;
++    }
++}
++/// h: what empties the core's own caches over a gap (lines "H ..."): the core's other CPU left alone, held by a register spinner of the probe's own, or held by one at time-critical priority; with no neighbour or one reading 64 MiB in order on another core; the spin plain or reading the probe's lines again every 100 microseconds. CPUs from F_CPUS.
++#[test] fn zz_h_core_caches() {
++    big(|| {
++        use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
++        let mut s = TermStore::new();
++        let h = crate::support::samples::source(&mut s, SELF_CALL);
++        let mut jit = JitEngine::new();
++        jit.apply(&s, h, &[1]).unwrap();
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (base, start) = (b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64));
++        let cpus: Vec<u32> = std::env::var("F_CPUS").unwrap_or("8,9,10".into()).split(',').map(|x| x.parse().unwrap()).collect();
++        let (me, sib, other) = (cpus[0], cpus[1], cpus[2]);
++        eprintln!("H: {tpu:.1} ticks a microsecond; ns, medians; the probe's thread pinned to CPU {me}: {}; sibling = CPU {sib}, the probe's core's other CPU: free, held (a register spinner of the probe's own at the process's priority) or critical (that spinner at time-critical priority); neighbour = none or one thread on CPU {other} (another core) reading 64 MiB a line at a time in order; lines4p = 256 dependent reads in 4 pages after a plain spin, touched = the same after a spin that reads those lines again every 100 microseconds, call = one compiled call after a plain spin; 300 spins back to back, 500 of 1 ms and 200 of 5 ms a cell, the probe run 3 times before each spin; quiet = spins with no step between clock reads over 0.3 microseconds", pin(me));
++        let busy = |c: u32, bytes: usize, crit: bool, stop: Arc<AtomicBool>, ready: Arc<AtomicBool>| std::thread::spawn(move || {
++            let ok = pin(c) && (!crit || critical());
++            let buf = vec![1u8; bytes];
++            let (mut i, mut x) = (0usize, 0x9E3779B97F4A7C15u64);
++            ready.store(true, Relaxed);
++            while !stop.load(Relaxed) { for _ in 0..4096 { if bytes > 64 { x = x.wrapping_add(buf[i] as u64); i = (i + 64) % bytes; } else { x ^= x << 13; x ^= x >> 7; x ^= x << 17; } } }
++            std::hint::black_box(x); ok
++        });
++        let sibs = ["free", "held", "critical"];
++        for (r, order) in [[0usize, 1, 2], [2, 0, 1], [1, 2, 0]].iter().enumerate() {
++            for sb in order {
++                let hold = (*sb > 0).then(|| { let (stop, ready) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false))); (busy(sib, 64, *sb == 2, stop.clone(), ready.clone()), stop, ready) });
++                for reader in if r % 2 == 0 { [false, true] } else { [true, false] } {
++                    let (stop, ready) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(!reader)));
++                    let th = reader.then(|| busy(other, 64 << 20, false, stop.clone(), ready.clone()));
++                    let t0 = std::time::Instant::now();
++                    while !(ready.load(Relaxed) && hold.as_ref().is_none_or(|h| h.2.load(Relaxed))) && t0.elapsed().as_secs() < 5 { std::hint::spin_loop() }
++                    let mut line = format!("H round {r} sibling {} neighbour {}:", sibs[*sb], if reader { "read 64 MiB" } else { "none" });
++                    for (us, n) in [(0u64, 300i64), (1000, 500), (5000, 200)] {
++                        for label in ["lines4p", "touched", "call"] {
++                            let (mut all, mut quiet) = (vec![], vec![]);
++                            for i in 0..n {
++                                let run = |jit: &mut JitEngine| if label == "call" { std::hint::black_box(jit.apply(&s, h, &[i % 50]).unwrap()); } else { std::hint::black_box(chase(base, start)); };
++                                for _ in 0..3 { run(&mut jit) }
++                                let longest = if us == 0 { 0 } else { gap_touch(us, tpu, (label == "touched").then_some((base, start))) };
++                                let a = tsc(); run(&mut jit); let first = tsc() - a;
++                                all.push(first);
++                                if (longest as f64) < 0.3 * tpu { quiet.push(first) }
++                            }
++                            line += &format!(" {us}us {label} {:.0} (quiet {:.0}, n {});", q(&mut all, 50, tpu), q(&mut quiet, 50, tpu), quiet.len());
++                        }
++                    }
++                    stop.store(true, Relaxed);
++                    if let Some(th) = th { line += &format!(" neighbour pinned {}", th.join().unwrap()); }
++                    eprintln!("{line} CPU now {}", cpu());
++                }
++                if let Some((th, stop, _)) = hold { stop.store(true, Relaxed); eprintln!("H round {r} sibling {}: spinner pinned and raised as asked: {}", sibs[*sb], th.join().unwrap()); }
++            }
++        }
++    });
++}

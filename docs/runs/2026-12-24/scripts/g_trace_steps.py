@@ -73,6 +73,11 @@ for per in (500.0, 1000.0, 15625.0):
         for e, k in kinds:
             if k == kk: ph[int((e % per) / per * 10)] += 1
         print(f'{kk}: step ends by tenth of a {per:g} us period: {ph}')
+ne = [e for e, k in kinds if k == 'neither']
+gaps = [b - a for a, b in zip(ne, ne[1:])]
+if gaps:
+    hist = collections.Counter(min(int(g / 100), 30) for g in gaps)
+    print('neither: time from one to the next, by 100 us (last = 3 ms or more):', [hist.get(i, 0) for i in range(31)])
 # the other way: switches and kernel events on the CPU while the thread was on it that no late step covers
 se = sorted((e - d + off, e + off) for e, d in steps); s_end = [x[1] for x in se]
 miss_a = sum(1 for o, i in away if not overlap(se, s_end, o, i))
