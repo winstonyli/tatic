@@ -1,0 +1,113 @@
+The fiber's last milliseconds and the gap by its longest interruption (docs/runs/2026-12-24/scripts/d_run.sh, patches/d_probe.patch on 97f98e3e), release. Two runs, one after the other, each file whole.
+
+##### run 2026-12-24-d-win-release: cpu 11%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_d_a r1
+D fiber: medians of 8; inner = the call alone; outer = from before the thread is made to after it is joined (its stack is freed in between); the fiber's call holds the making and the deleting of its fiber
+D fiber depth 10: on the fiber 27.3µs (2 faults); direct on a new thread: inner 2.5µs, outer 122.4µs, outer less inner 119.9µs
+D fiber depth 1000000: on the fiber 17.3521ms (3917 faults); direct on a new thread: inner 15.4834ms, outer 17.1011ms, outer less inner 1.6177ms
+D fiber depth 3000000: on the fiber 56.7488ms (11744 faults); direct on a new thread: inner 48.3867ms, outer 57.1493ms, outer less inner 8.7626ms
+rc=0
+== zz_d_a r2
+D fiber: medians of 8; inner = the call alone; outer = from before the thread is made to after it is joined (its stack is freed in between); the fiber's call holds the making and the deleting of its fiber
+D fiber depth 10: on the fiber 25.5µs (2 faults); direct on a new thread: inner 2µs, outer 125.4µs, outer less inner 123.4µs
+D fiber depth 1000000: on the fiber 15.0834ms (3917 faults); direct on a new thread: inner 10.7227ms, outer 11.9598ms, outer less inner 1.2371ms
+D fiber depth 3000000: on the fiber 41.705ms (11744 faults); direct on a new thread: inner 39.6333ms, outer 43.2432ms, outer less inner 3.6099ms
+rc=0
+== zz_d_b r1
+D gap: 3293.9 ticks a microsecond; ns, medians; 2000 spins a cell; each spin's first probe is binned by the spin's longest step between two clock reads, in microseconds: under 0.3, 0.3-1, 1-3, 3-10, 10-30, 30-100, 100-300, 300-1000, over 1000; switches (Linux) = the thread's context switches across the spin and the probe
+D gap free 0us lines4p: first 180; moved 0; by longest step: 180 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 180 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap free 0us call: first 170; moved 0; by longest step: 170 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 170 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap free 1000us lines4p: first 621; moved 164; by longest step: 511 (n 499), 1443 (n 44), 451 (n 409), 641 (n 625), 2184 (n 325), 2374 (n 89), 2765 (n 9), NaN (n 0), NaN (n 0); switches none 621 (n 2000), some NaN (n 0), none with a step over 3 1082 (n 1048)
+D gap free 1000us call: first 531; moved 135; by longest step: 451 (n 472), 1292 (n 36), 291 (n 348), 561 (n 792), 2274 (n 256), 2986 (n 87), 3577 (n 9), NaN (n 0), NaN (n 0); switches none 531 (n 2000), some NaN (n 0), none with a step over 3 982 (n 1144)
+D gap free 2000us lines4p: first 3507; moved 255; by longest step: NaN (n 0), NaN (n 0), 852 (n 56), 2575 (n 857), 4488 (n 812), 4669 (n 237), 6181 (n 36), 9337 (n 2), NaN (n 0); switches none 3507 (n 2000), some NaN (n 0), none with a step over 3 3577 (n 1944)
+D gap free 2000us call: first 1032; moved 238; by longest step: NaN (n 0), NaN (n 0), 361 (n 365), 791 (n 915), 2495 (n 525), 2905 (n 178), 7905 (n 15), NaN (n 0), 7664 (n 2); switches none 1032 (n 2000), some NaN (n 0), none with a step over 3 1473 (n 1635)
+D gap free 5000us lines4p: first 1663; moved 387; by longest step: NaN (n 0), NaN (n 0), 491 (n 120), 1012 (n 708), 1924 (n 727), 2925 (n 416), 4639 (n 27), 3476 (n 2), NaN (n 0); switches none 1663 (n 2000), some NaN (n 0), none with a step over 3 1793 (n 1880)
+D gap free 5000us call: first 2625; moved 501; by longest step: NaN (n 0), NaN (n 0), 381 (n 71), 1393 (n 629), 3587 (n 774), 3937 (n 466), 7484 (n 60), NaN (n 0), NaN (n 0); switches none 2625 (n 2000), some NaN (n 0), none with a step over 3 2745 (n 1929)
+D gap: pinning to CPU 6: true
+D gap pinned 0us lines4p: first 190; moved 0; by longest step: 190 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 190 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap pinned 0us call: first 190; moved 0; by longest step: 190 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 190 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap pinned 1000us lines4p: first 1112; moved 0; by longest step: 912 (n 25), NaN (n 0), 421 (n 374), 1182 (n 1217), 1563 (n 198), 2014 (n 133), 2455 (n 30), 3146 (n 6), 6522 (n 17); switches none 1112 (n 2000), some NaN (n 0), none with a step over 3 1342 (n 1601)
+D gap pinned 1000us call: first 311; moved 0; by longest step: 200 (n 17), NaN (n 0), 240 (n 995), 631 (n 671), 621 (n 163), 2294 (n 137), 2855 (n 16), 2104 (n 1), NaN (n 0); switches none 311 (n 2000), some NaN (n 0), none with a step over 3 761 (n 988)
+D gap pinned 2000us lines4p: first 731; moved 0; by longest step: NaN (n 0), NaN (n 0), 431 (n 562), 872 (n 835), 1072 (n 309), 2104 (n 251), 2835 (n 36), 3436 (n 4), 14878 (n 3); switches none 731 (n 2000), some NaN (n 0), none with a step over 3 1172 (n 1438)
+D gap pinned 2000us call: first 1693; moved 0; by longest step: NaN (n 0), NaN (n 0), 331 (n 358), 1222 (n 766), 4448 (n 442), 3517 (n 296), 9057 (n 95), 10359 (n 21), 11812 (n 22); switches none 1693 (n 2000), some NaN (n 0), none with a step over 3 2404 (n 1642)
+D gap pinned 5000us lines4p: first 22933; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 19366 (n 83), 21901 (n 416), 21981 (n 459), 23313 (n 285), 25097 (n 154), 23965 (n 603); switches none 22933 (n 2000), some NaN (n 0), none with a step over 3 22933 (n 2000)
+D gap pinned 5000us call: first 7885; moved 0; by longest step: NaN (n 0), NaN (n 0), 591 (n 13), 1914 (n 291), 5420 (n 527), 6813 (n 551), 10740 (n 229), 12573 (n 117), 13054 (n 272); switches none 7885 (n 2000), some NaN (n 0), none with a step over 3 7945 (n 1987)
+rc=0
+== zz_d_b r2
+D gap: 3293.9 ticks a microsecond; ns, medians; 2000 spins a cell; each spin's first probe is binned by the spin's longest step between two clock reads, in microseconds: under 0.3, 0.3-1, 1-3, 3-10, 10-30, 30-100, 100-300, 300-1000, over 1000; switches (Linux) = the thread's context switches across the spin and the probe
+D gap free 0us lines4p: first 180; moved 0; by longest step: 180 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 180 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap free 0us call: first 170; moved 0; by longest step: 170 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 170 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap free 1000us lines4p: first 481; moved 110; by longest step: 461 (n 329), 721 (n 19), 421 (n 613), 541 (n 675), 1082 (n 255), 1403 (n 99), 3547 (n 10), NaN (n 0), NaN (n 0); switches none 481 (n 2000), some NaN (n 0), none with a step over 3 681 (n 1039)
+D gap free 1000us call: first 381; moved 89; by longest step: 401 (n 365), 1092 (n 17), 250 (n 596), 481 (n 667), 1152 (n 240), 2154 (n 109), 3446 (n 6), NaN (n 0), NaN (n 0); switches none 381 (n 2000), some NaN (n 0), none with a step over 3 711 (n 1022)
+D gap free 2000us lines4p: first 832; moved 189; by longest step: NaN (n 0), NaN (n 0), 491 (n 428), 812 (n 963), 1383 (n 431), 2004 (n 173), 2725 (n 5), NaN (n 0), NaN (n 0); switches none 832 (n 2000), some NaN (n 0), none with a step over 3 1032 (n 1572)
+D gap free 2000us call: first 801; moved 190; by longest step: NaN (n 0), NaN (n 0), 351 (n 401), 741 (n 962), 1623 (n 453), 2425 (n 177), 3537 (n 7), NaN (n 0), NaN (n 0); switches none 801 (n 2000), some NaN (n 0), none with a step over 3 1032 (n 1599)
+D gap free 5000us lines4p: first 1733; moved 374; by longest step: NaN (n 0), NaN (n 0), 641 (n 81), 1342 (n 730), 1914 (n 727), 2575 (n 447), 4839 (n 15), NaN (n 0), NaN (n 0); switches none 1733 (n 2000), some NaN (n 0), none with a step over 3 1763 (n 1919)
+D gap free 5000us call: first 2024; moved 495; by longest step: NaN (n 0), NaN (n 0), 351 (n 74), 1433 (n 701), 2374 (n 767), 2835 (n 407), 4228 (n 32), 9227 (n 9), 7093 (n 10); switches none 2024 (n 2000), some NaN (n 0), none with a step over 3 2084 (n 1926)
+D gap: pinning to CPU 2: true
+D gap pinned 0us lines4p: first 311; moved 0; by longest step: 311 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 311 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap pinned 0us call: first 351; moved 0; by longest step: 351 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 351 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap pinned 1000us lines4p: first 2715; moved 0; by longest step: 1924 (n 652), 3527 (n 63), 2414 (n 81), 1693 (n 467), 2865 (n 97), 3897 (n 76), 4308 (n 51), 4278 (n 43), 7624 (n 470); switches none 2715 (n 2000), some NaN (n 0), none with a step over 3 3887 (n 1204)
+D gap pinned 1000us call: first 1613; moved 0; by longest step: 1152 (n 708), 2104 (n 69), 321 (n 82), 801 (n 559), 2244 (n 131), 3527 (n 73), 3587 (n 58), 3827 (n 20), 5610 (n 300); switches none 1613 (n 2000), some NaN (n 0), none with a step over 3 2244 (n 1141)
+D gap pinned 2000us lines4p: first 1132; moved 0; by longest step: NaN (n 0), NaN (n 0), 431 (n 333), 1162 (n 1296), 1934 (n 143), 2224 (n 150), 2715 (n 63), 4278 (n 6), 3807 (n 9); switches none 1132 (n 2000), some NaN (n 0), none with a step over 3 1493 (n 1667)
+D gap pinned 2000us call: first 1212; moved 0; by longest step: NaN (n 0), NaN (n 0), 371 (n 119), 1092 (n 1491), 2565 (n 166), 3647 (n 132), 4098 (n 63), 4158 (n 20), 5190 (n 9); switches none 1212 (n 2000), some NaN (n 0), none with a step over 3 1302 (n 1881)
+D gap pinned 5000us lines4p: first 5620; moved 0; by longest step: NaN (n 0), NaN (n 0), 982 (n 10), 3547 (n 1040), 8826 (n 414), 7614 (n 324), 9207 (n 141), 10730 (n 30), 15128 (n 41); switches none 5620 (n 2000), some NaN (n 0), none with a step over 3 5671 (n 1990)
+D gap pinned 5000us call: first 2525; moved 0; by longest step: NaN (n 0), NaN (n 0), 591 (n 11), 1663 (n 1181), 3597 (n 252), 4158 (n 330), 4188 (n 170), 4548 (n 26), 8796 (n 30); switches none 2525 (n 2000), some NaN (n 0), none with a step over 3 2535 (n 1989)
+rc=0
+
+##### run 2026-12-24-d-wsl-release: cpu 10%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, memory cap 12 GB
+Linux 6.18.58.1-microsoft-standard-WSL2
+rustc 1.97.0-nightly (f53b654a8 2026-04-30)
+== zz_d_a r1
+D fiber: medians of 8; inner = the call alone; outer = from before the thread is made to after it is joined (its stack is freed in between); the fiber's call holds the making and the deleting of its fiber
+D fiber depth 10: on the fiber 341ns (0 faults); direct on a new thread: inner 6.733µs, outer 173.458µs, outer less inner 166.725µs
+D fiber depth 1000000: on the fiber 7.126977ms (0 faults); direct on a new thread: inner 10.895771ms, outer 12.186192ms, outer less inner 1.290421ms
+D fiber depth 3000000: on the fiber 24.260049ms (0 faults); direct on a new thread: inner 35.324138ms, outer 38.47877ms, outer less inner 3.154632ms
+rc=0
+== zz_d_a r2
+D fiber: medians of 8; inner = the call alone; outer = from before the thread is made to after it is joined (its stack is freed in between); the fiber's call holds the making and the deleting of its fiber
+D fiber depth 10: on the fiber 501ns (0 faults); direct on a new thread: inner 6.382µs, outer 170.173µs, outer less inner 163.791µs
+D fiber depth 1000000: on the fiber 6.785527ms (0 faults); direct on a new thread: inner 11.123124ms, outer 12.35276ms, outer less inner 1.229636ms
+D fiber depth 3000000: on the fiber 23.697427ms (0 faults); direct on a new thread: inner 35.594807ms, outer 38.813813ms, outer less inner 3.219006ms
+rc=0
+== zz_d_b r1
+D gap: 3293.5 ticks a microsecond; ns, medians; 2000 spins a cell; each spin's first probe is binned by the spin's longest step between two clock reads, in microseconds: under 0.3, 0.3-1, 1-3, 3-10, 10-30, 30-100, 100-300, 300-1000, over 1000; switches (Linux) = the thread's context switches across the spin and the probe
+D gap free 0us lines4p: first 180; moved 0; by longest step: 180 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 180 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap free 0us call: first 180; moved 0; by longest step: 180 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 180 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap free 1000us lines4p: first 471; moved 0; by longest step: 200 (n 283), 651 (n 3), NaN (n 0), 461 (n 902), 531 (n 665), 1874 (n 140), 3276 (n 6), NaN (n 0), 2445 (n 1); switches none 471 (n 1989), some 731 (n 11), none with a step over 3 481 (n 1703)
+D gap free 1000us call: first 862; moved 0; by longest step: 321 (n 326), 521 (n 8), NaN (n 0), 862 (n 885), 902 (n 636), 2004 (n 142), 2455 (n 2), NaN (n 0), 4729 (n 1); switches none 862 (n 1991), some 1242 (n 9), none with a step over 3 872 (n 1657)
+D gap free 2000us lines4p: first 551; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 491 (n 770), 601 (n 914), 1994 (n 300), 3086 (n 14), NaN (n 0), 3226 (n 2); switches none 551 (n 1981), some 872 (n 19), none with a step over 3 551 (n 1981)
+D gap free 2000us call: first 1202; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 912 (n 474), 1222 (n 1125), 2525 (n 362), 7495 (n 34), 10360 (n 4), 3156 (n 1); switches none 1202 (n 1980), some 1303 (n 20), none with a step over 3 1202 (n 1980)
+D gap free 5000us lines4p: first 4058; moved 6; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 691 (n 62), 2044 (n 948), 8717 (n 924), 11924 (n 59), 14098 (n 1), 10140 (n 6); switches none 4088 (n 1957), some 3367 (n 43), none with a step over 3 4088 (n 1957)
+D gap free 5000us call: first 2024; moved 2; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 1132 (n 30), 1673 (n 1165), 3567 (n 765), 9018 (n 35), 12084 (n 1), 9669 (n 4); switches none 2014 (n 1964), some 2605 (n 36), none with a step over 3 2014 (n 1964)
+D gap: pinning to CPU 2: true
+D gap pinned 0us lines4p: first 220; moved 0; by longest step: 220 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 220 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap pinned 0us call: first 261; moved 0; by longest step: 261 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 261 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap pinned 1000us lines4p: first 611; moved 0; by longest step: 461 (n 525), 2355 (n 16), NaN (n 0), 561 (n 374), 671 (n 878), 1784 (n 199), 4228 (n 6), 9669 (n 1), 2735 (n 1); switches none 611 (n 1992), some 792 (n 8), none with a step over 3 651 (n 1451)
+D gap pinned 1000us call: first 1052; moved 0; by longest step: 371 (n 376), 1343 (n 11), NaN (n 0), 1012 (n 448), 1092 (n 917), 1383 (n 235), 10501 (n 13), NaN (n 0), NaN (n 0); switches none 1052 (n 1994), some 1102 (n 6), none with a step over 3 1082 (n 1607)
+D gap pinned 2000us lines4p: first 812; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 601 (n 271), 792 (n 1273), 1743 (n 431), 4840 (n 23), NaN (n 0), 2866 (n 2); switches none 802 (n 1987), some 2064 (n 13), none with a step over 3 802 (n 1987)
+D gap pinned 2000us call: first 1202; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 1062 (n 496), 1232 (n 1184), 3297 (n 306), 8637 (n 13), NaN (n 0), 9649 (n 1); switches none 1202 (n 1989), some 1313 (n 11), none with a step over 3 1202 (n 1989)
+D gap pinned 5000us lines4p: first 1603; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 711 (n 140), 1172 (n 1154), 3767 (n 675), 7956 (n 31), NaN (n 0), NaN (n 0); switches none 1603 (n 1977), some 1753 (n 23), none with a step over 3 1603 (n 1977)
+D gap pinned 5000us call: first 1723; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 1172 (n 107), 1483 (n 1120), 2986 (n 734), 9028 (n 36), 23226 (n 1), 8948 (n 2); switches none 1723 (n 1966), some 1723 (n 34), none with a step over 3 1723 (n 1966)
+rc=0
+== zz_d_b r2
+D gap: 3293.7 ticks a microsecond; ns, medians; 2000 spins a cell; each spin's first probe is binned by the spin's longest step between two clock reads, in microseconds: under 0.3, 0.3-1, 1-3, 3-10, 10-30, 30-100, 100-300, 300-1000, over 1000; switches (Linux) = the thread's context switches across the spin and the probe
+D gap free 0us lines4p: first 311; moved 0; by longest step: 311 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 311 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap free 0us call: first 190; moved 0; by longest step: 190 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 190 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap free 1000us lines4p: first 611; moved 0; by longest step: 391 (n 336), 3026 (n 7), NaN (n 0), 551 (n 542), 671 (n 936), 1132 (n 172), 3457 (n 6), NaN (n 0), 10710 (n 1); switches none 611 (n 1993), some 741 (n 7), none with a step over 3 641 (n 1650)
+D gap free 1000us call: first 972; moved 1; by longest step: 321 (n 454), 862 (n 6), NaN (n 0), 952 (n 625), 1062 (n 755), 1403 (n 151), 6262 (n 8), NaN (n 0), 12073 (n 1); switches none 972 (n 1994), some 1763 (n 6), none with a step over 3 1012 (n 1534)
+D gap free 2000us lines4p: first 832; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 611 (n 575), 902 (n 1125), 1974 (n 278), 5711 (n 20), NaN (n 0), 6122 (n 2); switches none 832 (n 1984), some 912 (n 16), none with a step over 3 832 (n 1984)
+D gap free 2000us call: first 1122; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 982 (n 704), 1202 (n 1031), 2104 (n 262), 11762 (n 3), NaN (n 0), NaN (n 0); switches none 1122 (n 1991), some 1152 (n 9), none with a step over 3 1122 (n 1991)
+D gap free 5000us lines4p: first 1403; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 691 (n 245), 1212 (n 1223), 2996 (n 522), 6723 (n 10), NaN (n 0), NaN (n 0); switches none 1403 (n 1973), some 1272 (n 27), none with a step over 3 1403 (n 1973)
+D gap free 5000us call: first 1313; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 1012 (n 293), 1252 (n 1232), 2946 (n 462), 7785 (n 13), NaN (n 0), NaN (n 0); switches none 1313 (n 1976), some 1292 (n 24), none with a step over 3 1313 (n 1976)
+D gap: pinning to CPU 7: true
+D gap pinned 0us lines4p: first 220; moved 0; by longest step: 220 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 220 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap pinned 0us call: first 200; moved 0; by longest step: 200 (n 400), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0), NaN (n 0); switches none 200 (n 400), some NaN (n 0), none with a step over 3 NaN (n 0)
+D gap pinned 1000us lines4p: first 591; moved 0; by longest step: 361 (n 573), 1613 (n 17), NaN (n 0), 511 (n 527), 731 (n 738), 1503 (n 139), 5150 (n 5), NaN (n 0), 1466457 (n 1); switches none 591 (n 1993), some 812 (n 7), none with a step over 3 631 (n 1403)
+D gap pinned 1000us call: first 1242; moved 0; by longest step: 721 (n 564), 1653 (n 22), NaN (n 0), 1082 (n 150), 1373 (n 1001), 2354 (n 255), 9087 (n 8), NaN (n 0), NaN (n 0); switches none 1242 (n 1994), some 1272 (n 6), none with a step over 3 1413 (n 1408)
+D gap pinned 2000us lines4p: first 1683; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 761 (n 142), 1533 (n 1355), 3927 (n 487), 11792 (n 16), NaN (n 0), NaN (n 0); switches none 1683 (n 1988), some 1854 (n 12), none with a step over 3 1683 (n 1988)
+D gap pinned 2000us call: first 2344; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 1102 (n 33), 2034 (n 1299), 7364 (n 648), 12714 (n 20), NaN (n 0), NaN (n 0); switches none 2344 (n 1992), some 3046 (n 8), none with a step over 3 2344 (n 1992)
+D gap pinned 5000us lines4p: first 3376; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 902 (n 110), 2204 (n 971), 7434 (n 889), 17293 (n 28), 16111 (n 1), 1423 (n 1); switches none 3386 (n 1974), some 1753 (n 26), none with a step over 3 3386 (n 1974)
+D gap pinned 5000us call: first 3527; moved 0; by longest step: NaN (n 0), NaN (n 0), NaN (n 0), 1102 (n 209), 1713 (n 892), 10430 (n 859), 15620 (n 40), NaN (n 0), NaN (n 0); switches none 3527 (n 1972), some 3276 (n 28), none with a step over 3 3527 (n 1972)
+rc=0

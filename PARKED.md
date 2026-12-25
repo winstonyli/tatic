@@ -275,7 +275,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   a term called from a thread with room for the floor limit but not for the engine's is compiled and instantiated a
   second time on the engine at the floor limit (a median 0.29 to 0.32 ms a term on Windows and 1.1 to 1.4 under WSL2 as built, on the first call from such a thread, and 0.51 to 0.63 and 1.7 to 1.8 for the first such term of a process, with a second store), and every installed entry of an engine with a limit over the floor keeps its module's
   bytes for that; a call that overflows the
-  floor limit is run twice (83 to 94 ms against 44 to 48 direct at 3 million levels on Windows as built, most of it the fiber's stack, whose pages are faulted in anew each call there); a thread without
+  floor limit is run twice (83 to 94 ms against 44 to 48 direct at 3 million levels on Windows as built, most of it the fiber's stack, whose pages are faulted in and freed at each call there: wasmtime makes and deletes an OS fiber a call on Windows and takes no stack of the caller's); a thread without
   room for the floor limit calls on wasmtime's fiber, 27 to 32 microseconds a call on Windows as built in a burst, about
   three times the interpreter's time for a shallow call (54 to 274 with gaps between calls in the spike, under load), and 0.49 to 0.56 under WSL2. Why parked: by decision (z1 and
   b1, user, 2026-12-24): no thread or fiber of tatic's own, and no overflow of compiled code that ends the process. Trigger: a caller
