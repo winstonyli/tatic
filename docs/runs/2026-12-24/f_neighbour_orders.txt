@@ -1,0 +1,94 @@
+# The gap beside a busy neighbour, arms in three orders with a no-neighbour arm between (session item j2; 2026-12-24), by docs/runs/2026-12-24/scripts/f_run.sh with patches/f_probe.patch on 0c21bd52, release, Windows. Then (session item j3) the sampled profile of the traced thread of e_gap_switches_neighbour.txt's zz_e_d run, tallied by docs/runs/2026-12-24/scripts/f_trace_profile.py.
+== run 2026-12-24-f-win-timed-4: under the CPU lease, 14% load when started, probe on CPU 8, neighbour on 9 (same core) or 10 (three tries before it were refused for load)
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_f_neighbour_orders r1
+F order 0 slot 0 none: 1000us lines4p 4208 (quiet 3897, n 37; late 1); 1000us call 2805 (quiet 1523, n 78; late 1); 5000us lines4p 21019 (quiet NaN, n 0; late 4); 5000us call 10540 (quiet NaN, n 0; late 5); CPU now 8
+F order 0 slot 1 sibling spin: 1000us lines4p 1092 (quiet 801, n 174; late 1); 1000us call 1292 (quiet 852, n 174; late 1); 5000us lines4p 3266 (quiet NaN, n 0; late 4); 5000us call 2815 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 8
+F order 0 slot 2 none: 1000us lines4p 761 (quiet 611, n 241; late 1); 1000us call 791 (quiet 631, n 223; late 1); 5000us lines4p 1944 (quiet NaN, n 0; late 3); 5000us call 1553 (quiet NaN, n 0; late 3); CPU now 8
+F order 0 slot 3 sibling thrash: 1000us lines4p 10399 (quiet 10399, n 222; late 1); 1000us call 5811 (quiet 5320, n 242; late 1); 5000us lines4p 14507 (quiet NaN, n 0; late 3); 5000us call 12263 (quiet NaN, n 0; late 4); neighbour pinned true CPU now 8
+F order 0 slot 4 none: 1000us lines4p 1202 (quiet 691, n 188; late 1); 1000us call 1743 (quiet 1353, n 180; late 1); 5000us lines4p 2515 (quiet NaN, n 0; late 3); 5000us call 1944 (quiet NaN, n 0; late 3); CPU now 8
+F order 0 slot 5 other spin: 1000us lines4p 471 (quiet 200, n 247; late 0); 1000us call 4889 (quiet 1052, n 89; late 1); 5000us lines4p 2495 (quiet NaN, n 0; late 3); 5000us call 2054 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 8
+F order 0 slot 6 none: 1000us lines4p 661 (quiet 531, n 241; late 0); 1000us call 341 (quiet 210, n 248; late 0); 5000us lines4p 2384 (quiet NaN, n 0; late 3); 5000us call 6372 (quiet NaN, n 0; late 3); CPU now 8
+F order 0 slot 7 other thrash: 1000us lines4p 16701 (quiet 18875, n 183; late 1); 1000us call 3537 (quiet 3076, n 193; late 1); 5000us lines4p 19226 (quiet NaN, n 0; late 3); 5000us call 11752 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 8
+F order 0 slot 8 none: 1000us lines4p 1042 (quiet 731, n 238; late 1); 1000us call 842 (quiet 451, n 213; late 1); 5000us lines4p 1733 (quiet NaN, n 0; late 3); 5000us call 2164 (quiet NaN, n 0; late 3); CPU now 8
+F order 1 slot 0 none: 1000us lines4p 621 (quiet 491, n 244; late 0); 1000us call 341 (quiet 200, n 248; late 0); 5000us lines4p 2134 (quiet NaN, n 0; late 3); 5000us call 4388 (quiet NaN, n 0; late 3); CPU now 8
+F order 1 slot 1 other thrash: 1000us lines4p 16080 (quiet 17993, n 104; late 1); 1000us call 4869 (quiet 3256, n 154; late 1); 5000us lines4p 19045 (quiet NaN, n 0; late 3); 5000us call 7865 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 8
+F order 1 slot 2 none: 1000us lines4p 491 (quiet 291, n 242; late 0); 1000us call 481 (quiet 401, n 241; late 0); 5000us lines4p 1643 (quiet NaN, n 0; late 3); 5000us call 5120 (quiet NaN, n 0; late 3); CPU now 8
+F order 1 slot 3 other spin: 1000us lines4p 511 (quiet 200, n 239; late 0); 1000us call 341 (quiet 230, n 256; late 0); 5000us lines4p 1773 (quiet NaN, n 0; late 3); 5000us call 2384 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 8
+F order 1 slot 4 none: 1000us lines4p 902 (quiet 681, n 246; late 1); 1000us call 561 (quiet 441, n 231; late 1); 5000us lines4p 4408 (quiet NaN, n 0; late 3); 5000us call 8346 (quiet NaN, n 0; late 4); CPU now 8
+F order 1 slot 5 sibling thrash: 1000us lines4p 11261 (quiet 11521, n 189; late 1); 1000us call 8045 (quiet 7013, n 223; late 1); 5000us lines4p 13205 (quiet NaN, n 0; late 3); 5000us call 10630 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 8
+F order 1 slot 6 none: 1000us lines4p 451 (quiet 190, n 248; late 0); 1000us call 531 (quiet 291, n 237; late 0); 5000us lines4p 2915 (quiet NaN, n 0; late 3); 5000us call 9949 (quiet NaN, n 0; late 3); CPU now 8
+F order 1 slot 7 sibling spin: 1000us lines4p 962 (quiet 781, n 236; late 1); 1000us call 771 (quiet 701, n 254; late 1); 5000us lines4p 5470 (quiet NaN, n 0; late 3); 5000us call 3446 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 8
+F order 1 slot 8 none: 1000us lines4p 4238 (quiet 3907, n 13; late 1); 1000us call 2224 (quiet 1443, n 3; late 1); 5000us lines4p 16831 (quiet NaN, n 0; late 4); 5000us call 12092 (quiet NaN, n 0; late 5); CPU now 8
+F order 2 slot 0 none: 1000us lines4p 5480 (quiet 2595, n 24; late 1); 1000us call 5380 (quiet 2044, n 67; late 2); 5000us lines4p 12754 (quiet NaN, n 0; late 4); 5000us call 8305 (quiet NaN, n 0; late 4); CPU now 8
+F order 2 slot 1 sibling thrash: 1000us lines4p 11732 (quiet 11862, n 120; late 1); 1000us call 7494 (quiet 6362, n 173; late 1); 5000us lines4p 16150 (quiet NaN, n 0; late 4); 5000us call 12433 (quiet NaN, n 0; late 5); neighbour pinned true CPU now 8
+F order 2 slot 2 none: 1000us lines4p 1603 (quiet 1162, n 123; late 1); 1000us call 1373 (quiet 1192, n 195; late 1); 5000us lines4p 8175 (quiet NaN, n 0; late 4); 5000us call 6422 (quiet NaN, n 0; late 4); CPU now 8
+F order 2 slot 3 other thrash: 1000us lines4p 18915 (quiet 22372, n 125; late 1); 1000us call 5029 (quiet 3877, n 117; late 1); 5000us lines4p 23263 (quiet NaN, n 0; late 4); 5000us call 13585 (quiet NaN, n 0; late 4); neighbour pinned true CPU now 8
+F order 2 slot 4 none: 1000us lines4p 3076 (quiet 2334, n 166; late 1); 1000us call 3617 (quiet 2455, n 145; late 1); 5000us lines4p 25527 (quiet NaN, n 0; late 5); 5000us call 14357 (quiet NaN, n 0; late 5); CPU now 8
+F order 2 slot 5 sibling spin: 1000us lines4p 3436 (quiet 2344, n 103; late 1); 1000us call 5651 (quiet 2194, n 38; late 2); 5000us lines4p 17152 (quiet NaN, n 0; late 5); 5000us call 7253 (quiet NaN, n 0; late 4); neighbour pinned true CPU now 8
+F order 2 slot 6 none: 1000us lines4p 3557 (quiet 2715, n 153; late 1); 1000us call 2334 (quiet 1463, n 153; late 1); 5000us lines4p 19336 (quiet NaN, n 0; late 4); 5000us call 11141 (quiet NaN, n 0; late 5); CPU now 8
+F order 2 slot 7 other spin: 1000us lines4p 3817 (quiet 3246, n 43; late 1); 1000us call 2344 (quiet 1463, n 121; late 1); 5000us lines4p 17963 (quiet NaN, n 0; late 4); 5000us call 12103 (quiet NaN, n 0; late 5); neighbour pinned true CPU now 8
+F order 2 slot 8 none: 1000us lines4p 4558 (quiet 2855, n 129; late 1); 1000us call 2134 (quiet 1483, n 162; late 1); 5000us lines4p 20558 (quiet NaN, n 0; late 4); 5000us call 9888 (quiet NaN, n 0; late 4); CPU now 8
+rc=0
+== run 2026-12-24-f-win-loaded: no lease, 27% load when started, F_CPUS=4,5,6
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_f_neighbour_orders r1
+F order 0 slot 0 none: 1000us lines4p 5520 (quiet 4498, n 98; late 1); 1000us call 3396 (quiet NaN, n 0; late 1); 5000us lines4p 19616 (quiet NaN, n 0; late 4); 5000us call 11161 (quiet NaN, n 0; late 3); CPU now 4
+F order 0 slot 1 sibling spin: 1000us lines4p 1032 (quiet 822, n 205; late 1); 1000us call 1242 (quiet 992, n 200; late 1); 5000us lines4p 7374 (quiet NaN, n 0; late 4); 5000us call 8275 (quiet NaN, n 0; late 4); neighbour pinned true CPU now 4
+F order 0 slot 2 none: 1000us lines4p 8426 (quiet 3907, n 17; late 6); 1000us call 7123 (quiet 2825, n 53; late 5); 5000us lines4p 20819 (quiet NaN, n 0; late 3); 5000us call 11962 (quiet NaN, n 0; late 3); CPU now 4
+F order 0 slot 3 sibling thrash: 1000us lines4p 10660 (quiet 10970, n 71; late 1); 1000us call 9027 (quiet 8255, n 227; late 1); 5000us lines4p 14166 (quiet NaN, n 0; late 3); 5000us call 13605 (quiet NaN, n 0; late 4); neighbour pinned true CPU now 4
+F order 0 slot 4 none: 1000us lines4p 3947 (quiet 3557, n 147; late 1); 1000us call 3016 (quiet 2755, n 193; late 1); 5000us lines4p 22412 (quiet NaN, n 0; late 3); 5000us call 12463 (quiet NaN, n 0; late 3); CPU now 4
+F order 0 slot 5 other spin: 1000us lines4p 4027 (quiet 3737, n 190; late 1); 1000us call 3577 (quiet 3186, n 165; late 1); 5000us lines4p 22993 (quiet NaN, n 0; late 3); 5000us call 11892 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 4
+F order 0 slot 6 none: 1000us lines4p 3887 (quiet 3426, n 185; late 1); 1000us call 4368 (quiet 3607, n 156; late 1); 5000us lines4p 21670 (quiet NaN, n 0; late 3); 5000us call 11491 (quiet NaN, n 0; late 3); CPU now 4
+F order 0 slot 7 other thrash: 1000us lines4p 21300 (quiet 19837, n 60; late 1); 1000us call 8606 (quiet 7885, n 62; late 1); 5000us lines4p 24976 (quiet NaN, n 0; late 3); 5000us call 14647 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 4
+F order 0 slot 8 none: 1000us lines4p 3426 (quiet 2935, n 182; late 1); 1000us call 3136 (quiet 2685, n 180; late 1); 5000us lines4p 20318 (quiet NaN, n 0; late 3); 5000us call 11842 (quiet NaN, n 0; late 3); CPU now 4
+F order 1 slot 0 none: 1000us lines4p 4448 (quiet 4128, n 195; late 1); 1000us call 3156 (quiet 2735, n 193; late 1); 5000us lines4p 22121 (quiet NaN, n 0; late 3); 5000us call 13295 (quiet NaN, n 0; late 3); CPU now 4
+F order 1 slot 1 other thrash: 1000us lines4p 22081 (quiet 19697, n 3; late 1); 1000us call 8536 (quiet 7354, n 67; late 1); 5000us lines4p 31028 (quiet NaN, n 0; late 4); 5000us call 22812 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 4
+F order 1 slot 2 none: 1000us lines4p 5099 (quiet 4709, n 124; late 1); 1000us call 4528 (quiet 3917, n 172; late 1); 5000us lines4p 25568 (quiet NaN, n 0; late 4); 5000us call 18054 (quiet NaN, n 0; late 6); CPU now 4
+F order 1 slot 3 other spin: 1000us lines4p 4889 (quiet 3937, n 101; late 1); 1000us call 3887 (quiet 3296, n 136; late 1); 5000us lines4p 21891 (quiet NaN, n 0; late 4); 5000us call 12062 (quiet NaN, n 0; late 4); neighbour pinned true CPU now 4
+F order 1 slot 4 none: 1000us lines4p 3917 (quiet 2394, n 1; late 1); 1000us call 5089 (quiet 5370, n 52; late 1); 5000us lines4p 38982 (quiet NaN, n 0; late 4); 5000us call 22582 (quiet NaN, n 0; late 4); CPU now 4
+F order 1 slot 5 sibling thrash: 1000us lines4p 21169 (quiet 21961, n 173; late 1); 1000us call 12894 (quiet 11561, n 182; late 1); 5000us lines4p 43982 (quiet NaN, n 0; late 4); 5000us call 29515 (quiet NaN, n 0; late 5); neighbour pinned true CPU now 4
+F order 1 slot 6 none: 1000us lines4p 4689 (quiet 3747, n 112; late 1); 1000us call 6682 (quiet 4368, n 84; late 1); 5000us lines4p 26990 (quiet NaN, n 0; late 3); 5000us call 19837 (quiet NaN, n 0; late 3); CPU now 4
+F order 1 slot 7 sibling spin: 1000us lines4p 1623 (quiet 1302, n 152; late 1); 1000us call 2074 (quiet 1793, n 209; late 1); 5000us lines4p 7013 (quiet NaN, n 0; late 4); 5000us call 6362 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 4
+F order 1 slot 8 none: 1000us lines4p 3607 (quiet 3216, n 160; late 1); 1000us call 3476 (quiet 3146, n 173; late 1); 5000us lines4p 21861 (quiet NaN, n 0; late 3); 5000us call 12483 (quiet NaN, n 0; late 3); CPU now 4
+F order 2 slot 0 none: 1000us lines4p 3527 (quiet 2955, n 149; late 1); 1000us call 3296 (quiet 2925, n 157; late 1); 5000us lines4p 22121 (quiet NaN, n 0; late 3); 5000us call 12603 (quiet NaN, n 0; late 3); CPU now 4
+F order 2 slot 1 sibling thrash: 1000us lines4p 16210 (quiet 15709, n 168; late 1); 1000us call 11842 (quiet 10289, n 196; late 1); 5000us lines4p 38562 (quiet NaN, n 0; late 4); 5000us call 22432 (quiet NaN, n 0; late 4); neighbour pinned true CPU now 4
+F order 2 slot 2 none: 1000us lines4p 4679 (quiet 3947, n 98; late 1); 1000us call 4158 (quiet 3366, n 145; late 1); 5000us lines4p 33843 (quiet NaN, n 0; late 4); 5000us call 19126 (quiet NaN, n 0; late 4); CPU now 4
+F order 2 slot 3 other thrash: 1000us lines4p 27912 (quiet 23654, n 45; late 1); 1000us call 12343 (quiet 7885, n 65; late 1); 5000us lines4p 42749 (quiet NaN, n 0; late 3); 5000us call 24355 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 4
+F order 2 slot 4 none: 1000us lines4p 5751 (quiet 4308, n 137; late 1); 1000us call 4448 (quiet 3226, n 135; late 1); 5000us lines4p 37480 (quiet NaN, n 0; late 4); 5000us call 17933 (quiet NaN, n 0; late 4); CPU now 4
+F order 2 slot 5 sibling spin: 1000us lines4p 1393 (quiet 1102, n 194; late 1); 1000us call 1312 (quiet 1072, n 213; late 1); 5000us lines4p 7554 (quiet NaN, n 0; late 4); 5000us call 5550 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 4
+F order 2 slot 6 none: 1000us lines4p 7203 (quiet 4248, n 93; late 1); 1000us call 3607 (quiet 2475, n 138; late 1); 5000us lines4p 24045 (quiet NaN, n 0; late 4); 5000us call 19166 (quiet NaN, n 0; late 4); CPU now 4
+F order 2 slot 7 other spin: 1000us lines4p 3497 (quiet NaN, n 0; late 1); 1000us call 3877 (quiet NaN, n 0; late 1); 5000us lines4p 23684 (quiet NaN, n 0; late 4); 5000us call 11311 (quiet NaN, n 0; late 3); neighbour pinned true CPU now 4
+F order 2 slot 8 none: 1000us lines4p 3306 (quiet 3096, n 182; late 1); 1000us call 3547 (quiet 2635, n 163; late 1); 5000us lines4p 22462 (quiet NaN, n 0; late 3); 5000us call 11862 (quiet NaN, n 0; late 3); CPU now 4
+rc=0
+== sampled profile (1 kHz) of thread 92620 in the zz_e_d trace, the test's 19.26 s
+samples of the thread on CPU 4 in the window 9403 of 9516
+by image [('probe.exe', 9228), ('ntoskrnl.exe', 149), ('vcruntime140.dll', 14), ('"Unknown"', 9), ('amdppm.sys', 2), ('storport.sys', 1)]
+not in probe.exe: 175
+  20 ntoskrnl.exe!KiDpcInterrupt
+  17 ntoskrnl.exe!SwapContext
+  14 ntoskrnl.exe!KiInterruptSubDispatchNoLockNoEtw
+  7 ntoskrnl.exe!KeClockInterruptNotify
+  7 ntoskrnl.exe!KiUpdateSpeculationControl
+  7 ntoskrnl.exe!KiCaptureTotalCyclesCurrentThread
+  6 ntoskrnl.exe!KiAbProcessPostContextSwitch
+  6 ntoskrnl.exe!KiAbProcessPreContextSwitch
+  6 ntoskrnl.exe!RtlpLookupFunctionEntryForStackWalks
+  6 ntoskrnl.exe!RtlpUnwindPrologue
+  5 ntoskrnl.exe!EtwpLogContextSwapEvent
+  4 ntoskrnl.exe!KiDispatchInterrupt
+  4 ntoskrnl.exe!EtwpReserveTraceBuffer
+  3 vcruntime140.dll!0x00007ffd5698ade0
+  3 vcruntime140.dll!0x00007ffd5698af42
+  3 ntoskrnl.exe!RtlpLookupUserFunctionTableInverted
+  2 "Unknown"!0x00000265a3ba1001
+  2 ntoskrnl.exe!KeQueryCurrentStackInformationEx
+  2 "Unknown"!0x00000265a3ba1061
+  2 ntoskrnl.exe!HalpInterruptSendIpi
+  2 ntoskrnl.exe!KiShouldPreemptionBeDeferred
+  2 ntoskrnl.exe!PpmPerfSnapDeliveredPerformance
+  2 vcruntime140.dll!0x00007ffd5698b07c
+  2 ntoskrnl.exe!KiUpdateRunTime
+  2 ntoskrnl.exe!KiCallInterruptServiceRoutine
