@@ -1,0 +1,495 @@
+The fiber at depth and what a gap costs, by pages and by CPU (docs/runs/2026-12-24/scripts/c_run.sh, patches/c_probe.patch on dc3d8f84), release. Four runs, each file whole.
+
+##### run 2026-12-24-c-win-release: cpu 22%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_c_a r1
+C depth: faults are page faults of the whole process during the call (Windows: all kinds; Linux: minor); 8 calls an arm at each depth
+C depth 30000 direct on one thread (room large): first 327.4µs with 117 faults; the 7 after it: best 73.3µs, median 74.7µs, faults 0..0
+C depth 30000 direct, a new thread each call: first 432.1µs with 117 faults; the 7 after it: best 388.9µs, median 419.5µs, faults 117..118
+C depth 30000 on the fiber (room fiber): first 586.3µs with 126 faults; the 7 after it: best 372.5µs, median 428.4µs, faults 119..120
+C depth 300000 direct on one thread (room large): first 6.0842ms with 1174 faults; the 7 after it: best 1.9358ms, median 2.3478ms, faults 0..0
+C depth 300000 direct, a new thread each call: first 6.4357ms with 1174 faults; the 7 after it: best 4.9413ms, median 6.1013ms, faults 1174..1174
+C depth 300000 on the fiber (room fiber): first 6.0529ms with 1177 faults; the 7 after it: best 5.0644ms, median 5.8407ms, faults 1176..1176
+C depth 1000000 direct on one thread (room large): first 22.3211ms with 3913 faults; the 7 after it: best 8.9637ms, median 11.4375ms, faults 0..0
+C depth 1000000 direct, a new thread each call: first 18.9276ms with 3913 faults; the 7 after it: best 19.442ms, median 20.4943ms, faults 3913..3914
+C depth 1000000 on the fiber (room fiber): first 23.2376ms with 3916 faults; the 7 after it: best 21.3342ms, median 23.0903ms, faults 3916..3917
+C depth 3000000 direct on one thread (room large): first 63.8083ms with 11741 faults; the 7 after it: best 33.3899ms, median 38.305ms, faults 0..0
+C depth 3000000 direct, a new thread each call: first 59.4056ms with 11740 faults; the 7 after it: best 58.8911ms, median 60.9338ms, faults 11740..11741
+C depth 3000000 on the fiber (room fiber): first 64.1538ms with 11745 faults; the 7 after it: best 61.372ms, median 65.4041ms, faults 11744..11744
+rc=0
+== zz_c_a r2
+C depth: faults are page faults of the whole process during the call (Windows: all kinds; Linux: minor); 8 calls an arm at each depth
+C depth 30000 direct on one thread (room large): first 531.9µs with 117 faults; the 7 after it: best 84.7µs, median 85.9µs, faults 0..0
+C depth 30000 direct, a new thread each call: first 411µs with 117 faults; the 7 after it: best 291.7µs, median 395.3µs, faults 117..117
+C depth 30000 on the fiber (room fiber): first 402.2µs with 126 faults; the 7 after it: best 350.7µs, median 386.9µs, faults 119..120
+C depth 300000 direct on one thread (room large): first 6.1091ms with 1174 faults; the 7 after it: best 1.4467ms, median 2.2393ms, faults 0..0
+C depth 300000 direct, a new thread each call: first 5.0469ms with 1174 faults; the 7 after it: best 4.2478ms, median 5.3631ms, faults 1173..1174
+C depth 300000 on the fiber (room fiber): first 6.1667ms with 1177 faults; the 7 after it: best 4.5223ms, median 5.3517ms, faults 1176..1176
+C depth 1000000 direct on one thread (room large): first 19.9682ms with 3913 faults; the 7 after it: best 9.8258ms, median 10.7011ms, faults 0..0
+C depth 1000000 direct, a new thread each call: first 19.1289ms with 3913 faults; the 7 after it: best 15.9187ms, median 18.9128ms, faults 3913..3914
+C depth 1000000 on the fiber (room fiber): first 21.6482ms with 3917 faults; the 7 after it: best 19.8316ms, median 20.5765ms, faults 3916..3917
+C depth 3000000 direct on one thread (room large): first 59.9225ms with 11741 faults; the 7 after it: best 32.8443ms, median 34.0298ms, faults 0..0
+C depth 3000000 direct, a new thread each call: first 60.8584ms with 11740 faults; the 7 after it: best 57.9617ms, median 60.1004ms, faults 11740..11741
+C depth 3000000 on the fiber (room fiber): first 69.6802ms with 11744 faults; the 7 after it: best 61.5894ms, median 66.9412ms, faults 11744..11744
+rc=0
+== zz_c_b r1
+C gap: 3293.9 ticks a microsecond; ns, median (10th..90th centile) of 400; each probe is 256 dependent reads of 256 cache lines, laid in 4 pages, 64 pages, 256 pages, and 256 page offsets of a region asked as one huge page (Linux; elsewhere a second small-page region); call = one compiled call of depth i mod 50 on a thread with room; first = straight after the gap, second = straight after the first; by gap: quiet = no clock read of the spin over 0.3 us late, blip = some over 0.3 but none over 3, late = some over 3
+C gap spin 0us lines4p: first 301 (271..341) second 311; first by gap: quiet 301 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us lines64p: first 1072 (982..1132) second 1122; first by gap: quiet 1072 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us lines256p: first 1873 (1623..2104) second 1944; first by gap: quiet 1873 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us huge256p: first 1984 (1773..2214) second 2094; first by gap: quiet 1984 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us call: first 351 (250..421) second 341; first by gap: quiet 351 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 100us lines4p: first 932 (361..1543) second 371; first by gap: quiet 902 (n 337), blip 1082 (n 26), late 1232 (n 37)
+C gap spin 100us lines64p: first 1543 (1162..2485) second 1182; first by gap: quiet 1473 (n 336), blip 1813 (n 25), late 3036 (n 39)
+C gap spin 100us lines256p: first 3607 (2845..4869) second 2535; first by gap: quiet 3517 (n 341), blip 3877 (n 16), late 5791 (n 43)
+C gap spin 100us huge256p: first 3737 (3076..4548) second 2805; first by gap: quiet 3717 (n 354), blip 3737 (n 18), late 4468 (n 28)
+C gap spin 100us call: first 651 (391..1102) second 331; first by gap: quiet 631 (n 360), blip 922 (n 15), late 892 (n 25)
+C gap spin 300us lines4p: first 2164 (852..3617) second 481; first by gap: quiet 1904 (n 256), blip 2284 (n 59), late 2835 (n 85)
+C gap spin 300us lines64p: first 2795 (1463..5300) second 1202; first by gap: quiet 2515 (n 269), blip 2835 (n 47), late 3947 (n 84)
+C gap spin 300us lines256p: first 4358 (1793..7183) second 2605; first by gap: quiet 4228 (n 256), blip 4699 (n 64), late 4929 (n 80)
+C gap spin 300us huge256p: first 4278 (2014..7875) second 2605; first by gap: quiet 4118 (n 267), blip 4739 (n 57), late 5530 (n 76)
+C gap spin 300us call: first 1363 (721..3266) second 361; first by gap: quiet 1192 (n 248), blip 1683 (n 57), late 2054 (n 95)
+C gap spin 1000us lines4p: first 8636 (2695..17973) second 1012; first by gap: quiet 4629 (n 54), blip 7905 (n 69), late 9918 (n 277)
+C gap spin 1000us lines64p: first 12674 (3877..21490) second 1573; first by gap: quiet 11281 (n 94), blip 12904 (n 72), late 13215 (n 234)
+C gap spin 1000us lines256p: first 9838 (5490..18765) second 3036; first by gap: quiet 8315 (n 109), blip 11431 (n 62), late 10580 (n 229)
+C gap spin 1000us huge256p: first 7564 (3136..13014) second 2715; first by gap: quiet 6252 (n 96), blip 7294 (n 65), late 7945 (n 239)
+C gap spin 1000us call: first 3827 (701..7474) second 341; first by gap: quiet 1873 (n 113), blip 4528 (n 54), late 4408 (n 233)
+C gap spin 2000us lines4p: first 14647 (4128..27421) second 1262; first by gap: quiet NaN (n 0), blip NaN (n 0), late 14647 (n 400)
+C gap spin 2000us lines64p: first 23353 (6382..36488) second 2054; first by gap: quiet NaN (n 0), blip NaN (n 0), late 23353 (n 400)
+C gap spin 2000us lines256p: first 16451 (5240..28503) second 3747; first by gap: quiet NaN (n 0), blip NaN (n 0), late 16451 (n 400)
+C gap spin 2000us huge256p: first 17603 (4749..29665) second 3547; first by gap: quiet NaN (n 0), blip NaN (n 0), late 17603 (n 400)
+C gap spin 2000us call: first 7674 (1623..10930) second 401; first by gap: quiet NaN (n 0), blip NaN (n 0), late 7674 (n 400)
+C gap spin 5000us lines4p: first 17092 (5009..22342) second 1533; first by gap: quiet NaN (n 0), blip 1894 (n 1), late 17112 (n 399)
+C gap spin 5000us lines64p: first 22883 (5150..31909) second 2174; first by gap: quiet NaN (n 0), blip NaN (n 0), late 22883 (n 400)
+C gap spin 5000us lines256p: first 8145 (2565..21420) second 2845; first by gap: quiet NaN (n 0), blip 2715 (n 2), late 8205 (n 398)
+C gap spin 5000us huge256p: first 4939 (2194..13094) second 2615; first by gap: quiet NaN (n 0), blip 2184 (n 6), late 4969 (n 394)
+C gap spin 5000us call: first 2284 (421..6853) second 230; first by gap: quiet NaN (n 0), blip 331 (n 9), late 2364 (n 391)
+C gap sleep 100us lines4p: first 932 (661..3086) second 411; first by gap: quiet 932 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us lines64p: first 1563 (962..3627) second 1192; first by gap: quiet 1563 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us lines256p: first 3486 (2795..4679) second 2374; first by gap: quiet 3486 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us huge256p: first 3627 (2885..4518) second 2214; first by gap: quiet 3627 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us call: first 631 (411..2715) second 271; first by gap: quiet 631 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines4p: first 932 (711..2915) second 441; first by gap: quiet 932 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines64p: first 1563 (1042..3627) second 1212; first by gap: quiet 1563 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines256p: first 3426 (2825..4579) second 2374; first by gap: quiet 3426 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us huge256p: first 3607 (2865..4689) second 2174; first by gap: quiet 3607 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us call: first 641 (421..2605) second 260; first by gap: quiet 641 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines4p: first 2254 (942..3557) second 481; first by gap: quiet 2254 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines64p: first 2615 (1383..4258) second 1322; first by gap: quiet 2615 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines256p: first 4398 (3486..6442) second 2545; first by gap: quiet 4398 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us huge256p: first 5580 (4268..8856) second 2595; first by gap: quiet 5580 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us call: first 2765 (2314..3917) second 391; first by gap: quiet 2765 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines4p: first 4769 (2885..10189) second 741; first by gap: quiet 4769 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines64p: first 5580 (4058..12583) second 1182; first by gap: quiet 5580 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines256p: first 5721 (4769..9928) second 2775; first by gap: quiet 5721 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us huge256p: first 6041 (4819..10680) second 2515; first by gap: quiet 6041 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us call: first 3476 (2765..5009) second 381; first by gap: quiet 3476 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines4p: first 11020 (6592..19406) second 1052; first by gap: quiet 11020 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines64p: first 19727 (5911..29585) second 2124; first by gap: quiet 19727 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines256p: first 25998 (13756..34164) second 4138; first by gap: quiet 25998 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us huge256p: first 23013 (10359..37630) second 3547; first by gap: quiet 23013 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us call: first 3807 (2605..8937) second 401; first by gap: quiet 3807 (n 400), blip NaN (n 0), late NaN (n 0)
+rc=0
+== zz_c_b r2
+C gap: 3293.9 ticks a microsecond; ns, median (10th..90th centile) of 400; each probe is 256 dependent reads of 256 cache lines, laid in 4 pages, 64 pages, 256 pages, and 256 page offsets of a region asked as one huge page (Linux; elsewhere a second small-page region); call = one compiled call of depth i mod 50 on a thread with room; first = straight after the gap, second = straight after the first; by gap: quiet = no clock read of the spin over 0.3 us late, blip = some over 0.3 but none over 3, late = some over 3
+C gap spin 0us lines4p: first 291 (250..331) second 291; first by gap: quiet 291 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us lines64p: first 1342 (1162..1483) second 1443; first by gap: quiet 1342 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us lines256p: first 1663 (1202..2595) second 1964; first by gap: quiet 1663 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us huge256p: first 1553 (1062..2224) second 1703; first by gap: quiet 1553 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us call: first 301 (220..371) second 301; first by gap: quiet 301 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 100us lines4p: first 771 (210..1252) second 341; first by gap: quiet 761 (n 365), blip 862 (n 9), late 972 (n 26)
+C gap spin 100us lines64p: first 1052 (781..1503) second 992; first by gap: quiet 1032 (n 356), blip 1222 (n 17), late 1843 (n 27)
+C gap spin 100us lines256p: first 3146 (2435..4007) second 2515; first by gap: quiet 3116 (n 349), blip 3316 (n 25), late 4348 (n 26)
+C gap spin 100us huge256p: first 2855 (1342..4058) second 2104; first by gap: quiet 2785 (n 346), blip 3186 (n 27), late 3997 (n 27)
+C gap spin 100us call: first 421 (190..731) second 250; first by gap: quiet 391 (n 366), blip 481 (n 3), late 571 (n 31)
+C gap spin 300us lines4p: first 1072 (701..1603) second 391; first by gap: quiet 1032 (n 304), blip 1042 (n 14), late 1342 (n 82)
+C gap spin 300us lines64p: first 1403 (791..2915) second 972; first by gap: quiet 1332 (n 306), blip 1403 (n 17), late 1934 (n 77)
+C gap spin 300us lines256p: first 2605 (1102..3517) second 1843; first by gap: quiet 2575 (n 315), blip 1713 (n 15), late 3426 (n 70)
+C gap spin 300us huge256p: first 2555 (1012..3967) second 1713; first by gap: quiet 2495 (n 295), blip 2755 (n 31), late 3446 (n 74)
+C gap spin 300us call: first 982 (301..2585) second 260; first by gap: quiet 852 (n 278), blip 1292 (n 28), late 1763 (n 94)
+C gap spin 1000us lines4p: first 3527 (2014..11181) second 571; first by gap: quiet 2976 (n 73), blip 3497 (n 40), late 3867 (n 287)
+C gap spin 1000us lines64p: first 3827 (1022..12313) second 1182; first by gap: quiet 1984 (n 90), blip 4919 (n 29), late 4328 (n 281)
+C gap spin 1000us lines256p: first 3316 (1553..5500) second 2234; first by gap: quiet 2284 (n 117), blip 1803 (n 45), late 3737 (n 238)
+C gap spin 1000us huge256p: first 3406 (1523..6242) second 1944; first by gap: quiet 3016 (n 117), blip 1944 (n 48), late 3807 (n 235)
+C gap spin 1000us call: first 591 (260..2304) second 230; first by gap: quiet 491 (n 128), blip 441 (n 51), late 902 (n 221)
+C gap spin 2000us lines4p: first 1533 (521..3026) second 351; first by gap: quiet NaN (n 0), blip 561 (n 35), late 1763 (n 365)
+C gap spin 2000us lines64p: first 2935 (791..5711) second 982; first by gap: quiet NaN (n 0), blip 862 (n 26), late 2996 (n 374)
+C gap spin 2000us lines256p: first 3597 (1623..5951) second 2204; first by gap: quiet NaN (n 0), blip 1663 (n 48), late 3827 (n 352)
+C gap spin 2000us huge256p: first 3667 (1733..7805) second 2024; first by gap: quiet NaN (n 0), blip 1663 (n 42), late 3877 (n 358)
+C gap spin 2000us call: first 781 (271..3186) second 200; first by gap: quiet NaN (n 0), blip 301 (n 107), late 1322 (n 293)
+C gap spin 5000us lines4p: first 1663 (521..4669) second 391; first by gap: quiet NaN (n 0), blip 501 (n 39), late 1954 (n 361)
+C gap spin 5000us lines64p: first 3066 (681..13375) second 1142; first by gap: quiet NaN (n 0), blip 671 (n 31), late 3436 (n 369)
+C gap spin 5000us lines256p: first 3767 (1984..14407) second 2114; first by gap: quiet NaN (n 0), blip 1623 (n 29), late 4068 (n 371)
+C gap spin 5000us huge256p: first 3787 (1944..11421) second 1974; first by gap: quiet NaN (n 0), blip 1743 (n 17), late 3977 (n 383)
+C gap spin 5000us call: first 2014 (481..5450) second 210; first by gap: quiet NaN (n 0), blip 321 (n 22), late 2104 (n 378)
+C gap sleep 100us lines4p: first 842 (591..2885) second 411; first by gap: quiet 842 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us lines64p: first 1202 (822..3466) second 1162; first by gap: quiet 1202 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us lines256p: first 3076 (2505..4358) second 2354; first by gap: quiet 3076 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us huge256p: first 2986 (2655..4599) second 2054; first by gap: quiet 2986 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us call: first 571 (401..2575) second 260; first by gap: quiet 571 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines4p: first 1022 (621..2795) second 411; first by gap: quiet 1022 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines64p: first 1232 (812..3296) second 1172; first by gap: quiet 1232 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines256p: first 3306 (2575..4498) second 2404; first by gap: quiet 3306 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us huge256p: first 2966 (2374..4669) second 2104; first by gap: quiet 2966 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us call: first 601 (411..2755) second 281; first by gap: quiet 601 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines4p: first 2585 (982..3727) second 571; first by gap: quiet 2585 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines64p: first 3126 (1292..5951) second 1353; first by gap: quiet 3126 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines256p: first 4238 (3246..6783) second 2505; first by gap: quiet 4238 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us huge256p: first 4218 (3136..5630) second 2505; first by gap: quiet 4218 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us call: first 2665 (681..3577) second 321; first by gap: quiet 2665 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines4p: first 2785 (1132..12273) second 631; first by gap: quiet 2785 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines64p: first 5009 (3547..9969) second 1182; first by gap: quiet 5009 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines256p: first 6372 (4528..12924) second 2755; first by gap: quiet 6372 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us huge256p: first 6843 (5170..11451) second 2435; first by gap: quiet 6843 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us call: first 3937 (2364..7123) second 371; first by gap: quiet 3937 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines4p: first 16120 (6382..23995) second 1312; first by gap: quiet 16120 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines64p: first 14998 (4478..32971) second 1803; first by gap: quiet 14998 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines256p: first 11331 (5180..34865) second 3326; first by gap: quiet 11331 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us huge256p: first 19126 (8205..29535) second 3096; first by gap: quiet 19126 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us call: first 7494 (3687..11271) second 371; first by gap: quiet 7494 (n 400), blip NaN (n 0), late NaN (n 0)
+rc=0
+
+##### run 2026-12-24-c-wsl-release: cpu 84%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, memory cap 12 GB
+Linux 6.18.58.1-microsoft-standard-WSL2
+rustc 1.97.0-nightly (f53b654a8 2026-04-30)
+== zz_c_a r1
+C depth: faults are page faults of the whole process during the call (Windows: all kinds; Linux: minor); 8 calls an arm at each depth
+C depth 30000 direct on one thread (room large): first 720.807µs with 117 faults; the 7 after it: best 96.885µs, median 97.787µs, faults 0..0
+C depth 30000 direct, a new thread each call: first 648.96µs with 117 faults; the 7 after it: best 331.022µs, median 460.73µs, faults 117..117
+C depth 30000 on the fiber (room fiber): first 583.314µs with 119 faults; the 7 after it: best 95.873µs, median 100.763µs, faults 0..0
+C depth 300000 direct on one thread (room large): first 5.946635ms with 1172 faults; the 7 after it: best 2.67489ms, median 3.101679ms, faults 0..0
+C depth 300000 direct, a new thread each call: first 6.638862ms with 1172 faults; the 7 after it: best 4.844554ms, median 6.255038ms, faults 1172..1172
+C depth 300000 on the fiber (room fiber): first 5.635545ms with 1056 faults; the 7 after it: best 2.091234ms, median 3.608663ms, faults 0..0
+C depth 1000000 direct on one thread (room large): first 33.532404ms with 3906 faults; the 7 after it: best 14.513413ms, median 15.319494ms, faults 0..0
+C depth 1000000 direct, a new thread each call: first 23.639847ms with 3906 faults; the 7 after it: best 22.219244ms, median 22.96643ms, faults 3906..3906
+C depth 1000000 on the fiber (room fiber): first 22.776788ms with 2735 faults; the 7 after it: best 15.581765ms, median 16.109182ms, faults 0..0
+C depth 3000000 direct on one thread (room large): first 72.185049ms with 11719 faults; the 7 after it: best 46.865453ms, median 54.756567ms, faults 0..0
+C depth 3000000 direct, a new thread each call: first 93.646178ms with 11720 faults; the 7 after it: best 68.929304ms, median 75.89046ms, faults 11719..11721
+C depth 3000000 on the fiber (room fiber): first 89.325399ms with 7814 faults; the 7 after it: best 55.552993ms, median 61.574317ms, faults 0..0
+rc=0
+== zz_c_a r2
+C depth: faults are page faults of the whole process during the call (Windows: all kinds; Linux: minor); 8 calls an arm at each depth
+C depth 30000 direct on one thread (room large): first 384.914µs with 117 faults; the 7 after it: best 80.988µs, median 82.451µs, faults 0..0
+C depth 30000 direct, a new thread each call: first 447.048µs with 117 faults; the 7 after it: best 325.005µs, median 498.932µs, faults 117..117
+C depth 30000 on the fiber (room fiber): first 551.659µs with 120 faults; the 7 after it: best 70.279µs, median 71.771µs, faults 0..0
+C depth 300000 direct on one thread (room large): first 4.47155ms with 1172 faults; the 7 after it: best 1.388109ms, median 3.466762ms, faults 0..0
+C depth 300000 direct, a new thread each call: first 6.340057ms with 1172 faults; the 7 after it: best 4.03421ms, median 5.321605ms, faults 1172..1172
+C depth 300000 on the fiber (room fiber): first 3.5209ms with 1056 faults; the 7 after it: best 1.468577ms, median 2.499082ms, faults 0..0
+C depth 1000000 direct on one thread (room large): first 20.865149ms with 3906 faults; the 7 after it: best 13.273981ms, median 16.430706ms, faults 0..0
+C depth 1000000 direct, a new thread each call: first 20.961083ms with 3906 faults; the 7 after it: best 15.42557ms, median 17.396808ms, faults 3906..3906
+C depth 1000000 on the fiber (room fiber): first 19.184649ms with 2735 faults; the 7 after it: best 11.32181ms, median 16.110103ms, faults 0..0
+C depth 3000000 direct on one thread (room large): first 58.911984ms with 11719 faults; the 7 after it: best 37.056796ms, median 39.76337ms, faults 0..0
+C depth 3000000 direct, a new thread each call: first 51.054373ms with 11719 faults; the 7 after it: best 47.800178ms, median 50.69767ms, faults 11719..11723
+C depth 3000000 on the fiber (room fiber): first 46.577547ms with 7816 faults; the 7 after it: best 37.248656ms, median 38.428157ms, faults 0..0
+rc=0
+== zz_c_b r1
+C gap: madvise(MADV_HUGEPAGE) returned 0; AnonHugePages 38912 -> 40960 kB
+C gap: 3294.0 ticks a microsecond; ns, median (10th..90th centile) of 400; each probe is 256 dependent reads of 256 cache lines, laid in 4 pages, 64 pages, 256 pages, and 256 page offsets of a region asked as one huge page (Linux; elsewhere a second small-page region); call = one compiled call of depth i mod 50 on a thread with room; first = straight after the gap, second = straight after the first; by gap: quiet = no clock read of the spin over 0.3 us late, blip = some over 0.3 but none over 3, late = some over 3
+C gap spin 0us lines4p: first 250 (240..250) second 291; first by gap: quiet 250 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us lines64p: first 912 (902..922) second 1072; first by gap: quiet 912 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us lines256p: first 1042 (1042..1052) second 1252; first by gap: quiet 1042 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us huge256p: first 1042 (1032..1072) second 1242; first by gap: quiet 1042 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us call: first 230 (160..260) second 220; first by gap: quiet 230 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 100us lines4p: first 511 (250..1403) second 301; first by gap: quiet 341 (n 321), blip 982 (n 36), late 1032 (n 43)
+C gap spin 100us lines64p: first 1052 (882..1914) second 1092; first by gap: quiet 1002 (n 312), blip 1302 (n 49), late 1463 (n 39)
+C gap spin 100us lines256p: first 1272 (1042..4248) second 1262; first by gap: quiet 1172 (n 326), blip 3887 (n 32), late 3877 (n 42)
+C gap spin 100us huge256p: first 2735 (1072..4077) second 1763; first by gap: quiet 1373 (n 305), blip 3617 (n 47), late 3887 (n 48)
+C gap spin 100us call: first 391 (230..1593) second 260; first by gap: quiet 301 (n 280), blip 1362 (n 79), late 1393 (n 41)
+C gap spin 300us lines4p: first 2154 (571..4558) second 481; first by gap: quiet 1122 (n 156), blip 2404 (n 125), late 3216 (n 119)
+C gap spin 300us lines64p: first 2004 (1012..4929) second 1242; first by gap: quiet 1342 (n 206), blip 2625 (n 90), late 3536 (n 104)
+C gap spin 300us lines256p: first 4699 (1373..8245) second 2565; first by gap: quiet 1873 (n 137), blip 4819 (n 144), late 5730 (n 119)
+C gap spin 300us huge256p: first 4578 (1362..6993) second 2485; first by gap: quiet 2545 (n 191), blip 4829 (n 92), late 5370 (n 117)
+C gap spin 300us call: first 1433 (311..4548) second 281; first by gap: quiet 511 (n 172), blip 1623 (n 114), late 2204 (n 114)
+C gap spin 1000us lines4p: first 5240 (1793..14166) second 801; first by gap: quiet 1813 (n 18), blip 5079 (n 78), late 5761 (n 304)
+C gap spin 1000us lines64p: first 13294 (3917..30285) second 2344; first by gap: quiet 4398 (n 29), blip 10820 (n 71), late 14477 (n 300)
+C gap spin 1000us lines256p: first 15548 (6572..32039) second 3957; first by gap: quiet 3717 (n 28), blip 14396 (n 75), late 17322 (n 297)
+C gap spin 1000us huge256p: first 12533 (5570..26408) second 3546; first by gap: quiet 3166 (n 32), blip 12042 (n 69), late 12884 (n 299)
+C gap spin 1000us call: first 5079 (1974..10690) second 321; first by gap: quiet 1182 (n 20), blip 2985 (n 54), late 5480 (n 326)
+C gap spin 2000us lines4p: first 9527 (3446..23223) second 1312; first by gap: quiet NaN (n 0), blip NaN (n 0), late 9527 (n 400)
+C gap spin 2000us lines64p: first 11902 (4258..32800) second 2755; first by gap: quiet NaN (n 0), blip NaN (n 0), late 11902 (n 400)
+C gap spin 2000us lines256p: first 15098 (7574..31969) second 4067; first by gap: quiet NaN (n 0), blip NaN (n 0), late 15098 (n 400)
+C gap spin 2000us huge256p: first 24054 (10229..47337) second 4779; first by gap: quiet NaN (n 0), blip NaN (n 0), late 24054 (n 400)
+C gap spin 2000us call: first 3927 (2234..12994) second 301; first by gap: quiet NaN (n 0), blip NaN (n 0), late 3927 (n 400)
+C gap spin 5000us lines4p: first 22481 (11000..32129) second 1843; first by gap: quiet NaN (n 0), blip NaN (n 0), late 22481 (n 400)
+C gap spin 5000us lines64p: first 60030 (40494..89003) second 3617; first by gap: quiet NaN (n 0), blip NaN (n 0), late 60030 (n 400)
+C gap spin 5000us lines256p: first 65570 (45634..100524) second 6281; first by gap: quiet NaN (n 0), blip NaN (n 0), late 65570 (n 400)
+C gap spin 5000us huge256p: first 70910 (47797..183225) second 6141; first by gap: quiet NaN (n 0), blip NaN (n 0), late 70910 (n 400)
+C gap spin 5000us call: first 19746 (16059..31918) second 511; first by gap: quiet NaN (n 0), blip NaN (n 0), late 19746 (n 400)
+C gap sleep 100us lines4p: first 3627 (2965..4669) second 641; first by gap: quiet 3627 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us lines64p: first 5320 (4158..7193) second 1292; first by gap: quiet 5320 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us lines256p: first 6372 (4929..8726) second 2885; first by gap: quiet 6372 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us huge256p: first 5700 (4278..8155) second 2685; first by gap: quiet 5700 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us call: first 2284 (1623..4959) second 341; first by gap: quiet 2284 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines4p: first 4809 (3466..7153) second 691; first by gap: quiet 4809 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines64p: first 8015 (4228..14416) second 1503; first by gap: quiet 8015 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines256p: first 8996 (6312..14336) second 3136; first by gap: quiet 8996 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us huge256p: first 8355 (6382..12333) second 3006; first by gap: quiet 8355 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us call: first 3957 (2685..7233) second 431; first by gap: quiet 3957 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines4p: first 15548 (10219..24244) second 1473; first by gap: quiet 15548 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines64p: first 27761 (19836..42658) second 2384; first by gap: quiet 27761 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines256p: first 25947 (17212..39482) second 4418; first by gap: quiet 25947 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us huge256p: first 20878 (16069..26789) second 4077; first by gap: quiet 20878 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us call: first 10289 (6582..13294) second 451; first by gap: quiet 10289 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines4p: first 26038 (20798..39392) second 1893; first by gap: quiet 26038 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines64p: first 38110 (20177..60020) second 2835; first by gap: quiet 38110 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines256p: first 22100 (13084..31718) second 4598; first by gap: quiet 22100 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us huge256p: first 18494 (11621..27781) second 4628; first by gap: quiet 18494 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us call: first 9407 (4618..13234) second 301; first by gap: quiet 9407 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines4p: first 19936 (12623..25827) second 1693; first by gap: quiet 19936 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines64p: first 25968 (16981..30175) second 2214; first by gap: quiet 25968 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines256p: first 30836 (25407..35455) second 3707; first by gap: quiet 30836 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us huge256p: first 26619 (20077..32429) second 3506; first by gap: quiet 26619 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us call: first 15528 (12974..17813) second 401; first by gap: quiet 15528 (n 400), blip NaN (n 0), late NaN (n 0)
+rc=0
+== zz_c_b r2
+C gap: madvise(MADV_HUGEPAGE) returned 0; AnonHugePages 40960 -> 43008 kB
+C gap: 3293.7 ticks a microsecond; ns, median (10th..90th centile) of 400; each probe is 256 dependent reads of 256 cache lines, laid in 4 pages, 64 pages, 256 pages, and 256 page offsets of a region asked as one huge page (Linux; elsewhere a second small-page region); call = one compiled call of depth i mod 50 on a thread with room; first = straight after the gap, second = straight after the first; by gap: quiet = no clock read of the spin over 0.3 us late, blip = some over 0.3 but none over 3, late = some over 3
+C gap spin 0us lines4p: first 321 (301..341) second 341; first by gap: quiet 321 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us lines64p: first 982 (972..1212) second 1152; first by gap: quiet 982 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us lines256p: first 1202 (1132..2565) second 1323; first by gap: quiet 1202 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us huge256p: first 1132 (1102..1984) second 1343; first by gap: quiet 1132 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 0us call: first 250 (200..381) second 250; first by gap: quiet 250 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap spin 100us lines4p: first 1002 (271..2334) second 401; first by gap: quiet 822 (n 275), blip 1172 (n 76), late 1543 (n 49)
+C gap spin 100us lines64p: first 1443 (992..2765) second 1192; first by gap: quiet 1343 (n 259), blip 1573 (n 94), late 2875 (n 47)
+C gap spin 100us lines256p: first 3547 (1152..4919) second 2375; first by gap: quiet 1453 (n 231), blip 4178 (n 126), late 4288 (n 43)
+C gap spin 100us huge256p: first 3326 (1112..4599) second 2154; first by gap: quiet 2865 (n 252), blip 3807 (n 112), late 4499 (n 36)
+C gap spin 100us call: first 671 (260..1914) second 281; first by gap: quiet 411 (n 266), blip 1573 (n 90), late 1693 (n 44)
+C gap spin 300us lines4p: first 2264 (1022..3887) second 511; first by gap: quiet 1553 (n 104), blip 2254 (n 174), late 2976 (n 122)
+C gap spin 300us lines64p: first 3567 (1864..6212) second 1312; first by gap: quiet 2735 (n 120), blip 3657 (n 151), late 4929 (n 129)
+C gap spin 300us lines256p: first 4969 (2294..7494) second 2785; first by gap: quiet 4278 (n 140), blip 5170 (n 133), late 5741 (n 127)
+C gap spin 300us huge256p: first 4729 (2595..7083) second 2545; first by gap: quiet 4288 (n 129), blip 4689 (n 144), late 5280 (n 127)
+C gap spin 300us call: first 2084 (761..3727) second 361; first by gap: quiet 1423 (n 169), blip 2144 (n 108), late 2845 (n 123)
+C gap spin 1000us lines4p: first 8196 (2214..16852) second 1012; first by gap: quiet 1854 (n 19), blip 7093 (n 76), late 8827 (n 305)
+C gap spin 1000us lines64p: first 12243 (3667..20809) second 1904; first by gap: quiet 3467 (n 8), blip 10430 (n 76), late 12564 (n 316)
+C gap spin 1000us lines256p: first 13065 (7504..20108) second 3657; first by gap: quiet 4869 (n 10), blip 12383 (n 93), late 13395 (n 297)
+C gap spin 1000us huge256p: first 10169 (4949..15309) second 3006; first by gap: quiet 3968 (n 21), blip 10530 (n 85), late 10470 (n 294)
+C gap spin 1000us call: first 4899 (1523..8506) second 321; first by gap: quiet 1202 (n 33), blip 4939 (n 80), late 5591 (n 287)
+C gap spin 2000us lines4p: first 17393 (7294..23735) second 1563; first by gap: quiet NaN (n 0), blip NaN (n 0), late 17393 (n 400)
+C gap spin 2000us lines64p: first 19497 (5621..28053) second 2234; first by gap: quiet NaN (n 0), blip NaN (n 0), late 19497 (n 400)
+C gap spin 2000us lines256p: first 23364 (13315..31520) second 4298; first by gap: quiet NaN (n 0), blip NaN (n 0), late 23364 (n 400)
+C gap spin 2000us huge256p: first 12444 (5941..18275) second 3166; first by gap: quiet NaN (n 0), blip NaN (n 0), late 12444 (n 400)
+C gap spin 2000us call: first 7354 (2254..10931) second 321; first by gap: quiet NaN (n 0), blip NaN (n 0), late 7354 (n 400)
+C gap spin 5000us lines4p: first 18265 (9608..26600) second 1924; first by gap: quiet NaN (n 0), blip NaN (n 0), late 18265 (n 400)
+C gap spin 5000us lines64p: first 24456 (14357..30478) second 4068; first by gap: quiet NaN (n 0), blip NaN (n 0), late 24456 (n 400)
+C gap spin 5000us lines256p: first 24817 (18525..32151) second 5991; first by gap: quiet NaN (n 0), blip NaN (n 0), late 24817 (n 400)
+C gap spin 5000us huge256p: first 27091 (18625..41058) second 6202; first by gap: quiet NaN (n 0), blip NaN (n 0), late 27091 (n 400)
+C gap spin 5000us call: first 13456 (7334..17623) second 371; first by gap: quiet NaN (n 0), blip NaN (n 0), late 13456 (n 400)
+C gap sleep 100us lines4p: first 2475 (1593..3336) second 551; first by gap: quiet 2475 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us lines64p: first 3316 (2054..4288) second 1363; first by gap: quiet 3316 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us lines256p: first 4318 (3306..5571) second 2154; first by gap: quiet 4318 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us huge256p: first 4549 (3457..6051) second 2284; first by gap: quiet 4549 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 100us call: first 2895 (1543..3577) second 271; first by gap: quiet 2895 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines4p: first 2855 (2134..4208) second 561; first by gap: quiet 2855 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines64p: first 4038 (2144..6432) second 1473; first by gap: quiet 4038 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us lines256p: first 5581 (4048..7995) second 2304; first by gap: quiet 5581 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us huge256p: first 4829 (3737..6683) second 2204; first by gap: quiet 4829 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 300us call: first 3256 (1753..4759) second 281; first by gap: quiet 3256 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines4p: first 5340 (2986..9238) second 842; first by gap: quiet 5340 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines64p: first 7464 (5280..12404) second 1984; first by gap: quiet 7464 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us lines256p: first 9849 (6833..15740) second 3126; first by gap: quiet 9849 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us huge256p: first 8246 (6062..13706) second 2815; first by gap: quiet 8246 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 1000us call: first 5480 (3968..8596) second 271; first by gap: quiet 5480 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines4p: first 19347 (12283..27963) second 2164; first by gap: quiet 19347 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines64p: first 25829 (16932..35337) second 3306; first by gap: quiet 25829 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us lines256p: first 27432 (19237..37762) second 5340; first by gap: quiet 27432 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us huge256p: first 22673 (15429..33524) second 5270; first by gap: quiet 22673 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 2000us call: first 9718 (6112..13896) second 291; first by gap: quiet 9718 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines4p: first 17914 (13946..22954) second 2314; first by gap: quiet 17914 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines64p: first 25108 (21280..31460) second 5581; first by gap: quiet 25108 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us lines256p: first 30147 (25829..36539) second 6222; first by gap: quiet 30147 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us huge256p: first 33443 (28294..44304) second 6753; first by gap: quiet 33443 (n 400), blip NaN (n 0), late NaN (n 0)
+C gap sleep 5000us call: first 15059 (13355..18966) second 441; first by gap: quiet 15059 (n 400), blip NaN (n 0), late NaN (n 0)
+rc=0
+
+##### run 2026-12-24-c-win-cpu: cpu 25%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_c_c r1
+C cpu: 3293.9 ticks a microsecond; ns, medians of 400; the thread's CPU is read before the gap and after the first probe; same = the same CPU and no clock read of the spin over 3 us late (a sleep counts as none late), same+late = the same CPU with one, moved = another CPU
+C cpu free spin 0us lines4p: first 200 (190..260) second 230; first by gap: same 200 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {7}
+C cpu free spin 0us lines256p: first 1152 (1072..1843) second 1413; first by gap: same 1152 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {7}
+C cpu free spin 0us call: first 180 (120..210) second 180; first by gap: same 180 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {7}
+C cpu free spin 300us lines4p: first 551 (200..2495) second 301; first by gap: same 411 (n 325), same+late 671 (n 62), moved 3497 (n 13); CPUs seen {0, 2, 3, 4, 5, 6, 7, 10}
+C cpu free spin 300us lines256p: first 3336 (1132..4388) second 2184; first by gap: same 3256 (n 321), same+late 3547 (n 68), moved 5590 (n 11); CPUs seen {2, 3, 4, 5, 6, 7, 11}
+C cpu free spin 300us call: first 471 (160..2174) second 240; first by gap: same 441 (n 330), same+late 691 (n 62), moved 4328 (n 8); CPUs seen {0, 2, 4, 5, 6, 7}
+C cpu free spin 1000us lines4p: first 1613 (381..3967) second 411; first by gap: same 1092 (n 188), same+late 1603 (n 184), moved 3767 (n 28); CPUs seen {0, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free spin 1000us lines256p: first 3857 (1332..6392) second 2154; first by gap: same 3016 (n 176), same+late 3366 (n 187), moved 6412 (n 37); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10}
+C cpu free spin 1000us call: first 1142 (291..3356) second 230; first by gap: same 781 (n 182), same+late 1142 (n 194), moved 4438 (n 24); CPUs seen {0, 2, 3, 4, 5, 6, 7}
+C cpu free spin 5000us lines4p: first 11732 (2945..19216) second 1232; first by gap: same 1503 (n 1), same+late 9999 (n 287), moved 14006 (n 112); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free spin 5000us lines256p: first 12473 (4999..29004) second 3106; first by gap: same NaN (n 0), same+late 10419 (n 280), moved 17342 (n 120); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free spin 5000us call: first 10209 (6442..12844) second 441; first by gap: same NaN (n 0), same+late 9989 (n 262), moved 10620 (n 138); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 300us lines4p: first 2705 (1042..3977) second 511; first by gap: same 2404 (n 248), same+late NaN (n 0), moved 3096 (n 152); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 300us lines256p: first 5049 (4038..6652) second 2575; first by gap: same 4749 (n 223), same+late NaN (n 0), moved 5520 (n 177); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 300us call: first 2475 (842..3456) second 391; first by gap: same 2184 (n 252), same+late NaN (n 0), moved 2895 (n 148); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 1000us lines4p: first 4088 (2254..9668) second 631; first by gap: same 3456 (n 178), same+late NaN (n 0), moved 4599 (n 222); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 1000us lines256p: first 8035 (4538..24496) second 2835; first by gap: same 6582 (n 114), same+late NaN (n 0), moved 8636 (n 286); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 1000us call: first 4078 (2465..7083) second 381; first by gap: same 2945 (n 112), same+late NaN (n 0), moved 4619 (n 288); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 5000us lines4p: first 6131 (2595..21420) second 812; first by gap: same 3416 (n 183), same+late NaN (n 0), moved 9648 (n 217); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 5000us lines256p: first 5921 (4438..15218) second 2475; first by gap: same 5630 (n 239), same+late NaN (n 0), moved 6863 (n 161); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 5000us call: first 3226 (2505..7093) second 381; first by gap: same 3076 (n 204), same+late NaN (n 0), moved 3537 (n 196); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu: pinning to CPU 4: true
+C cpu pinned spin 0us lines4p: first 291 (291..301) second 341; first by gap: same 291 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 0us lines256p: first 1493 (1062..1803) second 1853; first by gap: same 1493 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 0us call: first 180 (120..210) second 180; first by gap: same 180 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 300us lines4p: first 311 (190..2425) second 250; first by gap: same 220 (n 334), same+late 541 (n 66), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 300us lines256p: first 1603 (1002..3837) second 1463; first by gap: same 1312 (n 323), same+late 2324 (n 77), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 300us call: first 210 (130..902) second 190; first by gap: same 200 (n 337), same+late 291 (n 63), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 1000us lines4p: first 1363 (361..3426) second 361; first by gap: same 1022 (n 174), same+late 1713 (n 226), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 1000us lines256p: first 2294 (1292..4208) second 1853; first by gap: same 1613 (n 194), same+late 2725 (n 206), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 1000us call: first 1202 (311..2555) second 271; first by gap: same 992 (n 188), same+late 1443 (n 212), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 5000us lines4p: first 10700 (3176..20959) second 1112; first by gap: same NaN (n 0), same+late 10700 (n 400), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 5000us lines256p: first 30346 (18765..35446) second 4078; first by gap: same NaN (n 0), same+late 30346 (n 400), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 5000us call: first 10910 (4689..13655) second 421; first by gap: same NaN (n 0), same+late 10910 (n 400), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 300us lines4p: first 3376 (1282..17192) second 651; first by gap: same 3376 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 300us lines256p: first 8386 (5270..22191) second 2755; first by gap: same 8386 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 300us call: first 2485 (1012..7654) second 341; first by gap: same 2485 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 1000us lines4p: first 8806 (1964..20438) second 1042; first by gap: same 8806 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 1000us lines256p: first 11812 (6582..23253) second 2755; first by gap: same 11812 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 1000us call: first 4759 (1242..7895) second 381; first by gap: same 4759 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 5000us lines4p: first 19596 (14918..26058) second 2425; first by gap: same 19596 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 5000us lines256p: first 30697 (26630..37660) second 3697; first by gap: same 30697 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 5000us call: first 10580 (8646..12694) second 471; first by gap: same 10580 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+rc=0
+== zz_c_c r2
+C cpu: 3293.9 ticks a microsecond; ns, medians of 400; the thread's CPU is read before the gap and after the first probe; same = the same CPU and no clock read of the spin over 3 us late (a sleep counts as none late), same+late = the same CPU with one, moved = another CPU
+C cpu free spin 0us lines4p: first 271 (240..301) second 291; first by gap: same 271 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {7}
+C cpu free spin 0us lines256p: first 1813 (1503..2094) second 2014; first by gap: same 1813 (n 399), same+late NaN (n 0), moved 76708 (n 1); CPUs seen {1, 7}
+C cpu free spin 0us call: first 311 (220..381) second 311; first by gap: same 311 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {7}
+C cpu free spin 300us lines4p: first 2164 (471..3076) second 441; first by gap: same 1954 (n 321), same+late 2485 (n 71), moved 3577 (n 8); CPUs seen {0, 1, 4, 5, 6, 7}
+C cpu free spin 300us lines256p: first 3456 (1663..5280) second 2384; first by gap: same 3356 (n 312), same+late 3587 (n 75), moved 7354 (n 13); CPUs seen {1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free spin 300us call: first 1363 (561..2384) second 301; first by gap: same 1322 (n 327), same+late 1503 (n 61), moved 4238 (n 12); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10}
+C cpu free spin 1000us lines4p: first 3647 (1573..6372) second 561; first by gap: same 3476 (n 148), same+late 3597 (n 217), moved 5440 (n 35); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free spin 1000us lines256p: first 6442 (2945..10069) second 2635; first by gap: same 5861 (n 152), same+late 6332 (n 212), moved 9468 (n 36); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free spin 1000us call: first 2645 (781..4709) second 311; first by gap: same 2234 (n 158), same+late 2555 (n 210), moved 4599 (n 32); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free spin 5000us lines4p: first 18645 (9878..24976) second 1503; first by gap: same NaN (n 0), same+late 18114 (n 260), moved 19266 (n 140); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free spin 5000us lines256p: first 28283 (18164..36478) second 4248; first by gap: same NaN (n 0), same+late 27561 (n 248), moved 29395 (n 152); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free spin 5000us call: first 10059 (3146..13144) second 391; first by gap: same NaN (n 0), same+late 9658 (n 268), moved 10570 (n 132); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 300us lines4p: first 2825 (1242..4689) second 481; first by gap: same 2545 (n 265), same+late NaN (n 0), moved 3497 (n 135); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 300us lines256p: first 4458 (3577..6552) second 2575; first by gap: same 4208 (n 305), same+late NaN (n 0), moved 5771 (n 95); CPUs seen {0, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 300us call: first 2394 (681..3366) second 381; first by gap: same 2104 (n 321), same+late NaN (n 0), moved 3166 (n 79); CPUs seen {0, 1, 2, 3, 4, 5, 10, 11}
+C cpu free sleep 1000us lines4p: first 3877 (1793..8456) second 591; first by gap: same 3086 (n 204), same+late NaN (n 0), moved 4579 (n 196); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 1000us lines256p: first 8546 (5570..13916) second 2925; first by gap: same 7865 (n 215), same+late NaN (n 0), moved 9628 (n 185); CPUs seen {0, 1, 2, 3, 4, 5, 6, 10, 11}
+C cpu free sleep 1000us call: first 3727 (1523..5891) second 401; first by gap: same 3146 (n 232), same+late NaN (n 0), moved 4428 (n 168); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 5000us lines4p: first 18925 (14166..28693) second 1623; first by gap: same 18174 (n 152), same+late NaN (n 0), moved 19526 (n 248); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 5000us lines256p: first 28603 (21370..37289) second 3957; first by gap: same 27491 (n 151), same+late NaN (n 0), moved 29204 (n 249); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu free sleep 5000us call: first 10069 (7965..12333) second 451; first by gap: same 9868 (n 156), same+late NaN (n 0), moved 10199 (n 244); CPUs seen {0, 1, 2, 3, 4, 5, 6, 7, 10, 11}
+C cpu: pinning to CPU 4: true
+C cpu pinned spin 0us lines4p: first 291 (250..361) second 311; first by gap: same 291 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 0us lines256p: first 1823 (1663..1994) second 1974; first by gap: same 1823 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 0us call: first 321 (230..391) second 311; first by gap: same 321 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 300us lines4p: first 1202 (401..2635) second 401; first by gap: same 1142 (n 319), same+late 1593 (n 81), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 300us lines256p: first 3436 (2845..4128) second 2445; first by gap: same 3416 (n 326), same+late 3517 (n 74), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 300us call: first 1302 (521..2334) second 341; first by gap: same 1232 (n 322), same+late 1643 (n 78), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 1000us lines4p: first 2394 (701..3837) second 471; first by gap: same 2144 (n 177), same+late 2545 (n 223), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 1000us lines256p: first 4518 (2064..9438) second 2344; first by gap: same 4148 (n 172), same+late 4669 (n 228), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 1000us call: first 2525 (771..5821) second 351; first by gap: same 2334 (n 166), same+late 2695 (n 234), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 5000us lines4p: first 16531 (5009..23133) second 1363; first by gap: same NaN (n 0), same+late 16531 (n 400), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 5000us lines256p: first 32410 (9588..46557) second 4108; first by gap: same NaN (n 0), same+late 32410 (n 400), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 5000us call: first 8836 (5871..11702) second 401; first by gap: same NaN (n 0), same+late 8836 (n 400), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 300us lines4p: first 1793 (812..2625) second 411; first by gap: same 1793 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 300us lines256p: first 3887 (3136..4909) second 2254; first by gap: same 3887 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 300us call: first 1122 (521..2645) second 281; first by gap: same 1122 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 1000us lines4p: first 2384 (1292..5430) second 551; first by gap: same 2384 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 1000us lines256p: first 5089 (3847..11061) second 2685; first by gap: same 5089 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 1000us call: first 1423 (661..3547) second 321; first by gap: same 1423 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 5000us lines4p: first 8466 (3957..18855) second 1062; first by gap: same 8466 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 5000us lines256p: first 13084 (7093..23484) second 3577; first by gap: same 13084 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 5000us call: first 4508 (2064..7734) second 351; first by gap: same 4508 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+rc=0
+
+##### run 2026-12-24-c-wsl-cpu: cpu 28%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, memory cap 12 GB
+Linux 6.18.58.1-microsoft-standard-WSL2
+rustc 1.97.0-nightly (f53b654a8 2026-04-30)
+== zz_c_c r1
+C cpu: 3293.9 ticks a microsecond; ns, medians of 400; the thread's CPU is read before the gap and after the first probe; same = the same CPU and no clock read of the spin over 3 us late (a sleep counts as none late), same+late = the same CPU with one, moved = another CPU
+C cpu free spin 0us lines4p: first 271 (271..281) second 321; first by gap: same 271 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {5}
+C cpu free spin 0us lines256p: first 842 (812..6983) second 1122; first by gap: same 842 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {5}
+C cpu free spin 0us call: first 190 (130..220) second 190; first by gap: same 190 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {5}
+C cpu free spin 300us lines4p: first 291 (200..651) second 250; first by gap: same 210 (n 262), same+late 561 (n 138), moved NaN (n 0); CPUs seen {5}
+C cpu free spin 300us lines256p: first 1112 (812..2935) second 1182; first by gap: same 982 (n 283), same+late 2595 (n 117), moved NaN (n 0); CPUs seen {5}
+C cpu free spin 300us call: first 291 (160..1102) second 200; first by gap: same 220 (n 251), same+late 972 (n 149), moved NaN (n 0); CPUs seen {5}
+C cpu free spin 1000us lines4p: first 721 (461..1984) second 311; first by gap: same 511 (n 79), same+late 741 (n 320), moved 2895 (n 1); CPUs seen {4, 5}
+C cpu free spin 1000us lines256p: first 2955 (1703..5480) second 1924; first by gap: same 1623 (n 76), same+late 3086 (n 324), moved NaN (n 0); CPUs seen {4}
+C cpu free spin 1000us call: first 1082 (381..3216) second 210; first by gap: same 371 (n 60), same+late 1142 (n 340), moved NaN (n 0); CPUs seen {4}
+C cpu free spin 5000us lines4p: first 4849 (1623..13896) second 892; first by gap: same NaN (n 0), same+late 4849 (n 400), moved NaN (n 0); CPUs seen {4}
+C cpu free spin 5000us lines256p: first 10810 (4548..23594) second 2966; first by gap: same NaN (n 0), same+late 10810 (n 399), moved 29134 (n 1); CPUs seen {2, 4}
+C cpu free spin 5000us call: first 5260 (2755..14457) second 281; first by gap: same NaN (n 0), same+late 5240 (n 397), moved 13756 (n 3); CPUs seen {2, 3}
+C cpu free sleep 300us lines4p: first 1383 (852..3246) second 441; first by gap: same 1383 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu free sleep 300us lines256p: first 3547 (2935..5440) second 2234; first by gap: same 3547 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu free sleep 300us call: first 1553 (1172..3597) second 240; first by gap: same 1553 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu free sleep 1000us lines4p: first 2264 (1232..5811) second 571; first by gap: same 2264 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu free sleep 1000us lines256p: first 4669 (3146..14427) second 2425; first by gap: same 4669 (n 399), same+late NaN (n 0), moved 9788 (n 1); CPUs seen {3, 15}
+C cpu free sleep 1000us call: first 3577 (1853..7243) second 250; first by gap: same 3577 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {15}
+C cpu free sleep 5000us lines4p: first 11131 (2795..23684) second 1503; first by gap: same 11131 (n 399), same+late NaN (n 0), moved 12483 (n 1); CPUs seen {3, 15}
+C cpu free sleep 5000us lines256p: first 5731 (3897..15499) second 2655; first by gap: same 5731 (n 399), same+late NaN (n 0), moved 33602 (n 1); CPUs seen {3, 15}
+C cpu free sleep 5000us call: first 3577 (2485..6903) second 291; first by gap: same 3577 (n 399), same+late NaN (n 0), moved 5270 (n 1); CPUs seen {3, 15}
+C cpu: pinning to CPU 3: true
+C cpu pinned spin 0us lines4p: first 180 (180..190) second 210; first by gap: same 180 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu pinned spin 0us lines256p: first 781 (771..801) second 952; first by gap: same 781 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu pinned spin 0us call: first 160 (110..200) second 160; first by gap: same 160 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu pinned spin 300us lines4p: first 210 (180..651) second 230; first by gap: same 190 (n 287), same+late 491 (n 113), moved NaN (n 0); CPUs seen {3}
+C cpu pinned spin 300us lines256p: first 1132 (842..2555) second 1162; first by gap: same 912 (n 244), same+late 2284 (n 156), moved NaN (n 0); CPUs seen {3}
+C cpu pinned spin 300us call: first 240 (150..972) second 190; first by gap: same 200 (n 267), same+late 932 (n 133), moved NaN (n 0); CPUs seen {3}
+C cpu pinned spin 1000us lines4p: first 611 (381..2354) second 291; first by gap: same 281 (n 66), same+late 641 (n 334), moved NaN (n 0); CPUs seen {3}
+C cpu pinned spin 1000us lines256p: first 2605 (1012..6893) second 1733; first by gap: same 1072 (n 89), same+late 2765 (n 311), moved NaN (n 0); CPUs seen {3}
+C cpu pinned spin 1000us call: first 1102 (361..2264) second 220; first by gap: same 571 (n 115), same+late 1182 (n 285), moved NaN (n 0); CPUs seen {3}
+C cpu pinned spin 5000us lines4p: first 3126 (1002..10620) second 661; first by gap: same NaN (n 0), same+late 3126 (n 400), moved NaN (n 0); CPUs seen {3}
+C cpu pinned spin 5000us lines256p: first 24245 (14787..32771) second 4769; first by gap: same NaN (n 0), same+late 24245 (n 400), moved NaN (n 0); CPUs seen {3}
+C cpu pinned spin 5000us call: first 5961 (3486..15439) second 301; first by gap: same NaN (n 0), same+late 5961 (n 400), moved NaN (n 0); CPUs seen {3}
+C cpu pinned sleep 300us lines4p: first 1373 (852..3486) second 461; first by gap: same 1373 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu pinned sleep 300us lines256p: first 4278 (3416..7314) second 2344; first by gap: same 4278 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu pinned sleep 300us call: first 2254 (1312..7334) second 250; first by gap: same 2254 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu pinned sleep 1000us lines4p: first 5911 (2184..13615) second 1002; first by gap: same 5911 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu pinned sleep 1000us lines256p: first 14106 (7754..25898) second 3466; first by gap: same 14106 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu pinned sleep 1000us call: first 7434 (3246..14407) second 311; first by gap: same 7434 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu pinned sleep 5000us lines4p: first 19035 (12303..23704) second 2445; first by gap: same 19035 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu pinned sleep 5000us lines256p: first 27511 (22802..32510) second 5991; first by gap: same 27511 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+C cpu pinned sleep 5000us call: first 13515 (7334..16200) second 361; first by gap: same 13515 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {3}
+rc=0
+== zz_c_c r2
+C cpu: 3293.6 ticks a microsecond; ns, medians of 400; the thread's CPU is read before the gap and after the first probe; same = the same CPU and no clock read of the spin over 3 us late (a sleep counts as none late), same+late = the same CPU with one, moved = another CPU
+C cpu free spin 0us lines4p: first 220 (210..220) second 250; first by gap: same 220 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {9}
+C cpu free spin 0us lines256p: first 862 (832..872) second 1142; first by gap: same 862 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {9}
+C cpu free spin 0us call: first 180 (130..220) second 180; first by gap: same 180 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {9}
+C cpu free spin 300us lines4p: first 611 (220..1313) second 321; first by gap: same 431 (n 253), same+late 822 (n 147), moved NaN (n 0); CPUs seen {9}
+C cpu free spin 300us lines256p: first 1733 (1002..3747) second 1353; first by gap: same 1252 (n 263), same+late 2946 (n 137), moved NaN (n 0); CPUs seen {9}
+C cpu free spin 300us call: first 711 (321..1703) second 220; first by gap: same 561 (n 272), same+late 1242 (n 128), moved NaN (n 0); CPUs seen {9}
+C cpu free spin 1000us lines4p: first 1824 (982..4499) second 491; first by gap: same 1723 (n 107), same+late 1844 (n 292), moved 23035 (n 1); CPUs seen {2, 9}
+C cpu free spin 1000us lines256p: first 3898 (2024..8356) second 2074; first by gap: same 2355 (n 131), same+late 4248 (n 268), moved 9418 (n 1); CPUs seen {2, 3}
+C cpu free spin 1000us call: first 1563 (832..2785) second 230; first by gap: same 962 (n 100), same+late 1753 (n 300), moved NaN (n 0); CPUs seen {3}
+C cpu free spin 5000us lines4p: first 7675 (3206..18205) second 1242; first by gap: same NaN (n 0), same+late 7675 (n 399), moved 16362 (n 1); CPUs seen {2, 3}
+C cpu free spin 5000us lines256p: first 21833 (14528..30570) second 5170; first by gap: same NaN (n 0), same+late 21833 (n 400), moved NaN (n 0); CPUs seen {2}
+C cpu free spin 5000us call: first 6933 (2886..16472) second 311; first by gap: same NaN (n 0), same+late 6933 (n 400), moved NaN (n 0); CPUs seen {2}
+C cpu free sleep 300us lines4p: first 1313 (972..3286) second 431; first by gap: same 1313 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {2}
+C cpu free sleep 300us lines256p: first 3687 (3146..5922) second 2244; first by gap: same 3687 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {2}
+C cpu free sleep 300us call: first 1493 (1132..3938) second 250; first by gap: same 1493 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {2}
+C cpu free sleep 1000us lines4p: first 2836 (1272..6352) second 611; first by gap: same 2836 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {2}
+C cpu free sleep 1000us lines256p: first 6072 (3858..11683) second 2665; first by gap: same 6072 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {2}
+C cpu free sleep 1000us call: first 3958 (1834..10030) second 281; first by gap: same 3958 (n 399), same+late NaN (n 0), moved 4258 (n 1); CPUs seen {2, 4}
+C cpu free sleep 5000us lines4p: first 17845 (9509..22354) second 2274; first by gap: same 17845 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu free sleep 5000us lines256p: first 25269 (19047..31802) second 6072; first by gap: same 25269 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu free sleep 5000us call: first 13757 (6493..16803) second 391; first by gap: same 13757 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu: pinning to CPU 4: true
+C cpu pinned spin 0us lines4p: first 200 (200..210) second 240; first by gap: same 200 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 0us lines256p: first 912 (882..932) second 1132; first by gap: same 912 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 0us call: first 210 (150..250) second 210; first by gap: same 210 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 300us lines4p: first 631 (230..1232) second 331; first by gap: same 511 (n 282), same+late 761 (n 118), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 300us lines256p: first 1493 (992..3767) second 1343; first by gap: same 1272 (n 290), same+late 3206 (n 110), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 300us call: first 611 (261..1453) second 220; first by gap: same 461 (n 282), same+late 1192 (n 118), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 1000us lines4p: first 1082 (641..2755) second 411; first by gap: same 992 (n 105), same+late 1112 (n 295), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 1000us lines256p: first 3387 (1904..5942) second 2054; first by gap: same 2264 (n 95), same+late 3607 (n 305), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 1000us call: first 1453 (631..3106) second 230; first by gap: same 671 (n 75), same+late 1523 (n 325), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 5000us lines4p: first 5982 (2134..16182) second 1052; first by gap: same NaN (n 0), same+late 5982 (n 400), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 5000us lines256p: first 19318 (12074..28576) second 4890; first by gap: same NaN (n 0), same+late 19318 (n 400), moved NaN (n 0); CPUs seen {4}
+C cpu pinned spin 5000us call: first 6493 (2455..16562) second 301; first by gap: same NaN (n 0), same+late 6493 (n 400), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 300us lines4p: first 1062 (822..2715) second 431; first by gap: same 1062 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 300us lines256p: first 3627 (2946..5270) second 2264; first by gap: same 3627 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 300us call: first 1493 (1192..3858) second 250; first by gap: same 1493 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 1000us lines4p: first 2335 (1162..5120) second 551; first by gap: same 2335 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 1000us lines256p: first 4950 (3256..9949) second 2415; first by gap: same 4950 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 1000us call: first 3928 (1824..11532) second 291; first by gap: same 3928 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 5000us lines4p: first 19418 (14578..28746) second 1924; first by gap: same 19418 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 5000us lines256p: first 25510 (15741..32113) second 5761; first by gap: same 25510 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+C cpu pinned sleep 5000us call: first 7074 (4709..11202) second 291; first by gap: same 7074 (n 400), same+late NaN (n 0), moved NaN (n 0); CPUs seen {4}
+rc=0
