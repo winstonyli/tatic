@@ -172,7 +172,10 @@ mod tests {
 
     /// A thread's first stack use can be a large `check_in`, whose segment is bigger than the thread's
     /// stack here, so a limit learned on the segment reads as no stack left or as more than the thread
-    /// has, wherever the OS places the two.
+    /// has, wherever the OS places the two. The size asked for bounds the thread's stack on Windows only, where
+    /// the fault was: glibc gives a new thread the stack of a finished one that is at least as large (2 MiB of a
+    /// test's thread for the 1 MiB asked here, seen under WSL2), so elsewhere the bound is the segment's size,
+    /// which no reused stack reaches (glibc keeps 40 MiB of them at most).
     #[test]
     fn a_first_segment_leaves_the_thread_its_own_stack_limit() {
         const THREAD_STACK: usize = 1024 * 1024;
@@ -185,7 +188,8 @@ mod tests {
             .unwrap()
             .join()
             .unwrap();
-        assert!(0 < left && left <= THREAD_STACK, "{left} bytes left on a {THREAD_STACK}-byte stack");
+        let most = if cfg!(windows) { THREAD_STACK } else { CHECK_SEGMENT - 1 };
+        assert!(0 < left && left <= most, "{left} bytes left on a stack asked for at {THREAD_STACK} bytes");
         assert!(floor_known, "the thread's own floor is known after its first segment");
     }
 
