@@ -40,7 +40,7 @@ fn a_closure_of_the_wrong_arity_off_the_samples_installs_nested() {
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_some());
     let frag = compiled_nested(&s, h);
     let raw = JitEngine::new();
-    assert_eq!(raw.instantiate(&frag.wat()).unwrap().invoke(&[777]), eval::apply_term(&s, h, &[777]));
+    assert_eq!(raw.instantiate(&frag.wat()).unwrap().invoke(&[777], raw.room(), &mut 0), eval::apply_term(&s, h, &[777]));
     let mut jit = JitEngine::new();
     for n in [0, 1, 776, 777, 778] {
         assert_eq!(jit.apply(&s, h, &[n]), eval::apply_term(&s, h, &[n]), "n={n}");
@@ -220,7 +220,7 @@ fn each_installed_entry_has_a_store_of_its_own() {
     let [Some(CacheEntry::Compiled(a)), Some(CacheEntry::Compiled(mut b))] = tops.map(|top| jit.cache.remove(&(top, 1))) else {
         panic!("both terms install");
     };
-    let _ = a.func.call(&mut b.store, &[wasmtime::Val::I64(1)], &mut [wasmtime::Val::I64(0)]);
+    let _ = a.large.func.call(&mut b.large.store, &[wasmtime::Val::I64(1)], &mut [wasmtime::Val::I64(0)]);
 }
 
 #[test]

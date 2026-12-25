@@ -258,25 +258,32 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   call of `f`, arms interleaved, best of 15 rounds of 2e7, 43% machine load): `call` 40.2 and 41.8 ns in two instances
   of one module (the A/A), `return_call` 38.7 ns, so any cost is inside the 4% A/A spread; depth is one frame more.
   Status: decided against (2026-12-06).
-- **The interpreter overflows the native stack at depth, and a short thread now reaches it for a compiled term** (2026-12-23) — what:
+- **The interpreter overflows the native stack at depth** (2026-12-23, narrowed 2026-12-24) — what:
   `eval` recurses on the native stack for an operand, a condition and an argument and tests no depth, so a recursion
-  that is not a tail call ends the process at depth (a stack overflow, not an `Err`). Every interpreted call could
-  always do this. Since decision l1 `JitEngine::apply` interprets every call from a thread with less room than the
-  engine's Wasm stack limit, where it answered a trap, so a term that is installed, and traps at depth on a thread with
-  room, ends the process from a short thread, where the call answered `Err(Trap)`. One probe (cargo's test profile, opt-level 1, a 1 MiB thread, the engine built on a
-  `CHECK_STACK` thread, `(rec f (n) (if (le n 0) 0 (add 1 (f (sub n 1)))))`; run by hand, not recorded) answered at
-  depth 1000 and overflowed at 3000. Candidates, neither kept: `eval` answers `Trap` when the thread's remaining
-  stack is under a margin, one rule for every interpreted call; or the call runs on a grown stack segment and no
-  thread is short (spiked on four terms: it worked from a 1 MiB thread, at about 1 ms a call for the self-call;
-  `docs/tier-cycle/`, "The applied entry (2026-12-21)", its bullet "A short thread is interpreted; a grown stack
-  worked in four spiked cases at about a millisecond a call"; with one segment kept for the thread the same four
-  cases answered at the speed of a thread with room, 31 to 43 times the interpreter's on shallow calls, its
-  bullet "One kept segment runs a short thread's calls at the speed of a thread with room; the walk refuses most of the mutants"). The user chose the kept segment (n2, 2026-12-24); it is not built, its home and shape
-  being open, and what a built one needs, with two thread designs that rival it, is in that section's bullet "The kept segment passes seven more cases and needs four things on Windows"; a worker thread carrying real calls and wasmtime's own fiber are measured in the bullet after it, which reopens that choice: how a short thread gets its stack was undecided, and the bullet after that finds the two rivals' order reversed under WSL2, and the one after finds a worker thread, spinning or not, usually dearer than interpreting for calls with gaps between, under load; the last bullet spikes a design with no stack switch on a shallow call (a second engine at the floor limit, rerun on wasmtime's fiber at an overflow), in a burst at about the speed of a thread with room on both platforms; the user chose that design over the kept segment (session item z1, 2026-12-24), which is not built, its shape being open; and the bullet after it finds wasmtime's trap backtraces, which nothing reads, to be most of the cost of a rerun just past the small limit and of the one diverging term measured (over a second and about 1 GB on a thread with room today). Why parked: l1 is the decision (user, 2026-12-23) and this was its stated cost; `eval` is the
-  reference `verify` and the gate's samples compare against, so a change to what it answers is the user's. Trigger: a
-  caller that must survive an interpreted call past a few thousand levels, or an engine shared with threads of default
-  stack that are given deep arguments. Evidence: `crates/tatic/src/lang/eval.rs#eval`, `crates/tatic/src/jit.rs#apply`,
-  `jit/stack_tests.rs#an_installed_entry_is_not_entered_from_a_small_thread`. Status: parked.
+  that is not a tail call ends the process at depth (a stack overflow, not an `Err`). One probe (cargo's test profile,
+  opt-level 1, a 1 MiB thread, `(rec f (n) (if (le n 0) 0 (add 1 (f (sub n 1)))))`; run by hand, not recorded) answered
+  at depth 1000 and overflowed at 3000. It is reached by a term the JIT declines (a decline entry is interpreted) and
+  by `verify`'s samples (arguments up to 12), which run on the thread of a term's first call, as its compile and type check do, whatever that thread's stack. From decision l1 (2026-12-23) to the build of 2026-12-24 a call from a thread
+  with less room than the engine's Wasm stack limit was interpreted too; such a call now runs compiled
+  (`crates/tatic/src/jit.rs#room`), so a call of an installed term reaches `eval` from no thread; installing it still does, above. The designs tried on the way
+  and their measurements are in `docs/tier-cycle/`, "The applied entry (2026-12-21)". Candidate, not kept: `eval`
+  answers `Trap` when the thread's remaining stack is under a margin, one rule for every interpreted call. Why parked:
+  `eval` is the reference `verify` and the gate's samples compare against, so a change to what it answers is the
+  user's. Trigger: a caller that must survive an interpreted call past a few thousand levels, or a first call from a short
+  thread of a term that is deep, or deep on a sample. Evidence:
+  `crates/tatic/src/lang/eval.rs#eval`, `crates/tatic/src/jit.rs#apply`, `crates/tatic/src/jit.rs#verify`. Status: parked.
+- **A short thread's calls cost a second compile and instance, and a thread under 768 KiB pays the fiber on every call** (2026-12-24) — what:
+  a term called from a thread with room for the floor limit but not for the engine's is compiled and instantiated a
+  second time on the engine at the floor limit (0.5 to 0.8 ms a term on Windows and 1.3 to 4.2 under WSL2 in the
+  spike, with a second store), and every installed entry of an engine with a limit over the floor keeps its module's
+  bytes for that; a call that overflows the
+  floor limit is run twice (about twice a direct call at 3 million levels on Windows in the spike); a thread without
+  room for the floor limit calls on wasmtime's fiber, 23 to 30 microseconds a call on Windows in the spike in a burst, about
+  three times the interpreter's time for a shallow call (54 to 274 with gaps between calls, under load). None is measured as built. Why parked: by decision (z1 and
+  b1, user, 2026-12-24): no thread or fiber of tatic's own, and no overflow of compiled code that ends the process. Trigger: a caller
+  that runs many terms from short threads, or shallow calls in bulk from a thread under 768 KiB on Windows. Evidence:
+  `crates/tatic/src/jit.rs#room`, `crates/tatic/src/jit.rs#invoke`; `docs/tier-cycle/`, "The applied entry
+  (2026-12-21)". Status: parked.
 - **The guard by class costs a table for each guarded owner and 8 to 29% of the gate's work** (2026-12-23) — what: a
   closure call whose class holds its own function tests for it ahead of the `call_indirect` and calls itself directly
   (`jit/lower_wat.rs`, and `Dispatch::without` in tatic-wasm's `machine.rs`; built by decision f1), so a tail call through a closure that may be the caller

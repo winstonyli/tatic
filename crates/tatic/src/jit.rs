@@ -66,6 +66,44 @@ const SAMPLE_ARGS: &[i64] = &[0, 1, 2, 3, 5, -1, -3, 7, 12];
 /// A module instantiated in a store of its own: dropping it frees the instance, so a refused candidate leaves nothing
 /// behind and an engine's entries are not counted against one store's limits (10000 instances, tables and memories).
 pub(crate) struct Installed {
+    /// The instance on the engine with the large limit: a thread with room for it calls this one directly, and any
+    /// other call that needs the large limit runs it on wasmtime's fiber (`Room`).
+    large: Inst,
+    /// The same module on the engine at the floor limit, for a thread with room for that limit only.
+    small: Small,
+}
+
+/// The second instance of an `Installed`, made at the first call that wants it (each costs a compile and a store).
+enum Small {
+    Unbuilt { engine: Engine, bytes: Vec<u8> },
+    Built(Inst),
+    /// There is none: the engine has one limit, or the build failed (final for the entry). Such a call runs on the fiber.
+    Absent,
+}
+
+impl Small {
+    fn get(&mut self) -> Option<&mut Inst> {
+        if let Small::Unbuilt { engine, bytes } = self {
+            *self = Inst::new(engine, bytes).map_or(Small::Absent, Small::Built);
+        }
+        match self {
+            Small::Built(inst) => Some(inst),
+            _ => None,
+        }
+    }
+}
+
+/// How a thread may enter Wasm, by its remaining stack (`JitEngine::room`): directly at the engine's limit; directly
+/// at the floor limit, run again on the fiber if that overflows; or on the fiber alone.
+#[derive(Clone, Copy)]
+enum Room {
+    Large,
+    Small,
+    Fiber,
+}
+
+/// One instance in a store of its own.
+struct Inst {
     /// Owns the instance, and through it the module behind `func`.
     store: Store<()>,
     func: wasmtime::Func,
@@ -98,8 +136,11 @@ pub(crate) enum CacheEntry {
 pub struct Stats {
     pub compiled: u64,
     pub cache_hits: u64,
-    /// Calls `eval` answered: a decline entry's, and any call from a thread without room for the Wasm stack limit.
+    /// Calls `eval` answered: a decline entry's.
     pub interpreted: u64,
+    /// Calls through `apply` that overflowed the floor limit and were run again on the fiber at the engine's limit
+    /// (`Room::Small`); a sample of `verify` that does is not counted.
+    pub reruns: u64,
     pub verification_failures: u64,
     /// Terms that compiled and passed `verify()` but were declined
     /// installation because the gate does not cover them (see
@@ -114,66 +155,80 @@ pub struct Stats {
 
 pub struct JitEngine {
     engine: Engine,
-    /// The engine's `max_wasm_stack` (see `new`); `apply` interprets a call from a thread with less room.
+    /// An engine at the floor limit, `MIN_WASM_STACK`, when `engine`'s limit is larger: a thread with room for the
+    /// floor limit but not for `wasm_stack` enters Wasm through it (`Room::Small`).
+    small: Option<Engine>,
+    /// The engine's `max_wasm_stack` (see `new`).
     wasm_stack: usize,
     /// Every outcome is a fact about a term at a call count (`compile::compile_specialised`), so the key is both.
     cache: HashMap<(Hash, usize), CacheEntry>,
     pub stats: Stats,
 }
 
-/// Stack `has_wasm_room` wants beyond the engine's limit: wasmtime counts the limit from where wasm is entered, and the
+/// Stack `room` wants beyond a limit: wasmtime counts the limit from where wasm is entered, and the
 /// host frames of the call itself sit above that.
 const WASM_STACK_MARGIN: usize = 256 * 1024;
 const MIN_WASM_STACK: usize = 512 * 1024;
 
 impl JitEngine {
     /// An engine whose Wasm stack limit is half the building thread's remaining stack (at least wasmtime's 512 KiB
-    /// default), so a compiled recursion reaches a depth that follows that thread. An engine built with little room
-    /// keeps wasmtime's default limit and every thread enters Wasm. A `Trap` is no answer; `Ok(v)` agrees with `eval`.
-    /// `apply` from a thread with less room than the limit is the interpreter's (`has_wasm_room`).
+    /// default), so a compiled recursion reaches a depth that follows that thread, from whatever thread it is called
+    /// (`room`). An engine built with little room keeps wasmtime's default limit. A `Trap` is no answer; `Ok(v)` agrees
+    /// with `eval`.
     pub fn new() -> Self {
         let wasm_stack = stacker::remaining_stack().map_or(MIN_WASM_STACK, |room| MIN_WASM_STACK.max(room / 2));
-        let mut config = wasmtime::Config::new();
-        // wasmtime rejects `max_wasm_stack` above `async_stack_size` (default 2 MiB; sync calls never use that stack).
-        config.max_wasm_stack(wasm_stack).async_stack_size(wasm_stack + 2 * 1024 * 1024);
-        // A trap is `EvalError::Trap` and nothing reads its backtrace; capturing one cost a diverging call over a
-        // second and about 1 GB (`docs/tier-cycle/`, "The applied entry (2026-12-21)").
-        config.wasm_backtrace(false);
-        let engine = Engine::new(&config).expect("a nonzero max_wasm_stack below async_stack_size is a valid config");
+        let engine = Self::engine_at(wasm_stack);
+        let small = (wasm_stack > MIN_WASM_STACK).then(|| Self::engine_at(MIN_WASM_STACK));
         JitEngine {
             engine,
+            small,
             wasm_stack,
             cache: HashMap::new(),
             stats: Stats::default(),
         }
     }
 
-    /// Whether this thread has room for the engine's Wasm stack limit (a limit above the real room would abort the
-    /// process on overflow, not trap). An engine at the floor limit reads no room: it behaves as wasmtime's default.
-    fn has_wasm_room(&self) -> bool {
-        self.wasm_stack == MIN_WASM_STACK
-            || stacker::remaining_stack().is_none_or(|room| room >= self.wasm_stack + WASM_STACK_MARGIN)
+    fn engine_at(limit: usize) -> Engine {
+        let mut config = wasmtime::Config::new();
+        // wasmtime rejects `max_wasm_stack` above `async_stack_size` (default 2 MiB), the size of the fiber's stack.
+        config.max_wasm_stack(limit).async_stack_size(limit + 2 * 1024 * 1024);
+        // A trap is `EvalError::Trap` and nothing reads its backtrace; capturing one cost a diverging call over a
+        // second and about 1 GB (`docs/tier-cycle/`, "The applied entry (2026-12-21)").
+        config.wasm_backtrace(false);
+        Engine::new(&config).expect("a nonzero max_wasm_stack below async_stack_size is a valid config")
+    }
+
+    /// How this thread may enter Wasm: the largest of the two limits its remaining stack holds is called directly (a
+    /// limit above the real room would abort the process on overflow, not trap), and a thread that holds neither
+    /// calls on wasmtime's fiber, a stack of its own at the engine's limit. A platform that reports no room calls
+    /// directly, as wasmtime's default does.
+    fn room(&self) -> Room {
+        let room = stacker::remaining_stack();
+        let fits = |limit: usize| room.is_none_or(|r| r >= limit + WASM_STACK_MARGIN);
+        if fits(self.wasm_stack) {
+            Room::Large
+        } else if fits(MIN_WASM_STACK) {
+            Room::Small
+        } else {
+            Room::Fiber
+        }
     }
 
     /// Apply the term `h` (a function of `args.len()` integer arguments) to
     /// `args`, transparently using a JIT-compiled implementation once one
     /// has been compiled and verified for this exact term at this count. `Ok(v)` agrees with
     /// `eval`; `Err(Trap)` is no answer (the depth a recursion reaches follows
-    /// the stack of the thread that built the engine, see `new`). A call from a
-    /// thread with less room than the engine's limit is interpreted, whatever the
-    /// cache holds, and caches nothing: no Wasm is entered there, the samples of
-    /// `verify` included. An engine at the floor limit counts every thread as
-    /// having room (`has_wasm_room`), as wasmtime's default does.
+    /// the stack of the thread that built the engine, see `new`). Every thread
+    /// runs the compiled form, the samples of `verify` included; how it enters
+    /// Wasm follows its remaining stack (`room`), and the first call of a term
+    /// compiles, checks and installs it on the calling thread.
     pub fn apply(&mut self, terms: &TermStore, h: Hash, args: &[i64]) -> Result<i64, EvalError> {
-        if !self.has_wasm_room() {
-            self.stats.interpreted += 1;
-            return eval::apply_term(terms, h, args);
-        }
+        let room = self.room();
         let key = (h, args.len());
         match self.cache.get(&key) {
             Some(CacheEntry::Compiled(_)) => {
                 self.stats.cache_hits += 1;
-                self.call_compiled(key, args)
+                self.call_compiled(key, args, room)
             }
             Some(CacheEntry::NotCompilable)
             | Some(CacheEntry::IllTyped)
@@ -182,7 +237,7 @@ impl JitEngine {
                 self.stats.interpreted += 1;
                 eval::apply_term(terms, h, args)
             }
-            None => self.compile_verify_and_apply(terms, h, args),
+            None => self.compile_verify_and_apply(terms, h, args, room),
         }
     }
 
@@ -191,12 +246,13 @@ impl JitEngine {
         terms: &TermStore,
         h: Hash,
         args: &[i64],
+        room: Room,
     ) -> Result<i64, EvalError> {
         let key = (h, args.len());
-        match self.try_install(terms, h, args.len()) {
+        match self.try_install(terms, h, args.len(), room) {
             Ok(()) => {
                 self.stats.cache_hits += 1;
-                self.call_compiled(key, args)
+                self.call_compiled(key, args, room)
             }
             Err(entry) => {
                 match entry {
@@ -213,7 +269,7 @@ impl JitEngine {
     }
 
     /// Compiles, checks and installs `h` for calls of `nargs` arguments, or the entry that caches why not at this count.
-    fn try_install(&mut self, terms: &TermStore, h: Hash, nargs: usize) -> Result<(), CacheEntry> {
+    fn try_install(&mut self, terms: &TermStore, h: Hash, nargs: usize, room: Room) -> Result<(), CacheEntry> {
         let Some(crate::jit::compile::Compiled { frag, term }) = crate::jit::compile::compile_specialised(terms, h, nargs) else {
             return Err(CacheEntry::NotCompilable);
         };
@@ -246,9 +302,9 @@ impl JitEngine {
         let Some(mut installed) = self.instantiate(&frag.wat()) else {
             return Err(CacheEntry::FailedVerification);
         };
-        debug_assert_eq!(installed.hp_global.is_some(), frag.needs_hp_reset, "compile.rs's export and needs_hp_reset flag should always agree");
+        debug_assert_eq!(installed.large.hp_global.is_some(), frag.needs_hp_reset, "compile.rs's export and needs_hp_reset flag should always agree");
 
-        if !Self::verify(terms, h, &mut installed, nargs) {
+        if !Self::verify(terms, h, &mut installed, nargs, room) {
             return Err(CacheEntry::FailedVerification);
         }
         // The kernel theorems are about the term that was compiled, `term`: `applied(h, n)` or a rewrite of it, whose
@@ -287,10 +343,10 @@ impl JitEngine {
     /// Run the compiled candidate against the interpreter (reference
     /// semantics) on a battery of sample inputs and confirm they agree.
     /// This is the "found to be equivalent" check.
-    fn verify(terms: &TermStore, h: Hash, installed: &mut Installed, arity: usize) -> bool {
+    fn verify(terms: &TermStore, h: Hash, installed: &mut Installed, arity: usize, room: Room) -> bool {
         for sample in sample_arg_vectors(arity) {
             let interpreted = eval::apply_term(terms, h, &sample);
-            let compiled = installed.invoke(&sample);
+            let compiled = installed.invoke(&sample, room, &mut 0);
             let agree = match (interpreted, compiled) {
                 (Ok(a), Ok(b)) => a == b,
                 (Err(_), Err(_)) => true, // both error/trap: agree they're undefined here
@@ -310,35 +366,54 @@ impl JitEngine {
         matches!(self.cache.get(&(h, n)), Some(CacheEntry::Compiled(_)))
     }
 
-    fn call_compiled(&mut self, key: (Hash, usize), args: &[i64]) -> Result<i64, EvalError> {
+    fn call_compiled(&mut self, key: (Hash, usize), args: &[i64], room: Room) -> Result<i64, EvalError> {
         let Some(CacheEntry::Compiled(installed)) = self.cache.get_mut(&key) else {
             unreachable!("call_compiled invoked without a compiled cache entry");
         };
-        installed.invoke(args)
+        installed.invoke(args, room, &mut self.stats.reruns)
     }
 
     fn instantiate(&self, wat: &str) -> Option<Installed> {
         let bytes = wat::parse_str(wat).ok()?;
-        let module = Module::new(&self.engine, &bytes).ok()?;
-        let mut store = Store::new(&self.engine, ());
+        let large = Inst::new(&self.engine, &bytes)?;
+        let small = self.small.clone().map_or(Small::Absent, |engine| Small::Unbuilt { engine, bytes });
+        Some(Installed { large, small })
+    }
+}
+
+impl Inst {
+    fn new(engine: &Engine, bytes: &[u8]) -> Option<Inst> {
+        let module = Module::new(engine, bytes).ok()?;
+        let mut store = Store::new(engine, ());
         let instance = Instance::new(&mut store, &module, &[]).ok()?;
         let func = instance.get_func(&mut store, "f")?;
         let hp_global = instance.get_global(&mut store, "hp");
-        Some(Installed { store, func, hp_global })
+        Some(Inst { store, func, hp_global })
+    }
+
+    /// Calls `func` on this thread's stack, or with `fiber` on a stack of wasmtime's own at the engine's limit,
+    /// first resetting `hp_global` to `0` if present (see its docs): every call of a compiled function goes through
+    /// here, so each gets a fresh bump allocator however often the instance has been called.
+    fn call(&mut self, wargs: &[Val], results: &mut [Val], fiber: bool) -> wasmtime::Result<()> {
+        if let Some(hp) = self.hp_global {
+            hp.set(&mut self.store, Val::I32(0)).expect("hp is always a mutable i32 global when exported");
+        }
+        if !fiber {
+            return self.func.call(&mut self.store, wargs, results);
+        }
+        let mut call = std::pin::pin!(self.func.call_async(&mut self.store, wargs, results));
+        match std::future::Future::poll(call.as_mut(), &mut std::task::Context::from_waker(std::task::Waker::noop())) {
+            std::task::Poll::Ready(called) => called,
+            std::task::Poll::Pending => unreachable!("a module without imports has nothing to wait for"),
+        }
     }
 }
 
 impl Installed {
-    /// Calls `func`, first resetting `hp_global` to `0` if present (see
-    /// `Installed::hp_global`'s docs) -- every call site goes
-    /// through here (both `verify`'s own sample calls and every real,
-    /// cached call `call_compiled` makes), so every actual invocation of
-    /// a compiled function gets a fresh bump allocator regardless of how
-    /// many times this same instance has been called before.
-    fn invoke(&mut self, args: &[i64]) -> Result<i64, EvalError> {
-        if let Some(hp) = self.hp_global {
-            hp.set(&mut self.store, Val::I32(0)).expect("hp is always a mutable i32 global when exported");
-        }
+    /// Calls the compiled function the way `room` says (both `verify`'s sample calls and every cached call
+    /// `call_compiled` makes come through here). A call that overflows the floor limit has done nothing a caller can
+    /// see, so it is run again on the fiber at the engine's limit and counted in `reruns`.
+    fn invoke(&mut self, args: &[i64], room: Room, reruns: &mut u64) -> Result<i64, EvalError> {
         // `Val` is `Copy`, so the common case (every combinator arity this
         // project's own demo/bench/test corpus ever reaches is well under
         // this) needs no heap allocation at all -- only an arity this rare
@@ -356,8 +431,21 @@ impl Installed {
             &heap_buf
         };
         let mut results = [Val::I64(0)];
-        self.func.call(&mut self.store, wargs, &mut results)
-            .map_err(|_| EvalError::Trap)?;
+        let called = match room {
+            Room::Large => self.large.call(wargs, &mut results, false),
+            Room::Fiber => self.large.call(wargs, &mut results, true),
+            Room::Small => match self.small.get() {
+                None => self.large.call(wargs, &mut results, true),
+                Some(small) => match small.call(wargs, &mut results, false) {
+                    Err(e) if e.downcast_ref::<wasmtime::Trap>() == Some(&wasmtime::Trap::StackOverflow) => {
+                        *reruns += 1;
+                        self.large.call(wargs, &mut results, true)
+                    }
+                    called => called,
+                },
+            },
+        };
+        called.map_err(|_| EvalError::Trap)?;
         match results[0] {
             Val::I64(n) => Ok(n),
             _ => Err(EvalError::TypeError),

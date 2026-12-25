@@ -1,12 +1,15 @@
 //! The Wasm stack limit follows the thread the engine was built on (`JitEngine::new`): a compiled
 //! non-tail recursion reaches the depth `eval` does on a `CHECK_STACK` thread, a diverging one still
-//! traps, and a call from a thread with less room than the limit is the interpreter's, with nothing cached.
+//! traps, and a call from a thread with less room than the limit runs compiled too: directly at the floor limit and
+//! again on wasmtime's fiber when that overflows, or on the fiber alone from a thread too small for the floor limit.
 
 use super::*;
 use crate::lang::term::TermStore;
 use tatic_kernel::CHECK_STACK;
 
 const SELF_CALL: &str = "(rec f (n) (if (le n 0) 0 (add 1 (f (sub n 1)))))";
+/// Diverges only at n = 987654, so the verification samples (which `eval` would not survive) terminate.
+const DIVERGES_AT_987654: &str = "(rec f (n) (if (le n 987653) 0 (if (le n 987654) (add 1 (f n)) 0)))";
 
 fn on_big_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
     std::thread::Builder::new().stack_size(CHECK_STACK).spawn(f).unwrap().join().unwrap()
@@ -86,8 +89,7 @@ fn a_guarded_closure_call_with_several_arguments_answers_as_the_interpreter() {
 fn a_diverging_non_tail_recursion_still_traps() {
     on_big_thread(|| {
         let mut s = TermStore::new();
-        // diverges only at n = 987654, so the verification samples (which `eval` would not survive) terminate
-        let h = crate::support::samples::source(&mut s, "(rec f (n) (if (le n 987653) 0 (if (le n 987654) (add 1 (f n)) 0)))");
+        let h = crate::support::samples::source(&mut s, DIVERGES_AT_987654);
         let mut jit = JitEngine::new();
         assert_eq!(jit.apply(&s, h, &[5]), Ok(0));
         assert_eq!(jit.stats.compiled, 1);
@@ -96,7 +98,7 @@ fn a_diverging_non_tail_recursion_still_traps() {
 }
 
 #[test]
-fn an_installed_entry_is_not_entered_from_a_small_thread() {
+fn an_installed_entry_runs_compiled_from_a_small_thread() {
     let (mut jit, s, h) = on_big_thread(|| {
         let mut s = TermStore::new();
         let h = crate::support::samples::source(&mut s, SELF_CALL);
@@ -110,7 +112,7 @@ fn an_installed_entry_is_not_entered_from_a_small_thread() {
         (jit, r)
     });
     assert_eq!(r, Ok(10));
-    assert_eq!((jit.stats.compiled, jit.stats.cache_hits, jit.stats.interpreted), (1, 1, 1));
+    assert_eq!((jit.stats.compiled, jit.stats.cache_hits, jit.stats.interpreted, jit.stats.reruns), (1, 2, 0, 0));
 }
 
 #[test]
@@ -125,22 +127,106 @@ fn on_small_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) ->
     std::thread::Builder::new().stack_size(1 << 20).spawn(f).unwrap().join().unwrap()
 }
 
+/// Runs `f` with under `below` bytes of stack left, by recursing down to it: a spawned thread may be given more stack
+/// than it asked for (glibc hands a new thread the stack of a finished one), so a size alone does not make it short.
+#[inline(never)]
+fn with_room_under<R>(below: usize, f: impl FnOnce() -> R) -> R {
+    if stacker::remaining_stack().is_none_or(|room| room < below) {
+        return f();
+    }
+    let pad = [0u8; 8192];
+    let r = with_room_under(below, f);
+    std::hint::black_box(&pad);
+    r
+}
+
+/// A thread without room for the floor limit and its margin (768 KiB).
+fn on_tiny_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+    on_small_thread(|| with_room_under(600 * 1024, f))
+}
+
+/// The engine's limit, not the calling thread's stack, decides the depth a call reaches: past the floor limit the call
+/// is run again on the fiber, a diverging one traps there, and the entry answers afterwards.
 #[test]
-fn a_first_call_from_a_small_thread_is_interpreted_and_caches_nothing() {
+fn a_call_past_the_floor_limit_from_a_small_thread_is_run_again_and_answers() {
+    for (src, deep, diverges) in [(SELF_CALL, 200_000i64, false), (DIVERGES_AT_987654, 987_654, true)] {
+        let want = move || if diverges { Err(EvalError::Trap) } else { Ok(deep) };
+        let (mut jit, s, h, shallow) = on_big_thread(move || {
+            let mut s = TermStore::new();
+            let h = crate::support::samples::source(&mut s, src);
+            let mut jit = JitEngine::new();
+            let shallow = jit.apply(&s, h, &[5]);
+            assert_eq!((jit.apply(&s, h, &[deep]), jit.stats.reruns), (want(), 0));
+            (jit, s, h, shallow)
+        });
+        let jit = on_small_thread(move || {
+            assert!(matches!(jit.room(), Room::Small));
+            assert_eq!(jit.apply(&s, h, &[5]), shallow);
+            assert_eq!(jit.stats.reruns, 0, "a shallow call stays on the small instance");
+            assert_eq!(jit.apply(&s, h, &[deep]), want());
+            assert_eq!(jit.stats.reruns, 1);
+            assert_eq!(jit.apply(&s, h, &[5]), shallow);
+            jit
+        });
+        assert_eq!((jit.stats.compiled, jit.stats.interpreted, jit.stats.reruns), (1, 0, 1));
+    }
+}
+
+/// A thread too small for the floor limit enters on the fiber: a depth that would overflow its own stack answers, and
+/// a diverging call traps. An engine at the floor limit, whose two limits are one, does the same there.
+#[test]
+fn a_thread_too_small_for_the_floor_limit_calls_on_the_fiber() {
+    let (mut jit, s, h, d) = on_big_thread(|| {
+        let mut s = TermStore::new();
+        let h = crate::support::samples::source(&mut s, SELF_CALL);
+        let d = crate::support::samples::source(&mut s, DIVERGES_AT_987654);
+        let mut jit = JitEngine::new();
+        assert_eq!((jit.apply(&s, h, &[10]), jit.apply(&s, d, &[5])), (Ok(10), Ok(0)));
+        (jit, s, h, d)
+    });
+    let jit = on_tiny_thread(move || {
+        assert!(matches!(jit.room(), Room::Fiber));
+        assert_eq!(jit.apply(&s, h, &[10]), Ok(10));
+        assert_eq!(jit.apply(&s, h, &[200_000]), Ok(200_000));
+        assert_eq!(jit.apply(&s, d, &[987_654]), Err(EvalError::Trap));
+        assert_eq!(jit.apply(&s, h, &[10]), Ok(10));
+        jit
+    });
+    assert_eq!((jit.stats.compiled, jit.stats.interpreted, jit.stats.reruns), (2, 0, 0));
+    let (mut floor, s, h) = on_small_thread(|| with_room_under(900 * 1024, || {
+        let mut s = TermStore::new();
+        let h = crate::support::samples::source(&mut s, SELF_CALL);
+        let mut floor = JitEngine::new();
+        assert_eq!(floor.wasm_stack, MIN_WASM_STACK);
+        assert!(matches!(floor.room(), Room::Large));
+        assert_eq!(floor.apply(&s, h, &[10]), Ok(10));
+        (floor, s, h)
+    }));
+    on_tiny_thread(move || {
+        assert!(matches!(floor.room(), Room::Fiber));
+        assert_eq!(floor.apply(&s, h, &[10]), Ok(10));
+        assert_eq!(floor.apply(&s, h, &[200_000]), Err(EvalError::Trap), "the floor limit is this engine's limit");
+        assert_eq!(floor.stats.reruns, 0);
+    });
+}
+
+#[test]
+fn a_first_call_from_a_small_thread_compiles_and_installs_there() {
     let (mut jit, s, h) = on_big_thread(|| {
         let mut s = TermStore::new();
         let h = crate::support::samples::source(&mut s, SELF_CALL);
         (JitEngine::new(), s, h)
     });
     let (mut jit, s, r) = on_small_thread(move || {
+        assert!(matches!(jit.room(), Room::Small));
         let r = jit.apply(&s, h, &[10]);
         (jit, s, r)
     });
     assert_eq!(r, Ok(10));
-    assert_eq!((jit.stats.compiled, jit.stats.interpreted, jit.stats.verification_failures), (0, 1, 0));
+    assert_eq!((jit.stats.compiled, jit.stats.interpreted, jit.stats.verification_failures), (1, 0, 0));
     on_big_thread(move || {
-        assert_eq!(jit.apply(&s, h, &[10]), Ok(10));
-        assert_eq!((jit.stats.compiled, jit.stats.interpreted, jit.stats.verification_failures), (1, 1, 0));
+        assert_eq!(jit.apply(&s, h, &[200_000]), Ok(200_000));
+        assert_eq!((jit.stats.compiled, jit.stats.cache_hits, jit.stats.interpreted, jit.stats.reruns), (1, 2, 0, 0));
     });
 }
 
