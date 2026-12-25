@@ -1,0 +1,110 @@
+== the unnamed late steps of zz_j_trace8 against every CPU's events (docs/runs/2026-12-25/scripts/k_other_cpus.py over trace_j.etl's switch, interrupt and DPC lines; run folder 2026-12-25-j-win-timed-2; thread 78124 on CPU 8)
+offset 608546.5 us; late steps 8565; holding nothing of CPU 8: 6530, of which 4733 come 2.0 to 2.1 ms after the one before
+CPU: events (switches, interrupts and DPCs); % of the unnamed steps with a switch of that CPU inside, the same 700 us later, 700 us earlier; then with an interrupt or DPC, later, earlier; then the 2 ms ones alone: switch, later; interrupt or DPC, later
+   0:   14684   33985;    1.5   1.7   2.2   5.3   5.2   5.1;    1.5   1.6   4.8   5.0
+   1:   12111     282;    1.3   1.6   1.5   0.0   0.0   0.0;    1.2   1.6   0.1   0.0
+   2:   28107    1039;    2.9   3.3   3.2   0.1   0.0   0.1;    2.7   3.3   0.1   0.0
+   3:   29468     575;    3.0   3.3   3.4   0.0   0.0   0.0;    2.9   3.3   0.0   0.0
+   4:   28591     995;    2.9   3.1   3.3   0.0   0.0   0.1;    2.7   3.0   0.0   0.0
+   5:   36108     626;    3.9   4.3   4.7   0.0   0.1   0.1;    3.8   4.4   0.1   0.0
+   6:   10750    2128;    0.8   1.1   1.1   0.0   0.0   0.1;    0.7   1.0   0.0   0.0
+   7:    9064     549;    1.0   1.1   1.1   0.0   0.0   0.1;    0.8   1.1   0.0   0.0
+   8:    5132    1129;    0.0   0.4   0.5   0.0   0.1   0.3;    0.0   0.4   0.0   0.1
+   9:   24082    1018;    2.6   2.7   2.8   0.1   0.2   0.3;    2.5   2.8   0.1   0.1
+  10:   26222    2178;    2.7   2.7   3.2   0.4   0.4   0.6;    2.7   2.5   0.4   0.4
+  11:   39131     707;    4.3   4.4   4.2   0.1   0.0   0.2;    4.1   4.3   0.0   0.0
+  12:   33562    1503;    3.2   3.6   3.7   0.1   0.0   0.3;    3.1   3.7   0.0   0.0
+  13:   45833     960;    5.1   5.2   5.1   0.1   0.0   0.1;    5.0   5.6   0.1   0.1
+  14:   20220     779;    2.2   2.0   2.1   0.0   0.1   0.2;    2.1   1.9   0.0   0.1
+  15:   22538     469;    2.1   2.6   2.9   0.0   0.1   0.1;    1.9   2.5   0.1   0.0
+CPU 9, switches inside the 2 ms steps, old -> new thread (top 8): 16 new-lib.exe -> Idle; 15 Idle -> new-lib.exe; 13 Idle -> bash.exe; 9 Idle -> Taskmgr.exe; 9 Taskmgr.exe -> Idle; 9 bash.exe -> Idle; 6 Idle -> conhost.exe; 6 msedgewebview2.exe -> Idle
+CPU 9: time from its last switch to the end of each 2 ms step, by 100 us (last = 2 ms or more): [429, 277, 546, 188, 280, 194, 185, 222, 158, 148, 154, 138, 164, 160, 192, 120, 108, 72, 84, 53, 861]
+CPU 9: 24082 switches in the trace, 10295 of them to Idle
+CPU 9, interrupts and DPCs inside the 2 ms steps (top 8): 6 DPC ntoskrnl.exe
+
+== the time between late steps about 2 ms apart (docs/runs/2026-12-25/scripts/k_period.py over j_steps.txt, all 8565 late steps): us
+n 4092 median 2005.75 p10 2001.2400000002235 p90 2011.7099999990314
+
+== zz_k_each_read under the lease (run 2026-12-25-k-win-timed-1: total 21.8%, cpu8 0.8%, cpu9 2.0%; CPUs 8,9,10)
+K: 3293.9 ticks a microsecond; the probe's thread pinned to CPU 8: true; neighbour = none or one thread on CPU 10 (another core) reading 64 MiB a line at a time in order; a timed read that hits (2000 probes back to back): median 33 ticks (10.0 ns), 10th 33, 90th 66, 99th 99; the smallest difference between two timings is 33 ticks (10.02 ns), the lowest distinct timings [33, 66, 99, 132, 198, 231, 297, 330]; per spin: plain = the probe's total, ns, median; timed = the timed probe's total, median; over = its reads' time over the floor, mean; then the 256 reads by ns over the floor (under 2, 2-5, 5-10, 10-20, 20-40, 40-80, 80-160, 160 or more) as reads a spin and as ns a spin; first = read 0 over the floor, mean; quiet = spins with no step between clock reads over 0.3 microseconds
+K round 0 neighbour none 0us all: plain 210 (n 200); timed 3657 (n 200); over 1158; reads [145.6 0.0 0.0 109.4 1.0 0.0 0.0 0.0]; ns [0 0 0 1096 20 0 1 42]; first 4
+K round 0 neighbour none 0us quiet: plain 210 (n 200); timed 3657 (n 200); over 1158; reads [145.6 0.0 0.0 109.4 1.0 0.0 0.0 0.0]; ns [0 0 0 1096 20 0 1 42]; first 4
+K round 0 neighbour none 1000us all: plain 691 (n 400); timed 3757 (n 400); over 2044; reads [151.3 0.0 0.0 95.0 0.9 0.6 6.8 1.4]; ns [0 0 0 952 18 42 669 364]; first 37
+K round 0 neighbour none 1000us quiet: plain 461 (n 135); timed 3577 (n 157); over 1924; reads [156.6 0.0 0.0 89.4 0.3 0.9 8.2 0.7]; ns [0 0 0 896 6 62 793 166]; first 10
+K round 0 neighbour none 5000us all: plain 1763 (n 150); timed 4488 (n 150); over 3482; reads [145.0 0.0 0.0 90.1 0.1 1.3 16.9 2.5]; ns [0 0 0 903 3 91 1610 876]; first 84
+K round 0 neighbour none 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 0 neighbour stream 0us all: plain 190 (n 200); timed 3386 (n 200); over 963; reads [172.4 0.0 0.0 83.2 0.0 0.1 0.2 0.1]; ns [0 0 0 834 0 3 19 107]; first 3
+K round 0 neighbour stream 0us quiet: plain 190 (n 200); timed 3386 (n 200); over 963; reads [172.4 0.0 0.0 83.2 0.0 0.1 0.2 0.1]; ns [0 0 0 834 0 3 19 107]; first 3
+K round 0 neighbour stream 1000us all: plain 6041 (n 400); timed 9928 (n 400); over 8263; reads [121.2 0.0 0.0 60.3 0.6 4.1 63.7 6.1]; ns [0 0 0 604 13 269 5724 1651]; first 60
+K round 0 neighbour stream 1000us quiet: plain 6853 (n 142); timed 10359 (n 161); over 7972; reads [121.4 0.0 0.0 59.3 0.2 3.7 66.9 4.6]; ns [0 0 0 594 5 239 5972 1162]; first 40
+K round 0 neighbour stream 5000us all: plain 13926 (n 150); timed 20428 (n 150); over 21044; reads [46.8 0.0 0.0 21.3 0.2 9.8 154.0 23.9]; ns [0 0 0 213 4 657 13810 6361]; first 246
+K round 0 neighbour stream 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 0 stream 25.3 GB a second, pinned true; CPU now 8
+K round 1 neighbour stream 0us all: plain 190 (n 200); timed 3326 (n 200); over 779; reads [179.0 0.0 0.0 76.9 0.0 0.0 0.1 0.0]; ns [0 0 0 770 0 2 5 2]; first 3
+K round 1 neighbour stream 0us quiet: plain 190 (n 200); timed 3326 (n 200); over 779; reads [179.0 0.0 0.0 76.9 0.0 0.0 0.1 0.0]; ns [0 0 0 770 0 2 5 2]; first 3
+K round 1 neighbour stream 1000us all: plain 6212 (n 400); timed 9408 (n 400); over 7792; reads [120.4 0.0 0.0 63.9 0.4 3.9 61.9 5.5]; ns [0 0 0 640 9 251 5575 1317]; first 57
+K round 1 neighbour stream 1000us quiet: plain 6382 (n 158); timed 10029 (n 126); over 8024; reads [119.6 0.0 0.0 62.4 0.1 3.4 65.1 5.4]; ns [0 0 0 625 3 217 5828 1350]; first 34
+K round 1 neighbour stream 5000us all: plain 13675 (n 150); timed 19927 (n 150); over 18894; reads [48.4 0.0 0.0 23.0 0.1 9.5 159.5 15.6]; ns [0 0 0 230 1 637 14119 3907]; first 210
+K round 1 neighbour stream 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 1 stream 25.4 GB a second, pinned true; CPU now 8
+K round 1 neighbour none 0us all: plain 291 (n 200); timed 5270 (n 200); over 2425; reads [62.0 0.0 0.0 184.4 9.5 0.0 0.0 0.0]; ns [0 0 0 1848 190 0 2 385]; first 8
+K round 1 neighbour none 0us quiet: plain 291 (n 200); timed 5270 (n 200); over 2425; reads [62.0 0.0 0.0 184.4 9.5 0.0 0.0 0.0]; ns [0 0 0 1848 190 0 2 385]; first 8
+K round 1 neighbour none 1000us all: plain 411 (n 400); timed 3226 (n 400); over 1078; reads [181.5 0.0 0.0 71.1 0.2 0.1 2.6 0.4]; ns [0 0 0 712 5 9 266 86]; first 12
+K round 1 neighbour none 1000us quiet: plain 180 (n 131); timed 3226 (n 197); over 1201; reads [182.8 0.0 0.0 68.5 0.0 0.1 4.1 0.4]; ns [0 0 0 687 1 8 411 95]; first 6
+K round 1 neighbour none 5000us all: plain 1353 (n 150); timed 4068 (n 150); over 3100; reads [144.8 0.0 0.0 95.4 0.3 1.4 11.0 3.2]; ns [0 0 0 956 6 88 1145 904]; first 74
+K round 1 neighbour none 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 2 neighbour none 0us all: plain 180 (n 200); timed 3126 (n 200); over 581; reads [199.7 0.0 0.0 56.3 0.0 0.0 0.0 0.0]; ns [0 0 0 564 0 0 0 17]; first 2
+K round 2 neighbour none 0us quiet: plain 180 (n 200); timed 3126 (n 200); over 581; reads [199.7 0.0 0.0 56.3 0.0 0.0 0.0 0.0]; ns [0 0 0 564 0 0 0 17]; first 2
+K round 2 neighbour none 1000us all: plain 411 (n 400); timed 3226 (n 400); over 1168; reads [181.9 0.0 0.0 71.5 0.0 0.1 2.1 0.3]; ns [0 0 0 717 1 7 203 241]; first 17
+K round 2 neighbour none 1000us quiet: plain 190 (n 166); timed 3226 (n 155); over 788; reads [187.3 0.0 0.0 67.7 0.0 0.1 0.7 0.2]; ns [0 0 0 678 0 4 70 35]; first 3
+K round 2 neighbour none 5000us all: plain 1322 (n 150); timed 3747 (n 150); over 2094; reads [160.0 0.0 0.0 85.5 0.2 0.6 8.0 1.6]; ns [0 0 0 857 4 41 814 379]; first 53
+K round 2 neighbour none 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 2 neighbour stream 0us all: plain 180 (n 200); timed 3226 (n 200); over 681; reads [189.9 0.0 0.0 65.9 0.0 0.0 0.1 0.0]; ns [0 0 0 661 0 2 12 6]; first 2
+K round 2 neighbour stream 0us quiet: plain 180 (n 200); timed 3226 (n 200); over 681; reads [189.9 0.0 0.0 65.9 0.0 0.0 0.1 0.0]; ns [0 0 0 661 0 2 12 6]; first 2
+K round 2 neighbour stream 1000us all: plain 5630 (n 400); timed 10099 (n 400); over 9184; reads [129.5 0.0 0.0 60.6 0.4 3.5 51.3 10.6]; ns [0 0 0 607 10 229 4778 3560]; first 82
+K round 2 neighbour stream 1000us quiet: plain 7033 (n 76); timed 9788 (n 157); over 8169; reads [130.2 0.0 0.0 57.8 0.4 3.0 57.5 7.1]; ns [0 0 0 579 9 195 5202 2185]; first 37
+K round 2 neighbour stream 5000us all: plain 13786 (n 150); timed 20879 (n 150); over 21286; reads [46.2 0.0 0.0 24.0 0.1 9.7 152.9 23.1]; ns [0 0 0 240 3 648 14015 6380]; first 262
+K round 2 neighbour stream 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 2 stream 24.0 GB a second, pinned true; CPU now 8
+
+== zz_k_each_read not under the lease (run 2026-12-25-k-win-loaded: 11% at the start; F_CPUS=4,5,6)
+K: 3293.9 ticks a microsecond; the probe's thread pinned to CPU 4: true; neighbour = none or one thread on CPU 6 (another core) reading 64 MiB a line at a time in order; a timed read that hits (2000 probes back to back): median 33 ticks (10.0 ns), 10th 33, 90th 66, 99th 66; the smallest difference between two timings is 33 ticks (10.02 ns), the lowest distinct timings [33, 66, 99, 132, 165, 198, 231, 264]; per spin: plain = the probe's total, ns, median; timed = the timed probe's total, median; over = its reads' time over the floor, mean; then the 256 reads by ns over the floor (under 2, 2-5, 5-10, 10-20, 20-40, 40-80, 80-160, 160 or more) as reads a spin and as ns a spin; first = read 0 over the floor, mean; quiet = spins with no step between clock reads over 0.3 microseconds
+K round 0 neighbour none 0us all: plain 190 (n 200); timed 3296 (n 200); over 758; reads [183.2 0.0 0.0 72.8 0.0 0.0 0.0 0.0]; ns [0 0 0 729 0 0 0 29]; first 3
+K round 0 neighbour none 0us quiet: plain 190 (n 200); timed 3296 (n 200); over 758; reads [183.2 0.0 0.0 72.8 0.0 0.0 0.0 0.0]; ns [0 0 0 729 0 0 0 29]; first 3
+K round 0 neighbour none 1000us all: plain 601 (n 400); timed 3577 (n 400); over 2079; reads [157.5 0.0 0.0 88.9 1.0 0.6 6.8 1.2]; ns [0 0 0 891 21 35 682 450]; first 28
+K round 0 neighbour none 1000us quiet: plain 301 (n 125); timed 3527 (n 159); over 1522; reads [163.5 0.0 0.0 86.0 0.3 0.2 5.7 0.4]; ns [0 0 0 861 6 12 563 81]; first 9
+K round 0 neighbour none 5000us all: plain 8716 (n 150); timed 14617 (n 150); over 21278; reads [78.0 0.0 0.0 79.1 1.7 2.3 68.4 26.4]; ns [0 0 0 793 35 153 6966 13331]; first 573
+K round 0 neighbour none 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 0 neighbour stream 0us all: plain 200 (n 200); timed 3577 (n 200); over 1127; reads [153.0 0.0 0.0 101.4 1.4 0.0 0.1 0.0]; ns [0 0 0 1016 29 1 13 68]; first 4
+K round 0 neighbour stream 0us quiet: plain 200 (n 200); timed 3577 (n 200); over 1127; reads [153.0 0.0 0.0 101.4 1.4 0.0 0.1 0.0]; ns [0 0 0 1016 29 1 13 68]; first 4
+K round 0 neighbour stream 1000us all: plain 5450 (n 400); timed 8456 (n 400); over 7406; reads [123.4 0.0 0.0 70.6 0.2 4.4 51.3 6.1]; ns [0 0 0 707 6 285 4632 1776]; first 56
+K round 0 neighbour stream 1000us quiet: plain 5691 (n 169); timed 9598 (n 97); over 8856; reads [120.1 0.0 0.0 65.9 0.1 3.3 58.6 8.0]; ns [0 0 0 661 2 214 5286 2693]; first 30
+K round 0 neighbour stream 5000us all: plain 14547 (n 150); timed 19977 (n 150); over 19287; reads [45.5 0.0 0.0 26.2 0.1 11.1 156.0 17.1]; ns [0 0 0 262 2 746 13919 4358]; first 300
+K round 0 neighbour stream 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 0 stream 24.9 GB a second, pinned true; CPU now 4
+K round 1 neighbour stream 0us all: plain 200 (n 200); timed 3537 (n 200); over 1020; reads [154.6 0.0 0.0 101.3 0.0 0.0 0.0 0.0]; ns [0 0 0 1015 0 0 4 0]; first 4
+K round 1 neighbour stream 0us quiet: plain 200 (n 200); timed 3537 (n 200); over 1020; reads [154.6 0.0 0.0 101.3 0.0 0.0 0.0 0.0]; ns [0 0 0 1015 0 0 4 0]; first 4
+K round 1 neighbour stream 1000us all: plain 5861 (n 400); timed 9898 (n 400); over 9749; reads [94.1 0.0 0.0 84.4 1.1 3.2 62.9 10.2]; ns [0 0 0 846 24 212 5817 2851]; first 84
+K round 1 neighbour stream 1000us quiet: plain 6602 (n 58); timed 10159 (n 124); over 8663; reads [101.9 0.0 0.0 82.2 1.4 2.6 61.5 6.4]; ns [0 0 0 824 28 170 5606 2036]; first 41
+K round 1 neighbour stream 5000us all: plain 14787 (n 150); timed 21610 (n 150); over 22562; reads [39.6 0.0 0.0 25.4 0.3 9.5 153.7 27.5]; ns [0 0 0 255 6 638 13919 7744]; first 323
+K round 1 neighbour stream 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 1 stream 23.4 GB a second, pinned true; CPU now 4
+K round 1 neighbour none 0us all: plain 250 (n 200); timed 3967 (n 200); over 1533; reads [116.5 0.0 0.0 137.8 1.3 0.0 0.4 0.1]; ns [0 0 0 1380 26 1 36 89]; first 7
+K round 1 neighbour none 0us quiet: plain 250 (n 200); timed 3967 (n 200); over 1533; reads [116.5 0.0 0.0 137.8 1.3 0.0 0.4 0.1]; ns [0 0 0 1380 26 1 36 89]; first 7
+K round 1 neighbour none 1000us all: plain 1563 (n 400); timed 4318 (n 400); over 2626; reads [134.3 0.0 0.0 111.2 1.6 0.5 5.6 2.8]; ns [0 0 0 1114 34 29 593 856]; first 34
+K round 1 neighbour none 1000us quiet: plain 1182 (n 115); timed 4058 (n 142); over 2027; reads [147.3 0.0 0.0 101.8 0.8 0.4 3.2 2.5]; ns [0 0 0 1020 16 23 334 635]; first 15
+K round 1 neighbour none 5000us all: plain 12263 (n 150); timed 19156 (n 150); over 57367; reads [65.1 0.0 0.0 63.0 1.0 2.5 94.5 30.0]; ns [0 0 0 631 20 168 9751 46798]; first 420
+K round 1 neighbour none 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 2 neighbour none 0us all: plain 190 (n 200); timed 3306 (n 200); over 791; reads [182.4 0.0 0.0 73.1 0.5 0.0 0.0 0.0]; ns [0 0 0 733 9 0 1 48]; first 3
+K round 2 neighbour none 0us quiet: plain 190 (n 200); timed 3306 (n 200); over 791; reads [182.4 0.0 0.0 73.1 0.5 0.0 0.0 0.0]; ns [0 0 0 733 9 0 1 48]; first 3
+K round 2 neighbour none 1000us all: plain 761 (n 400); timed 3817 (n 400); over 1984; reads [143.4 0.0 0.0 103.2 0.4 0.6 7.5 0.8]; ns [0 0 0 1034 9 39 725 176]; first 27
+K round 2 neighbour none 1000us quiet: plain 501 (n 146); timed 3767 (n 151); over 1799; reads [143.0 0.0 0.0 105.5 0.5 0.5 6.0 0.6]; ns [0 0 0 1057 10 31 582 120]; first 10
+K round 2 neighbour none 5000us all: plain 1833 (n 150); timed 4528 (n 150); over 5367; reads [126.9 0.0 0.0 93.1 1.5 1.4 25.2 7.9]; ns [0 0 0 932 30 93 2556 1756]; first 123
+K round 2 neighbour none 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 2 neighbour stream 0us all: plain 190 (n 200); timed 3326 (n 200); over 819; reads [178.3 0.0 0.0 76.8 0.6 0.0 0.3 0.0]; ns [0 0 0 769 12 2 28 7]; first 4
+K round 2 neighbour stream 0us quiet: plain 190 (n 200); timed 3326 (n 200); over 819; reads [178.3 0.0 0.0 76.8 0.6 0.0 0.3 0.0]; ns [0 0 0 769 12 2 28 7]; first 4
+K round 2 neighbour stream 1000us all: plain 6292 (n 400); timed 10009 (n 400); over 9852; reads [107.8 0.0 0.0 68.3 0.4 4.5 64.8 10.2]; ns [0 0 0 684 9 296 5893 2970]; first 84
+K round 2 neighbour stream 1000us quiet: plain 6141 (n 155); timed 10089 (n 92); over 8980; reads [112.4 0.0 0.0 65.8 0.3 4.0 66.6 6.9]; ns [0 0 0 660 8 263 6023 2026]; first 47
+K round 2 neighbour stream 5000us all: plain 13946 (n 150); timed 21039 (n 150); over 20282; reads [41.2 0.0 0.0 23.4 0.1 11.2 161.1 19.1]; ns [0 0 0 235 2 756 14317 4973]; first 274
+K round 2 neighbour stream 5000us quiet: plain NaN (n 0); timed NaN (n 0); over 0; reads [0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0]; ns [0 0 0 0 0 0 0 0]; first 0
+K round 2 stream 24.2 GB a second, pinned true; CPU now 4
