@@ -430,6 +430,13 @@ pub(crate) fn build(table: &Table, store: &TermStore, h: Hash, frag: &CompiledFr
     Ok((statement(&w, &module, frag.entry_pos, &frag.tables), prove(&w, &module, frag.entry_pos, &frag.tables)))
 }
 
+/// Runs `f` with the stack room of a checking thread (`tatic_kernel::with_check_room`): `JitEngine` installs a term
+/// under it, so the compile, the type check, the samples and the gate have that room on any calling thread. Here
+/// because the kernel is named in `gate.rs` and `gate/` only (`scripts/check/one_prover_check.sh`).
+pub(crate) fn with_check_room<R>(f: impl FnOnce() -> R) -> R {
+    tatic_kernel::with_check_room(f)
+}
+
 /// The verdict on `frag`, the compiled form of `h`, at n = 64: `build`'s `Err` as it is; else the generator's refusal is
 /// `Rejected(Walk)`, the kernel's `Rejected(Kernel)`, and a proof the kernel accepts `Accepted`. A run that does more
 /// than `MAX_GATE_WORK` kernel work, building or checking, stops there and is `NotCovered`.

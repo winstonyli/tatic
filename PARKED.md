@@ -263,14 +263,13 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   that is not a tail call ends the process at depth (a stack overflow, not an `Err`). One probe (cargo's test profile,
   opt-level 1, a 1 MiB thread, `(rec f (n) (if (le n 0) 0 (add 1 (f (sub n 1)))))`; run by hand, not recorded) answered
   at depth 1000 and overflowed at 3000. It is reached by a term the JIT declines (a decline entry is interpreted) and
-  by `verify`'s samples (arguments up to 12), which run on the thread of a term's first call, as its compile and type check do, whatever that thread's stack. From decision l1 (2026-12-23) to the build of 2026-12-24 a call from a thread
+  by `verify`'s samples (arguments up to 12), which run with a checking thread's room on any thread since the build of 2026-12-24 (`crates/tatic/src/gate.rs#with_check_room`; 64 MiB, which a sample deep enough still overflows). From decision l1 (2026-12-23) to the build of 2026-12-24 a call from a thread
   with less room than the engine's Wasm stack limit was interpreted too; such a call now runs compiled
-  (`crates/tatic/src/jit.rs#room`), so a call of an installed term reaches `eval` from no thread; installing it still does, above. The designs tried on the way
+  (`crates/tatic/src/jit.rs#room`), so a call of an installed term reaches `eval` from no thread. The designs tried on the way
   and their measurements are in `docs/tier-cycle/`, "The applied entry (2026-12-21)". Candidate, not kept: `eval`
   answers `Trap` when the thread's remaining stack is under a margin, one rule for every interpreted call. Why parked:
   `eval` is the reference `verify` and the gate's samples compare against, so a change to what it answers is the
-  user's. Trigger: a caller that must survive an interpreted call past a few thousand levels, or a first call from a short
-  thread of a term that is deep, or deep on a sample. Evidence:
+  user's. Trigger: a caller that must survive an interpreted call past a few thousand levels. Evidence:
   `crates/tatic/src/lang/eval.rs#eval`, `crates/tatic/src/jit.rs#apply`, `crates/tatic/src/jit.rs#verify`. Status: parked.
 - **A short thread's calls cost a second compile and instance, and a thread under 768 KiB pays the fiber on every call** (2026-12-24) — what:
   a term called from a thread with room for the floor limit but not for the engine's is compiled and instantiated a

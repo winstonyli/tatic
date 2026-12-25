@@ -221,7 +221,8 @@ impl JitEngine {
     /// the stack of the thread that built the engine, see `new`). Every thread
     /// runs the compiled form, the samples of `verify` included; how it enters
     /// Wasm follows its remaining stack (`room`), and the first call of a term
-    /// compiles, checks and installs it on the calling thread.
+    /// compiles, checks and installs it on the calling thread, with a checking
+    /// thread's room (`gate::with_check_room`).
     pub fn apply(&mut self, terms: &TermStore, h: Hash, args: &[i64]) -> Result<i64, EvalError> {
         let room = self.room();
         let key = (h, args.len());
@@ -249,7 +250,7 @@ impl JitEngine {
         room: Room,
     ) -> Result<i64, EvalError> {
         let key = (h, args.len());
-        match self.try_install(terms, h, args.len(), room) {
+        match gate::with_check_room(|| self.try_install(terms, h, args.len())) {
             Ok(()) => {
                 self.stats.cache_hits += 1;
                 self.call_compiled(key, args, room)
@@ -269,7 +270,7 @@ impl JitEngine {
     }
 
     /// Compiles, checks and installs `h` for calls of `nargs` arguments, or the entry that caches why not at this count.
-    fn try_install(&mut self, terms: &TermStore, h: Hash, nargs: usize, room: Room) -> Result<(), CacheEntry> {
+    fn try_install(&mut self, terms: &TermStore, h: Hash, nargs: usize) -> Result<(), CacheEntry> {
         let Some(crate::jit::compile::Compiled { frag, term }) = crate::jit::compile::compile_specialised(terms, h, nargs) else {
             return Err(CacheEntry::NotCompilable);
         };
@@ -304,7 +305,8 @@ impl JitEngine {
         };
         debug_assert_eq!(installed.large.hp_global.is_some(), frag.needs_hp_reset, "compile.rs's export and needs_hp_reset flag should always agree");
 
-        if !Self::verify(terms, h, &mut installed, nargs, room) {
+        // The samples enter Wasm by the room of the stack the install runs on (`compile_verify_and_apply`).
+        if !Self::verify(terms, h, &mut installed, nargs, self.room()) {
             return Err(CacheEntry::FailedVerification);
         }
         // The kernel theorems are about the term that was compiled, `term`: `applied(h, n)` or a rewrite of it, whose

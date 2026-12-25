@@ -590,7 +590,7 @@ pub fn check_in(globals: &Globals, ctx: &Ctx, e: &Expr, expected: &Expr) -> Resu
                     c.check(e, expected)
                 })
             };
-            if large && !has_check_room() { on_segment(CHECK_SEGMENT, body) } else { body() }
+            if large { with_check_room(body) } else { body() }
         })
     })
 }

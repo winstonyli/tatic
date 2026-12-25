@@ -240,3 +240,19 @@ fn an_engine_built_on_a_small_thread_answers_a_shallow_call_there() {
         assert_eq!(jit.stats.compiled, 1);
     });
 }
+
+/// A term's first call installs it with a checking thread's room, whatever the caller's stack: a sample of `verify`
+/// recurses 3600 levels in `eval` here, more than the calling thread holds.
+#[test]
+fn a_first_call_from_a_tiny_thread_installs_a_term_that_is_deep_on_a_sample() {
+    let (mut jit, s, h) = on_big_thread(|| {
+        let mut s = TermStore::new();
+        let h = crate::support::samples::source(&mut s, "(lam (x) ((rec f (n) (if (le n 0) 0 (add 1 (f (sub n 1))))) (mul x 300)))");
+        (JitEngine::new(), s, h)
+    });
+    on_tiny_thread(move || {
+        assert_eq!(jit.apply(&s, h, &[0]), Ok(0));
+        assert_eq!(jit.apply(&s, h, &[2]), Ok(600));
+        assert_eq!((jit.stats.compiled, jit.stats.interpreted), (1, 0), "{:?}", jit.stats);
+    });
+}

@@ -74,6 +74,29 @@ pub fn has_check_room() -> bool {
     room(CHECK_SEGMENT)
 }
 
+/// Runs `f` with the room a large `check_in` wants: in place on a thread that has it ([`has_check_room`]), else on
+/// one segment of [`CHECK_SEGMENT`]. For a recursion that is not wrapped in [`grow`] and may be deep, too.
+/// A call inside that segment runs in place as well: the segment's own room is under its size from the first frame.
+pub fn with_check_room<R>(f: impl FnOnce() -> R) -> R {
+    thread_local! {
+        static ON_CHECK_SEGMENT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    }
+    struct Leave;
+    impl Drop for Leave {
+        fn drop(&mut self) {
+            ON_CHECK_SEGMENT.with(|on| on.set(false));
+        }
+    }
+    if ON_CHECK_SEGMENT.with(|on| on.get()) || has_check_room() {
+        return f();
+    }
+    on_segment(CHECK_SEGMENT, || {
+        ON_CHECK_SEGMENT.with(|on| on.set(true));
+        let _leave = Leave;
+        f()
+    })
+}
+
 /// Runs `f`, first moving onto a fresh stack segment if fewer than
 /// [`RED_ZONE`] bytes remain. Wraps the body of every recursive function
 /// in this module, and `Debug` for `Expr` -- so their depth is bounded by
@@ -118,8 +141,8 @@ thread_local! {
     static SEGMENT_SWITCHES: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
 
-/// How many times this thread has moved onto a new stack segment (by `grow`, or by a large `check_in`
-/// on a thread without [`CHECK_SEGMENT`] bytes of room).
+/// How many times this thread has moved onto a new stack segment (by `grow`, or by [`with_check_room`]
+/// on a thread without [`CHECK_SEGMENT`] bytes of room, as a large `check_in` and tatic's install call it).
 /// A segment is a fiber on Windows, so a recursion that crosses a boundary over and over is costly
 /// (doc section 76): tests read this to catch a return of that.
 pub fn segment_switches() -> u64 {
@@ -164,6 +187,23 @@ mod tests {
             .unwrap();
         assert!(0 < left && left <= THREAD_STACK, "{left} bytes left on a {THREAD_STACK}-byte stack");
         assert!(floor_known, "the thread's own floor is known after its first segment");
+    }
+
+    /// `with_check_room` inside itself takes no second segment: a segment's own room is always under
+    /// `CHECK_SEGMENT`, so the room test alone would take one at every nested call.
+    #[test]
+    fn check_room_inside_check_room_takes_one_segment() {
+        let (outer, inner, after) = std::thread::Builder::new()
+            .stack_size(1024 * 1024)
+            .spawn(|| {
+                let before = segment_switches();
+                let inner = with_check_room(|| with_check_room(|| with_check_room(segment_switches))) - before;
+                (segment_switches() - before, inner, with_check_room(segment_switches) - before)
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+        assert_eq!((outer, inner, after), (1, 1, 2), "one segment for the nest, and a new one after it has returned");
     }
 
     /// A large `check_in` takes its segment only on a thread without the room, as `has_check_room` says
