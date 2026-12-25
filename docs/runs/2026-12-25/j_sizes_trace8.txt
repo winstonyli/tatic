@@ -1,0 +1,184 @@
+The first use after a gap beside streams of 1 to 64 MiB, on Windows and under WSL2; a kernel trace with no sampling of a spin on CPU 8 (session items o3, o4; 2026-12-25).
+Probe: patches/j_probe.patch on b947922b, release; scripts/j_run.sh; tables by scripts/j_summary.py (microseconds, the three rounds in order; 'none before' is the no-neighbour arm run just before that size's arm); the trace by docs/runs/2026-12-24/scripts/g_trace_steps.py.
+Cache layout read from the machine (WSL2 lscpu -C and /sys/devices/system/cpu/cpu8/cache): L1d 32K and L1i 32K, 8 ways, shared by CPUs 8-9; L2 1M, 8 ways, shared by CPUs 8-9; L3 16M, 16 ways, shared by CPUs 0-15.
+Runs: 2026-12-25-j-win-timed-2 (Windows, CPUs 8 and 10 under the CPU lease: total 21%, cpu8 3.5%, cpu9 3.8% when let in; timed-1 refused); 2026-12-25-j-wsl-timed-4 (WSL2, the VM's CPUs 8 and 10, which are not the host's; lease held, total 5.7%, cpu8 1.9%, cpu9 1.9%; three tries refused before it); 2026-12-25-j-win-loaded (F_CPUS=4,5,6, no lease, 96% load at start: nothing is read from it).
+
+== run 2026-12-25-j-win-timed-2
+size MiB | 1 ms beside it | 1 ms none before | above in | 5 ms beside it | 5 ms none before | above in | stream GB/s
+   1 | 1.3 4.1 1.6 | 1.9 4.2 1.9 | 0 of 3 | 14.3 17.1 16.4 | 16.2 20.7 17.7 | 0 of 3 | 23.0 18.8 22.5
+   2 | 2.7 7.5 3.3 | 3.1 4.2 3.2 | 2 of 3 | 9.6 21.7 18.6 | 20.7 20.7 18.3 | 2 of 3 | 22.8 15.2 21.5
+   4 | 3.9 4.3 2.2 | 3.2 3.8 1.4 | 3 of 3 | 17.5 20.9 13.6 | 16.6 20.0 16.4 | 2 of 3 | 20.9 19.0 21.9
+   8 | 2.2 1.9 1.0 | 2.9 3.4 3.4 | 0 of 3 | 16.1 16.6 8.2 | 12.5 19.5 19.3 | 1 of 3 | 21.4 21.1 22.4
+  12 | 3.8 8.4 4.3 | 2.7 3.2 3.8 | 3 of 3 | 18.5 19.2 20.2 | 17.7 19.4 21.2 | 1 of 3 | 20.8 18.8 19.9
+  16 | 5.9 4.9 2.8 | 2.8 3.4 3.0 | 2 of 3 | 19.6 20.0 16.0 | 18.5 15.8 13.1 | 3 of 3 | 18.0 16.1 20.3
+  64 | 10.6 10.8 8.6 | 3.4 3.3 2.7 | 3 of 3 | 18.8 20.2 18.4 | 14.2 15.1 13.7 | 3 of 3 | 18.4 18.6 20.6
+J round 0 neighbour none: 0us 271 (quiet 271, n 200); 1000us 1894 (quiet 1373, n 156); 5000us 16230 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 1 MiB: 0us 180 (quiet 180, n 200); 1000us 1312 (quiet 902, n 151); 5000us 14317 (quiet NaN, n 0); stream 23.0 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 210 (quiet 210, n 200); 1000us 3126 (quiet 2885, n 149); 5000us 20688 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 2 MiB: 0us 230 (quiet 230, n 200); 1000us 2745 (quiet 2044, n 127); 5000us 9648 (quiet NaN, n 0); stream 22.8 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 200 (quiet 200, n 200); 1000us 3156 (quiet 2675, n 135); 5000us 16601 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 4 MiB: 0us 230 (quiet 230, n 200); 1000us 3897 (quiet 2765, n 118); 5000us 17513 (quiet NaN, n 0); stream 20.9 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 281 (quiet 281, n 200); 1000us 2855 (quiet 2414, n 129); 5000us 12463 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 8 MiB: 0us 271 (quiet 271, n 200); 1000us 2194 (quiet 1783, n 134); 5000us 16110 (quiet NaN, n 0); stream 21.4 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 240 (quiet 240, n 200); 1000us 2655 (quiet 2414, n 158); 5000us 17743 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 12 MiB: 0us 210 (quiet 210, n 200); 1000us 3767 (quiet 2665, n 117); 5000us 18534 (quiet NaN, n 0); stream 20.8 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 260 (quiet 260, n 200); 1000us 2765 (quiet 2505, n 146); 5000us 18464 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 16 MiB: 0us 240 (quiet 240, n 200); 1000us 5851 (quiet 5130, n 95); 5000us 19647 (quiet NaN, n 0); stream 18.0 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 250 (quiet 250, n 200); 1000us 3446 (quiet 2855, n 118); 5000us 14156 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 64 MiB: 0us 210 (quiet 210, n 200); 1000us 10550 (quiet 10019, n 100); 5000us 18845 (quiet NaN, n 0); stream 18.4 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 341 (quiet 341, n 200); 1000us 3336 (quiet 2515, n 116); 5000us 15088 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 64 MiB: 0us 210 (quiet 210, n 200); 1000us 10830 (quiet 10830, n 55); 5000us 20157 (quiet NaN, n 0); stream 18.6 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 250 (quiet 250, n 200); 1000us 3366 (quiet 3126, n 122); 5000us 19536 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 8 MiB: 0us 230 (quiet 230, n 200); 1000us 1894 (quiet 1723, n 146); 5000us 16621 (quiet NaN, n 0); stream 21.1 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 210 (quiet 210, n 200); 1000us 4238 (quiet 3777, n 116); 5000us 20719 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 1 MiB: 0us 230 (quiet 230, n 200); 1000us 4118 (quiet 3396, n 104); 5000us 17142 (quiet NaN, n 0); stream 18.8 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 331 (quiet 331, n 200); 1000us 3386 (quiet 2595, n 83); 5000us 15779 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 16 MiB: 0us 271 (quiet 271, n 200); 1000us 4889 (quiet 3476, n 80); 5000us 19997 (quiet NaN, n 0); stream 16.1 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 260 (quiet 260, n 200); 1000us 3757 (quiet 3146, n 137); 5000us 19997 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 4 MiB: 0us 240 (quiet 240, n 200); 1000us 4348 (quiet 3086, n 98); 5000us 20869 (quiet NaN, n 0); stream 19.0 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 220 (quiet 220, n 200); 1000us 3156 (quiet 2835, n 135); 5000us 19356 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 12 MiB: 0us 210 (quiet 210, n 200); 1000us 8416 (quiet 6482, n 94); 5000us 19226 (quiet NaN, n 0); stream 18.8 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 250 (quiet 250, n 200); 1000us 4198 (quiet 3146, n 98); 5000us 20739 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 2 MiB: 0us 331 (quiet 331, n 200); 1000us 7484 (quiet 3887, n 33); 5000us 21700 (quiet NaN, n 0); stream 15.2 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 291 (quiet 291, n 200); 1000us 3757 (quiet 3226, n 98); 5000us 21159 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 12 MiB: 0us 220 (quiet 220, n 200); 1000us 4338 (quiet 2865, n 109); 5000us 20228 (quiet NaN, n 0); stream 19.9 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 240 (quiet 240, n 200); 1000us 3246 (quiet 2865, n 136); 5000us 18284 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 2 MiB: 0us 281 (quiet 281, n 200); 1000us 3316 (quiet 2905, n 142); 5000us 18595 (quiet NaN, n 0); stream 21.5 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 281 (quiet 281, n 200); 1000us 3036 (quiet 2705, n 123); 5000us 13054 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 16 MiB: 0us 220 (quiet 220, n 200); 1000us 2805 (quiet 1813, n 108); 5000us 15980 (quiet NaN, n 0); stream 20.3 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 311 (quiet 311, n 200); 1000us 1423 (quiet 932, n 130); 5000us 16400 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 4 MiB: 0us 271 (quiet 271, n 200); 1000us 2214 (quiet 1433, n 126); 5000us 13565 (quiet NaN, n 0); stream 21.9 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 210 (quiet 210, n 200); 1000us 2665 (quiet 1984, n 140); 5000us 13716 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 64 MiB: 0us 240 (quiet 240, n 200); 1000us 8586 (quiet 9267, n 112); 5000us 18444 (quiet NaN, n 0); stream 20.6 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 210 (quiet 210, n 200); 1000us 1904 (quiet 1613, n 144); 5000us 17653 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 1 MiB: 0us 200 (quiet 200, n 200); 1000us 1583 (quiet 1002, n 131); 5000us 16431 (quiet NaN, n 0); stream 22.5 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 210 (quiet 210, n 200); 1000us 3356 (quiet 2575, n 140); 5000us 19316 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 8 MiB: 0us 200 (quiet 200, n 200); 1000us 1042 (quiet 701, n 143); 5000us 8175 (quiet NaN, n 0); stream 22.4 GB a second, pinned true CPU now 8
+
+== run 2026-12-25-j-wsl-timed-4
+size MiB | 1 ms beside it | 1 ms none before | above in | 5 ms beside it | 5 ms none before | above in | stream GB/s
+   1 | 1.2 0.9 0.8 | 1.2 1.0 0.8 | 1 of 3 | 8.3 5.6 5.9 | 4.5 3.3 3.4 | 3 of 3 | 22.1 25.2 25.0
+   2 | 0.8 1.0 0.8 | 0.9 0.7 0.7 | 2 of 3 | 3.8 6.7 5.9 | 3.4 3.7 2.4 | 3 of 3 | 22.6 24.4 24.4
+   4 | 0.8 1.0 0.9 | 0.8 0.9 0.9 | 2 of 3 | 2.1 6.6 6.1 | 3.4 4.2 4.1 | 2 of 3 | 24.4 25.3 24.2
+   8 | 1.1 0.8 1.0 | 1.1 0.5 2.3 | 1 of 3 | 3.3 9.4 7.9 | 3.4 2.0 6.3 | 2 of 3 | 22.6 26.2 25.4
+  12 | 0.7 1.6 1.0 | 0.6 0.8 0.8 | 3 of 3 | 6.7 11.9 9.4 | 1.7 3.9 3.4 | 3 of 3 | 24.3 24.4 25.7
+  16 | 1.1 1.3 1.2 | 0.8 0.7 0.8 | 3 of 3 | 9.1 12.3 11.0 | 1.9 4.1 3.8 | 3 of 3 | 23.6 24.4 24.0
+  64 | 9.4 6.3 7.2 | 0.7 0.6 0.8 | 3 of 3 | 13.8 13.5 15.5 | 2.0 2.4 3.7 | 3 of 3 | 25.7 25.5 22.8
+J round 0 neighbour none: 0us 200 (quiet 200, n 200); 1000us 1209 (quiet 560, n 12); 5000us 4476 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 1 MiB: 0us 190 (quiet 190, n 200); 1000us 1239 (quiet 859, n 95); 5000us 8303 (quiet NaN, n 0); stream 22.1 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 220 (quiet 220, n 200); 1000us 869 (quiet 480, n 90); 5000us 3377 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 2 MiB: 0us 190 (quiet 190, n 200); 1000us 849 (quiet 649, n 85); 5000us 3767 (quiet NaN, n 0); stream 22.6 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 230 (quiet 230, n 200); 1000us 849 (quiet 560, n 101); 5000us 3357 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 4 MiB: 0us 190 (quiet 190, n 200); 1000us 769 (quiet 530, n 124); 5000us 2068 (quiet NaN, n 0); stream 24.4 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 180 (quiet 180, n 200); 1000us 1119 (quiet 889, n 98); 5000us 3377 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 8 MiB: 0us 210 (quiet 210, n 200); 1000us 1059 (quiet 769, n 88); 5000us 3257 (quiet NaN, n 0); stream 22.6 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 210 (quiet 210, n 200); 1000us 580 (quiet 210, n 96); 5000us 1679 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 12 MiB: 0us 210 (quiet 210, n 200); 1000us 709 (quiet 220, n 61); 5000us 6725 (quiet NaN, n 0); stream 24.3 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 180 (quiet 180, n 200); 1000us 829 (quiet 460, n 93); 5000us 1869 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 16 MiB: 0us 210 (quiet 210, n 200); 1000us 1079 (quiet 510, n 78); 5000us 9063 (quiet NaN, n 0); stream 23.6 GB a second, pinned true CPU now 8
+J round 0 neighbour none: 0us 210 (quiet 210, n 200); 1000us 739 (quiet 470, n 60); 5000us 1978 (quiet NaN, n 0); CPU now 8
+J round 0 neighbour 64 MiB: 0us 190 (quiet 190, n 200); 1000us 9353 (quiet 10032, n 93); 5000us 13779 (quiet NaN, n 0); stream 25.7 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 180 (quiet 180, n 200); 1000us 550 (quiet 360, n 87); 5000us 2378 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 64 MiB: 0us 180 (quiet 180, n 200); 1000us 6345 (quiet 9183, n 64); 5000us 13539 (quiet NaN, n 0); stream 25.5 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 190 (quiet 190, n 200); 1000us 520 (quiet 190, n 60); 5000us 1978 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 8 MiB: 0us 180 (quiet 180, n 200); 1000us 809 (quiet 460, n 81); 5000us 9353 (quiet NaN, n 0); stream 26.2 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 180 (quiet 180, n 200); 1000us 959 (quiet 630, n 97); 5000us 3277 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 1 MiB: 0us 190 (quiet 190, n 200); 1000us 889 (quiet 639, n 105); 5000us 5646 (quiet NaN, n 0); stream 25.2 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 310 (quiet 310, n 200); 1000us 739 (quiet 460, n 88); 5000us 4147 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 16 MiB: 0us 180 (quiet 180, n 200); 1000us 1289 (quiet 769, n 96); 5000us 12330 (quiet NaN, n 0); stream 24.4 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 200 (quiet 200, n 200); 1000us 869 (quiet 560, n 53); 5000us 4237 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 4 MiB: 0us 180 (quiet 180, n 200); 1000us 979 (quiet 460, n 55); 5000us 6585 (quiet NaN, n 0); stream 25.3 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 190 (quiet 190, n 200); 1000us 769 (quiet 400, n 78); 5000us 3937 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 12 MiB: 0us 220 (quiet 220, n 200); 1000us 1579 (quiet 789, n 85); 5000us 11861 (quiet NaN, n 0); stream 24.4 GB a second, pinned true CPU now 8
+J round 1 neighbour none: 0us 190 (quiet 190, n 200); 1000us 729 (quiet 370, n 78); 5000us 3747 (quiet NaN, n 0); CPU now 8
+J round 1 neighbour 2 MiB: 0us 190 (quiet 190, n 200); 1000us 999 (quiet 699, n 109); 5000us 6725 (quiet NaN, n 0); stream 24.4 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 200 (quiet 200, n 200); 1000us 759 (quiet 550, n 103); 5000us 3357 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 12 MiB: 0us 190 (quiet 190, n 200); 1000us 1049 (quiet 630, n 89); 5000us 9443 (quiet NaN, n 0); stream 25.7 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 180 (quiet 180, n 200); 1000us 699 (quiet 550, n 83); 5000us 2398 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 2 MiB: 0us 180 (quiet 180, n 200); 1000us 799 (quiet 420, n 77); 5000us 5895 (quiet NaN, n 0); stream 24.4 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 210 (quiet 210, n 200); 1000us 829 (quiet 590, n 59); 5000us 3787 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 16 MiB: 0us 190 (quiet 190, n 200); 1000us 1249 (quiet 689, n 77); 5000us 10991 (quiet NaN, n 0); stream 24.0 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 220 (quiet 220, n 200); 1000us 909 (quiet 570, n 102); 5000us 4127 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 4 MiB: 0us 210 (quiet 210, n 200); 1000us 949 (quiet 570, n 77); 5000us 6095 (quiet NaN, n 0); stream 24.2 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 200 (quiet 200, n 200); 1000us 849 (quiet 570, n 106); 5000us 3677 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 64 MiB: 0us 200 (quiet 200, n 200); 1000us 7224 (quiet 8813, n 91); 5000us 15498 (quiet NaN, n 0); stream 22.8 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 210 (quiet 210, n 200); 1000us 799 (quiet 620, n 110); 5000us 3387 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 1 MiB: 0us 210 (quiet 210, n 200); 1000us 789 (quiet 460, n 90); 5000us 5855 (quiet NaN, n 0); stream 25.0 GB a second, pinned true CPU now 8
+J round 2 neighbour none: 0us 200 (quiet 200, n 200); 1000us 2278 (quiet 1369, n 66); 5000us 6275 (quiet NaN, n 0); CPU now 8
+J round 2 neighbour 8 MiB: 0us 180 (quiet 180, n 200); 1000us 979 (quiet 689, n 100); 5000us 7864 (quiet NaN, n 0); stream 25.4 GB a second, pinned true CPU now 8
+
+== run 2026-12-25-j-win-loaded
+size MiB | 1 ms beside it | 1 ms none before | above in | 5 ms beside it | 5 ms none before | above in | stream GB/s
+   1 | 19.3 13.1 18.3 | 10.4 15.5 16.9 | 2 of 3 | 40.9 41.5 38.8 | 43.5 49.8 44.5 | 0 of 3 | 3.1 8.7 4.4
+   2 | 23.0 28.1 17.5 | 21.3 16.8 18.1 | 2 of 3 | 43.3 45.7 43.0 | 47.2 40.0 49.0 | 1 of 3 | 2.5 4.7 11.1
+   4 | 21.8 26.3 29.6 | 29.5 29.4 31.6 | 0 of 3 | 41.5 41.4 57.5 | 43.6 48.1 56.4 | 1 of 3 | 1.0 1.6 7.7
+   8 | 24.8 20.2 22.1 | 28.1 21.5 19.5 | 1 of 3 | 33.6 37.9 46.7 | 48.6 37.6 49.1 | 1 of 3 | 1.3 3.1 3.9
+  12 | 14.6 23.3 19.5 | 21.6 15.0 20.0 | 1 of 3 | 48.0 44.8 46.8 | 39.9 35.8 45.1 | 3 of 3 | 3.0 1.2 5.5
+  16 | 15.8 18.9 27.2 | 21.7 24.2 23.6 | 1 of 3 | 43.4 54.4 62.9 | 44.6 50.1 48.7 | 2 of 3 | 6.1 2.9 3.6
+  64 | 19.9 27.0 26.6 | 14.2 17.4 31.4 | 2 of 3 | 43.8 40.9 50.3 | 32.1 38.8 47.5 | 3 of 3 | 5.3 6.8 6.2
+J round 0 neighbour none: 0us 301 (quiet 301, n 200); 1000us 10419 (quiet 3837, n 13); 5000us 43511 (quiet NaN, n 0); CPU now 4
+J round 0 neighbour 1 MiB: 0us 291 (quiet 291, n 200); 1000us 19316 (quiet 7684, n 19); 5000us 40916 (quiet NaN, n 0); stream 3.1 GB a second, pinned true CPU now 4
+J round 0 neighbour none: 0us 281 (quiet 281, n 200); 1000us 21310 (quiet 9157, n 38); 5000us 47238 (quiet NaN, n 0); CPU now 4
+J round 0 neighbour 2 MiB: 0us 331 (quiet 331, n 200); 1000us 22973 (quiet 16801, n 7); 5000us 43311 (quiet NaN, n 0); stream 2.5 GB a second, pinned true CPU now 4
+J round 0 neighbour none: 0us 301 (quiet 301, n 200); 1000us 29515 (quiet 8716, n 18); 5000us 43611 (quiet NaN, n 0); CPU now 4
+J round 0 neighbour 4 MiB: 0us 291 (quiet 291, n 200); 1000us 21750 (quiet 6963, n 15); 5000us 41467 (quiet NaN, n 0); stream 1.0 GB a second, pinned true CPU now 4
+J round 0 neighbour none: 0us 291 (quiet 291, n 200); 1000us 28092 (quiet 4819, n 9); 5000us 48630 (quiet NaN, n 0); CPU now 4
+J round 0 neighbour 8 MiB: 0us 291 (quiet 291, n 200); 1000us 24806 (quiet 3927, n 4); 5000us 33623 (quiet NaN, n 0); stream 1.3 GB a second, pinned true CPU now 4
+J round 0 neighbour none: 0us 341 (quiet 341, n 200); 1000us 21640 (quiet 4979, n 14); 5000us 39854 (quiet NaN, n 0); CPU now 4
+J round 0 neighbour 12 MiB: 0us 301 (quiet 301, n 200); 1000us 14597 (quiet 5711, n 11); 5000us 48029 (quiet NaN, n 0); stream 3.0 GB a second, pinned true CPU now 4
+J round 0 neighbour none: 0us 311 (quiet 311, n 200); 1000us 21670 (quiet 7574, n 3); 5000us 44603 (quiet NaN, n 0); CPU now 4
+J round 0 neighbour 16 MiB: 0us 281 (quiet 281, n 200); 1000us 15829 (quiet 5901, n 2); 5000us 43411 (quiet NaN, n 0); stream 6.1 GB a second, pinned true CPU now 4
+J round 0 neighbour none: 0us 361 (quiet 361, n 200); 1000us 14206 (quiet 4829, n 8); 5000us 32130 (quiet NaN, n 0); CPU now 4
+J round 0 neighbour 64 MiB: 0us 351 (quiet 351, n 200); 1000us 19937 (quiet 4769, n 6); 5000us 43831 (quiet NaN, n 0); stream 5.3 GB a second, pinned true CPU now 4
+J round 1 neighbour none: 0us 351 (quiet 351, n 200); 1000us 17382 (quiet 5470, n 9); 5000us 38772 (quiet NaN, n 0); CPU now 4
+J round 1 neighbour 64 MiB: 0us 301 (quiet 301, n 200); 1000us 26990 (quiet 18725, n 12); 5000us 40876 (quiet NaN, n 0); stream 6.8 GB a second, pinned true CPU now 4
+J round 1 neighbour none: 0us 260 (quiet 260, n 200); 1000us 21490 (quiet 10830, n 6); 5000us 37620 (quiet NaN, n 0); CPU now 4
+J round 1 neighbour 8 MiB: 0us 291 (quiet 291, n 200); 1000us 20178 (quiet 5170, n 23); 5000us 37890 (quiet NaN, n 0); stream 3.1 GB a second, pinned true CPU now 4
+J round 1 neighbour none: 0us 281 (quiet 281, n 200); 1000us 15479 (quiet 9127, n 21); 5000us 49793 (quiet NaN, n 0); CPU now 4
+J round 1 neighbour 1 MiB: 0us 311 (quiet 311, n 200); 1000us 13104 (quiet 7494, n 33); 5000us 41457 (quiet NaN, n 0); stream 8.7 GB a second, pinned true CPU now 4
+J round 1 neighbour none: 0us 291 (quiet 291, n 200); 1000us 24195 (quiet 11982, n 9); 5000us 50133 (quiet NaN, n 0); CPU now 4
+J round 1 neighbour 16 MiB: 0us 271 (quiet 271, n 200); 1000us 18865 (quiet 11171, n 50); 5000us 54381 (quiet NaN, n 0); stream 2.9 GB a second, pinned true CPU now 4
+J round 1 neighbour none: 0us 281 (quiet 281, n 200); 1000us 29385 (quiet 11091, n 20); 5000us 48139 (quiet NaN, n 0); CPU now 4
+J round 1 neighbour 4 MiB: 0us 260 (quiet 260, n 200); 1000us 26299 (quiet 4939, n 19); 5000us 41387 (quiet NaN, n 0); stream 1.6 GB a second, pinned true CPU now 4
+J round 1 neighbour none: 0us 311 (quiet 311, n 200); 1000us 14988 (quiet 6532, n 20); 5000us 35797 (quiet NaN, n 0); CPU now 4
+J round 1 neighbour 12 MiB: 0us 311 (quiet 311, n 200); 1000us 23333 (quiet 5410, n 10); 5000us 44813 (quiet NaN, n 0); stream 1.2 GB a second, pinned true CPU now 4
+J round 1 neighbour none: 0us 401 (quiet 401, n 200); 1000us 16771 (quiet 7805, n 20); 5000us 40044 (quiet NaN, n 0); CPU now 4
+J round 1 neighbour 2 MiB: 0us 281 (quiet 281, n 200); 1000us 28072 (quiet NaN, n 0); 5000us 45675 (quiet NaN, n 0); stream 4.7 GB a second, pinned true CPU now 4
+J round 2 neighbour none: 0us 291 (quiet 291, n 200); 1000us 20037 (quiet 6923, n 6); 5000us 45134 (quiet NaN, n 0); CPU now 4
+J round 2 neighbour 12 MiB: 0us 301 (quiet 301, n 200); 1000us 19546 (quiet 6212, n 1); 5000us 46837 (quiet NaN, n 0); stream 5.5 GB a second, pinned true CPU now 4
+J round 2 neighbour none: 0us 361 (quiet 361, n 200); 1000us 18114 (quiet 3537, n 3); 5000us 48961 (quiet NaN, n 0); CPU now 4
+J round 2 neighbour 2 MiB: 0us 291 (quiet 291, n 200); 1000us 17523 (quiet 14858, n 3); 5000us 42990 (quiet NaN, n 0); stream 11.1 GB a second, pinned true CPU now 4
+J round 2 neighbour none: 0us 321 (quiet 321, n 200); 1000us 23594 (quiet 7284, n 19); 5000us 48711 (quiet NaN, n 0); CPU now 4
+J round 2 neighbour 16 MiB: 0us 281 (quiet 281, n 200); 1000us 27191 (quiet 11902, n 6); 5000us 62897 (quiet NaN, n 0); stream 3.6 GB a second, pinned true CPU now 4
+J round 2 neighbour none: 0us 301 (quiet 301, n 200); 1000us 31649 (quiet 34314, n 7); 5000us 56375 (quiet NaN, n 0); CPU now 4
+J round 2 neighbour 4 MiB: 0us 291 (quiet 291, n 200); 1000us 29645 (quiet 23333, n 17); 5000us 57527 (quiet NaN, n 0); stream 7.7 GB a second, pinned true CPU now 4
+J round 2 neighbour none: 0us 260 (quiet 260, n 200); 1000us 31448 (quiet 7774, n 18); 5000us 47498 (quiet NaN, n 0); CPU now 4
+J round 2 neighbour 64 MiB: 0us 271 (quiet 271, n 200); 1000us 26569 (quiet 22492, n 24); 5000us 50314 (quiet NaN, n 0); stream 6.2 GB a second, pinned true CPU now 4
+J round 2 neighbour none: 0us 271 (quiet 271, n 200); 1000us 16931 (quiet 4178, n 17); 5000us 44503 (quiet NaN, n 0); CPU now 4
+J round 2 neighbour 1 MiB: 0us 301 (quiet 301, n 200); 1000us 18284 (quiet 7314, n 15); 5000us 38772 (quiet NaN, n 0); stream 4.4 GB a second, pinned true CPU now 4
+J round 2 neighbour none: 0us 271 (quiet 271, n 200); 1000us 19476 (quiet 10159, n 34); 5000us 49101 (quiet NaN, n 0); CPU now 4
+J round 2 neighbour 8 MiB: 0us 341 (quiet 341, n 200); 1000us 22121 (quiet 13746, n 21); 5000us 46677 (quiet NaN, n 0); stream 3.9 GB a second, pinned true CPU now 4
+
+== kernel trace of zz_j_trace8 with no sampling (run folder 2026-12-25-j-win-timed-2, trace_j.etl, 61 MB; the Samply task's xperfquiet mode; taken right after that run, not under the lease: total load 29% before and 28% after)
+J trace: process 99364 thread 78124 pinned to CPU 8: true; 12.0000073s of spinning; 8565 steps of 2 microseconds or more (the rest of the line was cut by PowerShell; the summary's first line says '3 us or more', the script's fixed label: these steps are of 2 or more)
+steps of 3 us or more 8565, calls 0, times away 1225, interrupts and DPCs on CPU 8: 1129
+offset 608546.5 us from 38 of the 40 longest times away (best bin 34 votes, next 4)
+profile samples on the CPU: 0
+late steps by what the trace shows inside them, by size in us (3-30, 30-300, 300-1000, over 1000):
+  switch: [564, 508, 53, 94] total 1219
+  interrupt or DPC: [653, 160, 3, 0] total 816
+  profile sample: [0, 0, 0, 0] total 0
+  neither: [6462, 68, 0, 0] total 6530
+interrupt-or-DPC steps by what ran (top 12):
+  809 DPC ntoskrnl.exe
+  6 DPC symcryptk.dll
+  1 DPC stornvme.sys+DPC storport.sys+Interrupt storport.sys
+neither: n 6530, median 9.0 us, 90th 14.3, max 96.5, total 60.4 ms
+neither: step ends by tenth of a 500 us period: [573, 595, 654, 617, 687, 757, 733, 678, 598, 638]
+profile sample: step ends by tenth of a 500 us period: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+neither: step ends by tenth of a 1000 us period: [545, 575, 675, 704, 577, 623, 696, 769, 707, 659]
+profile sample: step ends by tenth of a 1000 us period: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+neither: step ends by tenth of a 15625 us period: [633, 639, 663, 661, 654, 643, 652, 637, 683, 665]
+profile sample: step ends by tenth of a 15625 us period: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+neither: time from one to the next, by 100 us (last = 3 ms or more): [105, 80, 81, 79, 75, 84, 67, 63, 54, 60, 65, 43, 50, 63, 57, 54, 60, 326, 38, 108, 4733, 1, 1, 3, 2, 1, 1, 2, 1, 1, 171]
+times away with no late step over them: 22 of 1225; interrupts and DPCs outside a time away: 1082, of which under no late step: 107 (elapsed median 4 us)

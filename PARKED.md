@@ -281,7 +281,19 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   b1, user, 2026-12-24): no thread or fiber of tatic's own, and no overflow of compiled code that ends the process. Trigger: a caller
   that runs many terms from short threads, or shallow calls in bulk from a thread under 768 KiB on Windows. Evidence:
   `crates/tatic/src/jit.rs#room`, `crates/tatic/src/jit.rs#invoke`; `docs/tier-cycle/`, "The applied entry
-  (2026-12-21)" (its last bullet has the figures). Status: parked.
+  (2026-12-21)" (its bullets on the built short-thread path have the figures). Status: parked.
+- **The first compiled call after a gap is slow, and tatic does nothing about it** (2026-12-25) — what: the first call of an
+  installed term after a gap in which its thread was interrupted takes 4.2 to 13 microseconds against 0.20 to 0.30 back to
+  back (a 5 ms gap, Windows, under the CPU lease; higher under load under WSL2, not clearly so on Windows), and the second call
+  0.34 to 0.55. The probes since take the cost to be memory left alone, not the applied entry or wasmtime: a chase through
+  memory slows after a gap where a loop on registers hardly does, 256 dependent reads beside a stream cost about a seventh as much after a 1 ms
+  gap under the lease when the lines are read again every 100 microseconds during it, and a stream through 64 MiB on another
+  core makes those reads 3 to 10 times dearer. What takes the lines from the core's own caches is not found. Why parked: nothing
+  tatic does is shown to cause it, the one remedy seen (using the lines during the gap) needs a thread that never sleeps, and
+  no caller measured makes calls milliseconds apart where ten microseconds a call would count (this session's reading, not a
+  user decision). Trigger: a caller whose calls come milliseconds apart and whose time per call matters at that size.
+  Evidence: `docs/tier-cycle/`, "The applied entry (2026-12-21)" (the bullet on the built short-thread path and the gap test,
+  and the bullets after it). Status: parked.
 - **The guard by class costs a table for each guarded owner and 8 to 29% of the gate's work** (2026-12-23) — what: a
   closure call whose class holds its own function tests for it ahead of the `call_indirect` and calls itself directly
   (`jit/lower_wat.rs`, and `Dispatch::without` in tatic-wasm's `machine.rs`; built by decision f1), so a tail call through a closure that may be the caller
