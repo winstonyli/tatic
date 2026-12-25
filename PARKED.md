@@ -273,16 +273,15 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `crates/tatic/src/lang/eval.rs#eval`, `crates/tatic/src/jit.rs#apply`, `crates/tatic/src/jit.rs#verify`. Status: parked.
 - **A short thread's calls cost a second compile and instance, and a thread under 768 KiB pays the fiber on every call** (2026-12-24) — what:
   a term called from a thread with room for the floor limit but not for the engine's is compiled and instantiated a
-  second time on the engine at the floor limit (0.5 to 0.8 ms a term on Windows and 1.3 to 4.2 under WSL2 in the
-  spike, with a second store), and every installed entry of an engine with a limit over the floor keeps its module's
+  second time on the engine at the floor limit (a median 0.29 to 0.32 ms a term on Windows and 1.1 to 1.4 under WSL2 as built, on the first call from such a thread, and 0.51 to 0.63 and 1.7 to 1.8 for the first such term of a process, with a second store), and every installed entry of an engine with a limit over the floor keeps its module's
   bytes for that; a call that overflows the
-  floor limit is run twice (about twice a direct call at 3 million levels on Windows in the spike); a thread without
-  room for the floor limit calls on wasmtime's fiber, 23 to 30 microseconds a call on Windows in the spike in a burst, about
-  three times the interpreter's time for a shallow call (54 to 274 with gaps between calls, under load). None is measured as built. Why parked: by decision (z1 and
+  floor limit is run twice (83 to 94 ms against 44 to 48 direct at 3 million levels on Windows as built, most of it the fiber's own time there); a thread without
+  room for the floor limit calls on wasmtime's fiber, 27 to 32 microseconds a call on Windows as built in a burst, about
+  three times the interpreter's time for a shallow call (54 to 274 with gaps between calls in the spike, under load), and 0.49 to 0.56 under WSL2. Why parked: by decision (z1 and
   b1, user, 2026-12-24): no thread or fiber of tatic's own, and no overflow of compiled code that ends the process. Trigger: a caller
   that runs many terms from short threads, or shallow calls in bulk from a thread under 768 KiB on Windows. Evidence:
   `crates/tatic/src/jit.rs#room`, `crates/tatic/src/jit.rs#invoke`; `docs/tier-cycle/`, "The applied entry
-  (2026-12-21)". Status: parked.
+  (2026-12-21)" (its last bullet has the figures). Status: parked.
 - **The guard by class costs a table for each guarded owner and 8 to 29% of the gate's work** (2026-12-23) — what: a
   closure call whose class holds its own function tests for it ahead of the `call_indirect` and calls itself directly
   (`jit/lower_wat.rs`, and `Dispatch::without` in tatic-wasm's `machine.rs`; built by decision f1), so a tail call through a closure that may be the caller

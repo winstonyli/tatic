@@ -1,0 +1,293 @@
+The built short-thread path, timed (docs/runs/2026-12-24/scripts/b_run.sh, patches/b_probe.patch on 4710fd58), release. Three runs, each file whole.
+
+##### run 2026-12-24-b-win-release: cpu 32%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, affinity CFF, memory cap 12 GB
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_b_a r1
+B burst large: room large, first call Ok(1) in 5.9µs
+B burst large round 0: 2000 calls sum 49000 462.5µs reruns 0 compiled 1 interpreted 0
+B burst large round 1: 2000 calls sum 49000 398µs reruns 0 compiled 1 interpreted 0
+B burst large round 2: 2000 calls sum 49000 450.1µs reruns 0 compiled 1 interpreted 0
+B burst small: room small, first call Ok(1) in 628.2µs
+B burst small round 0: 2000 calls sum 49000 731.5µs reruns 0 compiled 1 interpreted 0
+B burst small round 1: 2000 calls sum 49000 701.9µs reruns 0 compiled 1 interpreted 0
+B burst small round 2: 2000 calls sum 49000 663.1µs reruns 0 compiled 1 interpreted 0
+B burst fiber: room fiber, first call Ok(1) in 140.1µs
+B burst fiber round 0: 2000 calls sum 49000 56.1369ms reruns 0 compiled 1 interpreted 0
+B burst fiber round 1: 2000 calls sum 49000 59.9425ms reruns 0 compiled 1 interpreted 0
+B burst fiber round 2: 2000 calls sum 49000 55.8383ms reruns 0 compiled 1 interpreted 0
+B burst eval: room small, first call Ok(1) in 23.4µs
+B burst eval round 0: 2000 calls sum 49000 21.7011ms reruns 0 compiled 1 interpreted 0
+B burst eval round 1: 2000 calls sum 49000 20.2417ms reruns 0 compiled 1 interpreted 0
+B burst eval round 2: 2000 calls sum 49000 19.5341ms reruns 0 compiled 1 interpreted 0
+rc=0
+== zz_b_a r2
+B burst large: room large, first call Ok(1) in 5.5µs
+B burst large round 0: 2000 calls sum 49000 526µs reruns 0 compiled 1 interpreted 0
+B burst large round 1: 2000 calls sum 49000 398.4µs reruns 0 compiled 1 interpreted 0
+B burst large round 2: 2000 calls sum 49000 394.5µs reruns 0 compiled 1 interpreted 0
+B burst small: room small, first call Ok(1) in 511µs
+B burst small round 0: 2000 calls sum 49000 394.8µs reruns 0 compiled 1 interpreted 0
+B burst small round 1: 2000 calls sum 49000 396.8µs reruns 0 compiled 1 interpreted 0
+B burst small round 2: 2000 calls sum 49000 449.4µs reruns 0 compiled 1 interpreted 0
+B burst fiber: room fiber, first call Ok(1) in 106.7µs
+B burst fiber round 0: 2000 calls sum 49000 54.8814ms reruns 0 compiled 1 interpreted 0
+B burst fiber round 1: 2000 calls sum 49000 63.6939ms reruns 0 compiled 1 interpreted 0
+B burst fiber round 2: 2000 calls sum 49000 61.6621ms reruns 0 compiled 1 interpreted 0
+B burst eval: room small, first call Ok(1) in 15.9µs
+B burst eval round 0: 2000 calls sum 49000 21.5002ms reruns 0 compiled 1 interpreted 0
+B burst eval round 1: 2000 calls sum 49000 23.5526ms reruns 0 compiled 1 interpreted 0
+B burst eval round 2: 2000 calls sum 49000 22.4298ms reruns 0 compiled 1 interpreted 0
+rc=0
+== zz_b_b r1
+B threshold (room small): deepest call the floor limit answers 32722; best of 20: at it 79.3µs, one over (rerun) 391.4µs, 3 million levels (rerun) 93.5496ms
+B threshold: 3 million levels direct on a thread with room, best of 20: 44.184ms
+B threshold (room fiber): 3 million levels on the fiber alone, best of 20: 79.7943ms
+rc=0
+== zz_b_b r2
+B threshold (room small): deepest call the floor limit answers 32722; best of 20: at it 84.1µs, one over (rerun) 605.7µs, 3 million levels (rerun) 82.7526ms
+B threshold: 3 million levels direct on a thread with room, best of 20: 47.9321ms
+B threshold (room fiber): 3 million levels on the fiber alone, best of 20: 77.9788ms
+rc=0
+== zz_b_c r1
+B diverge large (room large): Err(Trap) in 148.2876ms, again Err(Trap) in 40.0111ms, then Ok(0); reruns 0; memory MiB 66.7 -> 194.9 -> 194.9
+B diverge small (room small): Err(Trap) in 150.3846ms, again Err(Trap) in 144.0173ms, then Ok(0); reruns 2; memory MiB 66.8 -> 67.3 -> 67.3
+B diverge fiber (room fiber): Err(Trap) in 138.4371ms, again Err(Trap) in 145.5308ms, then Ok(0); reruns 0; memory MiB 67.2 -> 67.2 -> 67.2
+rc=0
+== zz_b_c r2
+B diverge large (room large): Err(Trap) in 128.8968ms, again Err(Trap) in 40.6589ms, then Ok(0); reruns 0; memory MiB 66.7 -> 194.9 -> 194.9
+B diverge small (room small): Err(Trap) in 141.2904ms, again Err(Trap) in 145.5975ms, then Ok(0); reruns 2; memory MiB 66.8 -> 67.3 -> 67.3
+B diverge fiber (room fiber): Err(Trap) in 140.6363ms, again Err(Trap) in 132.2421ms, then Ok(0); reruns 0; memory MiB 67.1 -> 67.1 -> 67.1
+rc=0
+== zz_b_d r1
+B cold large (room large): 12 terms, first call (install) min 5.1663ms median 9.054ms max 11.8713ms; the call after it min 1µs median 1.5µs max 2.6µs; compiled 12 interpreted 0; memory MiB 65.4 -> 131.5
+B cold small (room small): 12 terms, first call (install) min 7.0914ms median 10.3386ms max 13.1961ms; the call after it min 700ns median 1.5µs max 3.5µs; compiled 12 interpreted 0; memory MiB 131.1 -> 131.5
+B cold fiber (room fiber): 12 terms, first call (install) min 5.7776ms median 8.5731ms max 12.155ms; the call after it min 23.2µs median 32µs max 39.4µs; compiled 12 interpreted 0; memory MiB 131.5 -> 131.9
+B second instance (room small): 12 installed terms, first call from the short thread min 235.1µs median 286.1µs max 891.2µs; the call after it median 700ns
+rc=0
+== zz_b_d r2
+B cold large (room large): 12 terms, first call (install) min 5.9846ms median 8.0553ms max 10.3722ms; the call after it min 800ns median 1.5µs max 2.2µs; compiled 12 interpreted 0; memory MiB 65.4 -> 131.5
+B cold small (room small): 12 terms, first call (install) min 6.1246ms median 9.4473ms max 14.0138ms; the call after it min 700ns median 1.5µs max 3.8µs; compiled 12 interpreted 0; memory MiB 131.1 -> 131.5
+B cold fiber (room fiber): 12 terms, first call (install) min 6.1801ms median 9.6201ms max 11.2734ms; the call after it min 21.6µs median 29.8µs max 36µs; compiled 12 interpreted 0; memory MiB 131.5 -> 131.8
+B second instance (room small): 12 installed terms, first call from the short thread min 221.5µs median 315.8µs max 691.2µs; the call after it median 900ns
+rc=0
+== zz_b_e r1
+B gap: 3293.9 ticks a microsecond; ns, median (10th..90th centile) of 300; reg = 512 register-only steps, chase = 256 dependent reads, one a page, over 1 MiB, call = one compiled call of depth i mod 50 on a thread with room; first = straight after the gap, second = straight after the first
+B gap pause 0us: reg first 822 (812..832) second 822; chase first 1593 (1473..1914) second 1673; call first 331 (240..431) second 331 (230..411); call first after a gap without a late clock read 331 (n 300), with one NaN (n 0)
+B gap pause 100us: reg first 832 (791..862) second 832; chase first 4288 (3016..7304) second 2455; call first 842 (291..1763) second 311 (180..431); call first after a gap without a late clock read 832 (n 263), with one 1152 (n 37)
+B gap pause 300us: reg first 801 (781..892) second 801; chase first 5099 (3256..11712) second 2755; call first 1653 (691..4388) second 301 (200..461); call first after a gap without a late clock read 1513 (n 228), with one 2064 (n 72)
+B gap pause 1000us: reg first 822 (761..992) second 801; chase first 33943 (14407..82373) second 4308; call first 4989 (1623..10339) second 351 (220..531); call first after a gap without a late clock read 4158 (n 111), with one 5540 (n 189)
+B gap pause 2000us: reg first 902 (801..1703) second 822; chase first 66213 (27311..147063) second 6412; call first 10329 (4498..21440) second 441 (271..822); call first after a gap without a late clock read 731 (n 1), with one 10550 (n 299)
+B gap pause 5000us: reg first 1062 (852..1974) second 801; chase first 89426 (40636..197988) second 6783; call first 21129 (11371..37249) second 531 (331..1162); call first after a gap without a late clock read NaN (n 0), with one 21129 (n 300)
+B gap nopause 100us: reg first 761 (751..781) second 761; chase first 4078 (1884..6352) second 2815; call first 781 (351..2144) second 321 (220..431); call first after a gap without a late clock read 771 (n 274), with one 1092 (n 26)
+B gap nopause 300us: reg first 862 (832..972) second 852; chase first 7684 (4709..15439) second 3076; call first 2094 (882..5260) second 321 (200..501); call first after a gap without a late clock read 1894 (n 235), with one 3236 (n 65)
+B gap nopause 1000us: reg first 842 (791..1032) second 822; chase first 15399 (7103..36618) second 3366; call first 4448 (1563..10379) second 371 (230..541); call first after a gap without a late clock read 3216 (n 97), with one 4979 (n 203)
+B gap nopause 2000us: reg first 892 (771..1463) second 801; chase first 32430 (12233..92873) second 4318; call first 10469 (5210..23544) second 431 (281..912); call first after a gap without a late clock read NaN (n 0), with one 10469 (n 300)
+B gap nopause 5000us: reg first 1062 (872..1853) second 832; chase first 78947 (38702..207035) second 6682; call first 17192 (10409..35095) second 511 (341..1072); call first after a gap without a late clock read NaN (n 0), with one 17192 (n 300)
+B gap sleep 100us: reg first 932 (771..1132) second 902; chase first 12644 (7003..31629) second 3216; call first 4799 (2585..9598) second 361 (240..511); call first after a gap without a late clock read 4799 (n 300), with one NaN (n 0)
+B gap sleep 300us: reg first 822 (751..1092) second 812; chase first 13305 (6352..34444) second 3236; call first 4078 (1853..7875) second 391 (250..551); call first after a gap without a late clock read 4078 (n 300), with one NaN (n 0)
+B gap sleep 1000us: reg first 882 (781..1162) second 852; chase first 56585 (21801..139970) second 5390; call first 9588 (4829..20688) second 421 (281..641); call first after a gap without a late clock read 9588 (n 300), with one NaN (n 0)
+B gap sleep 2000us: reg first 982 (801..1533) second 852; chase first 71753 (31469..160989) second 5711; call first 17893 (8836..34624) second 471 (311..761); call first after a gap without a late clock read 17893 (n 300), with one NaN (n 0)
+B gap sleep 5000us: reg first 1082 (842..1813) second 842; chase first 83265 (39814..186697) second 7855; call first 19196 (10610..36428) second 471 (331..671); call first after a gap without a late clock read 19196 (n 300), with one NaN (n 0)
+B gap evict 100us: reg first 781 (761..902) second 781; chase first 4078 (3186..5440) second 2364; call first 741 (401..1643) second 301 (210..411); call first after a gap without a late clock read 741 (n 292), with one 2605 (n 8)
+B gap evict 300us: reg first 862 (812..982) second 852; chase first 6903 (5600..10750) second 3016; call first 2124 (1072..4068) second 321 (200..451); call first after a gap without a late clock read 2094 (n 281), with one 3967 (n 19)
+B gap evict 1000us: reg first 852 (781..1152) second 812; chase first 16300 (9918..36889) second 3607; call first 5420 (3497..10810) second 391 (271..551); call first after a gap without a late clock read 5190 (n 245), with one 7494 (n 55)
+B gap evict 2000us: reg first 992 (842..1483) second 842; chase first 48550 (27702..132386) second 6202; call first 12022 (7514..20849) second 451 (311..711); call first after a gap without a late clock read 10169 (n 142), with one 13816 (n 158)
+B gap evict 5000us: reg first 1052 (912..1713) second 842; chase first 73537 (37790..153796) second 8476; call first 17002 (10540..33903) second 491 (351..1012); call first after a gap without a late clock read 13054 (n 65), with one 17883 (n 235)
+rc=0
+== zz_b_e r2
+B gap: 3293.9 ticks a microsecond; ns, median (10th..90th centile) of 300; reg = 512 register-only steps, chase = 256 dependent reads, one a page, over 1 MiB, call = one compiled call of depth i mod 50 on a thread with room; first = straight after the gap, second = straight after the first
+B gap pause 0us: reg first 822 (812..832) second 822; chase first 2064 (1974..2174) second 2104; call first 281 (210..331) second 281 (200..331); call first after a gap without a late clock read 281 (n 300), with one NaN (n 0)
+B gap pause 100us: reg first 852 (832..882) second 852; chase first 3476 (2094..6161) second 2545; call first 701 (371..1523) second 361 (250..451); call first after a gap without a late clock read 651 (n 263), with one 1663 (n 37)
+B gap pause 300us: reg first 842 (822..912) second 842; chase first 5751 (3486..14066) second 2835; call first 972 (401..3777) second 351 (260..441); call first after a gap without a late clock read 932 (n 239), with one 1413 (n 61)
+B gap pause 1000us: reg first 832 (791..1002) second 822; chase first 16661 (6813..43140) second 3577; call first 5099 (2184..12243) second 401 (260..531); call first after a gap without a late clock read 3697 (n 110), with one 6302 (n 190)
+B gap pause 2000us: reg first 922 (832..1443) second 842; chase first 32601 (11582..87643) second 4428; call first 7213 (2585..18114) second 391 (281..551); call first after a gap without a late clock read NaN (n 0), with one 7213 (n 300)
+B gap pause 5000us: reg first 1032 (872..1894) second 832; chase first 92282 (36137..191576) second 8957; call first 17893 (9678..38191) second 431 (301..631); call first after a gap without a late clock read NaN (n 0), with one 17893 (n 300)
+B gap nopause 100us: reg first 771 (741..812) second 781; chase first 3276 (1924..6242) second 2505; call first 511 (311..1473) second 301 (230..431); call first after a gap without a late clock read 491 (n 284), with one 1142 (n 16)
+B gap nopause 300us: reg first 852 (771..892) second 852; chase first 6973 (3396..16210) second 2895; call first 1493 (571..4328) second 341 (230..491); call first after a gap without a late clock read 1423 (n 241), with one 2615 (n 59)
+B gap nopause 1000us: reg first 852 (761..982) second 842; chase first 20929 (8406..46817) second 3737; call first 5540 (2485..14577) second 381 (260..511); call first after a gap without a late clock read 4538 (n 102), with one 6232 (n 198)
+B gap nopause 2000us: reg first 872 (791..1393) second 832; chase first 36087 (13545..92532) second 5160; call first 10419 (4118..22522) second 391 (271..561); call first after a gap without a late clock read NaN (n 0), with one 10419 (n 300)
+B gap nopause 5000us: reg first 1032 (872..1773) second 822; chase first 72244 (35947..180245) second 8225; call first 14076 (7354..33372) second 441 (301..631); call first after a gap without a late clock read NaN (n 0), with one 14076 (n 300)
+B gap sleep 100us: reg first 842 (741..1082) second 842; chase first 10439 (6232..22412) second 3166; call first 3396 (1222..6612) second 351 (210..521); call first after a gap without a late clock read 3396 (n 300), with one NaN (n 0)
+B gap sleep 300us: reg first 812 (721..1092) second 801; chase first 10860 (5300..25447) second 3216; call first 3286 (862..7023) second 341 (210..501); call first after a gap without a late clock read 3286 (n 300), with one NaN (n 0)
+B gap sleep 1000us: reg first 832 (751..1272) second 781; chase first 51165 (20879..118931) second 5310; call first 11451 (5771..25978) second 431 (281..641); call first after a gap without a late clock read 11451 (n 300), with one NaN (n 0)
+B gap sleep 2000us: reg first 982 (781..1733) second 801; chase first 59811 (18585..134871) second 6442; call first 15379 (6943..31118) second 421 (271..621); call first after a gap without a late clock read 15379 (n 300), with one NaN (n 0)
+B gap sleep 5000us: reg first 822 (701..1132) second 721; chase first 36538 (24816..57667) second 5220; call first 10890 (8105..19236) second 411 (271..591); call first after a gap without a late clock read 10890 (n 300), with one NaN (n 0)
+B gap evict 100us: reg first 771 (731..1002) second 741; chase first 4268 (3557..5390) second 2755; call first 701 (391..1443) second 250 (160..371); call first after a gap without a late clock read 701 (n 294), with one 2755 (n 6)
+B gap evict 300us: reg first 761 (731..1022) second 731; chase first 6422 (5330..8626) second 2845; call first 1934 (1112..3136) second 301 (180..421); call first after a gap without a late clock read 1873 (n 286), with one 3547 (n 14)
+B gap evict 1000us: reg first 761 (731..922) second 741; chase first 10570 (7915..18064) second 3326; call first 4528 (2435..7895) second 311 (200..471); call first after a gap without a late clock read 4208 (n 256), with one 6452 (n 44)
+B gap evict 2000us: reg first 761 (711..992) second 731; chase first 22091 (14146..40626) second 4058; call first 7063 (5170..10469) second 371 (220..511); call first after a gap without a late clock read 6923 (n 247), with one 7754 (n 53)
+B gap evict 5000us: reg first 912 (822..1252) second 771; chase first 45755 (36037..74398) second 5170; call first 14126 (11191..20799) second 421 (291..561); call first after a gap without a late clock read 13495 (n 100), with one 14357 (n 200)
+rc=0
+
+##### run 2026-12-24-b-wsl-release: cpu 87%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, memory cap 12 GB
+Linux 6.18.58.1-microsoft-standard-WSL2
+rustc 1.97.0-nightly (f53b654a8 2026-04-30)
+== zz_b_a r1
+B burst large: room large, first call Ok(1) in 19.166µs
+B burst large round 0: 2000 calls sum 49000 656.975µs reruns 0 compiled 1 interpreted 0
+B burst large round 1: 2000 calls sum 49000 697.111µs reruns 0 compiled 1 interpreted 0
+B burst large round 2: 2000 calls sum 49000 665.873µs reruns 0 compiled 1 interpreted 0
+B burst small: room small, first call Ok(1) in 1.760993ms
+B burst small round 0: 2000 calls sum 49000 668.137µs reruns 0 compiled 1 interpreted 0
+B burst small round 1: 2000 calls sum 49000 691.33µs reruns 0 compiled 1 interpreted 0
+B burst small round 2: 2000 calls sum 49000 617.051µs reruns 0 compiled 1 interpreted 0
+B burst fiber: room fiber, first call Ok(1) in 68.859µs
+B burst fiber round 0: 2000 calls sum 49000 1.129945ms reruns 0 compiled 1 interpreted 0
+B burst fiber round 1: 2000 calls sum 49000 1.103436ms reruns 0 compiled 1 interpreted 0
+B burst fiber round 2: 2000 calls sum 49000 1.091413ms reruns 0 compiled 1 interpreted 0
+B burst eval: room small, first call Ok(1) in 26.53µs
+B burst eval round 0: 2000 calls sum 49000 24.743229ms reruns 0 compiled 1 interpreted 0
+B burst eval round 1: 2000 calls sum 49000 24.163037ms reruns 0 compiled 1 interpreted 0
+B burst eval round 2: 2000 calls sum 49000 26.070275ms reruns 0 compiled 1 interpreted 0
+rc=0
+== zz_b_a r2
+B burst large: room large, first call Ok(1) in 21.159µs
+B burst large round 0: 2000 calls sum 49000 721.257µs reruns 0 compiled 1 interpreted 0
+B burst large round 1: 2000 calls sum 49000 604.377µs reruns 0 compiled 1 interpreted 0
+B burst large round 2: 2000 calls sum 49000 730.084µs reruns 0 compiled 1 interpreted 0
+B burst small: room small, first call Ok(1) in 1.686053ms
+B burst small round 0: 2000 calls sum 49000 678.696µs reruns 0 compiled 1 interpreted 0
+B burst small round 1: 2000 calls sum 49000 660.392µs reruns 0 compiled 1 interpreted 0
+B burst small round 2: 2000 calls sum 49000 670.411µs reruns 0 compiled 1 interpreted 0
+B burst fiber: room fiber, first call Ok(1) in 72.646µs
+B burst fiber round 0: 2000 calls sum 49000 985.684µs reruns 0 compiled 1 interpreted 0
+B burst fiber round 1: 2000 calls sum 49000 1.000342ms reruns 0 compiled 1 interpreted 0
+B burst fiber round 2: 2000 calls sum 49000 1.113204ms reruns 0 compiled 1 interpreted 0
+B burst eval: room small, first call Ok(1) in 19.697µs
+B burst eval round 0: 2000 calls sum 49000 24.78612ms reruns 0 compiled 1 interpreted 0
+B burst eval round 1: 2000 calls sum 49000 21.567595ms reruns 0 compiled 1 interpreted 0
+B burst eval round 2: 2000 calls sum 49000 23.560393ms reruns 0 compiled 1 interpreted 0
+rc=0
+== zz_b_b r1
+B threshold (room small): deepest call the floor limit answers 32736; best of 20: at it 97.203µs, one over (rerun) 153.519µs, 3 million levels (rerun) 53.612891ms
+B threshold: 3 million levels direct on a thread with room, best of 20: 44.816242ms
+B threshold (room fiber): 3 million levels on the fiber alone, best of 20: 48.657068ms
+rc=0
+== zz_b_b r2
+B threshold (room small): deepest call the floor limit answers 32736; best of 20: at it 78.417µs, one over (rerun) 111.289µs, 3 million levels (rerun) 54.493669ms
+B threshold: 3 million levels direct on a thread with room, best of 20: 56.319143ms
+B threshold (room fiber): 3 million levels on the fiber alone, best of 20: 57.48168ms
+rc=0
+== zz_b_c r1
+B diverge large (room large): Err(Trap) in 115.951369ms, again Err(Trap) in 46.9621ms, then Ok(0); reruns 0; memory MiB 51.5 -> 179.5 -> 179.5
+B diverge small (room small): Err(Trap) in 103.362045ms, again Err(Trap) in 42.151038ms, then Ok(0); reruns 2; memory MiB 67.8 -> 196.5 -> 196.5
+B diverge fiber (room fiber): Err(Trap) in 90.584676ms, again Err(Trap) in 42.314746ms, then Ok(0); reruns 0; memory MiB 72.3 -> 200.3 -> 200.3
+rc=0
+== zz_b_c r2
+B diverge large (room large): Err(Trap) in 87.573472ms, again Err(Trap) in 38.072155ms, then Ok(0); reruns 0; memory MiB 51.2 -> 179.3 -> 179.3
+B diverge small (room small): Err(Trap) in 104.263952ms, again Err(Trap) in 39.051116ms, then Ok(0); reruns 2; memory MiB 63.5 -> 192.2 -> 192.2
+B diverge fiber (room fiber): Err(Trap) in 91.899851ms, again Err(Trap) in 41.209307ms, then Ok(0); reruns 0; memory MiB 70.1 -> 198.1 -> 198.1
+rc=0
+== zz_b_d r1
+B cold large (room large): 12 terms, first call (install) min 6.07538ms median 6.571834ms max 14.810153ms; the call after it min 942ns median 1.363µs max 1.783µs; compiled 12 interpreted 0; memory MiB 15.2 -> 58.3
+B cold small (room small): 12 terms, first call (install) min 7.327245ms median 9.133793ms max 16.979894ms; the call after it min 952ns median 1.283µs max 2.033µs; compiled 12 interpreted 0; memory MiB 57.9 -> 76.4
+B cold fiber (room fiber): 12 terms, first call (install) min 9.277374ms median 10.247569ms max 12.170105ms; the call after it min 1.233µs median 1.603µs max 3.166µs; compiled 12 interpreted 0; memory MiB 76.4 -> 80.9
+B second instance (room small): 12 installed terms, first call from the short thread min 1.016162ms median 1.135917ms max 1.47729ms; the call after it median 2.124µs
+rc=0
+== zz_b_d r2
+B cold large (room large): 12 terms, first call (install) min 7.720595ms median 10.191695ms max 17.424801ms; the call after it min 1.112µs median 1.272µs max 56.686µs; compiled 12 interpreted 0; memory MiB 15.1 -> 62.4
+B cold small (room small): 12 terms, first call (install) min 8.359757ms median 10.229975ms max 13.888499ms; the call after it min 832ns median 1.152µs max 3.336µs; compiled 12 interpreted 0; memory MiB 62.0 -> 76.4
+B cold fiber (room fiber): 12 terms, first call (install) min 9.237868ms median 11.41737ms max 13.531196ms; the call after it min 1.122µs median 1.493µs max 7.594µs; compiled 12 interpreted 0; memory MiB 76.4 -> 76.9
+B second instance (room small): 12 installed terms, first call from the short thread min 1.098266ms median 1.404392ms max 1.635076ms; the call after it median 3.426µs
+rc=0
+== zz_b_e r1
+B gap: 3293.8 ticks a microsecond; ns, median (10th..90th centile) of 300; reg = 512 register-only steps, chase = 256 dependent reads, one a page, over 1 MiB, call = one compiled call of depth i mod 50 on a thread with room; first = straight after the gap, second = straight after the first
+B gap pause 0us: reg first 842 (832..852) second 852; chase first 2755 (2605..2926) second 2855; call first 321 (250..441) second 321 (240..391); call first after a gap without a late clock read 321 (n 300), with one NaN (n 0)
+B gap pause 100us: reg first 862 (842..972) second 852; chase first 4799 (3857..7875) second 3386; call first 1623 (1232..2545) second 361 (250..461); call first after a gap without a late clock read 822 (n 14), with one 1643 (n 286)
+B gap pause 300us: reg first 862 (832..952) second 852; chase first 7785 (5430..13365) second 3477; call first 3066 (1894..5931) second 371 (260..501); call first after a gap without a late clock read 2074 (n 1), with one 3076 (n 299)
+B gap pause 1000us: reg first 942 (852..1092) second 872; chase first 30157 (16511..62918) second 4498; call first 11111 (5791..20038) second 411 (301..621); call first after a gap without a late clock read NaN (n 0), with one 11111 (n 300)
+B gap pause 2000us: reg first 972 (922..1192) second 862; chase first 68529 (45506..130064) second 6683; call first 20048 (10099..32241) second 441 (281..621); call first after a gap without a late clock read NaN (n 0), with one 20048 (n 300)
+B gap pause 5000us: reg first 992 (932..1172) second 882; chase first 67527 (42871..125586) second 7143; call first 20959 (11411..35006) second 351 (220..571); call first after a gap without a late clock read NaN (n 0), with one 20959 (n 300)
+B gap nopause 100us: reg first 882 (862..902) second 882; chase first 3547 (2555..6342) second 3016; call first 591 (200..1633) second 271 (190..421); call first after a gap without a late clock read 511 (n 263), with one 1793 (n 37)
+B gap nopause 300us: reg first 862 (842..1022) second 862; chase first 6793 (3206..18385) second 3166; call first 1503 (571..4729) second 291 (190..421); call first after a gap without a late clock read 1082 (n 202), with one 2435 (n 98)
+B gap nopause 1000us: reg first 892 (852..1072) second 872; chase first 20448 (8726..41949) second 4378; call first 5019 (1954..15549) second 311 (210..451); call first after a gap without a late clock read 3787 (n 71), with one 5490 (n 229)
+B gap nopause 2000us: reg first 932 (832..1072) second 852; chase first 45866 (24386..118242) second 6182; call first 10660 (3998..28995) second 311 (200..481); call first after a gap without a late clock read NaN (n 0), with one 10660 (n 300)
+B gap nopause 5000us: reg first 932 (832..1132) second 852; chase first 52419 (36208..131137) second 6622; call first 21641 (11261..52719) second 341 (210..531); call first after a gap without a late clock read NaN (n 0), with one 21641 (n 300)
+B gap sleep 100us: reg first 882 (862..982) second 882; chase first 6923 (4799..10189) second 3436; call first 3336 (1573..5781) second 371 (260..481); call first after a gap without a late clock read 3336 (n 300), with one NaN (n 0)
+B gap sleep 300us: reg first 882 (862..1082) second 882; chase first 10911 (6552..22212) second 3547; call first 3487 (1874..8366) second 391 (250..511); call first after a gap without a late clock read 3487 (n 300), with one NaN (n 0)
+B gap sleep 1000us: reg first 972 (862..1202) second 882; chase first 33844 (19807..70032) second 4649; call first 14197 (8917..24807) second 431 (301..601); call first after a gap without a late clock read 14197 (n 300), with one NaN (n 0)
+B gap sleep 2000us: reg first 1002 (932..1222) second 902; chase first 45586 (28995..144261) second 6472; call first 15589 (8907..42971) second 411 (250..581); call first after a gap without a late clock read 15589 (n 300), with one NaN (n 0)
+B gap sleep 5000us: reg first 1002 (922..1322) second 872; chase first 50896 (37180..87625) second 6402; call first 21370 (16852..68058) second 451 (311..601); call first after a gap without a late clock read 21370 (n 300), with one NaN (n 0)
+B gap evict 100us: reg first 1002 (882..1152) second 912; chase first 4589 (3416..7574) second 3166; call first 992 (541..2254) second 361 (260..451); call first after a gap without a late clock read 942 (n 273), with one 2024 (n 27)
+B gap evict 300us: reg first 962 (902..1212) second 912; chase first 7684 (5991..13135) second 3467; call first 2885 (1483..6392) second 371 (230..481); call first after a gap without a late clock read 2545 (n 229), with one 4549 (n 71)
+B gap evict 1000us: reg first 982 (862..1212) second 892; chase first 24797 (15659..46487) second 4418; call first 9929 (4448..19507) second 361 (210..591); call first after a gap without a late clock read 6232 (n 100), with one 11572 (n 200)
+B gap evict 2000us: reg first 1022 (972..1202) second 912; chase first 45506 (31599..114024) second 6482; call first 15940 (10239..37981) second 311 (210..581); call first after a gap without a late clock read 13465 (n 28), with one 16361 (n 272)
+B gap evict 5000us: reg first 892 (842..1092) second 802; chase first 43913 (32391..150102) second 7194; call first 19877 (13746..48461) second 331 (210..541); call first after a gap without a late clock read NaN (n 0), with one 19877 (n 300)
+rc=0
+== zz_b_e r2
+B gap: 3293.8 ticks a microsecond; ns, median (10th..90th centile) of 300; reg = 512 register-only steps, chase = 256 dependent reads, one a page, over 1 MiB, call = one compiled call of depth i mod 50 on a thread with room; first = straight after the gap, second = straight after the first
+B gap pause 0us: reg first 842 (802..922) second 852; chase first 1433 (1182..2214) second 1473; call first 311 (220..371) second 301 (220..361); call first after a gap without a late clock read 311 (n 300), with one NaN (n 0)
+B gap pause 100us: reg first 882 (852..982) second 872; chase first 4028 (3557..5390) second 2264; call first 1373 (1132..1853) second 331 (210..451); call first after a gap without a late clock read 711 (n 10), with one 1383 (n 290)
+B gap pause 300us: reg first 872 (862..982) second 882; chase first 5691 (3947..10850) second 2655; call first 2184 (1433..5370) second 311 (210..441); call first after a gap without a late clock read NaN (n 0), with one 2184 (n 300)
+B gap pause 1000us: reg first 882 (852..1072) second 872; chase first 15469 (7785..43933) second 3246; call first 5721 (2374..16701) second 301 (200..461); call first after a gap without a late clock read NaN (n 0), with one 5721 (n 300)
+B gap pause 2000us: reg first 932 (842..1102) second 862; chase first 25879 (12594..69962) second 4258; call first 10981 (3306..27592) second 321 (210..481); call first after a gap without a late clock read NaN (n 0), with one 10981 (n 300)
+B gap pause 5000us: reg first 942 (892..1152) second 852; chase first 60975 (35908..173406) second 6723; call first 23414 (13626..77305) second 351 (210..561); call first after a gap without a late clock read NaN (n 0), with one 23414 (n 300)
+B gap nopause 100us: reg first 862 (842..902) second 862; chase first 4158 (2505..5871) second 2425; call first 551 (220..1643) second 260 (170..401); call first after a gap without a late clock read 511 (n 267), with one 1593 (n 33)
+B gap nopause 300us: reg first 872 (822..952) second 852; chase first 7895 (4979..14607) second 3086; call first 2244 (731..8346) second 331 (230..471); call first after a gap without a late clock read 1803 (n 196), with one 4799 (n 104)
+B gap nopause 1000us: reg first 972 (872..1172) second 902; chase first 16782 (7684..46467) second 3386; call first 6562 (2284..20058) second 381 (220..541); call first after a gap without a late clock read 5220 (n 53), with one 7113 (n 247)
+B gap nopause 2000us: reg first 972 (862..1132) second 882; chase first 61426 (38372..154070) second 6222; call first 18254 (11101..33212) second 381 (281..531); call first after a gap without a late clock read NaN (n 0), with one 18254 (n 300)
+B gap nopause 5000us: reg first 972 (922..1132) second 872; chase first 88486 (49864..190859) second 6422; call first 30768 (20499..52008) second 441 (301..771); call first after a gap without a late clock read NaN (n 0), with one 30768 (n 300)
+B gap sleep 100us: reg first 882 (852..952) second 882; chase first 8266 (6242..11902) second 3527; call first 4909 (2535..8065) second 411 (291..521); call first after a gap without a late clock read 4909 (n 300), with one NaN (n 0)
+B gap sleep 300us: reg first 892 (862..1042) second 872; chase first 12273 (8506..22312) second 3627; call first 5751 (3577..8887) second 391 (281..511); call first after a gap without a late clock read 5751 (n 300), with one NaN (n 0)
+B gap sleep 1000us: reg first 942 (862..1122) second 862; chase first 27702 (17463..46017) second 4258; call first 15068 (9177..24165) second 411 (291..621); call first after a gap without a late clock read 15068 (n 300), with one NaN (n 0)
+B gap sleep 2000us: reg first 982 (942..1152) second 872; chase first 52399 (37260..89318) second 5691; call first 26971 (19717..43051) second 421 (301..771); call first after a gap without a late clock read 26971 (n 300), with one NaN (n 0)
+B gap sleep 5000us: reg first 982 (922..1262) second 862; chase first 57678 (38502..133872) second 5981; call first 23925 (17062..63299) second 411 (271..581); call first after a gap without a late clock read 23925 (n 300), with one NaN (n 0)
+B gap evict 100us: reg first 962 (942..1142) second 962; chase first 4318 (3667..5761) second 2635; call first 1042 (521..2224) second 351 (260..461); call first after a gap without a late clock read 972 (n 267), with one 3677 (n 33)
+B gap evict 300us: reg first 952 (902..1172) second 932; chase first 7524 (5741..11532) second 2915; call first 3587 (1833..8516) second 371 (240..531); call first after a gap without a late clock read 3226 (n 213), with one 6041 (n 87)
+B gap evict 1000us: reg first 1002 (902..1312) second 902; chase first 20569 (13205..53110) second 4018; call first 7634 (3947..14968) second 291 (190..431); call first after a gap without a late clock read 6152 (n 107), with one 8526 (n 193)
+B gap evict 2000us: reg first 972 (902..1232) second 862; chase first 35647 (24947..81183) second 5029; call first 15499 (9929..31690) second 391 (200..541); call first after a gap without a late clock read 13425 (n 27), with one 15750 (n 273)
+B gap evict 5000us: reg first 972 (902..1222) second 862; chase first 50625 (36689..135164) second 6142; call first 21691 (16852..36950) second 381 (220..631); call first after a gap without a late clock read NaN (n 0), with one 21691 (n 300)
+rc=0
+
+##### run 2026-12-24-b-win-gaps-timed-4: cpu 7%, defender realtime False, gpus [AMD Radeon RX 9060 XT + AMD Radeon(TM) 780M], live gpu leases 0, priority BelowNormal, cpu lease held, quiet: total 13.4%, cpu8 2.3%, cpu9 2.9%, memory cap 12 GB
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_b_e r1
+B gap: 3293.9 ticks a microsecond; ns, median (10th..90th centile) of 300; reg = 512 register-only steps, chase = 256 dependent reads, one a page, over 1 MiB, call = one compiled call of depth i mod 50 on a thread with room; first = straight after the gap, second = straight after the first
+B gap pause 0us: reg first 641 (621..661) second 641; chase first 1964 (1282..2184) second 2014; call first 200 (150..301) second 200 (150..301); call first after a gap without a late clock read 200 (n 300), with one NaN (n 0)
+B gap pause 100us: reg first 661 (631..982) second 661; chase first 3446 (2986..4438) second 2785; call first 862 (371..1272) second 301 (200..461); call first after a gap without a late clock read 842 (n 269), with one 1142 (n 31)
+B gap pause 300us: reg first 681 (641..852) second 681; chase first 3967 (1723..6803) second 2435; call first 2304 (721..4078) second 311 (200..441); call first after a gap without a late clock read 2164 (n 224), with one 3036 (n 76)
+B gap pause 1000us: reg first 711 (671..862) second 701; chase first 6222 (3537..11231) second 2725; call first 1873 (812..3106) second 331 (210..421); call first after a gap without a late clock read 1703 (n 91), with one 2014 (n 209)
+B gap pause 2000us: reg first 691 (631..972) second 681; chase first 8135 (4428..23033) second 3076; call first 3577 (1332..7153) second 331 (180..521); call first after a gap without a late clock read 341 (n 4), with one 3647 (n 296)
+B gap pause 5000us: reg first 741 (651..992) second 691; chase first 28653 (11381..37530) second 4208; call first 11341 (5871..14617) second 381 (240..561); call first after a gap without a late clock read NaN (n 0), with one 11341 (n 300)
+B gap nopause 100us: reg first 781 (761..812) second 781; chase first 3677 (1533..3937) second 2715; call first 872 (451..1312) second 321 (210..421); call first after a gap without a late clock read 852 (n 279), with one 1643 (n 21)
+B gap nopause 300us: reg first 771 (741..842) second 771; chase first 3987 (1713..5560) second 2845; call first 1763 (741..4318) second 281 (180..451); call first after a gap without a late clock read 1653 (n 232), with one 2745 (n 68)
+B gap nopause 1000us: reg first 711 (661..942) second 711; chase first 5059 (3517..9438) second 2745; call first 2134 (992..3587) second 331 (190..461); call first after a gap without a late clock read 1914 (n 120), with one 2364 (n 180)
+B gap nopause 2000us: reg first 741 (681..862) second 731; chase first 7744 (4558..17733) second 3066; call first 2725 (1463..5340) second 331 (190..471); call first after a gap without a late clock read 521 (n 3), with one 2775 (n 297)
+B gap nopause 5000us: reg first 731 (661..1002) second 711; chase first 8706 (4238..28603) second 3116; call first 4248 (2064..9468) second 341 (190..491); call first after a gap without a late clock read 531 (n 4), with one 4278 (n 296)
+B gap sleep 100us: reg first 822 (731..962) second 801; chase first 15950 (10770..40585) second 3757; call first 5430 (3837..10069) second 441 (321..591); call first after a gap without a late clock read 5430 (n 300), with one NaN (n 0)
+B gap sleep 300us: reg first 972 (922..1102) second 932; chase first 13906 (10019..36869) second 4017; call first 5931 (3777..15268) second 511 (381..651); call first after a gap without a late clock read 5931 (n 300), with one NaN (n 0)
+B gap sleep 1000us: reg first 1022 (962..1172) second 942; chase first 37299 (28844..83335) second 5170; call first 10770 (8596..15609) second 541 (431..701); call first after a gap without a late clock read 10770 (n 300), with one NaN (n 0)
+B gap sleep 2000us: reg first 1032 (992..1192) second 942; chase first 34364 (29164..143777) second 4929; call first 10850 (9177..13535) second 541 (421..721); call first after a gap without a late clock read 10850 (n 300), with one NaN (n 0)
+B gap sleep 5000us: reg first 1012 (922..1162) second 932; chase first 38592 (34594..55273) second 5029; call first 13044 (11361..16451) second 551 (411..741); call first after a gap without a late clock read 13044 (n 300), with one NaN (n 0)
+B gap evict 100us: reg first 962 (932..1072) second 952; chase first 5761 (4919..6783) second 3286; call first 1373 (932..3096) second 391 (291..531); call first after a gap without a late clock read 1342 (n 269), with one 3937 (n 31)
+B gap evict 300us: reg first 1012 (962..1112) second 972; chase first 9718 (8686..11061) second 3627; call first 2785 (1413..4558) second 391 (260..541); call first after a gap without a late clock read 2615 (n 274), with one 4879 (n 26)
+B gap evict 1000us: reg first 1032 (952..1152) second 942; chase first 25387 (20708..31879) second 4799; call first 8285 (5651..10960) second 441 (311..581); call first after a gap without a late clock read 7574 (n 226), with one 10329 (n 74)
+B gap evict 2000us: reg first 922 (842..1052) second 812; chase first 35436 (29775..40085) second 5300; call first 12113 (8386..13826) second 461 (341..611); call first after a gap without a late clock read 11822 (n 193), with one 12573 (n 107)
+B gap evict 5000us: reg first 852 (781..1022) second 751; chase first 33522 (29715..40095) second 4849; call first 11672 (8556..13836) second 371 (230..481); call first after a gap without a late clock read 11201 (n 147), with one 12173 (n 153)
+rc=0
+== zz_b_e r2
+B gap: 3293.9 ticks a microsecond; ns, median (10th..90th centile) of 300; reg = 512 register-only steps, chase = 256 dependent reads, one a page, over 1 MiB, call = one compiled call of depth i mod 50 on a thread with room; first = straight after the gap, second = straight after the first
+B gap pause 0us: reg first 751 (741..771) second 761; chase first 2224 (1994..2455) second 2274; call first 301 (210..361) second 291 (210..361); call first after a gap without a late clock read 301 (n 300), with one NaN (n 0)
+B gap pause 100us: reg first 741 (711..761) second 731; chase first 3967 (1843..5019) second 2955; call first 832 (581..1332) second 321 (240..401); call first after a gap without a late clock read 812 (n 270), with one 1182 (n 30)
+B gap pause 300us: reg first 771 (711..932) second 751; chase first 4719 (2665..7003) second 2986; call first 1242 (291..2445) second 291 (170..421); call first after a gap without a late clock read 1182 (n 230), with one 1733 (n 70)
+B gap pause 1000us: reg first 771 (741..902) second 761; chase first 6202 (2485..11061) second 2895; call first 2605 (751..5230) second 351 (190..461); call first after a gap without a late clock read 1833 (n 92), with one 2945 (n 208)
+B gap pause 2000us: reg first 791 (731..912) second 771; chase first 10780 (4398..22171) second 3286; call first 7935 (3987..11371) second 391 (260..511); call first after a gap without a late clock read NaN (n 0), with one 7935 (n 300)
+B gap pause 5000us: reg first 902 (832..1062) second 822; chase first 36368 (32811..41718) second 4979; call first 12814 (11241..14457) second 461 (331..621); call first after a gap without a late clock read NaN (n 0), with one 12814 (n 300)
+B gap nopause 100us: reg first 882 (862..932) second 882; chase first 3957 (3136..5460) second 2945; call first 892 (471..1473) second 361 (271..481); call first after a gap without a late clock read 872 (n 269), with one 1493 (n 31)
+B gap nopause 300us: reg first 932 (902..1042) second 922; chase first 7073 (5180..11962) second 3497; call first 2254 (1192..10169) second 431 (301..551); call first after a gap without a late clock read 1843 (n 167), with one 3797 (n 133)
+B gap nopause 1000us: reg first 1002 (942..1142) second 952; chase first 17092 (10439..31499) second 4088; call first 6773 (3426..10570) second 491 (311..621); call first after a gap without a late clock read 5570 (n 65), with one 7274 (n 235)
+B gap nopause 2000us: reg first 1042 (1002..1152) second 952; chase first 37099 (31779..118280) second 5390; call first 12413 (8616..16681) second 501 (371..781); call first after a gap without a late clock read NaN (n 0), with one 12413 (n 300)
+B gap nopause 5000us: reg first 1012 (942..1132) second 932; chase first 35386 (16801..47809) second 4649; call first 9969 (5450..12744) second 391 (281..531); call first after a gap without a late clock read NaN (n 0), with one 9969 (n 300)
+B gap sleep 100us: reg first 771 (701..1092) second 771; chase first 6743 (4558..8897) second 2976; call first 2895 (2264..3847) second 361 (250..501); call first after a gap without a late clock read 2895 (n 300), with one NaN (n 0)
+B gap sleep 300us: reg first 761 (691..1022) second 761; chase first 7163 (5781..10119) second 3126; call first 2244 (461..3456) second 321 (200..481); call first after a gap without a late clock read 2244 (n 300), with one NaN (n 0)
+B gap sleep 1000us: reg first 791 (711..1112) second 781; chase first 8977 (5831..20598) second 3226; call first 3296 (2274..5280) second 361 (240..511); call first after a gap without a late clock read 3296 (n 300), with one NaN (n 0)
+B gap sleep 2000us: reg first 812 (721..1102) second 771; chase first 10059 (7223..23083) second 3537; call first 5280 (3146..9117) second 401 (271..561); call first after a gap without a late clock read 5280 (n 300), with one NaN (n 0)
+B gap sleep 5000us: reg first 862 (701..1132) second 761; chase first 31368 (15208..46867) second 4418; call first 11491 (9538..14908) second 451 (321..611); call first after a gap without a late clock read 11491 (n 300), with one NaN (n 0)
+B gap evict 100us: reg first 842 (791..972) second 801; chase first 5009 (4108..5751) second 2915; call first 962 (621..1373) second 331 (210..421); call first after a gap without a late clock read 952 (n 297), with one 2635 (n 3)
+B gap evict 300us: reg first 832 (751..1002) second 781; chase first 7284 (6312..8907) second 3106; call first 2465 (1062..3567) second 331 (230..451); call first after a gap without a late clock read 2455 (n 297), with one 8496 (n 3)
+B gap evict 1000us: reg first 852 (781..1032) second 812; chase first 20358 (13635..30226) second 4178; call first 4969 (2725..7143) second 371 (260..511); call first after a gap without a late clock read 4739 (n 271), with one 6723 (n 29)
+B gap evict 2000us: reg first 972 (882..1092) second 872; chase first 30797 (22442..38081) second 4709; call first 10079 (6522..13144) second 411 (281..581); call first after a gap without a late clock read 9407 (n 221), with one 11421 (n 79)
+B gap evict 5000us: reg first 882 (801..1022) second 771; chase first 31318 (17202..39734) second 4889; call first 9498 (6833..12854) second 381 (250..511); call first after a gap without a late clock read 9418 (n 198), with one 9708 (n 102)
+rc=0
