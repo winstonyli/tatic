@@ -42,6 +42,8 @@ pub mod compile;
 pub(crate) mod ir;
 pub(crate) mod lower_wat;
 #[cfg(test)]
+mod hd_corpus_tests;
+#[cfg(test)]
 mod op_table_tests;
 #[cfg(test)]
 mod over_application_tests;
