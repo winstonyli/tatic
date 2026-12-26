@@ -288,7 +288,7 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   0.34 to 0.55. The probes since take the cost to be memory left alone, not the applied entry or wasmtime: a chase through
   memory slows after a gap where a loop on registers hardly does, 256 dependent reads beside a stream cost about a seventh as much after a 1 ms
   gap under the lease when the lines are read again every 100 microseconds during it, and a stream through 64 MiB on another
-  core makes those reads 3 to 10 times dearer; with no neighbour, where the gap is dear, a quarter to three fifths of the cost is in those reads when each is timed. What takes the lines from the core's own caches is not found. Why parked: nothing
+  core makes those reads 3 to 10 times dearer; with no neighbour, where the gap is dear, from a quarter to three quarters of the cost under the lease (all of it in one run not under it) is in those reads when each is timed, and with no neighbour none at the timed call's entry. What takes the lines from the core's own caches is not found. Why parked: nothing
   tatic does is shown to cause it, the one remedy seen (using the lines during the gap) needs a thread that never sleeps, and
   no caller measured makes calls milliseconds apart where ten microseconds a call would count (this session's reading, not a
   user decision). Trigger: a caller whose calls come milliseconds apart and whose time per call matters at that size.

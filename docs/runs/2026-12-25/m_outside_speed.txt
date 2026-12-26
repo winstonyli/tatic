@@ -1,0 +1,271 @@
+== the late steps of zz_j_trace8 against the events of CPU 8 in a trace with the clock interrupt alone added (docs/runs/2026-12-25/scripts/l_clock.py over trace_m.etl's dumper lines; run 2026-12-25-m-trace-clock-1 under the lease: total 21.7%, cpu8 1.6%, cpu9 2.5%; thread 75096; trace flags PROC_THREAD+LOADER+CSWITCH+CLOCKINT, so no device interrupt, DPC or IPI is in it and an unnamed step here is one with no switch)
+offset 516762.8 us (40 votes); late steps 8825; holding no switch, device interrupt or DPC of CPU 8: 7661, of which 4533 come 2.0 to 2.1 ms after the one before
+kind (provider, type code): events on the CPU while the probe ran; unnamed steps with one inside, 700 us later, 700 us earlier; the 2 ms steps with one inside, 700 us later; the events inside any late step, inside an unnamed one; median time between events, us (10th to 90th percentile)
+     ce1dbfb4 0x4f:   6011;   5932    13    12;   4532     0;   6009  5931;  2003 (2001 to 2005)
+     b3e675d7 0x26:     25;      0     0     0;      0     0;     25     0;  8 (6 to 109326)
+     b3e675d7 0x28:     25;      0     0     0;      0     0;     25     0;  8 (6 to 109326)
+     3d6fa8d0 0x0b:      1;      0     0     0;      0     0;      1     0;  0 (0 to 0)
+unnamed steps with none of these inside: 1729; median 4.6 us, 90th 11.5, max 81.7, total 11.1 ms
+unnamed steps: median 4.4 us, 90th 9.1, max 81.7, total 41.0 ms of 11999 ms
+
+== undecoded event kinds (provider, type code: count) in trace_m.etl, whole trace, all CPUs
+  43080 {b3e675d7-2554-4f18-830b-2762732560de},0x26
+  42592 {b3e675d7-2554-4f18-830b-2762732560de},0x28
+  39008 {ce1dbfb4-137e-4da6-87b0-3f59aa102cbc},0x4f
+    223 {3d6fa8d0-fe05-11d0-9dda-00c04fd7ba7c},0x0b
+     16 {01853a65-418f-4f36-aefc-dc0f1d2fd235},0x23
+      4 {b3e675d7-2554-4f18-830b-2762732560de},0x29
+      4 {b3e675d7-2554-4f18-830b-2762732560de},0x27
+      3 {01853a65-418f-4f36-aefc-dc0f1d2fd235},0x1f
+      2 {68fdd900-4a3e-11d1-84f4-0000f80464e3},0x50
+      1 {9b79ee91-b5fd-41c0-a243-4248e266e9d0},0x25
+      1 {2cb15d1d-5fc1-11d2-abe1-00a0c911f518},0x22
+      1 {2cb15d1d-5fc1-11d2-abe1-00a0c911f518},0x21
+      1 {01853a65-418f-4f36-aefc-dc0f1d2fd235},0x25
+      1 {01853a65-418f-4f36-aefc-dc0f1d2fd235},0x24
+      1 {01853a65-418f-4f36-aefc-dc0f1d2fd235},0x22
+      1 {01853a65-418f-4f36-aefc-dc0f1d2fd235},0x21
+      1 {01853a65-418f-4f36-aefc-dc0f1d2fd235},0x1d
+      1 {01853a65-418f-4f36-aefc-dc0f1d2fd235},0x1c
+      1 {01853a65-418f-4f36-aefc-dc0f1d2fd235},0x19
+      1 ProviderId,Id
+      1 EventGuid,Type
+
+== zz_m_outside by round (docs/runs/2026-12-25/scripts/m_summary.py): medians over all spins, ns
+== 2026-12-25-m-win-loaded
+round neighbour gap: plain outer inner entry(median/mean) | gain over no gap: plain outer inner entry(median/mean) outer/plain | work before, after, each
+0 none       0:    210   3777   3727   40/43   | 220 230 -
+0 none    1000:   2485   6062   5911   20/126  |   2275   2285   2184  -20/83    1.00 | 220 220 -
+0 none    5000:  10209  14838  14788   90/200  |   9999  11061  11061   50/157   1.11 | 220 200 -
+1 none       0:    301   5530   5450   50/52   | 210 331 -
+1 none    1000:   2024   5380   5290   20/127  |   1723   -150   -160  -30/75   -0.09 | 331 200 -
+1 none    5000:  16160  22642  22211  130/324  |  15859  17112  16761   80/272   1.08 | 200 210 -
+2 none       0:    200   3567   3517   40/37   | 210 210 -
+2 none    1000:   1863   5210   5099   20/115  |   1663   1643   1582  -20/78    0.99 | 210 210 -
+2 none    5000:   9718  18104  18064  110/260  |   9518  14537  14547   70/223   1.53 | 210 220 -
+0 stream     0:    190   3376   3326   40/44   | 200 200 -
+0 stream  1000:   4568   7925   7774  100/195  |   4378   4549   4448   60/151   1.04 | 200 230 -
+0 stream  5000:  22913  29986  29645  281/444  |  22723  26610  26319  241/400   1.17 | 220 210 -
+1 stream     0:    190   3507   3456   40/40   | 210 200 -
+1 stream  1000:   6282  10259  10199  100/213  |   6092   6752   6743   60/173   1.11 | 200 220 -
+1 stream  5000:  23273  31559  31058  331/502  |  23083  28052  27602  291/462   1.22 | 210 230 -
+2 stream     0:    190   3407   3366   40/40   | 210 200 -
+2 stream  1000:   3396   7053   6953  100/180  |   3206   3646   3587   60/140   1.14 | 200 210 -
+2 stream  5000:  14206  21881  21490  301/464  |  14016  18474  18124  261/424   1.32 | 200 220 -
+== 2026-12-25-m-win-timed-4
+round neighbour gap: plain outer inner entry(median/mean) | gain over no gap: plain outer inner entry(median/mean) outer/plain | work before, after, each
+0 none       0:    210   3688   3637   40/40   | 220 230 -
+0 none    1000:   2425   5160   5090   30/75   |   2215   1472   1453  -10/35    0.66 | 220 271 -
+0 none    5000:  16373  18547  18497  120/177  |  16163  14859  14860   80/137   0.92 | 250 281 -
+1 none       0:    281   5140   5070   60/54   | 240 311 -
+1 none    1000:   2495   5561   5421   40/98   |   2214    421    351  -20/44    0.19 | 301 230 -
+1 none    5000:  16603  19930  19579  150/235  |  16322  14790  14509   90/181   0.91 | 220 240 -
+2 none       0:    220   3968   3908   40/45   | 250 230 -
+2 none    1000:   2876   5992   5912   30/89   |   2656   2024   2004  -10/44    0.76 | 230 220 -
+2 none    5000:  13888  18006  17645  140/192  |  13668  14038  13737  100/147   1.03 | 220 220 -
+0 stream     0:    230   4128   4068   50/44   | 240 240 -
+0 stream  1000:  13066  13747  13377  150/202  |  12836   9619   9309  100/158   0.75 | 240 291 -
+0 stream  5000:  20130  22575  22324  291/315  |  19900  18447  18256  241/271   0.93 | 281 250 -
+1 stream     0:    230   4178   4118   50/48   | 250 250 -
+1 stream  1000:   9459  16072  15852  140/191  |   9229  11894  11734   90/143   1.29 | 250 271 -
+1 stream  5000:  19359  22174  21823  240/304  |  19129  17996  17705  190/256   0.94 | 271 250 -
+2 stream     0:    210   3757   3707   40/42   | 220 220 -
+2 stream  1000:  11132  12645  12485  120/159  |  10922   8888   8778   80/117   0.81 | 240 291 -
+2 stream  5000:  18787  22435  22234  250/318  |  18577  18678  18527  210/276   1.01 | 291 271 -
+== 2026-12-25-m-win-timed-9
+round neighbour gap: plain outer inner entry(median/mean) | gain over no gap: plain outer inner entry(median/mean) outer/plain | work before, after, each
+0 none       0:    180   3146   3096   40/36   | 190 190 180
+0 none    1000:    591   3296   3276   20/32   |    411    150    180  -20/-4    0.36 | 180 200 220
+0 none    5000:   2254   4558   4408   20/71   |   2074   1412   1312  -20/35    0.68 | 210 190 250
+1 none       0:    321   5771   5691   60/53   | 341 371 341
+1 none    1000:   1693   4508   4468   20/55   |   1372  -1263  -1223  -40/2    -0.92 | 240 240 250
+1 none    5000:  12022  15318  15168  160/242  |  11701   9547   9477  100/189   0.82 | 240 230 381
+2 none       0:    220   3937   3887   50/46   | 230 230 230
+2 none    1000:   1282   4478   4438   20/59   |   1062    541    551  -30/13    0.51 | 240 250 260
+2 none    5000:  17442  21821  21460  230/305  |  17222  17884  17573  180/259   1.04 | 250 220 451
+0 stream     0:    180   3256   3206   40/38   | 190 200 190
+0 stream  1000:   7945  10450  10429  100/127  |   7765   7194   7223   60/89    0.93 | 190 200 291
+0 stream  5000:  15308  22051  21770  220/311  |  15128  18795  18564  180/273   1.24 | 190 210 471
+1 stream     0:    200   3567   3517   40/41   | 210 210 210
+1 stream  1000:   4729  10660  10500  110/359  |   4529   7093   6983   70/318   1.57 | 210 190 281
+1 stream  5000:  14437  18956  18695  130/213  |  14237  15389  15178   90/172   1.08 | 190 230 501
+2 stream     0:    190   3376   3326   40/40   | 200 200 200
+2 stream  1000:   4909   7675   7324  160/253  |   4719   4299   3998  120/213   0.91 | 200 230 340
+2 stream  5000:  16561  21079  20698  431/432  |  16371  17703  17372  391/392   1.08 | 230 230 471
+
+== run 2026-12-25-m-win-loaded (CPUs 4 and 6, started at cpu 67%, not under the lease; zz_m_outside before the work was timed in each spin, zz_m_b_after_block)
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_m_outside
+M: 3293.9 ticks a microsecond; the probe's thread pinned to CPU 4: true; neighbour = none or one thread on CPU 6 reading 64 MiB in order; ns, medians (means after a slash): plain = the plain probe between two clock reads; outer = the timed probe between two clock reads; inner = its own first clock read to its last; entry = the outside clock read to its first; exit = its last to the outside one; work = 2000 multiply-adds (median of 9) before the case, then after it
+M round 0 neighbour none 0us all: plain 210/211 (n 200); outer 3777/3869 (n 200); inner 3727/3817; entry 40/43; exit 10/9; work 220 then 230
+M round 0 neighbour none 0us quiet: plain 210/211 (n 200); outer 3777/3869 (n 200); inner 3727/3817; entry 40/43; exit 10/9; work 220 then 230
+M round 0 neighbour none 1000us all: plain 2485/4290 (n 400); outer 6062/7734 (n 400); inner 5911/7597; entry 20/126; exit 10/11; work 220 then 220
+M round 0 neighbour none 1000us quiet: plain 1934/3761 (n 109); outer 5921/6517 (n 147); inner 5811/6391; entry 30/113; exit 10/13; work 220 then 220
+M round 0 neighbour none 5000us all: plain 10209/15111 (n 150); outer 14838/20186 (n 150); inner 14788/19978; entry 90/200; exit 10/8; work 220 then 200
+M round 0 neighbour none 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 220 then 200
+M round 0 neighbour stream 0us all: plain 190/190 (n 200); outer 3376/3403 (n 200); inner 3326/3351; entry 40/44; exit 10/8; work 200 then 200
+M round 0 neighbour stream 0us quiet: plain 190/190 (n 200); outer 3376/3403 (n 200); inner 3326/3351; entry 40/44; exit 10/8; work 200 then 200
+M round 0 neighbour stream 1000us all: plain 4568/7231 (n 400); outer 7925/10813 (n 400); inner 7774/10606; entry 100/195; exit 10/12; work 200 then 230
+M round 0 neighbour stream 1000us quiet: plain 4599/7384 (n 148); outer 7685/10719 (n 93); inner 7594/10470; entry 100/238; exit 10/12; work 200 then 230
+M round 0 neighbour stream 5000us all: plain 22913/29104 (n 150); outer 29986/36502 (n 150); inner 29645/36046; entry 281/444; exit 10/11; work 220 then 210
+M round 0 neighbour stream 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 220 then 210
+M round 1 neighbour stream 0us all: plain 190/197 (n 200); outer 3507/3525 (n 200); inner 3456/3477; entry 40/40; exit 10/8; work 210 then 200
+M round 1 neighbour stream 0us quiet: plain 190/197 (n 200); outer 3507/3525 (n 200); inner 3456/3477; entry 40/40; exit 10/8; work 210 then 200
+M round 1 neighbour stream 1000us all: plain 6282/8968 (n 400); outer 10259/14078 (n 400); inner 10199/13855; entry 100/213; exit 10/11; work 200 then 220
+M round 1 neighbour stream 1000us quiet: plain 5861/8061 (n 107); outer 8706/11556 (n 111); inner 8536/11339; entry 60/206; exit 10/11; work 200 then 220
+M round 1 neighbour stream 5000us all: plain 23273/27608 (n 150); outer 31559/36012 (n 150); inner 31058/35497; entry 331/502; exit 10/13; work 210 then 230
+M round 1 neighbour stream 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 210 then 230
+M round 1 neighbour none 0us all: plain 301/267 (n 200); outer 5530/4790 (n 200); inner 5450/4727; entry 50/52; exit 10/11; work 210 then 331
+M round 1 neighbour none 0us quiet: plain 301/267 (n 200); outer 5530/4790 (n 200); inner 5450/4727; entry 50/52; exit 10/11; work 210 then 331
+M round 1 neighbour none 1000us all: plain 2024/3720 (n 400); outer 5380/7230 (n 400); inner 5290/7095; entry 20/127; exit 10/9; work 331 then 200
+M round 1 neighbour none 1000us quiet: plain 1583/2656 (n 141); outer 5320/6809 (n 115); inner 5240/6642; entry 20/158; exit 10/8; work 331 then 200
+M round 1 neighbour none 5000us all: plain 16160/22266 (n 150); outer 22642/30604 (n 150); inner 22211/30271; entry 130/324; exit 10/10; work 200 then 210
+M round 1 neighbour none 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 200 then 210
+M round 2 neighbour none 0us all: plain 200/212 (n 200); outer 3567/3669 (n 200); inner 3517/3624; entry 40/37; exit 10/8; work 210 then 210
+M round 2 neighbour none 0us quiet: plain 200/212 (n 200); outer 3567/3669 (n 200); inner 3517/3624; entry 40/37; exit 10/8; work 210 then 210
+M round 2 neighbour none 1000us all: plain 1863/2874 (n 400); outer 5210/6551 (n 400); inner 5099/6425; entry 20/115; exit 10/10; work 210 then 210
+M round 2 neighbour none 1000us quiet: plain 1433/2268 (n 162); outer 5059/6560 (n 106); inner 5019/6480; entry 20/64; exit 10/16; work 210 then 210
+M round 2 neighbour none 5000us all: plain 9718/14886 (n 150); outer 18104/23680 (n 150); inner 18064/23411; entry 110/260; exit 10/9; work 210 then 220
+M round 2 neighbour none 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 210 then 220
+M round 2 neighbour stream 0us all: plain 190/192 (n 200); outer 3407/3458 (n 200); inner 3366/3411; entry 40/40; exit 10/7; work 210 then 200
+M round 2 neighbour stream 0us quiet: plain 190/192 (n 200); outer 3407/3458 (n 200); inner 3366/3411; entry 40/40; exit 10/7; work 210 then 200
+M round 2 neighbour stream 1000us all: plain 3396/4945 (n 400); outer 7053/9729 (n 400); inner 6953/9534; entry 100/180; exit 10/15; work 200 then 210
+M round 2 neighbour stream 1000us quiet: plain 2615/3992 (n 58); outer 6783/8737 (n 167); inner 6452/8557; entry 90/162; exit 10/18; work 200 then 210
+M round 2 neighbour stream 5000us all: plain 14206/19405 (n 150); outer 21881/27923 (n 150); inner 21490/27447; entry 301/464; exit 10/11; work 200 then 220
+M round 2 neighbour stream 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 200 then 220
+rc=0
+== zz_m_b_after_block
+M b: 3293.9 ticks a microsecond; the thread pinned to CPU 4: true; the stream on CPU 6; 5 turns an arm; wait = median microseconds from the end of the busy 200 ms to going on; work = 2000 multiply-adds, timed = the timed probe's first clock read to its last, medians in ns by time since going on: under 0.25 ms, 0.25-0.5, 0.5-1, 1-2, 2-4, 4-8, 8-16
+M b spin: wait 0; work [200 200 200 200 200 200 210]; timed [3406 3456 3456 3406 3396 3486 3537]
+M b sleep: wait 1558; work [210 210 230 200 200 190 190]; timed [3547 3517 3567 3386 3326 3296 3306]
+M b join empty: wait 480; work [200 200 200 200 200 200 200]; timed [3406 3446 3406 3406 3406 3456 3466]
+M b stream join: wait 126; work [210 210 210 210 210 210 210]; timed [3557 3557 3557 3557 3497 3577 3497]
+M b stream no block: wait 177; work [230 220 220 210 210 210 210]; timed [3727 3667 3717 3597 3597 3587 3557]
+M b spin: wait 0; work [230 230 230 230 230 230 230]; timed [3797 3817 3797 3787 3827 3837 3807]
+rc=0
+
+== run 2026-12-25-m-win-timed-4 (under the lease, quiet: total 6.7%, cpu8 0.8%, cpu9 0.5%; the same two tests at the same state)
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_m_outside
+M: 3293.4 ticks a microsecond; the probe's thread pinned to CPU 8: true; neighbour = none or one thread on CPU 10 reading 64 MiB in order; ns, medians (means after a slash): plain = the plain probe between two clock reads; outer = the timed probe between two clock reads; inner = its own first clock read to its last; entry = the outside clock read to its first; exit = its last to the outside one; work = 2000 multiply-adds (median of 9) before the case, then after it
+M round 0 neighbour none 0us all: plain 210/211 (n 200); outer 3688/3753 (n 200); inner 3637/3705; entry 40/40; exit 10/9; work 220 then 230
+M round 0 neighbour none 0us quiet: plain 210/211 (n 200); outer 3688/3753 (n 200); inner 3637/3705; entry 40/40; exit 10/9; work 220 then 230
+M round 0 neighbour none 1000us all: plain 2425/7275 (n 400); outer 5160/5782 (n 400); inner 5090/5698; entry 30/75; exit 10/9; work 220 then 271
+M round 0 neighbour none 1000us quiet: plain 2174/2343 (n 141); outer 5080/5310 (n 119); inner 5020/5221; entry 30/81; exit 10/8; work 220 then 271
+M round 0 neighbour none 5000us all: plain 16373/15265 (n 150); outer 18547/18933 (n 150); inner 18497/18747; entry 120/177; exit 10/10; work 250 then 281
+M round 0 neighbour none 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 250 then 281
+M round 0 neighbour stream 0us all: plain 230/243 (n 200); outer 4128/4195 (n 200); inner 4068/4140; entry 50/44; exit 10/10; work 240 then 240
+M round 0 neighbour stream 0us quiet: plain 230/243 (n 200); outer 4128/4195 (n 200); inner 4068/4140; entry 50/44; exit 10/10; work 240 then 240
+M round 0 neighbour stream 1000us all: plain 13066/13027 (n 400); outer 13747/18056 (n 400); inner 13377/17844; entry 150/202; exit 10/10; work 240 then 291
+M round 0 neighbour stream 1000us quiet: plain 12755/12239 (n 103); outer 12154/12761 (n 84); inner 11813/12552; entry 140/201; exit 10/9; work 240 then 291
+M round 0 neighbour stream 5000us all: plain 20130/20629 (n 150); outer 22575/22892 (n 150); inner 22324/22566; entry 291/315; exit 10/10; work 281 then 250
+M round 0 neighbour stream 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 281 then 250
+M round 1 neighbour stream 0us all: plain 230/233 (n 200); outer 4178/4175 (n 200); inner 4118/4118; entry 50/48; exit 10/9; work 250 then 250
+M round 1 neighbour stream 0us quiet: plain 230/233 (n 200); outer 4178/4175 (n 200); inner 4118/4118; entry 50/48; exit 10/9; work 250 then 250
+M round 1 neighbour stream 1000us all: plain 9459/10228 (n 400); outer 16072/16698 (n 400); inner 15852/16497; entry 140/191; exit 10/10; work 250 then 271
+M round 1 neighbour stream 1000us quiet: plain 8136/8517 (n 121); outer 15821/16867 (n 105); inner 15701/16686; entry 130/169; exit 10/12; work 250 then 271
+M round 1 neighbour stream 5000us all: plain 19359/19664 (n 150); outer 22174/22756 (n 150); inner 21823/22442; entry 240/304; exit 10/10; work 271 then 250
+M round 1 neighbour stream 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 271 then 250
+M round 1 neighbour none 0us all: plain 281/264 (n 200); outer 5140/4722 (n 200); inner 5070/4657; entry 60/54; exit 10/11; work 240 then 311
+M round 1 neighbour none 0us quiet: plain 281/264 (n 200); outer 5140/4722 (n 200); inner 5070/4657; entry 60/54; exit 10/11; work 240 then 311
+M round 1 neighbour none 1000us all: plain 2495/2913 (n 400); outer 5561/6105 (n 400); inner 5421/5998; entry 40/98; exit 10/9; work 301 then 230
+M round 1 neighbour none 1000us quiet: plain 1493/2173 (n 92); outer 5160/5406 (n 155); inner 5010/5313; entry 30/83; exit 10/10; work 301 then 230
+M round 1 neighbour none 5000us all: plain 16603/15760 (n 150); outer 19930/19307 (n 150); inner 19579/19062; entry 150/235; exit 10/10; work 220 then 240
+M round 1 neighbour none 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 220 then 240
+M round 2 neighbour none 0us all: plain 220/226 (n 200); outer 3968/4039 (n 200); inner 3908/3986; entry 40/45; exit 10/9; work 250 then 230
+M round 2 neighbour none 0us quiet: plain 220/226 (n 200); outer 3968/4039 (n 200); inner 3908/3986; entry 40/45; exit 10/9; work 250 then 230
+M round 2 neighbour none 1000us all: plain 2876/3457 (n 400); outer 5992/6768 (n 400); inner 5912/6670; entry 30/89; exit 10/9; work 230 then 220
+M round 2 neighbour none 1000us quiet: plain 2465/2637 (n 91); outer 5561/6069 (n 155); inner 5521/5994; entry 20/66; exit 10/9; work 230 then 220
+M round 2 neighbour none 5000us all: plain 13888/13433 (n 150); outer 18006/17257 (n 150); inner 17645/17057; entry 140/192; exit 10/9; work 220 then 220
+M round 2 neighbour none 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 220 then 220
+M round 2 neighbour stream 0us all: plain 210/226 (n 200); outer 3757/3862 (n 200); inner 3707/3811; entry 40/42; exit 10/9; work 220 then 220
+M round 2 neighbour stream 0us quiet: plain 210/226 (n 200); outer 3757/3862 (n 200); inner 3707/3811; entry 40/42; exit 10/9; work 220 then 220
+M round 2 neighbour stream 1000us all: plain 11132/11988 (n 400); outer 12645/14971 (n 400); inner 12485/14802; entry 120/159; exit 10/10; work 240 then 291
+M round 2 neighbour stream 1000us quiet: plain 10651/11078 (n 105); outer 13848/15079 (n 144); inner 13707/14912; entry 130/158; exit 10/10; work 240 then 291
+M round 2 neighbour stream 5000us all: plain 18787/19380 (n 150); outer 22435/22667 (n 150); inner 22234/22338; entry 250/318; exit 10/10; work 291 then 271
+M round 2 neighbour stream 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 291 then 271
+rc=0
+== zz_m_b_after_block
+M b: 3293.9 ticks a microsecond; the thread pinned to CPU 8: true; the stream on CPU 10; 5 turns an arm; wait = median microseconds from the end of the busy 200 ms to going on; work = 2000 multiply-adds, timed = the timed probe's first clock read to its last, medians in ns by time since going on: under 0.25 ms, 0.25-0.5, 0.5-1, 1-2, 2-4, 4-8, 8-16
+M b spin: wait 0; work [250 250 250 250 260 260 250]; timed [4218 4158 4148 4148 4148 4238 4088]
+M b sleep: wait 1055; work [250 250 250 240 240 240 240]; timed [4228 4258 4258 4017 4118 4118 4188]
+M b join empty: wait 328; work [240 240 240 240 240 250 250]; timed [4148 4148 4148 4138 4118 4258 4228]
+M b stream join: wait 122; work [260 250 260 260 260 250 250]; timed [4398 4348 4398 4378 4348 4298 4208]
+M b stream no block: wait 125; work [250 250 240 240 250 260 250]; timed [4178 4178 4168 4168 4178 4268 4158]
+M b spin: wait 0; work [230 230 230 240 230 240 260]; timed [3967 3967 3967 3987 3987 4048 4158]
+rc=0
+
+== run 2026-12-25-m-win-timed-9 (under the lease, quiet: total 8.9%, cpu8 1.4%, cpu9 1.4%; all three tests; in zz_m_c a slowest of 1e16 is a millisecond with no sample, and its slow counts are milliseconds in which the thread hardly ran)
+MINGW64_NT-10.0-26200 3.4.9-be826601.x86_64
+rustc 1.102.0-nightly (9c5648833 2026-11-10)
+== zz_m_outside
+M: 3293.9 ticks a microsecond; the probe's thread pinned to CPU 8: true; neighbour = none or one thread on CPU 10 reading 64 MiB in order; ns, medians (means after a slash): plain = the plain probe between two clock reads; outer = the timed probe between two clock reads; inner = its own first clock read to its last; entry = the outside clock read to its first; exit = its last to the outside one; work = 2000 multiply-adds (median of 9) before the case, then after it; each = the same work right after each probe; at warm speed = plain and outer, each times the warm work's time (190 ns) over its own spin's
+M round 0 neighbour none 0us all: plain 180/177 (n 200); outer 3146/3246 (n 200); inner 3096/3203; entry 40/36; exit 10/7; work 190 then 190, each 180/182; at warm speed plain 180/181, outer 3321/3453
+M round 0 neighbour none 0us quiet: plain 180/177 (n 200); outer 3146/3246 (n 200); inner 3096/3203; entry 40/36; exit 10/7; work 190 then 190, each 180/182; at warm speed plain 180/181, outer 3321/3453
+M round 0 neighbour none 1000us all: plain 591/1047 (n 400); outer 3296/4073 (n 400); inner 3276/4033; entry 20/32; exit 10/7; work 180 then 200, each 220/260; at warm speed plain 412/629, outer 3358/3673
+M round 0 neighbour none 1000us quiet: plain 190/282 (n 6); outer 3236/3320 (n 3); inner 3216/3303; entry 10/13; exit 0/4; work 180 then 200, each 200/224; at warm speed plain 181/211, outer 3231/3316
+M round 0 neighbour none 5000us all: plain 2254/5109 (n 150); outer 4558/7368 (n 150); inner 4408/7285; entry 20/71; exit 10/11; work 210 then 190, each 250/503; at warm speed plain 910/1277, outer 4029/6219
+M round 0 neighbour none 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 210 then 190, each NaN/NaN; at warm speed plain NaN/NaN, outer NaN/NaN
+M round 0 neighbour stream 0us all: plain 180/183 (n 200); outer 3256/3263 (n 200); inner 3206/3218; entry 40/38; exit 10/8; work 190 then 200, each 190/190; at warm speed plain 180/181, outer 3421/3334
+M round 0 neighbour stream 0us quiet: plain 180/183 (n 200); outer 3256/3263 (n 200); inner 3206/3218; entry 40/38; exit 10/8; work 190 then 200, each 190/190; at warm speed plain 180/181, outer 3421/3334
+M round 0 neighbour stream 1000us all: plain 7945/8261 (n 400); outer 10450/14309 (n 400); inner 10429/14173; entry 100/127; exit 10/9; work 190 then 200, each 291/683; at warm speed plain 1223/1356, outer 8207/10687
+M round 0 neighbour stream 1000us quiet: plain 311/7080 (n 11); outer 6032/14043 (n 9); inner 5921/13943; entry 110/95; exit 10/6; work 190 then 200, each 250/907; at warm speed plain 236/521, outer 6022/12866
+M round 0 neighbour stream 5000us all: plain 15308/20560 (n 150); outer 22051/26954 (n 150); inner 21770/26634; entry 220/311; exit 10/9; work 190 then 210, each 471/1119; at warm speed plain 1869/3689, outer 13689/16380
+M round 0 neighbour stream 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 190 then 210, each NaN/NaN; at warm speed plain NaN/NaN, outer NaN/NaN
+M round 1 neighbour stream 0us all: plain 200/199 (n 200); outer 3567/3611 (n 200); inner 3517/3562; entry 40/41; exit 10/8; work 210 then 210, each 210/212; at warm speed plain 181/179, outer 3373/3380
+M round 1 neighbour stream 0us quiet: plain 200/199 (n 200); outer 3567/3611 (n 200); inner 3517/3562; entry 40/41; exit 10/8; work 210 then 210, each 210/212; at warm speed plain 181/179, outer 3373/3380
+M round 1 neighbour stream 1000us all: plain 4729/8597 (n 400); outer 10660/12442 (n 400); inner 10500/12075; entry 110/359; exit 10/8; work 210 then 190, each 281/702; at warm speed plain 1038/1545, outer 8150/10082
+M round 1 neighbour stream 1000us quiet: plain 301/6184 (n 4); outer 19757/19887 (n 8); inner 19626/19727; entry 110/152; exit 10/9; work 210 then 190, each 220/523; at warm speed plain 259/587, outer 17530/18681
+M round 1 neighbour stream 5000us all: plain 14437/18292 (n 150); outer 18956/23621 (n 150); inner 18695/23397; entry 130/213; exit 10/10; work 190 then 230, each 501/1407; at warm speed plain 1436/1959, outer 13632/16258
+M round 1 neighbour stream 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 190 then 230, each NaN/NaN; at warm speed plain NaN/NaN, outer NaN/NaN
+M round 1 neighbour none 0us all: plain 321/338 (n 200); outer 5771/5883 (n 200); inner 5691/5816; entry 60/53; exit 10/13; work 341 then 371, each 341/396; at warm speed plain 179/183, outer 3317/3287
+M round 1 neighbour none 0us quiet: plain 321/338 (n 200); outer 5771/5883 (n 200); inner 5691/5816; entry 60/53; exit 10/13; work 341 then 371, each 341/396; at warm speed plain 179/183, outer 3317/3287
+M round 1 neighbour none 1000us all: plain 1693/2151 (n 400); outer 4508/5187 (n 400); inner 4468/5124; entry 20/55; exit 10/9; work 240 then 240, each 250/327; at warm speed plain 786/1034, outer 3706/4212
+M round 1 neighbour none 1000us quiet: plain 1753/1840 (n 11); outer 4538/4538 (n 1); inner 4508/4508; entry 20/20; exit 10/10; work 240 then 240, each 280/344; at warm speed plain 924/1110, outer 3587/3587
+M round 1 neighbour none 5000us all: plain 12022/13349 (n 150); outer 15318/18490 (n 150); inner 15168/18237; entry 160/242; exit 10/12; work 240 then 230, each 381/778; at warm speed plain 2894/2996, outer 9732/11821
+M round 1 neighbour none 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 240 then 230, each NaN/NaN; at warm speed plain NaN/NaN, outer NaN/NaN
+M round 2 neighbour none 0us all: plain 220/229 (n 200); outer 3937/3979 (n 200); inner 3887/3924; entry 50/46; exit 10/9; work 230 then 230, each 230/228; at warm speed plain 182/187, outer 3395/3385
+M round 2 neighbour none 0us quiet: plain 220/229 (n 200); outer 3937/3979 (n 200); inner 3887/3924; entry 50/46; exit 10/9; work 230 then 230, each 230/228; at warm speed plain 182/187, outer 3395/3385
+M round 2 neighbour none 1000us all: plain 1282/2253 (n 400); outer 4478/5524 (n 400); inner 4438/5456; entry 20/59; exit 10/9; work 240 then 250, each 260/337; at warm speed plain 739/997, outer 3628/4107
+M round 2 neighbour none 1000us quiet: plain 281/579 (n 6); outer 4258/4565 (n 8); inner 4228/4538; entry 10/16; exit 10/10; work 240 then 250, each 230/252; at warm speed plain 280/425, outer 3524/3545
+M round 2 neighbour none 5000us all: plain 17442/17259 (n 150); outer 21821/21756 (n 150); inner 21460/21440; entry 230/305; exit 10/11; work 250 then 220, each 451/869; at warm speed plain 3008/3375, outer 11572/12721
+M round 2 neighbour none 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 250 then 220, each NaN/NaN; at warm speed plain NaN/NaN, outer NaN/NaN
+M round 2 neighbour stream 0us all: plain 190/199 (n 200); outer 3376/3534 (n 200); inner 3326/3487; entry 40/40; exit 10/7; work 200 then 200, each 200/199; at warm speed plain 180/185, outer 3371/3456
+M round 2 neighbour stream 0us quiet: plain 190/199 (n 200); outer 3376/3534 (n 200); inner 3326/3487; entry 40/40; exit 10/7; work 200 then 200, each 200/199; at warm speed plain 180/185, outer 3371/3456
+M round 2 neighbour stream 1000us all: plain 4909/6209 (n 400); outer 7675/9488 (n 400); inner 7324/9226; entry 160/253; exit 10/9; work 200 then 230, each 340/477; at warm speed plain 1720/1989, outer 5283/6471
+M round 2 neighbour stream 1000us quiet: plain 2134/4373 (n 8); outer 7484/10783 (n 4); inner 7183/10409; entry 240/363; exit 10/10; work 200 then 230, each 381/443; at warm speed plain 920/1601, outer 5678/8268
+M round 2 neighbour stream 5000us all: plain 16561/17218 (n 150); outer 21079/23279 (n 150); inner 20698/22836; entry 431/432; exit 10/12; work 230 then 230, each 471/865; at warm speed plain 2856/3133, outer 11482/13897
+M round 2 neighbour stream 5000us quiet: plain NaN/NaN (n 0); outer NaN/NaN (n 0); inner NaN/NaN; entry NaN/NaN; exit NaN/NaN; work 230 then 230, each NaN/NaN; at warm speed plain NaN/NaN, outer NaN/NaN
+rc=0
+== zz_m_b_after_block
+M b: 3293.9 ticks a microsecond; the thread pinned to CPU 8: true; the stream on CPU 10; 5 turns an arm; wait = median microseconds from the end of the busy 200 ms to going on; work = 2000 multiply-adds, timed = the timed probe's first clock read to its last, medians in ns by time since going on: under 0.25 ms, 0.25-0.5, 0.5-1, 1-2, 2-4, 4-8, 8-16
+M b spin: wait 0; work [250 250 250 250 250 250 240]; timed [4027 4088 4068 4017 4098 4058 3977]
+M b sleep: wait 1535; work [240 230 230 240 240 240 230]; timed [4007 4007 4007 3997 4078 3977 3887]
+M b join empty: wait 320; work [240 230 240 230 240 230 240]; timed [4088 4088 4088 4078 4088 3937 4017]
+M b stream join: wait 110; work [220 220 220 220 220 220 220]; timed [3767 3767 3777 3787 3787 3717 3627]
+M b stream no block: wait 185; work [250 250 271 260 271 271 250]; timed [4318 4318 4448 4318 4498 4438 4268]
+M b spin: wait 0; work [230 230 230 220 220 210 210]; timed [3907 3887 3837 3707 3767 3677 3577]
+rc=0
+== zz_m_c_after_neighbour
+M c: 3293.9 ticks a microsecond; the thread pinned to CPU 8: true; the neighbour on CPU 10; 3 turns an arm; base = ns of 2000 multiply-adds (the least in each millisecond), the median millisecond of the last half second; then the slow milliseconds: how many, the first and last (ms after the neighbour's end), and the slowest as a multiple of base
+M c none 2500 ms turn 0: base 190; slow 48 (first 39, last 968); slowest 29420644455677116.00; first 16 ms [220 220 220 220 220 220 210 210 210 210 210 210 210 210 210 220]
+M c none 2500 ms turn 1: base 180; slow 8 (first 3, last 916); slowest 31055124703214736.00; first 16 ms [190 180 180 1703 190 190 190 190 190 190 190 190 190 190 190 190]
+M c none 2500 ms turn 2: base 190; slow 4 (first 55, last 462); slowest 8.84; first 16 ms [190 190 190 190 190 190 190 190 190 190 190 190 190 180 190 190]
+M c stream 200 ms turn 0: base 180; slow 5 (first 75, last 482); slowest 9.33; first 16 ms [190 190 190 190 190 190 190 190 190 190 190 190 190 190 190 190]
+M c stream 200 ms turn 1: base 190; slow 5 (first 141, last 697); slowest 9.17; first 16 ms [190 190 190 180 180 180 180 180 180 180 180 180 180 180 180 180]
+M c stream 200 ms turn 2: base 180; slow 9 (first 53, last 968); slowest 9.56; first 16 ms [190 190 190 190 190 190 190 190 190 190 190 190 190 190 190 190]
+M c stream 2500 ms turn 0: base 180; slow 5 (first 116, last 896); slowest 9.33; first 16 ms [190 190 190 190 190 180 180 180 180 180 180 180 180 180 180 180]
+M c stream 2500 ms turn 1: base 190; slow 7 (first 207, last 899); slowest 29420644455677116.00; first 16 ms [190 190 190 190 190 190 190 190 190 180 180 180 180 180 180 180]
+M c stream 2500 ms turn 2: base 190; slow 4 (first 321, last 772); slowest 8.95; first 16 ms [200 200 200 200 200 200 200 200 190 190 190 190 190 190 190 190]
+M c spin 2500 ms turn 0: base 200; slow 4 (first 89, last 512); slowest 8.61; first 16 ms [200 200 200 200 200 200 200 200 200 200 200 200 200 190 190 190]
+M c spin 2500 ms turn 1: base 200; slow 6 (first 243, last 898); slowest 27949612232893260.00; first 16 ms [230 230 230 230 230 230 230 230 220 220 230 220 220 220 220 230]
+M c spin 2500 ms turn 2: base 200; slow 3 (first 756, last 957); slowest 8.55; first 16 ms [190 220 220 210 210 210 210 210 210 210 210 210 210 210 210 220]
+M c stream then spin 2500 ms turn 0: base 230; slow 2 (first 72, last 756); slowest 24304010637298488.00; first 16 ms [240 250 250 250 250 250 250 250 250 250 250 250 240 240 240 240]
+M c stream then spin 2500 ms turn 1: base 190; slow 2 (first 156, last 275); slowest 9.26; first 16 ms [210 210 210 210 210 210 210 210 210 210 200 200 200 200 200 180]
+M c stream then spin 2500 ms turn 2: base 190; slow 4 (first 624, last 790); slowest 1.58; first 16 ms [200 200 200 210 200 200 210 210 220 220 210 210 210 210 210 210]
+M c none 2500 ms turn 0: base 210; slow 3 (first 417, last 969); slowest 8.10; first 16 ms [190 200 200 200 190 200 200 210 200 200 200 200 200 200 200 200]
+M c none 2500 ms turn 1: base 200; slow 4 (first 93, last 636); slowest 8.35; first 16 ms [230 230 230 230 240 240 240 240 230 210 230 230 230 230 230 230]
+M c none 2500 ms turn 2: base 190; slow 3 (first 261, last 563); slowest 8.96; first 16 ms [200 200 200 200 200 200 190 200 200 200 200 200 200 200 200 200]
+rc=0

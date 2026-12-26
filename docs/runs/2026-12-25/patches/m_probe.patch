@@ -1,0 +1,154 @@
+diff --git a/crates/tatic/src/jit/probe_tests.rs b/crates/tatic/src/jit/probe_tests.rs
+index 5d8c47b..9a12114 100644
+--- a/crates/tatic/src/jit/probe_tests.rs
++++ b/crates/tatic/src/jit/probe_tests.rs
+@@ -1067,3 +1067,149 @@ fn chase_each(base: *const u8, start: u32, out: &mut [u64; 257]) -> u32 {
+         }
+     });
+ }
++
++/// A fixed piece of work that touches no memory: `n` dependent multiply-adds. Its time follows the core's clock speed alone.
++#[inline(never)]
++fn work(n: u32) -> u64 { let mut x = std::hint::black_box(1u64); for _ in 0..n { x = x.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407); } x }
++fn work_ticks() -> u64 { let a = tsc(); std::hint::black_box(work(2000)); tsc() - a }
++/// m: the timed probe of k, timed from outside as well (lines "M ..."). The cases of k; the timed probe's call sits between two clock reads, so what its own first-to-last total leaves out (the call's entry and exit) is measured, and each case times the fixed work before and after it.
++#[test] fn zz_m_outside() {
++    big(|| {
++        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (base, start) = (b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64));
++        let cpus: Vec<u32> = std::env::var("F_CPUS").unwrap_or("8,9,10".into()).split(',').map(|x| x.parse().unwrap()).collect();
++        let (me, other) = (cpus[0], cpus[2]);
++        let ok = pin(me);
++        let mut ts = [0u64; 257];
++        for _ in 0..2000 { std::hint::black_box(chase_each(base, start, &mut ts)); std::hint::black_box(chase(base, start)); std::hint::black_box(work_ticks()); }
++        let wbase = { let mut v: Vec<u64> = (0..999).map(|_| work_ticks()).collect(); v.sort_unstable(); v[499] };
++        let mean = |v: &Vec<u64>| if v.is_empty() { f64::NAN } else { v.iter().sum::<u64>() as f64 / v.len() as f64 * 1000.0 / tpu };
++        eprintln!("M: {tpu:.1} ticks a microsecond; the probe's thread pinned to CPU {me}: {ok}; neighbour = none or one thread on CPU {other} reading 64 MiB in order; ns, medians (means after a slash): plain = the plain probe between two clock reads; outer = the timed probe between two clock reads; inner = its own first clock read to its last; entry = the outside clock read to its first; exit = its last to the outside one; work = 2000 multiply-adds (median of 9) before the case, then after it; each = the same work right after each probe; at warm speed = plain and outer, each times the warm work's time ({:.0} ns) over its own spin's", wbase as f64 * 1000.0 / tpu);
++        for r in 0..3 {
++            for reader in if r % 2 == 0 { [false, true] } else { [true, false] } {
++                let (stop, ready, moved) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(!reader)), Arc::new(AtomicU64::new(0)));
++                let th = reader.then(|| stream(other, 64 << 20, stop.clone(), ready.clone(), moved.clone()));
++                let t0 = std::time::Instant::now();
++                while !ready.load(Relaxed) && t0.elapsed().as_secs() < 5 { std::hint::spin_loop() }
++                for (us, n) in [(0u64, 400), (1000, 800), (5000, 300)] {
++                    let speed = || { let mut v: Vec<u64> = (0..9).map(|_| work_ticks()).collect(); q(&mut v, 50, tpu) };
++                    let w0 = speed();
++                    // [all spins, quiet spins] of [plain, outer, inner, entry, exit, work, plain at warm speed, outer at warm speed]
++                    let mut v: [[Vec<u64>; 8]; 2] = Default::default();
++                    for i in 0..n {
++                        for _ in 0..3 { std::hint::black_box(chase(base, start)); }
++                        let longest = if us == 0 { 0 } else { gap_kind(us, tpu, 0, base, start) };
++                        let quiet = (longest as f64) < 0.3 * tpu;
++                        if i % 2 == 0 {
++                            let a = tsc(); std::hint::black_box(chase(base, start)); let t = tsc() - a;
++                            let wk = work_ticks();
++                            for (k, t) in [(0, t), (5, wk), (6, t * wbase / wk)] { v[0][k].push(t); if quiet { v[1][k].push(t) } }
++                        } else {
++                            let a = tsc(); std::hint::black_box(chase_each(base, start, &mut ts)); let b = tsc();
++                            let wk = work_ticks();
++                            for (k, t) in [(1, b - a), (2, ts[256] - ts[0]), (3, ts[0] - a), (4, b - ts[256]), (5, wk), (7, (b - a) * wbase / wk)] { v[0][k].push(t); if quiet { v[1][k].push(t) } }
++                        }
++                    }
++                    let w1 = speed();
++                    for (w, name) in ["all", "quiet"].iter().enumerate() {
++                        let means: Vec<f64> = v[w].iter().map(mean).collect();
++                        let x = &mut v[w];
++                        eprintln!("M round {r} neighbour {} {us}us {name}: plain {:.0}/{:.0} (n {}); outer {:.0}/{:.0} (n {}); inner {:.0}/{:.0}; entry {:.0}/{:.0}; exit {:.0}/{:.0}; work {w0:.0} then {w1:.0}, each {:.0}/{:.0}; at warm speed plain {:.0}/{:.0}, outer {:.0}/{:.0}", if reader { "stream" } else { "none" },
++                            q(&mut x[0], 50, tpu), means[0], x[0].len(), q(&mut x[1], 50, tpu), means[1], x[1].len(), q(&mut x[2], 50, tpu), means[2], q(&mut x[3], 50, tpu), means[3], q(&mut x[4], 50, tpu), means[4], q(&mut x[5], 50, tpu), means[5], q(&mut x[6], 50, tpu), means[6], q(&mut x[7], 50, tpu), means[7]);
++                    }
++                }
++                stop.store(true, Relaxed);
++                if let Some(th) = th { th.join().unwrap(); }
++            }
++        }
++    });
++}
++/// m b: the core's speed after the thread waits (lines "M b ..."). After 200 ms busy, the thread spins on, sleeps 1 ms, joins an empty thread, joins a 64 MiB stream that ran beside it, or waits for that stream's end without blocking; then for 16 ms it alternates the fixed work and the timed probe, by time since it went on.
++#[test] fn zz_m_b_after_block() {
++    big(|| {
++        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (base, start) = (b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64));
++        let cpus: Vec<u32> = std::env::var("F_CPUS").unwrap_or("8,9,10".into()).split(',').map(|x| x.parse().unwrap()).collect();
++        let (me, other) = (cpus[0], cpus[2]);
++        let ok = pin(me);
++        let mut ts = [0u64; 257];
++        for _ in 0..2000 { std::hint::black_box(chase_each(base, start, &mut ts)); std::hint::black_box(work_ticks()); }
++        const EDGES: [f64; 6] = [250.0, 500.0, 1000.0, 2000.0, 4000.0, 8000.0];
++        eprintln!("M b: {tpu:.1} ticks a microsecond; the thread pinned to CPU {me}: {ok}; the stream on CPU {other}; 5 turns an arm; wait = median microseconds from the end of the busy 200 ms to going on; work = 2000 multiply-adds, timed = the timed probe's first clock read to its last, medians in ns by time since going on: under 0.25 ms, 0.25-0.5, 0.5-1, 1-2, 2-4, 4-8, 8-16");
++        for arm in ["spin", "sleep", "join empty", "stream join", "stream no block", "spin"] {
++            let (mut wk, mut tm): ([Vec<u64>; 7], [Vec<u64>; 7]) = Default::default();
++            let mut waited = vec![];
++            for _ in 0..5 {
++                let (stop, ready, moved) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)));
++                let th = arm.starts_with("stream").then(|| stream(other, 64 << 20, stop.clone(), ready.clone(), moved.clone()));
++                let t = std::time::Instant::now();
++                while t.elapsed().as_millis() < 200 {}
++                let t = std::time::Instant::now();
++                match arm {
++                    "sleep" => std::thread::sleep(Dur::from_millis(1)),
++                    "join empty" => std::thread::spawn(|| ()).join().unwrap(),
++                    _ => {}
++                }
++                stop.store(true, Relaxed);
++                if let Some(th) = th { if arm == "stream no block" { while !th.is_finished() {} } th.join().unwrap(); }
++                waited.push(t.elapsed().as_micros() as u64);
++                let c0 = tsc();
++                loop {
++                    let us = (tsc() - c0) as f64 / tpu;
++                    if us >= 16000.0 { break }
++                    let b = EDGES.iter().filter(|e| us >= **e).count();
++                    wk[b].push(work_ticks());
++                    std::hint::black_box(chase_each(base, start, &mut ts)); tm[b].push(ts[256] - ts[0]);
++                }
++            }
++            waited.sort_unstable();
++            let row = |v: &mut [Vec<u64>; 7]| v.iter_mut().map(|x| format!("{:.0}", q(x, 50, tpu))).collect::<Vec<_>>().join(" ");
++            eprintln!("M b {arm}: wait {}; work [{}]; timed [{}]", waited[2], row(&mut wk), row(&mut tm));
++        }
++    });
++}
++/// m c: the core's speed after a neighbour on another core ends (lines "M c ..."). The thread spins while the neighbour runs (a 64 MiB stream, or a spin that reads no memory), the neighbour ends (in one arm a spin takes its CPU over first), and for a second the thread repeats the fixed work, its least time kept by millisecond; a slow millisecond is one over 1.25 times the median of the second's last half.
++#[test] fn zz_m_c_after_neighbour() {
++    big(|| {
++        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let cpus: Vec<u32> = std::env::var("F_CPUS").unwrap_or("8,9,10".into()).split(',').map(|x| x.parse().unwrap()).collect();
++        let (me, other) = (cpus[0], cpus[2]);
++        let ok = pin(me);
++        for _ in 0..2000 { std::hint::black_box(work_ticks()); }
++        let spinner = |stop: Arc<AtomicBool>| std::thread::spawn(move || { let ok = pin(other); while !stop.load(Relaxed) { std::hint::black_box(work(2000)); } ok });
++        eprintln!("M c: {tpu:.1} ticks a microsecond; the thread pinned to CPU {me}: {ok}; the neighbour on CPU {other}; 3 turns an arm; base = ns of 2000 multiply-adds (the least in each millisecond), the median millisecond of the last half second; then the slow milliseconds: how many, the first and last (ms after the neighbour's end), and the slowest as a multiple of base");
++        for (arm, ms) in [("none", 2500u128), ("stream", 200), ("stream", 2500), ("spin", 2500), ("stream then spin", 2500), ("none", 2500)] {
++            for turn in 0..3 {
++                let (stop, ready, moved, stop2) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(false)), Arc::new(AtomicU64::new(0)), Arc::new(AtomicBool::new(false)));
++                let th = arm.starts_with("stream").then(|| stream(other, 64 << 20, stop.clone(), ready.clone(), moved.clone()));
++                let sp = (arm == "spin").then(|| spinner(stop.clone()));
++                let t = std::time::Instant::now();
++                while t.elapsed().as_millis() < ms {}
++                let after = (arm == "stream then spin").then(|| spinner(stop2.clone()));
++                stop.store(true, Relaxed);
++                if let Some(th) = th { th.join().unwrap(); }
++                if let Some(sp) = sp { sp.join().unwrap(); }
++                let mut least = vec![u64::MAX; 1000];
++                let c0 = tsc();
++                loop {
++                    let b = ((tsc() - c0) as f64 / tpu / 1000.0) as usize;
++                    if b >= 1000 { break }
++                    least[b] = least[b].min(work_ticks());
++                }
++                stop2.store(true, Relaxed);
++                if let Some(a) = after { a.join().unwrap(); }
++                let per: Vec<f64> = (0..1000).map(|b| least[b] as f64 * 1000.0 / tpu).collect();
++                let mut tail = per[500..].to_vec(); tail.sort_by(|a, b| a.total_cmp(b));
++                let base = tail[250];
++                let slow: Vec<usize> = (0..1000).filter(|b| per[*b] > 1.25 * base).collect();
++                let worst = per.iter().cloned().fold(0.0, f64::max) / base;
++                eprintln!("M c {arm} {ms} ms turn {turn}: base {base:.0}; slow {} (first {}, last {}); slowest {worst:.2}; first 16 ms [{}]", slow.len(), slow.first().map_or(-1, |x| *x as i64), slow.last().map_or(-1, |x| *x as i64), per[..16].iter().map(|x| format!("{x:.0}")).collect::<Vec<_>>().join(" "));
++            }
++        }
++    });
++}
