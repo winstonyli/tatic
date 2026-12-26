@@ -266,6 +266,12 @@ pub fn bitwise(n: usize, truth: u8) -> Expr {
 pub fn or_bv(n: usize) -> Expr {
     bitwise(n, OR_TRUTH)
 }
+pub fn and_bv(n: usize) -> Expr {
+    bitwise(n, AND_TRUTH)
+}
+pub fn xor_bv(n: usize) -> Expr {
+    bitwise(n, XOR_TRUTH)
+}
 /// `(proof, type)` of `Pi x y. GoodBv x -> GoodBv y -> GoodBv (bitwise n truth x y)`.
 pub fn good_gate_bv(truth: u8, n: usize) -> (Expr, Expr) {
     let g = gate_witness(truth);

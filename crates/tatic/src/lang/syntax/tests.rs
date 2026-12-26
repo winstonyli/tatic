@@ -424,7 +424,7 @@ fn a_table_the_text_does_not_use_reads_as_parse() {
 /// an error at the binder, and the name reads as its operator.
 #[test]
 fn the_new_operator_names_are_reserved() {
-    for name in ["or", "shl", "shr_u", "lt_u"] {
+    for name in ["or", "shl", "shr_u", "lt_u", "and", "xor"] {
         let mut s = TermStore::new();
         let e = parse(&mut s, &format!("(lam ({name}) {name})")).expect_err(name);
         assert_eq!(e.pos, 6, "{name}: {e}");

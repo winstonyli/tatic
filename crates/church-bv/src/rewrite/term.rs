@@ -521,16 +521,16 @@ mod tests {
 
     /// `OP_INFO`'s words against the wasm rows the JIT runs (`tatic_wasm::wasm::table`, `Row::value`), so the two copies of
     /// an operator's meaning cannot drift: every pair of inputs at widths 2 to 8 (at width 1 wasm takes a shift count of 1
-    /// mod 1, so `shl1` and `shr1` would shift by 0). `and` and `xor` have no row; a new operator fails until it names its
+    /// mod 1, so `shl1` and `shr1` would shift by 0). Every operator names a row today; a new operator fails until it names its
     /// row, or none.
     #[test]
     fn op_info_words_match_the_wasm_rows() {
         // (operator, its row and the row's second operand: `None` the operator's own, `Some(k)` the constant `k`)
         let rows: [(&str, Option<(&str, Option<i64>)>); OP_INFO.len()] = [
             ("add", Some(("add", None))),
-            ("and", None),
+            ("and", Some(("and", None))),
             ("or", Some(("or", None))),
-            ("xor", None),
+            ("xor", Some(("xor", None))),
             ("sub", Some(("sub", None))),
             ("lt", Some(("lt_u", None))),
             ("shl1", Some(("shl", Some(1)))),

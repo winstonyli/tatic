@@ -262,7 +262,7 @@ mod tests {
                 words.push(n);
             }
         }
-        assert_eq!(words, ["add", "sub", "mul", "div", "mod", "lt", "le", "eq", "lt_u", "shl", "shr_u", "or"]);
+        assert_eq!(words, ["add", "sub", "mul", "div", "mod", "lt", "le", "eq", "lt_u", "shl", "shr_u", "or", "and", "xor"]);
         assert_eq!(PrimOp::named("add"), PrimOp::named("add"));
         assert_ne!(PrimOp::named("add"), PrimOp::named("sub"));
         assert_eq!(format!("{:?}", PrimOp::named("add").unwrap()), "add");
@@ -287,6 +287,8 @@ mod tests {
             (op("div"), 7, 0, None),
             (op("mod"), 7, 0, None),
             (op("div"), i64::MIN, -1, None),
+            (op("and"), 12, 10, Some(8)),
+            (op("xor"), 12, 10, Some(6)),
         ] {
             assert_eq!(op.value(x, y), want, "{op:?} {x} {y}");
         }

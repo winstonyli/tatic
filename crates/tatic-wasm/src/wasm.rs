@@ -3,7 +3,7 @@ use super::*;
 use machine::{low, Class, Table};
 use ops::{alloc_row, circuit_row, const_row, i32_const_row, load_row, local_get_row, local_set_row, store_row, unary_row, Dom};
 
-/// The wasm rows: `const`, `local.get`, `local.set`, the memory rows `alloc` `load` `store` (over the abstract memory, `ops.rs`), the word rows `add` `sub` `mul` `div` `mod` (`div` and `mod` partial: `Dom::DIV`, `Dom::NONZERO_SECOND`), the word rows `shl` `shr_u` `or`, the unary rows `wrap` `extend`, `i32.const`, and the comparisons `lt` `le` `eq` `lt_u`, word rows that answer 0 or 1. Every word row is
+/// The wasm rows: `const`, `local.get`, `local.set`, the memory rows `alloc` `load` `store` (over the abstract memory, `ops.rs`), the word rows `add` `sub` `mul` `div` `mod` (`div` and `mod` partial: `Dom::DIV`, `Dom::NONZERO_SECOND`), the word rows `shl` `shr_u` `or` `and` `xor`, the unary rows `wrap` `extend`, `i32.const`, and the comparisons `lt` `le` `eq` `lt_u`, word rows that answer 0 or 1. Every word row is
 /// a source operator (tatic's `PrimOp::named`). Each 2-to-1 row carries its value at a width `n`
 /// (`Row::value`; shift counts taken mod `n`, as wasm takes them mod 64), which eval runs at 64. Built once per process: every reader (the lowering,
 /// the gate's two sides, the fragment predicate, eval) shares this one table.
@@ -25,6 +25,8 @@ pub fn table() -> &'static Table {
         circuit_row!("shl", Class::Word, shl, "i64.shl", |n, x, y| Some(x.wrapping_shl((low(n, y) % n as u64) as u32))),
         circuit_row!("shr_u", Class::Word, shr_u, "i64.shr_u", |n, x, y| Some(low(n, x).wrapping_shr((low(n, y) % n as u64) as u32) as i64)),
         circuit_row!("or", Class::Word, or_bv, "i64.or", |_, x, y| Some(x | y)),
+        circuit_row!("and", Class::Word, and_bv, "i64.and", |_, x, y| Some(x & y)),
+        circuit_row!("xor", Class::Word, xor_bv, "i64.xor", |_, x, y| Some(x ^ y)),
         unary_row!("wrap", wrap, "i32.wrap_i64"),
         unary_row!("extend", extend, "i64.extend_i32_u"),
         i32_const_row(),
@@ -48,10 +50,10 @@ mod tests {
         let t = table();
         let m = Machine { n, fw: 2, table: t };
         let v = bv_ty(n);
-        assert_eq!(t.names(), ["const", "local.get", "local.set", "add", "sub", "mul", "div", "mod", "lt", "le", "eq", "lt_u", "shl", "shr_u", "or", "wrap", "extend", "i32.const", "alloc", "load", "store"]);
-        let cases: [(&str, i64); 22] = [
+        assert_eq!(t.names(), ["const", "local.get", "local.set", "add", "sub", "mul", "div", "mod", "lt", "le", "eq", "lt_u", "shl", "shr_u", "or", "and", "xor", "wrap", "extend", "i32.const", "alloc", "load", "store"]);
+        let cases: [(&str, i64); 24] = [
             ("const", 3), ("local.get", 0), ("local.get", 1), ("local.set", 1), ("add", 0), ("sub", 0), ("mul", 0), ("div", 0), ("mod", 0), ("lt", 0), ("le", 0), ("eq", 0), ("lt_u", 0),
-            ("shl", 0), ("shr_u", 0), ("or", 0), ("wrap", 0), ("extend", 0), ("i32.const", 7), ("alloc", 0), ("load", 8), ("store", 8),
+            ("shl", 0), ("shr_u", 0), ("or", 0), ("and", 0), ("xor", 0), ("wrap", 0), ("extend", 0), ("i32.const", 7), ("alloc", 0), ("load", 8), ("store", 8),
         ];
         for (name, operand) in cases {
             let row = t.row(name).unwrap_or_else(|| panic!("no row {name}"));
@@ -83,7 +85,7 @@ mod tests {
         let t = table();
         let m = Machine { n: 8, fw: 2, table: t };
         let names = t.names();
-        assert_eq!(names.len(), 21);
+        assert_eq!(names.len(), 23);
         let mut reads: Vec<&str> = names.iter().copied().filter(|n| t.row(n).unwrap().reads_operand(1)).collect();
         reads.sort();
         assert_eq!(reads, ["const", "i32.const", "load", "local.get", "local.set", "store"]);
