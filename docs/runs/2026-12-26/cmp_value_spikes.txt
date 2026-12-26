@@ -1,0 +1,78 @@
+# Two throwaway spikes of a comparison as a value, both on 774bdb60 (2026-12-26). Gate work is kernel work, a
+# deterministic count, so the machine's load (13-100% during the runs) does not bear on it.
+# Patches: patches/cmp_value_narrow.patch, patches/cmp_value_general.patch (neither is applied on any branch);
+# patches/cmp_value_codegen_test.patch is the test behind the wasmtime section below. The PARITY arm's patch was not kept.
+# Runs: 2026-12-26-spike-narrow-1..5, 2026-12-26-spike-general-1..8 (rows in docs/runs.md).
+#
+# NARROW:  a new row `widen` (pops a bit, pushes a word, printed i64.extend_i32_u) after a comparison that is not the
+#          condition of an `if`; a new Class, a 12th Prog constructor; `if` and its condition unchanged.
+# GENERAL: lt, le, eq, lt_u are Word rows whose circuits answer a 0/1 word (printed as the compare then
+#          i64.extend_i32_u); the machine's If pops a word and tests it nonzero (printed i64.const 0, i64.ne, if);
+#          Class::Bit, K::B, Src::cond, Why::CmpValue, Why::Cond, is_comparison deleted; 10 Prog constructors.
+# PARITY:  GENERAL with an unused 11th constructor put back, to separate the comparison change from the count of
+#          constructors (every Prog type binds one variable per constructor, so the count moves every term).
+
+## Probe terms: build / check work, all Accepted (HEAD declines P1-P4)
+row  term                                              HEAD        NARROW       GENERAL      PARITY
+C1   (lam (x y) (if (lt x y) 1 0))                     3514/4120   3588/4155    3623/4368    3721/4426
+C2   (lam (x y) (sub 0 (if (lt x y) 1 0)))             4366/4468   4440/4503    4224/4673    4322/4731
+C3   (lam (x y) (if (lt x y) x y))                     3593/4107   3667/4142    3702/4356    3800/4414
+P1   (lam (x y) (sub 0 (lt x y)))                      declined    3821/4026    3359/4130    3457/4188
+P2   (lam (x) (add x (lt x 3)))                        declined    3590/4251    3188/4356    3286/4412
+P3   (lam (x y) (sub y (mul (sub y x) (lt x y))))      declined    4650/26675   4170/26585   4268/26643
+P4   add of (lt x 1) .. (lt x 8)                       declined    6630/5907    6505/6538    6603/6594
+
+## The 40 lines of gate_work_census.txt, new / old
+form     side   min     median  max
+NARROW   build  1.0054  1.0075  1.0340
+NARROW   check  1.0007  1.0059  1.0141
+GENERAL  build  0.9427  0.9886  1.0259
+GENERAL  check  0.9773  1.0076  1.0646
+PARITY   build  0.9888  0.9984  1.0568
+PARITY   check  0.9988  1.0098  1.0788
+# NARROW moves every line by a constant (+73 build, +35 check on most rows; more on the closure-dispatch rows): the
+# 12th constructor. Its emitted wasm is byte-identical for every existing term (golden_wat: 4 passed).
+# GENERAL's largest check ratio is inconsistent_arity_saturating_instance (1.0646; 1.0788 at parity).
+# factorial at parity: build 19001 -> 18969, check 29013 -> 29280. gcd: 19598 -> 19563, 60295 -> 60595.
+
+## The 21 lines of gate_work_shape.txt, new / old
+form     side   min     median  max
+NARROW   build  1.0001  1.0026  1.0159
+NARROW   check  1.0000  1.0024  1.0073
+GENERAL  build  0.9728  0.9972  1.0010
+GENERAL  check  0.9985  1.0110  1.0421
+PARITY   build  0.9938  0.9999  1.0016
+PARITY   check  0.9999  1.0137  1.0525
+
+## Suites after each spike's test fixes
+form     tatic --lib                       tatic-wasm --lib
+NARROW   436 passed, 0 failed, 19 ignored  82 passed, 0 failed, 4 ignored
+GENERAL  436 passed, 0 failed, 19 ignored  82 passed, 0 failed, 4 ignored
+# GENERAL also ran the ignored op_table_agrees_at_n64_on_all_edges and op_table_agrees_at_n8_exhaustive: both pass
+# (the new circuits against Row::value, eval and wasmtime). Not run by either: the other ignored tests (typed_family's
+# golden line `25 declined Outside(CmpValue)` goes stale under both), clippy, scripts/check.
+
+## GENERAL's emitted wasm: +3 body lines per `if` in 19 golden .wat files (factorial 13 -> 16, fib 16 -> 19)
+## Does wasmtime 42.0.1 (the engine config of JitEngine::engine_at) compile the two forms alike? Yes.
+term                                                        native bytes per function, before / after
+factorial                                                   99 / 99
+fib                                                         143 / 143
+gcd                                                         57 / 57
+iterate                                                     261 / 261
+gcd_with_two_base_cases                                     72 / 72
+tail_recursive_loop_with_if_between_closures_self_call_arg  33+12+12+241 / 33+12+12+241
+# Module::text() is byte-identical for all six. The CLIF of factorial has the same branch in both
+# (icmp, uextend, brif): the wasm translator folds extend_i32_u, const 0, ne away.
+# Retired instructions (icount.ps1, 5 runs, CPU 4; one exe, three arms; none = compile both sets, run nothing):
+arm     best           median         max/best
+before  4,547,449,375  4,547,935,667  1.00088
+after   4,546,197,509  4,547,061,370  1.00114
+none       77,013,707     77,704,274  1.016
+# (after - none) / (before - none): 0.99972 best, 0.99980 median, inside the A/A spread of about 0.1%.
+# Not measured: wall time; iterate's run (its table is empty); `if` shapes outside these six terms.
+
+## What each spike found that the reading of the code had not
+# NARROW: sim.rs needed no change and no lemma; decompile needed none; `widen` and `extend` print the same line.
+# GENERAL: SEnv::call_dyn (statement.rs) states its "own" test with eq_bit and was restated with the word form (not
+#   measured whether the proof fails without it); a body may now end on a comparison, so four tests that pinned the
+#   old declines changed; print_body splits a row's line on a newline; gate_mutants' swap pairs were kept by name.

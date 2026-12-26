@@ -479,7 +479,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   one (0 of the 1806 of `docs/runs/2026-12-11/census-fr.tsv`); the fuzz families do (257 of 10320 typed terms of t3,
   3306 of 17682 of t4, where it is the first cause of decline). Trigger: a census row or hot term with a comparison
   outside an `if` condition. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the sentences on what
-  declines the 257, 2026-12-19. Kept parked by decision (i1, 2026-12-19). Status: parked.
+  declines the 257, 2026-12-19. Kept parked by decision (i1, 2026-12-19); reopened by the user's decision of 2026-12-26 (d1 of that
+  session): `docs/superpowers/specs/2026-12-26-bit-operators-design.md`, stage A, deletes this entry. Status: held for
+  that stage.
 - **A `rec` with an empty parameter list and no lambda under it is not read** (f4, 2026-12-19) - what:
   `(rec f () body)` with a body that is not a lambda stops the gate's reading. Status: decided against: it is never
   well typed, so no reading could install it (none of the 820 such terms of run `2026-12-19-grouping-e1-arm3b`, and

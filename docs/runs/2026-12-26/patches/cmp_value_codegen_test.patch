@@ -1,0 +1,117 @@
+diff --git a/crates/tatic/tests/spike_codegen.rs b/crates/tatic/tests/spike_codegen.rs
+new file mode 100644
+index 00000000..b9dfc55f
+--- /dev/null
++++ b/crates/tatic/tests/spike_codegen.rs
+@@ -0,0 +1,111 @@
++//! Throwaway spike: does `cmp; i64.extend_i32_u; i64.const 0; i64.ne; if` compile to the same code as `cmp; if`?
++use std::hint::black_box;
++use wasmtime::{Config, Engine, Instance, Module, Store};
++
++macro_rules! term {
++    ($n:literal) => {
++        ($n, include_str!(concat!("../../../spike_before/", $n, ".wat")), include_str!(concat!("golden/", $n, ".wat")))
++    };
++}
++const TERMS: &[(&str, &str, &str)] = &[
++    term!("factorial"),
++    term!("fib"),
++    term!("gcd"),
++    term!("iterate"),
++    term!("gcd_with_two_base_cases"),
++    term!("tail_recursive_loop_with_if_between_closures_self_call_arg"),
++];
++
++// Same as `JitEngine::engine_at(MIN_WASM_STACK)` in crates/tatic/src/jit.rs.
++fn config() -> Config {
++    let mut config = Config::new();
++    config.max_wasm_stack(512 * 1024).async_stack_size(512 * 1024 + 2 * 1024 * 1024);
++    config.wasm_backtrace(false);
++    config
++}
++
++fn engine() -> Engine {
++    Engine::new(&config()).unwrap()
++}
++
++fn module(e: &Engine, wat: &str) -> Module {
++    Module::new(e, wat::parse_str(wat).unwrap()).unwrap()
++}
++
++#[test]
++fn sizes() {
++    let e = engine();
++    std::fs::create_dir_all("../../spike_out").unwrap();
++    for (name, b, a) in TERMS {
++        let (mb, ma) = (module(&e, b), module(&e, a));
++        let fl = |m: &Module| m.functions().map(|f| f.len.to_string()).collect::<Vec<_>>().join("+");
++        println!("size {name} before={} after={}  funclens before={} after={}  text before={} after={}  text_equal={}",
++            mb.serialize().unwrap().len(), ma.serialize().unwrap().len(), fl(&mb), fl(&ma),
++            mb.text().len(), ma.text().len(), mb.text() == ma.text());
++        std::fs::write(format!("../../spike_out/{name}.before.bin"), mb.text()).unwrap();
++        std::fs::write(format!("../../spike_out/{name}.after.bin"), ma.text()).unwrap();
++    }
++}
++
++#[test]
++fn clif() {
++    for (tag, pick) in [("before", 0), ("after", 1)] {
++        let dir = format!("../../spike_out/clif_{tag}");
++        std::fs::create_dir_all(&dir).unwrap();
++        let mut c = config();
++        c.emit_clif(std::path::Path::new(&dir));
++        let e = Engine::new(&c).unwrap();
++        let (_, b, a) = TERMS[0];
++        module(&e, if pick == 0 { b } else { a });
++    }
++}
++
++fn all(which: usize) -> Vec<(&'static str, Module, Store<()>, Instance)> {
++    let e = engine();
++    TERMS
++        .iter()
++        .map(|t| {
++            let m = module(&e, if which == 0 { t.1 } else { t.2 });
++            let mut s = Store::new(&e, ());
++            let i = Instance::new(&mut s, &m, &[]).unwrap();
++            (t.0, m, s, i)
++        })
++        .collect()
++}
++
++fn run(which: usize) {
++    drop(black_box(all(1 - which))); // compile both sets in every arm so run_none cancels compile cost
++    let mut v = all(which);
++    let mut acc = 0i64;
++    for (name, _, s, i) in v.iter_mut() {
++        match *name {
++            "factorial" => {
++                let f = i.get_typed_func::<i64, i64>(&mut *s, "f").unwrap();
++                for _ in 0..1_000_000 { acc = acc.wrapping_add(f.call(&mut *s, black_box(20)).unwrap()); }
++            }
++            "fib" => {
++                let f = i.get_typed_func::<i64, i64>(&mut *s, "f").unwrap();
++                for _ in 0..4 { acc = acc.wrapping_add(f.call(&mut *s, black_box(30)).unwrap()); }
++            }
++            "gcd" | "gcd_with_two_base_cases" => {
++                let f = i.get_typed_func::<(i64, i64), i64>(&mut *s, "f").unwrap();
++                for _ in 0..1_000_000 {
++                    acc = acc.wrapping_add(f.call(&mut *s, (black_box(2880067194370816120), black_box(1779979416004714189))).unwrap());
++                }
++            }
++            "tail_recursive_loop_with_if_between_closures_self_call_arg" => {
++                let f = i.get_typed_func::<i64, i64>(&mut *s, "f").unwrap();
++                for _ in 0..20 { acc = acc.wrapping_add(f.call(&mut *s, black_box(1_000_000)).unwrap()); }
++            }
++            _ => {} // iterate: its table is empty, so a call traps
++        }
++    }
++    println!("acc {acc}");
++}
++
++#[test]
++fn run_before() { run(0) }
++#[test]
++fn run_after() { run(1) }
++#[test]
++fn run_none() { drop(black_box(all(0))); drop(black_box(all(1))); }
