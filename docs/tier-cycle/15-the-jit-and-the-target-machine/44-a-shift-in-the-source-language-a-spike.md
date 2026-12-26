@@ -38,6 +38,7 @@ suite fails in four places:
   `2026-11-27-k1-release-lib`).
 
 Reading: building `Shl` for real takes a carrier and a spelling (the narrow check for shifts is on main since
-l1). Neither is blocked. It is half of the first condition in the trigger of `PARKED.md`, "Compile hot transformations, with learned
+l1). Neither is blocked, and the spelling is settled since the prefix text of 2026-12-02 (`docs/syntax.md`: an operator
+is named by its machine row, so a shift reads `(shl x y)`; the `<<` above was this spike's placeholder). It is half of the first condition in the trigger of `PARKED.md`, "Compile hot transformations, with learned
 compilations (lowering rules mined by target cost)". The other half is the bitwise operators. That trigger also needs a
 workload with arithmetic depth, so the operator alone does not meet it.

@@ -64,3 +64,19 @@ in the source language, a spike (h3, 2026-11-26)"). The operator sets differ bot
 
 Of the last survey's candidates, the proved tail call is decided against (2026-12-06, `PARKED.md`, "A proved tail
 call"), and the shift's spelling is settled by the prefix text (an operator is named by its row).
+
+### The milestone after v0.15
+Decided by the user on 2026-12-26 from five candidates put to them with this survey. Chosen: the source language gains
+the church-bv corpus's operators and the 25 routines of `docs/corpora/hd-own/cases.txt` install from source text
+(`ROADMAP.md`, v0.16). It uses nothing learned by itself; it is the operators and the workload that the trigger above
+waits on. The other four, each with what it lost on:
+- The class table as a checked step of the specialiser, rewriting a subterm to its class's representative: the one
+  candidate that puts a learned part to work in goal 1, and the part that measured a gain. It needs v0.16's operators
+  and routines first, and a width-64 proof of each table step, which exists only as a reverted probe. Expected after
+  v0.16, not yet a milestone.
+- A test that mines an operator, goal 2's premise: the one vocabulary test so far needed a miner change and costs
+  about 20 times the job CPU (`PARKED.md`, "Serve `lt` on top by default"), and it joins nothing to the JIT.
+- The gate's own proofs as the consumer of learned laws, with no new source operator: nothing measures it, so it
+  needs a spike before it can carry a check.
+- A nested `rec`'s own name as a value (`PARKED.md`, "A `rec`'s self binder as a value"): goal 1 alone, on generated
+  terms.

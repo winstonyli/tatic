@@ -30,7 +30,8 @@ Every milestone serves at least one of these; work that serves none needs a stat
 
 Goals 1 and 2 meet in compiled hot transformations with learned compilations. That is not a milestone yet: the mined
 rules find no work in the JIT's programs (`PARKED.md`, "Compile hot transformations", with its trigger; results in
-`docs/tier-cycle/`, "Other ways to join the JIT and the loop").
+`docs/tier-cycle/`, "Other ways to join the JIT and the loop"). v0.16 below is the first half of that trigger: the
+operators and a named workload.
 
 ## Milestones
 
@@ -38,4 +39,10 @@ Finished milestones are the tag messages (`git tag -n99`). What showed each of v
 and findings, is in this file's history: `git show 62cdcc4:ROADMAP.md`. Goal 3 is held (above), so the next milestone
 serves goal 1 or 2.
 
-No milestone is set after v0.15; candidates are in `PARKED.md`.
+- v0.16 **Bit operators with a named workload** - The source language has `and`, `or`, `xor`, `shl`, `shr_u` and `lt_u`
+  (named by their machine rows; `and` and `xor` are new rows), and the 25 Hacker's Delight routines of
+  `docs/corpora/hd-own/cases.txt` run compiled from source text.
+    - Done when: each of the 25, written as a source term, installs on the gate's `Accepted`, and every new operator has
+      its swap mutant rejected.
+    - Chosen 2026-12-26; the candidates it was chosen over, and the one expected after it: `docs/tier-cycle/`,
+      "Status against the goals and the vision (2026-12-26)" ("The milestone after v0.15").
