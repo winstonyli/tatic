@@ -88,7 +88,7 @@ naming the line.
 
 One test (in `crates/tatic/src/jit/`, on a `CHECK_STACK` thread) takes each of the 25 through `JitEngine`, requires that it was installed (one compiled entry, none
 interpreted or declined), calls it on every tuple of a fixed set of edge words at its arity, and requires the
-interpreter's answers. It is the first thing stage B's plan builds after the rows, the handle and the reader, because
+interpreter's answers. It is the first thing stage B's plan builds after the handle, the swap test and the rows, because
 whether all 25 are accepted inside the gate's work cap at 64 bits is not measured. A routine that is not installed is
 a decision for the user (raise the cap, restate the routine, or narrow the milestone), not the builder's. The test
 runs by default if it takes a few seconds; if more, it is `#[ignore]` and runs with the operator table tests.
@@ -133,7 +133,7 @@ section 1 is made, its own-index test changes with it.
   with hashes (`docs/runs/2026-12-11/census-fr.tsv` and the like) fails at its first row with an operator, and no tool
   at HEAD writes a new one. That is parked, trigger "a gate change that needs a per-term A/B over the census rows".
 - **Thirteen of section 4's 14 runs are new**: only `div` has the generic carrier today; `mod` to `lt`, `eq` to
-  `lt_u` and `lt_u` to `shl` replace today's pairs, and the five from `shl` on are new. The plan runs the 14 first; a pair not rejected at the layer the
+  `lt_u` and `lt_u` to `shl` replace today's pairs, and the five from `shl` on are new. The plan runs them before the routines' test (12 with the handle, 14 with the rows); a pair not rejected at the layer the
   test asserts, or not settled, comes back as a decision.
 - **`typed_family.txt`** holds `25 declined Outside(CmpValue)`. Its ignored test is run in stage A: those terms must
   come out accepted or not covered, with no `Rejected` and no new cause, before the file is recorded again (and the generator's `CMP_PERCENT` comment
@@ -161,13 +161,14 @@ the hash. Kept: a second printed instruction on a comparison row (wasm's compare
 
 **An operator's identity in a term's hash:**
 
-- **The row's name** (chosen; from this code: the name is the only identity a row has). Con: the replays above.
+- **The row's name** (chosen, the user's decision of 2026-12-26; from this code: the name is the only identity a row
+  has). Con: the replays above.
 - **A byte kept per operator.** The dated files keep replaying. Con: the byte needs a home, a field of `Row` that
   only tatic's hash reads or a list of names in byte order in tatic, the list section 2 deletes.
 
 **What a `Term` holds for an operator:**
 
-- **The handle `PrimOp`** (chosen). The type says "a Word row", checked once in `named`; the `value` guard is
+- **The handle `PrimOp`** (chosen, the user's decision of 2026-12-26). The type says "a Word row", checked once in `named`; the `value` guard is
   untouched.
 - **The row itself**, with `Eq` by name on `Row` in tatic-wasm. One type and three functions fewer. Con: any row
   (a constant, a load) fits a `Term` unless each constructor asserts the class, and the `value` guard's pattern
@@ -209,8 +210,8 @@ operator table tests, and `bash scripts/check/all.sh`.
   goldens equal the spike's line for line (without the `call_dyn` edit: no line higher than the spike's in build
   or in check); the `(if x a b)` test passes; `typed_family.txt` is recorded again as
   above.
-- **B. An operator is a row.** Rows `and` and `xor`, the handle and the hash, the reader; then the 25-routine test;
-  then the generic carrier. Done when: the suites pass; every golden that existed before B is byte-identical; the
+- **B. An operator is a row.** The handle, the hash, the reader and the generic carrier (the old swap test's lists
+  cannot stay true across the handle); rows `and` and `xor`; then the 25-routine test. Done when: the suites pass; every golden that existed before B is byte-identical; the
   milestone's "Done when" holds (`ROADMAP.md`), with the swap mutant shown for all 14 operators, not only the six new.
 
 A goes first because after it "operator" has a one-line definition (a Word row) and the sites B ports no longer branch
