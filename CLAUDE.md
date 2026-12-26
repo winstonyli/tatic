@@ -9,6 +9,9 @@ the history (`git tag -n99`).
   findings by section name, not line (override of VERSIONING's `file:line`: that file's lines drift). Milestones: `ROADMAP.md`.
 - Specs and plans (`docs/superpowers/`, tracked from 2026-10-17) start with front matter
   `status: draft | active | done | "superseded-by: <file>"`; it overrides any older "Status:" line in the body. `bash scripts/check/front_matter_check.sh` fails on one without it (no allowlist; `front_matter_check_check.sh` tests it).
+- `ROADMAP.md` always names a current milestone. `bash scripts/check/roadmap_check.sh` fails when it names none, and when
+  the check it runs, the user's global `~/.claude/checks/roadmap_check.sh` (beside the rule in `~/.claude/VERSIONING.md`),
+  is absent (no allowlist; `roadmap_check_check.sh` tests it).
 - `bash scripts/check/all.sh` runs every guard below (each `scripts/check/*_check.sh`) and fails on a guard with no `*_check_check.sh` test; run it before committing. `all.sh --tests` runs the guards' own tests (`scripts/check/all_test.sh` tests the runner).
 - `bash scripts/check/doc_index_check.sh` fails when a one-file-per-section doc and its index disagree (`docs/tier-cycle/README.md`, `docs/related-work/README.md`): a file not linked once and in sorted order, a link that does not resolve, an empty file or one over 2000 lines, or a line count in an index entry (no allowlist; `doc_index_check_check.sh` tests it).
 - `bash scripts/check/cite_check.sh` fails on a section cite that does not resolve (to a one-file-per-section doc, or
