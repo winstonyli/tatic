@@ -1,5 +1,5 @@
+use crate::testing::op;
 use super::*;
-use crate::lang::term::PrimOp;
 
 fn one_step(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
     check(s, h, &[Step { kind: Kind::BetaV, redex }], claimed)
@@ -10,10 +10,10 @@ fn accepts_beta_v_with_a_literal_argument() {
     // (\x. x + 1) 5  ->  5 + 1
     let mut s = TermStore::new();
     let (x, one, five) = (s.var(0), s.lit(1), s.lit(5));
-    let body = s.prim(PrimOp::Add, x, one);
+    let body = s.prim(op("add"), x, one);
     let lam = s.abs(body);
     let r = s.app(lam, five);
-    let want = s.prim(PrimOp::Add, five, one);
+    let want = s.prim(op("add"), five, one);
     assert_eq!(one_step(&s, r, r, want), Ok(()));
 }
 
@@ -23,7 +23,7 @@ fn accepts_beta_v_with_a_bound_variable_argument() {
     // the redex but bound by \w in the source.
     let mut s = TermStore::new();
     let (v0, one) = (s.var(0), s.lit(1));
-    let body = s.prim(PrimOp::Add, v0, one);
+    let body = s.prim(op("add"), v0, one);
     let lam = s.abs(body);
     let r = s.app(lam, v0);
     let h = s.abs(r);
@@ -37,10 +37,10 @@ fn rejects_an_open_source() {
     // v3 is not a value, and (\x. 0) v3 -> 0 would remove an error.
     let mut s = TermStore::new();
     let (x, one, v3) = (s.var(0), s.lit(1), s.var(3));
-    let body = s.prim(PrimOp::Add, x, one);
+    let body = s.prim(op("add"), x, one);
     let lam = s.abs(body);
     let r = s.app(lam, v3);
-    let want = s.prim(PrimOp::Add, v3, one);
+    let want = s.prim(op("add"), v3, one);
     let err = one_step(&s, r, r, want).unwrap_err();
     assert_eq!((err.step, err.reason), (0, "source term has free variables"));
     // Under a binder too: \n. (\x. 0) v5, where v5 is Var(4) at top level.
@@ -63,11 +63,11 @@ fn accepts_a_capturing_lambda_substituted_under_a_binder() {
     let gz = s.app(v1, v0);
     let inner = s.abs(gz);
     let caller = s.abs(inner);
-    let arg_body = s.prim(PrimOp::Add, v0, v1);
+    let arg_body = s.prim(op("add"), v0, v1);
     let arg = s.abs(arg_body);
     let r = s.app(caller, arg);
     let h = s.abs(r);
-    let want_arg_body = s.prim(PrimOp::Add, v0, v2);
+    let want_arg_body = s.prim(op("add"), v0, v2);
     let want_arg = s.abs(want_arg_body);
     let want_app = s.app(want_arg, v0);
     let want_z = s.abs(want_app);
@@ -81,12 +81,12 @@ fn accepts_a_substitution_into_a_rec_body() {
     // Inside the Rec's Abs, Var(0) = n, Var(1) = f and Var(2) = x.
     let mut s = TermStore::new();
     let (v0, v2, seven) = (s.var(0), s.var(2), s.lit(7));
-    let add = s.prim(PrimOp::Add, v0, v2);
+    let add = s.prim(op("add"), v0, v2);
     let abs = s.abs(add);
     let rec = s.rec(abs);
     let lam = s.abs(rec);
     let r = s.app(lam, seven);
-    let want_add = s.prim(PrimOp::Add, v0, seven);
+    let want_add = s.prim(op("add"), v0, seven);
     let want_abs = s.abs(want_add);
     let want = s.rec(want_abs);
     assert_eq!(one_step(&s, r, r, want), Ok(()));
@@ -113,8 +113,8 @@ fn rewrites_every_occurrence_in_one_step() {
     let (v0, one) = (s.var(0), s.lit(1));
     let id = s.abs(v0);
     let r = s.app(id, one);
-    let t = s.prim(PrimOp::Add, r, r);
-    let want = s.prim(PrimOp::Add, one, one);
+    let t = s.prim(op("add"), r, r);
+    let want = s.prim(op("add"), one, one);
     assert_eq!(one_step(&s, t, r, want), Ok(()));
 }
 
@@ -134,7 +134,7 @@ fn rejects_a_non_value_argument() {
     let k0 = s.abs(zero);
     let id = s.abs(v0);
     let app = s.app(id, one);
-    let div = s.prim(PrimOp::Div, one, zero);
+    let div = s.prim(op("div"), one, zero);
     let iff = s.if_(one, one, zero);
     for a in [app, div, iff] {
         let r = s.app(k0, a);
@@ -183,7 +183,7 @@ fn rejects_traces_and_terms_over_the_limits() {
     let mut big = one;
     for i in 0..MAX_NODES as i64 {
         let lit = s.lit(i + 2);
-        big = s.prim(PrimOp::Add, big, lit);
+        big = s.prim(op("add"), big, lit);
     }
     assert_eq!(check(&s, big, &[], big).unwrap_err().reason, "source term larger than MAX_NODES");
 }
@@ -320,16 +320,16 @@ fn one_eta(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), Che
 /// (a `Var` index the caller picks, so a test can point it outside the rec).
 fn r2_with(s: &mut TermStore, extra: Option<u32>) -> Hash {
     let (f, n, acc, zero, one) = (s.var(2), s.var(1), s.var(0), s.lit(0), s.lit(1));
-    let c = s.prim(PrimOp::Le, n, zero);
+    let c = s.prim(op("le"), n, zero);
     let base = match extra {
         Some(i) => {
             let v = s.var(i);
-            s.prim(PrimOp::Add, acc, v)
+            s.prim(op("add"), acc, v)
         }
         None => acc,
     };
-    let n1 = s.prim(PrimOp::Sub, n, one);
-    let na = s.prim(PrimOp::Mul, n, acc);
+    let n1 = s.prim(op("sub"), n, one);
+    let na = s.prim(op("mul"), n, acc);
     let call = s.app2(f, n1, na);
     let body = s.if_(c, base, call);
     let inner = s.abs(body);
@@ -401,10 +401,10 @@ fn rejects_an_eta_step_off_its_shape() {
     let r3 = {
         let (c, d, b, g) = (s.var(0), s.var(1), s.var(2), s.var(3));
         let zero = s.lit(0);
-        let cond = s.prim(PrimOp::Le, b, zero);
-        let base = s.prim(PrimOp::Add, c, d);
-        let b1 = s.prim(PrimOp::Sub, b, one);
-        let c1 = s.prim(PrimOp::Add, c, one);
+        let cond = s.prim(op("le"), b, zero);
+        let base = s.prim(op("add"), c, d);
+        let b1 = s.prim(op("sub"), b, one);
+        let c1 = s.prim(op("add"), c, one);
         let call = s.app(g, b1);
         let call = s.app2(call, c1, d);
         let body = s.if_(cond, base, call);
@@ -431,9 +431,9 @@ fn an_eta_step_over_a_shared_doubling_chain_is_prompt() {
     // rec f a b = t_40, t_0 = a + b, t_{i+1} = t_i + t_i: 2^40 paths, 41 nodes.
     let mut s = TermStore::new();
     let (a, b) = (s.var(1), s.var(0));
-    let mut t = s.prim(PrimOp::Add, a, b);
+    let mut t = s.prim(op("add"), a, b);
     for _ in 0..40 {
-        t = s.prim(PrimOp::Add, t, t);
+        t = s.prim(op("add"), t, t);
     }
     let inner = s.abs(t);
     let inner = s.abs(inner);
@@ -459,11 +459,11 @@ fn accepts_a_dist_step_on_its_exact_shape() {
     let mut s = TermStore::new();
     let (v0, one, two, three, zero) = (s.var(0), s.lit(1), s.lit(2), s.lit(3), s.lit(0));
     let id = s.abs(v0);
-    let inc_body = s.prim(PrimOp::Add, v0, one);
+    let inc_body = s.prim(op("add"), v0, one);
     let inc = s.abs(inc_body);
     // a value argument, a call, and a division that fails: the argument is never required to be a value
     let call = s.app(id, three);
-    let div = s.prim(PrimOp::Div, one, zero);
+    let div = s.prim(op("div"), one, zero);
     for a in [two, call, div] {
         let (redex, want) = dist_pair(&mut s, one, id, inc, a);
         assert_eq!(one_dist(&s, redex, redex, want), Ok(()));
@@ -474,7 +474,7 @@ fn accepts_a_dist_step_on_its_exact_shape() {
     assert_eq!(one_dist(&s, h, redex, claimed), Ok(()));
     // two occurrences, one step: R + R  ->  D + D
     let (redex, want) = dist_pair(&mut s, one, id, inc, two);
-    let (h, claimed) = (s.prim(PrimOp::Add, redex, redex), s.prim(PrimOp::Add, want, want));
+    let (h, claimed) = (s.prim(op("add"), redex, redex), s.prim(op("add"), want, want));
     assert_eq!(one_dist(&s, h, redex, claimed), Ok(()));
 }
 
@@ -483,7 +483,7 @@ fn rejects_a_dist_step_off_its_shape() {
     let mut s = TermStore::new();
     let (v0, one, two) = (s.var(0), s.lit(1), s.lit(2));
     let id = s.abs(v0);
-    let inc_body = s.prim(PrimOp::Add, v0, one);
+    let inc_body = s.prim(op("add"), v0, one);
     let inc = s.abs(inc_body);
     let reason = |r: Result<(), CheckError>| r.unwrap_err().reason;
     // not an application
@@ -495,7 +495,7 @@ fn rejects_a_dist_step_off_its_shape() {
     let var_call = s.app(v0, two);
     let var_head = s.abs(var_call);
     assert_eq!(reason(one_dist(&s, var_head, var_call, var_head)), "redex head is not an if");
-    let sum = s.prim(PrimOp::Add, one, two);
+    let sum = s.prim(op("add"), one, two);
     let prim_head = s.app(sum, two);
     assert_eq!(reason(one_dist(&s, prim_head, prim_head, prim_head)), "redex head is not an if");
     // a redex that does not occur
@@ -521,8 +521,8 @@ fn one_fold(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), Ch
 fn accepts_a_fold_step_on_its_exact_shape() {
     let mut s = TermStore::new();
     // each operator on two literals, to its value
-    for (op, x, y, v) in [(PrimOp::Add, 7, 2, 9), (PrimOp::Sub, 2, 7, -5), (PrimOp::Mul, -3, 4, -12), (PrimOp::Div, -7, 2, -3),
-                          (PrimOp::Mod, -7, 2, -1), (PrimOp::Lt, 2, 7, 1), (PrimOp::Le, 7, 7, 1), (PrimOp::Eq, 7, 2, 0)] {
+    for (op, x, y, v) in [(op("add"), 7, 2, 9), (op("sub"), 2, 7, -5), (op("mul"), -3, 4, -12), (op("div"), -7, 2, -3),
+                          (op("mod"), -7, 2, -1), (op("lt"), 2, 7, 1), (op("le"), 7, 7, 1), (op("eq"), 7, 2, 0)] {
         let (a, b) = (s.lit(x), s.lit(y));
         let (redex, want) = (s.prim(op, a, b), s.lit(v));
         assert_eq!(one_fold(&s, redex, redex, want), Ok(()), "{op:?}");
@@ -530,19 +530,19 @@ fn accepts_a_fold_step_on_its_exact_shape() {
     // an if on a nonzero literal (7, -1) takes its then-arm, on zero its else-arm; the arms need not be values
     let (v0, zero, one, seven, minus) = (s.var(0), s.lit(0), s.lit(1), s.lit(7), s.lit(-1));
     let id = s.abs(v0);
-    let div = s.prim(PrimOp::Div, one, zero);
+    let div = s.prim(op("div"), one, zero);
     for (k, want) in [(seven, id), (minus, id), (zero, div)] {
         let iff = s.if_(k, id, div);
         assert_eq!(one_fold(&s, iff, iff, want), Ok(()));
     }
     // under a binder: \w. w + 3 * 4  ->  \w. w + 12
     let (three, four, twelve) = (s.lit(3), s.lit(4), s.lit(12));
-    let redex = s.prim(PrimOp::Mul, three, four);
-    let (body, folded) = (s.prim(PrimOp::Add, v0, redex), s.prim(PrimOp::Add, v0, twelve));
+    let redex = s.prim(op("mul"), three, four);
+    let (body, folded) = (s.prim(op("add"), v0, redex), s.prim(op("add"), v0, twelve));
     let (h, claimed) = (s.abs(body), s.abs(folded));
     assert_eq!(one_fold(&s, h, redex, claimed), Ok(()));
     // two occurrences, one step: (3 * 4) - (3 * 4)  ->  12 - 12
-    let (h, claimed) = (s.prim(PrimOp::Sub, redex, redex), s.prim(PrimOp::Sub, twelve, twelve));
+    let (h, claimed) = (s.prim(op("sub"), redex, redex), s.prim(op("sub"), twelve, twelve));
     assert_eq!(one_fold(&s, h, redex, claimed), Ok(()));
 }
 
@@ -552,22 +552,22 @@ fn rejects_a_fold_step_off_its_shape() {
     let (v0, zero, one, two, minus, min) = (s.var(0), s.lit(0), s.lit(1), s.lit(2), s.lit(-1), s.lit(i64::MIN));
     let reason = |r: Result<(), CheckError>| r.unwrap_err().reason;
     // outside the operator's domain
-    for (op, a, b) in [(PrimOp::Div, one, zero), (PrimOp::Mod, one, zero), (PrimOp::Div, min, minus)] {
+    for (op, a, b) in [(op("div"), one, zero), (op("mod"), one, zero), (op("div"), min, minus)] {
         let redex = s.prim(op, a, b);
         assert_eq!(reason(one_fold(&s, redex, redex, one)), "the operator has no value on these literals", "{op:?}");
     }
     // an operand that is a variable (under a binder), or an operator node that would itself fold
-    let var_op = s.prim(PrimOp::Add, v0, one);
+    let var_op = s.prim(op("add"), v0, one);
     let h = s.abs(var_op);
     assert_eq!(reason(one_fold(&s, h, var_op, h)), "fold operands are not literals");
-    let inner = s.prim(PrimOp::Add, one, two);
-    let nested = s.prim(PrimOp::Add, inner, two);
+    let inner = s.prim(op("add"), one, two);
+    let nested = s.prim(op("add"), inner, two);
     assert_eq!(reason(one_fold(&s, nested, nested, nested)), "fold operands are not literals");
     // a condition that is a variable, or an operator node that would itself fold
     let var_if = s.if_(v0, one, two);
     let h = s.abs(var_if);
     assert_eq!(reason(one_fold(&s, h, var_if, h)), "fold condition is not a literal");
-    let cond = s.prim(PrimOp::Lt, zero, one);
+    let cond = s.prim(op("lt"), zero, one);
     let op_if = s.if_(cond, one, two);
     assert_eq!(reason(one_fold(&s, op_if, op_if, one)), "fold condition is not a literal");
     // an application

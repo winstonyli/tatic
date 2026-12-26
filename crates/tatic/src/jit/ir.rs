@@ -272,6 +272,7 @@ fn check_node(m: &Module, f: &Func, n: &Node, callee_arities: &mut HashMap<Read,
 /// the independent pin on the lowering is `tests/golden_wat.rs`.
 #[cfg(test)]
 pub(crate) mod fixtures {
+    use crate::testing::op;
     use super::*;
     use crate::lang::term::{Hash, TermStore};
 
@@ -290,12 +291,12 @@ pub(crate) mod fixtures {
                 is_rec: true,
                 env_len: 0,
                 body: Node::If {
-                    cond: b(Node::Arith(PrimOp::Le, b(p0()), b(Node::Lit(1)))),
+                    cond: b(Node::Arith(op("le"), b(p0()), b(Node::Lit(1)))),
                     then: b(Node::Lit(1)),
                     els: b(Node::Arith(
-                        PrimOp::Mul,
+                        op("mul"),
                         b(p0()),
-                        b(Node::SelfCall { args: vec![Node::Arith(PrimOp::Sub, b(p0()), b(Node::Lit(1)))] }),
+                        b(Node::SelfCall { args: vec![Node::Arith(op("sub"), b(p0()), b(Node::Lit(1)))] }),
                     )),
                 },
             },
@@ -340,7 +341,7 @@ pub(crate) mod fixtures {
                     arity: 1,
                     is_rec: false,
                     env_len: 0,
-                    body: Node::Arith(PrimOp::Add, b(Node::Read(Read::Param(0))), b(Node::Lit(1))),
+                    body: Node::Arith(op("add"), b(Node::Read(Read::Param(0))), b(Node::Lit(1))),
                 },
             ],
         };
@@ -350,6 +351,7 @@ pub(crate) mod fixtures {
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::op;
     use super::fixtures::*;
     use super::*;
 
@@ -398,7 +400,7 @@ mod tests {
 
     #[test]
     fn a_comparison_is_arithmetic_and_any_word_is_a_condition() {
-        check(&with_entry(Node::Arith(PrimOp::Lt, lit(1), lit(2)), 0, false)).unwrap();
+        check(&with_entry(Node::Arith(op("lt"), lit(1), lit(2)), 0, false)).unwrap();
         check(&with_entry(Node::If { cond: lit(1), then: lit(3), els: lit(4) }, 0, false)).unwrap();
     }
 
@@ -407,9 +409,9 @@ mod tests {
         let call = || Node::SelfCall { args: vec![Node::Lit(0)] };
         rejects(&with_entry(call(), 1, false), "non-recursive");
         rejects(&with_entry(Node::SelfCall { args: vec![] }, 1, true), "0 of 1");
-        check(&with_entry(Node::Arith(PrimOp::Add, Box::new(call()), lit(1)), 1, true)).unwrap();
+        check(&with_entry(Node::Arith(op("add"), Box::new(call()), lit(1)), 1, true)).unwrap();
         check(&with_entry(call(), 1, true)).unwrap();
-        let in_branch = Node::If { cond: Box::new(Node::Arith(PrimOp::Lt, lit(0), lit(1))), then: Box::new(call()), els: lit(2) };
+        let in_branch = Node::If { cond: Box::new(Node::Arith(op("lt"), lit(0), lit(1))), then: Box::new(call()), els: lit(2) };
         check(&with_entry(in_branch, 1, true)).unwrap();
     }
 
@@ -451,7 +453,7 @@ mod tests {
         let p0 = || Box::new(Node::Read(Read::Param(0)));
         let one = Node::CallUnknown { callee: p0(), args: vec![Node::Lit(1)] };
         let two = Node::CallUnknown { callee: p0(), args: vec![Node::Lit(1), Node::Lit(2)] };
-        let m = with_entry(Node::Arith(PrimOp::Add, Box::new(one), Box::new(two)), 1, false);
+        let m = with_entry(Node::Arith(op("add"), Box::new(one), Box::new(two)), 1, false);
         rejects(&m, "called with both 1 and 2 arguments");
     }
 

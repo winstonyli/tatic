@@ -117,7 +117,7 @@ fn fragment_modules_lower_to_their_golden_wat() {
     let mut s = TermStore::new();
     let mut t = s.var(0);
     for _ in 0..4 {
-        t = s.prim(tatic::lang::term::PrimOp::Add, t, t);
+        t = s.prim(tatic::lang::term::PrimOp::named("add").unwrap(), t, t);
     }
     let h = s.abs(t);
     let frag = try_compile(&s, h).expect("doubling_4 should compile");
@@ -125,8 +125,8 @@ fn fragment_modules_lower_to_their_golden_wat() {
     // negative literals, `MIN` among them: `\x. (x + -5) + MIN`, recorded from the printer
     let mut s = TermStore::new();
     let (x, m5, min) = (s.var(0), s.lit(-5), s.lit(i64::MIN));
-    let e = s.prim(tatic::lang::term::PrimOp::Add, x, m5);
-    let e = s.prim(tatic::lang::term::PrimOp::Add, e, min);
+    let e = s.prim(tatic::lang::term::PrimOp::named("add").unwrap(), x, m5);
+    let e = s.prim(tatic::lang::term::PrimOp::named("add").unwrap(), e, min);
     let h = s.abs(e);
     let frag = try_compile(&s, h).expect("negative literals should compile");
     check_golden(&dir, "negative_literals", &frag.wat(), update, &mut changed);

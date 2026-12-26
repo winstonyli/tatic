@@ -10,29 +10,27 @@ use hashbrown::HashMap;
 
 pub type Hash = blake3::Hash;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-#[repr(u8)]
-pub enum PrimOp {
-    Add = 0,
-    Sub = 1,
-    Mul = 2,
-    Div = 3,
-    Mod = 4,
-    Lt = 5,
-    Le = 6,
-    Eq = 7,
-}
+/// A source operator: a handle on its `Class::Word` row of `tatic_wasm::wasm::table`. The row is the operator, so a
+/// new Word row is an operator with no edit here; two handles are equal when their rows' names are, and a handle
+/// prints as that name.
+#[derive(Clone, Copy)]
+pub struct PrimOp(&'static tatic_wasm::machine::Row);
 
 impl PrimOp {
-    /// Every operator, in discriminant order (`row` indexes by it).
-    pub const ALL: [PrimOp; 8] =
-        [PrimOp::Add, PrimOp::Sub, PrimOp::Mul, PrimOp::Div, PrimOp::Mod, PrimOp::Lt, PrimOp::Le, PrimOp::Eq];
+    /// The operator of that name: a `Class::Word` row of `tatic_wasm::wasm::table()`.
+    pub fn named(name: &str) -> Option<PrimOp> {
+        tatic_wasm::wasm::table().row(name).filter(|r| r.class == tatic_wasm::machine::Class::Word).map(PrimOp)
+    }
 
-    /// The `tatic_wasm::wasm::table` row that runs this operator: the row `name` finds, looked up once for every
-    /// operator, so eval's per-operator value is an index rather than a search.
+    /// The row's name, which is the operator's name in the source text.
+    pub fn name(self) -> &'static str {
+        self.0.name
+    }
+
+    /// The `tatic_wasm::wasm::table` row that runs this operator; `div` and `mod` are partial rows (`i64.div_s` and
+    /// `i64.rem_s` trap where the source errors).
     pub fn row(self) -> &'static tatic_wasm::machine::Row {
-        static ROWS: std::sync::OnceLock<[&'static tatic_wasm::machine::Row; 8]> = std::sync::OnceLock::new();
-        ROWS.get_or_init(|| PrimOp::ALL.map(|p| tatic_wasm::wasm::table().row(p.name()).expect("every operator has a row")))[self as usize]
+        self.0
     }
 
     /// The operator's value on `x` and `y` at width 64, the row's own value function: `None` outside the operator's
@@ -41,20 +39,19 @@ impl PrimOp {
     pub fn value(self, x: i64, y: i64) -> Option<i64> {
         self.row().value.expect("a 2-to-1 row has a value")(64, x, y)
     }
+}
 
-    /// The name of the machine row that runs this operator (`tatic_wasm::wasm::table`); `div` and `mod` are partial rows
-    /// (`i64.div_s` and `i64.rem_s` trap where the source errors).
-    pub fn name(self) -> &'static str {
-        match self {
-            PrimOp::Add => "add",
-            PrimOp::Sub => "sub",
-            PrimOp::Mul => "mul",
-            PrimOp::Lt => "lt",
-            PrimOp::Le => "le",
-            PrimOp::Eq => "eq",
-            PrimOp::Div => "div",
-            PrimOp::Mod => "mod",
-        }
+impl PartialEq for PrimOp {
+    fn eq(&self, other: &PrimOp) -> bool {
+        self.name() == other.name()
+    }
+}
+
+impl Eq for PrimOp {}
+
+impl std::fmt::Debug for PrimOp {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.name())
     }
 }
 
@@ -91,8 +88,10 @@ impl Term {
                 buf.extend_from_slice(&n.to_le_bytes());
             }
             Term::Prim(op, a, b) => {
+                // The operator is its name. No delimiter: the tag and the buffer's length (the name, then two
+                // 32-byte hashes) fix the name's length.
                 buf.push(2);
-                buf.push(*op as u8);
+                buf.extend_from_slice(op.name().as_bytes());
                 buf.extend_from_slice(a.as_bytes());
                 buf.extend_from_slice(b.as_bytes());
             }
@@ -249,25 +248,45 @@ impl TermStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing::op;
+
+    /// An operator is exactly a `Word` row of the table: the reader, `eval` and the compiler have no other list.
+    #[test]
+    fn named_is_exactly_the_word_rows() {
+        let t = tatic_wasm::wasm::table();
+        let mut words = Vec::new();
+        for n in t.names() {
+            let word = t.row(n).expect("a listed name has a row").class == tatic_wasm::machine::Class::Word;
+            assert_eq!(PrimOp::named(n).is_some(), word, "{n}");
+            if word {
+                words.push(n);
+            }
+        }
+        assert_eq!(words, ["add", "sub", "mul", "div", "mod", "lt", "le", "eq", "lt_u", "shl", "shr_u", "or"]);
+        assert_eq!(PrimOp::named("add"), PrimOp::named("add"));
+        assert_ne!(PrimOp::named("add"), PrimOp::named("sub"));
+        assert_eq!(format!("{:?}", PrimOp::named("add").unwrap()), "add");
+        assert!(PrimOp::named("nope").is_none());
+    }
 
     /// The rows' values at width 64: wrapping `add`, truncating `div`, `mod` with the dividend's sign, comparisons as
     /// 1 or 0, and `None` outside the domain.
     #[test]
     fn prim_op_value_is_the_rows_value_at_width_64() {
         for (op, x, y, want) in [
-            (PrimOp::Add, 7, 2, Some(9)),
-            (PrimOp::Add, i64::MAX, 1, Some(i64::MIN)),
-            (PrimOp::Sub, 2, 7, Some(-5)),
-            (PrimOp::Mul, -3, 4, Some(-12)),
-            (PrimOp::Div, -7, 2, Some(-3)),
-            (PrimOp::Mod, -7, 2, Some(-1)),
-            (PrimOp::Mod, i64::MIN, -1, Some(0)),
-            (PrimOp::Lt, 2, 7, Some(1)),
-            (PrimOp::Le, 7, 7, Some(1)),
-            (PrimOp::Eq, 7, 2, Some(0)),
-            (PrimOp::Div, 7, 0, None),
-            (PrimOp::Mod, 7, 0, None),
-            (PrimOp::Div, i64::MIN, -1, None),
+            (op("add"), 7, 2, Some(9)),
+            (op("add"), i64::MAX, 1, Some(i64::MIN)),
+            (op("sub"), 2, 7, Some(-5)),
+            (op("mul"), -3, 4, Some(-12)),
+            (op("div"), -7, 2, Some(-3)),
+            (op("mod"), -7, 2, Some(-1)),
+            (op("mod"), i64::MIN, -1, Some(0)),
+            (op("lt"), 2, 7, Some(1)),
+            (op("le"), 7, 7, Some(1)),
+            (op("eq"), 7, 2, Some(0)),
+            (op("div"), 7, 0, None),
+            (op("mod"), 7, 0, None),
+            (op("div"), i64::MIN, -1, None),
         ] {
             assert_eq!(op.value(x, y), want, "{op:?} {x} {y}");
         }
@@ -280,12 +299,12 @@ mod tests {
 
         let one_a = a.lit(1);
         let two_a = a.lit(2);
-        let sum_a = a.prim(PrimOp::Add, one_a, two_a);
+        let sum_a = a.prim(op("add"), one_a, two_a);
 
         // Build the exact same term independently, in a different store.
         let two_b = b.lit(2);
         let one_b = b.lit(1);
-        let sum_b = b.prim(PrimOp::Add, one_b, two_b);
+        let sum_b = b.prim(op("add"), one_b, two_b);
 
         assert_eq!(sum_a, sum_b);
     }
@@ -308,7 +327,7 @@ mod tests {
         let all = [
             (Term::Var(3), vec![]),
             (Term::Lit(4), vec![]),
-            (Term::Prim(PrimOp::Add, x, y), vec![(x, 0), (y, 0)]),
+            (Term::Prim(op("add"), x, y), vec![(x, 0), (y, 0)]),
             (Term::If(x, y, z), vec![(x, 0), (y, 0), (z, 0)]),
             (abs.clone(), vec![(x, 1)]),
             (Term::App(x, y), vec![(x, 0), (y, 0)]),

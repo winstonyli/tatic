@@ -30,7 +30,7 @@ fn print_help() {
     println!("  :quit             exit (or Ctrl-D)");
     println!();
     println!("Forms: (lam (x y) body) | (let (x e1) e2) | (rec f (x) body) | (if c t e) | (f a b)");
-    println!("       (add a b), and sub mul div mod lt le eq likewise; the grammar is in docs/syntax.md");
+    println!("       (add a b), and sub mul div mod lt le eq lt_u shl shr_u or likewise; the grammar is in docs/syntax.md");
 }
 
 /// A `:let NAME EXPR` line: `None` for any other line, an error message for a name the reader would not take as a

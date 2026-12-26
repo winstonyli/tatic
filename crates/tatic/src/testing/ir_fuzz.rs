@@ -7,6 +7,7 @@
 //! trap. The per-template tests cover each template at edge values. The
 //! generator produces random well-typed, non-recursive modules.
 
+use crate::testing::op;
 use std::sync::OnceLock;
 
 use crate::verify::decompile::decompile;
@@ -14,7 +15,7 @@ use crate::lang::eval::{apply_term, EvalError};
 use crate::jit::ir::{check, Func, Module, Node, Read};
 use crate::jit::lower_wat::lower;
 use crate::testing::width_reach::by_width;
-use crate::lang::term::{PrimOp, TermStore};
+use crate::lang::term::TermStore;
 
 /// The edge values of a 64-bit word, also the operator table's full edge set (`jit/op_table_tests.rs`).
 pub(crate) const EDGES: [i64; 8] =[i64::MIN, i64::MIN + 1, -7, -1, 0, 1, 7, i64::MAX];
@@ -80,7 +81,7 @@ fn lifted(arity: usize, env_len: usize, body: Node) -> Func {
 
 #[test]
 fn arithmetic_templates_agree_at_edge_values() {
-    for op in [PrimOp::Add, PrimOp::Sub, PrimOp::Mul, PrimOp::Div, PrimOp::Mod] {
+    for op in [op("add"), op("sub"), op("mul"), op("div"), op("mod")] {
         let m = entry(2, false, Node::Arith(op, b(p(0)), b(p(1))), vec![]);
         for x in EDGES {
             for y in EDGES {
@@ -92,7 +93,7 @@ fn arithmetic_templates_agree_at_edge_values() {
 
 #[test]
 fn comparison_templates_agree_at_edge_values() {
-    for cmp in [PrimOp::Lt, PrimOp::Le, PrimOp::Eq] {
+    for cmp in [op("lt"), op("le"), op("eq")] {
         let m = entry(2, false, Node::If { cond: b(Node::Arith(cmp, b(p(0)), b(p(1)))), then: b(Node::Lit(1)), els: b(Node::Lit(0)) }, vec![]);
         for x in EDGES {
             for y in EDGES {
@@ -109,9 +110,9 @@ fn tail_and_non_tail_self_call_templates_agree() {
         2,
         true,
         Node::If {
-            cond: b(Node::Arith(PrimOp::Le, b(p(0)), b(Node::Lit(0)))),
+            cond: b(Node::Arith(op("le"), b(p(0)), b(Node::Lit(0)))),
             then: b(p(1)),
-            els: b(Node::SelfCall { args: vec![Node::Arith(PrimOp::Sub, b(p(0)), b(Node::Lit(1))), Node::Arith(PrimOp::Add, b(p(1)), b(p(0)))] }),
+            els: b(Node::SelfCall { args: vec![Node::Arith(op("sub"), b(p(0)), b(Node::Lit(1))), Node::Arith(op("add"), b(p(1)), b(p(0)))] }),
         },
         vec![],
     );
@@ -120,9 +121,9 @@ fn tail_and_non_tail_self_call_templates_agree() {
         1,
         true,
         Node::If {
-            cond: b(Node::Arith(PrimOp::Le, b(p(0)), b(Node::Lit(0)))),
+            cond: b(Node::Arith(op("le"), b(p(0)), b(Node::Lit(0)))),
             then: b(Node::Lit(0)),
-            els: b(Node::Arith(PrimOp::Add, b(p(0)), b(Node::SelfCall { args: vec![Node::Arith(PrimOp::Sub, b(p(0)), b(Node::Lit(1)))] }))),
+            els: b(Node::Arith(op("add"), b(p(0)), b(Node::SelfCall { args: vec![Node::Arith(op("sub"), b(p(0)), b(Node::Lit(1)))] }))),
         },
         vec![],
     );
@@ -142,9 +143,9 @@ fn tail_and_non_tail_self_call_templates_agree() {
 fn direct_only_combinator_templates_agree() {
     let rec_capturing = |tail: bool| {
         // c0 = rec g n = if n <= 0 then e0 else (e0 + g (n - 1)) or g (n - 1).
-        let call = Node::SelfCall { args: vec![Node::Arith(PrimOp::Sub, b(p(0)), b(Node::Lit(1)))] };
-        let els = if tail { call } else { Node::Arith(PrimOp::Add, b(e(0)), b(call)) };
-        Func { arity: 1, is_rec: true, env_len: 1, body: Node::If { cond: b(Node::Arith(PrimOp::Le, b(p(0)), b(Node::Lit(0)))), then: b(e(0)), els: b(els) } }
+        let call = Node::SelfCall { args: vec![Node::Arith(op("sub"), b(p(0)), b(Node::Lit(1)))] };
+        let els = if tail { call } else { Node::Arith(op("add"), b(e(0)), b(call)) };
+        Func { arity: 1, is_rec: true, env_len: 1, body: Node::If { cond: b(Node::Arith(op("le"), b(p(0)), b(Node::Lit(0)))), then: b(e(0)), els: b(els) } }
     };
     let cases = [
         // Two captures, where swapping them changes the result.
@@ -154,7 +155,7 @@ fn direct_only_combinator_templates_agree() {
                 2,
                 false,
                 Node::CallKnown { f: 0, env: vec![Read::Param(0), Read::Param(1)], args: vec![Node::Lit(7)] },
-                vec![lifted(1, 2, Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(e(0)), b(e(1)))), b(p(0))))],
+                vec![lifted(1, 2, Node::Arith(op("sub"), b(Node::Arith(op("sub"), b(e(0)), b(e(1)))), b(p(0))))],
             ),
         ),
         ("non-tail recursion", entry(2, false, Node::CallKnown { f: 0, env: vec![Read::Param(0)], args: vec![Node::Lit(10)] }, vec![rec_capturing(false)])),
@@ -190,7 +191,7 @@ fn direct_only_combinator_templates_agree() {
 
 /// `\x. (\y. x - y)` as `$c0`, capturing `x` in slot 0.
 fn minus_closure() -> Func {
-    lifted(1, 1, Node::Arith(PrimOp::Sub, b(e(0)), b(p(0))))
+    lifted(1, 1, Node::Arith(op("sub"), b(e(0)), b(p(0))))
 }
 
 #[test]
@@ -219,7 +220,7 @@ fn closure_templates_agree() {
             callee: b(Node::MakeClosure { f: 0, env: vec![Read::Param(0)] }),
             args: vec![Node::Lit(1), Node::Lit(20), Node::Lit(300)],
         },
-        vec![lifted(3, 1, Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(e(0)), b(p(0)))), b(p(1)))), b(p(2))))],
+        vec![lifted(3, 1, Node::Arith(op("sub"), b(Node::Arith(op("sub"), b(Node::Arith(op("sub"), b(e(0)), b(p(0)))), b(p(1)))), b(p(2))))],
     );
     // A four-argument closure, the top of the spec's 1-4 arity range.
     let four = entry(
@@ -233,8 +234,8 @@ fn closure_templates_agree() {
             4,
             1,
             Node::Arith(
-                PrimOp::Sub,
-                b(Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(Node::Arith(PrimOp::Sub, b(e(0)), b(p(0)))), b(p(1)))), b(p(2)))),
+                op("sub"),
+                b(Node::Arith(op("sub"), b(Node::Arith(op("sub"), b(Node::Arith(op("sub"), b(e(0)), b(p(0)))), b(p(1)))), b(p(2)))),
                 b(p(3)),
             ),
         )],
@@ -303,12 +304,12 @@ impl Gen<'_> {
         }
         match self.rng.below(5) {
             0 => {
-                let ops = [PrimOp::Add, PrimOp::Sub, PrimOp::Mul, PrimOp::Div, PrimOp::Mod];
+                let ops = [op("add"), op("sub"), op("mul"), op("div"), op("mod")];
                 let op = ops[self.rng.below(ops.len())];
                 Node::Arith(op, Box::new(self.int(sc, depth - 1)), Box::new(self.int(sc, depth - 1)))
             }
             1 => {
-                let cmps = [PrimOp::Lt, PrimOp::Le, PrimOp::Eq];
+                let cmps = [op("lt"), op("le"), op("eq")];
                 let cmp = cmps[self.rng.below(cmps.len())];
                 Node::If {
                     cond: Box::new(Node::Arith(cmp, Box::new(self.int(sc, depth - 1)), Box::new(self.int(sc, depth - 1)))),

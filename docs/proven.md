@@ -90,11 +90,12 @@ What counts as "a theorem covering every input" (reported by `JitEngine::is_kern
   call as the loop form's `local.set`s and `Br`), equals the source
   term for every input. It still trusts, unproved:
   - the operator table: each `Op` row's kernel term against its WAT
-    mnemonic, and the one `PrimOp -> Op` map both sides read, so the gate
+    mnemonic (a source operator is a handle on its row: the lowering takes `PrimOp::row`, and the gate finds the same
+    row by `PrimOp::name` in the table it is given), so the gate
     cannot see a wrong row (guard: `jit/op_table_tests.rs`, against eval
     and wasmtime; n = 8 exhaustive is an ignored test). Two printed forms are trusted with it: a compare followed by
-    `i64.extend_i32_u` is the comparison's 0/1 word (`jit/op_table_tests.rs` runs `lt`, `le` and `eq` in wasmtime; `lt_u` has
-    no source operator and its printed form no guard), and `i64.const 0`, `i64.ne`, `if` takes the first
+    `i64.extend_i32_u` is the comparison's 0/1 word (`jit/op_table_tests.rs` runs every operator's row in wasmtime, the four
+    comparisons among them), and `i64.const 0`, `i64.ne`, `if` takes the first
     arm unless the word is zero (guard: `jit/compile/tests.rs#any_word_is_a_condition_and_a_comparison_is_a_value`, in
     wasmtime against eval);
   - the meanings of `alloc`, `load` and `store` over the abstract memory, and that wasm's memory with `$alloc` is one
@@ -393,7 +394,7 @@ breakage.
 
 **Round-trip**: `crates/tatic/tests/syntax_fuzz.rs` fuzzes a third property, on a third
 layer: the reader and printer of `syntax.rs` invert each other (`docs/syntax.md`, "Round-trip law").
-For a random closed term across every constructor (`Prim` with all eight operators, `If`, `Abs`,
+For a random closed term across every constructor (`Prim` with eight of the operators, `add` to `eq`, `If`, `Abs`,
 `App`, `Rec` of random arity, and a redex bare or applied to a further argument, which prints as a
 `let`), `parse(print(h)) == h` by exact content hash; and for random binder names (reserved words,
 repeats and a non-NAME among them) the named text reads back to `h` with names that print the same

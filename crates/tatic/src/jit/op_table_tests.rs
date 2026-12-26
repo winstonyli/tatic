@@ -8,7 +8,7 @@
 //! compare) is checked narrow too. Out of its domain (`value` is `None`)
 //! wasmtime must trap (by zero at `y = 0`, by overflow at `(MIN, -1)`) and eval must fail, and every row's domain circuit must
 //! equal the value's domain: both sides of the gate read the one table, so
-//! these are the domain's only checks. Rows with no source operator have their
+//! these are the domain's only checks. The shift, `or` and unsigned rows also have their
 //! values held to `u64` at 64 bits (`closure_word_rows_agree_with_u64_at_n64`).
 
 use std::time::Instant;
@@ -54,8 +54,8 @@ fn source(s: &mut TermStore, p: PrimOp) -> crate::lang::term::Hash {
 /// the circuit and domain checks.
 fn agree(t: &Table, n: usize, pairs: &dyn Fn() -> Box<dyn Iterator<Item = (u64, u64)>>) {
     let engine = wasmtime::Engine::default();
-    for p in PrimOp::ALL {
-        let o = t.row(p.name()).expect("every source operator has a row");
+    for p in t.names().into_iter().filter_map(PrimOp::named) {
+        let o = t.row(p.name()).expect("a listed name has a row");
         let start = Instant::now();
         let mut s = TermStore::new();
         let h = source(&mut s, p);
@@ -102,17 +102,6 @@ fn agree(t: &Table, n: usize, pairs: &dyn Fn() -> Box<dyn Iterator<Item = (u64, 
             }
         }
         println!("row {name} circuit done {} ms", start.elapsed().as_millis());
-    }
-}
-
-/// Every source operator has a row, `PrimOp::row` is the row its name finds (`ALL` is in discriminant order, which the
-/// index relies on).
-#[test]
-fn every_prim_op_with_a_row_names_it() {
-    for (i, p) in PrimOp::ALL.into_iter().enumerate() {
-        assert_eq!(p as usize, i, "{p:?}");
-        let row = tatic_wasm::wasm::table().row(p.name()).expect("every source operator has a row");
-        assert_eq!(p.row() as *const Row, row as *const Row, "{p:?}");
     }
 }
 
@@ -207,8 +196,8 @@ fn agree_catches_a_div_circuit_that_is_another_operator() {
 }
 
 /// The closure word's rows at n = 64 on the edges, against `u64`: the shifts shift by the amount's low 6 bits, `or` is
-/// `|`, `wrap` keeps the low 32 bits, `extend` is the identity (the rows have no source operator, so no wasmtime
-/// check), `lt_u` is unsigned `<`, and `i32.const` pushes its operand as an unsigned 32-bit word. Each circuit equality is paired with its value + 1.
+/// `|`, `wrap` keeps the low 32 bits, `extend` is the identity (`wrap` and `extend` have no source operator, so no
+/// wasmtime check), `lt_u` is unsigned `<`, and `i32.const` pushes its operand as an unsigned 32-bit word. Each circuit equality is paired with its value + 1.
 #[test]
 fn closure_word_rows_agree_with_u64_at_n64() {
     use tatic_kernel::{app, app3, lam, var};

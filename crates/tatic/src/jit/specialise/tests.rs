@@ -1,6 +1,6 @@
+use crate::testing::op;
 use super::*;
 use crate::verify::spec_check::check;
-use crate::lang::term::PrimOp;
 
 fn corpus(name: &str) -> (TermStore, Hash) {
     let (_, s, h) = crate::support::samples::corpus().into_iter().find(|(n, ..)| *n == name).unwrap();
@@ -25,9 +25,9 @@ fn a_known_partial_application_becomes_plain_arithmetic() {
     // acc = Var(0), n = Var(1), f = Var(2).
     let mut w = TermStore::new();
     let (acc, n, f, zero, one) = (w.var(0), w.var(1), w.var(2), w.lit(0), w.lit(1));
-    let cond = w.prim(PrimOp::Le, n, zero);
-    let nm1 = w.prim(PrimOp::Sub, n, one);
-    let sum = w.prim(PrimOp::Add, acc, n);
+    let cond = w.prim(op("le"), n, zero);
+    let nm1 = w.prim(op("sub"), n, one);
+    let sum = w.prim(op("add"), acc, n);
     let call = w.app2(f, nm1, sum);
     let body = w.if_(cond, acc, call);
     let inner = w.abs(body);
@@ -43,11 +43,11 @@ fn a_parameter_used_exponentially_often_through_sharing_is_counted_without_overf
     let (g, one) = (s.var(0), s.lit(1));
     let mut t = s.app(g, one);
     for _ in 0..70 {
-        t = s.prim(PrimOp::Add, t, t);
+        t = s.prim(op("add"), t, t);
     }
     let lam = s.abs(t);
     let (y, x) = (s.var(0), s.var(1));
-    let arg_body = s.prim(PrimOp::Add, y, x);
+    let arg_body = s.prim(op("add"), y, x);
     let arg = s.abs(arg_body);
     let redex = s.app(lam, arg);
     let h = s.abs(redex);
@@ -64,12 +64,12 @@ fn a_spine_is_reduced_whole_or_not_at_all() {
     let mut s = TermStore::new();
     let (g, x) = (s.var(0), s.var(1));
     let gx = s.app(g, x);
-    let sum = s.prim(PrimOp::Add, gx, gx);
+    let sum = s.prim(op("add"), gx, gx);
     let inner = s.abs(sum);
     let head = s.abs(inner);
     let five = s.lit(5);
     let (y, z) = (s.var(0), s.var(1));
-    let arg_body = s.prim(PrimOp::Add, y, z);
+    let arg_body = s.prim(op("add"), y, z);
     let arg = s.abs(arg_body);
     let spine = s.app2(head, five, arg);
     let h = s.abs(spine);
@@ -99,16 +99,16 @@ fn a_rec_in_head_position_is_left_alone() {
 /// Rec's lambda: n = Var(0), f = Var(1), g = Var(2), x = Var(3).
 fn loop_using(s: &mut TermStore, capturing: bool) -> Hash {
     let (v0, v1, v2, zero, one) = (s.var(0), s.var(1), s.var(2), s.lit(0), s.lit(1));
-    let cond = s.prim(PrimOp::Le, v0, zero);
+    let cond = s.prim(op("le"), v0, zero);
     let gn = s.app(v2, v0);
-    let nm1 = s.prim(PrimOp::Sub, v0, one);
+    let nm1 = s.prim(op("sub"), v0, one);
     let fn1 = s.app(v1, nm1);
-    let sum = s.prim(PrimOp::Add, gn, fn1);
+    let sum = s.prim(op("add"), gn, fn1);
     let body = s.if_(cond, zero, sum);
     let abs = s.abs(body);
     let rec = s.rec(abs);
     let lam = s.abs(rec);
-    let g_body = if capturing { s.prim(PrimOp::Add, v0, v1) } else { s.prim(PrimOp::Add, v0, one) };
+    let g_body = if capturing { s.prim(op("add"), v0, v1) } else { s.prim(op("add"), v0, one) };
     let g = s.abs(g_body);
     let redex = s.app(lam, g);
     s.abs(redex)
@@ -145,9 +145,9 @@ fn a_non_value_argument_is_not_substituted() {
     // never reduces it.
     let mut s = TermStore::new();
     let (v0, zero, one) = (s.var(0), s.lit(0), s.lit(1));
-    let body = s.prim(PrimOp::Add, v0, v0);
+    let body = s.prim(op("add"), v0, v0);
     let lam = s.abs(body);
-    let div = s.prim(PrimOp::Div, one, zero);
+    let div = s.prim(op("div"), one, zero);
     let h = s.app(lam, div);
     let sp = specialise_checked(&s, h);
     assert!(sp.trace.is_empty());
@@ -607,8 +607,8 @@ fn a_wrapping_add_folds_to_the_rows_value() {
     // \z. z + (MAX + 1)  ->  \z. z + MIN
     let mut s = TermStore::new();
     let (z, max, one, min) = (s.var(0), s.lit(i64::MAX), s.lit(1), s.lit(i64::MIN));
-    let sum = s.prim(PrimOp::Add, max, one);
-    let (body, want) = (s.prim(PrimOp::Add, z, sum), s.prim(PrimOp::Add, z, min));
+    let sum = s.prim(op("add"), max, one);
+    let (body, want) = (s.prim(op("add"), z, sum), s.prim(op("add"), z, min));
     let (h, want) = (s.abs(body), s.abs(want));
     let sp = specialise_checked(&s, h);
     assert_eq!((sp.term, kinds(&sp.trace).as_str()), (want, "F"));

@@ -3,7 +3,7 @@
 
 use tatic_kernel::scoped;
 use tatic_wasm::encoding::holds;
-use tatic_wasm::machine::{Class, Entry, Ins, Table};
+use tatic_wasm::machine::{Entry, Ins, Table};
 
 use super::baseline::census;
 use super::gate::{big, compiled, the_five};
@@ -305,74 +305,32 @@ fn census_subject(i: usize) -> Option<(TermStore, Hash, CompiledFragment)> {
     Some((c.term.0, c.term.1, c.frag))
 }
 
-/// For each Word row `r` of the wasm table that has a source operator (not `shl`, `shr_u`, `or`), plus `lt_u`: `r` replaced by another row of its group (the comparisons, or the rest) in a covered term that
-/// holds it is `Rejected`, forged too. The carriers are pinned census terms (checked here to hold `r` and be `Accepted`),
-/// not "the first covered term that holds `r`": that rule picks `redundant_arithmetic_recursion` for `add`, whose
-/// `x + 0` swapped to `x - 0` is the same function, which the gate neither accepts nor refuses within minutes (PARKED.md,
-/// "the gate's time on an equivalent operator swap"). `lt_u` has no source operator, so its mutant is the code-level swap
-/// `lt` to `lt_u` on `straight_line` (as v0.7 does), and no covered census term holds `eq` or `div`, so each takes a term
-/// local to this test (`eq` swapped to `lt`, `div` to the next Word row).
+/// Every operator has a swap mutant, on one carrier: for each operator `r` (a Word row of the wasm table, in table
+/// order), `r`'s row in the code of `(lam (a b) (r a b))` is replaced by the next operator's, wrapping, and the result
+/// is `Rejected` at the walk, forged too. A straight-line carrier with no identity operand cannot meet the swap that
+/// is the same function (PARKED.md, "The gate's time on an operator swap that changes nothing"); swaps inside
+/// recursive terms are `real_term_controls_are_rejected` and `gate_rejects_mutations`.
 #[test]
 fn every_row_has_an_operator_swap_mutant() {
     let t = tatic_wasm::wasm::table();
-    // `shl`, `shr_u` and `or` have no `PrimOp`, so no census term holds them and `carrier` cannot build a mutant; the swap
-    // target is the next row among the carried ones, so each swap pair stays what it was before they joined the table
-    let uncarried = ["shl", "shr_u", "or"];
-    for r in uncarried {
-        assert_eq!(t.row(r).map(|row| row.class), Some(Class::Word), "{r} is a Word row");
-        assert!(crate::lang::term::PrimOp::ALL.iter().all(|p| p.name() != r), "{r} has a PrimOp now: give it a carrier");
+    let rows: Vec<&str> = t.names().into_iter().filter(|n| crate::lang::term::PrimOp::named(n).is_some()).collect();
+    assert!(rows.len() >= 2, "a swap needs two operators: {rows:?}");
+    let all = std::time::Instant::now();
+    for (i, r) in rows.iter().copied().enumerate() {
+        let to = rows[(i + 1) % rows.len()];
+        let text: &'static str = format!("(lam (a b) ({r} a b))").leak();
+        let build = src(text);
+        let subject = || compiled(&*build);
+        let code = code_of(&subject);
+        assert!(code.contains(&Ins::row(r)), "{text} holds {r}: {code:?}");
+        let mutated = mutate(&code, &|ins| (ins == &Ins::row(r)).then_some(Ins::row(to)));
+        assert_ne!(mutated, code, "{r} -> {to} did not change the body");
+        let start = std::time::Instant::now();
+        println!("swap {r} -> {to} ...");
+        check(&format!("{text}: {r} -> {to}"), &subject, mutated, Walk);
+        println!("swap {r} -> {to}: {} ms", start.elapsed().as_millis());
     }
-    let rows: Vec<&str> =
-        t.names().into_iter().filter(|n| matches!(t.row(n).unwrap().class, Class::Word) && !uncarried.contains(n)).collect();
-    assert_eq!(rows, ["add", "sub", "mul", "div", "mod", "lt", "le", "eq", "lt_u"], "no row built before is skipped");
-    // comparisons are Word rows too: the swap pairs stay within the comparisons and within the rest, by name
-    let is_cmp = |n: &str| matches!(n, "lt" | "le" | "eq" | "lt_u");
-    let next = |r: &str| {
-        let same: Vec<&str> = rows.iter().copied().filter(|n| is_cmp(n) == is_cmp(r)).collect();
-        same[(same.iter().position(|n| *n == r).unwrap() + 1) % same.len()]
-    };
-    let carrier = |r: &str| -> Option<&'static str> {
-        match r {
-            "add" | "lt" => Some("fib"),
-            "sub" | "mul" | "le" => Some("factorial"),
-            "mod" => Some("gcd"),
-            _ => None,
-        }
-    };
-    let local: Build = src("(lam (a b) (if (eq a b) a b))");
-    let straight: Build = Box::new(straight_line);
-    for r in &rows {
-        let (to, from) = (next(r), *r);
-        match (carrier(r), *r) {
-            (_, "lt_u") => {
-                let subject = || compiled(&*straight);
-                let mutated = mutate(&code_of(&subject), &|i| (i == &Ins::row("lt")).then_some(Ins::row("lt_u")));
-                check("straight_line: lt -> lt_u", &subject, mutated, Walk);
-            }
-            (Some(name), _) => {
-                let i = census().iter().position(|(n, ..)| *n == name).expect("a census term");
-                let subject = || census_subject(i).unwrap();
-                let code = code_of(&subject);
-                assert!(format!("{code:?}").contains(&format!("name: \"{from}\"")), "{name} holds {from}");
-                let (s, h, frag) = subject();
-                assert_eq!(big(move || gate(tatic_wasm::wasm::table(), &s, h, &frag)), Verdict::Accepted, "{name} is covered");
-                let mutated = mutate(&code, &|ins| (ins == &Ins::row(from)).then_some(Ins::row(to)));
-                check(&format!("{name}: {from} -> {to}"), &subject, mutated, Walk);
-            }
-            (None, "div") => {
-                let quotient: Build = src("(lam (a b) (div a b))");
-                let subject = || compiled(&*quotient);
-                let mutated = mutate(&code_of(&subject), &|ins| (ins == &Ins::row("div")).then_some(Ins::row(to)));
-                check(&format!("a / b term: div -> {to}"), &subject, mutated, Walk);
-            }
-            (None, "eq") => {
-                let subject = || compiled(&*local);
-                let mutated = mutate(&code_of(&subject), &|ins| (ins == &Ins::row("eq")).then_some(Ins::row("lt")));
-                check("a == b term: eq -> lt", &subject, mutated, Walk);
-            }
-            (None, other) => panic!("no carrier for the row {other}"),
-        }
-    }
+    println!("{} swaps: {} ms", rows.len(), all.elapsed().as_millis());
 }
 
 #[test]

@@ -1,3 +1,4 @@
+use crate::testing::op;
 use super::*;
 use crate::lang::eval;
 
@@ -166,7 +167,7 @@ fn de_bruijn_indices_by_hand() {
     assert_eq!(h("(lam (x y) x)").1, outer);
 
     let five = s.lit(5);
-    let sum = s.prim(PrimOp::Add, v1, v0);
+    let sum = s.prim(op("add"), v1, v0);
     let inner = s.abs(sum);
     let lam2 = s.abs(inner);
     let redex = s.app(lam2, five);
@@ -267,10 +268,10 @@ fn factorial_matches_the_hand_built_term_exactly() {
     let n = s.var(0);
     let fv = s.var(1);
     let one = s.lit(1);
-    let cond = s.prim(PrimOp::Le, n, one);
-    let n_minus_1 = s.prim(PrimOp::Sub, n, one);
+    let cond = s.prim(op("le"), n, one);
+    let n_minus_1 = s.prim(op("sub"), n, one);
     let rec_call = s.app(fv, n_minus_1);
-    let else_branch = s.prim(PrimOp::Mul, n, rec_call);
+    let else_branch = s.prim(op("mul"), n, rec_call);
     let body = s.if_(cond, one, else_branch);
     let abs = s.abs(body);
     let hand_built = s.rec(abs);
@@ -288,8 +289,8 @@ fn gcd_two_params_matches_the_hand_built_term_exactly() {
     let a = s.var(1);
     let f = s.var(2);
     let zero = s.lit(0);
-    let cond = s.prim(PrimOp::Eq, b, zero);
-    let a_mod_b = s.prim(PrimOp::Mod, a, b);
+    let cond = s.prim(op("eq"), b, zero);
+    let a_mod_b = s.prim(op("mod"), a, b);
     let rec_call = s.app2(f, b, a_mod_b);
     let body = s.if_(cond, a, rec_call);
     let inner = s.abs(body);
@@ -377,7 +378,7 @@ fn parse_in_resolves_a_row_to_its_hash() {
     let defs = rows(&mut s, &[("x", 5)]);
     let (five, one) = (s.lit(5), s.lit(1));
     assert_eq!(parse_in(&mut s, "x", &defs).unwrap(), five);
-    let sum = s.prim(PrimOp::Add, five, one);
+    let sum = s.prim(op("add"), five, one);
     assert_eq!(parse_in(&mut s, "(add x 1)", &defs).unwrap(), sum);
     // a later row shadows an earlier one of the same name
     let defs = rows(&mut s, &[("x", 5), ("x", 6)]);
@@ -417,4 +418,20 @@ fn a_table_the_text_does_not_use_reads_as_parse() {
         let defs = rows(&mut s, &[("a", 1), ("b", 2), ("f", 3), ("n", 4), ("unused", 5)]);
         assert_eq!(parse_in(&mut s, src, &defs).unwrap(), h);
     }
+}
+
+/// Every operator's name is reserved, the ones that became operators with the handle too: a binder named like one is
+/// an error at the binder, and the name reads as its operator.
+#[test]
+fn the_new_operator_names_are_reserved() {
+    for name in ["or", "shl", "shr_u", "lt_u"] {
+        let mut s = TermStore::new();
+        let e = parse(&mut s, &format!("(lam ({name}) {name})")).expect_err(name);
+        assert_eq!(e.pos, 6, "{name}: {e}");
+        assert!(e.message.starts_with("reserved word"), "{name}: {e}");
+    }
+    let mut s = TermStore::new();
+    let src = "(lam (a b) (shl a b))";
+    let (h, names) = parse_named(&mut s, src).unwrap();
+    assert_eq!(print_named(&s, h, &names), src);
 }

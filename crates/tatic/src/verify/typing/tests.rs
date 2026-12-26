@@ -1,3 +1,4 @@
+use crate::testing::op;
 use super::*;
 use crate::lang::term::PrimOp;
 
@@ -16,11 +17,11 @@ fn independent_of_the_compiler() {
 fn closure_plus_int(s: &mut TermStore) -> Hash {
     let (v0, v1, one, k) = (s.var(0), s.var(1), s.lit(1), s.lit(777));
     let g1 = s.app(v0, one);
-    let bad = s.prim(PrimOp::Add, g1, v0);
-    let cond = s.prim(PrimOp::Eq, v1, k);
+    let bad = s.prim(op("add"), g1, v0);
+    let cond = s.prim(op("eq"), v1, k);
     let body = s.if_(cond, bad, v1);
     let lam = s.abs(body);
-    let arg_body = s.prim(PrimOp::Add, v0, v1);
+    let arg_body = s.prim(op("add"), v0, v1);
     let arg = s.abs(arg_body);
     let redex = s.app(lam, arg);
     s.abs(redex)
@@ -33,7 +34,7 @@ fn well_typed_arithmetic_and_closures_are_accepted() {
     let (v0, v1, v2) = (s.var(0), s.var(1), s.var(2));
     let fx = s.app(v0, v2);
     let applier = s.abs(fx);
-    let zy = s.prim(PrimOp::Mul, v0, v1);
+    let zy = s.prim(op("mul"), v0, v1);
     let f = s.abs(zy);
     let call = s.app(applier, f);
     let inner = s.abs(call);
@@ -55,7 +56,7 @@ fn an_ill_typed_branch_is_ignored_only_when_the_condition_is_constant() {
     for (cond_is_constant, expect) in [(true, true), (false, false)] {
         let mut s = TermStore::new();
         let (v0, zero, one) = (s.var(0), s.lit(0), s.lit(1));
-        let cond = if cond_is_constant { s.prim(PrimOp::Lt, zero, one) } else { s.prim(PrimOp::Lt, zero, v0) };
+        let cond = if cond_is_constant { s.prim(op("lt"), zero, one) } else { s.prim(op("lt"), zero, v0) };
         let bad = s.app(v0, one);
         let body = s.if_(cond, v0, bad);
         let h = s.abs(body);
@@ -64,7 +65,7 @@ fn an_ill_typed_branch_is_ignored_only_when_the_condition_is_constant() {
     // A constant condition that fails to evaluate types both branches.
     let mut s = TermStore::new();
     let (v0, zero, one) = (s.var(0), s.lit(0), s.lit(1));
-    let cond = s.prim(PrimOp::Div, one, zero);
+    let cond = s.prim(op("div"), one, zero);
     let bad = s.app(v0, one);
     let body = s.if_(cond, v0, bad);
     let h = s.abs(body);
@@ -78,7 +79,7 @@ fn rec_must_wrap_an_abs() {
     let five = s.lit(5);
     let r = s.rec(five);
     let v0 = s.var(0);
-    let body = s.prim(PrimOp::Add, r, v0);
+    let body = s.prim(op("add"), r, v0);
     let h = s.abs(body);
     assert_eq!(eval::apply_term(&s, h, &[1]), Err(eval::EvalError::TypeError));
     assert!(well_typed(&s, h, 1).is_none());
@@ -89,8 +90,8 @@ fn recursion_is_typed_through_its_self_reference() {
     // rec f n. if n <= 0 then 0 else f (n - 1)
     let mut s = TermStore::new();
     let (n, f, zero, one) = (s.var(0), s.var(1), s.lit(0), s.lit(1));
-    let cond = s.prim(PrimOp::Le, n, zero);
-    let n1 = s.prim(PrimOp::Sub, n, one);
+    let cond = s.prim(op("le"), n, zero);
+    let n1 = s.prim(op("sub"), n, one);
     let call = s.app(f, n1);
     let body = s.if_(cond, zero, call);
     let lam = s.abs(body);
@@ -110,7 +111,7 @@ fn a_shared_subterm_is_typed_once() {
     let mut s = TermStore::new();
     let mut t = s.var(0);
     for _ in 0..12 {
-        t = s.prim(PrimOp::Add, t, t);
+        t = s.prim(op("add"), t, t);
     }
     let h = s.abs(t);
     let mut tys = Types::default();
@@ -131,7 +132,7 @@ fn a_shared_lambda_can_still_be_used_at_two_types() {
     let kid = s.app(v0, id);
     let apply_id = s.abs(kid);
     let b = s.app2(apply_id, id, zero);
-    let body = s.prim(PrimOp::Add, a, b);
+    let body = s.prim(op("add"), a, b);
     let h = s.abs(body);
     assert_eq!(eval::apply_term(&s, h, &[4]), Ok(4));
     assert!(well_typed(&s, h, 1).is_some());
@@ -160,8 +161,7 @@ impl Gen {
     }
 
     fn op(&mut self) -> PrimOp {
-        use PrimOp::*;
-        [Add, Sub, Mul, Div, Mod, Lt, Le, Eq][self.below(8) as usize]
+        ["add", "sub", "mul", "div", "mod", "lt", "le", "eq"].map(crate::testing::op)[self.below(8) as usize]
     }
 
     /// Closed arithmetic over literals, which may divide by zero.
@@ -250,13 +250,13 @@ impl Gen {
         scope.pop();
         scope.truncate(scope.len() - 2);
         let (n, me, one, twenty, zero) = (s.var(0), s.var(1), s.lit(1), s.lit(20), s.lit(0));
-        let n1 = s.prim(PrimOp::Sub, n, one);
+        let n1 = s.prim(op("sub"), n, one);
         let call = s.app(me, n1);
         let then = s.abs(e3);
         let step = s.app(then, call);
-        let low = s.prim(PrimOp::Le, n, zero);
+        let low = s.prim(op("le"), n, zero);
         let inner = s.if_(low, e2, step);
-        let high = s.prim(PrimOp::Lt, twenty, n);
+        let high = s.prim(op("lt"), twenty, n);
         let body = s.if_(high, e1, inner);
         let lam = s.abs(body);
         s.rec(lam)

@@ -1,3 +1,4 @@
+use crate::testing::op;
 use super::*;
 use crate::jit::ir::fixtures::{factorial, twice, twice_inc};
 use crate::lang::term::PrimOp;
@@ -58,7 +59,7 @@ fn an_environment_slot_resolves_through_the_building_sites_environment() {
     let mut s = TermStore::new();
     let x_inner = s.var(1);
     let y = s.var(0);
-    let body = s.prim(PrimOp::Sub, x_inner, y);
+    let body = s.prim(op("sub"), x_inner, y);
     let lam = s.abs(body);
     let five = s.lit(5);
     let call = s.app(lam, five);
@@ -69,7 +70,7 @@ fn an_environment_slot_resolves_through_the_building_sites_environment() {
             arity: 1,
             is_rec: false,
             env_len: 1,
-            body: Node::Arith(PrimOp::Sub, Box::new(Node::Read(Read::Env(0))), Box::new(Node::Read(Read::Param(0)))),
+            body: Node::Arith(op("sub"), Box::new(Node::Read(Read::Env(0))), Box::new(Node::Read(Read::Param(0)))),
         }],
     };
     assert!(roundtrips(&m, h));
@@ -89,9 +90,9 @@ fn an_environment_slot_in_a_recursive_combinator_is_offset_past_its_self_binder(
     let g = s.var(1);
     let x = s.var(2);
     let zero = s.lit(0);
-    let cond = s.prim(PrimOp::Le, n, zero);
+    let cond = s.prim(op("le"), n, zero);
     let one = s.lit(1);
-    let n_minus_1 = s.prim(PrimOp::Sub, n, one);
+    let n_minus_1 = s.prim(op("sub"), n, one);
     let g_call = s.app(g, n_minus_1);
     let body = s.if_(cond, x, g_call);
     let abs_n = s.abs(body);
@@ -106,10 +107,10 @@ fn an_environment_slot_in_a_recursive_combinator_is_offset_past_its_self_binder(
             is_rec: true,
             env_len: 1,
             body: Node::If {
-                cond: Box::new(Node::Arith(PrimOp::Le, Box::new(Node::Read(Read::Param(0))), Box::new(Node::Lit(0)))),
+                cond: Box::new(Node::Arith(op("le"), Box::new(Node::Read(Read::Param(0))), Box::new(Node::Lit(0)))),
                 then: Box::new(Node::Read(Read::Env(0))),
                 els: Box::new(Node::SelfCall {
-                    args: vec![Node::Arith(PrimOp::Sub, Box::new(Node::Read(Read::Param(0))), Box::new(Node::Lit(1)))],
+                    args: vec![Node::Arith(op("sub"), Box::new(Node::Read(Read::Param(0))), Box::new(Node::Lit(1)))],
                 }),
             },
         }],
@@ -150,24 +151,22 @@ const KINDS: [&str; 11] = [
 ];
 
 fn next_arith(op: PrimOp) -> PrimOp {
-    use PrimOp::*;
-    match op {
-        Add => Sub,
-        Sub => Mul,
-        Mul => Div,
-        Div => Mod,
-        Mod => Add,
-        other => other,
+    match op.name() {
+        "add" => crate::testing::op("sub"),
+        "sub" => crate::testing::op("mul"),
+        "mul" => crate::testing::op("div"),
+        "div" => crate::testing::op("mod"),
+        "mod" => crate::testing::op("add"),
+        _ => op,
     }
 }
 
 fn next_cmp(op: PrimOp) -> PrimOp {
-    use PrimOp::*;
-    match op {
-        Lt => Le,
-        Le => Eq,
-        Eq => Lt,
-        other => other,
+    match op.name() {
+        "lt" => crate::testing::op("le"),
+        "le" => crate::testing::op("eq"),
+        "eq" => crate::testing::op("lt"),
+        _ => op,
     }
 }
 
@@ -263,7 +262,7 @@ fn mutate(n: &mut Node, variant: usize, combinators: &[Func]) -> bool {
         7 => env(n).and_then(|e| e.first_mut()).is_some_and(|r| shift(r, false)),
         8 => match n {
             Node::Arith(op, ..) => {
-                *op = if matches!(op, PrimOp::Lt | PrimOp::Le | PrimOp::Eq) { next_cmp(*op) } else { next_arith(*op) };
+                *op = if matches!(op.name(), "lt" | "le" | "eq") { next_cmp(*op) } else { next_arith(*op) };
                 true
             }
             _ => false,

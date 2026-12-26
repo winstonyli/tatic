@@ -3,8 +3,8 @@ use super::*;
 use machine::{low, Class, Table};
 use ops::{alloc_row, circuit_row, const_row, i32_const_row, load_row, local_get_row, local_set_row, store_row, unary_row, Dom};
 
-/// The wasm rows: `const`, `local.get`, `local.set`, the memory rows `alloc` `load` `store` (over the abstract memory, `ops.rs`), the word rows `add` `sub` `mul` `div` `mod` (`div` and `mod` partial: `Dom::DIV`, `Dom::NONZERO_SECOND`), and the comparisons `lt` `le` `eq` `lt_u`, word rows that answer 0 or 1 (`lt_u` has no
-/// source operator; it serves the `lt`-for-`lt_u` control only). Each 2-to-1 row carries its value at a width `n`
+/// The wasm rows: `const`, `local.get`, `local.set`, the memory rows `alloc` `load` `store` (over the abstract memory, `ops.rs`), the word rows `add` `sub` `mul` `div` `mod` (`div` and `mod` partial: `Dom::DIV`, `Dom::NONZERO_SECOND`), the word rows `shl` `shr_u` `or`, the unary rows `wrap` `extend`, `i32.const`, and the comparisons `lt` `le` `eq` `lt_u`, word rows that answer 0 or 1. Every word row is
+/// a source operator (tatic's `PrimOp::named`). Each 2-to-1 row carries its value at a width `n`
 /// (`Row::value`; shift counts taken mod `n`, as wasm takes them mod 64), which eval runs at 64. Built once per process: every reader (the lowering,
 /// the gate's two sides, the fragment predicate, eval) shares this one table.
 pub fn table() -> &'static Table {

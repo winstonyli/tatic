@@ -34,7 +34,7 @@ ws     := (" " | "\t" | "\n" | "\r")*            -- required only between two ad
   atom. An atom that is a NAME is a variable; else an atom of an optional `-` and digits is a literal; else it is the
   error "bad atom" (`+5`, `;`, non-ASCII, `-5x`, a literal out of range).
 - **Reserved words**: `lam`, `rec`, `if`, `let`, and every operator name (`PrimOp::name`: today `add sub mul div mod lt
-  le eq`). The operator set is read from `PrimOp::ALL`, so a new operator reserves its name with no edit to the reader.
+  le eq lt_u shl shr_u or`). The reader asks `PrimOp::named`, so a new Word row is an operator with no edit to the reader.
   `lam` is the one spelling of the lambda keyword. A reserved word as a binder or as a bare atom is an error.
 - **Arity**: an operator head takes exactly two arguments, and a bare operator is an error; write
   `(lam (y) (add x y))` for a partly applied one. `(x)` and `()` are errors. Negation is `(sub 0 e)`.

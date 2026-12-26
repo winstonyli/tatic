@@ -1,10 +1,11 @@
 //! The gate (`gate`): the covered terms' emitted bodies are `Accepted`, mutated bodies `Rejected` (spec Goal 2),
 //! and what the source reading does not take is `NotCovered`.
 
+use crate::testing::op;
 use tatic_wasm::machine::Ins;
 
 use crate::jit::compile::{compile_specialised, CompiledFragment};
-use crate::lang::term::{Hash, PrimOp, TermStore};
+use crate::lang::term::{Hash, TermStore};
 use crate::jit::JitEngine;
 use crate::gate::{build, gate, Layer, Verdict, MAX_GATE_WORK};
 use crate::support::samples::{
@@ -48,7 +49,7 @@ fn gate_accepts_the_fragment_table() {
         "a + MIN",
         Box::new(|s: &mut TermStore| {
             let (a, m) = (s.var(0), s.lit(i64::MIN));
-            let e = s.prim(PrimOp::Add, a, m);
+            let e = s.prim(op("add"), a, m);
             s.abs(e)
         }),
         1,
@@ -477,9 +478,9 @@ fn gate_accepts_extreme_literals_in_call_arguments() {
         // inside `rec f n acc`: acc is Var(0), n Var(1), f Var(2)
         let (acc, n, f) = (s.var(0), s.var(1), s.var(2));
         let zero = s.lit(0);
-        let c = s.prim(PrimOp::Le, n, zero);
+        let c = s.prim(op("le"), n, zero);
         let (min, m1) = (s.lit(i64::MIN), s.lit(-1));
-        let (a1, a2) = (s.prim(PrimOp::Add, n, min), s.prim(PrimOp::Add, acc, m1));
+        let (a1, a2) = (s.prim(op("add"), n, min), s.prim(op("add"), acc, m1));
         let call = s.app2(f, a1, a2);
         let body = s.if_(c, acc, call);
         rec_of(s, 2, body)

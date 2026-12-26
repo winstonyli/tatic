@@ -29,12 +29,8 @@ pub struct Names(pub Vec<String>);
 
 const KEYWORDS: [&str; 4] = ["lam", "rec", "if", "let"];
 
-fn op_named(s: &str) -> Option<PrimOp> {
-    PrimOp::ALL.into_iter().find(|op| op.name() == s)
-}
-
 fn is_reserved(s: &str) -> bool {
-    KEYWORDS.contains(&s) || op_named(s).is_some()
+    KEYWORDS.contains(&s) || PrimOp::named(s).is_some()
 }
 
 /// `[A-Za-z_][A-Za-z0-9_]*`, reserved or not.
@@ -242,7 +238,7 @@ impl<'a> Reader<'a, '_> {
                 let lam = self.store.abs(b);
                 Ok(self.store.app(lam, v))
             }
-            _ => match op_named(head) {
+            _ => match PrimOp::named(head) {
                 Some(op) => {
                     self.next();
                     let arity = format!("`{head}` takes two arguments");

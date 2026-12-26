@@ -2,6 +2,7 @@
 //! reading from the builder, and the gate's refusals of modules mutated or forged against that reading. Split from
 //! `gate_reach.rs`, which keeps the two-width modules and their table mutants.
 
+use crate::testing::op;
 use tatic_wasm::machine::Ins;
 
 use super::gate_reach::TWO_WIDTHS;
@@ -149,17 +150,16 @@ fn a_closure_value_whose_record_is_not_a_pointer_record_is_rejected() {
 /// for exponential time.
 #[test]
 fn a_doubling_term_exhausts_the_checks_walk_budget_instead_of_running_exponentially() {
-    use crate::lang::term::PrimOp;
     const DEPTH: usize = 19;
     let mut s = TermStore::new();
     // `\x. (\f. t_DEPTH) (\a. a + 1)`, with t_0 = f x (f is Var 0, x is Var 1 under `\f`) and t_{i+1} = t_i + t_i.
     let (f, x) = (s.var(0), s.var(1));
     let mut t = s.app(f, x);
     for _ in 0..DEPTH {
-        t = s.prim(PrimOp::Add, t, t);
+        t = s.prim(op("add"), t, t);
     }
     let (a, one) = (s.var(0), s.lit(1));
-    let inc_body = s.prim(PrimOp::Add, a, one);
+    let inc_body = s.prim(op("add"), a, one);
     let inc = s.abs(inc_body);
     let with_f = s.abs(t);
     let call = s.app(with_f, inc);
@@ -684,9 +684,8 @@ fn a_term_over_the_budget_maps_to_no_universal_proof() {
 /// Open entries, built in the store by hand (the parser takes only closed terms): a free variable as an operand, as a call
 /// head, as a bare value, passed to a known lambda and inside a nested lambda that captures it.
 fn open_entries(s: &mut TermStore) -> Vec<(&'static str, crate::lang::term::Hash)> {
-    use crate::lang::term::PrimOp;
     let (x, v1, v0) = (s.var(0), s.var(1), s.var(0));
-    let operand = s.prim(PrimOp::Add, x, v1);
+    let operand = s.prim(op("add"), x, v1);
     let operand = s.abs(operand); // (lam (x) (add x <free>))
     let call = s.app(v1, x);
     let head = s.abs(call); // (lam (x) (<free> x))
@@ -695,7 +694,7 @@ fn open_entries(s: &mut TermStore) -> Vec<(&'static str, crate::lang::term::Hash
     let id = s.abs(id_body);
     let known = s.app(id, v0); // `((lam (c) c) <free>)`, arity 0
     let (y, v2) = (s.var(0), s.var(2));
-    let inner = s.prim(PrimOp::Add, y, v2);
+    let inner = s.prim(op("add"), y, v2);
     let inner = s.abs(inner);
     let nested = s.abs(inner); // (lam (x) (lam (y) (add y <free>)))
     vec![

@@ -1,4 +1,5 @@
 //! The applied entry's tests: the pipeline compiles a term as its call (`spec_check::applied`), one row per kind of entry.
+use crate::testing::op;
 use super::*;
 use crate::lang::eval::apply_term;
 use crate::support::samples::{factorial, gcd, source};
@@ -6,7 +7,6 @@ use crate::support::samples::{factorial, gcd, source};
 /// A root `Rec` of `n` binders whose tree size is exactly `size` (at least `3n + 14`): its base case is padding over
 /// the first binder, which no fold removes: an odd tree of `add`s, or for an even size an `if` over two of them.
 fn padded_rec(s: &mut TermStore, n: usize, size: u64) -> Hash {
-    use crate::lang::term::PrimOp;
     fn pad(s: &mut TermStore, k: u64, leaf: Hash) -> Hash {
         if k == 1 {
             return leaf;
@@ -14,7 +14,7 @@ fn padded_rec(s: &mut TermStore, n: usize, size: u64) -> Hash {
         let r = k - 1;
         let k1 = if (r / 2) % 2 == 1 { r / 2 } else { r / 2 + 1 };
         let (a, b) = (pad(s, k1, leaf), pad(s, r - k1, leaf));
-        s.prim(PrimOp::Add, a, b)
+        s.prim(op("add"), a, b)
     }
     let a1 = s.var(n as u32 - 1);
     let p = size - (3 * n as u64 + 8);
@@ -22,19 +22,19 @@ fn padded_rec(s: &mut TermStore, n: usize, size: u64) -> Hash {
         pad(s, p, a1)
     } else {
         let zero = s.lit(0);
-        let c = s.prim(PrimOp::Lt, a1, zero);
+        let c = s.prim(op("lt"), a1, zero);
         let y = pad(s, p - 5, a1);
         s.if_(c, a1, y)
     };
     let (f, one) = (s.var(n as u32), s.lit(1));
-    let dec = s.prim(PrimOp::Sub, a1, one);
+    let dec = s.prim(op("sub"), a1, one);
     let mut call = s.app(f, dec);
     for i in 2..=n {
         let a = s.var((n - i) as u32);
         call = s.app(call, a);
     }
     let one = s.lit(1);
-    let cond = s.prim(PrimOp::Le, a1, one);
+    let cond = s.prim(op("le"), a1, one);
     let mut body = s.if_(cond, base, call);
     for _ in 0..n {
         body = s.abs(body);

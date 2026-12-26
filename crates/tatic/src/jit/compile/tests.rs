@@ -709,7 +709,7 @@ fn an_expanded_term_still_over_the_tree_size_is_declined() {
         let (f, x) = (s.var(0), s.var(1));
         let mut t = s.app(f, x);
         for _ in 0..doublings {
-            t = s.prim(crate::lang::term::PrimOp::Add, t, t);
+            t = s.prim(crate::testing::op("add"), t, t);
         }
         let fun = s.abs(t);
         let x = s.var(0);

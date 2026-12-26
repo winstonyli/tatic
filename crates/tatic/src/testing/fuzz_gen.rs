@@ -13,11 +13,11 @@ pub fn random_arith_op(rng: &mut Rng) -> PrimOp {
     // still "agrees" (see the comparison below), but it's noise unrelated
     // to what this fuzzer is actually chasing (closure/capture indexing),
     // and skewing generation toward hitting it wastes trials.
-    [PrimOp::Add, PrimOp::Sub, PrimOp::Mul][rng.below(3) as usize]
+    [PrimOp::named("add").unwrap(), PrimOp::named("sub").unwrap(), PrimOp::named("mul").unwrap()][rng.below(3) as usize]
 }
 
 pub fn random_cmp_op(rng: &mut Rng) -> PrimOp {
-    [PrimOp::Lt, PrimOp::Le, PrimOp::Eq][rng.below(3) as usize]
+    [PrimOp::named("lt").unwrap(), PrimOp::named("le").unwrap(), PrimOp::named("eq").unwrap()][rng.below(3) as usize]
 }
 
 pub fn gen_leaf(rng: &mut Rng, s: &mut TermStore, scope: u32) -> Hash {
@@ -186,11 +186,11 @@ pub fn gen_tail_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize) {
 pub fn gen_tail_recursive_with(rng: &mut Rng, s: &mut TermStore, payload: impl FnOnce(&mut Rng, &mut TermStore) -> Hash) -> (Hash, usize) {
     let n = s.var(1);
     let zero = s.lit(0);
-    let cond = s.prim(PrimOp::Le, n, zero);
+    let cond = s.prim(PrimOp::named("le").unwrap(), n, zero);
     let base = s.var(0);
     let n2 = s.var(1);
     let one = s.lit(1);
-    let n_minus_1 = s.prim(PrimOp::Sub, n2, one);
+    let n_minus_1 = s.prim(PrimOp::named("sub").unwrap(), n2, one);
     let f = s.var(2);
     let payload = payload(rng, s);
     let op = random_arith_op(rng);
@@ -219,11 +219,11 @@ pub fn gen_non_tail_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize)
 pub fn gen_non_tail_recursive_with(rng: &mut Rng, s: &mut TermStore, payload: impl FnOnce(&mut Rng, &mut TermStore) -> Hash) -> (Hash, usize) {
     let n = s.var(0);
     let zero = s.lit(0);
-    let cond = s.prim(PrimOp::Le, n, zero);
+    let cond = s.prim(PrimOp::named("le").unwrap(), n, zero);
     let base = gen_expr(rng, s, 1, 2);
     let n2 = s.var(0);
     let one = s.lit(1);
-    let n_minus_1 = s.prim(PrimOp::Sub, n2, one);
+    let n_minus_1 = s.prim(PrimOp::named("sub").unwrap(), n2, one);
     let f = s.var(1);
     let rec_call = s.app(f, n_minus_1);
     let payload = payload(rng, s);
@@ -260,9 +260,9 @@ pub fn gen_closure_typed_recursive(rng: &mut Rng, s: &mut TermStore) -> (Hash, u
     let gx = s.app(g, x);
     let new_x = s.prim(op, gx, payload);
     let zero = s.lit(0);
-    let cond = s.prim(PrimOp::Le, n, zero);
+    let cond = s.prim(PrimOp::named("le").unwrap(), n, zero);
     let one = s.lit(1);
-    let n_minus_1 = s.prim(PrimOp::Sub, n, one);
+    let n_minus_1 = s.prim(PrimOp::named("sub").unwrap(), n, one);
     let f = s.var(3);
     let f_g = s.app(f, g);
     let f_g_n1 = s.app(f_g, n_minus_1);
@@ -458,7 +458,7 @@ pub fn gen_goes_wrong(rng: &mut Rng, s: &mut TermStore, scope: u32) -> (Hash, us
             // Under `\x. \y.`: `y` is Var(0), `x` Var(1), parameters from Var(2).
             let e = gen_expr(rng, s, scope + 2, 1);
             let captured = s.var(2 + rng.below(scope));
-            let body = s.prim(PrimOp::Add, e, captured);
+            let body = s.prim(PrimOp::named("add").unwrap(), e, captured);
             let y = s.abs(body);
             let clo = s.abs(y);
             s.app(wrap, clo)
@@ -494,7 +494,7 @@ pub fn gen_wrong_off_sample(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, u
     let mut guarded = |rng: &mut Rng, s: &mut TermStore, scope: u32, x: u32| {
         let xv = s.var(x);
         let k = s.lit(OFF_SAMPLE);
-        let cond = s.prim(PrimOp::Eq, xv, k);
+        let cond = s.prim(PrimOp::named("eq").unwrap(), xv, k);
         let wrong;
         (wrong, kind) = gen_goes_wrong(rng, s, scope);
         let fine = gen_expr(rng, s, scope, 3);
@@ -516,7 +516,7 @@ pub fn gen_wrong_off_sample(rng: &mut Rng, s: &mut TermStore) -> (Hash, usize, u
         _ => {
             kind = 1;
             let (x1, x2, k) = (s.var(1), s.var(0), s.lit(OFF_SAMPLE));
-            let cond = s.prim(PrimOp::Eq, x2, k);
+            let cond = s.prim(PrimOp::named("eq").unwrap(), x2, k);
             let a = gen_expr(rng, s, 1, 1);
             let wrong = s.app(x1, a);
             let fine = gen_expr(rng, s, 1, 3);
@@ -544,7 +544,7 @@ pub fn gen_redex_rich(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -
     match rng.below(8) {
         0 => leaf(rng, s),
         1 => {
-            let op = [PrimOp::Add, PrimOp::Sub, PrimOp::Mul, PrimOp::Div, PrimOp::Mod, PrimOp::Lt][rng.below(6) as usize];
+            let op = [PrimOp::named("add").unwrap(), PrimOp::named("sub").unwrap(), PrimOp::named("mul").unwrap(), PrimOp::named("div").unwrap(), PrimOp::named("mod").unwrap(), PrimOp::named("lt").unwrap()][rng.below(6) as usize];
             let a = gen_redex_rich(rng, s, scope, fuel - 1);
             let b = gen_redex_rich(rng, s, scope, fuel - 1);
             s.prim(op, a, b)
@@ -576,7 +576,7 @@ pub fn gen_redex_rich(rng: &mut Rng, s: &mut TermStore, scope: u32, fuel: u32) -
             let e1 = gen_redex_rich(rng, s, scope + 1, fuel - 1);
             let call = s.app(g, e1);
             let e2 = gen_redex_rich(rng, s, scope + 1, fuel - 1);
-            let body = s.prim(PrimOp::Add, call, e2);
+            let body = s.prim(PrimOp::named("add").unwrap(), call, e2);
             let lam = s.abs(body);
             let fbody = gen_redex_rich(rng, s, scope + 1, fuel - 1);
             let f = s.abs(fbody);

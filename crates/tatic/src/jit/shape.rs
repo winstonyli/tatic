@@ -340,6 +340,7 @@ pub(crate) fn free_indices(
 
 #[cfg(test)]
 mod tests {
+    use crate::testing::op;
     use super::*;
 
     /// `peel_at` from `peel`'s whole count of the chain (the oracle of `peel_at_takes_the_first_binders`).
@@ -382,7 +383,7 @@ mod tests {
         let mut s = TermStore::new();
         let (v0, v1, v3, one) = (s.var(0), s.var(1), s.var(3), s.lit(1));
         let inner = s.abs(v3);
-        let (sum, test) = (s.prim(PrimOp::Add, v1, inner), s.prim(PrimOp::Lt, v0, v3));
+        let (sum, test) = (s.prim(op("add"), v1, inner), s.prim(op("lt"), v0, v3));
         let bodies = [one, v0, v3, sum, s.if_(test, sum, v1), s.app2(v1, v0, inner), s.abs(sum), s.rec(inner)];
         for body in bodies {
             let fi = free_indices(&s, &mut HashMap::new(), &mut 0, usize::MAX, body).unwrap();
@@ -396,15 +397,15 @@ mod tests {
         }
         let mut t = s.var(2);
         for _ in 0..40 {
-            t = s.prim(PrimOp::Add, t, t);
+            t = s.prim(op("add"), t, t);
         }
         let (mut memo, mut steps) = (HashMap::new(), 0);
         let fi = free_indices(&s, &mut memo, &mut steps, usize::MAX, t).unwrap();
         assert_eq!((&*fi, memo.len(), steps), (&[2][..], 41, 0));
         // a child that holds two indices costs its parent one step, and a limit under that is `None`
         let (v2, v5) = (s.var(2), s.var(5));
-        let pair = s.prim(PrimOp::Add, v2, v5);
-        let parent = s.prim(PrimOp::Add, pair, one);
+        let pair = s.prim(op("add"), v2, v5);
+        let parent = s.prim(op("add"), pair, one);
         let mut steps = 0;
         assert!(free_indices(&s, &mut HashMap::new(), &mut steps, 1, parent).is_some_and(|f| *f == [2, 5]));
         assert_eq!(steps, 1);

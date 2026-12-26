@@ -2,7 +2,7 @@
 //! one text for a term whichever store holds it. Names law: for random names `n` (NAMEs, reserved words, repeats and a
 //! non-NAME), `s = print_named(h, n)` reads back to `h` with names that print `s` again.
 //!
-//! The generator covers every constructor (`Prim` with all eight operators, `If`, `Abs`, `App`, `Rec` of random
+//! The generator covers every constructor (`Prim` with eight of the operators, `add` to `eq`, `If`, `Abs`, `App`, `Rec` of random
 //! arity), a direct redex `App(Abs b, v)` (printed as a `let`) and a redex applied to a further argument. Every `Var`
 //! is bound, since `print` panics on a free one. Literals range over both signs plus the `i64` extremes.
 //!
@@ -26,8 +26,7 @@ const FLOOR: u32 = 1118;
 const FUNCTION_FLOOR: u32 = 263;
 
 fn random_prim_op(rng: &mut Rng) -> PrimOp {
-    use PrimOp::*;
-    [Add, Sub, Mul, Div, Mod, Lt, Le, Eq][rng.below(8) as usize]
+    ["add", "sub", "mul", "div", "mod", "lt", "le", "eq"].map(|n| PrimOp::named(n).unwrap())[rng.below(8) as usize]
 }
 
 fn gen_leaf(rng: &mut Rng, s: &mut TermStore, scope: u32) -> Hash {
