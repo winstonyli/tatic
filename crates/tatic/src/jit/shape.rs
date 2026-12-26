@@ -9,7 +9,6 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use hashbrown::HashMap;
-use tatic_wasm::machine::Class;
 
 use crate::lang::term::{Hash, PrimOp, Term, TermStore};
 
@@ -181,10 +180,6 @@ pub enum Why {
     OwnName,
     /// A variable bound outside the entry.
     Open,
-    /// A comparison used as a value, where only an `If`'s condition may hold one.
-    CmpValue,
-    /// An `If` whose condition is no comparison.
-    Cond,
     /// A closure call that may reach a closure of another width (`reach.rs#sites_agree`).
     Width,
     /// A value that may be a number or a closure (`reach.rs#kinds_agree`).
@@ -212,8 +207,6 @@ impl std::fmt::Display for Why {
             Why::ShortRec => "a `Rec` given fewer arguments than its chain",
             Why::OwnName => "a `Rec`'s own name used as a value",
             Why::Open => "a variable bound outside the entry",
-            Why::CmpValue => "a comparison used as a value",
-            Why::Cond => "an `If` whose condition is no comparison",
             Why::Width => "a closure call that may reach a closure of another width",
             Why::Kind => "a value that may be a number or a closure",
             Why::Steps => "past the reading's step budget",
@@ -249,14 +242,6 @@ pub(crate) fn classify(store: &TermStore, h: Hash, arity: usize, self_idx: Optio
         Term::Prim(op, a, b) => Shape::Prim(*op, *a, *b),
         Term::Abs(_) | Term::Rec(_) => Shape::Combinator,
     }
-}
-
-/// Whether `op` is one `build_node`'s `If` arm accepts as a condition --
-/// and so one that only ever evaluates to `0` or `1`, which the
-/// gate's reading of `If` relies on for soundness. Defined by the table itself, as a
-/// source op whose row (`PrimOp::name`) is bit-valued, so the two cannot drift.
-pub(crate) fn is_comparison(op: PrimOp) -> bool {
-    op.row().class == Class::Bit
 }
 
 /// Test oracle (the reading's captures, `reach::Positions::caps`, are asserted equal to it, and no other code calls it):

@@ -9,9 +9,9 @@ use Src::*;
 fn prim(op: &str, a: Box<Src<'static>>, b: Box<Src<'static>>) -> Src<'static> {
     Src::op(crate::wasm::table(), op, 0, vec![*a, *b]).unwrap()
 }
-/// `if a cmp b then t else f` (`Src::cond`).
+/// `if a cmp b then t else f` (`Src::If` on the comparison's word).
 fn iff(cmp: &str, a: Box<Src<'static>>, b: Box<Src<'static>>, t: Box<Src<'static>>, f: Box<Src<'static>>) -> Src<'static> {
-    Src::cond(crate::wasm::table(), cmp, *a, *b, *t, *f).unwrap()
+    Src::If(Box::new(Src::op(crate::wasm::table(), cmp, 0, vec![*a, *b]).unwrap()), t, f)
 }
 /// `head args` as one closure call (`Src::apply`, not nested) whose class holds the positions `members` (width: the env
 /// word and `args`).

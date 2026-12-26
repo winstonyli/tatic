@@ -98,6 +98,14 @@ impl SEnv {
             let mut xs: Vec<Expr> = args.iter().map(|a| c.at(*a)).collect();
             xs.push(mu);
             xs.push(kont);
+            if own == Some(p) {
+                // the lowering's `eq` row (a guarded word site, total) then `if` (the word tested nonzero)
+                let (n, lp) = (self.n, lit(self.n, p as u128));
+                let dom = app2(constant_n(dom_true, n), idx.clone(), lp.clone());
+                let cond = app(constant_n(nonzero, n), app2(constant_n(eq_word, n), idx, lp));
+                let inner = self.choose(c, cond, apps(c.at(self.callee(p)), xs), rest);
+                return self.choose(c, dom, inner, c.at(self.z));
+            }
             let cond = app2(eq_bit(self.n), idx, lit(self.n, p as u128));
             self.choose(c, cond, apps(c.at(self.callee(p)), xs), rest)
         })

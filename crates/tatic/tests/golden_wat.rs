@@ -19,9 +19,6 @@ use tatic::lang::term::{Hash, TermStore};
 /// pins "identical rejections" now that the legacy emitter is gone.
 fn rejects() -> Vec<(&'static str, TermStore, Hash)> {
     [
-        // Comparisons only appear as an `If` condition.
-        ("rejects_a_comparison_used_as_a_value", "(lam (x) (lt x 1))"),
-        ("rejects_a_non_comparison_condition", "(lam (x) (if (add x 1) 1 2))"),
         // An application headed by neither a variable nor a lambda.
         ("rejects_a_literal_applied_as_a_function", "(lam (x) (1 x))"),
         // The self-reference is only ever called.

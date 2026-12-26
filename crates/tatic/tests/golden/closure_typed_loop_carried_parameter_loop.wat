@@ -7,6 +7,9 @@
       local.get 0
       i64.const 0
       i64.le_s
+      i64.extend_i32_u
+      i64.const 0
+      i64.ne
       if (result i64)
         local.get 2
       else

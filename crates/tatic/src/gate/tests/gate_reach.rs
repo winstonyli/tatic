@@ -6,7 +6,7 @@
 
 use tatic_wasm::machine::Ins;
 
-use super::gate::{checked, gate_big, lowered_with, rewrite_code, unchecked};
+use super::gate::{checked, compiled, gate_big, lowered_with, rewrite_code, unchecked};
 use crate::testing::ins_mutate::table_index;
 use crate::jit::compile::build;
 use crate::jit::JitEngine;
@@ -249,16 +249,13 @@ fn an_extra_table_no_call_names_is_rejected_by_pairing() {
 }
 
 /// Each cause of decline (`shape.rs#Why`) on one term that has it: what the reading answers, and that one compile
-/// attempt (`try_compile_why`) names the same cause, or the builder's own where the reading takes the term (a comparison
-/// as a value, an `If` on no comparison). `Open` and `Steps` are pinned where their terms are built
+/// attempt (`try_compile_why`) names the same cause. `Open` and `Steps` are pinned where their terms are built
 /// (`gate_shapes.rs`); no term is known to give `Misfit`, and `Row` is the source reading's (`toy_table.rs`).
 #[test]
 fn each_cause_of_decline_is_named_by_the_reading_and_by_the_compile_attempt() {
     use crate::jit::compile::{try_compile_why, Decline};
     use crate::jit::shape::Why;
     for (src, read, built) in [
-        ("(lam (x) (add (lt x 1) 2))", None, Why::CmpValue),
-        ("(lam (x) (if x 1 2))", None, Why::Cond),
         ("(lam (x) ((rec f (n) (if (le n 0) 0 ((lam (g) (g 0)) f))) x))", Some(Why::OwnName), Why::OwnName),
         ("(lam (x) ((rec f (n) (if (le n 0) 0 ((lam (y) (f y)) n))) x))", Some(Why::OwnName), Why::OwnName),
         ("(lam (x) ((rec f (n m) (if (le n 0) m (f (sub n 1) m))) x))", Some(Why::ShortRec), Why::ShortRec),
@@ -279,4 +276,14 @@ fn each_cause_of_decline_is_named_by_the_reading_and_by_the_compile_attempt() {
     let h = s.rec(five);
     assert_eq!(closures(&s, h).err(), Some(Why::NoChain));
     assert_eq!(try_compile_why(&s, h).err(), Some(Decline::Outside(Why::NoChain)));
+}
+
+/// The two terms that were declined before a comparison answered a word (a comparison as a value, an `if` on a word
+/// that no comparison made) compile and the gate accepts them.
+#[test]
+fn what_was_declined_is_accepted() {
+    for text in ["(lam (x) (add (lt x 1) 2))", "(lam (x) (if x 1 2))"] {
+        let (s, h, frag) = compiled(&|s| source(s, text));
+        assert_eq!(gate_big(s, h, frag), Verdict::Accepted, "{text}");
+    }
 }

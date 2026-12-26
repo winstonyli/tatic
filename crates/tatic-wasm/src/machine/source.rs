@@ -11,7 +11,7 @@ use super::*;
 pub const CELL_BYTES: u128 = 8;
 
 /// The source in a form `parse` has already checked: parameters by position, literals, rows applied to words (`Op`:
-/// the word, bit, unary and memory rows that push a value), `If`s on a comparison (in any position), and calls (an
+/// the word, unary and memory rows that push a value), `If`s on a word tested nonzero (in any position), and calls (an
 /// operand anywhere; their arguments are evaluated left to right): to the function itself (`None`) or to a callee
 /// (its captures passed first) at its module position. `Apply` is a closure call, the head's word dispatched over the members of the site's class
 /// (a `Dispatch`, the gate's reading of which closures reach it), the env half and the arguments (`SEnv::call_dyn`); `Record` is a block of captures, allocated and stored as
@@ -24,7 +24,7 @@ pub enum Src<'t> {
     Lit(u128),
     /// A row of the table at an operand (a byte offset for `load`, 0 for the rows that print none) applied to its words.
     Op(&'t Row, i64, Vec<Src<'t>>),
-    /// `If(cond, then, else)`: `cond` is an `Op` of a `Bit` row.
+    /// `If(cond, then, else)`: `cond` is any word, tested nonzero.
     If(Box<Src<'t>>, Box<Src<'t>>, Box<Src<'t>>),
     Call(Option<usize>, Vec<Src<'t>>),
     Apply { head: Box<Src<'t>>, args: Vec<Src<'t>>, class: Dispatch, shr_u: &'t Row, wrap: &'t Row },
@@ -38,14 +38,8 @@ impl<'t> Src<'t> {
     /// words it pops (a `Const` or `Set` row), takes an operand its line does not print, or `args` is not its pops.
     pub fn op(t: &'t Table, name: &str, operand: i64, args: Vec<Src<'t>>) -> Option<Self> {
         let row = t.row(name)?;
-        let value = matches!(row.class, Class::Word | Class::Bit | Class::Unary | Class::Mem11);
+        let value = matches!(row.class, Class::Word | Class::Unary | Class::Mem11);
         (value && args.len() == row.class.pops() && (operand == 0 || row.reads_operand(operand))).then(|| Src::Op(row, operand, args))
-    }
-
-    /// `if a cmp b then then else els`: `cmp` a `Bit` row of `t`.
-    pub fn cond(t: &'t Table, cmp: &str, a: Src<'t>, b: Src<'t>, then: Src<'t>, els: Src<'t>) -> Option<Self> {
-        t.row(cmp).filter(|r| r.class == Class::Bit)?;
-        Some(Src::If(Box::new(Src::op(t, cmp, 0, vec![a, b])?), Box::new(then), Box::new(els)))
     }
 
     /// `head` applied to `args`: one `Apply` over the site's class when it has one class (`classes[0]`), or, with one class
@@ -136,14 +130,15 @@ pub fn cps(w: &Machine, e: &SEnv, c: &mut Cx, mu: Expr, s: &Src, k: &dyn Fn(&mut
             let guard = (row.class == Class::Word).then(|| (constant_n(row.dom.circuit, w.n), pick, c.at(e.z)));
             let memory = row.class.is_memory().then(|| (&e.mem, c.at(after)));
             w.apply_row(c, e.r, row.class, meaning(w, row, *operand), guard, &words, memory, &|c, val, mem| {
-                k(c, val.expect("an Op row pushes a word or a bit"), mem.unwrap_or_else(|| c.at(after)))
+                k(c, val.expect("an Op row pushes a word"), mem.unwrap_or_else(|| c.at(after)))
             })
         }),
-        Src::If(cond, t, f) => cps(w, e, c, mu, cond, &|c, bit, after| {
+        Src::If(cond, t, f) => cps(w, e, c, mu, cond, &|c, word, after| {
             let after = c.mark(after);
             let mu1 = c.at(after);
             let (t2, f2) = (cps(w, e, c, mu1, t, k), cps(w, e, c, mu1, f, k));
-            e.choose(c, bit, t2, f2)
+            // the condition is a word, tested nonzero as the machine's `if` does
+            e.choose(c, app(constant_n(nonzero, w.n), word), t2, f2)
         }),
         Src::Call(to, args) => cps_args(w, e, c, mu, args, vec![], &|c, xs, m1| e.call(c, to.unwrap_or(e.own), xs, m1, k)),
         // the lowering's order: the head, once (held in a scratch slot), its environment half (`wrap` of `shr_u` 32, the

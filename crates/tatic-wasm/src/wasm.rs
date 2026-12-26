@@ -3,7 +3,7 @@ use super::*;
 use machine::{low, Class, Table};
 use ops::{alloc_row, circuit_row, const_row, i32_const_row, load_row, local_get_row, local_set_row, store_row, unary_row, Dom};
 
-/// The wasm rows: `const`, `local.get`, `local.set`, the memory rows `alloc` `load` `store` (over the abstract memory, `ops.rs`), the word rows `add` `sub` `mul` `div` `mod` (`div` and `mod` partial: `Dom::DIV`, `Dom::NONZERO_SECOND`), and the bit rows `lt` `le` `eq` `lt_u` (`lt_u` has no
+/// The wasm rows: `const`, `local.get`, `local.set`, the memory rows `alloc` `load` `store` (over the abstract memory, `ops.rs`), the word rows `add` `sub` `mul` `div` `mod` (`div` and `mod` partial: `Dom::DIV`, `Dom::NONZERO_SECOND`), and the comparisons `lt` `le` `eq` `lt_u`, word rows that answer 0 or 1 (`lt_u` has no
 /// source operator; it serves the `lt`-for-`lt_u` control only). Each 2-to-1 row carries its value at a width `n`
 /// (`Row::value`; shift counts taken mod `n`, as wasm takes them mod 64), which eval runs at 64. Built once per process: every reader (the lowering,
 /// the gate's two sides, the fragment predicate, eval) shares this one table.
@@ -18,10 +18,10 @@ pub fn table() -> &'static Table {
         circuit_row!("mul", Class::Word, mul, "i64.mul", |_, x, y| Some(x.wrapping_mul(y))),
         circuit_row!("div", Class::Word, div_s, "i64.div_s", |n, x, y| (y != 0 && !(y == -1 && x == i64::MIN >> (64 - n))).then(|| x / y), Dom::DIV),
         circuit_row!("mod", Class::Word, rem_s, "i64.rem_s", |_, x, y| (y != 0).then(|| x.wrapping_rem(y)), Dom::NONZERO_SECOND),
-        circuit_row!("lt", Class::Bit, lt_s, "i64.lt_s", |_, x, y| Some((x < y) as i64)),
-        circuit_row!("le", Class::Bit, le_s, "i64.le_s", |_, x, y| Some((x <= y) as i64)),
-        circuit_row!("eq", Class::Bit, eq_bit, "i64.eq", |_, x, y| Some((x == y) as i64)),
-        circuit_row!("lt_u", Class::Bit, lt_u, "i64.lt_u", |n, x, y| Some((low(n, x) < low(n, y)) as i64)),
+        circuit_row!("lt", Class::Word, lt_s_word, "i64.lt_s\ni64.extend_i32_u", |_, x, y| Some((x < y) as i64)),
+        circuit_row!("le", Class::Word, le_s_word, "i64.le_s\ni64.extend_i32_u", |_, x, y| Some((x <= y) as i64)),
+        circuit_row!("eq", Class::Word, eq_word, "i64.eq\ni64.extend_i32_u", |_, x, y| Some((x == y) as i64)),
+        circuit_row!("lt_u", Class::Word, lt_word, "i64.lt_u\ni64.extend_i32_u", |n, x, y| Some((low(n, x) < low(n, y)) as i64)),
         circuit_row!("shl", Class::Word, shl, "i64.shl", |n, x, y| Some(x.wrapping_shl((low(n, y) % n as u64) as u32))),
         circuit_row!("shr_u", Class::Word, shr_u, "i64.shr_u", |n, x, y| Some(low(n, x).wrapping_shr((low(n, y) % n as u64) as u32) as i64)),
         circuit_row!("or", Class::Word, or_bv, "i64.or", |_, x, y| Some(x | y)),
@@ -39,8 +39,8 @@ mod tests {
     use super::*;
     use machine::Machine;
 
-    /// Every row of `table()` at n = 8, frame width 2: a `Word` row's meaning infers `V -> V -> V`, a `Bit` row's
-    /// `V -> V -> Bv_1`, a `Const` row's (`const` at operand 3, `local.get` at operands 0 and 1) `Fr -> Pi R:Sort0. (V -> R) -> R` (`Machine::operand_ty`);
+    /// Every row of `table()` at n = 8, frame width 2: a `Word` row's meaning infers `V -> V -> V`,
+    /// a `Const` row's (`const` at operand 3, `local.get` at operands 0 and 1) `Fr -> Pi R:Sort0. (V -> R) -> R` (`Machine::operand_ty`);
     /// every row's domain circuit infers `V -> V -> Bv_1`.
     #[test]
     fn wasm_rows_are_closed_and_typed() {
@@ -59,7 +59,6 @@ mod tests {
                 Class::Const => m.operand_ty(),
                 Class::Set => m.setter_ty(),
                 Class::Word => arrow(v.clone(), arrow(v.clone(), v.clone())),
-                Class::Bit => arrow(v.clone(), arrow(v.clone(), bv_ty(1))),
                 Class::Unary => arrow(v.clone(), v.clone()),
                 Class::Mem11 => m.mem_op_ty(1, true),
                 Class::Mem20 => m.mem_op_ty(2, false),

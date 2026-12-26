@@ -2,7 +2,7 @@
 //! over a `Table` of rows (`wasm::table` is the wasm one).
 //!
 //! A program is a Church-encoded instruction tree typed by its start and end stacks,
-//! `Prog S T = Pi F:(Sort2 -> Sort2). F T -> const -> word -> bit -> unary -> mem11 -> mem20 -> if -> call -> call_indirect -> set -> br -> F S` (one leaf
+//! `Prog S T = Pi F:(Sort2 -> Sort2). F T -> const -> word -> unary -> mem11 -> mem20 -> if -> call -> call_indirect -> set -> br -> F S` (one leaf
 //! constructor per row class, in `ctor_list` order), where each
 //! constructor takes the rest of the program (`const : Pi A. Op -> F (V,A) -> F A`, with the operand
 //! `Op = Fr -> Pi R:Sort0. (V -> R) -> R` handing its word to a continuation; `word : Pi A. (V -> V -> V) ->
@@ -10,8 +10,8 @@
 //! (`encoding.rs`), stacks are nested `Sigma` pairs, the locals are a frame `Fr = V^fw x V` of nested word pairs
 //! passed into every interpreter and on to the rest of the program (a `const`-class operand projects it; a
 //! `set`-class operand rebuilds it with one slot replaced), memory is the abstract
-//! `Mem` of the statement's binders `Mem al nx ld st` (`statement.rs`) that the `alloc`, `load` and `store` rows read and write (`Mem11` and `Mem20`), and an `if` chooses between its two continuations by its one-bit
-//! condition (`choose`, as only the taken branch runs). A `word` site is guarded the same way: `choose(dom x y,
+//! `Mem` of the statement's binders `Mem al nx ld st` (`statement.rs`) that the `alloc`, `load` and `store` rows read and write (`Mem11` and `Mem20`), and an `if` chooses between its two continuations by whether the word
+//! it pops is nonzero (`choose`, as only the taken branch runs). A `word` site is guarded the same way: `choose(dom x y,
 //! rest(op x y), z)`, with `z` the statement's out-of-fuel answer (`MeaningEnv::z`). Nothing is postulated.
 use super::*;
 
@@ -48,20 +48,18 @@ pub fn choose_fn() -> Expr {
 /// An interpreter case's body from `A`, its operator if any, `rest`, the frame, the stack and the memory.
 type Body<'a> = dyn Fn(&mut Cx, At, &[At], At, At, At, At) -> Expr + 'a;
 
-/// What a stack slot holds: an n-bit word or a one-bit word (a compare's result).
+/// What a stack slot holds: an n-bit word, the one kind (a comparison answers a 0/1 word).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum K {
     W,
-    B,
 }
 
 /// The shape of a row: its stack effect and the constructor class it is built through. `Const` is 0 to 1 with a word
-/// result, `Word` 2 to 1 word-valued and guarded by its row's domain, `Bit` 2 to 1 bit-valued and unguarded.
+/// result, `Word` 2 to 1 word-valued and guarded by its row's domain (a comparison included: it answers 0 or 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Class {
     Const,
     Word,
-    Bit,
     /// Pops one word and writes it to a parameter slot of the frame (operand: the slot); pushes nothing.
     Set,
     /// Pops one word and pushes one word, unguarded (no domain, no operand): `wrap`, `extend`.
@@ -79,14 +77,13 @@ impl Class {
         match self {
             Class::Const => 0,
             Class::Set | Class::Unary | Class::Mem11 => 1,
-            Class::Word | Class::Bit | Class::Mem20 => 2,
+            Class::Word | Class::Mem20 => 2,
         }
     }
     /// What the row leaves on the stack, if anything.
     pub fn push(self) -> Option<K> {
         match self {
             Class::Const | Class::Word | Class::Unary | Class::Mem11 => Some(K::W),
-            Class::Bit => Some(K::B),
             Class::Set | Class::Mem20 => None,
         }
     }
@@ -99,9 +96,9 @@ impl Class {
 /// One leaf instruction: its name, class, kernel meaning and printed line. `meaning(c, m, operand)` is the
 /// constructor's operand: for `Const` a function of the frame that hands its word (a constant, or a projection of the
 /// frame) to a continuation (`Machine::operand_ty`; a plain `Fr -> V` left the redex `op fr` in every stack value, and
-/// conversion blew up), for `Set` the frame with the operand's slot replaced (`Machine::setter`), for `Word`/`Bit` the
+/// conversion blew up), for `Set` the frame with the operand's slot replaced (`Machine::setter`), for `Word` the
 /// closed circuit (`operand` is 0). `dom` is the domain's circuit, read only at Word sites (`ops::Dom`). `value(n, x, y)` is a
-/// `Word`/`Bit` row's meaning at width `n` on `n`-bit operands held sign-extended in `i64`, read mod 2^n (a bit row
+/// `Word` row's meaning at width `n` on `n`-bit operands held sign-extended in `i64`, read mod 2^n (a comparison
 /// answers 0 or 1), `None` outside its domain: the interpreter runs it at 64 bits, and tatic's table check holds it to
 /// the circuit at every width it checks, and to the domain circuit and wasmtime. Other rows have none.
 #[derive(Clone, Copy)]
@@ -330,8 +327,9 @@ fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>],
                 }
             }
             Ins::If(t, e) => {
-                // Printed as `if (result i64)`: each arm starts on an empty stack and leaves one word.
-                pop(&mut st, &[K::B])?;
+                // Printed as `i64.const 0`, `i64.ne`, `if (result i64)`: it pops a word and tests it nonzero; each arm
+                // starts on an empty stack and leaves one word.
+                pop(&mut st, &[K::W])?;
                 for (arm, c) in [("then", t), ("else", e)] {
                     let out = shape(table, c, vec![], arities, tables)?;
                     if out != [K::W] {
@@ -447,7 +445,7 @@ mod tests {
         let w = Machine { n: 64, fw: 0, table: t };
         Cx::default().under(sort(2), |c, base| {
             c.under(sort(2), |c, _| {
-                for ks in [vec![], vec![K::W], vec![K::B, K::W], vec![K::W, K::W, K::B, K::W, K::W]] {
+                for ks in [vec![], vec![K::W], vec![K::W, K::W], vec![K::W, K::W, K::W, K::W, K::W]] {
                     let prods = ks.iter().rev().fold(c.at(base), |acc, k| prod(w.word(*k), acc));
                     assert!(prods == w.sty(c, &ks, base), "sty differs at {ks:?}");
                 }
@@ -475,7 +473,6 @@ mod tests {
         assert!(!well_formed(&t, &under(vec![], vec![]), &[], &[], &[]), "both arms leave the outer word");
         assert!(!well_formed(&t, &under(vec![Ins::konst(1), Ins::row("add")], vec![Ins::konst(1), Ins::row("add")]), &[], &[], &[]), "arms read it");
         assert!(!well_formed(&t, &under(vec![Ins::konst(1), Ins::konst(2)], vec![Ins::konst(1), Ins::konst(2)]), &[], &[], &[]), "two words");
-        assert!(!well_formed(&t, &under(vec![Ins::konst(1), Ins::konst(2), Ins::row("lt")], vec![Ins::konst(3), Ins::konst(4), Ins::row("lt")]), &[], &[], &[]), "a bit");
         let ok = under(vec![Ins::konst(1)], vec![Ins::konst(2)]);
         assert!(well_formed(&t, &ok, &[], &[], &[]));
         assert_eq!(out_stack(&t, &ok, vec![], &[], &[]), vec![K::W, K::W], "the outer word stays under the arm's");

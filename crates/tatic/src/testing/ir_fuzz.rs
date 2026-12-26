@@ -93,7 +93,7 @@ fn arithmetic_templates_agree_at_edge_values() {
 #[test]
 fn comparison_templates_agree_at_edge_values() {
     for cmp in [PrimOp::Lt, PrimOp::Le, PrimOp::Eq] {
-        let m = entry(2, false, Node::If { cmp, a: b(p(0)), b: b(p(1)), then: b(Node::Lit(1)), els: b(Node::Lit(0)) }, vec![]);
+        let m = entry(2, false, Node::If { cond: b(Node::Arith(cmp, b(p(0)), b(p(1)))), then: b(Node::Lit(1)), els: b(Node::Lit(0)) }, vec![]);
         for x in EDGES {
             for y in EDGES {
                 agree(&m, &[x, y], &format!("{cmp:?}"));
@@ -109,9 +109,7 @@ fn tail_and_non_tail_self_call_templates_agree() {
         2,
         true,
         Node::If {
-            cmp: PrimOp::Le,
-            a: b(p(0)),
-            b: b(Node::Lit(0)),
+            cond: b(Node::Arith(PrimOp::Le, b(p(0)), b(Node::Lit(0)))),
             then: b(p(1)),
             els: b(Node::SelfCall { args: vec![Node::Arith(PrimOp::Sub, b(p(0)), b(Node::Lit(1))), Node::Arith(PrimOp::Add, b(p(1)), b(p(0)))] }),
         },
@@ -122,9 +120,7 @@ fn tail_and_non_tail_self_call_templates_agree() {
         1,
         true,
         Node::If {
-            cmp: PrimOp::Le,
-            a: b(p(0)),
-            b: b(Node::Lit(0)),
+            cond: b(Node::Arith(PrimOp::Le, b(p(0)), b(Node::Lit(0)))),
             then: b(Node::Lit(0)),
             els: b(Node::Arith(PrimOp::Add, b(p(0)), b(Node::SelfCall { args: vec![Node::Arith(PrimOp::Sub, b(p(0)), b(Node::Lit(1)))] }))),
         },
@@ -148,7 +144,7 @@ fn direct_only_combinator_templates_agree() {
         // c0 = rec g n = if n <= 0 then e0 else (e0 + g (n - 1)) or g (n - 1).
         let call = Node::SelfCall { args: vec![Node::Arith(PrimOp::Sub, b(p(0)), b(Node::Lit(1)))] };
         let els = if tail { call } else { Node::Arith(PrimOp::Add, b(e(0)), b(call)) };
-        Func { arity: 1, is_rec: true, env_len: 1, body: Node::If { cmp: PrimOp::Le, a: b(p(0)), b: b(Node::Lit(0)), then: b(e(0)), els: b(els) } }
+        Func { arity: 1, is_rec: true, env_len: 1, body: Node::If { cond: b(Node::Arith(PrimOp::Le, b(p(0)), b(Node::Lit(0)))), then: b(e(0)), els: b(els) } }
     };
     let cases = [
         // Two captures, where swapping them changes the result.
@@ -315,9 +311,7 @@ impl Gen<'_> {
                 let cmps = [PrimOp::Lt, PrimOp::Le, PrimOp::Eq];
                 let cmp = cmps[self.rng.below(cmps.len())];
                 Node::If {
-                    cmp,
-                    a: Box::new(self.int(sc, depth - 1)),
-                    b: Box::new(self.int(sc, depth - 1)),
+                    cond: Box::new(Node::Arith(cmp, Box::new(self.int(sc, depth - 1)), Box::new(self.int(sc, depth - 1)))),
                     then: Box::new(self.int(sc, depth - 1)),
                     els: Box::new(self.int(sc, depth - 1)),
                 }

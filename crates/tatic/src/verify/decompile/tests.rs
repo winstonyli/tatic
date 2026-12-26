@@ -106,9 +106,7 @@ fn an_environment_slot_in_a_recursive_combinator_is_offset_past_its_self_binder(
             is_rec: true,
             env_len: 1,
             body: Node::If {
-                cmp: PrimOp::Le,
-                a: Box::new(Node::Read(Read::Param(0))),
-                b: Box::new(Node::Lit(0)),
+                cond: Box::new(Node::Arith(PrimOp::Le, Box::new(Node::Read(Read::Param(0))), Box::new(Node::Lit(0)))),
                 then: Box::new(Node::Read(Read::Env(0))),
                 els: Box::new(Node::SelfCall {
                     args: vec![Node::Arith(PrimOp::Sub, Box::new(Node::Read(Read::Param(0))), Box::new(Node::Lit(1)))],
@@ -265,11 +263,7 @@ fn mutate(n: &mut Node, variant: usize, combinators: &[Func]) -> bool {
         7 => env(n).and_then(|e| e.first_mut()).is_some_and(|r| shift(r, false)),
         8 => match n {
             Node::Arith(op, ..) => {
-                *op = next_arith(*op);
-                true
-            }
-            Node::If { cmp, .. } => {
-                *cmp = next_cmp(*cmp);
+                *op = if matches!(op, PrimOp::Lt | PrimOp::Le | PrimOp::Eq) { next_cmp(*op) } else { next_arith(*op) };
                 true
             }
             _ => false,

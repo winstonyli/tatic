@@ -403,7 +403,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 
 - **Fold total-row guards** — what: drop the guard `choose(dom x y, .., z)` at Word sites whose domain is constant
   true (every row but `div` and `mod`), on both sides. Why parked: by decision (2026-11-13: every Word guard through the
-  probe, the constant factor accepted, check up to 4x at `doubling(12)`). Trigger: the gate's check time on
+  probe, the constant factor accepted, check up to 4x at `doubling(12)`). The four comparisons are guarded Word sites too since 2026-12-26 (they were unguarded bit
+  rows; their domain is constant true): over the 40 census lines the check work is 0.98 to 1.065 of the old, median 1.01,
+  and the build work 0.94 to 1.03, median 0.99 (`docs/runs/2026-12-26/cmp_value_spikes.txt`, GENERAL). Trigger: the gate's check time on
   Word-heavy programs matters (a budget or a JIT-latency target it misses), or the source reading wants a closed
   closure value as a plain literal instead of the built packing (the kernel converts the packing to the literal, but
   the walk needs the guards' branches on both sides: `docs/superpowers/specs/2026-11-13-closures-through-the-gate-design.md`,
@@ -411,9 +413,6 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   `docs/superpowers/spikes/2026-11-13-fold-and-step-at-1-spike.patch`; `docs/tier-cycle/`, "Word-row guards through
   the probe: a spike (2026-11-13)" and "The gate's branch step made linear (2026-11-13)"; the cost table in
   `docs/tier-cycle/`, "The partial row and gcd through the gate (2026-11-13)", verified 2026-11-13. Status: parked.
-- **Guard Bit sites** — what: carry the row's domain at Bit (comparison) sites as at Word sites. Why parked: every Bit
-  row is total today, so the guard would always be taken. Trigger: the first partial Bit row (`tatic-wasm/src/wasm.rs#wasm_rows_are_closed_and_typed` fails on one). Evidence:
-  `tatic-wasm/src/machine.rs#interp` (its `binop` guards only Word rows), verified 2026-11-13. Status: parked.
 - **Allocator bounds and the 32-bit allocation pointer** (v0.12 step 3) — what: `$alloc`'s claim (a block wholly inside a
   memory of at most 65535 pages, disjoint from every earlier block of the run, or a trap) is tested, not proved, and the
   abstract memory `Mem al nx ld st` has no bound, so the statement does not say a run fits. The wrap of the `i32` pointer
@@ -473,15 +472,6 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   once wrapped (g3). With the applied term as the source the spike has 1814 of the family `Accepted` against 1737
   without it, and a term that recurses through its name traps between 8000 and 10000 deep at wasmtime's default stack limit, where the interpreter answers
   (`docs/tier-cycle/`, "The applied entry (2026-12-21)"). Status: parked.
-- **A comparison as a value is outside the compiled fragment** (h2, 2026-12-19) - what: `jit/compile.rs#build_node`
-  takes `lt`, `le` and `eq` only as the condition of an `if` (the machine row answers a bit), so `(add x (lt x 3))`
-  is declined and runs interpreted, though it is well typed and `eval` gives 0 or 1. Why parked: no census row holds
-  one (0 of the 1806 of `docs/runs/2026-12-11/census-fr.tsv`); the fuzz families do (257 of 10320 typed terms of t3,
-  3306 of 17682 of t4, where it is the first cause of decline). Trigger: a census row or hot term with a comparison
-  outside an `if` condition. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the sentences on what
-  declines the 257, 2026-12-19. Kept parked by decision (i1, 2026-12-19); reopened by the user's decision of 2026-12-26 (d1 of that
-  session): `docs/superpowers/specs/2026-12-26-bit-operators-design.md`, stage A, deletes this entry. Status: held for
-  that stage.
 - **A `rec` with an empty parameter list and no lambda under it is not read** (f4, 2026-12-19) - what:
   `(rec f () body)` with a body that is not a lambda stops the gate's reading. Status: decided against: it is never
   well typed, so no reading could install it (none of the 820 such terms of run `2026-12-19-grouping-e1-arm3b`, and

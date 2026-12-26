@@ -142,7 +142,7 @@ use std::cell::Cell;
 
 use hashbrown::{HashMap, HashSet};
 
-use tatic_wasm::machine::{Class, Dispatch, EnvAccess, Entry, Ins};
+use tatic_wasm::machine::{Dispatch, EnvAccess, Entry, Ins};
 use tatic_wasm::print::{header_text, FOOTER};
 
 use crate::jit::compile::{CompiledFragment, Decline, Item};
@@ -291,12 +291,10 @@ impl Lowering<'_> {
             Node::Arith(op, a, b) => {
                 self.node(cx, a, w);
                 self.node(cx, b, w);
-                w.push(row_of(*op, Class::Word, "ir::check: Arith carries an arithmetic op (wasm::table)"));
+                w.push(row_of(*op, "an operator's row is a Word row (wasm::table)"));
             }
-            Node::If { cmp, a, b, then, els } => {
-                self.node(cx, a, w);
-                self.node(cx, b, w);
-                w.push(row_of(*cmp, Class::Bit, "ir::check: If carries a comparison (wasm::table)"));
+            Node::If { cond, then, els } => {
+                self.node(cx, cond, w);
                 let (mut t, mut e) = (Vec::new(), Vec::new());
                 self.node(cx, then, &mut t);
                 self.node(cx, els, &mut e);
@@ -471,10 +469,10 @@ fn map_tail_calls(code: &[Ins], f: &mut dyn FnMut(usize) -> Option<Vec<Ins>>) ->
     walk(code, f)
 }
 
-/// The table row of `op`, which must be of class `class`; `what` is the panic message otherwise.
-fn row_of(op: PrimOp, class: Class, what: &str) -> Ins {
+/// The table row of `op`, which must be a `Word` row; `what` is the panic message otherwise.
+fn row_of(op: PrimOp, what: &str) -> Ins {
     let row = op.row();
-    assert_eq!(row.class, class, "{what}");
+    assert_eq!(row.class, tatic_wasm::machine::Class::Word, "{what}");
     Ins::row(row.name)
 }
 

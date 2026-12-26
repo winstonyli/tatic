@@ -16,7 +16,6 @@
 
 use hashbrown::{HashMap, HashSet};
 
-use crate::jit::shape::is_comparison;
 use crate::lang::term::PrimOp;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -52,7 +51,8 @@ pub(crate) enum Node {
     Lit(i64),
     Read(Read),
     Arith(PrimOp, Box<Node>, Box<Node>),
-    If { cmp: PrimOp, a: Box<Node>, b: Box<Node>, then: Box<Node>, els: Box<Node> },
+    /// `cond` is any word node, tested nonzero.
+    If { cond: Box<Node>, then: Box<Node>, els: Box<Node> },
     /// A call back into the enclosing recursive function; in tail position it
     /// becomes the loop form (`lower_wat.rs#loop_form`), elsewhere it prints `call`.
     SelfCall { args: Vec<Node> },
@@ -71,7 +71,7 @@ impl Node {
         match self {
             Node::Lit(_) | Node::Read(_) | Node::MakeClosure { .. } => vec![],
             Node::Arith(_, a, b) => vec![&**a, &**b],
-            Node::If { a, b, then, els, .. } => vec![&**a, &**b, &**then, &**els],
+            Node::If { cond, then, els } => vec![&**cond, &**then, &**els],
             Node::SelfCall { args, .. } | Node::CallKnown { args, .. } => args.iter().collect(),
             Node::CallUnknown { callee, args } => std::iter::once(&**callee).chain(args).collect(),
         }
@@ -83,7 +83,7 @@ impl Node {
         match self {
             Node::Lit(_) | Node::Read(_) | Node::MakeClosure { .. } => vec![],
             Node::Arith(_, a, b) => vec![&mut **a, &mut **b],
-            Node::If { a, b, then, els, .. } => vec![&mut **a, &mut **b, &mut **then, &mut **els],
+            Node::If { cond, then, els } => vec![&mut **cond, &mut **then, &mut **els],
             Node::SelfCall { args, .. } | Node::CallKnown { args, .. } => args.iter_mut().collect(),
             Node::CallUnknown { callee, args } => std::iter::once(&mut **callee).chain(args.iter_mut()).collect(),
         }
@@ -230,16 +230,7 @@ fn check_node(m: &Module, f: &Func, n: &Node, callee_arities: &mut HashMap<Read,
     match n {
         Node::Lit(_) => {}
         Node::Read(r) => check_read(f, *r)?,
-        Node::Arith(op, ..) => {
-            if is_comparison(*op) {
-                return Err(format!("{op:?} used as arithmetic"));
-            }
-        }
-        Node::If { cmp, .. } => {
-            if !is_comparison(*cmp) {
-                return Err(format!("{cmp:?} used as a condition"));
-            }
-        }
+        Node::Arith(..) | Node::If { .. } => {}
         Node::SelfCall { args } => {
             if !f.is_rec {
                 return Err("a self-call in a non-recursive function".into());
@@ -299,9 +290,7 @@ pub(crate) mod fixtures {
                 is_rec: true,
                 env_len: 0,
                 body: Node::If {
-                    cmp: PrimOp::Le,
-                    a: b(p0()),
-                    b: b(Node::Lit(1)),
+                    cond: b(Node::Arith(PrimOp::Le, b(p0()), b(Node::Lit(1)))),
                     then: b(Node::Lit(1)),
                     els: b(Node::Arith(
                         PrimOp::Mul,
@@ -408,10 +397,9 @@ mod tests {
     }
 
     #[test]
-    fn a_comparison_is_not_arithmetic_and_arithmetic_is_not_a_condition() {
-        rejects(&with_entry(Node::Arith(PrimOp::Lt, lit(1), lit(2)), 0, false), "used as arithmetic");
-        let bad_if = Node::If { cmp: PrimOp::Add, a: lit(1), b: lit(2), then: lit(3), els: lit(4) };
-        rejects(&with_entry(bad_if, 0, false), "used as a condition");
+    fn a_comparison_is_arithmetic_and_any_word_is_a_condition() {
+        check(&with_entry(Node::Arith(PrimOp::Lt, lit(1), lit(2)), 0, false)).unwrap();
+        check(&with_entry(Node::If { cond: lit(1), then: lit(3), els: lit(4) }, 0, false)).unwrap();
     }
 
     #[test]
@@ -421,7 +409,7 @@ mod tests {
         rejects(&with_entry(Node::SelfCall { args: vec![] }, 1, true), "0 of 1");
         check(&with_entry(Node::Arith(PrimOp::Add, Box::new(call()), lit(1)), 1, true)).unwrap();
         check(&with_entry(call(), 1, true)).unwrap();
-        let in_branch = Node::If { cmp: PrimOp::Lt, a: lit(0), b: lit(1), then: Box::new(call()), els: lit(2) };
+        let in_branch = Node::If { cond: Box::new(Node::Arith(PrimOp::Lt, lit(0), lit(1))), then: Box::new(call()), els: lit(2) };
         check(&with_entry(in_branch, 1, true)).unwrap();
     }
 

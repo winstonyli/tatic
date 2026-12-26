@@ -88,10 +88,8 @@ impl Decompiler<'_, '_> {
                 let b = self.node(f, env, b)?;
                 self.s.prim(*op, a, b)
             }
-            Node::If { cmp, a, b, then, els } => {
-                let a = self.node(f, env, a)?;
-                let b = self.node(f, env, b)?;
-                let c = self.s.prim(*cmp, a, b);
+            Node::If { cond, then, els } => {
+                let c = self.node(f, env, cond)?;
                 let t = self.node(f, env, then)?;
                 let e = self.node(f, env, els)?;
                 self.s.if_(c, t, e)

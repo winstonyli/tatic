@@ -48,6 +48,9 @@
     i64.const 0
     local.get 0
     i64.lt_s
+    i64.extend_i32_u
+    i64.const 0
+    i64.ne
     if (result i64)
       i32.const 16
       call $alloc

@@ -37,7 +37,7 @@ impl Machine<'_> {
     /// `op args..`, guarded when `guard` is given: `pick (dom args..) (k ..) z`. A memory class applies the operator
     /// to the marks `Mem al nx ld st`, the words and the memory `mu`; `Mem11` answers `(word, memory)`, whose parts it
     /// splits, `Mem20` answers the memory. The only place a row's meaning is applied to popped words: the machine's
-    /// `bin`, `cmp`, `un` and memory constructors and the source reading's `Prim`, `If` comparator and `Apply` guard all
+    /// `bin`, `un` and memory constructors and the source reading's `Op` and `Apply` guard all
     /// call it.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn apply_row(
@@ -87,11 +87,10 @@ enum Ctor {
 
 /// The one list the constructor order is read from (`ctor_ty`, `interp`, `seq_step`, the count). Only `Word` takes the
 /// row's domain circuit after its operator (`ctor_ty`).
-fn ctor_list() -> [Ctor; 11] {
+fn ctor_list() -> [Ctor; 10] {
     [
         Ctor::Leaf(Class::Const),
         Ctor::Leaf(Class::Word),
-        Ctor::Leaf(Class::Bit),
         Ctor::Leaf(Class::Unary),
         Ctor::Leaf(Class::Mem11),
         Ctor::Leaf(Class::Mem20),
@@ -147,8 +146,8 @@ impl Machine<'_> {
     pub fn v(&self) -> Expr {
         bv_ty(self.n)
     }
-    pub(super) fn word(&self, k: K) -> Expr {
-        bv_ty(if k == K::W { self.n } else { 1 })
+    pub(super) fn word(&self, _k: K) -> Expr {
+        bv_ty(self.n)
     }
     /// The stack type `ks` (top first) over the base `base`.
     pub fn sty(&self, c: &Cx, ks: &[K], base: At) -> Expr {
@@ -253,16 +252,15 @@ impl Machine<'_> {
         c.pi(sort(2), |c, a_at| {
             let fa = |e: Expr| app(c.at(f), e);
             let a = c.at(a_at);
-            let (va, vva, v1a) = (prod(v, a), prod(v, prod(v, a)), prod(v1, a));
+            let (va, vva) = (prod(v, a), prod(v, prod(v, a)));
             match k {
                 Ctor::Leaf(Class::Const) => arrow(self.operand_ty(), arrow(fa(va), fa(a))),
                 Ctor::Leaf(Class::Word) => arrow(arrow(v, arrow(v, v)), arrow(arrow(v, arrow(v, v1)), arrow(fa(va), fa(vva)))),
-                Ctor::Leaf(Class::Bit) => arrow(arrow(v, arrow(v, v1)), arrow(fa(v1a), fa(vva))),
                 Ctor::Leaf(Class::Unary) => arrow(arrow(v, v), arrow(fa(va), fa(va))),
                 // a memory row's operator is closed over the memory (`mem_op_ty`), so these types take no mark
                 Ctor::Leaf(Class::Mem11) => arrow(self.mem_op_ty(1, true), arrow(fa(va), fa(va))),
                 Ctor::Leaf(Class::Mem20) => arrow(self.mem_op_ty(2, false), arrow(fa(a), fa(vva))),
-                Ctor::If => arrow(fa(a), arrow(fa(a), fa(v1a))),
+                Ctor::If => arrow(fa(a), arrow(fa(a), fa(va))),
                 Ctor::Leaf(Class::Set) => arrow(self.setter_ty(), arrow(fa(a), fa(va))),
                 Ctor::Br => arrow(fa(va), fa(a)),
                 // `Pi S. (S -> Fr x A) -> V -> F (V, A) -> F S`: the arguments over `A` are `S`, the callee's index
@@ -489,7 +487,6 @@ impl Machine<'_> {
             })
         };
         let bin = binop(c, Class::Word, v, true);
-        let cmp = binop(c, Class::Bit, v1, false);
         // a 1-to-1 row pops `x` and pushes `op x`, with no domain and no guard
         let un = shape(c, &[arrow(v, v)], &|a| prod(v, a), &|a| prod(v, a), &|c, a, ops, rest, fr, st, mu| {
             w.split(c, r, v, a, st, |c, x, s| {
@@ -530,13 +527,14 @@ impl Machine<'_> {
                 let ga = w.g(c, r, mk, c.at(a));
                 c.lam(ga, |c, el| {
                     c.lam(fr_ty, |c, fr| {
-                        c.lam(prod(v1, c.at(a)), |c, st| {
+                        c.lam(prod(v, c.at(a)), |c, st| {
                             let m = w.mem(c, mk);
                             c.lam(m, |c, mu| {
-                                w.split(c, r, v1, a, st, |c, b, s| {
+                                w.split(c, r, v, a, st, |c, b, s| {
                                     let (fr, s, mu) = (c.at(fr), c.at(s), c.at(mu));
                                     let (x, y) = (app3(c.at(th), fr.clone(), s.clone(), mu.clone()), app3(c.at(el), fr, s, mu));
-                                    pick(c, c.at(b), x, y)
+                                    // the word is tested nonzero (`nonzero`): the `i64.const 0`, `i64.ne` before `if`
+                                    pick(c, app(constant_n(nonzero, w.n), c.at(b)), x, y)
                                 })
                             })
                         })
@@ -637,7 +635,6 @@ impl Machine<'_> {
         let built = [
             (Ctor::Leaf(Class::Const), konst),
             (Ctor::Leaf(Class::Word), bin),
-            (Ctor::Leaf(Class::Bit), cmp),
             (Ctor::Leaf(Class::Unary), un),
             (Ctor::Leaf(Class::Mem11), mem11),
             (Ctor::Leaf(Class::Mem20), mem20),
@@ -681,10 +678,10 @@ impl Machine<'_> {
 mod tests {
     use super::*;
 
-    /// One leaf constructor per row class (`Const`, `Word`, `Bit`, `Unary`, `Mem11`, `Mem20`, `Set`) and the four
+    /// One leaf constructor per row class (`Const`, `Word`, `Unary`, `Mem11`, `Mem20`, `Set`) and the four
     /// structural ones (`If`, `Call`, `CallIndirect`, `Br`).
     #[test]
-    fn ctor_list_has_the_eleven_constructors() {
-        assert_eq!(ctor_list().len(), 11);
+    fn ctor_list_has_the_ten_constructors() {
+        assert_eq!(ctor_list().len(), 10);
     }
 }

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Bit operators: an operator is a row, and a comparison answers a word

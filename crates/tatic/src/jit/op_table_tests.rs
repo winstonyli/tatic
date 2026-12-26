@@ -15,11 +15,10 @@ use std::time::Instant;
 
 use tatic_kernel::{app2, def_eq};
 use tatic_wasm::encoding::{constant_n, dom_true, lit, Cx};
-use tatic_wasm::machine::{Class, Machine, Row, Table, K};
+use tatic_wasm::machine::{Class, Machine, Row, Table};
 use tatic_wasm::ops::Dom;
 
 use crate::jit::compile::try_compile;
-use crate::jit::shape::is_comparison;
 use crate::lang::eval::{apply_term, EvalError};
 use crate::lang::term::{PrimOp, TermStore};
 
@@ -41,17 +40,10 @@ fn sign_extend(n: usize, v: u64) -> i64 {
     ((v << (64 - n)) as i64) >> (64 - n)
 }
 
-/// `\a b. a OP b` for a word row, `\a b. if a OP b then 1 else 0` for a bit row.
-fn source(s: &mut TermStore, p: PrimOp, kind: K) -> crate::lang::term::Hash {
+/// `\a b. a OP b`.
+fn source(s: &mut TermStore, p: PrimOp) -> crate::lang::term::Hash {
     let (a, b) = (s.var(1), s.var(0));
-    let e = s.prim(p, a, b);
-    let body = match kind {
-        K::W => e,
-        K::B => {
-            let (one, zero) = (s.lit(1), s.lit(0));
-            s.if_(e, one, zero)
-        }
-    };
+    let body = s.prim(p, a, b);
     let inner = s.abs(body);
     s.abs(inner)
 }
@@ -66,8 +58,7 @@ fn agree(t: &Table, n: usize, pairs: &dyn Fn() -> Box<dyn Iterator<Item = (u64, 
         let o = t.row(p.name()).expect("every source operator has a row");
         let start = Instant::now();
         let mut s = TermStore::new();
-        let pushed = o.class.push().expect("a source operator's row pushes its result");
-        let h = source(&mut s, p, pushed);
+        let h = source(&mut s, p);
         let frag = try_compile(&s, h).unwrap_or_else(|| panic!("{p:?}: source should compile"));
         let bytes = wat::parse_str(&frag.wat()).expect("lowered WAT parses");
         let module = wasmtime::Module::new(&engine, &bytes).expect("lowered WAT validates");
@@ -97,7 +88,7 @@ fn agree(t: &Table, n: usize, pairs: &dyn Fn() -> Box<dyn Iterator<Item = (u64, 
         let start = Instant::now();
         let dom = constant_n(r.dom.circuit, n);
         let term = r.value.map(|_| circuit(t, r, n));
-        let out_w = if r.class == Class::Bit { 1 } else { n };
+        let out_w = n;
         for (x, y) in pairs() {
             let (x, y) = (mask(n, x), mask(n, y));
             let v = r.value.map(|f| f(n, sign_extend(n, x), sign_extend(n, y)));
@@ -115,25 +106,24 @@ fn agree(t: &Table, n: usize, pairs: &dyn Fn() -> Box<dyn Iterator<Item = (u64, 
 }
 
 /// Every source operator has a row, `PrimOp::row` is the row its name finds (`ALL` is in discriminant order, which the
-/// index relies on), and `is_comparison` is the Bit class.
+/// index relies on).
 #[test]
 fn every_prim_op_with_a_row_names_it() {
     for (i, p) in PrimOp::ALL.into_iter().enumerate() {
         assert_eq!(p as usize, i, "{p:?}");
         let row = tatic_wasm::wasm::table().row(p.name()).expect("every source operator has a row");
         assert_eq!(p.row() as *const Row, row as *const Row, "{p:?}");
-        assert_eq!(is_comparison(p), row.class == Class::Bit, "{p:?}");
     }
 }
 
-/// A row has a value on `i64` operands exactly when it is 2-to-1 (`Word` or `Bit`): eval runs every source operator
+/// A row has a value on `i64` operands exactly when it is 2-to-1 (a `Word` row): eval runs every source operator
 /// through it.
 #[test]
 fn a_row_has_a_value_exactly_when_it_is_two_to_one() {
     let t = tatic_wasm::wasm::table();
     for name in t.names() {
         let r = t.row(name).expect("a listed row");
-        assert_eq!(r.value.is_some(), matches!(r.class, Class::Word | Class::Bit), "{name}");
+        assert_eq!(r.value.is_some(), matches!(r.class, Class::Word), "{name}");
     }
 }
 

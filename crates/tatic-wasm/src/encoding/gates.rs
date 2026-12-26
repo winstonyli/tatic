@@ -199,6 +199,28 @@ pub fn eq_bit(n: usize) -> Expr {
     let body = app(var(0), app2(eq_bv(n), var(3), var(2)));
     lam(bv_ty(n), lam(bv_ty(n), lam(sort(1), lam(karrow(1), body))))
 }
+/// A comparison `bit : V -> V -> Bv_1` as a word: its one-bit result zero-extended to `n` bits (`lt_word`'s shape).
+fn zext_cmp(n: usize, bit: Expr) -> Expr {
+    let zext = lam(bool0(), apps(var(1), std::iter::once(var(0)).chain((1..n).map(|_| f())).collect()));
+    lam(bv_ty(n), lam(bv_ty(n), lam(sort(1), lam(karrow(n), app2(app2(bit, var(3), var(2)), var(1), zext)))))
+}
+/// Signed `a < b` on words (0 or 1).
+pub fn lt_s_word(n: usize) -> Expr {
+    zext_cmp(n, lt_s(n))
+}
+/// Signed `a <= b` on words (0 or 1).
+pub fn le_s_word(n: usize) -> Expr {
+    zext_cmp(n, le_s(n))
+}
+/// `a == b` on words (0 or 1).
+pub fn eq_word(n: usize) -> Expr {
+    zext_cmp(n, eq_bit(n))
+}
+/// `x != 0` as a one-bit word: `\x C k. k (not (eq_bv x 0))`; what an `if` tests of the word it pops.
+pub fn nonzero(n: usize) -> Expr {
+    let body = app(var(0), not_(app2(eq_bv(n), var(2), lit(n, 0))));
+    lam(bv_ty(n), lam(sort(1), lam(karrow(1), body)))
+}
 /// `y != 0` as a one-bit word: `\x y C k. k (not (eq_bv y 0))`.
 pub fn nonzero_second(n: usize) -> Expr {
     let body = app(var(0), not_(app2(eq_bv(n), var(2), lit(n, 0))));

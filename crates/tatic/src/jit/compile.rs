@@ -35,8 +35,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use hashbrown::HashMap;
 
 use crate::jit::ir;
-use crate::jit::shape::{Shape, Why, classify, ensure, is_comparison, local_index, peel_at};
-use crate::lang::term::{Hash, Term, TermStore};
+use crate::jit::shape::{Shape, Why, classify, ensure, local_index, peel_at};
+use crate::lang::term::{Hash, TermStore};
 use crate::gate::reach::{self, Positions, Reach};
 use tatic_wasm::machine::{Dispatch, Entry};
 use tatic_wasm::print::{print_func, print_tables};
@@ -168,8 +168,8 @@ impl<'a> Combinators<'a> {
 }
 
 /// `build_unchecked` at the positions and the nesting of the gate's reading (`reach::closures`, run first): the IR of `h`
-/// (see `ir.rs`), or the cause (`shape.rs#Why`) where the reading or the fragment does not take the term: the reading's
-/// first, then the two shapes only the builder refuses (a comparison as a value, an `If` on no comparison). Each
+/// (see `ir.rs`), or the cause (`shape.rs#Why`) where the reading or the fragment does not take the term, the reading's
+/// cause first. Each
 /// closure call has its own form (`Reach::nested`): one argument at a time, or all at once where its head's class
 /// holds a closure of two or more parameters; a hop that meets another width is declined, for
 /// `compile_specialised`'s `Rec` expansion to try.
@@ -262,18 +262,11 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Result<ir::Node
     use ir::Node;
     Ok(match classify(ctx.store, h, ctx.arity, ctx.self_idx) {
         Shape::If(c, t, e) => {
-            // The condition must be a direct comparison, a source op that
-            // `PrimOp::name` maps to a bit-result row.
-            let Term::Prim(cmp, a, b) = ctx.store.resolve(c) else { return Err(Why::Cond) };
-            let (cmp, a, b) = (*cmp, *a, *b);
-            if !is_comparison(cmp) {
-                return Err(Why::Cond);
-            }
-            let a = build_node(ctx, reg, a)?;
-            let b = build_node(ctx, reg, b)?;
+            // any condition the reading takes: the word is tested nonzero
+            let cond = build_node(ctx, reg, c)?;
             let then = build_node(ctx, reg, t)?;
             let els = build_node(ctx, reg, e)?;
-            Node::If { cmp, a: Box::new(a), b: Box::new(b), then: Box::new(then), els: Box::new(els) }
+            Node::If { cond: Box::new(cond), then: Box::new(then), els: Box::new(els) }
         }
         Shape::SelfCall(args) => Node::SelfCall { args: build_args(ctx, reg, &args)? },
         Shape::VarCall { var, args, .. } => {
@@ -306,9 +299,6 @@ fn build_node(ctx: &BuildCtx, reg: &mut Combinators, h: Hash) -> Result<ir::Node
         Shape::Var(i) => Node::Read(build_read(ctx, i)?),
         Shape::Lit(n) => Node::Lit(n),
         Shape::Prim(op, a, b) => {
-            if is_comparison(op) {
-                return Err(Why::CmpValue); // a comparison is only legal as an `If` condition
-            }
             let a = build_node(ctx, reg, a)?;
             let b = build_node(ctx, reg, b)?;
             Node::Arith(op, Box::new(a), Box::new(b))

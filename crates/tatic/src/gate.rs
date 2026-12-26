@@ -24,7 +24,7 @@ use tatic_wasm::machine::{shape_check, visit_ins, Class, Dispatch, EnvAccess, En
 use tatic_wasm::print::{header_text, FOOTER};
 
 use crate::jit::compile::{CompiledFragment, Item};
-use crate::jit::shape::{classify, ensure, is_comparison, peel_at, Shape, Why};
+use crate::jit::shape::{classify, ensure, peel_at, Shape, Why};
 use crate::lang::term::{Hash, TermStore};
 
 pub(crate) mod reach;
@@ -175,16 +175,13 @@ fn parse<'t>(rd: &Reading<'_, 't>, h: Hash) -> Result<Src<'t>, Why> {
         hs.into_iter().map(|a| parse(rd, a)).collect()
     };
     match classify(store, h, arity, rd.self_idx) {
-        Shape::If(c, t, e) => {
-            let Shape::Prim(p, a, b) = classify(store, c, arity, rd.self_idx) else { return Err(Why::Cond) };
-            // a condition that is no comparison is the term's; a comparison the table has no `Bit` row for is the table's
-            Src::cond(rd.table, p.name(), sub(a)?, sub(b)?, sub(t)?, sub(e)?).ok_or(if is_comparison(p) { Why::Row } else { Why::Cond })
-        }
+        // the condition is any word, tested nonzero
+        Shape::If(c, t, e) => Ok(Src::If(Box::new(sub(c)?), Box::new(sub(t)?), Box::new(sub(e)?))),
         Shape::Var(i) => read_var(rd, i),
         Shape::Lit(v) => Ok(Src::Lit((v as u64 as u128) & low_bits(N))),
         Shape::Prim(p, a, b) => {
             let row = rd.table.row(p.name()).ok_or(Why::Row)?;
-            ensure(row.class == Class::Word, if is_comparison(p) { Why::CmpValue } else { Why::Row })?;
+            ensure(row.class == Class::Word, Why::Row)?;
             Src::op(rd.table, p.name(), 0, vec![sub(a)?, sub(b)?]).ok_or(Why::Row)
         }
         // a self call passes its own env words, the slots before its parameters, then its arguments

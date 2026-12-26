@@ -305,7 +305,7 @@ fn census_subject(i: usize) -> Option<(TermStore, Hash, CompiledFragment)> {
     Some((c.term.0, c.term.1, c.frag))
 }
 
-/// For each Word and Bit row `r` of the wasm table that has a source operator (not `shl`, `shr_u`, `or`), plus `lt_u`: `r` replaced by another row of its class in a covered term that
+/// For each Word row `r` of the wasm table that has a source operator (not `shl`, `shr_u`, `or`), plus `lt_u`: `r` replaced by another row of its group (the comparisons, or the rest) in a covered term that
 /// holds it is `Rejected`, forged too. The carriers are pinned census terms (checked here to hold `r` and be `Accepted`),
 /// not "the first covered term that holds `r`": that rule picks `redundant_arithmetic_recursion` for `add`, whose
 /// `x + 0` swapped to `x - 0` is the same function, which the gate neither accepts nor refuses within minutes (PARKED.md,
@@ -323,11 +323,12 @@ fn every_row_has_an_operator_swap_mutant() {
         assert!(crate::lang::term::PrimOp::ALL.iter().all(|p| p.name() != r), "{r} has a PrimOp now: give it a carrier");
     }
     let rows: Vec<&str> =
-        t.names().into_iter().filter(|n| matches!(t.row(n).unwrap().class, Class::Word | Class::Bit) && !uncarried.contains(n)).collect();
+        t.names().into_iter().filter(|n| matches!(t.row(n).unwrap().class, Class::Word) && !uncarried.contains(n)).collect();
     assert_eq!(rows, ["add", "sub", "mul", "div", "mod", "lt", "le", "eq", "lt_u"], "no row built before is skipped");
+    // comparisons are Word rows too: the swap pairs stay within the comparisons and within the rest, by name
+    let is_cmp = |n: &str| matches!(n, "lt" | "le" | "eq" | "lt_u");
     let next = |r: &str| {
-        let class = t.row(r).unwrap().class;
-        let same: Vec<&str> = rows.iter().copied().filter(|n| t.row(n).unwrap().class == class).collect();
+        let same: Vec<&str> = rows.iter().copied().filter(|n| is_cmp(n) == is_cmp(r)).collect();
         same[(same.iter().position(|n| *n == r).unwrap() + 1) % same.len()]
     };
     let carrier = |r: &str| -> Option<&'static str> {

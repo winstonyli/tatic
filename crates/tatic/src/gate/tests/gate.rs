@@ -528,8 +528,10 @@ fn covered_code_with_an_unreadable_line_or_ill_formed_is_rejected_and_not_instal
     let p = body_pos(&frag);
     let code = frag.records()[p].expect("the body's record").code.clone();
     let unreadable = [code.clone(), vec![Ins::row("nop")]].concat();
-    let short = code[..code.len() - 1].to_vec();
-    for (what, bad) in [("an unknown row", unreadable), ("a dropped last instruction", short)] {
+    // the first, not the last: without its last instruction, the `if`, the body is well formed (it returns the
+    // comparison's word)
+    let short = code[1..].to_vec();
+    for (what, bad) in [("an unknown row", unreadable), ("the first instruction dropped", short)] {
         let f = with_record(compiled(&factorial).2, p, |e| tatic_wasm::machine::Entry { code: bad, ..e });
         let v = gate(tatic_wasm::wasm::table(), &s, h, &f);
         assert!(matches!(v, Verdict::Rejected(Layer::Shape, _)), "{what}: {v:?}");

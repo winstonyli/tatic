@@ -32,8 +32,7 @@ fn params(t: &Ty) -> Vec<Ty> {
 
 type Scope = Vec<(String, Ty)>;
 
-/// Of 100 value operators, how many are comparisons: kept rare, since a comparison as a value is outside the compiled
-/// fragment (`PARKED.md`) and would hide every other cause behind it.
+/// Of 100 value operators, how many are comparisons: kept at 2 so that the family's pinned draws do not move.
 const CMP_PERCENT: u32 = 2;
 
 struct Family<'a> {

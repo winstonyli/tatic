@@ -92,7 +92,11 @@ What counts as "a theorem covering every input" (reported by `JitEngine::is_kern
   - the operator table: each `Op` row's kernel term against its WAT
     mnemonic, and the one `PrimOp -> Op` map both sides read, so the gate
     cannot see a wrong row (guard: `jit/op_table_tests.rs`, against eval
-    and wasmtime; n = 8 exhaustive is an ignored test);
+    and wasmtime; n = 8 exhaustive is an ignored test). Two printed forms are trusted with it: a compare followed by
+    `i64.extend_i32_u` is the comparison's 0/1 word (`jit/op_table_tests.rs` runs `lt`, `le` and `eq` in wasmtime; `lt_u` has
+    no source operator and its printed form no guard), and `i64.const 0`, `i64.ne`, `if` takes the first
+    arm unless the word is zero (guard: `jit/compile/tests.rs#any_word_is_a_condition_and_a_comparison_is_a_value`, in
+    wasmtime against eval);
   - the meanings of `alloc`, `load` and `store` over the abstract memory, and that wasm's memory with `$alloc` is one
     instance of `Mem al nx ld st` (`al` the bump pointer, `nx` the memory after the bump, `ld` and `st` the `i64` cell
     at wasm's own effective address `a + off`; guard: `jit/op_table_tests.rs#memory_rows_agree_with_wasmtime_on_alloc`,

@@ -43,7 +43,7 @@ pub fn print_func(table: &Table, tables: &[Dispatch], pos: usize, entry_pos: usi
     out.push_str("  )\n");
 }
 
-/// Appends `code`'s lines to `out`, each indented `depth` spaces: a row as its `line`, `If` flat (`if (result i64)` / `else` / `end`) with
+/// Appends `code`'s lines to `out`, each indented `depth` spaces: a row as its `line`, `If` flat (`i64.const 0` / `i64.ne` / `if (result i64)` / `else` / `end`: the popped word is tested nonzero) with
 /// its arms at +2, `Br` as `br $top`. A `Call(j)` prints `call`, in every position; `entry_pos` is the position printed `$f`. A
 /// `CallIndirect(t)` prints `call_indirect $t{t}` with the inline type use of `tables[t].width` (the environment pointer,
 /// then the arguments); `t` must index `tables`.
@@ -57,9 +57,15 @@ pub fn print_body(table: &Table, tables: &[Dispatch], code: &[Ins], depth: usize
         match ins {
             Ins::Row { name, operand } => {
                 let row = table.row(name).unwrap_or_else(|| panic!("print_body: no row {name:?}"));
-                line(out, &(row.line)(*operand))
+                // a comparison row prints two instructions, one per line
+                for l in (row.line)(*operand).split('\n') {
+                    line(out, l)
+                }
             }
             Ins::If(t, e) => {
+                // the word it pops is tested nonzero
+                line(out, "i64.const 0");
+                line(out, "i64.ne");
                 line(out, "if (result i64)");
                 print_body(table, tables, t, depth + 2, entry_pos, out);
                 line(out, "else");
@@ -96,6 +102,9 @@ fn print_body_shapes() {
     i64.const 0
     i64.const 1
     i64.lt_s
+    i64.extend_i32_u
+    i64.const 0
+    i64.ne
     if (result i64)
       i64.const 1
     else

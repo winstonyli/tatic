@@ -42,6 +42,33 @@ fn factorial_compiles_and_matches_interpreter() {
     }
 }
 
+/// `if` takes its first arm on any word but 0, and a comparison's answer is the word 0 or 1, usable in arithmetic.
+#[test]
+fn any_word_is_a_condition_and_a_comparison_is_a_value() {
+    const WORDS: [i64; 5] = [0, 1, -1, 1 << 32, i64::MIN];
+    let mut s = TermStore::new();
+    let pick = source(&mut s, "(lam (x) (if x 10 20))");
+    let frag = try_compile(&s, pick).expect("a word is a condition");
+    let (mut store, instance) = instantiate(&frag.wat());
+    let func = instance.get_typed_func::<i64, i64>(&mut store, "f").unwrap();
+    for (x, want) in WORDS.into_iter().zip([20, 10, 10, 10, 10]) {
+        assert_eq!(func.call(&mut store, x).unwrap(), want, "(if {x} 10 20)");
+        assert_eq!(apply_term(&s, pick, &[x]).unwrap(), want, "eval of (if {x} 10 20)");
+    }
+
+    let mask = source(&mut s, "(lam (x y) (sub 0 (lt x y)))");
+    let frag = try_compile(&s, mask).expect("a comparison is a value");
+    let (mut store, instance) = instantiate(&frag.wat());
+    let func = instance.get_typed_func::<(i64, i64), i64>(&mut store, "f").unwrap();
+    for x in WORDS {
+        for y in WORDS {
+            let got = func.call(&mut store, (x, y)).unwrap();
+            assert_eq!(got, apply_term(&s, mask, &[x, y]).unwrap(), "(sub 0 (lt {x} {y}))");
+            assert_eq!(got, if x < y { -1 } else { 0 }, "(sub 0 (lt {x} {y}))");
+        }
+    }
+}
+
 #[test]
 fn gcd_two_arg_tail_recursion_compiles() {
     let mut s = TermStore::new();
@@ -890,7 +917,7 @@ fn a_generated_term_calling_a_known_lambda_short_of_its_chain_compiles_expanded(
 #[test]
 fn the_furthest_decline_is_reported_and_of_two_as_far_the_earlier() {
     use crate::jit::shape::Why;
-    let (a, b) = (Decline::Outside(Why::OwnName), Decline::Outside(Why::CmpValue));
+    let (a, b) = (Decline::Outside(Why::OwnName), Decline::Outside(Why::Kind));
     assert_eq!(Decline::TooLarge.further(a).further(b), a);
     assert_eq!(a.further(Decline::TableCap).further(b), Decline::TableCap);
     assert_eq!(Decline::Bug.further(a), Decline::Bug);
