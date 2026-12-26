@@ -1,0 +1,183 @@
+--- a/crates/tatic/src/jit/probe_tests.rs
++++ b/crates/tatic/src/jit/probe_tests.rs
+@@ -1213,3 +1213,180 @@
+         }
+     });
+ }
++
++/// Whether the CPU lets user code read its cycle counters (`rdpru`, AMD).
++#[allow(unused_unsafe)]
++fn pru_ok() -> bool { unsafe { core::arch::x86_64::__cpuid(0x8000_0008).ebx & 0x10 != 0 } }
++/// The core's counter of the cycles it has run (`which` 1, APERF) or of reference cycles while it ran (0, MPERF).
++#[inline(always)]
++fn pru(which: u32) -> u64 { let (lo, hi): (u32, u32); unsafe { core::arch::asm!("rdpru", in("ecx") which, out("eax") lo, out("edx") hi, options(nomem, nostack)) }; (hi as u64) << 32 | lo as u64 }
++/// n a: whether the cycle counters read from user mode (lines "N a ...").
++#[test] fn zz_n_a_pru() {
++    eprintln!("N a: cpuid says rdpru: {}", pru_ok());
++    if !pru_ok() { return }
++    pin(std::env::var("F_CPUS").unwrap_or("8,9,10".into()).split(',').next().unwrap().parse().unwrap());
++    for _ in 0..5 {
++        let (a0, m0, c0, t) = (pru(1), pru(0), tsc(), std::time::Instant::now());
++        while t.elapsed().as_millis() < 100 {}
++        let (a1, m1, c1) = (pru(1), pru(0), tsc());
++        let w: Vec<(u64, u64)> = (0..5).map(|_| { let (a, c) = (pru(1), tsc()); std::hint::black_box(work(2000)); (pru(1) - a, tsc() - c) }).collect();
++        eprintln!("N a: over 100 ms: cycles {}, reference {}, clock ticks {}; cycles a reference {:.4}, reference a tick {:.4}; the work (cycles, ticks) {:?}", a1 - a0, m1 - m0, c1 - c0, (a1 - a0) as f64 / (m1 - m0) as f64, (m1 - m0) as f64 / (c1 - c0) as f64, w);
++    }
++}
++
++#[cfg(windows)]
++unsafe extern "system" { fn QueryIdleProcessorCycleTime(len: *mut u32, out: *mut u64) -> i32; }
++/// The clock ticks each CPU's idle thread has run, by CPU.
++#[cfg(windows)]
++fn idle_ticks() -> [u64; 64] { let mut v = [0u64; 64]; let mut n = 512u32; unsafe { QueryIdleProcessorCycleTime(&mut n, v.as_mut_ptr()) }; v }
++#[cfg(not(windows))]
++fn idle_ticks() -> [u64; 64] { [0; 64] }
++#[cfg(windows)]
++#[link(name = "powrprof")]
++unsafe extern "system" { fn CallNtPowerInformation(level: i32, inp: *const u8, n_in: u32, out: *mut u32, n_out: u32) -> i32; }
++/// Windows's own figure for CPU `c`: (its current MHz, its greatest, its limit).
++#[cfg(windows)]
++fn win_mhz(c: u32) -> (u32, u32, u32) { let mut v = [0u32; 6 * 64]; unsafe { CallNtPowerInformation(11, std::ptr::null(), 0, v.as_mut_ptr(), 6 * 64 * 4) }; let k = c as usize * 6; (v[k + 2], v[k + 1], v[k + 3]) }
++#[cfg(not(windows))]
++fn win_mhz(_: u32) -> (u32, u32, u32) { (0, 0, 0) }
++/// One piece of the fixed work: its clock ticks and the cycles the core ran.
++#[inline(always)]
++fn work_both() -> (u64, u64) { let (a, c) = (pru(1), tsc()); std::hint::black_box(work(2000)); let t = tsc() - c; (t, pru(1) - a) }
++fn mid(v: &mut Vec<u64>) -> f64 { if v.is_empty() { return f64::NAN } v.sort_unstable(); v[(v.len() - 1) / 2] as f64 }
++fn avg(v: &[u64]) -> f64 { if v.is_empty() { f64::NAN } else { v.iter().sum::<u64>() as f64 / v.len() as f64 } }
++/// n b: the cases of m with the core's own cycle counter read beside the clock (lines "N b ..."). Each probe and each piece of fixed work is counted in clock ticks and in cycles the core ran; each case also gives the core's speed (cycles a reference cycle), how busy the core's other CPU and the neighbour's CPU were, and the fixed work by time since the case began.
++#[test] fn zz_n_b_cycles() {
++    big(|| {
++        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
++        if !pru_ok() { eprintln!("N b: no rdpru"); return }
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (base, start) = (b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64));
++        let cpus: Vec<u32> = std::env::var("F_CPUS").unwrap_or("8,9,10".into()).split(',').map(|x| x.parse().unwrap()).collect();
++        let (me, sib, other) = (cpus[0], cpus[1], cpus[2]);
++        let ok = pin(me);
++        let mut ts = [0u64; 257];
++        for _ in 0..2000 { std::hint::black_box(chase_each(base, start, &mut ts)); std::hint::black_box(chase(base, start)); std::hint::black_box(work_both()); }
++        const EDGES: [f64; 12] = [0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0, 128.0, 256.0, 512.0];
++        let ns = |t: f64| t * 1000.0 / tpu;
++        eprintln!("N b: {tpu:.1} ticks a microsecond; the probe's thread pinned to CPU {me}: {ok}; neighbour = none or one thread on CPU {other} reading 64 MiB in order; per case, all spins then quiet ones: plain = the plain probe, outer = the timed probe between two outside clock reads, each as ns median/mean then cycles median/mean; inner = the timed probe's first clock read to its last, ns median; work = 2000 multiply-adds, ns/cycles (median of 9) before the case then after it, each = the same right after each probe, ns/cycles medians; then a line 'speed': cycles the core ran a reference cycle over the case, reference cycles a clock tick, the share of the case CPU {sib} (the core's other) and CPU {other} were not idle, Windows's own figure for the two CPUs' speed at the case's end, the case's length, and the work right after each probe by ms since the case began (under 0.25, 0.25-0.5, 0.5-1, 1-2, 2-4, 4-8, 8-16, 16-32, 32-64, 64-128, 128-256, 256-512, 512 or more) as ns, cycles and count");
++        for r in 0..3 {
++            for reader in if r % 2 == 0 { [false, true] } else { [true, false] } {
++                let (stop, ready, moved) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(!reader)), Arc::new(AtomicU64::new(0)));
++                let th = reader.then(|| stream(other, 64 << 20, stop.clone(), ready.clone(), moved.clone()));
++                let t0 = std::time::Instant::now();
++                while !ready.load(Relaxed) && t0.elapsed().as_secs() < 5 { std::hint::spin_loop() }
++                for (us, n) in [(0u64, 400), (1000, 800), (5000, 300)] {
++                    let idle0 = idle_ticks();
++                    let (a0, m0, c0) = (pru(1), pru(0), tsc());
++                    let speed = || { let (mut t, mut c): (Vec<u64>, Vec<u64>) = (0..9).map(|_| work_both()).unzip(); (ns(mid(&mut t)), mid(&mut c)) };
++                    let w0 = speed();
++                    // [all spins, quiet spins] of [plain ticks, plain cycles, outer ticks, outer cycles, inner ticks, work ticks, work cycles]
++                    let mut v: [[Vec<u64>; 7]; 2] = Default::default();
++                    let mut course: [[Vec<u64>; 2]; 13] = Default::default();
++                    for i in 0..n {
++                        for _ in 0..3 { std::hint::black_box(chase(base, start)); }
++                        let longest = if us == 0 { 0 } else { gap_kind(us, tpu, 0, base, start) };
++                        let quiet = (longest as f64) < 0.3 * tpu;
++                        let (a, c) = (pru(1), tsc());
++                        if i % 2 == 0 { std::hint::black_box(chase(base, start)); } else { std::hint::black_box(chase_each(base, start, &mut ts)); }
++                        let t = tsc() - c; let cy = pru(1) - a;
++                        let (wt, wc) = work_both();
++                        let k = if i % 2 == 0 { 0 } else { 2 };
++                        for w in 0..2 {
++                            if w == 1 && !quiet { continue }
++                            v[w][k].push(t); v[w][k + 1].push(cy); v[w][5].push(wt); v[w][6].push(wc);
++                            if k == 2 { v[w][4].push(ts[256] - ts[0]) }
++                        }
++                        let b = EDGES.iter().filter(|e| (tsc() - c0) as f64 / tpu / 1000.0 >= **e).count();
++                        course[b][0].push(wt); course[b][1].push(wc);
++                    }
++                    let w1 = speed();
++                    let (a1, m1, c1) = (pru(1), pru(0), tsc());
++                    let idle1 = idle_ticks();
++                    let (mz, mo) = (win_mhz(me), win_mhz(other));
++                    let busy = |c: u32| 100.0 * (1.0 - (idle1[c as usize] - idle0[c as usize]) as f64 / (c1 - c0) as f64);
++                    let name = if reader { "stream" } else { "none" };
++                    for (w, kind) in ["all", "quiet"].iter().enumerate() {
++                        let m: Vec<f64> = v[w].iter().map(|x| avg(x)).collect();
++                        let x = &mut v[w];
++                        eprintln!("N b round {r} neighbour {name} {us}us {kind}: plain {:.0}/{:.0} ns {:.0}/{:.0} cycles (n {}); outer {:.0}/{:.0} ns {:.0}/{:.0} cycles (n {}); inner {:.0}; work {:.0}/{:.0} then {:.0}/{:.0}, each {:.0}/{:.0}",
++                            ns(mid(&mut x[0])), ns(m[0]), mid(&mut x[1]), m[1], x[0].len(), ns(mid(&mut x[2])), ns(m[2]), mid(&mut x[3]), m[3], x[2].len(), ns(mid(&mut x[4])), w0.0, w0.1, w1.0, w1.1, ns(mid(&mut x[5])), mid(&mut x[6]));
++                    }
++                    let row = |k: usize, f: &dyn Fn(f64) -> f64, course: &mut [[Vec<u64>; 2]; 13]| course.iter_mut().map(|x| format!("{:.0}", f(mid(&mut x[k])))).collect::<Vec<_>>().join(" ");
++                    let counts = course.iter().map(|x| x[0].len().to_string()).collect::<Vec<_>>().join(" ");
++                    eprintln!("N b round {r} neighbour {name} {us}us speed: {:.4} cycles a reference cycle; {:.4} reference cycles a tick; CPU {sib} busy {:.1}%, CPU {other} busy {:.1}%; Windows gives CPU {me} {} MHz of {} (limit {}) and CPU {other} {} MHz; {:.1} ms; work ns [{}] cycles [{}] n [{}]",
++                        (a1 - a0) as f64 / (m1 - m0) as f64, (m1 - m0) as f64 / (c1 - c0) as f64, busy(sib), busy(other), mz.0, mz.1, mz.2, mo.0, (c1 - c0) as f64 / tpu / 1000.0, row(0, &ns, &mut course), row(1, &|x| x, &mut course), counts);
++                }
++                stop.store(true, Relaxed);
++                if let Some(th) = th { th.join().unwrap(); }
++            }
++        }
++    });
++}
++
++/// The twin of `work`: the same shape in other code.
++#[inline(never)]
++fn work2(n: u32) -> u64 { let mut x = std::hint::black_box(3u64); for _ in 0..n { x = x.wrapping_mul(2862933555777941757).wrapping_add(3037000493); } x }
++/// The spin of `gap_kind` with, every 100 microseconds: nothing (0), the fixed work run (1), its twin run (2), or 6 lines of the work's code read as data (3). Returns the longest step.
++fn gap_fill(us: u64, tpu: f64, fill: u8, code: *const u8) -> u64 {
++    let (ticks, every) = ((us as f64 * tpu) as u64, (100.0 * tpu) as u64);
++    let start = tsc();
++    let (mut prev, mut longest, mut last) = (start, 0u64, start);
++    loop {
++        let mut now = tsc();
++        longest = longest.max(now - prev);
++        if now - start >= ticks { return longest }
++        if fill != 0 && now - last >= every {
++            match fill { 1 => { std::hint::black_box(work(2000)); } 2 => { std::hint::black_box(work2(2000)); } _ => for k in 0..6usize { std::hint::black_box(unsafe { code.add(k * 64).read_volatile() }); } }
++            now = tsc(); last = now;
++        }
++        prev = now;
++    }
++}
++/// n c: whether the fixed work's cost after a gap is its own code being lost (lines "N c ..."). After no gap, or a 1 ms spin that every 100 microseconds does nothing, runs the work, runs its twin, or reads the work's code as data, the thread times the plain probe and the work twice back to back; spins alternate between the probe first and the work first.
++#[test] fn zz_n_c_code() {
++    big(|| {
++        use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::Relaxed};
++        let tpu = { let (t, c) = (std::time::Instant::now(), tsc()); while t.elapsed().as_millis() < 100 {} (tsc() - c) as f64 / t.elapsed().as_micros() as f64 };
++        let (_k1, b1) = region(false);
++        let (base, start) = (b1 as *const u8, lay(b1, |i| (1 << 20) + i * 64));
++        let cpus: Vec<u32> = std::env::var("F_CPUS").unwrap_or("8,9,10".into()).split(',').map(|x| x.parse().unwrap()).collect();
++        let (me, other) = (cpus[0], cpus[2]);
++        let ok = pin(me);
++        let at = |f: fn(u32) -> u64| f as usize;
++        let code = (at(work) & !63) as *const u8;
++        for _ in 0..2000 { std::hint::black_box(chase(base, start)); std::hint::black_box(work_ticks()); std::hint::black_box(work2(2000)); }
++        const FILLS: [&str; 5] = ["no gap", "plain", "work run", "twin run", "code read"];
++        eprintln!("N c: {tpu:.1} ticks a microsecond; the thread pinned to CPU {me}: {ok}; neighbour = none or one thread on CPU {other} reading 64 MiB in order; the work's code at {:#x}, its twin's at {:#x}, the gap's at {:#x}, this test's at {:#x}; gap = none, or 1 ms of spinning that every 100 microseconds does nothing (plain), runs the work, runs its twin, or reads 6 lines from the work's first as data; ns, median/mean: probe first = the plain probe then the work twice; work first = the work twice then the plain probe; quiet = spins with no step between clock reads over 0.3 microseconds", at(work), at(work2), gap_fill as usize, zz_n_c_code as usize);
++        for r in 0..3usize {
++            for reader in if r % 2 == 0 { [false, true] } else { [true, false] } {
++                let (stop, ready, moved) = (Arc::new(AtomicBool::new(false)), Arc::new(AtomicBool::new(!reader)), Arc::new(AtomicU64::new(0)));
++                let th = reader.then(|| stream(other, 64 << 20, stop.clone(), ready.clone(), moved.clone()));
++                let t0 = std::time::Instant::now();
++                while !ready.load(Relaxed) && t0.elapsed().as_secs() < 5 { std::hint::spin_loop() }
++                for j in 0..5usize {
++                    let fill = if j == 0 { 0 } else { 1 + (j - 1 + r) % 4 };
++                    // [all, quiet] of [probe first, work first] of [probe, work first time, work second time]
++                    let mut v: [[[Vec<u64>; 3]; 2]; 2] = Default::default();
++                    for i in 0..if fill == 0 { 400 } else { 800 } {
++                        for _ in 0..3 { std::hint::black_box(chase(base, start)); }
++                        let longest = if fill == 0 { 0 } else { gap_fill(1000, tpu, fill as u8 - 1, code) };
++                        let quiet = (longest as f64) < 0.3 * tpu;
++                        let s = i % 2;
++                        let (p, w1, w2);
++                        if s == 0 { let a = tsc(); std::hint::black_box(chase(base, start)); p = tsc() - a; w1 = work_ticks(); w2 = work_ticks(); }
++                        else { w1 = work_ticks(); w2 = work_ticks(); let a = tsc(); std::hint::black_box(chase(base, start)); p = tsc() - a; }
++                        for w in 0..2 { if w == 1 && !quiet { continue } for (k, t) in [p, w1, w2].into_iter().enumerate() { v[w][s][k].push(t) } }
++                    }
++                    for (w, kind) in ["all", "quiet"].iter().enumerate() {
++                        let f: Vec<String> = [(0, 0), (0, 1), (0, 2), (1, 1), (1, 2), (1, 0)].iter().map(|(s, k)| { let m = avg(&v[w][*s][*k]) * 1000.0 / tpu; format!("{:.0}/{:.0}", q(&mut v[w][*s][*k], 50, tpu), m) }).collect();
++                        eprintln!("N c round {r} neighbour {} gap {} {kind}: probe first: probe {}, work {} then {} (n {}); work first: work {} then {}, probe {} (n {})", if reader { "stream" } else { "none" }, FILLS[fill], f[0], f[1], f[2], v[w][0][0].len(), f[3], f[4], f[5], v[w][1][0].len());
++                    }
++                }
++                stop.store(true, Relaxed);
++                if let Some(th) = th { th.join().unwrap(); }
++            }
++        }
++    });
++}
