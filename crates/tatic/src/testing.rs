@@ -13,3 +13,8 @@ pub(crate) mod width_reach;
 pub(crate) fn op(name: &str) -> crate::lang::term::PrimOp {
     crate::lang::term::PrimOp::named(name).expect(name)
 }
+
+/// `f` on a thread with the checker's stack (`tatic_kernel::CHECK_STACK`), as the JIT's gate runs.
+pub(crate) fn on_big_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
+    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(f).unwrap().join().unwrap()
+}

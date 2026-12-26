@@ -5,7 +5,7 @@
 
 use super::*;
 use crate::lang::term::TermStore;
-use tatic_kernel::CHECK_STACK;
+use crate::testing::on_big_thread;
 
 /// `h` carried to the next iteration: a capturing closure of 8 bytes an iteration (the record holds `i`).
 const T4: &str = "(lam (x) ((rec loop (i g h acc) (if (le i 0) acc (loop (sub i 1) g (lam (a) (add i a)) (add acc (add (g i) (h 1)))))) x (lam (a) (add x a)) (lam (a) a) 0))";
@@ -18,10 +18,6 @@ fn f4(d: i64) -> i64 {
 }
 fn f5(d: i64) -> i64 {
     d * d + d * (d + 1) / 2 + 1 + (d - 1) * d + (d - 1) * d / 2 + 2 * (d - 1)
-}
-
-fn on_big_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
-    std::thread::Builder::new().stack_size(CHECK_STACK).spawn(f).unwrap().join().unwrap()
 }
 
 /// 8 bytes an iteration against 65535 pages (4294901760 bytes): `8 (d + 1)` bytes fit up to d = 536862719.

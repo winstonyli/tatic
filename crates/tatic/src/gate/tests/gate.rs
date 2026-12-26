@@ -395,10 +395,7 @@ fn measure_cachegrind() {
 }
 
 
-/// `f` on a thread with the checker's stack, as the JIT's gate runs.
-pub(super) fn big<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
-    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(f).unwrap().join().unwrap()
-}
+pub(super) use crate::testing::on_big_thread as big;
 
 /// `jit.apply` agrees with the evaluator at each argument list.
 pub(super) fn applies_like_eval(s: &TermStore, h: Hash, argss: &[&[i64]]) {

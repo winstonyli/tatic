@@ -5,15 +5,11 @@
 
 use super::*;
 use crate::lang::term::TermStore;
-use tatic_kernel::CHECK_STACK;
+use crate::testing::on_big_thread;
 
 const SELF_CALL: &str = "(rec f (n) (if (le n 0) 0 (add 1 (f (sub n 1)))))";
 /// Diverges only at n = 987654, so the verification samples (which `eval` would not survive) terminate.
 const DIVERGES_AT_987654: &str = "(rec f (n) (if (le n 987653) 0 (if (le n 987654) (add 1 (f n)) 0)))";
-
-fn on_big_thread<R: Send + 'static>(f: impl FnOnce() -> R + Send + 'static) -> R {
-    std::thread::Builder::new().stack_size(CHECK_STACK).spawn(f).unwrap().join().unwrap()
-}
 
 #[test]
 fn a_non_tail_self_recursion_reaches_eval_depth_on_a_check_stack_thread() {
