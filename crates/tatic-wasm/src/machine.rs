@@ -48,12 +48,6 @@ pub fn choose_fn() -> Expr {
 /// An interpreter case's body from `A`, its operator if any, `rest`, the frame, the stack and the memory.
 type Body<'a> = dyn Fn(&mut Cx, At, &[At], At, At, At, At) -> Expr + 'a;
 
-/// What a stack slot holds: an n-bit word, the one kind (a comparison answers a 0/1 word).
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub enum K {
-    W,
-}
-
 /// The shape of a row: its stack effect and the constructor class it is built through. `Const` is 0 to 1 with a word
 /// result, `Word` 2 to 1 word-valued and guarded by its row's domain (a comparison included: it answers 0 or 1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,11 +74,11 @@ impl Class {
             Class::Word | Class::Mem20 => 2,
         }
     }
-    /// What the row leaves on the stack, if anything.
-    pub fn push(self) -> Option<K> {
+    /// Whether the row leaves a word on the stack.
+    pub fn push(self) -> bool {
         match self {
-            Class::Const | Class::Word | Class::Unary | Class::Mem11 => Some(K::W),
-            Class::Set | Class::Mem20 => None,
+            Class::Const | Class::Word | Class::Unary | Class::Mem11 => true,
+            Class::Set | Class::Mem20 => false,
         }
     }
     /// Whether the row's operator reads and writes the abstract memory.
@@ -289,29 +283,22 @@ pub fn shape_check(table: &Table, records: &[Option<&Entry>], tables: &[Dispatch
 /// Whether `code` is a body: a list the machine runs from `[]` to `[word]`, its calls naming positions of the module.
 /// The shape check's test of each record, and what `sim::prove` asks of a body before generating anything.
 pub fn runs_to_word(table: &Table, code: &[Ins], arities: &[Option<usize>], tables: &[Dispatch]) -> Result<(), String> {
-    let end = shape(table, code, vec![], arities, tables)?;
-    if end != vec![K::W] {
-        return Err(format!("the body ends on {end:?}, not one word"));
+    let end = shape(table, code, 0, arities, tables)?;
+    if end != 1 {
+        return Err(format!("the body ends on {end} words, not one"));
     }
     Ok(())
 }
 
-/// The one stack analysis: the stack after `code` from `st` (top first), or why the
+/// The one stack analysis: the stack's depth after `code` from the depth `st` (every slot is a word), or why the
 /// code is ill formed. `arities[j]` is the number of words module position `j` pops (`None`: no such callee).
-fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>], tables: &[Dispatch]) -> Result<Vec<K>, String> {
-    let pop = |st: &mut Vec<K>, want: &[K]| {
-        if !st.starts_with(want) {
-            return Err(format!("stack {st:?} lacks {want:?}"));
+fn shape(table: &Table, code: &[Ins], mut st: usize, arities: &[Option<usize>], tables: &[Dispatch]) -> Result<usize, String> {
+    // `n` words off the top (a table's width is the fragment's, so untrusted: the count is only compared)
+    let pop = |st: &mut usize, n: usize| {
+        if *st < n {
+            return Err(format!("a stack of {st} words lacks {n}"));
         }
-        st.drain(..want.len());
-        Ok(())
-    };
-    // `n` words off the top: a count, never a vector of that size (a table's width is the fragment's, so untrusted)
-    let pop_words = |st: &mut Vec<K>, n: usize| {
-        if st.len() < n || st[..n].iter().any(|k| *k != K::W) {
-            return Err(format!("stack {st:?} lacks {n} words"));
-        }
-        st.drain(..n);
+        *st -= n;
         Ok(())
     };
     for ins in code {
@@ -321,35 +308,33 @@ fn shape(table: &Table, code: &[Ins], mut st: Vec<K>, arities: &[Option<usize>],
                 if !row.reads_operand(*operand) && *operand != 0 {
                     return Err(format!("row {name:?} takes no operand, got {operand}"));
                 }
-                pop(&mut st, &[K::W, K::W][..row.class.pops()])?;
-                if let Some(k) = row.class.push() {
-                    st.insert(0, k)
-                }
+                pop(&mut st, row.class.pops())?;
+                st += usize::from(row.class.push())
             }
             Ins::If(t, e) => {
                 // Printed as `i64.const 0`, `i64.ne`, `if (result i64)`: it pops a word and tests it nonzero; each arm
                 // starts on an empty stack and leaves one word.
-                pop(&mut st, &[K::W])?;
+                pop(&mut st, 1)?;
                 for (arm, c) in [("then", t), ("else", e)] {
-                    let out = shape(table, c, vec![], arities, tables)?;
-                    if out != [K::W] {
-                        return Err(format!("the {arm} arm ends on {out:?}, not one word from an empty stack"));
+                    let out = shape(table, c, 0, arities, tables)?;
+                    if out != 1 {
+                        return Err(format!("the {arm} arm ends on {out} words, not one from an empty stack"));
                     }
                 }
-                st.insert(0, K::W)
+                st += 1
             }
             // typed like a 0-argument `Call` (pushes one word); `br $top` never falls through, so the code after it is
             // dead in the printed function and its meaning ignores it
-            Ins::Br => st.insert(0, K::W),
+            Ins::Br => st += 1,
             Ins::Call(j) => {
                 let Some(Some(n)) = arities.get(*j) else { return Err(format!("call to position {j}, which has no arity")) };
-                pop_words(&mut st, *n)?;
-                st.insert(0, K::W)
+                pop(&mut st, *n)?;
+                st += 1
             }
             Ins::CallIndirect(t) => {
                 let Some(d) = tables.get(*t) else { return Err(format!("call_indirect through table {t}, past the {} tables", tables.len())) };
-                pop_words(&mut st, d.width.saturating_add(1))?;
-                st.insert(0, K::W)
+                pop(&mut st, d.width.saturating_add(1))?;
+                st += 1
             }
         }
     }
@@ -412,16 +397,16 @@ pub fn dispatch_chain(c: &mut Cx, set: &[usize], z: Expr, step: &mut dyn FnMut(&
     set.iter().rev().fold(z, |rest, p| step(c, *p, rest))
 }
 
-/// The stack after `code` from `st` (top first); panics on ill-formed code. `arities` and `tables` as in `shape`.
-pub fn out_stack(table: &Table, code: &[Ins], st: Vec<K>, arities: &[Option<usize>], tables: &[Dispatch]) -> Vec<K> {
+/// The stack's depth after `code` from the depth `st`; panics on ill-formed code. `arities` and `tables` as in `shape`.
+pub fn out_stack(table: &Table, code: &[Ins], st: usize, arities: &[Option<usize>], tables: &[Dispatch]) -> usize {
     shape(table, code, st, arities, tables).unwrap_or_else(|e| panic!("{e}"))
 }
 
 /// Whether `code` from `st` is something the machine runs and falls through, or restarts at a `Br`: no unknown row or operand on a
 /// 2-to-1 row, no underflow, `if` arms that each leave one word from an empty stack, each `Call(j)` to a position with an
 /// arity and each `CallIndirect(t)` through a table of `tables`.
-pub fn well_formed(table: &Table, code: &[Ins], st: &[K], arities: &[Option<usize>], tables: &[Dispatch]) -> bool {
-    shape(table, code, st.to_vec(), arities, tables).is_ok()
+pub fn well_formed(table: &Table, code: &[Ins], st: usize, arities: &[Option<usize>], tables: &[Dispatch]) -> bool {
+    shape(table, code, st, arities, tables).is_ok()
 }
 
 mod prog;
@@ -445,9 +430,9 @@ mod tests {
         let w = Machine { n: 64, fw: 0, table: t };
         Cx::default().under(sort(2), |c, base| {
             c.under(sort(2), |c, _| {
-                for ks in [vec![], vec![K::W], vec![K::W, K::W], vec![K::W, K::W, K::W, K::W, K::W]] {
-                    let prods = ks.iter().rev().fold(c.at(base), |acc, k| prod(w.word(*k), acc));
-                    assert!(prods == w.sty(c, &ks, base), "sty differs at {ks:?}");
+                for depth in [0, 1, 2, 5] {
+                    let prods = (0..depth).fold(c.at(base), |acc, _| prod(w.v(), acc));
+                    assert!(prods == w.sty(c, depth, base), "sty differs at depth {depth}");
                 }
                 sort(0)
             })
@@ -458,10 +443,10 @@ mod tests {
     fn well_formed_rejects_unknown_rows_underflow_and_mismatched_arms() {
         let t = crate::wasm::table();
         let cmp_if = |e: Vec<Ins>| vec![Ins::konst(1), Ins::konst(2), Ins::row("lt"), Ins::If(vec![Ins::konst(1)], e)];
-        assert!(!well_formed(&t, &[Ins::row("nop")], &[], &[], &[]));
-        assert!(!well_formed(&t, &[Ins::row("add")], &[], &[], &[]));
-        assert!(!well_formed(&t, &cmp_if(vec![]), &[], &[], &[]));
-        assert!(well_formed(&t, &cmp_if(vec![Ins::konst(2)]), &[], &[], &[]));
+        assert!(!well_formed(&t, &[Ins::row("nop")], 0, &[], &[]));
+        assert!(!well_formed(&t, &[Ins::row("add")], 0, &[], &[]));
+        assert!(!well_formed(&t, &cmp_if(vec![]), 0, &[], &[]));
+        assert!(well_formed(&t, &cmp_if(vec![Ins::konst(2)]), 0, &[], &[]));
     }
 
     /// A wasm `if (result i64)` arm starts on an empty stack and leaves one word, so an arm that reads the outer stack
@@ -470,12 +455,12 @@ mod tests {
     fn if_arms_start_empty_and_leave_one_word() {
         let t = crate::wasm::table();
         let under = |t_: Vec<Ins>, e: Vec<Ins>| vec![Ins::konst(7), Ins::konst(1), Ins::konst(2), Ins::row("lt"), Ins::If(t_, e)];
-        assert!(!well_formed(&t, &under(vec![], vec![]), &[], &[], &[]), "both arms leave the outer word");
-        assert!(!well_formed(&t, &under(vec![Ins::konst(1), Ins::row("add")], vec![Ins::konst(1), Ins::row("add")]), &[], &[], &[]), "arms read it");
-        assert!(!well_formed(&t, &under(vec![Ins::konst(1), Ins::konst(2)], vec![Ins::konst(1), Ins::konst(2)]), &[], &[], &[]), "two words");
+        assert!(!well_formed(&t, &under(vec![], vec![]), 0, &[], &[]), "both arms leave the outer word");
+        assert!(!well_formed(&t, &under(vec![Ins::konst(1), Ins::row("add")], vec![Ins::konst(1), Ins::row("add")]), 0, &[], &[]), "arms read it");
+        assert!(!well_formed(&t, &under(vec![Ins::konst(1), Ins::konst(2)], vec![Ins::konst(1), Ins::konst(2)]), 0, &[], &[]), "two words");
         let ok = under(vec![Ins::konst(1)], vec![Ins::konst(2)]);
-        assert!(well_formed(&t, &ok, &[], &[], &[]));
-        assert_eq!(out_stack(&t, &ok, vec![], &[], &[]), vec![K::W, K::W], "the outer word stays under the arm's");
+        assert!(well_formed(&t, &ok, 0, &[], &[]));
+        assert_eq!(out_stack(&t, &ok, 0, &[], &[]), 2, "the outer word stays under the arm's");
     }
 
     /// A test telescope's variables with the five memory binders at `at` (`statement::mem_tys`) taken out: their marks,
@@ -496,9 +481,9 @@ mod tests {
     #[test]
     fn well_formed_rejects_unknown_rows_and_operands_on_binary_rows() {
         let t = crate::wasm::table();
-        assert!(!well_formed(&t, &[Ins::row("nope")], &[], &[], &[]));
-        assert!(!well_formed(&t, &[Ins::konst(1), Ins::konst(2), Ins::at("add", 7)], &[], &[], &[]));
-        assert!(well_formed(&t, &[Ins::konst(1), Ins::konst(2), Ins::row("add")], &[], &[], &[]));
+        assert!(!well_formed(&t, &[Ins::row("nope")], 0, &[], &[]));
+        assert!(!well_formed(&t, &[Ins::konst(1), Ins::konst(2), Ins::at("add", 7)], 0, &[], &[]));
+        assert!(well_formed(&t, &[Ins::konst(1), Ins::konst(2), Ins::row("add")], 0, &[], &[]));
     }
 
     /// A `Call(j)` pops its callee's arity and pushes one word; a position without an arity is ill formed.
@@ -506,13 +491,13 @@ mod tests {
     fn call_pops_the_callees_arity_and_pushes_one_word() {
         let t = crate::wasm::table();
         let ar = [Some(2), None, Some(0)];
-        assert!(well_formed(&t, &[Ins::konst(1), Ins::konst(2), Ins::Call(0)], &[], &ar, &[]));
-        assert_eq!(out_stack(&t, &[Ins::konst(1), Ins::konst(2), Ins::Call(0)], vec![], &ar, &[]), vec![K::W]);
-        assert!(well_formed(&t, &[Ins::Call(2)], &[], &ar, &[]));
-        assert!(!well_formed(&t, &[Ins::konst(1), Ins::Call(0)], &[], &ar, &[]), "underflow");
-        assert!(!well_formed(&t, &[Ins::Call(1)], &[], &ar, &[]), "no arity");
-        assert!(!well_formed(&t, &[Ins::Call(3)], &[], &ar, &[]), "no such position");
-        assert!(!well_formed(&t, &[Ins::Call(2)], &[], &[], &[]), "no table of arities");
+        assert!(well_formed(&t, &[Ins::konst(1), Ins::konst(2), Ins::Call(0)], 0, &ar, &[]));
+        assert_eq!(out_stack(&t, &[Ins::konst(1), Ins::konst(2), Ins::Call(0)], 0, &ar, &[]), 1);
+        assert!(well_formed(&t, &[Ins::Call(2)], 0, &ar, &[]));
+        assert!(!well_formed(&t, &[Ins::konst(1), Ins::Call(0)], 0, &ar, &[]), "underflow");
+        assert!(!well_formed(&t, &[Ins::Call(1)], 0, &ar, &[]), "no arity");
+        assert!(!well_formed(&t, &[Ins::Call(3)], 0, &ar, &[]), "no such position");
+        assert!(!well_formed(&t, &[Ins::Call(2)], 0, &[], &[]), "no table of arities");
     }
 
     /// `[local.get 1, local.get 0, sub]` over the frame `(a, (b))` answers `sub b a` by `refl`, and not `sub a b`: the
@@ -528,7 +513,7 @@ mod tests {
             let mut tys: Vec<Ty> = vec![ty!(|_c, _x| sort(2)), ty!(|_c, _x| sort(0))];
             tys.extend(statement::mem_tys(w, 2));
             tys.extend(vec![
-                ty!(|c, x| { let t = w.sty(c, &[K::W], x[0]); w.g(c, x[1], x[2], t) }),
+                ty!(|c, x| { let t = w.sty(c, 1, x[0]); w.g(c, x[1], x[2], t) }),
                 ty!(|_c, _x| bv_ty(n)),
                 ty!(|_c, _x| bv_ty(n)),
                 ty!(|c, x| c.at(x[0])),
@@ -538,7 +523,7 @@ mod tests {
             law(&tys, |c, x| {
                 // the rest of the telescope is read as `S R k a b s mu Z`
                 let (ms, x) = take_mem(x, 2);
-                let p = w.prog(c, &code, &[], x[0], &[], &[]);
+                let p = w.prog(c, &code, 0, x[0], &[], &[]);
                 let p = c.mark(p);
                 // the environment of no functions: a call answers 0 at the memory it was given
                 let r = x[1];
@@ -577,7 +562,7 @@ mod tests {
             let t = crate::wasm::table();
             let w = Machine { n: 8, fw: 2, table: t };
             Cx::default().under(sort(2), |c, base| {
-                w.prog(c, &[Ins::get(2)], &[], base, &[], &[]);
+                w.prog(c, &[Ins::get(2)], 0, base, &[], &[]);
                 sort(0)
             })
         });
@@ -599,9 +584,9 @@ mod tests {
             ("two arguments", vec![Ins::konst(1), Ins::konst(2), Ins::Call(1)]),
             ("three arguments", vec![Ins::konst(1), Ins::konst(2), Ins::konst(3), Ins::Call(2)]),
         ];
-        let want = w.code_ty(&mut Cx::default(), K::W);
+        let want = w.code_ty(&mut Cx::default());
         for (name, code) in calls {
-            let p = Cx::default().lam(sort(2), |c, base| w.prog(c, &code, &[], base, &ar, &[]));
+            let p = Cx::default().lam(sort(2), |c, base| w.prog(c, &code, 0, base, &ar, &[]));
             let got = infer(&Ctx::new(), &p).unwrap_or_else(|e| panic!("{name}: {e}"));
             assert!(def_eq(&got, &want), "{name}: not a program from [] to [word]");
         }

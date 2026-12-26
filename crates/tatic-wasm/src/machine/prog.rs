@@ -58,7 +58,7 @@ impl Machine<'_> {
         all.extend_from_slice(args);
         all.push(mu);
         let res = apps(op, all);
-        if class.push().is_none() {
+        if !class.push() {
             return k(c, None, Some(res));
         }
         let (pair, mem_ty) = (c.mark(res), c.mark(c.at(m.mem)));
@@ -146,14 +146,11 @@ impl Machine<'_> {
     pub fn v(&self) -> Expr {
         bv_ty(self.n)
     }
-    pub(super) fn word(&self, _k: K) -> Expr {
-        bv_ty(self.n)
-    }
-    /// The stack type `ks` (top first) over the base `base`.
-    pub fn sty(&self, c: &Cx, ks: &[K], base: At) -> Expr {
-        // the words are closed, so only the base moves: shift it under all `ks.len()` binders once
-        let base = shift(&c.at(base), 0, ks.len() as i32);
-        ks.iter().rev().fold(base, |acc, k| sigma(self.word(*k), acc))
+    /// The type of a stack of `depth` words over the base `base`.
+    pub fn sty(&self, c: &Cx, depth: usize, base: At) -> Expr {
+        // the words are closed, so only the base moves: shift it under all `depth` binders once
+        let base = shift(&c.at(base), 0, depth as i32);
+        (0..depth).fold(base, |acc, _| sigma(self.v(), acc))
     }
     /// The abstract memory `Mem`, the statement's head binder `mem` (`MemMarks::mem`); the `alloc`, `load` and `store` rows
     /// read and write it.
@@ -291,48 +288,46 @@ impl Machine<'_> {
             c.pi(nil, |c, _| self.ctors(c, f, pi, &mut |c, _| app(c.at(f), s(c))))
         })
     }
-    /// `Pi S. Prog S (K, S)`: code that pushes one value of kind `k`.
-    pub fn code_ty(&self, c: &mut Cx, k: K) -> Expr {
-        c.pi(sort(2), |c, s| self.prog_ty(c, &|c| c.at(s), &|c| self.sty(c, &[k], s)))
+    /// `Pi S. Prog S (V, S)`: code that pushes one word.
+    pub fn code_ty(&self, c: &mut Cx) -> Expr {
+        c.pi(sort(2), |c, s| self.prog_ty(c, &|c| c.at(s), &|c| self.sty(c, 1, s)))
     }
-    /// `code` as a program from `ks` over `base`; `arities[j]` is the number of words module position `j` pops, and
+    /// `code` as a program from a stack of `depth` words over `base`; `arities[j]` is the number of words module position `j` pops, and
     /// `tables` the module's table list a `CallIndirect` indexes.
-    pub fn prog(&self, c: &mut Cx, code: &[Ins], ks: &[K], base: At, arities: &[Option<usize>], tables: &[Dispatch]) -> Expr {
-        let out = out_stack(self.table, code, ks.to_vec(), arities, tables);
+    pub fn prog(&self, c: &mut Cx, code: &[Ins], depth: usize, base: At, arities: &[Option<usize>], tables: &[Dispatch]) -> Expr {
+        let out = out_stack(self.table, code, depth, arities, tables);
         c.lam(F_TY(), |c, f| {
-            let nil = app(c.at(f), self.sty(c, &out, base));
+            let nil = app(c.at(f), self.sty(c, out, base));
             c.lam(nil, |c, nil| {
                 self.ctors(c, f, lam, &mut |c, ct| {
                     let ct = ct.to_vec();
-                    self.seq(c, f, &ct, base, code, ks.to_vec(), arities, tables, &|c, _| c.at(nil))
+                    self.seq(c, f, &ct, base, code, depth, arities, tables, &|c, _| c.at(nil))
                 })
             })
         })
     }
     #[allow(clippy::too_many_arguments)]
-    fn seq(&self, c: &mut Cx, f: At, ct: &[At], base: At, code: &[Ins], st: Vec<K>, ar: &[Option<usize>], tb: &[Dispatch], k: &dyn Fn(&mut Cx, Vec<K>) -> Expr) -> Expr {
+    fn seq(&self, c: &mut Cx, f: At, ct: &[At], base: At, code: &[Ins], st: usize, ar: &[Option<usize>], tb: &[Dispatch], k: &dyn Fn(&mut Cx, usize) -> Expr) -> Expr {
         // one frame per instruction through `cont`: run on the kernel's growable stack (a 2 MB thread overflowed at
         // the JIT's tree cap)
         tatic_kernel::grow(|| self.seq_step(c, f, ct, base, code, st, ar, tb, k))
     }
     #[allow(clippy::too_many_arguments)]
-    fn seq_step(&self, c: &mut Cx, f: At, ct: &[At], base: At, code: &[Ins], st: Vec<K>, ar: &[Option<usize>], tb: &[Dispatch], k: &dyn Fn(&mut Cx, Vec<K>) -> Expr) -> Expr {
+    fn seq_step(&self, c: &mut Cx, f: At, ct: &[At], base: At, code: &[Ins], st: usize, ar: &[Option<usize>], tb: &[Dispatch], k: &dyn Fn(&mut Cx, usize) -> Expr) -> Expr {
         let Some((ins, rest)) = code.split_first() else { return k(c, st) };
-        let cont = |c: &mut Cx, st: Vec<K>| self.seq(c, f, ct, base, rest, st, ar, tb, k);
-        let ty = |c: &Cx, ks: &[K]| self.sty(c, ks, base);
+        let cont = |c: &mut Cx, st: usize| self.seq(c, f, ct, base, rest, st, ar, tb, k);
+        let ty = |c: &Cx, depth: usize| self.sty(c, depth, base);
         let cons = |c: &Cx, i: usize, args: Vec<Expr>| apps(c.at(ct[i]), args);
-        let below = |n: usize| st[n..].to_vec();
-        let with = |top: &[K], n: usize| [top, &st[n..]].concat();
+        // the depth with `n` words popped, and with one pushed in their place
+        let below = |n: usize| st - n;
+        let with = |n: usize| st - n + 1;
         match ins {
             Ins::Row { name, operand } => {
                 let row = self.row(name);
                 let (pops, i) = (row.class.pops(), ctor_idx(Ctor::Leaf(row.class)));
-                let r = cont(c, match row.class.push() {
-                    Some(k) => with(&[k], pops),
-                    None => below(pops),
-                });
+                let r = cont(c, if row.class.push() { with(pops) } else { below(pops) });
                 let meaning = (row.meaning)(c, self, *operand);
-                let mut args = vec![ty(c, &below(pops)), meaning];
+                let mut args = vec![ty(c, below(pops)), meaning];
                 // a Word row also carries its domain `V -> V -> Bv_1`, built at this site through `constant_n`
                 if row.class == Class::Word {
                     args.push(constant_n(row.dom.circuit, self.n));
@@ -341,27 +336,27 @@ impl Machine<'_> {
                 cons(c, i, args)
             }
             Ins::Br => {
-                let r = cont(c, with(&[K::W], 0));
-                cons(c, ctor_idx(Ctor::Br), vec![ty(c, &st), r])
+                let r = cont(c, with(0));
+                cons(c, ctor_idx(Ctor::Br), vec![ty(c, st), r])
             }
             Ins::Call(j) => {
                 let m = ar.get(*j).copied().flatten().unwrap_or_else(|| panic!("prog's out_stack rejects Call({j})"));
-                let (s_ty, a_ty) = (ty(c, &st), ty(c, &below(m)));
+                let (s_ty, a_ty) = (ty(c, st), ty(c, below(m)));
                 let unpack = self.unpack(c, m, s_ty.clone(), a_ty.clone());
-                let r = cont(c, with(&[K::W], m));
+                let r = cont(c, with(m));
                 cons(c, ctor_idx(Ctor::Call), vec![a_ty, s_ty, unpack, lit(self.n, *j as u128), r])
             }
             Ins::CallIndirect(t) => {
                 let m = tb.get(*t).unwrap_or_else(|| panic!("prog's out_stack rejects CallIndirect({t})")).width;
-                let (s_ty, a_ty) = (ty(c, &st), ty(c, &below(m + 1)));
+                let (s_ty, a_ty) = (ty(c, st), ty(c, below(m + 1)));
                 let unpack = self.unpack_indirect(c, m, s_ty.clone(), a_ty.clone());
-                let r = cont(c, with(&[K::W], m + 1));
+                let r = cont(c, with(m + 1));
                 cons(c, ctor_idx(Ctor::CallIndirect), vec![a_ty, s_ty, unpack, lit(self.n, *t as u128), r])
             }
             Ins::If(t, e) => {
                 let th = self.seq(c, f, ct, base, t, below(1), ar, tb, &cont);
                 let el = self.seq(c, f, ct, base, e, below(1), ar, tb, &cont);
-                cons(c, ctor_idx(Ctor::If), vec![ty(c, &below(1)), th, el])
+                cons(c, ctor_idx(Ctor::If), vec![ty(c, below(1)), th, el])
             }
         }
     }

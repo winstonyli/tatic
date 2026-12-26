@@ -52,7 +52,7 @@ fn local_set_writes_one_slot() {
         let mut tys: Vec<Ty> = vec![
             ty!(|_c, _x| sort(2)),
             ty!(|_c, _x| sort(0)),
-            ty!(|c, x| { let t = w.sty(c, &[K::W], x[0]); w.g(c, x[1], x[2], t) }),
+            ty!(|c, x| { let t = w.sty(c, 1, x[0]); w.g(c, x[1], x[2], t) }),
             ty!(|_c, _x| bv_ty(n)),
             ty!(|_c, _x| bv_ty(n)),
             ty!(|_c, _x| bv_ty(n)),
@@ -65,7 +65,7 @@ fn local_set_writes_one_slot() {
         let code = [Ins::get(1), Ins::konst(1), Ins::row("add"), Ins::set(i as i64), Ins::get(j as i64)];
         law(&tys, move |c, x| {
             let (ms, x) = take_mem(x, 2);
-            let p = w.prog(c, &code, &[], x[0], &[], &[]);
+            let p = w.prog(c, &code, 0, x[0], &[], &[]);
             let p = c.mark(p);
             let restart = restart_via(c, &w, ms.mem, x[0], x[2], x[7]);
             let me = meaning_env(c, &w, x[1], ms, x[9], restart, &[]);
@@ -106,11 +106,11 @@ fn br_restarts_on_the_current_frame() {
     ];
     // S R Mem al nx ld st k restart a0 a1 a2 z s mu Z (read through `take_mem`)
     let law_for = |code: &[Ins], writes: bool, old_frame: bool| {
-        assert_eq!(out_stack(&t, code, vec![], &[], &[]), vec![K::W], "the list is [word]");
+        assert_eq!(out_stack(&t, code, 0, &[], &[]), 1, "the list is [word]");
         let mut tys: Vec<Ty> = vec![
             ty!(|_c, _x| sort(2)),
             ty!(|_c, _x| sort(0)),
-            ty!(|c, x| { let t = w.sty(c, &[K::W], x[0]); w.g(c, x[1], x[2], t) }),
+            ty!(|c, x| { let t = w.sty(c, 1, x[0]); w.g(c, x[1], x[2], t) }),
             ty!(|c, x| { let m = w.mem(c, x[2]); arrow(w.fr(), arrow(m, c.at(x[1]))) }),
             ty!(|_c, _x| bv_ty(n)),
             ty!(|_c, _x| bv_ty(n)),
@@ -124,7 +124,7 @@ fn br_restarts_on_the_current_frame() {
         let code = code.to_vec();
         law(&tys, move |c, x| {
             let (ms, x) = take_mem(x, 2);
-            let p = w.prog(c, &code, &[], x[0], &[], &[]);
+            let p = w.prog(c, &code, 0, x[0], &[], &[]);
             let p = c.mark(p);
             let me = meaning_env(c, &w, x[1], ms, x[10], x[3], &[]);
             let slots = [x[4], x[5], x[6], x[7]];
@@ -160,14 +160,14 @@ fn a_frame_write_flows_across_the_join() {
         Ins::get(0),
         Ins::row("add"),
     ];
-    assert_eq!(out_stack(&t, &code, vec![], &[], &[]), vec![K::W]);
+    assert_eq!(out_stack(&t, &code, 0, &[], &[]), 1);
     assert!(shape_check(&t, &[Some(&Entry { width: 1, env: EnvAccess::Direct, code: code.clone() })], &[]).is_ok());
     // S R Mem al nx ld st k s mu Z (read through `take_mem`)
     let law_for = |answer: u128| {
         let mut tys: Vec<Ty> = vec![
             ty!(|_c, _x| sort(2)),
             ty!(|_c, _x| sort(0)),
-            ty!(|c, x| { let t = w.sty(c, &[K::W], x[0]); w.g(c, x[1], x[2], t) }),
+            ty!(|c, x| { let t = w.sty(c, 1, x[0]); w.g(c, x[1], x[2], t) }),
             ty!(|c, x| c.at(x[0])),
             ty!(|c, x| w.mem(c, x[2])),
             ty!(|c, x| c.at(x[1])),
@@ -176,7 +176,7 @@ fn a_frame_write_flows_across_the_join() {
         let code = code.clone();
         law(&tys, move |c, x| {
             let (ms, x) = take_mem(x, 2);
-            let p = w.prog(c, &code, &[], x[0], &[], &[]);
+            let p = w.prog(c, &code, 0, x[0], &[], &[]);
             let p = c.mark(p);
             let restart = restart_via(c, &w, ms.mem, x[0], x[2], x[3]);
             let me = meaning_env(c, &w, x[1], ms, x[5], restart, &[]);
@@ -213,7 +213,7 @@ fn the_pruned_arm_is_the_full_arm_on_a_named_operand() {
         let mut tys: Vec<Ty> = vec![
             ty!(|_c, _x| sort(2)),
             ty!(|_c, _x| sort(0)),
-            ty!(|c, x| { let t = w.sty(c, &[K::W], x[0]); w.g(c, x[1], x[2], t) }),
+            ty!(|c, x| { let t = w.sty(c, 1, x[0]); w.g(c, x[1], x[2], t) }),
             ty!(|c, x| c.at(x[0])),
             ty!(|c, x| w.mem(c, x[2])),
             ty!(|c, x| c.at(x[1])),
@@ -226,7 +226,7 @@ fn the_pruned_arm_is_the_full_arm_on_a_named_operand() {
         let named: Vec<(usize, &Dispatch)> = named_ids.iter().map(|t| (*t, &tables[*t])).collect();
         tele(&mut Cx::default(), &tys(), &mut vec![], &lam, &mut |c, x| {
             let (ms, x) = take_mem(x, 2);
-            let p = w.prog(c, &code, &[], x[0], &[], &tables);
+            let p = w.prog(c, &code, 0, x[0], &[], &tables);
             let p = c.mark(p);
             let restart = restart_via(c, &w, ms.mem, x[0], x[2], x[3]);
             let me = meaning_env(c, &w, x[1], ms, x[5], restart, &named);

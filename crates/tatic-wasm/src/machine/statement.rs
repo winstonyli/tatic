@@ -235,7 +235,7 @@ impl<'t> G<'t> {
                     let rm = self.ret_m(c, r, mem.mem);
                     c.lam(rm, |c, k| {
                         let base = c.mark(w.v());
-                        let p = w.prog(c, code, &[], base, arities, tables);
+                        let p = w.prog(c, code, 0, base, arities, tables);
                         let p = c.mark(p);
                         let st_ty = prod(w.v(), c.at(base));
                         let kk = c.lam(w.fr(), |c, _| {

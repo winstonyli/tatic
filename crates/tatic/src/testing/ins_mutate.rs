@@ -59,7 +59,7 @@ pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &Arities, table:
         match i {
             Ins::Row { name, .. } => {
                 let class = table.row(name).expect("a table row").class;
-                (class.pops() as i64, i64::from(class.push().is_some()))
+                (class.pops() as i64, i64::from(class.push()))
             }
             Ins::Call(j) => (arities.calls[*j] as i64, 1),
             Ins::CallIndirect(t) => (arities.tables[*t] as i64 + 1, 1),
