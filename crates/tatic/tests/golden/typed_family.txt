@@ -1,6 +1,5 @@
 1918 distinct of 2000 draws
-1737	Accepted
-3	NotCovered: over the work budget of N
-25	declined Outside(CmpValue)
+1766	Accepted
+4	NotCovered: over the work budget of N
 138	declined Outside(OwnName)
-15	declined Outside(ShortRec)
+10	declined Outside(ShortRec)
