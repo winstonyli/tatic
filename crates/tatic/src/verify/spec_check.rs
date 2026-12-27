@@ -145,15 +145,16 @@ pub struct CheckError {
 #[derive(Default)]
 pub struct Laws {
     store: TermStore,
-    rules: Vec<(Hash, Hash)>,
+    /// Each law's two sides and its number of variables.
+    rules: Vec<(Hash, Hash, usize)>,
 }
 
 impl Laws {
-    /// `k`, the number of variables, when the pair has the shape of a law, else why not. Each side is its leading
+    /// `k`, the number of variables, and the two bodies under them, when the pair has the shape of a law, else why not. Each side is its leading
     /// `Abs` binders (a `Rec` is not one) over a body. A law binds one to three variables (none is a closed operator
     /// term, which is fold's work), the same number on both sides; its lhs body is an operator; both bodies hold only
     /// operators, variables and literals; every variable is one of the `k`; and each of the `k` occurs in the lhs body.
-    pub fn law_shape(store: &TermStore, lhs: Hash, rhs: Hash) -> Result<usize, &'static str> {
+    pub fn law_shape(store: &TermStore, lhs: Hash, rhs: Hash) -> Result<(usize, Hash, Hash), &'static str> {
         let peel = |mut t: Hash| {
             let mut k = 0usize;
             while let &Term::Abs(b) = store.resolve(t) {
@@ -195,25 +196,25 @@ impl Laws {
         if !(0..k).all(used) {
             return Err("a binder does not occur in the lhs body");
         }
-        Ok(k)
+        Ok((k, l, r))
     }
 
     /// Copies the pair in when `law_shape` accepts it; `Ok` and nothing added when the same pair is held already; an
     /// lhs held with another rhs is refused. The caller answers for the pair being true.
     pub fn add_checked_law(&mut self, store: &TermStore, lhs: Hash, rhs: Hash) -> Result<(), &'static str> {
-        Self::law_shape(store, lhs, rhs)?;
-        if let Some(&(_, held)) = self.rules.iter().find(|&&(l, _)| l == lhs) {
+        let (k, ..) = Self::law_shape(store, lhs, rhs)?;
+        if let Some(&(_, held, _)) = self.rules.iter().find(|&&(l, ..)| l == lhs) {
             return if held == rhs { Ok(()) } else { Err("the lhs is held with another rhs") };
         }
         let mut memo = HashMap::new();
-        let pair = (copy(store, &mut self.store, lhs, &mut memo), copy(store, &mut self.store, rhs, &mut memo));
-        self.rules.push(pair);
+        let (lhs, rhs) = (copy(store, &mut self.store, lhs, &mut memo), copy(store, &mut self.store, rhs, &mut memo));
+        self.rules.push((lhs, rhs, k));
         Ok(())
     }
 
     /// The pairs `(lhs, rhs)`, in insertion order; their terms are in `store`.
     pub fn iter(&self) -> impl Iterator<Item = (Hash, Hash)> + '_ {
-        self.rules.iter().copied()
+        self.rules.iter().map(|&(l, r, _)| (l, r))
     }
 
     /// The store that holds every law's two sides.
@@ -293,15 +294,10 @@ fn is_value(s: &TermStore, t: Hash) -> bool {
 /// argument is looked for in the redex before it is resolved: a trace is untrusted, and `TermStore::resolve` panics
 /// on a hash its store does not hold.
 fn table(s: &mut TermStore, laws: &Laws, redex: Hash, lhs: Hash, args: &[Hash]) -> Result<Hash, &'static str> {
-    let Some(&(_, rhs)) = laws.rules.iter().find(|&&(l, _)| l == lhs) else {
+    let Some(&(_, rhs, k)) = laws.rules.iter().find(|&&(l, ..)| l == lhs) else {
         return Err("the laws hold no such lhs");
     };
-    let (mut binders, mut t) = (0usize, lhs);
-    while let &Term::Abs(b) = laws.store.resolve(t) {
-        binders += 1;
-        t = b;
-    }
-    if args.len() != binders {
+    if args.len() != k {
         return Err("argument count differs from the law's binders");
     }
     for &a in args {

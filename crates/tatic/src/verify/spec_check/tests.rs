@@ -668,7 +668,7 @@ fn the_adder_refuses_what_is_not_a_law() {
     assert_eq!(laws.iter().count(), 0);
     // The same pair twice is held once; a second rhs for a held lhs is refused.
     let (l, r, other) = (source(&mut s, "(lam (x y) (xor (xor x y) y))"), source(&mut s, "(lam (x y) x)"), source(&mut s, "(lam (x y) (and x x))"));
-    assert_eq!(Laws::law_shape(&s, l, r), Ok(2));
+    assert_eq!(Laws::law_shape(&s, l, r).map(|shape| shape.0), Ok(2));
     assert_eq!(laws.add_checked_law(&s, l, r), Ok(()));
     assert_eq!(laws.add_checked_law(&s, l, r), Ok(()));
     assert_eq!(laws.add_checked_law(&s, l, other), Err("the lhs is held with another rhs"));

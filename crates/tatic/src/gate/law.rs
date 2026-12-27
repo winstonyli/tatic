@@ -85,9 +85,8 @@ pub fn prove_law_within(
     rhs: Hash,
     prover: impl FnOnce(&Expr) -> Option<(Expr, Vec<(Expr, Option<Expr>)>)>,
 ) -> Result<u64, LawRefusal> {
-    let k = Laws::law_shape(store, lhs, rhs).map_err(LawRefusal::Shape)?;
+    let (k, l, r) = Laws::law_shape(store, lhs, rhs).map_err(LawRefusal::Shape)?;
     let spent = scoped(|| {
-        let (l, r) = (body(store, lhs, k), body(store, rhs, k));
         if let Some(name) = partial(store, l).or_else(|| partial(store, r)) {
             return Err(LawRefusal::Partial(name));
         }
@@ -112,15 +111,6 @@ pub fn prove_law_within(
     })?;
     laws.add_checked_law(store, lhs, rhs).map_err(LawRefusal::Shape)?;
     Ok(spent)
-}
-
-/// `t` without its `k` leading lambdas (`Laws::law_shape` counted them).
-fn body(store: &TermStore, mut t: Hash, k: usize) -> Hash {
-    for _ in 0..k {
-        let &Term::Abs(b) = store.resolve(t) else { unreachable!("a law's side has k leading lambdas") };
-        t = b;
-    }
-    t
 }
 
 /// The name of an operator of `t` that is not total, if it has one. A row is total when its domain circuit converts
