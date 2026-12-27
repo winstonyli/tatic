@@ -1,0 +1,42 @@
+# Retired instructions of the release test exe built in run 2026-12-27-n1-build-c (commit b7132a92 plus docs/runs/2026-12-27/patches/v17_call_cost_probe.patch), samply/icount.ps1 -Runs 4 -Cpu 4, total machine load near 100% from other sessions.
+# Each run calls each of the 25 routines 1,000,000 times through JitEngine::apply: probe_calls_off_short (no laws), then probe_calls_on_short (the 13 laws).
+## off
+run	pid	instructions
+1	103768	50360936293
+2	74504	50242437598
+3	64808	50286513117
+4	71648	50288554096
+n 4  best 50,242,437,598  median 50,287,533,607  (median-best)/best 0.00090  max/best 1.00236
+## on (counted from the kept trace)
+run	pid	instructions
+1	68564	50268458922
+2	84324	50240755151
+3	122180	50219970393
+4	114728	50268601052
+n 4  best 50,219,970,393  median 50,254,607,037  (median-best)/best 0.00069  max/best 1.00097
+## one direct run of each arm, ns a call, best of five batches (loaded machine; not a timing result)
+isolate lowest 1	512.84	258.92
+clear lowest 1	371.32	321.44
+mask trailing 0s	320.57	258.14
+mask through lowest 1	355.89	249.19
+propagate lowest 1 right	278.16	260.85
+set lowest 0	284.49	277.21
+isolate lowest 0	316.84	272.99
+clear trailing 1s	285.74	282.38
+floor average	280.73	304.53
+ceiling average	329.58	294.83
+min via lt mask	305.31	317.47
+max via lt mask	274.56	298.03
+add via xor/and	273.51	327.20
+add via or/and	292.75	292.96
+sub via and/not	293.57	286.95
+xor via or-and	275.30	306.27
+and via add-or	268.42	312.34
+negate via not+1	266.97	265.25
+not via sub	246.72	263.33
+or via add	325.04	386.00
+or via de Morgan	285.30	387.84
+bit select	307.57	361.63
+majority	317.53	339.34
+swap-xor leftover	292.20	301.41
+3-way add	319.24	333.34

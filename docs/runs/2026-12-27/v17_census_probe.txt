@@ -1,0 +1,48 @@
+# Run 2026-12-27-n2-census (commit 339e2c50 plus docs/runs/2026-12-27/patches/v17_census_probe.patch): the class table proposer on the census terms.
+# OFFER: lhs, rhs, the gate's answer. CENSUS: term, operator nodes after specialising, those the proposer can spell, those whose representative's text is shorter, table steps taken, tree size without and with the laws.
+SKIP	open_redex_probe	not closed
+OFFER	(lam (v0 v1) (add (add 0 1) (add v0 v1)))	(lam (v0 v1) (add v0 (sub v1 -1)))	Err("OverWork")
+OFFER	(lam (v0) (add (add v0 v0) (add v0 v0)))	(lam (v0) (shl (shl v0 1) 1))	Err("Kernel(\"type mismatch: inferred (Id (Pi Type1. (Pi")
+OFFER	(lam (v0) (add (add (add v0 v0) (add v0 v0)) (add (add v0 v0) (add v0 v0))))	(lam (v0) (shl (shl (shl v0 1) 1) 1))	Err("Kernel(\"type mismatch: inferred (Id (Pi Type1. (Pi")
+OFFER	(lam (v0) (add (add (add (add v0 v0) (add v0 v0)) (add (add v0 v0) (add v0 v0))) (add (add (add v0 v0) (add v0 v0)) (add (add v0 v0) (add v0 v0)))))	(lam (v0) (shl (shl (shl (shl v0 1) 1) 1) 1))	Err("Kernel(\"type mismatch: inferred (Id (Pi Type1. (Pi")
+CENSUS	factorial	3	1	1	0	17	17
+CENSUS	redundant_arithmetic_recursion	5	1	1	0	21	21
+CENSUS	fib	4	2	1	0	21	21
+CENSUS	gcd	2	0	0	0	21	21
+CENSUS	gcd_with_two_base_cases	3	0	0	0	26	26
+CENSUS	capturing_closure_loop	3	2	1	0	23	23
+CENSUS	partial_application_loop	3	2	1	0	23	23
+CENSUS	closure_typed_loop_carried_parameter_loop	3	2	2	0	29	29
+CENSUS	inconsistent_arity_loop_carried_parameter_loop	3	2	2	0	29	29
+CENSUS	straight_line	3	1	1	0	12	12
+CENSUS	twice	0	0	0	0	7	7
+CENSUS	inc	1	1	1	0	4	4
+CENSUS	twice_inc_5	0	0	0	0	1	1
+CENSUS	a_capturing_closure_call	1	1	0	0	4	4
+CENSUS	a_pap_non_capturing	0	0	0	0	1	1
+CENSUS	a_pap_capturing	1	1	0	0	4	4
+CENSUS	iterate	2	1	1	0	29	29
+CENSUS	non_tail_closure_carrying_recursion	4	2	2	0	31	31
+CENSUS	branching_non_tail_closure_carrying_recursion	5	3	2	0	32	32
+CENSUS	over_application_if_between_closures	0	0	0	0	1	1
+CENSUS	over_application_pap_producing_root	0	0	0	0	1	1
+CENSUS	tail_recursive_loop_with_if_between_closures_self_call_arg	3	1	1	0	28	28
+CENSUS	tail_recursive_loop_with_pap_producing_root_self_call_arg	2	1	1	0	21	21
+CENSUS	oversized_source_with_a_shrinking_step	4095	2048	1	0	8199	8199
+CENSUS	doubling_d4	4	4	3	0	32	32
+CENSUS	inconsistent_arity_parameter	1	0	0	0	10	10
+CENSUS	inconsistent_arity_saturating_instance	1	0	0	0	7	7
+CENSUS	inconsistent_arity_under_applying_instance	0	0	0	0	1	1
+CENSUS	inconsistent_arity_capturing_instance	3	2	0	0	27	27
+CENSUS	inconsistent_arity_runtime_chosen_instance	4	2	0	0	34	34
+CENSUS	inconsistent_arity_iterate	2	1	1	0	29	29
+CENSUS	iterate_creating_a_closure_over_g	4	1	1	0	35	35
+CENSUS	let_bound_factorial_10	3	1	1	0	16	16
+CENSUS	calls_a_capturing_closure_picked_by_if	3	2	0	0	18	18
+CENSUS	a_pap_of_a_self_recursive_combinator	3	1	1	0	24	24
+CENSUS	a_pap_of_a_capturing_self_recursive_combinator	4	1	1	0	27	27
+CENSUS	over_application_if_between_closures_of_params	5	4	0	0	17	17
+CENSUS	held_out_a	5	2	2	0	34	34
+CENSUS	held_out_b	4	1	0	0	25	25
+CENSUS	twice_inc_n	1	1	1	0	9	9
+TOTAL	40 terms	4193 operator nodes	2095 spelled	30 shorter representative	0 steps	4 offers	0 laws

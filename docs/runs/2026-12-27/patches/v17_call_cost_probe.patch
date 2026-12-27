@@ -1,0 +1,113 @@
+diff --git a/crates/tatic/src/jit/hd_corpus_tests.rs b/crates/tatic/src/jit/hd_corpus_tests.rs
+index a55fc0b2..5f82dff6 100644
+--- a/crates/tatic/src/jit/hd_corpus_tests.rs
++++ b/crates/tatic/src/jit/hd_corpus_tests.rs
+@@ -99,3 +99,108 @@ fn the_hd_routines_with_and_without_the_table_step() {
+         assert!(failed.is_empty(), "{} routine arms not installed or wrong:\n{}", failed.len(), failed.join("\n"));
+     });
+ }
++
++/// Probe: each of the 25 routines called `calls` times through the engine, without laws or under the 13 laws the
++/// gate accepted in run `2026-12-27-v17-measure` (read from its rows, unchecked here: no class table is built).
++/// Prints one `CALLS` row per routine: the arm, the calls, and the best of five batches in ns a call.
++fn timed_calls(on: bool, calls: u64) {
++    use crate::testing::law_proposer::hd_routines;
++    use crate::verify::spec_check::Laws;
++    on_big_thread(move || {
++        let (names, terms): (Vec<_>, Vec<_>) = hd_routines().into_iter().map(|(name, s, h, n)| (name, (s, h, n))).unzip();
++        let (label, laws) = match on {
++            true => {
++                let rows = include_str!("../../../../docs/runs/2026-12-27/v17_class_table_step.tsv");
++                let pairs: Vec<(&str, &str)> = rows
++                    .lines()
++                    .filter(|l| l.starts_with("LAW\t"))
++                    .map(|l| {
++                        let f: Vec<&str> = l.split('\t').collect();
++                        (f[1], f[2])
++                    })
++                    .collect();
++                assert_eq!(pairs.len(), 13);
++                ("on", crate::testing::test_corpus::laws_of(&pairs))
++            }
++            false => ("off", Laws::default()),
++        };
++        let mut jit = JitEngine::with_laws(laws);
++        let words = [0x0123_4567_89ab_cdef_i64, -0x0fed_cba9_8765_4321, 0x5555_aaaa_3333_cccc];
++        let mut acc = 0i64;
++        for (name, (s, h, arity)) in names.iter().zip(&terms) {
++            let args = &words[..*arity];
++            assert_eq!(jit.apply(s, *h, args), apply_term(s, *h, args));
++            assert!(jit.is_kernel_verified(*h, *arity), "{label} {name}");
++            let mut best = f64::MAX;
++            for _ in 0..5 {
++                let start = Instant::now();
++                for _ in 0..calls / 5 {
++                    acc ^= jit.apply(s, *h, std::hint::black_box(args)).unwrap();
++                }
++                best = best.min(start.elapsed().as_nanos() as f64 / (calls / 5) as f64);
++            }
++            println!("CALLS\t{label}\t{name}\t{calls}\t{best:.2}");
++        }
++        println!("ACC\t{label}\t{acc}");
++    });
++}
++
++#[test]
++#[ignore]
++fn probe_calls_off_short() {
++    timed_calls(false, 1_000_000);
++}
++#[test]
++#[ignore]
++fn probe_calls_off_long() {
++    timed_calls(false, 21_000_000);
++}
++#[test]
++#[ignore]
++fn probe_calls_on_short() {
++    timed_calls(true, 1_000_000);
++}
++#[test]
++#[ignore]
++fn probe_calls_on_long() {
++    timed_calls(true, 21_000_000);
++}
++
++/// Probe: the machine code Cranelift emits for each routine's module, without laws and under the 13 recorded laws.
++/// Prints one `NATIVE` row per routine: the bytes of its functions in each arm (wasmtime's default settings).
++#[test]
++#[ignore]
++fn probe_native_bytes() {
++    use crate::testing::law_proposer::hd_routines;
++    use crate::verify::spec_check::Laws;
++    on_big_thread(|| {
++        let rows = include_str!("../../../../docs/runs/2026-12-27/v17_class_table_step.tsv");
++        let pairs: Vec<(&str, &str)> = rows
++            .lines()
++            .filter(|l| l.starts_with("LAW"))
++            .map(|l| {
++                let f: Vec<&str> = l.split(char::from(9)).collect();
++                (f[1], f[2])
++            })
++            .collect();
++        assert_eq!(pairs.len(), 13);
++        let arms = [Laws::default(), crate::testing::test_corpus::laws_of(&pairs)];
++        let engine = wasmtime::Engine::default();
++        let mut totals = [0usize; 2];
++        for (name, s, h, arity) in hd_routines() {
++            let mut bytes = [0usize; 2];
++            let mut hex = [String::new(), String::new()];
++            for (arm, laws) in arms.iter().enumerate() {
++                let c = crate::jit::compile::compile_specialised(&s, h, arity, laws).expect("a routine compiles");
++                let module = wasmtime::Module::new(&engine, wat::parse_str(c.frag.wat()).unwrap()).unwrap();
++                for f in module.functions() {
++                    bytes[arm] += f.len;
++                    hex[arm] = module.text()[f.offset..f.offset + f.len].iter().map(|b| format!("{b:02x}")).collect();
++                }
++                totals[arm] += bytes[arm];
++            }
++            println!("NATIVE\t{name}\t{}\t{}\t{}\t{}", bytes[0], bytes[1], hex[0], hex[1]);
++        }
++        println!("NATIVE-TOTAL\t{}\t{}", totals[0], totals[1]);
++    });
++}

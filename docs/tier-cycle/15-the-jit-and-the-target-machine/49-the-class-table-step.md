@@ -61,11 +61,48 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   (negation; the adder identity's 1 is a shift amount, which the table spells as `shl1`) still fired, at 1.0 M gate
   work.
 
-The verdict: a gain. The class table, the one learned part that had measured a gain inside church-bv, also shrinks
-the JIT's installed code on this workload, through a step whose every law the kernel checked at width 64 for
-about 3.1 M work in total, with no routine lost. Whether that is worth a shipped `Laws` (a laws crate, a prover that
-returns errors where church-bv panics) is the parked entry's question and the owner's decision; nothing outside
-tests takes the step today.
+Three follow-ups the same day, each a probe in the test harness, reverted after its run (the patches are
+`docs/runs/2026-12-27/patches/v17_call_cost_probe.patch` and `docs/runs/2026-12-27/patches/v17_census_probe.patch`).
+The first two load the 13 laws from the rows above without proving them again.
 
-Left open: time, not instructions; a workload not made of identities; laws that shift a bare variable; and what the
+- **The machine code falls from 502 to 472 bytes (6%), on 5 routines; on the other 5 whose wasm shrinks the compiler
+  had the gain already** (run `2026-12-27-n1-native`, `docs/runs/2026-12-27/v17_native_bytes.tsv`; Cranelift in
+  wasmtime 42.0.1 at its default settings, which differ from the engine's only in stack limits and backtraces; each
+  routine's one function, prologue and return included; the bytes are this CPU's). Of the ten routines whose wasm
+  shrinks, four compile to the same bytes with and without the laws (`add via or/and`, `and via add-or`, `negate via
+  not+1`, `swap-xor leftover`) and `majority` to different code of the same size, 27 bytes: 16 of the 44 wasm
+  instructions saved. The five that shrink: `add via xor/and` 22 to 13, `sub via and/not` 22 to 15, `xor via
+  or-and` 21 to 15, `or via add` 18 to 15, `or via de Morgan` 20 to 15. The other 15 routines' bytes are identical
+  in both arms.
+- **Through the engine the step is not measurable: a run of calls costs about 2,000 retired instructions a call,
+  and the two arms differ by no more than their own spread** (`docs/runs/2026-12-27/v17_call_counts.txt`; the exe of
+  run `2026-12-27-n1-build-c`, each of the 25 routines called a million times through `JitEngine::apply`, four runs
+  an arm on one CPU, the machine near 100% loaded by other work; the count is the whole process, its 25 installs
+  included, so 2,000 is an upper bound; the second arm's count timed out and was taken from its kept trace, since
+  deleted). Without laws 50,242 M instructions at best and 50,288 M at the median; with the 13 laws 50,220 M and
+  50,255 M. The arms differ by 0.04% (best) to 0.07% (median), about one instruction a call, where four runs of one
+  arm spread 0.10% and 0.24% by max over best, 0.07% and 0.09% by median over best. A body of three to nine wasm
+  instructions is under half a percent of a call; where the rest goes (the cache lookup, wasmtime's call) was not
+  measured. No timed run was made: a count that cannot separate the arms leaves nothing for a time to confirm.
+- **The census terms take no step** (run `2026-12-27-n2-census`, `docs/runs/2026-12-27/v17_census_probe.txt`): the
+  proposer on the 40 closed census terms (the gate's baseline fixture: factorial, fib, gcd, the closure and arity
+  cases). One built term, a balanced sum of 4,096 literals, holds 4,095 of the 4,193 operator nodes the specialiser
+  leaves; the other 39 hold 98, of which the proposer can spell 47 (operators the table has, at least one variable
+  or other literal leaf, at most three). Four pairs have a smaller tree and none becomes a law, so no term takes a
+  step and every tree is unchanged. Three of the four are a chain of `x + x` against shifts
+  (`(add (add x x) (add x x)) = (shl (shl x 1) 1)`), from `doubling_d4` by its row: the kernel refuses each with a
+  type mismatch that opens as the refusal of a right shift of a bare variable does (the probe keeps 50 characters
+  of the message), here on a left shift. For that term the candidates exist and the gate cannot check them. The
+  fourth, `(add (add 0 1) (add x y))`, ran over the work cap; by its shape it is a subterm of the balanced sum. The
+  other 38 terms draw no offer: no spelled node of theirs has a representative with a smaller tree.
+
+The verdict: a gain in wasm instructions on a corpus of identities, on half of whose shrinking routines the compiler
+behind the wasm already emits the same or no larger code, and no step on the 40 census terms. The class table
+recognises a textbook identity whole, through a step whose every law the kernel checked at width 64 for about 3.1 M
+work in total, with no routine lost; it does not make installed code measurably cheaper to call. Whether that is
+worth a shipped `Laws` is the parked entry's question (`PARKED.md`, "A shared laws crate, and the table step outside
+tests"); the step stays in tests, by the owner's decision of 2026-12-27.
+
+Left open: a workload where a routine runs inside compiled code (a loop), the only place the saved bytes could show
+as time; laws that shift a bare variable, which the census's only repeated candidates would need; and what the
 innermost-first search costs on larger terms (it walks the whole term each turn), which matters only if laws ship.
