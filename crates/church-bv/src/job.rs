@@ -76,6 +76,12 @@ impl Setup {
         Arc::new(Setup::from_env(merge_env(process_env(), exe_env().as_deref(), &pairs)))
     }
 
+    /// A setup from an empty environment: no switch set, no `LEMMA_CACHE`, no result file, whatever the process's
+    /// environment holds. A job on it proves every lemma itself (`class_laws`).
+    pub fn empty() -> Arc<Setup> {
+        Arc::new(Setup::from_env(Env::default()))
+    }
+
     fn from_env(env: Env) -> Setup {
         let mut s = Setup {
             env,
@@ -233,8 +239,10 @@ pub struct Lemmas {
     /// through a machine proof cites its case lemmas) or a statement loaded from `LEMMA_CACHE`. Empty, it checks as
     /// `encoding::holds` does.
     pub table: Postulates,
-    /// Per entry, its proof (`None`: loaded from `LEMMA_CACHE`), for `replay`.
-    #[cfg(test)]
+    /// Keep each entry's proof in `proofs` (a test build always does): set on a fresh job, before its first lemma.
+    pub keep_proofs: bool,
+    /// Per entry, its proof (`None`: loaded from `LEMMA_CACHE`), for `replay` and for a caller that hands the table
+    /// on with its proofs (`class_laws`). Empty unless proofs are kept.
     pub proofs: Vec<Option<PExpr>>,
     /// `machine::add_tree_law` results (a proof citing the entries, or none) by width, variable count and the two terms:
     /// the rewriter asks for the same pair again for every law and every mined candidate that reaches the same subterm.
@@ -249,14 +257,16 @@ impl Lemmas {
     /// Adds `statement` as an entry once `proof` checks against it, panicking with `name` when it does not.
     pub fn prove(&mut self, name: &str, proof: Expr, statement: Expr) -> usize {
         let pos = self.table.prove(statement, proof).unwrap_or_else(|e| panic!("{name}: {e}"));
-        #[cfg(test)]
-        self.proofs.push(Some(tatic_kernel::persist(proof)));
+        if cfg!(test) || self.keep_proofs {
+            self.proofs.push(Some(tatic_kernel::persist(proof)));
+        }
         pos
     }
     /// Adds a statement an earlier process of this build checked (`lemma_cache`), with no proof.
     pub fn postulate(&mut self, statement: Expr) -> usize {
-        #[cfg(test)]
-        self.proofs.push(None);
+        if cfg!(test) || self.keep_proofs {
+            self.proofs.push(None);
+        }
         self.table.push(statement)
     }
     /// The table rebuilt from nothing by proving each entry again, in order, from its kept proof: `Err` on an entry

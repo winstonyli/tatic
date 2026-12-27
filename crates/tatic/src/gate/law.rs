@@ -29,9 +29,10 @@ use crate::verify::spec_check::Laws;
 const N: usize = 64;
 
 /// The most kernel work (`tatic_kernel::work`) the gate spends checking one law, its lemma table's replay included,
-/// before it refuses it: a cap of its own, apart from `MAX_GATE_WORK` (a left shift of an operator's result converted
-/// at 1.95 M in a probe, with no lemma replay counted, against that cap's 2.1 M). Provisional until the stage's cost
-/// run fixes it.
+/// before it refuses it: a cap of its own, apart from `MAX_GATE_WORK`. The rule: the larger of `1 << 22` and the
+/// smallest power of two at least twice the largest work among the laws the stage must accept (`MUST_ACCEPT` and the
+/// `lt_u` row of this module's tests). Run 2026-12-27-v17-law-costs (`docs/runs/2026-12-27/v17_law_costs.txt`): the
+/// largest is the adder identity, `(add (xor x y) (shl (and x y) 1)) = (add x y)`, at 1,975,608, so the floor stands.
 pub const MAX_LAW_WORK: u64 = 1 << 22;
 
 /// Why a pair is not a law. Nothing is added to the `Laws` on any of them.

@@ -1467,6 +1467,7 @@ name = "tatic"
 version = "0.16.0"
 dependencies = [
  "blake3",
+ "church-bv",
  "criterion",
  "hashbrown 0.16.1",
  "mimalloc",

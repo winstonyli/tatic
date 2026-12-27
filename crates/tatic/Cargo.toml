@@ -18,6 +18,8 @@ wasmtime = "42.0.1"
 wat = "1.245.1"
 
 [dev-dependencies]
+# The law gate's tests take church-bv as their prover (`gate/law/tests.rs`); nothing shipped depends on it.
+church-bv = { path = "../church-bv" }
 criterion = "0.5"
 tatic-rng.workspace = true
 

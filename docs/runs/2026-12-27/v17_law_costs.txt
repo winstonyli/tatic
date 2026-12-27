@@ -1,0 +1,16 @@
+# Run 2026-12-27-v17-law-costs (commit 85141541 plus the uncommitted prover of this stage): the law gate's cost per law at width 64, church-bv the prover.
+# Columns: COST, row, the pair, binders, lemmas, prover kernel work (a fresh job), prover ms, lemma replay work alone, the gate's work (replay and check) or its refusal, gate ms.
+CLASSES 341912 classes (95662 lt) to size 9 under 469 key inputs, built in 4264 ms
+COST	class table built in 4296 ms
+COST	adder identity	(lam (x y) (add (xor x y) (shl (and x y) 1))) = (lam (x y) (add x y))	2	7	143287	296	20204	1975608	1305
+COST	literals 1, -1	(lam (x) (add x 1)) = (lam (x) (sub x -1))	1	7	123989	127	19267	623386	510
+COST	literals 0, -1, 1	(lam (x) (add (xor x -1) 1)) = (lam (x) (sub 0 x))	1	7	127221	153	19595	1009487	702
+COST	and	(lam (x y) (and x (xor y -1))) = (lam (x y) (and x (xor x y)))	2	1	57362	91	3852	4410	39
+COST	or, three variables	(lam (x y z) (or (and x y) (and x z))) = (lam (x y z) (and x (or y z)))	3	1	65421	76	4697	5263	31
+COST	xor, drops a binder	(lam (x y) (xor (xor x y) y)) = (lam (x y) x)	2	1	54299	35	3568	4043	22
+COST	one variable	(lam (x) (sub -1 x)) = (lam (x) (xor x -1))	1	7	97428	82	14108	14974	53
+COST	lt_u	(lam (x) (lt_u x 0)) = (lam (x) (lt_u x x))	1	8	84740	81	12671	13416	121
+COST	shr_u of a result	(lam (x y) (add (shr_u (xor x y) 1) 0)) = (lam (x y) (shr_u (xor x y) 1))	2	8	110998	141	15928	825602	506
+COST	shr_u of a bare variable	(lam (x) (add (shr_u x 1) 0)) = (lam (x) (shr_u x 1))	1	8	104893	103	15526	Kernel("type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. 	606
+# Cap: the largest gate work in the must-accept set (the first eight rows) is 1975608, the adder identity; twice that is 3951216, and the smallest power of two at least that is 1 << 22 = 4194304, which is also the rule's floor. MAX_LAW_WORK = 1 << 22.
+# a_shift_of_a_result_is_as_recorded (run 2026-12-27-v17-t4s5), under the fixed cap: accepted, Ok(825608).
