@@ -93,6 +93,90 @@ pub struct CheckError {
     pub reason: &'static str,
 }
 
+/// Laws a gate accepted: closed pairs `(lam (x1 .. xk) l, lam (x1 .. xk) r)` in a store of their own, in insertion
+/// order. A pair claims `l` and `r` are the same word whatever words the `k` variables hold. Nothing here proves
+/// that: `add_checked_law` checks the shape only, and its one caller outside tests is the gate, which adds a pair
+/// after the kernel has checked it (`scripts/check/law_adder_check.sh`). The scans are linear: a few dozen laws.
+#[derive(Default)]
+pub struct Laws {
+    store: TermStore,
+    rules: Vec<(Hash, Hash)>,
+}
+
+impl Laws {
+    /// `k`, the number of variables, when the pair has the shape of a law, else why not. Each side is its leading
+    /// `Abs` binders (a `Rec` is not one) over a body. A law binds one to three variables (none is a closed operator
+    /// term, which is fold's work), the same number on both sides; its lhs body is an operator; both bodies hold only
+    /// operators, variables and literals; every variable is one of the `k`; and each of the `k` occurs in the lhs body.
+    pub fn law_shape(store: &TermStore, lhs: Hash, rhs: Hash) -> Result<usize, &'static str> {
+        let peel = |mut t: Hash| {
+            let mut k = 0usize;
+            while let &Term::Abs(b) = store.resolve(t) {
+                k += 1;
+                t = b;
+            }
+            (k, t)
+        };
+        let ((k, l), (k_rhs, r)) = (peel(lhs), peel(rhs));
+        if !(1..=3).contains(&k) {
+            return Err("a law binds one to three variables");
+        }
+        if k_rhs != k {
+            return Err("the two sides bind different numbers of variables");
+        }
+        if !matches!(store.resolve(l), Term::Prim(..)) {
+            return Err("the lhs body is not an operator");
+        }
+        // Every distinct node of a body, the body first.
+        let nodes = |body: Hash| {
+            let (mut seen, mut stack, mut out) = (HashSet::new(), vec![body], Vec::new());
+            while let Some(t) = stack.pop() {
+                if seen.insert(t) {
+                    out.push(t);
+                    stack.extend(children(store.resolve(t)));
+                }
+            }
+            out
+        };
+        let (in_l, in_r) = (nodes(l), nodes(r));
+        let all = || in_l.iter().chain(&in_r).map(|&t| store.resolve(t));
+        if all().any(|t| !matches!(t, Term::Prim(..) | Term::Var(_) | Term::Lit(_))) {
+            return Err("a body holds a binder, an application or an if");
+        }
+        if all().any(|t| matches!(*t, Term::Var(i) if i as usize >= k)) {
+            return Err("a body has a variable no binder binds");
+        }
+        let used = |i: usize| in_l.iter().any(|&t| matches!(*store.resolve(t), Term::Var(j) if j as usize == i));
+        if !(0..k).all(used) {
+            return Err("a binder does not occur in the lhs body");
+        }
+        Ok(k)
+    }
+
+    /// Copies the pair in when `law_shape` accepts it; `Ok` and nothing added when the same pair is held already; an
+    /// lhs held with another rhs is refused. The caller answers for the pair being true.
+    pub fn add_checked_law(&mut self, store: &TermStore, lhs: Hash, rhs: Hash) -> Result<(), &'static str> {
+        Self::law_shape(store, lhs, rhs)?;
+        if let Some(&(_, held)) = self.rules.iter().find(|&&(l, _)| l == lhs) {
+            return if held == rhs { Ok(()) } else { Err("the lhs is held with another rhs") };
+        }
+        let mut memo = HashMap::new();
+        let pair = (copy(store, &mut self.store, lhs, &mut memo), copy(store, &mut self.store, rhs, &mut memo));
+        self.rules.push(pair);
+        Ok(())
+    }
+
+    /// The pairs `(lhs, rhs)`, in insertion order; their terms are in `store`.
+    pub fn iter(&self) -> impl Iterator<Item = (Hash, Hash)> + '_ {
+        self.rules.iter().copied()
+    }
+
+    /// The store that holds every law's two sides.
+    pub fn store(&self) -> &TermStore {
+        &self.store
+    }
+}
+
 /// Accepts iff replaying `trace` from `h` (resolved in `store`) is valid at
 /// every step and ends at `claimed`.
 pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Result<(), CheckError> {

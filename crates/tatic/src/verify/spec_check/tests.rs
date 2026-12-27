@@ -633,3 +633,45 @@ fn applied_at_zero_is_the_term_and_an_open_term_has_none() {
         assert!(applied(&s, open, n).is_none(), "open term at {n}");
     }
 }
+
+#[test]
+fn the_adder_refuses_what_is_not_a_law() {
+    use crate::support::samples::source;
+    let rows: [(&str, &str, Result<(), &str>); 11] = [
+        ("(lam (x y) (xor (xor x y) y))", "(lam (x y) x)", Ok(())),
+        ("(lam (x y z) (or (and x y) (and x z)))", "(lam (x y z) (and x (or y z)))", Ok(())),
+        ("(lam (x) x)", "(lam (x) (add x 0))", Err("the lhs body is not an operator")),
+        ("(lam (x) 5)", "(lam (x) 5)", Err("the lhs body is not an operator")),
+        ("(lam (x y) (add x 1))", "(lam (x y) x)", Err("a binder does not occur in the lhs body")),
+        ("(lam (q) (add q ((lam (x) x) 1)))", "(lam (q) q)", Err("a body holds a binder, an application or an if")),
+        ("(lam (x) (add x 0))", "(lam (x y) x)", Err("the two sides bind different numbers of variables")),
+        ("(lam (x) (add x (lam (z) z)))", "(lam (x) x)", Err("a body holds a binder, an application or an if")),
+        ("(lam (x) (add x (if x 1 2)))", "(lam (x) x)", Err("a body holds a binder, an application or an if")),
+        ("(add 2 3)", "5", Err("a law binds one to three variables")),
+        ("(lam (a b c d) (add (add a b) (add c d)))", "(lam (a b c d) a)", Err("a law binds one to three variables")),
+    ];
+    for (l, r, want) in rows {
+        let mut s = TermStore::new();
+        let (lh, rh) = (source(&mut s, l), source(&mut s, r));
+        let mut laws = Laws::default();
+        assert_eq!(laws.add_checked_law(&s, lh, rh), want, "{l} = {r}");
+        assert_eq!(Laws::law_shape(&s, lh, rh).map(|_| ()), want, "{l} = {r}: the shape alone");
+        assert_eq!(laws.iter().count(), usize::from(want.is_ok()), "{l} = {r}: a refused pair adds nothing");
+    }
+    // A variable no binder binds: \x. x + v1 against \x. x.
+    let mut s = TermStore::new();
+    let (v0, v1) = (s.var(0), s.var(1));
+    let open = s.prim(op("add"), v0, v1);
+    let (lh, rh) = (s.abs(open), s.abs(v0));
+    let mut laws = Laws::default();
+    assert_eq!(laws.add_checked_law(&s, lh, rh), Err("a body has a variable no binder binds"));
+    assert_eq!(laws.iter().count(), 0);
+    // The same pair twice is held once; a second rhs for a held lhs is refused.
+    let (l, r, other) = (source(&mut s, "(lam (x y) (xor (xor x y) y))"), source(&mut s, "(lam (x y) x)"), source(&mut s, "(lam (x y) (and x x))"));
+    assert_eq!(Laws::law_shape(&s, l, r), Ok(2));
+    assert_eq!(laws.add_checked_law(&s, l, r), Ok(()));
+    assert_eq!(laws.add_checked_law(&s, l, r), Ok(()));
+    assert_eq!(laws.add_checked_law(&s, l, other), Err("the lhs is held with another rhs"));
+    assert_eq!(laws.iter().collect::<Vec<_>>(), vec![(l, r)]);
+    assert_eq!(laws.store().resolve(l), s.resolve(l));
+}

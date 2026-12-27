@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Class table step Implementation Plan

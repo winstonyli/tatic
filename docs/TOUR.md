@@ -170,6 +170,7 @@ The whole gate order is written down in `crates/tatic/src/jit.rs#try_install`.
 - **Law**: an equation between two bit-vector terms; `crates/church-bv/src/rewrite/term.rs#Term` is the interned expression tree.
 - **Lemma cache**: on-disk cache of already-checked lemma statements shared by processes of one build. `crates/church-bv/src/lemma_cache.rs#Cache`
 - **Lemma table**: a church-bv job's lemmas as theorem entries of one `Postulates`, cited as `Const`s, so a law is checked against a lemma's statement and not its proof; `replay` audits it by proving every entry again. `crates/church-bv/src/job.rs#Lemmas`
+- **Laws**: closed pairs of word functions, `(lam (x1 .. xk) l)` and `(lam (x1 .. xk) r)` over operators, the `k` variables and literals, each claiming its two bodies equal on every word; held in a store of their own, with one adder that checks the shape. `crates/tatic/src/verify/spec_check.rs#Laws`
 - **Lawfile**: text file of `lhs = rhs` lines handed to a worker task. `crates/church-bv/src/driver/extras.rs#write_laws`
 - **Loop**: serve a batch, mine, serve the next batch under the new rules. `crates/church-bv/src/driver.rs#run_loop`
 - **Loop form / loop-form pass**: a tail self call written as `local.set`s of the parameter slots (last argument first) then `Br`, printed inside `loop $top`; the pass rewrites every function's tail self calls to it after lowering (`map_tail_calls`, a private walk of the tail positions in `lower_wat.rs`). `crates/tatic/src/jit/lower_wat.rs#loop_form`

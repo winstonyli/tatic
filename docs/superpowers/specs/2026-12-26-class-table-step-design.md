@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # The class table step: a law the kernel accepted, replayed
