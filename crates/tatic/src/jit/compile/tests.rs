@@ -13,7 +13,7 @@ use crate::testing::test_corpus::{
 /// it and `compile_specialised` compiles its expanded (or specialised) form.
 fn compile_pipeline(s: &TermStore, h: Hash) -> CompiledFragment {
     let n = crate::jit::shape::peel(s, h).map_or(0, |p| p.0);
-    compile_specialised(s, h, n).expect("the pipeline should compile this term").frag
+    compile_specialised(s, h, n, &crate::verify::spec_check::Laws::default()).expect("the pipeline should compile this term").frag
 }
 
 fn instantiate(wat: &str) -> (wasmtime::Store<()>, wasmtime::Instance) {
@@ -311,9 +311,9 @@ fn an_inconsistently_called_parameter_matching_its_own_saturating_arity_agrees_w
     let mut s = TermStore::new();
     let top = inconsistent_arity_saturating_instance(&mut s);
 
-    let c = compile_specialised(&s, top, 1).expect("compiles specialised");
+    let c = compile_specialised(&s, top, 1, &crate::verify::spec_check::Laws::default()).expect("compiles specialised");
     let (a_store, a) = crate::verify::spec_check::applied(&s, top, 1).expect("closed");
-    assert_eq!(c.term.1, crate::jit::specialise::specialise(&a_store, a).term, "the closed literal is inlined, not expanded");
+    assert_eq!(c.term.1, crate::jit::specialise::specialise(&a_store, a, &crate::verify::spec_check::Laws::default()).term, "the closed literal is inlined, not expanded");
     let frag = c.frag;
     let (mut store, instance) = instantiate(&frag.wat());
     let func = instance.get_typed_func::<i64, i64>(&mut store, "f").unwrap();
@@ -586,7 +586,7 @@ fn corpus(name: &str) -> (TermStore, Hash) {
 #[test]
 fn compile_specialised_compiles_the_checked_specialisation() {
     let (s, h) = corpus("partial_application_loop");
-    let c = compile_specialised(&s, h, 2).unwrap();
+    let c = compile_specialised(&s, h, 2, &crate::verify::spec_check::Laws::default()).unwrap();
     assert_ne!(c.term.1, h);
     // No closure is left: no table dispatch and no allocator.
     assert!(!c.frag.wat().contains("call_indirect"), "{}", c.frag.wat());
@@ -616,13 +616,13 @@ fn a_checked_specialisation_that_does_not_compile_falls_back_to_the_applied_term
     let h = source(&mut s, &format!("(lam (p) ((let (a p) (lam (b) (if (lt 0 a) (lam (c) (add (add a b) c)) (lam (c) (add (sub a b) c))))) 3 (add {t} {half})))"));
     let (a_store, a) = crate::verify::spec_check::applied(&s, h, 1).expect("closed");
     assert!(tree_size(&a_store, a) <= MAX_TREE_NODES, "the source is within the tree cap");
-    let sp = crate::jit::specialise::specialise(&a_store, a);
+    let sp = crate::jit::specialise::specialise(&a_store, a, &crate::verify::spec_check::Laws::default());
     assert!(sp.trace.iter().any(|t| t.kind == crate::verify::spec_check::Kind::Dist));
     assert_eq!(crate::verify::spec_check::check(&a_store, a, &sp.trace, sp.term, &crate::verify::spec_check::Laws::default()), Ok(()));
     assert!(tree_size(&sp.store, sp.term) > MAX_TREE_NODES, "h' is within the tree cap; this test needs a larger E");
     assert!(crate::jit::specialise::expand_recs(&sp.store, sp.term).is_none_or(|c| tree_size(&c.store, c.term) > MAX_TREE_NODES));
     assert!(try_compile(&sp.store, sp.term).is_none());
-    let c = compile_specialised(&s, h, 1).expect("the applied term compiles");
+    let c = compile_specialised(&s, h, 1, &crate::verify::spec_check::Laws::default()).expect("the applied term compiles");
     assert_eq!(c.term.1, a);
     assert_eq!(c.frag.wat(), try_compile(&a_store, a).unwrap().wat());
 }
@@ -631,7 +631,7 @@ fn a_checked_specialisation_that_does_not_compile_falls_back_to_the_applied_term
 /// trace reaches, so the checker rejects it.
 fn a_rejected_candidate() -> (TermStore, Hash, crate::jit::specialise::Specialised) {
     let (s, h) = corpus("partial_application_loop");
-    let mut sp = crate::jit::specialise::specialise(&s, h);
+    let mut sp = crate::jit::specialise::specialise(&s, h, &crate::verify::spec_check::Laws::default());
     assert!(!sp.trace.is_empty());
     sp.term = source(&mut sp.store, "0"); // a real term in the store, but not what the trace reaches
     (s, h, sp)
@@ -642,7 +642,7 @@ fn a_rejected_candidate() -> (TermStore, Hash, crate::jit::specialise::Specialis
 #[should_panic(expected = "the specialiser produced a trace the checker rejects")]
 fn a_trace_the_checker_rejects_panics_in_debug() {
     let (s, h, sp) = a_rejected_candidate();
-    let _ = compile_candidate(s, h, sp);
+    let _ = compile_candidate(s, h, sp, &Laws::default());
 }
 
 #[test]
@@ -651,7 +651,7 @@ fn a_trace_the_checker_rejects_falls_back_to_h_and_is_counted_in_release() {
     let (s, h, sp) = a_rejected_candidate();
     // The counter is process-wide, so compare before and after.
     let before = builder_bugs(BuilderBug::BadTrace);
-    let c = compile_candidate(s, h, sp).expect("h itself compiles");
+    let c = compile_candidate(s, h, sp, &Laws::default()).expect("h itself compiles");
     assert_eq!(builder_bugs(BuilderBug::BadTrace), before + 1);
     // `h` is a PAP loop the reading takes as written, so its own compile is `try_compile`'s, not the candidate; the
     // candidate took its store, so the corpus term is rebuilt
@@ -695,7 +695,7 @@ fn a_rec_whose_body_is_a_rec_expands_to_a_trace_the_checker_takes() {
         let checked = crate::verify::spec_check::check(&c.store, c.term, &c.trace, h, &crate::verify::spec_check::Laws::default());
         assert!(checked.is_ok(), "{src}: step {}: {}", checked.as_ref().unwrap_err().step, checked.as_ref().unwrap_err().reason);
         // No `builder_bug` on the way (it panics in a debug build).
-        let _ = compile_specialised_why(&s, h, 1);
+        let _ = compile_specialised_why(&s, h, 1, &crate::verify::spec_check::Laws::default());
     }
 }
 
@@ -720,12 +720,12 @@ fn an_expanded_term_still_over_the_tree_size_is_declined() {
     let (small, h) = (term(2), term(14));
     // the control: the same shape under the cap compiles, from its expansion
     assert!(try_compile(&s, small).is_none());
-    assert!(compile_specialised(&s, small, 1).is_some());
+    assert!(compile_specialised(&s, small, 1, &crate::verify::spec_check::Laws::default()).is_some());
     assert!(tree_size(&s, h) > MAX_TREE_NODES);
     assert!(try_compile(&s, h).is_none());
     assert!(crate::jit::specialise::expand_recs(&s, h).is_some());
     // A `BadTrace` would panic here.
-    assert!(compile_specialised(&s, h, 1).is_none());
+    assert!(compile_specialised(&s, h, 1, &crate::verify::spec_check::Laws::default()).is_none());
 }
 
 #[test]
@@ -735,7 +735,7 @@ fn an_oversized_source_compiles_without_consulting_the_checker() {
     let mut s = TermStore::new();
     let h = crate::testing::test_corpus::oversized_source_with_a_shrinking_step(&mut s);
     let n = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
-    if let Some(c) = compile_specialised(&s, h, n) {
+    if let Some(c) = compile_specialised(&s, h, n, &crate::verify::spec_check::Laws::default()) {
         assert_eq!(c.term.1, crate::verify::spec_check::applied(&s, h, n).unwrap().1);
     }
 }
@@ -869,7 +869,7 @@ fn a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined() {
         let h = source(&mut s, &term(&a, &b));
         assert!(try_compile(&s, h).is_none(), "{a} {b}: not read as written");
         assert_eq!(crate::jit::specialise::expand_recs(&s, h).is_some(), compiles, "{a} {b}");
-        match compile_specialised_why(&s, h, 1) {
+        match compile_specialised_why(&s, h, 1, &crate::verify::spec_check::Laws::default()) {
             Ok(c) => assert!(compiles && c.term.1 != h, "{a} {b}"),
             Err(d) => assert!(!compiles && matches!(d, Decline::Outside(_)), "{a} {b}: {d:?}"),
         }
@@ -885,7 +885,7 @@ fn a_loop_parameter_holding_recs_of_one_and_three_binders_compiles_expanded() {
     let three = "(rec f (a b c) (if (le a 0) (add b c) (f (sub a 1) c b)))";
     let mut s = TermStore::new();
     let h = source(&mut s, &format!("(lam (x) ((rec lp (k g) (if (le k 0) (g x 1 2) (lp (sub k 1) {three}))) 2 {one}))"));
-    let c = compile_specialised_why(&s, h, 1).unwrap_or_else(|d| panic!("declined {d:?}"));
+    let c = compile_specialised_why(&s, h, 1, &crate::verify::spec_check::Laws::default()).unwrap_or_else(|d| panic!("declined {d:?}"));
     assert_ne!(c.term.1, h);
     for x in [0i64, 1, 3] {
         let mut jit = crate::jit::JitEngine::new();
@@ -903,7 +903,7 @@ fn a_generated_term_calling_a_known_lambda_short_of_its_chain_compiles_expanded(
     let text = rows.lines().find_map(|l| l.strip_prefix("m1gen-2-274\t")).unwrap();
     let mut s = TermStore::new();
     let h = source(&mut s, text.trim());
-    let c = compile_specialised_why(&s, h, 1).unwrap_or_else(|d| panic!("declined {d:?}"));
+    let c = compile_specialised_why(&s, h, 1, &crate::verify::spec_check::Laws::default()).unwrap_or_else(|d| panic!("declined {d:?}"));
     assert_ne!(c.term.1, h);
     for x in [-3i64, 0, 2, 5] {
         let mut jit = crate::jit::JitEngine::new();
@@ -933,11 +933,11 @@ fn an_entry_that_returns_a_rec_called_short_compiles_at_its_calls_count() {
         let mut s = TermStore::new();
         let h = source(&mut s, &format!("(lam (x) ({rec} {arg}))"));
         assert!(try_compile(&s, h).is_none(), "{arg}: not read as written");
-        match compile_specialised_why(&s, h, 1) {
+        match compile_specialised_why(&s, h, 1, &crate::verify::spec_check::Laws::default()) {
             Err(Decline::Outside(Why::ShortRec)) => {}
             other => panic!("{arg} at 1: {:?}", other.map(|c| c.frag.arity)),
         }
-        let c = compile_specialised_why(&s, h, 2).unwrap_or_else(|d| panic!("{arg} at 2: {d:?}"));
+        let c = compile_specialised_why(&s, h, 2, &crate::verify::spec_check::Laws::default()).unwrap_or_else(|d| panic!("{arg} at 2: {d:?}"));
         assert_eq!(c.frag.arity, 2, "{arg}");
         assert_ne!(c.term.1, h, "{arg}: compiled from the applied term");
     }

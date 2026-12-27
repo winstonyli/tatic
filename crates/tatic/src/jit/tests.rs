@@ -58,7 +58,7 @@ fn an_ill_typed_branch_off_the_samples_is_not_miscompiled() {
     // fragment is built and the typing gate, which would refuse it too, is never asked.
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_none());
     assert!(crate::gate::reach::closures(&s, h).is_err());
-    assert!(crate::jit::compile::compile_specialised(&s, h, 1).is_none());
+    assert!(crate::jit::compile::compile_specialised(&s, h, 1, &crate::verify::spec_check::Laws::default()).is_none());
     let mut jit = JitEngine::new();
     for n in [0, 1, 776, 777, 778] {
         assert_eq!(jit.apply(&s, h, &[n]), eval::apply_term(&s, h, &[n]), "n={n}");
@@ -72,7 +72,7 @@ fn a_closure_argument_of_the_wrong_arity_installs_the_specialisation() {
     let h = source(&mut s, "(lam (n) ((let (g (lam (x y) (add x y))) (g 1)) n))");
     // `\g. g 1` gives `g : Clo_1`, but the argument is a `Clo_2`. The
     // JIT installs the specialisation `\n. 1 + n` instead.
-    let c = crate::jit::compile::compile_specialised(&s, h, 1).expect("the call compiles");
+    let c = crate::jit::compile::compile_specialised(&s, h, 1, &crate::verify::spec_check::Laws::default()).expect("the call compiles");
     assert_eq!(c.term.1, source(&mut TermStore::new(), "(lam (n) (add 1 n))"));
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[4]), Ok(5));
@@ -102,10 +102,10 @@ fn the_installation_proof_is_about_the_specialised_term() {
     // arithmetic. So installing it at all depends on proving `h'`, not `h`.
     let mut s = TermStore::new();
     let h = crate::lang::syntax::parse(&mut s, "(lam (n) ((let (g (lam (x) (add x 1))) (let (k g) k)) n))").unwrap();
-    let sp = crate::jit::specialise::specialise(&s, h);
+    let sp = crate::jit::specialise::specialise(&s, h, &crate::verify::spec_check::Laws::default());
     let mut jit = JitEngine::new();
     // `n + 1` is a fragment term: the gate proves its emitted body
-    let c = crate::jit::compile::compile_specialised(&sp.store, sp.term, 1).expect("n + 1 compiles");
+    let c = crate::jit::compile::compile_specialised(&sp.store, sp.term, 1, &crate::verify::spec_check::Laws::default()).expect("n + 1 compiles");
     assert!(JitEngine::prove_install(&c.term.0, c.term.1, &c.frag, crate::verify::typing::well_typed(&c.term.0, c.term.1, c.frag.arity).unwrap()).is_ok());
     for n in [0, 5, -7] {
         assert_eq!(jit.apply(&s, h, &[n]), Ok(n + 1));
@@ -679,7 +679,7 @@ fn the_gates_verdict_is_final_for_covered_terms() {
         let mut s = TermStore::new();
         let h = build(&mut s);
         let n = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
-        let crate::jit::compile::Compiled { frag, term: (s, h) } = crate::jit::compile::compile_specialised(&s, h, n).expect("compiles");
+        let crate::jit::compile::Compiled { frag, term: (s, h) } = crate::jit::compile::compile_specialised(&s, h, n, &crate::verify::spec_check::Laws::default()).expect("compiles");
         assert!(JitEngine::prove_install(&s, h, &frag, crate::verify::typing::well_typed(&s, h, frag.arity).unwrap()).is_ok());
         let p = crate::testing::ins_mutate::body_pos(&frag);
         let code = frag.records()[p].expect("the body's record").code.clone();
@@ -733,7 +733,7 @@ fn closure_shapes_that_only_the_deleted_model_provers_tests_compiled_still_compi
     for (src, arg_sets, verified) in terms {
         let mut s = TermStore::new();
         let h = source(&mut s, src);
-        assert!(crate::jit::compile::compile_specialised(&s, h, arg_sets[0].len()).is_some(), "{src} no longer compiles");
+        assert!(crate::jit::compile::compile_specialised(&s, h, arg_sets[0].len(), &crate::verify::spec_check::Laws::default()).is_some(), "{src} no longer compiles");
         for args in *arg_sets {
             let mut jit = crate::jit::JitEngine::new();
             assert_eq!(jit.apply(&s, h, args), eval::apply_term(&s, h, args), "{src} at {args:?}");
@@ -780,7 +780,7 @@ fn an_operand_if_installs_through_the_gate() {
         .spawn(|| {
             let mut s = TermStore::new();
             let h = crate::support::samples::source(&mut s, TEXT);
-            let c = crate::jit::compile::compile_specialised(&s, h, 2).unwrap();
+            let c = crate::jit::compile::compile_specialised(&s, h, 2, &crate::verify::spec_check::Laws::default()).unwrap();
             crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag)
         })
         .unwrap()
@@ -824,7 +824,7 @@ fn the_mixed_arity_closure_loop_installs_nested_through_the_gate() {
         .spawn(|| {
             let mut s = TermStore::new();
             let h = mixed_arity_closure_loop(&mut s, 150);
-            let c = crate::jit::compile::compile_specialised(&s, h, 0).expect("compiles");
+            let c = crate::jit::compile::compile_specialised(&s, h, 0, &crate::verify::spec_check::Laws::default()).expect("compiles");
             let verdict = crate::gate::gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
             (c.term.1 != h, verdict)
         })
@@ -851,7 +851,7 @@ fn a_rec_value_called_at_two_arities_installs_expanded() {
     const TEXT: &str = "(lam (pick) (let (f (if (lt 0 pick) (rec g (a b) (if (le a 0) b (g (sub a 1) (add b 1)))) (rec g (a b) (if (le a 0) b (g (sub a 1) (add b 2)))))) (if (lt 0 pick) (f 100 2) (let (h (f 1)) (h 3)))))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
-    assert!(crate::jit::compile::compile_specialised(&s, h, 1).is_some());
+    assert!(crate::jit::compile::compile_specialised(&s, h, 1, &crate::verify::spec_check::Laws::default()).is_some());
     let mut jit = JitEngine::new();
     for pick in [1, -1] {
         assert_eq!(jit.apply(&s, h, &[pick]), eval::apply_term(&s, h, &[pick]), "pick={pick}");
@@ -866,9 +866,9 @@ fn a_specialised_mixed_arity_term_installs_nested() {
     const TEXT: &str = "(lam (k) (let (u 5) (let (f (lam (a b) (add (add (add k a) b) u))) (if (lt 0 k) (f 1 2) (let (h (f 1)) (h 2))))))";
     let mut s = TermStore::new();
     let h = crate::support::samples::source(&mut s, TEXT);
-    let sp = crate::jit::specialise::specialise(&s, h);
+    let sp = crate::jit::specialise::specialise(&s, h, &crate::verify::spec_check::Laws::default());
     assert!(!sp.trace.is_empty());
-    let c = crate::jit::compile::compile_specialised(&s, h, 1).expect("compiles");
+    let c = crate::jit::compile::compile_specialised(&s, h, 1, &crate::verify::spec_check::Laws::default()).expect("compiles");
     let (st, t) = c.term;
     assert_eq!(t, sp.term, "the compiled term is not the specialised term");
     let reach = crate::gate::reach::closures(&st, t).expect("read");
@@ -892,7 +892,7 @@ fn an_ill_typed_mixed_arity_term_is_refused_by_the_reading() {
     let h = crate::support::samples::source(&mut s, TEXT);
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_none());
     assert!(crate::gate::reach::closures(&s, h).is_err());
-    assert!(crate::jit::compile::compile_specialised(&s, h, 1).is_none());
+    assert!(crate::jit::compile::compile_specialised(&s, h, 1, &crate::verify::spec_check::Laws::default()).is_none());
     let mut jit = JitEngine::new();
     assert_eq!(jit.apply(&s, h, &[3]), eval::apply_term(&s, h, &[3]));
     assert_eq!((jit.stats.declined_ill_typed, jit.stats.compiled, jit.stats.interpreted), (0, 0, 1));
@@ -917,7 +917,7 @@ fn a_width_two_closure_reaching_a_width_one_call_through_a_flow_does_not_trap() 
 /// Compiles `h` at the count it writes and asserts the installed term is `h` as written, no rewrite of it, read with every closure call
 /// nested (`Reach::nested`) and at least one such call; returns the fragment. The typing gate is not consulted.
 pub(crate) fn compiled_nested(s: &TermStore, h: Hash) -> crate::jit::compile::CompiledFragment {
-    let c = crate::jit::compile::compile_specialised(s, h, crate::jit::shape::peel(s, h).map_or(0, |p| p.0)).expect("compiles");
+    let c = crate::jit::compile::compile_specialised(s, h, crate::jit::shape::peel(s, h).map_or(0, |p| p.0), &crate::verify::spec_check::Laws::default()).expect("compiles");
     assert_eq!(c.term.1, h, "compiled from a rewrite");
     let reach = crate::gate::reach::closures(s, h).expect("read");
     assert!(reach.nested.iter().flatten().all(|&n| n) && reach.nested.iter().any(|o| !o.is_empty()), "{:?}", reach.nested);
@@ -928,9 +928,9 @@ pub(crate) fn compiled_nested(s: &TermStore, h: Hash) -> crate::jit::compile::Co
 /// specialisation of `applied(h, n)` or it), not either base itself; returns the fragment. The typing gate is not consulted.
 pub(crate) fn compiled_from_the_expansion(s: &TermStore, h: Hash) -> crate::jit::compile::CompiledFragment {
     let n = crate::jit::shape::peel(s, h).map_or(0, |p| p.0);
-    let c = crate::jit::compile::compile_specialised(s, h, n).expect("compiles");
+    let c = crate::jit::compile::compile_specialised(s, h, n, &crate::verify::spec_check::Laws::default()).expect("compiles");
     let (a_store, a) = crate::verify::spec_check::applied(s, h, n).expect("closed");
-    let sp = crate::jit::specialise::specialise(&a_store, a);
+    let sp = crate::jit::specialise::specialise(&a_store, a, &crate::verify::spec_check::Laws::default());
     let expanded = [crate::jit::specialise::expand_recs(&sp.store, sp.term), crate::jit::specialise::expand_recs(&a_store, a)];
     assert!(expanded.iter().flatten().any(|ex| ex.term == c.term.1), "the compiled term is not the expansion's");
     c.frag
@@ -964,15 +964,15 @@ fn the_review_focus_shapes_agree_with_eval() {
         let mut s = TermStore::new();
         let h = source(&mut s, &src);
         match path {
-            Declined => assert!(crate::jit::compile::compile_specialised(&s, h, inputs[0].len()).is_none(), "{src} now compiles"),
+            Declined => assert!(crate::jit::compile::compile_specialised(&s, h, inputs[0].len(), &crate::verify::spec_check::Laws::default()).is_none(), "{src} now compiles"),
             Expanded => {
                 compiled_from_the_expansion(&s, h);
             }
             Saturated => {
                 let n = inputs[0].len();
-                let c = crate::jit::compile::compile_specialised(&s, h, n).expect("compiles");
+                let c = crate::jit::compile::compile_specialised(&s, h, n, &crate::verify::spec_check::Laws::default()).expect("compiles");
                 let (a_store, a) = crate::verify::spec_check::applied(&s, h, n).expect("closed");
-                assert_eq!(c.term.1, crate::jit::specialise::specialise(&a_store, a).term, "{src}: not the specialised term");
+                assert_eq!(c.term.1, crate::jit::specialise::specialise(&a_store, a, &crate::verify::spec_check::Laws::default()).term, "{src}: not the specialised term");
             }
         }
         let mut jit = JitEngine::new();

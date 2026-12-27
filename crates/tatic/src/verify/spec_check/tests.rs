@@ -226,11 +226,11 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
         crate::support::samples::corpus()
             .into_iter()
             .find(|(n, ..)| *n == name)
-            .map(|(_, s, h)| crate::jit::specialise::specialise(&s, h).trace.iter().filter(|t| t.kind == Kind::Dist).count())
+            .map(|(_, s, h)| crate::jit::specialise::specialise(&s, h, &crate::verify::spec_check::Laws::default()).trace.iter().filter(|t| t.kind == Kind::Dist).count())
     };
     assert!(dists("tail_recursive_loop_with_if_between_closures_self_call_arg") > Some(0));
     assert!(
-        crate::support::samples::corpus().into_iter().any(|(_, s, h)| crate::jit::specialise::specialise(&s, h).trace.iter().any(|t| t.kind == Kind::Fold)),
+        crate::support::samples::corpus().into_iter().any(|(_, s, h)| crate::jit::specialise::specialise(&s, h, &crate::verify::spec_check::Laws::default()).trace.iter().any(|t| t.kind == Kind::Fold)),
         "no corpus trace holds a fold step"
     );
     let mut counts = [0usize; 5];
@@ -244,7 +244,7 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
     // construction and so could never fail).
     let mut tolerated = [0usize; 5];
     for (name, s, h) in crate::support::samples::corpus() {
-        let sp = crate::jit::specialise::specialise(&s, h);
+        let sp = crate::jit::specialise::specialise(&s, h, &crate::verify::spec_check::Laws::default());
         if sp.trace.is_empty() {
             continue;
         }

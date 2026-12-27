@@ -8,9 +8,9 @@ fn corpus(name: &str) -> (TermStore, Hash) {
 }
 
 /// Specialises `h` and requires the checker to accept the result.
-fn specialise_checked(s: &TermStore, h: Hash) -> Specialised {
-    let sp = specialise(s, h);
-    assert_eq!(check(s, h, &sp.trace, sp.term, &crate::verify::spec_check::Laws::default()), Ok(()), "the checker rejected the specialiser's own trace");
+fn specialise_checked(s: &TermStore, h: Hash, laws: &Laws) -> Specialised {
+    let sp = specialise(s, h, laws);
+    assert_eq!(check(s, h, &sp.trace, sp.term, laws), Ok(()), "the checker rejected the specialiser's own trace");
     sp
 }
 
@@ -19,7 +19,7 @@ fn a_known_partial_application_becomes_plain_arithmetic() {
     // caller (add acc) n  ->  acc + n, in four steps: add acc, then
     // the two-argument caller spine, then (\y. acc + y) n.
     let (s, h) = corpus("partial_application_loop");
-    let sp = specialise_checked(&s, h);
+    let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
     assert_eq!(sp.trace.len(), 4, "{:?}", sp.trace);
     // rec f n acc = if n <= 0 then acc else f (n-1) (acc+n):
     // acc = Var(0), n = Var(1), f = Var(2).
@@ -52,7 +52,7 @@ fn a_parameter_used_exponentially_often_through_sharing_is_counted_without_overf
     let redex = s.app(lam, arg);
     let h = s.abs(redex);
     // A capturing closure used more than once is left alone.
-    assert!(specialise_checked(&s, h).trace.is_empty());
+    assert!(specialise_checked(&s, h, &crate::verify::spec_check::Laws::default()).trace.is_empty());
 }
 
 #[test]
@@ -73,13 +73,13 @@ fn a_spine_is_reduced_whole_or_not_at_all() {
     let arg = s.abs(arg_body);
     let spine = s.app2(head, five, arg);
     let h = s.abs(spine);
-    assert!(specialise_checked(&s, h).trace.is_empty());
+    assert!(specialise_checked(&s, h, &crate::verify::spec_check::Laws::default()).trace.is_empty());
 }
 
 #[test]
 fn a_closure_created_and_called_at_once_is_reduced() {
     let (s, h) = corpus("capturing_closure_loop");
-    let sp = specialise_checked(&s, h);
+    let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
     assert_eq!(sp.trace.len(), 1, "{:?}", sp.trace);
     for args in [[0, 0], [1, 0], [5, 3], [100, -7]] {
         assert_eq!(crate::lang::eval::apply_term(&sp.store, sp.term, &args), crate::lang::eval::apply_term(&s, h, &args), "args={args:?}");
@@ -89,7 +89,7 @@ fn a_closure_created_and_called_at_once_is_reduced() {
 #[test]
 fn a_rec_in_head_position_is_left_alone() {
     let (s, h) = corpus("closure_typed_loop_carried_parameter_loop");
-    let sp = specialise_checked(&s, h);
+    let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
     assert!(sp.trace.is_empty(), "{:?}", sp.trace);
     assert_eq!(sp.term, h);
 }
@@ -118,7 +118,7 @@ fn loop_using(s: &mut TermStore, capturing: bool) -> Hash {
 fn a_capturing_closure_is_not_moved_into_a_loop_body() {
     let mut s = TermStore::new();
     let h = loop_using(&mut s, true);
-    let sp = specialise_checked(&s, h);
+    let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
     assert!(sp.trace.is_empty(), "{:?}", sp.trace);
     assert_eq!(sp.term, h);
 }
@@ -134,7 +134,7 @@ fn a_closed_closure_is_moved_into_a_loop_body() {
     // cascading reduction, not a bug.
     let mut s = TermStore::new();
     let h = loop_using(&mut s, false);
-    let sp = specialise_checked(&s, h);
+    let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
     assert_eq!(sp.trace.len(), 2, "{:?}", sp.trace);
 }
 
@@ -149,7 +149,7 @@ fn a_non_value_argument_is_not_substituted() {
     let lam = s.abs(body);
     let div = s.prim(op("div"), one, zero);
     let h = s.app(lam, div);
-    let sp = specialise_checked(&s, h);
+    let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
     assert!(sp.trace.is_empty());
 }
 
@@ -161,7 +161,7 @@ fn a_divergent_term_stops_at_the_step_limit() {
     let xx = s.app(v0, v0);
     let w = s.abs(xx);
     let omega = s.app(w, w);
-    let sp = specialise_checked(&s, omega);
+    let sp = specialise_checked(&s, omega, &crate::verify::spec_check::Laws::default());
     assert_eq!(sp.trace.len(), MAX_STEPS);
     assert_eq!(sp.term, omega);
 }
@@ -171,7 +171,7 @@ fn an_oversized_source_gets_the_empty_trace() {
     let mut s = TermStore::new();
     let h = crate::testing::test_corpus::oversized_source_with_a_shrinking_step(&mut s);
     assert_eq!(check(&s, h, &[], h, &crate::verify::spec_check::Laws::default()).unwrap_err().reason, "source term larger than MAX_NODES");
-    let sp = specialise(&s, h);
+    let sp = specialise(&s, h, &crate::verify::spec_check::Laws::default());
     assert!(sp.trace.is_empty(), "{:?}", sp.trace);
     assert_eq!(sp.term, h);
 }
@@ -182,7 +182,7 @@ fn an_open_source_gets_the_empty_trace() {
     // redex is not βv and `eval` fails at n = 777.
     let mut s = TermStore::new();
     let h = crate::testing::test_corpus::open_redex_probe(&mut s);
-    let sp = specialise(&s, h);
+    let sp = specialise(&s, h, &crate::verify::spec_check::Laws::default());
     assert!(sp.trace.is_empty(), "{:?}", sp.trace);
     assert_eq!(sp.term, h);
 }
@@ -190,7 +190,7 @@ fn an_open_source_gets_the_empty_trace() {
 #[test]
 fn every_corpus_term_specialises_to_something_the_checker_accepts_and_that_evaluates_the_same() {
     for (name, s, h) in crate::support::samples::corpus() {
-        let sp = specialise_checked(&s, h);
+        let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
         let arity = crate::jit::shape::peel(&s, h).map_or(0, |(k, ..)| k);
         for x in [0i64, 1, 2, 5, -3] {
             let args = vec![x; arity];
@@ -397,7 +397,7 @@ fn expand_recs_declines_expansions_past_the_step_cap() {
     let (s, h) = term(MAX_STEPS + 1);
     assert!(size(&s, h) <= MAX_NODES, "the base is under the node cap, so the decline is the step cap's");
     assert!(expand_recs(&s, h).is_none());
-    let _ = crate::jit::compile::compile_specialised(&s, h, 1);
+    let _ = crate::jit::compile::compile_specialised(&s, h, 1, &crate::verify::spec_check::Laws::default());
 }
 
 /// The node cap, on the base and on the result: a base over `MAX_NODES` is declined, and so is a base under it whose
@@ -454,7 +454,7 @@ fn dist_rows() -> Vec<(&'static str, &'static str, &'static str, Option<usize>)>
 fn if_headed_calls_distribute_to_their_hand_built_forms() {
     for (src, want, steps, _) in dist_rows() {
         let (s, h) = parsed(src);
-        let sp = specialise_checked(&s, h);
+        let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
         assert_eq!(sp.term, parsed(want).1, "{src}");
         assert_eq!(kinds(&sp.trace), steps, "{src}");
     }
@@ -465,7 +465,7 @@ fn distributed_forms_are_typed_whenever_their_sources_are() {
     for (src, _, _, arity) in dist_rows() {
         let Some(arity) = arity else { continue };
         let (s, h) = parsed(src);
-        let sp = specialise_checked(&s, h);
+        let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
         assert!(crate::verify::typing::well_typed(&s, h, arity).is_some(), "the source is typed: {src}");
         assert!(crate::verify::typing::well_typed(&sp.store, sp.term, arity).is_some(), "the distributed form is typed: {src}");
     }
@@ -509,7 +509,7 @@ fn a_trace_cut_at_max_steps_mid_spine_is_a_valid_prefix() {
     let ahead = (0..MAX_STEPS - 1).map(|i| format!("((lam (x) (add x {i})) z)")).reduce(|a, b| format!("(add {a} {b})")).unwrap();
     let (f, g) = ("(lam (p q) (add p q))", "(lam (p q) (sub p q))");
     let (s, h) = parsed(&format!("(lam (z) (add {ahead} ((if (lt z 0) {f} {g}) 1 2)))"));
-    let sp = specialise_checked(&s, h);
+    let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
     assert_eq!(kinds(&sp.trace), format!("{}D", "B".repeat(MAX_STEPS - 1)));
     let reduced = (0..MAX_STEPS - 1).map(|i| format!("(add z {i})")).reduce(|a, b| format!("(add {a} {b})")).unwrap();
     assert_eq!(sp.term, parsed(&format!("(lam (z) (add {reduced} ((if (lt z 0) ({f} 1) ({g} 1)) 2)))")).1);
@@ -530,7 +530,7 @@ fn a_distributed_call_fails_and_answers_as_its_source_does() {
     ];
     for (src, fails) in rows {
         let (s, h) = parsed(src);
-        let sp = specialise_checked(&s, h);
+        let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
         assert!(kinds(&sp.trace).contains('D'), "{src}");
         let (want, got) = (apply_term(&s, h, &[1]), apply_term(&sp.store, sp.term, &[1]));
         assert_eq!(want.is_err(), fails, "{src}: {want:?}");
@@ -539,7 +539,7 @@ fn a_distributed_call_fails_and_answers_as_its_source_does() {
     // the first row's error is the condition's, the third's the argument's: both `DivisionError`, so tell the first
     // apart by a condition that fails another way
     let (s, h) = parsed("((if (lam (x) x) 5 6) (div 2 0))");
-    let sp = specialise_checked(&s, h);
+    let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
     assert_eq!(apply_term(&sp.store, sp.term, &[]), Err(crate::lang::eval::EvalError::TypeError));
     assert_eq!(apply_term(&s, h, &[]), Err(crate::lang::eval::EvalError::TypeError));
 }
@@ -573,7 +573,7 @@ fn fold_rows() -> Vec<(&'static str, &'static str, &'static str)> {
 fn literal_folds_reach_their_hand_built_forms() {
     for (src, want, steps) in fold_rows() {
         let (s, h) = parsed(src);
-        let sp = specialise_checked(&s, h);
+        let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
         assert_eq!(sp.term, parsed(want).1, "{src}");
         assert_eq!(kinds(&sp.trace), steps, "{src}");
     }
@@ -584,7 +584,7 @@ fn a_folded_term_evaluates_as_its_source_does() {
     use crate::lang::eval::apply_term;
     for (src, _, _) in fold_rows() {
         let (s, h) = parsed(src);
-        let sp = specialise_checked(&s, h);
+        let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
         for z in [3, -2] {
             assert_eq!(apply_term(&sp.store, sp.term, &[z]), apply_term(&s, h, &[z]), "{src} at {z}");
         }
@@ -596,7 +596,7 @@ fn a_folded_term_evaluates_as_its_source_does() {
 fn folded_forms_are_typed_whenever_their_sources_are() {
     for (src, _, _) in fold_rows() {
         let (s, h) = parsed(src);
-        let sp = specialise_checked(&s, h);
+        let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
         assert!(crate::verify::typing::well_typed(&s, h, 1).is_some(), "the source is typed: {src}");
         assert!(crate::verify::typing::well_typed(&sp.store, sp.term, 1).is_some(), "the folded form is typed: {src}");
     }
@@ -610,7 +610,7 @@ fn a_wrapping_add_folds_to_the_rows_value() {
     let sum = s.prim(op("add"), max, one);
     let (body, want) = (s.prim(op("add"), z, sum), s.prim(op("add"), z, min));
     let (h, want) = (s.abs(body), s.abs(want));
-    let sp = specialise_checked(&s, h);
+    let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
     assert_eq!((sp.term, kinds(&sp.trace).as_str()), (want, "F"));
     assert_eq!(crate::lang::eval::apply_term(&sp.store, sp.term, &[0]), Ok(i64::MIN));
 }
@@ -620,7 +620,7 @@ fn a_wrapping_add_folds_to_the_rows_value() {
 #[test]
 fn a_taken_lambda_arm_raises_the_entry_arity_and_the_jit_agrees() {
     let (s, h) = parsed("(lam (z) (if (lt 0 1) (lam (w) (add z w)) (lam (w) (sub z w))))");
-    let sp = specialise_checked(&s, h);
+    let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
     assert_eq!(sp.term, parsed("(lam (z w) (add z w))").1);
     assert_eq!(kinds(&sp.trace), "FF");
     let arity = |st: &TermStore, t| crate::jit::shape::peel(st, t).map(|p| p.0);
@@ -638,7 +638,7 @@ fn a_trace_cut_at_max_steps_among_folds_is_a_valid_prefix() {
     // MAX_STEPS + 1 products of two literals, summed: more fold redexes than the budget
     let sum = (0..=MAX_STEPS as i64).map(|i| format!("(mul {i} 2)")).reduce(|a, b| format!("(add {a} {b})")).unwrap();
     let (s, h) = parsed(&format!("(lam (z) (add z {sum}))"));
-    let sp = specialise_checked(&s, h);
+    let sp = specialise_checked(&s, h, &crate::verify::spec_check::Laws::default());
     assert_eq!(kinds(&sp.trace), "F".repeat(MAX_STEPS));
     assert!(find_fold(&sp.store, sp.term).is_some(), "a fold is left past the budget");
 }
@@ -654,7 +654,7 @@ fn the_applied_term_of_an_entry_is_typed_whenever_the_entry_is() {
         assert!(typed(&s, h), "{src}: the entry is typed at 2");
         let (a_store, a) = crate::verify::spec_check::applied(&s, h, 2).expect("closed");
         assert!(typed(&a_store, a), "{src}: the applied term");
-        let sp = specialise_checked(&a_store, a);
+        let sp = specialise_checked(&a_store, a, &crate::verify::spec_check::Laws::default());
         assert!(typed(&sp.store, sp.term), "{src}: the specialised applied term");
     }
 }
@@ -668,4 +668,49 @@ fn a_distribute_step_under_a_constant_condition_keeps_the_term_typed() {
     assert_eq!(out, parsed("(lam (z) (if (lt 0 1) ((lam (y) (add y z)) 7) (5 7)))").1);
     assert_eq!(check(&s, h, &trace, out, &crate::verify::spec_check::Laws::default()), Ok(()));
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_some() && crate::verify::typing::well_typed(&s, out, 1).is_some());
+}
+
+const XOR_LAW: (&str, &str) = ("(lam (x y) (xor (xor x y) y))", "(lam (x y) x)");
+
+/// `(laws, source, its specialised form, the trace's kinds)`. The laws are written by hand (`laws_of`): each is true.
+fn table_rows() -> Vec<(Laws, &'static str, &'static str, &'static str)> {
+    use crate::testing::test_corpus::laws_of;
+    let xor = || laws_of(&[XOR_LAW]);
+    vec![
+        (xor(), "(lam (z) (xor (xor z 7) 7))", "(lam (z) z)", "T"),
+        // the fold comes first: the law's `(sub 0 -1)` is the literal 1 before the law is tried, and no longer matches
+        (laws_of(&[("(lam (x) (add x (sub 0 -1)))", "(lam (x) (sub x -1))")]), "(lam (z) (add z (sub 0 -1)))", "(lam (z) (add z 1))", "F"),
+        // a contraction makes the next instance
+        (xor(), "(lam (a b) (xor (xor (xor (xor a b) b) b) b))", "(lam (a b) a)", "TT"),
+        // innermost first: the outer node is an instance of the first law (it would leave `a`), the inner of the second
+        (laws_of(&[("(lam (x y) (sub (add x y) y))", "(lam (x y) x)"), ("(lam (x) (add x 0))", "(lam (x) x)")]), "(lam (a) (sub (add a 0) 0))", "(lam (a) (sub a 0))", "T"),
+        // a law whose rhs is not smaller (5 nodes to 5) is not taken
+        (laws_of(&[("(lam (x y) (and x (xor y -1)))", "(lam (x y) (and x (xor x y)))")]), "(lam (a b) (and a (xor b -1)))", "(lam (a b) (and a (xor b -1)))", ""),
+        // a compound argument is no instance
+        (xor(), "(lam (a b) (xor (xor a (add b 1)) (add b 1)))", "(lam (a b) (xor (xor a (add b 1)) (add b 1)))", ""),
+        // under a lambda, before its βv
+        (xor(), "(lam (a) ((lam (b) (xor (xor a b) b)) 5))", "(lam (a) a)", "TB"),
+        // the arguments crossed against the binders
+        (laws_of(&[("(lam (x y) (sub (add x y) y))", "(lam (x y) x)")]), "(lam (a b) (sub (add b a) a))", "(lam (a b) b)", "T"),
+    ]
+}
+
+#[test]
+fn table_steps_reach_their_hand_built_forms() {
+    for (laws, src, want, steps) in table_rows() {
+        let (s, h) = parsed(src);
+        let sp = specialise_checked(&s, h, &laws);
+        assert_eq!(sp.term, parsed(want).1, "{src}");
+        assert_eq!(kinds(&sp.trace), steps, "{src}");
+    }
+}
+
+#[test]
+fn a_table_stepped_term_evaluates_as_its_source_does() {
+    for (laws, src, ..) in table_rows() {
+        let (s, h) = parsed(src);
+        let sp = specialise_checked(&s, h, &laws);
+        let args = &[3, -2, 7][..count_abs(&s, h)];
+        assert_eq!(crate::lang::eval::apply_term(&sp.store, sp.term, args), crate::lang::eval::apply_term(&s, h, args), "{src}");
+    }
 }

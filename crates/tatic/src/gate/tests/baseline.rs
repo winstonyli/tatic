@@ -53,7 +53,7 @@ fn measure(name: &'static str, s: &TermStore, h: Hash) -> BaseRow {
     let arity = shape::peel(s, h).map(|p| p.0).unwrap_or(0);
     let mut jit = JitEngine::new();
     let _ = jit.apply(s, h, &vec![5; arity]);
-    let tree = match compile::compile_specialised(s, h, arity) {
+    let tree = match compile::compile_specialised(s, h, arity, &crate::verify::spec_check::Laws::default()) {
         Some(c) => compile::tree_size(&c.term.0, c.term.1),
         None => compile::tree_size(s, h),
     };
@@ -147,7 +147,7 @@ pub(super) struct Member {
 }
 
 fn measure_member(name: &'static str, stage: &'static str, s: &TermStore, h: Hash) -> Member {
-    compile::compile_specialised(s, h, shape::peel(s, h).map_or(0, |p| p.0)).expect("a membership target compiles");
+    compile::compile_specialised(s, h, shape::peel(s, h).map_or(0, |p| p.0), &crate::verify::spec_check::Laws::default()).expect("a membership target compiles");
     Member { name, stage }
 }
 
@@ -208,7 +208,7 @@ fn every_function_header_declares_exactly_its_scratch_locals() {
     let mut funcs = 0;
     for (name, s, h) in census() {
         let n = shape::peel(&s, h).map_or(0, |p| p.0);
-        for frag in compile::compile_specialised(&s, h, n).map(|c| c.frag).into_iter().chain(compile::try_compile(&s, h)) {
+        for frag in compile::compile_specialised(&s, h, n, &crate::verify::spec_check::Laws::default()).map(|c| c.frag).into_iter().chain(compile::try_compile(&s, h)) {
             let wat = frag.wat();
             for (pos, rec) in frag.records().iter().enumerate() {
                 let Some(e) = rec else { continue };
@@ -236,7 +236,7 @@ pub(super) enum Kind {
 /// term writes; a term with no fragment never reaches `prove_install` and is `NotCovered`.
 fn measure_verdict(s: &TermStore, h: Hash) -> Kind {
     use crate::gate::{gate, Verdict};
-    let Some(c) = compile::compile_specialised(s, h, shape::peel(s, h).map_or(0, |p| p.0)) else { return Kind::NotCovered };
+    let Some(c) = compile::compile_specialised(s, h, shape::peel(s, h).map_or(0, |p| p.0), &crate::verify::spec_check::Laws::default()) else { return Kind::NotCovered };
     let v = gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
     match v {
         Verdict::Accepted => Kind::Accepted,
@@ -346,7 +346,7 @@ fn census_gate_work() {
         let row = std::thread::Builder::new()
             .stack_size(tatic_kernel::CHECK_STACK)
             .spawn(move || {
-                let c = compile::compile_specialised(&s, h, shape::peel(&s, h).map_or(0, |p| p.0))?;
+                let c = compile::compile_specialised(&s, h, shape::peel(&s, h).map_or(0, |p| p.0), &crate::verify::spec_check::Laws::default())?;
                 let (s, h) = (&c.term.0, c.term.1);
                 let work = super::gate::gate_work(s, h, &c.frag);
                 // the proof's inferred type is the statement as built, not only `def_eq` to it (decision t2)

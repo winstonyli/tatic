@@ -278,7 +278,7 @@ fn a_branch_that_goes_wrong_off_the_samples_is_never_installed() {
         assert!(outcome != 3 || kind == 3 || tatic::verify::typing::well_typed(&s, h, arity).is_none(), "seed={seed}: a well-typed term of an ill-typed kind");
         tally[host][kind][outcome] += 1;
         if outcome == 2 {
-            let c = compile::compile_specialised(&s, h, arity).expect("installed, so compiled");
+            let c = compile::compile_specialised(&s, h, arity, &tatic::verify::spec_check::Laws::default()).expect("installed, so compiled");
             let (gs, gh) = (&c.term.0, c.term.1);
             let mut frag = c.frag;
             if let Some(t) = frag.tables.iter_mut().find(|t| !t.members.is_empty()) {
@@ -368,7 +368,7 @@ fn over_application_block_terms_compile_and_mostly_get_kernel_checked_proofs() {
             );
         }
         assert_eq!(jit.stats.verification_failures, 0, "seed={seed}: the gate rejected a term, or a sample disagreed: {:?}", jit.stats);
-        match compile::compile_specialised_why(&s, term, arity) {
+        match compile::compile_specialised_why(&s, term, arity, &tatic::verify::spec_check::Laws::default()) {
             Ok(c) if !jit.is_kernel_verified(term, arity) => {
                 let (gs, gh) = (&c.term.0, c.term.1);
                 let v = gate::gate(tatic_wasm::wasm::table(), gs, gh, &c.frag);
@@ -464,7 +464,7 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
                 (h, arity, false)
             }
         };
-        let sp = specialise::specialise(&s, h);
+        let sp = specialise::specialise(&s, h, &tatic::verify::spec_check::Laws::default());
         if open {
             assert!(sp.trace.is_empty(), "seed={seed}: an open source was specialised: {:?}", sp.trace);
             assert_eq!(spec_check::check(&s, h, &sp.trace, sp.term, &spec_check::Laws::default()).unwrap_err().reason, "source term has free variables", "seed={seed}");
@@ -480,7 +480,7 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
         if sp.trace.iter().any(|t| t.kind == spec_check::Kind::Fold) {
             folded += 1;
         }
-        let c = compile::compile_specialised(&s, h, arity);
+        let c = compile::compile_specialised(&s, h, arity, &tatic::verify::spec_check::Laws::default());
         if let Some(c) = &c {
             compiled += 1;
             if c.term.1 != h {

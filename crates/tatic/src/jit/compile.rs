@@ -37,6 +37,7 @@ use hashbrown::HashMap;
 use crate::jit::ir;
 use crate::jit::shape::{Shape, Why, classify, ensure, local_index, peel_at};
 use crate::lang::term::{Hash, TermStore};
+use crate::verify::spec_check::Laws;
 use crate::gate::reach::{self, Positions, Reach};
 use tatic_wasm::machine::{Dispatch, Entry};
 use tatic_wasm::print::{print_func, print_tables};
@@ -480,12 +481,12 @@ pub fn try_compile_why(store: &TermStore, h: Hash) -> Result<CompiledFragment, D
 pub struct Compiled {
     pub frag: CompiledFragment,
     /// The store and term the fragment was compiled from: `applied(h, n)` (`spec_check.rs`) or a rewrite of it by
-    /// checked traces (βv, distribute, fold, η; see `compile_specialised`). Always the gate's proof term.
+    /// checked traces (βv, distribute, fold, table, η; see `compile_specialised`). Always the gate's proof term.
     pub term: (TermStore, Hash),
 }
 
 /// The one pipeline driver: for calls of `h` at `n` arguments, compile `applied(h, n)` (`spec_check.rs`, trusted: the
-/// call, closed over its arguments), specialising it first (`specialise.rs`, untrusted), checking the certificate
+/// call, closed over its arguments), specialising it first (`specialise.rs`, untrusted, under `laws`), checking the certificate
 /// (`spec_check.rs`, trusted and independent), and compiling the result with `try_compile`. The passes stay separate:
 /// `try_compile` is a pure translation whose module decompiles to exactly the term it was given. This function adds
 /// only certificate-checked steps from `applied(h, n)` to that term. Each base in turn (the checked specialisation,
@@ -494,29 +495,30 @@ pub struct Compiled {
 /// more (`compile_expanded`).
 ///
 /// The claim, stated here once: the installed module decompiles to `t`, `applied(h, n)` answers what `h` answers at
-/// `n` arguments (`spec_check.rs`'s header), and `t ≡ applied(h, n)` by at most two checked traces (βv, distribute and
-/// fold steps, and η for the `Rec` expansions): `applied → sp.term`, then `e → sp.term` for its expansion `e`; from
+/// `n` arguments (`spec_check.rs`'s header), and `t ≡ applied(h, n)` by at most two checked traces (βv, distribute,
+/// fold and table steps, the last under `laws` and sound for a typed `h` (`spec_check.rs`'s header), and η for the
+/// `Rec` expansions): `applied → sp.term`, then `e → sp.term` for its expansion `e`; from
 /// `applied` itself (no specialisation applied, or the specialised term and its expansion declined) the first is
 /// absent and the second is `e → applied`. That equivalence is not kernel-checked
 /// (docs/related-work/ §37).
-pub fn compile_specialised(store: &TermStore, h: Hash, n: usize) -> Option<Compiled> {
-    compile_specialised_why(store, h, n).ok()
+pub fn compile_specialised(store: &TermStore, h: Hash, n: usize, laws: &Laws) -> Option<Compiled> {
+    compile_specialised_why(store, h, n, laws).ok()
 }
 
 /// `compile_specialised`, naming why it declined: the furthest any attempt got (the specialised base, `applied(h, n)`, and the `Rec` expansion
 /// of each), so a term whose only compilable form needs too many tables reads `TableCap` whatever the other attempts said.
 /// An open `h` has no applied term: `Outside(Why::Open)`.
-pub fn compile_specialised_why(store: &TermStore, h: Hash, n: usize) -> Result<Compiled, Decline> {
+pub fn compile_specialised_why(store: &TermStore, h: Hash, n: usize, laws: &Laws) -> Result<Compiled, Decline> {
     let Some((s, a)) = crate::verify::spec_check::applied(store, h, n) else { return Err(Decline::Outside(Why::Open)) };
-    let sp = crate::jit::specialise::specialise(&s, a);
-    compile_candidate(s, a, sp)
+    let sp = crate::jit::specialise::specialise(&s, a, laws);
+    compile_candidate(s, a, sp, laws)
 }
 
 /// Compiles `h`, a term of `store` (taken by value: the result's `term` may be it), through the checked specialisation `sp` of it.
-fn compile_candidate(store: TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
+fn compile_candidate(store: TermStore, h: Hash, sp: crate::jit::specialise::Specialised, laws: &Laws) -> Result<Compiled, Decline> {
     let mut furthest = Decline::TooLarge;
     if !sp.trace.is_empty() {
-        match crate::verify::spec_check::check(&store, h, &sp.trace, sp.term, &crate::verify::spec_check::Laws::default()) {
+        match crate::verify::spec_check::check(&store, h, &sp.trace, sp.term, laws) {
             // `sp.store` is the specialiser's, but it can't lie about
             // `sp.term`: a store's hashes are the content hashes of what it
             // holds, and the checker accepted that hash.
@@ -552,7 +554,8 @@ fn compile_candidate(store: TermStore, h: Hash, sp: crate::jit::specialise::Spec
 /// expansion to try (`expand_recs`): no attempt, so no cause.
 fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, Decline>> {
     let c = crate::jit::specialise::expand_recs(store, base)?;
-    if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &c.trace, base, &crate::verify::spec_check::Laws::default()) {
+    // The expansion's trace is η alone: it needs no law.
+    if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &c.trace, base, &Laws::default()) {
         builder_bug(BuilderBug::BadTrace, || {
             format!("the `Rec` expansion produced a trace the checker rejects for {base:?}: step {}: {}", e.step, e.reason)
         });

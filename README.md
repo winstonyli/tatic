@@ -12,7 +12,9 @@ a given term tries to compile it to WebAssembly and JIT it via `wasmtime`
 (Cranelift); every later call for that same content hash at the same count skips straight to
 the compiled, native-speed path. The compile step is
 `compile::compile_specialised`, which compiles the call (the term closed over its arguments, `spec_check::applied`): it first βv-reduces known closures and distributes a call headed by an
-`if` into its arms, and folds an operator on two literals and an `if` on a literal
+`if` into its arms, and folds an operator on two literals and an `if` on a literal, and, in an engine built
+with laws (`JitEngine::with_laws`; none by default, and only tests build one), replaces an instance of a law's
+left side by its smaller right side
 (`specialise.rs`, untrusted) and has an independent checker replay every
 step (`spec_check.rs`), and when the checker accepts and the reduced `h'`
 compiles, the fragment is built from `h'`, so for it `h' ≡ h` at that count is

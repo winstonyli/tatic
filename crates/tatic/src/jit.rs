@@ -6,8 +6,8 @@
 //!
 //! 1. First call: try to compile the call (`compile::compile_specialised`, which builds `applied(h, n)`, the
 //!    term `h` closed over the call's `n` arguments (`verify/spec_check.rs`), specialises it, then compiles with
-//!    `try_compile`, expanding the `Rec`s of a base that declines; its claim, by checked traces (βv, distribute, fold
-//!    and η steps) and not kernel-checked, is stated there). If that fails, the term at this count simply isn't in the
+//!    `try_compile`, expanding the `Rec`s of a base that declines; its claim, by checked traces (βv, distribute, fold,
+//!    table and η steps) and not kernel-checked, is stated there). If that fails, the term at this count simply isn't in the
 //!    compilable fragment — fall back to the interpreter and remember not to try again, at this count.
 //! 2. If it compiles, don't trust it blindly. Three things must hold before
 //!    it is installed: it is simply typed as `Int -> ... -> Int`
@@ -46,6 +46,8 @@ mod hd_corpus_tests;
 #[cfg(test)]
 mod op_table_tests;
 #[cfg(test)]
+mod table_step_tests;
+#[cfg(test)]
 mod over_application_tests;
 #[cfg(test)]
 mod memory_cap_tests;
@@ -60,6 +62,7 @@ use wasmtime::{Engine, Instance, Module, Store, Val};
 use crate::lang::eval::{self, EvalError};
 use crate::gate;
 use crate::lang::term::{Hash, TermStore};
+use crate::verify::spec_check::Laws;
 
 // The largest is 12, not 20: `verify` interprets every sample, and `fib(20)`
 // alone was 4.6 of a 15.5 ms cold-call total (docs/related-work/ §71).
@@ -164,6 +167,8 @@ pub struct JitEngine {
     wasm_stack: usize,
     /// Every outcome is a fact about a term at a call count (`compile::compile_specialised`), so the key is both.
     cache: HashMap<(Hash, usize), CacheEntry>,
+    /// The laws the specialiser may take a table step by (`with_laws`); none by default.
+    laws: Laws,
     pub stats: Stats,
 }
 
@@ -186,8 +191,20 @@ impl JitEngine {
             small,
             wasm_stack,
             cache: HashMap::new(),
+            laws: Laws::default(),
             stats: Stats::default(),
         }
+    }
+
+    /// `new`, with the laws its specialiser may take a table step by. The `Laws` is built by the gate
+    /// (`gate/law.rs#prove_law`), which adds a pair only once the kernel has checked it.
+    pub fn with_laws(laws: Laws) -> Self {
+        JitEngine { laws, ..Self::new() }
+    }
+
+    /// The laws this engine specialises under.
+    pub fn laws(&self) -> &Laws {
+        &self.laws
     }
 
     fn engine_at(limit: usize) -> Engine {
@@ -273,7 +290,7 @@ impl JitEngine {
 
     /// Compiles, checks and installs `h` for calls of `nargs` arguments, or the entry that caches why not at this count.
     fn try_install(&mut self, terms: &TermStore, h: Hash, nargs: usize) -> Result<(), CacheEntry> {
-        let Some(crate::jit::compile::Compiled { frag, term }) = crate::jit::compile::compile_specialised(terms, h, nargs) else {
+        let Some(crate::jit::compile::Compiled { frag, term }) = crate::jit::compile::compile_specialised(terms, h, nargs, &self.laws) else {
             return Err(CacheEntry::NotCompilable);
         };
 
@@ -291,8 +308,10 @@ impl JitEngine {
         // and `docs/related-work/` §38. The check is on `h` at the call's count: the compiled
         // term has the same type there (`docs/proven.md`, "The applied term of a typed entry is typed"), `applied(h, n)` being
         // `h` applied to `n` binders and the rewrites after it
-        // (see `compile::compile_specialised`) βv, distribute, fold and η steps, which preserve types (`docs/proven.md`, "An expanded term is typable whenever its base is",
-        // "A distributed term is typable whenever its source is" and "A folded term is typable whenever its source is"). An expanded
+        // (see `compile::compile_specialised`) βv, distribute, fold, table and η steps, which preserve types (`docs/proven.md`, "An expanded term is typable whenever its base is",
+        // "A distributed term is typable whenever its source is", "A folded term is typable whenever its source is" and
+        // "A table-stepped term is typable whenever its source is"). A table step is sound only for a typed term
+        // (`spec_check.rs`'s header), and this check is what makes it so: nothing below runs for an untyped `h`. An expanded
         // term is typable whenever its base is: the `Rec` expansion of an under-application or a bare `Rec`
         // eta-expands one occurrence of R and never copies it (`docs/proven.md`, same section,
         // `specialise::tests::expand_recs_output_is_typed_whenever_its_base_is`).

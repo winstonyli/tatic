@@ -15,7 +15,7 @@ fn held_out_terms_are_accepted() {
                 let mut s = TermStore::new();
                 let h = build(&mut s);
                 let arity = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
-                let c = compile_specialised(&s, h, arity).expect("compiles");
+                let c = compile_specialised(&s, h, arity, &crate::verify::spec_check::Laws::default()).expect("compiles");
                 let v = gate(tatic_wasm::wasm::table(), &c.term.0, c.term.1, &c.frag);
                 let mut jit = JitEngine::new();
                 let _ = jit.apply(&s, h, &vec![5; arity]);

@@ -57,7 +57,7 @@ fn each_kind_of_entry_compiles_from_its_call() {
     // a chain at its count: `h` itself, the module `try_compile` builds, the body in the entry
     let mut s = TermStore::new();
     let h = source(&mut s, "(lam (x y) (add x y))");
-    let c = compile_specialised_why(&s, h, 2).unwrap();
+    let c = compile_specialised_why(&s, h, 2, &crate::verify::spec_check::Laws::default()).unwrap();
     assert_eq!((c.frag.arity, c.term.1), (2, h));
     assert_eq!(c.frag.wat(), try_compile(&s, h).unwrap().wat());
     assert_eq!(body_pos(&c.frag), c.frag.entry_pos);
@@ -65,10 +65,10 @@ fn each_kind_of_entry_compiles_from_its_call() {
     // a root `Rec`: the applied term as it stands (nothing to specialise), its entry a wrapper that calls the loop
     let mut s = TermStore::new();
     let h = factorial(&mut s);
-    let c = compile_specialised_why(&s, h, 1).unwrap();
+    let c = compile_specialised_why(&s, h, 1, &crate::verify::spec_check::Laws::default()).unwrap();
     let (st, a) = applied(&s, h, 1).unwrap();
     assert_eq!((c.frag.arity, c.term.1), (1, a));
-    assert!(crate::jit::specialise::specialise(&st, a).trace.is_empty());
+    assert!(crate::jit::specialise::specialise(&st, a, &crate::verify::spec_check::Laws::default()).trace.is_empty());
     assert_eq!(c.frag.wat(), try_compile(&st, a).unwrap().wat());
     let Some((Ins::Call(p), _)) = c.frag.entry().code.split_last() else { panic!("the entry is not a wrapper") };
     assert_ne!(*p, c.frag.entry_pos);
@@ -78,7 +78,7 @@ fn each_kind_of_entry_compiles_from_its_call() {
     // `body_pos` on edited fragments: gets out of order, an extra instruction, width 0
     let mut s = TermStore::new();
     let h = gcd(&mut s);
-    let wrapper = || compile_specialised_why(&s, h, 2).unwrap().frag;
+    let wrapper = || compile_specialised_why(&s, h, 2, &crate::verify::spec_check::Laws::default()).unwrap().frag;
     let (p, entry_pos) = (body_pos(&wrapper()), wrapper().entry_pos);
     assert_ne!(p, entry_pos);
     for edit in [
@@ -92,7 +92,7 @@ fn each_kind_of_entry_compiles_from_its_call() {
     // an entry that answers a function, at the count its call passes: the binders of the call
     let mut s = TermStore::new();
     let h = source(&mut s, "(lam (x) ((lam (a b) (add a b)) x))");
-    let c = compile_specialised_why(&s, h, 2).unwrap();
+    let c = compile_specialised_why(&s, h, 2, &crate::verify::spec_check::Laws::default()).unwrap();
     assert_eq!(c.frag.arity, 2);
     assert_ne!(c.term.1, h);
     sample(&s, h, &c, &[3, 4]);
@@ -100,12 +100,12 @@ fn each_kind_of_entry_compiles_from_its_call() {
     // a chain called short: the module has the chain's arity, which the engine declines at this count
     let mut s = TermStore::new();
     let h = source(&mut s, "(lam (x y) (add x y))");
-    assert_eq!(compile_specialised_why(&s, h, 1).unwrap().frag.arity, 2);
+    assert_eq!(compile_specialised_why(&s, h, 1, &crate::verify::spec_check::Laws::default()).unwrap().frag.arity, 2);
 
     // an entry that answers a function and returns a `Rec` called short
     let mut s = TermStore::new();
     let h = source(&mut s, "(lam (x) ((rec f (a b) (if (le a 0) b (f (sub a 1) (add b a)))) x))");
-    let c = compile_specialised_why(&s, h, 2).unwrap();
+    let c = compile_specialised_why(&s, h, 2, &crate::verify::spec_check::Laws::default()).unwrap();
     assert_eq!(c.frag.arity, 2);
     assert_ne!(c.term.1, h);
     sample(&s, h, &c, &[4, 3]);
@@ -113,23 +113,23 @@ fn each_kind_of_entry_compiles_from_its_call() {
     // a count of 0 on a closed term the specialiser leaves alone
     let mut s = TermStore::new();
     let h = source(&mut s, "((rec f (n) (if (le n 1) 1 (mul n (f (sub n 1))))) 5)");
-    let c = compile_specialised_why(&s, h, 0).unwrap();
+    let c = compile_specialised_why(&s, h, 0, &crate::verify::spec_check::Laws::default()).unwrap();
     assert_eq!((c.frag.arity, c.term.1), (0, h));
 
     // an open term has no applied term
     let mut s = TermStore::new();
     let v = s.var(1);
     let h = s.abs(v);
-    assert!(matches!(compile_specialised_why(&s, h, 1), Err(Decline::Outside(Why::Open))));
+    assert!(matches!(compile_specialised_why(&s, h, 1, &crate::verify::spec_check::Laws::default()), Err(Decline::Outside(Why::Open))));
 
     // a root `Rec` within `3n` of the tree limit: the `3n` nodes of the call decide
     for n in [1usize, 2] {
         let mut s = TermStore::new();
         let over = padded_rec(&mut s, n, MAX_TREE_NODES + 1 - 3 * n as u64);
         assert_eq!(tree_size(&s, over), MAX_TREE_NODES + 1 - 3 * n as u64);
-        assert_eq!(compile_specialised_why(&s, over, n).err(), Some(Decline::TooLarge), "n = {n}");
+        assert_eq!(compile_specialised_why(&s, over, n, &crate::verify::spec_check::Laws::default()).err(), Some(Decline::TooLarge), "n = {n}");
         let at = padded_rec(&mut s, n, MAX_TREE_NODES - 3 * n as u64);
-        let c = compile_specialised_why(&s, at, n).unwrap_or_else(|d| panic!("n = {n}: {d:?}"));
+        let c = compile_specialised_why(&s, at, n, &crate::verify::spec_check::Laws::default()).unwrap_or_else(|d| panic!("n = {n}: {d:?}"));
         assert_eq!(tree_size(&c.term.0, c.term.1), MAX_TREE_NODES, "n = {n}");
         assert_eq!(c.frag.arity, n);
     }
