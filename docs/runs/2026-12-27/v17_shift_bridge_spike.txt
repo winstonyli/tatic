@@ -1,0 +1,44 @@
+# Spike 2026-12-27 (commit e2d70349 plus docs/runs/2026-12-27/patches/v17_shift_bridge_spike.patch; runs 2026-12-27-br1, -br2, -br3): why the law gate refuses a law that shifts a bare variable, and a prover-side bridge.
+# BR1: the row's shift at literal 1 against church-bv's shl1/shr1 at width 4, normal forms compared (row side first). BR2: the bridge lemma Pi a. GoodBv a -> Id(church_shift1 a, row_shift a 1), built and checked. BR3: the unchanged prove_law (budget 1 << 26) with church-bv's proof wrapped in the bridge, then with church-bv alone.
+BR1 shl n=4 control, shift of (xor x y): def_eq = true
+BR1 shl n=4 control: 0 differing subterms
+BR1 shl n=4 def_eq(row x 1, church x) = false
+BR1 shl n=4 bare variable: 3 differing subterms (row side first)
+BR1   at [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1]
+ BR1     row   : (\Type0. (\#0. (\#1. (((#6 #2) #1) #0))))
+ BR1     church: #3
+BR1   at [1, 1, 1, 1, 1, 1, 1, 1, 0, 1]
+ BR1     row   : (\Type0. (\#0. (\#1. (((#5 #2) #1) #0))))
+ BR1     church: #2
+BR1   at [1, 1, 1, 1, 1, 1, 1, 1, 1]
+ BR1     row   : (\Type0. (\#0. (\#1. (((#4 #2) #1) #0))))
+ BR1     church: #1
+BR1 shr_u n=4 control, shift of (xor x y): def_eq = true
+BR1 shr_u n=4 control: 0 differing subterms
+BR1 shr_u n=4 def_eq(row x 1, church x) = false
+BR1 shr_u n=4 bare variable: 3 differing subterms (row side first)
+BR1   at [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1]
+ BR1     row   : (\Type0. (\#0. (\#1. (((#5 #2) #1) #0))))
+ BR1     church: #2
+BR1   at [1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 1]
+ BR1     row   : (\Type0. (\#0. (\#1. (((#4 #2) #1) #0))))
+ BR1     church: #1
+BR1   at [1, 1, 1, 1, 1, 1, 1, 1, 0, 1]
+ BR1     row   : (\Type0. (\#0. (\#1. (((#3 #2) #1) #0))))
+ BR1     church: #0
+BR2 shl n=4 build work=126 ms=0 | check Ok(()) work=1075 ms=0
+BR2 shl n=64 build work=10557 ms=1 | check Ok(()) work=42245 ms=6
+BR2 shr_u n=4 build work=79 ms=0 | check Ok(()) work=791 ms=0
+BR2 shr_u n=64 build work=9019 ms=2 | check Ok(()) work=38411 ms=8
+BR3 add x x = shl x 1: (lam (x) (add x x)) = (lam (x) (shl x 1)) | accepted work=59041 under_cap=true | prover work=107504 ms=36 | total ms=55
+BR3   unbridged: Err(Kernel("type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi
+BR3 shr_u of a bare variable: (lam (x) (add (shr_u x 1) 0)) = (lam (x) (shr_u x 1)) | accepted work=60801 under_cap=true | prover work=115793 ms=37 | total ms=58
+BR3   unbridged: Err(Kernel("type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi
+BR3 shift of a shift: (lam (x) (add (add x x) (add x x))) = (lam (x) (shl (shl x 1) 1)) | accepted work=75753 under_cap=true | prover work=202742 ms=88 | total ms=121
+BR3   unbridged: Err(Kernel("type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi
+BR3 sub (shl x 1) x = x: (lam (x) (sub (shl x 1) x)) = (lam (x) x) | accepted work=61001 under_cap=true | prover work=115614 ms=32 | total ms=53
+BR3   unbridged: Ok(1377638)
+BR3 sub (add (shl x 1) y) x = add x y: (lam (x y) (sub (add (shl x 1) y) x)) = (lam (x y) (add x y)) | accepted work=72174 under_cap=true | prover work=186334 ms=58 | total ms=87
+BR3   unbridged: Err(OverWork)
+BR3 sub (shl (shl x 1) 1) x = add (add x x) x: (lam (x) (sub (shl (shl x 1) 1) x)) = (lam (x) (add x (shl x 1))) | accepted work=80376 under_cap=true | prover work=214144 ms=257 | total ms=488
+BR3   unbridged: Ok(2915536)

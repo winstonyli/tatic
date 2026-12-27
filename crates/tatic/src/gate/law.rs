@@ -15,7 +15,8 @@
 //!   (`lit(64, v)` is good by construction for every `v`).
 //!
 //! There is no rule for any particular operator: a law whose two spellings the kernel cannot convert (one that shifts
-//! a bare variable, where church-bv rewires bits and the row is a barrel shifter: the cause is inferred, not tested) does not check and gives no law.
+//! a bare variable straight to the law's output: the row's barrel shifter yields each bit eta-expanded, church-bv's
+//! shift passes it through, and the kernel has no eta) does not check and gives no law, unless the prover bridges it.
 
 use hashbrown::HashMap;
 use tatic_kernel::{app, app2, def_eq, id, pi, scoped, var, within_work, work, Expr, Postulates};

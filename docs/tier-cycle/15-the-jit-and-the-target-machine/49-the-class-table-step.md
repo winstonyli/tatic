@@ -61,10 +61,11 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   (negation; the adder identity's 1 is a shift amount, which the table spells as `shl1`) still fired, at 1.0 M gate
   work.
 
-Four follow-ups the same day, each a probe in the test harness, reverted after its run (the patches are
-`docs/runs/2026-12-27/patches/v17_call_cost_probe.patch`, `docs/runs/2026-12-27/patches/v17_loop_probe.patch` and
-`docs/runs/2026-12-27/patches/v17_census_probe.patch`). The first three load the 13 laws from the rows above without
-proving them again.
+Five follow-ups the same day, each a probe in the test harness, reverted after its run (the patches are
+`docs/runs/2026-12-27/patches/v17_call_cost_probe.patch`, `docs/runs/2026-12-27/patches/v17_loop_probe.patch`,
+`docs/runs/2026-12-27/patches/v17_census_probe.patch` and
+`docs/runs/2026-12-27/patches/v17_shift_bridge_spike.patch`). The first three load the 13 laws from the rows above
+without proving them again.
 
 - **The machine code falls from 502 to 472 bytes (6%), on 5 routines; on the other 5 whose wasm shrinks the compiler
   had the gain already** (run `2026-12-27-n1-native`, `docs/runs/2026-12-27/v17_native_bytes.tsv`; Cranelift in
@@ -114,6 +115,28 @@ proving them again.
   fourth, `(add (add 0 1) (add x y))`, ran over the work cap; by its shape it is a subterm of the balanced sum. The
   other 38 terms draw no offer: no spelled node of theirs has a representative with a smaller tree.
 
+- **Why a law that shifts a bare variable is refused, and a bridge on the prover's side that gets it accepted**
+  (runs `2026-12-27-br1`, `2026-12-27-br2`, `2026-12-27-br3`, `docs/runs/2026-12-27/v17_shift_bridge_spike.txt`).
+  The cause, read off the two normal forms at width 4: the row's barrel shifter builds each output bit as a chain
+  of muxes, one a stage, which at a literal amount reduces to the eta-expansion of the source bit,
+  `\C t f. x_i C t f`, where church-bv's `shl1` and `shr1` pass the bit `x_i` through; the kernel has no eta, so the
+  two spellings do not convert. The shifted-in zero agrees, and a shift of an operator's result converts (tested on
+  `xor` at width 4; inferred for the others, whose bits are lambdas already). So only a bare variable is refused,
+  and, on the six laws below, only where the shifted bit reaches the law's output with no operator applied to it:
+  `(sub (shl x 1) x) = x` and `(sub (shl (shl x 1) 1) x) = (add x (shl x 1))` are accepted with no bridge. The
+  bridge is one lemma a shift,
+  `Pi a. GoodBv a -> Id(church's shift of a, the row's shift of a by 1)`, by elimination of the witness and
+  tatic-wasm's `eta_lemma` on each shifted bit: 42,245 kernel work to check for `shl` at width 64 and 38,411 for
+  `shr_u`. A prover that wraps church-bv's proof in it, each side rewritten from the gate's spelling to church-bv's,
+  gets the unchanged gate to accept all six laws tried, at 59k to 80k work each, the bridge lemmas' replay
+  included: `(add x x) = (shl x 1)`, `(add (shr_u x 1) 0) = (shr_u x 1)`, one of the census's three,
+  `(add (add x x) (add x x)) = (shl (shl x 1) 1)`, and three with a shift under an operator, one of them over two
+  variables. Those three cost less bridged than plain: 61,001 against 1,377,638, 80,376 against 2,915,536, and 72,174
+  where the plain proof ran past the probe's budget of 2^26 (the gate's cap is 2^22); why is not known. Not covered:
+  a shift
+  by a literal other than 1 or by a variable, which church-bv cannot spell, and three variables, not run. Nothing is
+  built: where the wrapper lives is undecided.
+
 The verdict: a gain in wasm instructions on a corpus of identities, on half of whose shrinking routines the compiler
 behind the wasm already emits the same or no larger code, and no step on the 40 census terms. The class table
 recognises a textbook identity whole, through a step whose every law the kernel checked at width 64 for about 3.1 M
@@ -124,6 +147,6 @@ worth a shipped `Laws` is the parked entry's question (`PARKED.md`, "A shared la
 tests"); the step stays in tests, by the owner's decision of 2026-12-27.
 
 Left open: a program whose hot loop holds such an identity and was not written as one (the loops above are the
-identities themselves); laws that shift a bare variable, which the census's only repeated candidates would need; and
+identities themselves); the shift bridge above as code, which the census's only repeated candidates need; and
 what the
 innermost-first search costs on larger terms (it walks the whole term each turn), which matters only if laws ship.

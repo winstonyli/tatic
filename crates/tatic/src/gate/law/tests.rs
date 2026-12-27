@@ -246,7 +246,7 @@ fn the_gate_refuses_what_the_church_prover_cannot_back() {
         let (s, l, r) = pair(("(lam (x y) (xor (xor x y) y))", "(lam (x y) y)"));
         let got = prove_law(&mut laws, &s, l, r, |_| church_bv::class_laws::prove_at_64("xor(xor(x, y), y)", "x"));
         assert!(matches!(got, Err(LawRefusal::Kernel(_))), "a false pair: {got:?}");
-        // A shift of a bare variable: church-bv rewires bits where the row is a barrel shifter.
+        // A shift of a bare variable: the row's barrel shifter yields each bit eta-expanded, church-bv's does not.
         let got = put(MAX_LAW_WORK, &mut laws, &offer(&SHIFT_OF_A_VARIABLE).expect("the table has a representative"));
         assert!(matches!(got, Err(LawRefusal::Kernel(_))), "a bare-variable shift: {got:?}");
         // A true pair under a cap too low for it.
