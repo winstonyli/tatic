@@ -1,0 +1,58 @@
+diff --git a/crates/church-bv/src/classes/tests.rs b/crates/church-bv/src/classes/tests.rs
+index 39de7956..47618f6f 100644
+--- a/crates/church-bv/src/classes/tests.rs
++++ b/crates/church-bv/src/classes/tests.rs
+@@ -575,3 +575,53 @@ fn rewrite_replaces_a_node_past_the_table_only_with_a_proof() {
+         job.lemmas.ck("past the table's size", &p, &s);
+     });
+ }
++
++/// Spike (v0.17): every replacement the table makes on the hd-own routines, proved and kernel-checked at each width.
++#[test]
++#[ignore]
++fn spike_hd_steps_at_widths() {
++    let c = Classes::get();
++    fn walk(c: &Classes, t: &Term, out: &mut hashbrown::HashSet<(Term, Term)>) -> Term {
++        let t1 = t.map_children(|u| walk(c, &u, out));
++        match c.rep(&t1) {
++            Some(r) => {
++                out.insert((t1, r));
++                r
++            }
++            None => t1,
++        }
++    }
++    let cases = crate::corpus::read_cases(include_str!("../../../../docs/corpora/hd-own/cases.txt")).unwrap();
++    let mut pairs = hashbrown::HashSet::new();
++    for case in &cases {
++        walk(c, &case.term, &mut pairs);
++    }
++    let mut pairs: Vec<_> = pairs.into_iter().collect();
++    pairs.sort();
++    println!("SPIKE pairs {}", pairs.len());
++    let widths: Vec<usize> = std::env::var("SPIKE_N").unwrap_or("4,8,16,32,64".into()).split(',').map(|s| s.parse().unwrap()).collect();
++    for n in widths {
++        let job = &mut Job::new(Setup::process());
++        tatic_kernel::scoped(|| {
++            let (t_all, w_all) = (std::time::Instant::now(), tatic_kernel::work());
++            let (mut ok, mut bad) = (0, 0);
++            for (u, r) in &pairs {
++                let (t0, w0) = (std::time::Instant::now(), tatic_kernel::work());
++                let Some((r1, plan)) = c.step(job, n, 3, u) else {
++                    bad += 1;
++                    println!("SPIKE n={n} UNUSABLE ms={} | {} -> {}", t0.elapsed().as_millis(), u.show(), r.show());
++                    continue;
++                };
++                assert!(r1 == *r);
++                let v = VERDICTS.get(&(n, tree_bits(job), *u, *r)).flatten().unwrap();
++                let kind = match v.kind { LawKind::Bitwise => "bitwise", LawKind::Tree => "tree", _ => "other" };
++                let (p, s) = law_proof(job, n, 3, u, r, &plan);
++                let (t1, w1) = (std::time::Instant::now(), tatic_kernel::work());
++                job.lemmas.ck(&format!("{} = {}", u.show(), r.show()), &p, &s);
++                ok += 1;
++                println!("SPIKE n={n} {kind} build_ms={} check_ms={} build_work={} check_work={} | {} -> {}", (t1 - t0).as_millis(), t1.elapsed().as_millis(), w1 - w0, tatic_kernel::work() - w1, u.show(), r.show());
++            }
++            println!("SPIKE n={n} TOTAL ok={ok} unusable={bad} ms={} work={}", t_all.elapsed().as_millis(), tatic_kernel::work() - w_all);
++        });
++    }
++}
