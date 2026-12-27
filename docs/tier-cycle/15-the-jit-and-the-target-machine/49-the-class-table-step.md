@@ -61,9 +61,10 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   (negation; the adder identity's 1 is a shift amount, which the table spells as `shl1`) still fired, at 1.0 M gate
   work.
 
-Three follow-ups the same day, each a probe in the test harness, reverted after its run (the patches are
-`docs/runs/2026-12-27/patches/v17_call_cost_probe.patch` and `docs/runs/2026-12-27/patches/v17_census_probe.patch`).
-The first two load the 13 laws from the rows above without proving them again.
+Four follow-ups the same day, each a probe in the test harness, reverted after its run (the patches are
+`docs/runs/2026-12-27/patches/v17_call_cost_probe.patch`, `docs/runs/2026-12-27/patches/v17_loop_probe.patch` and
+`docs/runs/2026-12-27/patches/v17_census_probe.patch`). The first three load the 13 laws from the rows above without
+proving them again.
 
 - **The machine code falls from 502 to 472 bytes (6%), on 5 routines; on the other 5 whose wasm shrinks the compiler
   had the gain already** (run `2026-12-27-n1-native`, `docs/runs/2026-12-27/v17_native_bytes.tsv`; Cranelift in
@@ -84,6 +85,23 @@ The first two load the 13 laws from the rows above without proving them again.
   arm spread 0.10% and 0.24% by max over best, 0.07% and 0.09% by median over best. A body of three to nine wasm
   instructions is under half a percent of a call; where the rest goes (the cache lookup, wasmtime's call) was not
   measured. No timed run was made: a count that cannot separate the arms leaves nothing for a time to confirm.
+- **Inside a compiled loop the step shows as time: six routines take 29% to 52% less time an iteration (1.4 to 2.1
+  times as fast)** (run `2026-12-27-loop-probe`, `docs/runs/2026-12-27/v17_loop_probe.tsv`; this probe is a time,
+  not a count). Each routine `R` is inlined in `(rec f (n acc) (if (le n 0) acc (f (sub n 1) (R ..))))`, applied to
+  `acc`, then `n`, then 7 as its arity needs, and run for 100 million iterations, best of five, the two arms taking
+  turns in one process (without laws first each round). All 50 loops install on `Accepted` (the 13 laws themselves
+  were proved in the run above, not again here), each answers as the interpreter does at 1,000 iterations, and the
+  arms agree at 100 million. The step is taken in the loop body of the same ten routines. The five whose machine code
+  shrank alone shrink here too: `add via xor/and` 0.539 to 0.273 ns an iteration, `sub via and/not` 0.562 to 0.305,
+  `xor via or-and` 0.562 to 0.269, `or via add` 0.465 to 0.250, `or via de Morgan` 0.502 to 0.315; and `majority`,
+  the same size alone, is 99 to 93 bytes in the loop and 0.744 to 0.528 ns. The 15 routines that take no step, the
+  control, move by at most 9.4% ((with - without) / without); the four others that take a step, whose bytes are the
+  same in both arms, by -11% to +6%, of which `add via or/and` (-10.8%) is just outside the control and unexplained.
+  The six effects are three to five and a half times the control spread. An iteration includes the loop's own
+  decrement, test and branch (about 0.25 ns, the fastest loops), so the routine's own share falls further than these
+  figures. The loop carries `acc` from one iteration to the next, so this is the latency of the chain, on one
+  starting word, on a machine 91% loaded by other work, launched without the timing lease: the control spread is
+  the tolerance. No instruction count was taken.
 - **The census terms take no step** (run `2026-12-27-n2-census`, `docs/runs/2026-12-27/v17_census_probe.txt`): the
   proposer on the 40 closed census terms (the gate's baseline fixture: factorial, fib, gcd, the closure and arity
   cases). One built term, a balanced sum of 4,096 literals, holds 4,095 of the 4,193 operator nodes the specialiser
@@ -99,10 +117,13 @@ The first two load the 13 laws from the rows above without proving them again.
 The verdict: a gain in wasm instructions on a corpus of identities, on half of whose shrinking routines the compiler
 behind the wasm already emits the same or no larger code, and no step on the 40 census terms. The class table
 recognises a textbook identity whole, through a step whose every law the kernel checked at width 64 for about 3.1 M
-work in total, with no routine lost; it does not make installed code measurably cheaper to call. Whether that is
+work in total, with no routine lost. Called once through the engine a routine is not measurably cheaper; inlined in
+a compiled loop, the six routines whose machine code shrinks there take 29% to 52% less time an iteration. Whether
+that is
 worth a shipped `Laws` is the parked entry's question (`PARKED.md`, "A shared laws crate, and the table step outside
 tests"); the step stays in tests, by the owner's decision of 2026-12-27.
 
-Left open: a workload where a routine runs inside compiled code (a loop), the only place the saved bytes could show
-as time; laws that shift a bare variable, which the census's only repeated candidates would need; and what the
+Left open: a program whose hot loop holds such an identity and was not written as one (the loops above are the
+identities themselves); laws that shift a bare variable, which the census's only repeated candidates would need; and
+what the
 innermost-first search costs on larger terms (it walks the whole term each turn), which matters only if laws ship.

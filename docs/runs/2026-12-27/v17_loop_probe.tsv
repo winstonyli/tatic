@@ -1,0 +1,28 @@
+# Run 2026-12-27-loop-probe (commit 3eea354e plus docs/runs/2026-12-27/patches/v17_loop_probe.patch, release test exe, affinity CFF, total machine load 91% from other sessions, no CPU lease): each routine inlined in a compiled loop, (rec f (n acc) (if (le n 0) acc (f (sub n 1) (R acc n)))), without laws and under the 13 laws of v17_class_table_step.tsv (unchecked in the probe).
+# LOOP: routine, installed without laws, installed with, table steps without, with, module machine code bytes without, with, ns an iteration without, with (best of five runs of 100,000,000 iterations, the arms taking turns).
+LOOP	isolate lowest 1	true	true	0	0	75	75	0.278	0.252
+LOOP	clear lowest 1	true	true	0	0	75	75	0.262	0.246
+LOOP	mask trailing 0s	true	true	0	0	79	79	0.528	0.526
+LOOP	mask through lowest 1	true	true	0	0	75	75	0.259	0.276
+LOOP	propagate lowest 1 right	true	true	0	0	77	77	0.483	0.492
+LOOP	set lowest 0	true	true	0	0	77	77	0.522	0.506
+LOOP	isolate lowest 0	true	true	0	0	79	79	0.493	0.470
+LOOP	clear trailing 1s	true	true	0	0	77	77	0.485	0.502
+LOOP	floor average	true	true	0	0	91	91	0.707	0.681
+LOOP	ceiling average	true	true	0	0	94	94	0.707	0.736
+LOOP	min via lt mask	true	true	0	0	105	105	1.544	1.583
+LOOP	max via lt mask	true	true	0	0	102	102	1.587	1.604
+LOOP	add via xor/and	true	true	0	1	89	79	0.539	0.273
+LOOP	add via or/and	true	true	0	1	79	79	0.351	0.313
+LOOP	sub via and/not	true	true	0	1	92	79	0.562	0.305
+LOOP	xor via or-and	true	true	0	1	91	79	0.562	0.269
+LOOP	and via add-or	true	true	0	1	79	79	0.297	0.283
+LOOP	negate via not+1	true	true	0	1	73	73	0.283	0.269
+LOOP	not via sub	true	true	0	0	83	83	0.254	0.243
+LOOP	or via add	true	true	0	1	84	79	0.465	0.250
+LOOP	or via de Morgan	true	true	0	2	87	79	0.502	0.315
+LOOP	bit select	true	true	0	0	89	89	0.805	0.820
+LOOP	majority	true	true	0	1	99	93	0.744	0.528
+LOOP	swap-xor leftover	true	true	0	1	70	70	0.264	0.279
+LOOP	3-way add	true	true	0	0	81	81	0.545	0.521
+LOOP-TOTAL	14.030	12.545

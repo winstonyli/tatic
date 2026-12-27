@@ -1,0 +1,74 @@
+diff --git a/crates/tatic/src/jit/hd_corpus_tests.rs b/crates/tatic/src/jit/hd_corpus_tests.rs
+index a55fc0b2..e73f2dbc 100644
+--- a/crates/tatic/src/jit/hd_corpus_tests.rs
++++ b/crates/tatic/src/jit/hd_corpus_tests.rs
+@@ -99,3 +99,69 @@ fn the_hd_routines_with_and_without_the_table_step() {
+         assert!(failed.is_empty(), "{} routine arms not installed or wrong:\n{}", failed.len(), failed.join("\n"));
+     });
+ }
++
++/// Probe: each routine inlined in a compiled loop, `(rec f (n acc) (if (le n 0) acc (f (sub n 1) (R acc n))))`,
++/// without laws and under the 13 recorded laws (unchecked here). Prints one `LOOP` row per routine: whether each arm
++/// installed, the table steps its specialised term took, the module's machine code bytes, and the best of five runs
++/// of `ITERS` iterations in ns an iteration, the arms taking turns.
++#[test]
++#[ignore]
++fn probe_routines_in_a_loop() {
++    use crate::verify::spec_check::{applied, Kind, Laws};
++    const ITERS: i64 = 100_000_000;
++    on_big_thread(|| {
++        let rows = include_str!("../../../../docs/runs/2026-12-27/v17_class_table_step.tsv");
++        let pairs: Vec<(&str, &str)> = rows
++            .lines()
++            .filter(|l| l.starts_with("LAW"))
++            .map(|l| {
++                let f: Vec<&str> = l.split(char::from(9)).collect();
++                (f[1], f[2])
++            })
++            .collect();
++        assert_eq!(pairs.len(), 13);
++        let engine = wasmtime::Engine::default();
++        let mut totals = [0f64; 2];
++        for (name, text) in routines() {
++            let mut s = TermStore::new();
++            let r = crate::support::samples::source(&mut s, &text);
++            let arity = crate::jit::shape::peel(&s, r).map_or(0, |p| p.0);
++            let call = match arity {
++                1 => format!("({text} acc)"),
++                2 => format!("({text} acc n)"),
++                _ => format!("({text} acc n 7)"),
++            };
++            let looped = format!("(rec f (n acc) (if (le n 0) acc (f (sub n 1) {call})))");
++            let mut s = TermStore::new();
++            let h = crate::support::samples::source(&mut s, &looped);
++            let mut jits = [JitEngine::with_laws(Laws::default()), JitEngine::with_laws(crate::testing::test_corpus::laws_of(&pairs))];
++            let (mut installed, mut steps, mut bytes, mut best, mut answer) = ([false; 2], [0usize; 2], [0usize; 2], [f64::MAX; 2], [0i64; 2]);
++            for (arm, jit) in jits.iter_mut().enumerate() {
++                let small = [1000, 0x0123_4567_89ab_cdef_i64];
++                assert_eq!(jit.apply(&s, h, &small), apply_term(&s, h, &small), "{name} arm {arm}");
++                installed[arm] = jit.is_kernel_verified(h, 2);
++                let (a_store, a) = applied(&s, h, 2).expect("closed");
++                steps[arm] = crate::jit::specialise::specialise(&a_store, a, jit.laws()).trace.iter().filter(|t| matches!(t.kind, Kind::Table { .. })).count();
++                if let Some(c) = crate::jit::compile::compile_specialised(&s, h, 2, jit.laws()) {
++                    let module = wasmtime::Module::new(&engine, wat::parse_str(c.frag.wat()).unwrap()).unwrap();
++                    bytes[arm] = module.functions().map(|f| f.len).sum();
++                }
++            }
++            for _ in 0..5 {
++                for (arm, jit) in jits.iter_mut().enumerate() {
++                    let start = Instant::now();
++                    answer[arm] = jit.apply(&s, h, std::hint::black_box(&[ITERS, 0x0123_4567_89ab_cdef])).unwrap();
++                    best[arm] = best[arm].min(start.elapsed().as_nanos() as f64 / ITERS as f64);
++                }
++            }
++            assert_eq!(answer[0], answer[1], "{name}");
++            totals[0] += best[0];
++            totals[1] += best[1];
++            println!(
++                "LOOP\t{name}\t{}\t{}\t{}\t{}\t{}\t{}\t{:.3}\t{:.3}",
++                installed[0], installed[1], steps[0], steps[1], bytes[0], bytes[1], best[0], best[1]
++            );
++        }
++        println!("LOOP-TOTAL\t{:.3}\t{:.3}", totals[0], totals[1]);
++    });
++}
