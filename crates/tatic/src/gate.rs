@@ -27,6 +27,7 @@ use crate::jit::compile::{CompiledFragment, Item};
 use crate::jit::shape::{classify, ensure, peel_at, Shape, Why};
 use crate::lang::term::{Hash, TermStore};
 
+pub mod law;
 pub(crate) mod reach;
 use reach::{Positions, Reach};
 

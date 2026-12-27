@@ -63,7 +63,11 @@ Defender's real-time protection, the CPU load and the large-page privilege.
 This is stated precisely because it would be easy to overclaim here.
 
 There is one prover: the gate (`gate.rs`, with `gate/reach.rs`). It reads the instruction list the compiler emitted and
-proves it, on `tatic_wasm`'s machine, equal to the source term for every input. The models of the compiler that once
+proves it, on `tatic_wasm`'s machine, equal to the source term for every input. It proves one more kind of thing, a
+law (`gate/law.rs`): a closed pair of word functions the specialiser may rewrite by. The gate builds the law's
+statement from the pair alone, takes a proof and its lemma table from an untrusted prover, proves each lemma again
+into a table of its own and checks the proof against its own statement, all under `MAX_LAW_WORK`. The kernel is still
+called from `gate.rs` and `gate/` only. The models of the compiler that once
 stood beside it (a kernel proof over `denote`, per-instance certificates, an inductive trace family for loops) were
 deleted in the commit `proof: delete the model provers`; the install census that justified it is the spec's "Stage 2
 result" (`docs/superpowers/specs/2026-12-03-callee-certificate-design.md`). The history of those provers is in
