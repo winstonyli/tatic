@@ -45,3 +45,57 @@ fn the_hd_routines_install_and_agree_with_eval() {
         assert!(failed.is_empty(), "{} of 25 routines not installed or wrong:\n{}", failed.len(), failed.join("\n"));
     });
 }
+
+/// The measurement of the class table step (`docs/tier-cycle/README.md` indexes its finding): the 25 routines
+/// installed twice, without laws and under the laws the proposer gets the gate to accept from church-bv's class
+/// table. It prints one `ROUTINE` row per routine and arm (installed, the entry's instructions at any depth, the laws
+/// taken) and one `LAW` row per offer (the gate's work or its refusal), then the two totals.
+#[test]
+#[ignore]
+fn the_hd_routines_with_and_without_the_table_step() {
+    use crate::testing::law_proposer::{hd_routines, propose};
+    use crate::verify::spec_check::{Kind, Laws, applied};
+    on_big_thread(|| {
+        let (names, terms): (Vec<_>, Vec<_>) = hd_routines().into_iter().map(|(name, s, h, n)| (name, (s, h, n))).unzip();
+        assert_eq!(names.len(), 25);
+        let start = Instant::now();
+        let (laws, offers) = propose(&terms, &|t| church_bv::class_laws::representative(t));
+        println!("PROPOSED\t{} offers\t{} laws\t{} ms", offers.len(), laws.iter().count(), start.elapsed().as_millis());
+        for o in &offers {
+            let answer = match &o.answer {
+                Ok(w) => w.to_string(),
+                Err(e) => format!("{e:?}").chars().take(60).collect(),
+            };
+            println!("LAW\t{}\t{}\t{}\t{}\t{answer}", o.lhs, o.rhs, o.church.0, o.church.1);
+        }
+        let (mut failed, mut totals) = (Vec::new(), [0usize; 2]);
+        for (arm, (label, laws)) in [("off", Laws::default()), ("on", laws)].into_iter().enumerate() {
+            let mut jit = JitEngine::with_laws(laws);
+            for (name, (s, h, arity)) in names.iter().zip(&terms) {
+                let wrong = tuples(*arity).into_iter().find(|args| jit.apply(s, *h, args) != apply_term(s, *h, args));
+                let installed = jit.is_kernel_verified(*h, *arity);
+                let c = crate::jit::compile::compile_specialised(s, *h, *arity, jit.laws()).expect("an installed routine compiles");
+                assert_eq!(c.frag.records().iter().flatten().count(), 1, "{label} {name}: the module has a function beside its entry");
+                let mut ins = 0;
+                tatic_wasm::machine::visit_ins(&c.frag.entry().code, &mut |_| ins += 1);
+                totals[arm] += ins;
+                let (a_store, a) = applied(s, *h, *arity).expect("a routine is closed");
+                let taken: Vec<String> = crate::jit::specialise::specialise(&a_store, a, jit.laws())
+                    .trace
+                    .iter()
+                    .filter_map(|t| match t.kind {
+                        Kind::Table { lhs, .. } => Some(crate::lang::syntax::print(jit.laws().store(), lhs)),
+                        _ => None,
+                    })
+                    .collect();
+                println!("ROUTINE\t{label}\t{name}\t{installed}\t{ins}\t{}", taken.join(";"));
+                if wrong.is_some() || !installed {
+                    failed.push(format!("{label} {name}: installed {installed}, first differing tuple {wrong:?}"));
+                }
+            }
+            assert_eq!(jit.stats.compiled, 25, "{label}: every routine is compiled once");
+        }
+        println!("TOTAL\toff\t{}\ton\t{}\t{} ms", totals[0], totals[1], start.elapsed().as_millis());
+        assert!(failed.is_empty(), "{} routine arms not installed or wrong:\n{}", failed.len(), failed.join("\n"));
+    });
+}

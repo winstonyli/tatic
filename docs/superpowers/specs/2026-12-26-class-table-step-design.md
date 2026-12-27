@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # The class table step: a law the kernel accepted, replayed

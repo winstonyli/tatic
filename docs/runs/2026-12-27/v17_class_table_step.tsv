@@ -1,0 +1,67 @@
+# Run 2026-12-27-v17-measure (commit e5288fb2 plus the uncommitted measurement test): the 25 routines of docs/corpora/hd-own/cases.txt installed without laws (off) and under the laws the gate accepts from church-bv's class table (on).
+# LAW: lhs, rhs, church-bv lhs, church-bv rhs, the gate's kernel work or its refusal. ROUTINE: arm, name, installed on Accepted, the entry's instructions at any depth, the laws taken (left sides, ;-joined). TOTAL: the two arms' instructions.
+PROPOSED	13 offers	13 laws	2190 ms
+LAW	(lam (v0 v1) (add (xor v0 v1) (shl (and v0 v1) 1)))	(lam (v0 v1) (add v0 v1))	add(xor(x, y), shl1(and(x, y), 0))	add(x, y)	1975608
+LAW	(lam (v0 v1) (add (or v0 v1) (and v0 v1)))	(lam (v0 v1) (add v0 v1))	add(or(x, y), and(x, y))	add(x, y)	21114
+LAW	(lam (v0 v1) (sub (and v0 (xor v1 -1)) (and (xor v0 -1) v1)))	(lam (v0 v1) (sub v0 v1))	sub(and(x, xor(y, -1)), and(xor(x, -1), y))	sub(x, y)	23356
+LAW	(lam (v0 v1) (sub (or v0 v1) (and v0 v1)))	(lam (v0 v1) (xor v0 v1))	sub(or(x, y), and(x, y))	xor(x, y)	19432
+LAW	(lam (v0 v1) (sub (add v0 v1) (or v0 v1)))	(lam (v0 v1) (and v0 v1))	sub(add(x, y), or(x, y))	and(x, y)	22769
+LAW	(lam (v0) (add (xor v0 -1) 1))	(lam (v0) (sub 0 v0))	add(xor(x, -1), xor(-1, shl1(-1, 0)))	sub(0, x)	1009487
+LAW	(lam (v0 v1) (add v0 (and (xor v0 -1) v1)))	(lam (v0 v1) (or v0 v1))	add(x, and(xor(x, -1), y))	or(x, y)	17380
+LAW	(lam (v0 v1) (and (xor v0 -1) (xor v1 -1)))	(lam (v0 v1) (xor -1 (or v0 v1)))	and(xor(x, -1), xor(y, -1))	xor(-1, or(x, y))	4725
+LAW	(lam (v0 v1) (xor (and (xor v0 -1) (xor v1 -1)) -1))	(lam (v0 v1) (or v0 v1))	xor(and(xor(x, -1), xor(y, -1)), -1)	or(x, y)	4857
+LAW	(lam (v0 v1 v2) (or (and v0 v1) (and v0 v2)))	(lam (v0 v1 v2) (and v0 (or v1 v2)))	or(and(x, y), and(x, z))	and(x, or(y, z))	5263
+LAW	(lam (v0 v1 v2) (or (or (and v0 v1) (and v0 v2)) (and v1 v2)))	(lam (v0 v1 v2) (and (or v0 v1) (or v2 (and v0 v1))))	or(or(and(x, y), and(x, z)), and(y, z))	and(or(x, y), or(z, and(x, y)))	6130
+LAW	(lam (v0 v1) (xor (xor v0 v1) v1))	(lam (v0 v1) v0)	xor(xor(x, y), y)	x	4043
+LAW	(lam (v0 v1) (xor (xor -1 (or v0 v1)) -1))	(lam (v0 v1) (or v0 v1))	xor(xor(-1, or(x, y)), -1)	or(x, y)	4605
+ROUTINE	off	isolate lowest 1	true	5	
+ROUTINE	off	clear lowest 1	true	5	
+ROUTINE	off	mask trailing 0s	true	7	
+ROUTINE	off	mask through lowest 1	true	5	
+ROUTINE	off	propagate lowest 1 right	true	5	
+ROUTINE	off	set lowest 0	true	5	
+ROUTINE	off	isolate lowest 0	true	7	
+ROUTINE	off	clear trailing 1s	true	5	
+ROUTINE	off	floor average	true	9	
+ROUTINE	off	ceiling average	true	9	
+ROUTINE	off	min via lt mask	true	11	
+ROUTINE	off	max via lt mask	true	11	
+ROUTINE	off	add via xor/and	true	9	
+ROUTINE	off	add via or/and	true	7	
+ROUTINE	off	sub via and/not	true	11	
+ROUTINE	off	xor via or-and	true	7	
+ROUTINE	off	and via add-or	true	7	
+ROUTINE	off	negate via not+1	true	5	
+ROUTINE	off	not via sub	true	3	
+ROUTINE	off	or via add	true	7	
+ROUTINE	off	or via de Morgan	true	9	
+ROUTINE	off	bit select	true	7	
+ROUTINE	off	majority	true	11	
+ROUTINE	off	swap-xor leftover	true	5	
+ROUTINE	off	3-way add	true	5	
+ROUTINE	on	isolate lowest 1	true	5	
+ROUTINE	on	clear lowest 1	true	5	
+ROUTINE	on	mask trailing 0s	true	7	
+ROUTINE	on	mask through lowest 1	true	5	
+ROUTINE	on	propagate lowest 1 right	true	5	
+ROUTINE	on	set lowest 0	true	5	
+ROUTINE	on	isolate lowest 0	true	7	
+ROUTINE	on	clear trailing 1s	true	5	
+ROUTINE	on	floor average	true	9	
+ROUTINE	on	ceiling average	true	9	
+ROUTINE	on	min via lt mask	true	11	
+ROUTINE	on	max via lt mask	true	11	
+ROUTINE	on	add via xor/and	true	3	(lam (v0 v1) (add (xor v0 v1) (shl (and v0 v1) 1)))
+ROUTINE	on	add via or/and	true	3	(lam (v0 v1) (add (or v0 v1) (and v0 v1)))
+ROUTINE	on	sub via and/not	true	3	(lam (v0 v1) (sub (and v0 (xor v1 -1)) (and (xor v0 -1) v1)))
+ROUTINE	on	xor via or-and	true	3	(lam (v0 v1) (sub (or v0 v1) (and v0 v1)))
+ROUTINE	on	and via add-or	true	3	(lam (v0 v1) (sub (add v0 v1) (or v0 v1)))
+ROUTINE	on	negate via not+1	true	3	(lam (v0) (add (xor v0 -1) 1))
+ROUTINE	on	not via sub	true	3	
+ROUTINE	on	or via add	true	3	(lam (v0 v1) (add v0 (and (xor v0 -1) v1)))
+ROUTINE	on	or via de Morgan	true	3	(lam (v0 v1) (and (xor v0 -1) (xor v1 -1)));(lam (v0 v1) (xor (xor -1 (or v0 v1)) -1))
+ROUTINE	on	bit select	true	7	
+ROUTINE	on	majority	true	9	(lam (v0 v1 v2) (or (and v0 v1) (and v0 v2)))
+ROUTINE	on	swap-xor leftover	true	1	(lam (v0 v1) (xor (xor v0 v1) v1))
+ROUTINE	on	3-way add	true	5	
+TOTAL	off	177	on	133	2390 ms

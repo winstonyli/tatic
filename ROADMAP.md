@@ -48,5 +48,8 @@ serves goal 1 or 2.
       the finding).
     - Chosen 2026-12-26, when v0.16 was tagged; the candidates it was chosen over: `docs/tier-cycle/`,
       "Status against the goals and the vision (2026-12-26)" ("The milestone after v0.15"). It needs a width-64 proof of
-      each table step; the nearest evidence is a reverted probe that proved mined rules at width 64 (`PARKED.md`, "Compile hot transformations, with learned
-      compilations (lowering rules mined by target cost)").
+      each table step; the nearest evidence was a reverted probe that proved mined rules at width 64 (`PARKED.md`, "Compile hot transformations, with learned
+      compilations (lowering rules mined by target cost)"), then the probes of 2026-12-26 (`docs/runs/2026-12-26/v17_table_steps_by_width.tsv`,
+      `docs/runs/2026-12-26/v17_row_statement_spikes.txt`, `docs/runs/2026-12-26/v17_pattern_law_by_beta.txt`).
+    - Measured 2026-12-27, not yet tagged: all 25 install on `Accepted` with the step on, a lying table yields no law (`crates/tatic/src/testing/law_proposer.rs`, `a_lying_table_yields_no_law`), and the entries'
+      instructions fall from 177 to 133 on 10 routines (`docs/tier-cycle/`, "The class table step (2026-12-27)").

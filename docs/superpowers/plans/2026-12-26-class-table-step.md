@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Class table step Implementation Plan
@@ -165,8 +165,8 @@ Create law_adder_check.sh and law_adder_check_check.sh in `scripts/check/` (mode
 and its `_check_check.sh`, with `scripts/check/lib.sh`'s `not_test_code`, `repo`, `want`, `finish`); front matter of the
 spec and this plan.
 
-- [ ] **Step 1: Front matter.** With the Edit tool set `status: active` in the spec and in this plan.
-- [ ] **Step 2: Write the failing tests.**
+- [x] **Step 1: Front matter.** With the Edit tool set `status: active` in the spec and in this plan.
+- [x] **Step 2: Write the failing tests.**
   - `the_adder_refuses_what_is_not_a_law` (source text through `crate::support::samples::source`):
 
   ```rust
@@ -193,9 +193,9 @@ spec and this plan.
     `crates/tatic/src/jit/specialise/tests.rs` and a file x.rs in its `crates/tatic/src/testing/` passes; in
     `crates/tatic/src/jit/specialise.rs`, `crates/tatic/src/jit.rs` and `crates/church-bv/src/lib.rs` each fails naming
     `<file>:1:`; `add_checked_laws` (another word) passes; an untracked file is not read.
-- [ ] **Step 3: Run them** — `run probe v17-t1s3 'test -p tatic -j 6 --lib -- verify::spec_check::tests::the_adder'`
+- [x] **Step 3: Run them** — `run probe v17-t1s3 'test -p tatic -j 6 --lib -- verify::spec_check::tests::the_adder'`
   and `bash scripts/check/law_adder_check_check.sh`. Expected: FAIL (no `Laws`; no guard).
-- [ ] **Step 4: Implement.** `law_shape` peels the leading `Abs` of each side (a `Rec` is not peeled) and tests, in this
+- [x] **Step 4: Implement.** `law_shape` peels the leading `Abs` of each side (a `Rec` is not peeled) and tests, in this
   order: the lhs count is 1 to 3; the counts are equal; the lhs body is a `Prim`; each body holds only `Prim`, `Var`,
   `Lit`; every `Var` index is below `k`; every binder occurs in the lhs body. It walks with the file's own `children`
   (never `subterms`: `the_checker_imports_nothing_but_term` must pass). `add_checked_law` then refuses a held lhs with
@@ -206,9 +206,9 @@ spec and this plan.
   `bash scripts/check/law_adder_check.sh` fails on `add_checked_law` in a tracked `crates/` `.rs` file outside
   `crates/tatic/src/verify/spec_check.rs`, `crates/tatic/src/gate/` and test code (no allowlist;
   `law_adder_check_check.sh` tests it)."
-- [ ] **Step 5: Run** — Step 3's commands plus `the_checker_imports_nothing_but_term` (expect PASS), then
+- [x] **Step 5: Run** — Step 3's commands plus `the_checker_imports_nothing_but_term` (expect PASS), then
   `bash scripts/check/tour_check.sh` and `bash scripts/check/all.sh` (expect `all: ok`).
-- [ ] **Step 6: Commit** — `git status --short`; `git add` the two `spec_check` files, `CLAUDE.md`, `docs/TOUR.md`,
+- [x] **Step 6: Commit** — `git status --short`; `git add` the two `spec_check` files, `CLAUDE.md`, `docs/TOUR.md`,
   law_adder_check.sh and law_adder_check_check.sh in `scripts/check/`, `docs/runs.md`, the spec and this plan (the plan
   is new to git); message
   "spec_check: Laws, closed pattern pairs, their one adder and its guard (v0.17 stage A)".
@@ -221,7 +221,7 @@ every other caller of `check` and `replay` (the compiler lists them: `crates/tat
 `crates/tatic/src/jit/specialise/tests.rs`, `crates/tatic/src/gate/tests/` and `crates/tatic/tests/`); Test `crates/tatic/src/verify/spec_check/tests.rs`,
 `crates/tatic/src/jit/specialise/tests.rs` (`kinds`: `Kind::Table { .. } => 'T'`); Docs `docs/proven.md`, `docs/TOUR.md`.
 
-- [ ] **Step 1: Write the failing tests** (laws through `laws_of`, written in `test_corpus.rs`: prefix text per side,
+- [x] **Step 1: Write the failing tests** (laws through `laws_of`, written in `test_corpus.rs`: prefix text per side,
   through `source` and the adder, unwrapping).
   - `accepts_a_table_step_at_each_probed_site`: the law `(lam (x y) (xor (xor x y) y))` → `(lam (x y) x)`, at the four
     sites of `docs/runs/2026-12-26/v17_pattern_law_by_beta.txt` (same order at depth 2: leaves `v1, v0`; crossed at
@@ -248,9 +248,9 @@ every other caller of `check` and `replay` (the compiler lists them: `crates/tat
     `(lam (z) (xor (xor z 7) 7))` → `(lam (z) z)` (1); `(lam (z) (if (lt 1 0) (z 5) (xor (xor z 3) 3)))` →
     `(lam (z) (if (lt 1 0) (z 5) z))` (1, a dead ill-typed arm); `(lam (a b) (sub (add b a) a))` →
     `(lam (a b) b)` under `(lam (x y) (sub (add x y) y))` → `(lam (x y) x)` with args `[v0, v1]` (2, crossed).
-- [ ] **Step 2: Run it** — `run probe v17-t2s2 'test -p tatic -j 6 --lib -- verify::spec_check'`. Expected: FAIL to
+- [x] **Step 2: Run it** — `run probe v17-t2s2 'test -p tatic -j 6 --lib -- verify::spec_check'`. Expected: FAIL to
   compile (no `TableArgs`, `check` takes four arguments, no `laws_of`).
-- [ ] **Step 3: Implement**, per spec section 3, plus: `check(store, h, trace, claimed, laws)`; the `Table` arm in the
+- [x] **Step 3: Implement**, per spec section 3, plus: `check(store, h, trace, claimed, laws)`; the `Table` arm in the
   spec's order; for each argument, `occurs(&s, redex, a)` first (it compares hashes), and only then the value test
   factored out of `beta_v` (`fn is_value(s, t) -> bool`: `Var`, `Lit`, `Abs`, `Rec`), which resolves `a`:
   `TermStore::resolve` panics on a hash its store does not hold, and a trace is untrusted, so the checker refuses
@@ -266,12 +266,12 @@ every other caller of `check` and `replay` (the compiler lists them: `crates/tat
   names the table step, the replay by instantiation and that it rests on the laws' kernel checks; `docs/TOUR.md`'s
   glossary gains "Table step", the eta entry's "three steps
   that are not a beta-v contraction" becomes four, and "Specialisation trace" lists table steps.
-- [ ] **Step 4: Run** — `run probe v17-t2s4 'test -p tatic -j 6 --lib -- verify::spec_check jit::specialise'`; then
+- [x] **Step 4: Run** — `run probe v17-t2s4 'test -p tatic -j 6 --lib -- verify::spec_check jit::specialise'`; then
   `run probe v17-t2s4b 'test -p tatic -j 6 --no-run'` (every target builds, `crates/tatic/tests/` included, which
   `--lib` does not compile) and the stage's suites (`run gate v17-A-suites ..`); then
   `bash scripts/check/tour_check.sh` and `bash scripts/check/all.sh` (expect `all: ok`). Expected: PASS; every
   existing trace checks unchanged. The commit waits for all of them.
-- [ ] **Step 5: Commit** — `git status --short`; `git add` the files named under Files that changed, the callers the
+- [x] **Step 5: Commit** — `git status --short`; `git add` the files named under Files that changed, the callers the
   compiler listed, `docs/proven.md`, `docs/TOUR.md` and `docs/runs.md`; message "spec_check: the table
   step, replayed by instantiation with the checker's own beta (v0.17 stage A)".
 
@@ -287,7 +287,7 @@ typing test (Task 2), every existing trace unchanged, the suites (Task 2 Step 4)
 **Files:** Create law.rs and law/tests.rs in `crates/tatic/src/gate/`; Modify `crates/tatic/src/gate.rs`
 (`pub mod law;`), `docs/proven.md`, `docs/TOUR.md`.
 
-- [ ] **Step 1: Write the failing tests** in law/tests.rs, on `crate::testing::on_big_thread`, each asserting the
+- [x] **Step 1: Write the failing tests** in law/tests.rs, on `crate::testing::on_big_thread`, each asserting the
   `Laws` stays empty (`iter().count() == 0`); no church-bv prover exists yet, so the prover is a closure:
   - `a_pair_of_no_shape_is_refused`: `(lam (x) x)` / `(lam (x) x)` is `Err(LawRefusal::Shape("the lhs body is not an operator"))`.
   - `a_partial_operator_is_refused_before_the_prover_runs`: `(lam (x y) (sub (div x y) (div x y)))` / `(lam (x y) 0)`
@@ -299,8 +299,8 @@ typing test (Task 2), every existing trace unchanged, the suites (Task 2 Step 4)
     `Err(LawRefusal::Kernel(why))` with `why` starting `lemma 0:`.
 
   The over-cap refusal needs a real proof, so Task 4's adder identity at `prove_law_within(1 << 16, ..)` is its test.
-- [ ] **Step 2: Run it** — `run probe v17-t3s2 'test -p tatic -j 6 --lib -- gate::law'`. Expected: FAIL to compile.
-- [ ] **Step 3: Implement** law.rs per spec section 2, plus: a header naming what it trusts (spec, "What is trusted":
+- [x] **Step 2: Run it** — `run probe v17-t3s2 'test -p tatic -j 6 --lib -- gate::law'`. Expected: FAIL to compile.
+- [x] **Step 3: Implement** law.rs per spec section 2, plus: a header naming what it trusts (spec, "What is trusted":
   the statement builder and its totality test, that every `Int` is a good word). `prove_law` is
   `prove_law_within(MAX_LAW_WORK, ..)`, and returns only what escapes as is (`impl Escape for LawRefusal`, as
   `Verdict` has). `prove_law_within`, in the spec's order: `Laws::law_shape` (`Shape`); then in one `scoped` (the
@@ -318,9 +318,9 @@ typing test (Task 2), every existing trace unchanged, the suites (Task 2 Step 4)
   statement built from the pair, its proof and lemma table checked under `MAX_LAW_WORK`), with the kernel still called
   from `crates/tatic/src/gate.rs` and `crates/tatic/src/gate/` only; `docs/TOUR.md`'s gate bullet gains law.rs
   (`prove_law`, `MAX_LAW_WORK`).
-- [ ] **Step 4: Run** — Step 2's command (expect PASS), `bash scripts/check/tour_check.sh`, `bash scripts/check/all.sh`
+- [x] **Step 4: Run** — Step 2's command (expect PASS), `bash scripts/check/tour_check.sh`, `bash scripts/check/all.sh`
   (expect `all: ok`).
-- [ ] **Step 5: Commit** — `git status --short`; `git add` law.rs and law/tests.rs in `crates/tatic/src/gate/`,
+- [x] **Step 5: Commit** — `git status --short`; `git add` law.rs and law/tests.rs in `crates/tatic/src/gate/`,
   `crates/tatic/src/gate.rs`, `docs/proven.md`, `docs/TOUR.md`, `docs/runs.md`; message "The law gate refuses what its
   prover cannot back (v0.17 stage B)".
 
@@ -331,7 +331,7 @@ run's date folder under `docs/runs/`; Modify `crates/church-bv/src/lib.rs` (`pub
 `crates/church-bv/src/job.rs`, `crates/tatic/Cargo.toml`, `Cargo.lock`, `crates/tatic/src/testing/hd_corpus.rs`,
 law/tests.rs in `crates/tatic/src/gate/`, law.rs there (the cap), `docs/TOUR.md`, `PARKED.md`.
 
-- [ ] **Step 1: Write the failing tests** (each church-bv test inside `tatic_kernel::scoped` on a thread of
+- [x] **Step 1: Write the failing tests** (each church-bv test inside `tatic_kernel::scoped` on a thread of
   `tatic_kernel::CHECK_STACK`).
   - In class_laws.rs: `a_table_pair_proves_and_its_lemmas_replay` (`prove_at_64("add(xor(x, y), shl1(and(x, y), 0))",
     "add(x, y)")` is `Some`; every lemma has `Some` proof; proving the lemmas in order into `Postulates::new()`
@@ -368,11 +368,11 @@ law/tests.rs in `crates/tatic/src/gate/`, law.rs there (the cap), `docs/TOUR.md`
     only. Rows 1 to 7 are each the `n` = 64 line of `docs/runs/2026-12-26/v17_table_steps_by_width.tsv` whose `step`
     begins with that church left side (that line's right side is the answer to expect, not an input); rows 8 to 10
     have none (no line holds `lt` or a shift of a result).
-- [ ] **Step 2: Run it** — `run probe v17-t4s2 'test -p church-bv -j 6 --lib -- class_laws'` and
+- [x] **Step 2: Run it** — `run probe v17-t4s2 'test -p church-bv -j 6 --lib -- class_laws'` and
   `run probe v17-t4s2b 'test -p tatic -j 6 --lib -- testing::hd_corpus gate::law'` (detached: the first build of the
   new dependency). Expected: the church-bv command matches 0 tests and exits 0 (`class_laws` is not declared in
   `lib.rs` until Step 3); the tatic command FAILs to compile (no `prefix_over`, no dev-dependency).
-- [ ] **Step 3: Implement.**
+- [x] **Step 3: Implement.**
   - `crates/church-bv/src/job.rs`: `Setup::empty()`; `Lemmas::keep_proofs` and `proofs` without `cfg(test)`, pushed
     in `prove` and `postulate` when `cfg!(test) || self.keep_proofs`. class_laws.rs: `representative` is
     `Classes::get().rep(&parse_term(term)).map(|r| r.show())`; `prove_at_64` builds `Job::new(Setup::empty())`, sets
@@ -383,7 +383,7 @@ law/tests.rs in `crates/tatic/src/gate/`, law.rs there (the cap), `docs/TOUR.md`
     the file's `Reader` gains a `lenient: bool` (a shift's second operand is then ignored); `prefix_over(term, k)`
     binds the first `k` of `x y z`, sets `lenient`, and refuses a variable beyond them; `to_prefix`'s one struct
     literal gains `lenient: false` and nothing else of it or its test changes; the module doc's "no crate edge" note goes.
-- [ ] **Step 4: Run, measure, fix the cap** — the Step 2 commands (expect PASS), then
+- [x] **Step 4: Run, measure, fix the cap** — the Step 2 commands (expect PASS), then
   `run bench v17-law-costs 'test -p tatic -j 6 --lib -- --ignored --nocapture gate::law::tests::law_costs_at_64'`
   (`-Detach`, a watcher; about a minute after the build). Expected (from the probes, which checked against a
   rows-spelled statement in a job shared by all 19): the adder identity accepted near 1,954,979 gate work (0.76 s)
@@ -395,7 +395,7 @@ law/tests.rs in `crates/tatic/src/gate/`, law.rs there (the cap), `docs/TOUR.md`
   must-accept left side has no representative (for lt_u: none of its three candidates has one) or the kernel refuses
   it, or if church-bv panics on any row (`catch_unwind` is barred). Set the constant and its doc (the rule, the run id,
   the largest row).
-- [ ] **Step 5: Tests that rest on the run**, in law/tests.rs, written after Step 4 and run as in Step 2:
+- [x] **Step 5: Tests that rest on the run**, in law/tests.rs, written after Step 4 and run as in Step 2:
   - `the_stage_b_laws_are_accepted_under_the_cap`: each of the eight must-accept rows `prove_law` is `Ok(w)` with
     `w <= MAX_LAW_WORK`, and the `Laws` ends holding all eight (`iter().count() == 8`).
   - `a_shift_of_a_result_is_as_recorded`: the shr_u-of-a-result row under `prove_law`, so under the fixed cap. Its first
@@ -408,7 +408,7 @@ law/tests.rs in `crates/tatic/src/gate/`, law.rs there (the cap), `docs/TOUR.md`
     `prove_law_within(1 << 16, ..)` is `Err(LawRefusal::OverWork)` (the over-cap test of Task 3's list); the adder identity
     with `prove_at_64`'s own tuple but its first lemma's proof set to `None` is `Err(LawRefusal::Kernel(why))`, `why`
     starting `lemma 0:` (a true pair, one lemma's proof removed; if that tuple has no lemma, the first row that has).
-- [ ] **Step 6: Docs** (this commit makes them false). `docs/TOUR.md`: the church-bv list gains `class_laws` and the
+- [x] **Step 6: Docs** (this commit makes them false). `docs/TOUR.md`: the church-bv list gains `class_laws` and the
   dev-dependency, and the opening paragraph says tatic's tests call church-bv. `PARKED.md`: a new entry "A shared laws
   crate, and the table step outside tests" (what: a laws crate holding the statement and a prover that returns errors
   where church-bv panics, and a production `Laws`; why parked: the step is not yet known to pay; trigger: the stage C
@@ -419,9 +419,9 @@ law/tests.rs in `crates/tatic/src/gate/`, law.rs there (the cap), `docs/TOUR.md`
   church-bv dependency" and its trigger notes the class table as the first consumer of a width-64 rule (v0.17). Grep
   `PARKED.md`, `docs/TOUR.md`, `docs/proven.md`, `CLAUDE.md` for "no crate edge" and "no church-bv dependency"; fix
   every hit.
-- [ ] **Step 7: Run** — `bash scripts/check/tour_check.sh`, `bash scripts/check/all.sh` (expect `all: ok`), then the
+- [x] **Step 7: Run** — `bash scripts/check/tour_check.sh`, `bash scripts/check/all.sh` (expect `all: ok`), then the
   suites (`run gate v17-B-suites ..`).
-- [ ] **Step 8: Commit** — `git status --short`; `git add` class_laws.rs in `crates/church-bv/src/`,
+- [x] **Step 8: Commit** — `git status --short`; `git add` class_laws.rs in `crates/church-bv/src/`,
   `crates/church-bv/src/lib.rs`, `crates/church-bv/src/job.rs`, `crates/tatic/Cargo.toml`, `Cargo.lock`,
   `crates/tatic/src/testing/hd_corpus.rs`, law.rs and law/tests.rs in `crates/tatic/src/gate/`, `docs/TOUR.md`,
   `PARKED.md`, `docs/runs.md` and the run file; message "church-bv's prover over term text; the laws the gate accepts,
@@ -444,7 +444,7 @@ them, `crates/tatic/tests/compile_fuzz.rs` and `crates/tatic/src/verify/spec_che
 `crates/tatic/src/jit/specialise/tests.rs`, table_step_tests.rs (new) in `crates/tatic/src/jit/`; Docs `docs/TOUR.md`,
 `README.md`.
 
-- [ ] **Step 1: Write the failing tests.** In `crates/tatic/src/jit/specialise/tests.rs`, `specialise_checked` takes
+- [x] **Step 1: Write the failing tests.** In `crates/tatic/src/jit/specialise/tests.rs`, `specialise_checked` takes
   `&Laws` and checks with it. `table_rows()` as `(laws, source, its specialised form, kinds)`, laws through `laws_of`:
 
   | laws | source | form | kinds |
@@ -467,9 +467,9 @@ them, `crates/tatic/tests/compile_fuzz.rs` and `crates/tatic/src/verify/spec_che
   this pins only that the term is not installed with the law, as without it: `well_typed(&s, h, 2)` is `None`,
   `stats.compiled == 0`, `is_kernel_verified(h, 2)` is false, `apply` at `(3, 5)` equals `apply_term`; the decline may
   be `NotCompilable` or `IllTyped`, never an install).
-- [ ] **Step 2: Run it** — `run probe v17-t5s2 'test -p tatic -j 6 --lib -- jit::specialise jit::table_step_tests'`.
+- [x] **Step 2: Run it** — `run probe v17-t5s2 'test -p tatic -j 6 --lib -- jit::specialise jit::table_step_tests'`.
   Expected: FAIL to compile (`specialise` takes two arguments, no `with_laws`).
-- [ ] **Step 3: Implement**, per spec section 4, plus: `specialise(store, h, laws)` imports each law into its store at
+- [x] **Step 3: Implement**, per spec section 4, plus: `specialise(store, h, laws)` imports each law into its store at
   the start and keeps those whose rhs body has a smaller `compile::tree_size` than the lhs body (`struct Law { lhs,
   body, k, rhs }`, counted once); in the loop, after the fold block and before `find_spine`: `find_table(&s, cur,
   &shrinking)`, a post-order walk visiting each node once (under binders, both arms), the first node that
@@ -485,11 +485,11 @@ them, `crates/tatic/tests/compile_fuzz.rs` and `crates/tatic/src/verify/spec_che
   `Compiled::term`, `compile_specialised`'s claim, `jit.rs`'s header and `try_install`'s comment, which cites the new
   `docs/proven.md` section by its exact title, `docs/TOUR.md` flow step 5 and "Specialisation trace", `README.md`'s
   list). None of those comments names the adder.
-- [ ] **Step 4: Run** — Step 2's command, `run probe v17-t5s4b 'test -p tatic -j 6 --no-run'` (the callers under
+- [x] **Step 4: Run** — Step 2's command, `run probe v17-t5s4b 'test -p tatic -j 6 --no-run'` (the callers under
   `crates/tatic/tests/` build), `bash scripts/check/tour_check.sh`, `bash scripts/check/all.sh` (expect
   `all: ok`), then the suites (`run gate v17-t5-suites ..`). Expected: PASS; no existing trace or golden changes
   (every caller passes the empty `Laws`).
-- [ ] **Step 5: Commit** — `git status --short`; `git add` the files named under Files that changed, the callers the
+- [x] **Step 5: Commit** — `git status --short`; `git add` the files named under Files that changed, the callers the
   compiler listed, table_step_tests.rs, `docs/TOUR.md`, `README.md`, `docs/runs.md`; message "The specialiser takes a
   law that shrinks the term, and the engine is built with its laws (v0.17 stage C)".
 
@@ -498,7 +498,7 @@ them, `crates/tatic/tests/compile_fuzz.rs` and `crates/tatic/src/verify/spec_che
 **Files:** Create law_proposer.rs in `crates/tatic/src/testing/` (inline tests); Modify `crates/tatic/src/testing.rs`
 (`pub(crate) mod law_proposer;`), `docs/TOUR.md` (the testing bullet).
 
-- [ ] **Step 1: Write the failing tests** (on `on_big_thread`, over the 25 routines, each `(store, h, arity)` from
+- [x] **Step 1: Write the failing tests** (on `on_big_thread`, over the 25 routines, each `(store, h, arity)` from
   `source` and `crate::jit::shape::peel`):
   - `a_lying_table_yields_no_law`: `propose(&routines, &|_| Some("0".into()))` returns an empty `Laws`, at least one
     `Offer`, and every `answer` an `Err`; the first routine under the returned `Laws` installs with the entry
@@ -508,9 +508,9 @@ them, `crates/tatic/tests/compile_fuzz.rs` and `crates/tatic/src/verify/spec_che
     accepted count; print the count. If the two tests take over 30 s together, mark both `#[ignore]`; Step 4 then runs
     `run probe v17-t6s4 'test -p tatic -j 6 --lib -- --ignored testing::law_proposer'` (expect `ok` for both). The
     run time goes in the commit message.
-- [ ] **Step 2: Run it** — `run probe v17-t6s2 'test -p tatic -j 6 --lib -- testing::law_proposer'`. Expected: FAIL
+- [x] **Step 2: Run it** — `run probe v17-t6s2 'test -p tatic -j 6 --lib -- testing::law_proposer'`. Expected: FAIL
   to compile.
-- [ ] **Step 3: Implement** `propose`, per spec section 5, plus: repeat over all routines until a pass offers no new
+- [x] **Step 3: Implement** `propose`, per spec section 5, plus: repeat over all routines until a pass offers no new
   pair: specialise `applied(store, h, arity)` under the laws so far; walk the result's distinct operator subterms
   post-order; take one whose operators are `add sub and or xor lt_u`, or `shl`/`shr_u` with the literal 1 second, and
   whose leaves are `Var`s and `Lit`s; spell it in church text, abstracting leaves other than 0, -1 and 1 into `x y z`
@@ -520,9 +520,9 @@ them, `crates/tatic/tests/compile_fuzz.rs` and `crates/tatic/src/verify/spec_che
   abstracted leaf replaced by its binder's `Var` (slot `j` is `Var(k - 1 - j)`) under `k` lambdas, so its literals stay
   `Lit`s (the church spelling of 1 is never read back into it). Offer each pair once to `prove_law` with the prover
   `|_| prove_at_64(lhs, rhs)`; `Offer::lhs` and `rhs` are `crate::lang::syntax::print` of the two sides.
-- [ ] **Step 4: Run** — Step 2's command, `bash scripts/check/tour_check.sh`, `bash scripts/check/all.sh` (expect
+- [x] **Step 4: Run** — Step 2's command, `bash scripts/check/tour_check.sh`, `bash scripts/check/all.sh` (expect
   `all: ok`). Expected: PASS.
-- [ ] **Step 5: Commit** — `git status --short`; `git add` law_proposer.rs in `crates/tatic/src/testing/`,
+- [x] **Step 5: Commit** — `git status --short`; `git add` law_proposer.rs in `crates/tatic/src/testing/`,
   `crates/tatic/src/testing.rs`, `docs/TOUR.md`, `docs/runs.md`; message "A test-side proposer turns the class table
   into laws for the gate".
 
@@ -533,7 +533,7 @@ under `docs/runs/`, and the findings section 49-the-class-table-step.md in the 1
 folder of the findings doc; Modify `docs/tier-cycle/README.md`, `ROADMAP.md`, `PARKED.md`, `docs/learned-vs-fixed.md`;
 front matter of the spec and this plan (`status: done`).
 
-- [ ] **Step 1: Write the test** `#[ignore]` `the_hd_routines_with_and_without_the_table_step` (on `on_big_thread`):
+- [x] **Step 1: Write the test** `#[ignore]` `the_hd_routines_with_and_without_the_table_step` (on `on_big_thread`):
   the proposer's `Laws`, then two arms, `off` (`Laws::default()`) and `on`, one engine each
   (`JitEngine::with_laws`); per routine: every tuple of `EDGES` through `apply` against `apply_term`,
   `is_kernel_verified(h, arity)`, the entry's `Ins` count (`visit_ins` on `compile_specialised(.., jit.laws())`'s
@@ -542,10 +542,10 @@ front matter of the spec and this plan (`status: done`).
   `crate::lang::syntax::print`, `;`-joined) and, per offer,
   `LAW<TAB>lhs<TAB>rhs<TAB>church lhs<TAB>church rhs<TAB>gate work or refusal`, then the two arms' instruction totals;
   it asserts every routine installs on `Accepted` and agrees with `eval` in both arms.
-- [ ] **Step 2: Run it** — `run bench v17-measure 'test -p tatic -j 6 --lib -- --ignored --nocapture
+- [x] **Step 2: Run it** — `run bench v17-measure 'test -p tatic -j 6 --lib -- --ignored --nocapture
   jit::hd_corpus_tests::the_hd_routines_with_and_without_the_table_step'` (`-Detach`, a watcher; a few minutes; not
   `-Timed`: the counts are deterministic). Expected: PASS. A routine not installed in either arm: **STOP** with its row.
-- [ ] **Step 3: Record.** Copy the `ROUTINE` and `LAW` rows, under a header line naming the run id and commit, to
+- [x] **Step 3: Record.** Copy the `ROUTINE` and `LAW` rows, under a header line naming the run id and commit, to
   v17_class_table_step.tsv. Write the findings section "The class table step (<date>)": what was measured, the laws
   accepted and their gate work, the totals and every routine that changed, `MAX_LAW_WORK`'s basis (run
   `v17-law-costs`), the verdict (a gain or its absence, with the fold-first and literal-1 caveats of the spec's
@@ -555,9 +555,9 @@ front matter of the spec and this plan (`status: done`).
   the folder path, then the exact section title in quotes). `PARKED.md` "A shared laws crate, and the table step
   outside tests": evidence gains run `v17-measure` and the finding. `docs/learned-vs-fixed.md`: the class table row's
   evidence cell gains the JIT measurement. Set `status: done` in the spec and in this plan.
-- [ ] **Step 4: Run** — `bash scripts/check/cite_check.sh`, `bash scripts/check/front_matter_check.sh`,
+- [x] **Step 4: Run** — `bash scripts/check/cite_check.sh`, `bash scripts/check/front_matter_check.sh`,
   `bash scripts/check/all.sh` (expect `all: ok`), then the suites (`run gate v17-C-suites ..`).
-- [ ] **Step 5: Commit** — `git status --short`; `git add` `crates/tatic/src/jit/hd_corpus_tests.rs`, the run file, the
+- [x] **Step 5: Commit** — `git status --short`; `git add` `crates/tatic/src/jit/hd_corpus_tests.rs`, the run file, the
   findings section, `docs/tier-cycle/README.md`, `ROADMAP.md`, `PARKED.md`, `docs/learned-vs-fixed.md`,
   `docs/runs.md`, the spec and this plan; message "The class table step on the 25 routines: <the finding in one
   clause> (v0.17 stage C)". Delete `%LOCALAPPDATA%\cargo-targets\tatic-v17`; check `Get-Process python, cargo, rustc`
