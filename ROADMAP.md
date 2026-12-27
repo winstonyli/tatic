@@ -41,7 +41,7 @@ and findings, is in this file's history: `git show 62cdcc4:ROADMAP.md`. Goal 3 i
 serves goal 1 or 2.
 
 - v0.17 **Class table step** - The specialiser rewrites a subterm to its class's representative from the learned class
-  table as a checked step, and the 25 Hacker's Delight routines of `docs/corpora/hd-own/cases.txt` measure what it
+  table, where that is smaller, as a checked step, and the 25 Hacker's Delight routines of `docs/corpora/hd-own/cases.txt` measure what it
   saves.
     - Done when: with the step on, each of the 25 still installs on the gate's `Accepted`, a wrong table entry is
       rejected, and the routines' instruction counts with and without the step are recorded (a gain or its absence is

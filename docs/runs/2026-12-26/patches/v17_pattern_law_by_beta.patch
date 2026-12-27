@@ -1,0 +1,66 @@
+diff --git a/crates/tatic/src/verify/spec_check/tests.rs b/crates/tatic/src/verify/spec_check/tests.rs
+index bae59622..77ee24ae 100644
+--- a/crates/tatic/src/verify/spec_check/tests.rs
++++ b/crates/tatic/src/verify/spec_check/tests.rs
+@@ -633,3 +633,61 @@ fn applied_at_zero_is_the_term_and_an_open_term_has_none() {
+         assert!(applied(&s, open, n).is_none(), "open term at {n}");
+     }
+ }
++
++/// Spike (v0.17): a pattern law `\x1..xk. body` instantiated by the checker's own `beta`, outermost binder first.
++fn spike_inst(s: &mut TermStore, law: Hash, args: &[Hash]) -> Option<Hash> {
++    let mut t = law;
++    for &a in args {
++        let Term::Abs(body) = s.resolve(t).clone() else { return None };
++        t = beta(s, body, a);
++    }
++    (!matches!(s.resolve(t), Term::Abs(_))).then_some(t)
++}
++
++/// Spike (v0.17): one pattern, instantiated at sites that differ in depth, order, a literal and a repeated argument.
++#[test]
++#[ignore]
++fn spike_pattern_law_by_beta() {
++    let mut s = TermStore::new();
++    let xor = op("xor");
++    // L = \x.\y. xor(xor(x, y), y), R = \x.\y. x; x is Var 1, y is Var 0.
++    let (v0, v1, v2, seven) = (s.var(0), s.var(1), s.var(2), s.lit(7));
++    let inner = s.prim(xor, v1, v0);
++    let lb = s.prim(xor, inner, v0);
++    let l1 = s.abs(lb);
++    let law_l = s.abs(l1);
++    let r1 = s.abs(v1);
++    let law_r = s.abs(r1);
++    // (name, the site's two leaves, binders above the site)
++    let sites = [("same order, depth 2", v1, v0, 2), ("crossed, depth 3", v0, v2, 3), ("a literal, depth 1", v0, seven, 1), ("one variable twice, depth 1", v0, v0, 1)];
++    for (name, a, b, depth) in sites {
++        let i = s.prim(xor, a, b);
++        let site = s.prim(xor, i, b);
++        // The source uses the site twice, once under one more binder (the same hash means other binders there).
++        let under = s.abs(site);
++        let two = s.app(under, site);
++        let mut h = two;
++        for _ in 0..depth {
++            h = s.abs(h);
++        }
++        let got_l = spike_inst(&mut s, law_l, &[a, b]);
++        let got_r = spike_inst(&mut s, law_r, &[a, b]);
++        let swapped = spike_inst(&mut s, law_l, &[b, a]);
++        let after = replace_all(&mut s, h, site, got_r.unwrap(), &mut HashMap::new());
++        let u = s.abs(a);
++        let w = s.app(u, a);
++        let mut want = w;
++        for _ in 0..depth {
++            want = s.abs(want);
++        }
++        println!(
++            "SPIKE4 {name}: lhs[args]==site {} | rhs[args]==first leaf {} | swapped args match {} | rewritten==expected {} | arity: too few {:?} too many {:?}",
++            got_l == Some(site),
++            got_r == Some(a),
++            swapped == Some(site),
++            after == want,
++            spike_inst(&mut s, law_l, &[a]).is_some(),
++            spike_inst(&mut s, law_l, &[a, b, a]).is_some()
++        );
++    }
++}

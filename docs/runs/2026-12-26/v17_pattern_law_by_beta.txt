@@ -1,0 +1,6 @@
+Run 2026-12-26-v17-pattern-law-by-beta (patch: patches/v17_pattern_law_by_beta.patch). One law, L = \x.\y. xor(xor(x, y), y) and R = \x.\y. x,
+instantiated at four sites by spec_check's own beta, outermost binder first. Each source uses its site twice, once under one more binder.
+SPIKE4 same order, depth 2: lhs[args]==site true | rhs[args]==first leaf true | swapped args match false | rewritten==expected true | arity: too few false too many false
+SPIKE4 crossed, depth 3: lhs[args]==site true | rhs[args]==first leaf true | swapped args match false | rewritten==expected true | arity: too few false too many false
+SPIKE4 a literal, depth 1: lhs[args]==site true | rhs[args]==first leaf true | swapped args match false | rewritten==expected true | arity: too few false too many false
+SPIKE4 one variable twice, depth 1: lhs[args]==site true | rhs[args]==first leaf true | swapped args match true | rewritten==expected true | arity: too few false too many false
