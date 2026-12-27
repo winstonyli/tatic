@@ -467,9 +467,9 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
         let sp = specialise::specialise(&s, h);
         if open {
             assert!(sp.trace.is_empty(), "seed={seed}: an open source was specialised: {:?}", sp.trace);
-            assert_eq!(spec_check::check(&s, h, &sp.trace, sp.term).unwrap_err().reason, "source term has free variables", "seed={seed}");
+            assert_eq!(spec_check::check(&s, h, &sp.trace, sp.term, &spec_check::Laws::default()).unwrap_err().reason, "source term has free variables", "seed={seed}");
         } else {
-            assert_eq!(spec_check::check(&s, h, &sp.trace, sp.term), Ok(()), "seed={seed}: the checker rejected the specialiser's trace");
+            assert_eq!(spec_check::check(&s, h, &sp.trace, sp.term, &spec_check::Laws::default()), Ok(()), "seed={seed}: the checker rejected the specialiser's trace");
         }
         if !sp.trace.is_empty() {
             specialised += 1;

@@ -2,7 +2,7 @@ use crate::testing::op;
 use super::*;
 
 fn one_step(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
-    check(s, h, &[Step { kind: Kind::BetaV, redex }], claimed)
+    check(s, h, &[Step { kind: Kind::BetaV, redex }], claimed, &Laws::default())
 }
 
 #[test]
@@ -51,7 +51,7 @@ fn rejects_an_open_source() {
     let want = s.abs(zero);
     assert_eq!(one_step(&s, h, r, want).unwrap_err().reason, "source term has free variables");
     // Even an empty trace: the check is about the source.
-    assert_eq!(check(&s, v3, &[], v3).unwrap_err().reason, "source term has free variables");
+    assert_eq!(check(&s, v3, &[], v3, &Laws::default()).unwrap_err().reason, "source term has free variables");
 }
 
 #[test]
@@ -122,8 +122,8 @@ fn rewrites_every_occurrence_in_one_step() {
 fn an_empty_trace_accepts_only_the_source_term() {
     let mut s = TermStore::new();
     let (one, two) = (s.lit(1), s.lit(2));
-    assert_eq!(check(&s, one, &[], one), Ok(()));
-    assert_eq!(check(&s, one, &[], two).unwrap_err().reason, "replay does not end at the claimed term");
+    assert_eq!(check(&s, one, &[], one, &Laws::default()), Ok(()));
+    assert_eq!(check(&s, one, &[], two, &Laws::default()).unwrap_err().reason, "replay does not end at the claimed term");
 }
 
 #[test]
@@ -178,14 +178,14 @@ fn rejects_traces_and_terms_over_the_limits() {
     let id = s.abs(v0);
     let r = s.app(id, one);
     let long = vec![Step { kind: Kind::BetaV, redex: r };MAX_STEPS + 1];
-    assert_eq!(check(&s, r, &long, one).unwrap_err().reason, "trace longer than MAX_STEPS");
+    assert_eq!(check(&s, r, &long, one, &Laws::default()).unwrap_err().reason, "trace longer than MAX_STEPS");
     // A chain of MAX_NODES distinct Adds has more than MAX_NODES nodes.
     let mut big = one;
     for i in 0..MAX_NODES as i64 {
         let lit = s.lit(i + 2);
         big = s.prim(op("add"), big, lit);
     }
-    assert_eq!(check(&s, big, &[], big).unwrap_err().reason, "source term larger than MAX_NODES");
+    assert_eq!(check(&s, big, &[], big, &Laws::default()).unwrap_err().reason, "source term larger than MAX_NODES");
 }
 
 #[test]
@@ -253,7 +253,7 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
         for i in 0..t.len() {
             let mut m = t.clone();
             m.remove(i);
-            assert!(check(&s, h, &m, sp.term).is_err(), "{name}: dropping step {i} was accepted");
+            assert!(check(&s, h, &m, sp.term, &Laws::default()).is_err(), "{name}: dropping step {i} was accepted");
             counts[0] += 1;
         }
         // 2. Swap adjacent steps. Two steps on disjoint redexes commute,
@@ -262,10 +262,10 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
         for i in 0..t.len().saturating_sub(1) {
             let mut m = t.clone();
             m.swap(i, i + 1);
-            if m != *t && check(&s, h, &m, sp.term).is_ok() {
+            if m != *t && check(&s, h, &m, sp.term, &Laws::default()).is_ok() {
                 tolerated[1] += 1;
                 assert_eq!(
-                    crate::jit::specialise::replay(&s, h, &m).map(|(_, r)| r),
+                    crate::jit::specialise::replay(&s, h, &m, &Laws::default()).map(|(_, r)| r),
                     Some(sp.term),
                     "{name}: swap {i} was accepted by check, but an independent replay of the swapped trace does not confirm it reaches the claim"
                 );
@@ -284,10 +284,10 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
             for &other in subs.iter().filter(|&&u| u != redex).take(8) {
                 let mut m = t.clone();
                 m[i] = Step { redex: other, ..t[i] };
-                if check(&s, h, &m, sp.term).is_ok() {
+                if check(&s, h, &m, sp.term, &Laws::default()).is_ok() {
                     tolerated[2] += 1;
                     assert_eq!(
-                        crate::jit::specialise::replay(&s, h, &m).map(|(_, r)| r),
+                        crate::jit::specialise::replay(&s, h, &m, &Laws::default()).map(|(_, r)| r),
                         Some(sp.term),
                         "{name}: retargeting step {i} was accepted by check, but an independent replay of the retargeted trace does not confirm it reaches the claim"
                     );
@@ -299,12 +299,12 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
         let mut scratch = TermStore::new();
         let claim = copy(&sp.store, &mut scratch, sp.term, &mut HashMap::new());
         if let Some(bad) = bump_one_leaf(&mut scratch, claim) {
-            assert!(check(&s, h, t, bad).is_err(), "{name}: a changed claim was accepted");
+            assert!(check(&s, h, t, bad, &Laws::default()).is_err(), "{name}: a changed claim was accepted");
             counts[3] += 1;
         }
         // 5. Truncate the trace.
         for len in 0..t.len() {
-            assert!(check(&s, h, &t[..len], sp.term).is_err(), "{name}: truncation to {len} was accepted");
+            assert!(check(&s, h, &t[..len], sp.term, &Laws::default()).is_err(), "{name}: truncation to {len} was accepted");
             counts[4] += 1;
         }
     }
@@ -313,7 +313,7 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
 }
 
 fn one_eta(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
-    check(s, h, &[Step { kind: Kind::Eta, redex }], claimed)
+    check(s, h, &[Step { kind: Kind::Eta, redex }], claimed, &Laws::default())
 }
 
 /// `rec f n acc = if n <= 0 then acc else f (n - 1) (n * acc)`, with `extra` added to the base case's `acc` when given
@@ -444,7 +444,7 @@ fn an_eta_step_over_a_shared_doubling_chain_is_prompt() {
 }
 
 fn one_dist(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
-    check(s, h, &[Step { kind: Kind::Dist, redex }], claimed)
+    check(s, h, &[Step { kind: Kind::Dist, redex }], claimed, &Laws::default())
 }
 
 /// `(if c t e) a` and its distributed form `if c (t a) (e a)`, built in `s`.
@@ -514,7 +514,7 @@ fn rejects_a_dist_step_off_its_shape() {
 }
 
 fn one_fold(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
-    check(s, h, &[Step { kind: Kind::Fold, redex }], claimed)
+    check(s, h, &[Step { kind: Kind::Fold, redex }], claimed, &Laws::default())
 }
 
 #[test]
@@ -674,4 +674,123 @@ fn the_adder_refuses_what_is_not_a_law() {
     assert_eq!(laws.add_checked_law(&s, l, other), Err("the lhs is held with another rhs"));
     assert_eq!(laws.iter().collect::<Vec<_>>(), vec![(l, r)]);
     assert_eq!(laws.store().resolve(l), s.resolve(l));
+}
+
+const XOR_LAW: (&str, &str) = ("(lam (x y) (xor (xor x y) y))", "(lam (x y) x)");
+const SUB_LAW: (&str, &str) = ("(lam (x y) (sub (add x y) y))", "(lam (x y) x)");
+
+/// One table step: the law whose lhs is `lhs` (source text), at `args`, contracting `redex`.
+fn table(s: &mut TermStore, lhs: &str, args: &[Hash], redex: Hash) -> Step {
+    let lhs = crate::support::samples::source(s, lhs);
+    Step { kind: Kind::Table { lhs, args: TableArgs::new(args).expect("one to three arguments") }, redex }
+}
+
+/// `t` under `n` lambdas.
+fn lams(s: &mut TermStore, n: usize, mut t: Hash) -> Hash {
+    for _ in 0..n {
+        t = s.abs(t);
+    }
+    t
+}
+
+/// `t` without its leading lambdas.
+fn body_of(s: &TermStore, mut t: Hash) -> Hash {
+    while let &Term::Abs(b) = s.resolve(t) {
+        t = b;
+    }
+    t
+}
+
+#[test]
+fn accepts_a_table_step_at_each_probed_site() {
+    // The four sites of `docs/runs/2026-12-26/v17_pattern_law_by_beta.txt`: (depth, the two leaves). Each source is
+    // `depth` lambdas over `(\. site) site`: the same hash once under one more binder.
+    let laws = crate::testing::test_corpus::laws_of(&[XOR_LAW]);
+    for (depth, a, b) in [(2, Term::Var(1), Term::Var(0)), (3, Term::Var(0), Term::Var(2)), (1, Term::Var(0), Term::Lit(7)), (1, Term::Var(0), Term::Var(0))] {
+        let mut s = TermStore::new();
+        let (a, b) = (s.intern(a), s.intern(b));
+        let inner = s.prim(op("xor"), a, b);
+        let site = s.prim(op("xor"), inner, b);
+        let (under, under_a) = (s.abs(site), s.abs(a));
+        let (call, call_a) = (s.app(under, site), s.app(under_a, a));
+        let (h, claim) = (lams(&mut s, depth, call), lams(&mut s, depth, call_a));
+        let trace = [table(&mut s, XOR_LAW.0, &[a, b], site)];
+        assert_eq!(check(&s, h, &trace, claim, &laws), Ok(()), "depth {depth}");
+        assert_eq!(crate::jit::specialise::replay(&s, h, &trace, &laws).map(|(_, r)| r), Some(claim), "depth {depth}: the independent replay");
+    }
+}
+
+#[test]
+fn accepts_a_three_variable_law() {
+    use crate::support::samples::source;
+    let law = ("(lam (x y z) (or (and x y) (and x z)))", "(lam (x y z) (and x (or y z)))");
+    let laws = crate::testing::test_corpus::laws_of(&[law]);
+    let mut s = TermStore::new();
+    let (h, claim) = (source(&mut s, "(lam (a b c) (or (and c a) (and c b)))"), source(&mut s, "(lam (a b c) (and c (or a b)))"));
+    let (v0, v1, v2) = (s.var(0), s.var(1), s.var(2));
+    let redex = body_of(&s, h);
+    let trace = [table(&mut s, law.0, &[v0, v2, v1], redex)];
+    assert_eq!(check(&s, h, &trace, claim, &laws), Ok(()));
+    assert_eq!(crate::jit::specialise::replay(&s, h, &trace, &laws).map(|(_, r)| r), Some(claim));
+}
+
+#[test]
+fn rejects_a_table_step_off_its_law() {
+    use crate::support::samples::source;
+    let laws = crate::testing::test_corpus::laws_of(&[XOR_LAW]);
+    let mut s = TermStore::new();
+    let h = source(&mut s, "(lam (a b) (xor (xor a b) b))");
+    let claim = source(&mut s, "(lam (a b) a)");
+    let (v0, v1, nine) = (s.var(0), s.var(1), s.lit(9));
+    let redex = body_of(&s, h);
+    let refused = |s: &mut TermStore, lhs: &str, args: &[Hash], reason: &str| {
+        let trace = [table(s, lhs, args, redex)];
+        let err = check(s, h, &trace, claim, &laws).unwrap_err();
+        assert_eq!((err.step, err.reason), (0, reason), "{lhs} at {} arguments", args.len());
+        assert_eq!(crate::jit::specialise::replay(s, h, &trace, &laws).map(|(_, r)| r), None, "{reason}: the independent replay");
+    };
+    let step = [table(&mut s, XOR_LAW.0, &[v1, v0], redex)];
+    assert_eq!(check(&s, h, &step, claim, &laws), Ok(()), "the step itself");
+    refused(&mut s, SUB_LAW.0, &[v1, v0], "the laws hold no such lhs");
+    refused(&mut s, XOR_LAW.0, &[v1], "argument count differs from the law's binders");
+    refused(&mut s, XOR_LAW.0, &[v1, v0, v1], "argument count differs from the law's binders");
+    // The replay store holds no `9`: refused, never a panic.
+    refused(&mut s, XOR_LAW.0, &[v1, nine], "a table argument does not occur in the redex");
+    refused(&mut s, XOR_LAW.0, &[v0, v1], "the law's lhs at these arguments is not the redex");
+    // A compound argument: dropping it would drop whatever it does.
+    let h = source(&mut s, "(lam (a b) (xor (xor a (add b 1)) (add b 1)))");
+    let (redex, one) = (body_of(&s, h), s.lit(1));
+    let compound = s.prim(op("add"), v0, one);
+    let trace = [table(&mut s, XOR_LAW.0, &[v1, compound], redex)];
+    let err = check(&s, h, &trace, claim, &laws).unwrap_err();
+    assert_eq!((err.step, err.reason), (0, "a table argument is not a value"));
+    assert_eq!(TableArgs::new(&[v0, v1, v0, v1]), None);
+    assert_eq!(TableArgs::new(&[]), None);
+    assert_eq!(TableArgs::new(&[v1, v0]).unwrap().as_slice(), &[v1, v0]);
+}
+
+#[test]
+fn table_stepped_forms_are_typed_whenever_their_sources_are() {
+    use crate::support::samples::source;
+    use crate::verify::typing::well_typed;
+    let laws = crate::testing::test_corpus::laws_of(&[XOR_LAW, SUB_LAW]);
+    // (source, claim, the law's lhs, the redex, its arguments, the arity)
+    let rows: [(&str, &str, &str, &str, [Term; 2], usize); 3] = [
+        ("(lam (z) (xor (xor z 7) 7))", "(lam (z) z)", XOR_LAW.0, "(lam (z) (xor (xor z 7) 7))", [Term::Var(0), Term::Lit(7)], 1),
+        // A dead ill-typed arm: `z` is called where the condition never goes.
+        ("(lam (z) (if (lt 1 0) (z 5) (xor (xor z 3) 3)))", "(lam (z) (if (lt 1 0) (z 5) z))", XOR_LAW.0, "(lam (z) (xor (xor z 3) 3))", [Term::Var(0), Term::Lit(3)], 1),
+        // Crossed arguments.
+        ("(lam (a b) (sub (add b a) a))", "(lam (a b) b)", SUB_LAW.0, "(lam (a b) (sub (add b a) a))", [Term::Var(0), Term::Var(1)], 2),
+    ];
+    for (src, claim, lhs, redex, args, arity) in rows {
+        let mut s = TermStore::new();
+        let (h, claim) = (source(&mut s, src), source(&mut s, claim));
+        let redex = source(&mut s, redex);
+        let redex = body_of(&s, redex);
+        let args = args.map(|a| s.intern(a));
+        let trace = [table(&mut s, lhs, &args, redex)];
+        assert_eq!(check(&s, h, &trace, claim, &laws), Ok(()), "{src}");
+        assert!(well_typed(&s, h, arity).is_some(), "the source is typed: {src}");
+        assert!(well_typed(&s, claim, arity).is_some(), "the table-stepped form is typed: {src}");
+    }
 }

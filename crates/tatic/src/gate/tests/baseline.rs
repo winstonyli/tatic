@@ -403,7 +403,7 @@ fn every_census_term_expands_to_none_or_a_checked_trace() {
     let mut expanded = Vec::new();
     for (name, s, h) in census() {
         if let Some(c) = crate::jit::specialise::expand_recs(&s, h) {
-            assert_eq!(crate::verify::spec_check::check(&c.store, c.term, &c.trace, h), Ok(()), "{name}");
+            assert_eq!(crate::verify::spec_check::check(&c.store, c.term, &c.trace, h, &crate::verify::spec_check::Laws::default()), Ok(()), "{name}");
             expanded.push(name);
         }
     }
@@ -443,7 +443,7 @@ fn every_mutated_expansion_trace_is_rejected_unless_it_reorders_the_same_steps()
             let mut m = t.clone();
             m.swap(i, i + 1);
             mutants += 1;
-            if m != *t && check(&c.store, c.term, &m, base).is_ok() {
+            if m != *t && check(&c.store, c.term, &m, base, &crate::verify::spec_check::Laws::default()).is_ok() {
                 reorderings += 1;
             }
         }
@@ -458,7 +458,7 @@ fn every_mutated_expansion_trace_is_rejected_unless_it_reorders_the_same_steps()
         }
         for (m, what) in must_reject {
             mutants += 1;
-            if check(&c.store, c.term, &m, base).is_ok() {
+            if check(&c.store, c.term, &m, base, &crate::verify::spec_check::Laws::default()).is_ok() {
                 assert!(is_permutation(&m, t), "{name}: {what} was accepted: {m:?}");
                 reorderings += 1;
             }

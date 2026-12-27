@@ -11,6 +11,8 @@
 //! distribute walk in `docs/superpowers/specs/2026-12-11-distribute-step-design.md`, the fold step in
 //! `docs/superpowers/specs/2026-12-11-fold-step-design.md`.
 
+#[cfg(test)]
+use crate::verify::spec_check::Laws;
 use crate::verify::spec_check::{Kind, MAX_NODES, MAX_STEPS, Step};
 use crate::jit::shape::{peel_abs, unwind_app_spine as unwind};
 use crate::lang::term::{Hash, Term, TermStore};
@@ -533,9 +535,10 @@ pub(crate) fn expand_recs(from: &TermStore, base: Hash) -> Option<Specialised> {
 /// mutant reaches the claim by anything other than an accident of the
 /// checker; this gives the test a way to confirm the claim independently.
 /// `None` if any step fails to replay (the redex is absent or off its
-/// kind's shape, or a βv argument isn't a value) or is an `Eta`. Replays βv, distribute and fold steps.
+/// kind's shape, or a βv argument isn't a value) or is an `Eta`. Replays βv, distribute, fold and table steps, a
+/// table step against `laws`: its lhs and rhs instantiated at the step's arguments, outermost binder first.
 #[cfg(test)]
-pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(TermStore, Hash)> {
+pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step], laws: &Laws) -> Option<(TermStore, Hash)> {
     fn contains(s: &TermStore, t: Hash, target: Hash, seen: &mut HashSet<Hash>) -> bool {
         t == target || (seen.insert(t) && s.resolve(t).subterms().any(|(c, _)| contains(s, c, target, seen)))
     }
@@ -568,6 +571,28 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
                     return None;
                 }
                 fold_contract(&mut s, redex)
+            }
+            Kind::Table { lhs, args } => {
+                let args = args.as_slice();
+                let (_, rhs) = laws.iter().find(|&(l, _)| l == lhs)?;
+                let mut memo = HashMap::new();
+                let (mut l, mut r) = (import(laws.store(), &mut s, lhs, &mut memo), import(laws.store(), &mut s, rhs, &mut memo));
+                if count_abs(&s, l) != args.len() {
+                    return None;
+                }
+                // Looked for before it is resolved: the store may not hold an argument the redex does not.
+                let value = |a: Hash| contains(&s, redex, a, &mut HashSet::new()) && matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_));
+                if !args.iter().all(|&a| value(a)) {
+                    return None;
+                }
+                for &a in args {
+                    let (&Term::Abs(l_body), &Term::Abs(r_body)) = (s.resolve(l), s.resolve(r)) else { return None };
+                    (l, r) = (instantiate(&mut s, l_body, a), instantiate(&mut s, r_body, a));
+                }
+                if l != redex {
+                    return None;
+                }
+                r
             }
             Kind::Eta => return None,
         };

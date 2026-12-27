@@ -164,7 +164,10 @@ What counts as "a theorem covering every input" (reported by `JitEngine::is_kern
     trusted, the kernel checks what it builds;
   - for the term the gate proves (`Compiled::term`), `h ≡ h'`, certified by `spec_check`, not the kernel
     (docs/related-work/ §37): `h'` is `applied(h, n)` or a rewrite of it, and `applied(h, n)` answers what `h` answers
-    at `n` arguments (`verify/spec_check.rs`'s header).
+    at `n` arguments (`verify/spec_check.rs`'s header). A table step of that rewrite is replayed by instantiation:
+    the checker applies a law's two sides to the step's arguments with its own βv substitution. That the two sides
+    are equal is not the checker's to decide: it rests on the kernel check behind each pair of the `Laws`, and on
+    the term being typed (below, "A table-stepped term is typable whenever its source is").
 
 The price is real: a term the gate does not accept is not installed. Two classes are declined. A term that calls a
 parameter, or is otherwise ill-typed, never reaches the gate (`typing::well_typed` declines it, F3; a theorem that types
@@ -237,6 +240,29 @@ Acceptance checked it through its bar that no term moves from an installed speci
 
 `jit/specialise/tests.rs#folded_forms_are_typed_whenever_their_sources_are` runs `well_typed` on each typed source of
 its table and on its folded form; the table holds a dead arm that is ill-typed and one whose evaluation would fail.
+
+### A table-stepped term is typable whenever its source is
+
+The module may also be compiled from a term whose trace holds table steps (`verify/spec_check.rs#table`): an instance
+of a law's left side becomes the same instance of its right side. Unlike the other steps, this one keeps a term's
+answers only where its arguments hold `Int`s (`verify/spec_check.rs`'s header), so the claim carries more here: a typed
+source is what makes the step sound, and the install path type-checks before the compiled code is sampled, proved or
+run.
+
+- A law's left body is an operator node, and both bodies hold only operators, the law's variables and literals. Where
+  the type check reads the redex (anywhere but an arm it skips, which `eval` never runs), the redex is therefore an
+  `Int`, and every argument sits under an operator of the left body, so each argument is an `Int` too.
+- The right body is an operator node, a variable or a literal over those same arguments, so it is an `Int` built from
+  `Int`s: the step replaces a subterm by one of the same type, and adds no constraint the source did not have.
+- A step can drop an argument's occurrence (`(xor (xor x y) y)` is `x`). That removes constraints and keeps the rest;
+  a subset of solvable constraints is solvable.
+- A step can make an `if`'s condition a tree of literals and operators for the first time (`(and x 0)` becoming `0`).
+  `infer` then types only the taken arm, which again drops constraints. The reverse cannot happen: every variable
+  of a law occurs in its left body, so a redex that is such a tree has literal arguments, and so has its contraction.
+
+`verify/spec_check/tests.rs#table_stepped_forms_are_typed_whenever_their_sources_are` checks a hand trace on each row of
+its table and runs `well_typed` on the source and on the stepped form; the table holds a dead arm that is ill-typed
+and a law at crossed arguments.
 
 ## Fuzzing
 

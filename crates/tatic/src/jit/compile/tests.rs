@@ -618,7 +618,7 @@ fn a_checked_specialisation_that_does_not_compile_falls_back_to_the_applied_term
     assert!(tree_size(&a_store, a) <= MAX_TREE_NODES, "the source is within the tree cap");
     let sp = crate::jit::specialise::specialise(&a_store, a);
     assert!(sp.trace.iter().any(|t| t.kind == crate::verify::spec_check::Kind::Dist));
-    assert_eq!(crate::verify::spec_check::check(&a_store, a, &sp.trace, sp.term), Ok(()));
+    assert_eq!(crate::verify::spec_check::check(&a_store, a, &sp.trace, sp.term, &crate::verify::spec_check::Laws::default()), Ok(()));
     assert!(tree_size(&sp.store, sp.term) > MAX_TREE_NODES, "h' is within the tree cap; this test needs a larger E");
     assert!(crate::jit::specialise::expand_recs(&sp.store, sp.term).is_none_or(|c| tree_size(&c.store, c.term) > MAX_TREE_NODES));
     assert!(try_compile(&sp.store, sp.term).is_none());
@@ -692,7 +692,7 @@ fn a_rec_whose_body_is_a_rec_expands_to_a_trace_the_checker_takes() {
         let h = source(&mut s, src);
         assert!(try_compile(&s, h).is_none(), "{src}: the expansion is reached only when the term as written declines");
         let c = crate::jit::specialise::expand_recs(&s, h).unwrap_or_else(|| panic!("{src}: expanded"));
-        let checked = crate::verify::spec_check::check(&c.store, c.term, &c.trace, h);
+        let checked = crate::verify::spec_check::check(&c.store, c.term, &c.trace, h, &crate::verify::spec_check::Laws::default());
         assert!(checked.is_ok(), "{src}: step {}: {}", checked.as_ref().unwrap_err().step, checked.as_ref().unwrap_err().reason);
         // No `builder_bug` on the way (it panics in a debug build).
         let _ = compile_specialised_why(&s, h, 1);

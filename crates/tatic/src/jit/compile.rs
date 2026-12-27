@@ -516,7 +516,7 @@ pub fn compile_specialised_why(store: &TermStore, h: Hash, n: usize) -> Result<C
 fn compile_candidate(store: TermStore, h: Hash, sp: crate::jit::specialise::Specialised) -> Result<Compiled, Decline> {
     let mut furthest = Decline::TooLarge;
     if !sp.trace.is_empty() {
-        match crate::verify::spec_check::check(&store, h, &sp.trace, sp.term) {
+        match crate::verify::spec_check::check(&store, h, &sp.trace, sp.term, &crate::verify::spec_check::Laws::default()) {
             // `sp.store` is the specialiser's, but it can't lie about
             // `sp.term`: a store's hashes are the content hashes of what it
             // holds, and the checker accepted that hash.
@@ -552,7 +552,7 @@ fn compile_candidate(store: TermStore, h: Hash, sp: crate::jit::specialise::Spec
 /// expansion to try (`expand_recs`): no attempt, so no cause.
 fn compile_expanded(store: &TermStore, base: Hash) -> Option<Result<Compiled, Decline>> {
     let c = crate::jit::specialise::expand_recs(store, base)?;
-    if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &c.trace, base) {
+    if let Err(e) = crate::verify::spec_check::check(&c.store, c.term, &c.trace, base, &crate::verify::spec_check::Laws::default()) {
         builder_bug(BuilderBug::BadTrace, || {
             format!("the `Rec` expansion produced a trace the checker rejects for {base:?}: step {}: {}", e.step, e.reason)
         });

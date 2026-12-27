@@ -10,7 +10,7 @@ fn corpus(name: &str) -> (TermStore, Hash) {
 /// Specialises `h` and requires the checker to accept the result.
 fn specialise_checked(s: &TermStore, h: Hash) -> Specialised {
     let sp = specialise(s, h);
-    assert_eq!(check(s, h, &sp.trace, sp.term), Ok(()), "the checker rejected the specialiser's own trace");
+    assert_eq!(check(s, h, &sp.trace, sp.term, &crate::verify::spec_check::Laws::default()), Ok(()), "the checker rejected the specialiser's own trace");
     sp
 }
 
@@ -170,7 +170,7 @@ fn a_divergent_term_stops_at_the_step_limit() {
 fn an_oversized_source_gets_the_empty_trace() {
     let mut s = TermStore::new();
     let h = crate::testing::test_corpus::oversized_source_with_a_shrinking_step(&mut s);
-    assert_eq!(check(&s, h, &[], h).unwrap_err().reason, "source term larger than MAX_NODES");
+    assert_eq!(check(&s, h, &[], h, &crate::verify::spec_check::Laws::default()).unwrap_err().reason, "source term larger than MAX_NODES");
     let sp = specialise(&s, h);
     assert!(sp.trace.is_empty(), "{:?}", sp.trace);
     assert_eq!(sp.term, h);
@@ -203,7 +203,7 @@ fn every_corpus_term_specialises_to_something_the_checker_accepts_and_that_evalu
 /// be unchanged, and `well_typed` to answer the same on the result as on `base`.
 fn expanded_checked(s: &TermStore, base: Hash) -> Specialised {
     let c = expand_recs(s, base).expect("a `Rec` is expanded");
-    assert_eq!(check(&c.store, c.term, &c.trace, base), Ok(()), "the checker rejected the expansion's own trace");
+    assert_eq!(check(&c.store, c.term, &c.trace, base, &crate::verify::spec_check::Laws::default()), Ok(()), "the checker rejected the expansion's own trace");
     assert!(c.trace.iter().all(|t| t.kind == Kind::Eta), "{:?}", c.trace);
     // The full path: the bare `peel` here is this module's own.
     let arity = crate::jit::shape::peel(s, base).map(|p| p.0);
@@ -238,7 +238,7 @@ fn expand_recs_declines_an_open_base() {
 fn expand_recs_lets_a_lambda_take_the_binders_of_the_rec_it_returns() {
     let (s, h) = parsed(&crate::testing::test_corpus::expand_shorthand("(lam (u) R2)"));
     let c = expand_recs(&s, h).expect("a `Rec` is expanded");
-    assert_eq!(check(&c.store, c.term, &c.trace, h), Ok(()));
+    assert_eq!(check(&c.store, c.term, &c.trace, h, &crate::verify::spec_check::Laws::default()), Ok(()));
     assert_eq!(crate::jit::shape::peel(&s, h).map(|p| p.0), Some(1));
     assert_eq!(crate::jit::shape::peel(&c.store, c.term).map(|p| p.0), Some(3));
     for args in [[9, 3, 1], [0, 0, 5]] {
@@ -290,7 +290,7 @@ fn expand_recs_orders_nested_eta_steps_outermost_first() {
         let first = c.trace.iter().position(|t| t.kind == Kind::Eta).unwrap();
         let mut trace = c.trace.clone();
         trace[first..].reverse();
-        assert!(check(&c.store, c.term, &trace, h).is_err(), "{name}: the checker accepted the `Eta` steps innermost first");
+        assert!(check(&c.store, c.term, &trace, h, &crate::verify::spec_check::Laws::default()).is_err(), "{name}: the checker accepted the `Eta` steps innermost first");
     }
 }
 
@@ -305,7 +305,7 @@ fn expand_recs_orders_eta_steps_by_containment_not_by_build_order() {
         let (s, h) = parsed(&src);
         // not `expanded_checked`: it counts distinct `Rec`s, and the lift makes two of the base's `q`s one term
         let c = expand_recs(&s, h).expect("a `Rec` is expanded");
-        assert_eq!(check(&c.store, c.term, &c.trace, h), Ok(()), "{src}");
+        assert_eq!(check(&c.store, c.term, &c.trace, h, &crate::verify::spec_check::Laws::default()), Ok(()), "{src}");
         assert_eq!(eta_count(&c), 3, "{src}");
         for args in [[2], [7]] {
             assert_eq!(crate::lang::eval::apply_term(&c.store, c.term, &args), crate::lang::eval::apply_term(&s, h, &args));
@@ -426,9 +426,9 @@ fn expand_recs_declines_a_base_or_a_result_over_the_node_cap() {
     assert!(out.is_some_and(|n| base < n && n <= MAX_NODES), "a base of {base} nodes expands under the cap: {out:?}");
 }
 
-/// The trace as one letter per step: B (βv), E (η), D (distribute), F (fold).
+/// The trace as one letter per step: B (βv), E (η), D (distribute), F (fold), T (table).
 fn kinds(trace: &[Step]) -> String {
-    trace.iter().map(|t| match t.kind { Kind::BetaV => 'B', Kind::Eta => 'E', Kind::Dist => 'D', Kind::Fold => 'F' }).collect()
+    trace.iter().map(|t| match t.kind { Kind::BetaV => 'B', Kind::Eta => 'E', Kind::Dist => 'D', Kind::Fold => 'F', Kind::Table { .. } => 'T' }).collect()
 }
 
 /// `(source, its specialised form, the trace's kinds, the entry arity when the source is typed)`.
@@ -498,7 +498,7 @@ fn the_walk_reads_each_redex_off_the_current_head() {
         let (s, h, out, trace) = walk_outer(&src);
         assert_eq!(kinds(&trace), steps, "{src}");
         assert_eq!(out, parsed(&want).1, "{src}");
-        assert_eq!(check(&s, h, &trace, out), Ok(()), "{src}");
+        assert_eq!(check(&s, h, &trace, out, &crate::verify::spec_check::Laws::default()), Ok(()), "{src}");
     }
 }
 
@@ -666,6 +666,6 @@ fn a_distribute_step_under_a_constant_condition_keeps_the_term_typed() {
     let (s, h, out, trace) = walk_outer("(lam (z) ((if (lt 0 1) (lam (y) (add y z)) 5) 7))");
     assert_eq!(kinds(&trace), "D");
     assert_eq!(out, parsed("(lam (z) (if (lt 0 1) ((lam (y) (add y z)) 7) (5 7)))").1);
-    assert_eq!(check(&s, h, &trace, out), Ok(()));
+    assert_eq!(check(&s, h, &trace, out, &crate::verify::spec_check::Laws::default()), Ok(()));
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_some() && crate::verify::typing::well_typed(&s, out, 1).is_some());
 }
