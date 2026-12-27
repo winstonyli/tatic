@@ -56,7 +56,7 @@ The mined rules still find no work in the JIT's programs: the four probes of 202
 reverted; the one of 2026-10-31 at width 4 on church-bv's terms, the others on the JIT's own terms) are the only measurements, and where a gain was found it came from the class table,
 not from mined rules (`docs/tier-cycle/`, "Other ways to join the JIT and the loop"). Neither half of the trigger has
 fired (`PARKED.md`, "Compile hot transformations, with learned compilations (lowering rules mined by target cost)",
-which waits behind `PARKED.md`, "Widening the compilable fragment: more primitives"). What moved: `lt_u`, `shl`, `shr_u` and
+which waited behind `PARKED.md`, "Widening the compilable fragment: more primitives", an entry deleted when v0.16 was tagged). What moved: `lt_u`, `shl`, `shr_u` and
 `or` exist as machine rows with no `PrimOp` (`and` and `xor` have no row), the narrow check takes shifts since
 2026-11-27, and a shift with a variable count costs the gate 25 to 33% of `Mul`'s work (`docs/tier-cycle/`, "A shift
 in the source language, a spike (h3, 2026-11-26)"). The operator sets differ both ways: church-bv has `and`, `or`,
@@ -73,7 +73,7 @@ waits on. The other four, each with what it lost on:
 - The class table as a checked step of the specialiser, rewriting a subterm to its class's representative: the one
   candidate that puts a learned part to work in goal 1, and the part that measured a gain. It needs v0.16's operators
   and routines first, and a width-64 proof of each table step, which exists only as a reverted probe. Expected after
-  v0.16, not yet a milestone.
+  v0.16, not yet a milestone. (It became v0.17 when v0.16 was tagged, 2026-12-26: `ROADMAP.md`.)
 - A test that mines an operator, goal 2's premise: the one vocabulary test so far needed a miner change and costs
   about 20 times the job CPU (`PARKED.md`, "Serve `lt` on top by default"), and it joins nothing to the JIT.
 - The gate's own proofs as the consumer of learned laws, with no new source operator: nothing measures it, so it
