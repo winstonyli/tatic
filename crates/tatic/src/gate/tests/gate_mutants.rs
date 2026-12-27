@@ -309,7 +309,8 @@ fn census_subject(i: usize) -> Option<(TermStore, Hash, CompiledFragment)> {
 /// order), `r`'s row in the code of `(lam (a b) (r a b))` is replaced by the next operator's, wrapping, and the result
 /// is `Rejected` at the walk, forged too. A straight-line carrier with no identity operand cannot meet the swap that
 /// is the same function (PARKED.md, "The gate's time on an operator swap that changes nothing"); swaps inside
-/// recursive terms are `real_term_controls_are_rejected` and `gate_rejects_mutations`.
+/// recursive terms are `real_term_controls_are_rejected`, `no_loop_spike_controls_are_rejected` and
+/// `gate_rejects_mutations`.
 #[test]
 fn every_row_has_an_operator_swap_mutant() {
     let t = tatic_wasm::wasm::table();

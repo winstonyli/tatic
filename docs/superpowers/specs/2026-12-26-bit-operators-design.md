@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Bit operators: an operator is a row, and a comparison answers a word

@@ -84,7 +84,7 @@ impl SEnv {
     /// A closure call: the function whose table index is the word `idx`, over the members of the site's class `class` (a
     /// `Dispatch` of the width of `args`, the env word among them; no member, so `z`, when it is empty), applied to them at
     /// the memory `mu`, its answer and memory passed to `k`. `(idx == p1)
-    /// (call p1) ((idx == p2) (call p2) .. z)`, each `call p` the static call at `p` and each test a `choose` on `eq_bit` (the machine's `CallIndirect`
+    /// (call p1) ((idx == p2) (call p2) .. z)`, each `call p` the static call at `p` and each test a `choose` on `eq_bit`, but for the test of the function's own index, which is read as the lowering emits it, a guarded `eq` row and an `if` on its word (the machine's `CallIndirect`
     /// builds the same chain through `dispatch_chain`); an index outside the set answers `z`. `k` is bound once, outside
     /// the chain.
     pub fn call_dyn(&self, c: &mut Cx, idx: Expr, args: &[At], class: &Dispatch, mu: Expr, k: &dyn Fn(&mut Cx, Expr, Expr) -> Expr) -> Expr {

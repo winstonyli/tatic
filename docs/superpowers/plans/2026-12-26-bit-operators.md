@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Bit operators: implementation plan
