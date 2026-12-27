@@ -51,5 +51,5 @@ serves goal 1 or 2.
       each table step; the nearest evidence was a reverted probe that proved mined rules at width 64 (`PARKED.md`, "Compile hot transformations, with learned
       compilations (lowering rules mined by target cost)"), then the probes of 2026-12-26 (`docs/runs/2026-12-26/v17_table_steps_by_width.tsv`,
       `docs/runs/2026-12-26/v17_row_statement_spikes.txt`, `docs/runs/2026-12-26/v17_pattern_law_by_beta.txt`).
-    - Measured 2026-12-27, not yet tagged: all 25 install on `Accepted` with the step on, a lying table yields no law (`crates/tatic/src/testing/law_proposer.rs`, `a_lying_table_yields_no_law`), and the entries'
+    - Measured 2026-12-27, in tests only (`PARKED.md`, "A shared laws crate, and the table step outside tests"), not yet tagged: all 25 install on `Accepted` with the step on, a lying table yields no law (`crates/tatic/src/testing/law_proposer.rs`, `a_lying_table_yields_no_law`), and the entries'
       instructions fall from 177 to 133 on 10 routines (`docs/tier-cycle/`, "The class table step (2026-12-27)").

@@ -96,6 +96,20 @@ fn a_lemma_with_no_proof_is_refused() {
     });
 }
 
+#[test]
+fn a_lemma_with_a_wrong_proof_is_refused() {
+    on_big_thread(|| {
+        let (s, l, r) = pair(XOR);
+        let mut laws = Laws::default();
+        // As above, but the lemma comes with a proof: a word, which proves nothing. A table that only asked for a
+        // proof to be present would take the entry.
+        let got = prove_law(&mut laws, &s, l, r, |statement| Some((Postulates::new().get(0), vec![(statement.clone(), Some(lit(64, 0)))])));
+        let Err(LawRefusal::Kernel(why)) = got else { panic!("{got:?}") };
+        assert!(why.starts_with("lemma 0:") && why != "lemma 0: no proof", "{why}");
+        assert_eq!(laws.iter().count(), 0);
+    });
+}
+
 /// A law's left side for church-bv to back: as source text, as church-bv's term text, and its binder count.
 struct Row {
     name: &'static str,

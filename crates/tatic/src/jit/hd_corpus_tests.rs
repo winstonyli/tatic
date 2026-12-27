@@ -59,7 +59,7 @@ fn the_hd_routines_with_and_without_the_table_step() {
         let (names, terms): (Vec<_>, Vec<_>) = hd_routines().into_iter().map(|(name, s, h, n)| (name, (s, h, n))).unzip();
         assert_eq!(names.len(), 25);
         let start = Instant::now();
-        let (laws, offers) = propose(&terms, &|t| church_bv::class_laws::representative(t));
+        let (laws, offers) = propose(&terms, &|t| church_bv::class_laws::representative(t), &|l, r| church_bv::class_laws::prove_at_64(l, r));
         println!("PROPOSED\t{} offers\t{} laws\t{} ms", offers.len(), laws.iter().count(), start.elapsed().as_millis());
         for o in &offers {
             let answer = match &o.answer {

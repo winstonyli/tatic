@@ -12,6 +12,9 @@ use crate::support::samples::source;
 use crate::testing::hd_corpus::prefix_over;
 use crate::verify::spec_check::{Laws, applied};
 
+/// A prover over church-bv's term text: a proof that the first term is the second, with its lemma table.
+pub(crate) type Prover<'a> = &'a dyn Fn(&str, &str) -> Option<(tatic_kernel::Expr, Vec<(tatic_kernel::Expr, Option<tatic_kernel::Expr>)>)>;
+
 /// One pair put to the gate.
 pub(crate) struct Offer {
     /// The two sides as source text.
@@ -83,10 +86,11 @@ fn operators(s: &TermStore, t: Hash, seen: &mut HashSet<Hash>, out: &mut Vec<Has
     }
 }
 
-/// The laws the gate accepts out of `rep`'s answers on `routines` (each a term and its arity), and every offer made.
+/// The laws the gate accepts out of `rep`'s answers on `routines` (each a term and its arity), with `prover` to back
+/// each pair, and every offer made.
 /// It specialises each applied routine under the laws so far, offers each new pair once, and repeats over all the
 /// routines until a pass offers nothing, so a parent is looked up with its children as the specialiser leaves them.
-pub(crate) fn propose(routines: &[(TermStore, Hash, usize)], rep: &dyn Fn(&str) -> Option<String>) -> (Laws, Vec<Offer>) {
+pub(crate) fn propose(routines: &[(TermStore, Hash, usize)], rep: &dyn Fn(&str) -> Option<String>, prover: Prover) -> (Laws, Vec<Offer>) {
     let (mut laws, mut offers, mut asked) = (Laws::default(), Vec::new(), HashSet::new());
     loop {
         let before = offers.len();
@@ -115,7 +119,7 @@ pub(crate) fn propose(routines: &[(TermStore, Hash, usize)], rep: &dyn Fn(&str) 
                 }
                 let body = abstracted(&sp.store, &mut pair, node, &leaves);
                 let lhs = (0..k).fold(body, |t, _| pair.abs(t));
-                let answer = prove_law(&mut laws, &pair, lhs, rhs, |_| church_bv::class_laws::prove_at_64(&church_lhs, &church_rhs));
+                let answer = prove_law(&mut laws, &pair, lhs, rhs, |_| prover(&church_lhs, &church_rhs));
                 offers.push(Offer { lhs: crate::lang::syntax::print(&pair, lhs), rhs: crate::lang::syntax::print(&pair, rhs), church: (church_lhs, church_rhs), answer });
             }
         }
@@ -159,11 +163,20 @@ mod tests {
     fn a_lying_table_yields_no_law() {
         on_big_thread(|| {
             let routines = routines();
-            let (laws, offers) = propose(&routines, &|_| Some("0".into()));
+            let (laws, offers) = propose(&routines, &|_| Some("0".into()), &|l, r| church_bv::class_laws::prove_at_64(l, r));
             assert_eq!(laws.iter().count(), 0);
             assert!(!offers.is_empty());
             for o in &offers {
                 assert!(o.answer.is_err(), "{} = {} was accepted", o.lhs, o.rhs);
+            }
+            // The same lie with a prover that backs it by the proof of the true pair: the kernel is what refuses.
+            let honest = |l: &str, _: &str| church_bv::class_laws::prove_at_64(l, &church_bv::class_laws::representative(l)?);
+            let (laws, offers) = propose(&routines, &|_| Some("0".into()), &honest);
+            assert_eq!(laws.iter().count(), 0);
+            let by_kernel = offers.iter().filter(|o| matches!(o.answer, Err(LawRefusal::Kernel(_)))).count();
+            assert!(by_kernel >= 10, "{by_kernel} of {} offers reached the kernel", offers.len());
+            for o in &offers {
+                assert!(matches!(o.answer, Err(LawRefusal::Kernel(_) | LawRefusal::NoProof)), "{} = {}: {:?}", o.lhs, o.rhs, o.answer);
             }
             let (s, h, n) = &routines[0];
             assert_eq!(entry_ins(s, *h, *n, &laws), entry_ins(s, *h, *n, &Laws::default()));
@@ -173,7 +186,7 @@ mod tests {
     #[test]
     fn the_proposer_offers_only_smaller_true_pairs() {
         on_big_thread(|| {
-            let (laws, offers) = propose(&routines(), &|t| church_bv::class_laws::representative(t));
+            let (laws, offers) = propose(&routines(), &|t| church_bv::class_laws::representative(t), &|l, r| church_bv::class_laws::prove_at_64(l, r));
             let mut accepted = 0;
             for o in &offers {
                 assert_eq!(church_bv::class_laws::representative(&o.church.0).as_deref(), Some(o.church.1.as_str()), "{}", o.lhs);

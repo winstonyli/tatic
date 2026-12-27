@@ -688,6 +688,8 @@ fn table_rows() -> Vec<(Laws, &'static str, &'static str, &'static str)> {
         (laws_of(&[("(lam (x y) (and x (xor y -1)))", "(lam (x y) (and x (xor x y)))")]), "(lam (a b) (and a (xor b -1)))", "(lam (a b) (and a (xor b -1)))", ""),
         // a compound argument is no instance
         (xor(), "(lam (a b) (xor (xor a (add b 1)) (add b 1)))", "(lam (a b) (xor (xor a (add b 1)) (add b 1)))", ""),
+        // a binder used twice must meet the same leaf
+        (xor(), "(lam (a b) (xor (xor a b) a))", "(lam (a b) (xor (xor a b) a))", ""),
         // under a lambda, before its βv
         (xor(), "(lam (a) ((lam (b) (xor (xor a b) b)) 5))", "(lam (a) a)", "TB"),
         // the arguments crossed against the binders

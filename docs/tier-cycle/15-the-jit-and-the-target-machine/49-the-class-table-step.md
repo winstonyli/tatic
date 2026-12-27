@@ -46,7 +46,8 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   | majority | 11 | 9 | `(or (and x y) (and x z))` |
   | swap-xor leftover | 5 | 1 | `(xor (xor x y) y)` |
 
-  The other 15 are unchanged: the table has no smaller representative for any subterm of theirs (the eight lowest-bit
+  The other 15 are unchanged: no subterm of theirs that the proposer can spell (the table's operators, at most three
+  leaves) has a smaller representative (the eight lowest-bit
   routines, the two averages, the two `lt` masks, `not via sub`, `bit select`, `3-way add`). Two accepted laws are
   never taken on these routines (the whole de Morgan `or` and the whole majority): the search is innermost first, so
   a law on an inner node fires first and the outer instance is gone (read off the rows and `find_table`, not logged).
@@ -66,6 +67,5 @@ about 3.1 M work in total, with no routine lost. Whether that is worth a shipped
 returns errors where church-bv panics) is the parked entry's question and the owner's decision; nothing outside
 tests takes the step today.
 
-Left open: time, not instructions; a workload not made of identities; laws that shift a bare variable; and whether
-laws the specialiser's later steps expose (after βv) matter, since the proposer reads only the specialised applied
-term.
+Left open: time, not instructions; a workload not made of identities; laws that shift a bare variable; and what the
+innermost-first search costs on larger terms (it walks the whole term each turn), which matters only if laws ship.
