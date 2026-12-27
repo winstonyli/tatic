@@ -1,0 +1,97 @@
+diff --git a/crates/church-bv/src/classes/tests.rs b/crates/church-bv/src/classes/tests.rs
+index 39de7956..c2993846 100644
+--- a/crates/church-bv/src/classes/tests.rs
++++ b/crates/church-bv/src/classes/tests.rs
+@@ -575,3 +575,92 @@ fn rewrite_replaces_a_node_past_the_table_only_with_a_proof() {
+         job.lemmas.ck("past the table's size", &p, &s);
+     });
+ }
++
++/// Spike (v0.17): a table step's proof checks against the law spelled with the wasm rows' shifts (`shl a 1`, `shr_u a 1`).
++#[test]
++#[ignore]
++fn spike_row_statement_at_64() {
++    let (n, k) = (64, 3);
++    let c = Classes::get();
++    let job = &mut Job::new(Setup::process());
++    tatic_kernel::scoped(|| {
++        let mut ops = ops_for(n);
++        let by_one = |shift: Expr| lam(bv_ty(n), lam(bv_ty(n), apps(shift, vec![var(1), lit(n, 1)])));
++        ops[SHL1] = by_one(shl(n));
++        ops[SHR1] = by_one(shr_u(n));
++        for (name, o, row) in [("shl1", SHL1, ops[SHL1]), ("shr1", SHR1, ops[SHR1])] {
++            let (t0, w0) = (std::time::Instant::now(), tatic_kernel::work());
++            let eq = def_eq(&ops_for(n)[o], &row);
++            println!("SPIKE2 def_eq {name} = row at 1: {eq} ms={} work={}", t0.elapsed().as_millis(), tatic_kernel::work() - w0);
++        }
++        let vals: Vec<Expr> = (0..k).map(|i| var((2 * k - 1 - i) as u32)).collect();
++        for s in ["sub(add(x, y), y)", "add(x, xor(-1, shl1(-1, 0)))", "add(xor(x, y), shl1(and(x, y), 0))", "add(xor(x, -1), xor(-1, shl1(-1, 0)))", "add(shr1(x, 0), 0)", "shr1(x, y)"] {
++            let t = parse_term(s);
++            let (r, plan) = c.step(job, n, k, &t).unwrap_or_else(|| panic!("{s}: no step"));
++            let (p, st) = law_proof(job, n, k, &t, &r, &plan);
++            let bv = bv_ty(n);
++            let mut st2 = id(bv, t.eval(&ops, n, &vals), r.eval(&ops, n, &vals));
++            for _ in 0..k {
++                st2 = pi(app(good_bv(n), var(k as u32 - 1)), st2);
++            }
++            for _ in 0..k {
++                st2 = pi(bv, st2);
++            }
++            let (t0, w0) = (std::time::Instant::now(), tatic_kernel::work());
++            let own = job.lemmas.holds(&p, &st);
++            let (t1, w1) = (std::time::Instant::now(), tatic_kernel::work());
++            let rows = job.lemmas.holds(&p, &st2);
++            println!("SPIKE2 {s} -> {} | own={} ms={} work={} | rows={} ms={} work={} | same_expr={}", r.show(), own.is_ok(), (t1 - t0).as_millis(), w1 - w0, rows.is_ok(), t1.elapsed().as_millis(), tatic_kernel::work() - w1, st == st2);
++            if let Err(e) = rows {
++                println!("SPIKE2 ERR {}", &e[..e.len().min(300)]);
++            }
++        }
++    });
++}
++
++/// Spike (v0.17): the bridge laws `shl x 1 = shl1 x` and `shr_u x 1 = shr1 x` at width 64, by eliminating the witness.
++#[test]
++#[ignore]
++fn spike_shift_bridge_at_64() {
++    let n = 64;
++    tatic_kernel::scoped(|| {
++        for (name, row, left) in [("shl", shl(n), true), ("shr_u", shr_u(n), false)] {
++            let (t0, w0) = (std::time::Instant::now(), tatic_kernel::work());
++            let sides = |args: &[Expr]| (apps(row, vec![args[0], lit(n, 1)]), app(shift_bv(n, 1, left), args[0]));
++            let (p, s) = k_var_law_to(n, 1, &sides, &|bits, _| {
++                let outs: Vec<Expr> = (0..n).map(|i| if left { if i == 0 { f() } else { bits(0, i - 1) } } else if i + 1 < n { bits(0, i + 1) } else { f() }).collect();
++                refl(church_tuple(&outs))
++            });
++            let (t1, w1) = (std::time::Instant::now(), tatic_kernel::work());
++            let ok = tatic_wasm::encoding::holds(&p, &s);
++            println!("SPIKE3 bridge {name}: {:?} build_ms={} build_work={} check_ms={} check_work={}", ok.as_ref().map_err(|e| &e[..e.len().min(200)]), (t1 - t0).as_millis(), w1 - w0, t1.elapsed().as_millis(), tatic_kernel::work() - w1);
++        }
++        let one = parse_term("xor(-1, shl1(-1, 0))").eval(&ops_for(n), n, &[]);
++        let (t0, w0) = (std::time::Instant::now(), tatic_kernel::work());
++        let eq = def_eq(&one, &lit(n, 1));
++        println!("SPIKE3 table's 1 = lit 1: {eq} ms={} work={}", t0.elapsed().as_millis(), tatic_kernel::work() - w0);
++    });
++}
++
++/// Spike (v0.17): the routines' steps with `shl1(a, 0)` spelled `add(a, a)`, so no law holds a shift.
++#[test]
++#[ignore]
++fn spike_shift_as_add_at_64() {
++    let (n, k) = (64, 3);
++    let c = Classes::get();
++    let job = &mut Job::new(Setup::process());
++    tatic_kernel::scoped(|| {
++        for s in ["add(xor(x, y), add(and(x, y), and(x, y)))", "add(x, x)", "add(add(x, y), add(x, y))", "sub(add(x, x), x)", "and(add(x, x), xor(-1, add(-1, -1)))"] {
++            let t = parse_term(s);
++            let (t0, w0) = (std::time::Instant::now(), tatic_kernel::work());
++            let Some((r, plan)) = c.step(job, n, k, &t) else {
++                println!("SPIKE4 {s}: no step (rep {:?})", c.rep(&t).map(|r| r.show()));
++                continue;
++            };
++            let (p, st) = law_proof(job, n, k, &t, &r, &plan);
++            let (t1, w1) = (std::time::Instant::now(), tatic_kernel::work());
++            let ok = job.lemmas.holds(&p, &st).is_ok();
++            println!("SPIKE4 {s} -> {} | ok={ok} build_ms={} build_work={} check_work={}", r.show(), (t1 - t0).as_millis(), w1 - w0, tatic_kernel::work() - w1);
++        }
++    });
++}

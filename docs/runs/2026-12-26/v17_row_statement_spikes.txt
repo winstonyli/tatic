@@ -1,0 +1,22 @@
+# v0.17 spikes at width 64 (2026-12-26, at 5299b165 + patches/v17_row_statement_spikes.patch): can the gate state a table step's law in the wasm rows' own operators?
+# SPIKE2 (run 2026-12-26-v17-row-statement-at-64): the proof checked against church-bv's own statement (own) and against the statement with shl1/shr1 spelled as the rows shl/shr_u at literal 1 (rows).
+SPIKE2 def_eq shl1 = row at 1: false ms=0 work=1476
+SPIKE2 def_eq shr1 = row at 1: false ms=0 work=1226
+SPIKE2 sub(add(x, y), y) -> x | own=true ms=1 work=1130 | rows=true ms=4 work=1115 | same_expr=true
+SPIKE2 add(x, xor(-1, shl1(-1, 0))) -> sub(x, -1) | own=true ms=0 work=1143 | rows=true ms=166 work=608321 | same_expr=false
+SPIKE2 add(xor(x, y), shl1(and(x, y), 0)) -> add(x, y) | own=true ms=1 work=777 | rows=true ms=760 work=1954979 | same_expr=false
+SPIKE2 add(xor(x, -1), xor(-1, shl1(-1, 0))) -> sub(0, x) | own=true ms=3 work=1143 | rows=true ms=556 work=990087 | same_expr=false
+SPIKE2 add(shr1(x, 0), 0) -> shr1(x, 0) | own=true ms=1 work=1158 | rows=false ms=353 work=583064 | same_expr=false
+SPIKE2 ERR type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (
+SPIKE2 shr1(x, y) -> shr1(x, 0) | own=true ms=0 work=397 | rows=false ms=0 work=884 | same_expr=false
+SPIKE2 ERR type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (
+# SPIKE3 (run 2026-12-26-v17-shift-bridge-at-64): the bridge laws by witness elimination and refl alone, and the table's spelling of 1 against the literal.
+SPIKE3 bridge shl: Err("type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (") build_ms=0 build_work=191 check_m
+SPIKE3 bridge shr_u: Err("type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (") build_ms=0 build_work=191 check
+SPIKE3 table's 1 = lit 1: true ms=0 work=1197
+# SPIKE4 (run 2026-12-26-v17-shift-as-add-at-64): steps with shl1(a, 0) spelled add(a, a).
+SPIKE4 add(xor(x, y), add(and(x, y), and(x, y))) -> add(x, y) | ok=true build_ms=246 build_work=174794 check_work=769
+SPIKE4 add(x, x) -> shl1(x, 0) | ok=true build_ms=98 build_work=94199 check_work=749
+SPIKE4 add(add(x, y), add(x, y)) -> shl1(add(x, y), 0) | ok=true build_ms=292 build_work=190420 check_work=752
+SPIKE4 sub(add(x, x), x) -> x | ok=true build_ms=158 build_work=114795 check_work=1121
+SPIKE4 and(add(x, x), xor(-1, add(-1, -1))) -> 0 | ok=true build_ms=100 build_work=73937 check_work=749
