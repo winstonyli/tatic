@@ -1,0 +1,80 @@
+# Run 2026-12-28-c3a-sum (commit 20e900eb plus docs/runs/2026-12-28/patches/v17_closed_spelling_probe.patch): church-bv's own check of a law over a regrouped sum, at width 64. Per term: its representative; each lemma's replay work and statement nodes; INNER, the law against this crate's statement (kernel work to build the proof, to replay the lemmas, to check; the proof's distinct nodes); WHOLE, the proof of prove_at_64 (the same, the check being an infer).
+SUM	add(add(0, xor(-1, shl1(-1, 0))), add(x, y))	= add(x, sub(y, -1))
+SUM		lemma 0	82	42 nodes
+SUM		lemma 1	548	132 nodes
+SUM		lemma 2	680	165 nodes
+SUM		lemma 3	607	142 nodes
+SUM		lemma 4	348	102 nodes
+SUM		lemma 5	434	129 nodes
+SUM		lemma 6	375	108 nodes
+SUM		lemma 7	26071	2588 nodes
+SUM		INNER	built 202603	replay 29145	check 1150	proof 367 nodes
+SUM		WHOLE	built 202835	8 lemmas	replay 29145	check 5089	proof 2747 nodes
+SUM	add(xor(-1, shl1(-1, 0)), add(x, y))	= add(x, sub(y, -1))
+SUM		lemma 0	82	42 nodes
+SUM		lemma 1	471	116 nodes
+SUM		lemma 2	580	142 nodes
+SUM		lemma 3	519	121 nodes
+SUM		lemma 4	348	102 nodes
+SUM		lemma 5	434	129 nodes
+SUM		lemma 6	375	108 nodes
+SUM		lemma 7	24908	2586 nodes
+SUM		INNER	built 190666	replay 27717	check 1149	proof 367 nodes
+SUM		WHOLE	built 190899	8 lemmas	replay 27717	check 2536	proof 2745 nodes
+SUM	add(-1, add(x, y))	= add(x, add(y, -1))
+SUM		lemma 0	357	105 nodes
+SUM		lemma 1	435	129 nodes
+SUM		lemma 2	461	131 nodes
+SUM		lemma 3	351	105 nodes
+SUM		lemma 4	431	129 nodes
+SUM		lemma 5	445	131 nodes
+SUM		lemma 6	37482	1356 nodes
+SUM		INNER	built 247213	replay 39962	check 744	proof 367 nodes
+SUM		WHOLE	built 247341	7 lemmas	replay 39962	check 326	proof 367 nodes
+SUM	add(add(x, y), -1)	= add(x, add(y, -1))
+SUM		lemma 0	357	105 nodes
+SUM		lemma 1	435	129 nodes
+SUM		lemma 2	461	131 nodes
+SUM		lemma 3	351	105 nodes
+SUM		lemma 4	431	129 nodes
+SUM		lemma 5	445	131 nodes
+SUM		lemma 6	37482	1356 nodes
+SUM		INNER	built 252325	replay 39962	check 745	proof 367 nodes
+SUM		WHOLE	built 252453	7 lemmas	replay 39962	check 327	proof 367 nodes
+SUM	sub(add(x, y), -1)	= add(x, sub(y, -1))
+SUM		lemma 0	82	42 nodes
+SUM		lemma 1	354	102 nodes
+SUM		lemma 2	451	124 nodes
+SUM		lemma 3	413	109 nodes
+SUM		lemma 4	348	102 nodes
+SUM		lemma 5	434	129 nodes
+SUM		lemma 6	375	108 nodes
+SUM		lemma 7	25483	2182 nodes
+SUM		INNER	built 193942	replay 27940	check 1130	proof 367 nodes
+SUM		WHOLE	built 194070	8 lemmas	replay 27940	check 327	proof 367 nodes
+SUM	add(add(x, y), z)	= add(x, add(y, z))
+SUM		lemma 0	542	116 nodes
+SUM		lemma 1	636	140 nodes
+SUM		lemma 2	690	145 nodes
+SUM		lemma 3	542	116 nodes
+SUM		lemma 4	636	140 nodes
+SUM		lemma 5	690	145 nodes
+SUM		lemma 6	37946	1293 nodes
+SUM		INNER	built 272021	replay 41682	check 755	proof 373 nodes
+SUM		WHOLE	built 272021	7 lemmas	replay 41682	check 338	proof 373 nodes
+SUM	add(x, add(y, z))	no step
+SUM	add(add(x, y), x)	= add(x, add(x, y))
+SUM		lemma 0	353	100 nodes
+SUM		lemma 1	433	127 nodes
+SUM		lemma 2	463	132 nodes
+SUM		lemma 3	353	99 nodes
+SUM		lemma 4	433	125 nodes
+SUM		lemma 5	463	130 nodes
+SUM		lemma 6	35193	1289 nodes
+SUM		INNER	built 231244	replay 37691	check 741	proof 367 nodes
+SUM		WHOLE	built 231244	7 lemmas	replay 37691	check 325	proof 367 nodes
+# Run 2026-12-28-c3b-closed (the same tree): the law gate under a budget of 1 << 26 on one church term whose closed part the source spells as a literal or as an operator term. Columns: the pair, the church term, the gate's work.
+CLOSED	(lam (x y) (add 1 (add x y))) = (lam (x y) (add x (sub y -1)))	add(xor(-1, shl1(-1, 0)), add(x, y))	Ok(30254)
+CLOSED	(lam (x y) (add (add 0 1) (add x y))) = (lam (x y) (add x (sub y -1)))	add(add(0, xor(-1, shl1(-1, 0))), add(x, y))	Ok(24468380)
+CLOSED	(lam (x y) (add (add 0 -1) (add x y))) = (lam (x y) (add x (add y -1)))	add(add(0, -1), add(x, y))	Ok(49177882)
+CLOSED	(lam (x y) (add (xor -1 (shl -1 1)) (add x y))) = (lam (x y) (add x (sub y -1)))	add(xor(-1, shl1(-1, 0)), add(x, y))	Ok(24465309)

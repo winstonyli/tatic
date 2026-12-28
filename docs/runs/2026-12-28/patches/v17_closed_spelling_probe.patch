@@ -1,0 +1,101 @@
+diff --git a/crates/church-bv/src/class_laws.rs b/crates/church-bv/src/class_laws.rs
+index d28cb27c..2f5c185b 100644
+--- a/crates/church-bv/src/class_laws.rs
++++ b/crates/church-bv/src/class_laws.rs
+@@ -154,6 +154,67 @@ mod tests {
+         });
+     }
+ 
++    /// Probe: where the kernel work of a law over a regrouped sum goes. Per term: `INNER` (this crate's own statement:
++    /// each lemma's replay work and statement nodes, then the law's check) and `WHOLE` (`prove_at_64`'s proof: the
++    /// replay in all, then its check), each in a region of its own.
++    #[test]
++    #[ignore]
++    fn probe_a_regrouped_sum() {
++        let replay = |lemmas: Vec<(Expr, Option<Expr>)>, each: bool| {
++            let mut table = Postulates::new();
++            let w0 = tatic_kernel::work();
++            for (i, (statement, proof)) in lemmas.into_iter().enumerate() {
++                let w = tatic_kernel::work();
++                table.prove(statement, proof.unwrap_or_else(|| panic!("lemma {i} has no proof"))).unwrap_or_else(|e| panic!("lemma {i}: {e}"));
++                if each {
++                    println!("SUM\t\tlemma {i}\t{}\t{} nodes", tatic_kernel::work() - w, tatic_kernel::term_sizes(&statement).0);
++                }
++            }
++            (table, tatic_kernel::work() - w0)
++        };
++        for lhs in [
++            "add(add(0, xor(-1, shl1(-1, 0))), add(x, y))",
++            "add(xor(-1, shl1(-1, 0)), add(x, y))",
++            "add(-1, add(x, y))",
++            "add(add(x, y), -1)",
++            "sub(add(x, y), -1)",
++            "add(add(x, y), z)",
++            "add(x, add(y, z))",
++            "add(add(x, y), x)",
++        ] {
++            checked(move || {
++                let l = parse_term(lhs);
++                let k = 1 + l.max_var();
++                let mut job = Job::new(Setup::empty());
++                job.lemmas.keep_proofs = true;
++                let Some((rep, plan)) = Classes::get().step(&mut job, N, k, &l) else {
++                    println!("SUM\t{lhs}\tno step");
++                    return;
++                };
++                println!("SUM\t{lhs}\t= {}", rep.show());
++                let w = tatic_kernel::work();
++                let (proof, statement) = law_proof(&mut job, N, k, &l, &rep, &plan);
++                let built = tatic_kernel::work() - w;
++                let lemmas = &job.lemmas;
++                let table: Vec<_> = lemmas.proofs.iter().enumerate().map(|(i, p)| (lemmas.table.globals[i].get(), p.as_ref().map(|p| p.get()))).collect();
++                let (table, replayed) = replay(table, true);
++                let w = tatic_kernel::work();
++                table.check(&proof, &statement).unwrap_or_else(|e| panic!("{lhs}: {e}"));
++                println!("SUM\t\tINNER\tbuilt {built}\treplay {replayed}\tcheck {}\tproof {} nodes", tatic_kernel::work() - w, tatic_kernel::term_sizes(&proof).0);
++            });
++            checked(move || {
++                let Some(rep) = representative(lhs) else { return };
++                let w = tatic_kernel::work();
++                let (proof, lemmas) = prove_at_64(lhs, &rep).expect("the step has a proof");
++                let (built, n) = (tatic_kernel::work() - w, lemmas.len());
++                let (table, replayed) = replay(lemmas, false);
++                let w = tatic_kernel::work();
++                table.infer(&proof).unwrap_or_else(|e| panic!("{lhs}: {e}"));
++                println!("SUM\t\tWHOLE\tbuilt {built}\t{n} lemmas\treplay {replayed}\tcheck {}\tproof {} nodes", tatic_kernel::work() - w, tatic_kernel::term_sizes(&proof).0);
++            });
++        }
++    }
++
+     #[test]
+     fn a_closed_term_is_spelt_as_its_literal() {
+         checked(|| {
+diff --git a/crates/tatic/src/gate/law/tests.rs b/crates/tatic/src/gate/law/tests.rs
+index ee12c3c4..a08d30a2 100644
+--- a/crates/tatic/src/gate/law/tests.rs
++++ b/crates/tatic/src/gate/law/tests.rs
+@@ -228,6 +228,24 @@ fn k_of(o: &Offer) -> usize {
+     o.sides.0["(lam (".len()..].split(')').next().expect("a binder list").split(' ').count()
+ }
+ 
++/// Probe: one church term, the source spelling its closed part as a literal or as an operator term.
++#[test]
++#[ignore]
++fn probe_a_closed_operator_term_in_the_source() {
++    on_big_thread(|| {
++        for (prefix, church) in [
++            ("(lam (x y) (add 1 (add x y)))", "add(xor(-1, shl1(-1, 0)), add(x, y))"),
++            ("(lam (x y) (add (add 0 1) (add x y)))", "add(add(0, xor(-1, shl1(-1, 0))), add(x, y))"),
++            ("(lam (x y) (add (add 0 -1) (add x y)))", "add(add(0, -1), add(x, y))"),
++            ("(lam (x y) (add (xor -1 (shl -1 1)) (add x y)))", "add(xor(-1, shl1(-1, 0)), add(x, y))"),
++        ] {
++            let o = offer_of(prefix.into(), church, 2).expect("a representative");
++            let got = put(1 << 26, &mut Laws::default(), &o);
++            println!("CLOSED\t{} = {}\t{church}\t{got:?}", o.sides.0, o.sides.1);
++        }
++    });
++}
++
+ #[test]
+ fn the_cap_follows_its_rule() {
+     on_big_thread(|| {

@@ -20,7 +20,7 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   2.0 M. The largest is the adder identity, `(add (xor x y) (shl (and x y) 1)) = (add x y)`, at 1,975,608; the
   literal 1 against the table's spelling of it costs 623k (`(add x 1) = (sub x -1)`) to 1.0 M
   (`(add (xor x -1) 1) = (sub 0 x)`). The cap `MAX_LAW_WORK` was `1 << 22`: the rule was the larger of that floor and
-  the smallest power of two at least twice the largest of the eight (the last follow-up below drops the floor). The prover's own work, outside the cap, is 54k
+  the smallest power of two at least twice the largest of the eight (the twelfth follow-up below drops the floor). The prover's own work, outside the cap, is 54k
   to 143k per law in a fresh job. A right shift of an operator's result is accepted (825,602); a shift of a bare
   variable is refused, a kernel type mismatch. (These are the costs before two of the follow-ups below: with
   church-bv's bridge of a shift's two spellings the adder identity checks in 27,695 and a shift of a bare variable
@@ -65,7 +65,7 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   (negation; the adder identity's 1 is a shift amount, which the table spells as `shl1`) still fired, at 1.0 M gate
   work.
 
-Twelve follow-ups, eleven on 2026-12-27 and the twelfth on 2026-12-28, the ninth, tenth and twelfth built and the others each a probe, reverted after its run (the patches are
+Thirteen follow-ups, eleven on 2026-12-27 and the last two on 2026-12-28, the ninth, tenth and twelfth built and the others each a probe, reverted after its run (the patches are
 `docs/runs/2026-12-27/patches/v17_call_cost_probe.patch`, `docs/runs/2026-12-27/patches/v17_loop_probe.patch`,
 `docs/runs/2026-12-27/patches/v17_census_probe.patch`, `docs/runs/2026-12-27/patches/v17_shift_bridge_spike.patch`,
 `docs/runs/2026-12-27/patches/v17_eta_long_spike.patch`,
@@ -303,6 +303,24 @@ what the kernel accepts, and the eleventh adds one test module to church-bv.
   `(add (add 0 1) (add v0 v1)) = (add v0 (sub v1 -1))`, is refused for its work as before; with the cap raised to
   2^26 for one run (`2026-12-28-b3-census-cap26`) it checks in 24,467,981, so it was over the old cap as well and
   the lower cap refuses no law the old one accepted on the census.
+- **Why that offer costs 24 M: the source spells a closed part as an operator term and the prover spells it as a
+  literal** (runs `2026-12-28-c3a-sum`, `2026-12-28-c3b-closed`, `docs/runs/2026-12-28/v17_closed_spelling.txt`; a
+  probe, `docs/runs/2026-12-28/patches/v17_closed_spelling_probe.patch`, reverted). It is not the regrouping of the
+  sum. Checked by church-bv alone, against the statement its own proof has, the law costs 34,234 (eight lemmas
+  replayed for 29,145, the largest 26,071; the proof's check 5,089), and the plain regroupings beside it cost the same
+  order (`add(add(x, y), z) = add(x, add(y, z))` 42,020: replay 41,682, check 338). The 24 M is the gate converting its statement
+  to the proof's: the source has `(add 0 1)`, which the rows spell as the adder at the literals 0 and 1, and the
+  prover, which since the tenth follow-up rewrites every operator term with no variable to the literal of its value,
+  states the literal 1. The two convert, but under the outer adder over two variables. The same church term put to the gate
+  four ways: the source `(add 1 (add x y))` checks in 30,254; `(add (add 0 1) (add x y))` in 24,468,380 (24,467,981 in the census run, after other laws);
+  `(add (xor -1 (shl -1 1)) (add x y))`, the proposer's own spelling of 1 written out in the source, in 24,465,309;
+  and `(add (add 0 -1) (add x y))`, whose closed part church-bv has leaves for, in 49,177,882. The prover cannot tell
+  the cases apart: church-bv's text has leaves for 0 and -1 only, the proposer spells 1 as an operator term, and
+  a closed operator term of the source arrives as the same kind of text. The rewrite is right when the closed term
+  stands for a literal of the source and wrong when the source holds the operator term; no law of the 25 routines
+  or of the gate's tests is of the second kind. The specialiser folds an operator on two literals before each
+  table step (`crates/tatic/src/jit/specialise.rs`), so a law over such a subterm can match only where that fold
+  did not reach; why it did not on this census term was not looked at. Not fixed.
 
 The verdict: a gain in wasm instructions on a corpus of identities, on half of whose shrinking routines the compiler
 behind the wasm already emits the same or no larger code, and a step on one of the 40 census terms, itself a
