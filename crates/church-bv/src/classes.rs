@@ -255,7 +255,7 @@ fn least(values: &mut Values, size: usize, ops: &[usize], descending: bool, samp
             for (ra, ca) in &done[sa] {
                 for (rb, cb) in &done[sb] {
                     for &o in ops {
-                        if OP_INFO[o].shift && *rb != Term::ZERO {
+                        if OP_INFO[o].shift.is_some() && *rb != Term::ZERO {
                             continue;
                         }
                         let c = values.node(o, *ca, *cb);

@@ -307,7 +307,9 @@ pub struct OpInfo {
     pub name: &'static str,
     /// a carry (or delay) cell in the machine: add, sub, lt, shl1
     pub carries: bool,
-    pub shift: bool,
+    /// a one-bit shift: the wasm row's circuit it is at the literal amount 1, which spells each moved bit eta-expanded
+    /// where this crate's operator passes it through (`class_laws` bridges the two)
+    pub shift: Option<fn(usize) -> Expr>,
     /// head precedence for the rule order's tie-break (higher is greater)
     pub prec: i32,
     /// a gate's truth table (`gate_circuit`'s): the row combines its operands' bits at the same position, and its bit
@@ -328,20 +330,20 @@ macro_rules! words {
         Words { w8: |$x: u8, $y: u8, $m: u8| -> u8 { $body }, w128: |$x: u128, $y: u128, $m: u128| -> u128 { $body } }
     };
 }
-const fn info(name: &'static str, carries: bool, shift: bool, prec: i32, truth: Option<u8>, words: Words) -> OpInfo {
+const fn info(name: &'static str, carries: bool, shift: Option<fn(usize) -> Expr>, prec: i32, truth: Option<u8>, words: Words) -> OpInfo {
     OpInfo { name, carries, shift, prec, truth, words }
 }
 /// Every fact about an operator, indexed as `Node::Op` (the one place that says what each computes and which ops carry,
 /// are gates or shift).
 pub const OP_INFO: [OpInfo; 8] = [
-    info("add", true, false, 6, None, words!(|x, y, m| x.wrapping_add(y) & m)),
-    info("and", false, false, 3, Some(AND_TRUTH), words!(|x, y, _| x & y)),
-    info("or", false, false, 2, Some(OR_TRUTH), words!(|x, y, _| x | y)),
-    info("xor", false, false, 4, Some(XOR_TRUTH), words!(|x, y, _| x ^ y)),
-    info("sub", true, false, 5, None, words!(|x, y, m| x.wrapping_sub(y) & m)),
-    info("lt", true, false, 1, None, words!(|x, y, _| (x < y) as _)),
-    info("shl1", true, true, 0, None, words!(|x, _, m| (x << 1) & m)),
-    info("shr1", false, true, 0, None, words!(|x, _, _| x >> 1)),
+    info("add", true, None, 6, None, words!(|x, y, m| x.wrapping_add(y) & m)),
+    info("and", false, None, 3, Some(AND_TRUTH), words!(|x, y, _| x & y)),
+    info("or", false, None, 2, Some(OR_TRUTH), words!(|x, y, _| x | y)),
+    info("xor", false, None, 4, Some(XOR_TRUTH), words!(|x, y, _| x ^ y)),
+    info("sub", true, None, 5, None, words!(|x, y, m| x.wrapping_sub(y) & m)),
+    info("lt", true, None, 1, None, words!(|x, y, _| (x < y) as _)),
+    info("shl1", true, Some(shl), 0, None, words!(|x, _, m| (x << 1) & m)),
+    info("shr1", false, Some(shr_u), 0, None, words!(|x, _, _| x >> 1)),
 ];
 /// `(commutes, associates)` of an operator on words at width 3, by every `x`, `y`, `z` (exact for a gate, which acts
 /// per bit; a sample of the widths for the other rows).
@@ -476,14 +478,14 @@ impl Term {
     }
     pub fn has_shift(&self) -> bool {
         match *self.node() {
-            Node::Op(o, a, b) => OP_INFO[o].shift || a.has_shift() || b.has_shift(),
+            Node::Op(o, a, b) => OP_INFO[o].shift.is_some() || a.has_shift() || b.has_shift(),
             _ => false,
         }
     }
     /// No add, sub or lt anywhere: bitwise operators and shifts only.
     pub fn add_free(&self) -> bool {
         match *self.node() {
-            Node::Op(o, a, b) => (OP_INFO[o].truth.is_some() || OP_INFO[o].shift) && a.add_free() && b.add_free(),
+            Node::Op(o, a, b) => (OP_INFO[o].truth.is_some() || OP_INFO[o].shift.is_some()) && a.add_free() && b.add_free(),
             _ => true,
         }
     }

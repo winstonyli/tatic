@@ -132,7 +132,17 @@ const MUST_ACCEPT: [Row; 7] = [
 /// Left sides holding `lt`, in the order tried: the first with a representative is the `lt_u` row.
 const LT_CANDIDATES: [(&str, usize); 3] = [("lt(x, x)", 1), ("lt(x, 0)", 1), ("and(lt(x, y), lt(y, x))", 2)];
 const SHIFT_OF_A_RESULT: Row = Row { name: "shr_u of a result", k: 2, prefix: "(lam (x y) (add (shr_u (xor x y) 1) 0))", church: "add(shr1(xor(x, y), 0), 0)" };
-const SHIFT_OF_A_VARIABLE: Row = Row { name: "shr_u of a bare variable", k: 1, prefix: "(lam (x) (add (shr_u x 1) 0))", church: "add(shr1(x, 0), 0)" };
+/// Laws that shift a bare variable, which the rows and church-bv spell apart: accepted through church-bv's bridge
+/// (`crates/church-bv/src/class_laws.rs`), and with none refused or accepted at over a million work
+/// (`docs/tier-cycle/`, "The class table step (2026-12-27)").
+const SHIFT_OF_A_VARIABLE: [Row; 6] = [
+    Row { name: "shr_u of a bare variable", k: 1, prefix: "(lam (x) (add (shr_u x 1) 0))", church: "add(shr1(x, 0), 0)" },
+    Row { name: "doubling", k: 1, prefix: "(lam (x) (add x x))", church: "add(x, x)" },
+    Row { name: "a shift of a shift", k: 1, prefix: "(lam (x) (add (add x x) (add x x)))", church: "add(add(x, x), add(x, x))" },
+    Row { name: "a shift under sub", k: 1, prefix: "(lam (x) (sub (shl x 1) x))", church: "sub(shl1(x, 0), x)" },
+    Row { name: "a shift under sub of add", k: 2, prefix: "(lam (x y) (sub (add (shl x 1) y) x))", church: "sub(add(shl1(x, 0), y), x)" },
+    Row { name: "two shifts under sub", k: 1, prefix: "(lam (x) (sub (shl (shl x 1) 1) x))", church: "sub(shl1(shl1(x, 0), 0), x)" },
+];
 
 /// A pair to offer the gate: both sides as source text, and as the text church-bv proves.
 struct Offer {
@@ -177,7 +187,7 @@ fn law_costs_at_64() {
         let t0 = std::time::Instant::now();
         church_bv::class_laws::representative("x");
         println!("COST\tclass table built in {} ms", t0.elapsed().as_millis());
-        let rows = must_accept().into_iter().chain([(SHIFT_OF_A_RESULT.name, offer(&SHIFT_OF_A_RESULT)), (SHIFT_OF_A_VARIABLE.name, offer(&SHIFT_OF_A_VARIABLE))]);
+        let rows = must_accept().into_iter().chain([(SHIFT_OF_A_RESULT.name, offer(&SHIFT_OF_A_RESULT))]).chain(SHIFT_OF_A_VARIABLE.iter().map(|row| (row.name, offer(row))));
         for (name, o) in rows {
             let Some(o) = o else {
                 println!("COST\t{name}\tno representative");
@@ -239,6 +249,21 @@ fn a_shift_of_a_result_is_as_recorded() {
 }
 
 #[test]
+fn a_shift_of_a_bare_variable_is_accepted_under_the_cap() {
+    on_big_thread(|| {
+        let mut laws = Laws::default();
+        for row in &SHIFT_OF_A_VARIABLE {
+            let o = offer(row).unwrap_or_else(|| panic!("{}: the table has no representative", row.name));
+            let got = put(MAX_LAW_WORK, &mut laws, &o);
+            println!("SHIFT_OF_A_VARIABLE {} = {}: {got:?}", o.sides.0, o.sides.1);
+            // A tenth of the cheapest acceptance with no bridge: the check converts nothing across a shift.
+            assert!(matches!(got, Ok(w) if w < 140_000), "{}: {got:?}", row.name);
+        }
+        assert_eq!(laws.iter().count(), 6);
+    });
+}
+
+#[test]
 fn the_gate_refuses_what_the_church_prover_cannot_back() {
     on_big_thread(|| {
         let mut laws = Laws::default();
@@ -246,12 +271,9 @@ fn the_gate_refuses_what_the_church_prover_cannot_back() {
         let (s, l, r) = pair(("(lam (x y) (xor (xor x y) y))", "(lam (x y) y)"));
         let got = prove_law(&mut laws, &s, l, r, |_| church_bv::class_laws::prove_at_64("xor(xor(x, y), y)", "x"));
         assert!(matches!(got, Err(LawRefusal::Kernel(_))), "a false pair: {got:?}");
-        // A shift of a bare variable: the row's barrel shifter yields each bit eta-expanded, church-bv's does not.
-        let got = put(MAX_LAW_WORK, &mut laws, &offer(&SHIFT_OF_A_VARIABLE).expect("the table has a representative"));
-        assert!(matches!(got, Err(LawRefusal::Kernel(_))), "a bare-variable shift: {got:?}");
         // A true pair under a cap too low for it.
         let adder = offer(&MUST_ACCEPT[0]).expect("the table has a representative");
-        assert_eq!(put(1 << 16, &mut laws, &adder), Err(LawRefusal::OverWork));
+        assert_eq!(put(1 << 12, &mut laws, &adder), Err(LawRefusal::OverWork));
         // A true pair with its first lemma's proof taken away.
         let (s, l, r) = pair((&adder.sides.0, &adder.sides.1));
         let got = prove_law(&mut laws, &s, l, r, |_| {
