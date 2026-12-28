@@ -61,10 +61,10 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   (negation; the adder identity's 1 is a shift amount, which the table spells as `shl1`) still fired, at 1.0 M gate
   work.
 
-Five follow-ups the same day, each a probe in the test harness, reverted after its run (the patches are
+Six follow-ups the same day, each a probe in the test harness, reverted after its run (the patches are
 `docs/runs/2026-12-27/patches/v17_call_cost_probe.patch`, `docs/runs/2026-12-27/patches/v17_loop_probe.patch`,
-`docs/runs/2026-12-27/patches/v17_census_probe.patch` and
-`docs/runs/2026-12-27/patches/v17_shift_bridge_spike.patch`). The first three load the 13 laws from the rows above
+`docs/runs/2026-12-27/patches/v17_census_probe.patch`, `docs/runs/2026-12-27/patches/v17_shift_bridge_spike.patch`
+and `docs/runs/2026-12-27/patches/v17_eta_long_spike.patch`). The first three load the 13 laws from the rows above
 without proving them again.
 
 - **The machine code falls from 502 to 472 bytes (6%), on 5 routines; on the other 5 whose wasm shrinks the compiler
@@ -132,10 +132,31 @@ without proving them again.
   included: `(add x x) = (shl x 1)`, `(add (shr_u x 1) 0) = (shr_u x 1)`, one of the census's three,
   `(add (add x x) (add x x)) = (shl (shl x 1) 1)`, and three with a shift under an operator, one of them over two
   variables. Those three cost less bridged than plain: 61,001 against 1,377,638, 80,376 against 2,915,536, and 72,174
-  where the plain proof ran past the probe's budget of 2^26 (the gate's cap is 2^22); why is not known. Not covered:
-  a shift
-  by a literal other than 1 or by a variable, which church-bv cannot spell, and three variables, not run. Nothing is
-  built: where the wrapper lives is undecided.
+  where the plain proof ran past the probe's budget of 2^26 (the gate's cap is 2^22); the next follow-up says where
+  the plain cost goes. Not covered: a shift by a literal other than 1 or by a variable, which church-bv cannot
+  spell, and three variables, not run for this bridge. Nothing is built: where the wrapper lives is undecided.
+- **A bridge with no lemma a shift is accepted on five of the six laws but is no cheaper than no bridge: the low
+  cost seems to come from the rewrite at each shift** (runs `2026-12-27-el1` to `2026-12-27-el4`, `docs/runs/2026-12-27/v17_eta_long_spike.txt`). The
+  shape tried: two lemmas a width, `Pi x. GoodBv x -> Id(x, eta-long x)`, where the eta-long word has every bit
+  eta-expanded (36,615 work to check at width 64), and `Pi x. GoodBv x -> GoodBv (eta-long x)` (3,036); the wrapper
+  instantiates church-bv's theorem at eta-long words and moves back along the first lemma once a variable, so it
+  names no operator and inspects no subterm (it substitutes into the statement once a variable). At an eta-long word
+  the two spellings of a shift do convert, and the unchanged gate accepts the three laws it refuses plain for their
+  type and the two it accepts plain; the sixth, over two variables, runs past 2^26 as plain does. But conversion
+  then does the work the rewrite did. Against the bridge a shift: `(add x x) = (shl x 1)` 63,774 against 59,041, the doubling law
+  87,558 against 75,753, `(add (shr_u x 1) 0) = (shr_u x 1)` 705,269 against 60,801, `(sub (shl x 1) x) = x`
+  1,700,980 against 61,001, `(sub (shl (shl x 1) 1) x) = (add x (shl x 1))` 3,513,555 against 80,376 (the cap is
+  4,194,304), and `(sub (add (shl x 1) y) x) = (add x y)` past 2^26, as plain. Where a law is accepted plain, the
+  eta-long proof costs more than plain (1,700,980 against 1,377,638; 3,513,555 against 2,915,537 in this run). The cost is the
+  conversion of the left side's two spellings: for `(sub (shl x 1) x)` it takes 1,361,129 of the plain law's
+  1,377,638, and 1,646,203 at eta-long words; for the two-variable law it passes 2^25 either way. The reading
+  (inferred from these counts, the conversion not instrumented): the two shifts convert but are not the same term,
+  so the comparison cannot stop at the shift and walks the operator above it (left sides convert at plain words
+  too: only a bare shifted bit at the output does not), where the bridge a shift rewrites
+  the shift to the row's own spelling and leaves both sides one term. Wrapped around the 13 accepted laws it is
+  accepted every time and adds about 40k each, the two lemmas' replay (4,043 becomes 44,226), and 155k and 716k on
+  the two that hold a shift. Three laws of three variables with a bare-variable shift under `add` and `sub` ran
+  past 2^24 both ways; none was found that it fixes. Decided against as the bridge.
 
 The verdict: a gain in wasm instructions on a corpus of identities, on half of whose shrinking routines the compiler
 behind the wasm already emits the same or no larger code, and no step on the 40 census terms. The class table

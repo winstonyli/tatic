@@ -1,0 +1,42 @@
+# Spike 2026-12-27 (commit a8ac6f00 plus docs/runs/2026-12-27/patches/v17_eta_long_spike.patch; runs 2026-12-27-el1 to -el4): eta-long instantiation, a bridge with no per-shift lemma. The prover's theorem is instantiated at eta-long words and moved back along E: Pi x. GoodBv x -> Id(x, eta_word x).
+# EL a: E and G (GoodBv x -> GoodBv (eta_word x)) built and checked alone. EL b: the six laws of the per-shift spike through the unchanged prove_law_within (budget 1 << 26), beside the per-shift bridge's work and church-bv alone. EL d: the 13 accepted laws plain and wrapped (budget 1 << 24). EL c: three-variable tries (budget 1 << 24; the second row is a mis-spelt try, to be ignored). EL e: def_eq of each side's church-bv spelling against the row's, at eta-long and at plain words, width 64, cap 1 << 25.
+EL a E_4 build work=191 ms=0 | check Ok(()) work=935 ms=0
+EL a G_4 build work=38 ms=0 | check Ok(()) work=355 ms=0
+EL a E_64 build work=10982 ms=33 | check Ok(()) work=36615 ms=436
+EL a G_64 build work=578 ms=0 | check Ok(()) work=3036 ms=1
+EL b add x x = shl x 1: (lam (x) (add x x)) = (lam (x) (shl x 1)) | etalong accepted work=63774 under_cap=true | prover wrap work=11322 | old bridged work=59041 | plain REFUSED Kernel("type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi
+EL b shr_u of a bare variable: (lam (x) (add (shr_u x 1) 0)) = (lam (x) (shr_u x 1)) | etalong accepted work=705269 under_cap=true | prover wrap work=11257 | old bridged work=60801 | plain REFUSED Kernel("type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (P
+EL b shift of a shift: (lam (x) (add (add x x) (add x x))) = (lam (x) (shl (shl x 1) 1)) | etalong accepted work=87558 under_cap=true | prover wrap work=11326 | old bridged work=75753 | plain REFUSED Kernel("type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi
+EL b sub (shl x 1) x = x: (lam (x) (sub (shl x 1) x)) = (lam (x) x) | etalong accepted work=1700980 under_cap=true | prover wrap work=11259 | old bridged work=61001 | plain accepted work=1377638 under_cap=true | ms=48703
+EL b sub (add (shl x 1) y) x = add x y: (lam (x y) (sub (add (shl x 1) y) x)) = (lam (x y) (add x y)) | etalong REFUSED OverWork | prover wrap work=11603 | old bridged work=72174 | plain REFUSED OverWork | ms=618291
+EL b sub (shl (shl x 1) 1) x: (lam (x) (sub (shl (shl x 1) 1) x)) = (lam (x) (add x (shl x 1))) | etalong accepted work=3513555 under_cap=true | prover wrap work=11326 | old bridged work=80376 | plain accepted work=2915537 under_cap=true | ms=8774
+EL d add(xor(x, y), shl1(and(x, y), 0)): plain accepted work=1975608 under_cap=true | etalong accepted work=2691356 under_cap=true | prover wrap work=11624 | ms=4538
+EL d add(or(x, y), and(x, y)): plain accepted work=21114 under_cap=true | etalong accepted work=61371 under_cap=true | prover wrap work=11609 | ms=1420
+EL d sub(and(x, xor(y, -1)), and(xor(x, -1), y)): plain accepted work=23356 under_cap=true | etalong accepted work=63666 under_cap=true | prover wrap work=11629 | ms=800
+EL d sub(or(x, y), and(x, y)): plain accepted work=19370 under_cap=true | etalong accepted work=59634 under_cap=true | prover wrap work=11608 | ms=485
+EL d sub(add(x, y), or(x, y)): plain accepted work=22707 under_cap=true | etalong accepted work=62966 under_cap=true | prover wrap work=11608 | ms=606
+EL d add(xor(x, -1), xor(-1, shl1(-1, 0))): plain accepted work=1009487 under_cap=true | etalong accepted work=1164437 under_cap=true | prover wrap work=11322 | ms=1917
+EL d add(x, and(xor(x, -1), y)): plain accepted work=17380 under_cap=true | etalong accepted work=57757 under_cap=true | prover wrap work=11600 | ms=568
+EL d and(xor(x, -1), xor(y, -1)): plain accepted work=4725 under_cap=true | etalong accepted work=44979 under_cap=true | prover wrap work=11604 | ms=240
+EL d xor(and(xor(x, -1), xor(y, -1)), -1): plain accepted work=4857 under_cap=true | etalong accepted work=45130 under_cap=true | prover wrap work=11612 | ms=321
+EL d or(and(x, y), and(x, z)): plain accepted work=5263 under_cap=true | etalong accepted work=45870 under_cap=true | prover wrap work=11927 | ms=367
+EL d or(or(and(x, y), and(x, z)), and(y, z)): plain accepted work=6130 under_cap=true | etalong accepted work=46803 under_cap=true | prover wrap work=12005 | ms=447
+EL d xor(xor(x, y), y): plain accepted work=4043 under_cap=true | etalong accepted work=44226 under_cap=true | prover wrap work=11579 | ms=617
+EL d xor(xor(-1, or(x, y)), -1): plain accepted work=4605 under_cap=true | etalong accepted work=44809 under_cap=true | prover wrap work=11583 | ms=343
+EL c (lam (x y z) (sub (add (add (shl x 1) y) z) x)) = (lam (x y z) (add x (add y z))) | etalong REFUSED OverWork | prover wrap work=11966 | plain REFUSED OverWork
+EL c (lam (x y z) (sub (add (add (shl x 1) y) z) x)) = (lam (x y z) (add x (add y z))) | etalong REFUSED Kernel("type mismatch: inferred (Id (Pi Type1. (Pi (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0. (Pi #1. #2))). (Pi (Pi Type0. (Pi #0.
+EL c (lam (x y z) (add (sub (shl x 1) x) (add y z))) = (lam (x y z) (add x (add y z))) | etalong REFUSED OverWork | prover wrap work=11924 | plain REFUSED OverWork
+EL c (lam (x y z) (sub (add (add y (shl x 1)) z) x)) = (lam (x y z) (add x (add y z))) | etalong REFUSED OverWork | prover wrap work=11957 | plain REFUSED OverWork
+EL c (lam (x y z) (and (sub (shl x 1) x) (or y z))) = (lam (x y z) (and x (or y z))) | etalong accepted work=1742945 under_cap=true | prover wrap work=11924 | plain accepted work=1397080 under_cap=true
+EL e shr_u of a bare variable: eta-long lhs church-vs-row def_eq = Ok(true) work=643232 ms=721
+EL e shr_u of a bare variable: eta-long rhs church-vs-row def_eq = Ok(true) work=5488 ms=3
+EL e shr_u of a bare variable: plain    lhs church-vs-row def_eq = Ok(true) work=582406 ms=681
+EL e shr_u of a bare variable: plain    rhs church-vs-row def_eq = Ok(false) work=483 ms=1
+EL e sub (shl x 1) x = x: eta-long lhs church-vs-row def_eq = Ok(true) work=1646203 ms=1434
+EL e sub (shl x 1) x = x: eta-long rhs church-vs-row def_eq = Ok(true) work=0 ms=0
+EL e sub (shl x 1) x = x: plain    lhs church-vs-row def_eq = Ok(true) work=1361129 ms=2527
+EL e sub (shl x 1) x = x: plain    rhs church-vs-row def_eq = Ok(true) work=0 ms=0
+EL e sub (add (shl x 1) y) x = add x y: eta-long lhs church-vs-row def_eq = Err("over 1<<25") work=33554433 ms=74755
+EL e sub (add (shl x 1) y) x = add x y: eta-long rhs church-vs-row def_eq = Ok(true) work=0 ms=0
+EL e sub (add (shl x 1) y) x = add x y: plain    lhs church-vs-row def_eq = Err("over 1<<25") work=33554433 ms=76710
+EL e sub (add (shl x 1) y) x = add x y: plain    rhs church-vs-row def_eq = Ok(true) work=0 ms=0
