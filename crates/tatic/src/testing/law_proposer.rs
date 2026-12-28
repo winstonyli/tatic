@@ -28,7 +28,9 @@ pub(crate) struct Offer {
 
 /// An operator subterm in church-bv's term text, its leaves other than 0, -1 and 1 named `x y z` in order of first
 /// occurrence (`leaves`). `None` on an operator the table lacks (`shl` and `shr_u` by the literal 1 only), a leaf that
-/// is not a variable or a literal, or a fourth leaf.
+/// is not a variable or a literal, a fourth leaf, or an operator on two literals: the specialiser folds that one
+/// before a table step, and church-bv proves an operator term with no variable as the literal of its value, which is
+/// the source's spelling only of a literal (`docs/tier-cycle/`, "The class table step (2026-12-27)").
 fn spell(s: &TermStore, t: Hash, leaves: &mut Vec<Hash>) -> Option<String> {
     match *s.resolve(t) {
         Term::Lit(0) => Some("0".into()),
@@ -41,6 +43,7 @@ fn spell(s: &TermStore, t: Hash, leaves: &mut Vec<Hash>) -> Option<String> {
             })?;
             Some(["x", "y", "z"][j].into())
         }
+        Term::Prim(_, a, b) if matches!((s.resolve(a), s.resolve(b)), (Term::Lit(_), Term::Lit(_))) => None,
         Term::Prim(op, a, b) => {
             let shift = |name: &str, leaves: &mut Vec<Hash>| matches!(s.resolve(b), Term::Lit(1)).then(|| spell(s, a, leaves)).flatten().map(|a| format!("{name}({a}, 0)"));
             match op.name() {
@@ -157,6 +160,22 @@ mod tests {
         let mut count = 0;
         tatic_wasm::machine::visit_ins(&c.frag.entry().code, &mut |_| count += 1);
         count
+    }
+
+    #[test]
+    fn an_operator_on_two_literals_is_not_spelt() {
+        let spelt = |text: &str| {
+            let mut s = TermStore::new();
+            let mut t = source(&mut s, text);
+            while let Term::Abs(b) = *s.resolve(t) {
+                t = b;
+            }
+            spell(&s, t, &mut Vec::new())
+        };
+        assert_eq!(spelt("(lam (x y) (add 1 (add x y)))").as_deref(), Some("add(xor(-1, shl1(-1, 0)), add(x, y))"));
+        for text in ["(lam (x y) (add (add 0 1) (add x y)))", "(lam (x y) (add (xor -1 (shl -1 1)) (add x y)))", "(lam (x) (add (add 2 3) x))", "(lam (x) (sub 0 -1))"] {
+            assert_eq!(spelt(text), None, "{text}");
+        }
     }
 
     #[test]

@@ -65,7 +65,7 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   (negation; the adder identity's 1 is a shift amount, which the table spells as `shl1`) still fired, at 1.0 M gate
   work.
 
-Thirteen follow-ups, eleven on 2026-12-27 and the last two on 2026-12-28, the ninth, tenth and twelfth built and the others each a probe, reverted after its run (the patches are
+Thirteen follow-ups, eleven on 2026-12-27 and the last two on 2026-12-28, the ninth, tenth and twelfth built, the thirteenth a probe with a fix in the test-side proposer, and the others each a probe, reverted after its run (the patches are
 `docs/runs/2026-12-27/patches/v17_call_cost_probe.patch`, `docs/runs/2026-12-27/patches/v17_loop_probe.patch`,
 `docs/runs/2026-12-27/patches/v17_census_probe.patch`, `docs/runs/2026-12-27/patches/v17_shift_bridge_spike.patch`,
 `docs/runs/2026-12-27/patches/v17_eta_long_spike.patch`,
@@ -304,7 +304,7 @@ what the kernel accepts, and the eleventh adds one test module to church-bv.
   2^26 for one run (`2026-12-28-b3-census-cap26`) it checks in 24,467,981, so it was over the old cap as well and
   the lower cap refuses no law the old one accepted on the census.
 - **Why that offer costs 24 M: the source spells a closed part as an operator term and the prover spells it as a
-  literal** (runs `2026-12-28-c3a-sum`, `2026-12-28-c3b-closed`, `docs/runs/2026-12-28/v17_closed_spelling.txt`; a
+  literal; the proposer no longer offers such a pair** (runs `2026-12-28-c3a-sum`, `2026-12-28-c3b-closed`, `docs/runs/2026-12-28/v17_closed_spelling.txt`; a
   probe, `docs/runs/2026-12-28/patches/v17_closed_spelling_probe.patch`, reverted). It is not the regrouping of the
   sum. Checked by church-bv alone, against the statement its own proof has, the law costs 34,234 (eight lemmas
   replayed for 29,145, the largest 26,071; the proof's check 5,089), and the plain regroupings beside it cost the same
@@ -320,7 +320,20 @@ what the kernel accepts, and the eleventh adds one test module to church-bv.
   stands for a literal of the source and wrong when the source holds the operator term; no law of the 25 routines
   or of the gate's tests is of the second kind. The specialiser folds an operator on two literals before each
   table step (`crates/tatic/src/jit/specialise.rs`), so a law over such a subterm can match only where that fold
-  did not reach; why it did not on this census term was not looked at. Not fixed.
+  did not reach. Here it did not run at all: the offer comes from `oversized_source_with_a_shrinking_step`, a
+  balanced sum of the literals 0 to 4,095 (its lowest corner is `(add (add 0 1) (add 2 3))`, the 2 and 3 taken as
+  leaves), and the specialiser returns a source over `MAX_NODES` untouched (read from
+  `crates/tatic/src/testing/test_corpus.rs` and the specialiser, and the census row, which spelt 2,048 of the term's
+  4,095 operator nodes). Fixed in the proposer, by the owner's decision of 2026-12-28: it spells no operator on two
+  literals (`crates/tatic/src/testing/law_proposer.rs`, its test `an_operator_on_two_literals_is_not_spelt`), so a
+  closed operator term of church-bv's text is always a literal of the source and the prover's rewrite holds by
+  construction. tatic's library tests pass (467, run `2026-12-28-d1a`), the proposer's 13 offers on the 25 routines
+  all accepted as before. On the census (run `2026-12-28-d1b-census`,
+  `docs/runs/2026-12-28/v17_census_no_fold_redex.txt`, the probe's patch refreshed as
+  `docs/runs/2026-12-28/patches/v17_census_probe.patch`) the refused offer is gone: 6 offers, 6 laws, the same three
+  steps; the oversized term spells none of its nodes (47 spelled in all where there were 2,095, 29 with a shorter
+  representative where there were 30), and five of the six laws read 374 more work each (53,273 to 74,623; the first, 35,802, is unchanged; inferred,
+  the refused offer was the first made and its check no longer runs before theirs in the same region).
 
 The verdict: a gain in wasm instructions on a corpus of identities, on half of whose shrinking routines the compiler
 behind the wasm already emits the same or no larger code, and a step on one of the 40 census terms, itself a

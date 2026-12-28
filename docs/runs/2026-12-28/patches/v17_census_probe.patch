@@ -1,0 +1,92 @@
+diff --git a/crates/tatic/src/gate/tests/baseline.rs b/crates/tatic/src/gate/tests/baseline.rs
+index a12fe379..546f7815 100644
+--- a/crates/tatic/src/gate/tests/baseline.rs
++++ b/crates/tatic/src/gate/tests/baseline.rs
+@@ -467,3 +467,65 @@ fn every_mutated_expansion_trace_is_rejected_unless_it_reorders_the_same_steps()
+     eprintln!("expansion trace mutants: {mutants}, accepted reorderings: {reorderings}");
+     assert!(mutants > 0);
+ }
++
++/// Probe: the class table proposer on the census terms. One `OFFER` row per pair put to the gate, one `CENSUS` row
++/// per term: its operator nodes after specialising, those the proposer can spell, those with a smaller
++/// representative, the table steps taken under the accepted laws, and the tree before and after.
++#[test]
++#[ignore]
++fn probe_the_class_table_on_the_census() {
++    use crate::testing::law_proposer::{operators, propose, spell};
++    use crate::verify::spec_check::{applied, Kind, Laws};
++    crate::testing::on_big_thread(|| {
++        let mut names = Vec::new();
++        let mut terms = Vec::new();
++        for (name, s, h) in census() {
++            let arity = shape::peel(&s, h).map(|p| p.0).unwrap_or(0);
++            match applied(&s, h, arity) {
++                Some(_) => {
++                    names.push(name);
++                    terms.push((s, h, arity));
++                }
++                None => println!("SKIP	{name}	not closed"),
++            }
++        }
++        let rep = |t: &str| church_bv::class_laws::representative(t);
++        let (laws, offers) = propose(&terms, &rep, &|l, r| church_bv::class_laws::prove_at_64(l, r));
++        for o in &offers {
++            println!("OFFER	{}	{}	{:?}", o.lhs, o.rhs, o.answer.as_ref().map_err(|e| format!("{e:?}").chars().take(50).collect::<String>()));
++        }
++        let none = Laws::default();
++        let (mut all, mut spelled, mut smaller, mut steps) = (0, 0, 0, 0);
++        for (name, (s, h, arity)) in names.iter().zip(&terms) {
++            let (a_store, a) = applied(s, *h, *arity).unwrap();
++            let off = crate::jit::specialise::specialise(&a_store, a, &none);
++            let on = crate::jit::specialise::specialise(&a_store, a, &laws);
++            let mut nodes = Vec::new();
++            operators(&off.store, off.term, &mut hashbrown::HashSet::new(), &mut nodes);
++            let (mut sp, mut sm) = (0, 0);
++            for node in &nodes {
++                let mut leaves = Vec::new();
++                let Some(text) = spell(&off.store, *node, &mut leaves) else { continue };
++                if leaves.is_empty() {
++                    continue;
++                }
++                sp += 1;
++                if rep(&text).is_some_and(|r| r.len() < text.len()) {
++                    sm += 1;
++                }
++            }
++            let taken = on.trace.iter().filter(|t| matches!(t.kind, Kind::Table { .. })).count();
++            println!(
++                "CENSUS	{name}	{}	{sp}	{sm}	{taken}	{}	{}",
++                nodes.len(),
++                compile::tree_size(&off.store, off.term),
++                compile::tree_size(&on.store, on.term)
++            );
++            all += nodes.len();
++            spelled += sp;
++            smaller += sm;
++            steps += taken;
++        }
++        println!("TOTAL	{} terms	{all} operator nodes	{spelled} spelled	{smaller} shorter representative	{steps} steps	{} offers	{} laws", names.len(), offers.len(), laws.iter().count());
++    });
++}
+diff --git a/crates/tatic/src/testing/law_proposer.rs b/crates/tatic/src/testing/law_proposer.rs
+index 8ee79d42..60d54b7f 100644
+--- a/crates/tatic/src/testing/law_proposer.rs
++++ b/crates/tatic/src/testing/law_proposer.rs
+@@ -31,7 +31,7 @@ pub(crate) struct Offer {
+ /// is not a variable or a literal, a fourth leaf, or an operator on two literals: the specialiser folds that one
+ /// before a table step, and church-bv proves an operator term with no variable as the literal of its value, which is
+ /// the source's spelling only of a literal (`docs/tier-cycle/`, "The class table step (2026-12-27)").
+-fn spell(s: &TermStore, t: Hash, leaves: &mut Vec<Hash>) -> Option<String> {
++pub(crate) fn spell(s: &TermStore, t: Hash, leaves: &mut Vec<Hash>) -> Option<String> {
+     match *s.resolve(t) {
+         Term::Lit(0) => Some("0".into()),
+         Term::Lit(-1) => Some("-1".into()),
+@@ -77,7 +77,7 @@ fn abstracted(from: &TermStore, to: &mut TermStore, t: Hash, leaves: &[Hash]) ->
+ }
+ 
+ /// Every distinct operator node of `t`, children before parents.
+-fn operators(s: &TermStore, t: Hash, seen: &mut HashSet<Hash>, out: &mut Vec<Hash>) {
++pub(crate) fn operators(s: &TermStore, t: Hash, seen: &mut HashSet<Hash>, out: &mut Vec<Hash>) {
+     if !seen.insert(t) {
+         return;
+     }

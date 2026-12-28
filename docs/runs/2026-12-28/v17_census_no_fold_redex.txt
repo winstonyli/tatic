@@ -1,0 +1,11 @@
+# Run 2026-12-28-d1b-census (commit 28d2afff plus the uncommitted proposer change, which spells no operator on two literals, and docs/runs/2026-12-28/patches/v17_census_probe.patch): the census probe. Its CENSUS lines are those of docs/runs/2026-12-27/v17_census_bridged.txt but the one below.
+# Columns as docs/runs/2026-12-27/v17_census_probe.txt.
+SKIP	open_redex_probe	not closed
+OFFER	(lam (v0) (add (add v0 v0) (add v0 v0)))	(lam (v0) (shl (shl v0 1) 1))	Ok(35802)
+OFFER	(lam (v0) (add (add (add v0 v0) (add v0 v0)) (add (add v0 v0) (add v0 v0))))	(lam (v0) (shl (shl (shl v0 1) 1) 1))	Ok(53273)
+OFFER	(lam (v0) (add (add (add (add v0 v0) (add v0 v0)) (add (add v0 v0) (add v0 v0))) (add (add (add v0 v0) (add v0 v0)) (add (add v0 v0) (add v0 v0)))))	(lam (v0) (shl (shl (shl (shl v0 1) 1) 1) 1))	Ok(74623)
+OFFER	(lam (v0) (add (shl (shl v0 1) 1) (shl (shl v0 1) 1)))	(lam (v0) (shl (shl (shl v0 1) 1) 1))	Ok(46871)
+OFFER	(lam (v0) (add (add (shl (shl v0 1) 1) (shl (shl v0 1) 1)) (add (shl (shl v0 1) 1) (shl (shl v0 1) 1))))	(lam (v0) (shl (shl (shl (shl v0 1) 1) 1) 1))	Ok(68065)
+OFFER	(lam (v0) (add (shl (shl (shl v0 1) 1) 1) (shl (shl (shl v0 1) 1) 1)))	(lam (v0) (shl (shl (shl (shl v0 1) 1) 1) 1))	Ok(64335)
+CENSUS	oversized_source_with_a_shrinking_step	4095	0	0	0	8199	8199
+TOTAL	40 terms	4193 operator nodes	47 spelled	29 shorter representative	3 steps	6 offers	6 laws
