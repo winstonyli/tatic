@@ -52,3 +52,7 @@ serves goal 1 or 2.
       left the step in tests only, and this milestone puts to a count the trigger of its parked entry (`PARKED.md`, "A shared
       laws crate, and the table step outside tests"); what v0.17 measured: `docs/tier-cycle/`, "The class table step
       (2026-12-27)".
+    - Counted 2026-12-28, by a probe in tests: 13 of 1,075 compositions with the engine as it is, all one degenerate
+      shape, because the specialiser keeps an operator argument bound by a `let` the step does not see through; 368
+      with the argument substituted (`docs/tier-cycle/`, "The table step on compositions of the routines
+      (2026-12-28)"). Ship or delete is not decided.

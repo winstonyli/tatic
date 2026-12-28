@@ -1,0 +1,116 @@
+diff --git a/crates/tatic/src/testing/law_proposer.rs b/crates/tatic/src/testing/law_proposer.rs
+index 8ee79d42..ab2bc4af 100644
+--- a/crates/tatic/src/testing/law_proposer.rs
++++ b/crates/tatic/src/testing/law_proposer.rs
+@@ -202,6 +202,111 @@ mod tests {
+         });
+     }
+ 
++    /// Probe: the table step on compositions of the 25 routines, `f` with `g`'s result at one of its parameters, over
++    /// `x y z`. One `COMP` row per composition: its tree specialised with no law, the tree of the two routines each
++    /// specialised under the laws and then composed (the step applied to the parts alone), the tree under the laws
++    /// (the step applied to the whole), and the entry instructions of the last two. A composition fires across the
++    /// seam when the whole is smaller than the parts.
++    #[test]
++    #[ignore]
++    fn probe_the_table_step_on_compositions() {
++        on_big_thread(|| {
++            const V: [&str; 3] = ["x", "y", "z"];
++            let hd = hd_routines();
++            let texts: Vec<String> = crate::testing::hd_corpus::routines().into_iter().map(|(_, t)| t).collect();
++            let compose = |texts: &[String], f: usize, p: usize, g: usize| {
++                let inner = format!("({} {})", texts[g], V[..hd[g].3].join(" "));
++                let args: Vec<&str> = (0..hd[f].3).map(|j| if j == p { inner.as_str() } else { V[j] }).collect();
++                format!("(lam (x y z) ({} {}))", texts[f], args.join(" "))
++            };
++            // The same composition with `g`'s body written in place of the parameter: what inlining every use gives.
++            let body = |t: &str| t[t.find(") ").expect("a lam") + 2..t.len() - 1].replace("v0", "x").replace("v1", "y").replace("v2", "z");
++            let subst = |texts: &[String], f: usize, p: usize, g: usize| {
++                let (fb, gb) = (body(&texts[f]), body(&texts[g]));
++                let mut out = String::new();
++                let mut word = String::new();
++                for c in fb.chars().chain([' ']) {
++                    if c.is_alphanumeric() || c == '_' {
++                        word.push(c);
++                        continue;
++                    }
++                    out.push_str(if word == V[p] { &gb } else { &word });
++                    word.clear();
++                    out.push(c);
++                }
++                format!("(lam (x y z) {})", out.trim_end())
++            };
++            let mut keys = Vec::new();
++            for f in 0..hd.len() {
++                for p in 0..hd[f].3 {
++                    for g in 0..hd.len() {
++                        keys.push((f, p, g));
++                    }
++                }
++            }
++            let parse = |text: &str| {
++                let mut s = TermStore::new();
++                let h = source(&mut s, text);
++                (s, h, 3usize)
++            };
++            let rep = |t: &str| church_bv::class_laws::representative(t);
++            let prover = |l: &str, r: &str| church_bv::class_laws::prove_at_64(l, r);
++            let none = Laws::default();
++            let spec = |t: &(TermStore, Hash, usize), laws: &Laws| {
++                let (s, a) = applied(&t.0, t.1, t.2).expect("closed");
++                crate::jit::specialise::specialise(&s, a, laws)
++            };
++            let size = |t: &(TermStore, Hash, usize), laws: &Laws| {
++                let sp = spec(t, laws);
++                (tree_size(&sp.store, sp.term), crate::lang::syntax::print(&sp.store, sp.term))
++            };
++            let n_routines = hd.len();
++            let (base, base_offers) = propose(&routines(), &rep, &prover);
++            type Compose<'a> = &'a dyn Fn(&[String], usize, usize, usize) -> String;
++            for (tag, how) in [("APPLIED", &compose as Compose), ("SUBST", &subst as Compose)] {
++                let mut terms = routines();
++                terms.extend(keys.iter().map(|&(f, p, g)| parse(&how(&texts, f, p, g))));
++                let (laws, offers) = propose(&terms, &rep, &prover);
++                for o in &offers {
++                    println!("OFFER\t{tag}\t{}\t{}\t{:?}", o.lhs, o.rhs, o.answer.as_ref().map_err(|e| format!("{e:?}").chars().take(40).collect::<String>()));
++                }
++                let parts: Vec<String> = terms[..n_routines].iter().map(|t| size(t, &laws).1).collect();
++                let (mut fired, mut fired_base, mut t_off, mut t_parts, mut t_base, mut t_all, mut i_parts, mut i_all) = (0, 0, 0, 0, 0, 0, 0, 0);
++                for (k, &(f, p, g)) in keys.iter().enumerate() {
++                    let whole = &terms[n_routines + k];
++                    let apart = parse(&how(&parts, f, p, g));
++                    let (off, sp, sb, (sa, text)) = (size(whole, &none).0, size(&apart, &none).0, size(whole, &base).0, size(whole, &laws));
++                    let module_ins = |s: &TermStore, h: Hash, laws: &Laws| {
++                        let c = crate::jit::compile::compile_specialised(s, h, 3, laws).expect("a composition compiles");
++                        let mut count = 0;
++                        for e in c.frag.records().into_iter().flatten() {
++                            tatic_wasm::machine::visit_ins(&e.code, &mut |_| count += 1);
++                        }
++                        count
++                    };
++                    let (ip, ia) = (module_ins(&apart.0, apart.1, &none), module_ins(&whole.0, whole.1, &laws));
++                    println!("COMP\t{tag}\t{}\t{p}\t{}\t{off}\t{sp}\t{sb}\t{sa}\t{ip}\t{ia}\t{text}", hd[f].0, hd[g].0);
++                    fired += usize::from(sa < sp);
++                    fired_base += usize::from(sb < sp);
++                    t_off += off;
++                    t_parts += sp;
++                    t_base += sb;
++                    t_all += sa;
++                    i_parts += ip;
++                    i_all += ia;
++                }
++                println!(
++                    "TOTAL\t{tag}\t{} compositions\t{fired} smaller whole than parts\t{fired_base} under the routines' laws alone\ttree off {t_off}, parts {t_parts}, routines' laws {t_base}, all laws {t_all}\tmodule instructions parts {i_parts}, whole {i_all}\tlaws {} of {} offers (routines alone: {} of {})",
++                    keys.len(),
++                    laws.iter().count(),
++                    offers.len(),
++                    base.iter().count(),
++                    base_offers.len()
++                );
++            }
++        });
++    }
++
+     #[test]
+     fn the_proposer_offers_only_smaller_true_pairs() {
+         on_big_thread(|| {
