@@ -30,11 +30,11 @@ use crate::verify::spec_check::Laws;
 const N: usize = 64;
 
 /// The most kernel work (`tatic_kernel::work`) the gate spends checking one law, its lemma table's replay included,
-/// before it refuses it: a cap of its own, apart from `MAX_GATE_WORK`. The rule: the larger of `1 << 22` and the
-/// smallest power of two at least twice the largest work among the laws the stage must accept (`MUST_ACCEPT` and the
-/// `lt_u` row of this module's tests). Run 2026-12-27-z3f (`docs/runs/2026-12-27/v17_law_costs_closed.txt`): the
-/// largest is the adder identity at 27,695, so the floor stands.
-pub const MAX_LAW_WORK: u64 = 1 << 22;
+/// before it refuses it: a cap of its own, apart from `MAX_GATE_WORK`. The rule, which this module's test
+/// `the_cap_follows_its_rule` checks: the smallest power of two at least twice the largest work among the laws its
+/// tests require accepted (the cost run's fifteen rows). Run 2026-12-27-z3f
+/// (`docs/runs/2026-12-27/v17_law_costs_closed.txt`): the largest is two shifts under `sub` at 40,373.
+pub const MAX_LAW_WORK: u64 = 1 << 17;
 
 /// Why a pair is not a law. Nothing is added to the `Laws` on any of them.
 #[derive(Clone, Debug, PartialEq, Eq)]

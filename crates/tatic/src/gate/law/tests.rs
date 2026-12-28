@@ -171,6 +171,11 @@ fn must_accept() -> Vec<(&'static str, Option<Offer>)> {
     MUST_ACCEPT.iter().map(|row| (row.name, offer(row))).chain([("lt_u", lt_offer())]).collect()
 }
 
+/// The cost run's fifteen rows: every law these tests require accepted.
+fn accepted() -> impl Iterator<Item = (&'static str, Option<Offer>)> {
+    must_accept().into_iter().chain([(SHIFT_OF_A_RESULT.name, offer(&SHIFT_OF_A_RESULT))]).chain(SHIFT_OF_A_VARIABLE.iter().map(|row| (row.name, offer(row))))
+}
+
 /// `o` put to the gate under `budget`, church-bv its prover.
 fn put(budget: u64, laws: &mut Laws, o: &Offer) -> Result<u64, LawRefusal> {
     let (s, l, r) = pair((&o.sides.0, &o.sides.1));
@@ -187,8 +192,7 @@ fn law_costs_at_64() {
         let t0 = std::time::Instant::now();
         church_bv::class_laws::representative("x");
         println!("COST\tclass table built in {} ms", t0.elapsed().as_millis());
-        let rows = must_accept().into_iter().chain([(SHIFT_OF_A_RESULT.name, offer(&SHIFT_OF_A_RESULT))]).chain(SHIFT_OF_A_VARIABLE.iter().map(|row| (row.name, offer(row))));
-        for (name, o) in rows {
+        for (name, o) in accepted() {
             let Some(o) = o else {
                 println!("COST\t{name}\tno representative");
                 continue;
@@ -225,6 +229,18 @@ fn k_of(o: &Offer) -> usize {
 }
 
 #[test]
+fn the_cap_follows_its_rule() {
+    on_big_thread(|| {
+        let work_of = |(name, o): (&str, Option<Offer>)| {
+            let o = o.unwrap_or_else(|| panic!("{name}: the table has no representative"));
+            put(1 << 26, &mut Laws::default(), &o).unwrap_or_else(|e| panic!("{name}: {e:?}"))
+        };
+        let largest = accepted().map(work_of).max().expect("fifteen rows");
+        assert_eq!(MAX_LAW_WORK, (2 * largest).next_power_of_two(), "the largest law costs {largest}");
+    });
+}
+
+#[test]
 fn the_stage_b_laws_are_accepted_under_the_cap() {
     on_big_thread(|| {
         let mut laws = Laws::default();
@@ -256,8 +272,8 @@ fn a_shift_of_a_bare_variable_is_accepted_under_the_cap() {
             let o = offer(row).unwrap_or_else(|| panic!("{}: the table has no representative", row.name));
             let got = put(MAX_LAW_WORK, &mut laws, &o);
             println!("SHIFT_OF_A_VARIABLE {} = {}: {got:?}", o.sides.0, o.sides.1);
-            // A tenth of the cheapest acceptance with no bridge: the check converts nothing across a shift.
-            assert!(matches!(got, Ok(w) if w < 140_000), "{}: {got:?}", row.name);
+            // The cap is under a tenth of the cheapest acceptance with no bridge: the check converts nothing across a shift.
+            assert!(matches!(got, Ok(w) if w <= MAX_LAW_WORK), "{}: {got:?}", row.name);
         }
         assert_eq!(laws.iter().count(), 6);
     });

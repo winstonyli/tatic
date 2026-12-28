@@ -19,8 +19,8 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   with one lemma; a law with `add`, `sub` or `lt_u` replays seven or eight lemmas (12.7k to 20.2k work) and checks in 13.4k to
   2.0 M. The largest is the adder identity, `(add (xor x y) (shl (and x y) 1)) = (add x y)`, at 1,975,608; the
   literal 1 against the table's spelling of it costs 623k (`(add x 1) = (sub x -1)`) to 1.0 M
-  (`(add (xor x -1) 1) = (sub 0 x)`). The cap `MAX_LAW_WORK` is `1 << 22`: the rule is the larger of that floor and
-  the smallest power of two at least twice the largest of the eight. The prover's own work, outside the cap, is 54k
+  (`(add (xor x -1) 1) = (sub 0 x)`). The cap `MAX_LAW_WORK` was `1 << 22`: the rule was the larger of that floor and
+  the smallest power of two at least twice the largest of the eight (the last follow-up below drops the floor). The prover's own work, outside the cap, is 54k
   to 143k per law in a fresh job. A right shift of an operator's result is accepted (825,602); a shift of a bare
   variable is refused, a kernel type mismatch. (These are the costs before two of the follow-ups below: with
   church-bv's bridge of a shift's two spellings the adder identity checks in 27,695 and a shift of a bare variable
@@ -65,7 +65,7 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   (negation; the adder identity's 1 is a shift amount, which the table spells as `shl1`) still fired, at 1.0 M gate
   work.
 
-Eleven follow-ups the same day, the ninth and tenth built and the others each a probe, reverted after its run (the patches are
+Twelve follow-ups, eleven on 2026-12-27 and the twelfth on 2026-12-28, the ninth, tenth and twelfth built and the others each a probe, reverted after its run (the patches are
 `docs/runs/2026-12-27/patches/v17_call_cost_probe.patch`, `docs/runs/2026-12-27/patches/v17_loop_probe.patch`,
 `docs/runs/2026-12-27/patches/v17_census_probe.patch`, `docs/runs/2026-12-27/patches/v17_shift_bridge_spike.patch`,
 `docs/runs/2026-12-27/patches/v17_eta_long_spike.patch`,
@@ -141,7 +141,7 @@ what the kernel accepts, and the eleventh adds one test module to church-bv.
   included: `(add x x) = (shl x 1)`, `(add (shr_u x 1) 0) = (shr_u x 1)`, one of the census's three,
   `(add (add x x) (add x x)) = (shl (shl x 1) 1)`, and three with a shift under an operator, one of them over two
   variables. Those three cost less bridged than plain: 61,001 against 1,377,638, 80,376 against 2,915,536, and 72,174
-  where the plain proof ran past the probe's budget of 2^26 (the gate's cap is 2^22); the next follow-up says where
+  where the plain proof ran past the probe's budget of 2^26 (the gate's cap was 2^22); the next follow-up says where
   the plain cost goes. Not covered: a shift by a literal other than 1 or by a variable, which church-bv cannot
   spell, and three variables, not run for this bridge. Built since, inside church-bv: the ninth follow-up.
 - **A bridge with no lemma a shift is accepted on five of the six laws but is no cheaper than no bridge: the low
@@ -290,6 +290,15 @@ what the kernel accepts, and the eleventh adds one test module to church-bv.
   the dividers are made of, and every lemma about them is proved over it (`PARKED.md`, "A carry that selects"). The
   probe's first run (`2026-12-27-z4a`) stopped on an overflow in `crates/tatic-kernel/src/check.rs#term_sizes`,
   whose tree count now saturates.
+- **The cap is `1 << 17`, its rule with no floor and checked by a test** (run `2026-12-28-a3a`, 2026-12-28). With
+  every law of the cost run under 41k the floor `1 << 22` was about 100 times the largest, so a law could cost
+  that much more than any measured and still be accepted. The rule is now the smallest power of two at least twice the
+  largest work among the fifteen laws the gate's tests require accepted (the cost run's rows: the eight, the shift of
+  a result and the six shifts of a bare variable): two shifts under `sub` at 40,373 (run `2026-12-27-z3f`) gives 131,072. The test
+  `the_cap_follows_its_rule` (`crates/tatic/src/gate/law/tests.rs`) measures the fifteen and fails when the constant
+  is not the rule's value, that is once the largest leaves 32,769 to 65,536. tatic's library tests
+  pass under it (466), the proposer's 13 offers all accepted (the largest 27,695 in run `2026-12-27-z3f`). The census's six laws were measured
+  at up to 74,249 before the closed-term rewrite and are under the cap at those costs; the census was not rerun.
 
 The verdict: a gain in wasm instructions on a corpus of identities, on half of whose shrinking routines the compiler
 behind the wasm already emits the same or no larger code, and a step on one of the 40 census terms, itself a
