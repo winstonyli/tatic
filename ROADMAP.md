@@ -31,8 +31,8 @@ Every milestone serves at least one of these; work that serves none needs a stat
 Goals 1 and 2 meet in compiled hot transformations with learned compilations. That is not a milestone yet: the mined
 rules find no work in the JIT's programs (`PARKED.md`, "Compile hot transformations", with its trigger; results in
 `docs/tier-cycle/`, "Other ways to join the JIT and the loop"). v0.16 was the first half of that trigger (the
-operators and a named workload); v0.17 below puts the one learned part that measured a gain, the class table, to work
-on that workload.
+operators and a named workload); v0.17 put the one learned part that measured a gain, the class table, to work
+on that workload, in tests only; v0.18 below decides whether that step ships or goes.
 
 ## Milestones
 
@@ -40,16 +40,15 @@ Finished milestones are the tag messages (`git tag -n99`). What showed each of v
 and findings, is in this file's history: `git show 62cdcc4:ROADMAP.md`. Goal 3 is held (above), so the next milestone
 serves goal 1 or 2.
 
-- v0.17 **Class table step** - The specialiser rewrites a subterm to its class's representative from the learned class
-  table, where that is smaller, as a checked step, and the 25 Hacker's Delight routines of `docs/corpora/hd-own/cases.txt` measure what it
-  saves.
-    - Done when: with the step on, each of the 25 still installs on the gate's `Accepted`, a wrong table entry is
-      rejected, and the routines' instruction counts with and without the step are recorded (a gain or its absence is
-      the finding).
-    - Chosen 2026-12-26, when v0.16 was tagged; the candidates it was chosen over: `docs/tier-cycle/`,
-      "Status against the goals and the vision (2026-12-26)" ("The milestone after v0.15"). It needs a width-64 proof of
-      each table step; the nearest evidence was a reverted probe that proved mined rules at width 64 (`PARKED.md`, "Compile hot transformations, with learned
-      compilations (lowering rules mined by target cost)"), then the probes of 2026-12-26 (`docs/runs/2026-12-26/v17_table_steps_by_width.tsv`,
-      `docs/runs/2026-12-26/v17_row_statement_spikes.txt`, `docs/runs/2026-12-26/v17_pattern_law_by_beta.txt`).
-    - Measured 2026-12-27, in tests only (`PARKED.md`, "A shared laws crate, and the table step outside tests"), not yet tagged: all 25 install on `Accepted` with the step on, a lying table yields no law (`crates/tatic/src/testing/law_proposer.rs`, `a_lying_table_yields_no_law`), and the entries'
-      wasm instructions fall from 177 to 133 on 10 routines; the machine code falls 6% (502 to 472 bytes), a call through the engine does not change measurably, six routines inlined in a compiled loop take 29% to 52% less time an iteration, and one of the 40 census terms takes a step, a chain of doublings, since church-bv bridges a shift's two spellings (`docs/tier-cycle/`, "The class table step (2026-12-27)").
+- v0.18 **Step ships or goes** - The class table step either runs in the shipped engine, its laws proved by a laws
+  crate, or is deleted, decided by a workload of compositions of the 25 Hacker's Delight routines of
+  `docs/corpora/hd-own/cases.txt`.
+    - Done when: the compositions on which an accepted law fires across the seam of two routines are counted and
+      recorded, and then either the shipped engine fills a `Laws` and takes the step, with each composition still
+      installing on the gate's `Accepted`, or the step and what only it uses are deleted and the finding says why.
+    - Chosen 2026-12-28, when v0.17 was tagged, over three candidates left from 2026-12-26 (a test that mines an
+      operator, the gate's own proofs as the consumer of learned laws, a nested `rec`'s own name as a value:
+      `docs/tier-cycle/`, "Status against the goals and the vision (2026-12-26)", "The milestone after v0.15"). v0.17
+      left the step in tests only, and this milestone puts to a count the trigger of its parked entry (`PARKED.md`, "A shared
+      laws crate, and the table step outside tests"); what v0.17 measured: `docs/tier-cycle/`, "The class table step
+      (2026-12-27)".
