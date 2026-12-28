@@ -600,20 +600,21 @@ pub fn check(ctx: &Ctx, e: &Expr, expected: &Expr) -> Result<(), String> {
     check_in(&Globals::new(), ctx, e, expected)
 }
 
-/// (distinct nodes, nodes counted once per occurrence) in `e`.
+/// (distinct nodes, nodes counted once per occurrence) in `e`; the second saturates, since a shared term's tree can
+/// pass any integer.
 pub fn term_sizes(e: &Expr) -> (usize, u128) {
     fn go(e: &Expr, seen: &mut HashMap<u64, u128>) -> u128 {
         let mut n = 1u128;
         e.node().for_kids(|p, _| {
             let k = node_key(p);
-            n += match seen.get(&k) {
+            n = n.saturating_add(match seen.get(&k) {
                 Some(&t) => t,
                 None => {
                     let t = grow(|| go(p, seen));
                     seen.insert(k, t);
                     t
                 }
-            };
+            });
         });
         n
     }
