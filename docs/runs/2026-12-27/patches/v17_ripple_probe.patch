@@ -1,0 +1,119 @@
+diff --git a/crates/church-bv/src/lib.rs b/crates/church-bv/src/lib.rs
+index bb9733a7..ea73dac1 100644
+--- a/crates/church-bv/src/lib.rs
++++ b/crates/church-bv/src/lib.rs
+@@ -16,6 +16,8 @@ mod corpus;
+ mod driver;
+ #[cfg(test)]
+ mod encoding_scaling;
++#[cfg(test)]
++mod ripple_probe;
+ pub mod entry;
+ mod host;
+ mod held_lt;
+diff --git a/crates/church-bv/src/ripple_probe.rs b/crates/church-bv/src/ripple_probe.rs
+new file mode 100644
+index 00000000..489f2c8b
+--- /dev/null
++++ b/crates/church-bv/src/ripple_probe.rs
+@@ -0,0 +1,100 @@
++//! Probe (2026-12-27): why a ripple chain whose operand is spelt two ways converts for quadratic work. It compares
++//! the stock carry, `or(and(a, b), and(c, x))`, with a carry that selects (`x ? c : a`), on symbolic bits at widths
++//! 8 to 64: the nodes of each normal form, the work to reach it, and the work of the conversion between an operand of
++//! bare bits and one of eta-expanded bits. Ignored, run by name.
++use tatic_kernel::{app2, app3, def_eq, lam, normalize, scoped, sort, term_sizes, var, work, Expr};
++use tatic_wasm::encoding::{apps, bool0, bv_ty, church_tuple, constant, eta_bit, f, karrow, lit, low_bits, ripple_carry, xor};
++
++/// `\x p q. \C t f. x C (p C t f) (q C t f)`: `p` where `x`, else `q`, each applied to the caller's own `t` and `f`.
++fn select() -> Expr {
++    constant(|| {
++        // x=5 p=4 q=3 C=2 t=1 f=0
++        let on = |v: u32| app3(var(v), var(2), var(1), var(0));
++        let body = app3(var(5), var(2), on(4), on(3));
++        lam(bool0(), lam(bool0(), lam(bool0(), lam(sort(0), lam(var(0), lam(var(1), body))))))
++    })
++}
++
++/// `tatic_wasm::encoding::ripple` with the carry of one position given by `carry(a, b, c, x)`.
++fn ripple_with(n: usize, carry_of: &dyn Fn(Expr, Expr, Expr, Expr) -> Expr) -> Expr {
++    let d = 4 + 2 * n;
++    let v = |pos: usize| var((d - 1 - pos) as u32);
++    let (k, ai, bi) = (v(3), |i: usize| v(4 + i), |i: usize| v(4 + n + i));
++    let (mut carry, mut sums) = (f(), Vec::new());
++    for i in 0..n {
++        let x = xor(ai(i), bi(i));
++        sums.push(xor(x, carry));
++        carry = carry_of(ai(i), bi(i), carry, x);
++    }
++    let body = (0..n).fold(apps(k, sums), |b, _| lam(bool0(), b));
++    let inner = (0..n).fold(app2(var(n as u32 + 2), var(n as u32 + 1), body), |b, _| lam(bool0(), b));
++    lam(bv_ty(n), lam(bv_ty(n), lam(sort(1), lam(karrow(n), app2(var(3), var(1), inner)))))
++}
++
++/// `(add, sub)` of one arm.
++fn arm(n: usize, selecting: bool) -> (Expr, Expr) {
++    if selecting {
++        // a carry: `c` where the bits differ, else `a`; a borrow: `b` where they differ, else `c`
++        (ripple_with(n, &|a, _, c, x| app3(select(), x, c, a)), ripple_with(n, &|_, b, c, x| app3(select(), x, b, c)))
++    } else {
++        (ripple_with(n, &|a, b, c, x| ripple_carry(false, a, b, c, x)), ripple_with(n, &|a, b, c, x| ripple_carry(true, a, b, c, x)))
++    }
++}
++
++fn on_big(f: impl FnOnce() + Send + 'static) {
++    std::thread::Builder::new().stack_size(tatic_kernel::CHECK_STACK).spawn(f).unwrap().join().unwrap()
++}
++
++/// `(nodes of a's normal form, work to normalise a, work of def_eq(a, b))`, each in a region of its own.
++fn measure(a: &Expr, b: &Expr) -> (usize, u64, u64) {
++    let (nodes, wn) = scoped(|| {
++        let w0 = work();
++        let nf = normalize(a);
++        (term_sizes(&nf).0, work() - w0)
++    });
++    let wc = scoped(|| {
++        let w0 = work();
++        assert!(def_eq(a, b), "the two spellings are one function");
++        work() - w0
++    });
++    (nodes, wn, wc)
++}
++
++#[test]
++#[ignore]
++fn ripple_carry_shapes() {
++    on_big(|| {
++        // Both arms are the stock functions: on closed words they compute the same sums and differences.
++        for selecting in [false, true] {
++            let (add, sub) = arm(8, selecting);
++            let m = low_bits(8);
++            for (a, b) in [(0u128, 0u128), (1, 255), (170, 85), (200, 100), (37, 219), (255, 255), (128, 127)] {
++                assert!(scoped(|| def_eq(&app2(add, lit(8, a), lit(8, b)), &lit(8, (a + b) & m))), "add {a} {b}");
++                assert!(scoped(|| def_eq(&app2(sub, lit(8, a), lit(8, b)), &lit(8, a.wrapping_sub(b) & m))), "sub {a} {b}");
++            }
++        }
++        for n in [8usize, 16, 32, 64] {
++            for selecting in [false, true] {
++                let name = if selecting { "select" } else { "stock" };
++                let (add, sub) = arm(n, selecting);
++                // one stage: the operation of (x shifted left by one, x), over x's n bits
++                let bit = |i: usize| var((n - 1 - i) as u32);
++                let x = church_tuple(&(0..n).map(bit).collect::<Vec<_>>());
++                let shifted = |eta: bool| church_tuple(&(0..n).map(|i| if i == 0 { f() } else if eta { eta_bit(&bit(i - 1)) } else { bit(i - 1) }).collect::<Vec<_>>());
++                let over = |k: usize, body: Expr| (0..k).fold(body, |b, _| lam(bool0(), b));
++                for (op, circ) in [("add", add), ("sub", sub)] {
++                    let (bare, eta) = (over(n, app2(circ, shifted(false), x)), over(n, app2(circ, shifted(true), x)));
++                    let (nodes, wn, wc) = measure(&bare, &eta);
++                    println!("RIPPLE\tone\t{name}\t{op}\t{n}\t{nodes}\t{wn}\t{wc}");
++                }
++                // two stages: sub(add(x shifted, y), x), over x's and y's bits
++                let bit = |v: usize, i: usize| var((2 * n - 1 - (v * n + i)) as u32);
++                let (x, y) = (church_tuple(&(0..n).map(|i| bit(0, i)).collect::<Vec<_>>()), church_tuple(&(0..n).map(|i| bit(1, i)).collect::<Vec<_>>()));
++                let shifted = |eta: bool| church_tuple(&(0..n).map(|i| if i == 0 { f() } else if eta { eta_bit(&bit(0, i - 1)) } else { bit(0, i - 1) }).collect::<Vec<_>>());
++                let law = |s: Expr| over(2 * n, app2(sub, app2(add, s, y), x));
++                let (nodes, wn, wc) = measure(&law(shifted(false)), &law(shifted(true)));
++                println!("RIPPLE\ttwo\t{name}\tsub of add\t{n}\t{nodes}\t{wn}\t{wc}");
++            }
++        }
++    });
++}

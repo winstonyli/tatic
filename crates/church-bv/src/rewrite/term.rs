@@ -202,6 +202,10 @@ impl Term {
     pub fn has_var(&self, v: usize) -> bool {
         v < 64 && self.0.vars >> v & 1 == 1
     }
+    /// Whether no variable occurs in the term.
+    pub fn closed(&self) -> bool {
+        self.0.vars == 0
+    }
     /// The largest variable index, 0 when there is none.
     pub fn max_var(&self) -> usize {
         63usize.saturating_sub(self.0.vars.leading_zeros() as usize)
@@ -431,13 +435,11 @@ impl Term {
             Node::Op(o, a, b) => app2(ops[o], a.eval(ops, n, vals), b.eval(ops, n, vals)),
         }
     }
-    /// The value on the width-`n` operands `vals`, in plain integers (a cheap screen for false laws).
-    #[cfg(test)]
+    /// The value on the width-`n` operands `vals`, in plain integers.
     pub fn interp(&self, n: usize, vals: &[u128]) -> u128 {
         self.interp_in(low_bits(n), vals)
     }
     /// `interp` under `mask`.
-    #[cfg(test)]
     fn interp_in(&self, mask: u128, vals: &[u128]) -> u128 {
         match *self.node() {
             Node::V(i) => vals[i],

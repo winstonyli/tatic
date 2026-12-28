@@ -1,0 +1,26 @@
+# Run 2026-12-27-z4b (commit 04e4201e plus an earlier uncommitted variant of the closed-term rewrite, which the probe does not reach, the saturating term_sizes and docs/runs/2026-12-27/patches/v17_ripple_probe.patch): a ripple chain on symbolic bits, the stock carry or(and(a, b), and(c, x)) against a carry that selects (x ? c : a; a borrow x ? b : c).
+# Columns: RIPPLE, stages (one: op(x shifted left by one, x); two: sub(add(x shifted, y), x)), carry, operation, width, distinct nodes of the normal form (operand of bare bits), kernel work to normalise it, kernel work of def_eq between the bare-bit and the eta-expanded-bit operand.
+RIPPLE	one	stock	add	8	391	4109	8161
+RIPPLE	one	stock	sub	8	468	6690	13183
+RIPPLE	two	stock	sub of add	8	2704	35258	70342
+RIPPLE	one	select	add	8	202	1549	2933
+RIPPLE	one	select	sub	8	208	1553	2754
+RIPPLE	two	select	sub of add	8	1208	10280	19621
+RIPPLE	one	stock	add	16	1767	17917	36737
+RIPPLE	one	stock	sub	16	1940	29362	59271
+RIPPLE	two	stock	sub of add	16	31816	338538	691878
+RIPPLE	one	select	add	16	426	3213	6453
+RIPPLE	one	select	sub	16	432	3209	6066
+RIPPLE	two	select	sub of add	16	5424	41800	85005
+RIPPLE	one	stock	add	32	7591	75485	156097
+RIPPLE	one	stock	sub	32	7956	123474	250903
+RIPPLE	two	stock	sub of add	32	315832	3055690	6280678
+RIPPLE	one	select	add	32	874	6541	13493
+RIPPLE	one	select	sub	32	880	6521	12690
+RIPPLE	two	select	sub of add	32	23072	169352	351709
+RIPPLE	one	stock	add	64	31527	310429	643649
+RIPPLE	one	stock	sub	64	32276	506770	1031991
+RIPPLE	two	stock	sub of add	64	2819224	26107402	53764710
+RIPPLE	one	select	add	64	1770	13197	27573
+RIPPLE	one	select	sub	64	1776	13145	25938
+RIPPLE	two	select	sub of add	64	95232	682504	1428861

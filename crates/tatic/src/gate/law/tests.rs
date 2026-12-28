@@ -264,6 +264,21 @@ fn a_shift_of_a_bare_variable_is_accepted_under_the_cap() {
 }
 
 #[test]
+fn a_literal_church_bv_has_no_leaf_for_is_accepted_cheaply() {
+    on_big_thread(|| {
+        let mut laws = Laws::default();
+        for row in &MUST_ACCEPT[1..3] {
+            let o = offer(row).unwrap_or_else(|| panic!("{}: the table has no representative", row.name));
+            let got = put(MAX_LAW_WORK, &mut laws, &o);
+            println!("LITERAL {} = {}: {got:?}", o.sides.0, o.sides.1);
+            // Under a sixth of the cheaper acceptance when the check computed the literal 1 under the adder (632,660).
+            assert!(matches!(got, Ok(w) if w < 100_000), "{}: {got:?}", row.name);
+        }
+        assert_eq!(laws.iter().count(), 2);
+    });
+}
+
+#[test]
 fn the_gate_refuses_what_the_church_prover_cannot_back() {
     on_big_thread(|| {
         let mut laws = Laws::default();

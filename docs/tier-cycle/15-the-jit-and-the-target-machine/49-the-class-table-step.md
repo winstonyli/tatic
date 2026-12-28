@@ -22,16 +22,17 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   (`(add (xor x -1) 1) = (sub 0 x)`). The cap `MAX_LAW_WORK` is `1 << 22`: the rule is the larger of that floor and
   the smallest power of two at least twice the largest of the eight. The prover's own work, outside the cap, is 54k
   to 143k per law in a fresh job. A right shift of an operator's result is accepted (825,602); a shift of a bare
-  variable is refused, a kernel type mismatch. (These are the costs before church-bv bridged a shift's two
-  spellings: with the bridge, the last follow-up below, the adder identity checks in 27,695, the largest is the
-  second literal law, and a shift of a bare variable is accepted.)
+  variable is refused, a kernel type mismatch. (These are the costs before two of the follow-ups below: with
+  church-bv's bridge of a shift's two spellings the adder identity checks in 27,695 and a shift of a bare variable
+  is accepted, and with a closed term rewritten to its literal the two literal laws check in 21,010 and 21,365.)
 - **The measurement** (run `2026-12-27-v17-measure`, `docs/runs/2026-12-27/v17_class_table_step.tsv`; the test is
   `the_hd_routines_with_and_without_the_table_step` of `crates/tatic/src/jit/hd_corpus_tests.rs`). A test-side
   proposer (`crates/tatic/src/testing/law_proposer.rs`) reads what the specialiser leaves of each routine, asks the
   table for each operator subterm's representative and offers the gate each smaller pair. It made 13 offers and the
   gate accepted all 13, for 3,118,769 kernel work in all, of which the adder identity and the negation law
   (`(add (xor x -1) 1) = (sub 0 x)`) are 96%; the other eleven cost 4,043 to 23,356 each (1,180,197 in all since
-  the bridge of the last follow-up, the negation law 86% of it). The 25 routines were then
+  the shift bridge, the negation law 86% of it, and 182,731 since a closed term is rewritten to its literal;
+  both are follow-ups below). The 25 routines were then
   installed twice, with no laws and with the 13. In both arms every routine installs on the gate's `Accepted` and
   answers as the interpreter does on every tuple of edge words.
 - **The result: the entries' instructions fall from 177 to 133 (25% fewer), on 10 of the 25 routines.**
@@ -64,15 +65,16 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   (negation; the adder identity's 1 is a shift amount, which the table spells as `shl1`) still fired, at 1.0 M gate
   work.
 
-Nine follow-ups the same day, the first eight each a probe, reverted after its run, the ninth built (the patches are
+Eleven follow-ups the same day, the ninth and tenth built and the others each a probe, reverted after its run (the patches are
 `docs/runs/2026-12-27/patches/v17_call_cost_probe.patch`, `docs/runs/2026-12-27/patches/v17_loop_probe.patch`,
 `docs/runs/2026-12-27/patches/v17_census_probe.patch`, `docs/runs/2026-12-27/patches/v17_shift_bridge_spike.patch`,
 `docs/runs/2026-12-27/patches/v17_eta_long_spike.patch`,
-`docs/runs/2026-12-27/patches/v17_one_shift_spike.patch` and
-`docs/runs/2026-12-27/patches/v17_prover_cost_split_probe.patch`). The first six are in the test harness alone, and
-the first three load the 13 laws from the rows above without proving them again; the seventh changes church-bv, and
+`docs/runs/2026-12-27/patches/v17_one_shift_spike.patch`,
+`docs/runs/2026-12-27/patches/v17_prover_cost_split_probe.patch` and, for the eleventh,
+`docs/runs/2026-12-27/patches/v17_ripple_probe.patch`). The first six are in the test harness alone, and
+the first three load the 13 laws from the rows above without proving them again; the seventh changes church-bv,
 the eighth adds counters and a recorder to church-bv and the kernel on top of the seventh, with no change to
-what the kernel accepts.
+what the kernel accepts, and the eleventh adds one test module to church-bv.
 
 - **The machine code falls from 502 to 472 bytes (6%), on 5 routines; on the other 5 whose wasm shrinks the compiler
   had the gain already** (run `2026-12-27-n1-native`, `docs/runs/2026-12-27/v17_native_bytes.tsv`; Cranelift in
@@ -110,7 +112,7 @@ what the kernel accepts.
   figures. The loop carries `acc` from one iteration to the next, so this is the latency of the chain, on one
   starting word, on a machine 91% loaded by other work, launched without the timing lease: the control spread is
   the tolerance. No instruction count was taken.
-- **The census terms take no step (before the bridge of the last follow-up; one does since)** (run `2026-12-27-n2-census`, `docs/runs/2026-12-27/v17_census_probe.txt`): the
+- **The census terms take no step (before the bridge of the ninth follow-up; one does since)** (run `2026-12-27-n2-census`, `docs/runs/2026-12-27/v17_census_probe.txt`): the
   proposer on the 40 closed census terms (the gate's baseline fixture: factorial, fib, gcd, the closure and arity
   cases). One built term, a balanced sum of 4,096 literals, holds 4,095 of the 4,193 operator nodes the specialiser
   leaves; the other 39 hold 98, of which the proposer can spell 47 (operators the table has, at least one variable
@@ -141,7 +143,7 @@ what the kernel accepts.
   variables. Those three cost less bridged than plain: 61,001 against 1,377,638, 80,376 against 2,915,536, and 72,174
   where the plain proof ran past the probe's budget of 2^26 (the gate's cap is 2^22); the next follow-up says where
   the plain cost goes. Not covered: a shift by a literal other than 1 or by a variable, which church-bv cannot
-  spell, and three variables, not run for this bridge. Built since, inside church-bv: the last follow-up.
+  spell, and three variables, not run for this bridge. Built since, inside church-bv: the ninth follow-up.
 - **A bridge with no lemma a shift is accepted on five of the six laws but is no cheaper than no bridge: the low
   cost seems to come from the rewrite at each shift** (runs `2026-12-27-el1` to `2026-12-27-el4`, `docs/runs/2026-12-27/v17_eta_long_spike.txt`). The
   shape tried: two lemmas a width, `Pi x. GoodBv x -> Id(x, eta-long x)`, where the eta-long word has every bit
@@ -195,7 +197,7 @@ what the kernel accepts.
   spellings differ at the shifted bits: about quadratic in the width for one chain, a little worse than cubic for
   two** (runs
   `2026-12-27-w2b`, `2026-12-27-w2c`, `2026-12-27-w2f`, `2026-12-27-w2g`,
-  `docs/runs/2026-12-27/v17_prover_cost_split.txt`). For the five laws of the last follow-up with a shift under
+  `docs/runs/2026-12-27/v17_prover_cost_split.txt`). For the five laws of the follow-up before this one with a shift under
   arithmetic (the arm is in each printed line, not in the run's record), finding the plan costs no kernel work and
   building the proof terms costs the same in both spellings (18,208 for `(sub (shl x 1) x)`); of the seven to nine
   lemmas a law builds, each once and none from a cache, all but the
@@ -237,7 +239,7 @@ what the kernel accepts.
   `(add (shr_u (xor x y) 1) 0)` 825,602 to 26,396. The prover's work rises by the lemma, about 54k a law with a
   shift (the adder identity 143,287 to 197,330). The two laws that spell the literal 1 as a shift of -1 pay
   the lemma for nothing, since a closed word converts either way: 623,386 to 632,660 and 1,009,487 to 1,018,831 at
-  the gate, the second now the largest of the must-accept set, so the cap's rule still gives its floor, `1 << 22`.
+  the gate, the second then the largest of the must-accept set (the next follow-up removes that cost), so the cap's rule still gave its floor, `1 << 22`.
   The five laws with no shift are unchanged at the gate (4,043 to 14,974; the prover's work on three of them is 64
   to 128 higher, 64 a literal leaf: inferred, the walk that looks for a shift builds each literal's witness again). Both suites pass (church-bv 223, tatic 464), and the
   proposer on the 25 routines still has 13 offers, all accepted, the entries' instructions 177 to 133 as before,
@@ -246,18 +248,59 @@ what the kernel accepts.
   now laws (35,802, 52,899 and 74,249) and, with them, three further pairs over the shifts they leave (46,497,
   67,691 and 63,961): 7 offers and 6 laws where there were 4 and 0, and `doubling_d4` takes three table steps, its
   tree 32 to 10. The other 39 terms are as before, and the fourth earlier candidate still runs over the cap.
+- **A closed term rewritten to its literal: the two laws with the literal 1 check in 21,010 and 21,365, and the 13
+  laws cost 182,731 in all** (runs `2026-12-27-z3e`, `2026-12-27-z3f`;
+  `docs/runs/2026-12-27/v17_law_costs_closed.txt`). church-bv has leaves for 0 and -1 alone, so the proposer spells
+  the literal 1 as `xor(-1, shl1(-1, 0))` while the gate's statement holds the literal; the check computed the one
+  from the other under the adder that consumes it, for 0.6 M and 1.0 M (by inference the conversion under a ripple
+  chain of the next follow-up: the dear part was not taken apart for these two laws).
+  `crates/church-bv/src/class_laws.rs#spelt` now gives an operator term with no variable the literal of its value
+  as its rows' spelling, the proof the literal's reflexivity, and congruence carries that equation under the
+  consumer as it carries a shift's. At the gate `(add x 1) = (sub x -1)` falls from 632,660 to 21,010 and
+  `(add (xor x -1) 1) = (sub 0 x)` from 1,018,831 to 21,365 (21,362 among the 13 laws); the prover's work on the two
+  falls as well, 177,640 to 124,149 and 180,948 to 127,457, and each cites seven lemmas where it cited eight, the
+  shift bridge no longer among them. The other thirteen rows of the cost run are unchanged, at the gate and in the
+  prover. With a lemma `Id(term, literal)` of the term's own in place of the bare reflexivity the two laws checked
+  in 22,542 and 22,897 (run `2026-12-27-z3c`, nine lemmas a law), so the lemma was
+  cut. The largest law the stage must accept is the adder identity again, 27,695, so the cap's rule gives its
+  floor, `1 << 22`, about 150 times that. The suites pass (church-bv 224, tatic 465, the kernel 98); the proposer
+  still has 13 offers, all accepted, and the entries' instructions go 177 to 133.
+- **Why a ripple chain converts for quadratic work: its normal form is that large, and the carry's form sets the
+  order** (run `2026-12-27-z4b`, `docs/runs/2026-12-27/v17_ripple_probe.txt`,
+  `docs/runs/2026-12-27/patches/v17_ripple_probe.patch`). The kernel's comparison
+  (`crates/tatic-kernel/src/reduce.rs#conv`) reduces both sides to weak head normal form and descends, remembering
+  the node pairs it has shown equal, so where two spellings differ it walks both normal forms once. On symbolic bits
+  the normal form of `add` of a word shifted left by one and the word has 391, 1,767, 7,591 and 31,527 distinct nodes
+  at widths 8, 16, 32 and 64 (4.2 to 4.5 times a doubling); normalising it costs 4,109 to 310,429 work, and the
+  conversion between an operand of bare bits and one of eta-expanded bits 8,161 to 643,649. `sub` of an `add` has
+  2,704 to 2,819,224 nodes (8.9 to 11.8 times a doubling) and converts for 70,342 to 53,764,710. These are the
+  conversions of the follow-up on the row spelling above, and in every row of the probe the conversion is 13 to 32
+  work a node of the normal form. The size comes from the carry, `or(and(a, b), and(c, x))`
+  (`crates/tatic-wasm/src/encoding/gates.rs#ripple_carry`). A Church boolean is applied to two continuations, and
+  this carry hands the carry below it a continuation that holds `x` applied to the caller's, so each sum bit applies
+  the whole chain below it to continuations of its own and shares none of it with the next bit (read from the terms;
+  the node count is the measurement). A carry that selects, `x ? c : a` (a borrow `x ? b : c`), computes the same
+  words (checked on seven pairs at width 8 against the literals) and hands the carry below it the caller's two
+  continuations unchanged. Its normal form has 202, 426, 874 and 1,770 nodes (2.0 to 2.1 times a doubling) and
+  converts for 2,933 to 27,573 (`add`), 23 times less than the stock carry at width 64 (40 times for `sub`, 25,938 against
+  1,031,991). Under a second chain it has 1,208 to 95,232 nodes (4.1 to 4.5 times a doubling; inferred, the second
+  chain's continuations differ from bit to bit) and converts for 1,428,861 against 53,764,710, 38 times less. So the
+  cost is not a gap in the comparison's memo, and a selecting carry lowers it by one power of the width: to linear
+  for one chain, to quadratic for a chain of chains. Not built: the carry is the circuit `add`, `sub`, `lt_u` and
+  the dividers are made of, and every lemma about them is proved over it (`PARKED.md`, "A carry that selects"). The
+  probe's first run (`2026-12-27-z4a`) stopped on an overflow in `crates/tatic-kernel/src/check.rs#term_sizes`,
+  whose tree count now saturates.
 
 The verdict: a gain in wasm instructions on a corpus of identities, on half of whose shrinking routines the compiler
 behind the wasm already emits the same or no larger code, and a step on one of the 40 census terms, itself a
 chain of doublings. The class table
-recognises a textbook identity whole, through a step whose every law the kernel checked at width 64 for about 1.2 M
-work in total (3.1 M before the shift bridge), with no routine lost. Called once through the engine a routine is not measurably cheaper; inlined in
+recognises a textbook identity whole, through a step whose every law the kernel checked at width 64 for about 0.18 M
+work in total (3.1 M before the shift bridge, 1.2 M before a closed term was rewritten to its literal), with no routine lost. Called once through the engine a routine is not measurably cheaper; inlined in
 a compiled loop, the six routines whose machine code shrinks there take 29% to 52% less time an iteration. Whether
 that is
 worth a shipped `Laws` is the parked entry's question (`PARKED.md`, "A shared laws crate, and the table step outside
 tests"); the step stays in tests, by the owner's decision of 2026-12-27.
 
 Left open: a program whose hot loop holds such an identity and was not written as one (the loops above are the
-identities themselves, and the one census term that moves is a chain of doublings); the literal 1 spelt other
-than as a shift of -1, which is what the two dearest laws left pay for; and what the
+identities themselves, and the one census term that moves is a chain of doublings); and what the
 innermost-first search costs on larger terms (it walks the whole term each turn), which matters only if laws ship.
