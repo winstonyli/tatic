@@ -1,0 +1,536 @@
+diff --git a/crates/church-bv/src/machine.rs b/crates/church-bv/src/machine.rs
+index 8ba870a7..15fa4497 100644
+--- a/crates/church-bv/src/machine.rs
++++ b/crates/church-bv/src/machine.rs
+@@ -451,7 +451,10 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
+     let absurd = (sp.guarded(0) || sp.guarded(1)).then(|| shared_lemma(job, "tree|absurd".into(), |_| absurd()).0);
+     // a side that is a variable under shifts outputs the eta-expansion of the statement's bit: bound only for such a side
+     let terms = [t1, t2];
+-    let eta = (lag > 0 && terms.iter().any(|t| bare_bit(t, n, 0).is_some())).then(|| shared_lemma(job, "tree|eta".into(), |_| eta_lemma()).0);
++    // T2 SPIKE: where the operators pass bare bits (today) a lagged side's `and(true, x)` is `eta x` against the statement's `x`;
++    // where they pass eta bits, a shifted variable needs the lemma in the other direction when the machine passes `x` itself (no lag)
++    let wants = |t: &Term| bare_bit(t, n, 0).is_some() && if !eta_shift(n) || lag > 0 { lag > 0 && (!eta_shift(n) || !matches!(*t.node(), Node::Op(..))) } else { matches!(*t.node(), Node::Op(..)) };
++    let eta = terms.iter().any(|t| wants(t)).then(|| shared_lemma(job, "tree|eta".into(), |_| eta_lemma()).0);
+     // lemmas Id(F_j, G_j(operand bits, phi(carries))), shared across conjectures: keyed on the side machine, the
+     // encoding tables and the lemma; a guarded side's preservation lemma (slot m + 1) on the machine and inputs alone (u1)
+     let lemmas: Vec<Vec<Expr>> = (0..2)
+@@ -491,12 +494,21 @@ fn tree_proof(job: &mut Job, n: usize, k: usize, t1: &Term, t2: &Term, enc: &Enc
+                 // `x = eta x` by `GoodBool x`, where `eta x` converts to a bare side's output `and(true, x)`
+                 if let Some(eta) = eta {
+                     for side in 0..2 {
+-                        if let Some(Some((v, j))) = bare_bit(terms[side], n, i - first) {
++                        if let (true, Some(Some((v, j)))) = (wants(terms[side]), bare_bit(terms[side], n, i - first)) {
+                             let (x, bl) = (bits(v, j), bool0());
+                             let h = app2(eta, x, goods(v, j));
+-                            (p, l, r) = match side {
+-                                0 => (trans_proof(&bl, &x, &l, &r, h, p), x, r),
+-                                _ => (trans_proof(&bl, &l, &r, &x, p, sym(&bl, &x, &r, h)), l, x),
++                            (p, l, r) = if lag > 0 {
++                                match side {
++                                    0 => (trans_proof(&bl, &x, &l, &r, h, p), x, r),
++                                    _ => (trans_proof(&bl, &l, &r, &x, p, sym(&bl, &x, &r, h)), l, x),
++                                }
++                            } else {
++                                // the machine's output is `x`; the statement's bit is `eta x`
++                                let ex = eta_bit(&x);
++                                match side {
++                                    0 => (trans_proof(&bl, &ex, &l, &r, sym(&bl, &x, &ex, h), p), ex, r),
++                                    _ => (trans_proof(&bl, &l, &r, &ex, p, h), l, ex),
++                                }
+                             };
+                         }
+                     }
+@@ -561,10 +573,16 @@ pub fn pool_conjectures(pool: impl IntoIterator<Item = (usize, Term)>, n: usize,
+ // equality is case analysis over the (variable, source position) bits it reads.
+ 
+ /// `x << k` (`left`) or `x >> k` as a vector operation: output bit `i` is input bit `i - k` (or `i + k`), else false.
++#[cfg(test)]
+ pub fn shift_bv(n: usize, k: usize, left: bool) -> Expr {
++    shift_bv_with(n, k, left, false)
++}
++
++/// `shift_bv`, passing each bit eta-expanded when `eta` (T2 SPIKE).
++pub fn shift_bv_with(n: usize, k: usize, left: bool, eta: bool) -> Expr {
+     let d = 3 + n; // depth at the innermost body: a C kk a0..
+     let v = |pos: usize| var((d - 1 - pos) as u32);
+-    let outs: Vec<Expr> = (0..n).map(|i| shift_src(n, k, left, i).map_or_else(f, |j| v(3 + j))).collect();
++    let outs: Vec<Expr> = (0..n).map(|i| shift_src(n, k, left, i).map_or_else(f, |j| if eta { eta_bit(&v(3 + j)) } else { v(3 + j) })).collect();
+     let mut body = apps(v(2), outs);
+     for _ in 0..n {
+         body = lam(bool0(), body);
+@@ -613,9 +631,9 @@ impl PosTerm for Term {
+             Node::V(v) => bit(v, i),
+             Node::Zero => f(),
+             Node::Ones => t(),
+-            Node::Op(SHL1, a, _) => i.checked_sub(1).map_or_else(f, |j| a.pos_bit(n, j, bit)),
++            Node::Op(SHL1, a, _) => i.checked_sub(1).map_or_else(f, |j| shifted_bit(n, &a.pos_bit(n, j, bit))),
+             Node::Op(SHR1, a, _) => {
+-                if i + 1 < n { a.pos_bit(n, i + 1, bit) } else { f() }
++                if i + 1 < n { shifted_bit(n, &a.pos_bit(n, i + 1, bit)) } else { f() }
+             }
+             Node::Op(o, a, b) => match OP_INFO[o].truth {
+                 Some(tt) => gate_app(tt, a.pos_bit(n, i, bit), b.pos_bit(n, i, bit)),
+diff --git a/crates/church-bv/src/rewrite/term.rs b/crates/church-bv/src/rewrite/term.rs
+index a9ae25db..19587ab9 100644
+--- a/crates/church-bv/src/rewrite/term.rs
++++ b/crates/church-bv/src/rewrite/term.rs
+@@ -359,27 +359,70 @@ pub fn commutes(o: usize) -> bool {
+ pub fn associates(o: usize) -> bool {
+     OP_PROPS[o].1
+ }
++/// T2 SPIKE: how the two shift operators spell their output bits, from `T2SHIFT` (`row`, `eta`; else today's rewiring).
++#[derive(Clone, Copy, PartialEq)]
++enum ShiftSpelling {
++    Bare,
++    Row,
++    Eta,
++}
++fn shift_spelling() -> ShiftSpelling {
++    // read at each call: a static here would be hidden state `job::tests::hidden_state_is_classified` refuses
++    match std::env::var("T2SHIFT").as_deref() {
++        Ok("row") => ShiftSpelling::Row,
++        Ok("eta") => ShiftSpelling::Eta,
++        _ => ShiftSpelling::Bare,
++    }
++}
++/// T2 SPIKE: whether the shift operators at width `n` pass each bit eta-expanded (`row` serves only a power-of-two
++/// width of 2 or more: the row's barrel shifter takes its amount modulo the width; the other widths keep today's form).
++pub fn eta_shift(n: usize) -> bool {
++    match shift_spelling() {
++        ShiftSpelling::Bare => false,
++        ShiftSpelling::Eta => true,
++        ShiftSpelling::Row => n >= 2 && n.is_power_of_two(),
++    }
++}
++/// T2 SPIKE: a shifted bit as the operators at width `n` pass it.
++pub fn shifted_bit(n: usize, bit: &Expr) -> Expr {
++    if eta_shift(n) { eta_bit(bit) } else { *bit }
++}
++/// T2 SPIKE: `GoodBool (eta_bit a)` from `ga: GoodBool a`, at the same context.
++pub fn good_eta(ga: &Expr) -> Expr {
++    let motive = lam(bool0(), app(var(3), eta_bit(&var(0))));
++    lam(arrow(bool0(), sort(1)), lam(app(var(0), t()), lam(app(var(1), f()), app3(shift(ga, 0, 3), motive, var(1), var(0)))))
++}
++/// T2 SPIKE: a shifted bit's witness as the operators at width `n` pass it.
++pub fn shifted_good(n: usize, ga: &Expr) -> Expr {
++    if eta_shift(n) { good_eta(ga) } else { *ga }
++}
+ /// `\a _. a << 1`, the Church operator of `SHL1`.
+ pub fn shl1_op(n: usize) -> Expr {
+-    lam(bv_ty(n), lam(bv_ty(n), app(shift_bv(n, 1, true), var(1))))
++    if shift_spelling() == ShiftSpelling::Row && eta_shift(n) {
++        return lam(bv_ty(n), lam(bv_ty(n), app2(tatic_wasm::encoding::shl(n), var(1), tatic_wasm::encoding::lit(n, 1))));
++    }
++    lam(bv_ty(n), lam(bv_ty(n), app(shift_bv_with(n, 1, true, eta_shift(n)), var(1))))
+ }
+ /// `\a _. a >> 1`, the Church operator of `SHR1`.
+ pub fn shr1_op(n: usize) -> Expr {
+-    lam(bv_ty(n), lam(bv_ty(n), app(shift_bv(n, 1, false), var(1))))
++    if shift_spelling() == ShiftSpelling::Row && eta_shift(n) {
++        return lam(bv_ty(n), lam(bv_ty(n), app2(tatic_wasm::encoding::shr_u(n), var(1), tatic_wasm::encoding::lit(n, 1))));
++    }
++    lam(bv_ty(n), lam(bv_ty(n), app(shift_bv_with(n, 1, false, eta_shift(n)), var(1))))
+ }
+ /// `(proof, type)` of `Pi x y. GoodBv x -> GoodBv y -> GoodBv (shr1 x y)`: output bit `i` is input bit `i + 1`, the top bit false.
+ pub fn good_shr1(n: usize) -> (Expr, Expr) {
+     good_vec(n, shr1_op(n), &move |a, _b, ga, _gb| {
+-        let s = (0..n).map(|i| if i + 1 < n { a[i + 1] } else { f() }).collect();
+-        let gs = (0..n).map(|i| if i + 1 < n { ga[i + 1] } else { good_bit(false) }).collect();
++        let s = (0..n).map(|i| if i + 1 < n { shifted_bit(n, &a[i + 1]) } else { f() }).collect();
++        let gs = (0..n).map(|i| if i + 1 < n { shifted_good(n, &ga[i + 1]) } else { good_bit(false) }).collect();
+         (s, gs)
+     })
+ }
+ /// `(proof, type)` of `Pi x y. GoodBv x -> GoodBv y -> GoodBv (shl1 x y)`: output bit `i` is input bit `i - 1`, bit 0 false.
+ pub fn good_shl1(n: usize) -> (Expr, Expr) {
+     good_vec(n, shl1_op(n), &move |a, _b, ga, _gb| {
+-        let s = (0..n).map(|i| if i == 0 { f() } else { a[i - 1] }).collect();
+-        let gs = (0..n).map(|i| if i == 0 { good_bit(false) } else { ga[i - 1] }).collect();
++        let s = (0..n).map(|i| if i == 0 { f() } else { shifted_bit(n, &a[i - 1]) }).collect();
++        let gs = (0..n).map(|i| if i == 0 { good_bit(false) } else { shifted_good(n, &ga[i - 1]) }).collect();
+         (s, gs)
+     })
+ }
+diff --git a/crates/tatic/src/gate/law/tests.rs b/crates/tatic/src/gate/law/tests.rs
+index cf4f9546..3d08986b 100644
+--- a/crates/tatic/src/gate/law/tests.rs
++++ b/crates/tatic/src/gate/law/tests.rs
+@@ -2,6 +2,9 @@ use super::*;
+ use crate::support::samples::source;
+ use crate::testing::on_big_thread;
+ 
++mod etalong;
++mod t2;
++
+ const XOR: (&str, &str) = ("(lam (x y) (xor (xor x y) y))", "(lam (x y) x)");
+ 
+ /// The two sides, parsed into a store of their own.
+diff --git a/crates/tatic/src/gate/law/tests/etalong.rs b/crates/tatic/src/gate/law/tests/etalong.rs
+new file mode 100644
+index 00000000..0bda541c
+--- /dev/null
++++ b/crates/tatic/src/gate/law/tests/etalong.rs
+@@ -0,0 +1,280 @@
++//! Spike (el*): eta-long instantiation. Probe code only: every test is `#[ignore]`.
++//! church-bv's closed proof P is applied to `eta_word x_i` for each variable, and the result is moved back to `x_i` by
++//! the lemma `E : Pi x. GoodBv x -> Id(x, eta_word x)`, once per variable. No per-shift lemma, no term walk.
++
++use std::time::Instant;
++
++use tatic_kernel::{app, app2, app3, arrow, def_eq, id, instantiate_all, jelim, lam, pi, scoped, shift, sort, sym, var, work, Expr, Node, Postulates};
++use tatic_wasm::encoding::{apps, binders, bool0, bv_ty, eta_bit, eta_lemma, f as fls, good_bool, good_bv, good_bv_step, karrow, t as tru};
++
++use super::super::{prove_law_within, N};
++use super::{offer_of, pair, Offer};
++use crate::testing::on_big_thread;
++use crate::verify::spec_check::Laws;
++
++type Table = Vec<(Expr, Option<Expr>)>;
++
++/// `eta_word x := \C k. x C (\b_0..b_(n-1). k (eta_bit b_0) .. (eta_bit b_(n-1)))`.
++fn eta_word(n: usize, x: &Expr) -> Expr {
++    // under [C, k, b_0..b_(n-1)]: k = var n, b_i = var(n-1-i)
++    let outs: Vec<Expr> = (0..n).map(|i| eta_bit(&var((n - 1 - i) as u32))).collect();
++    let mut inner = apps(var(n as u32), outs);
++    for _ in 0..n {
++        inner = lam(bool0(), inner);
++    }
++    lam(sort(1), lam(karrow(n), app2(shift(x, 0, 2), var(1), inner)))
++}
++
++/// `Pi x. GoodBv x -> Id(Bv_n, x, eta_word x)`.
++fn lemma_e(n: usize) -> (Expr, Expr) {
++    let bv = bv_ty(n);
++    let ty = pi(bv, pi(app(good_bv(n), var(0)), id(bv, var(1), eta_word(n, &var(1)))));
++    // step ctx [x, g, a_0.., ga_0..]
++    let a = |i: usize| var((2 * n - 1 - i) as u32);
++    let ga = |i: usize| var((n - 1 - i) as u32);
++    let xs: Vec<Expr> = (0..n).map(a).collect();
++    let ys: Vec<Expr> = xs.iter().map(eta_bit).collect();
++    let (eta, _) = eta_lemma();
++    let ps: Vec<Expr> = (0..n).map(|j| app2(eta, a(j), ga(j))).collect();
++    // F = \b_0..b_(n-1). \C k. k b_0 .. b_(n-1)
++    let b = |j: usize| var((n + 1 - j) as u32);
++    let mut fun = lam(sort(1), lam(karrow(n), apps(var(0), (0..n).map(b).collect())));
++    for _ in 0..n {
++        fun = lam(bool0(), fun);
++    }
++    let q = tatic_kernel::cong_n(&bool0(), &bv, &fun, &xs, &ys, ps);
++    let motive = lam(bv, id(bv, var(0), eta_word(n, &var(0))));
++    let proof = lam(bv, lam(app(good_bv(n), var(0)), app2(var(0), motive, binders(n, q))));
++    (proof, ty)
++}
++
++/// `Pi x. GoodBv x -> GoodBv (eta_word x)`: eliminate the witness into `P (eta_word x')`, the bits' witnesses re-made at
++/// `eta_bit` (`ga` at the motive `\a'. P' (eta a')`; `eta true` and `eta false` convert to the literals).
++fn lemma_g(n: usize) -> (Expr, Expr) {
++    let bv = bv_ty(n);
++    let ty = pi(bv, pi(app(good_bv(n), var(0)), app(good_bv(n), eta_word(n, &var(1)))));
++    // step ctx [x, g, P, st, a_0.., ga_0..]
++    let a = |i: usize| var((2 * n - 1 - i) as u32);
++    let ga = |i: usize| var((n - 1 - i) as u32);
++    let geta = |i: usize| {
++        let mot = lam(bool0(), app(var(3), eta_bit(&var(0))));
++        lam(arrow(bool0(), sort(1)), lam(app(var(0), tru()), lam(app(var(1), fls()), app3(shift(&ga(i), 0, 3), mot, var(1), var(0)))))
++    };
++    let args: Vec<Expr> = (0..n).map(|i| eta_bit(&a(i))).chain((0..n).map(geta)).collect();
++    let step = binders(n, apps(var(2 * n as u32), args));
++    let motive = lam(bv, app(var(2), eta_word(n, &var(0))));
++    let body = app2(var(2), motive, step);
++    let proof = lam(bv, lam(app(good_bv(n), var(0)), lam(arrow(bv_ty(n), sort(2)), lam(good_bv_step(n), body))));
++    (proof, ty)
++}
++
++/// From `h : m a` and `p : Id(Bv, a, b)`, `m b`; `m : Bv -> Type`.
++fn rewrite(bv: &Expr, m: &Expr, a: Expr, b: Expr, p: Expr, h: Expr) -> Expr {
++    let m3 = shift(m, 0, 3);
++    let motive = lam(*bv, lam(*bv, lam(id(*bv, var(1), var(0)), arrow(app(m3, var(2)), app(m3, var(1))))));
++    let base = lam(*bv, lam(app(shift(m, 0, 1), var(0)), var(0)));
++    app(jelim(motive, base, a, b, p), h)
++}
++
++/// church-bv's proof `pc` of the law, wrapped for the gate's `statement`: P at eta-long words, then back, variable by variable.
++/// Returns the proof and the table with `E_64` and `G_64` after church-bv's lemmas.
++fn wrapped(statement: &Expr, pc: Expr, mut table: Table) -> (Expr, Table) {
++    let bv = bv_ty(N);
++    let mut body = *statement;
++    let mut pis = 0;
++    while let Node::Pi(_, b) = body.node() {
++        body = b;
++        pis += 1;
++    }
++    let k = pis / 2;
++    let (ie, ig) = (table.len(), table.len() + 1);
++    let (e, g) = (lemma_e(N), lemma_g(N));
++    table.push((e.1, Some(e.0)));
++    table.push((g.1, Some(g.0)));
++    let (ec, gc) = (Postulates::new().get(ie), Postulates::new().get(ig));
++    let x = |j: usize| var((2 * k - 1 - j) as u32);
++    let gv = |j: usize| var((k - 1 - j) as u32);
++    let mut h = apps(pc, (0..k).map(|j| eta_word(N, &x(j))).chain((0..k).map(|j| app2(gc, x(j), gv(j)))).collect());
++    for j in 0..k {
++        // m_j v := body[x_i := x_i (i < j), v (i = j), eta x_i (i > j)], under one more binder
++        let x1 = |i: usize| var((2 * k - i) as u32);
++        let mut args: Vec<Expr> = (0..k).map(|i| if i < j { x1(i) } else if i == j { var(0) } else { eta_word(N, &x1(i)) }).collect();
++        args.extend((0..k).map(|_| var(0)));
++        let m = lam(bv, instantiate_all(&body, &args));
++        let a = eta_word(N, &x(j));
++        let p = sym(&bv, &x(j), &a, app2(ec, x(j), gv(j)));
++        h = rewrite(&bv, &m, a, x(j), p, h);
++    }
++    let g1 = app(good_bv(N), var(k as u32 - 1));
++    for _ in 0..k {
++        h = lam(g1, h);
++    }
++    for _ in 0..k {
++        h = lam(bv, h);
++    }
++    (h, table)
++}
++
++fn verdict(r: &Result<u64, crate::gate::law::LawRefusal>) -> String {
++    match r {
++        Ok(w) => format!("accepted work={w} under_cap={}", *w <= super::super::MAX_LAW_WORK),
++        Err(e) => format!("REFUSED {}", format!("{e:?}").chars().take(240).collect::<String>()),
++    }
++}
++
++/// Both ways through the unchanged gate: (plain, wrapped, prover-side wrap work).
++fn both(o: &Offer, budget: u64) -> (String, String, u64) {
++    let (s, l, r) = pair((&o.sides.0, &o.sides.1));
++    let plain = prove_law_within(budget, &mut Laws::default(), &s, l, r, |_| church_bv::class_laws::prove_at_64(o.church.0, &o.church.1));
++    let mut build = 0;
++    let wr = prove_law_within(budget, &mut Laws::default(), &s, l, r, |stmt| {
++        let (pc, table) = church_bv::class_laws::prove_at_64(o.church.0, &o.church.1)?;
++        let w0 = work();
++        let got = wrapped(stmt, pc, table);
++        build = work() - w0;
++        Some(got)
++    });
++    (verdict(&plain), verdict(&wr), build)
++}
++
++#[test]
++#[ignore]
++fn el_lemmas() {
++    on_big_thread(|| {
++        scoped(|| {
++            for n in [4usize, 64] {
++                for (name, build) in [("E", lemma_e as fn(usize) -> (Expr, Expr)), ("G", lemma_g)] {
++                    let (w0, t0) = (work(), Instant::now());
++                    let (proof, ty) = build(n);
++                    let (bw, bms) = (work() - w0, t0.elapsed().as_millis());
++                    let (w1, t1) = (work(), Instant::now());
++                    let got = Postulates::new().check(&proof, &ty);
++                    println!("EL a {name}_{n} build work={bw} ms={bms} | check {:?} work={} ms={}", got.map_err(|e| e.chars().take(300).collect::<String>()), work() - w1, t1.elapsed().as_millis());
++                }
++            }
++        })
++    });
++}
++
++const OLD_BRIDGED: [u64; 6] = [59041, 60801, 75753, 61001, 72174, 80376];
++
++#[test]
++#[ignore]
++fn el_six() {
++    on_big_thread(|| {
++        let laws: [(&str, &str, &'static str, usize); 6] = [
++            ("add x x = shl x 1", "(lam (x) (add x x))", "add(x, x)", 1),
++            ("shr_u of a bare variable", "(lam (x) (add (shr_u x 1) 0))", "add(shr1(x, 0), 0)", 1),
++            ("shift of a shift", "(lam (x) (add (add x x) (add x x)))", "add(add(x, x), add(x, x))", 1),
++            ("sub (shl x 1) x = x", "(lam (x) (sub (shl x 1) x))", "sub(shl1(x, 0), x)", 1),
++            ("sub (add (shl x 1) y) x = add x y", "(lam (x y) (sub (add (shl x 1) y) x))", "sub(add(shl1(x, 0), y), x)", 2),
++            ("sub (shl (shl x 1) 1) x", "(lam (x) (sub (shl (shl x 1) 1) x))", "sub(shl1(shl1(x, 0), 0), x)", 1),
++        ];
++        for (i, (name, prefix, church, k)) in laws.into_iter().enumerate() {
++            let Some(o) = offer_of(prefix.into(), church, k) else {
++                println!("EL b {name}: no representative");
++                continue;
++            };
++            let t = Instant::now();
++            let (plain, wr, build) = both(&o, 1 << 26);
++            println!("EL b {name}: {} = {} | etalong {wr} | prover wrap work={build} | old bridged work={} | plain {plain} | ms={}", o.sides.0, o.sides.1, OLD_BRIDGED[i], t.elapsed().as_millis());
++        }
++    });
++}
++
++#[test]
++#[ignore]
++fn el_three() {
++    on_big_thread(|| {
++        let tries: [(&str, &'static str); 5] = [
++            ("(lam (x y z) (sub (add (add (shl x 1) y) z) x))", "sub(add(add(shl1(x, 0), y), z), x)"),
++            ("(lam (x y z) (sub (add (add (shl x 1) y) z) x))", "sub(add(add(shl1(x, 0), z), y), x)"),
++            ("(lam (x y z) (add (sub (shl x 1) x) (add y z)))", "add(sub(shl1(x, 0), x), add(y, z))"),
++            ("(lam (x y z) (sub (add (add y (shl x 1)) z) x))", "sub(add(add(y, shl1(x, 0)), z), x)"),
++            ("(lam (x y z) (and (sub (shl x 1) x) (or y z)))", "and(sub(shl1(x, 0), x), or(y, z))"),
++        ];
++        for (prefix, church) in tries {
++            let Some(o) = offer_of(prefix.into(), church, 3) else {
++                println!("EL c {church}: no representative");
++                continue;
++            };
++            let (plain, wr, build) = both(&o, 1 << 24);
++            println!("EL c {} = {} | etalong {wr} | prover wrap work={build} | plain {plain}", o.sides.0, o.sides.1);
++        }
++    });
++}
++
++/// The 13 accepted laws of `docs/runs/2026-12-27/v17_class_table_step.tsv`: (lhs source, church-bv lhs, k).
++pub(super) const THIRTEEN: [(&str, &str, usize); 13] = [
++    ("(lam (v0 v1) (add (xor v0 v1) (shl (and v0 v1) 1)))", "add(xor(x, y), shl1(and(x, y), 0))", 2),
++    ("(lam (v0 v1) (add (or v0 v1) (and v0 v1)))", "add(or(x, y), and(x, y))", 2),
++    ("(lam (v0 v1) (sub (and v0 (xor v1 -1)) (and (xor v0 -1) v1)))", "sub(and(x, xor(y, -1)), and(xor(x, -1), y))", 2),
++    ("(lam (v0 v1) (sub (or v0 v1) (and v0 v1)))", "sub(or(x, y), and(x, y))", 2),
++    ("(lam (v0 v1) (sub (add v0 v1) (or v0 v1)))", "sub(add(x, y), or(x, y))", 2),
++    ("(lam (v0) (add (xor v0 -1) 1))", "add(xor(x, -1), xor(-1, shl1(-1, 0)))", 1),
++    ("(lam (v0 v1) (add v0 (and (xor v0 -1) v1)))", "add(x, and(xor(x, -1), y))", 2),
++    ("(lam (v0 v1) (and (xor v0 -1) (xor v1 -1)))", "and(xor(x, -1), xor(y, -1))", 2),
++    ("(lam (v0 v1) (xor (and (xor v0 -1) (xor v1 -1)) -1))", "xor(and(xor(x, -1), xor(y, -1)), -1)", 2),
++    ("(lam (v0 v1 v2) (or (and v0 v1) (and v0 v2)))", "or(and(x, y), and(x, z))", 3),
++    ("(lam (v0 v1 v2) (or (or (and v0 v1) (and v0 v2)) (and v1 v2)))", "or(or(and(x, y), and(x, z)), and(y, z))", 3),
++    ("(lam (v0 v1) (xor (xor v0 v1) v1))", "xor(xor(x, y), y)", 2),
++    ("(lam (v0 v1) (xor (xor -1 (or v0 v1)) -1))", "xor(xor(-1, or(x, y)), -1)", 2),
++];
++
++#[test]
++#[ignore]
++fn el_thirteen() {
++    on_big_thread(|| {
++        for (prefix, church, k) in THIRTEEN {
++            let Some(o) = offer_of(prefix.into(), church, k) else {
++                println!("EL d {church}: no representative");
++                continue;
++            };
++            let t = Instant::now();
++            let (plain, wr, build) = both(&o, 1 << 24);
++            println!("EL d {church}: plain {plain} | etalong {wr} | prover wrap work={build} | ms={}", t.elapsed().as_millis());
++        }
++    });
++}
++
++/// Where the cost goes: church-bv's sides and the gate's, both at `eta_word` of the variables, compared by `def_eq` alone
++/// (side by side), and again at the plain variables, with the kernel work of each.
++#[test]
++#[ignore]
++fn el_cause() {
++    on_big_thread(|| {
++        let laws: [(&str, &str, &'static str, usize); 3] = [
++            ("shr_u of a bare variable", "(lam (x) (add (shr_u x 1) 0))", "add(shr1(x, 0), 0)", 1),
++            ("sub (shl x 1) x = x", "(lam (x) (sub (shl x 1) x))", "sub(shl1(x, 0), x)", 1),
++            ("sub (add (shl x 1) y) x = add x y", "(lam (x y) (sub (add (shl x 1) y) x))", "sub(add(shl1(x, 0), y), x)", 2),
++        ];
++        for (name, prefix, church, k) in laws {
++            let Some(o) = offer_of(prefix.into(), church, k) else { continue };
++            let (s, l, r) = pair((&o.sides.0, &o.sides.1));
++            let _ = prove_law_within(1 << 26, &mut Laws::default(), &s, l, r, |stmt| {
++                let (pc, table) = church_bv::class_laws::prove_at_64(o.church.0, &o.church.1)?;
++                let mut pt = Postulates::new();
++                for (ty, p) in table {
++                    pt.prove(ty, p?).ok()?;
++                }
++                let mut ct = pt.infer(&pc).ok()?;
++                let mut st = *stmt;
++                for _ in 0..2 * k {
++                    let (Node::Pi(_, a), Node::Pi(_, b)) = (ct.node(), st.node()) else { panic!("peel") };
++                    (ct, st) = (a, b);
++                }
++                let (Node::Id(_, lc, rc), Node::Id(_, ls, rs)) = (ct.node(), st.node()) else { panic!("not an Id") };
++                for eta in [true, false] {
++                    let args: Vec<Expr> = (0..k).map(|j| { let x = var((2 * k - 1 - j) as u32); if eta { eta_word(N, &x) } else { x } }).chain((0..k).map(|_| var(0))).collect();
++                    for (side, c, g) in [("lhs", lc, ls), ("rhs", rc, rs)] {
++                        let (c, g) = (instantiate_all(&c, &args), instantiate_all(&g, &args));
++                        let (w0, t0) = (work(), Instant::now());
++                        let got = tatic_kernel::within_work(1 << 25, || def_eq(&c, &g));
++                        println!("EL e {name}: {} {side} church-vs-row def_eq = {:?} work={} ms={}", if eta { "eta-long" } else { "plain   " }, got.map_err(|_| "over 1<<25"), work() - w0, t0.elapsed().as_millis());
++                    }
++                }
++                None
++            });
++        }
++    });
++}
+diff --git a/crates/tatic/src/gate/law/tests/t2.rs b/crates/tatic/src/gate/law/tests/t2.rs
+new file mode 100644
+index 00000000..1b80af7c
+--- /dev/null
++++ b/crates/tatic/src/gate/law/tests/t2.rs
+@@ -0,0 +1,77 @@
++//! Spike (T2): church-bv's proof handed plain to the unchanged gate, under the arm `T2SHIFT` selects in church-bv
++//! (`row`, `eta`, unset = base). Probe code only: every test is `#[ignore]`.
++
++use std::time::Instant;
++
++use tatic_kernel::{scoped, work};
++
++use super::etalong::THIRTEEN;
++use super::{offer_of, put, Offer};
++use crate::testing::on_big_thread;
++use crate::verify::spec_check::Laws;
++
++fn arm() -> String {
++    std::env::var("T2SHIFT").unwrap_or_else(|_| "base".into())
++}
++
++fn verdict(r: &Result<u64, crate::gate::law::LawRefusal>) -> String {
++    match r {
++        Ok(w) => format!("accepted work={w} under_cap={}", *w <= super::super::MAX_LAW_WORK),
++        Err(e) => format!("REFUSED {}", format!("{e:?}").chars().take(300).collect::<String>()),
++    }
++}
++
++/// Prover side then gate side for one offer: `prove_at_64` alone (kernel work, wall ms, whether it answered), then the gate.
++fn one(tag: &str, name: &str, o: &Offer, budget: u64) {
++    let church = o.church.0;
++    let rep = o.church.1.clone();
++    let (pw, pms, answered) = scoped(|| {
++        let (w0, t0) = (work(), Instant::now());
++        let got = church_bv::class_laws::prove_at_64(church, &rep);
++        (work() - w0, t0.elapsed().as_millis(), got.is_some())
++    });
++    let t = Instant::now();
++    let got = put(budget, &mut Laws::default(), o);
++    println!(
++        "T2 {tag} arm={} {name}: {} = {} | prover work={pw} ms={pms} answered={answered} | gate {} | gate ms={}",
++        arm(),
++        o.sides.0,
++        o.sides.1,
++        verdict(&got),
++        t.elapsed().as_millis()
++    );
++}
++
++#[test]
++#[ignore]
++fn t2_six() {
++    on_big_thread(|| {
++        let laws: [(&str, &str, &'static str, usize); 6] = [
++            ("add x x = shl x 1", "(lam (x) (add x x))", "add(x, x)", 1),
++            ("shr_u of a bare variable", "(lam (x) (add (shr_u x 1) 0))", "add(shr1(x, 0), 0)", 1),
++            ("shift of a shift", "(lam (x) (add (add x x) (add x x)))", "add(add(x, x), add(x, x))", 1),
++            ("sub (shl x 1) x = x", "(lam (x) (sub (shl x 1) x))", "sub(shl1(x, 0), x)", 1),
++            ("sub (add (shl x 1) y) x = add x y", "(lam (x y) (sub (add (shl x 1) y) x))", "sub(add(shl1(x, 0), y), x)", 2),
++            ("sub (shl (shl x 1) 1) x", "(lam (x) (sub (shl (shl x 1) 1) x))", "sub(shl1(shl1(x, 0), 0), x)", 1),
++        ];
++        for (name, prefix, church, k) in laws {
++            match offer_of(prefix.into(), church, k) {
++                Some(o) => one("b", name, &o, 1 << 26),
++                None => println!("T2 b arm={} {name}: no representative", arm()),
++            }
++        }
++    });
++}
++
++#[test]
++#[ignore]
++fn t2_thirteen() {
++    on_big_thread(|| {
++        for (prefix, church, k) in THIRTEEN {
++            match offer_of(prefix.into(), church, k) {
++                Some(o) => one("d", church, &o, 1 << 24),
++                None => println!("T2 d arm={} {church}: no representative", arm()),
++            }
++        }
++    });
++}

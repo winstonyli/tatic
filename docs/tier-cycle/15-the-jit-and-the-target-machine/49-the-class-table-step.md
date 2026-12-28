@@ -61,11 +61,12 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   (negation; the adder identity's 1 is a shift amount, which the table spells as `shl1`) still fired, at 1.0 M gate
   work.
 
-Six follow-ups the same day, each a probe in the test harness, reverted after its run (the patches are
+Seven follow-ups the same day, each a probe, reverted after its run (the patches are
 `docs/runs/2026-12-27/patches/v17_call_cost_probe.patch`, `docs/runs/2026-12-27/patches/v17_loop_probe.patch`,
-`docs/runs/2026-12-27/patches/v17_census_probe.patch`, `docs/runs/2026-12-27/patches/v17_shift_bridge_spike.patch`
-and `docs/runs/2026-12-27/patches/v17_eta_long_spike.patch`). The first three load the 13 laws from the rows above
-without proving them again.
+`docs/runs/2026-12-27/patches/v17_census_probe.patch`, `docs/runs/2026-12-27/patches/v17_shift_bridge_spike.patch`,
+`docs/runs/2026-12-27/patches/v17_eta_long_spike.patch` and
+`docs/runs/2026-12-27/patches/v17_one_shift_spike.patch`). The first six are in the test harness alone, and the
+first three load the 13 laws from the rows above without proving them again; the seventh changes church-bv.
 
 - **The machine code falls from 502 to 472 bytes (6%), on 5 routines; on the other 5 whose wasm shrinks the compiler
   had the gain already** (run `2026-12-27-n1-native`, `docs/runs/2026-12-27/v17_native_bytes.tsv`; Cranelift in
@@ -157,6 +158,33 @@ without proving them again.
   accepted every time and adds about 40k each, the two lemmas' replay (4,043 becomes 44,226), and 155k and 716k on
   the two that hold a shift. Three laws of three variables with a bare-variable shift under `add` and `sub` ran
   past 2^24 both ways; none was found that it fixes. Decided against as the bridge.
+- **With church-bv's shift spelt as the row's own, no bridge is needed: the gate accepts all six laws under its
+  cap, and the cost moves to the prover** (runs `2026-12-27-t2c` to `2026-12-27-t2i`,
+  `docs/runs/2026-12-27/v17_one_shift_spike.txt`). The change: church-bv's `SHL1` and `SHR1` operators become the
+  row's `shl` and `shr_u` applied to the literal 1, in place of a rewiring of bare bits, with the goodness witnesses,
+  the positional law's bit and the tree proof's eta condition following (74 lines added to church-bv, 14 removed).
+  The row's shift is taken modulo a power-of-two width, so at widths 1 and 3, which church-bv's own suite builds
+  beside 2, 4, 8 and 64 (a trace, run `2026-12-27-t2i`, its print not in the patch), the probe keeps today's
+  rewiring: a second definition remains there. church-bv's library suite passes (222 tests; the arm is an
+  environment variable the run's record does not hold); its ignored tests, among them the held-out replacements,
+  its integration test and a mine were not run. The table's representative of each of the 19 laws below is the same
+  text in every arm. Through the unchanged gate, the proof handed over plain, against the bridge a shift:
+  `(add x x) = (shl x 1)` 16,463 against 59,041; `(add (shr_u x 1) 0) = (shr_u x 1)` 19,052 against 60,801; the
+  doubling law 32,161 against 75,753; `(sub (shl x 1) x) = x` 52,957 against 61,001;
+  `(sub (shl (shl x 1) 1) x) = (add x (shl x 1))` 104,214 against 80,376; and the two-variable
+  `(sub (add (shl x 1) y) x) = (add x y)` 2,863,407 against 72,174, under the cap of 4,194,304 where plain runs past
+  2^26. Of the 13 accepted laws the adder identity, the one with a shift of an operator's result, falls from
+  1,975,933 to 112,806; the negation law, whose shift is of a literal, stays (1,009,498 to 1,034,520); the other 11
+  are unchanged to the unit. What the prover pays, as the kernel work of building the proof: unchanged on the 11,
+  9% to 12% more on the three laws refused plain for their type (96,719 to 108,659 the largest), and far more where a shift sits
+  under arithmetic: 104,785 to 1,465,715, 203,131 to 3,078,611, 143,288 to 2,087,831 for the adder identity,
+  127,378 to 1,115,557 for the negation law, and 175,464 to 80,544,055 (85 s) for the two-variable law. Where that
+  work goes inside church-bv was not split. A second arm, the rewiring kept with each passed bit eta-expanded, has
+  no width condition and passes the same suite, but its spelling only converts to the row's: the gate accepts the
+  three laws refused plain (21,044; 634,171 for the `shr_u` law; 45,792) and is within 9% above plain on the rest
+  (1,468,875; 3,170,948; the adder identity 2,143,025; the two-variable law past 2^26), as with the eta-long
+  wrapper. Not
+  built: what the first arm costs a mine, where shifts are proved at every width, is not measured.
 
 The verdict: a gain in wasm instructions on a corpus of identities, on half of whose shrinking routines the compiler
 behind the wasm already emits the same or no larger code, and no step on the 40 census terms. The class table
