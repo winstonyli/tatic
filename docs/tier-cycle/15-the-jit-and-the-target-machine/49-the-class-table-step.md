@@ -297,8 +297,12 @@ what the kernel accepts, and the eleventh adds one test module to church-bv.
   a result and the six shifts of a bare variable): two shifts under `sub` at 40,373 (run `2026-12-27-z3f`) gives 131,072. The test
   `the_cap_follows_its_rule` (`crates/tatic/src/gate/law/tests.rs`) measures the fifteen and fails when the constant
   is not the rule's value, that is once the largest leaves 32,769 to 65,536. tatic's library tests
-  pass under it (466), the proposer's 13 offers all accepted (the largest 27,695 in run `2026-12-27-z3f`). The census's six laws were measured
-  at up to 74,249 before the closed-term rewrite and are under the cap at those costs; the census was not rerun.
+  pass under it (466), the proposer's 13 offers all accepted (the largest 27,695 in run `2026-12-27-z3f`). The census under the new cap
+  (run `2026-12-28-b3-census`, `docs/runs/2026-12-28/v17_census_cap17.txt`) is line for line as with the bridge: 7
+  offers, 6 laws at the same costs (35,802 to 74,249) and the same three steps. The seventh offer,
+  `(add (add 0 1) (add v0 v1)) = (add v0 (sub v1 -1))`, is refused for its work as before; with the cap raised to
+  2^26 for one run (`2026-12-28-b3-census-cap26`) it checks in 24,467,981, so it was over the old cap as well and
+  the lower cap refuses no law the old one accepted on the census.
 
 The verdict: a gain in wasm instructions on a corpus of identities, on half of whose shrinking routines the compiler
 behind the wasm already emits the same or no larger code, and a step on one of the 40 census terms, itself a

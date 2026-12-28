@@ -1,0 +1,14 @@
+# Run 2026-12-28-b3-census (commit 02161c25 plus docs/runs/2026-12-27/patches/v17_census_probe.patch): the census probe under the law cap of 1 << 17. Its CENSUS lines are those of docs/runs/2026-12-27/v17_census_bridged.txt, unchanged.
+# Columns as docs/runs/2026-12-27/v17_census_probe.txt.
+SKIP	open_redex_probe	not closed
+OFFER	(lam (v0 v1) (add (add 0 1) (add v0 v1)))	(lam (v0 v1) (add v0 (sub v1 -1)))	Err("OverWork")
+OFFER	(lam (v0) (add (add v0 v0) (add v0 v0)))	(lam (v0) (shl (shl v0 1) 1))	Ok(35802)
+OFFER	(lam (v0) (add (add (add v0 v0) (add v0 v0)) (add (add v0 v0) (add v0 v0))))	(lam (v0) (shl (shl (shl v0 1) 1) 1))	Ok(52899)
+OFFER	(lam (v0) (add (add (add (add v0 v0) (add v0 v0)) (add (add v0 v0) (add v0 v0))) (add (add (add v0 v0) (add v0 v0)) (add (add v0 v0) (add v0 v0)))))	(lam (v0) (shl (shl (shl (shl v0 1) 1) 1) 1))	Ok(74249)
+OFFER	(lam (v0) (add (shl (shl v0 1) 1) (shl (shl v0 1) 1)))	(lam (v0) (shl (shl (shl v0 1) 1) 1))	Ok(46497)
+OFFER	(lam (v0) (add (add (shl (shl v0 1) 1) (shl (shl v0 1) 1)) (add (shl (shl v0 1) 1) (shl (shl v0 1) 1))))	(lam (v0) (shl (shl (shl (shl v0 1) 1) 1) 1))	Ok(67691)
+OFFER	(lam (v0) (add (shl (shl (shl v0 1) 1) 1) (shl (shl (shl v0 1) 1) 1)))	(lam (v0) (shl (shl (shl (shl v0 1) 1) 1) 1))	Ok(63961)
+TOTAL	40 terms	4193 operator nodes	2095 spelled	30 shorter representative	3 steps	7 offers	6 laws
+# Run 2026-12-28-b3-census-cap26: the same with MAX_LAW_WORK set to 1 << 26 for the run (reverted), for the refused offer's cost; its other lines are as above.
+OFFER	(lam (v0 v1) (add (add 0 1) (add v0 v1)))	(lam (v0 v1) (add v0 (sub v1 -1)))	Ok(24467981)
+TOTAL	40 terms	4193 operator nodes	2095 spelled	30 shorter representative	3 steps	7 offers	7 laws
