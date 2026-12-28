@@ -1,0 +1,404 @@
+# Probe 2026-12-27 (commit 7b5855dd plus docs/runs/2026-12-27/patches/v17_prover_cost_split_probe.patch, which carries the one-shift spike; runs 2026-12-27-w2b and -w2g (base arm) and -w2c, -w2f (row arm, T2SHIFT=row in the shell; the arm is in each line)): where the kernel work of church-bv's prove_at_64 goes for five laws with
+# W2 phase: work by phase. W2 lemma: each law's own top lemma (the other 6 to 8 lemma keys of a law cost the same in both arms, at most 4,649 each). W2 bighist: conversions of 2,000 work or more in a law. W2 dis: the dear conversion split by the Id's parts. W2 scale: the dear conversion by width. W2 conv, circuit, two_stage: def
+W2 phase arm=base name=add x x = shl x 1 kind=build n=5 incl=18499 excl=16960
+W2 phase arm=base name=add x x = shl x 1 kind=check n=5 incl=79694 excl=79694
+W2 phase arm=base name=add x x = shl x 1 kind=law_proof n=1 incl=96719 excl=65
+W2 phase arm=base name=add x x = shl x 1 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=add x x = shl x 1 kind=total n=1 incl=96719 excl=0
+W2 phase arm=base name=shr_u of a bare variable kind=build n=8 incl=22065 excl=19244
+W2 phase arm=base name=shr_u of a bare variable kind=check n=8 incl=85537 excl=85537
+W2 phase arm=base name=shr_u of a bare variable kind=law_proof n=1 incl=104910 excl=129
+W2 phase arm=base name=shr_u of a bare variable kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=shr_u of a bare variable kind=total n=1 incl=104910 excl=0
+W2 phase arm=base name=shift of a shift kind=build n=7 incl=36733 excl=32250
+W2 phase arm=base name=shift of a shift kind=check n=7 incl=159558 excl=159558
+W2 phase arm=base name=shift of a shift kind=law_proof n=1 incl=191873 excl=65
+W2 phase arm=base name=shift of a shift kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=shift of a shift kind=total n=1 incl=191873 excl=0
+W2 phase arm=base name=A sub (shl x 1) x = x kind=build n=7 incl=21908 excl=18208
+W2 phase arm=base name=A sub (shl x 1) x = x kind=check n=7 incl=86512 excl=86512
+W2 phase arm=base name=A sub (shl x 1) x = x kind=law_proof n=1 incl=104785 excl=65
+W2 phase arm=base name=A sub (shl x 1) x = x kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=A sub (shl x 1) x = x kind=total n=1 incl=104785 excl=0
+W2 phase arm=base name=E sub (add (shl x 1) y) x = add x y kind=build n=7 incl=38490 excl=25898
+W2 phase arm=base name=E sub (add (shl x 1) y) x = add x y kind=check n=7 incl=149437 excl=149437
+W2 phase arm=base name=E sub (add (shl x 1) y) x = add x y kind=law_proof n=1 incl=175464 excl=129
+W2 phase arm=base name=E sub (add (shl x 1) y) x = add x y kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=E sub (add (shl x 1) y) x = add x y kind=total n=1 incl=175464 excl=0
+W2 phase arm=base name=B sub (shl (shl x 1) 1) x kind=build n=9 incl=43235 excl=32052
+W2 phase arm=base name=B sub (shl (shl x 1) 1) x kind=check n=9 incl=171015 excl=171015
+W2 phase arm=base name=B sub (shl (shl x 1) 1) x kind=law_proof n=1 incl=203132 excl=65
+W2 phase arm=base name=B sub (shl (shl x 1) 1) x kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=B sub (shl (shl x 1) 1) x kind=total n=1 incl=203132 excl=0
+W2 phase arm=base name=C adder kind=build n=7 incl=28487 excl=21228
+W2 phase arm=base name=C adder kind=check n=7 incl=121923 excl=121923
+W2 phase arm=base name=C adder kind=law_proof n=1 incl=143280 excl=129
+W2 phase arm=base name=C adder kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=C adder kind=total n=1 incl=143280 excl=0
+W2 phase arm=base name=t2 kind=build n=5 incl=25146 excl=21357
+W2 phase arm=base name=t2 kind=check n=5 incl=117821 excl=117821
+W2 phase arm=base name=t2 kind=law_proof n=1 incl=139307 excl=129
+W2 phase arm=base name=t2 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=t2 kind=total n=1 incl=139307 excl=0
+W2 phase arm=base name=t3 kind=build n=5 incl=27722 excl=23784
+W2 phase arm=base name=t3 kind=check n=5 incl=139256 excl=139256
+W2 phase arm=base name=t3 kind=law_proof n=1 incl=163169 excl=129
+W2 phase arm=base name=t3 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=t3 kind=total n=1 incl=163169 excl=0
+W2 phase arm=base name=t4 kind=build n=7 incl=25218 excl=21382
+W2 phase arm=base name=t4 kind=check n=7 incl=107411 excl=107411
+W2 phase arm=base name=t4 kind=law_proof n=1 incl=128922 excl=129
+W2 phase arm=base name=t4 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=t4 kind=total n=1 incl=128922 excl=0
+W2 phase arm=base name=t5 kind=build n=7 incl=31894 excl=24794
+W2 phase arm=base name=t5 kind=check n=7 incl=130861 excl=130861
+W2 phase arm=base name=t5 kind=law_proof n=1 incl=155784 excl=129
+W2 phase arm=base name=t5 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=t5 kind=total n=1 incl=155784 excl=0
+W2 phase arm=base name=D negation kind=build n=7 incl=23871 excl=19506
+W2 phase arm=base name=D negation kind=check n=7 incl=107428 excl=107428
+W2 phase arm=base name=D negation kind=law_proof n=1 incl=126999 excl=65
+W2 phase arm=base name=D negation kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=D negation kind=total n=1 incl=126999 excl=0
+W2 phase arm=base name=t7 kind=build n=7 incl=23522 excl=20093
+W2 phase arm=base name=t7 kind=check n=7 incl=101869 excl=101869
+W2 phase arm=base name=t7 kind=law_proof n=1 incl=122091 excl=129
+W2 phase arm=base name=t7 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=t7 kind=total n=1 incl=122091 excl=0
+W2 phase arm=base name=t8 kind=build n=1 incl=12538 excl=12538
+W2 phase arm=base name=t8 kind=check n=1 incl=49574 excl=49574
+W2 phase arm=base name=t8 kind=law_proof n=1 incl=62241 excl=129
+W2 phase arm=base name=t8 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=t8 kind=total n=1 incl=62241 excl=0
+W2 phase arm=base name=t9 kind=build n=1 incl=12991 excl=12991
+W2 phase arm=base name=t9 kind=check n=1 incl=51933 excl=51933
+W2 phase arm=base name=t9 kind=law_proof n=1 incl=65053 excl=129
+W2 phase arm=base name=t9 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=t9 kind=total n=1 incl=65053 excl=0
+W2 phase arm=base name=t10 kind=build n=1 incl=12928 excl=12928
+W2 phase arm=base name=t10 kind=check n=1 incl=52299 excl=52299
+W2 phase arm=base name=t10 kind=law_proof n=1 incl=65420 excl=193
+W2 phase arm=base name=t10 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=t10 kind=total n=1 incl=65420 excl=0
+W2 phase arm=base name=t11 kind=build n=1 incl=14781 excl=14781
+W2 phase arm=base name=t11 kind=check n=1 incl=68094 excl=68094
+W2 phase arm=base name=t11 kind=law_proof n=1 incl=83068 excl=193
+W2 phase arm=base name=t11 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=t11 kind=total n=1 incl=83068 excl=0
+W2 phase arm=base name=t12 kind=build n=1 incl=11390 excl=11390
+W2 phase arm=base name=t12 kind=check n=1 incl=42781 excl=42781
+W2 phase arm=base name=t12 kind=law_proof n=1 incl=54300 excl=129
+W2 phase arm=base name=t12 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=t12 kind=total n=1 incl=54300 excl=0
+W2 phase arm=base name=t13 kind=build n=1 incl=11717 excl=11717
+W2 phase arm=base name=t13 kind=check n=1 incl=45561 excl=45561
+W2 phase arm=base name=t13 kind=law_proof n=1 incl=57407 excl=129
+W2 phase arm=base name=t13 kind=step n=1 incl=0 excl=0
+W2 phase arm=base name=t13 kind=total n=1 incl=57407 excl=0
+W2 phase arm=row name=add x x = shl x 1 kind=build n=6 incl=20263 excl=18588
+W2 phase arm=row name=add x x = shl x 1 kind=check n=6 incl=90006 excl=90006
+W2 phase arm=row name=add x x = shl x 1 kind=law_proof n=1 incl=108659 excl=65
+W2 phase arm=row name=add x x = shl x 1 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=add x x = shl x 1 kind=total n=1 incl=108659 excl=0
+W2 phase arm=row name=shr_u of a bare variable kind=build n=8 incl=22254 excl=19433
+W2 phase arm=row name=shr_u of a bare variable kind=check n=8 incl=95117 excl=95117
+W2 phase arm=row name=shr_u of a bare variable kind=law_proof n=1 incl=114679 excl=129
+W2 phase arm=row name=shr_u of a bare variable kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=shr_u of a bare variable kind=total n=1 incl=114679 excl=0
+W2 phase arm=row name=shift of a shift kind=build n=8 incl=38404 excl=33791
+W2 phase arm=row name=shift of a shift kind=check n=8 incl=177126 excl=177126
+W2 phase arm=row name=shift of a shift kind=law_proof n=1 incl=210982 excl=65
+W2 phase arm=row name=shift of a shift kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=shift of a shift kind=total n=1 incl=210982 excl=0
+W2 phase arm=row name=A sub (shl x 1) x = x kind=build n=7 incl=21908 excl=18208
+W2 phase arm=row name=A sub (shl x 1) x = x kind=check n=7 incl=1447442 excl=1447442
+W2 phase arm=row name=A sub (shl x 1) x = x kind=law_proof n=1 incl=1465715 excl=65
+W2 phase arm=row name=A sub (shl x 1) x = x kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=A sub (shl x 1) x = x kind=total n=1 incl=1465715 excl=0
+W2 phase arm=row name=E sub (add (shl x 1) y) x = add x y kind=build n=7 incl=38490 excl=25898
+W2 phase arm=row name=E sub (add (shl x 1) y) x = add x y kind=check n=7 incl=80518028 excl=80518028
+W2 phase arm=row name=E sub (add (shl x 1) y) x = add x y kind=law_proof n=1 incl=80544055 excl=129
+W2 phase arm=row name=E sub (add (shl x 1) y) x = add x y kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=E sub (add (shl x 1) y) x = add x y kind=total n=1 incl=80544055 excl=0
+W2 phase arm=row name=B sub (shl (shl x 1) 1) x kind=build n=9 incl=43235 excl=32052
+W2 phase arm=row name=B sub (shl (shl x 1) 1) x kind=check n=9 incl=3046495 excl=3046495
+W2 phase arm=row name=B sub (shl (shl x 1) 1) x kind=law_proof n=1 incl=3078612 excl=65
+W2 phase arm=row name=B sub (shl (shl x 1) 1) x kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=B sub (shl (shl x 1) 1) x kind=total n=1 incl=3078612 excl=0
+W2 phase arm=row name=C adder kind=build n=7 incl=28487 excl=21228
+W2 phase arm=row name=C adder kind=check n=7 incl=2066405 excl=2066405
+W2 phase arm=row name=C adder kind=law_proof n=1 incl=2087762 excl=129
+W2 phase arm=row name=C adder kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=C adder kind=total n=1 incl=2087762 excl=0
+W2 phase arm=row name=t2 kind=build n=5 incl=25146 excl=21357
+W2 phase arm=row name=t2 kind=check n=5 incl=117821 excl=117821
+W2 phase arm=row name=t2 kind=law_proof n=1 incl=139307 excl=129
+W2 phase arm=row name=t2 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=t2 kind=total n=1 incl=139307 excl=0
+W2 phase arm=row name=t3 kind=build n=5 incl=27722 excl=23784
+W2 phase arm=row name=t3 kind=check n=5 incl=139256 excl=139256
+W2 phase arm=row name=t3 kind=law_proof n=1 incl=163169 excl=129
+W2 phase arm=row name=t3 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=t3 kind=total n=1 incl=163169 excl=0
+W2 phase arm=row name=t4 kind=build n=7 incl=25218 excl=21382
+W2 phase arm=row name=t4 kind=check n=7 incl=107411 excl=107411
+W2 phase arm=row name=t4 kind=law_proof n=1 incl=128922 excl=129
+W2 phase arm=row name=t4 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=t4 kind=total n=1 incl=128922 excl=0
+W2 phase arm=row name=t5 kind=build n=7 incl=31894 excl=24794
+W2 phase arm=row name=t5 kind=check n=7 incl=130861 excl=130861
+W2 phase arm=row name=t5 kind=law_proof n=1 incl=155784 excl=129
+W2 phase arm=row name=t5 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=t5 kind=total n=1 incl=155784 excl=0
+W2 phase arm=row name=D negation kind=build n=7 incl=23871 excl=19506
+W2 phase arm=row name=D negation kind=check n=7 incl=1095607 excl=1095607
+W2 phase arm=row name=D negation kind=law_proof n=1 incl=1115178 excl=65
+W2 phase arm=row name=D negation kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=D negation kind=total n=1 incl=1115178 excl=0
+W2 phase arm=row name=t7 kind=build n=7 incl=23522 excl=20093
+W2 phase arm=row name=t7 kind=check n=7 incl=101869 excl=101869
+W2 phase arm=row name=t7 kind=law_proof n=1 incl=122091 excl=129
+W2 phase arm=row name=t7 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=t7 kind=total n=1 incl=122091 excl=0
+W2 phase arm=row name=t8 kind=build n=1 incl=12538 excl=12538
+W2 phase arm=row name=t8 kind=check n=1 incl=49574 excl=49574
+W2 phase arm=row name=t8 kind=law_proof n=1 incl=62241 excl=129
+W2 phase arm=row name=t8 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=t8 kind=total n=1 incl=62241 excl=0
+W2 phase arm=row name=t9 kind=build n=1 incl=12991 excl=12991
+W2 phase arm=row name=t9 kind=check n=1 incl=51933 excl=51933
+W2 phase arm=row name=t9 kind=law_proof n=1 incl=65053 excl=129
+W2 phase arm=row name=t9 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=t9 kind=total n=1 incl=65053 excl=0
+W2 phase arm=row name=t10 kind=build n=1 incl=12928 excl=12928
+W2 phase arm=row name=t10 kind=check n=1 incl=52297 excl=52297
+W2 phase arm=row name=t10 kind=law_proof n=1 incl=65418 excl=193
+W2 phase arm=row name=t10 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=t10 kind=total n=1 incl=65418 excl=0
+W2 phase arm=row name=t11 kind=build n=1 incl=14781 excl=14781
+W2 phase arm=row name=t11 kind=check n=1 incl=68094 excl=68094
+W2 phase arm=row name=t11 kind=law_proof n=1 incl=83068 excl=193
+W2 phase arm=row name=t11 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=t11 kind=total n=1 incl=83068 excl=0
+W2 phase arm=row name=t12 kind=build n=1 incl=11390 excl=11390
+W2 phase arm=row name=t12 kind=check n=1 incl=42781 excl=42781
+W2 phase arm=row name=t12 kind=law_proof n=1 incl=54300 excl=129
+W2 phase arm=row name=t12 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=t12 kind=total n=1 incl=54300 excl=0
+W2 phase arm=row name=t13 kind=build n=1 incl=11717 excl=11717
+W2 phase arm=row name=t13 kind=check n=1 incl=45561 excl=45561
+W2 phase arm=row name=t13 kind=law_proof n=1 incl=57407 excl=129
+W2 phase arm=row name=t13 kind=step n=1 incl=0 excl=0
+W2 phase arm=row name=t13 kind=total n=1 incl=57407 excl=0
+W2 lemma arm=base name=A sub (shl x 1) x = x id=c7387d02 own=101020 build_excl=17964 build_incl=21664 check=83056 builds=1 checks=1 hits=0 key=tree_sub(shl1(x, 0), x)_x_64_1
+W2 lemma arm=base name=E sub (add (shl x 1) y) x = add x y id=d426aaf5 own=162743 build_excl=25429 build_incl=38021 check=137314 builds=1 checks=1 hits=0 key=tree_sub(add(shl1(x, 0), y), x)_add(x, y)_64_2
+W2 lemma arm=base name=B sub (shl (shl x 1) 1) x id=19ddd4b6 own=191884 build_excl=31536 build_incl=42719 check=160348 builds=1 checks=1 hits=0 key=tree_sub(shl1(shl1(x, 0), 0), x)_add(x, shl1(x, 0))_64_1
+W2 lemma arm=base name=C adder id=61807533 own=135892 build_excl=20973 build_incl=28232 check=114919 builds=1 checks=1 hits=0 key=tree_add(xor(x, y), shl1(and(x, y), 0))_add(x, y)_64_2
+W2 lemma arm=base name=D negation id=810d579c own=122569 build_excl=19294 build_incl=23659 check=103275 builds=1 checks=1 hits=0 key=tree_add(xor(x, -1), xor(-1, shl1(-1, 0)))_sub(0, x)_64_1
+W2 lemma arm=row name=A sub (shl x 1) x = x id=c7387d02 own=1461950 build_excl=17964 build_incl=21664 check=1443986 builds=1 checks=1 hits=0 key=tree_sub(shl1(x, 0), x)_x_64_1
+W2 lemma arm=row name=E sub (add (shl x 1) y) x = add x y id=d426aaf5 own=80531334 build_excl=25429 build_incl=38021 check=80505905 builds=1 checks=1 hits=0 key=tree_sub(add(shl1(x, 0), y), x)_add(x, y)_64_2
+W2 lemma arm=row name=B sub (shl (shl x 1) 1) x id=19ddd4b6 own=3067364 build_excl=31536 build_incl=42719 check=3035828 builds=1 checks=1 hits=0 key=tree_sub(shl1(shl1(x, 0), 0), x)_add(x, shl1(x, 0))_64_1
+W2 lemma arm=row name=C adder id=61807533 own=2080435 build_excl=20973 build_incl=28232 check=2059462 builds=1 checks=1 hits=0 key=tree_add(xor(x, y), shl1(and(x, y), 0))_add(x, y)_64_2
+W2 lemma arm=row name=D negation id=810d579c own=1110748 build_excl=19294 build_incl=23659 check=1091454 builds=1 checks=1 hits=0 key=tree_add(xor(x, -1), xor(-1, shl1(-1, 0)))_sub(0, x)_64_1
+W2 bighist arm=base name=A sub (shl x 1) x = x total_big=1 top_work_x_count=3892x1
+W2 bighist arm=base name=E sub (add (shl x 1) y) x = add x y total_big=1 top_work_x_count=11608x1
+W2 bighist arm=base name=B sub (shl (shl x 1) 1) x total_big=1 top_work_x_count=8913x1
+W2 bighist arm=base name=C adder total_big=1 top_work_x_count=14142x1
+W2 bighist arm=base name=D negation total_big=1 top_work_x_count=7294x1
+W2 bighist arm=row name=A sub (shl x 1) x = x total_big=1 top_work_x_count=1364106x1
+W2 bighist arm=row name=E sub (add (shl x 1) y) x = add x y total_big=1 top_work_x_count=80379483x1
+W2 bighist arm=row name=B sub (shl (shl x 1) 1) x total_big=1 top_work_x_count=2883677x1
+W2 bighist arm=row name=C adder total_big=1 top_work_x_count=1957969x1
+W2 bighist arm=row name=D negation total_big=1 top_work_x_count=994757x1
+W2 dis arm=row name=A sub (shl x 1) x = x seen_in_check=1364106 fresh def_eq=true work=1366050
+W2 dis arm=row name=A sub (shl x 1) x = x whnf heads: inferred=Id expected=Id
+W2 dis arm=row name=A sub (shl x 1) x = x part=type def_eq=true work(after earlier parts, memo shared)=0
+W2 dis arm=row name=A sub (shl x 1) x = x part=lhs def_eq=true work(after earlier parts, memo shared)=1365843
+W2 dis arm=row name=A sub (shl x 1) x = x part=rhs def_eq=true work(after earlier parts, memo shared)=196
+W2 dis arm=row name=A sub (shl x 1) x = x lhs term_sizes inferred(distinct,occurrences)=(1247, 528191) expected=(2388, 656345)
+W2 dis arm=row name=A sub (shl x 1) x = x alone part=type def_eq=true work=0 (then normalize of both, memos warm: 75)
+W2 dis arm=row name=A sub (shl x 1) x = x alone part=lhs def_eq=true work=1365843 (then normalize of both, memos warm: 72295)
+W2 dis arm=row name=A sub (shl x 1) x = x alone part=rhs def_eq=true work=325 (then normalize of both, memos warm: 268)
+W2 dis arm=row name=E sub (add (shl x 1) y) x = add x y seen_in_check=80379483 fresh def_eq=true work=80382548
+W2 dis arm=row name=E sub (add (shl x 1) y) x = add x y whnf heads: inferred=Id expected=Id
+W2 dis arm=row name=E sub (add (shl x 1) y) x = add x y part=type def_eq=true work(after earlier parts, memo shared)=0
+W2 dis arm=row name=E sub (add (shl x 1) y) x = add x y part=lhs def_eq=true work(after earlier parts, memo shared)=80379521
+W2 dis arm=row name=E sub (add (shl x 1) y) x = add x y part=rhs def_eq=true work(after earlier parts, memo shared)=2884
+W2 dis arm=row name=E sub (add (shl x 1) y) x = add x y lhs term_sizes inferred(distinct,occurrences)=(1943, 14445195) expected=(3157, 984249)
+W2 dis arm=row name=E sub (add (shl x 1) y) x = add x y alone part=type def_eq=true work=0 (then normalize of both, memos warm: 75)
+W2 dis arm=row name=E sub (add (shl x 1) y) x = add x y alone part=lhs def_eq=true work=80379521 (then normalize of both, memos warm: 5672675)
+W2 dis arm=row name=E sub (add (shl x 1) y) x = add x y alone part=rhs def_eq=true work=3726 (then normalize of both, memos warm: 313987)
+W2 dis arm=row name=B sub (shl (shl x 1) 1) x seen_in_check=2883677 fresh def_eq=true work=2886505
+W2 dis arm=row name=B sub (shl (shl x 1) 1) x whnf heads: inferred=Id expected=Id
+W2 dis arm=row name=B sub (shl (shl x 1) 1) x part=type def_eq=true work(after earlier parts, memo shared)=0
+W2 dis arm=row name=B sub (shl (shl x 1) 1) x part=lhs def_eq=true work(after earlier parts, memo shared)=1737505
+W2 dis arm=row name=B sub (shl (shl x 1) 1) x part=rhs def_eq=true work(after earlier parts, memo shared)=1148985
+W2 dis arm=row name=B sub (shl (shl x 1) 1) x lhs term_sizes inferred(distinct,occurrences)=(1243, 528941) expected=(2390, 782541)
+W2 dis arm=row name=B sub (shl (shl x 1) 1) x alone part=type def_eq=true work=0 (then normalize of both, memos warm: 75)
+W2 dis arm=row name=B sub (shl (shl x 1) 1) x alone part=lhs def_eq=true work=1737505 (then normalize of both, memos warm: 70801)
+W2 dis arm=row name=B sub (shl (shl x 1) 1) x alone part=rhs def_eq=true work=1152493 (then normalize of both, memos warm: 63625)
+W2 dis arm=row name=C adder seen_in_check=1957969 fresh def_eq=true work=1960452
+W2 dis arm=row name=C adder whnf heads: inferred=Id expected=Id
+W2 dis arm=row name=C adder part=type def_eq=true work(after earlier parts, memo shared)=0
+W2 dis arm=row name=C adder part=lhs def_eq=true work(after earlier parts, memo shared)=1958379
+W2 dis arm=row name=C adder part=rhs def_eq=true work(after earlier parts, memo shared)=1927
+W2 dis arm=row name=C adder lhs term_sizes inferred(distinct,occurrences)=(1373, 657637) expected=(2731, 466713)
+W2 dis arm=row name=C adder alone part=type def_eq=true work=0 (then normalize of both, memos warm: 75)
+W2 dis arm=row name=C adder alone part=lhs def_eq=true work=1958379 (then normalize of both, memos warm: 172063)
+W2 dis arm=row name=C adder alone part=rhs def_eq=true work=3726 (then normalize of both, memos warm: 313987)
+W2 dis arm=row name=D negation seen_in_check=994757 fresh def_eq=true work=997171
+W2 dis arm=row name=D negation whnf heads: inferred=Id expected=Id
+W2 dis arm=row name=D negation part=type def_eq=true work(after earlier parts, memo shared)=0
+W2 dis arm=row name=D negation part=lhs def_eq=true work(after earlier parts, memo shared)=994335
+W2 dis arm=row name=D negation part=rhs def_eq=true work(after earlier parts, memo shared)=2825
+W2 dis arm=row name=D negation lhs term_sizes inferred(distinct,occurrences)=(1189, 760005) expected=(2466, 468249)
+W2 dis arm=row name=D negation alone part=type def_eq=true work=0 (then normalize of both, memos warm: 75)
+W2 dis arm=row name=D negation alone part=lhs def_eq=true work=994335 (then normalize of both, memos warm: 48487)
+W2 dis arm=row name=D negation alone part=rhs def_eq=true work=3218 (then normalize of both, memos warm: 202006)
+W2 scale arm=base name=A sub (shl x 1) x = x n=4 total=8230 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=A sub (shl x 1) x = x n=8 total=12896 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=A sub (shl x 1) x = x n=16 total=22795 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=A sub (shl x 1) x = x n=32 total=45971 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=A sub (shl x 1) x = x n=64 total=105379 answered=true dear_conv=3892 whnf_step=86 nf_whnf=0 conv_whnf=5 shift=1489 instantiate=2312 infer_node=0
+W2 scale arm=base name=B sub (shl (shl x 1) 1) x n=4 total=20519 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=B sub (shl (shl x 1) 1) x n=8 total=31495 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=B sub (shl (shl x 1) 1) x n=16 total=52515 answered=true dear_conv=2289 whnf_step=67 nf_whnf=0 conv_whnf=7 shift=1049 instantiate=1166 infer_node=0
+W2 scale arm=base name=B sub (shl (shl x 1) 1) x n=32 total=98531 answered=true dear_conv=4497 whnf_step=99 nf_whnf=0 conv_whnf=7 shift=2073 instantiate=2318 infer_node=0
+W2 scale arm=base name=B sub (shl (shl x 1) 1) x n=64 total=204387 answered=true dear_conv=8913 whnf_step=163 nf_whnf=0 conv_whnf=7 shift=4121 instantiate=4622 infer_node=0
+W2 scale arm=base name=C adder n=4 total=13741 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=C adder n=8 total=20569 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=C adder n=16 total=34772 answered=true dear_conv=3630 whnf_step=74 nf_whnf=0 conv_whnf=7 shift=2265 instantiate=1284 infer_node=0
+W2 scale arm=base name=C adder n=32 total=66628 answered=true dear_conv=7134 whnf_step=106 nf_whnf=0 conv_whnf=7 shift=4489 instantiate=2532 infer_node=0
+W2 scale arm=base name=C adder n=64 total=144164 answered=true dear_conv=14142 whnf_step=170 nf_whnf=0 conv_whnf=7 shift=8937 instantiate=5028 infer_node=0
+W2 scale arm=base name=D negation n=4 total=10109 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=D negation n=8 total=16154 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=D negation n=16 total=28560 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=D negation n=32 total=57008 answered=true dear_conv=3710 whnf_step=252 nf_whnf=0 conv_whnf=7 shift=729 instantiate=2722 infer_node=0
+W2 scale arm=base name=D negation n=64 total=127728 answered=true dear_conv=7294 whnf_step=444 nf_whnf=0 conv_whnf=7 shift=1433 instantiate=5410 infer_node=0
+W2 scale arm=base name=E sub (add (shl x 1) y) x = add x y n=4 total=20228 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=E sub (add (shl x 1) y) x = add x y n=8 total=28707 answered=true dear_conv=0 whnf_step=0 nf_whnf=0 conv_whnf=0 shift=0 instantiate=0 infer_node=0
+W2 scale arm=base name=E sub (add (shl x 1) y) x = add x y n=16 total=46388 answered=true dear_conv=2968 whnf_step=66 nf_whnf=0 conv_whnf=7 shift=1408 instantiate=1487 infer_node=0
+W2 scale arm=base name=E sub (add (shl x 1) y) x = add x y n=32 total=85188 answered=true dear_conv=5848 whnf_step=98 nf_whnf=0 conv_whnf=7 shift=2768 instantiate=2975 infer_node=0
+W2 scale arm=base name=E sub (add (shl x 1) y) x = add x y n=64 total=176612 answered=true dear_conv=11608 whnf_step=162 nf_whnf=0 conv_whnf=7 shift=5488 instantiate=5951 infer_node=0
+W2 scale arm=row name=A sub (shl x 1) x = x n=4 total=11049 answered=true dear_conv=3087 whnf_step=390 nf_whnf=0 conv_whnf=93 shift=261 instantiate=2343 infer_node=0
+W2 scale arm=row name=A sub (shl x 1) x = x n=8 total=27881 answered=true dear_conv=15465 whnf_step=2049 nf_whnf=0 conv_whnf=449 shift=543 instantiate=12424 infer_node=0
+W2 scale arm=row name=A sub (shl x 1) x = x n=16 total=93703 answered=true dear_conv=71796 whnf_step=9819 nf_whnf=0 conv_whnf=2025 shift=1151 instantiate=58801 infer_node=0
+W2 scale arm=row name=A sub (shl x 1) x = x n=32 total=361506 answered=true dear_conv=317207 whnf_step=43997 nf_whnf=0 conv_whnf=8633 shift=2463 instantiate=262114 infer_node=0
+W2 scale arm=row name=A sub (shl x 1) x = x n=64 total=1466309 answered=true dear_conv=1364106 whnf_step=190079 nf_whnf=0 conv_whnf=35673 shift=5279 instantiate=1133075 infer_node=0
+W2 scale arm=row name=B sub (shl (shl x 1) 1) x n=4 total=25222 answered=true dear_conv=5314 whnf_step=639 nf_whnf=0 conv_whnf=160 shift=629 instantiate=3886 infer_node=0
+W2 scale arm=row name=B sub (shl (shl x 1) 1) x n=8 total=58208 answered=true dear_conv=27848 whnf_step=3623 nf_whnf=0 conv_whnf=780 shift=1333 instantiate=22112 infer_node=0
+W2 scale arm=row name=B sub (shl (shl x 1) 1) x n=16 total=188395 answered=true dear_conv=138047 whnf_step=18758 nf_whnf=0 conv_whnf=3652 shift=2813 instantiate=112824 infer_node=0
+W2 scale arm=row name=B sub (shl (shl x 1) 1) x n=32 total=737582 answered=true dear_conv=643250 whnf_step=88765 nf_whnf=0 conv_whnf=15924 shift=5965 instantiate=532596 infer_node=0
+W2 scale arm=row name=B sub (shl (shl x 1) 1) x n=64 total=3079865 answered=true dear_conv=2883677 whnf_step=399156 nf_whnf=0 conv_whnf=66580 shift=12653 instantiate=2405288 infer_node=0
+W2 scale arm=row name=C adder n=4 total=17156 answered=true dear_conv=4387 whnf_step=588 nf_whnf=0 conv_whnf=186 shift=762 instantiate=2851 infer_node=0
+W2 scale arm=row name=C adder n=8 total=39503 answered=true dear_conv=20760 whnf_step=3087 nf_whnf=0 conv_whnf=954 shift=1507 instantiate=15212 infer_node=0
+W2 scale arm=row name=C adder n=16 total=130221 answered=true dear_conv=98955 whnf_step=15465 nf_whnf=0 conv_whnf=4602 shift=2995 instantiate=75893 infer_node=0
+W2 scale arm=row name=C adder n=32 total=507984 answered=true dear_conv=448190 whnf_step=71131 nf_whnf=0 conv_whnf=20346 shift=6003 instantiate=350710 infer_node=0
+W2 scale arm=row name=C adder n=64 total=2088707 answered=true dear_conv=1957969 whnf_step=311117 nf_whnf=0 conv_whnf=85626 shift=12083 instantiate=1549143 infer_node=0
+W2 scale arm=row name=D negation n=4 total=13071 answered=true dear_conv=3508 whnf_step=523 nf_whnf=0 conv_whnf=88 shift=171 instantiate=2726 infer_node=0
+W2 scale arm=row name=D negation n=8 total=29660 answered=true dear_conv=14476 whnf_step=2020 nf_whnf=0 conv_whnf=352 shift=323 instantiate=11781 infer_node=0
+W2 scale arm=row name=D negation n=16 total=86797 answered=true dear_conv=60031 whnf_step=8276 nf_whnf=0 conv_whnf=1456 shift=619 instantiate=49680 infer_node=0
+W2 scale arm=row name=D negation n=32 total=299232 answered=true dear_conv=245634 whnf_step=33844 nf_whnf=0 conv_whnf=5968 shift=1211 instantiate=204611 infer_node=0
+W2 scale arm=row name=D negation n=64 total=1115907 answered=true dear_conv=994757 whnf_step=137204 nf_whnf=0 conv_whnf=24208 shift=2395 instantiate=830950 infer_node=0
+W2 scale arm=row name=E sub (add (shl x 1) y) x = add x y n=4 total=28279 answered=true dear_conv=8829 whnf_step=1108 nf_whnf=0 conv_whnf=233 shift=622 instantiate=6866 infer_node=0
+W2 scale arm=row name=E sub (add (shl x 1) y) x = add x y n=8 total=113200 answered=true dear_conv=85969 whnf_step=12058 nf_whnf=0 conv_whnf=2785 shift=1279 instantiate=69847 infer_node=0
+W2 scale arm=row name=E sub (add (shl x 1) y) x = add x y n=16 total=945229 answered=true dear_conv=901685 whnf_step=134261 nf_whnf=0 conv_whnf=32465 shift=2607 instantiate=732352 infer_node=0
+W2 scale arm=row name=E sub (add (shl x 1) y) x = add x y n=32 total=8859872 answered=true dear_conv=8780232 whnf_step=1332191 nf_whnf=0 conv_whnf=319153 shift=5359 instantiate=7123529 infer_node=0
+W2 scale arm=row name=E sub (add (shl x 1) y) x = add x y n=64 total=80545203 answered=true dear_conv=80379483 whnf_step=12216057 nf_whnf=0 conv_whnf=2834033 shift=11055 instantiate=65318338 infer_node=0
+W2 conv n=4 shl def_eq(row_at_1 vs bare) = false work=235
+W2 conv n=4 shl def_eq(row_at_1 vs eta) = true work=301
+W2 conv n=4 shl def_eq(eta vs eta (control)) = true work=0
+W2 conv n=4 shl normalize(row_at_1) work=319 normalize(eta positional) work=29
+W2 conv n=4 shr_u def_eq(row_at_1 vs bare) = false work=179
+W2 conv n=4 shr_u def_eq(row_at_1 vs eta) = true work=300
+W2 conv n=4 shr_u def_eq(eta vs eta (control)) = true work=0
+W2 conv n=4 shr_u normalize(row_at_1) work=318 normalize(eta positional) work=29
+W2 conv n=8 shl def_eq(row_at_1 vs bare) = false work=380
+W2 conv n=8 shl def_eq(row_at_1 vs eta) = true work=618
+W2 conv n=8 shl def_eq(eta vs eta (control)) = true work=0
+W2 conv n=8 shl normalize(row_at_1) work=647 normalize(eta positional) work=57
+W2 conv n=8 shr_u def_eq(row_at_1 vs bare) = false work=320
+W2 conv n=8 shr_u def_eq(row_at_1 vs eta) = true work=617
+W2 conv n=8 shr_u def_eq(eta vs eta (control)) = true work=0
+W2 conv n=8 shr_u normalize(row_at_1) work=646 normalize(eta positional) work=57
+W2 conv n=64 shl def_eq(row_at_1 vs bare) = false work=2811
+W2 conv n=64 shl def_eq(row_at_1 vs eta) = true work=6927
+W2 conv n=64 shl def_eq(eta vs eta (control)) = true work=0
+W2 conv n=64 shl normalize(row_at_1) work=7124 normalize(eta positional) work=449
+W2 conv n=64 shr_u def_eq(row_at_1 vs bare) = false work=2805
+W2 conv n=64 shr_u def_eq(row_at_1 vs eta) = true work=6926
+W2 conv n=64 shr_u def_eq(eta vs eta (control)) = true work=0
+W2 conv n=64 shr_u normalize(row_at_1) work=7123 normalize(eta positional) work=449
+W2 circuit n=4 sub(shl x 1, x) def_eq(row vs bare) = true work=3335
+W2 circuit n=4 sub(shl x 1, x) def_eq(eta vs bare) = true work=2571
+W2 circuit n=4 sub(shl x 1, x) normalize(row form) work=2190 normalize(eta form) work=1503 normalize(bare form) work=1142
+W2 circuit n=4 add(shl x 1, x) def_eq(row vs eta) = true work=2448
+W2 circuit n=4 add(shl x 1, x) def_eq(row vs bare) = true work=2266
+W2 circuit n=4 add(shl x 1, x) def_eq(eta vs bare) = true work=1649
+W2 circuit n=4 add(shl x 1, x) normalize(row form) work=1555 normalize(eta form) work=999 normalize(bare form) work=708
+W2 circuit n=4 xor(shl x 1, x) def_eq(row vs eta) = true work=865
+W2 circuit n=4 xor(shl x 1, x) def_eq(row vs bare) = true work=742
+W2 circuit n=4 xor(shl x 1, x) def_eq(eta vs bare) = true work=461
+W2 circuit n=4 xor(shl x 1, x) normalize(row form) work=635 normalize(eta form) work=305 normalize(bare form) work=151
+W2 circuit n=8 sub(shl x 1, x) def_eq(row vs eta) = true work=16776
+W2 circuit n=8 sub(shl x 1, x) def_eq(row vs bare) = true work=15894
+W2 circuit n=8 sub(shl x 1, x) def_eq(eta vs bare) = true work=13183
+W2 circuit n=8 sub(shl x 1, x) normalize(row form) work=10048 normalize(eta form) work=7295 normalize(bare form) work=6262
+W2 circuit n=8 add(shl x 1, x) def_eq(row vs eta) = true work=11227
+W2 circuit n=8 add(shl x 1, x) def_eq(row vs bare) = true work=10429
+W2 circuit n=8 add(shl x 1, x) def_eq(eta vs bare) = true work=8161
+W2 circuit n=8 add(shl x 1, x) normalize(row form) work=6981 normalize(eta form) work=4671 normalize(bare form) work=3764
+W2 circuit n=8 xor(shl x 1, x) def_eq(row vs eta) = true work=1744
+W2 circuit n=8 xor(shl x 1, x) def_eq(row vs bare) = true work=1457
+W2 circuit n=8 xor(shl x 1, x) def_eq(eta vs bare) = true work=961
+W2 circuit n=8 xor(shl x 1, x) normalize(row form) work=1261 normalize(eta form) work=629 normalize(bare form) work=311
+W2 circuit n=16 sub(shl x 1, x) def_eq(row vs eta) = true work=76163
+W2 circuit n=16 sub(shl x 1, x) def_eq(row vs bare) = true work=72593
+W2 circuit n=16 sub(shl x 1, x) def_eq(eta vs bare) = true work=59271
+W2 circuit n=16 sub(shl x 1, x) normalize(row form) work=46019 normalize(eta form) work=32415 normalize(bare form) work=28694
+W2 circuit n=16 add(shl x 1, x) def_eq(row vs eta) = true work=52238
+W2 circuit n=16 add(shl x 1, x) def_eq(row vs bare) = true work=48864
+W2 circuit n=16 add(shl x 1, x) def_eq(eta vs bare) = true work=36737
+W2 circuit n=16 add(shl x 1, x) normalize(row form) work=33224 normalize(eta form) work=20847 normalize(bare form) work=17364
+W2 circuit n=16 xor(shl x 1, x) def_eq(row vs eta) = true work=3643
+W2 circuit n=16 xor(shl x 1, x) def_eq(row vs bare) = true work=3028
+W2 circuit n=16 xor(shl x 1, x) def_eq(eta vs bare) = true work=1961
+W2 circuit n=16 xor(shl x 1, x) normalize(row form) work=2656 normalize(eta form) work=1277 normalize(bare form) work=631
+W2 circuit n=32 sub(shl x 1, x) def_eq(row vs eta) = true work=333062
+W2 circuit n=32 sub(shl x 1, x) def_eq(row vs bare) = true work=318740
+W2 circuit n=32 sub(shl x 1, x) def_eq(eta vs bare) = true work=250903
+W2 circuit n=32 sub(shl x 1, x) normalize(row form) work=205398 normalize(eta form) work=136799 normalize(bare form) work=122326
+W2 circuit n=32 add(shl x 1, x) def_eq(row vs eta) = true work=234849
+W2 circuit n=32 add(shl x 1, x) def_eq(row vs bare) = true work=220947
+W2 circuit n=32 add(shl x 1, x) def_eq(eta vs bare) = true work=156097
+W2 circuit n=32 add(shl x 1, x) normalize(row form) work=154043 normalize(eta form) work=88527 normalize(bare form) work=74516
+W2 circuit n=32 xor(shl x 1, x) def_eq(row vs eta) = true work=7726
+W2 circuit n=32 xor(shl x 1, x) def_eq(row vs bare) = true work=6455
+W2 circuit n=32 xor(shl x 1, x) def_eq(eta vs bare) = true work=3961
+W2 circuit n=32 xor(shl x 1, x) normalize(row form) work=5731 normalize(eta form) work=2573 normalize(bare form) work=1271
+W2 circuit n=64 sub(shl x 1, x) def_eq(row vs eta) = true work=1424441
+W2 circuit n=64 sub(shl x 1, x) def_eq(row vs bare) = true work=1367111
+W2 circuit n=64 sub(shl x 1, x) def_eq(eta vs bare) = true work=1031991
+W2 circuit n=64 sub(shl x 1, x) normalize(row form) work=898985 normalize(eta form) work=562143 normalize(bare form) work=504662
+W2 circuit n=64 add(shl x 1, x) def_eq(row vs eta) = true work=1028116
+W2 circuit n=64 add(shl x 1, x) def_eq(row vs bare) = true work=971654
+W2 circuit n=64 add(shl x 1, x) def_eq(eta vs bare) = true work=643649
+W2 circuit n=64 add(shl x 1, x) normalize(row form) work=694702 normalize(eta form) work=365199 normalize(bare form) work=308628
+W2 circuit n=64 xor(shl x 1, x) def_eq(row vs eta) = true work=16465
+W2 circuit n=64 xor(shl x 1, x) def_eq(row vs bare) = true work=13882
+W2 circuit n=64 xor(shl x 1, x) def_eq(eta vs bare) = true work=7961
+W2 circuit n=64 xor(shl x 1, x) normalize(row form) work=12454 normalize(eta form) work=5165 normalize(bare form) work=2551
+W2 two_stage n=4 sub(add(shl x 1, y), x) def_eq(row vs bare) = true work=9107
+W2 two_stage n=4 sub(add(shl x 1, y), x) def_eq(eta vs bare) = true work=7110
+W2 two_stage n=8 sub(add(shl x 1, y), x) def_eq(row vs eta) = true work=90593
+W2 two_stage n=8 sub(add(shl x 1, y), x) def_eq(row vs bare) = true work=86470
+W2 two_stage n=8 sub(add(shl x 1, y), x) def_eq(eta vs bare) = true work=70342
+W2 two_stage n=16 sub(add(shl x 1, y), x) def_eq(row vs eta) = true work=952492
+W2 two_stage n=16 sub(add(shl x 1, y), x) def_eq(row vs bare) = true work=902665
+W2 two_stage n=16 sub(add(shl x 1, y), x) def_eq(eta vs bare) = true work=691878
+W2 two_stage n=32 sub(add(shl x 1, y), x) def_eq(row vs eta) = true work=9276431
+W2 two_stage n=32 sub(add(shl x 1, y), x) def_eq(row vs bare) = true work=8782172
+W2 two_stage n=32 sub(add(shl x 1, y), x) def_eq(eta vs bare) = true work=6280678
+W2 two_stage n=64 sub(add(shl x 1, y), x) def_eq(row vs eta) = true work=84784194
+W2 two_stage n=64 sub(add(shl x 1, y), x) def_eq(row vs bare) = true work=80383343
+W2 two_stage n=64 sub(add(shl x 1, y), x) def_eq(eta vs bare) = true work=53764710

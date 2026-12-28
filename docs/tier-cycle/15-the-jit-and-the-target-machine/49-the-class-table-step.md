@@ -61,12 +61,15 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   (negation; the adder identity's 1 is a shift amount, which the table spells as `shl1`) still fired, at 1.0 M gate
   work.
 
-Seven follow-ups the same day, each a probe, reverted after its run (the patches are
+Eight follow-ups the same day, each a probe, reverted after its run (the patches are
 `docs/runs/2026-12-27/patches/v17_call_cost_probe.patch`, `docs/runs/2026-12-27/patches/v17_loop_probe.patch`,
 `docs/runs/2026-12-27/patches/v17_census_probe.patch`, `docs/runs/2026-12-27/patches/v17_shift_bridge_spike.patch`,
-`docs/runs/2026-12-27/patches/v17_eta_long_spike.patch` and
-`docs/runs/2026-12-27/patches/v17_one_shift_spike.patch`). The first six are in the test harness alone, and the
-first three load the 13 laws from the rows above without proving them again; the seventh changes church-bv.
+`docs/runs/2026-12-27/patches/v17_eta_long_spike.patch`,
+`docs/runs/2026-12-27/patches/v17_one_shift_spike.patch` and
+`docs/runs/2026-12-27/patches/v17_prover_cost_split_probe.patch`). The first six are in the test harness alone, and
+the first three load the 13 laws from the rows above without proving them again; the seventh changes church-bv, and
+the eighth adds counters and a recorder to church-bv and the kernel on top of the seventh, with no change to
+what the kernel accepts.
 
 - **The machine code falls from 502 to 472 bytes (6%), on 5 routines; on the other 5 whose wasm shrinks the compiler
   had the gain already** (run `2026-12-27-n1-native`, `docs/runs/2026-12-27/v17_native_bytes.tsv`; Cranelift in
@@ -185,6 +188,35 @@ first three load the 13 laws from the rows above without proving them again; the
   (1,468,875; 3,170,948; the adder identity 2,143,025; the two-variable law past 2^26), as with the eta-long
   wrapper. Not
   built: what the first arm costs a mine, where shifts are proved at every width, is not measured.
+- **The prover's extra work under the row spelling is one conversion a law, of an arithmetic chain whose two
+  spellings differ at the shifted bits: about quadratic in the width for one chain, a little worse than cubic for
+  two** (runs
+  `2026-12-27-w2b`, `2026-12-27-w2c`, `2026-12-27-w2f`, `2026-12-27-w2g`,
+  `docs/runs/2026-12-27/v17_prover_cost_split.txt`). For the five laws of the last follow-up with a shift under
+  arithmetic (the arm is in each printed line, not in the run's record), finding the plan costs no kernel work and
+  building the proof terms costs the same in both spellings (18,208 for `(sub (shl x 1) x)`); of the seven to nine
+  lemmas a law builds, each once and none from a cache, all but the
+  law's own top lemma cost the same too. The whole difference is the check of that lemma, and in it one conversion:
+  the type the kernel infers for church-bv's machine proof, whose shifted bits are positional and eta-expanded
+  (read from the probe's code, not from a printed term), against the lemma's statement, whose shift is the row's. It is paid once: 1,364,106 of the law's 1,465,715 for `(sub (shl x 1) x)`
+  and 80,379,483 of 80,544,055 for the two-variable law, against 3,892 and 11,608 with today's spelling, where both
+  the work is almost all substitution (inferred: the sides are one term after a beta step). Split by the equation's sides, all of it is where the shift is (the left
+  side, 1,365,843, against 196 for the right). The shift's own two spellings convert for 6,927 at width 64: the cost
+  is the consumer. Standing alone, on symbolic bits at widths 8, 16, 32 and 64, `sub` of the shifted word and the
+  word converts between the two spellings for 16,776, 76,163, 333,062 and 1,424,441 (4.3 to 4.5 times a doubling),
+  `xor` in its place for 1,744 to 16,465 (near linear), and `sub` of an `add` of it for 90,593, 952,492, 9,276,431
+  and 84,784,194 (9 to 10.5 times a doubling); the same laws' dear conversion scales alike (the two-variable law: 85,969,
+  901,685, 8,780,232, 80,379,483). Most of the cost does not need the barrel: the rewiring with eta-expanded bits
+  against the rewiring with bare bits costs 1,031,991 and 53,764,710 at width 64 in the same two shapes, 72% and
+  63% of the row's against the eta-expanded. So all three pairs of spellings tried cost this much under a ripple
+  chain. That matches what the gate pays with no bridge (the row's against bare bits is 1,367,111 here, against
+  1,361,129 inside the plain law's 1,377,638; for the other law 80,383,343 here and past 2^26 there), and, by
+  inference, what the eta-long wrapper pays and the bridge a shift avoids. Inferred, not built: under the row
+  spelling church-bv could prove the shift lemma once a width and rewrite with it under the consumer, as the bridge
+  does from outside, for about 160k on the first law and 230k on the two-variable one (today's 104,785 and 175,464
+  plus the lemma's 52,802 to build and check; the rewrite itself, about 11k in the bridge spike, not counted); that
+  is the bridge's mechanism
+  moved inside the prover, not a way round it.
 
 The verdict: a gain in wasm instructions on a corpus of identities, on half of whose shrinking routines the compiler
 behind the wasm already emits the same or no larger code, and no step on the 40 census terms. The class table
