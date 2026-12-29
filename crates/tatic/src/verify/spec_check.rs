@@ -11,6 +11,23 @@
 //! rewrite anywhere, including under binders. Because an equal subterm
 //! may be replaced in any context, a step also rewrites every occurrence
 //! at once. `App(Rec, V)` is never a redex: `Rec` is never unfolded.
+//! A βv redex is a spine, `App^m(Abs^m b, a1 .. am)` with `m >= 1`, contracted to `b` with every `ai` substituted,
+//! and an argument may also be a tree whose parameter `b` reaches first. A tree is a variable, a literal, or a total
+//! operator (`PrimOp::total`: every operator but `div` and `mod`) on two trees: in a closed source it ends, has no
+//! effect, and fails only by `TypeError` (an operand holding a closure). A term is safe when it is a value or a tree.
+//! `b` reaches a parameter first when evaluating `b` evaluates it on every path, and only safe terms before it: `b`
+//! is that variable; or an operator or a call on `l` and `r` that reaches it first in `l`, or has `l` safe and
+//! reaches it first in `r`; or an `if` whose condition reaches it first (never an arm). No case goes under a binder.
+//! Why it holds in every context: before the step `eval` runs `a1 .. am` in order, then `b`; after it, each tree
+//! argument runs where its parameter stood. Every term whose evaluation moves relative to another (the tree
+//! arguments, the safe terms of `b` before each first use) ends and can fail only by `TypeError`. If one fails, both
+//! forms answer `TypeError`. If none does, each tree has the same value in both forms (an environment never
+//! changes), the first use is reached, and the rest of `b` runs the same; a later use evaluates the tree again to
+//! the same value. `eval` checks an operator's operand types after both operands, an `if`'s after its condition and
+//! a call's head after its argument, which is the order the cases assume. A parameter that is unused, or first used
+//! in an arm, under a lambda, or after a call or a `div`, is not reached first: substituting there would drop or
+//! reorder the tree's `TypeError`, and would need the term to be typed. No kind here needs that: each of the four
+//! holds in every context.
 //! Distribution pushes an argument into the arms of the `if` it is applied
 //! to: `(if c t e) a` becomes `if c (t a) (e a)`. In both forms `eval` runs
 //! `c`, then the chosen arm, then `a`, then the application, so `a` runs
@@ -64,10 +81,9 @@ pub struct Step {
 /// The kinds of contraction; each is documented as the contraction of `Step::redex`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
-    /// Contract the βv redex, an `App(Abs(body), value)`, to
-    /// `body[0 := value]`. Every occurrence in the current term is
-    /// rewritten in one pass; occurrences the contraction itself creates
-    /// are not rewritten.
+    /// Contract the βv redex, a spine `App^m(Abs^m b, a1 .. am)` (`m >= 1`) whose every argument is a value or a
+    /// tree whose parameter `b` reaches first (the header), to `b` with every `ai` substituted. Every occurrence
+    /// in the current term is rewritten in one pass; occurrences the contraction itself creates are not rewritten.
     BetaV,
     /// Contract the η redex, `\x1 .. xn. R x1 .. xn` (exactly n leading
     /// binders, then `App^n(R, Var(n-1), .., Var(0))`, R a literal `Rec` whose
@@ -139,19 +155,78 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Resul
     Ok(())
 }
 
-/// The βv contraction of `App(Abs(body), value)` to `body[0 := value]`, or why `redex` is not that shape. A `Var`
-/// argument is bound, since the source is closed, and so a value.
+/// The βv contraction of the spine `App^m(Abs^m b, a1 .. am)` to `b` with every `ai` substituted, or why `redex` is
+/// not that shape (the header's βv paragraph). An argument is a value (a `Var` is bound, since the source is closed),
+/// or a tree whose parameter `b` reaches first.
 fn beta_v(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
-    let &Term::App(f, a) = s.resolve(redex) else {
-        return Err("redex is not an application");
-    };
-    let &Term::Abs(body) = s.resolve(f) else {
-        return Err("redex head is not a lambda");
-    };
-    if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
-        return Err("redex argument is not a value");
+    let (mut head, mut args) = (redex, Vec::new());
+    while let &Term::App(f, a) = s.resolve(head) {
+        args.push(a);
+        head = f;
     }
-    Ok(beta(s, body, a))
+    if args.is_empty() {
+        return Err("redex is not an application");
+    }
+    args.reverse();
+    let mut b = head;
+    for _ in &args {
+        let &Term::Abs(body) = s.resolve(b) else {
+            return Err("redex head is not a lambda");
+        };
+        b = body;
+    }
+    let mut trees = HashMap::new();
+    for (i, &a) in args.iter().enumerate() {
+        // `a1` binds the outermost of the `m` binders: `Var(m - 1)` in `b`.
+        let param = (args.len() - 1 - i) as u32;
+        if !is_value(s, a) && !(tree(s, a, &mut trees) && reached_first(s, b, param, &mut trees, &mut HashMap::new())) {
+            return Err("redex argument is not a value");
+        }
+    }
+    let mut t = head;
+    for &a in &args {
+        let &Term::Abs(body) = s.resolve(t) else { unreachable!("the head has a binder for each argument, and substitution keeps them") };
+        t = beta(s, body, a);
+    }
+    Ok(t)
+}
+
+/// A tree: a variable, a literal, or a total operator (`PrimOp::total`) on two trees. Memoised: a term is a DAG.
+fn tree(s: &TermStore, t: Hash, memo: &mut HashMap<Hash, bool>) -> bool {
+    if let Some(&r) = memo.get(&t) {
+        return r;
+    }
+    let r = match *s.resolve(t) {
+        Term::Var(_) | Term::Lit(_) => true,
+        Term::Prim(op, a, b) => op.total() && tree(s, a, memo) && tree(s, b, memo),
+        _ => false,
+    };
+    memo.insert(t, r);
+    r
+}
+
+/// Whether evaluating `t` evaluates `Var(d)` on every path, and only values and trees before it. No case goes under
+/// a binder, so `d` is the same index throughout. `memo` is for this `d` alone.
+fn reached_first(s: &TermStore, t: Hash, d: u32, trees: &mut HashMap<Hash, bool>, memo: &mut HashMap<Hash, bool>) -> bool {
+    if let Some(&r) = memo.get(&t) {
+        return r;
+    }
+    let r = match *s.resolve(t) {
+        Term::Var(i) => i == d,
+        // An operator runs its left operand, then its right; a call its head, then its argument.
+        Term::Prim(_, l, r) | Term::App(l, r) => {
+            reached_first(s, l, d, trees, memo) || ((is_value(s, l) || tree(s, l, trees)) && reached_first(s, r, d, trees, memo))
+        }
+        Term::If(c, ..) => reached_first(s, c, d, trees, memo),
+        Term::Lit(_) | Term::Abs(_) | Term::Rec(_) => false,
+    };
+    memo.insert(t, r);
+    r
+}
+
+/// A value: a `Var` (bound, since the source is closed), a `Lit`, an `Abs` or a `Rec`.
+fn is_value(s: &TermStore, t: Hash) -> bool {
+    matches!(s.resolve(t), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_))
 }
 
 /// The distribution of `App(If(c, t, e), a)` to `If(c, App(t, a), App(e, a))`, or why `redex` is not that shape.

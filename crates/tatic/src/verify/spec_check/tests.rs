@@ -633,3 +633,109 @@ fn applied_at_zero_is_the_term_and_an_open_term_has_none() {
         assert!(applied(&s, open, n).is_none(), "open term at {n}");
     }
 }
+
+/// The first application spine of `t`, outermost first, whose head is a lambda and which has an argument that is not a
+/// value; failing that, the first whose head is a lambda.
+fn spine_redex(s: &TermStore, t: Hash) -> Hash {
+    fn go(s: &TermStore, t: Hash, compound: bool, in_head: bool) -> Option<Hash> {
+        let term = s.resolve(t);
+        if let (&Term::App(..), false) = (term, in_head) {
+            let (mut head, mut args) = (t, Vec::new());
+            while let &Term::App(f, a) = s.resolve(head) {
+                args.push(a);
+                head = f;
+            }
+            if matches!(s.resolve(head), Term::Abs(_)) && (!compound || args.iter().any(|&a| !is_value(s, a))) {
+                return Some(t);
+            }
+        }
+        match *term {
+            Term::App(f, a) => go(s, f, compound, true).or_else(|| go(s, a, compound, false)),
+            _ => children(term).into_iter().find_map(|c| go(s, c, compound, false)),
+        }
+    }
+    go(s, t, true, false).or_else(|| go(s, t, false, false)).expect("the row has a spine headed by a lambda")
+}
+
+/// `h` applied to each tuple of a literal and a closure, as many as `h` has leading binders: its answers with a
+/// closure bound where a variable may sit under an operator.
+fn answers(s: &mut TermStore, h: Hash) -> Vec<Result<i64, crate::lang::eval::EvalError>> {
+    let mut n = 0;
+    let mut t = h;
+    while let &Term::Abs(b) = s.resolve(t) {
+        n += 1;
+        t = b;
+    }
+    let (three, v0) = (s.lit(3), s.var(0));
+    let id = s.abs(v0);
+    (0..1u32 << n)
+        .map(|bits| {
+            let call = (0..n).fold(h, |f, i| s.app(f, if bits >> i & 1 == 1 { id } else { three }));
+            crate::lang::eval::apply_term(s, call, &[])
+        })
+        .collect()
+}
+
+#[test]
+fn spine_steps() {
+    use crate::support::samples::source;
+    // A spine step and the term it leaves.
+    let accepted = [
+        // one value argument, and two in one step
+        ("(lam (x) ((lam (t) (add t 1)) x))", "(lam (x) (add x 1))"),
+        ("(lam (x y) ((lam (a b) (sub a b)) x y))", "(lam (x y) (sub x y))"),
+        // an operator tree whose parameter is evaluated first
+        ("(lam (x y) ((lam (t) (add t 1)) (add x y)))", "(lam (x y) (add (add x y) 1))"),
+        // between two values; the tree moves past the value after it
+        ("(lam (x y) ((lam (a t b) (add (sub a t) b)) x (add x y) y))", "(lam (x y) (add (sub x (add x y)) y))"),
+        // first used by an `if`'s condition
+        ("(lam (x) ((lam (t) (if t 1 2)) (add x 1)))", "(lam (x) (if (add x 1) 1 2))"),
+        // used twice, the first use reached
+        ("(lam (x) ((lam (t) (add t t)) (add x 1)))", "(lam (x) (add (add x 1) (add x 1)))"),
+        // after an operand that is itself a tree
+        ("(lam (x y) ((lam (t) (add (and x y) t)) (add x 1)))", "(lam (x y) (add (and x y) (add x 1)))"),
+        // a call's head a lambda that holds the parameter: the argument is reached first
+        ("(lam (x) ((lam (t) ((lam (y) t) t)) (add x 1)))", "(lam (x) ((lam (y) (add x 1)) (add x 1)))"),
+        // a call's head a tree: `NotAFunction` comes after the argument
+        ("(lam (x) ((lam (t) ((add x 2) t)) (add x 1)))", "(lam (x) ((add x 2) (add x 1)))"),
+    ];
+    for (src, want) in accepted {
+        let mut s = TermStore::new();
+        let (h, want) = (source(&mut s, src), source(&mut s, want));
+        let redex = spine_redex(&s, h);
+        assert_eq!(one_step(&s, h, redex, want), Ok(()), "{src}");
+        assert_eq!(answers(&mut s, h), answers(&mut s, want), "{src}");
+    }
+    let refused = [
+        // first used inside an arm
+        "(lam (x) ((lam (t) (if x t 0)) (add x 1)))",
+        // unused, a closure under the operator: dropping it would drop a `TypeError`
+        "((lam (f) ((lam (t) 0) (add f 1))) (lam (y) y))",
+        // a partial operator in the argument
+        "(lam (x y) ((lam (t) (add t 1)) (div x y)))",
+        "(lam (x y) ((lam (t) (add t 1)) (add 1 (mod x y))))",
+        // fewer arguments than binders: the parameter is under the binder left
+        "(lam (x) ((lam (t u) (add t u)) (add x 1)))",
+        // first used after a call
+        "(lam (x) ((lam (g) ((lam (t) (add (g x) t)) (add x 1))) (lam (y) y)))",
+        // first used after a division
+        "(lam (x y) ((lam (t) (add (div x y) t)) (add x 1)))",
+        // an argument that is an `if`, and one that is a call
+        "(lam (x) ((lam (t) (add t 1)) (if x 1 2)))",
+        "(lam (x) ((lam (t) (add t 1)) ((lam (y) y) x)))",
+    ];
+    for src in refused {
+        let mut s = TermStore::new();
+        let h = source(&mut s, src);
+        let redex = spine_redex(&s, h);
+        let err = one_step(&s, h, redex, h).unwrap_err();
+        assert_eq!((err.step, err.reason), (0, "redex argument is not a value"), "{src}");
+    }
+    let mut s = TermStore::new();
+    let dropped = source(&mut s, "((lam (f) ((lam (t) 0) (add f 1))) (lam (y) y))");
+    assert_eq!(crate::lang::eval::apply_term(&s, dropped, &[]), Err(crate::lang::eval::EvalError::TypeError));
+    // More arguments than the head has binders.
+    let h = source(&mut s, "(lam (x) ((lam (t) t) x x))");
+    let redex = spine_redex(&s, h);
+    assert_eq!(one_step(&s, h, redex, h).unwrap_err().reason, "redex head is not a lambda");
+}
