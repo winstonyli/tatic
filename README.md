@@ -65,7 +65,7 @@ cargo run --release             # runs the demo in crates/tatic/src/bin/demo.rs
 cargo run --release --bin repl  # an interactive REPL (crates/tatic/src/bin/repl.rs)
 cargo test                      # unit tests across all modules
 cargo bench                     # criterion benchmarks (crates/tatic/benches/) -- see docs/benchmarks.md
-cargo build --profile sweep -p church-bv  # target/sweep/church-bv.exe: the fat-LTO exe the gate and study scripts take (Cargo.toml)
+cargo build --profile sweep -p church-bv  # target/sweep/church-bv.exe: the fat-LTO exe the gate scripts take (Cargo.toml)
 cargo build --release --manifest-path tools/runs/Cargo.toml  # gates and timings of sweeps (Windows), tools/runs
 ```
 
