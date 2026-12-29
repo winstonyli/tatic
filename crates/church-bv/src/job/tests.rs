@@ -369,7 +369,7 @@ fn hidden_state_is_classified() {
         ("rewrite/plan.rs", "CLOSED", "memo's closed library terms by key"),
         ("rewrite/plan.rs", "COUNTING", "the one Counting plan, shared"),
         ("../tatic-wasm/src/encoding/gates.rs", "CONSTANTS", "gen_memo: closed constants by build function"),
-        ("../tatic-wasm/src/encoding/tables.rs", "BODIES", "gen_memo: closed case-tree bodies by truth table"),
+        ("library.rs", "BODIES", "gen_memo: closed case-tree bodies by truth table"),
         ("work.rs", "SLOT", "this thread's work counts: no task reads them, the worker prints them after it"),
         ("rewrite/join.rs", "WALKED", "test builds only: the nodes join_walk visited, the oracle of a failed search's examined set"),
     ];
@@ -386,7 +386,7 @@ fn hidden_state_is_classified() {
         ("driver.rs", "REENTRY", "how this exe is started as a worker: set once by the binary's main, before any task"),
         ("../tatic-wasm/src/wasm.rs", "TABLE", "the wasm table: built once, pure"),
     ];
-    // the encodings' memos live in tatic-wasm, which church-bv runs on: its files are keyed `../tatic-wasm/src/<file>`
+    // tatic-wasm's memos (`CONSTANTS`, the wasm table) live there, which church-bv runs on: its files are keyed `../tatic-wasm/src/<file>`
     let dir = crate::crate_dir().join("src");
     let wasm_dir = dir.join("../../tatic-wasm/src");
     let (mut bad, mut seen) = (vec![], vec![]);

@@ -1,4 +1,4 @@
-//! The binder depth while a term is built, so terms are written with names (`At`), not de Bruijn indices.
+//! The binder depth while a term is built, so terms are written with names (`At`), not de Bruijn indices; also the closed check (`holds`) and its panicking forms (`ck`, `checked`).
 use super::*;
 
 /// A term together with the binder depth it was built at, so it can be used under more binders (`Cx::at` shifts it).
@@ -91,6 +91,21 @@ pub fn tele<R>(c: &mut Cx, tys: &[Ty], xs: &mut Vec<At>, wrap: &dyn Fn(Expr, R) 
 /// `refl` side of an equation) is built once. The proof gets the lambdas, the statement the Pis.
 pub fn law(tys: &[Ty], mut body: impl FnMut(&mut Cx, &[At]) -> (Expr, Expr)) -> (Expr, Expr) {
     tele(&mut Cx::default(), tys, &mut vec![], &|ty, (p, s)| (lam(ty, p), pi(ty, s)), &mut body)
+}
+
+/// Whether the closed `e : ty` (`Lemmas::holds` for a term over a job's lemma parameters).
+pub fn holds(e: &Expr, ty: &Expr) -> Result<(), String> {
+    check(&Ctx::new(), e, ty)
+}
+/// `holds`, panicking with `name` when it fails.
+pub fn ck(name: &str, e: &Expr, ty: &Expr) {
+    checked(name, holds(e, ty))
+}
+/// Panics with `name` and the start of the error when a check failed.
+pub fn checked(name: &str, r: Result<(), String>) {
+    if let Err(m) = r {
+        panic!("{name}: {}", m.chars().take(400).collect::<String>());
+    }
 }
 
 #[macro_export]

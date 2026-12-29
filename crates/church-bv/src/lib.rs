@@ -13,13 +13,12 @@ mod classes;
 #[cfg(test)]
 mod corpus;
 mod driver;
-#[cfg(test)]
-mod encoding_scaling;
 pub mod entry;
 mod host;
 mod held_lt;
 mod job;
 mod lemma_cache;
+mod library;
 mod rewrite;
 mod machine;
 mod miner;
@@ -29,6 +28,8 @@ mod task;
 mod work;
 #[allow(unused_imports)]
 use tatic_wasm::encoding::*;
+#[allow(unused_imports)]
+use library::*;
 #[allow(unused_imports)]
 use rewrite::*;
 use host::*;

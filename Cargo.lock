@@ -1497,7 +1497,6 @@ version = "0.18.0"
 name = "tatic-wasm"
 version = "0.18.0"
 dependencies = [
- "hashbrown 0.16.1",
  "mimalloc",
  "tatic-kernel",
 ]

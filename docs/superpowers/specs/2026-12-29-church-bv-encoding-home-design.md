@@ -1,11 +1,17 @@
 ---
-status: draft
+status: done
 ---
 
 # Where church-bv's proof library lives: in tatic-wasm's `encoding`, or under church-bv's dead-code check
 
 Item AC1 of `docs/superpowers/plans/2026-12-29-cleanup.md`, after its spike. This is the spike's result and the design
 a plan can be written from. It is a design, not a plan. Nothing in the repo was changed to produce it.
+
+## Outcome
+
+2026-12-29: done by `docs/superpowers/plans/2026-12-29-church-bv-library-move.md`, which holds the counts and runs.
+One departure: `encoding_scaling.rs` folded into `library/tests.rs`, so `tests` is a
+plain private `#[cfg(test)] mod tests;` and this spec's lines saying it is `pub(crate)` are superseded.
 
 ## What there is today (read and measured 2026-12-29, HEAD 8bc4d8d1; the encoding files have no uncommitted change)
 

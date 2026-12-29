@@ -28,10 +28,3 @@ pub fn eq_bv(n: usize) -> Expr {
     }
     lam(bv_ty(n), lam(bv_ty(n), app2(var(1), bool0(), inner)))
 }
-/// Canonical `GoodBv (lit n v)`: `\P step. step bits.. (\P h1 h0. h_bit)..`
-pub fn good_lit(n: usize, v: u128) -> Expr {
-    let bit_good = |b: bool| lam(arrow(bool0(), sort(1)), lam(app(var(0), t()), lam(app(var(1), f()), var(if b { 1 } else { 0 }))));
-    let mut args: Vec<Expr> = (0..n).map(|i| bit((v >> i) & 1 == 1)).collect();
-    args.extend((0..n).map(|i| bit_good((v >> i) & 1 == 1)));
-    lam(arrow(bv_ty(n), sort(2)), lam(good_bv_step(n), apps(var(0), args)))
-}

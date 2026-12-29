@@ -123,25 +123,6 @@ pub fn apps(mut f: Expr, args: Vec<Expr>) -> Expr {
     }
     f
 }
-/// Wraps `body` in the `2n` binders every n-bit law proof opens with: `n` Bool binders, then `n` `good_bool` hypotheses on them.
-pub fn binders(n: usize, mut body: Expr) -> Expr {
-    for _ in 0..n {
-        body = lam(app(good_bool(), var(n as u32 - 1)), body);
-    }
-    for _ in 0..n {
-        body = lam(bool0(), body);
-    }
-    body
-}
-/// `\b_0..b_(n-1). \C k. k b_0 .. b_(n-1)`: the vector built from `n` bits (context `[b.., C, k]`: `k` = var 0, `b_i` = var(n+1-i)).
-pub fn bits_to_bv(n: usize) -> Expr {
-    let mut f = apps(var(0), (0..n).map(|i| var((n + 1 - i) as u32)).collect());
-    f = lam(sort(1), lam(karrow(n), f));
-    for _ in 0..n {
-        f = lam(bool0(), f);
-    }
-    f
-}
 /// Literal: \C k. k b0 .. b(n-1), least significant bit first.
 pub fn lit(n: usize, v: u128) -> Expr {
     let bits = (0..n).map(|i| bit((v >> i) & 1 == 1)).collect();
@@ -291,6 +272,34 @@ pub fn is_ok(r: Result<Expr, String>) -> bool {
         Ok(_) => true,
         Err(m) => panic!("{}", m.chars().take(300).collect::<String>()),
     }
+}
+
+// ---- Bitwise word operators.
+
+/// `\a b. \C k. a C (\a_i.. b C (\b_i.. k (op a_0 b_0) .. (op a_(n-1) b_(n-1))))`, like `add` with no carry.
+/// `truth` is the gate's truth table (`gate_circuit`).
+pub fn bitwise(n: usize, truth: u8) -> Expr {
+    let d = 4 + 2 * n;
+    let v = |pos: usize| var((d - 1 - pos) as u32);
+    let outs = (0..n).map(|i| gate_app(truth, v(4 + i), v(4 + n + i))).collect();
+    let mut body = apps(v(3), outs);
+    for _ in 0..n {
+        body = lam(bool0(), body);
+    }
+    let mut inner = app2(var(n as u32 + 2), var(n as u32 + 1), body);
+    for _ in 0..n {
+        inner = lam(bool0(), inner);
+    }
+    lam(bv_ty(n), lam(bv_ty(n), lam(sort(1), lam(karrow(n), app2(var(3), var(1), inner)))))
+}
+pub fn or_bv(n: usize) -> Expr {
+    bitwise(n, OR_TRUTH)
+}
+pub fn and_bv(n: usize) -> Expr {
+    bitwise(n, AND_TRUTH)
+}
+pub fn xor_bv(n: usize) -> Expr {
+    bitwise(n, XOR_TRUTH)
 }
 
 
