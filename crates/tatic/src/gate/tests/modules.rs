@@ -120,7 +120,8 @@ fn src(text: &'static str) -> Build {
     Box::new(move |s: &mut TermStore| source(s, text))
 }
 
-/// The two Goal 2 targets whose callees the call-site set edits, and the third (the only one with a two-parameter callee).
+/// Terms that keep a callee: siblings of two Goal 2 targets (`baseline.rs#TARGETS`) whose callee uses its parameter
+/// twice, so it is not substituted away, and the third target itself.
 fn call_terms() -> Vec<(&'static str, Build)> {
     vec![
         ("twice_double_n", Box::new(tc::twice_double_n)),

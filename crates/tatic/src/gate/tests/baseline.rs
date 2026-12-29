@@ -151,7 +151,10 @@ fn measure_member(name: &'static str, stage: &'static str, s: &TermStore, h: Has
     Member { name, stage }
 }
 
-/// Goal 1 targets (stage S2c) then Goal 2 targets (stage S3).
+/// The spec's Goal 1 targets (stage S2c), then its Goal 2 targets (stage S3), named for the stage that first covered
+/// them, when each kept a callee. `twice_inc_n` and the tail loop lost that callee when an operator argument used
+/// once and first came to be substituted (`let_bound_factorial_10` keeps its own), and the tests that need one use the siblings in
+/// `modules.rs#call_terms`. Only that each compiles is asserted here.
 const TARGETS: &[(&str, &str)] = &[
     ("capturing_closure_loop", "S2c"),
     ("partial_application_loop", "S2c"),
