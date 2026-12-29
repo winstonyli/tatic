@@ -649,9 +649,9 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   runs, not a guard: the three-reference differential, the untyped `Rec` fuzz through the engine and the containment
   oracle on the census. Of these only a seeded slice of the fuzz (`gate/tests/untyped_slice.rs`) and the oracle's
   hand cases run in the suite. Why parked: the full runs take minutes to hours and their harnesses are throwaway
-  patches (`docs/runs/2026-12-13/patches/`, `docs/runs/2026-12-14/patches/`). Trigger: any change to `jit/shape.rs` or
-  to the walk's reading of a `Shape`. Evidence: runs `2026-12-15-grouping-u1-q3` and `2026-12-15-grouping-s2-oracle`,
-  verified 2026-12-15. Status: parked.
+  patches (`docs/runs/2026-12-29/patches/untyped-fuzz-and-shape-differential.patch`, which applies at 5005d3ae; those of 2026-12-13 and 2026-12-14 no longer apply), and the census oracle needs its stored-hash assertion dropped (above, "Dated census files no longer replay"). Trigger: any change to `jit/shape.rs` or
+  to the walk's reading of a `Shape`. Rerun 2026-12-29 after v0.16's change (a comparison as a value, `if` on any word; the fuzz now draws both, not the six new operators): the differential 0 mismatches on 522,444 subterms (`2026-12-29-u2-q3-differential`), the fuzz 0 disagreements with the marks on in 60,000 terms of seeds 21 to 23 (`2026-12-29-u2-t3-fuzz-full`), the oracle 0 violations in 12,678,962 closure calls, counts as on 2026-12-15 (`2026-12-29-u2-oracle-census-rehashed`). Evidence: those runs, and `2026-12-15-grouping-u1-q3` and `2026-12-15-grouping-s2-oracle`,
+  verified 2026-12-29. Status: parked.
 - **Refusing a call whose head is a number** - decided against (2026-12-13): the reading leaves a call on a class with
   a number and no lambda to the empty table's trap; refusing it moved no probe row, failed 20 more tests and bought no
   soundness. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", block "The number marks audited, ...". Status: decided against.
