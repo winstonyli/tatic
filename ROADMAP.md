@@ -32,7 +32,7 @@ Goals 1 and 2 meet in compiled hot transformations with learned compilations. Th
 rules find no work in the JIT's programs (`PARKED.md`, "Compile hot transformations", with its trigger; results in
 `docs/tier-cycle/`, "Other ways to join the JIT and the loop"). v0.16 was the first half of that trigger (the
 operators and a named workload); v0.17 put the one learned part that measured a gain, the class table, to work
-on that workload, in tests only; v0.18 below deletes that step, which fired on 13 of 1,075 compositions of the
+on that workload, in tests only; v0.18 deleted that step, which fired on 13 of 1,075 compositions of the
 workload, and has the specialiser substitute an operator argument used once and first, which needs no law.
 
 ## Milestones
@@ -41,27 +41,15 @@ Finished milestones are the tag messages (`git tag -n99`). What showed each of v
 and findings, is in this file's history: `git show 62cdcc4:ROADMAP.md`. Goal 3 is held (above), so the next milestone
 serves goal 1 or 2.
 
-- v0.18 **Step goes, first uses substituted** - The class table step and what only it used are deleted, and the
-  specialiser writes an operator argument in place of the parameter that binds it where that parameter is used once and
-  reached first, a step the checker accepts in every context, decided by a workload of compositions of the 25 Hacker's Delight routines of
-  `docs/corpora/hd-own/cases.txt`.
-    - Done when: the step and what only it uses are deleted, each of the 275 compositions whose parameter is used
-      once compiles to one function and installs on the gate's `Accepted`, and the finding says why.
-    - Met 2026-12-28, not tagged: the 275 are one function each (4,247 to 3,347 module instructions), and all 1,075
-      compositions install and answer as `eval` (`docs/tier-cycle/`, "An operator argument used once and first is
-      substituted, and the table step is deleted (2026-12-28)").
-    - The milestone was first named "Step ships or goes" (ship the step with a laws crate, or delete it, by a count
-      of the compositions an accepted law fires on); the count and the decision are the two bullets below.
-    - Chosen 2026-12-28, when v0.17 was tagged, over three candidates left from 2026-12-26 (a test that mines an
-      operator, the gate's own proofs as the consumer of learned laws, a nested `rec`'s own name as a value:
-      `docs/tier-cycle/`, "Status against the goals and the vision (2026-12-26)", "The milestone after v0.15"). v0.17
-      left the step in tests only, and this milestone puts to a count the trigger of its parked entry (`PARKED.md`, "A shared
-      laws crate, and the table step outside tests"); what v0.17 measured: `docs/tier-cycle/`, "The class table step
-      (2026-12-27)".
-    - Counted 2026-12-28, by a probe in tests: 13 of 1,075 compositions with the engine as it is, all one degenerate
-      shape, because the specialiser keeps an operator argument bound by a `let` the step does not see through; 368
-      with the argument substituted (`docs/tier-cycle/`, "The table step on compositions of the routines
-      (2026-12-28)"). The 368 rest on laws mined from the same compositions: laws mined on other compositions keep 4%
-      to 27% of the fall, and substituting an operator argument needs the checker's value rule changed
-      (`docs/tier-cycle/`, "What the table step adds on compositions, apart from substitution (2026-12-28)"). Decided
-      2026-12-28: delete the step and substitute an operator argument used once and first.
+- v0.19 **Cleanup** - Every item of a surveyed cleanup plan (code only tests reach, test helpers and mechanisms that
+  do one job twice, stale docs and parked entries) has an outcome, so that what v0.16 to v0.18 retired leaves
+  nothing behind it, with every verdict and count unchanged.
+    - Done when: the plan (2026-12-29-cleanup.md under `docs/superpowers/plans/`) is `status: done`, each item done,
+      decided against with its evidence, or moved to its own plan or `PARKED.md`; the workspace suite passes and the
+      1,075 compositions install and answer as `eval`, as at v0.18.
+    - Chosen 2026-12-29, when v0.18 was tagged, over five candidates: a `let` as a frame slot and substituting where
+      the first-use rule refuses (`PARKED.md`, "A `let` as a frame slot", "Substituting where the first-use rule
+      refuses"), and the three left from 2026-12-26 (a test that mines an operator, the gate's own proofs as the
+      consumer of learned laws, a nested `rec`'s own name as a value: `docs/tier-cycle/`, "Status against the goals
+      and the vision (2026-12-26)", "The milestone after v0.15"). It adds no capability: it removes what the last
+      three milestones left unused, before the next one builds on it.
