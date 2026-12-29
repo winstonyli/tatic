@@ -457,8 +457,9 @@ searches (`RULEMINER join` lines, the first mine of salt 6's cmp3d phase 1 loop 
 Law evaluations are 94% reused (non-padding cmp3d: 2241297 of 2394280), the gain bound and rule-set evaluation take
 about 2 s of the 92, so the levers are the searches themselves (how busy the 6 scoring threads stay was not measured):
 fewer terms built per visited term (99% of `Term::op` calls find an existing node, "The interner's per-thread cache"),
-early cuts of failed searches (`PARKED.md`, now on 23-48% of search time), or an order that meets sooner (inexact:
-it changes which pairs meet within the cap).
+early cuts of failed searches (`PARKED.md`, "Cheaper join searches: an early cut of failing searches, and a
+two-level match index"; failed searches are 23-48% of search time in the table above), or an order that meets
+sooner (inexact: it changes which pairs meet within the cap).
 
 *Profile of an extras mine (2026-10-18, run `2026-10-17-gen-prof`).* samply over salt 6's cold cmp3d loop with the
 non-padding extras, class twins dropped (`gen_twin.sh`'s nopad_class files; `patches/gen_prof.patch` on

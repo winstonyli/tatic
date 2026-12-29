@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 ---
 
 # Operator rows: a ninth church-bv operator as one row, and the vocabulary test (goal 2)
@@ -11,7 +11,14 @@ over the grown vocabulary pays. The only operator added so far, `lt`, was added 
 fold them").
 Decision h1 (2026-12-06) picks the mechanism: an operator of church-bv is one data row from which its other forms are
 derived, so a new operator is one row, checked (its value function against its bit form by a test, its witness by the
-kernel). Nothing here is built. Statements were read in the code unless marked "inferred".
+kernel). Statements were read in the code unless marked "inferred".
+
+Status 2026-12-29: stage 1 (the gate rows and the cap) is built
+(`docs/superpowers/plans/2026-12-07-operator-rows-stage1.md`, "Outcome"); the body is the design as written on
+2026-12-06 and re-read after it, so its "not built" wording is as of then. Stage 2 (the ninth row and the vocabulary
+test) is not built (`OP_INFO` has eight rows) and is parked, with decisions 1 and 2 of "Open decisions" still open:
+see "Parked" below. The spec never went `active`; this front matter overrides "when this spec turns `active`" in the
+End-state fit.
 
 ## Goals, non-goals
 
@@ -205,6 +212,7 @@ Stage 1 landed (`docs/superpowers/plans/2026-12-07-operator-rows-stage1.md`, "Ou
 ## Parked
 
 - `PARKED.md`, "Operator rows beyond gates: stateful, unary and miner-proposed rows".
+- `PARKED.md`, "A ninth church-bv operator row and the vocabulary test (stage 2 of the operator rows)".
 - `PARKED.md`, "Operators as an `enum Op`, with their bit-level and kernel forms in the rows": narrows to the id
   type alone once stage 1 lands.
 

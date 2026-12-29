@@ -1,5 +1,5 @@
 ---
-status: active
+status: done
 ---
 
 # Gate build cleanup: the curry's identity, the proof walk, and the code around them
@@ -151,7 +151,7 @@ SP1(b) found pairs (130 of 351 steps for one term). If their `whnf` hits the reg
 counted, the memo saves at most their share of the 3.4% of work outside `whnf`, plus time not measured.
 **No saving, 2026-12-12** (run `2026-12-12-s5-rewalk-time`): the re-walked subtrees are 0.31% of the proof's
 work and 0.06% of its time, so the memo is decided against as a speedup. As a simplification (one memo for `conts`
-and `cont_rel`) it stays open, not started.
+and `cont_rel`) it is parked (`PARKED.md`, "One memo on the walk in place of `conts`").
 
 **TH2. Shift is half the proof's work.** (checked: baseline.) `sim_step` shifts the fixed names (`km`, `ks`, `ch`,
 each rule's head and `bm`) to the current depth at every step and scans the rules per call step; `Cx::at` copies
@@ -284,3 +284,22 @@ no caller reads). **Decided against 2026-12-12** (o1): both walks stay, written 
 - Merging the trusted and untrusted pairs (`import` and `spec_check.rs#copy`, `lift` and `shift`, `replace` and
   `replace_all`) or the binder-counting loops with `peel_abs`: apart by design, as D2's first option.
 - Deleting `try_compile`, `compile_specialised_why`, `Decline`, `statement.rs#Clauses`: test entry points.
+
+## Closed 2026-12-29
+
+What was still open when this plan stopped, and where each went. Every other item is done or decided above.
+
+- ID1 (the curry's identity): done by
+  `docs/superpowers/specs/2026-12-12-binder-grouping-in-the-reading-design.md` (status done; the identity,
+  `inserted`, `strip` and the `BetaV` half are deleted, `curry` is `expand_recs`), so "The grouping half is still
+  open" above is stale and ID1's "Held for D1" is met; the two PARKED entries it was held for are gone.
+- ID1's last task (the specialiser's step sites): `PARKED.md`, "One step sequence in the specialiser".
+- TH1 (one memo for `conts` and `cont_rel`): `PARKED.md`, "One memo on the walk in place of `conts`".
+- TH2's remainder (`Cx::at` on a variable, the shift inside the machine side's reduction): `PARKED.md`, "`Cx::at` on a
+  variable, and the shift inside the machine side's reduction".
+- TH3's `law` taking fuel and pads: `PARKED.md`, "`Ctxt::law` taking fuel and pads"; the statement sharing the proof's
+  scope stays in "The statement and the proof share one `Ctxt`".
+- TH4 (the doubled walk under a call in one arm): `PARKED.md`, "The doubled walk under a call in one arm", which
+  "A join continuation at a non-tail `If`" points to.
+- H2's reword of the identity entry's trigger as a census share: nothing left to do; the entry and "The minimal curry
+  rewrite set" were deleted with ID1's grouping change (commit 06c48d72), so there is no trigger to reword.

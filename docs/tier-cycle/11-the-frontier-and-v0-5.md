@@ -602,9 +602,10 @@ leaves to a machine proof were recovered by rerunning the gate's held-out check 
         terms (its `CLASS_UNUSABLE` lines for law 1 name the left side's inner node as the right side's representative),
         but `verdict` cannot prove the step; that is why size 11 does not help. In the s1 flip run's band 11 at size 11,
         all 121 `CLASS_UNUSABLE` lines and all 12 unproved laws have `shr1`. Three general mechanisms were weighed
-        (a `shr1`-aware carry machine, a shift normal form, the table's replacement proved as a rule); the open
-        decision and its prototype are in `PARKED.md`, "A prover that knows what `shr1` means". Its size is bounded
-        by the 2026-10-25 oracle (M 1718 to 1620, same entry).
+        (a `shr1`-aware carry machine, a shift normal form, the table's replacement proved as a rule); the first
+        was built (w1, below); its state and what stays parked are in `PARKED.md`, "A prover that knows what `shr1`
+        means". Its size is bounded by the 2026-10-25 oracle (M 1718 to 1620; `docs/tier-cycle/`, "Even free `shr1`
+        rules cut M by only 6%").
         A prototype of the first (w1, 2026-11-25, `docs/superpowers/spikes/2026-11-25-lagged-machine-spike.patch`, no
         proof; runs `2026-11-25-lagproto-census`, `-lagproto-b-4`, `-verif-*`) makes `shr1` a one-step lag: an extra input
         f marks the positions past the word, a latch holds it, a chain of delays on not-latch gives each lag's valid

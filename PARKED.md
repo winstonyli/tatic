@@ -79,44 +79,36 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   (`regenerate_held`), run `2026-10-24-held-15-17-2` (`HELD` lines), run `2026-10-26-held-overlap`; phase 2 final
   review M3 (2026-10-23). Status: parked.
 - **The extras: count, draw, source and slicing** — what: each loop's mines get extra laws beside the loop's own
-  (`scope_extras`, `crates/church-bv/src/driver/extras.rs`, since 66a9810 on 2026-10-28): from the stream sequence grown as deep as
-  the held-out bands (4 growths, every phase and size), the first laws the filter keeps against the served laws and the
-  held-out laws and their twins, each mine its own n = `EXTRAS_N` (319) in fresh slices, drawn at the salt (`GEN_DRAW`
-  moves the draw). Before it: the first 1650 laws of phase 0 of the 2-growth sequence, n = ⌊0.16 L⌋ in shared slices.
-  One entry per knob:
-  (a) *Count n.* Held-out M falls about 770 per e-fold of n with no knee up to 9900 extras (farther arms bend it
-  to a floor: "A floor, at four times the extras"), and walk grows about linearly in n, so n is
-  a price, not an optimum ("Count and slicing", runs `2026-10-27-xgrid-*`); 319 bought most of the gain at a fraction
-  of 9900's CPU (the landing gate: "Count and slicing", run `2026-10-28-land-n319`). The share f (`GEN_F`) went with
-  it: n is set directly. Cheaper ways to the same held-out M (2026-10-28, "Cutting a mine short" and "A join budget
-  for the mines alone"): a stop rule loses to a smaller n by 460-750 (run `2026-10-28-ladder-f9900h2c`; decided
-  against); a lower join budget in the mines alone keeps held-out M down to 100 (5166 against 5340 at 21% of the job
-  CPU), and at n 688 gives 4622 at budget 100 and 4577 at 250 against 4690 at 1000 (1247, 1671 and 8870 s of job CPU;
-  100's salt 3 ran under heavy load; on every salt its op count is 45-46% of 250's and its walk 26-28%); budget 0 is
-  no better than 100, probably worse (5271 against 5166, at the noise; worse on loop M and band 11)
-  (runs `2026-10-28-mjv-*`; landed 2026-10-30 as the mines' default at n 319), so it makes larger n cheaper. Trigger: a question resting on the extras' best held-out M, or
-  mining made cheaper (met: budget 100 landed). Status: decided (n1, 2026-11-22): n 319 at budget 100 stays the mines' default, as landed 2026-10-30; n 688 at 100 is
-  not taken (held-out M 4622 against 5166, at 1247 against 627 s of job CPU on salts 1-3). The trigger above reopens it.
-  (b) *Draw: a learned ranker choosing which laws each mine takes.* Redrawn lists leave batch 0 and job CPU unchanged,
-  and the best of four draws saves 51 of about 2230 M, against 7-37 points of held-out free share for having a library
-  at all ("How much choosing the extras can gain", "Does the choice of extras move the frontier?", runs
-  `2026-10-22-gen-draw1` to `3`, `-draw-band`). Trigger: a much smaller n, or a vocabulary that makes some laws far
-  more useful than others. Status: decided against.
-  (c) *Source.* Padding laws lost to the stream (M 40 against 29, worse on 6 salts of 10); the mixed grammar had M 21
-  against the non-padding laws' 10 at 9 against 26 times the stream's loop time and was held for a cost limit (runs
-  `2026-10-17-gen-wide`, `-gen-round-a`, `docs/runs/2026-10-17/README.md`). No source switch is left in the code: the
-  deep stream sequence is the only source (66a9810). Status: decided against (a new source would be a new arm).
-  (d) *Shared slices* (a loop's mines mining the same n laws): they beat fresh slices on the families (round A,
-  2026-10-18), but on the streams with the deep source distinct laws per loop matter more than laws per mine: fresh
-  got 90% of shared's held-out gain at half its CPU at 4950 and 93% at 41% at 9900 ("Count and slicing", runs
-  `2026-10-27-xgrid-f4950h`, `-f4950`, `-f9900h2`). Deleted in 66a9810 (`xgrid.patch` in
-  `2026-10-27-xgrid-exes` has both). Status: decided against.
+  (`scope_extras`, `crates/church-bv/src/driver/extras.rs`, since 66a9810, 2026-10-28): each mine its own n =
+  `EXTRAS_N` (319) in fresh slices of the 4-growth stream sequence, drawn at the salt (`GEN_DRAW`), at the mines' join
+  budget of 100 (landed 2026-10-30); `GEN_F`, shared slices and a source switch are gone. Why parked: four knobs
+  measured and settled: count n is a price, not an optimum (a stop rule loses to a smaller n by 460-750; a join budget
+  of 100 keeps held-out M at 21% of the job CPU, and 0 is no better than 100); a ranker over the draw gains little; the
+  padding laws lose to the stream; the mixed grammar (M 21 against 29, 9 times the stream's loop time) and the
+  non-padding laws (M 10, 26 times) win on M and were held for a cost limit; shared slices lose on the deep source.
+  Trigger: a question resting on the extras' best held-out M, or mining made cheaper (met: budget 100 landed); the
+  ranker reopens only at a much smaller n at equal M, or with new vocabulary. Evidence: `docs/tier-cycle/`, "Count and
+  slicing", "Landed: fresh slices of n = 319", "Cutting a mine short", "A join budget for the mines alone", "How much
+  choosing the extras can gain", "One filter for every source", verified 2026-12-29 (code: `extras.rs`: `scope_extras`,
+  `EXTRAS_N`, `GEN_DRAW`). Status: decided (n1, 2026-11-22): n 319 at budget 100 stays and n 688 at 100 is not taken
+  (held-out M 4622 against 5166, at 1247 against 627 s of job CPU on salts 1-3); the trigger reopens it. The ranker,
+  source (a new source would be a new arm) and slicing: decided against.
 
-- **Learned proposer, stage 2 (the cycle) and richer scorers (v0.6)** — what: refit the scorer each round on the labels of
-  earlier rounds; or a richer model (more features, a Rust ML crate, the GPU model) behind
-  an offline scorer. The stage 1 scorer, `SCORER`, `select_extras` and `RULEMINER_TRANSFER` were removed on 2026-10-31 (recover with `git show 8d9ceaf^:tests/church_bv/scorer.rs`). Why: stage 1's count-feature scorer found offline signal (test AUC 0.691 vs size-only
-  0.528) but no curve shift: held-out M worse than random at n 80/160/319 and 1.1-1.4x the CPU. Trigger: a model that sees a law in context (the other laws of the mine) or a different kind of feature, beating random beyond the redraw spread (sigma 76 held-out M over salts 1-3). Context model, offline only (2026-11-01, `docs/tier-cycle/`, "A context model over the extras"): at k in {40, 80} it ranks credited laws above the per-law model and `small` (both intervals above 0, 7 of 7 salts; the first bar {80, 160} had no room at 160 and was amended by the user), so the offline trigger is met; the stage-2 gate (Q2, `docs/superpowers/plans/2026-11-01-ctx-scorer-q2.md`) ran 2026-11-04 and is null: `ctx` selection vs `small` at pool 4 is D +99 / -50 at n 160 / 80 on salts 1-3 (T 76 / 163) and +12 / +66 on salts 4-6, so no effect of at least T held-out M was detected (not "no context signal"; runs `2026-11-04-q2-p-c160`, `-c80`, `q2-r-c160`, `q2-r-c80`, `docs/tier-cycle/`, "Q2 primary run"). The context scorer (`Keep::Ctx`, `RULEMINER_CTX_WEIGHTS`, `ctx_scorer.rs`, the pool dump, `scripts/study/q2_arms.sh`) was deleted 2026-11-14 in aed1363, restore with `git revert aed1363` or `git show aed1363^:<path>`; the fitted weights stay in `docs/runs/2026-11-01/ctx-weights/`. Untested follow-up: repeat the stage-0 dump at `EXTRAS_N` 80 and 160 and refit on those labels (the fit/serve shift). Evidence: `docs/tier-cycle/`, "A learned scorer
-  over the extras" (runs `2026-10-31-v06-labels`, `v06-g1` to `g6`). The size-blind refit and the w2 transfer label (2026-10-31, runs `v06-g7` to `g12`) were also null: three scorers over count features all lose to random. Status: parked. Straggler-first selection from the mine's own verdicts (the second try, runs `v06h-g1` to `g5`) lowered held-out M at every n but at 1.4-1.9x the CPU, null by the rule; the trigger is a selection or model that beats random at equal CPU (2026-10-31). Selection by the mine's own verdicts did beat equal-work random at n <= 160 (`cheap`, then `small`, 2-4% of about 4800 held-out M, runs `v06k-g1` to `g12` and `v06j3-g1`, `g2`) and is v0.6's answer (`git tag -n99 v0.6.0`); what stays null is a learned model and a selection that wins at equal CPU past n 160.
+- **Learned proposer, stage 2 (the cycle) and richer scorers (v0.6)** — what: refit the scorer each round on the labels
+  of earlier rounds; or a richer model (more features, a Rust ML crate, the GPU model) behind an offline scorer. Why
+  parked: stage 1's scorer showed offline signal but no curve shift (nor did the size-blind refit or the w2 transfer
+  label: three count-feature scorers lose to random), and the context model passed offline but failed stage 2 (Q2: no
+  effect of at least T held-out M detected, T = 76 / 163 at n 160 / 80; D +99 / -50 on salts 1-3, +12 / +66 on salts
+  4-6; not "no context signal"). `cheap`, then `small`, beats equal-work random at n <= 160 and is v0.6's answer (`git
+  tag -n99 v0.6.0`; past n 160 see "Cheap selection beyond mined-rule steps (v0.6)"). Trigger: a model that sees a law
+  in context (the other laws of the mine) or a different kind of feature, beating random beyond the redraw spread
+  (sigma 76 held-out M over salts 1-3) and `small`, not only random (Q2 tried the context model against `small`: null);
+  untested first: the stage-0 dump at `EXTRAS_N` 80 and 160, refit on those labels (the fit/serve shift). Evidence:
+  `docs/tier-cycle/`, "A learned scorer over the extras", "A context model over the extras", "Q2 primary run" and
+  "Selecting the extras by straggler verdict"; code deleted in 8d9ceaf (stage 1, `git show
+  8d9ceaf^:tests/church_bv/scorer.rs`) and aed1363 (context scorer, recover
+  with `git show aed1363^:<path>`; weights kept in `docs/runs/2026-11-01/ctx-weights/`), commits and weights checked
+  2026-12-29. Status: parked.
 
 
 - **Cheap selection beyond mined-rule steps (v0.6)** — what: a cap or pool larger than about 4n that keeps mine 1 selective past n 160. Why parked: `small` (steps then normal-form size) fixes the dead key and holds held-out M at 4-15% fewer match/op counts (`v06j3-g1`, `g2`), 1.95% fewer instructions at n 160 salt 1 (`v06j3-icount`, `v06j3-icount-sm`); the crossover is charted (wins n 80-160, loses n 200 and 240, `v06h2-g1` to `g6`) and its cause read from the logs; a better key is a new design with no evidence. Trigger: a decision to use selection in the loop at n above 160, or a key that is nonzero under an empty base. Evidence: `docs/tier-cycle/`, "The cheap variant" (runs `v06h2-g1` to `g6`, `v06k-g1` to `g12`, 2026-10-31). Status: parked.
@@ -158,46 +150,38 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   scoring's table as one rule over its worker's table for the round". Status:
   decided against.
 - **Cheaper join searches: an early cut of failing searches, and a two-level match index** — what: the two levers left
-  of the 2026-10-18 join survey. Why parked: each was bounded. Failed searches were 26% of salt 6's cmp3d mine's search
-  time (23-48% in mines with extras), so an early cut saved at most about a quarter (the gain bound saves no time); a
-  two-level match index saves at most about 10%. That bound no longer holds with `lt` on top: on w1's 728 `lt` extras
-  failed searches are 463 of a mine's 466 s of searches (99%), at 25x the searches (`docs/tier-cycle/`, "Where a mine's scoring
-  work goes, and how much of it is cut", y2), so a cut that fails a search early bounds that time,
-  not a quarter of it: at most about half of such a mine's CPU, `join_search` being 49.9% of the profile of one w1 mine
-  (same section, c1). Built from the same survey: the interner's per-thread cache, lazy join
-  steps (7ee55b3), the stages' loops in lanes (397dcf2), lock-free interner reads, the size bound before matching and
-  the interner's hash tags (8de04c1, 2de4854), and the spine deferral (eabd8d5). The operator-invariant cut fired 0
-  times (run `2026-10-18-join-count`), and join memos shared by a loop's two mines run in separate processes: both
-  decided against. Trigger: join cost becomes the limit; at 4950 large extras the join is 67% of a sweep's busy samples
-  (run `2026-10-26-cu14-d3-prof`); met with `lt` on top (w1: job CPU 10908 s against 578 s). Evidence: `docs/tier-cycle/`, "The miner sees the join", "The interner's
-  per-thread cache", "Where an extras mine's time goes", "Lazy join steps, and sweeps in lanes", "Counts behind those
-  levers". Measured with `lt` on top (`docs/tier-cycle/`, "Where a mine's scoring work goes, and how much of it is
-  cut", g1): an exact floor abort of a scoring saves 2-4% of its join terms; a lower visit cap for scoring cuts
-  the failed searches' terms 24-61% at caps 70-30, but loses 11.5-50% of the meets. Gated (i1, same section): a scoring
-  cap of 50 (the default since 44b0c00, decision m1; `miner/rounds.rs#score_visit`) cuts walk 49-57%, job CPU 7-19% (salts 4-6, quiet), and over salts 1-6 raises held-out M 0.8-3.8%. Status: parked (not built). The join
-  levers tried and decided against, each exact:
-  (a) *the step's whole term made only when expanded* (branch `lazy-view` on origin, a7eccef and 984bde2; patches
-  `docs/runs/2026-10-18/patches/lazy_reach.patch` and `lazy_at.patch`, applying on d7cf8b9 in turn): slower than
-  `main`, since every comparison walked both derivations (runs `2026-10-18-lview-ab`, `-lview2-ab`; "The three levers,
-  tried");
-  (b) *a 2-way interner thread cache*: at the same 512 KB, hits 74.0% to 77.5% (4-way 79.7%), most misses capacity
-  (runs `2026-10-18-cache-ways`, `2026-10-17-op-cache`);
-  (c) *nested join steps inner first* (b7bb853, reverted): more searches met, but the rules it mines cost more; under
-  `JoinStep::order`'s guard every order-free trace (canonical, all shortest paths, one canonical path per pair) costs
-  more than the skip saves (runs `2026-10-20-inner-gate`, `-guardin-gate`, `-canon-gate`, `-split-exact`,
-  `-pair-exact`, `-pair-cost`; "Nested steps inner first only");
-  (d) *skipping the step that undoes the one before* (07e3416, dropped): about 4% more job CPU on top of the spine
-  deferral (run `2026-10-19-spine-back-quiet`, `docs/runs/2026-10-19/patches/undo_skip.patch`);
-  (e) *a repeated-variable pre-check before `match_pat`*: at most 15-28% of the matcher's node visits; `PatIndex::get`'s
-  depth-2 pair check replaced it (75d4b99; runs `2026-10-19-rep-var`, `-shallow-eq`, `-pairs-quiet`; "What a
-  repeated-variable pre-check would save", "The depth-2 pairs in the index").
+  of the 2026-10-18 join survey. Why parked: each is bounded. With `lt` on top, failed searches are 99% of a mine's
+  search time (w1: 463 of 466 s), so an early cut bounds at about half of its CPU; the exact floor abort saves only
+  2-4% of a scoring's join terms, and the lower scoring cap that cuts more is built (50, default since 44b0c00;
+  `crates/church-bv/src/miner/rounds.rs#score_visit`; caps 70-30 lose 11.5-50% of the meets); a two-level match
+  index saves at most about 10%. Trigger: join cost becomes the limit; met with `lt` on top (w1: job CPU 10908 s
+  against 578 s). Evidence: `docs/tier-cycle/`, "Where a mine's scoring work goes, and how much of it is cut",
+  "Where an extras mine's time goes", "Lazy join steps, and sweeps in lanes", "Counts behind those levers", "The
+  three levers, tried", "Nested steps inner first only", "What a repeated-variable pre-check would save", "The
+  depth-2 pairs in the index" (verified 2026-12-29). Status: parked (not built). Decided against, each exact:
+  (a) the step's term made only when expanded (a7eccef, 984bde2: slower, every comparison walked both derivations);
+  (b) a 2-way interner thread cache (most misses are capacity); (c) nested join steps inner first (b7bb853,
+  reverted: costs more than the skip saves); (d) skipping the step that undoes the one before (07e3416: +4% job
+  CPU); (e) a repeated-variable pre-check before `match_pat` (at most 15-28% of node visits; the depth-2 pair
+  check replaced it, 75d4b99); the operator-invariant cut (fired 0 times); join memos shared by a loop's two
+  mines (separate processes).
 - **The miner's serial main thread: evaluate the chosen set in parallel** — `affected` (`TraceIndex` on the scoring threads, run `2026-10-18-aff-index-ab`) and the winner's rivals (through the round's worker queue, `2026-10-18-rivals-pool-ab`) are built, both exact. Before the rivals moved, `state` was 25% of the main thread's samples (`2026-10-18-aff-prof`); evaluating the chosen set in parallel can be exact (surveyed 2026-10-18, not built): every memo entry is a pure function of its key under the round's rules (`rewrite_memo` stores no entry that ran the budget out or cut against a term further out, and debug builds check each replay with `check_replay`; `join_eq` stores `join_search`'s result and the terms it examined, and serves a failed one only while the join store has no path for the pair, 60d8116: the store is then an input too, so a parallel evaluation reads one store), which is what already lets `state` reuse a filtered seed. So give every worker the whole filtered seed, split the laws over the workers, and merge the grown memos by union (two entries for one key are equal); each law's evaluation is then the serial one. It needs the memo's `Rc`s (`PlanRc`, `Rc<Rewritten>`, the join entries' `Rc`) made `Arc` or copied per worker, and the gain is small: `state` was about 3.4 s of a ~100 s sweep. The winner loop's own 12% is the thread parking on results, not work. Why parked: small gain for an `Rc` to `Arc` change across the memo. Trigger: sweep wall matters and a re-profile shows `state` as most of the one-busy-thread wall. Evidence: `docs/tier-cycle/`, "Where the sweep's wall goes"; `state` in `crates/church-bv/src/miner/rounds.rs`. Status: parked.
 - **Serve met joins from the join store only, keeping the memo's join entries for failed searches** — why: the memo's join entries also hold failed searches, a worker's repeats within one candidate (its store copy is read-only) and the main thread's seeds across rounds, so they cannot simply go; only the met entries overlap the store, and how many memo hits they are is not measured. Trigger: a count of memo join hits split by met and failed, and by main thread and worker, shows met hits on pairs the store serves as most of them. Trigger met by count 2026-10-21: 88.1% of memo join hits over cold:cmp3d salts 1, 3, 5 (run `2026-10-21-hit-probe`). The merge still removes no concept: the memo stays for failed pairs (3.5%) and the workers' unserved repeats (8.4%), and a served path can differ from the memo's plan. Evidence: `docs/tier-cycle/`, "Whether the memo's join entries can go" and "Memo join hits by kind" (2026-10-21); `RewriteMemo::joins` in `crates/church-bv/src/rewrite/rewriter.rs` and `join_eq` in `crates/church-bv/src/rewrite/join.rs`, verified 2026-11-22. Status: decided against (x3, 2026-11-22): the memo stays for failed pairs and unserved repeats either way, so serving met pairs from the store alone adds a second path for 88% of hits and deletes no concept.
 - **A class table to size 11 (s3, u1)** — what: `classes.rs` `SIZE` 11 on the size-9 key (`docs/runs/2026-11-24/patches/table11-classes.patch`) in serving and the held-out check. Why parked: by decision pending; a check takes about 30 s and 4.9 GB of commit against about 2 s, and in the loops' serving too (v1) it lowers held-out M 71% at 1.8x the job CPU and 7.8 GB per process (`docs/tier-cycle/`, "What the floor is made of"). Trigger: a cheaper build of the larger table (built once and loaded, or grown only where served laws need it), or a decision that the cost is worth 60-74% fewer held-out misses. Evidence: `docs/tier-cycle/`, "What the floor is made of" (runs `2026-11-24-s3-table11-band11`, `2026-11-24-u1-table11-bands`, `2026-11-24-v1-table11-serving2`), verified 2026-11-24. A key learned at size 11 did not converge in 30 rounds (b1, same section), nor in 41 before the 12 GB cap (t1, 2026-12-06). By the table alone, size 11 on the size-9 key closes 2830 of the 4000 frozen control laws where a ninth operator at size 9 closes 580 with a 17th of the classes (`docs/tier-cycle/`, "A ninth operator in the class table is table reach, at a 17th of size 11's classes (p1, r1, t1, 2026-12-06)"). Status: decided against for now (y3, 2026-11-25): wait for the cheaper table in the trigger rather than pay the cost.
 - **A monotone but adaptive cap for the join (a rule-independent path cost with a per-pair budget, or each pair's depth split frozen under a reference rule set)** — why: the miner keeps met plans under added rules, which is inexact where added rules push a search past `JOIN_VISIT`; no kept plan failed in at least 230000 re-searched hits over salts 1-10, and per-side depth caps were weaker and dearer. Trigger: a question that needs more of the miner's pairs joined than `JOIN_VISIT` reaches (its remaining use, below). The first trigger, `JOIN_CHECK` (`docs/runs/2026-10-17/patches/join_check.patch`, not in the code) finding flips or the miner's and serving's views of the join disagreeing, was met 2026-10-18: with extras on, `JOIN_CHECK` finds flips (up to 65 per lane worker in salt 1's cold:cmp3d loops, run `2026-10-18-join-check`), and the inexactness makes the miner's choices depend on scheduling (fixed 2026-10-18 by scoring each candidate from an empty memo, `docs/tier-cycle/`, "Fixed by a memo per candidate"). Evidence: `docs/decisions/2026-10-17-monotone-join.md` ("Probe result", "Survey", "Survey 2" and "Probe of survey 2", 2026-10-18: a bound of 4 size-increasing steps with a free split between the sides is monotone and meets 99.9% of the visit cap's joins and 62% of its failures, at 4.3-8.6 times the terms reached, 0.66% unknown at a 200000-term safety; modulo AC it costs 1.8 times but loses 21% of the joins; in the miner it ran out of memory at 34 GB; in serving only it changed no loop's M on salts 1-3, and serving's join failures are exhausted small pairs, none at the cap). Status: parked (not built; per-side depth caps 2-4 decided against; the scheduling dependence it was to fix is fixed otherwise, so its remaining use is joining more of the miner's pairs, at 4-9 times the terms).
 - **Whether redundant rules pay under the join's cap** — why: Enumo found redundant rules help under node limits; the miner scores rules one at a time, so it values a redundant rule at 0. Trigger: a miner that scores rule pairs, or join failures at the cap that a redundant rule would avoid. Evidence: `docs/decisions/2026-10-17-monotone-join.md` ("Survey: monotone caps that stay adaptive", its closing "Open" line). Status: parked (not tried).
 - **A held-out backward pass after each mine: the stream-M arm** — what: after a mine, drop each chosen rule whose removal costs no free laws on a held-out set of larger generated laws (and none of the mine's own), then run the loops on the pruned libraries and compare stream M and loop seconds. Why parked: its frontier side was tried and gains nothing (a disjoint set's free laws move 0 to -6 per family), so only M or cost could pay; the pruned libraries keep 13-18 of 19-58 rules, so the join has fewer backward steps and could be cheaper. Trigger: loop cost becoming the target, or a reason to want smaller libraries (a vocabulary, goal 2 in `ROADMAP.md`). Evidence: `docs/tier-cycle/`, "Does the miner's score rank rules by held-out value?" and "A held-out backward pass, frontier side" (runs `2026-10-22-rule-ablation`, `-held-prune`, verified 2026-10-22). Status: parked (M arm not tried).
-- **The join's breadth: backward steps of normalising rules, and the visit budget** — what: every rule also joins backward (`join_eqs`), so a sound normalising rule such as `sub(x, xor(y, 0)) -> sub(x, y)` read backward applies at every `sub` node and spends the 1000-term budget (`JOIN_VISIT`) sooner: with it, 10 fewer of add3's 400 held-out laws are free; at budget 20000 the gap is gone. The budget alone moves held-out free laws by 2-27 per family from 1000 to 5000. Ordering tried (probes, reverted): size-first trades families; depth plus size is better on every count measured (held-out free laws, stream M, job CPU), is now the join's order, and does not remove rule 4's cost (see "Depth plus size on the sweep"). Dropping backward steps by a rule's shape: decided against (the joins lose 205-371 free laws per set). A budget relative to law size (doubling per node from 2000 at cap 11) serves held-out laws as well as a fixed 20000 but costs the mines 3-12 times the job CPU with M no lower (reverted, "A budget relative to law size"). Serving wanted more budget than mining can afford, so it has its own: the held-out check alone at 20000 lowers every ladder arm 24-31% with no law harder, at the same wall time, and 20000 for serving and the check landed 2026-11-24 (gate `2026-11-24-r1-serving-20000b`: held-out M 3780 against 5166, loop M 385 against 447, job CPU 557 s against 553, rules the same in 9 of 9 loops; `docs/tier-cycle/`, "What the floor is made of"). Its converse half was measured 2026-10-28: budgets of 500 down to 100 in the mines alone, serving and the held-out check at 1000, keep held-out M (5166 against 5340 at 100) at 21% of the job CPU; budget 0 (no join in the mines) is no better than 100 and probably worse (loop M, band 11), and 100 at n 688 is level with 250 there at 45% of its op count (56% of its job CPU on salts 1-2; salt 3 ran under heavy load) (`docs/tier-cycle/`, "A join budget for the mines alone", runs `2026-10-28-mjv-*`). Why parked: the stream's M does not move; only held-out serving gains (55 of 2589 laws from 1000 to 20000). Trigger: the frontier (tag `v0.5.0`) as the score, where larger laws make the budget matter, or join cost becoming the target. Evidence: `docs/tier-cycle/`, "Why a sound rule costs the join: the visit budget" and "Ordering the join by term size", "Depth plus size on the sweep; dropping backward steps" (runs `2026-10-22-join-visit-2`, `-join-order-2`, `-join-order-b`, `-jsf-sweep-0`, `-jsf-sweep-2`, `-join-back-1`, `-join-back-2`, `-join-budget`, `-join-budget-rel`, `-rel-sweep-2000`, verified 2026-10-22). Status: decided 2026-10-30: 100 at n 319 (n 688 costs 1.45x the base's job CPU for 8.5 more points of held-out M); landed as the default 2026-10-30 (gate `2026-10-30-land-mine100`: held-out M 5166 against 5340 at 22% of the job CPU); serving and the check at 20000 landed 2026-11-24. Still parked: the backward steps' cost.
+- **The join's breadth: backward steps of normalising rules, and the visit budget** — what: every rule also joins
+  backward (`join_eqs`), so a normalising rule applies at every node of its right side's operator when read backward
+  and spends the visit budget (`JOIN_VISIT`) sooner; at 20000 the held-out gap is gone (serving only; the mines run at
+  100). Landed: depth plus size as the join's order; serving and the check at 20000, the mines at 100 (budget 0 no
+  better). Decided against: dropping backward steps by a rule's shape (the joins lose 205-371 free laws per set), a
+  budget relative to law size (3-12 times the mines' job CPU, M no lower). Why parked: the stream's M does not move;
+  only held-out serving gains (55 of 2589 laws from 1000 to 20000). Trigger: the frontier (tag `v0.5.0`) as the score,
+  where larger laws make the budget matter, or join cost becoming the target. Evidence: `docs/tier-cycle/`, "Why a
+  sound rule costs the join", "Depth plus size on the sweep; dropping backward steps", "A budget relative to law size",
+  "A join budget for the mines alone", "Landed: serving and the held-out check join at 20000" (verified 2026-12-29
+  against `join.rs#join_visit`, `driver.rs#mine_join_visit`). Status: parked; the backward steps' cost remains.
 - **One rule per left side within a mine (drop, or replace on a second)** — what: `RULEMINER_NODUPLHS` drops candidates whose left side has a base rule, but a mine may still choose a second right side for a left side it chose this mine (a rival's sibling stays a candidate). Either drop such candidates or let the second replace the first. Why: 30 of gen-warm-fix's 2320 mines did it (24 at +0 fixed, a size gain, mostly `add(0, x) -> xor(0, x)` then `-> x`; 6 at +1), so dropping them would lose real gains. In all 6 +1 cases the second rule's right side sorts first in `run_order`, so it shadows the first in rewriting and the first only gives join steps. Serving each loop's later batches without the shadowed rule changes M in none of 12 batches (join reach -1.7% to +1.5%). So replacing would cost nothing measured and gain only tidier libraries, at the price of a swap move in `pick`. The exact-duplicate guard (`by_bound`, `best_rival`) closes the hang route either way. Trigger: library size or readability matters, say a proposer trains on mined libraries. Evidence: run `2026-10-22-gen-warm-fix`, mine logs and an A/B of `search::rule_set_kernel_check` (2026-10-22). Status: decided against.
 - **Runner-up lookahead failed on sweeps; why is a guess** — why: it changed nothing on the cmp3d loop and lost on most sweeps; the explanation (a runner-up is a different rule) is untested. Trigger: none. Evidence: `docs/tier-cycle/` ("Lookahead over runners-up too (negative, removed)"). Status: decided against (its explanation untested).
 - **Derivability prune on the mined library (Ruler/Enumo style)** — why: tried, negative. Trigger: none. Evidence: `docs/tier-cycle/` ("Derivability prune (negative, 2026-10-10)"). Status: decided against.
@@ -240,9 +224,34 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   linear. Why parked: decision g1 (2026-11-16): no term in the repo comes near the cliff, and the joins tried kept a
   trusted branch or made nested `If`s superlinear. Trigger: a census row or hot JIT term with about 8 or more
   sequential non-tail `If`s in one function, or one that comes back `NotCovered` over the work budget (a census row
-  past a quarter of the cap fails `gate/tests/baseline.rs#census_gate_work` first). Next to it, and not shown to be the same thing: with a call copied into one arm of an `If` the generator's walk of the entry doubles (`31007a8141`; `docs/tier-cycle/`, "The fold step (2026-12-11)"; item TH4 of
+  past a quarter of the cap fails `gate/tests/baseline.rs#census_gate_work` first). Next to it, and not shown to be
+  the same thing: with a call copied into one arm of an `If` the generator's walk of the entry doubles (`31007a8141`;
+  `PARKED.md`, "The doubled walk under a call in one arm"; item TH4 of
   `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`). Evidence: `docs/tier-cycle/`,
   "A non-tail If in the source reading: a spike" (2026-11-16). Status: parked.
+- **The doubled walk under a call in one arm** — what: with a call copied into one arm of an `If`, the generator's walk
+  of the entry roughly doubles (`31007a8141`; the step counts are in the finding). Inferred, not counted step by step:
+  the source continuation is a closed head applied to the values it captured (`Cx::lift`), the machine's is built
+  unlifted in `machine/prog.rs#interp`, so the memo of `machine/sim.rs#Sim::cont_rel` misses on the second copy, which
+  walks the same remainder over its own variables. A fix lifts the machine's continuation too (a change to the
+  trusted statement), proves the remainder once over its captured values and applies it per copy, with a counter that
+  fails when the shared walk is not taken (an earlier spike fell back silently); it would not remove the program text
+  `seq_step` and `cps` copy per `If` (see the join entry above). A rival to weigh with it: entering a static `Call`'s
+  callee directly, deleting `MeaningEnv`'s `calls` and `statement.rs#Ctxt::table`. Why parked: the fix changes the
+  trusted statement (every statement's continuation) and its saving is not sized (the re-walked pairs of the entry
+  below are a different, cheap thing; the doubled walk's own cost is in the finding's table of walk steps by arm); any
+  build is its own plan. Trigger: a change to the statement's continuation, or a census row whose gate build is shown
+  to fall with the copy removed. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)" (the paragraphs on the
+  doubled walk, on re-walked pairs and on the doubled walk's misses), read 2026-12-29; item TH4 of
+  `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`. Status: parked.
+- **One memo on the walk in place of `conts`** — what: `machine/sim.rs#Sim::sim` is a function of (binder depth,
+  machine term, source term); one memo there, `Ok` results only, would replace `conts` and `cont_rel` (`cont_rel_walk`
+  stays), and every pair would use it, not continuations alone. Why parked: a simplification only; as a speedup it is
+  decided against (the re-walked subtrees are a fraction of a percent of the proof's work and time, in the finding).
+  Trigger: the entry above being taken up (it changes how `cont_rel` matches continuations, inferred), or another
+  change to how `Sim` keeps its walked pairs. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)" (the paragraph
+  on re-walked pairs); `conts` and `cont_rel` read in `machine/sim.rs` 2026-12-29; item TH1 of
+  `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`. Status: parked.
 - **A proved tail call** (n1's option k1) — what: an `Ins::ReturnCall` with its own meaning, `calls idx fr2 mu ret`
   where `ret` is the activation's continuation, in place of the printer's tail rule. Why decided against (decision i1,
   2026-12-06): the non-self tail-call form is deleted instead, so `Call` always prints `call` and the printer has no
@@ -342,38 +351,23 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 - **Strict against lazy evaluation in the closure specialiser** — why: lazy evaluation changes what programs mean, touches every layer and costs thunks on numeric loops. Trigger: when C (a kernel builder that consumes the trace) starts, or if the corpus gains terms with expensive unused arguments. Evidence: `docs/superpowers/specs/2026-09-24-closure-specialisation-design.md` ("Open questions and future work"). Status: parked.
 - **A carry that selects** — what: the ripple chain's carry written as a selection, `x ? c : a` (a borrow `x ? b : c`), in place of `or(and(a, b), and(c, x))` (`crates/tatic-wasm/src/encoding/gates.rs#ripple_carry`), so that a sum bit passes the carry below it the caller's own continuations and the chain's normal form is shared between bits. Why parked: the carry is the circuit `add`, `sub`, `lt_u` and the dividers are made of, and the goodness lemmas and church-bv's machine proofs are proved over it, so the change re-proves them all; and no check pays for the stock carry today: the two conversions that did (a shift's two spellings, a closed term against its literal) are carried by rewrites in church-bv's proofs. Trigger: a gate check or a law whose work is mostly a conversion across a ripple chain that no lemma can carry. Evidence: `docs/tier-cycle/`, "The class table step (2026-12-27)", the follow-up on why a ripple chain converts for quadratic work (run `2026-12-27-z4b`). Status: parked.
 - **Two other shapes of the shift bridge** — what: church-bv's theorem instantiated at eta-long words (no lemma a shift), and church-bv's shift spelt as the row's own. Why not: the first costs up to 44 times the bridge at the gate and fixes no law of two or three variables tried; the second moves the same conversion into the prover (up to 460 times its work) unless the bridge's lemma is added there too. Evidence: `docs/tier-cycle/`, "The class table step (2026-12-27)"; the bridge built was `crates/church-bv/src/class_laws.rs` (deleted in v0.18, with the step it served). Status: decided against (2026-12-27).
-- **A prover that knows what `shr1` means** (a right-shift-aware carry encoding: `Machine::parse` refuses `shr1`, since a
-  right shift reads a later position) — v3 (2026-11-24) found it is what the size-11 table's last 3 band-11 misses
-  need (`docs/tier-cycle/`, "What the floor is made of"); candidates, for a decision: (a) `shr1` as a one-step lag in
-  `Pair::parse` (an extra input, a latch and a valid chain; would delete `shr_mask_eq` and `verdict`'s atomize
-  after an A/B; open: how the root gate type-checks), (b) `verdict` falls back to `every_input_law` (additive, width
-  4 only, and counting it free brings back the whole-term fallback the lt-word spec removed), (c) a shift normal
-  form (two rules and a pass; misses law 2). The prototype for (a) (2026-11-25, same section) encodes all 3 laws and all 121
-  band-11 `CLASS_UNUSABLE` pairs, refuses the false controls and matches `interp`; (a) chosen (w1); its masks
-  reuse `g.and`, and a lagged pair whose root is a bare variable bit, refused at first (z1), is proved by an eta step since g2 (2026-11-30); the first cut is parse and proof
-  only (a1), with deleting `shr_mask_eq` and `routed_rule`'s `shr1` branch after an A/B, and `verdict` dropping atomize
-  a later step with its own A/B; plan `docs/superpowers/plans/2026-11-25-lagged-machine.md`. The first cut landed
-  2026-11-25 (f228f5f, run `2026-11-25-lag-ab`, same section): held-out NOT PROVED with no mined rules falls 80 to 6
-  at band 11, and with every proof built the kernel accepts all 994 it is given (6 laws stay unproved). The A/B shows `shr_mask_eq` still keeps one held-out law at band 15 free of a machine proof, which the lag proves only
-  as a machine fallback (M + 1; doc 11 names the law, same section), so deleting it and `routed_rule`'s `shr1` branch (not ablated) is decided against (e1, 2026-11-25): `shr_mask_eq` is a
-  rewriting route that keeps a law free of a machine proof. Still parked: `verdict` dropping atomize, and a `shr1` pair with an `lt`, which `Pair::parse` refuses. The class table's representative choice no longer asks the prover: since 2026-12-08 it is the staged rule
-  (`docs/superpowers/specs/2026-12-08-staged-class-table-design.md`). Why parked: its own project; under the
-  staged table's representatives no held-out replacement is refuted (4118 of 4432 prove, 314 have no verdict; run `2026-12-08-stg-held-prove`). Trigger: the table's serve logs report
-  unusable `shr1` replacements that cost laws (about 12% of sampled `shr1` merges are unusable). Evidence:
-  `docs/tier-cycle/`, "`shr1` in the class table, its proofs over atoms, and a table's memory" (2026-10-23).
-  Second symptom, 2026-10-25: 355 of the 386 stragglers the miner leaves uncovered over the baseline's 30 loops are
-  laws the rewriter never closes, and every one has `shr1` (`docs/tier-cycle/`, "Where a loop's definitions should
-  come from"; run `2026-10-25-uncovered`). Its size, 2026-10-25: with an oracle admitting every true `shr1` rule the
-  miner proposes, M falls only 1718 to 1620 (run `2026-10-25-shr1-oracle`, same section), so a prover alone is worth
-  about 100 of M; batch 0's share is out of any rule's reach, and the rest are laws first seen at serve, which the
-  miner closes once seen (run `2026-10-25-why-uncovered`, same section). At the loops' width (4) a general
-  every-input proof already proves all 219 oracle `shr1` rules, 0.4 s each over three variables (spike 2026-10-26,
-  same section, "At the loops' width"), so a `shr1` encoding is needed only beyond width 4. Since 2026-10-26
-  `prove_rule` falls back to that proof for rules of at most 12 input bits (ab6f4a7, held-out M -8.7%, same section,
-  "Kept: the every-input fallback"); what stays parked is a `shr1` encoding for rules over 12 input bits and for widths
-  past 4 (the JIT's). Trigger now: `shr1` rules over 12 input bits that the miner proposes and cannot prove cost M, or
-  a JIT program needs a `shr1` proof past width 4 (not met 2026-10-26: one winner in 60 mines, same section, "What it
-  leaves unproved"). Status: parked (by decision, 2026-10-23); its width-4 part done 2026-10-26.
+- **A prover that knows what `shr1` means** (a right-shift-aware carry encoding: `Machine::parse` refuses `shr1`, since
+  a right shift reads a later position) — what: `Pair::parse` (`crates/church-bv/src/machine/lag.rs`) reads `shr1` as a
+  one-step lag (f228f5f, 2026-11-25; plan `docs/superpowers/plans/2026-11-25-lagged-machine.md`), and `prove_rule`
+  falls back to an every-input proof for rules of at most 12 input bits (`EVERY_INPUT_BITS` in
+  `crates/church-bv/src/rewrite/rules.rs`, ab6f4a7, 2026-10-26). Left: `verdict` dropping its atomize
+  (`crates/church-bv/src/classes.rs#verdict`), and a `shr1` pair with an `lt`, which `Pair::parse` refuses. Decided
+  against (e1, 2026-11-25): deleting `shr_mask_eq` (`crates/church-bv/src/rewrite/laws.rs`), which keeps one band-15
+  held-out law free of a machine proof, and `routed_rule`'s `shr1` branch (not ablated). Why parked: its own project;
+  the class table's representatives no longer ask the prover
+  (`docs/superpowers/specs/2026-12-08-staged-class-table-design.md`), and under them no held-out replacement is
+  refuted. Trigger: the table's serve logs report unusable `shr1` replacements that cost laws (about 12% of sampled
+  `shr1` merges), or the miner proposes `shr1` rules that no lag or every-input proof closes and that cost M (one
+  winner in 60 mines on 2026-10-26, before the lag: recount), or a JIT program needs a `shr1` proof past width 4 (check
+  the lag at that width first). Evidence, verified
+  2026-12-29: `docs/tier-cycle/`, "What the floor is made of"; "`shr1` in the class table, its proofs over atoms, and a
+  table's memory"; "Even free `shr1` rules cut M by only 6%"; "Kept: the every-input fallback"; "What it leaves
+  unproved"; "Before the gate". Status: parked (by decision, 2026-10-23).
 - **Cheaper case-tree lemmas for `tree_proof`** (j1, 2026-11-25): the lag's proofs of newly accepted `shr1` rules are
   18.5% of a salt-1 sweep, 53.5% of it the kernel's check of the per-(side, j) case-tree lemmas and 41% building them.
   Candidates, surveyed 2026-11-25 (each report recounted by a skeptic; a throwaway probe at opt-level 1 on 5 laws,
@@ -402,7 +396,23 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   every-input fallback" (2026-10-26);
   `rewrite/rules.rs`, `prove_rule`. The ablation (`ABLATE=routes`, 2026-11-22: job CPU +63% and +88% on two salts, M and
   held-out M within a few laws) confirmed the cost (`docs/tier-cycle/`, "Kept: the every-input fallback"). Status: parked.
-- **Serve `lt` on top by default** — what: turn on `LT_ON_TOP` (lt-word's miner half: the 7 `lt` stream sets, the `lt` held-out set, the gate's held-only mode and the candidate cap counted apart per group of words on top; merged opt-in from branch `ltminer` by decision v1, 2026-11-27), so every run mines `lt` rules. It holds the older boolean-combinations idea too (`lt` results under `and`/`or`/`not`; `docs/superpowers/specs/2026-10-09-boolean-comparisons-spec.md`, "Spike result (2026-10-09): PASSED"). Why parked: it moves every lt-free baseline (with it off a run mines as before the merge, rules the same in 9 of 9, x1). At main's default extras (319 a mine) the control was +0.9%, worse on 3 of 3 salts, and `held_lt` is cut only 28.4%, at 1.6x matches (u1), because the `lt` share scales with the extras; at 5828 extras it is free (-0.2%, `held_lt` -91.1%, s1). The 0.9% came from scoring `lt` candidates (w2), and `LT_EXTRAS_N=728` at 319 gives the 5828 cut (-90.6%, control -0.8%) at 25.7x matches (w1). Recounted on main at a scoring cap of 50 (f6, 2026-12-06): defaults cut `held_lt` 27.7% with the control -1.7% (better on 3 of 3 salts) at 1.54x matches; `LT_EXTRAS_N=728` cuts 90.6% with the control -4.0% at 22.5x matches (walk 28.5x, op 16.1x), so on salts 1-3 the control cost did not show and the work cost did not go away: the mine's scoring grows with the `lt` laws in rounds, scorings a round and laws a scoring alike, not through a few costly rules (y2), and taking several rules a round barely engages (z1: rounds -2.2%). On the redrawn `held_lt.txt` and m1's key (s1, 2026-12-06) the same arms read -31.8% with the control -0.3% at 1.54x matches, and -89.8% with the control -2.2% at 23.3x. On the staged table (c3, 2026-12-09) `LT_EXTRAS_N=728` cuts `held_lt` 90.6% (89.8% for the first-found table beside it) at 22.4x the matches of its own `lt`-on-top arm at the default extras in b3's gate (15.2x for the first-found table; a base with `lt` on, where the figures above are against `lt` off), so the cost has not gone away there. Timed under the CPU lease on salts 1 to 3 (f4 and h3, 2026-12-10, the b3 section's last two bullets): `LT_EXTRAS_N=728` on top takes 20.7x the job CPU (20.3x to 21.5x by salt) and 39.8x the matches of the default with `lt` off (4399 s against 212 s). Trigger: a goal-2 milestone that needs `lt` under `and`/`or`/`xor` in the mined rules, or a way to mine the `lt` laws at well under 26x the work (w1, 2026-11-27, met the cut and the control but not the cost; f6, 2026-12-06: still 22.5x matches on today's main). Evidence: `docs/tier-cycle/`, "`lt` rules mined for the staged table: level on `held_lt`, the control lead kept (b3, 2026-12-09)" (its c3 bullet), "`lt` on top recounted on today's main: the cost is still about 22x (f6, 2026-12-06)", "`lt` on top recounted on the redrawn `held_lt.txt`: 31.8% and 89.8% (s1, 2026-12-06)", "`lt` as a word pays on its own laws, counted only (the lt-word spike, 2026-11-20)", "`lt` as a word in the miner on main's base: `held_lt` M falls, the control rises (c1, 2026-11-26)" and "`lt` served on top of main's laws: the control still rises (j1, 2026-11-27)" (its n1 to y2 bullets). Status: parked.
+- **Serve `lt` on top by default** — what: turn on `LT_ON_TOP` (lt-word's miner half: the 7 `lt` stream sets, the `lt`
+  held-out set, held-only gate mode, candidate cap counted apart per group; merged opt-in from `ltminer` by decision
+  v1, 2026-11-27), so every run mines `lt` rules; off, a run mines as before the merge. It holds the older
+  boolean-combinations idea too (`lt` under `and`/`or`/`not`, gain capped at about 17% of head-start M:
+  `docs/superpowers/specs/2026-10-09-boolean-comparisons-spec.md`). Why parked: it moves every lt-free baseline. At the
+  default extras `held_lt` falls 28% to 32% (control +0.9% worse at u1, 0.3% to 1.7% better on recounts); at
+  `LT_EXTRAS_N=728` it falls 90% (control 0.8% to 4.0% better) at 22.5x to 25.7x the matches of the lt-off default
+  (39.8x timed on the staged table, with 20.7x the job CPU; 22.4x the matches of the lt-on default arm there). The work
+  is the mine's scoring of `lt` candidates over the `lt` laws, growing with every `lt` law served; taking several rules
+  a round does not cut it. Trigger: a goal-2 milestone that needs `lt` under `and`/`or`/`xor` in the mined rules, or a
+  way to mine the `lt` laws at well under 26x the work. Evidence: `docs/tier-cycle/`, "`lt` as a word in the miner on
+  main's base: `held_lt` M falls, the control rises (c1, 2026-11-26)", "`lt` served on top of main's laws: the control
+  still rises (j1, 2026-11-27)" (its n1, u1, w1, w2, x1 bullets), "Where a mine's scoring work goes, and how much of it
+  is cut (y2 to l2, 2026-11-27 to 11-30)" (y2, z1), "`lt` on top recounted on today's main: the cost is still about 22x
+  (f6, 2026-12-06)", "`lt` on top recounted on the redrawn `held_lt.txt`: 31.8% and 89.8% (s1, 2026-12-06)", "`lt`
+  rules mined for the staged table: level on `held_lt`, the control lead kept (b3, 2026-12-09)" (its c3, f4, h3
+  bullets); section titles and cites verified 2026-12-29. Status: parked.
 
 - **Fold total-row guards** — what: drop the guard `choose(dom x y, .., z)` at Word sites whose domain is constant
   true (every row but `div` and `mod`), on both sides. Why parked: by decision (2026-11-13: every Word guard through the
@@ -558,32 +568,23 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   no census or hand term has a long list. Trigger: a term with hundreds of captures in one lambda, or a gate or
   compile time out of line with the steps charged. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the
   s1 paragraph on cost (read from the code, not run), read 2026-12-15. Status: parked.
-- **What the one-count rule still declines** - what: S3 (2026-12-16) lost 75 of 3312 typed template terms and 6 of
-  3000 typed generated terms that had compiled through the `I` curry: a class that holds closures of two counts
-  is refused. With the scan's one-count rule (2026-12-17) all 75 compile (`Accepted`, installed; 27 of them through their expansion). Still declined:
-  (1) the 6 generated terms (`docs/runs/2026-12-17/p4-six-terms.tsv`): each stops as written in the walk at a call without a shape
-  (likely a `Rec` called short of its chain), and its expansion stopped at the per-hop check. Since the scan says
-  one to the result of a known lambda called short of its chain (t1, 2026-12-17), 5 of them are read through
-  their expansion: 2 are installed, 2 are `NotCovered` at the work cap (the entry "A gate budget of 2^25") and 1,
-  `m1gen-1-943`, because its module's calls form a cycle (through a lambda of one parameter, not a `rec`: closures
-  that call each other through a class, so not the trigger of the entry "Real recursion stays cyclic under every
-  class"). The sixth, `m1gen-2-86`, is still declined: a hop of two arguments meets a class of one closure counted
-  at one and two counted at two. Prototypes (v2, 2026-12-18): making the one travel along a pass-on (nodes unified,
-  or forward from a node that holds a closure) does not read it; rereading with the failing class's nodes lowered
-  to one does, and the gate then leaves it `NotCovered` at the work cap, so no arm installs it. That retry also
-  subsumes the one-binder and short-call rules on every corpus measured (same categories with them off), at 2380
-  rereads against 288, and moves nothing else but 87 m1 templates from unread to read as written (verdicts the
-  same). Not built, by decision (w1, 2026-12-18): no corpus term gains an install from any arm. Since (x2 to x4,
-  2026-12-18): the lambda of one binder in that class is read under no use node (it is the argument left over at the entry body's over-applied `let`, y2), so no flow between nodes can
-  reach it; a reading the retry does not rescue pays at most one reread with the scan (about 3500 of them a sweep) and up to three without (y3); the same retry with no scan at all keeps every category (one g1 template's row goes from grouped to nested, 3.3
-  times the rereads of the retry with the scan and the two rules off); and with the retry `m1gen-2-86` would be `Accepted` at 2438662 work, 1.16 times the cap; (2) one template, `eta-expanded-param/rec-flat/rec-flat` (not one of the 75), left declined by decision
-  (o1, 2026-12-17): it hands one `Rec` bare beside its own eta wrapper, and `expand_recs` refuses a base that holds the
-  expansion's redex (`jit/compile/tests.rs#a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined`). Why parked: no
-  census, corpus, shape or hand row is among them. Trigger: a census or corpus term declined for a class of two
-  counts. Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraphs on the entry gates before S3, on
-  the one-count rule and on the built rule on the corpora (runs `2026-12-17-grouping-p2-built`, `-p2-rec1`,
-  `-p3-occ`, `-p4-six2`, `-p4-expanded`, `-s2-built2`, `-s3-less`, `-t1-built`), 2026-12-17, and the paragraph on
-  the three prototypes (runs `2026-12-18-grouping-v2-screen`, `-v2-arm3`, `-v2-arm4`, `-v2-hand`, `-x2-unify-trace`, `-x3-arm5`, `-x4-budgets`, `-y2-born`, `-y3-arm3`, `-y3-arm4`, `-a2-arm3`, `-a2-arm4`, `-a2-arm5`, `-a3-reading-tests`, `-b2-arm3`, `-b2-arm4`, `-b2-arm5`, `2026-12-19-grouping-c2-arm3`, `2026-12-19-grouping-c2-arm5`, `2026-12-19-grouping-e1-arm3`, `2026-12-19-grouping-e1-arm3b`), 2026-12-18. Status: parked.
+- **What the one-count rule still declines** - what: S3 (2026-12-16) lost 75 of 3312 typed template terms and 6 of 3000
+  typed generated terms. With the scan's one-count rule (2026-12-17) all 75 compile. Still declined: (1) of the 6
+  generated terms (`docs/runs/2026-12-17/p4-six-terms.tsv`), 5 are read through their expansion: 2 installed, 2
+  `NotCovered` at the work cap (the entry "A gate budget of 2^25"), 1 on a cycle of calls through closures in a class,
+  not a `rec` (so not the trigger of the entry "Real recursion stays cyclic under every class"). The sixth,
+  `m1gen-2-86`, meets a hop of two arguments with a class of closures counted at one and two. Carrying the one along a
+  pass-on (unified or forwarded nodes) does not read it: its lambda of one is read under no use node, so (an inference)
+  no flow between nodes reaches it; a scan rule carrying it was not tried. A retry from the per-hop check reads its
+  rewritten form and both expansions, but the gate leaves it `NotCovered` at the work cap (`Accepted` at 1.16 times the
+  cap), so no corpus term gains an install: not built, by decision (w1, 2026-12-18). That retry would also let the
+  one-binder and short-call rules go (same categories with them off, 2380 readings that retried and agreed against
+  288). (2) One template, `eta-expanded-param/rec-flat/rec-flat`, left declined by decision (o1, 2026-12-17):
+  `expand_recs` refuses a base that holds the expansion's redex
+  (`jit/compile/tests.rs#a_rec_handed_bare_beside_its_own_eta_wrapper_is_declined`). Why parked: no census, corpus,
+  shape or hand row is among them. Trigger: a census or corpus term declined for a class of two counts. Evidence:
+  `docs/tier-cycle/`, "The fold step (2026-12-11)", the paragraphs on the one-count rule, the six lost terms and the
+  three prototypes, verified 2026-12-29. Status: parked.
 - **A literal `Rec` called short of its chain has no shape** - what: `jit/shape.rs#classify` gives `Shape::OtherCall`
   to a `Rec` head given fewer arguments than its chain (`((rec r (i b) ..) 2)`), and the walk of the reading stops
   there, so the term is unread as written. Why parked: no term is lost to it alone: of the 499 m1 templates with
@@ -693,6 +694,24 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   interpreter). Evidence: the same item; the per-`proof_open` rebuilds (26.2% of gate work on modules of 40
   positions or more, `docs/tier-cycle/`, "What gate work is made of once lambdas are unshared (g4, 2026-12-04)") are
   gone since 2026-12-12. Status: parked.
+- **`Ctxt::law` taking fuel and pads** — what: `machine/sim.rs#Head::body` builds its motive by hand over the entry's
+  binders and pad slots, which restates the shape of `machine/statement.rs#Ctxt::law` (the statement passes its own
+  fuel and no pads); `law` taking the fuel and the pads would state that shape once. Why parked: `Ctxt::law` is in the
+  trusted statement, and the saving is not expected to be work (not run): the work saved came from building the pieces
+  once. Trigger: a change to the law's shape (a new binder) that has to be made in both places, or the doubled-walk
+  entry being taken up (the same trust-boundary decision). Evidence: `docs/tier-cycle/`, "The fold step (2026-12-11)" (one
+  head scope for the whole proof); `Head::body`'s `mot` and `Ctxt::law` read 2026-12-29; item TH3 of
+  `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`. Status: parked.
+- **`Cx::at` on a variable, and the shift inside the machine side's reduction** — what: what the head scope leaves of
+  the proof's shift work is the machine side's `whnf` (the kernel's own substitution, or the lifted continuation of the
+  doubled-walk entry) and `encoding/cx.rs#Cx::at`, which shifts a variable by one node whenever the depth differs; a
+  direct variable at the depth would not count those. The survey's candidate, the rules' heads as levels and `bm`
+  cached per depth, is decided against (the walk outside its `whnf` is a small share of the work). Why parked: whether
+  any time is behind those counts is not measured, so a change to `Cx::at` needs the user's word; the kernel's own
+  substitution is the trusted kernel's, so a change there is the user's call. Trigger: a release profile (not run)
+  showing `shift` or `Cx::at` as a visible share of `prove`'s time, or the user's word. Evidence: `docs/tier-cycle/`,
+  "The fold step (2026-12-11)" (the proof's work by phase; its figures predate the head scope); `Cx::at` read in
+  `encoding/cx.rs` 2026-12-29; item TH2 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`. Status: parked.
 - **One position per lambda and class** - what: occurrences of a lambda with the same callees at every site share a
   position. Measured: work 0.78 times on the 103 terms over 2^23 (40 then fit in 2^23, 98 in 2^24), 0.966 on the 1058,
   every `Accepted` term kept. Why parked: the gate's reading run on the merged module merges contexts and reads it
@@ -772,45 +791,30 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 - **Whether large OS pages stay on by default (the time half of the A/B)** — what: time `proof-cost-split` and the `church_bv` test exe with large pages on and off, then decide the default in `.cargo/config.toml`. Why parked: by decision 2026-11-07, back to research; counts are done and the timed run needs a quiet machine. Trigger: a slow or unrepeatable first run blamed on the allocator, a count A/B that large pages blur, or a quiet machine with nothing better queued. Evidence: `docs/tier-cycle/`, "Why a retired-instruction count wanders" (its last bullet, 2026-11-07); scripts and inputs in `docs/runs/2026-11-07/` (`m2build.sh` leaves the `tb.exe` copy to be done by hand; `m2time.ps1` is unrun; launch it with `run.ps1 -Timed -Affinity 100 -HoldMin 20`). One timed data point since: on the gate's check large pages save 4-7% at d = 12-13 (doc 15, "Testing the survey's options (2026-11-09)"). Status: parked.
 - **Kernel memo, walk and arena levers: each within noise or worth about 1-3.5%** — what: the levers left from the
   kernel speed-up and id-arena work, each measured or bounded small. Why parked: none is worth its code or its trusted
-  surface at its size. Trigger: a profile of the kernel check showing the cost the lever removes (each item's own
-  trigger, where it has one); the kernel check was 4.4% of a streams sweep's busy samples (run
-  `2026-10-26-cu14-base-prof`). Evidence: the section each item quotes. Status: per item.
-  (a) *Shared node id with an immediate leaf value, and per-table height cutoffs*: leaf cutoffs for the infer, shift
-  and instantiation memos within noise (82.2 against 81.6 s; "Leaves skip the infer and shift memos (negative,
-  2026-10-13)"). Decided against.
-  (b) *Low-node cutoff for the other memos*: removes 3% of `shifts` entries and under 1% of the others, which hit 81-83%
-  against 43% overall ("Memo census of rule 33's check"). Decided against.
-  (c) *Closed-term normal-form cache across calls*: at most about 70 ms of 6.76 s (1%), and it adds to the trusted
-  kernel ("A closed-term normal-form cache would save about 1% (negative, 2026-10-13)"). Decided against.
-  (d) *Skip `inst_get` for argument-list ids with no entry yet*: at most about 1.4% of busy samples, too small for the
-  per-id flag it needs ("Who looks up what, and how much a one-entry slot per node would catch"). Parked.
-  (e) *`uses` before `inst_get` in `inst_rec`'s `go`*: never A/B'd in this order; at most 1-2%, and a swap may lose,
-  since a one-entry slot answers 82% of `uses` lookups ("Survey: the lever after the trace filter"). Parked (not
-  built).
-  (f) *Canonical handles end to end* (a builder-interface change across `crates/church-bv`): at most about 3.5%, less in
-  practice ("How many builder inputs the caller already holds"). Parked.
-  (g) *Walk or memo chosen by term size*: a size threshold, not a general mechanism; the slot's misses alone cost +5% on
-  small terms ("The shared memo in the real kernel: negative"). Parked (not tried).
-  (h) *Smaller bytes per node* (merged memos, dropping the stored hash): the maps hold about 30 B used and 54 B
-  allocated per node, and the cheap levers are worth about 3% ("The hash maps' load and entry size"). Parked.
-  (i) *Reserved or presized arena storage, and scattered table growth* (`reserve_rehash`, `Space::push` 2.1%):
-  presizing, 4x growth and fixed arrays were neutral, growth is below the benchmark noise of about ±5%, and whether 2%
-  is worth having is open ("Arrays that never grow"; "Survey: where the growth comes from"). Trigger: a profile shows
-  growth (`reserve_rehash`, `memcpy` from `Vec` growth) as a visible share of the build. Parked. Retested on the gate's
-  check, where growth is about half the first check's 16 MB read misses: a first check and a repeat with the capacity
-  kept differed, paired, by +4.7 ± 5.0 ms of about 490 at d = 13 and -0.8 ± 2.0 of 113 at d = 11 (untimed; doc 15,
-  "Where the excess goes, profiled (2026-11-09)"), so presizing is worth at most about 3% there and a miss share alone
-  no longer meets the trigger; a timed A/B must. Counted in `join_search` (2026-12-03, `docs/superpowers/plans/2026-12-02-cleanup.md`,
-  "TP3"): one arena of its tables per job, kept between searches, is -1.5% of a cold loop's retired instructions (best -2.0%), so
-  growth there was a visible share by count.
-  (j) *The id arena's own parked items*: raw-`Ref` walks for `inst_rec`, `uses`, `conv_whnf`; a bitset for
-  `hc::exceeds`; variable-length (12 B) nodes; in-process collection of the persistent space; a shared frozen
-  persistent space; compiled code reading ids. The profile at 3407 shows no `resolve` ("Id arena Stage 3";
-  `docs/superpowers/specs/2026-10-14-id-arena-spec.md`, "Parked", and the "Parked:" notes under "Stages"). Trigger:
-  "if a profile shows `resolve`" (raw `Ref` walks); "if its walk shows" (the bitset). Parked.
-  (k) *A quiet-machine rerun of the knee in ns per node against n*: best-of-4 under load had non-monotone steps larger
-  than the knee ("ns per node against n after shared-only walk memos"). Trigger: the other sessions' jobs are gone.
-  Parked.
+  surface at its size. Trigger: a profile of the kernel check (4.4% of a streams sweep's busy samples, run
+  `2026-10-26-cu14-base-prof`; `docs/tier-cycle/` "Where the streams sweep's time goes") showing the cost the lever
+  removes; for (i), growth (`reserve_rehash`, chiefly `Space::push`, `Vec` `memcpy`) as a visible share of the build,
+  to confirm by timed A/B; for (j), `resolve` or the `hc::exceeds` walk in a profile (none showed in the later sweep
+  profile, `docs/tier-cycle/` "Where the kernel time comes from (follow-up on the same profile)"); for (k), the other
+  sessions' jobs gone. Evidence (verified 2026-12-29): (a) leaf cutoffs for the infer, shift and instantiation memos,
+  (b) a low-node cutoff for the other memos: `docs/tier-cycle/` ("Leaves skip the infer and shift memos (negative,
+  2026-10-13)" and "Memo census of rule 33's check"); (c) closed-term normal-form cache across calls (adds to the
+  trusted kernel): `docs/tier-cycle/` ("A closed-term normal-form cache would save about 1% (negative, 2026-10-13)");
+  (d) skip `inst_get` for argument-list ids with no entry yet: `docs/tier-cycle/` ("Who looks up what, and how much a
+  one-entry slot per node would catch"); (e) `uses` before `inst_get` in `inst_rec`, never A/B'd and may lose:
+  `docs/tier-cycle/` ("Survey: the lever after the trace filter"); (f) canonical handles end to end, a
+  builder-interface change across `crates/church-bv`: `docs/tier-cycle/` ("How many builder inputs the caller already
+  holds"); (g) walk or memo chosen by term size (a size threshold, not a general mechanism), never tried:
+  `docs/tier-cycle/` ("The shared memo in the real kernel: negative"); (h) smaller bytes per node: `docs/tier-cycle/`
+  ("The hash maps' load and entry size"); (i) reserved or presized arena storage: `docs/tier-cycle/` ("Arrays that
+  never grow", "Survey: where the growth comes from" and "Where the excess goes, profiled (2026-11-09)": presizing at
+  most about 3% on the gate's check, below the ±5% benchmark noise); built and kept 2026-12-03, one arena per job in
+  `join_search`, -1.5% of a cold loop's retired instructions, so growth there was a visible share by count
+  (`docs/superpowers/plans/2026-12-02-cleanup.md`, "TP3"); (j) the id arena's parked items (raw-`Ref` walks, a bitset
+  for `hc::exceeds`, 12 B nodes, collection of the persistent space, a shared frozen persistent space, compiled code
+  reading ids): `docs/tier-cycle/` ("Id arena Stage 3") and `docs/superpowers/specs/2026-10-14-id-arena-spec.md`,
+  "Parked"; (k) a quiet-machine rerun of the knee in ns per node against n: `docs/tier-cycle/` ("ns per node against n
+  after shared-only walk memos"). Status: (a)-(c) decided against; (d)-(k) parked.
 - **One head beta before `whnf` in conversion** — what: in `def_eq`, before `whnf`, contract one syntactic head
   beta on a side and compare by pointer with the other (patch `docs/runs/2026-11-12/patches/head-beta-on-memo-probe.patch`).
   Why parked: by decision 2026-11-12; on top of the merged instantiation memo it saves 0-8% of check work
@@ -828,27 +832,20 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 
 - **In-memory lemma cache in the worker (the file goes)** — why: ceiling about 3% of busy CPU, about 0.4 s per sweep; recommended only "if any change is made". Trigger: measure what the reload costs first; none other stated. Evidence: `docs/tier-cycle/` ("A persistent worker for the sweep's children"); `docs/superpowers/specs/2026-10-15-sweep-worker-design.md` ("Expected gain, and how it is measured"). Status: parked.
 - **Sweep workers, lanes and thread pools** — what: more parallelism or reuse across the sweep's processes and threads
-  than is built. Built: a sweep runs each stage's mines, then its loops, `SWEEP_LANES` (default 2) at a time, each mine
-  with its scoring threads (397dcf2; salt 1 cold 386 to 199-236 s, `docs/tier-cycle/`, "Lazy join steps, and sweeps
-  in lanes"). Why parked, trigger and status per item:
-  (a) *A worker pool inside a loop* (its mines and serves in parallel): within a loop each step reads files the earlier
-  ones wrote ("A persistent worker for the sweep's children"; `docs/superpowers/specs/2026-10-15-sweep-worker-design.md`,
-  "Parked"). Trigger: none stated. Parked.
+  than is built (`SWEEP_LANES` lanes, default 2). Why parked, trigger and status per item:
+  (a) *A worker pool inside a loop*: each step reads files the earlier ones wrote. Trigger: none stated. Parked.
   (b) *Reuse threads across tasks* (smallest step: a pool for the miner's prover threads): ceiling about 2-4%, below
-  whole-sweep timing resolution; needs a scoped pool crate or unsafe code and a reset of task-local state ("Survey:
-  reusing threads across tasks"). Trigger: none stated. Parked (not started).
-  (c) *Persistent scoring workers carrying their memo*: no measurable gain, twice (before the join, job CPU 11.1 against
-  10.4 s, 96b6e7e, kept as `docs/runs/2026-10-17/patches/score_pool.patch`; with it, run `2026-10-17-join-pool`, join searches 3.4% fewer and mine time
-  equal, `docs/runs/2026-10-17/patches/score_pool_join.patch`), since a chosen rule touches most join traces; and since
-  2026-10-18 ruled out on correctness: a memo carried across a worker's candidates made the miner's choice depend on
-  scheduling, so each candidate is scored from an empty memo ("The miner sees the join", the carried-memo bullet;
-  "Fixed by a memo per candidate"). Trigger: an exact invalidation test that keeps more entries per round. Decided
-  against.
-  (d) *Two timed sweeps at a time* (background jobs plus `wait` in a multi-arm script, as
-  `docs/runs/2026-10-17/scripts/gen_cost.sh` and `gen_twin.sh` could have): two sweeps of 2 lanes of 6 mining threads
-  are 24 threads against the 12-thread cap, and lanes take the same parallelism inside a sweep (`driver::sweep`,
-  `SWEEP_LANES`). Untimed gates do run arms concurrently, their verdict being counts (`JOBS` in
-  `scripts/gate/streams_ab.sh`). Decided against for timed runs.
+  whole-sweep timing resolution. Trigger: none stated. Parked (not started).
+  (c) *Persistent scoring workers carrying their memo*: no measurable gain, twice; ruled out on correctness since
+  2026-10-18 (a carried memo made the miner's choice depend on scheduling; each candidate is scored from an empty memo).
+  Trigger: an exact invalidation test that keeps more entries per round. Decided against.
+  (d) *Two timed sweeps at a time*: two sweeps of 2 lanes of 6 mining threads are 24 threads against the 12-thread cap,
+  and lanes take the same parallelism inside a sweep (`driver::sweep`, `SWEEP_LANES`). Untimed gates do run arms
+  concurrently (`JOBS` in `scripts/gate/streams_ab.sh`). Decided against for timed runs.
+  Evidence (verified 2026-12-29): `docs/tier-cycle/`, "Lazy join steps, and sweeps in lanes", "A persistent worker for
+  the sweep's children", "Survey: reusing threads across tasks", "Carrying the workers' memo across rounds saves
+  little; reusing serving's joins saves nothing", "Spike: persistent scoring workers carrying their memo", "Fixed by a
+  memo per candidate"; `docs/superpowers/specs/2026-10-15-sweep-worker-design.md`, "Parked".
 - **Bound the class table's lookup memo** — what: `Classes::lookup`'s memo (values per term, and its answer) is a pure
   process-wide memo kept across a worker's tasks, like every `SharedMemo`, so it grows with every distinct term looked up
   (about 432 B of values each, plus subterms). Options: clear it per task, cap it, or key it per job. Why parked: the
@@ -866,13 +863,27 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   than the table's size or with an `lt` operand, by key values never refined to separate them; `step`'s verdict guards
   it, `canonical` (the twin filter) does not, so a false match can mark a law twin or trivial. And `lookup` computes a
   new term's values under the one process-wide lock, serializing the miner's threads; a known node that is not its own
-  representative takes the lock twice (`rewrite_uncached`'s `lookup`, then `step`'s `rep`). Why parked: both were small on 2026-10-23
-  (the lock was inside 835 profile samples with reallocation). Trigger: a twin-filter gate showing wrong merges, or a
-  profile of a streams sweep showing the lock. Evidence:
-  `crates/church-bv/src/classes.rs` (`Classes::lookup`, `canonical`), final review M2, M3 (2026-10-23); phase 2 on the old
-  gate (run `2026-10-23-p2-gate-8`): no `CLASS_UNUSABLE` with phase 2, job CPU 746 to 42 s, so the lock did not show there; past the
-  table's domain: on the held-out files `held_out_replacements_prove` finds 0 false matches (the key's refuter refutes
-  none of the 155 replacements `step` cannot prove, of 1743), so `canonical`'s risk is unobserved there. The lock's share was counted on 2026-12-03 (`docs/superpowers/plans/2026-12-02-cleanup.md`, "TP2"): 1.96% of a cold sweep's samples on 6e5157e (3.16% for every lock, two thirds contended; blocked time is not in a sample profile), before TP1 replaced the eager stream build that held 0.78 of it with a parallel lazy filter, so that share was stale. Re-profiled on main at 10eeb5f0 (w3, run `2026-12-06-w3-tp2-prof`, 292,478 busy samples at 99% machine load, tables in `docs/runs/2026-12-06/tp2-profile.txt`): `Classes::lookup` is 3.42% inclusive, of which 1.80 is in `Mutex::lock` (3.12% for every lock, 1.87 contended) and about 0.45 in unlock; `rep` adds 0.22 under the lock; `stream_laws` is gone from the profile. So the lock is still about 2% of busy samples, an upper bound of about 2.5% on what a lock-free hit path saves in CPU, below the 4% A/A spread of a timed run here; time blocked on the lock was counted on 2026-12-07 (y1, `docs/runs/2026-12-06/tp2-wait.txt`): a counter on the lock itself (run `2026-12-07-y1-lockwait`, spike `docs/superpowers/spikes/2026-12-07-lock-wait-counter.patch`, 92% machine load) found 32.0 M lock calls in one cold sweep, 10.5% contended, 8.16 s waited in all, against 284 s of thread running time in a context-switch trace of the same sweep (run `2026-12-07-y1-tp2-wait`, 36% load; that trace has no stacks on switches, so its 259 s of address waits cover every lock, condition and park, not this lock). So waiting is about 3% of running time and the lock's CPU about 2.5%: a lock-free hit path is bounded near 5% of thread time, measured under load, where a preempted holder inflates waits. Status: parked (by decision, 2026-12-07, a1). Trigger: a sweep where the counter's waited time passes about 10% of thread running time (more lanes, or a larger table), or a profile showing `Classes::lookup` over about 6%.
+  representative takes the lock twice (`rewrite_uncached`'s `lookup`, then `step`'s `rep`). Why parked: both are small:
+  no false match seen on the held-out files (the key's refuter refutes none of the 155 replacements `step` cannot
+  prove, of 1743), and a lock-free hit path is bounded near 5% of thread time (an upper bound: the lock is about 2% of
+  busy samples at 99% machine load; 8.16 s waited at 92% load against 284 s of thread running time in a trace at 36%
+  load). Trigger: a twin-filter gate showing wrong merges; a sweep where the counter's waited time passes about 10% of
+  thread running time (more lanes, or a larger table); or a profile showing `Classes::lookup` over about 6%. Evidence:
+  `crates/church-bv/src/classes.rs` (`Classes::lookup`, `canonical`), verified 2026-12-29; `docs/tier-cycle/`, "The
+  gate on the streams and its A/A baseline" and "Phase 2 in the rewriter"; the lock's counts in
+  `docs/runs/2026-12-06/tp2-profile.txt` and `tp2-wait.txt` (waited time is read with the spike counter
+  `docs/superpowers/spikes/2026-12-07-lock-wait-counter.patch`, run `2026-12-07-y1-lockwait`). Status: parked (by
+  decision, 2026-12-07, a1).
+- **A ninth church-bv operator row and the vocabulary test (stage 2 of the operator rows)** — what: the second stage of
+  `docs/superpowers/specs/2026-12-06-operator-rows-design.md`: a ninth gate row (`xnor` or `andn`) as a new last stage
+  of `classes.rs#STAGES`, the serve-from-file path for the served window and the extras, and the counted vocabulary
+  test: in the table, the ninth row's mining drop D_9 must beat both D_8 and D_C, the third arm (the nine-operator
+  table with the row withheld from the miner); or kept out, its own band falling by the spec's floor. Why parked:
+  decision 1's post-stage-1 part (the row in the table or kept out) and decision 2 (`xnor` or `andn`) of the spec's
+  "Open decisions" are the user's and open; none of the serving pieces exists and `OP_INFO` has eight rows. Trigger:
+  the user's call on decisions 1 and 2, or a candidate gate with demand in the held files (the spec's table).
+  Evidence: the spec, "The vocabulary test", "Order of work" and "Decision 1 re-read after stage 1"; `OP_INFO` in
+  `crates/church-bv/src/rewrite/term.rs` read 2026-12-29. Status: parked (decisions 1 and 2 open).
 - **Operator rows beyond gates: stateful, unary and miner-proposed rows** — what: three extensions of `docs/superpowers/specs/2026-12-06-operator-rows-design.md` left out of it. Rows for operators with state (add, sub, lt, shl1 as cells: an output and a next-state program over `x`, `y` and a state bit, and a `Last` finish for `lt`), which would replace the flags `carries`, `shift` and `rewrite/plan.rs#witnessed`'s other arms; `shr1` reads the next position, which no cell does, and stays written by hand. Unary rows. Rows the miner proposes. Why parked: no candidate needs a cell, a unary row saves nothing while an operator node has two operands, and miner-proposed rows wait on the vocabulary test. Trigger: the spec's vocabulary test passes and the next candidate is not a gate (cells) or comes from the miner; a one-operand term form (unary); or the user's call as a cleanup. Evidence: the spec, "The row" and "Goals, non-goals", 2026-12-06. Status: parked.
 - **The sweep's allocator share (TP4)** — what: 8.47% of a cold sweep's samples are in the allocator's malloc and realloc paths (12.6% inclusive; run `2026-12-03-tp-prof` on 6e5157e), and no call site was opened. Why parked: not opened; the one arena tried since, the join's (TP3 (a)), bounded its growth at 2.36% and counted -1.5%, and TP3 (c), the reached set as an index into the store, was decided against unbuilt (at most 0.3%, may lose). Trigger: a call-site breakdown of the sweep's malloc samples on main showing one site over about 2%. Evidence: `docs/superpowers/plans/2026-12-02-cleanup.md`, "TP4" and "TP3", 2026-12-03. Status: parked.
 - **Verdicts for replacements with a shift subterm** — what: past the table's domain `step` finds no proof for 4757-5272
@@ -918,22 +929,17 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   test showing normalize's misses still above about 10% of a build after `cd7dacb`, or a milestone bound by sweep
   throughput. Evidence: `docs/tier-cycle/`, "Why normalize is slow on a cold stream" (runs
   `2026-10-28-normalize-cold*`, 2026-10-28). Status: parked (the user's call, 2026-11-07).
-- **Options held behind the filter, `show` and purge survey** — what: P1, mimalloc's purge off in the harness
-  (`mi_option_set(15, -1)`, spiked and reverted: `docs/runs/2026-10-29/patches/purge_spike_on_ab9eeba.patch`);
-  P2, `arena_reserve` at 256 MiB; P3, a mimalloc patch that keeps the purge expiry current. Decided against
-  2026-10-29: S4, presizing `show`'s `String` (`Term::show` is 0.03% after S2). Landed, no longer held: S3, the sorts
-  (2026-10-29; `docs/tier-cycle/`, "S3 landed": 0.63% of busy samples remain, the seeds sort's, which stays since its
-  order picks the terms the growth samples); F2, a plan-free `normalize` for the open-law filter (2026-10-30; "F2
-  landed": -2.4% in a count). Also landed: `Term`'s `Ord` as the text order, `show_cmp` deleted and the string-keyed sorts converted (2026-10-30; "Ord landed": +0.09% in a count, no speedup claimed). P1 landed 2026-10-30 in the harness, on the user's call ("P1 timed": the env var read -7.3% job CPU at one
-  pinned thread, 8 of 8 rounds, peak memory unchanged; "P1 timed again": on the current base the env var and the landed build both read
-  about zero, 3 clean rounds, peak memory unchanged). Why held (P2, P3): they matter only if purge-off leaves a gap, and there is no
-  measured saving left to complete. Trigger: the F2-exe rerun of the three arms (falsifier in "P1 timed again") brings the -7.3% back and the
-  landed build falls short of it, or peak memory grows; then P2 or P3. Evidence: `docs/tier-cycle/`, "Survey: the
-  open-law filter, `Term::show` and mimalloc's purge" (profile `2026-10-29-zerofill3-prof`, 2026-10-29), its "P1 spike"
-  paragraph, "P1 timed" (run `2026-10-30-purge-time3`) and "P1 timed again" (run `2026-10-30-p1-time2`). Status: P1 landed (equivalent to the env var, saving not reproduced on the current base); P2 and P3 held. Also parked: a
-  timed four-thread P1 A/B (`purge_time_land.sh <old> <new> 8 4 3300`); 14 launches on 2026-10-30 (`2026-10-30-p1-time4t{,2..14}`) were all
-  refused by the quiet-machine gate (other sessions' `manifold` and `rustc` jobs, games), so the only four-thread evidence is the untimed
-  spike (-10.6%). Trigger: a quiet machine (`run.ps1 -Timed` accepted).
+- **Options held behind the filter, `show` and purge survey** — what: P2, `arena_reserve` at 256 MiB, and P3, a
+  mimalloc patch that keeps the purge expiry current, both behind P1 (mimalloc's purge off in the harness, landed
+  2026-10-30). Decided against 2026-10-29: S4, presizing `show`'s `String` (`Term::show` is 0.03% after S2). Why held
+  (P2, P3): they matter only if purge-off leaves a gap, and P1's -7.3% job CPU (env var, F2 build, one pinned thread, 8
+  of 8 rounds) read about zero on the current base, for the env var and the landed build alike. Trigger: the F2-exe
+  rerun of the three arms (the falsifier in "P1 timed again", on a quiet machine) brings the -7.3% back and the landed
+  build falls short of it, or peak memory grows; then P2 or P3. Also parked: a timed four-thread P1 A/B
+  (`docs/runs/2026-10-30/scripts/purge_time_land.sh`; only the untimed spike, -10.6%, exists); trigger: a quiet machine
+  (`run.ps1 -Timed` accepted). Evidence: `docs/tier-cycle/`, "The join's speed: lazy steps, canonical orders and the
+  store (2026-10-18 to 10-21)" (the survey, S4, "P1 spike", "P1 timed", "P1 timed again"; verified 2026-12-29). Status:
+  P1 landed; P2 and P3 held.
 - **The interner's floor under the driver** — what: after its stream build the driver keeps 739 MB live, 701 MB of it
   the term interner (7.29 M nodes of 64 bytes, 445 MB; 128 MB of cells; 128 MB of outgrown cells never freed), and the
   candidates' terms cover 32% of those nodes. Ways to cut it: free or avoid the outgrown cells (128 MB); a 56-byte node (56 MB,
@@ -995,69 +1001,33 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   church-bv's `Term::map_children`). Trigger: a second process needs tatic's or church-bv's terms. Evidence:
   `docs/superpowers/spikes/2026-12-01-w3-blake3-replay-spike.patch`, run `2026-12-01-w3-spike`, verified 2026-12-03
   against its log. Status: parked.
-- **Unordered binders and commutative canonical forms** — what: three linked options, held together. (1) The source
-  `Term`'s binder: keep positional `Abs` chains (recommended), labelled holes filled by name (Garrigue style), a
-  sequent-shaped `Cut` node over a record of typed holes (source `Term` only), or hole records in the kernel. (2) A church-bv law key that sorts commutative children (`add`, `and`, `or`, `xor`)
-  and minimises over variable renamings, replacing `twin_key` (`crates/church-bv/src/search.rs`) and the class-table
-  route for dedup at any size. (3) A named-hole merge count over the test corpus, the cheapest test that could reopen
-  labelled holes. Why parked: by decision (2026-12-01), until the next tag (v0.15.0, tagged 2026-12-03); the prefix core text went first.
-  First-occurrence parameter reordering merged none of 318 distinct test-suite roots (the one merge was the planted
-  `\a b. R2 a b` / `\a b. R2 b a` control in `crates/tatic/src/jit/specialise/tests.rs`) and changed 52, all its
-  subterm merges joining functions of different meaning; under renaming plus commutative swaps, 295 of 5130 church-bv
-  laws are duplicates (`held_lt` 243 of 1000; the cause, found 2026-12-06: the old `twin_key` left a swap unsorted at any node with an `lt`
-  below it, and below the root's children in terms larger than the table). Trigger: the next tag is cut (met by v0.15.0: put (1) as a Decide group and
-  run (2)'s first step: `twin_key` over `held_lt`, behind a counted A/A since it changes the served sets). Evidence:
-  `docs/superpowers/spikes/2026-12-01-b1-binder-canon-spike.patch` (runs `2026-12-01-b1a-canon2`,
-  `2026-12-01-b1a-dump3`; the law counts from the script `b1b_dup.py` inside it), verified 2026-12-01. Status: (1) and (3)
-  held for the user's revisit (put 2026-12-06 with positional `Abs` chains recommended; answer: "revisit later");
-  (2) decided 2026-12-06 (m1): the key is class-canonical with commutative children sorted at every node (`twin_key`); letting the class table hold `lt` under operators, which would fix the cause, was weighed and not
-  taken (its table growth is unmeasured; "The class table's `lt` sort" above). The key landed and is neutral on the
-  default mine (`docs/tier-cycle/`, "The law key sorts commutative children at every node: neutral on the default mine, and `held_lt` at size 11 runs short (m1, 2026-12-06)").
-  `held_lt.txt` is redrawn under the new key at a fixed size 11 (decision o1; `docs/tier-cycle/`, "`held_lt.txt` redrawn at a fixed size 11 from four salts (o1, 2026-12-06)").
-  Resurvey of (1) and (3), 2026-12-10 (k2, read-only; research workflow `wf_9ecd2c9f-d80`), answered 2026-12-10 (l1, user):
-  positional `Abs` chains stay, and the shape is not closed: it stays open for exploration, so (1) and (3) are parked,
-  not decided against, and no hold remains. What it found: no option deletes a concept (arity is derived by
-  `crates/tatic/src/jit/shape.rs#peel`, captures are a sorted set, names live beside the term, so only the order of a
-  function's own parameters is a choice); no consumer of an order-free identity exists (the JIT cache is keyed by the call's count and the
-  root's hash, and the gate proves and installs each term alone, every lambda occurrence its own position); and since
-  2026-12-01 more rests on position (one dispatch table per site class at the callee's width, the `parse(print(h)) == h`
-  law). The b1 count above is narrower than it reads: its corpus was the strings `parse` saw in the lib and golden tests
-  (old syntax, no generated terms), it reordered chains without rewriting call sites (its "merges of different meaning"
-  are that), and its patch no longer applies (the old parser is gone). The options as they stand: positional chains;
-  positional plus a key kept off the term (behavioural, below); an order-free binder in `Term` (labelled holes and the
-  `Cut` node are one option); hole records in the kernel (the kernel never sees the source `Term`). Three derived
-  variants were rejected: a permuted-eta step in the specialisation checker, a call node carrying a permutation
-  (breaks on partial application), and a church-bv-style job header (a second variable kind).
-  The count that replaces b1's (m1, 2026-12-10; runs `2026-12-10-m1-dump`, `2026-12-10-m1-dup-report`;
-  `docs/superpowers/spikes/2026-12-10-m1-binder-dup-spike.patch`): 1902 distinct roots, the 317 closed terms among the
-  349 strings the lib and golden tests parse and the 1800 generated terms of `compile_fuzz` and `closure_containment`
-  on their seeds; 1172 have two or more parameters (1161 two, 11 three). Each root's outputs were taken on a battery
-  closed under permutation (the JIT's samples and 40 seeded vectors; 50,000 eval steps a call) and minimised over the
-  permutations of its arguments; its hash was minimised over every sound reordering of its parameter chain (a `rec`'s
-  saturated self-calls reordered with it; 2386 reorderings checked against the outputs). Of 1099 roots with any
-  output, 747 output classes: 352 roots duplicate another with the arguments as written, and permutation merges 10
-  more classes (3 among the 55 parsed roots, 8 among the 1047 generated, 10 in the union). Reordered hashes merge 4 of 1172 roots (the
-  two projections `(lam (a b) a)` and `(lam (a b) b)` among them). The 10 are projections, functions of one argument
-  placed first or second, and two pairs of hand-written loops whose counter and accumulator swap places with
-  different bodies; only one of the 10 groups shares a reordered hash. So a syntactic order-free binder reaches 4 roots, a
-  behavioural key 10 classes, and neither the 352 plain duplicates. Limits: equal outputs on a battery are not a
-  proof, almost every root has two parameters, and (3)'s named-hole count is bounded by the 4 (inference: a merge
-  that respects labels is also a permutation merge).
-  The 352 plain duplicates, by what the function reads (n3, 2026-12-10; runs `2026-12-10-n3-dump`,
-  `2026-12-10-n3-plain-report`, the same patch): 98 among constant functions (98 classes, 196 roots), 78 among
-  functions of one parameter (118 classes, 196 roots; the two projections hold 38 and 31 roots), 174 among functions
-  of both (526 classes, 700 roots), 2 among three-parameter roots. 142 classes carry them: 130 hold generated terms
-  only, 5 parsed only, 7 both. The large two-parameter classes are the generators' one loop,
-  `(rec f (n acc) (if (le n 0) acc (f (sub n 1) (op acc x))))`, with payloads equal after a `let` or a redex is
-  reduced, a dead branch dropped, or an arithmetic identity applied (`(mul acc 2)` and `(add acc acc)`, `(mul n acc)`
-  and `(mul acc n)`). So they are the generators' doing, and what would merge them is reduction plus the kind of key
-  church-bv's laws have, not a binder. What reduction alone merges (o2, 2026-12-10; runs `2026-12-10-o2-dump`,
-  `2026-12-10-o2-normal-report`, the same patch): `crates/tatic/src/jit/specialise.rs#specialise` changes 891 of the
-  1099 roots (8386 steps) and afterwards 58 of the 352 duplicates share a hash; sorting the operands of `add`, `mul`
-  and `eq` on top makes it 60. No reduced hash is shared across two output classes. The other 292 need what the
-  specialiser did not do then: a branch on a literal condition dropped, constants folded, an arithmetic identity. Since
-  2026-12-11 it does the first two (`docs/tier-cycle/`, "The fold step (2026-12-11)"; r1, 2026-12-10, measured
-  specialise and fold to a fixpoint as merging 118 of the 352), so what is left needs the identity; an arithmetic identity needs a law step church-bv cannot state (it has no `mul`), and the fold survey ranked a canonical form applied by the checker first, not built (`docs/tier-cycle/`, "The fold step (2026-12-11)").
+- **Unordered binders and commutative canonical forms** — what: three linked options. (1) The source `Term`'s binder:
+  positional `Abs` chains (kept), labelled holes filled by name (Garrigue style), a sequent-shaped `Cut` node over
+  typed holes (source `Term` only), or hole records in the kernel. (2) A church-bv law key that sorts commutative
+  children and minimises over renamings (`twin_key`, `crates/church-bv/src/search.rs`). (3) A named-hole merge count
+  over the test corpus. Why parked: (1) and (3) by decision, answered 2026-12-10 (l1, user): positional chains stay and
+  the shape stays open for exploration, not decided against. No option deletes a concept (arity is derived by
+  `crates/tatic/src/jit/shape.rs#peel`); no consumer of an order-free identity exists (the JIT cache is keyed by the
+  call's count and the root's hash, and the gate proves each term alone); more rests on position since 2026-12-01 (a
+  dispatch table per site class, `parse(print(h)) == h`). Rejected, not to repeat: a permuted-eta step in the
+  specialisation checker, a call node carrying a permutation (breaks on partial application), a church-bv-style job
+  header (a second variable kind). Measured (m1, 2026-12-10; 1902 distinct roots, 1172 with two or more parameters): a
+  syntactic order-free binder merges 4 roots, a behavioural key 10 classes (projections, one-argument functions and two
+  pairs of loops; a merge that respects labels is also a permutation merge, so (3) is bounded by the 4: inference),
+  neither the 352 plain duplicates, which are the test generators' doing; specialise alone merges 58 of them with no
+  reduced hash shared across two output classes (o2), and specialise plus fold to a fixpoint merges 118; the rest need
+  an arithmetic identity or more, which church-bv cannot state (no `mul`). Equal outputs on a battery are not a proof.
+  The earlier b1 count (parameter reordering merged none of 318 roots) is superseded: its corpus was old syntax and it
+  reordered chains without rewriting call sites. (2) landed 2026-12-06 (m1): commutative children sorted at every node,
+  neutral on the default mine; letting the class table hold `lt` under operators was weighed and not taken ("The class
+  table's `lt` sort" above). Trigger: a consumer of an order-free identity or of a merged hash appears (inferred from
+  the findings above; none is known), or the user revisits (1) and (3). Evidence: `docs/tier-cycle/`, "The law key
+  sorts commutative children at every node: neutral on the default mine, and `held_lt` at size 11 runs short (m1,
+  2026-12-06)"; `docs/tier-cycle/`, "`held_lt.txt` redrawn at a fixed size 11 from four salts (o1, 2026-12-06)";
+  `docs/tier-cycle/`, "The fold step (2026-12-11)"; counts in
+  `docs/superpowers/spikes/2026-12-01-b1-binder-canon-spike.patch` (no longer applies: the old parser is deleted) and
+  `2026-12-10-m1-binder-dup-spike.patch`; verified 2026-12-29 (`twin_key` and `peel` exist). Status: (1) and (3)
+  parked, no hold; (2) done.
 - **A step budget that literal-dense terms outgrow** - what: `verify/spec_check.rs#MAX_STEPS` (256) bounds βv, distribute and fold steps together, and the fold step lengthened the longest census certificate. Why parked: no census trace reaches it. Trigger: a census or held-out term whose trace is cut at `MAX_STEPS`. Evidence: run `2026-12-11-fold-pipe-after`'s `longest certificate` line (227, `at MAX_STEPS: 0`), `jit/specialise/tests.rs#a_trace_cut_at_max_steps_among_folds_is_a_valid_prefix` (a cut trace is a valid prefix, so a longer one loses specialisation, not correctness), verified 2026-12-11. Status: parked.
 - **Substituting where the first-use rule refuses** - what: an operator argument whose parameter is unused, or first used in an arm of an `if`, under a lambda, or after a call or a `div`, stays a `let`, which compiles to a second function and a call. Substituting there drops or reorders the argument's `TypeError`, so it holds only for a typed term: it needs a typed-only kind in the checker, and v0.18 removed the last one. Why parked: none of the 275 compositions the rule serves needs one. Trigger: a workload that counts such sites. Evidence: `crates/tatic/src/verify/spec_check.rs` (the header's βv paragraph, `reached_first`) and `verify/spec_check/tests.rs#spine_steps` (the refused rows), verified 2026-12-28; `docs/tier-cycle/`, "An operator argument used once and first is substituted, and the table step is deleted (2026-12-28)". Status: parked.
 - **A `let` as a frame slot** - what: an operator argument whose parameter is used twice or more, computed once into a scratch local of its caller and read at each use, in place of the second function and the call it compiles to today. Why parked: the machine model's prover refused that code against its source in a probe ("the machine returns but the source branches", at widths 8 and 64; a wrong control got the same message, so the cause is not shown: that the source reading has no binder and needs a `let` case there and in the walk is an inference); and writing the argument at each use instead is larger on 734 of the 800 compositions measured. Trigger: a workload of operator arguments used more than once on which the call's cost is measured. Evidence: run `2026-12-28-n1-held-local` (`docs/runs/2026-12-28/patches/v18_held_local_probe.patch`), `crates/tatic-wasm/src/machine/source.rs`, verified 2026-12-28; `docs/tier-cycle/`, "An operator argument used once and first is substituted, and the table step is deleted (2026-12-28)" and "What the table step adds on compositions, apart from substitution (2026-12-28)". Status: parked.
@@ -1106,6 +1076,13 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 
 ## Code hygiene
 
+- **One step sequence in the specialiser** — what: `jit/specialise.rs`'s fold arm, βv loop and `distribute` each run
+  the same sequence: the `MAX_STEPS` test, a `*_contract` call, `replace`, a `MAX_NODES` test where the step adds nodes
+  (not the fold arm), and `trace.push`; `import` and `replace` are two rewrites of one shape. Why parked: the last task
+  of item ID1 of `docs/superpowers/plans/2026-12-12-gate-build-cleanup.md`, left when `contract` and then, with the
+  binder-grouping plan (done), `strip` were deleted; its size against what is left is not counted. Trigger: another
+  change to the specialiser's step loop. Evidence: `crates/tatic/src/jit/specialise.rs`, the three loops read
+  2026-12-29. Status: parked.
 
 - **A shared children walk for `Shape` (AR8)** - what: one helper giving a `Shape`'s child terms, for the walkers that remain (each matches on `Shape`: `jit/compile.rs`, `gate.rs`, `gate/reach.rs`, `gate/reach/scan.rs`) and any `classify` consumer that recurses the same way; `scan_for_closure_calls` and the provers' walkers went in the commit `proof: delete the model provers`. Why parked: left out of SR2 to keep it a pure move; not yet shown that the consumers (`build_node`, the gate's reading) share a walk rather than per-shape translations. Trigger: a new `Shape` case that has to be added to more than one walker. Evidence: SR2 in `docs/superpowers/plans/2026-11-04-cleanup-restructure.md`, `crates/tatic/src/jit/shape.rs#classify`, `crates/tatic/src/jit/compile.rs`, `crates/tatic/src/gate.rs`, `crates/tatic/src/gate/reach.rs`, verified 2026-12-05. Not part of this: the parameter slot `arity - 1 - v` is written four times (`crates/tatic/src/jit/shape.rs#local_index`, `crates/tatic/src/gate.rs#read_var`, `crates/tatic/src/gate/reach.rs`, `crates/tatic/src/verify/decompile.rs`) and the chain peel again in `crates/tatic/src/testing/closure_trace.rs` and `crates/tatic/src/verify/spec_check.rs`, by design: the gate, the decompiler and the specialisation checker are trusted because they share no code with what they check (`crates/tatic/src/testing/independence.rs`); the one copy with no such reason, `specialise.rs`'s own spine and chain helpers, now calls `shape.rs`'s (m4, 2026-12-10). Status: parked.
 - **Module cycle in `jit/`** - what: `compile <-> lower_wat` through `CompiledFragment`, `Item` and `Decline`; moving them beside the IR would remove it. (The other cycle, `ir -> shape -> lower_wat -> ir` through `cmp_instr`, ended in v0.7: the `PrimOp` to row map is now `PrimOp::name` over the one wasm table (v0.8 T3; `tatic_wasm::wasm::table` since 2026-11-13), and `shape` does not import the lowering.) Why parked: SR2 was a pure move. Trigger: a further `jit/` split. Evidence: `crates/tatic/src/jit/lower_wat.rs` imports, `crates/tatic/src/jit/compile.rs#CompiledFragment`, verified 2026-11-08. Status: parked.
