@@ -39,6 +39,11 @@ impl PrimOp {
     pub fn value(self, x: i64, y: i64) -> Option<i64> {
         self.row().value.expect("a 2-to-1 row has a value")(64, x, y)
     }
+
+    /// Whether the operator has a value on every pair of words (`Dom::total`): every operator but `div` and `mod`.
+    pub fn total(self) -> bool {
+        self.row().dom.total
+    }
 }
 
 impl PartialEq for PrimOp {

@@ -10,16 +10,18 @@ use machine::{mkpair, Machine, Row};
 #[derive(Clone, Copy)]
 pub struct Dom {
     pub circuit: fn(usize) -> Expr,
+    /// The domain is everywhere: the row has a value on every pair of words (tatic's table check holds this to `value`).
+    pub total: bool,
 }
 
 impl Dom {
     /// A total row's domain: everywhere.
-    pub const TOTAL: Dom = Dom { circuit: dom_true };
+    pub const TOTAL: Dom = Dom { circuit: dom_true, total: true };
     /// A divisor's domain: the second operand is not 0 (`mod`; `i64.rem_s` traps there, and the source errors).
-    pub const NONZERO_SECOND: Dom = Dom { circuit: nonzero_second };
+    pub const NONZERO_SECOND: Dom = Dom { circuit: nonzero_second, total: false };
     /// `div`'s domain: the second operand is not 0, and the pair is not (MIN, -1) of the width (`i64.div_s` traps at
     /// both, and the source errors).
-    pub const DIV: Dom = Dom { circuit: div_domain };
+    pub const DIV: Dom = Dom { circuit: div_domain, total: false };
 }
 
 /// The `const` row: operand `v` is the word, masked to the machine's width, constant in the frame (`\_:Fr. v`), and

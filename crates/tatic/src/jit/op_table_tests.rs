@@ -156,7 +156,7 @@ fn agree_catches_a_domain_on_the_wrong_operand() {
 #[test]
 #[should_panic(expected = "domain circuit is not the value's domain")]
 fn agree_catches_a_domain_circuit_that_is_not_the_values() {
-    let t = with_row("mod", |r| Row { dom: Dom { circuit: dom_true }, ..r });
+    let t = with_row("mod", |r| Row { dom: Dom { circuit: dom_true, total: false }, ..r });
     agree(&t, 8, &|| Box::new([(5u64, 0u64)].into_iter()));
 }
 
@@ -293,4 +293,21 @@ fn memory_rows_agree_with_wasmtime_on_alloc() {
 fn agree_catches_a_shift_value_that_ignores_the_width() {
     let t = with_row("shl", |r| Row { value: Some(|_, x, y| Some(x.wrapping_shl(y as u32))), ..r });
     agree(&t, 8, &|| Box::new([(1u64, 8u64)].into_iter()));
+}
+
+/// A row's `total` is true exactly when its `value` at 64 bits is `Some` on every pair of the edge words, with the
+/// shift counts 64 and 65 added: the field the checker's spine rule reads (`PrimOp::total`) agrees with the row.
+#[test]
+fn a_total_row_has_a_value_everywhere() {
+    let words: Vec<i64> = crate::testing::ir_fuzz::EDGES.into_iter().chain([64, 65]).collect();
+    let mut seen = 0;
+    for p in tatic_wasm::wasm::table().names().into_iter().filter_map(PrimOp::named) {
+        let everywhere = words.iter().all(|&x| words.iter().all(|&y| p.value(x, y).is_some()));
+        assert_eq!(p.total(), everywhere, "{}", p.name());
+        seen += 1;
+    }
+    assert!(seen >= 10, "{seen} operators");
+    for name in ["div", "mod"] {
+        assert!(!PrimOp::named(name).expect("a source operator").total(), "{name}");
+    }
 }
