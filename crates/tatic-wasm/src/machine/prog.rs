@@ -282,14 +282,16 @@ impl Machine<'_> {
         tele(c, &tys, &mut vec![], &wrap, body)
     }
     /// `Prog S T`, with `S` and `T` built at each use.
-    pub fn prog_ty(&self, c: &mut Cx, s: &dyn Fn(&Cx) -> Expr, t: &dyn Fn(&Cx) -> Expr) -> Expr {
+    #[cfg(test)]
+    fn prog_ty(&self, c: &mut Cx, s: &dyn Fn(&Cx) -> Expr, t: &dyn Fn(&Cx) -> Expr) -> Expr {
         c.pi(F_TY(), |c, f| {
             let nil = app(c.at(f), t(c));
             c.pi(nil, |c, _| self.ctors(c, f, pi, &mut |c, _| app(c.at(f), s(c))))
         })
     }
     /// `Pi S. Prog S (V, S)`: code that pushes one word.
-    pub fn code_ty(&self, c: &mut Cx) -> Expr {
+    #[cfg(test)]
+    pub(super) fn code_ty(&self, c: &mut Cx) -> Expr {
         c.pi(sort(2), |c, s| self.prog_ty(c, &|c| c.at(s), &|c| self.sty(c, 1, s)))
     }
     /// `code` as a program from a stack of `depth` words over `base`; `arities[j]` is the number of words module position `j` pops, and

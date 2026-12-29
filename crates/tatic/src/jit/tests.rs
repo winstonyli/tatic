@@ -812,12 +812,12 @@ fn a_tail_loop_of_a_million_iterations_installs_and_runs() {
 }
 
 
-/// `samples::mixed_arity_closure_loop` at the old bench length: a two-binder closure called at two arities, so the
+/// `test_corpus::mixed_arity_closure_loop` at the old bench length: a two-binder closure called at two arities, so the
 /// reading gives it one parameter and `build` nests its calls: `h` installs as written and the gate proves it (it used
 /// to install from the curry, since deleted, run `2026-11-18-s2-bench-pair`).
 #[test]
 fn the_mixed_arity_closure_loop_installs_nested_through_the_gate() {
-    use crate::support::samples::mixed_arity_closure_loop;
+    use crate::testing::test_corpus::mixed_arity_closure_loop;
     // the gate's check needs the big stack; the store and fragment are built on that thread
     let (specialised, verdict) = std::thread::Builder::new()
         .stack_size(tatic_kernel::CHECK_STACK)

@@ -405,7 +405,8 @@ pub fn out_stack(table: &Table, code: &[Ins], st: usize, arities: &[Option<usize
 /// Whether `code` from `st` is something the machine runs and falls through, or restarts at a `Br`: no unknown row or operand on a
 /// 2-to-1 row, no underflow, `if` arms that each leave one word from an empty stack, each `Call(j)` to a position with an
 /// arity and each `CallIndirect(t)` through a table of `tables`.
-pub fn well_formed(table: &Table, code: &[Ins], st: usize, arities: &[Option<usize>], tables: &[Dispatch]) -> bool {
+#[cfg(test)]
+fn well_formed(table: &Table, code: &[Ins], st: usize, arities: &[Option<usize>], tables: &[Dispatch]) -> bool {
     shape(table, code, st, arities, tables).is_ok()
 }
 

@@ -101,22 +101,6 @@ pub fn inconsistent_arity_loop_carried_parameter_loop(s: &mut TermStore, iters: 
     )
 }
 
-/// The loop of `closure_typed_loop_carried_parameter_loop` with a two-binder
-/// step `\y z. y + z`, called as `g x 1` by the loop and, at one dead site
-/// (`n < 0`, never for the counts used), as `g x` with the closure it returns applied: `g`
-/// is called at two arities over a two-argument closure, so the gate's
-/// reading gives the closure one parameter and `compile::build` nests its
-/// calls. Pinned by `jit/tests.rs`,
-/// `the_mixed_arity_closure_loop_installs_nested_through_the_gate`.
-pub fn mixed_arity_closure_loop(s: &mut TermStore, iters: i64) -> Hash {
-    source(
-        s,
-        &format!(
-            "((rec f (n g x) (if (lt n 0) (let (k (g x)) (k 999)) (if (le n 0) x (f (sub n 1) g (g x 1))))) {iters} (lam (y z) (add y z)) 0)"
-        ),
-    )
-}
-
 /// Straight-line, no recursion.
 pub fn straight_line(s: &mut TermStore) -> Hash {
     source(s, "(lam (a b) (if (lt a b) (mul a 2) (add b 1)))")
