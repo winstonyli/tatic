@@ -13,7 +13,7 @@ still need a whole-term machine proof. The measured results are in
   design is in the spec
   [`2026-10-22-class-table-normal-form-design.md`](superpowers/specs/2026-10-22-class-table-normal-form-design.md),
   §9.
-- The driver is `church-bv loop-stream` (`crates/church-bv/src/driver.rs`; also the ignored test `driver::loop_stream`):
+- The driver is `church-bv loop-stream` (`crates/church-bv/src/driver.rs`):
   `LOOP_MODE=none|ref|loop LOOP_OUT=<dir> church-bv loop-stream` (build with `cargo build -p church-bv [--profile sweep]`).
   `none` only serves, `ref` mines once on the whole stream, `loop` mines after
   each batch. It writes `<dir>/m.tsv` (one row per batch: M, laws, rules in

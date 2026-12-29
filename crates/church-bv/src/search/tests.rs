@@ -516,23 +516,6 @@ pub fn shifts_of_a_not_distribute_without_a_machine_proof() {
     })
 }
 
-/// Kernel check of a rule set (search note section 75): every law of `CHECK_LAWFILE`
-/// that `rewrite_law` proves under the built-in rules (less `ABLATE`) plus the rules in `CHECK_RULES` is
-/// checked by the kernel at width 4; prints how many were proved, how many without a whole-term machine proof, and per law
-/// `MACHINE <count> <law>` for the others, `NONE <law>` for one not proved and `EXHAUSTED <law>` for one that used up the step budget.
-pub(super) fn rule_set_kernel_check() {
-    run_rule_set_kernel_check()
-}
-
-/// Where the kernel's work goes under a rule set: like `rule_set_kernel_check` (same `CHECK_RULES` and `CHECK_LAWFILE`), but
-/// reports, for the laws proved by rules alone ("rules"), by rules and the join with no whole-term machine proof ("joined"), and
-/// for those that needed one ("machine"), the count, the
-/// time to build the proof, the time for the kernel to check it, and its size (unique nodes / nodes per occurrence); then the same
-/// for the proofs of the rules themselves, which a conversion rule or a one-time admission would pay once.
-pub(super) fn proof_cost_split() {
-    run_proof_cost_split()
-}
-
 /// Closed terms equal to 0, -1 or 1 normalize to `0`, `-1`, `sub(0, -1)` with no machine proof (by the rules and the class table; a
 /// constant-folding step of its own was removed as redundant).
 #[test]

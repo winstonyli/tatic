@@ -1,6 +1,6 @@
 //! The `church-bv` binary's subcommands: the entry points that scripts and `tools/runs` start (docs/loop-experiment.md). Each is the
-//! body of an `#[ignore]`d test, run by name instead of by libtest arguments; the settings stay in the environment
-//! (`Setup::process`). The test exe still runs the same bodies under their old test names.
+//! body of a former ignored test, now started only by name here instead of by libtest arguments (the test wrappers were deleted
+//! 2026-12-29); the settings stay in the environment (`Setup::process`).
 
 use std::process::ExitCode;
 

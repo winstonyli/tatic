@@ -672,7 +672,7 @@ pub fn stream_sequences_are_pinned() {
     assert_sequences_pinned(1, [(STREAM_LEVELS, 59190, 0x3eb6_cf61_bd9d_4453), (deep, 227825, 0x9795_4ce3_e09c_9022)]);
 }
 
-/// The same two sequences at salt 0, the order a bare `loop_stream` or `rule_miner` run (`RULEMINER_SHUFFLE` unset) gets.
+/// The same two sequences at salt 0, the order a bare `church-bv loop-stream` or `rule_miner` run (`RULEMINER_SHUFFLE` unset) gets.
 #[test]
 #[ignore]
 pub fn stream_sequences_are_pinned_at_salt_0() {
@@ -711,23 +711,4 @@ pub fn small_streams_are_pinned() {
 /// Phase `phase`'s window of a sequence: its residue class at `STREAM_STRIDE`, `laws` of them from `skip`.
 pub fn residue(seq: &[(Term, Term)], phase: usize, skip: usize, laws: usize) -> Vec<(Term, Term)> {
     seq.iter().skip(phase).step_by(STREAM_STRIDE).skip(skip).take(laws).cloned().collect()
-}
-
-/// Builds `stream_sequence(STREAMS_SALT)` (default 1) and prints what a sweep pays for its loops' laws (spec §9, Risks)
-/// when it builds no deeper one (`driver::extras::scope_extras` asks for both at once): the candidate build, the phase 1
-/// window of 300 laws, and, beside them, the full eager-equivalent size, which forces every stream's filter to the end
-/// (the cost the lazy sequence spares a sweep).
-#[test]
-#[ignore]
-pub fn stream_sequence_cost() {
-    let salt = Setup::process().or("STREAMS_SALT", 1usize);
-    let t = std::time::Instant::now();
-    let seq = stream_sequence(salt, STREAM_LEVELS);
-    let built = t.elapsed().as_secs_f64();
-    let t = std::time::Instant::now();
-    let window = seq.window(1, 0, 300).len();
-    let windowed = t.elapsed().as_secs_f64();
-    let t = std::time::Instant::now();
-    let total = seq.total();
-    println!("SEQUENCE salt {salt}: built in {built:.1}s; phase 1 window of {window} laws in {windowed:.1}s; the whole {total} laws in {:.1}s more", t.elapsed().as_secs_f64());
 }

@@ -70,7 +70,7 @@ fn pages_text_has_both_fields() {
 }
 
 /// Prints the machine state (Defender, CPU load) when created and again when dropped, so a timing run records both ends.
-/// `MACHINE_BANNER=0` silences it (each state costs about 2 s): `driver::loop_stream` records the state once per loop instead.
+/// `MACHINE_BANNER=0` silences it (each state costs about 2 s): `driver::run_loop_stream` records the state once per loop instead.
 pub struct MachineBanner(&'static str);
 impl MachineBanner {
     pub fn start(job: &Job, tag: &'static str) -> Self {

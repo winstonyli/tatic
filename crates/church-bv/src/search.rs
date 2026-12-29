@@ -135,6 +135,10 @@ fn check_laws(job: &Job) -> (Rules, Vec<(Term, Term)>, usize, Vec<(String, Term,
     (installed, rules, kv, laws)
 }
 
+/// Kernel check of a rule set (search note section 75): every law of `CHECK_LAWFILE`
+/// that `rewrite_law` proves under the built-in rules (less `ABLATE`) plus the rules in `CHECK_RULES` is
+/// checked by the kernel at width 4; prints how many were proved, how many without a whole-term machine proof, and per law
+/// `MACHINE <count> <law>` for the others, `NONE <law>` for one not proved and `EXHAUSTED <law>` for one that used up the step budget.
 pub fn run_rule_set_kernel_check() {
     rule_set_kernel_check_task(&Setup::process())
 }
@@ -203,6 +207,11 @@ pub fn rule_set_kernel_check_task(setup: &Arc<Setup>) {
     });
 }
 
+/// Where the kernel's work goes under a rule set: like `run_rule_set_kernel_check` (same `CHECK_RULES` and `CHECK_LAWFILE`), but
+/// reports, for the laws proved by rules alone ("rules"), by rules and the join with no whole-term machine proof ("joined"), and
+/// for those that needed one ("machine"), the count, the
+/// time to build the proof, the time for the kernel to check it, and its size (unique nodes / nodes per occurrence); then the same
+/// for the proofs of the rules themselves, which a conversion rule or a one-time admission would pay once.
 pub fn run_proof_cost_split() {
     let job = &mut Job::new(Setup::process());
     use std::time::{Duration, Instant};
@@ -260,20 +269,6 @@ pub fn read_named_laws(path: &str) -> Vec<(String, Term, Term)> {
 #[ignore]
 fn rule_miner() {
     tests::rule_miner()
-}
-
-#[cfg(test)]
-#[test]
-#[ignore]
-fn rule_set_kernel_check() {
-    tests::rule_set_kernel_check()
-}
-
-#[cfg(test)]
-#[test]
-#[ignore]
-fn proof_cost_split() {
-    tests::proof_cost_split()
 }
 
 #[cfg(test)]

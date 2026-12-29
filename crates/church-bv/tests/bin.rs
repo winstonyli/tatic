@@ -1,4 +1,4 @@
-//! The built `church-bv` binary: its exit statuses and subcommand list (the entries themselves are the old ignored tests).
+//! The built `church-bv` binary: its exit statuses and subcommand list (the entries themselves are the bodies of the former ignored tests).
 
 use std::process::{Command, Stdio};
 

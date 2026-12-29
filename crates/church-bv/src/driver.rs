@@ -1,5 +1,5 @@
 //! The mine-and-serve loop and the sweeps over it (formerly `scripts/loop_stream.sh` (deleted in 5d92f8d) and local sweep scripts). Serving
-//! (`search::rule_set_kernel_check`) and mining (`search::rule_miner`) run as tasks of one worker process of this exe (`worker`,
+//! (`search::rule_set_kernel_check_task`) and mining (`search::rule_miner`) run as tasks of one worker process of this exe (`worker`,
 //! `Worker`): each task gets its own `Setup` (environment, results, caches), a `Job` per rewriting thread and its own log,
 //! while the pure memos carry over (`task.rs`, `job::tests::hidden_state_is_classified`). Shell drivers spent much of a loop in Git Bash forks (docs/tier-cycle/, "Loop overhead").
 //! To share the machine, launch at low priority and pinned (children inherit both): cmd //c start "" //b //belownormal //affinity 3 ...
@@ -655,12 +655,6 @@ fn run_loop(setup: &Setup, cfg: &LoopCfg, lemmas: &Path, worker: &Worker) -> Sum
     sum
 }
 
-#[test]
-#[ignore]
-fn loop_stream() {
-    run_loop_stream()
-}
-
 pub fn run_loop_stream() {
     let setup = &Setup::process();
     let worker = Worker::new();
@@ -671,12 +665,6 @@ pub fn run_loop_stream() {
     run_loop(setup, &cfg, &lemmas, &worker);
     let _ = std::fs::remove_file(&lemmas);
     machine_state("end", &cfg.env, &worker, &cfg.out);
-}
-
-#[test]
-#[ignore]
-fn sweep() {
-    run_sweep()
 }
 
 pub fn run_sweep() {
