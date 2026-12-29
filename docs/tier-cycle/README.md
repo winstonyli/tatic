@@ -84,6 +84,7 @@ The tier-cycle findings log, one file per section (the two long sections are spl
 - [15-the-jit-and-the-target-machine/48-the-applied-entry.md](15-the-jit-and-the-target-machine/48-the-applied-entry.md): The applied entry (2026-12-21)
 - [15-the-jit-and-the-target-machine/49-the-class-table-step.md](15-the-jit-and-the-target-machine/49-the-class-table-step.md): The class table step (2026-12-27)
 - [15-the-jit-and-the-target-machine/50-the-table-step-on-compositions-of-the-routines.md](15-the-jit-and-the-target-machine/50-the-table-step-on-compositions-of-the-routines.md): The table step on compositions of the routines (2026-12-28)
+- [15-the-jit-and-the-target-machine/51-what-the-table-step-adds-on-compositions-apart-from-substitution.md](15-the-jit-and-the-target-machine/51-what-the-table-step-adds-on-compositions-apart-from-substitution.md): What the table step adds on compositions, apart from substitution (2026-12-28)
 - [16-other-theories.md](16-other-theories.md): Other theories
 - [17-learned-and-fixed-parts.md](17-learned-and-fixed-parts.md): Learned and fixed parts
 - [18-related-work-surveyed-2026-10-10.md](18-related-work-surveyed-2026-10-10.md): Related work (surveyed 2026-10-10)

@@ -55,4 +55,7 @@ serves goal 1 or 2.
     - Counted 2026-12-28, by a probe in tests: 13 of 1,075 compositions with the engine as it is, all one degenerate
       shape, because the specialiser keeps an operator argument bound by a `let` the step does not see through; 368
       with the argument substituted (`docs/tier-cycle/`, "The table step on compositions of the routines
-      (2026-12-28)"). Ship or delete is not decided.
+      (2026-12-28)"). The 368 rest on laws mined from the same compositions: laws mined on other compositions keep 4%
+      to 27% of the fall, and substituting an operator argument needs the checker's value rule changed
+      (`docs/tier-cycle/`, "What the table step adds on compositions, apart from substitution (2026-12-28)"). Ship or
+      delete is not decided.

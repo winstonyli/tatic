@@ -1,0 +1,138 @@
+diff --git a/crates/tatic/src/testing/law_proposer.rs b/crates/tatic/src/testing/law_proposer.rs
+index 8ee79d42..2a09e448 100644
+--- a/crates/tatic/src/testing/law_proposer.rs
++++ b/crates/tatic/src/testing/law_proposer.rs
+@@ -202,6 +202,133 @@ mod tests {
+         });
+     }
+ 
++    /// Probe: what the table step adds on the 1,075 compositions of the 25 routines, apart from writing `g`'s body in
++    /// place of the parameter, and whether its laws fire on compositions they were not mined from. `STEP` rows: each
++    /// composition's tree and module instructions under no law, the routines' laws and the laws mined from every
++    /// composition of its form, and its table steps under the last. `FIRE` rows: each of those laws with the
++    /// compositions it fires on. `HELD` rows (substituted form): the same under laws mined from the routines and the
++    /// other half of the compositions, the halves by composition index (K), by inner routine (G), and by both
++    /// routines (R: mined from compositions of one half of the routines, measured on compositions of the other half).
++    #[test]
++    #[ignore]
++    fn probe_what_the_step_adds_on_compositions() {
++        use crate::verify::spec_check::Kind;
++        on_big_thread(|| {
++            const V: [&str; 3] = ["x", "y", "z"];
++            let hd = hd_routines();
++            let texts: Vec<String> = crate::testing::hd_corpus::routines().into_iter().map(|(_, t)| t).collect();
++            let compose = |texts: &[String], f: usize, p: usize, g: usize| {
++                let inner = format!("({} {})", texts[g], V[..hd[g].3].join(" "));
++                let args: Vec<&str> = (0..hd[f].3).map(|j| if j == p { inner.as_str() } else { V[j] }).collect();
++                format!("(lam (x y z) ({} {}))", texts[f], args.join(" "))
++            };
++            let body = |t: &str| t[t.find(") ").expect("a lam") + 2..t.len() - 1].replace("v0", "x").replace("v1", "y").replace("v2", "z");
++            let subst = |texts: &[String], f: usize, p: usize, g: usize| {
++                let (fb, gb) = (body(&texts[f]), body(&texts[g]));
++                let mut out = String::new();
++                let mut word = String::new();
++                for c in fb.chars().chain([' ']) {
++                    if c.is_alphanumeric() || c == '_' {
++                        word.push(c);
++                        continue;
++                    }
++                    out.push_str(if word == V[p] { &gb } else { &word });
++                    word.clear();
++                    out.push(c);
++                }
++                format!("(lam (x y z) {})", out.trim_end())
++            };
++            let mut keys = Vec::new();
++            for f in 0..hd.len() {
++                for p in 0..hd[f].3 {
++                    for g in 0..hd.len() {
++                        keys.push((f, p, g));
++                    }
++                }
++            }
++            let parse = |text: &str| {
++                let mut s = TermStore::new();
++                let h = source(&mut s, text);
++                (s, h, 3usize)
++            };
++            let rep = |t: &str| church_bv::class_laws::representative(t);
++            let prover = |l: &str, r: &str| church_bv::class_laws::prove_at_64(l, r);
++            let none = Laws::default();
++            // Tree nodes, module instructions and the left side of each table step taken.
++            let measure = |t: &(TermStore, Hash, usize), laws: &Laws| {
++                let (s, a) = applied(&t.0, t.1, t.2).expect("closed");
++                let sp = crate::jit::specialise::specialise(&s, a, laws);
++                let fired: Vec<Hash> = sp
++                    .trace
++                    .iter()
++                    .filter_map(|st| match st.kind {
++                        Kind::Table { lhs, .. } => Some(lhs),
++                        _ => None,
++                    })
++                    .collect();
++                let c = crate::jit::compile::compile_specialised(&t.0, t.1, t.2, laws).expect("a composition compiles");
++                let mut ins = 0usize;
++                for e in c.frag.records().into_iter().flatten() {
++                    tatic_wasm::machine::visit_ins(&e.code, &mut |_| ins += 1);
++                }
++                (tree_size(&sp.store, sp.term), ins, fired)
++            };
++            let (base, _) = propose(&routines(), &rep, &prover);
++            type Compose<'a> = &'a dyn Fn(&[String], usize, usize, usize) -> String;
++            let mine = |how: Compose, train: &dyn Fn(usize) -> bool| {
++                let mut terms = routines();
++                terms.extend(keys.iter().enumerate().filter(|(k, _)| train(*k)).map(|(_, &(f, p, g))| parse(&how(&texts, f, p, g))));
++                let (laws, offers) = propose(&terms, &rep, &prover);
++                (laws, offers.len())
++            };
++            for (tag, how) in [("APPLIED", &compose as Compose), ("SUBST", &subst as Compose)] {
++                let wholes: Vec<_> = keys.iter().map(|&(f, p, g)| parse(&how(&texts, f, p, g))).collect();
++                let (all, all_offers) = mine(how, &|_| true);
++                println!("MINED\t{tag}\tall\t{} laws of {all_offers} offers", all.iter().count());
++                let mut fires: hashbrown::HashMap<Hash, (usize, usize)> = hashbrown::HashMap::new();
++                let mut cells = Vec::new();
++                for (k, &(f, p, g)) in keys.iter().enumerate() {
++                    let (n, b, a) = (measure(&wholes[k], &none), measure(&wholes[k], &base), measure(&wholes[k], &all));
++                    println!("STEP\t{tag}\t{}\t{p}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", hd[f].0, hd[g].0, n.0, b.0, a.0, n.1, b.1, a.1, a.2.len());
++                    let mut seen = HashSet::new();
++                    for l in &a.2 {
++                        let e = fires.entry(*l).or_insert((0, 0));
++                        e.1 += 1;
++                        if seen.insert(*l) {
++                            e.0 += 1;
++                        }
++                    }
++                    cells.push((n.0, b.0, a.0, n.1, b.1, a.1));
++                }
++                for (l, r) in all.iter() {
++                    let (c, n) = fires.get(&l).copied().unwrap_or((0, 0));
++                    println!("FIRE\t{tag}\t{c}\t{n}\t{}\t{}", crate::lang::syntax::print(all.store(), l), crate::lang::syntax::print(all.store(), r));
++                }
++                if tag != "SUBST" {
++                    continue;
++                }
++                let by_index = |k: usize| Some(k % 2);
++                let by_inner = |k: usize| Some(keys[k].2 % 2);
++                let by_both = |k: usize| (keys[k].0 % 2 == keys[k].2 % 2).then_some(keys[k].0 % 2);
++                let splits: [(&str, &dyn Fn(usize) -> Option<usize>); 3] = [("K", &by_index), ("G", &by_inner), ("R", &by_both)];
++                for (split, side) in splits {
++                    for h in 0..2 {
++                        let (held, held_offers) = mine(how, &|k| side(k) == Some(h));
++                        println!("MINED\t{tag}\t{split}{h}\t{} laws of {held_offers} offers", held.iter().count());
++                        for (k, &(f, p, g)) in keys.iter().enumerate() {
++                            if side(k) != Some(1 - h) {
++                                continue;
++                            }
++                            let m = measure(&wholes[k], &held);
++                            let c = cells[k];
++                            println!("HELD\t{split}{h}\t{}\t{p}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}", hd[f].0, hd[g].0, c.0, c.1, m.0, c.2, c.3, c.4, m.1, c.5, m.2.len());
++                        }
++                    }
++                }
++            }
++        });
++    }
++
+     #[test]
+     fn the_proposer_offers_only_smaller_true_pairs() {
+         on_big_thread(|| {

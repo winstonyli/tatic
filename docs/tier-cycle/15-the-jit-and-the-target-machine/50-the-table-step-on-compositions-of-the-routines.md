@@ -62,3 +62,5 @@ composition gives 25.4%. Where the parameter is used once, substitution copies n
 - The routines are still the 25 written as identities, so a composition is two identities joined, and 738 laws for
   1,075 terms is close to a law a term: nothing here says the laws recur on other code.
 - Counts are trees and wasm instructions. No time or machine code was measured, and the engine was not changed.
+- The fall with no law, the laws' firings and laws held out from the compositions they are measured on: "What the
+  table step adds on compositions, apart from substitution (2026-12-28)".
