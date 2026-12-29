@@ -519,41 +519,25 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
   5be622a9 (decision g1); `docs/tier-cycle/`, "The applied
   entry (2026-12-21)", the bullet "The gate accepts modules wasmtime refuses, and the engine never asks it about one",
   with two more options, not built. Status: parked.
-- **Closures of more than one arity in one module** (decision e1, 2026-11-14; flat modules lifted 2026-12-03; per-site
-  classes 2026-12-04; counts and per-site forms from the reading, S2, 2026-12-15) — what remains: the gate reads closure
-  values and calls of several widths in one module (a closure
-  call dispatches over its site's class, a table of the module's table list) only when its own reading of the source terms
-  (`gate/reach.rs#closures`: a parameter count per lambda occurrence from the scan, a union-find over value slots, one
-  class per call site by a fixpoint, a form per call site, `Reach::nested`; the one reading `compile::build` runs first)
-  shows that no hop of a call reaches a closure of another width (`sites_agree`) and that no class holds a number and
-  a closure (`kinds_agree`). Where it cannot show it, the verdict is `NotCovered`, and `compile::build`
-  declines the same flows (the `Rec` expansion is then tried, which rewrites no lambda, so a term declined for its lambdas
-  has no fallback since S3; before it the `I` curry was tried, `docs/tier-cycle/`, "The curried rows read as
-  unary (s2, 2026-11-18)"). The marks refuse a closure used as a number before the type check sees it (the reading takes none of
-  the four ill-typed crossed-width terms), but a number called and an over-applied closure are still the type check's to refuse.
-  Why parked: (1) the check, like the nested reading, rests on `well_typed` running before the gate
-  (`prove_install` takes the `verify/typing.rs#WellTyped` that only `well_typed` makes, decision w1): a call whose head
-  is not a closure, or a nested site that over-applies a closure (`f 1 2` over a one-argument `f` that returns an
-  `Int`), is no flow it tracks, so under `Fast` it traps past the table where the reading answers `z` on both sides (the
-  gate alone accepts
-  `((lam (f) (f 1 2)) (lam (a) (add a 1)))`; `gate/tests/gate.rs`,
-  `an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`); that type-safety argument is fuzzed, not
-  proved (`verify/typing.rs`, `a_well_typed_term_never_goes_wrong`); (2) a class is a unification, so two closures a run
-  keeps apart but the union-find joins stay one class, and a call whose class joins two widths is `NotCovered` (the terms
-  still `call cycle` after stage 2, 0 at Task 5, are option e's trigger, below); (3) the compiler and the gate share one reading, so a
-  bug in it, or in `classify` and `peel` (shared by the reading and the untrusted builder, as `parse` is), `free_indices` (the reading's
-  captures alone, charged against the walk budget since 2026-12-14, and handed by position to the gate and the builder since S1, 2026-12-15, with `free_vars` its test oracle) (`jit/shape.rs`),
-  is common to both and no second reading sees it (audited 2026-12-13, `docs/tier-cycle/`, "The fold step (2026-12-11)": no
-  bug found, a `free_vars` fault fails closed, and a shared fault in the other two or in `match_self_call` is caught by
-  `try_compile`'s translation validation or `ir::check`, not by the gate; the compiler's own flow pass and its differential tests went with D4,
-  2026-12-04, with the one off-sample JIT-versus-`eval` run over the 38 shapes, `jit/flow_probe_tests.rs` (deleted in b64dbf3); restore it if a fuzz
-  misses a width bug; the shapes' asserted answers in `gate/tests/gate_shapes.rs#SHAPES`, the mutant tests and the fuzz
-  remain), and its walk is a tree walk charged per node (`WALK_STEPS`), so a very large term is `NotCovered`. Reading a
-  mixed-arity module as `Rejected` was weighed and declined
-  (decision n1, 2026-11-14: it moves goldens and buys no row). Trigger: a census row `NotCovered` for its widths,
-  or a timing of nested calls on modules that install today. Evidence:
-  `gate/tests/gate_reach.rs` (of the six ways a call reaches a closure of another width the two well typed are read and
-  installed, the other four are `NotCovered`), verified 2026-12-15. Status: parked.
+- **Closures of more than one arity in one module** (decision e1, 2026-11-14) — what: the gate reads closures of
+  several widths in one module only when its own reading of the source terms (`gate/reach.rs#closures`, run first by
+  `compile::build`) shows that no hop of a call reaches a closure of another width (`sites_agree`) and that no class
+  holds both a number and a closure (`kinds_agree`); else `NotCovered`. Why parked: (1) the check rests on `well_typed`
+  running before the gate (`prove_install` takes the `verify/typing.rs#WellTyped`, decision w1): a call whose head is
+  not a closure, or a site that over-applies one, is no flow the reading tracks, so the gate alone accepts it
+  (`gate/tests/gate.rs`, `an_ill_typed_unary_site_is_accepted_by_the_gate_and_declined_by_the_jit`), and that
+  type-safety argument is fuzzed, not proved (`verify/typing/tests.rs#a_well_typed_term_never_goes_wrong`); (2) a class
+  is a unification, so closures a run keeps apart but the union-find joins are `NotCovered` (the terms that still fail
+  are the trigger of "Option e, class checked by running", not fired); (3) the compiler and the gate share one reading
+  (`jit/shape.rs`), so a bug in it is seen by neither: the audit found none, a `free_vars` fault fails closed, and a
+  fault in `classify`, `peel` or `match_self_call` is caught by `try_compile`'s translation validation or `ir::check`,
+  not by the gate; the compiler's own flow pass was deleted in b64dbf3 (restore it if a fuzz misses a width bug); (4)
+  the walk is charged per node (`WALK_STEPS`), so a very large term is `NotCovered`. Reading a mixed-arity module as
+  `Rejected` was declined (decision n1, 2026-11-14: it moves goldens and buys no row). Trigger: a census row
+  `NotCovered` for its widths, or a timing of nested calls on modules that install today. Evidence:
+  `gate/tests/gate_reach.rs` (of the six ways a call reaches a closure of another width, the two well typed are
+  installed, the other four `NotCovered`); `docs/tier-cycle/`, "The fold step (2026-12-11)" (the audit); checked
+  2026-12-29. Status: parked.
 - **Capture lists past the oracle's 2000-node limit** - what: in a test build `gate/reach.rs#Slots::add` asserts each
   lambda's captures equal to `shape::free_vars`, but only while the reading's memo holds at most 2000 nodes (the oracle
   walks a body once per lambda, quadratic on a deep term); past it the captures the gate and the builder take
@@ -1076,16 +1060,11 @@ run or decision), `decided against` (measured and rejected; kept short so it is 
 
 ## Code hygiene
 
-- **An opaque row in `Ins`, and the proof library's home: two designs awaiting review** — what: two items of the
-  2026-12-29 cleanup that change an interface and so left it for their own design. (1) `Ins::Row` over a payload type
-  with private fields, so the compiler holds what `scripts/check/ins_row_check.sh` approximates and that guard goes
-  (`docs/superpowers/specs/2026-12-29-opaque-ins-row-design.md`). (2) The 42 church-bv-only items of
-  `crates/tatic-wasm/src/encoding/` moved into church-bv, under its `deny(dead_code)`
-  (`docs/superpowers/specs/2026-12-29-church-bv-encoding-home-design.md`). Why parked: both specs are drafts; each
-  ends in a decision that is the user's (the newtype against keeping the guard; the move against staying, which
-  prices the trigger of "The formalised Wasm target machine's remaining obligations over Church bit-vectors").
-  Trigger: the user's review of each spec; then a plan. Evidence: the two specs; run `2026-12-29-ac1-spike`; items AT3
-  and AC1 of `docs/superpowers/plans/2026-12-29-cleanup.md`, 2026-12-29. Status: held for the user's review.
+- **The proof library's home: church-bv's own items of `encoding` still in tatic-wasm** — what: the 42 church-bv-only
+  items of `crates/tatic-wasm/src/encoding/` move into church-bv, under its `deny(dead_code)`
+  (`docs/superpowers/specs/2026-12-29-church-bv-encoding-home-design.md`). Why parked: the move was chosen over
+  staying on 2026-12-29 and waits for its plan. Trigger: the plan. Evidence: the spec; run `2026-12-29-ac1-spike`;
+  item AC1 of `docs/superpowers/plans/2026-12-29-cleanup.md`, 2026-12-29. Status: held for its plan.
 - **One step sequence in the specialiser** — what: `jit/specialise.rs`'s fold arm, βv loop and `distribute` each run
   the same sequence: the `MAX_STEPS` test, a `*_contract` call, `replace`, a `MAX_NODES` test where the step adds nodes
   (not the fold arm), and `trace.push`; `import` and `replace` are two rewrites of one shape. Why parked: the last task

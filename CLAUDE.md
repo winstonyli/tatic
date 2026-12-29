@@ -51,13 +51,6 @@ the history (`git tag -n99`).
   `Entry::locals` read. `bash scripts/check/frame_slot_check.sh` fails on a pattern naming both rows
   (`"local.get" | "local.set"`, either order, one line) in a tracked `crates/` `.rs` file (no allowlist;
   `frame_slot_check_check.sh` tests it).
-- A table row instruction is built by `Ins::at`, `Ins::row`, `Ins::get`, `Ins::set` and `Ins::konst` (tatic-wasm
-  `machine.rs`), the one home; the six deliberately ill-formed test rows use them too. `bash scripts/check/ins_row_check.sh`
-  fails on an `Ins::Row { .. }` that builds a value (a literal row, or a local builder fn or closure) in a tracked
-  `crates/` `.rs` file other than `machine.rs`, test code included; patterns do not count (no allowlist;
-  `ins_row_check_check.sh` tests it; the classifier is `ins_row_sites.pl`). It cannot see a row built through another
-  path (`Self::Row {` in an `impl Ins`, an alias, a macro body, `Ins :: Row` spaced), or `machine.rs` itself, and it
-  wrongly flags a row pattern nested in another pattern (`Some(Ins::Row { .. }) =>`) or a literal in a block comment.
 - Before rerunning an exe built at an older commit (a saved arm, a worktree build), read `git log <commit>..main` for
   fixes to the code it runs, and build with them when they keep answers. The b1 arm on 8482070's exes hung in
   `embeds` for 12 h after a5cb874 had fixed it (`docs/tier-cycle/`, "A join budget for the mines alone").

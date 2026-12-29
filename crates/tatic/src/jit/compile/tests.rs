@@ -745,8 +745,8 @@ fn rows(code: &[tatic_wasm::machine::Ins]) -> Vec<(&'static str, i64)> {
     use tatic_wasm::machine::{visit_ins, Ins};
     let mut out = vec![];
     visit_ins(code, &mut |i| {
-        if let Ins::Row { name, operand } = i {
-            out.push((*name, *operand));
+        if let Ins::Row(r) = i {
+            out.push(r.parts());
         }
     });
     out
@@ -811,7 +811,7 @@ fn closure_lines_are_rows() {
     assert_eq!(ranges.len(), a + 1);
     let (first, last) = (&ranges[0], ranges.last().unwrap());
     assert!(block[first.clone()].iter().any(|i| matches!(i, Ins::Call(_))), "{:?}", &block[first.clone()]);
-    assert!(matches!(block[last.clone()], [Ins::Row { name: "local.get", .. }, Ins::Row { name: "wrap", .. }]), "{:?}", &block[last.clone()]);
+    assert!(matches!(&block[last.clone()], [Ins::Row(g), Ins::Row(r)] if g.name() == "local.get" && r.name() == "wrap"), "{:?}", &block[last.clone()]);
     assert_eq!((ranges[0].start, last.end), (0, at));
 }
 

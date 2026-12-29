@@ -57,8 +57,8 @@ pub(crate) fn with_entry(
 pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &Arities, table: &tatic_wasm::machine::Table) -> Vec<std::ops::Range<usize>> {
     let effect = |i: &Ins| -> (i64, i64) {
         match i {
-            Ins::Row { name, .. } => {
-                let class = table.row(name).expect("a table row").class;
+            Ins::Row(r) => {
+                let class = table.row(r.name()).expect("a table row").class;
                 (class.pops() as i64, i64::from(class.push()))
             }
             Ins::Call(j) => (arities.calls[*j] as i64, 1),
@@ -79,7 +79,7 @@ pub(crate) fn arg_ranges(before: &[Ins], arity: usize, arities: &Arities, table:
             // an argument's value may follow rows that push nothing (a `local.set` of the head, a `store`): they belong to it
             // (only a row is looked at: an `If` or `Br` before the argument ends it)
             match start.checked_sub(1).map(|p| &before[p]) {
-                Some(row @ Ins::Row { .. }) if effect(row).1 == 0 => {
+                Some(row @ Ins::Row(_)) if effect(row).1 == 0 => {
                     start -= 1;
                     need = effect(row).0;
                 }

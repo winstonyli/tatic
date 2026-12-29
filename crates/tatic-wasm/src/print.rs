@@ -55,10 +55,11 @@ pub fn print_body(table: &Table, tables: &[Dispatch], code: &[Ins], depth: usize
     };
     for ins in code {
         match ins {
-            Ins::Row { name, operand } => {
+            Ins::Row(r) => {
+                let (name, operand) = r.parts();
                 let row = table.row(name).unwrap_or_else(|| panic!("print_body: no row {name:?}"));
                 // a comparison row prints two instructions, one per line
-                for l in (row.line)(*operand).split('\n') {
+                for l in (row.line)(operand).split('\n') {
                     line(out, l)
                 }
             }

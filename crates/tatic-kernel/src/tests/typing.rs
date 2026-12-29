@@ -126,3 +126,15 @@ fn a_checked_lambdas_annotation_must_be_a_type() {
     let fine = app(lam(mk(Node::Const(0)), mk(Node::Const(0))), mk(Node::Const(1)));
     assert_eq!(check_in(&g, &none, &lam(fine, var(0)), &claim), Ok(()));
 }
+
+/// The kernel is not cumulative: an argument whose type is `Type0` is
+/// refused where the domain is `Type1`, and accepted where it is `Type0`.
+#[test]
+fn a_term_of_the_wrong_universe_is_refused_where_the_other_is_expected() {
+    let mut p = Postulates::new();
+    let a_pos = p.push(sort(0));
+    let a = p.get(a_pos); // A : Type0, so A lives in Type0 only
+    let at = |level| p.infer(&app(lam(sort(level), var(0)), a)); // (\X:Type_level. X) A
+    assert!(at(0).is_ok(), "the matching universe checks");
+    assert!(at(1).is_err(), "Type0 is not accepted where Type1 is expected");
+}

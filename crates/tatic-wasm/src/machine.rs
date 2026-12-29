@@ -156,8 +156,8 @@ impl Table {
 /// An instruction of a function body (spec 2026-11-08-v07-straight-line-gate-design.md, section 2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Ins {
-    /// A table row; a 2-to-1 row carries operand 0.
-    Row { name: &'static str, operand: i64 },
+    /// A table row (built by `Ins::at` and its kin in `machine/ins.rs`, the one home); a 2-to-1 row carries operand 0.
+    Row(RowIns),
     If(Vec<Ins>, Vec<Ins>),
     /// `call` to the module position `j` (the printer has no tail rule; the JIT's lowering
     /// rewrites a tail call to the function's own position to the loop form, `Set`s then `Br`): pops the callee's
@@ -172,31 +172,6 @@ pub enum Ins {
     /// Typed like a `Call` with no arguments (pushes one word); its meaning ignores the stack under it and the code
     /// after it, which the printed function never reaches.
     Br,
-}
-
-/// The one place a table row instruction is built (`bash scripts/check/ins_row_check.sh` fails on a literal `Ins::Row`
-/// construction or a local builder anywhere else). They check nothing, so a test builds an ill-formed row the same way.
-impl Ins {
-    /// The row `name` at operand `operand`.
-    pub fn at(name: &'static str, operand: i64) -> Ins {
-        Ins::Row { name, operand }
-    }
-    /// The row `name`, operand 0 (a 2-to-1 row, or one that prints no operand).
-    pub fn row(name: &'static str) -> Ins {
-        Ins::at(name, 0)
-    }
-    /// `local.get` of frame slot `i`.
-    pub fn get(i: i64) -> Ins {
-        Ins::at("local.get", i)
-    }
-    /// `local.set` of frame slot `i`.
-    pub fn set(i: i64) -> Ins {
-        Ins::at("local.set", i)
-    }
-    /// `const v`.
-    pub fn konst(v: i64) -> Ins {
-        Ins::at("const", v)
-    }
 }
 
 /// One table of a module's table list: the callee width `width` of the closure calls that name it (the environment word
@@ -240,9 +215,10 @@ impl Entry {
     pub fn locals(&self, table: &Table) -> usize {
         let mut n = self.width;
         visit_ins(&self.code, &mut |i| {
-            if let Ins::Row { name, operand } = i {
+            if let Ins::Row(r) = i {
+                let (name, operand) = r.parts();
                 if table.frame_slot(name) {
-                    n = n.max(usize::try_from(*operand).map_or(0, |o| o + 1));
+                    n = n.max(usize::try_from(operand).map_or(0, |o| o + 1));
                 }
             }
         });
@@ -267,8 +243,9 @@ pub fn shape_check(table: &Table, records: &[Option<&Entry>], tables: &[Dispatch
         let bound = e.width + n;
         let mut bad = None;
         visit_ins(&e.code, &mut |i| {
-            if let Ins::Row { name, operand } = i {
-                if table.frame_slot(name) && usize::try_from(*operand).map_or(true, |i| i >= bound) {
+            if let Ins::Row(r) = i {
+                let (name, operand) = r.parts();
+                if table.frame_slot(name) && usize::try_from(operand).map_or(true, |i| i >= bound) {
                     bad.get_or_insert(format!("{name} {operand} is out of the {bound} slots (width {} and {n} instructions)", e.width));
                 }
             }
@@ -303,9 +280,10 @@ fn shape(table: &Table, code: &[Ins], mut st: usize, arities: &[Option<usize>], 
     };
     for ins in code {
         match ins {
-            Ins::Row { name, operand } => {
+            Ins::Row(r) => {
+                let (name, operand) = r.parts();
                 let Some(row) = table.row(name) else { return Err(format!("unknown row {name:?}")) };
-                if !row.reads_operand(*operand) && *operand != 0 {
+                if !row.reads_operand(operand) && operand != 0 {
                     return Err(format!("row {name:?} takes no operand, got {operand}"));
                 }
                 pop(&mut st, row.class.pops())?;
@@ -410,6 +388,8 @@ fn well_formed(table: &Table, code: &[Ins], st: usize, arities: &[Option<usize>]
     shape(table, code, st, arities, tables).is_ok()
 }
 
+mod ins;
+use ins::RowIns;
 mod prog;
 pub use prog::*;
 
@@ -469,16 +449,6 @@ mod tests {
     pub(super) fn take_mem(x: &[At], at: usize) -> (MemMarks, Vec<At>) {
         (MemMarks::of(x, at), x[..at].iter().chain(&x[at + 5..]).copied().collect())
     }
-    /// The constructors build the rows the lowering's literals spelled: the name, and the operand (0 for `row`).
-    #[test]
-    fn ins_constructors_build_the_literal_rows() {
-        assert_eq!(Ins::at("load", 8), Ins::Row { name: "load", operand: 8 });
-        assert_eq!(Ins::row("add"), Ins::Row { name: "add", operand: 0 });
-        assert_eq!(Ins::get(3), Ins::Row { name: "local.get", operand: 3 });
-        assert_eq!(Ins::set(-1), Ins::Row { name: "local.set", operand: -1 });
-        assert_eq!(Ins::konst(i64::MIN), Ins::Row { name: "const", operand: i64::MIN });
-    }
-
     #[test]
     fn well_formed_rejects_unknown_rows_and_operands_on_binary_rows() {
         let t = crate::wasm::table();

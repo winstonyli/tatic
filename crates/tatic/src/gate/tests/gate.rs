@@ -724,7 +724,7 @@ pub(super) fn gate_big(s: TermStore, h: Hash, frag: CompiledFragment) -> Verdict
 fn a_dropped_closure_call_is_rejected_by_pairing() {
     let (s, h, frag) = compiled(&non_tail_closure_carrying_recursion);
     // the head is held in a scratch slot (D6): the call reads it back as `local.get S; wrap; call_indirect $tK`
-    let is_tail = |w: &[Ins]| matches!(w, [Ins::Row { name: "local.get", .. }, Ins::Row { name: "wrap", .. }, Ins::CallIndirect(_)]);
+    let is_tail = |w: &[Ins]| matches!(w, [Ins::Row(g), Ins::Row(r), Ins::CallIndirect(_)] if g.name() == "local.get" && r.name() == "wrap");
     let shown = format!("{:?}", frag.module);
     let hit = std::cell::Cell::new(false);
     let bad = rewrite_code(frag, &|code| {

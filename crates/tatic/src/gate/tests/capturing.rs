@@ -17,7 +17,7 @@ use crate::testing::test_corpus as tc;
 fn shifted(code: &[Ins]) -> Vec<Ins> {
     code.iter()
         .map(|i| match i {
-            Ins::Row { name: "local.get", operand } => Ins::get(operand + 1),
+            Ins::Row(r) if r.name() == "local.get" => Ins::get(r.operand() + 1),
             Ins::If(t, e) => Ins::If(shifted(t), shifted(e)),
             other => other.clone(),
         })
@@ -226,8 +226,10 @@ fn nested_head_slots_do_not_collide() {
     for r in frag.records().iter().flatten() {
         let mut here = vec![];
         tatic_wasm::machine::visit_ins(&r.code, &mut |i| {
-            if let Ins::Row { name: "local.set", operand } = i {
-                here.push(*operand);
+            if let Ins::Row(r) = i
+                && r.name() == "local.set"
+            {
+                here.push(r.operand());
             }
         });
         if here.len() == 2 {
@@ -288,7 +290,7 @@ fn record_and_push_closure_env_store_captures_in_one_order() {
     let src = "(lam (a b) (let (g (lam (h) ((h 0) 2))) (g (lam (u) (if (le u 0) (lam (y) (add (add a b) y)) (lam (y) (add (sub a b) y)))))))";
     let stores = |e: &Entry| {
         let mut n = 0;
-        tatic_wasm::machine::visit_ins(&e.code, &mut |i| n += usize::from(matches!(i, Ins::Row { name: "store", .. })));
+        tatic_wasm::machine::visit_ins(&e.code, &mut |i| n += usize::from(matches!(i, Ins::Row(r) if r.name() == "store")));
         n
     };
     let (_, _, frag) = uncompiled(src);

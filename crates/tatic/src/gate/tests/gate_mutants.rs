@@ -98,7 +98,7 @@ fn gate_rejects_mutations() {
         (
             "const v -> const v + 1",
             Box::new(|i| match i {
-                Ins::Row { name: "const", operand } => Some(Ins::konst(operand.wrapping_add(1))),
+                Ins::Row(r) if r.name() == "const" => Some(Ins::konst(r.operand().wrapping_add(1))),
                 _ => None,
             }),
             &[("inc", Walk), ("straight_line", Walk), ("a_capturing_closure_call", Walk), ("a_pap_capturing", Walk), ("factorial", Walk)],
@@ -168,9 +168,9 @@ fn at_each_site(name: &str, what: &str, subject: Subject, layer: Layer, edit: Si
 
 /// A `local.get` index changed in the site's arguments: slot `i` read as slot `(i + 1) % 2`.
 fn arg_local_get_changed(b: &mut Vec<Ins>, _call: usize, args: &[std::ops::Range<usize>]) -> bool {
-    let Some(at) = args.iter().flat_map(|r| r.clone()).find(|j| matches!(&b[*j], Ins::Row { name: "local.get", .. })) else { return false };
-    let Ins::Row { operand, .. } = &b[at] else { unreachable!() };
-    b[at] = Ins::get((operand + 1) % 2);
+    let Some(at) = args.iter().flat_map(|r| r.clone()).find(|j| matches!(&b[*j], Ins::Row(r) if r.name() == "local.get")) else { return false };
+    let Ins::Row(r) = &b[at] else { unreachable!() };
+    b[at] = Ins::get((r.operand() + 1) % 2);
     true
 }
 
@@ -269,14 +269,14 @@ fn no_loop_spike_controls_are_rejected() {
         ctl("branches swapped", mutate(&code, &|i| match i { Ins::If(t, e) => Some(Ins::If(e.clone(), t.clone())), _ => None }), Walk);
         // a wrong local.get in the condition (the code before the If)
         let cond_end = code.iter().position(|i| matches!(i, Ins::If(..))).unwrap();
-        let at = (0..cond_end).find(|j| matches!(&code[*j], Ins::Row { name: "local.get", .. })).unwrap();
+        let at = (0..cond_end).find(|j| matches!(&code[*j], Ins::Row(r) if r.name() == "local.get")).unwrap();
         let mut wrong_cond = code.clone();
         wrong_cond[at] = Ins::get(1);
         ctl("a wrong local.get in the condition", wrong_cond, Walk);
         // a wrong base case
         let wrong_base = in_then_arm(&code, &|i| match i {
-            Ins::Row { name: "const", operand } => Some(Ins::konst(operand + 1)),
-            Ins::Row { name: "local.get", .. } => Some(Ins::konst(0)),
+            Ins::Row(r) if r.name() == "const" => Some(Ins::konst(r.operand() + 1)),
+            Ins::Row(r) if r.name() == "local.get" => Some(Ins::konst(0)),
             _ => None,
         });
         ctl("a wrong base case", wrong_base, Walk);
@@ -285,9 +285,9 @@ fn no_loop_spike_controls_are_rejected() {
         // argument, and the call dropped
         for by in [1, 2] {
             let off = |b: &mut Vec<Ins>, _: usize, args: &[std::ops::Range<usize>]| {
-                let Some(at) = args.iter().flat_map(|r| r.clone()).find(|j| matches!(&b[*j], Ins::Row { name: "const", .. })) else { return false };
-                let Ins::Row { operand, .. } = &b[at] else { unreachable!() };
-                b[at] = Ins::konst(operand + by);
+                let Some(at) = args.iter().flat_map(|r| r.clone()).find(|j| matches!(&b[*j], Ins::Row(r) if r.name() == "const")) else { return false };
+                let Ins::Row(r) = &b[at] else { unreachable!() };
+                b[at] = Ins::konst(r.operand() + by);
                 true
             };
             assert!(at_each_site(name, &format!("a call constant off by {by}"), &subject, Walk, &off) >= 1, "{name}: no call constant to move");
@@ -491,7 +491,7 @@ fn rec_closure_value_mutants_are_rejected() {
 pub(super) fn retarget(code: &[Ins], name: &'static str, from: i64, to: i64) -> Vec<Ins> {
     code.iter()
         .map(|i| match i {
-            Ins::Row { name: n, operand } if *n == name && *operand == from => Ins::at(name, to),
+            Ins::Row(r) if r.parts() == (name, from) => Ins::at(name, to),
             Ins::If(t, e) => Ins::If(retarget(t, name, from, to), retarget(e, name, from, to)),
             other => other.clone(),
         })
@@ -515,7 +515,7 @@ fn step2_scratch_mutants_are_rejected() {
             let (mut br, mut scratch) = (false, false);
             tatic_wasm::machine::visit_ins(&e.code, &mut |i| match i {
                 Ins::Br => br = true,
-                Ins::Row { name: "local.set", operand } if *operand as usize >= e.width => scratch = true,
+                Ins::Row(r) if r.name() == "local.set" && r.operand() as usize >= e.width => scratch = true,
                 _ => {}
             });
             (br && scratch).then(|| (p, e.clone()))
@@ -569,7 +569,7 @@ fn step3_memory_mutants_are_rejected() {
         tatic_wasm::machine::visit_ins(&e.code, &mut |i| found |= r(i));
         found
     };
-    let mem_row = |name: &'static str| move |i: &Ins| matches!(i, Ins::Row { name: n, .. } if *n == name);
+    let mem_row = |name: &'static str| move |i: &Ins| matches!(i, Ins::Row(r) if r.name() == name);
     let store = |k: i64| Ins::at("store", k);
     let record_with = |r: &dyn Fn(&Ins) -> bool| subject().2.records().iter().position(|e| e.is_some_and(|e| holds(e, r))).expect("a record holds the row");
     let mutant = |at: &dyn Fn(&Ins) -> bool, f: &dyn Fn(&Ins) -> Option<Ins>| {
@@ -583,15 +583,15 @@ fn step3_memory_mutants_are_rejected() {
     };
     run(
         "a wrong store offset",
-        mutant(&mem_row("store"), &|i| matches!(i, Ins::Row { name: "store", operand: 8 }).then(|| store(16))),
+        mutant(&mem_row("store"), &|i| matches!(i, Ins::Row(r) if r.parts() == ("store", 8)).then(|| store(16))),
         Walk,
     );
-    run("a store replaced by add", mutant(&mem_row("store"), &|i| matches!(i, Ins::Row { name: "store", operand: 8 }).then(|| Ins::row("add"))), Shape);
+    run("a store replaced by add", mutant(&mem_row("store"), &|i| matches!(i, Ins::Row(r) if r.parts() == ("store", 8)).then(|| Ins::row("add"))), Shape);
     run("a dropped store group", { let pos = record_with(&mem_row("store")); with_record(subject().2, pos, |e| Entry { code: drop_store_group(&e.code, 8), ..e }) }, Walk);
     run("a store of another capture's value", mutant(&mem_row("store"), &|i| (i == &Ins::get(1)).then(|| Ins::get(0))), Walk);
     run(
         "a wrong load offset",
-        mutant(&mem_row("load"), &|i| matches!(i, Ins::Row { name: "load", operand: 8 }).then(|| Ins::row("load"))),
+        mutant(&mem_row("load"), &|i| matches!(i, Ins::Row(r) if r.parts() == ("load", 8)).then(|| Ins::row("load"))),
         Walk,
     );
     run("an alloc size too small", mutant(&mem_row("alloc"), &|i| (i == &Ins::at("i32.const", 16)).then(|| Ins::at("i32.const", 8))), Walk);
@@ -603,7 +603,7 @@ fn step3_memory_mutants_are_rejected() {
 /// The `store` groups of one instruction level, each `(start, end)` inclusive: `local.get rec`, `wrap`, the value's
 /// reads, `store`, as `push_closure_env` emits them.
 pub(super) fn store_groups(code: &[Ins]) -> Vec<(usize, usize)> {
-    let is = |i: &Ins, n: &str| matches!(i, Ins::Row { name, .. } if *name == n);
+    let is = |i: &Ins, n: &str| matches!(i, Ins::Row(r) if r.name() == n);
     (0..code.len())
         .filter(|&i| is(&code[i], "store"))
         .filter_map(|i| (0..i).rev().find(|&j| is(&code[j], "wrap") && j > 0).map(|j| (j - 1, i)))
@@ -636,7 +636,7 @@ pub(super) fn edit_groups(code: &[Ins], f: &dyn Fn(&[Ins], &[(usize, usize)]) ->
 /// `code` without its first `store` group at offset `offset` (the whole group, so the stack stays balanced).
 pub(super) fn drop_store_group(code: &[Ins], offset: i64) -> Vec<Ins> {
     edit_groups(code, &|level, groups| {
-        let (s, e) = *groups.iter().find(|(_, e)| matches!(level[*e], Ins::Row { operand, .. } if operand == offset))?;
+        let (s, e) = *groups.iter().find(|(_, e)| matches!(&level[*e], Ins::Row(r) if r.operand() == offset))?;
         Some([&level[..s], &level[e + 1..]].concat())
     })
 }

@@ -324,11 +324,12 @@ impl Machine<'_> {
         let below = |n: usize| st - n;
         let with = |n: usize| st - n + 1;
         match ins {
-            Ins::Row { name, operand } => {
+            Ins::Row(r) => {
+                let (name, operand) = r.parts();
                 let row = self.row(name);
                 let (pops, i) = (row.class.pops(), ctor_idx(Ctor::Leaf(row.class)));
                 let r = cont(c, if row.class.push() { with(pops) } else { below(pops) });
-                let meaning = (row.meaning)(c, self, *operand);
+                let meaning = (row.meaning)(c, self, operand);
                 let mut args = vec![ty(c, below(pops)), meaning];
                 // a Word row also carries its domain `V -> V -> Bv_1`, built at this site through `constant_n`
                 if row.class == Class::Word {

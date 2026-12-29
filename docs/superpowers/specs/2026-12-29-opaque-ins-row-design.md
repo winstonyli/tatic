@@ -1,5 +1,5 @@
 ---
-status: draft
+status: done
 ---
 
 # An opaque row in `Ins`: the language holds what a guard approximates
@@ -68,3 +68,18 @@ Searched: nothing removed. 31 site rewrites for what the guard mostly catches ma
 - Guard: the compiler. `frame_slot_check.sh` is untouched and still means something: it matches the string pair in an
   or-pattern on one line, which `("local.get" | "local.set", n)` over `parts()` and `matches!(r.name(), "local.get" |
   "local.set")` still are; `r.name() == "local.get" || r.name() == "local.set"` is not, and never was.
+
+## Outcome (2026-12-29)
+
+Built as designed: `RowIns` and the five constructors are in `crates/tatic-wasm/src/machine/ins.rs`, `Ins::Row(RowIns)`
+in `machine.rs` (`mod ins;` plus a private `use ins::RowIns;`, no new `pub` item: the type is unnameable outside the
+crate, and every reader goes through `name()`, `operand()` and `parts()`); the three guard files, the `CLAUDE.md`
+bullet and the `impl Ins` comment are deleted. The 31 pattern lines became 5 in tatic-wasm (`Ins::Row(r)`, then `let
+(name, operand) = r.parts();`) and 26 in `crates/tatic`: 14 `Ins::Row(r) if r.name() == X` in a `matches!`, an arm or a
+slice pattern, 2 `if let Ins::Row(r) = i && r.name() == X` (edition 2024's let chain, which the design did not name), 4
+`r.parts() == (name, operand)`, and 6 that bind and read (`let Ins::Row(r) = .. else`, `out.push(r.parts())`, an
+operand-only guard, `Ins::Row(r)` over `r.name()`, `Ins::Row(_)`). No match gained a wildcard arm. The five test
+literals became `ins_constructors_build_the_literal_rows` inside `ins.rs`, comparing `parts()`; the test counts are
+unchanged (tatic-wasm 77, tatic lib 444). Privacy was checked by compile: with `fn f() -> RowIns { RowIns { name: "x",
+operand: 1 } }` added to `machine/prog.rs`, `cargo check -p tatic-wasm` (run `2026-12-29-at3-must-fail`) failed with
+`error[E0451]: fields `name` and `operand` of struct `ins::RowIns` are private`; the line was then removed.
