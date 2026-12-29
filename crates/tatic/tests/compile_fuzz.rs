@@ -418,12 +418,18 @@ fn run_fragment(engine: &wasmtime::Engine, module: &wasmtime::Module, args: &[i6
     Ok(out[0].unwrap_i64())
 }
 
+/// The fewest βv steps with an operator argument the specialisation fuzz must meet: half of the 46 its 1000 seeds
+/// gave when the step was written.
+const TREE_STEPS_FLOOR: u32 = 23;
+
 #[test]
 fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
     const SEEDS: u64 = 1000;
     const SAMPLE_VALUES: [i64; 7] = [0, 1, -1, 2, -3, 10, -20];
     let engine = wasmtime::Engine::default();
     let (mut specialised, mut distributed, mut folded, mut compiled, mut compiled_specialised, mut ran, mut declined) = (0u32, 0u32, 0u32, 0u32, 0u32, 0u32, 0u32);
+    // βv steps whose spine holds an argument that is not a value: an operator tree written in place of its parameter.
+    let mut tree_steps = 0u32;
     for seed in 0..SEEDS {
         let mut rng = Rng::new(0x5BEC_1A11_u64 ^ seed);
         let mut s = TermStore::new();
@@ -479,6 +485,16 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
         }
         if sp.trace.iter().any(|t| t.kind == spec_check::Kind::Fold) {
             folded += 1;
+        }
+        for step in sp.trace.iter().filter(|t| t.kind == spec_check::Kind::BetaV) {
+            let mut spine = step.redex;
+            while let Term::App(f, a) = *sp.store.resolve(spine) {
+                if matches!(sp.store.resolve(a), Term::Prim(..)) {
+                    tree_steps += 1;
+                    break;
+                }
+                spine = f;
+            }
         }
         let c = compile::compile_specialised(&s, h, arity);
         if let Some(c) = &c {
@@ -540,9 +556,10 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
             }
         }
     }
-    eprintln!("specialisation fuzz: {specialised}/{SEEDS} terms specialised, {compiled} compiled ({compiled_specialised} from a rewrite of the call), {ran} compiled runs compared, {declined} compiled but ill-typed, {distributed} with a distribute step, {folded} with a fold step");
+    eprintln!("specialisation fuzz: {specialised}/{SEEDS} terms specialised, {compiled} compiled ({compiled_specialised} from a rewrite of the call), {ran} compiled runs compared, {declined} compiled but ill-typed, {distributed} with a distribute step, {folded} with a fold step, {tree_steps} steps with an operator argument");
     assert!(distributed > 0, "no random term met a distribute step");
     assert!(folded > 0, "no random term met a fold step");
+    assert!(tree_steps >= TREE_STEPS_FLOOR, "too few steps substitute an operator argument ({tree_steps}); check gen_redex_rich");
     assert!(declined > 0, "no ill-typed term compiled, so the typing gate went untested");
     assert!(specialised > SEEDS as u32 / 4, "too few terms specialised ({specialised}/{SEEDS}); check gen_redex_rich");
     assert!(compiled_specialised > SEEDS as u32 / 10, "too few specialised terms compiled ({compiled_specialised}/{SEEDS})");

@@ -4,7 +4,7 @@ use super::gate::{applies_like_eval, big, compiled};
 use crate::jit::JitEngine;
 use crate::lang::term::{Hash, TermStore};
 use crate::gate::{gate, Verdict};
-use crate::support::samples::{source, tail_recursive_loop_with_pap_producing_root_self_call_arg};
+use crate::support::samples::source;
 use crate::testing::ins_mutate::{arities, body_pos, count_call_sites, edit_call_site, mutate, with_record};
 use crate::testing::test_corpus as tc;
 use super::gate_mutants::{arg_instruction_added, arg_instruction_dropped, args_swapped, check_frag, rejected_by, SiteEdit};
@@ -36,9 +36,9 @@ fn raw_verdict(b: fn(&mut TermStore) -> Hash) -> (Verdict, usize, String) {
 fn goal_2_targets_are_accepted() {
     type Build = fn(&mut TermStore) -> Hash;
     let targets: [(&str, Build, &[&[i64]]); 3] = [
-        ("twice_inc_n", tc::twice_inc_n, &[&[5], &[-3]]),
+        ("twice_double_n", tc::twice_double_n, &[&[5], &[-3]]),
         ("let_bound_factorial_10", tc::let_bound_factorial_10, &[&[]]),
-        ("tail_recursive_loop_with_pap_producing_root_self_call_arg", tail_recursive_loop_with_pap_producing_root_self_call_arg, &[&[3], &[0], &[7]]),
+        ("tail_loop_with_a_kept_callee", tc::tail_loop_with_a_kept_callee, &[&[3], &[0], &[7]]),
     ];
     for (name, b, argss) in targets {
         let (v, records) = verdict(b);
@@ -123,9 +123,9 @@ fn src(text: &'static str) -> Build {
 /// The two Goal 2 targets whose callees the call-site set edits, and the third (the only one with a two-parameter callee).
 fn call_terms() -> Vec<(&'static str, Build)> {
     vec![
-        ("twice_inc_n", Box::new(tc::twice_inc_n)),
+        ("twice_double_n", Box::new(tc::twice_double_n)),
         ("let_bound_factorial_10", Box::new(tc::let_bound_factorial_10)),
-        ("tail_recursive_loop_with_pap", Box::new(tail_recursive_loop_with_pap_producing_root_self_call_arg)),
+        ("tail_loop_with_a_kept_callee", Box::new(tc::tail_loop_with_a_kept_callee)),
     ]
 }
 
@@ -214,38 +214,38 @@ fn flip_row(frag: CompiledFragment, pos: usize, from: &'static str, to: &'static
 /// Per call site of the three call terms: a wrong callee index, two arguments swapped (only the two-parameter callee has
 /// two), an argument instruction dropped and one added, each `Rejected` at the layer the first run observed, forged
 /// where `build` gives the mutant a statement; and a false callee law, the callee's body edited under its unchanged
-/// source (the spikes' control: twice_inc_n's `add` read as `sub`, let_bound_factorial_10's `mul` as `add`).
+/// source (the spikes' control: twice_double_n's `add` read as `sub`, let_bound_factorial_10's `mul` as `add`).
 #[test]
 fn call_site_mutants_are_rejected() {
     let mut seen = std::collections::BTreeMap::<&str, usize>::new();
     for (name, b) in call_terms() {
         let subject = subject_of(&b);
         for (kind, label, mutant) in site_mutants(&subject().2) {
-            // twice_inc_n's entry has its callee's arity, so its call aimed at the entry passes the shape layer
+            // twice_double_n's entry has its callee's arity, so its call aimed at the entry passes the shape layer
             // and is caught by the pairing (the source calls the callee, the code no one).
             let layer = match kind {
                 "two arguments swapped" => Layer::Walk,
-                "a wrong callee index" if name == "twice_inc_n" => Layer::Pairing,
+                "a wrong callee index" if name == "twice_double_n" => Layer::Pairing,
                 _ => Layer::Shape,
             };
             check_frag(&format!("{name}: {label}"), &subject, mutant, layer);
             *seen.entry(kind).or_default() += 1;
         }
     }
-    // every mutator applied: the sites are 1 (twice_inc_n), 2 (let_bound_factorial_10) and 3 (the pap loop: its wrapper's
+    // every mutator applied: the sites are 1 (twice_double_n), 2 (let_bound_factorial_10) and 3 (the pap loop: its wrapper's
     // call too); a wrong callee is never the wrapper, so the pap loop's sites take one wrong callee each
     assert_eq!(seen["a wrong callee index"], 6);
     assert_eq!(seen["two arguments swapped"], 1);
     assert_eq!(seen["an argument instruction dropped"], 6);
     assert_eq!(seen["an argument instruction added"], 6);
-    for (name, b, from, to) in [("twice_inc_n", Box::new(tc::twice_inc_n) as Build, "add", "sub"), ("let_bound_factorial_10", Box::new(tc::let_bound_factorial_10), "mul", "add")] {
+    for (name, b, from, to) in [("twice_double_n", Box::new(tc::twice_double_n) as Build, "add", "sub"), ("let_bound_factorial_10", Box::new(tc::let_bound_factorial_10), "mul", "add")] {
         let subject = subject_of(&b);
         check_frag(&format!("{name}: a false callee law ({from} -> {to} in $c0)"), &subject, flip_row(subject().2, 0, from, to), Layer::Walk);
     }
 }
 
 /// The case-13 controls: `call $c0` to `call $f`, which is `Call(0)` to `Call(n)` for the module's `n` callees, on
-/// twice_inc_n and let_bound_factorial_10, each `Rejected` at the layer the first run observed.
+/// twice_double_n and let_bound_factorial_10, each `Rejected` at the layer the first run observed.
 #[test]
 fn case_13_controls_are_rejected() {
     for (name, b) in call_terms().into_iter().take(2) {
@@ -253,18 +253,18 @@ fn case_13_controls_are_rejected() {
         let n = subject().2.entry_pos;
         let mutant = with_record(subject().2, n, |e| Entry { code: mutate(&e.code, &|i| (i == &Ins::Call(0)).then_some(Ins::Call(n))), ..e });
         assert_ne!(mutant.entry().code, subject().2.entry().code, "{name}: the entry holds a Call(0)");
-        // the entry of twice_inc_n has its callee's arity: the shape layer passes the self-call, the pairing does not
-        let layer = if name == "twice_inc_n" { Layer::Pairing } else { Layer::Shape };
+        // the entry of twice_double_n has its callee's arity: the shape layer passes the self-call, the pairing does not
+        let layer = if name == "twice_double_n" { Layer::Pairing } else { Layer::Shape };
         check_frag(&format!("{name}: call $c0 -> call $f"), &subject, mutant, layer);
     }
 }
 
 /// A callee narrower than the module's width (D2) reading a padding slot: `local.get 1` in a one-parameter callee. Slot 1
 /// is a scratch slot of the callee now (`Entry::locals`), wasm's 0 in a loopless record, which the walk meets as `0 + 1`
-/// against the source's `x + 1`.
+/// against the source's `x + x` (the parameter is used twice, so the specialiser keeps the callee).
 #[test]
 fn a_padding_slot_read_is_rejected() {
-    let b: Build = src("(lam (a b) (let (x (add a b)) (add x 1)))");
+    let b: Build = src("(lam (a b) (let (x (add a b)) (add x x)))");
     let subject = subject_of(&b);
     let f = subject().2;
     assert_eq!(f.records()[0].unwrap().width, 1, "the callee is narrower than the entry");
@@ -277,7 +277,7 @@ fn a_padding_slot_read_is_rejected() {
 /// is refused before the frame is widened to it: `local.get` at that bound is `Rejected(Shape)`.
 #[test]
 fn a_local_get_past_width_plus_code_is_rejected_by_shape() {
-    let b: Build = src("(lam (a b) (let (x (add a b)) (add x 1)))");
+    let b: Build = src("(lam (a b) (let (x (add a b)) (add x x)))");
     let subject = subject_of(&b);
     let f = subject().2;
     let width = f.records()[0].unwrap().width;
@@ -290,7 +290,7 @@ fn a_local_get_past_width_plus_code_is_rejected_by_shape() {
 /// through (a later layer may still refuse it).
 #[test]
 fn a_local_get_just_inside_width_plus_code_is_not_a_shape_error() {
-    let b: Build = src("(lam (a b) (let (x (add a b)) (add x 1)))");
+    let b: Build = src("(lam (a b) (let (x (add a b)) (add x x)))");
     let subject = subject_of(&b);
     let f = subject().2;
     let width = f.records()[0].unwrap().width;

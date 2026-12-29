@@ -11,7 +11,7 @@ use crate::jit::lower_wat::{loop_form, rev_slots};
 use crate::lang::term::{Hash, TermStore};
 use crate::gate::{gate, Layer, Verdict};
 use crate::support::samples::{
-    capturing_closure_loop, factorial, fib, partial_application_loop, source, tail_recursive_loop_with_pap_producing_root_self_call_arg,
+    capturing_closure_loop, factorial, fib, partial_application_loop, source,
 };
 use crate::testing::ins_mutate::{body_pos, with_record};
 
@@ -116,7 +116,7 @@ fn targets() -> Vec<(&'static str, Build)> {
         ("SUM2", Box::new(|s| source(s, SUM2))),
         ("partial_application_loop", Box::new(partial_application_loop)),
         // a module with a callee: the loop's argument comes from a call to position 0
-        ("tail_pap (callee at 0)", Box::new(tail_recursive_loop_with_pap_producing_root_self_call_arg)),
+        ("tail_pap (callee at 0)", Box::new(crate::testing::test_corpus::tail_loop_with_a_kept_callee)),
         ("held_out_b", Box::new(crate::testing::test_corpus::held_out_b)),
     ]
 }
@@ -234,7 +234,7 @@ fn setbr_mutants_are_rejected() {
         ));
     }
     // (e) Br with a callee call pending, on the module whose loop argument comes from a call to position 0
-    let tp = || -> Build { Box::new(tail_recursive_loop_with_pap_producing_root_self_call_arg) };
+    let tp = || -> Build { Box::new(crate::testing::test_corpus::tail_loop_with_a_kept_callee) };
     ms.push((
         "tail_pap: (e1) both Calls dropped, [Br] after the callee's arguments (callee pending)".into(),
         tp(),

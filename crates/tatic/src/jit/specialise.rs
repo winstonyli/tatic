@@ -1,5 +1,5 @@
 //! The untrusted half of closure specialisation. It rewrites a term by βv
-//! steps that inline known closures, and distribute steps that push a call's
+//! steps that inline known closures and write an operator argument in place of a parameter used once and first, and distribute steps that push a call's
 //! arguments into the arms of the `if` at its head, and fold steps that replace
 //! an operator on two literals by its value and an `if` on a literal by its
 //! taken arm, looked for before each spine, and records each step so
@@ -59,7 +59,7 @@ pub fn specialise(store: &TermStore, h: Hash) -> Specialised {
             continue;
         }
         let Some(spine) = find_spine(&s, cur) else { break };
-        let (mut head, mut args) = unwind(&s, spine);
+        let (head, args) = unwind(&s, spine);
         if matches!(s.resolve(head), Term::If(..)) {
             match distribute(&mut s, cur, head, &args, &mut trace) {
                 Ok(next) => {
@@ -72,31 +72,19 @@ pub fn specialise(store: &TermStore, h: Hash) -> Specialised {
                 }
             }
         }
+        // One step for the spine's first `k` arguments: the checker's redex is the whole spine (`spec_check.rs`).
         let k = count_abs(&s, head).min(args.len());
-        for i in 0..k {
-            if trace.len() == MAX_STEPS {
-                break 'spines;
-            }
-            let redex = s.app(head, args[i]);
-            let Term::Abs(body) = s.resolve(head).clone() else {
-                unreachable!("the first k heads of a reducible spine are lambdas");
-            };
-            let contracted = instantiate(&mut s, body, args[i]);
-            let next = replace(&mut s, cur, redex, contracted, &mut HashMap::new());
-            if size(&s, next) > MAX_NODES {
-                break 'spines;
-            }
-            trace.push(Step { kind: Kind::BetaV, redex });
-            cur = next;
-            head = contracted;
-            // The pass rewrote every occurrence of `redex`, including any
-            // inside the spine's remaining arguments. Track that, so the
-            // next redex is the one actually in `cur`.
-            let mut memo = HashMap::new();
-            for a in &mut args[i + 1..] {
-                *a = replace(&mut s, *a, redex, contracted, &mut memo);
-            }
+        if trace.len() == MAX_STEPS {
+            break;
         }
+        let redex = args[..k].iter().fold(head, |f, &a| s.app(f, a));
+        let contracted = spine_contract(&mut s, head, &args[..k]);
+        let next = replace(&mut s, cur, redex, contracted, &mut HashMap::new());
+        if size(&s, next) > MAX_NODES {
+            break;
+        }
+        trace.push(Step { kind: Kind::BetaV, redex });
+        cur = next;
     }
     Specialised { store: s, term: cur, trace }
 }
@@ -109,6 +97,15 @@ fn import(from: &TermStore, to: &mut TermStore, h: Hash, memo: &mut HashMap<Hash
     let c = to.intern(t);
     memo.insert(h, c);
     c
+}
+
+/// A spine's contraction: `head`, a lambda of at least `args.len()` binders, with each argument substituted for its
+/// binder, outermost first.
+fn spine_contract(s: &mut TermStore, head: Hash, args: &[Hash]) -> Hash {
+    args.iter().fold(head, |f, &a| {
+        let &Term::Abs(body) = s.resolve(f) else { unreachable!("a reducible spine's head has a lambda for each argument") };
+        instantiate(s, body, a)
+    })
 }
 
 /// How many `Abs` binders `t` starts with (a `Rec` does not count).
@@ -238,12 +235,14 @@ fn find_spine(s: &TermStore, t: Hash) -> Option<Hash> {
     go(s, t, false, &mut HashSet::new(), &mut Memos::default())
 }
 
-/// `occurrences` and `has_free` memos. Both are pure functions of their
-/// memo keys, so one pair serves every argument of every spine in a pass.
+/// `occurrences`, `has_free`, `tree` and `reached_first` memos. Each is a pure function of its
+/// memo key, so one set serves every argument of every spine in a pass.
 #[derive(Default)]
 struct Memos {
     occurrences: HashMap<(Hash, u32, bool), (usize, bool)>,
     has_free: HashMap<(Hash, u32), bool>,
+    tree: HashMap<Hash, bool>,
+    reached_first: HashMap<(Hash, u32), bool>,
 }
 
 /// The spine policy. Reduce `App(…App(Abs^m b, a₁)…, a_n)`'s first
@@ -255,7 +254,11 @@ struct Memos {
 /// - binds a parameter used at most once in `b`, and not under a lambda
 ///   left unapplied. Otherwise a capturing closure created once would be
 ///   created at every use, or on every iteration of a loop inside `b`
-///   (GHC's "OnceInLam").
+///   (GHC's "OnceInLam"); or
+/// - is an operator tree (`tree`) that binds a parameter used exactly once, not under
+///   such a lambda, and reached first in `b` (`reached_first`): the checker
+///   accepts a tree argument only there, and a tree written twice is computed
+///   twice.
 fn reducible(s: &TermStore, spine: Hash, memos: &mut Memos) -> bool {
     let (head, args) = unwind(s, spine);
     let k = count_abs(s, head).min(args.len());
@@ -271,8 +274,47 @@ fn reducible(s: &TermStore, spine: Hash, memos: &mut Memos) -> bool {
             let (n, under) = occurrences(s, body, param, false, &mut memos.occurrences);
             !has_free(s, a, 0, &mut memos.has_free) || n == 0 || (n == 1 && !under)
         }
+        Term::Prim(..) => {
+            let param = (k - 1 - i) as u32;
+            tree(s, a, &mut memos.tree)
+                && occurrences(s, body, param, false, &mut memos.occurrences) == (1, false)
+                && reached_first(s, body, param, memos)
+        }
         _ => false,
     })
+}
+
+/// A variable, a literal, or a total operator on two of these: the checker's tree, by this file's own walk.
+fn tree(s: &TermStore, t: Hash, memo: &mut HashMap<Hash, bool>) -> bool {
+    if let Some(&r) = memo.get(&t) {
+        return r;
+    }
+    let r = match *s.resolve(t) {
+        Term::Var(_) | Term::Lit(_) => true,
+        Term::Prim(op, a, b) => op.total() && tree(s, a, memo) && tree(s, b, memo),
+        _ => false,
+    };
+    memo.insert(t, r);
+    r
+}
+
+/// Whether `t` evaluates `Var(d)` on every path, with only values and trees before it: the checker's test for a tree
+/// argument, by this file's own walk. No case goes under a binder.
+fn reached_first(s: &TermStore, t: Hash, d: u32, memos: &mut Memos) -> bool {
+    if let Some(&r) = memos.reached_first.get(&(t, d)) {
+        return r;
+    }
+    let r = match *s.resolve(t) {
+        Term::Var(i) => i == d,
+        Term::Prim(_, l, r) | Term::App(l, r) => {
+            reached_first(s, l, d, memos)
+                || ((matches!(s.resolve(l), Term::Abs(_) | Term::Rec(_)) || tree(s, l, &mut memos.tree)) && reached_first(s, r, d, memos))
+        }
+        Term::If(c, ..) => reached_first(s, c, d, memos),
+        Term::Lit(_) | Term::Abs(_) | Term::Rec(_) => false,
+    };
+    memos.reached_first.insert((t, d), r);
+    r
 }
 
 fn has_free(s: &TermStore, t: Hash, depth: u32, memo: &mut HashMap<(Hash, u32), bool>) -> bool {
@@ -533,7 +575,8 @@ pub(crate) fn expand_recs(from: &TermStore, base: Hash) -> Option<Specialised> {
 /// mutant reaches the claim by anything other than an accident of the
 /// checker; this gives the test a way to confirm the claim independently.
 /// `None` if any step fails to replay (the redex is absent or off its
-/// kind's shape, or a βv argument isn't a value) or is an `Eta`. Replays βv, distribute and fold steps.
+/// kind's shape) or is an `Eta`. Replays βv, distribute and fold steps. A βv spine's arguments are substituted
+/// as they stand, value or not: this confirms where a trace ends, and does not judge whether a step is sound.
 #[cfg(test)]
 pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(TermStore, Hash)> {
     fn contains(s: &TermStore, t: Hash, target: Hash, seen: &mut HashSet<Hash>) -> bool {
@@ -548,12 +591,11 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(Term
         }
         let contracted = match step.kind {
             Kind::BetaV => {
-                let &Term::App(f, a) = s.resolve(redex) else { return None };
-                let &Term::Abs(body) = s.resolve(f) else { return None };
-                if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
+                let (head, args) = unwind(&s, redex);
+                if args.is_empty() || count_abs(&s, head) < args.len() {
                     return None;
                 }
-                instantiate(&mut s, body, a)
+                spine_contract(&mut s, head, &args)
             }
             Kind::Dist => {
                 let &Term::App(f, _) = s.resolve(redex) else { return None };

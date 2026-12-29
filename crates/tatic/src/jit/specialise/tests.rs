@@ -16,11 +16,11 @@ fn specialise_checked(s: &TermStore, h: Hash) -> Specialised {
 
 #[test]
 fn a_known_partial_application_becomes_plain_arithmetic() {
-    // caller (add acc) n  ->  acc + n, in four steps: add acc, then
-    // the two-argument caller spine, then (\y. acc + y) n.
+    // caller (add acc) n  ->  acc + n, in three steps: add acc, then
+    // the two-argument caller spine (one step for a spine), then (\y. acc + y) n.
     let (s, h) = corpus("partial_application_loop");
     let sp = specialise_checked(&s, h);
-    assert_eq!(sp.trace.len(), 4, "{:?}", sp.trace);
+    assert_eq!(sp.trace.len(), 3, "{:?}", sp.trace);
     // rec f n acc = if n <= 0 then acc else f (n-1) (acc+n):
     // acc = Var(0), n = Var(1), f = Var(2).
     let mut w = TermStore::new();
@@ -668,4 +668,35 @@ fn a_distribute_step_under_a_constant_condition_keeps_the_term_typed() {
     assert_eq!(out, parsed("(lam (z) (if (lt 0 1) ((lam (y) (add y z)) 7) (5 7)))").1);
     assert_eq!(check(&s, h, &trace, out), Ok(()));
     assert!(crate::verify::typing::well_typed(&s, h, 1).is_some() && crate::verify::typing::well_typed(&s, out, 1).is_some());
+}
+
+/// An operator argument is written in place of its parameter when the parameter is used once and reached first
+/// (`spec_check.rs`'s header): the module then has no function beside its entry. Used twice, or first used in an arm,
+/// the `let` stays and compiles to a second function. Each term is installed and answers as `eval` does.
+#[test]
+fn a_first_used_operator_argument_is_substituted() {
+    use crate::lang::eval::apply_term;
+    use crate::testing::ir_fuzz::EDGES;
+    crate::testing::on_big_thread(|| {
+        // (source, the module's functions)
+        let rows = [
+            ("(lam (a b) ((lam (t) (add t 1)) (add a b)))", 1),
+            ("(lam (a b) ((lam (t) (add t t)) (add a b)))", 2),
+            ("(lam (a b) ((lam (t) (if a t 0)) (add a b)))", 2),
+        ];
+        for (src, functions) in rows {
+            let (s, h) = parsed(src);
+            let mut jit = crate::jit::JitEngine::new();
+            for a in EDGES {
+                for b in EDGES {
+                    assert_eq!(jit.apply(&s, h, &[a, b]), apply_term(&s, h, &[a, b]), "{src} at {a} {b}");
+                }
+            }
+            assert!(jit.is_kernel_verified(h, 2), "{src}: not installed");
+            let c = crate::jit::compile::compile_specialised(&s, h, 2).expect("an installed term compiles");
+            assert_eq!(c.frag.records().iter().flatten().count(), functions, "{src}");
+            let (a_store, a) = crate::verify::spec_check::applied(&s, h, 2).expect("closed");
+            specialise_checked(&a_store, a);
+        }
+    });
 }

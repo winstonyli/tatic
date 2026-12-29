@@ -19,8 +19,8 @@ census_work non_tail_closure_carrying_recursion true 28601 14090
 census_work branching_non_tail_closure_carrying_recursion true 28959 14531
 census_work over_application_if_between_closures true 2023 2494
 census_work over_application_pap_producing_root true 2023 2494
-census_work tail_recursive_loop_with_if_between_closures_self_call_arg true 39732 10586
-census_work tail_recursive_loop_with_pap_producing_root_self_call_arg true 27968 9378
+census_work tail_recursive_loop_with_if_between_closures_self_call_arg true 18807 7419
+census_work tail_recursive_loop_with_pap_producing_root_self_call_arg true 18129 6888
 census_work oversized_source_with_a_shrinking_step true 25887 7515
 census_work doubling_d4 true 6621 5581
 census_work inconsistent_arity_parameter true 4999 4720
@@ -37,4 +37,4 @@ census_work a_pap_of_a_capturing_self_recursive_combinator true 53183 40228
 census_work over_application_if_between_closures_of_params true 5162 5397
 census_work held_out_a true 22736 9453
 census_work held_out_b true 19886 29931
-census_work twice_inc_n true 17058 5339
+census_work twice_inc_n true 3092 3703

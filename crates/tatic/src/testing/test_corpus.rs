@@ -95,6 +95,18 @@ pub(crate) fn twice_inc_n(s: &mut TermStore) -> Hash {
     source(s, "(lam (n) ((let (f (lam (y) (add y 1))) (lam (x) (f (f x)))) n))")
 }
 
+/// `twice_inc_n` with a callee that uses its parameter twice: the outer call's operator argument is then not
+/// substituted (the specialiser substitutes one used once and first), and the specialised module keeps the callee.
+pub(crate) fn twice_double_n(s: &mut TermStore) -> Hash {
+    source(s, "(lam (n) ((let (f (lam (y) (add y y))) (lam (x) (f (f x)))) n))")
+}
+
+/// `samples::tail_recursive_loop_with_pap_producing_root_self_call_arg` with a callee that uses its parameter twice
+/// (`(and q q)`, which is `q`): the self-call argument stays a call to it, where the sample's is now substituted.
+pub(crate) fn tail_loop_with_a_kept_callee(s: &mut TermStore) -> Hash {
+    source(s, "(rec f (n) (if (le n 0) n (f ((let (a 0) (let (p a) (lam (q) (and q q)))) (sub n 1)))))")
+}
+
 /// `iterate` with one dead call site (`g x 999`, behind `1 < 0`) that
 /// makes `g` inconsistently classified. Bare; applied, it is
 /// `inconsistent_arity_loop_carried_parameter_loop`.

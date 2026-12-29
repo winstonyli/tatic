@@ -233,7 +233,7 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
         crate::support::samples::corpus().into_iter().any(|(_, s, h)| crate::jit::specialise::specialise(&s, h).trace.iter().any(|t| t.kind == Kind::Fold)),
         "no corpus trace holds a fold step"
     );
-    let mut counts = [0usize; 5];
+    let mut counts = [0usize; 6];
     // How many mutants of each kind `check` accepted. For kinds 2 and
     // 3 that is allowed, but only when a second, independent replay
     // (`specialise::replay`, which never calls into this file)
@@ -242,7 +242,7 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
     // a prior version of this test had (it compared the *original*,
     // unmutated trace against the claim, which is true by
     // construction and so could never fail).
-    let mut tolerated = [0usize; 5];
+    let mut tolerated = [0usize; 6];
     for (name, s, h) in crate::support::samples::corpus() {
         let sp = crate::jit::specialise::specialise(&s, h);
         if sp.trace.is_empty() {
@@ -306,6 +306,52 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
         for len in 0..t.len() {
             assert!(check(&s, h, &t[..len], sp.term).is_err(), "{name}: truncation to {len} was accepted");
             counts[4] += 1;
+        }
+        // 6. Change a βv spine: an argument dropped, two neighbours swapped, an operator argument put under a `div`.
+        // The mutant redex is built in a store of its own: `check` looks a redex up before it reads it.
+        for i in 0..t.len() {
+            let Step { kind: Kind::BetaV, redex } = t[i] else { continue };
+            let mut scratch = TermStore::new();
+            let redex = copy(&sp.store, &mut scratch, redex, &mut HashMap::new());
+            let (mut head, mut args) = (redex, Vec::new());
+            while let &Term::App(f, a) = scratch.resolve(head) {
+                args.push(a);
+                head = f;
+            }
+            args.reverse();
+            let mut spines: Vec<Vec<Hash>> = Vec::new();
+            for j in 0..args.len() {
+                if args.len() > 1 {
+                    spines.push(args.iter().enumerate().filter(|&(k, _)| k != j).map(|(_, &a)| a).collect());
+                }
+                if j + 1 < args.len() {
+                    let mut swapped = args.clone();
+                    swapped.swap(j, j + 1);
+                    spines.push(swapped);
+                }
+                if matches!(scratch.resolve(args[j]), Term::Prim(..)) {
+                    let mut partial = args.clone();
+                    partial[j] = scratch.prim(op("div"), args[j], args[j]);
+                    spines.push(partial);
+                }
+            }
+            for spine in spines {
+                let mutant = spine.iter().fold(head, |f, &a| scratch.app(f, a));
+                if mutant == redex {
+                    continue;
+                }
+                let mut m = t.clone();
+                m[i] = Step { redex: mutant, ..t[i] };
+                if check(&s, h, &m, sp.term).is_ok() {
+                    tolerated[5] += 1;
+                    assert_eq!(
+                        crate::jit::specialise::replay(&s, h, &m).map(|(_, r)| r),
+                        Some(sp.term),
+                        "{name}: a changed spine at step {i} was accepted by check, but an independent replay does not confirm it reaches the claim"
+                    );
+                }
+                counts[5] += 1;
+            }
         }
     }
     eprintln!("mutation counts: {counts:?}, tolerated: {tolerated:?}");
