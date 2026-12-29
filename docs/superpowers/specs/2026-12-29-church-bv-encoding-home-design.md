@@ -67,8 +67,8 @@ mechanically (inferred). The entry's "Why" and "Trigger" get one line each namin
     Pro: the items come under the compiler's check for good; tatic-wasm shrinks to what its machine needs.
     Con: the entry's consumer, when it comes, pays a move; if the drift rate is not expected to continue, staying is
     cheaper.
-- **Stay in tatic-wasm**: the entry's placement stands; the 5 items rustc finds used by no non-test code (the two
-  proof builders, `ck`, `law`, `is_ok`) are fixed in place.
+- **Stay in tatic-wasm**: the entry's placement stands; the 5 items rustc finds used by no non-test code (the two proof
+  builders, `ck`, `law`, `is_ok`) are fixed in place.
     Pro: nothing moves. Con: no standing check; `#[cfg(test)]` fixes only `law` and `is_ok`, since the builders and
     `ck` are used by church-bv tests and cfg(test) is set per crate.
 
@@ -84,8 +84,8 @@ Target locations (church-bv: `crates/church-bv/src/`; tatic-wasm: `crates/tatic-
 - Moved items: the 42 listed above, to `library.rs` in `good.rs`'s `// ----` section style, no child modules. This
   includes `good_bool`, which the plan's AC1 text lists as staying: its users are all moved items and tests. Every
   moved item only tests use (`add_zero_proof`, `add_identity_proof`, about 80 lines; users are moved tests and
-  `encoding_scaling.rs`, itself `#[cfg(test)]`) goes to `library/tests.rs`, declared `pub(crate) mod tests` so
-  `encoding_scaling.rs` reaches it as `library::tests::..`. `lib.rs` gains `mod library;` and one
+  `encoding_scaling.rs`, itself `#[cfg(test)]`) goes to `library/tests.rs`, declared `#[cfg(test)] pub(crate) mod
+  tests` so `encoding_scaling.rs` reaches it as `library::tests::..`. `lib.rs` gains `mod library;` and one
   `#[allow(unused_imports)] use library::*;`, the file's existing style (named imports were rejected as AC11 of the
   cleanup plan). `bitwise`, `or_bv`, `and_bv`, `xor_bv` move from `proofs.rs` into `gates.rs` (the wasm.rs rows use
   three of them); the check trio goes to `cx.rs`.

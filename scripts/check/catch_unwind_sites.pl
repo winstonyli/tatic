@@ -9,7 +9,7 @@ use strict;
 use warnings;
 
 for my $file (@ARGV) {
-    open(my $fh, '<', $file) or die "$file: $!";
+    open(my $fh, '<', $file) or do { warn "$file: $!\n"; next };   # a tracked file missing from the tree: go on
     local $/;
     my $s = <$fh>;
     close $fh;

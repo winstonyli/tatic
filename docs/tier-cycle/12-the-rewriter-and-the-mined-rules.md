@@ -625,7 +625,7 @@ held-out M exactly).
   `b5.exe` freed the gate's 176, 237 and 216 of 1000 exactly (run `2026-11-21-ltw-followup`). The salts share one
   walk, so their samples overlap: the 30 found are 18 distinct laws, five of them found in all three salts. So the
   count verdict's yes now has proofs behind a sample of it: run `2026-11-21-ltw-item5-sample`, exe `b5.exe` built at
-  `f7a4d64` on branch `lt-word`, script `scripts/study/ltw_sample.sh` (deleted after 2d21854c, as are the three below). The builds rest on `witnessed`'s `lt` arm: B's
+  `f7a4d64` on branch `lt-word`, script `scripts/study/ltw_sample.sh` (deleted in 50f210e7, as are the three below). The builds rest on `witnessed`'s `lt` arm: B's
   gate exe, built before it, builds 4 of the 30 (1, 2 and 1 a salt); each of the other 26 fails the kernel's type
   check on its witness and panics (same run, `scripts/study/ltw_followup.sh`, deleted). This yes does not
   count toward the defined-operator table (`PARKED.md`, "Defined operators inside `Term`, and normal forms that fold
