@@ -286,34 +286,6 @@ pub fn ripple(n: usize, sub: bool) -> Expr {
     lam(bv_ty(n), lam(bv_ty(n), lam(sort(1), lam(karrow(n), outer))))
 }
 
-/// Like `add`, but each carry is bound once by `(\c. rest) carry_expr`, so the body stays O(n)
-/// nodes instead of O(n^2) (a carry used twice per position is otherwise copied by every beta).
-pub fn add_shared(n: usize) -> Expr {
-    let d0 = 4 + 2 * n; // depth with all of a's and b's bits open
-    let a_at = |j: usize, depth: usize| var((depth - 1 - (4 + j)) as u32);
-    let b_at = |j: usize, depth: usize| var((depth - 1 - (4 + n + j)) as u32);
-    let df = d0 + n.saturating_sub(1); // depth once c_1 .. c_(n-1) are bound
-    let carry_at_final = |j: usize| if j == 0 { f() } else { var((n - 1 - j) as u32) };
-    let sums = (0..n).map(|i| xor(xor(a_at(i, df), b_at(i, df)), carry_at_final(i))).collect();
-    let mut body = apps(var((df - 1 - 3) as u32), sums);
-    for i in (0..n.saturating_sub(1)).rev() {
-        let depth = d0 + i; // i carries bound so far; c_i is var(0) when i >= 1
-        let ci = if i == 0 { f() } else { var(0) };
-        let x = xor(a_at(i, depth), b_at(i, depth));
-        let e = or(and(a_at(i, depth), b_at(i, depth)), and(ci, x));
-        body = app(lam(bool0(), body), e);
-    }
-    for _ in 0..n {
-        body = lam(bool0(), body);
-    }
-    let mut inner = app2(var(n as u32 + 2), var(n as u32 + 1), body);
-    for _ in 0..n {
-        inner = lam(bool0(), inner);
-    }
-    let outer = app2(var(3), var(1), inner);
-    lam(bv_ty(n), lam(bv_ty(n), lam(sort(1), lam(karrow(n), outer))))
-}
-
 pub fn is_ok(r: Result<Expr, String>) -> bool {
     match r {
         Ok(_) => true,

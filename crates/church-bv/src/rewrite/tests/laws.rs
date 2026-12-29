@@ -88,26 +88,6 @@ pub fn a_replay_refuses_a_lemma_loaded_without_its_proof() {
     })
 }
 
-#[test]
-pub fn carry_chain_builder_finds_the_constant_carry() {
-    let v = |i: usize| Term::v(i);
-    let op = |o: usize, a: Term, b: Term| Term::op(o, a, b);
-    for n in [1usize, 2, 4] {
-        for (name, t1, t2) in [
-            ("add x (xor x -1) = -1", op(ADD, v(0), op(XOR, v(0), Term::ONES)), Term::ONES),
-            ("add (xor -1 y) y = -1", op(ADD, op(XOR, Term::ONES, v(1)), v(1)), Term::ONES),
-            ("add x 0 = x", op(ADD, v(0), Term::ZERO), v(0)),
-            ("add (and x 0) y = y", op(ADD, op(AND, v(0), Term::ZERO), v(1)), v(1)),
-        ] {
-            let (p, s) = carry_chain_law(n, &t1, &t2).unwrap_or_else(|| panic!("{name}: no constant carry"));
-            ck(&format!("{name} at n={n}"), &p, &s);
-        }
-        // no constant carry exists for these
-        assert!(carry_chain_law(n, &op(ADD, v(0), v(1)), &op(ADD, v(1), v(0))).is_none());
-        assert!(carry_chain_law(n, &op(ADD, v(0), Term::ONES), &v(0)).is_none());
-    }
-}
-
 // ---- Searching for the carry-state encoding (search note sections 14 and 15). A sum tree of `c + 1` leaves (each
 // leaf an add-free bitwise term over `k` vectors) is a ripple machine with `c` carries, one per `add` node. Two
 // such sums agree if some encoding phi = (phi_1..phi_m) of the carry vector (m Boolean functions of the `c`

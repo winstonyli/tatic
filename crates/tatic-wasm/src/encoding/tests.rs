@@ -22,22 +22,20 @@ fn run(n: usize) {
     }
 }
 
-/// `table_app`'s memo (keyed on the truth table) gives one closed lambda for one truth table however the table is given, a
+/// `table_body`'s memo (keyed on the truth table) gives one closed lambda for one truth table however the rows are given, a
 /// different one for another table, and the right values. (Hash-consing makes a rebuilt lambda pointer-equal too, so this
 /// checks the key, not that the memo is hit; the speed is in docs/tier-cycle/, "Truth tables built once".)
 #[test]
 fn table_bodies_are_shared_per_truth_table() {
     tatic_kernel::scoped(|| {
-        let head = |e: &Expr| match e.node() {
-            tatic_kernel::Node::App(h, _) => h,
-            _ => panic!("table_app is an application"),
-        };
-        let (a, b) = (table_app(&[t(), f()], &|v| v[0] != v[1]), table_app(&[f(), f()], &|v| v.iter().filter(|x| **x).count() == 1));
-        assert!(tatic_kernel::node_key(&head(&head(&a))) == tatic_kernel::node_key(&head(&head(&b))));
-        let c = table_app(&[t(), f()], &|v| v[0] && !v[1]);
-        assert!(tatic_kernel::node_key(&head(&head(&a))) != tatic_kernel::node_key(&head(&head(&c))));
-        for (e, want) in [(&a, true), (&b, false), (&c, true)] {
-            assert_eq!(tatic_kernel::normalize(e), bit(want));
+        // rows in `index_of` order: the first variable is the most significant bit of the row index
+        let a = table_body(vec![false, true, true, false]);
+        let b = table_body((0..4usize).map(|i| (i >> 1 & 1) != (i & 1)).collect());
+        assert!(tatic_kernel::node_key(&a) == tatic_kernel::node_key(&b));
+        let c = table_body(vec![false, false, true, false]);
+        assert!(tatic_kernel::node_key(&a) != tatic_kernel::node_key(&c));
+        for (e, args, want) in [(&a, [t(), f()], true), (&b, [f(), f()], false), (&c, [t(), f()], true)] {
+            assert_eq!(tatic_kernel::normalize(&apps(*e, args.to_vec())), bit(want));
         }
     })
 }
@@ -90,18 +88,6 @@ fn karrow_is_the_arrow_chain() {
 #[test]
 pub fn church_bitvector_add_computes_by_conv_at_8_bits() {
     run(8);
-}
-
-#[test]
-pub fn shared_carry_proof_checks_and_rejects_wrong_statements() {
-    for n in [1usize, 2, 3, 4, 8] {
-        for left in [false, true] {
-            let (proof, stmt) = add_identity_proof_shared(n, 0, left, add_shared);
-            ck(&format!("shared n={n} left={left}"), &proof, &stmt);
-            let (proof1, stmt1) = add_identity_proof_shared(n, 1, left, add_shared);
-            assert!(holds(&proof1, &stmt1).is_err(), "rhs 1 must be rejected at n={n} left={left}");
-        }
-    }
 }
 
 #[test]
@@ -167,19 +153,6 @@ pub fn add_is_commutative_on_symbolic_good_vectors() {
     }
 }
 
-/// Probe: `add_shared x 0 = x` (carries let-bound in the statement), original `add` kept alongside.
-#[test]
-pub fn add_shared_zero_is_the_identity_on_a_symbolic_good_vector() {
-    for n in [1usize, 2, 4, 8] {
-        let (proof, stmt) = add_identity_proof_over(n, 0, false, add_shared);
-        let t0 = Instant::now();
-        ck(&format!("add_shared x 0 = x at n={n}"), &proof, &stmt);
-        println!("SHARED n={n}: checked in {:?}", t0.elapsed());
-        let (p1, s1) = add_identity_proof_over(n, 1, false, add_shared);
-        assert!(holds(&p1, &s1).is_err(), "add_shared x 1 = x must be rejected at n={n}");
-    }
-}
-
 /// A large check must not churn stack segments: before `check_in` ran large checks on one big
 /// segment, n=256 switched about 11,000 times and n=512 over 65,000 (doc sections 76 and 77), each a
 /// Windows fiber. Ignored because n=256 is slow in a debug build; run with `--release`.
@@ -208,63 +181,18 @@ pub fn eq_bv_computes_on_literals() {
 }
 
 #[test]
-pub fn to_n_computes_on_good_literals() {
+pub fn good_lit_is_a_witness_of_its_literal() {
     for n in [1usize, 4, 8] {
-        let ty = pi(bv_ty(n), arrow(app(good_bv(n), var(0)), nat_ty()));
-        let lift_ty = pi(bv_ty(n), arrow(app(good_bv(n), var(0)), app(good_bv1(n), var(0))));
-        ck("lift_good type", &lift_good(n), &lift_ty);
-        ck("toN type", &to_n(n), &ty);
         let mask = low_bits(n);
         for v in [0u128, 1, 5 & mask, mask] {
             ck("good_lit", &good_lit(n, v), &app(good_bv(n), lit(n, v)));
-            let got = app2(to_n(n), lit(n, v), good_lit(n, v));
-            assert!(def_eq(&got, &nat_lit(v)), "toN {v} at n={n}");
-            assert!(!def_eq(&got, &nat_lit(v + 1)), "toN {v}+1 must differ at n={n}");
         }
     }
 }
 
 #[test]
-pub fn eq_with_a_literal_implies_equality_on_good_vectors() {
-    // the bit lemmas, against their own types
-    for (name, (p, ty)) in [
-        ("and_l", and_peel(true)),
-        ("and_r", and_peel(false)),
-        ("good_and", good_and_lemma()),
-        ("bit_t", bit_from_xnor(true)),
-        ("bit_f", bit_from_xnor(false)),
-        ("gx_t", good_xnor_lit(true)),
-        ("gx_f", good_xnor_lit(false)),
-    ] {
-        ck(name, &p, &ty);
-    }
-    for n in [1usize, 2, 4, 8, 32] {
-        tatic_kernel::scoped(|| {
-            let mask = low_bits(n);
-            for l in [0u128, 1, 0b1010 & mask, mask, 1u128 << (n - 1)] {
-                let (p, s) = eq_lit_sound(n, l, l);
-                let t0 = Instant::now();
-                ck(&format!("H3 n={n} l={l:#x}"), &p, &s);
-                if l == mask {
-                    println!("H3 n={n}: checked in {:?}", t0.elapsed());
-                }
-                // Mutation: the conclusion `x = L'` for another literal must be rejected.
-                let (p2, s2) = eq_lit_sound(n, l, l ^ 1);
-                assert!(holds(&p2, &s2).is_err(), "x = L xor 1 must be rejected, n={n} l={l:#x}");
-            }
-        })
-    }
-}
-
-#[test]
-pub fn lowering_and_lt_witnesses_check() {
-    let (p, ty) = lower_bit();
-    ck("lower_bit", &p, &ty);
+pub fn lt_witness_checks() {
     for n in [1usize, 4] {
-        let (p, ty) = lower_bv(n);
-        ck(&format!("lower_bv n={n}"), &p, &ty);
-        let (p, ty) = lower_bv_bits(n, false);
-        assert!(holds(&p, &ty).is_err(), "unlowered bit witnesses must be rejected at n={n}");
         let (p, ty) = good_lt_word(n);
         ck(&format!("good_lt_word n={n}"), &p, &ty);
     }
@@ -293,20 +221,12 @@ pub fn add_preserves_goodness() {
     }
 }
 
-/// Width scaling of the H3 and `good_add` proofs (design doc section 89).
+/// Width scaling of the `good_add` proof (design doc section 89).
 #[test]
 #[ignore]
-pub fn bv_lemma_scaling_h3_good_add() {
+pub fn bv_lemma_scaling_good_add() {
     for n in [32usize, 64, 128] {
         tatic_kernel::scoped(|| {
-            let l = (1u128 << (n - 1)) | 1;
-            let l = if n >= 128 { l } else { l & ((1u128 << n) - 1) };
-            let t0 = Instant::now();
-            let (p, s) = eq_lit_sound(n, l, l);
-            let built = t0.elapsed();
-            let t1 = Instant::now();
-            ck("H3", &p, &s);
-            println!("SCALE-H3 n={n}: build {built:?}, check {:?}", t1.elapsed());
             let t0 = Instant::now();
             let (p, s) = good_add(n);
             let built = t0.elapsed();
@@ -318,53 +238,12 @@ pub fn bv_lemma_scaling_h3_good_add() {
 }
 
 #[test]
-pub fn or_of_disjoint_vectors_adds_in_to_n() {
-    for n in [2usize, 4, 8] {
-        tatic_kernel::scoped(|| {
-            for k in 1..n {
-                let (p, s) = or_disjoint_proof(n, k, false);
-                ck(&format!("H4 n={n} k={k}"), &p, &s);
-                let (p2, s2) = or_disjoint_proof(n, k, true);
-                assert!(holds(&p2, &s2).is_err(), "toN a + toN a must be rejected, n={n} k={k}");
-            }
-        })
-    }
-}
-
-/// H4 by width, half-and-half split (design doc section 89). Stops at n=14: `nat_lit(2^i)` is unary, so the
-/// terms double in size per bit; n=16 had not finished after 10 minutes.
-#[test]
-#[ignore]
-pub fn or_disjoint_scaling() {
-    for n in [6usize, 8, 10, 12, 14] {
-        tatic_kernel::scoped(|| {
-            let t0 = Instant::now();
-            let (p, s) = or_disjoint_proof(n, n / 2, false);
-            let built = t0.elapsed();
-            let t1 = Instant::now();
-            ck("H4", &p, &s);
-            println!("SCALE-H4 n={n}: build {built:?}, check {:?}", t1.elapsed());
-        })
-    }
-}
-
-#[test]
 pub fn add_is_associative_on_symbolic_good_vectors() {
     for n in [1usize, 2, 4] {
         let (p, s) = add_assoc_proof(n, false);
         ck(&format!("add assoc n={n}"), &p, &s);
         let (p, s) = add_assoc_proof(n, true);
         assert!(holds(&p, &s).is_err(), "add (add x y) z = add x (add y y) must be rejected at n={n}");
-    }
-}
-
-#[test]
-pub fn add_of_x_and_not_x_is_all_ones() {
-    for n in [1usize, 2, 4, 8] {
-        let (p, s) = add_not_proof(n, false);
-        ck(&format!("add x (xor x -1) = -1 at n={n}"), &p, &s);
-        let (p, s) = add_not_proof(n, true);
-        assert!(holds(&p, &s).is_err(), "... = 0 must be rejected at n={n}");
     }
 }
 

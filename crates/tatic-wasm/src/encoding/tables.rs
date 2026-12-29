@@ -94,23 +94,6 @@ pub fn tab_bdd(nv: usize, tab: &dyn Fn(&[bool]) -> bool) -> TabBdd {
     TabBdd { nodes, root }
 }
 
-/// A truth table over `vars` as a closed lambda applied to them (so large argument expressions are not duplicated
-/// once per row): [`table_body`] of its rows.
-pub fn table_app(vars: &[Expr], tab: &dyn Fn(&[bool]) -> bool) -> Expr {
-    let k = vars.len();
-    // rows in `index_of` order (first variable most significant)
-    let mut b = vec![false; k];
-    let rows: Vec<bool> = (0..1usize << k)
-        .map(|i| {
-            for (j, x) in b.iter_mut().enumerate() {
-                *x = i >> (k - 1 - j) & 1 == 1;
-            }
-            tab(&b)
-        })
-        .collect();
-    apps(table_body(rows), vars.to_vec())
-}
-
 /// The closed lambda of a truth table given as its `2^k` rows (`index_of` order, first variable most significant), whose
 /// body is the table's reduced decision diagram as nested `mux`es. Built once per truth table (`gen_memo`): a case tree
 /// states the same tables at every leaf. The memo's key is every row, so a caller that applies one table many times keeps
