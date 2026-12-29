@@ -138,8 +138,7 @@ pub(super) fn vars(k: usize) -> Vec<Term> {
 pub struct Compiler {
     n: usize,
     ops: [Expr; OP_INFO.len()],
-    /// Per variable, the word and its `GoodBv` premise, under the law's binders (the words, then the premises).
-    pub goods: Vec<(Expr, Expr)>,
+    goods: Vec<(Expr, Expr)>,
     vals: Vec<Expr>,
 }
 

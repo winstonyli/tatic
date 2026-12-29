@@ -23,7 +23,7 @@ pub(super) fn compiled(build: &dyn Fn(&mut TermStore) -> Hash) -> (TermStore, Ha
     let mut s = TermStore::new();
     let h = build(&mut s);
     let n = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
-    let c = compile_specialised(&s, h, n, &crate::verify::spec_check::Laws::default()).expect("compiles");
+    let c = compile_specialised(&s, h, n).expect("compiles");
     (c.term.0, c.term.1, c.frag)
 }
 

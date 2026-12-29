@@ -9,7 +9,6 @@ use tatic_kernel::*;
 use std::sync::Arc;
 use job::{Job, Setup};
 
-pub mod class_laws;
 mod classes;
 #[cfg(test)]
 mod corpus;

@@ -8,7 +8,7 @@ before this one is in "The applied entry (2026-12-21)".
 What was built. A **law** is a closed pair of word functions of one to three variables. The gate states it as a
 kernel statement at width 64 from the operators' own machine rows, takes a proof from an untrusted prover, re-proves
 the prover's lemmas and checks the proof under a work cap, and only then adds the pair to a `Laws`
-(`crates/tatic/src/gate/law.rs`). The specialiser takes a law at an instance over variables and literals when its
+(`crates/tatic/src/gate/law.rs` (deleted in v0.18)). The specialiser takes a law at an instance over variables and literals when its
 right side is smaller, after the fold and before the spine, and the independent checker replays the step by
 instantiation (`crates/tatic/src/verify/spec_check.rs`, the table step). The prover is church-bv, a dev-dependency:
 only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the table step outside tests").
@@ -27,7 +27,7 @@ only tests build an engine with laws (`PARKED.md`, "A shared laws crate, and the
   is accepted, and with a closed term rewritten to its literal the two literal laws check in 21,010 and 21,365.)
 - **The measurement** (run `2026-12-27-v17-measure`, `docs/runs/2026-12-27/v17_class_table_step.tsv`; the test is
   `the_hd_routines_with_and_without_the_table_step` of `crates/tatic/src/jit/hd_corpus_tests.rs`). A test-side
-  proposer (`crates/tatic/src/testing/law_proposer.rs`) reads what the specialiser leaves of each routine, asks the
+  proposer (`crates/tatic/src/testing/law_proposer.rs` (deleted in v0.18)) reads what the specialiser leaves of each routine, asks the
   table for each operator subterm's representative and offers the gate each smaller pair. It made 13 offers and the
   gate accepted all 13, for 3,118,769 kernel work in all, of which the adder identity and the negation law
   (`(add (xor x -1) 1) = (sub 0 x)`) are 96%; the other eleven cost 4,043 to 23,356 each (1,180,197 in all since
@@ -225,9 +225,9 @@ what the kernel accepts, and the eleventh adds one test module to church-bv.
 - **The bridge, built in church-bv: every shift law tried is accepted at 18k to 40k gate work, the adder identity
   falls from 1,975,608 to 27,695, and one census term takes steps** (runs
   `2026-12-27-x1d`, `2026-12-27-x1e`, `2026-12-27-x1-census-b`; `docs/runs/2026-12-27/v17_law_costs_bridged.txt`,
-  `docs/runs/2026-12-27/v17_census_bridged.txt`). `crates/church-bv/src/class_laws.rs#prove_at_64` now proves the
+  `docs/runs/2026-12-27/v17_census_bridged.txt`). `crates/church-bv/src/class_laws.rs#prove_at_64` (deleted in v0.18) now proves the
   rows' statement: at every shift of the two sides, bare operand or not, it rewrites church-bv's spelling to the
-  row's by one lemma a shift operator (`crates/church-bv/src/class_laws.rs#shift_bridge`, the spike's, over all 64
+  row's by one lemma a shift operator (`crates/church-bv/src/class_laws.rs#shift_bridge` (deleted in v0.18), the spike's, over all 64
   bits, with the bit each position reads taken from the operator's word function), an entry of the job's table
   like any other lemma, and joins the rewrites to the law by transitivity; a pair with no shift gets the proof it
   got before. Which row a shift is, is a field of its `OP_INFO` row. The gate is unchanged. Its work on the six laws
@@ -254,7 +254,7 @@ what the kernel accepts, and the eleventh adds one test module to church-bv.
   the literal 1 as `xor(-1, shl1(-1, 0))` while the gate's statement holds the literal; the check computed the one
   from the other under the adder that consumes it, for 0.6 M and 1.0 M (by inference the conversion under a ripple
   chain of the next follow-up: the dear part was not taken apart for these two laws).
-  `crates/church-bv/src/class_laws.rs#spelt` now gives an operator term with no variable the literal of its value
+  `crates/church-bv/src/class_laws.rs#spelt` (deleted in v0.18) now gives an operator term with no variable the literal of its value
   as its rows' spelling, the proof the literal's reflexivity, and congruence carries that equation under the
   consumer as it carries a shift's. At the gate `(add x 1) = (sub x -1)` falls from 632,660 to 21,010 and
   `(add (xor x -1) 1) = (sub 0 x)` from 1,018,831 to 21,365 (21,362 among the 13 laws); the prover's work on the two
@@ -295,7 +295,7 @@ what the kernel accepts, and the eleventh adds one test module to church-bv.
   that much more than any measured and still be accepted. The rule is now the smallest power of two at least twice the
   largest work among the fifteen laws the gate's tests require accepted (the cost run's rows: the eight, the shift of
   a result and the six shifts of a bare variable): two shifts under `sub` at 40,373 (run `2026-12-27-z3f`) gives 131,072. The test
-  `the_cap_follows_its_rule` (`crates/tatic/src/gate/law/tests.rs`) measures the fifteen and fails when the constant
+  `the_cap_follows_its_rule` (`crates/tatic/src/gate/law/tests.rs` (deleted in v0.18)) measures the fifteen and fails when the constant
   is not the rule's value, that is once the largest leaves 32,769 to 65,536. tatic's library tests
   pass under it (466), the proposer's 13 offers all accepted (the largest 27,695 in run `2026-12-27-z3f`). The census under the new cap
   (run `2026-12-28-b3-census`, `docs/runs/2026-12-28/v17_census_cap17.txt`) is line for line as with the bridge: 7
@@ -325,7 +325,7 @@ what the kernel accepts, and the eleventh adds one test module to church-bv.
   leaves), and the specialiser returns a source over `MAX_NODES` untouched (read from
   `crates/tatic/src/testing/test_corpus.rs` and the specialiser, and the census row, which spelt 2,048 of the term's
   4,095 operator nodes). Fixed in the proposer, by the owner's decision of 2026-12-28: it spells no operator on two
-  literals (`crates/tatic/src/testing/law_proposer.rs`, its test `an_operator_on_two_literals_is_not_spelt`), so a
+  literals (`crates/tatic/src/testing/law_proposer.rs` (deleted in v0.18), its test `an_operator_on_two_literals_is_not_spelt`), so a
   closed operator term of church-bv's text is always a literal of the source and the prover's rewrite holds by
   construction. tatic's library tests pass (467, run `2026-12-28-d1a`), the proposer's 13 offers on the 25 routines
   all accepted as before. On the census (run `2026-12-28-d1b-census`,

@@ -2,24 +2,22 @@
 //! steps that inline known closures, and distribute steps that push a call's
 //! arguments into the arms of the `if` at its head, and fold steps that replace
 //! an operator on two literals by its value and an `if` on a literal by its
-//! taken arm, looked for before each spine, and table steps that replace an
-//! instance of a law's lhs by its rhs where that makes the term smaller, and records each step so
+//! taken arm, looked for before each spine, and records each step so
 //! `spec_check::check` can replay it. Nothing here has to be right for the
 //! result to be sound: a wrong step is rejected by the checker, which uses
 //! its own substitution. It only has to be right for the result to be
 //! fast. The βv policy is in the spec's "Specialiser policy"
 //! (`docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`), the
 //! distribute walk in `docs/superpowers/specs/2026-12-11-distribute-step-design.md`, the fold step in
-//! `docs/superpowers/specs/2026-12-11-fold-step-design.md`, the table step in
-//! `docs/superpowers/specs/2026-12-26-class-table-step-design.md`.
+//! `docs/superpowers/specs/2026-12-11-fold-step-design.md`.
 
-use crate::verify::spec_check::{Kind, Laws, MAX_NODES, MAX_STEPS, Step, TableArgs};
+use crate::verify::spec_check::{Kind, MAX_NODES, MAX_STEPS, Step};
 use crate::jit::shape::{peel_abs, unwind_app_spine as unwind};
 use crate::lang::term::{Hash, Term, TermStore};
 use hashbrown::{HashMap, HashSet};
 
 pub struct Specialised {
-    /// Holds `term` and everything it reaches (and, under laws, the laws' two sides). Hashes are content hashes,
+    /// Holds `term` and everything it reaches. Hashes are content hashes,
     /// so `h`'s own subterms keep their hashes here.
     pub store: TermStore,
     pub term: Hash,
@@ -29,8 +27,7 @@ pub struct Specialised {
 /// Reduces, innermost first, every application spine the policy allows, and
 /// distributes every spine headed by an `if` into its arms (`distribute`), and
 /// folds every operator on two literals and every `if` on a literal (`find_fold`), before each spine,
-/// and, after the fold and before the spine, takes the innermost instance of a law of `laws` whose rhs is smaller
-/// than its lhs (`find_table`), until none is left or a limit (`MAX_STEPS`, `MAX_NODES`) is reached.
+/// until none is left or a limit (`MAX_STEPS`, `MAX_NODES`) is reached.
 ///
 /// `spec_check::check` rejects a source with more than `MAX_NODES` nodes or
 /// with a free variable, whatever the trace, so for such a source this
@@ -38,7 +35,7 @@ pub struct Specialised {
 /// a valid trace is itself valid, so stopping early at a limit is safe.
 /// The early size test also bounds the work below: every pass rescans the
 /// whole term.
-pub fn specialise(store: &TermStore, h: Hash, laws: &Laws) -> Specialised {
+pub fn specialise(store: &TermStore, h: Hash) -> Specialised {
     let mut s = TermStore::new();
     // `size` stops counting past MAX_NODES, so this test is cheap even for
     // a huge source. The import is still needed, because `Specialised`
@@ -49,7 +46,6 @@ pub fn specialise(store: &TermStore, h: Hash, laws: &Laws) -> Specialised {
     if !reducible_source {
         return Specialised { store: s, term: cur, trace };
     }
-    let shrinking = shrinking_laws(&mut s, laws);
     'spines: loop {
         // A fold is looked for once per turn, before the spine, as distribution is. It adds no node it does not
         // remove, so it needs no `MAX_NODES` test.
@@ -60,22 +56,6 @@ pub fn specialise(store: &TermStore, h: Hash, laws: &Laws) -> Specialised {
             let contracted = fold_contract(&mut s, redex);
             cur = replace(&mut s, cur, redex, contracted, &mut HashMap::new());
             trace.push(Step { kind: Kind::Fold, redex });
-            continue;
-        }
-        // A table step comes after the fold, so a law sees `(sub 0 -1)` as the literal 1. It lowers the term's size
-        // as a tree; the distinct-node test follows it as it follows βv.
-        if let Some((redex, law, args)) = find_table(&s, cur, &shrinking) {
-            if trace.len() == MAX_STEPS {
-                break;
-            }
-            let contracted = table_contract(&mut s, law.rhs, &args);
-            let next = replace(&mut s, cur, redex, contracted, &mut HashMap::new());
-            if size(&s, next) > MAX_NODES {
-                break;
-            }
-            let args = TableArgs::new(&args).expect("a law binds one to three variables");
-            trace.push(Step { kind: Kind::Table { lhs: law.lhs, args }, redex });
-            cur = next;
             continue;
         }
         let Some(spine) = find_spine(&s, cur) else { break };
@@ -156,80 +136,6 @@ fn dist_contract(s: &mut TermStore, redex: Hash) -> Hash {
     let &Term::If(c, t, e) = s.resolve(f) else { unreachable!("a distribute redex is headed by an if") };
     let (ta, ea) = (s.app(t, a), s.app(e, a));
     s.if_(c, ta, ea)
-}
-
-/// A law the specialiser takes: `lhs` and `rhs` are the law's two closed functions, `body` the lhs under its `k`
-/// binders.
-#[derive(Clone, Copy)]
-struct Law {
-    lhs: Hash,
-    body: Hash,
-    k: usize,
-    rhs: Hash,
-}
-
-/// The laws of `laws` whose rhs body is smaller, as a tree, than the lhs body (so a step lowers the term's size as a
-/// tree: its arguments are leaves), imported into `s`, in the `Laws`' order. Counted once per law.
-fn shrinking_laws(s: &mut TermStore, laws: &Laws) -> Vec<Law> {
-    let mut memo = HashMap::new();
-    let mut out = Vec::new();
-    for (lhs, rhs) in laws.iter() {
-        let (lhs, rhs) = (import(laws.store(), s, lhs, &mut memo), import(laws.store(), s, rhs, &mut memo));
-        let k = count_abs(s, lhs);
-        let (body, rhs_body) = (peel(s, lhs, k), peel(s, rhs, k));
-        if crate::jit::compile::tree_size(s, rhs_body) < crate::jit::compile::tree_size(s, body) {
-            out.push(Law { lhs, body, k, rhs });
-        }
-    }
-    out
-}
-
-/// The arguments, outermost binder first, at which `body` (a law's lhs under its `k` binders) is `node`, when every
-/// one of them is a variable or a literal: the checker asks for values that occur in the redex, and a law's sides are
-/// compared as trees whose arguments are leaves. A binder used twice must meet the same leaf both times.
-fn instance(s: &TermStore, body: Hash, k: usize, node: Hash) -> Option<Vec<Hash>> {
-    fn go(s: &TermStore, pat: Hash, node: Hash, slots: &mut [Option<Hash>]) -> bool {
-        match (s.resolve(pat), s.resolve(node)) {
-            (&Term::Var(i), Term::Var(_) | Term::Lit(_)) => {
-                let slot = &mut slots[slots.len() - 1 - i as usize];
-                *slot.get_or_insert(node) == node
-            }
-            (Term::Lit(_), _) => pat == node,
-            (&Term::Prim(o, a, b), &Term::Prim(p, x, y)) => o == p && go(s, a, x, slots) && go(s, b, y, slots),
-            _ => false,
-        }
-    }
-    let mut slots = vec![None; k];
-    if !go(s, body, node, &mut slots) {
-        return None;
-    }
-    slots.into_iter().collect()
-}
-
-/// The first instance of a law of `laws` in `t`, innermost first: a post-order walk in child order, under binders
-/// and in both arms, each node visited once; at a node, the first law in order. With no law, nothing is walked.
-fn find_table(s: &TermStore, t: Hash, laws: &[Law]) -> Option<(Hash, Law, Vec<Hash>)> {
-    fn go(s: &TermStore, t: Hash, laws: &[Law], seen: &mut HashSet<Hash>) -> Option<(Hash, Law, Vec<Hash>)> {
-        if !seen.insert(t) {
-            return None;
-        }
-        s.resolve(t)
-            .subterms()
-            .find_map(|(c, _)| go(s, c, laws, seen))
-            .or_else(|| laws.iter().find_map(|law| instance(s, law.body, law.k, t).map(|args| (t, *law, args))))
-    }
-    if laws.is_empty() {
-        return None;
-    }
-    go(s, t, laws, &mut HashSet::new())
-}
-
-/// A table redex's contraction: the law's `rhs` applied to `args`, outermost binder first.
-fn table_contract(s: &mut TermStore, rhs: Hash, args: &[Hash]) -> Hash {
-    args.iter().fold(rhs, |f, &a| {
-        let &Term::Abs(body) = s.resolve(f) else { unreachable!("a law's rhs binds as many variables as its lhs") };
-        instantiate(s, body, a)
-    })
 }
 
 /// `t` is `Prim(op, Lit x, Lit y)` and the operator has a value on them (`PrimOp::value`).
@@ -627,10 +533,9 @@ pub(crate) fn expand_recs(from: &TermStore, base: Hash) -> Option<Specialised> {
 /// mutant reaches the claim by anything other than an accident of the
 /// checker; this gives the test a way to confirm the claim independently.
 /// `None` if any step fails to replay (the redex is absent or off its
-/// kind's shape, or a βv argument isn't a value) or is an `Eta`. Replays βv, distribute, fold and table steps, a
-/// table step against `laws`: its lhs and rhs instantiated at the step's arguments, outermost binder first.
+/// kind's shape, or a βv argument isn't a value) or is an `Eta`. Replays βv, distribute and fold steps.
 #[cfg(test)]
-pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step], laws: &Laws) -> Option<(TermStore, Hash)> {
+pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step]) -> Option<(TermStore, Hash)> {
     fn contains(s: &TermStore, t: Hash, target: Hash, seen: &mut HashSet<Hash>) -> bool {
         t == target || (seen.insert(t) && s.resolve(t).subterms().any(|(c, _)| contains(s, c, target, seen)))
     }
@@ -663,28 +568,6 @@ pub(crate) fn replay(store: &TermStore, h: Hash, trace: &[Step], laws: &Laws) ->
                     return None;
                 }
                 fold_contract(&mut s, redex)
-            }
-            Kind::Table { lhs, args } => {
-                let args = args.as_slice();
-                let (_, rhs) = laws.iter().find(|&(l, _)| l == lhs)?;
-                let mut memo = HashMap::new();
-                let (mut l, mut r) = (import(laws.store(), &mut s, lhs, &mut memo), import(laws.store(), &mut s, rhs, &mut memo));
-                if count_abs(&s, l) != args.len() {
-                    return None;
-                }
-                // Looked for before it is resolved: the store may not hold an argument the redex does not.
-                let value = |a: Hash| contains(&s, redex, a, &mut HashSet::new()) && matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_));
-                if !args.iter().all(|&a| value(a)) {
-                    return None;
-                }
-                for &a in args {
-                    let (&Term::Abs(l_body), &Term::Abs(r_body)) = (s.resolve(l), s.resolve(r)) else { return None };
-                    (l, r) = (instantiate(&mut s, l_body, a), instantiate(&mut s, r_body, a));
-                }
-                if l != redex {
-                    return None;
-                }
-                r
             }
             Kind::Eta => return None,
         };

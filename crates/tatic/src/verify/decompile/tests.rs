@@ -18,7 +18,7 @@ fn each_fixture_decompiles_to_its_source_term() {
 /// compiled it, `applied(h, n)` at the count `h` writes or its specialised or expanded form.
 fn pipeline_module(name: &str, s: TermStore, h: Hash) -> (TermStore, Hash, Module) {
     let n = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
-    let c = crate::jit::compile::compile_specialised(&s, h, n, &crate::verify::spec_check::Laws::default()).unwrap_or_else(|| panic!("{name} compiles"));
+    let c = crate::jit::compile::compile_specialised(&s, h, n).unwrap_or_else(|| panic!("{name} compiles"));
     let (s, h) = c.term;
     let m = crate::jit::compile::build(&s, h).unwrap_or_else(|why| panic!("{name} builds: {why}")).0;
     (s, h, m)

@@ -1,5 +1,5 @@
 ---
-status: draft
+status: active
 ---
 
 # Substitute a first-used operator argument, delete the table step: Implementation Plan

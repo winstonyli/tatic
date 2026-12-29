@@ -8,7 +8,6 @@
 use crate::testing::op;
 use crate::support::samples::source;
 use crate::lang::term::{Hash, TermStore};
-use crate::verify::spec_check::Laws;
 
 /// `\n. if n == 777 then (\x. 0) v5 else 1`, with `v5` unbound: `eval`
 /// fails with `UnboundVariable` at `n = 777`. Contracting the redex would
@@ -188,16 +187,4 @@ pub(crate) fn rec_expansions() -> Vec<(&'static str, String, usize)> {
     .into_iter()
     .map(|(name, src, etas)| (name, expand_shorthand(src), etas))
     .collect()
-}
-
-/// A `Laws` written by hand: each pair is the source text of its two sides. No kernel has seen these pairs: a test
-/// that uses them answers for their truth. Panics on a pair the adder refuses.
-pub(crate) fn laws_of(pairs: &[(&str, &str)]) -> Laws {
-    let mut laws = Laws::default();
-    for (lhs, rhs) in pairs {
-        let mut s = TermStore::new();
-        let (l, r) = (source(&mut s, lhs), source(&mut s, rhs));
-        laws.add_checked_law(&s, l, r).unwrap_or_else(|why| panic!("{lhs} = {rhs} is no law: {why}"));
-    }
-    laws
 }

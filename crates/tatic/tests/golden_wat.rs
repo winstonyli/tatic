@@ -97,7 +97,7 @@ fn specialised_benchmark_terms_lower_to_their_golden_wat() {
     for (name, build, n) in terms {
         let mut s = TermStore::new();
         let h = build(&mut s);
-        let c = tatic::jit::compile::compile_specialised(&s, h, n, &tatic::verify::spec_check::Laws::default()).unwrap_or_else(|| panic!("{name} should compile"));
+        let c = tatic::jit::compile::compile_specialised(&s, h, n).unwrap_or_else(|| panic!("{name} should compile"));
         assert!(c.term.1 != h, "{name} should be specialised");
         check_golden(&dir, &format!("{name}_specialised"), &c.frag.wat(), update, &mut changed);
     }
@@ -135,7 +135,7 @@ fn fragment_modules_lower_to_their_golden_wat() {
     for (name, build, n) in terms {
         let mut s = TermStore::new();
         let h = build(&mut s);
-        let c = tatic::jit::compile::compile_specialised(&s, h, n, &tatic::verify::spec_check::Laws::default()).unwrap_or_else(|| panic!("{name} should compile"));
+        let c = tatic::jit::compile::compile_specialised(&s, h, n).unwrap_or_else(|| panic!("{name} should compile"));
         assert!(c.term.1 != h, "{name} should be specialised");
         check_golden(&dir, &format!("{name}_specialised"), &c.frag.wat(), update, &mut changed);
     }

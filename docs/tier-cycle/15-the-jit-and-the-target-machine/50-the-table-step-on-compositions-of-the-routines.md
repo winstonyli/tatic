@@ -10,7 +10,7 @@ tests"). A probe in tests, reverted (`docs/runs/2026-12-28/patches/v18_compositi
 a routine `f` with the result of a routine `g` at one of its parameters and `x y z` elsewhere, `g` over the first of
 `x y z`: 43 times 25, 1,075 terms. Each is measured against its own parts: the two routines each specialised under the
 laws and then composed (the step applied to `f` and to `g` alone) against the composition specialised under the laws
-(the step applied to the whole). The laws are the proposer's (`crates/tatic/src/testing/law_proposer.rs`), run on the
+(the step applied to the whole). The laws are the proposer's (`crates/tatic/src/testing/law_proposer.rs` (deleted in v0.18)), run on the
 25 routines and the 1,075 compositions together, each proved by church-bv and accepted by the law gate.
 
 **As the engine specialises today: 13 of 1,075.** The composition is written as an application, `(f (g x y) y)`. The

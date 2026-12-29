@@ -1,9 +1,9 @@
 //! The trusted half of closure specialisation. It replays a certificate (a
-//! trace of βv, distribute, fold, η and table steps) from the source term, and accepts only
+//! trace of βv, distribute, fold and η steps) from the source term, and accepts only
 //! if every step is a real contraction of its kind and the replay ends at
 //! exactly the claimed term. See `docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`.
 //!
-//! Why βv, η, distribution, folding and table steps, and nothing more: `eval` is call-by-value, with errors
+//! Why βv, η, distribution and folding, and nothing more: `eval` is call-by-value, with errors
 //! (`DivisionError`, `TypeError`, ...) and unbounded `Rec`, so full β is
 //! unsound (`(\x. 0) (1/0)` fails; `0` doesn't). For a value `V` (a bound
 //! `Var`, `Lit`, `Abs`, `Rec`), `(\. M) V = M[0 := V]` is an observational
@@ -24,28 +24,12 @@
 //! term stays closed. An operator with no value on its literals (`div` and `mod` by zero, `div` of the least integer
 //! by -1) has no fold. The fold trusts `PrimOp::value`, the row's value function, which `eval` also runs (the gate does not);
 //! `jit/op_table_tests.rs` holds it to wasmtime and to the row's circuit on samples; the import test does not see it.
-//! The fourth step is η on a literal `Rec`: `\x1 .. xn. R x1 .. xn` and `R`
+//! The last step is η on a literal `Rec`: `\x1 .. xn. R x1 .. xn` and `R`
 //! (a `Rec` whose inner term has n leading binders, mentioning none of the xi)
 //! are closures made with no effect that bind the same n parameters and run
 //! the same body, so they are equal in every context. It is not a βv step, and
 //! the head must be a literal `Rec` (an `Abs` is never expanded, a `Var` may
 //! hold an `Int`).
-//! A table step contracts an instance of a law's lhs to the same instance of its rhs. A law (`Laws`) is a closed
-//! pair `(lam (x1 .. xk) l)` and `(lam (x1 .. xk) r)` over operators, the `k` variables and literals, and the step carries the
-//! `k` arguments. The check has four parts: the `Laws` holds that lhs, with one argument per binder; every argument
-//! occurs in the redex and is a value by βv's own test; the lhs instantiated at the arguments, outermost binder
-//! first, by the `beta` that replays βv, is the redex; and the contraction is the rhs instantiated the same way.
-//! There is no matcher here: a wrong guess of the arguments fails the third part. Arguments are values because a law
-//! may drop or reorder its operands (`(xor (xor x y) y)` is `x`), and dropping a compound operand would drop its
-//! error or its divergence. Unlike the other four kinds, this one does not hold in every context: the checker does
-//! not decide that `l` and `r` are equal, the `Laws` claims it (a gate's kernel check, for every 64-bit word, stands
-//! behind each pair), and a variable may hold a closure, where `(xor (xor x y) y)` answers `TypeError` and `x` the
-//! closure. So a table step keeps a term's answers where its arguments hold `Int`s. Every argument sits under an
-//! operator of the lhs body, so in a term `typing::well_typed` accepts, which never reaches `TypeError` on `Int`
-//! arguments (fuzzed, not proved: `typing.rs`'s header), each holds one wherever the redex is evaluated; the steps
-//! before it keep the term typed (`docs/proven.md`). The install path discharges this: nothing is installed, sampled or sent to the gate
-//! before `typing::well_typed` passes. A caller that ran code compiled under laws without that check would have no
-//! such claim.
 //! An install at `n` arguments claims one thing: for every `a1 .. an`, the code answers what
 //! `eval::apply_term(h, [a1 .. an])` answers. That is a claim about `h` applied to `n` numbers, not about `h` in every
 //! context, so the compiler's source is the call closed over its arguments, `applied(h, n) = \w1 .. wn. h w1 .. wn`
@@ -99,35 +83,6 @@ pub enum Kind {
     /// (`PrimOp::value`), to that literal; or an `If(Lit k, t, e)` to `t` if `k != 0`, else `e`. Every occurrence is
     /// rewritten in one pass, as for `BetaV`.
     Fold,
-    /// Contract the instance of the law `lhs` (a left side the `Laws` holds) at `args` to the law's rhs at the same
-    /// arguments: the redex is `lhs` applied to the arguments by βv's substitution, outermost binder first, and
-    /// every argument is a value that occurs in it. Every occurrence is rewritten in one pass, as for `BetaV`.
-    /// It keeps the term's answers where the arguments hold `Int`s (the header's table paragraph).
-    Table { lhs: Hash, args: TableArgs },
-}
-
-/// A table step's arguments, outermost binder first: one to three, the unused slots a fixed filler, so one argument
-/// list has one value.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct TableArgs {
-    len: u8,
-    slots: [Hash; 3],
-}
-
-impl TableArgs {
-    /// `None` unless there are one to three arguments.
-    pub fn new(args: &[Hash]) -> Option<TableArgs> {
-        if !(1..=3).contains(&args.len()) {
-            return None;
-        }
-        let mut slots = [Hash::from([0u8; 32]); 3];
-        slots[..args.len()].copy_from_slice(args);
-        Some(TableArgs { len: args.len() as u8, slots })
-    }
-
-    pub fn as_slice(&self) -> &[Hash] {
-        &self.slots[..usize::from(self.len)]
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -138,94 +93,9 @@ pub struct CheckError {
     pub reason: &'static str,
 }
 
-/// Laws a gate accepted: closed pairs `(lam (x1 .. xk) l, lam (x1 .. xk) r)` in a store of their own, in insertion
-/// order. A pair claims `l` and `r` are the same word whatever words the `k` variables hold. Nothing here proves
-/// that: `add_checked_law` checks the shape only, and its one caller outside tests is the gate, which adds a pair
-/// after the kernel has checked it (`scripts/check/law_adder_check.sh`). The scans are linear: a few dozen laws.
-#[derive(Default)]
-pub struct Laws {
-    store: TermStore,
-    /// Each law's two sides and its number of variables.
-    rules: Vec<(Hash, Hash, usize)>,
-}
-
-impl Laws {
-    /// `k`, the number of variables, and the two bodies under them, when the pair has the shape of a law, else why not. Each side is its leading
-    /// `Abs` binders (a `Rec` is not one) over a body. A law binds one to three variables (none is a closed operator
-    /// term, which is fold's work), the same number on both sides; its lhs body is an operator; both bodies hold only
-    /// operators, variables and literals; every variable is one of the `k`; and each of the `k` occurs in the lhs body.
-    pub fn law_shape(store: &TermStore, lhs: Hash, rhs: Hash) -> Result<(usize, Hash, Hash), &'static str> {
-        let peel = |mut t: Hash| {
-            let mut k = 0usize;
-            while let &Term::Abs(b) = store.resolve(t) {
-                k += 1;
-                t = b;
-            }
-            (k, t)
-        };
-        let ((k, l), (k_rhs, r)) = (peel(lhs), peel(rhs));
-        if !(1..=3).contains(&k) {
-            return Err("a law binds one to three variables");
-        }
-        if k_rhs != k {
-            return Err("the two sides bind different numbers of variables");
-        }
-        if !matches!(store.resolve(l), Term::Prim(..)) {
-            return Err("the lhs body is not an operator");
-        }
-        // Every distinct node of a body, the body first.
-        let nodes = |body: Hash| {
-            let (mut seen, mut stack, mut out) = (HashSet::new(), vec![body], Vec::new());
-            while let Some(t) = stack.pop() {
-                if seen.insert(t) {
-                    out.push(t);
-                    stack.extend(children(store.resolve(t)));
-                }
-            }
-            out
-        };
-        let (in_l, in_r) = (nodes(l), nodes(r));
-        let all = || in_l.iter().chain(&in_r).map(|&t| store.resolve(t));
-        if all().any(|t| !matches!(t, Term::Prim(..) | Term::Var(_) | Term::Lit(_))) {
-            return Err("a body holds a binder, an application or an if");
-        }
-        if all().any(|t| matches!(*t, Term::Var(i) if i as usize >= k)) {
-            return Err("a body has a variable no binder binds");
-        }
-        let used = |i: usize| in_l.iter().any(|&t| matches!(*store.resolve(t), Term::Var(j) if j as usize == i));
-        if !(0..k).all(used) {
-            return Err("a binder does not occur in the lhs body");
-        }
-        Ok((k, l, r))
-    }
-
-    /// Copies the pair in when `law_shape` accepts it; `Ok` and nothing added when the same pair is held already; an
-    /// lhs held with another rhs is refused. The caller answers for the pair being true.
-    pub fn add_checked_law(&mut self, store: &TermStore, lhs: Hash, rhs: Hash) -> Result<(), &'static str> {
-        let (k, ..) = Self::law_shape(store, lhs, rhs)?;
-        if let Some(&(_, held, _)) = self.rules.iter().find(|&&(l, ..)| l == lhs) {
-            return if held == rhs { Ok(()) } else { Err("the lhs is held with another rhs") };
-        }
-        let mut memo = HashMap::new();
-        let (lhs, rhs) = (copy(store, &mut self.store, lhs, &mut memo), copy(store, &mut self.store, rhs, &mut memo));
-        self.rules.push((lhs, rhs, k));
-        Ok(())
-    }
-
-    /// The pairs `(lhs, rhs)`, in insertion order; their terms are in `store`.
-    pub fn iter(&self) -> impl Iterator<Item = (Hash, Hash)> + '_ {
-        self.rules.iter().map(|&(l, r, _)| (l, r))
-    }
-
-    /// The store that holds every law's two sides.
-    pub fn store(&self) -> &TermStore {
-        &self.store
-    }
-}
-
 /// Accepts iff replaying `trace` from `h` (resolved in `store`) is valid at
-/// every step and ends at `claimed`. A table step is replayed against `laws`; with none, no table step is valid.
-pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash, laws: &Laws) -> Result<(), CheckError> {
+/// every step and ends at `claimed`.
+pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash) -> Result<(), CheckError> {
     let fail = |step, reason| Err(CheckError { step, reason });
     if trace.len() > MAX_STEPS {
         return fail(trace.len(), "trace longer than MAX_STEPS");
@@ -253,7 +123,6 @@ pub fn check(store: &TermStore, h: Hash, trace: &[Step], claimed: Hash, laws: &L
             Kind::Eta => eta(&mut s, redex),
             Kind::Dist => dist(&mut s, redex),
             Kind::Fold => fold(&mut s, redex),
-            Kind::Table { lhs, args } => table(&mut s, laws, redex, lhs, args.as_slice()),
         };
         let contracted = match contracted {
             Ok(r) => r,
@@ -279,47 +148,10 @@ fn beta_v(s: &mut TermStore, redex: Hash) -> Result<Hash, &'static str> {
     let &Term::Abs(body) = s.resolve(f) else {
         return Err("redex head is not a lambda");
     };
-    if !is_value(s, a) {
+    if !matches!(s.resolve(a), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_)) {
         return Err("redex argument is not a value");
     }
     Ok(beta(s, body, a))
-}
-
-/// A value: a `Var` (bound, since the source is closed), a `Lit`, an `Abs` or a `Rec`.
-fn is_value(s: &TermStore, t: Hash) -> bool {
-    matches!(s.resolve(t), Term::Var(_) | Term::Lit(_) | Term::Abs(_) | Term::Rec(_))
-}
-
-/// The table contraction of `redex`, the law `lhs` at `args`, to the law's rhs at `args`, or why it is not one. An
-/// argument is looked for in the redex before it is resolved: a trace is untrusted, and `TermStore::resolve` panics
-/// on a hash its store does not hold.
-fn table(s: &mut TermStore, laws: &Laws, redex: Hash, lhs: Hash, args: &[Hash]) -> Result<Hash, &'static str> {
-    let Some(&(_, rhs, k)) = laws.rules.iter().find(|&&(l, ..)| l == lhs) else {
-        return Err("the laws hold no such lhs");
-    };
-    if args.len() != k {
-        return Err("argument count differs from the law's binders");
-    }
-    for &a in args {
-        if !occurs(s, redex, a) {
-            return Err("a table argument does not occur in the redex");
-        }
-        if !is_value(s, a) {
-            return Err("a table argument is not a value");
-        }
-    }
-    let mut memo = HashMap::new();
-    let (mut l, mut r) = (copy(&laws.store, s, lhs, &mut memo), copy(&laws.store, s, rhs, &mut memo));
-    for &a in args {
-        let (&Term::Abs(l_body), &Term::Abs(r_body)) = (s.resolve(l), s.resolve(r)) else {
-            return Err("a law's side has fewer binders than the step has arguments");
-        };
-        (l, r) = (beta(s, l_body, a), beta(s, r_body, a));
-    }
-    if l != redex {
-        return Err("the law's lhs at these arguments is not the redex");
-    }
-    Ok(r)
 }
 
 /// The distribution of `App(If(c, t, e), a)` to `If(c, App(t, a), App(e, a))`, or why `redex` is not that shape.

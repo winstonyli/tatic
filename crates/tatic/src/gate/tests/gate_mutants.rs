@@ -301,7 +301,7 @@ fn no_loop_spike_controls_are_rejected() {
 /// The census term `i` as the gate sees it; `None` when it does not compile.
 fn census_subject(i: usize) -> Option<(TermStore, Hash, CompiledFragment)> {
     let (_, s, h) = census().swap_remove(i);
-    let c = compile_specialised(&s, h, crate::jit::shape::peel(&s, h).map_or(0, |p| p.0), &crate::verify::spec_check::Laws::default())?;
+    let c = compile_specialised(&s, h, crate::jit::shape::peel(&s, h).map_or(0, |p| p.0))?;
     Some((c.term.0, c.term.1, c.frag))
 }
 

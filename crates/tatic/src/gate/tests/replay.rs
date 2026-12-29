@@ -35,10 +35,10 @@ fn replay(text: &str, want: &str, budget: u64, pipeline: bool) -> (String, Strin
             let compiled = if pipeline {
                 let n = crate::jit::shape::peel(&s, h).map_or(0, |p| p.0);
                 let (applied_s, applied_h) = crate::verify::spec_check::applied(&s, h, n).expect("a closed term");
-                let sp = crate::jit::specialise::specialise(&applied_s, applied_h, &crate::verify::spec_check::Laws::default());
+                let sp = crate::jit::specialise::specialise(&applied_s, applied_h);
                 let tree = if sp.trace.is_empty() { 0 } else { crate::jit::compile::tree_size(&sp.store, sp.term) };
                 let steps = sp.trace.len();
-                compile_specialised_why(&s, h, n, &crate::verify::spec_check::Laws::default()).map(|c| {
+                compile_specialised_why(&s, h, n).map(|c| {
                     let form = if c.term.1 == applied_h { "source" } else { "specialised" };
                     tail = format!("\t{form}\t{tree}\t{steps}");
                     (c.term.0, c.term.1, c.frag)
@@ -96,7 +96,7 @@ fn a_pipeline_replay_gates_the_term_the_pipeline_installs() {
     let (verdict, why, work, bytes, tail) = replay(&text, &hex, MAX_GATE_WORK, true);
     assert_eq!((verdict.as_str(), why.as_str()), ("Accepted", ""));
     assert!(tail.starts_with("\tspecialised\t") && tail != "\tspecialised\t0", "{tail:?}");
-    let steps = crate::jit::specialise::specialise(&s, h, &crate::verify::spec_check::Laws::default()).trace.len();
+    let steps = crate::jit::specialise::specialise(&s, h).trace.len();
     assert_eq!(tail.split('\t').count(), 4, "form, tree and trace length: {tail:?}");
     assert_eq!(tail.rsplit('\t').next(), Some(steps.to_string().as_str()), "{tail:?}");
     assert!(work > 0 && bytes > 0, "work {work}, bytes {bytes}");

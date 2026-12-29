@@ -245,7 +245,7 @@ fn outcome(src: &str) -> String {
     let h = crate::lang::syntax::parse(&mut s, src).unwrap_or_else(|e| panic!("{src}: {e:?}"));
     // The count the call passes: the least the term is typed at (every family term is typed at one).
     let n = (0..=6).find(|&n| crate::verify::typing::well_typed(&s, h, n).is_some()).unwrap_or_else(|| panic!("{src}: typed at no count"));
-    let answer = match crate::jit::compile::compile_specialised_why(&s, h, n, &crate::verify::spec_check::Laws::default()) {
+    let answer = match crate::jit::compile::compile_specialised_why(&s, h, n) {
         Err(why) => format!("declined {why:?}"),
         Ok(c) => {
             assert_eq!(c.frag.arity, n, "{src}: compiled at another count than its call's");
