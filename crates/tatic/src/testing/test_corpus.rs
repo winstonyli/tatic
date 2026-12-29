@@ -89,8 +89,9 @@ pub(crate) fn inconsistent_arity_runtime_chosen_instance(s: &mut TermStore) -> H
     source(s, "(lam (pick) (let (f (if (lt 0 pick) (lam (a b) (add a b)) (lam (a b) (sub a b)))) (if (lt 0 pick) (f 1 2) (let (h (f 1)) (h 2)))))")
 }
 
-/// `twice_inc_5` with the 5 read from a parameter, so no fold reduces it to a literal: the specialised module keeps
-/// `inc` as a callee (Goal 2's call target).
+/// `twice_inc_5` with the 5 read from a parameter, so no fold reduces it to a literal. Its callee uses its parameter
+/// once and first, so the specialiser substitutes the inner call and the module is one function; the term with a kept
+/// callee (Goal 2's call target) is `twice_double_n`.
 pub(crate) fn twice_inc_n(s: &mut TermStore) -> Hash {
     source(s, "(lam (n) ((let (f (lam (y) (add y 1))) (lam (x) (f (f x)))) n))")
 }

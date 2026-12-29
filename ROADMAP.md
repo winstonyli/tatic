@@ -42,8 +42,8 @@ and findings, is in this file's history: `git show 62cdcc4:ROADMAP.md`. Goal 3 i
 serves goal 1 or 2.
 
 - v0.18 **Step goes, first uses substituted** - The class table step and what only it used are deleted, and the
-  specialiser writes an operator argument in place of the parameter that binds it wherever the checker can show the
-  answers the same in every context, decided by a workload of compositions of the 25 Hacker's Delight routines of
+  specialiser writes an operator argument in place of the parameter that binds it where that parameter is used once and
+  reached first, a step the checker accepts in every context, decided by a workload of compositions of the 25 Hacker's Delight routines of
   `docs/corpora/hd-own/cases.txt`.
     - Done when: the step and what only it uses are deleted, each of the 275 compositions whose parameter is used
       once compiles to one function and installs on the gate's `Accepted`, and the finding says why.

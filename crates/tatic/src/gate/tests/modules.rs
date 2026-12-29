@@ -260,8 +260,9 @@ fn case_13_controls_are_rejected() {
 }
 
 /// A callee narrower than the module's width (D2) reading a padding slot: `local.get 1` in a one-parameter callee. Slot 1
-/// is a scratch slot of the callee now (`Entry::locals`), wasm's 0 in a loopless record, which the walk meets as `0 + 1`
-/// against the source's `x + x` (the parameter is used twice, so the specialiser keeps the callee).
+/// is a scratch slot of the callee now (`Entry::locals`), wasm's 0 in a loopless record, which the walk meets as `x + 0`
+/// against the source's `x + x` (the parameter is used twice, so the specialiser keeps the callee). The mutant is the
+/// callee's own code with one of its two reads moved to slot 1, and nothing else changed.
 #[test]
 fn a_padding_slot_read_is_rejected() {
     let b: Build = src("(lam (a b) (let (x (add a b)) (add x x)))");
@@ -269,7 +270,8 @@ fn a_padding_slot_read_is_rejected() {
     let f = subject().2;
     assert_eq!(f.records()[0].unwrap().width, 1, "the callee is narrower than the entry");
     assert_eq!(f.entry().width, 2);
-    let code = vec![Ins::get(1), Ins::konst(1), Ins::row("add")];
+    assert_eq!(f.records()[0].unwrap().code, vec![Ins::get(0), Ins::get(0), Ins::row("add")], "the callee's own code");
+    let code = vec![Ins::get(0), Ins::get(1), Ins::row("add")];
     check_frag("a callee reading local.get 1", &subject, with_record(f, 0, |e| Entry { code, ..e }), Layer::Walk);
 }
 
@@ -305,15 +307,16 @@ fn a_local_get_just_inside_width_plus_code_is_not_a_shape_error() {
     });
 }
 
-/// The kernel negative for a call term: twice_inc_n's proof is not a proof of let_bound_factorial_10's statement, nor
+/// The kernel negative for a call term: twice_double_n's proof is not a proof of let_bound_factorial_10's statement, nor
 /// the reverse (each is a proof of its own).
 #[test]
 fn a_call_terms_proof_does_not_prove_another_statement() {
-    let ((s1, h1, f1), (s2, h2, f2)) = (compiled(&tc::twice_inc_n), compiled(&tc::let_bound_factorial_10));
+    let ((s1, h1, f1), (s2, h2, f2)) = (compiled(&tc::twice_double_n), compiled(&tc::let_bound_factorial_10));
+    assert_eq!(f1.records().iter().flatten().count(), 2, "twice_double_n keeps its callee");
     big(move || {
         scoped(|| {
             let table = tatic_wasm::wasm::table();
-            let (stmt1, proof1) = build(table, &s1, h1, &f1).expect("twice_inc_n builds");
+            let (stmt1, proof1) = build(table, &s1, h1, &f1).expect("twice_double_n builds");
             let (stmt2, proof2) = build(table, &s2, h2, &f2).expect("let_bound_factorial_10 builds");
             let (proof1, proof2) = (proof1.expect("a proof"), proof2.expect("a proof"));
             assert!(holds(&proof1, &stmt1).is_ok() && holds(&proof2, &stmt2).is_ok());

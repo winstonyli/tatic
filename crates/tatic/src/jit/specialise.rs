@@ -7,7 +7,8 @@
 //! result to be sound: a wrong step is rejected by the checker, which uses
 //! its own substitution. It only has to be right for the result to be
 //! fast. The βv policy is in the spec's "Specialiser policy"
-//! (`docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`), the
+//! (`docs/superpowers/specs/2026-09-24-closure-specialisation-design.md`) and, for an operator argument, in
+//! `reducible`'s comment below, the
 //! distribute walk in `docs/superpowers/specs/2026-12-11-distribute-step-design.md`, the fold step in
 //! `docs/superpowers/specs/2026-12-11-fold-step-design.md`.
 

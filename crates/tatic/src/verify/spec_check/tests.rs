@@ -243,6 +243,8 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
     // unmutated trace against the claim, which is true by
     // construction and so could never fail).
     let mut tolerated = [0usize; 6];
+    // the spines of kind 6 that put an operator argument under a `div`
+    let mut partial_spines = 0usize;
     for (name, s, h) in crate::support::samples::corpus() {
         let sp = crate::jit::specialise::specialise(&s, h);
         if sp.trace.is_empty() {
@@ -333,6 +335,7 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
                     let mut partial = args.clone();
                     partial[j] = scratch.prim(op("div"), args[j], args[j]);
                     spines.push(partial);
+                    partial_spines += 1;
                 }
             }
             for spine in spines {
@@ -356,6 +359,7 @@ fn every_mutated_certificate_is_rejected_unless_it_really_replays_to_its_claim()
     }
     eprintln!("mutation counts: {counts:?}, tolerated: {tolerated:?}");
     assert!(counts.iter().all(|&c| c > 0), "every mutation kind must run at least once: {counts:?}");
+    assert!(partial_spines > 0, "no corpus trace holds a step with an operator argument");
 }
 
 fn one_eta(s: &TermStore, h: Hash, redex: Hash, claimed: Hash) -> Result<(), CheckError> {
@@ -742,6 +746,8 @@ fn spine_steps() {
         ("(lam (x y) ((lam (t) (add (and x y) t)) (add x 1)))", "(lam (x y) (add (and x y) (add x 1)))"),
         // a call's head a lambda that holds the parameter: the argument is reached first
         ("(lam (x) ((lam (t) ((lam (y) t) t)) (add x 1)))", "(lam (x) ((lam (y) (add x 1)) (add x 1)))"),
+        // two trees whose parameters are used in the other order: each is reached first, past the other
+        ("(lam (x y) ((lam (a b) (sub b a)) (add x 1) (add y 1)))", "(lam (x y) (sub (add y 1) (add x 1)))"),
         // a call's head a tree: `NotAFunction` comes after the argument
         ("(lam (x) ((lam (t) ((add x 2) t)) (add x 1)))", "(lam (x) ((add x 2) (add x 1)))"),
     ];
@@ -762,6 +768,8 @@ fn spine_steps() {
         "(lam (x y) ((lam (t) (add t 1)) (add 1 (mod x y))))",
         // fewer arguments than binders: the parameter is under the binder left
         "(lam (x) ((lam (t u) (add t u)) (add x 1)))",
+        // first used under a lambda that is not applied
+        "(lam (x) ((lam (t) (lam (y) t)) (add x 1)))",
         // first used after a call
         "(lam (x) ((lam (g) ((lam (t) (add (g x) t)) (add x 1))) (lam (y) y)))",
         // first used after a division
