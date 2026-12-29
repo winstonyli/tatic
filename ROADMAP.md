@@ -32,7 +32,8 @@ Goals 1 and 2 meet in compiled hot transformations with learned compilations. Th
 rules find no work in the JIT's programs (`PARKED.md`, "Compile hot transformations", with its trigger; results in
 `docs/tier-cycle/`, "Other ways to join the JIT and the loop"). v0.16 was the first half of that trigger (the
 operators and a named workload); v0.17 put the one learned part that measured a gain, the class table, to work
-on that workload, in tests only; v0.18 below decides whether that step ships or goes.
+on that workload, in tests only; v0.18 below deletes that step, which fired on 13 of 1,075 compositions of the
+workload, and has the specialiser substitute an operator argument used once and first, which needs no law.
 
 ## Milestones
 
@@ -40,12 +41,17 @@ Finished milestones are the tag messages (`git tag -n99`). What showed each of v
 and findings, is in this file's history: `git show 62cdcc4:ROADMAP.md`. Goal 3 is held (above), so the next milestone
 serves goal 1 or 2.
 
-- v0.18 **Step ships or goes** - The class table step either runs in the shipped engine, its laws proved by a laws
-  crate, or is deleted, decided by a workload of compositions of the 25 Hacker's Delight routines of
+- v0.18 **Step goes, first uses substituted** - The class table step and what only it used are deleted, and the
+  specialiser writes an operator argument in place of the parameter that binds it wherever the checker can show the
+  answers the same in every context, decided by a workload of compositions of the 25 Hacker's Delight routines of
   `docs/corpora/hd-own/cases.txt`.
-    - Done when: the compositions on which an accepted law fires across the seam of two routines are counted and
-      recorded, and then either the shipped engine fills a `Laws` and takes the step, with each composition still
-      installing on the gate's `Accepted`, or the step and what only it uses are deleted and the finding says why.
+    - Done when: the step and what only it uses are deleted, each of the 275 compositions whose parameter is used
+      once compiles to one function and installs on the gate's `Accepted`, and the finding says why.
+    - Met 2026-12-28, not tagged: the 275 are one function each (4,247 to 3,347 module instructions), and all 1,075
+      compositions install and answer as `eval` (`docs/tier-cycle/`, "An operator argument used once and first is
+      substituted, and the table step is deleted (2026-12-28)").
+    - The milestone was first named "Step ships or goes" (ship the step with a laws crate, or delete it, by a count
+      of the compositions an accepted law fires on); the count and the decision are the two bullets below.
     - Chosen 2026-12-28, when v0.17 was tagged, over three candidates left from 2026-12-26 (a test that mines an
       operator, the gate's own proofs as the consumer of learned laws, a nested `rec`'s own name as a value:
       `docs/tier-cycle/`, "Status against the goals and the vision (2026-12-26)", "The milestone after v0.15"). v0.17
@@ -57,5 +63,5 @@ serves goal 1 or 2.
       with the argument substituted (`docs/tier-cycle/`, "The table step on compositions of the routines
       (2026-12-28)"). The 368 rest on laws mined from the same compositions: laws mined on other compositions keep 4%
       to 27% of the fall, and substituting an operator argument needs the checker's value rule changed
-      (`docs/tier-cycle/`, "What the table step adds on compositions, apart from substitution (2026-12-28)"). Ship or
-      delete is not decided.
+      (`docs/tier-cycle/`, "What the table step adds on compositions, apart from substitution (2026-12-28)"). Decided
+      2026-12-28: delete the step and substitute an operator argument used once and first.

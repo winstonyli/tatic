@@ -178,11 +178,14 @@ one or a hotness-tiered re-gate is parked (`PARKED.md`, "A gate budget of 2^25")
 The engine installs `h` for calls of `n` arguments and compiles `applied(h, n)` (`verify/spec_check.rs#applied`:
 `\w1 .. wn. h w1 .. wn`, `h` closed), or a rewrite of it, never `h` itself. The HM gate asks `well_typed(h, n)`, that
 `h : Int^n -> Int`, and then `applied(h, n)` has that type: each `wi` is an `Int` by its binder, and `h w1 .. wn` applies
-`h` to `n` of them. The rewrites after it are the sections below's, and the βv step, `(lam t) v` becoming `t[v/0]` for a
-value `v` (a bound variable, a literal, a lambda or a `Rec`), which contracts the entry's own redexes. It keeps the type: a
-copy of `v` keeps the constraints its source met there; where `t` does not use its parameter, `v` is dropped and its own
-constraints go with it (a subset of solvable constraints is solvable); a condition the substitution makes constant types
-only the taken arm (`verify/typing.rs#infer`'s rule for a literal condition). The converse does not hold and is not needed.
+`h` to `n` of them. The rewrites after it are the sections below's, and the βv step, which contracts the entry's own redexes: a spine
+`(lam (x1 .. xm) t) a1 .. am` becomes `t` with each `ai` in place of `xi`, for `ai` a value (a bound variable, a
+literal, a lambda or a `Rec`) or an operator tree whose parameter `t` reaches first (`verify/spec_check.rs`'s header
+has that rule, and why it keeps answers with no typing premise). It keeps the type: a copy of an argument keeps the
+constraints its source met there, and a tree is an `Int` wherever it stands; where `t` does not use a parameter, its
+value is dropped and its own constraints go with it (a subset of solvable constraints is solvable; a tree is never
+dropped, since its parameter is used); a condition the substitution makes constant types only the taken arm
+(`verify/typing.rs#infer`'s rule for a literal condition). The converse does not hold and is not needed.
 
 `jit/specialise/tests.rs#the_applied_term_of_an_entry_is_typed_whenever_the_entry_is` runs `well_typed` at 2 on two
 entries that answer a function, on each entry's applied term and on that term specialised.

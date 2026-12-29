@@ -516,7 +516,8 @@ fn specialisation_is_checked_and_preserves_meaning_on_random_terms() {
                 *a = SAMPLE_VALUES[rng.below(SAMPLE_VALUES.len() as u32) as usize];
             }
             let interpreted = eval::apply_term(&s, h, &args);
-            // Exact equality, including which error: βv moves only values, which have no effects, and a distribute
+            // Exact equality, including which error: βv moves values, which have no effects, and an operator tree only to
+            // the first thing its body evaluates (`spec_check.rs`'s header), and a distribute
             // step keeps `eval`'s order (the condition, the arm, then the argument once), so neither can reorder or
             // remove an error, and a fold step replaces an operator that has a value on two literals by it, or an `if`
             // on a literal by the arm `eval` takes.

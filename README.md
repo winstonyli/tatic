@@ -11,7 +11,7 @@ identical transformations anywhere share one cache entry per call count (the arg
 a given term tries to compile it to WebAssembly and JIT it via `wasmtime`
 (Cranelift); every later call for that same content hash at the same count skips straight to
 the compiled, native-speed path. The compile step is
-`compile::compile_specialised`, which compiles the call (the term closed over its arguments, `spec_check::applied`): it first βv-reduces known closures and distributes a call headed by an
+`compile::compile_specialised`, which compiles the call (the term closed over its arguments, `spec_check::applied`): it first βv-reduces known closures, writes an operator argument in place of a parameter used once and first, and distributes a call headed by an
 `if` into its arms, and folds an operator on two literals and an `if` on a literal
 (`specialise.rs`, untrusted) and has an independent checker replay every
 step (`spec_check.rs`), and when the checker accepts and the reduced `h'`

@@ -1,0 +1,1077 @@
+# The 1,075 compositions of the 25 routines through the engine with a first-used operator argument substituted (run 2026-12-28-v18-compositions, commit b143b394 plus the test). COMP: F, argument position, G, module functions, module instructions, installed and equal to eval.
+COMP	isolate lowest 1	0	isolate lowest 1	2	11	true
+COMP	isolate lowest 1	0	clear lowest 1	2	11	true
+COMP	isolate lowest 1	0	mask trailing 0s	2	13	true
+COMP	isolate lowest 1	0	mask through lowest 1	2	11	true
+COMP	isolate lowest 1	0	propagate lowest 1 right	2	11	true
+COMP	isolate lowest 1	0	set lowest 0	2	11	true
+COMP	isolate lowest 1	0	isolate lowest 0	2	13	true
+COMP	isolate lowest 1	0	clear trailing 1s	2	11	true
+COMP	isolate lowest 1	0	floor average	2	15	true
+COMP	isolate lowest 1	0	ceiling average	2	15	true
+COMP	isolate lowest 1	0	min via lt mask	2	17	true
+COMP	isolate lowest 1	0	max via lt mask	2	17	true
+COMP	isolate lowest 1	0	add via xor/and	2	15	true
+COMP	isolate lowest 1	0	add via or/and	2	13	true
+COMP	isolate lowest 1	0	sub via and/not	2	17	true
+COMP	isolate lowest 1	0	xor via or-and	2	13	true
+COMP	isolate lowest 1	0	and via add-or	2	13	true
+COMP	isolate lowest 1	0	negate via not+1	2	11	true
+COMP	isolate lowest 1	0	not via sub	2	9	true
+COMP	isolate lowest 1	0	or via add	2	13	true
+COMP	isolate lowest 1	0	or via de Morgan	2	15	true
+COMP	isolate lowest 1	0	bit select	2	13	true
+COMP	isolate lowest 1	0	majority	2	17	true
+COMP	isolate lowest 1	0	swap-xor leftover	2	11	true
+COMP	isolate lowest 1	0	3-way add	2	11	true
+COMP	clear lowest 1	0	isolate lowest 1	2	11	true
+COMP	clear lowest 1	0	clear lowest 1	2	11	true
+COMP	clear lowest 1	0	mask trailing 0s	2	13	true
+COMP	clear lowest 1	0	mask through lowest 1	2	11	true
+COMP	clear lowest 1	0	propagate lowest 1 right	2	11	true
+COMP	clear lowest 1	0	set lowest 0	2	11	true
+COMP	clear lowest 1	0	isolate lowest 0	2	13	true
+COMP	clear lowest 1	0	clear trailing 1s	2	11	true
+COMP	clear lowest 1	0	floor average	2	15	true
+COMP	clear lowest 1	0	ceiling average	2	15	true
+COMP	clear lowest 1	0	min via lt mask	2	17	true
+COMP	clear lowest 1	0	max via lt mask	2	17	true
+COMP	clear lowest 1	0	add via xor/and	2	15	true
+COMP	clear lowest 1	0	add via or/and	2	13	true
+COMP	clear lowest 1	0	sub via and/not	2	17	true
+COMP	clear lowest 1	0	xor via or-and	2	13	true
+COMP	clear lowest 1	0	and via add-or	2	13	true
+COMP	clear lowest 1	0	negate via not+1	2	11	true
+COMP	clear lowest 1	0	not via sub	2	9	true
+COMP	clear lowest 1	0	or via add	2	13	true
+COMP	clear lowest 1	0	or via de Morgan	2	15	true
+COMP	clear lowest 1	0	bit select	2	13	true
+COMP	clear lowest 1	0	majority	2	17	true
+COMP	clear lowest 1	0	swap-xor leftover	2	11	true
+COMP	clear lowest 1	0	3-way add	2	11	true
+COMP	mask trailing 0s	0	isolate lowest 1	2	13	true
+COMP	mask trailing 0s	0	clear lowest 1	2	13	true
+COMP	mask trailing 0s	0	mask trailing 0s	2	15	true
+COMP	mask trailing 0s	0	mask through lowest 1	2	13	true
+COMP	mask trailing 0s	0	propagate lowest 1 right	2	13	true
+COMP	mask trailing 0s	0	set lowest 0	2	13	true
+COMP	mask trailing 0s	0	isolate lowest 0	2	15	true
+COMP	mask trailing 0s	0	clear trailing 1s	2	13	true
+COMP	mask trailing 0s	0	floor average	2	17	true
+COMP	mask trailing 0s	0	ceiling average	2	17	true
+COMP	mask trailing 0s	0	min via lt mask	2	19	true
+COMP	mask trailing 0s	0	max via lt mask	2	19	true
+COMP	mask trailing 0s	0	add via xor/and	2	17	true
+COMP	mask trailing 0s	0	add via or/and	2	15	true
+COMP	mask trailing 0s	0	sub via and/not	2	19	true
+COMP	mask trailing 0s	0	xor via or-and	2	15	true
+COMP	mask trailing 0s	0	and via add-or	2	15	true
+COMP	mask trailing 0s	0	negate via not+1	2	13	true
+COMP	mask trailing 0s	0	not via sub	2	11	true
+COMP	mask trailing 0s	0	or via add	2	15	true
+COMP	mask trailing 0s	0	or via de Morgan	2	17	true
+COMP	mask trailing 0s	0	bit select	2	15	true
+COMP	mask trailing 0s	0	majority	2	19	true
+COMP	mask trailing 0s	0	swap-xor leftover	2	13	true
+COMP	mask trailing 0s	0	3-way add	2	13	true
+COMP	mask through lowest 1	0	isolate lowest 1	2	11	true
+COMP	mask through lowest 1	0	clear lowest 1	2	11	true
+COMP	mask through lowest 1	0	mask trailing 0s	2	13	true
+COMP	mask through lowest 1	0	mask through lowest 1	2	11	true
+COMP	mask through lowest 1	0	propagate lowest 1 right	2	11	true
+COMP	mask through lowest 1	0	set lowest 0	2	11	true
+COMP	mask through lowest 1	0	isolate lowest 0	2	13	true
+COMP	mask through lowest 1	0	clear trailing 1s	2	11	true
+COMP	mask through lowest 1	0	floor average	2	15	true
+COMP	mask through lowest 1	0	ceiling average	2	15	true
+COMP	mask through lowest 1	0	min via lt mask	2	17	true
+COMP	mask through lowest 1	0	max via lt mask	2	17	true
+COMP	mask through lowest 1	0	add via xor/and	2	15	true
+COMP	mask through lowest 1	0	add via or/and	2	13	true
+COMP	mask through lowest 1	0	sub via and/not	2	17	true
+COMP	mask through lowest 1	0	xor via or-and	2	13	true
+COMP	mask through lowest 1	0	and via add-or	2	13	true
+COMP	mask through lowest 1	0	negate via not+1	2	11	true
+COMP	mask through lowest 1	0	not via sub	2	9	true
+COMP	mask through lowest 1	0	or via add	2	13	true
+COMP	mask through lowest 1	0	or via de Morgan	2	15	true
+COMP	mask through lowest 1	0	bit select	2	13	true
+COMP	mask through lowest 1	0	majority	2	17	true
+COMP	mask through lowest 1	0	swap-xor leftover	2	11	true
+COMP	mask through lowest 1	0	3-way add	2	11	true
+COMP	propagate lowest 1 right	0	isolate lowest 1	2	11	true
+COMP	propagate lowest 1 right	0	clear lowest 1	2	11	true
+COMP	propagate lowest 1 right	0	mask trailing 0s	2	13	true
+COMP	propagate lowest 1 right	0	mask through lowest 1	2	11	true
+COMP	propagate lowest 1 right	0	propagate lowest 1 right	2	11	true
+COMP	propagate lowest 1 right	0	set lowest 0	2	11	true
+COMP	propagate lowest 1 right	0	isolate lowest 0	2	13	true
+COMP	propagate lowest 1 right	0	clear trailing 1s	2	11	true
+COMP	propagate lowest 1 right	0	floor average	2	15	true
+COMP	propagate lowest 1 right	0	ceiling average	2	15	true
+COMP	propagate lowest 1 right	0	min via lt mask	2	17	true
+COMP	propagate lowest 1 right	0	max via lt mask	2	17	true
+COMP	propagate lowest 1 right	0	add via xor/and	2	15	true
+COMP	propagate lowest 1 right	0	add via or/and	2	13	true
+COMP	propagate lowest 1 right	0	sub via and/not	2	17	true
+COMP	propagate lowest 1 right	0	xor via or-and	2	13	true
+COMP	propagate lowest 1 right	0	and via add-or	2	13	true
+COMP	propagate lowest 1 right	0	negate via not+1	2	11	true
+COMP	propagate lowest 1 right	0	not via sub	2	9	true
+COMP	propagate lowest 1 right	0	or via add	2	13	true
+COMP	propagate lowest 1 right	0	or via de Morgan	2	15	true
+COMP	propagate lowest 1 right	0	bit select	2	13	true
+COMP	propagate lowest 1 right	0	majority	2	17	true
+COMP	propagate lowest 1 right	0	swap-xor leftover	2	11	true
+COMP	propagate lowest 1 right	0	3-way add	2	11	true
+COMP	set lowest 0	0	isolate lowest 1	2	11	true
+COMP	set lowest 0	0	clear lowest 1	2	11	true
+COMP	set lowest 0	0	mask trailing 0s	2	13	true
+COMP	set lowest 0	0	mask through lowest 1	2	11	true
+COMP	set lowest 0	0	propagate lowest 1 right	2	11	true
+COMP	set lowest 0	0	set lowest 0	2	11	true
+COMP	set lowest 0	0	isolate lowest 0	2	13	true
+COMP	set lowest 0	0	clear trailing 1s	2	11	true
+COMP	set lowest 0	0	floor average	2	15	true
+COMP	set lowest 0	0	ceiling average	2	15	true
+COMP	set lowest 0	0	min via lt mask	2	17	true
+COMP	set lowest 0	0	max via lt mask	2	17	true
+COMP	set lowest 0	0	add via xor/and	2	15	true
+COMP	set lowest 0	0	add via or/and	2	13	true
+COMP	set lowest 0	0	sub via and/not	2	17	true
+COMP	set lowest 0	0	xor via or-and	2	13	true
+COMP	set lowest 0	0	and via add-or	2	13	true
+COMP	set lowest 0	0	negate via not+1	2	11	true
+COMP	set lowest 0	0	not via sub	2	9	true
+COMP	set lowest 0	0	or via add	2	13	true
+COMP	set lowest 0	0	or via de Morgan	2	15	true
+COMP	set lowest 0	0	bit select	2	13	true
+COMP	set lowest 0	0	majority	2	17	true
+COMP	set lowest 0	0	swap-xor leftover	2	11	true
+COMP	set lowest 0	0	3-way add	2	11	true
+COMP	isolate lowest 0	0	isolate lowest 1	2	13	true
+COMP	isolate lowest 0	0	clear lowest 1	2	13	true
+COMP	isolate lowest 0	0	mask trailing 0s	2	15	true
+COMP	isolate lowest 0	0	mask through lowest 1	2	13	true
+COMP	isolate lowest 0	0	propagate lowest 1 right	2	13	true
+COMP	isolate lowest 0	0	set lowest 0	2	13	true
+COMP	isolate lowest 0	0	isolate lowest 0	2	15	true
+COMP	isolate lowest 0	0	clear trailing 1s	2	13	true
+COMP	isolate lowest 0	0	floor average	2	17	true
+COMP	isolate lowest 0	0	ceiling average	2	17	true
+COMP	isolate lowest 0	0	min via lt mask	2	19	true
+COMP	isolate lowest 0	0	max via lt mask	2	19	true
+COMP	isolate lowest 0	0	add via xor/and	2	17	true
+COMP	isolate lowest 0	0	add via or/and	2	15	true
+COMP	isolate lowest 0	0	sub via and/not	2	19	true
+COMP	isolate lowest 0	0	xor via or-and	2	15	true
+COMP	isolate lowest 0	0	and via add-or	2	15	true
+COMP	isolate lowest 0	0	negate via not+1	2	13	true
+COMP	isolate lowest 0	0	not via sub	2	11	true
+COMP	isolate lowest 0	0	or via add	2	15	true
+COMP	isolate lowest 0	0	or via de Morgan	2	17	true
+COMP	isolate lowest 0	0	bit select	2	15	true
+COMP	isolate lowest 0	0	majority	2	19	true
+COMP	isolate lowest 0	0	swap-xor leftover	2	13	true
+COMP	isolate lowest 0	0	3-way add	2	13	true
+COMP	clear trailing 1s	0	isolate lowest 1	2	11	true
+COMP	clear trailing 1s	0	clear lowest 1	2	11	true
+COMP	clear trailing 1s	0	mask trailing 0s	2	13	true
+COMP	clear trailing 1s	0	mask through lowest 1	2	11	true
+COMP	clear trailing 1s	0	propagate lowest 1 right	2	11	true
+COMP	clear trailing 1s	0	set lowest 0	2	11	true
+COMP	clear trailing 1s	0	isolate lowest 0	2	13	true
+COMP	clear trailing 1s	0	clear trailing 1s	2	11	true
+COMP	clear trailing 1s	0	floor average	2	15	true
+COMP	clear trailing 1s	0	ceiling average	2	15	true
+COMP	clear trailing 1s	0	min via lt mask	2	17	true
+COMP	clear trailing 1s	0	max via lt mask	2	17	true
+COMP	clear trailing 1s	0	add via xor/and	2	15	true
+COMP	clear trailing 1s	0	add via or/and	2	13	true
+COMP	clear trailing 1s	0	sub via and/not	2	17	true
+COMP	clear trailing 1s	0	xor via or-and	2	13	true
+COMP	clear trailing 1s	0	and via add-or	2	13	true
+COMP	clear trailing 1s	0	negate via not+1	2	11	true
+COMP	clear trailing 1s	0	not via sub	2	9	true
+COMP	clear trailing 1s	0	or via add	2	13	true
+COMP	clear trailing 1s	0	or via de Morgan	2	15	true
+COMP	clear trailing 1s	0	bit select	2	13	true
+COMP	clear trailing 1s	0	majority	2	17	true
+COMP	clear trailing 1s	0	swap-xor leftover	2	11	true
+COMP	clear trailing 1s	0	3-way add	2	11	true
+COMP	floor average	0	isolate lowest 1	2	16	true
+COMP	floor average	0	clear lowest 1	2	16	true
+COMP	floor average	0	mask trailing 0s	2	18	true
+COMP	floor average	0	mask through lowest 1	2	16	true
+COMP	floor average	0	propagate lowest 1 right	2	16	true
+COMP	floor average	0	set lowest 0	2	16	true
+COMP	floor average	0	isolate lowest 0	2	18	true
+COMP	floor average	0	clear trailing 1s	2	16	true
+COMP	floor average	0	floor average	2	20	true
+COMP	floor average	0	ceiling average	2	20	true
+COMP	floor average	0	min via lt mask	2	22	true
+COMP	floor average	0	max via lt mask	2	22	true
+COMP	floor average	0	add via xor/and	2	20	true
+COMP	floor average	0	add via or/and	2	18	true
+COMP	floor average	0	sub via and/not	2	22	true
+COMP	floor average	0	xor via or-and	2	18	true
+COMP	floor average	0	and via add-or	2	18	true
+COMP	floor average	0	negate via not+1	2	16	true
+COMP	floor average	0	not via sub	2	14	true
+COMP	floor average	0	or via add	2	18	true
+COMP	floor average	0	or via de Morgan	2	20	true
+COMP	floor average	0	bit select	2	18	true
+COMP	floor average	0	majority	2	22	true
+COMP	floor average	0	swap-xor leftover	2	16	true
+COMP	floor average	0	3-way add	2	16	true
+COMP	floor average	1	isolate lowest 1	2	16	true
+COMP	floor average	1	clear lowest 1	2	16	true
+COMP	floor average	1	mask trailing 0s	2	18	true
+COMP	floor average	1	mask through lowest 1	2	16	true
+COMP	floor average	1	propagate lowest 1 right	2	16	true
+COMP	floor average	1	set lowest 0	2	16	true
+COMP	floor average	1	isolate lowest 0	2	18	true
+COMP	floor average	1	clear trailing 1s	2	16	true
+COMP	floor average	1	floor average	2	20	true
+COMP	floor average	1	ceiling average	2	20	true
+COMP	floor average	1	min via lt mask	2	22	true
+COMP	floor average	1	max via lt mask	2	22	true
+COMP	floor average	1	add via xor/and	2	20	true
+COMP	floor average	1	add via or/and	2	18	true
+COMP	floor average	1	sub via and/not	2	22	true
+COMP	floor average	1	xor via or-and	2	18	true
+COMP	floor average	1	and via add-or	2	18	true
+COMP	floor average	1	negate via not+1	2	16	true
+COMP	floor average	1	not via sub	2	14	true
+COMP	floor average	1	or via add	2	18	true
+COMP	floor average	1	or via de Morgan	2	20	true
+COMP	floor average	1	bit select	2	18	true
+COMP	floor average	1	majority	2	22	true
+COMP	floor average	1	swap-xor leftover	2	16	true
+COMP	floor average	1	3-way add	2	16	true
+COMP	ceiling average	0	isolate lowest 1	2	16	true
+COMP	ceiling average	0	clear lowest 1	2	16	true
+COMP	ceiling average	0	mask trailing 0s	2	18	true
+COMP	ceiling average	0	mask through lowest 1	2	16	true
+COMP	ceiling average	0	propagate lowest 1 right	2	16	true
+COMP	ceiling average	0	set lowest 0	2	16	true
+COMP	ceiling average	0	isolate lowest 0	2	18	true
+COMP	ceiling average	0	clear trailing 1s	2	16	true
+COMP	ceiling average	0	floor average	2	20	true
+COMP	ceiling average	0	ceiling average	2	20	true
+COMP	ceiling average	0	min via lt mask	2	22	true
+COMP	ceiling average	0	max via lt mask	2	22	true
+COMP	ceiling average	0	add via xor/and	2	20	true
+COMP	ceiling average	0	add via or/and	2	18	true
+COMP	ceiling average	0	sub via and/not	2	22	true
+COMP	ceiling average	0	xor via or-and	2	18	true
+COMP	ceiling average	0	and via add-or	2	18	true
+COMP	ceiling average	0	negate via not+1	2	16	true
+COMP	ceiling average	0	not via sub	2	14	true
+COMP	ceiling average	0	or via add	2	18	true
+COMP	ceiling average	0	or via de Morgan	2	20	true
+COMP	ceiling average	0	bit select	2	18	true
+COMP	ceiling average	0	majority	2	22	true
+COMP	ceiling average	0	swap-xor leftover	2	16	true
+COMP	ceiling average	0	3-way add	2	16	true
+COMP	ceiling average	1	isolate lowest 1	2	16	true
+COMP	ceiling average	1	clear lowest 1	2	16	true
+COMP	ceiling average	1	mask trailing 0s	2	18	true
+COMP	ceiling average	1	mask through lowest 1	2	16	true
+COMP	ceiling average	1	propagate lowest 1 right	2	16	true
+COMP	ceiling average	1	set lowest 0	2	16	true
+COMP	ceiling average	1	isolate lowest 0	2	18	true
+COMP	ceiling average	1	clear trailing 1s	2	16	true
+COMP	ceiling average	1	floor average	2	20	true
+COMP	ceiling average	1	ceiling average	2	20	true
+COMP	ceiling average	1	min via lt mask	2	22	true
+COMP	ceiling average	1	max via lt mask	2	22	true
+COMP	ceiling average	1	add via xor/and	2	20	true
+COMP	ceiling average	1	add via or/and	2	18	true
+COMP	ceiling average	1	sub via and/not	2	22	true
+COMP	ceiling average	1	xor via or-and	2	18	true
+COMP	ceiling average	1	and via add-or	2	18	true
+COMP	ceiling average	1	negate via not+1	2	16	true
+COMP	ceiling average	1	not via sub	2	14	true
+COMP	ceiling average	1	or via add	2	18	true
+COMP	ceiling average	1	or via de Morgan	2	20	true
+COMP	ceiling average	1	bit select	2	18	true
+COMP	ceiling average	1	majority	2	22	true
+COMP	ceiling average	1	swap-xor leftover	2	16	true
+COMP	ceiling average	1	3-way add	2	16	true
+COMP	min via lt mask	0	isolate lowest 1	2	18	true
+COMP	min via lt mask	0	clear lowest 1	2	18	true
+COMP	min via lt mask	0	mask trailing 0s	2	20	true
+COMP	min via lt mask	0	mask through lowest 1	2	18	true
+COMP	min via lt mask	0	propagate lowest 1 right	2	18	true
+COMP	min via lt mask	0	set lowest 0	2	18	true
+COMP	min via lt mask	0	isolate lowest 0	2	20	true
+COMP	min via lt mask	0	clear trailing 1s	2	18	true
+COMP	min via lt mask	0	floor average	2	22	true
+COMP	min via lt mask	0	ceiling average	2	22	true
+COMP	min via lt mask	0	min via lt mask	2	24	true
+COMP	min via lt mask	0	max via lt mask	2	24	true
+COMP	min via lt mask	0	add via xor/and	2	22	true
+COMP	min via lt mask	0	add via or/and	2	20	true
+COMP	min via lt mask	0	sub via and/not	2	24	true
+COMP	min via lt mask	0	xor via or-and	2	20	true
+COMP	min via lt mask	0	and via add-or	2	20	true
+COMP	min via lt mask	0	negate via not+1	2	18	true
+COMP	min via lt mask	0	not via sub	2	16	true
+COMP	min via lt mask	0	or via add	2	20	true
+COMP	min via lt mask	0	or via de Morgan	2	22	true
+COMP	min via lt mask	0	bit select	2	20	true
+COMP	min via lt mask	0	majority	2	24	true
+COMP	min via lt mask	0	swap-xor leftover	2	18	true
+COMP	min via lt mask	0	3-way add	2	18	true
+COMP	min via lt mask	1	isolate lowest 1	2	18	true
+COMP	min via lt mask	1	clear lowest 1	2	18	true
+COMP	min via lt mask	1	mask trailing 0s	2	20	true
+COMP	min via lt mask	1	mask through lowest 1	2	18	true
+COMP	min via lt mask	1	propagate lowest 1 right	2	18	true
+COMP	min via lt mask	1	set lowest 0	2	18	true
+COMP	min via lt mask	1	isolate lowest 0	2	20	true
+COMP	min via lt mask	1	clear trailing 1s	2	18	true
+COMP	min via lt mask	1	floor average	2	22	true
+COMP	min via lt mask	1	ceiling average	2	22	true
+COMP	min via lt mask	1	min via lt mask	2	24	true
+COMP	min via lt mask	1	max via lt mask	2	24	true
+COMP	min via lt mask	1	add via xor/and	2	22	true
+COMP	min via lt mask	1	add via or/and	2	20	true
+COMP	min via lt mask	1	sub via and/not	2	24	true
+COMP	min via lt mask	1	xor via or-and	2	20	true
+COMP	min via lt mask	1	and via add-or	2	20	true
+COMP	min via lt mask	1	negate via not+1	2	18	true
+COMP	min via lt mask	1	not via sub	2	16	true
+COMP	min via lt mask	1	or via add	2	20	true
+COMP	min via lt mask	1	or via de Morgan	2	22	true
+COMP	min via lt mask	1	bit select	2	20	true
+COMP	min via lt mask	1	majority	2	24	true
+COMP	min via lt mask	1	swap-xor leftover	2	18	true
+COMP	min via lt mask	1	3-way add	2	18	true
+COMP	max via lt mask	0	isolate lowest 1	2	18	true
+COMP	max via lt mask	0	clear lowest 1	2	18	true
+COMP	max via lt mask	0	mask trailing 0s	2	20	true
+COMP	max via lt mask	0	mask through lowest 1	2	18	true
+COMP	max via lt mask	0	propagate lowest 1 right	2	18	true
+COMP	max via lt mask	0	set lowest 0	2	18	true
+COMP	max via lt mask	0	isolate lowest 0	2	20	true
+COMP	max via lt mask	0	clear trailing 1s	2	18	true
+COMP	max via lt mask	0	floor average	2	22	true
+COMP	max via lt mask	0	ceiling average	2	22	true
+COMP	max via lt mask	0	min via lt mask	2	24	true
+COMP	max via lt mask	0	max via lt mask	2	24	true
+COMP	max via lt mask	0	add via xor/and	2	22	true
+COMP	max via lt mask	0	add via or/and	2	20	true
+COMP	max via lt mask	0	sub via and/not	2	24	true
+COMP	max via lt mask	0	xor via or-and	2	20	true
+COMP	max via lt mask	0	and via add-or	2	20	true
+COMP	max via lt mask	0	negate via not+1	2	18	true
+COMP	max via lt mask	0	not via sub	2	16	true
+COMP	max via lt mask	0	or via add	2	20	true
+COMP	max via lt mask	0	or via de Morgan	2	22	true
+COMP	max via lt mask	0	bit select	2	20	true
+COMP	max via lt mask	0	majority	2	24	true
+COMP	max via lt mask	0	swap-xor leftover	2	18	true
+COMP	max via lt mask	0	3-way add	2	18	true
+COMP	max via lt mask	1	isolate lowest 1	2	18	true
+COMP	max via lt mask	1	clear lowest 1	2	18	true
+COMP	max via lt mask	1	mask trailing 0s	2	20	true
+COMP	max via lt mask	1	mask through lowest 1	2	18	true
+COMP	max via lt mask	1	propagate lowest 1 right	2	18	true
+COMP	max via lt mask	1	set lowest 0	2	18	true
+COMP	max via lt mask	1	isolate lowest 0	2	20	true
+COMP	max via lt mask	1	clear trailing 1s	2	18	true
+COMP	max via lt mask	1	floor average	2	22	true
+COMP	max via lt mask	1	ceiling average	2	22	true
+COMP	max via lt mask	1	min via lt mask	2	24	true
+COMP	max via lt mask	1	max via lt mask	2	24	true
+COMP	max via lt mask	1	add via xor/and	2	22	true
+COMP	max via lt mask	1	add via or/and	2	20	true
+COMP	max via lt mask	1	sub via and/not	2	24	true
+COMP	max via lt mask	1	xor via or-and	2	20	true
+COMP	max via lt mask	1	and via add-or	2	20	true
+COMP	max via lt mask	1	negate via not+1	2	18	true
+COMP	max via lt mask	1	not via sub	2	16	true
+COMP	max via lt mask	1	or via add	2	20	true
+COMP	max via lt mask	1	or via de Morgan	2	22	true
+COMP	max via lt mask	1	bit select	2	20	true
+COMP	max via lt mask	1	majority	2	24	true
+COMP	max via lt mask	1	swap-xor leftover	2	18	true
+COMP	max via lt mask	1	3-way add	2	18	true
+COMP	add via xor/and	0	isolate lowest 1	2	16	true
+COMP	add via xor/and	0	clear lowest 1	2	16	true
+COMP	add via xor/and	0	mask trailing 0s	2	18	true
+COMP	add via xor/and	0	mask through lowest 1	2	16	true
+COMP	add via xor/and	0	propagate lowest 1 right	2	16	true
+COMP	add via xor/and	0	set lowest 0	2	16	true
+COMP	add via xor/and	0	isolate lowest 0	2	18	true
+COMP	add via xor/and	0	clear trailing 1s	2	16	true
+COMP	add via xor/and	0	floor average	2	20	true
+COMP	add via xor/and	0	ceiling average	2	20	true
+COMP	add via xor/and	0	min via lt mask	2	22	true
+COMP	add via xor/and	0	max via lt mask	2	22	true
+COMP	add via xor/and	0	add via xor/and	2	20	true
+COMP	add via xor/and	0	add via or/and	2	18	true
+COMP	add via xor/and	0	sub via and/not	2	22	true
+COMP	add via xor/and	0	xor via or-and	2	18	true
+COMP	add via xor/and	0	and via add-or	2	18	true
+COMP	add via xor/and	0	negate via not+1	2	16	true
+COMP	add via xor/and	0	not via sub	2	14	true
+COMP	add via xor/and	0	or via add	2	18	true
+COMP	add via xor/and	0	or via de Morgan	2	20	true
+COMP	add via xor/and	0	bit select	2	18	true
+COMP	add via xor/and	0	majority	2	22	true
+COMP	add via xor/and	0	swap-xor leftover	2	16	true
+COMP	add via xor/and	0	3-way add	2	16	true
+COMP	add via xor/and	1	isolate lowest 1	2	16	true
+COMP	add via xor/and	1	clear lowest 1	2	16	true
+COMP	add via xor/and	1	mask trailing 0s	2	18	true
+COMP	add via xor/and	1	mask through lowest 1	2	16	true
+COMP	add via xor/and	1	propagate lowest 1 right	2	16	true
+COMP	add via xor/and	1	set lowest 0	2	16	true
+COMP	add via xor/and	1	isolate lowest 0	2	18	true
+COMP	add via xor/and	1	clear trailing 1s	2	16	true
+COMP	add via xor/and	1	floor average	2	20	true
+COMP	add via xor/and	1	ceiling average	2	20	true
+COMP	add via xor/and	1	min via lt mask	2	22	true
+COMP	add via xor/and	1	max via lt mask	2	22	true
+COMP	add via xor/and	1	add via xor/and	2	20	true
+COMP	add via xor/and	1	add via or/and	2	18	true
+COMP	add via xor/and	1	sub via and/not	2	22	true
+COMP	add via xor/and	1	xor via or-and	2	18	true
+COMP	add via xor/and	1	and via add-or	2	18	true
+COMP	add via xor/and	1	negate via not+1	2	16	true
+COMP	add via xor/and	1	not via sub	2	14	true
+COMP	add via xor/and	1	or via add	2	18	true
+COMP	add via xor/and	1	or via de Morgan	2	20	true
+COMP	add via xor/and	1	bit select	2	18	true
+COMP	add via xor/and	1	majority	2	22	true
+COMP	add via xor/and	1	swap-xor leftover	2	16	true
+COMP	add via xor/and	1	3-way add	2	16	true
+COMP	add via or/and	0	isolate lowest 1	2	14	true
+COMP	add via or/and	0	clear lowest 1	2	14	true
+COMP	add via or/and	0	mask trailing 0s	2	16	true
+COMP	add via or/and	0	mask through lowest 1	2	14	true
+COMP	add via or/and	0	propagate lowest 1 right	2	14	true
+COMP	add via or/and	0	set lowest 0	2	14	true
+COMP	add via or/and	0	isolate lowest 0	2	16	true
+COMP	add via or/and	0	clear trailing 1s	2	14	true
+COMP	add via or/and	0	floor average	2	18	true
+COMP	add via or/and	0	ceiling average	2	18	true
+COMP	add via or/and	0	min via lt mask	2	20	true
+COMP	add via or/and	0	max via lt mask	2	20	true
+COMP	add via or/and	0	add via xor/and	2	18	true
+COMP	add via or/and	0	add via or/and	2	16	true
+COMP	add via or/and	0	sub via and/not	2	20	true
+COMP	add via or/and	0	xor via or-and	2	16	true
+COMP	add via or/and	0	and via add-or	2	16	true
+COMP	add via or/and	0	negate via not+1	2	14	true
+COMP	add via or/and	0	not via sub	2	12	true
+COMP	add via or/and	0	or via add	2	16	true
+COMP	add via or/and	0	or via de Morgan	2	18	true
+COMP	add via or/and	0	bit select	2	16	true
+COMP	add via or/and	0	majority	2	20	true
+COMP	add via or/and	0	swap-xor leftover	2	14	true
+COMP	add via or/and	0	3-way add	2	14	true
+COMP	add via or/and	1	isolate lowest 1	2	14	true
+COMP	add via or/and	1	clear lowest 1	2	14	true
+COMP	add via or/and	1	mask trailing 0s	2	16	true
+COMP	add via or/and	1	mask through lowest 1	2	14	true
+COMP	add via or/and	1	propagate lowest 1 right	2	14	true
+COMP	add via or/and	1	set lowest 0	2	14	true
+COMP	add via or/and	1	isolate lowest 0	2	16	true
+COMP	add via or/and	1	clear trailing 1s	2	14	true
+COMP	add via or/and	1	floor average	2	18	true
+COMP	add via or/and	1	ceiling average	2	18	true
+COMP	add via or/and	1	min via lt mask	2	20	true
+COMP	add via or/and	1	max via lt mask	2	20	true
+COMP	add via or/and	1	add via xor/and	2	18	true
+COMP	add via or/and	1	add via or/and	2	16	true
+COMP	add via or/and	1	sub via and/not	2	20	true
+COMP	add via or/and	1	xor via or-and	2	16	true
+COMP	add via or/and	1	and via add-or	2	16	true
+COMP	add via or/and	1	negate via not+1	2	14	true
+COMP	add via or/and	1	not via sub	2	12	true
+COMP	add via or/and	1	or via add	2	16	true
+COMP	add via or/and	1	or via de Morgan	2	18	true
+COMP	add via or/and	1	bit select	2	16	true
+COMP	add via or/and	1	majority	2	20	true
+COMP	add via or/and	1	swap-xor leftover	2	14	true
+COMP	add via or/and	1	3-way add	2	14	true
+COMP	sub via and/not	0	isolate lowest 1	2	18	true
+COMP	sub via and/not	0	clear lowest 1	2	18	true
+COMP	sub via and/not	0	mask trailing 0s	2	20	true
+COMP	sub via and/not	0	mask through lowest 1	2	18	true
+COMP	sub via and/not	0	propagate lowest 1 right	2	18	true
+COMP	sub via and/not	0	set lowest 0	2	18	true
+COMP	sub via and/not	0	isolate lowest 0	2	20	true
+COMP	sub via and/not	0	clear trailing 1s	2	18	true
+COMP	sub via and/not	0	floor average	2	22	true
+COMP	sub via and/not	0	ceiling average	2	22	true
+COMP	sub via and/not	0	min via lt mask	2	24	true
+COMP	sub via and/not	0	max via lt mask	2	24	true
+COMP	sub via and/not	0	add via xor/and	2	22	true
+COMP	sub via and/not	0	add via or/and	2	20	true
+COMP	sub via and/not	0	sub via and/not	2	24	true
+COMP	sub via and/not	0	xor via or-and	2	20	true
+COMP	sub via and/not	0	and via add-or	2	20	true
+COMP	sub via and/not	0	negate via not+1	2	18	true
+COMP	sub via and/not	0	not via sub	2	16	true
+COMP	sub via and/not	0	or via add	2	20	true
+COMP	sub via and/not	0	or via de Morgan	2	22	true
+COMP	sub via and/not	0	bit select	2	20	true
+COMP	sub via and/not	0	majority	2	24	true
+COMP	sub via and/not	0	swap-xor leftover	2	18	true
+COMP	sub via and/not	0	3-way add	2	18	true
+COMP	sub via and/not	1	isolate lowest 1	2	18	true
+COMP	sub via and/not	1	clear lowest 1	2	18	true
+COMP	sub via and/not	1	mask trailing 0s	2	20	true
+COMP	sub via and/not	1	mask through lowest 1	2	18	true
+COMP	sub via and/not	1	propagate lowest 1 right	2	18	true
+COMP	sub via and/not	1	set lowest 0	2	18	true
+COMP	sub via and/not	1	isolate lowest 0	2	20	true
+COMP	sub via and/not	1	clear trailing 1s	2	18	true
+COMP	sub via and/not	1	floor average	2	22	true
+COMP	sub via and/not	1	ceiling average	2	22	true
+COMP	sub via and/not	1	min via lt mask	2	24	true
+COMP	sub via and/not	1	max via lt mask	2	24	true
+COMP	sub via and/not	1	add via xor/and	2	22	true
+COMP	sub via and/not	1	add via or/and	2	20	true
+COMP	sub via and/not	1	sub via and/not	2	24	true
+COMP	sub via and/not	1	xor via or-and	2	20	true
+COMP	sub via and/not	1	and via add-or	2	20	true
+COMP	sub via and/not	1	negate via not+1	2	18	true
+COMP	sub via and/not	1	not via sub	2	16	true
+COMP	sub via and/not	1	or via add	2	20	true
+COMP	sub via and/not	1	or via de Morgan	2	22	true
+COMP	sub via and/not	1	bit select	2	20	true
+COMP	sub via and/not	1	majority	2	24	true
+COMP	sub via and/not	1	swap-xor leftover	2	18	true
+COMP	sub via and/not	1	3-way add	2	18	true
+COMP	xor via or-and	0	isolate lowest 1	2	14	true
+COMP	xor via or-and	0	clear lowest 1	2	14	true
+COMP	xor via or-and	0	mask trailing 0s	2	16	true
+COMP	xor via or-and	0	mask through lowest 1	2	14	true
+COMP	xor via or-and	0	propagate lowest 1 right	2	14	true
+COMP	xor via or-and	0	set lowest 0	2	14	true
+COMP	xor via or-and	0	isolate lowest 0	2	16	true
+COMP	xor via or-and	0	clear trailing 1s	2	14	true
+COMP	xor via or-and	0	floor average	2	18	true
+COMP	xor via or-and	0	ceiling average	2	18	true
+COMP	xor via or-and	0	min via lt mask	2	20	true
+COMP	xor via or-and	0	max via lt mask	2	20	true
+COMP	xor via or-and	0	add via xor/and	2	18	true
+COMP	xor via or-and	0	add via or/and	2	16	true
+COMP	xor via or-and	0	sub via and/not	2	20	true
+COMP	xor via or-and	0	xor via or-and	2	16	true
+COMP	xor via or-and	0	and via add-or	2	16	true
+COMP	xor via or-and	0	negate via not+1	2	14	true
+COMP	xor via or-and	0	not via sub	2	12	true
+COMP	xor via or-and	0	or via add	2	16	true
+COMP	xor via or-and	0	or via de Morgan	2	18	true
+COMP	xor via or-and	0	bit select	2	16	true
+COMP	xor via or-and	0	majority	2	20	true
+COMP	xor via or-and	0	swap-xor leftover	2	14	true
+COMP	xor via or-and	0	3-way add	2	14	true
+COMP	xor via or-and	1	isolate lowest 1	2	14	true
+COMP	xor via or-and	1	clear lowest 1	2	14	true
+COMP	xor via or-and	1	mask trailing 0s	2	16	true
+COMP	xor via or-and	1	mask through lowest 1	2	14	true
+COMP	xor via or-and	1	propagate lowest 1 right	2	14	true
+COMP	xor via or-and	1	set lowest 0	2	14	true
+COMP	xor via or-and	1	isolate lowest 0	2	16	true
+COMP	xor via or-and	1	clear trailing 1s	2	14	true
+COMP	xor via or-and	1	floor average	2	18	true
+COMP	xor via or-and	1	ceiling average	2	18	true
+COMP	xor via or-and	1	min via lt mask	2	20	true
+COMP	xor via or-and	1	max via lt mask	2	20	true
+COMP	xor via or-and	1	add via xor/and	2	18	true
+COMP	xor via or-and	1	add via or/and	2	16	true
+COMP	xor via or-and	1	sub via and/not	2	20	true
+COMP	xor via or-and	1	xor via or-and	2	16	true
+COMP	xor via or-and	1	and via add-or	2	16	true
+COMP	xor via or-and	1	negate via not+1	2	14	true
+COMP	xor via or-and	1	not via sub	2	12	true
+COMP	xor via or-and	1	or via add	2	16	true
+COMP	xor via or-and	1	or via de Morgan	2	18	true
+COMP	xor via or-and	1	bit select	2	16	true
+COMP	xor via or-and	1	majority	2	20	true
+COMP	xor via or-and	1	swap-xor leftover	2	14	true
+COMP	xor via or-and	1	3-way add	2	14	true
+COMP	and via add-or	0	isolate lowest 1	2	14	true
+COMP	and via add-or	0	clear lowest 1	2	14	true
+COMP	and via add-or	0	mask trailing 0s	2	16	true
+COMP	and via add-or	0	mask through lowest 1	2	14	true
+COMP	and via add-or	0	propagate lowest 1 right	2	14	true
+COMP	and via add-or	0	set lowest 0	2	14	true
+COMP	and via add-or	0	isolate lowest 0	2	16	true
+COMP	and via add-or	0	clear trailing 1s	2	14	true
+COMP	and via add-or	0	floor average	2	18	true
+COMP	and via add-or	0	ceiling average	2	18	true
+COMP	and via add-or	0	min via lt mask	2	20	true
+COMP	and via add-or	0	max via lt mask	2	20	true
+COMP	and via add-or	0	add via xor/and	2	18	true
+COMP	and via add-or	0	add via or/and	2	16	true
+COMP	and via add-or	0	sub via and/not	2	20	true
+COMP	and via add-or	0	xor via or-and	2	16	true
+COMP	and via add-or	0	and via add-or	2	16	true
+COMP	and via add-or	0	negate via not+1	2	14	true
+COMP	and via add-or	0	not via sub	2	12	true
+COMP	and via add-or	0	or via add	2	16	true
+COMP	and via add-or	0	or via de Morgan	2	18	true
+COMP	and via add-or	0	bit select	2	16	true
+COMP	and via add-or	0	majority	2	20	true
+COMP	and via add-or	0	swap-xor leftover	2	14	true
+COMP	and via add-or	0	3-way add	2	14	true
+COMP	and via add-or	1	isolate lowest 1	2	14	true
+COMP	and via add-or	1	clear lowest 1	2	14	true
+COMP	and via add-or	1	mask trailing 0s	2	16	true
+COMP	and via add-or	1	mask through lowest 1	2	14	true
+COMP	and via add-or	1	propagate lowest 1 right	2	14	true
+COMP	and via add-or	1	set lowest 0	2	14	true
+COMP	and via add-or	1	isolate lowest 0	2	16	true
+COMP	and via add-or	1	clear trailing 1s	2	14	true
+COMP	and via add-or	1	floor average	2	18	true
+COMP	and via add-or	1	ceiling average	2	18	true
+COMP	and via add-or	1	min via lt mask	2	20	true
+COMP	and via add-or	1	max via lt mask	2	20	true
+COMP	and via add-or	1	add via xor/and	2	18	true
+COMP	and via add-or	1	add via or/and	2	16	true
+COMP	and via add-or	1	sub via and/not	2	20	true
+COMP	and via add-or	1	xor via or-and	2	16	true
+COMP	and via add-or	1	and via add-or	2	16	true
+COMP	and via add-or	1	negate via not+1	2	14	true
+COMP	and via add-or	1	not via sub	2	12	true
+COMP	and via add-or	1	or via add	2	16	true
+COMP	and via add-or	1	or via de Morgan	2	18	true
+COMP	and via add-or	1	bit select	2	16	true
+COMP	and via add-or	1	majority	2	20	true
+COMP	and via add-or	1	swap-xor leftover	2	14	true
+COMP	and via add-or	1	3-way add	2	14	true
+COMP	negate via not+1	0	isolate lowest 1	1	9	true
+COMP	negate via not+1	0	clear lowest 1	1	9	true
+COMP	negate via not+1	0	mask trailing 0s	1	11	true
+COMP	negate via not+1	0	mask through lowest 1	1	9	true
+COMP	negate via not+1	0	propagate lowest 1 right	1	9	true
+COMP	negate via not+1	0	set lowest 0	1	9	true
+COMP	negate via not+1	0	isolate lowest 0	1	11	true
+COMP	negate via not+1	0	clear trailing 1s	1	9	true
+COMP	negate via not+1	0	floor average	1	13	true
+COMP	negate via not+1	0	ceiling average	1	13	true
+COMP	negate via not+1	0	min via lt mask	1	15	true
+COMP	negate via not+1	0	max via lt mask	1	15	true
+COMP	negate via not+1	0	add via xor/and	1	13	true
+COMP	negate via not+1	0	add via or/and	1	11	true
+COMP	negate via not+1	0	sub via and/not	1	15	true
+COMP	negate via not+1	0	xor via or-and	1	11	true
+COMP	negate via not+1	0	and via add-or	1	11	true
+COMP	negate via not+1	0	negate via not+1	1	9	true
+COMP	negate via not+1	0	not via sub	1	7	true
+COMP	negate via not+1	0	or via add	1	11	true
+COMP	negate via not+1	0	or via de Morgan	1	13	true
+COMP	negate via not+1	0	bit select	1	11	true
+COMP	negate via not+1	0	majority	1	15	true
+COMP	negate via not+1	0	swap-xor leftover	1	9	true
+COMP	negate via not+1	0	3-way add	1	9	true
+COMP	not via sub	0	isolate lowest 1	1	7	true
+COMP	not via sub	0	clear lowest 1	1	7	true
+COMP	not via sub	0	mask trailing 0s	1	9	true
+COMP	not via sub	0	mask through lowest 1	1	7	true
+COMP	not via sub	0	propagate lowest 1 right	1	7	true
+COMP	not via sub	0	set lowest 0	1	7	true
+COMP	not via sub	0	isolate lowest 0	1	9	true
+COMP	not via sub	0	clear trailing 1s	1	7	true
+COMP	not via sub	0	floor average	1	11	true
+COMP	not via sub	0	ceiling average	1	11	true
+COMP	not via sub	0	min via lt mask	1	13	true
+COMP	not via sub	0	max via lt mask	1	13	true
+COMP	not via sub	0	add via xor/and	1	11	true
+COMP	not via sub	0	add via or/and	1	9	true
+COMP	not via sub	0	sub via and/not	1	13	true
+COMP	not via sub	0	xor via or-and	1	9	true
+COMP	not via sub	0	and via add-or	1	9	true
+COMP	not via sub	0	negate via not+1	1	7	true
+COMP	not via sub	0	not via sub	1	5	true
+COMP	not via sub	0	or via add	1	9	true
+COMP	not via sub	0	or via de Morgan	1	11	true
+COMP	not via sub	0	bit select	1	9	true
+COMP	not via sub	0	majority	1	13	true
+COMP	not via sub	0	swap-xor leftover	1	7	true
+COMP	not via sub	0	3-way add	1	7	true
+COMP	or via add	0	isolate lowest 1	2	14	true
+COMP	or via add	0	clear lowest 1	2	14	true
+COMP	or via add	0	mask trailing 0s	2	16	true
+COMP	or via add	0	mask through lowest 1	2	14	true
+COMP	or via add	0	propagate lowest 1 right	2	14	true
+COMP	or via add	0	set lowest 0	2	14	true
+COMP	or via add	0	isolate lowest 0	2	16	true
+COMP	or via add	0	clear trailing 1s	2	14	true
+COMP	or via add	0	floor average	2	18	true
+COMP	or via add	0	ceiling average	2	18	true
+COMP	or via add	0	min via lt mask	2	20	true
+COMP	or via add	0	max via lt mask	2	20	true
+COMP	or via add	0	add via xor/and	2	18	true
+COMP	or via add	0	add via or/and	2	16	true
+COMP	or via add	0	sub via and/not	2	20	true
+COMP	or via add	0	xor via or-and	2	16	true
+COMP	or via add	0	and via add-or	2	16	true
+COMP	or via add	0	negate via not+1	2	14	true
+COMP	or via add	0	not via sub	2	12	true
+COMP	or via add	0	or via add	2	16	true
+COMP	or via add	0	or via de Morgan	2	18	true
+COMP	or via add	0	bit select	2	16	true
+COMP	or via add	0	majority	2	20	true
+COMP	or via add	0	swap-xor leftover	2	14	true
+COMP	or via add	0	3-way add	2	14	true
+COMP	or via add	1	isolate lowest 1	1	11	true
+COMP	or via add	1	clear lowest 1	1	11	true
+COMP	or via add	1	mask trailing 0s	1	13	true
+COMP	or via add	1	mask through lowest 1	1	11	true
+COMP	or via add	1	propagate lowest 1 right	1	11	true
+COMP	or via add	1	set lowest 0	1	11	true
+COMP	or via add	1	isolate lowest 0	1	13	true
+COMP	or via add	1	clear trailing 1s	1	11	true
+COMP	or via add	1	floor average	1	15	true
+COMP	or via add	1	ceiling average	1	15	true
+COMP	or via add	1	min via lt mask	1	17	true
+COMP	or via add	1	max via lt mask	1	17	true
+COMP	or via add	1	add via xor/and	1	15	true
+COMP	or via add	1	add via or/and	1	13	true
+COMP	or via add	1	sub via and/not	1	17	true
+COMP	or via add	1	xor via or-and	1	13	true
+COMP	or via add	1	and via add-or	1	13	true
+COMP	or via add	1	negate via not+1	1	11	true
+COMP	or via add	1	not via sub	1	9	true
+COMP	or via add	1	or via add	1	13	true
+COMP	or via add	1	or via de Morgan	1	15	true
+COMP	or via add	1	bit select	1	13	true
+COMP	or via add	1	majority	1	17	true
+COMP	or via add	1	swap-xor leftover	1	11	true
+COMP	or via add	1	3-way add	1	11	true
+COMP	or via de Morgan	0	isolate lowest 1	1	13	true
+COMP	or via de Morgan	0	clear lowest 1	1	13	true
+COMP	or via de Morgan	0	mask trailing 0s	1	15	true
+COMP	or via de Morgan	0	mask through lowest 1	1	13	true
+COMP	or via de Morgan	0	propagate lowest 1 right	1	13	true
+COMP	or via de Morgan	0	set lowest 0	1	13	true
+COMP	or via de Morgan	0	isolate lowest 0	1	15	true
+COMP	or via de Morgan	0	clear trailing 1s	1	13	true
+COMP	or via de Morgan	0	floor average	1	17	true
+COMP	or via de Morgan	0	ceiling average	1	17	true
+COMP	or via de Morgan	0	min via lt mask	1	19	true
+COMP	or via de Morgan	0	max via lt mask	1	19	true
+COMP	or via de Morgan	0	add via xor/and	1	17	true
+COMP	or via de Morgan	0	add via or/and	1	15	true
+COMP	or via de Morgan	0	sub via and/not	1	19	true
+COMP	or via de Morgan	0	xor via or-and	1	15	true
+COMP	or via de Morgan	0	and via add-or	1	15	true
+COMP	or via de Morgan	0	negate via not+1	1	13	true
+COMP	or via de Morgan	0	not via sub	1	11	true
+COMP	or via de Morgan	0	or via add	1	15	true
+COMP	or via de Morgan	0	or via de Morgan	1	17	true
+COMP	or via de Morgan	0	bit select	1	15	true
+COMP	or via de Morgan	0	majority	1	19	true
+COMP	or via de Morgan	0	swap-xor leftover	1	13	true
+COMP	or via de Morgan	0	3-way add	1	13	true
+COMP	or via de Morgan	1	isolate lowest 1	1	13	true
+COMP	or via de Morgan	1	clear lowest 1	1	13	true
+COMP	or via de Morgan	1	mask trailing 0s	1	15	true
+COMP	or via de Morgan	1	mask through lowest 1	1	13	true
+COMP	or via de Morgan	1	propagate lowest 1 right	1	13	true
+COMP	or via de Morgan	1	set lowest 0	1	13	true
+COMP	or via de Morgan	1	isolate lowest 0	1	15	true
+COMP	or via de Morgan	1	clear trailing 1s	1	13	true
+COMP	or via de Morgan	1	floor average	1	17	true
+COMP	or via de Morgan	1	ceiling average	1	17	true
+COMP	or via de Morgan	1	min via lt mask	1	19	true
+COMP	or via de Morgan	1	max via lt mask	1	19	true
+COMP	or via de Morgan	1	add via xor/and	1	17	true
+COMP	or via de Morgan	1	add via or/and	1	15	true
+COMP	or via de Morgan	1	sub via and/not	1	19	true
+COMP	or via de Morgan	1	xor via or-and	1	15	true
+COMP	or via de Morgan	1	and via add-or	1	15	true
+COMP	or via de Morgan	1	negate via not+1	1	13	true
+COMP	or via de Morgan	1	not via sub	1	11	true
+COMP	or via de Morgan	1	or via add	1	15	true
+COMP	or via de Morgan	1	or via de Morgan	1	17	true
+COMP	or via de Morgan	1	bit select	1	15	true
+COMP	or via de Morgan	1	majority	1	19	true
+COMP	or via de Morgan	1	swap-xor leftover	1	13	true
+COMP	or via de Morgan	1	3-way add	1	13	true
+COMP	bit select	0	isolate lowest 1	1	11	true
+COMP	bit select	0	clear lowest 1	1	11	true
+COMP	bit select	0	mask trailing 0s	1	13	true
+COMP	bit select	0	mask through lowest 1	1	11	true
+COMP	bit select	0	propagate lowest 1 right	1	11	true
+COMP	bit select	0	set lowest 0	1	11	true
+COMP	bit select	0	isolate lowest 0	1	13	true
+COMP	bit select	0	clear trailing 1s	1	11	true
+COMP	bit select	0	floor average	1	15	true
+COMP	bit select	0	ceiling average	1	15	true
+COMP	bit select	0	min via lt mask	1	17	true
+COMP	bit select	0	max via lt mask	1	17	true
+COMP	bit select	0	add via xor/and	1	15	true
+COMP	bit select	0	add via or/and	1	13	true
+COMP	bit select	0	sub via and/not	1	17	true
+COMP	bit select	0	xor via or-and	1	13	true
+COMP	bit select	0	and via add-or	1	13	true
+COMP	bit select	0	negate via not+1	1	11	true
+COMP	bit select	0	not via sub	1	9	true
+COMP	bit select	0	or via add	1	13	true
+COMP	bit select	0	or via de Morgan	1	15	true
+COMP	bit select	0	bit select	1	13	true
+COMP	bit select	0	majority	1	17	true
+COMP	bit select	0	swap-xor leftover	1	11	true
+COMP	bit select	0	3-way add	1	11	true
+COMP	bit select	1	isolate lowest 1	2	15	true
+COMP	bit select	1	clear lowest 1	2	15	true
+COMP	bit select	1	mask trailing 0s	2	17	true
+COMP	bit select	1	mask through lowest 1	2	15	true
+COMP	bit select	1	propagate lowest 1 right	2	15	true
+COMP	bit select	1	set lowest 0	2	15	true
+COMP	bit select	1	isolate lowest 0	2	17	true
+COMP	bit select	1	clear trailing 1s	2	15	true
+COMP	bit select	1	floor average	2	19	true
+COMP	bit select	1	ceiling average	2	19	true
+COMP	bit select	1	min via lt mask	2	21	true
+COMP	bit select	1	max via lt mask	2	21	true
+COMP	bit select	1	add via xor/and	2	19	true
+COMP	bit select	1	add via or/and	2	17	true
+COMP	bit select	1	sub via and/not	2	21	true
+COMP	bit select	1	xor via or-and	2	17	true
+COMP	bit select	1	and via add-or	2	17	true
+COMP	bit select	1	negate via not+1	2	15	true
+COMP	bit select	1	not via sub	2	13	true
+COMP	bit select	1	or via add	2	17	true
+COMP	bit select	1	or via de Morgan	2	19	true
+COMP	bit select	1	bit select	2	17	true
+COMP	bit select	1	majority	2	21	true
+COMP	bit select	1	swap-xor leftover	2	15	true
+COMP	bit select	1	3-way add	2	15	true
+COMP	bit select	2	isolate lowest 1	1	11	true
+COMP	bit select	2	clear lowest 1	1	11	true
+COMP	bit select	2	mask trailing 0s	1	13	true
+COMP	bit select	2	mask through lowest 1	1	11	true
+COMP	bit select	2	propagate lowest 1 right	1	11	true
+COMP	bit select	2	set lowest 0	1	11	true
+COMP	bit select	2	isolate lowest 0	1	13	true
+COMP	bit select	2	clear trailing 1s	1	11	true
+COMP	bit select	2	floor average	1	15	true
+COMP	bit select	2	ceiling average	1	15	true
+COMP	bit select	2	min via lt mask	1	17	true
+COMP	bit select	2	max via lt mask	1	17	true
+COMP	bit select	2	add via xor/and	1	15	true
+COMP	bit select	2	add via or/and	1	13	true
+COMP	bit select	2	sub via and/not	1	17	true
+COMP	bit select	2	xor via or-and	1	13	true
+COMP	bit select	2	and via add-or	1	13	true
+COMP	bit select	2	negate via not+1	1	11	true
+COMP	bit select	2	not via sub	1	9	true
+COMP	bit select	2	or via add	1	13	true
+COMP	bit select	2	or via de Morgan	1	15	true
+COMP	bit select	2	bit select	1	13	true
+COMP	bit select	2	majority	1	17	true
+COMP	bit select	2	swap-xor leftover	1	11	true
+COMP	bit select	2	3-way add	1	11	true
+COMP	majority	0	isolate lowest 1	2	19	true
+COMP	majority	0	clear lowest 1	2	19	true
+COMP	majority	0	mask trailing 0s	2	21	true
+COMP	majority	0	mask through lowest 1	2	19	true
+COMP	majority	0	propagate lowest 1 right	2	19	true
+COMP	majority	0	set lowest 0	2	19	true
+COMP	majority	0	isolate lowest 0	2	21	true
+COMP	majority	0	clear trailing 1s	2	19	true
+COMP	majority	0	floor average	2	23	true
+COMP	majority	0	ceiling average	2	23	true
+COMP	majority	0	min via lt mask	2	25	true
+COMP	majority	0	max via lt mask	2	25	true
+COMP	majority	0	add via xor/and	2	23	true
+COMP	majority	0	add via or/and	2	21	true
+COMP	majority	0	sub via and/not	2	25	true
+COMP	majority	0	xor via or-and	2	21	true
+COMP	majority	0	and via add-or	2	21	true
+COMP	majority	0	negate via not+1	2	19	true
+COMP	majority	0	not via sub	2	17	true
+COMP	majority	0	or via add	2	21	true
+COMP	majority	0	or via de Morgan	2	23	true
+COMP	majority	0	bit select	2	21	true
+COMP	majority	0	majority	2	25	true
+COMP	majority	0	swap-xor leftover	2	19	true
+COMP	majority	0	3-way add	2	19	true
+COMP	majority	1	isolate lowest 1	2	19	true
+COMP	majority	1	clear lowest 1	2	19	true
+COMP	majority	1	mask trailing 0s	2	21	true
+COMP	majority	1	mask through lowest 1	2	19	true
+COMP	majority	1	propagate lowest 1 right	2	19	true
+COMP	majority	1	set lowest 0	2	19	true
+COMP	majority	1	isolate lowest 0	2	21	true
+COMP	majority	1	clear trailing 1s	2	19	true
+COMP	majority	1	floor average	2	23	true
+COMP	majority	1	ceiling average	2	23	true
+COMP	majority	1	min via lt mask	2	25	true
+COMP	majority	1	max via lt mask	2	25	true
+COMP	majority	1	add via xor/and	2	23	true
+COMP	majority	1	add via or/and	2	21	true
+COMP	majority	1	sub via and/not	2	25	true
+COMP	majority	1	xor via or-and	2	21	true
+COMP	majority	1	and via add-or	2	21	true
+COMP	majority	1	negate via not+1	2	19	true
+COMP	majority	1	not via sub	2	17	true
+COMP	majority	1	or via add	2	21	true
+COMP	majority	1	or via de Morgan	2	23	true
+COMP	majority	1	bit select	2	21	true
+COMP	majority	1	majority	2	25	true
+COMP	majority	1	swap-xor leftover	2	19	true
+COMP	majority	1	3-way add	2	19	true
+COMP	majority	2	isolate lowest 1	2	19	true
+COMP	majority	2	clear lowest 1	2	19	true
+COMP	majority	2	mask trailing 0s	2	21	true
+COMP	majority	2	mask through lowest 1	2	19	true
+COMP	majority	2	propagate lowest 1 right	2	19	true
+COMP	majority	2	set lowest 0	2	19	true
+COMP	majority	2	isolate lowest 0	2	21	true
+COMP	majority	2	clear trailing 1s	2	19	true
+COMP	majority	2	floor average	2	23	true
+COMP	majority	2	ceiling average	2	23	true
+COMP	majority	2	min via lt mask	2	25	true
+COMP	majority	2	max via lt mask	2	25	true
+COMP	majority	2	add via xor/and	2	23	true
+COMP	majority	2	add via or/and	2	21	true
+COMP	majority	2	sub via and/not	2	25	true
+COMP	majority	2	xor via or-and	2	21	true
+COMP	majority	2	and via add-or	2	21	true
+COMP	majority	2	negate via not+1	2	19	true
+COMP	majority	2	not via sub	2	17	true
+COMP	majority	2	or via add	2	21	true
+COMP	majority	2	or via de Morgan	2	23	true
+COMP	majority	2	bit select	2	21	true
+COMP	majority	2	majority	2	25	true
+COMP	majority	2	swap-xor leftover	2	19	true
+COMP	majority	2	3-way add	2	19	true
+COMP	swap-xor leftover	0	isolate lowest 1	1	9	true
+COMP	swap-xor leftover	0	clear lowest 1	1	9	true
+COMP	swap-xor leftover	0	mask trailing 0s	1	11	true
+COMP	swap-xor leftover	0	mask through lowest 1	1	9	true
+COMP	swap-xor leftover	0	propagate lowest 1 right	1	9	true
+COMP	swap-xor leftover	0	set lowest 0	1	9	true
+COMP	swap-xor leftover	0	isolate lowest 0	1	11	true
+COMP	swap-xor leftover	0	clear trailing 1s	1	9	true
+COMP	swap-xor leftover	0	floor average	1	13	true
+COMP	swap-xor leftover	0	ceiling average	1	13	true
+COMP	swap-xor leftover	0	min via lt mask	1	15	true
+COMP	swap-xor leftover	0	max via lt mask	1	15	true
+COMP	swap-xor leftover	0	add via xor/and	1	13	true
+COMP	swap-xor leftover	0	add via or/and	1	11	true
+COMP	swap-xor leftover	0	sub via and/not	1	15	true
+COMP	swap-xor leftover	0	xor via or-and	1	11	true
+COMP	swap-xor leftover	0	and via add-or	1	11	true
+COMP	swap-xor leftover	0	negate via not+1	1	9	true
+COMP	swap-xor leftover	0	not via sub	1	7	true
+COMP	swap-xor leftover	0	or via add	1	11	true
+COMP	swap-xor leftover	0	or via de Morgan	1	13	true
+COMP	swap-xor leftover	0	bit select	1	11	true
+COMP	swap-xor leftover	0	majority	1	15	true
+COMP	swap-xor leftover	0	swap-xor leftover	1	9	true
+COMP	swap-xor leftover	0	3-way add	1	9	true
+COMP	swap-xor leftover	1	isolate lowest 1	2	12	true
+COMP	swap-xor leftover	1	clear lowest 1	2	12	true
+COMP	swap-xor leftover	1	mask trailing 0s	2	14	true
+COMP	swap-xor leftover	1	mask through lowest 1	2	12	true
+COMP	swap-xor leftover	1	propagate lowest 1 right	2	12	true
+COMP	swap-xor leftover	1	set lowest 0	2	12	true
+COMP	swap-xor leftover	1	isolate lowest 0	2	14	true
+COMP	swap-xor leftover	1	clear trailing 1s	2	12	true
+COMP	swap-xor leftover	1	floor average	2	16	true
+COMP	swap-xor leftover	1	ceiling average	2	16	true
+COMP	swap-xor leftover	1	min via lt mask	2	18	true
+COMP	swap-xor leftover	1	max via lt mask	2	18	true
+COMP	swap-xor leftover	1	add via xor/and	2	16	true
+COMP	swap-xor leftover	1	add via or/and	2	14	true
+COMP	swap-xor leftover	1	sub via and/not	2	18	true
+COMP	swap-xor leftover	1	xor via or-and	2	14	true
+COMP	swap-xor leftover	1	and via add-or	2	14	true
+COMP	swap-xor leftover	1	negate via not+1	2	12	true
+COMP	swap-xor leftover	1	not via sub	2	10	true
+COMP	swap-xor leftover	1	or via add	2	14	true
+COMP	swap-xor leftover	1	or via de Morgan	2	16	true
+COMP	swap-xor leftover	1	bit select	2	14	true
+COMP	swap-xor leftover	1	majority	2	18	true
+COMP	swap-xor leftover	1	swap-xor leftover	2	12	true
+COMP	swap-xor leftover	1	3-way add	2	12	true
+COMP	3-way add	0	isolate lowest 1	1	9	true
+COMP	3-way add	0	clear lowest 1	1	9	true
+COMP	3-way add	0	mask trailing 0s	1	11	true
+COMP	3-way add	0	mask through lowest 1	1	9	true
+COMP	3-way add	0	propagate lowest 1 right	1	9	true
+COMP	3-way add	0	set lowest 0	1	9	true
+COMP	3-way add	0	isolate lowest 0	1	11	true
+COMP	3-way add	0	clear trailing 1s	1	9	true
+COMP	3-way add	0	floor average	1	13	true
+COMP	3-way add	0	ceiling average	1	13	true
+COMP	3-way add	0	min via lt mask	1	15	true
+COMP	3-way add	0	max via lt mask	1	15	true
+COMP	3-way add	0	add via xor/and	1	13	true
+COMP	3-way add	0	add via or/and	1	11	true
+COMP	3-way add	0	sub via and/not	1	15	true
+COMP	3-way add	0	xor via or-and	1	11	true
+COMP	3-way add	0	and via add-or	1	11	true
+COMP	3-way add	0	negate via not+1	1	9	true
+COMP	3-way add	0	not via sub	1	7	true
+COMP	3-way add	0	or via add	1	11	true
+COMP	3-way add	0	or via de Morgan	1	13	true
+COMP	3-way add	0	bit select	1	11	true
+COMP	3-way add	0	majority	1	15	true
+COMP	3-way add	0	swap-xor leftover	1	9	true
+COMP	3-way add	0	3-way add	1	9	true
+COMP	3-way add	1	isolate lowest 1	1	9	true
+COMP	3-way add	1	clear lowest 1	1	9	true
+COMP	3-way add	1	mask trailing 0s	1	11	true
+COMP	3-way add	1	mask through lowest 1	1	9	true
+COMP	3-way add	1	propagate lowest 1 right	1	9	true
+COMP	3-way add	1	set lowest 0	1	9	true
+COMP	3-way add	1	isolate lowest 0	1	11	true
+COMP	3-way add	1	clear trailing 1s	1	9	true
+COMP	3-way add	1	floor average	1	13	true
+COMP	3-way add	1	ceiling average	1	13	true
+COMP	3-way add	1	min via lt mask	1	15	true
+COMP	3-way add	1	max via lt mask	1	15	true
+COMP	3-way add	1	add via xor/and	1	13	true
+COMP	3-way add	1	add via or/and	1	11	true
+COMP	3-way add	1	sub via and/not	1	15	true
+COMP	3-way add	1	xor via or-and	1	11	true
+COMP	3-way add	1	and via add-or	1	11	true
+COMP	3-way add	1	negate via not+1	1	9	true
+COMP	3-way add	1	not via sub	1	7	true
+COMP	3-way add	1	or via add	1	11	true
+COMP	3-way add	1	or via de Morgan	1	13	true
+COMP	3-way add	1	bit select	1	11	true
+COMP	3-way add	1	majority	1	15	true
+COMP	3-way add	1	swap-xor leftover	1	9	true
+COMP	3-way add	1	3-way add	1	9	true
+COMP	3-way add	2	isolate lowest 1	1	9	true
+COMP	3-way add	2	clear lowest 1	1	9	true
+COMP	3-way add	2	mask trailing 0s	1	11	true
+COMP	3-way add	2	mask through lowest 1	1	9	true
+COMP	3-way add	2	propagate lowest 1 right	1	9	true
+COMP	3-way add	2	set lowest 0	1	9	true
+COMP	3-way add	2	isolate lowest 0	1	11	true
+COMP	3-way add	2	clear trailing 1s	1	9	true
+COMP	3-way add	2	floor average	1	13	true
+COMP	3-way add	2	ceiling average	1	13	true
+COMP	3-way add	2	min via lt mask	1	15	true
+COMP	3-way add	2	max via lt mask	1	15	true
+COMP	3-way add	2	add via xor/and	1	13	true
+COMP	3-way add	2	add via or/and	1	11	true
+COMP	3-way add	2	sub via and/not	1	15	true
+COMP	3-way add	2	xor via or-and	1	11	true
+COMP	3-way add	2	and via add-or	1	11	true
+COMP	3-way add	2	negate via not+1	1	9	true
+COMP	3-way add	2	not via sub	1	7	true
+COMP	3-way add	2	or via add	1	11	true
+COMP	3-way add	2	or via de Morgan	1	13	true
+COMP	3-way add	2	bit select	1	11	true
+COMP	3-way add	2	majority	1	15	true
+COMP	3-way add	2	swap-xor leftover	1	9	true
+COMP	3-way add	2	3-way add	1	9	true
+TOTAL	compositions	1075	one function	275	instructions on those	3347	instructions	16961	not installed	0	7566 ms
